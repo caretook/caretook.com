@@ -89,7 +89,7 @@ const PLACES: [place: string, role: GroupRole, path: string][] = [
   ["a Planner row", "easy_viewer", "planner"],
   ["an event's Todos", "easy_helper", `entries/${VISIT.id}`],
   // A medication's page has the same list (`LinkedTodos`).
-  ["a provider's page", "caretaker", `contacts/${LARK.id}`],
+  ["a contact's page", "caretaker", `contacts/${LARK.id}`],
 ];
 
 /** Takes the row's todo: it's theirs, with the × focused, tickable, and the row didn't open. */

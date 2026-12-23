@@ -313,7 +313,7 @@ describe("the group menu and the last group", () => {
 
 describe("the sections", () => {
   const G = `/app/groups/${TEST_GROUP.id}`;
-  const SECTIONS = ["Timeline", "Planner", "Medications", "Providers"];
+  const SECTIONS = ["Timeline", "Planner", "Medications", "Contacts"];
   /** Each section's own page, where its link goes. */
   const PAGE: Record<string, string> = {
     Timeline: `${G}/timeline`,
@@ -430,7 +430,7 @@ describe("the floating tab bar", () => {
       "Timeline",
       "Planner",
       "Medications",
-      "Providers",
+      "Contacts",
     ]);
     for (const a of links) {
       expect(a.getAttribute("title")).toBe(a.getAttribute("aria-label"));

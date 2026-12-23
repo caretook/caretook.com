@@ -164,7 +164,7 @@ describe("the whole flow", () => {
     );
     await userEvent.fill(page.getByRole("textbox", { name: "Name" }), "Dr. Imani Castellanos");
     await holdTags({ added: ["Cardiology team"] });
-    await userEvent.click(page.getByRole("button", { name: "Add provider" }));
+    await userEvent.click(page.getByRole("button", { name: "Add contact" }));
     await expect.poll(addedList).not.toBeNull();
     await expect.element(page.getByRole("link", { name: "Dr. Imani Castellanos" })).toBeVisible();
     await expect.element(page.getByRole("textbox", { name: "Name" })).toHaveValue("");

@@ -112,7 +112,7 @@ describe("Changes not saved", () => {
       .poll(texts)
       .toEqual([
         "Your change to the note “Walk in the park” wasn't saved: you can't edit in this group any more · 3 changes",
-        "Your change to the provider “Dr. Example” wasn't saved: it isn't there any more",
+        "Your change to the contact “Dr. Example” wasn't saved: it isn't there any more",
         "Your change to the medication “Lisinopril” wasn't saved: you can't edit in this group any more · 3 changes",
       ]);
   });
@@ -186,7 +186,7 @@ describe("a set-aside change (B-286)", () => {
       .poll(texts)
       .toEqual([
         SET_ASIDE,
-        "Your change to the provider “Dr. Example” wasn't saved: you can't edit in this group any more",
+        "Your change to the contact “Dr. Example” wasn't saved: you can't edit in this group any more",
       ]);
     const tryAgain = page.getByRole("button", { name: "Try again" });
     expect(tryAgain.elements()).toHaveLength(1);

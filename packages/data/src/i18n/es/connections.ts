@@ -53,7 +53,7 @@ export default {
         says: {
           generic: 'Dice solo "Evento para …", la hora y un enlace de vuelta a Caretook.',
           details:
-            "Incluye títulos, lugares y profesionales de salud, como elegiste en Detalles fuera de Caretook.",
+            "Incluye títulos, lugares y nombres de contactos, como elegiste en Detalles fuera de Caretook.",
         },
         unknown: "Se necesita conexión para mostrar tu suscripción.",
         create: "Crear suscripción de calendario",

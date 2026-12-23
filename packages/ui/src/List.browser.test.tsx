@@ -15,7 +15,7 @@ describe("List", () => {
             Phone
           </ListRow>
         </List>
-        <List label="Providers">
+        <List label="Contacts">
           <ListRow
             to="/contacts/1"
             trailing={

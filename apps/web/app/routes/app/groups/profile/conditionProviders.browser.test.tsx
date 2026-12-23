@@ -78,8 +78,8 @@ describe("a condition's sheet", () => {
     for (const name of ["Dr. Mei Lee", ""]) {
       await device.sync(fx.provider({ id: LEE.id, name, specialty: null, deletedAt: at() }));
       await device.settle();
-      expect(viewLine("diagnosedBy"), `named "${name}"`).toEqual([["Removed provider", null]]);
-      expect(viewLine("managedBy"), `named "${name}"`).toContainEqual(["Removed provider", null]);
+      expect(viewLine("diagnosedBy"), `named "${name}"`).toEqual([["Removed contact", null]]);
+      expect(viewLine("managedBy"), `named "${name}"`).toContainEqual(["Removed contact", null]);
       expect(viewLine("managedBy")).toHaveLength(2);
     }
   });
@@ -100,7 +100,7 @@ describe("the add sheet", () => {
     await expect.poll(() => chips("diagnosedBy")).toEqual(["Dr. Mei Lee"]);
 
     await pick("managedBy", "lee", "Dr. Mei Lee");
-    await pick("managedBy", "Dr. Ada Moss", 'Add "Dr. Ada Moss" as a new provider');
+    await pick("managedBy", "Dr. Ada Moss", 'Add "Dr. Ada Moss" as a new contact');
     await expect.poll(() => chips("managedBy")).toEqual(["Dr. Mei Lee", "Dr. Ada Moss (new)"]);
     const before = (await device.queued()).length;
     await userEvent.click(button("Add condition"));
@@ -134,7 +134,7 @@ describe("the add sheet", () => {
   test("cancelling after adding a provider by name leaves nothing behind", async () => {
     const device = await open("caretaker", `${PROFILE_URL}/conditions/new`);
     await userEvent.fill(await found(nameInput), "Asthma");
-    await pick("diagnosedBy", "Dr. Kim Noor", 'Add "Dr. Kim Noor" as a new provider');
+    await pick("diagnosedBy", "Dr. Kim Noor", 'Add "Dr. Kim Noor" as a new contact');
     await expect.poll(() => chips("diagnosedBy")).toEqual(["Dr. Kim Noor (new)"]);
     await userEvent.click(button("Cancel"));
     await expect.poll(() => !!SHEET()).toBe(false);
@@ -148,7 +148,7 @@ describe("the edit sheet", () => {
     await expect.poll(() => chips("managedBy")).toEqual(["Dr. Ana Ortiz", "Dr. Mei Lee"]);
     expect(chips("diagnosedBy")).toEqual(["Dr. Mei Lee"]);
 
-    await userEvent.click(button("Clear the provider"));
+    await userEvent.click(button("Clear the contact"));
     await pick("diagnosedBy", "ortiz", "Dr. Ana Ortiz");
     await userEvent.click(button("Remove Dr. Mei Lee"));
     await expect.poll(() => chips("managedBy")).toEqual(["Dr. Ana Ortiz"]);
@@ -185,8 +185,8 @@ describe("the edit sheet", () => {
 
   test("a deleted provider already chosen stays greyed, and other edits save without touching it", async () => {
     const device = await open("caretaker", `${conditionUrl(GOUT.id)}/edit`);
-    await expect.poll(() => chips("diagnosedBy")).toEqual(["Removed provider"]);
-    expect(chips("managedBy")).toEqual(["Removed provider"]);
+    await expect.poll(() => chips("diagnosedBy")).toEqual(["Removed contact"]);
+    expect(chips("managedBy")).toEqual(["Removed contact"]);
     await userEvent.fill(
       await found(() => FORM()?.querySelector<HTMLInputElement>('[name="note"]')),
       "Flares in winter",

@@ -73,6 +73,6 @@ export const conditionManagerLinkZSchema = z
   })
   .refine((v) => !v.id || v.id.toLowerCase() === conditionManagerId(v.conditionId, v.providerId), {
     path: ["id"],
-    error: "A link's id comes from its condition and provider",
+    error: "A link's id comes from its condition and contact",
   });
 export type ConditionManagerLinkInput = z.input<typeof conditionManagerLinkZSchema>;

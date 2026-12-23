@@ -7,5 +7,5 @@ export const quickEntryKind = {
   event: "Event",
   todo: "Todo",
   medication: "New medication",
-  provider: "New provider",
+  provider: "New contact",
 } as const;

@@ -33,7 +33,7 @@ const ROUTES: DeviceRoute[] = [
   { path: `${GROUP}/todos/:todoId`, module: todoPage },
   { path: `${GROUP}/search`, module: search },
   { path: `${GROUP}/medications`, module: probe("Medications") },
-  { path: `${GROUP}/contacts/:providerId`, module: probe("Provider page") },
+  { path: `${GROUP}/contacts/:providerId`, module: probe("Contact page") },
   { path: `${GROUP}/medications/:medicationId`, module: probe("Medication page") },
 ];
 const base = `/app/groups/${TEST_GROUP.id}`;
@@ -206,7 +206,7 @@ describe("the easy roles' search", () => {
       const url = device.location();
 
       await userEvent.click(await found(() => nameButton("provider")));
-      await waitUntil(() => sheet()?.dataset.easySheet === "provider", "the provider's sheet");
+      await waitUntil(() => sheet()?.dataset.easySheet === "provider", "the contact's sheet");
       const dialog = () => document.querySelector<HTMLElement>("[role=dialog]")!;
       expect(dialog().textContent).toContain("Dr. Mira Lark");
       expect(dialog().textContent).toContain("Family medicine");

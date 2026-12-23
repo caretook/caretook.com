@@ -26,7 +26,7 @@ describe("medicationOriginFromState", () => {
       label: "Search",
     });
     expect(from(`${HOME}/planner/past`).label).toBe("Planner");
-    expect(from(`${HOME}/contacts/p1`).label).toBe("Provider");
+    expect(from(`${HOME}/contacts/p1`).label).toBe("Contact");
     expect(from(`${HOME}/todos/t1`).label).toBe("Todo");
     expect(from(`${HOME}/profile/conditions/c1`).label).toBe("Condition");
   });

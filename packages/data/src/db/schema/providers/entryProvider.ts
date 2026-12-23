@@ -85,6 +85,6 @@ export const entryProviderLinkZSchema = z
   })
   .refine((v) => !v.id || v.id.toLowerCase() === entryProviderId(v.entryId, v.providerId), {
     path: ["id"],
-    error: "A link's id comes from its entry and provider",
+    error: "A link's id comes from its entry and contact",
   });
 export type EntryProviderLinkInput = z.input<typeof entryProviderLinkZSchema>;

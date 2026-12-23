@@ -8,11 +8,11 @@ export const providerParts = defineNamespace("providerParts", {
   // The pickers, by who is being picked.
   picker: {
     provider: {
-      find: "Find a provider",
-      clear: "Clear the provider",
-      add: 'Add "{{name}}" as a new provider',
-      chosen: "Chosen provider",
-      remove: "Remove provider",
+      find: "Find a contact",
+      clear: "Clear the contact",
+      add: 'Add "{{name}}" as a new contact',
+      chosen: "Chosen contact",
+      remove: "Remove contact",
     },
     prescriber: {
       find: "Find a prescriber",
@@ -41,7 +41,7 @@ export const providerParts = defineNamespace("providerParts", {
   },
   // The @ popup's last row.
   mention: {
-    add: 'Add "{{name}}" as a provider',
+    add: 'Add "{{name}}" as a contact',
   },
   phones: {
     title: "Phone numbers",
@@ -76,9 +76,9 @@ export const providerParts = defineNamespace("providerParts", {
     websiteHint: "e.g. clinic.example",
     status: "Status",
     primaryHelp: "Marked with a star and offered first",
-    pastHelp: "No longer seen; listed under Past providers",
-    delete: "Delete provider",
-    add: "Add provider",
+    pastHelp: "No longer seen; listed under Past",
+    delete: "Delete contact",
+    add: "Add contact",
     // What the specialty field is called, and the examples, by type.
     specialty: {
       clinician: "Specialty",

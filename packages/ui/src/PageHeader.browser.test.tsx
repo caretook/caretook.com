@@ -17,18 +17,18 @@ describe("PageHeader's add", () => {
   test("as a link: the last control, after the actions, named by its label with it as its title, a + going to its target", async () => {
     const { screen, location } = await renderInRouter(
       <PageHeader
-        title="Providers"
+        title="Contacts"
         actions={PRINT}
-        add={{ label: "Add provider", to: "/contacts/new", state: { sheet: true }, "data-add-provider": "" }}
+        add={{ label: "Add contact", to: "/contacts/new", state: { sheet: true }, "data-add-provider": "" }}
       />,
     );
-    const add = screen.getByRole("link", { name: "Add provider" });
-    await expect.element(add).toHaveAttribute("title", "Add provider");
+    const add = screen.getByRole("link", { name: "Add contact" });
+    await expect.element(add).toHaveAttribute("title", "Add contact");
     await expect.element(add).toHaveAttribute("data-add-provider", "");
     expect(add.element().textContent).toBe("");
     expect(controls().map((c) => c.getAttribute("aria-label") ?? c.textContent)).toEqual([
       "Print",
-      "Add provider",
+      "Add contact",
     ]);
     await userEvent.click(add);
     await expect.poll(location).toBe("/contacts/new");
@@ -82,7 +82,7 @@ describe("PageHeader's add", () => {
     await renderInRouter(
       <>
         <PageHeader title="Medications" actions={PRINT} add={false} />
-        <PageHeader title="Providers" />
+        <PageHeader title="Contacts" />
       </>,
     );
     const bare = await found(() => document.querySelectorAll("header")[1]);
@@ -97,7 +97,7 @@ describe("PageHeader's section chip", () => {
     const { screen } = await renderInRouter(
       <>
         <PageHeader title="Medications" icon={Pill} accent="teal" />
-        <PageHeader title="Providers" />
+        <PageHeader title="Contacts" />
       </>,
     );
     await expect

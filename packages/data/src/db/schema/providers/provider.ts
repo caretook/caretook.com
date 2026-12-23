@@ -120,8 +120,8 @@ export const canTreatConditions = (type: string) => TREATING_TYPES.includes(type
 /** Refusals of a condition's provider, the same on the device and the server. */
 export const CANT_TREAT_MESSAGE =
   "Labs, relatives, friends and neighbors can't diagnose or manage a condition";
-export const BAD_CONDITION_PROVIDER_MESSAGE = "Choose a provider in this care group";
-export const PROVIDER_GONE_MESSAGE = "That provider is gone. It may have been deleted.";
+export const BAD_CONDITION_PROVIDER_MESSAGE = "Choose a contact in this care group";
+export const PROVIDER_GONE_MESSAGE = "That contact is gone. It may have been deleted.";
 
 /** The field issue when a place's new type won't do for those at it, the same on the device and the server. */
 export const PRACTICE_IN_USE_ISSUE = {

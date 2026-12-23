@@ -38,7 +38,7 @@ export function usePersonTags({
   const put = async (tagId: string) =>
     (await ensureOwner())
       ? tagRecord(getSync(), tagId, "provider", mainId)
-      : refuse("That provider is gone. They may have been deleted.");
+      : refuse("That contact is gone. They may have been deleted.");
   const takeOff = async (tagId: string) => {
     for (const { id } of contacts) {
       const res = await untagRecord(getSync(), tagId, "provider", id);

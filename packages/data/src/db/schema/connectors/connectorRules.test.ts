@@ -116,6 +116,7 @@ describe("connector rules", () => {
       "2026-12-14": "7bd85de6e9e10a2c",
       "2026-12-19": "e59bf02fd2cb23ca",
       "2026-12-24": "4605e097456e832a",
+      "2026-12-27": "4d2ad7198d41c08d",
     };
     const hash = createHash("sha256").update(CONNECTOR_CONSENT_TEXT).digest("hex").slice(0, 16);
     expect(TEXT_BY_VERSION[CONNECTOR_CONSENT_VERSION]).toBe(hash);

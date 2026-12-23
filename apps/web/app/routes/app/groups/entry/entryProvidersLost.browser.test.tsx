@@ -166,7 +166,7 @@ describe("made an Easy helper with a provider on the draft", () => {
 
   for (const { what, el } of [
     { what: "its search", el: SEARCH },
-    { what: "a provider's ×", el: REMOVE },
+    { what: "a contact's ×", el: REMOVE },
   ])
     test(`focus in the sheet, on ${what}, goes to the notice as the sheet closes`, async () => {
       const device = await openDraft();

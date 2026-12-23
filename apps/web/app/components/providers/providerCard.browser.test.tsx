@@ -116,7 +116,7 @@ describe("one provider display", () => {
     await expect.poll(() => device.location()).toBe(HALVORSEN_SHOWS.href);
   });
 
-  test('a medication\'s page shows the same under Prescriber and Pharmacy, with all quick actions; a deleted prescriber then reads "Removed provider", greyed, with no link, badges, tags or actions, scrubbed or not', async () => {
+  test('a medication\'s page shows the same under Prescriber and Pharmacy, with all quick actions; a deleted prescriber then reads "Removed contact", greyed, with no link, badges, tags or actions, scrubbed or not', async () => {
     const device = await renderWithDevice({
       route: MEDICATION_ROUTES,
       url: medicationUrl(DROPS.id),
@@ -170,7 +170,7 @@ describe("one provider display", () => {
       () =>
         document.querySelector<HTMLElement>("[role=dialog] [data-easy-sheet]")?.dataset.easySheet ===
         "provider",
-      "the provider's sheet",
+      "the contact's sheet",
     );
   });
 });
@@ -365,7 +365,7 @@ describe("a condensed row's two lines (B-1179)", () => {
       const row = await rowIn('[data-todo-link="provider"]');
       expectTwoLines(row);
       const line = row.querySelector("[data-provider-name]")?.closest("p") ?? null;
-      expect(line?.previousElementSibling?.textContent).toBe("Provider");
+      expect(line?.previousElementSibling?.textContent).toBe("Contact");
       expect(box(row.querySelector("[data-todo-link-remove]")).left).toBeGreaterThanOrEqual(
         box(extras(row)).right,
       );

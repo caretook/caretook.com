@@ -44,7 +44,7 @@ export default {
       note: "Nota",
       goneTitle: {
         member: "Persona quitada",
-        provider: "Profesional de salud eliminado",
+        provider: "Contacto eliminado",
         medication: "Medicamento eliminado",
         condition: "Afección eliminada",
         home: "Dirección eliminada",
@@ -52,7 +52,7 @@ export default {
       gone: {
         member: "Esta persona ya no está en el grupo de cuidado, así que no hay nada que mostrar.",
         provider:
-          "Este profesional de salud se eliminó del grupo de cuidado, así que no hay nada que mostrar.",
+          "Este contacto se eliminó del grupo de cuidado, así que no hay nada que mostrar.",
         medication: "Este medicamento se eliminó del grupo de cuidado, así que no hay nada que mostrar.",
         condition: "Esta afección se eliminó del grupo de cuidado, así que no hay nada que mostrar.",
         home: "La dirección de la casa se eliminó, así que no hay nada que mostrar.",

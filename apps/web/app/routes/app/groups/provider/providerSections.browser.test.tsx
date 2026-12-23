@@ -358,7 +358,7 @@ describe("provider linked entries", () => {
   const linkNamed = (name: string) =>
     [...document.querySelectorAll<HTMLAnchorElement>("main a")].find((a) => a.textContent?.trim() === name) ??
     null;
-  const backLink = () => linkNamed("Provider");
+  const backLink = () => linkNamed("Contact");
   const timeOf = (li: Element | undefined) => li?.querySelector<HTMLTimeElement>("time");
 
   describe("linked entries as timeline rows", () => {
@@ -411,7 +411,7 @@ describe("provider linked entries", () => {
       await expect.poll(() => device.location()).toBe(entryUrl(EVENT.id));
       await found(backLink);
       expect((await removeEntry(device.db, EVENT.id)).ok).toBe(true);
-      const notice = await found(() => linkNamed("Back to the provider"));
+      const notice = await found(() => linkNamed("Back to the contact"));
       expect(notice.getAttribute("href")).toBe(providerUrl(LARK.id));
     });
 

@@ -23,9 +23,9 @@ export default {
       button: "Repetir: {{label}}",
     },
     providers: {
-      linked: "Profesionales de salud vinculados",
+      linked: "Contactos vinculados",
       suggested: "Sugeridos",
-      suggestedList: "Profesionales de salud sugeridos",
+      suggestedList: "Contactos sugeridos",
       notSaved: "No se pudo guardar este registro, así que no se vinculó nada.",
     },
     todos: {

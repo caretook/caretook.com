@@ -74,7 +74,7 @@ export const profilePages = defineNamespace("profilePages", {
     intro: "Responders call them in this order, first to last.",
     listLabel: "Emergency contacts, in order",
     none: "No one on the list yet.",
-    primary: "Primary contact (who providers call)",
+    primary: "Primary contact (who doctors call)",
     primaryNone: "None",
     moveUp: "Move {{name}} up",
     moveDown: "Move {{name}} down",

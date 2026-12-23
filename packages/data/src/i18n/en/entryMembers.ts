@@ -40,7 +40,7 @@ export const entryMembers = defineNamespace("entryMembers", {
     add: "Add “{{name}}”",
     none: "Type a name to add someone",
     done: "Assigned to {{name}}",
-    saved: "{{name}} saved to Providers and assigned",
+    saved: "{{name}} saved to Contacts and assigned",
     wontSee: "{{name}} isn't in this group and won't see this.",
     addPhone: "Add a phone number",
   },
@@ -115,16 +115,16 @@ export const entryMembers = defineNamespace("entryMembers", {
       putHeldOthers_other: "{{name}} is on {{count}} visits: {{roles}}. Others keep {{held}}",
       // The same, for a new person saved on the way.
       new: {
-        put_one: "{{name}} saved to Providers and is on {{count}} visit: {{roles}}",
-        put_other: "{{name}} saved to Providers and is on {{count}} visits: {{roles}}",
+        put_one: "{{name}} saved to Contacts and is on {{count}} visit: {{roles}}",
+        put_other: "{{name}} saved to Contacts and is on {{count}} visits: {{roles}}",
         putHeld_one:
-          "{{name}} saved to Providers and is on {{count}} visit: {{roles}}. {{holder}} keeps {{held}}",
+          "{{name}} saved to Contacts and is on {{count}} visit: {{roles}}. {{holder}} keeps {{held}}",
         putHeld_other:
-          "{{name}} saved to Providers and is on {{count}} visits: {{roles}}. {{holder}} keeps {{held}}",
+          "{{name}} saved to Contacts and is on {{count}} visits: {{roles}}. {{holder}} keeps {{held}}",
         putHeldOthers_one:
-          "{{name}} saved to Providers and is on {{count}} visit: {{roles}}. Others keep {{held}}",
+          "{{name}} saved to Contacts and is on {{count}} visit: {{roles}}. Others keep {{held}}",
         putHeldOthers_other:
-          "{{name}} saved to Providers and is on {{count}} visits: {{roles}}. Others keep {{held}}",
+          "{{name}} saved to Contacts and is on {{count}} visits: {{roles}}. Others keep {{held}}",
       },
       // Who has a role on every visit, beside the role; and a writer stopping it.
       holds: "{{name}}: every visit",
@@ -159,12 +159,12 @@ export const entryMembers = defineNamespace("entryMembers", {
     putHeldOthers_other: "{{name}} is on {{count}} visits. Others keep {{held}}",
     // The same, for a new person saved on the way.
     new: {
-      put_one: "{{name}} saved to Providers and is on {{count}} visit",
-      put_other: "{{name}} saved to Providers and is on {{count}} visits",
-      putHeld_one: "{{name}} saved to Providers and is on {{count}} visit. {{holder}} keeps {{held}}",
-      putHeld_other: "{{name}} saved to Providers and is on {{count}} visits. {{holder}} keeps {{held}}",
-      putHeldOthers_one: "{{name}} saved to Providers and is on {{count}} visit. Others keep {{held}}",
-      putHeldOthers_other: "{{name}} saved to Providers and is on {{count}} visits. Others keep {{held}}",
+      put_one: "{{name}} saved to Contacts and is on {{count}} visit",
+      put_other: "{{name}} saved to Contacts and is on {{count}} visits",
+      putHeld_one: "{{name}} saved to Contacts and is on {{count}} visit. {{holder}} keeps {{held}}",
+      putHeld_other: "{{name}} saved to Contacts and is on {{count}} visits. {{holder}} keeps {{held}}",
+      putHeldOthers_one: "{{name}} saved to Contacts and is on {{count}} visit. Others keep {{held}}",
+      putHeldOthers_other: "{{name}} saved to Contacts and is on {{count}} visits. Others keep {{held}}",
     },
     stopLabel: "Stop {{name}} for every visit",
     stopped: "{{name}} is no longer on every visit",
@@ -187,7 +187,7 @@ export const entryMembers = defineNamespace("entryMembers", {
   },
   // The entry page's sections of who's on a note or event.
   sections: {
-    providers: "Providers",
+    providers: "Contacts",
     // Who is on an event; on a note, `roles.with`.
     assigned: "Assigned to",
     roles: "Roles",
@@ -205,23 +205,23 @@ export const entryMembers = defineNamespace("entryMembers", {
   sheet: {
     list: {
       label: "Who's on it",
-      provider: "Provider",
+      provider: "Contact",
       remove: "Remove {{name}}",
       confirmTitle: "Remove “{{name}}”?",
     },
     // The box above the list.
     search: {
       label: "Add someone",
-      newProvider: "New provider",
-      addProvider: "Add “{{name}}” as a provider",
+      newProvider: "New contact",
+      addProvider: "Add “{{name}}” as a contact",
       noMatch: "No one matches",
       notSaved: "Couldn't save this entry, so nothing was linked.",
     },
     // The sheet of the providers on a note or event: its list and the box above it.
     providers: {
-      title: "Providers",
-      label: "Providers on it",
-      search: "Add a provider",
+      title: "Contacts",
+      label: "Contacts on it",
+      search: "Add a contact",
     },
     // What one person does there: the button on their row, and the step it opens.
     roles: {

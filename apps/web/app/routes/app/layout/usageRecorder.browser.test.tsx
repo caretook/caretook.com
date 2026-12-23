@@ -65,7 +65,7 @@ describe("usage counts on the frame", () => {
     await device.settle();
     expect(queued()).toEqual([timeline]);
 
-    await userEvent.click(page.getByRole("link", { name: "Fictional providers link" }));
+    await userEvent.click(page.getByRole("link", { name: "Fictional contacts link" }));
     const providers = opened("groups/providers", TEST_GROUP.id);
     await expect.poll(queued).toEqual([timeline, providers]);
 

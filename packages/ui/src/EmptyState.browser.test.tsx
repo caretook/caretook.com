@@ -50,7 +50,7 @@ describe("EmptyState", () => {
         <EmptyState
           icon={Stethoscope}
           accent="lime"
-          action={{ label: "Add a provider", to: "/contacts/new" }}
+          action={{ label: "Add a contact", to: "/contacts/new" }}
         >
           No providers yet.
         </EmptyState>
@@ -62,11 +62,11 @@ describe("EmptyState", () => {
     const circle = await found(() => document.querySelector<HTMLElement>("[data-icon-chip]"));
     expect(circle.getAttribute("aria-hidden")).toBe("true");
     expect(circle.getBoundingClientRect().bottom).toBeLessThanOrEqual(
-      page.getByText("No providers yet.").element().getBoundingClientRect().top,
+      page.getByText("No contacts yet.").element().getBoundingClientRect().top,
     );
     await userEvent.click(screen.getByRole("button", { name: "Invite someone" }));
     expect(onAction).toHaveBeenCalledOnce();
-    await userEvent.click(screen.getByRole("link", { name: "Add a provider" }));
+    await userEvent.click(screen.getByRole("link", { name: "Add a contact" }));
     await expect.poll(location).toBe("/contacts/new");
   });
 });

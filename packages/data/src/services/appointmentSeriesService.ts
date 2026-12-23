@@ -64,7 +64,7 @@ const immutable = () => newError({ code: "appointmentSeriesService:immutable" })
 const providerNotInGroup = () =>
   newError({
     code: "appointmentSeriesService:providerNotInGroup",
-    meta: { issues: [{ path: "providerIds", message: "Choose providers in this care group" }] },
+    meta: { issues: [{ path: "providerIds", message: "Choose contacts in this care group" }] },
   });
 
 /** The actor's role in the group, or null. The system acts as an owner. */

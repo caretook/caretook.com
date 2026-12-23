@@ -179,7 +179,7 @@ const landsIn = async (
 
 const NOTE = { what: "a short note", line: "n: Went for a walk", kinds: ["note"], field: "editor" } as const;
 const DRAFT = {
-  what: "a provider draft",
+  what: "a contact draft",
   line: "saw Dr. Alvarez",
   kinds: ["event"],
   field: "editor",

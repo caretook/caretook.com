@@ -70,6 +70,6 @@ export const providerPlaceLinkZSchema = z
   })
   .refine((v) => !v.id || v.id.toLowerCase() === providerPlaceId(v.providerId, v.placeId), {
     path: ["id"],
-    error: "A link's id comes from its provider and place",
+    error: "A link's id comes from its contact and place",
   });
 export type ProviderPlaceLinkInput = z.input<typeof providerPlaceLinkZSchema>;

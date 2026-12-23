@@ -35,7 +35,7 @@ export const openPeople = async (label?: string) => {
 export const openProviders = async () => {
   await userEvent.click(await addLink());
   await userEvent.click(
-    await found(() => ITEM(entries.text.menu.manageProviders), { message: "Manage providers" }),
+    await found(() => ITEM(entries.text.menu.manageProviders), { message: "Manage contacts" }),
   );
 };
 /** Whether the page's ⋯ offers Manage people (no ⋯ offers nothing); the menu is closed again. */

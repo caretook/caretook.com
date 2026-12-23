@@ -3,7 +3,7 @@ export const providerType = {
   practice: "Practice",
   pharmacy: "Pharmacy",
   lab: "Lab",
-  other: "Other contact",
+  other: "Other",
   aide: "Aide",
   relative: "Relative",
   friend: "Friend",

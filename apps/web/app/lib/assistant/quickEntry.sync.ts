@@ -262,7 +262,7 @@ export const runActions = async (
       const [row] = await readRows<ProviderRow>(db, providerQuery(providerId));
       const provider = row ? toProvider(row) : null;
       if (!provider || provider.deletedAt || provider.groupId !== groupId)
-        return refuseAt("That provider is gone. It may have been deleted.", index);
+        return refuseAt("That contact is gone. It may have been deleted.", index);
       mentions.push({ id: provider.id, label: provider.name });
     }
 

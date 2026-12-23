@@ -46,7 +46,7 @@ export const connections = defineNamespace("connections", {
         "Anyone with the link can see the calendar, so keep it private. It's shown only now: if you lose it, regenerate one.",
       says: {
         generic: 'It says only "Event for …", the time and a link back to Caretook.',
-        details: "It includes titles, places and providers, as you chose under Details outside Caretook.",
+        details: "It includes titles, places and contacts' names, as you chose under Details outside Caretook.",
       },
       unknown: "Needs a connection to show your feed.",
       create: "Create calendar feed",

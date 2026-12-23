@@ -23,7 +23,7 @@ export const bookletLogs = defineNamespace("bookletLogs", {
     when: "{{day}} · {{time}}",
     with: "With {{providers}}",
     // A blank sheet's lines to fill in by hand.
-    blank: { event: "Event", when: "Day and time", place: "Place", provider: "Provider" },
+    blank: { event: "Event", when: "Day and time", place: "Place", provider: "Contact" },
     question: "Question",
     answer: "Answer",
     questions: "Questions",

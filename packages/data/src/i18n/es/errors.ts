@@ -12,7 +12,7 @@ export default {
         notFound: "No encontramos la serie que se repite",
         noRecipient: "Este grupo de cuidado aún no tiene una persona a su cuidado",
         recipientNotInGroup: "Esa persona no está al cuidado de este grupo",
-        providerNotInGroup: "Los profesionales de salud de una serie deben estar en este grupo de cuidado",
+        providerNotInGroup: "Los contactos de una serie deben estar en este grupo de cuidado",
       },
       timelineEntryService: {
         seriesNotInGroup: "Una visita debe pertenecer a una serie de su tipo en este grupo de cuidado",
@@ -162,7 +162,7 @@ export default {
         notFound: "No encontramos el período de cuidado",
         noRecipient: "Este grupo de cuidado aún no tiene una persona a su cuidado",
         recipientNotInGroup: "Esa persona no está al cuidado de este grupo",
-        badPlace: "El lugar debe ser un profesional de salud de este grupo de cuidado",
+        badPlace: "El lugar debe ser un contacto de este grupo de cuidado",
         futureStart: "Un período de cuidado no puede empezar en el futuro",
       },
       connectorGrantService: {
@@ -185,7 +185,7 @@ export default {
         notFound: "No encontramos el documento compartido",
         entryNotFound: "Ese registro ya no está. Es posible que se haya eliminado.",
         wrongKind: "Solo las notas y los eventos pueden tener notas compartidas",
-        providerNotFound: "Ese profesional de salud ya no está. Es posible que se haya eliminado.",
+        providerNotFound: "Ese contacto ya no está. Es posible que se haya eliminado.",
         medicationNotFound: "Ese medicamento ya no está. Es posible que se haya eliminado.",
         carePeriodNotFound: "Ese período de cuidado ya no está. Es posible que se haya eliminado.",
         todoNotFound: "Esa tarea ya no está. Es posible que se haya eliminado.",
@@ -241,12 +241,12 @@ export default {
         notFound: "No encontramos la afección",
         hasConditions: "Quita las afecciones registradas antes de anotar Sin afecciones conocidas",
         invalidNoKnown: "Sin afecciones conocidas necesita una hora, o ninguna para borrarlo",
-        badProvider: "Elige un profesional de salud de este grupo de cuidado",
+        badProvider: "Elige un contacto de este grupo de cuidado",
         labProvider:
           "Los laboratorios, familiares, amigos y vecinos no pueden diagnosticar ni atender una afección",
-        providerNotFound: "Ese profesional de salud ya no está. Es posible que se haya eliminado.",
+        providerNotFound: "Ese contacto ya no está. Es posible que se haya eliminado.",
         managerNotInGroup:
-          "Una afección y los profesionales de salud que la atienden deben estar en el mismo grupo de cuidado",
+          "Una afección y los contactos que la atienden deben estar en el mismo grupo de cuidado",
       },
       medicationConditionService: {
         invalid: "El vínculo del medicamento con la afección no es válido",
@@ -254,8 +254,8 @@ export default {
         conditionNotFound: "Esa afección ya no está. Es posible que se haya eliminado.",
       },
       providerService: {
-        invalid: "El profesional de salud no es válido",
-        notFound: "No encontramos al profesional de salud",
+        invalid: "El contacto no es válido",
+        notFound: "No encontramos el contacto",
         practiceInUse: "Hay personas vinculadas a este lugar. Primero pásalas a otro lugar.",
         practiceHasProviders:
           "Hay personas vinculadas a este lugar. Primero pásalas a otro lugar o elimínalas.",
@@ -275,14 +275,14 @@ export default {
       },
       providerPlaceService: {
         invalid: "El vínculo con un lugar no es válido",
-        providerNotFound: "Ese profesional de salud ya no está. Es posible que se haya eliminado.",
+        providerNotFound: "Ese contacto ya no está. Es posible que se haya eliminado.",
         badPlace: "Elige un lugar de este grupo de cuidado donde pueda trabajar",
       },
       entryProviderService: {
-        invalid: "El vínculo con el profesional de salud no es válido",
+        invalid: "El vínculo con el contacto no es válido",
         entryNotFound: "Ese registro ya no está. Es posible que se haya eliminado.",
-        providerNotFound: "Ese profesional de salud ya no está. Es posible que se haya eliminado.",
-        wrongKind: "Solo las notas y los eventos se pueden vincular a profesionales de salud",
+        providerNotFound: "Ese contacto ya no está. Es posible que se haya eliminado.",
+        wrongKind: "Solo las notas y los eventos se pueden vincular a contactos",
       },
       searchService: { notFound: "No encontramos el grupo de cuidado" },
       sync: {
@@ -306,7 +306,7 @@ export default {
         recipientNotInGroup: "Esa persona no está al cuidado de este grupo",
         assigneeNotMember: "La persona asignada debe ser miembro de este grupo de cuidado",
         badLink:
-          "El profesional de salud, medicamento o evento vinculado debe estar en este grupo de cuidado",
+          "El contacto, medicamento o evento vinculado debe estar en este grupo de cuidado",
         notAnOccurrence: "Esa no es la próxima vez de una tarea que se repite",
         completionOnly: "Solo puedes completar o reabrir las tareas que tienes asignadas",
         badParent:
@@ -432,7 +432,7 @@ export default {
       choosePharmacy: "Elige una farmacia de este grupo de cuidado",
       atLeastMinute: "Debe durar al menos un minuto",
       atMostDay: "Un día como máximo",
-      providerTwice: "Un profesional de salud aparece dos veces",
+      providerTwice: "Un contacto aparece dos veces",
       allDayTime: "Un elemento de todo el día no tiene hora",
       timeOrAllDay: "Elige una hora o todo el día",
       allDayEnd: "Un elemento de todo el día no tiene hora de fin",
@@ -458,7 +458,7 @@ export default {
       someoneInGroup: "Elige a alguien de este grupo de cuidado",
       parentTodo: "Elige una tarea de este grupo de cuidado que pueda tener pasos",
       subtaskRepeat: "Un paso, o una tarea con pasos, no se puede repetir",
-      chooseProvider: "Elige un profesional de salud de este grupo de cuidado",
+      chooseProvider: "Elige un contacto de este grupo de cuidado",
       chooseMedication: "Elige un medicamento de este grupo de cuidado",
       chooseEvent: "Elige un evento de este grupo de cuidado",
       choosePerson: "Elige una persona de este grupo de cuidado",
@@ -516,7 +516,7 @@ export default {
       visitGone: "Esta visita ya no está",
       pastVisitAfter: "Una visita pasada no puede cambiar las visitas siguientes",
       tooManyPasses: "Un grupo de cuidado puede tener {{max}} rondas como máximo",
-      chooseProviders: "Elige profesionales de salud de este grupo de cuidado",
+      chooseProviders: "Elige contactos de este grupo de cuidado",
       noSharedPhone: "No tiene número de teléfono en este grupo",
       choosePasses: "Elige rondas de este grupo de cuidado",
       chooseWorkplace: "Elige un lugar de este grupo de cuidado donde pueda trabajar",
@@ -556,7 +556,7 @@ export default {
       prescriberName: "Revisa el nombre de quien receta",
       pharmacyName: "Revisa el nombre de la farmacia",
       placeName: "Revisa el nombre del lugar",
-      providerName: "Revisa el nombre del profesional de salud",
+      providerName: "Revisa el nombre del contacto",
       cardInvalid: "Esta tarjeta no se puede guardar así.",
       alreadyRescheduled: "Este evento ya se reprogramó",
       entryRepeat: "Este registro no se puede repetir",
@@ -583,13 +583,13 @@ export default {
       unnamedDone: "Hoy ya no queda nada por dar en esta ronda.",
       unnamedNotThen: "No se puede dar nada de esta ronda a esa hora.",
       practiceLinkedOne:
-        "{{total}} profesional de salud tiene un vínculo con este consultorio. Primero pásalo a otro consultorio o elimínalo.",
+        "{{total}} contacto tiene un vínculo con este consultorio. Primero pásalo a otro consultorio o elimínalo.",
       practiceLinkedMany:
-        "{{total}} profesionales de salud tienen un vínculo con este consultorio. Primero pásalos a otro consultorio o elimínalos.",
+        "{{total}} contactos tienen un vínculo con este consultorio. Primero pásalos a otro consultorio o elimínalos.",
       pharmacyLinkedOne:
-        "{{total}} profesional de salud tiene un vínculo con esta farmacia. Primero pásalo a otro consultorio o elimínalo.",
+        "{{total}} contacto tiene un vínculo con esta farmacia. Primero pásalo a otro consultorio o elimínalo.",
       pharmacyLinkedMany:
-        "{{total}} profesionales de salud tienen un vínculo con esta farmacia. Primero pásalos a otro consultorio o elimínalos.",
+        "{{total}} contactos tienen un vínculo con esta farmacia. Primero pásalos a otro consultorio o elimínalos.",
     },
     zod: {
       input: "Este valor no es válido",

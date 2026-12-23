@@ -137,7 +137,7 @@ export const planner = defineNamespace("planner", {
   },
   names: { you: "you", former: "Former member" },
   tagsTab: {
-    kind: { entry: "Timeline", todo: "Todos", provider: "Providers", medication: "Medications" },
+    kind: { entry: "Timeline", todo: "Todos", provider: "Contacts", medication: "Medications" },
     noItems: "No items",
     items_one: "{{count}} item",
     items_other: "{{count}} items",

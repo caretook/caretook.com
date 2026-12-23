@@ -67,7 +67,7 @@ describe("PeopleStack", () => {
       ]),
     ).toEqual({ avatars: 1, count: "3" });
     const saved = [...(STACK()?.querySelectorAll("[data-person-saved]") ?? [])];
-    expect(saved.map((mark) => mark.getAttribute("aria-label"))).toEqual(["Dee Marsh", "Removed provider"]);
+    expect(saved.map((mark) => mark.getAttribute("aria-label"))).toEqual(["Dee Marsh", "Removed contact"]);
     expect(saved[0]?.textContent).toBe("Dee");
   });
 });

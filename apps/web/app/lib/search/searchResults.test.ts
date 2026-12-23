@@ -163,7 +163,7 @@ describe("searchSections", () => {
     });
     expect(sections.map((s) => s.type)).toEqual(["provider", "medication", "todo", "entry"]);
     expect(sections.map((s) => searchKind[s.type])).toEqual([
-      "Providers",
+      "Contacts",
       "Medications",
       "Todos",
       "Timeline entries",
@@ -270,9 +270,9 @@ describe("resultCountText", () => {
   it("names each section's total, in page order", () => {
     expect(resultCountText(sections({ entry: 14, medication: 2 }), "x")).toBe("2 medications and 14 entries");
     expect(resultCountText(sections({ entry: 1, medication: 1, provider: 3 }), "x")).toBe(
-      "3 providers, 1 medication and 1 entry",
+      "3 contacts, 1 medication and 1 entry",
     );
-    expect(resultCountText(sections({ provider: 1 }), "x")).toBe("1 provider");
+    expect(resultCountText(sections({ provider: 1 }), "x")).toBe("1 contact");
     expect(resultCountText(sections({ entry: 2, todo: 1 }), "x")).toBe("1 todo and 2 entries");
     expect(resultCountText(sections({ todo: 3 }), "x")).toBe("3 todos");
   });

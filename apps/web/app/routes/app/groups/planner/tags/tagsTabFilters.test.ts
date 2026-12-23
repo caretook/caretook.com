@@ -55,7 +55,7 @@ describe("the sheet's Show section", () => {
   it("offers Timeline, Todos, Providers and Medications, pick one, no All", () => {
     const section = tagsKindSheetSection();
     expect(section).toMatchObject({ title: "Show", pick: "one" });
-    expect(section.options.map((o) => o.label)).toEqual(["Timeline", "Todos", "Providers", "Medications"]);
+    expect(section.options.map((o) => o.label)).toEqual(["Timeline", "Todos", "Contacts", "Medications"]);
   });
 
   it("reads and writes ?kind= as the tab parses it, the box's text kept", () => {

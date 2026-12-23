@@ -226,7 +226,7 @@ describe("the setup nudges", () => {
     // The tip's code is a chunk of its own: it listens once it runs.
     await expect.poll(() => installListeners.size).toBeGreaterThan(0);
 
-    await userEvent.click(page.getByRole("link", { name: "Set up providers" }));
+    await userEvent.click(page.getByRole("link", { name: "Set up contacts" }));
     await expect.poll(device.location).toBe(appUrls.setup(TEST_GROUP.id, "providers"));
     await expect.element(help).not.toBeInTheDocument();
     await device.settle();
@@ -267,7 +267,7 @@ describe("the setup nudges", () => {
       ],
     });
     await expect.element(nudge("help")).toBeVisible();
-    await userEvent.click(page.getByRole("link", { name: "Set up providers" }));
+    await userEvent.click(page.getByRole("link", { name: "Set up contacts" }));
     await userEvent.click(page.getByRole("link", { name: "Account settings" }));
     await expect.element(page.getByRole("link", { name: "Back to the group" })).toBeVisible();
     await expect.poll(anyNudge).toBeNull();

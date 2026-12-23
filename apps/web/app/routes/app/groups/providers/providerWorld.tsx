@@ -196,7 +196,7 @@ export const PROVIDER_ROUTES: DeviceRoute[] = [
 // --- DOM helpers (providers.mjs's selectors) ---------------------------------
 
 /** The names in one of the directory's lists. */
-export const listNames = (label: "Current providers" | "Past providers") =>
+export const listNames = (label: "Current contacts" | "Past") =>
   [...document.querySelectorAll<HTMLElement>(`main ul[aria-label="${label}"] [data-provider-name]`)].map(
     (n) => n.textContent.trim(),
   );
@@ -209,7 +209,7 @@ export const filterChips = () =>
 /** The Filter button, by its exact name: the sheet ("Filter providers") and the chips ("Filters on") are named alike. */
 export const filterButton = () => page.getByRole("button", { name: /^Filter(, \d+ on)?$/ });
 /** The open filter sheet. */
-export const filterSheet = () => page.getByRole("dialog", { name: "Filter providers" });
+export const filterSheet = () => page.getByRole("dialog", { name: "Filter contacts" });
 /** Opens the filter sheet. */
 export const openFilterSheet = async () => {
   await userEvent.click(filterButton());

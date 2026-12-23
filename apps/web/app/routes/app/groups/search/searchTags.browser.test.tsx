@@ -127,7 +127,7 @@ describe("search: the tag filter", () => {
         `entry:${NEW_NOTE.id}`,
         `entry:${OLD_NOTE.id}`,
       ]);
-    expect(statusLine()).toBe("2 providers, 1 medication, 1 todo and 2 entries");
+    expect(statusLine()).toBe("2 contacts, 1 medication, 1 todo and 2 entries");
     expect(currentTag()).toBe("Urgent");
     // No recent searches while a tag lists; the timeline link carries the tag.
     expect(document.querySelector("[data-recent-searches]")).toBeNull();

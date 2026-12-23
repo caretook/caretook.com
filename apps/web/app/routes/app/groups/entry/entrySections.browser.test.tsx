@@ -230,7 +230,7 @@ describe("closed sections", () => {
     expect(summary("needs")).toMatchObject({ needed: fill(stack.needed_one, { count: "1" }), people: [] });
 
     await userEvent.click(page.getByRole("button", { name: sections.providers, exact: true }));
-    await waitUntil(() => opened().with === "true", "Providers, open");
+    await waitUntil(() => opened().with === "true", "Contacts, open");
     expect(summaryOf("with")).toBeNull();
     expect(bodyClosed("with")).toBe(false);
     expect(headingButtons()).toEqual([]);
@@ -313,7 +313,7 @@ describe("in Spanish", () => {
     await applyLanguage("es");
     await open(VISIT.id);
     await waitUntil(() => headings().length === 5, "five sections");
-    expect(headings().slice(0, 2)).toEqual(["Profesionales de salud", "Asignado a"]);
+    expect(headings().slice(0, 2)).toEqual(["Contactos", "Asignado a"]);
     await expect.element(page.getByRole("heading", { name: "Tareas", exact: true })).toBeVisible();
     await expect.element(page.getByRole("button", { name: "Vincular una tarea" })).toBeVisible();
     await userEvent.click(await found(() => HEADER()?.querySelector("[data-entry-actions]")));

@@ -411,11 +411,11 @@ describe("on a provider's page", () => {
     await expect.poll(() => device.location()).toBe(entryPath(APPT.id));
     await waitUntil(() => editorLines()[0]?.startsWith(VISIT_PREP_HEADING), "the section");
     // Its Back returns to the provider (B-936).
-    await userEvent.click(backLink("Provider"));
+    await userEvent.click(backLink("Contact"));
     // The Next line opens it too, with the same way back.
     await userEvent.click(getByCss("a[data-next-visit]"));
     await expect.poll(() => device.location()).toBe(entryPath(APPT.id));
-    await userEvent.click(backLink("Provider"));
+    await userEvent.click(backLink("Contact"));
     await expect.poll(() => device.location()).toBe(`/app/groups/${GROUP}/contacts/${LARK.id}`);
   });
 
@@ -447,7 +447,7 @@ describe("on a provider's page", () => {
     await device.settle();
     expect(await offersPrepare()).toBe(true);
     await expect
-      .element(backLink("Provider"))
+      .element(backLink("Contact"))
       .toHaveAttribute("href", `/app/groups/${GROUP}/contacts/${ORTIZ.id}`);
   });
 

@@ -2147,7 +2147,7 @@ describe("new medications and providers (B-762)", () => {
   test('"add provider Dr Kim cardiology 555-0100" is a new provider with its name, specialty and phone', () => {
     const r = newItem("add provider Dr Kim cardiology 555-0100");
     expect(r.kind).toBe("provider");
-    expect(r.label).toBe("New provider");
+    expect(r.label).toBe("New contact");
     expect(r.newItem).toEqual({
       kind: "provider",
       type: "clinician",

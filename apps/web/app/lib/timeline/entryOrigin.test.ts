@@ -11,7 +11,7 @@ describe("entryOriginFrom", () => {
     expect(from(`${HOME}/contacts/p1`)).toEqual({
       from: `${HOME}/contacts/p1`,
       idx: 2,
-      label: "Provider",
+      label: "Contact",
       where: "provider",
     });
     expect(from(`${HOME}/todos/t1?x=1`, null)).toEqual({

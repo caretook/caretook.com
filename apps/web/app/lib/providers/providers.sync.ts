@@ -233,9 +233,9 @@ export const linkHistoryQuery = (groupId: string): LocalQuery => ({
 
 export type ProviderWriteResult = { ok: true; id: string } | Refusal;
 
-const PROVIDER_INVALID = "The provider is invalid";
+const PROVIDER_INVALID = "The contact is invalid";
 
-const providerMissing = refuse("That provider is gone. They may have been deleted.");
+const providerMissing = refuse("That contact is gone. They may have been deleted.");
 const memberMissing = refuse("They aren't a member of this group anymore");
 const entryMissing = refuse("That entry is gone. It may have been deleted.");
 const BAD_PLACE_MESSAGE = "Choose a place in this care group that they can work at";
@@ -598,7 +598,7 @@ const linkableEntry = async (db: SyncDb, entryId: string) => {
     params: [entryId],
   });
   if (!entry?.group_id) return entryMissing;
-  if (!canLinkProviders(entry.kind ?? "")) return refuse("Only notes and events can be linked to providers");
+  if (!canLinkProviders(entry.kind ?? "")) return refuse("Only notes and events can be linked to contacts");
   return { id: entry.id, groupId: entry.group_id };
 };
 

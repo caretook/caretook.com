@@ -118,13 +118,13 @@ describe("an entry's providers, in English and Spanish", () => {
   });
 
   it("never names a deleted one", () => {
-    expect(both((w) => chipLabel(gone, w))).toEqual(["Removed provider", "Profesional de salud eliminado"]);
+    expect(both((w) => chipLabel(gone, w))).toEqual(["Removed contact", "Contacto eliminado"]);
     expect(both((w) => chipLabel(providers[0]!, w))).toEqual(["Dr. A", "Dr. A"]);
     expect(both((w) => withText([gone], undefined, w))).toEqual([
-      "with Removed provider",
-      "con Profesional de salud eliminado",
+      "with Removed contact",
+      "con Contacto eliminado",
     ]);
-    expect(shellText.text.removedProvider).toBe("Removed provider");
+    expect(shellText.text.removedProvider).toBe("Removed contact");
   });
 });
 
@@ -145,25 +145,25 @@ describe("importing providers, in English and Spanish", () => {
 
   it("counts what was added: none, one, two and many", () => {
     expect(summary()).toEqual(["Nothing imported.", "No se importó nada."]);
-    expect(summary(added("a"))).toEqual(["Imported 1 provider.", "Se importó 1 profesional de salud."]);
+    expect(summary(added("a"))).toEqual(["Imported 1 contact.", "Se importó 1 contacto."]);
     expect(summary(added("a"), added("b"))).toEqual([
-      "Imported 2 providers.",
-      "Se importaron 2 profesionales de salud.",
+      "Imported 2 contacts.",
+      "Se importaron 2 contactos.",
     ]);
     expect(summary(...["a", "b", "c", "d"].map((id) => added(id)))).toEqual([
-      "Imported 4 providers.",
-      "Se importaron 4 profesionales de salud.",
+      "Imported 4 contacts.",
+      "Se importaron 4 contactos.",
     ]);
   });
 
   it("counts the places copied along", () => {
     expect(summary(added("a", "p"))).toEqual([
-      "Imported 1 provider and 1 place.",
-      "Se importaron 1 profesional de salud y 1 lugar.",
+      "Imported 1 contact and 1 place.",
+      "Se importaron 1 contacto y 1 lugar.",
     ]);
     expect(summary(added("a", "p"), added("b", "q"))).toEqual([
-      "Imported 2 providers and 2 places.",
-      "Se importaron 2 profesionales de salud y 2 lugares.",
+      "Imported 2 contacts and 2 places.",
+      "Se importaron 2 contactos y 2 lugares.",
     ]);
   });
 
@@ -177,12 +177,12 @@ describe("importing providers, in English and Spanish", () => {
       "No se importó nada: 2 ya estaban aquí.",
     ]);
     expect(summary(added("a"), here("b"))).toEqual([
-      "Imported 1 provider. 1 was already here.",
-      "Se importó 1 profesional de salud. 1 ya estaba aquí.",
+      "Imported 1 contact. 1 was already here.",
+      "Se importó 1 contacto. 1 ya estaba aquí.",
     ]);
     expect(summary(added("a", "p"), here("b"), here("c"), here("d"))).toEqual([
-      "Imported 1 provider and 1 place. 3 were already here.",
-      "Se importaron 1 profesional de salud y 1 lugar. 3 ya estaban aquí.",
+      "Imported 1 contact and 1 place. 3 were already here.",
+      "Se importaron 1 contacto y 1 lugar. 3 ya estaban aquí.",
     ]);
   });
 
@@ -190,8 +190,8 @@ describe("importing providers, in English and Spanish", () => {
     const group = "Lou & Kin";
     expect(both((w) => fromGroupHeading(group, w))).toEqual(["From Lou & Kin", "De Lou & Kin"]);
     expect(both((w) => notesStayIn(group, w))).toEqual([
-      "Provider notes stay in Lou & Kin.",
-      "Las notas del profesional de salud se quedan en Lou & Kin.",
+      "Contact notes stay in Lou & Kin.",
+      "Las notas del contacto se quedan en Lou & Kin.",
     ]);
     expect(both((w) => copyTitle("Dr. O'Example", w))).toEqual([
       "Copy Dr. O'Example",
@@ -213,7 +213,7 @@ describe("importing providers, in English and Spanish", () => {
     const { action, title, alreadyHere, copy } = importText.text;
     expect([action, title, alreadyHere, copy.action, copy.button]).toEqual([
       "Import from another group",
-      "Import providers",
+      "Import contacts",
       "Already here",
       "Copy to another group",
       "Copy",

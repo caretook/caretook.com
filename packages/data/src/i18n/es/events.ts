@@ -31,8 +31,8 @@ export default {
       newTime: "Nueva hora",
       keepOld: "Conservar el anterior como cancelado",
       keepOldHelp:
-        "Se queda, tachado, con un enlace al nuevo. Sus notas y profesionales de salud pasan al nuevo.",
-      moveHelp: "El evento solo pasa a la nueva hora, con sus notas y profesionales de salud.",
+        "Se queda, tachado, con un enlace al nuevo. Sus notas y contactos pasan al nuevo.",
+      moveHelp: "El evento solo pasa a la nueva hora, con sus notas y contactos.",
       submit: "Reprogramar",
       busy: "Reprogramando…",
     },

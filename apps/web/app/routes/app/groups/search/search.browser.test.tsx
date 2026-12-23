@@ -56,7 +56,7 @@ function PageProbe({ what }: { what: string }) {
     </main>
   );
 }
-const ProviderProbe = () => <PageProbe what="Provider" />;
+const ProviderProbe = () => <PageProbe what="Contact" />;
 const MedicationProbe = () => <PageProbe what="Medication" />;
 
 const ROUTES: DeviceRoute[] = [
