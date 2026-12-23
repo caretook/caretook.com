@@ -97,6 +97,15 @@ export function ScanScreen<Key extends string, Draft>({
                     />
                   ),
               )}
+            {/* A trial build says which commit it is (VITE_SCAN_BUILD): the store's builds have none. */}
+            {import.meta.env.VITE_SCAN_BUILD && (
+              <span
+                data-scan-build=""
+                className="bg-neutral/80 text-neutral-content absolute top-[env(safe-area-inset-top)] right-0 px-2 py-1 text-xs"
+              >
+                {import.meta.env.VITE_SCAN_BUILD}
+              </span>
+            )}
             {live && (
               <p className="bg-neutral/80 text-neutral-content relative w-full px-4 py-2 text-sm">
                 {words.how}
