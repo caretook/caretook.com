@@ -19,7 +19,8 @@
 #       Exit 0 when every check passed, else 1.
 #
 # The checks read the caller's env: BASE, SEED_USER_PASSWORD, PG_CONTAINER and
-# SMOKE (1: only @smoke tests), as fixtures.mjs says.
+# SMOKE (1: only @smoke tests), as fixtures.mjs says. Only the main checkout has a
+# PG_CONTAINER of its own when none is given: it has no .env.loop to name one.
 #
 # Before the first check, a worktree whose PowerSync may be older than its
 # service.yaml gets one warning on stderr (warn_stale_powersync). It only reports.
@@ -29,6 +30,8 @@ set -euo pipefail
 top=$(cd "$(dirname "$0")/../.." && pwd)
 rel=scripts/browser-checks
 checks_dir=$top/$rel
+# A worktree's .git is a file: it gets no default, and its checks refuse to touch a database.
+[[ -d $top/.git ]] && export PG_CONTAINER=${PG_CONTAINER:-caretook-postgres-1}
 
 die() { echo "browser-run.sh: $*" >&2; exit 1; }
 

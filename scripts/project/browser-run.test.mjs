@@ -81,6 +81,53 @@ const runner = (args, extra = {}) => {
 
 const SLOW = { timeout: 90_000 };
 
+describe("the database a check writes to", () => {
+  const SQL = `import("./fixtures.mjs").then((f) => console.log(f.psql("SELECT 1")))`;
+  /** psql by hand, with a stub docker that says what it was asked. */
+  const byHand = (container) => {
+    const bin = join(root, "docker-bin");
+    mkdirSync(bin, { recursive: true });
+    writeFileSync(join(bin, "docker"), `#!/bin/sh\necho "docker $*"\n`);
+    chmodSync(join(bin, "docker"), 0o755);
+    const { PG_CONTAINER: _, ...env } = process.env;
+    const r = spawnSync(process.execPath, ["-e", SQL], {
+      cwd: join(tree, "scripts/browser-checks"),
+      encoding: "utf8",
+      env: { ...env, PATH: `${bin}:${process.env.PATH}`, ...(container && { PG_CONTAINER: container }) },
+    });
+    return { out: `${r.stdout}${r.stderr}`, status: r.status };
+  };
+
+  it("is the one it was given; with none it refuses and runs nothing", () => {
+    expect(byHand("caretook-loop9-postgres-1").out).toMatch(
+      /^docker exec -i caretook-loop9-postgres-1 psql /,
+    );
+    const { out, status } = byHand();
+    expect(status).not.toBe(0);
+    expect(out).toContain("PG_CONTAINER");
+    expect(out).not.toContain("docker exec");
+  });
+
+  it("through the runner, has a default in the main checkout only", () => {
+    writeFileSync(
+      join(tree, "scripts/browser-checks/specdb.spec.mjs"),
+      `import { test } from "./fixtures.mjs";\ntest("db", () => console.log("db=" + process.env.PG_CONTAINER));\n`,
+    );
+    const git = join(tree, ".git");
+    try {
+      writeFileSync(git, "gitdir: elsewhere\n");
+      expect(runner(["run", "specdb"], { PG_CONTAINER: "" }).out).toMatch(/db=$/m);
+      rmSync(git);
+      mkdirSync(git);
+      expect(runner(["run", "specdb"], { PG_CONTAINER: "" }).out).toContain("db=caretook-postgres-1");
+      expect(runner(["run", "specdb"], { PG_CONTAINER: "given" }).out).toContain("db=given");
+    } finally {
+      rmSync(git, { recursive: true, force: true });
+      rmSync(join(tree, "scripts/browser-checks/specdb.spec.mjs"));
+    }
+  }, 90_000);
+});
+
 describe("the plain runner", SLOW, () => {
   it("lists the tree's checks with their specs", () => {
     const { out, status } = runner(["list"]);
