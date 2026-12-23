@@ -21,6 +21,7 @@ export const jot = defineNamespace("jot", {
     dictationHint: "Tap the microphone on your keyboard to say it instead of typing.",
     scan: "Scan a label, a list or a page",
     paste: "Paste a list, a label or a page",
+    pastePdf: "Paste a list, a label or a page, or use a PDF",
     rules:
       "Commas separate logs, and a line with none splits where each log begins: a line with words of its own stays one note. Start a part with “n:” for a note or “e:” for an event. Examples: {{examples}}.",
     toSave: "To save",

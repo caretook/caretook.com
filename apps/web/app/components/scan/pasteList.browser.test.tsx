@@ -12,6 +12,7 @@ import * as setupContacts from "~/routes/app/groups/setup/providers/route";
 import { renderWithDevice } from "../../../test/device";
 import { TEST_GROUP } from "../../../test/fixtures";
 import { found, waitUntil } from "../../../test/found";
+import { madeUpPdf } from "../../../test/madeUpPdf";
 
 // "Paste a list" on the website, which can't scan: the one button in every place Scan is in the apps, and the
 // same sorting. Nothing pasted is kept or written before its own Save. What each page says is the rules' own
@@ -33,7 +34,7 @@ const TEAM = [
   "555-555-0103",
 ].join("\n");
 
-const pasteButton = () => page.getByRole("button", { name: "Paste a list", exact: true });
+const pasteButton = () => page.getByRole("button", { name: "Paste a list or use a PDF", exact: true });
 /** Puts the text in the paste box, as a paste does, and sorts it. */
 const paste = async (text: string) => {
   const box = await found(() => document.querySelector<HTMLTextAreaElement>("[data-scan-paste]"));
@@ -64,9 +65,10 @@ describe("Paste a list, on the website", () => {
     const aspirin = () =>
       device.query("SELECT id FROM medication WHERE name = 'Aspirin' AND deleted_at IS NULL", []);
     await userEvent.click(pasteButton());
-    // The website has no camera, no file and no notice: only the box.
+    // The website has no camera, no photo and no notice: the box, and a PDF.
     await waitUntil(() => !!document.querySelector('[data-scan-screen="paste"]'), "the paste view");
-    expect(document.querySelector("[data-scan-file], [data-scan-photo]")).toBeNull();
+    expect(document.querySelector("[data-scan-photo]")).toBeNull();
+    expect(document.querySelector<HTMLInputElement>("[data-scan-file]")?.accept).toBe("application/pdf");
     await paste(TABLE);
     // Lisinopril 10 mg is in the group; the page says Warfarin was stopped.
     await expect.poll(reviewRows).toEqual(["unticked", "ticked", "unticked"]);
@@ -91,6 +93,40 @@ describe("Paste a list, on the website", () => {
     await expect.poll(() => field("name")?.value).toBe("Lisinopril");
     expect(field("strength")?.value).toBe("10 mg");
     expect(FORM()?.querySelector('[data-scanned] [name="name"]')).not.toBeNull();
+  });
+
+  test("Add medication: a PDF with text of its own gives the same review, and a picture is refused in words", async () => {
+    const { LIST, MEDICATION_ROUTES, world } = medicationWorld;
+    await renderWithDevice({
+      route: MEDICATION_ROUTES,
+      url: `${LIST}/new`,
+      role: "caretaker",
+      fixtures: [world()],
+    });
+    await userEvent.click(pasteButton());
+    const pick = async (pdf: Blob) => {
+      const input = await found(() => document.querySelector<HTMLInputElement>("[data-scan-file]"));
+      const files = new DataTransfer();
+      files.items.add(new File([pdf], "list.pdf", { type: "application/pdf" }));
+      input.files = files.files;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    await pick(madeUpPdf([[]]));
+    await expect
+      .poll(() => document.querySelector("[data-scan-screen] [role=alert]")?.textContent)
+      .toContain("This PDF is a picture");
+    await pick(
+      madeUpPdf([
+        [
+          { x: 0, top: 0, text: "Lisinopril 10 mg tablet" },
+          { x: 0, top: 24, text: "Take 1 tablet by mouth daily" },
+          { x: 0, top: 48, text: "Aspirin 81 mg tablet" },
+          { x: 0, top: 72, text: "Take 1 tablet by mouth daily" },
+        ],
+      ]),
+    );
+    // Lisinopril 10 mg is in the group.
+    await expect.poll(reviewRows).toEqual(["unticked", "ticked"]);
   });
 
   test("Add contact: a pasted care team is checked and saved together", async () => {
@@ -149,7 +185,9 @@ describe("Paste a list, on the website", () => {
       fixtures: [world()],
     });
     await userEvent.click(page.getByRole("button", { name: "Jot", exact: true }));
-    await userEvent.click(page.getByRole("button", { name: "Paste a list, a label or a page" }));
+    await userEvent.click(
+      page.getByRole("button", { name: "Paste a list, a label or a page, or use a PDF" }),
+    );
     await paste(TEAM);
     await expect
       .poll(() => document.querySelector<HTMLElement>("[data-quick-scan]")?.dataset.quickScan)

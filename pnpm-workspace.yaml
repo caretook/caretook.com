@@ -7,6 +7,10 @@ packages:
 allowBuilds:
   esbuild: true
 
+# pdfjs-dist's Node-only canvas (a native package): the browser never loads it, and nobody approved it.
+ignoredOptionalDependencies:
+  - "@napi-rs/canvas"
+
 # A new package version waits a day (minutes) before it can be installed.
 minimumReleaseAge: 1440
 

@@ -30,6 +30,12 @@ export const scan = defineNamespace("scan", {
   // Text pasted in place of a scan: the only way in where the phone or the browser can't scan.
   paste: {
     button: "Paste a list",
+    buttonPdf: "Paste a list or use a PDF",
+    titlePdf: "Paste a list or use a PDF",
+    howPdf:
+      "Copy the list from your portal, an email or a document and paste it here, or use the PDF your portal gave you. It is read in your browser: nothing is sent or saved until you save.",
+    pdf: "Use a PDF",
+    picturePdf: "This PDF is a picture. Paste the text instead.",
     open: "Paste text",
     title: "Paste a list",
     how: "Copy the list from your portal, an email or a document, then paste it here. Nothing is sent or saved until you save.",

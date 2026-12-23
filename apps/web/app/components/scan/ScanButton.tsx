@@ -1,6 +1,7 @@
 import { ClipboardPaste, ScanText } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button, IconButton } from "~/components/ui";
+import { isNativeApp } from "~/lib/native/platform";
 import { canCapture } from "~/lib/native/textCapture";
 
 /**
@@ -22,20 +23,23 @@ export function useCanScan(): boolean | null {
 /**
  * Opens a scan (`ScanScreen`): on a phone that can, by its camera, a photo or a PDF, and it says so (`children`);
  * on the website, or a phone too old for its reader, by pasted text, and it says that (`paste`, with a paste
- * icon). One button in every place either way. `compact`: the icon alone, named by its words, where a row has
+ * icon; `pdf` on the website, which reads a PDF's own text too). One button in every place either way. `compact`: the icon alone, named by its words, where a row has
  * no room for them (Jot's box).
  */
 export function ScanButton({
   children,
   paste,
+  pdf,
   compact = false,
   size = "sm",
   className,
   onClick,
 }: {
   children: string;
-  /** What it says where there is only pasting. */
+  /** What it says where there is only pasting (a phone too old to scan). */
   paste: string;
+  /** What it says where a PDF can be read as well as pasted text (the website). */
+  pdf: string;
   compact?: boolean;
   /** The compact button's size. */
   size?: "sm" | "md";
@@ -45,7 +49,7 @@ export function ScanButton({
   const can = useCanScan();
   if (can === null) return null;
   const icon = can ? ScanText : ClipboardPaste;
-  const label = can ? children : paste;
+  const label = can ? children : isNativeApp() ? paste : pdf;
   const way = can ? "scan" : "paste";
   return compact ? (
     <IconButton

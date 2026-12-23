@@ -477,7 +477,11 @@ export function MedicationForm({
   return (
     <>
       {!medication && (
-        <ScanButton paste={scanWords("paste.button")} onClick={() => setScanning(true)}>
+        <ScanButton
+          paste={scanWords("paste.button")}
+          pdf={scanWords("paste.buttonPdf")}
+          onClick={() => setScanning(true)}
+        >
           {scanWords("medication.button")}
         </ScanButton>
       )}

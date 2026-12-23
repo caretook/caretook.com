@@ -34,6 +34,7 @@ export function QuickEntryScanButton({
     <ScanButton
       compact
       paste={t("box.paste")}
+      pdf={t("box.pastePdf")}
       size={BUTTON_SIZE[size]}
       className={`absolute ${BUTTON_PLACE[size][beside ? "beside" : "alone"]}`}
       onClick={onClick}

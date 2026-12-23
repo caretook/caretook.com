@@ -12,6 +12,15 @@ import { isOne } from "./scanFound";
 import { sortScan } from "./sortScan";
 import { useCapture } from "./useCapture";
 
+/**
+ * The website's PDF reader, with its package: asked for when a PDF is picked, never before, and not in the
+ * apps' build at all (the build folds the target, and drops the import).
+ */
+const readWebPdf =
+  import.meta.env.BUILD_TARGET === "native"
+    ? null
+    : (file: Blob) => import("./webPdf").then((reader) => reader.readWebPdf(file));
+
 /** The quicker, rougher live reading. */
 const LIVE_FAST = false;
 /** Every so many readings, the camera's text is weighed for what it is. */
@@ -19,6 +28,8 @@ const WEIGH_EVERY = 3;
 
 type FileNote =
   | { kind: "noWords" | "unreadable" | "nothing" }
+  /** A PDF whose pages are pictures, where only a PDF's own text can be read (the website). */
+  | { kind: "picturePdf" }
   | { kind: "pages"; read: number; pages: number }
   | { kind: "refused"; refusal: FileRefusal };
 /** What the screen says: how far it is, or what went wrong. */
@@ -228,6 +239,13 @@ export function useScan<Kind extends string>({
       async (prepared): Promise<Read | FileNote> => {
         if ("refusal" in prepared) return { kind: "refused", refusal: prepared.refusal };
         const pdf = prepared.mime === "application/pdf";
+        if (!canCapture) {
+          // The website reads a PDF's own text, and no picture.
+          if (!pdf || !readWebPdf) return { kind: "refused", refusal: "notAllowedType" };
+          const read = await readWebPdf(new Blob([prepared.bytes], { type: prepared.mime }));
+          if ("text" in read) return { text: read.text, photo: false };
+          return { kind: read.failed === "picture" ? "picturePdf" : "unreadable" };
+        }
         const still = await (pdf ? readPdf : readPicture)(
           new Blob([prepared.bytes], { type: prepared.mime }),
         );
@@ -289,6 +307,8 @@ export function useScan<Kind extends string>({
     live: phase === "live",
     /** Whether there is a camera to go back to. */
     hasCamera: !!followed,
+    /** Where nothing can scan, a PDF's own text can still be read: on the website, not in an old phone's app. */
+    pdfOnly: !canCapture && !!readWebPdf,
     busy: phase === "readingFile" || phase === "sorting" || holding,
     lines,
     /** The reader whose fields show, with what it read. */

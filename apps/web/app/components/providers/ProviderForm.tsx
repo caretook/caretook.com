@@ -361,7 +361,11 @@ export function ProviderForm({
   return (
     <>
       {/* Above the form, as Add medication has it. */}
-      <ScanButton paste={scanWords("paste.button")} onClick={() => setScanning(true)}>
+      <ScanButton
+        paste={scanWords("paste.button")}
+        pdf={scanWords("paste.buttonPdf")}
+        onClick={() => setScanning(true)}
+      >
         {scanWords("contact.button")}
       </ScanButton>
       {form}

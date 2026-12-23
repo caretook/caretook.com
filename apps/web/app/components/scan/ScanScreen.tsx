@@ -89,7 +89,8 @@ function Screen<Kind extends string>({
     const one = input.files?.[0];
     input.value = "";
     if (!one) return;
-    setPasting(false);
+    // Where there is a camera or a photo to go back to; the website's whole screen is the paste view.
+    setPasting(!canCapture);
     void readFile(one);
   };
   // A page is read from a photo: then that is the way on, and Done has nothing to hand over.
@@ -112,27 +113,38 @@ function Screen<Kind extends string>({
       {t("done")}
     </Button>
   );
-  /** The file buttons' inputs, and the phone's own camera for a still of a whole page. */
-  const inputs = canCapture && (
-    <>
-      <input
-        ref={file}
-        type="file"
-        accept={FILE_ACCEPT}
-        hidden
-        data-scan-file=""
-        onChange={(e) => picked(e.target)}
-      />
-      <input
-        ref={photo}
-        type="file"
-        accept="image/*"
-        capture="environment"
-        hidden
-        data-scan-photo=""
-        onChange={(e) => picked(e.target)}
-      />
-    </>
+  /** The file buttons' inputs, and the phone's own camera for a still of a whole page; on the website, a PDF's. */
+  const inputs = scan.pdfOnly ? (
+    <input
+      ref={file}
+      type="file"
+      accept="application/pdf"
+      hidden
+      data-scan-file=""
+      onChange={(e) => picked(e.target)}
+    />
+  ) : (
+    canCapture && (
+      <>
+        <input
+          ref={file}
+          type="file"
+          accept={FILE_ACCEPT}
+          hidden
+          data-scan-file=""
+          onChange={(e) => picked(e.target)}
+        />
+        <input
+          ref={photo}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          hidden
+          data-scan-photo=""
+          onChange={(e) => picked(e.target)}
+        />
+      </>
+    )
   );
 
   if (noticeDue)
@@ -154,9 +166,9 @@ function Screen<Kind extends string>({
         <div className="mx-auto flex h-full max-w-2xl flex-col">
           <div className="min-h-0 grow space-y-2 overflow-y-auto px-4 pt-[max(1rem,env(safe-area-inset-top))]">
             <h2 id={titleId} className="text-lg font-semibold">
-              {canCapture ? words.title : t("paste.title")}
+              {canCapture ? words.title : t(scan.pdfOnly ? "paste.titlePdf" : "paste.title")}
             </h2>
-            <p>{t("paste.how")}</p>
+            <p>{t(scan.pdfOnly ? "paste.howPdf" : "paste.how")}</p>
             <Field label={t("paste.label")} kind="textarea">
               {(control) => (
                 <textarea
@@ -175,6 +187,11 @@ function Screen<Kind extends string>({
           </div>
           <div className="flex flex-wrap items-center justify-end gap-2 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
             {inputs}
+            {scan.pdfOnly && (
+              <Button icon={FileUp} disabled={busy} onClick={() => file.current?.click()}>
+                {t("paste.pdf")}
+              </Button>
+            )}
             {canCapture && (
               <>
                 <Button icon={FileUp} disabled={busy} onClick={() => file.current?.click()}>
@@ -363,6 +380,7 @@ function ScanStatus({ note, words, pasted }: { note: ScanNote; words: ScanWords;
     );
   if (note.kind === "refused")
     return <Message tone="error">{docs(`documents.refused.${note.refusal}`)}</Message>;
+  if (note.kind === "picturePdf") return <Message tone="error">{t("paste.picturePdf")}</Message>;
   if (note.kind === "noWords" || note.kind === "unreadable")
     return <Message tone="error">{t(note.kind)}</Message>;
   if (note.kind === "nothing")

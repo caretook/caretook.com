@@ -32,6 +32,12 @@ export default {
     photoHint: "Prueba con una foto más nítida.",
     paste: {
       button: "Pegar una lista",
+      buttonPdf: "Pegar una lista o usar un PDF",
+      titlePdf: "Pegar una lista o usar un PDF",
+      howPdf:
+        "Copia la lista de tu portal, de un correo o de un documento y pégala aquí, o usa el PDF que te dio tu portal. Se lee en tu navegador: no se envía ni se guarda nada hasta que guardes.",
+      pdf: "Usar un PDF",
+      picturePdf: "Este PDF es una imagen. Mejor pega el texto.",
       open: "Pegar texto",
       title: "Pegar una lista",
       how: "Copia la lista de tu portal, de un correo o de un documento, y pégala aquí. No se envía ni se guarda nada hasta que guardes.",
