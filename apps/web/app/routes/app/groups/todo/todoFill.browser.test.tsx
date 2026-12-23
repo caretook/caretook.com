@@ -34,7 +34,7 @@ const open = (path: string, role: GroupRole) =>
     fixtures: [JUDY, FREE, STEP],
   });
 
-const { sheet } = words.text;
+const { sheet, assign } = words.text;
 const fill = (text: string, values: Record<string, string>) =>
   text.replace(/\{\{(\w+)\}\}/g, (_, key: string) => values[key] ?? "");
 
@@ -60,7 +60,7 @@ describe("Fill it on a todo nobody has", () => {
     await found(() => ROW(STEP.id)?.querySelector("[data-fill-need]"));
     await userEvent.click(await found(FILL));
     await waitUntil(() => !!INPUT() && document.activeElement === INPUT(), "the picker, focused");
-    await userEvent.click(page.getByRole("option", { name: JUDY_NAME, exact: true }));
+    await userEvent.click(page.getByRole("option", { name: new RegExp(`^${JUDY_NAME}`) }));
     await expect.poll(() => assignee(device)).toEqual({ assignee_id: id(1), assignee_name: null });
     await expect.poll(FILL).toBeNull();
     expect(CLAIM()).toBeNull();
@@ -72,6 +72,26 @@ describe("Fill it on a todo nobody has", () => {
     await expect.poll(() => assignee(device)).toEqual(NOBODY);
     await found(CLAIM);
     await expect.poll(() => FILL() !== null && document.activeElement === FILL()).toBe(true);
+  });
+
+  test("a typed name is saved as a person with the todo; Undo takes back both", async () => {
+    const device = await open(`/${FREE.id}`, "caretaker");
+    await userEvent.click(await found(FILL));
+    await waitUntil(() => !!INPUT() && document.activeElement === INPUT(), "the picker, focused");
+    await userEvent.keyboard("Dee Alvarez");
+    await userEvent.click(page.getByRole("option", { name: fill(assign.add, { name: "Dee Alvarez" }) }));
+    const people = () =>
+      device.query<{ name: string; type: string; held: string | null }>(
+        `SELECT p.name, p.type, t.title AS held FROM provider p
+         LEFT JOIN todo t ON t.contact_id = p.id WHERE p.deleted_at IS NULL`,
+      );
+    await expect.poll(people).toEqual([{ name: "Dee Alvarez", type: "person", held: TITLE }]);
+    await found(() => document.querySelector("[data-todo-contact-name]"));
+
+    const toast = page.getByRole("alertdialog", { name: fill(assign.saved, { name: "Dee Alvarez" }) });
+    await userEvent.click(toast.getByRole("button", { name: "Undo" }));
+    await expect.poll(people).toEqual([]);
+    await found(CLAIM);
   });
 
   test("Escape closes the picker, assigns nobody, and puts focus back on Fill it", async () => {

@@ -4,6 +4,11 @@ export const providerType = {
   pharmacy: "Pharmacy",
   lab: "Lab",
   other: "Other contact",
+  aide: "Aide",
+  relative: "Relative",
+  friend: "Friend",
+  neighbor: "Neighbor",
+  person: "Person",
 } as const;
 
 export const providerTypes = {
@@ -12,4 +17,9 @@ export const providerTypes = {
   pharmacy: "Pharmacies",
   lab: "Labs",
   other: "Other",
+  aide: "Aides",
+  relative: "Relatives",
+  friend: "Friends",
+  neighbor: "Neighbors",
+  person: "Kind not set",
 } as const;

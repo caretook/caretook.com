@@ -92,7 +92,7 @@ export function ProviderForm({
         label={t("form.type")}
         options={PROVIDER_TYPE_CHOICES.map((value) => ({
           value,
-          label: labelWords({ providerType }, value, words),
+          label: value === "person" ? t("form.typeNotSet") : labelWords({ providerType }, value, words),
           icon: <ProviderTypeIcon decorative type={value} className="size-6" />,
         }))}
         layout="grid"

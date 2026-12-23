@@ -12,6 +12,9 @@ export const FIELD = {
   title: "title",
   assigneeId: "assigneeId",
   assigneeName: "assigneeName",
+  contactId: "contactId",
+  /** A name to save as a new person, with the todo assigned to them. */
+  newPerson: "newPerson",
   dueOn: "dueOn",
   dueTime: "dueTime",
   providerId: "providerId",
@@ -41,7 +44,7 @@ const idsOf = (form: FormData, name: string) => [
 
 /**
  * The form as a create or update. A time without a day is kept, so the
- * schema can say so. The assignee (both fields, so one replaces the other)
+ * schema can say so. The assignee (all its fields, so one replaces another)
  * only when the form sent it: a new todo's always does, an edit's when it was
  * changed there. `entryIds` (a new todo's) only when the form sent the
  * list; `addEntryIds` and `removeEntryIds` (an edit's own changes) only
@@ -49,9 +52,13 @@ const idsOf = (form: FormData, name: string) => [
  */
 export const todoFromForm = (form: FormData): TodoInput => ({
   title: formString(form, FIELD.title),
-  // Neither field: not changed, so an edit leaves the assignee alone.
-  ...(form.has(FIELD.assigneeId) || form.has(FIELD.assigneeName)
-    ? { assigneeId: value(form, FIELD.assigneeId), assigneeName: value(form, FIELD.assigneeName) }
+  // No such field: not changed, so an edit leaves the assignee alone.
+  ...(form.has(FIELD.assigneeId) || form.has(FIELD.assigneeName) || form.has(FIELD.contactId)
+    ? {
+        assigneeId: value(form, FIELD.assigneeId),
+        assigneeName: value(form, FIELD.assigneeName),
+        contactId: value(form, FIELD.contactId),
+      }
     : {}),
   dueOn: value(form, FIELD.dueOn),
   dueTime: value(form, FIELD.dueTime),
@@ -63,6 +70,9 @@ export const todoFromForm = (form: FormData): TodoInput => ({
   ...(idsOf(form, FIELD.addEntryIds).length ? { addEntryIds: idsOf(form, FIELD.addEntryIds) } : {}),
   ...(idsOf(form, FIELD.removeEntryIds).length ? { removeEntryIds: idsOf(form, FIELD.removeEntryIds) } : {}),
 });
+
+/** The name to save as a new person with the todo, or null. */
+export const newPersonFromForm = (form: FormData) => value(form, FIELD.newPerson);
 
 // --- The repeat --------------------------------------------------------------
 

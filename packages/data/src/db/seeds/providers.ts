@@ -142,6 +142,23 @@ export const DEV_FAMILY_PROVIDERS: SeedProvider[] = [
     address: "2500 Mercy Way\nSpringfield, CA 90000",
     website: "mercygeneral.example",
   },
+  // Appended: people who help and have no account.
+  {
+    key: "bob",
+    type: "neighbor",
+    name: "Bob Kowalski",
+    phones: [{ label: "Mobile", number: "(555) 010-6000" }],
+  },
+  {
+    key: "carla",
+    type: "aide",
+    name: "Carla Nguyen",
+    specialty: "Home health aide",
+    phones: [
+      { label: "Mobile", number: "(555) 010-6100" },
+      { label: "Work", number: "(555) 010-6101" },
+    ],
+  },
 ];
 
 /** Grandpa Lou's one provider (Lou's Family), so the groups' directories stay separate. */

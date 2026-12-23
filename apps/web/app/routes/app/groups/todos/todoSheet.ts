@@ -1,4 +1,4 @@
-import type { AssigneeMember } from "~/lib/care-groups/memberOptions";
+import type { AssignMember } from "~/lib/care-groups/assignOptions";
 import type { SyncDb } from "~/lib/sync";
 import type { MedicationRow } from "~/lib/medications/medications.sync";
 import type { ProviderRow } from "~/lib/providers/providers.sync";
@@ -56,10 +56,13 @@ export function useCloseTodoSheet() {
 export const loadMembers = (db: SyncDb, groupId: string) => readRows<MemberRow>(db, membersQuery(groupId));
 
 /** Who a todo can be assigned to, live: the group's members. */
-export function useAssigneeMembers(groupId: string, initial: MemberRow[]): AssigneeMember[] {
+export function useAssigneeMembers(groupId: string, initial: MemberRow[]): AssignMember[] {
   const q = membersQuery(groupId);
   const rows = useLiveQuery<MemberRow>(q.sql, q.params, initial);
-  return useMemo(() => rows.map((r) => ({ userId: r.user_id, name: r.name })), [rows]);
+  return useMemo(
+    () => rows.map((r) => ({ userId: r.user_id, name: r.name, role: r.role, image: r.image })),
+    [rows],
+  );
 }
 
 // --- Link choices -----------------------------------------------------------

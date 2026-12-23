@@ -20,7 +20,7 @@ import { asMember } from "./shared";
 // one of the group's providers through providerService as the member (its
 // checks and its SQL scope decide). The answer shows a provider as
 // list_providers does: a clinician's, practice's, pharmacy's or lab's phones
-// and address, an "other" contact's name and role only, never an email.
+// and address, any other person's name and role only, never an email.
 
 const notFound = () => newError({ code: "providerService:notFound" });
 
@@ -71,7 +71,7 @@ const updateInput = z.object({
     .enum(PROVIDER_TYPES)
     .optional()
     .describe(
-      "clinician (a person who treats), practice, pharmacy, lab (a lab that does tests) or other (an aide, a neighbor).",
+      "clinician (a person who treats), practice, pharmacy, lab (a lab that does tests), aide, relative, friend, neighbor, person (someone whose kind isn't known) or other.",
     ),
   name: z.string().trim().min(1).max(PROVIDER_LIMITS.name).optional().describe("The name as people say it."),
   specialty: clearable(PROVIDER_LIMITS.specialty, 'What they do: "Cardiology", "Home health aide".'),
@@ -79,9 +79,7 @@ const updateInput = z.object({
     .uuid()
     .nullable()
     .optional()
-    .describe(
-      "A clinician's or other contact's practice or pharmacy: its id from list_providers; null for none.",
-    ),
+    .describe("A person's practice or pharmacy: its id from list_providers; null for none."),
   phones: z
     .array(providerPhoneZSchema)
     .max(PROVIDER_LIMITS.phones)
@@ -103,7 +101,7 @@ export const updateProvider = defineTool({
   name: "update_provider",
   title: "Update a provider",
   description:
-    "Change a provider in the care group's directory: type (clinician, practice, pharmacy, lab (a lab that does tests) or other), name, specialty, practice, phone numbers, address, website or current or past. Send only what changes; phone numbers are the whole new list. A practice is a practice's or pharmacy's id from list_providers. A lab's phone numbers and address are included in answers, as a practice's are. Ask the member before calling.",
+    "Change a provider in the care group's directory: type (clinician, practice, pharmacy, lab (a lab that does tests), aide, relative, friend, neighbor, person or other), name, specialty, practice, phone numbers, address, website or current or past. Send only what changes; phone numbers are the whole new list. A practice is a practice's or pharmacy's id from list_providers. A lab's phone numbers and address are included in answers, as a practice's are. Ask the member before calling.",
   scope: "readWrite",
   input: updateInput,
   annotations: OVERWRITE_ANNOTATIONS,

@@ -1,6 +1,7 @@
-import type { TodoRuleFields } from "./todoRules";
+import type { AssigneeFields, TodoRuleFields } from "./todoRules";
 
 import { planText } from "../../i18n/en/planText";
+import { shellText } from "../../i18n/en/shellText";
 import { ENGLISH, listWords, type Words } from "../../i18n/words";
 import { parseRule } from "../appointments/repeatRule";
 import { repeatEnd, repeatPart } from "../appointments/repeatText";
@@ -114,20 +115,28 @@ export const doneText = (
 
 export type AssigneeLabel =
   | { type: "member"; userId: string; label: string }
+  /** `kind`: their provider type; null once they're deleted. */
+  | { type: "contact"; contactId: string; kind: string | null; label: string }
   | { type: "name"; label: string }
   | { type: "none"; label: string };
 
 /**
- * The assignee chip: a member's name ("you" for me), a typed-in name (shown
+ * The assignee chip: a member's name ("you" for me), a saved person's
+ * (`contact`, "Removed provider" once deleted), a typed-in name (shown
  * with a person-outline icon and no link), or "Unassigned".
  */
 export const assigneeLabel = (
-  todo: Pick<TodoRuleFields, "assigneeId" | "assigneeName">,
+  todo: AssigneeFields & { contact: { name: string; type: string } | null },
   nameOf: (userId: string) => string,
   words: Words = ENGLISH,
 ): AssigneeLabel => {
   const who = assigneeOf(todo);
   if (who.type === "member") return { type: "member", userId: who.userId, label: nameOf(who.userId) };
+  if (who.type === "contact") {
+    const { contact } = todo;
+    const label = contact?.name ?? words.of(shellText)("removedProvider");
+    return { type: "contact", contactId: who.contactId, kind: contact?.type ?? null, label };
+  }
   if (who.type === "name") return { type: "name", label: who.name };
   return { type: "none", label: words.of(planText)("todo.unassigned") };
 };

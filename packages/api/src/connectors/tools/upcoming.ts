@@ -9,11 +9,10 @@ import {
   UPCOMING_DEFAULT_DAYS,
   UPCOMING_MAX_DAYS,
 } from "./readSupport";
-import { asMember, loadGroup, loadMembers } from "./shared";
+import { asMember, loadAssignees, loadGroup, loadMembers } from "./shared";
 import { tagsByRecord, tagsOf, tagsSuffix } from "./tagSupport";
 import { idSuffix, peopleLines } from "./textIds";
 import {
-  assigneeOf,
   dayInZone,
   endOfDay,
   startOfDay,
@@ -52,6 +51,8 @@ export const upcoming = defineTool({
     const members = await loadMembers(ctx);
     if (isError(members)) return members;
     const who = new Map(members.map((m) => [m.id, m.name]));
+    const assigneeIn = await loadAssignees(ctx, members);
+    if (isError(assigneeIn)) return assigneeIn;
 
     const days = args.days ?? UPCOMING_DEFAULT_DAYS;
     const now = ctx.now.getTime();
@@ -127,10 +128,12 @@ export const upcoming = defineTool({
     const todoItems: Item[] = todos.data
       .filter(
         (t) =>
-          !t.doneAt && t.dueOn && t.dueOn <= lastDay && upcomingListsSubtask(t, parentOf(t)?.dueOn ?? null),
+          !t.doneAt &&
+          t.dueOn &&
+          t.dueOn <= lastDay &&
+          upcomingListsSubtask(t, parentOf(t)?.dueOn ?? null, !!assigneeIn(t)),
       )
       .map((t) => {
-        const assignee = assigneeOf(t);
         const parent = parentOf(t);
         return {
           id: t.id,
@@ -139,12 +142,7 @@ export const upcoming = defineTool({
           dueOn: t.dueOn!,
           dueTime: t.dueTime,
           overdue: todoState(t, ctx.now, timeZone) === "overdue",
-          assignee:
-            assignee.type === "member"
-              ? { id: assignee.userId, name: who.get(assignee.userId) ?? null }
-              : assignee.type === "name"
-                ? { id: null, name: assignee.name }
-                : null,
+          assignee: assigneeIn(t),
           repeats: todoRepeatText(t),
           partOf: parent ? { id: parent.id, title: parent.title } : null,
           tags: tagsOf(byRecord, t.id),

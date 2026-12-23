@@ -24,6 +24,11 @@ export const providers = defineNamespace("providers", {
       pharmacy: "No pharmacies match “{{text}}”.",
       lab: "No labs match “{{text}}”.",
       other: "No other match “{{text}}”.",
+      aide: "No aides match “{{text}}”.",
+      relative: "No relatives match “{{text}}”.",
+      friend: "No friends match “{{text}}”.",
+      neighbor: "No neighbors match “{{text}}”.",
+      person: "No one without a kind matches “{{text}}”.",
     },
     // Nothing of the chosen type, or with the chosen tag.
     none: {
@@ -33,6 +38,11 @@ export const providers = defineNamespace("providers", {
       pharmacy: "No pharmacies.",
       lab: "No labs.",
       other: "No other.",
+      aide: "No aides.",
+      relative: "No relatives.",
+      friend: "No friends.",
+      neighbor: "No neighbors.",
+      person: "No one without a kind.",
     },
   },
   sheets: {
@@ -145,6 +155,16 @@ export const providers = defineNamespace("providers", {
       neighbor: "Neighbor",
       family: "Family",
     },
+    aide: {
+      homeHealthAide: "Home health aide",
+      personalCare: "Personal care",
+      companion: "Companion",
+      overnight: "Overnight care",
+    },
+    relative: {},
+    friend: {},
+    neighbor: {},
+    person: {},
   },
   // What the provider does for a medication.
   medications: {

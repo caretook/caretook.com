@@ -17,6 +17,7 @@ export type TodoRuleFields = {
   id: string;
   assigneeId: string | null;
   assigneeName: string | null;
+  contactId: string | null;
   dueOn: string | null;
   dueTime: string | null;
   doneAt: string | null;
@@ -112,15 +113,46 @@ export const doneOrder = <T extends Pick<TodoRuleFields, "id" | "doneAt">>(todos
 // Who
 // ---------------------------------------------------------------------------
 
-export type TodoAssignee =
-  { type: "member"; userId: string } | { type: "name"; name: string } | { type: "none" };
+/** The columns that say whose a todo is: at most one is set. */
+export const ONE_ASSIGNEE_FIELDS = ["assigneeId", "assigneeName", "contactId"] as const;
 
-/** Who a todo is assigned to: the one reader of `assignee_id` and `assignee_name`. */
-export const assigneeOf = (todo: Pick<TodoRuleFields, "assigneeId" | "assigneeName">): TodoAssignee => {
+/** What says whose a todo is (`ONE_ASSIGNEE_FIELDS`). */
+export type AssigneeFields = Pick<TodoRuleFields, (typeof ONE_ASSIGNEE_FIELDS)[number]>;
+
+export type TodoAssignee =
+  | { type: "member"; userId: string }
+  | { type: "contact"; contactId: string }
+  | { type: "name"; name: string }
+  | { type: "none" };
+
+/**
+ * Who a todo is assigned to: the one reader of `assignee_id`, `contact_id`
+ * and `assignee_name`. A saved person deleted since still reads as a contact:
+ * whoever asks whether anyone has the todo looks them up (`isUnassigned`).
+ */
+export const assigneeOf = (todo: AssigneeFields): TodoAssignee => {
   if (todo.assigneeId) return { type: "member", userId: todo.assigneeId };
+  if (todo.contactId) return { type: "contact", contactId: todo.contactId };
   const name = todo.assigneeName?.trim();
   if (name) return { type: "name", name };
   return { type: "none" };
+};
+
+/** Whether nobody has a todo: no assignee, or a saved person who isn't live any more (`isLive`). */
+export const isUnassigned = (todo: AssigneeFields, isLive: (contactId: string) => boolean) => {
+  const who = assigneeOf(todo);
+  return who.type === "none" || (who.type === "contact" && !isLive(who.contactId));
+};
+
+/**
+ * `patch` with the assignee it sets taking the place of any other, so one
+ * from an app that knows fewer of the columns never leaves two set. One that
+ * only clears, or names several, is as it was.
+ */
+export const oneAssignee = <T extends Partial<Record<keyof AssigneeFields, string | null>>>(patch: T): T => {
+  const set = ONE_ASSIGNEE_FIELDS.filter((field) => patch[field]);
+  if (set.length !== 1) return patch;
+  return { ...patch, assigneeId: null, assigneeName: null, contactId: null, [set[0]!]: patch[set[0]!] };
 };
 
 /** The group roles that write todos (create, edit, assign, complete any, delete): the writers. */
@@ -137,7 +169,7 @@ export const isTodoCompleter = completesOnlyAssigned;
 /**
  * Whether someone may tick a todo done (or reopen it): writers always; a
  * viewer or an easy role only when it's assigned to them as a member (never
- * a typed-in name's todo, never an unassigned one). Non-members never.
+ * a saved person's or typed-in name's todo, never an unassigned one). Non-members never.
  */
 export const canCompleteTodo = ({
   role,
@@ -168,6 +200,7 @@ const NON_DONE_FIELDS = [
   "title",
   "assigneeId",
   "assigneeName",
+  "contactId",
   "dueOn",
   "dueTime",
   "providerId",
