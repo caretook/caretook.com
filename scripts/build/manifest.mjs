@@ -138,8 +138,8 @@ export const OFFLINE_PAGE = "/offline.html";
 /** A translation's chunk, named after its module (packages/data/src/i18n/es/text-es-*.ts). */
 export const TEXT_CHUNK = /^text-[a-z]{2,3}-[^/]*\.js$/;
 
-/** The horizon's drawing, light and dark (apps/web/app/components/brand/blue-ridge*.svg, B-3271). */
-export const HORIZON = /^blue-ridge(-dark)?-[^/]*\.svg$/;
+/** The horizon's drawing, light and dark in one file (apps/web/app/components/brand/blue-ridge.svg, B-3271, B-3431). */
+export const HORIZON = /^blue-ridge-[^/]*\.svg$/;
 
 /** The translations' chunks: out of the precache list, kept by the worker for the languages a device uses. */
 export const textList = ({ files }) =>
