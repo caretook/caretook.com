@@ -1,11 +1,19 @@
 {
-  "apps/web/app/.server/accounts.ts": { "packages/api/src/connectors/connect.ts": ["connectMember"] },
-  "apps/web/app/.server/appApi.ts": { "packages/auth/src/connectors.ts": ["LOCAL_AUTH_ORIGIN"] },
-  "apps/web/app/.server/auth.ts": { "packages/auth/src/index.ts": ["*"] },
+  "apps/web/app/.server/accounts.ts": {
+    "packages/api/src/connectors/connect.ts": ["connectMember"]
+  },
+  "apps/web/app/.server/appApi.ts": {
+    "packages/auth/src/connectors.ts": ["LOCAL_AUTH_ORIGIN"]
+  },
+  "apps/web/app/.server/auth.ts": {
+    "packages/auth/src/index.ts": ["*"]
+  },
   "apps/web/app/components/ui/PageLoading.tsx": {
     "apps/web/app/components/brand/LoadingMark.tsx": ["LoadingMark"]
   },
-  "apps/web/app/lib/auth/auth-client.ts": { "apps/web/app/lib/native/platform.ts": ["isNativeApp"] },
+  "apps/web/app/lib/auth/auth-client.ts": {
+    "apps/web/app/lib/native/platform.ts": ["isNativeApp"]
+  },
   "apps/web/app/lib/auth/forgetUserData.ts": {
     "apps/web/app/lib/app-shell/lastGroup.ts": ["forgetGroups"],
     "apps/web/app/lib/app-shell/me.ts": ["forgetSettings"],
@@ -59,7 +67,9 @@
   "apps/web/app/lib/care-groups/useGroupLooks.ts": {
     "apps/web/app/lib/app-shell/myAvatar.ts": ["useMyAvatarOverlay"]
   },
-  "apps/web/app/lib/care-groups/useMemberLooks.tsx": { "apps/web/app/lib/app-shell/group.tsx": ["useGroup"] },
+  "apps/web/app/lib/care-groups/useMemberLooks.tsx": {
+    "apps/web/app/lib/app-shell/group.tsx": ["useGroup"]
+  },
   "apps/web/app/lib/core/contactForm.ts": {
     "apps/web/app/lib/providers/contactActions.ts": ["phoneLabelKey"]
   },
@@ -71,9 +81,15 @@
     "apps/web/app/lib/auth/sessionEpoch.ts": ["sessionChanged"],
     "apps/web/app/lib/native/tokenStore.ts": ["tokenStore"]
   },
-  "apps/web/app/lib/core/textFilter.ts": { "packages/data/src/domain/search/search.ts": ["foldSearchText"] },
-  "apps/web/app/lib/i18n/language.ts": { "apps/web/app/routes/marketing/site/pages.ts": ["pageAt"] },
-  "apps/web/app/lib/i18n/savedLanguage.ts": { "apps/web/app/lib/app-shell/me.ts": ["useCachedSettings"] },
+  "apps/web/app/lib/core/textFilter.ts": {
+    "packages/data/src/domain/search/search.ts": ["foldSearchText"]
+  },
+  "apps/web/app/lib/i18n/language.ts": {
+    "apps/web/app/routes/marketing/site/pages.ts": ["pageAt"]
+  },
+  "apps/web/app/lib/i18n/savedLanguage.ts": {
+    "apps/web/app/lib/app-shell/me.ts": ["useCachedSettings"]
+  },
   "apps/web/app/lib/native/passkeySignIn.ts": {
     "apps/web/app/lib/native/platform.ts": ["nativePlatform", "openExternal"]
   },
@@ -88,7 +104,9 @@
   "apps/web/app/routes/account/SignOutForm.tsx": {
     "apps/web/app/components/shell/SignOutDialog.tsx": ["SignOutDialog"]
   },
-  "apps/web/app/routes/account/agree/route.tsx": { "apps/web/app/lib/app-shell/me.ts": ["termsAgreed"] },
+  "apps/web/app/routes/account/agree/route.tsx": {
+    "apps/web/app/lib/app-shell/me.ts": ["termsAgreed"]
+  },
   "apps/web/app/routes/account/join/route.tsx": {
     "apps/web/app/routes/marketing/site/language.ts": ["useSiteLanguage"]
   },
@@ -121,7 +139,9 @@
     ],
     "apps/web/app/routes/marketing/site/pages.ts": ["waitlistPath"]
   },
-  "apps/web/app/routes/sign-out.tsx": { "apps/web/app/lib/admin/pushDevice.ts": ["endPushOnDevice"] },
+  "apps/web/app/routes/sign-out.tsx": {
+    "apps/web/app/lib/admin/pushDevice.ts": ["endPushOnDevice"]
+  },
   "packages/api/src/app-shell/me.ts": {
     "packages/api/src/profiles/profiles.ts": ["profileMe"],
     "packages/data/src/domain/profiles/profileVisibility.ts": ["hasContactDetails"],
@@ -135,12 +155,16 @@
   "packages/api/src/apps/appGroupsPage.ts": {
     "packages/api/src/connectors/connect.ts": ["appSignInPath", "connectMember"]
   },
-  "packages/api/src/apps/v1/endpoints.ts": { "packages/auth/src/connectors.ts": ["APP_API_SCOPE"] },
+  "packages/api/src/apps/v1/endpoints.ts": {
+    "packages/auth/src/connectors.ts": ["APP_API_SCOPE"]
+  },
   "packages/api/src/apps/v1/http.ts": {
     "packages/auth/src/connectors.ts": ["APP_API_SCOPE"],
     "packages/data/src/services/connectorGrantService.ts": ["ValidateToken"]
   },
-  "packages/api/src/apps/v1/table.ts": { "packages/auth/src/connectors.ts": ["APP_API_SCOPE"] },
+  "packages/api/src/apps/v1/table.ts": {
+    "packages/auth/src/connectors.ts": ["APP_API_SCOPE"]
+  },
   "packages/api/src/callLimits.ts": {
     "packages/api/src/apps/v1/limits.ts": ["APP_API_IP_LIMIT", "APP_API_RATE_LIMIT"],
     "packages/api/src/calendars/feed.ts": ["FEED_RATE_LIMIT"],
@@ -154,9 +178,15 @@
     "packages/data/src/db/schema/app-shell/easyMode.ts": ["easyTilesZSchema"],
     "packages/data/src/domain/documents/documentRules.ts": ["FILE_AUDIENCES", "FileAudience"]
   },
-  "packages/api/src/care-groups/groups.ts": { "packages/data/src/services/staffGroupService.ts": ["*"] },
-  "packages/api/src/care-groups/invites.ts": { "packages/data/src/services/appSettingService.ts": ["*"] },
-  "packages/api/src/dto.ts": { "packages/data/src/models/timelineEntry/types.ts": ["TimelineEntryModel"] },
+  "packages/api/src/care-groups/groups.ts": {
+    "packages/data/src/services/staffGroupService.ts": ["*"]
+  },
+  "packages/api/src/care-groups/invites.ts": {
+    "packages/data/src/services/appSettingService.ts": ["*"]
+  },
+  "packages/api/src/dto.ts": {
+    "packages/data/src/models/timelineEntry/types.ts": ["TimelineEntryModel"]
+  },
   "packages/api/src/procedures.ts": {
     "packages/auth/src/terms.ts": ["owesCaretookTerms"],
     "packages/data/src/db/schema/admin/staffRules.ts": ["StaffCapability", "staffCan"],
@@ -189,17 +219,27 @@
     ],
     "packages/data/src/services/connectorGrantService.ts": ["ValidateToken"]
   },
-  "packages/auth/src/sessionsEnded.ts": { "packages/data/src/services/connectorGrantService.ts": ["*"] },
+  "packages/auth/src/sessionsEnded.ts": {
+    "packages/data/src/services/connectorGrantService.ts": ["*"]
+  },
   "packages/auth/src/staffEmails.ts": {
     "packages/data/src/services/accountAdminService.ts": ["AccountMailer"]
   },
-  "packages/auth/src/tickets.ts": { "packages/data/src/services/waitlistService.ts": ["*"] },
-  "packages/data/src/constants/defaults.ts": { "packages/data/src/permissions/types.ts": ["AuthUser"] },
-  "packages/data/src/db/client.ts": { "packages/data/src/db/schema/index.ts": ["*"] },
+  "packages/auth/src/tickets.ts": {
+    "packages/data/src/services/waitlistService.ts": ["*"]
+  },
+  "packages/data/src/constants/defaults.ts": {
+    "packages/data/src/permissions/types.ts": ["AuthUser"]
+  },
+  "packages/data/src/db/client.ts": {
+    "packages/data/src/db/schema/index.ts": ["*"]
+  },
   "packages/data/src/db/environmentMarker.ts": {
     "packages/data/src/db/schema/admin/databaseEnvironment.ts": ["databaseEnvironmentSchema"]
   },
-  "packages/data/src/db/index.ts": { "packages/data/src/db/schema/index.ts": ["*"] },
+  "packages/data/src/db/index.ts": {
+    "packages/data/src/db/schema/index.ts": ["*"]
+  },
   "packages/data/src/db/schema/admin/adminAudit.ts": {
     "packages/data/src/db/schema/admin/staffRules.ts": ["STAFF_REASON_MAX"]
   },
@@ -325,8 +365,12 @@
     "packages/data/src/db/schema/admin/staffRules.ts": ["staffReasonZSchema"],
     "packages/data/src/services/staffAccess.ts": ["auditActorId", "staffRefusal"]
   },
-  "packages/data/src/services/types.ts": { "packages/data/src/permissions/types.ts": ["AuthUser"] },
-  "packages/data/src/services/upserted.ts": { "packages/data/src/permissions/types.ts": ["AuthUser"] },
+  "packages/data/src/services/types.ts": {
+    "packages/data/src/permissions/types.ts": ["AuthUser"]
+  },
+  "packages/data/src/services/upserted.ts": {
+    "packages/data/src/permissions/types.ts": ["AuthUser"]
+  },
   "packages/data/src/services/userService.ts": {
     "packages/data/src/services/calendarSyncService.ts": ["enqueue"]
   },
@@ -343,5 +387,7 @@
     "packages/data/src/services/pushSubscriptionService.ts": ["*"],
     "packages/notifications/src/push/dosePushDue.ts": ["DOSE_NOT_DUE", "isPushStillDue"]
   },
-  "packages/notifications/src/senders/index.ts": { "packages/data/src/services/appSettingService.ts": ["*"] }
+  "packages/notifications/src/senders/index.ts": {
+    "packages/data/src/services/appSettingService.ts": ["*"]
+  }
 }

@@ -320,7 +320,7 @@ function findAll() {
 async function save(/** @type {Crossings} */ crossings) {
   const { format, resolveConfig } = await import("prettier");
   const options = { ...(await resolveConfig(CROSSINGS_FILE)), filepath: CROSSINGS_FILE };
-  writeFileSync(CROSSINGS_FILE, await format(JSON.stringify(crossings), options));
+  writeFileSync(CROSSINGS_FILE, await format(JSON.stringify(crossings, null, 2), options));
 }
 
 const line = (/** @type {Entry} */ { from, to, name }) => `  ${from} → ${to}: ${name}`;
