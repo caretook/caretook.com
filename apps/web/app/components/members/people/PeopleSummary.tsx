@@ -119,7 +119,7 @@ export function PeopleSummary({
   compact?: boolean;
   /** Which part of the entry page's people this is (`data-entry-people`). */
   part?: string;
-  /** Roles whose chips show without the role's name before them. */
+  /** Roles the section's heading says already: chips without the role's name before them, a need with no role as "Any role". */
   bare?: readonly EntryRole[];
   /** Focus after a claim may go past it, in this ancestor (a selector): the entry page's other section. */
   scope?: string;
@@ -364,7 +364,9 @@ export function PeopleSummary({
             className={`flex flex-wrap items-center gap-1.5 ${picking === role ? "w-full" : ""}`}
             data-open-need={role}
           >
-            <Badge tone="info">{sayRole(t, "need.open", roleWord(role))}</Badge>
+            <Badge tone="info">
+              {bare.includes(role) ? t("noRole.any") : sayRole(t, "need.open", roleWord(role))}
+            </Badge>
             <ClaimControl
               label={roleWord(role)}
               open
