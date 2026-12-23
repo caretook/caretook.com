@@ -63,7 +63,7 @@ export async function clientAction({
   // Undo writes the changed fields back through the same save.
   const [savedRow] = await readRows<ProviderRow>(db, providerQuery(id));
   const saved = savedRow && toProvider(savedRow);
-  const { newPlaces: _typed, ...fields } = input;
+  const { newPlaces: _typed, placesBefore: _opened, ...fields } = input;
   recordEdit({
     groupId: group.id,
     name: saved?.name || input.name,

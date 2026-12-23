@@ -50,9 +50,8 @@ export function BasicsSection({ profile }: { profile: RecipientProfile }) {
 
 /**
  * Where the recipient lives: City, State and the time zone, each only when
- * set; writers edit them in the sheet. Once a street or ZIP is saved, writers
- * see the whole address as one map link in place of City and State. The role
- * is live, so a member demoted to viewer loses it before the row leaves their device.
+ * set; writers edit them in the sheet. Once a street or ZIP is saved, every
+ * member sees the whole address as one map link in place of City and State.
  */
 export function LocationSection({ addressRows }: { addressRows: HomeAddressRow[] }) {
   const t = useText(profilePages);

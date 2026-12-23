@@ -2,7 +2,7 @@ import type { NewProviderDraft, ProviderType } from "@caretook/data/schema";
 import type { ActionResult, CreateResult, FieldIssue } from "~/lib/core/api";
 import type { LocalProvider } from "~/lib/providers/providers.sync";
 
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useFetcher } from "react-router";
 import { common, labelWords, providerParts, providerShell } from "@caretook/data/i18n";
 import { providerType } from "@caretook/data/labels/providers";
@@ -72,6 +72,8 @@ export function ProviderForm({
   }, [fetcher.state, fetcher.data, onDone]);
 
   const fitsPlace = useCallback((placeType: string) => canBeAt(type, placeType), [type]);
+  // Never the provider itself: a place being turned into a person still reads as a place here.
+  const others = useMemo(() => providers.filter((p) => p.id !== provider?.id), [providers, provider?.id]);
   const draftPlace = draft?.practiceId;
   const general = result && !result.ok && issues.length === 0 ? result.error : undefined;
 
@@ -134,6 +136,9 @@ export function ProviderForm({
         ))}
       </datalist>
 
+      {provider?.placeIds.map((id) => (
+        <input key={id} type="hidden" name={FIELD.placeBefore} value={id} />
+      ))}
       {canHavePlaces(type) && (
         <ProvidersPickerField
           pickerId="places"
@@ -146,7 +151,7 @@ export function ProviderForm({
           placeholder={t("picker.place.find")}
           emptyText={t("form.noOtherPlaces")}
           fits={fitsPlace}
-          providers={providers}
+          providers={others}
           initialIds={provider?.placeIds ?? (draftPlace ? [draftPlace] : [])}
           error={issueFor(issues, "placeIds")}
         />

@@ -44,6 +44,7 @@ import {
 } from "../timeline/timeline.sync";
 import { linkTimes } from "./entryProviders";
 import { planImport } from "./providerImport";
+import { mergedPlaces } from "./providerPlaces";
 import { addPlaceLinks, parsePlaceList, providerColumns, setPlaces } from "./providerPlaces.sync";
 
 // The provider directory and entry links on this device: local queries for
@@ -257,18 +258,18 @@ type PlannedPlaces = { rows: NewProviderRow[]; placeIds: string[] };
 
 /**
  * The places a provider of `type` is saved with, checked: each a live place
- * in the group that they can be at, and each typed name a new practice.
+ * in the group that they can be at (never the provider itself, which was a
+ * place until this save), and each typed name a new practice.
  */
 const planPlaces = async (
   db: SyncDb,
-  groupId: string,
-  type: ProviderType,
+  { id: providerId, groupId, type }: { id: string; groupId: string; type: ProviderType },
   { placeIds = [], newPlaces = [] }: PlacesInput,
 ): Promise<PlannedPlaces | Refusal> => {
   const ids = [...new Set(placeIds)];
   for (const id of ids) {
     const place = await liveProvider(db, id);
-    if (place?.groupId !== groupId || !canBeAt(type, place.type)) return badPlace;
+    if (id === providerId || place?.groupId !== groupId || !canBeAt(type, place.type)) return badPlace;
   }
   const rows: NewProviderRow[] = [];
   for (const name of newPlaces) {
@@ -332,11 +333,11 @@ export type NewProviderRow = Exclude<Awaited<ReturnType<typeof newProviderRow>>,
 export const createProvider = async (
   db: SyncDb,
   groupId: string,
-  { placeIds, newPlaces, ...input }: ProviderContentInput & PlacesInput,
+  { placeIds, placesBefore: _, newPlaces, ...input }: ProviderContentInput & PlacesInput,
 ): Promise<ProviderWriteResult> => {
   const row = await newProviderRow(db, groupId, input);
   if ("ok" in row) return row;
-  const places = await planPlaces(db, groupId, row.type, { placeIds, newPlaces });
+  const places = await planPlaces(db, { id: row.id, groupId, type: row.type }, { placeIds, newPlaces });
   if ("ok" in places) return places;
   await db.drizzle.transaction(async (tx) => {
     for (const each of [row, ...places.rows]) await tx.insert(providers).values(each);
@@ -354,7 +355,7 @@ export const createProvider = async (
 export const updateProvider = async (
   db: SyncDb,
   id: string,
-  { placeIds, newPlaces, ...patch }: ProviderUpdateInput & PlacesInput,
+  { placeIds, placesBefore, newPlaces, ...patch }: ProviderUpdateInput & PlacesInput,
 ): Promise<ProviderWriteResult> => {
   const existing = await liveProvider(db, id);
   if (!existing) return providerMissing;
@@ -387,10 +388,14 @@ export const updateProvider = async (
   }
   let places: PlannedPlaces = { rows: [], placeIds: existing.placeIds };
   if (placeIds ?? newPlaces) {
-    const planned = await planPlaces(db, existing.groupId, type, {
-      placeIds: placeIds ?? existing.placeIds,
-      newPlaces,
-    });
+    const planned = await planPlaces(
+      db,
+      { id, groupId: existing.groupId, type },
+      {
+        placeIds: canHavePlaces(type) ? mergedPlaces(existing.placeIds, { placeIds, placesBefore }) : [],
+        newPlaces,
+      },
+    );
     if ("ok" in planned) return planned;
     places = planned;
   } else if (type !== existing.type) {

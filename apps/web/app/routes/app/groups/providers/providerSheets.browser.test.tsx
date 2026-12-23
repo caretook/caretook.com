@@ -25,7 +25,7 @@ import { textOf } from "~/lib/i18n/text";
 import { PHONE_LABELS } from "~/lib/providers/contactActions";
 import { specialtySuggestions } from "~/lib/providers/specialties";
 import { renderWithDevice } from "../../../../../test/device";
-import { flattenFixtures, fx, TEST_USER } from "../../../../../test/fixtures";
+import { flattenFixtures, fx, providerPlace, TEST_USER } from "../../../../../test/fixtures";
 import { requiredLabels, saysOptional } from "../../../../../test/required";
 import {
   ADD_PROVIDER,
@@ -431,6 +431,29 @@ describe("editing a provider", () => {
       ["DELETE", "provider_place", providerPlaceId(BROOKS.id, WESTSIDE.id)],
       ["DELETE", "provider_place", providerPlaceId(BROOKS.id, MERCY.id)],
     ]);
+  });
+
+  test("a place turned into a person can't work at itself: the sheet doesn't offer it, and a save refuses it", async () => {
+    const device = await open({ url: `${PROVIDERS_URL}/${MERCY.id}/edit`, fixtures: directory() });
+    await waitUntil(() => !!FORM(), "the edit sheet");
+    await userEvent.click(page.getByRole("radio", { name: "Clinician", exact: true }));
+    await userEvent.click(page.getByRole("combobox", { name: "Add a place they work at" }));
+    await expect.poll(() => offered().some((o) => o.startsWith("Westside Family Medicine"))).toBe(true);
+    expect(offered().some((o) => o.startsWith("Mercy General Hospital"))).toBe(false);
+
+    const self = await updateProvider(device.db, MERCY.id, { type: "clinician", placeIds: [MERCY.id] });
+    expect(self).toMatchObject({ ok: false, issues: [{ path: "placeIds" }] });
+    expect(await device.queued()).toEqual([]);
+  });
+
+  test("a place linked elsewhere while the sheet is open is kept by a save that changes something else", async () => {
+    const device = await open({ url: `${PROVIDERS_URL}/${BROOKS.id}/edit`, fixtures: [directory(), BROOKS] });
+    await waitUntil(() => !!FORM(), "the edit sheet");
+    await device.sync([providerPlace(BROOKS.id, MERCY.id)]);
+    await fill("specialty", "Epilepsy");
+    await userEvent.click(submit());
+    await expect.poll(async () => (await stored(device, BROOKS.id))?.specialty).toBe("Epilepsy");
+    expect(await placesOf(device, BROOKS.id)).toEqual([WESTSIDE.id, MERCY.id].sort());
   });
 
   test("taking a place off in the sheet saves, and its Undo puts it back", async () => {

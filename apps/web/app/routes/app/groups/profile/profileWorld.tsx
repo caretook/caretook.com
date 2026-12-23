@@ -169,7 +169,7 @@ export type ProfileServer = {
   recipient: typeof JUNE & Record<string, unknown>;
   /** The home row's City, State; null until a save makes one. */
   home: { id: string; city: string | null; state: string | null } | null;
-  /** The home's street and ZIP, on their own row as writers alone get them; null until a save makes one. */
+  /** The home's street and ZIP, on their own row, which every member gets; null until a save makes one. */
   address: { id: string; street: string | null; zip: string | null } | null;
   details: typeof DETAILS & Record<string, unknown>;
   members: MemberState[];

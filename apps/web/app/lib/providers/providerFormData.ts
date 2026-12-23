@@ -16,6 +16,8 @@ export const FIELD = {
   name: "name",
   specialty: "specialty",
   placeIds: "placeIds",
+  /** The places the form opened with, whatever is chosen since. */
+  placeBefore: "placeBefore",
   newPlace: "newPlace",
   phoneLabel: PHONE_FIELD.label,
   phoneNumber: PHONE_FIELD.number,
@@ -69,6 +71,7 @@ export const providerFromForm = (form: FormData): ProviderFormData => {
       name: formString(form, FIELD.name),
       specialty: formString(form, FIELD.specialty),
       placeIds: texts(FIELD.placeIds),
+      placesBefore: form.getAll(FIELD.placeBefore).map(String),
       newPlaces: texts(FIELD.newPlace),
       phones,
       email: formString(form, FIELD.email),

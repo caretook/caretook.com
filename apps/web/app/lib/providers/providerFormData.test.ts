@@ -23,6 +23,7 @@ describe("providerFromForm", () => {
         ["specialty", "Cardiology"],
         ["placeIds", "7d1c2b3a-0000-4000-8000-000000000001"],
         ["placeIds", "7d1c2b3a-0000-4000-8000-000000000002"],
+        ["placeBefore", "7d1c2b3a-0000-4000-8000-000000000001"],
         ["newPlace", "Harbor Clinic"],
         ["phoneLabel", "Office"],
         ["phoneNumber", "555 0100"],
@@ -41,6 +42,7 @@ describe("providerFromForm", () => {
       name: " Dr. Kim ",
       specialty: "Cardiology",
       placeIds: ["7d1c2b3a-0000-4000-8000-000000000001", "7d1c2b3a-0000-4000-8000-000000000002"],
+      placesBefore: ["7d1c2b3a-0000-4000-8000-000000000001"],
       newPlaces: ["Harbor Clinic"],
       phones: [
         { label: "Office", number: "555 0100" },
@@ -53,7 +55,7 @@ describe("providerFromForm", () => {
       isPrimary: true,
     });
     expect(phoneRows).toEqual([0, 2]);
-    const { placeIds: _ids, newPlaces: _names, ...content } = input;
+    const { placeIds: _ids, placesBefore: _before, newPlaces: _names, ...content } = input;
     expect(providerContentZSchema.safeParse(content).success).toBe(true);
   });
 
