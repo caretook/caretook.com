@@ -53,6 +53,14 @@ export const PROVIDERS_ERRORS = {
     message: "Only a person can be merged with a member",
     statusCode: 400,
   },
+  "contactMemberService:notInvitable": {
+    message: "A place can't be invited",
+    statusCode: 400,
+  },
+  "contactMemberService:alreadyMember": {
+    message: "They're already a member of this group",
+    statusCode: 409,
+  },
   "contactMemberService:taken": {
     message: "That contact is already merged with another member",
     statusCode: 409,

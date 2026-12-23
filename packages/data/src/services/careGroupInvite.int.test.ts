@@ -25,8 +25,10 @@ import {
   careGroupConsentService,
   careGroupInviteService,
   careGroupMemberService,
+  contactMemberService,
   groupAdminService,
   legalAcceptanceService,
+  providerService,
   staffGroupService,
   userService,
 } from ".";
@@ -1129,5 +1131,86 @@ describe("a staff owner invite and staff accounts", () => {
     const friend = await createUser("so-friend", "support");
     const made = await invite(s.owner, s.groupId, friend.user.email, "owner");
     expect(await accept(friend.ctx, made.token)).toMatchObject({ status: "joined", role: "owner" });
+  });
+});
+
+describe("an email invite made for a saved person", () => {
+  const forContact = async () => {
+    const s = await setup();
+    const save = async (type: "friend" | "practice" = "friend") =>
+      ok(await providerService.create(system, { groupId: s.groupId, type, name: "Dee W." }))!.id;
+    const send = (contactId: string, email = newAddress("dee")) =>
+      careGroupInviteService.createEmail(s.admin.ctx, {
+        groupId: s.groupId,
+        email,
+        role: "viewer",
+        attested: true,
+        contactId,
+      });
+    const accept = async (sent: { token: string; invite: { email: string | null } }) => {
+      const joiner = await userWith(sent.invite.email!);
+      ok(await careGroupInviteService.accept(joiner.ctx, { token: sent.token, consent: true, legal: true }));
+      return joiner.user.id;
+    };
+    const memberOf = async (contactId: string) =>
+      ok(await providerService.getById(s.admin.ctx, contactId))?.memberUserId;
+    const waiting = async (contactId: string) =>
+      ok(await careGroupInviteService.waitingForContact(s.admin.ctx, { groupId: s.groupId, contactId }))?.id;
+    return { ...s, save, send, accept, memberOf, waiting };
+  };
+
+  it("links them as they accept, and is refused for a place and for a member", async () => {
+    const s = await forContact();
+    const dee = await s.save();
+    const sent = ok(await s.send(dee));
+    expect(await s.waiting(dee)).toBe(sent.invite.id);
+    const joiner = await s.accept(sent);
+    expect(await s.memberOf(dee)).toBe(joiner);
+    expect(await s.waiting(dee)).toBeUndefined();
+
+    expect(codeOf(await s.send(dee))).toBe("contactMemberService:alreadyMember");
+    expect(codeOf(await s.send(await s.save("practice")))).toBe("contactMemberService:notInvitable");
+    expect(codeOf(await s.send(randomUUID()))).toBe("contactMemberService:contactNotFound");
+  });
+
+  it("still lets them join when the contact was deleted or linked meanwhile", async () => {
+    const s = await forContact();
+    const [gone, taken] = [await s.save(), await s.save()];
+    const first = ok(await s.send(gone));
+    const second = ok(await s.send(taken));
+    ok(await providerService.remove(s.owner.ctx, gone));
+    ok(
+      await contactMemberService.link(s.owner.ctx, {
+        groupId: s.groupId,
+        contactId: taken,
+        userId: s.viewer.user.id,
+      }),
+    );
+    expect(await roleOf(s.groupId, await s.accept(first))).toBe("viewer");
+    expect(await roleOf(s.groupId, await s.accept(second))).toBe("viewer");
+    expect(await s.memberOf(taken)).toBe(s.viewer.user.id);
+  });
+
+  it("is replaced by the next one, link or email, which a declined one can't come back over", async () => {
+    const s = await forContact();
+    const dee = await s.save();
+    const first = ok(await s.send(dee));
+    // The same address again: the waiting one is theirs, so it's replaced, not refused.
+    const second = ok(await s.send(dee, first.invite.email!));
+    expect(ok(await careGroupInviteService.preview(first.token))?.state).toBe("revoked");
+    ok(await careGroupInviteService.decline(second.token));
+    const link = ok(
+      await careGroupInviteService.createLink(s.admin.ctx, {
+        groupId: s.groupId,
+        role: "viewer",
+        contactId: dee,
+      }),
+    );
+    expect(codeOf(await careGroupInviteService.undoDecline(second.token))).toBe(
+      "careGroupInviteService:unusable",
+    );
+    expect(await s.waiting(dee)).toBe(link.invite.id);
+    ok(await s.send(dee));
+    expect(ok(await careGroupInviteService.preview(link.token))?.state).toBe("revoked");
   });
 });

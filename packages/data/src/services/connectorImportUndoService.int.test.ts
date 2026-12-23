@@ -11,6 +11,7 @@ import { CONNECTOR_IMPORT_KINDS, connectorImportSchema, tagId } from "../db/sche
 import { isError } from "../errors";
 import { connectorImportKeyModel } from "../models";
 import {
+  careGroupInviteService,
   careGroupMemberService,
   carePeriodService,
   connectorImportService,
@@ -309,6 +310,24 @@ describe("connectorImportUndoService.undo", () => {
       practice: "neededBy",
     });
     expect(ok(await providerService.getById(ctx, contactId))).not.toBeNull();
+  });
+
+  it("keeps a contact while an invite waits for them, and not once it's withdrawn", async () => {
+    const { groupId, u, items, importItems, undo } = await setup();
+    const { ctx } = u.admin;
+    const { importId, ids } = await importItems(ctx, [items.practice, items.clinician]);
+    const { invite } = ok(
+      await careGroupInviteService.createLink(ctx, { groupId, role: "viewer", contactId: ids.clinician! }),
+    );
+    expect(outcomes(ok(await undo(ctx, importId)).records)).toEqual({
+      clinician: "neededBy",
+      practice: "neededBy",
+    });
+    ok(await careGroupInviteService.revoke(ctx, invite.id));
+    expect(outcomes(ok(await undo(ctx, importId)).records)).toEqual({
+      clinician: "removed",
+      practice: "removed",
+    });
   });
 
   it("takes the links of what it imported along, and keeps an event or an entry linked to something since", async () => {

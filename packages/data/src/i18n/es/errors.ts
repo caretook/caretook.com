@@ -269,6 +269,8 @@ export default {
         contactNotFound: "Ese contacto ya no está. Es posible que se haya eliminado.",
         notMember: "Ya no es miembro de este grupo",
         notPerson: "Solo se puede combinar a una persona con un miembro",
+        notInvitable: "No se puede invitar a un lugar",
+        alreadyMember: "Ya es miembro de este grupo",
         taken: "Ese contacto ya está combinado con otro miembro",
       },
       providerPlaceService: {

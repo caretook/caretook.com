@@ -248,6 +248,8 @@ export const errors = defineNamespace("errors", {
       contactNotFound: "That contact is gone. It may have been deleted.",
       notMember: "They aren't a member of this group anymore",
       notPerson: "Only a person can be merged with a member",
+      notInvitable: "A place can't be invited",
+      alreadyMember: "They're already a member of this group",
       taken: "That contact is already merged with another member",
     },
     providerPlaceService: {
