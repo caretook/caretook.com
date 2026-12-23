@@ -9,7 +9,20 @@ import type { ScanBarcode, ScanText } from "./scanText";
 import type { Reading, ScanField, ScanTarget } from "./target";
 
 import { scheduleFrom } from "./directionsSchedule";
-import { printedDay, readLabel, saysForm, saysRefills } from "./medicationRules";
+import {
+  asDirections,
+  asForm,
+  asPharmacy,
+  asRxNumber,
+  asStrength,
+  printedDay,
+  readLabel,
+  saysForm,
+  saysName,
+  saysPrescriber,
+  saysRefills,
+  saysStrength,
+} from "./medicationRules";
 import { scanTokens } from "./scanText";
 
 export type ScannedField = LabelField | "type";
@@ -42,24 +55,43 @@ export type ScannedMedication = {
   pharmacyName: string | null;
 };
 
-const FIELDS: readonly ScanField<ScannedField>[] = [
+/** A count and nothing else. */
+const asCount = (value: string) => (/^\d{1,4}$/.test(value) ? String(Number(value)) : null);
+
+const fieldsFor = (
+  matchName: LabelLists["matchName"],
+  today: () => string,
+): readonly ScanField<ScannedField>[] => [
   {
     key: "name",
     hint: "The medicine's name as printed, with its salt and release letters, without its strength or form. Not the brand after 'generic for'.",
     unsureShows: "nameRead",
+    // The same bar as the rules': a known name, whole, or none.
+    accept: matchName,
+    prove: saysName,
   },
-  { key: "strength", hint: "The strength with its unit, such as 20 mg" },
-  { key: "form", hint: "The form, such as tablet, capsule or cream", prove: saysForm },
+  {
+    key: "strength",
+    hint: "The strength with its unit, such as 20 mg",
+    accept: asStrength,
+    prove: saysStrength,
+  },
+  { key: "form", hint: "The form, such as tablet, capsule or cream", accept: asForm, prove: saysForm },
   {
     key: "directions",
     hint: "The full directions for taking or using it, word for word, and nothing after them",
+    accept: asDirections,
   },
-  { key: "quantity", hint: "The quantity dispensed, the number only" },
-  { key: "refillsLeft", hint: "The refills left, the number only", prove: saysRefills },
-  { key: "rxNumber", hint: "The prescription (Rx) number" },
-  { key: "lastFilledOn", hint: "The date it was filled, as printed" },
-  { key: "prescriberName", hint: "The name of the doctor who prescribed it" },
-  { key: "pharmacyName", hint: "The name of the pharmacy" },
+  { key: "quantity", hint: "The quantity dispensed, the number only", accept: asCount },
+  { key: "refillsLeft", hint: "The refills left, the number only", accept: asCount, prove: saysRefills },
+  { key: "rxNumber", hint: "The prescription (Rx) number", accept: asRxNumber },
+  {
+    key: "lastFilledOn",
+    hint: "The date it was filled, as printed",
+    accept: (value) => ((printedDay(value) ?? "9") <= today() ? value : null),
+  },
+  { key: "prescriberName", hint: "The name of the doctor who prescribed it", prove: saysPrescriber },
+  { key: "pharmacyName", hint: "The name of the pharmacy", accept: asPharmacy },
   { key: "nameRead", hint: "The medicine's name as read", quiet: true },
   { key: "type", hint: "Prescription or over the counter", quiet: true },
 ];
@@ -92,16 +124,18 @@ export function medicationTarget({
   passes: readonly SchedulePass[];
   now: () => Date;
 }): ScanTarget<ScannedField, ScannedMedication> {
+  // Today where the phone is: a fill date can't be later.
+  const today = () => {
+    const at = now();
+    return new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+  };
   return {
-    fields: FIELDS,
+    fields: fieldsFor(matchName, today),
     rows: "one",
     read({ lines, barcodes }: ScanText): Reading<ScannedField> {
-      // Today where the phone is: a fill date can't be later.
-      const at = now();
-      const today = new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
       const values: Reading<ScannedField>["values"] = {};
       const unsure = new Set<ScannedField>();
-      for (const [key, answer] of Object.entries(readLabel(lines, { matchName, nearestNames }, today)) as [
+      for (const [key, answer] of Object.entries(readLabel(lines, { matchName, nearestNames }, today())) as [
         LabelField,
         { value?: string; unsure?: true },
       ][])

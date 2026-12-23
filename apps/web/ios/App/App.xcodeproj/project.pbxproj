@@ -19,6 +19,10 @@
 		9575E847302683C1004C1ED7 /* CapacitorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E846302683BC004C1ED7 /* CapacitorView.swift */; };
 		9575E849302683D7004C1ED7 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9575E848302683D5004C1ED7 /* SceneDelegate.swift */; };
 		C47A00012F00000000000004 /* PasskeySession.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A00012F00000000000005 /* PasskeySession.swift */; };
+		C47A00012F00000000000006 /* TextCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A00012F00000000000007 /* TextCapture.swift */; };
+		C47A00012F00000000000008 /* CaptureHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A00012F00000000000009 /* CaptureHost.swift */; };
+		C47A00012F0000000000000A /* TextSorter.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A00012F0000000000000B /* TextSorter.swift */; };
+		C47A00012F0000000000000C /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = C47A00012F0000000000000D /* InfoPlist.strings */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -36,6 +40,11 @@
 		9575E846302683BC004C1ED7 /* CapacitorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CapacitorView.swift; sourceTree = "<group>"; };
 		9575E848302683D5004C1ED7 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		C47A00012F00000000000005 /* PasskeySession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasskeySession.swift; sourceTree = "<group>"; };
+		C47A00012F00000000000007 /* TextCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextCapture.swift; sourceTree = "<group>"; };
+		C47A00012F00000000000009 /* CaptureHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureHost.swift; sourceTree = "<group>"; };
+		C47A00012F0000000000000B /* TextSorter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextSorter.swift; sourceTree = "<group>"; };
+		C47A00012F0000000000000E /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
+		C47A00012F0000000000000F /* es */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = es; path = es.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -75,9 +84,13 @@
 				504EC3071FED79650016851F /* AppDelegate.swift */,
 				9575E848302683D5004C1ED7 /* SceneDelegate.swift */,
 				C47A00012F00000000000005 /* PasskeySession.swift */,
+				C47A00012F0000000000000B /* TextSorter.swift */,
+				C47A00012F00000000000009 /* CaptureHost.swift */,
+				C47A00012F00000000000007 /* TextCapture.swift */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
 				504EC3101FED79650016851F /* LaunchScreen.storyboard */,
 				504EC3131FED79650016851F /* Info.plist */,
+				C47A00012F0000000000000D /* InfoPlist.strings */,
 				C47A00012F00000000000003 /* App.entitlements */,
 				C47A00012F00000000000002 /* PrivacyInfo.xcprivacy */,
 				2FAD9762203C412B000D30F8 /* config.xml */,
@@ -132,6 +145,7 @@
 			knownRegions = (
 				en,
 				Base,
+				es,
 			);
 			mainGroup = 504EC2FB1FED79650016851F;
 			packageReferences = (
@@ -152,6 +166,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				504EC3121FED79650016851F /* LaunchScreen.storyboard in Resources */,
+				C47A00012F0000000000000C /* InfoPlist.strings in Resources */,
 				50B271D11FEDC1A000F3C39B /* public in Resources */,
 				504EC30F1FED79650016851F /* Assets.xcassets in Resources */,
 				50379B232058CBB4000EE86E /* capacitor.config.json in Resources */,
@@ -172,6 +187,9 @@
 				9575E847302683C1004C1ED7 /* CapacitorView.swift in Sources */,
 				9575E849302683D7004C1ED7 /* SceneDelegate.swift in Sources */,
 				C47A00012F00000000000004 /* PasskeySession.swift in Sources */,
+				C47A00012F0000000000000A /* TextSorter.swift in Sources */,
+				C47A00012F00000000000008 /* CaptureHost.swift in Sources */,
+				C47A00012F00000000000006 /* TextCapture.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -184,6 +202,15 @@
 				504EC3111FED79650016851F /* Base */,
 			);
 			name = LaunchScreen.storyboard;
+			sourceTree = "<group>";
+		};
+		C47A00012F0000000000000D /* InfoPlist.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				C47A00012F0000000000000E /* en */,
+				C47A00012F0000000000000F /* es */,
+			);
+			name = InfoPlist.strings;
 			sourceTree = "<group>";
 		};
 /* End PBXVariantGroup section */

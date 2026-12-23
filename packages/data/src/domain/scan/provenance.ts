@@ -13,15 +13,19 @@ export const isInText = (value: string, text: string): boolean => {
   return part.length > 0 && whole.some((_, i) => part.every((word, k) => whole[i + k] === word));
 };
 
-/** The values the text read holds. Any other was made up, so it's dropped, never corrected. */
+/**
+ * A model's values that are this field's kind and that the text read holds. Any
+ * other was made up or misplaced, so it's dropped, never corrected.
+ */
 export const keepRead = <Key extends string>(
   target: Pick<ScanTarget<Key>, "fields">,
   values: Partial<Record<Key, string>>,
   text: string,
 ): Partial<Record<Key, string>> => {
   const kept: Partial<Record<Key, string>> = {};
-  for (const { key, prove = isInText } of target.fields) {
-    const value = values[key]?.trim();
+  for (const { key, accept, prove = isInText } of target.fields) {
+    const said = values[key]?.trim();
+    const value = said && accept ? accept(said) : said;
     if (value && prove(value, text)) kept[key] = value;
   }
   return kept;

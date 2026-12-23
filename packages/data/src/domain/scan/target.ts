@@ -5,6 +5,8 @@ export type ScanField<Key extends string = string> = {
   key: Key;
   /** What it is, for a phone's model: English, whatever the screen's language. */
   hint: string;
+  /** A model's answer as a reading has it, or null for one that can't be this field's. */
+  accept?: (value: string) => string | null;
   /** Whether the text read holds the value; left out, its own words must be there (`isInText`). */
   prove?: (value: string, text: string) => boolean;
   /** Read for the draft, not shown or asked of a model. */

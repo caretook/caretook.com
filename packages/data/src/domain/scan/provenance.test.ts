@@ -3,7 +3,7 @@ import { medicationTarget } from "./medicationTarget";
 import { keepRead } from "./provenance";
 
 const target = medicationTarget({
-  matchName: () => null,
+  matchName: (text) => (/^(lisinopril|zestril)$/i.test(text) ? text : null),
   nearestNames: () => [],
   lookUpBarcode: () => null,
   passes: [],
@@ -25,6 +25,38 @@ describe("keepRead", () => {
     expect(
       keep({ refillsLeft: "2", strength: "0 mg", name: "Lisin", rxNumber: "6104421", quantity: "3" }),
     ).toEqual({});
+  });
+
+  it("drops what is on the label but not this field's", () => {
+    const text = [
+      "SAMPLEWOOD, AVERY",
+      "LISINOPRIL 5 MG-325 MG TAB GENERIC FOR ZESTRIL",
+      "TAKE 1 TABLET DAILY",
+      "DR PLACEHOLDER 555-0142",
+      "DISCARD AFTER 12/04/2027",
+    ].join("\n");
+    expect(
+      keep(
+        {
+          name: "Zestril",
+          strength: "5 mg",
+          directions: "TAKE 1 TABLET DAILY DR PLACEHOLDER",
+          rxNumber: "555-0142",
+          lastFilledOn: "12/04/2027",
+          prescriberName: "SAMPLEWOOD, AVERY",
+          pharmacyName: "SAMPLEWOOD, AVERY",
+          quantity: "325 MG",
+        },
+        text,
+      ),
+    ).toEqual({});
+    expect(
+      keep({ name: "Lisinopril", strength: "5 MG-325 MG", prescriberName: "Placeholder" }, text),
+    ).toEqual({
+      name: "Lisinopril",
+      strength: "5 mg-325 mg",
+      prescriberName: "Placeholder",
+    });
   });
 
   it("takes words that mean the same: TAB is tablet, NO REFILLS is 0", () => {

@@ -6,6 +6,7 @@ import { foldSearchText } from "../search/search";
 import { DIRECTIONS_WORDS } from "./directionsWords";
 import { isRelease } from "./drugMatch";
 import { lettersApart } from "./gatherLines";
+import { isInText } from "./provenance";
 import { scanTokens } from "./scanText";
 
 // A pharmacy label's lines sorted into fields by plain rules, English and
@@ -38,6 +39,12 @@ const OTHER_NAME =
 const OTHER_NAME_ENDS =
   /\b(?:generic|gen|substitute[ds]?|subst|sub|gener[ií]co|sustituye)\.?\s+(?:for|de|a)\W*$/i;
 
+/** The lines without the brand after "generic for", on its own line or the next: it isn't this medicine. */
+const withoutOtherNames = (lines: readonly string[]) =>
+  lines.map((line, i) =>
+    OTHER_NAME_ENDS.test(lines[i - 1] ?? "") ? "" : line.replace(OTHER_NAME, "").trim(),
+  );
+
 const QUANTITY =
   /\b(?:qty|quantity|qnty|disp|cantidad|cant)\b(?:\s+(?:dispensed|filled))?[\s.:#]*(\d+(?:\.\d+)?)?(?![\d/])/i;
 const RX_LABEL = "(?:\\brx|\\bprescription|\\breceta)\\s*(?:number|num|no|nro|n[uú]mero)?[\\s.:#°º]*";
@@ -69,6 +76,7 @@ const PRESCRIBER_WORDS = ["prescriber", "prescribed", "physician", "provider", "
 const PHARMACY_WORDS = ["pharmacy", "pharmacist", "drugs", "drugstore", "apothecary", "farmacia"];
 const PRESCRIBER =
   /^\W*(?:(?:prescriber|prescribed\s+by|physician|provider|doctor|prescriptor|recetado\s+por|m[eé]dico)\s*[:.-]?\s*|(?=dra?\b))(.*)$/i;
+const CREDENTIAL = /,?\s*\b(?:M\.?D|D\.?O|N\.?P)\b\.?\s*$/i;
 const PHARMACY = /\b(?:pharmacy|drugs|drugstore|apothecary|farmacia)\b/i;
 /** Words of a sentence, so the line isn't a name: "CALL YOUR PHARMACY FOR REFILLS". */
 const SENTENCE = /\b(?:your|call|ask|this|the|contact|if|su|llame|pregunte)\b/i;
@@ -110,6 +118,19 @@ const strengthAsWritten = (text: string) =>
     .replace(/(\d)\s*([a-zµ]+)/g, "$1 $2")
     .replace(/[a-zµ]+/g, (unit) => UNIT_TEXT[unit] ?? unit)
     .replace(/\s*%/g, "%");
+
+/** Whether some line's whole strength is this one: "5 mg" isn't what "5 mg-325 mg" says. */
+export const saysStrength = (value: string, text: string) =>
+  text.split("\n").some((line) => {
+    const found = strengthIn(line);
+    return found !== null && found !== "open" && found.text === value;
+  });
+
+/** A strength and nothing else, as a reading writes it. */
+export const asStrength = (value: string) => {
+  const found = strengthIn(value);
+  return found && found !== "open" && found.at === 0 && found.end === value.trim().length ? found.text : null;
+};
 
 type Found = { text: string; at: number; end: number };
 /** The strength a line prints, or `open` when it holds one that isn't whole. */
@@ -158,6 +179,9 @@ const formIn = (text: string) => {
   return forms.size === 1 ? [...forms][0] : undefined;
 };
 
+/** A form's own name for a printed word. */
+export const asForm = (value: string) => formIn(value) ?? null;
+
 /** Whether the text says a form in any of its words. */
 export const saysForm = (form: string, text: string) => words(text).some((word) => formOf(word) === form);
 
@@ -196,6 +220,12 @@ export const directionsEnd = (line: string, isName: (line: string) => boolean): 
   const plain = said.filter((word) => /^\d+$/.test(word) || DIRECTIONS_WORDS.has(word)).length;
   return plain * 2 <= said.length || isName(line);
 };
+
+/** Directions that ran into no other field. */
+export const asDirections = (value: string) =>
+  OTHER_LINE.test(value) || PHONE.test(value) || HAS_DATE.test(value) || words(value).some(namesPeople)
+    ? null
+    : value;
 
 type Directions = { answer: Answer; lines: ReadonlySet<ScanLine> };
 
@@ -299,7 +329,7 @@ const prescriberIn = (lines: readonly string[]) =>
   only(
     lines.map((line) => {
       const said = PRESCRIBER.exec(line)?.[1];
-      const name = nameUpTo(said ?? (/,?\s*\b(?:M\.?D|D\.?O|N\.?P)\b\.?\s*$/i.test(line) ? line : ""));
+      const name = nameUpTo(said ?? (CREDENTIAL.test(line) ? line : ""));
       // A label's word misread is no part of a name.
       const isName = words(name).length >= 2 && words(name).length <= 6 && !words(name).some(namesPeople);
       return isName && !SENTENCE.test(line) ? name : undefined;
@@ -334,6 +364,27 @@ const nameWords = (line: string, strength: Found | null) => {
     .replace(/^[\s,;:-]+|[\s,;:-]+$/g, "");
 };
 
+/** A prescription's number, not a phone's. */
+export const asRxNumber = (value: string) =>
+  /^[a-z]?\d[\d-]{3,}\d$/i.test(value) && !PHONE_ONLY.test(value) ? value : null;
+
+/** Whether a name stands somewhere other than after "generic for". */
+export const saysName = (value: string, text: string) =>
+  isInText(value, withoutOtherNames(text.split("\n")).join("\n"));
+
+/** A pharmacy says it is one. */
+export const asPharmacy = (value: string) => (PHARMACY.test(value) && !SENTENCE.test(value) ? value : null);
+
+/** Whether a line that names a prescriber holds the name: a patient's own line doesn't. */
+export const saysPrescriber = (value: string, text: string) =>
+  text
+    .split("\n")
+    .some(
+      (line) =>
+        isInText(value, line) &&
+        (PRESCRIBER.test(line) || CREDENTIAL.test(line) || words(line).some(namesPeople)),
+    );
+
 export type LabelLists = {
   /** The listed name the words are, or null (`matchDrug`). */
   matchName: (text: string) => string | null;
@@ -360,11 +411,8 @@ export function readLabel(
   { matchName, nearestNames }: LabelLists,
   today: string,
 ): Record<LabelField, Answer> {
-  // The brand after "generic for" isn't this medicine, on its own line or the next.
-  const lines = label.map((line, i) => ({
-    ...line,
-    text: OTHER_NAME_ENDS.test(label[i - 1]?.text ?? "") ? "" : line.text.replace(OTHER_NAME, "").trim(),
-  }));
+  const texts = withoutOtherNames(label.map((line) => line.text));
+  const lines = label.map((line, i) => ({ ...line, text: texts[i]! }));
   const isName = (line: string) => {
     const strength = strengthIn(line);
     return matchName(nameWords(line, strength === "open" ? null : strength)) !== null;

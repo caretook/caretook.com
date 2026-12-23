@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { buildNumber, DEV_PORT, nativeEnv, parseArgs, releaseSteps, SERVER_ORIGINS } from "./native.mjs";
+import { buildNumber, DEV_PORT, LABEL_CHECK_ID, labelCheckStep, nativeEnv, parseArgs, releaseSteps, SERVER_ORIGINS } from "./native.mjs";
 
 const POWERSYNC = "https://fictional.powersync.journeyapps.com";
 
@@ -19,6 +19,16 @@ describe("native build", () => {
     expect(() => parseArgs(["web"])).toThrow("usage");
     expect(() => parseArgs(["ios", "--server", "prod"])).toThrow("--server prod");
     expect(() => parseArgs(["ios", "--server"])).toThrow("--server");
+  });
+
+  it("puts the label check in no build that doesn't ask for it, and never in a release", () => {
+    const stray = { LABEL_CHECK: "1" };
+    expect(nativeEnv(parseArgs(["ios"]), stray)).not.toHaveProperty("LABEL_CHECK");
+    expect(nativeEnv(parseArgs(["ios", "--label-check"]), {})).toMatchObject({ LABEL_CHECK: "1" });
+    expect(() => parseArgs(["ios", "--label-check", "--release", "--server", "staging"])).toThrow("never a release");
+    // An app of its own: the person's Caretook stays.
+    for (const platform of ["ios", "android"])
+      expect(labelCheckStep(platform, "/web/")[1].join(" ")).toContain(LABEL_CHECK_ID);
   });
 
   it("points a dev build at this Mac as each simulator sees it, with APP_ENV unset", () => {

@@ -82,6 +82,12 @@
   overscroll-behavior-y: none;
 }
 
+/* The camera runs behind the page (lib/scan/useCapture.ts), where the scan leaves a see-through window. */
+:root[data-camera-behind],
+:root[data-camera-behind] body {
+  background: transparent;
+}
+
 /* A day's sticky heading band (DayHeader): the page's own colour, opaque,
    so rows scroll under it unseen. Borderless and window-wide: the shadow
    paints the colour out to both edges and the clip keeps it to the band's

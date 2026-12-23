@@ -52,6 +52,9 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<!-- Its Spanish: es.lproj/InfoPlist.strings. -->
+	<key>NSCameraUsageDescription</key>
+	<string>Reads a medicine label to fill in the form. The picture isn't kept or sent.</string>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
 	<key>ITSAppUsesNonExemptEncryption</key>
