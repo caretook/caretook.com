@@ -6,6 +6,7 @@ export default {
   reviewed: false,
   text: {
     primary: "Principal",
+    home: { name: "Casa de {{name}}", kind: "Casa" },
     picker: {
       provider: {
         find: "Buscar un profesional de salud",

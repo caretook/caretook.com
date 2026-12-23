@@ -2,12 +2,13 @@ import type { ReactNode } from "react";
 import type { LocalMedication } from "~/lib/medications/medications.sync";
 import type { LocalCondition } from "~/lib/profiles/conditions.sync";
 import type { ProviderResult, SearchPageData } from "./loadSearch";
+import type { HomePlace } from "~/lib/providers/providerDirectory";
 import type { EasyOpenedRef } from "./useEasyOpened";
 
 import { MedicationTypeIcon } from "~/components/medications";
-import { ContactDetails, ProviderTypeIcon } from "~/components/providers";
+import { ContactDetails, homeContact, HomeIcon, ProviderTypeIcon } from "~/components/providers";
 import { Button, Sheet } from "~/components/ui";
-import { common, labelWords, search } from "@caretook/data/i18n";
+import { common, labelWords, providerParts, search } from "@caretook/data/i18n";
 import { conditionStatus } from "@caretook/data/labels/conditions";
 import { medicationStatus } from "@caretook/data/labels/medications";
 import { providerType } from "@caretook/data/labels/providers";
@@ -148,19 +149,65 @@ export function EasyResultSheet({
   onClose: () => void;
 }) {
   const t = useText(search);
-  const tCommon = useText(common);
   const opened = useEasyOpened(groupId, openedRef, data);
   return (
-    <Sheet
-      isOpen
-      onOpenChange={(open) => !open && onClose()}
+    <ReadOnlySheet
+      type={openedRef.type}
       title={opened ? titleOf(opened) : t(`easy.goneTitle.${openedRef.type}`)}
+      gone={!opened}
+      onClose={onClose}
     >
-      <div className="space-y-4 pt-2" data-easy-sheet={openedRef.type} data-gone={opened ? undefined : ""}>
-        {!opened && <p>{t(`easy.gone.${openedRef.type}`)}</p>}
-        {opened?.type === "provider" && <ProviderFacts provider={opened.provider} />}
-        {opened?.type === "medication" && <MedicationFacts medication={opened.medication} passes={passes} />}
-        {opened?.type === "condition" && <ConditionFacts condition={opened.condition} />}
+      {opened?.type === "provider" && <ProviderFacts provider={opened.provider} />}
+      {opened?.type === "medication" && <MedicationFacts medication={opened.medication} passes={passes} />}
+      {opened?.type === "condition" && <ConditionFacts condition={opened.condition} />}
+    </ReadOnlySheet>
+  );
+}
+
+/**
+ * The care recipient's home as an easy role reads it: the same sheet, with
+ * its address and directions. `home` is live, and null once it has no street.
+ */
+export function EasyHomeSheet({ home, onClose }: { home: HomePlace | null; onClose: () => void }) {
+  const t = useText(search);
+  const kind = useText(providerParts)("home.kind");
+  const words = useWords();
+  return (
+    <ReadOnlySheet type="home" title={home?.name ?? t("easy.goneTitle.home")} gone={!home} onClose={onClose}>
+      {home && (
+        <>
+          <div className="flex items-center gap-3">
+            <HomeIcon />
+            <p className="font-medium">{kind}</p>
+          </div>
+          <ContactDetails details={contactDetails(homeContact(home), words)} />
+        </>
+      )}
+    </ReadOnlySheet>
+  );
+}
+
+/** The sheet's frame: its title, what it's on or that it's gone, and Done. */
+function ReadOnlySheet({
+  type,
+  title,
+  gone,
+  onClose,
+  children,
+}: {
+  type: EasyOpenedRef["type"] | "home";
+  title: string;
+  gone: boolean;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const t = useText(search);
+  const tCommon = useText(common);
+  return (
+    <Sheet isOpen onOpenChange={(open) => !open && onClose()} title={title}>
+      <div className="space-y-4 pt-2" data-easy-sheet={type} data-gone={gone ? "" : undefined}>
+        {gone && <p>{t(`easy.gone.${type}`)}</p>}
+        {children}
         <div className="flex justify-end">
           <Button variant="primary" onClick={onClose}>
             {tCommon("actions.done")}

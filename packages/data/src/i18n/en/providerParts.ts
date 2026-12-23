@@ -3,6 +3,8 @@ import { defineNamespace } from "../namespace";
 // Providers' shared pieces.
 export const providerParts = defineNamespace("providerParts", {
   primary: "Primary",
+  // The care recipient's home, listed among the places.
+  home: { name: "{{name}}'s home", kind: "Home" },
   // The pickers, by who is being picked.
   picker: {
     provider: {

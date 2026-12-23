@@ -13,7 +13,7 @@ import {
   RECIPIENT,
 } from "../../routes/app/groups/medications/medicationWorld";
 import * as todoRoute from "../../routes/app/groups/todo/route";
-import { PROVIDER_ROUTES, PROVIDERS_URL } from "../../routes/app/groups/providers/providerWorld";
+import { PLACES_URL, PROVIDER_ROUTES, PROVIDERS_URL } from "../../routes/app/groups/providers/providerWorld";
 import * as search from "../../routes/app/groups/search/route";
 import { providerTypeFill } from "./ProviderTypeIcon";
 
@@ -266,7 +266,6 @@ describe("a condensed row's two lines (B-1179)", () => {
       fixtures: fixtures(),
     });
     expect(shows(await rowIn(`[data-provider-id="${HALVORSEN.id}"]`))).toEqual(HALVORSEN_SHOWS);
-    expect(shows(await rowIn(`[data-provider-id="${PHARMACY.id}"]`))).toEqual(PHARMACY_SHOWS);
     const row = await rowIn(`[data-provider-id="${LONG.id}"]`);
     let called = "";
     const onClick = (e: MouseEvent) => {
@@ -283,6 +282,9 @@ describe("a condensed row's two lines (B-1179)", () => {
     const name = row.querySelector("[data-provider-name]");
     const second = box(extras(row));
     expect(document.elementFromPoint(second.left - 4, second.top + 1)).toBe(name);
+    await device.screen.unmount();
+    await renderWithDevice({ route: PROVIDER_ROUTES, url: PLACES_URL, fixtures: fixtures() });
+    expect(shows(await rowIn(`[data-provider-id="${PHARMACY.id}"]`))).toEqual(PHARMACY_SHOWS);
   });
 
   test("with nothing for the second line, a viewer's row is one line with no gap; a tag or a badge brings it back", async () => {

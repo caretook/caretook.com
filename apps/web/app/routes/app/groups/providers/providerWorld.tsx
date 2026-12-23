@@ -99,7 +99,10 @@ export const MERCY = fx.provider({
   website: "mercygeneral.example",
 });
 
-/** The directory as it lists: primary first, then current by name. */
+/** The current people and places as the directory's tabs list them. */
+export const PEOPLE_NAMES = ["Dr. Elena Alvarez", "Dr. Samuel Patel", "Maria Reyes"];
+export const PLACE_NAMES = ["Cornerstone Pharmacy", "Mercy General Hospital", "Westside Family Medicine"];
+/** The current ones as the pickers list them: primary first, then by name. */
 export const CURRENT_NAMES = [
   "Cornerstone Pharmacy",
   "Dr. Elena Alvarez",
@@ -169,6 +172,7 @@ export const directory = () => [
 ];
 
 export const PROVIDERS_URL = `/app/groups/${GROUP}/providers`;
+export const PLACES_URL = `${PROVIDERS_URL}?tab=places`;
 export const providerUrl = (id: string, group: string = GROUP) => `/app/groups/${group}/providers/${id}`;
 export const entryUrl = (id: string) => `/app/groups/${GROUP}/entries/${id}`;
 

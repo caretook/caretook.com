@@ -10,6 +10,7 @@ import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { useHomeAddress } from "~/lib/profiles/homeAddress.sync";
+import { PROFILE_ANCHORS } from "~/lib/profiles/urls";
 import { memberContactLines } from "~/lib/profiles/memberContact";
 import { basicLines, routineLines } from "~/lib/profiles/recipientDisplay";
 import { timeZoneLabel } from "../settings/groupSettings";
@@ -77,6 +78,7 @@ export function LocationSection({ addressRows }: { addressRows: HomeAddressRow[]
   return (
     <Section
       id="location"
+      anchor={PROFILE_ANCHORS.location}
       title={t("sections.location")}
       actions={
         canEditRecipient(role, "identity") && (

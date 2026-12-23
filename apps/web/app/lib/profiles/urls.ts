@@ -13,7 +13,7 @@ const isProfileSheet = (sheet: unknown): sheet is ProfileSheet =>
   (PROFILE_SHEETS as readonly unknown[]).includes(sheet);
 
 /** The profile's bands a link can land on: their HTML ids. */
-export const PROFILE_ANCHORS = { allergies: "allergies" } as const;
+export const PROFILE_ANCHORS = { allergies: "allergies", location: "location" } as const;
 
 /** The page of what a file is on: the entry's, or the record's. */
 const ownerPage = (groupId: string, owner: FileOwner) => {
@@ -41,6 +41,8 @@ export const profileUrls = {
     `${groupHome(groupId)}/profile/insurance/${segment(planId)}`,
   /** The profile at its Allergies band, where every member reads them and writers add and open them. */
   profileAllergies: (groupId: string) => `${groupHome(groupId)}/profile#${PROFILE_ANCHORS.allergies}`,
+  /** The profile at its Location, where every member reads the home's address. */
+  profileLocation: (groupId: string) => `${groupHome(groupId)}/profile#${PROFILE_ANCHORS.location}`,
   /** The add-an-allergy sheet over the profile (writers). */
   newAllergy: (groupId: string) => `${groupHome(groupId)}/profile/allergies/new`,
   /** One allergy's sheet over the profile: change or remove it (writers). */

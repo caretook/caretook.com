@@ -8,5 +8,6 @@ export { ProvidersPickerField } from "./ProvidersPickerField";
 export { ProviderForm } from "./ProviderForm";
 export { ProviderCard } from "./ProviderCard";
 export type { ProviderCardProps } from "./ProviderCard";
+export { HomeIcon, homeContact, HomeRow } from "./HomeRow";
 export { ProviderListItem } from "./ProviderListItem";
 export { ProviderRowContact } from "./ProviderRowContact";

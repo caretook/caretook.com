@@ -200,6 +200,10 @@ export const quickActions = ({ name, phones, email, address }: Contactable, word
     mapAction(name, address, words),
   ]);
 
+/** A contacts list's own actions: call, and for a place directions too. */
+export const listActions = (contact: Contactable, { place }: { place: boolean }, words?: Words) =>
+  quickActions(contact, words).filter(({ kind }) => kind === "call" || (place && kind === "map"));
+
 /** Every way to reach a provider: each number, then email, address and website. */
 export const allActions = (
   { name, phones, email, address, website }: Contactable,

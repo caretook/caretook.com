@@ -22,7 +22,7 @@ const TYPE_COLOR: Record<ProviderType, string | null> = {
 };
 
 /** A plain one's: in light a step off the page band (the quiet buttons' fill is the band's own color), in dark that fill. */
-const PLAIN_FILL = "text-base-content bg-[light-dark(var(--color-base-300),var(--color-quiet-dark))]";
+export const PLAIN_FILL = "text-base-content bg-[light-dark(var(--color-base-300),var(--color-quiet-dark))]";
 
 /** A type's fill classes, or null for a plain one. */
 export const providerTypeFill = (type: ProviderType) => tagColorClass(TYPE_COLOR[type]) ?? null;

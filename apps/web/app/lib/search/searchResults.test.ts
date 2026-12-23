@@ -9,6 +9,7 @@ import {
   resultCountText,
   SECTION_SIZE,
   searchSections,
+  withHome,
   sectionLimits,
   treeHits,
 } from "./searchResults";
@@ -214,6 +215,22 @@ describe("searchSections", () => {
     expect(providers).toMatchObject({ full: true, hidden: 0 });
     expect(providers?.hits).toHaveLength(12);
     expect(entries?.full).toBe(false);
+  });
+});
+
+describe("withHome", () => {
+  const hit: RankedHit = { id: "a", type: "provider", rank: -1, titleMatch: true, occurredAt: null };
+  it("counts the home among the providers, or makes their section when it's the only match", () => {
+    const medication = { hits: [{ ...hit, type: "medication" as const }], total: 1 };
+    const [providers, medications] = withHome(
+      searchSections({ provider: { hits: [hit], total: 9 }, medication }),
+    );
+    expect(providers).toMatchObject({ type: "provider", total: 10, hidden: 8 });
+    expect(medications?.total).toBe(1);
+    expect(withHome(searchSections({ medication })).map((s) => [s.type, s.total, s.hits.length])).toEqual([
+      ["provider", 1, 0],
+      ["medication", 1, 1],
+    ]);
   });
 });
 

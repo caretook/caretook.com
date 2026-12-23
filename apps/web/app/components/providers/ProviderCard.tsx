@@ -1,41 +1,29 @@
 import type { ReactNode } from "react";
+import type { Words } from "@caretook/data/i18n";
 import type { LocalProvider } from "~/lib/providers/providers.sync";
 
 import { labelWords, providerShell, shellText } from "@caretook/data/i18n";
 import { providerType } from "@caretook/data/labels/providers";
-import { Link } from "react-router";
+import { isPlaceType } from "@caretook/data/schema";
 import { ContactActions } from "./ContactActions";
+import { ContactName, ContactRow } from "./ContactRow";
 import { ProviderTypeIcon } from "./ProviderTypeIcon";
 import { QuickTags } from "~/components/tags";
-import { Badge, ListRow, STATUS_TONE } from "~/components/ui";
+import { Badge, STATUS_TONE } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
-import { quickActions } from "~/lib/providers/contactActions";
+import { listActions } from "~/lib/providers/contactActions";
 import { ROW_CHIPS } from "~/lib/tags/tagPicker";
 
 type DataHooks = { [attr: `data-${string}`]: string | undefined };
 type CardTag = { id: string; name: string; color?: string | null };
 
-/** A row that opens: a quiet fill on hover, deeper while its name (stretched over it) is pressed. */
-const OPENS = "hover:bg-base-200/50 has-[[data-provider-name]:active]:bg-base-300/60";
-const STRETCHED =
-  "outline-none before:absolute before:inset-0 focus-visible:before:outline-2 focus-visible:before:-outline-offset-2";
-/**
- * Condensed: a 44px tap area (as the kit's `HIT_AREA`) around Add tag, each
- * contact action and the trailing control, without growing their looks; from
- * here because the first two are drawn by controls other screens share.
- */
-const ROW_HIT_AREAS =
-  "[&_:is([data-quick-tag-add],[data-contact-actions]_a,[data-card-trailing]_button)]:relative [&_:is([data-quick-tag-add],[data-contact-actions]_a,[data-card-trailing]_button)]:before:absolute [&_:is([data-quick-tag-add],[data-contact-actions]_a,[data-card-trailing]_button)]:before:top-1/2 [&_:is([data-quick-tag-add],[data-contact-actions]_a,[data-card-trailing]_button)]:before:left-1/2 [&_:is([data-quick-tag-add],[data-contact-actions]_a,[data-card-trailing]_button)]:before:size-11 [&_:is([data-quick-tag-add],[data-contact-actions]_a,[data-card-trailing]_button)]:before:-translate-1/2";
-/** Room for those areas: between actions, between the last chip's × and Add tag, and between wrapped chip lines. */
-const ROW_HIT_ROOM =
-  "[&_[data-contact-actions]]:gap-3 [&_[data-tag-chips]]:gap-y-2.5 [&_[data-tag-chips]>li:has(+li>[data-quick-tag-add])]:pr-4";
 const NO_TAGS: readonly CardTag[] = [];
 
 export type ProviderCardProps = {
   provider: LocalProvider;
-  /** Full: what they are, the contact line and the tags under the name. Condensed: the name and specialty, then a line of badges, tags and actions when there are any. */
+  /** Full: what they are, the contact line and the tags under the name. Condensed: the name and a quiet word, then a line of badges, tags and actions when there are any. */
   look: "full" | "condensed";
   /** Full's details line: its practice's name, after the type and specialty. */
   places?: string | null;
@@ -51,7 +39,7 @@ export type ProviderCardProps = {
   label?: ReactNode;
   /** Full's contact line under the details (the directory's `ProviderRowContact`). */
   contact?: ReactNode;
-  /** Contact actions: at full's row's end, at condensed's second line's; condensed's default is `quickActions`' first. */
+  /** Contact actions: at full's row's end, at condensed's second line's; condensed's default is `listActions`. */
   actions?: ReactNode;
   /** A control at the very end, above the stretched link (a todo link's Remove). */
   trailing?: ReactNode;
@@ -72,13 +60,10 @@ export type ProviderCardProps = {
  * may tag it). Everything that acts (contact, tags, `trailing`) sits above
  * the stretched name. A past or removed provider is muted.
  *
- * Condensed: the icon, name and specialty, then under the name the badges
- * and tags; the contact actions in a column of their own on the right,
- * centred on the row, so they never add a line (B-2510). With no badges or
- * tags (a viewer's untagged provider, a removed one) it's one line: the
- * second is hidden when empty, so `QuickTags` alone decides whether it
- * shows anything. Under a `label` (a record's own page, not a long list) the
- * name is never cut: it wraps, and a specialty that doesn't fit goes under it.
+ * The frame is the shared `ContactRow`. Condensed, the quiet word beside the
+ * name is their specialty, else their kind (none when it isn't set). Under a
+ * `label` (a record's own page, not a long list) the label says what they
+ * are, so only a specialty shows, and the name is never cut: it wraps.
  */
 export function ProviderCard({
   provider,
@@ -97,171 +82,77 @@ export function ProviderCard({
   children,
   ...data
 }: ProviderCardProps) {
+  const t = useText(shellText);
   const words = useWords();
   const past = provider.status === "past";
-  const muted = past || removed;
-  const name = (
-    <Name
-      provider={provider}
-      title={title}
-      open={open}
-      removed={removed}
-      muted={muted}
-      whole={look === "condensed" && !!label}
-    />
-  );
-  const badges = !removed && <Badges past={past} />;
-  const rowTags = !removed && (
-    <QuickTags
-      target="provider"
-      recordId={provider.id}
-      label={provider.name}
-      createdBy={provider.createdBy}
-      max={ROW_CHIPS}
-      tags={tags ?? NO_TAGS}
-      readOnly={tagsReadOnly}
-      className={look === "full" ? "mt-0.5" : "min-w-0"}
-    />
-  );
-  const labelLine = label && <p className="text-muted text-sm">{label}</p>;
-  if (look === "condensed") {
-    const main = quickActions(provider, words)[0];
-    // `has-[>*>*]`: the badges and tags hold something.
-    return (
-      <ListRow
-        className={`${OPENS} relative isolate grid grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center ${ROW_HIT_AREAS}`}
-        data-provider-id={provider.id}
-        data-condensed=""
-        {...data}
-      >
-        <span className="mr-2 flex">
-          <ProviderTypeIcon
-            type={provider.type}
-            past={past}
-            removed={removed}
-            primary={provider.isPrimary}
-            className="size-8"
-          />
-        </span>
-        <div className="min-w-0">
-          {labelLine}
-          <p className={`flex min-w-0 items-baseline gap-x-1.5 ${label ? "flex-wrap" : ""}`}>
-            {name}
-            {!removed && provider.specialty && (
-              <span className="text-muted min-w-0 shrink-[2] truncate text-sm">{provider.specialty}</span>
-            )}
-          </p>
-        </div>
-        {!removed && (
-          <div
-            className={`col-start-2 row-start-2 hidden flex-wrap items-center gap-x-4 gap-y-3 has-[>*>*]:flex ${labelLine ? "mt-1.5" : "mt-0.5"} ${ROW_HIT_ROOM}`}
-            data-provider-extras=""
-          >
-            <div className="flex min-w-0 flex-1 basis-24 items-start gap-1.5 empty:hidden has-[[data-quick-tag-add]]:py-1 [&_[data-tag-chips]]:min-h-6 [&>[data-marker]]:my-0.5">
-              {badges}
-              {rowTags}
-            </div>
-          </div>
-        )}
-        {!removed && (
-          <div
-            className={`relative z-10 col-start-3 row-span-2 row-start-1 ml-3 flex shrink-0 items-center self-center empty:hidden ${ROW_HIT_ROOM}`}
-            data-provider-actions=""
-          >
-            {actions === undefined && main ? <ContactActions actions={[main]} /> : actions}
-          </div>
-        )}
-        {trailing && (
-          <div
-            className="relative z-10 col-start-4 row-span-2 row-start-1 ml-3 flex shrink-0 items-center gap-1"
-            data-card-trailing=""
-          >
-            {trailing}
-          </div>
-        )}
-      </ListRow>
-    );
-  }
-
+  const condensed = look === "condensed";
   const typeLabel = labelWords({ providerType }, provider.type, words);
   const detailText = [typeLabel, provider.specialty, places].filter(Boolean).join(" · ");
+  const kind = label || provider.type === "person" || provider.type === "place" ? null : typeLabel;
   return (
-    <ListRow
-      className={`${OPENS} relative isolate flex items-start gap-3`}
+    <ContactRow
+      look={look}
+      label={label}
+      mark={
+        <ProviderTypeIcon
+          type={provider.type}
+          past={past}
+          removed={removed}
+          primary={provider.isPrimary}
+          className={condensed ? "size-8" : undefined}
+        />
+      }
+      name={
+        removed ? (
+          <span className="text-faint min-w-0 shrink truncate" data-provider-name>
+            {t("removedProvider")}
+          </span>
+        ) : (
+          <ContactName
+            to={open === undefined ? appUrls.provider(provider.groupId, provider.id) : undefined}
+            open={open ?? undefined}
+            muted={past}
+            whole={condensed && !!label}
+          >
+            {title ?? provider.name}
+          </ContactName>
+        )
+      }
+      quiet={removed ? null : provider.specialty || kind}
+      details={removed ? typeLabel : (details ?? detailText)}
+      badges={!removed && <Badges past={past} />}
+      tags={
+        !removed && (
+          <QuickTags
+            target="provider"
+            recordId={provider.id}
+            label={provider.name}
+            createdBy={provider.createdBy}
+            max={ROW_CHIPS}
+            tags={tags ?? NO_TAGS}
+            readOnly={tagsReadOnly}
+            className={condensed ? "min-w-0" : "mt-0.5"}
+          />
+        )
+      }
+      actions={
+        removed ? null : condensed && actions === undefined ? defaultActions(provider, words) : actions
+      }
+      trailing={trailing}
       data-provider-id={provider.id}
       {...data}
     >
-      <ProviderTypeIcon type={provider.type} past={past} removed={removed} primary={provider.isPrimary} />
-      <div className="min-w-0 flex-1">
-        {labelLine}
-        <p className="flex min-w-0 items-center gap-1.5">
-          {name}
-          {badges}
-        </p>
-        <p className="text-muted truncate text-sm">{removed ? typeLabel : (details ?? detailText)}</p>
-        {!removed && contact}
-        {children}
-        {rowTags}
-      </div>
-      {!removed && actions}
-      {trailing && <div className="relative z-10 flex shrink-0 items-center gap-1">{trailing}</div>}
-    </ListRow>
+      {!removed && contact}
+      {children}
+    </ContactRow>
   );
 }
 
-function Name({
-  provider,
-  title,
-  open,
-  removed,
-  muted,
-  whole,
-}: {
-  provider: LocalProvider;
-  title: ReactNode;
-  open: (() => void) | null | undefined;
-  removed: boolean;
-  muted: boolean;
-  /** Wraps rather than being cut short. */
-  whole: boolean;
-}) {
-  const t = useText(shellText);
-  const text = title ?? provider.name;
-  const className = `min-w-0 shrink font-medium ${whole ? "break-words" : "truncate"} ${muted ? "text-muted" : ""}`;
-  if (removed)
-    return (
-      <span className="text-faint min-w-0 shrink truncate" data-provider-name>
-        {t("removedProvider")}
-      </span>
-    );
-  if (open === null)
-    return (
-      <span className={className} data-provider-name>
-        {text}
-      </span>
-    );
-  if (open)
-    return (
-      <button
-        type="button"
-        onClick={open}
-        className={`cursor-pointer text-left ${STRETCHED} ${className}`}
-        data-provider-name
-        data-opens-sheet
-      >
-        {text}
-      </button>
-    );
-  return (
-    <Link
-      to={appUrls.provider(provider.groupId, provider.id)}
-      className={`${STRETCHED} ${className}`}
-      data-provider-name
-    >
-      {text}
-    </Link>
-  );
-}
+/** The list's own actions (`listActions`), or nothing when there's no one to call and nowhere to go. */
+const defaultActions = (provider: LocalProvider, words: Words) => {
+  const actions = listActions(provider, { place: isPlaceType(provider.type) }, words);
+  return actions.length ? <ContactActions actions={actions} /> : null;
+};
 
 function Badges({ past }: { past: boolean }) {
   const shell = useText(providerShell);

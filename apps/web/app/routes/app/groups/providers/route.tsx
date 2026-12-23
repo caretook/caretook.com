@@ -13,17 +13,27 @@ import { Outlet, useLocation } from "react-router";
 import { LayoutMenu } from "~/components/settings";
 import { useGroupRecordTags, useGroupTags } from "~/components/tags";
 import { PagePrint } from "~/components/print/controls";
-import { Button, Page, PageHeader } from "~/components/ui";
+import { Button, Page, PageHeader, TabNav } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { pageTitle } from "~/lib/app-shell/pageTitle";
 import { sectionAccent } from "~/lib/app-shell/sectionAccents";
-import { directoryChoices, directoryList, parseDirectoryFilters } from "~/lib/providers/providerDirectory";
+import {
+  DIRECTORY_TABS,
+  directoryChoices,
+  directoryList,
+  otherTab,
+  parseDirectoryFilters,
+  tabSearch,
+  tabTypes,
+} from "~/lib/providers/providerDirectory";
 import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
 import { PROVIDER_SHEET_STATE } from "~/lib/providers/providerSheetLink";
 import { sessionContext } from "~/lib/auth/session";
 import { useLiveQuery } from "~/lib/sync";
+import { loadHomeAddressRows } from "~/lib/profiles/homeAddress.sync";
+import { useHomePlace } from "~/lib/profiles/homePlace";
 import { placeNameMap } from "~/lib/providers/providerPlaces";
 import { providersQuery, toProviders } from "~/lib/providers/providers.sync";
 import { myGroupsQuery, readRows } from "~/lib/timeline/timeline.sync";
@@ -34,7 +44,8 @@ import { useProvidersView } from "./useProvidersView";
 
 // Shared by web + native. The group's provider directory, read from the
 // device's local copy (live, so it works offline and follows other members'
-// changes). Search (`?q=`), the types (`?type=`, repeated) and the tags (`?tag=`, repeated) live in
+// changes), on two tabs, People and Places (`?tab=places`), each A to Z, the care
+// recipient's home among the places. Search (`?q=`), the tab's kinds (`?type=`, repeated) and the tags (`?tag=`, repeated) live in
 // the URL (the search box, then the filter sheet for the rest); the list is filtered and ordered
 // on the device (`lib/providers/providerDirectory.ts`).
 
@@ -44,18 +55,19 @@ export const meta = () => [{ title: pageTitle(textOf(providersText)("title")) }]
 const PROVIDER_SHEETS = ["providers", "contacts", "visit-notes"];
 
 /**
- * Every provider in the group (not deleted), and the user's groups (for
- * "Import from another group"): the first render's rows, before the live
+ * Every provider in the group (not deleted), the home's address, and the
+ * user's groups (for "Import from another group"): the first render's rows, before the live
  * queries take over.
  */
 export async function clientLoader({ params, context }: Route.ClientLoaderArgs) {
   getGroup(context);
   const { db } = context.get(sessionContext);
-  const [rows, groups] = await Promise.all([
+  const [rows, groups, addressRows] = await Promise.all([
     readRows<ProviderRow>(db, providersQuery(params.groupId)),
     readRows<GroupRow>(db, myGroupsQuery(db.userId)),
+    loadHomeAddressRows(db, params.groupId),
   ]);
-  return { rows, groups };
+  return { rows, groups, addressRows };
 }
 
 /**
@@ -101,8 +113,14 @@ export default function Providers({ loaderData, params }: Route.ComponentProps) 
 
   // The box filters as you type; the URL follows (see `SearchFilterBar`).
   const [text, setText] = useState(filters.q);
-  const shown = { q: text, types: filters.types, tags: chosenTags };
-  const list = directoryList(providers, shown, recordTags);
+  const home = useHomePlace(groupId, loaderData.addressRows);
+  const { tab } = filters;
+  const shown = { tab, q: text, types: filters.types, tags: chosenTags };
+  const list = directoryList(providers, shown, recordTags, home);
+  const kinds = tabTypes(tab);
+  const total = providers.filter((p) => kinds.includes(p.type)).length + (tab === "places" && home ? 1 : 0);
+  // Each tab keeps what's typed now, even before the URL has it.
+  const tabUrl = (to: typeof tab) => appUrls.providers(groupId, tabSearch(search, to, text));
 
   return (
     <Page width="frame">
@@ -140,22 +158,34 @@ export default function Providers({ loaderData, params }: Route.ComponentProps) 
         }
       />
 
+      <TabNav
+        label={t("directory.tabs.label")}
+        tabs={DIRECTORY_TABS.map((id) => ({
+          label: t(`directory.tabs.${id}`),
+          to: tabUrl(id),
+          current: id === tab,
+        }))}
+      />
+
       <DirectoryFilterRow
+        tab={tab}
         value={text}
         urlQuery={filters.q}
         onChange={setText}
         types={filters.types}
         tags={chosenTags}
         groupTags={tags}
-        count={list.current.length + list.past.length}
+        count={list.count}
         available={() => directoryChoices(providers, shown, recordTags)}
         // View options ends the search row, after Filter, as on the timeline.
         trailing={<LayoutMenu view={view} onChange={setView} />}
       />
 
       <DirectoryResults
-        total={providers.length}
+        tab={tab}
+        total={total}
         list={list}
+        otherUrl={tabUrl(otherTab(tab))}
         placesById={names}
         text={text}
         types={filters.types}

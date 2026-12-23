@@ -163,6 +163,18 @@ export const searchSections = (
     ];
   });
 
+/**
+ * The sections with the care recipient's home counted among the providers,
+ * whose row the page draws at their head. The home isn't in the index, so it
+ * may be the only match there.
+ */
+export const withHome = (sections: readonly ResultSection[]): ResultSection[] => {
+  const [first, ...rest] = sections;
+  return first?.type === "provider"
+    ? [{ ...first, total: first.total + 1 }, ...rest]
+    : [{ type: "provider", hits: [], total: 1, hidden: 0, full: false }, ...sections];
+};
+
 /** "3 providers", "1 entry". */
 export const countText = (type: SearchItemType, n: number, words: Words = ENGLISH) =>
   labelWords({ searchCount }, { value: type, count: n }, words);

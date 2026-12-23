@@ -8,17 +8,25 @@ export const providers = defineNamespace("providers", {
     search: "Search providers",
     placeholder: "Search providers",
     filter: "Filter providers",
-    type: "Type",
+    // The two tabs, and the quiet line that leads to the other one's matches.
+    tabs: { label: "People and places", people: "People", places: "Places" },
+    other: { people: "{{count}} in People", places: "{{count}} in Places" },
+    type: "Kind",
     tag: "Tag",
-    all: "All providers",
+    all: { people: "People", places: "Places" },
     current: "Current providers",
     past: "Past providers",
-    count_one: "{{count}} provider",
-    count_other: "{{count}} providers",
-    empty: "No providers yet.",
-    // Nothing of the chosen type (or of any) matches the search.
+    count: {
+      people_one: "{{count}} person",
+      people_other: "{{count}} people",
+      places_one: "{{count}} place",
+      places_other: "{{count}} places",
+    },
+    empty: { people: "No people yet.", places: "No places yet." },
+    // Nothing of the chosen kind (or of the tab) matches the search.
     noMatch: {
-      all: "No providers match “{{text}}”.",
+      people: "No people match “{{text}}”.",
+      places: "No places match “{{text}}”.",
       clinician: "No clinicians match “{{text}}”.",
       practice: "No practices match “{{text}}”.",
       pharmacy: "No pharmacies match “{{text}}”.",
@@ -31,9 +39,10 @@ export const providers = defineNamespace("providers", {
       person: "No one without a kind matches “{{text}}”.",
       place: "No places without a kind match “{{text}}”.",
     },
-    // Nothing of the chosen type, or with the chosen tag.
+    // Nothing of the chosen kind, or with the chosen tag.
     none: {
-      all: "No providers.",
+      people: "No people.",
+      places: "No places.",
       clinician: "No clinicians.",
       practice: "No practices.",
       pharmacy: "No pharmacies.",
