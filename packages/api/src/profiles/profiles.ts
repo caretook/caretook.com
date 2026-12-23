@@ -3,13 +3,12 @@ import {
   careRecipientDetailsUpdateZSchema,
   careRecipientHomeService,
   careRecipientHomeZSchema,
-  emergencyContactService,
-  emergencyOrderZSchema,
+  emergencyListService,
+  emergencyListZSchema,
   contactMemberService,
   contactNoticeAnswerZSchema,
   memberDetailsZSchema,
   memberSharingService,
-  outsideContactsZSchema,
   sharedFieldsZSchema,
   userContactService,
   userContactUpdateZSchema,
@@ -33,20 +32,18 @@ const toDetails = (details: {
   phones: { label: string; number: string }[];
   email: string | null;
   insurance: unknown[];
-  outsideContacts: unknown[];
 }) => ({
   groupId: details.groupId,
   recipientId: details.recipientId,
   phones: details.phones,
   email: details.email,
   insurance: details.insurance,
-  outsideContacts: details.outsideContacts,
 });
 
 const groupInput = z.object({ groupId: id });
 
 export const profileCareGroup = {
-  /** The recipient's phones, email, insurance and outside contacts (owners, admins, caretakers). */
+  /** The recipient's phones, email and insurance (owners, admins, caretakers). */
   recipientDetails: authedProcedure.input(groupInput).handler(async ({ context, input }) => {
     return toDetails(unwrap(await careRecipientDetailsService.get(context, input.groupId)));
   }),
@@ -68,27 +65,16 @@ export const profileCareGroup = {
       return unwrap(await careRecipientHomeService.saveHome(context, groupId, data));
     }),
 
-  /** Replace the outside emergency contacts (owners and admins). */
-  updateOutsideContacts: authedProcedure
-    .input(z.object({ groupId: id, contacts: outsideContactsZSchema }))
+  /**
+   * Save the whole emergency list, first to call first, and who is called first of all (owners and admins):
+   * members with a phone the group sees, saved people, and new ones, who are saved with it.
+   */
+  saveEmergencyList: authedProcedure
+    .input(emergencyListZSchema.extend({ groupId: id }))
     .handler(async ({ context, input }) => {
-      unwrap(await careRecipientDetailsService.updateOutsideContacts(context, input.groupId, input.contacts));
-      return toDetails(unwrap(await careRecipientDetailsService.get(context, input.groupId)));
+      const { groupId, ...list } = input;
+      return unwrap(await emergencyListService.saveList(context, groupId, list));
     }),
-
-  /** Set the whole emergency list in order (owners and admins). Members must share a phone. */
-  setEmergencyContacts: authedProcedure
-    .input(z.object({ groupId: id, contacts: emergencyOrderZSchema }))
-    .handler(async ({ context, input }) =>
-      unwrap(await emergencyContactService.setOrder(context, input.groupId, input.contacts)),
-    ),
-
-  /** Mark one member as the primary contact, or none (owners and admins). */
-  setPrimaryContact: authedProcedure
-    .input(z.object({ groupId: id, userId: id.nullable() }))
-    .handler(async ({ context, input }) =>
-      unwrap(await emergencyContactService.setPrimary(context, input.groupId, input.userId)),
-    ),
 
   /** Merge a saved person with a member they are (owners and admins). Nothing given to either moves. */
   linkContact: authedProcedure

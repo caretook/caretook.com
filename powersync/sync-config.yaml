@@ -226,8 +226,8 @@ streams:
         AND (kind = 'directive' OR kind = 'other' OR kind = 'entry' OR kind = 'note')
         AND audience = 'everyone' AND state = 'ready'
 
-  # The recipient's sensitive details (phones, email, insurance,
-  # outside contacts) and their home's street for owners, admins and caretakers only (WRITER_ROLES in
+  # The recipient's sensitive details (phones, email, insurance)
+  # and their home's street for owners, admins and caretakers only (WRITER_ROLES in
   # constants/roles.ts): viewers' and the easy roles' devices never hold them.
   # A role change moves a device in or out on its next sync. PowerSync has no
   # `IN (…)` over a list, so this lists the roles that aren't writers: every
@@ -240,7 +240,7 @@ streams:
         WHERE user_id = auth.user_id() AND role != 'viewer' AND role != 'easy_helper' AND role != 'easy_viewer'
     queries:
       - >-
-        SELECT id, group_id, recipient_id, phones, email, insurance, outside_contacts, updated_at,
+        SELECT id, group_id, recipient_id, phones, email, insurance, updated_at,
         created_at, created_by, updated_by
         FROM care_recipient_details WHERE group_id IN writer_groups
       # The recipient's files for writers' devices only, once stored: every kind

@@ -57,7 +57,7 @@ const savedOf = async (tx: Tx, { userId, groupId }: { userId: string; groupId: s
 
 /**
  * Bring one membership's share row in step with the group's own details,
- * the member's account and what's `saved` on the contacts linked to them: written when it shows anything, deleted when not. A
+ * the member's account and what's saved on the `contacts` linked to them: written when it shows anything, deleted when not. A
  * member left with no phone the group sees drops off the emergency list (and
  * loses the primary flag). Returns whether that happened. The caller holds
  * the group's memberships, or made this one.
@@ -66,13 +66,13 @@ const syncShare = async (
   tx: Tx,
   membership: CareGroupMember,
   account: SharedContact,
-  saved: SharedContact,
+  contacts: readonly Provider[],
 ) => {
   const share = sharedContact({
     account,
     sharedFields: membership.sharedFields,
     group: groupDetails(membership),
-    saved,
+    saved: savedDetails(contacts),
   });
   const existing = await memberContactShareModel.getById(membership.id, system(tx));
   if (isError(existing)) return existing;
@@ -92,9 +92,7 @@ const syncShare = async (
   }
 
   if (canBeEmergencyContact(share)) return false;
-  // Most have no place to lose: a join never locks the group's other memberships for it.
-  if (membership.emergencyRank == null && !membership.isPrimaryContact) return false;
-  return dropMember(tx, membership.groupId, membership.userId);
+  return dropMember(tx, membership, contacts, canBeEmergencyContact(existing));
 };
 
 /**
@@ -134,11 +132,11 @@ export const rebuildShares = async (tx: Tx, userId: string, groupId?: string) =>
   const droppedFrom: string[] = [];
   for (const membership of memberships) {
     if (groupId && membership.groupId !== groupId) continue;
-    const saved = savedDetails(contacts.filter((c) => c.groupId === membership.groupId));
-    const dropped = await syncShare(tx, membership, account, saved);
+    const linked = contacts.filter((c) => c.groupId === membership.groupId);
+    const dropped = await syncShare(tx, membership, account, linked);
     if (isError(dropped)) return dropped;
     if (dropped) droppedFrom.push(membership.groupId);
-    const settled = await closeSettledNotices(tx, membership, account, saved);
+    const settled = await closeSettledNotices(tx, membership, account, savedDetails(linked));
     if (settled) return settled;
   }
   return droppedFrom;
@@ -236,7 +234,7 @@ export const updateDetails = (
       if (!role) return notFound();
     }
 
-    // The emergency list's lock, as a lost phone renumbers it; the actor's role can't change under it.
+    // The emergency list's lock, as a lost phone takes them off it; the actor's role can't change under it.
     const members = await careGroupMemberModel.lockGroupMembers(groupId, tx);
     if (isError(members)) return members;
     const role = bySystem ? "owner" : members.find((m) => m.userId === authUser.id)?.role;

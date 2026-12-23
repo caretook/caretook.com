@@ -6,6 +6,7 @@ import {
   accountDetails,
   canBeEmergencyContact,
   canEditMemberDetails,
+  canEditContact,
   canEditRecipient,
   canManageEmergencyContacts,
   canReadRecipient,
@@ -32,24 +33,24 @@ const ROLES: (GroupRoleName | null)[] = [
 
 // role → [identity, basics, homeAddress, details, outsideContacts]
 const READS: Record<string, boolean[]> = {
-  owner: [true, true, true, true, true],
-  admin: [true, true, true, true, true],
-  caretaker: [true, true, true, true, true],
-  viewer: [true, true, true, false, false],
-  easy_helper: [true, true, true, false, false],
-  easy_viewer: [true, true, true, false, false],
-  null: [false, false, false, false, false],
+  owner: [true, true, true, true],
+  admin: [true, true, true, true],
+  caretaker: [true, true, true, true],
+  viewer: [true, true, true, false],
+  easy_helper: [true, true, true, false],
+  easy_viewer: [true, true, true, false],
+  null: [false, false, false, false],
 };
 const EDITS: Record<string, boolean[]> = {
-  owner: [true, true, true, true, true],
-  admin: [true, true, true, true, true],
-  caretaker: [true, true, true, true, false],
-  viewer: [false, false, false, false, false],
-  easy_helper: [false, false, false, false, false],
-  easy_viewer: [false, false, false, false, false],
-  null: [false, false, false, false, false],
+  owner: [true, true, true, true],
+  admin: [true, true, true, true],
+  caretaker: [true, true, true, true],
+  viewer: [false, false, false, false],
+  easy_helper: [false, false, false, false],
+  easy_viewer: [false, false, false, false],
+  null: [false, false, false, false],
 };
-const GROUPS: RecipientFieldGroup[] = ["identity", "basics", "homeAddress", "details", "outsideContacts"];
+const GROUPS: RecipientFieldGroup[] = ["identity", "basics", "homeAddress", "details"];
 
 describe("recipient visibility", () => {
   for (const role of ROLES) {
@@ -61,18 +62,30 @@ describe("recipient visibility", () => {
 
   it("lists the groups a role reads", () => {
     expect(readableRecipientGroups("viewer")).toEqual(["identity", "basics", "homeAddress"]);
-    expect(readableRecipientGroups("caretaker")).toEqual([
-      "identity",
-      "basics",
-      "homeAddress",
-      "details",
-      "outsideContacts",
-    ]);
+    expect(readableRecipientGroups("caretaker")).toEqual(["identity", "basics", "homeAddress", "details"]);
     expect(readableRecipientGroups(undefined)).toEqual([]);
   });
 
   it("lets only owners and admins manage the emergency list", () => {
     expect(ROLES.map(canManageEmergencyContacts)).toEqual([true, true, false, false, false, false, false]);
+  });
+});
+
+describe("who edits a saved contact", () => {
+  const edits = (contact: Parameters<typeof canEditContact>[1]) =>
+    ROLES.filter((role) => canEditContact(role, contact));
+
+  it("is every writer, but owners and admins for an emergency contact", () => {
+    expect(edits({ emergencyRank: null, member: null })).toEqual(["owner", "admin", "caretaker"]);
+    expect(edits({ emergencyRank: 1, member: null })).toEqual(["owner", "admin"]);
+  });
+
+  it("is who edits the member's details, for one linked to a member", () => {
+    const linked = (role: "admin" | "viewer", isSelf = false) =>
+      edits({ emergencyRank: 1, member: { isSelf, role } });
+    expect(linked("viewer")).toEqual(["owner", "admin", "caretaker"]);
+    expect(linked("admin")).toEqual(["owner", "admin"]);
+    expect(linked("admin", true)).toEqual(["owner", "admin", "caretaker"]);
   });
 });
 

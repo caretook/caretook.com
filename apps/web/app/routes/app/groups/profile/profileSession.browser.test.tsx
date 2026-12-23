@@ -3,7 +3,7 @@ import type { Locator } from "vitest/browser";
 import { common } from "@caretook/data/i18n";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { DETAILS, openProfile, PROFILE_URL, SAM } from "./profileWorld";
+import { DETAILS, openProfile, PROFILE_URL } from "./profileWorld";
 import { OTHER_USER, switchableUser, switchSession } from "../../settings/account/sessionWorld";
 import { TEST_USER } from "../../../../../test/fixtures";
 import { getByCss } from "../../../../../test/locators";
@@ -56,12 +56,11 @@ const SHEETS: {
   },
   {
     sheet: "emergency",
-    call: "careGroup.updateOutsideContacts",
-    typedIn: () => field('[data-outside-field="name"]').first(),
+    call: "careGroup.saveEmergencyList",
+    typedIn: () => field('[data-draft-field="relationship"]'),
     learned: false,
   },
 ];
-const EMERGENCY = SHEETS.at(-1)!;
 const TYPED = "Typed by the first person";
 
 const alert = () => page.getByRole("dialog").getByRole("alert");
@@ -78,8 +77,13 @@ const openTyped = async (which: (typeof SHEETS)[number], options: Parameters<typ
   const api = { "me.get": () => ({ id: TEST_USER.id, avatar: { color: null, icon: null } }), ...options.api };
   const device = await openProfile({ user, frame: true, ...options, api });
   await userEvent.click(editLink(which));
-  // The emergency sheet's contact fields are folded under its line until its pencil is pressed.
-  if (sheet === "emergency") await userEvent.click(getByCss("[role=dialog] [data-edit-contact]").first());
+  // The emergency sheet asks how someone new is related.
+  if (sheet === "emergency") {
+    await userEvent.click(field("[data-add-emergency]"));
+    await userEvent.fill(page.getByRole("dialog").getByRole("combobox"), "Noor Example");
+    await userEvent.click(page.getByRole("option", { name: /Noor Example/ }));
+    await userEvent.fill(field('[data-draft-field="phone"]'), "(555) 010-7055");
+  }
   await userEvent.fill(typedIn(), TYPED);
   // Out of the field: a phone label's suggestions close.
   await userEvent.tab();
@@ -120,34 +124,13 @@ describe.each(SHEETS)("the $sheet sheet, the session someone else's", (which) =>
     learn();
     const link = (await editLink(which).findElement()) as HTMLElement;
     link.click();
-    await expect.element(which.typedIn()).not.toHaveValue(TYPED);
+    // The emergency sheet's typed field goes with the person it was about.
+    const kept = () =>
+      [...document.querySelectorAll<HTMLInputElement>("[role=dialog] :is(input, textarea)")].some(
+        (el) => el.value === TYPED,
+      );
+    await expect.poll(kept).toBe(false);
     expect(device.location()).toBe(sheetUrl(which.sheet));
     await expect.element(field('input[name="forUser"]')).toHaveValue(OTHER_USER.id);
-  });
-});
-
-describe("the emergency sheet's three calls", () => {
-  const CALLS = [
-    "careGroup.updateOutsideContacts",
-    "careGroup.setEmergencyContacts",
-    "careGroup.setPrimaryContact",
-  ];
-
-  test.each([1, 2])("the session someone else's from call %i on: the rest aren't made", async (from) => {
-    let refused: string[] = [];
-    const turn = () => ({ refused } = switchSession());
-    const { device } = await openTyped(EMERGENCY, {
-      // The session changes as the call before answers.
-      api: { [CALLS[from - 1]!]: () => (turn(), null) },
-    });
-    // A save sends only the parts it changed: the outside contact typed in, then the order and the primary.
-    (await field(`button[aria-label="Move ${SAM.name} up"]`).findElement()).focus();
-    await userEvent.keyboard("{Enter}");
-    await userEvent.click(page.getByRole("radio", { name: SAM.name }));
-    await userEvent.click(save());
-    await expectRefused(EMERGENCY, device);
-    const made = (paths: string[]) => paths.filter((path) => CALLS.includes(path));
-    expect(made(refused)).toEqual([CALLS[from]]);
-    expect(made(device.calls.calls.map((c) => c.path))).toEqual(CALLS.slice(0, from));
   });
 });

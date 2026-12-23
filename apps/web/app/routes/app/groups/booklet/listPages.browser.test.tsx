@@ -559,10 +559,10 @@ describe("providers page", () => {
 
 describe("contacts page", () => {
   // The booklet's care team contacts page, opened alone (`?pages=contacts`):
-  // who to call first (members and, for writers, outside contacts, in the
+  // who to call first (members and saved people, in the
   // emergency order with the primary marked), the care team with what they
   // share, providers to call with the after-hours numbers called out, and
-  // pharmacies; a viewer's page leaves the outside contacts out, and a section
+  // pharmacies; the same for a viewer, and a section
   // with nothing in it is left out. From `sm` and in print, Call first and Care
   // team are the page's two columns, each list reading down one; on a phone,
   // stacked.
@@ -611,18 +611,15 @@ describe("contacts page", () => {
     fx.member({ id: MEMBERSHIP.rita, userId: RITA.id, role: "viewer" }),
   ];
 
-  // The writers' details row: an outside contact third on the list.
-  const DETAILS = recipientDetails({
-    phones: [{ label: "Home", number: "(555) 010-7100" }],
-    outsideContacts: [
-      {
-        id: NORA,
-        name: "Nora Example",
-        phone: "(555) 010-7044",
-        relationship: "Neighbour",
-        emergencyRank: 3,
-      },
-    ],
+  const DETAILS = recipientDetails({ phones: [{ label: "Home", number: "(555) 010-7100" }] });
+
+  // Third on the list, and one of the saved people the providers' list would have.
+  const NURSE = fx.provider({
+    id: NORA,
+    name: "Nora Example",
+    specialty: "Home nurse",
+    phones: [{ label: "", number: "(555) 010-7044" }],
+    emergencyRank: 3,
   });
 
   const DOCTOR = fx.provider({
@@ -649,6 +646,7 @@ describe("contacts page", () => {
     DOCTOR,
     PRACTICE,
     PHARMACY,
+    NURSE,
     fx.provider({ name: "Dr. Old Example", status: "past" }),
     fx.provider({ name: "Dr. Gone Example", deletedAt: hoursAgo(24) }),
   ];
@@ -698,7 +696,7 @@ describe("contacts page", () => {
   ];
 
   describe("the care team contacts page", () => {
-    test("an owner's page: call first in order with the primary and an outside contact, the care team, providers with after hours, pharmacies", async () => {
+    test("an owner's page: call first in order with the primary and a saved person, listed once, the care team, providers with after hours, pharmacies", async () => {
       await open();
       await expect.poll(sections).toEqual(["callFirst", "careTeam", "providers", "pharmacies"]);
       expect(contacts()?.querySelector("[data-booklet-field=title]")?.textContent).toBe(contactsPage.title);
@@ -711,7 +709,7 @@ describe("contacts page", () => {
       expect(
         sectionEl("callFirst")?.querySelector("[data-primary] [data-contacts-badge=primary]"),
       ).not.toBeNull();
-      expect(text("callFirst")).toContain("Neighbour");
+      expect(text("callFirst")).toContain("Home nurse");
 
       // By name: Alex, Rita (who shares nothing), Sam.
       expect(rows("careTeam")).toEqual([
@@ -742,15 +740,15 @@ describe("contacts page", () => {
       expect(contacts()?.textContent).not.toContain("(555) 010-7100");
     });
 
-    test("a viewer's page has no outside contacts or recipient details, and still lists members and providers", async () => {
+    test("a viewer's page has everyone to call first and no recipient details", async () => {
       // The details row is on this device only to show the page doesn't use it for a viewer.
       await open({ role: "viewer" });
       await expect.poll(sections).toEqual(["callFirst", "careTeam", "providers", "pharmacies"]);
       expect(rows("callFirst")).toEqual([
         "Sam Okafor | (555) 010-7002 *",
         `${TEST_USER.name} | (555) 010-7001 (Mobile)`,
+        "Nora Example | (555) 010-7044",
       ]);
-      expect(contacts()?.textContent).not.toContain("Nora Example");
       expect(contacts()?.textContent).not.toContain("(555) 010-7100");
       expect(rows("careTeam")).toHaveLength(3);
       expect(rows("providers")).toHaveLength(2);

@@ -61,7 +61,7 @@ const openSheet = async (link: string, sheetName: string) => {
 afterEach(() => clearRecentActions());
 
 describe("Undo after a profile sheet's save", () => {
-  test("a save that changes nothing records nothing, and Undo puts back only what the save changed: Basics' fields; the note; the routine; Contact's old email, leaving the phones; Emergency contacts' order and primary contact, leaving the outside contacts", async () => {
+  test("a save that changes nothing records nothing, and Undo puts back only what the save changed: Basics' fields; the note; the routine; Contact's old email, leaving the phones; Emergency contacts' order and primary contact", async () => {
     const device = await openProfile({ url: sheetUrl("basics") });
     await saveUnchangedThenReopen(device, "Edit profile", "Edit profile");
     await userEvent.fill(page.getByRole("textbox", { name: "Pronouns" }), "they/them");
@@ -113,19 +113,21 @@ describe("Undo after a profile sheet's save", () => {
       const undone = await saveAndUndo(device);
 
       await expect
-        .poll(() => undone().map((c) => c.path))
-        .toEqual(["careGroup.setEmergencyContacts", "careGroup.setPrimaryContact"]);
-      expect(undone().map((c) => c.input)).toEqual([
-        {
-          groupId: TEST_GROUP.id,
-          contacts: [
-            { kind: "member", userId: TEST_USER.id },
-            { kind: "member", userId: SAM.id },
-            { kind: "outside", id: NORA_ID },
-          ],
-        },
-        { groupId: TEST_GROUP.id, userId: TEST_USER.id },
-      ]);
+        .poll(() => undone())
+        .toEqual([
+          {
+            path: "careGroup.saveEmergencyList",
+            input: {
+              groupId: TEST_GROUP.id,
+              people: [
+                { kind: "member", userId: TEST_USER.id },
+                { kind: "member", userId: SAM.id },
+                { kind: "contact", contactId: NORA_ID },
+              ],
+              primaryUserId: TEST_USER.id,
+            },
+          },
+        ]);
       await expect
         .poll(() => device.server.members.map((m) => [m.userId, m.rank, m.primary]))
         .toEqual([
@@ -139,10 +141,10 @@ describe("Undo after a profile sheet's save", () => {
     }
   });
 
-  test("Emergency contacts: saved as it opened, an outside contact off the list and a primary contact off the list stay as stored; Undo of a change puts them back", async () => {
+  test("Emergency contacts: saved as it opened, a primary contact off the list stays as stored; Undo of a change puts back who was on it and who was primary", async () => {
     const device = await openProfile();
     // As stored: Nora not on the list; Sam off the list but still the primary contact.
-    device.server.details.outsideContacts[0]!.emergencyRank = null;
+    device.server.contacts[0]!.rank = null;
     const [me, sam] = device.server.members;
     Object.assign(me!, { primary: false });
     Object.assign(sam!, { rank: null, primary: true });
@@ -150,28 +152,31 @@ describe("Undo after a profile sheet's save", () => {
     await device.settle();
     const stored = () => ({
       members: device.server.members.map((m) => [m.userId, m.rank, m.primary]),
-      outside: device.server.details.outsideContacts.map((c) => [c.id, c.emergencyRank]),
+      contacts: device.server.contacts.map((c) => [c.id, c.rank]),
     });
     const before = stored();
 
-    // The sheet shows Nora after the list and no primary, but saving it as it opened writes nothing.
     await userEvent.click(page.getByRole("link", { name: "Edit emergency contacts" }));
     await expect.element(page.getByRole("dialog", { name: "Emergency contacts" })).toBeVisible();
     await saveUnchangedThenReopen(device, "Edit emergency contacts", "Emergency contacts");
     expect(device.calls.calls).toEqual([]);
     expect(stored()).toEqual(before);
 
-    // Nora moved up and a primary picked: Undo takes her off the list and makes Sam primary again.
-    (await getByCss(`[role=dialog] button[aria-label="Move Nora Example up"]`).findElement()).focus();
-    await userEvent.keyboard("{Enter}");
+    // Nora added and a primary picked: Undo takes her off the list and makes Sam primary again.
+    await userEvent.click(getByCss("[role=dialog] [data-add-emergency]"));
+    await userEvent.fill(page.getByRole("dialog").getByRole("combobox"), "Nora");
+    await userEvent.click(page.getByRole("option", { name: /Nora Example/ }).first());
     await userEvent.click(page.getByRole("radio", { name: TEST_USER.name }));
     const undone = await saveAndUndo(device);
 
     await expect
       .poll(() => undone().map((c) => c.input))
       .toEqual([
-        { groupId: TEST_GROUP.id, contacts: [{ kind: "member", userId: TEST_USER.id }] },
-        { groupId: TEST_GROUP.id, userId: SAM.id },
+        {
+          groupId: TEST_GROUP.id,
+          people: [{ kind: "member", userId: TEST_USER.id }],
+          primaryUserId: SAM.id,
+        },
       ]);
     await expect.poll(stored).toEqual(before);
     await expect

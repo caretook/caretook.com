@@ -15,6 +15,7 @@ import { useText } from "~/lib/i18n/useText";
 import { useRecordView } from "~/lib/core/recentlyViewed";
 import { sessionContext } from "~/lib/auth/session";
 import { getSync, useLiveQuery } from "~/lib/sync";
+import { mayEditContact } from "~/lib/providers/contactAccess";
 import { providerQuery, toProvider } from "~/lib/providers/providers.sync";
 import { useMentionProviders } from "~/lib/providers/mentionProviders.sync";
 import { LinkedEntries } from "./LinkedEntries";
@@ -67,6 +68,7 @@ function ProviderPage({ loaderData, params }: Route.ComponentProps) {
   const rows = useLiveQuery<ProviderRow>(query.sql, query.params, loaderData.providerRows);
   const live = rows[0] ? toProvider(rows[0]) : null;
   const provider = live ?? loaderData.provider;
+  const canEdit = mayEditContact(role, userId, provider);
   // Back to the tab they're on.
   const directoryUrl = appUrls.providers(groupId, { tab: isPlaceType(provider.type) ? "places" : "" });
   const deleted = !live || !!live.deletedAt || live.groupId !== groupId;
@@ -114,7 +116,7 @@ function ProviderPage({ loaderData, params }: Route.ComponentProps) {
             !deleted && (
               <ProviderActions
                 provider={provider}
-                canEdit={canWrite}
+                canEdit={canEdit}
                 groupName={displayName}
                 onCopied={setCopyStatus}
               />
@@ -133,7 +135,7 @@ function ProviderPage({ loaderData, params }: Route.ComponentProps) {
         </Section>
       ) : (
         <>
-          <ProviderDetails provider={provider} canEdit={canWrite} />
+          <ProviderDetails provider={provider} canEdit={canEdit} />
 
           {isPlaceType(provider.type) ? (
             <PeopleHere place={provider} canWrite={canWrite} />

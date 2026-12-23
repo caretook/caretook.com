@@ -7,6 +7,7 @@ import { canBeAt, providerPlaceId, providerPlaceLinkZSchema } from "../db/schema
 import { isError, newError } from "../errors";
 import { providerModel, providerPlaceModel } from "../models";
 import { rejectError } from "../permissions";
+import { refuseContactEdit } from "./contactAccess";
 import { invalid } from "./invalid";
 
 // The places a person or a lab works at, many to many. Write through here:
@@ -82,8 +83,8 @@ export const peopleAt = async (ctx: ServiceContext, groupId: string, placeIds: r
 
 /**
  * Say a provider works at a place. Writers only. Both must be live, in
- * `groupId`, and go together (`canBeAt`). A pair already linked returns its
- * link.
+ * `groupId`, and go together (`canBeAt`), and the provider the actor's to
+ * edit (`canEditContact`). A pair already linked returns its link.
  */
 export const link = (ctx: ServiceContext, input: ProviderPlaceLinkInput) =>
   withTransaction(async (tx) => {
@@ -107,6 +108,8 @@ export const link = (ctx: ServiceContext, input: ProviderPlaceLinkInput) =>
     }
     const provider = ends.get(providerId);
     if (!provider) return newError({ code: "providerPlaceService:providerNotFound" });
+    const refused = await refuseContactEdit(ctx, tx, provider);
+    if (refused) return refused;
     const place = ends.get(placeId);
     if (!place || placeId === providerId || place.groupId !== groupId || !canBeAt(provider.type, place.type))
       return badPlace();
@@ -118,12 +121,18 @@ export const link = (ctx: ServiceContext, input: ProviderPlaceLinkInput) =>
   }, ctx);
 
 /**
- * Remove a link (a hard delete). Writers only. Removing a link that's
+ * Remove a link (a hard delete). Writers only, as `link`. Removing a link that's
  * already gone is fine (a replay); one the actor can see but not remove is
  * refused.
  */
 export const unlink = (ctx: ServiceContext, id: string) =>
   withTransaction(async (tx) => {
+    const linked = await providerPlaceModel.getById(id, { ...ctx, tx });
+    if (isError(linked)) return linked;
+    const provider = linked && (await providerModel.getById(linked.providerId, { ...ctx, tx }));
+    if (isError(provider)) return provider;
+    const refused = provider && (await refuseContactEdit(ctx, tx, provider));
+    if (refused) return refused;
     const res = await providerPlaceModel.remove({ ...ctx, tx, filter: { id: { type: "eq", value: id } } });
     if (!isError(res)) return res;
     if (res.code !== "baseModel:remove:nothingRemoved") return res;

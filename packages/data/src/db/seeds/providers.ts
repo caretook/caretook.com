@@ -43,6 +43,8 @@ export type SeedProvider = {
   isPrimary?: boolean;
   /** The member of the group they are, by email. */
   member?: string;
+  /** Their place on the group's emergency list, among its members' (`emergencyRank` of the seeded memberships). */
+  emergencyRank?: number;
   /** Shared live notes about them (one paragraph per line). */
   notes?: string;
   /** Titles of the group's seeded events and notes they were with. */
@@ -176,6 +178,15 @@ export const DEV_FAMILY_PROVIDERS: SeedProvider[] = [
     phones: [{ label: "Mobile", number: "(555) 010-6200" }],
     member: "viewer@example.com",
   },
+  // Appended: the emergency contact who isn't a member.
+  {
+    key: "rosa",
+    type: "neighbor",
+    name: "Rosa Example",
+    specialty: "Neighbour",
+    phones: [{ label: "", number: "(555) 010-4410" }],
+    emergencyRank: 1,
+  },
 ];
 
 /** Grandpa Lou's one provider (Lou's Family), so the groups' directories stay separate. */
@@ -263,6 +274,7 @@ export const seedRows = () =>
       groupId,
       ...seedProviderContent(p),
       member: p.member ?? null,
+      emergencyRank: p.emergencyRank ?? null,
     }));
     const places = seedPlaceLinks(groupId, providers, (key) => idByKey.get(key));
     const links = providers.flatMap((p, i) =>

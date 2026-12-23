@@ -6,6 +6,7 @@ import {
   careGroupService,
   contactMemberService,
   careRecipientDetailsService,
+  emergencyListService,
   careRecipientHomeService,
   careRecipientService,
   dueDoses,
@@ -2065,9 +2066,12 @@ describe("read tools: nothing private leaves", { timeout: 60_000 }, () => {
       await careRecipientHomeService.saveHome(w.owner.ctx, w.group.id, { street: secrets.recipientAddress }),
     );
     ok(
-      await careRecipientDetailsService.updateOutsideContacts(w.owner.ctx, w.group.id, [
-        { name: "Rosa Outside", relationship: "Neighbor", phone: secrets.outsidePhone },
-      ]),
+      await emergencyListService.addPerson(w.owner.ctx, w.group.id, {
+        id: crypto.randomUUID(),
+        name: "Rosa Outside",
+        relationship: "Neighbor",
+        phone: secrets.outsidePhone,
+      }),
     );
     for (const who of [w.owner, w.caretaker]) {
       ok(

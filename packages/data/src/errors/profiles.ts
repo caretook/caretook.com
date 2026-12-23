@@ -25,10 +25,6 @@ export const PROFILES_ERRORS = {
     message: "Only owners, admins and caretakers can see or change these details",
     statusCode: 403,
   },
-  "careRecipientDetailsService:managersOnly": {
-    message: "Only owners and admins can change emergency contacts",
-    statusCode: 403,
-  },
   "careRecipientHomeService:invalid": {
     message: "Check the form and try again",
     statusCode: 400,
@@ -42,7 +38,7 @@ export const PROFILES_ERRORS = {
     statusCode: 403,
   },
   "emergencyContactService:noPhone": {
-    message: "Only members with a phone number in the group can be emergency contacts",
+    message: "Emergency contacts need a phone number",
     statusCode: 409,
   },
   "userContactService:invalid": {

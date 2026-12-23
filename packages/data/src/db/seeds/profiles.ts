@@ -1,4 +1,4 @@
-import type { ContactValues, InsurancePlan, OutsideContact, SharedField } from "../schema";
+import type { ContactValues, InsurancePlan, SharedField } from "../schema";
 
 import { and, eq, inArray } from "drizzle-orm";
 import { SYSTEM_USER } from "../../constants";
@@ -22,10 +22,10 @@ import {
 } from "../../domain/profiles/profileVisibility";
 
 // Profiles for "All the bells and whistles": Grandma Edie's basics, note for helpers and
-// daily routine, her contact details and two insurance plans, an outside
-// emergency contact, contact details and sharing for member@ and
-// caretaker@, and member@ as the primary contact. No member is on the
-// emergency list, so the Members page shows no "Emergency contact" badge
+// daily routine, her contact details and two insurance plans,
+// contact details and sharing for member@ and caretaker@, and member@ as the
+// primary contact. No member is on the emergency list (a saved person is:
+// seeds/providers.ts), so the Members page shows no "Emergency contact" badge
 // (it's what the marketing pictures show). All
 // fictional: 555-01xx numbers, @example.com addresses, made-up member IDs.
 //
@@ -73,21 +73,10 @@ export const RECIPIENT_INSURANCE: InsurancePlan[] = [
   },
 ];
 
-export const OUTSIDE_CONTACTS: OutsideContact[] = [
-  {
-    id: profileId(3),
-    name: "Rosa Example",
-    relationship: "Neighbour",
-    phone: "(555) 010-4410",
-    emergencyRank: 1,
-  },
-];
-
 export const RECIPIENT_DETAILS = {
   phones: [{ label: "Home", number: "(555) 010-2231" }],
   email: "edie.example@example.com",
   insurance: RECIPIENT_INSURANCE,
-  outsideContacts: OUTSIDE_CONTACTS,
 };
 
 type SeedMember = {

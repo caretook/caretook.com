@@ -7,11 +7,13 @@ import type { SyncDb } from "~/lib/sync";
 import type { MedicationRow } from "~/lib/medications/medications.sync";
 import type { MemberDetailRow } from "~/lib/care-groups/members.sync";
 import type { RecipientProfileRow } from "~/lib/profiles/profile.sync";
+import type { EmergencyContactRow } from "~/lib/profiles/emergencyContacts.sync";
 import type { ProviderRow } from "~/lib/providers/providers.sync";
 
 import { useMemo, useState } from "react";
 import { toRecipientDetails } from "~/lib/profiles/recipientDetails";
 import { useLiveQuery } from "~/lib/sync";
+import { loadEmergencyContactRows, useEmergencyContacts } from "~/lib/profiles/emergencyContacts.sync";
 import { useWords } from "~/lib/i18n/useWords";
 import { loadAllergies, useAllergies } from "~/lib/medications/allergies.sync";
 import { loadConditions, useConditions } from "~/lib/profiles/conditions.sync";
@@ -27,7 +29,7 @@ import { emergencySheet } from "./emergencyPrintSheet";
 
 // What the emergency sheet is made from, all from the device's copy (so it
 // opens and prints offline): the recipient, the writers' details row, the
-// members with their emergency places and shared phones, the medications
+// members with their emergency places and shared phones, the saved people on the emergency list, the medications
 // (with the passes their schedules name), the allergies and the providers. The loader reads them once; live queries keep them
 // current, so another member's change shows before it's printed.
 
@@ -36,6 +38,7 @@ export type EmergencySheetRows = {
   detailsRows: RecipientDetailsRow[];
   addressRows: HomeAddressRow[];
   memberRows: MemberDetailRow[];
+  contactRows: EmergencyContactRow[];
   medicationRows: MedicationRow[];
   providerRows: ProviderRow[];
   passRows: PassRow[];
@@ -49,6 +52,7 @@ export async function loadEmergencySheetRows(db: SyncDb, groupId: string): Promi
     detailsRows,
     addressRows,
     memberRows,
+    contactRows,
     medicationRows,
     providerRows,
     passRows,
@@ -59,6 +63,7 @@ export async function loadEmergencySheetRows(db: SyncDb, groupId: string): Promi
     readRows<RecipientDetailsRow>(db, recipientDetailsQuery(groupId)),
     loadHomeAddressRows(db, groupId),
     loadMemberDetailRows(db, groupId),
+    loadEmergencyContactRows(db, groupId),
     readRows<MedicationRow>(db, medicationsQuery(groupId)),
     readRows<ProviderRow>(db, providersQuery(groupId)),
     loadSchedulePasses(db, groupId),
@@ -70,6 +75,7 @@ export async function loadEmergencySheetRows(db: SyncDb, groupId: string): Promi
     detailsRows,
     addressRows,
     memberRows,
+    contactRows,
     medicationRows,
     providerRows,
     passRows,
@@ -97,6 +103,7 @@ export function useEmergencySheet(groupId: string, initial: EmergencySheetRows) 
   const detailsRows = useLiveQuery<RecipientDetailsRow>(q.details.sql, q.details.params, initial.detailsRows);
   const { text: address } = useHomeAddress(groupId, initial.addressRows);
   const memberRows = useLiveQuery<MemberDetailRow>(q.members.sql, q.members.params, initial.memberRows);
+  const contacts = useEmergencyContacts(groupId, initial.contactRows);
   const medicationRows = useLiveQuery<MedicationRow>(
     q.medications.sql,
     q.medications.params,
@@ -114,6 +121,7 @@ export function useEmergencySheet(groupId: string, initial: EmergencySheetRows) 
       details: toRecipientDetails(detailsRows[0]),
       address,
       members: memberRows,
+      contacts,
       medications: toMedications(medicationRows),
       providers: toProviders(providerRows),
       // No recipient, no allergies to list (or to say are unrecorded).
@@ -128,6 +136,7 @@ export function useEmergencySheet(groupId: string, initial: EmergencySheetRows) 
     detailsRows,
     address,
     memberRows,
+    contacts,
     medicationRows,
     providerRows,
     passes,

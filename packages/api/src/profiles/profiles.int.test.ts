@@ -178,7 +178,7 @@ describe("careGroup.saveRecipientHome", () => {
 });
 
 describe("emergency contacts", () => {
-  it("are set by owners (outside contacts, order, primary), and refused to caretakers", async () => {
+  it("are saved whole by owners, and refused to caretakers", async () => {
     const s = await setup();
     await s.owner.api.careGroup.updateMemberDetails({
       groupId: s.groupId,
@@ -186,41 +186,33 @@ describe("emergency contacts", () => {
       phones: [PHONE],
     });
 
-    const withRosa = await s.owner.api.careGroup.updateOutsideContacts({
-      groupId: s.groupId,
-      contacts: [{ name: "Rosa", phone: "555 010 4410" }],
-    });
-    const rosaId = withRosa.outsideContacts.map((c) => (c as { id: string }).id)[0]!;
-    const contacts = [
-      { kind: "member" as const, userId: s.caretaker.user.id },
-      { kind: "outside" as const, id: rosaId },
+    const { groupId } = s;
+    const userId = s.caretaker.user.id;
+    const id = crypto.randomUUID();
+    const people = [
+      { kind: "member" as const, userId },
+      { kind: "new" as const, id, name: "Rosa Example", phone: "555 010 4410" },
     ];
-    expect(await s.owner.api.careGroup.setEmergencyContacts({ groupId: s.groupId, contacts })).toEqual({
-      contacts,
-      primaryUserId: null,
+    const save = (who: { api: typeof s.owner.api }) =>
+      who.api.careGroup.saveEmergencyList({ groupId, people, primaryUserId: userId });
+    expect((await rejection(save(s.caretaker))).code).toBe("FORBIDDEN");
+    expect((await rejection(save(s.outsider))).code).toBe("NOT_FOUND");
+    expect(await save(s.owner)).toEqual({
+      contacts: [
+        { kind: "member", userId },
+        { kind: "contact", contactId: id },
+      ],
+      primaryUserId: userId,
     });
-    expect(
-      await s.owner.api.careGroup.setPrimaryContact({ groupId: s.groupId, userId: s.caretaker.user.id }),
-    ).toEqual({ contacts, primaryUserId: s.caretaker.user.id });
-
-    expect(
-      (await rejection(s.caretaker.api.careGroup.setEmergencyContacts({ groupId: s.groupId, contacts })))
-        .code,
-    ).toBe("FORBIDDEN");
-    expect(
-      (await rejection(s.caretaker.api.careGroup.updateOutsideContacts({ groupId: s.groupId, contacts: [] })))
-        .code,
-    ).toBe("FORBIDDEN");
-    expect(
-      (await rejection(s.outsider.api.careGroup.setPrimaryContact({ groupId: s.groupId, userId: null })))
-        .code,
-    ).toBe("NOT_FOUND");
   });
 
   it("refuse a member who shares no phone with a 409", async () => {
     const s = await setup();
     const error = await rejection(
-      s.owner.api.careGroup.setPrimaryContact({ groupId: s.groupId, userId: s.viewer.user.id }),
+      s.owner.api.careGroup.saveEmergencyList({
+        groupId: s.groupId,
+        people: [{ kind: "member", userId: s.viewer.user.id }],
+      }),
     );
     expect(error.code).toBe("CONFLICT");
   });

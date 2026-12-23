@@ -6,12 +6,13 @@ import { providerType } from "@caretook/data/labels/providers";
 import { ProviderTypeIcon } from "~/components/providers";
 import { Badge, DetailHeader, STATUS_TONE } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
-import { kindSet } from "~/lib/providers/providerText";
+import { kindSet, saysRelationship } from "~/lib/providers/providerText";
 import { useWords } from "~/lib/i18n/useWords";
 
 /**
  * The provider's header (`DetailHeader`): its type's icon (Primary its
- * star), its name with a Past badge, and its kind (none when it isn't set) and specialty under them.
+ * star), its name with a Past badge, and its kind (none when it isn't set) and specialty under them
+ * (a relationship is one of the details).
  *
  * - `editors`: who is editing the notes now (avatars).
  * - `actions`: Edit and a ⋯ menu (`ProviderActions`), for writers.
@@ -49,7 +50,10 @@ export function ProviderHeader({
       }
       details={
         <>
-          {[kindSet(provider.type) && labelWords({ providerType }, provider.type, words), provider.specialty]
+          {[
+            kindSet(provider.type) && labelWords({ providerType }, provider.type, words),
+            !saysRelationship(provider.type) && provider.specialty,
+          ]
             .filter(Boolean)
             .join(" · ")}
           {tags}

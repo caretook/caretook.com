@@ -43,7 +43,7 @@ describe("labs", () => {
     const sections = contactsSheet(
       {
         members: [],
-        outsideContacts: [],
+        contacts: [],
         providers: [provider("lab", "lab"), provider("old", "lab", "past"), provider("prac", "practice")],
       },
       ENGLISH,

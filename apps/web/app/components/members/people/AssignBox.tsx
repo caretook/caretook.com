@@ -1,4 +1,4 @@
-import type { AssignMember, AssignPick } from "~/lib/care-groups/assignOptions";
+import type { AssignMember, AssignPerson, AssignPick } from "~/lib/care-groups/assignOptions";
 import type { HelpedBeforeRow } from "~/lib/providers/assignees.sync";
 import type { ReactNode } from "react";
 
@@ -46,7 +46,8 @@ export function AssignBox({
   members: readonly AssignMember[];
   /** Ids of members and people who are in it already. */
   without?: readonly string[];
-  onPick: (pick: AssignPick) => void;
+  /** `person`: the saved one picked, whole. */
+  onPick: (pick: AssignPick, person?: AssignPerson) => void;
   onClose?: (reason: "blur" | "escape") => void;
   focusOnMount?: boolean;
 }) {
@@ -70,9 +71,9 @@ export function AssignBox({
       options: section.options.map((option) => ({ ...option, mark: marks.get(option.id) })),
     }));
   }, [members, people, meId, without, text, words]);
-  const pick = (picked: AssignPick) => {
+  const pick = (picked: AssignPick, person?: AssignPerson) => {
     setText("");
-    onPick(picked);
+    onPick(picked, person);
   };
   return (
     <ComboBox
@@ -84,7 +85,8 @@ export function AssignBox({
       onInputChange={setText}
       onSelect={(id) => {
         const person = people.find((p) => p.id === id);
-        pick(person ? { contactId: person.id, name: person.name } : { userId: id });
+        if (person) pick({ contactId: person.id, name: person.name }, person);
+        else pick({ userId: id });
       }}
       {...(mayAdd(text) && {
         onCreate: (name: string) => pick({ newPerson: name }),

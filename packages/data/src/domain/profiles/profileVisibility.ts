@@ -19,15 +19,8 @@ export const SHARED_FIELDS = ["phones", "email", "address"] as const;
  *   the daily routine (meals, mobility, sleep), likes and dislikes
  * - `homeAddress`: the home's street and ZIP (`care_recipient_home_address`)
  * - `details`: phones, email, insurance (`care_recipient_details`)
- * - `outsideContacts`: people without an account on the emergency list
  */
-export const RECIPIENT_FIELD_GROUPS = [
-  "identity",
-  "basics",
-  "homeAddress",
-  "details",
-  "outsideContacts",
-] as const;
+export const RECIPIENT_FIELD_GROUPS = ["identity", "basics", "homeAddress", "details"] as const;
 export type RecipientFieldGroup = (typeof RECIPIENT_FIELD_GROUPS)[number];
 
 export const RECIPIENT_FIELDS = {
@@ -46,7 +39,6 @@ export const RECIPIENT_FIELDS = {
   ],
   homeAddress: ["street", "zip"],
   details: ["phones", "email", "insurance"],
-  outsideContacts: ["outsideContacts"],
 } as const satisfies Record<RecipientFieldGroup, readonly string[]>;
 
 const EVERYONE: readonly GroupRoleName[] = GROUP_ROLE_NAMES;
@@ -58,7 +50,6 @@ const READ: Record<RecipientFieldGroup, readonly GroupRoleName[]> = {
   basics: EVERYONE,
   homeAddress: EVERYONE,
   details: WRITERS,
-  outsideContacts: WRITERS,
 };
 
 const EDIT: Record<RecipientFieldGroup, readonly GroupRoleName[]> = {
@@ -66,7 +57,6 @@ const EDIT: Record<RecipientFieldGroup, readonly GroupRoleName[]> = {
   basics: WRITERS,
   homeAddress: WRITERS,
   details: WRITERS,
-  outsideContacts: MANAGERS,
 };
 
 type Role = GroupRoleName | null | undefined;
@@ -83,7 +73,7 @@ export const canEditRecipient = (role: Role, group: RecipientFieldGroup) =>
 export const readableRecipientGroups = (role: Role) =>
   RECIPIENT_FIELD_GROUPS.filter((group) => canReadRecipient(role, group));
 
-/** Owners and admins set the emergency order and the primary contact. */
+/** Owners and admins say who the emergency contacts are, in what order, and who is called first. */
 export const canManageEmergencyContacts = (role: Role) => !!role && MANAGERS.includes(role);
 
 /**
@@ -95,6 +85,19 @@ export const canEditMemberDetails = (role: Role, isSelf: boolean, memberRole: Ro
   (isSelf ||
     MANAGERS.includes(role) ||
     (WRITERS.includes(role) && !!memberRole && !MANAGERS.includes(memberRole)));
+
+/**
+ * Whether a member with `role` edits or deletes a saved contact: writers, but one linked to a `member` as that
+ * member's details are, and an emergency contact only owners and admins. Its notes, tags and assignments don't ask.
+ */
+export const canEditContact = (
+  role: Role,
+  contact: { emergencyRank: number | null; member: { isSelf: boolean; role: Role } | null },
+) => {
+  if (!role || !WRITERS.includes(role)) return false;
+  if (contact.member) return canEditMemberDetails(role, contact.member.isSelf, contact.member.role);
+  return contact.emergencyRank == null || MANAGERS.includes(role);
+};
 
 /** Someone's contact details, null for each they have none of: what a group sees, or one side of it. */
 export type SharedContact = {

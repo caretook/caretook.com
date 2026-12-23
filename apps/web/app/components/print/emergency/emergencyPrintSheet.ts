@@ -3,7 +3,6 @@ import type {
   ContactPhone,
   InsurancePlan,
   MedicationContent,
-  OutsideContact,
   ProviderPhone,
   ProviderStatus,
   ProviderType,
@@ -12,6 +11,7 @@ import type {
 import type { AllergyLike, AllergyState } from "~/lib/medications/allergies";
 import type { ConditionLike, ConditionState } from "~/lib/profiles/conditions";
 import type { EmergencyMemberRow } from "~/lib/profiles/emergencyList";
+import type { EmergencyContact } from "~/lib/profiles/emergencyMatches";
 import type { BasicLine } from "~/lib/profiles/recipientDisplay";
 
 import { allergySummary, allergyText } from "~/lib/medications/allergies";
@@ -52,7 +52,6 @@ export type EmergencyRecipientInput = {
 export type EmergencyDetailsInput = {
   phones: readonly ContactPhone[];
   insurance: readonly InsurancePlan[];
-  outsideContacts: readonly OutsideContact[];
 };
 
 export type EmergencyMedicationInput = Pick<
@@ -241,15 +240,16 @@ const careTeam = (
  * - the note for helpers;
  * - address and phones;
  * - insurance, by rank;
- * - emergency contacts in the group's one order across members and outside
- *   contacts, the primary contact marked;
+ * - emergency contacts in the group's one order across members and saved
+ *   people, the primary contact marked;
  * - current medications (not completed, discontinued or deleted) by name,
  *   with dose and schedule;
  * - allergies, whenever they're given: each one on file (most severe first),
  *   else "No known allergies" or "Allergies not recorded";
  * - conditions: the active ones (active first order, with since and note),
  *   or "No known conditions"; left out when not recorded or all resolved;
- * - the care team: primary providers and the pharmacy, with a phone each.
+ * - the care team: primary providers and the pharmacy, with a phone each,
+ *   but anyone among the emergency contacts, who is listed there.
  *
  * `words` is the language it's written in (the one in use unless given);
  * `locale` is for tests, and beats the words' own for dates.
@@ -259,6 +259,7 @@ export const emergencySheet = ({
   details,
   address: givenAddress,
   members,
+  contacts: ranked = [],
   medications,
   providers,
   allergies,
@@ -273,6 +274,8 @@ export const emergencySheet = ({
   /** The home's whole address, on lines (City, State alone when no street is saved); null when there is none. */
   address: string | null;
   members: readonly EmergencyMemberRow[];
+  /** The saved people on the emergency list. */
+  contacts?: readonly EmergencyContact[];
   medications: readonly EmergencyMedicationInput[];
   providers: readonly EmergencyProviderInput[];
   /** Null or left out leaves the section out (no recipient to have any). */
@@ -312,7 +315,7 @@ export const emergencySheet = ({
   }));
   if (plans.length) sections.push({ id: "insurance", title: t("sections.insurance"), plans });
 
-  const contacts = emergencyEntries(members, details.outsideContacts).map((e, i) => ({
+  const contacts = emergencyEntries(members, ranked).map((e, i) => ({
     key: e.key,
     position: i + 1,
     name: e.name,
@@ -361,7 +364,12 @@ export const emergencySheet = ({
       empty: null,
     });
 
-  const team = careTeam(providers, current, words);
+  const listed = new Set(ranked.map((c) => c.id));
+  const team = careTeam(
+    providers.filter((p) => !listed.has(p.id)),
+    current,
+    words,
+  );
   if (team.length) sections.push({ id: "careTeam", title: t("sections.careTeam"), providers: team });
 
   return {

@@ -34,6 +34,7 @@ import { EmergencySection } from "./EmergencySection";
 import { BasicsSection, LocationSection, NoteSection, RoutineSection } from "./ProfileSections";
 import { ProfileHeader } from "./ProfileHeader";
 import { VitalAveragesSection } from "./VitalAveragesSection";
+import { loadEmergencyContactRows } from "~/lib/profiles/emergencyContacts.sync";
 import { canEditRecipient, canManageEmergencyContacts, canReadRecipient } from "@caretook/data/domain";
 
 // Shared by web + native. `…/profile`: the care recipient's profile, for
@@ -41,7 +42,7 @@ import { canEditRecipient, canManageEmergencyContacts, canReadRecipient } from "
 // `Section`). Read from the device's copy (live, so it works offline and
 // follows other members' edits). Writers edit it in sheets over the page
 // (`PROFILE_SHEETS`, and one per insurance plan), online only.
-// Writers also see the recipient's Contact and Insurance and the
+// Writers also see the recipient's Contact and Insurance. Every role sees the
 // emergency list (owners and admins edit it in `profile/emergency`).
 // Allergies and conditions are written on the device, so they work offline.
 
@@ -66,10 +67,9 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
   const detailsRows = canReadRecipient(group.role, "details")
     ? await loadRecipientDetailsRows(db, params.groupId)
     : NO_DETAILS;
-  // Members' emergency places and shared phones, for the emergency list.
-  const memberRows = canReadRecipient(group.role, "details")
-    ? await loadMemberDetailRows(db, params.groupId)
-    : NO_MEMBERS;
+  // The emergency list: members' places and shared phones, and the saved people on it.
+  const memberRows = await loadMemberDetailRows(db, params.groupId);
+  const emergencyRows = await loadEmergencyContactRows(db, params.groupId);
   return {
     rows,
     readingRows,
@@ -77,6 +77,7 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
     detailsRows,
     addressRows,
     memberRows,
+    emergencyRows,
     allergies,
     conditionRows,
     title: group.recipient?.displayName ?? group.displayName,
@@ -100,7 +101,6 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
 
 /** A viewer's details rows: none (a module constant, so the live query's `initial` keeps its identity). */
 const NO_DETAILS: RecipientDetailsRow[] = [];
-const NO_MEMBERS: MemberDetailRow[] = [];
 
 /**
  * The live query follows every change, so opening or closing a sheet over
@@ -166,7 +166,7 @@ export default function Profile({ loaderData, params }: Route.ComponentProps) {
           <NoteSection profile={profile} canEdit={editsBasics} />
           <RoutineSection profile={profile} canEdit={editsBasics} />
           {averages && <VitalAveragesSection rows={averages} />}
-          {readsDetails ? (
+          {readsDetails && (
             <>
               <ContactSection
                 groupId={group.id}
@@ -175,14 +175,15 @@ export default function Profile({ loaderData, params }: Route.ComponentProps) {
                 canEdit={editsDetails}
               />
               <InsuranceSection groupId={group.id} details={details} canEdit={editsDetails} />
-              <EmergencySection
-                groupId={group.id}
-                members={members}
-                outside={details.outsideContacts}
-                canManage={canManageEmergencyContacts(group.role)}
-              />
             </>
-          ) : (
+          )}
+          <EmergencySection
+            groupId={group.id}
+            members={members}
+            contactRows={loaderData.emergencyRows}
+            canManage={canManageEmergencyContacts(group.role)}
+          />
+          {!readsDetails && (
             <Section>
               <p className="text-muted text-sm" data-viewer-more="">
                 {viewer("viewerDetails")}

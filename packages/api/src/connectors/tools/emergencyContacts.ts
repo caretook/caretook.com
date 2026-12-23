@@ -1,26 +1,19 @@
-import type { AppError, EmergencyRef } from "@caretook/data";
+import type { AppError, EmergencyListInput } from "@caretook/data";
 import type { ToolContext } from "../registry";
 
-import {
-  careGroupMemberService,
-  careRecipientDetailsService,
-  emergencyContactService,
-  emergencyOrder,
-  isError,
-  newError,
-  userService,
-} from "@caretook/data";
+import { emergencyListService, isError, newError, userService } from "@caretook/data";
 import { z } from "zod";
 import { emergencySheetPath, linkTo } from "../links";
 import { defineTool, OVERWRITE_ANNOTATIONS, READ_ANNOTATIONS } from "../registry";
-import { asMember, eq } from "./shared";
+import { loadEmergencyList, relationshipOf } from "./emergencyList";
+import { asMember } from "./shared";
 import { idSuffix } from "./textIds";
 
-// The group's emergency order (one list across members and outside contacts,
-// and one primary member) through emergencyContactService as the member:
+// The group's emergency order (one list across its members and its saved
+// people, and one primary member) through emergencyListService as the member:
 // owners and admins set it, every member reads it. Members are named by name
-// or user id and resolved only in the grant's group; outside contacts are
-// named by id. Phones are never shown: only whether the service accepts a
+// or user id and resolved only in the grant's group; saved people are named
+// by id. Phones are never shown: only whether the service accepts a
 // member (one who shares a phone).
 
 type Entry = {
@@ -33,38 +26,32 @@ type Entry = {
 
 /** The order as it stands, and the primary member (who may be off the order). */
 const readOrder = async (ctx: ToolContext) => {
-  const members = await careGroupMemberService.list(asMember(ctx), {
-    filter: { groupId: eq(ctx.groupId) },
-    paginate: { page: 1, limit: 100 },
-  });
-  if (isError(members)) return members;
-  const users = members.data.length
+  const list = await loadEmergencyList(ctx);
+  if (isError(list)) return list;
+  const { members } = list;
+  const users = members.length
     ? await userService.list(asMember(ctx), {
-        filter: { id: { type: "inArray", value: members.data.map((m) => m.userId) } },
+        filter: { id: { type: "inArray", value: members.map((m) => m.userId) } },
         paginate: { page: 1, limit: 100 },
       })
     : { data: [] };
   if (isError(users)) return users;
   const nameOf = (userId: string) => users.data.find((u) => u.id === userId)?.name ?? "Member";
 
-  // A viewer has no outside contacts to read: the members' order, as the app shows it.
-  const details = await careRecipientDetailsService.get(asMember(ctx), ctx.groupId);
-  if (isError(details) && details.code !== "careRecipientDetailsService:notAllowed") return details;
-  const outside = isError(details) ? [] : details.outsideContacts;
-
-  const primaryUserId = members.data.find((m) => m.isPrimaryContact)?.userId ?? null;
-  const order: Entry[] = emergencyOrder(members.data, outside).flatMap((ref): Entry[] => {
-    if (ref.kind === "member")
-      return [
-        { kind: "member", id: ref.userId, name: nameOf(ref.userId), primary: ref.userId === primaryUserId },
-      ];
-    const contact = outside.find((c) => c.id === ref.id);
-    return contact
-      ? [{ kind: "outside", id: contact.id, name: contact.name, relationship: contact.relationship }]
-      : [];
+  const primaryUserId = members.find((m) => m.isPrimaryContact)?.userId ?? null;
+  const order = list.order.map((entry): Entry => {
+    if (entry.kind === "member")
+      return {
+        kind: "member",
+        id: entry.userId,
+        name: nameOf(entry.userId),
+        primary: entry.userId === primaryUserId,
+      };
+    const { contact } = entry;
+    return { kind: "outside", id: contact.id, name: contact.name, relationship: relationshipOf(contact) };
   });
   const primary = primaryUserId ? { id: primaryUserId, name: nameOf(primaryUserId) } : null;
-  return { order, primary, members: members.data.map((m) => ({ id: m.userId, name: nameOf(m.userId) })) };
+  return { order, primary, members: members.map((m) => ({ id: m.userId, name: nameOf(m.userId) })) };
 };
 
 const lineOf = (e: Entry, i: number) =>
@@ -92,7 +79,7 @@ export const emergencyContacts = defineTool({
   name: "emergency_contacts",
   title: "Emergency contacts",
   description:
-    "The care group's emergency order, first to call first: members with a phone number in the group and, for owners', admins' and caretakers' assistants, outside contacts. Each entry is a member (user id, name) or an outside contact (id, name, relationship), and the primary contact member is flagged. Phone numbers are never shown.",
+    "The care group's emergency order, first to call first: members with a phone number in the group, and outside contacts. Each entry is a member (user id, name) or an outside contact (id, name, relationship), and the primary contact member is flagged. Phone numbers are never shown.",
   scope: "read",
   input: z.object({}),
   annotations: READ_ANNOTATIONS,
@@ -112,7 +99,7 @@ const entryInput = z.union([
     member: z.string().trim().min(1).describe("A member's name or user id (from group_overview)."),
   }),
   z.strictObject({
-    contactId: z.uuid().describe("An outside contact's id (from list_outside_contacts)."),
+    contactId: z.uuid().describe("A saved person's id (from list_outside_contacts or list_providers)."),
   }),
 ]);
 
@@ -136,18 +123,16 @@ const resolve = (
 };
 
 /** The service's refusal on the tool's fields: an entry's index (`order.<i>`), or `primary`. */
-const onFields = (error: AppError, field: (index: string) => string) => {
+const onFields = (error: AppError) => {
   if (error.code !== "emergencyContactService:noPhone" && error.code !== "emergencyContactService:invalid")
     return error;
-  const issues = (
-    error.meta as { issues?: { path: string | (string | number)[]; message: string }[] } | undefined
-  )?.issues;
+  const issues = (error.meta as { issues?: { path: string; message: string }[] } | undefined)?.issues;
   return newError({
     code: error.code,
     meta: {
-      issues: (issues ?? []).map((i) => ({
-        path: field(String([i.path].flat()[0] ?? "0")),
-        message: i.message,
+      issues: (issues ?? []).map(({ path, message }) => ({
+        path: path === "primaryUserId" ? "primary" : `order.${path.replace("people.", "")}`,
+        message,
       })),
     },
   });
@@ -157,7 +142,7 @@ export const setEmergencyContacts = defineTool({
   name: "set_emergency_contacts",
   title: "Set the emergency contacts",
   description:
-    "Set the whole emergency order, first to call first, and optionally the primary contact member. Anyone left out is taken off the order, so call emergency_contacts first and send the full order. Members must share a phone number with the group; an outside contact's id is from list_outside_contacts. Owners' and admins' assistants only.",
+    "Set the whole emergency order, first to call first, and optionally the primary contact member. Anyone left out is taken off the order, so call emergency_contacts first and send the full order. Members must share a phone number with the group; an outside contact's id is from list_outside_contacts, and any other person the group has saved, with a phone number, can be put on it by their id from list_providers. An outside contact left out is off list_outside_contacts too, but stays saved: list_providers finds them. Owners' and admins' assistants only.",
   scope: "readWrite",
   input: z.object({
     order: z
@@ -178,44 +163,25 @@ export const setEmergencyContacts = defineTool({
     const before = await readOrder(ctx);
     if (isError(before)) return before;
 
-    const refs: EmergencyRef[] = [];
+    const people: EmergencyListInput["people"] = [];
     for (const [i, entry] of args.order.entries()) {
       if ("contactId" in entry) {
-        refs.push({ kind: "outside", id: entry.contactId });
+        people.push({ kind: "contact", contactId: entry.contactId });
         continue;
       }
       const found = resolve(entry.member, before.members);
       if ("problem" in found) return invalidAt(`order.${i}`, found.problem);
-      refs.push({ kind: "member", userId: found.id });
+      people.push({ kind: "member", userId: found.id });
     }
-    let primaryId: string | undefined;
+    let primaryUserId: string | undefined;
     if (args.primary !== undefined) {
       const found = resolve(args.primary, before.members);
       if ("problem" in found) return invalidAt("primary", found.problem);
-      primaryId = found.id;
+      primaryUserId = found.id;
     }
 
-    const set = await emergencyContactService.setOrder(asMember(ctx), ctx.groupId, refs);
-    if (isError(set)) return onFields(set, (i) => `order.${i}`);
-    if (primaryId) {
-      const marked = await emergencyContactService.setPrimary(asMember(ctx), ctx.groupId, primaryId);
-      if (isError(marked)) {
-        const refused = onFields(marked, () => "primary");
-        const issues = (refused.meta as { issues?: { path: string; message: string }[] } | undefined)?.issues;
-        // The order is already saved: say so, so the member isn't told it failed whole.
-        return issues
-          ? newError({
-              code: refused.code,
-              meta: {
-                issues: issues.map((i) => ({
-                  ...i,
-                  message: `${i.message}. The order was saved; the primary contact was not changed.`,
-                })),
-              },
-            })
-          : refused;
-      }
-    }
+    const saved = await emergencyListService.saveList(asMember(ctx), ctx.groupId, { people, primaryUserId });
+    if (isError(saved)) return onFields(saved);
 
     const after = await readOrder(ctx);
     if (isError(after)) return after;

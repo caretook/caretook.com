@@ -160,6 +160,7 @@ const DOMAIN_EXPORTS = [
   "canChangeEntry",
   "canChangeEntryText",
   "canCompleteTodo",
+  "canEditContact",
   "canEditMemberDetails",
   "canEditRecipient",
   "canHaveFiles",

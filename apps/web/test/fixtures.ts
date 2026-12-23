@@ -500,17 +500,15 @@ type Phone = { label: string; number: string };
 
 /**
  * The recipient's writers-only details (only writers' devices have the row):
- * phones, email, insurance plans and outside contacts, as JSON text.
+ * phones, email and insurance plans, as JSON text.
  */
 export const recipientDetails = ({
   phones = [],
   insurance = [],
-  outsideContacts = [],
   ...v
-}: Partial<Omit<Values<"careRecipientDetails">, "phones" | "insurance" | "outsideContacts">> & {
+}: Partial<Omit<Values<"careRecipientDetails">, "phones" | "insurance">> & {
   phones?: Phone[];
   insurance?: Record<string, unknown>[];
-  outsideContacts?: Record<string, unknown>[];
 } = {}) =>
   row("careRecipientDetails", {
     id: recipientId,
@@ -518,7 +516,6 @@ export const recipientDetails = ({
     recipientId,
     phones: JSON.stringify(phones),
     insurance: JSON.stringify(insurance),
-    outsideContacts: JSON.stringify(outsideContacts),
     updatedAt: hoursAgo(24),
     ...v,
   });

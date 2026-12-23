@@ -13,11 +13,11 @@ import {
   providerUpdateZSchema,
   providerUpsertZSchema,
 } from "../db/schema";
-import type { AppError } from "../errors";
 import { isError, newError } from "../errors";
-import { canEditMemberDetails } from "../domain/profiles/profileVisibility";
 import { careGroupMemberModel, careGroupModel, connectorImportUseModel, providerModel } from "../models";
-import { isSystemUser, rejectError } from "../permissions";
+import { rejectError } from "../permissions";
+import { refuseContactEdit } from "./contactAccess";
+import { setContactRank } from "./emergencyContactService";
 import { invalid } from "./invalid";
 import { rebuildShares } from "./memberSharingService";
 import * as providerPlaceService from "./providerPlaceService";
@@ -74,18 +74,13 @@ const linkedMember = async (tx: Tx, contact: Provider | null) => {
   const members = await careGroupMemberModel.lockGroupMembers(contact.groupId, tx);
   if (isError(members)) return members;
   const member = members.find((m) => m.userId === contact.memberUserId);
-  return member ? { member, members } : null;
+  return member ?? null;
 };
 
-/** Whether the actor may edit a contact linked to a member: who may edit the member's own details. */
-const mayEditLinked = (
-  ctx: ServiceContext,
-  linked: Exclude<Awaited<ReturnType<typeof linkedMember>>, AppError | null>,
-) => {
-  if (isSystemUser(ctx.authUser)) return true;
-  const actorId = ctx.authUser?.id;
-  const role = linked.members.find((m) => m.userId === actorId)?.role;
-  return canEditMemberDetails(role, linked.member.userId === actorId, linked.member.role);
+/** The refusal to delete any of these: an emergency contact is an owner's or admin's to. */
+const refuseRemoval = async (ctx: ServiceContext, tx: Tx, contacts: readonly Provider[]) => {
+  const ranked = contacts.find((c) => c.emergencyRank != null);
+  return ranked ? refuseContactEdit(ctx, tx, ranked) : null;
 };
 
 // ---------------------------------------------------------------------------
@@ -122,8 +117,10 @@ export const create = (ctx: ServiceContext, input: ProviderCreateInput) =>
 /**
  * Edit a provider. The group is fixed, and the merged provider must be valid.
  * A new type drops the links to places it rules out (a person who turns out
- * to be a practice). One linked to a member is edited by who may edit that
- * member's details, and what the group sees of them follows.
+ * to be a practice), and its place on the emergency list when it's no person.
+ * One linked to a member is edited by who may edit that member's details, and
+ * what the group sees of them follows; an emergency contact by owners and
+ * admins.
  */
 export const update = (ctx: ServiceContext, id: string, input: ProviderUpdateInput) =>
   withTransaction(async (tx) => {
@@ -137,8 +134,9 @@ export const update = (ctx: ServiceContext, id: string, input: ProviderUpdateInp
     let existing = found;
     let linked = await linkedMember(tx, found);
     if (isError(linked)) return linked;
+    const refused = await refuseContactEdit(ctx, tx, found);
+    if (refused) return refused;
     if (linked) {
-      if (!mayEditLinked(ctx, linked)) return rejectError(ctx.authUser);
       // Read again now that nothing else can change it.
       const held = await providerModel.getById(id, { ...ctx, tx });
       if (isError(held)) return held;
@@ -183,15 +181,22 @@ export const update = (ctx: ServiceContext, id: string, input: ProviderUpdateInp
       const dropped = await providerPlaceService.dropUnfit({ ...ctx, tx }, { id, groupId, type });
       if (isError(dropped)) return dropped;
     }
-    const row = updated[0] ?? null;
+    let row = updated[0] ?? null;
+    if (row?.emergencyRank != null && isPlaceType(type)) {
+      const cleared = await setContactRank(tx, row, null);
+      if (cleared) return cleared;
+      row = { ...row, emergencyRank: null };
+    }
     // Linked while this waited for the row.
     if (!linked && row?.memberUserId) {
       linked = await linkedMember(tx, row);
       if (isError(linked)) return linked;
-      if (linked && !mayEditLinked(ctx, linked)) return rejectError(ctx.authUser);
     }
+    // Or put on the emergency list.
+    const refusedSince = updated[0] && (await refuseContactEdit(ctx, tx, updated[0]));
+    if (refusedSince) return refusedSince;
     if (linked) {
-      const shown = await rebuildShares(tx, linked.member.userId, groupId);
+      const shown = await rebuildShares(tx, linked.userId, groupId);
       if (isError(shown)) return shown;
     }
     return row;
@@ -298,7 +303,7 @@ const anyLinked = async (
  * Soft delete. The provider leaves the directory but syncs as deleted; links
  * stay. A place that live providers are at is refused (409): they move, or are
  * deleted, first; so is one linked to a member, whose assignments would go:
- * it's separated first. Its row is locked, so a concurrent link to it can't slip in
+ * it's separated first. An emergency contact is an owner's or admin's to delete. Its row is locked, so a concurrent link to it can't slip in
  * between.
  */
 export const remove = (ctx: ServiceContext, id: string) =>
@@ -313,6 +318,8 @@ export const remove = (ctx: ServiceContext, id: string) =>
       const linked = await anyLinked(ctx, tx, [locked]);
       if (isError(linked)) return linked;
       if (linked) return linkedToMember();
+      const refused = await refuseRemoval(ctx, tx, [locked]);
+      if (refused) return refused;
     }
 
     const res = await providerModel.remove({ ...ctx, tx, filter: { id: { type: "eq", value: id } } });
@@ -354,5 +361,7 @@ export const removeMany = (ctx: ServiceContext, groupId: string, ids: readonly s
     const linked = await anyLinked(ctx, tx, locked);
     if (isError(linked)) return linked;
     if (linked) return linkedToMember();
+    const refused = await refuseRemoval(ctx, tx, locked);
+    if (refused) return refused;
     return removeAll(providerModel, { ...ctx, tx }, groupId, ids);
   }, ctx);

@@ -4,7 +4,6 @@ import {
   careRecipientDetailsUpdateZSchema,
   DETAILS_LIMITS,
   insurancePlansZSchema,
-  outsideContactsZSchema,
 } from "./careRecipientDetails";
 import { CONTACT_LIMITS } from "../core/contactFields";
 import { memberDetailsZSchema } from "./memberContactShare";
@@ -117,42 +116,6 @@ describe("recipient details", () => {
     const many = Array.from({ length: DETAILS_LIMITS.insurance + 1 }, () => plan({ rank: "other" }));
     expect(issuePaths(insurancePlansZSchema.safeParse(many))).toEqual([""]);
     expect(issuePaths(insurancePlansZSchema.safeParse([plan({ phone: "none" })]))).toEqual(["0.phone"]);
-  });
-});
-
-describe("outside contacts", () => {
-  it("need a name and a phone", () => {
-    expect(issuePaths(outsideContactsZSchema.safeParse([{ name: " ", phone: "" }])).sort()).toEqual([
-      "0.name",
-      "0.phone",
-    ]);
-    const [parsed] = outsideContactsZSchema.parse([
-      { name: "Rosa", phone: "555 010 4410", relationship: "" },
-    ]);
-    expect(parsed).toMatchObject({ name: "Rosa", relationship: null });
-  });
-
-  it("take no emergency rank (set with the order) and refuse unknown fields", () => {
-    expect(
-      outsideContactsZSchema.safeParse([{ name: "Rosa", phone: "555 010 4410", emergencyRank: 1 }]).success,
-    ).toBe(false);
-  });
-
-  it("are limited, with unique ids", () => {
-    const id = "0b6f3c1e-0000-4000-8000-000000000001";
-    expect(
-      issuePaths(
-        outsideContactsZSchema.safeParse([
-          { id, name: "A", phone: "5550100" },
-          { id, name: "B", phone: "5550101" },
-        ]),
-      ),
-    ).toEqual(["1.id"]);
-    const many = Array.from({ length: DETAILS_LIMITS.outsideContacts + 1 }, (_, i) => ({
-      name: `C${i}`,
-      phone: "5550100",
-    }));
-    expect(issuePaths(outsideContactsZSchema.safeParse(many))).toEqual([""]);
   });
 });
 

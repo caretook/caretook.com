@@ -31,10 +31,7 @@ import {
   timelineEntryTodoSchema,
   todoSchema,
 } from "../../db/schema";
-import { parseEditTime } from "../../domain/live-notes/noteEditors";
 import { isError } from "../../errors";
-import * as careGroupMemberModel from "../careGroupMember";
-import * as careRecipientDetailsModel from "../careRecipientDetails";
 
 // Whether the records an import added are still as it left them: what an
 // undo may delete. No table of its own, nothing written, and no permission
@@ -51,7 +48,7 @@ import * as careRecipientDetailsModel from "../careRecipientDetails";
  */
 export type ConnectorImportUse = "gone" | "changed" | "neededBy" | "free";
 
-/** The tables the imported kinds are in. Outside contacts have none. */
+/** The tables the imported kinds are in. */
 export const IMPORTED_TABLES = {
   entry: timelineEntrySchema,
   todo: todoSchema,
@@ -64,7 +61,7 @@ export const IMPORTED_TABLES = {
 } as const;
 type ImportedTable = keyof typeof IMPORTED_TABLES;
 
-const TABLE_OF: Record<Exclude<ConnectorImportKind, "outsideContact">, ImportedTable> = {
+const TABLE_OF: Record<ConnectorImportKind, ImportedTable> = {
   note: "entry",
   event: "entry",
   nutrition: "entry",
@@ -75,6 +72,7 @@ const TABLE_OF: Record<Exclude<ConnectorImportKind, "outsideContact">, ImportedT
   todo: "todo",
   medication: "medication",
   provider: "provider",
+  outsideContact: "provider",
   condition: "condition",
   allergy: "allergy",
   carePeriod: "carePeriod",
@@ -316,44 +314,16 @@ const scheduledPasses = async (groupId: string, ids: readonly string[], tx: Tx) 
 };
 
 /**
- * The use of each outside contact since the call that added it, at `addedAt`
- * (its key's `created_at`). Contacts have no table or time of their own: they
- * live in the recipient's details, so one is `free` only while the details
- * were last saved by its own call. Any later save counts as a change to it,
- * the import's own next call too: that call's save would otherwise hide an
- * edit made between the two. So an untouched contact of an earlier call reads
- * `changed` as well. The members are locked first, as every save of the
- * contacts does.
- */
-export const contactUsesOf = async (
-  groupId: string,
-  contacts: readonly { id: string; addedAt: string }[],
-  tx: Tx,
-): Promise<Map<string, ConnectorImportUse> | AppError> => {
-  if (!contacts.length) return new Map();
-  const members = await careGroupMemberModel.lockGroupMembers(groupId, tx);
-  if (isError(members)) return members;
-  const details = await careRecipientDetailsModel.lockForGroup(groupId, tx);
-  if (isError(details)) return details;
-  const stored = new Set(details?.outsideContacts.map((c) => c.id));
-  const savedAt = parseEditTime(details?.updatedAt);
-  const useSince = (addedAt: string) =>
-    savedAt !== null && parseEditTime(addedAt) === savedAt ? "free" : "changed";
-  return new Map(contacts.map(({ id, addedAt }) => [id, stored.has(id) ? useSince(addedAt) : "gone"]));
-};
-
-/**
  * The use of each record in `recordIds` (one kind, one group) since the
  * import whose calls ran at `importTimes` (its keys' `created_at`), locking
  * the records until `tx` ends. A new row with a foreign key to one waits for
  * the lock; a dose or a schedule, which names its record inside its JSON, does
  * not. A live record counts as naming one even when it is itself to be deleted:
- * delete what names a record before asking about it. Outside contacts are
- * asked about with `contactUsesOf`.
+ * delete what names a record before asking about it.
  */
 export const useOf = async (
   groupId: string,
-  kind: Exclude<ConnectorImportKind, "outsideContact">,
+  kind: ConnectorImportKind,
   recordIds: readonly string[],
   importTimes: readonly string[],
   tx: Tx,

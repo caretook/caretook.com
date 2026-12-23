@@ -21,6 +21,7 @@ const row = (overrides: Partial<ProviderRow> = {}): ProviderRow => ({
   member_user_id: null,
   emergency_rank: null,
   member_id: null,
+  member_role: null,
   phones: JSON.stringify([{ label: "Office", number: "555 0100" }]),
   email: null,
   address: null,
@@ -111,7 +112,7 @@ describe("peopleHereQuery", () => {
     const db = new DatabaseSync(":memory:");
     db.exec(
       `CREATE TABLE provider (id TEXT, group_id TEXT, name TEXT, status TEXT, is_primary INTEGER, deleted_at TEXT, member_user_id TEXT);
-       CREATE TABLE care_group_member (group_id TEXT, user_id TEXT);
+       CREATE TABLE care_group_member (group_id TEXT, user_id TEXT, role TEXT);
        CREATE TABLE provider_place (group_id TEXT, provider_id TEXT, place_id TEXT)`,
     );
     const provider = db.prepare("INSERT INTO provider VALUES (?, ?, ?, ?, ?, ?, NULL)");

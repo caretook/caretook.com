@@ -2,16 +2,11 @@ import type { Computed, Filled } from "../sync/deviceRow";
 import type { SyncDb } from "../sync/index";
 import type { DeviceRow, careGroupMembers, memberContactShares, users } from "../sync/schema";
 
-import type { EmergencySave } from "../profiles/emergencyList";
 import type { SharedContact } from "@caretook/data/domain";
-import type { OutsideContact } from "@caretook/data/schema";
 import type { MemberDetails } from "../profiles/memberDetails";
 
-import { emergencyMatches } from "../profiles/emergencyMatches";
 import { memberShare } from "../profiles/memberContact";
 import { memberDetails, sameDetails } from "../profiles/memberDetails";
-import { toRecipientDetails } from "../profiles/recipientDetails";
-import { loadRecipientDetailsRows } from "../profiles/recipientDetails.sync";
 import { readRows } from "../timeline/timeline.sync";
 
 const POLL_MS = 150;
@@ -161,28 +156,6 @@ export const waitForMemberRole = async (
   const end = Date.now() + ms;
   for (;;) {
     if ((await readRows<Computed<{ here: number }>>(db, query)).length > 0) return true;
-    if (Date.now() >= end) return false;
-    await new Promise((resolve) => setTimeout(resolve, POLL_MS));
-  }
-};
-
-/**
- * After saving the emergency list online, wait (up to `ms`) for it to sync
- * back, so the profile shows it when the sheet closes. False on a timeout
- * (it shows when it lands).
- */
-export const waitForEmergencyList = async (
-  db: SyncDb,
-  groupId: string,
-  saved: EmergencySave,
-  ms = 5_000,
-): Promise<boolean> => {
-  const end = Date.now() + ms;
-  for (;;) {
-    const members = await loadMemberDetailRows(db, groupId);
-    const [row] = await loadRecipientDetailsRows(db, groupId);
-    const outside: OutsideContact[] = toRecipientDetails(row).outsideContacts;
-    if (emergencyMatches(members, outside, saved)) return true;
     if (Date.now() >= end) return false;
     await new Promise((resolve) => setTimeout(resolve, POLL_MS));
   }

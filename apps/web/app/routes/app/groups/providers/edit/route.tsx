@@ -11,6 +11,7 @@ import { getGroup } from "~/lib/app-shell/group";
 import { recordEdit } from "~/lib/app-shell/editUndo";
 import { useText } from "~/lib/i18n/useText";
 import { sessionContext } from "~/lib/auth/session";
+import { mayEditContact } from "~/lib/providers/contactAccess";
 import { deleteProvider } from "~/lib/providers/deleteProvider";
 import { providerQuery, toProvider, updateProvider } from "~/lib/providers/providers.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
@@ -23,8 +24,8 @@ import { editProviderGuard } from "../providerSheetGuard";
 
 // Shared by web + native. `providers/:providerId/edit`: the edit sheet, over
 // the directory, with Delete (soft, at once, with the toast's Undo). A
-// place people are still at is refused, said in the sheet. A
-// viewer, and a provider that's missing, deleted or in another group, land
+// place people are still at is refused, said in the sheet. Someone who may not edit them
+// (`mayEditContact`), and a provider that's missing, deleted or in another group, land
 // on the list. Its Tags row (`QuickTags`) sits under the form: each tap is its
 // own local write, never part of Save. Delete comes last, under Tags, as on the
 // medication, entry and todo sheets. A save offers Undo (`recordEdit`).
@@ -33,11 +34,12 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
   const group = getGroup(context);
   const { db } = context.get(sessionContext);
   const [row] = await readRows<ProviderRow>(db, providerQuery(params.providerId));
+  const provider = row ? toProvider(row) : null;
   const decision = editProviderGuard({
     groupId: group.id,
     search: new URL(request.url).search,
-    canWrite: group.canWrite,
-    provider: row ? toProvider(row) : null,
+    canWrite: !!provider && mayEditContact(group.role, db.userId, provider),
+    provider,
   });
   if ("redirect" in decision) throw redirect(decision.redirect);
   return { provider: decision.sheet };

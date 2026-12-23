@@ -1,23 +1,26 @@
-import type { OutsideContact } from "@caretook/data/schema";
 import type { EmergencyMemberRow } from "./emergencyList";
+import type { EmergencyContact } from "./emergencyMatches";
 
 import { wordsOf } from "@caretook/data/i18n";
 import { serverText } from "@caretook/data/i18n/server";
 import { describe, expect, it } from "vitest";
 import {
-  addableMembers,
+  atDraftRows,
+  contactDraft,
+  contactRelationship,
   draftToSave,
   droppedNotes,
   emergencyBadges,
   emergencyEntries,
   emergencyPhoneLines,
   initialDraft,
-  membersWithoutPhone,
+  memberDraft,
   moveEntry,
   movedText,
+  newDraft,
   parseEmergencySave,
 } from "./emergencyList";
-import { emergencyMatches } from "./emergencyMatches";
+import { emergencyMatches, storedEmergencyList } from "./emergencyMatches";
 
 const PHONE = JSON.stringify([{ label: "Mobile", number: "(555) 010-1234" }]);
 
@@ -28,35 +31,47 @@ const member = (over: Partial<EmergencyMemberRow> & { user_id: string }): Emerge
   is_primary_contact: 0,
   emergency_dropped_at: null,
   share_phones: PHONE,
+  contacts: null,
   ...over,
 });
 
-const rosa: OutsideContact = {
+const rosa: EmergencyContact = {
   id: "r",
   name: "Rosa Example",
-  relationship: "Neighbour",
-  phone: "555 010 4410",
+  type: "neighbor",
+  specialty: "Across the street",
+  phones: [{ label: "", number: "555 010 4410" }],
   emergencyRank: 2,
+  memberUserId: null,
 };
 
 const SPANISH = wordsOf(serverText("es", { throwOnMissing: true }), "es");
 
 describe("emergencyEntries", () => {
-  it("orders members and outside contacts by rank, and leaves out anyone unranked", () => {
+  it("orders members and saved people by rank, and leaves out anyone unranked or without a phone", () => {
     const members = [
-      member({ user_id: "b", emergency_rank: 3 }),
+      member({ user_id: "b", emergency_rank: 4 }),
       member({ user_id: "a", emergency_rank: 1, is_primary_contact: 1 }),
       member({ user_id: "c" }),
     ];
-    const entries = emergencyEntries(members, [rosa, { ...rosa, id: "x", emergencyRank: null }]);
-    expect(entries.map((e) => e.key)).toEqual(["member:a", "outside:r", "member:b"]);
+    const entries = emergencyEntries(members, [rosa, { ...rosa, id: "x", emergencyRank: 3, phones: [] }]);
+    expect(entries.map((e) => e.key)).toEqual(["member:a", "contact:r", "member:b"]);
     expect(entries.map((e) => e.isPrimary)).toEqual([true, false, false]);
-    expect(entries[1]).toMatchObject({ name: "Rosa Example", relationship: "Neighbour" });
+    expect(entries[1]).toMatchObject({ name: "Rosa Example", relationship: "Across the street" });
   });
 
-  it("sorts by rank across a gap left by a removed member", () => {
-    const entries = emergencyEntries([member({ user_id: "a", emergency_rank: 4 })], [rosa]);
-    expect(entries.map((e) => e.key)).toEqual(["outside:r", "member:a"]);
+  it("lists a person linked to a member once, as the member, and one linked to someone who left as themselves", () => {
+    const linked = { ...rosa, memberUserId: "a" };
+    expect(
+      emergencyEntries([member({ user_id: "a", emergency_rank: 4 })], [linked]).map((e) => e.key),
+    ).toEqual(["member:a"]);
+    expect(emergencyEntries([member({ user_id: "b" })], [linked]).map((e) => e.key)).toEqual(["contact:r"]);
+  });
+
+  it("says how a person is related: as written, else what their kind says", () => {
+    expect(contactRelationship(rosa)).toBe("Across the street");
+    expect(contactRelationship({ type: "neighbor", specialty: " " })).toBe("Neighbor");
+    expect(contactRelationship({ type: "person", specialty: null })).toBeNull();
   });
 
   it("gives each number a call and text link named for the contact", () => {
@@ -67,6 +82,9 @@ describe("emergencyEntries", () => {
   });
 });
 
+/** A member's linked people, one of them on the list. */
+const LISTED = JSON.stringify([{ id: "r", name: "Rosa", type: "neighbor", emergencyRank: 2 }]);
+
 describe("notes and badges", () => {
   it("tells managers who fell off the list, until they're back on it", () => {
     const dropped = member({ user_id: "a", name: "Sam", emergency_dropped_at: "2026-11-19T10:00:00Z" });
@@ -74,16 +92,20 @@ describe("notes and badges", () => {
       "Sam no longer has a phone number in this group, so they're no longer on the list.",
     ]);
     expect(droppedNotes([{ ...dropped, emergency_rank: 1 }])).toEqual([]);
+    expect(droppedNotes([{ ...dropped, contacts: LISTED }])).toEqual([]);
     expect(droppedNotes([member({ user_id: "b" })])).toEqual([]);
   });
 
-  it("badges the primary contact and everyone on the list", () => {
-    expect(emergencyBadges({ emergency_rank: 1, is_primary_contact: 1 })).toEqual([
-      "Primary contact",
-      "Emergency contact",
-    ]);
-    expect(emergencyBadges({ emergency_rank: 2, is_primary_contact: 0 })).toEqual(["Emergency contact"]);
-    expect(emergencyBadges({ emergency_rank: null, is_primary_contact: null })).toEqual([]);
+  it("badges the primary contact and everyone on the list, by a person linked to them too", () => {
+    const badges = (
+      emergency_rank: number | null,
+      is_primary_contact: number,
+      contacts: string | null = null,
+    ) => emergencyBadges({ emergency_rank, is_primary_contact, contacts });
+    expect(badges(1, 1)).toEqual(["Primary contact", "Emergency contact"]);
+    expect(badges(2, 0)).toEqual(["Emergency contact"]);
+    expect(badges(null, 0, LISTED)).toEqual(["Emergency contact"]);
+    expect(badges(null, 0)).toEqual([]);
   });
 });
 
@@ -93,11 +115,11 @@ describe("the sheet's draft", () => {
     member({ user_id: "b", name: "Ben" }),
     member({ user_id: "c", name: "Cy", share_phones: null }),
   ];
-  const unranked: OutsideContact = { ...rosa, id: "u", name: "Uma", emergencyRank: null };
+  const none = { entries: [], primaryUserId: null };
 
-  it("starts from the stored list, then outside contacts not on it", () => {
-    const draft = initialDraft(members, [rosa, unranked]);
-    expect(draft.entries.map((e) => e.key)).toEqual(["member:a", "outside:r", "outside:u"]);
+  it("starts from the stored list", () => {
+    const draft = initialDraft(members, [rosa]);
+    expect(draft.entries.map((e) => e.key)).toEqual(["member:a", "contact:r"]);
     expect(draft.primaryUserId).toBe("a");
   });
 
@@ -109,33 +131,57 @@ describe("the sheet's draft", () => {
     expect(movedText("Rosa", 2, 3)).toBe("Rosa moved to 2 of 3.");
   });
 
-  it("offers only members with a phone who aren't listed, and names the others", () => {
-    const draft = initialDraft(members, [rosa]);
-    expect(addableMembers(members, draft).map((m) => m.userId)).toEqual(["b"]);
-    expect(membersWithoutPhone(members, draft)).toEqual([{ userId: "c", name: "Cy" }]);
-  });
-
-  it("saves the order, the outside contacts, and a primary only while they're listed", () => {
-    const draft = initialDraft(members, [rosa]);
-    const save = draftToSave(draft);
-    expect(save.order).toEqual([
-      { kind: "member", userId: "a" },
-      { kind: "outside", id: "r" },
-    ]);
-    expect(save.outside).toEqual([
-      { id: "r", name: "Rosa Example", relationship: "Neighbour", phone: "555 010 4410" },
-    ]);
-    expect(save.primaryUserId).toBe("a");
-    expect(draftToSave({ ...draft, entries: draft.entries.slice(1) }).primaryUserId).toBeNull();
+  it("saves members, saved people (with the phone they lacked) and new ones, in order", () => {
+    const entries = [
+      memberDraft({ userId: "b", name: "Ben", phones: [] }),
+      contactDraft(rosa),
+      { ...contactDraft({ ...rosa, id: "x", phones: [] }), phone: "555 010 0001" },
+      { ...newDraft("n", "Noor"), phone: "555 010 0002", relationship: "Cousin" },
+    ] as ReturnType<typeof initialDraft>["entries"];
+    const save = draftToSave({ entries, primaryUserId: null }, none);
+    expect(save).toEqual({
+      people: [
+        { kind: "member", userId: "b" },
+        { kind: "contact", contactId: "r" },
+        { kind: "contact", contactId: "x", phone: "555 010 0001" },
+        { kind: "new", id: "n", name: "Noor", relationship: "Cousin", phone: "555 010 0002" },
+      ],
+    });
     expect(parseEmergencySave(JSON.stringify(save))).toEqual(save);
     expect(parseEmergencySave("nope")).toBeNull();
+    expect(parseEmergencySave("{}")).toBeNull();
+  });
+
+  it("leaves a primary contact nobody changed out of the save, and clears one taken off the list", () => {
+    const start = initialDraft(members, [rosa]);
+    expect(draftToSave(start, start)).not.toHaveProperty("primaryUserId");
+    expect(draftToSave({ ...start, primaryUserId: null }, start).primaryUserId).toBeNull();
+    const without = { entries: start.entries.slice(1), primaryUserId: "b" };
+    expect(draftToSave(without, start).primaryUserId).toBeNull();
+    const withBen = {
+      ...start,
+      entries: [...start.entries, memberDraft({ userId: "b", name: "Ben", phones: [] })],
+    };
+    expect(draftToSave({ ...withBen, primaryUserId: "b" }, start).primaryUserId).toBe("b");
+  });
+
+  it("puts a refused person's issue at their own row's field, wherever they are by now", () => {
+    const people = [
+      { kind: "member" as const, userId: "a" },
+      { kind: "new" as const, id: "n", name: "Noor", phone: "" },
+    ];
+    const at = (path: string) => atDraftRows(people, [{ path, message: "No" }])[0]?.path;
+    expect(at("people.1.phone")).toBe("contact:n.phone");
+    expect(at("people.1.relationship")).toBe("contact:n.relationship");
+    expect(at("0")).toBe("member:a.phone");
+    expect(at("primaryUserId")).toBe("primaryUserId");
   });
 
   it("knows when the device has caught up with a save", () => {
-    const save = draftToSave(initialDraft(members, [rosa]));
-    expect(emergencyMatches(members, [rosa], save)).toBe(true);
-    expect(emergencyMatches(members, [rosa], { ...save, primaryUserId: null })).toBe(false);
-    expect(emergencyMatches(members, [rosa], { ...save, order: [...save.order].reverse() })).toBe(false);
+    const device = storedEmergencyList(members, [rosa]);
+    expect(emergencyMatches(device, { ...device })).toBe(true);
+    expect(emergencyMatches(device, { ...device, primaryUserId: null })).toBe(false);
+    expect(emergencyMatches(device, { ...device, contacts: [...device.contacts].reverse() })).toBe(false);
   });
 });
 

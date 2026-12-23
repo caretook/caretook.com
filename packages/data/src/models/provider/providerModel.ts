@@ -1,7 +1,7 @@
 import type { Provider, Tx } from "../../db";
 import type { QuerySelectArgs } from "../base/queryHelpers";
 
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import { dbMayFail } from "../../db";
 import { providerSchema } from "../../db/schema";
 import { isError } from "../../errors";
@@ -73,6 +73,30 @@ export const listNaming = (userId: string, tx: Tx, groupId?: string) => {
         )
         .orderBy(asc(t.createdAt), asc(t.id)),
     "providerModel:listNaming",
+  );
+};
+
+/**
+ * Lock, for the rest of `tx`, the live contacts saving the group's emergency list may change: everyone on it, `ids`,
+ * and those that name an account. In id order. Unscoped: the caller has checked the actor and holds the memberships.
+ */
+export const lockForEmergency = (groupId: string, ids: readonly string[], tx: Tx) => {
+  const t = providerSchema;
+  return dbMayFail(
+    () =>
+      tx
+        .select()
+        .from(t)
+        .where(
+          and(
+            eq(t.groupId, groupId),
+            isNull(t.deletedAt),
+            or(isNotNull(t.emergencyRank), isNotNull(t.memberUserId), inArray(t.id, [...ids])),
+          ),
+        )
+        .orderBy(asc(t.id))
+        .for("update"),
+    "providerModel:lock",
   );
 };
 

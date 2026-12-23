@@ -252,6 +252,7 @@ describe("profile bands", () => {
         "Allergies",
         "Conditions",
         "Note for helpers",
+        "Emergency contacts",
         "(band)",
       ]);
       await expect.element(getByCss("main [data-band]:last-child [data-viewer-more]")).toBeInTheDocument();

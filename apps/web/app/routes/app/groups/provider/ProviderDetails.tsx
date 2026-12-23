@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import type { ContactAction } from "~/lib/providers/contactActions";
 import type { LocalProvider, ProviderRow } from "~/lib/providers/providers.sync";
 
-import { common, providerParts, providers } from "@caretook/data/i18n";
+import { common, profilePages, providerParts, providers } from "@caretook/data/i18n";
 import { Pencil } from "lucide-react";
 import { Fact, Facts } from "~/components/facts";
 import { RecordLink } from "~/components/links";
@@ -14,28 +14,42 @@ import { useWords } from "~/lib/i18n/useWords";
 import { allActions, phoneActions, phoneLabelText } from "~/lib/providers/contactActions";
 import { placesOfQuery, toProviders } from "~/lib/providers/providers.sync";
 import { PROVIDER_SHEET_STATE } from "~/lib/providers/providerSheetLink";
-import { kindSet } from "~/lib/providers/providerText";
+import { kindSet, saysRelationship } from "~/lib/providers/providerText";
 import { useLiveQuery } from "~/lib/sync";
+import { useEmergencyPlace } from "./useEmergencyPlace";
 
 const NO_ROWS: ProviderRow[] = [];
 
 /**
- * A provider's facts, label over value: where they work, their address, each
+ * A provider's facts, label over value: how they're related, their place among
+ * the emergency contacts, where they work, their address, each
  * number (a mobile one can be texted too), email, website and hours, each
  * only when it's saved, with what it does at the row's end; then Edit for
- * writers. Someone saved by name alone says what is missing, and the button
+ * whoever may (`canEdit`). Someone saved by name alone says what is missing, and the button
  * says Add details. A reader with nothing to read gets no section.
  */
 export function ProviderDetails({ provider, canEdit }: { provider: LocalProvider; canEdit: boolean }) {
   const t = useText(providers);
   const parts = useText(providerParts);
   const shared = useText(common);
+  const profile = useText(profilePages);
   const words = useWords();
+  const place = useEmergencyPlace(provider);
+  const relationship = saysRelationship(provider.type) ? provider.specialty : null;
   const { name, phones, address, email, website, hours, placeIds } = provider;
   const action = (kind: ContactAction["kind"]) =>
     allActions(provider, words).filter((each) => each.kind === kind);
 
-  const some = !!(phones.length || address || email || website || hours || placeIds.length);
+  const some = !!(
+    phones.length ||
+    address ||
+    email ||
+    website ||
+    hours ||
+    placeIds.length ||
+    relationship ||
+    place
+  );
   const nameAlone = !some && !kindSet(provider.type) && !provider.specialty;
   if (!some && !nameAlone && !canEdit) return null;
   return (
@@ -52,6 +66,16 @@ export function ProviderDetails({ provider, canEdit }: { provider: LocalProvider
       )}
       {some && (
         <Facts data-provider-details="">
+          {relationship && (
+            <Fact label={parts(`form.specialty.${provider.type}`)} wide data-detail="relationship">
+              <span className="font-medium">{relationship}</span>
+            </Fact>
+          )}
+          {place && (
+            <Fact label={profile("emergency.title")} wide data-detail="emergency">
+              <span className="font-medium">{profile("emergency.place", place)}</span>
+            </Fact>
+          )}
           <WorksAt groupId={provider.groupId} providerId={provider.id} label={parts("form.worksAt")} />
           {address && (
             <Fact label={parts("form.address")} wide data-detail="address">

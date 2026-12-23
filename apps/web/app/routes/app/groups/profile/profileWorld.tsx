@@ -1,6 +1,7 @@
 import type { GroupFileAudiences } from "@caretook/data/domain";
 import type { Device, DeviceOptions, DeviceRoute } from "../../../../../test/device";
 import type { Fixtures, GroupRole } from "../../../../../test/fixtures";
+import type { EmergencyListInput, EmergencyRef } from "@caretook/data/schema";
 import type { ProfileSheet } from "~/lib/profiles/urls";
 
 import { isWriterRole } from "@caretook/data/permissions";
@@ -47,7 +48,7 @@ import {
 // The profile's component tests share one fictional recipient, like the
 // seeds' Grandma Edie (profiles.mjs used her): Grandma June's basics and note,
 // her writers-only details (a home phone, email, two plans), and an
-// emergency list across members with a phone and an outside contact.
+// emergency list across members with a phone and a saved person.
 // The server is a small in-memory stand-in: each save updates it and syncs
 // the changed rows back, as the real sync would, so a sheet closes the way it
 // does on a phone. Only `*.browser.test.tsx` files import it.
@@ -141,15 +142,35 @@ export const DETAILS = {
       phone: "(555) 010-7310",
     },
   ] as Record<string, unknown>[],
-  outsideContacts: [
-    {
-      id: NORA_ID,
-      name: "Nora Example",
-      phone: "(555) 010-7044",
-      relationship: "Neighbour",
-      emergencyRank: 3,
-    },
-  ] as Record<string, unknown>[],
+};
+
+/** A saved person as the server holds them (`userId`: the account they name). */
+type ContactState = {
+  id: string;
+  name: string;
+  type: "person" | "neighbor";
+  specialty: string | null;
+  phone: string | null;
+  rank: number | null;
+  userId: string | null;
+};
+export const NORA: ContactState = {
+  id: NORA_ID,
+  name: "Nora Example",
+  type: "neighbor",
+  specialty: "Across the street",
+  phone: "(555) 010-7044",
+  rank: 3,
+  userId: null,
+};
+/** A saved person who isn't on the list and has no phone. */
+export const THEO: ContactState = {
+  ...NORA,
+  id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1e02",
+  name: "Theo Example",
+  specialty: null,
+  phone: null,
+  rank: null,
 };
 
 type MemberState = {
@@ -173,6 +194,7 @@ export type ProfileServer = {
   address: { id: string; street: string | null; zip: string | null } | null;
   details: typeof DETAILS & Record<string, unknown>;
   members: MemberState[];
+  contacts: ContactState[];
   /** The documents and their sealed files. */
   documents: DocumentStore;
 };
@@ -183,6 +205,7 @@ const startingServer = (role: GroupRole): ProfileServer => ({
   address: null,
   details: structuredClone(DETAILS),
   documents: newDocumentStore(),
+  contacts: [{ ...NORA }, { ...THEO }],
   members: [
     {
       membershipId: MEMBERSHIP.me,
@@ -244,6 +267,17 @@ export const rowsFor = (server: ProfileServer, role: GroupRole): Fixtures => [
         phones: [{ label: "Mobile", number: m.phone }],
       }),
   ]),
+  server.contacts.map((c) =>
+    fx.provider({
+      id: c.id,
+      name: c.name,
+      type: c.type,
+      specialty: c.specialty,
+      phones: c.phone === null ? [] : [{ label: "", number: c.phone }],
+      emergencyRank: c.rank,
+      memberUserId: c.userId,
+    }),
+  ),
   isWriterRole(role) && recipientDetails(server.details),
   server.address && recipientHomeAddress({ homeId: HOME_ID, ...server.address }),
   documentRows(server.documents, role),
@@ -326,29 +360,30 @@ export const openProfile = async ({
       await push();
       return null;
     },
-    "careGroup.updateOutsideContacts": async (input) => {
-      const { contacts } = input as Input & { contacts: { id: string }[] };
-      const ranks = new Map(server.details.outsideContacts.map((c) => [c.id, c.emergencyRank]));
-      server.details.outsideContacts = contacts.map((c) => ({
-        ...c,
-        emergencyRank: ranks.get(c.id) ?? null,
-      }));
-      await push();
-      return null;
-    },
-    "careGroup.setEmergencyContacts": async (input) => {
-      const { contacts } = input as Input & { contacts: ({ userId: string } | { id: string })[] };
-      const rank = (key: string) => {
-        const i = contacts.findIndex((r) => ("userId" in r ? r.userId : r.id) === key);
-        return i < 0 ? null : i + 1;
-      };
+    "careGroup.saveEmergencyList": async (input) => {
+      const { people, primaryUserId } = input as Input & EmergencyListInput;
+      const refs = people.map((person): EmergencyRef => {
+        if (person.kind === "member") return person;
+        if (person.kind === "contact") {
+          const contact = server.contacts.find((c) => c.id === person.contactId)!;
+          contact.phone ??= person.phone ?? null;
+          return { kind: "contact", contactId: person.contactId };
+        }
+        const { id, name, phone, relationship } = person;
+        const saved = { type: "person" as const, specialty: relationship ?? null, rank: null, userId: null };
+        server.contacts.push({ id, name, phone, ...saved });
+        return { kind: "contact", contactId: id };
+      });
+      const rank = (key: string) =>
+        refs.findIndex((ref) => (ref.kind === "member" ? ref.userId : ref.contactId) === key) + 1 || null;
       for (const m of server.members) {
         m.rank = rank(m.userId);
-        if (m.rank != null) m.droppedAt = null;
+        m.droppedAt = null;
+        if (primaryUserId !== undefined) m.primary = m.userId === primaryUserId;
       }
-      for (const c of server.details.outsideContacts) c.emergencyRank = rank(c.id as string);
+      for (const c of server.contacts) c.rank = rank(c.id);
       await push();
-      return null;
+      return { contacts: refs, primaryUserId: server.members.find((m) => m.primary)?.userId ?? null };
     },
     "careGroup.updateMemberDetails": async (input) => {
       const { userId, phones } = input as Input & { userId: string; phones: { number: string }[] };
@@ -357,12 +392,6 @@ export const openProfile = async ({
       await push();
       const seen = { phones, email: null, address: null };
       return { userId, relationship: member.relationship, ...seen, share: seen };
-    },
-    "careGroup.setPrimaryContact": async (input) => {
-      const { userId } = input as Input & { userId: string | null };
-      for (const m of server.members) m.primary = m.userId === userId;
-      await push();
-      return null;
     },
     ...documentHandlers(server.documents, role, push),
     ...options.api,

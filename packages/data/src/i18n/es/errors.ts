@@ -218,12 +218,11 @@ export default {
       careRecipientDetailsService: {
         invalid: "Revisa el formulario y vuelve a intentarlo",
         notAllowed: "Solo los propietarios, administradores y cuidadores pueden ver o cambiar estos datos",
-        managersOnly: "Solo los propietarios y administradores pueden cambiar los contactos de emergencia",
       },
       emergencyContactService: {
         invalid: "Revisa los contactos de emergencia y vuelve a intentarlo",
         notAllowed: "Solo los propietarios y administradores pueden cambiar los contactos de emergencia",
-        noPhone: "Solo los miembros con un teléfono en el grupo pueden ser contactos de emergencia",
+        noPhone: "Los contactos de emergencia necesitan un número de teléfono",
       },
       userContactService: { invalid: "Revisa el formulario y vuelve a intentarlo" },
       memberSharingService: {

@@ -199,12 +199,11 @@ export const errors = defineNamespace("errors", {
     careRecipientDetailsService: {
       invalid: "Check the form and try again",
       notAllowed: "Only owners, admins and caretakers can see or change these details",
-      managersOnly: "Only owners and admins can change emergency contacts",
     },
     emergencyContactService: {
       invalid: "Check the emergency contacts and try again",
       notAllowed: "Only owners and admins can change emergency contacts",
-      noPhone: "Only members with a phone number in the group can be emergency contacts",
+      noPhone: "Emergency contacts need a phone number",
     },
     userContactService: { invalid: "Check the form and try again" },
     memberSharingService: {

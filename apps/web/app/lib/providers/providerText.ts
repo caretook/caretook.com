@@ -19,3 +19,8 @@ export const providerDescription = (
 
 /** Whether someone has said what kind of person or place it is: not a name saved alone. */
 export const kindSet = (type: string) => type !== "person" && type !== "place";
+
+const RELATED_TYPES = ["relative", "friend", "neighbor", "person"];
+
+/** Whether what's written about them (`specialty`) is how they're related, not what they do. */
+export const saysRelationship = (type: string) => RELATED_TYPES.includes(type);
