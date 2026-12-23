@@ -4,13 +4,22 @@ import type { RolesPageRow } from "~/lib/timeline/rolesPage.sync";
 import { customRole } from "@caretook/data/domain";
 import { groupSettings } from "@caretook/data/i18n";
 import { isManagerRole } from "@caretook/data/permissions";
-import { recordAction } from "~/lib/app-shell/recentActions";
+import { dropAction, recentActions, recordAction } from "~/lib/app-shell/recentActions";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { getSync } from "~/lib/sync";
 import { addGroupRole, groupRoleFor, renameGroupRole, setRoleHidden } from "~/lib/timeline/groupRoles.sync";
 import { roleText } from "~/lib/timeline/entryMembersText";
+
+/** What an archive's recent action holds: its role's row. */
+type Archived = { archivedRole: string };
+
+/** Forget the archives of role `id` still offering Undo, their toasts with them: the role is back. */
+const dropArchives = (groupId: string, id: string) => {
+  for (const action of recentActions(groupId))
+    if ((action.data as Partial<Archived> | undefined)?.archivedRole === id) dropAction(action.id);
+};
 
 /**
  * What the Roles page may do, as local writes (offline too): owners and
@@ -29,15 +38,17 @@ export function useRoleControls() {
     manage: isManagerRole(group.role),
     add: group.canWrite,
     nameOf,
-    /** Archive a role or bring it back; an archive's toast offers Undo. Resolves to a refusal's reason, or null. */
+    /** Archive a role or bring it back; an archive's toast offers Undo, until the role is back. Resolves to a refusal's reason, or null. */
     setHidden: async (row: RolesPageRow, hidden: boolean): Promise<string | null> => {
       const db = getSync();
       const res = await setRoleHidden(db, group, row.role, hidden);
       if (!res.ok) return res.error;
-      if (hidden)
-        recordAction({
+      if (!hidden) dropArchives(group.id, row.id);
+      else
+        recordAction<Archived>({
           groupId: group.id,
           label: t("roles.archivedToast", { name: nameOf(row) }),
+          data: { archivedRole: row.id },
           undo: () => setRoleHidden(db, group, row.role, false),
           toastData: { "data-role-hidden-toast": row.id },
         });
