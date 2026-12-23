@@ -141,7 +141,7 @@ export const entryMembers = defineNamespace("entryMembers", {
     someone: "someone",
     open: "Someone needed",
     // The same under the heading "Needs someone".
-    any: "Any role",
+    anyone: "Anyone",
     everyMarked: "Someone needed on every visit",
     everyUnmarked: "No longer needs someone on every visit",
     everyUnmarkedHolder: "No longer needs someone on every visit. {{name}} no longer takes every visit",

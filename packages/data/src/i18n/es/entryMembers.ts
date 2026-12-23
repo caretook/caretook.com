@@ -130,7 +130,7 @@ export default {
     noRole: {
       someone: "otra persona",
       open: "Se necesita a alguien",
-      any: "Cualquier rol",
+      anyone: "Cualquiera",
       everyMarked: "Se necesita a alguien en todas las visitas",
       everyUnmarked: "Ya no se necesita a alguien en todas las visitas",
       everyUnmarkedHolder:

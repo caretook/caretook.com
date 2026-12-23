@@ -119,7 +119,7 @@ export function PeopleSummary({
   compact?: boolean;
   /** Which part of the entry page's people this is (`data-entry-people`). */
   part?: string;
-  /** Roles the section's heading says already: chips without the role's name before them, a need with no role as "Any role". */
+  /** Roles the section's heading says already: chips without the role's name before them, a need with no role as "Anyone". */
   bare?: readonly EntryRole[];
   /** Focus after a claim may go past it, in this ancestor (a selector): the entry page's other section. */
   scope?: string;
@@ -371,7 +371,7 @@ export function PeopleSummary({
             data-open-need={role}
           >
             <Badge tone="info">
-              {bare.includes(role) ? t("noRole.any") : sayRole(t, "need.open", roleWord(role))}
+              {bare.includes(role) ? t("noRole.anyone") : sayRole(t, "need.open", roleWord(role))}
             </Badge>
             <ClaimControl
               label={roleWord(role)}
