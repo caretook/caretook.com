@@ -129,27 +129,47 @@ export function offeredRoles(
   return [...new Set<EntryRole>([...builtIn, ...listed, ...customRolesIn(entry.kind, onEntry), ...own])];
 }
 
-/** A row naming someone on an entry, as these rules read it. */
+/** A saved person without an account (a provider), as an entry shows them. */
+export type EntryContact = { name: string; type: string };
+
+/**
+ * A row naming someone on an entry, as these rules read it. `contact` is who
+ * `contactId` names, null once they're deleted: whoever reads the rows looks them up.
+ */
 export type EntryMemberLink = {
   id: string;
   role: string;
   userId: string | null;
   name: string | null;
+  contactId: string | null;
+  contact: EntryContact | null;
 };
 
 /**
  * Someone on an entry: a member, a "Former member" (an account no longer in
- * the group), a typed name, or "Someone" (a name blanked by a delete).
+ * the group), a saved person (`contact` null once deleted), a typed name, or
+ * "Someone" (a name blanked by a delete).
  * `linkIds` are their rows: none for the default, several for a repeated name.
  */
 export type EntryPerson = { linkIds: string[] } & (
-  { type: "member" | "former"; userId: string } | { type: "name"; name: string } | { type: "someone" }
+  | { type: "member" | "former"; userId: string }
+  | { type: "contact"; contactId: string; contact: EntryContact | null }
+  | { type: "name"; name: string }
+  | { type: "someone" }
 );
 
 export type EntryPeople = { role: EntryRole; people: EntryPerson[] };
 
-const keyOf = ({ userId, name }: Pick<EntryMemberLink, "userId" | "name">) =>
-  userId ? `user:${userId.toLowerCase()}` : `name:${(name ?? "").trim().toLowerCase()}`;
+/** Whether someone holds a role they're in: not a former member, a deleted saved person or a blanked name. */
+export const isHolding = (person: EntryPerson) =>
+  person.type === "member" || person.type === "name" || (person.type === "contact" && !!person.contact);
+
+type Named = Pick<EntryMemberLink, "userId" | "name" | "contactId" | "contact">;
+
+const keyOf = ({ userId, contactId, name }: Named) => {
+  if (userId) return `user:${userId.toLowerCase()}`;
+  return contactId ? `contact:${contactId.toLowerCase()}` : `name:${(name ?? "").trim().toLowerCase()}`;
+};
 
 /**
  * An entry's people by the role their rows read as (`readRole`), in display
@@ -164,11 +184,12 @@ export const peopleOf = (
   links: readonly EntryMemberLink[],
   memberIds?: ReadonlySet<string>,
 ): EntryPeople[] => {
-  const personOf = ({ userId, name }: Pick<EntryMemberLink, "userId" | "name">, linkIds: string[]) => {
+  const personOf = ({ userId, name, contactId, contact }: Named, linkIds: string[]): EntryPerson => {
     if (userId) {
       const former = memberIds !== undefined && !memberIds.has(userId);
       return { type: former ? ("former" as const) : ("member" as const), userId, linkIds };
     }
+    if (contactId) return { type: "contact", contactId, contact, linkIds };
     const typed = name?.trim();
     return typed ? { type: "name" as const, name: typed, linkIds } : { type: "someone" as const, linkIds };
   };
@@ -183,7 +204,10 @@ export const peopleOf = (
       else people.set(key, personOf(link, [link.id]));
     }
     if (!people.size && isDefaultRole(role))
-      people.set("logger", personOf({ userId: entry.createdBy, name: null }, []));
+      people.set(
+        "logger",
+        personOf({ userId: entry.createdBy, name: null, contactId: null, contact: null }, []),
+      );
     return people.size ? [{ role, people: [...people.values()] }] : [];
   });
 };
@@ -194,8 +218,8 @@ export type EntryNeed = { role: string };
 /**
  * The needed roles nobody holds yet, as stored (a claim names a stored need),
  * in display order (then the group's own, as their needs come). Only an event
- * needs anyone: a need on any other kind is never open. A current member or a typed name fills one, in any role
- * that reads the same; a former member and a name blanked by a delete don't.
+ * needs anyone: a need on any other kind is never open. A current member, a saved person or a typed name fills one,
+ * in any role that reads the same; a former member, a deleted saved person and a name blanked by a delete don't.
  * Until the members are known (`memberIds`), any member's row fills one.
  */
 export const openRoles = (
@@ -207,7 +231,7 @@ export const openRoles = (
   if (entry.kind !== "event") return [];
   const filled = new Set(
     peopleOf(entry, links, memberIds)
-      .filter(({ people }) => people.some(({ type }) => type === "member" || type === "name"))
+      .filter(({ people }) => people.some(isHolding))
       .map(({ role }) => role),
   );
   const roles: EntryRole[] = [...rolesForEntry(entry), ...customRolesIn(entry.kind, needs)];

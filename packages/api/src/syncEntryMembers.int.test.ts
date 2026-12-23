@@ -1,4 +1,11 @@
-import { careGroupMemberService, entryMemberId, getDb, timelineEntryService } from "@caretook/data";
+import {
+  careGroupMemberService,
+  entryMemberId,
+  entryPersonId,
+  getDb,
+  providerService,
+  timelineEntryService,
+} from "@caretook/data";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { ENTRY_MEMBER_COPY_METADATA, ENTRY_MEMBER_UNDO_FILL_METADATA } from "@caretook/data/domain";
@@ -25,9 +32,14 @@ const setup = async () => {
       timeZone: "America/Los_Angeles",
     }),
   )!;
-  const put = (role: string, person: { user_id?: string; name?: string }, id?: string) => {
+  const put = (
+    role: string,
+    person: { user_id?: string; contact_id?: string; name?: string },
+    id?: string,
+  ) => {
     const now = sqliteTime();
-    const derived = person.user_id ? entryMemberId(entry.id, role as "going", person.user_id) : randomUUID();
+    const { user_id: userId = null, contact_id: contactId = null } = person;
+    const derived = entryPersonId(entry.id, role as "going", { userId, contactId }) ?? randomUUID();
     return putOp(TABLE, id ?? derived, {
       group_id: group.id,
       entry_id: entry.id,
@@ -132,6 +144,39 @@ describe("sync.upload: timeline_entry_member", () => {
         put("gave", { name: "Judy Lark" }),
       ]),
     ).toEqual([...Array<string>(4).fill("entryMemberService:invalid"), "entryMemberService:wrongRole"]);
+    expect(await rows()).toEqual([]);
+  });
+
+  it("a saved person is linked by id, one row however often; deleted, they can't be put in a new role", async () => {
+    const { u, group, put, rows, caretaker } = await setup();
+    const create = async (name: string, type: "neighbor" | "practice", groupId = group.id) =>
+      ok(await providerService.create(u.caretaker.ctx, { groupId, name, type }))!.id;
+    const dee = await create("Dee Marsh", "neighbor");
+    const clinic = await create("Marsh Street Clinic", "practice");
+    const driver = put("driver", { contact_id: dee });
+    expect(await outcomes(caretaker, [driver, driver])).toEqual(["applied", "applied"]);
+    expect(await rows()).toEqual([{ id: driver.id, role: "driver", user_id: null, name: null }]);
+    // A place, someone unknown, two people at once, and an id that isn't derived.
+    expect(
+      await outcomes(caretaker, [
+        put("going", { contact_id: clinic }),
+        put("going", { contact_id: randomUUID() }),
+        put("going", { contact_id: dee, name: "Dee Marsh" }),
+        put("going", { contact_id: dee }, randomUUID()),
+      ]),
+    ).toEqual([
+      "entryMemberService:notMember",
+      "entryMemberService:notMember",
+      "entryMemberService:invalid",
+      "entryMemberService:invalid",
+    ]);
+    ok(await providerService.remove(u.caretaker.ctx, dee));
+    expect(await outcomes(caretaker, [put("going", { contact_id: dee })])).toEqual([
+      "entryMemberService:notMember",
+    ]);
+    // The row they had stays, and is taken out like any other.
+    expect(await rows()).toHaveLength(1);
+    expect(await outcomes(caretaker, [deleteOp(TABLE, driver.id)])).toEqual(["applied"]);
     expect(await rows()).toEqual([]);
   });
 

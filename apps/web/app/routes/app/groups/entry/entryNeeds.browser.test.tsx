@@ -137,7 +137,7 @@ describe("a writer filling one", () => {
     await shows("driver");
     await userEvent.click(await found(FILL));
     await waitUntil(() => !!PICKER() && document.activeElement === PICKER(), "the picker, focused");
-    await userEvent.click(page.getByRole("option", { name: "Rosa Delgado", exact: true }));
+    await userEvent.click(page.getByRole("option", { name: /^Rosa Delgado/ }));
     await shows();
     expect(await memberRows(device)).toEqual([{ role: "driver", user_id: ROSA.id }]);
     expect(await needIds(device)).toEqual([DRIVER_ID]);

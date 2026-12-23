@@ -49,9 +49,10 @@ const setup = async () => {
       .id;
   const rows = async () => ok(await entryMemberService.listForEntry(u.owner.ctx, id)).data;
   const people = async () =>
-    peopleOf(ok(await timelineEntryService.getById(u.owner.ctx, id))!, await rows()).map(
-      ({ role, people }) => ({ role, people: people.map(({ linkIds: _, ...person }) => person) }),
-    );
+    peopleOf(
+      ok(await timelineEntryService.getById(u.owner.ctx, id))!,
+      (await rows()).map((row) => ({ ...row, contact: null })),
+    ).map(({ role, people }) => ({ role, people: people.map(({ linkIds: _, ...person }) => person) }));
   /** The entry, and its people, as stored (the xmin changes with any write). */
   const stored = async () => {
     const db = getDb().$client;

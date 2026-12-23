@@ -1,5 +1,5 @@
 import type { CustomRole, EntryPerson, EntryRole } from "@caretook/data/domain";
-import type { Filler } from "~/components/members/people/fillRole";
+import type { AssignPick } from "~/lib/care-groups/assignOptions";
 import type { EntryOfPeople } from "~/components/members/people/useEntryPeople";
 import type { ActionResult } from "~/lib/core/api";
 import type { EntryNeedRow } from "~/lib/timeline/entryNeeds.sync";
@@ -22,6 +22,7 @@ import {
   undoEveryVisit,
   unneedEveryVisit,
 } from "~/lib/appointments/seriesRoles.sync";
+import { pickName } from "~/lib/care-groups/assignOptions";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { getSync } from "~/lib/sync";
@@ -81,19 +82,8 @@ export function useRolesNeeded(
   const t = useText(entryMembersText);
   const words = useWords();
   const { id: groupId } = useGroup();
-  const {
-    rows,
-    roles,
-    needed,
-    open,
-    groupRoles,
-    hiddenRoles,
-    roleNames,
-    members,
-    meId,
-    nameOf,
-    nameOfMember,
-  } = useEntryPeople(entry, true);
+  const { rows, roles, needed, open, groupRoles, hiddenRoles, roleNames, members, nameOf, nameOfMember } =
+    useEntryPeople(entry, true);
   const [pending, setPending] = useState<readonly Pending[]>([]);
   const names = new Map([...roleNames, ...pending.map(({ id, name }) => [id, name] as const)]);
   const [error, setError] = useState<string | null>(null);
@@ -230,13 +220,14 @@ export function useRolesNeeded(
       return res;
     });
   /** Put `person` in `role`, on this visit or every one, with Undo (as the entry page's Needs someone does). */
-  const fill = async (role: EntryRole, person: Filler) => {
-    const name = "userId" in person ? nameOfMember(person.userId) : person.name;
+  const fill = async (role: EntryRole, person: AssignPick) => {
+    const name = pickName(person, nameOfMember);
     const every = await scopes.ask([role], person, name);
     if (!every) return;
     if (every.length && "userId" in person)
       return void (await scopes.put({ roles: every, userId: person.userId, name, move: fillMove(role) }));
     await fillWithUndo({
+      groupId,
       entryId: entry.id,
       role,
       person,
@@ -287,9 +278,7 @@ export function useRolesNeeded(
     /** A role's words, one being named here too. */
     roleWord: (role: EntryRole) => roleText(role, names, words),
     members,
-    meId,
     nameOf,
-    nameOfMember,
     error,
     mark,
     /** The scope question's role and whether it's being marked, while it asks. */
@@ -301,7 +290,7 @@ export function useRolesNeeded(
     },
     stopAsking: () => setAsking(null),
     name,
-    fill: (role: EntryRole, person: Filler) => void fill(role, person),
+    fill: (role: EntryRole, person: AssignPick) => void fill(role, person),
     /** The question which visits someone put in a role is for. */
     fillScope: scopes.dialog,
     remove,

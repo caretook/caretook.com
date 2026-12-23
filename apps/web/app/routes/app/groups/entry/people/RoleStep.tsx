@@ -29,6 +29,7 @@ export function RoleStep({
   people,
   ensureStored,
   onDone,
+  onUndoRefused,
 }: {
   entry: NeedsEntry;
   who: Someone;
@@ -42,11 +43,14 @@ export function RoleStep({
   /** Saves a draft; resolves true once the entry is stored. */
   ensureStored: () => Promise<boolean>;
   /** Back, or saved. */
-  onDone: () => void;
+  /** Back to the list; `who` they are now, once saved. */
+  onDone: (who?: Someone) => void;
+  /** The Undo of saving someone new was refused, this step gone. */
+  onUndoRefused?: (error: string) => void;
 }) {
   const t = useText(entryMembersText);
   const { canWrite } = useGroup();
-  const changes = useRoleChanges({ entry, who, name, people, ensureStored, onSaved: onDone });
+  const changes = useRoleChanges({ entry, who, name, people, ensureStored, onSaved: onDone, onUndoRefused });
   const { offered, held, picked, busy, roleWord } = changes;
   const chipsId = useId();
   // What opened it is gone from view, and focus with it.

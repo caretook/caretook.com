@@ -2,7 +2,7 @@ import type { EntryRole } from "@caretook/data/domain";
 import type { ActionResult } from "~/lib/core/api";
 import type { EveryVisitChange, SeriesRoleRow } from "~/lib/appointments/seriesRoles.sync";
 import type { MemberRow } from "~/lib/timeline/timeline.sync";
-import type { Filler } from "./fillRole";
+import type { AssignPick } from "~/lib/care-groups/assignOptions";
 import type { FillQuestion, NeedScope } from "./NeedScopeDialog";
 
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
@@ -39,7 +39,7 @@ type Put = { roles: readonly EntryRole[]; userId: string; name: string; move?: M
  *
  * `ask` asks which visits (`NeedScopeDialog`, given `dialog`) and answers the
  * roles for every visit (none: this visit alone), or null when it was
- * cancelled. It doesn't ask for a typed name, a group's own role, or an event
+ * cancelled. It doesn't ask for a saved person, a group's own role, or an event
  * not on a series: those are this visit alone. A role another member has on
  * every visit is too, and the question says who.
  *
@@ -83,7 +83,7 @@ export function useFillScope({
   };
   const ask = async (
     roles: readonly EntryRole[],
-    person: Filler,
+    person: AssignPick | { name: string },
     name: string,
   ): Promise<readonly EntryRole[] | null> => {
     const { seriesId, seriesDetached } = entry;

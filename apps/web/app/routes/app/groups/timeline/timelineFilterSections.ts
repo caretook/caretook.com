@@ -29,7 +29,7 @@ import {
 // The timeline's filter sheet as the shared model's sections (`ui/filters`),
 // from the group's data: Kind (vital types under Vitals, symptom types under
 // Symptoms), When (presets, care periods, custom dates), Logged by, Involved
-// (members, then typed names) and Tag (while the group has tags). Option ids are the URL's
+// (members, saved people, then typed names) and Tag (while the group has tags). Option ids are the URL's
 // (`lib/timeline/timelineFilterSet`). A choice that is on keeps its chip even
 // when the data no longer offers it. A person, tag or type with no entries
 // under the other sections' choices goes once `available` says so
@@ -46,6 +46,8 @@ export type TimelineSectionData = {
   /** The group's care periods, newest first. */
   periods: readonly PeriodChoice[];
   members: readonly FilterMember[];
+  /** The saved people without an account on the group's entries (`useGroupEntryContacts`). */
+  contacts: readonly { id: string; name: string; type: string }[];
   /** The typed names on the group's entries (`useGroupTypedNames`). */
   names: readonly string[];
   /** The group's tags, A to Z (a tag's color marks its chip). */
@@ -139,7 +141,12 @@ export function timelineFilterSections(
   const members = [...data.members].sort(byName(words.locale));
   const involved = withChosen(
     [
-      ...members.map((m) => memberOption(m, involvedChoiceId({ userId: m.userId }), former)),
+      ...members.map((m) => memberOption(m, involvedChoiceId({ personId: m.userId }), former)),
+      ...data.contacts.map(({ id, name }) => ({
+        id: involvedChoiceId({ personId: id }),
+        label: name,
+        person: { id, name },
+      })),
       ...data.names.map((name) => ({
         id: nameChoiceId(name),
         label: name,

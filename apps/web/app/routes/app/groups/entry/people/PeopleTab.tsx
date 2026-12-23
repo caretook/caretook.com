@@ -1,22 +1,32 @@
+import type { EntryPerson } from "@caretook/data/domain";
 import type { EntryOfPeople, useEntryPeople } from "~/components/members/people/useEntryPeople";
 import type { Someone } from "./peopleList";
 
+import { isHolding } from "@caretook/data/domain";
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { MemberAvatar } from "~/components/members";
+import { ContactIcon } from "~/components/members/people/ContactMark";
 import { isLost } from "~/components/members/people/isLost";
 import { Button, List, ListRow } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { roleText } from "~/lib/timeline/entryMembersText";
-import { personKey, personRows } from "./peopleList";
+import { personRows } from "./peopleList";
 import { PeopleSearch } from "./PeopleSearch";
 import { RemovalNotes, RemoveButton, RowText, SearchPlace } from "./sheetRows";
 import { useSheetRemovals } from "./useSheetRemovals";
 
+/** Someone listed, as their step takes them; null for a blanked name. */
+const someoneOf = (person: EntryPerson, name: string): Someone | null => {
+  if ("userId" in person) return { userId: person.userId };
+  if (person.type === "contact") return { contactId: person.contactId, name };
+  return person.type === "name" ? { name: person.name } : null;
+};
+
 /**
  * The caretakers on an entry, as the People sheet lists them: one row per
  * person with everything they do. Each row's × takes them off
- * (`useSheetRemovals`), and Role, on a member or a typed name, opens what they
+ * (`useSheetRemovals`), and Role, on anyone who can hold one, opens what they
  * do (`onRoles`). Above the list is the search, whose place takes focus once
  * nobody is left (its list closed until typing or ArrowDown); picking someone
  * there opens the same.
@@ -44,16 +54,10 @@ export function PeopleTab({
     onUndoRefused,
   });
 
-  /** Someone picked in the search: a name already there as it's written there. */
-  const pick = (who: Someone) => {
-    const there = people.find(({ key }) => key === personKey(who))?.person;
-    onRoles(there?.type === "name" ? { name: there.name } : who);
-  };
-
   return (
     <div ref={region} className="space-y-3" data-people-tab="">
       <SearchPlace label={t("sheet.list.title")}>
-        <PeopleSearch people={entryPeople} onPerson={pick} />
+        <PeopleSearch people={entryPeople} onPerson={onRoles} />
       </SearchPlace>
       {people.length > 0 && (
         <List label={t("sheet.list.label")}>
@@ -61,6 +65,7 @@ export function PeopleTab({
             const name = nameOf(person);
             const userId = "userId" in person ? person.userId : null;
             const member = members.find((m) => m.user_id === userId);
+            const someone = someoneOf(person, name);
             return (
               <ListRow
                 key={key}
@@ -68,16 +73,12 @@ export function PeopleTab({
                 trailing={
                   person.linkIds.length > 0 && (
                     <>
-                      {person.type !== "someone" && !isLost(person) && (
+                      {someone && !isLost(person) && (
                         <Button
                           variant="ghost"
                           size="sm"
                           aria-label={t("sheet.roles.buttonLabel", { name })}
-                          onClick={() =>
-                            onRoles(
-                              person.type === "name" ? { name: person.name } : { userId: person.userId },
-                            )
-                          }
+                          onClick={() => onRoles(someone)}
                           data-person-role=""
                         >
                           {t("sheet.roles.button")}
@@ -89,10 +90,16 @@ export function PeopleTab({
                 }
               >
                 <RowText
-                  icon={<MemberAvatar userId={userId} name={member?.name ?? name} image={member?.image} />}
+                  icon={
+                    person.type === "contact" ? (
+                      <ContactIcon contact={person.contact} className="size-7" />
+                    ) : (
+                      <MemberAvatar userId={userId} name={member?.name ?? name} image={member?.image} />
+                    )
+                  }
                   name={name}
                   detail={theirs.map((role) => roleText(role, roleNames, words)).join(" · ")}
-                  muted={person.type === "former" || person.type === "someone"}
+                  muted={!isHolding(person)}
                 />
               </ListRow>
             );

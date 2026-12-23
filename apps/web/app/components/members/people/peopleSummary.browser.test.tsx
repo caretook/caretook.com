@@ -41,7 +41,7 @@ const MINE = entryMemberId(VISIT.id, "driver", TEST_USER.id);
 const ME = entryMember(VISIT.id, "driver", { userId: TEST_USER.id }, { claimed: 1 });
 const MARK_DRIVER = entryMember(VISIT.id, "driver", { userId: MARK.id });
 
-const { roles, need, remove, claim, person, add } = words.text;
+const { roles, need, remove, claim, person, assign } = words.text;
 const fill = (text: string, values: Record<string, string>) =>
   text.replace(/\{\{(\w+)\}\}/g, (_, key: string) => values[key] ?? "");
 const YOU = fill(person.you, { name: TEST_USER.name });
@@ -202,7 +202,7 @@ describe("a writer filling a need", () => {
       fixtures: [MEMBERS, VISIT, NEEDS_DRIVER, MARK_DRIVER] as never,
     });
     await userEvent.click(await found(() => REGION()?.querySelector<HTMLElement>("[data-fill-need]")));
-    await userEvent.click(page.getByRole("option", { name: "Mark Delgado", exact: true }));
+    await userEvent.click(page.getByRole("option", { name: /^Mark Delgado/ }));
     const filled = await found(() => document.querySelector("[data-need-filled=driver]"));
     expect(filled.querySelector("[data-toast-action]")).toBeNull();
     expect(await rowsOf(device)).toEqual([{ id: MARK_DRIVER.row.id, claimed: 0 }]);
@@ -250,7 +250,7 @@ describe("which visits, when a writer fills a need", () => {
     await userEvent.click(await found(() => REGION()?.querySelector<HTMLElement>("[data-fill-need]")));
     return device;
   };
-  const pickMark = () => userEvent.click(page.getByRole("option", { name: "Mark Delgado", exact: true }));
+  const pickMark = () => userEvent.click(page.getByRole("option", { name: /^Mark Delgado/ }));
   const onIt = (device: Device) =>
     device.query<{ role: string; user_id: string | null; name: string | null }>(
       "SELECT role, user_id, name FROM timeline_entry_member",
@@ -264,13 +264,13 @@ describe("which visits, when a writer fills a need", () => {
   });
 
   // The question waits for its answer before any write: a row there means it wasn't asked.
-  test("a typed name: not asked", async () => {
+  test("a new person: not asked", async () => {
     const device = await openFill("driver");
     await userEvent.keyboard("Ivo Marsh");
     await userEvent.click(
-      page.getByRole("option", { name: fill(add.typed, { name: "Ivo Marsh" }), exact: true }),
+      page.getByRole("option", { name: fill(assign.add, { name: "Ivo Marsh" }), exact: true }),
     );
-    await expect.poll(() => onIt(device)).toEqual([{ role: "driver", user_id: null, name: "Ivo Marsh" }]);
+    await expect.poll(() => onIt(device)).toEqual([{ role: "driver", user_id: null, name: null }]);
     expect(SCOPE()).toBeNull();
   });
 

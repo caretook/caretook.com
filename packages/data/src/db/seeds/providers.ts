@@ -200,6 +200,14 @@ export const SEED_GROUPS: SeedGroup[] = [
   },
 ];
 
+/** A seeded provider's id, by its key in its group. */
+export const providerIdIn = (groupId: string, key: string) => {
+  const group = SEED_GROUPS.find((g) => g.groupId === groupId);
+  const index = group?.providers.findIndex((p) => p.key === key) ?? -1;
+  if (!group || index < 0) throw new Error(`No seeded provider: ${key}`);
+  return group.providerId(index);
+};
+
 /** A seed provider's columns, as `providerContentZSchema` would accept them. */
 export const seedProviderContent = (provider: SeedProvider, practiceId: string | null) => ({
   type: provider.type,

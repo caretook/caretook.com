@@ -43,7 +43,7 @@ function Panel({ entry, ensureStored, onUndoRefused }: RolesNeededProps) {
   const t = useText(entryMembersText);
   const needs = useRolesNeeded(entry, ensureStored, onUndoRefused);
   const { roleWord } = needs;
-  const { region, members, meId, nameOf, nameOfMember, confirming } = needs;
+  const { region, members, nameOf, confirming } = needs;
   const [picking, setPicking] = useState<EntryRole | null>(null);
   // Unmarked meanwhile (on another device): marked again, it isn't open.
   if (picking && !needs.roles.some(({ role, needed }) => role === picking && needed)) setPicking(null);
@@ -129,9 +129,7 @@ function Panel({ entry, ensureStored, onUndoRefused }: RolesNeededProps) {
                     <PersonPicker
                       roleName={roleName}
                       members={members}
-                      meId={meId}
                       there={people}
-                      nameOfMember={nameOfMember}
                       onPick={(person) => {
                         refocus.current = role;
                         setPicking(null);

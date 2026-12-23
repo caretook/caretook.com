@@ -698,9 +698,9 @@ export const recordTags = sqliteTable(
 );
 
 /**
- * Who an entry was with, and as what: a member (`user_id`) or a typed name,
- * never both. A member's id comes from the entry, role and user
- * (`entryMemberId`), a typed name's is random; removing someone deletes the
+ * Who an entry was with, and as what: a member (`user_id`), a saved person
+ * (`contact_id`) or a typed name, one of them. A member's or saved person's id
+ * is derived (`entryPersonId`), a typed name's is random; removing someone deletes the
  * row. A deleted entry's typed names are ''. Readers join live entries.
  */
 export const timelineEntryMembers = sqliteTable(
@@ -718,6 +718,7 @@ export const timelineEntryMembers = sqliteTable(
     updatedBy: text("updated_by"),
     // 1: the member took the role themselves.
     claimed: integer("claimed"),
+    contactId: text("contact_id"),
   },
   (t) => [index("timeline_entry_member_entry").on(t.entryId)],
 );

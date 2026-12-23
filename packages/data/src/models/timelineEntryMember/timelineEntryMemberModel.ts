@@ -21,7 +21,7 @@ type CreateArgs = Parameters<typeof base.create>[0];
 
 /**
  * Put a person on an entry: a member only as a `HeldMember` (their membership
- * held in `tx` and there when read), or null for a typed name.
+ * held in `tx` and there when read), or null for a saved person or a typed name.
  */
 export const create = (
   args: Omit<CreateArgs, "data"> & {
@@ -140,7 +140,7 @@ export const lockRow = async (id: string, tx: Tx) => {
 };
 
 /**
- * Record who filled a member's row (`createdBy`) and who filled it too
+ * Record who filled a member's or saved person's row (`createdBy`) and who filled it too
  * (`updatedBy`: the creator when nobody else did, the system user when several
  * others did): a later fill of the same member, and an Undo of one. A row
  * several others filled stays on through every Undo, until a writer takes it
@@ -160,8 +160,8 @@ export const setFillers = async (id: string, fillers: { createdBy: string; updat
 /**
  * Take off a deleted dose, as it is logged again, what was the deleted one's
  * alone: the names its delete blanked (nobody can put them back once the dose
- * is the uploader's), and the members recorded as having given it (it is the
- * uploader's, unless they name someone). Members in its other roles stay. No
+ * is the uploader's), and the members and saved people recorded as having given it (it is
+ * the uploader's, unless they name someone). Those in its other roles stay. No
  * permission scope: the caller has checked the actor may log the dose (an Easy
  * helper, too, who changes no one's people).
  */
@@ -171,7 +171,12 @@ export const removeForRelog = async (entryId: string, tx: Tx) => {
     () =>
       tx
         .delete(t)
-        .where(and(eq(t.entryId, entryId), or(eq(t.name, ""), and(eq(t.role, "gave"), isNotNull(t.userId)))))
+        .where(
+          and(
+            eq(t.entryId, entryId),
+            or(eq(t.name, ""), and(eq(t.role, "gave"), or(isNotNull(t.userId), isNotNull(t.contactId)))),
+          ),
+        )
         .returning({ id: t.id }),
     "timelineEntryMemberModel:removeForRelog",
   );

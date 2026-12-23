@@ -6,7 +6,7 @@ import {
   conditionManagerId,
   doseSlotId,
   entryEventId,
-  entryMemberId,
+  entryPersonId,
   entryNeedId,
   entryProviderId,
   entryTodoId,
@@ -378,12 +378,20 @@ export const DEMO_COPY_REGISTRY: Readonly<Record<string, CopyRule>> = {
   timeline_entry_member: {
     how: "derive",
     dates: moved(),
-    derivation: "entryMemberId(entry, role, member); a name without a member: fresh",
+    derivation: "entryPersonId(entry, role, member or saved person); a typed name: fresh",
     candidates: (row) => {
       const entry = text(row, "entry_id");
       const role = text(row, "role");
       const user = text(row, "user_id");
-      return entry && role && user ? [(at) => entryMemberId(at(entry), at(role) as never, at(user))] : [];
+      const contact = text(row, "contact_id");
+      if (!entry || !role || (!user && !contact)) return [];
+      return [
+        (at) =>
+          entryPersonId(at(entry), at(role) as never, {
+            userId: user && at(user),
+            contactId: contact && at(contact),
+          })!,
+      ];
     },
   },
   timeline_entry_need: {

@@ -48,7 +48,7 @@ const SITTER = groupRole("Night sitter");
 const AS_INTERPRETER = customRole(INTERPRETER.id);
 const AS_SITTER = customRole(SITTER.id);
 
-const { roles, person, add, need, remove, sheet } = words.text;
+const { roles, person, add, assign, need, remove, sheet } = words.text;
 const fill = (text: string, values: Record<string, string>) =>
   text.replace(/\{\{(\w+)\}\}/g, (_, key: string) => values[key] ?? "");
 
@@ -105,7 +105,8 @@ const openPicker = async (role: EntryRole) => {
   await userEvent.click(await found(FILL(role)));
   await waitUntil(() => !!INPUT(role)() && document.activeElement === INPUT(role)(), "the picker, focused");
 };
-const option = (name: string) => page.getByRole("option", { name, exact: true });
+/** A choice by its name, whatever is said of them after it. */
+const option = (name: string) => page.getByRole("option", { name: new RegExp(`^${name}`) });
 const undo = async (name: string) => {
   const toast = page.getByRole("alertdialog", { name: fill(remove.removed, { name }) });
   await userEvent.click(toast.getByRole("button", { name: "Undo" }));
@@ -190,7 +191,7 @@ describe("filling it", () => {
     expect(await standing()).toEqual([]);
   });
 
-  test("with a member and with a typed name: the chip shows, and focus goes to its ×", async () => {
+  test("with a member and with a new person: the chip shows, and focus goes to its ×", async () => {
     const device = await open(NEEDS_DRIVER, entryNeed(VISIT.id, "phoneSupport"));
     await openPicker("driver");
     await userEvent.click(option("Rosa Delgado"));
@@ -201,14 +202,14 @@ describe("filling it", () => {
     await focusedOn(REMOVE("driver", "Rosa Delgado"));
     await openPicker("phoneSupport");
     await userEvent.keyboard("Ivo Marsh");
-    await userEvent.click(option(fill(add.typed, { name: "Ivo Marsh" })));
+    await userEvent.click(option(fill(assign.add, { name: "Ivo Marsh" })));
     await shows(["driver", ["Rosa Delgado"], false], ["phoneSupport", ["Ivo Marsh"], false]);
     const written = await people(device);
     expect(written).toHaveLength(2);
     expect(written).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ role: "driver", user_id: ROSA.id }),
-        expect.objectContaining({ role: "phoneSupport", user_id: null, name: "Ivo Marsh" }),
+        expect.objectContaining({ role: "phoneSupport", user_id: null, name: null }),
       ]),
     );
     await focusedOn(REMOVE("phoneSupport", "Ivo Marsh"));

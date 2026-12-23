@@ -219,6 +219,7 @@ const DOMAIN_EXPORTS = [
   "isDueFeedMedication",
   "isEmptySearch",
   "isFutureKind",
+  "isHolding",
   "isImageMime",
   "isOwnTodoClaim",
   "isPastVisit",

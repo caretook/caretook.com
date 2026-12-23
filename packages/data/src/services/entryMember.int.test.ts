@@ -32,6 +32,8 @@ import {
 
 const t = timelineEntryMemberSchema;
 const codeOf = (res: unknown) => (isError(res) ? res.code : "ok");
+/** A row as the reads take it, where no saved person is in it. */
+const noContact = <T extends object>(row: T) => ({ ...row, contact: null });
 const UNAUTHORIZED = "permissions:unauthorized";
 
 const setup = async () => {
@@ -261,7 +263,7 @@ describe("replays and repeats", () => {
       ok(await w.link(w.u.caretaker, { entryId: entry.id, role: "with", name: "Aunt May" }));
     const rows = await w.rowsOf(entry.id);
     expect(rows).toHaveLength(2);
-    expect(peopleOf(entry, rows)).toEqual([
+    expect(peopleOf(entry, rows.map(noContact))).toEqual([
       { role: "going", people: [{ type: "name", name: "Aunt May", linkIds: rows.map((r) => r.id) }] },
     ]);
   });
@@ -386,7 +388,7 @@ describe("someone who left", () => {
     const userId = w.u.admin.user.id;
     const input = { entryId: dose.id, role: "gave", userId } as const;
     const row = ok(await w.link(w.u.caretaker, input))!;
-    const gave = async () => peopleOf(dose, await w.rowsOf(dose.id), await w.memberIds());
+    const gave = async () => peopleOf(dose, (await w.rowsOf(dose.id)).map(noContact), await w.memberIds());
     const reads = (type: string) => [{ role: "gave", people: [{ type, userId, linkIds: [row.id] }] }];
     expect(await gave()).toEqual(reads("member"));
 
@@ -409,7 +411,7 @@ describe("someone who left", () => {
     const row = ok(await w.link(w.u.caretaker, { entryId: dose.id, role: "gave", userId }))!;
     ok(await accountDeletionService.remove(w.u.admin.ctx, { confirmEmail: w.u.admin.user.email }));
     expect(await w.rowsOf(dose.id)).toEqual([row]);
-    expect(peopleOf(dose, [row], await w.memberIds())).toEqual([
+    expect(peopleOf(dose, [noContact(row)], await w.memberIds())).toEqual([
       { role: "gave", people: [{ type: "former", userId, linkIds: [row.id] }] },
     ]);
   });

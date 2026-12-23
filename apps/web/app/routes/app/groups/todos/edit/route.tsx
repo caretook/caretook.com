@@ -46,6 +46,14 @@ const SUBTASK_DUE = "subtaskDue:";
  */
 const SAVED_PERSON = "savedPerson:";
 
+/**
+ * Who the edit gave the todo to, as a field of its Undo, its key the time it was saved: of the
+ * edits joined in one action the last to assign anyone says who the Undo may take it from.
+ */
+const GAVE_TO = "gaveTo:";
+/** Given to a member or by a typed name, which the Undo takes back whatever came since. */
+const NOT_SAVED = "notSaved";
+
 const dueFields = (dues: readonly TodoDue[], due: (d: TodoDue) => Omit<TodoDue, "id">) =>
   Object.fromEntries(dues.map((d) => [`${SUBTASK_DUE}${d.id}`, due(d)]));
 
@@ -103,6 +111,8 @@ export async function clientAction({
   const clamped = result.clamped ?? [];
   const saved = savedRow ? toTodo(savedRow) : null;
   const { addEntryIds: _add, removeEntryIds: _remove, entryIds: _entries, ...fields } = input;
+  const gave = person?.id ?? fields.contactId ?? fields.assigneeId ?? fields.assigneeName;
+  const gaveTo = `${GAVE_TO}${Date.now()}`;
   recordEdit<Record<string, unknown>>({
     groupId: group.id,
     name: saved?.title || input.title,
@@ -110,19 +120,23 @@ export async function clientAction({
     before: {
       ...before,
       ...(person && { [`${SAVED_PERSON}${person.id}`]: person.name }),
+      ...(gave && { [gaveTo]: person?.id ?? fields.contactId ?? NOT_SAVED }),
       entryIds: [...linkedBefore].sort(),
       ...dueFields(clamped, ({ dueOn, dueTime }) => ({ dueOn, dueTime })),
     },
     after: {
       ...fields,
       ...(person && { contactId: person.id, [`${SAVED_PERSON}${person.id}`]: null }),
+      ...(gave && { [gaveTo]: null }),
       entryIds: [...(await linkedLiveEntries(db, id))].sort(),
       ...dueFields(clamped, () => ({ dueOn: saved?.dueOn ?? null, dueTime: saved?.dueTime ?? null })),
     },
     write: async (changed) => {
       const { entryIds, ...rest } = changed as { entryIds?: string[] } & Record<string, unknown>;
       const prior = Object.fromEntries(
-        Object.entries(rest).filter(([key]) => !key.startsWith(SUBTASK_DUE) && !key.startsWith(SAVED_PERSON)),
+        Object.entries(rest).filter(
+          ([key]) => ![SUBTASK_DUE, SAVED_PERSON, GAVE_TO].some((prefix) => key.startsWith(prefix)),
+        ),
       );
       const people = Object.entries(rest)
         .filter(([key]) => key.startsWith(SAVED_PERSON))
@@ -130,11 +144,17 @@ export async function clientAction({
       const dues = Object.entries(rest)
         .filter(([key]) => key.startsWith(SUBTASK_DUE))
         .map(([key, due]) => ({ id: key.slice(SUBTASK_DUE.length), ...(due as Omit<TodoDue, "id">) }));
+      const [, whileContactId] =
+        Object.entries(rest)
+          .filter(([key]) => key.startsWith(GAVE_TO))
+          .sort(([a], [b]) => Number(b.slice(GAVE_TO.length)) - Number(a.slice(GAVE_TO.length)))[0] ?? [];
       const now = entryIds ? await linkedLiveEntries(db, id) : [];
       const todo = await updateTodo(db, id, {
         ...prior,
         // Theirs still: given to someone else since the last of these edits, it stays so.
-        ...(people.length && saved?.contactId ? { whileContactId: saved.contactId } : {}),
+        ...(people.length && whileContactId && whileContactId !== NOT_SAVED
+          ? { whileContactId: whileContactId as string }
+          : {}),
         ...(entryIds && {
           addEntryIds: entryIds.filter((entryId) => !now.includes(entryId)),
           removeEntryIds: now.filter((entryId) => !entryIds.includes(entryId)),

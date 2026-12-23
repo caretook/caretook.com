@@ -1,13 +1,14 @@
 import type { EntryPeopleRead, EntryRole, OpenNeed } from "@caretook/data/domain";
 import type { ActionResult } from "~/lib/core/api";
 import type { SyncDb } from "~/lib/sync";
-import type { Filler } from "./fillRole";
+import type { AssignPick } from "~/lib/care-groups/assignOptions";
 
 import { customRoleId, toEntryRole } from "@caretook/data/domain";
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { ENTRY_MEMBER_ROLES } from "@caretook/data/schema";
 import { useState } from "react";
 import { toast } from "~/components/ui";
+import { useGroupIfAny } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { getSync } from "~/lib/sync";
 import { claimRole, releaseRole } from "~/lib/timeline/entryClaims.sync";
@@ -67,6 +68,7 @@ export function useClaims({
   ensureStored?: () => Promise<boolean>;
 }) {
   const t = useText(entryMembersText);
+  const groupId = useGroupIfAny()?.id ?? "";
   const [acted, setActed] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -164,8 +166,9 @@ export function useClaims({
     return move(`+${role}`, claimed, () => attempt(run));
   };
   /** Put `person` (named `name`) in the open role read as `role`, with Undo. */
-  const fill = (role: EntryRole, person: Filler, name: string) => {
+  const fill = (role: EntryRole, person: AssignPick, name: string) => {
     return fillWithUndo({
+      groupId,
       entryId,
       role,
       person,
@@ -185,6 +188,6 @@ export function useClaims({
     claim: (need: OpenNeed) => void claim(need),
     release: (role: EntryRole) => void release(role),
     fillMove,
-    fill: (role: EntryRole, person: Filler, name: string) => void fill(role, person, name),
+    fill: (role: EntryRole, person: AssignPick, name: string) => void fill(role, person, name),
   };
 }

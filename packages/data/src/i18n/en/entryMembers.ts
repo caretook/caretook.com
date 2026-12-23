@@ -46,10 +46,6 @@ export const entryMembers = defineNamespace("entryMembers", {
     label: "Add a person",
     roles: "Add as",
     find: "Find a person: {{role}}",
-    placeholder: "Search members or type a name",
-    noMatch: "No members match",
-    none: "No members to add: type a name",
-    typed: "Add “{{name}}” (not in this group)",
     notSaved: "Couldn't save this entry, so no one was added.",
     // A member mentioned in the text, added to the entry: what a failed write says.
     failed: "Couldn't add them. Try again.",
@@ -158,7 +154,7 @@ export const entryMembers = defineNamespace("entryMembers", {
     },
     // The box above the list.
     search: {
-      label: "Add a member or name",
+      label: "Add someone",
       newProvider: "New provider",
       addProvider: "Add “{{name}}” as a provider",
       noMatch: "No one matches",

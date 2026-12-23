@@ -184,9 +184,13 @@ describe("the assignee changed in the sheet", () => {
       .poll(() => state(device))
       .toEqual({ title: "Call the pharmacy", contact_id: null, people: ["Bob Kowalski"] });
 
+    // Given to Bob since, and only its title edited after that: still Bob's.
     await reopen();
     await addDee();
     await updateTodo(device.db, ID, { contactId: BOB.id });
+    await reopen();
+    await retitle();
+    await save();
     await userEvent.click(page.getByRole("button", { name: "Undo" }));
     await expect
       .poll(() => state(device))

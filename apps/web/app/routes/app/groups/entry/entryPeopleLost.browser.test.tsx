@@ -134,7 +134,7 @@ describe("the inline control, open as the role changes", () => {
     await openPicker();
     expect(PICKER()?.value).toBe("");
     await userEvent.keyboard("ros");
-    await userEvent.click(page.getByRole("option", { name: "Rosa Delgado", exact: true }));
+    await userEvent.click(page.getByRole("option", { name: /^Rosa Delgado/ }));
     await expect.poll(people).toContain("assisted");
     await expect.poll(() => focused(ADD)).toBe(true);
 

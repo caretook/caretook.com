@@ -1,25 +1,41 @@
 import type { EntryMemberLinkInput, TimelineEntry, TimelineEntryMember, Tx } from "../db";
 import type { CustomRole } from "../domain";
+import type { LinkWithContact } from "./entryContacts";
 import type { ServiceContext } from "./types";
 
 import { randomUUID } from "node:crypto";
 import { SYSTEM_USER, isWriterRole } from "../constants";
 import { withTransaction } from "../db";
-import { ENTRY_MEMBER_LIMITS, entryMemberId, entryMemberLinkZSchema } from "../db/schema";
-import { openRoles, peopleOf, readRole } from "../domain";
+import {
+  ENTRY_MEMBER_LIMITS,
+  entryMemberId,
+  entryMemberLinkZSchema,
+  entryPersonId,
+  isPersonType,
+} from "../db/schema";
+import { isHolding, openRoles, peopleOf, readRole } from "../domain";
 import { isError, newError } from "../errors";
-import { careGroupMemberModel, timelineEntryMemberModel, timelineEntryModel, userModel } from "../models";
+import {
+  careGroupMemberModel,
+  providerModel,
+  timelineEntryMemberModel,
+  timelineEntryModel,
+  userModel,
+} from "../models";
 import { rejectError } from "../permissions";
+import { withContacts } from "./entryContacts";
 import * as entryNeedService from "./entryNeedService";
 import { fitsEntry, storedRole } from "./entryRole";
 import { invalid } from "./invalid";
 
-// The people on an entry: a member or a typed name, in a role. Write through
-// here: this is where the entry (live, in the link's group), the role (it fits
-// the entry) and the person (a current member) are checked.
+// The people on an entry: a member, a saved person without an account or a
+// typed name, in a role. Write through here: this is where the entry (live, in
+// the link's group), the role (it fits the entry) and the person (a current
+// member, or a live saved person of the group, never a place) are checked.
 //
-// A member's row id is derived (`entryMemberId`), so naming them is idempotent
-// everywhere. A row stays as it is when its member leaves.
+// A member's or saved person's row id is derived (`entryPersonId`), so naming
+// them is idempotent everywhere. A row stays as it is when its member leaves
+// or its saved person is deleted.
 
 export const schemaName = timelineEntryMemberModel.schemaName;
 
@@ -52,7 +68,7 @@ export const listForEntry = (ctx: ServiceContext, entryId: string) =>
   });
 
 /**
- * A writer's fill of a member already in the role (two devices filled them
+ * A writer's fill of a member or saved person already in the role (two devices filled them
  * offline; this upload came second): the row, now naming the actor as having
  * filled it too (`updatedBy`), so an Undo of the first fill leaves it
  * (`undoFill`). A replay of the first, or anyone else's, changes nothing.
@@ -74,6 +90,22 @@ const fillAgain = async (ctx: ServiceContext, tx: Tx, row: TimelineEntryMember) 
     tx,
   );
   return isError(set) ? set : (set ?? row);
+};
+
+/**
+ * Whether `contactId` is a live saved person of the group: a person, never a
+ * place. A `copied` row's may have been made a place since: they stay.
+ */
+const isLiveContact = async (
+  ctx: ServiceContext,
+  tx: Tx,
+  groupId: string,
+  contactId: string,
+  { copied }: { copied: boolean },
+) => {
+  const contact = await providerModel.getById(contactId, { ...ctx, tx });
+  if (isError(contact)) return contact;
+  return contact?.groupId === groupId.toLowerCase() && (copied || isPersonType(contact.type));
 };
 
 /** A link that writes nothing (null): no create checks the actor is a writer, so it's checked here. */
@@ -101,26 +133,29 @@ const roleState = async (
   const memberIds = new Set(members.data.map((member) => member.userId));
   const needs = await entryNeedService.listForEntry({ ...ctx, tx }, entry.id);
   if (isError(needs)) return needs;
-  const links = await listForEntry({ ...ctx, tx }, entry.id);
+  const rows = await listForEntry({ ...ctx, tx }, entry.id);
+  if (isError(rows)) return rows;
+  const links = await withContacts(tx, rows.data);
   if (isError(links)) return links;
   return {
     isNeeded: needs.data.some((need) => need.role === role),
-    isOpen: openRoles(entry, needs.data, links.data, memberIds).some((one) => one === role),
-    links: links.data,
+    isOpen: openRoles(entry, needs.data, links, memberIds).some((one) => one === role),
+    links,
     memberIds,
   };
 };
 
 /**
  * Put someone on an entry. Writers only. The entry must be live and in
- * `groupId`, the role one that fits it (a group's own, one of its group's), and a member currently in the group.
+ * `groupId`, the role one that fits it (a group's own, one of its group's), and a member currently in the group
+ * or a live saved person of it.
  * A group's own role made offline under a name it was renamed onto is stored
- * as that role (`storedRole`), a member's row under that role's id.
+ * as that role (`storedRole`), a derived row id under that role's.
  * A row already there (a replay) is returned as it is, before the role and
  * the membership are checked: either may have changed since it was written.
  *
  * `copied` (the upload's `ENTRY_MEMBER_COPY_METADATA`) is a reschedule's copy:
- * one naming a member who left since passes every other check, then writes
+ * one naming a member who left, or a saved person deleted, since passes every other check, then writes
  * nothing (null). The input's `claimed` keeps a claim a claim on the copy.
  *
  * `fill` (the upload's `ENTRY_MEMBER_FILL_METADATA`) puts them in a role the
@@ -138,6 +173,7 @@ export const link = (
     if (!parsed.success) return invalid("entryMemberService:invalid", parsed.error);
     const { groupId, entryId } = parsed.data;
     const userId = parsed.data.userId?.toLowerCase() ?? null;
+    const contactId = parsed.data.contactId?.toLowerCase() ?? null;
     const name = parsed.data.name ?? null;
 
     const seen = await visibleEntry(ctx, tx, entryId);
@@ -157,7 +193,8 @@ export const link = (
     if (entry.groupId !== groupId) return immutable();
     const role = await storedRole({ ...ctx, tx }, groupId, parsed.data.role);
     if (isError(role)) return role;
-    const id = userId ? entryMemberId(entryId, role, userId) : (parsed.data.id ?? randomUUID());
+    const derived = entryPersonId(entryId, role, { userId, contactId });
+    const id = derived ?? parsed.data.id ?? randomUUID();
 
     // A typed name's id is the device's own: never hand back a row it can't see, or another's.
     // Locked, so an Undo of the fill already there (`undoFill`) decides before or after this.
@@ -168,15 +205,20 @@ export const link = (
       if (isError(visible)) return visible;
       if (!visible) return rejectError(ctx.authUser);
       const same =
-        visible.entryId === entry.id && visible.role === role && (visible.userId ?? null) === userId;
+        visible.entryId === entry.id &&
+        visible.role === role &&
+        visible.userId === userId &&
+        visible.contactId === contactId;
       if (!same) return immutable();
-      return userId ? fillAgain(ctx, tx, visible) : visible;
+      return derived ? fillAgain(ctx, tx, visible) : visible;
     }
 
     const fits = await fitsEntry({ ...ctx, tx }, entry, role);
     if (isError(fits)) return fits;
     if (!fits) return newError({ code: "entryMemberService:wrongRole" });
-    if (userId && !held)
+    const isContact = contactId ? await isLiveContact(ctx, tx, groupId, contactId, { copied }) : null;
+    if (isError(isContact)) return isContact;
+    if ((userId && !held) || isContact === false)
       return copied ? writeNothing(ctx, tx, groupId) : newError({ code: "entryMemberService:notMember" });
     if (fill) {
       const state = await roleState(ctx, tx, entry, role);
@@ -186,7 +228,16 @@ export const link = (
     return timelineEntryMemberModel.create({
       ...ctx,
       tx,
-      data: { id, groupId, entryId, role, userId: held, name, claimed: parsed.data.claimed ?? false },
+      data: {
+        id,
+        groupId,
+        entryId,
+        role,
+        userId: held,
+        contactId,
+        name,
+        claimed: parsed.data.claimed ?? false,
+      },
     });
   }, ctx);
 
@@ -199,15 +250,16 @@ const taken = async (
   tx: Tx,
   entry: Parameters<typeof peopleOf>[0],
   role: EntryMemberLinkInput["role"],
-  links: readonly TimelineEntryMember[],
+  links: readonly LinkWithContact[],
   memberIds: ReadonlySet<string>,
 ) => {
   const read = readRole(entry.kind, role);
   const people = peopleOf(entry, links, memberIds)
     .filter((one) => readRole(entry.kind, one.role) === read)
     .flatMap((one) => one.people);
-  const holder = people.find(({ type }) => type === "member" || type === "name");
+  const holder = people.find(isHolding);
   let name = holder?.type === "name" ? holder.name : null;
+  if (holder?.type === "contact") name = holder.contact?.name ?? null;
   if (holder?.type === "member") {
     const user = await userModel.getById(holder.userId, { ...ctx, tx });
     if (isError(user)) return user;
@@ -273,10 +325,10 @@ export const claim = (
   }, ctx);
 
 /**
- * The member a device put on an entry offline from its role's rename, stored
+ * The member or saved person a device put on an entry offline from its role's rename, stored
  * under the role's own id (`link`, `claim`), found by the id the device gave
  * it: a row the actor can see, on the entry, in the renamed role and naming
- * the member that id derives from. Null when there's none. A typed name's id
+ * the person that id derives from. Null when there's none. A typed name's id
  * is the device's own, so it's never looked for here.
  */
 const storedUnder = async (ctx: ServiceContext, tx: Tx, id: string) => {
@@ -290,9 +342,7 @@ const storedUnder = async (ctx: ServiceContext, tx: Tx, id: string) => {
   if (isError(rows)) return rows;
   const wanted = id.toLowerCase();
   const offline = (row: TimelineEntryMember) => renamed.get(row.role as CustomRole) ?? row.role;
-  const found = rows.data.find(
-    (row) => row.userId !== null && entryMemberId(row.entryId, offline(row), row.userId) === wanted,
-  );
+  const found = rows.data.find((row) => entryPersonId(row.entryId, offline(row), row) === wanted);
   return found?.id ?? null;
 };
 
@@ -318,7 +368,7 @@ const remove = async (ctx: ServiceContext, tx: Tx, id: string) => {
  * Take someone off an entry (a hard delete). Writers anyone; any other member
  * only themselves, off a role they claimed. Removing a row that's already gone
  * is fine (a replay); one the actor can see but not remove is refused. An id
- * no row has may be a device's for a member it put on offline from their
+ * no row has may be a device's for someone it put on offline from their
  * role's rename: the row stored for it (`storedUnder`) is the one removed.
  */
 const unlinkIn = async (ctx: ServiceContext, tx: Tx, id: string) => {
@@ -333,7 +383,7 @@ export const unlink = (ctx: ServiceContext, id: string) =>
   withTransaction((tx) => unlinkIn(ctx, tx, id), ctx);
 
 /**
- * Undo of filling a role with a member (the upload's
+ * Undo of filling a role with a member or saved person (the upload's
  * `ENTRY_MEMBER_UNDO_FILL_METADATA`): takes back only the actor's own fill.
  * A row another writer filled too (`fillAgain`) stays, as theirs; one another
  * filled first stays as it is, the actor no longer named as filling it too.
@@ -355,7 +405,12 @@ export const undoFill = (ctx: ServiceContext, id: string) =>
       row = stored ? await timelineEntryMemberModel.lockRow(stored, tx) : null;
       if (isError(row)) return row;
     }
-    if (!actor || !row?.userId || (row.createdBy === actor && row.updatedBy === actor))
+    if (
+      !actor ||
+      !(row?.userId ?? row?.contactId) ||
+      !row ||
+      (row.createdBy === actor && row.updatedBy === actor)
+    )
       return unlinkIn(ctx, tx, id);
     const role = await careGroupMemberModel.getRole(row.groupId, actor, { tx });
     if (isError(role)) return role;

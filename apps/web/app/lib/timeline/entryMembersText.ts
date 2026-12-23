@@ -1,7 +1,7 @@
 import type { EntryMemberLink, EntryPerson, EntryRole, PeopledEntry } from "@caretook/data/domain";
 
 import { customRoleId, isDefaultRole, peopleOf, rolesFor } from "@caretook/data/domain";
-import { ENGLISH, entryMembers as entryMembersText, type Words } from "@caretook/data/i18n";
+import { ENGLISH, entryMembers as entryMembersText, shellText, type Words } from "@caretook/data/i18n";
 import { ENTRY_MEMBER_ROLES } from "@caretook/data/schema";
 
 // What the people on an entry read as: a person's name on their chip, a role's
@@ -40,7 +40,7 @@ export const memberText = (
   return userId === meId ? t("person.you", { name }) : name;
 };
 
-/** Someone's name on screen: a member's, "Former member", a typed name, or "Someone". */
+/** Someone's name on screen: a member's, "Former member", a saved person's ("Removed provider" once deleted), a typed name, or "Someone". */
 export const personText = (person: EntryPerson, reader: PeopleReader, words: Words = ENGLISH): string => {
   const t = words.of(entryMembersText);
   switch (person.type) {
@@ -48,6 +48,8 @@ export const personText = (person: EntryPerson, reader: PeopleReader, words: Wor
       return memberText(person.userId, reader, words);
     case "former":
       return t("person.former");
+    case "contact":
+      return person.contact?.name || words.of(shellText)("removedProvider");
     case "name":
       return person.name;
     case "someone":
@@ -93,9 +95,10 @@ export const peopleLine = (
   words: Words = ENGLISH,
 ): string => lineOf(peopleOf(entry, links, new Set(reader.members.keys())), entry.createdBy, reader, words);
 
-/** The same person on two doses: a member by id, a typed name in any case, and one "Someone". */
+/** The same person on two doses: a member or saved person by id, a typed name in any case, and one "Someone". */
 const samePersonKey = (person: EntryPerson) => {
   if ("userId" in person) return `user:${person.userId.toLowerCase()}`;
+  if (person.type === "contact") return `contact:${person.contactId.toLowerCase()}`;
   return person.type === "name" ? `name:${person.name.toLowerCase()}` : "someone";
 };
 

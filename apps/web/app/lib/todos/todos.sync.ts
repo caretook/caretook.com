@@ -14,7 +14,6 @@ import {
   entryTodoId,
   NOTE_DOCUMENT_KINDS,
   REPEAT_WITH_SUBTASKS_ISSUE,
-  isPersonType,
   todoContentOf,
   todoContentZSchema,
   todoCreateZSchema,
@@ -57,6 +56,7 @@ import {
   readRows,
 } from "../timeline/timeline.sync";
 import { entryTodoRow } from "./entryTodos.sync";
+import { contactOf, isLivePerson, type HeldContact } from "../providers/heldContact.sync";
 import { todoRowSql } from "./todoRow.sync";
 
 // Todos on this device: local queries for `useLiveQuery` and loaders, and
@@ -82,13 +82,7 @@ export type TodoRow = Loose<
   Computed<{ contact?: string | null }>;
 
 /** The saved person a todo is assigned to, as `todoRowSql` reads them. */
-export type TodoContact = { name: string; type: string };
-
-const contactOf = (json: string | null | undefined): TodoContact | null => {
-  if (!json) return null;
-  const { name, type } = JSON.parse(json) as { name: string | null; type: string | null };
-  return { name: name ?? "", type: type ?? "" };
-};
+export type TodoContact = HeldContact;
 
 export type LocalTodo = {
   id: string;
@@ -324,12 +318,7 @@ const assigneeRefusal = async (db: SyncDb, groupId: string, assigneeId: string |
 
 /** A saved person given as the assignee must be a live person of the group (see `todoService`'s `checkContact`). */
 const contactRefusal = async (db: SyncDb, groupId: string, contactId: string | null) => {
-  if (!contactId) return null;
-  const [row] = await readRows<DeviceRow<typeof providers, "group_id" | "type" | "deleted_at">>(db, {
-    sql: "SELECT group_id, type, deleted_at FROM provider WHERE id = ?",
-    params: [contactId],
-  });
-  return row?.group_id === groupId && !row.deleted_at && isPersonType(row.type ?? "")
+  return !contactId || (await isLivePerson(db, groupId, contactId))
     ? null
     : refuse(BAD_TODO_LINK_ISSUES.contactId.message, [{ ...BAD_TODO_LINK_ISSUES.contactId }]);
 };

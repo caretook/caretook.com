@@ -3,7 +3,7 @@ import type { DeviceRoute } from "../../../../../test/device";
 
 import { useLayoutEffect } from "react";
 import { useNavigate } from "react-router";
-import { providers as providersText } from "@caretook/data/i18n";
+import { providerParts, providers as providersText } from "@caretook/data/i18n";
 import { buildNoteDoc, noteText } from "@caretook/data/domain";
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -321,6 +321,14 @@ describe("adding a provider", () => {
 });
 
 describe("editing a provider", () => {
+  test("a person saved by name alone opens as Not set, in words", async () => {
+    const DEE = fx.provider({ name: "Dee Marsh", type: "person" });
+    await open({ url: `${PROVIDERS_URL}/${DEE.id}/edit`, fixtures: [directory(), DEE] });
+    await expect
+      .element(page.getByRole("radio", { name: providerParts.text.form.typeNotSet, exact: true }))
+      .toBeChecked();
+  });
+
   const BROOKS_PHONES = [
     { label: "Office", number: "(555) 010-7700" },
     { label: "After hours", number: "(555) 010-7701" },

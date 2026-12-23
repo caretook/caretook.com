@@ -3,7 +3,7 @@ import type { TodoRow } from "../todos/todos.sync";
 
 import { describe, expect, test } from "vitest";
 import { openDevice } from "../../../test/device";
-import { fx, hoursAgo, todo, TEST_GROUP } from "../../../test/fixtures";
+import { entryMember, fx, hoursAgo, todo, TEST_GROUP } from "../../../test/fixtures";
 import { readRows } from "../timeline/timeline.sync";
 import { undoTodoPerson } from "../todos/todoPeople.sync";
 import { todoQuery, updateTodo } from "../todos/todos.sync";
@@ -15,6 +15,7 @@ import { providerQuery, updateProvider } from "./providers.sync";
 const TODO = "3c0e7a12-4b9d-4d3e-9f26-1a8b3c5d7e01";
 const OTHER = "3c0e7a12-4b9d-4d3e-9f26-1a8b3c5d7e02";
 const SAM = fx.person({ id: "3c0e7a12-4b9d-4d3e-9f26-1a8b3c5d7e03", name: "Sam Okafor" });
+const VISIT = fx.event({ title: "Heart check" });
 const person = (n: number, name: string, v: Parameters<typeof fx.provider>[0] = {}) =>
   fx.provider({ id: `3c0e7a12-4b9d-4d3e-9f26-1a8b3c5d8e0${n}`, type: "person", name, ...v });
 
@@ -103,8 +104,10 @@ test("who helped: the last given something first, then the rest by name; no plac
   const { db } = await openDevice({
     fixtures: [
       [early, late, never, past, gone, person(6, "Corner Pharmacy", { type: "pharmacy" })],
-      todo({ contactId: early.id, updatedAt: hoursAgo(48) }),
-      todo({ contactId: late.id, updatedAt: hoursAgo(2) }),
+      // Edited since, which is no help given.
+      todo({ contactId: early.id, createdAt: hoursAgo(48), updatedAt: hoursAgo(1) }),
+      VISIT,
+      entryMember(VISIT.id, "driver", { contactId: late.id }, { createdAt: hoursAgo(2) }),
     ],
   });
   const rows = await readRows<HelpedBeforeRow>(db, helpedBeforeQuery(TEST_GROUP.id));

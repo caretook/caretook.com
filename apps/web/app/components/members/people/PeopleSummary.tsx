@@ -1,7 +1,7 @@
 import type { EntryPeopleRead, EntryPerson, EntryRole, OpenNeed } from "@caretook/data/domain";
 import type { ListChip } from "~/components/ui";
 import type { ActionResult } from "~/lib/core/api";
-import type { Filler } from "./fillRole";
+import type { AssignPick } from "~/lib/care-groups/assignOptions";
 import type { RoleNames } from "~/lib/timeline/entryMembersText";
 import type { MemberRow } from "~/lib/timeline/timeline.sync";
 
@@ -9,7 +9,9 @@ import { toEntryRole } from "@caretook/data/domain";
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { Fragment, lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Badge, Button, ChipList, Message, toast } from "~/components/ui";
+import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
+import { pickName } from "~/lib/care-groups/assignOptions";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { getSync } from "~/lib/sync";
@@ -58,7 +60,7 @@ const everyVisit = () => import("~/lib/appointments/seriesRoles.sync");
 /**
  * The people on a note or event, as everyone reads them: chips grouped by
  * role, no Add, and no × but on one's own claim, since writers change the
- * people in the People sheet. Every role of member also sees "<Role> needed"
+ * people in the People sheet. A saved person's chip opens their page. Every role of member also sees "<Role> needed"
  * for each needed role that nobody fills, with "I'll take it" beside it
  * (`ClaimControl`). Whoever took a role, whatever their own, has an × on that
  * chip, which gives back what they took. The region takes focus when the
@@ -131,7 +133,7 @@ export function PeopleSummary({
   /** It goes with the focus in it, after a claim or giving one back: a list whose filter drops the row moves focus on. */
   onGone?: (region: HTMLElement, role: EntryRole) => void;
 }) {
-  const { canWrite } = useGroup();
+  const { id: groupId, canWrite, easyRole } = useGroup();
   const t = useText(entryMembersText);
   const { meId, nameOf, nameOfMember } = usePeopleNames(members);
   const words = useWords();
@@ -177,11 +179,11 @@ export function PeopleSummary({
     nameOfMember,
   });
   /** Fill `role` with whoever was picked, on this visit or every one. */
-  const pick = async (role: EntryRole, person: Filler) => {
+  const pick = async (role: EntryRole, person: AssignPick) => {
     // The question, if it's asked, opens with "Fill it" focused, and Cancel goes back to it.
     refocus.current = role;
     setPicking(null);
-    const name = "userId" in person ? nameOfMember(person.userId) : person.name;
+    const name = pickName(person, nameOfMember);
     const roles = await scopes.ask([role], person, name);
     if (!roles) return;
     if (roles.length && "userId" in person)
@@ -304,6 +306,10 @@ export function PeopleSummary({
     const label = nameOf(person);
     return {
       ...personChip(person, label, members),
+      // An easy role has no providers' pages to open.
+      ...(person.type === "contact" &&
+        person.contact &&
+        !easyRole && { to: appUrls.provider(groupId, person.contactId) }),
       ...(ownClaims(person).length > 0 && {
         removeLabel: t("remove.label", { name: label, role: roleWord(role) }),
         onRemove: () => giveBack(role, person),
@@ -360,9 +366,7 @@ export function PeopleSummary({
                   <PersonPicker
                     roleName={roleWord(role)}
                     members={members}
-                    meId={meId}
                     there={(whole ?? read).roles.find((r) => r.role === role)?.people ?? []}
-                    nameOfMember={nameOfMember}
                     onPick={(person) => void pick(role, person)}
                     onClose={(reason) => {
                       refocus.current = reason === "escape" ? role : null;

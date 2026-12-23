@@ -863,8 +863,8 @@ const recordTag: UploadEntry = {
 };
 
 // timeline_entry_member: who an entry was with, and as what. Like `linkTable`,
-// but a person is a member or a typed name: a null or missing one passes as
-// null, so the service refuses none or both. A PATCH of `name` is a delete's
+// but a person is a member, a saved person or a typed name: a null or missing
+// one passes as null, so the service refuses none or several. A PATCH of `name` is a delete's
 // blanking or its Undo (`restoreName`), always applied, so neither is refused
 // whole; a PATCH of anything else is.
 // `claimed` is set on a PUT only (a writer's copy of a claim). A PUT flagged
@@ -874,7 +874,10 @@ const recordTag: UploadEntry = {
 const NAME_PATCH_COLUMNS = new Set(["name", "updated_at", "updated_by"]);
 
 const entryMember: UploadEntry = {
-  columns: columnsOf({ fixed: words("group_id entry_id role user_id"), content: ["name", "claimed"] }),
+  columns: columnsOf({
+    fixed: words("group_id entry_id role user_id contact_id"),
+    content: ["name", "claimed"],
+  }),
   handle: async (ctx, op) => {
     if (op.op === "PATCH") {
       const columns = Object.keys(op.data ?? {});
@@ -908,6 +911,7 @@ const entryMember: UploadEntry = {
         {
           ...place,
           userId: of("user_id"),
+          contactId: of("contact_id"),
           name: of("name"),
           claimed: flag(op.data?.claimed) as boolean,
         },

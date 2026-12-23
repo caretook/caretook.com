@@ -9,10 +9,13 @@ import { customRole } from "@caretook/data/domain";
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { groupRoleId, hereOnlyRoleId } from "@caretook/data/schema";
 import { useState } from "react";
+import { newPersonToast } from "~/components/members/people/newPersonToast";
 import { useFillScope } from "~/components/members/people/useFillScope";
+import { toast } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
+import { addAndAssign } from "~/lib/providers/assignees.sync";
 import { getSync } from "~/lib/sync";
 import { linkMember, unlinkMember } from "~/lib/timeline/entryMembers.sync";
 import { roleText } from "~/lib/timeline/entryMembersText";
@@ -30,12 +33,19 @@ type People = Pick<
  */
 type Pending = { role: CustomRole; id: string; name: string; entry_id: string | null };
 
+/** A save's answer: who they are now, once it went. */
+type Saving = { ok: true; who: Someone } | Extract<ActionResult, { ok: false }>;
+
+/** Someone new, saved here: who they are now, and their rows on the entry. */
+type Saved = { person: { id: string; name: string }; ids: string[] };
+
 /**
  * Picking what someone does on an entry, written only by `save`: the new roles
  * linked, one by one, then the rows of those taken away unlinked in one write,
  * so they are never off the entry halfway. A draft is saved first. A refused
  * write stops there, stays (`error`), and what was written stays: the next
- * save writes what is left. Someone new starts with the first role picked.
+ * save writes what is left. A new person is saved with their first role, with one
+ * Undo of all of it. Someone not on the entry yet starts with the first role picked.
  *
  * The group's own roles are offered too, and any held or needed here; one
  * hidden in the group only if held, needed, or pressed or named here. `name`
@@ -54,11 +64,12 @@ type Pending = { role: CustomRole; id: string; name: string; entry_id: string | 
  */
 export function useRoleChanges({
   entry,
-  who,
+  who: given,
   name: whoName,
   people: { roles: byRole, needed, groupRoles, hiddenRoles, roleNames, members, nameOfMember },
   ensureStored,
   onSaved,
+  onUndoRefused,
 }: {
   entry: NeedsEntry;
   who: Someone;
@@ -67,12 +78,17 @@ export function useRoleChanges({
   people: People;
   /** Saves a draft; resolves true once the entry is stored. */
   ensureStored: () => Promise<boolean>;
-  onSaved: () => void;
+  /** Saved, as who they are now (someone new has their own id). */
+  onSaved: (who: Someone) => void;
+  onUndoRefused?: (error: string) => void;
 }) {
   const t = useText(entryMembersText);
   const words = useWords();
   const { id: groupId } = useGroup();
   const [pending, setPending] = useState<readonly Pending[]>([]);
+  // Someone new, once saved with their first role: what is left to save after a refusal is theirs, not another new person's.
+  const [saved, setSaved] = useState<Saved | null>(null);
+  const who: Someone = saved ? { contactId: saved.person.id, name: saved.person.name } : given;
   const onEntry = [...byRole, ...[...needed.stored].map((role) => ({ role }))];
   const offeredWith = (pressed: Pressed) =>
     rolesOffered(
@@ -102,11 +118,25 @@ export function useRoleChanges({
   const scopes = useFillScope({ entry, members, ensureStored, roleWord, nameOfMember });
 
   /** The save: `every` are the roles linked for every visit, the rest for this one. */
-  const write = async (every: readonly EntryRole[]): Promise<ActionResult> => {
+  const write = async (every: readonly EntryRole[]): Promise<Saving> => {
     const { link, unlink } = roleChanges(held, picked);
-    if (!link.length && !unlink.length) return { ok: true };
+    if (!link.length && !unlink.length) return { ok: true, who };
     if (!(await ensureStored())) return { ok: false, error: t("add.notSaved"), issues: [] };
     const db = getSync();
+    let now = saved;
+    const put = async (role: EntryRole) => {
+      if (now) {
+        const res = await linkMember(db, entry.id, role, { contactId: now.person.id });
+        if (res.ok) now = { ...now, ids: [...now.ids, res.id] };
+        return res;
+      }
+      if (!("newPerson" in who)) return linkMember(db, entry.id, role, who);
+      const res = await addAndAssign(db, groupId, who.newPerson, (newPerson) =>
+        linkMember(db, entry.id, role, { newPerson }),
+      );
+      if (res.ok) now = { person: res.person, ids: [res.id] };
+      return res;
+    };
     for (const role of link.filter((one) => !every.includes(one))) {
       const named = pending.find((one) => one.role === role);
       if (named && !groupRoles.some(({ id }) => id === named.id)) {
@@ -117,14 +147,20 @@ export function useRoleChanges({
         });
         if (!res.ok) return res;
       }
-      const res = await linkMember(db, entry.id, role, who);
+      const res = await put(role);
+      setSaved(now);
       if (!res.ok) return res;
     }
     if (every.length && "userId" in who) {
       const res = await scopes.put({ roles: every, userId: who.userId, name: whoName });
       if (!res.ok) return res;
     }
-    return unlinkMember(db, unlink);
+    const res = await unlinkMember(db, unlink);
+    if (res.ok && now)
+      newPersonToast(db, now.person, { ids: now.ids }, (undone) => {
+        if (!undone.ok) (onUndoRefused ?? ((message) => toast({ message })))(undone.error);
+      });
+    return res.ok ? { ok: true, who: now ? { contactId: now.person.id, name: now.person.name } : who } : res;
   };
 
   return {
@@ -176,7 +212,7 @@ export function useRoleChanges({
       const res = await write(every);
       setBusy(false);
       setError(res.ok ? null : res.error);
-      if (res.ok) onSaved();
+      if (res.ok) onSaved(res.who);
     },
   };
 }

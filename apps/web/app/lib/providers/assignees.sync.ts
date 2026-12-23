@@ -19,16 +19,25 @@ const PERSON_TYPES = JSON.stringify(PROVIDER_TYPES.filter(isPersonType));
 
 /**
  * The group's current people (never a place, a past or a deleted one), who was
- * given something last first (`helped_at`), then those never given anything, by name.
+ * given something last first (`helped_at`), then those never given anything, by
+ * name. An entry's role counts from when they were put in it, a todo from when it
+ * was made: it has no time of its own for the assignment, and its last edit isn't one.
  */
 export const helpedBeforeQuery = (groupId: string): LocalQuery => ({
-  sql: `SELECT p.*, (SELECT MAX(t.updated_at) FROM todo t
-          WHERE t.group_id = p.group_id AND t.contact_id = p.id AND t.deleted_at IS NULL) AS helped_at
+  sql: `SELECT p.*, helped.at AS helped_at
         FROM provider p
+        LEFT JOIN (SELECT contact_id, MAX(created_at) AS at FROM (
+            SELECT t.contact_id, t.created_at FROM todo t
+            WHERE t.group_id = ? AND t.contact_id IS NOT NULL AND t.deleted_at IS NULL
+            UNION ALL
+            SELECT m.contact_id, m.created_at FROM timeline_entry_member m
+            JOIN timeline_entry e ON e.id = m.entry_id AND e.deleted_at IS NULL
+            WHERE m.group_id = ? AND m.contact_id IS NOT NULL
+          ) GROUP BY contact_id) helped ON helped.contact_id = p.id
         WHERE p.group_id = ? AND p.deleted_at IS NULL AND p.status IS NOT 'past'
           AND p.type IN (SELECT value FROM json_each(?))
         ORDER BY helped_at IS NULL, helped_at DESC, p.name COLLATE NOCASE, p.id`,
-  params: [groupId, PERSON_TYPES],
+  params: [groupId, groupId, groupId, PERSON_TYPES],
 });
 
 export const toAssignPeople = (rows: readonly HelpedBeforeRow[]): AssignPerson[] =>
@@ -79,6 +88,7 @@ const untouched = (
   AND NOT EXISTS (SELECT 1 FROM record_tag WHERE provider_id = provider.id)
   AND NOT EXISTS (SELECT 1 FROM recipient_document WHERE provider_id = provider.id)
   AND NOT EXISTS (SELECT 1 FROM timeline_entry_provider WHERE provider_id = provider.id)
+  AND NOT EXISTS (SELECT 1 FROM timeline_entry_member WHERE contact_id = provider.id)
   AND NOT EXISTS (SELECT 1 FROM todo WHERE deleted_at IS NULL AND provider.id IN (contact_id, provider_id))
   AND NOT EXISTS (SELECT 1 FROM medication WHERE deleted_at IS NULL AND prescriber_id = provider.id)
   AND NOT EXISTS (SELECT 1 FROM care_period WHERE deleted_at IS NULL AND place_provider_id = provider.id)

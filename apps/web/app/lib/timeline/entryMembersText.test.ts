@@ -28,6 +28,8 @@ const link = (role: EntryMemberRole, who: { userId?: string; name?: string | nul
   role,
   userId: who.userId ?? null,
   name: who.name ?? null,
+  contactId: null,
+  contact: null,
 });
 const named = (role: EntryMemberRole, name: string) => link(role, { name });
 const member = (role: EntryMemberRole, userId: string) => link(role, { userId });
@@ -185,7 +187,7 @@ describe("a role's words", () => {
   });
 
   it("an event's line names its people in the group's own role", () => {
-    const links = [named("going", "Mark"), { id: "l-custom", role, userId: null, name: "Judy" }];
+    const links = [named("going", "Mark"), { ...named("going", "Judy"), role }];
     expect(peopleLine(event, links, { ...reader, roleNames })).toBe("Going Mark · Interpreter Judy");
     expect(peopleLine(event, links, reader)).toBe("Going Mark · Role Judy");
   });

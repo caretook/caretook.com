@@ -37,7 +37,7 @@ const open = (url: string, options: Partial<Parameters<typeof renderWithDevice>[
   });
 type Device = Awaited<ReturnType<typeof open>>;
 
-const { roles, person, add, remove } = words.text;
+const { roles, person, add, assign, remove } = words.text;
 const fill = (text: string, values: Record<string, string>) =>
   text.replace(/\{\{(\w+)\}\}/g, (_, key: string) => values[key] ?? "");
 
@@ -69,13 +69,14 @@ const pickRole = async (role: EntryMemberRole) => {
   );
   await waitUntil(() => document.activeElement?.matches("[data-person-picker] input") ?? false, "the picker");
 };
-const option = (name: string) => page.getByRole("option", { name, exact: true });
+/** A choice by its name, whatever is said of them after it. */
+const option = (name: string) => page.getByRole("option", { name: new RegExp(`^${name}`) });
 const addPerson = async (role: EntryMemberRole, typed: string, name: string) => {
   await pickRole(role);
   await userEvent.keyboard(typed);
   await userEvent.click(option(name));
 };
-const typedOption = (name: string) => fill(add.typed, { name });
+const typedOption = (name: string) => fill(assign.add, { name });
 const removeButton = (name: string, role: EntryMemberRole) =>
   page.getByRole("button", { name: fill(remove.label, { name, role: roles[role] }), exact: true });
 const undo = async (name: string) => {
@@ -229,13 +230,13 @@ describe("Gave and Measured (the edit sheets')", () => {
     await userEvent.click(page.getByRole("dialog").getByRole("button", { name, exact: true }));
     await expect.poll(DIALOG).toBeNull();
   };
-  const lastWrite = async (device: Device) => {
-    const crud = ((await device.db.powersync.getCrudBatch(100))?.crud ?? []).slice(-2);
+  const lastWrite = async (device: Device, ops = 2) => {
+    const crud = ((await device.db.powersync.getCrudBatch(100))?.crud ?? []).slice(-ops);
     expect(new Set(crud.map((c) => c.transactionId)).size).toBe(1);
     return crud.map((c) => c.op);
   };
 
-  test("reads the logger, with Change and no Reset or ×; a member, a typed name, then a member replace in one transaction, the picker leaves out who holds it, and Add offers the other roles only", async () => {
+  test("reads the logger, with Change and no Reset or ×; a member, a new person, then a member replace in one transaction, the picker leaves out who holds it, and Add offers the other roles only", async () => {
     const device = await openVital();
     await shows({ measured: [you] });
     expect(CHANGE()).not.toBeNull();
@@ -248,8 +249,15 @@ describe("Gave and Measured (the edit sheets')", () => {
     expect(await linkIds(device, VITAL.id)).toEqual([rosa]);
     await pick("Aunt May", typedOption("Aunt May"));
     await shows({ measured: ["Aunt May"] });
-    expect(await lastWrite(device)).toEqual(["DELETE", "PUT"]);
+    // The new person and their place in one write.
+    expect(await lastWrite(device, 3)).toEqual(["PUT", "DELETE", "PUT"]);
     expect(await linkIds(device, VITAL.id)).toHaveLength(1);
+    // Its Undo takes back both, and whoever they replaced is there again.
+    const saved = page.getByRole("alertdialog", { name: fill(assign.saved, { name: "Aunt May" }) });
+    await userEvent.click(saved.getByRole("button", { name: "Undo" }));
+    await shows({ measured: ["Rosa Delgado"] });
+    expect(await linkIds(device, VITAL.id)).toEqual([rosa]);
+    expect(await device.query("SELECT id FROM provider WHERE deleted_at IS NULL")).toEqual([]);
     await pick("ivo", "Ivo Marsh");
     await shows({ measured: ["Ivo Marsh"] });
     expect(await lastWrite(device)).toEqual(["DELETE", "PUT"]);
