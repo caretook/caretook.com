@@ -81,6 +81,35 @@ describe("gatherLines", () => {
       expect(watch([[line("a", one, 0)], 900], [[line("a", other, 0)], 300])).toHaveLength(2);
   });
 
+  it("takes the same words with one letter of a plain word other, seen for a moment of a long look, for a misreading", () => {
+    const seen = (steady: string, other: string, ms: number) =>
+      watch([[line("a", steady, 0)], 1000], [[line("a", other, 0)], ms], [[line("a", steady, 0)], 1000]);
+    expect(seen("QTY: 30", "QTX: 30", 250)).toEqual(["QTY: 30"]);
+    expect(seen("DR. R. PLACEHOLDER", "DR. R. PLACEH0LDER", 250)).toEqual(["DR. R. PLACEHOLDER"]);
+    // Seen for long enough, it is a second reading.
+    expect(seen("QTY: 30", "QTX: 30", 400)).toHaveLength(2);
+  });
+
+  it("never takes a digit, a unit or a word of directions for a misreading, however short or long either lasted", () => {
+    // A camera misreads what stands near the bottle's side for as long as it stands there.
+    for (const [wrong, right] of [
+      ["LISINOPRIL 20 MG TABLET", "LISINOPRIL 10 MG TABLET"],
+      ["WARFARIN 7.5 MG", "WARFARIN 2.5 MG"],
+      ["INSULIN 5 ML", "INSULIN 5 MG"],
+      ["TAKE AT 8 PM", "TAKE AT 8 AM"],
+      ["TAKE 7 TABLETS DAILY", "TAKE 1 TABLETS DAILY"],
+      ["QTY: 80", "QTY: 30"],
+      ["REFILLS: 8", "REFILLS: 3"],
+      ["Rx# 6104427", "Rx# 6104421"],
+      ["DATE FILLED: 72/04/2026", "DATE FILLED: 12/04/2026"],
+      ["TAKE 1 TABLET AT EIGHT", "TAKE 1 TABLET AT NIGHT"],
+    ] as const) {
+      const read = watch([[line("a", wrong, 0)], 3000], [[line("a", right, 0)], 400]);
+      expect(read).toEqual(expect.arrayContaining([wrong, right]));
+      expect(watch([[line("a", right, 0)], 3000], [[line("a", wrong, 0)], 400])).toHaveLength(2);
+    }
+  });
+
   it("drops a piece whose end the edge of view cut, its last letters read as others", () => {
     const whole = "LISINOPRIL 10 MG TABLET";
     for (const piece of ["TINOPRIL 10 MG TAB3", "UNOPRIL 10 MG TAB", "LISINOPRIL 10 3", "7OPRIL 10 MG TT"])

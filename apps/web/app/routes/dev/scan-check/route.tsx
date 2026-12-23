@@ -167,6 +167,7 @@ export default function ScanCheck() {
       <div ref={windowRef} className="h-1/2 shrink-0" />
       <div className="flex grow flex-col gap-4 overflow-y-auto bg-base-100 p-6 text-lg">
         <h1 className="text-xl font-semibold">Label check</h1>
+        <p className="text-muted text-sm">Build {import.meta.env.VITE_SCAN_BUILD ?? "unknown"}</p>
         {failed ? (
           <p>It stopped: {failed}. Close the app, open it and try again.</p>
         ) : step === "ready" ? (

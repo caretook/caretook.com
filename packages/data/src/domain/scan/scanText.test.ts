@@ -71,6 +71,26 @@ describe("cutEnds", () => {
     expect(cuts(rows)).toEqual([">", ">", ">", ""]);
   });
 
+  it("takes rows that end together with whole words as a narrow label's, wrapped at one place", () => {
+    const at = (text: string, i: number, width: number) => ({
+      text,
+      box: { x: 20, y: 26 * i, width, height: 20 },
+    });
+    const wrapped = [
+      at("TAKE 1 TABLET BY MOUTH", 0, 200),
+      at("ONCE DAILY", 1, 186),
+      at("LISINOPRIL 10 MG TABLET", 2, 204),
+      at("QTY: 30", 3, 60),
+    ];
+    expect(cuts(wrapped)).toEqual(["", "", "", ""]);
+    // One of them that ends with a piece of a word is cut all the same.
+    expect(cuts([...wrapped, at("ONCE DAILY IN THE MOR", 4, 192)])).toEqual(["", "", "", "", ">"]);
+    // An edge cuts sharper than a label wraps: three that end within half a letter are cut, whole words or not.
+    expect(
+      cuts(wrapped.map((row) => (row.box.width > 100 ? at(row.text, row.box.y / 26, 200) : row))),
+    ).toEqual([">", ">", ">", ""]);
+  });
+
   it("takes rows that start together with pieces of words as cut at the left", () => {
     const rows = ["AKE 1 TABLET BY MOUTH", "NCE DAILY", "ISINOPRIL 10 MG TABLET", "TY: 30"];
     expect(cuts(rows.map((text, i) => row(text, 20, 26 * i)))).toEqual(["<", "<", "<", "<"]);
@@ -79,6 +99,20 @@ describe("cutEnds", () => {
     expect(cuts(chance.map((text, i) => row(text, 20, 26 * i)))).toEqual(["<", "<", "<", "<", "<"]);
     // One that starts further in was not reached.
     expect(cuts([...rows.map((text, i) => row(text, 20, 26 * i)), row("5 MG", 80, 120)]).at(-1)).toBe("");
+  });
+
+  it("asks of a row's last word with the row under it, its hyphen kept: a wrapped row ends there", () => {
+    const asked: [string, string, string | undefined][] = [];
+    const rows = ["TAKE 1 TABLET DAILY", "HYDROCHLOROTHIAZIDE-LISINO-", "PRIL 10 MG TABLET", "QTY: 30"];
+    const ends = cutEnds(
+      rows.map((text, i) => row(text, 20, 26 * i)),
+      (word, at, below) => {
+        asked.push([word, at, below]);
+        return at === "start" || (word === "LISINO-" && below === "PRIL 10 MG TABLET");
+      },
+    );
+    expect(asked).toContainEqual(["LISINO-", "end", "PRIL 10 MG TABLET"]);
+    expect(ends.map(({ cutRight }) => cutRight)).toEqual([undefined, undefined, undefined, undefined]);
   });
 
   it("marks a photo's cut rows as parts", () => {

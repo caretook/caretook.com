@@ -14,6 +14,7 @@ export const auth = defineNamespace("auth", {
     passkey: "Sign in with a passkey",
     signingInAs: "Signing in as {{email}}",
     otherEmail: "Use another email",
+    usePassword: "Use your password instead",
     sendEmail: "Email me a sign-in link",
     passkeyStep: "This page needs a passkey sign-in. Sign in with your passkey to go on.",
     backToApp: "Back to Caretook",

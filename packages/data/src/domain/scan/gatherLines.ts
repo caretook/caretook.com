@@ -404,13 +404,47 @@ const merge = (a: Line, b: Line): string | null => {
   return isSlip(a.text, b.text) && !losesValue(a.text, b.text) ? longerHeld : null;
 };
 
+/** How small a share of a reading's time another of the same words, but for a letter, may last and be its misreading. */
+const SHARE = 0.15;
+
+/**
+ * An item's texts, less those that say what another says word for word but for one letter of one plain word,
+ * and lasted a small share of the time it did: the same view misread for a moment. Their time goes to the other.
+ */
+const unslipped = (texts: [string, number][]): [string, number][] => {
+  const kept = new Map(texts);
+  const oneLetterApart = (a: string, b: string) => {
+    const [x, y] = [a.split(" "), b.split(" ")];
+    if (x.length !== y.length) return false;
+    const other = x.flatMap((word, i) => (word === y[i] ? [] : [[word, y[i]!] as const]));
+    const [mine, its] = other[0] ?? ["", ""];
+    // Never a digit, a unit or a word of directions: a camera can misread one for as long as it stands near the
+    // bottle's side, and read it right only for a moment.
+    const plain = (word: string) => !isNumber(word) && !scanTokens(word).some(isMeant);
+    return (
+      other.length === 1 &&
+      mine.length === its.length &&
+      plain(mine) &&
+      plain(its) &&
+      lettersApart(mine, its, 1) === 1
+    );
+  };
+  for (const [text, ms] of [...texts].sort((a, b) => a[1] - b[1])) {
+    const steady = [...kept].find(([other, lasted]) => ms < SHARE * lasted && oneLetterApart(text, other));
+    if (!steady) continue;
+    kept.delete(text);
+    kept.set(steady[0], steady[1] + ms);
+  }
+  return [...kept];
+};
+
 type Said = { text: string; held: number };
 /**
  * What an item said: the text it showed longest, grown by the steady others that overlap it, then each steady
  * text that says something else. Those stand on the same place, so the rules can tell neither.
  */
 const ownTexts = (held: Track["held"]): Said[] => {
-  const all = Object.entries(held);
+  const all = unslipped(Object.entries(held));
   const wordMs = new Map<string, number>();
   for (const [text, ms] of all)
     for (const word of new Set(text.split(" "))) wordMs.set(word, (wordMs.get(word) ?? 0) + ms);

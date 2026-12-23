@@ -94,19 +94,26 @@ export function level<Line extends ScanLine>(lines: readonly Line[]): Line[] {
 export const scanLinesText = (text: Pick<ScanText, "lines">) =>
   text.lines.map((line) => line.text).join("\n");
 
-/** Whether a target's rows start, or end, with this word whole (`cutEnds`). */
-export type KnowsWord = (word: string, at: "start" | "end") => boolean;
+/**
+ * Whether a target's rows start, or end, with this word whole (`cutEnds`). `beside`: for a row's last word, the row
+ * under it, and the word comes with a hyphen that ends the row; for its first word, the row over it. A word broken
+ * there, or a number over its unit, ends its row, and the row under it starts where it is printed.
+ */
+export type KnowsWord = (word: string, at: "start" | "end", beside?: string) => boolean;
 
 /** How near, in a row's own heights, two rows' ends are when one edge cut both; a start may lie a word's gap in. */
 const FLUSH = 1;
 const FLUSH_LEFT = 1.5;
+const SHARP = 0.5;
 
 /**
  * Which rows in view at one moment the edge of view may have cut: a bottle's side, the camera's frame. Such an edge
  * cuts every row that reaches it at one place.
  *
- * - At the right, three or more rows that end together at the far right are cut there. One or two that reach
- *   furthest are whole only when they end with a word `knows`: a cut leaves a piece of a word, or of a number.
+ * - At the right, rows that end together at the far right are whole only when three of them (all, of one or two),
+ *   and at least half, end with a word `knows`: a narrow label wraps its rows at one place, and a cut leaves a
+ *   piece of a word, or of a number. Of those, one that ends with no such word is still cut, and so are all when
+ *   three end within half a letter of each other: a label's wrapped rows end apart by more.
  * - At the left, rows start together where they are printed too: there they are whole only when three of them
  *   (all, of one or two), and at least half, start with a word `knows`.
  *
@@ -124,13 +131,26 @@ export function cutEnds<Line extends ScanLine & { box: ScanBox }>(
   const atLeft = new Set(rows.filter(({ box }) => box.x - left < FLUSH_LEFT * box.height));
   const atRight = new Set(rows.filter(({ box }) => right - box.x - box.width < FLUSH * box.height));
   const words = (text: string) => text.match(/[\p{L}\p{N}]+(?:[.,/-][\p{N}]+)*/gu) ?? [];
-  const known = [...atLeft].filter(({ text }) => knows(words(text)[0] ?? "", "start")).length;
+  const down = [...rows].sort((a, b) => a.box.y - b.box.y);
+  const endsWhole = (line: Line) => {
+    const last = (words(line.text).at(-1) ?? "") + (/\p{L}-\s*$/u.test(line.text) ? "-" : "");
+    return knows(last, "end", down[down.indexOf(line) + 1]?.text);
+  };
+  // A row of one word that the row under it goes on from is that word's start too.
+  const startsWhole = (line: Line) =>
+    knows(words(line.text)[0] ?? "", "start", down[down.indexOf(line) - 1]?.text) ||
+    (words(line.text).length === 1 && /\p{L}-\s*$/u.test(line.text) && endsWhole(line));
+  const known = [...atLeft].filter(startsWhole).length;
   const printedThere = known >= Math.min(3, atLeft.size) && known * 2 >= atLeft.size;
+  // A narrow label wraps its rows at one place too: there most of them end with a whole word.
+  const whole = [...atRight].filter(endsWhole).length;
+  // An edge cuts sharper than a label wraps: three rows that end within half a letter of each other are cut.
+  const sharp = rows.filter(({ box }) => right - box.x - box.width < SHARP * box.height).length > 2;
+  const printedTo = !sharp && whole >= Math.min(3, atRight.size) && whole * 2 >= atRight.size;
   return lines.map((line) => ({
     ...line,
     ...(atLeft.has(line) && !printedThere && { cutLeft: true as const }),
-    ...(atRight.has(line) &&
-      (atRight.size > 2 || !knows(words(line.text).at(-1) ?? "", "end")) && { cutRight: true as const }),
+    ...(atRight.has(line) && !(printedTo && endsWhole(line)) && { cutRight: true as const }),
   }));
 }
 

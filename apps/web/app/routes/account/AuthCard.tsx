@@ -131,9 +131,13 @@ export function EmailField({
   );
 }
 
-/** A polite announcement ("Check your email…"). */
+/** A polite announcement ("Check your email…"). A long address in it wraps inside the card. */
 export function StatusMessage({ children }: { children: ReactNode }) {
-  return <Notice>{children}</Notice>;
+  return (
+    <Notice>
+      <span className="wrap-anywhere">{children}</span>
+    </Notice>
+  );
 }
 
 /** A form error, announced at once. */

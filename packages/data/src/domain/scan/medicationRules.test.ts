@@ -6,7 +6,7 @@ import { drugNames, matchDrug, nearestDrugs } from "./drugMatch";
 import { SCAN_LABELS } from "./labels.fixture";
 import { medicationTarget } from "./medicationTarget";
 import { keepRead } from "./provenance";
-import { scanTokens } from "./scanText";
+import { cutParts, scanTokens } from "./scanText";
 
 const NAMES = drugNames([
   "Amlodipine (Norvasc)",
@@ -228,6 +228,79 @@ describe("medicationTarget's rules", () => {
       { text: "TOPROL XL 25 MG", box: { x: 0, y: 0, width: 200, height: 20 }, part: true as const },
     ];
     expect(target().read({ lines, barcodes: [] }).values.name).toBeUndefined();
+  });
+
+  it("reads a name a narrow label broke with a hyphen, and a unit printed under its number, as one row", () => {
+    expect(read("TAKE 1 TABLET DAILY", "LISINO-", "PRIL 10 MG TABLET", "QTY: 30").values).toMatchObject({
+      name: "Lisinopril",
+      strength: "10 mg",
+      form: "tablet",
+      directions: "TAKE 1 TABLET DAILY",
+    });
+    expect(read("TAKE 1 CAPSULE DAILY", "GABAPENTIN 300", "MG CAPSULE", "QTY: 30").values).toMatchObject({
+      name: "Gabapentin",
+      strength: "300 mg",
+      form: "capsule",
+    });
+    // A hyphen between two names stays, and halves that make no known word aren't joined.
+    expect(read("LOSARTAN-", "HYDROCHLOROTHIAZIDE 50 MG TABLET").values.name).toBeUndefined();
+    expect(read("LISINO-", "FAKE 10 MG TABLET").values.name).toBeUndefined();
+    // A number that ends a row with no unit under it is no strength.
+    expect(read("GABAPENTIN 300", "QTY: 30").values.strength).toBeUndefined();
+    // A part of a row is still a part once joined.
+    const lines = [{ text: "GABAPENTIN 300", part: true as const }, { text: "MG CAPSULE" }];
+    expect(target().read({ lines, barcodes: [] }).values.strength).toBeUndefined();
+  });
+
+  it("reads a wrapped name with only three rows in view: a row under a broken word starts where it is printed", () => {
+    const rows = ["LISINO-", "PRIL 10 MG TABLET", "TAKE 1 TABLET DAILY"].map((text, i) => ({
+      text,
+      box: { x: 20, y: 26 * i, width: 9 * text.length, height: 20 },
+    }));
+    const lines = cutParts(rows, target().knowsWord);
+    expect(lines.map(({ part }) => part)).toEqual([undefined, undefined, undefined]);
+    expect(target().read({ lines, barcodes: [] }).values).toMatchObject({
+      name: "Lisinopril",
+      strength: "10 mg",
+    });
+    // Pieces of words at the left are still cut.
+    const cut = ["SINO-", "IL 10 MG TABLET", "KE 1 TABLET DAILY"].map((text, i) => ({ ...rows[i]!, text }));
+    expect(cutParts(cut, target().knowsWord).every(({ part }) => part)).toBe(true);
+  });
+
+  it("never takes a unit that is the end of another for the unit under a number: G may be MG with its M unread", () => {
+    const read3 = (...texts: string[]) => {
+      const rows = texts.map((text, i) => ({
+        text,
+        box: { x: 20, y: 26 * i, width: 9 * text.length, height: 20 },
+      }));
+      return target().read({ lines: cutParts(rows, target().knowsWord), barcodes: [] }).values;
+    };
+    expect(read3("GABAPENTIN 300", "G CAPSULE", "TAKE 1 CAPSULE").strength).toBeUndefined();
+    expect(
+      read("GABAPENTIN 300", "G CAPSULE", "TAKE 1 CAPSULE", "QTY: 30", "REFILLS: 2").values.strength,
+    ).toBeUndefined();
+    expect(read3("GABAPENTIN 300", "MG CAPSULE", "TAKE 1 CAPSULE").strength).toBe("300 mg");
+    const knows = target().knowsWord!;
+    expect(knows("300", "end", "G CAPSULE")).toBe(false);
+    expect(knows("G", "start", "GABAPENTIN 300")).toBe(false);
+  });
+
+  it("knows a row's end by the row under it: a hyphen before letters, a number over its unit", () => {
+    const knows = target().knowsWord!;
+    expect(knows("LISINO-", "end", "PRIL 10 MG TABLET")).toBe(true);
+    expect(knows("300", "end", "MG CAPSULE")).toBe(true);
+    expect(knows("300", "end", "QTY: 30")).toBe(false);
+    // A unit is a whole word.
+    for (const word of ["GENERIC", "GIVE", "MGR", "UNITED"]) expect(knows("300", "end", word)).toBe(false);
+    // And a row's start by the row over it.
+    expect(knows("PRIL", "start", "LISINO-")).toBe(true);
+    expect(knows("MG", "start", "GABAPENTIN 300")).toBe(true);
+    expect(knows("PRIL", "start", "QTY: 30")).toBe(false);
+    expect(knows("MG", "start", "TAKE DAILY")).toBe(false);
+    expect(knows("300", "end")).toBe(false);
+    expect(knows("LISINO-", "end", "30 TABLETS")).toBe(false);
+    expect(knows("LISINO", "end", "PRIL 10 MG TABLET")).toBe(false);
   });
 
   it("knows the words a label's rows start and end with, never a number or a short piece of a word", () => {

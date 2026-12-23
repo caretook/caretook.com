@@ -108,8 +108,20 @@ const ROW_WORDS = new Set(
  * digits of it, or three). Never another number, which the edge of view cuts into another number, nor a word so
  * short that a piece of another is one ("ON", "TAB").
  */
-export const knowsLabelWord = (word: string, at: "start" | "end", matchName: LabelLists["matchName"]) => {
+export const knowsLabelWord = (
+  word: string,
+  at: "start" | "end",
+  matchName: LabelLists["matchName"],
+  beside = "",
+) => {
+  // A narrow label wraps: the row under a word broken with a hyphen, or a unit under a number, starts where it is printed.
+  if (at === "start" && /\p{L}{2,}-$/u.test(beside.trim()) && /^\p{L}{2,}$/u.test(word)) return true;
+  if (at === "start" && /(?:^|\s)\d+(?:[.,]\d+)?$/.test(beside.trim()) && UNIT_FIRST.test(word)) return true;
+  const below = beside;
   if (at === "end" && /^\d{1,2}[/-]\d{1,2}[/-]\d{4}$/.test(word)) return true;
+  // A narrow label wraps: a word broken with a hyphen goes on under it, and a number's unit can stand there.
+  if (at === "end" && /^\p{L}{2,}-$/u.test(word)) return /^\p{L}{2}/u.test(below.trim());
+  if (at === "end" && /^\d+(?:[.,]\d+)?$/.test(word) && UNIT_FIRST.test(below.trim())) return true;
   const [said = "", ...more] = words(word);
   if (more.length || /\d/.test(said)) return false;
   if (said.length < 4)
@@ -130,6 +142,11 @@ export const knowsLabelWord = (word: string, at: "start" | "end", matchName: Lab
 
 const AMOUNT = `(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?`;
 const UNIT = `(?:${STRENGTH_UNITS})(?![\\p{L}\\p{N}])`;
+// A unit that starts a row under its number, but none that is the end of another: "G" may be "MG" with its M unread.
+const WHOLE_UNITS = STRENGTH_UNITS.split("|").filter(
+  (unit, _, all) => !all.some((other) => other !== unit && other.replace("?", "").endsWith(unit)),
+);
+const UNIT_FIRST = new RegExp(`^(?:${WHOLE_UNITS.join("|")})(?![\\p{L}\\p{N}])`, "iu");
 const AMOUNT_UNIT = `${AMOUNT}\\s*(?:${UNIT})?`;
 /** "10 mg", "5-325 MG", "250 MG/5 ML": whole, for a part of one is another strength. */
 const STRENGTH = new RegExp(
@@ -150,7 +167,8 @@ const strengthAsWritten = (text: string) =>
 
 /** Whether some line's whole strength is this one: "5 mg" isn't what "5 mg-325 mg" says. */
 export const saysStrength = (value: string, text: string) =>
-  text.split("\n").some((line) => {
+  // A unit that starts the line under a number that ends one is that number's (`unwrapped`).
+  [...text.split("\n"), ...text.replace(/(\d)[ \t]*\n[ \t]*(?=\p{L})/gu, "$1 ").split("\n")].some((line) => {
     const found = strengthIn(line);
     return found !== null && found !== "open" && found.text === value;
   });
@@ -702,11 +720,48 @@ export type LabelField =
   | "pharmacyName";
 
 /** A label's lines sorted into fields. `today`: "YYYY-MM-DD". */
+/**
+ * The rows as printed before a narrow label wrapped them: a word broken with a hyphen is one word again, and a unit
+ * that starts the row under a number that ends one is that number's. A part stays a part.
+ */
+const unwrapped = (lines: readonly ScanLine[], matchName: LabelLists["matchName"]): ScanLine[] => {
+  const rows: ScanLine[] = [];
+  for (const line of lines) {
+    const above = rows.at(-1);
+    const [over, under] = [above?.text.trim() ?? "", line.text.trim()];
+    const below =
+      above &&
+      (!above.box ||
+        !line.box ||
+        (line.box.y > above.box.y + above.box.height / 2 &&
+          line.box.y - above.box.y < 2.5 * above.box.height));
+    const broken = below ? /(\p{L}{2,})-$/u.exec(over)?.[1] : undefined;
+    const first = /^\p{L}{2,}/u.exec(under)?.[0];
+    let text: string | undefined;
+    // "LISINO-" over "PRIL" is one word; "LOSARTAN-" over another name is two, and stays as printed.
+    const word = broken && first ? broken + first : "";
+    const known = (said: string) =>
+      matchName(said) !== null ||
+      DIRECTIONS_WORDS.has(said) ||
+      isSaltOrSpelledRelease(said) ||
+      !!formOf(said);
+    if (word && known(word.toLowerCase())) text = over.slice(0, -1) + under;
+    // Not under a part: the edge of view may have cut that number short.
+    else if (below && !above?.part && /(?:^|\s)\d+(?:[.,]\d+)?$/.test(over) && UNIT_FIRST.test(under))
+      text = `${over} ${under}`;
+    if (!above || text === undefined) rows.push(line);
+    else
+      rows[rows.length - 1] = { ...above, text, ...((above.part || line.part) && { part: true as const }) };
+  }
+  return rows;
+};
+
 export function readLabel(
-  label: readonly ScanLine[],
+  seen: readonly ScanLine[],
   { matchName, nearestNames }: LabelLists,
   today: string,
 ): Record<LabelField, Answer> {
+  const label = unwrapped(seen, matchName);
   const texts = withoutOtherNames(label.map((line) => line.text));
   const lines = label.map((line, i) => ({ ...line, text: texts[i]! }));
   const isName = isNameLine(matchName);
