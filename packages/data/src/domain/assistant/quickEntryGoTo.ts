@@ -1,6 +1,7 @@
 import type { DaySpec } from "./quickEntryTime";
 
 import { addDays, localDate } from "../core/entryTiming";
+import { trimEndChars } from "../core/trimChars";
 import { findTime, resolveTime } from "./quickEntryTime";
 
 // Commands: a whole line asking to open a page ("go to meds", "open the
@@ -118,10 +119,7 @@ const dayOf = (spec: { day: DaySpec }, now: Date, timeZone: string, today: strin
 
 /** A line folded for reading: lower case, single spaces, no closing punctuation; null across lines. */
 const folded = (line: string) => {
-  const text = line
-    .trim()
-    .toLowerCase()
-    .replace(/[.!?]+$/, "");
+  const text = trimEndChars(line.trim().toLowerCase(), ".!?");
   return text.includes("\n") ? null : text.replace(/\s+/g, " ");
 };
 

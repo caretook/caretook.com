@@ -3,6 +3,7 @@ import type { ProviderType } from "../providers/provider";
 
 import { MEDICATION_LIMITS } from "../medications/medication";
 import { isPracticeType, PROVIDER_LIMITS } from "../providers/provider";
+import { trimEndChars } from "../../../domain/core/trimChars";
 import { foldSearchText } from "../../../domain/search/search";
 import { openingNewItem, vocabularyWord } from "../../../domain/assistant/quickEntryVocabulary";
 import { quickEntryKind } from "../../../i18n/en/labels/assistant";
@@ -46,16 +47,16 @@ type Practice = { id: string; name: string; type: ProviderType };
 
 type Word = { raw: string; lower: string; w: string };
 
+/** The punctuation dropped from a word's end. */
+const CLOSING = `)"'”’].,!?:;`;
+
 const wordsIn = (text: string): Word[] =>
   text
     .split(/\s+/)
     .filter(Boolean)
     .map((raw) => ({
       raw,
-      lower: raw
-        .toLowerCase()
-        .replace(/^[("'“‘[]+/, "")
-        .replace(/[)"'”’\].,!?:;]+$/, ""),
+      lower: trimEndChars(raw.toLowerCase().replace(/^[("'“‘[]+/, ""), CLOSING),
       w: vocabularyWord(raw),
     }));
 
