@@ -8,7 +8,7 @@ import { providerType } from "@caretook/data/labels/providers";
 import { relationshipOf } from "@caretook/data/domain";
 import { emergencyRefKey } from "@caretook/data/schema";
 import { activeWords } from "../i18n/useWords";
-import { callAction, phoneLabelText, textAction } from "../providers/contactActions";
+import { callAction, isFax, phoneLabelText, textAction } from "../providers/contactActions";
 import { emergencyRefs } from "./emergencyMatches";
 import { linkedContacts } from "./memberDetails";
 import { parsePhones } from "./phones";
@@ -115,14 +115,14 @@ export const listedContactIds = (
 const isListed = (m: Pick<EmergencyMemberRow, "emergency_rank" | "contacts">) =>
   m.emergency_rank != null || linkedContacts(m.contacts).some((c) => c.emergencyRank != null);
 
-/** An entry's numbers as call (and text) links. */
+/** An entry's numbers as call (and text) links, a fax as text. */
 export const emergencyPhoneLines = (
   entry: EmergencyEntry,
   words: Words = activeWords(),
 ): MemberContactLine[] =>
   entry.phones.flatMap((phone) => {
     const action = callAction(entry.name, phone, words);
-    if (!action) return [];
+    if (!action && !isFax(phone, words)) return [];
     return [
       {
         field: "phones" as const,

@@ -8,7 +8,7 @@ import type { Words } from "@caretook/data/i18n";
 import { planner } from "@caretook/data/i18n";
 import { parseProviderPhones } from "@caretook/data/schema";
 import { activeWords } from "../../../../lib/i18n/useWords";
-import { callAction, mapsHref } from "../../../../lib/providers/contactActions";
+import { callAction, firstToCall, mapsHref } from "../../../../lib/providers/contactActions";
 import { isProviderType } from "../../../../lib/providers/providerDirectory";
 import { shownPlace } from "../../../../lib/appointments/entryPlace";
 
@@ -63,8 +63,8 @@ export const placeLine = (text: string) =>
     .join(", ");
 
 /**
- * A row's actions: call the first linked provider that has a number (its
- * first number), then map the place. Each only when there's something to reach.
+ * A row's actions: call the first linked provider that has a number to call (its
+ * first, never a fax), then map the place. Each only when there's something to reach.
  */
 export const upcomingActions = (
   entry: { place?: string | null },
@@ -72,8 +72,8 @@ export const upcomingActions = (
   words: Words = activeWords(),
 ): ContactAction[] => {
   const actions: ContactAction[] = [];
-  const caller = contacts.find((c) => !c.deletedAt && c.phones[0]);
-  const phone = caller?.phones[0];
+  const caller = contacts.find((c) => !c.deletedAt && firstToCall(c.phones, words));
+  const phone = caller && firstToCall(caller.phones, words);
   const call = caller && phone ? callAction(caller.name, phone, words) : null;
   if (call) actions.push(call);
   const place = placeOf(entry, contacts);

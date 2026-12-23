@@ -5,16 +5,17 @@ import type { MenuEntry } from "~/components/ui";
 import { MessageSquare } from "lucide-react";
 import { Button, Menu } from "~/components/ui";
 import { useWords } from "~/lib/i18n/useWords";
-import { phoneLabelText, smsHref } from "~/lib/providers/contactActions";
+import { isFax, phoneLabelText, smsHref } from "~/lib/providers/contactActions";
 
 type DataAttrs = { [attr: `data-${string}`]: string | undefined };
 
-/** Whether a number among these can be texted. */
-export const canText = (phones: readonly ProviderPhone[]) => phones.some((phone) => !!smsHref(phone.number));
+/** Whether a number among these can be texted: never a fax. */
+export const canText = (phones: readonly ProviderPhone[]) =>
+  phones.some((phone) => !isFax(phone) && !!smsHref(phone.number));
 
 /**
  * Text someone: opens the phone's own messages app with `message` written
- * out, for them to send. A menu of their numbers when there are several;
+ * out, for them to send. A menu of their numbers (never a fax) when there are several;
  * nothing when there's none.
  */
 export function TextButton({
@@ -29,7 +30,7 @@ export function TextButton({
 } & DataAttrs) {
   const words = useWords();
   const numbers = phones.flatMap((phone, i) => {
-    const href = smsHref(phone.number, message);
+    const href = isFax(phone, words) ? null : smsHref(phone.number, message);
     return href
       ? [
           {

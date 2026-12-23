@@ -104,7 +104,6 @@ describe("the page", () => {
         "https://www.google.com/maps/search/?api=1&query=1200%20Westside%20Ave%2C%20Suite%20300%2C%20Springfield%2C%20CA%2090000",
       ],
       ["call", "tel:5550102200"],
-      ["call", "tel:5550102201"],
       ["call", "tel:5550102210"],
       ["website", "https://westsidefamily.example/"],
     ]);
@@ -118,7 +117,9 @@ describe("the page", () => {
       ...document.querySelectorAll<HTMLElement>('main [data-provider-details] a[data-action="call"]'),
     ].map((a) => a.getAttribute("aria-label"));
     expect(calls[0]).toBe("Call Westside Family Medicine, front desk");
-    expect(calls[1]).toContain("fax");
+    // Their fax only shows.
+    expect(document.querySelector("main [data-detail=phone]")?.textContent).toContain("(555) 010-2201");
+    expect(calls[1]).toContain("nurse line");
     await expect.poll(() => NOTES()?.getAttribute("contenteditable")).toBe("true");
     expect(
       document.querySelector<HTMLElement>('main [role=toolbar][aria-label="Formatting"]'),
