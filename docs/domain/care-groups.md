@@ -26,7 +26,7 @@ A recipient's caretakers' space: never "care circle".
   - `member_calendar_setting`, `reminder_override`: the member's own rows; the feed hash is `system`. `google_*`, `calendar_sync_job`: `system` ([calendars](calendars.md)).
   - `note_document`: read any member; create loggers (snapshot, text: `system`); update, delete `system`. `note_update`: same, no snapshot.
   - `timeline_entry_provider`, `timeline_entry_todo`, `group_role`: read any member; create, delete writers (`group_role`: create; owner, admin update)
-  - `care_recipient_details`: read, create, update writers (outside contacts: owner, admin); delete `system`.
+  - `care_recipient_details`: read, create, update writers; delete `system`.
   - `user_contact`: yourself only. `member_contact_share`: read any member; `system` writes; `member_contact_notice`: `system`.
 - `system` has `all`; only it changes an id pointing at the group.
 - **Required two-factor** (`managerProcedure`, [api](api.md)): past the date, invites, join answers, roles, removing others, group settings, deleting, starting a group wait. Care records, leaving, accepting and account actions never do.

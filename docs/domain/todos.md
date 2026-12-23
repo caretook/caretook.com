@@ -1,13 +1,11 @@
 # Todos
 
-**Not entries:** completing writes none.
-
 ## The table and its rules
 
 - **Table `todo`**: `id`, `group_id`, `recipient_id` (composite FK), `title`, `assignee_id` (account deleted: null), `assignee_name`, `contact_id` (a saved person: a provider that `isPersonType`; [providers](providers.md)), `due_on`, `due_time`, `done_at`, `done_by`, `provider_id`, `medication_id` (FKs `NO ACTION`), `deleted_at`, timestamps, audits; unique `(group_id, id)`.
   - Checks: at most one assignee column; `due_time` needs `due_on`; `done_at` with `done_by`.
   - `note_document.todo_id` ([live-notes](live-notes.md)).
-- **Due time is wall-clock in the recipient's zone.** `db/schema/todos/todoRules.ts` (pure) has `todoState`, `todoOrder` (overdue first, undated last), `doneOrder`, `assigneeOf`, `isUnassigned` (a deleted person has nothing), `oneAssignee` (setting one clears the rest, both sides), `isTodoWriter`, `canCompleteTodo` and `completionOnly`.
+- **Due time is wall-clock in the recipient's zone.** `db/schema/todos/todoRules.ts` (pure) has `todoState`, `todoOrder` (overdue first, undated last), `doneOrder`, `assigneeOf`, `isUnassigned` (a deleted person: nothing), `holderIdOf` (a linked contact's member too: never compare `assigneeId`), `oneAssignee` (setting one clears the rest), `isTodoWriter`, `canCompleteTodo` and `completionOnly`.
 - **Permissions** (`PERMISSIONS.todo`): read any member; create, delete (soft) writers; update writers, viewers. **The service limits viewers, easy roles** to completing their own todos (`completionOnly`, 403).
 - **`todoService`** (`todoModel`): checks assignee, live person and links are the group's (`badLink`). `via` is server-only ([connectors](connectors.md)).
   - **Claims**: `todo.claimed` (server-set), the assignee took it. Any member may `claim` an open unassigned one, `release` their own (not done); `taken` names the holder, `notClaimed`: assigned. Upload: a PATCH flagged `TODO_CLAIM_METADATA`/`TODO_RELEASE_METADATA`, columns ignored; releasing a deleted todo applies. Read via `isOwnTodoClaim`. A changed assignee clears it. A claimed repeat's next is unassigned; a claimed next is touched. `undoNextMetadata(reopenedId)`: its claimer may undo the next. Device: `todoClaims.sync.ts`; claim, tick, reopen, skip, delete decide in the write (`liveTodoIn`).
@@ -44,7 +42,7 @@
 
 - An unflagged done PATCH maps to `complete` or `reopen`.
 - `dueTodosQuery`, `dueTodosThrough` (Today), `linkedTodosQuery`, `linkOf`, `TodoLink`.
-- Every query of `TodoRow`s selects `todoRowSql`: the row and its `contact`.
+- Every query of `TodoRow`s selects `todoRowSql`: the row and its `contact` (with `memberId`).
 
 ## Screens
 
@@ -58,4 +56,4 @@
 
 ## Seeds and checks
 
-- **Seeds** (`seeds/todos.ts`): all states, linked, weekly, a tree, a saved person's; viewer@'s "Pick up groceries"; `roundtrip`: viewer@ ticks offline, a weekly one.
+- **Seeds** (`seeds/todos.ts`): every kind; viewer@'s "Pick up groceries"; `roundtrip`: viewer@ ticks offline, a weekly one.
