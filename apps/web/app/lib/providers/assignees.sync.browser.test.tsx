@@ -1,9 +1,12 @@
 import type { HelpedBeforeRow } from "./assignees.sync";
 import type { TodoRow } from "../todos/todos.sync";
 
+import { PROVIDER_UNDO_ADD_METADATA } from "@caretook/data/domain";
 import { describe, expect, test } from "vitest";
 import { openDevice } from "../../../test/device";
-import { fx, hoursAgo, todo, TEST_GROUP } from "../../../test/fixtures";
+import { entryMember, fx, hoursAgo, todo, TEST_GROUP } from "../../../test/fixtures";
+import { linkMember } from "../timeline/entryMembers.sync";
+import { undoEntryPerson } from "../timeline/entryPerson.sync";
 import { readRows } from "../timeline/timeline.sync";
 import { undoTodoPerson } from "../todos/todoPeople.sync";
 import { todoQuery, updateTodo } from "../todos/todos.sync";
@@ -15,6 +18,7 @@ import { providerQuery, updateProvider } from "./providers.sync";
 const TODO = "3c0e7a12-4b9d-4d3e-9f26-1a8b3c5d7e01";
 const OTHER = "3c0e7a12-4b9d-4d3e-9f26-1a8b3c5d7e02";
 const SAM = fx.person({ id: "3c0e7a12-4b9d-4d3e-9f26-1a8b3c5d7e03", name: "Sam Okafor" });
+const VISIT = fx.event({ title: "Heart check" });
 const person = (n: number, name: string, v: Parameters<typeof fx.provider>[0] = {}) =>
   fx.provider({ id: `3c0e7a12-4b9d-4d3e-9f26-1a8b3c5d8e0${n}`, type: "person", name, ...v });
 
@@ -57,9 +61,14 @@ test("a refused assignment saves no one", async () => {
 
 describe("Undo", () => {
   test("takes back both", async () => {
-    const { db, dee, state } = await setup();
+    const { device, db, dee, state } = await setup();
     expect(await undoTodoPerson(db, TODO, dee)).toEqual({ ok: true });
     expect(await state()).toEqual({ gone: true, contact: null, member: null });
+    // Flagged, for the server to judge by what this device hasn't synced.
+    expect((await device.queued()).at(-1)).toMatchObject({
+      type: "provider",
+      metadata: PROVIDER_UNDO_ADD_METADATA,
+    });
   });
 
   test("keeps a person edited since", async () => {
@@ -92,6 +101,41 @@ describe("Undo", () => {
   });
 });
 
+describe("Undo of a new person's role on an entry", () => {
+  const drive = async () => {
+    const device = await openDevice({ fixtures: [SAM, VISIT] });
+    const { db } = device;
+    const saved = await addAndAssign(db, TEST_GROUP.id, "Dee Alvarez", (newPerson) =>
+      linkMember(db, VISIT.id, "driver", { newPerson }),
+    );
+    if (!saved.ok) throw new Error(saved.error);
+    const people = async () =>
+      (await device.query<{ id: string }>("SELECT id FROM provider WHERE deleted_at IS NULL")).map(
+        (row) => row.id,
+      );
+    const removals = async () =>
+      (await device.queued()).filter(({ op, type }) => op === "DELETE" && type === "timeline_entry_member");
+    return { db, saved, people, removals };
+  };
+
+  test("takes back both", async () => {
+    const { db, saved, people } = await drive();
+    expect(await undoEntryPerson(db, saved.person, { ids: [saved.id] })).toEqual({ ok: true });
+    expect(await people()).toEqual([]);
+  });
+
+  test("another writer filled it with them too: the Undo still goes up, and the person stays", async () => {
+    const { db, saved, people, removals } = await drive();
+    await db.powersync.execute("UPDATE timeline_entry_member SET updated_by = ? WHERE id = ?", [
+      SAM.id,
+      saved.id,
+    ]);
+    expect(await undoEntryPerson(db, saved.person, { ids: [saved.id] })).toEqual({ ok: true });
+    expect(await removals()).toHaveLength(1);
+    expect(await people()).toEqual([saved.person.id]);
+  });
+});
+
 test("who helped: the last given something first, then the rest by name; no place, past or deleted one", async () => {
   const [early, late, never, past, gone] = [
     person(1, "Bob Kowalski"),
@@ -103,8 +147,10 @@ test("who helped: the last given something first, then the rest by name; no plac
   const { db } = await openDevice({
     fixtures: [
       [early, late, never, past, gone, person(6, "Corner Pharmacy", { type: "pharmacy" })],
-      todo({ contactId: early.id, updatedAt: hoursAgo(48) }),
-      todo({ contactId: late.id, updatedAt: hoursAgo(2) }),
+      // Edited since, which is no help given.
+      todo({ contactId: early.id, createdAt: hoursAgo(48), updatedAt: hoursAgo(1) }),
+      VISIT,
+      entryMember(VISIT.id, "driver", { contactId: late.id }, { createdAt: hoursAgo(2) }),
     ],
   });
   const rows = await readRows<HelpedBeforeRow>(db, helpedBeforeQuery(TEST_GROUP.id));

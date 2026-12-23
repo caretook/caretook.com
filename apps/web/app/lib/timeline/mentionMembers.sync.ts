@@ -23,14 +23,14 @@ export function useMentionMembers(groupId: string): readonly MentionMember[] {
   return useMemo(() => rows.map(({ user_id: userId, name }) => ({ userId, name })), [rows]);
 }
 
-/** The role a mentioned member is added in: an event's Going, a note's or lab results' With; elsewhere none (a chip only). */
+/** The role a mentioned member is added in: no role on an event, a note's or lab results' With; elsewhere none (a chip only). */
 export const mentionRole = (kind: string): EntryRole | null =>
   kind === "event" ? "going" : isLiveEntryKind(kind) ? "with" : null;
 
 /**
  * Adds a mentioned member to the entry in `role` (`linkMember`), unless a
  * row of theirs already reads as that role (`readRole`: an event's stored
- * With is Going, a note's every role is With), so a second mention adds no
+ * With is no role, a note's every role is With), so a second mention adds no
  * second row.
  */
 export const addMentionedMember = async (

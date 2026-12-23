@@ -73,7 +73,7 @@ export function TodoClaim({
     <div
       ref={region}
       tabIndex={acted ? -1 : undefined}
-      className={`flex max-w-full min-w-0 flex-wrap items-center gap-1.5 outline-none [&>[data-person-picker]]:basis-full ${className}`}
+      className={`flex max-w-full min-w-0 flex-wrap items-center gap-1.5 outline-none ${className}`}
       data-todo-claim=""
     >
       {open || mine ? (

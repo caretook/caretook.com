@@ -35,7 +35,7 @@ describe("availableChoicesQuery (each section's choices with entries)", () => {
   const db = new DatabaseSync(":memory:");
   db.exec(`CREATE TABLE timeline_entry (id TEXT, group_id TEXT, kind TEXT, created_by TEXT, deleted_at TEXT,
              occurred_at TEXT, ends_at TEXT, all_day INTEGER, details TEXT, symptom_type_id TEXT);
-           CREATE TABLE timeline_entry_member (id TEXT, group_id TEXT, entry_id TEXT, role TEXT, user_id TEXT, name TEXT);
+           CREATE TABLE timeline_entry_member (id TEXT, group_id TEXT, entry_id TEXT, role TEXT, user_id TEXT, name TEXT, contact_id TEXT);
            CREATE TABLE record_tag (entry_id TEXT, tag_id TEXT, group_id TEXT);`);
   const entry = (
     id: string,
@@ -49,9 +49,13 @@ describe("availableChoicesQuery (each section's choices with entries)", () => {
         "INSERT INTO timeline_entry VALUES (?, ?, ?, ?, NULL, '2026-11-10T09:00:00.000000Z', NULL, 0, ?, ?)",
       )
       .run(id, GROUP, kind, by, details ? JSON.stringify(details) : null, symptom);
-  const role = (entryId: string, name: string, person: { userId: string } | { name: string }) =>
+  const role = (
+    entryId: string,
+    name: string,
+    person: { userId: string } | { contactId: string } | { name: string },
+  ) =>
     db
-      .prepare("INSERT INTO timeline_entry_member VALUES (?, ?, ?, ?, ?, ?)")
+      .prepare("INSERT INTO timeline_entry_member VALUES (?, ?, ?, ?, ?, ?, ?)")
       .run(
         `${entryId}-${name}`,
         GROUP,
@@ -59,6 +63,7 @@ describe("availableChoicesQuery (each section's choices with entries)", () => {
         name,
         "userId" in person ? person.userId : null,
         "name" in person ? person.name : null,
+        "contactId" in person ? person.contactId : null,
       );
   const tag = (entryId: string, tagId: string) =>
     db.prepare("INSERT INTO record_tag VALUES (?, ?, ?)").run(entryId, tagId, GROUP);

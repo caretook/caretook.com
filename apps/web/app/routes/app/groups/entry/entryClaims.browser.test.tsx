@@ -51,7 +51,7 @@ const open = async (options: Partial<Parameters<typeof renderWithDevice>[0]> = {
   return device;
 };
 
-const { roles, person, remove, claim } = words.text;
+const { roles, person, remove, claim, noRole } = words.text;
 const fill = (text: string, values: Record<string, string>) =>
   text.replace(/\{\{(\w+)\}\}/g, (_, key: string) => values[key] ?? "");
 const YOU = fill(person.you, { name: TEST_USER.name });
@@ -64,7 +64,10 @@ const CHIP = (id = MINE) =>
   CARETAKERS()?.querySelector<HTMLElement>(`[data-people-role=driver] [data-chip="${id}"]`) ?? null;
 const X = (id = MINE) => CHIP(id)?.querySelector("button") ?? null;
 const claimButton = (role: EntryMemberRole = "driver") =>
-  page.getByRole("button", { name: fill(claim.label, { role: roles[role] }), exact: true });
+  page.getByRole("button", {
+    name: role === "going" ? claim.button : fill(claim.label, { role: roles[role] }),
+    exact: true,
+  });
 const xButton = () =>
   page.getByRole("button", { name: fill(remove.label, { name: YOU, role: roles.driver }), exact: true });
 const focused = (el: () => Element | null) =>
@@ -73,7 +76,7 @@ const toastOf = (text: string) => page.getByRole("alertdialog", { name: fill(tex
 const undo = (text: string) => userEvent.click(toastOf(text).getByRole("button", { name: "Undo" }));
 /** The release's toast is up, and has no Undo. */
 const noUndo = async (role: EntryMemberRole) => {
-  const name = fill(claim.released, { role: roles[role] });
+  const name = role === "going" ? noRole.released : fill(claim.released, { role: roles[role] });
   const released = page.getByRole("alertdialog", { name });
   await expect.element(released).toBeVisible();
   expect(released.getByRole("button", { name: "Undo" }).query()).toBeNull();
@@ -212,12 +215,8 @@ describe("With on an event", () => {
   const chip = () => CARETAKERS()?.querySelector<HTMLElement>("[data-people-role=going] [data-chip]") ?? null;
   const x = () => chip()?.querySelector("button") ?? null;
   const take = () => REGION()?.querySelector<HTMLElement>("[data-open-need=going] [data-claim]") ?? null;
-  const undoOf = (text: string) =>
-    userEvent.click(
-      page
-        .getByRole("alertdialog", { name: fill(text, { role: roles.going }) })
-        .getByRole("button", { name: "Undo" }),
-    );
+  const undoOf = (name: string) =>
+    userEvent.click(page.getByRole("alertdialog", { name }).getByRole("button", { name: "Undo" }));
 
   test("both needed, one shows, and taking it fills both", async () => {
     const device = await open({ role: "viewer", fixtures: [NEEDS_WITH, entryNeed(VISIT.id, "going")] });
@@ -256,7 +255,7 @@ describe("With on an event", () => {
     await userEvent.click(await found(x));
     await focused(take);
     expect(await rowsOf(device)).toEqual([]);
-    await undoOf(claim.released);
+    await undoOf(noRole.released);
     await focused(x);
     expect(await rowsOf(device)).toEqual([{ id: WITH.id, claimed: 1 }]);
   });

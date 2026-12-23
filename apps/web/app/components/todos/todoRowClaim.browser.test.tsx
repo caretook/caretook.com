@@ -205,7 +205,7 @@ test("Fill it's Undo on an event's Todos leaves it with whoever another device g
   await expect.poll(() => who(device)).toBe(JUDY.id);
   await device.sync({ ...FREE, row: { ...FREE.row, assignee_id: SAM.id } });
   await expect.poll(() => who(device)).toBe(SAM.id);
-  await userEvent.click(undoIn(words.text.sheet.needs.filled.replace("{{name}}", "Judy Marsh")));
+  await userEvent.click(undoIn(words.text.assign.done.replace("{{name}}", "Judy Marsh")));
   await device.settle();
   expect(await who(device)).toBe(SAM.id);
 });

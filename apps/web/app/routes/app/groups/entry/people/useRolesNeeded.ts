@@ -1,11 +1,11 @@
 import type { CustomRole, EntryPerson, EntryRole } from "@caretook/data/domain";
-import type { Filler } from "~/components/members/people/fillRole";
+import type { AssignPick } from "~/lib/care-groups/assignOptions";
 import type { EntryOfPeople } from "~/components/members/people/useEntryPeople";
 import type { ActionResult } from "~/lib/core/api";
 import type { EntryNeedRow } from "~/lib/timeline/entryNeeds.sync";
 import type { NeedScope } from "~/components/members/people/NeedScopeDialog";
 
-import { customRole, offeredRoles, readRole, toEntryRole } from "@caretook/data/domain";
+import { customRole, isNoRole, offeredRoles, readRole, toEntryRole } from "@caretook/data/domain";
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { groupRoleId, hereOnlyRoleId } from "@caretook/data/schema";
 import { useState } from "react";
@@ -22,11 +22,12 @@ import {
   undoEveryVisit,
   unneedEveryVisit,
 } from "~/lib/appointments/seriesRoles.sync";
+import { pickName } from "~/lib/care-groups/assignOptions";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { getSync } from "~/lib/sync";
 import { restoreMember, unlinkMember } from "~/lib/timeline/entryMembers.sync";
-import { roleText } from "~/lib/timeline/entryMembersText";
+import { roleNameOf, roleText, sayRole } from "~/lib/timeline/entryMembersText";
 import { addNeed, needsQuery, removeNeed } from "~/lib/timeline/entryNeeds.sync";
 import { addGroupRole, groupRoleFor } from "~/lib/timeline/groupRoles.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
@@ -55,7 +56,7 @@ type Pending = { role: CustomRole; id: string; name: string; entry_id: string | 
  * needed here whose row isn't on the device; a hidden one only while it's
  * needed or held), each with whether it's needed,
  * whether that is still open, and who holds it, all by the role read (an
- * event's With is Going); and the writes: marking and unmarking one, putting
+ * event's With is no role); and the writes: marking and unmarking one, putting
  * someone in it, and taking them out of it alone, with Undo. Taking a lost
  * person out asks first (`confirming`) and has no Undo: the server wouldn't
  * take them again. `name` marks the role a typed name is, storing a new one
@@ -81,19 +82,8 @@ export function useRolesNeeded(
   const t = useText(entryMembersText);
   const words = useWords();
   const { id: groupId } = useGroup();
-  const {
-    rows,
-    roles,
-    needed,
-    open,
-    groupRoles,
-    hiddenRoles,
-    roleNames,
-    members,
-    meId,
-    nameOf,
-    nameOfMember,
-  } = useEntryPeople(entry, true);
+  const { rows, roles, needed, open, groupRoles, hiddenRoles, roleNames, members, nameOf, nameOfMember } =
+    useEntryPeople(entry, true);
   const [pending, setPending] = useState<readonly Pending[]>([]);
   const names = new Map([...roleNames, ...pending.map(({ id, name }) => [id, name] as const)]);
   const [error, setError] = useState<string | null>(null);
@@ -152,12 +142,12 @@ export function useRolesNeeded(
     if (!report(res).ok || !res.ok) return;
     // An unmark that ended another member's standing claim says so: Undo doesn't take it back.
     const [ended] = res.ended ?? [];
-    const roleName = roleText(role, names, words);
+    const roleName = roleNameOf(role, names, words);
     toast({
       message:
         ended === undefined
-          ? t(on ? "need.everyMarked" : "need.everyUnmarked", { role: roleName })
-          : t("need.everyUnmarkedHolder", { role: roleName, name: ended }),
+          ? sayRole(t, on ? "need.everyMarked" : "need.everyUnmarked", roleName)
+          : sayRole(t, "need.everyUnmarkedHolder", roleName, { name: ended }),
       undo: () =>
         void undoEveryVisit(db, res.change).then((undone) => {
           if (undone.ok) return;
@@ -189,7 +179,8 @@ export function useRolesNeeded(
       groupId,
       entry.id,
     );
-    if (found.type === "unfitting") return null;
+    // "No role" typed is no role to need.
+    if (found.type === "unfitting" || (found.type === "builtIn" && isNoRole(found.role))) return null;
     if (found.type !== "new") {
       const role = found.type === "builtIn" ? found.role : customRole(found.row.id);
       void markHere(role, true);
@@ -219,7 +210,7 @@ export function useRolesNeeded(
     entry,
     members,
     ensureStored,
-    roleWord: (role) => roleText(role, names, words),
+    roleWord: (role) => roleNameOf(role, names, words),
     nameOfMember,
   });
   const fillMove = (role: EntryRole) => (claimed: boolean, run: () => Promise<ActionResult>) =>
@@ -230,19 +221,20 @@ export function useRolesNeeded(
       return res;
     });
   /** Put `person` in `role`, on this visit or every one, with Undo (as the entry page's Needs someone does). */
-  const fill = async (role: EntryRole, person: Filler) => {
-    const name = "userId" in person ? nameOfMember(person.userId) : person.name;
+  const fill = async (role: EntryRole, person: AssignPick) => {
+    const name = pickName(person, nameOfMember);
     const every = await scopes.ask([role], person, name);
     if (!every) return;
     if (every.length && "userId" in person)
       return void (await scopes.put({ roles: every, userId: person.userId, name, move: fillMove(role) }));
     await fillWithUndo({
+      groupId,
       entryId: entry.id,
       role,
       person,
       ensureStored,
       notSaved: t("add.notSaved"),
-      message: t("sheet.needs.filled", { name, role: roleText(role, names, words) }),
+      message: sayRole(t, "sheet.needs.filled", roleNameOf(role, names, words), { name }),
       move: fillMove(role),
     });
   };
@@ -278,18 +270,19 @@ export function useRolesNeeded(
       [...roles, ...[...needed.stored].map((role) => ({ role }))],
       pending.map(({ role }) => role),
       hiddenRoles,
-    ).map((role) => ({
-      role,
-      needed: needed.read.has(role),
-      open: isOpen(role),
-      people: peopleIn(role),
-    })),
-    /** A role's words, one being named here too. */
-    roleWord: (role: EntryRole) => roleText(role, names, words),
+    )
+      .map((role) => ({
+        role,
+        needed: needed.read.has(role),
+        open: isOpen(role),
+        people: peopleIn(role),
+      }))
+      // No role isn't marked as needed any more; one marked before stays, to fill or take away.
+      .filter((one) => !isNoRole(one.role) || one.needed),
+    /** A role's name, one being named here too; null for no role. */
+    roleWord: (role: EntryRole) => roleNameOf(role, names, words),
     members,
-    meId,
     nameOf,
-    nameOfMember,
     error,
     mark,
     /** The scope question's role and whether it's being marked, while it asks. */
@@ -301,7 +294,7 @@ export function useRolesNeeded(
     },
     stopAsking: () => setAsking(null),
     name,
-    fill: (role: EntryRole, person: Filler) => void fill(role, person),
+    fill: (role: EntryRole, person: AssignPick) => void fill(role, person),
     /** The question which visits someone put in a role is for. */
     fillScope: scopes.dialog,
     remove,

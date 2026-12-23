@@ -37,7 +37,7 @@ const EVENT: EntryOfPeople = { id: VISIT.id, kind: "event", createdBy: TEST_USER
 const rosa = (role: EntryMemberRole) => entryMember(VISIT.id, role, { userId: ROSA.id });
 const may = (role: EntryMemberRole) => entryMember(VISIT.id, role, { name: "Aunt May" });
 
-const { roles, person, add, sheet } = words.text;
+const { roles, person, add, sections, noRole, sheet } = words.text;
 const fill = (text: string, values: Record<string, string>) =>
   Object.entries(values).reduce((s, [key, value]) => s.replaceAll(`{{${key}}}`, value), text);
 
@@ -55,7 +55,7 @@ function SheetPage({
   return (
     <main>
       <button type="button" data-open="" onClick={() => setOpen(true)}>
-        {sheet.list.title}
+        {sections.assigned}
       </button>
       <PeopleSheet
         isOpen={isOpen}
@@ -152,18 +152,19 @@ const writes = async (device: Device) => (await device.queued()).map(({ op, id }
 
 describe("the step for someone already on it", () => {
   test("opens with their roles pressed, saves exactly the difference, and refuses none", async () => {
-    const [going, phone] = [rosa("going"), rosa("phoneSupport")];
-    const device = await openRoles("Rosa Delgado", [going, phone, may("driver"), may("going")]);
-    expect(pressed()).toEqual(["going", "phoneSupport"]);
+    const phone = rosa("phoneSupport");
+    const device = await openRoles("Rosa Delgado", [rosa("going"), phone, may("driver"), may("going")]);
+    // In a role, their row with no role isn't pressed, and stays as it is.
+    expect(pressed()).toEqual(["phoneSupport"]);
     await titled(sheet.roles.title, "Rosa Delgado");
     await focusedOn(STEP);
     expect(SUBMIT()?.textContent).toBe(sheet.roles.save);
     expect(CHIP("with")()).toBeNull();
     expect(await device.queued()).toEqual([]);
 
-    await press("going", "phoneSupport");
+    await press("phoneSupport");
     await expect.poll(() => SUBMIT()?.disabled).toBe(true);
-    await press("going", "phoneSupport");
+    await press("phoneSupport");
     await expect.poll(() => SUBMIT()?.disabled).toBe(false);
 
     await press("driver", "phoneSupport");
@@ -175,15 +176,14 @@ describe("the step for someone already on it", () => {
       ["PUT", rosa("driver").id],
       ["DELETE", phone.id],
     ]);
-    await expect.poll(() => SHEET()?.textContent).toContain([roles.going, roles.driver].join(" · "));
+    await expect.poll(() => SHEET()?.textContent).toContain(roles.driver);
   });
 
   test("and for a typed name, every row of it", async () => {
     const other = entryMember(VISIT.id, "going", { name: "aunt may" }, { createdAt: at() });
-    const driving = may("driver");
-    const device = await openRoles("Aunt May", [may("going"), other, driving, rosa("going")]);
-    expect(pressed()).toEqual(["going", "driver"]);
-    await press("going", "phoneSupport");
+    const device = await openRoles("Aunt May", [may("going"), other, rosa("going")]);
+    expect(pressed()).toEqual(["going"]);
+    await press("driver", "phoneSupport");
     await save();
     await focusedOn(ROLE("Aunt May"));
     expect(await people(device)).toEqual([
@@ -191,22 +191,26 @@ describe("the step for someone already on it", () => {
       ["going", ROSA.id],
       ["phoneSupport", "Aunt May"],
     ]);
-    expect((await writes(device)).map(([op]) => op)).toEqual(["PUT", "DELETE", "DELETE"]);
+    expect((await writes(device)).map(([op]) => op)).toEqual(["PUT", "PUT", "DELETE", "DELETE"]);
   });
 
   test("a role given elsewhere meanwhile shows, and the save leaves it", async () => {
     const device = await openRoles("Rosa Delgado", [rosa("going")]);
     await press("phoneSupport");
     await device.sync(rosa("driver"));
-    await expect.poll(pressed).toEqual(["going", "driver", "phoneSupport"]);
+    await expect.poll(pressed).toEqual(["driver", "phoneSupport"]);
     await save();
     await focusedOn(ROLE("Rosa Delgado"));
     expect(await writes(device)).toEqual([["PUT", rosa("phoneSupport").id]]);
   });
 
-  test("unticking Going on an event takes their With row too", async () => {
-    const device = await openRoles("Rosa Delgado", [rosa("going"), rosa("with"), rosa("driver")]);
+  test("No role and a role are never both pressed; a role in its place takes their With row too", async () => {
+    const device = await openRoles("Rosa Delgado", [rosa("going"), rosa("with")]);
+    await press("driver", "phoneSupport");
+    await expect.poll(pressed).toEqual(["driver", "phoneSupport"]);
     await press("going");
+    await expect.poll(pressed).toEqual(["going"]);
+    await press("driver");
     await save();
     await focusedOn(ROLE("Rosa Delgado"));
     expect(await people(device)).toEqual([["driver", ROSA.id]]);
@@ -218,7 +222,7 @@ describe("the step for someone already on it", () => {
     await back();
     await focusedOn(ROLE("Rosa Delgado"));
     expect(STEP()).toBeNull();
-    await titled(sheet.list.title, "");
+    await titled(sections.assigned, "");
     expect(await device.queued()).toEqual([]);
     await userEvent.keyboard("{Enter}");
     await found(STEP);
@@ -261,13 +265,13 @@ describe("the step for someone already on it", () => {
       await device.query("SELECT 'timeline_entry_member' AS \"table\", id FROM timeline_entry_member"),
     );
     await expect.poll(pressed).toEqual([]);
-    await press("going", asCook);
-    // The role leaves this device before the save: Going is written, the role refused.
+    await press("driver", asCook);
+    // The role leaves this device before the save: Driver is written, the role refused.
     await device.unsync([cook]);
     await save();
     await found(ERROR);
-    expect(await people(device)).toEqual([["going", "Aunt May"]]);
-    expect(pressed()).toEqual(["going", asCook]);
+    expect(await people(device)).toEqual([["driver", "Aunt May"]]);
+    expect(pressed()).toEqual(["driver", asCook]);
     expect(SHEET()?.contains(STEP())).toBe(true);
   });
 
@@ -304,9 +308,9 @@ describe("a needed role", () => {
     await expect.poll(fills).toEqual([]);
   });
 
-  test("a need for With on an event reads as Going", async () => {
+  test("a need for With on an event says someone is needed, with no role named", async () => {
     await openNew({ entry: EVENT, ...IVO }, entryNeed(VISIT.id, "with"));
-    await expect.poll(fills).toEqual([line("going", "Ivo Marsh")]);
+    await expect.poll(fills).toEqual([fill(noRole.fills, { name: "Ivo Marsh" })]);
   });
 });
 
@@ -337,14 +341,14 @@ describe("the step for someone new", () => {
     test.device = device;
     await expect.poll(pressed).toEqual(["going"]);
     expect(SUBMIT()?.textContent).toBe(sheet.roles.add);
-    await press("driver");
+    await press("driver", "phoneSupport");
     expect(test.saves).toBe(0);
     await save();
     await found(DONE);
     expect(test.saves).toBe(1);
     expect(await people(device)).toEqual([
       ["driver", "Ivo Marsh"],
-      ["going", "Ivo Marsh"],
+      ["phoneSupport", "Ivo Marsh"],
     ]);
   });
 
@@ -361,10 +365,7 @@ describe("the step for someone new", () => {
     await press("driver");
     await save();
     await found(DONE);
-    expect(await people(device)).toEqual([
-      ["driver", "Ivo Marsh"],
-      ["going", "Ivo Marsh"],
-    ]);
+    expect(await people(device)).toEqual([["driver", "Ivo Marsh"]]);
   });
 
   test("on a visit of a repeating event: one question for every built-in role pressed, a group's own for this visit", async () => {
@@ -378,7 +379,7 @@ describe("the step for someone new", () => {
       visit,
       interpreter,
     ]);
-    await press("driver", own);
+    await press("driver", "phoneSupport", own);
     await save();
     await found(() => document.querySelector("dialog[open][data-need-scope=fill]"));
     expect(await people(device)).toEqual([]);
@@ -387,7 +388,7 @@ describe("the step for someone new", () => {
     expect((await people(device)).sort()).toEqual(
       [
         ["driver", ROSA.id],
-        ["going", ROSA.id],
+        ["phoneSupport", ROSA.id],
         [own, ROSA.id],
       ].sort(),
     );
@@ -395,6 +396,6 @@ describe("the step for someone new", () => {
       "SELECT role FROM appointment_series_role WHERE user_id = ? ORDER BY role",
       [ROSA.id],
     );
-    expect(standing.map(({ role }) => role)).toEqual(["driver", "going"]);
+    expect(standing.map(({ role }) => role)).toEqual(["driver", "phoneSupport"]);
   });
 });

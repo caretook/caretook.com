@@ -48,7 +48,7 @@ import {
 // providerSuggestions.test.ts's; links reaching another device are
 // roundtrip.mjs's sync matrix (6b).
 
-const { roles, remove, sheet } = words.text;
+const { roles, remove, sections, sheet } = words.text;
 const named = (text: string, name: string) => text.replace("{{name}}", name);
 
 const NEW_NOTE = `/app/groups/${GROUP}/entries/new?kind=note`;
@@ -90,9 +90,9 @@ const REMOVE = (name: string) => () =>
 
 beforeEach(clearToasts);
 
-describe("Manage caretakers, in the page's ⋯ menu", () => {
+describe("Manage people, in the page's ⋯ menu", () => {
   for (const { what, url, want } of [
-    { what: "an upcoming event", url: entryUrl(UPCOMING.id), want: [sheet.list.title, sheet.needs.title] },
+    { what: "an upcoming event", url: entryUrl(UPCOMING.id), want: [sections.assigned, sheet.needs.title] },
     { what: "a cancelled event", url: entryUrl(CANCELLED.id), want: [] },
   ])
     test(`${what}: it opens the sheet (${want.length || "no"} tabs), and Close returns focus to the ⋯`, async () => {
@@ -100,7 +100,7 @@ describe("Manage caretakers, in the page's ⋯ menu", () => {
       await addLink();
       expect(WITH()?.querySelector("input, [data-add-provider-link]") ?? null).toBeNull();
       await openSheet();
-      expect(page.getByRole("dialog", { name: sheet.list.title }).query()).not.toBeNull();
+      expect(page.getByRole("dialog", { name: sections.assigned }).query()).not.toBeNull();
       expect(tabs()).toEqual(want);
       await closeSheet();
       await focusedOn(ADD_LINK);
@@ -108,7 +108,7 @@ describe("Manage caretakers, in the page's ⋯ menu", () => {
     });
 
   for (const role of ["viewer", "easy_helper"] as const)
-    test(`${role}: the chips, and no Manage caretakers`, async () => {
+    test(`${role}: the chips, and no Manage people`, async () => {
       await open(entryUrl(VISIT.id), {
         role,
         fixtures: [ENTRIES, fx.link(VISIT.id, PATEL.id), fx.link(VISIT.id, CORNERSTONE.id)],
@@ -208,7 +208,7 @@ describe("the sheet's Roles needed tab", () => {
       fixtures: [ENTRIES, GROUPS.map((role) => entryNeed(UPCOMING.id, role)), people],
     });
     await applyLanguage("es");
-    await openPeople("Administrar cuidadores");
+    await openPeople("Administrar personas");
     await found(PICKER);
     await userEvent.click(page.getByRole("tab").nth(1));
     const rows = () => [...(SHEET()?.querySelectorAll<HTMLElement>("[data-need-role]") ?? [])];

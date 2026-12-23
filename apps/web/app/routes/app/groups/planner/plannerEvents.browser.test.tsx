@@ -404,7 +404,7 @@ describe("reschedule", () => {
     expect(items).toEqual([
       "Manage tags",
       "Manage providers",
-      "Manage caretakers",
+      "Manage people",
       "Prepare for this visit",
       "Reschedule",
       "Cancel event",

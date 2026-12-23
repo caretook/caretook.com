@@ -48,7 +48,9 @@ describe("entry member seeds", () => {
       const open = openRoles(
         { kind: content.kind, createdBy: USERS.get("member@example.com")! },
         its,
-        rows.filter((r) => r.entryId === id),
+        rows
+          .filter((r) => r.entryId === id)
+          .map((r) => ({ ...r, contact: r.contactId ? { name: "Bob Kowalski", type: "neighbor" } : null })),
       );
       expect(open.length, content.title ?? id).toBeGreaterThan(0);
       expect(open.length, content.title ?? id).toBeLessThan(its.length);
@@ -56,6 +58,6 @@ describe("entry member seeds", () => {
   });
 
   it("leave out a member whose account isn't seeded", () => {
-    expect(seedRows(new Map()).every((r) => r.name)).toBe(true);
+    expect(seedRows(new Map()).every((r) => r.name || r.contactId)).toBe(true);
   });
 });

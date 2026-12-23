@@ -3,14 +3,14 @@ import type { Words } from "@caretook/data/i18n";
 import type { RoleNames } from "~/lib/timeline/entryMembersText";
 import type { TimedEntry } from "./upcoming";
 
-import { openRoles, peopleOf, readRole } from "@caretook/data/domain";
-import { ENGLISH, listWords, timeline } from "@caretook/data/i18n";
-import { roleText } from "~/lib/timeline/entryMembersText";
+import { isNoRole, openRoles, peopleOf, readRole } from "@caretook/data/domain";
+import { ENGLISH, entryMembers, listWords, timeline } from "@caretook/data/i18n";
+import { roleNameOf } from "~/lib/timeline/entryMembersText";
 import { entryTiming, upcomingOrder } from "./upcoming";
 
 // The Today card's role lines: the next event the reader holds a role on
 // ("Your next: Driver, Tue Dialysis") and one line for the roles events in the
-// next week still need someone in ("Driver and Going needed · 2 events"). Pure, so
+// next week still need someone in ("Driver and Phone support needed · 2 events"). Pure, so
 // web:unit tests it; `todayClaims.sync.ts` reads the rows.
 
 /** An event as these lines read it. */
@@ -41,7 +41,7 @@ const byEntry = <T extends OnEntry>(rows: readonly T[]) => {
 /**
  * The soonest event still ahead (upcoming or in progress, not cancelled) that
  * `userId` holds a role on, with the first role they hold there in display
- * order (as it reads: an event's With is Going); null when there is none.
+ * order (no role only when it's all they have); null when there is none.
  * `memberIds`: the group's current members, once known.
  */
 export const yourNext = <Entry extends ClaimEntry>(
@@ -53,9 +53,10 @@ export const yourNext = <Entry extends ClaimEntry>(
 ): { entry: Entry; role: EntryRole } | null => {
   const linksOf = byEntry(links);
   for (const entry of entries.filter((one) => ahead(one, now)).sort(upcomingOrder)) {
-    const held = peopleOf(entry, linksOf.get(entry.id) ?? [], memberIds).find(({ people }) =>
+    const theirs = peopleOf(entry, linksOf.get(entry.id) ?? [], memberIds).filter(({ people }) =>
       people.some((person) => person.type === "member" && person.userId === userId),
     );
+    const held = theirs.find(({ role }) => !isNoRole(role)) ?? theirs[0];
     if (held) return { entry, role: held.role };
   }
   return null;
@@ -93,19 +94,19 @@ export const needLine = (
 };
 
 /**
- * The need line as it reads: the roles named as everywhere else (`roleText`:
+ * The need line as it reads: the roles named as everywhere else (`roleNameOf`:
  * a built-in's word or the group's own name, as written) in one list, then how
- * many events, "Driver needed · 2 events", "Driver and Going needed · 3 events".
+ * many events, "Driver needed · 2 events", "Driver and someone needed · 3 events".
  */
 export const needLineText = (
   { roles, count }: NeedLine,
   roleNames: RoleNames | undefined,
   words: Words = ENGLISH,
-): string =>
-  words.of(timeline)("today.need", {
-    count,
-    role: listWords(
-      roles.map((role) => roleText(role, roleNames, words)),
-      words,
-    ),
-  });
+): string => {
+  const t = words.of(timeline);
+  const named = roles.flatMap((role) => roleNameOf(role, roleNames, words) ?? []);
+  if (!named.length) return t("today.needSomeone", { count });
+  // Someone with no role goes last: "Driver and someone needed".
+  const someone = roles.some(isNoRole) ? [words.of(entryMembers)("noRole.someone")] : [];
+  return t("today.need", { count, role: listWords([...named, ...someone], words) });
+};

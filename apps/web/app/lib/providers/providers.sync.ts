@@ -28,7 +28,7 @@ import {
 } from "@caretook/data/schema";
 import { scrubbedColumns } from "@caretook/data/domain";
 import type { SQL } from "drizzle-orm";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { invalid, refuse } from "../core/api";
 import { changedColumns } from "../core/changedColumns";
 import { noteDocuments, noteUpdates, providers, timelineEntryProviders } from "../sync/schema";
@@ -377,12 +377,10 @@ export type KeptProvider = {
 export type RemoveProviderResult = { ok: true; kept: KeptProvider | null } | Refusal;
 
 /** The columns a delete clears (`SCRUB_SPECS.provider`), as the server's trigger leaves them. */
-const SCRUBBED_PROVIDER = Object.fromEntries(
-  Object.entries(scrubbedColumns("provider")).map(([column, value]) => [
-    column.replace(/_(\w)/g, (_, c: string) => c.toUpperCase()),
-    Array.isArray(value) ? JSON.stringify(value) : value,
-  ]),
-) as Partial<typeof providers.$inferInsert>;
+const SCRUBBED_PROVIDER = Object.entries(scrubbedColumns("provider")).map(
+  ([column, value]) =>
+    sql`${sql.identifier(column)} = ${Array.isArray(value) ? JSON.stringify(value) : value}`,
+);
 
 /**
  * Soft delete, so the deletion syncs and linked entries keep their link.
@@ -391,11 +389,12 @@ const SCRUBBED_PROVIDER = Object.fromEntries(
  * live providers name is refused here, not left for the upload to reject
  * (which would bring it back on the next sync with no reason given).
  * `onlyIf`: a condition on the row, judged by the delete itself; not met, it stays.
+ * `metadata` flags the upload.
  */
 export const removeProvider = async (
   db: SyncDb,
   id: string,
-  { onlyIf }: { onlyIf?: SQL } = {},
+  { onlyIf, metadata = null }: { onlyIf?: SQL; metadata?: string | null } = {},
 ): Promise<RemoveProviderResult> => {
   const [row] = await readRows<ProviderRow>(db, providerQuery(id));
   const existing = row ? toProvider(row) : null;
@@ -421,10 +420,11 @@ export const removeProvider = async (
     document: await (await import("../live-notes/notes.sync")).documentState(db, id),
   };
   const now = nowTimestamp();
-  await db.drizzle
-    .update(providers)
-    .set({ ...SCRUBBED_PROVIDER, deletedAt: now, updatedAt: now, updatedBy: db.userId })
-    .where(and(eq(providers.id, id), onlyIf));
+  // `_metadata` is PowerSync's, outside the Drizzle table.
+  await db.drizzle.run(
+    sql`UPDATE ${providers} SET ${sql.join(SCRUBBED_PROVIDER, sql`, `)}, deleted_at = ${now}, updated_at = ${now},
+          updated_by = ${db.userId}, _metadata = ${metadata} WHERE ${and(eq(providers.id, id), onlyIf)}`,
+  );
   return { ok: true, kept };
 };
 

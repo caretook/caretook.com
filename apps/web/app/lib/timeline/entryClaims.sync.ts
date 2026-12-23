@@ -10,9 +10,9 @@ import {
   readRole,
 } from "@caretook/data/domain";
 import { entryMemberId, entryMemberLinkZSchema } from "@caretook/data/schema";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { invalid, refuse } from "../core/api";
-import { careGroupMembers, timelineEntryMembers, timelineEntryNeeds } from "../sync/schema";
+import { careGroupMembers, providers, timelineEntryMembers, timelineEntryNeeds } from "../sync/schema";
 import { entryMemberRow } from "./entryMembers.sync";
 import { forbidden, missing, readRows, toTimelineEntry } from "./timeline.sync";
 
@@ -58,10 +58,20 @@ const peopleIn = async (tx: Tx, { id: entryId, groupId }: ClaimEntry) => {
     .select({ userId: careGroupMembers.userId })
     .from(careGroupMembers)
     .where(eq(careGroupMembers.groupId, groupId));
-  const { id: linkId, role: linkRole, userId: linkUser, name } = timelineEntryMembers;
+  const { id: linkId, role: linkRole, userId: linkUser, contactId, name } = timelineEntryMembers;
   const links = await tx
-    .select({ id: linkId, role: linkRole, userId: linkUser, name })
+    .select({
+      id: linkId,
+      role: linkRole,
+      userId: linkUser,
+      contactId,
+      name,
+      contactName: providers.name,
+      contactType: providers.type,
+      liveContact: providers.id,
+    })
     .from(timelineEntryMembers)
+    .leftJoin(providers, and(eq(providers.id, contactId), isNull(providers.deletedAt)))
     .where(eq(timelineEntryMembers.entryId, entryId));
   const marked = await tx
     .select({ role: timelineEntryNeeds.role })
@@ -69,7 +79,11 @@ const peopleIn = async (tx: Tx, { id: entryId, groupId }: ClaimEntry) => {
     .where(eq(timelineEntryNeeds.entryId, entryId));
   return {
     memberIds: new Set(members.flatMap((m) => m.userId ?? [])),
-    links: links.map((link) => ({ ...link, role: link.role ?? "" })),
+    links: links.map(({ contactName, contactType, liveContact, ...link }) => ({
+      ...link,
+      role: link.role ?? "",
+      contact: liveContact ? { name: contactName ?? "", type: contactType ?? "" } : null,
+    })),
     needs: marked.map((need) => ({ role: need.role ?? "" })),
   };
 };
@@ -107,7 +121,15 @@ export const claimIn = async (
   const isOpen = openRoles(entry, needs, links, memberIds).some((one) => one === role);
   if (!isOpen && !always) return needs.some((need) => need.role === role) ? taken : notNeeded;
 
-  const r = entryMemberRow(db, { groupId, entryId, role, userId, name: null, claimed: true });
+  const r = entryMemberRow(db, {
+    groupId,
+    entryId,
+    role,
+    userId,
+    contactId: null,
+    name: null,
+    claimed: true,
+  });
   const own = userId === db.userId.toLowerCase();
   const flag = !isOpen ? null : own ? ENTRY_MEMBER_CLAIM_METADATA : ENTRY_MEMBER_FILL_METADATA;
   // `_metadata` is PowerSync's, outside the Drizzle table (as a todo's flags).

@@ -209,7 +209,7 @@ test("a second member taking every visit is told who has it, and nothing is writ
   await userEvent.click(
     await found(() => document.querySelector<HTMLElement>("[data-open-need=driver] [data-fill-need]")),
   );
-  await userEvent.click(page.getByRole("option", { name: "Theo Okafor", exact: true }));
+  await userEvent.click(page.getByRole("option", { name: /^Theo Okafor/ }));
   const dialog = await found(() => document.querySelector("dialog[open][data-need-scope=fill]"));
   expect(dialog.textContent).toContain(fill(putting.held, { name: JUDY_NAME, role: roles.driver }));
   expect(page.getByRole("button", { name: need.scope.every, exact: true }).query()).toBeNull();
@@ -223,7 +223,7 @@ const putJudy = async () => {
   await userEvent.click(
     await found(() => document.querySelector<HTMLElement>("[data-open-need=driver] [data-fill-need]")),
   );
-  await userEvent.click(page.getByRole("option", { name: JUDY_NAME, exact: true }));
+  await userEvent.click(page.getByRole("option", { name: new RegExp(`^${JUDY_NAME}`) }));
   await found(() => document.querySelector("dialog[open][data-need-scope=fill]"));
   await userEvent.click(page.getByRole("button", { name: need.scope.every, exact: true }));
 };

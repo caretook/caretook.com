@@ -4,6 +4,7 @@ import { entryMembers } from "@caretook/data/i18n";
 import { useMemo } from "react";
 import { AssignBox } from "~/components/members/people/AssignBox";
 import { useGroupPeople } from "~/components/members/people/useEntryPeople";
+import { pickName } from "~/lib/care-groups/assignOptions";
 import { useText } from "~/lib/i18n/useText";
 
 /**
@@ -29,13 +30,11 @@ export function TodoFillPicker({
     [members],
   );
   if (!fresh) return null;
-  const nameOf = (pick: AssignPick) =>
-    "userId" in pick ? nameOfMember(pick.userId) : "contactId" in pick ? pick.name : pick.newPerson;
   return (
     <AssignBox
       label={t("add.find", { role: title })}
       members={choices}
-      onPick={(pick) => onPick(pick, nameOf(pick))}
+      onPick={(pick) => onPick(pick, pickName(pick, nameOfMember))}
       onClose={onClose}
       focusOnMount
     />

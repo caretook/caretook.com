@@ -1,6 +1,8 @@
 import type { EntryPerson, EntryRole } from "@caretook/data/domain";
 import type { EntryMemberRole } from "@caretook/data/schema";
 import type { ListChip } from "~/components/ui";
+import type { AssignPick } from "~/lib/care-groups/assignOptions";
+import type { EntryPick } from "~/lib/timeline/entryMembers.sync";
 import type { EntryOfPeople } from "./useEntryPeople";
 
 import { isDefaultRole, offeredRoles } from "@caretook/data/domain";
@@ -10,10 +12,12 @@ import { Button, ChipList, ConfirmDialog, FormRow, Message, toast } from "~/comp
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
+import { addAndAssign } from "~/lib/providers/assignees.sync";
 import { getSync } from "~/lib/sync";
 import { linkMember, replaceMember, restoreMember, unlinkMember } from "~/lib/timeline/entryMembers.sync";
 import { roleText } from "~/lib/timeline/entryMembersText";
 import { isLost } from "./isLost";
+import { newPersonToast } from "./newPersonToast";
 import { personChip } from "./personChip";
 import { PersonPicker } from "./PersonPicker";
 import { RoleChoice } from "./RoleChoice";
@@ -29,7 +33,7 @@ type Confirming = { role: EntryRole; people: readonly EntryPerson[]; onConfirm: 
 /**
  * The people on an entry: a `FormRow` per role with someone in it, titled with
  * the role (a person in two roles is in both), its chips each with the person's avatar. Every role here is the role read
- * (`readRole`): an event's With shows as Going. Nothing when there are none.
+ * (`readRole`): an event's With is no role, a name alone. Nothing when there are none.
  *
  * The inline control of the dose and vital sheets (a note's or event's page
  * shows them with `PeopleSummary`, and changes them in its People sheet). It
@@ -38,8 +42,7 @@ type Confirming = { role: EntryRole; people: readonly EntryPerson[]; onConfirm: 
  * get an × on each chip, which takes the person off at once ("Removed <name>"
  * with Undo), and "Add a person", at the right of the Gave or Measured row, or
  * of a People row of its own when there is none: a role choice (skipped when
- * the entry has one role), then a picker over the group's members that also
- * takes a typed name, both under that row; pressed again, it closes them.
+ * the entry has one role), then the shared assign box, both under that row; pressed again, it closes them.
  * While one is open its row keeps its place among the others, even as the
  * entry gains or loses its Gave or Measured (another device's change), so
  * nothing typed is lost. The People row waits until the people are read, so
@@ -47,15 +50,15 @@ type Confirming = { role: EntryRole; people: readonly EntryPerson[]; onConfirm: 
  * `SoleRole`s, with Change and Reset in place of the × and of their place in
  * the role choice.
  * Every tap is its own local write. Others see the chips alone. Taking off a
- * former member or a blank name (by ×, Change or Reset) asks first, the
+ * former member, a deleted person or a blank name (by ×, Change or Reset) asks first, the
  * exception to "undone, not confirmed": the server only takes current members
  * and real names, so it couldn't be undone.
  */
 export function EntryPeople({ entry }: { entry: EntryOfPeople }) {
-  const { canWrite } = useGroup();
+  const { id: groupId, canWrite } = useGroup();
   const t = useText(entryMembersText);
   const words = useWords();
-  const { ready, rows, roles, roleNames, members, meId, nameOf, nameOfMember } = useEntryPeople(entry);
+  const { ready, rows, roles, roleNames, members, nameOf } = useEntryPeople(entry);
   const roleWord = (role: EntryRole) => roleText(role, roleNames, words);
   const [adding, setAdding] = useState<Adding>(null);
   // Whether the adder's row came before the other roles as it opened: it stays there until it closes.
@@ -86,9 +89,22 @@ export function EntryPeople({ entry }: { entry: EntryOfPeople }) {
     refocus.current = focusAdd;
     setAdding(null);
   };
-  const add = async (role: EntryMemberRole, person: { userId: string } | { name: string }) => {
-    const write = isDefaultRole(role) ? replaceMember : linkMember;
-    report(await write(getSync(), entry.id, role, person));
+  /** Puts them in: Gave and Measured hold one person, so whoever was there is `replaced`. */
+  const put = async (person: EntryPick, role: EntryMemberRole) => {
+    if (isDefaultRole(role)) return replaceMember(getSync(), entry.id, role, person);
+    const res = await linkMember(getSync(), entry.id, role, person);
+    return res.ok ? { ...res, replaced: [] } : res;
+  };
+  const add = async (role: EntryMemberRole, person: AssignPick) => {
+    if (!("newPerson" in person)) return report(await put(person, role));
+    const db = getSync();
+    const res = await addAndAssign(db, groupId, person.newPerson, (newPerson) => put({ newPerson }, role));
+    report(res);
+    if (!res.ok) return;
+    // Those lost already can't come back.
+    const lostIds = roles.flatMap((held) => held.people.filter(isLost).flatMap((one) => one.linkIds));
+    const replaced = res.replaced.filter((row) => !lostIds.includes(row.id));
+    newPersonToast(db, res.person, { ids: [res.id], replaced }, report);
   };
   const namesOf = (people: readonly EntryPerson[]) => listWords(people.map(nameOf), words);
   const remove = async (people: readonly EntryPerson[], undoable: boolean) => {
@@ -112,11 +128,7 @@ export function EntryPeople({ entry }: { entry: EntryOfPeople }) {
     if (!people.some(isLost)) return void remove(people, true);
     ask({ role, people, onConfirm: () => void remove(people, false) });
   };
-  const change = (
-    role: EntryMemberRole,
-    people: readonly EntryPerson[],
-    person: { userId: string } | { name: string },
-  ) => {
+  const change = (role: EntryMemberRole, people: readonly EntryPerson[], person: AssignPick) => {
     const lost = people.filter(isLost);
     if (!lost.length) return void add(role, person);
     ask({ role, people: lost, onConfirm: () => void add(role, person) });
@@ -164,10 +176,8 @@ export function EntryPeople({ entry }: { entry: EntryOfPeople }) {
       people={people}
       there={people.length === 1 ? people : []}
       members={members}
-      meId={meId}
       canChange={canWrite}
       nameOf={nameOf}
-      nameOfMember={nameOfMember}
       onPick={(person) => change(role, people, person)}
       onReset={() => askRemove(role, people)}
       extra={addPerson}
@@ -181,9 +191,7 @@ export function EntryPeople({ entry }: { entry: EntryOfPeople }) {
           <PersonPicker
             roleName={roleWord(pickingRole)}
             members={members}
-            meId={meId}
             there={roles.find(({ role }) => role === pickingRole)?.people ?? []}
-            nameOfMember={nameOfMember}
             onPick={(person) => {
               close(true);
               void add(pickingRole, person);

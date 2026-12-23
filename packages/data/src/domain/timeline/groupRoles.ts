@@ -37,6 +37,13 @@ export const customRoleId = (role: EntryRole): string | null => CUSTOM.exec(role
 export const toEntryRole = (stored: string): EntryRole | null =>
   isBuiltIn(stored) || isCustom(stored) ? stored : null;
 
+/**
+ * On an event with no role, by the role as it reads (`readRole`, so an older
+ * With too): stored as `going`, and never named; someone in it is on the event
+ * and nothing more, and an open one needs someone.
+ */
+export const isNoRole = (role: EntryRole): role is "going" => role === "going";
+
 /** Gave or Measured: it holds one person, and is the logger's until a row names someone. */
 export const isDefaultRole = (role: EntryRole): role is "gave" | "measured" =>
   ENTRY_DEFAULT_ROLES.some((one) => one === role);

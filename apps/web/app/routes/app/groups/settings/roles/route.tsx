@@ -18,7 +18,7 @@ import { useRoleControls } from "./useRoleControls";
 
 // `…/settings/roles`. Shared by web + native. The roles people take on an
 // event, from the device's copy (live, so an archive, a rename or a new role
-// arriving by sync moves its row): Going, Driver and Phone support, then the
+// arriving by sync moves its row): Driver and Phone support, then the
 // group's own A to Z, each saying whether it's built in or who added it,
 // whether it's archived, and how many live events and notes use it. Owners and
 // admins archive, unarchive and rename; writers add with + New role. These are local

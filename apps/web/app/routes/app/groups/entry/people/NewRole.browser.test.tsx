@@ -32,7 +32,7 @@ const AS_INTERPRETER = customRole(INTERPRETER.id);
 const AS_SITTER = customRole(SITTER.id);
 const rosa = (role: EntryRole) => entryMember(VISIT.id, role, { userId: ROSA.id });
 
-const { roles, sheet } = words.text;
+const { roles, sections, sheet } = words.text;
 const fill = (text: string, values: Record<string, string>) =>
   Object.entries(values).reduce((s, [key, value]) => s.replaceAll(`{{${key}}}`, value), text);
 const stored = () => Promise.resolve(true);
@@ -44,7 +44,7 @@ function SheetPage() {
   return (
     <main>
       <button type="button" data-open="" onClick={() => setOpen(true)}>
-        {sheet.list.title}
+        {sections.assigned}
       </button>
       <PeopleSheet isOpen={isOpen} onClose={onClose} entry={EVENT} ensureStored={stored} />
     </main>
@@ -146,11 +146,15 @@ describe("the group's own roles in the step", () => {
     await press(AS_INTERPRETER);
     await save();
     await focusedOn(ROLE("Rosa Delgado"));
-    expect(await writes(device)).toEqual([["PUT", rosa(AS_INTERPRETER).id]]);
+    // It takes the place of No role.
+    expect(await writes(device)).toEqual([
+      ["PUT", rosa(AS_INTERPRETER).id],
+      ["DELETE", rosa("going").id],
+    ]);
 
     await userEvent.click(await found(ROLE("Rosa Delgado")));
-    await expect.poll(pressed).toEqual(["going", AS_INTERPRETER]);
-    await press(AS_INTERPRETER);
+    await expect.poll(pressed).toEqual([AS_INTERPRETER]);
+    await press("going");
     await save();
     await focusedOn(ROLE("Rosa Delgado"));
     expect(await people(device)).toEqual([["going", ROSA.id]]);
@@ -159,7 +163,7 @@ describe("the group's own roles in the step", () => {
   test("one held with no row on the device is offered as Role, pressed, and Save leaves it", async () => {
     const device = await openRoles([rosa("going"), rosa(AS_SITTER)]);
     expect(chips()).toContainEqual([AS_SITTER, roles.unknown]);
-    expect(pressed()).toEqual(["going", AS_SITTER]);
+    expect(pressed()).toEqual([AS_SITTER]);
     await press("driver");
     await save();
     await focusedOn(ROLE("Rosa Delgado"));
@@ -185,7 +189,7 @@ describe("New role", () => {
     await focusedOn(CHIP(AS_SITTER));
     expect(FORM()).toBeNull();
     expect(chips()).toContainEqual([AS_SITTER, "night Sitter"]);
-    expect(pressed()).toEqual(["going", AS_SITTER]);
+    expect(pressed()).toEqual([AS_SITTER]);
     expect(await device.queued()).toEqual([]);
 
     await userEvent.click(await found(PILL));
@@ -198,7 +202,7 @@ describe("New role", () => {
   test("unpressed before Save, a new role isn't written", async () => {
     const device = await openNew();
     await name("Night sitter");
-    await press(AS_SITTER);
+    await press("going");
     await save();
     await found(DONE);
     expect(await groupRoles(device)).toEqual([]);
@@ -209,13 +213,12 @@ describe("New role", () => {
     const device = await openNew([INTERPRETER]);
     await expect.poll(pressed).toEqual(["going"]);
     await name(roles.driver.toUpperCase());
-    await expect.poll(pressed).toEqual(["going", "driver"]);
+    await expect.poll(pressed).toEqual(["driver"]);
     await name(` ${"interpreter"} `);
-    await expect.poll(pressed).toEqual(["going", "driver", AS_INTERPRETER]);
-    await press("going");
-    // An event's With is its Going.
+    await expect.poll(pressed).toEqual(["driver", AS_INTERPRETER]);
+    // An event's With is no role, which takes the others' place.
     await name(roles.with);
-    await expect.poll(pressed).toEqual(["going", "driver", AS_INTERPRETER]);
+    await expect.poll(pressed).toEqual(["going"]);
     expect(chips()).toHaveLength(4);
     expect(await device.queued()).toEqual([]);
 
@@ -225,7 +228,7 @@ describe("New role", () => {
     expect(error.textContent).toBe(fill(sheet.newRole.unfitting, { name: roles.gave }));
     expect(STEP()?.hidden).toBe(true);
     await userEvent.click(page.getByRole("button", { name: sheet.roles.back, exact: true }));
-    await expect.poll(pressed).toEqual(["going", "driver", AS_INTERPRETER]);
+    await expect.poll(pressed).toEqual(["going"]);
     expect(chips()).toHaveLength(4);
     expect(await device.queued()).toEqual([]);
   });
@@ -254,7 +257,6 @@ describe("New role", () => {
       fixtures: [ROSA, ROSA_MEMBER, symptom],
     });
     await name("Night sitter");
-    await press("going");
     await save();
     await found(ERROR);
     expect(DONE()).toBeNull();
@@ -316,10 +318,7 @@ describe("Keep in our common roles", () => {
     await save();
     await found(DONE);
     expect(await roleRows(device)).toEqual([[HERE_ONLY, CAKE, VISIT.id]]);
-    expect(await people(device)).toEqual([
-      [AS_CAKE, "Ivo Marsh"],
-      ["going", "Ivo Marsh"],
-    ]);
+    expect(await people(device)).toEqual([[AS_CAKE, "Ivo Marsh"]]);
   });
 
   test("in the step, checked, saving writes one of the group's common roles", async () => {

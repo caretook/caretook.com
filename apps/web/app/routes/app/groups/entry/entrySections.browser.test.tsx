@@ -22,8 +22,8 @@ import {
 
 // The entry page's header: the title row (Share and ⋯ beside the title), then
 // the details (the People sheet is the ⋯ menu's Manage caretakers), then
-// who's on it in sections (Providers, Caretakers, and Needs someone on
-// events), each only when it holds someone; Caretakers by role, Needs someone
+// who's on it in sections (Providers, Assigned to, and Needs someone on
+// events), each only when it holds someone; Assigned to by role, Needs someone
 // the roles nobody fills; each closed to a summary line (Needs someone open
 // while one is needed); and "I'll take it" as a button by role, here and on a
 // Planner row. What the sheet does is people/'s; claims in depth are
@@ -108,13 +108,13 @@ const claimButton = () =>
   page.getByRole("button", { name: fill(claim.label, { role: roles.driver }), exact: true });
 
 describe("the header", () => {
-  test("an event: Share and ⋯ beside the title, the details, People, then Providers (a type icon each), Caretakers by role and Needs someone", async () => {
+  test("an event: Share and ⋯ beside the title, the details, People, then Providers (a type icon each), Assigned to by role and Needs someone", async () => {
     await open(VISIT.id);
     await waitUntil(() => headings().length === 5, "five sections");
     // Tags, then the Files band, come right after People.
     expect(headings()).toEqual([
       sections.providers,
-      sections.caretakers,
+      sections.assigned,
       sections.needsSomeone,
       tagWords.text.chips.label,
       bands.text.files.title,
@@ -138,14 +138,13 @@ describe("the header", () => {
       return byId;
     };
     await expect.poll(types).toEqual({ [PATEL.id]: "clinician", [CORNERSTONE.id]: "pharmacy" });
-    // Caretakers: everyone on it, under each role they hold; nothing needed there.
-    const caretakers = section(sections.caretakers);
+    // Assigned to: everyone on it, under each role they hold; nothing needed there.
+    const caretakers = section(sections.assigned);
     expect(
       [...(caretakers?.querySelectorAll<HTMLElement>("[data-people-role]") ?? [])].map(
         (r) => r.dataset.peopleRole,
       ),
-    ).toEqual(["going", "phoneSupport"]);
-    expect(caretakers?.querySelector("[data-people-role=going]")?.textContent).toContain(roles.going);
+    ).toEqual(["phoneSupport"]);
     expect(caretakers?.querySelector("[data-open-need]")).toBeNull();
     // Needs someone: only the role nobody fills.
     const needs = section(sections.needsSomeone);
@@ -153,13 +152,13 @@ describe("the header", () => {
     expect(needs?.querySelector("[data-people-role]")).toBeNull();
   });
 
-  test("a note: Providers and Caretakers, no Needs someone, each closed (an adder's empty Events and Files no toggle): None and how many suggested, and who it was with", async () => {
+  test("a note: Providers and With, no Needs someone, each closed (an adder's empty Events and Files no toggle): None and how many suggested, and who it was with", async () => {
     const device = await open(QUIET.id);
     await waitUntil(() => headings().length === 5, "five sections");
     await device.settle();
     expect(headings()).toEqual([
       sections.providers,
-      sections.caretakers,
+      roles.with,
       tagWords.text.chips.label,
       bands.text.entryEvents.title,
       bands.text.files.title,
@@ -193,17 +192,17 @@ describe("the header", () => {
     expect(await resting("[data-add-document]")).toEqual(tags);
   });
 
-  test("an event with nobody on it: no Caretakers or Needs someone, even for a writer", async () => {
+  test("an event with nobody on it: no Assigned to or Needs someone, even for a writer", async () => {
     const device = await open(NOBODY.id);
     await found(() => HEADER()?.querySelector("[data-entry-actions]"));
     await device.settle();
-    expect(section(sections.caretakers)).toBeNull();
+    expect(section(sections.assigned)).toBeNull();
     expect(section(sections.needsSomeone)).toBeNull();
   });
 });
 
 describe("closed sections", () => {
-  test("a role needed: Providers and Caretakers closed to their summaries, Needs someone open, an adder's empty Files no toggle; no buttons in the headings", async () => {
+  test("a role needed: Providers and Assigned to closed to their summaries, Needs someone open, an adder's empty Files no toggle; no buttons in the headings", async () => {
     const device = await open(VISIT.id);
     await waitUntil(() => headings().length === 5, "five sections");
     await device.settle();
@@ -255,21 +254,21 @@ describe("closed sections", () => {
     }
   });
 
-  test("every role filled: no Needs someone; Caretakers closed with its people, each role under it when opened, with no buttons in a viewer's headings", async () => {
+  test("every role filled: no Needs someone; Assigned to closed with its people, each role under it when opened, with no buttons in a viewer's headings", async () => {
     const device = await open(FILLED.id, "viewer");
-    await waitUntil(() => headings().length === 1, "Caretakers");
+    await waitUntil(() => headings().length === 1, "Assigned to");
     await device.settle();
-    expect(headings()).toEqual([sections.caretakers]);
+    expect(headings()).toEqual([sections.assigned]);
     expect(opened()).toEqual({ caretakers: "false" });
     expect(summary("caretakers")).toMatchObject({ count: "1", people: [ROSA.id] });
     await openSection("caretakers");
-    const caretakers = section(sections.caretakers);
+    const caretakers = section(sections.assigned);
     expect(caretakers?.textContent).toContain("Rosa Delgado");
     expect(
       [...(caretakers?.querySelectorAll<HTMLElement>("[data-people-role]") ?? [])].map(
         (r) => r.dataset.peopleRole,
       ),
-    ).toEqual(["going", "driver"]);
+    ).toEqual(["driver"]);
     expect(headingButtons()).toEqual([]);
   });
 });
@@ -277,13 +276,12 @@ describe("closed sections", () => {
 describe("I'll take it", () => {
   afterEach(() => vi.useRealTimers());
 
-  test("on the entry page: a button, which takes the role; the last one taken, Needs someone hides and focus is on the chip in Caretakers", async () => {
+  test("on the entry page: a button, which takes the role; the last one taken, Needs someone hides and focus is on the chip in Assigned to", async () => {
     const device = await open(VISIT.id, "viewer");
     await userEvent.click(claimButton());
     await waitUntil(() => !section(sections.needsSomeone), "Needs someone hidden");
-    // Caretakers opens with the role taken, and focus is on its ×.
-    const x = () =>
-      section(sections.caretakers)?.querySelector("[data-people-role=driver] [data-chip] button");
+    // Assigned to opens with the role taken, and focus is on its ×.
+    const x = () => section(sections.assigned)?.querySelector("[data-people-role=driver] [data-chip] button");
     await waitUntil(() => !!x() && document.activeElement === x(), "focus on the chip's ×");
     expect(sectionToggle("caretakers")?.getAttribute("aria-expanded")).toBe("true");
     const rows = await device.query<{ role: string; user_id: string }>(
@@ -315,7 +313,7 @@ describe("in Spanish", () => {
     await applyLanguage("es");
     await open(VISIT.id);
     await waitUntil(() => headings().length === 5, "five sections");
-    expect(headings().slice(0, 2)).toEqual(["Profesionales de salud", "Cuidadores"]);
+    expect(headings().slice(0, 2)).toEqual(["Profesionales de salud", "Asignado a"]);
     await expect.element(page.getByRole("heading", { name: "Tareas", exact: true })).toBeVisible();
     await expect.element(page.getByRole("button", { name: "Vincular una tarea" })).toBeVisible();
     await userEvent.click(await found(() => HEADER()?.querySelector("[data-entry-actions]")));

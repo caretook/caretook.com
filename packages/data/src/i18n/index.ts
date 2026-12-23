@@ -75,6 +75,7 @@ export { labelWords } from "./labelWords";
 export type { LabelMap } from "./labelWords";
 export { ENGLISH, listWords, wordsOf } from "./words";
 export type { Words } from "./words";
+export { plainLimit } from "./plainLimit";
 export { defineNamespace, localeOf, SOURCE_LANGUAGE } from "./namespace";
 export type { TranslateMessage } from "./messageText";
 export type { CatalogName, Catalogs } from "./types";

@@ -131,7 +131,7 @@ export function useTodoClaim(
     if ("newPerson" in person) return fillNew(db, person.newPerson);
     if (!(await assign(db, person))) return;
     toast({
-      message: t("sheet.needs.filled", { name, role: title }),
+      message: t("assign.done", { name }),
       undo: () => void holds(db, person).then((still) => still && assign(db, null)),
       data: { "data-todo-filled": id },
     });

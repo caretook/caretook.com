@@ -9,7 +9,7 @@ import { needLineText } from "~/lib/appointments/todayClaims";
 import { nextEventTitle, upcomingWhen } from "~/lib/appointments/upcomingLabels";
 import { useLanguage, useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
-import { roleText } from "~/lib/timeline/entryMembersText";
+import { roleNameOf } from "~/lib/timeline/entryMembersText";
 import { roleNamesOf, useGroupRoles } from "~/lib/timeline/groupRoles.sync";
 import { WHO_PARAM } from "~/lib/todos/todoList";
 import { TodayRow, TodayRowSkeleton } from "./TodayRow";
@@ -18,7 +18,7 @@ import { TodayRow, TodayRowSkeleton } from "./TodayRow";
  * The Today card's role lines: "Your next: Driver · Dialysis · Tue, Jun 15
  * 9:00 AM" (the soonest event ahead you hold a role on; it opens the event,
  * See all the Planner's `?who=mine`), then one line for the roles still open on
- * events in the next week, "Driver and Going needed · 2 events" (one row however
+ * events in the next week, "Driver and Phone support needed · 2 events" (one row however
  * many roles; it and See all open the Planner's `?who=unassigned`). Each hides when empty; remembered from
  * earlier this session they're dimmed, and on a first visit a skeleton holds
  * their place.
@@ -42,6 +42,7 @@ export function TodayRoleRows({
   const unassigned = appUrls.planner(groupId, { [WHO_PARAM]: "unassigned" });
   const next = roles.next;
   const need = roles.need;
+  const role = next && roleNameOf(next.role, roleNames, words);
 
   return (
     <>
@@ -60,8 +61,8 @@ export function TodayRoleRows({
             data-your-next={next.entry.id}
             data-role={next.role}
           >
-            {t("today.yourNext", {
-              role: roleText(next.role, roleNames, words),
+            {t(role === null ? "today.yourNextNoRole" : "today.yourNext", {
+              role: role ?? "",
               title: nextEventTitle(next.entry, now, language),
               when: upcomingWhen(next.entry, now, {}, language),
             })}

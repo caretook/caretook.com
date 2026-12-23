@@ -81,7 +81,8 @@ const people = () =>
     })
     .sort();
 const shows = (...names: string[]) => expect.poll(people).toEqual([...names].sort());
-const option = (name: string) => page.getByRole("option", { name, exact: true });
+/** A choice by its name, whatever is said of them after it. */
+const option = (name: string) => page.getByRole("option", { name: new RegExp(`^${name}`) });
 const openPicker = async () => {
   await userEvent.click(await found(CHANGE));
   await waitUntil(() => document.activeElement?.matches("[data-person-picker] input") ?? false, "the picker");
@@ -137,6 +138,26 @@ describe("Change", () => {
     expect(ids).toEqual([A, B].map((of) => entryMemberId(of.dose.id, "gave", ROSA.id)).sort());
     await expect.poll(() => !!CHANGE() && document.activeElement === CHANGE()).toBe(true);
     expect(RESET()).not.toBeNull();
+  });
+
+  test("a new person is saved once and gave every dose, in one write; one Undo takes back all, and who gave it before is back", async () => {
+    const device = await open([gave(A, { userId: IVO.id }), gave(B, { userId: IVO.id })]);
+    await pick("Dee Marsh", "Add “Dee Marsh”");
+    await shows("Dee Marsh");
+    const people = () => device.query<{ id: string }>("SELECT id FROM provider WHERE deleted_at IS NULL");
+    const [dee] = await people();
+    expect(await people()).toHaveLength(1);
+    expect(
+      await device.query("SELECT DISTINCT contact_id FROM timeline_entry_member WHERE role = 'gave'"),
+    ).toEqual([{ contact_id: dee!.id }]);
+    expect((await writes(device)).transactions).toBe(1);
+    const toast = page.getByRole("alertdialog", {
+      name: fill(words.text.assign.saved, { name: "Dee Marsh" }),
+    });
+    await userEvent.click(toast.getByRole("button", { name: "Undo" }));
+    await shows("Ivo Marsh");
+    await holds(device, [A, IVO.id], [B, IVO.id]);
+    expect(await people()).toEqual([]);
   });
 
   test("the one who gave every dose isn't offered again", async () => {

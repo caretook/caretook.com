@@ -3,7 +3,7 @@ import type { useEntryPeople } from "~/components/members/people/useEntryPeople"
 import type { Someone } from "./peopleList";
 import type { NeedsEntry } from "./useRolesNeeded";
 
-import { takesCustomRoles } from "@caretook/data/domain";
+import { isNoRole, takesCustomRoles } from "@caretook/data/domain";
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { Plus } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
@@ -11,6 +11,7 @@ import { NeedScopeDialog } from "~/components/members/people/NeedScopeDialog";
 import { Button, ChipGroup, FormFooter, Message } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
+import { sayRole } from "~/lib/timeline/entryMembersText";
 import { NewRole } from "./NewRole";
 import { useRoleChanges } from "./useRoleChanges";
 
@@ -29,6 +30,7 @@ export function RoleStep({
   people,
   ensureStored,
   onDone,
+  onUndoRefused,
 }: {
   entry: NeedsEntry;
   who: Someone;
@@ -42,11 +44,14 @@ export function RoleStep({
   /** Saves a draft; resolves true once the entry is stored. */
   ensureStored: () => Promise<boolean>;
   /** Back, or saved. */
-  onDone: () => void;
+  /** Back to the list; `who` they are now, once saved. */
+  onDone: (who?: Someone) => void;
+  /** The Undo of saving someone new was refused, this step gone. */
+  onUndoRefused?: (error: string) => void;
 }) {
   const t = useText(entryMembersText);
   const { canWrite } = useGroup();
-  const changes = useRoleChanges({ entry, who, name, people, ensureStored, onSaved: onDone });
+  const changes = useRoleChanges({ entry, who, name, people, ensureStored, onSaved: onDone, onUndoRefused });
   const { offered, held, picked, busy, roleWord } = changes;
   const chipsId = useId();
   // What opened it is gone from view, and focus with it.
@@ -124,7 +129,7 @@ export function RoleStep({
         )}
         {offered.map((role) => (
           <Message key={role} data-role-fills={role}>
-            {fills(role) && t("sheet.roles.fills", { role: roleWord(role), name })}
+            {fills(role) && sayRole(t, "sheet.roles.fills", isNoRole(role) ? null : roleWord(role), { name })}
           </Message>
         ))}
         {changes.error && <Message tone="error">{changes.error}</Message>}

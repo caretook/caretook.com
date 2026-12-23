@@ -63,7 +63,12 @@ const setup = async () => {
     const members = ok(
       await careGroupMemberService.list(system, { filter: { groupId: { type: "eq", value: groupId } } }),
     ).data;
-    return openRoles(entry, needs, await rowsOf(entry.id), new Set(members.map(({ userId }) => userId)));
+    return openRoles(
+      entry,
+      needs,
+      (await rowsOf(entry.id)).map((row) => ({ ...row, contact: null })),
+      new Set(members.map(({ userId }) => userId)),
+    );
   };
   return { ...world, add, need, open, claim, link, rowsOf, openOn };
 };

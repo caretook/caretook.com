@@ -2,7 +2,7 @@ import type { EntryRole } from "@caretook/data/domain";
 import type { ActionResult } from "~/lib/core/api";
 import type { EveryVisitChange, SeriesRoleRow } from "~/lib/appointments/seriesRoles.sync";
 import type { MemberRow } from "~/lib/timeline/timeline.sync";
-import type { Filler } from "./fillRole";
+import type { AssignPick } from "~/lib/care-groups/assignOptions";
 import type { FillQuestion, NeedScope } from "./NeedScopeDialog";
 
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
@@ -39,7 +39,7 @@ type Put = { roles: readonly EntryRole[]; userId: string; name: string; move?: M
  *
  * `ask` asks which visits (`NeedScopeDialog`, given `dialog`) and answers the
  * roles for every visit (none: this visit alone), or null when it was
- * cancelled. It doesn't ask for a typed name, a group's own role, or an event
+ * cancelled. It doesn't ask for a saved person, a group's own role, or an event
  * not on a series: those are this visit alone. A role another member has on
  * every visit is too, and the question says who.
  *
@@ -57,7 +57,8 @@ export function useFillScope({
   entry: VisitOfSeries;
   members: readonly MemberRow[];
   ensureStored: () => Promise<boolean>;
-  roleWord: (role: EntryRole) => string;
+  /** A role's name in a sentence (`roleNameOf`). */
+  roleWord: (role: EntryRole) => string | null;
   nameOfMember: (userId: string) => string;
 }) {
   const t = useText(entryMembersText);
@@ -83,7 +84,7 @@ export function useFillScope({
   };
   const ask = async (
     roles: readonly EntryRole[],
-    person: Filler,
+    person: AssignPick | { name: string },
     name: string,
   ): Promise<readonly EntryRole[] | null> => {
     const { seriesId, seriesDetached } = entry;
@@ -137,13 +138,15 @@ export function useFillScope({
     });
     if (!done.length) return result;
     const [holder, ...more] = holders;
-    const said = { count, name, roles: done.map(({ role }) => roleWord(role)).join(", ") };
+    const named = done.flatMap(({ role }) => roleWord(role) ?? []);
+    const said = { count, name, roles: named.join(", ") };
+    const on = named.length ? "fill.every" : "noRole";
     toast({
       message: !kept
-        ? t("fill.every.put", said)
+        ? t(`${on}.put`, said)
         : holder && !more.length
-          ? t("fill.every.putHeld", { ...said, holder, held: String(kept) })
-          : t("fill.every.putHeldOthers", { ...said, held: String(kept) }),
+          ? t(`${on}.putHeld`, { ...said, holder, held: String(kept) })
+          : t(`${on}.putHeldOthers`, { ...said, held: String(kept) }),
       undo: () =>
         void move(false, async () => {
           for (const { change } of [...done].reverse()) {

@@ -1,5 +1,6 @@
 import type { EntryPerson } from "@caretook/data/domain";
 import type { ReactNode } from "react";
+import type { AssignPick } from "~/lib/care-groups/assignOptions";
 import type { MemberRow } from "~/lib/timeline/timeline.sync";
 
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
@@ -23,10 +24,8 @@ export function SoleRole({
   people,
   there,
   members,
-  meId,
   canChange,
   nameOf,
-  nameOfMember,
   onPick,
   onReset,
   extra,
@@ -37,11 +36,9 @@ export function SoleRole({
   /** Who the picker leaves out: whoever already holds the role alone. */
   there: readonly EntryPerson[];
   members: readonly MemberRow[];
-  meId: string;
   canChange: boolean;
   nameOf: (person: EntryPerson) => string;
-  nameOfMember: (userId: string) => string;
-  onPick: (person: { userId: string } | { name: string }) => void;
+  onPick: (person: AssignPick) => void;
   onReset: () => void;
   /** Another control of the row, after Change and Reset. */
   extra?: ReactNode;
@@ -108,9 +105,7 @@ export function SoleRole({
           <PersonPicker
             roleName={roleName}
             members={members}
-            meId={meId}
             there={there}
-            nameOfMember={nameOfMember}
             onPick={(person) => {
               close(true);
               onPick(person);

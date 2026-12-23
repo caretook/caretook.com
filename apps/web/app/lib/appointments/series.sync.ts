@@ -269,7 +269,7 @@ const visitsSql = `SELECT e.*,
       OR EXISTS (SELECT 1 FROM timeline_entry_event l JOIN timeline_entry x ON x.id = l.entry_id
         WHERE l.event_id = e.id AND x.deleted_at IS NULL)
       OR EXISTS (SELECT 1 FROM timeline_entry_member m WHERE m.entry_id = e.id
-        AND (m.user_id IS NOT NULL OR trim(COALESCE(m.name, '')) != ''))
+        AND (m.user_id IS NOT NULL OR m.contact_id IS NOT NULL OR trim(COALESCE(m.name, '')) != ''))
       OR EXISTS (SELECT 1 FROM timeline_entry_need n WHERE n.entry_id = e.id)) AS touched
   FROM timeline_entry e WHERE e.series_id = ? ORDER BY e.series_day`;
 

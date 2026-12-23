@@ -38,7 +38,8 @@ export const { get, getById, list, create, update, remove, restoreOwnDelete, loc
  * visibility (or the group) themselves.
  *
  * - `update` (deleting a practice) waits for, and blocks, `share`.
- * - `share` (a provider naming it as their practice) blocks the delete, and
+ * - `share` (a provider naming it as their practice, or a saved person being
+ *   given a todo or a role) blocks the delete, and
  *   after waiting for one, rereads the row and sees it deleted.
  */
 export const lockLive = async (id: string, tx: Tx, strength: "update" | "share") => {

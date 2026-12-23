@@ -14,4 +14,10 @@ describe("stalls", () => {
     expect(overLimits(row)).toEqual([]);
     expect(stalls([row, back([45, 46, 90, 44, 45])])).toEqual([expect.stringMatching(/3 of 7.*1050/)]);
   });
+
+  it("counts them when most runs stalled", () => {
+    expect(stalls([back([45, 1040, 1050, 1046, 1045, 44, 46])])).toEqual([
+      expect.stringMatching(/4 of 7.*1050/),
+    ]);
+  });
 });
