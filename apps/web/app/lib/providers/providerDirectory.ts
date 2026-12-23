@@ -5,6 +5,7 @@ import type { ContactSide } from "./urls";
 import { isPlaceType, PROVIDER_TYPES, TAG_PARAM } from "@caretook/data/schema";
 import { tagIdsOf, tagIdsOn } from "../tags/tagFilter";
 import { placeNameMap, placeNames } from "./providerPlaces";
+import { kindSet } from "./providerText";
 import { CONTACT_SIDE_PARAM } from "./urls";
 
 // The contacts list: one list, A to Z, and its filters in the URL (`?q=`, then
@@ -26,17 +27,17 @@ const sideOf = (type: ProviderType): ContactSide => (isPlaceType(type) ? "places
 export const MEMBER_KIND = "member";
 /** The filter's one kind for the people and places whose kind isn't set. */
 export const UNSET_KIND = "unset";
-type SetType = Exclude<ProviderType, "person" | "place">;
-export type DirectoryKind = SetType | typeof MEMBER_KIND | typeof UNSET_KIND;
-
-const isSet = (type: ProviderType): type is SetType => type !== "person" && type !== "place";
+export type DirectoryKind =
+  Exclude<ProviderType, "person" | "place"> | typeof MEMBER_KIND | typeof UNSET_KIND;
 
 /** A contact's kind as the filter has it. */
-const kindOf = (type: ProviderType): DirectoryKind => (isSet(type) ? type : UNSET_KIND);
+const kindOf = (type: ProviderType): DirectoryKind => (kindSet(type) ? type : UNSET_KIND);
 
 /** Every kind a saved contact can have, in the filter's order: people's, then places', then not set. */
 export const CONTACT_KINDS: readonly Exclude<DirectoryKind, typeof MEMBER_KIND>[] = [
-  ...CONTACT_SIDES.flatMap((side) => PROVIDER_TYPES.filter(isSet).filter((type) => sideOf(type) === side)),
+  ...CONTACT_SIDES.flatMap((side) =>
+    PROVIDER_TYPES.filter((type) => kindSet(type)).filter((type) => sideOf(type) === side),
+  ),
   UNSET_KIND,
 ];
 

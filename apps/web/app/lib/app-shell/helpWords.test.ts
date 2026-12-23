@@ -216,6 +216,7 @@ const QUOTED: Record<string, readonly string[]> = {
       "providerType.other",
       "conditionField.diagnosedBy",
       "conditionField.managedBy",
+      "filterName.show",
     ),
     ...keys("medications", "providers.prescriber.title", "providers.pharmacy.title"),
     ...keys("planner", "row.call", "row.directions"),
@@ -244,7 +245,7 @@ const QUOTED: Record<string, readonly string[]> = {
     ...keys("providerShell", "past"),
     ...keys("shellText", "removedProvider"),
     ...keys("providerParts", "primary"),
-    ...keys("common", "kit.undo"),
+    ...keys("common", "kit.undo", "kit.filter"),
   ],
   "how/notes-todos-tags.mdx": [
     ...keys("timelineToday", "live.join"),
