@@ -352,7 +352,10 @@ export function PeopleSummary({
       })}
       {open.map(({ role, stored }) => (
         <Fragment key={role}>
-          <div className="flex flex-wrap items-center gap-1.5" data-open-need={role}>
+          <div
+            className={`flex flex-wrap items-center gap-1.5 ${picking === role ? "w-full" : ""}`}
+            data-open-need={role}
+          >
             <Badge tone="info">{sayRole(t, "need.open", roleWord(role))}</Badge>
             <ClaimControl
               label={roleWord(role)}

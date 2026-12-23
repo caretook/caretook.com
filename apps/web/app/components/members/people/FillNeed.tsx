@@ -29,13 +29,13 @@ export function FillNeed({
   /** The button's place in its row. */
   className?: string;
   onOpen: () => void;
-  /** The picker, shown in the button's place while `picking`. */
+  /** The picker, shown in the button's place while `picking`, on a line of its own. */
   children: ReactNode;
 }) {
   const t = useText(entryMembersText);
   if (picking)
     return (
-      <div className="min-w-40 flex-1" data-person-picker={need}>
+      <div className="w-full" data-person-picker={need}>
         {children}
       </div>
     );
