@@ -14,6 +14,7 @@ import {
   careGroupMemberSchema,
   careGroupSchema,
   contactMessageSchema,
+  isAppMadeContact,
   isStaff,
   normalizeAddress,
   notificationOutboxSchema as outbox,
@@ -22,12 +23,15 @@ import {
   registeredAppMemberSchema as appMember,
   timelineEntrySchema as entry,
   todoSchema as todo,
+  savedOrDefault,
   userSchema,
   verificationSchema,
   waitlistEntrySchema,
 } from "../db/schema";
 import { EMAIL_KEY_SQL } from "../db/schema/auth/emailKey";
 import { isError, newError } from "../errors";
+import { providers as providerText } from "../i18n";
+import { serverWords } from "../i18n/server";
 import { careGroupMemberModel, userModel } from "../models";
 import { voidPendingLinks } from "./accountAdminService";
 import * as adminAuditService from "./adminAuditService";
@@ -395,15 +399,33 @@ const clearAddress = async (account: Account, held: string[], tx: Tx) => {
 /**
  * The contacts that name the account, in groups they left too: their phones,
  * email and address go, before the account row does (which empties the name of
- * it). What the group wrote stays: name, relationship, notes, assignments.
+ * it). What the group wrote stays: name, relationship, notes, assignments. A
+ * contact the app made for them has the account's name, so it goes too:
+ * "Former member", in the account's language.
  */
-const clearContacts = (userId: string, tx: Tx) =>
-  dbFails(() =>
+const clearContacts = async (userId: string, tx: Tx) => {
+  const cleared = await dbFails(() =>
     tx
       .update(provider)
       .set({ phones: [], email: null, address: null, updatedBy: SYSTEM_USER.id, updatedAt: sql`now()` })
-      .where(eq(provider.memberUserId, userId)),
+      .where(eq(provider.memberUserId, userId))
+      .returning({ id: provider.id, groupId: provider.groupId, memberUserId: provider.memberUserId }),
   );
+  if (isError(cleared)) return cleared;
+  const appMade = cleared.filter(isAppMadeContact).map((contact) => contact.id);
+  if (!appMade.length) return null;
+  const accounts = await dbFails(() =>
+    tx.select({ preferences: userSchema.preferences }).from(userSchema).where(eq(userSchema.id, userId)),
+  );
+  if (isError(accounts)) return accounts;
+  const words = serverWords(savedOrDefault(accounts[0]?.preferences));
+  return dbFails(() =>
+    tx
+      .update(provider)
+      .set({ name: words.of(providerText)("linked.formerMember") })
+      .where(and(inArray(provider.id, appMade), isNull(provider.deletedAt))),
+  );
+};
 
 /**
  * Lock the account's groups, read the blockers again, leave or delete its

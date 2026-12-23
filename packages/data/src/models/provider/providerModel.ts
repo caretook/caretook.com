@@ -100,6 +100,23 @@ export const lockForEmergency = (groupId: string, ids: readonly string[], tx: Tx
   );
 };
 
+/**
+ * Bring a deleted contact back with `content`, whoever deleted it. Internal:
+ * no permission scope, so the caller has checked the actor and locked the row.
+ */
+export const bringBack = (id: string, content: Partial<Provider>, actorId: string, tx: Tx) => {
+  const t = providerSchema;
+  return dbMayFail(
+    () =>
+      tx
+        .update(t)
+        .set({ ...content, deletedAt: null, updatedBy: actorId })
+        .where(and(eq(t.id, id), isNotNull(t.deletedAt)))
+        .returning(),
+    "providerModel:lock",
+  );
+};
+
 /** Lock a group's live providers `ids` for the rest of `tx` and return them, as `lockLive`'s `update` does one, in id order. */
 export const lockLiveMany = async (groupId: string, ids: readonly string[], tx: Tx) => {
   const t = providerSchema;

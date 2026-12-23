@@ -260,6 +260,7 @@ export default {
         practiceHasProviders:
           "Hay personas vinculadas a este lugar. Primero pásalas a otro lugar o elimínalas.",
         linkedToMember: "Este contacto está combinado con un miembro del grupo. Primero sepáralos.",
+        notMembersContact: "Ya no es miembro de este grupo",
       },
       contactMemberService: {
         invalid: "Revisa el formulario e inténtalo de nuevo",

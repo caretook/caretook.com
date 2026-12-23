@@ -25,6 +25,10 @@ export const PROVIDERS_ERRORS = {
     message: LINKED_TO_MEMBER_MESSAGE,
     statusCode: 409,
   },
+  "providerService:notMembersContact": {
+    message: "They aren't a member of this group anymore",
+    statusCode: 409,
+  },
   "contactMemberService:invalid": {
     message: "Check the form and try again",
     statusCode: 400,

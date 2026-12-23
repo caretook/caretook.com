@@ -12,6 +12,7 @@ import type { Provider } from "../db";
 import { withTransaction } from "../db";
 import {
   canBeAt,
+  isAppMadeContact,
   isPlaceType,
   PRACTICE_IN_USE_ISSUE,
   providerContentZSchema,
@@ -21,15 +22,16 @@ import {
 } from "../db/schema";
 import { contactDiffers, SHARED_FIELDS } from "../domain/profiles/profileVisibility";
 import { isError, newError } from "../errors";
+import { SYSTEM_USER } from "../constants";
 import { careGroupMemberModel, careGroupModel, connectorImportUseModel, providerModel } from "../models";
-import { rejectError } from "../permissions";
+import { hasGroupRole, rejectError, WRITERS } from "../permissions";
 import { refuseContactEdit } from "./contactAccess";
 import { setContactRank } from "./emergencyContactService";
 import { invalid } from "./invalid";
 import { noticeSaved, noticeSavedChange, rebuildShares, savedOf } from "./memberSharingService";
 import * as providerPlaceService from "./providerPlaceService";
 import { withDeadlockRetry } from "./retryOnDeadlock";
-import { createIfAbsent } from "./upserted";
+import { createIfAbsent, unchanged } from "./upserted";
 import { removeAll } from "./removeAll";
 
 // A care group's provider directory. Write through here, not the model:
@@ -43,6 +45,7 @@ const practiceInUse = () =>
   newError({ code: "providerService:practiceInUse", meta: { issues: [{ ...PRACTICE_IN_USE_ISSUE }] } });
 
 const linkedToMember = () => newError({ code: "providerService:linkedToMember" });
+const notMembersContact = () => newError({ code: "providerService:notMembersContact" });
 const practiceHasProviders = () => newError({ code: "providerService:practiceHasProviders" });
 
 /** Whether any live provider in the group is at one of these places. Deleted ones don't count. */
@@ -235,24 +238,85 @@ export const update = (ctx: ServiceContext, id: string, input: ProviderUpdateInp
   });
 
 /**
+ * The contact the app makes for a member nobody saved (`memberContactId`),
+ * for the first note or tag on them: a person with their name and nothing
+ * else, whatever the device sent. A second device's lands on the same row,
+ * and one deleted while they were away from the group comes back. Writers
+ * only, for someone who is a member now, judged with the memberships locked.
+ */
+const putMemberContact = async (
+  ctx: ServiceContext,
+  tx: Tx,
+  { id, groupId, name, memberUserId }: { id: string; groupId: string; name: string; memberUserId: string },
+) => {
+  const members = await careGroupMemberModel.lockGroupMembers(groupId, tx);
+  if (isError(members)) return members;
+  const actor = members.find((m) => m.userId === ctx.authUser?.id);
+  if (!actor || !ctx.authUser) return rejectError(ctx.authUser);
+  if (!isAppMadeContact({ id, groupId, memberUserId })) return notMembersContact();
+
+  const locked = await providerModel.lockForRestore(id, tx);
+  if (locked) return locked;
+  const existing = await providerModel.getById(id, { authUser: SYSTEM_USER, tx, includeDeleted: true });
+  if (isError(existing)) return existing;
+  if (existing && existing.groupId !== groupId) return newError({ code: "providerService:immutable" });
+  if (existing && !existing.deletedAt) return unchanged(existing);
+
+  if (!hasGroupRole(WRITERS, actor.role)) return rejectError(ctx.authUser);
+  if (!members.some((m) => m.userId === memberUserId)) return notMembersContact();
+  const content = { type: "person" as const, name };
+  if (!existing) {
+    const made = await providerModel.create({ ...ctx, tx, data: { id, groupId, ...content } });
+    if (isError(made)) return made;
+    // Who a contact names is the system's to set (`permissions/`).
+    const named = await providerModel.update({
+      authUser: SYSTEM_USER,
+      tx,
+      filter: { id: { type: "eq", value: id } },
+      data: { memberUserId },
+    });
+    if (isError(named)) return named;
+    return { created: true, row: named[0] ?? made };
+  }
+  const back = await providerModel.bringBack(id, { ...content, memberUserId }, ctx.authUser.id, tx);
+  if (isError(back)) return back;
+  return { created: true, row: back[0] ?? existing };
+};
+
+/** Bring back a member's own contact, deleted while they were away (a device that has the deleted row). */
+export const restoreMemberContact = (ctx: ServiceContext, id: string, input: ProviderUpdateInput) =>
+  withTransaction(async (tx) => {
+    const parsed = providerUpdateZSchema.safeParse(input);
+    if (!parsed.success) return invalid("providerService:invalid", parsed.error);
+    const visible = await providerModel.getById(id, { ...ctx, tx, includeDeleted: true });
+    if (isError(visible)) return visible;
+    if (!visible?.memberUserId) return notFound();
+    const { groupId, memberUserId } = visible;
+    return putMemberContact(ctx, tx, { id, groupId, memberUserId, name: parsed.data.name ?? visible.name });
+  }, ctx);
+
+/**
  * Create the provider with this id if there is none: what PowerSync's upload
  * queue sends for a row a device created. A replay changes nothing (only a
  * PATCH edits), whatever the actor's role now, so it never reverts a newer
  * edit. The group never changes, and an id the actor can't see is refused
- * without saying whether it exists.
+ * without saying whether it exists. One that names an account is a member's
+ * own contact (`putMemberContact`), and no other may.
  */
 export const upsert = (ctx: ServiceContext, input: ProviderUpsertInput) =>
   withTransaction(async (tx) => {
     const parsed = providerUpsertZSchema.safeParse(input);
     if (!parsed.success) return invalid("providerService:invalid", parsed.error);
-    const { id, groupId } = parsed.data;
+    const { memberUserId, ...data } = parsed.data;
+    const { id, groupId } = data;
+    if (memberUserId) return putMemberContact(ctx, tx, { id, groupId, name: data.name, memberUserId });
 
     return createIfAbsent({
       ctx,
       tx,
       getById: providerModel.getById,
       id,
-      create: () => create({ ...ctx, tx }, parsed.data),
+      create: () => create({ ...ctx, tx }, data),
       immutable: (visible) =>
         visible.groupId !== groupId ? newError({ code: "providerService:immutable" }) : undefined,
     });

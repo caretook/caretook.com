@@ -3,9 +3,11 @@ import type { ProviderCreateInput, ProviderUpdateInput, Tx } from "../db";
 import { describe, expect, it, vi } from "vitest";
 import { createGroup, createUser, createWorld, ok, system } from "../../test/fixtures";
 import { getDb, withTransaction } from "../db";
-import { entryMemberId } from "../db/schema";
+import { entryMemberId, memberContactId } from "../db/schema";
 import { isError } from "../errors";
-import { careGroupMemberModel, memberContactShareModel, providerModel } from "../models";
+import { providers } from "../i18n";
+import { serverWords } from "../i18n/server";
+import { careGroupMemberModel, memberContactShareModel, providerModel, userModel } from "../models";
 import {
   accountDeletionService,
   appointmentSeriesService,
@@ -410,5 +412,31 @@ describe("a linked member who goes", () => {
         address: null,
         memberUserId: null,
       });
+  });
+
+  it("takes their name off a contact the app made for them, in their language, and keeps one the group saved", async () => {
+    const s = await setup();
+    const { viewer, owner } = s.u;
+    const saved = await s.save();
+    ok(await s.link(saved));
+    const id = memberContactId(s.groupId, viewer.user.id);
+    const put = { id, groupId: s.groupId, type: "person" as const, name: "Vi Viewer" };
+    ok(await providerService.upsert(owner.ctx, { ...put, memberUserId: viewer.user.id }));
+    ok(
+      await userModel.update({
+        ...system,
+        filter: { id: { type: "eq", value: viewer.user.id } },
+        data: { preferences: { language: "es" } },
+      }),
+    );
+    ok(
+      await withTransaction((tx) =>
+        accountDeletionService.deleteAccount(tx, { userId: viewer.user.id, actorId: viewer.user.id }),
+      ),
+    );
+    const words = serverWords("es").of(providers)("linked.formerMember");
+    expect(await s.contact(id)).toMatchObject({ name: words, memberUserId: null });
+    expect(words).not.toBe("Former member");
+    expect(await s.contact(saved)).toMatchObject({ name: "Dee W." });
   });
 });
