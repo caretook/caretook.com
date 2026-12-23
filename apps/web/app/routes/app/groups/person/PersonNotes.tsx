@@ -1,4 +1,5 @@
 import type { DocumentRow } from "~/lib/documents/documents.sync";
+import type { PlanOwner } from "~/lib/providers/providers.sync";
 import type { NoteStart } from "./loadPerson";
 
 import { providers } from "@caretook/data/i18n";
@@ -35,25 +36,28 @@ export function OtherNotes(props: { contactId: string; name: string; of: string;
 /**
  * The shared notes and files of one of a member's contacts, as on a contact's
  * page. The main one is "Notes"; another is `of`, the name it was saved under.
- * `ensureOwner` makes the main contact at the first change when nobody saved them.
+ * When nobody saved them, `planOwner` gives the main contact to write with the first note, and
+ * `ensureOwner` makes it before the first file.
  */
 export function PersonNotes({
   contactId,
   name,
   of,
   start,
+  planOwner,
   ensureOwner,
 }: {
   contactId: string;
   name: string;
   of?: string;
   start: NoteStart;
+  planOwner?: PlanOwner;
   ensureOwner?: () => Promise<boolean>;
 }) {
   const t = useText(providers);
   const { id: groupId, canWrite } = useGroup();
   const [db] = useState(getSync);
-  const { ensureSaved, saveError } = useProviderNotes(contactId, start.hasDocument, ensureOwner);
+  const { ensureSaved, saveError } = useProviderNotes(contactId, start.hasDocument, planOwner);
   const photo = useRecordPhoto("provider", contactId, canWrite, ensureOwner);
   const mentions = useMentionProviders(groupId);
   return (

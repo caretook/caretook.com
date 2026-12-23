@@ -1,12 +1,14 @@
 import type { DeviceRoute } from "../../../../../test/device";
 import type { Fixture, GroupRole } from "../../../../../test/fixtures";
 
-import { memberContactId } from "@caretook/data/schema";
+import { memberContactId, tagId, tagKey } from "@caretook/data/schema";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { createProviderDocument, planMemberContact } from "~/lib/providers/providers.sync";
+import { tagRecord } from "~/lib/tags/tags.sync";
 import { apiCalls } from "../../../../../test/api";
 import { bandNames } from "../../../../../test/bands";
-import { renderWithDevice } from "../../../../../test/device";
+import { openDevice, renderWithDevice } from "../../../../../test/device";
 import {
   at,
   contactShare,
@@ -14,6 +16,7 @@ import {
   hoursAgo,
   providerPlace,
   recipientDocument,
+  tag,
   TEST_USER,
   todo,
 } from "../../../../../test/fixtures";
@@ -50,6 +53,7 @@ const SHARE = contactShare({
   userId: JORDAN.id,
   phones: [{ label: "Mobile", number: MOBILE }],
 });
+const TAG = tag("Drives");
 const OWN_ID = memberContactId(GROUP, JORDAN.id);
 /** A doctor saved before they joined, and a second contact for the same person. */
 const doctor = (memberUserId: string | null = JORDAN.id) =>
@@ -147,6 +151,28 @@ describe("a member nobody saved", () => {
     await userEvent.clear(sheet.getByRole("searchbox"));
     await userEvent.click(sheet.getByRole("checkbox", { name: "Drives" }));
     await expect.poll(links).toEqual([]);
+  });
+
+  test("a first note or tag that can't be written leaves no contact behind", async () => {
+    const { db, query } = await openDevice({ fixtures: [directory(), JORDAN, jordan("caretaker"), TAG] });
+    const refuseWrites = (table: string) =>
+      db.powersync.execute(
+        `CREATE TEMP TRIGGER refuse_${table} INSTEAD OF INSERT ON ${table} BEGIN SELECT RAISE(FAIL, 'full'); END`,
+      );
+    const plan = async () => {
+      const owner = await planMemberContact(db, { groupId: GROUP, userId: JORDAN.id });
+      if (!owner.ok) throw new Error(owner.error);
+      return owner;
+    };
+    const contacts = () => query("SELECT id FROM provider WHERE id = ?", [OWN_ID]);
+    await refuseWrites("note_document");
+    await expect(createProviderDocument(db, OWN_ID, await plan())).rejects.toThrow();
+    expect(await contacts()).toEqual([]);
+    await refuseWrites("record_tag");
+    await expect(
+      tagRecord(db, tagId(GROUP, tagKey("Drives")), "provider", OWN_ID, await plan()),
+    ).rejects.toThrow();
+    expect(await contacts()).toEqual([]);
   });
 
   test("a contact of theirs deleted while they were away comes back at the next note", async () => {

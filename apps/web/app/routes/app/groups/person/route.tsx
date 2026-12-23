@@ -1,5 +1,5 @@
 import type { Route } from "./+types/route";
-import type { LocalProvider, ProviderRow } from "~/lib/providers/providers.sync";
+import type { LocalProvider, PlanOwner, ProviderRow } from "~/lib/providers/providers.sync";
 
 import { canEditMemberDetails } from "@caretook/data/domain";
 import { members as membersText, providers } from "@caretook/data/i18n";
@@ -20,7 +20,12 @@ import { unknownAction } from "../settings/api";
 import { formString } from "~/lib/core/form";
 import { useRecordView } from "~/lib/core/recentlyViewed";
 import { useText } from "~/lib/i18n/useText";
-import { ensureMemberContact, linkedContactsQuery, toProviders } from "~/lib/providers/providers.sync";
+import {
+  ensureMemberContact,
+  linkedContactsQuery,
+  planMemberContact,
+  toProviders,
+} from "~/lib/providers/providers.sync";
 import { savedByGroup } from "~/lib/providers/peopleList";
 import { useGroupPeople, useMemberRows } from "~/lib/providers/useGroupPeople";
 import { getSync, useLiveQuery } from "~/lib/sync";
@@ -116,15 +121,20 @@ function PersonPage({ loaderData, params }: Route.ComponentProps) {
   }, [unread, revalidate]);
 
   const [ownerError, setOwnerError] = useState<string | null>(null);
+  const isAppMade = mainId === mainContactId(groupId, personId, []);
+  const planOwner = useCallback<PlanOwner>(
+    async () => (isAppMade ? planMemberContact(getSync(), { groupId, userId: personId }) : null),
+    [groupId, personId, isAppMade],
+  );
   const ensureOwner = useCallback(async () => {
-    if (mainId !== mainContactId(groupId, personId, [])) return true;
+    if (!isAppMade) return true;
     const made = await ensureMemberContact(getSync(), { groupId, userId: personId });
     setOwnerError(made.ok ? null : made.error);
     return made.ok;
-  }, [groupId, personId, mainId]);
+  }, [groupId, personId, isAppMade]);
 
   const name = person?.name ?? "";
-  const tags = usePersonTags({ name, contacts, mainId, ensureOwner });
+  const tags = usePersonTags({ name, contacts, mainId, planOwner });
   const remover = useRemoveMember(userId);
   // Recently viewed (B-947) is of saved contacts: the todo link box suggests one, and it opens this page.
   useRecordView(userId, "provider", gone ? null : (main?.id ?? null));
@@ -233,6 +243,7 @@ function PersonPage({ loaderData, params }: Route.ComponentProps) {
           contactId={mainId}
           name={name}
           start={mainNotes}
+          planOwner={planOwner}
           ensureOwner={ensureOwner}
         />
       )}
