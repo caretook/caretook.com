@@ -238,6 +238,7 @@ export function EntryPageHeader({
                 groupId={groupId}
                 canWrite={canSetUp}
                 title={currentTitle}
+                place={entry.kind === "event" ? entry.place : null}
                 pending={pending}
               />
               {entry.kind === "event" && (

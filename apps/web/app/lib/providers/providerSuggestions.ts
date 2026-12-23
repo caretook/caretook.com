@@ -26,6 +26,8 @@ export type SuggestibleProvider = {
   name: string;
   status: ProviderStatus;
   deletedAt: string | null;
+  /** The places they work at. */
+  placeIds?: readonly string[];
 };
 
 /** One link from the group's history: who was linked to which entry, with its title, and when. */
@@ -44,6 +46,8 @@ export type SuggestInput<P extends SuggestibleProvider> = {
   text: string | null;
   /** The group's providers (deleted and past ones are left out here). */
   providers: readonly P[];
+  /** The event's place, when it's one of the group's: who works there is suggested. */
+  placeId?: string | null;
   /** The group's recent links. */
   history: readonly LinkUse[];
   /** Defaults to the current time. */
@@ -120,13 +124,28 @@ const rankLinks = (uses: readonly LinkUse[], now: number) => {
 
 const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
 
+/** The current people among `providers` who work at the place `placeId`, by name. */
+export const peopleAt = <P extends SuggestibleProvider>(
+  placeId: string | null,
+  providers: readonly P[],
+): P[] =>
+  placeId === null
+    ? []
+    : providers
+        .filter(
+          (p) =>
+            !p.deletedAt && p.status === "current" && isPersonType(p.type) && !!p.placeIds?.includes(placeId),
+        )
+        .sort((a, b) => collator.compare(a.name, b.name));
+
 /**
  * Up to `limit` providers to suggest for an entry, best first:
  *
  * 1. Providers named in the title, then in the text (case-insensitive whole
  *    words: a person's full or last name, a place's full name), earliest mention first.
- * 2. Providers linked to earlier entries with the same title.
- * 3. Providers linked recently (a 14-day half-life, so often and lately wins).
+ * 2. The people who work at the event's place (`placeId`), those linked lately first, then by name.
+ * 3. Providers linked to earlier entries with the same title.
+ * 4. Providers linked recently (a 14-day half-life, so often and lately wins).
  *
  * Only current, not deleted providers; each once.
  */
@@ -134,6 +153,7 @@ export function suggestProviders<P extends SuggestibleProvider>({
   title,
   text,
   providers,
+  placeId = null,
   history,
   now = Date.now(),
   limit = PROVIDER_SUGGESTION_LIMIT,
@@ -175,14 +195,21 @@ export function suggestProviders<P extends SuggestibleProvider>({
     )
     .forEach((m) => add(m.p.id));
 
-  // 2. Linked to earlier entries with this title. 3. Linked recently.
   const earlier = history.filter((use) => use.entryId !== entryId);
+  const recent = rankLinks(earlier, now);
+
+  // 2. The people at the event's place.
+  const here = peopleAt(placeId, [...eligible.values()]).map((p) => p.id);
+  recent.filter((id) => here.includes(id)).forEach(add);
+  here.forEach(add);
+
+  // 3. Linked to earlier entries with this title. 4. Linked recently.
   if (key)
     rankLinks(
       earlier.filter((use) => titleKey(use.title) === key),
       now,
     ).forEach(add);
-  rankLinks(earlier, now).forEach(add);
+  recent.forEach(add);
 
   return out.slice(0, Math.max(0, limit));
 }

@@ -171,3 +171,31 @@ describe("suggestProviders: exclusions and the limit", () => {
     expect(ids({ providers: many, history, limit: 0 })).toEqual([]);
   });
 });
+
+describe("suggestProviders: the event's place", () => {
+  const at = { placeIds: ["westside"] };
+  const providers = [
+    { ...WU, ...at },
+    { ...ALVAREZ, ...at },
+    { ...MARIA, ...at },
+    PATEL,
+    WESTSIDE,
+    provider("gone", "Dr. Past", "clinician", { ...at, status: "past" }),
+    provider("draw", "Westside Lab", "lab", at),
+  ];
+
+  it("puts the current people who work there after who is named and before earlier links, those linked lately first", () => {
+    expect(
+      ids({
+        providers,
+        placeId: "westside",
+        title: "Dr. Patel follow-up",
+        history: [link("westside", "Dr. Patel follow-up", 1), link("wu", "Flu shot", 3)],
+      }),
+    ).toEqual(["patel", "wu", "alvarez", "maria", "westside"]);
+  });
+
+  it("suggests nobody for it when the place is none of the group's", () => {
+    expect(ids({ providers })).toEqual([]);
+  });
+});
