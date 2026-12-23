@@ -38,6 +38,7 @@ import {
   ENTRY_MEMBER_COPY_METADATA,
   ENTRY_MEMBER_FILL_METADATA,
   ENTRY_MEMBER_UNDO_FILL_METADATA,
+  entryMemberRestoreOf,
   ENTRY_PLACE_FILL_METADATA,
   MEMBER_CONTACT_METADATA,
   PROVIDER_UNDO_ADD_METADATA,
@@ -900,7 +901,8 @@ const recordTag: UploadEntry = {
 // whole; a PATCH of anything else is.
 // `claimed` is set on a PUT only (a writer's copy of a claim). A PUT flagged
 // as a claim is the uploader taking an open role, whoever its row names; one
-// flagged as a fill puts another member there only while the role is open.
+// flagged as a fill puts another member there only while the role is open; one
+// flagged as an Undo's gives a Gave or Measured back only while nobody else has it.
 // A DELETE flagged as an Undo of a fill leaves a row another writer filled too.
 const NAME_PATCH_COLUMNS = new Set(["name", "updated_at", "updated_by"]);
 
@@ -946,7 +948,7 @@ const entryMember: UploadEntry = {
           name: of("name"),
           claimed: flag(op.data?.claimed) as boolean,
         },
-        { copied, fill },
+        { copied, fill, restored: entryMemberRestoreOf(op.metadata) },
       ),
     );
   },

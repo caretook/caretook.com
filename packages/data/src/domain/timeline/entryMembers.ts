@@ -51,6 +51,21 @@ export const ENTRY_MEMBER_FILL_METADATA = "entryMember:fill";
  */
 export const ENTRY_MEMBER_UNDO_FILL_METADATA = "entryMember:undoFill";
 
+/**
+ * The upload's flag on a Gave or Measured (`ENTRY_DEFAULT_ROLES`) an Undo puts
+ * back (the device's `_metadata` on that insert): once someone else was given
+ * the role, the server writes nothing. It names the first row the Undo puts
+ * back in the role, which decides for the rest: once it's in, they follow.
+ */
+export const ENTRY_MEMBER_RESTORE_METADATA = "entryMember:restore";
+export const entryMemberRestoreMetadata = (firstId: string) => `${ENTRY_MEMBER_RESTORE_METADATA}:${firstId}`;
+
+/** Reads an upload's restore flag: the id it names, unchecked, or null when `metadata` isn't one. */
+export const entryMemberRestoreOf = (metadata: string | null | undefined): string | null => {
+  const flag = entryMemberRestoreMetadata("");
+  return metadata?.startsWith(flag) ? metadata.slice(flag.length).toLowerCase() : null;
+};
+
 /** The roles that fit a kind, in display order; a dose that wasn't given has no Gave. */
 export const rolesFor = (
   kind: string,

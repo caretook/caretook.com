@@ -16,7 +16,7 @@ import {
   useGroupTypedNames,
 } from "./entryMembers.sync";
 import { readRows } from "./timeline.sync";
-import { peopleOf } from "@caretook/data/domain";
+import { entryMemberRestoreMetadata, peopleOf } from "@caretook/data/domain";
 
 // The people on an entry, on the device: what linking and unlinking write and
 // refuse, and what the reads leave out. Every name is made up.
@@ -152,6 +152,22 @@ describe("restoreMember", () => {
       ok: false,
       error: matching(/role/),
     });
+  });
+});
+
+describe("restoreMember of who Gave", () => {
+  test("uploads the rows flagged together, so the server can leave the role to someone given it since", async () => {
+    const dose = fx.dose({ medicationId: newId(), occurredAt: hoursAgo(1) });
+    const twice = [1, 2].map(() => entryMember(dose.id, "gave", { name: "Judy Lark" }));
+    const { db, people } = await open([dose, twice]);
+    const rows = await people(dose.id);
+    const ids = rows.map((r) => r.id);
+    expect(await unlinkMember(db, ids)).toEqual({ ok: true });
+    expect(await restoreMember(db, dose.id, rows)).toEqual({ ok: true });
+    const puts = ((await db.powersync.getCrudBatch(100))?.crud ?? []).filter((c) => String(c.op) === "PUT");
+    expect(puts.map((c) => [c.id, c.metadata])).toEqual(
+      ids.map((id) => [id, entryMemberRestoreMetadata(ids[0]!)]),
+    );
   });
 });
 
