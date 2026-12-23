@@ -8,7 +8,8 @@ import { useWaitingCount } from "~/lib/documents/uploadOutbox";
 import { useSyncState, useSyncStateReader } from "~/lib/sync";
 import { SignOutDialog } from "./SignOutDialog";
 
-const selectWaiting = (s: SyncState) => s.waiting;
+/** All a wipe loses: a change the server refuses leaves the queue for "Changes not saved", so an empty queue alone isn't safe. */
+const selectUnsent = (s: SyncState) => s.waiting + s.notSaved;
 const selectNothing = () => 0;
 
 /**
@@ -19,7 +20,8 @@ const selectNothing = () => 0;
  * The POST names `userId`, so a stale tab never ends someone else's session;
  * their reports are counted when Sign out is pressed. The upload queue
  * is read then too, and followed only while the dialog asks, so its screen
- * doesn't render again on each write.
+ * doesn't render again on each write. It counts the lines of
+ * "Changes not saved" too, though those alone don't make it ask.
  */
 export function useSignOut(userId: string) {
   const submit = useSubmit();
@@ -27,7 +29,7 @@ export function useSignOut(userId: string) {
   const files = useWaitingCount();
   const [reports, setReports] = useState(0);
   const [asking, setAsking] = useState(false);
-  const queued = useSyncState(asking ? selectWaiting : selectNothing) ?? 0;
+  const queued = useSyncState(asking ? selectUnsent : selectNothing) ?? 0;
   // POST, as the old header form did (a GET link could be triggered by any page).
   const signOut = () => void submit({ userId }, { method: "post", action: "/sign-out" });
   const waiting = queued + files + reports;

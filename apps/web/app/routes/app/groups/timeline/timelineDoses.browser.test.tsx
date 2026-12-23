@@ -542,7 +542,7 @@ describe("a new dose's tags", () => {
       schedule: { type: "scheduled", slots: [{ passId: BEDTIME.id }] },
     });
 
-  test("go on every dose of an as-needed Med time", async () => {
+  test("go on every dose of an as-needed Med time, whose Undo takes back them all", async () => {
     const device = await open({
       url: `${TIMELINE_URL}/new/dose?pass=${BEDTIME.id}`,
       empty: true,
@@ -557,6 +557,10 @@ describe("a new dose's tags", () => {
     await expect
       .poll(async () => (await storedTags(device, "entry_id")).sort())
       .toEqual(ids.map((id) => `${id}: Urgent`).sort());
+    // Its Undo takes back the whole round.
+    const toast = page.getByRole("alertdialog", { name: "Bedtime aids logged" });
+    await userEvent.click(toast.getByRole("button", { name: "Undo" }));
+    await expect.poll(async () => (await doses(device)).length).toBe(0);
   });
 
   test("go on a new medication's dose, not on the medication", async () => {

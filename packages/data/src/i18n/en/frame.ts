@@ -49,6 +49,12 @@ export const frame = defineNamespace("frame", {
     message_other: "Sign out and lose them?",
     stay: "Stay signed in",
     anyway: "Sign out anyway",
+    // When the last of them was sent while the question was up.
+    sent: {
+      title: "Nothing is waiting to send",
+      message: "You can sign out now.",
+      confirm: "Sign out now",
+    },
     // When the device's copy couldn't be opened to count them.
     uncounted: {
       title: "We couldn't check for unsent changes",

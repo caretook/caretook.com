@@ -53,6 +53,11 @@ export default {
       message_other: "¿Cerrar sesión y perderlos?",
       stay: "No cerrar sesión",
       anyway: "Cerrar sesión de todos modos",
+      sent: {
+        title: "No queda nada por enviar",
+        message: "Ya puedes cerrar sesión.",
+        confirm: "Cerrar sesión ahora",
+      },
       uncounted: {
         title: "No pudimos comprobar si hay cambios sin enviar",
         message:

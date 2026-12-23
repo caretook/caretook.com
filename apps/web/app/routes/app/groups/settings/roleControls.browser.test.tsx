@@ -224,12 +224,15 @@ describe("role settings controls", () => {
       await device.settle();
       const show = button(t("roles.unarchive", { name: DRIVER }));
       await expect.element(show).toBeVisible();
+      await expect.element(toast).toBeVisible();
       // Focus stays on the button it became.
       expect(document.activeElement).toBe(show.element());
       await userEvent.click(show);
       await expect.poll(() => hiddenIn(device, DRIVER_ROW)).toBe(0);
       await device.settle();
       await expect.poll(() => factsOf(DRIVER_ROW)).not.toContain(t("roles.archived"));
+      // Back already, so its Undo goes.
+      await expect.element(toast).not.toBeInTheDocument();
 
       await found(() => ROW(interpreter.id));
       await userEvent.click(button(t("roles.rename", { name: "Interpreter" })));
