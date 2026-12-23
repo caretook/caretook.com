@@ -36,7 +36,7 @@ import { useRemoveMember } from "../settings/members/useRemoveMember";
 import { loadPerson, mainContactId } from "./loadPerson";
 import { PersonActions } from "./PersonActions";
 import { PersonDetails } from "./PersonDetails";
-import { PersonNotes } from "./PersonNotes";
+import { OtherNotes, PersonNotes } from "./PersonNotes";
 import { usePersonTags } from "./usePersonTags";
 
 // Shared by web + native. A member's page: a contact's page for someone in
@@ -150,8 +150,8 @@ function PersonPage({ loaderData, params }: Route.ComponentProps) {
   const access = online ? memberAccess({ actorRole: role, memberRole: row.role, isSelf }) : null;
   const onEdit = mayEdit ? () => setEditing(true) : null;
   const mainNotes = loaderData.notes.get(mainId);
-  // The others' notes: read by everyone where there are any, under the name each was saved as.
-  const others = contacts.filter(({ id }) => id !== mainId && loaderData.notes.get(id)?.hasDocument);
+  // The others' notes and files, where there are any, under the name each was saved as.
+  const others = contacts.filter(({ id }) => id !== mainId && loaderData.notes.has(id));
   const saved = new Set(savedByGroup(groupId, { id: personId, contacts }));
 
   return (
@@ -237,7 +237,7 @@ function PersonPage({ loaderData, params }: Route.ComponentProps) {
         />
       )}
       {others.map((contact) => (
-        <PersonNotes
+        <OtherNotes
           key={contact.id}
           contactId={contact.id}
           name={name}

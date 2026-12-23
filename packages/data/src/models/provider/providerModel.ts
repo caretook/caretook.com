@@ -113,7 +113,7 @@ export const bringBack = (id: string, content: Partial<Provider>, actorId: strin
         .set({ ...content, deletedAt: null, updatedBy: actorId })
         .where(and(eq(t.id, id), isNotNull(t.deletedAt)))
         .returning(),
-    "providerModel:lock",
+    "providerModel:bringBack",
   );
 };
 

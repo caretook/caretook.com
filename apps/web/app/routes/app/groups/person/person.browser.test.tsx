@@ -7,7 +7,16 @@ import { page, userEvent } from "vitest/browser";
 import { apiCalls } from "../../../../../test/api";
 import { bandNames } from "../../../../../test/bands";
 import { renderWithDevice } from "../../../../../test/device";
-import { at, contactShare, fx, hoursAgo, providerPlace, TEST_USER, todo } from "../../../../../test/fixtures";
+import {
+  at,
+  contactShare,
+  fx,
+  hoursAgo,
+  providerPlace,
+  recipientDocument,
+  TEST_USER,
+  todo,
+} from "../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../test/found";
 import {
   directory,
@@ -210,6 +219,27 @@ describe("a member the group saved", () => {
     expect(textIn("[data-assigned-todos]")).toContain("Bring the forms");
     expect(textIn("[data-linked-todos]")).toContain("Thank the office");
     expect(textIn("[data-linked-entries]").split("Echo results")).toHaveLength(2);
+  });
+
+  test("a second contact with a file and no notes shows it; one with neither shows nothing", async () => {
+    const PLAIN = fx.provider({
+      type: "friend",
+      name: "J. from choir",
+      memberUserId: JORDAN.id,
+      createdAt: "2026-03-02 09:00:00.000Z",
+    });
+    await open(personUrl(JORDAN.id), {
+      fixtures: [
+        DOCTOR,
+        JORDY,
+        PLAIN,
+        recipientDocument({ providerId: JORDY.id, kind: "other", name: "Key receipt" }),
+      ],
+    });
+    await expect.element(heading()).toBeVisible();
+    await waitUntil(() => bandNames().includes("Notes on Jordy"), "the file's band");
+    expect(document.querySelector(`main [data-person-notes="${JORDY.id}"]`)?.textContent).toContain("Files");
+    expect(bandNames()).not.toContain("Notes on J. from choir");
   });
 
   test("their specialty is changed in a form without how to reach them, which stays as saved", async () => {

@@ -229,6 +229,9 @@ export const MODEL_ERRORS = {
   "providerModel:lock": {
     message: "Failed to lock the provider",
   },
+  "providerModel:bringBack": {
+    message: "Failed to bring the provider back",
+  },
   "medicationModel:remove": {
     message: "Failed to delete the medication",
   },

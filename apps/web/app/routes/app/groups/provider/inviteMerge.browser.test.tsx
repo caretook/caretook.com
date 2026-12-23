@@ -36,7 +36,7 @@ const dee = (over: Partial<Parameters<typeof fx.provider>[0]> = {}) =>
 const OPTIONS = {
   emailInvites: true,
   linkInvites: true,
-  link: { defaultDays: 7, maxDays: 30, maxUses: 50 },
+  link: { defaultDays: 14, maxDays: 30, maxUses: 50 },
 };
 
 const open = async ({
@@ -96,7 +96,7 @@ describe("inviting a saved person", () => {
     expect(href).toMatch(/^sms:5550107171\?/);
     expect(href).toContain("made-up-token");
     expect(calls.of("invite.createLink")).toEqual([
-      expect.objectContaining({ groupId: GROUP, contactId: DEE_ID, role: "viewer" }),
+      expect.objectContaining({ groupId: GROUP, contactId: DEE_ID, role: "viewer", expiresInDays: 14 }),
     ]);
     // The button pressed is gone, and Escape still closes the sheet.
     await userEvent.keyboard("{Escape}");

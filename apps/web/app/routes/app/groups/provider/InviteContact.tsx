@@ -32,18 +32,32 @@ import { copyLinkText, linkRoles } from "../settings/members/linkRules";
 /** What the server says of inviting them: which kinds are on, and the invite that waits. */
 type Inviting = InviteOptions & { waiting: { id: string } | null };
 
-/** Asked once the page is up, and again after `refresh`; null until it's known, or when it can't be. */
+/** How long until a failed ask is made again, and how many times it is. */
+const RETRY_MS = 3_000;
+const RETRIES = 3;
+
+/**
+ * Asked once the page is up, and again after `refresh`; null until it's
+ * known. A failed ask leaves what is shown (the sheet with a link just made
+ * stays open) and is made again a few times.
+ */
 const useInviting = (groupId: string, contactId: string, userId: string) => {
   const [inviting, setInviting] = useState<Inviting | null>(null);
   const [round, setRound] = useState(0);
   useEffect(() => {
     let live = true;
-    rpc.invite.forContact({ groupId, contactId }, { context: { forUser: userId } }).then(
-      (found) => live && setInviting(found),
-      () => live && setInviting(null),
-    );
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const ask = (retries: number) =>
+      void rpc.invite.forContact({ groupId, contactId }, { context: { forUser: userId } }).then(
+        (found) => live && setInviting(found),
+        () => {
+          if (live && retries > 0) timer = setTimeout(() => ask(retries - 1), RETRY_MS);
+        },
+      );
+    ask(RETRIES);
     return () => {
       live = false;
+      clearTimeout(timer);
     };
   }, [groupId, contactId, userId, round]);
   return { inviting, refresh: () => setRound((n) => n + 1) };
@@ -214,6 +228,7 @@ function LinkForThem({
         <input type="hidden" name="intent" value="createLink" />
         <input type="hidden" name={FOR_USER_FIELD} value={group.userId} />
         <input type="hidden" name={CONTACT_FIELD} value={provider.id} />
+        <input type="hidden" name="expiresInDays" value={days} />
         {intro}
         <InviteRoleField
           roles={linkRoles(group.role)}
