@@ -1,9 +1,12 @@
 import {
+  careGroupMemberModel,
+  careGroupMemberService,
   entryPersonId,
   entryProviderId,
   contactMemberService,
   emergencyListService,
   entryProviderService,
+  memberContactId,
   noteDocumentService,
   providerPlaceId,
   providerPlaceService,
@@ -13,6 +16,7 @@ import {
 import {
   ENTRY_MEMBER_FILL_METADATA,
   ENTRY_MEMBER_UNDO_FILL_METADATA,
+  MEMBER_CONTACT_METADATA,
   PROVIDER_UNDO_ADD_METADATA,
 } from "@caretook/data/domain";
 import { randomUUID } from "node:crypto";
@@ -231,7 +235,11 @@ describe("sync.upload: a contact who is a member", () => {
     const { owner, viewer, group } = await setup();
     const id = randomUUID();
     const set = { member_user_id: viewer.user.id, emergency_rank: 1 };
-    const row = providerRow(group.id, { type: "friend", ...set });
+    const row = providerRow(group.id, { type: "friend", emergency_rank: 1 });
+    // Named on a create, any id but the member's own is refused.
+    expect(
+      await outcomes(owner.api, [putOp("provider", id, { ...row, member_user_id: viewer.user.id })]),
+    ).toEqual(["providerService:notMembersContact"]);
     const both = [putOp("provider", id, row), patchOp("provider", id, set)];
     expect(await outcomes(owner.api, both)).toEqual(["applied", "applied"]);
     const stored = async () => ok(await providerService.getById(owner.ctx, id));
@@ -246,6 +254,58 @@ describe("sync.upload: a contact who is a member", () => {
     );
     expect(await outcomes(owner.api, [deleteOp("provider", id)])).toEqual(["providerService:linkedToMember"]);
     expect(await stored()).toMatchObject({ memberUserId: viewer.user.id, deletedAt: null });
+  });
+
+  it("takes the one the app makes for a member nobody saved, once from two devices, with their name alone", async () => {
+    const { owner, viewer, group } = await setup();
+    const id = memberContactId(group.id, viewer.user.id);
+    const row = providerRow(group.id, { type: "person", name: "Vi", member_user_id: viewer.user.id });
+    expect(await outcomes(viewer.api, [putOp("provider", id, row)])).toEqual(["permissions:unauthorized"]);
+    expect(await outcomes(owner.api, [putOp("provider", id, row)])).toEqual(["applied"]);
+    const second = putOp("provider", id, { ...row, name: "Someone else" });
+    const note = putOp("note_document", id, { group_id: group.id, subject: "provider" });
+    expect(await outcomes(owner.api, [second, note])).toEqual(["applied", "applied"]);
+    expect(ok(await providerService.getById(owner.ctx, id))).toMatchObject({
+      name: "Vi",
+      type: "person",
+      phones: [],
+      website: null,
+      memberUserId: viewer.user.id,
+    });
+  });
+
+  it("refuses it for someone who isn't a member, and brings back one deleted while they were away", async () => {
+    const { owner, viewer, group } = await setup();
+    const outsider = await createUser("outsider");
+    const contactFor = (userId: string) =>
+      putOp("provider", memberContactId(group.id, userId), {
+        ...providerRow(group.id, { type: "person", name: "Vi" }),
+        member_user_id: userId,
+      });
+    expect(await outcomes(owner.api, [contactFor(outsider.user.id)])).toEqual([
+      "providerService:notMembersContact",
+    ]);
+
+    const id = memberContactId(group.id, viewer.user.id);
+    const restore = {
+      ...patchOp("provider", id, { deleted_at: null, name: "Vi" }),
+      metadata: MEMBER_CONTACT_METADATA,
+    };
+    const stored = async () => ok(await providerService.getById(owner.ctx, id, { includeDeleted: true }));
+    expect(await outcomes(owner.api, [contactFor(viewer.user.id)])).toEqual(["applied"]);
+    for (const again of [contactFor(viewer.user.id), restore]) {
+      ok(await careGroupMemberService.leave(viewer.ctx, group.id));
+      expect(await outcomes(owner.api, [deleteOp("provider", id)])).toEqual(["applied"]);
+      expect(await outcomes(owner.api, [again])).toEqual(["providerService:notMembersContact"]);
+      ok(
+        await careGroupMemberModel.create({
+          ...system,
+          data: { groupId: group.id, userId: viewer.user.id, role: "viewer" },
+        }),
+      );
+      expect(await outcomes(owner.api, [again])).toEqual(["applied"]);
+      expect(await stored()).toMatchObject({ name: "Vi", deletedAt: null, memberUserId: viewer.user.id });
+    }
   });
 });
 

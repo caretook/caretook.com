@@ -19,9 +19,9 @@ const NO_ROWS: MedicationRow[] = [];
 const NO_TAGS: readonly GroupTagRow[] = [];
 
 /** What this provider does for it: "Prescribes", "Fills", or "Prescribes and fills" (the words' key). */
-const roleOf = (m: { prescriberId: string | null; pharmacyId: string | null }, providerId: string) => {
-  const prescribes = m.prescriberId === providerId;
-  const fills = m.pharmacyId === providerId;
+const roleOf = (m: { prescriberId: string | null; pharmacyId: string | null }, ids: readonly string[]) => {
+  const prescribes = !!m.prescriberId && ids.includes(m.prescriberId);
+  const fills = !!m.pharmacyId && ids.includes(m.pharmacyId);
   return prescribes && fills ? "both" : prescribes ? "prescribes" : fills ? "fills" : null;
 };
 
@@ -33,10 +33,16 @@ const roleOf = (m: { prescriberId: string | null; pharmacyId: string | null }, p
  * (one live query for the region, never one per row). Nothing shows for a
  * provider with none.
  */
-export function ProviderMedications({ groupId, providerId }: { groupId: string; providerId: string }) {
+export function ProviderMedications({
+  groupId,
+  providerIds,
+}: {
+  groupId: string;
+  providerIds: readonly string[];
+}) {
   const t = useText(providers);
   const words = useWords();
-  const query = providerMedicationsQuery(groupId, providerId);
+  const query = providerMedicationsQuery(groupId, providerIds);
   const rows = useLiveQuery<MedicationRow>(query.sql, query.params, NO_ROWS);
   const medications = useMemo(() => toMedications(rows), [rows]);
   const passes = useSchedulePasses(groupId);
@@ -47,7 +53,7 @@ export function ProviderMedications({ groupId, providerId }: { groupId: string; 
     <Section title={t("medications.title")} id="medications" data-provider-medications="">
       <List>
         {medications.map((m) => {
-          const role = roleOf(m, providerId);
+          const role = roleOf(m, providerIds);
           return (
             <MedicationCard
               key={m.id}

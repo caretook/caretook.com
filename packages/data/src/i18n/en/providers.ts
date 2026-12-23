@@ -13,6 +13,8 @@ export const providers = defineNamespace("providers", {
     other: { people: "{{count}} in People", places: "{{count}} in Places" },
     type: "Kind",
     tag: "Tag",
+    // The kind filter's choice for the people in the group.
+    members: "Members",
     all: { people: "People", places: "Places" },
     current: "Current providers",
     past: "Past providers",
@@ -27,6 +29,7 @@ export const providers = defineNamespace("providers", {
     noMatch: {
       people: "No people match “{{text}}”.",
       places: "No places match “{{text}}”.",
+      member: "No members match “{{text}}”.",
       clinician: "No clinicians match “{{text}}”.",
       practice: "No practices match “{{text}}”.",
       pharmacy: "No pharmacies match “{{text}}”.",
@@ -43,6 +46,7 @@ export const providers = defineNamespace("providers", {
     none: {
       people: "No people.",
       places: "No places.",
+      member: "No members.",
       clinician: "No clinicians.",
       practice: "No practices.",
       pharmacy: "No pharmacies.",
@@ -55,6 +59,27 @@ export const providers = defineNamespace("providers", {
       person: "No one without a kind.",
       place: "No places without a kind.",
     },
+  },
+  // A member of the group, in the list, in search and on their page.
+  member: {
+    savedAsLine: "Saved as {{names}}",
+    savedAs: "Saved as",
+    since: "In this group since",
+    gone: "They aren't a member of this group.",
+    choose: "Choose what this group sees",
+    editSaved: "Edit saved details",
+    editSavedOf: "Edit saved details: {{name}}",
+    mergeWithMember: "Merge with a member",
+    mergeWithSaved: "Merge with a saved person",
+    mergeTitle: "Merge {{name}}",
+    mergeHint: "Choose who is the same person. What is assigned to either is then theirs. You can undo it.",
+    findMember: "Find a member",
+    findSaved: "Find a saved person",
+    merging: "Merging…",
+    merged: "Merged {{name}} with {{member}}",
+    aMember: "a member",
+    separate: "Separate {{name}}",
+    separated: "Separated {{name}}",
   },
   sheets: {
     add: "Add a provider",

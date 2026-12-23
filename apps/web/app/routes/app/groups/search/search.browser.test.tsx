@@ -15,6 +15,7 @@ import { medicationStatus as STATUS_LABELS } from "@caretook/data/labels/medicat
 import { renderWithDevice } from "../../../../../test/device";
 import {
   at,
+  contactShare,
   fx,
   hoursAgo,
   newId,
@@ -363,6 +364,58 @@ describe("the care recipient's home", () => {
     await open("?q=home");
     await showing("home");
     expect(homeRow()).toBeNull();
+  });
+});
+
+describe("the group's members", () => {
+  const JORDAN = { id: newId(), membership: newId() };
+  const saved = fx.provider({
+    name: "Dr. J. Ellis",
+    phones: [{ label: "Office", number: "(555) 010-9900" }],
+    memberUserId: JORDAN.id,
+  });
+  const withJordan = () => [
+    ...world(),
+    fx.user({ id: JORDAN.id, name: "Jordan Ellis" }),
+    fx.member({ id: JORDAN.membership, userId: JORDAN.id, relationship: "Niece" }),
+    saved,
+    fx.document({ ownerId: saved.id, subject: "provider", text: "Rings twice at the side gate." }),
+  ];
+  const rows = () => [
+    ...document.querySelectorAll<HTMLElement>('section[data-section="provider"] li[data-result-id]'),
+  ];
+  const rowIds = () => rows().map((row) => row.dataset.resultId);
+
+  test("a caretaker finds one by name, by the name they were saved under and by the notes about them, once and counted, without the number only the saved contact has; the row opens their page", async () => {
+    await open("?q=ellis", { fixtures: withJordan() });
+    await expect.poll(rowIds).toEqual([JORDAN.id]);
+    expect(total("provider")).toBe(1);
+    await expect.poll(() => statusLine()?.textContent).toContain(countText("provider", 1));
+    expect(rows()[0]?.textContent).toContain("Dr. J. Ellis");
+    expect(rows()[0]?.textContent).not.toContain("010-9900");
+    expect(rows()[0]?.querySelector("[data-provider-name]")?.getAttribute("href")).toBe(
+      appUrls.memberPage(G, JORDAN.id),
+    );
+    await searchFor("side gate");
+    await expect.poll(rowIds).toEqual([JORDAN.id]);
+    expect(rows()[0]?.querySelector("[data-snippet]")?.textContent).toContain("side gate");
+  });
+
+  test("an easy viewer reads one in a sheet: who they are, and only what the group sees", async () => {
+    const share = contactShare({
+      memberId: JORDAN.membership,
+      userId: JORDAN.id,
+      phones: [{ label: "Mobile", number: "(555) 010-3000" }],
+    });
+    const device = await open("?q=jordan", { role: "easy_viewer", fixtures: [...withJordan(), share] });
+    await expect.poll(rowIds).toEqual([JORDAN.id]);
+    await userEvent.click(
+      await found(() => rows()[0]?.querySelector<HTMLElement>("button[data-opens-sheet]")),
+    );
+    const sheet = await found(() => document.querySelector<HTMLElement>('[data-easy-sheet="member"]'));
+    expect(sheet.textContent).toContain("Caretaker · Niece");
+    expect([...sheet.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toContain("tel:5550103000");
+    expect(device.location()).toBe(searchUrl("?q=jordan"));
   });
 });
 

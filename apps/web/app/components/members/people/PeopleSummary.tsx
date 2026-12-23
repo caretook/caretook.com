@@ -341,6 +341,7 @@ export function PeopleSummary({
       ...(person.type === "contact" &&
         person.contact &&
         !easyRole && { to: appUrls.provider(groupId, person.contactId) }),
+      ...(person.type === "member" && !easyRole && { to: appUrls.memberPage(groupId, person.userId) }),
       ...(ownClaims(person).length > 0 && {
         removeLabel: sayRole(t, "remove.label", roleWord(role), { name: label }),
         onRemove: () => giveBack(role, person),

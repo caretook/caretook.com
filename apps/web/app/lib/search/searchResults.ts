@@ -76,10 +76,11 @@ export const parseSearchPage = (search: string): SearchPageQuery => {
 
 /**
  * How many of each type to ask the index for: a few, or (for the section
- * shown in full) many; every todo, as several can be one tree (`treeHits`).
+ * shown in full) many; every todo, as several can be one tree (`treeHits`),
+ * and every provider, as some are a member's (`withoutLinked`).
  */
 export const sectionLimits = (all: SearchItemType | null): Record<SearchItemType, number> => ({
-  provider: all === "provider" ? FULL_SECTION_SIZE : SECTION_SIZE,
+  provider: Number.POSITIVE_INFINITY,
   medication: all === "medication" ? FULL_SECTION_SIZE : SECTION_SIZE,
   todo: Number.POSITIVE_INFINITY,
   entry: all === "entry" ? FULL_SECTION_SIZE : SECTION_SIZE,
@@ -128,6 +129,22 @@ export const treeHits = (
   return { hits: trees, total: trees.length, matched };
 };
 
+/**
+ * Provider matches without those linked to a member (`linked`, by id), whom
+ * the page shows as that member; `matched` is which of those there were.
+ */
+export const withoutLinked = (
+  { hits }: HitSection,
+  linked: ReadonlySet<string>,
+): HitSection & { matched: string[] } => {
+  const rest = hits.filter((hit) => !linked.has(hit.id));
+  return {
+    hits: rest,
+    total: rest.length,
+    matched: hits.filter((hit) => linked.has(hit.id)).map((hit) => hit.id),
+  };
+};
+
 export type ResultSection = {
   type: SearchItemType;
   /** The results shown, best first. */
@@ -173,15 +190,16 @@ export const searchFindsHome = ({ name, address }: HomePlace, q: string) =>
   searchFinds([name, name.replace(/['\u2019]/g, ""), address], parseSearch(q));
 
 /**
- * The sections with the care recipient's home counted among the providers,
- * whose row the page draws at their head. The home isn't in the index, so it
- * may be the only match there.
+ * The sections with `count` more among the providers, whose rows the page
+ * draws at their head: the group's members, the care recipient's home. They
+ * aren't in the index, so they may be the only matches there.
  */
-export const withHome = (sections: readonly ResultSection[]): ResultSection[] => {
+export const withFound = (sections: ResultSection[], count: number): ResultSection[] => {
+  if (count === 0) return sections;
   const [first, ...rest] = sections;
   return first?.type === "provider"
-    ? [{ ...first, total: first.total + 1 }, ...rest]
-    : [{ type: "provider", hits: [], total: 1, hidden: 0, full: false }, ...sections];
+    ? [{ ...first, total: first.total + count }, ...rest]
+    : [{ type: "provider", hits: [], total: count, hidden: 0, full: false }, ...sections];
 };
 
 /** "3 providers", "1 entry". */

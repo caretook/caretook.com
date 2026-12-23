@@ -39,6 +39,7 @@ import {
   ENTRY_MEMBER_FILL_METADATA,
   ENTRY_MEMBER_UNDO_FILL_METADATA,
   ENTRY_PLACE_FILL_METADATA,
+  MEMBER_CONTACT_METADATA,
   PROVIDER_UNDO_ADD_METADATA,
   ROLLUP_METADATA,
   SERIES_SENT_METADATA,
@@ -378,16 +379,23 @@ const providerRow = softDelete({
   },
   // Legacy: no stream carries it, and an old client's is accepted and ignored
   // (places are `provider_place` rows).
-  // Who a saved person is, and their emergency place, are the server's: a device's are ignored.
-  serverSet: ["practice_id", "member_user_id", "emergency_rank"],
+  // Who a saved person is, and their emergency place, are the server's: a
+  // device's are ignored, but for the contact it makes for a member (the service checks it).
+  createOnly: { member_user_id: text },
+  serverSet: ["practice_id", "emergency_rank"],
   restore: providerService.restoreOwn,
 });
 
 // An Undo of saving a new person leaves one used since, which the device may
 // not have synced: nothing is written, and sync brings the row back there.
+// A member's own contact comes back for whoever writes on them next.
 const provider: UploadEntry = {
   columns: providerRow.columns,
   handle: async (ctx, op) => {
+    if (op.op === "PATCH" && op.metadata === MEMBER_CONTACT_METADATA) {
+      const name = text(op.data?.name) ?? undefined;
+      return outcome(await providerService.restoreMemberContact(ctx, op.id, { name }));
+    }
     if (op.metadata !== PROVIDER_UNDO_ADD_METADATA || !op.data?.deleted_at)
       return providerRow.handle(ctx, op);
     return withTransaction(async (tx): Promise<Outcome> => {

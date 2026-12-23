@@ -102,6 +102,20 @@ export const unlink = (ctx: ServiceContext, input: z.input<typeof unlinkZSchema>
   });
 
 /**
+ * The saved person an invite is made for, held until `tx` ends: someone live
+ * in the group who isn't a member. The caller has checked who invites.
+ */
+export const holdInvited = async (tx: Tx, { groupId, contactId }: { groupId: string; contactId: string }) => {
+  const members = await careGroupMemberModel.lockGroupMembers(groupId, tx);
+  if (isError(members)) return members;
+  const contact = await providerModel.lockLive(contactId, tx, "update");
+  if (isError(contact)) return contact;
+  if (contact?.groupId !== groupId) return contactGone();
+  if (!isPersonType(contact.type)) return newError({ code: "contactMemberService:notInvitable" });
+  return isLinked(contact, members) ? newError({ code: "contactMemberService:alreadyMember" }) : contact;
+};
+
+/**
  * Someone joined through an invite made from the contact: link them, as the
  * system, in the join's `tx`. Nothing is done (and nothing fails) when the
  * contact is gone, a place, or linked to someone since: they simply join.

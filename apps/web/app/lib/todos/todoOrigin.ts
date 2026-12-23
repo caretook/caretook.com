@@ -38,6 +38,7 @@ const whereOf = (path: string): { where: TodoOriginWhere; entryId?: string } | n
   if (first === "timeline" && parts.length === 1) return { where: "timeline" };
   if (first === "planner" && (parts.length === 1 || second === "past")) return { where: "planner" };
   if (first === "search" && parts.length === 1) return { where: "search" };
+  if (first === "people" && parts.length === 2) return { where: "provider" };
   if (first === "providers" && parts.length === 2 && second !== "new" && second !== "import")
     return { where: "provider" };
   if (first === "medications" && parts.length === 2 && second !== "print") {

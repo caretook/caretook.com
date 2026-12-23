@@ -772,7 +772,7 @@ describe("a saved person's todos", () => {
         todo({ title: "About Dee", providerId: DEE.id }),
       ],
     });
-    const rows = await readRows<TodoRow>(db, assignedTodosQuery(TEST_GROUP.id, DEE.id));
+    const rows = await readRows<TodoRow>(db, assignedTodosQuery(TEST_GROUP.id, { contactIds: [DEE.id] }));
     expect(rows.map((r) => r.id).sort()).toEqual([mine.id, step.id].sort());
   });
 });

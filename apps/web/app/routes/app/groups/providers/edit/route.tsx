@@ -56,11 +56,16 @@ export async function clientAction({
   const id = params.providerId;
   const form = await request.formData();
   if (formString(form, "intent") === "remove") return deleteProvider(db, id);
-  const { input, phoneRows } = providerFromForm(form);
+  const { input: typed, phoneRows } = providerFromForm(form);
   const [row] = await readRows<ProviderRow>(db, providerQuery(id));
+  const stored = row && toProvider(row);
+  // A member's: how to reach them is on their own sheet, so it stays as saved.
+  const input = stored?.memberId
+    ? { ...typed, phones: stored.phones, email: stored.email, address: stored.address }
+    : typed;
   const result = await updateProvider(db, id, input);
   if (!result.ok) return { ...result, issues: issuesForRows(result.issues, phoneRows) };
-  const before = row && toProvider(row);
+  const before = stored;
   if (!before) return { ok: true };
   // Undo writes the changed fields back through the same save.
   const [savedRow] = await readRows<ProviderRow>(db, providerQuery(id));
@@ -118,17 +123,19 @@ export default function EditProviderSheet({ loaderData }: Route.ComponentProps) 
           max={null}
         />
       </div>
-      {/* Its own row, away from Save, as a medication's. */}
-      <div className="border-base-300 mt-3 border-t pt-3">
-        <Button
-          variant="dangerQuiet"
-          size="sm"
-          icon={Trash2}
-          onClick={() => void remover.submit({ intent: "remove" }, { method: "post" })}
-        >
-          {tForm("form.delete")}
-        </Button>
-      </div>
+      {/* Its own row, away from Save, as a medication's. A member's contact is separated first. */}
+      {!provider.memberId && (
+        <div className="border-base-300 mt-3 border-t pt-3">
+          <Button
+            variant="dangerQuiet"
+            size="sm"
+            icon={Trash2}
+            onClick={() => void remover.submit({ intent: "remove" }, { method: "post" })}
+          >
+            {tForm("form.delete")}
+          </Button>
+        </div>
+      )}
       {refusal && (
         <Message tone="error" data-provider-delete-refusal="">
           {refusal}

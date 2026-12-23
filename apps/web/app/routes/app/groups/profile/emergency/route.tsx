@@ -53,6 +53,7 @@ export default function EmergencySheet({ loaderData, params }: Route.ComponentPr
         members={members}
         contacts={loaderData.contacts}
         add={loaderData.add}
+        addMemberId={loaderData.addMemberId}
         onDone={close}
         onCancel={close}
       />

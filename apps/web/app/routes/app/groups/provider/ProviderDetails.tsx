@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import type { ContactAction } from "~/lib/providers/contactActions";
 import type { LocalProvider, ProviderRow } from "~/lib/providers/providers.sync";
 
@@ -6,16 +5,17 @@ import { common, profilePages, providerParts, providers } from "@caretook/data/i
 import { Pencil } from "lucide-react";
 import { Fact, Facts } from "~/components/facts";
 import { RecordLink } from "~/components/links";
-import { ContactActions, ProviderTypeIcon, ROW_HIT_AREAS, ROW_HIT_ROOM } from "~/components/providers";
+import { ProviderTypeIcon } from "~/components/providers";
 import { Button, Section } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
-import { allActions, phoneActions, phoneLabelText } from "~/lib/providers/contactActions";
+import { allActions } from "~/lib/providers/contactActions";
 import { placesOfQuery, toProviders } from "~/lib/providers/providers.sync";
 import { PROVIDER_SHEET_STATE } from "~/lib/providers/providerSheetLink";
 import { kindSet, saysRelationship } from "~/lib/providers/providerText";
 import { useLiveQuery } from "~/lib/sync";
+import { PhoneFact, Reach } from "./Reach";
 import { useEmergencyPlace } from "./useEmergencyPlace";
 
 const NO_ROWS: ProviderRow[] = [];
@@ -76,22 +76,13 @@ export function ProviderDetails({ provider, canEdit }: { provider: LocalProvider
               <span className="font-medium">{profile("emergency.place", place)}</span>
             </Fact>
           )}
-          <WorksAt groupId={provider.groupId} providerId={provider.id} label={parts("form.worksAt")} />
+          <WorksAt groupId={provider.groupId} providerIds={[provider.id]} />
           {address && (
             <Fact label={parts("form.address")} wide data-detail="address">
               <Reach actions={action("map")}>{address}</Reach>
             </Fact>
           )}
-          {phones.length > 0 && (
-            <Fact label={parts("form.phone")} wide data-detail="phone">
-              {phones.map((phone, i) => (
-                <Reach key={`${i}:${phone.number}`} actions={phoneActions(name, phone, words)}>
-                  {phone.number}{" "}
-                  <span className="text-muted text-sm font-normal">{phoneLabelText(phone.label, words)}</span>
-                </Reach>
-              ))}
-            </Fact>
-          )}
+          <PhoneFact name={name} phones={phones} />
           {email && (
             <Fact label={parts("form.email")} wide data-detail="email">
               <Reach actions={action("email")}>{email}</Reach>
@@ -126,23 +117,14 @@ export function ProviderDetails({ provider, canEdit }: { provider: LocalProvider
   );
 }
 
-/** A value with the ways to reach it at the row's end, each a full tap target. */
-function Reach({ actions, children }: { actions: ContactAction[]; children: ReactNode }) {
-  return (
-    <span className={`flex min-h-11 items-center gap-3 ${ROW_HIT_AREAS} ${ROW_HIT_ROOM}`}>
-      <span className="min-w-0 flex-1 font-medium wrap-anywhere">{children}</span>
-      <ContactActions actions={actions} />
-    </span>
-  );
-}
-
-/** The live places they work at, A to Z, each a link to its page with its kind's mark. */
-function WorksAt({ groupId, providerId, label }: { groupId: string; providerId: string; label: string }) {
-  const query = placesOfQuery(groupId, providerId);
+/** The live places they (a member: any of their contacts) work at, A to Z, each a link to its page with its kind's mark. */
+export function WorksAt({ groupId, providerIds }: { groupId: string; providerIds: readonly string[] }) {
+  const parts = useText(providerParts);
+  const query = placesOfQuery(groupId, providerIds);
   const places = toProviders(useLiveQuery<ProviderRow>(query.sql, query.params, NO_ROWS));
   if (places.length === 0) return null;
   return (
-    <Fact label={label} wide data-detail="places">
+    <Fact label={parts("form.worksAt")} wide data-detail="places">
       {places.map((place) => (
         <span key={place.id} className="flex min-h-11 items-center">
           <RecordLink

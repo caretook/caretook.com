@@ -105,6 +105,8 @@ const toInvite = (invite: CareGroupInviteModel, names: Map<string, string | null
     sentBy: sentBy === SYSTEM_USER.id ? null : { userId: sentBy, name: names.get(sentBy) ?? null },
     maxUses: invite.maxUses,
     useCount: invite.useCount,
+    /** The saved person it was made for. */
+    contactId: invite.contactId,
   };
 };
 
@@ -112,6 +114,16 @@ export type InviteDto = ReturnType<typeof toInvite>;
 
 const one = async (invite: CareGroupInviteModel) =>
   toInvite(invite, await namesOf([invite.consentAttestedBy ?? invite.createdBy]));
+
+/** Which kinds of invite are switched on (admin settings), and the limits a new link follows. */
+const inviteOptions = async () => {
+  const settings = await appSettingService.getSettings();
+  return {
+    emailInvites: settings["signup.emailInvites"],
+    linkInvites: settings["signup.linkInvites"],
+    link: await appSettingService.getLinkLimits(),
+  };
+};
 
 /** The input of `decline` and `undoDecline`: the token, and whom the page was shown to. */
 const answerZ = z
@@ -172,6 +184,8 @@ export const invite = {
         attested: z.literal(true),
         /** The invitee's language, the inviter's by default on the form; left out: none. */
         language: languageZSchema.optional(),
+        /** The saved person it's for: joining links them, and it replaces the invite waiting for them. */
+        contactId: id.optional(),
       }),
     )
     .handler(async ({ context, input }) => {
@@ -224,11 +238,11 @@ export const invite = {
   /**
    * Make an invite link (owners and admins): caretaker or viewer only, an
    * expiry within the `invites.link*` settings (their default when none is
-   * given), and an optional maximum number of uses. Returns the link's
+   * given), and an optional maximum number of uses (one, for a saved person: `contactId`). Returns the link's
    * token, to share at once.
    */
   createLink: managerProcedure
-    .input(linkInviteOptionsZ.extend({ groupId: id }))
+    .input(linkInviteOptionsZ.extend({ groupId: id, contactId: id.optional() }))
     .handler(async ({ context, input }) => {
       await requireManager(context, input.groupId);
       const created = unwrap(await careGroupInviteService.createLink(context, input));
@@ -334,13 +348,20 @@ export const invite = {
    */
   options: authedProcedure.input(z.object({ groupId: id })).handler(async ({ context, input }) => {
     await requireManager(context, input.groupId);
-    const settings = await appSettingService.getSettings();
-    return {
-      emailInvites: settings["signup.emailInvites"],
-      linkInvites: settings["signup.linkInvites"],
-      link: await appSettingService.getLinkLimits(),
-    };
+    return inviteOptions();
   }),
+
+  /**
+   * Inviting a saved person from their page (owners and admins): what
+   * `options` says, and the invite or link waiting for them, if any.
+   */
+  forContact: authedProcedure
+    .input(z.object({ groupId: id, contactId: id }))
+    .handler(async ({ context, input }) => {
+      await requireManager(context, input.groupId);
+      const waiting = unwrap(await careGroupInviteService.waitingForContact(context, input));
+      return { ...(await inviteOptions()), waiting: waiting ? await one(waiting) : null };
+    }),
 
   /** Say no. Anyone with the link may, signed in or not (`ensureShownTo`). */
   decline: publicProcedure.input(answerZ).handler(async ({ context, input }) => {

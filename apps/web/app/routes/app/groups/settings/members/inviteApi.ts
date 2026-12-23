@@ -6,6 +6,7 @@ import { load } from "~/lib/core/api";
 import { formString } from "~/lib/core/form";
 import { rpc } from "~/lib/core/rpc";
 import { failedSave } from "../api";
+import { contactIn } from "./contactField";
 import { asShownTo, refusedAs } from "./forUser";
 import { emailInviteRoles, inviteRefusal, parseInviteForm } from "./invites";
 
@@ -62,7 +63,10 @@ export const inviteAction = async (
         myRole,
       );
       if (!parsed.ok) return parsed;
-      const sent = await rpc.invite.createEmail({ groupId, ...parsed.data, attested: true }, named);
+      const sent = await rpc.invite.createEmail(
+        { groupId, ...parsed.data, ...contactIn(form), attested: true },
+        named,
+      );
       return { ok: true, sentTo: sent.email ?? parsed.data.email };
     }
     const id = formString(form, "inviteId");

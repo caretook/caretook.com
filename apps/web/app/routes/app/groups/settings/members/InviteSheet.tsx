@@ -5,20 +5,25 @@ import { consents, members } from "@caretook/data/i18n";
 import { INVITE_TTL_DAYS } from "@caretook/data/schema";
 import { UserPlus } from "lucide-react";
 import { useEffect, useId, useState } from "react";
-import { useFetcher, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
+import {
+  type FetcherWithComponents,
+  useFetcher,
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from "react-router";
 import { LanguagePicker } from "~/components/i18n/LanguagePicker";
-import { Button, CheckField, Field, Message, Notice, Sheet, useHelp } from "~/components/ui";
+import { Button, CheckField, Field, Message, Notice, Sheet } from "~/components/ui";
 import { fromInviteNudge, retireNudge } from "~/lib/app-shell/retireNudge";
 import { useInSetupFlow } from "~/lib/app-shell/setupFlow";
 import { INVITE_PARAM } from "~/lib/care-groups/urls";
 import { useSaveOnce } from "~/lib/core/useSaveOnce";
 import { useLanguage, useText } from "~/lib/i18n/useText";
-import { useWords } from "~/lib/i18n/useWords";
+import { CONTACT_FIELD } from "./contactField";
 import { FOR_USER_FIELD } from "./forUser";
+import { InviteRoleField } from "./InviteRoleField";
 import { emailInviteRoles } from "./invites";
-import { RoleHelpButton, RoleHelpPanel } from "./RoleHelp";
-import { RoleOptions } from "./RoleOptions";
-import { roleAbout } from "./roleText";
 
 // The Members page's Invite button (owners and admins) and its sheet: an
 // email, a role, the invitee's language (the inviter's own to start), and
@@ -74,18 +79,10 @@ export function InviteButton({
   enabled?: boolean;
 }) {
   const t = useText(members);
-  const tc = useText(consents);
-  const words = useWords();
   const roles = emailInviteRoles(myRole);
   const [open, setOpen] = useState(false);
-  const roleHelp = useHelp();
-  const [role, setRole] = useState("caretaker");
-  const mine = useLanguage();
-  const [language, setLanguage] = useState<Language>(mine);
-  const languageLabel = useId();
   const fetcher = useFetcher<InviteActionResult>();
   const busy = fetcher.state !== "idle";
-  const { submitOnce } = useSaveOnce(fetcher.state, fetcher.data);
   const result = busy ? undefined : fetcher.data;
   const sentTo = result?.ok ? (result.sentTo ?? null) : null;
 
@@ -94,7 +91,6 @@ export function InviteButton({
   if (sentTo && result !== handled) {
     setHandled(result);
     setOpen(false);
-    roleHelp.close();
   }
 
   useInviteParam(roles.length > 0 && online && enabled, () => setOpen(true));
@@ -125,8 +121,6 @@ export function InviteButton({
   }, [nudgeDone, userId, groupId]);
 
   if (!roles.length) return null;
-  const issue = (path: string) =>
-    result && !result.ok ? result.issues.find((i) => i.path === path)?.message : undefined;
 
   return (
     <div data-invite-controls="" className="space-y-2">
@@ -147,61 +141,71 @@ export function InviteButton({
       )}
       {sentTo && !open && <Notice tone="success">{t("invite.sent", { email: sentTo })}</Notice>}
       {open && (
-        <Sheet
-          guardChanges
-          isOpen
-          onOpenChange={(next) => {
-            setOpen(next);
-            if (!next) roleHelp.close();
-            // A discarded role or language doesn't come back with the next open.
-            if (!next) {
-              setRole("caretaker");
-              setLanguage(mine);
-            }
-          }}
-          title={t("invite.title")}
-        >
-          <fetcher.Form method="post" className="space-y-2" data-invite-sheet="" onSubmit={submitOnce()}>
-            <input type="hidden" name="intent" value="invite" />
-            <input type="hidden" name={FOR_USER_FIELD} value={userId} />
-            <p className="text-muted text-sm">{t("invite.intro", { days: INVITE_TTL_DAYS })}</p>
-            <Field kind="input" label={t("invite.email")} error={issue("email")}>
-              {(control) => <input {...control} type="email" name="email" autoComplete="off" required />}
-            </Field>
-            <Field
-              kind="select"
-              label={t("roleField")}
-              labelAside={<RoleHelpButton help={roleHelp} />}
-              help={roleAbout(role, words)}
-              error={issue("role")}
-            >
-              {(control) => (
-                <select
-                  {...control}
-                  name="role"
-                  value={role}
-                  onChange={(event) => setRole(event.target.value)}
-                >
-                  <RoleOptions roles={roles} />
-                </select>
-              )}
-            </Field>
-            <RoleHelpPanel help={roleHelp} />
-            <div data-invite-language="">
-              <span id={languageLabel} className="fieldset-legend">
-                {t("invite.language")}
-              </span>
-              <LanguagePicker labelledBy={languageLabel} value={language} onChange={setLanguage} />
-              <p className="text-muted text-sm">{t("invite.languageHelp")}</p>
-            </div>
-            <CheckField label={tc("attestation")} name="attested" required error={issue("attested")} />
-            {result && !result.ok && !result.issues.length && <Message tone="error">{result.error}</Message>}
-            <Button type="submit" variant="primary" block busy={busy} busyLabel={t("invite.sending")}>
-              {t("invite.submit")}
-            </Button>
-          </fetcher.Form>
+        <Sheet guardChanges isOpen onOpenChange={setOpen} title={t("invite.title")}>
+          <EmailInviteForm userId={userId} roles={roles} fetcher={fetcher} />
         </Sheet>
       )}
     </div>
+  );
+}
+
+/**
+ * The invite by email itself, in a sheet: an address, a role, the language
+ * and the inviter's confirmation, posted as `invite` through the caller's
+ * `fetcher`. For a saved person (`contact`) it starts with their address.
+ * Unmounted with its sheet, so a discarded choice doesn't come back.
+ */
+export function EmailInviteForm({
+  userId,
+  roles,
+  fetcher,
+  contact,
+}: {
+  userId: string;
+  roles: ReturnType<typeof emailInviteRoles>;
+  fetcher: FetcherWithComponents<InviteActionResult>;
+  contact?: { id: string; email: string | null };
+}) {
+  const t = useText(members);
+  const tc = useText(consents);
+  const [language, setLanguage] = useState<Language>(useLanguage());
+  const languageLabel = useId();
+  const busy = fetcher.state !== "idle";
+  const { submitOnce } = useSaveOnce(fetcher.state, fetcher.data);
+  const result = busy ? undefined : fetcher.data;
+  const issue = (path: string) =>
+    result && !result.ok ? result.issues.find((i) => i.path === path)?.message : undefined;
+  return (
+    <fetcher.Form method="post" className="space-y-2" data-invite-sheet="" onSubmit={submitOnce()}>
+      <input type="hidden" name="intent" value="invite" />
+      <input type="hidden" name={FOR_USER_FIELD} value={userId} />
+      {contact && <input type="hidden" name={CONTACT_FIELD} value={contact.id} />}
+      <p className="text-muted text-sm">{t("invite.intro", { days: INVITE_TTL_DAYS })}</p>
+      <Field kind="input" label={t("invite.email")} error={issue("email")}>
+        {(control) => (
+          <input
+            {...control}
+            type="email"
+            name="email"
+            autoComplete="off"
+            defaultValue={contact?.email ?? ""}
+            required
+          />
+        )}
+      </Field>
+      <InviteRoleField roles={roles} initial="caretaker" error={issue("role")} />
+      <div data-invite-language="">
+        <span id={languageLabel} className="fieldset-legend">
+          {t("invite.language")}
+        </span>
+        <LanguagePicker labelledBy={languageLabel} value={language} onChange={setLanguage} />
+        <p className="text-muted text-sm">{t("invite.languageHelp")}</p>
+      </div>
+      <CheckField label={tc("attestation")} name="attested" required error={issue("attested")} />
+      {result && !result.ok && !result.issues.length && <Message tone="error">{result.error}</Message>}
+      <Button type="submit" variant="primary" block busy={busy} busyLabel={t("invite.sending")}>
+        {t("invite.submit")}
+      </Button>
+    </fetcher.Form>
   );
 }

@@ -6,6 +6,7 @@ import type { MemberStatus } from "./memberStatus";
 import { careText, common, members } from "@caretook/data/i18n";
 import { Ellipsis, LogOut, Pencil, UserMinus } from "lucide-react";
 import { useState } from "react";
+import { Link } from "react-router";
 import { ContactLines } from "~/components/contact";
 import { MemberAvatar } from "~/components/members";
 import { Badge, ListRow, Menu, Message } from "~/components/ui";
@@ -13,12 +14,14 @@ import { emergencyBadges } from "~/lib/profiles/emergencyList";
 import { memberContactLines, memberShare } from "~/lib/profiles/memberContact";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
+import { appUrls } from "~/lib/app-shell/appUrls";
+import { useGroup } from "~/lib/app-shell/group";
 import { ContactNotice } from "./ContactNotice";
 import { EditMemberDetails } from "./MemberDetailsForm";
-import { roleName } from "./roleText";
+import { roleName } from "~/lib/care-groups/roleText";
 
 /**
- * One member's row, as text: who they are, their role and how they're related
+ * One member's row, as text: who they are (their name opens their page), their role and how they're related
  * to the recipient, their contact lines, and "Email not confirmed" when it
  * isn't. What you may do is in the one menu at its end: Edit (`EditMemberDetails`:
  * their role and details), then Remove, or Leave on your own row. With nothing
@@ -62,6 +65,7 @@ export function MemberItem({
   const tc = useText(careText);
   const actions = useText(common);
   const words = useWords();
+  const { id: groupId } = useGroup();
   const [editing, setEditing] = useState(false);
   const name = member.name?.trim() || t("fallbackName");
   const relationship = member.relationship?.trim();
@@ -101,7 +105,13 @@ export function MemberItem({
         <MemberAvatar userId={member.user_id} name={member.name} image={member.image} size="lg" />
         <div className="min-w-0 flex-1 break-words">
           <p className="font-medium">
-            {name}
+            <Link
+              to={appUrls.memberPage(groupId, member.user_id)}
+              className="link-hover rounded-sm"
+              data-member-link=""
+            >
+              {name}
+            </Link>
             {isSelf && <span className="text-muted font-normal"> {t("you")}</span>}
           </p>
           {badges.length > 0 && (

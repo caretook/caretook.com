@@ -21,12 +21,15 @@ import { PROFILE_SHEET_STATE } from "~/lib/profiles/profileSheetLink";
 import { getSync } from "~/lib/sync";
 import { useOnline } from "~/lib/sync/useOnline";
 
+/** Someone who may be on the list: a saved person, or a member with or without one (`memberId`; `id` is then their account's). */
+export type EmergencyPerson = Pick<LocalProvider, "id" | "groupId" | "name" | "memberId" | "type" | "phones">;
+
 /** Who they are on the emergency list: the member they're linked to, else themselves. */
-const listedAs = ({ id, memberId }: LocalProvider): EmergencyRef =>
+const listedAs = ({ id, memberId }: Pick<EmergencyPerson, "id" | "memberId">): EmergencyRef =>
   memberId ? { kind: "member", userId: memberId } : { kind: "contact", contactId: id };
 
 /** Their place on the group's emergency list, live, or null. */
-export function useEmergencyPlace(provider: LocalProvider) {
+export function useEmergencyPlace(provider: Pick<EmergencyPerson, "id" | "memberId" | "groupId">) {
   const refs = useEmergencyRefs(provider.groupId);
   const index = refs.findIndex((ref) => emergencyRefKey(ref) === emergencyRefKey(listedAs(provider)));
   return index < 0 ? null : { position: index + 1, total: refs.length };
@@ -37,7 +40,7 @@ export function useEmergencyPlace(provider: LocalProvider) {
  * from", saved at once, online, with Undo: an owner's or admin's, for a person.
  * Someone without a phone goes to the emergency sheet, which asks for one.
  */
-export function useEmergencyItem(provider: LocalProvider): MenuEntry {
+export function useEmergencyItem(provider: EmergencyPerson): MenuEntry {
   const t = useText(profilePages);
   const { role, userId } = useGroup();
   const online = useOnline();

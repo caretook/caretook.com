@@ -21,6 +21,7 @@ const ROUTES: DeviceRoute[] = [
 const TODO = id(1);
 const NAME = "Bob Kowalski";
 const MOBILE = { label: "Mobile", number: "(555) 010-6000" };
+const FAX = { label: "Fax", number: "(555) 010-6002" };
 const WORK = { label: "Office", number: "(555) 010-6001" };
 
 const open = (
@@ -54,11 +55,18 @@ test("one number: Text opens a message about the todo; the name opens their page
   expect(LINK()?.getAttribute("href")).toContain(`/providers/${id(2)}`);
 });
 
-test("several numbers: Text offers each; a viewer has it too", async () => {
-  await open("viewer", { phones: [MOBILE, WORK] });
+test("several numbers: Text offers each but a fax; a viewer has it too", async () => {
+  await open("viewer", { phones: [MOBILE, FAX, WORK] });
   await userEvent.click(await found(TEXT));
   await expect.element(page.getByRole("menuitem", { name: "(555) 010-6000 Mobile" })).toBeInTheDocument();
   await expect.element(page.getByRole("menuitem", { name: "(555) 010-6001 Office" })).toBeInTheDocument();
+  expect(page.getByRole("menuitem").elements()).toHaveLength(2);
+});
+
+test("only a fax: nothing to text, so a writer may add a number", async () => {
+  await open("caretaker", { phones: [FAX] });
+  await found(ADD);
+  expect(TEXT()).toBeNull();
 });
 
 test("no number: a writer may add one", async () => {

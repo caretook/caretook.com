@@ -2,10 +2,19 @@ import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { found, waitUntil } from "../../../../../test/found";
 import { renderWithDevice } from "../../../../../test/device";
-import { fx, recipientHomeAddress, recordTag, tag, TEST_USER } from "../../../../../test/fixtures";
+import {
+  contactShare,
+  fx,
+  newId,
+  recipientHomeAddress,
+  recordTag,
+  tag,
+  TEST_USER,
+} from "../../../../../test/fixtures";
 import { getByCss } from "../../../../../test/locators";
 import { pageHeader } from "../../../../../test/pageHeader";
-import { common, importText } from "@caretook/data/i18n";
+import { common, importText, members as membersText } from "@caretook/data/i18n";
+import { appUrls } from "~/lib/app-shell/appUrls";
 import { textOf } from "~/lib/i18n/text";
 import * as booklet from "../booklet/route";
 import { importButtonLabel, importSummary, notesStayIn } from "~/lib/providers/importWording";
@@ -191,14 +200,14 @@ describe("the directory", () => {
     await openFilterSheet();
     expect(document.querySelector('[data-sheet="overlay"]')?.getAttribute("data-placement")).toBe("center");
     expect(sheetSections()).toEqual([
-      ["Kind", ["Clinicians", "Other"]],
+      ["Kind", ["Members", "Clinicians", "Other"]],
       ["Tag", ["Care home move", "Heart", "Maria only", "Retired"]],
     ]);
     expect(filterSheet().getByRole("button", { name: /^All/ }).query()).toBeNull();
     // With a kind on, a tag only on another kind isn't offered, and every kind in use still is.
     await userEvent.click(filterSheet().getByRole("button", { name: "Clinicians", exact: true }));
     await expect.poll(sheetSections).toEqual([
-      ["Kind", ["Clinicians", "Other"]],
+      ["Kind", ["Members", "Clinicians", "Other"]],
       ["Tag", ["Care home move", "Heart", "Retired"]],
     ]);
   });
@@ -234,6 +243,71 @@ describe("the directory", () => {
     await expect
       .element(getByCss("main [data-filter-result]"))
       .toHaveTextContent(textOf(common)("kit.activeFilters.result.providers", { count: 2 }));
+  });
+});
+
+describe("the group's members", () => {
+  const JORDAN = { id: newId(), membership: newId() };
+  const LEO = { id: newId(), membership: newId() };
+  const savedJordan = fx.provider({
+    name: "Dr. J. Ellis",
+    specialty: "Dentistry",
+    phones: [{ label: "Office", number: "(555) 010-9900" }],
+    memberUserId: JORDAN.id,
+    status: "past",
+  });
+  const members = () => [
+    ...directory(),
+    fx.user({ id: JORDAN.id, name: "Jordan Ellis" }),
+    fx.member({ id: JORDAN.membership, userId: JORDAN.id, role: "caretaker", relationship: "Niece" }),
+    contactShare({
+      memberId: JORDAN.membership,
+      userId: JORDAN.id,
+      phones: [{ label: "Mobile", number: "(555) 010-3000" }],
+    }),
+    fx.user({ id: LEO.id, name: "Leo Martins" }),
+    fx.member({ id: LEO.membership, userId: LEO.id, role: "viewer" }),
+    savedJordan,
+    HEART,
+    recordTag(HEART.id, savedJordan.id, "providerId"),
+  ];
+  const memberRow = (id: string) => document.querySelector<HTMLElement>(`main li[data-member-row="${id}"]`);
+  const calls = (id: string) =>
+    [...(memberRow(id)?.querySelectorAll<HTMLAnchorElement>("[data-contact-actions] a") ?? [])].map((a) =>
+      a.getAttribute("href"),
+    );
+
+  test("sit among the people A to Z, each once, with their role, how they're related and their contact's tags; Call only where the group sees a number; each opens their page; Members narrows to them, and a linked contact's own kind and name find them", async () => {
+    const device = await open({ role: "viewer", fixtures: members() });
+    await expect
+      .poll(() => listNames("Current providers"))
+      .toEqual([
+        TEST_USER.name,
+        "Dr. Elena Alvarez",
+        "Dr. Samuel Patel",
+        "Jordan Ellis",
+        "Leo Martins",
+        "Maria Reyes",
+      ]);
+    expect(listNames("Past providers")).toEqual(["Dr. Alan Whitford"]);
+    const jordan = await found(() => memberRow(JORDAN.id));
+    expect(jordan.textContent).toContain("Caretaker · Niece");
+    await expect.poll(() => memberRow(JORDAN.id)?.textContent).toContain("Heart");
+    expect(calls(JORDAN.id)).toEqual(["tel:5550103000"]);
+    expect(calls(LEO.id)).toEqual([]);
+    expect(memberRow(TEST_USER.id)?.textContent).toContain(textOf(membersText)("you"));
+    expect(jordan.querySelector("[data-provider-name]")?.getAttribute("href")).toBe(
+      appUrls.memberPage(GROUP, JORDAN.id),
+    );
+
+    await chooseFilter("Members");
+    await expect
+      .poll(() => listNames("Current providers"))
+      .toEqual([TEST_USER.name, "Jordan Ellis", "Leo Martins"]);
+    expect(params(device)).toEqual({ type: "member" });
+    await chooseFilter("Members", "Clinicians");
+    await userEvent.type(await found(SEARCH), "j. ellis");
+    await expect.poll(() => listNames("Current providers")).toEqual(["Jordan Ellis"]);
   });
 });
 
