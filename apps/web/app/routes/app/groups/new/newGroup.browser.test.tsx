@@ -44,7 +44,7 @@ const ROUTES: DeviceRoute[] = [
   {
     path: "/app/groups/:groupId/setup",
     module: setupLayout,
-    children: [{ path: "/app/groups/:groupId/setup/providers", module: setupProviders }],
+    children: [{ path: "/app/groups/:groupId/setup/contacts", module: setupProviders }],
   },
   {
     path: "/app/groups/:groupId/timeline",
@@ -121,7 +121,7 @@ describe("the New care group sheet", () => {
     // A double click still makes one: the calls below hold one.
     await userEvent.dblClick(sheet().getByRole("button", { name: "Create care group" }));
 
-    await expect.poll(device.location).toBe(`/app/groups/${NEW.group}/setup/providers`);
+    await expect.poll(device.location).toBe(`/app/groups/${NEW.group}/setup/contacts`);
     await expect
       .element(
         page.getByRole("heading", {

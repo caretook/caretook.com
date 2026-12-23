@@ -104,7 +104,7 @@ export default function Group({ loaderData, actionData }: Route.ComponentProps) 
           <dt className="text-muted">Holds</dt>
           <dd data-counts="">
             {countText(group.counts.entries, "entry", "entries")},{" "}
-            {countText(group.counts.providers, "provider", "providers")},{" "}
+            {countText(group.counts.providers, "contact", "contacts")},{" "}
             {countText(group.counts.medications, "medication", "medications")}
           </dd>
         </dl>

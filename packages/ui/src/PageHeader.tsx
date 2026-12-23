@@ -14,7 +14,7 @@ type DataHooks = { [data: `data-${string}`]: string | undefined };
 
 /**
  * A page's add control: its `label` (the `+`'s accessible name and tooltip,
- * "Add provider") and one of a link (`to`, with `state`, `prefetch`,
+ * "Add a contact") and one of a link (`to`, with `state`, `prefetch`,
  * `preventScrollReset`), a callback (`onPress`) or menu items (`items`, the
  * kit's menu model). `data-*` go on the control.
  */

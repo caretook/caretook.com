@@ -19,8 +19,8 @@ const scrubbed = { id: "p5", name: "", deletedAt: "2026-11-02T00:00:00.000Z" };
 describe("chipLabel", () => {
   it("names a live provider, and a deleted one (scrubbed or not) only as removed", () => {
     expect(chipLabel(patel)).toBe("Dr. Samuel Patel");
-    expect(chipLabel(gone)).toBe("Removed provider");
-    expect(chipLabel(scrubbed)).toBe("Removed provider");
+    expect(chipLabel(gone)).toBe("Removed contact");
+    expect(chipLabel(scrubbed)).toBe("Removed contact");
   });
 });
 
@@ -37,8 +37,8 @@ describe("withText", () => {
   it("reads the line as a sentence", () => {
     expect(withText([])).toBe("");
     expect(withText([patel])).toBe("with Dr. Samuel Patel");
-    expect(withText([gone, patel])).toBe("with Removed provider, Dr. Samuel Patel");
-    expect(withText([scrubbed])).toBe("with Removed provider");
+    expect(withText([gone, patel])).toBe("with Removed contact, Dr. Samuel Patel");
+    expect(withText([scrubbed])).toBe("with Removed contact");
     expect(withText([patel, lee, gone])).toBe("with Dr. Samuel Patel, Dr. Ana Lee and 1 more");
   });
 });

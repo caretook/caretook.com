@@ -16,7 +16,7 @@ type Failed = { ok: false; error: string };
 /** What the console logs when a mention's write throws, by what it was writing. */
 export const MENTION_WRITE_FAILED = {
   member: "Couldn't add the member",
-  provider: "Couldn't link the provider",
+  provider: "Couldn't link the contact",
 } as const;
 
 /**

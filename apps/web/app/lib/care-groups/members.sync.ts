@@ -7,9 +7,8 @@ import type { MemberDetails } from "../profiles/memberDetails";
 
 import { memberShare } from "../profiles/memberContact";
 import { memberDetails, sameDetails } from "../profiles/memberDetails";
+import { untilSynced } from "../sync/untilSynced";
 import { readRows } from "../timeline/timeline.sync";
-
-const POLL_MS = 150;
 
 /**
  * Wait until `userId`'s membership of `groupId` has left this device (the
@@ -25,12 +24,7 @@ export const waitForMembershipGone = async (
     sql: `SELECT 1 AS here FROM care_group_member WHERE group_id = ? AND user_id = ? LIMIT 1`,
     params: [groupId, userId],
   };
-  const end = Date.now() + ms;
-  for (;;) {
-    if ((await readRows<Computed<{ here: number }>>(db, query)).length === 0) return true;
-    if (Date.now() >= end) return false;
-    await new Promise((resolve) => setTimeout(resolve, POLL_MS));
-  }
+  return untilSynced(async () => (await readRows<Computed<{ here: number }>>(db, query)).length === 0, ms);
 };
 
 /**
@@ -47,12 +41,7 @@ export const waitForMembership = async (
     sql: `SELECT 1 AS here FROM care_group_member WHERE group_id = ? AND user_id = ? LIMIT 1`,
     params: [groupId, userId],
   };
-  const end = Date.now() + ms;
-  for (;;) {
-    if ((await readRows<Computed<{ here: number }>>(db, query)).length > 0) return true;
-    if (Date.now() >= end) return false;
-    await new Promise((resolve) => setTimeout(resolve, POLL_MS));
-  }
+  return untilSynced(async () => (await readRows<Computed<{ here: number }>>(db, query)).length > 0, ms);
 };
 
 /** A member with who invited them and when they joined (the Members page). */
@@ -125,18 +114,14 @@ export const waitForMemberDetails = async (
   ms = 5_000,
 ): Promise<boolean> => {
   const seen: SharedContact = saved.share ?? { phones: null, email: null, address: null };
-  const end = Date.now() + ms;
-  for (;;) {
+  return untilSynced(async () => {
     const row = (await loadMemberDetailRows(db, groupId)).find((m) => m.user_id === saved.userId);
-    if (
-      row &&
+    return (
+      !!row &&
       sameDetails(memberDetails(row), saved) &&
       sameDetails({ ...memberShare(row), relationship: null }, { ...seen, relationship: null })
-    )
-      return true;
-    if (Date.now() >= end) return false;
-    await new Promise((resolve) => setTimeout(resolve, POLL_MS));
-  }
+    );
+  }, ms);
 };
 
 /**
@@ -153,10 +138,5 @@ export const waitForMemberRole = async (
     sql: `SELECT 1 AS here FROM care_group_member WHERE group_id = ? AND user_id = ? AND role = ? LIMIT 1`,
     params: [groupId, userId, role],
   };
-  const end = Date.now() + ms;
-  for (;;) {
-    if ((await readRows<Computed<{ here: number }>>(db, query)).length > 0) return true;
-    if (Date.now() >= end) return false;
-    await new Promise((resolve) => setTimeout(resolve, POLL_MS));
-  }
+  return untilSynced(async () => (await readRows<Computed<{ here: number }>>(db, query)).length > 0, ms);
 };

@@ -169,7 +169,7 @@ export const RECORDS_GO = [
 
 /** What deleting someone's records leaves for the other members. */
 export const RECORDS_STAY = [
-  "Shared lists: medications, dose times, providers, conditions, allergies, care periods and event series.",
+  "Shared lists: medications, dose times, contacts, conditions, allergies, care periods and event series.",
   'A todo of theirs with another member\'s subtask under it, as "Deleted todo" with its words gone. The subtask is untouched.',
 ] as const;
 

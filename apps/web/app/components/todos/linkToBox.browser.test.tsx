@@ -118,7 +118,7 @@ describe("the Link to box", () => {
     for (const gone of ["Call the Lark office", "Lark syndrome", "Lark checkup", "with food"])
       expect(texts.join(" ")).not.toContain(gone);
     // The type words: typed first or last, one narrows to its type (each word: linkOptions.test.ts).
-    await search("provider lark");
+    await search("contact lark");
     await expect.poll(names).toEqual(["Dr. Mira LarkCardiology"]);
     await search("lark events");
     await expect.poll(() => names().map((t) => t.slice(0, 14))).toEqual(["Lark follow-up"]);
@@ -176,7 +176,7 @@ const FINDS = [LEE, NEURO, WALKER, BOXES, MOVING, BOXES_TAGGED, EYE];
 describe("what the Link to box finds by", () => {
   test("finds a provider by name with a type word, an event by its place, an item by its tag's name; what a type word doesn't match is searched as typed; renaming a tag, or tagging and untagging, refreshes an open tag-name search (B-989)", async () => {
     const device = await show([], () => {}, FINDS);
-    await search("provider lee");
+    await search("contact lee");
     await expect.poll(() => names().map((t) => t.slice(0, 11))).toEqual(["Dr. Ana Lee"]);
     // By a place and a tag's name.
     await search("harbor");

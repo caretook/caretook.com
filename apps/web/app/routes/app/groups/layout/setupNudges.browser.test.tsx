@@ -60,7 +60,7 @@ const LINKED_ROUTES: DeviceRoute[] = [
         <>
           <p>Timeline page</p>
           <Link to={appUrls.timeline(LOU.id)}>Grandpa Lou</Link>
-          <Link to={appUrls.setup(TEST_GROUP.id, "providers")}>Set up providers</Link>
+          <Link to={appUrls.setup(TEST_GROUP.id, "providers")}>Set up contacts</Link>
           <Link to={appUrls.newEntry(TEST_GROUP.id, "note")}>New note</Link>
         </>
       ),
@@ -226,7 +226,7 @@ describe("the setup nudges", () => {
     // The tip's code is a chunk of its own: it listens once it runs.
     await expect.poll(() => installListeners.size).toBeGreaterThan(0);
 
-    await userEvent.click(page.getByRole("link", { name: "Set up providers" }));
+    await userEvent.click(page.getByRole("link", { name: "Set up contacts" }));
     await expect.poll(device.location).toBe(appUrls.setup(TEST_GROUP.id, "providers"));
     await expect.element(help).not.toBeInTheDocument();
     await device.settle();
@@ -253,7 +253,7 @@ describe("the setup nudges", () => {
         {
           path: "/app/groups/:groupId/timeline",
           module: {
-            default: () => <Link to={appUrls.setup(TEST_GROUP.id, "providers")}>Set up providers</Link>,
+            default: () => <Link to={appUrls.setup(TEST_GROUP.id, "providers")}>Set up contacts</Link>,
           },
         },
         {
@@ -267,7 +267,7 @@ describe("the setup nudges", () => {
       ],
     });
     await expect.element(nudge("help")).toBeVisible();
-    await userEvent.click(page.getByRole("link", { name: "Set up providers" }));
+    await userEvent.click(page.getByRole("link", { name: "Set up contacts" }));
     await userEvent.click(page.getByRole("link", { name: "Account settings" }));
     await expect.element(page.getByRole("link", { name: "Back to the group" })).toBeVisible();
     await expect.poll(anyNudge).toBeNull();

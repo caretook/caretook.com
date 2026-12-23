@@ -159,7 +159,7 @@ test("a draft another person left in history opens an empty event, with nothing 
   await userEvent.click(await found(() => buttonNamed("Open the draft")));
   await found(EDITOR);
   expect(TITLE()?.value).toBe("");
-  expect(PLACE()?.value).toBe("");
+  expect((await found(PLACE)).value).toBe("");
   expect(chipNames()).toEqual([]);
   expect(await events(device)).toEqual([]);
 });

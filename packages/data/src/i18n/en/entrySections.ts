@@ -7,6 +7,7 @@ export const entrySections = defineNamespace("entrySections", {
     dialog: "When it happened",
   },
   place: {
+    title: "Going to",
     label: "Place",
     prefix: "Place:",
     add: "Add a place",
@@ -20,9 +21,9 @@ export const entrySections = defineNamespace("entrySections", {
     button: "Repeat: {{label}}",
   },
   providers: {
-    linked: "Linked providers",
+    linked: "Linked contacts",
     suggested: "Suggested",
-    suggestedList: "Suggested providers",
+    suggestedList: "Suggested contacts",
     notSaved: "Couldn't save this entry, so nothing was linked.",
   },
   todos: {

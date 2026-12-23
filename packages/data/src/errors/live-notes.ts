@@ -20,7 +20,7 @@ export const LIVE_NOTES_ERRORS = {
     statusCode: 400,
   },
   "noteDocumentService:providerNotFound": {
-    message: "That provider is gone. They may have been deleted.",
+    message: "That contact is gone. They may have been deleted.",
     statusCode: 404,
   },
   "noteDocumentService:medicationNotFound": {

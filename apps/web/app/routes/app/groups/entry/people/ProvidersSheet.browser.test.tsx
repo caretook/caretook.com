@@ -17,7 +17,7 @@ import * as entryRoute from "../route";
 import { useLiveEntry } from "../useLiveEntry";
 import { ProvidersSheet } from "./ProvidersSheet";
 
-// The Manage providers sheet on a page of its own around the entry's live
+// The Manage contacts sheet on a page of its own around the entry's live
 // state: linking providers of every type from its search, a new one by name,
 // another group's copied, taking one off with Undo (a draft's too), and viewers.
 // Every name is made up.

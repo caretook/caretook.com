@@ -77,9 +77,9 @@ const nameKey = (name: string) => foldSearchText(name).replace(/\s+/g, " ").trim
 
 export const addProvider = defineTool({
   name: "add_provider",
-  title: "Add a provider",
+  title: "Add a contact",
   description:
-    "Add a clinician, practice, pharmacy, lab (a lab that does tests), aide, relative, friend, neighbor or other contact to the care group's provider directory: type, name, specialty, the places they work at, phone numbers, address, website and current or past. A person can work at several places, each a practice's, pharmacy's, lab's or place's id from list_providers; check list_providers first, since one of the same type and name isn't added twice. Ask the member before calling.",
+    "Add a clinician, practice, pharmacy, lab (a lab that does tests), aide, relative, friend, neighbor or other contact to the care group's contacts: type, name, specialty, the places they work at, phone numbers, address, website and current or past. A person can work at several places, each a practice's, pharmacy's, lab's or place's id from list_providers; check list_providers first, since one of the same type and name isn't added twice. Ask the member before calling.",
   scope: "readWrite",
   input,
   annotations: WRITE_ANNOTATIONS,
@@ -138,7 +138,7 @@ export const addProvider = defineTool({
     const url = providerUrl(provider.id);
     const line = [preview.title, preview.detail].filter(Boolean).join(" · ");
     return {
-      text: [`Added ${provider.status === "past" ? "past " : ""}provider: ${line}`, url].join("\n"),
+      text: [`Added ${provider.status === "past" ? "past " : ""}contact: ${line}`, url].join("\n"),
       structured: { providerId: provider.id, preview, url },
     };
   },

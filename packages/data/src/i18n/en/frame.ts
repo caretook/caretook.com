@@ -7,7 +7,7 @@ export const frame = defineNamespace("frame", {
     timeline: "Timeline",
     planner: "Planner",
     medications: "Medications",
-    providers: "Providers",
+    providers: "Contacts",
   },
   group: {
     switch: "{{name}}: switch care group",
@@ -137,7 +137,7 @@ export const frame = defineNamespace("frame", {
   deletedLater: "Deleted: {{title}} and later visits",
   nudge: {
     help: {
-      providers: "Add the providers who help with {{name}}'s care?",
+      providers: "Add the contacts who help with {{name}}'s care?",
       profile: "Add {{name}}'s conditions?",
       medications: "Add {{name}}'s medications?",
       period: "Say where {{name}}'s care is happening?",

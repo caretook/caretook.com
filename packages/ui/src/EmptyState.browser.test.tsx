@@ -47,12 +47,8 @@ describe("EmptyState", () => {
     const onAction = vi.fn();
     const { screen, location } = await renderInRouter(
       <>
-        <EmptyState
-          icon={Stethoscope}
-          accent="lime"
-          action={{ label: "Add a provider", to: "/providers/new" }}
-        >
-          No providers yet.
+        <EmptyState icon={Stethoscope} accent="lime" action={{ label: "Add a contact", to: "/contacts/new" }}>
+          No contacts yet.
         </EmptyState>
         <EmptyState icon={Stethoscope} accent="lime" action={{ label: "Invite someone", onAction }}>
           No invites yet.
@@ -62,11 +58,11 @@ describe("EmptyState", () => {
     const circle = await found(() => document.querySelector<HTMLElement>("[data-icon-chip]"));
     expect(circle.getAttribute("aria-hidden")).toBe("true");
     expect(circle.getBoundingClientRect().bottom).toBeLessThanOrEqual(
-      page.getByText("No providers yet.").element().getBoundingClientRect().top,
+      page.getByText("No contacts yet.").element().getBoundingClientRect().top,
     );
     await userEvent.click(screen.getByRole("button", { name: "Invite someone" }));
     expect(onAction).toHaveBeenCalledOnce();
-    await userEvent.click(screen.getByRole("link", { name: "Add a provider" }));
-    await expect.poll(location).toBe("/providers/new");
+    await userEvent.click(screen.getByRole("link", { name: "Add a contact" }));
+    await expect.poll(location).toBe("/contacts/new");
   });
 });

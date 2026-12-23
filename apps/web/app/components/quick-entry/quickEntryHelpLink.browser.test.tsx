@@ -22,7 +22,7 @@ import { QUICK_TIPS } from "./QuickEntryHelpRow";
 
 const HELP_URL = appUrls.jotHelp(TEST_GROUP.id);
 const TIMELINE_URL = appUrls.timeline(TEST_GROUP.id);
-const PROVIDERS_URL = `${appUrls.groupHome(TEST_GROUP.id)}/providers`;
+const PROVIDERS_URL = `${appUrls.groupHome(TEST_GROUP.id)}/contacts`;
 
 const ROUTES: DeviceRoute[] = [
   { path: "/app/groups/:groupId/timeline", id: "timeline", module: timeline },

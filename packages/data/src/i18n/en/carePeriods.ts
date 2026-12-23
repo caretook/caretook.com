@@ -33,8 +33,8 @@ export const carePeriods = defineNamespace("carePeriods", {
   place: {
     title: "Place",
     find: "Find a place",
-    search: "Search hospitals, facilities and providers",
-    noMatch: "No providers match",
+    search: "Search hospitals, facilities and contacts",
+    noMatch: "No contacts match",
     add: 'Add "{{name}}" as a new place',
     clear: "Clear the place",
     chosen: "Chosen place",

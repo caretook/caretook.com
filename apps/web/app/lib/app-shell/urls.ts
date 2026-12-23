@@ -1,7 +1,7 @@
 import type { GroupSetupStep } from "./groupSetupSteps";
 
 import { groupHome, HOME, searchString } from "../core/urls";
-import { GROUP_SETUP_STEPS, isGroupSetupStep } from "./groupSetupSteps";
+import { GROUP_SETUP_STEPS, isGroupSetupStep, SETUP_STEP_SEGMENTS } from "./groupSetupSteps";
 
 /** `/app?groups=1`: show the list of groups rather than going on to one. */
 export const GROUP_LIST_PARAM = "groups";
@@ -37,7 +37,7 @@ export const appShellUrls = {
   groupList: () => `${HOME}${searchString({ [GROUP_LIST_PARAM]: "1" })}`,
   /** A group's setup pages: one step, by default (or for an unknown one) the first. */
   setup: (groupId: string, step?: GroupSetupStep) =>
-    `${groupHome(groupId)}/setup/${isGroupSetupStep(step) ? step : GROUP_SETUP_STEPS[0]}`,
+    `${groupHome(groupId)}/setup/${SETUP_STEP_SEGMENTS[isGroupSetupStep(step) ? step : GROUP_SETUP_STEPS[0]]}`,
   /** After the steps, on a device that can install the app: how to. Not a step. */
   setupInstall: (groupId: string) => `${groupHome(groupId)}/setup/install`,
   /** An invited member's welcome. */

@@ -29,7 +29,7 @@ const PROVIDER_TYPE_TABS: {
   place: "places",
 };
 
-/** A new provider's type (`providers/new?type=pharmacy`), the same parameter as the directory's type filter. */
+/** A new provider's type (`contacts/new?type=pharmacy`), the same parameter as the directory's type filter. */
 export const PROVIDER_TYPE_PARAM = "type";
 
 /** The directory's tab: `?tab=places`, or nothing for People. A new provider starts on its side. */
@@ -41,9 +41,19 @@ export const setTab = (params: URLSearchParams, tab: DirectoryTab) => {
   else params.delete(PROVIDER_TAB_PARAM);
 };
 
+/** The path segment that was `providers` before the list was called Contacts: a group's, or a setup step's. */
+const OLD_SEGMENT = /^(\/app\/groups\/[^/]+(?:\/setup)?)\/providers(?=\/|$)/;
+
+/**
+ * An old `/providers…` address as today's `/contacts…`: only that segment changes, so ids, the
+ * search and `hash` stay as they were (a loader's request has no hash: the address bar does).
+ */
+export const contactsAddress = ({ pathname, search }: Pick<URL, "pathname" | "search">, hash = "") =>
+  `${pathname.replace(OLD_SEGMENT, "$1/contacts")}${search}${hash}`;
+
 export const providerUrls = {
   /** A group's provider directory, with its search and filters (`?q=`, `?tab=`, `?type=`) carried through. */
-  providers: (groupId: string, search?: Search) => `${groupHome(groupId)}/providers${searchString(search)}`,
+  providers: (groupId: string, search?: Search) => `${groupHome(groupId)}/contacts${searchString(search)}`,
   /**
    * The add sheet over the directory, carrying the list's search and filters.
    * `type` starts the form as that type (it's also the list's type filter, so
@@ -55,16 +65,16 @@ export const providerUrls = {
       params.set(PROVIDER_TYPE_PARAM, type);
       setTab(params, PROVIDER_TYPE_TABS[type]);
     }
-    return `${groupHome(groupId)}/providers/new${searchString(params)}`;
+    return `${groupHome(groupId)}/contacts/new${searchString(params)}`;
   },
   /** The import sheet over the directory (copying providers from another group), carrying the list's search and filters. */
   importProviders: (groupId: string, search?: Search) =>
-    `${groupHome(groupId)}/providers/import${searchString(search)}`,
+    `${groupHome(groupId)}/contacts/import${searchString(search)}`,
   /** The edit sheet for one provider, over the directory, carrying the list's search and filters. */
   editProvider: (groupId: string, providerId: string, search?: Search) =>
-    `${groupHome(groupId)}/providers/${segment(providerId)}/edit${searchString(search)}`,
+    `${groupHome(groupId)}/contacts/${segment(providerId)}/edit${searchString(search)}`,
   /** A provider's page: details, contact actions and their shared live notes. */
-  provider: (groupId: string, providerId: string) => `${groupHome(groupId)}/providers/${segment(providerId)}`,
+  provider: (groupId: string, providerId: string) => `${groupHome(groupId)}/contacts/${segment(providerId)}`,
   /** A member's page: a contact's, with their role and all that is linked to them. */
   memberPage: (groupId: string, userId: string) => `${groupHome(groupId)}/people/${segment(userId)}`,
 } as const;

@@ -34,7 +34,7 @@ export type ProviderCardProps = {
   title?: ReactNode;
   /** Left out, the name links to their page; a callback, it's a button (an easy role's sheet); null, plain text. */
   open?: (() => void) | null;
-  /** Deleted since: greyed "Removed provider" (never its name or `title`), with no link, badges, tags, contact or actions. */
+  /** Deleted since: greyed "Removed contact" (never its name or `title`), with no link, badges, tags, contact or actions. */
   removed?: boolean;
   /** A quiet line above the name ("Prescriber", "Pharmacy"). */
   label?: ReactNode;

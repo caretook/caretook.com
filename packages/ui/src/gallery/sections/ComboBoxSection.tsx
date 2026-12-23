@@ -16,8 +16,8 @@ export function ComboBoxSection() {
     <Example label="Type to filter (the caller filters), with a create option">
       <div className="w-full max-w-sm">
         <ComboBox
-          label="Provider"
-          placeholder="Search providers"
+          label="Contact"
+          placeholder="Search contacts"
           options={options}
           inputValue={text}
           onInputChange={setText}

@@ -284,13 +284,13 @@ describe("linking", () => {
     await device.sync({ ...MARIA, row: { ...MARIA.row, deleted_at: at() } });
     await device.settle();
     const gone = chips().find((c) => c.id === MARIA.id)!;
-    expect(gone).toMatchObject({ text: "Removed provider", href: null, muted: true });
+    expect(gone).toMatchObject({ text: "Removed contact", href: null, muted: true });
     expect(chips().length).toBe(2);
     // Scrubbed by the delete: the name is gone too.
     await device.sync({ ...MARIA, row: { ...MARIA.row, name: "", deleted_at: at() } });
     await device.settle();
     expect(chips().find((c) => c.id === MARIA.id)).toMatchObject({
-      text: "Removed provider",
+      text: "Removed contact",
       href: null,
       muted: true,
     });

@@ -122,7 +122,7 @@ export type AssigneeLabel =
 
 /**
  * The assignee chip: a member's name ("you" for me), a saved person's
- * (`contact`, "Removed provider" once deleted), a typed-in name (shown
+ * (`contact`, "Removed contact" once deleted), a typed-in name (shown
  * with a person-outline icon and no link), or "Unassigned".
  */
 export const assigneeLabel = (

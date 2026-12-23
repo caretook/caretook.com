@@ -56,13 +56,13 @@ function PageProbe({ what }: { what: string }) {
     </main>
   );
 }
-const ProviderProbe = () => <PageProbe what="Provider" />;
+const ProviderProbe = () => <PageProbe what="Contact" />;
 const MedicationProbe = () => <PageProbe what="Medication" />;
 
 const ROUTES: DeviceRoute[] = [
   { path: "/app/groups/:groupId/search", module: search },
   ...TIMELINE_ROUTES,
-  { path: "/app/groups/:groupId/providers/:providerId", module: { default: ProviderProbe } },
+  { path: "/app/groups/:groupId/contacts/:providerId", module: { default: ProviderProbe } },
   { path: "/app/groups/:groupId/medications/:medicationId", module: { default: MedicationProbe } },
 ];
 

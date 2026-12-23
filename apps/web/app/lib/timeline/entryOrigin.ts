@@ -50,7 +50,7 @@ const whereOf = (path: string): OriginWhere | null => {
   if (first === "timeline" && !second) return "timeline";
   if (!second || rest.length) return null;
   if (first === "people") return "provider";
-  if (first === "providers" && second !== "new" && second !== "import") return "provider";
+  if (first === "contacts" && second !== "new" && second !== "import") return "provider";
   if (first === "todos" && second !== "new") return "todo";
   return null;
 };

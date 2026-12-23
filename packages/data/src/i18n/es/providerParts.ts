@@ -9,11 +9,11 @@ export default {
     home: { name: "Casa de {{name}}", kind: "Casa" },
     picker: {
       provider: {
-        find: "Buscar un profesional de salud",
-        clear: "Quitar el profesional de salud",
-        add: "Agregar “{{name}}” como nuevo profesional de salud",
-        chosen: "Profesional de salud elegido",
-        remove: "Quitar profesional de salud",
+        find: "Buscar un contacto",
+        clear: "Quitar el contacto",
+        add: "Agregar “{{name}}” como nuevo contacto",
+        chosen: "Contacto elegido",
+        remove: "Quitar contacto",
       },
       prescriber: {
         find: "Buscar a quien lo receta",
@@ -40,7 +40,7 @@ export default {
       unsaved: "{{name}} (sin guardar)",
     },
     mention: {
-      add: "Agregar “{{name}}” como profesional de salud",
+      add: "Agregar “{{name}}” como contacto",
     },
     phones: {
       title: "Números de teléfono",
@@ -73,8 +73,8 @@ export default {
       status: "Estado",
       primaryHelp: "Con una estrella y entre los primeros que se ofrecen",
       pastHelp: "Ya no atiende a la persona; aparece al final, con los anteriores",
-      delete: "Eliminar profesional de salud",
-      add: "Agregar profesional de salud",
+      delete: "Eliminar contacto",
+      add: "Agregar contacto",
       specialty: {
         clinician: "Especialidad",
         practice: "Tipo de lugar",

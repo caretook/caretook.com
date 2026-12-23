@@ -4,7 +4,7 @@ import { appUrls } from "../../../../lib/app-shell/appUrls";
 import { isProviderType, parseDirectoryFilters } from "../../../../lib/providers/providerDirectory";
 import { PROVIDER_TYPE_PARAM } from "../../../../lib/providers/urls";
 
-// The directory's sheet routes (`providers/new`, `providers/import`, `providers/:providerId/edit`):
+// The directory's sheet routes (`contacts/new`, `contacts/import`, `contacts/:providerId/edit`):
 // which sheet a URL opens, or where it goes instead. Pure, so web:unit tests
 // it; the routes' loaders apply it. Like the timeline's `sheetGuard`.
 
@@ -15,7 +15,7 @@ export type ProviderSheetDecision<Sheet> = { sheet: Sheet } | { redirect: string
 export type NewProviderSheet = { type: ProviderType };
 
 /**
- * `providers/new` (`?type=` starts the form as that type; with an unknown or
+ * `contacts/new` (`?type=` starts the form as that type; with an unknown or
  * missing one it starts on the tab's side, its kind not set). A viewer gets the list instead.
  */
 export const newProviderGuard = ({
@@ -34,7 +34,7 @@ export const newProviderGuard = ({
 };
 
 /**
- * `providers/:providerId/edit`: a live provider in this group, for a writer.
+ * `contacts/:providerId/edit`: a live provider in this group, for a writer.
  * A viewer, and a provider that's missing, deleted or in another group, get
  * the list (with no names: a missing provider and another group's look the
  * same).
@@ -56,7 +56,7 @@ export const editProviderGuard = <P extends { groupId: string; deletedAt: string
 };
 
 /**
- * `providers/import`: the user's other groups to import from, for a writer
+ * `contacts/import`: the user's other groups to import from, for a writer
  * here. A viewer, and a writer in no other group, get the list.
  */
 export const importProvidersGuard = <G extends { id: string }>({
@@ -76,7 +76,7 @@ export const importProvidersGuard = <G extends { id: string }>({
   return { sheet: others };
 };
 
-/** The list, or one of its sheets: `providers`, `providers/new`, `providers/import`, `providers/<id>/edit`. */
+/** The list, or one of its sheets: `contacts`, `contacts/new`, `contacts/import`, `contacts/<id>/edit`. */
 const isListOrSheet = (groupId: string, pathname: string) => {
   const base = appUrls.providers(groupId);
   if (pathname === base || pathname === `${base}/new` || pathname === `${base}/import`) return true;

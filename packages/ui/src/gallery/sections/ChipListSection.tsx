@@ -12,7 +12,7 @@ export function ChipListSection() {
   return (
     <Example label="Linked things, each removable">
       <ChipList
-        label="Linked providers"
+        label="Linked contacts"
         chips={chips.map((chip) => ({
           ...chip,
           onRemove: () => setChips((all) => all.filter((c) => c.id !== chip.id)),

@@ -21,7 +21,7 @@ import { providerTypeFill } from "./ProviderTypeIcon";
 // directory, in search and on a medication's page is one `ProviderCard`,
 // with its name linking to its page, its type icon in its type's color
 // (past faded, removed plain; never starred) with a Primary star on its corner (B-2510), the Past badge, its tag chips and a Call link; a deleted prescriber reads
-// "Removed provider", greyed, with no link or actions (scrubbed or not); an easy role's search result opens
+// "Removed contact", greyed, with no link or actions (scrubbed or not); an easy role's search result opens
 // its read-only sheet. Condensed rows give the name its own line. The device is offline throughout. Each screen's own
 // rules stay in its own tests (providers, search, medication).
 
@@ -76,7 +76,7 @@ const shows = (row: HTMLElement) => ({
 
 const HALVORSEN_SHOWS = {
   name: "Dr. Wren Halvorsen",
-  href: `/app/groups/${G}/providers/${HALVORSEN.id}`,
+  href: `/app/groups/${G}/contacts/${HALVORSEN.id}`,
   type: "clinician",
   colored: true,
   primary: "Primary",
@@ -86,7 +86,7 @@ const HALVORSEN_SHOWS = {
 };
 const PHARMACY_SHOWS = {
   name: "Halvorsen Square Pharmacy",
-  href: `/app/groups/${G}/providers/${PHARMACY.id}`,
+  href: `/app/groups/${G}/contacts/${PHARMACY.id}`,
   type: "pharmacy",
   colored: true,
   primary: null,
@@ -116,7 +116,7 @@ describe("one provider display", () => {
     await expect.poll(() => device.location()).toBe(HALVORSEN_SHOWS.href);
   });
 
-  test('a medication\'s page shows the same under Prescriber and Pharmacy, with all quick actions; a deleted prescriber then reads "Removed provider", greyed, with no link, badges, tags or actions, scrubbed or not', async () => {
+  test('a medication\'s page shows the same under Prescriber and Pharmacy, with all quick actions; a deleted prescriber then reads "Removed contact", greyed, with no link, badges, tags or actions, scrubbed or not', async () => {
     const device = await renderWithDevice({
       route: MEDICATION_ROUTES,
       url: medicationUrl(DROPS.id),
@@ -170,7 +170,7 @@ describe("one provider display", () => {
       () =>
         document.querySelector<HTMLElement>("[role=dialog] [data-easy-sheet]")?.dataset.easySheet ===
         "provider",
-      "the provider's sheet",
+      "the contact's sheet",
     );
   });
 });
@@ -365,7 +365,7 @@ describe("a condensed row's two lines (B-1179)", () => {
       const row = await rowIn('[data-todo-link="provider"]');
       expectTwoLines(row);
       const line = row.querySelector("[data-provider-name]")?.closest("p") ?? null;
-      expect(line?.previousElementSibling?.textContent).toBe("Provider");
+      expect(line?.previousElementSibling?.textContent).toBe("Contact");
       expect(box(row.querySelector("[data-todo-link-remove]")).left).toBeGreaterThanOrEqual(
         box(extras(row)).right,
       );

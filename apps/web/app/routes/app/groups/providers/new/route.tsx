@@ -17,7 +17,7 @@ import { issuesForRows, providerFromForm } from "~/lib/providers/providerFormDat
 import { useCloseProviderSheet, useProvidersOutlet } from "../providerSheet";
 import { newProviderGuard } from "../providerSheetGuard";
 
-// Shared by web + native. `providers/new` (`?type=pharmacy` starts as that
+// Shared by web + native. `contacts/new` (`?type=pharmacy` starts as that
 // type): the add sheet, over the directory. A viewer lands on the list. A
 // save opens the new provider's page in the sheet's place, so Back goes to
 // the directory, not the form; Cancel, Escape and a tap outside close as any

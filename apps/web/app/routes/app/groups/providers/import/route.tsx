@@ -17,7 +17,7 @@ import { useCloseProviderSheet, useProvidersOutlet } from "../providerSheet";
 import { importProvidersGuard } from "../providerSheetGuard";
 import { ImportList } from "./ImportList";
 
-// Shared by web + native. `providers/import`: copy providers from another of
+// Shared by web + native. `contacts/import`: copy providers from another of
 // the user's groups into this one, over the directory. Pick the group, then
 // tick providers (the directory's search and type chips); ones already here
 // are disabled. The copies are local creates that upload later

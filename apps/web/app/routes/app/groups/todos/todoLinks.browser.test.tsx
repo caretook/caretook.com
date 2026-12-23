@@ -136,7 +136,7 @@ const pick = async (dialog: Dialog, text: string, option: RegExp) => {
   await userEvent.keyboard(text);
   await userEvent.click(page.getByRole("option", { name: option }));
 };
-const chips = (dialog: Dialog) => dialog.getByRole("list", { name: "Linked to" });
+const chips = (dialog: Dialog) => dialog.getByRole("list", { name: "About" });
 
 describe("the todo sheet's links", () => {
   test("a new todo saved with a provider picked over the prefilled one, a medication, an event and a prefilled note has all four", async () => {

@@ -98,7 +98,7 @@ export const SEED_MEMBERS: SeedMember[] = [
       contactEmail: "dev.member.contact@example.com",
       address: "77 Example Court\nEugene, OR 97401",
     },
-    relationship: "Son",
+    relationship: "Daughter",
     // Not the address: viewers see the phone and email only.
     sharedFields: ["phones", "email"],
     emergencyRank: null,

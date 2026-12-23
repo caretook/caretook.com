@@ -157,11 +157,12 @@ const chips = () =>
  * names an element by its placeholder, and a field's changes when the page takes the stored entry.
  */
 const fill = async (field: string, text: string) => {
+  if (field === PLACE_FIELD) await openSection("place");
   await userEvent.fill(getByCss(field), text);
   await userEvent.keyboard("{Enter}");
 };
 
-/** Take Dr. Alvarez off the draft in Manage providers, and close it; `kept` are its other providers. */
+/** Take Dr. Alvarez off the draft in Manage contacts, and close it; `kept` are its other providers. */
 const dropProvider = async (...kept: string[]) => {
   await expect.poll(chips).toEqual(["Dr. Elena Alvarez", ...kept]);
   await openSection("with");

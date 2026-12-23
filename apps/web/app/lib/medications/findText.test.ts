@@ -81,7 +81,7 @@ describe("search counts, in English and Spanish", () => {
       [`1000000 ${other}`, `1000000 de ${esOther}`],
     ];
     expect(counts).toEqual({
-      provider: forms("provider", "providers", "profesional de salud", "profesionales de salud"),
+      provider: forms("contact", "contacts", "contacto", "contactos"),
       medication: forms("medication", "medications", "medicamento", "medicamentos"),
       todo: forms("todo", "todos", "tarea", "tareas"),
       entry: forms("entry", "entries", "registro", "registros"),

@@ -42,7 +42,7 @@ const recordInput = {
   target: z
     .enum(TAG_TARGETS)
     .describe(
-      "What the record is: entry (a timeline entry; an event is one too), todo, provider or medication.",
+      "What the record is: entry (a timeline entry; an event is one too), todo, provider (a contact) or medication.",
     ),
   recordId: z
     .uuid()
@@ -124,7 +124,7 @@ const list = (names: readonly string[]) => [...names].sort(byTagName).join(", ")
 export const tagRecord = defineTool({
   name: "tag_record",
   title: "Tag a record",
-  description: `Put tags on a timeline entry (events too), todo, provider or medication: give its kind, its id and 1 to ${TAGS_MAX} tag names. A name the group already has (any case) is that tag, so check list_tags first and use its names; a new name adds a tag to the group's list. A tag the record already has is left as it is. Ask the member before calling.`,
+  description: `Put tags on a timeline entry (events too), todo, contact or medication: give its kind, its id and 1 to ${TAGS_MAX} tag names. A name the group already has (any case) is that tag, so check list_tags first and use its names; a new name adds a tag to the group's list. A tag the record already has is left as it is. Ask the member before calling.`,
   scope: "readWrite",
   input: z.object({
     ...recordInput,
@@ -188,7 +188,7 @@ export const tagRecord = defineTool({
 export const untagRecord = defineTool({
   name: "untag_record",
   title: "Untag a record",
-  description: `Take tags off a timeline entry (events too), todo, provider or medication: give its kind, its id and 1 to ${TAGS_MAX} tag names (any case). The tags stay in the group's list. A name the record doesn't carry, or the group doesn't have, is named in the answer and changes nothing. Ask the member before calling.`,
+  description: `Take tags off a timeline entry (events too), todo, contact or medication: give its kind, its id and 1 to ${TAGS_MAX} tag names (any case). The tags stay in the group's list. A name the record doesn't carry, or the group doesn't have, is named in the answer and changes nothing. Ask the member before calling.`,
   scope: "readWrite",
   input: z.object({
     ...recordInput,

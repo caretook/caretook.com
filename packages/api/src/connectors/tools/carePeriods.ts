@@ -107,7 +107,7 @@ export const listCarePeriods = defineTool({
   name: "list_care_periods",
   title: "List care periods",
   description:
-    "Where the care recipient has been cared for over time (home, hospital, rehab, hospice...), newest first. Each period has its type, label, place (a provider's id and name) and place detail (room, bed), when it started, when it ended (when the next one started) and whether it is the current one.",
+    "Where the care recipient has been cared for over time (home, hospital, rehab, hospice...), newest first. Each period has its type, label, place (a contact's id and name) and place detail (room, bed), when it started, when it ended (when the next one started) and whether it is the current one.",
   scope: "read",
   input: z.object({}),
   annotations: READ_ANNOTATIONS,
@@ -151,7 +151,7 @@ const addInput = z.object({
   placeProviderId: z
     .uuid()
     .optional()
-    .describe("The place: a provider's id from list_providers (a hospital, a facility)."),
+    .describe("The place: a contact's id from list_providers (a hospital, a facility)."),
   placeDetail: z
     .string()
     .trim()
@@ -216,7 +216,7 @@ const updateInput = z.object({
     .uuid()
     .nullable()
     .optional()
-    .describe("The place: a provider's id from list_providers; null for none."),
+    .describe("The place: a contact's id from list_providers; null for none."),
   placeDetail: z
     .string()
     .max(CARE_PERIOD_LIMITS.placeDetail)

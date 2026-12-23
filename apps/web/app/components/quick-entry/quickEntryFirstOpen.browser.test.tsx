@@ -14,7 +14,7 @@ import { IDLE_TIMEOUT_MS } from "./useQuickEntryWarm";
 // reads open ahead of the tap (on idle, or as Jot is pressed), so its rows
 // are there at once.
 
-const PROVIDERS_URL = `/app/groups/${TEST_GROUP.id}/providers`;
+const PROVIDERS_URL = `/app/groups/${TEST_GROUP.id}/contacts`;
 
 const quickButton = () => page.getByRole("button", { name: JOT, exact: true });
 const sheet = () => page.getByRole("dialog", { name: JOT });

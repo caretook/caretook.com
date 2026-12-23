@@ -100,7 +100,7 @@ describe("the Jot circle", () => {
     await open();
     await expect.element(circle()).toBeVisible();
     expectOpaqueBar();
-    expect(barOrder()).toEqual(["Timeline", "Planner", JOT, "Medications", "Providers"]);
+    expect(barOrder()).toEqual(["Timeline", "Planner", JOT, "Medications", "Contacts"]);
     const button = circle().element();
     expect(button.getAttribute("aria-haspopup")).toBe("dialog");
     expect(button.getAttribute("title")).toBe(JOT);
@@ -173,7 +173,7 @@ describe("the Jot circle", () => {
 
   test.each([
     ["/timeline", "Timeline"],
-    ["/providers", "Providers"],
+    ["/contacts", "Contacts"],
   ])("at %s the shown pill is in %s's half, over it; the other half's is faded", async (path, section) => {
     await open({ url: `${G}${path}` });
     await expect.element(circle()).toBeVisible();
@@ -203,7 +203,7 @@ describe("the Jot circle", () => {
   test("a Viewer at 420: no Jot tab, and the four sections fill the bar evenly; a Viewer's / and Cmd/Ctrl+K open nothing", async () => {
     await open({ role: "viewer" });
     await expect.element(page.getByText(/· reader/)).toBeVisible();
-    await expect.poll(() => barOrder()).toEqual(["Timeline", "Planner", "Medications", "Providers"]);
+    await expect.poll(() => barOrder()).toEqual(["Timeline", "Planner", "Medications", "Contacts"]);
     expect(circle().query()).toBeNull();
     const nav = bar()!;
     expect(nav.querySelector("[data-tab-bar-jot]")).toBeNull();

@@ -164,7 +164,7 @@ export const CHECK_PAGES = [
   `${GROUP}/medications/list`,
   `${GROUP}/medications/passes`,
   `${GROUP}/todos`,
-  `${GROUP}/providers`,
+  `${GROUP}/contacts`,
   `${GROUP}/profile`,
   `${GROUP}/periods`,
   `${GROUP}/search`,

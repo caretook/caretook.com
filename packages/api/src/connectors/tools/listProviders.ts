@@ -13,8 +13,8 @@ import { tagsByRecord, tagsOf, tagsSuffix } from "./tagSupport";
 import { idSuffix, moreLines } from "./textIds";
 
 const input = z.object({
-  type: z.enum(PROVIDER_TYPES).optional().describe("Only this type of provider."),
-  includePast: z.boolean().optional().describe("Also past providers. Default: current only."),
+  type: z.enum(PROVIDER_TYPES).optional().describe("Only this type of contact."),
+  includePast: z.boolean().optional().describe("Also past contacts. Default: current only."),
   ...pagingInput,
 });
 
@@ -26,8 +26,8 @@ const input = z.object({
  */
 export const listProviders = defineTool({
   name: "list_providers",
-  title: "List providers",
-  description: `The care group's providers: clinicians (with specialty and the places they work at), practices, pharmacies, labs (a lab that does tests), people who help (aide, relative, friend, neighbor, or person when their kind isn't set), places whose kind isn't set (place) and other contacts, the primary ones first. Clinicians', practices', pharmacies' and labs' phone numbers and addresses are included; everyone else shows name and role only. Each has its tags. Current by default. At most ${LIST_PAGE_MAX} a page; pass nextCursor back for more.`,
+  title: "List contacts",
+  description: `The care group's contacts (a contact is what every tool's provider fields hold): clinicians (with specialty and the places they work at), practices, pharmacies, labs (a lab that does tests), people who help (aide, relative, friend, neighbor, or person when their kind isn't set), places whose kind isn't set (place) and other contacts, the primary ones first. Clinicians', practices', pharmacies' and labs' phone numbers and addresses are included; everyone else shows name and role only. Each has its tags. Current by default. At most ${LIST_PAGE_MAX} a page; pass nextCursor back for more.`,
   scope: "read",
   input,
   annotations: READ_ANNOTATIONS,
@@ -73,11 +73,11 @@ export const listProviders = defineTool({
       `- ${p.name} (${[p.type, p.specialty, ...p.places, p.primary ? "primary" : null, p.status === "past" ? "past" : null].filter(Boolean).join(", ")})${p.phones.length ? ` ${p.phones.map((n) => `${n.label}: ${n.number}`).join("; ")}` : ""}${idSuffix(p.id)}${tagsSuffix(p.tags)}`;
     const text = providers.length
       ? [
-          `${providers.length} provider${providers.length === 1 ? "" : "s"}:`,
+          `${providers.length} contact${providers.length === 1 ? "" : "s"}:`,
           ...providers.map(line),
           ...moreLines(page.nextCursor),
         ].join("\n")
-      : "No providers.";
+      : "No contacts.";
     return { text, structured: { providers, nextCursor: page.nextCursor } };
   },
 });

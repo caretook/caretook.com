@@ -20,6 +20,8 @@ export type LinkType = "provider" | "medication" | "note" | "event";
 
 /** The words that name a type when typed first or last (folded: case and accents ignored). */
 const TYPE_WORDS: Record<string, LinkType> = {
+  contact: "provider",
+  contacts: "provider",
   provider: "provider",
   providers: "provider",
   doctor: "provider",
@@ -43,7 +45,7 @@ const typeOfWord = (word: string | undefined): LinkType | null =>
   word === undefined ? null : (TYPE_WORDS[foldSearchText(word).replace(/\.$/, "")] ?? null);
 
 /**
- * A type word typed with the search ("provider lee", "lee meds", "Dr. Lee"):
+ * A type word typed with the search ("contact lee", "lee meds", "Dr. Lee"):
  * the first word, else the last, when it names a type (`TYPE_WORDS`), with
  * the rest of the text to search. A word alone names its type and leaves
  * nothing to search. No type word: `{ type: null, rest: text }`.

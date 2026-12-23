@@ -1784,7 +1784,7 @@ describe("read tools", { timeout: 60_000 }, () => {
     expectTags("search providers", hits.providers, [provider.id], [plainProvider.id]);
     expectTags("search medications", hits.medications, [med.id], [plainMed.id]);
     expect(lines(found)).toMatch(/- Medication: Zetamol 10 mg.* · tags: alpha, Zephyr$/m);
-    expect(lines(found)).toMatch(/- Provider: Dr\. Zeta.* · tags: Zephyr$/m);
+    expect(lines(found)).toMatch(/- Contact: Dr\. Zeta.* · tags: Zephyr$/m);
 
     for (const result of [timeline, todos, soon, providers, meds, found])
       expect(JSON.stringify(result)).not.toContain("Offgroup");

@@ -284,7 +284,7 @@ export const addedEntryRow = (
 
 // --- Who diagnosed it and who manages it -------------------------------------
 
-/** Providers to add with a save, by name (the pickers' "Add "<typed>" as a provider"), and who manages it. */
+/** Providers to add with a save, by name (the pickers' "Add "<typed>" as a contact"), and who manages it. */
 export type ConditionProviders = {
   /** Who manages it, exactly; left out keeps the current managers. */
   managerIds?: readonly string[];
@@ -344,7 +344,7 @@ const newProviderRows = async (db: SyncDb, groupId: string, chosen: ConditionPro
     const row = await newProviderRow(db, groupId, { type: "clinician", name });
     if ("ok" in row) {
       if (!row.issues.length) return row;
-      return providerRefusal(path, row.issues[0]?.message ?? "Check the provider's name");
+      return providerRefusal(path, row.issues[0]?.message ?? "Check the contact's name");
     }
     rows.push(row);
     return row.id;

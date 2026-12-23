@@ -206,7 +206,7 @@ function Readings({ readings, marks }: { readings: string[]; marks: Marks }) {
 /**
  * "with Dr. A, Dr. B +1": up to two names, each after its type icon when
  * it has a `type` (the Planner's), a removed provider greyed
- * "Removed provider". Text only (no links), so a tap still reaches the row's open
+ * "Removed contact". Text only (no links), so a tap still reaches the row's open
  * target; screen readers get the sentence ("… and 1 more").
  */
 function WithLine({ providers, marks }: { providers: readonly LinkedProviderName[]; marks: Marks }) {

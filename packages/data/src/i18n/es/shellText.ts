@@ -18,7 +18,7 @@ export default {
     editing_many: "{{names}} están editando",
     editing_other: "{{names}} están editando",
     someone: "Alguien",
-    removedProvider: "Profesional de salud eliminado",
+    removedProvider: "Contacto eliminado",
     with: "con {{names}}",
     withMore_one: "con {{names}} y {{count}} más",
     withMore_many: "con {{names}} y {{count}} más",

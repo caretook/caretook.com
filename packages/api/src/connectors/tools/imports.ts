@@ -23,7 +23,7 @@ const KIND_WORDS: Record<ConnectorImportKind, readonly [one: string, several: st
   event: ["event", "events"],
   todo: ["todo", "todos"],
   condition: ["condition", "conditions"],
-  provider: ["provider", "providers"],
+  provider: ["contact", "contacts"],
   allergy: ["allergy", "allergies"],
   medication: ["medication", "medications"],
   nutrition: ["nutrition entry", "nutrition entries"],

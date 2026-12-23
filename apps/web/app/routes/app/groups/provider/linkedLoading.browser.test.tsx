@@ -49,8 +49,8 @@ const SAM = fx.person({ id: SAM_ID, name: "Sam Okafor", role: "caretaker" });
 
 const open = (fixtures: Parameters<typeof renderWithDevice>[0]["fixtures"]) =>
   renderWithDevice({
-    route: { path: "/app/groups/:groupId/providers/:providerId", module: providerRoute },
-    url: `/app/groups/${TEST_GROUP.id}/providers/${LARK.id}`,
+    route: { path: "/app/groups/:groupId/contacts/:providerId", module: providerRoute },
+    url: `/app/groups/${TEST_GROUP.id}/contacts/${LARK.id}`,
     fixtures,
   });
 

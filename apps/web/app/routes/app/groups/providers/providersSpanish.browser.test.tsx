@@ -90,7 +90,7 @@ test("a practice still in use: Delete is refused in the sheet, in Spanish", asyn
   await open(`${PROVIDERS_URL}/${CLINIC.id}/edit`);
   await found(() => FORM());
   // Delete sits under the sheet's Tags, outside the form (B-3095).
-  (await found(() => formButton("Eliminar profesional"))).click();
+  (await found(() => formButton("Eliminar contacto"))).click();
   const refusal = () =>
     document.querySelector("[role=dialog] [data-provider-delete-refusal]")?.textContent ?? "";
   await expect.poll(refusal).toMatch(/lugar/);

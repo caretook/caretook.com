@@ -22,7 +22,7 @@ const ADMIN_ROLE = "admin";
 
 /** What an admin can open in Caretook, as the description tells apps to say it. */
 const ADMIN_OPENS =
-  "An admin is a member of the group in Caretook too: they can open its care records there (the timeline, notes, vitals, medications and providers) and invite and manage its people.";
+  "An admin is a member of the group in Caretook too: they can open its care records there (the timeline, notes, vitals, medications and contacts) and invite and manage its people.";
 
 const inviteInput = z
   .object({

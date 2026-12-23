@@ -43,7 +43,7 @@ export const medications = defineNamespace("medications", {
     timeline: "Timeline",
     search: "Search",
     planner: "Planner",
-    provider: "Provider",
+    provider: "Contact",
     todo: "Todo",
     condition: "Condition",
   },

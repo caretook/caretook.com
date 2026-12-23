@@ -9,7 +9,7 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 
-/** A provider's name: a link to their page, or greyed "Removed provider" text once deleted. */
+/** A provider's name: a link to their page, or greyed "Removed contact" text once deleted. */
 function ProviderName({ groupId, provider }: { groupId: string; provider: LocalProvider }) {
   const t = useText(shellText);
   if (provider.deletedAt)
@@ -32,7 +32,7 @@ function ProviderName({ groupId, provider }: { groupId: string; provider: LocalP
 /**
  * Who diagnosed a condition and who manages it, each
  * opening the provider's page; a deleted provider stays, greyed
- * "Removed provider" and not a link. Each line is left out when nobody is named.
+ * "Removed contact" and not a link. Each line is left out when nobody is named.
  */
 export function ConditionProviders({ groupId, providers }: { groupId: string; providers: Providers }) {
   const words = useWords();

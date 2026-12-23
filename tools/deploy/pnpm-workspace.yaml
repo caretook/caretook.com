@@ -1,10 +1,8 @@
 # Its own workspace root, outside the repo's: the deploy job installs it alone
 # (`pnpm --dir tools/deploy install --frozen-lockfile`).
 
-# Neither has to run: esbuild left the tree with the Vercel CLI's JavaScript
-# fallback (below), and yarn's (a PowerSync CLI dependency) isn't needed.
+# Yarn's install script (a PowerSync CLI dependency) doesn't have to run.
 allowBuilds:
-  esbuild: true
   yarn: false
 
 # A new package version waits a day (minutes) before it can be installed.

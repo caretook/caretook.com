@@ -21,7 +21,7 @@ import * as timeline from "../../routes/app/groups/timeline/timelineWithBox";
 // recorder is the real one, started for the test user and never sending
 // (the device is offline): what it queued is what was tracked.
 
-const PROVIDERS_URL = `/app/groups/${TEST_GROUP.id}/providers`;
+const PROVIDERS_URL = `/app/groups/${TEST_GROUP.id}/contacts`;
 const TIMELINE_URL = `/app/groups/${TEST_GROUP.id}/timeline`;
 const ROUTES: DeviceRoute[] = [
   { path: "/app/groups/:groupId/timeline", id: "timeline", module: timeline },

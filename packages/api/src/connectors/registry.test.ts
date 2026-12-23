@@ -38,6 +38,20 @@ describe("the connector tools", () => {
     expect(prose).not.toMatch(/\bpass(es|'s)?\b|medication round/i);
   });
 
+  it("say contact, the app's word, for the list, while its tools, kinds and fields keep provider", () => {
+    const names = described.map((t) => t.name);
+    expect(names).toEqual(
+      expect.arrayContaining(["list_providers", "add_provider", "update_provider", "remove_provider"]),
+    );
+    expect(described.find((t) => t.name === "list_providers")?.description).toContain("provider fields");
+    // The only bare "provider" left names a kind a tool takes, or what those fields hold.
+    const prose = JSON.stringify(described.map(({ title, description }) => [title, description])).replaceAll(
+      /\b\w+_\w+\b|provider fields|provider for a contact|provider \(as /g,
+      "",
+    );
+    expect(prose).not.toMatch(/\bproviders?\b/i);
+  });
+
   it("describe their inputs as JSON Schema objects", () => {
     for (const tool of described) {
       expect(tool.inputSchema).toMatchObject({ type: "object" });

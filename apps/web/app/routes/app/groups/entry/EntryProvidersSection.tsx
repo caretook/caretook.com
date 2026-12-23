@@ -11,6 +11,7 @@ import { ChipGroup, ChipList, Message } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { formatList } from "~/lib/core/format";
 import { useGroup } from "~/lib/app-shell/group";
+import { contactRow } from "~/lib/providers/contactRow";
 import { chipLabel } from "~/lib/providers/entryProvidersText";
 import { entryProvidersQuery, linkProvider, toProviders } from "~/lib/providers/providers.sync";
 import { useProviderSuggestions } from "~/lib/providers/providerSuggestions.sync";
@@ -27,10 +28,11 @@ const NO_PENDING: PendingProviderRow[] = [];
 const NOT_READ_YET: ProviderRow[] = [];
 
 /**
- * The entry page's Providers section (`data-region="with"`): who a note or
- * event was with. Every linked provider is a chip with their type's icon that
- * opens their page (a deleted one is greyed "Removed provider", and not a
- * link); writers link and take them off with Manage providers in the page's ⋯
+ * The entry page's linked contacts (`data-region="with"`), titled by
+ * `contactRow`: Seeing on an event, About on a note or lab results. Every
+ * linked provider is a chip with their type's icon that
+ * opens their page (a deleted one is greyed "Removed contact", and not a
+ * link); writers link and take them off with Manage contacts in the page's ⋯
  * menu. While nothing is linked,
  * writers also get up to 5 suggested providers (named in the title or text,
  * linked to entries with this title before, or linked recently), each linked
@@ -104,7 +106,7 @@ export function EntryProvidersSection({
   return (
     <EntrySection
       region="with"
-      title={t("sections.providers")}
+      title={t(`sections.${contactRow(entry.kind)}`)}
       empty={chips.length === 0}
       summary={
         linked.length > 0 ? (

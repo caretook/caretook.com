@@ -140,7 +140,7 @@ const conditionFields = {
   // Who diagnosed it: a live provider in the group (the service checks it
   // when it's set or changed; one deleted later stays, greyed).
   diagnosedById: z
-    .uuid({ error: "Choose a provider in this care group" })
+    .uuid({ error: "Choose a contact in this care group" })
     .nullish()
     .transform((v) => v ?? null),
 };
@@ -207,7 +207,7 @@ export const recipientConditionUpdateZSchema = z.strictObject({
   endYear: z.int().nullish(),
   endMonth: z.int().nullish(),
   note: z.string().nullish(),
-  diagnosedById: z.uuid({ error: "Choose a provider in this care group" }).nullish(),
+  diagnosedById: z.uuid({ error: "Choose a contact in this care group" }).nullish(),
 });
 export type RecipientConditionUpdateInput = z.input<typeof recipientConditionUpdateZSchema>;
 

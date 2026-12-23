@@ -80,7 +80,7 @@ export const memberText = (
   return userId === meId ? t("person.you", { name }) : name;
 };
 
-/** Someone's name on screen: a member's, "Former member", a saved person's ("Removed provider" once deleted), a typed name, or "Someone". */
+/** Someone's name on screen: a member's, "Former member", a saved person's ("Removed contact" once deleted), a typed name, or "Someone". */
 export const personText = (person: EntryPerson, reader: PeopleReader, words: Words = ENGLISH): string => {
   const t = words.of(entryMembersText);
   switch (person.type) {

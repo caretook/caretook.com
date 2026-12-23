@@ -4,7 +4,7 @@ import { overLimits, stalls, summary } from "../browser-checks/tap-table.mjs";
 
 const back = (settled) =>
   summary(
-    "back from a provider",
+    "back from a contact",
     settled.map((ms) => ({ response: 17, settled: ms, gap: 26, marks: {}, wanted: [] })),
   );
 

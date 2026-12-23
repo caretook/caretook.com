@@ -41,7 +41,7 @@ const PERIOD = fx.period({ type: "home" });
 const TODO = todo({ title: "Pick up the walker" });
 
 const RECORDS = [
-  { subject: "provider", record: PROVIDER, path: "providers/:providerId", module: providerRoute },
+  { subject: "provider", record: PROVIDER, path: "contacts/:providerId", module: providerRoute },
   { subject: "medication", record: MEDICATION, path: "medications/:medicationId", module: medicationRoute },
   { subject: "carePeriod", record: PERIOD, path: "periods/:periodId", module: periodRoute },
   { subject: "todo", record: TODO, path: "todos/:todoId", module: todoRoute },

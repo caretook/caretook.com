@@ -202,7 +202,7 @@ export const withFound = (sections: ResultSection[], count: number): ResultSecti
     : [{ type: "provider", hits: [], total: count, hidden: 0, full: false }, ...sections];
 };
 
-/** "3 providers", "1 entry". */
+/** "3 contacts", "1 entry". */
 export const countText = (type: SearchItemType, n: number, words: Words = ENGLISH) =>
   labelWords({ searchCount }, { value: type, count: n }, words);
 

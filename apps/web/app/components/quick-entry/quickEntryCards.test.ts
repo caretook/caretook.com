@@ -607,7 +607,7 @@ describe("new medications and providers (B-762)", () => {
   };
   const item = (draft: NewItemDraft): QuickEntryReading => ({
     kind: draft.kind,
-    label: draft.kind === "medication" ? "New medication" : "New provider",
+    label: draft.kind === "medication" ? "New medication" : "New contact",
     actions: [],
     confidence: 0.97,
     warnings: [],
@@ -638,11 +638,11 @@ describe("new medications and providers (B-762)", () => {
     expect(medicationDraftFrom(med.state)).toEqual(MED_DRAFT);
     expect(med.state).toMatchObject({ medicationSheet: true });
     const provider = newItemTarget(PROVIDER_DRAFT, GROUP);
-    expect(provider.to).toBe(`/app/groups/${GROUP}/providers/new`);
+    expect(provider.to).toBe(`/app/groups/${GROUP}/contacts/new`);
     expect(providerDraftFrom(provider.state)).toEqual(PROVIDER_DRAFT);
     expect(provider.state).toMatchObject({ sheetOverProviders: true });
     expect(newItemTarget({ ...PROVIDER_DRAFT, type: "pharmacy" }, GROUP).to).toBe(
-      `/app/groups/${GROUP}/providers/new?type=pharmacy&tab=places`,
+      `/app/groups/${GROUP}/contacts/new?type=pharmacy&tab=places`,
     );
     // Each sheet reads only its own draft; malformed fields are dropped.
     expect(providerDraftFrom(med.state)).toBeNull();
@@ -661,7 +661,7 @@ describe("new medications and providers (B-762)", () => {
     const parts: QuickEntryPart[] = [
       { text: "Dr. Lee friday", readings: [providerEvent] },
       { text: "new med lisinopril", readings: [item(MED_DRAFT), note("new med lisinopril")] },
-      { text: "add provider Dr Kim", readings: [item(PROVIDER_DRAFT)] },
+      { text: "add contact Dr Kim", readings: [item(PROVIDER_DRAFT)] },
     ];
     const cards = cardsOf(parts);
     expect(cards.map((c) => c.opensDraft)).toEqual([false, true, false]);
@@ -705,11 +705,9 @@ describe("new medications and providers (B-762)", () => {
     const spanish = wordsOf(serverText("es", { throwOnMissing: true }), "es");
     expect(newItemPreview(MED_DRAFT, undefined, spanish).detail).toBe("10 mg · Tableta · once daily");
     expect(newItemPreview({ ...MED_DRAFT, name: "" }, undefined, spanish).title).toBe("Medicamento nuevo");
-    expect(newItemPreview({ ...PROVIDER_DRAFT, name: "" }, undefined, spanish).title).toBe(
-      "Profesional de salud nuevo",
-    );
+    expect(newItemPreview({ ...PROVIDER_DRAFT, name: "" }, undefined, spanish).title).toBe("Contacto nuevo");
     expect(newItemLine(MED_DRAFT)).toBe("Opens Add a medication to finish");
-    expect(newItemLine(PROVIDER_DRAFT)).toBe("Opens Add a provider to finish");
+    expect(newItemLine(PROVIDER_DRAFT)).toBe("Opens Add a contact to finish");
   });
 });
 

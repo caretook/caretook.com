@@ -26,17 +26,13 @@ describe("the pickers' words", () => {
   it("reach each picker's choices", () => {
     expect(pickerOptions([past], () => true, "", {}, SPANISH)[0]?.description).toBe("Farmacia · Anterior");
     expect(chosenLabel("Ana", { isNew: true })).toBe("Ana (new)");
-    expect(chosenLabel("Ana", { deleted: true })).toBe("Removed provider");
-    expect(chosenLabel("Ana", { deleted: true }, SPANISH)).toBe("Profesional de salud eliminado");
+    expect(chosenLabel("Ana", { deleted: true })).toBe("Removed contact");
+    expect(chosenLabel("Ana", { deleted: true }, SPANISH)).toBe("Contacto eliminado");
     const lou = { id: "g2", name: "Lou", providers: [{ ...past, id: "p2", name: "Corner Lab" }] };
     expect(
       mentionChoices([past], "corner", { canAdd: true, others: [lou as never] }, SPANISH).map((c) =>
         c.kind === "fromGroup" ? [c.heading, c.description] : c.label,
       ),
-    ).toEqual([
-      "Corner Pharmacy",
-      ["De Lou", "Farmacia · Anterior"],
-      "Agregar “corner” como profesional de salud",
-    ]);
+    ).toEqual(["Corner Pharmacy", ["De Lou", "Farmacia · Anterior"], "Agregar “corner” como contacto"]);
   });
 });
