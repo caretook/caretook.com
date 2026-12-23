@@ -18,6 +18,7 @@ import {
   connectorImportUseModel,
   medicationModel,
   providerModel,
+  providerPlaceModel,
 } from "../models";
 import * as carePeriodService from "./carePeriodService";
 import * as careRecipientDetailsService from "./careRecipientDetailsService";
@@ -246,15 +247,24 @@ const tryUndo = (ctx: ServiceContext, groupId: string, importId: string): Promis
       if (!ids.length) continue;
       let batches = [ids];
       if (kind === "provider") {
-        // Those at a practice before the practices they name.
-        const providers = await providerModel.list({
+        // Those at a place before the places they name: people, then labs, then the rest.
+        const inGroup = { groupId: { type: "eq" as const, value: groupId } };
+        const links = await providerPlaceModel.list({
           authUser: SYSTEM_USER,
           tx,
-          filter: { groupId: { type: "eq", value: groupId }, id: { type: "inArray", value: ids } },
+          filter: { ...inGroup, providerId: { type: "inArray", value: ids } },
         });
-        if (isError(providers)) return providers;
-        const atPractice = new Set(providers.data.filter((p) => p.practiceId).map((p) => p.id));
-        batches = [ids.filter((id) => atPractice.has(id)), ids.filter((id) => !atPractice.has(id))];
+        if (isError(links)) return links;
+        const labs = await providerModel.list({
+          authUser: SYSTEM_USER,
+          tx,
+          filter: { ...inGroup, id: { type: "inArray", value: ids }, type: { type: "eq", value: "lab" } },
+        });
+        if (isError(labs)) return labs;
+        const atPlace = new Set(links.data.map((l) => l.providerId));
+        const isLab = new Set(labs.data.map((p) => p.id));
+        const batchOf = (id: string) => (!atPlace.has(id) ? 2 : isLab.has(id) ? 1 : 0);
+        batches = [0, 1, 2].map((batch) => ids.filter((id) => batchOf(id) === batch));
       }
       for (const batch of batches) {
         const failed = await removeFree(kind, batch);

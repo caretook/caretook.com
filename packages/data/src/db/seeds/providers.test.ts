@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canLinkProviders, providerContentZSchema } from "../schema";
+import { canBeAt, canLinkProviders, providerContentZSchema } from "../schema";
 import {
   DEV_FAMILY_PROVIDERS,
   SECOND_GROUP_PROVIDERS,
@@ -26,19 +26,20 @@ describe("provider seeds", () => {
 
   it("store exactly what the schema would", () => {
     for (const p of [...DEV_FAMILY_PROVIDERS, ...SECOND_GROUP_PROVIDERS]) {
-      const content = seedProviderContent(p, null);
+      const content = seedProviderContent(p);
       expect(providerContentZSchema.parse(content)).toEqual(content);
     }
   });
 
-  it("point clinicians at a practice or pharmacy in the same group", () => {
-    for (const { rows } of seedRows()) {
-      const byId = new Map(rows.map((r) => [r.id, r]));
-      for (const row of rows.filter((r) => r.practiceId)) {
-        expect(["practice", "pharmacy"]).toContain(byId.get(row.practiceId ?? "")?.type);
-      }
+  it("work at places of their own group, one of them at two", () => {
+    for (const { rows, places } of seedRows()) {
+      const typeOf = new Map(rows.map((r) => [r.id, r.type]));
+      for (const { providerId, placeId } of places)
+        expect(canBeAt(typeOf.get(providerId) ?? "", typeOf.get(placeId) ?? "")).toBe(true);
     }
-    expect(seedRows()[0]?.rows.some((r) => r.practiceId)).toBe(true);
+    const [devFamily] = seedRows();
+    const patel = devFamily?.rows.find((r) => r.name === "Dr. Samuel Patel")?.id;
+    expect(devFamily?.places.filter((l) => l.providerId === patel)).toHaveLength(2);
   });
 
   it("link only to live notes and events in their own group", () => {

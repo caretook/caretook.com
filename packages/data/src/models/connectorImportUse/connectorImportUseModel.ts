@@ -16,6 +16,7 @@ import {
   noteDocumentSchema,
   noteUpdateSchema,
   normalizeSchedule,
+  providerPlaceSchema,
   providerSchema,
   recipientAllergySchema,
   recipientConditionSchema,
@@ -195,7 +196,21 @@ export const FOREIGN_KEY_USES: Record<ImportedTable, Record<string, ForeignKeyUs
       column: appointmentSeriesRoleSchema.contactId,
       otherEnd: { column: appointmentSeriesRoleSchema.seriesId, table: appointmentSeriesSchema },
     },
-    provider_practice_fk: { as: "name", column: providerSchema.practiceId },
+    provider_practice_fk: {
+      as: "ignored",
+      why: "the one place of before provider_place, which nothing reads",
+    },
+    // A place given to someone since they were added is work on them.
+    provider_place_provider_fk: {
+      as: "part",
+      column: providerPlaceSchema.providerId,
+      otherEnd: { column: providerPlaceSchema.placeId, table: providerSchema },
+    },
+    provider_place_place_fk: {
+      as: "name",
+      column: providerPlaceSchema.placeId,
+      otherEnd: { column: providerPlaceSchema.providerId, table: providerSchema },
+    },
   },
   condition: {
     condition_manager_condition_fk: {

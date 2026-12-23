@@ -12,6 +12,7 @@ import {
   conditionManagerId,
   doseSlotId,
   entryEventId,
+  providerPlaceId,
   entryMemberId,
   entryNeedId,
   entryProviderId,
@@ -197,6 +198,11 @@ const DERIVED: { name: string; table: string; holds: (row: TemplateRow) => boole
     name: "entry provider",
     table: "timeline_entry_provider",
     holds: (r) => r.id === entryProviderId(str(r, "entry_id"), str(r, "provider_id")),
+  },
+  {
+    name: "provider place",
+    table: "provider_place",
+    holds: (r) => r.id === providerPlaceId(str(r, "provider_id"), str(r, "place_id")),
   },
   {
     name: "entry todo",

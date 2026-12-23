@@ -91,9 +91,13 @@ streams:
       # The provider directory, soft-deleted ones included (so deletes reach
       # devices, and linked entries can still show the name).
       - >-
-        SELECT id, group_id, type, name, specialty, practice_id, phones, email, address, website,
+        SELECT id, group_id, type, name, specialty, phones, email, address, website,
         status, is_primary, deleted_at, created_at, updated_at, created_by, updated_by
         FROM provider WHERE group_id IN my_groups
+      # The places each provider works at. Hard deletes.
+      - >-
+        SELECT id, group_id, provider_id, place_id, created_at, updated_at, created_by, updated_by
+        FROM provider_place WHERE group_id IN my_groups
       # Which providers each event or note was with.
       - >-
         SELECT id, group_id, entry_id, provider_id, created_at, updated_at, created_by, updated_by

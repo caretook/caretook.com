@@ -4,8 +4,7 @@ import type { ServiceContext } from "./types";
 
 import { withTransaction } from "../db";
 import {
-  isPracticeType,
-  leavesPracticeTypes,
+  canBeAt,
   PRACTICE_IN_USE_ISSUE,
   providerContentZSchema,
   providerCreateZSchema,
@@ -16,77 +15,47 @@ import { isError, newError } from "../errors";
 import { careGroupModel, connectorImportUseModel, providerModel } from "../models";
 import { rejectError } from "../permissions";
 import { invalid } from "./invalid";
+import * as providerPlaceService from "./providerPlaceService";
 import { createIfAbsent } from "./upserted";
 import { removeAll } from "./removeAll";
 
 // A care group's provider directory. Write through here, not the model:
-// this is where content is validated and the practice is checked (a
-// practice or pharmacy in the same group, not deleted).
+// this is where content is validated and a place keeps the people at it
+// (where someone works is providerPlaceService's).
 
 export const schemaName = providerModel.schemaName;
 
 const notFound = () => newError({ code: "providerService:notFound" });
-const badPractice = () =>
-  newError({
-    code: "providerService:badPractice",
-    meta: {
-      issues: [{ path: "practiceId", message: "Choose a practice or pharmacy in this care group" }],
-    },
-  });
-
 const practiceInUse = () =>
   newError({ code: "providerService:practiceInUse", meta: { issues: [{ ...PRACTICE_IN_USE_ISSUE }] } });
 
 const practiceHasProviders = () => newError({ code: "providerService:practiceHasProviders" });
 
-/**
- * Whether any live provider in the group names one of these as its practice.
- * Deleted ones don't count. Unpaged, so no COUNT: a practice's providers are few.
- */
+/** Whether any live provider in the group is at one of these places. Deleted ones don't count. */
 const hasLiveDependents = async (
   ctx: ServiceContext,
   tx: Tx,
   { ids, groupId }: { ids: readonly string[]; groupId: string },
 ) => {
-  const dependents = await providerModel.list({
-    ...ctx,
-    tx,
-    filter: { groupId: { type: "eq", value: groupId }, practiceId: { type: "inArray", value: [...ids] } },
-  });
-  if (isError(dependents)) return dependents;
-  return dependents.data.length > 0;
+  const people = await providerPlaceService.peopleAt({ ...ctx, tx }, groupId, ids);
+  return isError(people) ? people : people.length > 0;
 };
 
 /**
- * A practice or pharmacy can't stop being one while live providers in its
- * group name it as their practice.
+ * A provider's type can't become one that a live provider at it couldn't be
+ * at (`canBeAt`: a place turning into a person, or into a lab while a lab is
+ * at it). Its row is locked first, so a link being made to it is seen.
  */
 const checkPracticeInUse = async (
   ctx: ServiceContext,
   tx: Tx,
-  { id, groupId, from, to }: { id: string; groupId: string; from: string; to: string },
+  { id, groupId, to }: { id: string; groupId: string; to: string },
 ) => {
-  if (!leavesPracticeTypes(from, to)) return null;
-  const inUse = await hasLiveDependents(ctx, tx, { ids: [id], groupId });
-  if (isError(inUse)) return inUse;
-  return inUse ? practiceInUse() : null;
-};
-
-/** The practice must be a live practice or pharmacy in the group, and not the provider itself. */
-const checkPractice = async (
-  ctx: ServiceContext,
-  tx: Tx,
-  { id, groupId, practiceId }: { id?: string; groupId: string; practiceId: string | null },
-) => {
-  if (!practiceId) return null;
-  if (practiceId === id) return badPractice();
-  // Locked until the save commits, so a concurrent delete of the practice
-  // either waits for it (and then sees this provider) or goes first (and
-  // this reads it as deleted). The group check below scopes it.
-  const practice = await providerModel.lockLive(practiceId, tx, "share");
-  if (isError(practice)) return practice;
-  if (!practice || practice.groupId !== groupId || !isPracticeType(practice.type)) return badPractice();
-  return null;
+  const locked = await providerModel.lockLive(id, tx, "update");
+  if (isError(locked)) return locked;
+  const people = await providerPlaceService.peopleAt({ ...ctx, tx }, groupId, [id]);
+  if (isError(people)) return people;
+  return people.every((p) => canBeAt(p.type, to)) ? null : practiceInUse();
 };
 
 // ---------------------------------------------------------------------------
@@ -117,15 +86,13 @@ export const create = (ctx: ServiceContext, input: ProviderCreateInput) =>
     if (isError(group)) return group;
     if (!group) return rejectError(ctx.authUser);
 
-    const practice = await checkPractice(ctx, tx, data);
-    if (practice) return practice;
-
     return providerModel.create({ ...ctx, tx, data });
   }, ctx);
 
 /**
- * Edit a provider. The group is fixed. The merged provider must be valid
- * (a practice can't gain a practice), and a changed practice is checked.
+ * Edit a provider. The group is fixed, and the merged provider must be valid.
+ * A new type drops the links to places it rules out (a person who turns out
+ * to be a practice).
  */
 export const update = (ctx: ServiceContext, id: string, input: ProviderUpdateInput) =>
   withTransaction(async (tx) => {
@@ -141,7 +108,6 @@ export const update = (ctx: ServiceContext, id: string, input: ProviderUpdateInp
       type: existing.type,
       name: existing.name,
       specialty: existing.specialty,
-      practiceId: existing.practiceId,
       phones: existing.phones,
       email: existing.email,
       address: existing.address,
@@ -152,17 +118,11 @@ export const update = (ctx: ServiceContext, id: string, input: ProviderUpdateInp
     });
     if (!merged.success) return invalid("providerService:invalid", merged.error);
 
-    const inUse = await checkPracticeInUse(ctx, tx, {
-      id,
-      groupId: existing.groupId,
-      from: existing.type,
-      to: merged.data.type,
-    });
-    if (inUse) return inUse;
-
-    if (merged.data.practiceId !== existing.practiceId) {
-      const practice = await checkPractice(ctx, tx, { id, groupId: existing.groupId, ...merged.data });
-      if (practice) return practice;
+    const { groupId } = existing;
+    const { type } = merged.data;
+    if (type !== existing.type) {
+      const inUse = await checkPracticeInUse(ctx, tx, { id, groupId, to: type });
+      if (inUse) return inUse;
     }
 
     const updated = await providerModel.update({
@@ -175,6 +135,10 @@ export const update = (ctx: ServiceContext, id: string, input: ProviderUpdateInp
     if (isError(updated) && updated.code === "baseModel:update:nothingUpdated")
       return rejectError(ctx.authUser);
     if (isError(updated)) return updated;
+    if (type !== existing.type) {
+      const dropped = await providerPlaceService.dropUnfit({ ...ctx, tx }, { id, groupId, type });
+      if (isError(dropped)) return dropped;
+    }
     return updated[0] ?? null;
   }, ctx);
 
@@ -206,12 +170,10 @@ export const upsert = (ctx: ServiceContext, input: ProviderUpsertInput) =>
  * Undo of one's own delete (a device's PATCH clearing `deleted_at`): the same
  * row comes back, its id, author, creation time and links, with `input`'s
  * words, which the device kept because the delete scrubbed them here (name,
- * specialty, practice, phones, email, address, website; type, status and
- * primary stay as stored). Only the member who deleted it, while they may
+ * specialty, phones, email, address, website; type, status and primary stay
+ * as stored). Only the member who deleted it, while they may
  * still delete it (`restoreOwnDelete`, in SQL); the merged provider must be
- * valid. A practice that is no longer a live practice or pharmacy in the
- * group comes back as none, so the Undo never fails on it. Null, with
- * nothing written, when it isn't theirs to bring back. Its document comes
+ * valid. Null, with nothing written, when it isn't theirs to bring back. Its document comes
  * back after it, as an ordinary `note_update`.
  */
 export const restoreOwn = (ctx: ServiceContext, id: string, input: ProviderUpdateInput) =>
@@ -226,14 +188,13 @@ export const restoreOwn = (ctx: ServiceContext, id: string, input: ProviderUpdat
     if (!visible.deletedAt || visible.updatedBy !== ctx.authUser?.id) return null;
 
     // Only the scrubbed columns come back from the device; the rest stay as stored.
-    const { name, specialty, practiceId, phones, email, address, website } = parsed.data;
-    const given = { name, specialty, practiceId, phones, email, address, website };
+    const { name, specialty, phones, email, address, website } = parsed.data;
+    const given = { name, specialty, phones, email, address, website };
     const patch = Object.fromEntries(Object.entries(given).filter(([, v]) => v !== undefined));
     const merged = providerContentZSchema.safeParse({
       type: visible.type,
       name: visible.name,
       specialty: visible.specialty,
-      practiceId: visible.practiceId,
       phones: visible.phones,
       email: visible.email,
       address: visible.address,
@@ -243,15 +204,12 @@ export const restoreOwn = (ctx: ServiceContext, id: string, input: ProviderUpdat
       ...patch,
     });
     if (!merged.success) return invalid("providerService:invalid", merged.error);
-    const practice = await checkPractice(ctx, tx, { id, groupId: visible.groupId, ...merged.data });
-    if (isError(practice) && practice.code !== "providerService:badPractice") return practice;
 
     return providerModel.restoreOwnDelete(
       id,
       {
         name: merged.data.name,
         specialty: merged.data.specialty,
-        practiceId: practice ? null : merged.data.practiceId,
         phones: merged.data.phones,
         email: merged.data.email,
         address: merged.data.address,
@@ -263,9 +221,9 @@ export const restoreOwn = (ctx: ServiceContext, id: string, input: ProviderUpdat
 
 /**
  * Soft delete. The provider leaves the directory but syncs as deleted; links
- * stay. A practice or pharmacy that live providers name as their practice is
- * refused (409): they move, or are deleted, first. Its row is locked, so a
- * concurrent save naming it can't slip in between.
+ * stay. A place that live providers are at is refused (409): they move, or are
+ * deleted, first. Its row is locked, so a concurrent link to it can't slip in
+ * between.
  */
 export const remove = (ctx: ServiceContext, id: string) =>
   withTransaction(async (tx) => {
@@ -304,8 +262,8 @@ export const isUsedSinceAdded = (ctx: ServiceContext & { tx: Tx }, id: string) =
 
 /**
  * `remove` for many of a group's providers at once, in a few statements: all
- * of them or none. Refused while a live provider names one as its practice,
- * even one in the same call: remove those first.
+ * of them or none. Refused while a live provider is at one, even one in the same
+ * call: remove those first.
  */
 export const removeMany = (ctx: ServiceContext, groupId: string, ids: readonly string[]) =>
   withTransaction(async (tx) => {

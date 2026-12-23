@@ -22,6 +22,7 @@ import {
   medicationPassService,
   medicationService,
   noteDocumentService,
+  providerPlaceService,
   providerService,
   recipientAllergyService,
   recipientConditionService,
@@ -87,13 +88,25 @@ const setup = async () => {
       async (c) =>
         ok(await providerService.create(c, { groupId, type: "practice", name: "Maple Clinic" }))!.id,
     ),
+    lab: {
+      ...item("provider", "lab", async (c, idOf) => {
+        const { id } = ok(await providerService.create(c, { groupId, type: "lab", name: "River Lab" }))!;
+        const placeId = idOf("practice", "provider");
+        ok(await providerPlaceService.link(c, { groupId, providerId: id, placeId }));
+        return id;
+      }),
+      after: 1,
+    },
     clinician: {
       ...item("provider", "clinician", async (c, idOf) => {
-        const practiceId = idOf("practice", "provider");
-        const input = { groupId, type: "clinician", name: "Dr. Example", practiceId } as const;
-        return ok(await providerService.create(c, input))!.id;
+        const input = { groupId, type: "clinician", name: "Dr. Example" } as const;
+        const { id } = ok(await providerService.create(c, input))!;
+        const lab: string | undefined = idOf("lab", "provider");
+        const placeIds = [idOf("practice", "provider"), ...(lab ? [lab] : [])];
+        ok(await providerPlaceService.setPlaces(c, { groupId, providerId: id, placeIds }));
+        return id;
       }),
-      after: true,
+      after: 2,
     },
     medTime: item(
       "medTime",

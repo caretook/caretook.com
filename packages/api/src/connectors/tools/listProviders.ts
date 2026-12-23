@@ -1,4 +1,10 @@
-import { isError, PROVIDER_TYPES, providerService, sharesContactDetails } from "@caretook/data";
+import {
+  isError,
+  PROVIDER_TYPES,
+  providerPlaceService,
+  providerService,
+  sharesContactDetails,
+} from "@caretook/data";
 import { z } from "zod";
 import { defineTool, READ_ANNOTATIONS } from "../registry";
 import { LIST_PAGE_MAX, pageOf, pagingInput } from "./readSupport";
@@ -21,7 +27,7 @@ const input = z.object({
 export const listProviders = defineTool({
   name: "list_providers",
   title: "List providers",
-  description: `The care group's providers: clinicians (with specialty and practice), practices, pharmacies, labs (a lab that does tests), people who help (aide, relative, friend, neighbor, or person when their kind isn't set) and other contacts, the primary ones first. Clinicians', practices', pharmacies' and labs' phone numbers and addresses are included; everyone else shows name and role only. Each has its tags. Current by default. At most ${LIST_PAGE_MAX} a page; pass nextCursor back for more.`,
+  description: `The care group's providers: clinicians (with specialty and the places they work at), practices, pharmacies, labs (a lab that does tests), people who help (aide, relative, friend, neighbor, or person when their kind isn't set) and other contacts, the primary ones first. Clinicians', practices', pharmacies' and labs' phone numbers and addresses are included; everyone else shows name and role only. Each has its tags. Current by default. At most ${LIST_PAGE_MAX} a page; pass nextCursor back for more.`,
   scope: "read",
   input,
   annotations: READ_ANNOTATIONS,
@@ -30,7 +36,8 @@ export const listProviders = defineTool({
     if (isError(loaded)) return loaded;
     const res = await providerService.list(asMember(ctx), { groupId: ctx.groupId });
     if (isError(res)) return res;
-    const nameOf = (id: string | null) => (id ? (res.data.find((p) => p.id === id)?.name ?? null) : null);
+    const places = await providerPlaceService.placesOf(asMember(ctx), ctx.groupId, res.data);
+    if (isError(places)) return places;
 
     const wanted = res.data
       .filter((p) => (args.includePast || p.status === "current") && (!args.type || p.type === args.type))
@@ -52,7 +59,7 @@ export const listProviders = defineTool({
         type: p.type,
         name: p.name,
         specialty: p.specialty,
-        practice: nameOf(p.practiceId),
+        places: (places.get(p.id) ?? []).map((place) => place.name),
         status: p.status,
         primary: p.isPrimary,
         phones: business ? p.phones : [],
@@ -63,7 +70,7 @@ export const listProviders = defineTool({
     });
 
     const line = (p: (typeof providers)[number]) =>
-      `- ${p.name} (${[p.type, p.specialty, p.practice, p.primary ? "primary" : null, p.status === "past" ? "past" : null].filter(Boolean).join(", ")})${p.phones.length ? ` ${p.phones.map((n) => `${n.label}: ${n.number}`).join("; ")}` : ""}${idSuffix(p.id)}${tagsSuffix(p.tags)}`;
+      `- ${p.name} (${[p.type, p.specialty, ...p.places, p.primary ? "primary" : null, p.status === "past" ? "past" : null].filter(Boolean).join(", ")})${p.phones.length ? ` ${p.phones.map((n) => `${n.label}: ${n.number}`).join("; ")}` : ""}${idSuffix(p.id)}${tagsSuffix(p.tags)}`;
     const text = providers.length
       ? [
           `${providers.length} provider${providers.length === 1 ? "" : "s"}:`,

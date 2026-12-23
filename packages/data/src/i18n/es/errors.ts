@@ -257,11 +257,14 @@ export default {
       providerService: {
         invalid: "El profesional de salud no es válido",
         notFound: "No encontramos al profesional de salud",
-        badPractice: "El consultorio debe ser un consultorio o una farmacia de este grupo de cuidado",
-        practiceInUse:
-          "Hay profesionales clínicos vinculados a este consultorio. Primero pásalos a otro consultorio.",
+        practiceInUse: "Hay personas vinculadas a este lugar. Primero pásalas a otro lugar.",
         practiceHasProviders:
-          "Hay profesionales de salud vinculados a este consultorio. Primero pásalos a otro consultorio o elimínalos.",
+          "Hay personas vinculadas a este lugar. Primero pásalas a otro lugar o elimínalas.",
+      },
+      providerPlaceService: {
+        invalid: "El vínculo con un lugar no es válido",
+        providerNotFound: "Ese profesional de salud ya no está. Es posible que se haya eliminado.",
+        badPlace: "Elige un lugar de este grupo de cuidado donde pueda trabajar",
       },
       entryProviderService: {
         invalid: "El vínculo con el profesional de salud no es válido",
@@ -427,8 +430,6 @@ export default {
       enterPhone: "Escribe un número de teléfono",
       phoneShape: "Usa dígitos, espacios, ( ) - . y, si quieres, + o una extensión",
       webAddress: "Escribe una dirección web, como clinic.example",
-      practiceInPractice: "Un consultorio o una farmacia no puede pertenecer a otro consultorio",
-      ownPractice: "Un profesional de salud no puede ser su propio consultorio",
       timeZone: "Zona horaria desconocida",
       passNameTaken: "Otra ronda ya tiene ese nombre",
       roleNameTaken: "Otro papel ya tiene ese nombre",
@@ -506,7 +507,7 @@ export default {
       chooseProviders: "Elige profesionales de salud de este grupo de cuidado",
       noSharedPhone: "No tiene número de teléfono en este grupo",
       choosePasses: "Elige rondas de este grupo de cuidado",
-      choosePractice: "Elige un consultorio o una farmacia de este grupo de cuidado",
+      chooseWorkplace: "Elige un lugar de este grupo de cuidado donde pueda trabajar",
       otherEvent: "Elige otro evento de este grupo de cuidado",
       chooseSeries: "Elige una serie de este grupo de cuidado",
       pastVisitStays: "Una visita pasada se queda como estaba",

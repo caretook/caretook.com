@@ -29,6 +29,7 @@ import {
   noteDocumentModel,
   noteUpdateModel,
   providerModel,
+  providerPlaceModel,
   recipientAllergyModel,
   recipientConditionModel,
   recipientDocumentModel,
@@ -103,6 +104,9 @@ export const EXPORT_SPEC = {
     memberContactShareSchema: table(memberContactShareModel),
     carePeriodSchema: table(carePeriodModel),
     providerSchema: table(providerModel),
+    providerPlaceSchema: table(providerPlaceModel, {
+      parents: { providerId: "providerSchema", placeId: "providerSchema" },
+    }),
     medicationSchema: table(medicationModel),
     medicationPassSchema: table(medicationPassModel),
     recipientAllergySchema: table(recipientAllergyModel),

@@ -9,6 +9,7 @@ import {
   entryPersonId,
   entryNeedId,
   entryProviderId,
+  providerPlaceId,
   entryTodoId,
   groupRoleId,
   hereOnlyRoleId,
@@ -328,6 +329,12 @@ export const DEMO_COPY_REGISTRY: Readonly<Record<string, CopyRule>> = {
   },
   note_update: copy(),
   provider: copy(moved(["deleted_at"])),
+  provider_place: {
+    how: "derive",
+    dates: moved(),
+    derivation: "providerPlaceId(provider, place)",
+    candidates: link(providerPlaceId, "provider_id", "place_id"),
+  },
   recipient_allergy: copy(moved(["deleted_at"])),
   recipient_condition: copy(moved(["deleted_at"])),
   // Each file key wrapped again by the copier for the copy's group and id; the copy

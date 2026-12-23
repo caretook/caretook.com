@@ -33,6 +33,9 @@ const world = async () => {
       name: "Maple Grove Clinic",
     }),
   )!;
+  const pharmacy = ok(
+    await providerService.create(owner.ctx, { groupId: group.id, type: "pharmacy", name: "Corner Pharmacy" }),
+  )!;
   const clinician = ok(
     await providerService.create(owner.ctx, {
       groupId: group.id,
@@ -43,31 +46,32 @@ const world = async () => {
   const connect = async (scope: "read" | "readWrite" = "readWrite") =>
     (await connectAssistant({ email: caretaker.user.email, groupId: group.id, scope })).tokens.access_token;
   const providers = async () => ok(await providerService.list(owner.ctx, { groupId: group.id })).data;
-  return { owner, group, practice, clinician, connect, providers };
+  return { owner, group, practice, pharmacy, clinician, connect, providers };
 };
 
 describe("add_provider", () => {
-  it("adds a clinician at a practice, answers with its link, and list_providers has it", async () => {
+  it("adds a clinician at two places, answers with its link, and list_providers has it", async () => {
     const w = await world();
     const token = await w.connect();
     const added = await callTool(handler, token, "add_provider", {
       name: "Dr. Imani Testwell",
       specialty: "Cardiology",
-      practiceId: w.practice.id,
+      placeIds: [w.practice.id, w.pharmacy.id],
       phones: [{ number: "555-0142", label: "Office" }],
       email: "ignored@example.com",
       primary: true,
     });
     expect(added.isError).toBeFalsy();
+    const both = "Corner Pharmacy, Maple Grove Clinic";
     const providerId = added.structuredContent.providerId as string;
     const url = `${TEST_ORIGIN}/app/groups/${w.group.id}/providers/${providerId}`;
     expect(textOf(added)).toBe(
-      `Added provider: Dr. Imani Testwell · Cardiology · Maple Grove Clinic · 555-0142\n${url}`,
+      `Added provider: Dr. Imani Testwell · Cardiology · ${both} · 555-0142\n${url}`,
     );
     expect(added.structuredContent).toMatchObject({
       providerId,
       url,
-      preview: { title: "Dr. Imani Testwell", detail: "Cardiology · Maple Grove Clinic · 555-0142" },
+      preview: { title: "Dr. Imani Testwell", detail: `Cardiology · ${both} · 555-0142` },
     });
 
     const stored = (await w.providers()).find((p) => p.id === providerId);
@@ -80,11 +84,13 @@ describe("add_provider", () => {
     });
 
     const listed = await callTool(handler, token, "list_providers");
-    const providers = listed.structuredContent.providers as { id: string; practice: string | null }[];
-    expect(providers.find((p) => p.id === providerId)).toMatchObject({ practice: "Maple Grove Clinic" });
+    const providers = listed.structuredContent.providers as { id: string; places: string[] }[];
+    expect(providers.find((p) => p.id === providerId)).toMatchObject({
+      places: ["Corner Pharmacy", "Maple Grove Clinic"],
+    });
   });
 
-  it("refuses a bad phone number and a clinician as a practice, writing nothing", async () => {
+  it("refuses a bad phone number and a clinician as a place, writing nothing", async () => {
     const w = await world();
     const token = await w.connect();
     const before = (await w.providers()).length;
@@ -96,13 +102,13 @@ describe("add_provider", () => {
     expect(badPhone.isError).toBe(true);
     expect(badPhone.structuredContent).toMatchObject({ error: { issues: [{ path: "phones.0.number" }] } });
 
-    const badPractice = await callTool(handler, token, "add_provider", {
-      name: "Dr. Wrong Practice",
-      practiceId: w.clinician.id,
+    const badPlace = await callTool(handler, token, "add_provider", {
+      name: "Dr. Wrong Place",
+      placeIds: [w.practice.id, w.clinician.id],
     });
-    expect(badPractice.isError).toBe(true);
-    expect(badPractice.structuredContent).toMatchObject({
-      error: { code: "providerService:badPractice", issues: [{ path: "practiceId" }] },
+    expect(badPlace.isError).toBe(true);
+    expect(badPlace.structuredContent).toMatchObject({
+      error: { code: "providerPlaceService:badPlace", issues: [{ path: "placeIds" }] },
     });
 
     expect(await w.providers()).toHaveLength(before);

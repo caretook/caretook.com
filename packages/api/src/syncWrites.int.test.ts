@@ -44,7 +44,6 @@ const providerRow = (group_id: string, name: string) => ({
   type: "clinician",
   name,
   specialty: null,
-  practice_id: null,
   phones: "[]",
   email: null,
   address: null,

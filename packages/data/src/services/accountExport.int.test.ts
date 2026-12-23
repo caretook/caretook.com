@@ -50,6 +50,7 @@ const fill = async (owner: Person, group: { id: string }, recipient: { id: strin
   const ids = {
     series: randomUUID(),
     provider: randomUUID(),
+    place: randomUUID(),
     medication: randomUUID(),
     period: randomUUID(),
     todo: randomUUID(),
@@ -61,6 +62,16 @@ const fill = async (owner: Person, group: { id: string }, recipient: { id: strin
   await db
     .insert(schema.providerSchema)
     .values({ id: ids.provider, groupId, type: "clinician", name: `Dr. ${marker}`, ...by });
+  await db.insert(schema.providerSchema).values({
+    id: ids.place,
+    groupId,
+    type: "practice",
+    name: `Clinic ${marker}`,
+    ...by,
+  });
+  await db
+    .insert(schema.providerPlaceSchema)
+    .values({ id: randomUUID(), groupId, providerId: ids.provider, placeId: ids.place, ...by });
   await db.insert(schema.medicationSchema).values({
     id: ids.medication,
     ...common,
@@ -560,6 +571,7 @@ describe("live notes", () => {
     const { tables: t } = partFor(await exportOf(owner), group.id);
     expect(t.noteDocumentSchema.map((row) => row.id)).toEqual([ids.entry]);
     expect(t.timelineEntryProviderSchema).toEqual([]);
+    expect(t.providerPlaceSchema).toEqual([]);
     expect(t.timelineEntryTodoSchema).toEqual([]);
     expect(t.recordTagSchema).toHaveLength(1);
   });

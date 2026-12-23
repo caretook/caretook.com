@@ -18,6 +18,7 @@ import {
   medicationPassService,
   medicationService,
   noteDocumentService,
+  providerPlaceService,
   providerService,
   recipientAllergyService,
   recipientConditionService,
@@ -57,9 +58,9 @@ const importAll = async () => {
         groupId,
         type: "clinician",
         name: "Dr. Example",
-        practiceId: practice,
       }),
     )!.id;
+    ok(await providerPlaceService.link(c, { groupId, providerId: clinician, placeId: practice }));
     const medTime = ok(
       await medicationPassService.create(c, { groupId, name: "Teatime", time: "16:00" }),
     )!.id;

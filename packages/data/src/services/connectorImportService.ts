@@ -38,8 +38,11 @@ export type ImportItem = {
   externalId: string;
   /** The records it names by key: the writer asks `idOf` for their ids. */
   links?: readonly ImportLink[];
-  /** Written after the others of its kind, since it names one of them. */
-  after?: boolean;
+  /**
+   * Its place among the others of its kind, which it can name: those of a
+   * lower rank are written first. Read from the record alone; none is 0.
+   */
+  after?: number;
   /** Set when the caller already refused the item (its shape): answered as is, nothing written. */
   error?: AppError;
 };
@@ -215,13 +218,13 @@ const tryImport = async <T extends ImportItem>(
 
     // Written in one order, whatever the items' order: what others name
     // first, then by key. A record's place comes from the record alone (its
-    // kind, whether it names one of its own kind, its key), never from where
+    // kind, its rank among its own kind, its key), never from where
     // it was sent or what is stored, so two runs of the same records wait on
     // each other's keys in one order and don't deadlock.
     const inWriteOrder = [...open].sort(
       (x, y) =>
         rankOf(x.kind) - rankOf(y.kind) ||
-        Number(!!items[x.index]!.after) - Number(!!items[y.index]!.after) ||
+        (items[x.index]!.after ?? 0) - (items[y.index]!.after ?? 0) ||
         compareText(x.kind, y.kind) ||
         compareText(x.externalId, y.externalId) ||
         x.index - y.index,

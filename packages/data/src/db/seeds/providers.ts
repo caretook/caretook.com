@@ -5,6 +5,8 @@ import { getDb } from "../client";
 import {
   entryProviderId,
   noteDocumentSchema,
+  providerPlaceId,
+  providerPlaceSchema,
   providerSchema,
   timelineEntryProviderSchema,
   userSchema,
@@ -24,12 +26,13 @@ import { encodeNoteDoc, noteDocFromText, noteText } from "../../domain/live-note
 const AUTHOR_EMAIL = "member@example.com";
 
 export type SeedProvider = {
-  /** A key other seeds refer to (`practice`, `links`). */
+  /** A key other seeds refer to (`places`, `links`). */
   key: string;
   type: ProviderType;
   name: string;
   specialty?: string;
-  practice?: string;
+  /** The keys of the places they work at. */
+  places?: string[];
   phones?: ProviderPhone[];
   email?: string;
   address?: string;
@@ -74,7 +77,7 @@ export const DEV_FAMILY_PROVIDERS: SeedProvider[] = [
     type: "clinician",
     name: "Dr. Elena Alvarez",
     specialty: "Internal medicine",
-    practice: "westside",
+    places: ["westside"],
     phones: [
       { label: "Office", number: "(555) 010-2200 x214" },
       { label: "After hours", number: "(555) 010-2299" },
@@ -89,6 +92,7 @@ export const DEV_FAMILY_PROVIDERS: SeedProvider[] = [
     type: "clinician",
     name: "Dr. Samuel Patel",
     specialty: "Cardiology",
+    places: ["westside", "mercy"],
     phones: [{ label: "Office", number: "(555) 010-3300" }],
     address: "48 Harbor Heart Center\nSpringfield, CA 90000",
     website: "https://harborheart.example/patel",
@@ -209,11 +213,10 @@ export const providerIdIn = (groupId: string, key: string) => {
 };
 
 /** A seed provider's columns, as `providerContentZSchema` would accept them. */
-export const seedProviderContent = (provider: SeedProvider, practiceId: string | null) => ({
+export const seedProviderContent = (provider: SeedProvider) => ({
   type: provider.type,
   name: provider.name,
   specialty: provider.specialty ?? null,
-  practiceId,
   phones: provider.phones ?? [],
   email: provider.email ?? null,
   address: provider.address ?? null,
@@ -222,6 +225,21 @@ export const seedProviderContent = (provider: SeedProvider, practiceId: string |
   isPrimary: provider.isPrimary ?? false,
 });
 
+/** The links to the places a group's seeded `providers` work at, ids by key. */
+export const seedPlaceLinks = (
+  groupId: string,
+  providers: readonly SeedProvider[],
+  idOf: (key: string) => string | undefined,
+) =>
+  providers.flatMap((p) =>
+    (p.places ?? []).map((key) => {
+      const providerId = idOf(p.key);
+      const placeId = idOf(key);
+      if (!providerId || !placeId) throw new Error(`Seed provider ${p.key} works at a missing place: ${key}`);
+      return { id: providerPlaceId(providerId, placeId), groupId, providerId, placeId };
+    }),
+  );
+
 /** Every group's providers as rows, links and documents, ids resolved. */
 export const seedRows = () =>
   SEED_GROUPS.map(({ groupId, providers, providerId, entryIds }) => {
@@ -229,8 +247,9 @@ export const seedRows = () =>
     const rows = providers.map((p, i) => ({
       id: providerId(i),
       groupId,
-      ...seedProviderContent(p, p.practice ? (idByKey.get(p.practice) ?? null) : null),
+      ...seedProviderContent(p),
     }));
+    const places = seedPlaceLinks(groupId, providers, (key) => idByKey.get(key));
     const links = providers.flatMap((p, i) =>
       (p.links ?? []).map((title) => {
         const entryId = entryIds.get(title);
@@ -241,7 +260,7 @@ export const seedRows = () =>
     const notes = providers.flatMap((p, i) =>
       p.notes ? [{ id: providerId(i), groupId, text: p.notes }] : [],
     );
-    return { rows, links, notes };
+    return { rows, places, links, notes };
   });
 
 export const seed = async (now: number) => {
@@ -253,14 +272,18 @@ export const seed = async (now: number) => {
   if (!author) return;
   const audits = { createdBy: author.id, updatedBy: author.id };
 
-  for (const { rows, links, notes } of seedRows()) {
-    // Practices first: clinicians point at them.
-    const ordered = [...rows].sort((a, b) => Number(!!a.practiceId) - Number(!!b.practiceId));
-    for (const row of ordered) {
+  for (const { rows, places, links, notes } of seedRows()) {
+    for (const row of rows) {
       await db
         .insert(providerSchema)
         .values({ ...row, ...audits })
         .onConflictDoNothing({ target: providerSchema.id });
+    }
+    for (const place of places) {
+      await db
+        .insert(providerPlaceSchema)
+        .values({ ...place, ...audits })
+        .onConflictDoNothing({ target: providerPlaceSchema.id });
     }
     for (const link of links) {
       await db
