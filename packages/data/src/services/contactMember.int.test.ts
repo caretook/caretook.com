@@ -234,6 +234,19 @@ describe("linking a saved person to a member", () => {
     expect(await s.contact(gus)).toMatchObject({ name: "Dee Renamed", phones: OWN });
   });
 
+  it("leaves no hours on a place that became a person while an edit of them waited", async () => {
+    const s = await setup();
+    const { owner } = s.u;
+    const clinic = await s.save({ type: "practice", hours: "9 to 5" });
+    expect(
+      await waiting(
+        (tx) => providerService.update({ ...owner.ctx, tx }, clinic, { type: "person" }),
+        () => providerService.update(owner.ctx, clinic, { hours: "10 to 4" }),
+      ),
+    ).toBe("ok");
+    expect(await s.contact(clinic)).toMatchObject({ type: "person", hours: null });
+  });
+
   it("isn't linked by an admin removed or demoted while it waited", async () => {
     const s = await setup();
     const { admin, owner } = s.u;

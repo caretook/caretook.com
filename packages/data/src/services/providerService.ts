@@ -209,6 +209,17 @@ export const update = (ctx: ServiceContext, id: string, input: ProviderUpdateInp
       if (cleared) return cleared;
       row = { ...row, emergencyRank: null };
     }
+    // Turned into a person while an edit of its hours waited.
+    if (row?.hours != null && !isPlaceType(row.type)) {
+      const cleared = await providerModel.update({
+        authUser: SYSTEM_USER,
+        tx,
+        filter: { id: { type: "eq", value: id } },
+        data: { hours: null },
+      });
+      if (isError(cleared)) return cleared;
+      row = { ...row, hours: null };
+    }
     // Linked while this waited for the row (not locked ahead: every edit would
     // pay for it). The link itself told the member of what differed then.
     if (!linked && row?.memberUserId) {
