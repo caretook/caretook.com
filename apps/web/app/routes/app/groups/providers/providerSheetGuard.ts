@@ -2,7 +2,7 @@ import type { ProviderType } from "@caretook/data/schema";
 
 import { PROVIDER_TYPES } from "@caretook/data/schema";
 import { appUrls } from "../../../../lib/app-shell/appUrls";
-import { PROVIDER_TYPE_PARAM } from "../../../../lib/providers/urls";
+import { PROVIDER_TAB_PARAM, PROVIDER_TYPE_PARAM } from "../../../../lib/providers/urls";
 
 // The directory's sheet routes (`providers/new`, `providers/import`, `providers/:providerId/edit`):
 // which sheet a URL opens, or where it goes instead. Pure, so web:unit tests
@@ -18,8 +18,8 @@ const isProviderType = (value: string | null): value is ProviderType =>
   (PROVIDER_TYPES as readonly (string | null)[]).includes(value);
 
 /**
- * `providers/new` (`?type=` starts the form as that type; an unknown or
- * missing one starts as a clinician). A viewer gets the list instead.
+ * `providers/new` (`?type=` starts the form as that type; with an unknown or
+ * missing one it starts on the tab's side, its kind not set). A viewer gets the list instead.
  */
 export const newProviderGuard = ({
   groupId,
@@ -31,8 +31,10 @@ export const newProviderGuard = ({
   canWrite: boolean;
 }): ProviderSheetDecision<NewProviderSheet> => {
   if (!canWrite) return { redirect: appUrls.providers(groupId, search) };
-  const type = new URLSearchParams(search).get(PROVIDER_TYPE_PARAM);
-  return { sheet: { type: isProviderType(type) ? type : "clinician" } };
+  const params = new URLSearchParams(search);
+  const type = params.get(PROVIDER_TYPE_PARAM);
+  const unset = params.get(PROVIDER_TAB_PARAM) === "places" ? "place" : "person";
+  return { sheet: { type: isProviderType(type) ? type : unset } };
 };
 
 /**

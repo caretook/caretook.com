@@ -99,6 +99,7 @@ describe("providerContentZSchema", () => {
       email: null,
       address: null,
       website: null,
+      hours: null,
       status: "current",
       isPrimary: false,
     });
@@ -191,8 +192,8 @@ describe("the kinds of provider", () => {
     const at = (type: string) => PROVIDER_TYPES.filter((place) => canBeAt(type, place));
     for (const type of PROVIDER_TYPES.filter(isPersonType)) expect(at(type)).toEqual([...PLACE_TYPES]);
     // Never a lab at a lab, so no chain is longer than two.
-    expect(at("lab")).toEqual(["practice", "pharmacy"]);
-    expect([...at("practice"), ...at("pharmacy"), ...at("dentist")]).toEqual([]);
+    expect(at("lab")).toEqual(["practice", "pharmacy", "place"]);
+    expect([...at("practice"), ...at("pharmacy"), ...at("place"), ...at("dentist")]).toEqual([]);
   });
 
   it("share contact details and treat conditions only when listed", () => {
@@ -204,6 +205,20 @@ describe("the kinds of provider", () => {
       "other",
       "aide",
     ]);
+  });
+});
+
+describe("a place's hours", () => {
+  const clinician = { type: "clinician", name: "Dr. Example" } as const;
+
+  it("are one line, and only a place's", () => {
+    const place = { type: "place", name: "Riverside Senior Center" } as const;
+    expect(providerContentZSchema.parse({ ...place, hours: " Mon to Fri\n8 to 5 " }).hours).toBe(
+      "Mon to Fri 8 to 5",
+    );
+    expect(providerContentZSchema.parse(place).hours).toBeNull();
+    expect(issuesOf(providerContentZSchema.safeParse({ ...clinician, hours: "8 to 5" }))).toEqual(["hours"]);
+    expect(providerContentZSchema.parse({ ...clinician, hours: "" }).hours).toBeNull();
   });
 });
 

@@ -126,6 +126,7 @@ const world = async () => {
       email: "rivera@example.com",
       address: "1 Main St",
       website: "https://example.com",
+      hours: "9 to 5",
       is_primary: true,
     }),
     medication: medicationContent,

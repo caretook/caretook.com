@@ -406,6 +406,7 @@ export const errors = defineNamespace("errors", {
     enterPhone: "Enter a phone number",
     phoneShape: "Use digits, spaces, ( ) - . and an optional + or extension",
     webAddress: "Enter a web address, like clinic.example",
+    hoursPlace: "Only a place has hours",
     timeZone: "Unknown time zone",
     passNameTaken: "Another med time already has that name",
     roleNameTaken: "Another role already has that name",

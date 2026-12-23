@@ -372,7 +372,7 @@ const providerRow = softDelete({
   inline: true,
   fixed: { group_id: text },
   content: {
-    ...each("type name specialty email address website status", text),
+    ...each("type name specialty email address website hours status", text),
     phones: jsonList,
     is_primary: bool,
   },

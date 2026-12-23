@@ -2,26 +2,30 @@ import type { ReactNode } from "react";
 
 import { useEffect, useId, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { timelineForms } from "@caretook/data/i18n";
-import { Chevron, Collapse, ICON_LG, REVEAL } from "~/components/ui";
-import { useText } from "~/lib/i18n/useText";
+import { Chevron, Collapse, ICON_LG, REVEAL } from "@caretook/ui";
+
+const TOGGLE = "flex min-h-11 w-full cursor-pointer items-center gap-2 text-start font-medium";
 
 /**
- * The easy Dose form's "More": the amount, when and note, folded but still in
- * the form, so they post as they are. `startOpen` when one came filled in, and
- * it opens on each new `refusal` (a save's answer that is about one of them)
- * and for a field in it that is to take focus (`revealField`).
+ * A form's less-used fields behind one toggle ("More details"): folded, but
+ * still in the form, so they post as they are. `startOpen` when one came
+ * filled in, and it opens on each new `refusal` (a save's answer that is about
+ * one of them) and for a field in it that is to take focus (`revealField`).
  */
-export function DoseMore({
+export function MoreFields({
+  label,
   startOpen,
   refusal,
+  size = "md",
   children,
 }: {
+  label: string;
   startOpen: boolean;
   refusal: object | undefined;
+  /** `lg`: easy mode's large type. */
+  size?: "md" | "lg";
   children: ReactNode;
 }) {
-  const t = useText(timelineForms);
   const id = useId();
   const [open, setOpen] = useState(startOpen);
   const [seen, setSeen] = useState(refusal);
@@ -38,18 +42,20 @@ export function DoseMore({
     el?.addEventListener(REVEAL, show);
     return () => el?.removeEventListener(REVEAL, show);
   }, []);
+  const large = size === "lg";
   return (
     <div ref={root}>
       <button
         type="button"
-        className="flex min-h-11 w-full cursor-pointer items-center gap-2 text-start text-lg font-medium"
+        className={`${TOGGLE} ${large ? "text-lg" : "text-muted"}`}
         aria-expanded={open}
         aria-controls={id}
-        data-dose-more=""
+        data-more-fields=""
         onClick={() => setOpen(!open)}
       >
-        {t("dose.more")}
-        <Chevron open={open} closed="down" className={ICON_LG} />
+        {!large && <Chevron open={open} closed="down" />}
+        {label}
+        {large && <Chevron open={open} closed="down" className={ICON_LG} />}
       </button>
       <Collapse open={open} id={id}>
         <div className="space-y-1">{children}</div>

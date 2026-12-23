@@ -20,10 +20,14 @@ const PROVIDER_TYPE_SET: Record<ProviderType, true> = {
   friend: true,
   neighbor: true,
   person: true,
+  place: true,
 };
 
 /** A new provider's type (`providers/new?type=pharmacy`), the same parameter as the directory's type filter. */
 export const PROVIDER_TYPE_PARAM = "type";
+
+/** The directory's tab: `?tab=places`, or nothing for People. A new provider starts on its side. */
+export const PROVIDER_TAB_PARAM = "tab";
 
 export const providerUrls = {
   /** A group's provider directory, with its search and filters (`?q=`, `?type=`) carried through. */

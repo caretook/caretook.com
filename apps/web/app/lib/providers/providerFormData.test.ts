@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PROVIDER_TYPES, providerContentZSchema } from "@caretook/data/schema";
-import { issuesForRows, PROVIDER_TYPE_CHOICES, providerFromForm } from "./providerFormData";
+import { issuesForRows, KIND_CHOICES, providerFromForm, sideOf } from "./providerFormData";
 
 const form = (fields: [string, string][]) => {
   const data = new FormData();
@@ -8,9 +8,11 @@ const form = (fields: [string, string][]) => {
   return data;
 };
 
-describe("PROVIDER_TYPE_CHOICES", () => {
-  it("offers every provider type once", () => {
-    expect([...PROVIDER_TYPE_CHOICES].sort()).toEqual([...PROVIDER_TYPES].sort());
+describe("KIND_CHOICES", () => {
+  it("offers every type once, on its own side", () => {
+    expect([...KIND_CHOICES.person, ...KIND_CHOICES.place].sort()).toEqual([...PROVIDER_TYPES].sort());
+    for (const side of ["person", "place"] as const)
+      expect(KIND_CHOICES[side].map(sideOf)).toEqual(KIND_CHOICES[side].map(() => side));
   });
 });
 
@@ -71,7 +73,7 @@ describe("providerFromForm", () => {
     ).input;
     expect(pharmacy).toMatchObject({ type: "pharmacy", placeIds: [], newPlaces: [], status: "past" });
     expect(pharmacy.isPrimary).toBe(false);
-    expect(providerFromForm(form([["type", "bogus"]])).input.type).toBe("clinician");
+    expect(providerFromForm(form([["type", "bogus"]])).input.type).toBe("person");
   });
 
   it("saves an aide at a practice, and a person by name alone", () => {
@@ -90,7 +92,28 @@ describe("providerFromForm", () => {
         ["name", "Dee"],
       ]),
     ).input;
-    expect(person).toMatchObject({ type: "person", name: "Dee" });
+    expect(providerContentZSchema.parse(person)).toMatchObject({ type: "person", name: "Dee" });
+    const place = providerFromForm(
+      form([
+        ["type", "place"],
+        ["name", "The Tuesday club"],
+      ]),
+    ).input;
+    expect(providerContentZSchema.parse(place)).toMatchObject({ type: "place", name: "The Tuesday club" });
+  });
+
+  it("reads hours for a place only, and leaves a specialty the form didn't show out", () => {
+    const at = (type: string) =>
+      providerFromForm(
+        form([
+          ["type", type],
+          ["name", "Rx"],
+          ["hours", "9 to 5"],
+        ]),
+      ).input;
+    expect(at("pharmacy").hours).toBe("9 to 5");
+    expect(at("aide").hours).toBeUndefined();
+    expect("specialty" in at("pharmacy")).toBe(false);
   });
 
   it("keeps a phone row with only a label, so its missing number is reported", () => {

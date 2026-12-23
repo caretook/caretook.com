@@ -230,6 +230,15 @@ export const SHEET = () => document.querySelector<HTMLElement>("[role=dialog]");
 export const FORM = () => document.querySelector<HTMLFormElement>("[role=dialog] [data-provider-form]");
 export const field = <T extends HTMLElement = HTMLInputElement>(name: string, n = 0) =>
   FORM()?.querySelectorAll<T>(`[name="${name}"]`)[n] ?? null;
+/** The kind the form has chosen, and choosing another. */
+export const kind = () => field<HTMLSelectElement>("type")?.value;
+export const chooseKind = async (type: string) =>
+  userEvent.selectOptions(await found(() => field<HTMLSelectElement>("type")), type);
+/** Opens the add form's More details. */
+export const openMore = async () => {
+  const toggle = await found(() => FORM()?.querySelector<HTMLElement>("[data-more-fields]"));
+  if (toggle.getAttribute("aria-expanded") !== "true") await userEvent.click(toggle);
+};
 /** A button in the sheet: the form's, or Delete under the Tags row. */
 export const formButton = (text: string) =>
   [...(FORM()?.closest("[role=dialog]")?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find((b) =>

@@ -14,6 +14,7 @@ const src = (overrides: Partial<ImportSource> & Pick<ImportSource, "id" | "name"
   email: null,
   address: null,
   website: null,
+  hours: null,
   status: "current",
   isPrimary: false,
   deletedAt: null,

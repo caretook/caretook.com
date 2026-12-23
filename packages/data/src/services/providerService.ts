@@ -5,6 +5,7 @@ import type { ServiceContext } from "./types";
 import { withTransaction } from "../db";
 import {
   canBeAt,
+  isPlaceType,
   PRACTICE_IN_USE_ISSUE,
   providerContentZSchema,
   providerCreateZSchema,
@@ -112,6 +113,8 @@ export const update = (ctx: ServiceContext, id: string, input: ProviderUpdateInp
       email: existing.email,
       address: existing.address,
       website: existing.website,
+      // A place that turns out to be a person leaves its hours behind.
+      hours: isPlaceType(parsed.data.type ?? existing.type) ? existing.hours : null,
       status: existing.status,
       isPrimary: existing.isPrimary,
       ...patch,
@@ -170,7 +173,7 @@ export const upsert = (ctx: ServiceContext, input: ProviderUpsertInput) =>
  * Undo of one's own delete (a device's PATCH clearing `deleted_at`): the same
  * row comes back, its id, author, creation time and links, with `input`'s
  * words, which the device kept because the delete scrubbed them here (name,
- * specialty, phones, email, address, website; type, status and primary stay
+ * specialty, phones, email, address, website, hours; type, status and primary stay
  * as stored). Only the member who deleted it, while they may
  * still delete it (`restoreOwnDelete`, in SQL); the merged provider must be
  * valid. Null, with nothing written, when it isn't theirs to bring back. Its document comes
@@ -188,8 +191,8 @@ export const restoreOwn = (ctx: ServiceContext, id: string, input: ProviderUpdat
     if (!visible.deletedAt || visible.updatedBy !== ctx.authUser?.id) return null;
 
     // Only the scrubbed columns come back from the device; the rest stay as stored.
-    const { name, specialty, phones, email, address, website } = parsed.data;
-    const given = { name, specialty, phones, email, address, website };
+    const { name, specialty, phones, email, address, website, hours } = parsed.data;
+    const given = { name, specialty, phones, email, address, website, hours };
     const patch = Object.fromEntries(Object.entries(given).filter(([, v]) => v !== undefined));
     const merged = providerContentZSchema.safeParse({
       type: visible.type,
@@ -199,6 +202,7 @@ export const restoreOwn = (ctx: ServiceContext, id: string, input: ProviderUpdat
       email: visible.email,
       address: visible.address,
       website: visible.website,
+      hours: visible.hours,
       status: visible.status,
       isPrimary: visible.isPrimary,
       ...patch,
@@ -214,6 +218,7 @@ export const restoreOwn = (ctx: ServiceContext, id: string, input: ProviderUpdat
         email: merged.data.email,
         address: merged.data.address,
         website: merged.data.website,
+        hours: merged.data.hours,
       },
       { ...ctx, tx },
     );

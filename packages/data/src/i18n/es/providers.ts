@@ -32,6 +32,7 @@ export default {
         friend: "Ninguna amistad coincide con “{{text}}”.",
         neighbor: "Ningún vecino coincide con “{{text}}”.",
         person: "Nadie sin tipo coincide con “{{text}}”.",
+        place: "Ningún lugar sin tipo coincide con “{{text}}”.",
       },
       none: {
         all: "No hay profesionales de salud.",
@@ -45,6 +46,7 @@ export default {
         friend: "No hay amistades.",
         neighbor: "No hay vecinos.",
         person: "No hay nadie sin tipo.",
+        place: "No hay lugares sin tipo.",
       },
     },
     sheets: {
@@ -168,6 +170,7 @@ export default {
       friend: {},
       neighbor: {},
       person: {},
+      place: {},
     },
     medications: {
       title: "Medicamentos",

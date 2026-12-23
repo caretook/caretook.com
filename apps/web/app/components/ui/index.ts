@@ -46,6 +46,8 @@ export {
   UNDO_TOAST_TIMEOUT,
 } from "./toastQueue";
 export type { ToastAction, ToastOptions } from "./toastQueue";
+/** A form's less-used fields, folded. */
+export { MoreFields } from "./MoreFields";
 // The full-page loader inside the /app frame (B-908).
 export { PAGE_LOADING_SLOW_AFTER, PageLoading } from "./PageLoading";
 export type { PageLoadingProps } from "./PageLoading";

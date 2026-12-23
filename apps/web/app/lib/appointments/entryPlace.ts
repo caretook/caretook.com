@@ -2,7 +2,7 @@ import type { ProviderType } from "@caretook/data/schema";
 import type { ContactAction } from "../providers/contactActions";
 
 import { events } from "@caretook/data/i18n";
-import { PLACE_TYPES, sharesContactDetails } from "@caretook/data/schema";
+import { isPlaceType, sharesContactDetails } from "@caretook/data/schema";
 import { activeLanguage, textOf } from "../i18n/text";
 import { mapsHref } from "../providers/contactActions";
 
@@ -49,17 +49,18 @@ const oneLine = (text: string) =>
 
 const placeText = (name: string, address: string) => `${name.trim()}, ${address}`;
 
-type PlaceSource = { id: string | undefined; name: string; address: string };
+/** `unsorted`: a place whose kind isn't set, which may be someone's home. */
+type PlaceSource = { id: string | undefined; name: string; address: string; unsorted: boolean };
 
 const sourcesOf = (providers: readonly PlaceProvider[]): PlaceSource[] =>
-  providers.flatMap(({ id, name, address }) => {
+  providers.flatMap(({ id, name, address, type }) => {
     const line = oneLine(address ?? "");
-    return line ? [{ id, name, address: line }] : [];
+    return line ? [{ id, name, address: line, unsorted: type === "place" }] : [];
   });
 
 /**
- * Whose addresses a provider gives, each on one line, by name. A practice,
- * pharmacy or lab gives its own; a clinician each of their places' that has
+ * Whose addresses a provider gives, each on one line, by name. A place gives
+ * its own; a clinician each of their places' that has
  * one, else their own; a private person (`sharesContactDetails`) and a removed
  * provider give none.
  */
@@ -67,7 +68,8 @@ export const placeSources = (
   provider: PlaceProvider,
   groupProviders: readonly PlaceProvider[],
 ): PlaceSource[] => {
-  if (provider.deletedAt || (provider.type && !sharesContactDetails(provider.type))) return [];
+  const { type } = provider;
+  if (provider.deletedAt || (type && !isPlaceType(type) && !sharesContactDetails(type))) return [];
   const offices =
     provider.type === "clinician"
       ? groupProviders.filter((p) => !p.deletedAt && !!p.id && !!provider.placeIds?.includes(p.id))
@@ -82,7 +84,12 @@ const onlySource = (provider: PlaceProvider, groupProviders: readonly PlaceProvi
   return source && !others.length ? source : null;
 };
 
-/** The text that fills an event's place when a provider is added: null when one is stored, or there's none or several to give. */
+/**
+ * The text that fills an event's place when a provider is added: null when one
+ * is stored, or there's none or several to give. A place whose kind isn't set
+ * is only ever offered: it may be someone's home, and an assistant reads an
+ * event's place.
+ */
 export const placeToFill = (
   storedPlace: string | null | undefined,
   provider: PlaceProvider,
@@ -90,7 +97,7 @@ export const placeToFill = (
 ) => {
   if (storedPlace?.trim()) return null;
   const source = onlySource(provider, groupProviders);
-  return source ? placeText(source.name, source.address) : null;
+  return source && !source.unsorted ? placeText(source.name, source.address) : null;
 };
 
 /**
@@ -116,8 +123,7 @@ export const shownPlace = (
 };
 
 /**
- * The places to offer, in order: the linked providers', the group's practices,
- * pharmacies and labs, the patient's home, members' shared addresses. An
+ * The places to offer, in order: the linked providers', the group's places, the patient's home, members' shared addresses. An
  * address shows once, where it first comes; `typed` narrows by name or address.
  */
 export const placeSuggestions = ({
@@ -133,9 +139,7 @@ export const placeSuggestions = ({
   members?: readonly PlaceMember[];
   typed?: string;
 }): PlaceSuggestion[] => {
-  const offices = groupProviders.filter(
-    (p) => !p.deletedAt && (PLACE_TYPES as readonly (string | null | undefined)[]).includes(p.type),
-  );
+  const offices = groupProviders.filter((p) => !p.deletedAt && !!p.type && isPlaceType(p.type));
   const candidates = [
     ...[...linked, ...offices].flatMap((provider) =>
       placeSources(provider, groupProviders).map((source) => ({

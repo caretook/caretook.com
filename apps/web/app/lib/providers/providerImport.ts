@@ -12,8 +12,8 @@ import { fold } from "./providerDirectory";
 // not a share. Pure and client-safe; `importProviders` (providers.sync.ts)
 // writes what it plans, and web:unit tests it.
 //
-// - Copied: type, name, specialty, phones, email, address, website and
-//   status. `isPrimary` is off (the other group's primary isn't this one's).
+// - Copied: type, name, specialty, phones, email, address, website,
+//   hours and status. `isPrimary` is off (the other group's primary isn't this one's).
 //   Provider notes, links and todos stay behind.
 // - Already here: a live provider in the target with the same type and name
 //   (folded: case, accents and spacing ignored). Skipped.
@@ -33,6 +33,7 @@ export type ImportSource = {
   email: string | null;
   address: string | null;
   website: string | null;
+  hours: string | null;
   status: ProviderStatus;
   isPrimary: boolean;
   deletedAt: string | null;
@@ -75,6 +76,7 @@ const contentOf = (p: ImportSource): ProviderContentInput => ({
   email: p.email,
   address: p.address,
   website: p.website,
+  hours: p.hours,
   status: p.status,
   isPrimary: false,
 });

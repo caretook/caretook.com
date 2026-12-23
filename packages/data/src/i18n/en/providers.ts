@@ -29,6 +29,7 @@ export const providers = defineNamespace("providers", {
       friend: "No friends match “{{text}}”.",
       neighbor: "No neighbors match “{{text}}”.",
       person: "No one without a kind matches “{{text}}”.",
+      place: "No places without a kind match “{{text}}”.",
     },
     // Nothing of the chosen type, or with the chosen tag.
     none: {
@@ -43,6 +44,7 @@ export const providers = defineNamespace("providers", {
       friend: "No friends.",
       neighbor: "No neighbors.",
       person: "No one without a kind.",
+      place: "No places without a kind.",
     },
   },
   sheets: {
@@ -165,6 +167,7 @@ export const providers = defineNamespace("providers", {
     friend: {},
     neighbor: {},
     person: {},
+    place: {},
   },
   // What the provider does for a medication.
   medications: {

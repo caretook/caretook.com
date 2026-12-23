@@ -12,15 +12,18 @@ const P = "7d1c2b3a-0000-4000-8000-000000000001";
 const live = { id: P, groupId: G, deletedAt: null };
 
 describe("newProviderGuard", () => {
-  it("opens the add sheet for a writer, as a clinician unless `type` says otherwise", () => {
+  it("opens the add sheet for a writer, on the tab's side, its kind not set unless `type` says otherwise", () => {
     expect(newProviderGuard({ groupId: G, search: "", canWrite: true })).toEqual({
-      sheet: { type: "clinician" },
+      sheet: { type: "person" },
+    });
+    expect(newProviderGuard({ groupId: G, search: "?tab=places&q=x", canWrite: true })).toEqual({
+      sheet: { type: "place" },
     });
     expect(newProviderGuard({ groupId: G, search: "?q=x&type=pharmacy", canWrite: true })).toEqual({
       sheet: { type: "pharmacy" },
     });
     expect(newProviderGuard({ groupId: G, search: "?type=bogus", canWrite: true })).toEqual({
-      sheet: { type: "clinician" },
+      sheet: { type: "person" },
     });
   });
 

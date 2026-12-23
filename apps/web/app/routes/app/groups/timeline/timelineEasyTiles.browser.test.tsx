@@ -203,7 +203,7 @@ const pick = async (value: string) => {
   await userEvent.click(await found(() => medicineRadios().find((r) => r.value === value)), { force: true });
   await expect.poll(picked).toEqual([value]);
 };
-const more = () => found(() => document.querySelector<HTMLElement>("[data-dose-more]"));
+const more = () => found(() => document.querySelector<HTMLElement>("[data-more-fields]"));
 
 describe("each tile's sheet saves an entry, offline", () => {
   describe.each(["light", "dark"] as const)("the face scale in %s", (theme) => {

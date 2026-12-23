@@ -26,7 +26,7 @@ import { audits, enumCheck, id, timestamps } from "../core/columns";
 // on the device, and soft deletes (`deleted_at`) so a removal reaches every
 // device and entries linked to it can still show its name, greyed.
 
-/** `person` is someone saved by name alone: their kind isn't set yet. */
+/** `person` is someone, and `place` somewhere, saved by name alone: the kind isn't set yet. */
 export const PROVIDER_TYPES = [
   "clinician",
   "practice",
@@ -38,11 +38,17 @@ export const PROVIDER_TYPES = [
   "friend",
   "neighbor",
   "person",
+  "place",
 ] as const;
 export type ProviderType = (typeof PROVIDER_TYPES)[number];
 
 /** The types that are places; every other one is a person. */
-export const PLACE_TYPES = ["practice", "pharmacy", "lab"] as const satisfies readonly ProviderType[];
+export const PLACE_TYPES = [
+  "practice",
+  "pharmacy",
+  "lab",
+  "place",
+] as const satisfies readonly ProviderType[];
 
 /** Whether a provider of this type is a place, which people can be at. */
 export const isPlaceType = (type: string) => (PLACE_TYPES as readonly string[]).includes(type);
@@ -51,7 +57,7 @@ export const isPlaceType = (type: string) => (PLACE_TYPES as readonly string[]).
 export const isPersonType = (type: string) =>
   (PROVIDER_TYPES as readonly string[]).includes(type) && !isPlaceType(type);
 
-/** Whether a provider of this type can say where they work: a person, or a lab (at a practice or a pharmacy). */
+/** Whether a provider of this type can say where they work: a person, or a lab (at any place but a lab). */
 export const canHavePlaces = (type: string) => isPersonType(type) || type === "lab";
 
 /**
@@ -76,7 +82,7 @@ const BUSINESS_TYPES: readonly string[] = [
  * Whether a provider's phones, address and website may reach a connected
  * assistant or fill an event's place: a clinician's, practice's, pharmacy's or
  * lab's are a business directory's; anyone else (an aide, a neighbor, an
- * "other" contact) can be a private person. A list, so a new type isn't let in.
+ * "other" contact) can be a private person, and a place whose kind isn't set can be someone's home. A list, so a new type isn't let in.
  */
 export const sharesContactDetails = (type: ProviderType) => BUSINESS_TYPES.includes(type);
 
@@ -95,7 +101,7 @@ const TREATING_TYPES: readonly string[] = [
 
 /**
  * Whether a provider of this type may be set as diagnosing or managing a condition: a lab only runs
- * tests, and a relative, a friend, a neighbor or someone whose kind isn't set doesn't treat.
+ * tests, and a relative, a friend, a neighbor, or a person or place whose kind isn't set doesn't treat.
  */
 export const canTreatConditions = (type: string) => TREATING_TYPES.includes(type);
 
@@ -143,6 +149,8 @@ export const providerSchema = pgTable(
     // Multi-line.
     address: text("address"),
     website: text("website"),
+    // When a place is open, in its own words, on one line. Places only.
+    hours: text("hours"),
     status: text("status", { enum: PROVIDER_STATUSES }).notNull().default("current"),
     // Pinned on top of the list. Any number may be. (`primary` is an SQL keyword.)
     isPrimary: boolean("is_primary").notNull().default(false),
@@ -187,6 +195,7 @@ export const PROVIDER_LIMITS = {
   email: 254,
   address: 500,
   website: 500,
+  hours: 200,
 } as const;
 
 /** Optional text: trimmed, and empty means none (null). */
@@ -242,6 +251,9 @@ const website = optionalText(PROVIDER_LIMITS.website).refine((v) => v === null |
   error: "Enter a web address, like clinic.example",
 });
 
+/** One line, whatever was pasted. */
+const hours = optionalText(PROVIDER_LIMITS.hours).transform((v) => v?.replace(/\s+/g, " ") ?? null);
+
 /** Every content field, as stored. */
 const providerFields = {
   type: z.enum(PROVIDER_TYPES),
@@ -251,25 +263,30 @@ const providerFields = {
   email,
   address: optionalText(PROVIDER_LIMITS.address),
   website,
+  hours,
   status: z.enum(PROVIDER_STATUSES).default("current"),
   isPrimary: z.boolean().default(false),
 };
 
+/** Only a place has hours. */
+const hoursFit = (v: { type: ProviderType; hours: string | null }) => v.hours === null || isPlaceType(v.type);
+const HOURS_ISSUE = { path: ["hours"], error: "Only a place has hours" };
+
 /** A provider's content. Used on create, and on update against the merged row. */
-export const providerContentZSchema = z.object(providerFields);
+export const providerContentZSchema = z.object(providerFields).refine(hoursFit, HOURS_ISSUE);
 export type ProviderContent = z.output<typeof providerContentZSchema>;
 export type ProviderContentInput = z.input<typeof providerContentZSchema>;
 
 /** Create input. `id` may come from an offline device. */
-export const providerCreateZSchema = z.object({
-  id: z.uuid().optional(),
-  groupId: z.uuid(),
-  ...providerFields,
-});
+export const providerCreateZSchema = z
+  .object({ id: z.uuid().optional(), groupId: z.uuid(), ...providerFields })
+  .refine(hoursFit, HOURS_ISSUE);
 export type ProviderCreateInput = z.input<typeof providerCreateZSchema>;
 
 /** Upsert input (PowerSync's upload queue): a create whose `id` is required. */
-export const providerUpsertZSchema = z.object({ id: z.uuid(), groupId: z.uuid(), ...providerFields });
+export const providerUpsertZSchema = z
+  .object({ id: z.uuid(), groupId: z.uuid(), ...providerFields })
+  .refine(hoursFit, HOURS_ISSUE);
 export type ProviderUpsertInput = z.input<typeof providerUpsertZSchema>;
 
 /** Update input: any content field. The group never changes. */
@@ -281,6 +298,7 @@ export const providerUpdateZSchema = z.strictObject({
   email: z.string().nullish(),
   address: z.string().nullish(),
   website: z.string().nullish(),
+  hours: z.string().nullish(),
   status: providerFields.status.unwrap().optional(),
   isPrimary: z.boolean().optional(),
 });

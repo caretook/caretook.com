@@ -234,6 +234,7 @@ export const providers = sqliteTable(
     email: text("email"),
     address: text("address"),
     website: text("website"),
+    hours: text("hours"),
     status: text("status"),
     isPrimary: integer("is_primary"),
     deletedAt: text("deleted_at"),

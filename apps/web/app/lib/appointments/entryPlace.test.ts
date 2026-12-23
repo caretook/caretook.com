@@ -61,6 +61,7 @@ const hospital: PlaceProvider = {
   address: "40 Birch Way",
 };
 const twoOffices = { ...doctor, placeIds: ["practice", "hospital"] };
+const unsorted: PlaceProvider = { id: "unsorted", type: "place", name: "Ana's", address: "7 Ash Ct" };
 const removed = "2026-11-01T00:00:00Z";
 const group = [practice, drugstore, doctor, aide];
 const wider = [...group, hospital];
@@ -96,6 +97,14 @@ describe("placeToFill", () => {
   it("never replaces a set place, and has nothing for a provider without one", () => {
     expect(placeToFill("Lab, 2nd floor", practice, group)).toBeNull();
     expect(placeToFill(null, aide, group)).toBeNull();
+  });
+
+  it("never fills with a place whose kind isn't set, but offers it", () => {
+    const all = [...group, unsorted];
+    expect(placeToFill(null, unsorted, all)).toBeNull();
+    expect(placeToFill(null, { ...doctor, placeIds: ["unsorted"] }, all)).toBeNull();
+    const offered = placeSuggestions({ linked: [], groupProviders: all, typed: "ash" });
+    expect(offered.map((s) => s.text)).toEqual(["Ana's, 7 Ash Ct"]);
   });
 
   it("fills nothing for a clinician at two offices, and the other when only one has an address", () => {

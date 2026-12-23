@@ -63,6 +63,7 @@ export const SCRUB_SPECS = {
       email: "null",
       address: "null",
       website: "null",
+      hours: "null",
       phones: "emptyList",
       type: "keep",
       status: "keep",

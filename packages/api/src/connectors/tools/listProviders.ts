@@ -27,7 +27,7 @@ const input = z.object({
 export const listProviders = defineTool({
   name: "list_providers",
   title: "List providers",
-  description: `The care group's providers: clinicians (with specialty and the places they work at), practices, pharmacies, labs (a lab that does tests), people who help (aide, relative, friend, neighbor, or person when their kind isn't set) and other contacts, the primary ones first. Clinicians', practices', pharmacies' and labs' phone numbers and addresses are included; everyone else shows name and role only. Each has its tags. Current by default. At most ${LIST_PAGE_MAX} a page; pass nextCursor back for more.`,
+  description: `The care group's providers: clinicians (with specialty and the places they work at), practices, pharmacies, labs (a lab that does tests), people who help (aide, relative, friend, neighbor, or person when their kind isn't set), places whose kind isn't set (place) and other contacts, the primary ones first. Clinicians', practices', pharmacies' and labs' phone numbers and addresses are included; everyone else shows name and role only. Each has its tags. Current by default. At most ${LIST_PAGE_MAX} a page; pass nextCursor back for more.`,
   scope: "read",
   input,
   annotations: READ_ANNOTATIONS,

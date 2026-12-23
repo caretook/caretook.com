@@ -13,6 +13,7 @@ const source = (overrides: Partial<ImportSource> & Pick<ImportSource, "id" | "na
   email: null,
   address: null,
   website: null,
+  hours: null,
   status: "current",
   isPrimary: false,
   deletedAt: null,
@@ -24,6 +25,7 @@ const HARBOR = source({
   type: "practice",
   name: "Harbor Clinic",
   phones: [{ label: "Front desk", number: "(555) 010-1100" }],
+  hours: "Mon to Fri, 8 to 5",
   isPrimary: true,
 });
 const OKAFOR = source({
@@ -81,6 +83,7 @@ describe("planImport", () => {
           email: "n.okafor@harbor.example",
           address: "9 Harbor Rd\nSpringfield, CA 90000",
           website: "harbor.example",
+          hours: null,
           status: "past",
           isPrimary: false,
         },

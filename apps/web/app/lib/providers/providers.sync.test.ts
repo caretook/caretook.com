@@ -22,6 +22,7 @@ const row = (overrides: Partial<ProviderRow> = {}): ProviderRow => ({
   email: null,
   address: null,
   website: null,
+  hours: null,
   status: "current",
   is_primary: 1,
   deleted_at: null,

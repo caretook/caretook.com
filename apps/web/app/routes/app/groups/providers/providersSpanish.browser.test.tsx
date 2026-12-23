@@ -1,12 +1,19 @@
-import { PROVIDER_TYPES } from "@caretook/data/schema";
 import { expect, test } from "vitest";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../../../test/device";
 import { found } from "../../../../../test/found";
 import { fx } from "../../../../../test/fixtures";
 import { applyLanguage } from "~/lib/i18n/language";
 import { placeHasPeopleRefusal } from "~/lib/providers/providers.sync";
-import { FORM, formButton, PROVIDER_ROUTES, PROVIDERS_URL, providerUrl, SEARCH } from "./providerWorld";
+import {
+  field,
+  FORM,
+  formButton,
+  PROVIDER_ROUTES,
+  PROVIDERS_URL,
+  providerUrl,
+  SEARCH,
+} from "./providerWorld";
 
 // The provider screens in Spanish: the empty states and hints (the directory's
 // follow a live switch), the search box's placeholder, and a delete
@@ -68,13 +75,15 @@ test("a provider's page: its hints, and nothing linked yet", async () => {
   expect(MAIN()).toContain("Profesional clínico");
 });
 
-test("the form's types are two columns on a phone, with no word cut off", async () => {
-  await open(`${PROVIDERS_URL}/new`, 390);
-  const form = await found(() => FORM());
-  const boxes = [...form.querySelectorAll<HTMLElement>('label:has(input[name="type"])')];
-  expect(boxes).toHaveLength(PROVIDER_TYPES.length);
-  expect(new Set(boxes.map((b) => Math.round(b.getBoundingClientRect().left))).size).toBe(2);
-  for (const box of boxes) expect(box.scrollWidth).toBeLessThanOrEqual(box.clientWidth);
+test("the add form: each side's kinds, in Spanish, the one not set first", async () => {
+  await open(`${PROVIDERS_URL}/new?type=place`, 390);
+  await found(() => FORM());
+  await userEvent.click(page.getByRole("button", { name: "Más detalles" }));
+  const kinds = () => [...(field<HTMLSelectElement>("type")?.options ?? [])].map((o) => o.text);
+  await expect.poll(kinds).toEqual(["Sin definir", "Consultorio", "Farmacia", "Laboratorio"]);
+  await userEvent.click(page.getByRole("radio", { name: "Persona", exact: true }));
+  await expect.poll(kinds).toContain("Auxiliar");
+  expect(kinds()).not.toContain("Farmacia");
 });
 
 test("a practice still in use: Delete is refused in the sheet, in Spanish", async () => {
