@@ -23,7 +23,7 @@ export const content = {
   meta: {
     title: "Features: care notes, medications, appointments",
     description:
-      "What's in Caretook, the free shared care journal: a timeline, logging in seconds, an easy mode, a printable care booklet, notes written together, medications, todos, providers and sharing.",
+      "What's in Caretook, the free shared care journal: a timeline, logging in seconds, an easy mode, a printable care booklet, notes written together, medications, todos, contacts and sharing.",
   } satisfies PageMeta,
 
   intro: {
@@ -199,14 +199,14 @@ export const content = {
         },
         {
           id: "providers",
-          label: "Providers",
-          heading: "Providers and contacts",
+          label: "Contacts",
+          heading: "Everyone who helps, in one list",
           paragraphs: [
             "Don’t dig through the family chat for the cardiologist’s number. Call from here, then check when you were last there and what was said.",
           ],
           image: {
             name: "providers",
-            alt: "Grandma Edie's provider directory: her pharmacy, doctors, family medicine practice, home health aide and hospital, each with a call button.",
+            alt: "Grandma Edie's contacts: her pharmacy, doctors, family medicine practice, home health aide and hospital, each with a call button.",
           },
         },
       ],

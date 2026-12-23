@@ -12,7 +12,7 @@ const PROMISED = new Map([
       "care-group",
       "member",
       "role",
-      "provider",
+      "contact",
       "timeline",
       "entry",
       "note",

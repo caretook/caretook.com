@@ -38,7 +38,7 @@ export const SCREENSHOTS = {
   todos: { label: "The todo list" },
   planner: { label: "The planner" },
   calendars: { label: "Calendar and reminder settings" },
-  providers: { label: "The provider directory" },
+  providers: { label: "The contacts list" },
   "care-periods": { label: "Where care has happened" },
   profile: { label: "The care recipient's profile" },
   booklet: { label: "The printable care booklet's pages", frame: "desktop" },

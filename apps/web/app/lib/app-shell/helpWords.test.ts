@@ -206,7 +206,7 @@ const QUOTED: Record<string, readonly string[]> = {
     ),
     ...keys("events", "cancelled"),
   ],
-  "how/providers-medications-events.mdx": [
+  "how/contacts-medications-events.mdx": [
     ...keys(
       "labels",
       "providerType.clinician",
@@ -219,6 +219,8 @@ const QUOTED: Record<string, readonly string[]> = {
     ),
     ...keys("medications", "providers.prescriber.title", "providers.pharmacy.title"),
     ...keys("planner", "row.call", "row.directions"),
+    ...keys("entryMembers", "sections.seeing", "sections.about"),
+    ...keys("entrySections", "place.title"),
     ...keys("frame", "sections.providers"),
     ...keys(
       "providers",
@@ -256,7 +258,7 @@ const QUOTED: Record<string, readonly string[]> = {
   "everyday/appointment.mdx": [
     ...keys("frame", "sections.planner", "sections.providers", "sections.medications"),
     ...keys("planner", "add.label", "add.event", "row.call", "row.directions", "tabs.todos"),
-    ...keys("entryMembers", "roles.driver"),
+    ...keys("entryMembers", "roles.driver", "sections.seeing"),
     ...keys("entries", "menu.remind", "menu.prepare", "menu.print", "menu.reschedule", "menu.cancel"),
     ...keys("providers", "visits.prepare"),
     ...keys("visitPrepSheet", "startFrom", "insert"),

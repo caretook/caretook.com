@@ -313,8 +313,13 @@ test("offline with an empty HTTP cache: the app still opens from the worker's ca
     await test.step("offline: another /app screen opens from local data", async () => {
       await page.goto(providers);
       await expect(page.locator("header").first()).toBeVisible({ timeout: 30_000 });
-      await expect(page.locator("main h1")).toContainText("Providers", { timeout: 30_000 });
+      await expect(page.locator("main h1")).toContainText("Contacts", { timeout: 30_000 });
       await expect(page.locator("main a[href*='/contacts/']").first()).toBeVisible({ timeout: 30_000 });
+    });
+    await test.step("offline: the list's old address opens it at the new one", async () => {
+      await page.goto(timeline.replace(/\/timeline$/, "/providers?tab=places"));
+      await expect(page.locator("main h1")).toContainText("Contacts", { timeout: 30_000 });
+      await expect(page).toHaveURL(`${providers}?tab=places`);
     });
     // B-788: a page outside /app isn't cached; offline it gets the worker's
     // offline page, with a way back into the app, not the browser's own.

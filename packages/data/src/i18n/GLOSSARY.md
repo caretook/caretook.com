@@ -14,7 +14,8 @@ Read this before writing Spanish. Append terms; never redefine one.
 | todo                             | tarea                                                     |
 | medication · dose · pass         | medicamento · dosis · ronda (the doses given at one time) |
 | care period                      | período de cuidado                                        |
-| provider                         | profesional de salud                                      |
+| contact (code: `provider`)       | contacto                                                  |
+| Seeing · Going to · About        | Con quién · Adónde · Sobre                                |
 | tag · booklet                    | etiqueta · libreta de cuidado                             |
 | settings · account               | configuración · cuenta                                    |
 | sign in · sign out               | iniciar sesión · cerrar sesión                            |

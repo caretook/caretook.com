@@ -79,13 +79,13 @@ export const homeContentEs = {
       },
       {
         id: "providers",
-        label: "Profesionales",
+        label: "Contactos",
         body: [
           "Médicos, farmacias y ayudantes en una sola lista, con un botón para llamar, cómo llegar y tus notas.",
         ],
         image: {
           name: "providers",
-          alt: "El directorio de profesionales de salud de Grandma Edie: su farmacia, médicos, consultorio de medicina familiar, auxiliar de salud en casa y hospital, cada uno con un botón para llamar.",
+          alt: "Los contactos de Grandma Edie: su farmacia, médicos, consultorio de medicina familiar, auxiliar de salud en casa y hospital, cada uno con un botón para llamar.",
         },
       },
     ],
