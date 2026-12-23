@@ -118,6 +118,7 @@ describe("the page", () => {
     ].map((a) => a.getAttribute("aria-label"));
     expect(calls[0]).toBe("Call Westside Family Medicine, front desk");
     // Their fax only shows.
+    expect(document.querySelector("main [data-detail=phone]")?.textContent).toContain("(555) 010-2201");
     expect(calls[1]).toContain("nurse line");
     await expect.poll(() => NOTES()?.getAttribute("contenteditable")).toBe("true");
     expect(

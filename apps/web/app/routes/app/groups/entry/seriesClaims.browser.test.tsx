@@ -382,6 +382,23 @@ test("stopping a saved person with no role says they stay where they have a role
   await expect.element(toastOf(fill(words.text.noRole.stoppedAll, { name }))).toBeVisible();
 });
 
+test("a role on a visit edited alone counts when stopping a saved person with no role", async () => {
+  const DEE = fx.provider({ name: "Dee Marsh", type: "neighbor" });
+  await open(
+    [
+      DEE,
+      seriesRole(DIALYSIS.id, "going", { contactId: DEE.id }),
+      entryMember(VISIT.id, "going", { contactId: DEE.id }),
+      entryMember(DETACHED.id, "driver", { contactId: DEE.id }),
+    ],
+    VISITS.map((v) => entryNeed(v.id, "going")),
+    { seriesNeed: seriesRole(DIALYSIS.id, "going") },
+  );
+  const line = await found(() => document.querySelector<HTMLElement>("[data-every-visit-holder=going]"));
+  await userEvent.click(page.elementLocator(line).getByRole("button"));
+  await expect.element(toastOf(fill(words.text.noRole.stoppedButRoles, { name: "Dee Marsh" }))).toBeVisible();
+});
+
 test("stopping a saved person never says they're off every visit while one edited alone has them", async () => {
   const DEE = fx.provider({ name: "Dee Marsh", type: "neighbor" });
   const alone = entryMember(DETACHED.id, "driver", { contactId: DEE.id });
