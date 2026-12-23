@@ -1,4 +1,4 @@
-import type { ScanBox, ScanLine } from "./scanText";
+import type { CutEnds, ScanBox, ScanLine } from "./scanText";
 
 import { DIRECTIONS_WORDS } from "./directionsWords";
 import { isNumber, isUnit, scanTokens } from "./scanText";
@@ -9,7 +9,7 @@ import { isNumber, isUnit, scanTokens } from "./scanText";
 // row are joined where they overlap. Pure: the caller passes the time.
 
 /** A line a live reader sees now. */
-export type SeenLine = ScanLine & { id: string; box: ScanBox };
+export type SeenLine = ScanLine & CutEnds & { id: string; box: ScanBox };
 
 type Track = {
   /** Each text it has shown, and for how many milliseconds. */
@@ -20,6 +20,9 @@ type Track = {
   width: number;
   height: number;
   beside: Beside;
+  /** The first and last words it said while that end wasn't cut by the edge of view (`cutEnds`). */
+  starts: ReadonlySet<string>;
+  ends: ReadonlySet<string>;
 };
 
 /** The ids seen at the same moment as this one, each with what this one said then: two lines, not one seen twice. */
@@ -98,17 +101,31 @@ export function gatherLines(state: Gathered, lines: readonly SeenLine[], at: num
   for (const [id, track] of Object.entries(tracks))
     if (!ids.has(id) && !ownTexts(track.held).length) delete tracks[id];
   const drift = driftOf(tracks, lines) ?? state.drift;
-  for (const { id, text, box } of lines) {
+  for (const { id, text, box, cutLeft, cutRight } of lines) {
     const { x, y } = middle(box);
+    const said = spacedWords(text).map(fold);
     const place = { x, y: y - drift, width: box.width, height: box.height };
     const known = tracks[id];
     // A row seen in part, then whole, stands where it was whole.
     const grew = !known || Object.keys(known.held).every((said) => said.length < text.length);
-    const track: Track = { held: {}, beside: new Map(), ...place, ...known, ...(grew && place) };
+    const none: ReadonlySet<string> = new Set();
+    const track: Track = {
+      held: {},
+      beside: new Map(),
+      starts: none,
+      ends: none,
+      ...place,
+      ...known,
+      ...(grew && place),
+    };
+    const more = (seen: ReadonlySet<string>, word: string | undefined, cut: boolean | undefined) =>
+      cut || word === undefined || seen.has(word) ? seen : new Set([...seen, word]);
     const others = [...ids].filter((other) => other !== id && !track.beside.get(other)?.has(text));
     tracks[id] = {
       ...track,
       held: { ...track.held, [text]: track.held[text] ?? 0 },
+      starts: more(track.starts, said[0], cutLeft),
+      ends: more(track.ends, said.at(-1), cutRight),
       beside: others.length
         ? joinBeside(track.beside, new Map(others.map((other) => [other, new Set([text])])))
         : track.beside,
@@ -187,13 +204,20 @@ const isSlip = (a: string, b: string) => {
 
 /**
  * Whether `cut`, a word at the end of a piece, is `whole` cut by the edge of view, where a letter or two are read as
- * others: "TABLU" for "TABLET". Never another value: "MG" isn't a cut "MCG", nor "25" a cut "2.5".
+ * others: "TABLU" for "TABLET". Never another value: "MG" isn't a cut "MCG", nor "25" a cut "2.5", nor "2" a misread "12".
  */
 const isCutWord = (cut: string, whole: string, side: "left" | "right") => {
   if (cut === whole) return true;
   const digits = (word: string) => word.replace(/\P{N}/gu, "").length;
   if (digits(whole) && digits(cut) >= digits(whole)) return false;
   if (side === "left" ? whole.endsWith(cut) : whole.startsWith(cut)) return true;
+  // A number is cut, never misread: a "2" at the right end is no "12", whose cut shows its "1". (A word's cut
+  // letter may be read as a digit: "TAB3", or "3" for the "M" of "MORNING".)
+  if (digits(whole)) {
+    // Its cut digit read as a letter ("12/0O"): the digits before it are still its own.
+    const kept = side === "left" ? cut.replace(/^\p{L}{1,2}/u, "") : cut.replace(/\p{L}{1,2}$/u, "");
+    return digits(kept) > 0 && (side === "left" ? whole.endsWith(kept) : whole.startsWith(kept));
+  }
   const said = scanTokens(cut);
   if (
     cut.length > 1 &&
@@ -318,6 +342,8 @@ const joinRow = (a: string, b: string) =>
 type Line = {
   ids: string[];
   beside: Beside;
+  starts: ReadonlySet<string>;
+  ends: ReadonlySet<string>;
   text: string;
   held: number;
   x: number;
@@ -433,6 +459,8 @@ const mergeOnce = (lines: readonly Line[]): Line[] | null => {
         text,
         ids: [...other.ids, ...line.ids],
         beside: joinBeside(other.beside, line.beside),
+        starts: new Set([...other.starts, ...line.starts]),
+        ends: new Set([...other.ends, ...line.ends]),
         held: other.held + line.held,
       };
       joined = merged = true;
@@ -446,14 +474,29 @@ const mergeOnce = (lines: readonly Line[]): Line[] | null => {
 export function gatheredLines(state: Gathered): ScanLine[] {
   let lines: Line[] = [];
   for (const [id, track] of Object.entries(state.tracks)) {
-    const { x, y, width, height, beside } = track;
-    for (const said of ownTexts(track.held)) lines.push({ ids: [id], beside, ...said, x, y, width, height });
+    const { held, ...rest } = track;
+    for (const said of ownTexts(held)) lines.push({ ids: [id], ...rest, ...said });
   }
   for (let next = mergeOnce(lines); next; next = mergeOnce(lines)) lines = next;
+  // A piece the edge of view cut, beside its row seen whole: but for the word at its cut end, the row says it.
+  const ends = (line: Line) => {
+    const said = spacedWords(line.text);
+    return { said, left: line.starts.has(fold(said[0]!)), right: line.ends.has(fold(said.at(-1)!)) };
+  };
+  const isCutPieceOf = (piece: Line, row: Line) => {
+    const [mine, its] = [ends(piece), ends(row)];
+    if (!its.left || !its.right || (mine.left && mine.right)) return false;
+    if (!sameRow(piece, row) || seenTogether(piece, row)) return false;
+    const sure = mine.said.slice(mine.left ? 0 : 1, mine.right ? undefined : -1).join(" ");
+    return !fold(sure) || holds(row.text, sure);
+  };
+  lines = lines.filter((piece) => !lines.some((row) => row !== piece && isCutPieceOf(piece, row)));
   // Two texts of one row that were never in view at once: parts of it, or two readings, that didn't join.
   const parts = new Set(
     lines.filter((line) => lines.some((o) => o !== line && sameRow(o, line) && !seenTogether(o, line))),
   );
+  // A row never seen with an end of its own: the edge of view had cut it each time.
+  for (const line of lines) if (!ends(line).left || !ends(line).right) parts.add(line);
   // Rows top to bottom, and left to right within one.
   lines.sort((a, b) => a.y - b.y);
   const rows: Line[][] = [];
@@ -482,13 +525,15 @@ export function gatheredLines(state: Gathered): ScanLine[] {
  * Each printed row as a line of its own, an even part of its item's place: an item can hold a whole label, and
  * a turned bottle then changes its text to other rows.
  */
-export const rowsApart = <Placed extends ScanLine & { box: ScanBox }>(
+export const rowsApart = <Placed extends ScanLine & CutEnds & { box: ScanBox }>(
   line: Placed,
-): (ScanLine & { box: ScanBox })[] => {
+): (ScanLine & CutEnds & { box: ScanBox })[] => {
   const rows = line.text.split("\n");
   const height = line.box.height / rows.length;
+  const { cutLeft, cutRight } = line;
+  const cut = { ...(cutLeft && { cutLeft }), ...(cutRight && { cutRight }) };
   return rows.flatMap((text, i) =>
-    fold(text) ? [{ text, box: { ...line.box, y: line.box.y + i * height, height } }] : [],
+    fold(text) ? [{ text, box: { ...line.box, y: line.box.y + i * height, height }, ...cut }] : [],
   );
 };
 
@@ -512,7 +557,10 @@ const goesOnFrom = (before: string, text: string) => {
  * Lines from a reader that follows nothing from one moment to the next, each with
  * the id its line had a moment ago: the nearest one with like text, else a new id.
  */
-export function withIds(previous: Numbered, lines: readonly (ScanLine & { box: ScanBox })[]): Numbered {
+export function withIds(
+  previous: Numbered,
+  lines: readonly (ScanLine & CutEnds & { box: ScanBox })[],
+): Numbered {
   const pairs = lines.flatMap((line, i) =>
     previous.lines.flatMap((old) => {
       // Across, only what lies between them: a row's middle jumps as words come into view at its end.

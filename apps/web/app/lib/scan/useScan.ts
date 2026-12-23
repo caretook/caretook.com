@@ -2,6 +2,7 @@ import type { Reading, ScanLine, ScanTarget, ScanText } from "@caretook/data/dom
 import type { FileRefusal } from "~/lib/documents/documentFile";
 import type { CaptureFailure, StillText } from "~/lib/native/textCapture";
 
+import { cutParts } from "@caretook/data/domain";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { prepareFile } from "~/lib/documents/documentFile";
 import { readPdf, readPicture } from "~/lib/native/textCapture";
@@ -45,14 +46,14 @@ export function useScan<Key extends string, Draft>({
   const [lines, setLines] = useState<readonly ScanLine[]>([]);
   const [fileNote, setFileNote] = useState<FileNote | null>(null);
   const [stopped, setStopped] = useState<CaptureFailure | null>(null);
-  const live = useRef(liveReading<Key>());
+  const live = useRef(liveReading<Key>(target.knowsWord));
   const fileText = useRef<ScanText | null>(null);
   /** Rises when what is under way no longer counts. */
   const turn = useRef(0);
 
   const forget = () => {
     turn.current++;
-    live.current = liveReading<Key>();
+    live.current = liveReading<Key>(target.knowsWord);
     fileText.current = null;
     setReading(nothing);
     setLines([]);
@@ -109,7 +110,10 @@ export function useScan<Key extends string, Draft>({
         const still = await (pdf ? readPdf : readPicture)(
           new Blob([prepared.bytes], { type: prepared.mime }),
         );
-        return "text" in still ? still : { kind: "unreadable" };
+        if (!("text" in still)) return { kind: "unreadable" };
+        // A photo of a bottle shows a side of its label: rows cut there are parts. A PDF's page is whole.
+        const lines = pdf ? still.text.lines : cutParts(still.text.lines, target.knowsWord);
+        return { text: { ...still.text, lines } };
       },
       () => ({ kind: "unreadable" }),
     );

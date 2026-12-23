@@ -1,4 +1,4 @@
-import type { ScanText } from "./scanText";
+import type { KnowsWord, ScanText } from "./scanText";
 
 /** One thing a target looks for. */
 export type ScanField<Key extends string = string> = {
@@ -34,5 +34,7 @@ export type ScanTarget<Key extends string = string, Draft = unknown> = {
   fields: readonly ScanField<Key>[];
   rows: "one" | "many";
   read(text: ScanText): Reading<Key>;
+  /** Whether rows of this print start, or end, with the word whole: where they do, the edge of view cut nothing (`cutEnds`). */
+  knowsWord?: KnowsWord;
   toDraft(reading: Reading<Key>): Draft;
 };

@@ -15,6 +15,7 @@ import {
   asPharmacy,
   asRxNumber,
   asStrength,
+  knowsLabelWord,
   printedDay,
   readLabel,
   saysForm,
@@ -132,6 +133,7 @@ export function medicationTarget({
   return {
     fields: fieldsFor(matchName, today),
     rows: "one",
+    knowsWord: (word, at) => knowsLabelWord(word, at, matchName),
     read({ lines, barcodes }: ScanText): Reading<ScannedField> {
       const values: Reading<ScannedField>["values"] = {};
       const unsure = new Set<ScannedField>();

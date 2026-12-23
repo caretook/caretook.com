@@ -176,6 +176,71 @@ describe("medicationTarget's rules", () => {
     expect(unsure).toContain("strength");
   });
 
+  it("leaves a strength unsure when another part of its row says a number it lacks, a cut one aside", () => {
+    const strength = (...texts: string[]) => {
+      const { values, unsure } = target().read({
+        lines: texts.map((text) => ({
+          text,
+          box: { x: 0, y: 0, width: 200, height: 20 },
+          part: true as const,
+        })),
+        barcodes: [],
+      });
+      return values.strength ?? (unsure.includes("strength") ? "unsure" : undefined);
+    };
+    expect(strength("LISINOPRIL 2.5", "LISINOPRIL 25 MG TABLET")).toBe("unsure");
+    expect(strength("LISINOPRIL 20 M", "LISINOPRIL 25 MG TABLET")).toBe("unsure");
+    expect(strength("LISINOPRIL 25 MG TABLET", "15 TABLET")).toBe("unsure");
+    // The edge cut it: no other number.
+    expect(strength("LISINOPRIL 2", "LISINOPRIL 25 MG TABLET")).toBe("25 mg");
+    expect(strength("LISINOPRIL 25 MG TABLET", "5 TABLET")).toBe("25 mg");
+    expect(strength("LISINOPRIL 25 MG TABLET", "5 MG TABLET")).toBe("unsure");
+  });
+
+  it("reads no count or number that ends or starts a part of a row: the edge may have cut it", () => {
+    const part = (text: string, y: number) => ({
+      text,
+      box: { x: 0, y, width: 200, height: 20 },
+      part: true as const,
+    });
+    const from = (...lines: ScanLine[]) => target().read({ lines, barcodes: [] });
+    for (const cut of [
+      from(part("QTY: 3", 0), part("TABLETS REFILLS: 1", 0), part("Rx# 61044", 40)),
+      from(part("2 REFILLS LEFT", 0)),
+    ]) {
+      expect(cut.values).toEqual({});
+      expect(cut.unsure).toEqual([]);
+    }
+    // One number cut leaves the other no more the only one.
+    const two = from(part("RX# 44209", 0), { text: "RX# 8812064", box: part("", 40).box });
+    expect(two.values.rxNumber).toBeUndefined();
+    // Inside a part it is whole.
+    const whole = from(
+      part("QTY: 30 TABLETS REF", 0),
+      part("Rx# 6104427 SAMPLEW", 40),
+      part("ILLS: 2 BEFORE", 80),
+    );
+    expect(whole.values).toMatchObject({ quantity: "30", rxNumber: "6104427" });
+  });
+
+  it("reads no name from a part by itself: the edge of view may have cut what stood before it", () => {
+    const lines = [
+      { text: "TOPROL XL 25 MG", box: { x: 0, y: 0, width: 200, height: 20 }, part: true as const },
+    ];
+    expect(target().read({ lines, barcodes: [] }).values.name).toBeUndefined();
+  });
+
+  it("knows the words a label's rows start and end with, never a number or a short piece of a word", () => {
+    const knows = target().knowsWord!;
+    const known = (at: "start" | "end", ...said: string[]) => said.map((word) => knows(word, at));
+    expect(known("start", "TAKE", "Rx", "LISINOPRIL", "Refills")).toEqual([true, true, true, true]);
+    expect(known("start", "ON", "ISINOPRIL", "30", "12/04/2026", "MG", "ARMACY")).toEqual(
+      Array(6).fill(false),
+    );
+    expect(known("end", "MOUTH", "TABLET", "MG", "12/04/2026", "SODIUM")).toEqual(Array(5).fill(true));
+    expect(known("end", "MOU", "TAB", "30", "12/04/20", "6104427")).toEqual(Array(5).fill(false));
+  });
+
   it("reads no directions that stop short: at a word that needs another, or at a number with more under it", () => {
     const directions = (...texts: string[]) => {
       const { values, unsure } = target().read({ lines: texts.map((text) => ({ text })), barcodes: [] });
@@ -204,6 +269,10 @@ describe("medicationTarget's rules", () => {
       expect(values[key]).toBeUndefined();
       expect(unsure).toContain(key);
     }
+  });
+
+  it("reads no prescriber or pharmacy with a word twice running: two parts joined a word too far", () => {
+    expect(read("Prescriber: DR. R. R. PLACEHOLDER", "ASPEN ASPEN PHARMACY").values).toEqual({});
   });
 
   it("leaves a name unsure when a word of it comes twice", () => {

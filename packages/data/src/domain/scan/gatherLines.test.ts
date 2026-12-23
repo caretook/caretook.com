@@ -192,6 +192,27 @@ describe("withIds", () => {
     expect(turned("NORCO 5-325", "325 MG")[0]).not.toContain("5325");
   });
 
+  it("never takes a number at a seam for another one, misread: only for one the edge cut", () => {
+    for (const [one, other] of [
+      ["QTY: 30 TABLETS REFILLS: 2", "ABLETS REFILLS: 12"],
+      ["TAKE 1 TABLET EVERY 4", "ET EVERY 12 HOURS"],
+      ["LISINOPRIL 20 MG TABLET", "5 MG TABLET"],
+      ["REFILLS: 12", "REFILLS: 2"],
+    ] as const)
+      for (const [first, second] of [
+        [900, 300],
+        [300, 900],
+      ] as const) {
+        const read = watch([[line("a", one, 0)], first], [[line("a", other, 0)], second]);
+        expect(read).toHaveLength(2);
+        expect(read).toEqual(expect.arrayContaining([one, other]));
+      }
+    // A 1 at the right end is a cut 12.
+    expect(
+      watch([[line("a", "TAKE 1 TABLET EVERY 1", 0)], 300], [[line("a", "ET EVERY 12 HOURS", 0)], 300]),
+    ).toEqual(["TAKE 1 TABLET EVERY 12 HOURS"]);
+  });
+
   it("puts a side with no words in common below, and lines up one that comes back by its words", () => {
     const front = [line("a", "TAKE 1 TABLET BY MOUTH", 0), line("b", "ONCE DAILY", 30)];
     const back = [line("c", "MAY CAUSE DIZZINESS", 14), line("d", "QTY: 30", 44)];
@@ -208,6 +229,49 @@ describe("withIds", () => {
   it("keeps two printed lines of which one holds the other's words, seen at once", () => {
     const both = [line("a", "LISINOPRIL-HCTZ 20 MG", 0), line("b", "LISINOPRIL", 60)];
     expect(watch([both, 3000])).toHaveLength(2);
+  });
+});
+
+describe("a row the edge of view cut", () => {
+  const after = (...moments: [lines: SeenLine[], ms: number][]) => {
+    let at = 0;
+    let state = NOTHING_GATHERED;
+    for (const [lines, ms] of moments) {
+      state = gatherLines(state, lines, at);
+      at += ms;
+    }
+    return gatheredLines(gatherLines(state, [], at)).map(({ text, part }) =>
+      part ? `${text} (part)` : text,
+    );
+  };
+  const cut = (seen: SeenLine, ...sides: ("cutLeft" | "cutRight")[]): SeenLine => ({
+    ...seen,
+    ...Object.fromEntries(sides.map((side) => [side, true])),
+  });
+
+  it("is a part until it is seen with ends of its own", () => {
+    const piece = cut(line("a", "TAKE 1 TAB", 0), "cutRight");
+    expect(after([[piece], 900])).toEqual(["TAKE 1 TAB (part)"]);
+    expect(after([[piece], 900], [[line("a", "TAKE 1 TABLET BY MOUTH", 0)], 900])).toEqual([
+      "TAKE 1 TABLET BY MOUTH",
+    ]);
+    // Its start was printed there, its end still isn't known.
+    expect(after([[cut(line("a", "QTY: 3", 0), "cutRight")], 900])).toEqual(["QTY: 3 (part)"]);
+    expect(after([[cut(line("a", "5 MG TABLET", 0), "cutLeft")], 900])).toEqual(["5 MG TABLET (part)"]);
+  });
+
+  it("is dropped beside its row seen whole, when the row says all but the word at its cut end", () => {
+    const whole = line("a", "DATE FILLED: 12/04/2026", 0);
+    // A row above, in view all the time, shows the picture didn't move.
+    const above = line("c", "QTY: 30", -40);
+    const then = (row: SeenLine, piece: string) =>
+      after([[above, row], 900], [[above, cut(line("b", piece, 0), "cutLeft")], 400]).slice(1);
+    for (const piece of ["L: 12/04/2026", "0 FILLED: 12/04/2026", "88"])
+      expect(then(whole, piece)).toEqual([whole.text]);
+    // What it says for sure is another date.
+    expect(then(whole, "L: 12/04/2028")).toHaveLength(2);
+    // A row not seen whole can't vouch for it.
+    expect(then(cut(whole, "cutRight"), "L: 12/04/2026")).toHaveLength(2);
   });
 });
 

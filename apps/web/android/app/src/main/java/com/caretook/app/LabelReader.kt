@@ -31,7 +31,7 @@ import kotlin.math.roundToInt
  * One printed line and where it is, in the picture's own points: its own width and height round its middle, and how
  * far it leans, in radians, clockwise. The page turns the label level.
  */
-class ReadLine(val text: String, val box: Rect, val tilt: Double)
+class ReadLine(val text: String, val box: Rect, val tilt: Double, val page: Int = 0)
 
 /** A line's place by its corners, clockwise from its top left: the box round a leaning one reaches its neighbors. */
 private fun placeOf(line: Text.Line): ReadLine? {
@@ -116,7 +116,7 @@ class LabelReader(private val context: Context) : Closeable {
                     } finally {
                         picture.recycle()
                     }
-                    read.lines.mapTo(lines) { ReadLine(it.text, Rect(it.box).apply { offset(0, top) }, it.tilt) }
+                    read.lines.mapTo(lines) { ReadLine(it.text, Rect(it.box).apply { offset(0, top) }, it.tilt, i) }
                     found += read.codes
                     top += height
                 }

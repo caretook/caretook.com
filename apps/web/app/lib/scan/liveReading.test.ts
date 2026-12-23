@@ -24,9 +24,9 @@ const readHeld = (seam: string) => {
   const lines = items.map(({ text, from, rows: tall }) => ({
     id: `i${from}`,
     text,
-    box: { x: 10, y: 20 * from, width: 300, height: 20 * tall },
+    box: { x: 10, y: 20 * from, width: 10 * text.length, height: 20 * tall },
   }));
-  const reading = liveReading();
+  const reading = liveReading(target.knowsWord);
   reading.see({ lines, barcodes: [] }, 0);
   for (let i = 1; i <= 10; i++) reading.read(target, i * READ_EVERY_MS);
   return reading.final();
@@ -57,13 +57,19 @@ describe("a bottle turned", () => {
   type Moment = { id: string; rows: string[]; from?: number }[];
   /** Each moment held for its milliseconds, then nothing in view, then Done. */
   const turn = (...moments: [Moment, number][]) => {
-    const reading = liveReading();
+    const reading = liveReading(target.knowsWord);
     let at = 0;
     const hold = (items: Moment, ms: number) => {
       const lines = items.map(({ id, rows: held, from = 0 }) => ({
         id,
         text: held.join("\n"),
-        box: { x: 10, y: 20 * from, width: 300, height: 20 * held.length },
+        // As wide as its words: rows that all ended at one place would be cut there.
+        box: {
+          x: 10,
+          y: 20 * from,
+          width: 10 * Math.max(...held.map((row) => row.length)),
+          height: 20 * held.length,
+        },
       }));
       reading.see({ lines, barcodes: [] }, at);
       for (const end = at + ms; at < end;) reading.read(target, (at += READ_EVERY_MS));
@@ -104,7 +110,7 @@ describe("a bottle turned", () => {
   });
 
   it("joins every row as it slides past sideways, some words in view at a time", () => {
-    const reading = liveReading();
+    const reading = liveReading(target.knowsWord);
     const wide = Math.max(...rows.map((row) => row.length));
     const seen = Math.round(wide * 0.6);
     let at = 0;
@@ -127,14 +133,53 @@ describe("a bottle turned", () => {
       if (!from) for (let i = 0; i < 5; i++) reading.read(target, (at += READ_EVERY_MS));
     }
     for (let i = 0; i < 5; i++) reading.read(target, (at += READ_EVERY_MS));
-    expect(reading.final()).toMatchObject({ values: LABEL.fields, unsure: [] });
+    const { values, unsure } = reading.final();
+    expect(values).toMatchObject(LABEL.fields);
+    // The name was shown as read while its row was still a part of one.
+    expect(unsure.filter((key) => key !== "nameRead")).toEqual([]);
+  });
+});
+
+describe("a label held still with a side of it out of view", () => {
+  /** Every row from its `from`th letter to its `to`th, as a bottle's side or the camera's frame cuts them. */
+  const held = (from: number, to: number) => {
+    const reading = liveReading(target.knowsWord);
+    const lines = LABEL.lines.flatMap(({ text }, i) => {
+      const seen = text.slice(from, to).trim();
+      const at = text.indexOf(seen, from);
+      return seen
+        ? [{ text: seen, box: { x: 10 * (at - from), y: 26 * i, width: 10 * seen.length, height: 20 } }]
+        : [];
+    });
+    reading.see({ lines, barcodes: [] }, 0);
+    for (let i = 1; i <= 15; i++) reading.read(target, i * READ_EVERY_MS);
+    return reading.final().values;
+  };
+
+  it("reads nothing from a row cut at the right, only the rows that end before the cut", () => {
+    // "TAKE 1 TABLET B", "ONCE DAILY IN T", "LISINOPRIL 10 M", "DATE FILLED: 12": none of them is a value.
+    expect(held(0, 15)).toEqual({
+      rxNumber: "6104427",
+      type: "prescription",
+      quantity: "30",
+      refillsLeft: "2",
+    });
+  });
+
+  it("reads nothing from a row cut at the left: a strength, a count or a date may have lost its start", () => {
+    // "0 MG TABLET", "0", "2/04/2026". The form's word is whole.
+    expect(held(12, 99)).toEqual({ form: "tablet" });
+  });
+
+  it("reads it all when all of it is in view", () => {
+    expect(held(0, 99)).toMatchObject(LABEL.fields);
   });
 });
 
 describe("a misread number", () => {
   /** The label's rows shown in turn, tilted by some degrees, each for its milliseconds; then Done. */
   const show = (...moments: [rows: string[], ms: number, degrees?: number][]) => {
-    const reading = liveReading();
+    const reading = liveReading(target.knowsWord);
     let at = 0;
     for (const [rows, ms, degrees = 0] of moments) {
       const tilt = (degrees * Math.PI) / 180;

@@ -7,7 +7,7 @@ import { DIRECTIONS_WORDS } from "./directionsWords";
 import { isRelease, isSaltOrSpelledRelease } from "./drugMatch";
 import { lettersApart } from "./gatherLines";
 import { isInText } from "./provenance";
-import { scanTokens } from "./scanText";
+import { isNumber, scanTokens } from "./scanText";
 
 // A pharmacy label's lines sorted into fields by plain rules, English and
 // Spanish. A field that can't be told is left out, and one said two ways is
@@ -94,6 +94,35 @@ const namesPeople = (word: string) =>
     const slips = known.length >= 9 ? 3 : known.length >= 7 ? 2 : 0;
     return word === known || (slips > 0 && lettersApart(word, known, slips) <= slips);
   });
+
+const ROW_WORDS = new Set(
+  (
+    "qty quantity qnty disp count rx prescription script refill refills date fill filled discard exp expires mfg " +
+    "mfr lot ndc dr dra caution warning generic substituted brand directions sig patient prescribed strength " +
+    "cantidad cant receta repeticiones resurtido resurtidos rellenos fecha medico paciente marca indicaciones"
+  ).split(" "),
+);
+/**
+ * Whether a label's rows start, or end, with the word, whole. A start: a field's word, a plain word of directions, a
+ * listed medicine. An end: those, a form, a unit, a salt or release, a date with its whole year (a cut one has two
+ * digits of it, or three). Never another number, which the edge of view cuts into another number, nor a word so
+ * short that a piece of another is one ("ON", "TAB").
+ */
+export const knowsLabelWord = (word: string, at: "start" | "end", matchName: LabelLists["matchName"]) => {
+  if (at === "end" && /^\d{1,2}[/-]\d{1,2}[/-]\d{4}$/.test(word)) return true;
+  const [said = "", ...more] = words(word);
+  if (more.length || /\d/.test(said)) return false;
+  if (said.length < 4)
+    return (at === "start" ? ["rx", "qty", "use", "may"] : ["md", "mg", "mcg", "ml", "you", "day"]).includes(
+      said,
+    );
+  const known =
+    ROW_WORDS.has(said) ||
+    DIRECTIONS_WORDS.has(said) ||
+    [...PRESCRIBER_WORDS, ...PHARMACY_WORDS].includes(said) ||
+    matchName(said) !== null;
+  return known || (at === "end" && (formOf(said) !== undefined || isSaltOrSpelledRelease(said)));
+};
 
 // ---------------------------------------------------------------------------
 // Strength and form
@@ -256,14 +285,16 @@ const explains = (ours: readonly string[], word: string) =>
       )));
 /** Whether another part of this line's row says a word it doesn't: more of the name, maybe before it. */
 const mayLackName = (line: ScanLine, lines: readonly ScanLine[]) =>
-  isTorn(line, lines) &&
-  (!strengthIn(line.text) ||
-    lines.some(
-      (other) =>
-        other !== line &&
-        inRow(other, line) &&
-        !words(other.text).every((word) => formOf(word) || explains(words(line.text), word)),
-    ));
+  // A part by itself was cut by the edge of view, maybe at its start: "TOPROL XL 25 MG" after "Generic for".
+  (!!line.part && !lines.some((other) => other !== line && onTop(other, line))) ||
+  (isTorn(line, lines) &&
+    (!strengthIn(line.text) ||
+      lines.some(
+        (other) =>
+          other !== line &&
+          inRow(other, line) &&
+          !words(other.text).every((word) => formOf(word) || explains(words(line.text), word)),
+      )));
 
 /** A word no directions are made of. */
 const isStrange = (word: string | undefined) =>
@@ -399,7 +430,8 @@ const refillsIn = (lines: readonly string[]) => {
     const count = (REFILLS_AFTER.exec(line) ?? REFILLS_BEFORE.exec(line))?.[1];
     return count && (/^\d/.test(count) ? String(Number(count)) : "0");
   });
-  return only([...said, ...beside(lines, REFILLS_ALONE)]);
+  const alone = beside(lines, REFILLS_ALONE);
+  return said.map((count, i) => count ?? alone[i]);
 };
 
 /** A printed US date as "YYYY-MM-DD"; null when it's no day, or its order can't be month first. */
@@ -443,6 +475,9 @@ const nameUpTo = (text: string) => {
     .trim();
 };
 
+/** A word twice running: two parts of a row joined a word too far ("DR. R. R. PLACEHOLDER"). */
+const saidTwice = (name: string) => words(name).some((word, i, all) => word === all[i + 1]);
+
 const prescriberIn = (lines: readonly string[]): Answer =>
   only(
     lines.map((line) => {
@@ -450,7 +485,7 @@ const prescriberIn = (lines: readonly string[]): Answer =>
       const name = nameUpTo(said ?? (CREDENTIAL.test(line) ? line : ""));
       // A label's word misread is no part of a name.
       const isName = words(name).length >= 2 && words(name).length <= 6 && !words(name).some(namesPeople);
-      return isName && !SENTENCE.test(line) ? name : undefined;
+      return isName && !SENTENCE.test(line) && !saidTwice(name) ? name : undefined;
     }),
   );
 
@@ -459,7 +494,8 @@ const pharmacyIn = (lines: readonly string[]): Answer =>
     lines.map((line) => {
       if (!PHARMACY.test(line) || SENTENCE.test(line)) return;
       const name = nameUpTo(line);
-      return PHARMACY.test(name) && words(name).length >= 2 && words(name).length <= 6 ? name : undefined;
+      const isName = PHARMACY.test(name) && words(name).length >= 2 && words(name).length <= 6;
+      return isName && !saidTwice(name) ? name : undefined;
     }),
   );
 
@@ -552,6 +588,28 @@ const nameFrom = (
     line = lines[next]!;
   }
   return { text, cut: cut || ENDS_OPEN.test(line), next };
+};
+
+/** Whether `value` is the number that starts or ends the line: where the edge of view cuts one. */
+const atAnEnd = (line: string, value: string) => {
+  const said = scanTokens(line);
+  const same = (word: string | undefined) => word !== undefined && Number(word) === Number(value);
+  return /^\d+$/.test(value) ? same(said[0]) || same(said.at(-1)) : [said[0], said.at(-1)].includes(value);
+};
+
+/**
+ * Whether a part of a strength's row says a number the strength's line lacks: "LISINOPRIL 2.5" beside "LISINOPRIL
+ * 25 MG". One the edge cut is no other number: a "2" that ends the part, a "5" that starts it.
+ */
+const saysOtherNumber = (part: string, line: string) => {
+  const [said, whole] = [scanTokens(part), scanTokens(line).filter(isNumber)];
+  return said.some((word, i) => {
+    if (!isNumber(word) || whole.includes(word)) return false;
+    const cut =
+      (i === said.length - 1 && whole.some((number) => number.startsWith(word))) ||
+      (i === 0 && whole.some((number) => number.endsWith(word)));
+    return !cut;
+  });
 };
 
 /** Every name on the label: known, or read but not told. */
@@ -655,12 +713,40 @@ export function readLabel(
     return answer.value && rest.some((line) => torn.has(line) && line.includes(answer.value!)) ? {} : answer;
   };
   // A strength that starts a torn part may have lost its first digits.
+  const stacked = new Set(
+    lines
+      .filter((line) => lines.some((other) => other !== line && onTop(other, line)))
+      .map((line) => line.text),
+  );
   const drugs = rest.flatMap((line) => {
     const read = strengthIn(line);
-    const strength = read && read !== "open" && read.at === 0 && torn.has(line) ? "open" : read;
+    // Two readings in one place can't be told; a part whose row may still come whole is only not yet read.
+    const lost = stacked.has(line) ? "open" : "cut";
+    const strength = read && read !== "open" && read.at === 0 && torn.has(line) ? lost : read;
     // "OMEPRAZOLE DR 20 MG" is no doctor's line.
     return strength && (isName(line) || !OTHER_LINE.test(line)) ? [{ line, strength }] : [];
   });
+  // Another part of a strength's row may say its number another way, with no unit to be read by.
+  const drugRows = lines.filter((line) => drugs.some((drug) => drug.line === line.text));
+  const otherNumber = lines.some(
+    (part) =>
+      isTorn(part, lines) &&
+      drugRows.some((row) => row !== part && inRow(row, part) && saysOtherNumber(part.text, row.text)),
+  );
+  /**
+   * The one count or number found. When one of them starts or ends a part of a row, nothing: the edge may have cut
+   * it, the rest may still come, and the others can't be the only ones.
+   */
+  const uncut = (found: readonly (string | undefined)[]): Answer => {
+    const cut = found.some((value, i) => {
+      if (!value) return false;
+      const from = scanTokens(rest[i]!).some((word) => Number(word) === Number(value) || word === value)
+        ? rest[i]!
+        : (rest[i + 1] ?? "");
+      return torn.has(from) && atAnEnd(from, value);
+    });
+    return cut ? {} : only(found);
+  };
   const names = namesIn(
     rest.filter((line) => line.trim()),
     { matchName, nearestNames },
@@ -676,9 +762,12 @@ export function readLabel(
   return {
     name,
     nameRead: only(asRead.filter((text) => /\p{L}{3}/u.test(text))),
-    strength: drugs.some(({ strength }) => strength === "open")
-      ? { unsure: true }
-      : only(drugs.map(({ strength }) => (strength === "open" ? undefined : strength.text))),
+    strength:
+      otherNumber || drugs.some(({ strength }) => strength === "open")
+        ? { unsure: true }
+        : drugs.some(({ strength }) => strength === "cut")
+          ? {}
+          : only(drugs.map(({ strength }) => (typeof strength === "string" ? undefined : strength.text))),
     form: forms.some(Boolean)
       ? only(forms)
       : {
@@ -687,9 +776,9 @@ export function readLabel(
             : formIn(directions.answer.value ?? ""),
         },
     directions: directions.answer,
-    quantity: only(beside(rest, QUANTITY)),
-    refillsLeft: refillsIn(rest),
-    rxNumber: only(beside(rest, RX).filter((value) => !value || !PHONE_ONLY.test(value))),
+    quantity: uncut(beside(rest, QUANTITY)),
+    refillsLeft: uncut(refillsIn(rest)),
+    rxNumber: uncut(beside(rest, RX).map((value) => (value && PHONE_ONLY.test(value) ? undefined : value))),
     lastFilledOn: unlessTorn((some) => fillDateIn(some, today)),
     prescriberName: unlessTorn(prescriberIn),
     pharmacyName: unlessTorn(pharmacyIn),
