@@ -35,17 +35,20 @@ export function summary(name, runs) {
 const cell = (s) =>
   s?.median !== undefined ? `${s.median} (${Math.round(s.min)}-${Math.round(s.max)})` : "none";
 
-/** How far past its median a run counts as a stall, ms: no busy moment, but something waited out (B-3261). */
+/**
+ * How far past its row's fastest run a run counts as a stall, ms: no busy moment, but something waited
+ * out (B-3261). Not past the median: once most runs stall, that is a stall too.
+ */
 const STALL = 500;
 
 /** The rows with stalled runs, as sentences: a median hides them. Printed, not failed: a busy machine can do it. */
 export const stalls = (rows) =>
   rows.flatMap(({ name, settled, settledRuns }) => {
-    const slow = settledRuns.filter((ms) => ms - settled.median > STALL);
+    const slow = settledRuns.filter((ms) => ms - settled.min > STALL);
     if (!slow.length) return [];
     const most = Math.round(Math.max(...slow));
     return [
-      `${name}: ${slow.length} of ${settledRuns.length} runs stalled, up to ${most} ms; the median is ${settled.median}`,
+      `${name}: ${slow.length} of ${settledRuns.length} runs stalled, up to ${most} ms; the fastest took ${Math.round(settled.min)}`,
     ];
   });
 
