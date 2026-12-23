@@ -382,6 +382,25 @@ test("stopping a saved person with no role says they stay where they have a role
   await expect.element(toastOf(fill(words.text.noRole.stoppedAll, { name }))).toBeVisible();
 });
 
+test("stopping a saved person never says they're off every visit while one edited alone has them", async () => {
+  const DEE = fx.provider({ name: "Dee Marsh", type: "neighbor" });
+  const alone = entryMember(DETACHED.id, "driver", { contactId: DEE.id });
+  const device = await open([
+    DEE,
+    seriesRole(DIALYSIS.id, "driver", { contactId: DEE.id }),
+    entryMember(NEXT.id, "driver", { contactId: DEE.id }),
+    alone,
+  ]);
+  const line = await found(() => document.querySelector<HTMLElement>("[data-every-visit-holder=driver]"));
+  await userEvent.click(page.elementLocator(line).getByRole("button"));
+  await expect
+    .element(toastOf(fill(putting.every.stopped, { name: "Dee Marsh", role: roles.driver })))
+    .toBeVisible();
+  expect(await device.query("SELECT entry_id FROM timeline_entry_member")).toEqual([
+    { entry_id: DETACHED.id },
+  ]);
+});
+
 test("a viewer sees who has every visit, with no button", async () => {
   await open([JUDYS_EVERY, judys(VISIT.id)], NEEDS, { role: "viewer" });
   const line = await found(() => document.querySelector("[data-every-visit-holder=driver]"));

@@ -200,11 +200,17 @@ export function PeopleSummary({
    * What stopping someone else says. A saved person's visits put on one at a
    * time go too (`releaseEveryVisit`), but not those they're on in another
    * role (`otherRoles`): only a sentence that names the role is true then.
+   * Nor a visit edited alone that they have it on (`stillOn`): then they only
+   * no longer have every visit, as a member.
    */
-  const stoppedText = (holder: StandingHolder, role: string | null, otherRoles: boolean) => {
+  const stoppedText = (
+    holder: StandingHolder,
+    role: string | null,
+    left: { otherRoles?: boolean; stillOn?: boolean },
+  ) => {
     const name = nameOfHolder(holder, nameOfMember);
-    if ("userId" in holder) return sayRole(t, "fill.every.stopped", role, { name });
-    return role === null && otherRoles
+    if ("userId" in holder || left.stillOn) return sayRole(t, "fill.every.stopped", role, { name });
+    return role === null && left.otherRoles
       ? t("noRole.stoppedButRoles", { name })
       : sayRole(t, "fill.every.stoppedAll", role, { name });
   };
@@ -231,7 +237,7 @@ export function PeopleSummary({
       const { putOnEveryVisit, releaseEveryVisit, undoEveryVisit } = await everyVisit();
       const db = getSync();
       const res = taking
-        ? await putOnEveryVisit(db, entryId, role, holder)
+        ? { otherRoles: false, stillOn: false, ...(await putOnEveryVisit(db, entryId, role, holder)) }
         : {
             ...(await releaseEveryVisit(db, entryId, role, holder)),
             taken: 0,
@@ -244,7 +250,7 @@ export function PeopleSummary({
         message: !taking
           ? isMine(holder)
             ? sayRole(t, "claim.every.stopped", roleWord(role))
-            : stoppedText(holder, roleWord(role), "otherRoles" in res && !!res.otherRoles)
+            : stoppedText(holder, roleWord(role), res)
           : !held.count
             ? t("claim.every.taken", { count })
             : name && !more.length

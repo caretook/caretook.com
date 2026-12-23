@@ -144,10 +144,11 @@ const NO_ROWS: Rows = { seriesRoles: [], needs: [] };
 
 /**
  * `ended`: the current members and saved people whose standing claim an unmark ended, other than this member (Undo takes none back).
- * `otherRoles`: whoever a stop took off a role is still on an upcoming visit in another.
+ * After a stop, on the series' upcoming visits, those edited alone too (a stop leaves them as they are):
+ * `otherRoles`: whoever it took off a role is still on one in another; `stillOn`: on one in that role.
  */
 export type EveryVisitResult =
-  | { ok: true; change: EveryVisitChange; ended?: string[]; otherRoles?: boolean }
+  | { ok: true; change: EveryVisitChange; ended?: string[]; otherRoles?: boolean; stillOn?: boolean }
   | Extract<ActionResult, { ok: false }>;
 
 /** Whether `role` can be needed on every visit: one of an event's built-in roles (the server's rule). */
@@ -204,14 +205,15 @@ const visitFor = async (db: SyncDb, visitId: string, role: EntryRole, writer = t
 
 /**
  * The visits of a series that take its roles as the server's fill decides it:
- * live, not cancelled, not detached, and not started (`isPastVisit`).
+ * live, not cancelled, not detached, and not started (`isPastVisit`). With
+ * `detached`, the ones edited alone instead, which don't take them.
  */
-const upcomingVisits = async (db: SyncDb, seriesId: string, now: Date) => {
+const upcomingVisits = async (db: SyncDb, seriesId: string, now: Date, detached = false) => {
   const rows = await readRows<EntryRow>(db, {
     sql: `SELECT * FROM timeline_entry WHERE series_id = ? AND kind = 'event' AND deleted_at IS NULL
-            AND cancelled_at IS NULL AND COALESCE(series_detached, 0) = 0
+            AND cancelled_at IS NULL AND COALESCE(series_detached, 0) = ?
           ORDER BY series_day, id`,
-    params: [seriesId],
+    params: [seriesId, detached ? 1 : 0],
   });
   return rows
     .map(toTimelineEntry)
@@ -676,9 +678,16 @@ export const releaseEveryVisit = async (
       const visit = visits.get(entry_id ?? "");
       if (visit && !(await isOpenIn(db.drizzle, visit, stored ?? ""))) beside.push(visit.id);
     }
-  // Only their other roles are left now.
-  const otherRoles = (await allClaimsOf(db, [...visits.keys()], whole)).length > 0;
-  return { ok: true, change: { groupId, added: NO_ROWS, removed, beside }, otherRoles };
+  // What is left: their other roles, and anything on a visit edited alone.
+  const alone = (await upcomingVisits(db, seriesId, now, true)).map((visit) => visit.id);
+  const left = await allClaimsOf(db, [...visits.keys(), ...alone], whole);
+  const inRole = await claimsOf(db, alone, role, whole);
+  return {
+    ok: true,
+    change: { groupId, added: NO_ROWS, removed, beside },
+    otherRoles: left.length > inRole.length,
+    stillOn: inRole.length > 0,
+  };
 };
 
 /**
