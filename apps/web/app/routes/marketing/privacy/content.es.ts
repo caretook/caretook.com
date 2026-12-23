@@ -15,7 +15,7 @@ export const contentEs = {
       "Cómo Caretook recopila, usa y protege tu información y la información de salud de tu familia, y las opciones que tienes.",
   },
   heading: "Política de privacidad",
-  lastUpdated: "2026-12-27",
+  lastUpdated: "2026-12-23",
   draft: false,
   intro: [
     "Caretook ayuda a una familia a llevar el registro del cuidado de alguien. Eso significa que nos confías información de salud de una persona que quieres. Esta política explica qué recopilamos, para qué, quién puede verla y qué puedes hacer al respecto.",
