@@ -3,6 +3,8 @@ import {
   entryProviderId,
   entryProviderService,
   noteDocumentService,
+  providerPlaceId,
+  providerPlaceService,
   providerService,
   timelineEntryService,
 } from "@caretook/data";
@@ -13,7 +15,7 @@ import {
 } from "@caretook/data/domain";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { createGroup, createUser, newYDoc, ok, typeParagraph } from "../../data/test/fixtures";
+import { createGroup, createUser, newYDoc, ok, system, typeParagraph } from "../../data/test/fixtures";
 import { clientFor, deleteOp, outcomes, patchOp, putOp, upload } from "./testing";
 
 // sync.upload for the provider directory and entry links: rows as a
@@ -37,7 +39,6 @@ const providerRow = (groupId: string, overrides: Record<string, unknown> = {}) =
   type: "clinician",
   name: "Dr. Offline",
   specialty: "Cardiology",
-  practice_id: null,
   phones: JSON.stringify([{ label: "Office", number: "(555) 010-3300" }]),
   email: null,
   address: null,
@@ -48,6 +49,14 @@ const providerRow = (groupId: string, overrides: Record<string, unknown> = {}) =
   created_by: "ignored",
   ...overrides,
 });
+
+/** A device's link of a provider to a place they work at. */
+const placeOp = (groupId: string, providerId: string, placeId: string) =>
+  putOp("provider_place", providerPlaceId(providerId, placeId), {
+    group_id: groupId,
+    provider_id: providerId,
+    place_id: placeId,
+  });
 
 const eventRow = (groupId: string, recipientId: string) => ({
   group_id: groupId,
@@ -114,7 +123,7 @@ describe("sync.upload: provider", () => {
 
   // One device saves Dee with a role, goes offline, and undoes it: what the group did with her
   // meanwhile, it hasn't synced.
-  it.each(["nothing", "the same role", "a todo", "an edit"])(
+  it.each(["nothing", "the same role", "a todo", "an edit", "a place"])(
     "an Undo of saving a person, after another writer gave them %s",
     async (since) => {
       const owner = await createUser("owner");
@@ -124,6 +133,7 @@ describe("sync.upload: provider", () => {
       const api = clientFor(other.ctx.authUser);
       const entry = randomUUID();
       const dee = randomUUID();
+      const clinic = randomUUID();
       const saved = providerRow(group.id, {
         type: "person",
         name: "Dee Marsh",
@@ -156,6 +166,10 @@ describe("sync.upload: provider", () => {
         "the same role": [{ ...driver, metadata: ENTRY_MEMBER_FILL_METADATA }],
         "a todo": [putOp("todo", randomUUID(), todo)],
         "an edit": [patchOp("provider", dee, { specialty: "Neighbor" })],
+        "a place": [
+          putOp("provider", clinic, { ...saved, type: "practice", name: "Harbor Clinic" }),
+          placeOp(group.id, dee, clinic),
+        ],
       }[since]!;
       expect(await outcomes(api, meanwhile)).toEqual(meanwhile.map(() => "applied"));
 
@@ -207,6 +221,58 @@ describe("sync.upload: provider", () => {
       name: "Dr. Offline",
       groupId: group.id,
     });
+  });
+});
+
+describe("sync.upload: provider_place", () => {
+  const placesSetup = async () => {
+    const owner = await createUser("owner");
+    const caretaker = await createUser("caretaker");
+    const viewer = await createUser("viewer");
+    const { group } = await createGroup(owner, [
+      { user: caretaker.user, role: "caretaker" },
+      { user: viewer.user, role: "viewer" },
+    ]);
+    const [doctor, clinic, annex] = [randomUUID(), randomUUID(), randomUUID()];
+    const api = clientFor(owner.ctx.authUser);
+    const made = [
+      putOp("provider", clinic, providerRow(group.id, { type: "practice", name: "Harbor Clinic" })),
+      putOp("provider", annex, providerRow(group.id, { type: "practice", name: "Harbor Annex" })),
+      putOp("provider", doctor, providerRow(group.id)),
+    ];
+    expect(await outcomes(api, made)).toEqual(Array(3).fill("applied"));
+    const places = async () => {
+      const all = ok(await providerService.list(viewer.ctx, { groupId: group.id })).data;
+      const found = ok(await providerPlaceService.placesOf(viewer.ctx, group.id, all));
+      return (found.get(doctor) ?? []).map((p) => p.id).sort();
+    };
+    return { owner, caretaker, viewer, group, api, doctor, clinic, annex, places };
+  };
+
+  it("makes one row when two devices link the same pair, and unlinks it, replayed safely", async () => {
+    const { caretaker, viewer, group, api, doctor, clinic, annex, places } = await placesSetup();
+    const link = placeOp(group.id, doctor, clinic);
+    expect(await outcomes(api, [link, placeOp(group.id, doctor, annex)])).toEqual(["applied", "applied"]);
+    expect(await outcomes(clientFor(caretaker.ctx.authUser), [link])).toEqual(["applied"]);
+    expect(await places()).toEqual([clinic, annex].sort());
+
+    const off = deleteOp("provider_place", link.id);
+    expect(await outcomes(clientFor(viewer.ctx.authUser), [off])).toEqual(["permissions:unauthorized"]);
+    expect(await outcomes(api, [off, off])).toEqual(["applied", "applied"]);
+    expect(await places()).toEqual([annex]);
+  });
+
+  it("lands an older app's save that names an office, and changes no place", async () => {
+    const { group, api, doctor, clinic, annex, places } = await placesSetup();
+    expect(await outcomes(api, [placeOp(group.id, doctor, clinic)])).toEqual(["applied"]);
+    const old = patchOp("provider", doctor, { specialty: "Geriatrics", practice_id: annex });
+    const added = putOp("provider", randomUUID(), providerRow(group.id, { practice_id: annex }));
+    expect(await outcomes(api, [old, added])).toEqual(["applied", "applied"]);
+    expect(ok(await providerService.getById(system, doctor))).toMatchObject({
+      specialty: "Geriatrics",
+      practiceId: null,
+    });
+    expect(await places()).toEqual([clinic]);
   });
 });
 
@@ -393,8 +459,9 @@ describe("sync.upload: an import from another group (B-48)", () => {
           op: "PUT" as const,
           table: "provider",
           id: clinicianId,
-          data: providerRow(groupId, { name: "Dr. Nia Okafor", practice_id: practiceId }),
+          data: providerRow(groupId, { name: "Dr. Nia Okafor" }),
         },
+        placeOp(groupId, clinicianId, practiceId),
       ],
     };
   };
@@ -407,11 +474,11 @@ describe("sync.upload: an import from another group (B-48)", () => {
     expect(res.results).toEqual([
       { id: practiceId, status: "applied" },
       { id: clinicianId, status: "applied" },
+      { id: providerPlaceId(clinicianId, practiceId), status: "applied" },
     ]);
     expect(ok(await providerService.getById(importer.ctx, clinicianId))).toMatchObject({
       groupId: target.group.id,
       name: "Dr. Nia Okafor",
-      practiceId,
       isPrimary: false,
       createdBy: importer.user.id,
     });
@@ -431,10 +498,11 @@ describe("sync.upload: an import from another group (B-48)", () => {
     const { practiceId, clinicianId, ops } = importOps(source.group.id);
 
     const res = await importer.api.sync.upload({ ops });
-    // The practice is refused; its clinician then names a practice that isn't there.
+    // Both are refused; the link then names a provider that isn't there.
     expect(res.results.map((r) => (r.status === "rejected" ? r.code : r.status))).toEqual([
       "permissions:unauthorized",
-      "providerService:badPractice",
+      "permissions:unauthorized",
+      "providerPlaceService:providerNotFound",
     ]);
     expect(await providerService.getById(importer.ctx, practiceId)).toBeNull();
     expect(await providerService.getById(importer.ctx, clinicianId)).toBeNull();

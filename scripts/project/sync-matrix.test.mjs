@@ -14,6 +14,7 @@ import {
   SERIES_ROLE_NAMESPACE,
   TAG_NAMESPACE,
   MEDICATION_CONDITION_NAMESPACE,
+  PROVIDER_PLACE_NAMESPACE,
   SERVER_SET_COLUMNS,
   SYMPTOM_TYPE_NAMESPACE,
   SYNC_MATRIX,
@@ -32,6 +33,7 @@ import {
   exceptionProblems,
   matrixSymptomName,
   medicationConditionId,
+  providerPlaceId,
   NOT_AN_ALIAS,
   streamColumns,
   symptomTypeId,
@@ -99,6 +101,16 @@ describe("the sync matrix", () => {
       "2f4e1d7a-0c3b-4a5e-9d8f-1a2b3c4d5e6f",
     ];
     expect(entryProviderId(entry, provider)).toBe(data.entryProviderId(entry, provider));
+  });
+
+  it("derives a provider's place link id as packages/data does", async () => {
+    const data = await import("../../packages/data/src/db/schema/providers/providerPlace.ts");
+    expect(PROVIDER_PLACE_NAMESPACE).toBe(data.PROVIDER_PLACE_NAMESPACE);
+    const [provider, place] = [
+      "0B6F3C1E-5D1A-4C2E-9A77-3F1D2B8C0001",
+      "2f4e1d7a-0c3b-4a5e-9d8f-1a2b3c4d5e6f",
+    ];
+    expect(providerPlaceId(provider, place)).toBe(data.providerPlaceId(provider, place));
   });
 
   it("derives a tag's id and a tag link's id as packages/data does", async () => {

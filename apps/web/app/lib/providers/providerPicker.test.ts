@@ -18,7 +18,7 @@ const provider = (
   type,
   name,
   specialty: null,
-  practiceId: null,
+  placeIds: [],
   status: "current",
   isPrimary: false,
   deletedAt: null,
@@ -52,7 +52,7 @@ describe("pickerOptions for a condition", () => {
   it("neither names nor matches a deleted practice", () => {
     const group = [
       provider("old", "practice", "Harbor Clinic", { deletedAt: "2026-11-01T00:00:00Z" }),
-      provider("ada", "clinician", "Dr. Ada Moss", { specialty: "Neurology", practiceId: "old" }),
+      provider("ada", "clinician", "Dr. Ada Moss", { specialty: "Neurology", placeIds: ["old"] }),
     ];
     expect(pickerOptions(group, fitsCondition, "")).toEqual([
       { id: "ada", label: "Dr. Ada Moss", description: "Neurology" },

@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { LocalProvider, ProviderRow } from "~/lib/providers/providers.sync";
 
-import { labelWords, providerParts, providerShell, shellText } from "@caretook/data/i18n";
+import { labelWords, providerParts, providerShell } from "@caretook/data/i18n";
 import { providerType } from "@caretook/data/labels/providers";
 import { RecordLink } from "~/components/links";
 import { PROVIDER_TYPE_ICONS, ProviderTypeIcon } from "~/components/providers";
@@ -10,13 +10,13 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { useLiveQuery } from "~/lib/sync";
-import { providerQuery, toProvider } from "~/lib/providers/providers.sync";
+import { placesOfQuery, toProviders } from "~/lib/providers/providers.sync";
 
 const NO_ROWS: ProviderRow[] = [];
 
 /**
  * The provider's header (`DetailHeader`): its type's icon (Primary its
- * star), its name with a Past badge, and its type and specialty with its practice (a link) under them.
+ * star), its name with a Past badge, and its type and specialty with each of its places (a link) under them.
  *
  * - `editors`: who is editing the notes now (avatars).
  * - `actions`: Edit and a ⋯ menu (`ProviderActions`), for writers.
@@ -57,9 +57,7 @@ export function ProviderHeader({
           {[labelWords({ providerType }, provider.type, words), provider.specialty]
             .filter(Boolean)
             .join(" · ")}
-          {provider.practiceId && (
-            <PracticeLink groupId={provider.groupId} practiceId={provider.practiceId} />
-          )}
+          <PlaceLinks groupId={provider.groupId} providerId={provider.id} />
           {tags}
         </>
       }
@@ -69,31 +67,19 @@ export function ProviderHeader({
   );
 }
 
-/**
- * The clinician's practice on its own line: a `RecordLink` to its page;
- * greyed "Removed provider", unlinked, once it's deleted.
- */
-function PracticeLink({ groupId, practiceId }: { groupId: string; practiceId: string }) {
-  const t = useText(shellText);
-  const query = providerQuery(practiceId);
+/** The live places they work at, A to Z, each on its own line: a `RecordLink` to its page. */
+function PlaceLinks({ groupId, providerId }: { groupId: string; providerId: string }) {
+  const query = placesOfQuery(groupId, providerId);
   const rows = useLiveQuery<ProviderRow>(query.sql, query.params, NO_ROWS);
-  const practice = rows[0] ? toProvider(rows[0]) : null;
-  if (!practice || practice.groupId !== groupId) return null;
-  return (
-    <div className="mt-1">
-      {practice.deletedAt ? (
-        <span className="text-faint" data-practice="">
-          {t("removedProvider")}
-        </span>
-      ) : (
-        <RecordLink
-          to={appUrls.provider(groupId, practice.id)}
-          icon={PROVIDER_TYPE_ICONS[practice.type]}
-          data-practice=""
-        >
-          {practice.name}
-        </RecordLink>
-      )}
+  return toProviders(rows).map((place) => (
+    <div key={place.id} className="mt-1">
+      <RecordLink
+        to={appUrls.provider(groupId, place.id)}
+        icon={PROVIDER_TYPE_ICONS[place.type]}
+        data-place-link=""
+      >
+        {place.name}
+      </RecordLink>
     </div>
-  );
+  ));
 }

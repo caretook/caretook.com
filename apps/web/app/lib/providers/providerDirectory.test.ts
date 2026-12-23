@@ -80,7 +80,7 @@ const provider = (p: Partial<ListedProvider> & { name: string }): ListedProvider
   id: `p${++n}`,
   type: "clinician",
   specialty: null,
-  practiceId: null,
+  placeIds: [],
   status: "current",
   isPrimary: false,
   ...p,
@@ -126,7 +126,7 @@ describe("directoryList", () => {
   const alvarez = provider({
     name: "Dr. Elena Alvarez",
     specialty: "Internal medicine",
-    practiceId: westside.id,
+    placeIds: [westside.id],
     isPrimary: true,
   });
   const patel = provider({ name: "Dr. Samuel Patel", specialty: "Cardiology" });

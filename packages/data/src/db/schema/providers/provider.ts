@@ -44,9 +44,23 @@ export type ProviderType = (typeof PROVIDER_TYPES)[number];
 /** The types that are places; every other one is a person. */
 export const PLACE_TYPES = ["practice", "pharmacy", "lab"] as const satisfies readonly ProviderType[];
 
+/** Whether a provider of this type is a place, which people can be at. */
+export const isPlaceType = (type: string) => (PLACE_TYPES as readonly string[]).includes(type);
+
 /** Whether a provider of this type is a person, who can be assigned things. An unknown type (a newer app's) isn't. */
 export const isPersonType = (type: string) =>
-  (PROVIDER_TYPES as readonly string[]).includes(type) && !(PLACE_TYPES as readonly string[]).includes(type);
+  (PROVIDER_TYPES as readonly string[]).includes(type) && !isPlaceType(type);
+
+/** Whether a provider of this type can say where they work: a person, or a lab (at a practice or a pharmacy). */
+export const canHavePlaces = (type: string) => isPersonType(type) || type === "lab";
+
+/**
+ * Whether a provider of type `type` can be at a place of type `placeType`. A
+ * lab is never at another lab, so no chain of places is longer than two and
+ * none loops.
+ */
+export const canBeAt = (type: string, placeType: string) =>
+  canHavePlaces(type) && isPlaceType(placeType) && !(type === "lab" && placeType === "lab");
 
 export const PROVIDER_STATUSES = ["current", "past"] as const;
 export type ProviderStatus = (typeof PROVIDER_STATUSES)[number];
@@ -66,7 +80,7 @@ const BUSINESS_TYPES: readonly string[] = [
  */
 export const sharesContactDetails = (type: ProviderType) => BUSINESS_TYPES.includes(type);
 
-/** Types a clinician (or another contact) can say they work at. */
+/** The types a care period can be at, a medication filled at and quick entry's "at …" name. */
 export const PRACTICE_TYPES = ["practice", "pharmacy"] as const satisfies readonly ProviderType[];
 export const isPracticeType = (type: string): type is (typeof PRACTICE_TYPES)[number] =>
   (PRACTICE_TYPES as readonly string[]).includes(type);
@@ -91,25 +105,18 @@ export const CANT_TREAT_MESSAGE =
 export const BAD_CONDITION_PROVIDER_MESSAGE = "Choose a provider in this care group";
 export const PROVIDER_GONE_MESSAGE = "That provider is gone. It may have been deleted.";
 
-/**
- * A practice or pharmacy becoming something clinicians can't work at. Refused
- * while live providers name it as their practice (practice ↔ pharmacy is fine).
- */
-export const leavesPracticeTypes = (from: string, to: string) => isPracticeType(from) && !isPracticeType(to);
-
-/** The field issue for that refusal, the same on the device and the server. */
+/** The field issue when a place's new type won't do for those at it, the same on the device and the server. */
 export const PRACTICE_IN_USE_ISSUE = {
   path: "type",
-  message: "Clinicians are linked to this practice. Move them to another practice first.",
+  message: "People are linked to this place. Move them to another place first.",
 } as const;
 
 /**
- * Why a practice or pharmacy can't be deleted while live providers name it
- * as their practice: the same on the device and the server
- * (providerService:practiceHasProviders).
+ * Why a place can't be deleted while live providers are at it: the same on
+ * the device and the server (providerService:practiceHasProviders).
  */
 export const PRACTICE_HAS_PROVIDERS_MESSAGE =
-  "Providers are linked to this practice. Move them to another practice, or delete them, first.";
+  "People are linked to this place. Move them to another place, or delete them, first.";
 
 /** A labelled phone number ("Office", "Fax", "After hours"). */
 export type ProviderPhone = { label: string; number: string };
@@ -128,7 +135,8 @@ export const providerSchema = pgTable(
     name: text("name").notNull(),
     // A clinician's specialty, or another contact's role.
     specialty: text("specialty"),
-    // The practice (or pharmacy) a clinician works at, in the same group.
+    // Where they worked when it was one place only: neither read nor written
+    // (`provider_place` holds the places), and dropped by a later migration.
     practiceId: uuid("practice_id"),
     phones: jsonb("phones").$type<ProviderPhone[]>().notNull().default([]),
     email: text("email"),
@@ -239,10 +247,6 @@ const providerFields = {
   type: z.enum(PROVIDER_TYPES),
   name: z.string().trim().min(1, { error: "Enter a name" }).max(PROVIDER_LIMITS.name),
   specialty: optionalText(PROVIDER_LIMITS.specialty),
-  practiceId: z
-    .uuid()
-    .nullish()
-    .transform((v) => v ?? null),
   phones: providerPhonesZSchema.default([]),
   email,
   address: optionalText(PROVIDER_LIMITS.address),
@@ -251,44 +255,21 @@ const providerFields = {
   isPrimary: z.boolean().default(false),
 };
 
-/** Practices and pharmacies are the places others work at, so they don't have one themselves. */
-const typeRules = (value: { type: ProviderType; practiceId: string | null }, ctx: z.RefinementCtx) => {
-  if (value.practiceId && isPracticeType(value.type)) {
-    ctx.addIssue({
-      code: "custom",
-      path: ["practiceId"],
-      message: "A practice or pharmacy can't belong to another practice",
-    });
-  }
-};
-
-/**
- * A provider's content. Used on create, and on update against the merged
- * row. Which practice is allowed (a practice or pharmacy in the same group,
- * not deleted) needs the database: `providerService` checks it.
- */
-export const providerContentZSchema = z.object(providerFields).superRefine(typeRules);
+/** A provider's content. Used on create, and on update against the merged row. */
+export const providerContentZSchema = z.object(providerFields);
 export type ProviderContent = z.output<typeof providerContentZSchema>;
 export type ProviderContentInput = z.input<typeof providerContentZSchema>;
 
 /** Create input. `id` may come from an offline device. */
-export const providerCreateZSchema = z
-  .object({ id: z.uuid().optional(), groupId: z.uuid(), ...providerFields })
-  .superRefine(typeRules)
-  .refine((v) => !v.id || v.id !== v.practiceId, {
-    path: ["practiceId"],
-    error: "A provider can't be its own practice",
-  });
+export const providerCreateZSchema = z.object({
+  id: z.uuid().optional(),
+  groupId: z.uuid(),
+  ...providerFields,
+});
 export type ProviderCreateInput = z.input<typeof providerCreateZSchema>;
 
 /** Upsert input (PowerSync's upload queue): a create whose `id` is required. */
-export const providerUpsertZSchema = z
-  .object({ id: z.uuid(), groupId: z.uuid(), ...providerFields })
-  .superRefine(typeRules)
-  .refine((v) => v.id !== v.practiceId, {
-    path: ["practiceId"],
-    error: "A provider can't be its own practice",
-  });
+export const providerUpsertZSchema = z.object({ id: z.uuid(), groupId: z.uuid(), ...providerFields });
 export type ProviderUpsertInput = z.input<typeof providerUpsertZSchema>;
 
 /** Update input: any content field. The group never changes. */
@@ -296,7 +277,6 @@ export const providerUpdateZSchema = z.strictObject({
   type: providerFields.type.optional(),
   name: providerFields.name.optional(),
   specialty: z.string().nullish(),
-  practiceId: z.uuid().nullish(),
   phones: providerPhonesZSchema.optional(),
   email: z.string().nullish(),
   address: z.string().nullish(),

@@ -5,7 +5,7 @@ import { renderWithDevice } from "../../../../../test/device";
 import { found } from "../../../../../test/found";
 import { fx } from "../../../../../test/fixtures";
 import { applyLanguage } from "~/lib/i18n/language";
-import { practiceHasProvidersRefusal } from "~/lib/providers/providers.sync";
+import { placeHasPeopleRefusal } from "~/lib/providers/providers.sync";
 import { FORM, formButton, PROVIDER_ROUTES, PROVIDERS_URL, providerUrl, SEARCH } from "./providerWorld";
 
 // The provider screens in Spanish: the empty states and hints (the directory's
@@ -13,7 +13,7 @@ import { FORM, formButton, PROVIDER_ROUTES, PROVIDERS_URL, providerUrl, SEARCH }
 // the device refuses, said in the sheet in Spanish.
 
 const CLINIC = fx.provider({ type: "practice", name: "Lakeview Clinic", specialty: null });
-const LINKED = fx.provider({ name: "Dr. Ivo Lang", practiceId: CLINIC.id });
+const LINKED = fx.provider({ name: "Dr. Ivo Lang", placeIds: [CLINIC.id] });
 const MAIN = () => document.querySelector("main")?.textContent;
 
 const open = async (url: string, width?: number) => {
@@ -84,7 +84,7 @@ test("a practice still in use: Delete is refused in the sheet, in Spanish", asyn
   (await found(() => formButton("Eliminar profesional"))).click();
   const refusal = () =>
     document.querySelector("[role=dialog] [data-provider-delete-refusal]")?.textContent ?? "";
-  await expect.poll(refusal).toMatch(/consultorio/);
-  expect(refusal()).not.toContain(practiceHasProvidersRefusal(1)?.error);
+  await expect.poll(refusal).toMatch(/lugar/);
+  expect(refusal()).not.toContain(placeHasPeopleRefusal(1)?.error);
   expect(document.querySelector("dialog[open]")).toBeNull();
 });

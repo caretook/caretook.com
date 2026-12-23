@@ -64,6 +64,10 @@ streams:
       - >-
         SELECT id, group_id, recipient_id, city, state, created_at, updated_at, created_by, updated_by
         FROM care_recipient_home WHERE group_id IN my_groups
+      # The home's street address and ZIP: every member sees it too.
+      - >-
+        SELECT id, group_id, home_id, street, zip, created_at, updated_at, created_by, updated_by
+        FROM care_recipient_home_address WHERE group_id IN my_groups
       # `ends_at`, `all_day`, `place`, the cancel fields and `rescheduled_to`:
       # appointments and reminders (future events and notes).
       # `via`: written through a member's AI assistant ("via Claude"; connectors).
@@ -91,9 +95,13 @@ streams:
       # The provider directory, soft-deleted ones included (so deletes reach
       # devices, and linked entries can still show the name).
       - >-
-        SELECT id, group_id, type, name, specialty, practice_id, phones, email, address, website,
+        SELECT id, group_id, type, name, specialty, phones, email, address, website,
         status, is_primary, deleted_at, created_at, updated_at, created_by, updated_by
         FROM provider WHERE group_id IN my_groups
+      # The places each provider works at. Hard deletes.
+      - >-
+        SELECT id, group_id, provider_id, place_id, created_at, updated_at, created_by, updated_by
+        FROM provider_place WHERE group_id IN my_groups
       # Which providers each event or note was with.
       - >-
         SELECT id, group_id, entry_id, provider_id, created_at, updated_at, created_by, updated_by
@@ -234,10 +242,6 @@ streams:
         SELECT id, group_id, recipient_id, phones, email, insurance, outside_contacts, updated_at,
         created_at, created_by, updated_by
         FROM care_recipient_details WHERE group_id IN writer_groups
-      # The home's street address and ZIP. Its City, State are every member's (`care_recipient_home`).
-      - >-
-        SELECT id, group_id, home_id, street, zip, created_at, updated_at, created_by, updated_by
-        FROM care_recipient_home_address WHERE group_id IN writer_groups
       # The recipient's files for writers' devices only, once stored: every kind
       # at audience `everyone` or `writers` (`fileVisibleTo`; ID and insurance
       # cards at either, as the details above). `admins` is the next stream's.

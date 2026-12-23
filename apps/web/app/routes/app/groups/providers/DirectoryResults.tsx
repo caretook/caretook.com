@@ -8,18 +8,19 @@ import { EmptyState, List, TITLE_SUB } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { sectionAccent } from "~/lib/app-shell/sectionAccents";
 import { useText } from "~/lib/i18n/useText";
+import { placeNames } from "~/lib/providers/providerPlaces";
 import { useWords } from "~/lib/i18n/useWords";
 import { ProviderListItem } from "~/components/providers";
 
 function ProviderList({
   providers: listed,
-  practiceNames,
+  placesById,
   label,
   recordTags,
   view,
 }: {
   providers: LocalProvider[];
-  practiceNames: Map<string, string>;
+  placesById: ReadonlyMap<string, string>;
   label: string;
   recordTags?: TagsByRecord;
   view: ProvidersView;
@@ -30,7 +31,7 @@ function ProviderList({
         <ProviderListItem
           key={p.id}
           provider={p}
-          practiceName={p.practiceId ? (practiceNames.get(p.practiceId) ?? null) : null}
+          places={placeNames(p, placesById)}
           tags={recordTags?.get(p.id)}
           condensed={view === "rows"}
         />
@@ -47,7 +48,7 @@ function ProviderList({
 export function DirectoryResults({
   total,
   list,
-  practiceNames,
+  placesById,
   text,
   types,
   tagged = false,
@@ -57,7 +58,7 @@ export function DirectoryResults({
   /** Every provider in the group, before filtering. */
   total: number;
   list: DirectoryList<LocalProvider>;
-  practiceNames: Map<string, string>;
+  placesById: ReadonlyMap<string, string>;
   /** What's typed in the search box. */
   text: string;
   /** The types chosen: one names the kind in the heading and empty line, none or several read as providers. */
@@ -103,7 +104,7 @@ export function DirectoryResults({
         {list.current.length > 0 && (
           <ProviderList
             providers={list.current}
-            practiceNames={practiceNames}
+            placesById={placesById}
             label={t("directory.current")}
             recordTags={recordTags}
             view={view}
@@ -117,7 +118,7 @@ export function DirectoryResults({
             </h3>
             <ProviderList
               providers={list.past}
-              practiceNames={practiceNames}
+              placesById={placesById}
               label={t("directory.past")}
               recordTags={recordTags}
               view={view}

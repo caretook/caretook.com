@@ -2,9 +2,8 @@ import type { Route } from "./+types/route";
 import type { CreateResult } from "~/lib/core/api";
 
 import { providers as providersText } from "@caretook/data/i18n";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useState } from "react";
 import { redirect, useLocation, useNavigate } from "react-router";
-import { isPracticeType } from "@caretook/data/schema";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { providerDraftFrom } from "~/lib/assistant/quickEntryDraft";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
@@ -63,7 +62,6 @@ export default function NewProviderSheet({ loaderData }: Route.ComponentProps) {
     (id?: string) => (id ? void navigate(appUrls.provider(groupId, id), { replace: true }) : close()),
     [navigate, groupId, close],
   );
-  const practices = useMemo(() => providers.filter((p) => isPracticeType(p.type)), [providers]);
   return (
     <Sheet guardChanges isOpen onOpenChange={(open) => !open && close()} title={t("sheets.add")}>
       <ProviderForm
@@ -71,7 +69,7 @@ export default function NewProviderSheet({ loaderData }: Route.ComponentProps) {
         key={search}
         initialType={draft?.type ?? loaderData.type}
         draft={draft}
-        practices={practices}
+        providers={providers}
         onDone={opened}
         onCancel={close}
       />

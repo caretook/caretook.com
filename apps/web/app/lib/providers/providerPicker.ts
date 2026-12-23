@@ -3,6 +3,7 @@ import type { ProviderStatus, ProviderType } from "@caretook/data/schema";
 import { ENGLISH, providerParts, shellText, type Words } from "@caretook/data/i18n";
 import { canTreatConditions } from "@caretook/data/schema";
 import { compareProviders, fold, matchesQuery, queryTokens } from "./providerDirectory";
+import { placeNameMap, placeNames } from "./providerPlaces";
 import { providerDescription } from "./providerText";
 
 // The provider pickers' pure parts (the medication form's prescriber and
@@ -16,7 +17,7 @@ export type PickableProvider = {
   type: ProviderType;
   name: string;
   specialty: string | null;
-  practiceId: string | null;
+  placeIds: readonly string[];
   status: ProviderStatus;
   isPrimary: boolean;
   deletedAt: string | null;
@@ -26,7 +27,7 @@ export type PickableProvider = {
 export const PICKER_LIMIT = 20;
 
 /** Who a picker picks, which its words depend on. */
-export type ProviderNoun = "provider" | "prescriber" | "pharmacy";
+export type ProviderNoun = "provider" | "prescriber" | "pharmacy" | "place";
 
 /** Which providers a picker offers, by type. */
 export type ProviderFit = (type: string) => boolean;
@@ -34,9 +35,9 @@ export type ProviderFit = (type: string) => boolean;
 /**
  * The picker's choices for `text`: the group's providers that fit and
  * aren't deleted (nor in `exclude`, already chosen), matching every typed
- * word (name, specialty or practice), in display order. Each says what it
+ * word (name, specialty or a place), in display order. Each says what it
  * is: "Cardiology · Westside Family Medicine", "Practice", "Past". A deleted
- * practice is neither named nor matched.
+ * place is neither named nor matched.
  */
 export const pickerOptions = (
   providers: readonly PickableProvider[],
@@ -45,17 +46,17 @@ export const pickerOptions = (
   { limit = PICKER_LIMIT, exclude = [] }: { limit?: number; exclude?: readonly string[] } = {},
   words: Words = ENGLISH,
 ) => {
-  const names = new Map(providers.filter((p) => !p.deletedAt).map((p) => [p.id, p.name]));
+  const names = placeNameMap(providers);
   const tokens = queryTokens(text);
   return providers
     .filter((p) => !p.deletedAt && fits(p.type) && !exclude.includes(p.id))
-    .filter((p) => matchesQuery(p, tokens, p.practiceId ? names.get(p.practiceId) : null))
+    .filter((p) => matchesQuery(p, tokens, placeNames(p, names)))
     .sort(compareProviders)
     .slice(0, limit)
     .map((p) => ({
       id: p.id,
       label: p.name,
-      description: providerDescription(p, p.practiceId ? names.get(p.practiceId) : null, words),
+      description: providerDescription(p, placeNames(p, names), words),
     }));
 };
 

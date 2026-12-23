@@ -17,6 +17,7 @@ import {
   entryNeedId,
   entryProviderId,
   entryEventId,
+  providerPlaceId,
   entryTodoId,
   groupRoleId,
   recordTagId,
@@ -340,13 +341,22 @@ const medicationChange = ({
 
 // --- Providers, medications, periods -----------------------------------------
 
+/** `placeIds`: the places they work at, each a `providerPlace` row that comes with theirs. */
 const provider = ({
   phones = [{ label: "Office", number: "555-0100" }],
+  placeIds = [],
+  id = newId(),
   ...v
-}: Partial<Omit<Values<"providers">, "phones">> & { phones?: { label: string; number: string }[] } = {}) => {
+}: Partial<Omit<Values<"providers">, "phones">> & {
+  phones?: { label: string; number: string }[];
+  placeIds?: readonly string[];
+} = {}) => {
   const created = hoursAgo(24 * 60);
-  return row("providers", {
-    id: newId(),
+  const places = placeIds.map((placeId) =>
+    providerPlace(id, placeId, v.groupId ? { groupId: v.groupId } : {}),
+  );
+  const values: Values<"providers"> = {
+    id,
     groupId,
     type: "clinician",
     name: "Dr. Mira Lark",
@@ -359,7 +369,8 @@ const provider = ({
     createdBy: TEST_USER.id,
     updatedBy: TEST_USER.id,
     ...v,
-  });
+  };
+  return row("providers", values, places);
 };
 
 /** A note or event linked to a provider (the "with …" line). */
@@ -792,6 +803,28 @@ export const entryEvent = (
     groupId,
     entryId,
     eventId,
+    createdAt: created,
+    updatedAt: created,
+    createdBy: TEST_USER.id,
+    updatedBy: TEST_USER.id,
+    ...v,
+  });
+};
+
+// --- Provider places ---------------------------------------------------------
+
+/** A person (or a lab) works at a place. */
+export const providerPlace = (
+  providerId: string,
+  placeId: string,
+  v: Partial<Values<"providerPlaces">> = {},
+) => {
+  const created = hoursAgo(1);
+  return row("providerPlaces", {
+    id: providerPlaceId(providerId, placeId),
+    groupId,
+    providerId,
+    placeId,
     createdAt: created,
     updatedAt: created,
     createdBy: TEST_USER.id,

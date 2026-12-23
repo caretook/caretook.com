@@ -18,7 +18,7 @@ export type PlaceProvider = {
   deletedAt?: string | null;
   id?: string;
   type?: ProviderType | null;
-  practiceId?: string | null;
+  placeIds?: readonly string[];
 };
 
 /** A member's address, as they share it with the group. */
@@ -49,44 +49,55 @@ const oneLine = (text: string) =>
 
 const placeText = (name: string, address: string) => `${name.trim()}, ${address}`;
 
+type PlaceSource = { id: string | undefined; name: string; address: string };
+
+const sourcesOf = (providers: readonly PlaceProvider[]): PlaceSource[] =>
+  providers.flatMap(({ id, name, address }) => {
+    const line = oneLine(address ?? "");
+    return line ? [{ id, name, address: line }] : [];
+  });
+
 /**
- * Whose address a provider gives, on one line, or null. A practice, pharmacy or
- * lab gives its own; a clinician their practice's, else their own; a private
- * person (`sharesContactDetails`) and a removed provider give none.
+ * Whose addresses a provider gives, each on one line, by name. A practice,
+ * pharmacy or lab gives its own; a clinician each of their places' that has
+ * one, else their own; a private person (`sharesContactDetails`) and a removed
+ * provider give none.
  */
-const placeSource = (provider: PlaceProvider, groupProviders: readonly PlaceProvider[]) => {
-  if (provider.deletedAt || (provider.type && !sharesContactDetails(provider.type))) return null;
-  const practice =
-    provider.type === "clinician" && provider.practiceId
-      ? groupProviders.find((p) => p.id === provider.practiceId && !p.deletedAt)
-      : undefined;
-  for (const source of [practice, provider]) {
-    const address = oneLine(source?.address ?? "");
-    if (source && address) return { id: source.id, name: source.name, address };
-  }
-  return null;
+export const placeSources = (
+  provider: PlaceProvider,
+  groupProviders: readonly PlaceProvider[],
+): PlaceSource[] => {
+  if (provider.deletedAt || (provider.type && !sharesContactDetails(provider.type))) return [];
+  const offices =
+    provider.type === "clinician"
+      ? groupProviders.filter((p) => !p.deletedAt && !!p.id && !!provider.placeIds?.includes(p.id))
+      : [];
+  const sources = sourcesOf(offices).sort((x, y) => x.name.localeCompare(y.name));
+  return sources.length ? sources : sourcesOf([provider]);
 };
 
-/** The address a provider gives a place, on one line, or null. */
-export const providerPlace = (provider: PlaceProvider, groupProviders: readonly PlaceProvider[]) =>
-  placeSource(provider, groupProviders)?.address ?? null;
+/** The one place a provider gives, or null: with several, nobody can say which. */
+const onlySource = (provider: PlaceProvider, groupProviders: readonly PlaceProvider[]) => {
+  const [source, ...others] = placeSources(provider, groupProviders);
+  return source && !others.length ? source : null;
+};
 
-/** The text that fills an event's place when a provider is added: null when one is stored or there's none to give. */
+/** The text that fills an event's place when a provider is added: null when one is stored, or there's none or several to give. */
 export const placeToFill = (
   storedPlace: string | null | undefined,
   provider: PlaceProvider,
   groupProviders: readonly PlaceProvider[],
 ) => {
   if (storedPlace?.trim()) return null;
-  const source = placeSource(provider, groupProviders);
+  const source = onlySource(provider, groupProviders);
   return source ? placeText(source.name, source.address) : null;
 };
 
 /**
  * The place an event shows: its own place when one is typed, else the first
  * linked provider (in link order) that isn't removed and has an address. With
- * `groupProviders`, the address is the one `providerPlace` gives. Null when
- * there's neither.
+ * `groupProviders`, the address is the one of its places', and a provider with
+ * several gives none. Null when there's neither.
  */
 export const shownPlace = (
   place: string | null | undefined,
@@ -97,7 +108,7 @@ export const shownPlace = (
   if (typed) return { text: typed, from: null };
   for (const provider of providers) {
     const address = groupProviders
-      ? providerPlace(provider, groupProviders)
+      ? onlySource(provider, groupProviders)?.address
       : !provider.deletedAt && oneLine(provider.address ?? "");
     if (address) return { text: address, from: provider.name };
   }
@@ -126,10 +137,12 @@ export const placeSuggestions = ({
     (p) => !p.deletedAt && (PLACE_TYPES as readonly (string | null | undefined)[]).includes(p.type),
   );
   const candidates = [
-    ...[...linked, ...offices].map((provider) => {
-      const source = placeSource(provider, groupProviders);
-      return source && { ...source, id: `provider:${source.id ?? source.name}` };
-    }),
+    ...[...linked, ...offices].flatMap((provider) =>
+      placeSources(provider, groupProviders).map((source) => ({
+        ...source,
+        id: `provider:${source.id ?? source.name}`,
+      })),
+    ),
     home && { id: "home", name: home.name, address: home.address },
     ...members.map((m) => ({ id: `member:${m.userId}`, name: m.name, address: m.address })),
   ];

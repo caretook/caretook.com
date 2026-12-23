@@ -35,7 +35,7 @@ export function ProviderResultItem({
 }) {
   const words = useWords();
   const past = provider.status === "past";
-  const line = [labelWords({ providerType }, provider.type, words), provider.specialty, provider.practiceName]
+  const line = [labelWords({ providerType }, provider.type, words), provider.specialty, provider.placeNames]
     .filter(Boolean)
     .join(" · ");
   const snippet = notesSnippet([provider.name, line], notes, search);

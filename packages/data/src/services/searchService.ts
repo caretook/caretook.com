@@ -288,9 +288,9 @@ const searchProviders = async (ctx: ServiceContext, query: string, groupId: stri
 
   const p = providerSchema;
   const title = sql`concat_ws(E'\n', ${p.name}, ${p.specialty})`;
-  const body = sql`concat_ws(E'\n', pr.name, d.text)`;
+  const body = sql`concat_ws(E'\n', pl.names, d.text)`;
   const vector = sql`setweight(to_tsvector('english', immutable_unaccent(${title})), 'A')
-    || setweight(to_tsvector('english', immutable_unaccent(coalesce(pr.name, ''))), 'B')
+    || setweight(to_tsvector('english', immutable_unaccent(coalesce(pl.names, ''))), 'B')
     || coalesce(d.search_vector, ''::tsvector)`;
   const res = await dbMayFail(
     () =>
@@ -300,7 +300,11 @@ const searchProviders = async (ctx: ServiceContext, query: string, groupId: stri
           SELECT ${p.id} AS id, ${p.name} AS name, ${p.status} AS status, ${title} AS title_text,
             ${body} AS body_text, ts_rank(v.doc, q.query) AS rank
           FROM ${p}
-          LEFT JOIN provider pr ON pr.id = ${p.practiceId} AND pr.group_id = ${p.groupId}
+          LEFT JOIN LATERAL (
+            SELECT string_agg(place.name, ', ' ORDER BY place.name, place.id) AS names
+            FROM provider_place l JOIN provider place ON place.id = l.place_id
+            WHERE l.provider_id = ${p.id} AND l.group_id = ${p.groupId} AND place.deleted_at IS NULL
+          ) pl ON true
           LEFT JOIN note_document d ON d.id = ${p.id}
           CROSS JOIN q
           CROSS JOIN LATERAL (SELECT ${vector} AS doc) v

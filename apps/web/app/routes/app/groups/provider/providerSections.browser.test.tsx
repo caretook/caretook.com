@@ -76,8 +76,8 @@ describe("a practice's providers", () => {
     phones: [{ label: "Front desk", number: "(555) 010-9100" }],
   });
   // By name alone the past one would come first.
-  const PAST = fx.provider({ name: "Dr. Ada Birch", practiceId: LARKSPUR.id, status: "past" });
-  const CURRENT = fx.provider({ name: "Dr. Noor Vance", practiceId: LARKSPUR.id });
+  const PAST = fx.provider({ name: "Dr. Ada Birch", placeIds: [LARKSPUR.id], status: "past" });
+  const CURRENT = fx.provider({ name: "Dr. Noor Vance", placeIds: [LARKSPUR.id] });
 
   const listed = () =>
     [
@@ -102,7 +102,7 @@ describe("a practice's providers", () => {
     expect(bandNames().slice(0, 3)).toEqual(["(header)", "Contact", "Providers"]);
     expect(bandsAlternate()).toBe(true);
 
-    const added = fx.provider({ name: "Dr. Iris Moss", practiceId: LARKSPUR.id });
+    const added = fx.provider({ name: "Dr. Iris Moss", placeIds: [LARKSPUR.id] });
     await device.sync(added);
     await device.settle();
     await expect

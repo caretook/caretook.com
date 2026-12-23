@@ -236,10 +236,14 @@ export const errors = defineNamespace("errors", {
     providerService: {
       invalid: "The provider is invalid",
       notFound: "Provider not found",
-      badPractice: "The practice must be a practice or pharmacy in this care group",
-      practiceInUse: "Clinicians are linked to this practice. Move them to another practice first.",
+      practiceInUse: "People are linked to this place. Move them to another place first.",
       practiceHasProviders:
-        "Providers are linked to this practice. Move them to another practice, or delete them, first.",
+        "People are linked to this place. Move them to another place, or delete them, first.",
+    },
+    providerPlaceService: {
+      invalid: "The link to a place is invalid",
+      providerNotFound: "That provider is gone. They may have been deleted.",
+      badPlace: "Choose a place in this care group that they can work at",
     },
     entryProviderService: {
       invalid: "The provider link is invalid",
@@ -402,8 +406,6 @@ export const errors = defineNamespace("errors", {
     enterPhone: "Enter a phone number",
     phoneShape: "Use digits, spaces, ( ) - . and an optional + or extension",
     webAddress: "Enter a web address, like clinic.example",
-    practiceInPractice: "A practice or pharmacy can't belong to another practice",
-    ownPractice: "A provider can't be its own practice",
     timeZone: "Unknown time zone",
     passNameTaken: "Another med time already has that name",
     roleNameTaken: "Another role already has that name",
@@ -481,7 +483,7 @@ export const errors = defineNamespace("errors", {
     chooseProviders: "Choose providers in this care group",
     noSharedPhone: "Has no phone number in this group",
     choosePasses: "Choose med times in this care group",
-    choosePractice: "Choose a practice or pharmacy in this care group",
+    chooseWorkplace: "Choose a place in this care group that they can work at",
     otherEvent: "Choose another event in this care group",
     chooseSeries: "Choose a series in this care group",
     pastVisitStays: "A past visit stays as it was",

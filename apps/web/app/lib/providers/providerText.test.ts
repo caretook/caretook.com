@@ -11,7 +11,7 @@ const past = {
   type: "pharmacy" as const,
   name: "Corner Pharmacy",
   specialty: null,
-  practiceId: null,
+  placeIds: [],
   status: "past" as const,
   isPrimary: false,
   deletedAt: null,

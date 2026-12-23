@@ -13,7 +13,7 @@ const provider = (
   type,
   name,
   specialty: null,
-  practiceId: null,
+  placeIds: [],
   status: "current",
   isPrimary: false,
   deletedAt: null,
@@ -22,7 +22,7 @@ const provider = (
 
 const GROUP = [
   provider("prac", "practice", "Westside Family Medicine"),
-  provider("alv", "clinician", "Dr. Elena Alvarez", { specialty: "Family medicine", practiceId: "prac" }),
+  provider("alv", "clinician", "Dr. Elena Alvarez", { specialty: "Family medicine", placeIds: ["prac"] }),
   provider("pate", "clinician", "Dr. Samuel Patel", { specialty: "Cardiology" }),
   provider("old", "clinician", "Dr. Old Gone", { deletedAt: "2026-11-01T00:00:00Z" }),
   provider("past", "clinician", "Dr. Past Person", { status: "past" }),

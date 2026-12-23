@@ -55,7 +55,7 @@ export type ProviderSearchSource = {
   groupId: string;
   name?: Text;
   specialty?: Text;
-  practiceName?: Text;
+  placeNames?: Text;
   /** Its phone numbers as stored ("(555) 010-0134"); each is indexed as stored and as digits only. */
   phones?: Text[];
   documentText?: Text;
@@ -178,11 +178,7 @@ export const providerSearchDocument = (provider: ProviderSearchSource): SearchDo
     type: "provider",
     groupId: provider.groupId,
     title: join([provider.name, provider.specialty]),
-    body: join([
-      provider.practiceName,
-      ...(provider.phones ?? []).flatMap(phoneForms),
-      provider.documentText,
-    ]),
+    body: join([provider.placeNames, ...(provider.phones ?? []).flatMap(phoneForms), provider.documentText]),
   };
 };
 

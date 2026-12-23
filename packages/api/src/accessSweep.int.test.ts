@@ -9,6 +9,7 @@ import {
   entryMemberId,
   entryNeedId,
   entryProviderId,
+  providerPlaceId,
   entryTodoId,
   groupRoleId,
   recordTagId,
@@ -57,6 +58,7 @@ type Ids = {
   bareEntry: string;
   event: string;
   provider: string;
+  place: string;
   otherProvider: string;
   medication: string;
   condition: string;
@@ -231,6 +233,15 @@ const UPLOAD_CASES: Record<string, (ids: Ids) => CrudOp[]> = {
     }),
     deleteOp("timeline_entry_provider", entryProviderId(ids.entry, ids.provider)),
   ],
+  // The places a provider works at: links are added and removed.
+  provider_place: (ids) => [
+    putOp("provider_place", providerPlaceId(ids.otherProvider, ids.place), {
+      group_id: ids.groupId,
+      provider_id: ids.otherProvider,
+      place_id: ids.place,
+    }),
+    deleteOp("provider_place", providerPlaceId(ids.provider, ids.place)),
+  ],
   // "No known allergies" and "No known conditions": only while there are none.
   care_recipient: (ids) => [
     patchOp("care_recipient", ids.recipientId, { no_known_allergies_at: LATER }),
@@ -372,6 +383,7 @@ const groupWithRows = async ({ bare = false } = {}) => {
     bareEntry: randomUUID(),
     event: randomUUID(),
     provider: randomUUID(),
+    place: randomUUID(),
     otherProvider: randomUUID(),
     medication: randomUUID(),
     condition: randomUUID(),
@@ -405,6 +417,12 @@ const groupWithRows = async ({ bare = false } = {}) => {
     }),
     provider(ids.provider, "Dr. Lee"),
     provider(ids.otherProvider, "Dr. Park"),
+    putOp("provider", ids.place, { ...SOFT_DELETE.provider!.row(ids), type: "practice", name: "Clinic" }),
+    putOp("provider_place", providerPlaceId(ids.provider, ids.place), {
+      group_id: ids.groupId,
+      provider_id: ids.provider,
+      place_id: ids.place,
+    }),
     putOp("timeline_entry_provider", entryProviderId(ids.entry, ids.provider), {
       group_id: ids.groupId,
       entry_id: ids.entry,

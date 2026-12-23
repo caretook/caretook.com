@@ -3,9 +3,9 @@
 - Each device keeps a SQLite copy; writes upload through **our** API (`sync.upload`), so permissions and audits apply. Last write wins.
 - **Hosting:** PowerSync Cloud; locally `powersync-service:1.28.3`.
 - **Sync Streams** (`powersync/sync-config.yaml`, edition 3). **Queries name their columns**: add one there, then restart `powersync`.
-  - `care_groups`: a bucket per member's group: the care tables (most with soft-deleted rows), and the link tables `medication_condition`, `condition_manager`, `timeline_entry_todo`, `timeline_entry_event` (hard deletes).
+  - `care_groups`: a bucket per member's group: the care tables (most with soft-deleted rows), and the link tables `medication_condition`, `condition_manager`, `timeline_entry_todo`, `timeline_entry_event`, `provider_place` (hard deletes).
   - `member_profiles`: co-members' `PUBLIC_PROFILE_FIELDS`, `FROM public_profile AS "user"`.
-  - `care_group_writers`: `care_recipient_details` and `care_recipient_home_address`. PowerSync rejects `role IN (...)`: it lists `viewer`, `easy_helper`, `easy_viewer`: **add every new non-writer role**.
+  - `care_group_writers`: `care_recipient_details`. PowerSync rejects `role IN (...)`: it lists `viewer`, `easy_helper`, `easy_viewer`: **add every new non-writer role**.
   - `care_group_managers`: files at `admins` (`manager_groups` also excludes `caretaker`; **exclude every new non-manager role there too**). Ready files by audience: `care_groups` `everyone`, writers also `writers`, managers `admins` (`audienceStreams.int.test.ts` vs `fileVisibleTo`).
 - **Publication** (`powersync`): the care tables, `public_profile`, never `user`. Migrations never `SET TABLE` (drops the rest).
 - **Local:** `datastore:reset` freshens slot, storage. `serve`, browser checks refuse a trailing one: reset. JWKS: `PS_JWKS_URL`.

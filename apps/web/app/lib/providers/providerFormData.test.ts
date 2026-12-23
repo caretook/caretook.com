@@ -21,7 +21,10 @@ describe("providerFromForm", () => {
         ["type", "clinician"],
         ["name", " Dr. Kim "],
         ["specialty", "Cardiology"],
-        ["practiceId", "7d1c2b3a-0000-4000-8000-000000000001"],
+        ["placeIds", "7d1c2b3a-0000-4000-8000-000000000001"],
+        ["placeIds", "7d1c2b3a-0000-4000-8000-000000000002"],
+        ["placeBefore", "7d1c2b3a-0000-4000-8000-000000000001"],
+        ["newPlace", "Harbor Clinic"],
         ["phoneLabel", "Office"],
         ["phoneNumber", "555 0100"],
         ["phoneLabel", ""],
@@ -38,7 +41,9 @@ describe("providerFromForm", () => {
       type: "clinician",
       name: " Dr. Kim ",
       specialty: "Cardiology",
-      practiceId: "7d1c2b3a-0000-4000-8000-000000000001",
+      placeIds: ["7d1c2b3a-0000-4000-8000-000000000001", "7d1c2b3a-0000-4000-8000-000000000002"],
+      placesBefore: ["7d1c2b3a-0000-4000-8000-000000000001"],
+      newPlaces: ["Harbor Clinic"],
       phones: [
         { label: "Office", number: "555 0100" },
         { label: "Fax", number: "555 0101" },
@@ -50,39 +55,42 @@ describe("providerFromForm", () => {
       isPrimary: true,
     });
     expect(phoneRows).toEqual([0, 2]);
-    expect(providerContentZSchema.safeParse(input).success).toBe(true);
+    const { placeIds: _ids, placesBefore: _before, newPlaces: _names, ...content } = input;
+    expect(providerContentZSchema.safeParse(content).success).toBe(true);
   });
 
-  it("marks past, ignores a practice for practices and pharmacies, and defaults an unknown type", () => {
+  it("marks past, ignores places for practices and pharmacies, and defaults an unknown type", () => {
     const pharmacy = providerFromForm(
       form([
         ["type", "pharmacy"],
         ["name", "Rx"],
-        ["practiceId", "7d1c2b3a-0000-4000-8000-000000000001"],
+        ["placeIds", "7d1c2b3a-0000-4000-8000-000000000001"],
+        ["newPlace", "Harbor Clinic"],
         ["past", "on"],
       ]),
     ).input;
-    expect(pharmacy).toMatchObject({ type: "pharmacy", practiceId: null, status: "past", isPrimary: false });
+    expect(pharmacy).toMatchObject({ type: "pharmacy", placeIds: [], newPlaces: [], status: "past" });
+    expect(pharmacy.isPrimary).toBe(false);
     expect(providerFromForm(form([["type", "bogus"]])).input.type).toBe("clinician");
   });
 
   it("saves an aide at a practice, and a person by name alone", () => {
-    const practiceId = "7d1c2b3a-0000-4000-8000-000000000001";
+    const placeId = "7d1c2b3a-0000-4000-8000-000000000001";
     const aide = providerFromForm(
       form([
         ["type", "aide"],
         ["name", "Carla"],
-        ["practiceId", practiceId],
+        ["placeIds", placeId],
       ]),
     ).input;
-    expect(providerContentZSchema.parse(aide)).toMatchObject({ type: "aide", name: "Carla", practiceId });
+    expect(aide).toMatchObject({ type: "aide", name: "Carla", placeIds: [placeId] });
     const person = providerFromForm(
       form([
         ["type", "person"],
         ["name", "Dee"],
       ]),
     ).input;
-    expect(providerContentZSchema.parse(person)).toMatchObject({ type: "person", name: "Dee" });
+    expect(person).toMatchObject({ type: "person", name: "Dee" });
   });
 
   it("keeps a phone row with only a label, so its missing number is reported", () => {

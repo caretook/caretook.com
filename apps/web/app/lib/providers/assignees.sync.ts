@@ -9,6 +9,7 @@ import { PROVIDER_UNDO_ADD_METADATA } from "@caretook/data/domain";
 import { isPersonType, PROVIDER_TYPES } from "@caretook/data/schema";
 import { sql } from "drizzle-orm";
 import { fromLocalTimestamp } from "../timeline/timeline.sync";
+import { providerColumns } from "./providerPlaces.sync";
 import { newProviderRow, removeProvider, toProvider } from "./providers.sync";
 
 // Saved people as assignees, on this device: who the assign box offers, and
@@ -25,7 +26,7 @@ const PERSON_TYPES = JSON.stringify(PROVIDER_TYPES.filter(isPersonType));
  * was made: it has no time of its own for the assignment, and its last edit isn't one.
  */
 export const helpedBeforeQuery = (groupId: string): LocalQuery => ({
-  sql: `SELECT p.*, helped.at AS helped_at
+  sql: `SELECT ${providerColumns("p")}, helped.at AS helped_at
         FROM provider p
         LEFT JOIN (SELECT contact_id, MAX(created_at) AS at FROM (
             SELECT t.contact_id, t.created_at FROM todo t
@@ -86,12 +87,13 @@ export const addAndAssign = async <T extends { ok: true }>(
 /** What a live person named `name` has when nothing was done with them since `addAndAssign` saved them. */
 const untouched = (
   name: string,
-) => sql`deleted_at IS NULL AND type = 'person' AND name = ${name} AND specialty IS NULL AND practice_id IS NULL AND email IS NULL
+) => sql`deleted_at IS NULL AND type = 'person' AND name = ${name} AND specialty IS NULL AND email IS NULL
   AND address IS NULL AND website IS NULL AND COALESCE(phones, '[]') = '[]'
   AND status IS NOT 'past' AND NOT COALESCE(is_primary, 0)
   AND NOT EXISTS (SELECT 1 FROM note_document WHERE id = provider.id)
   AND NOT EXISTS (SELECT 1 FROM record_tag WHERE provider_id = provider.id)
   AND NOT EXISTS (SELECT 1 FROM recipient_document WHERE provider_id = provider.id)
+  AND NOT EXISTS (SELECT 1 FROM provider_place WHERE provider_id = provider.id)
   AND NOT EXISTS (SELECT 1 FROM timeline_entry_provider WHERE provider_id = provider.id)
   AND NOT EXISTS (SELECT 1 FROM timeline_entry_member WHERE contact_id = provider.id)
   AND NOT EXISTS (SELECT 1 FROM appointment_series_role WHERE contact_id = provider.id)

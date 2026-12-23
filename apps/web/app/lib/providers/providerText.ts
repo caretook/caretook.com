@@ -8,11 +8,11 @@ import { providerType } from "@caretook/data/labels/providers";
 /** What a provider is, for a choice's second line: "Cardiology · Westside Family Medicine", "Pharmacy · Past". */
 export const providerDescription = (
   p: { type: ProviderType; specialty: string | null; status: ProviderStatus },
-  practiceName: string | null | undefined,
+  places: string | null | undefined,
   words: Words = ENGLISH,
 ) => {
   const what = p.specialty || labelWords({ providerType }, p.type, words);
-  return [what, practiceName, p.status === "past" ? words.of(providerShell)("past") : null]
+  return [what, places, p.status === "past" ? words.of(providerShell)("past") : null]
     .filter(Boolean)
     .join(" · ");
 };

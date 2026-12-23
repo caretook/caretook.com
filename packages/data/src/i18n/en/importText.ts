@@ -11,8 +11,8 @@ export const importText = defineNamespace("importText", {
   // What `imported` lists.
   providers_one: "{{count}} provider",
   providers_other: "{{count}} providers",
-  practices_one: "{{count}} practice",
-  practices_other: "{{count}} practices",
+  places_one: "{{count}} place",
+  places_other: "{{count}} places",
   // Counted by everything in the list.
   imported_one: "Imported {{items}}.",
   imported_other: "Imported {{items}}.",

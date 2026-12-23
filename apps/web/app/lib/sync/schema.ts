@@ -230,7 +230,6 @@ export const providers = sqliteTable(
     type: text("type"),
     name: text("name"),
     specialty: text("specialty"),
-    practiceId: text("practice_id"),
     phones: text("phones"),
     email: text("email"),
     address: text("address"),
@@ -244,6 +243,26 @@ export const providers = sqliteTable(
     updatedBy: text("updated_by"),
   },
   (t) => [index("provider_group").on(t.groupId)],
+);
+
+/**
+ * The places a person or a lab works at, many to many. The id comes from the
+ * pair (`providerPlaceId`); unlinking deletes the row. Readers join live
+ * places (`providerPlaces.sync.ts`).
+ */
+export const providerPlaces = sqliteTable(
+  "provider_place",
+  {
+    id: text("id").primaryKey(),
+    groupId: text("group_id"),
+    providerId: text("provider_id"),
+    placeId: text("place_id"),
+    createdAt: text("created_at"),
+    updatedAt: text("updated_at"),
+    createdBy: text("created_by"),
+    updatedBy: text("updated_by"),
+  },
+  (t) => [index("provider_place_provider").on(t.providerId), index("provider_place_place").on(t.placeId)],
 );
 
 /** Which providers an event or note was with. The id comes from the pair (`entryProviderId`). */
@@ -344,8 +363,7 @@ export const careRecipientDetails = sqliteTable(
 
 /**
  * The street address and ZIP of the recipient's home, one row per home, on
- * owners', admins' and caretakers' devices only (the `care_group_writers`
- * stream). The server writes it.
+ * every member's device. The server writes it.
  */
 export const careRecipientHomeAddresses = sqliteTable(
   "care_recipient_home_address",
@@ -908,6 +926,7 @@ export const drizzleSchema = {
   appointmentSeriesRoles,
   recipientDocuments,
   timelineEntryEvents,
+  providerPlaces,
   unsavedChanges,
 };
 

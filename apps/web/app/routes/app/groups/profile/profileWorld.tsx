@@ -169,7 +169,7 @@ export type ProfileServer = {
   recipient: typeof JUNE & Record<string, unknown>;
   /** The home row's City, State; null until a save makes one. */
   home: { id: string; city: string | null; state: string | null } | null;
-  /** The home's street and ZIP, on their own row as writers alone get them; null until a save makes one. */
+  /** The home's street and ZIP, on their own row, which every member gets; null until a save makes one. */
   address: { id: string; street: string | null; zip: string | null } | null;
   details: typeof DETAILS & Record<string, unknown>;
   members: MemberState[];
@@ -220,7 +220,7 @@ const startingServer = (role: GroupRole): ProfileServer => ({
   ],
 });
 
-/** The device's rows for what the server holds (a viewer's device has no details or address row). */
+/** The device's rows for what the server holds (a viewer's device has no details row). */
 export const rowsFor = (server: ProfileServer, role: GroupRole): Fixtures => [
   fx.group(server.documents.audiences),
   fx.recipient(server.recipient),
@@ -245,7 +245,7 @@ export const rowsFor = (server: ProfileServer, role: GroupRole): Fixtures => [
       }),
   ]),
   isWriterRole(role) && recipientDetails(server.details),
-  isWriterRole(role) && server.address && recipientHomeAddress({ homeId: HOME_ID, ...server.address }),
+  server.address && recipientHomeAddress({ homeId: HOME_ID, ...server.address }),
   documentRows(server.documents, role),
 ];
 

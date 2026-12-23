@@ -5,6 +5,7 @@ import { useLayoutEffect } from "react";
 import { useNavigate } from "react-router";
 import { providerParts, providers as providersText } from "@caretook/data/i18n";
 import { buildNoteDoc, noteText } from "@caretook/data/domain";
+import { providerPlaceId } from "@caretook/data/schema";
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { openTestDatabase, queuedWrites, syncDown } from "../../../../../test/database";
@@ -14,7 +15,7 @@ import {
   createAndLinkProvider,
   createProvider,
   linkProvider,
-  practiceHasProvidersRefusal,
+  placeHasPeopleRefusal,
   removeProvider,
   updateProvider,
 } from "~/lib/providers/providers.sync";
@@ -24,7 +25,7 @@ import { textOf } from "~/lib/i18n/text";
 import { PHONE_LABELS } from "~/lib/providers/contactActions";
 import { specialtySuggestions } from "~/lib/providers/specialties";
 import { renderWithDevice } from "../../../../../test/device";
-import { flattenFixtures, fx, TEST_USER } from "../../../../../test/fixtures";
+import { flattenFixtures, fx, providerPlace, TEST_USER } from "../../../../../test/fixtures";
 import { requiredLabels, saysOptional } from "../../../../../test/required";
 import {
   ADD_PROVIDER,
@@ -37,6 +38,7 @@ import {
   formButton,
   GROUP,
   listNames,
+  MERCY,
   PATEL,
   PICKUP,
   PROVIDER_ROUTES,
@@ -92,7 +94,6 @@ type StoredProvider = {
   type: string;
   name: string;
   specialty: string | null;
-  practice_id: string | null;
   phones: string;
   email: string | null;
   address: string | null;
@@ -101,6 +102,21 @@ type StoredProvider = {
   is_primary: number;
   deleted_at: string | null;
 };
+const placesOf = async (device: Awaited<ReturnType<typeof open>>, id: string) =>
+  (
+    await device.query<{ place_id: string }>("SELECT place_id FROM provider_place WHERE provider_id = ?", [
+      id,
+    ])
+  )
+    .map((l) => l.place_id)
+    .sort();
+/** The form's Works at: its search box, and the names chosen. */
+const PLACES = () =>
+  FORM()?.querySelector<HTMLInputElement>('[data-providers-picker="places"] input[role="combobox"]') ?? null;
+const chosenPlaces = () =>
+  [...(FORM()?.querySelectorAll('[data-providers-picker="places"] li') ?? [])].map((li) =>
+    li.textContent.trim(),
+  );
 const storedNamed = async (device: Awaited<ReturnType<typeof open>>, name: string) =>
   (await device.query<StoredProvider>("SELECT * FROM provider WHERE name = ?", [name]))[0];
 const stored = async (device: Awaited<ReturnType<typeof open>>, id: string) =>
@@ -186,7 +202,7 @@ describe("adding a provider", () => {
     await userEvent.click(
       await found(() => FORM()?.querySelector<HTMLInputElement>('[name="type"][value="pharmacy"]')),
     );
-    await expect.poll(() => field("practiceId")).toBeNull();
+    await expect.poll(PLACES).toBeNull();
     expect(requiredLabels(FORM())).toEqual(["Type", "Name"]);
     expect(saysOptional(FORM())).toBe(false);
     await userEvent.click(
@@ -270,7 +286,13 @@ describe("adding a provider", () => {
     await addPhone();
     await fill("phoneLabel", "After hours", 1);
     await fill("phoneNumber", "(555) 010-7701", 1);
-    await userEvent.selectOptions(await found(() => field<HTMLSelectElement>("practiceId")), WESTSIDE.id);
+    // Two places: one picked, one typed by name, which is saved with her.
+    await userEvent.fill(await found(PLACES), "westside");
+    await expect.poll(() => offered()[0]).toBe("Westside Family MedicinePrimary care");
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    await userEvent.fill(await found(PLACES), "Harbor Clinic");
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    await expect.poll(chosenPlaces).toEqual(["Westside Family Medicine", "Harbor Clinic (new)"]);
     await fill("email", "brooks@neuro.example");
     await fill("website", "neuro.example");
     await fill("address", "9 Elm Lane\nSpringfield");
@@ -288,7 +310,6 @@ describe("adding a provider", () => {
     expect(row).toMatchObject({
       type: "clinician",
       specialty: "Sleep medicine (pediatric)",
-      practice_id: WESTSIDE.id,
       email: "brooks@neuro.example",
       website: "neuro.example",
       address: "9 Elm Lane\nSpringfield",
@@ -299,8 +320,16 @@ describe("adding a provider", () => {
       { label: "Nurse line", number: "(555) 010-7700" },
       { label: "After hours", number: "(555) 010-7701" },
     ]);
-    expect(await device.queued()).toEqual([
-      expect.objectContaining({ op: "PUT", type: "provider", id: row.id }),
+    const harbor = await storedNamed(device, "Harbor Clinic");
+    expect(harbor?.type).toBe("practice");
+    expect(await placesOf(device, row.id)).toEqual([WESTSIDE.id, harbor?.id].sort());
+    // One write, both providers before their links.
+    const queued = await device.queued();
+    expect(queued.map((w) => [w.op, w.type, w.type === "provider" ? w.id : w.data?.place_id])).toEqual([
+      ["PUT", "provider", row.id],
+      ["PUT", "provider", harbor?.id],
+      ["PUT", "provider_place", WESTSIDE.id],
+      ["PUT", "provider_place", harbor?.id],
     ]);
 
     // The page replaced the sheet's entry: Back is the directory, with no form.
@@ -310,13 +339,13 @@ describe("adding a provider", () => {
     expect(FORM()).toBeNull();
   });
 
-  test("?type=pharmacy starts the form as a pharmacy, with no practice field", async () => {
+  test("?type=pharmacy starts the form as a pharmacy, with no places", async () => {
     await open({ url: `${PROVIDERS_URL}/new?type=pharmacy` });
     await waitUntil(() => !!FORM());
     await expect
       .poll(() => FORM()?.querySelector<HTMLInputElement>('[name="type"]:checked')?.value)
       .toBe("pharmacy");
-    expect(field("practiceId")).toBeNull();
+    expect(PLACES()).toBeNull();
   });
 });
 
@@ -336,7 +365,7 @@ describe("editing a provider", () => {
   const BROOKS = fx.provider({
     name: "Dr. Nadia Brooks",
     specialty: "Neurology",
-    practiceId: WESTSIDE.id,
+    placeIds: [WESTSIDE.id],
     phones: BROOKS_PHONES,
     address: "9 Elm Lane\nSpringfield",
   });
@@ -351,7 +380,7 @@ describe("editing a provider", () => {
     expect(
       [...(FORM()?.querySelectorAll<HTMLInputElement>('[name="phoneNumber"]') ?? [])].map((i) => i.value),
     ).toEqual(["(555) 010-7700", "(555) 010-7701"]);
-    expect(field<HTMLSelectElement>("practiceId")?.value).toBe(WESTSIDE.id);
+    expect(chosenPlaces()).toEqual(["Westside Family Medicine"]);
     expect(field<HTMLTextAreaElement>("address")?.value).toBe("9 Elm Lane\nSpringfield");
 
     await userEvent.click(await found(() => field("isPrimary")));
@@ -386,6 +415,57 @@ describe("editing a provider", () => {
     expect(JSON.parse(saved?.phones ?? "null")).toEqual(phones);
   });
 
+  test("two places, then one, then none: each save writes only what changed, and Undo puts the places back", async () => {
+    const device = await open({ fixtures: [directory(), BROOKS] });
+    const save = async (placeIds: string[]) =>
+      expect((await updateProvider(device.db, BROOKS.id, { placeIds })).ok).toBe(true);
+    const links = async () => (await device.queued()).map((w) => [w.op, w.type, w.data?.place_id ?? w.id]);
+    await save([WESTSIDE.id, MERCY.id]);
+    expect(await placesOf(device, BROOKS.id)).toEqual([WESTSIDE.id, MERCY.id].sort());
+    expect(await links()).toEqual([["PUT", "provider_place", MERCY.id]]);
+    await save([MERCY.id]);
+    expect(await placesOf(device, BROOKS.id)).toEqual([MERCY.id]);
+    await save([]);
+    expect(await placesOf(device, BROOKS.id)).toEqual([]);
+    expect((await links()).slice(1)).toEqual([
+      ["DELETE", "provider_place", providerPlaceId(BROOKS.id, WESTSIDE.id)],
+      ["DELETE", "provider_place", providerPlaceId(BROOKS.id, MERCY.id)],
+    ]);
+  });
+
+  test("a place turned into a person can't work at itself: the sheet doesn't offer it, and a save refuses it", async () => {
+    const device = await open({ url: `${PROVIDERS_URL}/${MERCY.id}/edit`, fixtures: directory() });
+    await waitUntil(() => !!FORM(), "the edit sheet");
+    await userEvent.click(page.getByRole("radio", { name: "Clinician", exact: true }));
+    await userEvent.click(page.getByRole("combobox", { name: "Add a place they work at" }));
+    await expect.poll(() => offered().some((o) => o.startsWith("Westside Family Medicine"))).toBe(true);
+    expect(offered().some((o) => o.startsWith("Mercy General Hospital"))).toBe(false);
+
+    const self = await updateProvider(device.db, MERCY.id, { type: "clinician", placeIds: [MERCY.id] });
+    expect(self).toMatchObject({ ok: false, issues: [{ path: "placeIds" }] });
+    expect(await device.queued()).toEqual([]);
+  });
+
+  test("a place linked elsewhere while the sheet is open is kept by a save that changes something else", async () => {
+    const device = await open({ url: `${PROVIDERS_URL}/${BROOKS.id}/edit`, fixtures: [directory(), BROOKS] });
+    await waitUntil(() => !!FORM(), "the edit sheet");
+    await device.sync([providerPlace(BROOKS.id, MERCY.id)]);
+    await fill("specialty", "Epilepsy");
+    await userEvent.click(submit());
+    await expect.poll(async () => (await stored(device, BROOKS.id))?.specialty).toBe("Epilepsy");
+    expect(await placesOf(device, BROOKS.id)).toEqual([WESTSIDE.id, MERCY.id].sort());
+  });
+
+  test("taking a place off in the sheet saves, and its Undo puts it back", async () => {
+    const device = await open({ url: `${PROVIDERS_URL}/${BROOKS.id}/edit`, fixtures: [directory(), BROOKS] });
+    await waitUntil(() => !!FORM(), "the edit sheet");
+    await userEvent.click(page.getByRole("button", { name: "Remove Westside Family Medicine" }));
+    await userEvent.click(submit());
+    await expect.poll(() => placesOf(device, BROOKS.id)).toEqual([]);
+    await userEvent.click(page.getByRole("button", { name: "Undo" }));
+    await expect.poll(() => placesOf(device, BROOKS.id)).toEqual([WESTSIDE.id]);
+  });
+
   const BROOKS_NOTES = fx.document({
     ownerId: BROOKS.id,
     subject: "provider",
@@ -403,7 +483,7 @@ describe("editing a provider", () => {
     expect(document.querySelector("dialog[open]")).toBeNull();
     await expect.poll(async () => (await stored(device, BROOKS.id))?.deleted_at).not.toBeNull();
     // Scrubbed here as the server scrubs it.
-    expect(await stored(device, BROOKS.id)).toMatchObject({ name: "", phones: "[]", practice_id: null });
+    expect(await stored(device, BROOKS.id)).toMatchObject({ name: "", phones: "[]" });
     await expect.poll(() => listNames("Current providers")).not.toContain("Dr. Nadia Brooks");
     expect(await device.queued()).toEqual([
       expect.objectContaining({ op: "PATCH", type: "provider", id: BROOKS.id }),
@@ -415,7 +495,8 @@ describe("editing a provider", () => {
     await userEvent.click(await found(() => undoButton(BROOKS.id)));
     await expect.poll(() => listNames("Current providers")).toContain("Dr. Nadia Brooks");
     const back = await stored(device, BROOKS.id);
-    expect(back).toMatchObject({ name: "Dr. Nadia Brooks", practice_id: WESTSIDE.id, deleted_at: null });
+    expect(back).toMatchObject({ name: "Dr. Nadia Brooks", deleted_at: null });
+    expect(await placesOf(device, BROOKS.id)).toEqual([WESTSIDE.id]);
     expect(JSON.parse(back?.phones ?? "null")).toEqual(BROOKS_PHONES);
     expect(await writtenText(device, BROOKS.id)).toBe("Bring the seizure diary to every visit.");
     // The restore uploads its words, then the notes' update.
@@ -432,24 +513,24 @@ describe("editing a provider", () => {
 
   test("a practice a live clinician names: Delete is refused in the sheet, nothing deleted and no Undo; once the clinician moves, it deletes", async () => {
     const PRACTICE = fx.provider({ type: "practice", name: "Lakeview Clinic", specialty: null });
-    const LINKED = fx.provider({ name: "Dr. Ivo Lang", practiceId: PRACTICE.id });
+    const LINKED = fx.provider({ name: "Dr. Ivo Lang", placeIds: [PRACTICE.id] });
     const device = await open({
       url: `${PROVIDERS_URL}/${PRACTICE.id}/edit`,
       fixtures: [directory(), PRACTICE, LINKED],
     });
     const refused = await removeProvider(device.db, PRACTICE.id);
-    expect(refused).toEqual(practiceHasProvidersRefusal(1));
+    expect(refused).toEqual(placeHasPeopleRefusal(1));
 
     await waitUntil(() => !!FORM());
     await userEvent.click(await found(() => formButton("Delete provider")));
-    await expect.poll(() => REFUSAL()?.textContent).toBe(practiceHasProvidersRefusal(1)?.error);
+    await expect.poll(() => REFUSAL()?.textContent).toBe(placeHasPeopleRefusal(1)?.error);
     expect(document.querySelector("dialog[open]")).toBeNull();
     expect(FORM()).not.toBeNull();
     expect((await stored(device, PRACTICE.id))?.deleted_at).toBeNull();
     expect(TOAST(PRACTICE.id)).toBeNull();
     expect(await device.queued()).toEqual([]);
 
-    expect((await updateProvider(device.db, LINKED.id, { practiceId: null })).ok).toBe(true);
+    expect((await updateProvider(device.db, LINKED.id, { placeIds: [] })).ok).toBe(true);
     await device.settle();
     await userEvent.click(await found(() => formButton("Delete provider")));
     await expect.poll(async () => (await stored(device, PRACTICE.id))?.deleted_at).not.toBeNull();
@@ -489,7 +570,6 @@ describe("the form on one page", () => {
       "type",
       "name",
       "specialty",
-      "practiceId",
       "phoneLabel",
       "phoneNumber",
       "address",
@@ -522,14 +602,14 @@ describe("the form on one page", () => {
 });
 
 describe("the device module's refusals", () => {
-  test("local writes refuse a symptom link and a practice with a practice of its own; linking a pair twice writes one row", async () => {
+  test("local writes refuse a symptom link and a practice at a place of its own; linking a pair twice writes one row", async () => {
     const SYMPTOM = fx.symptom({ name: "Dizziness" });
     const device = await openBare("owner", [directory(), SYMPTOM]);
     expect((await linkProvider(device.db, SYMPTOM.id, CORNERSTONE.id)).ok).toBe(false);
     const bad = await createProvider(device.db, GROUP, {
       type: "practice",
       name: "Second clinic",
-      practiceId: CORNERSTONE.id,
+      placeIds: [CORNERSTONE.id],
     });
     expect(bad.ok).toBe(false);
 

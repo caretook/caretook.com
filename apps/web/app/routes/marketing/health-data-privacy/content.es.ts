@@ -16,7 +16,7 @@ export const contentEs = {
       "Qué datos de salud del consumidor recopila Caretook, para qué, con quién se comparten y cómo ejercer tus derechos según la ley My Health My Data Act de Washington.",
   },
   heading: "Aviso de privacidad sobre datos de salud del consumidor",
-  lastUpdated: "2026-12-24",
+  lastUpdated: "2026-12-25",
   draft: false,
   intro: [
     "Caretook está hecho para guardar información de salud de alguien a quien cuidas. La ley My Health My Data Act de Washington, y leyes similares de otros estados, dan a las personas derechos específicos sobre ese tipo de información. Este aviso explica cómo funcionan esos derechos en Caretook.",
@@ -108,7 +108,7 @@ export const contentEs = {
         "Categorías de destinatarios con quienes compartimos datos de salud del consumidor:",
         {
           list: [
-            "Los miembros del grupo de cuidado al que pertenecen los datos, según su rol, con consentimiento (consulta [Consentimiento](#consent)). Solo los propietarios, administradores y cuidadores ven los datos de contacto, el seguro y los contactos de emergencia de fuera del grupo de la persona a la que se cuida, y los documentos de identificación y del seguro.",
+            "Los miembros del grupo de cuidado al que pertenecen los datos, según su rol, con consentimiento (consulta [Consentimiento](#consent)). Todos los miembros del grupo pueden ver la dirección de la casa de la persona a la que se cuida. Solo los propietarios, administradores y cuidadores ven sus números de teléfono, su correo electrónico, su seguro y sus contactos de emergencia de fuera del grupo, y los documentos de identificación y del seguro.",
             "Las personas invitadas al grupo o que piden unirse a él: antes de que acepten nada, la invitación les muestra el nombre de la persona a la que se cuida.",
             "Google, o la empresa de otra app de calendario, cuando un miembro conecta ese calendario.",
             "El proveedor de un asistente de IA, cuando un miembro lo conecta (consulta [Cómo conectar tu propio asistente de IA](#own-assistant)).",

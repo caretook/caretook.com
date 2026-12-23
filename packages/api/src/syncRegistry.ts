@@ -21,6 +21,7 @@ import {
   OWN_DOSE_COPY_METADATA,
   PASS_REWRITE_METADATA,
   recordTagService,
+  providerPlaceService,
   providerService,
   recipientAllergyService,
   recipientConditionService,
@@ -371,10 +372,13 @@ const providerRow = softDelete({
   inline: true,
   fixed: { group_id: text },
   content: {
-    ...each("type name specialty practice_id email address website status", text),
+    ...each("type name specialty email address website status", text),
     phones: jsonList,
     is_primary: bool,
   },
+  // Legacy: no stream carries it, and an old client's is accepted and ignored
+  // (places are `provider_place` rows).
+  serverSet: ["practice_id"],
   restore: providerService.restoreOwn,
 });
 
@@ -668,6 +672,8 @@ const linkTable = (table: string, ends: string, service: LinkService): UploadEnt
 };
 
 const entryProvider = linkTable("timeline_entry_provider", "entry_id provider_id", entryProviderService);
+// The places a provider works at.
+const providerPlace = linkTable("provider_place", "provider_id place_id", providerPlaceService);
 // What a medication is for.
 const medicationCondition = linkTable(
   "medication_condition",
@@ -1042,6 +1048,7 @@ export const UPLOAD_REGISTRY: ReadonlyMap<string, UploadEntry> = new Map([
   ["note_document", noteDocument],
   ["note_update", noteUpdate],
   ["provider", provider],
+  ["provider_place", providerPlace],
   ["timeline_entry_provider", entryProvider],
   ["medication", medication],
   ["medication_pass", medicationPass],

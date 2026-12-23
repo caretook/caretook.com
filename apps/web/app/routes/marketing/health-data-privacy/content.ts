@@ -17,7 +17,7 @@ export const content = {
       "What consumer health data Caretook collects, why, who it's shared with, and how to use your rights under Washington's My Health My Data Act.",
   },
   heading: "Consumer health data privacy notice",
-  lastUpdated: "2026-12-24",
+  lastUpdated: "2026-12-25",
   draft: false,
   intro: [
     "Caretook is built to hold health information about someone you care for. Washington's My Health My Data Act, and similar laws in other states, give people specific rights over that kind of information. This notice explains how those rights work at Caretook.",
@@ -109,7 +109,7 @@ export const content = {
         "Categories of recipients with whom we share consumer health data:",
         {
           list: [
-            "Members of the care group the data belongs to, according to their role, with consent (see [Consent](#consent)). Only owners, admins and caretakers see the contact details, insurance and outside emergency contacts of the person being cared for, and ID and insurance documents.",
+            "Members of the care group the data belongs to, according to their role, with consent (see [Consent](#consent)). Every member of the group can see the home address of the person being cared for. Only owners, admins and caretakers see their phone numbers, email, insurance and outside emergency contacts, and ID and insurance documents.",
             "People invited to the group or asking to join it: before they agree to anything, the invitation shows them the name of the person being cared for.",
             "Google, or the company behind another calendar app, when a member connects that calendar.",
             "The vendor of an AI assistant, when a member connects it (see [Connecting your own AI assistant](#own-assistant)).",

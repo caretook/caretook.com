@@ -4,6 +4,7 @@ import type { LocalQuery } from "../timeline/timeline.sync";
 import type { ConditionRow, LocalCondition } from "./conditions.sync";
 
 import { useMemo } from "react";
+import { providerColumns } from "../providers/providerPlaces.sync";
 import { providerQuery, providersQuery, toProvider, toProviders } from "../providers/providers.sync";
 import { useLiveQuery } from "../sync/index";
 import { readRows } from "../timeline/timeline.sync";
@@ -22,7 +23,7 @@ import { toConditions } from "./conditions.sync";
 
 /** Who manages a condition, deleted providers included, by name. */
 export const conditionManagersQuery = (conditionId: string): LocalQuery => ({
-  sql: `SELECT p.* FROM condition_manager cm
+  sql: `SELECT ${providerColumns("p")} FROM condition_manager cm
         JOIN provider p ON p.id = cm.provider_id AND p.group_id = cm.group_id
         WHERE cm.condition_id = ?
         ORDER BY p.name COLLATE NOCASE, p.id`,

@@ -16,6 +16,7 @@ import {
   memberSharingService,
   noteDocumentService,
   normalizeSchedule,
+  providerPlaceService,
   providerService,
   recipientAllergyService,
   recipientConditionService,
@@ -1578,15 +1579,16 @@ describe("read tools", { timeout: 60_000 }, () => {
         isPrimary: true,
       }),
     )!;
-    ok(
+    const clinician = ok(
       await providerService.create(w.caretaker.ctx, {
         groupId: w.group.id,
         type: "clinician",
         name: "Dr. Example",
         specialty: "Cardiology",
-        practiceId: practice.id,
       }),
-    );
+    )!;
+    const link = { groupId: w.group.id, providerId: clinician.id, placeId: practice.id };
+    ok(await providerPlaceService.link(w.caretaker.ctx, link));
     ok(
       await providerService.create(w.caretaker.ctx, {
         groupId: w.group.id,
@@ -1609,7 +1611,7 @@ describe("read tools", { timeout: 60_000 }, () => {
     const result = await callTool(handler, token, "list_providers");
     const providers = result.structuredContent.providers as {
       name: string;
-      practice: string | null;
+      places: string[];
       phones: { number: string }[];
       address: string | null;
     }[];
@@ -1618,7 +1620,7 @@ describe("read tools", { timeout: 60_000 }, () => {
       phones: [{ label: "Office", number: "555-0100" }],
       address: "1 Clinic Way",
     });
-    expect(providers[1]).toMatchObject({ practice: "Sunrise Clinic" });
+    expect(providers[1]).toMatchObject({ places: ["Sunrise Clinic"] });
     expect(providers[2]).toMatchObject({ phones: [], address: null });
     const text = JSON.stringify(result);
     for (const secret of ["555-0188", "9 Private Rd", "sam@example.com", "front@sunrise", "Elsewhere"])

@@ -19,8 +19,8 @@ import {
 // The recipient's sensitive details (profiles): their phones and email,
 // insurance plans, and outside emergency contacts (people without an
 // account, such as a neighbour). Their street is the home's
-// (`careRecipientHomeAddress`). Owners, admins and caretakers only: it
-// syncs through the `care_group_writers` stream, so viewers' devices never
+// (`careRecipientHomeAddress`), which every member reads. This row is for
+// owners, admins and caretakers only: it syncs through the `care_group_writers` stream, so viewers' devices never
 // hold it. One row per recipient; its id is the recipient's id.
 //
 // Every write is online, through careRecipientDetailsService and

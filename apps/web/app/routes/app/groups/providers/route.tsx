@@ -24,6 +24,7 @@ import { useText } from "~/lib/i18n/useText";
 import { PROVIDER_SHEET_STATE } from "~/lib/providers/providerSheetLink";
 import { sessionContext } from "~/lib/auth/session";
 import { useLiveQuery } from "~/lib/sync";
+import { placeNameMap } from "~/lib/providers/providerPlaces";
 import { providersQuery, toProviders } from "~/lib/providers/providers.sync";
 import { myGroupsQuery, readRows } from "~/lib/timeline/timeline.sync";
 import { DirectoryFilterRow } from "./DirectoryFilters";
@@ -87,7 +88,7 @@ export default function Providers({ loaderData, params }: Route.ComponentProps) 
   const query = providersQuery(groupId);
   const rows = useLiveQuery<ProviderRow>(query.sql, query.params, loaderData.rows);
   const providers = useMemo(() => toProviders(rows), [rows]);
-  const practiceNames = useMemo(() => new Map(providers.map((p) => [p.id, p.name])), [providers]);
+  const names = useMemo(() => placeNameMap(providers), [providers]);
   const mine = myGroupsQuery(group.userId);
   const groups = useLiveQuery<GroupRow>(mine.sql, mine.params, loaderData.groups);
   const canImport = group.canWrite && groups.some((g) => g.id !== groupId);
@@ -155,7 +156,7 @@ export default function Providers({ loaderData, params }: Route.ComponentProps) 
       <DirectoryResults
         total={providers.length}
         list={list}
-        practiceNames={practiceNames}
+        placesById={names}
         text={text}
         types={filters.types}
         tagged={chosenTags.length > 0}

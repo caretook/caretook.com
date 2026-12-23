@@ -16,24 +16,36 @@ import {
   visibleSharedFields,
 } from "./profileVisibility";
 
-const ROLES: (GroupRoleName | null)[] = ["owner", "admin", "caretaker", "viewer", null];
+const ROLES: (GroupRoleName | null)[] = [
+  "owner",
+  "admin",
+  "caretaker",
+  "viewer",
+  "easy_helper",
+  "easy_viewer",
+  null,
+];
 
-// role → [identity, basics, details, outsideContacts]
+// role → [identity, basics, homeAddress, details, outsideContacts]
 const READS: Record<string, boolean[]> = {
-  owner: [true, true, true, true],
-  admin: [true, true, true, true],
-  caretaker: [true, true, true, true],
-  viewer: [true, true, false, false],
-  null: [false, false, false, false],
+  owner: [true, true, true, true, true],
+  admin: [true, true, true, true, true],
+  caretaker: [true, true, true, true, true],
+  viewer: [true, true, true, false, false],
+  easy_helper: [true, true, true, false, false],
+  easy_viewer: [true, true, true, false, false],
+  null: [false, false, false, false, false],
 };
 const EDITS: Record<string, boolean[]> = {
-  owner: [true, true, true, true],
-  admin: [true, true, true, true],
-  caretaker: [true, true, true, false],
-  viewer: [false, false, false, false],
-  null: [false, false, false, false],
+  owner: [true, true, true, true, true],
+  admin: [true, true, true, true, true],
+  caretaker: [true, true, true, true, false],
+  viewer: [false, false, false, false, false],
+  easy_helper: [false, false, false, false, false],
+  easy_viewer: [false, false, false, false, false],
+  null: [false, false, false, false, false],
 };
-const GROUPS: RecipientFieldGroup[] = ["identity", "basics", "details", "outsideContacts"];
+const GROUPS: RecipientFieldGroup[] = ["identity", "basics", "homeAddress", "details", "outsideContacts"];
 
 describe("recipient visibility", () => {
   for (const role of ROLES) {
@@ -44,10 +56,11 @@ describe("recipient visibility", () => {
   }
 
   it("lists the groups a role reads", () => {
-    expect(readableRecipientGroups("viewer")).toEqual(["identity", "basics"]);
+    expect(readableRecipientGroups("viewer")).toEqual(["identity", "basics", "homeAddress"]);
     expect(readableRecipientGroups("caretaker")).toEqual([
       "identity",
       "basics",
+      "homeAddress",
       "details",
       "outsideContacts",
     ]);
@@ -55,7 +68,7 @@ describe("recipient visibility", () => {
   });
 
   it("lets only owners and admins manage the emergency list", () => {
-    expect(ROLES.map(canManageEmergencyContacts)).toEqual([true, true, false, false, false]);
+    expect(ROLES.map(canManageEmergencyContacts)).toEqual([true, true, false, false, false, false, false]);
   });
 });
 

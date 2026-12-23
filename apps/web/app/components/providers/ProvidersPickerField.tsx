@@ -14,7 +14,7 @@ type Chosen = { kind: "existing"; id: string } | { kind: "new"; name: string };
 const keyOf = (c: Chosen) => (c.kind === "existing" ? c.id : `new:${c.name}`);
 
 /**
- * Any number of providers for a form (who manages a condition): each a chip
+ * Any number of providers for a form (who manages a condition, where someone works): each a chip
  * with × once chosen, picked from a combo box over the group's providers
  * that `fits` (not those already chosen), which can also add the typed name:
  * "Add "<typed>" as a new <noun>". New ones are only names until the form is

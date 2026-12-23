@@ -1,7 +1,9 @@
 import type { SyncDb } from "../sync/index";
 import type { DeviceRow, providers, timelineEntries } from "../sync/schema";
+import type { ProviderRow } from "../providers/providerPlaces.sync";
 import type { LocalQuery } from "./timeline.sync";
 
+import { providerColumns } from "../providers/providerPlaces.sync";
 import { readRows } from "./timeline.sync";
 
 // The entry page's device queries: the stored entry (read by its loader and
@@ -29,11 +31,11 @@ export const readLiveProviderId = async (db: SyncDb, providerId: string, groupId
 };
 
 /** A draft's provider, every column. */
-export type PendingProviderRow = DeviceRow<typeof providers>;
+export type PendingProviderRow = ProviderRow;
 
 /** A draft's providers (live, in the group, not deleted), in the order given. */
 export const pendingProvidersQuery = (groupId: string, ids: readonly string[]): LocalQuery => ({
-  sql: `SELECT p.* FROM json_each(?) j JOIN provider p ON p.id = j.value
+  sql: `SELECT ${providerColumns("p")} FROM json_each(?) j JOIN provider p ON p.id = j.value
         WHERE p.group_id = ? AND p.deleted_at IS NULL ORDER BY j.key`,
   params: [JSON.stringify(ids), groupId],
 });

@@ -14,7 +14,7 @@ import { readRows } from "~/lib/timeline/timeline.sync";
 import { found, waitUntil } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
 import { renderWithDevice } from "../../../../../test/device";
-import { at, fx, TEST_USER } from "../../../../../test/fixtures";
+import { at, fx, providerPlace, TEST_USER } from "../../../../../test/fixtures";
 import {
   ALVAREZ,
   contactLinks,
@@ -24,6 +24,7 @@ import {
   FORM,
   formButton,
   LINDQVIST,
+  MERCY,
   NOTES,
   PATEL,
   pageHeader,
@@ -91,7 +92,7 @@ describe("the page", () => {
       h1: "Westside Family Medicine",
       badges: [],
       details: "Practice · Primary care",
-      practice: null,
+      places: [],
     });
     expect(document.querySelector('main header [data-region="media"] [data-primary]')).not.toBeNull();
     expect(document.querySelector("main header [data-primary-word]")?.textContent).toBe("Primary");
@@ -158,15 +159,15 @@ describe("the page", () => {
     expect(device.location()).toBe(providerUrl(WESTSIDE.id));
   });
 
-  test('a clinician: both numbers and the email, her practice as a link that opens its page; with no links shows an empty line and no rows; whose practice is deleted (and scrubbed) elsewhere it reads "Removed provider", greyed, not a link', async () => {
+  test("a clinician: both numbers and the email, her practice as a link that opens its page; with no links shows an empty line and no rows; whose practice is deleted (and scrubbed) elsewhere it goes; at two places both are links, A to Z", async () => {
     const device = await open(providerUrl(ALVAREZ.id));
     await waitUntil(
-      () => !!document.querySelector<HTMLElement>("main header a[data-practice]"),
+      () => !!document.querySelector<HTMLElement>("main header a[data-place-link]"),
       "the practice link",
     );
     const header = pageHeader();
     expect(header.details).toMatch(/^Clinician · Internal medicine\s*Westside Family Medicine/);
-    expect(header.practice).toBe(providerUrl(WESTSIDE.id));
+    expect(header.places).toEqual([providerUrl(WESTSIDE.id)]);
     expect(contactLinks()).toEqual([
       ["call", "tel:5550102200,214"],
       ["call", "tel:5550102299"],
@@ -174,7 +175,7 @@ describe("the page", () => {
     ]);
     await expect.poll(() => NOTES()?.textContent).toContain("through the portal");
 
-    await userEvent.click(getByCss("main header a[data-practice]"));
+    await userEvent.click(getByCss("main header a[data-place-link]"));
     await expect.poll(() => device.location()).toBe(providerUrl(WESTSIDE.id));
     await expect
       .element(page.getByRole("heading", { level: 1, name: "Westside Family Medicine" }))
@@ -183,7 +184,7 @@ describe("the page", () => {
     // Back on the clinician's page.
     await back();
     await waitUntil(
-      () => !!document.querySelector<HTMLElement>("main header a[data-practice]"),
+      () => !!document.querySelector<HTMLElement>("main header a[data-place-link]"),
       "the practice link",
     );
     // With no links: the section's empty line and no rows.
@@ -194,12 +195,14 @@ describe("the page", () => {
       fx.provider({ id: WESTSIDE.id, type: "practice", name: "", specialty: null, deletedAt: at() }),
     );
     await waitUntil(
-      () => !document.querySelector<HTMLElement>("main header a[data-practice]"),
+      () => !document.querySelector<HTMLElement>("main header a[data-place-link]"),
       "the practice unlinked",
     );
-    const practice = document.querySelector<HTMLElement>("main header [data-practice]");
-    expect(practice?.textContent).toBe(shellText.text.removedProvider);
-    expect(practice?.classList.contains("text-faint")).toBe(true);
+    expect(pageHeader().details).not.toContain(shellText.text.removedProvider);
+
+    await device.sync(WESTSIDE);
+    await device.sync(providerPlace(ALVAREZ.id, MERCY.id));
+    await expect.poll(() => pageHeader().places).toEqual([providerUrl(MERCY.id), providerUrl(WESTSIDE.id)]);
   });
 
   test("the linked entries, newest first; a tap opens the entry", async () => {

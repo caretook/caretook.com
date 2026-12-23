@@ -7,7 +7,8 @@ import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } fro
 import { page, userEvent } from "vitest/browser";
 import { clearToasts } from "~/components/ui";
 import { renderWithDevice } from "../../../../../test/device";
-import { fx, series, TEST_USER } from "../../../../../test/fixtures";
+import { fx, providerPlace, series, TEST_USER } from "../../../../../test/fixtures";
+import { offered } from "../../../../../test/locators";
 import { fixClock, found } from "../../../../../test/found";
 import { entryUrl, laTime, NOW, PLANNER_ROUTES } from "../planner/plannerWorld";
 import { option, PICKER, SECOND_GROUP, secondGroup, suggestion } from "../providers/providerWorld";
@@ -24,7 +25,7 @@ const CLINIC = fx.provider({
   address: "12 Birch Lane\nSpringfield",
 });
 const CLINIC_PLACE = "Maplewood Family Clinic, 12 Birch Lane, Springfield";
-const LEE = fx.provider({ name: "Dr. Sandra Lee", practiceId: CLINIC.id, address: "9 Oak Ave" });
+const LEE = fx.provider({ name: "Dr. Sandra Lee", placeIds: [CLINIC.id], address: "9 Oak Ave" });
 const THEIRS = fx.provider({
   groupId: SECOND_GROUP.id,
   type: "pharmacy",
@@ -131,6 +132,26 @@ test("a practice fills an empty place with its name and address, as one flagged 
   await pick("maple", "Maplewood Family Clinic");
   await expect.poll(() => entryWrites(device)).toEqual(fillOf(CLINIC_PLACE));
   await expect.poll(() => PLACE()?.value).toBe(CLINIC_PLACE);
+});
+
+test("a doctor at two offices fills nothing, and the place offers both", async () => {
+  const HOSPITAL = fx.provider({ type: "practice", name: "Larch Hospital", address: "40 Larch Way" });
+  const device = await open(EMPTY.id, HOSPITAL, providerPlace(LEE.id, HOSPITAL.id));
+  await pick("lee", "Dr. Sandra Lee");
+  await expect.poll(() => links(device)).toBe(1);
+  await userEvent.keyboard("{Escape}");
+  await device.settle();
+  expect(await entryWrites(device)).toEqual([]);
+  const box = await found(PLACE);
+  expect(box.value).toBe("");
+  await userEvent.click(box);
+  await expect
+    .poll(() =>
+      offered()
+        .slice(0, 2)
+        .map((o) => o.split(/\d/)[0]?.trim()),
+    )
+    .toEqual(["Larch Hospital", "Maplewood Family Clinic"]);
 });
 
 test("one copied from another group fills it", async () => {

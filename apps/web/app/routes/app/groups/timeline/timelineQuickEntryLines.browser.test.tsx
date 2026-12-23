@@ -102,7 +102,7 @@ describe("timeline quick entry new items", () => {
       await expect.poll(valueOf("data-provider-form", "name")).toBe("Dr Kim");
       expect(valueOf("data-provider-form", "specialty")()).toBe("Cardiology");
       expect(valueOf("data-provider-form", "phoneNumber")()).toBe("555-0100");
-      expect(valueOf("data-provider-form", "practiceId")()).toBe(RIVERSIDE.id);
+      expect(valueOf("data-provider-form", "placeIds")()).toBe(RIVERSIDE.id);
 
       await userEvent.click(page.getByRole("button", { name: "Cancel" }));
       await expect.poll(() => device.location()).toBe(TIMELINE_URL);

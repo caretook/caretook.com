@@ -5,6 +5,7 @@ import { providerType } from "@caretook/data/labels/providers";
 import { activeLanguage } from "../i18n/text";
 import { activeWords } from "../i18n/useWords";
 import { compareProviders, fold, matchesQuery, queryTokens } from "../providers/providerDirectory";
+import { placeNameMap, placeNames } from "../providers/providerPlaces";
 
 // The care period form's place picker, its pure parts: which of the group's
 // providers it offers for the typed text (practices first: hospitals and
@@ -17,7 +18,7 @@ export type PlaceProvider = {
   type: ProviderType;
   name: string;
   specialty: string | null;
-  practiceId: string | null;
+  placeIds: readonly string[];
   status: ProviderStatus;
   isPrimary: boolean;
   deletedAt: string | null;
@@ -31,7 +32,7 @@ const practicesFirst = (a: PlaceProvider, b: PlaceProvider) =>
 
 /**
  * The picker's choices for `text`: the group's live providers of any type,
- * matching every typed word (name, specialty or practice), practices first,
+ * matching every typed word (name, specialty or a place), practices first,
  * then the rest in display order. Each says what it is ("Hospital", "Practice").
  */
 export const placeOptions = (
@@ -41,19 +42,20 @@ export const placeOptions = (
   language = activeLanguage(),
 ) => {
   const words = activeWords(language);
-  const names = new Map(providers.map((p) => [p.id, p.name]));
+  const names = placeNameMap(providers);
   const tokens = queryTokens(text);
   return providers
     .filter((p) => !p.deletedAt)
-    .filter((p) => matchesQuery(p, tokens, p.practiceId ? names.get(p.practiceId) : null))
+    .filter((p) => matchesQuery(p, tokens, placeNames(p, names)))
     .sort(practicesFirst)
     .slice(0, limit)
     .map((p) => {
-      const practice = p.practiceId ? names.get(p.practiceId) : null;
       const what = p.specialty || labelWords({ providerType }, p.type, words);
-      const parts = [what, practice, p.status === "past" ? words.of(carePeriods)("place.past") : null].filter(
-        Boolean,
-      );
+      const parts = [
+        what,
+        placeNames(p, names),
+        p.status === "past" ? words.of(carePeriods)("place.past") : null,
+      ].filter(Boolean);
       return { id: p.id, label: p.name, description: parts.join(" · ") };
     });
 };
