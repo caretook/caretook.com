@@ -26,6 +26,8 @@ const ALLOWED = [
   `${base}/jot/`,
   `${base}/jot/words`,
   `${base}/jot/words/`,
+  `${base}/reminders`,
+  `${base}/reminders/`,
   `${base}/welcome`,
   `${base}/welcome/`,
 ];
@@ -34,6 +36,9 @@ const REFUSED = [
   base,
   `${base}/settings`,
   `${base}/settings/members`,
+  `${base}/settings/calendar/x`,
+  `${base}/reminders/x`,
+  `${base}/remindersx`,
   `${base}/contacts`,
   `${base}/contacts/p1`,
   `${base}/medications`,
@@ -67,7 +72,7 @@ const REFUSED = [
 ];
 
 describe("easyRoleRedirect", () => {
-  it("keeps an easy role on the timeline and its sheets, entries, the Planner, a todo's page, search, a lab test's values, Jot's help pages and the welcome's", () => {
+  it("keeps an easy role on the timeline and its sheets, entries, the Planner, a todo's page, search, a lab test's values, Jot's help pages, their reminders and the welcome's", () => {
     for (const path of ALLOWED) expect(go(path), path).toBeNull();
   });
 
@@ -81,8 +86,13 @@ describe("easyRoleRedirect", () => {
     expect(go(`${base}/planner/tags/x`)).toBe(timeline);
   });
 
+  it("sends an easy role from the settings' Calendar & reminders to their reminders", () => {
+    for (const path of [`${base}/settings/calendar`, `${base}/settings/calendar/`])
+      expect(go(path), path).toBe(`${base}/reminders`);
+  });
+
   it("never moves a member with a regular role", () => {
-    for (const path of [...ALLOWED, ...REFUSED, `${base}/planner/tags`])
+    for (const path of [...ALLOWED, ...REFUSED, `${base}/planner/tags`, `${base}/settings/calendar`])
       expect(go(path, false), path).toBeNull();
   });
 });

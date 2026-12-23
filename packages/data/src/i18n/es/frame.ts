@@ -29,6 +29,7 @@ export default {
       menuFor: "Menú de la cuenta de {{name}}",
       menu: "Cuenta",
       settings: "Configuración",
+      reminders: "Recordatorios",
       help: "Ayuda (en inglés)",
       report: "Informar de un problema",
       groups: "Tus grupos de cuidado",

@@ -131,16 +131,16 @@ export const emails = defineNamespace("emails", {
   unsubscribe: {
     ask: {
       title: "Turn off reminder emails?",
-      body: "You'll stop getting reminder emails for this care group. You can turn them on again in Caretook, under Calendar & reminders.",
+      body: "You'll stop getting reminder emails for this care group. You can turn them on again in Caretook, in this group's reminder settings.",
       button: "Turn off reminder emails",
     },
     done: {
       title: "Reminder emails are off",
-      body: "You won't get reminder emails for this care group. <again>Turn them on again</again> under Calendar & reminders.",
+      body: "You won't get reminder emails for this care group. <again>Turn them on again</again> in this group's reminder settings.",
     },
     notValid: {
       title: "This link isn't valid",
-      body: "Turn reminder emails off in Caretook, under Calendar & reminders.",
+      body: "Turn reminder emails off in Caretook, in this group's reminder settings.",
     },
     failed: {
       title: "Something went wrong",

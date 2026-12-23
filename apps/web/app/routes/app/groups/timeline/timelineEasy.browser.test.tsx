@@ -468,7 +468,7 @@ describe("who gets it", () => {
     expect(page.getByRole("button", { name: "Full app" }).elements()).toHaveLength(0);
     expect(document.querySelector("[data-easy-toggle]")).toBeNull();
     await userEvent.click(userButton());
-    await expect.poll(menuItems).toEqual(["Settings", "Help", "Report a problem", "Sign out"]);
+    await expect.poll(menuItems).toEqual(["Settings", "Reminders", "Help", "Report a problem", "Sign out"]);
     await userEvent.keyboard("{Escape}");
   });
 });

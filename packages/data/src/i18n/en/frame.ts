@@ -26,6 +26,7 @@ export const frame = defineNamespace("frame", {
     menuFor: "Account menu for {{name}}",
     menu: "Account",
     settings: "Settings",
+    reminders: "Reminders",
     /** Opens the help site, which is in English. */
     help: "Help",
     report: "Report a problem",

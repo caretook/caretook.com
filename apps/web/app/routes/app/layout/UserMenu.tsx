@@ -5,6 +5,7 @@ import type { Theme } from "~/lib/app-shell/theme";
 
 import { frame } from "@caretook/data/i18n";
 import {
+  Bell,
   CircleQuestionMark,
   LayoutGrid,
   LogOut,
@@ -43,7 +44,7 @@ const isTheme = (id: string): id is Theme => THEME_ITEMS.some((t) => t.id === id
  * color for you included, else your own choice. The header (name, email) isn't an item, so it's never focused.
  * Help (the help site, outside the app) then "Report a problem"
  * (`useReportProblem`), for everyone, come after Settings (after Admin, for staff).
- * In easy mode (`easy`) it's reduced to Settings, Help, "Report a problem", "Your care groups"
+ * In easy mode (`easy`) it's reduced to Settings, Reminders (an easy role's, in a group: they can't open its settings), Help, "Report a problem", "Your care groups"
  * (with `severalGroups`: easy mode has no group menu), "Full app" (unless
  * locked) and Sign out. Sign out asks first when changes haven't reached
  * the server (`useSignOut`). Memoized: a frame render with the same `user`,
@@ -105,6 +106,16 @@ export const UserMenu = memo(function UserMenu({
               header: { title: user.name || undefined, subtitle: user.email },
               items: [
                 settings,
+                ...(easy.easyRole && groupId
+                  ? [
+                      {
+                        id: "reminders",
+                        label: t("account.reminders"),
+                        icon: Bell,
+                        href: appUrls.reminders(groupId),
+                      },
+                    ]
+                  : []),
                 help,
                 report,
                 ...(severalGroups

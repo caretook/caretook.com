@@ -5,8 +5,9 @@ import { appUrls } from "../app-shell/appUrls";
 // notes' and events' pages (`entries/…`, new ones too), the Planner's list
 // (read-only: not its Past, Todos or Tags tabs), a todo's page and its files' (not the list or its
 // sheets), search, a lab test's values (they read the same ones on the
-// entries), Jot's two help pages and the welcome's three. Every other group route (settings, providers,
-// medications, the profile, care periods) sends them to the timeline.
+// entries), Jot's two help pages, their reminders and the welcome's three. Every other group route (settings, providers,
+// medications, the profile, care periods) sends them to the timeline, but for two with a page of their own to
+// go to (`easyRoleRedirect`).
 // Account settings and `/app`'s list of groups are outside the group, so they
 // stay reachable. Pure, so web:unit tests it; the group route applies it.
 
@@ -32,14 +33,15 @@ export const easyRoleAllows = (groupId: string, pathname: string) =>
   exactly(pathname, `${appUrls.groupHome(groupId)}/lab-results`) ||
   exactly(pathname, appUrls.jotHelp(groupId)) ||
   exactly(pathname, appUrls.jotWords(groupId)) ||
+  exactly(pathname, appUrls.reminders(groupId)) ||
   exactly(pathname, appUrls.welcome(groupId)) ||
   isTodoPage(pathname, groupId);
 
 /**
  * Where a member goes instead of `pathname`: when their role is an easy one
  * and the page isn't one they may use, the Planner's list from its Tags tab
- * (the easy roles have no Planner tabs), else the group's timeline; null to
- * stay.
+ * (the easy roles have no Planner tabs), their reminders from the settings'
+ * Calendar & reminders, else the group's timeline; null to stay.
  */
 export const easyRoleRedirect = ({
   groupId,
@@ -51,7 +53,7 @@ export const easyRoleRedirect = ({
   easyRole: boolean;
 }): string | null => {
   if (!easyRole || easyRoleAllows(groupId, pathname)) return null;
-  return exactly(pathname, appUrls.plannerTags(groupId))
-    ? appUrls.planner(groupId)
-    : appUrls.timeline(groupId);
+  if (exactly(pathname, appUrls.plannerTags(groupId))) return appUrls.planner(groupId);
+  if (exactly(pathname, appUrls.calendarSettings(groupId))) return appUrls.reminders(groupId);
+  return appUrls.timeline(groupId);
 };
