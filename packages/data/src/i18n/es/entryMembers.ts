@@ -92,7 +92,6 @@ export default {
       scope: "¿En qué visitas pones a {{name}}?",
       held: "{{name}} ya se encarga de {{role}} en todas las visitas, así que ese papel es solo para esta visita.",
       every: {
-        saved: "Se guardó a {{name}} en Profesionales.",
         put_one: "{{name}} está en {{count}} visita: {{roles}}",
         put_many: "{{name}} está en {{count}} visitas: {{roles}}",
         put_other: "{{name}} está en {{count}} visitas: {{roles}}",
@@ -104,6 +103,23 @@ export default {
           "{{name}} está en {{count}} visitas: {{roles}}. Otras personas siguen en {{held}}",
         putHeldOthers_other:
           "{{name}} está en {{count}} visitas: {{roles}}. Otras personas siguen en {{held}}",
+        new: {
+          put_one: "Se guardó a {{name}} en Profesionales y está en {{count}} visita: {{roles}}",
+          put_many: "Se guardó a {{name}} en Profesionales y está en {{count}} visitas: {{roles}}",
+          put_other: "Se guardó a {{name}} en Profesionales y está en {{count}} visitas: {{roles}}",
+          putHeld_one:
+            "Se guardó a {{name}} en Profesionales y está en {{count}} visita: {{roles}}. {{holder}} sigue en {{held}}",
+          putHeld_many:
+            "Se guardó a {{name}} en Profesionales y está en {{count}} visitas: {{roles}}. {{holder}} sigue en {{held}}",
+          putHeld_other:
+            "Se guardó a {{name}} en Profesionales y está en {{count}} visitas: {{roles}}. {{holder}} sigue en {{held}}",
+          putHeldOthers_one:
+            "Se guardó a {{name}} en Profesionales y está en {{count}} visita: {{roles}}. Otras personas siguen en {{held}}",
+          putHeldOthers_many:
+            "Se guardó a {{name}} en Profesionales y está en {{count}} visitas: {{roles}}. Otras personas siguen en {{held}}",
+          putHeldOthers_other:
+            "Se guardó a {{name}} en Profesionales y está en {{count}} visitas: {{roles}}. Otras personas siguen en {{held}}",
+        },
         holds: "{{name}}: todas las visitas",
         stop: "Quitar de todas las visitas",
         stopLabel: "Quitar a {{name}} de todas las visitas: {{role}}",
@@ -132,6 +148,23 @@ export default {
       putHeldOthers_one: "{{name}} está en {{count}} visita. Otras personas siguen en {{held}}",
       putHeldOthers_many: "{{name}} está en {{count}} visitas. Otras personas siguen en {{held}}",
       putHeldOthers_other: "{{name}} está en {{count}} visitas. Otras personas siguen en {{held}}",
+      new: {
+        put_one: "Se guardó a {{name}} en Profesionales y está en {{count}} visita",
+        put_many: "Se guardó a {{name}} en Profesionales y está en {{count}} visitas",
+        put_other: "Se guardó a {{name}} en Profesionales y está en {{count}} visitas",
+        putHeld_one:
+          "Se guardó a {{name}} en Profesionales y está en {{count}} visita. {{holder}} sigue en {{held}}",
+        putHeld_many:
+          "Se guardó a {{name}} en Profesionales y está en {{count}} visitas. {{holder}} sigue en {{held}}",
+        putHeld_other:
+          "Se guardó a {{name}} en Profesionales y está en {{count}} visitas. {{holder}} sigue en {{held}}",
+        putHeldOthers_one:
+          "Se guardó a {{name}} en Profesionales y está en {{count}} visita. Otras personas siguen en {{held}}",
+        putHeldOthers_many:
+          "Se guardó a {{name}} en Profesionales y está en {{count}} visitas. Otras personas siguen en {{held}}",
+        putHeldOthers_other:
+          "Se guardó a {{name}} en Profesionales y está en {{count}} visitas. Otras personas siguen en {{held}}",
+      },
       stopLabel: "Quitar a {{name}} de todas las visitas",
       stopped: "{{name}} ya no está en todas las visitas",
       find: "Busca una persona",

@@ -233,6 +233,10 @@ describe("filling it", () => {
       expect(await now()).toEqual({ people: 1, every: 1, visits: 2 });
 
       const toast = await found(() => document.querySelector<HTMLElement>("[data-every-visit=put]"));
+      const said = which === "saved" ? words.text.fill.every : words.text.fill.every.new;
+      expect(toast.textContent).toContain(
+        fill(said.put_other, { name: "Dee Marsh", count: "2", roles: roles.driver }),
+      );
       await userEvent.click(page.elementLocator(toast).getByRole("button", { name: "Undo" }));
       await shows(["driver", [], true]);
       await expect.poll(now).toEqual({ people: which === "saved" ? 1 : 0, every: 0, visits: 0 });

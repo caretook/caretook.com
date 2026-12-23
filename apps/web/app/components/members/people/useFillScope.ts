@@ -167,14 +167,15 @@ export function useFillScope({
     const [holder, ...more] = holders;
     const named = done.flatMap(({ role }) => roleWord(role) ?? []);
     const said = { count, name, roles: named.join(", ") };
-    const on = named.length ? "fill.every" : "noRole";
+    const role = named.length ? "fill.every" : "noRole";
+    const on = added ? (`${role}.new` as const) : role;
     const message = !kept
       ? t(`${on}.put`, said)
       : holder && !more.length
         ? t(`${on}.putHeld`, { ...said, holder, held: String(kept) })
         : t(`${on}.putHeldOthers`, { ...said, held: String(kept) });
     toast({
-      message: added ? `${t("fill.every.saved", { name })} ${message}` : message,
+      message,
       undo: () =>
         void move(false, async () => {
           for (const { change } of [...done].reverse()) {
