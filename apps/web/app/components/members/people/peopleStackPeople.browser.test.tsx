@@ -52,4 +52,22 @@ describe("PeopleStack", () => {
       ]),
     ).toEqual({ avatars: people, count: String(people) });
   });
+
+  test("a saved person is named beside the avatars, once, and counts; a deleted one reads Removed provider", async () => {
+    const dee = (contactId: string, live: boolean): EntryPerson => ({
+      type: "contact",
+      contactId,
+      contact: live ? { name: "Dee Marsh", type: "neighbor" } : null,
+      linkIds: [`l${++next}`],
+    });
+    expect(
+      await show([
+        { role: "going", people: [member(MARK), dee("c-dee", true)] },
+        { role: "driver", people: [dee("c-dee", true), dee("c-gone", false)] },
+      ]),
+    ).toEqual({ avatars: 1, count: "3" });
+    const saved = [...(STACK()?.querySelectorAll("[data-person-saved]") ?? [])];
+    expect(saved.map((mark) => mark.getAttribute("aria-label"))).toEqual(["Dee Marsh", "Removed provider"]);
+    expect(saved[0]?.textContent).toBe("Dee");
+  });
 });

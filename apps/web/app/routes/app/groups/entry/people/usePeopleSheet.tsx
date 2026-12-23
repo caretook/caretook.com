@@ -44,7 +44,7 @@ function useEntrySheet(sheet: (callbacks: SheetCallbacks) => ReactNode) {
 
 /**
  * The People sheet of a note or event (writers only), where caretakers and
- * roles are added and taken off: the ⋯ menu's Manage caretakers.
+ * roles are added and taken off: the ⋯ menu's Manage people.
  */
 export function usePeopleSheet(props: EntryPeopleProps) {
   return useEntrySheet((callbacks) => <PeopleSheet {...props} {...callbacks} isOpen />);

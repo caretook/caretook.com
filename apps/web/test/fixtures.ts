@@ -13,7 +13,7 @@ import type { EntryRole } from "@caretook/data/domain";
 
 import {
   conditionManagerId,
-  entryMemberId,
+  entryPersonId,
   entryNeedId,
   entryProviderId,
   entryEventId,
@@ -847,17 +847,18 @@ export const recordTag = (
 export const entryMember = (
   entryId: string,
   role: EntryRole,
-  person: { userId: string } | { name: string },
+  person: { userId: string } | { contactId: string } | { name: string },
   v: Partial<Values<"timelineEntryMembers">> = {},
 ) => {
   const created = hoursAgo(1);
   return row("timelineEntryMembers", {
-    id: "userId" in person ? entryMemberId(entryId, role, person.userId) : newId(),
+    id: entryPersonId(entryId, role, { userId: null, contactId: null, ...person }) ?? newId(),
     groupId,
     entryId,
     role,
     userId: null,
     name: null,
+    contactId: null,
     ...person,
     claimed: 0,
     createdAt: created,

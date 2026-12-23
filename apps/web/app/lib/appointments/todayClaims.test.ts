@@ -24,6 +24,15 @@ describe("needLineText", () => {
     expect(both.match(/3/g)).toHaveLength(1);
   });
 
+  it("with no role, says someone is needed, last after the named ones", () => {
+    const none = needLineText({ roles: ["going"], count: 2 }, roleNames);
+    expect(none).toContain("Someone needed");
+    expect(none).toContain("2");
+    expect(needLineText({ roles: ["going", "driver"], count: 2 }, roleNames)).toContain(
+      "Driver and someone needed",
+    );
+  });
+
   it("in Spanish, the role reads as the role's own word", () => {
     const text = createText({ language: "es", english: [timeline, entryMembers] });
     text.addResourceBundle("es", spanish.ns, spanish.text);

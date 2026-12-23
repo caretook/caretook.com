@@ -113,7 +113,7 @@ export function EntryActions({
   cancel?: EntryCancelActions;
   /** Opens the providers sheet of a note or event (Manage providers; the entry page). */
   onManageProviders?: () => void;
-  /** Opens the People sheet of a note or event (Manage caretakers; the entry page). */
+  /** Opens the People sheet of a note or event (Manage people; the entry page). */
   onManageCaretakers?: () => void;
   /** Opens visit prep for an upcoming event (Prepare). */
   onPrepare?: () => void;

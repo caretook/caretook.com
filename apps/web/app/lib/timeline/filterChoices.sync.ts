@@ -68,15 +68,15 @@ export const sectionChoicesQuery = (section: CheckedSection, listed: LocalQuery)
         params,
       };
     case INVOLVED_SECTION:
-      // A member or typed name in a role that fits the entry, or the logger
+      // A member, saved person or typed name in a role that fits the entry, or the logger
       // where `LOGGERS_OWN` makes them Involved (`choicesCondition`).
       return {
         // A typed name comes back trimmed, its letter case folded by `availableFromRow`.
-        sql: `SELECT CASE WHEN m.user_id IS NULL THEN 'name:' || ${TRIMMED_NAME} ELSE lower(m.user_id) END AS id
+        sql: `SELECT coalesce(lower(m.user_id), lower(m.contact_id), 'name:' || ${TRIMMED_NAME}) AS id
               FROM timeline_entry
               JOIN timeline_entry_member m ON m.entry_id = timeline_entry.id AND m.group_id = timeline_entry.group_id
               WHERE timeline_entry.id IN ${ids(listed)}
-                AND (m.user_id IS NOT NULL OR coalesce(${TRIMMED_NAME}, '') <> '') AND ${FITTING_ROW}
+                AND (m.user_id IS NOT NULL OR m.contact_id IS NOT NULL OR coalesce(${TRIMMED_NAME}, '') <> '') AND ${FITTING_ROW}
               UNION
               SELECT lower(timeline_entry.created_by) FROM timeline_entry
               WHERE timeline_entry.id IN ${ids(listed)} AND ${LOGGERS_OWN} ORDER BY id`,

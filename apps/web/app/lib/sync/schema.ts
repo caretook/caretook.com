@@ -698,9 +698,9 @@ export const recordTags = sqliteTable(
 );
 
 /**
- * Who an entry was with, and as what: a member (`user_id`) or a typed name,
- * never both. A member's id comes from the entry, role and user
- * (`entryMemberId`), a typed name's is random; removing someone deletes the
+ * Who an entry was with, and as what: a member (`user_id`), a saved person
+ * (`contact_id`) or a typed name, one of them. A member's or saved person's id
+ * is derived (`entryPersonId`), a typed name's is random; removing someone deletes the
  * row. A deleted entry's typed names are ''. Readers join live entries.
  */
 export const timelineEntryMembers = sqliteTable(
@@ -718,6 +718,7 @@ export const timelineEntryMembers = sqliteTable(
     updatedBy: text("updated_by"),
     // 1: the member took the role themselves.
     claimed: integer("claimed"),
+    contactId: text("contact_id"),
   },
   (t) => [index("timeline_entry_member_entry").on(t.entryId)],
 );
@@ -916,7 +917,8 @@ export const drizzleSchema = {
  * next occurrence, B-382); so does `medication` (a pass delete's schedule
  * rewrite, B-1006) and `timeline_entry_member` (the people a reschedule
  * copies, and a claim), `recipient_condition` (an Undo's kept change
- * history, `keptSummaries`), `medication_pass` (an Undo's kept schedules) and `timeline_entry` (an event's place filled from a provider's office). Drizzle queries keep `drizzleSchema`.
+ * history, `keptSummaries`), `medication_pass` (an Undo's kept schedules) and `timeline_entry` (an event's place filled from a provider's office) and
+ * `provider` (an Undo of saving a new person). Drizzle queries keep `drizzleSchema`.
  * `unsaved_change` is local only: no stream, no upload, no sync-matrix row
  * (`LOCAL_ONLY_TABLES`, which the agreement tests skip).
  */
@@ -928,6 +930,7 @@ export const powerSyncSchema = {
   recipientConditions: { tableDefinition: recipientConditions, options: { trackMetadata: true } },
   medicationPasses: { tableDefinition: medicationPasses, options: { trackMetadata: true } },
   timelineEntries: { tableDefinition: timelineEntries, options: { trackMetadata: true } },
+  providers: { tableDefinition: providers, options: { trackMetadata: true } },
   unsavedChanges: { tableDefinition: unsavedChanges, options: { localOnly: true } },
 };
 

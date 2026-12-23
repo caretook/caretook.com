@@ -183,6 +183,12 @@ export const FOREIGN_KEY_USES: Record<ImportedTable, Record<string, ForeignKeyUs
       column: timelineEntryProviderSchema.providerId,
       otherEnd: { column: timelineEntryProviderSchema.entryId, table: timelineEntrySchema },
     },
+    // A deleted entry's row names nobody on screen: only a live entry needs its person.
+    timeline_entry_member_contact_fk: {
+      as: "name",
+      column: timelineEntryMemberSchema.contactId,
+      otherEnd: { column: timelineEntryMemberSchema.entryId, table: timelineEntrySchema },
+    },
     provider_practice_fk: { as: "name", column: providerSchema.practiceId },
   },
   condition: {

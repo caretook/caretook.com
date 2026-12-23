@@ -149,7 +149,7 @@ describe("queryChoices", () => {
       vitals: ["weight"],
       symptoms: [],
       loggedBy: [ALEX],
-      involved: [{ userId: SAM }, { name: "jenna" }],
+      involved: [{ personId: SAM }, { name: "jenna" }],
       tags: [TAG_A],
       when: range,
     });

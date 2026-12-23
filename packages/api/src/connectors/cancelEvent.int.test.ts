@@ -1,6 +1,8 @@
 import {
   appointmentSeriesService,
   careGroupService,
+  entryMemberService,
+  providerService,
   seriesEditService,
   timelineEntryService,
 } from "@caretook/data";
@@ -197,6 +199,22 @@ describe("cancel_event", () => {
       lines: [{ text: "Bring the exercise sheet" }],
     });
     expect(noted.isError).toBeFalsy();
+    // And one where a saved person, with no account, is the only one on it.
+    const dee = ok(
+      await providerService.create(w.caretaker.ctx, {
+        groupId: w.group.id,
+        name: "Dee Marsh",
+        type: "neighbor",
+      }),
+    )!;
+    ok(
+      await entryMemberService.link(w.caretaker.ctx, {
+        groupId: w.group.id,
+        entryId: visit(6),
+        role: "driver",
+        contactId: dee.id,
+      }),
+    );
 
     // "Later" from a visit that has started: refused, nothing written.
     const refused = await callTool(handler, token, "cancel_event", { eventId: past.id, scope: "later" });
@@ -217,8 +235,8 @@ describe("cancel_event", () => {
     for (let day = addDays(today, 4); day <= lastDay; day = addDays(day, 1)) later.push(day);
     expect(res.structuredContent).toMatchObject({
       scope: "later",
-      visitsCancelled: 2,
-      visitsRemoved: later.length - 1,
+      visitsCancelled: 3,
+      visitsRemoved: later.length - 2,
       seriesDeleted: false,
     });
     expect(textOf(res)).toContain(`${TEST_ORIGIN}${appUrls.entry(w.group.id, visit(3))}`);
@@ -227,7 +245,7 @@ describe("cancel_event", () => {
       rule: ruleUntil(series.rule, addDays(today, 2)),
       deletedAt: null,
     });
-    for (const id of [visit(3), visit(5)]) {
+    for (const id of [visit(3), visit(5), visit(6)]) {
       const kept = await w.row(id);
       expect(kept).toMatchObject({
         seriesId: series.id,
@@ -238,7 +256,7 @@ describe("cancel_event", () => {
       });
       expect(kept.cancelledAt).toBeTruthy();
     }
-    for (const day of later.filter((d) => d !== addDays(today, 5)))
+    for (const day of later.filter((d) => d !== addDays(today, 5) && d !== addDays(today, 6)))
       expect((await w.row(seriesVisitId(series.id, day))).deletedAt).toBeTruthy();
     // Earlier and past visits are as they were.
     for (const id of [past.id, visit(0), visit(1), visit(2)])

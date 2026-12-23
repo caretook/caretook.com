@@ -38,6 +38,7 @@ import {
   ENTRY_MEMBER_FILL_METADATA,
   ENTRY_MEMBER_UNDO_FILL_METADATA,
   ENTRY_PLACE_FILL_METADATA,
+  PROVIDER_UNDO_ADD_METADATA,
   ROLLUP_METADATA,
   SERIES_SENT_METADATA,
   TICK_NEXT_METADATA,
@@ -364,7 +365,7 @@ const timelineEntry: UploadEntry = {
   },
 };
 
-const provider = softDelete({
+const providerRow = softDelete({
   service: providerService,
   errors: "providerService",
   inline: true,
@@ -376,6 +377,21 @@ const provider = softDelete({
   },
   restore: providerService.restoreOwn,
 });
+
+// An Undo of saving a new person leaves one used since, which the device may
+// not have synced: nothing is written, and sync brings the row back there.
+const provider: UploadEntry = {
+  columns: providerRow.columns,
+  handle: async (ctx, op) => {
+    if (op.metadata !== PROVIDER_UNDO_ADD_METADATA || !op.data?.deleted_at)
+      return providerRow.handle(ctx, op);
+    return withTransaction(async (tx): Promise<Outcome> => {
+      const used = await providerService.isUsedSinceAdded({ ...ctx, tx }, op.id);
+      if (isError(used)) return used;
+      return used ? applied : providerRow.handle({ ...ctx, tx }, op);
+    }, ctx);
+  },
+};
 
 // The service writes the timeline's change entry with each save, with an id
 // derived from the medication and the device's `updated_at`, so the copy of
@@ -863,8 +879,8 @@ const recordTag: UploadEntry = {
 };
 
 // timeline_entry_member: who an entry was with, and as what. Like `linkTable`,
-// but a person is a member or a typed name: a null or missing one passes as
-// null, so the service refuses none or both. A PATCH of `name` is a delete's
+// but a person is a member, a saved person or a typed name: a null or missing
+// one passes as null, so the service refuses none or several. A PATCH of `name` is a delete's
 // blanking or its Undo (`restoreName`), always applied, so neither is refused
 // whole; a PATCH of anything else is.
 // `claimed` is set on a PUT only (a writer's copy of a claim). A PUT flagged
@@ -874,7 +890,10 @@ const recordTag: UploadEntry = {
 const NAME_PATCH_COLUMNS = new Set(["name", "updated_at", "updated_by"]);
 
 const entryMember: UploadEntry = {
-  columns: columnsOf({ fixed: words("group_id entry_id role user_id"), content: ["name", "claimed"] }),
+  columns: columnsOf({
+    fixed: words("group_id entry_id role user_id contact_id"),
+    content: ["name", "claimed"],
+  }),
   handle: async (ctx, op) => {
     if (op.op === "PATCH") {
       const columns = Object.keys(op.data ?? {});
@@ -908,6 +927,7 @@ const entryMember: UploadEntry = {
         {
           ...place,
           userId: of("user_id"),
+          contactId: of("contact_id"),
           name: of("name"),
           claimed: flag(op.data?.claimed) as boolean,
         },

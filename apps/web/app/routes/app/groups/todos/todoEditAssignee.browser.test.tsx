@@ -184,13 +184,35 @@ describe("the assignee changed in the sheet", () => {
       .poll(() => state(device))
       .toEqual({ title: "Call the pharmacy", contact_id: null, people: ["Bob Kowalski"] });
 
+    // Given to Bob since, and only its title edited after that: still Bob's.
     await reopen();
     await addDee();
     await updateTodo(device.db, ID, { contactId: BOB.id });
+    await reopen();
+    await retitle();
+    await save();
     await userEvent.click(page.getByRole("button", { name: "Undo" }));
     await expect
       .poll(() => state(device))
       .toEqual({ title: "Call the pharmacy", contact_id: BOB.id, people: ["Bob Kowalski"] });
+  });
+
+  test("given to someone new, then to nobody, in one Undo: whoever had it first has it again", async () => {
+    const device = await edit({ assigneeId: SAM.id });
+    await clear();
+    await userEvent.click(page.getByRole("combobox", { name: "Assign to" }));
+    await userEvent.keyboard("Dee");
+    await userEvent.click(page.getByRole("option", { name: "Add “Dee”" }));
+    await save();
+    await userEvent.click(page.getByRole("button", { name: "Actions for Call the pharmacy" }));
+    await userEvent.click(page.getByRole("menuitem", { name: "Edit" }));
+    await expect.element(dialog()).toBeInTheDocument();
+    await clear();
+    await save();
+    expect(await assigneeOf(device)).toEqual({ assignee_id: null, assignee_name: null });
+    await userEvent.click(page.getByRole("button", { name: "Undo" }));
+    await expect.poll(() => assigneeOf(device)).toEqual({ assignee_id: SAM.id, assignee_name: null });
+    await expect.poll(() => device.query("SELECT id FROM provider WHERE deleted_at IS NULL")).toEqual([]);
   });
 
   test.each([{ from: { assigneeId: SAM.id } }, { from: { assigneeName: "Aunt May" } }])(

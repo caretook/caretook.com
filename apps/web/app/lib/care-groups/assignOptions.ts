@@ -36,6 +36,12 @@ export type AssignPerson = {
 /** Who was chosen: a member, a saved person, or a name to save as a new person. */
 export type AssignPick = { userId: string } | { contactId: string; name: string } | { newPerson: string };
 
+/** A pick's name as the screen says it: a member's by `nameOfMember`. */
+export const pickName = (pick: AssignPick, nameOfMember: (userId: string) => string) => {
+  if ("userId" in pick) return nameOfMember(pick.userId);
+  return "contactId" in pick ? pick.name : pick.newPerson;
+};
+
 /** What a saved person is, in a few words ("Neighbor · not in this group"); `also` tells two of one name apart. */
 export const personLine = (
   person: Pick<AssignPerson, "type" | "specialty">,

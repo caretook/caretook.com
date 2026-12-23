@@ -107,7 +107,12 @@ export function FilterChips({
   const data = { vitalTypes, symptomTypes, periods: period.choices, tags };
   // The badge needs no names: a chosen person always has an option ("Former member" at worst).
   const count = sectionsOn(
-    timelineFilterSections({ ...data, members: NO_PEOPLE, names: NO_PEOPLE }, choices, null, words),
+    timelineFilterSections(
+      { ...data, members: NO_PEOPLE, contacts: NO_PEOPLE, names: NO_PEOPLE },
+      choices,
+      null,
+      words,
+    ),
     choices,
   );
   const matching: ActiveExtraChip | null =

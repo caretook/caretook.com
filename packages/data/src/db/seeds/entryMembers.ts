@@ -2,24 +2,28 @@ import { inArray } from "drizzle-orm";
 import type { EntryMemberRole } from "../schema";
 import { getDb } from "../client";
 import {
-  entryMemberId,
   entryNeedId,
+  entryPersonId,
   timelineEntryMemberSchema,
   timelineEntryNeedSchema,
   userSchema,
 } from "../schema";
 import { appointmentIdIn } from "./appointments";
 import { DEV_GROUP_ID } from "./careGroups";
+import { providerIdIn } from "./providers";
 import { SEED_ENTRIES, entryId } from "./timelineEntries";
 
 // Who a few of Grandma Edie's seeded entries were with, and the roles her next
 // events need someone in (some filled, some open), all fictional: each names a
 // seeded entry by its title, or a seeded event as `event:<key>`
-// (`appointments.ts`), and a person is a member by email or a typed name. A
-// member's id is derived (`entryMemberId`); a typed name's is fixed and
-// follows list order, so append only.
+// (`appointments.ts`), and a person is a member by email, a saved person by their
+// key (`providers.ts`) or a typed name. A member's and a saved person's id is
+// derived (`entryPersonId`); a typed name's is fixed and follows list order, so
+// append only.
 
-type SeedPerson = { entry: string; role: EntryMemberRole } & ({ email: string } | { name: string });
+type SeedPerson = { entry: string; role: EntryMemberRole } & (
+  { email: string } | { name: string } | { provider: string }
+);
 
 export const DEV_FAMILY_ENTRY_MEMBERS: SeedPerson[] = [
   { entry: "Physical therapy", role: "driver", name: "Aunt June" },
@@ -33,6 +37,8 @@ export const DEV_FAMILY_ENTRY_MEMBERS: SeedPerson[] = [
   { entry: "event:therapy", role: "going", email: "caretaker@example.com" },
   { entry: "event:patel", role: "going", email: "member@example.com" },
   { entry: "event:patel", role: "phoneSupport", name: "Aunt June" },
+  // Bob, the neighbor: saved, with no account.
+  { entry: "event:alvarez", role: "driver", provider: "bob" },
 ];
 
 /** The roles the next events need someone in; a person above fills theirs, the rest are open. */
@@ -73,9 +79,10 @@ export const seedRows = (userIds: ReadonlyMap<string, string>) =>
     const row = { groupId: DEV_GROUP_ID, entryId: entryIdOf(person.entry), role: person.role };
     const userId = "email" in person ? (userIds.get(person.email) ?? null) : null;
     const name = "name" in person ? person.name : null;
-    if (!userId && !name) return [];
-    const id = userId ? entryMemberId(row.entryId, person.role, userId) : nameId(index);
-    return [{ ...row, id, userId, name }];
+    const contactId = "provider" in person ? providerIdIn(DEV_GROUP_ID, person.provider) : null;
+    if (!userId && !name && !contactId) return [];
+    const id = entryPersonId(row.entryId, person.role, { userId, contactId }) ?? nameId(index);
+    return [{ ...row, id, userId, name, contactId }];
   });
 
 export const seed = async () => {

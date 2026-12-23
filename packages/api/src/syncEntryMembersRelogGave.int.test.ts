@@ -1,9 +1,15 @@
 import type { EntryMemberRole } from "@caretook/data/schema";
 import type { Api } from "./testing";
 
-import { entryMemberService, getDb, medicationService, timelineEntryService } from "@caretook/data";
+import {
+  entryMemberService,
+  getDb,
+  medicationService,
+  providerService,
+  timelineEntryService,
+} from "@caretook/data";
 import { peopleOf } from "@caretook/data/domain";
-import { entryMemberId } from "@caretook/data/schema";
+import { entryContactId, entryMemberId } from "@caretook/data/schema";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { createWorld, ok } from "../../data/test/fixtures";
@@ -65,7 +71,10 @@ const setup = async () => {
   /** Who the dose reads as given by. */
   const gave = async () => {
     const entry = ok(await timelineEntryService.getById(u.owner.ctx, id))!;
-    const links = ok(await entryMemberService.listForEntry(u.owner.ctx, id)).data;
+    const links = ok(await entryMemberService.listForEntry(u.owner.ctx, id)).data.map((row) => ({
+      ...row,
+      contact: null,
+    }));
     return peopleOf(entry, links)
       .find(({ role }) => role === "gave")!
       .people.map((person) => (person.type === "member" ? person.userId : person.type));
@@ -130,6 +139,33 @@ describe("sync.upload: who gave a deleted dose that is logged again", () => {
 
     await w.applies(w.admin, [w.put(5)]);
     expect(await w.rows()).toEqual([]);
+    expect(await w.gave()).toEqual([w.adminId]);
+  });
+
+  it("drops a saved person's Gave as it does a member's, and keeps them assisting", async () => {
+    const w = await setup();
+    const { id: contactId } = ok(
+      await providerService.create(w.u.caretaker.ctx, {
+        groupId: w.group.id,
+        name: "Dee Marsh",
+        type: "neighbor",
+      }),
+    )!;
+    const put = (role: EntryMemberRole) =>
+      putOp(TABLE, entryContactId(w.id, role, contactId), {
+        group_id: w.group.id,
+        entry_id: w.id,
+        role,
+        contact_id: contactId,
+      });
+    await w.applies(w.caretaker, [
+      deleteOp(TABLE, w.linkId(w.mark)),
+      put("gave"),
+      put("assisted"),
+      w.deletes(),
+    ]);
+    await w.applies(w.admin, [w.put(5)]);
+    expect((await w.rows()).map(({ role }) => role)).toEqual(["assisted"]);
     expect(await w.gave()).toEqual([w.adminId]);
   });
 

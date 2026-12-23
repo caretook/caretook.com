@@ -1,15 +1,23 @@
-import type { ProviderCreateInput, TimelineEntryCreateInput } from "../db";
+import type { ProviderCreateInput, TimelineEntryCreateInput, Tx } from "../db";
 
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
 import { createWorld, ok, system, typeParagraph } from "../../test/fixtures";
-import { getDb } from "../db";
+import { racing } from "../../test/racing";
+import { getDb, withTransaction } from "../db";
 import { entryProviderId, PRACTICE_HAS_PROVIDERS_MESSAGE, providerSchema } from "../db/schema";
 import { isError } from "../errors";
 import { noteDocumentModel, noteUpdateModel, timelineEntryProviderModel } from "../models";
-import { entryProviderService, noteDocumentService, providerService, timelineEntryService } from ".";
+import {
+  entryMemberService,
+  entryProviderService,
+  noteDocumentService,
+  providerService,
+  timelineEntryService,
+  todoService,
+} from ".";
 
 // Every test builds its own group and users, so tests never depend on each other.
 
@@ -613,5 +621,58 @@ describe("noteDocumentService: provider notes", () => {
     const entry = await addEntry();
     const doc = ok(await noteDocumentService.create(u.caretaker.ctx, { id: entry.id, groupId: group.id }));
     expect(doc).toMatchObject({ subject: "entry", entryId: entry.id, providerId: null });
+  });
+});
+
+describe("an Undo of saving a person racing something given to them", () => {
+  const world = async () => {
+    const { u, group, addProvider, addEntry } = await setup();
+    const dee = await addProvider({ type: "person", name: "Dee Marsh", specialty: null });
+    const entry = await addEntry();
+    const undo = async (tx?: Tx) =>
+      withTransaction(
+        async (inner) => {
+          const ctx = { ...u.caretaker.ctx, tx: inner };
+          const used = await providerService.isUsedSinceAdded(ctx, dee.id);
+          return used === false ? providerService.remove(ctx, dee.id) : used;
+        },
+        { tx },
+      );
+    const give = {
+      role: (tx?: Tx) =>
+        entryMemberService.link(
+          { ...u.owner.ctx, tx },
+          { groupId: group.id, entryId: entry.id, role: "driver", contactId: dee.id },
+        ),
+      todo: (tx?: Tx) =>
+        todoService.create(
+          { ...u.owner.ctx, tx },
+          { groupId: group.id, title: "Drive to the clinic", contactId: dee.id },
+        ),
+    };
+    const isLive = async () => !!ok(await providerService.getById(u.owner.ctx, dee.id));
+    return { undo, give, isLive };
+  };
+
+  it.each([
+    ["role", "entryMemberService:notMember"],
+    ["todo", "todoService:badLink"],
+  ] as const)("a %s: whichever comes second waits, then goes by the first", async (what, refused) => {
+    const given = await world();
+    const after = await racing<unknown, unknown>(
+      (tx) => given.give[what](tx),
+      () => given.undo(),
+    );
+    expect(codeOf(after.first)).toBe("ok");
+    expect(after.second).toBe(true);
+    expect(await given.isLive()).toBe(true);
+
+    const undone = await world();
+    const { second } = await racing<unknown, unknown>(
+      (tx) => undone.undo(tx),
+      () => undone.give[what](),
+    );
+    expect(codeOf(second)).toBe(refused);
+    expect(await undone.isLive()).toBe(false);
   });
 });

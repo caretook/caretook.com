@@ -13,7 +13,7 @@ import {
   providerUpsertZSchema,
 } from "../db/schema";
 import { isError, newError } from "../errors";
-import { careGroupModel, providerModel } from "../models";
+import { careGroupModel, connectorImportUseModel, providerModel } from "../models";
 import { rejectError } from "../permissions";
 import { invalid } from "./invalid";
 import { createIfAbsent } from "./upserted";
@@ -284,6 +284,22 @@ export const remove = (ctx: ServiceContext, id: string) =>
     const visible = await providerModel.getById(id, { ...ctx, tx });
     if (isError(visible)) return visible;
     return visible ? rejectError(ctx.authUser) : notFound();
+  }, ctx);
+
+/**
+ * Whether the live provider `id` was changed, or anything live names it, since
+ * it was made: an Undo of making it then leaves it. Its row is locked until
+ * `ctx.tx` ends, so a new link to it waits. One gone, or the actor can't see: false.
+ */
+export const isUsedSinceAdded = (ctx: ServiceContext & { tx: Tx }, id: string) =>
+  withTransaction(async (tx) => {
+    const row = await providerModel.getById(id, { ...ctx, tx });
+    if (isError(row)) return row;
+    if (!row) return false;
+    const uses = await connectorImportUseModel.useOf(row.groupId, "provider", [row.id], [row.createdAt], tx);
+    if (isError(uses)) return uses;
+    const use = uses.get(row.id);
+    return use === "changed" || use === "neededBy";
   }, ctx);
 
 /**

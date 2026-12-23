@@ -1,7 +1,7 @@
 import type { CustomRole, EntryRole, OfferedGroupRole } from "@caretook/data/domain";
 import type { RolePeople, Someone } from "./peopleList";
 
-import { offeredRoles } from "@caretook/data/domain";
+import { isNoRole, offeredRoles } from "@caretook/data/domain";
 import { personKey } from "./peopleList";
 
 /** What someone holds: each role read, with their rows in it. */
@@ -15,6 +15,8 @@ export const heldRoles = (byRole: readonly RolePeople[], who: Someone): HeldRole
     const person = people.find((p) => personKey(p) === key);
     if (person) held.set(role, person.linkIds);
   }
+  // On the event with no role as well as in one: the one says it all, and that row is left as it is.
+  if (held.size > 1) for (const role of held.keys()) if (isNoRole(role)) held.delete(role);
   return held;
 };
 
@@ -54,6 +56,18 @@ export const rolesOffered = (
     pending,
     hiddenRoles,
   );
+
+/** Pressing a role on or off; No role and a role aren't both on, so turning either on turns the other off. */
+export const press = (
+  pressed: Pressed,
+  role: EntryRole,
+  on: boolean,
+  offered: readonly EntryRole[],
+): Pressed => {
+  const next = new Map(pressed);
+  if (on) for (const other of offered) if (isNoRole(other) !== isNoRole(role)) next.set(other, false);
+  return next.set(role, on);
+};
 
 /** The roles picked among those offered: each pressed one as pressed, else as held. */
 export const rolesPicked = (offered: readonly EntryRole[], pressed: Pressed, held: HeldRoles) =>

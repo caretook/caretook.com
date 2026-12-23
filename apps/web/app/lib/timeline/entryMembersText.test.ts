@@ -6,7 +6,16 @@ import { createText, entryMembers, wordsOf } from "@caretook/data/i18n";
 import { ENTRY_MEMBER_ROLES } from "@caretook/data/schema";
 import { describe, expect, it } from "vitest";
 import spanish from "../../../../../packages/data/src/i18n/es/entryMembers";
-import { lineOf, memberText, passPeopleLine, peopleLine, personText, roleText } from "./entryMembersText";
+import {
+  lineOf,
+  memberText,
+  passPeopleLine,
+  peopleLine,
+  personText,
+  roleNameOf,
+  roleText,
+  sayRole,
+} from "./entryMembersText";
 
 // Every name is made up.
 const ME = "u-me";
@@ -28,25 +37,47 @@ const link = (role: EntryMemberRole, who: { userId?: string; name?: string | nul
   role,
   userId: who.userId ?? null,
   name: who.name ?? null,
+  contactId: null,
+  contact: null,
 });
 const named = (role: EntryMemberRole, name: string) => link(role, { name });
 const member = (role: EntryMemberRole, userId: string) => link(role, { userId });
 
+describe("sayRole", () => {
+  it("names a role, and with none says who alone", () => {
+    const t = wordsOf(createText({ language: "en", english: [entryMembers] }), "en").of(entryMembers);
+    const name = "Mark Vale";
+    const said = (role: "going" | "driver") =>
+      sayRole(t, "remove.label", roleNameOf(role, undefined), { name });
+    expect(said("driver")).toContain("Driver");
+    expect(said("going")).toContain(name);
+    expect(said("going")).not.toContain(roleText("going", undefined));
+  });
+});
+
 describe("peopleLine", () => {
   it("names each role once, in display order, however the rows are ordered", () => {
     expect(peopleLine(event, [member("driver", JUDY), named("going", "Mark Vale")], reader)).toBe(
-      "Going Mark Vale · Driver Judy Lark",
+      "Mark Vale · Driver Judy Lark",
     );
     expect(peopleLine(event, [named("with", "Aunt May"), named("with", "Mark Vale")], reader)).toBe(
-      "Going Aunt May, Mark Vale",
+      "Aunt May, Mark Vale",
+    );
+  });
+
+  it("someone in a role and on it with none is under the role alone", () => {
+    const both = [member("going", JUDY), member("driver", JUDY)];
+    expect(peopleLine(event, both, reader)).toBe("Driver Judy Lark");
+    expect(peopleLine(event, [...both, named("going", "Mark Vale")], reader)).toBe(
+      "Mark Vale · Driver Judy Lark",
     );
   });
 
   it("a name typed twice in one role shows once", () => {
     expect(peopleLine(event, [named("with", "Aunt May"), named("with", "aunt may")], reader)).toBe(
-      "Going Aunt May",
+      "Aunt May",
     );
-    expect(peopleLine(event, [member("with", JUDY), member("going", JUDY)], reader)).toBe("Going Judy Lark");
+    expect(peopleLine(event, [member("with", JUDY), member("going", JUDY)], reader)).toBe("Judy Lark");
   });
 
   it("nothing with no one to name: no rows, or the default Gave and Measured", () => {
@@ -180,14 +211,14 @@ describe("a role's words", () => {
       { role: "going" as const, people: people("Mark") },
       { role, people: people("Judy") },
     ];
-    expect(lineOf(held, ME, { ...reader, roleNames })).toBe("Going Mark · Interpreter Judy");
-    expect(lineOf(held, ME, reader)).toBe("Going Mark · Role Judy");
+    expect(lineOf(held, ME, { ...reader, roleNames })).toBe("Mark · Interpreter Judy");
+    expect(lineOf(held, ME, reader)).toBe("Mark · Role Judy");
   });
 
   it("an event's line names its people in the group's own role", () => {
-    const links = [named("going", "Mark"), { id: "l-custom", role, userId: null, name: "Judy" }];
-    expect(peopleLine(event, links, { ...reader, roleNames })).toBe("Going Mark · Interpreter Judy");
-    expect(peopleLine(event, links, reader)).toBe("Going Mark · Role Judy");
+    const links = [named("going", "Mark"), { ...named("going", "Judy"), role }];
+    expect(peopleLine(event, links, { ...reader, roleNames })).toBe("Mark · Interpreter Judy");
+    expect(peopleLine(event, links, reader)).toBe("Mark · Role Judy");
   });
 });
 

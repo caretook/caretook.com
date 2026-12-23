@@ -11,6 +11,7 @@ import { PersonPicker } from "~/components/members/people/PersonPicker";
 import { Button, CheckField, ChipList, ConfirmDialog, List, ListRow, Message } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
+import { sayRole } from "~/lib/timeline/entryMembersText";
 import { NewRole } from "./NewRole";
 import { useRolesNeeded } from "./useRolesNeeded";
 
@@ -43,7 +44,7 @@ function Panel({ entry, ensureStored, onUndoRefused }: RolesNeededProps) {
   const t = useText(entryMembersText);
   const needs = useRolesNeeded(entry, ensureStored, onUndoRefused);
   const { roleWord } = needs;
-  const { region, members, meId, nameOf, nameOfMember, confirming } = needs;
+  const { region, members, nameOf, confirming } = needs;
   const [picking, setPicking] = useState<EntryRole | null>(null);
   // Unmarked meanwhile (on another device): marked again, it isn't open.
   if (picking && !needs.roles.some(({ role, needed }) => role === picking && needed)) setPicking(null);
@@ -100,19 +101,19 @@ function Panel({ entry, ensureStored, onUndoRefused }: RolesNeededProps) {
                 data-need-role={role}
               >
                 <CheckField
-                  label={roleName}
+                  label={roleName ?? t("person.someone")}
                   checked={needed}
                   onChange={(e) => void needs.mark(role, e.target.checked)}
                 />
                 {needed && people.length > 0 && (
                   <ChipList
-                    label={roleName}
+                    label={roleName ?? t("sections.assigned")}
                     className="ml-auto justify-end"
                     chips={people.map((person) => {
                       const name = nameOf(person);
                       return {
                         ...personChip(person, name, members),
-                        removeLabel: t("remove.label", { name, role: roleName }),
+                        removeLabel: sayRole(t, "remove.label", roleName, { name }),
                         onRemove: () => needs.remove({ role, name, person }),
                       };
                     })}
@@ -129,9 +130,7 @@ function Panel({ entry, ensureStored, onUndoRefused }: RolesNeededProps) {
                     <PersonPicker
                       roleName={roleName}
                       members={members}
-                      meId={meId}
                       there={people}
-                      nameOfMember={nameOfMember}
                       onPick={(person) => {
                         refocus.current = role;
                         setPicking(null);
@@ -171,7 +170,7 @@ function Panel({ entry, ensureStored, onUndoRefused }: RolesNeededProps) {
       {confirming && (
         <ConfirmDialog
           open={needs.confirmOpen}
-          title={t("remove.confirmTitle", { name: confirming.name, role: roleWord(confirming.role) })}
+          title={sayRole(t, "remove.confirmTitle", roleWord(confirming.role), { name: confirming.name })}
           message={t("remove.confirmMessage")}
           confirmLabel={t("remove.confirm")}
           onConfirm={needs.confirm}

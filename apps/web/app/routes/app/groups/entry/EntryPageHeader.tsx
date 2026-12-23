@@ -172,7 +172,7 @@ export function EntryPageHeader({
           )
         }
         actions={
-          // A draft's menu is Manage providers and Manage caretakers alone: each sheet saves it first.
+          // A draft's menu is Manage providers and Manage people alone: each sheet saves it first.
           (stored || canManage) && (
             <>
               {stored && <ShareButton title={heading} path={appUrls.entry(groupId, entry.id)} />}

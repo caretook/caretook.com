@@ -2,39 +2,27 @@ import type { EntryPeopleRead, EntryRole } from "@caretook/data/domain";
 import type { RoleNames } from "~/lib/timeline/entryMembersText";
 import type { MemberRow } from "~/lib/timeline/timeline.sync";
 
+import { isNoRole } from "@caretook/data/domain";
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { Menu, Message } from "~/components/ui";
-import { useGroupIfAny } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
-import { roleText } from "~/lib/timeline/entryMembersText";
+import { roleNameOf, sayRole } from "~/lib/timeline/entryMembersText";
 import { PeopleStack } from "./PeopleStack";
 import { useClaims } from "./useClaims";
 import { usePeopleNames } from "./usePeopleNames";
 import { ClaimControl, useClaimLook } from "../claim";
 
-/** An event's Going and a note's With: the caretakers, apart from the roles. */
-const CARETAKER_ROLES: readonly EntryRole[] = ["going", "with"];
-const isCaretaker = (role: EntryRole) => CARETAKER_ROLES.includes(role);
-
-/** The people read, keeping only the roles held and open that `keep` takes. */
-const partOf = (read: EntryPeopleRead, keep: (role: EntryRole) => boolean): EntryPeopleRead => ({
-  ...read,
-  roles: read.roles.filter(({ role }) => keep(role)),
-  open: read.open.filter(({ role }) => keep(role)),
-});
-
 /**
- * A card's people, on one line: the caretakers' count and avatars ("Going 2
- * [avatars]", a note's "With 1"), then on an event the
- * roles' holders' avatars, no words (`PeopleStack`, compact, avatars last as the line is
- * right-aligned), then the one control for the open roles. With one
+ * A card's people, on one line: everyone on an event once, by avatar or mark
+ * whatever their role (a note's "With 1" counts them), then the one control
+ * for the open roles. With one
  * open, it is "<Role> needed · I'll take it" (`ClaimControl`), taking it in
  * one tap; with more, "N needed" opens a menu of them, each with I'll take
- * it. Taken, the role shows only in the counts: giving it back is on the
+ * it. Taken, they show among the people: giving it back is on the
  * entry's page, so the card has no chips or ×. It is right-aligned (the
  * card's end, `RowEnd`): on a narrow card the line wraps between its parts
- * (each stack, the control), still to the right, and never inside one but an
+ * (the stack, the control), still to the right, and never inside one but an
  * easy role's long button (`useClaimLook`).
  *
  * It runs no query: the caller reads the people (`readEntryPeople`) and the
@@ -54,7 +42,7 @@ export function CardPeople({
   members: readonly MemberRow[];
   /** The names of the group's own roles, for those on the entry. */
   roleNames?: RoleNames;
-  /** An event's roles count apart from Going; a note's people are one count. */
+  /** Whose people show with no count; a note's say how many. */
   event: boolean;
   /** It goes with the focus in it, after a claim: a list whose filter drops the row moves focus on. */
   onGone?: (region: HTMLElement) => void;
@@ -62,56 +50,27 @@ export function CardPeople({
   const t = useText(entryMembersText);
   const { meId } = usePeopleNames(members);
   const menuLook = useClaimLook(true);
-  const easyRole = useGroupIfAny()?.easyRole ?? false;
   const words = useWords();
-  const roleWord = (role: EntryRole) => roleText(role, roleNames, words);
+  const roleWord = (role: EntryRole) => roleNameOf(role, roleNames, words);
   const { region, acted, error, claim, release } = useClaims({ entryId, read, meId, roleWord, onGone });
   const { open } = read;
   if (!read.roles.length && !open.length && !acted && !error) return null;
 
-  const caretakers = partOf(read, (role) => !event || isCaretaker(role));
-  const roles = partOf(read, (role) => !isCaretaker(role));
-  const summaries = [
-    caretakers.roles.length > 0 && (
-      <PeopleStack
-        key="caretakers"
-        read={caretakers}
-        members={members}
-        compact
-        avatarsLast
-        label={roleWord(event ? "going" : "with")}
-      />
-    ),
-    // An easy role's big button wraps to a line of its own, so with no holders there's nothing for a dot to lead to.
-    event && (roles.roles.length > 0 || (roles.open.length > 0 && !easyRole)) && (
-      <PeopleStack
-        key="roles"
-        read={roles}
-        members={members}
-        count="roles"
-        compact
-        avatarsLast
-        needed={false}
-      />
-    ),
-  ].filter(Boolean);
+  const summary = read.roles.length > 0 && (
+    <PeopleStack
+      read={read}
+      members={members}
+      compact
+      avatarsLast
+      {...(event ? { count: "roles", needed: false } : { label: t("roles.with") })}
+    />
+  );
   const [only] = open;
 
   return (
     <div ref={region} tabIndex={-1} className="min-w-0 outline-none" data-entry-people="">
       <div className="flex w-full min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-1 whitespace-nowrap">
-        <div className="flex min-w-0 flex-wrap items-center justify-end gap-x-1.5 gap-y-1">
-          {summaries.map((summary, i) => (
-            <span key={i} className="inline-flex items-center gap-1.5">
-              {i > 0 && (
-                <span aria-hidden="true" className="text-faint text-xs">
-                  ·
-                </span>
-              )}
-              {summary}
-            </span>
-          ))}
-        </div>
+        {summary}
         {open.length === 1 && only && (
           <span className="max-w-full shrink-0" data-open-need={only.role}>
             <ClaimControl
@@ -119,7 +78,7 @@ export function CardPeople({
               open
               mine={null}
               compact
-              text={t("claim.one", { role: roleWord(only.role) })}
+              text={sayRole(t, "claim.one", roleWord(only.role))}
               onClaim={() => claim(only)}
               onRelease={() => release(only.role)}
             />
@@ -134,7 +93,7 @@ export function CardPeople({
             width="md"
             items={open.map((need) => ({
               id: need.role,
-              label: t("claim.label", { role: roleWord(need.role) }),
+              label: isNoRole(need.role) ? t("noRole.one") : sayRole(t, "claim.label", roleWord(need.role)),
               onAction: () => claim(need),
             }))}
             data-claim-menu=""

@@ -177,7 +177,7 @@ export type TypedRole<Row = GroupRoleRow> =
 /**
  * What a name typed on an entry of `kind` is (pure). A built-in's label, in
  * the reader's language (`labelOf`), is that built-in as the kind reads it (an
- * event's With is Going), or doesn't fit when the kind doesn't offer it. Any
+ * event's With is no role), or doesn't fit when the kind doesn't offer it. Any
  * other name doesn't fit a kind the group's own roles don't fit (only an
  * event's do); on an event it's one of the group's catalog `roles` (a hidden
  * one too) by its name; then, given the group, the renamed role the name first made (its derived id is

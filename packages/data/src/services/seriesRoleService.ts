@@ -19,6 +19,7 @@ import {
   userModel,
 } from "../models";
 import { rejectError } from "../permissions";
+import { withContacts } from "./entryContacts";
 import { invalid } from "./invalid";
 
 // A repeating event's roles on every visit: a need (no member), and one
@@ -495,7 +496,8 @@ const fillOne = async (
   }
   const links = await timelineEntryMemberModel.list({ ...ctx, filter: onVisit });
   if (isError(links)) return links;
-  const people = [...links.data];
+  const people = await withContacts(tx, links.data);
+  if (isError(people)) return people;
   for (const { role, userId } of holders) {
     if (!userId || !memberIds.has(userId)) continue;
     if (!openRoles(visit, needed, people, memberIds).includes(role)) continue;
@@ -520,7 +522,7 @@ const fillOne = async (
       },
     });
     if (isError(made)) return made;
-    if (made) people.push(made);
+    if (made) people.push({ ...made, contact: null });
   }
   return null;
 };
