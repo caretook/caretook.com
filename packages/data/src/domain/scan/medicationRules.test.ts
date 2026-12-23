@@ -230,6 +230,38 @@ describe("medicationTarget's rules", () => {
     expect(target().read({ lines, barcodes: [] }).values.name).toBeUndefined();
   });
 
+  it("reads a name a narrow label broke with a hyphen, and a unit printed under its number, as one row", () => {
+    expect(read("TAKE 1 TABLET DAILY", "LISINO-", "PRIL 10 MG TABLET", "QTY: 30").values).toMatchObject({
+      name: "Lisinopril",
+      strength: "10 mg",
+      form: "tablet",
+      directions: "TAKE 1 TABLET DAILY",
+    });
+    expect(read("TAKE 1 CAPSULE DAILY", "GABAPENTIN 300", "MG CAPSULE", "QTY: 30").values).toMatchObject({
+      name: "Gabapentin",
+      strength: "300 mg",
+      form: "capsule",
+    });
+    // A hyphen between two names stays, and halves that make no known word aren't joined.
+    expect(read("LOSARTAN-", "HYDROCHLOROTHIAZIDE 50 MG TABLET").values.name).toBeUndefined();
+    expect(read("LISINO-", "FAKE 10 MG TABLET").values.name).toBeUndefined();
+    // A number that ends a row with no unit under it is no strength.
+    expect(read("GABAPENTIN 300", "QTY: 30").values.strength).toBeUndefined();
+    // A part of a row is still a part once joined.
+    const lines = [{ text: "GABAPENTIN 300", part: true as const }, { text: "MG CAPSULE" }];
+    expect(target().read({ lines, barcodes: [] }).values.strength).toBeUndefined();
+  });
+
+  it("knows a row's end by the row under it: a hyphen before letters, a number over its unit", () => {
+    const knows = target().knowsWord!;
+    expect(knows("LISINO-", "end", "PRIL 10 MG TABLET")).toBe(true);
+    expect(knows("300", "end", "MG CAPSULE")).toBe(true);
+    expect(knows("300", "end", "QTY: 30")).toBe(false);
+    expect(knows("300", "end")).toBe(false);
+    expect(knows("LISINO-", "end", "30 TABLETS")).toBe(false);
+    expect(knows("LISINO", "end", "PRIL 10 MG TABLET")).toBe(false);
+  });
+
   it("knows the words a label's rows start and end with, never a number or a short piece of a word", () => {
     const knows = target().knowsWord!;
     const known = (at: "start" | "end", ...said: string[]) => said.map((word) => knows(word, at));
