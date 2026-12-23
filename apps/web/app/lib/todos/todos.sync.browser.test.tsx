@@ -656,6 +656,53 @@ describe("the trees' query and the Done list (todo-subtasks-3)", () => {
   });
 });
 
+describe("a saved person's todo", () => {
+  const DEE = fx.provider({
+    id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2fb111",
+    type: "person",
+    name: "Dee Alvarez",
+  });
+  const GONE = fx.provider({
+    id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2fb112",
+    type: "person",
+    name: "Dee Alvarez",
+    deletedAt: hoursAgo(1),
+  });
+  const HERS = "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2fb411";
+  const FREED = "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2fb412";
+  const load = () =>
+    device([DEE, GONE, todo({ id: HERS, contactId: DEE.id }), todo({ id: FREED, contactId: GONE.id })]);
+
+  test("needs someone only once the person is deleted, in every read", async () => {
+    const { db } = await load();
+    const open = await readRows<TodoRow>(
+      db,
+      todosQuery(TEST_GROUP.id, { done: false, who: "unassigned", userId: TEST_USER.id }),
+    );
+    expect(open.map((r) => r.id)).toEqual([FREED]);
+    const all = (await readRows<TodoRow>(db, todoTreesQuery(TEST_GROUP.id))).flatMap((r) => toTodo(r) ?? []);
+    expect(new Map(all.map((t) => [t.id, t.contact]))).toEqual(
+      new Map([
+        [HERS, { name: "Dee Alvarez", type: "person" }],
+        [FREED, null],
+      ]),
+    );
+  });
+
+  test("one assignee at a time; a place or a deleted person is refused, another edit of the todo isn't", async () => {
+    const { db } = await load();
+    ok(await updateTodo(db, HERS, { assigneeId: SAM_ID }));
+    expect(await read(db, HERS)).toMatchObject({ assigneeId: SAM_ID, contactId: null });
+    ok(await updateTodo(db, HERS, { contactId: DEE.id }));
+    expect(await read(db, HERS)).toMatchObject({ assigneeId: null, contactId: DEE.id });
+    const place = fx.provider({ id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2fb113", type: "pharmacy" });
+    const other = await device([place, GONE, todo({ id: HERS })]);
+    for (const contactId of [place.id, GONE.id])
+      expect((await updateTodo(other.db, HERS, { contactId })).ok).toBe(false);
+    ok(await updateTodo(db, FREED, { title: "Water the ferns" }));
+  });
+});
+
 function ok(result: { ok: boolean }) {
   expect(result.ok).toBe(true);
 }

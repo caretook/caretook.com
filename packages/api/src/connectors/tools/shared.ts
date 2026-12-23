@@ -1,3 +1,4 @@
+import type { AssigneeFields } from "@caretook/data/domain";
 import type { ToolContext } from "../registry";
 
 import {
@@ -7,8 +8,10 @@ import {
   FALLBACK_TIME_ZONE,
   isError,
   newError,
+  providerService,
   userService,
 } from "@caretook/data";
+import { assigneeOf, isUnassigned } from "@caretook/data/domain";
 
 // What several tools read: the group, its recipient and the members' public
 // names. Every read is in the actor's scope and the grant's group.
@@ -27,6 +30,28 @@ export const loadGroup = async (ctx: ToolContext) => {
   if (isError(recipients)) return recipients;
   const recipient = recipients.data[0] ?? null;
   return { group, recipient, timeZone: recipient?.timeZone ?? FALLBACK_TIME_ZONE };
+};
+
+/**
+ * Who has a todo, for a member's AI: a member, a saved person or a typed name;
+ * null when nobody has it (a saved person deleted since). Of a saved person it
+ * gives the name, nothing else.
+ */
+export const loadAssignees = async (
+  ctx: ToolContext,
+  members: readonly { id: string; name: string | null }[],
+) => {
+  const people = await providerService.list(asMember(ctx), { groupId: ctx.groupId });
+  if (isError(people)) return people;
+  const memberNames = new Map(members.map((m) => [m.id, m.name]));
+  const contactNames = new Map(people.data.map((p) => [p.id, p.name]));
+  return (todo: AssigneeFields): { id: string | null; name: string | null } | null => {
+    if (isUnassigned(todo, (id) => contactNames.has(id))) return null;
+    const who = assigneeOf(todo);
+    if (who.type === "member") return { id: who.userId, name: memberNames.get(who.userId) ?? null };
+    if (who.type === "contact") return { id: null, name: contactNames.get(who.contactId) ?? null };
+    return who.type === "name" ? { id: null, name: who.name } : null;
+  };
 };
 
 /** The group's members: name and role only (never an email or a phone). */

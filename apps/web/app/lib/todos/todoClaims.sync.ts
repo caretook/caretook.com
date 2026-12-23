@@ -2,8 +2,8 @@ import type { ActionResult, CreateResult, Refusal } from "../core/api";
 import type { SyncDb } from "../sync/index";
 
 import {
-  assigneeOf,
   isOwnTodoClaim,
+  isUnassigned,
   TODO_CLAIM_METADATA,
   TODO_RELEASE_METADATA,
 } from "@caretook/data/domain";
@@ -38,7 +38,7 @@ export const claimTodo = (db: SyncDb, id: string): Promise<CreateResult> =>
       .where(and(eq(careGroupMembers.groupId, todo.groupId), eq(careGroupMembers.userId, db.userId)));
     if (!member) return forbidden as Refusal;
     if (todo.assigneeId === db.userId) return { ok: true, id };
-    if (assigneeOf(todo).type !== "none") return taken;
+    if (!isUnassigned(todo, () => !!todo.contact)) return taken;
     if (todo.doneAt) return claimDone;
     await updateTodoRow(
       tx,
@@ -46,6 +46,7 @@ export const claimTodo = (db: SyncDb, id: string): Promise<CreateResult> =>
       {
         assigneeId: db.userId,
         assigneeName: null,
+        contactId: null,
         claimed: 1,
         updatedAt: nowTimestamp(),
         updatedBy: db.userId,

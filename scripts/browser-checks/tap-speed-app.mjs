@@ -27,7 +27,7 @@ import { fileURLToPath } from "node:url";
 
 import { DEV_FAMILY, PASSWORD, psql, randomIp } from "./fixtures.mjs";
 import { TAP_NOTE, TAPS, tapSource } from "./tap-list.mjs";
-import { overLimits, summary, table } from "./tap-table.mjs";
+import { overLimits, stalls, summary, table } from "./tap-table.mjs";
 
 const ROUNDS = Number(process.env.TAP_ROUNDS ?? 7);
 const only = new RegExp(process.env.TAP_ONLY ?? "");
@@ -325,6 +325,7 @@ psql(
 );
 const rows = rowsNow();
 if (rows.length) console.log(`\n${table("iPhone app", rows, os.loadavg()[0])}\n`);
+for (const line of stalls(rows)) console.log(`STALL ${line}`);
 if (problem) fail(`${problem} (${out}: run.log, failed.png)`);
 const over = rows.flatMap(overLimits);
 if (over.length) fail(`over their limits, twice:\n${over.join("\n")}`);

@@ -4,9 +4,12 @@ import {
   canTreatConditions,
   entryProviderId,
   entryProviderLinkZSchema,
+  isPersonType,
   isPracticeType,
   isWebsite,
   parseProviderPhones,
+  PLACE_TYPES,
+  PROVIDER_TYPES,
   PROVIDER_LIMITS,
   providerContentZSchema,
   providerCreateZSchema,
@@ -155,7 +158,7 @@ describe("providerContentZSchema", () => {
     }
   });
 
-  it("takes a lab as a business that may name its practice, but isn't one and treats no condition", () => {
+  it("takes a lab as a business that may name its practice, but isn't one", () => {
     const lab = {
       type: "lab",
       name: "Riverside Lab",
@@ -165,9 +168,34 @@ describe("providerContentZSchema", () => {
     } as const;
     expect(providerContentZSchema.parse(lab)).toMatchObject(lab);
     expect(isPracticeType("lab")).toBe(false);
-    expect(sharesContactDetails("lab")).toBe(true);
-    expect(canTreatConditions("lab")).toBe(false);
-    expect(canTreatConditions("pharmacy")).toBe(true);
+  });
+});
+
+describe("the kinds of provider", () => {
+  it("are each a person or a place", () => {
+    expect(PROVIDER_TYPES.filter(isPersonType)).toEqual([
+      "clinician",
+      "other",
+      "aide",
+      "relative",
+      "friend",
+      "neighbor",
+      "person",
+    ]);
+    expect(PROVIDER_TYPES.filter((type) => !isPersonType(type))).toEqual([...PLACE_TYPES]);
+    // A newer app's type is never offered for a job.
+    expect(isPersonType("dentist")).toBe(false);
+  });
+
+  it("share contact details and treat conditions only when listed", () => {
+    expect(PROVIDER_TYPES.filter(sharesContactDetails)).toEqual(["clinician", "practice", "pharmacy", "lab"]);
+    expect(PROVIDER_TYPES.filter(canTreatConditions)).toEqual([
+      "clinician",
+      "practice",
+      "pharmacy",
+      "other",
+      "aide",
+    ]);
   });
 });
 

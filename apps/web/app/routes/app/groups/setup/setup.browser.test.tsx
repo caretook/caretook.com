@@ -17,6 +17,7 @@ import * as timeline from "../timeline/route";
 import { GROUP_SETUP_STEPS, groupSetupFinished } from "~/lib/app-shell/groupSetup";
 import { readSetupFacts } from "~/lib/app-shell/gettingStarted.sync";
 import { resetInstall, watchInstall } from "~/lib/app-shell/install";
+import { PROVIDER_TYPE_CHOICES } from "~/lib/providers/providerFormData";
 import * as install from "./install/route";
 import { setup as setupText } from "@caretook/data/i18n";
 import { installSteps as stepsOf } from "~/components/install/installCopy";
@@ -150,7 +151,7 @@ describe("the whole flow", () => {
     expect(document.querySelector("[data-form-cancel]")).toBeNull();
     // It starts on Practice, the first choice (B-2630), and so does the fresh form after a save.
     const startsOnPractice = {
-      choices: ["practice", "pharmacy", "clinician", "lab", "other"],
+      choices: [...PROVIDER_TYPE_CHOICES],
       chosen: "practice",
     };
     await expect.poll(providerTypes).toEqual(startsOnPractice);

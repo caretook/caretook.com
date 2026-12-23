@@ -15,6 +15,11 @@ const PROVIDER_TYPE_SET: Record<ProviderType, true> = {
   pharmacy: true,
   lab: true,
   other: true,
+  aide: true,
+  relative: true,
+  friend: true,
+  neighbor: true,
+  person: true,
 };
 
 /** A new provider's type (`providers/new?type=pharmacy`), the same parameter as the directory's type filter. */

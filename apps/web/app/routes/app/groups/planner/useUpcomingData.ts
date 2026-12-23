@@ -359,7 +359,12 @@ export function useUpcomingData({
   // Who, the tags and the text pick todos; a match keeps its subtree and its ancestors as context.
   const whoAndTextMatch = (t: LocalTodo) =>
     showsTodo(who, t, userId) &&
-    matchesText(tokens, t.title, t.assigneeName, t.assigneeId ? support.nameOf(t.assigneeId) : null);
+    matchesText(
+      tokens,
+      t.title,
+      t.assigneeName ?? t.contact?.name,
+      t.assigneeId ? support.nameOf(t.assigneeId) : null,
+    );
   const matches =
     who !== "everyone" || chosen.length || tokens.length
       ? (t: LocalTodo) => tagged(todoTags.get(t.id)) && whoAndTextMatch(t)
@@ -520,7 +525,12 @@ export function usePastEvents({
     pastTags.length || tokens.length
       ? (t: LocalTodo) =>
           (!pastTags.length || !!tagging.todoTags.get(t.id)?.some((l) => chosenIds.has(l.id))) &&
-          matchesText(tokens, t.title, t.assigneeName, t.assigneeId ? support.nameOf(t.assigneeId) : null)
+          matchesText(
+            tokens,
+            t.title,
+            t.assigneeName ?? t.contact?.name,
+            t.assigneeId ? support.nameOf(t.assigneeId) : null,
+          )
       : undefined;
   const withTodos = show !== "event" && showsTodos({ author: authors[0] ?? null });
   const doneTrees = withTodos ? pastDoneTrees(doneTodos, at, todoZone, zone, todoMatch) : [];

@@ -9,6 +9,7 @@ import { Section } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
+import { TodoContactName, TodoContactReach } from "./TodoContactReach";
 import { assigneeText, doneByLine, dueLines } from "./todoPage";
 import { todoState, todoRepeatLine } from "@caretook/data/domain";
 
@@ -54,7 +55,11 @@ export function TodoDetails({
               fill
               className={easyRole ? "has-[[data-claim]]:pt-1.5" : undefined}
             >
-              {assigneeText(todo, nameOf, words)}
+              {todo.contactId && todo.contact ? (
+                <TodoContactName contactId={todo.contactId} contact={todo.contact} />
+              ) : (
+                assigneeText(todo, nameOf, words)
+              )}
             </TodoClaim>
           </div>
         </Fact>
@@ -85,6 +90,9 @@ export function TodoDetails({
         <p className="text-success-ink text-sm font-medium" data-todo-done-by>
           {doneBy}
         </p>
+      )}
+      {!todo.doneAt && todo.contactId && todo.contact && (
+        <TodoContactReach todo={todo} contactId={todo.contactId} due={todo.dueOn && due.day} />
       )}
       {status}
     </Section>

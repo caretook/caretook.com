@@ -66,6 +66,25 @@ describe("providerFromForm", () => {
     expect(providerFromForm(form([["type", "bogus"]])).input.type).toBe("clinician");
   });
 
+  it("saves an aide at a practice, and a person by name alone", () => {
+    const practiceId = "7d1c2b3a-0000-4000-8000-000000000001";
+    const aide = providerFromForm(
+      form([
+        ["type", "aide"],
+        ["name", "Carla"],
+        ["practiceId", practiceId],
+      ]),
+    ).input;
+    expect(providerContentZSchema.parse(aide)).toMatchObject({ type: "aide", name: "Carla", practiceId });
+    const person = providerFromForm(
+      form([
+        ["type", "person"],
+        ["name", "Dee"],
+      ]),
+    ).input;
+    expect(providerContentZSchema.parse(person)).toMatchObject({ type: "person", name: "Dee" });
+  });
+
   it("keeps a phone row with only a label, so its missing number is reported", () => {
     const { input, phoneRows } = providerFromForm(
       form([

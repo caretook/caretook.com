@@ -11,11 +11,13 @@ import type {
 } from "../sync/schema";
 import type { EntryProviderLinkRow } from "../providers/entryProviders";
 import type { LocalQuery } from "../timeline/timeline.sync";
+import type { TodoRow } from "../todos/todos.sync";
 
 import { MAX_TODO_DEPTH } from "@caretook/data/domain";
 import { TAG_TARGET_COLUMNS, TAG_TARGETS } from "@caretook/data/schema";
 import { windowLinksQuery } from "../providers/providers.sync";
 import { readRows } from "../timeline/timeline.sync";
+import { todoRowSql } from "../todos/todoRow.sync";
 
 // The search page's local reads (and the planner's Tags tab's, which shows the
 // same result items): the rows behind the index's matches, one query per type
@@ -92,12 +94,12 @@ export const readSearchMedications = (db: SyncDb, groupId: string, ids: string) 
     [groupId, ids],
   );
 
-export type SearchTodoRow = DeviceRow<typeof todos>;
+export type SearchTodoRow = DeviceRow<typeof todos> & Pick<TodoRow, "contact">;
 
 /** The live todos with these ids. */
 export const readSearchTodos = (db: SyncDb, groupId: string, ids: string) =>
   db.powersync.getAll<SearchTodoRow>(
-    `SELECT * FROM todo WHERE group_id = ? AND deleted_at IS NULL AND ${inIds("id")}`,
+    `SELECT ${todoRowSql()} FROM todo WHERE group_id = ? AND deleted_at IS NULL AND ${inIds("id")}`,
     [groupId, ids],
   );
 
@@ -133,7 +135,7 @@ export const searchTodoTreesQuery = (groupId: string, roots: readonly string[]):
           SELECT t.id, tree.depth + 1 FROM todo t JOIN tree ON t.parent_id = tree.id
             WHERE t.deleted_at IS NULL AND tree.depth < ?
         )
-        SELECT * FROM todo WHERE id IN (SELECT id FROM tree) ORDER BY created_at, id`,
+        SELECT ${todoRowSql()} FROM todo WHERE id IN (SELECT id FROM tree) ORDER BY created_at, id`,
   params: [groupId, JSON.stringify(roots), MAX_TODO_DEPTH],
 });
 

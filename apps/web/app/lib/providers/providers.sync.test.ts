@@ -2,6 +2,7 @@ import type { ProviderRow } from "./providers.sync";
 
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
+import { PROVIDER_TYPES } from "@caretook/data/schema";
 import {
   practiceDependentsQuery,
   practiceHasProvidersRefusal,
@@ -61,6 +62,11 @@ describe("toProvider", () => {
     expect(
       toProviders([row(), row({ id: "p2", type: "dentist" }), row({ id: "p3", name: null })]),
     ).toHaveLength(1);
+  });
+
+  it("keeps and lists one of each kind", () => {
+    const rows = PROVIDER_TYPES.map((type) => row({ id: type, type }));
+    expect(toProviders(rows).map((p) => p.type)).toEqual([...PROVIDER_TYPES]);
   });
 
   it("keeps a deleted one whose name a delete scrubbed", () => {

@@ -122,7 +122,7 @@ export function useTodoList(groupId: string, initial: TodoListRows, text = "") {
       matchesText(
         tokens,
         todo.title,
-        todo.assigneeName,
+        todo.assigneeName ?? todo.contact?.name,
         todo.assigneeId ? members.find((m) => m.user_id === todo.assigneeId)?.name : null,
       ),
     [tokens, members],

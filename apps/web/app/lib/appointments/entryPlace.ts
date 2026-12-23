@@ -2,6 +2,7 @@ import type { ProviderType } from "@caretook/data/schema";
 import type { ContactAction } from "../providers/contactActions";
 
 import { events } from "@caretook/data/i18n";
+import { PLACE_TYPES, sharesContactDetails } from "@caretook/data/schema";
 import { activeLanguage, textOf } from "../i18n/text";
 import { mapsHref } from "../providers/contactActions";
 
@@ -50,11 +51,11 @@ const placeText = (name: string, address: string) => `${name.trim()}, ${address}
 
 /**
  * Whose address a provider gives, on one line, or null. A practice, pharmacy or
- * lab gives its own; a clinician their practice's, else their own; an "other"
- * contact and a removed provider give none.
+ * lab gives its own; a clinician their practice's, else their own; a private
+ * person (`sharesContactDetails`) and a removed provider give none.
  */
 const placeSource = (provider: PlaceProvider, groupProviders: readonly PlaceProvider[]) => {
-  if (provider.deletedAt || provider.type === "other") return null;
+  if (provider.deletedAt || (provider.type && !sharesContactDetails(provider.type))) return null;
   const practice =
     provider.type === "clinician" && provider.practiceId
       ? groupProviders.find((p) => p.id === provider.practiceId && !p.deletedAt)
@@ -122,7 +123,7 @@ export const placeSuggestions = ({
   typed?: string;
 }): PlaceSuggestion[] => {
   const offices = groupProviders.filter(
-    (p) => !p.deletedAt && (p.type === "practice" || p.type === "pharmacy" || p.type === "lab"),
+    (p) => !p.deletedAt && (PLACE_TYPES as readonly (string | null | undefined)[]).includes(p.type),
   );
   const candidates = [
     ...[...linked, ...offices].map((provider) => {

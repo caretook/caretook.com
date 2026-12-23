@@ -39,14 +39,17 @@ export const telHref = (number: string): string | null => {
 
 /**
  * An `sms:` link for a number: its digits and a leading `+`, without an
- * extension (a text can't dial one). Null when there are no digits.
+ * extension (a text can't dial one), with `message` written out to send.
+ * Null when there are no digits.
  */
-export const smsHref = (number: string): string | null => {
+export const smsHref = (number: string, message?: string): string | null => {
   const ext = EXTENSION.exec(number);
   const main = ext ? number.slice(0, ext.index) : number;
   const digits = main.replace(/\D/g, "");
   if (!digits) return null;
-  return `sms:${main.trim().startsWith("+") ? "+" : ""}${digits}`;
+  // "?&": iPhones once read only "&body=", Android only "?body=".
+  const body = message ? `?&body=${encodeURIComponent(message)}` : "";
+  return `sms:${main.trim().startsWith("+") ? "+" : ""}${digits}${body}`;
 };
 
 /** A `mailto:` link, or null for an empty address. */

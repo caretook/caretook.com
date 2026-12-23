@@ -1,6 +1,6 @@
 import {
   BAD_CONDITION_PROVIDER_MESSAGE,
-  LAB_PROVIDER_MESSAGE,
+  CANT_TREAT_MESSAGE,
   PROVIDER_GONE_MESSAGE,
 } from "../db/schema/providers/provider";
 
@@ -128,7 +128,7 @@ export const PROFILES_ERRORS = {
     statusCode: 400,
   },
   "recipientConditionService:labProvider": {
-    message: LAB_PROVIDER_MESSAGE,
+    message: CANT_TREAT_MESSAGE,
     statusCode: 400,
   },
   "recipientConditionService:providerNotFound": {

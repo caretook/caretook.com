@@ -14,6 +14,7 @@ const todo = (over: Partial<RepeatingTodoFields> = {}): RepeatingTodoFields => (
   title: "Put the bins out",
   assigneeId: "2d9c3e4f-5a6b-4c7d-8e9f-a0b1c2d3e4f5",
   assigneeName: null,
+  contactId: null,
   claimed: false,
   dueOn: "2026-11-16",
   dueTime: "19:00",
@@ -156,6 +157,7 @@ describe("nextOccurrence", () => {
       title: "Put the bins out",
       assigneeId: ticked.assigneeId,
       assigneeName: null,
+      contactId: null,
       dueOn: "2026-11-23",
       dueTime: "19:00",
       providerId: ticked.providerId,
@@ -176,10 +178,20 @@ describe("nextOccurrence", () => {
     });
   });
 
+  it("a saved person carries too, and one put on the next is an edit of it", () => {
+    const contactId = "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f9901";
+    const ticked = todo({ assigneeId: null, contactId });
+    const next = { ...nextOccurrence(ticked, "2026-11-16")!, claimed: false };
+    expect(next).toMatchObject({ assigneeId: null, contactId });
+    expect(isUntouchedNext(ticked, next)).toBe(true);
+    expect(isUntouchedNext(ticked, { ...next, contactId: null })).toBe(false);
+  });
+
   it("a claimed todo's next has no assignee", () => {
     expect(nextOccurrence(todo({ claimed: true }), "2026-11-16")).toMatchObject({
       assigneeId: null,
       assigneeName: null,
+      contactId: null,
     });
   });
 

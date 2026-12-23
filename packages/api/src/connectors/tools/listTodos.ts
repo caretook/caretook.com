@@ -3,10 +3,10 @@ import { z } from "zod";
 import { defineTool, READ_ANNOTATIONS } from "../registry";
 import { zonedIso, zonedIsoOrNull } from "../time";
 import { DEFAULT_DAYS_BACK, daysAgo, LIST_PAGE_MAX, pageOf, pagingInput } from "./readSupport";
-import { asMember, loadGroup, loadMembers } from "./shared";
+import { asMember, loadAssignees, loadGroup, loadMembers } from "./shared";
 import { tagsByRecord, tagsOf, tagsSuffix } from "./tagSupport";
 import { idSuffix, moreLines, peopleLines } from "./textIds";
-import { assigneeOf, doneOrder, todoOrder, todoRepeatText, todoState } from "@caretook/data/domain";
+import { doneOrder, todoOrder, todoRepeatText, todoState } from "@caretook/data/domain";
 
 const input = z.object({
   status: z
@@ -34,6 +34,8 @@ export const listTodos = defineTool({
     const members = await loadMembers(ctx);
     if (isError(members)) return members;
     const who = new Map(members.map((m) => [m.id, m.name]));
+    const assigneeIn = await loadAssignees(ctx, members);
+    if (isError(assigneeIn)) return assigneeIn;
     const res = await todoService.list(asMember(ctx), { groupId: ctx.groupId });
     if (isError(res)) return res;
 
@@ -60,18 +62,12 @@ export const listTodos = defineTool({
     if (isError(byRecord)) return byRecord;
 
     const todos = page.items.map((t) => {
-      const assignee = assigneeOf(t);
       const entries = linked.get(t.id) ?? [];
       return {
         id: t.id,
         title: t.title,
         parentId: t.parentId,
-        assignee:
-          assignee.type === "member"
-            ? { id: assignee.userId, name: who.get(assignee.userId) ?? null }
-            : assignee.type === "name"
-              ? { id: null, name: assignee.name }
-              : null,
+        assignee: assigneeIn(t),
         dueOn: t.dueOn,
         dueTime: t.dueTime,
         repeats: todoRepeatText(t),

@@ -28,6 +28,7 @@ describe("todoFromForm", () => {
       title: "Call",
       assigneeId: null,
       assigneeName: "Aunt May",
+      contactId: null,
       dueOn: "2026-11-20",
       dueTime: null,
       providerId: "p1",
@@ -44,7 +45,7 @@ describe("todoFromForm", () => {
     });
   });
 
-  it("leaves an unsent assignee out; a sent one is both fields, empty ones none", () => {
+  it("leaves an unsent assignee out; a sent one is every field, empty ones none", () => {
     const unsent = todoFromForm(form({ title: "Call" }));
     expect(unsent).not.toHaveProperty("assigneeId");
     expect(unsent).not.toHaveProperty("assigneeName");
@@ -55,6 +56,11 @@ describe("todoFromForm", () => {
     expect(todoFromForm(form({ title: "Call", assigneeId: "u1", assigneeName: "" }))).toMatchObject({
       assigneeId: "u1",
       assigneeName: null,
+    });
+    expect(todoFromForm(form({ title: "Call", contactId: "p1" }))).toMatchObject({
+      assigneeId: null,
+      assigneeName: null,
+      contactId: "p1",
     });
   });
 

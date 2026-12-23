@@ -519,7 +519,7 @@ const appointmentSeries = softDelete({
 // stream carries it, and an old client's is accepted and ignored (links are
 // `timeline_entry_todo` rows).
 const TODO_CONTENT = each(
-  "title assignee_id assignee_name due_on due_time provider_id medication_id repeat_rule",
+  "title assignee_id assignee_name contact_id due_on due_time provider_id medication_id repeat_rule",
   text,
 );
 

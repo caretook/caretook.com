@@ -26,7 +26,7 @@ export const FIELD = {
 
 /**
  * The form's type choices, in order: practices first, so one is there to pick
- * when its clinicians are added (B-2630). Its own list: PROVIDER_TYPES also
+ * when its clinicians are added (B-2630); `person` (shown as "Not set") last. Its own list: PROVIDER_TYPES also
  * builds a database check, so reordering that one would need a migration.
  */
 export const PROVIDER_TYPE_CHOICES = [
@@ -34,7 +34,12 @@ export const PROVIDER_TYPE_CHOICES = [
   "pharmacy",
   "clinician",
   "lab",
+  "aide",
+  "relative",
+  "friend",
+  "neighbor",
   "other",
+  "person",
 ] as const satisfies readonly ProviderType[];
 
 const isProviderType = (value: string): value is ProviderType =>

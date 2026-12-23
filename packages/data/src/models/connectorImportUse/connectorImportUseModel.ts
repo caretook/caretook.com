@@ -177,6 +177,7 @@ export const FOREIGN_KEY_USES: Record<ImportedTable, Record<string, ForeignKeyUs
     },
     care_period_place_fk: { as: "name", column: carePeriodSchema.placeProviderId },
     todo_provider_fk: { as: "name", column: todoSchema.providerId },
+    todo_contact_fk: { as: "name", column: todoSchema.contactId },
     timeline_entry_provider_provider_fk: {
       as: "name",
       column: timelineEntryProviderSchema.providerId,
