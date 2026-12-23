@@ -8,6 +8,8 @@
 // Rules held to per-file ceilings (`ceilingRules`) wrap with ceiling.mjs's `withCeiling`.
 // `typed-device-rows` (typed-device-rows.mjs) runs on the web app's source, held to its ceilings.
 // `no-wall-clock` (no-wall-clock.mjs) runs on every Vitest test file, held to its ceilings.
+// `caretook/platform-boundary` (`platformGuard`) runs on the app's and the packages' source; its sides:
+// platform-map.mjs, its list: platform-crossings.json.
 // `ordered-reads` (ordered-reads.mjs) runs on the TypeScript tests and the app's device queries,
 // held to its ceilings.
 
@@ -18,6 +20,8 @@ import { GROUP_ROLE_NAMES, isRoleNameExempt } from "./role-guard.mjs";
 import { TEST_FILES, TRANSLATED_FILES, UNTRANSLATED, WORD_ATTRIBUTES } from "./text-guard.mjs";
 import { noWallClock } from "./no-wall-clock.mjs";
 import { orderedReads } from "./ordered-reads.mjs";
+import { loadCrossings, platformBoundary } from "./platform-boundary.mjs";
+import { isChecked, sideOf } from "./platform-map.mjs";
 import { typedDeviceRows } from "./typed-device-rows.mjs";
 
 /** @typedef {import("eslint").Rule.RuleModule} RuleModule */
@@ -433,6 +437,7 @@ export const rules = {
   "no-fixed-sleep": noFixedSleep,
   "no-kit-classes": noKitClasses,
   "no-role-names": noRoleNames,
+  "platform-boundary": platformBoundary({ sideOf, isChecked, crossings: loadCrossings() }),
   // Held to its ceilings (`ceilingRules`).
   "typed-device-rows": withCeiling(typedDeviceRows, loadCeilings("typed-device-rows")),
   "no-wall-clock": withCeiling(noWallClock, loadCeilings("no-wall-clock")),
@@ -485,6 +490,15 @@ export const roleGuard = [
     files: ["**/*.{ts,tsx,js,mjs,cjs}"],
     plugins: { caretook: plugin },
     rules: { "caretook/no-role-names": "error" },
+  },
+];
+
+/** Platform, shared and product code stay apart (the rule skips tests and seeds). For eslint.config.js. */
+export const platformGuard = [
+  {
+    files: ["packages/*/src/**/*.{ts,tsx}", "apps/web/app/**/*.{ts,tsx}"],
+    plugins: { caretook: plugin },
+    rules: { "caretook/platform-boundary": "error" },
   },
 ];
 

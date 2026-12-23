@@ -1,6 +1,6 @@
 # Caretook: Project Context
 
-The **core**: rules every session needs, and pointers to role and area docs. ✅ built · 🟡 proposed · ❓ open.
+The **core**: every session's rules, and pointers to other docs. ✅ built · 🟡 proposed · ❓ open.
 
 ## Working rules
 
@@ -25,7 +25,7 @@ Codex, on PRs into `dev`: review code, not docs prose. Codex and slices check th
 
 ## Product and stack
 
-Caretook: mobile-first tools for caretakers: a timeline (real-time **and** offline sync is a hard requirement), medications, providers, calendars; later AI.
+Mobile-first tools for caretakers: a timeline (real-time **and** offline sync is a hard requirement), medications, providers, calendars; later AI.
 
 - ✅ **TypeScript 5.9**, types inferred end to end (no codegen). **pnpm 12.21.0** workspaces on **Node 24**. pnpm settings only in `pnpm-workspace.yaml` (no `.npmrc`; unknown keys fail); keep `minimumReleaseAge` (wait a day for a new package); build scripts need `allowBuilds` (only `esbuild`).
 - ✅ **ESLint 10** (type-aware; `jsx-a11y` as is, not the `-x` fork without the user), **Prettier 3** (width 110), **Vitest 5** projects ([loop](docs/agents/loop.md#tests)).
@@ -52,6 +52,6 @@ From the repo root, after `nvm use`: `pnpm dev`, `build`, `build:native`; `pnpm 
 A slice's `Reads` names its docs. A new area adds a doc and an entry.
 
 - **Roles** (`risa doc <role>`; a `Reads` naming a role's file means this): loop, orchestrator (and the rules across PRDs), planner, backlog, inbox, hotfix, recovery, machinery (worktrees, leases, sessions, asks), project-config (`risa.json`), orchestration (human guide). [layout](docs/layout.md): where code lives.
-- **UI:** [components](docs/domain/components.md) (any UI, component tests), [ui-kit](docs/domain/ui-kit.md) (the `ui/` primitives), [app-shell](docs/domain/app-shell.md) (`/app` frame, theme, group route, `appUrls`, settings, flags), [marketing](docs/domain/marketing.md) (public pages), [docs-site](docs/domain/docs-site.md) (help site).
+- **UI:** [components](docs/domain/components.md) (any UI, component tests), [ui-kit](docs/domain/ui-kit.md) (the `ui/` primitives), [app-shell](docs/domain/app-shell.md) (`/app` frame, theme, group route, `appUrls`, settings, flags), [marketing](docs/domain/marketing.md) (public pages), [docs-site](docs/domain/docs-site.md).
 - **Features:** [timeline](docs/domain/timeline.md), [live-notes](docs/domain/live-notes.md), [care-groups](docs/domain/care-groups.md) (roles, permissions, invites), [calendars](docs/domain/calendars.md) (feed, reminders, Google), [providers](docs/domain/providers.md), [medications](docs/domain/medications.md), [lab-results](docs/domain/lab-results.md), [appointments](docs/domain/appointments.md), [care-periods](docs/domain/care-periods.md), [todos](docs/domain/todos.md), [tags](docs/domain/tags.md), [profiles](docs/domain/profiles.md), [search](docs/domain/search.md), [assistant](docs/domain/assistant.md) (quick entry), [connectors](docs/domain/connectors.md) (MCP), [booklet](docs/domain/booklet.md) (print), [documents](docs/domain/documents.md).
-- **Platform:** [api](docs/domain/api.md), [data-layer](docs/domain/data-layer.md), [sync](docs/domain/sync.md), [auth](docs/domain/auth.md), [native](docs/domain/native.md), [notifications](docs/domain/notifications.md) (email), [admin](docs/domain/admin.md) (`/admin`, audit), [apps](docs/domain/apps.md) (OIDC sign-in for our apps), [security-headers](docs/domain/security-headers.md) (CSP), [usage-analytics](docs/domain/usage-analytics.md), [i18n](docs/domain/i18n.md) (languages, catalogs), [ops](ops/runbook.md) (deploys, secrets).
+- **Platform:** [platform](docs/domain/platform.md) (who may import whom), [api](docs/domain/api.md), [data-layer](docs/domain/data-layer.md), [sync](docs/domain/sync.md), [auth](docs/domain/auth.md), [native](docs/domain/native.md), [notifications](docs/domain/notifications.md) (email), [admin](docs/domain/admin.md) (`/admin`, audit), [apps](docs/domain/apps.md) (OIDC for our apps), [security-headers](docs/domain/security-headers.md), [usage-analytics](docs/domain/usage-analytics.md), [i18n](docs/domain/i18n.md) (catalogs), [ops](ops/runbook.md) (deploys, secrets).
