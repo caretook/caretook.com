@@ -2,7 +2,7 @@ import type { Words } from "@caretook/data/i18n";
 import type { EntryProviderLinkRow, LinkedProviderName } from "~/lib/providers/entryProviders";
 import type { LiveDocument } from "~/lib/live-notes/liveNow";
 import type { LatestVital, TimelineEntry } from "~/lib/core/rpc";
-import type { EntryMedicationRow } from "~/lib/medications/medicationTimeline.sync";
+import type { TimelineMedicationRow } from "~/lib/medications/medicationTimeline.sync";
 import type { NoteDocRow } from "~/lib/live-notes/notes.sync";
 import type { NoteBlock } from "~/lib/live-notes/noteRichText";
 import type { EntryFilters, EntryRow, MemberRow, ReadingRow } from "~/lib/timeline/timeline.sync";
@@ -232,7 +232,7 @@ export function useTimelineData({
   const [returning] = useState(() => wasKept(userId, groupId, locationKey));
   const [start] = useState(() => ({
     initial,
-    ...startPaging<EntryRow, EntryProviderLinkRow, EntryRow, EntryMedicationRow, NoteDocRow>(
+    ...startPaging<EntryRow, EntryProviderLinkRow, EntryRow, TimelineMedicationRow, NoteDocRow>(
       userId,
       groupId,
       {
