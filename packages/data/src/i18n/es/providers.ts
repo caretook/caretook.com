@@ -132,8 +132,7 @@ export default {
     },
     linked: {
       title: "Registros vinculados",
-      empty:
-        "Aún no hay notas ni eventos. Vincula este contacto desde una nota o un evento.",
+      empty: "Aún no hay notas ni eventos. Vincula este contacto desde una nota o un evento.",
       formerMember: "Alguien que ya no está en el grupo",
     },
     // Suggestions for the specialty field, per type: only suggestions; a chosen one is stored as typed.

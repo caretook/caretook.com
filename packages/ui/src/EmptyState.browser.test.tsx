@@ -47,11 +47,7 @@ describe("EmptyState", () => {
     const onAction = vi.fn();
     const { screen, location } = await renderInRouter(
       <>
-        <EmptyState
-          icon={Stethoscope}
-          accent="lime"
-          action={{ label: "Add a contact", to: "/contacts/new" }}
-        >
+        <EmptyState icon={Stethoscope} accent="lime" action={{ label: "Add a contact", to: "/contacts/new" }}>
           No providers yet.
         </EmptyState>
         <EmptyState icon={Stethoscope} accent="lime" action={{ label: "Invite someone", onAction }}>

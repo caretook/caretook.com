@@ -132,8 +132,7 @@ export default {
           medicationCondition: "La eliminación de la afección del medicamento “{{label}}” no se guardó",
           allergy: "La eliminación de la alergia “{{label}}” no se guardó",
           condition: "La eliminación de la afección “{{label}}” no se guardó",
-          conditionProvider:
-            "La eliminación del contacto de la afección “{{label}}” no se guardó",
+          conditionProvider: "La eliminación del contacto de la afección “{{label}}” no se guardó",
           carePeriod: "La eliminación del período de cuidado “{{label}}” no se guardó",
           profile: "La eliminación del perfil “{{label}}” no se guardó",
           todo: "La eliminación de la tarea “{{label}}” no se guardó",

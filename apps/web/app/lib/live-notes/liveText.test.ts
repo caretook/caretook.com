@@ -146,10 +146,7 @@ describe("importing providers, in English and Spanish", () => {
   it("counts what was added: none, one, two and many", () => {
     expect(summary()).toEqual(["Nothing imported.", "No se importó nada."]);
     expect(summary(added("a"))).toEqual(["Imported 1 contact.", "Se importó 1 contacto."]);
-    expect(summary(added("a"), added("b"))).toEqual([
-      "Imported 2 contacts.",
-      "Se importaron 2 contactos.",
-    ]);
+    expect(summary(added("a"), added("b"))).toEqual(["Imported 2 contacts.", "Se importaron 2 contactos."]);
     expect(summary(...["a", "b", "c", "d"].map((id) => added(id)))).toEqual([
       "Imported 4 contacts.",
       "Se importaron 4 contactos.",

@@ -92,8 +92,7 @@ export default {
       announce_one: "{{count}} tarjeta: {{cards}}",
       announce_many: "{{count}} tarjetas: {{cards}}",
       announce_other: "{{count}} tarjetas: {{cards}}",
-      oneNewItem:
-        "Agrega un medicamento o contacto nuevo a la vez: quita este o guárdalo después.",
+      oneNewItem: "Agrega un medicamento o contacto nuevo a la vez: quita este o guárdalo después.",
       repeats: "{{name}} ya está en esta línea. Al guardar, se da una sola vez.",
       repeatsUnnamed: "Esta ronda ya está en esta línea. Al guardar, se da una sola vez.",
       gives: "{{name}} de esta línea ya da esto. Si guardas ambos, se registra dos veces.",

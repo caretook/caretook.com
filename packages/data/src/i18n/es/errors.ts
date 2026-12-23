@@ -307,8 +307,7 @@ export default {
         noRecipient: "Este grupo de cuidado aún no tiene una persona a su cuidado",
         recipientNotInGroup: "Esa persona no está al cuidado de este grupo",
         assigneeNotMember: "La persona asignada debe ser miembro de este grupo de cuidado",
-        badLink:
-          "El contacto, medicamento o evento vinculado debe estar en este grupo de cuidado",
+        badLink: "El contacto, medicamento o evento vinculado debe estar en este grupo de cuidado",
         notAnOccurrence: "Esa no es la próxima vez de una tarea que se repite",
         completionOnly: "Solo puedes completar o reabrir las tareas que tienes asignadas",
         badParent:

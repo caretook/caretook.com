@@ -33,10 +33,6 @@ describe("the pickers' words", () => {
       mentionChoices([past], "corner", { canAdd: true, others: [lou as never] }, SPANISH).map((c) =>
         c.kind === "fromGroup" ? [c.heading, c.description] : c.label,
       ),
-    ).toEqual([
-      "Corner Pharmacy",
-      ["De Lou", "Farmacia · Anterior"],
-      "Agregar “corner” como contacto",
-    ]);
+    ).toEqual(["Corner Pharmacy", ["De Lou", "Farmacia · Anterior"], "Agregar “corner” como contacto"]);
   });
 });

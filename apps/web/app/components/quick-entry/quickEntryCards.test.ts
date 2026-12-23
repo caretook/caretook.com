@@ -705,9 +705,7 @@ describe("new medications and providers (B-762)", () => {
     const spanish = wordsOf(serverText("es", { throwOnMissing: true }), "es");
     expect(newItemPreview(MED_DRAFT, undefined, spanish).detail).toBe("10 mg · Tableta · once daily");
     expect(newItemPreview({ ...MED_DRAFT, name: "" }, undefined, spanish).title).toBe("Medicamento nuevo");
-    expect(newItemPreview({ ...PROVIDER_DRAFT, name: "" }, undefined, spanish).title).toBe(
-      "Contacto nuevo",
-    );
+    expect(newItemPreview({ ...PROVIDER_DRAFT, name: "" }, undefined, spanish).title).toBe("Contacto nuevo");
     expect(newItemLine(MED_DRAFT)).toBe("Opens Add a medication to finish");
     expect(newItemLine(PROVIDER_DRAFT)).toBe("Opens Add a contact to finish");
   });

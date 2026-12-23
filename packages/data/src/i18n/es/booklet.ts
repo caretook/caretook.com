@@ -51,7 +51,8 @@ export default {
       },
       providers: {
         title: "Todos los contactos",
-        purpose: "Todas las personas y los lugares guardados en Contactos: su especialidad, teléfonos y dirección.",
+        purpose:
+          "Todas las personas y los lugares guardados en Contactos: su especialidad, teléfonos y dirección.",
       },
       contacts: {
         title: "Contactos del equipo de cuidado",
