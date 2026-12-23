@@ -117,12 +117,13 @@ export const assignSections = (
     {
       id: "helped",
       heading: t("assign.helped"),
-      options: found.filter((p) => p.helpedAt).map(option),
+      options: found.filter((p) => p.helpedAt && !p.past).map(option),
     },
     {
       id: "others",
       heading: t("assign.others"),
-      options: all ? found.filter((p) => !p.helpedAt).map(option) : [],
+      // A past one is here though they helped before: after every current one (the query's order).
+      options: all ? found.filter((p) => !p.helpedAt || p.past).map(option) : [],
     },
   ].filter(({ id }) => !only || (id === "members") === (only === "members"));
 };
