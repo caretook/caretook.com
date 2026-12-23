@@ -136,6 +136,35 @@ describe("the camera", () => {
     expect(capture.asked.flat().map(({ key }) => key)).toEqual(["count"]);
   });
 
+  test("ten read fields fit without scrolling on a short phone, and the camera keeps room for a label", async () => {
+    await page.viewport(375, 667);
+    onPhone("ios");
+    const keys = Array.from({ length: 10 }, (_, i) => `f${i}`);
+    const values = Object.fromEntries(
+      keys.map((key) => [key, "Take 1 tablet by mouth twice daily with food"]),
+    );
+    await render(
+      <ScanScreen
+        target={{
+          fields: keys.map((key) => ({ key, hint: "" })),
+          rows: "one",
+          read: () => ({ values, unsure: [] }),
+          toDraft: () => ({}),
+        }}
+        words={{ title: "Scan it", how: "Hold it still.", label: (key) => key }}
+        onDone={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+    await expect.poll(() => capture.running).toBe(true);
+    capture.show(LABEL);
+    await expect.poll(() => ticked().length).toBe(10);
+    const list = document.querySelector("[data-scan-fields]")!.parentElement!;
+    expect(list.scrollHeight).toBeLessThanOrEqual(list.clientHeight);
+    const camera = document.querySelector("[data-scan-line]")!.parentElement!;
+    expect(camera.clientHeight).toBeGreaterThanOrEqual(200);
+  });
+
   test("a slow model leaves the rest as read, and Escape cancels only the scan", async () => {
     const { onDone, onCancel } = await open();
     await expect.poll(() => capture.running).toBe(true);
