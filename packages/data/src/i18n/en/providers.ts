@@ -8,25 +8,26 @@ export const providers = defineNamespace("providers", {
     search: "Search contacts",
     placeholder: "Search contacts",
     filter: "Filter contacts",
-    // The two tabs, and the quiet line that leads to the other one's matches.
-    tabs: { label: "People and places", people: "People", places: "Places" },
-    other: { people: "{{count}} in People", places: "{{count}} in Places" },
     type: "Kind",
     tag: "Tag",
     // The kind filter's choice for the people in the group.
     members: "Members",
-    all: { people: "People", places: "Places" },
+    // What is listed: everything, or the filter's one side (the filter's choices too).
+    all: { contacts: "Contacts", people: "People", places: "Places" },
     current: "Current contacts",
     past: "Past",
     count: {
+      contacts_one: "{{count}} contact",
+      contacts_other: "{{count}} contacts",
       people_one: "{{count}} person",
       people_other: "{{count}} people",
       places_one: "{{count}} place",
       places_other: "{{count}} places",
     },
-    empty: { people: "No people yet.", places: "No places yet." },
-    // Nothing of the chosen kind (or of the tab) matches the search.
+    empty: "No contacts yet.",
+    // Nothing of the chosen kind (or side) matches the search.
     noMatch: {
+      contacts: "No contacts match “{{text}}”.",
       people: "No people match “{{text}}”.",
       places: "No places match “{{text}}”.",
       member: "No members match “{{text}}”.",
@@ -39,11 +40,11 @@ export const providers = defineNamespace("providers", {
       relative: "No relatives match “{{text}}”.",
       friend: "No friends match “{{text}}”.",
       neighbor: "No neighbors match “{{text}}”.",
-      person: "No one without a kind matches “{{text}}”.",
-      place: "No places without a kind match “{{text}}”.",
+      unset: "No contacts without a kind match “{{text}}”.",
     },
     // Nothing of the chosen kind, or with the chosen tag.
     none: {
+      contacts: "No contacts.",
       people: "No people.",
       places: "No places.",
       member: "No members.",
@@ -56,8 +57,7 @@ export const providers = defineNamespace("providers", {
       relative: "No relatives.",
       friend: "No friends.",
       neighbor: "No neighbors.",
-      person: "No one without a kind.",
-      place: "No places without a kind.",
+      unset: "No contacts without a kind.",
     },
   },
   // A member of the group, in the list, in search and on their page.

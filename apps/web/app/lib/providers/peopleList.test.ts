@@ -67,9 +67,9 @@ const rows = [
 ];
 const people = groupPeople(rows, contacts, { userId: "maya", words: ENGLISH });
 const listed = peopleList(people, contacts);
-const all = { tab: "people", q: "", types: [], tags: [] } as const;
+const all = { side: null, q: "", types: [], tags: [] } as const;
 const names = (filters: Partial<Parameters<typeof directoryList>[1]>, tags = new Map()) =>
-  directoryList(listed, { ...all, ...filters }, tags).current.map((item) => item.name);
+  directoryList(listed, { ...all, side: "people", ...filters }, { tags }).current.map((item) => item.name);
 
 const HEART = { id: "heart", name: "Heart" };
 const MOVE = { id: "move", name: "Move" };
@@ -81,7 +81,7 @@ const tags = new Map([
 describe("the People list", () => {
   it("has members and contacts A to Z, someone with two contacts once and current though one is past", () => {
     expect(names({})).toEqual(["Bob Kowalski", "Jordan Ellis", "Maya Chen", "Member"]);
-    expect(directoryList(listed, all)).toMatchObject({ past: [], count: 4, other: 1 });
+    expect(directoryList(listed, all)).toMatchObject({ past: [], count: 5 });
   });
 
   it("finds a member by their name, role, relationship, a contact's name or specialty, and where a contact works", () => {
@@ -95,7 +95,7 @@ describe("the People list", () => {
     expect(names({ types: ["clinician"] })).toEqual(["Jordan Ellis"]);
     expect(names({ types: ["neighbor"] })).toEqual(["Bob Kowalski"]);
     expect(names({ tags: ["move"] }, tags)).toEqual(["Jordan Ellis"]);
-    const { type, tag } = directoryChoices(listed, all, tags);
+    const { type, tag } = directoryChoices(listed, { ...all, side: "people" }, { tags });
     expect([...type].sort()).toEqual(["clinician", "member", "neighbor", "relative"]);
     expect([...tag].sort()).toEqual(["heart", "move"]);
   });

@@ -60,7 +60,7 @@ test("the search box's placeholder fits on a phone; one too long ends in an elli
   expect(getComputedStyle(box).textOverflow).toBe("clip");
 });
 
-test("the directory's empty states, by tab and kind, and after a switch to English", async () => {
+test("the directory's empty states, by kind, and after a switch to English", async () => {
   await open(`${PROVIDERS_URL}?tab=places&type=pharmacy&q=zzz`);
   await expect.poll(MAIN).toContain("Ninguna farmacia coincide con “zzz”.");
   await applyLanguage("en");

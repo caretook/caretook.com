@@ -33,6 +33,7 @@ import {
   listNames,
   openFilterSheet,
   PATEL,
+  CONTACT_NAMES,
   PEOPLE_NAMES,
   PLACE_NAMES,
   PLACES_URL,
@@ -48,9 +49,9 @@ import {
 } from "./providerWorld";
 
 // The provider directory on the test device (providers.mjs's list steps):
-// two tabs, each A to Z with past ones under their label, the care recipient's
-// home among the places, search and the filter
-// sheet's kinds and tags in the URL (so a reload keeps them), Condensed rows by default and
+// one list A to Z with past ones under their label, the members and the care recipient's
+// home in it, search and the filter
+// sheet's Show, kinds and tags in the URL (so a reload keeps them), Condensed rows by default and
 // Full (the fuller items) from View options, saved as `providersView`
 // (B-909), each row as one target (Full rows with their first number, address
 // and an email button above it, B-940), nothing
@@ -98,7 +99,7 @@ const tagged = () => [
 ];
 
 describe("the old address", () => {
-  test("opens the list, its search and tab kept", async () => {
+  test("opens the list, its search and filter kept", async () => {
     const device = await open({ url: `/app/groups/${GROUP}/providers?tab=places&q=corner` });
     await expect.poll(() => listNames("Current contacts")).toEqual(["Cornerstone Pharmacy"]);
     expect(device.location()).toBe(`${PLACES_URL}&q=corner`);
@@ -106,10 +107,10 @@ describe("the old address", () => {
 });
 
 describe("the directory", () => {
-  test("lists people A to Z, primary or not; past providers show below under their label, with no expand step; Condensed by default with the specialty and one contact action; search by specialty (or one matching only a past provider) filters as you type and goes in the URL, with no empty message; a reload (a fresh load of that URL) keeps the box and the list", async () => {
+  test("lists people and places A to Z, primary or not; past providers show below under their label, with no expand step; Condensed by default with the specialty and its contact action; search by specialty (or one matching only a past provider) filters as you type and goes in the URL, with no empty message; a reload (a fresh load of that URL) keeps the box and the list", async () => {
     const device = await open();
     await expect.poll(() => document.querySelector<HTMLElement>("main h1")?.textContent).toBe("Contacts");
-    await expect.poll(() => listNames("Current contacts")).toEqual(PEOPLE_NAMES);
+    await expect.poll(() => listNames("Current contacts")).toEqual(CONTACT_NAMES);
     await expect.poll(() => listNames("Past")).toEqual(["Dr. Alan Whitford"]);
     await expect.element(page.getByRole("heading", { name: "Past" })).toBeVisible();
     expect(page.getByRole("link", { name: /(Show|Hide) past/ }).query()).toBeNull();
@@ -128,9 +129,6 @@ describe("the directory", () => {
       [`${PROVIDERS_URL}/${PATEL.id}`, null],
       ["tel:5550103300", "Call Dr. Samuel Patel, office"],
     ]);
-    // Each row has at most one contact action.
-    for (const row of providerRows())
-      expect(row.querySelectorAll("[data-contact-actions] a").length).toBeLessThanOrEqual(1);
 
     const box = await found(SEARCH);
     await userEvent.type(box, "ortho");
@@ -156,6 +154,9 @@ describe("the directory", () => {
     const device = await open();
     await userEvent.type(await found(SEARCH), "westside");
     // The box writes ?q= a navigation behind the typing; the option's link must not depend on it.
+    await expect
+      .poll(() => listNames("Current contacts"))
+      .toEqual(["Dr. Elena Alvarez", "Westside Family Medicine"]);
     await chooseFilter("Clinicians");
     await expect.poll(() => listNames("Current contacts")).toEqual(["Dr. Elena Alvarez"]);
     await expect.poll(() => params(device)).toEqual({ q: "westside", type: "clinician" });
@@ -165,19 +166,19 @@ describe("the directory", () => {
   });
 
   test("choosing a kind in the filter sheet shows a chip in the URL; x on the chip turns it off; two kinds show both: the URL repeats ?type=, the chips follow the sheet's order, the badge counts one section", async () => {
-    const device = await open({ url: PLACES_URL });
+    const device = await open();
     await expect.element(filterButton()).toHaveAccessibleName("Filter");
 
     await chooseFilter("Pharmacies");
-    await expect.poll(() => params(device)).toEqual({ tab: "places", type: "pharmacy" });
+    await expect.poll(() => params(device)).toEqual({ type: "pharmacy" });
     await expect.poll(filterChips).toEqual(["Pharmacies"]);
     await expect.element(filterButton()).toHaveAccessibleName("Filter, 1 on");
 
     await userEvent.click(page.getByRole("button", { name: "Pharmacies: clear this filter" }));
-    await expect.poll(() => params(device)).toEqual({ tab: "places" });
+    await expect.poll(() => params(device)).toEqual({});
     await expect.poll(filterChips).toEqual([]);
     await expect.element(filterButton()).toHaveAccessibleName("Filter");
-    await expect.poll(() => listNames("Current contacts")).toEqual(PLACE_NAMES);
+    await expect.poll(() => listNames("Current contacts")).toEqual(CONTACT_NAMES);
 
     // Two kinds show both: the URL repeats ?type=, the chips follow the sheet's order, the badge counts one section.
     await chooseFilter("Pharmacies", "Practices");
@@ -188,11 +189,15 @@ describe("the directory", () => {
     await expect.element(filterButton()).toHaveAccessibleName("Filter, 1 on");
   });
 
-  test("the sheet opens as a card with the tab's kinds and Tag, each a choice, no All; a tag on no one here isn't offered, a tag only on a past one is; with a kind on, a tag only on another kind isn't offered, and every kind in use still is", async () => {
+  test("the sheet opens as a card with Show, then Kind (never People or Places, one Kind not set), then Tag, each a choice, no All; a tag on no one here isn't offered, a tag only on a past one is; with a kind on, a tag only on another kind isn't offered, and every kind in use still is", async () => {
     const unused = tag("Unused");
     const retired = tag("Retired");
     const placeOnly = tag("Place only");
     const mariaOnly = tag("Maria only");
+    const unset = [
+      fx.provider({ name: "Sam Ruiz", type: "person" }),
+      fx.provider({ name: "Senior center", type: "place" }),
+    ];
     await open({
       fixtures: [
         ...tagged(),
@@ -203,19 +208,23 @@ describe("the directory", () => {
         recordTag(placeOnly.id, CORNERSTONE.id, "providerId"),
         mariaOnly,
         recordTag(mariaOnly.id, MARIA.id, "providerId"),
+        ...unset,
       ],
     });
+    const KINDS = ["Members", "Clinicians", "Other", "Practices", "Pharmacies", "Kind not set"];
     await openFilterSheet();
     expect(document.querySelector('[data-sheet="overlay"]')?.getAttribute("data-placement")).toBe("center");
     expect(sheetSections()).toEqual([
-      ["Kind", ["Members", "Clinicians", "Other"]],
-      ["Tag", ["Care home move", "Heart", "Maria only", "Retired"]],
+      ["Show", ["People", "Places"]],
+      ["Kind", KINDS],
+      ["Tag", ["Care home move", "Heart", "Maria only", "Place only", "Retired"]],
     ]);
     expect(filterSheet().getByRole("button", { name: /^All/ }).query()).toBeNull();
     // With a kind on, a tag only on another kind isn't offered, and every kind in use still is.
     await userEvent.click(filterSheet().getByRole("button", { name: "Clinicians", exact: true }));
     await expect.poll(sheetSections).toEqual([
-      ["Kind", ["Members", "Clinicians", "Other"]],
+      ["Show", ["People"]],
+      ["Kind", KINDS],
       ["Tag", ["Care home move", "Heart", "Retired"]],
     ]);
   });
@@ -236,7 +245,7 @@ describe("the directory", () => {
   test("a type and a tag show only the providers with both; a second tag adds its own; the result line counts the providers shown, past ones too", async () => {
     const device = await open({ fixtures: tagged() });
     await chooseFilter("Clinicians", "Care home move");
-    // Care home move: Patel and Cornerstone, and Cornerstone is a place.
+    // Care home move: Patel and Cornerstone, and Cornerstone is a pharmacy.
     await expect.poll(() => listNames("Current contacts")).toEqual(["Dr. Samuel Patel"]);
     expect(listNames("Past")).toEqual([]);
     await expect.element(filterButton()).toHaveAccessibleName("Filter, 2 on");
@@ -285,17 +294,20 @@ describe("the group's members", () => {
       a.getAttribute("href"),
     );
 
-  test("sit among the people A to Z, each once, with their role, how they're related and their contact's tags; Call only where the group sees a number; each opens their page; Members narrows to them, and a linked contact's own kind and name find them", async () => {
+  test("sit in the list A to Z, each once, with their role, how they're related and their contact's tags; Call only where the group sees a number; each opens their page; Members narrows to them, and a linked contact's own kind and name find them", async () => {
     const device = await open({ role: "viewer", fixtures: members() });
     await expect
       .poll(() => listNames("Current contacts"))
       .toEqual([
         TEST_USER.name,
+        "Cornerstone Pharmacy",
         "Dr. Elena Alvarez",
         "Dr. Samuel Patel",
         "Jordan Ellis",
         "Leo Martins",
         "Maria Reyes",
+        "Mercy General Hospital",
+        "Westside Family Medicine",
       ]);
     expect(listNames("Past")).toEqual(["Dr. Alan Whitford"]);
     const jordan = await found(() => memberRow(JORDAN.id));
@@ -321,34 +333,32 @@ describe("the group's members", () => {
 
 describe("People and Places", () => {
   const HOME_ROW = () => document.querySelector<HTMLElement>("main [data-home-row]");
-  const OTHER = () => document.querySelector<HTMLAnchorElement>("main [data-other-tab]");
-  const tab = (name: "People" | "Places") =>
-    page.getByRole("navigation", { name: "People and places" }).getByRole("link", { name, exact: true });
   const address = () => recipientHomeAddress({ street: "1428 Elm Street", zip: "97477" });
   const MAPS = "https://www.google.com/maps/search/?api=1&query=";
 
-  test("a tab keeps the search and drops the kinds; the line under the results shows only when the other tab has matches, and leads to them", async () => {
-    const device = await open({ url: `${PROVIDERS_URL}?type=clinician` });
-    await expect.poll(() => listNames("Current contacts")).toEqual(["Dr. Elena Alvarez", "Dr. Samuel Patel"]);
-    expect(OTHER()).toBeNull();
-    await userEvent.type(await found(SEARCH), "westside");
-    await expect.poll(() => OTHER()?.textContent).toBe("1 in Places");
-    await userEvent.click(tab("Places"));
+  test("Show in the filter sheet lists people or places alone, one at a time, with the search kept; a second tap shows both again", async () => {
+    const device = await open({ url: `${PROVIDERS_URL}?q=westside` });
+    await chooseFilter("Places");
     await expect.poll(() => params(device)).toEqual({ q: "westside", tab: "places" });
     await expect.poll(() => listNames("Current contacts")).toEqual(["Westside Family Medicine"]);
-    await expect.element(tab("Places")).toHaveAttribute("aria-current", "page");
-
-    // A pharmacy typed under People isn't "not found": the line is there with nothing listed.
-    await userEvent.click(tab("People"));
-    await userEvent.fill(await found(SEARCH), "cornerstone");
-    await expect.poll(() => document.querySelector("main [data-empty]")).not.toBeNull();
-    await userEvent.click(await found(OTHER));
-    await expect.poll(() => params(device)).toEqual({ q: "cornerstone", tab: "places" });
-    await expect.poll(() => listNames("Current contacts")).toEqual(["Cornerstone Pharmacy"]);
-    expect(OTHER()).toBeNull();
+    expect(filterChips()).toEqual(["Places"]);
+    await userEvent.clear(await found(SEARCH));
+    await expect.poll(() => listNames("Current contacts")).toEqual(PLACE_NAMES);
+    await chooseFilter("People");
+    await expect.poll(() => params(device)).toEqual({ tab: "people" });
+    await expect.poll(() => listNames("Current contacts")).toEqual(PEOPLE_NAMES);
+    await chooseFilter("People");
+    await expect.poll(() => params(device)).toEqual({});
+    await expect.poll(() => listNames("Current contacts")).toEqual(CONTACT_NAMES);
   });
 
-  test("Add opens on the tab's side, and closing it comes back to the tab", async () => {
+  test("a search finds a kind by its word, whatever the contact is called", async () => {
+    const corner = fx.provider({ name: "Corner Drug", type: "pharmacy", specialty: null });
+    await open({ url: `${PROVIDERS_URL}?q=pharmacies`, fixtures: [...directory(), corner] });
+    await expect.poll(() => listNames("Current contacts")).toEqual(["Corner Drug", "Cornerstone Pharmacy"]);
+  });
+
+  test("with places alone, Add opens on Place, and closing it comes back to them", async () => {
     const device = await open({ url: `${PLACES_URL}&q=west` });
     await userEvent.click(await found(ADD_PROVIDER));
     await expect.element(page.getByRole("radio", { name: "Place", exact: true })).toBeChecked();
@@ -370,11 +380,10 @@ describe("People and Places", () => {
     expect(await actions(MARIA.id)).toEqual(["call"]);
   });
 
-  test("a viewer finds the home among the places by name, with directions, and it opens the profile's Location; a kind hides it", async () => {
+  test("a viewer finds the home in the list by name, with directions, and it opens the profile's Location; a kind hides it", async () => {
     const PROFILE = `/app/groups/${GROUP}/profile`;
     const device = await open({
       role: "viewer",
-      url: PLACES_URL,
       fixtures: [...directory(), address()],
       route: [
         ...PROVIDER_ROUTES,
@@ -383,7 +392,9 @@ describe("People and Places", () => {
     });
     const row = await found(HOME_ROW);
     const name = row.querySelector("[data-provider-name]")!.textContent;
-    expect(listNames("Current contacts")).toEqual([...PLACE_NAMES, name].sort((a, b) => a.localeCompare(b)));
+    expect(listNames("Current contacts")).toEqual(
+      [...CONTACT_NAMES, name].sort((a, b) => a.localeCompare(b)),
+    );
     expect(row.querySelector('a[data-action="map"]')?.getAttribute("href")).toContain(
       `${MAPS}${encodeURIComponent("1428 Elm Street")}`,
     );
@@ -569,7 +580,7 @@ describe("who sees what", () => {
       url: `${PROVIDERS_URL}/${PATEL.id}/edit`,
     });
     await expect.poll(() => device.location()).toBe(PROVIDERS_URL);
-    await expect.poll(() => listNames("Current contacts")).toEqual(PEOPLE_NAMES);
+    await expect.poll(() => listNames("Current contacts")).toEqual(CONTACT_NAMES);
     expect(FORM()).toBeNull();
     await expect
       .poll(() => pageHeader())

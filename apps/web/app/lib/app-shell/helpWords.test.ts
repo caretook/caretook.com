@@ -224,8 +224,8 @@ const QUOTED: Record<string, readonly string[]> = {
     ...keys("frame", "sections.providers"),
     ...keys(
       "providers",
-      "directory.tabs.people",
-      "directory.tabs.places",
+      "directory.all.people",
+      "directory.all.places",
       "details.title",
       "peopleHere.title",
       "peopleHere.add",

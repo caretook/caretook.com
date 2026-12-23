@@ -16,7 +16,7 @@ export type NewProviderSheet = { type: ProviderType };
 
 /**
  * `contacts/new` (`?type=` starts the form as that type; with an unknown or
- * missing one it starts on the tab's side, its kind not set). A viewer gets the list instead.
+ * missing one it starts as a person, or a place where the list shows places alone, its kind not set). A viewer gets the list instead.
  */
 export const newProviderGuard = ({
   groupId,
@@ -29,7 +29,7 @@ export const newProviderGuard = ({
 }): ProviderSheetDecision<NewProviderSheet> => {
   if (!canWrite) return { redirect: appUrls.providers(groupId, search) };
   const type = new URLSearchParams(search).get(PROVIDER_TYPE_PARAM);
-  const unset = parseDirectoryFilters(search).tab === "places" ? "place" : "person";
+  const unset = parseDirectoryFilters(search).side === "places" ? "place" : "person";
   return { sheet: { type: isProviderType(type) ? type : unset } };
 };
 

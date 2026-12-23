@@ -43,7 +43,7 @@ import {
   MERCY,
   openMore,
   PATEL,
-  PEOPLE_NAMES,
+  CONTACT_NAMES,
   PICKUP,
   PROVIDER_ROUTES,
   PROVIDERS_URL,
@@ -202,7 +202,7 @@ describe("adding a provider", () => {
     await expect.poll(() => field("name")?.getAttribute("aria-required")).toBe("true");
     await userEvent.click(sheetButton("Cancel"));
     await expect.poll(() => !FORM() && device.location()).toBe(PROVIDERS_URL);
-    expect(listNames("Current contacts")).toEqual(PEOPLE_NAMES);
+    expect(listNames("Current contacts")).toEqual(CONTACT_NAMES);
     expect(await device.queued()).toEqual([]);
 
     // Validation on the fields: name required, email and website shape, at most six phones (Add disabled at six; a seventh forced in is refused); focus on the first.

@@ -1,10 +1,9 @@
-import type { ProviderType } from "@caretook/data/schema";
+import type { DirectoryKind } from "~/lib/providers/providerDirectory";
 import type { LocalProvider, ProviderRow } from "~/lib/providers/providers.sync";
 import type { ImportResult } from "~/lib/providers/providerImport";
 
 import { common, importText, labelWords, providers, providerShell } from "@caretook/data/i18n";
-import { providerType, providerTypes } from "@caretook/data/labels/providers";
-import { PROVIDER_TYPES } from "@caretook/data/schema";
+import { providerType } from "@caretook/data/labels/providers";
 import { useMemo, useState } from "react";
 import { useFetcher } from "react-router";
 import { ProviderTypeIcon } from "~/components/providers";
@@ -22,17 +21,14 @@ import {
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { importButtonLabel, importSummary, notesStayIn } from "~/lib/providers/importWording";
-import { directoryList } from "~/lib/providers/providerDirectory";
+import { CONTACT_KINDS, directoryList } from "~/lib/providers/providerDirectory";
 import { alreadyHereIds } from "~/lib/providers/providerImport";
 import { placeNameMap, placeNames } from "~/lib/providers/providerPlaces";
 import { providersQuery, toProviders } from "~/lib/providers/providers.sync";
 import { useLiveQuery } from "~/lib/sync";
+import { kindName, kindSearchWords } from "../DirectoryFilters";
 
 type ImportActionResult = { ok: true; results: ImportResult[] } | { ok: false; error: string };
-
-/** The kinds a chip shows: people and places whose kind isn't set share one ("Kind not set"). */
-const chosenTypes = (type: ProviderType | null): ProviderType[] =>
-  type === null ? [] : type === "person" ? ["person", "place"] : [type];
 
 /** A source group as the import sheet's loader reads it. */
 export type ImportGroup = { id: string; name: string; rows: ProviderRow[] };
@@ -64,12 +60,14 @@ export function ImportList({
   const names = useMemo(() => placeNameMap(live), [live]);
   const here = useMemo(() => alreadyHereIds(live, target), [live, target]);
 
+  const kindWords = useMemo(() => kindSearchWords(t, words), [t, words]);
+
   const [text, setText] = useState("");
-  const [type, setType] = useState<ProviderType | null>(null);
+  const [type, setType] = useState<DirectoryKind | null>(null);
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const list = useMemo(
-    () => directoryList(live, { tab: null, q: text, types: chosenTypes(type), tags: [] }),
-    [live, text, type],
+    () => directoryList(live, { side: null, q: text, types: type ? [type] : [], tags: [] }, { kindWords }),
+    [live, text, type, kindWords],
   );
   const shown = [...list.current, ...list.past];
   const ticked = [...chosen].filter((id) => !here.has(id));
@@ -116,9 +114,9 @@ export function ImportList({
         label={t("import.types")}
         actions={[
           { id: "all", label: t("import.allTypes"), pressed: !type, onPress: () => setType(null) },
-          ...PROVIDER_TYPES.filter((value) => value !== "place").map((value) => ({
+          ...CONTACT_KINDS.map((value) => ({
             id: value,
-            label: labelWords({ providerTypes }, value, words),
+            label: kindName(value, t, words),
             pressed: type === value,
             onPress: () => setType(value),
           })),
