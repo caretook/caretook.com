@@ -69,6 +69,18 @@ export default {
       choose: "Elige qué ve este grupo",
       editSaved: "Editar los datos guardados",
       editSavedOf: "Editar los datos guardados: {{name}}",
+      mergeWithMember: "Combinar con un miembro",
+      mergeWithSaved: "Combinar con una persona guardada",
+      mergeTitle: "Combinar a {{name}}",
+      mergeHint:
+        "Elige quién es la misma persona. Lo asignado a cualquiera de los dos será suyo. Puedes deshacerlo.",
+      findMember: "Buscar un miembro",
+      findSaved: "Buscar una persona guardada",
+      merging: "Combinando…",
+      merged: "Se combinó a {{name}} con {{member}}",
+      aMember: "un miembro",
+      separate: "Separar a {{name}}",
+      separated: "Se separó a {{name}}",
     },
     sheets: {
       add: "Agregar un profesional de salud",

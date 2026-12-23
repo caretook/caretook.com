@@ -10,12 +10,13 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { useText } from "~/lib/i18n/useText";
 import { PROVIDER_SHEET_STATE } from "~/lib/providers/providerSheetLink";
 import { CopyToGroup, useCopyTargets } from "./CopyToGroup";
+import { useMergeItem } from "../person/useMerge";
 import { useEmergencyItem } from "./useEmergencyPlace";
 
 /**
  * The ⋯ on a provider's page, the shape of every `DetailHeader`'s: Edit (whoever
  * `mayEditContact` allows; the directory's sheet, which comes back here), Manage tags (whoever
- * `canTagRecord` allows), Add to or Remove from emergency contacts (owners and admins), then Copy to another group (when you write in
+ * `canTagRecord` allows), Add to or Remove from emergency contacts (owners and admins), Merge with a member (theirs too), then Copy to another group (when you write in
  * another group). Nothing to list, no ⋯. The header's tags are plain chips.
  * `onCopied` gets the copy's status line.
  */
@@ -44,6 +45,7 @@ export function ProviderActions({
     createdBy: provider.createdBy,
   });
   const emergency = useEmergencyItem(provider);
+  const merging = useMergeItem({ contact: provider });
   const items: MenuEntry[] = [
     canEdit && {
       id: "edit",
@@ -55,6 +57,7 @@ export function ProviderActions({
     },
     manage.item,
     emergency,
+    merging.item,
     targets.length > 0 && {
       id: "copy",
       label: copyText("copy.action"),
@@ -79,6 +82,7 @@ export function ProviderActions({
         </Menu>
       )}
       {manage.sheet}
+      {merging.sheet}
       {targets.length > 0 && (
         <CopyToGroup
           provider={provider}

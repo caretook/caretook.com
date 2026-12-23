@@ -18,7 +18,6 @@ import {
   Message,
   Notice,
   Sheet,
-  useHelp,
 } from "~/components/ui";
 import { accountUrls } from "~/lib/auth/accountUrls";
 import { checkSessionNow } from "~/lib/auth/session";
@@ -29,6 +28,7 @@ import { useFormat } from "~/lib/i18n/useFormat";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { FOR_USER_FIELD } from "./forUser";
+import { inviteRowId } from "./invites";
 import {
   copyLinkText,
   DEFAULT_INVITE_OPTIONS,
@@ -39,9 +39,8 @@ import {
   linkStatusLine,
   shareLinkText,
 } from "./linkRules";
-import { RoleHelpButton, RoleHelpPanel } from "./RoleHelp";
-import { RoleOptions } from "./RoleOptions";
-import { roleAbout, roleName } from "~/lib/care-groups/roleText";
+import { InviteRoleField } from "./InviteRoleField";
+import { roleName } from "~/lib/care-groups/roleText";
 
 // The Members page's invite links (owners and admins, online): "Create a
 // link" (a role of caretaker, viewer or an easy role, how long it works, and an optional
@@ -63,12 +62,9 @@ export function CreateLinkButton({
   options?: InviteOptions;
 }) {
   const t = useText(members);
-  const words = useWords();
   const limits = options.link;
   const roles = linkRoles(myRole);
   const [open, setOpen] = useState(false);
-  const roleHelp = useHelp();
-  const [role, setRole] = useState("viewer");
   const fetcher = useFetcher<LinkActionResult>();
   const busy = fetcher.state !== "idle";
   const { submitOnce } = useSaveOnce(fetcher.state, fetcher.data);
@@ -80,7 +76,6 @@ export function CreateLinkButton({
   if (created && result !== handled) {
     setHandled(result);
     setOpen(false);
-    roleHelp.close();
   }
 
   if (!roles.length) return null;
@@ -106,40 +101,12 @@ export function CreateLinkButton({
       )}
       {created && !open && <Notice tone="success">{t("link.created")}</Notice>}
       {open && (
-        <Sheet
-          guardChanges
-          isOpen
-          onOpenChange={(next) => {
-            setOpen(next);
-            if (!next) roleHelp.close();
-            // A discarded role doesn't come back with the next open.
-            if (!next) setRole("viewer");
-          }}
-          title={t("link.title")}
-        >
+        <Sheet guardChanges isOpen onOpenChange={setOpen} title={t("link.title")}>
           <fetcher.Form method="post" className="space-y-2" data-link-sheet="" onSubmit={submitOnce()}>
             <input type="hidden" name="intent" value="createLink" />
             <input type="hidden" name={FOR_USER_FIELD} value={userId} />
             <p className="text-muted text-sm">{t("link.intro")}</p>
-            <Field
-              kind="select"
-              label={t("roleField")}
-              labelAside={<RoleHelpButton help={roleHelp} />}
-              help={roleAbout(role, words)}
-              error={issue("role")}
-            >
-              {(control) => (
-                <select
-                  {...control}
-                  name="role"
-                  value={role}
-                  onChange={(event) => setRole(event.target.value)}
-                >
-                  <RoleOptions roles={roles} />
-                </select>
-              )}
-            </Field>
-            <RoleHelpPanel help={roleHelp} />
+            <InviteRoleField roles={roles} initial="viewer" error={issue("role")} />
             <Field
               kind="input"
               label={t("link.days")}
@@ -241,6 +208,54 @@ export function InviteLinks({
   );
 }
 
+/** A link's address, from its token. Native apps share the web link, not `capacitor://localhost`. */
+export const linkUrlOf = (token: string) =>
+  inviteLinkUrl(import.meta.env.VITE_API_ORIGIN || window.location.origin, accountUrls.invite(token));
+
+/** What copying or sharing a link did; "Link copied" goes after a moment, a failure stays with the link to copy by hand. */
+export function LinkOutcome({
+  outcome,
+  url,
+  role,
+  onDone,
+}: {
+  outcome: ShareOutcome | null;
+  url: string | null;
+  /** The link's role, as a sentence says it. */
+  role: string;
+  onDone: () => void;
+}) {
+  const t = useText(members);
+  const done = useRef(onDone);
+  useEffect(() => {
+    done.current = onDone;
+  }, [onDone]);
+  useEffect(() => {
+    if (outcome !== "copied" && outcome !== "shared") return;
+    const timer = setTimeout(() => done.current(), 2500);
+    return () => clearTimeout(timer);
+  }, [outcome]);
+  return (
+    <>
+      <Message tone="success">
+        {outcome === "copied" ? t("link.copied") : outcome === "shared" ? t("link.shared") : null}
+      </Message>
+      {outcome === "failed" && url && (
+        <div className="text-sm">
+          <p>{t("link.copyFailed")}</p>
+          <input
+            readOnly
+            aria-label={t("link.field", { role })}
+            value={url}
+            onFocus={(e) => e.currentTarget.select()}
+            className="input input-sm mt-1 w-full"
+          />
+        </div>
+      )}
+    </>
+  );
+}
+
 /**
  * An active link's URL, fetched once it's on screen (`invite.copyLink`), so
  * Copy and Share run straight from the tap: browsers allow the share sheet
@@ -260,9 +275,7 @@ const useLinkUrl = (userId: string, link: LinkRow) => {
     rpc.invite.copyLink({ id: link.id }, { context: { forUser: userId } }).then(
       ({ token }) => {
         if (!live) return;
-        // Native apps share the web link, not `capacitor://localhost`.
-        const origin = import.meta.env.VITE_API_ORIGIN || window.location.origin;
-        setUrl(inviteLinkUrl(origin, accountUrls.invite(token)));
+        setUrl(linkUrlOf(token));
       },
       (e: unknown) => {
         if (!live) return;
@@ -303,13 +316,6 @@ function InviteLink({
   // Inside a sentence the role reads in lower case ("Copy the owner link").
   const inSentence = role.toLocaleLowerCase(format.locale);
 
-  // "Link copied" fades after a moment; a failure stays so the link can be copied by hand.
-  useEffect(() => {
-    if (outcome !== "copied" && outcome !== "shared") return;
-    const t = setTimeout(() => setOutcome(null), 2500);
-    return () => clearTimeout(t);
-  }, [outcome]);
-
   const copy = () => url && void copyLinkText(navigator, url).then(setOutcome);
   const share = () =>
     url &&
@@ -322,7 +328,7 @@ function InviteLink({
   return (
     <ListRow data-invite-link={link.id} data-link-state={link.state} className="space-y-1">
       {/* The details take the card's width; the actions go below them on a phone, beside them from 28rem (B-843). */}
-      <div className="flex items-start gap-3">
+      <div id={inviteRowId(link.id)} className="flex scroll-mt-24 items-start gap-3">
         <Link2 aria-hidden="true" className="text-faint mt-0.5 size-5 shrink-0" />
         <div className="@container min-w-0 flex-1">
           <div className="flex flex-col gap-2 @md:flex-row @md:items-center">
@@ -331,6 +337,7 @@ function InviteLink({
               <p className="text-muted text-sm" data-link-uses="">
                 {linkStatusLine(link, undefined, words)}
                 {link.sentBy?.name ? ` · ${t("history.madeBy", { name: link.sentBy.name })}` : ""}
+                {link.contactName ? ` · ${t("contact.for", { name: link.contactName })}` : ""}
               </p>
             </div>
             <div data-link-actions="" className="flex shrink-0 flex-wrap items-center gap-2">
@@ -370,21 +377,7 @@ function InviteLink({
           </div>
         </div>
       </div>
-      <Message tone="success">
-        {outcome === "copied" ? t("link.copied") : outcome === "shared" ? t("link.shared") : null}
-      </Message>
-      {outcome === "failed" && url && (
-        <div className="text-sm">
-          <p>{t("link.copyFailed")}</p>
-          <input
-            readOnly
-            aria-label={t("link.field", { role: inSentence })}
-            value={url}
-            onFocus={(e) => e.currentTarget.select()}
-            className="input input-sm mt-1 w-full"
-          />
-        </div>
-      )}
+      <LinkOutcome outcome={outcome} url={url} role={inSentence} onDone={() => setOutcome(null)} />
       {failed && <Message tone="error">{failed.message ?? t("link.notLoaded")}</Message>}
     </ListRow>
   );

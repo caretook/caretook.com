@@ -12,12 +12,13 @@ import { useText } from "~/lib/i18n/useText";
 import { mayEditContact } from "~/lib/providers/contactAccess";
 import { savedByGroup } from "~/lib/providers/peopleList";
 import { PROVIDER_SHEET_STATE } from "~/lib/providers/providerSheetLink";
+import { useMergeItem, useSeparateItems } from "./useMerge";
 import { useEmergencyItem } from "../provider/useEmergencyPlace";
 
 /**
  * The ⋯ on a member's page: Edit (their role and details), Edit saved details
  * for each contact the group saved of them (its own form), Manage tags, the
- * emergency choice, then Remove, or Leave on yours. Nothing to list, no ⋯.
+ * emergency choice, Merge with a saved person, Separate for each one merged, then Remove, or Leave on yours. Nothing to list, no ⋯.
  */
 export function PersonActions({
   person,
@@ -53,6 +54,8 @@ export function PersonActions({
   const saved = savedByGroup(groupId, { id: person.id, contacts }).filter((contact) =>
     mayEditContact(role, userId, contact),
   );
+  const merging = useMergeItem({ member: person });
+  const separating = useSeparateItems(person.id, savedByGroup(groupId, { id: person.id, contacts }));
   const items: MenuEntry[] = [
     onEdit && { id: "edit", label: shared("actions.edit"), icon: Pencil, onAction: onEdit },
     ...saved.map((contact) => ({
@@ -65,6 +68,8 @@ export function PersonActions({
     })),
     manageTags,
     emergency,
+    merging.item,
+    ...separating,
     access?.remove && {
       id: "remove",
       label: tMembers("list.remove"),
@@ -84,16 +89,19 @@ export function PersonActions({
   ];
   if (!items.some(Boolean)) return null;
   return (
-    <Menu
-      label={t("page.actions", { name: person.name })}
-      items={items}
-      variant="ghost"
-      size="sm"
-      shape="square"
-      className="shrink-0"
-      data-person-actions=""
-    >
-      <Ellipsis className="size-5" aria-hidden="true" />
-    </Menu>
+    <>
+      <Menu
+        label={t("page.actions", { name: person.name })}
+        items={items}
+        variant="ghost"
+        size="sm"
+        shape="square"
+        className="shrink-0"
+        data-person-actions=""
+      >
+        <Ellipsis className="size-5" aria-hidden="true" />
+      </Menu>
+      {merging.sheet}
+    </>
   );
 }

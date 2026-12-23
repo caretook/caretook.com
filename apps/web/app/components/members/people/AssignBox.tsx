@@ -37,6 +37,7 @@ export function AssignBox({
   label,
   members,
   without,
+  only,
   onPick,
   onClose,
   focusOnMount,
@@ -46,6 +47,8 @@ export function AssignBox({
   members: readonly AssignMember[];
   /** Ids of members and people who are in it already. */
   without?: readonly string[];
+  /** Offers members alone, or saved people alone (every one, before anything is typed), and adds nobody. */
+  only?: "members" | "people";
   /** `person`: the saved one picked, whole. */
   onPick: (pick: AssignPick, person?: AssignPerson) => void;
   onClose?: (reason: "blur" | "escape") => void;
@@ -66,11 +69,11 @@ export function AssignBox({
       ),
       ...people.map((p) => [p.id, <ProviderTypeIcon type={p.type} className="size-8" />] as const),
     ]);
-    return assignSections({ members, people, meId, without }, text, words).map((section) => ({
+    return assignSections({ members, people, meId, without, only }, text, words).map((section) => ({
       ...section,
       options: section.options.map((option) => ({ ...option, mark: marks.get(option.id) })),
     }));
-  }, [members, people, meId, without, text, words]);
+  }, [members, people, meId, without, only, text, words]);
   const pick = (picked: AssignPick, person?: AssignPerson) => {
     setText("");
     onPick(picked, person);
@@ -88,11 +91,12 @@ export function AssignBox({
         if (person) pick({ contactId: person.id, name: person.name }, person);
         else pick({ userId: id });
       }}
-      {...(mayAdd(text) && {
-        onCreate: (name: string) => pick({ newPerson: name }),
-        createLabel: (name: string) => t("assign.add", { name }),
-        createMark: ADD_MARK,
-      })}
+      {...(!only &&
+        mayAdd(text) && {
+          onCreate: (name: string) => pick({ newPerson: name }),
+          createLabel: (name: string) => t("assign.add", { name }),
+          createMark: ADD_MARK,
+        })}
       emptyText={t("assign.none")}
       listMaxHeight={LIST_MAX_HEIGHT}
       onClose={onClose}

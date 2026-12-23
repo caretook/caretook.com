@@ -62,6 +62,7 @@ export const assignSections = (
     people,
     meId,
     without = [],
+    only,
   }: {
     members: readonly AssignMember[];
     /** Newest helper first (`helpedBeforeQuery`). */
@@ -69,6 +70,8 @@ export const assignSections = (
     meId: string;
     /** Ids of members and people not to offer (they're in it already). */
     without?: readonly string[];
+    /** One kind alone: members, or every saved person whether or not anything is typed. */
+    only?: "members" | "people";
   },
   typed: string,
   words: Words = activeWords(),
@@ -76,6 +79,7 @@ export const assignSections = (
   const t = words.of(entryMembers);
   const names = words.of(groupPages);
   const text = typed.trim();
+  const all = !!text || only === "people";
   const shown = (person: { id: string; name: string | null }) =>
     !without.includes(person.id) && (!text || matchesName(person.name ?? "", text));
   const inGroup = members
@@ -111,9 +115,9 @@ export const assignSections = (
     {
       id: "others",
       heading: t("assign.others"),
-      options: text ? found.filter((p) => !p.helpedAt).map(option) : [],
+      options: all ? found.filter((p) => !p.helpedAt).map(option) : [],
     },
-  ];
+  ].filter(({ id }) => !only || (id === "members") === (only === "members"));
 };
 
 /** Whether the typed text may be saved as a new person: always, once there is any, a known name too. */

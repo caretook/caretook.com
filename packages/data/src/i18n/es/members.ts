@@ -88,6 +88,18 @@ export default {
       check: "Revisa la invitación.",
       gone: "Esa invitación ya no está pendiente.",
     },
+    contact: {
+      invite: "Invitar",
+      invited: "Invitación enviada",
+      title: "Invitar a {{name}}",
+      how: "Cómo invitarle",
+      byEmail: "Por correo",
+      byLink: "Por enlace",
+      linkIntro:
+        "Un enlace solo para {{name}}: funciona una vez, durante {{days}} días. Cuando pida unirse, tú u otro propietario o administrador lo aprueba.",
+      textIt: "Enviar por mensaje",
+      for: "Para {{name}}",
+    },
     pending: {
       title: "Invitaciones pendientes",
       empty: "No hay invitaciones pendientes.",

@@ -11,7 +11,7 @@ import { useFormat } from "~/lib/i18n/useFormat";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { FOR_USER_FIELD } from "./forUser";
-import { inviteStatusLine, mayResend, mayRevoke } from "./invites";
+import { inviteRowId, inviteStatusLine, mayResend, mayRevoke } from "./invites";
 import { roleName } from "~/lib/care-groups/roleText";
 
 // The Members page's Pending list (owners and admins, online): email invites
@@ -95,7 +95,7 @@ function PendingInvite({
   return (
     <ListRow data-invite={invite.id} data-invite-status={invite.state} className="space-y-1">
       {/* The address shows in full, wrapping anywhere; the actions go below it on a phone, beside it from 28rem (B-843). */}
-      <div className="flex items-start gap-3">
+      <div id={inviteRowId(invite.id)} className="flex scroll-mt-24 items-start gap-3">
         <Mail aria-hidden="true" className="text-faint mt-0.5 size-5 shrink-0" />
         <div className="@container min-w-0 flex-1">
           <div className="flex flex-col gap-2 @md:flex-row @md:items-center">
@@ -105,6 +105,7 @@ function PendingInvite({
               </p>
               <p className="text-muted text-sm">
                 {roleName(invite.role, words)} · {inviteStatusLine(invite, format.locale, words)}
+                {invite.contactName ? ` · ${t("contact.for", { name: invite.contactName })}` : ""}
               </p>
             </div>
             <div data-invite-actions="" className="flex shrink-0 flex-wrap items-center gap-2">

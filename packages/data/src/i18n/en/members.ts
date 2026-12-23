@@ -90,6 +90,19 @@ export const members = defineNamespace("members", {
     check: "Check the invitation.",
     gone: "That invitation is no longer waiting.",
   },
+  // Inviting a saved person from their page.
+  contact: {
+    invite: "Invite",
+    invited: "Invited",
+    title: "Invite {{name}}",
+    how: "How to invite them",
+    byEmail: "By email",
+    byLink: "By link",
+    linkIntro:
+      "A link for {{name}} alone: it works once, within {{days}} days. When they ask to join, you or another owner or admin approves them.",
+    textIt: "Text it",
+    for: "For {{name}}",
+  },
   pending: {
     title: "Pending invitations",
     empty: "No invitations waiting.",

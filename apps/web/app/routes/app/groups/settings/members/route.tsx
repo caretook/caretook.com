@@ -12,10 +12,11 @@ import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
 import { memberDetailsQuery } from "~/lib/care-groups/members.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
+import { contactNames } from "~/lib/providers/memberLink.sync";
 import { loadRecipientProfile } from "../api";
 import type { NoticeAnswered } from "./ContactNotice";
 import { inviteAction, isInviteIntent, loadInvites } from "./inviteApi";
-import { emailInviteRoles } from "./invites";
+import { emailInviteRoles, withContactNames } from "./invites";
 import { InviteButton } from "./InviteSheet";
 import { CreateLinkButton, InviteLinks } from "./InviteLinks";
 import { JoinRequests } from "./JoinRequests";
@@ -66,13 +67,14 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
     online ? loadDifferences(request, groupId, user.id) : [],
     loadMemberStatuses(request, user.id, groupId, group.role, online),
   ]);
+  const names = await contactNames(db, groupId, [...invites, ...links]);
   return {
     userId: user.id,
     groupId,
     members,
     online,
-    invites,
-    links,
+    invites: withContactNames(invites, names),
+    links: withContactNames(links, names),
     requests,
     inviteOptions,
     differences,

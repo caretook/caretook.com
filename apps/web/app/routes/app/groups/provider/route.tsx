@@ -19,7 +19,12 @@ import { getSync, useLiveQuery } from "~/lib/sync";
 import { mayEditContact } from "~/lib/providers/contactAccess";
 import { providerQuery, toProvider } from "~/lib/providers/providers.sync";
 import { useMentionProviders } from "~/lib/providers/mentionProviders.sync";
+import { InviteContact } from "./InviteContact";
 import { LinkedEntries } from "./LinkedEntries";
+import { formString } from "~/lib/core/form";
+import { unknownAction } from "../settings/api";
+import { inviteAction, isInviteIntent } from "../settings/members/inviteApi";
+import { isLinkIntent, linkAction } from "../settings/members/linkApi";
 import { EntryFiles } from "../entry/EntryFiles";
 import { useRecordPhoto } from "../entry/useAddPhoto";
 import { loadProvider } from "./loadProvider";
@@ -51,6 +56,17 @@ export async function clientLoader({ params, context }: Route.ClientLoaderArgs) 
   const { memberId } = loaded.provider;
   if (memberId) throw redirect(appUrls.memberPage(params.groupId, memberId));
   return loaded;
+}
+
+/** Inviting them, by email or by a link, as on the Members page. */
+export async function clientAction({ request, params, context }: Route.ClientActionArgs) {
+  const { groupId } = params;
+  const { role } = getGroup(context);
+  const form = await request.formData();
+  const intent = formString(form, "intent");
+  if (isInviteIntent(intent)) return inviteAction(intent, form, groupId, role);
+  if (isLinkIntent(intent)) return linkAction(intent, form, groupId, role);
+  return { ok: false as const, error: unknownAction(), issues: [] };
 }
 
 export { shouldRevalidate } from "~/lib/core/revalidate";
@@ -125,12 +141,15 @@ function ProviderPage({ loaderData, params }: Route.ComponentProps) {
           actions={
             (canWrite || mayTag) &&
             !deleted && (
-              <ProviderActions
-                provider={provider}
-                canEdit={canEdit}
-                groupName={displayName}
-                onCopied={setCopyStatus}
-              />
+              <div className="flex items-center gap-1">
+                <InviteContact provider={provider} />
+                <ProviderActions
+                  provider={provider}
+                  canEdit={canEdit}
+                  groupName={displayName}
+                  onCopied={setCopyStatus}
+                />
+              </div>
             )
           }
         />
