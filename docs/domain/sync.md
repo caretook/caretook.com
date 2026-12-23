@@ -21,7 +21,7 @@
 - **Timestamps:** `…T21:45:25.229000Z`; local writes match (`toLocalTimestamp`).
 - **Device:** `apps/web/app/lib/sync/`; queries and local writes: `lib/<area>/<name>.sync.ts`. Local writes: Zod, `canWrite`/`canLog`, refuse by `refuse`/`invalid`, write changed columns (`core/changedColumns.ts`, JSON by value; read by `json.ts`).
   - One save, one transaction: a multi-row `*.sync.ts` save, ≤ `SYNC_WRITE_LIMIT` (1000, `@caretook/data/domain`) ops.
-  - Raw reads (lints): `DeviceRow` rows; lists ORDER BY unless one row. After online saves: `untilSynced`.
+  - Raw reads (lints): `DeviceRow` rows; lists ORDER BY unless one row. Online saves: `untilSynced`.
   - `schema.ts`: Drizzle sqlite tables; `LOCAL_ONLY_TABLES` (not synced, cleared with the copy): `unsaved_change`.
   - `uploader.ts` (`uploadQueued`) sends whole writes (`write`: the entry's `transactionId`): ≤ 100 ops, or one write ≤ the limit; one over goes 100 at a time, no `write`. A refused write's ops go in `unsaved_change` (a multi-op write shares `line_key` `write:<id>`; `:taken` also toasts: `takenNotice.ts`). A `failed` write: acked up to it, tries on its first entry (`uploadTries.ts`); 5 over ≥ 2 min sets it aside whole. A whole-request 400 resends write by write. "Changes not saved": a line per `line_key`; Try again (`retryUnsaved`) resends it whole.
   - Uploads: while open. `client.ts`: database ([native](native.md#device-copy)), connector, **lazy**.
