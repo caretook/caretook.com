@@ -31,7 +31,7 @@
 // instance's URL, which the repo doesn't hold). Steps: ops/native-apps.md.
 
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { copyFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 export const PLATFORMS = ["ios", "android"];
@@ -147,8 +147,8 @@ export const labelCheckStep = (platform, web) =>
         "xcodebuild",
         ["-project", "ios/App/App.xcodeproj", "-scheme", "App", "-configuration", "Debug",
           "-destination", "generic/platform=iOS", "-derivedDataPath", "build/label-check",
-          "-allowProvisioningUpdates", "-quiet", "build", `PRODUCT_BUNDLE_IDENTIFIER=${LABEL_CHECK_ID}`,
-          "CODE_SIGN_ENTITLEMENTS=App/ScanCheck.entitlements"],
+          "-allowProvisioningUpdates", "-quiet", "build", `APP_ID=${LABEL_CHECK_ID}`,
+          "APP_ENTITLEMENTS=App/ScanCheck.entitlements", "APP_DISPLAY_NAME=Label check"],
         web,
       ]
     : ["./gradlew", ["assembleDebug", `-PcaretookLabelCheck=${LABEL_CHECK_ID}`], `${web}android`];
@@ -209,6 +209,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   console.log(`native ${options.platform}: API ${env.VITE_API_ORIGIN}, APP_ENV ${env.APP_ENV ?? "(unset)"}`);
   const web = fileURLToPath(new URL("../../apps/web/", import.meta.url));
   run("pnpm", ["exec", "react-router", "build"], { cwd: web, env });
+  // The apps' own data, which the web build never carries (scripts/data/buildBarcodes.mjs).
+  copyFileSync(`${web}native-data/barcodes.bin`, `${web}build/native/client/barcodes.bin`);
   run("pnpm", ["exec", "cap", "sync", options.platform], { cwd: web, env });
   const studioJava = "/Applications/Android Studio.app/Contents/jbr/Contents/Home";
   const toolEnv = { ...env, JAVA_HOME: env.JAVA_HOME || studioJava };

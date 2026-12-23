@@ -267,7 +267,10 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         text.usesLanguageCorrection = false
         let codes = VNDetectBarcodesRequest()
         codes.symbologies = Array(barcodes.keys)
-        try VNImageRequestHandler(cgImage: image, orientation: way).perform([text, codes])
+        let picture = VNImageRequestHandler(cgImage: image, orientation: way)
+        try picture.perform([text])
+        // Apart: a phone that can't look for barcodes (a simulator can't) still reads the words.
+        try? picture.perform([codes])
 
         let upright = [.up, .down, .upMirrored, .downMirrored].contains(way)
         let width = CGFloat(upright ? image.width : image.height)

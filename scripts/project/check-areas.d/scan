@@ -2,3 +2,5 @@
 packages/data/src/domain/scan/   -
 apps/web/app/lib/scan/           -
 scripts/scan-check/              -
+scripts/data/                    -
+apps/web/native-data/            -

@@ -1,6 +1,6 @@
 import type { ScanText } from "@caretook/data/domain";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Button } from "~/components/ui";
 import { nativePlatform, saveFile } from "~/lib/native/platform";
 import { captureAbility } from "~/lib/native/textCapture";
@@ -58,15 +58,15 @@ export default function ScanCheck() {
     setStep(next);
   };
   const finishLive = async (mode: "accurate" | "fast") => {
+    const ability = await captureAbility();
     live.current[mode] = {
       startedMs: times.current.started,
       firstTextMs: times.current.text,
       scores: scorer.current.finish(performance.now()),
     };
-    if (mode === "accurate") return begin("fast");
+    if (mode === "accurate" && ability.camera) return begin("fast");
     setStep("files");
     const { accurate, fast } = live.current;
-    const ability = await captureAbility();
     const files = { accurate: await scoreStills(false), fast: await scoreStills(true) };
     let asked = 0;
     const model = ability.model
@@ -103,8 +103,16 @@ export default function ScanCheck() {
     });
   };
 
+  // A simulator starts by itself: nobody holds it.
+  const beginAlone = useEffectEvent(() => begin("accurate"));
+  useEffect(() => {
+    void captureAbility().then(({ camera }) => !camera && nativePlatform() === "ios" && beginAlone());
+  }, []);
+
   // Every label has been seen, or it has waited long enough.
-  const complete = pointing && seen >= LABEL_COUNT;
+  // A simulator has no camera: its files are scored alone.
+  const noCamera = typeof state === "object" && state.failed === "unsupported";
+  const complete = pointing && (seen >= LABEL_COUNT || noCamera);
   useEffect(() => {
     if (!pointing) return;
     const timer = setTimeout(() => void finishLive(step), complete ? 0 : LIVE_LIMIT_MS);
@@ -112,7 +120,8 @@ export default function ScanCheck() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one timer a step; its refs are read when it fires
   }, [step, complete]);
 
-  const failed = typeof step === "object" ? step.failed : typeof state === "object" ? state.failed : null;
+  const failed =
+    typeof step === "object" ? step.failed : typeof state === "object" && !noCamera ? state.failed : null;
   return (
     <main className="flex h-dvh flex-col">
       <div ref={windowRef} className="h-1/2 shrink-0" />
