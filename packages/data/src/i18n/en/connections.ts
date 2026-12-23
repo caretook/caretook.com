@@ -17,6 +17,8 @@ export const connections = defineNamespace("connections", {
     },
     reminders: {
       title: "Reminders",
+      /** The easy roles' own page, which holds only this card. */
+      page: "Your reminders",
       explained: "Reminders for this group, by email or as notifications on your devices.",
       todosNote: "Todos assigned to you remind you the morning they're due, or 1 h before a due time.",
       cap: "Pick up to {{max}}.",
@@ -121,7 +123,7 @@ export const connections = defineNamespace("connections", {
   // The "Remind me" sheet's line: what will be sent.
   remind: {
     muted: "No reminders for this one.",
-    off: "Your reminder emails are off, so nothing is sent for this one. Turn them on in Calendar & reminders.",
+    off: "Your reminder emails are off, so nothing is sent for this one. Turn them on in this group's reminder settings.",
     nothing: "Nothing is sent: pick at least one time.",
     email: "Email: {{when}}",
   },

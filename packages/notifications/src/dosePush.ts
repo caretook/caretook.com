@@ -68,7 +68,7 @@ const queueGroup = async (
             userId: member.userId,
             name: send.kind === "due" ? "doseDue" : "doseUnmarked",
             ...dosePushText(send, timeZone, emailWords(member.language)),
-            // Today's medications.
+            // Today's medications; the group route sends an easy role on to their timeline.
             path: `/app/groups/${groupId}/medications/schedule`,
             tag: pushTag(groupId, send.at),
             idempotencyKey: dosePushKey({ userId: member.userId, groupId, kind: send.kind, at: send.at }),
