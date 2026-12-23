@@ -1,0 +1,347 @@
+{
+  "apps/web/app/.server/accounts.ts": { "packages/api/src/connectors/connect.ts": ["connectMember"] },
+  "apps/web/app/.server/appApi.ts": { "packages/auth/src/connectors.ts": ["LOCAL_AUTH_ORIGIN"] },
+  "apps/web/app/.server/auth.ts": { "packages/auth/src/index.ts": ["*"] },
+  "apps/web/app/components/ui/PageLoading.tsx": {
+    "apps/web/app/components/brand/LoadingMark.tsx": ["LoadingMark"]
+  },
+  "apps/web/app/lib/auth/auth-client.ts": { "apps/web/app/lib/native/platform.ts": ["isNativeApp"] },
+  "apps/web/app/lib/auth/forgetUserData.ts": {
+    "apps/web/app/lib/app-shell/lastGroup.ts": ["forgetGroups"],
+    "apps/web/app/lib/app-shell/me.ts": ["forgetSettings"],
+    "apps/web/app/lib/app-shell/myAvatar.ts": ["forgetMyAvatar"],
+    "apps/web/app/lib/app-shell/recentActions.ts": ["clearRecentActions"],
+    "apps/web/app/lib/app-shell/waitingReports.ts": ["forgetReports"],
+    "apps/web/app/lib/assistant/easyModeToggle.ts": ["forgetToggles"],
+    "apps/web/app/lib/assistant/quickEntryTips.ts": ["forgetQuickEntryTips"],
+    "apps/web/app/lib/assistant/recentLines.ts": ["forgetRecentLines"],
+    "apps/web/app/lib/calendars/calendarSettings.ts": ["forgetCalendarSettings"],
+    "apps/web/app/lib/documents/deviceFiles.ts": ["forgetDeviceFiles"],
+    "apps/web/app/lib/documents/groupKey.ts": ["forgetGroupKeys"],
+    "apps/web/app/lib/native/platform.ts": ["*"],
+    "apps/web/app/lib/native/push.ts": ["*"],
+    "apps/web/app/lib/native/pushMark.ts": ["PushSpared", "endPushMark"],
+    "apps/web/app/lib/profiles/takenPlans.ts": ["forgetTakenPlans"],
+    "apps/web/app/lib/search/recentSearches.ts": ["forgetRecentSearches"],
+    "apps/web/app/lib/usage-analytics/usage.ts": ["forgetUsageQueue"]
+  },
+  "apps/web/app/lib/auth/session.ts": {
+    "apps/web/app/lib/documents/deviceFiles.ts": ["waitingCount"],
+    "apps/web/app/lib/native/pushMark.ts": ["PushSpared"]
+  },
+  "apps/web/app/lib/auth/unsentOnDevice.ts": {
+    "apps/web/app/lib/app-shell/waitingReports.ts": ["waitingReportCount"],
+    "apps/web/app/lib/documents/deviceFiles.ts": ["waitingCount"]
+  },
+  "apps/web/app/lib/care-groups/assignOptions.ts": {
+    "packages/data/src/db/schema/providers/provider.ts": ["PROVIDER_LIMITS", "ProviderPhone", "ProviderType"]
+  },
+  "apps/web/app/lib/care-groups/assistantsSwitch.sync.ts": {
+    "apps/web/app/lib/timeline/timeline.sync.ts": ["LocalQuery", "readRows"]
+  },
+  "apps/web/app/lib/care-groups/memberNames.sync.ts": {
+    "apps/web/app/lib/timeline/timeline.sync.ts": ["MemberRow", "membersQuery"]
+  },
+  "apps/web/app/lib/care-groups/members.sync.ts": {
+    "apps/web/app/lib/profiles/memberContact.ts": ["memberShare"],
+    "apps/web/app/lib/profiles/memberDetails.ts": ["MemberDetails", "memberDetails", "sameDetails"],
+    "apps/web/app/lib/timeline/timeline.sync.ts": ["readRows"],
+    "packages/data/src/domain/profiles/profileVisibility.ts": ["SharedContact"]
+  },
+  "apps/web/app/lib/care-groups/myGroups.sync.ts": {
+    "apps/web/app/lib/timeline/timeline.sync.ts": ["LocalQuery"]
+  },
+  "apps/web/app/lib/care-groups/sharing.sync.ts": {
+    "apps/web/app/lib/timeline/timeline.sync.ts": ["LocalQuery"],
+    "packages/data/src/db/schema/profiles/memberContactShare.ts": ["SharedField"],
+    "packages/data/src/domain/profiles/profileVisibility.ts": ["SHARED_FIELDS"]
+  },
+  "apps/web/app/lib/care-groups/useGroupLooks.ts": {
+    "apps/web/app/lib/app-shell/myAvatar.ts": ["useMyAvatarOverlay"]
+  },
+  "apps/web/app/lib/care-groups/useMemberLooks.tsx": { "apps/web/app/lib/app-shell/group.tsx": ["useGroup"] },
+  "apps/web/app/lib/core/contactForm.ts": {
+    "apps/web/app/lib/providers/contactActions.ts": ["phoneLabelKey"]
+  },
+  "apps/web/app/lib/core/nameSuggestions.ts": {
+    "packages/data/src/domain/search/search.ts": ["foldSearchText"]
+  },
+  "apps/web/app/lib/core/rpc.ts": {
+    "apps/web/app/lib/app-shell/recentErrors.ts": ["noteError"],
+    "apps/web/app/lib/auth/sessionEpoch.ts": ["sessionChanged"],
+    "apps/web/app/lib/native/tokenStore.ts": ["tokenStore"]
+  },
+  "apps/web/app/lib/core/textFilter.ts": { "packages/data/src/domain/search/search.ts": ["foldSearchText"] },
+  "apps/web/app/lib/i18n/language.ts": { "apps/web/app/routes/marketing/site/pages.ts": ["pageAt"] },
+  "apps/web/app/lib/i18n/savedLanguage.ts": { "apps/web/app/lib/app-shell/me.ts": ["useCachedSettings"] },
+  "apps/web/app/lib/native/passkeySignIn.ts": {
+    "apps/web/app/lib/native/platform.ts": ["nativePlatform", "openExternal"]
+  },
+  "apps/web/app/lib/native/tokenStore.ts": {
+    "apps/web/app/lib/native/platform.ts": ["isNativeApp", "nativePlatform"]
+  },
+  "apps/web/app/routes/account/AuthCard.tsx": {
+    "apps/web/app/components/i18n/LanguagePicker.tsx": ["LanguagePicker"],
+    "apps/web/app/routes/marketing/layout/MarketingHeader.tsx": ["MarketingHeader"],
+    "apps/web/app/routes/marketing/layout/SkipLink.tsx": ["SkipLink"]
+  },
+  "apps/web/app/routes/account/SignOutForm.tsx": {
+    "apps/web/app/components/shell/SignOutDialog.tsx": ["SignOutDialog"]
+  },
+  "apps/web/app/routes/account/agree/route.tsx": { "apps/web/app/lib/app-shell/me.ts": ["termsAgreed"] },
+  "apps/web/app/routes/account/join/route.tsx": {
+    "apps/web/app/routes/marketing/site/language.ts": ["useSiteLanguage"]
+  },
+  "apps/web/app/routes/account/verify-email/route.tsx": {
+    "apps/web/app/lib/marketing/noindex.ts": ["onDemo"]
+  },
+  "apps/web/app/routes/accounts/continue/route.tsx": {
+    "apps/web/app/lib/app-shell/pageTitle.ts": ["pageTitle"]
+  },
+  "apps/web/app/routes/accounts/groups/route.tsx": {
+    "apps/web/app/lib/app-shell/pageTitle.ts": ["pageTitle"]
+  },
+  "apps/web/app/routes/accounts/invite/route.tsx": {
+    "apps/web/app/lib/app-shell/pageTitle.ts": ["pageTitle"]
+  },
+  "apps/web/app/routes/accounts/invites/route.tsx": {
+    "apps/web/app/lib/app-shell/pageTitle.ts": ["pageTitle"]
+  },
+  "apps/web/app/routes/api/auth.ts": {
+    "packages/auth/src/connectorAuthorize.ts": ["withConnectorAuthorizePage"]
+  },
+  "apps/web/app/routes/sign-in.tsx": {
+    "apps/web/app/lib/app-shell/preloadRoutes.ts": ["preloadLanding"],
+    "apps/web/app/lib/native/platform.ts": ["isNativeApp"],
+    "apps/web/app/routes/marketing/home/DemoStart.tsx": [
+      "DEMO_START",
+      "DemoStart",
+      "DemoStartData",
+      "sendDemoStart"
+    ],
+    "apps/web/app/routes/marketing/site/pages.ts": ["waitlistPath"]
+  },
+  "apps/web/app/routes/sign-out.tsx": { "apps/web/app/lib/admin/pushDevice.ts": ["endPushOnDevice"] },
+  "packages/api/src/app-shell/me.ts": {
+    "packages/api/src/profiles/profiles.ts": ["profileMe"],
+    "packages/data/src/domain/profiles/profileVisibility.ts": ["hasContactDetails"],
+    "packages/data/src/services/appSettingService.ts": ["*"],
+    "packages/data/src/services/userContactService.ts": ["*"]
+  },
+  "packages/api/src/apps/appContinue.ts": {
+    "packages/api/src/connectors/connect.ts": ["appContinuePath", "appSignInPath", "signedConnectRequest"],
+    "packages/auth/src/connectors.ts": ["APP_CLIENT_SCOPES"]
+  },
+  "packages/api/src/apps/appGroupsPage.ts": {
+    "packages/api/src/connectors/connect.ts": ["appSignInPath", "connectMember"]
+  },
+  "packages/api/src/apps/v1/endpoints.ts": { "packages/auth/src/connectors.ts": ["APP_API_SCOPE"] },
+  "packages/api/src/apps/v1/http.ts": {
+    "packages/auth/src/connectors.ts": ["APP_API_SCOPE"],
+    "packages/data/src/services/connectorGrantService.ts": ["ValidateToken"]
+  },
+  "packages/api/src/apps/v1/table.ts": { "packages/auth/src/connectors.ts": ["APP_API_SCOPE"] },
+  "packages/api/src/callLimits.ts": {
+    "packages/api/src/apps/v1/limits.ts": ["APP_API_IP_LIMIT", "APP_API_RATE_LIMIT"],
+    "packages/api/src/calendars/feed.ts": ["FEED_RATE_LIMIT"],
+    "packages/api/src/connectors/http.ts": ["MCP_RATE_LIMIT"],
+    "packages/api/src/marketing/pageCount.ts": ["PAGE_COUNT_LIMIT"],
+    "packages/api/src/marketing/publicForms.ts": ["PUBLIC_FORM_LIMIT"],
+    "packages/auth/src/limits.ts": ["AUTH_LIMITS", "AuthLimitName", "CONNECTOR_IP_LIMIT"]
+  },
+  "packages/api/src/care-groups/careGroup.ts": {
+    "packages/api/src/profiles/profiles.ts": ["profileCareGroup"],
+    "packages/data/src/db/schema/app-shell/easyMode.ts": ["easyTilesZSchema"],
+    "packages/data/src/domain/documents/documentRules.ts": ["FILE_AUDIENCES", "FileAudience"]
+  },
+  "packages/api/src/care-groups/groups.ts": { "packages/data/src/services/staffGroupService.ts": ["*"] },
+  "packages/api/src/care-groups/invites.ts": { "packages/data/src/services/appSettingService.ts": ["*"] },
+  "packages/api/src/dto.ts": { "packages/data/src/models/timelineEntry/types.ts": ["TimelineEntryModel"] },
+  "packages/api/src/procedures.ts": {
+    "packages/auth/src/terms.ts": ["owesCaretookTerms"],
+    "packages/data/src/db/schema/admin/staffRules.ts": ["StaffCapability", "staffCan"],
+    "packages/data/src/domain/auth/staffPasskeyRule.ts": ["staffPasskeyNeed"],
+    "packages/data/src/domain/auth/twoFactorRule.ts": ["twoFactorRequirement"],
+    "packages/data/src/models/serverErrorCount/serverErrorCountModel.ts": ["countServerError"],
+    "packages/data/src/permissions/types.ts": ["AuthUser"],
+    "packages/data/src/services/appSettingService.ts": ["*"]
+  },
+  "packages/api/src/rateLimit.ts": {
+    "packages/auth/src/host.ts": ["clientIpKey", "clientIpOf"],
+    "packages/data/src/permissions/types.ts": ["AuthUser"]
+  },
+  "packages/auth/src/auth.ts": {
+    "packages/auth/src/connectors.ts": [
+      "CONNECTOR_DISABLED_PATHS",
+      "LOCAL_AUTH_ORIGIN",
+      "connectorAuthSchema",
+      "connectorOAuthProvider",
+      "connectorRegistrationBody",
+      "connectorTokens"
+    ]
+  },
+  "packages/auth/src/registeredApps.ts": {
+    "packages/auth/src/connectors.ts": [
+      "APP_CLIENT_SCOPES",
+      "LOCAL_AUTH_ORIGIN",
+      "apiResourceUrl",
+      "asStaffClientCall"
+    ],
+    "packages/data/src/services/connectorGrantService.ts": ["ValidateToken"]
+  },
+  "packages/auth/src/sessionsEnded.ts": { "packages/data/src/services/connectorGrantService.ts": ["*"] },
+  "packages/auth/src/staffEmails.ts": {
+    "packages/data/src/services/accountAdminService.ts": ["AccountMailer"]
+  },
+  "packages/auth/src/tickets.ts": { "packages/data/src/services/waitlistService.ts": ["*"] },
+  "packages/data/src/constants/defaults.ts": { "packages/data/src/permissions/types.ts": ["AuthUser"] },
+  "packages/data/src/db/client.ts": { "packages/data/src/db/schema/index.ts": ["*"] },
+  "packages/data/src/db/environmentMarker.ts": {
+    "packages/data/src/db/schema/admin/databaseEnvironment.ts": ["databaseEnvironmentSchema"]
+  },
+  "packages/data/src/db/index.ts": { "packages/data/src/db/schema/index.ts": ["*"] },
+  "packages/data/src/db/schema/admin/adminAudit.ts": {
+    "packages/data/src/db/schema/admin/staffRules.ts": ["STAFF_REASON_MAX"]
+  },
+  "packages/data/src/db/schema/app-shell/userPreferences.ts": {
+    "packages/data/src/db/schema/app-shell/easyMode.ts": [
+      "DEFAULT_EASY_MODE_SETTING",
+      "EASY_MODE_SETTINGS",
+      "EasyModeSetting"
+    ],
+    "packages/data/src/db/schema/timeline/vitals.ts": ["UNIT_OPTIONS", "UnitChoices"]
+  },
+  "packages/data/src/db/schema/apps/registeredApp.ts": {
+    "packages/data/src/db/schema/admin/staffRules.ts": ["staffReasonZSchema"]
+  },
+  "packages/data/src/db/schema/care-groups/careGroup.ts": {
+    "packages/data/src/db/schema/app-shell/easyMode.ts": ["EasyTiles", "easyTilesZSchema"],
+    "packages/data/src/domain/documents/documentRules.ts": ["FILE_AUDIENCES"]
+  },
+  "packages/data/src/db/schema/care-groups/careGroupInvite.ts": {
+    "packages/data/src/db/schema/providers/provider.ts": ["providerSchema"]
+  },
+  "packages/data/src/db/schema/care-groups/careGroupMember.ts": {
+    "packages/data/src/db/schema/profiles/memberContactShare.ts": ["SharedField"]
+  },
+  "packages/data/src/db/schema/core/contactFields.ts": {
+    "packages/data/src/db/schema/providers/provider.ts": ["providerPhoneZSchema"]
+  },
+  "packages/data/src/db/schema/core/uploadReceipt.ts": {
+    "packages/data/src/db/schema/auth/user.ts": ["userSchema"]
+  },
+  "packages/data/src/db/schema/notifications/emailSuppression.ts": {
+    "packages/data/src/db/schema/admin/staffRules.ts": ["staffReasonZSchema"]
+  },
+  "packages/data/src/db/schema/notifications/notification.ts": {
+    "packages/data/src/db/schema/auth/user.ts": ["userSchema"]
+  },
+  "packages/data/src/domain/documents/fileSeal.ts": {
+    "packages/data/src/domain/documents/documentRules.ts": [
+      "FILE_KEY_BYTES",
+      "SEAL_IV_BYTES",
+      "SEAL_TAG_BYTES"
+    ]
+  },
+  "packages/data/src/i18n/create.ts": {
+    "packages/data/src/domain/documents/fileLimit.ts": ["MAX_FILE_SIZE_TEXT"]
+  },
+  "packages/data/src/models/adminAuditLog/adminAuditLogModel.ts": {
+    "packages/data/src/db/schema/auth/user.ts": ["userSchema"],
+    "packages/data/src/db/schema/care-groups/careGroup.ts": ["careGroupSchema"]
+  },
+  "packages/data/src/models/base/baseModel.ts": {
+    "packages/data/src/permissions/types.ts": ["AuthUser", "PermissionScope"]
+  },
+  "packages/data/src/models/base/queryHelpers.ts": {
+    "packages/data/src/db/schema/care-groups/careGroupMember.ts": ["careGroupMemberSchema"],
+    "packages/data/src/permissions/types.ts": ["AuthUser", "PermissionScope", "SchemaPermission", "ScopeRule"]
+  },
+  "packages/data/src/models/careGroup/careGroupModel.ts": {
+    "packages/data/src/db/schema/admin/staffRules.ts": ["staffCan"]
+  },
+  "packages/data/src/permissions/core.ts": {
+    "packages/data/src/permissions/blocks.ts": ["SYSTEM_ONLY_SCHEMA"],
+    "packages/data/src/permissions/types.ts": ["PartialPermissions"]
+  },
+  "packages/data/src/permissions/notifications.ts": {
+    "packages/data/src/permissions/blocks.ts": ["SYSTEM_ONLY_SCHEMA"],
+    "packages/data/src/permissions/types.ts": ["PartialPermissions"]
+  },
+  "packages/data/src/services/accessCodeService.ts": {
+    "packages/data/src/services/appSettingService.ts": ["signupRefusal"],
+    "packages/data/src/services/medicationPassService.ts": ["addDefaults"],
+    "packages/data/src/services/staffAccess.ts": ["auditActorId", "staffRefusal"],
+    "packages/data/src/services/symptomTypeService.ts": ["addDefaults"]
+  },
+  "packages/data/src/services/adminAuditService.ts": {
+    "packages/data/src/db/schema/admin/staffRules.ts": ["STAFF_REASON_MAX"],
+    "packages/data/src/services/staffAccess.ts": ["staffRefusal"]
+  },
+  "packages/data/src/services/appCallerService.ts": {
+    "packages/data/src/services/connectorGrantService.ts": ["ValidateToken"]
+  },
+  "packages/data/src/services/appInviteService.ts": {
+    "packages/data/src/services/appSettingService.ts": ["signupRefusal"],
+    "packages/data/src/services/demoLock.ts": ["demoLocked"]
+  },
+  "packages/data/src/services/careGroupInviteService.ts": {
+    "packages/data/src/services/appSettingService.ts": ["getLinkLimits", "signupRefusal"],
+    "packages/data/src/services/contactMemberService.ts": ["*"],
+    "packages/data/src/services/demoLock.ts": ["demoLocked"]
+  },
+  "packages/data/src/services/careGroupMemberService.ts": {
+    "packages/data/src/models/provider/index.ts": ["*"],
+    "packages/data/src/services/calendarSettingService.ts": ["removeForMember"],
+    "packages/data/src/services/connectorGrantService.ts": ["revokeForMember"],
+    "packages/data/src/services/googleConnectionService.ts": ["disconnectForMember"],
+    "packages/data/src/services/memberSharingService.ts": ["rebuildShares"],
+    "packages/data/src/services/todoService.ts": ["releaseAssignee"]
+  },
+  "packages/data/src/services/careGroupService.ts": {
+    "packages/data/src/db/schema/calendars/googleCalendar.ts": ["googleCalendarConnectionSchema"],
+    "packages/data/src/db/schema/documents/recipientDocument.ts": ["recipientDocumentSchema"],
+    "packages/data/src/db/schema/documents/storedFileRemoval.ts": ["storedFileRemovalSchema"],
+    "packages/data/src/domain/medications/dosePush.ts": ["dosePushKeyStart"],
+    "packages/data/src/services/connectorGrantService.ts": ["revokeForGroup"],
+    "packages/data/src/services/googleConnectionService.ts": ["disconnectForMember"],
+    "packages/data/src/services/medicationPassService.ts": ["addDefaults"],
+    "packages/data/src/services/memberSharingService.ts": ["rebuildShares"],
+    "packages/data/src/services/symptomTypeService.ts": ["addDefaults"]
+  },
+  "packages/data/src/services/emailSuppressionService.ts": {
+    "packages/data/src/db/schema/auth/user.ts": ["userSchema"],
+    "packages/data/src/services/staffAccess.ts": ["auditActorId", "staffRefusal"]
+  },
+  "packages/data/src/services/groupLimitService.ts": {
+    "packages/data/src/db/schema/admin/accountAdmin.ts": ["SetGroupLimitInput", "setGroupLimitZSchema"],
+    "packages/data/src/services/appSettingService.ts": ["getSetting"],
+    "packages/data/src/services/staffAccess.ts": ["auditActorId", "staffRefusal"]
+  },
+  "packages/data/src/services/joinRequestService.ts": {
+    "packages/data/src/services/contactMemberService.ts": ["*"]
+  },
+  "packages/data/src/services/registeredAppService.ts": {
+    "packages/data/src/db/schema/admin/staffRules.ts": ["staffReasonZSchema"],
+    "packages/data/src/services/staffAccess.ts": ["auditActorId", "staffRefusal"]
+  },
+  "packages/data/src/services/types.ts": { "packages/data/src/permissions/types.ts": ["AuthUser"] },
+  "packages/data/src/services/upserted.ts": { "packages/data/src/permissions/types.ts": ["AuthUser"] },
+  "packages/data/src/services/userService.ts": {
+    "packages/data/src/services/calendarSyncService.ts": ["enqueue"]
+  },
+  "packages/data/src/utils/dbAccessArgs.ts": {
+    "packages/data/src/db/schema/admin/staffRules.ts": ["STAFF_REASON_MAX"]
+  },
+  "packages/notifications/src/outbox.ts": {
+    "packages/data/src/db/schema/admin/accountAdmin.ts": ["EXPIRED_ERROR", "SUPPRESSED_ERROR"],
+    "packages/data/src/db/schema/app-shell/userPreferences.ts": ["resolveLanguagePreference"],
+    "packages/data/src/db/schema/auth/emailKey.ts": ["emailKey"],
+    "packages/data/src/db/schema/auth/user.ts": ["userSchema"]
+  },
+  "packages/notifications/src/push/outboxPush.ts": {
+    "packages/data/src/services/pushSubscriptionService.ts": ["*"],
+    "packages/notifications/src/push/dosePushDue.ts": ["DOSE_NOT_DUE", "isPushStillDue"]
+  },
+  "packages/notifications/src/senders/index.ts": { "packages/data/src/services/appSettingService.ts": ["*"] }
+}
