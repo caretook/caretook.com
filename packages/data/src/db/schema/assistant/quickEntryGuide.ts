@@ -84,7 +84,7 @@ const KIND_SECTIONS: Record<QuickEntryKind, Omit<GuideSection, "id">> = {
   event: {
     title: "Events",
     examples: [
-      { line: "Dr Lee Friday 2pm", says: "A visit with a provider", reads: ["event"] },
+      { line: "Dr Lee Friday 2pm", says: "A visit with a contact", reads: ["event"] },
       { line: "e: PT Tuesday 10am", says: "Always an event", reads: ["event"] },
     ],
   },
@@ -111,11 +111,11 @@ const KIND_SECTIONS: Record<QuickEntryKind, Omit<GuideSection, "id">> = {
     ],
   },
   provider: {
-    title: "New providers",
+    title: "New contacts",
     examples: [
       {
-        line: "add provider Dr Kim cardiology 555-0100",
-        says: "Opens a new provider, filled in",
+        line: "add contact Dr Kim cardiology 555-0100",
+        says: "Opens a new contact, filled in",
         reads: ["provider"],
       },
     ],
@@ -281,13 +281,13 @@ const ROLE_TITLES: Record<VocabularyRole, string> = {
   symptomIncident: "Incidents logged as symptoms",
   noteIncident: "Incidents kept as notes",
   visitVerb: "A visit that happened",
-  contactVerb: "Getting in touch with a provider",
+  contactVerb: "Getting in touch with someone",
   appointmentWord: "An event ahead",
   requestVerb: "Something to do, at the start",
   requestLead: "A request, at the start",
   reportWord: "Telling what happened",
   newMedication: "Adding a medication",
-  newProvider: "Adding a provider",
+  newProvider: "Adding a contact",
   repeatWord: "A to-do that repeats",
 };
 
@@ -297,7 +297,7 @@ const PAGE_TITLES: Record<QuickEntryPage, string> = {
   planner: "Go to the planner",
   medications: "Go to medications",
   medicationSchedule: "Go to the medication schedule",
-  providers: "Go to providers",
+  providers: "Go to contacts",
   carePeriods: "Go to care periods",
   profile: "Go to the profile",
   allergies: "Go to allergies",

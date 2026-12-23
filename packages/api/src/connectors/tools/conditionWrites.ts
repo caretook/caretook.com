@@ -61,15 +61,15 @@ export const removeCondition = defineTool({
 
 export const setConditionProviders = defineTool({
   name: "set_condition_providers",
-  title: "Set a condition's providers",
-  description: `Set which providers manage a condition: the whole list, at most ${PROVIDERS_MAX}, each a provider's id from list_providers (a lab, relative, friend, neighbor or person can't manage it). Providers left out are taken off; an empty list clears them. Read the current ones from recipient_profile first and keep those the member wants. Use a condition's id from recipient_profile. Ask the member before calling.`,
+  title: "Set who manages a condition",
+  description: `Set which contacts manage a condition: the whole list, at most ${PROVIDERS_MAX}, each a contact's id from list_providers (a lab, relative, friend, neighbor or person can't manage it). Contacts left out are taken off; an empty list clears them. Read the current ones from recipient_profile first and keep those the member wants. Use a condition's id from recipient_profile. Ask the member before calling.`,
   scope: "readWrite",
   input: z.object({
     conditionId: conditionIdInput,
     providerIds: z
       .array(z.uuid())
       .max(PROVIDERS_MAX)
-      .describe("Every provider who manages it, by id from list_providers; [] for none."),
+      .describe("Every contact who manages it, by id from list_providers; [] for none."),
   }),
   annotations: OVERWRITE_ANNOTATIONS,
   handler: async ({ conditionId, providerIds }, ctx) => {
@@ -93,7 +93,7 @@ export const setConditionProviders = defineTool({
     const url = linkTo(ctx.origin, profilePath(ctx.groupId));
     const line = managedBy.length
       ? `${condition.name} is managed by ${managedBy.join(", ")}`
-      : `${condition.name} has no providers managing it`;
+      : `${condition.name} has no contacts managing it`;
     return {
       text: [line, url, `A change shows on the timeline as "via ${ctx.clientName}".`].join("\n"),
       structured: { conditionId: condition.id, managedBy, url, via: ctx.clientName },

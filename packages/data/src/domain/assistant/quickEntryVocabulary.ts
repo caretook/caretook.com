@@ -45,13 +45,15 @@ export type VocabularyEntry = {
   name?: string;
   /** Words that, right after the phrase, mean it isn't this ("fell asleep"). */
   unlessNext?: readonly string[];
-  /** A line opening with it is one part, whatever it says ("add provider Dr Kim, cardiology, 555-0100"). */
+  /** A line opening with it is one part, whatever it says ("add contact Dr Kim, cardiology, 555-0100"). */
   wholeLine?: boolean;
 };
 
 const ASLEEP = ["asleep"];
 /** "call from Dr. Lee" is a call that came in, not one to make. */
 const RECEIVED = ["from"];
+/** "add contact lens solution" is something to buy, not someone. */
+const LENSES = ["lens", "lenses"];
 /** "every hour" is a dose's interval, not a todo's repeat. */
 const NOT_A_REPEAT = ["hour", "hours", "hr", "hrs", "h", "minute", "minutes", "min", "mins", "m"];
 
@@ -166,6 +168,10 @@ export const QUICK_ENTRY_VOCABULARY: readonly VocabularyEntry[] = [
   { phrase: "add new med", role: "newMedication", wholeLine: true },
   { phrase: "add new medication", role: "newMedication", wholeLine: true },
   { phrase: "started", role: "newMedication" },
+  { phrase: "new contact", role: "newProvider", wholeLine: true, unlessNext: LENSES },
+  { phrase: "add contact", role: "newProvider", wholeLine: true, unlessNext: LENSES },
+  { phrase: "add a contact", role: "newProvider", wholeLine: true, unlessNext: LENSES },
+  { phrase: "add new contact", role: "newProvider", wholeLine: true, unlessNext: LENSES },
   { phrase: "new provider", role: "newProvider", wholeLine: true },
   { phrase: "new doctor", role: "newProvider", wholeLine: true },
   { phrase: "add provider", role: "newProvider", wholeLine: true },
@@ -226,6 +232,7 @@ export const findVocabulary = (
 export const openingNewItem = (words: readonly string[]): VocabularyMatch | null => {
   for (const row of ROWS) {
     if (row.entry.role !== "newMedication" && row.entry.role !== "newProvider") continue;
+    if (row.unless.has(words[row.words.length] ?? "")) continue;
     if (row.words.every((w, k) => words[k] === w))
       return { entry: row.entry, used: row.words.map((_, k) => k) };
   }

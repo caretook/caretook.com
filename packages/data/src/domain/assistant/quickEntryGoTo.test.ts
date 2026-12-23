@@ -88,6 +88,7 @@ describe("readCommand: a whole line that opens a page", () => {
     ["schedule", "medicationSchedule"],
     ["med schedule", "medicationSchedule"],
     ["medication schedule", "medicationSchedule"],
+    ["contacts", "providers"],
     ["providers", "providers"],
     ["doctors", "providers"],
     ["care periods", "carePeriods"],

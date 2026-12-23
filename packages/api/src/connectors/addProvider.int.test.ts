@@ -65,9 +65,7 @@ describe("add_provider", () => {
     const both = "Corner Pharmacy, Maple Grove Clinic";
     const providerId = added.structuredContent.providerId as string;
     const url = `${TEST_ORIGIN}/app/groups/${w.group.id}/contacts/${providerId}`;
-    expect(textOf(added)).toBe(
-      `Added provider: Dr. Imani Testwell · Cardiology · ${both} · 555-0142\n${url}`,
-    );
+    expect(textOf(added)).toBe(`Added contact: Dr. Imani Testwell · Cardiology · ${both} · 555-0142\n${url}`);
     expect(added.structuredContent).toMatchObject({
       providerId,
       url,

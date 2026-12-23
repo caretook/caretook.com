@@ -60,7 +60,7 @@ describe("a past provider", () => {
     const w = await world();
     const token = await w.connect();
     const past = await callTool(handler, token, "add_provider", { name: "Dr. Gone Sample", status: "past" });
-    expect(textOf(past)).toContain("past provider");
+    expect(textOf(past)).toContain("past contact");
     expect((await statusOf(token, past.structuredContent.providerId))?.status).toBe("past");
     expect((await listed(token)).map((p) => p.id)).not.toContain(past.structuredContent.providerId);
 

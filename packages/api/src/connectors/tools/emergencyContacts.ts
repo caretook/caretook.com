@@ -154,9 +154,7 @@ export const setEmergencyContacts = defineTool({
       .trim()
       .min(1)
       .optional()
-      .describe(
-        "The member (name or user id) providers should call first. Leave out to keep the current one.",
-      ),
+      .describe("The member (name or user id) doctors should call first. Leave out to keep the current one."),
   }),
   annotations: OVERWRITE_ANNOTATIONS,
   handler: async (args, ctx) => {

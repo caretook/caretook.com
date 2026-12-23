@@ -2175,6 +2175,21 @@ describe("new medications and providers (B-762)", () => {
     expect(r.newItem).toMatchObject({ kind: "medication", ...draft });
   });
 
+  test.each(["new contact", "add contact", "add a contact", "add new contact"])(
+    '"%s" opens the draft "add provider" does',
+    (opener) => {
+      const rest = "Dr Lee, cardiology, 555-0100";
+      expect(newItem(`${opener} ${rest}`).newItem).toEqual(newItem(`add provider ${rest}`).newItem);
+    },
+  );
+
+  test.each(["contact Dr Lee about the refill", "add contact lens solution"])(
+    '"%s" adds no contact',
+    (line) => {
+      expect(parse(line).flatMap((part) => part.readings.filter((r) => r.newItem))).toEqual([]);
+    },
+  );
+
   test.each([
     [
       "add provider dr kim, heart doctor, (555) 555-0100, 12 Main St, Springfield",
@@ -2191,6 +2206,7 @@ describe("new medications and providers (B-762)", () => {
       "add provider Example Pharmacy 555-0199",
       { type: "pharmacy", name: "Example Pharmacy", phone: "555-0199" },
     ],
+    ["new contact Lakeside Clinic", { type: "practice", name: "Lakeside Clinic" }],
     ["new provider Lakeside Clinic", { type: "practice", name: "Lakeside Clinic" }],
   ])("%s", (line, draft) => {
     const r = newItem(line);
