@@ -98,7 +98,8 @@ describe("inviting a saved person", () => {
     expect(calls.of("invite.createLink")).toEqual([
       expect.objectContaining({ groupId: GROUP, contactId: DEE_ID, role: "viewer" }),
     ]);
-    await userEvent.click(page.getByRole("button", { name: "Close" }));
+    // The button pressed is gone, and Escape still closes the sheet.
+    await userEvent.keyboard("{Escape}");
     await expect
       .element(getByCss("[data-invited]"))
       .toHaveAttribute("href", `${appUrls.groupSettings(GROUP, "members")}#invite-inv-l`);

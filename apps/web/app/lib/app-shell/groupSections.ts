@@ -68,7 +68,8 @@ export const GROUP_SECTIONS: readonly FrameSection[] = [
     label: frame.text.sections.providers,
     icon: Stethoscope,
     path: (groupId) => appUrls.providers(groupId),
-    match: (subpath) => under(subpath, "/providers"),
+    // A member's page, opened from its People list.
+    match: (subpath) => under(subpath, "/providers") || under(subpath, "/people"),
   },
 ];
 

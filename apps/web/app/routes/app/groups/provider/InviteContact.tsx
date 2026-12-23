@@ -183,6 +183,9 @@ function InviteContactSheet({
   );
 }
 
+/** The button pressed goes with the form: focus stays in the sheet, so Escape still closes it. */
+const takeFocus = (el: HTMLElement | null) => el?.focus();
+
 /** A link for them alone: its role, then, once it's made, Text it and Copy. */
 function LinkForThem({
   provider,
@@ -226,7 +229,7 @@ function LinkForThem({
   const url = linkUrlOf(made.token);
   const message = `${t("link.shareText", { group: group.displayName })} ${url}`;
   return (
-    <div className="space-y-3" data-contact-link="">
+    <div ref={takeFocus} tabIndex={-1} className="space-y-3 outline-none" data-contact-link="">
       {intro}
       <div className="flex flex-wrap gap-2">
         {canText(provider.phones) && (
