@@ -230,7 +230,13 @@ export function PeopleSummary({
         message: !taking
           ? isMine(holder)
             ? sayRole(t, "claim.every.stopped", roleWord(role))
-            : sayRole(t, "fill.every.stopped", roleWord(role), { name: nameOfHolder(holder, nameOfMember) })
+            : sayRole(
+                t,
+                // A saved person's visits put on one at a time go too (`releaseEveryVisit`).
+                "userId" in holder ? "fill.every.stopped" : "fill.every.stoppedAll",
+                roleWord(role),
+                { name: nameOfHolder(holder, nameOfMember) },
+              )
           : !held.count
             ? t("claim.every.taken", { count })
             : name && !more.length

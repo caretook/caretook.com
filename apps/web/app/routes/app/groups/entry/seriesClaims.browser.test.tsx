@@ -341,7 +341,7 @@ test("a saved person has every visit: a member taking it is told who has it, and
   expect(line.textContent).toContain(fill(putting.every.holds, { name: "Dee Marsh" }));
   await userEvent.click(page.elementLocator(line).getByRole("button"));
   await expect.poll(deesRows).toEqual([]);
-  const stopped = fill(putting.every.stopped, { name: "Dee Marsh", role: roles.driver });
+  const stopped = fill(putting.every.stoppedAll, { name: "Dee Marsh", role: roles.driver });
   await userEvent.click(toastOf(stopped).getByRole("button", { name: "Undo" }));
   await expect.poll(deesRows).toEqual([NEXT.id, DIALYSIS.id]);
 });
