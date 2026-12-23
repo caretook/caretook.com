@@ -3,6 +3,7 @@ import type { ListChip } from "~/components/ui";
 import type { ActionResult } from "~/lib/core/api";
 import type { AssignPick } from "~/lib/care-groups/assignOptions";
 import type { RoleNames } from "~/lib/timeline/entryMembersText";
+import type { StandingHolder } from "~/lib/appointments/seriesRoles.sync";
 import type { MemberRow } from "~/lib/timeline/timeline.sync";
 
 import { isNoRole, toEntryRole } from "@caretook/data/domain";
@@ -32,8 +33,8 @@ const stored = () => Promise.resolve(true);
 export type EveryVisitRoles = {
   seriesId: string;
   needed: ReadonlySet<string>;
-  /** The current member (their user id) with the role on every visit. */
-  holders: ReadonlyMap<string, string>;
+  /** The current member or saved person with the role on every visit. */
+  holders: ReadonlyMap<string, StandingHolder>;
 };
 
 /**
@@ -80,7 +81,7 @@ const everyVisit = () => import("~/lib/appointments/seriesRoles.sync");
  * don't hold it on this visit (they gave it back, or someone else has it),
  * a quiet line says they take it on every visit, with the same control,
  * after the role's chips or its need; a role in neither goes with the part
- * that doesn't `fill` (Caretakers). Another member's standing claim has the
+ * that doesn't `fill` (Caretakers). Another member's or a saved person's standing claim has the
  * same quiet line for everyone ("Maria: every visit"), and writers can stop it there.
  *
  * A list imports it from here, not the folder's index, which has the adder.
@@ -91,7 +92,7 @@ const everyVisit = () => import("~/lib/appointments/seriesRoles.sync");
  * With `fill`, a writer also has "Fill it" beside each open need
  * (`FillNeed`, as in the People sheet's Roles needed), which puts someone
  * else in it, with Undo (`useClaims`' fill, a draft saved first with its
- * `ensureStored`). On a visit of a repeating event a member picked for a
+ * `ensureStored`). On a visit of a repeating event someone picked for a
  * built-in role asks which visits too (`useFillScope`).
  */
 export function PeopleSummary({
@@ -159,6 +160,10 @@ export function PeopleSummary({
     onGone,
     ...(fill && { ensureStored: fill.ensureStored }),
   });
+  const isMine = (holder: StandingHolder | undefined) =>
+    !!holder && "userId" in holder && holder.userId === meId;
+  const nameOfHolder = (holder: StandingHolder) =>
+    "name" in holder ? holder.name : nameOfMember(holder.userId);
   const [asking, setAsking] = useState<OpenNeed | null>(null);
   const fills = !!fill && canWrite;
   const [picking, setPicking] = useState<EntryRole | null>(null);
@@ -187,17 +192,21 @@ export function PeopleSummary({
     const name = pickName(person, nameOfMember);
     const roles = await scopes.ask([role], person, name);
     if (!roles) return;
-    if (roles.length && "userId" in person)
-      await scopes.put({ roles, userId: person.userId, name, move: fillMove(role) });
+    if (roles.length) await scopes.put({ roles, person, name, move: fillMove(role) });
     else fillWith(role, person, name);
   };
   /**
    * Take `role` on every visit, or stop (`taking` false; a writer may stop
-   * `userId`, another member), with Undo of the whole: one move when they hold
+   * `holder`, someone else), with Undo of the whole: one move when they hold
    * it here (`here`); else this visit's rows never show it, so focus goes to
    * "I'll take it", or the region.
    */
-  const every = (role: EntryRole, taking: boolean, here = true, userId = meId) => {
+  const every = (
+    role: EntryRole,
+    taking: boolean,
+    here = true,
+    holder: StandingHolder = { userId: meId },
+  ) => {
     act();
     const run = (claimed: boolean, writes: () => Promise<ActionResult>) =>
       here ? write(role, claimed, writes) : attempt(writes);
@@ -209,9 +218,9 @@ export function PeopleSummary({
       const { putOnEveryVisit, releaseEveryVisit, undoEveryVisit } = await everyVisit();
       const db = getSync();
       const res = taking
-        ? await putOnEveryVisit(db, entryId, role, meId)
+        ? await putOnEveryVisit(db, entryId, role, holder)
         : {
-            ...(await releaseEveryVisit(db, entryId, role, userId)),
+            ...(await releaseEveryVisit(db, entryId, role, holder)),
             taken: 0,
             held: { count: 0, names: [] },
           };
@@ -220,9 +229,9 @@ export function PeopleSummary({
       const [name, ...more] = held.names;
       toast({
         message: !taking
-          ? userId === meId
+          ? isMine(holder)
             ? sayRole(t, "claim.every.stopped", roleWord(role))
-            : sayRole(t, "fill.every.stopped", roleWord(role), { name: nameOfMember(userId) })
+            : sayRole(t, "fill.every.stopped", roleWord(role), { name: nameOfHolder(holder) })
           : !held.count
             ? t("claim.every.taken", { count })
             : name && !more.length
@@ -274,8 +283,8 @@ export function PeopleSummary({
    */
   const standing = (role: EntryRole, { holdsHere = false, named = false } = {}) => {
     const holder = series?.holders.get(role);
-    if (!holder || (holder === meId && holdsHere)) return null;
-    if (holder === meId)
+    if (!holder || (isMine(holder) && holdsHere)) return null;
+    if (isMine(holder))
       return (
         <div className="flex w-full flex-wrap items-center gap-1.5" data-every-visit-mine={role}>
           <span className="text-muted text-sm">{sayRole(t, "claim.every.yours", roleWord(role))}</span>
@@ -284,7 +293,7 @@ export function PeopleSummary({
           </Button>
         </div>
       );
-    const name = nameOfMember(holder);
+    const name = nameOfHolder(holder);
     return (
       <div className="flex w-full flex-wrap items-center gap-1.5" data-every-visit-holder={role}>
         {named && roleWord(role) && <span className="text-muted text-sm">{roleWord(role)}</span>}
@@ -340,7 +349,7 @@ export function PeopleSummary({
                 <span className="text-muted text-sm">{roleWord(role)}</span>
               )}
               <ChipList label={listLabel(role)} chips={people.map((person) => chipOf(role, person))} />
-              {series?.holders.get(role) === meId && holdsHere && (
+              {isMine(series?.holders.get(role)) && holdsHere && (
                 <Button variant="ghost" size="xs" onClick={() => every(role, false)} data-stop-every="">
                   {t("claim.every.stop")}
                 </Button>

@@ -20,7 +20,7 @@ import {
   passMovedId,
   passRoundId,
   recordTagId,
-  seriesRoleId,
+  seriesHolderRoleId,
   symptomTypeId,
   TAG_COUNTER_LIMIT,
   tagId,
@@ -251,12 +251,20 @@ export const DEMO_COPY_REGISTRY: Readonly<Record<string, CopyRule>> = {
   appointment_series_role: {
     how: "derive",
     dates: moved(),
-    derivation: "seriesRoleId(series, role, member or null)",
+    derivation: "seriesHolderRoleId(series, role, member, saved person or neither)",
     candidates: (row) => {
       const series = text(row, "series_id");
       const role = text(row, "role");
       const user = text(row, "user_id");
-      return series && role ? [(at) => seriesRoleId(at(series), at(role) as never, user && at(user))] : [];
+      const contact = text(row, "contact_id");
+      if (!series || !role) return [];
+      return [
+        (at) =>
+          seriesHolderRoleId(at(series), at(role) as never, {
+            userId: user && at(user),
+            contactId: contact && at(contact),
+          }),
+      ];
     },
   },
   care_group_member: copy(moved(["emergency_dropped_at"])),

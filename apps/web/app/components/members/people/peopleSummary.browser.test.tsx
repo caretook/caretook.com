@@ -239,7 +239,7 @@ describe("which visits, when a writer fills a need", () => {
             roleNames={new Map([[INTERPRETER.id, "Interpreter"]])}
             fill={{ ensureStored: () => Promise.resolve(true) }}
             {...(!alone && {
-              series: { seriesId: WEEKLY.id, needed: new Set([role]), holders: new Map<string, string>() },
+              series: { seriesId: WEEKLY.id, needed: new Set([role]), holders: new Map() },
             })}
           />
         </main>
@@ -270,14 +270,15 @@ describe("which visits, when a writer fills a need", () => {
   });
 
   // The question waits for its answer before any write: a row there means it wasn't asked.
-  test("a new person: not asked", async () => {
+  test("a new person: asked too, and not saved until answered", async () => {
     const device = await openFill("driver");
     await userEvent.keyboard("Ivo Marsh");
     await userEvent.click(
       page.getByRole("option", { name: fill(assign.add, { name: "Ivo Marsh" }), exact: true }),
     );
-    await expect.poll(() => onIt(device)).toEqual([{ role: "driver", user_id: null, name: null }]);
-    expect(SCOPE()).toBeNull();
+    await found(SCOPE);
+    expect(await onIt(device)).toEqual([]);
+    expect(await device.query("SELECT id FROM provider")).toEqual([]);
   });
 
   test("a group's own role: not asked", async () => {

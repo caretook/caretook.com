@@ -102,10 +102,12 @@ export const entryMembers = defineNamespace("entryMembers", {
   fill: {
     // Which visits (the choices and the message are need.scope's).
     scope: "Put {{name}} on which visits?",
-    // Another member has the role on every visit already.
+    // Someone else has the role on every visit already.
     held: "{{name}} already has {{role}} on every visit, so that role is for this visit only.",
     // The toast after putting them on every visit (with Undo).
     every: {
+      // Said before it, when they're a new person this saved.
+      saved: "{{name}} saved to Providers.",
       put_one: "{{name}} is on {{count}} visit: {{roles}}",
       put_other: "{{name}} is on {{count}} visits: {{roles}}",
       // Some visits were someone else's already: they stay theirs.

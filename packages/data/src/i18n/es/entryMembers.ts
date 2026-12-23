@@ -92,6 +92,7 @@ export default {
       scope: "¿En qué visitas pones a {{name}}?",
       held: "{{name}} ya se encarga de {{role}} en todas las visitas, así que ese papel es solo para esta visita.",
       every: {
+        saved: "Se guardó a {{name}} en Profesionales.",
         put_one: "{{name}} está en {{count}} visita: {{roles}}",
         put_many: "{{name}} está en {{count}} visitas: {{roles}}",
         put_other: "{{name}} está en {{count}} visitas: {{roles}}",

@@ -398,4 +398,33 @@ describe("the step for someone new", () => {
     );
     expect(standing.map(({ role }) => role)).toEqual(["driver", "phoneSupport"]);
   });
+
+  test("someone new on every visit, a group's own role too: saved once, and one Undo takes back all of it", async () => {
+    const weekly = series({ title: "Heart check" });
+    const visit = { ...VISIT, row: { ...VISIT.row, series_id: weekly.id, series_day: "2026-11-20" } };
+    const interpreter = groupRole("Interpreter");
+    const own = customRole(interpreter.id);
+    const entry = { ...EVENT, seriesId: weekly.id };
+    const device = await openNew({ entry, who: { newPerson: "Dee Marsh" }, name: "Dee Marsh" }, [
+      weekly,
+      visit,
+      interpreter,
+    ]);
+    const written = async () => {
+      const count = async (sql: string) => (await device.query(sql)).length;
+      return {
+        people: await count("SELECT id FROM provider WHERE deleted_at IS NULL"),
+        roles: await count("SELECT id FROM timeline_entry_member WHERE contact_id IS NOT NULL"),
+        every: await count("SELECT id FROM appointment_series_role WHERE contact_id IS NOT NULL"),
+      };
+    };
+    await press("driver", "phoneSupport", own);
+    await save();
+    await found(() => document.querySelector("dialog[open][data-need-scope=fill]"));
+    await userEvent.click(page.getByRole("button", { name: words.text.need.scope.every, exact: true }));
+    await found(DONE);
+    expect(await written()).toEqual({ people: 1, roles: 3, every: 2 });
+    await userEvent.click(page.getByRole("button", { name: "Undo" }));
+    await expect.poll(written).toEqual({ people: 0, roles: 0, every: 0 });
+  });
 });

@@ -71,7 +71,7 @@ type Pending = { role: CustomRole; id: string; name: string; entry_id: string | 
  * visit (the series' row and each upcoming visit's need, `needEveryVisit`),
  * which says so with Undo of the whole write. A group's own role marks this
  * visit alone, as the server takes only built-in roles on every visit. Putting
- * a member in a role there asks the same (`fillScope`, `useFillScope`).
+ * someone in a role there asks the same (`fillScope`, `useFillScope`).
  */
 export function useRolesNeeded(
   entry: NeedsEntry,
@@ -225,8 +225,7 @@ export function useRolesNeeded(
     const name = pickName(person, nameOfMember);
     const every = await scopes.ask([role], person, name);
     if (!every) return;
-    if (every.length && "userId" in person)
-      return void (await scopes.put({ roles: every, userId: person.userId, name, move: fillMove(role) }));
+    if (every.length) return void (await scopes.put({ roles: every, person, name, move: fillMove(role) }));
     await fillWithUndo({
       groupId,
       entryId: entry.id,

@@ -275,7 +275,7 @@ test.each([
     const device = await open([entryMember(VISIT.id, "driver", { userId: other }, { claimed: 1 })], [], {
       seriesNeed: [],
     });
-    const res = await putOnEveryVisit(device.db, VISIT.id, "driver", id);
+    const res = await putOnEveryVisit(device.db, VISIT.id, "driver", { userId: id });
     if (!res.ok) throw new Error(res.error);
     expect(await myDays(device, id)).toEqual(["2026-11-20", "2026-11-23", "2026-11-27"]);
     // Beside the holder the device saw, they were put on purpose: a plain link, which stays.
@@ -316,6 +316,34 @@ test("a writer stops Judy's every visit from the visit's page, and Undo puts her
   // Someone may take a freed visit before the Undo arrives: it stays theirs.
   const back = (await device.queued()).filter((w) => w.type === "timeline_entry_member" && w.op === "PUT");
   expect(back.map((w) => w.metadata)).toEqual([ENTRY_MEMBER_FILL_METADATA, ENTRY_MEMBER_FILL_METADATA]);
+});
+
+test("a saved person has every visit: a member taking it is told who has it, and a writer stops it, with Undo", async () => {
+  const DEE = fx.provider({ name: "Dee Marsh", type: "neighbor" });
+  const device = await open([
+    DEE,
+    seriesRole(DIALYSIS.id, "driver", { contactId: DEE.id }),
+    entryMember(NEXT.id, "driver", { contactId: DEE.id }),
+  ]);
+  const deesRows = async () =>
+    (
+      await device.query<{ id: string }>(
+        `SELECT entry_id AS id FROM timeline_entry_member WHERE contact_id = ?
+         UNION ALL SELECT series_id FROM appointment_series_role WHERE contact_id = ?`,
+        [DEE.id, DEE.id],
+      )
+    ).map((row) => row.id);
+  await takeEvery();
+  await expect.element(page.getByText(fill(claim.every.holder, { name: "Dee Marsh" }))).toBeVisible();
+  expect(await myDays(device)).toEqual([]);
+
+  const line = await found(() => document.querySelector<HTMLElement>("[data-every-visit-holder=driver]"));
+  expect(line.textContent).toContain(fill(putting.every.holds, { name: "Dee Marsh" }));
+  await userEvent.click(page.elementLocator(line).getByRole("button"));
+  await expect.poll(deesRows).toEqual([]);
+  const stopped = fill(putting.every.stopped, { name: "Dee Marsh", role: roles.driver });
+  await userEvent.click(toastOf(stopped).getByRole("button", { name: "Undo" }));
+  await expect.poll(deesRows).toEqual([NEXT.id, DIALYSIS.id]);
 });
 
 test("a viewer sees who has every visit, with no button", async () => {

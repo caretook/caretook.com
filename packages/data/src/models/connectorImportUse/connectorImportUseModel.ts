@@ -6,6 +6,7 @@ import type { AppError } from "../../errors";
 import { and, asc, eq, getTableColumns, inArray, isNull, sql } from "drizzle-orm";
 import { dbMayFail } from "../../db";
 import {
+  appointmentSeriesRoleSchema,
   appointmentSeriesSchema,
   carePeriodSchema,
   conditionManagerSchema,
@@ -188,6 +189,11 @@ export const FOREIGN_KEY_USES: Record<ImportedTable, Record<string, ForeignKeyUs
       as: "name",
       column: timelineEntryMemberSchema.contactId,
       otherEnd: { column: timelineEntryMemberSchema.entryId, table: timelineEntrySchema },
+    },
+    appointment_series_role_contact_fk: {
+      as: "name",
+      column: appointmentSeriesRoleSchema.contactId,
+      otherEnd: { column: appointmentSeriesRoleSchema.seriesId, table: appointmentSeriesSchema },
     },
     provider_practice_fk: { as: "name", column: providerSchema.practiceId },
   },

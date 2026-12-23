@@ -771,9 +771,9 @@ export const groupRoles = sqliteTable(
 
 /**
  * A repeating event's roles on every visit, which new visits copy: a need
- * (no `user_id`) or a member's standing claim (`from_series_id`: the series
- * a split copied it from). The id comes from the series, role and member
- * (`seriesRoleId`); removing one deletes the row. Never read as a visit's own
+ * (no `user_id` or `contact_id`) or a member's or saved person's standing claim (`from_series_id`:
+ * the series a split copied it from). The id comes from the series, role and person
+ * (`seriesHolderRoleId`); removing one deletes the row. Never read as a visit's own
  * needs or people.
  */
 export const appointmentSeriesRoles = sqliteTable(
@@ -784,6 +784,7 @@ export const appointmentSeriesRoles = sqliteTable(
     seriesId: text("series_id"),
     role: text("role"),
     userId: text("user_id"),
+    contactId: text("contact_id"),
     fromSeriesId: text("from_series_id"),
     createdAt: text("created_at"),
     updatedAt: text("updated_at"),

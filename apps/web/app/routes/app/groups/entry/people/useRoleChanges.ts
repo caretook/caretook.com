@@ -37,7 +37,10 @@ type Pending = { role: CustomRole; id: string; name: string; entry_id: string | 
 type Saving = { ok: true; who: Someone } | Extract<ActionResult, { ok: false }>;
 
 /** Someone new, saved here: who they are now, and their rows on the entry. */
-type Saved = { person: { id: string; name: string }; ids: string[] };
+type Saved = { person: { id: string; name: string }; ids: readonly string[] };
+
+/** A name typed before, no one saved: never on every visit. */
+const isTypedName = (who: Someone): who is { name: string } => "name" in who && !("contactId" in who);
 
 /**
  * Picking what someone does on an entry, written only by `save`: the new roles
@@ -55,7 +58,7 @@ type Saved = { person: { id: string; name: string }; ids: string[] };
  * roles come from `useEntryPeople`, already narrowed to this entry's
  * (`rolesOnEntry`).
  *
- * On a visit of a repeating event, a save that puts a member in built-in roles
+ * On a visit of a repeating event, a save that puts someone in built-in roles
  * asks once for all of them which visits (`useFillScope`; `fillScope` is its
  * dialog); Cancel writes nothing. Unpicking a role is this visit alone.
  *
@@ -157,12 +160,16 @@ export function useRoleChanges({
       setSaved(now);
       if (!res.ok) return res;
     }
-    if (every.length && "userId" in who) {
-      const res = await scopes.put({ roles: every, userId: who.userId, name: whoName });
+    // Its toast's Undo takes back a new person's roles here too, and them.
+    const said = every.length > 0;
+    if (said && !isTypedName(who)) {
+      const res = await scopes.put({ roles: every, person: who, name: whoName, saved: now });
+      now = res.saved ?? now;
+      setSaved(now);
       if (!res.ok) return res;
     }
     const res = await unlinkMember(db, unlink);
-    if (res.ok && now)
+    if (res.ok && now && !said)
       newPersonToast(db, now.person, { ids: now.ids }, (undone) => {
         if (!undone.ok) (onUndoRefused ?? ((message) => toast({ message })))(undone.error);
       });

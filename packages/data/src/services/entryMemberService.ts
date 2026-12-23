@@ -6,24 +6,12 @@ import type { ServiceContext } from "./types";
 import { randomUUID } from "node:crypto";
 import { SYSTEM_USER, isWriterRole } from "../constants";
 import { withTransaction } from "../db";
-import {
-  ENTRY_MEMBER_LIMITS,
-  entryMemberId,
-  entryMemberLinkZSchema,
-  entryPersonId,
-  isPersonType,
-} from "../db/schema";
+import { ENTRY_MEMBER_LIMITS, entryMemberId, entryMemberLinkZSchema, entryPersonId } from "../db/schema";
 import { isHolding, openRoles, peopleOf, readRole } from "../domain";
 import { isError, newError } from "../errors";
-import {
-  careGroupMemberModel,
-  providerModel,
-  timelineEntryMemberModel,
-  timelineEntryModel,
-  userModel,
-} from "../models";
+import { careGroupMemberModel, timelineEntryMemberModel, timelineEntryModel, userModel } from "../models";
 import { rejectError } from "../permissions";
-import { withContacts } from "./entryContacts";
+import { holdContact, withContacts } from "./entryContacts";
 import * as entryNeedService from "./entryNeedService";
 import { fitsEntry, storedRole } from "./entryRole";
 import { invalid } from "./invalid";
@@ -90,17 +78,6 @@ const fillAgain = async (ctx: ServiceContext, tx: Tx, row: TimelineEntryMember) 
     tx,
   );
   return isError(set) ? set : (set ?? row);
-};
-
-/**
- * Whether `contactId` is a live saved person of the group: a person, never a
- * place. A `copied` row's may have been made a place since: they stay. Their row
- * is held until `tx` ends, so a delete of them waits and then sees this link.
- */
-const isLiveContact = async (tx: Tx, groupId: string, contactId: string, { copied }: { copied: boolean }) => {
-  const contact = await providerModel.lockLive(contactId, tx, "share");
-  if (isError(contact)) return contact;
-  return contact?.groupId === groupId.toLowerCase() && (copied || isPersonType(contact.type));
 };
 
 /** A link that writes nothing (null): no create checks the actor is a writer, so it's checked here. */
@@ -211,9 +188,9 @@ export const link = (
     const fits = await fitsEntry({ ...ctx, tx }, entry, role);
     if (isError(fits)) return fits;
     if (!fits) return newError({ code: "entryMemberService:wrongRole" });
-    const isContact = contactId ? await isLiveContact(tx, groupId, contactId, { copied }) : null;
-    if (isError(isContact)) return isContact;
-    if ((userId && !held) || isContact === false)
+    const contact = contactId ? await holdContact(tx, groupId, contactId, { copied }) : null;
+    if (isError(contact)) return contact;
+    if ((userId && !held) || (contactId && !contact))
       return copied ? writeNothing(ctx, tx, groupId) : newError({ code: "entryMemberService:notMember" });
     if (fill) {
       const state = await roleState(ctx, tx, entry, role);
