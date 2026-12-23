@@ -1,22 +1,18 @@
 import type { ReactNode } from "react";
-import type { LocalProvider, ProviderRow } from "~/lib/providers/providers.sync";
+import type { LocalProvider } from "~/lib/providers/providers.sync";
 
-import { labelWords, providerParts, providerShell, shellText } from "@caretook/data/i18n";
+import { labelWords, providerParts, providerShell } from "@caretook/data/i18n";
 import { providerType } from "@caretook/data/labels/providers";
-import { RecordLink } from "~/components/links";
-import { PROVIDER_TYPE_ICONS, ProviderTypeIcon } from "~/components/providers";
+import { ProviderTypeIcon } from "~/components/providers";
 import { Badge, DetailHeader, STATUS_TONE } from "~/components/ui";
-import { appUrls } from "~/lib/app-shell/appUrls";
 import { useText } from "~/lib/i18n/useText";
+import { kindSet, saysRelationship } from "~/lib/providers/providerText";
 import { useWords } from "~/lib/i18n/useWords";
-import { useLiveQuery } from "~/lib/sync";
-import { providerQuery, toProvider } from "~/lib/providers/providers.sync";
-
-const NO_ROWS: ProviderRow[] = [];
 
 /**
  * The provider's header (`DetailHeader`): its type's icon (Primary its
- * star), its name with a Past badge, and its type and specialty with its practice (a link) under them.
+ * star), its name with a Past badge, and its kind (none when it isn't set) and specialty under them
+ * (a relationship is one of the details).
  *
  * - `editors`: who is editing the notes now (avatars).
  * - `actions`: Edit and a ⋯ menu (`ProviderActions`), for writers.
@@ -54,46 +50,17 @@ export function ProviderHeader({
       }
       details={
         <>
-          {[labelWords({ providerType }, provider.type, words), provider.specialty]
+          {[
+            kindSet(provider.type) && labelWords({ providerType }, provider.type, words),
+            !saysRelationship(provider.type) && provider.specialty,
+          ]
             .filter(Boolean)
             .join(" · ")}
-          {provider.practiceId && (
-            <PracticeLink groupId={provider.groupId} practiceId={provider.practiceId} />
-          )}
           {tags}
         </>
       }
       editors={editors}
       actions={actions}
     />
-  );
-}
-
-/**
- * The clinician's practice on its own line: a `RecordLink` to its page;
- * greyed "Removed provider", unlinked, once it's deleted.
- */
-function PracticeLink({ groupId, practiceId }: { groupId: string; practiceId: string }) {
-  const t = useText(shellText);
-  const query = providerQuery(practiceId);
-  const rows = useLiveQuery<ProviderRow>(query.sql, query.params, NO_ROWS);
-  const practice = rows[0] ? toProvider(rows[0]) : null;
-  if (!practice || practice.groupId !== groupId) return null;
-  return (
-    <div className="mt-1">
-      {practice.deletedAt ? (
-        <span className="text-faint" data-practice="">
-          {t("removedProvider")}
-        </span>
-      ) : (
-        <RecordLink
-          to={appUrls.provider(groupId, practice.id)}
-          icon={PROVIDER_TYPE_ICONS[practice.type]}
-          data-practice=""
-        >
-          {practice.name}
-        </RecordLink>
-      )}
-    </div>
   );
 }

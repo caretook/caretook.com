@@ -50,6 +50,7 @@ const fill = async (owner: Person, group: { id: string }, recipient: { id: strin
   const ids = {
     series: randomUUID(),
     provider: randomUUID(),
+    place: randomUUID(),
     medication: randomUUID(),
     period: randomUUID(),
     todo: randomUUID(),
@@ -61,6 +62,16 @@ const fill = async (owner: Person, group: { id: string }, recipient: { id: strin
   await db
     .insert(schema.providerSchema)
     .values({ id: ids.provider, groupId, type: "clinician", name: `Dr. ${marker}`, ...by });
+  await db.insert(schema.providerSchema).values({
+    id: ids.place,
+    groupId,
+    type: "practice",
+    name: `Clinic ${marker}`,
+    ...by,
+  });
+  await db
+    .insert(schema.providerPlaceSchema)
+    .values({ id: randomUUID(), groupId, providerId: ids.provider, placeId: ids.place, ...by });
   await db.insert(schema.medicationSchema).values({
     id: ids.medication,
     ...common,
@@ -450,8 +461,8 @@ describe("documents", () => {
 
 describe("a role", () => {
   // What the owner has but this role may not read in the app stays unreadable
-  // here: the recipient's contact and insurance details and street address are the
-  // writers'.
+  // here: the recipient's contact and insurance details are the writers'. The home
+  // address is every member's.
   const roleView: { role: GroupRoleName; details: boolean }[] = [
     { role: "admin", details: true },
     { role: "caretaker", details: true },
@@ -486,11 +497,11 @@ describe("a role", () => {
       const view = await shared(who);
       expect(view.rest, role).toEqual(whole.rest);
       expect(view.details, role).toEqual(details ? whole.details : []);
-      expect(view.address, role).toEqual(details ? whole.address : []);
+      expect(view.address, role).toEqual(whole.address);
     }
   });
 
-  it("gets no more from one group's file: a viewer's has no details", async () => {
+  it("gets no more from one group's file: a viewer's has the home address and no details", async () => {
     const owner = await createUser("ex-one-owner");
     const viewer = await createUser("ex-one-viewer");
     const { group, recipient } = await createGroup(owner, [{ user: viewer.user, role: "viewer" }]);
@@ -498,7 +509,7 @@ describe("a role", () => {
     const one = ok(await forGroup(viewer.ctx, group.id));
     expect(one.groups).toEqual([partFor(await exportOf(viewer), group.id)]);
     expect(one.groups[0]!.tables.careRecipientDetailsSchema).toEqual([]);
-    expect(one.groups[0]!.tables.careRecipientHomeAddressSchema).toEqual([]);
+    expect(one.groups[0]!.tables.careRecipientHomeAddressSchema).toHaveLength(1);
   });
 });
 
@@ -560,6 +571,7 @@ describe("live notes", () => {
     const { tables: t } = partFor(await exportOf(owner), group.id);
     expect(t.noteDocumentSchema.map((row) => row.id)).toEqual([ids.entry]);
     expect(t.timelineEntryProviderSchema).toEqual([]);
+    expect(t.providerPlaceSchema).toEqual([]);
     expect(t.timelineEntryTodoSchema).toEqual([]);
     expect(t.recordTagSchema).toHaveLength(1);
   });

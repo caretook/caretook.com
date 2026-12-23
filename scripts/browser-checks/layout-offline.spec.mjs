@@ -220,7 +220,7 @@ test("a layout change made offline reaches the server; units too", { tag: "@smok
       `SELECT id FROM provider WHERE group_id = '${DEV_FAMILY}' AND deleted_at IS NULL ORDER BY name LIMIT 1`,
     );
     const providerName = psql(`SELECT name FROM provider WHERE id = '${providerId}'`);
-    const providerPage = timeline.replace(/\/timeline$/, `/providers/${providerId}`);
+    const providerPage = timeline.replace(/\/timeline$/, `/contacts/${providerId}`);
 
     // Sign-out clears pending changes (one left by an offline switch).
     await assetsSettled(page);
@@ -267,7 +267,7 @@ test("offline with an empty HTTP cache: the app still opens from the worker's ca
   await signIn(page, "caretaker@example.com");
   await expect(rows(page).first()).toBeVisible({ timeout: 20_000 });
   const timeline = new URL(page.url()).pathname;
-  const providers = timeline.replace(/\/timeline$/, "/providers");
+  const providers = timeline.replace(/\/timeline$/, "/contacts");
 
   // A controlling worker has finished installing: its precache is complete.
   await test.step("service worker: installed and controlling the page", async () => {
@@ -313,8 +313,13 @@ test("offline with an empty HTTP cache: the app still opens from the worker's ca
     await test.step("offline: another /app screen opens from local data", async () => {
       await page.goto(providers);
       await expect(page.locator("header").first()).toBeVisible({ timeout: 30_000 });
-      await expect(page.locator("main h1")).toContainText("Providers", { timeout: 30_000 });
-      await expect(page.locator("main a[href*='/providers/']").first()).toBeVisible({ timeout: 30_000 });
+      await expect(page.locator("main h1")).toContainText("Contacts", { timeout: 30_000 });
+      await expect(page.locator("main a[href*='/contacts/']").first()).toBeVisible({ timeout: 30_000 });
+    });
+    await test.step("offline: the list's old address opens it at the new one", async () => {
+      await page.goto(timeline.replace(/\/timeline$/, "/providers?tab=places"));
+      await expect(page.locator("main h1")).toContainText("Contacts", { timeout: 30_000 });
+      await expect(page).toHaveURL(`${providers}?tab=places`);
     });
     // B-788: a page outside /app isn't cached; offline it gets the worker's
     // offline page, with a way back into the app, not the browser's own.

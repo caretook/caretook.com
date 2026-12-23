@@ -6,14 +6,15 @@ import { load } from "~/lib/core/api";
 import { formString } from "~/lib/core/form";
 import { rpc } from "~/lib/core/rpc";
 import { failedSave } from "../api";
+import { contactIn } from "./contactField";
 import { asShownTo, refusedAs } from "./forUser";
 import { emailInviteRoles, inviteRefusal, parseInviteForm } from "./invites";
 
 // How the Members page reads and changes invites. Invites don't sync (they
 // carry addresses), so they come from the API: online, for owners and admins only.
 
-/** What an invite action returns: a sent invite says to whom. */
-export type InviteActionResult = { ok: true; sentTo?: string } | Refusal;
+/** What an invite action returns: a sent invite says to whom, a new one its id. */
+export type InviteActionResult = { ok: true; sentTo?: string; inviteId?: string } | Refusal;
 
 /**
  * The group's waiting and recently declined invites, or none (offline, or not
@@ -62,8 +63,11 @@ export const inviteAction = async (
         myRole,
       );
       if (!parsed.ok) return parsed;
-      const sent = await rpc.invite.createEmail({ groupId, ...parsed.data, attested: true }, named);
-      return { ok: true, sentTo: sent.email ?? parsed.data.email };
+      const sent = await rpc.invite.createEmail(
+        { groupId, ...parsed.data, ...contactIn(form), attested: true },
+        named,
+      );
+      return { ok: true, sentTo: sent.email ?? parsed.data.email, inviteId: sent.id };
     }
     const id = formString(form, "inviteId");
     if (intent === "resendInvite") {

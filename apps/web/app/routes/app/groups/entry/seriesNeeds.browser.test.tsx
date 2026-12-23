@@ -3,7 +3,7 @@ import type { Fixtures } from "../../../../../test/fixtures";
 
 import { customRole } from "@caretook/data/domain";
 import { entryMembers as words } from "@caretook/data/i18n";
-import { seriesRoleId } from "@caretook/data/schema";
+import { seriesContactRoleId, seriesRoleId } from "@caretook/data/schema";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { clearToasts } from "~/components/ui";
@@ -154,6 +154,74 @@ describe("every visit", () => {
     expect(SCOPE()).toBeNull();
     expect(await seriesRoles(device)).toEqual([]);
   });
+});
+
+test("a new rule keeps a later visit whose only person is a saved one, on its own, and removes an untouched one", async () => {
+  const DEE = fx.provider({ name: "Dee Marsh", type: "neighbor" });
+  const UNTOUCHED = visit(12, "2026-11-30");
+  const device = await openDevice({
+    fixtures: [
+      MEMBERS,
+      DIALYSIS,
+      [PAST, STARTED, VISIT, NEXT, UNTOUCHED],
+      DEE,
+      entryMember(NEXT.id, "driver", { contactId: DEE.id }),
+    ],
+  });
+  // No Mondays from here on: both later visits are on one.
+  const res = await applySeriesEdit(device.db, {
+    visitId: VISIT.id,
+    scope: "later",
+    change: { action: "edit", rule: "FREQ=WEEKLY;INTERVAL=1;BYDAY=WE,FR" },
+    now: NOW,
+  });
+  expect(res.ok).toBe(true);
+  const left = await device.query(
+    "SELECT id, series_detached FROM timeline_entry WHERE id IN (?, ?) AND deleted_at IS NULL",
+    [NEXT.id, UNTOUCHED.id],
+  );
+  expect(left).toEqual([{ id: NEXT.id, series_detached: 1 }]);
+});
+
+test.each([
+  ["a saved person", null],
+  ["no deleted one", "2026-11-01 00:00:00.000Z"],
+])("a split carries %s with every visit to the new series", async (_, deletedAt) => {
+  const DEE = fx.provider({ name: "Dee Marsh", type: "neighbor", deletedAt });
+  const device = await openDevice({
+    fixtures: [
+      MEMBERS,
+      DIALYSIS,
+      VISITS,
+      SERIES_NEED,
+      DEE,
+      seriesRole(DIALYSIS.id, "driver", { contactId: DEE.id }),
+    ],
+  });
+  const res = await applySeriesEdit(device.db, {
+    visitId: VISIT.id,
+    scope: "later",
+    change: { action: "edit", rule: "FREQ=WEEKLY;INTERVAL=1;BYDAY=MO,WE,FR,SA" },
+    now: NOW,
+  });
+  if (!res.ok || !res.seriesId) throw new Error(res.ok ? "no new series" : res.error);
+  const next = res.seriesId;
+  const copied = await device.query(
+    "SELECT id, contact_id, from_series_id FROM appointment_series_role WHERE series_id = ? AND contact_id IS NOT NULL",
+    [next],
+  );
+  expect(copied).toEqual(
+    deletedAt
+      ? []
+      : [
+          {
+            id: seriesContactRoleId(next, "driver", DEE.id),
+            contact_id: DEE.id,
+            from_series_id: DIALYSIS.id,
+          },
+        ],
+  );
+  expect(await seriesRoles(device, next)).toHaveLength(deletedAt ? 1 : 2);
 });
 
 test("a split keeps the need and another's standing claim on the new series, queued before its visits, and copies no standing claim of someone no longer in the group", async () => {

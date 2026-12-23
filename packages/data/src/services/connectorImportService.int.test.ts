@@ -241,8 +241,8 @@ describe("connectorImportService.importEach", () => {
     const p = item("p", "Practice P");
     const q = item("q", "Practice Q");
     const orders = [
-      [p, { ...q, after: true }],
-      [q, { ...p, after: true }],
+      [p, { ...q, after: 1 }],
+      [q, { ...p, after: 1 }],
     ];
     const bothHoldOne = gate();
     const oneIsDone = gate();

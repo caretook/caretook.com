@@ -21,7 +21,7 @@ export const entryPage = defineNamespace("entryPage", {
     backTo: {
       timeline: "Back to the timeline",
       planner: "Back to the Planner",
-      provider: "Back to the provider",
+      provider: "Back to the contact",
       todo: "Back to the todo",
     },
   },
@@ -63,7 +63,7 @@ export const entryPage = defineNamespace("entryPage", {
   },
   // An event being added with providers, whose writer can't link them.
   providersLost: {
-    text: "You can’t link providers to events, so this one won’t have any.",
+    text: "You can’t link contacts to events, so this one won’t have any.",
     ok: "OK",
   },
   onlyEventsRepeat: "Only events repeat",
@@ -74,14 +74,14 @@ export const entryPage = defineNamespace("entryPage", {
   },
   // What a mention in the text does here, when it can't.
   mention: {
-    notStored: "Couldn't save this entry, so the provider wasn't linked.",
-    failed: "Couldn't link the provider. Try again.",
+    notStored: "Couldn't save this entry, so the contact wasn't linked.",
+    failed: "Couldn't link the contact. Try again.",
   },
   // The entry on paper.
   print: {
     when: "{{kind}} · {{when}}",
-    place: "Place: {{place}}",
-    placeFrom: "Place: {{place}} (from {{provider}})",
-    with: "With: {{names}}",
+    place: "Going to: {{place}}",
+    placeFrom: "Going to: {{place}} (from {{provider}})",
+    contacts: "{{label}}: {{names}}",
   },
 });

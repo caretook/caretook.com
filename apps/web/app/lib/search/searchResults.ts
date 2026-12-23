@@ -1,9 +1,11 @@
 import type { SearchItemType } from "@caretook/data/schema";
+import type { HomePlace } from "../providers/providerDirectory";
 
 import { tagFromParams } from "@caretook/data/schema";
 import { isSearchItemType, SEARCH_ALL_PARAM, SEARCH_PERIOD_PARAM, SEARCH_QUERY_PARAM } from "./urls";
+import { searchFinds } from "./tagMatch";
 import { isRowId } from "../timeline/timelineFilters";
-import { SEARCH_MAX_LENGTH } from "@caretook/data/domain";
+import { parseSearch, SEARCH_MAX_LENGTH } from "@caretook/data/domain";
 import { ENGLISH, findText, labelWords, listWords, type Words } from "@caretook/data/i18n";
 import { searchCount } from "@caretook/data/labels/search";
 
@@ -74,10 +76,11 @@ export const parseSearchPage = (search: string): SearchPageQuery => {
 
 /**
  * How many of each type to ask the index for: a few, or (for the section
- * shown in full) many; every todo, as several can be one tree (`treeHits`).
+ * shown in full) many; every todo, as several can be one tree (`treeHits`),
+ * and every provider, as some are a member's (`withoutLinked`).
  */
 export const sectionLimits = (all: SearchItemType | null): Record<SearchItemType, number> => ({
-  provider: all === "provider" ? FULL_SECTION_SIZE : SECTION_SIZE,
+  provider: Number.POSITIVE_INFINITY,
   medication: all === "medication" ? FULL_SECTION_SIZE : SECTION_SIZE,
   todo: Number.POSITIVE_INFINITY,
   entry: all === "entry" ? FULL_SECTION_SIZE : SECTION_SIZE,
@@ -126,6 +129,22 @@ export const treeHits = (
   return { hits: trees, total: trees.length, matched };
 };
 
+/**
+ * Provider matches without those linked to a member (`linked`, by id), whom
+ * the page shows as that member; `matched` is which of those there were.
+ */
+export const withoutLinked = (
+  { hits }: HitSection,
+  linked: ReadonlySet<string>,
+): HitSection & { matched: string[] } => {
+  const rest = hits.filter((hit) => !linked.has(hit.id));
+  return {
+    hits: rest,
+    total: rest.length,
+    matched: hits.filter((hit) => linked.has(hit.id)).map((hit) => hit.id),
+  };
+};
+
 export type ResultSection = {
   type: SearchItemType;
   /** The results shown, best first. */
@@ -163,7 +182,27 @@ export const searchSections = (
     ];
   });
 
-/** "3 providers", "1 entry". */
+/**
+ * Whether a search finds the care recipient's home, by its name or address,
+ * read as the index reads it (phrases, exclusions). "Edies" finds "Edie's".
+ */
+export const searchFindsHome = ({ name, address }: HomePlace, q: string) =>
+  searchFinds([name, name.replace(/['\u2019]/g, ""), address], parseSearch(q));
+
+/**
+ * The sections with `count` more among the providers, whose rows the page
+ * draws at their head: the group's members, the care recipient's home. They
+ * aren't in the index, so they may be the only matches there.
+ */
+export const withFound = (sections: ResultSection[], count: number): ResultSection[] => {
+  if (count === 0) return sections;
+  const [first, ...rest] = sections;
+  return first?.type === "provider"
+    ? [{ ...first, total: first.total + count }, ...rest]
+    : [{ type: "provider", hits: [], total: count, hidden: 0, full: false }, ...sections];
+};
+
+/** "3 contacts", "1 entry". */
 export const countText = (type: SearchItemType, n: number, words: Words = ENGLISH) =>
   labelWords({ searchCount }, { value: type, count: n }, words);
 

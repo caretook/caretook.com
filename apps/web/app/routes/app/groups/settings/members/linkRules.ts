@@ -29,6 +29,9 @@ export type LinkRow = {
   maxUses: number | null;
   useCount: number;
   sentBy: { userId: string; name: string | null } | null;
+  /** The saved person it was made for, and their name (`withContactNames`). */
+  contactId?: string | null;
+  contactName?: string | null;
 };
 
 /** A waiting request as `joinRequest.list` returns it. */

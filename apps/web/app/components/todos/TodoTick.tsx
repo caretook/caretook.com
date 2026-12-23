@@ -7,7 +7,7 @@ import { TickBox } from "./TickBox";
 
 /**
  * A parent's subtask progress (`subtaskProgress`, `progressByParent`): live subtasks, how many
- * are done, and its open descendants' assignees, every level (null: unassigned or a name).
+ * are done, and the members who have its open descendants, every level (null: no member has it).
  */
 export type TodoTickProgress = { done: number; total: number; openAssignees: readonly (string | null)[] };
 
@@ -23,7 +23,11 @@ export const waitsOnSubtasks = (done: boolean, progress: TodoTickProgress | unde
   !!progress &&
   (progress.done < progress.total || progress.openAssignees.length > 0) &&
   !progress.openAssignees.every((assigneeId) =>
-    canCompleteTodo({ role: who.role, userId: who.userId, todo: { assigneeId } }),
+    canCompleteTodo({
+      role: who.role,
+      userId: who.userId,
+      todo: { assigneeId, assigneeName: null, contactId: null, contact: null },
+    }),
   );
 
 /**

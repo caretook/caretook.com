@@ -8,6 +8,7 @@ import { choicesCondition, NO_CHOICES, whenRange } from "./timelineFilterQuery.s
 const GROUP = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c0001";
 const ANA = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c00a1";
 const BEN = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c00b2";
+const DEE = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c00d4";
 const TAG_A = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c0ta1";
 const TAG_B = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c0tb2";
 const one = (sql: string) => sql.replace(/\s+/g, " ").trim();
@@ -149,7 +150,9 @@ describe("on a device database", () => {
   const db = new DatabaseSync(":memory:");
   db.exec(`CREATE TABLE timeline_entry (id TEXT, group_id TEXT, kind TEXT, created_by TEXT, deleted_at TEXT,
              occurred_at TEXT, ends_at TEXT, all_day INTEGER, details TEXT, symptom_type_id TEXT);
-           CREATE TABLE timeline_entry_member (id TEXT, group_id TEXT, entry_id TEXT, role TEXT, user_id TEXT, name TEXT);
+           CREATE TABLE timeline_entry_member (id TEXT, group_id TEXT, entry_id TEXT, role TEXT, user_id TEXT, name TEXT, contact_id TEXT);
+           CREATE TABLE provider (id TEXT, group_id TEXT, member_user_id TEXT, deleted_at TEXT);
+           CREATE TABLE care_group_member (group_id TEXT, user_id TEXT);
            CREATE TABLE record_tag (entry_id TEXT, tag_id TEXT, group_id TEXT);`);
   const entry = (
     id: string,
@@ -161,9 +164,13 @@ describe("on a device database", () => {
     db
       .prepare("INSERT INTO timeline_entry VALUES (?, ?, ?, ?, NULL, ?, ?, 0, ?, NULL)")
       .run(id, GROUP, kind, by, at, endsAt, details ? JSON.stringify(details) : null);
-  const role = (entryId: string, name: string, person: { userId: string } | { name: string }) =>
+  const role = (
+    entryId: string,
+    name: string,
+    person: { userId: string } | { contactId: string } | { name: string },
+  ) =>
     db
-      .prepare("INSERT INTO timeline_entry_member VALUES (?, ?, ?, ?, ?, ?)")
+      .prepare("INSERT INTO timeline_entry_member VALUES (?, ?, ?, ?, ?, ?, ?)")
       .run(
         `${entryId}-${name}`,
         GROUP,
@@ -171,6 +178,7 @@ describe("on a device database", () => {
         name,
         "userId" in person ? person.userId : null,
         "name" in person ? person.name : null,
+        "contactId" in person ? person.contactId : null,
       );
   const dose = (status: string) => ({ medicationId: "m1", status });
 
@@ -188,6 +196,7 @@ describe("on a device database", () => {
   role("nutrition-with-ben", "assisted", { userId: BEN });
   entry("event-rosa", "event", BEN, "2026-11-11T14:00:00.000000Z");
   role("event-rosa", "going", { name: "  AUNT rosa" });
+  role("event-rosa", "driver", { contactId: DEE });
   entry("note-ben", "note", BEN, "2026-11-12T08:00:00.000000Z");
   // Stray rows in a role that doesn't fit: a Measured on a dose, a Gave on a vital.
   entry("given-measured-ben", "dose", ANA, "2026-11-12T09:00:00.000000Z", { details: dose("given") });
@@ -232,18 +241,30 @@ describe("on a device database", () => {
   it("Involved by a member: a role that fits, a vital or given dose they logged with nobody in Gave or Measured, or nutrition with nobody on it", () => {
     // A stray Measured on a dose or Gave on a vital leaves it the logger's.
     // The skipped dose shows no Gave, so its logger isn't on it; a refused dose's old Gave row shows no one.
-    expect(listed({ involved: [{ userId: ANA }] })).toEqual([
+    expect(listed({ involved: [{ personId: ANA }] })).toEqual([
       "given-measured-ben",
       "given-nobody",
       "nutrition-nobody",
       "vital-gave-ben",
       "vital-with-ben",
     ]);
-    expect(listed({ involved: [{ userId: BEN }] })).toEqual([
+    expect(listed({ involved: [{ personId: BEN }] })).toEqual([
       "given-gave-ben",
       "nutrition-with-ben",
       "vital-with-ben",
     ]);
+  });
+
+  it("Involved by a saved person: the entries they're in a role on", () => {
+    expect(listed({ involved: [{ personId: DEE }] })).toEqual(["event-rosa"]);
+  });
+
+  it("Involved by a member: what the saved person linked to them is in too", () => {
+    db.prepare("INSERT INTO provider VALUES (?, ?, ?, NULL)").run(DEE, GROUP, BEN);
+    expect(listed({ involved: [{ personId: BEN }] })).not.toContain("event-rosa");
+    db.prepare("INSERT INTO care_group_member VALUES (?, ?)").run(GROUP, BEN);
+    expect(listed({ involved: [{ personId: BEN }] })).toContain("event-rosa");
+    db.exec("DELETE FROM provider");
   });
 
   it("Involved by a typed name folds case and spaces, and a blank one is no choice", () => {
@@ -265,7 +286,7 @@ describe("on a device database", () => {
     // the event past the horizon, nor the note logged after NOW.
     expect(counted(null)).toBe(14);
     expect(counted({ ...NO_CHOICES, kinds: ["event"] })).toBe(4);
-    expect(counted({ ...NO_CHOICES, involved: [{ userId: BEN }] })).toBe(3);
+    expect(counted({ ...NO_CHOICES, involved: [{ personId: BEN }] })).toBe(3);
   });
 
   it("a preset counts the last 7 days up to the count's moment, not what is upcoming", () => {

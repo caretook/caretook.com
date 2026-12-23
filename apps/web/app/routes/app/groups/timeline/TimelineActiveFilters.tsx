@@ -17,7 +17,7 @@ import { useMemberLookOf } from "~/lib/care-groups/useMemberLooks";
 import { useWords } from "~/lib/i18n/useWords";
 import { useLiveQuery } from "~/lib/sync";
 import { KIND_META } from "~/lib/timeline/entryDisplay";
-import { useGroupTypedNames } from "~/lib/timeline/entryMembers.sync";
+import { useGroupEntryContacts, useGroupTypedNames } from "~/lib/timeline/entryMembers.sync";
 import {
   INVOLVED_SECTION,
   KIND_SECTION,
@@ -71,7 +71,7 @@ const withLooks = (
 /**
  * The timeline's filters on, as the shared `ActiveFilters` shows them: the
  * sheet's sections (`timelineFilterSections`) with the chosen people named
- * by `personOf` (the timeline's members) and the group's typed names, the
+ * by `personOf` (the timeline's members) the saved people on its entries and its typed names, the
  * count of what the timeline lists, and the search's chip after the rest.
  * Mounted only while something is on, so its queries run only then.
  */
@@ -84,7 +84,7 @@ export function TimelineActiveFilters({
   search,
   onEmptied,
 }: {
-  data: Omit<TimelineSectionData, "members" | "names">;
+  data: Omit<TimelineSectionData, "members" | "contacts" | "names">;
   choices: FilterState;
   countQuery: (state: FilterState) => LocalQuery;
   personOf: (userId: string) => { name: string; image: string | null };
@@ -96,15 +96,16 @@ export function TimelineActiveFilters({
   const { id: groupId } = useGroup();
   const words = useWords();
   const names = useGroupTypedNames(groupId);
+  const contacts = useGroupEntryContacts(groupId);
   const lookOf = useMemberLookOf();
   const count = countQuery(choices);
   const [counted] = useLiveQuery<Computed<{ count: number }>>(count.sql, count.params, NO_COUNT);
   const people = [
     ...new Set([...(choices.chosen[LOGGED_BY_SECTION] ?? []), ...(choices.chosen[INVOLVED_SECTION] ?? [])]),
-  ].filter((id) => !id.startsWith("name:"));
+  ].filter((id) => !id.startsWith("name:") && !contacts.some((contact) => contact.id === id));
   const members = people.map((userId) => ({ userId, ...personOf(userId) }));
   const sections = withLooks(
-    timelineFilterSections({ ...data, members, names }, choices, null, words),
+    timelineFilterSections({ ...data, members, contacts, names }, choices, null, words),
     lookOf,
   );
   return (

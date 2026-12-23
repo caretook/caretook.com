@@ -42,11 +42,11 @@ Rules, tests: [components](components.md).
 - `IconSelect`: when tiles make a form scroll.
 - `Card`: titled, a `section`.
 - `List`: a `ul` box with dividers (`LIST_BOX`: for own rows). `ListRow` (`to?`, `trailing?`): with `to` one stretched link, `trailing` controls above it; for `href` or `state`, hand-write it.
-- `DetailHeader`: `icon`, `tone` (`primary`, `neutral`, `muted`) or `media`; `title` the `h1` (`titleProps`; wraps beside the actions); `badges` (`STATUS_TONE`), `details` (`detailsProps`), `editors`, `actions`: each a `data-region`, empty: nothing.
+- `DetailHeader`: `icon`, `tone` (`primary`, `neutral`, `muted`) or `media`; `title` the `h1` (`titleProps`; a long word puts actions under it); `badges` (`STATUS_TONE`), `details` (`detailsProps`), `editors`, `actions`: each a `data-region`, empty: nothing.
 - `ChipGroup`: links a `nav` (`aria-current`), buttons a `ul` (`aria-pressed`; `wrap`).
 - `ComboBox`: the caller filters; `onCreate?` last; `opensOn` `focus` (default) or `typing`; `control`: in a `Field`.
 - `TabNav`: a `nav` of links; a tab claims its path and below (`match` replaces, `current` overrides), the first `aria-current="page"`; `count` a badge; 44px; a sliding underline (`label` unique per screen).
-- `FormTabs`: hidden panels stay mounted, Save outside; a tab shows filled or errored (`error`, an invalid field on it); `revealField(form, field?)` shows a field's tab (a fold opens on `REVEAL`) and focuses it (or the first `aria-invalid`).
+- `FormTabs`: hidden panels stay mounted, Save outside; a tab shows filled or errored (`error`, a bad field); `revealField(form, field?)` shows a field's tab (a fold opens on `REVEAL`) and focuses it (or the first `aria-invalid`).
 - `Message` (`tone`): `error` `role="alert"`, else `status`; stays mounted empty.
 - `Notice`: a soft alert (not daisyUI's), its icon and role (`role` overrides; `"none"` in a live region); `action`: `to` or `onAction`. `ref`: `useLostFocus(gone)`.
 - `EmptyState`: an outlined action (`name`: in full; `state`); `icon`, `accent`.

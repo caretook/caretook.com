@@ -11,6 +11,8 @@ const link = (id: string, role: string, who: { userId?: string; name?: string })
   role,
   userId: null,
   name: null,
+  contactId: null,
+  contact: null,
   ...who,
 });
 const rowsOf = (links: EntryMemberLink[]) =>

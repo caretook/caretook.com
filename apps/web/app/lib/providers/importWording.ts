@@ -19,23 +19,23 @@ export const importButtonLabel = (count: number, words: Words = ENGLISH) =>
   words.of(importText)("button", { number: count });
 
 /**
- * The status after an import: how many were added (and practices copied
- * along with clinicians), and how many were skipped as already here.
+ * The status after an import: how many were added (and places copied
+ * along with their people), and how many were skipped as already here.
  */
 export const importSummary = (results: readonly ImportResult[], words: Words = ENGLISH) => {
   const t = words.of(importText);
   const added = results.filter((r) => r.status === "added");
   const skipped = results.length - added.length;
   const addedIds = new Set(added.map((r) => r.id));
-  const practices = new Set(
-    added
-      .filter((r) => r.practice === "copied" && r.practiceId && !addedIds.has(r.practiceId))
-      .map((r) => r.practiceId),
+  const places = new Set(
+    added.flatMap((r) =>
+      r.places.filter((p) => p.status === "copied" && !addedIds.has(p.id)).map((p) => p.id),
+    ),
   ).size;
   if (added.length === 0) return skipped ? t("nothingSkipped", { count: skipped }) : t("nothing");
   const items: string[] = [t("providers", { count: added.length })];
-  if (practices) items.push(t("practices", { count: practices }));
-  const addedText = t("imported", { count: added.length + practices, items: listWords(items, words) });
+  if (places) items.push(t("places", { count: places }));
+  const addedText = t("imported", { count: added.length + places, items: listWords(items, words) });
   // Two whole sentences, one after the other.
   return skipped ? `${addedText} ${t("skipped", { count: skipped })}` : addedText;
 };

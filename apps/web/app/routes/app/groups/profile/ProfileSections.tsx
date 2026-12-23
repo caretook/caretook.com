@@ -10,6 +10,7 @@ import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { useHomeAddress } from "~/lib/profiles/homeAddress.sync";
+import { PROFILE_ANCHORS } from "~/lib/profiles/urls";
 import { memberContactLines } from "~/lib/profiles/memberContact";
 import { basicLines, routineLines } from "~/lib/profiles/recipientDisplay";
 import { timeZoneLabel } from "../settings/groupSettings";
@@ -50,9 +51,8 @@ export function BasicsSection({ profile }: { profile: RecipientProfile }) {
 
 /**
  * Where the recipient lives: City, State and the time zone, each only when
- * set; writers edit them in the sheet. Once a street or ZIP is saved, writers
- * see the whole address as one map link in place of City and State. The role
- * is live, so a member demoted to viewer loses it before the row leaves their device.
+ * set; writers edit them in the sheet. Once a street or ZIP is saved, every
+ * member sees the whole address as one map link in place of City and State.
  */
 export function LocationSection({ addressRows }: { addressRows: HomeAddressRow[] }) {
   const t = useText(profilePages);
@@ -60,7 +60,7 @@ export function LocationSection({ addressRows }: { addressRows: HomeAddressRow[]
   const { id: groupId, role, recipient } = useGroup();
   const { street, zip, text } = useHomeAddress(groupId, addressRows);
   const address =
-    canReadRecipient(role, "details") && (street || zip)
+    canReadRecipient(role, "homeAddress") && (street || zip)
       ? memberContactLines(recipient?.displayName ?? "", { phones: null, email: null, address: text }, words)
       : [];
   const place = [
@@ -78,6 +78,7 @@ export function LocationSection({ addressRows }: { addressRows: HomeAddressRow[]
   return (
     <Section
       id="location"
+      anchor={PROFILE_ANCHORS.location}
       title={t("sections.location")}
       actions={
         canEditRecipient(role, "identity") && (

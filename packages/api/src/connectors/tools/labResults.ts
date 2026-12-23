@@ -23,7 +23,7 @@ import {
 export const addLabResults = defineTool({
   name: "add_lab_results",
   title: "Add lab results",
-  description: `Add lab results that have come back, as values (results), as text or both, with an optional title and providers. They can't be in the future. ${LAB_RESULTS_TEXT}`,
+  description: `Add lab results that have come back, as values (results), as text or both, with an optional title and contacts. They can't be in the future. ${LAB_RESULTS_TEXT}`,
   scope: "readWrite",
   input: z.object({
     ...shapeOf(addLabResultsActionZSchema),
@@ -35,7 +35,7 @@ export const addLabResults = defineTool({
     allDay: addLabResultsActionZSchema.shape.allDay.describe(
       "True when only the day is known: dated at the start of that day in the recipient's time zone.",
     ),
-    providerIds: addLabResultsActionZSchema.shape.providerIds.describe("Ids from the provider directory."),
+    providerIds: addLabResultsActionZSchema.shape.providerIds.describe("Ids from list_providers."),
     eventIds: eventIdsInput,
   }),
   annotations: WRITE_ANNOTATIONS,

@@ -9,7 +9,7 @@ import { renderWithDevice } from "../../../../../test/device";
 import { entryUrl, NOW, PLANNER_ROUTES, TRAN } from "../planner/plannerWorld";
 import { ADD_LINK as ADD, openProviders } from "./entrySectionsWorld";
 
-// A picker open on a draft (Manage providers' search, the time chip's) as a role
+// A picker open on a draft (Manage contacts' search, the time chip's) as a role
 // change takes it off the page: the role back, its button or chip is there, closed,
 // with what was picked. The repeat sheet's is entryRepeatLost.browser.test.tsx. The
 // clock is the Planner tests'.
@@ -48,7 +48,7 @@ describe("the People sheet, open as the role changes", () => {
   for (const role of ["easy_helper", "viewer"] as const)
     test(`made ${role} and back: the sheet is closed, its provider kept, focus not taken`, async () => {
       const device = await open(`${NEW_EVENT}&provider=${TRAN.id}`);
-      await waitUntil(() => chips().length === 1, "the draft's provider");
+      await waitUntil(() => chips().length === 1, "the draft's contact");
       await openPicker();
       await userEvent.keyboard("sand");
 

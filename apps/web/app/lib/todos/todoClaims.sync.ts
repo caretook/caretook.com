@@ -2,8 +2,9 @@ import type { ActionResult, CreateResult, Refusal } from "../core/api";
 import type { SyncDb } from "../sync/index";
 
 import {
-  assigneeOf,
+  holderIdOf,
   isOwnTodoClaim,
+  isUnassigned,
   TODO_CLAIM_METADATA,
   TODO_RELEASE_METADATA,
 } from "@caretook/data/domain";
@@ -26,7 +27,7 @@ const notClaimed = refuse("You can only take yourself off a todo you took yourse
 /**
  * Take an open todo nobody has. What decides is read in the write, so two
  * quick taps make one claim. Already this member's (a claim, or a writer's
- * assignment): nothing changes.
+ * assignment, or a saved person's linked to them): nothing changes.
  */
 export const claimTodo = (db: SyncDb, id: string): Promise<CreateResult> =>
   db.drizzle.transaction(async (tx): Promise<CreateResult> => {
@@ -37,8 +38,8 @@ export const claimTodo = (db: SyncDb, id: string): Promise<CreateResult> =>
       .from(careGroupMembers)
       .where(and(eq(careGroupMembers.groupId, todo.groupId), eq(careGroupMembers.userId, db.userId)));
     if (!member) return forbidden as Refusal;
-    if (todo.assigneeId === db.userId) return { ok: true, id };
-    if (assigneeOf(todo).type !== "none") return taken;
+    if (holderIdOf(todo) === db.userId) return { ok: true, id };
+    if (!isUnassigned(todo)) return taken;
     if (todo.doneAt) return claimDone;
     await updateTodoRow(
       tx,
@@ -46,6 +47,7 @@ export const claimTodo = (db: SyncDb, id: string): Promise<CreateResult> =>
       {
         assigneeId: db.userId,
         assigneeName: null,
+        contactId: null,
         claimed: 1,
         updatedAt: nowTimestamp(),
         updatedBy: db.userId,

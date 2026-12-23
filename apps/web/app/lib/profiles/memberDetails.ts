@@ -1,18 +1,43 @@
 import type { ContactPhone, MemberDetailsInput } from "@caretook/data/schema";
 import type { SharedContact } from "@caretook/data/domain";
 
-import { groupDetails } from "@caretook/data/domain";
+import { groupDetails, heldDetails, savedDetails } from "@caretook/data/domain";
 import { phonesFromForm } from "../core/contactForm";
 import { formString } from "../core/form";
 import { parseJson } from "../core/json";
 import { parsePhones } from "./phones";
 
 // A member's details for one group as the Members page's sheet edits them:
-// how they're related to the recipient, and the group's own phones, email and
-// address for them. Pure, so web:unit tests it.
+// how they're related to the recipient, and the phones, email and address the
+// group holds for them. Pure, so web:unit tests it.
 
-/** A membership's own columns, as the device has them (`contact_phones` is JSON text). */
+/** A saved contact linked to a member, as `linkedContactsColumn` reads it. */
+export type LinkedContact = SharedContact & {
+  id: string;
+  name: string;
+  type: string;
+  specialty: string | null;
+  emergencyRank: number | null;
+};
+
+/** The saved contacts linked to a member, in the order they were saved (`linkedContactsColumn`'s JSON). */
+export const linkedContacts = (json: string | null | undefined): LinkedContact[] => {
+  const list = parseJson(json ?? null);
+  if (!Array.isArray(list)) return [];
+  return (
+    list as (Omit<LinkedContact, "phones" | "name" | "type"> &
+      Record<"phones" | "name" | "type", string | null>)[]
+  ).map(({ phones, name, type, ...contact }) => ({
+    ...contact,
+    name: name ?? "",
+    type: type ?? "",
+    phones: parsePhones(phones),
+  }));
+};
+
+/** A membership's own columns, as the device has them (`contact_phones` is JSON text), and the contacts linked to the member. */
 export type MemberDetailsColumns = {
+  contacts: string;
   relationship: string | null;
   contact_phones: string | null;
   contact_email: string | null;
@@ -21,14 +46,17 @@ export type MemberDetailsColumns = {
 
 export type MemberDetails = SharedContact & { relationship: string | null };
 
-/** A member's relationship and the group's own contact details for them. */
+/** A member's relationship and the contact details the group holds for them: its own, else what it had saved. */
 export const memberDetails = (row: MemberDetailsColumns): MemberDetails => ({
   relationship: row.relationship?.trim() || null,
-  ...groupDetails({
-    contactPhones: parsePhones(row.contact_phones),
-    contactEmail: row.contact_email,
-    contactAddress: row.contact_address,
-  }),
+  ...heldDetails(
+    groupDetails({
+      contactPhones: parsePhones(row.contact_phones),
+      contactEmail: row.contact_email,
+      contactAddress: row.contact_address,
+    }),
+    savedDetails(linkedContacts(row.contacts)),
+  ),
 });
 
 /** The sheet's field names (besides the phones); `before` holds the details it opened with, as JSON. */

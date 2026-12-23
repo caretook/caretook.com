@@ -1,54 +1,27 @@
+import type { AssignPick } from "~/lib/care-groups/assignOptions";
 import type { useEntryPeople } from "~/components/members/people/useEntryPeople";
-import type { Someone } from "./peopleList";
 
-import { entryMembers as entryMembersText, groupPages } from "@caretook/data/i18n";
-import { ENTRY_MEMBER_LIMITS } from "@caretook/data/schema";
-import { useMemo, useState } from "react";
-import { ComboBox } from "~/components/ui/combobox";
-import { assigneeOptions, canAssignName, UNASSIGNED_OPTION } from "~/lib/care-groups/memberOptions";
+import { entryMembers as entryMembersText } from "@caretook/data/i18n";
+import { useMemo } from "react";
+import { AssignBox } from "~/components/members/people/AssignBox";
 import { useText } from "~/lib/i18n/useText";
 
 /**
- * The search for the caretakers on an entry: the group's members, then what was
- * typed, as a person not in the group. A pick is the caller's (`onPerson`).
+ * The search for the people on an entry: the shared assign box, with those
+ * already on it too (picking one opens what they do). A pick is the caller's
+ * (`onPerson`); a typed name as a new person is saved with their first role.
  */
 export function PeopleSearch({
-  people: { members, meId, nameOfMember },
+  people: { members },
   onPerson,
 }: {
-  people: Pick<ReturnType<typeof useEntryPeople>, "members" | "meId" | "nameOfMember">;
-  onPerson: (who: Someone) => void;
+  people: Pick<ReturnType<typeof useEntryPeople>, "members">;
+  onPerson: (who: AssignPick) => void;
 }) {
   const t = useText(entryMembersText);
-  const names = useText(groupPages);
-  const [text, setText] = useState("");
-  const typed = text.trim();
-
-  const assignable = useMemo(() => members.map((m) => ({ userId: m.user_id, name: m.name })), [members]);
-  const options = assigneeOptions(assignable, text, meId, names)
-    .filter(({ id }) => id !== UNASSIGNED_OPTION)
-    .map(({ id }) => ({ id, label: nameOfMember(id) }));
-  const canType = canAssignName(assignable, text) && typed.length <= ENTRY_MEMBER_LIMITS.name;
-
-  return (
-    <ComboBox
-      label={t("sheet.search.label")}
-      placeholder={t("sheet.search.label")}
-      options={options}
-      inputValue={text}
-      onInputChange={setText}
-      onSelect={(userId) => {
-        setText("");
-        onPerson({ userId });
-      }}
-      {...(canType && {
-        onCreate: (name: string) => {
-          setText("");
-          onPerson({ name });
-        },
-        createLabel: (name: string) => t("add.typed", { name }),
-      })}
-      emptyText={t("sheet.search.noMatch")}
-    />
+  const choices = useMemo(
+    () => members.map((m) => ({ userId: m.user_id, name: m.name, role: m.role, image: m.image })),
+    [members],
   );
+  return <AssignBox label={t("sheet.search.label")} members={choices} onPick={onPerson} />;
 }

@@ -10,13 +10,12 @@ import { common, timelineForms } from "@caretook/data/i18n";
 import { isDoseDetails, MEDICATION_LIMITS } from "@caretook/data/schema";
 import { MedicationNameLine, type NamedMedication } from "~/components/medications";
 import { HeldTags } from "~/components/tags";
-import { ChoiceGroup, Field, FormFooter, Message, Notice, unfinishedDay } from "~/components/ui";
+import { ChoiceGroup, Field, FormFooter, Message, MoreFields, Notice, unfinishedDay } from "~/components/ui";
 import { DateTimeField } from "~/components/ui/date";
 import { formString } from "~/lib/core/form";
 import { onDemo } from "~/lib/marketing/noindex";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
-import { DoseMore } from "./DoseMore";
 import { asNeededPassOf, doseStatusOptions, NEW_MEDICATION_OPTION, parseDoseOption } from "./doseFormData";
 import { doseChoiceOptions } from "./doseOptionIcon";
 import { parseOccurredAt } from "./entryFormData";
@@ -265,9 +264,14 @@ export function DoseForm(props: Props) {
       />
 
       {easy ? (
-        <DoseMore startOpen={!!(draft || props.initialAt)} refusal={refusedDetails ? result : undefined}>
+        <MoreFields
+          size="lg"
+          label={t("dose.more")}
+          startOpen={!!(draft || props.initialAt)}
+          refusal={refusedDetails ? result : undefined}
+        >
           {details}
-        </DoseMore>
+        </MoreFields>
       ) : (
         details
       )}

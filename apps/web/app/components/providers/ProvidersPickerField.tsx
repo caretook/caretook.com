@@ -14,11 +14,11 @@ type Chosen = { kind: "existing"; id: string } | { kind: "new"; name: string };
 const keyOf = (c: Chosen) => (c.kind === "existing" ? c.id : `new:${c.name}`);
 
 /**
- * Any number of providers for a form (who manages a condition): each a chip
+ * Any number of providers for a form (who manages a condition, where someone works): each a chip
  * with × once chosen, picked from a combo box over the group's providers
  * that `fits` (not those already chosen), which can also add the typed name:
  * "Add "<typed>" as a new <noun>". New ones are only names until the form is
- * saved. A deleted one already chosen shows "Removed provider", greyed,
+ * saved. A deleted one already chosen shows "Removed contact", greyed,
  * until it's taken off. Posts one `name` per chosen id and one `newName` per new name.
  */
 export function ProvidersPickerField({
@@ -42,11 +42,11 @@ export function ProvidersPickerField({
   newName: string;
   /** "Managed by". */
   legend: string;
-  /** The chips' list name: "Providers who manage it". */
+  /** The chips' list name: "Contacts who manage it". */
   chipsLabel: string;
-  /** "Add a provider who manages it". */
+  /** "Add a contact who manages it". */
   comboLabel: string;
-  /** Who it picks: "Add "<typed>" as a new provider". */
+  /** Who it picks: "Add "<typed>" as a new contact". */
   noun: ProviderNoun;
   placeholder: string;
   emptyText: string;

@@ -43,7 +43,7 @@ describe("labs", () => {
     const sections = contactsSheet(
       {
         members: [],
-        outsideContacts: [],
+        contacts: [],
         providers: [provider("lab", "lab"), provider("old", "lab", "past"), provider("prac", "practice")],
       },
       ENGLISH,
@@ -60,9 +60,9 @@ describe("labs", () => {
       const draft = readNewItem(line, [])?.draft;
       return draft?.kind === "provider" ? draft.type : null;
     };
-    expect(typeOf("add provider Example Lab 555-0100")).toBe("lab");
-    expect(typeOf("add provider Example Medical Lab")).toBe("lab");
-    expect(typeOf("add provider Example Clinic")).toBe("practice");
-    expect(typeOf("add provider Example Pharmacy")).toBe("pharmacy");
+    expect(typeOf("add contact Example Lab 555-0100")).toBe("lab");
+    expect(typeOf("add contact Example Medical Lab")).toBe("lab");
+    expect(typeOf("add contact Example Clinic")).toBe("practice");
+    expect(typeOf("add contact Example Pharmacy")).toBe("pharmacy");
   });
 });

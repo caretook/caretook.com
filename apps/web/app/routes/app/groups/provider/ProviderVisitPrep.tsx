@@ -26,21 +26,25 @@ const TICK_MS = 60_000;
  * event linked to them), then that appointment's page. "Next: …" beside it
  * opens that page itself. With none coming up,
  * it offers to add one, with the day picked first and the provider linked.
- * Either page's Back returns here (B-936).
+ * Either page's Back returns here (B-936). `onlyNext`: nothing while none is
+ * coming up (a member's page).
  */
 export function ProviderVisitPrep({
   groupId,
-  providerId,
+  providerIds,
   providerName,
+  onlyNext = false,
 }: {
   groupId: string;
-  providerId: string;
+  /** The provider's, or a member's contacts'; a new event links the first. */
+  providerIds: readonly string[];
   providerName: string;
+  onlyNext?: boolean;
 }) {
   const t = useText(providers);
   const language = useLanguage();
   const navigate = useNavigate();
-  const query = providerEventsQuery([providerId]);
+  const query = providerEventsQuery(providerIds);
   const rows = useLiveQuery<ProviderEventRow>(query.sql, query.params, NO_ROWS);
   const now = useNow(TICK_MS);
   const next = useMemo(() => nextUp(toVisitEvents(rows), new Date(now)).next, [rows, now]);
@@ -48,6 +52,7 @@ export function ProviderVisitPrep({
   const prep = useVisitPrep(groupId, true, { openAfter: true, openState: opener });
   const [offer, setOffer] = useState(false);
 
+  if (onlyNext && !next) return null;
   return (
     <Section title={t("visits.title")} id="visits">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1" data-provider-visit-prep="">
@@ -83,7 +88,7 @@ export function ProviderVisitPrep({
           onClose={() => setOffer(false)}
           onConfirm={() => {
             setOffer(false);
-            void navigate(appUrls.newAppointmentWith(groupId, providerId), { state: opener });
+            void navigate(appUrls.newAppointmentWith(groupId, providerIds[0] ?? ""), { state: opener });
           }}
         />
       </div>

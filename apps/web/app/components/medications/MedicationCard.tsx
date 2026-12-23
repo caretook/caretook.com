@@ -81,8 +81,6 @@ export function MedicationCard({
   const t = useText(medications);
   const linkState = useMedicationLinkState();
   const muted = stopped || removed;
-  /** Whether the type's sub-pill shows: it overhangs the icon, so the text gets more room. */
-  const pill = !!shownType && !removed;
   const opens = !removed && open !== null;
   const name = title ?? keepUnits(medicationTitle(medication));
   const nameClass = `${opens ? STRETCHED : "min-w-0 font-medium wrap-break-word"} ${removed ? "text-faint" : muted ? "text-muted" : ""}`;
@@ -92,7 +90,8 @@ export function MedicationCard({
       data-removed={removed ? "" : undefined}
       {...data}
     >
-      <span className={`mt-0.5 shrink-0 ${pill ? "mr-2" : ""}`}>
+      {/* Room for the type's sub-pill, which overhangs the icon: kept without one, so a list's names line up. */}
+      <span className="mt-0.5 mr-2 shrink-0">
         <MedicationTypeIcon type={shownType} muted={muted} removed={removed} />
       </span>
       <div className="min-w-0 flex-1">
@@ -153,7 +152,7 @@ export function MedicationCard({
           {trailing}
         </div>
       )}
-      {notes && <div className={`w-full space-y-1 ${pill ? "pl-13" : "pl-11"}`}>{notes}</div>}
+      {notes && <div className="w-full space-y-1 pl-13">{notes}</div>}
     </ListRow>
   );
 }

@@ -492,7 +492,7 @@ describe("nudgeStillApplies", () => {
 
 describe("onSetupPage", () => {
   it("matches the group's setup and welcome pages only", () => {
-    expect(onSetupPage(`/app/groups/${GROUP}/setup/providers`, GROUP)).toBe(true);
+    expect(onSetupPage(`/app/groups/${GROUP}/setup/contacts`, GROUP)).toBe(true);
     expect(onSetupPage(`/app/groups/${GROUP}/setup`, GROUP)).toBe(true);
     expect(onSetupPage(`/app/groups/${GROUP}/welcome`, GROUP)).toBe(true);
     expect(onSetupPage(`/app/groups/${GROUP}/welcome/jot`, GROUP)).toBe(true);
@@ -500,6 +500,6 @@ describe("onSetupPage", () => {
     expect(onSetupPage(`/app/groups/${OTHER}/welcome`, GROUP)).toBe(false);
     expect(onSetupPage(`/app/groups/${GROUP}/timeline`, GROUP)).toBe(false);
     expect(onSetupPage(`/app/groups/${GROUP}/setupx`, GROUP)).toBe(false);
-    expect(onSetupPage(`/app/groups/${OTHER}/setup/providers`, GROUP)).toBe(false);
+    expect(onSetupPage(`/app/groups/${OTHER}/setup/contacts`, GROUP)).toBe(false);
   });
 });

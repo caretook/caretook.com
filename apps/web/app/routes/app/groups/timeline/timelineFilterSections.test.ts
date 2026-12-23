@@ -24,6 +24,7 @@ const data = (symptomTypes: TimelineSectionData["symptomTypes"]): TimelineSectio
   symptomTypes,
   periods: [],
   members: [],
+  contacts: [],
   names: [],
   tags: [],
 });

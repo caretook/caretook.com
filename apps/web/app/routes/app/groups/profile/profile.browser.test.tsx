@@ -208,10 +208,10 @@ describe("the page by role", () => {
     await expect.poll(contacts).toContain(SAM.name);
   });
 
-  test("a viewer, even offline: the basics and note, Print but no Edit, no writers' cards, the caretakers line, and no details row; Print's menu and booklet have neither the emergency sheet nor its content", async () => {
+  test("a viewer, even offline: the basics and note, Print but no Edit, no writers' cards, the emergency contacts, the caretakers line, and no details row; Print's menu and booklet have neither the emergency sheet nor its content", async () => {
     const device = await openProfile({ role: "viewer", connected: false, routes: [BOOKLET_ROUTE] });
     await expect.poll(h1).toBe("Grandma June");
-    expect(sections()).toEqual(["basics", "location", "allergies", "conditions", "note"]);
+    expect(sections()).toEqual(["basics", "location", "allergies", "conditions", "note", "emergency"]);
     expect(basicsLines().codeStatus).toBe("DNR");
     await expect.element(getByCss("main [data-note]")).toHaveTextContent(JUNE.notes);
     expect(document.querySelector("main [data-edit-basics], main [data-edit-sheet]")).toBeNull();
@@ -223,10 +223,9 @@ describe("the page by role", () => {
     expect(picks()).not.toContain("emergency");
     expect(document.querySelector("main [data-booklet-page=emergency]")).toBeNull();
     expect(document.querySelector("main [data-emergency-sheet]")).toBeNull();
-    // Its content: the heading and an outside emergency contact (a viewer's device has no details row).
+    // Its heading; the emergency contacts are on the profile itself, for every role.
     const text = document.querySelector("main")?.textContent ?? "";
     expect(text).not.toContain("Emergency information");
-    expect(text).not.toContain(DETAILS.outsideContacts[0]!.name as string);
   });
 
   const guarded: [GroupRole, string][] = [
@@ -288,7 +287,7 @@ describe("the page by role", () => {
     await device.sync(membership("viewer"));
     await device.unsync([recipientDetails()]);
     await device.settle();
-    expect(sections()).toEqual(["basics", "location", "allergies", "conditions", "note"]);
+    expect(sections()).toEqual(["basics", "location", "allergies", "conditions", "note", "emergency"]);
     await expect.element(getByCss("main [data-viewer-more]")).toBeInTheDocument();
     await expect.element(getByCss("main [data-edit-basics]")).not.toBeInTheDocument();
 

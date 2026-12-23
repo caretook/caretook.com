@@ -10,11 +10,11 @@ import {
 } from "../../../../../test/fixtures";
 import { found } from "../../../../../test/found";
 import { getByCss } from "../../../../../test/locators";
-import { ADDRESS_ID, HOME_ID, openProfile, PROFILE_URL, rowsFor, sections, sheetUrl } from "./profileWorld";
+import { ADDRESS_ID, HOME_ID, openProfile, PROFILE_URL, rowsFor, sheetUrl } from "./profileWorld";
 
 // Where the recipient lives: the profile's Location section, and its sheet,
 // where a US state fills in its time zone and a zone picked by hand stays, and
-// the street and ZIP, which only writers see.
+// the street and ZIP, which every member sees and only writers change.
 // Which zone each state has is in the data package's recipientHome.test.ts.
 
 const { edit, location: words } = profilePages.text;
@@ -137,13 +137,15 @@ describe("the Location sheet", () => {
   });
 });
 
-test("a viewer sees City and State with no street and no edit, even while the address row is still on the device", async () => {
-  // As just after a writer is demoted: the role has synced, the writers' rows haven't left yet.
+test("a viewer sees the whole address as a map link, with no edit", async () => {
   await openProfile({
     role: "viewer",
-    fixtures: [recipientHome({ id: HOME_ID }), recipientHomeAddress({ homeId: HOME_ID })],
+    fixtures: [
+      recipientHome({ id: HOME_ID, city: "Springfield", state: "OR" }),
+      recipientHomeAddress({ homeId: HOME_ID, street: "1428 Elm Street", zip: "97477" }),
+    ],
   });
-  await expect.poll(sections).toContain("location");
-  expect(Object.keys(lines())).toEqual(["city", "state", "timeZone"]);
+  await expect.poll(mapped).toBe("1428 Elm Street, Springfield, OR 97477");
+  expect(Object.keys(lines())).toEqual(["address", "timeZone"]);
   await expect.element(getByCss('main [data-edit-sheet="location"]')).not.toBeInTheDocument();
 });

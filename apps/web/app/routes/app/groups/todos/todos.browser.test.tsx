@@ -589,7 +589,7 @@ describe("the todo sheets", () => {
 
     await userEvent.fill(dialog.getByRole("textbox", { name: "Todo" }), "Renew the bus pass");
     await userEvent.click(dialog.getByRole("combobox", { name: "Assign to" }));
-    await userEvent.click(page.getByRole("option", { name: "Sam Okafor" }));
+    await userEvent.click(page.getByRole("option", { name: /^Sam Okafor/ }));
     await typeDay("dueOn", day(4));
     await userEvent.click(dialog.getByRole("button", { name: "Add todo" }));
 
@@ -606,8 +606,8 @@ describe("the todo sheets", () => {
     await userEvent.fill(second.getByRole("textbox", { name: "Todo" }), "Water the plants");
     await userEvent.click(second.getByRole("combobox", { name: "Assign to" }));
     await userEvent.keyboard("Aunt May");
-    await userEvent.click(page.getByRole("option", { name: 'Assign to "Aunt May" (not in the group)' }));
-    await expect.element(second.getByText("Aunt May (not in the group)")).toBeInTheDocument();
+    await userEvent.click(page.getByRole("option", { name: "Add “Aunt May”" }));
+    await expect.element(second.getByText("Aunt May (not in this group)")).toBeInTheDocument();
     await typeDay("dueOn", day(2));
     await pickTime(
       () => document.querySelector<HTMLInputElement>('[role=dialog] input[name="dueTime"]'),
@@ -616,12 +616,11 @@ describe("the todo sheets", () => {
     await userEvent.click(second.getByRole("button", { name: "Add todo" }));
 
     await expect.poll(() => titles(day(2))).toEqual(["Water the plants"]);
-    const [outside] = await device.query<{
-      assignee_name: string;
-      assignee_id: string | null;
-      due_time: string;
-    }>("SELECT assignee_name, assignee_id, due_time FROM todo WHERE title = 'Water the plants'");
-    expect(outside).toEqual({ assignee_name: "Aunt May", assignee_id: null, due_time: "17:30" });
+    const [outside] = await device.query<{ name: string; type: string; due_time: string }>(
+      `SELECT p.name, p.type, t.due_time FROM todo t JOIN provider p ON p.id = t.contact_id
+       WHERE t.title = 'Water the plants'`,
+    );
+    expect(outside).toEqual({ name: "Aunt May", type: "person", due_time: "17:30" });
   });
 
   test("a half-typed due date is asked about, not saved as none: the date says so, takes focus, and keeps the typed part and the repeat; finishing it saves", async () => {

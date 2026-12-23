@@ -11,6 +11,9 @@ import {
   completionOnly,
   doneOrder,
   isOwnTodoClaim,
+  holderIdOf,
+  isUnassigned,
+  oneAssignee,
   localTime,
   repeatColumnsFor,
   todoOrder,
@@ -32,6 +35,7 @@ const todo = (overrides: Partial<T> = {}): T => ({
   id: "t",
   assigneeId: null,
   assigneeName: null,
+  contactId: null,
   dueOn: null,
   dueTime: null,
   doneAt: null,
@@ -175,14 +179,47 @@ describe("todoOrder and doneOrder", () => {
 });
 
 describe("who", () => {
+  const nobody = { assigneeId: null, assigneeName: null, contactId: null, contact: null };
+  const PERSON = "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f9901";
+  const contacts = { assigneeId: null, assigneeName: null, contactId: PERSON };
+  /** What a saved person has: linked to member `memberId`, or no one's account (now). */
+  const savedAs = (memberId: string | null) => ({ ...contacts, contact: { memberId } });
+
   it("reads the assignee", () => {
-    expect(assigneeOf({ assigneeId: USER, assigneeName: null })).toEqual({ type: "member", userId: USER });
-    expect(assigneeOf({ assigneeId: null, assigneeName: "Aunt May" })).toEqual({
-      type: "name",
-      name: "Aunt May",
-    });
-    expect(assigneeOf({ assigneeId: null, assigneeName: "  " })).toEqual({ type: "none" });
-    expect(assigneeOf({ assigneeId: null, assigneeName: null })).toEqual({ type: "none" });
+    expect(assigneeOf({ ...nobody, assigneeId: USER })).toEqual({ type: "member", userId: USER });
+    expect(assigneeOf({ ...nobody, assigneeName: "Aunt May" })).toEqual({ type: "name", name: "Aunt May" });
+    expect(assigneeOf({ ...nobody, assigneeName: "  " })).toEqual({ type: "none" });
+    expect(assigneeOf(nobody)).toEqual({ type: "none" });
+  });
+
+  it("reads a saved person, who has the todo only while they're live", () => {
+    expect(assigneeOf(savedAs(null))).toEqual({ type: "contact", contactId: PERSON });
+    expect(isUnassigned(savedAs(null))).toBe(false);
+    expect(isUnassigned({ ...contacts, contact: null })).toBe(true);
+    expect(isUnassigned(nobody)).toBe(true);
+  });
+
+  it("reads what a saved person linked to a member has as the member's, and not once they aren't one", () => {
+    expect(assigneeOf(savedAs(USER))).toEqual({ type: "member", userId: USER });
+    expect(holderIdOf(savedAs(USER))).toBe(USER);
+    expect(holderIdOf(savedAs(null))).toBeNull();
+    expect(holderIdOf({ ...nobody, assigneeId: OTHER })).toBe(OTHER);
+    expect(canCompleteTodo({ role: "viewer", userId: USER, todo: savedAs(USER) })).toBe(true);
+    expect(canCompleteTodo({ role: "viewer", userId: USER, todo: savedAs(OTHER) })).toBe(false);
+    expect(canCompleteTodo({ role: "viewer", userId: USER, todo: savedAs(null) })).toBe(false);
+  });
+
+  it("oneAssignee: the one set clears the others; a clear or none is as it was", () => {
+    const only = { assigneeId: null, assigneeName: null, contactId: null };
+    expect(oneAssignee({ assigneeId: USER })).toEqual({ ...only, assigneeId: USER });
+    expect(oneAssignee({ contactId: PERSON, assigneeName: null })).toEqual(contacts);
+    expect(oneAssignee({ assigneeId: null })).toEqual({ assigneeId: null });
+    expect(oneAssignee({})).toEqual({});
+  });
+
+  it("completionOnly: a viewer can't take a saved person's todo or give them one", () => {
+    expect(completionOnly({ contactId: PERSON }, { contactId: null })).toBe(false);
+    expect(completionOnly({ contactId: null }, { contactId: PERSON })).toBe(false);
   });
 
   it.each([
@@ -200,12 +237,16 @@ describe("who", () => {
     ["easy_viewer", { assigneeId: null }, false],
     [null, { assigneeId: USER }, false],
   ] as const)("canCompleteTodo: %s on %j", (role, t, expected) => {
-    expect(canCompleteTodo({ role, userId: USER, todo: t })).toBe(expected);
+    expect(canCompleteTodo({ role, userId: USER, todo: { ...nobody, ...t } })).toBe(expected);
   });
 
   it("never lets a viewer complete a typed name's todo", () => {
-    expect(canCompleteTodo({ role: "viewer", userId: USER, todo: { assigneeId: null } })).toBe(false);
-    expect(canCompleteTodo({ role: "caretaker", userId: USER, todo: { assigneeId: null } })).toBe(true);
+    expect(
+      canCompleteTodo({ role: "viewer", userId: USER, todo: { ...nobody, assigneeName: "Aunt May" } }),
+    ).toBe(false);
+    expect(
+      canCompleteTodo({ role: "caretaker", userId: USER, todo: { ...nobody, assigneeName: "Aunt May" } }),
+    ).toBe(true);
   });
 
   it("completionOnly: only the done fields may differ", () => {

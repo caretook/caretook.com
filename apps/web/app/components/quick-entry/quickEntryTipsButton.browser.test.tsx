@@ -15,7 +15,7 @@ import { QUICK_TIPS } from "./QuickEntryHelpRow";
 // The box's ? button: it opens the quick tips on request, whatever the
 // automatic showing's count and dismissal say, and leaves both alone.
 
-const PROVIDERS_URL = `/app/groups/${TEST_GROUP.id}/providers`;
+const PROVIDERS_URL = `/app/groups/${TEST_GROUP.id}/contacts`;
 const TIMELINE_URL = `/app/groups/${TEST_GROUP.id}/timeline`;
 const ROUTES: DeviceRoute[] = [
   { path: "/app/groups/:groupId/timeline", id: "timeline", module: timeline },

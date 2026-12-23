@@ -30,14 +30,17 @@ const issueFor = (issues: FieldIssue[], path: string) => issues.find((i) => i.pa
  * own message; the group by the message about the list (too many).
  * A label is any words; the box (`PhoneLabelBox`) suggests the usual ones in
  * the reader's language, and `phonesFromForm` saves those in English.
+ * `after`: the rows the form already shows above these, which count and number on.
  */
 export function PhoneFields({
   initial,
   issues,
+  after = 0,
   enterSubmits = true,
 }: {
   initial: readonly { label: string; number: string }[] | undefined;
   issues: FieldIssue[];
+  after?: number;
   /** Enter in a label box submits the form; false where the caller handles Enter itself (`MemberPhoneAdd`). */
   enterSubmits?: boolean;
 }) {
@@ -45,27 +48,28 @@ export function PhoneFields({
   const words = useWords();
   const said = useMessageText();
   const id = useId();
-  const [phones, setPhones] = useState<PhoneRow[]>(() =>
-    initial ? initial.map((p) => phoneRow(p.label, p.number)) : [phoneRow()],
+  const [phones, setPhones] = useState<PhoneRow[]>(
+    () => initial?.map((p) => phoneRow(p.label, p.number)) ?? (after ? [] : [phoneRow()]),
   );
-  const full = phones.length >= PROVIDER_LIMITS.phones;
+  const full = phones.length + after >= PROVIDER_LIMITS.phones;
 
   const countError = issueFor(issues, "phones");
   const countErrorId = `${id}-phones-error`;
 
   return (
     <fieldset className="fieldset" aria-describedby={countError ? countErrorId : undefined}>
-      <legend className="fieldset-legend">{t("phones.title")}</legend>
+      <legend className={after ? "sr-only" : "fieldset-legend"}>{t("phones.title")}</legend>
       <ul className="space-y-2" data-phones>
         {phones.map((phone, i) => {
-          const n = i + 1;
+          const row = i + after;
+          const n = row + 1;
           return (
             <li key={phone.key} className="flex items-start gap-2" data-phone-row>
               <Field
                 label={t("phones.label", { number: n })}
                 labelHidden
                 kind="input"
-                error={issueFor(issues, `phones.${i}.label`)}
+                error={issueFor(issues, `phones.${row}.label`)}
                 className="w-32 shrink-0"
               >
                 {(control) => (
@@ -81,7 +85,7 @@ export function PhoneFields({
                 label={t("phones.number", { number: n })}
                 labelHidden
                 kind="input"
-                error={issueFor(issues, `phones.${i}.number`)}
+                error={issueFor(issues, `phones.${row}.number`)}
                 className="min-w-0 flex-1"
               >
                 {(control) => (

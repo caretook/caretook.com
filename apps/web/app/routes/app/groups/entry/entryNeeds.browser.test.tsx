@@ -44,10 +44,11 @@ const open = (options: Options = {}, id: string = VISIT.id) =>
     fixtures: [MEMBERS, VISIT, options.fixtures ?? []],
   });
 
-const { roles, need, sheet } = words.text;
+const { roles, need, noRole, sheet } = words.text;
 const fill = (text: string, values: Record<string, string>) =>
   text.replace(/\{\{(\w+)\}\}/g, (_, key: string) => values[key] ?? "");
-const neededText = (role: EntryMemberRole) => need.open.replace("{{role}}", roles[role]);
+const neededText = (role: EntryMemberRole) =>
+  role === "going" ? noRole.anyone : need.open.replace("{{role}}", roles[role]);
 
 const REGION = () => document.querySelector<HTMLElement>("[data-entry-people]");
 /** What matches `selector` in the people, every part of them (the page's Caretakers and Roles). */
@@ -73,7 +74,7 @@ const PICKER = () =>
 const inRole = (role: EntryMemberRole) => () =>
   [
     ...document.querySelectorAll(
-      `[data-region=caretakers] [data-people-role=${role}] [data-chip] > span:not(.inline-flex)`,
+      `[data-region=caretakers] [data-people-role=${role}] [data-chip] > :is(a, span:not(.inline-flex))`,
     ),
   ].map((el) => el.textContent);
 const memberRows = async (device: Device) =>
@@ -82,7 +83,7 @@ const memberRows = async (device: Device) =>
     [VISIT.id],
   );
 
-test("a need for With shows as Going, once beside Going's own", async () => {
+test("a need for With shows as someone needed, once beside no role's own", async () => {
   const device = await open({ fixtures: [entryNeed(VISIT.id, "with")] });
   await shows("going");
   await device.sync([entryNeed(VISIT.id, "going")]);
@@ -137,7 +138,7 @@ describe("a writer filling one", () => {
     await shows("driver");
     await userEvent.click(await found(FILL));
     await waitUntil(() => !!PICKER() && document.activeElement === PICKER(), "the picker, focused");
-    await userEvent.click(page.getByRole("option", { name: "Rosa Delgado", exact: true }));
+    await userEvent.click(page.getByRole("option", { name: /^Rosa Delgado/ }));
     await shows();
     expect(await memberRows(device)).toEqual([{ role: "driver", user_id: ROSA.id }]);
     expect(await needIds(device)).toEqual([DRIVER_ID]);

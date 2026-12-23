@@ -16,7 +16,7 @@ type Failed = { ok: false; error: string };
 /** What the console logs when a mention's write throws, by what it was writing. */
 export const MENTION_WRITE_FAILED = {
   member: "Couldn't add the member",
-  provider: "Couldn't link the provider",
+  provider: "Couldn't link the contact",
 } as const;
 
 /**
@@ -43,7 +43,7 @@ async function caught<T extends { ok: boolean }>(
  * deleted ones included so their chips grey) and its current members, and
  * what a mention does here: it links the provider to the entry, as the With
  * row does (a draft is saved first; a provider already linked stays one
- * link). A member picked is added as Going (an
+ * link). A member picked is added with no role (an
  * event's) or With (a note's or lab results'), as the With picker does, unless already there in that
  * role; elsewhere a member's mention is a chip only. The popup's add row
  * creates a clinician and links it in one step, and a "From <group>" pick

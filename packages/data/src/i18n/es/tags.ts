@@ -58,7 +58,7 @@ export default {
       title: "Etiquetas",
       section: "Configuración del grupo",
       description:
-        "La única lista de etiquetas del grupo de cuidado, compartida por todas las personas del grupo. Las etiquetas se usan en registros de la cronología, tareas, profesionales de salud y medicamentos.",
+        "La única lista de etiquetas del grupo de cuidado, compartida por todas las personas del grupo. Las etiquetas se usan en registros de la cronología, tareas, contactos y medicamentos.",
       list: "Las etiquetas del grupo",
       empty: "Todavía no hay etiquetas. Agrega una con “Agregar etiqueta” en cualquier elemento.",
       items_one: "{{count}} elemento",

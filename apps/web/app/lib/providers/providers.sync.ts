@@ -7,40 +7,56 @@ import type {
   ProviderUpdateInput,
 } from "@caretook/data/schema";
 import type { ActionResult, Refusal } from "../core/api";
-import type { Computed, Filled } from "../sync/deviceRow";
+import type { Filled } from "../sync/deviceRow";
 import type { SyncDb } from "../sync/index";
-import type { DeviceRow, timelineEntries } from "../sync/schema";
+import type { DeviceRow, timelineEntries, users } from "../sync/schema";
 import type { EntryFilters, LocalQuery } from "../timeline/timeline.sync";
-import type { ImportResult, ImportSource } from "./providerImport";
+import type { ImportPlan, ImportResult, ImportSource } from "./providerImport";
+import type { PlacesInput } from "./providerPlaces";
+import type { ProviderRow } from "./providerPlaces.sync";
 
 import {
   canLinkProviders,
   entryProviderId,
-  isPracticeType,
-  leavesPracticeTypes,
+  canBeAt,
+  canHavePlaces,
+  isOnEmergencyList,
+  isPlaceType,
+  LINKED_TO_MEMBER_MESSAGE,
+  memberContactId,
+  ON_EMERGENCY_LIST_MESSAGE,
   parseProviderPhones,
   PRACTICE_HAS_PROVIDERS_MESSAGE,
   PRACTICE_IN_USE_ISSUE,
+  PROVIDER_LIMITS,
   PROVIDER_STATUSES,
   PROVIDER_TYPES,
   providerContentZSchema,
   providerUpdateZSchema,
 } from "@caretook/data/schema";
-import { scrubbedColumns } from "@caretook/data/domain";
-import { eq } from "drizzle-orm";
+import { MEMBER_CONTACT_METADATA, scrubbedColumns } from "@caretook/data/domain";
+import { isGroupRoleName, type GroupRoleName } from "@caretook/data/permissions";
+import type { SQL } from "drizzle-orm";
+import { and, eq, getTableColumns, sql } from "drizzle-orm";
+import { members as memberText } from "@caretook/data/i18n";
 import { invalid, refuse } from "../core/api";
+import { textOf } from "../i18n/text";
 import { changedColumns } from "../core/changedColumns";
 import { noteDocuments, noteUpdates, providers, timelineEntryProviders } from "../sync/schema";
 import {
   canWrite,
   forbidden,
   fromLocalTimestamp,
+  groupFor,
   historyWindow,
   nowTimestamp,
   readRows,
 } from "../timeline/timeline.sync";
+import { mayEditContact } from "./contactAccess";
 import { linkTimes } from "./entryProviders";
 import { planImport } from "./providerImport";
+import { mergedPlaces } from "./providerPlaces";
+import { addPlaceLinks, parsePlaceList, providerColumns, setPlaces } from "./providerPlaces.sync";
 
 // The provider directory and entry links on this device: local queries for
 // `useLiveQuery` and loaders, and local writes that validate with the shared
@@ -52,7 +68,7 @@ import { planImport } from "./providerImport";
 // Rows
 // ---------------------------------------------------------------------------
 
-export type ProviderRow = DeviceRow<typeof providers>;
+export type { ProviderRow } from "./providerPlaces.sync";
 
 export type LocalProvider = {
   id: string;
@@ -60,13 +76,22 @@ export type LocalProvider = {
   type: ProviderType;
   name: string;
   specialty: string | null;
-  practiceId: string | null;
+  /** The live places they work at. */
+  placeIds: string[];
   phones: ProviderPhone[];
   email: string | null;
   address: string | null;
   website: string | null;
+  /** When a place is open; null for a person. */
+  hours: string | null;
   status: ProviderStatus;
   isPrimary: boolean;
+  /** The member of the group they are (their user id), or null. */
+  memberId: string | null;
+  /** That member's role in the group. */
+  memberRole: GroupRoleName | null;
+  /** Their stored place in the emergency order, or null. */
+  emergencyRank: number | null;
   /** ISO 8601, or null. Deleted providers only reach screens through links. */
   deletedAt: string | null;
   createdAt: string;
@@ -75,13 +100,14 @@ export type LocalProvider = {
   updatedBy: string;
 };
 
-const isProviderType = (value: string | null): value is ProviderType =>
+/** Whether a stored type is one this build knows. */
+export const isProviderType = (value: string | null): value is ProviderType =>
   (PROVIDER_TYPES as readonly (string | null)[]).includes(value);
 
 /**
  * A local row as a provider, or null for one this build can't show (a newer
  * type, a half-synced row). A deleted one may have no name (a delete scrubs
- * it): screens name it "Removed provider".
+ * it): screens name it "Removed contact".
  */
 export const toProvider = (row: ProviderRow): LocalProvider | null => {
   if (!isProviderType(row.type) || !row.group_id || (!row.name && !row.deleted_at)) return null;
@@ -91,15 +117,19 @@ export const toProvider = (row: ProviderRow): LocalProvider | null => {
     type: row.type,
     name: row.name ?? "",
     specialty: row.specialty,
-    practiceId: row.practice_id,
+    placeIds: parsePlaceList(row.place_ids),
     phones: parseProviderPhones(row.phones),
     email: row.email,
     address: row.address,
     website: row.website,
+    hours: row.hours ?? null,
     status: (PROVIDER_STATUSES as readonly (string | null)[]).includes(row.status)
       ? (row.status as ProviderStatus)
       : "current",
     isPrimary: !!row.is_primary,
+    memberId: row.member_id,
+    memberRole: isGroupRoleName(row.member_role) ? row.member_role : null,
+    emergencyRank: row.emergency_rank,
     deletedAt: row.deleted_at ? fromLocalTimestamp(row.deleted_at) : null,
     createdAt: row.created_at ? fromLocalTimestamp(row.created_at) : "",
     updatedAt: row.updated_at ? fromLocalTimestamp(row.updated_at) : "",
@@ -120,14 +150,15 @@ const DISPLAY_ORDER = `is_primary DESC, status = 'past', name COLLATE NOCASE, id
 
 /** A group's providers in display order. Deleted ones are left out unless asked for. */
 export const providersQuery = (groupId: string, opts: { includeDeleted?: boolean } = {}): LocalQuery => ({
-  sql: `SELECT * FROM provider WHERE group_id = ? ${opts.includeDeleted ? "" : "AND deleted_at IS NULL"}
+  sql: `SELECT ${providerColumns("p")} FROM provider p
+        WHERE group_id = ? ${opts.includeDeleted ? "" : "AND deleted_at IS NULL"}
         ORDER BY ${DISPLAY_ORDER}`,
   params: [groupId],
 });
 
 /** One provider, deleted or not (screens decide: a deleted one's page is a 404). */
 export const providerQuery = (id: string): LocalQuery => ({
-  sql: "SELECT * FROM provider WHERE id = ?",
+  sql: `SELECT ${providerColumns("p")} FROM provider p WHERE id = ?`,
   params: [id],
 });
 
@@ -136,29 +167,39 @@ export const providerQuery = (id: string): LocalQuery => ({
  * included, so the entry can show their name greyed.
  */
 export const entryProvidersQuery = (entryId: string): LocalQuery => ({
-  sql: `SELECT p.* FROM timeline_entry_provider l JOIN provider p ON p.id = l.provider_id
+  sql: `SELECT ${providerColumns("p")} FROM timeline_entry_provider l JOIN provider p ON p.id = l.provider_id
         WHERE l.entry_id = ? ORDER BY l.created_at, l.id`,
   params: [entryId],
 });
 
-/** The ids of a provider's linked events and notes (not deleted), newest first. */
-export const providerEntriesQuery = (providerId: string): LocalQuery => ({
-  sql: `SELECT e.* FROM timeline_entry_provider l JOIN timeline_entry e ON e.id = l.entry_id
-        WHERE l.provider_id = ? AND e.deleted_at IS NULL
+/** The saved contacts linked to a member, live, in the order they were saved: the first one's notes and tags are the member's. */
+export const linkedContactsQuery = (groupId: string, userId: string): LocalQuery => ({
+  sql: `SELECT ${providerColumns("p")} FROM provider p
+        WHERE p.group_id = ? AND p.member_user_id = ? AND p.deleted_at IS NULL
+        ORDER BY p.created_at, p.id`,
+  params: [groupId, userId],
+});
+
+/** The linked events and notes (not deleted) of a provider, or of a member's several contacts, each once, newest first. */
+export const providerEntriesQuery = (providerIds: readonly string[]): LocalQuery => ({
+  sql: `SELECT e.* FROM timeline_entry e
+        WHERE e.deleted_at IS NULL
+          AND e.id IN (SELECT entry_id FROM timeline_entry_provider WHERE provider_id IN (SELECT value FROM json_each(?)))
         ORDER BY e.occurred_at DESC, e.id DESC`,
-  params: [providerId],
+  params: [JSON.stringify(providerIds)],
 });
 
 /**
- * The documents of a provider's linked notes and events, with their pending
+ * The documents of those linked notes and events, with their pending
  * updates, like `windowDocumentsQuery`'s rows (their previews are the rows' text).
  */
-export const providerEntryDocumentsQuery = (providerId: string): LocalQuery => ({
+export const providerEntryDocumentsQuery = (providerIds: readonly string[]): LocalQuery => ({
   sql: `SELECT d.id, d.snapshot, d.text,
                (SELECT json_group_array(u.data) FROM note_update u WHERE u.document_id = d.id) AS updates
-        FROM timeline_entry_provider l JOIN note_document d ON d.id = l.entry_id
-        WHERE l.provider_id = ?`,
-  params: [providerId],
+        FROM note_document d
+        WHERE d.id IN (SELECT entry_id FROM timeline_entry_provider WHERE provider_id IN (SELECT value FROM json_each(?)))
+        ORDER BY d.id`,
+  params: [JSON.stringify(providerIds)],
 });
 
 export type LinkHistoryRow = Filled<
@@ -194,45 +235,51 @@ export const linkHistoryQuery = (groupId: string): LocalQuery => ({
 
 export type ProviderWriteResult = { ok: true; id: string } | Refusal;
 
-const PROVIDER_INVALID = "The provider is invalid";
+const PROVIDER_INVALID = "The contact is invalid";
 
-const providerMissing = refuse("That provider is gone. They may have been deleted.");
+const providerMissing = refuse("That contact is gone. They may have been deleted.");
+const memberMissing = refuse("They aren't a member of this group anymore");
 const entryMissing = refuse("That entry is gone. It may have been deleted.");
-const badPractice = refuse("The practice must be a practice or pharmacy in this care group", [
-  { path: "practiceId", message: "Choose a practice or pharmacy in this care group" },
-]);
+const BAD_PLACE_MESSAGE = "Choose a place in this care group that they can work at";
+const badPlace = refuse(BAD_PLACE_MESSAGE, [{ path: "placeIds", message: BAD_PLACE_MESSAGE }]);
 
 /**
- * A practice or pharmacy can't stop being one while live providers name it
- * as their practice (the server refuses it too, as providerService:practiceInUse).
- * `dependents` is how many live providers in the group point at it.
+ * A place can't become something the live people at it can't be at (the server
+ * refuses it too, as providerService:practiceInUse). `here`: the types of
+ * whoever is at it.
  */
-export const practiceInUseRefusal = (from: ProviderType, to: ProviderType, dependents: number) =>
-  leavesPracticeTypes(from, to) && dependents > 0
-    ? refuse("Clinicians are linked to this practice. Move them to another practice first.", [
-        { ...PRACTICE_IN_USE_ISSUE },
-      ])
+export const placeInUseRefusal = (to: ProviderType, here: readonly ProviderType[]) =>
+  here.some((type) => !canBeAt(type, to))
+    ? refuse(PRACTICE_IN_USE_ISSUE.message, [{ ...PRACTICE_IN_USE_ISSUE }])
     : null;
 
 /**
- * A practice or pharmacy can't be deleted while live providers name it as
- * their practice (the server refuses it too, as providerService:practiceHasProviders).
+ * A place can't be deleted while live people are at it (the server refuses it
+ * too, as providerService:practiceHasProviders). `here`: how many are.
  */
-export const practiceHasProvidersRefusal = (dependents: number) =>
-  dependents > 0 ? refuse(PRACTICE_HAS_PROVIDERS_MESSAGE) : null;
+export const placeHasPeopleRefusal = (here: number) =>
+  here > 0 ? refuse(PRACTICE_HAS_PROVIDERS_MESSAGE) : null;
 
-/** How many live providers in the group name this one as their practice. */
-export const practiceDependentsQuery = (groupId: string, practiceId: string): LocalQuery => ({
-  sql: `SELECT COUNT(*) AS n FROM provider WHERE group_id = ? AND practice_id = ? AND deleted_at IS NULL`,
-  params: [groupId, practiceId],
-});
-
-/** The live providers in the group who name this one as their practice, in display order. */
-export const practiceProvidersQuery = (groupId: string, practiceId: string): LocalQuery => ({
-  sql: `SELECT * FROM provider WHERE group_id = ? AND practice_id = ? AND deleted_at IS NULL
+/** The live people (and labs) in the group who work at this place, in display order. */
+export const peopleHereQuery = (groupId: string, placeId: string): LocalQuery => ({
+  sql: `SELECT ${providerColumns("p")} FROM provider p
+        WHERE p.group_id = ? AND p.deleted_at IS NULL
+          AND p.id IN (SELECT provider_id FROM provider_place WHERE place_id = ?)
         ORDER BY ${DISPLAY_ORDER}`,
-  params: [groupId, practiceId],
+  params: [groupId, placeId],
 });
+
+/** The live places a provider (or any of a member's contacts) works at, A to Z. */
+export const placesOfQuery = (groupId: string, providerIds: readonly string[]): LocalQuery => ({
+  sql: `SELECT ${providerColumns("p")} FROM provider p
+        WHERE p.group_id = ? AND p.deleted_at IS NULL
+          AND p.id IN (SELECT place_id FROM provider_place WHERE provider_id IN (SELECT value FROM json_each(?)))
+        ORDER BY name COLLATE NOCASE, id`,
+  params: [groupId, JSON.stringify(providerIds)],
+});
+
+const readPeopleHere = async (db: SyncDb, place: LocalProvider) =>
+  toProviders(await readRows<ProviderRow>(db, peopleHereQuery(place.groupId, place.id)));
 
 const liveProvider = async (db: SyncDb, id: string) => {
   const [row] = await readRows<ProviderRow>(db, providerQuery(id));
@@ -240,23 +287,51 @@ const liveProvider = async (db: SyncDb, id: string) => {
   return provider && !provider.deletedAt ? provider : null;
 };
 
-/** The practice must be a live practice or pharmacy in the group, and not the provider itself. */
-const practiceOk = async (db: SyncDb, groupId: string, id: string, practiceId: string | null) => {
-  if (!practiceId) return true;
-  if (practiceId === id) return false;
-  const practice = await liveProvider(db, practiceId);
-  return !!practice && practice.groupId === groupId && isPracticeType(practice.type);
+/** Whether this device's user may edit or delete them (`mayEditContact`). */
+const mayEdit = async (db: SyncDb, provider: LocalProvider) =>
+  mayEditContact((await groupFor(db, provider.groupId))?.role, db.userId, provider);
+
+/** The places a save gives someone, ready to write: the rows of the ones typed, and every place's id. */
+type PlannedPlaces = { rows: NewProviderRow[]; placeIds: string[] };
+
+/**
+ * The places a provider of `type` is saved with, checked: each a live place
+ * in the group that they can be at (never the provider itself, which was a
+ * place until this save), and each typed name a new place whose kind isn't set.
+ */
+const planPlaces = async (
+  db: SyncDb,
+  { id: providerId, groupId, type }: { id: string; groupId: string; type: ProviderType },
+  { placeIds = [], newPlaces = [] }: PlacesInput,
+): Promise<PlannedPlaces | Refusal> => {
+  const ids = [...new Set(placeIds)];
+  for (const id of ids) {
+    const place = await liveProvider(db, id);
+    if (id === providerId || place?.groupId !== groupId || !canBeAt(type, place.type)) return badPlace;
+  }
+  const rows: NewProviderRow[] = [];
+  for (const name of newPlaces) {
+    if (!name.trim()) continue;
+    if (!canHavePlaces(type)) return badPlace;
+    const row = await newProviderRow(db, groupId, { type: "place", name });
+    if ("ok" in row) {
+      const [issue] = row.issues;
+      return issue ? { ...row, issues: [{ ...issue, path: "placeIds" }] } : row;
+    }
+    rows.push(row);
+  }
+  return { rows, placeIds: [...ids, ...rows.map((r) => r.id)] };
 };
 
 const contentColumns = (content: ProviderContent) => ({
   type: content.type,
   name: content.name,
   specialty: content.specialty,
-  practiceId: content.practiceId,
   phones: JSON.stringify(content.phones),
   email: content.email,
   address: content.address,
   website: content.website,
+  hours: content.hours,
   status: content.status,
   isPrimary: content.isPrimary ? 1 : 0,
 });
@@ -271,7 +346,6 @@ export const newProviderRow = async (db: SyncDb, groupId: string, input: Provide
   const parsed = providerContentZSchema.safeParse(input);
   if (!parsed.success) return invalid(PROVIDER_INVALID, parsed.error);
   const id = crypto.randomUUID();
-  if (!(await practiceOk(db, groupId, id, parsed.data.practiceId))) return badPractice;
   const now = nowTimestamp();
   return {
     id,
@@ -285,31 +359,46 @@ export const newProviderRow = async (db: SyncDb, groupId: string, input: Provide
   };
 };
 
-/** Add a provider on this device. It syncs when the device is online. */
+/** Who links places, and when: what their rows are stamped with. */
+const linkedNow = (db: SyncDb, groupId: string) => ({ groupId, userId: db.userId, now: nowTimestamp() });
+
+/** A new provider's row, not written yet. */
+export type NewProviderRow = Exclude<Awaited<ReturnType<typeof newProviderRow>>, Refusal>;
+
+/**
+ * Add a provider on this device, with the places they work at, in one local
+ * transaction. It syncs when the device is online.
+ */
 export const createProvider = async (
   db: SyncDb,
   groupId: string,
-  input: ProviderContentInput,
+  { placeIds, placesBefore: _, newPlaces, ...input }: ProviderContentInput & PlacesInput,
 ): Promise<ProviderWriteResult> => {
   const row = await newProviderRow(db, groupId, input);
   if ("ok" in row) return row;
-  await db.drizzle.insert(providers).values(row);
+  const places = await planPlaces(db, { id: row.id, groupId, type: row.type }, { placeIds, newPlaces });
+  if ("ok" in places) return places;
+  await db.drizzle.transaction(async (tx) => {
+    for (const each of [row, ...places.rows]) await tx.insert(providers).values(each);
+    await setPlaces(tx, linkedNow(db, groupId), { id: row.id, placeIds: [] }, places.placeIds);
+  });
   return { ok: true, id: row.id };
 };
 
 /**
  * Edit a provider. The group is fixed; the merged provider must be valid.
- * Only the columns that changed are written, so an edit that changes nothing
- * queues nothing.
+ * Only the columns and places that changed are written, in one local
+ * transaction, so an edit that changes nothing queues nothing. A new type
+ * leaves behind the places it can't be at.
  */
 export const updateProvider = async (
   db: SyncDb,
   id: string,
-  patch: ProviderUpdateInput,
+  { placeIds, placesBefore, newPlaces, ...patch }: ProviderUpdateInput & PlacesInput,
 ): Promise<ProviderWriteResult> => {
   const existing = await liveProvider(db, id);
   if (!existing) return providerMissing;
-  if (!(await canWrite(db, existing.groupId))) return forbidden as Refusal;
+  if (!(await mayEdit(db, existing))) return forbidden as Refusal;
 
   const shape = providerUpdateZSchema.safeParse(patch);
   if (!shape.success) return invalid(PROVIDER_INVALID, shape.error);
@@ -318,39 +407,64 @@ export const updateProvider = async (
     type: existing.type,
     name: existing.name,
     specialty: existing.specialty,
-    practiceId: existing.practiceId,
     phones: existing.phones,
     email: existing.email,
     address: existing.address,
     website: existing.website,
+    hours: existing.hours,
     status: existing.status,
     isPrimary: existing.isPrimary,
   };
-  const merged = providerContentZSchema.safeParse({ ...stored, ...defined });
+  const merged = providerContentZSchema.safeParse({
+    ...stored,
+    // A place that turns out to be a person leaves its hours behind.
+    ...(!isPlaceType(shape.data.type ?? existing.type) && { hours: null }),
+    ...defined,
+  });
   if (!merged.success) return invalid(PROVIDER_INVALID, merged.error);
-  if (leavesPracticeTypes(existing.type, merged.data.type)) {
-    const [count] = await readRows<Computed<{ n: number }>>(
-      db,
-      practiceDependentsQuery(existing.groupId, id),
+  const { type } = merged.data;
+  if (existing.memberId && isPlaceType(type)) return refuse(LINKED_TO_MEMBER_MESSAGE);
+  if (isOnEmergencyList(existing) && isPlaceType(type)) return refuse(ON_EMERGENCY_LIST_MESSAGE);
+  if (type !== existing.type) {
+    const here = await readPeopleHere(db, existing);
+    const inUse = placeInUseRefusal(
+      type,
+      here.map((p) => p.type),
     );
-    const inUse = practiceInUseRefusal(existing.type, merged.data.type, count?.n ?? 0);
     if (inUse) return inUse;
   }
-  if (
-    merged.data.practiceId !== existing.practiceId &&
-    !(await practiceOk(db, existing.groupId, id, merged.data.practiceId))
-  ) {
-    return badPractice;
+  let places: PlannedPlaces = { rows: [], placeIds: existing.placeIds };
+  if (placeIds ?? newPlaces) {
+    const planned = await planPlaces(
+      db,
+      { id, groupId: existing.groupId, type },
+      {
+        placeIds: canHavePlaces(type) ? mergedPlaces(existing.placeIds, { placeIds, placesBefore }) : [],
+        newPlaces,
+      },
+    );
+    if ("ok" in planned) return planned;
+    places = planned;
+  } else if (type !== existing.type) {
+    const kept: string[] = [];
+    for (const placeId of existing.placeIds)
+      if (canBeAt(type, (await liveProvider(db, placeId))?.type ?? "")) kept.push(placeId);
+    places = { rows: [], placeIds: kept };
   }
 
   // Only what changed: the phones rewritten unchanged would be re-sent and
   // overwrite a co-member's newer ones on the server.
   const changed = changedColumns(contentColumns(stored), contentColumns(merged.data), ["phones"]);
-  if (!Object.keys(changed).length) return { ok: true, id };
-  await db.drizzle
-    .update(providers)
-    .set({ ...changed, updatedAt: nowTimestamp(), updatedBy: db.userId })
-    .where(eq(providers.id, id));
+  const by = linkedNow(db, existing.groupId);
+  await db.drizzle.transaction(async (tx) => {
+    if (Object.keys(changed).length)
+      await tx
+        .update(providers)
+        .set({ ...changed, updatedAt: by.now, updatedBy: db.userId })
+        .where(eq(providers.id, id));
+    for (const row of places.rows) await tx.insert(providers).values(row);
+    await setPlaces(tx, by, existing, places.placeIds);
+  });
   return { ok: true, id };
 };
 
@@ -364,39 +478,49 @@ export type KeptProvider = {
   id: string;
   groupId: string;
   name: string;
-  content: Pick<
-    ProviderRow,
-    "name" | "specialty" | "practice_id" | "phones" | "email" | "address" | "website"
-  >;
+  content: Pick<ProviderRow, "name" | "specialty" | "phones" | "email" | "address" | "website" | "hours">;
   /** The document's whole state (base64), or null. */
   document: string | null;
 };
 
 export type RemoveProviderResult = { ok: true; kept: KeptProvider | null } | Refusal;
 
-/** The columns a delete clears (`SCRUB_SPECS.provider`), as the server's trigger leaves them. */
-const SCRUBBED_PROVIDER = Object.fromEntries(
-  Object.entries(scrubbedColumns("provider")).map(([column, value]) => [
-    column.replace(/_(\w)/g, (_, c: string) => c.toUpperCase()),
-    Array.isArray(value) ? JSON.stringify(value) : value,
-  ]),
-) as Partial<typeof providers.$inferInsert>;
+/** The provider table's columns on this device. */
+const DEVICE_COLUMNS = new Set(Object.values(getTableColumns(providers)).map((c) => c.name));
+
+/**
+ * The columns a delete clears (`SCRUB_SPECS.provider`), as the server's trigger
+ * leaves them, but the one office of before (`practice_id`), which no device has.
+ */
+const SCRUBBED_PROVIDER = Object.entries(scrubbedColumns("provider"))
+  .filter(([column]) => DEVICE_COLUMNS.has(column))
+  .map(
+    ([column, value]) =>
+      sql`${sql.identifier(column)} = ${Array.isArray(value) ? JSON.stringify(value) : value}`,
+  );
 
 /**
  * Soft delete, so the deletion syncs and linked entries keep their link.
  * This device's copy is scrubbed as the server's trigger scrubs it, and what
- * that clears is returned (`kept`) for `restoreProvider`. A practice that
- * live providers name is refused here, not left for the upload to reject
- * (which would bring it back on the next sync with no reason given).
+ * that clears is returned (`kept`) for `restoreProvider`. A place that live
+ * people are at is refused here, not left for the upload to reject
+ * (which would bring it back on the next sync with no reason given), and so is
+ * a person linked to a member.
+ * `onlyIf`: a condition on the row, judged by the delete itself; not met, it stays.
+ * `metadata` flags the upload.
  */
-export const removeProvider = async (db: SyncDb, id: string): Promise<RemoveProviderResult> => {
+export const removeProvider = async (
+  db: SyncDb,
+  id: string,
+  { onlyIf, metadata = null }: { onlyIf?: SQL; metadata?: string | null } = {},
+): Promise<RemoveProviderResult> => {
   const [row] = await readRows<ProviderRow>(db, providerQuery(id));
   const existing = row ? toProvider(row) : null;
   if (!row || !existing || existing.deletedAt) return { ok: true, kept: null };
-  if (!(await canWrite(db, existing.groupId))) return forbidden as Refusal;
-  const [count] = await readRows<Computed<{ n: number }>>(db, practiceDependentsQuery(existing.groupId, id));
-  const inUse = practiceHasProvidersRefusal(count?.n ?? 0);
+  if (!(await mayEdit(db, existing))) return forbidden as Refusal;
+  const inUse = placeHasPeopleRefusal((await readPeopleHere(db, existing)).length);
   if (inUse) return inUse;
+  if (existing.memberId) return refuse(LINKED_TO_MEMBER_MESSAGE);
   const kept: KeptProvider = {
     id,
     groupId: existing.groupId,
@@ -404,20 +528,21 @@ export const removeProvider = async (db: SyncDb, id: string): Promise<RemoveProv
     content: {
       name: row.name,
       specialty: row.specialty ?? null,
-      practice_id: row.practice_id ?? null,
       phones: row.phones,
       email: row.email ?? null,
       address: row.address ?? null,
       website: row.website ?? null,
+      hours: row.hours ?? null,
     },
     // Loaded here, not with this module: yjs stays out of the /app shell.
     document: await (await import("../live-notes/notes.sync")).documentState(db, id),
   };
   const now = nowTimestamp();
-  await db.drizzle
-    .update(providers)
-    .set({ ...SCRUBBED_PROVIDER, deletedAt: now, updatedAt: now, updatedBy: db.userId })
-    .where(eq(providers.id, id));
+  // `_metadata` is PowerSync's, outside the Drizzle table.
+  await db.drizzle.run(
+    sql`UPDATE ${providers} SET ${sql.join(SCRUBBED_PROVIDER, sql`, `)}, deleted_at = ${now}, updated_at = ${now},
+          updated_by = ${db.userId}, _metadata = ${metadata} WHERE ${and(eq(providers.id, id), onlyIf)}`,
+  );
   return { ok: true, kept };
 };
 
@@ -426,8 +551,8 @@ export const removeProvider = async (db: SyncDb, id: string): Promise<RemoveProv
  * transaction: the same row live again with the words it had (they upload
  * with it: the server's `restoreOwn` takes them back, for the member who
  * deleted it), then its notes as an ordinary `note_update` (after the row,
- * so the server has a live owner for it). A practice that is no longer a
- * live practice or pharmacy here comes back as none, as the server does.
+ * so the server has a live owner for it). Their places need nothing: the links
+ * stayed.
  * Refused as `removeProvider` refuses; a provider live again, or deleted
  * since by someone else, is left alone.
  */
@@ -437,9 +562,6 @@ export const restoreProvider = async (db: SyncDb, kept: KeptProvider): Promise<A
   if (!(await canWrite(db, kept.groupId))) return forbidden;
   if (!row.deleted_at || row.updated_by !== db.userId) return { ok: true };
 
-  const practiceId = (await practiceOk(db, kept.groupId, kept.id, kept.content.practice_id ?? null))
-    ? (kept.content.practice_id ?? null)
-    : null;
   const now = nowTimestamp();
   await db.drizzle.transaction(async (tx) => {
     await tx
@@ -447,11 +569,11 @@ export const restoreProvider = async (db: SyncDb, kept: KeptProvider): Promise<A
       .set({
         name: kept.content.name,
         specialty: kept.content.specialty ?? null,
-        practiceId,
         phones: kept.content.phones,
         email: kept.content.email ?? null,
         address: kept.content.address ?? null,
         website: kept.content.website ?? null,
+        hours: kept.content.hours ?? null,
         deletedAt: null,
         updatedAt: now,
         updatedBy: db.userId,
@@ -479,7 +601,7 @@ const linkableEntry = async (db: SyncDb, entryId: string) => {
     params: [entryId],
   });
   if (!entry?.group_id) return entryMissing;
-  if (!canLinkProviders(entry.kind ?? "")) return refuse("Only notes and events can be linked to providers");
+  if (!canLinkProviders(entry.kind ?? "")) return refuse("Only notes and events can be linked to contacts");
   return { id: entry.id, groupId: entry.group_id };
 };
 
@@ -551,7 +673,7 @@ export const unlinkProvider = async (
 
 /**
  * Add a provider and link it to an event or note in one local transaction
- * (the picker's "Add … as a provider"), so the upload queue has the
+ * (the picker's "Add … as a contact"), so the upload queue has the
  * provider's PUT before the link's.
  */
 export const createAndLinkProvider = async (
@@ -571,24 +693,112 @@ export const createAndLinkProvider = async (
   return { ok: true, id: row.id };
 };
 
+type Tx = Parameters<Parameters<SyncDb["drizzle"]["transaction"]>[0]>[0];
+
+/** What a first note or tag hangs on, checked: `write` puts it here in the same write (null: it's here). */
+export type PlannedOwner = {
+  ok: true;
+  id: string;
+  groupId: string;
+  write: ((tx: Tx) => Promise<unknown>) | null;
+};
+
+/** Asked at each first note or tag: the owner to write with it, or null where it's surely here. */
+export type PlanOwner = () => Promise<PlannedOwner | Refusal | null>;
+
+/**
+ * The contact that holds what is written or tagged on a member nobody saved
+ * (`memberContactId`), to be written with the first of it: a person with their
+ * name. One that's here already is left alone; one deleted while they were
+ * away from the group comes back, flagged, as the server lets only this one.
+ */
+export const planMemberContact = async (
+  db: SyncDb,
+  { groupId, userId }: { groupId: string; userId: string },
+): Promise<PlannedOwner | Refusal> => {
+  if (!(await canWrite(db, groupId))) return forbidden as Refusal;
+  const id = memberContactId(groupId, userId);
+  const [row] = await readRows<ProviderRow>(db, providerQuery(id));
+  // One the group linked to someone else since isn't theirs to write on.
+  if (row && !row.deleted_at)
+    return row.member_user_id === userId ? { ok: true, id, groupId, write: null } : providerMissing;
+  const [member] = await readRows<DeviceRow<typeof users, "name">>(db, {
+    sql: `SELECT u.name FROM care_group_member m LEFT JOIN "user" u ON u.id = m.user_id
+          WHERE m.group_id = ? AND m.user_id = ? LIMIT 1`,
+    params: [groupId, userId],
+  });
+  if (!member) return memberMissing;
+  const named = member.name?.trim() || textOf(memberText)("fallbackName");
+  const parsed = providerContentZSchema.safeParse({
+    type: "person",
+    name: named.slice(0, PROVIDER_LIMITS.name).trim(),
+  });
+  if (!parsed.success) return invalid(PROVIDER_INVALID, parsed.error);
+  const now = nowTimestamp();
+  if (row) {
+    // `_metadata` is PowerSync's, outside the Drizzle table.
+    const write = (tx: Tx) =>
+      tx.run(
+        sql`UPDATE ${providers} SET deleted_at = NULL, name = ${parsed.data.name}, type = 'person',
+            member_user_id = ${userId}, updated_at = ${now}, updated_by = ${db.userId},
+            _metadata = ${MEMBER_CONTACT_METADATA} WHERE ${eq(providers.id, id)}`,
+      );
+    return { ok: true, id, groupId, write };
+  }
+  const values = {
+    id,
+    groupId,
+    ...contentColumns(parsed.data),
+    memberUserId: userId,
+    deletedAt: null,
+    createdAt: now,
+    updatedAt: now,
+    createdBy: db.userId,
+    updatedBy: db.userId,
+  };
+  const write = async (tx: Tx) => {
+    // Another first write may have made it since.
+    const [made] = await tx.select({ id: providers.id }).from(providers).where(eq(providers.id, id));
+    if (!made) await tx.insert(providers).values(values);
+  };
+  return { ok: true, id, groupId, write };
+};
+
+/** `planMemberContact`, written by itself: for a file, which uploads and so shares no local write. */
+export const ensureMemberContact = async (
+  db: SyncDb,
+  who: { groupId: string; userId: string },
+): Promise<ProviderWriteResult> => {
+  const planned = await planMemberContact(db, who);
+  if (!planned.ok) return planned;
+  const { id, write } = planned;
+  if (write) await db.drizzle.transaction(async (tx) => void (await write(tx)));
+  return { ok: true, id };
+};
+
 /**
  * Give a provider their shared live notes: the provider's document (its id
  * is the provider's). Written on the first real change on their page, as a
  * draft entry's is. Idempotent: a document that's already here (made on
  * another device, or a moment ago) is left alone, and the server merges two
- * devices' creates into one row.
+ * devices' creates into one row. `owner` is the provider when it may not be
+ * here yet: written in the same transaction, first.
  */
-export const createProviderDocument = async (db: SyncDb, providerId: string): Promise<ActionResult> => {
-  const provider = await liveProvider(db, providerId);
+export const createProviderDocument = async (
+  db: SyncDb,
+  providerId: string,
+  owner: PlannedOwner | null = null,
+): Promise<ActionResult> => {
+  const provider = owner ?? (await liveProvider(db, providerId));
   if (!provider) return providerMissing;
   if (!(await canWrite(db, provider.groupId))) return forbidden;
   const existing = await readRows<DeviceRow<typeof noteDocuments, "id">>(db, {
     sql: "SELECT id FROM note_document WHERE id = ?",
     params: [providerId],
   });
-  if (existing.length) return { ok: true };
+  if (existing.length && !owner?.write) return { ok: true };
   const now = nowTimestamp();
-  await db.drizzle.insert(noteDocuments).values({
+  const values = {
     id: providerId,
     groupId: provider.groupId,
     subject: "provider",
@@ -600,17 +810,40 @@ export const createProviderDocument = async (db: SyncDb, providerId: string): Pr
     updatedAt: now,
     createdBy: db.userId,
     updatedBy: db.userId,
+  };
+  await db.drizzle.transaction(async (tx) => {
+    await owner?.write?.(tx);
+    if (!existing.length) await tx.insert(noteDocuments).values(values);
   });
   return { ok: true };
 };
 
+/** A planned import's rows, validated, or the refusal. */
+const importRows = (db: SyncDb, groupId: string, plan: ImportPlan, now: string) => {
+  const rows: (typeof providers.$inferInsert)[] = [];
+  for (const { id, content } of plan.rows) {
+    const parsed = providerContentZSchema.safeParse(content);
+    if (!parsed.success) return invalid(PROVIDER_INVALID, parsed.error);
+    rows.push({
+      id,
+      groupId,
+      ...contentColumns(parsed.data),
+      deletedAt: null,
+      createdAt: now,
+      updatedAt: now,
+      createdBy: db.userId,
+      updatedBy: db.userId,
+    });
+  }
+  return rows;
+};
+
 /**
  * Import providers from another of the user's groups (`providerImport`'s
- * plan: a copy with new ids, practices first) in one local transaction.
- * They upload as ordinary provider creates, so the server checks them again
- * (a writer in the target, a practice in the same group). Only writers in
- * the target may; `sourceProviders` are the source group's, as the device
- * holds them.
+ * plan: a copy with new ids, and links to their places) in one local
+ * transaction. They upload as ordinary creates, so the server checks them
+ * again. Only writers in the target may; `sourceProviders` are the source
+ * group's, as the device holds them.
  */
 export const importProviders = async (
   db: SyncDb,
@@ -621,26 +854,14 @@ export const importProviders = async (
   if (!(await canWrite(db, targetGroupId))) return forbidden as Refusal;
   const target = toProviders(await readRows<ProviderRow>(db, providersQuery(targetGroupId)));
   const plan = planImport(sourceProviders, target, chosenIds);
-  const now = nowTimestamp();
-  const rows: (typeof providers.$inferInsert)[] = [];
-  for (const { id, content } of plan.rows) {
-    const parsed = providerContentZSchema.safeParse(content);
-    if (!parsed.success) return invalid(PROVIDER_INVALID, parsed.error);
-    rows.push({
-      id,
-      groupId: targetGroupId,
-      ...contentColumns(parsed.data),
-      deletedAt: null,
-      createdAt: now,
-      updatedAt: now,
-      createdBy: db.userId,
-      updatedBy: db.userId,
-    });
-  }
+  const by = linkedNow(db, targetGroupId);
+  const rows = importRows(db, targetGroupId, plan, by.now);
+  if ("ok" in rows) return rows;
   if (rows.length)
     await db.drizzle.transaction(async (tx) => {
-      // One at a time, in order: a practice's PUT queues before its clinicians'.
+      // The rows first, then the links: the upload queue keeps that order.
       for (const row of rows) await tx.insert(providers).values(row);
+      await addPlaceLinks(tx, by, plan.links);
     });
   return { ok: true, results: plan.results };
 };
@@ -676,7 +897,7 @@ export const timelineLinksQuery = (
 ): LocalQuery => windowLinksQuery(historyWindow(groupId, filters, limit, cutoff, before));
 
 /**
- * Import one provider from another of the user's groups (with its practice,
+ * Import one provider from another of the user's groups (with its places,
  * as `importProviders` would) and link it to an event or note, in one local
  * transaction: the pickers' "From <group>" pick on an entry. A provider
  * that's already here (the same type and name) isn't copied; that one is
@@ -695,27 +916,15 @@ export const importAndLinkProvider = async (
   const plan = planImport(sourceProviders, target, [sourceId]);
   const result = plan.results[0];
   if (!result) return providerMissing;
-  const now = nowTimestamp();
-  const rows: (typeof providers.$inferInsert)[] = [];
-  for (const { id, content } of plan.rows) {
-    const parsed = providerContentZSchema.safeParse(content);
-    if (!parsed.success) return invalid(PROVIDER_INVALID, parsed.error);
-    rows.push({
-      id,
-      groupId: entry.groupId,
-      ...contentColumns(parsed.data),
-      deletedAt: null,
-      createdAt: now,
-      updatedAt: now,
-      createdBy: db.userId,
-      updatedBy: db.userId,
-    });
-  }
+  const by = linkedNow(db, entry.groupId);
+  const rows = importRows(db, entry.groupId, plan, by.now);
+  if ("ok" in rows) return rows;
   const link = await linkRow(entry.groupId, entryId, result.id, db);
   const linked = await isLinked(db, link.id);
   await db.drizzle.transaction(async (tx) => {
-    // The practice first, then the provider, then the link: the upload queue keeps that order.
+    // The providers first, then the links: the upload queue keeps that order.
     for (const row of rows) await tx.insert(providers).values(row);
+    await addPlaceLinks(tx, by, plan.links);
     if (!linked) await tx.insert(timelineEntryProviders).values(link);
   });
   return { ok: true, id: result.id };

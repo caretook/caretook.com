@@ -3,8 +3,9 @@ import type { DeviceRoute } from "../../../../../test/device";
 
 import { useLayoutEffect } from "react";
 import { useNavigate } from "react-router";
-import { providers as providersText } from "@caretook/data/i18n";
+import { providerParts, providers as providersText } from "@caretook/data/i18n";
 import { buildNoteDoc, noteText } from "@caretook/data/domain";
+import { ON_EMERGENCY_LIST_MESSAGE, providerPlaceId } from "@caretook/data/schema";
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { openTestDatabase, queuedWrites, syncDown } from "../../../../../test/database";
@@ -14,7 +15,7 @@ import {
   createAndLinkProvider,
   createProvider,
   linkProvider,
-  practiceHasProvidersRefusal,
+  placeHasPeopleRefusal,
   removeProvider,
   updateProvider,
 } from "~/lib/providers/providers.sync";
@@ -24,10 +25,11 @@ import { textOf } from "~/lib/i18n/text";
 import { PHONE_LABELS } from "~/lib/providers/contactActions";
 import { specialtySuggestions } from "~/lib/providers/specialties";
 import { renderWithDevice } from "../../../../../test/device";
-import { flattenFixtures, fx, TEST_USER } from "../../../../../test/fixtures";
+import { flattenFixtures, fx, providerPlace, TEST_USER } from "../../../../../test/fixtures";
 import { requiredLabels, saysOptional } from "../../../../../test/required";
 import {
   ADD_PROVIDER,
+  chooseKind,
   CORNERSTONE,
   directory,
   field,
@@ -36,8 +38,12 @@ import {
   FORM,
   formButton,
   GROUP,
+  kind,
   listNames,
+  MERCY,
+  openMore,
   PATEL,
+  CONTACT_NAMES,
   PICKUP,
   PROVIDER_ROUTES,
   PROVIDERS_URL,
@@ -92,15 +98,30 @@ type StoredProvider = {
   type: string;
   name: string;
   specialty: string | null;
-  practice_id: string | null;
   phones: string;
   email: string | null;
   address: string | null;
   website: string | null;
+  hours: string | null;
   status: string;
   is_primary: number;
   deleted_at: string | null;
 };
+const placesOf = async (device: Awaited<ReturnType<typeof open>>, id: string) =>
+  (
+    await device.query<{ place_id: string }>("SELECT place_id FROM provider_place WHERE provider_id = ?", [
+      id,
+    ])
+  )
+    .map((l) => l.place_id)
+    .sort();
+/** The form's Works at: its search box, and the names chosen. */
+const PLACES = () =>
+  FORM()?.querySelector<HTMLInputElement>('[data-providers-picker="places"] input[role="combobox"]') ?? null;
+const chosenPlaces = () =>
+  [...(FORM()?.querySelectorAll('[data-providers-picker="places"] li') ?? [])].map((li) =>
+    li.textContent.trim(),
+  );
 const storedNamed = async (device: Awaited<ReturnType<typeof open>>, name: string) =>
   (await device.query<StoredProvider>("SELECT * FROM provider WHERE name = ?", [name]))[0];
 const stored = async (device: Awaited<ReturnType<typeof open>>, id: string) =>
@@ -171,34 +192,22 @@ const openAdd = async () => {
 };
 
 describe("adding a provider", () => {
-  test("Add provider opens the sheet over the list (…/providers/new), as a clinician; its required fields are the type and the name; Cancel closes onto the list, adding nothing; validation on the fields: name required, email and website shape, at most six phones (Add disabled at six; a seventh forced in is refused); focus on the first", async () => {
+  test("Add provider opens the sheet over the list (…/providers/new), as a person whose kind isn't set; only the name is required; Cancel closes onto the list, adding nothing; validation on the fields: name required, email and website shape, at most six phones (Add disabled at six; a seventh forced in is refused); focus on the first", async () => {
     const device = await open({ role: "caretaker" });
     await openAdd();
     expect(device.location()).toBe(`${PROVIDERS_URL}/new`);
-    await expect
-      .poll(() => FORM()?.querySelector<HTMLInputElement>('[name="type"]:checked')?.value)
-      .toBe("clinician");
-    // Required fields: exactly the type and the name, for a clinician and a pharmacy; no label says optional.
-    expect(requiredLabels(FORM())).toEqual(["Type", "Name"]);
+    await expect.poll(kind).toBe("person");
+    expect(requiredLabels(FORM())).toEqual(["Name"]);
     expect(saysOptional(FORM())).toBe(false);
     await expect.poll(() => field("name")?.getAttribute("aria-required")).toBe("true");
-    await expect.poll(() => field("email")?.hasAttribute("aria-required")).toBe(false);
-    await userEvent.click(
-      await found(() => FORM()?.querySelector<HTMLInputElement>('[name="type"][value="pharmacy"]')),
-    );
-    await expect.poll(() => field("practiceId")).toBeNull();
-    expect(requiredLabels(FORM())).toEqual(["Type", "Name"]);
-    expect(saysOptional(FORM())).toBe(false);
-    await userEvent.click(
-      await found(() => FORM()?.querySelector<HTMLInputElement>('[name="type"][value="clinician"]')),
-    );
     await userEvent.click(sheetButton("Cancel"));
     await expect.poll(() => !FORM() && device.location()).toBe(PROVIDERS_URL);
-    expect(listNames("Current providers").length).toBe(6);
+    expect(listNames("Current contacts")).toEqual(CONTACT_NAMES);
     expect(await device.queued()).toEqual([]);
 
     // Validation on the fields: name required, email and website shape, at most six phones (Add disabled at six; a seventh forced in is refused); focus on the first.
     await openAdd();
+    await openMore();
     await fill("email", "not-an-email");
     await fill("website", "not a site");
     const add = await found(() => formButton("Add a phone number"));
@@ -233,9 +242,9 @@ describe("adding a provider", () => {
   test("a clinician with two phones and a practice: saving opens the new provider's page, written and queued whole; Back goes to the directory, where it is, not the form; Primary saves with the rest; a phone's label is a usual kind or any words; the specialty datalist follows the type, and any words save", async () => {
     // From Dr. Patel's page to the directory, so Back has somewhere to go.
     const device = await open({ url: providerUrl(PATEL.id) });
-    await userEvent.click(page.getByRole("link", { name: "Providers" }).first());
+    await userEvent.click(page.getByRole("link", { name: "Contacts" }).first());
     await expect.poll(() => device.location()).toBe(PROVIDERS_URL);
-    await waitUntil(() => listNames("Current providers").length > 0);
+    await waitUntil(() => listNames("Current contacts").length > 0);
     await openAdd();
 
     // The specialty input is linked to a datalist of its type's suggestions, which follow the type.
@@ -245,15 +254,13 @@ describe("adding a provider", () => {
       if (!(list instanceof HTMLDataListElement)) return null;
       return [...list.options].map((o) => o.value);
     };
-    await expect.poll(suggestions).toEqual(specialtySuggestions("clinician"));
-    for (const type of ["pharmacy", "clinician"] as const) {
-      await userEvent.click(
-        await found(() => FORM()?.querySelector<HTMLInputElement>(`[name="type"][value="${type}"]`)),
-      );
-      await expect.poll(suggestions).toEqual(specialtySuggestions(type));
-    }
+    await openMore();
+    await chooseKind("aide");
+    await expect.poll(suggestions).toEqual(specialtySuggestions("aide"));
+    await chooseKind("clinician");
     // A phone's label is our combo box, open on focus with every usual kind; "cell" finds Mobile (B-3076).
-    const label = await found(() => field<HTMLInputElement>("phoneLabel"));
+    await addPhone();
+    const label = await found(() => field<HTMLInputElement>("phoneLabel", 1));
     await userEvent.click(label);
     await expect.poll(offered).toEqual(PHONE_LABELS);
     await userEvent.type(label, "cell");
@@ -265,12 +272,16 @@ describe("adding a provider", () => {
     await fill("specialty", "Sleep medicine (pediatric)");
     expect(suggestions()).not.toContain("Sleep medicine (pediatric)");
     // A usual kind saves as itself whatever its case, other words as typed.
-    await fill("phoneLabel", "nurse line");
     await fill("phoneNumber", "(555) 010-7700");
-    await addPhone();
-    await fill("phoneLabel", "After hours", 1);
+    await fill("phoneLabel", "nurse line", 1);
     await fill("phoneNumber", "(555) 010-7701", 1);
-    await userEvent.selectOptions(await found(() => field<HTMLSelectElement>("practiceId")), WESTSIDE.id);
+    // Two places: one picked, one typed by name, which is saved with her.
+    await userEvent.fill(await found(PLACES), "westside");
+    await expect.poll(() => offered()[0]).toBe("Westside Family MedicinePrimary care");
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    await userEvent.fill(await found(PLACES), "Harbor Clinic");
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    await expect.poll(chosenPlaces).toEqual(["Westside Family Medicine", "Harbor Clinic (new)"]);
     await fill("email", "brooks@neuro.example");
     await fill("website", "neuro.example");
     await fill("address", "9 Elm Lane\nSpringfield");
@@ -288,7 +299,6 @@ describe("adding a provider", () => {
     expect(row).toMatchObject({
       type: "clinician",
       specialty: "Sleep medicine (pediatric)",
-      practice_id: WESTSIDE.id,
       email: "brooks@neuro.example",
       website: "neuro.example",
       address: "9 Elm Lane\nSpringfield",
@@ -296,31 +306,95 @@ describe("adding a provider", () => {
       is_primary: 1,
     });
     expect(JSON.parse(row.phones)).toEqual([
-      { label: "Nurse line", number: "(555) 010-7700" },
-      { label: "After hours", number: "(555) 010-7701" },
+      { label: "", number: "(555) 010-7700" },
+      { label: "Nurse line", number: "(555) 010-7701" },
     ]);
-    expect(await device.queued()).toEqual([
-      expect.objectContaining({ op: "PUT", type: "provider", id: row.id }),
+    const harbor = await storedNamed(device, "Harbor Clinic");
+    expect(harbor?.type).toBe("place");
+    expect(await placesOf(device, row.id)).toEqual([WESTSIDE.id, harbor?.id].sort());
+    // One write, both providers before their links.
+    const queued = await device.queued();
+    expect(queued.map((w) => [w.op, w.type, w.type === "provider" ? w.id : w.data?.place_id])).toEqual([
+      ["PUT", "provider", row.id],
+      ["PUT", "provider", harbor?.id],
+      ["PUT", "provider_place", WESTSIDE.id],
+      ["PUT", "provider_place", harbor?.id],
     ]);
 
     // The page replaced the sheet's entry: Back is the directory, with no form.
     back();
     await expect.poll(() => device.location()).toBe(PROVIDERS_URL);
-    await expect.poll(() => listNames("Current providers")).toContain("Dr. Nadia Brooks");
+    await expect.poll(() => listNames("Current contacts")).toContain("Dr. Nadia Brooks");
     expect(FORM()).toBeNull();
   });
 
-  test("?type=pharmacy starts the form as a pharmacy, with no practice field", async () => {
+  test("?type=pharmacy starts the form as a pharmacy, its kind in view, with no places", async () => {
     await open({ url: `${PROVIDERS_URL}/new?type=pharmacy` });
-    await waitUntil(() => !!FORM());
-    await expect
-      .poll(() => FORM()?.querySelector<HTMLInputElement>('[name="type"]:checked')?.value)
-      .toBe("pharmacy");
-    expect(field("practiceId")).toBeNull();
+    await expect.poll(kind).toBe("pharmacy");
+    await expect.element(page.getByRole("combobox", { name: "Kind" })).toBeVisible();
+    expect(PLACES()).toBeNull();
+  });
+
+  test("what's typed behind More details saves once it's closed; a refused website opens it and takes focus; switching side keeps the name, phone and address, and clears the kind", async () => {
+    const device = await open({ url: `${PROVIDERS_URL}/new?tab=places` });
+    await expect.poll(kind).toBe("place");
+    const toggle = page.getByRole("button", { name: "More details" });
+    const website = () => page.getByRole("textbox", { name: "Website" });
+    await expect.element(website()).not.toBeInTheDocument();
+    await fill("name", "Harbor Lab");
+    await fill("phoneNumber", "(555) 010-5000");
+    await userEvent.click(toggle);
+    await chooseKind("lab");
+    await expect.poll(PLACES).not.toBeNull();
+    await fill("address", "88 River Rd");
+    await fill("hours", "Mon to Fri, 8 to 5");
+    await fill("website", "not a site");
+
+    await userEvent.click(page.getByRole("radio", { name: "Person", exact: true }));
+    await expect.poll(kind).toBe("person");
+    expect(field("hours")).toBeNull();
+    expect([field("name")?.value, field("phoneNumber")?.value, field("address")?.value]).toEqual([
+      "Harbor Lab",
+      "(555) 010-5000",
+      "88 River Rd",
+    ]);
+    await userEvent.click(page.getByRole("radio", { name: "Place", exact: true }));
+    await expect.poll(kind).toBe("place");
+    await fill("hours", "Mon to Fri, 8 to 5");
+
+    await userEvent.click(toggle);
+    await expect.element(website()).not.toBeInTheDocument();
+    await userEvent.click(submit());
+    await expect.element(website()).toHaveFocus();
+    expect(await device.queued()).toEqual([]);
+    await fill("website", "harborlab.example");
+    await userEvent.click(toggle);
+    await userEvent.click(submit());
+    await expect.poll(() => storedNamed(device, "Harbor Lab")).toBeDefined();
+    expect(await storedNamed(device, "Harbor Lab")).toMatchObject({
+      type: "place",
+      address: "88 River Rd",
+      hours: "Mon to Fri, 8 to 5",
+      website: "harborlab.example",
+      phones: JSON.stringify([{ label: "", number: "(555) 010-5000" }]),
+    });
   });
 });
 
 describe("editing a provider", () => {
+  test("a person saved by name alone opens as Not set, in words", async () => {
+    const DEE = fx.provider({ name: "Dee Marsh", type: "person" });
+    await open({ url: `${PROVIDERS_URL}/${DEE.id}/edit`, fixtures: [directory(), DEE] });
+    await expect
+      .poll(() => field<HTMLSelectElement>("type")?.selectedOptions[0]?.text)
+      .toBe(providerParts.text.form.kindNotSet);
+    // A person stays a person: no choice of side, and only people's kinds.
+    expect(FORM()?.querySelector("[role=radiogroup]")).toBeNull();
+    expect([...(field<HTMLSelectElement>("type")?.options ?? [])].map((o) => o.value)).not.toContain(
+      "practice",
+    );
+  });
+
   const BROOKS_PHONES = [
     { label: "Office", number: "(555) 010-7700" },
     { label: "After hours", number: "(555) 010-7701" },
@@ -328,7 +402,7 @@ describe("editing a provider", () => {
   const BROOKS = fx.provider({
     name: "Dr. Nadia Brooks",
     specialty: "Neurology",
-    practiceId: WESTSIDE.id,
+    placeIds: [WESTSIDE.id],
     phones: BROOKS_PHONES,
     address: "9 Elm Lane\nSpringfield",
   });
@@ -343,7 +417,7 @@ describe("editing a provider", () => {
     expect(
       [...(FORM()?.querySelectorAll<HTMLInputElement>('[name="phoneNumber"]') ?? [])].map((i) => i.value),
     ).toEqual(["(555) 010-7700", "(555) 010-7701"]);
-    expect(field<HTMLSelectElement>("practiceId")?.value).toBe(WESTSIDE.id);
+    expect(chosenPlaces()).toEqual(["Westside Family Medicine"]);
     expect(field<HTMLTextAreaElement>("address")?.value).toBe("9 Elm Lane\nSpringfield");
 
     await userEvent.click(await found(() => field("isPrimary")));
@@ -355,8 +429,8 @@ describe("editing a provider", () => {
     await expect.poll(() => !SHEET() && device.location()).toBe(PROVIDERS_URL);
     await expect.poll(async () => (await stored(device, BROOKS.id))?.status).toBe("past");
     expect((await stored(device, BROOKS.id))?.is_primary).toBe(0);
-    await expect.poll(() => listNames("Past providers")).toContain("Dr. Nadia Brooks");
-    expect(listNames("Current providers")).not.toContain("Dr. Nadia Brooks");
+    await expect.poll(() => listNames("Past")).toContain("Dr. Nadia Brooks");
+    expect(listNames("Current contacts")).not.toContain("Dr. Nadia Brooks");
   });
 
   test("a stored usual label, an own one and a blank one open as they are, and saving keeps all three", async () => {
@@ -378,6 +452,51 @@ describe("editing a provider", () => {
     expect(JSON.parse(saved?.phones ?? "null")).toEqual(phones);
   });
 
+  test("two places, then one, then none: each save writes only what changed, and Undo puts the places back", async () => {
+    const device = await open({ fixtures: [directory(), BROOKS] });
+    const save = async (placeIds: string[]) =>
+      expect((await updateProvider(device.db, BROOKS.id, { placeIds })).ok).toBe(true);
+    const links = async () => (await device.queued()).map((w) => [w.op, w.type, w.data?.place_id ?? w.id]);
+    await save([WESTSIDE.id, MERCY.id]);
+    expect(await placesOf(device, BROOKS.id)).toEqual([WESTSIDE.id, MERCY.id].sort());
+    expect(await links()).toEqual([["PUT", "provider_place", MERCY.id]]);
+    await save([MERCY.id]);
+    expect(await placesOf(device, BROOKS.id)).toEqual([MERCY.id]);
+    await save([]);
+    expect(await placesOf(device, BROOKS.id)).toEqual([]);
+    expect((await links()).slice(1)).toEqual([
+      ["DELETE", "provider_place", providerPlaceId(BROOKS.id, WESTSIDE.id)],
+      ["DELETE", "provider_place", providerPlaceId(BROOKS.id, MERCY.id)],
+    ]);
+  });
+
+  test("a place turned into a person can't work at itself: a save refuses it", async () => {
+    const device = await openBare("owner", directory());
+    const self = await updateProvider(device.db, MERCY.id, { type: "clinician", placeIds: [MERCY.id] });
+    expect(self).toMatchObject({ ok: false, issues: [{ path: "placeIds" }] });
+    expect(await device.queued()).toEqual([]);
+  });
+
+  test("a place linked elsewhere while the sheet is open is kept by a save that changes something else", async () => {
+    const device = await open({ url: `${PROVIDERS_URL}/${BROOKS.id}/edit`, fixtures: [directory(), BROOKS] });
+    await waitUntil(() => !!FORM(), "the edit sheet");
+    await device.sync([providerPlace(BROOKS.id, MERCY.id)]);
+    await fill("specialty", "Epilepsy");
+    await userEvent.click(submit());
+    await expect.poll(async () => (await stored(device, BROOKS.id))?.specialty).toBe("Epilepsy");
+    expect(await placesOf(device, BROOKS.id)).toEqual([WESTSIDE.id, MERCY.id].sort());
+  });
+
+  test("taking a place off in the sheet saves, and its Undo puts it back", async () => {
+    const device = await open({ url: `${PROVIDERS_URL}/${BROOKS.id}/edit`, fixtures: [directory(), BROOKS] });
+    await waitUntil(() => !!FORM(), "the edit sheet");
+    await userEvent.click(page.getByRole("button", { name: "Remove Westside Family Medicine" }));
+    await userEvent.click(submit());
+    await expect.poll(() => placesOf(device, BROOKS.id)).toEqual([]);
+    await userEvent.click(page.getByRole("button", { name: "Undo" }));
+    await expect.poll(() => placesOf(device, BROOKS.id)).toEqual([WESTSIDE.id]);
+  });
+
   const BROOKS_NOTES = fx.document({
     ownerId: BROOKS.id,
     subject: "provider",
@@ -390,13 +509,13 @@ describe("editing a provider", () => {
       fixtures: [directory(), BROOKS, BROOKS_NOTES],
     });
     await waitUntil(() => !!FORM());
-    await userEvent.click(await found(() => formButton("Delete provider")));
+    await userEvent.click(await found(() => formButton("Delete contact")));
     await expect.poll(() => !SHEET() && device.location()).toBe(PROVIDERS_URL);
     expect(document.querySelector("dialog[open]")).toBeNull();
     await expect.poll(async () => (await stored(device, BROOKS.id))?.deleted_at).not.toBeNull();
     // Scrubbed here as the server scrubs it.
-    expect(await stored(device, BROOKS.id)).toMatchObject({ name: "", phones: "[]", practice_id: null });
-    await expect.poll(() => listNames("Current providers")).not.toContain("Dr. Nadia Brooks");
+    expect(await stored(device, BROOKS.id)).toMatchObject({ name: "", phones: "[]" });
+    await expect.poll(() => listNames("Current contacts")).not.toContain("Dr. Nadia Brooks");
     expect(await device.queued()).toEqual([
       expect.objectContaining({ op: "PATCH", type: "provider", id: BROOKS.id }),
     ]);
@@ -405,9 +524,10 @@ describe("editing a provider", () => {
     );
 
     await userEvent.click(await found(() => undoButton(BROOKS.id)));
-    await expect.poll(() => listNames("Current providers")).toContain("Dr. Nadia Brooks");
+    await expect.poll(() => listNames("Current contacts")).toContain("Dr. Nadia Brooks");
     const back = await stored(device, BROOKS.id);
-    expect(back).toMatchObject({ name: "Dr. Nadia Brooks", practice_id: WESTSIDE.id, deleted_at: null });
+    expect(back).toMatchObject({ name: "Dr. Nadia Brooks", deleted_at: null });
+    expect(await placesOf(device, BROOKS.id)).toEqual([WESTSIDE.id]);
     expect(JSON.parse(back?.phones ?? "null")).toEqual(BROOKS_PHONES);
     expect(await writtenText(device, BROOKS.id)).toBe("Bring the seizure diary to every visit.");
     // The restore uploads its words, then the notes' update.
@@ -424,26 +544,26 @@ describe("editing a provider", () => {
 
   test("a practice a live clinician names: Delete is refused in the sheet, nothing deleted and no Undo; once the clinician moves, it deletes", async () => {
     const PRACTICE = fx.provider({ type: "practice", name: "Lakeview Clinic", specialty: null });
-    const LINKED = fx.provider({ name: "Dr. Ivo Lang", practiceId: PRACTICE.id });
+    const LINKED = fx.provider({ name: "Dr. Ivo Lang", placeIds: [PRACTICE.id] });
     const device = await open({
       url: `${PROVIDERS_URL}/${PRACTICE.id}/edit`,
       fixtures: [directory(), PRACTICE, LINKED],
     });
     const refused = await removeProvider(device.db, PRACTICE.id);
-    expect(refused).toEqual(practiceHasProvidersRefusal(1));
+    expect(refused).toEqual(placeHasPeopleRefusal(1));
 
     await waitUntil(() => !!FORM());
-    await userEvent.click(await found(() => formButton("Delete provider")));
-    await expect.poll(() => REFUSAL()?.textContent).toBe(practiceHasProvidersRefusal(1)?.error);
+    await userEvent.click(await found(() => formButton("Delete contact")));
+    await expect.poll(() => REFUSAL()?.textContent).toBe(placeHasPeopleRefusal(1)?.error);
     expect(document.querySelector("dialog[open]")).toBeNull();
     expect(FORM()).not.toBeNull();
     expect((await stored(device, PRACTICE.id))?.deleted_at).toBeNull();
     expect(TOAST(PRACTICE.id)).toBeNull();
     expect(await device.queued()).toEqual([]);
 
-    expect((await updateProvider(device.db, LINKED.id, { practiceId: null })).ok).toBe(true);
+    expect((await updateProvider(device.db, LINKED.id, { placeIds: [] })).ok).toBe(true);
     await device.settle();
-    await userEvent.click(await found(() => formButton("Delete provider")));
+    await userEvent.click(await found(() => formButton("Delete contact")));
     await expect.poll(async () => (await stored(device, PRACTICE.id))?.deleted_at).not.toBeNull();
     await expect.poll(() => !SHEET() && device.location()).toBe(PROVIDERS_URL);
   });
@@ -462,10 +582,10 @@ describe("the form on one page", () => {
     return device;
   };
 
-  /** The fields Tab reaches, in order, from the type to the Delete button. */
+  /** The fields Tab reaches, in order, from the name to the Delete button. */
   const tabOrder = async () => {
-    (await found(() => FORM()?.querySelector<HTMLInputElement>('[name="type"]:checked'))).focus();
-    const last = await found(() => formButton("Delete provider"));
+    (await found(() => field("name"))).focus();
+    const last = await found(() => formButton("Delete contact"));
     const seen: string[] = [];
     for (let i = 0; i < 30 && document.activeElement !== last; i++) {
       const name = document.activeElement?.getAttribute("name");
@@ -478,19 +598,18 @@ describe("the form on one page", () => {
   test("Tab moves through every field in order, ending with Primary and Past; Delete isn't beside Save and comes after Tags (B-3095); a refused email saves nothing and takes focus", async () => {
     const device = await openKim();
     expect(await tabOrder()).toEqual([
-      "type",
       "name",
+      "type",
       "specialty",
-      "practiceId",
       "phoneLabel",
       "phoneNumber",
-      "address",
       "email",
+      "address",
       "website",
       "isPrimary",
       "past",
     ]);
-    const remove = formButton("Delete provider")!;
+    const remove = formButton("Delete contact")!;
     expect(document.activeElement).toBe(remove);
     expect(submit().element().parentElement?.contains(remove)).toBe(false);
     const tags = document.querySelector("[role=dialog] [data-provider-edit-tags]")!;
@@ -514,14 +633,14 @@ describe("the form on one page", () => {
 });
 
 describe("the device module's refusals", () => {
-  test("local writes refuse a symptom link and a practice with a practice of its own; linking a pair twice writes one row", async () => {
+  test("local writes refuse a symptom link and a practice at a place of its own; linking a pair twice writes one row", async () => {
     const SYMPTOM = fx.symptom({ name: "Dizziness" });
     const device = await openBare("owner", [directory(), SYMPTOM]);
     expect((await linkProvider(device.db, SYMPTOM.id, CORNERSTONE.id)).ok).toBe(false);
     const bad = await createProvider(device.db, GROUP, {
       type: "practice",
       name: "Second clinic",
-      practiceId: CORNERSTONE.id,
+      placeIds: [CORNERSTONE.id],
     });
     expect(bad.ok).toBe(false);
 
@@ -533,6 +652,20 @@ describe("the device module's refusals", () => {
     );
     expect(links.length).toBe(1);
     expect((await device.queued()).length).toBe(1);
+  });
+
+  test("an emergency contact can't become a place, and nothing is queued; one without a phone isn't on the list", async () => {
+    const phones = [{ label: "Mobile", number: "(555) 010-7301" }];
+    const listed = fx.provider({ type: "friend", name: "Rosa Lind", phones, emergencyRank: 1 });
+    const silent = fx.provider({ type: "friend", name: "Gus Lind", phones: [], emergencyRank: 2 });
+    // The form offers a person no place's kind: this is the write's own guard.
+    const device = await openBare("owner", [directory(), listed, silent]);
+    expect(await updateProvider(device.db, listed.id, { type: "practice" })).toMatchObject({
+      ok: false,
+      error: ON_EMERGENCY_LIST_MESSAGE,
+    });
+    expect(await device.queued()).toEqual([]);
+    expect(await updateProvider(device.db, silent.id, { type: "practice" })).toMatchObject({ ok: true });
   });
 
   test("a viewer's device refuses to add, edit, delete, link or create-and-link, and queues nothing", async () => {

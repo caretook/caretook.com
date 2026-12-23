@@ -6,6 +6,7 @@ const OPENED = memberDetails({
   contact_phones: '[{"label":"Mobile","number":"555 010 1001"}]',
   contact_email: null,
   contact_address: "1 Example Way",
+  contacts: "[]",
 });
 
 /** The sheet as it opened, with `typed` changed. */

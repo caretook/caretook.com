@@ -15,4 +15,5 @@ export function pageKinds(id: string, getModuleInfo: (id: string) => ModuleInfo)
 export function iconGroup(users: string[], getModuleInfo: (id: string) => ModuleInfo): string;
 export function reaches(target: RegExp, id: string, getModuleInfo: (id: string) => ModuleInfo): boolean;
 export function helperGroups(): (id: string, getModuleInfo: (id: string) => ModuleInfo) => string | null;
+export function isEntryHelper(id: string, getModuleInfo: (id: string) => ModuleInfo): boolean;
 export function clientChunks<Plugin, CodeSplitting>(): { plugins: Plugin[]; codeSplitting: CodeSplitting };

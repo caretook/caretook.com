@@ -59,7 +59,7 @@ describe("quick entry plain", () => {
   // typed is saved as one note, as written, and nothing that reads the line
   // (cards, suggestions, names, tips) shows. English keeps the parser.
 
-  const PROVIDERS_URL = `/app/groups/${TEST_GROUP.id}/providers`;
+  const PROVIDERS_URL = `/app/groups/${TEST_GROUP.id}/contacts`;
   const LINE = "fell at 3pm";
 
   const sheet = () => page.getByRole("dialog", { name: "Jot" });
@@ -133,7 +133,7 @@ describe("quick entry shortcut", () => {
   // focused; nothing in the easy frame. The real frame around the probe
   // (test/probe.tsx), with a plain input of the test's own for "in a field".
 
-  const PROVIDERS_URL = `/app/groups/${TEST_GROUP.id}/providers`;
+  const PROVIDERS_URL = `/app/groups/${TEST_GROUP.id}/contacts`;
   const TIMELINE_URL = `/app/groups/${TEST_GROUP.id}/timeline`;
 
   const open = (options: Parameters<typeof renderWithDevice>[0] = {}) =>
@@ -276,14 +276,14 @@ describe("quick entry tap focus", () => {
   describe("opening Jot focuses its box in the tap", () => {
     test("the tab bar's Jot, at 420, on a cold open: a page never idle and with no press first", async () => {
       idleWindow.requestIdleCallback = () => 0;
-      await open(`${G}/providers`, 420);
+      await open(`${G}/contacts`, 420);
       await expect.element(jot()).toBeVisible();
       expect(boxEl()).toBeNull();
       expect(focusedByClick(jot().element())).toBe(true);
     });
 
     test("the corner's Jot, at 1280", async () => {
-      await open(`${G}/providers`, 1280);
+      await open(`${G}/contacts`, 1280);
       await expect.element(jot()).toBeVisible();
       expect(focusedByClick(jot().element())).toBe(true);
     });

@@ -1,3 +1,4 @@
+import { entryMembers } from "@caretook/data/i18n";
 import { describe, expect, test } from "vitest";
 import { userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../../../test/device";
@@ -10,9 +11,10 @@ import {
   TEST_GROUP,
 } from "../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../test/found";
+import { sectionToggle } from "./entrySectionsWorld";
 import * as entryRoute from "./route";
 
-// The event's place row: what it suggests from the group's records, and what a
+// The event's Going to section and its place row: what it suggests from the group's records, and what a
 // pick or typing saves. Every name and address is made up.
 
 const ENTRY = "/app/groups/:groupId/entries/:entryId";
@@ -21,12 +23,13 @@ const PRACTICE = fx.provider({ name: "Elm Practice", type: "practice", address: 
 const DOCTOR = fx.provider({
   name: "Dr. Alvarez",
   type: "clinician",
-  practiceId: PRACTICE.row.id,
+  placeIds: [PRACTICE.row.id],
   address: "9 Oak Ave",
 });
 const DRUGSTORE = fx.provider({ name: "Corner Pharmacy", type: "pharmacy", address: "5 Main St" });
 const ROSA = fx.user({ id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1a41", name: "Rosa Delgado" });
 const MEMBER = fx.member({ userId: ROSA.id });
+const LINK = fx.link(VISIT.id, DOCTOR.id);
 const BASE = [
   VISIT,
   PRACTICE,
@@ -37,7 +40,7 @@ const BASE = [
   recipientHome(),
   recipientHomeAddress(),
   contactShare({ memberId: MEMBER.row.id, userId: ROSA.id, address: "8 Pine Ct" }),
-  fx.link(VISIT.id, DOCTOR.id),
+  LINK,
 ];
 
 const endsAt = (ends_at: string) => ({ ...VISIT, row: { ...VISIT.row, ends_at } });
@@ -60,6 +63,41 @@ const place = async (device: Device) =>
   (
     await device.query<{ place: string | null }>("SELECT place FROM timeline_entry WHERE id = ?", [VISIT.id])
   )[0]?.place;
+
+describe("the Going to section", () => {
+  const CLOSED = () => sectionToggle("place")?.getAttribute("aria-expanded") === "false";
+
+  test("with a place it starts open with its map action, and stays open through an edit and a clear", async () => {
+    const device = await open({
+      fixtures: [BASE.filter((f) => f !== LINK), { ...VISIT, row: { ...VISIT.row, place: "7 Cedar Rd" } }],
+    });
+    await waitUntil(() => !!MAP_LINK(), "the map action");
+    expect(CLOSED()).toBe(false);
+    await userEvent.fill(await found(INPUT), "Room 4B");
+    (await found(INPUT)).blur();
+    await expect.poll(() => place(device)).toBe("Room 4B");
+    await userEvent.clear(await found(INPUT));
+    (await found(INPUT)).blur();
+    await expect.poll(() => place(device)).toBeNull();
+    await device.settle();
+    expect(CLOSED()).toBe(false);
+  });
+
+  test("with none, a writer sees None, closed; a viewer sees no section", async () => {
+    const fixtures = [VISIT];
+    const device = await open({ fixtures });
+    await waitUntil(CLOSED, "the closed section");
+    expect(REGION()?.querySelector("[data-section-summary]")?.textContent).toBe(
+      entryMembers.text.sections.none,
+    );
+    await device.screen.unmount();
+
+    const viewer = await open({ fixtures, role: "viewer" });
+    await waitUntil(() => !!document.querySelector("main h1"), "the page");
+    await viewer.settle();
+    expect(REGION()).toBeNull();
+  });
+});
 
 describe("the event's place", () => {
   test("suggests the group's records in order, saves a pick or the typed text, and clears", async () => {

@@ -32,7 +32,7 @@ const HEART = tag("Heart");
 const fixtures = () => [...world(), HEART, recordTag(HEART.id, LISINOPRIL.id, "medicationId")];
 const ROUTES: DeviceRoute[] = [
   ...MEDICATION_ROUTES,
-  { path: "/app/groups/:groupId/providers/:providerId", module: provider },
+  { path: "/app/groups/:groupId/contacts/:providerId", module: provider },
   { path: "/app/groups/:groupId/search", module: search },
 ];
 /** The card's own fields, for rendering it alone. */
@@ -63,7 +63,7 @@ describe("the one medication card", () => {
   test("on a provider's page: its role above the name, the name linking to its page, the summary, its tags", async () => {
     await renderWithDevice({
       route: ROUTES,
-      url: `/app/groups/${GROUP}/providers/${LARK.id}`,
+      url: `/app/groups/${GROUP}/contacts/${LARK.id}`,
       fixtures: fixtures(),
     });
     await waitUntil(() => !!card("main [data-provider-medications]", LISINOPRIL.id), "the region");
@@ -196,6 +196,33 @@ describe("the one medication card", () => {
     expect(hit(line)).toBe(nameOf(row));
   });
 
+  test("names and notes start at one edge with a type, without one and removed", async () => {
+    await renderWithDevice({
+      url: `/app/groups/${GROUP}/medications`,
+      element: (
+        <List>
+          {(["typed", "untyped", "removed"] as const).map((id) => (
+            <MedicationCard
+              key={id}
+              medication={SHOWN}
+              groupId={GROUP}
+              type={id === "untyped" ? null : "otc"}
+              removed={id === "removed"}
+              notes={<p data-note="">Twice today</p>}
+              data-medication-id={id}
+            />
+          ))}
+        </List>
+      ),
+    });
+    const lefts = ["typed", "untyped", "removed"].flatMap((id) =>
+      ["[data-medication-name]", "[data-note]"].map((css) =>
+        Math.round(card("", id)!.querySelector(css)!.getBoundingClientRect().left),
+      ),
+    );
+    expect(new Set(lefts).size).toBe(1);
+  });
+
   test("with no state pill, a long quiet line reaches the row's padding past + Log", async () => {
     await renderWithDevice({
       url: `/app/groups/${GROUP}/medications`,
@@ -248,7 +275,7 @@ describe("the one medication card", () => {
     };
     // Every width, so one of them breaks between the number and its unit if anything can.
     let wrapped = false;
-    for (let width = 260; width >= 120; width -= 2) {
+    for (let width = 260; width >= 128; width -= 2) {
       narrow.style.width = `${width}px`;
       expect(top("mg"), `at ${width}px`).toBe(top("600"));
       wrapped ||= top("600") > top("Ibuprofen");

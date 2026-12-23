@@ -153,7 +153,7 @@ describe("the series create schema", () => {
       "durationMinutes: An all-day item has no end time",
     ]);
     expect(issues({ title: "" })).toEqual(["title: Enter a title"]);
-    expect(issues({ providerIds: [SERIES, SERIES] })).toEqual(["providerIds: A provider is listed twice"]);
+    expect(issues({ providerIds: [SERIES, SERIES] })).toEqual(["providerIds: A contact is listed twice"]);
   });
 });
 

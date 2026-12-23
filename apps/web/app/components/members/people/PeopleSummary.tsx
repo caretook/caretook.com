@@ -1,20 +1,24 @@
 import type { EntryPeopleRead, EntryPerson, EntryRole, OpenNeed } from "@caretook/data/domain";
 import type { ListChip } from "~/components/ui";
 import type { ActionResult } from "~/lib/core/api";
-import type { Filler } from "./fillRole";
+import type { AssignPick } from "~/lib/care-groups/assignOptions";
 import type { RoleNames } from "~/lib/timeline/entryMembersText";
+import type { StandingHolder } from "~/lib/appointments/standingHolder";
 import type { MemberRow } from "~/lib/timeline/timeline.sync";
 
-import { toEntryRole } from "@caretook/data/domain";
+import { isNoRole, toEntryRole } from "@caretook/data/domain";
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { Fragment, lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Badge, Button, ChipList, Message, toast } from "~/components/ui";
+import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
+import { nameOfHolder } from "~/lib/appointments/standingHolder";
+import { pickName } from "~/lib/care-groups/assignOptions";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { getSync } from "~/lib/sync";
 import { fromEntryMemberLink, restoreMember, unlinkMember } from "~/lib/timeline/entryMembers.sync";
-import { roleText } from "~/lib/timeline/entryMembersText";
+import { roleNameOf, sayRole, withoutRole } from "~/lib/timeline/entryMembersText";
 import { NeedScopeDialog } from "./NeedScopeDialog";
 import { personChip } from "./personChip";
 import { useClaims } from "./useClaims";
@@ -30,8 +34,8 @@ const stored = () => Promise.resolve(true);
 export type EveryVisitRoles = {
   seriesId: string;
   needed: ReadonlySet<string>;
-  /** The current member (their user id) with the role on every visit. */
-  holders: ReadonlyMap<string, string>;
+  /** The current member or saved person with the role on every visit. */
+  holders: ReadonlyMap<string, StandingHolder>;
 };
 
 /**
@@ -58,7 +62,7 @@ const everyVisit = () => import("~/lib/appointments/seriesRoles.sync");
 /**
  * The people on a note or event, as everyone reads them: chips grouped by
  * role, no Add, and no × but on one's own claim, since writers change the
- * people in the People sheet. Every role of member also sees "<Role> needed"
+ * people in the People sheet. A saved person's chip opens their page. Every role of member also sees "<Role> needed"
  * for each needed role that nobody fills, with "I'll take it" beside it
  * (`ClaimControl`). Whoever took a role, whatever their own, has an × on that
  * chip, which gives back what they took. The region takes focus when the
@@ -78,7 +82,7 @@ const everyVisit = () => import("~/lib/appointments/seriesRoles.sync");
  * don't hold it on this visit (they gave it back, or someone else has it),
  * a quiet line says they take it on every visit, with the same control,
  * after the role's chips or its need; a role in neither goes with the part
- * that doesn't `fill` (Caretakers). Another member's standing claim has the
+ * that doesn't `fill` (Caretakers). Another member's or a saved person's standing claim has the
  * same quiet line for everyone ("Maria: every visit"), and writers can stop it there.
  *
  * A list imports it from here, not the folder's index, which has the adder.
@@ -89,7 +93,7 @@ const everyVisit = () => import("~/lib/appointments/seriesRoles.sync");
  * With `fill`, a writer also has "Fill it" beside each open need
  * (`FillNeed`, as in the People sheet's Roles needed), which puts someone
  * else in it, with Undo (`useClaims`' fill, a draft saved first with its
- * `ensureStored`). On a visit of a repeating event a member picked for a
+ * `ensureStored`). On a visit of a repeating event someone picked for a
  * built-in role asks which visits too (`useFillScope`).
  */
 export function PeopleSummary({
@@ -115,7 +119,7 @@ export function PeopleSummary({
   compact?: boolean;
   /** Which part of the entry page's people this is (`data-entry-people`). */
   part?: string;
-  /** Roles whose chips show without the role's name before them. */
+  /** Roles the section's heading says already: chips without the role's name before them, a need with no role as "Anyone". */
   bare?: readonly EntryRole[];
   /** Focus after a claim may go past it, in this ancestor (a selector): the entry page's other section. */
   scope?: string;
@@ -131,11 +135,12 @@ export function PeopleSummary({
   /** It goes with the focus in it, after a claim or giving one back: a list whose filter drops the row moves focus on. */
   onGone?: (region: HTMLElement, role: EntryRole) => void;
 }) {
-  const { canWrite } = useGroup();
+  const { id: groupId, canWrite, easyRole } = useGroup();
   const t = useText(entryMembersText);
   const { meId, nameOf, nameOfMember } = usePeopleNames(members);
   const words = useWords();
-  const roleWord = (role: EntryRole) => roleText(role, roleNames, words);
+  const roleWord = (role: EntryRole) => roleNameOf(role, roleNames, words);
+  const listLabel = (role: EntryRole) => roleWord(role) ?? t("sections.assigned");
   const {
     region,
     acted,
@@ -156,6 +161,10 @@ export function PeopleSummary({
     onGone,
     ...(fill && { ensureStored: fill.ensureStored }),
   });
+  const isMine = (holder: StandingHolder | undefined) =>
+    !!holder && "userId" in holder && holder.userId === meId;
+  /** Whether they may stop `holder`: given to the saved person linked to them, it's a writer's to take off. */
+  const mayStop = (holder: StandingHolder | undefined) => canWrite || !(holder && "contactId" in holder);
   const [asking, setAsking] = useState<OpenNeed | null>(null);
   const fills = !!fill && canWrite;
   const [picking, setPicking] = useState<EntryRole | null>(null);
@@ -177,24 +186,46 @@ export function PeopleSummary({
     nameOfMember,
   });
   /** Fill `role` with whoever was picked, on this visit or every one. */
-  const pick = async (role: EntryRole, person: Filler) => {
+  const pick = async (role: EntryRole, person: AssignPick) => {
     // The question, if it's asked, opens with "Fill it" focused, and Cancel goes back to it.
     refocus.current = role;
     setPicking(null);
-    const name = "userId" in person ? nameOfMember(person.userId) : person.name;
+    const name = pickName(person, nameOfMember);
     const roles = await scopes.ask([role], person, name);
     if (!roles) return;
-    if (roles.length && "userId" in person)
-      await scopes.put({ roles, userId: person.userId, name, move: fillMove(role) });
+    if (roles.length) await scopes.put({ roles, person, name, move: fillMove(role) });
     else fillWith(role, person, name);
   };
   /**
+   * What stopping someone else says. A saved person's visits put on one at a
+   * time go too (`releaseEveryVisit`), but not those they're on in another
+   * role (`otherRoles`): only a sentence that names the role is true then.
+   * Nor a visit edited alone that they have it on (`stillOn`): then they only
+   * no longer have every visit, as a member.
+   */
+  const stoppedText = (
+    holder: StandingHolder,
+    role: string | null,
+    left: { otherRoles?: boolean; stillOn?: boolean },
+  ) => {
+    const name = nameOfHolder(holder, nameOfMember);
+    if ("userId" in holder || left.stillOn) return sayRole(t, "fill.every.stopped", role, { name });
+    return role === null && left.otherRoles
+      ? t("noRole.stoppedButRoles", { name })
+      : sayRole(t, "fill.every.stoppedAll", role, { name });
+  };
+  /**
    * Take `role` on every visit, or stop (`taking` false; a writer may stop
-   * `userId`, another member), with Undo of the whole: one move when they hold
+   * `holder`, someone else), with Undo of the whole: one move when they hold
    * it here (`here`); else this visit's rows never show it, so focus goes to
    * "I'll take it", or the region.
    */
-  const every = (role: EntryRole, taking: boolean, here = true, userId = meId) => {
+  const every = (
+    role: EntryRole,
+    taking: boolean,
+    here = true,
+    holder: StandingHolder = { userId: meId },
+  ) => {
     act();
     const run = (claimed: boolean, writes: () => Promise<ActionResult>) =>
       here ? write(role, claimed, writes) : attempt(writes);
@@ -206,9 +237,9 @@ export function PeopleSummary({
       const { putOnEveryVisit, releaseEveryVisit, undoEveryVisit } = await everyVisit();
       const db = getSync();
       const res = taking
-        ? await putOnEveryVisit(db, entryId, role, meId)
+        ? { otherRoles: false, stillOn: false, ...(await putOnEveryVisit(db, entryId, role, holder)) }
         : {
-            ...(await releaseEveryVisit(db, entryId, role, userId)),
+            ...(await releaseEveryVisit(db, entryId, role, holder)),
             taken: 0,
             held: { count: 0, names: [] },
           };
@@ -217,9 +248,9 @@ export function PeopleSummary({
       const [name, ...more] = held.names;
       toast({
         message: !taking
-          ? userId === meId
-            ? t("claim.every.stopped", { role: roleWord(role) })
-            : t("fill.every.stopped", { role: roleWord(role), name: nameOfMember(userId) })
+          ? isMine(holder)
+            ? sayRole(t, "claim.every.stopped", roleWord(role))
+            : stoppedText(holder, roleWord(role), res)
           : !held.count
             ? t("claim.every.taken", { count })
             : name && !more.length
@@ -271,26 +302,28 @@ export function PeopleSummary({
    */
   const standing = (role: EntryRole, { holdsHere = false, named = false } = {}) => {
     const holder = series?.holders.get(role);
-    if (!holder || (holder === meId && holdsHere)) return null;
-    if (holder === meId)
+    if (!holder || (isMine(holder) && holdsHere)) return null;
+    if (isMine(holder))
       return (
         <div className="flex w-full flex-wrap items-center gap-1.5" data-every-visit-mine={role}>
-          <span className="text-muted text-sm">{t("claim.every.yours", { role: roleWord(role) })}</span>
-          <Button variant="ghost" size="xs" onClick={() => every(role, false, false)} data-stop-every="">
-            {t("claim.every.stop")}
-          </Button>
+          <span className="text-muted text-sm">{sayRole(t, "claim.every.yours", roleWord(role))}</span>
+          {mayStop(holder) && (
+            <Button variant="ghost" size="xs" onClick={() => every(role, false, false)} data-stop-every="">
+              {t("claim.every.stop")}
+            </Button>
+          )}
         </div>
       );
-    const name = nameOfMember(holder);
+    const name = nameOfHolder(holder, nameOfMember);
     return (
       <div className="flex w-full flex-wrap items-center gap-1.5" data-every-visit-holder={role}>
-        {named && <span className="text-muted text-sm">{roleWord(role)}</span>}
+        {named && roleWord(role) && <span className="text-muted text-sm">{roleWord(role)}</span>}
         <span className="text-muted text-sm">{t("fill.every.holds", { name })}</span>
         {canWrite && (
           <Button
             variant="ghost"
             size="xs"
-            aria-label={t("fill.every.stopLabel", { name, role: roleWord(role) })}
+            aria-label={sayRole(t, "fill.every.stopLabel", roleWord(role), { name })}
             onClick={() => every(role, false, false, holder)}
             data-stop-every=""
           >
@@ -304,8 +337,13 @@ export function PeopleSummary({
     const label = nameOf(person);
     return {
       ...personChip(person, label, members),
+      // An easy role has no providers' pages to open.
+      ...(person.type === "contact" &&
+        person.contact &&
+        !easyRole && { to: appUrls.provider(groupId, person.contactId) }),
+      ...(person.type === "member" && !easyRole && { to: appUrls.memberPage(groupId, person.userId) }),
       ...(ownClaims(person).length > 0 && {
-        removeLabel: t("remove.label", { name: label, role: roleWord(role) }),
+        removeLabel: sayRole(t, "remove.label", roleWord(role), { name: label }),
         onRemove: () => giveBack(role, person),
       }),
     };
@@ -318,14 +356,22 @@ export function PeopleSummary({
       className="flex max-w-full flex-wrap items-center gap-1.5 outline-none"
       data-entry-people={part ?? ""}
     >
-      {roles.map(({ role, people }) => {
+      {roles.map(({ role, people: held }) => {
+        // Someone also in a role shows there alone, but for a claim of the reader's own, which has its ×.
+        const nameless = isNoRole(role) && withoutRole(held, roles);
+        const people = nameless
+          ? held.filter((person) => nameless.includes(person) || ownClaims(person).length > 0)
+          : held;
+        if (!people.length) return <Fragment key={role}>{standing(role)}</Fragment>;
         const holdsHere = people.some((person) => ownClaims(person).length > 0);
         return (
           <Fragment key={role}>
             <div className="flex flex-wrap items-center gap-1.5" data-people-role={role}>
-              {!bare.includes(role) && <span className="text-muted text-sm">{roleWord(role)}</span>}
-              <ChipList label={roleWord(role)} chips={people.map((person) => chipOf(role, person))} />
-              {series?.holders.get(role) === meId && holdsHere && (
+              {!bare.includes(role) && roleWord(role) && (
+                <span className="text-muted text-sm">{roleWord(role)}</span>
+              )}
+              <ChipList label={listLabel(role)} chips={people.map((person) => chipOf(role, person))} />
+              {isMine(series?.holders.get(role)) && holdsHere && mayStop(series?.holders.get(role)) && (
                 <Button variant="ghost" size="xs" onClick={() => every(role, false)} data-stop-every="">
                   {t("claim.every.stop")}
                 </Button>
@@ -337,8 +383,13 @@ export function PeopleSummary({
       })}
       {open.map(({ role, stored }) => (
         <Fragment key={role}>
-          <div className="flex flex-wrap items-center gap-1.5" data-open-need={role}>
-            <Badge tone="info">{t("need.open", { role: roleWord(role) })}</Badge>
+          <div
+            className={`flex flex-wrap items-center gap-1.5 ${picking === role ? "w-full" : ""}`}
+            data-open-need={role}
+          >
+            <Badge tone="info">
+              {bare.includes(role) ? t("noRole.anyone") : sayRole(t, "need.open", roleWord(role))}
+            </Badge>
             <ClaimControl
               label={roleWord(role)}
               open
@@ -360,9 +411,7 @@ export function PeopleSummary({
                   <PersonPicker
                     roleName={roleWord(role)}
                     members={members}
-                    meId={meId}
                     there={(whole ?? read).roles.find((r) => r.role === role)?.people ?? []}
-                    nameOfMember={nameOfMember}
                     onPick={(person) => void pick(role, person)}
                     onClose={(reason) => {
                       refocus.current = reason === "escape" ? role : null;

@@ -22,7 +22,7 @@ const FOOD = fx.nutrition({ occurredAt: hoursAgo(4) });
 const doseAs = (status: "given" | "refused") =>
   fx.dose({ id: DOSE.id, medicationId: MED.id, occurredAt: hoursAgo(1), status });
 
-const { roles, person, add, remove, people } = words.text;
+const { roles, person, add, assign, remove, people } = words.text;
 const fill = (text: string, values: Record<string, string>) =>
   text.replace(/\{\{(\w+)\}\}/g, (_, key: string) => values[key] ?? "");
 const you = fill(person.you, { name: TEST_USER.name });
@@ -75,7 +75,7 @@ const focused = () =>
 const pick = async (typed: string, name: string) => {
   await focused();
   await userEvent.keyboard(typed);
-  await userEvent.click(page.getByRole("option", { name, exact: true }));
+  await userEvent.click(page.getByRole("option", { name: new RegExp(`^${name}`) }));
 };
 const change = async (typed: string, name: string) => {
   await userEvent.click(await found(CHANGE));
@@ -94,7 +94,7 @@ const removePerson = (name: string, role: EntryMemberRole) =>
   userEvent.click(
     page.getByRole("button", { name: fill(remove.label, { name, role: roles[role] }), exact: true }),
   );
-const typed = (name: string) => fill(add.typed, { name });
+const typed = (name: string) => fill(assign.add, { name });
 const closeSheet = () =>
   userEvent.click(page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }));
 const closedUnasked = async () => {
@@ -210,7 +210,7 @@ test("Change at the sheet's bottom edge shows every choice, though its field scr
   expect(before).toBeGreaterThan(0);
   await userEvent.click(button);
   await focused();
-  await expect.element(page.getByRole("option", { name: "Sam Okafor", exact: true })).toBeVisible();
+  await expect.element(page.getByRole("option", { name: /^Sam Okafor/ })).toBeVisible();
   expect(SHEET()?.scrollTop).toBeGreaterThan(before);
 });
 

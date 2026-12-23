@@ -134,6 +134,7 @@ const empty = async (tx: Tx, id: string) => {
     data: {
       title: EMPTIED_TITLE,
       assigneeName: null,
+      contactId: null,
       providerId: null,
       medicationId: null,
       repeatRule: null,

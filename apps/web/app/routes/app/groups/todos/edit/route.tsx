@@ -12,7 +12,9 @@ import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
 import { useText } from "~/lib/i18n/useText";
 import { useZoneNote } from "~/lib/profiles/useZoneNote";
+import { addAndAssign } from "~/lib/providers/assignees.sync";
 import { useLiveQuery } from "~/lib/sync";
+import { undoTodoPerson } from "~/lib/todos/todoPeople.sync";
 import {
   linkedLiveEntries,
   restoreDues,
@@ -23,7 +25,7 @@ import {
 } from "~/lib/todos/todos.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 import { TodoForm } from "../TodoForm";
-import { todoFromForm } from "../todoFormData";
+import { newPersonFromForm, todoFromForm } from "../todoFormData";
 import {
   loadLinkChoices,
   loadMembers,
@@ -37,6 +39,21 @@ const NO_ROWS: TodoRow[] = [];
 
 /** A clamped subtask's field in the edit's Undo: one per subtask, so joined saves keep each one's first due. */
 const SUBTASK_DUE = "subtaskDue:";
+
+/**
+ * A person saved with the edit, as a field of its Undo (their name before, nothing after), so edits
+ * joined in one action each keep theirs.
+ */
+const SAVED_PERSON = "savedPerson:";
+
+/**
+ * Who the edit gave the todo to, as a field of its Undo, its key the time it was saved: of the
+ * edits joined in one action the last to assign anyone says who the Undo may take it from.
+ */
+const GAVE_TO = "gaveTo:";
+/** Given to a member, to nobody or by a typed name, which the Undo takes back whatever came since. */
+const NOT_SAVED = "notSaved";
+
 const dueFields = (dues: readonly TodoDue[], due: (d: TodoDue) => Omit<TodoDue, "id">) =>
   Object.fromEntries(dues.map((d) => [`${SUBTASK_DUE}${d.id}`, due(d)]));
 
@@ -75,11 +92,17 @@ export async function clientAction({
   const group = getGroup(context);
   const { db } = context.get(sessionContext);
   const id = params.todoId;
-  const input = todoFromForm(await request.formData());
+  const form = await request.formData();
+  const input = todoFromForm(form);
+  const name = newPersonFromForm(form);
   const [row] = await readRows<TodoRow>(db, todoQuery(id));
   const linkedBefore = await linkedLiveEntries(db, id);
-  const result = await updateTodo(db, id, input);
+  const added = name
+    ? await addAndAssign(db, group.id, name, (newPerson) => updateTodo(db, id, { ...input, newPerson }))
+    : null;
+  const result = added ?? (await updateTodo(db, id, input));
   if (!result.ok) return result;
+  const person = added?.ok ? added.person : null;
   const before = row ? toTodo(row) : null;
   if (!before) return { ok: true };
   // Undo writes the changed fields back through the same save; its links as a whole list;
@@ -88,35 +111,65 @@ export async function clientAction({
   const clamped = result.clamped ?? [];
   const saved = savedRow ? toTodo(savedRow) : null;
   const { addEntryIds: _add, removeEntryIds: _remove, entryIds: _entries, ...fields } = input;
+  const heldBy = person?.id ?? fields.contactId ?? NOT_SAVED;
+  // Only an edit that changed the assignee has these fields, nobody (all null) included.
+  const gave = !!person || fields.contactId !== undefined;
+  const gaveTo = `${GAVE_TO}${Date.now()}`;
   recordEdit<Record<string, unknown>>({
     groupId: group.id,
     name: saved?.title || input.title,
     key: `todo:${id}`,
     before: {
       ...before,
+      ...(person && { [`${SAVED_PERSON}${person.id}`]: person.name }),
+      ...(gave && { [gaveTo]: heldBy }),
       entryIds: [...linkedBefore].sort(),
       ...dueFields(clamped, ({ dueOn, dueTime }) => ({ dueOn, dueTime })),
     },
     after: {
       ...fields,
+      ...(person && { contactId: person.id, [`${SAVED_PERSON}${person.id}`]: null }),
+      ...(gave && { [gaveTo]: null }),
       entryIds: [...(await linkedLiveEntries(db, id))].sort(),
       ...dueFields(clamped, () => ({ dueOn: saved?.dueOn ?? null, dueTime: saved?.dueTime ?? null })),
     },
     write: async (changed) => {
       const { entryIds, ...rest } = changed as { entryIds?: string[] } & Record<string, unknown>;
-      const prior = Object.fromEntries(Object.entries(rest).filter(([key]) => !key.startsWith(SUBTASK_DUE)));
+      const prior = Object.fromEntries(
+        Object.entries(rest).filter(
+          ([key]) => ![SUBTASK_DUE, SAVED_PERSON, GAVE_TO].some((prefix) => key.startsWith(prefix)),
+        ),
+      );
+      const people = Object.entries(rest)
+        .filter(([key]) => key.startsWith(SAVED_PERSON))
+        .map(([key, name]) => ({ id: key.slice(SAVED_PERSON.length), name: name as string }));
       const dues = Object.entries(rest)
         .filter(([key]) => key.startsWith(SUBTASK_DUE))
         .map(([key, due]) => ({ id: key.slice(SUBTASK_DUE.length), ...(due as Omit<TodoDue, "id">) }));
+      const [, whileContactId] =
+        Object.entries(rest)
+          .filter(([key]) => key.startsWith(GAVE_TO))
+          .sort(([a], [b]) => Number(b.slice(GAVE_TO.length)) - Number(a.slice(GAVE_TO.length)))[0] ?? [];
       const now = entryIds ? await linkedLiveEntries(db, id) : [];
       const todo = await updateTodo(db, id, {
         ...prior,
+        // Theirs still: given to someone else since the last of these edits, it stays so.
+        ...(people.length && whileContactId && whileContactId !== NOT_SAVED
+          ? { whileContactId: whileContactId as string }
+          : {}),
         ...(entryIds && {
           addEntryIds: entryIds.filter((entryId) => !now.includes(entryId)),
           removeEntryIds: now.filter((entryId) => !entryIds.includes(entryId)),
         }),
       });
-      return todo.ok && dues.length ? restoreDues(db, dues) : todo;
+      if (!todo.ok) return todo;
+      const restored = dues.length ? await restoreDues(db, dues) : todo;
+      // A person saved with these edits goes with them, unless they've been used since.
+      for (const person of people) {
+        const undone = await undoTodoPerson(db, id, person);
+        if (!undone.ok) return undone;
+      }
+      return restored;
     },
   });
   return { ok: true };

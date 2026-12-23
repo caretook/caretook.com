@@ -1,17 +1,13 @@
-import type { LocalTodo, TodoLink } from "~/lib/todos/todos.sync";
+import type { TodoLink } from "~/lib/todos/todos.sync";
 
 import { todos as todoText } from "@caretook/data/i18n";
-import { useMemo, useRef } from "react";
 import { Message, Section, TITLE_SECTION } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { linkOf } from "~/lib/todos/todos.sync";
-import { todoTrees } from "~/lib/todos/todoTreeView";
+import { OpenTodoList, useOpenTodos } from "./OpenTodoList";
 import { mayAddTodo, TodoQuickAdd } from "./TodoQuickAdd";
-import { TodoTree } from "./TodoTree";
 import { useLinkedTodos } from "./useLinkedTodos";
-import { useFoldFrom, useTickHold, withTicked } from "./useTickHold";
-import { useTodoTick } from "./useTodoTick";
 
 /**
  * The open todos linked to this provider or medication, as the
@@ -25,6 +21,7 @@ import { useTodoTick } from "./useTodoTick";
  * so the field keeps focus as the first one lists); a step added here is
  * linked here too. Readers see nothing while there are none.
  *
+ * `absentWhenEmpty`: nothing for writers either while there are none (a member's page).
  * `band`: on a banded page (a provider's, a medication's) it is a `Section`
  * of its own; without it, a plain section. An entry's page has its own
  * Todos (`EntryTodos`).
@@ -32,56 +29,25 @@ import { useTodoTick } from "./useTodoTick";
 export function LinkedTodos({
   link,
   band = false,
+  absentWhenEmpty = false,
   className = "",
 }: {
   link: TodoLink;
   band?: boolean;
+  absentWhenEmpty?: boolean;
   className?: string;
 }) {
   const group = useGroup();
   const t = useText(todoText);
-  const { todos, now, timeZone, nameOf, imageOf, progressOf, tagsOf, parentOf } = useLinkedTodos(link);
-  const { complete, reopen, busy, error } = useTodoTick(group.id);
-  const live = useMemo(() => todoTrees(todos, { now, timeZone }), [todos, now, timeZone]);
-  const tickHold = useTickHold(group.id, live);
-  const { ticked } = tickHold;
-  const trees = useMemo(
-    () => (ticked.size ? tickHold.shown.map((tree) => withTicked(tree, ticked)) : tickHold.shown),
-    [tickHold.shown, ticked],
-  );
-  const listRef = useRef<HTMLDivElement>(null);
-  useFoldFrom(listRef, tickHold.leaving);
+  const open = useOpenTodos(useLinkedTodos(link));
   const { id } = linkOf(link);
-  const writer = mayAddTodo(group.role);
-  if (!trees.length && !writer) return null;
+  if (!open.trees.length && (absentWhenEmpty || !mayAddTodo(group.role))) return null;
 
-  const tick = (todo: LocalTodo, done: boolean) =>
-    tickHold.hold(todo, done, () => (done ? complete(todo) : reopen(todo)));
   const list = (
     <>
-      {trees.length > 0 && (
-        <div ref={listRef} data-todos-leaving={tickHold.leaving ? "" : undefined}>
-          <TodoTree
-            trees={trees}
-            adding
-            ticksLeave
-            link={link}
-            label={t("linked.list")}
-            className="rounded-box border-base-300 bg-base-100 divide-base-200 divide-y border px-3"
-            now={now}
-            timeZone={timeZone}
-            busy={busy}
-            onTick={tick}
-            nameOf={nameOf}
-            imageOf={imageOf}
-            progressOf={progressOf}
-            tagsOf={tagsOf}
-            parentOf={parentOf}
-          />
-        </div>
-      )}
+      <OpenTodoList open={open} label={t("linked.list")} link={link} />
       <TodoQuickAdd link={link} form="full" />
-      {error && <Message tone="error">{error}</Message>}
+      {open.error && <Message tone="error">{open.error}</Message>}
     </>
   );
   if (band) {

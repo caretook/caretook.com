@@ -63,10 +63,14 @@ export const SCRUB_SPECS = {
       email: "null",
       address: "null",
       website: "null",
+      hours: "null",
       phones: "emptyList",
       type: "keep",
       status: "keep",
       is_primary: "keep",
+      // Undo of the delete brings back who they are and their place in the emergency order.
+      member_user_id: "keep",
+      emergency_rank: "keep",
     },
     document: true,
   },
@@ -138,6 +142,8 @@ export const SCRUB_SPECS = {
       // repeating todo removes its scrubbed next, `removeUndoneNext`).
       assignee_id: "keep",
       assignee_name: "null",
+      // A pointer to a saved person, kept as a member's id is.
+      contact_id: "keep",
       provider_id: "null",
       medication_id: "null",
       // The chain (`repeat_id`, `repeat_starts_on`) needs its rule, and the rule its day.

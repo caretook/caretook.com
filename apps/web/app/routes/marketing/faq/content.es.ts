@@ -113,7 +113,7 @@ export const contentEs = {
         {
           question: "¿Cuál es la diferencia entre un observador y un ayudante?",
           answer: [
-            "Los ayudantes pueden agregar, editar y eliminar registros y escribir notas. Los observadores pueden seguir la cronología, los medicamentos y el Planificador, pero no cambiarlos, salvo marcar una tarea que les asignaron, lo que le viene bien a un pariente que quiere estar al tanto. Un observador no ve el teléfono, la dirección ni el seguro de la persona a tu cuidado.",
+            "Los ayudantes pueden agregar, editar y eliminar registros y escribir notas. Los observadores pueden seguir la cronología, los medicamentos y el Planificador, pero no cambiarlos, salvo marcar una tarea que les asignaron, lo que le viene bien a un pariente que quiere estar al tanto. Un observador puede ver la dirección de la casa de la persona a tu cuidado, pero no su teléfono, su correo electrónico ni su seguro.",
             "Los ayudantes también pueden actualizar el perfil de la persona a su cuidado, salvo los contactos de emergencia. Los propietarios y administradores gestionan el grupo: le cambian el nombre, cambian roles y quitan miembros, y gestionan los contactos de emergencia.",
           ],
         },

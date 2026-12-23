@@ -2,6 +2,7 @@ import type { LocalTodo, SubtaskProgressRow, TodoRow } from "~/lib/todos/todos.s
 import type { TodoTreeNode } from "~/lib/todos/todoTreeView";
 import type { MemberRow } from "~/lib/timeline/timeline.sync";
 
+import { holderIdOf } from "@caretook/data/domain";
 import { groupPages } from "@caretook/data/i18n";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation } from "react-router";
@@ -122,8 +123,8 @@ export function useTodoList(groupId: string, initial: TodoListRows, text = "") {
       matchesText(
         tokens,
         todo.title,
-        todo.assigneeName,
-        todo.assigneeId ? members.find((m) => m.user_id === todo.assigneeId)?.name : null,
+        todo.assigneeName ?? todo.contact?.name,
+        members.find((m) => m.user_id === holderIdOf(todo))?.name,
       ),
     [tokens, members],
   );

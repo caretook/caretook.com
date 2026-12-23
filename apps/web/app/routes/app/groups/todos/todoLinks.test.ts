@@ -40,7 +40,7 @@ describe("eventWhen", () => {
 
 describe("chosenLinkChip", () => {
   it("names the link, Removed item once deleted, greyed when deleted or cancelled, or a fallback while it isn't on the device", () => {
-    expect(chosenLinkChip({ label: "Dr. Lark" }, "Chosen provider")).toEqual({
+    expect(chosenLinkChip({ label: "Dr. Lark" }, "Chosen contact")).toEqual({
       label: "Dr. Lark",
       muted: false,
     });

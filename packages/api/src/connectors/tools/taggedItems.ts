@@ -25,7 +25,7 @@ const input = z.object({
     .array(z.enum(TAG_TARGETS))
     .optional()
     .describe(
-      "Only these kinds: entry (timeline entries and events), todo, provider, medication. Default: all.",
+      "Only these kinds: entry (timeline entries and events), todo, provider (contacts), medication. Default: all.",
     ),
   ...pagingInput,
 });
@@ -34,7 +34,7 @@ const input = z.object({
 export const taggedItems = defineTool({
   name: "tagged_items",
   title: "List tagged items",
-  description: `Everything live that carries a tag: timeline entries and events (newest first), todos (open first, then done), providers and medications (A to Z), in that order. Give the tag's name (any case) or its id from list_tags; kinds narrows it. Each item has its kind, id, title, when (entries) or status, its tags and a link to it in the app. At most ${LIST_PAGE_MAX} a page; pass nextCursor back for more.`,
+  description: `Everything live that carries a tag: timeline entries and events (newest first), todos (open first, then done), contacts and medications (A to Z), in that order. Give the tag's name (any case) or its id from list_tags; kinds narrows it. Each item has its kind, id, title, when (entries) or status, its tags and a link to it in the app. At most ${LIST_PAGE_MAX} a page; pass nextCursor back for more.`,
   scope: "read",
   input,
   annotations: READ_ANNOTATIONS,
@@ -141,7 +141,7 @@ export const taggedItems = defineTool({
           ? `${item.when} ${item.entryKind}: ${item.title}`
           : item.kind === "todo"
             ? `Todo: ${item.title} [${item.status}]${item.dueOn ? ` due ${item.dueOn}` : ""}`
-            : `${item.kind === "provider" ? "Provider" : "Medication"}: ${item.title} (${item.status})`;
+            : `${item.kind === "provider" ? "Contact" : "Medication"}: ${item.title} (${item.status})`;
       return `- ${head}${idSuffix(item.id)}${tagsSuffix(item.tags)}`;
     };
     const text = page.items.length

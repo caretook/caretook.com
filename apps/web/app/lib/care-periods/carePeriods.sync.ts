@@ -140,7 +140,7 @@ export const readCarePeriodPage = async (db: SyncDb, groupId: string, periodId: 
 export type CarePeriodWriteResult = { ok: true; id: string } | Refusal;
 
 const periodMissing = refuse("That care period is gone. It may have been deleted.");
-const badPlace = refuse("The place must be a provider in this care group", [{ ...BAD_PLACE_ISSUE }]);
+const badPlace = refuse("The place must be a contact in this care group", [{ ...BAD_PLACE_ISSUE }]);
 
 const writerGroup = async (db: SyncDb, groupId: string) => {
   const group = await groupFor(db, groupId);

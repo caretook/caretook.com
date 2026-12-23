@@ -4,8 +4,11 @@
 # tests; providerWorld.tsx is their world). A provider and a link reaching
 # another device is roundtrip's sync matrix (6b).
 apps/web/app/routes/app/groups/provider/  -
+# A member's page, and merging and separating: component tests beside it.
+apps/web/app/routes/app/groups/person/  -
 apps/web/app/routes/app/groups/providers/  -
 apps/web/app/components/providers/       -
+apps/web/app/components/providers/ContactRow.tsx tap-speed
 apps/web/app/components/providers/ProviderCard.tsx tap-speed
 apps/web/app/lib/providers/*.sync.ts     roundtrip
 apps/web/app/lib/providers/providerSuggestions.sync.ts -
@@ -17,5 +20,7 @@ packages/data/src/db/schema/providers/   roundtrip
 # (packages/api/src/syncRegistry.ts): roundtrip's sync matrix (6b) uploads each.
 packages/data/src/services/providerService.ts roundtrip
 packages/data/src/services/entryProviderService.ts roundtrip
+packages/data/src/services/providerPlaceService.ts roundtrip
 packages/data/src/models/provider/       roundtrip
+packages/data/src/models/providerPlace/  roundtrip
 packages/data/src/models/timelineEntryProvider/ roundtrip

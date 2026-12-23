@@ -34,7 +34,7 @@ const manifest: RouteManifest = {
       module: "/assets/timeline.js",
       imports: ["/assets/quickEntry.js", "/assets/medications.js"],
     },
-    providers: { id: "providers", parentId: "group", path: "providers", module: "/assets/providers.js" },
+    providers: { id: "providers", parentId: "group", path: "contacts", module: "/assets/providers.js" },
   },
 };
 
@@ -70,7 +70,7 @@ describe("landingChunks", () => {
   });
 
   it("lists only the matched routes for a deep link", () => {
-    const chunks = landingChunks(manifest, landingPaths("/app/groups/g1/providers"));
+    const chunks = landingChunks(manifest, landingPaths("/app/groups/g1/contacts"));
     expect(chunks).toContain("/assets/providers.js");
     expect(chunks).toContain("/assets/group.js");
     expect(chunks).not.toContain("/assets/timeline.js");
@@ -154,7 +154,7 @@ describe("prefetchPage", () => {
     const linked = (file: string) => links.filter((link) => link.href === file).length;
     prefetchPage("/app/settings");
     navigator.onLine = true;
-    prefetchPage("/app/groups/g1/providers");
+    prefetchPage("/app/groups/g1/contacts");
     expect(linked("/assets/settings.js")).toBe(1);
 
     links.find((link) => link.href === "/assets/providers.js")!.onerror!();

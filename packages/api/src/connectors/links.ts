@@ -31,11 +31,11 @@ export const profilePath = (groupId: string) => `${groupPath(groupId)}/profile`;
 export const emergencySheetPath = (groupId: string) => `${profilePath(groupId)}/emergency`;
 
 /** The group's provider directory. */
-export const providersPath = (groupId: string) => `${groupPath(groupId)}/providers`;
+export const providersPath = (groupId: string) => `${groupPath(groupId)}/contacts`;
 
 /** A provider's page. */
 export const providerPath = (groupId: string, providerId: string) =>
-  `${groupPath(groupId)}/providers/${encodeURIComponent(providerId)}`;
+  `${groupPath(groupId)}/contacts/${encodeURIComponent(providerId)}`;
 
 /** A medication's page. */
 export const medicationPath = (groupId: string, medicationId: string) =>

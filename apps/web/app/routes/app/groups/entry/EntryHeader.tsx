@@ -15,7 +15,6 @@ import { useLanguage, useText } from "~/lib/i18n/useText";
  *   [icon] [title ............] [editors] [actions]
  *   [time] [via]
  *   [repeat ..........................]
- *   [place ...........................]
  *   [suggestion ......................]
  *   [sections ........................]
  *
@@ -25,9 +24,8 @@ import { useLanguage, useText } from "~/lib/i18n/useText";
  * - `time`: when it happened (`EntryTimeChip` for writers, `EntryTime` otherwise).
  * - `via`: the member's AI assistant it was added through (`ViaTag`), after the time.
  * - `repeat`: how it repeats (`EntryRepeat`: a series visit's rule, a new entry's Repeat button).
- * - `place`: where an event is (an appointment's address).
  * - `suggestion`: an offer drawn from the entry (an event's care period).
- * - `sections`: who's on it, and its tags and files, each under its heading (Providers, Caretakers, Needs someone, Tags, Files).
+ * - `sections`: who's on it, where an event is, and its tags and files, each under its heading (Seeing, Going to, Assigned to, Needs someone, Tags, Files).
  *
  * Empty regions take no space.
  */
@@ -38,7 +36,6 @@ export function EntryHeader({
   editors,
   actions,
   suggestion,
-  place,
   via,
   repeat,
   sections,
@@ -50,10 +47,9 @@ export function EntryHeader({
   editors?: ReactNode;
   actions?: ReactNode;
   suggestion?: ReactNode;
-  place?: ReactNode;
   /** How it repeats (a series visit's rule, or a new entry's Repeat button). */
   repeat?: ReactNode;
-  /** Who's on it, its tags and its files, a section each. */
+  /** Who's on it, where it is, its tags and its files, a section each. */
   sections?: ReactNode;
 }) {
   return (
@@ -86,11 +82,6 @@ export function EntryHeader({
         {repeat && (
           <div data-region="repeat" className="empty:hidden">
             {repeat}
-          </div>
-        )}
-        {place && (
-          <div data-region="place" className="empty:hidden">
-            {place}
           </div>
         )}
         {suggestion && (

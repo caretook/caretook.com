@@ -54,7 +54,7 @@ import {
 
 const ROUTES = [
   ...MEDICATION_ROUTES,
-  { path: "/app/groups/:groupId/providers/:providerId", module: provider },
+  { path: "/app/groups/:groupId/contacts/:providerId", module: provider },
 ];
 const open = (url: string, options: Partial<Parameters<typeof renderWithDevice>[0]> = {}) =>
   renderWithDevice({ route: ROUTES, url, fixtures: world(), ...options });
@@ -106,8 +106,8 @@ describe("the page", () => {
     expect(state.rows.directions).toMatch(/^Once every morning/);
     expect(state.rows.started).toBeTruthy();
     expect(state.providers).toEqual([
-      ["prescriber", "Dr. Mira Lark", `/app/groups/${GROUP}/providers/${LARK.id}`, true],
-      ["pharmacy", "Elm Street Pharmacy", `/app/groups/${GROUP}/providers/${ELM.id}`, true],
+      ["prescriber", "Dr. Mira Lark", `/app/groups/${GROUP}/contacts/${LARK.id}`, true],
+      ["pharmacy", "Elm Street Pharmacy", `/app/groups/${GROUP}/contacts/${ELM.id}`, true],
     ]);
     const q = medicationEntriesQuery(LISINOPRIL.id);
     const ids = (await device.query<{ id: string }>(q.sql, q.params)).map((r) => r.id);
@@ -124,7 +124,7 @@ describe("the page", () => {
 
     // The prescriber's name opens their page.
     await userEvent.click(getByCss('main li[data-medication-provider="prescriber"] a[data-provider-name]'));
-    await expect.poll(device.location).toBe(`/app/groups/${GROUP}/providers/${LARK.id}`);
+    await expect.poll(device.location).toBe(`/app/groups/${GROUP}/contacts/${LARK.id}`);
   });
 
   test("with the recipient in another zone, the schedule says whose times they are", async () => {
@@ -211,6 +211,22 @@ describe("Log", () => {
     await userEvent.keyboard("{Escape}");
     await expect.poll(() => device.location()).toBe(medicationUrl(LISINOPRIL.id));
     await waitUntil(onPage, "the page again");
+  });
+
+  test("a dose saved in that sheet offers Undo on the page, which takes back that dose", async () => {
+    const device = await open(medicationUrl(LISINOPRIL.id));
+    const doses = async () =>
+      (await device.query<DoseRow>(DOSES_SQL)).filter((d) => d.medicationId === LISINOPRIL.id).length;
+    const before = await doses();
+    await userEvent.click(await found(LOG));
+    const sheet = page.getByRole("dialog", { name: "Log a dose" });
+    await userEvent.click(sheet.getByRole("button", { name: "Log dose" }));
+    await expect.poll(() => device.location()).toBe(medicationUrl(LISINOPRIL.id));
+    const toast = page.getByRole("alertdialog", { name: "Lisinopril logged" });
+    await expect.element(toast).toBeVisible();
+    expect(await doses()).toBe(before + 1);
+    await userEvent.click(toast.getByRole("button", { name: "Undo" }));
+    await expect.poll(doses).toBe(before);
   });
 
   test.each([

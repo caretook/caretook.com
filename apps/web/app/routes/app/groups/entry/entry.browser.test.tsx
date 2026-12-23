@@ -4,6 +4,7 @@ import type { Route } from "./+types/route";
 import { useNavigate } from "react-router";
 import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { userEvent } from "vitest/browser";
+import { openSection } from "./entrySectionsWorld";
 import * as Y from "yjs";
 import {
   FUTURE_DATE_MESSAGE,
@@ -143,7 +144,7 @@ const counts = async (device: Awaited<ReturnType<typeof open>>) =>
   );
 
 describe("a note in one tap", () => {
-  test("a draft has the time chip, no Share yet and a ⋯ of Manage providers and Manage caretakers alone, and leaving without typing writes nothing; Note opens the draft with the cursor in it, now as its time; the first keystroke saves it and replaces the URL; a title saves; a note from a past day's + starts at 12:00 that day", async () => {
+  test("a draft has the time chip, no Share yet and a ⋯ of Manage contacts and Manage people alone, and leaving without typing writes nothing; Note opens the draft with the cursor in it, now as its time; the first keystroke saves it and replaces the URL; a title saves; a note from a past day's + starts at 12:00 that day", async () => {
     const device = await open(TIMELINE);
     await waitUntil(() => !!addButton());
     const before = await counts(device);
@@ -156,8 +157,8 @@ describe("a note in one tap", () => {
     await userEvent.click(await found(MENU));
     await waitUntil(() => document.querySelectorAll("[role=menuitem]").length > 0, "the ⋯ menu");
     expect([...document.querySelectorAll("[role=menuitem]")].map((m) => m.textContent.trim())).toEqual([
-      "Manage providers",
-      "Manage caretakers",
+      "Manage contacts",
+      "Manage people",
     ]);
     await userEvent.keyboard("{Escape}");
     await waitUntil(() => !document.querySelector("[role=menu]"), "the ⋯ menu, closed");
@@ -884,6 +885,7 @@ describe("appointments", () => {
     expect(PLACE_REGION()?.textContent).toContain("Harbor Heart Clinic");
     expect(MAP()?.href).toContain(encodeURIComponent("12 Example Way, Springfield"));
 
+    await openSection("place");
     (await found(PLACE)).focus();
     await userEvent.keyboard("Lab, 2nd floor{Enter}");
     await expect.poll(async () => (await stored(device, appt.id))?.place).toBe("Lab, 2nd floor");

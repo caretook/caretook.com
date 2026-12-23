@@ -28,8 +28,8 @@ import {
 //   catalog ids) nested under the vital and symptom kinds;
 // - When, pick one: `?when=7d|30d|3m`, `?when=custom` with `?from=`/`?to=`
 //   (whole days, either may be missing), or `?period=<care period id>`;
-// - `?author=` (Logged by, user ids), `?with=` (Involved: a user id, or a
-//   typed name), `?tag=` (tag ids).
+// - `?author=` (Logged by, user ids), `?with=` (Involved: a member's or
+//   saved person's id, or a typed name), `?tag=` (tag ids).
 //
 // Every link built before these sections (one `?kind=`, `?vital=` under
 // `kind=vital`, repeated `?symptom=` under `kind=symptom`, one `?author=`,
@@ -74,9 +74,9 @@ export const nameChoiceId = (name: string) => `name:${foldName(name)}`;
 
 const NAME_PREFIX = "name:";
 
-/** An Involved option's id: the user id (lower-case), or `nameChoiceId` for a typed name. */
+/** An Involved option's id: a member's or saved person's own (lower-case), or `nameChoiceId` for a typed name. */
 export const involvedChoiceId = (choice: InvolvedChoice) =>
-  "userId" in choice ? choice.userId.toLowerCase() : nameChoiceId(choice.name);
+  "personId" in choice ? choice.personId.toLowerCase() : nameChoiceId(choice.name);
 
 /** The Involved choice an option id names, or null for an id that names none. */
 const involvedChoice = (id: string): InvolvedChoice | null => {
@@ -84,10 +84,10 @@ const involvedChoice = (id: string): InvolvedChoice | null => {
     const name = id.slice(NAME_PREFIX.length).trim();
     return name ? { name } : null;
   }
-  return isRowId(id) ? { userId: id.toLowerCase() } : null;
+  return isRowId(id) ? { personId: id.toLowerCase() } : null;
 };
 
-/** A `?with=` value as an option id: a user id, else a typed name. */
+/** A `?with=` value as an option id: a member's or saved person's id, else a typed name. */
 const involvedFromParam = (value: string): string | null => {
   const name = value.trim();
   if (isRowId(value)) return value.toLowerCase();
@@ -97,7 +97,7 @@ const involvedFromParam = (value: string): string | null => {
 /** An Involved option id as its `?with=` value. */
 const involvedParam = (id: string) => {
   const choice = involvedChoice(id);
-  return !choice ? null : "userId" in choice ? choice.userId : choice.name;
+  return !choice ? null : "personId" in choice ? choice.personId : choice.name;
 };
 
 const isPreset = (value: string): value is WhenPreset => (WHEN_PRESETS as readonly string[]).includes(value);

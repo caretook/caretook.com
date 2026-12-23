@@ -5,7 +5,7 @@ import type { QuickEntryCard as Card } from "./quickEntryCards";
 
 import { common, jot, labelWords } from "@caretook/data/i18n";
 import { quickEntryKind } from "@caretook/data/labels/assistant";
-import { ListTodo, Pencil, PillBottle, Stethoscope, X } from "lucide-react";
+import { Contact, ListTodo, Pencil, PillBottle, X } from "lucide-react";
 import { Badge, Button, ChipGroup, IconButton, IconChip } from "~/components/ui";
 import { keepUnits } from "~/lib/core/keepUnits";
 import { useMessageText } from "~/lib/i18n/errorText";
@@ -17,12 +17,12 @@ import { QuickEntrySymptomDefault } from "./QuickEntrySymptomDefault";
 /**
  * The chip of a card that isn't a timeline entry: a todo (the Todos
  * section's icon), a new medication (the medication list's change chip) or
- * a new provider (the Providers section's icon).
+ * a new contact (the Contacts section's icon).
  */
 const OTHER_CHIPS: Record<"todo" | "medication" | "provider", { Icon: LucideIcon } & KindChip> = {
   todo: { Icon: ListTodo, ...TODO_CHIP },
   medication: { Icon: PillBottle, accent: "teal", look: "soft" },
-  provider: { Icon: Stethoscope, accent: "indigo", look: "soft" },
+  provider: { Icon: Contact, accent: "indigo", look: "soft" },
 };
 const chipOf = (kind: QuickEntryKind) =>
   kind === "todo" || kind === "medication" || kind === "provider" ? OTHER_CHIPS[kind] : KIND_META[kind];

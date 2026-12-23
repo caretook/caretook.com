@@ -11,7 +11,7 @@ import { entryMemberId, seriesRoleId } from "@caretook/data/schema";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { clearToasts } from "~/components/ui";
-import { putOnEveryVisit, undoEveryVisit } from "~/lib/appointments/seriesRoles.sync";
+import { putOnEveryVisit, releaseEveryVisit, undoEveryVisit } from "~/lib/appointments/seriesRoles.sync";
 import { renderWithDevice } from "../../../../../test/device";
 import { entryMember, entryNeed, fx, series, seriesRole, TEST_USER } from "../../../../../test/fixtures";
 import { fixClock, found } from "../../../../../test/found";
@@ -209,7 +209,7 @@ test("a second member taking every visit is told who has it, and nothing is writ
   await userEvent.click(
     await found(() => document.querySelector<HTMLElement>("[data-open-need=driver] [data-fill-need]")),
   );
-  await userEvent.click(page.getByRole("option", { name: "Theo Okafor", exact: true }));
+  await userEvent.click(page.getByRole("option", { name: /^Theo Okafor/ }));
   const dialog = await found(() => document.querySelector("dialog[open][data-need-scope=fill]"));
   expect(dialog.textContent).toContain(fill(putting.held, { name: JUDY_NAME, role: roles.driver }));
   expect(page.getByRole("button", { name: need.scope.every, exact: true }).query()).toBeNull();
@@ -223,7 +223,7 @@ const putJudy = async () => {
   await userEvent.click(
     await found(() => document.querySelector<HTMLElement>("[data-open-need=driver] [data-fill-need]")),
   );
-  await userEvent.click(page.getByRole("option", { name: JUDY_NAME, exact: true }));
+  await userEvent.click(page.getByRole("option", { name: new RegExp(`^${JUDY_NAME}`) }));
   await found(() => document.querySelector("dialog[open][data-need-scope=fill]"));
   await userEvent.click(page.getByRole("button", { name: need.scope.every, exact: true }));
 };
@@ -275,7 +275,7 @@ test.each([
     const device = await open([entryMember(VISIT.id, "driver", { userId: other }, { claimed: 1 })], [], {
       seriesNeed: [],
     });
-    const res = await putOnEveryVisit(device.db, VISIT.id, "driver", id);
+    const res = await putOnEveryVisit(device.db, VISIT.id, "driver", { userId: id });
     if (!res.ok) throw new Error(res.error);
     expect(await myDays(device, id)).toEqual(["2026-11-20", "2026-11-23", "2026-11-27"]);
     // Beside the holder the device saw, they were put on purpose: a plain link, which stays.
@@ -318,9 +318,159 @@ test("a writer stops Judy's every visit from the visit's page, and Undo puts her
   expect(back.map((w) => w.metadata)).toEqual([ENTRY_MEMBER_FILL_METADATA, ENTRY_MEMBER_FILL_METADATA]);
 });
 
+test("a saved person has every visit: a member taking it is told who has it, and a writer stops it, with Undo", async () => {
+  const DEE = fx.provider({ name: "Dee Marsh", type: "neighbor" });
+  const device = await open([
+    DEE,
+    seriesRole(DIALYSIS.id, "driver", { contactId: DEE.id }),
+    entryMember(NEXT.id, "driver", { contactId: DEE.id }),
+  ]);
+  const deesRows = async () =>
+    (
+      await device.query<{ id: string }>(
+        `SELECT entry_id AS id FROM timeline_entry_member WHERE contact_id = ?
+         UNION ALL SELECT series_id FROM appointment_series_role WHERE contact_id = ?`,
+        [DEE.id, DEE.id],
+      )
+    ).map((row) => row.id);
+  await takeEvery();
+  await expect.element(page.getByText(fill(claim.every.holder, { name: "Dee Marsh" }))).toBeVisible();
+  expect(await myDays(device)).toEqual([]);
+
+  const line = await found(() => document.querySelector<HTMLElement>("[data-every-visit-holder=driver]"));
+  expect(line.textContent).toContain(fill(putting.every.holds, { name: "Dee Marsh" }));
+  await userEvent.click(page.elementLocator(line).getByRole("button"));
+  await expect.poll(deesRows).toEqual([]);
+  const stopped = fill(putting.every.stoppedAll, { name: "Dee Marsh", role: roles.driver });
+  await userEvent.click(toastOf(stopped).getByRole("button", { name: "Undo" }));
+  await expect.poll(deesRows).toEqual([NEXT.id, DIALYSIS.id]);
+});
+
+test("stopping a saved person with no role says they stay where they have a role, and only then", async () => {
+  const DEE = fx.provider({ name: "Dee Marsh", type: "neighbor" });
+  const driver = entryMember(LATER.id, "driver", { contactId: DEE.id });
+  const device = await open(
+    [
+      DEE,
+      seriesRole(DIALYSIS.id, "going", { contactId: DEE.id }),
+      [VISIT, NEXT].map((v) => entryMember(v.id, "going", { contactId: DEE.id })),
+      driver,
+    ],
+    VISITS.map((v) => entryNeed(v.id, "going")),
+    { seriesNeed: seriesRole(DIALYSIS.id, "going") },
+  );
+  const roleRows = () =>
+    device.query<{ id: string; role: string }>(
+      "SELECT entry_id AS id, role FROM timeline_entry_member WHERE contact_id = ?",
+      [DEE.id],
+    );
+  const stop = async () => {
+    const line = await found(() => document.querySelector<HTMLElement>("[data-every-visit-holder=going]"));
+    await userEvent.click(page.elementLocator(line).getByRole("button"));
+  };
+  const name = "Dee Marsh";
+  await stop();
+  const but = toastOf(fill(words.text.noRole.stoppedButRoles, { name }));
+  await expect.element(but).toBeVisible();
+  expect(await roleRows()).toEqual([{ id: LATER.id, role: "driver" }]);
+  await userEvent.click(but.getByRole("button", { name: "Undo" }));
+  await expect.poll(async () => (await roleRows()).length).toBe(3);
+
+  await device.unsync([driver]);
+  await device.settle();
+  await stop();
+  await expect.element(toastOf(fill(words.text.noRole.stoppedAll, { name }))).toBeVisible();
+});
+
+test("a role on a visit edited alone counts when stopping a saved person with no role", async () => {
+  const DEE = fx.provider({ name: "Dee Marsh", type: "neighbor" });
+  await open(
+    [
+      DEE,
+      seriesRole(DIALYSIS.id, "going", { contactId: DEE.id }),
+      entryMember(VISIT.id, "going", { contactId: DEE.id }),
+      entryMember(DETACHED.id, "driver", { contactId: DEE.id }),
+    ],
+    VISITS.map((v) => entryNeed(v.id, "going")),
+    { seriesNeed: seriesRole(DIALYSIS.id, "going") },
+  );
+  const line = await found(() => document.querySelector<HTMLElement>("[data-every-visit-holder=going]"));
+  await userEvent.click(page.elementLocator(line).getByRole("button"));
+  await expect.element(toastOf(fill(words.text.noRole.stoppedButRoles, { name: "Dee Marsh" }))).toBeVisible();
+});
+
+test("stopping a saved person never says they're off every visit while one edited alone has them", async () => {
+  const DEE = fx.provider({ name: "Dee Marsh", type: "neighbor" });
+  const alone = entryMember(DETACHED.id, "driver", { contactId: DEE.id });
+  const device = await open([
+    DEE,
+    seriesRole(DIALYSIS.id, "driver", { contactId: DEE.id }),
+    entryMember(NEXT.id, "driver", { contactId: DEE.id }),
+    alone,
+  ]);
+  const line = await found(() => document.querySelector<HTMLElement>("[data-every-visit-holder=driver]"));
+  await userEvent.click(page.elementLocator(line).getByRole("button"));
+  await expect
+    .element(toastOf(fill(putting.every.stopped, { name: "Dee Marsh", role: roles.driver })))
+    .toBeVisible();
+  expect(await device.query("SELECT entry_id FROM timeline_entry_member")).toEqual([
+    { entry_id: DETACHED.id },
+  ]);
+});
+
 test("a viewer sees who has every visit, with no button", async () => {
   await open([JUDYS_EVERY, judys(VISIT.id)], NEEDS, { role: "viewer" });
   const line = await found(() => document.querySelector("[data-every-visit-holder=driver]"));
   expect(line.textContent).toContain(fill(putting.every.holds, { name: JUDY_NAME }));
   expect(line.querySelector("button")).toBeNull();
+});
+
+const ME = fx.provider({ name: "Robin E.", type: "friend", memberUserId: TEST_USER.id });
+const MY_SAVED_EVERY = seriesRole(DIALYSIS.id, "driver", { contactId: ME.id });
+
+test("a viewer whose saved person has every visit sees it as theirs, with no button", async () => {
+  await open([ME, MY_SAVED_EVERY], NEEDS, { role: "viewer" });
+  const line = await found(() => document.querySelector("[data-every-visit-mine=driver]"));
+  expect(line.querySelector("button")).toBeNull();
+});
+
+test("stopping takes off a role held through the second of two saved people linked to them", async () => {
+  const first = fx.provider({
+    name: "R. Ellis",
+    type: "friend",
+    memberUserId: TEST_USER.id,
+    createdAt: "2020-01-01T00:00:00.000000Z",
+  });
+  const device = await open([
+    first,
+    ME,
+    MY_SAVED_EVERY,
+    entryMember(NEXT.id, "driver", { contactId: ME.id }),
+  ]);
+  const who = { userId: TEST_USER.id, contactId: ME.id };
+  expect((await releaseEveryVisit(device.db, VISIT.id, "driver", who, NOW)).ok).toBe(true);
+  expect(await device.query("SELECT id FROM timeline_entry_member")).toEqual([]);
+  expect(await standing(device)).toEqual([null]);
+});
+
+test("taking what the saved person linked to this member has adds only the open visits, and their stop takes off both, with Undo", async () => {
+  const device = await open([ME, MY_SAVED_EVERY, entryMember(NEXT.id, "driver", { contactId: ME.id })]);
+  expect((await putOnEveryVisit(device.db, VISIT.id, "driver", { userId: TEST_USER.id }, NOW)).ok).toBe(true);
+  expect(await myDays(device)).toEqual(["2026-11-20", "2026-11-27"]);
+  expect(await standing(device)).toEqual([null, null]);
+
+  const rows = async () =>
+    (
+      await device.query<{ n: number }>(
+        `SELECT (SELECT COUNT(*) FROM timeline_entry_member) + (SELECT COUNT(*) FROM appointment_series_role) AS n`,
+      )
+    )[0]?.n;
+  expect(await rows()).toBe(5);
+  await userEvent.click(page.getByRole("button", { name: claim.every.stop }));
+  // Only the series' need is left.
+  await expect.poll(rows).toBe(1);
+  await userEvent.click(
+    toastOf(fill(claim.every.stopped, { role: roles.driver })).getByRole("button", { name: "Undo" }),
+  );
+  await expect.poll(rows).toBe(5);
 });

@@ -9,10 +9,9 @@ import { useLiveQuery } from "../sync/index";
 import { readRows } from "../timeline/timeline.sync";
 
 // The street address and ZIP of the recipient's home as the device has them:
-// the `care_recipient_home_address` row, which the `care_group_writers` stream
-// brings only to owners', admins' and caretakers' devices. A viewer's device
-// never has it, and a member demoted to viewer loses it on the next sync.
-// Read-only here: writes are online, through `careGroup.saveRecipientHome`.
+// the `care_recipient_home_address` row, which every member's device has.
+// Read-only here: writes are online, through `careGroup.saveRecipientHome`
+// (owners, admins and caretakers).
 
 /** The row's columns, as the query reads them. */
 export type HomeAddressRow = DeviceRow<typeof careRecipientHomeAddresses, "id" | "street" | "zip">;
@@ -20,7 +19,7 @@ export type HomeAddressRow = DeviceRow<typeof careRecipientHomeAddresses, "id" |
 /** `text` is the whole address, on lines ("1428 Elm Street", "Springfield, OR 97477"); null when all of it is blank. */
 export type HomeAddress = { street: string | null; zip: string | null; text: string | null };
 
-/** The group's address row (none until someone saves one, and none on a viewer's device). */
+/** The group's address row (none until someone saves one). */
 export const homeAddressQuery = (groupId: string): LocalQuery => ({
   sql: `SELECT id, street, zip
     FROM care_recipient_home_address WHERE group_id = ? ORDER BY id LIMIT 1`,
@@ -33,7 +32,7 @@ export const loadHomeAddressRows = (db: SyncDb, groupId: string) =>
 
 /**
  * The home's address, live: another writer's save shows once it syncs. With no
- * row (nothing saved, or a viewer), `text` is the City, State alone.
+ * row (nothing saved), `text` is the City, State alone.
  */
 export function useHomeAddress(groupId: string, initialRows: HomeAddressRow[]): HomeAddress {
   const home = useGroup().recipient?.home;

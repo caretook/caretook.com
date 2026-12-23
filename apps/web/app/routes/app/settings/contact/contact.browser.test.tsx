@@ -1,5 +1,4 @@
 import type { DeviceRoute } from "../../../../../test/device";
-import type { GroupRole } from "../../../../../test/fixtures";
 
 import { common, settings } from "@caretook/data/i18n";
 import { ORPCError } from "@orpc/client";
@@ -14,9 +13,6 @@ import { offered } from "../../../../../test/locators";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { PHONE_LABELS } from "~/lib/providers/contactActions";
-import { appUrls } from "~/lib/app-shell/appUrls";
-import { rememberGroup } from "~/lib/app-shell/lastGroup";
-import { textOf } from "~/lib/i18n/text";
 
 // Account > Contact (profiles-contacts.mjs's steps on the page): its
 // own subpage, the privacy line, a refused email shown on its field, what a
@@ -80,32 +76,8 @@ describe("saving", () => {
     await userEvent.click(save());
     await expect.element(page.getByRole("status")).toBeVisible();
     expect(calls.of("me.updateContact")).toEqual([
-      { phones: [{ label: "Mobile", number: PHONE }], contactEmail: "", address: ADDRESS, agreed: true },
+      { phones: [{ label: "Mobile", number: PHONE }], contactEmail: "", address: ADDRESS },
     ]);
-  });
-
-  test("details saved before groups saw them all say so; saving them unchanged agrees, and the line goes", async () => {
-    const SAVED = { phones: [{ label: "Home", number: PHONE }], contactEmail: null, address: null };
-    const calls = apiCalls();
-    await open(
-      calls.record({
-        "me.contact": inTurn({ ...SAVED, agreed: false }, { ...SAVED, agreed: true }),
-        "me.updateContact": () => ({ ...SAVED, agreed: true }),
-      }),
-    );
-    const notShown = page.getByCss("[data-not-shown]");
-    await expect.element(notShown).toBeVisible();
-    await userEvent.click(save());
-    await expect.element(notShown).not.toBeInTheDocument();
-    expect(calls.of("me.updateContact")).toEqual([
-      { phones: SAVED.phones, contactEmail: "", address: "", agreed: true },
-    ]);
-  });
-
-  test("with nothing saved, there's nothing to say isn't shown", async () => {
-    await open({ "me.contact": () => EMPTY });
-    await expect.element(phoneNumber()).toBeVisible();
-    expect(document.querySelector("[data-not-shown]")).toBeNull();
   });
 
   test("the saved details fill the form", async () => {
@@ -192,40 +164,77 @@ describe("what the device remembers", () => {
   });
 });
 
-describe("the way on to the group's Members page", () => {
-  const link = () =>
-    page.getByRole("link", { name: textOf(settings)("contact.sharing", { group: TEST_GROUP.name }) });
-  const api = { "me.contact": () => EMPTY };
-  const MEMBERSHIP = "2b0c4d6e-1a3f-4c5b-9d7e-00000000c0de";
-  const mine = (role: GroupRole = "caretaker") => fx.member({ id: MEMBERSHIP, userId: TEST_USER.id, role });
-  const openFrom = async (remembered: string | null, role: GroupRole = "caretaker") => {
-    if (remembered) rememberGroup(TEST_USER.id, remembered);
-    const device = await renderWithDevice({
+describe("what each group sees", () => {
+  const OTHER = fx.group({ id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1b02", name: "Zelda's group" });
+  const MINE = "2b0c4d6e-1a3f-4c5b-9d7e-00000000c0de";
+  const THERE = "2b0c4d6e-1a3f-4c5b-9d7e-00000000c0df";
+  const mine = (sharedFields: string[]) =>
+    fx.member({ id: MINE, userId: TEST_USER.id, role: "viewer", sharedFields: JSON.stringify(sharedFields) });
+  const there = fx.member({ id: THERE, userId: TEST_USER.id, role: "viewer", groupId: OTHER.id });
+  const inGroup = (groupId: string) => page.getByCss(`[data-group-sharing="${groupId}"]`);
+  const tick = (name: string, groupId: string = TEST_GROUP.id) =>
+    inGroup(groupId).getByRole("checkbox", { name });
+  const SAVED = { ...EMPTY, phones: [{ label: "Home", number: PHONE }], address: ADDRESS };
+  const openTicks = (api?: Record<string, (input: unknown) => unknown>) =>
+    renderWithDevice({
       route: ROUTES,
       url: URL,
       api,
       role: null,
-      fixtures: [mine(role)],
+      fixtures: [OTHER, mine(["address"]), there],
     });
-    await expect.element(phoneNumber()).toBeVisible();
-    return device;
-  };
 
-  test("links to the remembered group's, and goes when it's no longer yours", async () => {
-    const device = await openFrom(TEST_GROUP.id);
-    await expect.element(link()).toHaveAttribute("href", appUrls.groupSettings(TEST_GROUP.id, "members"));
-    await device.unsync([mine()]);
-    await expect.element(link()).not.toBeInTheDocument();
+  test("each tick is saved as it's made, the whole choice for that group alone, in the order made", async () => {
+    const calls = apiCalls();
+    const device = await openTicks(
+      calls.record({ "me.contact": () => SAVED, "careGroup.setSharedDetails": () => ({}) }),
+    );
+    await expect.element(tick("Address")).toBeChecked();
+    await expect.element(tick("Address", OTHER.id)).not.toBeChecked();
+    await userEvent.click(tick("Phone numbers"));
+    await userEvent.click(tick("Address"));
+    await expect
+      .poll(() => calls.of("careGroup.setSharedDetails"))
+      .toEqual([
+        { groupId: TEST_GROUP.id, fields: ["phones", "address"] },
+        { groupId: TEST_GROUP.id, fields: ["phones"] },
+      ]);
+    await expect.element(inGroup(TEST_GROUP.id).getByRole("status")).toBeVisible();
+    await device.sync(mine(["phones"]));
+    await device.settle();
+    await expect.element(tick("Phone numbers")).toBeChecked();
+    await expect.element(tick("Address")).not.toBeChecked();
+    await expect.element(tick("Phone numbers", OTHER.id)).not.toBeChecked();
+    // A change on another device shows here.
+    await device.sync(mine([]));
+    await expect.element(tick("Phone numbers")).not.toBeChecked();
   });
 
-  test.each([
-    ["none remembered", null, "caretaker"],
-    ["a group that isn't yours remembered", "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1b02", "caretaker"],
-    ["an easy role, which can't open Members", TEST_GROUP.id, "easy_helper"],
-  ] as const)("isn't there with %s", async (_, remembered, role) => {
-    const device = await openFrom(remembered, role);
-    await device.settle();
-    expect(document.querySelector("[data-contact-sharing]")).toBeNull();
+  test("a detail the account lacks says so, and can be ticked", async () => {
+    await openTicks({ "me.contact": () => SAVED, "careGroup.setSharedDetails": () => ({}) });
+    await expect
+      .element(tick("Contact email"))
+      .toHaveAccessibleDescription(settings.text.contact.groups.none);
+    await userEvent.click(tick("Contact email"));
+    await expect.element(tick("Contact email")).toBeChecked();
+  });
+
+  test("a tick that isn't saved goes back, and says why", async () => {
+    await openTicks({
+      "me.contact": () => SAVED,
+      "careGroup.setSharedDetails": () => {
+        throw new TypeError("Failed to fetch");
+      },
+    });
+    await userEvent.click(tick("Phone numbers"));
+    await expect.element(inGroup(TEST_GROUP.id).getByRole("alert")).toBeVisible();
+    await expect.element(tick("Phone numbers")).not.toBeChecked();
+  });
+
+  test("offline they read and can't be changed", async () => {
+    await openTicks();
+    await expect.element(tick("Address")).toBeChecked();
+    await expect.element(tick("Phone numbers")).toBeDisabled();
   });
 });
 

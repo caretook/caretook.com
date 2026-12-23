@@ -6,7 +6,7 @@ export default {
   reviewed: false,
   text: {
     roles: {
-      going: "Asiste",
+      going: "Sin rol",
       driver: "Conduce",
       with: "Acompaña",
       phoneSupport: "Apoyo por teléfono",
@@ -27,14 +27,24 @@ export default {
       measured: "Medido por {{names}}",
     },
     people: { title: "Personas", none: "Nadie" },
+    assign: {
+      placeholder: "Nombre",
+      members: "Miembros",
+      helped: "Ayudaron antes",
+      others: "Otras personas",
+      kind: "{{kind}} · no está en este grupo",
+      notInGroup: "No está en este grupo",
+      add: "Agregar “{{name}}”",
+      none: "Escribe un nombre para agregar a alguien",
+      done: "Asignada a {{name}}",
+      saved: "Se guardó a {{name}} en Contactos y se le asignó",
+      wontSee: "{{name}} no está en este grupo y no verá esto.",
+      addPhone: "Agregar un número de teléfono",
+    },
     add: {
       label: "Agregar una persona",
       roles: "Agregar como",
       find: "Busca una persona: {{role}}",
-      placeholder: "Busca miembros o escribe un nombre",
-      noMatch: "Ningún miembro coincide",
-      none: "No hay miembros para agregar: escribe un nombre",
-      typed: "Agregar “{{name}}” (no está en el grupo)",
       notSaved: "No se pudo guardar este registro, así que no se agregó a nadie.",
       failed: "No se pudo agregar. Inténtalo de nuevo.",
     },
@@ -93,11 +103,77 @@ export default {
           "{{name}} está en {{count}} visitas: {{roles}}. Otras personas siguen en {{held}}",
         putHeldOthers_other:
           "{{name}} está en {{count}} visitas: {{roles}}. Otras personas siguen en {{held}}",
+        new: {
+          put_one: "Se guardó a {{name}} en Contactos y está en {{count}} visita: {{roles}}",
+          put_many: "Se guardó a {{name}} en Contactos y está en {{count}} visitas: {{roles}}",
+          put_other: "Se guardó a {{name}} en Contactos y está en {{count}} visitas: {{roles}}",
+          putHeld_one:
+            "Se guardó a {{name}} en Contactos y está en {{count}} visita: {{roles}}. {{holder}} sigue en {{held}}",
+          putHeld_many:
+            "Se guardó a {{name}} en Contactos y está en {{count}} visitas: {{roles}}. {{holder}} sigue en {{held}}",
+          putHeld_other:
+            "Se guardó a {{name}} en Contactos y está en {{count}} visitas: {{roles}}. {{holder}} sigue en {{held}}",
+          putHeldOthers_one:
+            "Se guardó a {{name}} en Contactos y está en {{count}} visita: {{roles}}. Otras personas siguen en {{held}}",
+          putHeldOthers_many:
+            "Se guardó a {{name}} en Contactos y está en {{count}} visitas: {{roles}}. Otras personas siguen en {{held}}",
+          putHeldOthers_other:
+            "Se guardó a {{name}} en Contactos y está en {{count}} visitas: {{roles}}. Otras personas siguen en {{held}}",
+        },
         holds: "{{name}}: todas las visitas",
         stop: "Quitar de todas las visitas",
         stopLabel: "Quitar a {{name}} de todas las visitas: {{role}}",
         stopped: "{{name}} ya no se encarga de todas las visitas: {{role}}",
+        stoppedAll: "{{name}} ya no está en ninguna de las próximas visitas: {{role}}",
       },
+    },
+    noRole: {
+      someone: "otra persona",
+      open: "Se necesita a alguien",
+      anyone: "Cualquiera",
+      everyMarked: "Se necesita a alguien en todas las visitas",
+      everyUnmarked: "Ya no se necesita a alguien en todas las visitas",
+      everyUnmarkedHolder:
+        "Ya no se necesita a alguien en todas las visitas. {{name}} ya no se encarga de todas las visitas",
+      claimed: "Te toca a ti",
+      released: "Ya no te toca a ti",
+      one: "Se necesita a alguien · Yo me encargo",
+      yours: "Estás en todas las visitas",
+      youStopped: "Ya no estás en todas las visitas",
+      held: "{{name}} ya está en todas las visitas, así que esto es solo para esta visita.",
+      put_one: "{{name}} está en {{count}} visita",
+      put_many: "{{name}} está en {{count}} visitas",
+      put_other: "{{name}} está en {{count}} visitas",
+      putHeld_one: "{{name}} está en {{count}} visita. {{holder}} sigue en {{held}}",
+      putHeld_many: "{{name}} está en {{count}} visitas. {{holder}} sigue en {{held}}",
+      putHeld_other: "{{name}} está en {{count}} visitas. {{holder}} sigue en {{held}}",
+      putHeldOthers_one: "{{name}} está en {{count}} visita. Otras personas siguen en {{held}}",
+      putHeldOthers_many: "{{name}} está en {{count}} visitas. Otras personas siguen en {{held}}",
+      putHeldOthers_other: "{{name}} está en {{count}} visitas. Otras personas siguen en {{held}}",
+      new: {
+        put_one: "Se guardó a {{name}} en Contactos y está en {{count}} visita",
+        put_many: "Se guardó a {{name}} en Contactos y está en {{count}} visitas",
+        put_other: "Se guardó a {{name}} en Contactos y está en {{count}} visitas",
+        putHeld_one:
+          "Se guardó a {{name}} en Contactos y está en {{count}} visita. {{holder}} sigue en {{held}}",
+        putHeld_many:
+          "Se guardó a {{name}} en Contactos y está en {{count}} visitas. {{holder}} sigue en {{held}}",
+        putHeld_other:
+          "Se guardó a {{name}} en Contactos y está en {{count}} visitas. {{holder}} sigue en {{held}}",
+        putHeldOthers_one:
+          "Se guardó a {{name}} en Contactos y está en {{count}} visita. Otras personas siguen en {{held}}",
+        putHeldOthers_many:
+          "Se guardó a {{name}} en Contactos y está en {{count}} visitas. Otras personas siguen en {{held}}",
+        putHeldOthers_other:
+          "Se guardó a {{name}} en Contactos y está en {{count}} visitas. Otras personas siguen en {{held}}",
+      },
+      stopLabel: "Quitar a {{name}} de todas las visitas",
+      stopped: "{{name}} ya no está en todas las visitas",
+      stoppedAll: "{{name}} ya no está en ninguna de las próximas visitas",
+      stoppedButRoles: "{{name}} ya no está en las próximas visitas, salvo donde tiene un rol",
+      find: "Busca una persona",
+      filled: "{{name}} se encarga",
+      fills: "Se necesita a alguien y {{name}} se encarga.",
     },
     change: { button: "Cambiar", label: "Cambiar la persona: {{role}}" },
     reset: { button: "Restablecer", label: "Restablecer la persona: {{role}}" },
@@ -109,8 +185,9 @@ export default {
       confirm: "Quitar",
     },
     sections: {
-      providers: "Profesionales de salud",
-      caretakers: "Cuidadores",
+      seeing: "Con quién",
+      about: "Sobre",
+      assigned: "Asignado a",
       roles: "Roles",
       none: "Ninguno",
       needsSomeone: "Falta alguien",
@@ -125,23 +202,22 @@ export default {
     },
     sheet: {
       list: {
-        title: "Cuidadores",
         label: "Quiénes participan",
-        provider: "Profesional de salud",
+        provider: "Contacto",
         remove: "Quitar a {{name}}",
         confirmTitle: "¿Quitar a “{{name}}”?",
       },
       search: {
-        label: "Agrega un miembro o un nombre",
-        newProvider: "Nuevo profesional de salud",
-        addProvider: "Agregar “{{name}}” como profesional de salud",
+        label: "Agrega a alguien",
+        newProvider: "Nuevo contacto",
+        addProvider: "Agregar “{{name}}” como contacto",
         noMatch: "Nadie coincide",
         notSaved: "No se pudo guardar este registro, así que no se vinculó nada.",
       },
       providers: {
-        title: "Profesionales de salud",
-        label: "Profesionales de salud que participan",
-        search: "Agrega un profesional de salud",
+        title: "Contactos",
+        label: "Contactos que participan",
+        search: "Agrega un contacto",
       },
       roles: {
         button: "Rol",

@@ -396,7 +396,7 @@ export const addNote = defineTool({
   name: "add_note",
   title: "Add a note",
   description:
-    "Add a note to the timeline, for what has happened (a note can't be in the future: use add_todo with a due day for something to do later, or add_event for an event or appointment ahead): plain text (new lines for paragraphs), with an optional short title and providers it mentions (ids from the provider directory; each is mentioned where the text says @ and their name, else at the end, and linked). Members can go on editing it in the app. Ask the member before calling.",
+    "Add a note to the timeline, for what has happened (a note can't be in the future: use add_todo with a due day for something to do later, or add_event for an event or appointment ahead): plain text (new lines for paragraphs), with an optional short title and contacts it mentions (ids from list_providers; each is mentioned where the text says @ and their name, else at the end, and linked). Members can go on editing it in the app. Ask the member before calling.",
   scope: "readWrite",
   input: z.object({
     ...shapeOf(addNoteActionZSchema),
@@ -422,7 +422,7 @@ export const addEvent = defineTool({
   name: "add_event",
   title: "Add an event",
   description:
-    "Add an event to the timeline: something that happened, or an event ahead such as an appointment (a future time is fine). Optionally all day, an end time, a place, a text (its notes: plain text, new lines for paragraphs) and providers (ids from the provider directory). Ask the member before calling.",
+    "Add an event to the timeline: something that happened, or an event ahead such as an appointment (a future time is fine). Optionally all day, an end time, a place, a text (its notes: plain text, new lines for paragraphs) and contacts (ids from list_providers). Ask the member before calling.",
   scope: "readWrite",
   input: z.object({
     ...shapeOf(addEventActionZSchema),
@@ -529,7 +529,7 @@ export const addTodo = defineTool({
   name: "add_todo",
   title: "Add a todo",
   description:
-    "Add a todo to the group's list, the way to remember something for later: a title, optionally a member to do it (by name, as the group overview lists them), a due day (YYYY-MM-DD) with an optional time (HH:MM, the recipient's time zone), and links to a provider, a medication or an event by id. To repeat it, set repeat: every day, week (optionally on weekdays) or month, optionally every N; without a due day it starts on the first matching day from today; a member stops a repeat in the app. Ask the member before calling.",
+    "Add a todo to the group's list, the way to remember something for later: a title, optionally a member to do it (by name, as the group overview lists them), a due day (YYYY-MM-DD) with an optional time (HH:MM, the recipient's time zone), and links to a contact, a medication or an event by id. To repeat it, set repeat: every day, week (optionally on weekdays) or month, optionally every N; without a due day it starts on the first matching day from today; a member stops a repeat in the app. Ask the member before calling.",
   scope: "readWrite",
   input: z.object({
     // RRULE text is never an input (B-253): `repeat` is built into the rule, and a raw `repeatRule` sent is dropped with the other unknown keys.
@@ -755,7 +755,7 @@ export const addCondition = defineTool({
   name: "add_condition",
   title: "Add a condition",
   description:
-    "Add a condition to the care recipient's profile, active or already resolved: a name (\"Type 2 diabetes\"), optionally since which year (and month), when a resolved one ended, a short note and the provider who diagnosed it (an id from the provider directory; a lab can't be the one who diagnosed it). It also clears \"no known conditions\" and adds a line to the timeline. Check recipient_profile first so you don't add one that's already there. Ask the member before calling.",
+    "Add a condition to the care recipient's profile, active or already resolved: a name (\"Type 2 diabetes\"), optionally since which year (and month), when a resolved one ended, a short note and the contact who diagnosed it (an id from list_providers; a lab can't be the one who diagnosed it). It also clears \"no known conditions\" and adds a line to the timeline. Check recipient_profile first so you don't add one that's already there. Ask the member before calling.",
   scope: "readWrite",
   input: z.object({
     ...shapeOf(addConditionActionZSchema),
@@ -769,7 +769,7 @@ export const addCondition = defineTool({
     ),
     endYear: addConditionActionZSchema.shape.endYear.describe(END_YEAR_TEXT),
     endMonth: addConditionActionZSchema.shape.endMonth.describe(END_MONTH_TEXT),
-    diagnosedById: addConditionActionZSchema.shape.diagnosedById.describe("The diagnosing provider's id."),
+    diagnosedById: addConditionActionZSchema.shape.diagnosedById.describe("The diagnosing contact's id."),
   }),
   annotations: WRITE_ANNOTATIONS,
   handler: (input, ctx) => carryOutCondition(ctx, { type: "addCondition", ...input }, "Added condition"),
@@ -778,7 +778,7 @@ export const addCondition = defineTool({
 export const updateCondition = defineTool({
   name: "update_condition",
   title: "Change a condition",
-  description: `Change an existing condition's name, status (${CONDITION_STATUSES.join(" or ")}: "active" brings a resolved one back and clears its end), since, end, note or diagnosing provider (a lab can't be the one who diagnosed it). What you leave out stays; null clears an optional one. Use a condition's id from recipient_profile. To mark one over, resolve_condition is simpler. Ask the member before calling.`,
+  description: `Change an existing condition's name, status (${CONDITION_STATUSES.join(" or ")}: "active" brings a resolved one back and clears its end), since, end, note or diagnosing contact (a lab can't be the one who diagnosed it). What you leave out stays; null clears an optional one. Use a condition's id from recipient_profile. To mark one over, resolve_condition is simpler. Ask the member before calling.`,
   scope: "readWrite",
   input: z.object({
     ...shapeOf(updateConditionActionZSchema),

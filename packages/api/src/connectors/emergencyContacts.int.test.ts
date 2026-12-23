@@ -1,4 +1,9 @@
-import { careGroupService, careRecipientDetailsService, userContactService } from "@caretook/data";
+import {
+  careGroupService,
+  emergencyListService,
+  memberSharingService,
+  userContactService,
+} from "@caretook/data";
 import { describe, expect, it } from "vitest";
 // The app's own builders (pure, no React): the link must be the path the app routes.
 import { appUrls } from "../../../../apps/web/app/lib/app-shell/appUrls";
@@ -40,14 +45,18 @@ const world = async () => {
     [owner, "555-0111"],
     [caretaker, "555-0122"],
   ] as const) {
-    ok(await userContactService.update(who.ctx, { phones: [{ label: "Cell", number }], agreed: true }));
+    ok(await userContactService.update(who.ctx, { phones: [{ label: "Cell", number }] }));
+    ok(await memberSharingService.setSharedFields(who.ctx, group.id, ["phones"]));
   }
-  const contacts = ok(
-    await careRecipientDetailsService.updateOutsideContacts(owner.ctx, group.id, [
-      { name: "Rosa Example", relationship: "Neighbor", phone: "555-0142" },
-    ]),
+  const rosa = crypto.randomUUID();
+  ok(
+    await emergencyListService.addPerson(owner.ctx, group.id, {
+      id: rosa,
+      name: "Rosa Example",
+      relationship: "Neighbor",
+      phone: "555-0142",
+    }),
   );
-  const rosa = contacts!.outsideContacts[0]!.id;
   const connect = async (who: typeof owner, scope: "read" | "readWrite" = "readWrite") =>
     (await connectAssistant({ email: who.user.email, groupId: group.id, scope })).tokens.access_token;
   return { owner, caretaker, viewer, stranger, group, rosa, connect };
@@ -101,7 +110,7 @@ describe("emergency order tools", () => {
     expect((await read(token)).order!.map((e) => e.name)).toEqual(["owner"]);
   });
 
-  it("refuses a caretaker's set and gives a viewer the members' order with no outside contacts", async () => {
+  it("refuses a caretaker's set and gives a viewer the whole order with no phones", async () => {
     const w = await world();
     const owner = await w.connect(w.owner);
     ok(
@@ -120,10 +129,30 @@ describe("emergency order tools", () => {
 
     const viewer = await read(await w.connect(w.viewer, "read"));
     expect(viewer.result.isError, textOf(viewer.result)).toBeFalsy();
+    noDigits(viewer.result);
     expect(viewer.order!.map((e) => [e.kind, e.name])).toEqual([
+      ["outside", "Rosa Example"],
       ["member", "owner"],
       ["member", "caretaker"],
     ]);
+  });
+
+  it("leaves someone out who list_providers still finds, and puts them back by that id", async () => {
+    const w = await world();
+    const token = await w.connect(w.owner);
+    const set = (order: object[]) => callTool(handler, token, "set_emergency_contacts", { order });
+    expect(textOf(await set([{ member: "owner" }]))).not.toContain("Rosa");
+    const outside = await callTool(handler, token, "list_outside_contacts");
+    expect(outside.structuredContent.contacts).toEqual([]);
+
+    const found = await callTool(handler, token, "list_providers");
+    const { id } = (found.structuredContent.providers as { id: string; name: string }[]).find(
+      (p) => p.name === "Rosa Example",
+    )!;
+    const back = await set([{ contactId: id }, { member: "owner" }]);
+    expect(back.isError, textOf(back)).toBeFalsy();
+    expect((await read(token)).order!.map((e) => e.name)).toEqual(["Rosa Example", "owner"]);
+    noDigits(outside, found, back);
   });
 
   it("refuses a name from another group at its index", async () => {
@@ -142,6 +171,6 @@ describe("emergency order tools", () => {
         error: { issues: [{ path: `order.${args.order.length - 1}` }] },
       });
     }
-    expect((await read(token)).order).toEqual([]);
+    expect((await read(token)).order!.map((e) => e.name)).toEqual(["Rosa Example"]);
   });
 });

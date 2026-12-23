@@ -22,11 +22,12 @@ describe("shareLevel", () => {
 describe("hasDetailsConsent", () => {
   const consentAt = "2026-11-18T18:00:00.000Z";
 
-  it("holds only for a recorded consent to the current wording", () => {
+  it("holds for a recorded consent to the first wording or a later one, and no other", () => {
     expect(hasDetailsConsent({ consentAt, consentVersion: DETAILS_CONSENT_VERSION })).toBe(true);
+    expect(hasDetailsConsent({ consentAt, consentVersion: "2026-11-20" })).toBe(true);
     expect(hasDetailsConsent({ consentAt: null, consentVersion: null })).toBe(false);
     expect(hasDetailsConsent({ consentAt: undefined, consentVersion: undefined })).toBe(false);
-    expect(hasDetailsConsent({ consentAt, consentVersion: "2020-01-01" })).toBe(false);
+    expect(hasDetailsConsent({ consentAt, consentVersion: "2026-11-19" })).toBe(false);
     expect(hasDetailsConsent({ consentAt, consentVersion: null })).toBe(false);
     expect(hasDetailsConsent({ consentAt: null, consentVersion: DETAILS_CONSENT_VERSION })).toBe(false);
   });

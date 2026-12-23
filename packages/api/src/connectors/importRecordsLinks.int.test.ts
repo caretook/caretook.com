@@ -4,6 +4,7 @@ import {
   getDb,
   medicationPassService,
   medicationService,
+  providerPlaceModel,
   providerService,
   recipientConditionService,
   timelineEntryEventModel,
@@ -122,8 +123,9 @@ describe("import_records: links by external id", { timeout: 30_000 }, () => {
       { kind: "condition", externalId: "c", name: "Glaucoma", diagnosedByExternalId: "a-clinician" },
       { kind: "medTime", externalId: "mt", name: "Elevenses", time: "11:00" },
       provider("pharmacy", "Corner Pharmacy", { type: "pharmacy" }),
-      // Before its practice by external id: only naming it puts it after.
-      provider("a-clinician", "Dr. Juniper Vale", { practiceExternalId: "z-practice" }),
+      // A person, their lab and the lab's practice: each named one is written first.
+      provider("a-clinician", "Dr. Juniper Vale", { placeExternalIds: ["m-lab", "z-practice"] }),
+      provider("m-lab", "Vale Lab", { type: "lab", placeExternalIds: ["z-practice"] }),
       provider("z-practice", "Vale Clinic", { type: "practice" }),
     ];
     const first = await w.importRecords(records);
@@ -132,7 +134,13 @@ describe("import_records: links by external id", { timeout: 30_000 }, () => {
     );
     const id = Object.fromEntries(first.map((a) => [a.externalId, a.id!]));
 
-    expect((await w.providers()).find((p) => p.id === id["a-clinician"])?.practiceId).toBe(id["z-practice"]);
+    const placeLinks = ok(
+      await providerPlaceModel.list({ ...w.owner.ctx, filter: { groupId: eqTo(w.group.id) } }),
+    ).data;
+    const placesOf = (key: string) =>
+      placeLinks.filter((l) => l.providerId === id[key]).map((l) => l.placeId);
+    expect(placesOf("a-clinician").sort()).toEqual([id["m-lab"], id["z-practice"]].sort());
+    expect(placesOf("m-lab")).toEqual([id["z-practice"]]);
     expect((await w.medTimes()).find((p) => p.name === "Elevenses")?.id).toBe(id.mt);
     expect((await w.medications()).find((m) => m.id === id.m)).toMatchObject({
       prescriberId: id["a-clinician"],

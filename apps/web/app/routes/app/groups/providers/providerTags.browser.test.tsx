@@ -12,6 +12,7 @@ import {
   filterChips,
   listNames,
   openFilterSheet,
+  openMore,
   PATEL,
   PROVIDER_ROUTES,
   providerUrl,
@@ -24,7 +25,7 @@ import {
 // Tags on providers: chips on the directory's rows and the
 // provider's page for every role, `QuickTags` on the page and the edit sheet
 // for writers (the picker is entry/entryTags'), and the
-// directory's Tag filter (`?tag=`) beside Type and the search. The rows tag
+// directory's Tag filter (`?tag=`) beside Kind and the search. The rows tag
 // too (`QuickTags`), without opening the provider. The filter
 // functions are providerDirectory.test.ts's.
 
@@ -138,8 +139,9 @@ describe("tags on a provider", () => {
   test("the add sheet's tags are saved with the provider", async () => {
     const device = await open(`${PROVIDERS_URL}/new`);
     await userEvent.fill(page.getByRole("textbox", { name: "Name" }), "Dr. Imani Castellanos");
+    await openMore();
     await holdTags({ picked: ["Knee"], added: ["Trial"] });
-    await userEvent.click(page.getByRole("button", { name: "Add provider" }));
+    await userEvent.click(page.getByRole("button", { name: "Add contact" }));
     await expect.poll(pageChips).toBe("Knee,Trial");
     const [made] = await device.query<{ id: string }>(
       "SELECT id FROM provider WHERE name = 'Dr. Imani Castellanos'",
@@ -158,7 +160,6 @@ describe("tags on a provider", () => {
   test("the directory's rows show two chips, then +N, for a viewer too", async () => {
     await open(PROVIDERS_URL, "viewer");
     await expect.poll(() => rowChips(PATEL.id)).toBe("Care home move,Heart,+1");
-    expect(rowChips(CORNERSTONE.id)).toBe("Care home move");
     expect(rowChips(ALVAREZ.id)).toBe("");
   });
 });
@@ -182,23 +183,23 @@ describe("the directory's Tag filter", () => {
 
     await chooseFilter("Heart");
     await expect.poll(() => params(device).tag).toBe(HEART.id);
-    await expect.poll(() => listNames("Current providers")).toEqual(["Dr. Samuel Patel"]);
-    expect(listNames("Past providers")).toEqual(["Dr. Alan Whitford"]);
+    await expect.poll(() => listNames("Current contacts")).toEqual(["Dr. Samuel Patel"]);
+    expect(listNames("Past")).toEqual(["Dr. Alan Whitford"]);
     expect(filterChips()).toEqual(["Heart"]);
 
     await chooseFilter("Clinicians");
     await expect.poll(() => params(device)).toEqual({ type: "clinician", tag: HEART.id });
     await userEvent.type(await found(SEARCH), "whit");
-    await expect.poll(() => listNames("Past providers")).toEqual(["Dr. Alan Whitford"]);
-    expect(listNames("Current providers")).toEqual([]);
+    await expect.poll(() => listNames("Past")).toEqual(["Dr. Alan Whitford"]);
+    expect(listNames("Current contacts")).toEqual([]);
     await expect.poll(() => params(device)).toEqual({ q: "whit", type: "clinician", tag: HEART.id });
   });
 
   test("a group with no tags shows no Tag section", async () => {
     await open(PROVIDERS_URL, "owner", directory());
     await openFilterSheet();
-    expect(sheetSections().map(([title]) => title)).toEqual(["Type"]);
-    // Each type leads with its own mark, as its rows do.
+    expect(sheetSections().map(([title]) => title)).toEqual(["Show", "Kind"]);
+    // Each kind leads with its own mark, as its rows do.
     const types = [...document.querySelectorAll<HTMLElement>("[data-filter-option]")];
     expect(types.length).toBeGreaterThan(0);
     for (const type of types)

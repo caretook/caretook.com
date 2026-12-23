@@ -1,6 +1,6 @@
 import {
   BAD_CONDITION_PROVIDER_MESSAGE,
-  LAB_PROVIDER_MESSAGE,
+  CANT_TREAT_MESSAGE,
   PROVIDER_GONE_MESSAGE,
 } from "../db/schema/providers/provider";
 
@@ -25,10 +25,6 @@ export const PROFILES_ERRORS = {
     message: "Only owners, admins and caretakers can see or change these details",
     statusCode: 403,
   },
-  "careRecipientDetailsService:managersOnly": {
-    message: "Only owners and admins can change emergency contacts",
-    statusCode: 403,
-  },
   "careRecipientHomeService:invalid": {
     message: "Check the form and try again",
     statusCode: 400,
@@ -42,7 +38,7 @@ export const PROFILES_ERRORS = {
     statusCode: 403,
   },
   "emergencyContactService:noPhone": {
-    message: "Only members with a phone number in the group can be emergency contacts",
+    message: "Emergency contacts need a phone number",
     statusCode: 409,
   },
   "userContactService:invalid": {
@@ -128,7 +124,7 @@ export const PROFILES_ERRORS = {
     statusCode: 400,
   },
   "recipientConditionService:labProvider": {
-    message: LAB_PROVIDER_MESSAGE,
+    message: CANT_TREAT_MESSAGE,
     statusCode: 400,
   },
   "recipientConditionService:providerNotFound": {
@@ -136,7 +132,7 @@ export const PROFILES_ERRORS = {
     statusCode: 404,
   },
   "recipientConditionService:managerNotInGroup": {
-    message: "A condition and the providers who manage it must be in one care group",
+    message: "A condition and the contacts who manage it must be in one care group",
     statusCode: 400,
   },
 } as const;

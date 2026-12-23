@@ -29,6 +29,7 @@ import {
   noteDocumentModel,
   noteUpdateModel,
   providerModel,
+  providerPlaceModel,
   recipientAllergyModel,
   recipientConditionModel,
   recipientDocumentModel,
@@ -96,13 +97,16 @@ export const EXPORT_SPEC = {
   exported: {
     // In the file as the group's `recipient`; the rest are under `tables`.
     careRecipientSchema: table(careRecipientModel),
-    careRecipientDetailsSchema: table(careRecipientDetailsModel),
+    careRecipientDetailsSchema: table(careRecipientDetailsModel, { omit: ["outsideContacts"] }),
     careRecipientHomeSchema: table(careRecipientHomeModel),
     careRecipientHomeAddressSchema: table(careRecipientHomeAddressModel),
     careGroupMemberSchema: table(careGroupMemberModel, { omit: ["emergencyDroppedAt"] }),
     memberContactShareSchema: table(memberContactShareModel),
     carePeriodSchema: table(carePeriodModel),
     providerSchema: table(providerModel),
+    providerPlaceSchema: table(providerPlaceModel, {
+      parents: { providerId: "providerSchema", placeId: "providerSchema" },
+    }),
     medicationSchema: table(medicationModel),
     medicationPassSchema: table(medicationPassModel),
     recipientAllergySchema: table(recipientAllergyModel),

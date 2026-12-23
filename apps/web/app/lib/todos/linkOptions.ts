@@ -20,6 +20,8 @@ export type LinkType = "provider" | "medication" | "note" | "event";
 
 /** The words that name a type when typed first or last (folded: case and accents ignored). */
 const TYPE_WORDS: Record<string, LinkType> = {
+  contact: "provider",
+  contacts: "provider",
   provider: "provider",
   providers: "provider",
   doctor: "provider",
@@ -43,7 +45,7 @@ const typeOfWord = (word: string | undefined): LinkType | null =>
   word === undefined ? null : (TYPE_WORDS[foldSearchText(word).replace(/\.$/, "")] ?? null);
 
 /**
- * A type word typed with the search ("provider lee", "lee meds", "Dr. Lee"):
+ * A type word typed with the search ("contact lee", "lee meds", "Dr. Lee"):
  * the first word, else the last, when it names a type (`TYPE_WORDS`), with
  * the rest of the text to search. A word alone names its type and leaves
  * nothing to search. No type word: `{ type: null, rest: text }`.
@@ -66,8 +68,8 @@ export type LinkableProvider = {
   name: string;
   specialty: string | null;
   status: ProviderStatus;
-  /** Its practice's name, when it has a live one. */
-  practiceName: string | null;
+  /** Its places' names, joined (`joinPlaceNames`). */
+  placeNames: string | null;
 };
 
 /** A medication as the box shows it. */
@@ -113,7 +115,7 @@ const optionOf = (candidate: LinkCandidate, now: Date, where: Where, words: Word
         label: p.name,
         description: joined([
           p.specialty?.trim() || labelWords({ providerType }, p.type, words),
-          p.practiceName,
+          p.placeNames,
           p.status === "past" && t("link.past"),
         ]),
         providerType: p.type,
@@ -153,7 +155,7 @@ const optionOf = (candidate: LinkCandidate, now: Date, where: Where, words: Word
 /**
  * The box's options for the link search's candidates, in their order, each
  * named and with its second line: an event's when ("Tomorrow 10:30 AM"), a
- * provider's specialty or type, its practice, and "Past"; a medication's
+ * provider's specialty or type, its places, and "Past"; a medication's
  * strength ("Stopped" once stopped); a note's day. The ids in `linked`
  * (what the todo links already) are left out.
  */

@@ -5,6 +5,7 @@ import type { HomeAddressRow } from "./homeAddress.sync";
 
 import { toGroupContext } from "../app-shell/groupContext";
 import { myGroupQuery } from "../care-groups/myGroups.sync";
+import { untilSynced } from "../sync/untilSynced";
 import { readRows } from "../timeline/timeline.sync";
 import { loadHomeAddressRows } from "./homeAddress.sync";
 
@@ -33,8 +34,6 @@ export const toRecipientLocation = (
   timeZone: recipient.timeZone,
 });
 
-const POLL_MS = 150;
-
 /**
  * After an online save, wait (up to `ms`) for it to sync back, so the page
  * shows it when the sheet closes. True once the device has every saved
@@ -47,20 +46,16 @@ export const waitForRecipientLocation = async (
   ms = 5_000,
 ): Promise<boolean> => {
   const query = myGroupQuery(db.userId, groupId);
-  const end = Date.now() + ms;
-  for (;;) {
+  return untilSynced(async () => {
     const [[row], [address]] = await Promise.all([
       readRows<GroupRow>(db, query),
       loadHomeAddressRows(db, groupId),
     ]);
     const recipient = row && toGroupContext(row, db.userId).recipient;
     const location = recipient && toRecipientLocation(recipient, address);
-    if (
-      location &&
+    return (
+      !!location &&
       Object.entries(saved).every(([key, value]) => location[key as keyof RecipientLocation] === value)
-    )
-      return true;
-    if (Date.now() >= end) return false;
-    await new Promise((resolve) => setTimeout(resolve, POLL_MS));
-  }
+    );
+  }, ms);
 };

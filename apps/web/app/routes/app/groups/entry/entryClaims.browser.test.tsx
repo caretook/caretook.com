@@ -11,7 +11,7 @@ import { page, userEvent } from "vitest/browser";
 import { ClaimControl } from "~/components/members/claim";
 import { claimRole, releaseRole } from "~/lib/timeline/entryClaims.sync";
 import { entryMembersQuery, restoreMember, unlinkMember } from "~/lib/timeline/entryMembers.sync";
-import { renderInRouter, renderWithDevice } from "../../../../../test/device";
+import { openDevice, renderInRouter, renderWithDevice } from "../../../../../test/device";
 import {
   entryMember,
   entryNeed,
@@ -33,6 +33,7 @@ import * as entryRoute from "./route";
 
 const ROSA = fx.user({ id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1b61", name: "Rosa Delgado" });
 const MEMBERS = [ROSA, fx.member({ userId: ROSA.id })];
+const DEE = fx.provider({ name: "Dee Marsh", type: "neighbor" });
 const VISIT = fx.event({ title: "Dialysis", occurredAt: hoursAgo(-24) });
 const NEEDS_DRIVER = entryNeed(VISIT.id, "driver");
 const MINE = entryMemberId(VISIT.id, "driver", TEST_USER.id);
@@ -51,7 +52,7 @@ const open = async (options: Partial<Parameters<typeof renderWithDevice>[0]> = {
   return device;
 };
 
-const { roles, person, remove, claim } = words.text;
+const { roles, person, remove, claim, noRole } = words.text;
 const fill = (text: string, values: Record<string, string>) =>
   text.replace(/\{\{(\w+)\}\}/g, (_, key: string) => values[key] ?? "");
 const YOU = fill(person.you, { name: TEST_USER.name });
@@ -64,7 +65,10 @@ const CHIP = (id = MINE) =>
   CARETAKERS()?.querySelector<HTMLElement>(`[data-people-role=driver] [data-chip="${id}"]`) ?? null;
 const X = (id = MINE) => CHIP(id)?.querySelector("button") ?? null;
 const claimButton = (role: EntryMemberRole = "driver") =>
-  page.getByRole("button", { name: fill(claim.label, { role: roles[role] }), exact: true });
+  page.getByRole("button", {
+    name: role === "going" ? claim.button : fill(claim.label, { role: roles[role] }),
+    exact: true,
+  });
 const xButton = () =>
   page.getByRole("button", { name: fill(remove.label, { name: YOU, role: roles.driver }), exact: true });
 const focused = (el: () => Element | null) =>
@@ -73,7 +77,7 @@ const toastOf = (text: string) => page.getByRole("alertdialog", { name: fill(tex
 const undo = (text: string) => userEvent.click(toastOf(text).getByRole("button", { name: "Undo" }));
 /** The release's toast is up, and has no Undo. */
 const noUndo = async (role: EntryMemberRole) => {
-  const name = fill(claim.released, { role: roles[role] });
+  const name = role === "going" ? noRole.released : fill(claim.released, { role: roles[role] });
   const released = page.getByRole("alertdialog", { name });
   await expect.element(released).toBeVisible();
   expect(released.getByRole("button", { name: "Undo" }).query()).toBeNull();
@@ -212,12 +216,8 @@ describe("With on an event", () => {
   const chip = () => CARETAKERS()?.querySelector<HTMLElement>("[data-people-role=going] [data-chip]") ?? null;
   const x = () => chip()?.querySelector("button") ?? null;
   const take = () => REGION()?.querySelector<HTMLElement>("[data-open-need=going] [data-claim]") ?? null;
-  const undoOf = (text: string) =>
-    userEvent.click(
-      page
-        .getByRole("alertdialog", { name: fill(text, { role: roles.going }) })
-        .getByRole("button", { name: "Undo" }),
-    );
+  const undoOf = (name: string) =>
+    userEvent.click(page.getByRole("alertdialog", { name }).getByRole("button", { name: "Undo" }));
 
   test("both needed, one shows, and taking it fills both", async () => {
     const device = await open({ role: "viewer", fixtures: [NEEDS_WITH, entryNeed(VISIT.id, "going")] });
@@ -256,7 +256,7 @@ describe("With on an event", () => {
     await userEvent.click(await found(x));
     await focused(take);
     expect(await rowsOf(device)).toEqual([]);
-    await undoOf(claim.released);
+    await undoOf(noRole.released);
     await focused(x);
     expect(await rowsOf(device)).toEqual([{ id: WITH.id, claimed: 1 }]);
   });
@@ -470,6 +470,18 @@ describe("the writes", () => {
     expect(await queued(device)).toEqual([PUT]);
     expect(await releaseRole(device.db, VISIT.id, "driver")).toEqual({ ok: true });
     expect(await releaseRole(device.db, VISIT.id, "driver")).toEqual({ ok: true });
+  });
+
+  test("a role a saved person has is refused, and taken once they're deleted", async () => {
+    const device = await openDevice({
+      fixtures: [MEMBERS, VISIT, NEEDS_DRIVER, DEE, entryMember(VISIT.id, "driver", { contactId: DEE.id })],
+    });
+    expect((await claimRole(device.db, VISIT.id, "driver")).ok).toBe(false);
+    await device.db.powersync.execute("UPDATE provider SET deleted_at = ? WHERE id = ?", [
+      hoursAgo(1),
+      DEE.id,
+    ]);
+    expect(await claimRole(device.db, VISIT.id, "driver")).toEqual({ ok: true, id: MINE });
   });
 });
 

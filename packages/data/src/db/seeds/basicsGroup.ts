@@ -5,7 +5,6 @@ import type {
   DoseStatus,
   InsurancePlan,
   MedicationContentInput,
-  OutsideContact,
   SharedField,
   UserInsert,
 } from "../schema";
@@ -34,6 +33,7 @@ import {
   noteDocumentSchema,
   passKey,
   passRoundId,
+  providerPlaceSchema,
   providerSchema,
   recipientAllergySchema,
   recipientConditionSchema,
@@ -44,7 +44,7 @@ import {
   userSchema,
 } from "../schema";
 import { seriesVisits } from "../../domain/appointments/seriesVisits";
-import { seedProviderContent } from "./providers";
+import { seedPlaceLinks, seedProviderContent } from "./providers";
 import { occurredAtOf, seedContentOf } from "./timelineEntries";
 import { addDays, localDate } from "../../domain/core/entryTiming";
 import { dayInZone } from "../../domain/core/zonedDay";
@@ -145,23 +145,12 @@ const INSURANCE: InsurancePlan[] = [
   },
 ];
 
-const OUTSIDE_CONTACTS: OutsideContact[] = [
-  {
-    id: profileId(2),
-    name: "Gus Lowell",
-    relationship: "Neighbour",
-    phone: "(555) 010-7420",
-    emergencyRank: 3,
-  },
-];
-
 export const BASICS_DETAILS = {
   phones: [{ label: "Home", number: "(555) 010-7231" }],
   email: "hal.basics@example.com",
   // Address left out: "mostly" filled in.
   address: null,
   insurance: INSURANCE,
-  outsideContacts: OUTSIDE_CONTACTS,
 };
 
 type SeedMember = {
@@ -242,7 +231,7 @@ export const BASICS_PROVIDERS: SeedProvider[] = [
     type: "clinician",
     name: "Dr. Nina Brooks",
     specialty: "Family medicine",
-    practice: "oakview",
+    places: ["oakview"],
     phones: [{ label: "Office", number: "(555) 010-7300 x120" }],
     isPrimary: true,
     notes: "Likes a short list of questions at the start of the visit.",
@@ -270,6 +259,14 @@ export const BASICS_PROVIDERS: SeedProvider[] = [
     address: "88 Park St\nSpringfield, CA 90000",
     isPrimary: true,
     notes: "Auto-refill is on for the Lisinopril and Atorvastatin.",
+  },
+  {
+    key: "gus",
+    type: "neighbor",
+    name: "Gus Lowell",
+    specialty: "Neighbour",
+    phones: [{ label: "", number: "(555) 010-7420" }],
+    emergencyRank: 3,
   },
 ];
 
@@ -652,8 +649,10 @@ export const seedRows = (now: number) => {
   const providers = BASICS_PROVIDERS.map((p, i) => ({
     id: providerId(i),
     groupId: BASICS_GROUP_ID,
-    ...seedProviderContent(p, p.practice ? providerIdOf(p.practice) : null),
+    ...seedProviderContent(p),
+    emergencyRank: p.emergencyRank ?? null,
   }));
+  const providerPlaces = seedPlaceLinks(BASICS_GROUP_ID, BASICS_PROVIDERS, providerIdOf);
   const providerNotes = BASICS_PROVIDERS.flatMap((p, i) =>
     p.notes ? [{ id: providerId(i), text: p.notes }] : [],
   );
@@ -858,6 +857,7 @@ export const seedRows = (now: number) => {
   return {
     entries,
     providers,
+    providerPlaces,
     providerNotes,
     passes,
     medications,
@@ -987,9 +987,9 @@ export const seed = async (now: number) => {
     const membership = memberships.find((m) => m.userId === uid);
     const share = sharedContact({
       account: accountDetails(member.contact),
-      agreed: false,
       sharedFields: member.sharedFields,
       group: groupDetails(null),
+      saved: groupDetails(null),
     });
     if (membership && sharesAnything(share)) {
       await db
@@ -1032,14 +1032,17 @@ export const seed = async (now: number) => {
     if (documentText !== null) await document(row.id, "entry", documentText, author, row.occurredAt);
   }
 
-  // Providers (practices first: clinicians point at them) and their notes.
-  const ordered = [...rows.providers].sort((a, b) => Number(!!a.practiceId) - Number(!!b.practiceId));
-  for (const provider of ordered) {
+  // Providers, where they work and their notes.
+  for (const provider of rows.providers) {
     await db
       .insert(providerSchema)
       .values({ ...provider, ...owner })
       .onConflictDoNothing({ target: providerSchema.id });
   }
+  await db
+    .insert(providerPlaceSchema)
+    .values(rows.providerPlaces.map((link) => ({ ...link, ...owner })))
+    .onConflictDoNothing({ target: providerPlaceSchema.id });
   for (const note of rows.providerNotes) await document(note.id, "provider", note.text, OWNER, editedAt);
 
   // Passes, medications, their "started" entries, and the last few days' doses.

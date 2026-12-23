@@ -3,7 +3,7 @@ import type { TodoContent, TodoUpdateInput } from "@caretook/data/schema";
 import type { ActionResult, Refusal } from "../core/api";
 import type { NoteDocParts } from "../live-notes/noteStart.sync";
 import type { SyncDb } from "../sync/index";
-import type { Filled, Loose } from "../sync/deviceRow";
+import type { Computed, Filled, Loose } from "../sync/deviceRow";
 import type { careGroupMembers, careRecipients, DeviceRow, timelineEntries } from "../sync/schema";
 import type { EntryRow, LocalQuery } from "../timeline/timeline.sync";
 
@@ -32,6 +32,8 @@ import {
   MAX_TODO_DEPTH,
   movedPositions,
   nextPosition,
+  ONE_ASSIGNEE_FIELDS,
+  oneAssignee,
   repeatColumnsFor,
   ROLLUP_METADATA,
   rollupOf,
@@ -42,7 +44,7 @@ import {
 } from "@caretook/data/domain";
 import { eq, getTableColumns, inArray, sql } from "drizzle-orm";
 import { invalid, refuse } from "../core/api";
-import { noteDocuments, noteUpdates, recordTags, timelineEntryTodos, todos } from "../sync/schema";
+import { noteDocuments, noteUpdates, providers, recordTags, timelineEntryTodos, todos } from "../sync/schema";
 import { recordTagRow } from "../tags/tags.sync";
 import {
   forbidden,
@@ -54,6 +56,8 @@ import {
   readRows,
 } from "../timeline/timeline.sync";
 import { entryTodoRow } from "./entryTodos.sync";
+import { contactMemberSql, contactOf, isLivePerson, type HeldContact } from "../providers/heldContact.sync";
+import { todoRowSql } from "./todoRow.sync";
 
 // Todos on this device: local queries for `useLiveQuery` and loaders, and
 // local writes that validate with the shared Zod schemas and check the role
@@ -73,8 +77,12 @@ export type TodoRow = Loose<
   DeviceRow<typeof todos>,
   // Added through a member's AI assistant (connectors); repeating: the rule, anchor and chain; a subtask's
   // parent; a step's place.
-  "via" | "repeat_rule" | "repeat_starts_on" | "repeat_id" | "parent_id" | "position"
->;
+  "via" | "repeat_rule" | "repeat_starts_on" | "repeat_id" | "parent_id" | "position" | "contact_id"
+> &
+  Computed<{ contact?: string | null }>;
+
+/** The saved person a todo is assigned to, as `todoRowSql` reads them. */
+export type TodoContact = HeldContact;
 
 export type LocalTodo = {
   id: string;
@@ -83,6 +91,9 @@ export type LocalTodo = {
   title: string;
   assigneeId: string | null;
   assigneeName: string | null;
+  contactId: string | null;
+  /** The person `contactId` names; null once they're deleted (nobody has the todo then). */
+  contact: TodoContact | null;
   dueOn: string | null;
   dueTime: string | null;
   /** ISO 8601, or null while open. */
@@ -119,6 +130,8 @@ export const toTodo = (row: TodoRow): LocalTodo | null => {
     title: row.title,
     assigneeId: row.assignee_id,
     assigneeName: row.assignee_name,
+    contactId: row.contact_id ?? null,
+    contact: contactOf(row.contact),
     dueOn: row.due_on,
     dueTime: row.due_time,
     doneAt: row.done_at ? fromLocalTimestamp(row.done_at) : null,
@@ -176,10 +189,15 @@ const TOP_DONE_AT_SQL = `(SELECT top_todo.done_at FROM todo top_todo WHERE top_t
 const DONE_LISTED_SQL = ` AND (parent_id IS NULL OR ${TOP_DONE_AT_SQL} IS NOT NULL)`;
 
 const whoCondition = ({ who, userId }: TodosFilter): { sql: string; params: unknown[] } => {
-  if (who === "mine") return { sql: " AND assignee_id = ?", params: [userId ?? ""] };
+  if (who === "mine")
+    return {
+      sql: ` AND COALESCE(assignee_id, ${contactMemberSql("todo")}) = ?`,
+      params: [userId ?? ""],
+    };
   if (who === "unassigned")
     return {
-      sql: " AND assignee_id IS NULL AND (assignee_name IS NULL OR TRIM(assignee_name) = '')",
+      sql: ` AND assignee_id IS NULL AND (assignee_name IS NULL OR TRIM(assignee_name) = '')
+        AND NOT EXISTS (SELECT 1 FROM provider held WHERE held.id = todo.contact_id AND held.deleted_at IS NULL)`,
       params: [],
     };
   return { sql: "", params: [] };
@@ -204,7 +222,7 @@ const filterCondition = (filter: TodosFilter): { sql: string; params: unknown[] 
 export const todosQuery = (groupId: string, filter: TodosFilter = {}): LocalQuery => {
   const who = filterCondition(filter);
   return {
-    sql: `SELECT * FROM todo WHERE group_id = ? AND deleted_at IS NULL
+    sql: `SELECT ${todoRowSql()} FROM todo WHERE group_id = ? AND deleted_at IS NULL
           AND done_at IS ${filter.done ? "NOT NULL" : "NULL"}${who.sql}
           ORDER BY ${filter.done ? "done_at DESC, id" : "due_on IS NULL, due_on, due_time, created_at, id"}
           ${filter.limit ? "LIMIT ?" : ""}`,
@@ -226,7 +244,7 @@ export const doneCountQuery = (
 
 /** One todo, deleted or not (screens decide: a deleted one is a 404). */
 export const todoQuery = (id: string): LocalQuery => ({
-  sql: "SELECT * FROM todo WHERE id = ?",
+  sql: `SELECT ${todoRowSql()} FROM todo WHERE id = ?`,
   params: [id],
 });
 
@@ -237,7 +255,7 @@ export const todoQuery = (id: string): LocalQuery => ({
  * builds them on the device), never one per row.
  */
 export const todoTreesQuery = (groupId: string): LocalQuery => ({
-  sql: `SELECT * FROM todo WHERE group_id = ? AND deleted_at IS NULL
+  sql: `SELECT ${todoRowSql()} FROM todo WHERE group_id = ? AND deleted_at IS NULL
         AND (done_at IS NULL OR (parent_id IS NOT NULL AND ${TOP_DONE_AT_SQL} IS NULL))
         ORDER BY ${SIBLING_ORDER_SQL}`,
   params: [groupId],
@@ -268,7 +286,7 @@ const liveTodo = async (db: SyncDb, id: string) => {
 
 /** The live todo as it is inside a local write: what decides there can't change before the write lands. */
 export const liveTodoIn = async (tx: Tx, id: string) => {
-  const [row] = await tx.all<TodoRow>(sql`SELECT * FROM todo WHERE id = ${id}`);
+  const [row] = await tx.all<TodoRow>(sql`SELECT ${sql.raw(todoRowSql())} FROM todo WHERE id = ${id}`);
   const todo = row ? toTodo(row) : null;
   return todo && !todo.deletedAt ? todo : null;
 };
@@ -300,6 +318,13 @@ const assigneeRefusal = async (db: SyncDb, groupId: string, assigneeId: string |
   return rows.length
     ? null
     : refuse("The assignee must be a member of this care group", [{ ...ASSIGNEE_NOT_MEMBER_ISSUE }]);
+};
+
+/** A saved person given as the assignee must be a live person of the group (see `todoService`'s `checkContact`). */
+const contactRefusal = async (db: SyncDb, groupId: string, contactId: string | null) => {
+  return !contactId || (await isLivePerson(db.drizzle, groupId, contactId))
+    ? null
+    : refuse(BAD_TODO_LINK_ISSUES.contactId.message, [{ ...BAD_TODO_LINK_ISSUES.contactId }]);
 };
 
 const LINK_TABLES = {
@@ -338,6 +363,7 @@ const contentColumns = (content: Omit<TodoContent, "doneAt" | "doneBy">) => ({
   title: content.title,
   assigneeId: content.assigneeId,
   assigneeName: content.assigneeName,
+  contactId: content.contactId,
   dueOn: content.dueOn,
   dueTime: content.dueTime,
   providerId: content.providerId,
@@ -394,6 +420,10 @@ export type TodoInput = {
   title: string;
   assigneeId?: string | null;
   assigneeName?: string | null;
+  /** A saved person of the group, in place of a member or a name. */
+  contactId?: string | null;
+  /** A new person it's assigned to (`addAndAssign`): their row, written first in the same local write. */
+  newPerson?: typeof providers.$inferInsert;
   dueOn?: string | null;
   dueTime?: string | null;
   providerId?: string | null;
@@ -452,13 +482,20 @@ export const plannedTodo = async (
     entryIds: _entryIds,
     addEntryIds: _addEntryIds,
     removeEntryIds: _removeEntryIds,
+    newPerson,
     ...fields
   } = input;
-  const parsed = todoCreateZSchema.safeParse({ groupId, ...fields });
+  const parsed = todoCreateZSchema.safeParse({
+    groupId,
+    ...fields,
+    ...(newPerson && { contactId: newPerson.id }),
+  });
   if (!parsed.success) return invalid(TODO_INVALID, parsed.error);
   const { groupId: _g, recipientId: _r, id: _id, ...content } = parsed.data;
   const assignee = await assigneeRefusal(db, groupId, content.assigneeId);
   if (assignee) return assignee;
+  const contact = newPerson ? null : await contactRefusal(db, groupId, content.contactId);
+  if (contact) return contact;
   const links = await linkRefusal(db, groupId, content);
   if (links) return links;
   const parent = await parentRefusal(db, groupId, content.parentId);
@@ -593,7 +630,8 @@ export const createTodo = async (db: SyncDb, groupId: string, input: TodoInput):
     ? await planRollup(db, { id: row.id, parentId: row.parentId, doneAt: null, deletedAt: null })
     : null;
   await db.drizzle.transaction(async (tx) => {
-    // The todo first, so the upload queue has it before its links.
+    // A new person before the todo that names them, and it before its links, as the upload queue sends them.
+    if (input.newPerson) await tx.insert(providers).values(input.newPerson);
     await tx.insert(todos).values(row);
     for (const entryId of linked) {
       await tx.insert(timelineEntryTodos).values(entryTodoRow(db, groupId, entryId, row.id));
@@ -602,6 +640,12 @@ export const createTodo = async (db: SyncDb, groupId: string, input: TodoInput):
   });
   return { ok: true, id: row.id };
 };
+
+/** An edit's changes but for whose the todo is. */
+const withoutAssignee = <T extends object>(changes: T) =>
+  Object.fromEntries(
+    Object.entries(changes).filter(([key]) => !(ONE_ASSIGNEE_FIELDS as readonly string[]).includes(key)),
+  ) as Partial<T>;
 
 /**
  * What a writer's edit (`changes`, the fields it gives) makes of `existing`:
@@ -621,7 +665,8 @@ const editedContent = (existing: LocalTodo, changes: Partial<TodoContent>, paren
 /**
  * Edit a todo's title, assignee, due, repeat or provider and medication
  * links (writers). The merged todo must be valid; a changed assignee must be
- * a member and a changed link live. Its notes and events are link rows,
+ * a member or a live person of the group and a changed link live. Setting one
+ * assignee clears any other (`oneAssignee`). Its notes and events are link rows,
  * changed only as the edit sheet changed them (B-990), in the same
  * transaction: each live note or event in `addEntryIds` it doesn't link yet
  * is linked, each it links in `removeEntryIds` unlinked; the rest stay, so
@@ -641,8 +686,14 @@ export const updateTodo = async (
     entryIds: _entryIds,
     addEntryIds = [],
     removeEntryIds = [],
+    newPerson,
+    whileContactId,
     ...patch
-  }: TodoUpdateInput & Pick<TodoInput, "entryId" | "entryIds" | "addEntryIds" | "removeEntryIds">,
+  }: TodoUpdateInput &
+    Pick<TodoInput, "entryId" | "entryIds" | "addEntryIds" | "removeEntryIds" | "newPerson"> & {
+      /** Write the assignee only while this saved person still has it (an Undo): given to someone else since, it stays theirs. */
+      whileContactId?: string;
+    },
 ): Promise<TodoUpdateResult> => {
   const existing = await liveTodo(db, id);
   if (!existing) return todoMissing;
@@ -650,9 +701,11 @@ export const updateTodo = async (
   if (isTodoCompleter(group?.role)) return completionOnly;
   if (!isTodoWriter(group?.role)) return forbidden as Refusal;
 
-  const shape = todoUpdateZSchema.safeParse(patch);
+  const shape = todoUpdateZSchema.safeParse(newPerson ? { ...patch, contactId: newPerson.id } : patch);
   if (!shape.success) return invalid(TODO_INVALID, shape.error);
-  const defined = Object.fromEntries(Object.entries(shape.data).filter(([, v]) => v !== undefined));
+  const defined = oneAssignee(
+    Object.fromEntries(Object.entries(shape.data).filter(([, v]) => v !== undefined)),
+  );
   const parent = existing.parentId ? await liveTodo(db, existing.parentId) : null;
   const planned = editedContent(existing, defined, parent);
   if (!planned.ok) return planned;
@@ -661,6 +714,10 @@ export const updateTodo = async (
   if (content.assigneeId !== existing.assigneeId) {
     const assignee = await assigneeRefusal(db, existing.groupId, content.assigneeId);
     if (assignee) return assignee;
+  }
+  if (content.contactId !== existing.contactId && content.contactId !== newPerson?.id) {
+    const contact = await contactRefusal(db, existing.groupId, content.contactId);
+    if (contact) return contact;
   }
   const links = await linkRefusal(db, existing.groupId, {
     providerId: content.providerId !== existing.providerId ? content.providerId : null,
@@ -685,10 +742,16 @@ export const updateTodo = async (
   return db.drizzle.transaction(async (tx): Promise<TodoUpdateResult> => {
     const current = await liveTodoIn(tx, id);
     if (!current) return todoMissing;
-    const edit = editedContent(current, defined, parent);
+    const reassignedSince = !!whileContactId && current.contactId !== whileContactId;
+    const changes = reassignedSince ? withoutAssignee(defined) : defined;
+    if (reassignedSince && !Object.keys(changes).length && !entryLinks) return { ok: true, id };
+    const edit = editedContent(current, changes, parent);
     if (!edit.ok) return edit;
     const reassigned =
-      edit.content.assigneeId !== current.assigneeId || edit.content.assigneeName !== current.assigneeName;
+      edit.content.assigneeId !== current.assigneeId ||
+      edit.content.assigneeName !== current.assigneeName ||
+      edit.content.contactId !== current.contactId;
+    if (newPerson) await tx.insert(providers).values(newPerson);
     // A new rule or due day moves the anchor; no rule clears all three (as todoService).
     await updateTodoRow(
       tx,
@@ -1009,7 +1072,7 @@ const openDescendantsIn = async (tx: Tx, todoId: string) =>
               SELECT t.id, below.depth + 1 FROM todo t JOIN below ON t.parent_id = below.id
                 WHERE t.deleted_at IS NULL AND below.depth < ?
             )
-            SELECT todo.* FROM todo JOIN below ON below.id = todo.id
+            SELECT ${todoRowSql()} FROM todo JOIN below ON below.id = todo.id
             WHERE todo.done_at IS NULL ORDER BY below.depth DESC, todo.id`,
       params: [todoId, MAX_TODO_DEPTH],
     })
@@ -1077,7 +1140,7 @@ const laterInChain = async (tx: Tx, todo: LocalTodo) => {
   if (!todo.repeatId || !todo.doneAt) return null;
   const chain = `group_id = ? AND repeat_id = ? AND id != ? AND deleted_at IS NULL`;
   const [made] = await readIn<TodoRow>(tx, {
-    sql: `SELECT * FROM todo WHERE ${chain}
+    sql: `SELECT ${todoRowSql()} FROM todo WHERE ${chain}
             AND julianday(created_at) >= julianday(?) AND julianday(created_at) > julianday(?)
           ORDER BY julianday(created_at), id LIMIT 1`,
     params: [todo.groupId, todo.repeatId, todo.id, todo.doneAt, todo.createdAt],
@@ -1086,7 +1149,7 @@ const laterInChain = async (tx: Tx, todo: LocalTodo) => {
     made || !todo.dueOn
       ? []
       : await readIn<TodoRow>(tx, {
-          sql: `SELECT * FROM todo WHERE ${chain} AND due_on > ? AND julianday(created_at) > julianday(?)
+          sql: `SELECT ${todoRowSql()} FROM todo WHERE ${chain} AND due_on > ? AND julianday(created_at) > julianday(?)
                 ORDER BY due_on, id LIMIT 1`,
           params: [todo.groupId, todo.repeatId, todo.id, todo.dueOn, todo.createdAt],
         });
@@ -1411,7 +1474,7 @@ import { useRememberedQuery } from "../sync/useRememberedQuery";
  * todos are never due. Sort with `todoOrder`, which knows the zone.
  */
 export const dueTodosQuery = (groupId: string, from: string | null, to: string | null): LocalQuery => ({
-  sql: `SELECT * FROM todo WHERE group_id = ? AND deleted_at IS NULL AND done_at IS NULL
+  sql: `SELECT ${todoRowSql()} FROM todo WHERE group_id = ? AND deleted_at IS NULL AND done_at IS NULL
           AND due_on IS NOT NULL${from ? " AND due_on >= ?" : ""}${to ? " AND due_on <= ?" : ""}
         ORDER BY due_on, due_time IS NOT NULL, due_time, created_at, id`,
   params: [groupId, ...(from ? [from] : []), ...(to ? [to] : [])],
@@ -1453,8 +1516,9 @@ export function useDueTodos(
 // Links (the pickers, the todo page's link rows, LinkedTodos)
 // ---------------------------------------------------------------------------
 
-/** What a todo can link to: one of each. */
-export type TodoLink = { providerId: string } | { medicationId: string } | { eventId: string };
+/** What a todo can link to: one of each. `also`: a member's other contacts, whose todos a list shows with the first's. */
+export type TodoLink =
+  { providerId: string; also?: readonly string[] } | { medicationId: string } | { eventId: string };
 
 const LINK_COLUMNS = {
   providerId: "provider_id",
@@ -1487,7 +1551,8 @@ export const linkedTodosQuery = (
   const linked =
     field === "eventId"
       ? "id IN (SELECT todo_id FROM timeline_entry_todo WHERE entry_id = ? AND group_id = todo.group_id)"
-      : `${LINK_COLUMNS[field]} = ?`;
+      : `${LINK_COLUMNS[field]} IN (SELECT value FROM json_each(?))`;
+  const ids = "providerId" in link && link.also ? [id, ...link.also] : [id];
   return {
     sql: `WITH RECURSIVE listed(id, depth) AS (
             SELECT id, 0 FROM todo WHERE group_id = ? AND ${linked}
@@ -1496,12 +1561,27 @@ export const linkedTodosQuery = (
             SELECT t.id, listed.depth + 1 FROM todo t JOIN listed ON t.parent_id = listed.id
               WHERE t.deleted_at IS NULL AND listed.depth < ?
           )
-          SELECT todo.*, todo.id IN (SELECT id FROM listed WHERE depth = 0) AS linked FROM todo
+          SELECT ${todoRowSql()}, todo.id IN (SELECT id FROM listed WHERE depth = 0) AS linked FROM todo
           WHERE todo.id IN (SELECT id FROM listed)
           ORDER BY todo.created_at, todo.id`,
-    params: [groupId, id, MAX_TODO_DEPTH],
+    params: [groupId, field === "eventId" ? id : JSON.stringify(ids), MAX_TODO_DEPTH],
   };
 };
+
+/** Whose todos: a saved person's, or a member's (`userId`), by their account and by the contacts linked to them. */
+export type TodoHolder = { contactIds: readonly string[]; userId?: string };
+
+/**
+ * Someone's open todos: only the ones they have themselves, a step
+ * too, never the steps under one of theirs. Sort with `todoTrees`.
+ */
+export const assignedTodosQuery = (groupId: string, { contactIds, userId }: TodoHolder): LocalQuery => ({
+  sql: `SELECT ${todoRowSql()}, 1 AS linked FROM todo
+        WHERE group_id = ? AND (assignee_id = ? OR contact_id IN (SELECT value FROM json_each(?)))
+          AND deleted_at IS NULL AND done_at IS NULL
+        ORDER BY created_at, id`,
+  params: [groupId, userId ?? "", JSON.stringify(contactIds)],
+});
 
 /**
  * The events the todo form's appointment picker reads: the group's live
@@ -1563,7 +1643,7 @@ import { toLocalTimestamp } from "../timeline/timeline.sync";
 
 /** A todo's live subtasks, done ones too, in `siblingOrder` (`SIBLING_ORDER_SQL`). */
 export const subtasksQuery = (todoId: string): LocalQuery => ({
-  sql: `SELECT * FROM todo WHERE parent_id = ? AND deleted_at IS NULL ORDER BY ${SIBLING_ORDER_SQL}`,
+  sql: `SELECT ${todoRowSql()} FROM todo WHERE parent_id = ? AND deleted_at IS NULL ORDER BY ${SIBLING_ORDER_SQL}`,
   params: [todoId],
 });
 
@@ -1595,8 +1675,8 @@ export type SubtaskProgressRow = Filled<DeviceRow<typeof todos, "parent_id">, "p
  * A group's subtask progress, every parent in one query (one live query per
  * list, never one per row): live children only, as `subtaskProgress` counts,
  * with the parent's title for a listed subtask's "Part of <parent>", and the
- * assignees of its open live descendants at every level (each once, an
- * unassigned one as null, which `json_group_array` keeps), for whether this
+ * members who have its open live descendants at every level (each once, one
+ * no member has as null, which `json_group_array` keeps), for whether this
  * member may tick it (`waitsOnSubtasks`).
  */
 export const subtaskProgressQuery = (groupId: string): LocalQuery => ({
@@ -1608,8 +1688,9 @@ export const subtaskProgressQuery = (groupId: string): LocalQuery => ({
             WHERE t.deleted_at IS NULL AND below.depth < ?
         )
         , open_below(top, a) AS (
-          SELECT DISTINCT b.top, t.assignee_id FROM below b JOIN todo t ON t.id = b.id
-            WHERE t.done_at IS NULL ORDER BY b.top, t.assignee_id
+          SELECT DISTINCT b.top, COALESCE(t.assignee_id, ${contactMemberSql("t")}) AS holder
+            FROM below b JOIN todo t ON t.id = b.id
+            WHERE t.done_at IS NULL ORDER BY b.top, holder
         )
         , assignees(top, list) AS (SELECT top, json_group_array(a) FROM open_below GROUP BY top)
         SELECT c.parent_id, p.title AS title, COUNT(c.done_at) AS done, COUNT(*) AS total,
@@ -1652,7 +1733,7 @@ export const todoDescendantsQuery = (groupId: string, todoId: string): LocalQuer
           SELECT t.id, below.depth + 1 FROM todo t JOIN below ON t.parent_id = below.id
             WHERE t.group_id = ? AND t.deleted_at IS NULL AND below.depth < ?
         )
-        SELECT todo.* FROM todo JOIN below ON below.id = todo.id ORDER BY todo.created_at, todo.id`,
+        SELECT ${todoRowSql()} FROM todo JOIN below ON below.id = todo.id ORDER BY todo.created_at, todo.id`,
   params: [todoId, groupId, groupId, MAX_TODO_DEPTH],
 });
 
@@ -1683,7 +1764,7 @@ export const moveTodo = async (
     if (!todo.parentId) return { ok: true as const, id };
     const siblings = toTodos(
       await tx.all<TodoRow>(
-        sql`SELECT * FROM todo WHERE parent_id = ${todo.parentId} AND deleted_at IS NULL`,
+        sql`SELECT ${sql.raw(todoRowSql())} FROM todo WHERE parent_id = ${todo.parentId} AND deleted_at IS NULL`,
       ),
     );
     for (const write of movedPositions(siblings, id, direction, past)) {

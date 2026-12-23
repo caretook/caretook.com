@@ -117,7 +117,7 @@ describe("providerSearchDocument", () => {
         groupId: "g1",
         name: "Dr. Anita Patel",
         specialty: "Cardiology",
-        practiceName: "Valley Heart Clinic",
+        placeNames: "Valley Heart Clinic",
         documentText: "Prefers morning calls.",
       }),
     ).toEqual({
@@ -135,7 +135,7 @@ describe("providerSearchDocument", () => {
         id: "p1",
         groupId: "g1",
         name: "Dr. Anita Patel",
-        practiceName: "Valley Heart Clinic",
+        placeNames: "Valley Heart Clinic",
         phones: ["(555) 010-0134", "5550100199", null, " "],
         documentText: "Prefers morning calls.",
       })?.body,

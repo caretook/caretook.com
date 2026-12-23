@@ -9,9 +9,9 @@ import { redirect, useLocation } from "react-router";
 import { startAtFrom } from "~/lib/timeline/urls";
 import { timelineForms } from "@caretook/data/i18n";
 import { useText } from "~/lib/i18n/useText";
-import { useWords } from "~/lib/i18n/useWords";
+import { activeWords, useWords } from "~/lib/i18n/useWords";
 import { textOf } from "~/lib/i18n/text";
-import { MarkDoseDialog, PassCard, PassUndoStatus } from "~/components/medications";
+import { MarkDoseDialog, offerUndoToast, PassCard, PassUndoStatus } from "~/components/medications";
 import { EmptyState, Sheet } from "~/components/ui";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { useCachedSettings } from "~/lib/app-shell/me";
@@ -20,6 +20,7 @@ import { doseDraftFrom } from "~/lib/assistant/quickEntryDraft";
 import { sessionContext } from "~/lib/auth/session";
 import { loadDueDoses, toDueDoses, useDueDoses } from "~/lib/medications/dueDoses.sync";
 import { offerAddedNotice } from "~/lib/medications/addedNotice";
+import { doseUndoLabel } from "~/lib/medications/passUndo";
 import {
   logDose,
   logDoseOfNewMedication,
@@ -96,7 +97,9 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
  * new medication is written with its dose in one transaction, and offers
  * the "Added … · Add details" notice for when the sheet has closed. The form's
  * tags go on the dose, or on each dose of a round (`saveHeldTags`), and the files
- * picked with one dose on it (`attachEntryFile`), as a symptom's do.
+ * picked with one dose on it (`attachEntryFile`), as a symptom's do. A dose or a
+ * round offers Undo as the Schedule tab's one tap does (`offerUndoToast`),
+ * wherever the sheet was opened; a new medication's dose has its notice instead.
  */
 export async function clientAction({ request, context }: Route.ClientActionArgs): Promise<ActionResult> {
   const group = getGroup(context);
@@ -104,7 +107,8 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
   const form = await request.formData();
   const files = takeFiles(formString(form, "pickedFiles"));
   // An as-needed Med time: one dose of each of its current medications, as one round.
-  if (asNeededPassOf(formString(form, "medicationId"))) {
+  const asked = asNeededPassOf(formString(form, "medicationId"));
+  if (asked) {
     const rows = await loadDueDoses(db, group.id);
     const rounds = asNeededRounds(toDueDoses(rows, new Date()), toPasses(rows.passes));
     const doses = asNeededDosesFromForm(form, rounds) ?? [];
@@ -112,14 +116,21 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
     const result = await logDoses(db, group.id, doses);
     if (!result.ok) return result;
     await saveHeldTags(db, group.id, "entry", result.ids, form);
+    const name = rounds.find((r) => r.passId === asked)!.name;
+    offerUndoToast(group.id, doseUndoLabel(name, doseFromForm(form).status, activeWords()), result.ids);
     return { ok: true };
   }
   const quickAdd = quickAddFromForm(form);
   if (!quickAdd) {
-    const result = await logDose(db, group.id, doseFromForm(form));
+    const dose = doseFromForm(form);
+    const result = await logDose(db, group.id, dose);
     if (!result.ok) return result;
     await saveHeldTags(db, group.id, "entry", [result.id], form);
     for (const file of files) await attachEntryFile(db, group.id, result.id, file);
+    const choices = toDoseChoices(await readRows<DoseChoiceRow>(db, doseChoicesQuery(group.id)));
+    // Not on the list any more: stopped or deleted while the sheet was open.
+    const name = choices.find((c) => c.id === dose.medicationId)?.name;
+    if (name) offerUndoToast(group.id, doseUndoLabel(name, dose.status, activeWords()), [result.id]);
     return { ok: true };
   }
   const result = await logDoseOfNewMedication(db, group.id, quickAdd);

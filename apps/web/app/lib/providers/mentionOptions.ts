@@ -5,6 +5,7 @@ import type { OtherGroupProviders } from "./fromGroups";
 import { ENGLISH, providerParts, type Words } from "@caretook/data/i18n";
 import { fromGroupSections } from "./fromGroups";
 import { compareProviders, fold, matchesQuery, queryTokens } from "./providerDirectory";
+import { placeNameMap, placeNames } from "./providerPlaces";
 import { providerDescription } from "./providerText";
 
 // The `@` popup's choices in a live document, pure: what's offered for the
@@ -19,7 +20,7 @@ export type MentionProvider = {
   type: ProviderType;
   name: string;
   specialty: string | null;
-  practiceId: string | null;
+  placeIds: readonly string[];
   status: ProviderStatus;
   isPrimary: boolean;
   deletedAt: string | null;
@@ -32,7 +33,7 @@ export const MENTION_LIMIT = 20;
 
 /**
  * The popup's choices for `query`: the group's providers that aren't
- * deleted, matching every typed word in the name, specialty or practice
+ * deleted, matching every typed word in the name, specialty or a place's
  * name (case and accents ignored), in display order (primary, current, then
  * past), up to `limit`. Each says what it is: "Cardiology", "Pharmacy · Past".
  */
@@ -42,17 +43,17 @@ export const mentionOptions = (
   limit = MENTION_LIMIT,
   words: Words = ENGLISH,
 ): MentionOption[] => {
-  const names = new Map(providers.map((p) => [p.id, p.name]));
+  const names = placeNameMap(providers);
   const tokens = queryTokens(query);
   return providers
     .filter((p) => !p.deletedAt)
-    .filter((p) => matchesQuery(p, tokens, p.practiceId ? names.get(p.practiceId) : null))
+    .filter((p) => matchesQuery(p, tokens, placeNames(p, names)))
     .sort(compareProviders)
     .slice(0, limit)
     .map((p) => ({
       id: p.id,
       label: p.name,
-      description: providerDescription(p, p.practiceId ? names.get(p.practiceId) : null, words),
+      description: providerDescription(p, placeNames(p, names), words),
     }));
 };
 
@@ -78,7 +79,7 @@ export const memberMentionOptions = (
     .slice(0, limit);
 };
 
-/** The popup's last row for writers: add the typed name as a new provider (a clinician). */
+/** The popup's last row for writers: add the typed name as a new contact (a clinician). */
 export type MentionAdd = { kind: "add"; name: string; label: string };
 
 /**

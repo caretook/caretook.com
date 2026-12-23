@@ -622,7 +622,7 @@ describe("provider events open a prefilled draft (quick-entry slice 3)", () => {
   const undoButton = () =>
     document.querySelector<HTMLButtonElement>("[data-quick-entry] [data-pass-undo-button]");
 
-  test('"Dr. Elena Alvarez on the 25th": the card says it opens to finish; Save (or Edit) opens the new-event page filled in, writing nothing; "bp 130/85, Dr. Lee friday 2pm": saves the BP with Undo on the box\'s line, then opens the draft; Undo removes the BP; a second provider event in the line is written directly, with its provider; only the first opens', async () => {
+  test('"Dr. Elena Alvarez on the 25th": the card says it opens to finish; Save (or Edit) opens the new-event page filled in, writing nothing; "bp 130/85, Dr. Lee friday 2pm": saves the BP with Undo on the box\'s line, then opens the draft; Undo removes the BP; a second contact event in the line is written directly, with its contact; only the first opens', async () => {
     const device = await openWithPage();
     await type("Dr. Elena Alvarez on the 25th", ["event"]);
     await waitUntil(

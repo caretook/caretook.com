@@ -41,6 +41,8 @@ export type SeedTodo = {
   assignee?: Person;
   /** A typed-in assignee outside the group. */
   assigneeName?: string;
+  /** Key of the group's seeded person it's assigned to (`seeds/providers.ts`). */
+  contact?: string;
   author: "member@example.com" | "caretaker@example.com";
   /** Done this many days ago, by `doneBy`. */
   doneDaysAgo?: number;
@@ -84,6 +86,7 @@ export const DEV_FAMILY_TODOS: SeedTodo[] = [
     assigneeName: "Aunt May",
     author: "member@example.com",
   },
+  { title: "Take the trash out", dueIn: 1, contact: "bob", author: "member@example.com" },
   {
     title: "Ask about the new tremor",
     dueIn: 6,
@@ -273,6 +276,8 @@ export const DEV_FAMILY_TODOS: SeedTodo[] = [
     parent: "Sort out the ride",
   },
   { title: "Lay out her slip-on shoes", dueIn: 2, author: "caretaker@example.com", parent: PATEL_VISIT },
+  // Given to a saved contact who has joined since: it's the member's.
+  { title: "Drop off the spare house key", contact: "leo", author: "member@example.com" },
 ];
 
 export const SECOND_GROUP_TODOS: SeedTodo[] = [
@@ -347,6 +352,7 @@ export const seedRows = (now: number) => {
         title: todo.title,
         assignee: todo.assignee ?? null,
         assigneeName: todo.assigneeName ?? null,
+        contactId: todo.contact ? providerIdIn(groupId, todo.contact) : null,
         dueOn,
         dueTime: todo.dueTime ?? null,
         doneAt: todo.doneDaysAgo === undefined ? null : new Date(now - todo.doneDaysAgo * DAY).toISOString(),

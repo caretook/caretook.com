@@ -10,8 +10,8 @@ import { parseYaml } from "./syncConfig";
 // PowerSync evaluates it for each member: its `writer_groups` query from
 // the real sync-config.yaml, run on the test database with the member as
 // `auth.user_id()`. Owners, admins and caretakers get the group; viewers and
-// both easy roles never do. Fictional data. The home's street address is in no
-// other stream.
+// both easy roles never do. Fictional data. The home's street address is not
+// here: it is in the stream every member has.
 
 type Stream = { with: Record<string, string>; queries?: string[]; query?: string };
 
@@ -50,12 +50,22 @@ describe("the care_group_writers stream", () => {
       expect({ role, groups: await writerGroupsOf(others[role].user.id) }).toEqual({ role, groups: [] });
   });
 
-  it("alone carries the home's street address, for the writers' groups", () => {
-    const reading = Object.entries(streams()).flatMap(([stream, { queries, query }]) =>
-      [...(queries ?? []), ...(query ? [query] : [])]
-        .filter((q) => /\bcare_recipient_home_address\b/.test(q))
-        .map((q) => ({ stream, where: q.replace(/\s+/g, " ").split(" WHERE ")[1] })),
+  it("alone carries the details; the home's street address goes to every member's groups instead", () => {
+    const reading = (table: string) =>
+      Object.entries(streams()).flatMap(([stream, { queries, query }]) =>
+        [...(queries ?? []), ...(query ? [query] : [])]
+          .filter((q) => new RegExp(`\\b${table}\\b`).test(q))
+          .map((q) => ({ stream, where: q.replace(/\s+/g, " ").split(" WHERE ")[1] })),
+      );
+    expect(reading("care_recipient_details")).toEqual([
+      { stream: "care_group_writers", where: "group_id IN writer_groups" },
+    ]);
+    expect(reading("care_recipient_home_address")).toEqual([
+      { stream: "care_groups", where: "group_id IN my_groups" },
+    ]);
+    // Every membership, whatever its role.
+    expect(streams().care_groups!.with.my_groups!.replace(/\s+/g, " ").trim()).toBe(
+      "SELECT group_id FROM care_group_member WHERE user_id = auth.user_id()",
     );
-    expect(reading).toEqual([{ stream: "care_group_writers", where: "group_id IN writer_groups" }]);
   });
 });

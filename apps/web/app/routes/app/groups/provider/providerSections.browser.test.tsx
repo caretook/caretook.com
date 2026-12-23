@@ -2,7 +2,15 @@ import { waitUntil, found } from "../../../../../test/found";
 import { describe, expect, test } from "vitest";
 import { bandNames, bandsAlternate } from "../../../../../test/bands";
 import { renderWithDevice } from "../../../../../test/device";
-import { fx, at, condition, conditionManager, entryTodo, todo } from "../../../../../test/fixtures";
+import {
+  fx,
+  at,
+  condition,
+  conditionManager,
+  entryTodo,
+  providerPlace,
+  todo,
+} from "../../../../../test/fixtures";
 import {
   CORNERSTONE,
   directory,
@@ -11,10 +19,12 @@ import {
   ALVAREZ,
   GROUP,
   MARIA,
+  MERCY,
   PATEL,
   entryUrl,
 } from "../providers/providerWorld";
 import { userEvent, page } from "vitest/browser";
+import { addDays } from "@caretook/data/domain";
 import { conditionStatus } from "@caretook/data/labels/conditions";
 import { getByCss } from "../../../../../test/locators";
 import * as profile from "../profile/route";
@@ -46,7 +56,8 @@ describe("provider bands", () => {
       await waitUntil(() => onPage() && bandNames().includes("Medications"), "the page");
       expect(bandNames()).toEqual([
         "(header)",
-        "Contact",
+        "Details",
+        "People here",
         "Visits",
         "Notes",
         "Todos",
@@ -62,59 +73,155 @@ describe("provider bands", () => {
       async (theme) => {
         await open("viewer", theme);
         await waitUntil(() => onPage() && bandNames().includes("Medications"), "the page");
-        expect(bandNames()).toEqual(["(header)", "Contact", "Notes", "Linked entries", "Medications"]);
+        expect(bandNames()).toEqual(["(header)", "Details", "Notes", "Linked entries", "Medications"]);
         expect(bandsAlternate()).toBe(true);
       },
     );
   });
 });
 
-describe("a practice's providers", () => {
+describe("the people at a place", () => {
   const LARKSPUR = fx.provider({
     type: "practice",
     name: "Larkspur Clinic",
     phones: [{ label: "Front desk", number: "(555) 010-9100" }],
   });
-  // By name alone the past one would come first.
-  const PAST = fx.provider({ name: "Dr. Ada Birch", practiceId: LARKSPUR.id, status: "past" });
-  const CURRENT = fx.provider({ name: "Dr. Noor Vance", practiceId: LARKSPUR.id });
+  // By name alone the past one would come first, and by Primary the last one.
+  const PAST = fx.provider({ name: "Dr. Ada Birch", placeIds: [LARKSPUR.id], status: "past" });
+  const CURRENT = fx.provider({ name: "Dr. Noor Vance", placeIds: [LARKSPUR.id] });
+  const PRIMARY = fx.provider({ name: "Dr. Una Wells", placeIds: [LARKSPUR.id], isPrimary: 1 });
 
+  const REGION = () => document.querySelector<HTMLElement>("main [data-people-here]");
   const listed = () =>
-    [
-      ...document.querySelectorAll<HTMLAnchorElement>(
-        "main [data-provider-colleagues] a[data-provider-name]",
-      ),
-    ].map((a) => [a.textContent.trim(), a.getAttribute("href")]);
-  const open = (id: string) =>
+    [...(REGION()?.querySelectorAll<HTMLAnchorElement>("a[data-provider-name]") ?? [])].map((a) => [
+      a.textContent.trim(),
+      a.getAttribute("href"),
+    ]);
+  const names = () => listed().map(([name]) => name);
+  const open = (id: string, role: "caretaker" | "viewer" = "caretaker") =>
     renderWithDevice({
       route: PROVIDER_ROUTES,
       url: providerUrl(id),
-      fixtures: [LARKSPUR, PAST, CURRENT, MARIA],
+      fixtures: [LARKSPUR, PAST, CURRENT, PRIMARY, MARIA, MERCY, providerPlace(MARIA.id, MERCY.id)],
+      role,
     });
+  const placesOf = async (device: Awaited<ReturnType<typeof open>>, id: string) =>
+    (
+      await device.query<{ place_id: string }>("SELECT place_id FROM provider_place WHERE provider_id = ?", [
+        id,
+      ])
+    )
+      .map((r) => r.place_id)
+      .sort();
+  const undo = () => userEvent.click(page.getByRole("button", { name: "Undo" }));
+  const search = async (text: string) => {
+    await userEvent.click(await found(() => REGION()?.querySelector<HTMLElement>("[data-add-person-here]")));
+    await userEvent.fill(await found(() => REGION()?.querySelector<HTMLInputElement>("input")), text);
+  };
 
-  test("lists who names it, right after Contact, current then past, each linking to its page; one added on another device appears", async () => {
+  test("lists who works there, right after Details, A to Z with past ones last, each linking to its page; one added on another device appears", async () => {
     const device = await open(LARKSPUR.id);
-    await waitUntil(() => listed().length === 2, "the practice's providers");
+    await waitUntil(() => listed().length === 3, "the people here");
     expect(listed()).toEqual([
       ["Dr. Noor Vance", providerUrl(CURRENT.id)],
+      ["Dr. Una Wells", providerUrl(PRIMARY.id)],
       ["Dr. Ada Birch", providerUrl(PAST.id)],
     ]);
-    expect(bandNames().slice(0, 3)).toEqual(["(header)", "Contact", "Providers"]);
+    expect(bandNames().slice(0, 3)).toEqual(["(header)", "Details", "People here"]);
     expect(bandsAlternate()).toBe(true);
 
-    const added = fx.provider({ name: "Dr. Iris Moss", practiceId: LARKSPUR.id });
-    await device.sync(added);
+    await device.sync(fx.provider({ name: "Dr. Iris Moss", placeIds: [LARKSPUR.id] }));
     await device.settle();
-    await expect
-      .poll(() => listed().map(([name]) => name))
-      .toEqual(["Dr. Iris Moss", "Dr. Noor Vance", "Dr. Ada Birch"]);
+    await expect.poll(names).toEqual(["Dr. Iris Moss", "Dr. Noor Vance", "Dr. Una Wells", "Dr. Ada Birch"]);
   });
 
-  test("a provider nobody names has no section", async () => {
-    const device = await open(MARIA.id);
+  test("Add puts someone saved here too, keeping where else they work; Undo takes only this place back", async () => {
+    const device = await open(LARKSPUR.id);
+    await waitUntil(() => listed().length === 3, "the people here");
+    await search("maria");
+    await userEvent.click(page.getByRole("option", { name: /Maria Reyes/ }));
+    await expect.poll(names).toContain("Maria Reyes");
+    expect(await placesOf(device, MARIA.id)).toEqual([LARKSPUR.id, MERCY.id].sort());
+    await undo();
+    await expect.poll(names).not.toContain("Maria Reyes");
+    expect(await placesOf(device, MARIA.id)).toEqual([MERCY.id]);
+  });
+
+  test("a typed name is saved as a new person here, in one go; Undo deletes them", async () => {
+    const device = await open(LARKSPUR.id);
+    await waitUntil(() => listed().length === 3, "the people here");
+    await search("Rosa Lind");
+    await userEvent.click(page.getByRole("option", { name: /Rosa Lind/ }));
+    await expect.poll(names).toContain("Rosa Lind");
+    const saved = () =>
+      device.query<{ id: string; type: string }>(
+        "SELECT id, type FROM provider WHERE name = 'Rosa Lind' AND deleted_at IS NULL",
+      );
+    const [rosa] = await saved();
+    expect(rosa?.type).toBe("person");
+    expect(await placesOf(device, rosa?.id ?? "")).toEqual([LARKSPUR.id]);
+    await undo();
+    await expect.poll(names).not.toContain("Rosa Lind");
+    await expect.poll(saved).toEqual([]);
+  });
+
+  test("an empty place shows a writer only Add, and a viewer nothing; a person has no such section", async () => {
+    const EMPTY = fx.provider({ type: "place", name: "Senior center" });
+    const at = async (id: string, role: "caretaker" | "viewer") => {
+      const device = await renderWithDevice({
+        route: PROVIDER_ROUTES,
+        url: providerUrl(id),
+        fixtures: [EMPTY, MARIA],
+        role,
+      });
+      await waitUntil(() => !!document.querySelector("main [data-linked-entries]"), "the page");
+      await device.settle();
+      const region = REGION();
+      const shown = region && [!!region.querySelector("[data-add-person-here]"), listed().length];
+      await device.screen.unmount();
+      return shown;
+    };
+    expect(await at(EMPTY.id, "caretaker")).toEqual([true, 0]);
+    expect(await at(EMPTY.id, "viewer")).toBeNull();
+    expect(await at(MARIA.id, "caretaker")).toBeNull();
+  });
+});
+
+describe("what someone is assigned", () => {
+  // The test clock's day.
+  const today = "2027-06-09";
+  const LATER = todo({ title: "Water the plants", contactId: MARIA.id, dueOn: addDays(today, 3) });
+  const SOON = todo({ title: "Pick up the prescription", contactId: MARIA.id, dueOn: today });
+  const DONE = todo({ title: "Sort the mail", contactId: MARIA.id, doneAt: at() });
+  const ABOUT = todo({ title: "Call about her hours", providerId: MARIA.id });
+  const OTHERS = todo({ title: "Book the ride", contactId: PATEL.id });
+  const REGION = () => document.querySelector<HTMLElement>("main [data-assigned-todos]");
+  const open = async (id: string) => {
+    const device = await renderWithDevice({
+      route: PROVIDER_ROUTES,
+      url: providerUrl(id),
+      fixtures: [MARIA, PATEL, ALVAREZ, CORNERSTONE, LATER, SOON, DONE, ABOUT, OTHERS],
+    });
     await waitUntil(() => !!document.querySelector("main [data-linked-entries]"), "the page");
     await device.settle();
-    expect(document.querySelector("main [data-provider-colleagues]")).toBeNull();
+    return device;
+  };
+
+  test("lists only their own open todos, soonest first, by their first name; none, or a place, has no section", async () => {
+    let device = await open(MARIA.id);
+    const region = await found(REGION);
+    expect(region.querySelector("h2")?.textContent).toBe("Assigned to Maria");
+    const text = region.textContent;
+    expect(text.indexOf("Pick up the prescription")).toBeGreaterThan(-1);
+    expect(text.indexOf("Water the plants")).toBeGreaterThan(text.indexOf("Pick up the prescription"));
+    for (const other of ["Sort the mail", "Call about her hours", "Book the ride"])
+      expect(text).not.toContain(other);
+    await device.screen.unmount();
+    for (const id of [ALVAREZ.id, CORNERSTONE.id]) {
+      device = await open(id);
+      expect(REGION()).toBeNull();
+      await device.screen.unmount();
+    }
   });
 });
 
@@ -251,7 +358,7 @@ describe("provider linked entries", () => {
   const linkNamed = (name: string) =>
     [...document.querySelectorAll<HTMLAnchorElement>("main a")].find((a) => a.textContent?.trim() === name) ??
     null;
-  const backLink = () => linkNamed("Provider");
+  const backLink = () => linkNamed("Contact");
   const timeOf = (li: Element | undefined) => li?.querySelector<HTMLTimeElement>("time");
 
   describe("linked entries as timeline rows", () => {
@@ -304,7 +411,7 @@ describe("provider linked entries", () => {
       await expect.poll(() => device.location()).toBe(entryUrl(EVENT.id));
       await found(backLink);
       expect((await removeEntry(device.db, EVENT.id)).ok).toBe(true);
-      const notice = await found(() => linkNamed("Back to the provider"));
+      const notice = await found(() => linkNamed("Back to the contact"));
       expect(notice.getAttribute("href")).toBe(providerUrl(LARK.id));
     });
 

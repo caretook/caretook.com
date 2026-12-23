@@ -63,15 +63,15 @@ export const groupSettings = defineNamespace("groupSettings", {
       about:
         "The starting choice for who can see a file when it's added. Whoever adds it can pick another level, and it can be changed on the file later.",
       documents: "New profile documents",
-      entries: "New files on timeline entries, providers, medications, care periods and todos",
+      entries: "New files on timeline entries, contacts, medications, care periods and todos",
     },
     outside: {
       title: "What members may send outside Caretook",
       explained:
-        "Members can choose to include titles, places and providers in their own reminder emails, calendar feeds and Google Calendar. Turn this off to keep what leaves Caretook generic for everyone.",
+        "Members can choose to include titles, places and contacts' names in their own reminder emails, calendar feeds and Google Calendar. Turn this off to keep what leaves Caretook generic for everyone.",
       // Where this server has no Google set up.
       explainedGoogleSoon:
-        "Members can choose to include titles, places and providers in their own reminder emails, calendar feeds and Google Calendar (coming soon). Turn this off to keep what leaves Caretook generic for everyone.",
+        "Members can choose to include titles, places and contacts' names in their own reminder emails, calendar feeds and Google Calendar (coming soon). Turn this off to keep what leaves Caretook generic for everyone.",
       label: "Let members include details",
       on: "Members may include details.",
       off: "Details stay private for everyone.",
@@ -79,7 +79,7 @@ export const groupSettings = defineNamespace("groupSettings", {
     delete: {
       title: "Delete care group",
       explained:
-        "Deleting the care group removes everything in it for every member: the timeline, medications, providers, todos and settings. Members' assistants stop, and Caretook's calendars, anything typed into them included, are removed from the Google accounts still connected. This can't be undone.",
+        "Deleting the care group removes everything in it for every member: the timeline, medications, contacts, todos and settings. Members' assistants stop, and Caretook's calendars, anything typed into them included, are removed from the Google accounts still connected. This can't be undone.",
       deleting: "Deleting…",
       confirmTitle: "Delete {{name}}?",
       typeName: "Type {{name}} to confirm",

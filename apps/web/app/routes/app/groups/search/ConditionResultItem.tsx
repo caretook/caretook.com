@@ -38,7 +38,7 @@ export function ConditionResultItem({
     >
       <span
         aria-hidden="true"
-        className={`grid size-8 shrink-0 place-items-center rounded-full ${resolved ? "bg-base-200 text-faint" : "bg-info/15 text-info"}`}
+        className={`grid size-8 shrink-0 place-items-center rounded-full ${resolved ? "bg-(--color-quiet-btn) text-faint" : "bg-info/15 text-info"}`}
       >
         <ClipboardPlus className="size-4" />
       </span>

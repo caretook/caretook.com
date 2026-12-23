@@ -167,7 +167,31 @@ describe("calendars.settings", () => {
     });
   });
 
-  it("asks again when the wording changed, and records the current version on agreeing", async () => {
+  it("keeps details on for a member who agreed to the first wording, as they agreed to it", async () => {
+    const { group, api, id } = await setup();
+    await api("caretaker").calendars.settings.update({
+      groupId: group.id,
+      detailsConsent: true,
+      detailsConsentVersion: DETAILS_CONSENT_VERSION,
+    });
+    ok(
+      await memberCalendarSettingModel.update({
+        authUser: SYSTEM_USER,
+        filter: { groupId: { type: "eq", value: group.id }, userId: { type: "eq", value: id("caretaker") } },
+        data: { detailsConsentVersion: "2026-11-20" },
+      }),
+    );
+    expect(
+      await api("caretaker").calendars.settings.update({ groupId: group.id, remindersOn: true }),
+    ).toMatchObject({
+      detailsConsent: true,
+      detailsConsentStale: false,
+      detailsConsentVersion: "2026-11-20",
+      shareLevel: "details",
+    });
+  });
+
+  it("asks again when the wording changed in substance, and records the current version on agreeing", async () => {
     const { group, api, id } = await setup();
     await api("caretaker").calendars.settings.update({
       groupId: group.id,
@@ -224,7 +248,7 @@ describe("calendars.settings", () => {
   });
 
   it.each([
-    ["outdated", { detailsConsentVersion: "2020-01-01" }],
+    ["outdated", { detailsConsentVersion: "2026-11-20" }],
     ["missing", {}],
   ])("records nothing for an %s version, and says why (B-659)", async (_name, version) => {
     const { group, api, id } = await setup();

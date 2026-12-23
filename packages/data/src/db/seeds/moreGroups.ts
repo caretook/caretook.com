@@ -298,7 +298,6 @@ export const seedRows = (now: number) =>
       type: "clinician" as const,
       name: group.provider.name,
       specialty: group.provider.specialty,
-      practiceId: null,
       phones: group.provider.phones,
       email: null,
       address: group.provider.address,

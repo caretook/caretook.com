@@ -1,17 +1,20 @@
 import type { EntryPerson } from "@caretook/data/domain";
 import type { PassLogDose } from "./PassLogForm";
-import type { EntryMemberRow } from "~/lib/timeline/entryMembers.sync";
+import type { AssignPick } from "~/lib/care-groups/assignOptions";
+import type { EntryMemberRow, EntryPick } from "~/lib/timeline/entryMembers.sync";
 
 import { peopleOf } from "@caretook/data/domain";
 import { entryMembers as entryMembersText, listWords } from "@caretook/data/i18n";
 import { useState } from "react";
 import { isLost } from "~/components/members/people/isLost";
+import { newPersonToast } from "~/components/members/people/newPersonToast";
 import { SoleRole } from "~/components/members/people/SoleRole";
 import { useGroupPeople } from "~/components/members/people/useEntryPeople";
 import { ConfirmDialog, Message, toast } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
+import { addAndAssign } from "~/lib/providers/assignees.sync";
 import { getSync } from "~/lib/sync";
 import { useLiveRows } from "~/lib/sync/useLiveRows";
 import {
@@ -35,9 +38,9 @@ type Confirming = { people: readonly EntryPerson[]; onConfirm: () => void };
 /**
  * Who gave a round: one Gave over its given doses (`SoleRole`), showing
  * everyone who gave one. Change puts one person on every given dose, all or
- * none; Reset gives the doses back to their logger, with Undo. Both leave
+ * none (a new one saved with it, with one Undo of all of it); Reset gives the doses back to their logger, with Undo. Both leave
  * alone a Gave that isn't shown (on a dose now skipped or refused). Taking off
- * a former member or a blank name asks first, as `EntryPeople` does, and can't
+ * a former member, a deleted person or a blank name asks first, as `EntryPeople` does, and can't
  * be undone. Each tap is its own local write, no part of the sheet's form.
  * Nothing shows when no dose was given; those who can't write see names alone.
  */
@@ -45,7 +48,7 @@ export function RoundGave({ passLogId, doses }: { passLogId: string; doses: read
   const { id: groupId, canWrite } = useGroup();
   const t = useText(entryMembersText);
   const words = useWords();
-  const { members, fresh: membersKnown, meId, nameOf, nameOfMember } = useGroupPeople();
+  const { members, fresh: membersKnown, meId, nameOf } = useGroupPeople();
   const query = roundMembersQuery(groupId, passLogId);
   const { rows, fresh } = useLiveRows<EntryMemberRow>(query.sql, query.params, NO_ROWS);
   const [error, setError] = useState<string | null>(null);
@@ -75,12 +78,22 @@ export function RoundGave({ passLogId, doses }: { passLogId: string; doses: read
     setConfirming(question);
     setConfirmOpen(true);
   };
-  const change = (person: { userId: string } | { name: string }) => {
+  const change = (person: AssignPick) => {
     const ids = given.map((dose) => dose.id);
-    const write = () => void replaceMembers(getSync(), ids, GAVE, person).then(report);
+    const put = (pick: EntryPick) => replaceMembers(getSync(), ids, GAVE, pick);
+    const lostIds = people.filter(isLost).flatMap((one) => one.linkIds);
+    const write = async () => {
+      if (!("newPerson" in person)) return report(await put(person));
+      const db = getSync();
+      const res = await addAndAssign(db, groupId, person.newPerson, (newPerson) => put({ newPerson }));
+      report(res);
+      if (!res.ok) return;
+      const replaced = res.replaced.filter((row) => !lostIds.includes(row.id));
+      newPersonToast(db, res.person, { ids: res.ids, replaced }, report);
+    };
     const lost = people.filter(isLost);
-    if (lost.length) ask({ people: lost, onConfirm: write });
-    else write();
+    if (lost.length) ask({ people: lost, onConfirm: () => void write() });
+    else void write();
   };
   const reset = async (undoable: boolean) => {
     const db = getSync();
@@ -115,10 +128,8 @@ export function RoundGave({ passLogId, doses }: { passLogId: string; doses: read
         people={people}
         there={alone ? people : []}
         members={members}
-        meId={meId}
         canChange={canWrite}
         nameOf={nameOf}
-        nameOfMember={nameOfMember}
         onPick={change}
         onReset={askReset}
       />

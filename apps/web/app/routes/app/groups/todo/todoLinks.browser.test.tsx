@@ -78,13 +78,13 @@ const timeIn = (kind: string) => row(kind)?.querySelector("time")?.textContent;
 describe("the todo page's links", () => {
   test("lists the provider with its actions, the appointment with its time, and the medication, each a link", async () => {
     await open(LINKED.id, [LARK, VISIT, METFORMIN, LINKED, LINKED_ROW], "viewer");
-    const links = page.getByRole("region", { name: "Linked to" });
+    const links = page.getByRole("region", { name: "About" });
     await expect.element(links).toBeInTheDocument();
 
     const provider = links.getByRole("link", { name: "Dr. Mira Lark" });
     await expect
       .element(provider)
-      .toHaveAttribute("href", `/app/groups/${TEST_GROUP.id}/providers/${LARK.id}`);
+      .toHaveAttribute("href", `/app/groups/${TEST_GROUP.id}/contacts/${LARK.id}`);
     await expect.element(links.getByRole("link", { name: /^Call Dr\. Mira Lark/ })).toBeInTheDocument();
     await expect
       .element(links.getByRole("link", { name: /^Open Dr\. Mira Lark.s address in maps/ }))
@@ -167,7 +167,7 @@ describe("the todo page's links", () => {
   });
 });
 
-// Linked to lists every linked note and event: newest
+// About lists every linked note and event: newest
 // first, a note by its title or first line, each opening its page; writers
 // link more and remove links, readers only read.
 
@@ -205,7 +205,7 @@ describe("the todo page's linked entries", () => {
     const device = await open(REFILL.id, [...TWO_LINKED, unlinked]);
     await expect.poll(linkNames).toEqual(["Cardiology follow-up", "Pharmacy said the refill is late"]);
     expect(timeIn("note")).toMatch(TIME);
-    const links = page.getByRole("region", { name: "Linked to" });
+    const links = page.getByRole("region", { name: "About" });
     await expect
       .element(links.getByRole("link", { name: /^Open Cardiology follow-up at / }))
       .toHaveAttribute("href", `/app/groups/${TEST_GROUP.id}/entries/${VISIT.id}`);
@@ -334,7 +334,7 @@ describe("back from a linked entry", () => {
     });
     await userEvent.click(
       page
-        .getByRole("region", { name: "Linked to" })
+        .getByRole("region", { name: "About" })
         .getByRole("link", { name: /^Open Cardiology follow-up at / }),
     );
     await expect.poll(() => device.location()).toBe(`/app/groups/${TEST_GROUP.id}/entries/${VISIT.id}`);

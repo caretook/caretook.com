@@ -41,7 +41,7 @@ const ROUTES: DeviceRoute[] = [
     ],
   },
   { path: `${GROUP}/entries/:entryId`, module: probe("Entry page") },
-  { path: `${GROUP}/providers`, module: probe("Providers") },
+  { path: `${GROUP}/contacts`, module: probe("Contacts") },
   { path: `${GROUP}/settings/members`, module: probe("Members") },
   { path: "/app", id: "home", module: home },
   {
@@ -90,10 +90,10 @@ const rows = () => [...document.querySelectorAll("[data-easy-list] ol > li")];
 describe("an easy role", () => {
   // The Easy helper's: easyRolePages.browser.test.tsx.
   test.each(["easy_viewer"] as const)("%s is sent to the timeline from other group pages", async (role) => {
-    const device = await open({ role, url: `${base}/providers` });
+    const device = await open({ role, url: `${base}/contacts` });
     await expect.poll(device.location).toBe(TIMELINE_URL);
     await waitUntil(isEasy, "the easy view");
-    expect(page.getByRole("heading", { name: "Providers" }).elements()).toHaveLength(0);
+    expect(page.getByRole("heading", { name: "Contacts" }).elements()).toHaveLength(0);
   });
 
   test("keeps their notes' and events' pages, in the reduced header, and reaches account settings from the user menu", async () => {

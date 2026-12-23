@@ -10,12 +10,16 @@ import type {
   todos,
 } from "../sync/schema";
 import type { EntryProviderLinkRow } from "../providers/entryProviders";
+import type { ProviderRow } from "../providers/providerPlaces.sync";
 import type { LocalQuery } from "../timeline/timeline.sync";
+import type { TodoRow } from "../todos/todos.sync";
 
 import { MAX_TODO_DEPTH } from "@caretook/data/domain";
 import { TAG_TARGET_COLUMNS, TAG_TARGETS } from "@caretook/data/schema";
+import { linkedMemberSql, placeNamesColumn, providerColumns } from "../providers/providerPlaces.sync";
 import { windowLinksQuery } from "../providers/providers.sync";
 import { readRows } from "../timeline/timeline.sync";
+import { todoRowSql } from "../todos/todoRow.sync";
 
 // The search page's local reads (and the planner's Tags tab's, which shows the
 // same result items): the rows behind the index's matches, one query per type
@@ -24,13 +28,12 @@ import { readRows } from "../timeline/timeline.sync";
 
 const inIds = (column: string) => `${column} IN (SELECT value FROM json_each(?))`;
 
-/** A provider row with its practice's name, as `providerResultsSql` reads it. */
-export type ProviderResultRow = DeviceRow<typeof providers> & { practice_name: string | null };
+/** A provider row with its places' names, as `providerResultsSql` reads it. */
+export type ProviderResultRow = ProviderRow & { place_names: string };
 
-/** Providers in a group (`p`, the first parameter) with their practice's name, by `where` on `p`. */
+/** Providers in a group (`p`, the first parameter) with their places' names, by `where` on `p`. */
 const providerResultsSql = (where: string) =>
-  `SELECT p.*, pr.name AS practice_name FROM provider p
-   LEFT JOIN provider pr ON pr.id = p.practice_id AND pr.group_id = p.group_id AND pr.deleted_at IS NULL
+  `SELECT ${providerColumns("p")}, ${placeNamesColumn("p")} FROM provider p
    WHERE p.group_id = ? AND ${where}`;
 
 /** A document's text as a result's snippet reads it: its snapshot, text and pending updates (`previewText`). */
@@ -83,6 +86,16 @@ export const readSearchProviders = (db: SyncDb, groupId: string, ids: string) =>
     ids,
   ]);
 
+/** The ids of the saved people linked to a member of the group: search shows the member instead. */
+export const readLinkedContactIds = async (db: SyncDb, groupId: string) =>
+  (
+    await db.powersync.getAll<DeviceRow<typeof providers, "id">>(
+      `SELECT p.id FROM provider p WHERE p.group_id = ? AND p.deleted_at IS NULL
+       AND p.member_user_id IS NOT NULL AND ${linkedMemberSql("p")} IS NOT NULL`,
+      [groupId],
+    )
+  ).map((row) => row.id);
+
 export type SearchMedicationRow = DeviceRow<typeof medications>;
 
 /** The live medications with these ids. */
@@ -92,12 +105,12 @@ export const readSearchMedications = (db: SyncDb, groupId: string, ids: string) 
     [groupId, ids],
   );
 
-export type SearchTodoRow = DeviceRow<typeof todos>;
+export type SearchTodoRow = DeviceRow<typeof todos> & Pick<TodoRow, "contact">;
 
 /** The live todos with these ids. */
 export const readSearchTodos = (db: SyncDb, groupId: string, ids: string) =>
   db.powersync.getAll<SearchTodoRow>(
-    `SELECT * FROM todo WHERE group_id = ? AND deleted_at IS NULL AND ${inIds("id")}`,
+    `SELECT ${todoRowSql()} FROM todo WHERE group_id = ? AND deleted_at IS NULL AND ${inIds("id")}`,
     [groupId, ids],
   );
 
@@ -133,7 +146,7 @@ export const searchTodoTreesQuery = (groupId: string, roots: readonly string[]):
           SELECT t.id, tree.depth + 1 FROM todo t JOIN tree ON t.parent_id = tree.id
             WHERE t.deleted_at IS NULL AND tree.depth < ?
         )
-        SELECT * FROM todo WHERE id IN (SELECT id FROM tree) ORDER BY created_at, id`,
+        SELECT ${todoRowSql()} FROM todo WHERE id IN (SELECT id FROM tree) ORDER BY created_at, id`,
   params: [groupId, JSON.stringify(roots), MAX_TODO_DEPTH],
 });
 

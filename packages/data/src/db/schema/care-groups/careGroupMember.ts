@@ -46,12 +46,12 @@ export const careGroupMemberSchema = pgTable(
     // Sunrise"). Set by the member, an owner or an admin, through
     // memberSharingService.
     relationship: text("relationship"),
-    // Which of their account's contact details this group sees though they
-    // haven't agreed to show them to all their groups (`shown_to_groups_at`).
+    // Which of their account's contact details this group sees, ticked by the
+    // member alone (memberSharingService). A new membership starts with none.
     sharedFields: jsonb("shared_fields").$type<SharedField[]>().notNull().default([]),
     // The member's contact details for this group alone, set by them, an owner
     // or an admin through memberSharingService; null: none, and the group sees
-    // the account's. What it sees is worked out in `member_contact_share`. On
+    // the account's where it's ticked. What it sees is worked out in `member_contact_share`. On
     // the membership, so they go with it.
     contactPhones: jsonb("contact_phones").$type<ContactPhone[]>(),
     contactEmail: text("contact_email"),

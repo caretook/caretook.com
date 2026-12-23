@@ -10,9 +10,9 @@ export function PageHeaderSection() {
       <Example label="The add control as a link, an action to its left">
         <PageHeader
           className="w-full"
-          title="Providers"
+          title="Contacts"
           actions={<Button size="sm" icon={Import} label="Import from another group" to="?import" />}
-          add={{ label: "Add provider", to: "?add" }}
+          add={{ label: "Add a contact", to: "?add" }}
         />
       </Example>
       <Example label="The add control as a callback, with a description">
@@ -60,7 +60,7 @@ export function PageHeaderSection() {
         />
       </Example>
       <Example label="No add control (a viewer)">
-        <PageHeader className="w-full" title="Providers" />
+        <PageHeader className="w-full" title="Contacts" />
       </Example>
     </>
   );

@@ -1,39 +1,39 @@
-import type { OutsideContact } from "@caretook/data/schema";
+import type { AssignPerson, AssignPick } from "~/lib/care-groups/assignOptions";
 import type { ActionResult, FieldIssue } from "~/lib/core/api";
-import type {
-  DraftEntry,
-  EmergencyDraft,
-  EmergencyMemberRow,
-  EmergencySave,
-} from "~/lib/profiles/emergencyList";
+import type { MemberDetailRow } from "~/lib/care-groups/members.sync";
+import type { DraftEntry, DraftField, EmergencyDraft } from "~/lib/profiles/emergencyList";
+import type { EmergencyContact } from "~/lib/profiles/emergencyMatches";
+import type { LocalProvider } from "~/lib/providers/providers.sync";
 
 import { careText, profilePages } from "@caretook/data/i18n";
-import { CONTACT_LIMITS, DETAILS_LIMITS, PROVIDER_LIMITS } from "@caretook/data/schema";
-import { ArrowDown, ArrowUp, ListPlus, Pencil, X } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { CONTACT_LIMITS, PROVIDER_LIMITS } from "@caretook/data/schema";
+import { ArrowDown, ArrowUp, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useFetcher, useLoaderData } from "react-router";
+import { AssignBox } from "~/components/members/people/AssignBox";
 import {
   ADD_ROW_LOOK,
   AddRow,
   Button,
   ChoiceGroup,
-  Collapse,
+  dismissToast,
   EmptyState,
   Field,
   IconButton,
-  Menu,
+  toast,
 } from "~/components/ui";
-import { FIELD_HELP } from "~/components/ui/styles";
 import {
-  addableMembers,
+  contactDraft,
+  draftFieldPath,
   draftName,
   draftToSave,
   EMERGENCY_FIELD,
+  emergencyMembers,
   initialDraft,
-  membersWithoutPhone,
+  memberDraft,
   moveEntry,
   movedText,
-  outsideFieldName,
+  newDraft,
 } from "~/lib/profiles/emergencyList";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
@@ -44,28 +44,41 @@ const NO_PRIMARY = "none";
 
 /** Where focus goes after a change: a row's control (`data-focus` value), once the list has rendered. */
 type FocusTarget =
-  { key: string; control: "up" | "down" | "remove" | "name" } | { key: null; control: "add" };
+  { key: string; control: "up" | "down" | "remove" | "phone" } | { key: null; control: "add" };
+
+type NamedMember = ReturnType<typeof emergencyMembers>[number];
+
+/** The draft with `entry` last, unless they're on it. */
+const withLast = (draft: EmergencyDraft, entry: DraftEntry): EmergencyDraft =>
+  draft.entries.some((e) => e.key === entry.key) ? draft : { ...draft, entries: [...draft.entries, entry] };
 
 /**
  * The emergency list's sheet (owners and admins): the list in order, each
- * entry one line with Move up, Move down and Remove (an outside contact's
- * also Edit, which unfolds its name, relationship and phone under the line);
- * members added from a menu, where one the group has no phone for opens the
- * fields for it (`MemberPhoneAdd`, saved at once, the list in hand kept); outside
- * contacts added in place; and the primary contact (a member on the list, one stored off
- * it, or none). Outside contacts not on the stored list show after it,
- * unnumbered, each with Add to the list (`offListKeys`). Every move, add
- * and removal is announced. It posts the whole draft as JSON
- * (online only, `postedSave`); a save closes the sheet.
+ * entry one line with Move up, Move down and Remove (with Undo). Add opens the
+ * shared people picker (`AssignBox`): a member, a saved person, or a typed
+ * name as someone new, asked under their line for a phone and how they're
+ * related; a saved person without a phone is asked for one there too. A member
+ * the group has no phone for gets the fields for it first (`MemberPhoneAdd`,
+ * saved at once, the list in hand kept), and joins the list with it. Then the
+ * primary contact (a member on the list, one stored off
+ * it, or none). Every move and add is announced, a removal by its toast. It
+ * posts the whole draft as JSON (online only); a save closes the sheet.
  */
 export function EmergencyForm({
   members,
-  outside,
+  contacts,
+  add,
+  addMemberId,
   onDone,
   onCancel,
 }: {
-  members: EmergencyMemberRow[];
-  outside: OutsideContact[];
+  members: MemberDetailRow[];
+  /** The saved people on the stored list. */
+  contacts: readonly EmergencyContact[];
+  /** A saved person to put on the list as the sheet opens, or null. */
+  add: LocalProvider | null;
+  /** The member to put on it: the one that person is, or one nobody saved. */
+  addMemberId: string | null;
   onDone: () => void;
   onCancel: () => void;
 }) {
@@ -74,68 +87,66 @@ export function EmergencyForm({
   const result = busy ? undefined : fetcher.data;
   const issues = result && !result.ok ? result.issues : [];
   const formRef = useRef<HTMLFormElement>(null);
-  const [start] = useState(() => initialDraft(members, outside));
-  const [unranked] = useState(() =>
-    outside.flatMap((c) => (c.emergencyRank == null ? [`outside:${c.id}`] : [])),
-  );
-  const [draft, setDraft] = useState<EmergencyDraft>(start);
-  const [added, setAdded] = useState<readonly string[]>([]);
   const words = useWords();
   const t = useText(profilePages);
+  const named = useMemo(() => emergencyMembers(members, words), [members, words]);
+  const [start] = useState(() => initialDraft(members, contacts, words));
+  /** Who the sheet was opened to add: a member as themselves. */
+  const [asked] = useState(() => {
+    const member = addMemberId ? named.find((m) => m.userId === addMemberId) : undefined;
+    if (member && !member.phones.length) return { needsPhone: member };
+    if (member) return { entry: memberDraft(member) };
+    return add ? { entry: contactDraft(add, words) } : {};
+  });
+  const [draft, setDraft] = useState<EmergencyDraft>(() =>
+    asked.entry ? withLast(start, asked.entry) : start,
+  );
   const [announcement, setAnnouncement] = useState("");
-  const focusNext = useRef<FocusTarget | null>(null);
+  const focusNext = useRef<FocusTarget | null>(
+    asked.entry ? { key: asked.entry.key, control: "phone" } : null,
+  );
+  /** What the add row shows: the button, the picker, or a member's phone fields. */
+  const [adding, setAdding] = useState<"box" | NamedMember | null>(asked.needsPhone ?? null);
 
-  const addable = addableMembers(members, draft, words);
-  const noPhone = membersWithoutPhone(members, draft, words);
   const { userId } = useLoaderData<{ userId: string }>();
   const phoneFetcher = useFetcher<ActionResult>();
   const phoneBusy = phoneFetcher.state !== "idle";
-  /** The member whose number is being added, and the results already dealt with. */
-  const [phoneFor, setPhoneFor] = useState<{ userId: string; name: string } | null>(null);
+  /** The phone save's results already dealt with. */
   const [phoneHandled, setPhoneHandled] = useState<ActionResult | undefined>(undefined);
   const phoneResult = phoneBusy || phoneFetcher.data === phoneHandled ? undefined : phoneFetcher.data;
-  /** A member whose number is saved but not on this device yet: addable once it is. */
-  const [arriving, setArriving] = useState<{ userId: string; name: string } | null>(null);
-  const [arrived, setArrived] = useState(0);
+  /** A member whose number is saved but not on this device yet: on the list once it is. */
+  const [arriving, setArriving] = useState<NamedMember | null>(null);
+  const [landed, setLanded] = useState(0);
+  const phoneFor = adding === "box" ? null : adding;
   if (phoneResult?.ok && phoneFor) {
     setPhoneHandled(phoneResult);
-    setPhoneFor(null);
+    setAdding(null);
     setArriving(phoneFor);
     setAnnouncement(t("emergency.phoneOnItsWay", { name: phoneFor.name }));
   }
-  if (arriving && addable.some((m) => m.userId === arriving.userId)) {
+  const awaited = phoneFor ?? arriving;
+  const arrived = awaited && !phoneBusy ? named.find((m) => m.userId === awaited.userId) : undefined;
+  if (arrived?.phones.length) {
+    if (phoneFor) setAdding(null);
     setArriving(null);
-    setArrived(arrived + 1);
-    setAnnouncement(t("emergency.phoneSaved", { name: arriving.name }));
+    const next = withLast(draft, memberDraft(arrived));
+    setDraft(next);
+    announceAdded(arrived.name, next.entries.length);
+    setLanded(landed + 1);
   }
-  const focusMenu = () => formRef.current?.querySelector<HTMLElement>("[data-add-member]")?.focus();
-  // The fields went with the save: on to the menu that adds the member,
-  // unless they're filling in something else by now.
+
+  function announceAdded(name: string, total: number) {
+    setAnnouncement(t("emergency.added", { name, position: total, total }));
+  }
+
+  const focusAdd = () =>
+    requestAnimationFrame(() => formRef.current?.querySelector<HTMLElement>("[data-focus=add]")?.focus());
+
+  // The fields went with the save: back to Add, unless they're filling in something else by now.
   useEffect(() => {
-    if (arrived && !document.activeElement?.matches("input, select, textarea")) focusMenu();
-  }, [arrived]);
-  // Outside contacts whose fields are unfolded: new ones, ones whose pencil was pressed, ones refused.
-  const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(() => new Set());
-  const [seenResult, setSeenResult] = useState(result);
-  if (result !== seenResult) {
-    setSeenResult(result);
-    if (result && !result.ok) {
-      const refused = draft.entries.filter(
-        (e) => e.kind === "outside" && issues.some((i) => i.path.startsWith(`outside.${e.contact.id}.`)),
-      );
-      if (refused.length) setUnfolded(new Set([...unfolded, ...refused.map((e) => e.key)]));
-    }
-  }
-  const toggleUnfolded = (key: string) =>
-    setUnfolded((open) => {
-      const next = new Set(open);
-      if (!next.delete(key)) next.add(key);
-      return next;
-    });
-  const outsideCount = draft.entries.filter((e) => e.kind === "outside").length;
-  const outsideFull = outsideCount >= DETAILS_LIMITS.outsideContacts;
-  const total = draft.entries.length;
-  const offList = offListKeys(draft.entries, unranked, added);
+    if (landed && !document.activeElement?.matches("input, select, textarea"))
+      formRef.current?.querySelector<HTMLElement>("[data-focus=add]")?.focus();
+  }, [landed]);
 
   useEffect(() => {
     if (!result) return;
@@ -165,6 +176,13 @@ export function EmergencyForm({
     find(null, "add")?.focus();
   }, [draft]);
 
+  // A removal's Undo is of this sheet's draft: it goes with the sheet.
+  const undos = useRef<string[]>([]);
+  useEffect(() => {
+    const shown = undos.current;
+    return () => shown.forEach(dismissToast);
+  }, []);
+
   const move = (index: number, delta: -1 | 1) => {
     const entry = draft.entries[index];
     if (!entry) return;
@@ -180,80 +198,54 @@ export function EmergencyForm({
     const entries = draft.entries.filter((_, i) => i !== index);
     const next = entries[index] ?? entries[index - 1];
     focusNext.current = next ? { key: next.key, control: "remove" } : { key: null, control: "add" };
-    const primaryUserId =
-      entry.kind === "member" && entry.userId === draft.primaryUserId ? null : draft.primaryUserId;
-    setDraft({ entries, primaryUserId });
-    setAnnouncement(t("emergency.removed", { name: draftName(entry, words) }));
-  };
-
-  const addMember = (chosen: (typeof addable)[number]) => {
-    const entry: DraftEntry = {
-      kind: "member",
-      key: `member:${chosen.userId}`,
-      userId: chosen.userId,
-      name: chosen.name,
-      phones: chosen.phones,
+    const primary = entry.kind === "member" && entry.userId === draft.primaryUserId ? entry.userId : null;
+    setDraft({ entries, primaryUserId: primary ? null : draft.primaryUserId });
+    const putBack = () => {
+      focusNext.current = { key: entry.key, control: "remove" };
+      setDraft((d) =>
+        d.entries.some((e) => e.key === entry.key)
+          ? d
+          : {
+              entries: [...d.entries.slice(0, index), entry, ...d.entries.slice(index)],
+              primaryUserId: d.primaryUserId ?? primary,
+            },
+      );
     };
-    focusNext.current = { key: null, control: "add" };
-    setDraft({ ...draft, entries: [...draft.entries, entry] });
-    setAnnouncement(t("emergency.added", { name: chosen.name, position: total + 1, total: total + 1 }));
+    const message = t("emergency.removed", { name: draftName(entry, words) });
+    undos.current.push(toast({ message, undo: putBack, data: { "data-emergency-removed": "" } }));
   };
 
-  /** An outside contact off the list put on it, after the last one on it. */
-  const addToList = (index: number) => {
-    const entry = draft.entries[index];
-    if (!entry) return;
-    const to = draft.entries.length - offList.size;
-    const entries = draft.entries.filter((_, i) => i !== index);
-    entries.splice(to, 0, entry);
-    focusNext.current = { key: entry.key, control: "up" };
-    setAdded([...added, entry.key]);
-    setDraft({ ...draft, entries });
-    setAnnouncement(t("emergency.added", { name: draftName(entry, words), position: to + 1, total }));
+  const addLast = (entry: DraftEntry) => {
+    const asksPhone = entry.kind !== "member" && !(entry.kind === "contact" && entry.phones.length);
+    focusNext.current = asksPhone ? { key: entry.key, control: "phone" } : { key: null, control: "add" };
+    const next = withLast(draft, entry);
+    setDraft(next);
+    announceAdded(draftName(entry, words), next.entries.length);
   };
 
-  const addOutside = () => {
-    const id = crypto.randomUUID();
-    const entry: DraftEntry = {
-      kind: "outside",
-      key: `outside:${id}`,
-      contact: { id, name: "", relationship: "", phone: "" },
-    };
-    focusNext.current = { key: entry.key, control: "name" };
-    setDraft({ ...draft, entries: [...draft.entries, entry] });
-    setUnfolded(new Set([...unfolded, entry.key]));
-    setAnnouncement(t("emergency.newContact", { position: total + 1, total: total + 1 }));
+  const pick = (picked: AssignPick, person?: AssignPerson) => {
+    setAdding(null);
+    setArriving(null);
+    if ("newPerson" in picked) return addLast(newDraft(crypto.randomUUID(), picked.newPerson.trim()));
+    if ("contactId" in picked) return person && addLast(contactDraft(person, words));
+    const member = named.find((m) => m.userId === picked.userId);
+    if (!member) return;
+    if (member.phones.length) return addLast(memberDraft(member));
+    setPhoneHandled(phoneFetcher.data);
+    setAdding(member);
   };
 
-  const editOutside = (key: string, field: "name" | "relationship" | "phone", value: string) =>
+  const type = (key: string, field: DraftField, value: string) =>
     setDraft((d) => ({
       ...d,
       entries: d.entries.map((e) =>
-        e.key === key && e.kind === "outside" ? { ...e, contact: { ...e.contact, [field]: value } } : e,
+        e.key !== key || e.kind === "member"
+          ? e
+          : e.kind === "new"
+            ? { ...e, [field]: value }
+            : { ...e, phone: value },
       ),
     }));
-
-  // The menu lists every member not on the list: those who can be added, then those who need a number first.
-  const memberChoices = [
-    ...addable.map((m) => ({
-      id: m.userId,
-      label: m.name,
-      description: m.userId === start.primaryUserId ? t("emergency.primaryMember") : undefined,
-      onAction: () => addMember(m),
-    })),
-    ...noPhone.map((m) => ({
-      id: m.userId,
-      label: m.name,
-      description: t("emergency.noPhone"),
-      muted: true,
-      // One number at a time: another's fields wait for the save that's out.
-      isDisabled: phoneBusy,
-      onAction: () => {
-        setPhoneHandled(phoneFetcher.data);
-        setPhoneFor(m);
-      },
-    })),
-  ];
 
   const listedMembers = draft.entries.flatMap((e) => (e.kind === "member" ? [e] : []));
   // A primary contact stored off the list is a choice of its own, so None can clear it.
@@ -276,7 +268,7 @@ export function EmergencyForm({
 
   return (
     <fetcher.Form method="post" noValidate className="space-y-4" ref={formRef} data-emergency-form="">
-      <input type="hidden" name={EMERGENCY_FIELD} value={JSON.stringify(postedSave(draft, start, offList))} />
+      <input type="hidden" name={EMERGENCY_FIELD} value={JSON.stringify(draftToSave(draft, start))} />
       <p className="text-muted text-sm">{t("emergency.intro")}</p>
 
       {draft.entries.length ? (
@@ -285,16 +277,12 @@ export function EmergencyForm({
             <DraftRow
               key={entry.key}
               entry={entry}
-              position={i + 1}
-              total={total}
-              offList={offList.has(entry.key)}
-              onAdd={() => addToList(i)}
+              index={i}
+              total={draft.entries.length}
               issues={issues}
               onMove={(delta) => move(i, delta)}
               onRemove={() => remove(i)}
-              onEdit={(field, value) => editOutside(entry.key, field, value)}
-              unfolded={unfolded.has(entry.key)}
-              onUnfold={() => toggleUnfolded(entry.key)}
+              onType={(field, value) => type(entry.key, field, value)}
             />
           ))}
         </ol>
@@ -303,35 +291,33 @@ export function EmergencyForm({
       )}
 
       <AddRow ruled={draft.entries.length > 0}>
-        <div className="flex flex-wrap items-center gap-2">
-          {memberChoices.length > 0 && (
-            <Menu
-              {...ADD_ROW_LOOK}
-              items={memberChoices}
-              menuLabel={t("emergency.addMember")}
-              placement="bottom start"
-              width="lg"
-              data-add-member=""
-            >
-              {t("emergency.addMember")}
-            </Menu>
-          )}
+        {adding === null && (
           <Button
             {...ADD_ROW_LOOK}
-            disabled={outsideFull}
-            onClick={addOutside}
+            aria-label={t("emergency.addSomeone")}
+            onClick={() => setAdding("box")}
             data-focus="add"
-            data-add-outside=""
+            data-add-emergency=""
           >
-            {t("emergency.addOutside")}
+            {t("emergency.add")}
           </Button>
-        </div>
-        {outsideFull && (
-          <p className={`${FIELD_HELP} mt-1`}>
-            {t("emergency.outsideMost", { limit: DETAILS_LIMITS.outsideContacts })}
-          </p>
         )}
-        {phoneFor && noPhone.some((m) => m.userId === phoneFor.userId) && (
+        {adding === "box" && (
+          <AssignBox
+            label={t("emergency.find")}
+            members={members.map((m) => ({ userId: m.user_id, name: m.name, role: m.role, image: m.image }))}
+            without={draft.entries.map((e) =>
+              e.kind === "member" ? e.userId : e.kind === "contact" ? e.contactId : e.id,
+            )}
+            onPick={pick}
+            onClose={(reason) => {
+              setAdding(null);
+              if (reason === "escape") focusAdd();
+            }}
+            focusOnMount
+          />
+        )}
+        {phoneFor && (
           <MemberPhoneAdd
             key={phoneFor.userId}
             member={phoneFor}
@@ -339,8 +325,8 @@ export function EmergencyForm({
             busy={phoneBusy}
             result={phoneResult}
             onCancel={() => {
-              setPhoneFor(null);
-              focusMenu();
+              setAdding(null);
+              focusAdd();
             }}
             onSave={(form) => void phoneFetcher.submit(form, { method: "post" })}
           />
@@ -367,104 +353,31 @@ export function EmergencyForm({
 }
 
 /**
- * The outside contacts still off the list: those not on the stored list
- * (`unranked`) nor added to it, while they are still last, in the order they
- * opened in (a move or an add after them puts them all on it).
- */
-function offListKeys(
-  entries: readonly DraftEntry[],
-  unranked: readonly string[],
-  added: readonly string[],
-): ReadonlySet<string> {
-  let cut = entries.length;
-  while (cut > 0 && unranked.includes(entries[cut - 1]!.key) && !added.includes(entries[cut - 1]!.key)) cut--;
-  const tail = entries.slice(cut).map((e) => e.key);
-  const kept = unranked.filter((key) => tail.includes(key));
-  return new Set(tail.every((key, i) => key === kept[i]) ? tail : []);
-}
-
-/**
- * What the sheet posts: the draft, less what the person didn't touch. The
- * outside contacts still off the list (`offListKeys`) stay off the order. A
- * primary contact off the list stays primary until the person picks another.
- */
-function postedSave(
-  draft: EmergencyDraft,
-  start: EmergencyDraft,
-  offList: ReadonlySet<string>,
-): EmergencySave {
-  const save = draftToSave(draft);
-  const order = save.order.slice(0, draft.entries.length - offList.size);
-  const primaryUserId =
-    draft.primaryUserId === start.primaryUserId ? start.primaryUserId : save.primaryUserId;
-  return { ...save, order, primaryUserId };
-}
-
-/**
- * One row: its place, name (or an outside contact's fields), and Move up, Move
- * down and Remove; off the list, no place and Add to the list.
+ * One row: its place, name and number, with Move up, Move down and Remove;
+ * under them what is still asked: a phone, and of someone new how they're
+ * related.
  */
 function DraftRow({
   entry,
-  position,
+  index,
   total,
-  offList,
   issues,
-  onAdd,
   onMove,
   onRemove,
-  onEdit,
-  unfolded,
-  onUnfold,
+  onType,
 }: {
   entry: DraftEntry;
-  position: number;
+  index: number;
   total: number;
-  offList: boolean;
   issues: FieldIssue[];
-  onAdd: () => void;
   onMove: (delta: -1 | 1) => void;
   onRemove: () => void;
-  onEdit: (field: "name" | "relationship" | "phone", value: string) => void;
-  unfolded: boolean;
-  onUnfold: () => void;
+  onType: (field: DraftField, value: string) => void;
 }) {
   const t = useText(profilePages);
   const name = draftName(entry, useWords());
-  const fieldsId = useId();
-  const relationship = entry.kind === "outside" ? entry.contact.relationship?.trim() : "";
-  const phone = entry.kind === "outside" ? entry.contact.phone.trim() : "";
-  const controls = (
-    <div className="flex shrink-0 items-center" data-draft-controls="">
-      {entry.kind === "outside" && (
-        <IconButton
-          label={t("emergency.editContact", { name })}
-          icon={Pencil}
-          expanded={unfolded}
-          controls={fieldsId}
-          onPress={onUnfold}
-          data-edit-contact=""
-        />
-      )}
-      {offList && <IconButton label={t("emergency.addToList", { name })} icon={ListPlus} onPress={onAdd} />}
-      <MoveButton
-        label={t("emergency.moveUp", { name })}
-        icon="up"
-        disabled={position === 1}
-        onPress={() => onMove(-1)}
-      />
-      <MoveButton
-        label={t("emergency.moveDown", { name })}
-        icon="down"
-        disabled={position === total}
-        onPress={() => onMove(1)}
-      />
-      <span data-focus="remove" className="contents">
-        <IconButton label={t("emergency.removeFromList", { name })} icon={X} onPress={onRemove} />
-      </span>
-    </div>
-  );
-
+  const phone = entry.kind === "new" ? undefined : entry.phones[0]?.number;
+  const relationship = entry.kind === "contact" ? entry.relationship : null;
   return (
     <li
       className="border-base-300 rounded-box border p-3"
@@ -472,107 +385,83 @@ function DraftRow({
       data-kind={entry.kind}
     >
       <div className="flex items-center gap-2">
-        <span className="text-muted w-5 shrink-0 text-right text-sm tabular-nums">
-          {offList ? "" : `${position}.`}
-        </span>
-        {entry.kind === "member" ? (
-          <div className="min-w-0 flex-1">
-            <p className="truncate font-medium" data-draft-name="">
-              {entry.name}
-            </p>
-            {entry.phones[0] && <p className="text-muted truncate text-sm">{entry.phones[0].number}</p>}
-          </div>
-        ) : (
-          <div className="min-w-0 flex-1" data-draft-line="">
-            <p className="truncate font-medium" data-draft-name="">
-              {name}
-            </p>
-            {relationship && (
-              <p className="text-muted text-sm" data-draft-relationship="">
-                {relationship}
-              </p>
-            )}
-            {phone && (
-              <p className="text-muted text-sm whitespace-nowrap" data-draft-phone="">
-                {phone}
-              </p>
-            )}
-          </div>
-        )}
-        {controls}
+        <span className="text-muted w-5 shrink-0 text-right text-sm tabular-nums">{index + 1}.</span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-medium" data-draft-name="">
+            {name}
+          </p>
+          {relationship && <p className="text-muted text-sm">{relationship}</p>}
+          {phone && <p className="text-muted truncate text-sm">{phone}</p>}
+        </div>
+        <div className="flex shrink-0 items-center" data-draft-controls="">
+          <MoveButton
+            label={t("emergency.moveUp", { name })}
+            icon="up"
+            disabled={index === 0}
+            onPress={() => onMove(-1)}
+          />
+          <MoveButton
+            label={t("emergency.moveDown", { name })}
+            icon="down"
+            disabled={index === total - 1}
+            onPress={() => onMove(1)}
+          />
+          <span data-focus="remove" className="contents">
+            <IconButton label={t("emergency.removeFromList", { name })} icon={X} onPress={onRemove} />
+          </span>
+        </div>
       </div>
-      {entry.kind === "outside" && (
-        <Collapse open={unfolded} id={fieldsId} data-draft-fields="">
-          <div className="grid grid-cols-2 gap-x-2 px-1 pt-2">
-            <OutsideField
-              entry={entry}
-              field="name"
-              label={t("emergency.name")}
-              issues={issues}
-              onEdit={onEdit}
-              required
-            />
-            <OutsideField
-              entry={entry}
-              field="phone"
-              label={t("emergency.phone")}
-              issues={issues}
-              onEdit={onEdit}
-              required
-            />
-            <OutsideField
-              entry={entry}
+      {entry.kind !== "member" && (entry.kind === "new" || !entry.phones.length) && (
+        <div className="grid grid-cols-2 gap-x-2 px-1 pt-2">
+          <DraftInput
+            field="phone"
+            label={t("emergency.phone")}
+            value={entry.phone}
+            error={issues.find((i) => i.path === draftFieldPath(entry.key, "phone"))?.message}
+            onType={onType}
+          />
+          {entry.kind === "new" && (
+            <DraftInput
               field="relationship"
               label={t("emergency.relationship")}
-              issues={issues}
-              onEdit={onEdit}
-              className="col-span-2"
+              value={entry.relationship}
+              error={issues.find((i) => i.path === draftFieldPath(entry.key, "relationship"))?.message}
+              onType={onType}
             />
-          </div>
-        </Collapse>
+          )}
+        </div>
       )}
     </li>
   );
 }
 
-const MAX_LENGTH = {
-  name: CONTACT_LIMITS.name,
-  relationship: CONTACT_LIMITS.relationship,
-  phone: PROVIDER_LIMITS.phoneNumber,
-} as const;
+const MAX_LENGTH = { relationship: CONTACT_LIMITS.relationship, phone: PROVIDER_LIMITS.phoneNumber } as const;
 
-function OutsideField({
-  entry,
+function DraftInput({
   field,
   label,
-  issues,
-  onEdit,
-  required,
-  className,
+  value,
+  error,
+  onType,
 }: {
-  entry: Extract<DraftEntry, { kind: "outside" }>;
-  field: "name" | "relationship" | "phone";
+  field: DraftField;
   label: string;
-  issues: FieldIssue[];
-  onEdit: (field: "name" | "relationship" | "phone", value: string) => void;
-  required?: boolean;
-  className?: string;
+  value: string;
+  error: string | undefined;
+  onType: (field: DraftField, value: string) => void;
 }) {
-  const path = outsideFieldName(entry.contact.id, field);
-  const error = issues.find((issue) => issue.path === path)?.message;
-  const value = entry.contact[field];
   return (
-    <Field kind="input" label={label} error={error} required={required} className={className}>
+    <Field kind="input" label={label} error={error} required={field === "phone"}>
       {(control) => (
         <input
           {...control}
           type={field === "phone" ? "tel" : "text"}
-          value={typeof value === "string" ? value : ""}
-          onChange={(event) => onEdit(field, event.target.value)}
+          value={value}
+          onChange={(event) => onType(field, event.target.value)}
           maxLength={MAX_LENGTH[field] + 20}
           autoComplete="off"
-          data-focus={field === "name" ? "name" : undefined}
-          data-outside-field={field}
+          data-focus={field}
+          data-draft-field={field}
         />
       )}
     </Field>

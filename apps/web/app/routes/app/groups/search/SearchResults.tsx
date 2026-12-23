@@ -1,5 +1,7 @@
 import type { SearchPageData } from "./loadSearch";
 import type { UnitChoices } from "@caretook/data/schema";
+import type { HomePlace } from "~/lib/providers/providerDirectory";
+import type { GroupPerson } from "~/lib/providers/peopleList";
 import type { ResultSection } from "~/lib/search/searchResults";
 import type { EasyOpenedRef } from "./useEasyOpened";
 import type { GroupTagRow } from "~/lib/tags/tags.sync";
@@ -9,30 +11,35 @@ import { useMemo, useState } from "react";
 import { Link } from "react-router";
 import { labelWords, search as searchText } from "@caretook/data/i18n";
 import { searchKind } from "@caretook/data/labels/search";
+import { HomeRow } from "~/components/providers";
 import { useGroupRecordTags } from "~/components/tags";
 import { LINK, LIST_BOX, TITLE_SECTION } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
+import { tagsOfPerson } from "~/lib/providers/peopleList";
 import { resultCountText } from "~/lib/search/searchResults";
 import { useSchedulePasses } from "~/lib/medications/medicationPasses.sync";
 import { useLiveQuery } from "~/lib/sync";
 import { namedFirst } from "~/lib/tags/tagPicker";
 import { membersQuery, toMember } from "~/lib/timeline/timeline.sync";
-import { EasyResultSheet } from "./EasyResultSheet";
+import { EasyHomeSheet, EasyMemberSheet, EasyResultSheet } from "./EasyResultSheet";
 import { ConditionResultItem } from "./ConditionResultItem";
 import { EntryResultItem } from "./EntryResultItem";
 import { MedicationResultItem } from "./MedicationResultItem";
+import { MemberResultItem } from "./MemberResultItem";
 import { ProviderResultItem } from "./ProviderResultItem";
+import { Marked } from "./resultParts";
 import { SearchTodos } from "./SearchTodos";
 import { parseSearch } from "@caretook/data/domain";
 
 /**
  * Everything under the field: one polite status line (the count, "No
  * matches…", or "Preparing search…"), then a section per type with matches,
- * each a list of its best few and a way to see the rest. For the easy roles
- * a provider, medication or condition opens a read-only sheet here
+ * each a list of its best few and a way to see the rest. The group's
+ * members, then the care recipient's home, head the providers when they match. For the easy roles
+ * a member, a provider, the home, medication or condition opens a read-only sheet here
  * (`EasyResultSheet`) rather than its section, and entries have no "See all
  * in timeline" (the easy view has no search to show it).
  *
@@ -44,6 +51,12 @@ import { parseSearch } from "@caretook/data/domain";
  */
 export function SearchResults({
   data,
+  sections,
+  home,
+  homeFound,
+  everyone,
+  people,
+  providerTags,
   groupId,
   canWrite,
   units,
@@ -51,6 +64,18 @@ export function SearchResults({
   unavailable,
 }: {
   data: SearchPageData;
+  /** The sections shown: the index's, with the members and the home counted when they're found (`withFound`). */
+  sections: ResultSection[];
+  /** The care recipient's home, for the easy roles' sheet: null when it has no street. */
+  home: HomePlace | null;
+  /** The home matches: its row heads the providers. */
+  homeFound: boolean;
+  /** Every member, for the easy roles' sheet. */
+  everyone: readonly GroupPerson[];
+  /** The members found, whose rows head the providers. */
+  people: readonly GroupPerson[];
+  /** The providers' tags by record, live. */
+  providerTags: Map<string, GroupTagRow[]>;
   groupId: string;
   canWrite: boolean;
   units: UnitChoices;
@@ -70,7 +95,6 @@ export function SearchResults({
   // Todos' due days are the recipient's.
   const timeZone = group.recipient?.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone;
   const entryTags = useGroupRecordTags(groupId, "entry");
-  const providerTags = useGroupRecordTags(groupId, "provider");
   const medicationTags = useGroupRecordTags(groupId, "medication");
   const todoTags = useGroupRecordTags(groupId, "todo");
   // A result's tags, the ones its text names first (`loadSearch`'s `namedTags`).
@@ -81,26 +105,28 @@ export function SearchResults({
   const imageOf = (userId: string) => members.get(userId)?.image ?? null;
   // The easy roles' read-only sheet, when one is open.
   // Only which one: the sheet reads the row as it is now, so synced edits and deletes show (B-469).
-  const [opened, setOpened] = useState<EasyOpenedRef | null>(null);
+  const [opened, setOpened] = useState<
+    EasyOpenedRef | { type: "home" } | { type: "member"; id: string } | null
+  >(null);
   const open = (item: EasyOpenedRef) => (group.easyRole ? () => setOpened(item) : undefined);
   const status = listing
-    ? resultCountText(data.sections, data.q, data.tagName, words)
+    ? resultCountText(sections, data.q, data.tagName, words)
     : unavailable
       ? t("status.unavailable")
-      : preparing && !data.sections.length
+      : preparing && !sections.length
         ? t("status.preparing")
         : !text
           ? ""
           : data.empty
             ? t("status.onlyExclusions")
-            : resultCountText(data.sections, data.q, data.tagName, words);
+            : resultCountText(sections, data.q, data.tagName, words);
 
   return (
     <>
       <p role="status" className="text-muted min-h-5 text-sm" data-search-status data-for={data.q}>
         {status}
       </p>
-      {data.sections.map((section) => (
+      {sections.map((section) => (
         <section key={section.type} aria-labelledby={`results-${section.type}`} data-section={section.type}>
           <h2 id={`results-${section.type}`} className="mb-1 flex items-baseline justify-between gap-2">
             <span className={TITLE_SECTION}>{labelWords({ searchKind }, section.type, words)}</span>
@@ -120,6 +146,25 @@ export function SearchResults({
             />
           ) : (
             <ul className={LIST_BOX}>
+              {section.type === "provider" &&
+                people.map((person) => (
+                  <MemberResultItem
+                    key={person.id}
+                    person={person}
+                    notes={data.notes}
+                    search={search}
+                    onOpen={group.easyRole ? () => setOpened({ type: "member", id: person.id }) : undefined}
+                    tags={tagsOfPerson(person, providerTags)}
+                  />
+                ))}
+              {section.type === "provider" && home && homeFound && (
+                <HomeRow
+                  home={home}
+                  look="full"
+                  title={<Marked text={home.name} search={search} />}
+                  open={group.easyRole ? () => setOpened({ type: "home" }) : undefined}
+                />
+              )}
               {section.hits.map((hit) => {
                 if (section.type === "entry") {
                   const entry = data.entries[hit.id];
@@ -194,7 +239,14 @@ export function SearchResults({
           />
         </section>
       ))}
-      {opened && (
+      {opened?.type === "home" && <EasyHomeSheet home={home} onClose={() => setOpened(null)} />}
+      {opened?.type === "member" && (
+        <EasyMemberSheet
+          person={everyone.find((person) => person.id === opened.id) ?? null}
+          onClose={() => setOpened(null)}
+        />
+      )}
+      {opened && opened.type !== "home" && opened.type !== "member" && (
         <EasyResultSheet
           openedRef={opened}
           groupId={groupId}

@@ -4,7 +4,7 @@ import { defineNamespace } from "../namespace";
 // translation is checked against and looked up by, so it loads with one, never with the English screens
 // (errorLookup.ts). `codes`: the services' 4xx codes, word for word. `validation`: the schemas' messages. `device`:
 // the local writes' refusals (`*.sync.ts`). `zod`: what Zod says where a schema has no message, without its technical
-// part (messageKey.ts).
+// part (messageKey.ts); English screens say its limits plainly (plainLimit.ts).
 export const errors = defineNamespace("errors", {
   codes: {
     settings: { signupClosed: "This isn't available right now. Try again later." },
@@ -13,7 +13,7 @@ export const errors = defineNamespace("errors", {
       notFound: "Repeating series not found",
       noRecipient: "This care group has no care recipient yet",
       recipientNotInGroup: "That care recipient isn't in this care group",
-      providerNotInGroup: "A series' providers must be in this care group",
+      providerNotInGroup: "A series' contacts must be in this care group",
     },
     timelineEntryService: {
       seriesNotInGroup: "A visit must belong to a series of its kind in this care group",
@@ -144,7 +144,7 @@ export const errors = defineNamespace("errors", {
       notFound: "Care period not found",
       noRecipient: "This care group has no care recipient yet",
       recipientNotInGroup: "That care recipient isn't in this care group",
-      badPlace: "The place must be a provider in this care group",
+      badPlace: "The place must be a contact in this care group",
       futureStart: "A care period can't start in the future",
     },
     connectorGrantService: {
@@ -167,7 +167,7 @@ export const errors = defineNamespace("errors", {
       notFound: "Live document not found",
       entryNotFound: "That entry is gone. It may have been deleted.",
       wrongKind: "Only notes and events can have live notes",
-      providerNotFound: "That provider is gone. They may have been deleted.",
+      providerNotFound: "That contact is gone. They may have been deleted.",
       medicationNotFound: "That medication is gone. It may have been deleted.",
       carePeriodNotFound: "That care period is gone. It may have been deleted.",
       todoNotFound: "That todo is gone. It may have been deleted.",
@@ -199,12 +199,11 @@ export const errors = defineNamespace("errors", {
     careRecipientDetailsService: {
       invalid: "Check the form and try again",
       notAllowed: "Only owners, admins and caretakers can see or change these details",
-      managersOnly: "Only owners and admins can change emergency contacts",
     },
     emergencyContactService: {
       invalid: "Check the emergency contacts and try again",
       notAllowed: "Only owners and admins can change emergency contacts",
-      noPhone: "Only members with a phone number in the group can be emergency contacts",
+      noPhone: "Emergency contacts need a phone number",
     },
     userContactService: { invalid: "Check the form and try again" },
     memberSharingService: {
@@ -223,10 +222,10 @@ export const errors = defineNamespace("errors", {
       notFound: "Condition not found",
       hasConditions: "Remove the conditions on file before recording No known conditions",
       invalidNoKnown: "No known conditions needs a time, or none to clear it",
-      badProvider: "Choose a provider in this care group",
-      labProvider: "A lab can't diagnose or manage a condition",
-      providerNotFound: "That provider is gone. It may have been deleted.",
-      managerNotInGroup: "A condition and the providers who manage it must be in one care group",
+      badProvider: "Choose a contact in this care group",
+      labProvider: "Labs, relatives, friends and neighbors can't diagnose or manage a condition",
+      providerNotFound: "That contact is gone. It may have been deleted.",
+      managerNotInGroup: "A condition and the contacts who manage it must be in one care group",
     },
     medicationConditionService: {
       invalid: "The medication's condition link is invalid",
@@ -234,18 +233,36 @@ export const errors = defineNamespace("errors", {
       conditionNotFound: "That condition is gone. It may have been deleted.",
     },
     providerService: {
-      invalid: "The provider is invalid",
-      notFound: "Provider not found",
-      badPractice: "The practice must be a practice or pharmacy in this care group",
-      practiceInUse: "Clinicians are linked to this practice. Move them to another practice first.",
+      invalid: "The contact is invalid",
+      notFound: "Contact not found",
+      practiceInUse: "People are linked to this place. Move them to another place first.",
       practiceHasProviders:
-        "Providers are linked to this practice. Move them to another practice, or delete them, first.",
+        "People are linked to this place. Move them to another place, or delete them, first.",
+      linkedToMember: "This contact is merged with a member of the group. Separate them first.",
+      onEmergencyList: "This person is an emergency contact. Remove them from the emergency contacts first.",
+      notMembersContact: "They aren't a member of this group anymore",
+    },
+    contactMemberService: {
+      invalid: "Check the form and try again",
+      notFound: "Care group not found",
+      notAllowed: "Only owners and admins can merge a contact with a member",
+      contactNotFound: "That contact is gone. It may have been deleted.",
+      notMember: "They aren't a member of this group anymore",
+      notPerson: "Only a person can be merged with a member",
+      notInvitable: "A place can't be invited",
+      alreadyMember: "They're already a member of this group",
+      taken: "That contact is already merged with another member",
+    },
+    providerPlaceService: {
+      invalid: "The link to a place is invalid",
+      providerNotFound: "That contact is gone. They may have been deleted.",
+      badPlace: "Choose a place in this care group that they can work at",
     },
     entryProviderService: {
-      invalid: "The provider link is invalid",
+      invalid: "The contact link is invalid",
       entryNotFound: "That entry is gone. It may have been deleted.",
-      providerNotFound: "That provider is gone. They may have been deleted.",
-      wrongKind: "Only notes and events can be linked to providers",
+      providerNotFound: "That contact is gone. They may have been deleted.",
+      wrongKind: "Only notes and events can be linked to contacts",
     },
     searchService: { notFound: "Care group not found" },
     sync: {
@@ -268,7 +285,7 @@ export const errors = defineNamespace("errors", {
       noRecipient: "This care group has no care recipient yet",
       recipientNotInGroup: "That care recipient isn't in this care group",
       assigneeNotMember: "The assignee must be a member of this care group",
-      badLink: "A linked provider, medication or event must be in this care group",
+      badLink: "A linked contact, medication or event must be in this care group",
       notAnOccurrence: "That isn't a repeating todo's next occurrence",
       completionOnly: "You can only complete or reopen todos assigned to you",
       badParent:
@@ -360,7 +377,6 @@ export const errors = defineNamespace("errors", {
     yearFrom: "Enter a year from {{min}}",
     yearTo: "Enter a year up to {{max}}",
     atMostPlans: "At most {{max}} insurance plans",
-    atMostContacts: "At most {{max}} outside contacts",
     onePrimary: "Only one plan can be primary",
     oneSecondary: "Only one plan can be secondary",
     onlyRepeat: "Only notes and events repeat",
@@ -393,7 +409,7 @@ export const errors = defineNamespace("errors", {
     choosePharmacy: "Choose a pharmacy in this care group",
     atLeastMinute: "Must be at least a minute",
     atMostDay: "At most a day",
-    providerTwice: "A provider is listed twice",
+    providerTwice: "A contact is listed twice",
     allDayTime: "An all-day item has no time",
     timeOrAllDay: "Choose a time, or all day",
     allDayEnd: "An all-day item has no end time",
@@ -402,8 +418,7 @@ export const errors = defineNamespace("errors", {
     enterPhone: "Enter a phone number",
     phoneShape: "Use digits, spaces, ( ) - . and an optional + or extension",
     webAddress: "Enter a web address, like clinic.example",
-    practiceInPractice: "A practice or pharmacy can't belong to another practice",
-    ownPractice: "A provider can't be its own practice",
+    hoursPlace: "Only a place has hours",
     timeZone: "Unknown time zone",
     passNameTaken: "Another med time already has that name",
     roleNameTaken: "Another role already has that name",
@@ -420,9 +435,10 @@ export const errors = defineNamespace("errors", {
     someoneInGroup: "Choose someone in this care group",
     parentTodo: "Choose a todo in this care group that can have steps",
     subtaskRepeat: "A step, or a todo with steps, can't repeat",
-    chooseProvider: "Choose a provider in this care group",
+    chooseProvider: "Choose a contact in this care group",
     chooseMedication: "Choose a medication in this care group",
     chooseEvent: "Choose an event in this care group",
+    choosePerson: "Choose a person in this care group",
     enterTodo: "Enter a todo",
     notRepeat: "Not a repeat",
     subtaskDue: "A step can't be due after the todo it's part of",
@@ -477,10 +493,10 @@ export const errors = defineNamespace("errors", {
     visitGone: "This visit is gone",
     pastVisitAfter: "A past visit can't change the visits after it",
     tooManyPasses: "A care group can have at most {{max}} med times",
-    chooseProviders: "Choose providers in this care group",
+    chooseProviders: "Choose contacts in this care group",
     noSharedPhone: "Has no phone number in this group",
     choosePasses: "Choose med times in this care group",
-    choosePractice: "Choose a practice or pharmacy in this care group",
+    chooseWorkplace: "Choose a place in this care group that they can work at",
     otherEvent: "Choose another event in this care group",
     chooseSeries: "Choose a series in this care group",
     pastVisitStays: "A past visit stays as it was",
@@ -517,7 +533,7 @@ export const errors = defineNamespace("errors", {
     prescriberName: "Check the prescriber's name",
     pharmacyName: "Check the pharmacy's name",
     placeName: "Check the place's name",
-    providerName: "Check the provider's name",
+    providerName: "Check the contact's name",
     cardInvalid: "This card can't be saved as it is.",
     alreadyRescheduled: "This event was already rescheduled",
     entryRepeat: "This entry can't repeat",
@@ -544,13 +560,13 @@ export const errors = defineNamespace("errors", {
     unnamedDone: "Nothing is left to give in This med time today.",
     unnamedNotThen: "Nothing in This med time can be given at that time.",
     practiceLinkedOne:
-      "{{total}} provider is linked to this practice. Move them to another practice, or delete them, first.",
+      "{{total}} contact is linked to this practice. Move them to another practice, or delete them, first.",
     practiceLinkedMany:
-      "{{total}} providers are linked to this practice. Move them to another practice, or delete them, first.",
+      "{{total}} contacts are linked to this practice. Move them to another practice, or delete them, first.",
     pharmacyLinkedOne:
-      "{{total}} provider is linked to this pharmacy. Move them to another practice, or delete them, first.",
+      "{{total}} contact is linked to this pharmacy. Move them to another practice, or delete them, first.",
     pharmacyLinkedMany:
-      "{{total}} providers are linked to this pharmacy. Move them to another practice, or delete them, first.",
+      "{{total}} contacts are linked to this pharmacy. Move them to another practice, or delete them, first.",
   },
   zod: {
     input: "Invalid input",

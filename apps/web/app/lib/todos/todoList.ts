@@ -2,8 +2,8 @@ import type { Words } from "@caretook/data/i18n";
 import type { TodoTree, TreeTodo } from "./todoTreeView";
 
 import { todos as todoText } from "@caretook/data/i18n";
-import type { TodoRuleFields } from "@caretook/data/domain";
-import { assigneeOf, localDate, todoState, dayHeading } from "@caretook/data/domain";
+import type { HeldTodo } from "@caretook/data/domain";
+import { holderIdOf, isUnassigned, localDate, todoState, dayHeading } from "@caretook/data/domain";
 import { activeWords } from "~/lib/i18n/useWords";
 
 // The todo list's shape (pure; web:unit tests it): which todos the
@@ -63,17 +63,13 @@ export const DEFAULT_WHO: TodoWho = "everyone";
 /** The filter in effect: `?who=`, else Everyone. */
 export const whoOf = (search: string): TodoWho => parseWho(search) ?? DEFAULT_WHO;
 
-type Assigned = Pick<TodoRuleFields, "assigneeId" | "assigneeName" | "doneAt">;
-
 /**
- * Whether the filter shows a todo. Mine: assigned to me. Unassigned: nobody
- * (a typed-in name's todo isn't up for grabs, so it's under Everyone only).
+ * Whether the filter shows a todo. Mine: I have it (`holderIdOf`). Unassigned: nobody
+ * (a saved person's or typed-in name's todo isn't up for grabs, so it's under Everyone only).
  */
-export const showsTodo = (who: TodoWho, todo: Assigned, userId: string) => {
+export const showsTodo = (who: TodoWho, todo: HeldTodo, userId: string) => {
   if (who === "everyone") return true;
-  const assignee = assigneeOf(todo);
-  if (who === "mine") return assignee.type === "member" && assignee.userId === userId;
-  return assignee.type === "none";
+  return who === "mine" ? holderIdOf(todo) === userId : isUnassigned(todo);
 };
 
 export type TodoSection<T> = {

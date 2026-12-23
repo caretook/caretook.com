@@ -33,9 +33,6 @@ describe("toRecipientDetails", () => {
         { rank: "secondary", memberId: "EM-2", insurer: "Example Mutual", id: "b", phone: "(555) 010-3310" },
         { id: "bad", insurer: "No member ID" },
       ]),
-      outside_contacts: JSON.stringify([
-        { id: "c", name: "Rosa", phone: "(555) 010-4410", emergencyRank: 3 },
-      ]),
       updated_at: null,
     });
     expect(details).toEqual({
@@ -51,9 +48,6 @@ describe("toRecipientDetails", () => {
           groupNumber: null,
           phone: "(555) 010-3310",
         },
-      ],
-      outsideContacts: [
-        { id: "c", name: "Rosa", relationship: null, phone: "(555) 010-4410", emergencyRank: 3 },
       ],
     });
   });

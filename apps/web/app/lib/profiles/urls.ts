@@ -12,8 +12,11 @@ export type ProfileSheet = (typeof PROFILE_SHEETS)[number];
 const isProfileSheet = (sheet: unknown): sheet is ProfileSheet =>
   (PROFILE_SHEETS as readonly unknown[]).includes(sheet);
 
+/** On the emergency sheet's URL: the saved person to add to the list as it opens. */
+export const EMERGENCY_ADD_PARAM = "add";
+
 /** The profile's bands a link can land on: their HTML ids. */
-export const PROFILE_ANCHORS = { allergies: "allergies" } as const;
+export const PROFILE_ANCHORS = { allergies: "allergies", location: "location" } as const;
 
 /** The page of what a file is on: the entry's, or the record's. */
 const ownerPage = (groupId: string, owner: FileOwner) => {
@@ -32,6 +35,9 @@ export const profileUrls = {
    */
   profile: (groupId: string, sheet?: ProfileSheet) =>
     `${groupHome(groupId)}/profile${isProfileSheet(sheet) ? `/${sheet}` : ""}`,
+  /** The emergency sheet with a saved person put on the list, for the phone they lack. */
+  addEmergencyContact: (groupId: string, contactId: string) =>
+    `${groupHome(groupId)}/profile/emergency?${EMERGENCY_ADD_PARAM}=${encodeURIComponent(contactId)}`,
   /** The recipient's printable emergency sheet (a page, not a sheet over the profile). */
   profilePrint: (groupId: string) => `${groupHome(groupId)}/profile/print`,
   /** The add-an-insurance-plan sheet over the profile (writers). */
@@ -41,6 +47,8 @@ export const profileUrls = {
     `${groupHome(groupId)}/profile/insurance/${segment(planId)}`,
   /** The profile at its Allergies band, where every member reads them and writers add and open them. */
   profileAllergies: (groupId: string) => `${groupHome(groupId)}/profile#${PROFILE_ANCHORS.allergies}`,
+  /** The profile at its Location, where every member reads the home's address. */
+  profileLocation: (groupId: string) => `${groupHome(groupId)}/profile#${PROFILE_ANCHORS.location}`,
   /** The add-an-allergy sheet over the profile (writers). */
   newAllergy: (groupId: string) => `${groupHome(groupId)}/profile/allergies/new`,
   /** One allergy's sheet over the profile: change or remove it (writers). */

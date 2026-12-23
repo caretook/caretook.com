@@ -73,7 +73,7 @@ const open = (url = LAUNCH) =>
 
 const dialog = page.getByRole("dialog", { name: "Add a todo" });
 const title = () => dialog.getByRole("textbox", { name: "Todo" });
-const links = () => dialog.getByRole("list", { name: "Linked to" });
+const links = () => dialog.getByRole("list", { name: "About" });
 const field = (name: string) =>
   document.querySelector<HTMLInputElement>(`[role=dialog] input[name="${name}"]`)?.value;
 

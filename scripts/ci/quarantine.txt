@@ -36,11 +36,13 @@ apps/web/app/routes/app/groups/timeline/timelineSearch.browser.test.tsx	searchin
 apps/web/app/routes/app/groups/profile/conditions.browser.test.tsx	a condition's sheet shows the status, since and note; resolving moves it to Past and reactivating back	B-3008
 packages/data/src/services/appGroup.int.test.ts	appGroupService shows no group the app isn't on for, nor to a second app	B-3016
 apps/web/app/components/quick-entry/quickEntryUsage.browser.test.tsx	Jot's usage events Jot closed while its save's write runs tracks only jot.saved once the write finishes	B-3056
-apps/web/app/routes/app/groups/profile/sheetUndo.browser.test.tsx	Undo after a profile sheet's save a save that changes nothing records nothing, and Undo puts back only what the save changed: Basics' fields; the note; the routine; Contact's old email, leaving the phones; Emergency contacts' order and primary contact, leaving the outside contacts	B-3067
+apps/web/app/routes/app/groups/profile/sheetUndo.browser.test.tsx	Undo after a profile sheet's save a save that changes nothing records nothing, and Undo puts back only what the save changed: Basics' fields; the note; the routine; Contact's old email, leaving the phones; Emergency contacts' order and primary contact	B-3067
 apps/web/app/components/quick-entry/quickEntryHelpLink.browser.test.tsx	the link to the cheat sheet in the sheet opened on the cheat sheet itself, it opens a new tab, and the sheet stays with what was typed (B-3033)	B-3080
 apps/web/test/device.browser.test.tsx	a closed device is let go, so a file can open any number of them a screen in the frame, searchable: its database and Wasm memory are freed	B-3274
 packages/ui/src/TabNav.browser.test.tsx	TabNav FormTabs's underline runs along the current tab's foot, and slides to the next	B-3313
 apps/web/app/components/quick-entry/quickEntryUsage.browser.test.tsx	Jot's usage events opening a card's editor tracks jot.editOpened with its kind, and the close it brings is no abandon	B-3323
 apps/web/app/routes/app/groups/entry/entryAround.browser.test.tsx	entry back to timeline the entry page's Back to the timeline it came from steps back to the filtered timeline instead of pushing a fresh one	B-3340
 apps/web/app/routes/app/groups/periods/periods.browser.test.tsx	the place fields an unpicked kind hides them, and another than Home shows them; a place refused after switching to Home opens them again, with its error	B-3360
-apps/web/app/routes/app/groups/timeline/useHistoryCutoff.browser.test.tsx	useHistoryCutoff moves on as the minute turns	B-3361
+apps/web/app/routes/app/groups/todos/todoEditAssignee.browser.test.tsx	the assignee changed in the sheet two edits in one Undo take back the person the first saved; one it was given to since keeps it	B-3396
+packages/ui/src/TabNav.browser.test.tsx	TabNav TabNav's underline runs along the current tab's foot, and slides to the next	B-3420
+packages/api/src/admin/waitlistAdmin.int.test.ts	admin.waitlist.invite writes the invite in the language of the page they joined from, English with none	B-3432

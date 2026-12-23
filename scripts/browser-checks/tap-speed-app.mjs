@@ -27,7 +27,7 @@ import { fileURLToPath } from "node:url";
 
 import { DEV_FAMILY, PASSWORD, psql, randomIp } from "./fixtures.mjs";
 import { TAP_NOTE, TAPS, tapSource } from "./tap-list.mjs";
-import { overLimits, summary, table } from "./tap-table.mjs";
+import { overLimits, stalls, summary, table } from "./tap-table.mjs";
 
 const ROUNDS = Number(process.env.TAP_ROUNDS ?? 7);
 const only = new RegExp(process.env.TAP_ONLY ?? "");
@@ -216,11 +216,18 @@ writeFileSync(join(app, "public/tap-speed.js"), pageScript());
 const runs = new Map(taps.map((tap) => [tap.name, []]));
 const rowsNow = () =>
   taps.filter((tap) => runs.get(tap.name).length).map((tap) => summary(tap.name, runs.get(tap.name)));
-let timings = 0;
+/** The first timing's rows, once it's done: a tap timed again keeps its first stalls here. */
+let first = null;
+const retimed = new Set();
 /** After a timing: the taps to time again, their numbers dropped. None after the second. */
 const again = () => {
-  const slow = timings++ ? [] : rowsNow().filter((row) => overLimits(row).length);
-  for (const { name } of slow) runs.set(name, []);
+  if (first) return [];
+  first = rowsNow();
+  const slow = first.filter((row) => overLimits(row).length);
+  for (const { name } of slow) {
+    runs.set(name, []);
+    retimed.add(name);
+  }
   if (slow.length) step(`again: ${slow.map((row) => row.name).join(", ")}`);
   return slow.map((row) => row.name);
 };
@@ -325,6 +332,9 @@ psql(
 );
 const rows = rowsNow();
 if (rows.length) console.log(`\n${table("iPhone app", rows, os.loadavg()[0])}\n`);
+// Every timing's: the first's rows, then those of the taps timed again.
+const timings = first ? [...first, ...rows.filter((row) => retimed.has(row.name))] : rows;
+for (const line of stalls(timings)) console.log(`STALL ${line}`);
 if (problem) fail(`${problem} (${out}: run.log, failed.png)`);
 const over = rows.flatMap(overLimits);
 if (over.length) fail(`over their limits, twice:\n${over.join("\n")}`);

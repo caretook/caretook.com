@@ -20,7 +20,7 @@ import { QUICK_ENTRY_PLACEHOLDER, READER_REFUSAL } from "./quickEntryCopy";
 // the timeline's. The real frame around the probe (test/probe.tsx) at a
 // group page that isn't the timeline; the settings pages for outside a group.
 
-const PROVIDERS_URL = `/app/groups/${TEST_GROUP.id}/providers`;
+const PROVIDERS_URL = `/app/groups/${TEST_GROUP.id}/contacts`;
 const TIMELINE_URL = `/app/groups/${TEST_GROUP.id}/timeline`;
 
 const ROUTES: DeviceRoute[] = [

@@ -27,8 +27,25 @@ const member = (role: string, userId: string): EntryMemberLink => ({
   role,
   userId,
   name: null,
+  contactId: null,
+  contact: null,
 });
-const typed = (role: string, name: string): EntryMemberLink => ({ id: `l${++n}`, role, userId: null, name });
+const typed = (role: string, name: string): EntryMemberLink => ({
+  id: `l${++n}`,
+  role,
+  userId: null,
+  name,
+  contactId: null,
+  contact: null,
+});
+const DEE = "c-dee";
+/** A saved person: Dee, or no one once deleted. */
+const saved = (role: string, live = true, memberId: string | null = null): EntryMemberLink => ({
+  ...member(role, ""),
+  userId: null,
+  contactId: DEE,
+  contact: live ? { name: "Dee Marsh", type: "neighbor", memberId } : null,
+});
 const inRole = (people: EntryPeople[], role: string) => people.find((p) => p.role === role)?.people;
 
 describe("rolesFor", () => {
@@ -175,9 +192,9 @@ describe("offeredRoles", () => {
       ]);
     });
 
-    it("offers a hidden Going held as an event's With", () => {
+    it("always offers no role, hidden before or not", () => {
       const going = new Set(["going"] as const);
-      expect(offeredRoles(event, [], [], [], going)).toEqual(["driver", "phoneSupport"]);
+      expect(offeredRoles(event, [], [], [], going)).toEqual(["going", "driver", "phoneSupport"]);
       expect(offeredRoles(event, [], [{ role: "with" }], [], going)).toEqual([
         "going",
         "driver",
@@ -197,6 +214,14 @@ describe("peopleOf", () => {
     expect(peopleOf(dose("given"), [])).toEqual([{ role: "gave", people: logger }]);
     expect(peopleOf(vital, [])).toEqual([{ role: "measured", people: logger }]);
     expect(peopleOf(event, [])).toEqual([]);
+  });
+
+  it("shows a member and the saved person linked to them once, with both rows, and a role of either is held", () => {
+    const [own, theirs] = [member("driver", SAM), saved("driver", true, SAM)];
+    expect(inRole(peopleOf(event, [own, theirs], new Set([SAM])), "driver")).toEqual([
+      { type: "member", userId: SAM, linkIds: [own.id, theirs.id] },
+    ]);
+    expect(openRoles(event, [{ role: "driver" }], [theirs], new Set([SAM]))).toEqual([]);
   });
 
   it("replaces the default with a row, and keeps it beside a row in another role", () => {
@@ -252,6 +277,21 @@ describe("peopleOf", () => {
       expect(inRole(peopleOf(entry, [row]), "with"), entry.kind).toEqual([
         { type: "member", userId: SAM, linkIds: [row.id] },
       ]);
+  });
+
+  it("reads a saved person with who they are, once per role, and a deleted one still by their id", () => {
+    const row = saved("driver");
+    const gone = saved("phoneSupport", false);
+    expect(peopleOf(event, [row, { ...row, id: "again" }, gone])).toEqual([
+      {
+        role: "driver",
+        people: [{ type: "contact", contactId: DEE, contact: row.contact, linkIds: [row.id, "again"] }],
+      },
+      {
+        role: "phoneSupport",
+        people: [{ type: "contact", contactId: DEE, contact: null, linkIds: [gone.id] }],
+      },
+    ]);
   });
 
   it("reads a blank Gave as someone, never the logger", () => {
@@ -358,6 +398,11 @@ describe("openRoles", () => {
     expect(openRoles(event, needs("driver"), [left], members)).toEqual(["driver"]);
     expect(openRoles(event, needs("driver"), blanks, members)).toEqual(["driver"]);
     expect(openRoles(event, needs("driver"), [left, ...blanks, member("driver", SAM)], members)).toEqual([]);
+  });
+
+  it("is filled by a saved person, and open again once they're deleted", () => {
+    expect(openRoles(event, needs("driver"), [saved("driver")], members)).toEqual([]);
+    expect(openRoles(event, needs("driver"), [saved("driver", false)], members)).toEqual(["driver"]);
   });
 
   it("takes a member's row as filling it until the members are known", () => {

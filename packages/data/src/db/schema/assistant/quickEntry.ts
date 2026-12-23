@@ -45,7 +45,7 @@ import { foldSearchText } from "../../../domain/search/search";
 import { TODO_LIMITS } from "../todos/todo";
 import { localTime } from "../../../domain/todos/todoRules";
 import { TIMELINE_LIMITS } from "../timeline/timelineEntry";
-import { sharesContactDetails } from "../providers/provider";
+import { isPersonType, sharesContactDetails } from "../providers/provider";
 import { similarSymptoms } from "../timeline/symptomCatalog";
 import {
   BP_ORDER_MESSAGE,
@@ -101,6 +101,9 @@ export type QuickEntryProvider = {
   name: string;
   type: ProviderType;
   address?: string | null;
+  /** The member they are, and their place among the emergency contacts: either keeps their address out of a place. */
+  memberId?: string | null;
+  emergencyRank?: number | null;
 };
 
 /** A medication pass (a named round), as quick entry reads it. */
@@ -1176,7 +1179,7 @@ const matchProvider = (
   const nameWords = wordsOf(provider.name).filter((w) => !HONORIFICS.has(w));
   if (!nameWords.length) return null;
   const typed = idx.map((i) => ({ i, w: wordsOf(tokens[i]!.w).join("") }));
-  const person = provider.type === "clinician" || provider.type === "other";
+  const person = isPersonType(provider.type);
   const used: number[] = [];
   let score = 0;
   if (person) {
@@ -3516,9 +3519,11 @@ const eventReadings = (s: PartState, forced: boolean): QuickEntryReading[] => {
   const providerUsed = new Set(providers.flatMap((p) => p.used));
   const placeProvider = providers.find((p) => p.used.some((i) => placeIdx.includes(i)));
   const placeText = placeIdx.length ? rawOf(s.tokens, placeIdx) : null;
-  // An "other" contact's address (a neighbor's home) never fills the place.
+  // A private person's address (a neighbor's home) never fills the place.
+  const shares = ({ type, memberId = null, emergencyRank = null }: QuickEntryProvider) =>
+    sharesContactDetails({ type, memberId, emergencyRank });
   const address = (p: NameMatch<QuickEntryProvider> | undefined) =>
-    (p && sharesContactDetails(p.item.type) && p.item.address?.trim()) || null;
+    (p && shares(p.item) && p.item.address?.trim()) || null;
   // A provider's own name in the place ("at Riverside Dialysis") isn't measured.
   const placeOver = isOverCut(
     rawOf(

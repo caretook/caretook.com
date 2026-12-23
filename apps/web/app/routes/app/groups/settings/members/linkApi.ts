@@ -6,6 +6,7 @@ import { load } from "~/lib/core/api";
 import { formString } from "~/lib/core/form";
 import { rpc } from "~/lib/core/rpc";
 import { failedSave } from "../api";
+import { contactIn } from "./contactField";
 import { asShownTo, refusedAs } from "./forUser";
 import { inviteRefusal } from "./invites";
 import { DEFAULT_INVITE_OPTIONS, linkRoles, parseLinkForm, requestRefusal } from "./linkRules";
@@ -15,7 +16,10 @@ import { DEFAULT_INVITE_OPTIONS, linkRoles, parseLinkForm, requestRefusal } from
 // from the API: online, for owners and admins only. Revoking a link is the
 // email invites' `revokeInvite` (inviteApi.ts).
 
-export type LinkActionResult = { ok: true; created?: boolean } | Refusal;
+/** A link just made: its invite's id, its token, and the role it gives. */
+export type MadeLink = { id: string; token: string; role: string };
+
+export type LinkActionResult = { ok: true; created?: boolean; link?: MadeLink } | Refusal;
 
 /**
  * The group's links and waiting requests, and what the invite controls may
@@ -79,8 +83,12 @@ export const linkAction = async (
         myRole,
       );
       if (!parsed.ok) return parsed;
-      await rpc.invite.createLink({ groupId, ...parsed.data }, named);
-      return { ok: true, created: true };
+      const made = await rpc.invite.createLink({ groupId, ...parsed.data, ...contactIn(form) }, named);
+      return {
+        ok: true,
+        created: true,
+        link: { id: made.invite.id, token: made.token, role: parsed.data.role },
+      };
     }
     const id = formString(form, "requestId");
     if (intent === "approveRequest") await rpc.joinRequest.approve({ id }, named);

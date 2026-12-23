@@ -192,14 +192,14 @@ export const contentEs = {
         },
         {
           id: "providers",
-          label: "Profesionales",
-          heading: "Profesionales de salud y contactos",
+          label: "Contactos",
+          heading: "Todos los que ayudan, en una sola lista",
           paragraphs: [
             "No busques el teléfono de cardiología en el chat familiar. Llama desde aquí y revisa cuándo fue la última cita y qué se dijo.",
           ],
           image: {
             name: "providers",
-            alt: "El directorio de profesionales de salud de Grandma Edie: su farmacia, médicos, consultorio de medicina familiar, auxiliar de salud en casa y hospital, cada uno con un botón para llamar.",
+            alt: "Los contactos de Grandma Edie: su farmacia, sus médicos, su casa y las personas que ayudan, de la A a la Z, casi todos con un botón para llamar.",
           },
         },
       ],

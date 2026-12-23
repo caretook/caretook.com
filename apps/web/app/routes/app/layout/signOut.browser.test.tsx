@@ -6,7 +6,9 @@ import { renderWithDevice } from "../../../../test/device";
 import { found, waitUntil } from "../../../../test/found";
 import { TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../../test/fixtures";
 import { PROBE } from "../../../../test/probe";
+import { frame } from "@caretook/data/i18n";
 import { signOutWarning } from "~/components/shell";
+import { textOf } from "~/lib/i18n/text";
 import * as account from "../settings/account/route";
 
 // Sign out (B-290), in the account menu and Settings > Account (B-3049): with nothing
@@ -93,4 +95,35 @@ describe.each(PLACES)("Sign out in $place", ({ url, press }) => {
     await userEvent.click(page.getByRole("button", { name: "Sign out anyway" }));
     await expect.poll(() => posts).toEqual(POSTED);
   });
+});
+
+test("changes that reach the server while it asks: it says so, and still signs out only on a press", async () => {
+  const { posts, device } = await open(PLACES[1]!.url, 1);
+  await PLACES[1]!.press();
+  const open_ = await found(() => document.querySelector("dialog[open]"));
+  expect(open_.textContent).toContain(signOutWarning(1).title);
+  // The upload ends, as PowerSync empties the queue.
+  await device.db.powersync.execute("DELETE FROM ps_crud WHERE id > 0");
+  await expect.poll(() => open_.textContent).toContain(textOf(frame)("signOut.sent.title"));
+  expect(posts).toEqual([]);
+  await userEvent.click(
+    page.getByRole("dialog").getByRole("button", { name: textOf(frame)("signOut.sent.confirm") }),
+  );
+  await expect.poll(() => posts).toEqual(POSTED);
+});
+
+test("a change the server refuses while it asks still counts as lost, even on a row with one not saved already", async () => {
+  const { device } = await open(PLACES[1]!.url, 1);
+  const refuse = () =>
+    device.db.powersync.execute("INSERT INTO unsaved_change (id, line_key) VALUES (?, 'provider:one')", [
+      crypto.randomUUID(),
+    ]);
+  await refuse();
+  await device.settle();
+  await PLACES[1]!.press();
+  const open_ = await found(() => document.querySelector("dialog[open]"));
+  await expect.poll(() => open_.textContent).toContain(signOutWarning(2).title);
+  await refuse();
+  await device.db.powersync.execute("DELETE FROM ps_crud WHERE id > 0");
+  await expect.poll(() => open_.textContent).toContain(signOutWarning(1).title);
 });

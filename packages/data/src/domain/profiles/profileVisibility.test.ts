@@ -5,35 +5,52 @@ import { describe, expect, it } from "vitest";
 import {
   accountDetails,
   canBeEmergencyContact,
+  canEditMemberDetails,
+  canEditContact,
   canEditRecipient,
   canManageEmergencyContacts,
   canReadRecipient,
   contactDiffers,
   groupDetails,
+  heldDetails,
   readableRecipientGroups,
+  savedDetails,
+  SHARED_FIELDS,
   sharedContact,
   sharesAnything,
   visibleSharedFields,
 } from "./profileVisibility";
 
-const ROLES: (GroupRoleName | null)[] = ["owner", "admin", "caretaker", "viewer", null];
+const ROLES: (GroupRoleName | null)[] = [
+  "owner",
+  "admin",
+  "caretaker",
+  "viewer",
+  "easy_helper",
+  "easy_viewer",
+  null,
+];
 
-// role → [identity, basics, details, outsideContacts]
+// role → [identity, basics, homeAddress, details, outsideContacts]
 const READS: Record<string, boolean[]> = {
   owner: [true, true, true, true],
   admin: [true, true, true, true],
   caretaker: [true, true, true, true],
-  viewer: [true, true, false, false],
+  viewer: [true, true, true, false],
+  easy_helper: [true, true, true, false],
+  easy_viewer: [true, true, true, false],
   null: [false, false, false, false],
 };
 const EDITS: Record<string, boolean[]> = {
   owner: [true, true, true, true],
   admin: [true, true, true, true],
-  caretaker: [true, true, true, false],
+  caretaker: [true, true, true, true],
   viewer: [false, false, false, false],
+  easy_helper: [false, false, false, false],
+  easy_viewer: [false, false, false, false],
   null: [false, false, false, false],
 };
-const GROUPS: RecipientFieldGroup[] = ["identity", "basics", "details", "outsideContacts"];
+const GROUPS: RecipientFieldGroup[] = ["identity", "basics", "homeAddress", "details"];
 
 describe("recipient visibility", () => {
   for (const role of ROLES) {
@@ -44,18 +61,31 @@ describe("recipient visibility", () => {
   }
 
   it("lists the groups a role reads", () => {
-    expect(readableRecipientGroups("viewer")).toEqual(["identity", "basics"]);
-    expect(readableRecipientGroups("caretaker")).toEqual([
-      "identity",
-      "basics",
-      "details",
-      "outsideContacts",
-    ]);
+    expect(readableRecipientGroups("viewer")).toEqual(["identity", "basics", "homeAddress"]);
+    expect(readableRecipientGroups("caretaker")).toEqual(["identity", "basics", "homeAddress", "details"]);
     expect(readableRecipientGroups(undefined)).toEqual([]);
   });
 
   it("lets only owners and admins manage the emergency list", () => {
-    expect(ROLES.map(canManageEmergencyContacts)).toEqual([true, true, false, false, false]);
+    expect(ROLES.map(canManageEmergencyContacts)).toEqual([true, true, false, false, false, false, false]);
+  });
+});
+
+describe("who edits a saved contact", () => {
+  const edits = (contact: Parameters<typeof canEditContact>[1]) =>
+    ROLES.filter((role) => canEditContact(role, contact));
+
+  it("is every writer, but owners and admins for an emergency contact", () => {
+    expect(edits({ emergencyRank: null, member: null })).toEqual(["owner", "admin", "caretaker"]);
+    expect(edits({ emergencyRank: 1, member: null })).toEqual(["owner", "admin"]);
+  });
+
+  it("is who edits the member's details, for one linked to a member", () => {
+    const linked = (role: "admin" | "viewer", isSelf = false) =>
+      edits({ emergencyRank: 1, member: { isSelf, role } });
+    expect(linked("viewer")).toEqual(["owner", "admin", "caretaker"]);
+    expect(linked("admin")).toEqual(["owner", "admin"]);
+    expect(linked("admin", true)).toEqual(["owner", "admin", "caretaker"]);
   });
 });
 
@@ -69,25 +99,52 @@ describe("what a group sees of a member's contact details", () => {
   });
   const none = { phones: null, email: null, address: null };
   const see = (over: Partial<Parameters<typeof sharedContact>[0]>) =>
-    sharedContact({ account, agreed: false, sharedFields: [], group: none, ...over });
+    sharedContact({ account, sharedFields: [], group: none, saved: none, ...over });
 
-  it("is nothing of the account's until the member agrees, but what they showed this group before", () => {
+  it("is only what the member ticked of the account's", () => {
     expect(see({})).toEqual(none);
     expect(sharesAnything(see({}))).toBe(false);
     expect(see({ sharedFields: ["phones", "address"] })).toEqual({ ...account, email: null });
-    expect(see({ agreed: true })).toEqual(account);
   });
 
   it("is the group's own value where there is one, else the account's", () => {
     const group = groupDetails({ contactPhones: OTHER, contactEmail: "", contactAddress: null });
     expect(see({ group })).toEqual({ ...none, phones: OTHER });
-    expect(see({ group, agreed: true })).toEqual({ ...account, phones: OTHER });
+    expect(see({ group, sharedFields: SHARED_FIELDS })).toEqual({ ...account, phones: OTHER });
     expect(visibleSharedFields(see({ group, sharedFields: ["email"] }))).toEqual(["phones", "email"]);
+  });
+
+  it("falls back on what the group had saved of them, per detail and from the first contact that has it", () => {
+    const saved = savedDetails([
+      { phones: [], email: "saved@example.com", address: null },
+      { phones: OTHER, email: "later@example.com", address: null },
+    ]);
+    expect(saved).toEqual({ phones: OTHER, email: "saved@example.com", address: null });
+    expect(see({ saved })).toEqual(saved);
+    expect(see({ saved, sharedFields: ["phones"] })).toEqual({ ...saved, phones: PHONES });
+    expect(see({ saved, sharedFields: ["phones"], account: none })).toEqual(saved);
+    const group = { ...none, email: "group@example.com" };
+    expect(see({ saved, group, sharedFields: ["email"] })).toEqual({ ...saved, email: "group@example.com" });
+    expect(heldDetails(group, saved)).toEqual({ ...saved, email: "group@example.com" });
+  });
+
+  it("is edited by the member, owners and admins, and by caretakers unless they're one of those", () => {
+    const edits = (memberRole: GroupRoleName) =>
+      ROLES.map((role) => canEditMemberDetails(role, false, memberRole));
+    const managers = [true, true, false, false, false, false, false];
+    expect(edits("owner")).toEqual(managers);
+    expect(edits("admin")).toEqual(managers);
+    expect(edits("caretaker")).toEqual([true, true, true, false, false, false, false]);
+    expect(edits("viewer")).toEqual([true, true, true, false, false, false, false]);
+    expect(canEditMemberDetails("easy_viewer", true, "easy_viewer")).toBe(true);
+    expect(canEditMemberDetails(null, true, null)).toBe(false);
   });
 
   it("makes an emergency contact only of someone whose phone it sees", () => {
     expect(canBeEmergencyContact(see({ sharedFields: ["email"] }))).toBe(false);
-    expect(canBeEmergencyContact(see({ account: accountDetails(null), agreed: true }))).toBe(false);
+    expect(canBeEmergencyContact(see({ account: accountDetails(null), sharedFields: ["phones"] }))).toBe(
+      false,
+    );
     expect(canBeEmergencyContact(see({ group: { ...none, phones: OTHER } }))).toBe(true);
   });
 

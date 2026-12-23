@@ -62,7 +62,7 @@ export type MemberContactShare = MemberContactShareSelect;
 /**
  * A member's details for one group: how they're related to the recipient, and
  * the group's own phones, email and address for them. Fields left out keep
- * their value; empty clears (and the group sees the account's).
+ * their value; empty clears (and the group sees the account's where it's ticked).
  */
 export const memberDetailsZSchema = z.strictObject({
   relationship: optionalTextZSchema(CONTACT_LIMITS.relationship).optional(),
@@ -71,6 +71,9 @@ export const memberDetailsZSchema = z.strictObject({
   address: optionalAddressZSchema.optional(),
 });
 export type MemberDetailsInput = z.input<typeof memberDetailsZSchema>;
+
+/** Which of a member's account details one group sees, as they ticked them: the whole choice. */
+export const sharedFieldsZSchema = z.array(z.enum(SHARED_FIELDS)).max(SHARED_FIELDS.length);
 
 /**
  * A member's answer to a group detail that differs from their account's:

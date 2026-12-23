@@ -48,15 +48,22 @@ describe("memberContactLines", () => {
       email: contact.contactEmail,
       address: contact.address,
     });
-    expect(lines.map((l) => [l.field, l.action.kind, l.text, l.caption, l.sms?.href ?? null])).toEqual([
+    expect(lines.map((l) => [l.field, l.action?.kind, l.text, l.caption, l.sms?.href ?? null])).toEqual([
       ["phones", "call", "(555) 010-1234", "Mobile", "sms:5550101234"],
       ["phones", "call", "555 010 9999 x12", null, "sms:5550109999"],
       ["email", "email", "sam@example.com", null, null],
       ["address", "map", "1 Elm St, Springfield", null, null],
     ]);
-    expect(lines[0]?.action.label).toBe("Call Sam, mobile");
+    expect(lines[0]?.action?.label).toBe("Call Sam, mobile");
     expect(lines[0]?.sms?.label).toBe("Text Sam, mobile");
-    expect(lines[1]?.action.href).toBe("tel:5550109999,12");
+    expect(lines[1]?.action?.href).toBe("tel:5550109999,12");
+  });
+
+  it("shows a fax with nothing to tap", () => {
+    const phones = [{ label: "Fax", number: "(555) 010-2201" }];
+    expect(memberContactLines("Sam", { phones, email: null, address: null })).toEqual([
+      { field: "phones", action: null, text: "(555) 010-2201", caption: "Fax", sms: null },
+    ]);
   });
 
   it("shows only what's shared", () => {

@@ -1,36 +1,37 @@
 import type { Route } from "./+types/route";
 import type { Answered } from "~/lib/auth/refusedFor";
+import type { SharingRow } from "~/lib/care-groups/sharing.sync";
 
 import { settings } from "@caretook/data/i18n";
-import { hasContactDetails } from "@caretook/data/domain";
 import { SettingsCard, SettingsPage } from "~/components/settings";
-import { Notice } from "~/components/ui";
 import { contactDetailsSaver } from "~/lib/app-shell/me";
 import { load, toActionResult } from "~/lib/core/api";
 import { contactFromForm, issuesForRows } from "~/lib/core/contactForm";
 import { formString } from "~/lib/core/form";
 import { rpc } from "~/lib/core/rpc";
+import { sharingQuery } from "~/lib/care-groups/sharing.sync";
+import { readRows } from "~/lib/timeline/timeline.sync";
 import { sessionContext } from "~/lib/auth/session";
 import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
 import { settingsMeta } from "../settingsTitle";
 import { FOR_USER_FIELD, refusedFor } from "~/lib/auth/refusedFor";
 import { ContactForm } from "./ContactForm";
-import { loadSharingGroup, SharingLink } from "./SharingLink";
+import { GroupSharing } from "./GroupSharing";
 
 // `/app/settings/contact` (profiles), Account's Contact tab: your phones, a contact email and an
-// address, entered once. The page says that every group you're in sees them, so
-// its save agrees to that (`agreed`); until then they show only in the groups
-// you had shared them with. A group's own details for you are on its Members
-// page. Shared by web + native. They aren't synced (only what a group sees
-// is), so the page reads and saves through the API: online only. A save also
+// address, entered once. Saving them shows them to nobody: below, you tick what
+// each of your groups sees (`GroupSharing`, from the device's copy). A group's
+// own details for you are on its Members page. Shared by web + native. The
+// details aren't synced (only what a group sees is), so the page reads and
+// saves through the API: online only. A save also
 // keeps on this device whether there are any (it ends the contact nudge).
 
 export const meta = () => settingsMeta("contact");
 
 export async function clientLoader({ request, context }: Route.ClientLoaderArgs) {
   const { db, user } = context.get(sessionContext);
-  const sharing = await loadSharingGroup(db, user.id);
+  const sharing = await readRows<SharingRow>(db, sharingQuery(user.id));
   try {
     const contact = await load(request, rpc.me.contact(undefined, { context: { forUser: user.id } }));
     return { online: true as const, userId: user.id, contact, signInEmail: user.email, sharing };
@@ -54,7 +55,7 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
   const { input, phoneRows } = contactFromForm(form);
   const saved = contactDetailsSaver(forUser);
   try {
-    const contact = await rpc.me.updateContact({ ...input, agreed: true }, { context: { forUser } });
+    const contact = await rpc.me.updateContact(input, { context: { forUser } });
     // Only for whoever this device is signed in as.
     if (context.get(sessionContext).user.id === forUser) saved(contact.hasContactDetails);
     return { ok: true };
@@ -82,14 +83,9 @@ export default function ContactSettings({ loaderData }: Route.ComponentProps) {
     >
       <SettingsCard>
         <p className="text-muted text-sm">{t("contact.help")}</p>
-        {contact && !contact.agreed && hasContactDetails(contact) && (
-          <Notice tone="warning" role="none" data-not-shown="">
-            {t("contact.notShown")}
-          </Notice>
-        )}
-        <SharingLink userId={userId} {...sharing} />
         {contact && <ContactForm userId={userId} contact={contact} signInEmail={signInEmail} />}
       </SettingsCard>
+      <GroupSharing userId={userId} contact={contact} initial={sharing} />
     </SettingsPage>
   );
 }

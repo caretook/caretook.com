@@ -13,10 +13,11 @@ import type { EntryRole } from "@caretook/data/domain";
 
 import {
   conditionManagerId,
-  entryMemberId,
+  entryPersonId,
   entryNeedId,
   entryProviderId,
   entryEventId,
+  providerPlaceId,
   entryTodoId,
   groupRoleId,
   recordTagId,
@@ -24,7 +25,7 @@ import {
   tagKey,
   tagName,
   medicationConditionId,
-  seriesRoleId,
+  seriesHolderRoleId,
   symptomTypeRow,
 } from "@caretook/data/schema";
 import { getTableColumns, getTableName } from "drizzle-orm";
@@ -340,13 +341,22 @@ const medicationChange = ({
 
 // --- Providers, medications, periods -----------------------------------------
 
+/** `placeIds`: the places they work at, each a `providerPlace` row that comes with theirs. */
 const provider = ({
   phones = [{ label: "Office", number: "555-0100" }],
+  placeIds = [],
+  id = newId(),
   ...v
-}: Partial<Omit<Values<"providers">, "phones">> & { phones?: { label: string; number: string }[] } = {}) => {
+}: Partial<Omit<Values<"providers">, "phones">> & {
+  phones?: { label: string; number: string }[];
+  placeIds?: readonly string[];
+} = {}) => {
   const created = hoursAgo(24 * 60);
-  return row("providers", {
-    id: newId(),
+  const places = placeIds.map((placeId) =>
+    providerPlace(id, placeId, v.groupId ? { groupId: v.groupId } : {}),
+  );
+  const values: Values<"providers"> = {
+    id,
     groupId,
     type: "clinician",
     name: "Dr. Mira Lark",
@@ -359,7 +369,8 @@ const provider = ({
     createdBy: TEST_USER.id,
     updatedBy: TEST_USER.id,
     ...v,
-  });
+  };
+  return row("providers", values, places);
 };
 
 /** A note or event linked to a provider (the "with …" line). */
@@ -489,17 +500,15 @@ type Phone = { label: string; number: string };
 
 /**
  * The recipient's writers-only details (only writers' devices have the row):
- * phones, email, insurance plans and outside contacts, as JSON text.
+ * phones, email and insurance plans, as JSON text.
  */
 export const recipientDetails = ({
   phones = [],
   insurance = [],
-  outsideContacts = [],
   ...v
-}: Partial<Omit<Values<"careRecipientDetails">, "phones" | "insurance" | "outsideContacts">> & {
+}: Partial<Omit<Values<"careRecipientDetails">, "phones" | "insurance">> & {
   phones?: Phone[];
   insurance?: Record<string, unknown>[];
-  outsideContacts?: Record<string, unknown>[];
 } = {}) =>
   row("careRecipientDetails", {
     id: recipientId,
@@ -507,7 +516,6 @@ export const recipientDetails = ({
     recipientId,
     phones: JSON.stringify(phones),
     insurance: JSON.stringify(insurance),
-    outsideContacts: JSON.stringify(outsideContacts),
     updatedAt: hoursAgo(24),
     ...v,
   });
@@ -574,6 +582,7 @@ export const todo = (v: Partial<Values<"todos">> = {}) => {
     title: "Call the pharmacy",
     assigneeId: null,
     assigneeName: null,
+    contactId: null,
     dueOn: null,
     dueTime: null,
     doneAt: null,
@@ -716,8 +725,8 @@ export const series = (v: Partial<Values<"appointmentSeries">> = {}) => {
 };
 
 /**
- * A role on every visit of a series (its derived id): needed (no `userId`),
- * or a member's standing claim.
+ * A role on every visit of a series (its derived id): needed (no one named),
+ * or a member's or saved person's standing claim.
  */
 export const seriesRole = (
   seriesId: string,
@@ -726,12 +735,14 @@ export const seriesRole = (
 ) => {
   const created = hoursAgo(24);
   const userId = v.userId ?? null;
+  const contactId = v.contactId ?? null;
   return row("appointmentSeriesRoles", {
-    id: seriesRoleId(seriesId, role, userId),
+    id: seriesHolderRoleId(seriesId, role, { userId, contactId }),
     groupId,
     seriesId,
     role,
     userId,
+    contactId,
     fromSeriesId: null,
     createdAt: created,
     updatedAt: created,
@@ -759,7 +770,7 @@ export const symptomType = (name = "Nausea", v: Partial<Values<"symptomTypes">> 
 
 // --- Entry todos -------------------------------------------------------------
 
-/** A timeline entry linking a todo (the entry's Todos, the todo's Linked to). */
+/** A timeline entry linking a todo (the entry's Todos, the todo's About). */
 export const entryTodo = (entryId: string, todoId: string, v: Partial<Values<"timelineEntryTodos">> = {}) => {
   const created = hoursAgo(1);
   return row("timelineEntryTodos", {
@@ -789,6 +800,28 @@ export const entryEvent = (
     groupId,
     entryId,
     eventId,
+    createdAt: created,
+    updatedAt: created,
+    createdBy: TEST_USER.id,
+    updatedBy: TEST_USER.id,
+    ...v,
+  });
+};
+
+// --- Provider places ---------------------------------------------------------
+
+/** A person (or a lab) works at a place. */
+export const providerPlace = (
+  providerId: string,
+  placeId: string,
+  v: Partial<Values<"providerPlaces">> = {},
+) => {
+  const created = hoursAgo(1);
+  return row("providerPlaces", {
+    id: providerPlaceId(providerId, placeId),
+    groupId,
+    providerId,
+    placeId,
     createdAt: created,
     updatedAt: created,
     createdBy: TEST_USER.id,
@@ -846,17 +879,18 @@ export const recordTag = (
 export const entryMember = (
   entryId: string,
   role: EntryRole,
-  person: { userId: string } | { name: string },
+  person: { userId: string } | { contactId: string } | { name: string },
   v: Partial<Values<"timelineEntryMembers">> = {},
 ) => {
   const created = hoursAgo(1);
   return row("timelineEntryMembers", {
-    id: "userId" in person ? entryMemberId(entryId, role, person.userId) : newId(),
+    id: entryPersonId(entryId, role, { userId: null, contactId: null, ...person }) ?? newId(),
     groupId,
     entryId,
     role,
     userId: null,
     name: null,
+    contactId: null,
     ...person,
     claimed: 0,
     createdAt: created,

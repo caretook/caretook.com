@@ -1,4 +1,4 @@
-import type { ContactPhone, InsurancePlan, InsuranceRank, OutsideContact } from "@caretook/data/schema";
+import type { ContactPhone, InsurancePlan, InsuranceRank } from "@caretook/data/schema";
 import type { careRecipientDetails, DeviceRow } from "../sync/schema";
 import type { ContactAction } from "../providers/contactActions";
 
@@ -7,22 +7,21 @@ import { callAction } from "../providers/contactActions";
 import { parsePhones } from "./phones";
 import type { Words } from "@caretook/data/i18n";
 
-// The recipient's writers-only details (profiles): phones, email,
-// insurance plans and outside contacts, as the device has them (the synced
+// The recipient's writers-only details (profiles): phones, email
+// and insurance plans, as the device has them (the synced
 // `care_recipient_details` row, JSON as text) and as the profile shows them.
 // Pure, so web:unit tests it.
 
 /** The row's columns, as the device has them. */
 export type RecipientDetailsRow = DeviceRow<
   typeof careRecipientDetails,
-  "id" | "group_id" | "phones" | "email" | "insurance" | "outside_contacts" | "updated_at"
+  "id" | "group_id" | "phones" | "email" | "insurance" | "updated_at"
 >;
 
 export type RecipientDetails = {
   phones: ContactPhone[];
   email: string | null;
   insurance: InsurancePlan[];
-  outsideContacts: OutsideContact[];
 };
 
 /** A recipient with nothing saved yet (no row). */
@@ -30,7 +29,6 @@ export const EMPTY_DETAILS: RecipientDetails = {
   phones: [],
   email: null,
   insurance: [],
-  outsideContacts: [],
 };
 
 const parseArray = (text: string | null | undefined): unknown[] => {
@@ -69,25 +67,6 @@ export const parseInsurance = (text: string | null | undefined): InsurancePlan[]
     ];
   });
 
-/** Outside contacts as JSON text: the well-formed ones (a name and a phone). */
-export const parseOutsideContacts = (text: string | null | undefined): OutsideContact[] =>
-  parseArray(text).flatMap((value) => {
-    if (typeof value !== "object" || value === null) return [];
-    const c = value as Record<string, unknown>;
-    const name = str(c.name).trim();
-    const phone = str(c.phone).trim();
-    if (!name || !phone) return [];
-    return [
-      {
-        id: str(c.id),
-        name,
-        relationship: strOrNull(c.relationship),
-        phone,
-        emergencyRank: typeof c.emergencyRank === "number" ? c.emergencyRank : null,
-      },
-    ];
-  });
-
 /** The device's row as details; none is empty. */
 export const toRecipientDetails = (row: RecipientDetailsRow | null | undefined): RecipientDetails =>
   row
@@ -95,7 +74,6 @@ export const toRecipientDetails = (row: RecipientDetailsRow | null | undefined):
         phones: parsePhones(row.phones),
         email: row.email?.trim() || null,
         insurance: parseInsurance(row.insurance),
-        outsideContacts: parseOutsideContacts(row.outside_contacts),
       }
     : EMPTY_DETAILS;
 

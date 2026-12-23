@@ -155,7 +155,7 @@
       "examples": [
         {
           "line": "Dr Lee Friday 2pm",
-          "says": "A visit with a provider",
+          "says": "A visit with a contact",
           "reads": [
             "event"
           ]
@@ -211,11 +211,11 @@
     },
     {
       "id": "provider",
-      "title": "New providers",
+      "title": "New contacts",
       "examples": [
         {
-          "line": "add provider Dr Kim cardiology 555-0100",
-          "says": "Opens a new provider, filled in",
+          "line": "add contact Dr Kim cardiology 555-0100",
+          "says": "Opens a new contact, filled in",
           "reads": [
             "provider"
           ]
@@ -759,7 +759,7 @@
         },
         {
           "id": "role-contactVerb",
-          "title": "Getting in touch with a provider",
+          "title": "Getting in touch with someone",
           "words": [
             "called",
             "phoned",
@@ -866,8 +866,12 @@
         },
         {
           "id": "role-newProvider",
-          "title": "Adding a provider",
+          "title": "Adding a contact",
           "words": [
+            "new contact",
+            "add contact",
+            "add a contact",
+            "add new contact",
             "new provider",
             "new doctor",
             "add provider",
@@ -938,8 +942,9 @@
         },
         {
           "id": "page-providers",
-          "title": "Go to providers",
+          "title": "Go to contacts",
           "words": [
+            "contacts",
             "providers",
             "doctors"
           ]

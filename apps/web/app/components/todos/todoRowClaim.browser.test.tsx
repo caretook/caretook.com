@@ -42,7 +42,7 @@ const AFTER = todo({ id: id(12), title: "Fax the form", dueOn: addDays(today, 1)
 const ROUTES: DeviceRoute[] = [
   { path: `${G}/todos`, module: todosRoute },
   { path: `${G}/planner`, module: plannerRoute },
-  { path: `${G}/providers/:providerId`, module: providerRoute },
+  { path: `${G}/contacts/:providerId`, module: providerRoute },
   { path: `${G}/entries/:entryId`, module: entryRoute },
   {
     path: `${G}/todos/:todoId`,
@@ -89,7 +89,7 @@ const PLACES: [place: string, role: GroupRole, path: string][] = [
   ["a Planner row", "easy_viewer", "planner"],
   ["an event's Todos", "easy_helper", `entries/${VISIT.id}`],
   // A medication's page has the same list (`LinkedTodos`).
-  ["a provider's page", "caretaker", `providers/${LARK.id}`],
+  ["a contact's page", "caretaker", `contacts/${LARK.id}`],
 ];
 
 /** Takes the row's todo: it's theirs, with the × focused, tickable, and the row didn't open. */
@@ -201,11 +201,11 @@ test("Fill it's Undo on an event's Todos leaves it with whoever another device g
     fixtures: [JUDY, SAM, LARK, VISIT, [FREE], entryTodo(VISIT.id, FREE.id)],
   });
   await userEvent.click(await found(() => ROW()?.querySelector<HTMLElement>("[data-fill-need]") ?? null));
-  await userEvent.click(page.getByRole("option", { name: "Judy Marsh", exact: true }));
+  await userEvent.click(page.getByRole("option", { name: /^Judy Marsh/ }));
   await expect.poll(() => who(device)).toBe(JUDY.id);
   await device.sync({ ...FREE, row: { ...FREE.row, assignee_id: SAM.id } });
   await expect.poll(() => who(device)).toBe(SAM.id);
-  await userEvent.click(undoIn(words.text.sheet.needs.filled.replace("{{name}}", "Judy Marsh")));
+  await userEvent.click(undoIn(words.text.assign.done.replace("{{name}}", "Judy Marsh")));
   await device.settle();
   expect(await who(device)).toBe(SAM.id);
 });

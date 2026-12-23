@@ -38,6 +38,8 @@ export function useQuickEntryData(groupId: string) {
       name: p.name,
       type: p.type,
       address: p.address,
+      memberId: p.memberId,
+      emergencyRank: p.emergencyRank,
     }));
     const members: QuickEntryMember[] = memberRows.flatMap((m) =>
       m.name?.trim() ? [{ id: m.user_id, name: m.name }] : [],

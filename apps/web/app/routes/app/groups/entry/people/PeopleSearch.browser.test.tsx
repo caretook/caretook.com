@@ -4,10 +4,10 @@ import type { Device } from "../../../../../../test/device";
 import type { Fixtures } from "../../../../../../test/fixtures";
 
 import { entryMembers as words } from "@caretook/data/i18n";
-import { ENTRY_MEMBER_LIMITS } from "@caretook/data/schema";
+import { PROVIDER_LIMITS } from "@caretook/data/schema";
 import { useState } from "react";
 import { describe, expect, test } from "vitest";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../../../../test/device";
 import { entryMember, fx, TEST_USER } from "../../../../../../test/fixtures";
 import { found } from "../../../../../../test/found";
@@ -19,15 +19,16 @@ import { PeopleSheet } from "./PeopleSheet";
 
 const JUDY = fx.user({ id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1a71", name: "Judy Lark" });
 const OSEI = fx.provider({ name: "Dr. Judy Osei" });
+const CLINIC = fx.provider({ name: "Marsh Street Clinic", type: "practice" });
+const DEE = fx.provider({ name: "Dee Marsh", type: "neighbor" });
 const VISIT = fx.event({ title: "Heart check" });
 const EVENT: EntryOfPeople = { id: VISIT.id, kind: "event", createdBy: TEST_USER.id };
 const judy = (role: EntryMemberRole) => entryMember(VISIT.id, role, { userId: JUDY.id });
 const may = (role: EntryMemberRole) => entryMember(VISIT.id, role, { name: "Aunt May" });
 
-const { roles, add, sheet } = words.text;
-const { search } = sheet;
+const { roles, assign, sections, sheet } = words.text;
 const named = (text: string, name: string) => text.replaceAll("{{name}}", name);
-const asPerson = (name: string) => named(add.typed, name);
+const asPerson = (name: string) => named(assign.add, name);
 
 const stored = () => Promise.resolve(true);
 
@@ -37,7 +38,7 @@ function SheetPage() {
   return (
     <main>
       <button type="button" data-open="" onClick={() => setOpen(true)}>
-        {sheet.list.title}
+        {sections.assigned}
       </button>
       <PeopleSheet isOpen={isOpen} onClose={onClose} entry={EVENT} ensureStored={stored} />
     </main>
@@ -89,37 +90,39 @@ const open = async (fixtures: Fixtures = []) => {
 
 const people = async (device: Device) =>
   (
-    await device.query<{ role: string; user_id: string | null; name: string | null }>(
-      "SELECT role, user_id, name FROM timeline_entry_member ORDER BY role, user_id, name",
+    await device.query<{ role: string; who: string | null }>(
+      `SELECT m.role, coalesce(m.user_id, m.name, 'saved ' || p.name) AS who
+       FROM timeline_entry_member m LEFT JOIN provider p ON p.id = m.contact_id ORDER BY m.role, m.user_id, m.name`,
     )
-  ).map(({ role, user_id, name }) => [role, user_id ?? name]);
+  ).map(({ role, who }) => [role, who]);
+const personIds = (device: Device) =>
+  device.query<{ id: string }>("SELECT id FROM provider WHERE name = 'Ivo Marsh' AND deleted_at IS NULL");
 
 describe("what it lists", () => {
-  test("members and the typed name, never a provider, the group's or another group's", async () => {
-    const device = await open(secondGroup());
+  test("members, saved people and the typed name, never a place or another group's", async () => {
+    const device = await open([secondGroup(), CLINIC, DEE]);
     await type("Judy");
-    await expect.poll(options).toEqual(["Judy Lark", asPerson("Judy")]);
+    await expect.poll(options).toEqual(["Judy Lark", "Dr. Judy Osei", asPerson("Judy")]);
+    await type("Marsh");
+    await expect.poll(options).toEqual(["Dee Marsh", asPerson("Marsh")]);
     await type("Dr. Grace Lindqvist");
     await expect.poll(options).toEqual([asPerson("Dr. Grace Lindqvist")]);
-    // A member's full name has no typed person.
-    await type("judy lark");
-    await expect.poll(options).toEqual(["Judy Lark"]);
     expect(await device.queued()).toEqual([]);
   });
 
   test("a name over the limit has no choice", async () => {
     await open();
-    const long = "a".repeat(ENTRY_MEMBER_LIMITS.name);
+    const long = "a".repeat(PROVIDER_LIMITS.name);
     await type(long);
     await expect.poll(options).toEqual([asPerson(long)]);
     await type(`${long}a`);
     // The empty list's line is its one row.
-    await expect.poll(options).toEqual([search.noMatch]);
+    await expect.poll(options).toEqual([assign.none]);
   });
 });
 
 describe("someone new", () => {
-  test("a member, then a typed name, go to their roles; Add puts them on with every one pressed, focus on their Role", async () => {
+  test("a member, then a new person, go to their roles; Add puts them on with every one pressed, focus on their Role", async () => {
     const device = await open([may("going")]);
     await type("judy");
     await choose("Judy Lark");
@@ -133,7 +136,6 @@ describe("someone new", () => {
     expect(await people(device)).toEqual([
       ["driver", JUDY.id],
       ["going", "Aunt May"],
-      ["going", JUDY.id],
     ]);
     expect(BOX()?.value).toBe("");
     expect(LIST()).toBeNull();
@@ -144,21 +146,39 @@ describe("someone new", () => {
     await expect.poll(LIST).toBeNull();
     expect(pressed()).toEqual(["going"]);
     await press("driver");
+    await press("phoneSupport");
     await save();
     await focusedOn(ROLE("Ivo Marsh"));
     expect((await people(device)).map((row) => row.join("|")).sort()).toEqual(
       [
         ["driver", JUDY.id],
-        ["driver", "Ivo Marsh"],
+        ["driver", "saved Ivo Marsh"],
         ["going", "Aunt May"],
-        ["going", JUDY.id],
-        ["going", "Ivo Marsh"],
+        ["phoneSupport", "saved Ivo Marsh"],
       ]
         .map((row) => row.join("|"))
         .sort(),
     );
     expect(BOX()?.value).toBe("");
     expect(LIST()).toBeNull();
+    // Saved once, for both roles, and one Undo takes back all of it.
+    expect(await personIds(device)).toHaveLength(1);
+    const toast = page.getByRole("alertdialog", { name: named(assign.saved, "Ivo Marsh") });
+    await userEvent.click(toast.getByRole("button", { name: "Undo" }));
+    await expect.poll(() => personIds(device)).toEqual([]);
+    expect((await people(device)).map((row) => row.join("|")).sort()).toEqual(
+      [`driver|${JUDY.id}`, "going|Aunt May"].sort(),
+    );
+  });
+
+  test("a saved person goes to their roles, and is on it as themselves", async () => {
+    const device = await open([DEE]);
+    await type("dee");
+    await choose("Dee Marsh");
+    await focusedOn(STEP);
+    await save();
+    await focusedOn(ROLE("Dee Marsh"));
+    expect(await people(device)).toEqual([["going", "saved Dee Marsh"]]);
   });
 
   test("with the keyboard, Enter opens the roles and presses nothing there", async () => {
@@ -183,23 +203,28 @@ describe("someone new", () => {
 });
 
 describe("someone already there", () => {
-  test("a member, then their typed name in another case, open their roles, as it's written there", async () => {
-    const device = await open([judy("driver"), may("driver")]);
+  test("a member and a saved person open the roles they have; a name typed before is changed from its row", async () => {
+    const dee = entryMember(VISIT.id, "driver", { contactId: DEE.id });
+    const device = await open([DEE, dee, judy("driver"), may("driver")]);
     await type("judy");
     await choose("Judy Lark");
     await found(STEP);
     expect(pressed()).toEqual(["driver"]);
     expect(SUBMIT()?.textContent).toBe(sheet.roles.save);
     await userEvent.click(await found(BACK));
-    await type("aunt may");
-    await choose(asPerson("aunt may"));
+    await type("dee");
+    await choose("Dee Marsh");
+    await found(STEP);
+    expect(pressed()).toEqual(["driver"]);
+    await userEvent.click(await found(BACK));
+    await userEvent.click(await found(ROLE("Aunt May")));
     await found(STEP);
     expect(pressed()).toEqual(["driver"]);
     await press("phoneSupport");
     await save();
     await focusedOn(ROLE("Aunt May"));
     expect((await people(device)).map((row) => row.join("|")).sort()).toEqual(
-      [`driver|${JUDY.id}`, "driver|Aunt May", "phoneSupport|Aunt May"].sort(),
+      [`driver|${JUDY.id}`, "driver|Aunt May", "driver|saved Dee Marsh", "phoneSupport|Aunt May"].sort(),
     );
     await expect.poll(() => SHEET()?.textContent).toContain([roles.driver, roles.phoneSupport].join(" · "));
   });

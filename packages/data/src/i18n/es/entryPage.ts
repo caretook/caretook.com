@@ -21,7 +21,7 @@ export default {
       backTo: {
         timeline: "Volver a la cronología",
         planner: "Volver al Planificador",
-        provider: "Volver al profesional de salud",
+        provider: "Volver al contacto",
         todo: "Volver a la tarea",
       },
     },
@@ -57,7 +57,7 @@ export default {
       ok: "Aceptar",
     },
     providersLost: {
-      text: "No puedes vincular profesionales de salud a los eventos, así que este no tendrá ninguno.",
+      text: "No puedes vincular contactos a los eventos, así que este no tendrá ninguno.",
       ok: "Aceptar",
     },
     onlyEventsRepeat: "Solo los eventos se repiten",
@@ -66,14 +66,14 @@ export default {
       undo: "Deshacer cancelación",
     },
     mention: {
-      notStored: "No se pudo guardar este registro, así que no se vinculó al profesional de salud.",
-      failed: "No se pudo vincular al profesional de salud. Inténtalo de nuevo.",
+      notStored: "No se pudo guardar este registro, así que no se vinculó el contacto.",
+      failed: "No se pudo vincular el contacto. Inténtalo de nuevo.",
     },
     print: {
       when: "{{kind}} · {{when}}",
-      place: "Lugar: {{place}}",
-      placeFrom: "Lugar: {{place}} (de {{provider}})",
-      with: "Con: {{names}}",
+      place: "Adónde: {{place}}",
+      placeFrom: "Adónde: {{place}} (de {{provider}})",
+      contacts: "{{label}}: {{names}}",
     },
   },
 } satisfies Translation<typeof entryPage>;

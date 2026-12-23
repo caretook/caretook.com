@@ -1,4 +1,4 @@
-import { ListTodo, Pencil, Pill, Stethoscope } from "lucide-react";
+import { ListTodo, Pencil, Pill, Stethoscope, UserPlus } from "lucide-react";
 import { Badge, Button, DetailHeader, STATUS_TONE, UserAvatar, ViaTag } from "~/components/ui";
 import { Example } from "@caretook/ui/gallery";
 
@@ -40,6 +40,23 @@ export function DetailHeaderSection() {
           details="Clinician · Cardiology"
           editors={<UserAvatar name="Sam Okafor" size="sm" />}
           actions={edit}
+        />
+      </Example>
+      <Example label="A long name on a narrow page: the actions go under it, the details run the full width">
+        <DetailHeader
+          className="w-[328px]"
+          icon={Stethoscope}
+          tone="neutral"
+          title="Alexandrina Featherstonehaugh-Montgomery"
+          details="Aide · Home health aide"
+          actions={
+            <>
+              <Button size="sm" icon={UserPlus}>
+                Invite
+              </Button>
+              {edit}
+            </>
+          }
         />
       </Example>
       <Example label="No details: an overdue to-do added through an assistant">

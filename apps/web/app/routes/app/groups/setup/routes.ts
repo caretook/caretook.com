@@ -5,7 +5,9 @@ import { type RouteConfigEntry, route } from "@react-router/dev/routes";
 // an unknown or missing step (`jot` too) to the first.
 export const setupRoutes: RouteConfigEntry[] = [
   route("setup", "routes/app/groups/setup/layout/route.tsx", [
-    route("providers", "routes/app/groups/setup/providers/route.tsx"),
+    route("contacts", "routes/app/groups/setup/providers/route.tsx"),
+    // The step's address from before the list was called Contacts: a redirect, not the first step.
+    route("providers", "routes/app/groups/providers/old/route.tsx", { id: "old-setup-providers" }),
     route("profile", "routes/app/groups/setup/profile/route.tsx"),
     route("medications", "routes/app/groups/setup/medications/route.tsx"),
     route("period", "routes/app/groups/setup/period/route.tsx"),

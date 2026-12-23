@@ -1,12 +1,12 @@
 import type { LucideIcon } from "lucide-react";
 import type { ContactAction } from "~/lib/providers/contactActions";
 
-import { Globe, Mail, MapPin, MessageSquare, Navigation, Phone } from "lucide-react";
+import { Globe, Mail, MapPin, MessageSquare, Navigation, Phone, Printer } from "lucide-react";
 import { Button } from "~/components/ui";
 
 // A provider's contact actions (`lib/providers/contactActions.ts`) as icon-button
 // links: the directory's rows, a medication's or todo's providers, an entry's
-// or period's place. (The provider page's labelled list is its ContactList.)
+// or period's place. The provider page has them beside each fact (`ProviderDetails`).
 
 export const ACTION_ICONS: Record<ContactAction["kind"], LucideIcon> = {
   call: Phone,
@@ -15,6 +15,9 @@ export const ACTION_ICONS: Record<ContactAction["kind"], LucideIcon> = {
   map: MapPin,
   website: Globe,
 };
+
+/** The icon beside a fax number, which does nothing. */
+export const FAX_ICON = Printer;
 
 /** The icons on buttons: a map button gives directions (a written address keeps `ACTION_ICONS`' pin). */
 export const BUTTON_ICONS: Record<ContactAction["kind"], LucideIcon> = {

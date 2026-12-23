@@ -114,6 +114,14 @@ describe("upcomingActions", () => {
     ]);
   });
 
+  it("passes over a provider with only a fax", () => {
+    const faxOnly = { ...nurse, phones: [{ label: "Fax", number: "(555) 010-2201" }] };
+    expect(upcomingActions({ place: "Home" }, [faxOnly, patel]).map((a) => a.label)).toEqual([
+      "Call Dr. Patel, office",
+      "Directions to Home",
+    ]);
+  });
+
   it("has nothing for an item with no provider or place", () => {
     expect(upcomingActions({ place: null }, [nurse])).toEqual([]);
     expect(upcomingActions({ place: "Home" })).toEqual([

@@ -8,11 +8,12 @@ import { alreadyHereIds, foldName, planImport } from "./providerImport";
 const source = (overrides: Partial<ImportSource> & Pick<ImportSource, "id" | "name">): ImportSource => ({
   type: "clinician",
   specialty: null,
-  practiceId: null,
+  placeIds: [],
   phones: [],
   email: null,
   address: null,
   website: null,
+  hours: null,
   status: "current",
   isPrimary: false,
   deletedAt: null,
@@ -24,13 +25,14 @@ const HARBOR = source({
   type: "practice",
   name: "Harbor Clinic",
   phones: [{ label: "Front desk", number: "(555) 010-1100" }],
+  hours: "Mon to Fri, 8 to 5",
   isPrimary: true,
 });
 const OKAFOR = source({
   id: "s-okafor",
   name: "Dr. Nia Okafor",
   specialty: "Geriatrics",
-  practiceId: HARBOR.id,
+  placeIds: [HARBOR.id],
   phones: [{ label: "Office", number: "(555) 010-1101 x12" }],
   email: "n.okafor@harbor.example",
   address: "9 Harbor Rd\nSpringfield, CA 90000",
@@ -38,7 +40,7 @@ const OKAFOR = source({
   status: "past",
   isPrimary: true,
 });
-const BRANDT = source({ id: "s-brandt", name: "Dr. Leo Brandt", practiceId: HARBOR.id });
+const BRANDT = source({ id: "s-brandt", name: "Dr. Leo Brandt", placeIds: [HARBOR.id] });
 const ELM = source({ id: "s-elm", type: "pharmacy", name: "Elm Street Pharmacy" });
 const GONE = source({
   id: "s-gone",
@@ -46,7 +48,7 @@ const GONE = source({
   name: "Closed Clinic",
   deletedAt: "2026-11-01T00:00:00Z",
 });
-const ORPHAN = source({ id: "s-orphan", name: "Dr. Ida Moss", practiceId: GONE.id });
+const ORPHAN = source({ id: "s-orphan", name: "Dr. Ida Moss", placeIds: [GONE.id] });
 const SOURCE = [HARBOR, OKAFOR, BRANDT, ELM, GONE, ORPHAN];
 
 const target = (id: string, type: ImportTarget["type"], name: string, deletedAt: string | null = null) => ({
@@ -77,19 +79,17 @@ describe("planImport", () => {
           type: "clinician",
           name: "Dr. Nia Okafor",
           specialty: "Geriatrics",
-          practiceId: null,
           phones: [{ label: "Office", number: "(555) 010-1101 x12" }],
           email: "n.okafor@harbor.example",
           address: "9 Harbor Rd\nSpringfield, CA 90000",
           website: "harbor.example",
+          hours: null,
           status: "past",
           isPrimary: false,
         },
       },
     ]);
-    expect(plan.results).toEqual([
-      { sourceId: OKAFOR.id, status: "added", id: "new-1", practice: null, practiceId: null },
-    ]);
+    expect(plan.results).toEqual([{ sourceId: OKAFOR.id, status: "added", id: "new-1", places: [] }]);
   });
 
   it("skips a provider with the same type and folded name here; a deleted one or another type doesn't count", () => {
@@ -108,12 +108,12 @@ describe("planImport", () => {
     expect(alreadyHereIds(SOURCE, here)).toEqual(new Set([OKAFOR.id, BRANDT.id]));
   });
 
-  it("reuses a practice here with the same type and name", () => {
+  it("reuses a place here with the same type and name", () => {
     const plan = planImport(SOURCE, [target("t-harbor", "practice", "harbor clinic")], [BRANDT.id], ids());
     expect(plan.rows).toHaveLength(1);
-    expect(plan.rows[0]!.content.practiceId).toBe("t-harbor");
+    expect(plan.links).toEqual([{ providerId: "new-1", placeId: "t-harbor" }]);
     expect(plan.results).toEqual([
-      { sourceId: BRANDT.id, status: "added", id: "new-1", practice: "reused", practiceId: "t-harbor" },
+      { sourceId: BRANDT.id, status: "added", id: "new-1", places: [{ id: "t-harbor", status: "reused" }] },
     ]);
   });
 
@@ -124,34 +124,64 @@ describe("planImport", () => {
       [OKAFOR.id, BRANDT.id],
       ids(),
     );
-    expect(plan.rows.map((r) => [r.id, r.sourceId, r.content.practiceId])).toEqual([
-      ["new-1", HARBOR.id, null],
-      ["new-2", OKAFOR.id, "new-1"],
-      ["new-3", BRANDT.id, "new-1"],
+    expect(plan.rows.map((r) => [r.id, r.sourceId])).toEqual([
+      ["new-1", HARBOR.id],
+      ["new-2", OKAFOR.id],
+      ["new-3", BRANDT.id],
+    ]);
+    expect(plan.links).toEqual([
+      { providerId: "new-2", placeId: "new-1" },
+      { providerId: "new-3", placeId: "new-1" },
     ]);
     expect(plan.rows[0]!.content).toMatchObject({ type: "practice", isPrimary: false });
-    expect(plan.results.map((r) => [r.status, r.practice, r.practiceId])).toEqual([
-      ["added", "copied", "new-1"],
-      ["added", "copied", "new-1"],
+    expect(plan.results.map((r) => [r.status, r.places])).toEqual([
+      ["added", [{ id: "new-1", status: "copied" }]],
+      ["added", [{ id: "new-1", status: "copied" }]],
     ]);
   });
 
   it("a clinician chosen with its practice points at that copy, whichever comes first", () => {
     const plan = planImport(SOURCE, [], [BRANDT.id, HARBOR.id], ids());
-    expect(plan.rows.map((r) => [r.sourceId, r.content.practiceId])).toEqual([
-      [HARBOR.id, null],
-      [BRANDT.id, "new-1"],
-    ]);
+    expect(plan.rows.map((r) => r.sourceId)).toEqual([HARBOR.id, BRANDT.id]);
+    expect(plan.links).toEqual([{ providerId: "new-2", placeId: "new-1" }]);
     expect(plan.results).toEqual([
-      { sourceId: BRANDT.id, status: "added", id: "new-2", practice: "copied", practiceId: "new-1" },
-      { sourceId: HARBOR.id, status: "added", id: "new-1", practice: null, practiceId: null },
+      { sourceId: BRANDT.id, status: "added", id: "new-2", places: [{ id: "new-1", status: "copied" }] },
+      { sourceId: HARBOR.id, status: "added", id: "new-1", places: [] },
     ]);
   });
 
-  it("drops a deleted source practice: the copy has none, and the practice isn't copied", () => {
+  it("drops a deleted source place: the copy has none, and the place isn't copied", () => {
     const plan = planImport(SOURCE, [], [ORPHAN.id], ids());
-    expect(plan.rows.map((r) => [r.sourceId, r.content.practiceId])).toEqual([[ORPHAN.id, null]]);
-    expect(plan.results[0]).toMatchObject({ status: "added", practice: null });
+    expect(plan.rows.map((r) => r.sourceId)).toEqual([ORPHAN.id]);
+    expect(plan.links).toEqual([]);
+    expect(plan.results[0]).toMatchObject({ status: "added", places: [] });
+  });
+
+  it("brings each of someone's places, reusing the one that's here", () => {
+    const MERCY = source({ id: "s-mercy", type: "practice", name: "Mercy General Hospital" });
+    const KIM = source({ id: "s-kim", name: "Dr. Mina Kim", placeIds: [HARBOR.id, MERCY.id, GONE.id] });
+    const here = [target("t-mercy", "practice", "Mercy General Hospital")];
+    const plan = planImport([...SOURCE, MERCY, KIM], here, [KIM.id], ids());
+    expect(plan.rows.map((r) => [r.id, r.sourceId])).toEqual([
+      ["new-1", HARBOR.id],
+      ["new-2", KIM.id],
+    ]);
+    expect(plan.links).toEqual([
+      { providerId: "new-2", placeId: "new-1" },
+      { providerId: "new-2", placeId: "t-mercy" },
+    ]);
+    expect(plan.results[0]?.places.map((p) => p.status)).toEqual(["copied", "reused"]);
+  });
+
+  it("brings a person's lab with the practice the lab is at", () => {
+    const LAB = source({ id: "s-lab", type: "lab", name: "Harbor Lab", placeIds: [HARBOR.id] });
+    const TECH = source({ id: "s-tech", type: "other", name: "Sam Tech", placeIds: [LAB.id] });
+    const plan = planImport([...SOURCE, LAB, TECH], [], [TECH.id], ids());
+    expect(plan.rows.map((r) => r.sourceId)).toEqual([HARBOR.id, LAB.id, TECH.id]);
+    expect(plan.links).toEqual([
+      { providerId: "new-2", placeId: "new-1" },
+      { providerId: "new-3", placeId: "new-2" },
+    ]);
   });
 
   it("ignores unknown, deleted and repeated ids", () => {

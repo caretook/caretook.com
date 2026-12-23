@@ -4,7 +4,8 @@ import { defineNamespace } from "../namespace";
 export const entryMembers = defineNamespace("entryMembers", {
   // A role's name, on its chips and in the role choice. "unknown" is a group's own role whose name isn't here yet.
   roles: {
-    going: "Going",
+    // Stored as `going`: on the event, with nothing more said. Only a choice of roles names it (`noRole` elsewhere).
+    going: "No role",
     driver: "Driver",
     with: "With",
     phoneSupport: "Phone support",
@@ -20,7 +21,7 @@ export const entryMembers = defineNamespace("entryMembers", {
     former: "Former member",
     someone: "Someone",
   },
-  // The timeline's line, a part per role: "Going Mark · Driver Judy". Gave and Measured read as a sentence.
+  // The timeline's line, a part per role: "Mark · Driver Judy". Gave and Measured read as a sentence.
   line: {
     role: "{{role}} {{names}}",
     gave: "Given by {{names}}",
@@ -28,14 +29,25 @@ export const entryMembers = defineNamespace("entryMembers", {
   },
   // The sheet's row for "Add a person" when no Gave or Measured row holds it.
   people: { title: "People", none: "None" },
+  // The box that gives someone a todo or a role: members, saved people, a new person.
+  assign: {
+    placeholder: "Name",
+    members: "Members",
+    helped: "Helped before",
+    others: "Other people",
+    kind: "{{kind}} · not in this group",
+    notInGroup: "Not in this group",
+    add: "Add “{{name}}”",
+    none: "Type a name to add someone",
+    done: "Assigned to {{name}}",
+    saved: "{{name}} saved to Contacts and assigned",
+    wontSee: "{{name}} isn't in this group and won't see this.",
+    addPhone: "Add a phone number",
+  },
   add: {
     label: "Add a person",
     roles: "Add as",
     find: "Find a person: {{role}}",
-    placeholder: "Search members or type a name",
-    noMatch: "No members match",
-    none: "No members to add: type a name",
-    typed: "Add “{{name}}” (not in the group)",
     notSaved: "Couldn't save this entry, so no one was added.",
     // A member mentioned in the text, added to the entry: what a failed write says.
     failed: "Couldn't add them. Try again.",
@@ -90,7 +102,7 @@ export const entryMembers = defineNamespace("entryMembers", {
   fill: {
     // Which visits (the choices and the message are need.scope's).
     scope: "Put {{name}} on which visits?",
-    // Another member has the role on every visit already.
+    // Someone else has the role on every visit already.
     held: "{{name}} already has {{role}} on every visit, so that role is for this visit only.",
     // The toast after putting them on every visit (with Undo).
     every: {
@@ -101,12 +113,67 @@ export const entryMembers = defineNamespace("entryMembers", {
       putHeld_other: "{{name}} is on {{count}} visits: {{roles}}. {{holder}} keeps {{held}}",
       putHeldOthers_one: "{{name}} is on {{count}} visit: {{roles}}. Others keep {{held}}",
       putHeldOthers_other: "{{name}} is on {{count}} visits: {{roles}}. Others keep {{held}}",
+      // The same, for a new person saved on the way.
+      new: {
+        put_one: "{{name}} saved to Contacts and is on {{count}} visit: {{roles}}",
+        put_other: "{{name}} saved to Contacts and is on {{count}} visits: {{roles}}",
+        putHeld_one:
+          "{{name}} saved to Contacts and is on {{count}} visit: {{roles}}. {{holder}} keeps {{held}}",
+        putHeld_other:
+          "{{name}} saved to Contacts and is on {{count}} visits: {{roles}}. {{holder}} keeps {{held}}",
+        putHeldOthers_one:
+          "{{name}} saved to Contacts and is on {{count}} visit: {{roles}}. Others keep {{held}}",
+        putHeldOthers_other:
+          "{{name}} saved to Contacts and is on {{count}} visits: {{roles}}. Others keep {{held}}",
+      },
       // Who has a role on every visit, beside the role; and a writer stopping it.
       holds: "{{name}}: every visit",
       stop: "Stop for every visit",
       stopLabel: "Stop {{name}} for every visit: {{role}}",
       stopped: "{{name}} no longer has every visit: {{role}}",
+      // A saved person's: it also takes them off visits they were put on one at a time.
+      stoppedAll: "{{name}} is off every upcoming visit: {{role}}",
     },
+  },
+  // What is said of a role above and below, for being on an event with no role.
+  noRole: {
+    // In a list after named roles: "Driver and someone needed".
+    someone: "someone",
+    open: "Someone needed",
+    // The same under the heading "Needs someone".
+    anyone: "Anyone",
+    everyMarked: "Someone needed on every visit",
+    everyUnmarked: "No longer needs someone on every visit",
+    everyUnmarkedHolder: "No longer needs someone on every visit. {{name}} no longer takes every visit",
+    claimed: "You've got it",
+    released: "You gave it up",
+    one: "Someone needed · I'll take it",
+    yours: "You're on every visit",
+    youStopped: "You're no longer on every visit",
+    held: "{{name}} is on every visit already, so this is for this visit only.",
+    put_one: "{{name}} is on {{count}} visit",
+    put_other: "{{name}} is on {{count}} visits",
+    putHeld_one: "{{name}} is on {{count}} visit. {{holder}} keeps {{held}}",
+    putHeld_other: "{{name}} is on {{count}} visits. {{holder}} keeps {{held}}",
+    putHeldOthers_one: "{{name}} is on {{count}} visit. Others keep {{held}}",
+    putHeldOthers_other: "{{name}} is on {{count}} visits. Others keep {{held}}",
+    // The same, for a new person saved on the way.
+    new: {
+      put_one: "{{name}} saved to Contacts and is on {{count}} visit",
+      put_other: "{{name}} saved to Contacts and is on {{count}} visits",
+      putHeld_one: "{{name}} saved to Contacts and is on {{count}} visit. {{holder}} keeps {{held}}",
+      putHeld_other: "{{name}} saved to Contacts and is on {{count}} visits. {{holder}} keeps {{held}}",
+      putHeldOthers_one: "{{name}} saved to Contacts and is on {{count}} visit. Others keep {{held}}",
+      putHeldOthers_other: "{{name}} saved to Contacts and is on {{count}} visits. Others keep {{held}}",
+    },
+    stopLabel: "Stop {{name}} for every visit",
+    stopped: "{{name}} is no longer on every visit",
+    stoppedAll: "{{name}} is off every upcoming visit",
+    // The same, for someone who also has a role on some of them.
+    stoppedButRoles: "{{name}} is off upcoming visits, except where they have a role",
+    find: "Find a person",
+    filled: "{{name}} is on it",
+    fills: "Someone is needed: {{name}} fills it.",
   },
   // A role that one person holds (Gave, Measured).
   change: { button: "Change", label: "Change who: {{role}}" },
@@ -120,8 +187,11 @@ export const entryMembers = defineNamespace("entryMembers", {
   },
   // The entry page's sections of who's on a note or event.
   sections: {
-    providers: "Providers",
-    caretakers: "Caretakers",
+    // The linked contacts: who an event is with, or whom a note or lab results are about.
+    seeing: "Seeing",
+    about: "About",
+    // Who is on an event; on a note, `roles.with`.
+    assigned: "Assigned to",
     roles: "Roles",
     none: "None",
     needsSomeone: "Needs someone",
@@ -133,28 +203,27 @@ export const entryMembers = defineNamespace("entryMembers", {
     needed_one: "{{count}} needed",
     needed_other: "{{count}} needed",
   },
-  // The sheet of the caretakers on a note or event; the providers' sheet shares its row and search words.
+  // The sheet of the people on a note or event, headed as its section; the providers' sheet shares its row and search words.
   sheet: {
     list: {
-      title: "Caretakers",
       label: "Who's on it",
-      provider: "Provider",
+      provider: "Contact",
       remove: "Remove {{name}}",
       confirmTitle: "Remove “{{name}}”?",
     },
     // The box above the list.
     search: {
-      label: "Add a member or name",
-      newProvider: "New provider",
-      addProvider: "Add “{{name}}” as a provider",
+      label: "Add someone",
+      newProvider: "New contact",
+      addProvider: "Add “{{name}}” as a contact",
       noMatch: "No one matches",
       notSaved: "Couldn't save this entry, so nothing was linked.",
     },
     // The sheet of the providers on a note or event: its list and the box above it.
     providers: {
-      title: "Providers",
-      label: "Providers on it",
-      search: "Add a provider",
+      title: "Contacts",
+      label: "Contacts on it",
+      search: "Add a contact",
     },
     // What one person does there: the button on their row, and the step it opens.
     roles: {

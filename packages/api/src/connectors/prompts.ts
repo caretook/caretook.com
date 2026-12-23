@@ -96,7 +96,7 @@ export const prepareForEvent = definePrompt({
       `Help me prepare for ${event ? `the event "${event}"` : "the next event"}, such as an appointment.`,
       START,
       `Find it with upcoming${event ? " (or search, if it isn't in the next few weeks)" : ""}, and note who it's with.`,
-      "Then gather what has happened since the last visit with that provider, or the last 30 days: list_timeline with kinds symptom, vital, medicationChange and conditionChange, latest_vitals, list_medications, and recipient_profile for the conditions and allergies.",
+      "Then gather what has happened since the last visit with that contact, or the last 30 days: list_timeline with kinds symptom, vital, medicationChange and conditionChange, latest_vitals, list_medications, and recipient_profile for the conditions and allergies.",
       "Summarize it briefly for the visit, then draft a short list of questions to ask. Don't give medical advice; leave that to the clinician.",
     ].join("\n\n"),
 });

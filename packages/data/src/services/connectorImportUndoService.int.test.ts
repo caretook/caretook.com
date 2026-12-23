@@ -11,10 +11,12 @@ import { CONNECTOR_IMPORT_KINDS, connectorImportSchema, tagId } from "../db/sche
 import { isError } from "../errors";
 import { connectorImportKeyModel } from "../models";
 import {
+  careGroupInviteService,
   careGroupMemberService,
   carePeriodService,
-  careRecipientDetailsService,
   connectorImportService,
+  contactMemberService,
+  emergencyListService,
   connectorImportUndoService,
   entryEventService,
   entryTodoService,
@@ -22,6 +24,7 @@ import {
   medicationPassService,
   medicationService,
   noteDocumentService,
+  providerPlaceService,
   providerService,
   recipientAllergyService,
   recipientConditionService,
@@ -37,7 +40,7 @@ import {
 
 const LA = "America/Los_Angeles";
 const at = "2026-03-02T17:00:00.000Z";
-const CONTACT = { name: "Nell Neighbor", phone: "+12065550142" };
+const CONTACT = { name: "Nell Neighbor", relationship: null, phone: "+12065550142" };
 
 type TxContext = ServiceContext & { tx: Tx };
 type IdOf = (externalId: string, kind: ConnectorImportKind) => string;
@@ -63,12 +66,7 @@ const setup = async () => {
   const contact = (externalId: string) =>
     item("outsideContact", externalId, async (c) => {
       const id = randomUUID();
-      ok(
-        await careRecipientDetailsService.changeOutsideContacts(c, groupId, (stored) => [
-          ...stored.map(({ id, name, relationship, phone }) => ({ id, name, relationship, phone })),
-          { ...CONTACT, id },
-        ]),
-      );
+      ok(await emergencyListService.addPerson(c, groupId, { ...CONTACT, id }));
       return id;
     });
   const todo = (externalId: string, title: string, eventId?: string) => ({
@@ -87,13 +85,25 @@ const setup = async () => {
       async (c) =>
         ok(await providerService.create(c, { groupId, type: "practice", name: "Maple Clinic" }))!.id,
     ),
+    lab: {
+      ...item("provider", "lab", async (c, idOf) => {
+        const { id } = ok(await providerService.create(c, { groupId, type: "lab", name: "River Lab" }))!;
+        const placeId = idOf("practice", "provider");
+        ok(await providerPlaceService.link(c, { groupId, providerId: id, placeId }));
+        return id;
+      }),
+      after: 1,
+    },
     clinician: {
       ...item("provider", "clinician", async (c, idOf) => {
-        const practiceId = idOf("practice", "provider");
-        const input = { groupId, type: "clinician", name: "Dr. Example", practiceId } as const;
-        return ok(await providerService.create(c, input))!.id;
+        const input = { groupId, type: "clinician", name: "Dr. Example" } as const;
+        const { id } = ok(await providerService.create(c, input))!;
+        const lab: string | undefined = idOf("lab", "provider");
+        const placeIds = [idOf("practice", "provider"), ...(lab ? [lab] : [])];
+        ok(await providerPlaceService.setPlaces(c, { groupId, providerId: id, placeIds }));
+        return id;
       }),
-      after: true,
+      after: 2,
     },
     medTime: item(
       "medTime",
@@ -194,7 +204,9 @@ const setup = async () => {
       allergies: sorted(ok(await recipientAllergyService.list(ctx, { groupId })).data),
       periods: sorted(ok(await carePeriodService.list(ctx, { groupId })).data),
       providers: sorted(ok(await providerService.list(ctx, { groupId })).data),
-      contacts: sorted(ok(await careRecipientDetailsService.get(ctx, groupId)).outsideContacts),
+      contacts: sorted(
+        ok(await providerService.list(ctx, { groupId })).data.filter((p) => p.emergencyRank !== null),
+      ),
     };
   };
   return { ...world, item, items, todo, contact, importItems, undo, lists };
@@ -226,8 +238,8 @@ describe("connectorImportUndoService.undo", () => {
       await medicationService.create(ctx, { groupId, name: "Vitamin D", schedule: { type: "unknown" } }),
     )!;
     ok(await todoService.create(ctx, { groupId, title: "Water the ferns" }));
-    const contacts = [{ id: randomUUID(), name: "Gus Grocer", phone: "+12065550143" }];
-    ok(await careRecipientDetailsService.updateOutsideContacts(ctx, groupId, contacts));
+    const gus = { ...CONTACT, id: randomUUID(), name: "Gus Grocer" };
+    ok(await emergencyListService.addPerson(ctx, groupId, gus));
     const before = await lists();
 
     const all = Object.values(items);
@@ -285,6 +297,37 @@ describe("connectorImportUndoService.undo", () => {
     expect(left).not.toContain("vitals");
     expect(left).not.toContain("allergy");
     expect(left).toHaveLength(8);
+  });
+
+  it("keeps a contact who turned out to be a member", async () => {
+    const { groupId, u, items, importItems, undo } = await setup();
+    const { ctx } = u.admin;
+    const { importId, ids } = await importItems(ctx, [items.practice, items.clinician]);
+    const contactId = ids.clinician!;
+    ok(await contactMemberService.link(ctx, { groupId, contactId, userId: u.viewer.user.id }));
+    expect(outcomes(ok(await undo(ctx, importId)).records)).toEqual({
+      clinician: "changed",
+      practice: "neededBy",
+    });
+    expect(ok(await providerService.getById(ctx, contactId))).not.toBeNull();
+  });
+
+  it("keeps a contact while an invite waits for them, and not once it's withdrawn", async () => {
+    const { groupId, u, items, importItems, undo } = await setup();
+    const { ctx } = u.admin;
+    const { importId, ids } = await importItems(ctx, [items.practice, items.clinician]);
+    const { invite } = ok(
+      await careGroupInviteService.createLink(ctx, { groupId, role: "viewer", contactId: ids.clinician! }),
+    );
+    expect(outcomes(ok(await undo(ctx, importId)).records)).toEqual({
+      clinician: "neededBy",
+      practice: "neededBy",
+    });
+    ok(await careGroupInviteService.revoke(ctx, invite.id));
+    expect(outcomes(ok(await undo(ctx, importId)).records)).toEqual({
+      clinician: "removed",
+      practice: "removed",
+    });
   });
 
   it("takes the links of what it imported along, and keeps an event or an entry linked to something since", async () => {
@@ -433,17 +476,28 @@ describe("connectorImportUndoService.undo", () => {
     expect((await lists()).contacts).toEqual([]);
   });
 
-  it("keeps an outside contact edited between two calls of the import, though the later one saved the list", async () => {
+  it("keeps an emergency contact edited or linked to a member since", async () => {
     const { groupId, u, contact, importItems, undo } = await setup();
     const { ctx } = u.admin;
-    const { importId, ids } = await importItems(ctx, [contact("a")]);
-    const edited = { id: ids.a!, name: CONTACT.name, phone: "+12065550199" };
-    ok(await careRecipientDetailsService.updateOutsideContacts(ctx, groupId, [edited]));
-    await importItems(ctx, [contact("b")], importId);
+    const { importId, ids } = await importItems(ctx, [contact("edited"), contact("free")]);
+    const later = await importItems(ctx, [contact("linked")], importId);
+    ok(await providerService.update(ctx, ids.edited!, { phones: [{ label: "", number: "+12065550199" }] }));
+    const link = { groupId, contactId: later.ids.linked!, userId: u.viewer.user.id };
+    ok(await contactMemberService.link(ctx, link));
+    expect(outcomes(ok(await undo(ctx, importId)).records)).toEqual({
+      edited: "changed",
+      free: "removed",
+      linked: "changed",
+    });
+  });
 
-    expect(outcomes(ok(await undo(ctx, importId)).records)).toEqual({ a: "changed", b: "removed" });
-    const { outsideContacts } = ok(await careRecipientDetailsService.get(ctx, groupId));
-    expect(outsideContacts).toEqual([expect.objectContaining(edited)]);
+  it("keeps an emergency contact someone put elsewhere in the order", async () => {
+    const { groupId, u, contact, importItems, undo } = await setup();
+    const { ctx } = u.admin;
+    const { importId, ids } = await importItems(ctx, [contact("a"), contact("b")]);
+    const people = [ids.b!, ids.a!].map((contactId) => ({ kind: "contact" as const, contactId }));
+    ok(await emergencyListService.saveList(ctx, groupId, { people }));
+    expect(outcomes(ok(await undo(ctx, importId)).records)).toEqual({ a: "changed", b: "changed" });
   });
 
   it("goes by the role the member has once its wait for the import is over", async () => {

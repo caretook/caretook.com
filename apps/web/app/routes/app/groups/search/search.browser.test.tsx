@@ -13,7 +13,16 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { countText, resultCountText } from "~/lib/search/searchResults";
 import { medicationStatus as STATUS_LABELS } from "@caretook/data/labels/medications";
 import { renderWithDevice } from "../../../../../test/device";
-import { at, fx, hoursAgo, newId, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
+import {
+  at,
+  contactShare,
+  fx,
+  hoursAgo,
+  newId,
+  recipientHomeAddress,
+  TEST_GROUP,
+  TEST_USER,
+} from "../../../../../test/fixtures";
 import { TIMELINE_ROUTES } from "../timeline/timelineWorld";
 import * as search from "./route";
 
@@ -47,13 +56,13 @@ function PageProbe({ what }: { what: string }) {
     </main>
   );
 }
-const ProviderProbe = () => <PageProbe what="Provider" />;
+const ProviderProbe = () => <PageProbe what="Contact" />;
 const MedicationProbe = () => <PageProbe what="Medication" />;
 
 const ROUTES: DeviceRoute[] = [
   { path: "/app/groups/:groupId/search", module: search },
   ...TIMELINE_ROUTES,
-  { path: "/app/groups/:groupId/providers/:providerId", module: { default: ProviderProbe } },
+  { path: "/app/groups/:groupId/contacts/:providerId", module: { default: ProviderProbe } },
   { path: "/app/groups/:groupId/medications/:medicationId", module: { default: MedicationProbe } },
 ];
 
@@ -312,6 +321,101 @@ describe("results", () => {
     await expect.element(resultLink("entry", knee.id)).not.toBeInTheDocument();
     await searchFor("lisinopril");
     expect(resultIds("medication")).toEqual([lisinopril.id]);
+  });
+});
+
+describe("the care recipient's home", () => {
+  const homeRow = () =>
+    document.querySelector<HTMLElement>('section[data-section="provider"] [data-home-row]');
+  const withAddress = () => [...world(), recipientHomeAddress({ street: "1428 Elm Street" })];
+  const PROFILE = `/app/groups/${G}/profile`;
+  const PROFILE_ROUTE: DeviceRoute = {
+    path: "/app/groups/:groupId/profile",
+    module: { default: () => <main /> },
+  };
+
+  test("a caretaker finds it at the head of the providers, counted, and it opens the profile's Location", async () => {
+    const device = await open("?q=home", {
+      role: "caretaker",
+      fixtures: withAddress(),
+      route: [...ROUTES, PROFILE_ROUTE],
+    });
+    await found(homeRow);
+    expect(total("provider")).toBe(1);
+    await expect.poll(() => statusLine()?.textContent).toContain(countText("provider", 1));
+    await searchFor("elm street");
+    await userEvent.click(await found(() => homeRow()?.querySelector<HTMLElement>("a[data-provider-name]")));
+    await expect.poll(() => device.location()).toMatch(new RegExp(`^${PROFILE}(#location)?$`));
+  });
+
+  test("an easy helper finds it by name and reads its address in a sheet, with directions", async () => {
+    const device = await open("?q=home", { role: "easy_helper", fixtures: withAddress() });
+    const row = await found(homeRow);
+    expect(row.querySelector("a[data-provider-name]")).toBeNull();
+    await userEvent.click(await found(() => row.querySelector<HTMLElement>("button[data-opens-sheet]")));
+    const sheet = await found(() => document.querySelector<HTMLElement>('[data-easy-sheet="home"]'));
+    expect(sheet.textContent).toContain("1428 Elm Street");
+    const links = [...sheet.querySelectorAll<HTMLAnchorElement>("a")];
+    expect(links.map((a) => a.dataset.action)).toEqual(["map"]);
+    expect(device.location()).toBe(searchUrl("?q=home"));
+  });
+
+  test("without a street there is none", async () => {
+    await open("?q=home");
+    await showing("home");
+    expect(homeRow()).toBeNull();
+  });
+});
+
+describe("the group's members", () => {
+  const JORDAN = { id: newId(), membership: newId() };
+  const saved = fx.provider({
+    name: "Dr. J. Ellis",
+    phones: [{ label: "Office", number: "(555) 010-9900" }],
+    memberUserId: JORDAN.id,
+  });
+  const withJordan = () => [
+    ...world(),
+    fx.user({ id: JORDAN.id, name: "Jordan Ellis" }),
+    fx.member({ id: JORDAN.membership, userId: JORDAN.id, relationship: "Niece" }),
+    saved,
+    fx.document({ ownerId: saved.id, subject: "provider", text: "Rings twice at the side gate." }),
+  ];
+  const rows = () => [
+    ...document.querySelectorAll<HTMLElement>('section[data-section="provider"] li[data-result-id]'),
+  ];
+  const rowIds = () => rows().map((row) => row.dataset.resultId);
+
+  test("a caretaker finds one by name, by the name they were saved under and by the notes about them, once and counted, without the number only the saved contact has; the row opens their page", async () => {
+    await open("?q=ellis", { fixtures: withJordan() });
+    await expect.poll(rowIds).toEqual([JORDAN.id]);
+    expect(total("provider")).toBe(1);
+    await expect.poll(() => statusLine()?.textContent).toContain(countText("provider", 1));
+    expect(rows()[0]?.textContent).toContain("Dr. J. Ellis");
+    expect(rows()[0]?.textContent).not.toContain("010-9900");
+    expect(rows()[0]?.querySelector("[data-provider-name]")?.getAttribute("href")).toBe(
+      appUrls.memberPage(G, JORDAN.id),
+    );
+    await searchFor("side gate");
+    await expect.poll(rowIds).toEqual([JORDAN.id]);
+    expect(rows()[0]?.querySelector("[data-snippet]")?.textContent).toContain("side gate");
+  });
+
+  test("an easy viewer reads one in a sheet: who they are, and only what the group sees", async () => {
+    const share = contactShare({
+      memberId: JORDAN.membership,
+      userId: JORDAN.id,
+      phones: [{ label: "Mobile", number: "(555) 010-3000" }],
+    });
+    const device = await open("?q=jordan", { role: "easy_viewer", fixtures: [...withJordan(), share] });
+    await expect.poll(rowIds).toEqual([JORDAN.id]);
+    await userEvent.click(
+      await found(() => rows()[0]?.querySelector<HTMLElement>("button[data-opens-sheet]")),
+    );
+    const sheet = await found(() => document.querySelector<HTMLElement>('[data-easy-sheet="member"]'));
+    expect(sheet.textContent).toContain("Caretaker · Niece");
+    expect([...sheet.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toContain("tel:5550103000");
+    expect(device.location()).toBe(searchUrl("?q=jordan"));
   });
 });
 

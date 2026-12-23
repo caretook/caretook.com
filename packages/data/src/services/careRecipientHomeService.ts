@@ -32,8 +32,8 @@ import { invalid } from "./invalid";
 // row per recipient, made on the first save), its street and ZIP
 // (`care_recipient_home_address`, one row per home, made on their first save)
 // and the time zone that applies there (`care_recipient.time_zone`), saved
-// together. Owners, admins and caretakers write. Every member reads the City,
-// State and zone from their device; only writers read the street and ZIP.
+// together. Owners, admins and caretakers write. Every member reads all of it
+// from their device.
 // A connected assistant reads the City, State alone (`getPlace`), as its member.
 
 export const schemaName = careRecipientHomeModel.schemaName;
@@ -83,7 +83,7 @@ export const saveHome = (
     const role = await actorRole(ctx, groupId, tx);
     if (isError(role)) return role;
     if (!canEditRecipient(role, "identity")) return rejectError(ctx.authUser);
-    if (addressData && !canEditRecipient(role, "details")) return rejectError(ctx.authUser);
+    if (addressData && !canEditRecipient(role, "homeAddress")) return rejectError(ctx.authUser);
 
     const getSaved = async () => {
       const home = await careRecipientHomeModel.get({
@@ -214,8 +214,8 @@ const groupMembers = async (groupId: string, tx: Tx) => {
  * (`placeWithoutMembers`), for what leaves the app. The caller must see the
  * group (a non-member gets not-found; a member of a group with no recipient
  * row has no home to take out); the street and the members' addresses are
- * read as the system, as a viewer may not read the street, and never leave
- * this function.
+ * read as the system, so what comes out is the same whoever asks, and never
+ * leave this function.
  */
 export const withoutHomeAddress = (
   ctx: ServiceContext,

@@ -7,20 +7,26 @@ import {
 } from "./providerSheetGuard";
 
 const G = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c0001";
-const LIST = `/app/groups/${G}/providers`;
+const LIST = `/app/groups/${G}/contacts`;
 const P = "7d1c2b3a-0000-4000-8000-000000000001";
 const live = { id: P, groupId: G, deletedAt: null };
 
 describe("newProviderGuard", () => {
-  it("opens the add sheet for a writer, as a clinician unless `type` says otherwise", () => {
+  it("opens the add sheet for a writer, on the side the list shows, its kind not set unless `type` says otherwise", () => {
     expect(newProviderGuard({ groupId: G, search: "", canWrite: true })).toEqual({
-      sheet: { type: "clinician" },
+      sheet: { type: "person" },
+    });
+    expect(newProviderGuard({ groupId: G, search: "?tab=places&q=x", canWrite: true })).toEqual({
+      sheet: { type: "place" },
+    });
+    expect(newProviderGuard({ groupId: G, search: "?tab=places&type=unset", canWrite: true })).toEqual({
+      sheet: { type: "place" },
     });
     expect(newProviderGuard({ groupId: G, search: "?q=x&type=pharmacy", canWrite: true })).toEqual({
       sheet: { type: "pharmacy" },
     });
     expect(newProviderGuard({ groupId: G, search: "?type=bogus", canWrite: true })).toEqual({
-      sheet: { type: "clinician" },
+      sheet: { type: "person" },
     });
   });
 
@@ -58,10 +64,10 @@ describe("importProvidersGuard", () => {
   });
   it("sends a viewer, and a writer in no other group, to the list with its search", () => {
     expect(importProvidersGuard({ groupId: G, search: "?q=a", canWrite: false, groups })).toEqual({
-      redirect: `/app/groups/${G}/providers?q=a`,
+      redirect: `/app/groups/${G}/contacts?q=a`,
     });
     expect(importProvidersGuard({ groupId: G, search: "", canWrite: true, groups: [{ id: G }] })).toEqual({
-      redirect: `/app/groups/${G}/providers`,
+      redirect: `/app/groups/${G}/contacts`,
     });
   });
 });
@@ -82,6 +88,6 @@ describe("onlyProviderSheetChanged", () => {
     expect(onlyProviderSheetChanged(G, url(LIST), url(`${LIST}?q=a`))).toBe(false);
     expect(onlyProviderSheetChanged(G, url(LIST), url(`${LIST}/${P}`))).toBe(false);
     expect(onlyProviderSheetChanged(G, url(LIST), url(`/app/groups/${G}/timeline`))).toBe(false);
-    expect(onlyProviderSheetChanged(G, url(LIST), url(`/app/groups/other/providers/new`))).toBe(false);
+    expect(onlyProviderSheetChanged(G, url(LIST), url(`/app/groups/other/contacts/new`))).toBe(false);
   });
 });
