@@ -3,7 +3,7 @@ import type { useEntryPeople } from "~/components/members/people/useEntryPeople"
 import type { Someone } from "./peopleList";
 import type { NeedsEntry } from "./useRolesNeeded";
 
-import { takesCustomRoles } from "@caretook/data/domain";
+import { isNoRole, takesCustomRoles } from "@caretook/data/domain";
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { Plus } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
@@ -11,6 +11,7 @@ import { NeedScopeDialog } from "~/components/members/people/NeedScopeDialog";
 import { Button, ChipGroup, FormFooter, Message } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
+import { sayRole } from "~/lib/timeline/entryMembersText";
 import { NewRole } from "./NewRole";
 import { useRoleChanges } from "./useRoleChanges";
 
@@ -128,7 +129,7 @@ export function RoleStep({
         )}
         {offered.map((role) => (
           <Message key={role} data-role-fills={role}>
-            {fills(role) && t("sheet.roles.fills", { role: roleWord(role), name })}
+            {fills(role) && sayRole(t, "sheet.roles.fills", isNoRole(role) ? null : roleWord(role), { name })}
           </Message>
         ))}
         {changes.error && <Message tone="error">{changes.error}</Message>}

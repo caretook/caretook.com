@@ -1,6 +1,7 @@
+import type { TFunction } from "i18next";
 import type { EntryMemberLink, EntryPerson, EntryRole, PeopledEntry } from "@caretook/data/domain";
 
-import { customRoleId, isDefaultRole, peopleOf, rolesFor } from "@caretook/data/domain";
+import { customRoleId, isDefaultRole, isNoRole, peopleOf, rolesFor } from "@caretook/data/domain";
 import { ENGLISH, entryMembers as entryMembersText, shellText, type Words } from "@caretook/data/i18n";
 import { ENTRY_MEMBER_ROLES } from "@caretook/data/schema";
 
@@ -20,7 +21,45 @@ export type PeopleReader = {
   roleNames?: RoleNames;
 };
 
-/** A role's words: a built-in's, a group's own name for one, or "Role" while its name isn't known. */
+/**
+ * What a sentence says of a role, and what it says instead with no role
+ * (`roleName` null), which has no name to say.
+ */
+const NO_ROLE = {
+  "add.find": "noRole.find",
+  "claim.claimed": "noRole.claimed",
+  "claim.every.stopped": "noRole.youStopped",
+  "claim.every.yours": "noRole.yours",
+  "claim.label": "claim.button",
+  "claim.one": "noRole.one",
+  "claim.released": "noRole.released",
+  "fill.every.stopLabel": "noRole.stopLabel",
+  "fill.every.stopped": "noRole.stopped",
+  "fill.held": "noRole.held",
+  "need.everyMarked": "noRole.everyMarked",
+  "need.everyUnmarked": "noRole.everyUnmarked",
+  "need.everyUnmarkedHolder": "noRole.everyUnmarkedHolder",
+  "need.open": "noRole.open",
+  "remove.confirmTitle": "sheet.list.confirmTitle",
+  "remove.label": "sheet.list.remove",
+  "sheet.needs.fillLabel": "sheet.needs.fill",
+  "sheet.needs.filled": "noRole.filled",
+  "sheet.roles.fills": "noRole.fills",
+} as const;
+
+/** A sentence naming a role; `role` null, for no role, is the same said without one. */
+export const sayRole = (
+  t: TFunction<"entryMembers">,
+  key: keyof typeof NO_ROLE,
+  role: string | null,
+  { name = "" }: { name?: string } = {},
+): string => (role === null ? t(NO_ROLE[key], { name }) : t(key, { role, name }));
+
+/** A role's name in a sentence or beside who holds it (`sayRole`); null for no role, which is never named. */
+export const roleNameOf = (role: EntryRole, names: RoleNames | undefined, words: Words = ENGLISH) =>
+  isNoRole(role) ? null : roleText(role, names, words);
+
+/** A role's words where roles are chosen ("No role" too): a built-in's, a group's own name for one, or "Role" while its name isn't known. */
 export const roleText = (role: EntryRole, names: RoleNames | undefined, words: Words = ENGLISH): string => {
   const t = words.of(entryMembersText);
   const builtIn = ENTRY_MEMBER_ROLES.find((one) => one === role);
@@ -60,7 +99,16 @@ export const personText = (person: EntryPerson, reader: PeopleReader, words: Wor
 /** The people in a role, whether a built-in or a group's own. */
 type HeldRole = { role: EntryRole; people: readonly EntryPerson[] };
 
-/** People by role as one line. Gave and Measured are left out when they name only `loggerId`. */
+/** Of the people on an event with no role, those who have none: someone also in a role shows there alone. */
+export const withoutRole = (
+  people: readonly EntryPerson[],
+  held: readonly HeldRole[],
+): readonly EntryPerson[] => {
+  const inRole = new Set(held.flatMap((one) => (isNoRole(one.role) ? [] : one.people.map(samePersonKey))));
+  return people.filter((person) => !inRole.has(samePersonKey(person)));
+};
+
+/** People by role as one line, those with no role by name alone. Gave and Measured are left out when they name only `loggerId`. */
 export const lineOf = (
   people: readonly HeldRole[],
   loggerId: string,
@@ -73,17 +121,20 @@ export const lineOf = (
       (held) =>
         !isDefaultRole(held.role) || held.people.some((p) => !("userId" in p) || p.userId !== loggerId),
     )
-    .map((held) => {
+    .flatMap((held) => {
       const { role } = held;
-      const names = held.people.map((p) => personText(p, reader, words)).join(", ");
+      const shown = isNoRole(role) ? withoutRole(held.people, people) : held.people;
+      if (!shown.length) return [];
+      const names = shown.map((p) => personText(p, reader, words)).join(", ");
       if (role === "gave" || role === "measured") return t(`line.${role}`, { names });
-      return t("line.role", { role: roleText(role, reader.roleNames, words), names });
+      const name = roleNameOf(role, reader.roleNames, words);
+      return name === null ? names : t("line.role", { role: name, names });
     })
     .join(" · ");
 };
 
 /**
- * An entry's people as the timeline's one line: "Going Mark · Driver Judy",
+ * An entry's people as the timeline's one line: "Mark · Driver Judy",
  * "Given by Mark". Gave and Measured show only when they name someone other
  * than the logger, whose avatar already says so. Empty when there's no one to
  * name.

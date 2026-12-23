@@ -6,7 +6,7 @@ export default {
   reviewed: false,
   text: {
     roles: {
-      going: "Asiste",
+      going: "Sin rol",
       driver: "Conduce",
       with: "Acompaña",
       phoneSupport: "Apoyo por teléfono",
@@ -108,6 +108,34 @@ export default {
         stopped: "{{name}} ya no se encarga de todas las visitas: {{role}}",
       },
     },
+    noRole: {
+      someone: "otra persona",
+      open: "Se necesita a alguien",
+      everyMarked: "Se necesita a alguien en todas las visitas",
+      everyUnmarked: "Ya no se necesita a alguien en todas las visitas",
+      everyUnmarkedHolder:
+        "Ya no se necesita a alguien en todas las visitas. {{name}} ya no se encarga de todas las visitas",
+      claimed: "Te toca a ti",
+      released: "Ya no te toca a ti",
+      one: "Se necesita a alguien · Yo me encargo",
+      yours: "Estás en todas las visitas",
+      youStopped: "Ya no estás en todas las visitas",
+      held: "{{name}} ya está en todas las visitas, así que esto es solo para esta visita.",
+      put_one: "{{name}} está en {{count}} visita",
+      put_many: "{{name}} está en {{count}} visitas",
+      put_other: "{{name}} está en {{count}} visitas",
+      putHeld_one: "{{name}} está en {{count}} visita. {{holder}} sigue en {{held}}",
+      putHeld_many: "{{name}} está en {{count}} visitas. {{holder}} sigue en {{held}}",
+      putHeld_other: "{{name}} está en {{count}} visitas. {{holder}} sigue en {{held}}",
+      putHeldOthers_one: "{{name}} está en {{count}} visita. Otras personas siguen en {{held}}",
+      putHeldOthers_many: "{{name}} está en {{count}} visitas. Otras personas siguen en {{held}}",
+      putHeldOthers_other: "{{name}} está en {{count}} visitas. Otras personas siguen en {{held}}",
+      stopLabel: "Quitar a {{name}} de todas las visitas",
+      stopped: "{{name}} ya no está en todas las visitas",
+      find: "Busca una persona",
+      filled: "{{name}} se encarga",
+      fills: "Se necesita a alguien y {{name}} se encarga.",
+    },
     change: { button: "Cambiar", label: "Cambiar la persona: {{role}}" },
     reset: { button: "Restablecer", label: "Restablecer la persona: {{role}}" },
     remove: {
@@ -119,7 +147,7 @@ export default {
     },
     sections: {
       providers: "Profesionales de salud",
-      caretakers: "Cuidadores",
+      assigned: "Asignado a",
       roles: "Roles",
       none: "Ninguno",
       needsSomeone: "Falta alguien",
@@ -134,7 +162,6 @@ export default {
     },
     sheet: {
       list: {
-        title: "Cuidadores",
         label: "Quiénes participan",
         provider: "Profesional de salud",
         remove: "Quitar a {{name}}",

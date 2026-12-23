@@ -44,10 +44,11 @@ const open = (options: Options = {}, id: string = VISIT.id) =>
     fixtures: [MEMBERS, VISIT, options.fixtures ?? []],
   });
 
-const { roles, need, sheet } = words.text;
+const { roles, need, noRole, sheet } = words.text;
 const fill = (text: string, values: Record<string, string>) =>
   text.replace(/\{\{(\w+)\}\}/g, (_, key: string) => values[key] ?? "");
-const neededText = (role: EntryMemberRole) => need.open.replace("{{role}}", roles[role]);
+const neededText = (role: EntryMemberRole) =>
+  role === "going" ? noRole.open : need.open.replace("{{role}}", roles[role]);
 
 const REGION = () => document.querySelector<HTMLElement>("[data-entry-people]");
 /** What matches `selector` in the people, every part of them (the page's Caretakers and Roles). */
@@ -82,7 +83,7 @@ const memberRows = async (device: Device) =>
     [VISIT.id],
   );
 
-test("a need for With shows as Going, once beside Going's own", async () => {
+test("a need for With shows as someone needed, once beside no role's own", async () => {
   const device = await open({ fixtures: [entryNeed(VISIT.id, "with")] });
   await shows("going");
   await device.sync([entryNeed(VISIT.id, "going")]);

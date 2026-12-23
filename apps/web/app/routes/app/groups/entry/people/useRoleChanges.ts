@@ -18,9 +18,9 @@ import { useWords } from "~/lib/i18n/useWords";
 import { addAndAssign } from "~/lib/providers/assignees.sync";
 import { getSync } from "~/lib/sync";
 import { linkMember, unlinkMember } from "~/lib/timeline/entryMembers.sync";
-import { roleText } from "~/lib/timeline/entryMembersText";
+import { roleNameOf, roleText } from "~/lib/timeline/entryMembersText";
 import { addGroupRole, groupRoleFor } from "~/lib/timeline/groupRoles.sync";
-import { heldRoles, roleChanges, rolesOffered, rolesPicked } from "./roleChanges";
+import { heldRoles, roleChanges, rolesOffered, press, rolesPicked } from "./roleChanges";
 
 type People = Pick<
   ReturnType<typeof useEntryPeople>,
@@ -115,7 +115,13 @@ export function useRoleChanges({
   const names = new Map([...roleNames, ...pending.map(({ id, name }) => [id, name] as const)]);
 
   const roleWord = (role: EntryRole) => roleText(role, names, words);
-  const scopes = useFillScope({ entry, members, ensureStored, roleWord, nameOfMember });
+  const scopes = useFillScope({
+    entry,
+    members,
+    ensureStored,
+    roleWord: (role) => roleNameOf(role, names, words),
+    nameOfMember,
+  });
 
   /** The save: `every` are the roles linked for every visit, the rest for this one. */
   const write = async (every: readonly EntryRole[]): Promise<Saving> => {
@@ -174,7 +180,7 @@ export function useRoleChanges({
     /** The question which visits the roles are for. */
     fillScope: scopes.dialog,
     toggle: (role: EntryRole) => {
-      if (!busy) setPressed(new Map(pressed).set(role, !picked.includes(role)));
+      if (!busy) setPressed(press(pressed, role, !picked.includes(role), offered));
     },
     /**
      * Presses the role a typed name is: a built-in offered here, one of the
@@ -202,7 +208,7 @@ export function useRoleChanges({
         role = customRole(id);
         setPending([...pending, { role, id, name: found.name, entry_id: common ? null : entry.id }]);
       }
-      setPressed(new Map(pressed).set(role, true));
+      setPressed(press(pressed, role, true, offered));
       return role;
     },
     save: async () => {

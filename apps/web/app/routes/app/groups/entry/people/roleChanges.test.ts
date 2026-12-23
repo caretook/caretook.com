@@ -1,8 +1,9 @@
 import type { RolePeople } from "./peopleList";
+import type { Pressed } from "./roleChanges";
 
 import { customRole } from "@caretook/data/domain";
 import { describe, expect, test } from "vitest";
-import { heldRoles, roleChanges, rolesOffered, rolesPicked } from "./roleChanges";
+import { heldRoles, press, roleChanges, rolesOffered, rolesPicked } from "./roleChanges";
 
 const PEOPLE: RolePeople[] = [
   {
@@ -17,10 +18,11 @@ const PEOPLE: RolePeople[] = [
 
 describe("the roles someone holds", () => {
   test("a member's by id, each with every row read as it", () => {
-    expect([...heldRoles(PEOPLE, { userId: "U-ROSA" })]).toEqual([
-      ["going", ["g1", "w1"]],
-      ["driver", ["d1"]],
-    ]);
+    const alone = PEOPLE.slice(0, 1);
+    expect([...heldRoles(alone, { userId: "U-ROSA" })]).toEqual([["going", ["g1", "w1"]]]);
+  });
+  test("with one, being on it with no role isn't held too", () => {
+    expect([...heldRoles(PEOPLE, { userId: "U-ROSA" })]).toEqual([["driver", ["d1"]]]);
   });
   test("a typed name's in any case, spaces around it aside", () => {
     expect([...heldRoles(PEOPLE, { name: " aunt may " })]).toEqual([["going", ["n1"]]]);
@@ -33,13 +35,11 @@ describe("the roles someone holds", () => {
 describe("the difference", () => {
   const held = heldRoles(PEOPLE, { userId: "u-rosa" });
   test("the same roles change nothing", () => {
-    expect(roleChanges(held, ["going", "driver"])).toEqual({ link: [], unlink: [] });
+    expect(roleChanges(held, ["driver"])).toEqual({ link: [], unlink: [] });
   });
   test("links what is new and unlinks every row of what is gone", () => {
-    expect(roleChanges(held, ["driver", "phoneSupport"])).toEqual({
-      link: ["phoneSupport"],
-      unlink: ["g1", "w1"],
-    });
+    const alone = heldRoles(PEOPLE.slice(0, 1), { userId: "u-rosa" });
+    expect(roleChanges(alone, ["phoneSupport"])).toEqual({ link: ["phoneSupport"], unlink: ["g1", "w1"] });
   });
   test("someone new is linked in each", () => {
     expect(roleChanges(new Map(), ["going", "driver"])).toEqual({ link: ["going", "driver"], unlink: [] });
@@ -58,23 +58,40 @@ describe("a group's own role", () => {
 
   test("is held by its id, with its rows, as a built-in is", () => {
     expect([...held]).toEqual([
-      ["going", ["g1", "w1"]],
       ["driver", ["d1"]],
       [INTERPRETER, ["i1", "i2"]],
     ]);
-    expect([...heldRoles(people, { name: "Aunt May" }).keys()]).toEqual(["going", COOK]);
+    expect([...heldRoles(people, { name: "Aunt May" }).keys()]).toEqual([COOK]);
   });
   test("kept, it changes nothing", () => {
-    expect(roleChanges(held, ["going", "driver", INTERPRETER])).toEqual({ link: [], unlink: [] });
+    expect(roleChanges(held, ["driver", INTERPRETER])).toEqual({ link: [], unlink: [] });
   });
   test("another is linked, and every row of the one left is unlinked", () => {
-    expect(roleChanges(held, ["going", "driver", COOK])).toEqual({ link: [COOK], unlink: ["i1", "i2"] });
+    expect(roleChanges(held, ["driver", COOK])).toEqual({ link: [COOK], unlink: ["i1", "i2"] });
   });
   test("someone new is linked in it", () => {
     expect(roleChanges(new Map(), [INTERPRETER, "going"])).toEqual({
       link: [INTERPRETER, "going"],
       unlink: [],
     });
+  });
+});
+
+describe("pressing", () => {
+  const offered = ["going", "driver", "phoneSupport"] as const;
+  const after = (...presses: ["going" | "driver" | "phoneSupport", boolean][]) =>
+    rolesPicked(
+      offered,
+      presses.reduce((pressed, [role, on]) => press(pressed, role, on, offered), new Map() as Pressed),
+      new Map(),
+    );
+  test("roles go together, No role alone; unpressing one presses nothing", () => {
+    expect(after(["going", true], ["driver", true], ["phoneSupport", true])).toEqual([
+      "driver",
+      "phoneSupport",
+    ]);
+    expect(after(["driver", true], ["phoneSupport", true], ["going", true])).toEqual(["going"]);
+    expect(after(["going", true], ["driver", true], ["driver", false])).toEqual([]);
   });
 });
 

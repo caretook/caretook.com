@@ -26,8 +26,8 @@ const peopleOf = (read: Pick<EntryPeopleRead, "roles">): EntryPerson[] =>
  * while any is open, how many are needed ("2 needed"). A role counts
  * once: open (`read.open`, nobody current in it) or else filled. `compact` is a
  * card's or row's text size (the avatars are a row's either way). `label` goes
- * before the count ("Going 2"); `avatarsLast` puts the avatars after the words,
- * for a right-aligned line (a card's end: "Going 2 [avatars]"); `needed={false}`
+ * before the count ("With 2"); `avatarsLast` puts the avatars after the words,
+ * for a right-aligned line (a card's end: "With 2 [avatars]"); `needed={false}`
  * leaves "N needed" to a control beside it (a card's
  * claim). It runs no query: the caller reads the people
  * (`readEntryPeople`, for roles with `open`) and the group's members.

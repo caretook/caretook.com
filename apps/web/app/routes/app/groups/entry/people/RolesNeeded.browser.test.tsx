@@ -85,7 +85,10 @@ const INPUT = (role: EntryRole) => () => inRow(role, "[data-person-picker] input
 const REMOVE =
   (role: EntryRole, name: string, roleName: string = roles[role as keyof typeof roles]) =>
   () =>
-    inRow(role, `button[aria-label="${fill(remove.label, { name, role: roleName })}"]`);
+    inRow(
+      role,
+      `button[aria-label="${fill(role === "going" ? sheet.list.remove : remove.label, { name, role: roleName })}"]`,
+    );
 const DIALOG = () => PANEL()?.querySelector<HTMLDialogElement>("dialog[open]") ?? null;
 const TOAST = () => document.querySelector<HTMLElement>("[data-person-removed]");
 /** The ticked roles, each with the names in it, and whether it has "Fill it". */
@@ -152,9 +155,10 @@ describe("marking", () => {
     await focusedOn(BOX("driver"));
   });
 
-  test("a need for With shows and is filled as Going, and unticking it takes both away", async () => {
+  test("a need for With shows and is filled as Someone, and unticking it takes both away, for good", async () => {
     const device = await open(entryNeed(VISIT.id, "with"), NEEDS_DRIVER);
     await shows(["going", [], true], ["driver", [], true]);
+    expect(rowRoles()[0]).toEqual(["going", person.someone]);
     await openPicker("going");
     await userEvent.click(option("Rosa Delgado"));
     await shows(["going", ["Rosa Delgado"], false], ["driver", [], true]);
@@ -163,6 +167,7 @@ describe("marking", () => {
     await device.settle();
     await tick("going");
     await shows(["driver", [], true]);
+    await expect.poll(BOX("going")).toBeNull();
     expect(await needIds(device)).toEqual([DRIVER_ID]);
   });
 });
@@ -308,7 +313,7 @@ describe("taking someone out", () => {
     await focusedOn(REMOVE("driver", "Aunt May"));
   });
 
-  test("of Going takes their With row too, and Undo puts both back", async () => {
+  test("with no role takes their With row too, and Undo puts both back", async () => {
     const device = await open(
       entryNeed(VISIT.id, "going"),
       GOING,
@@ -402,7 +407,7 @@ describe("who sees it", () => {
     const device = await open();
     await found(PANEL);
     const offered = [...(PANEL()?.querySelectorAll<HTMLElement>("[data-need-role]") ?? [])];
-    expect(offered.map((row) => row.dataset.needRole)).toEqual(["going", "driver", "phoneSupport"]);
+    expect(offered.map((row) => row.dataset.needRole)).toEqual(["driver", "phoneSupport"]);
     expect(ticked()).toEqual([]);
     expect(await device.queued()).toEqual([]);
     await expect.element(page.getByRole("list", { name: sheet.needs.title })).toBeVisible();
@@ -432,7 +437,6 @@ describe("the group's own roles", () => {
   test("one is a row after the built-ins, ticked and unticked, and the row stays; one needed with no row on the device is a row as Role, and can be unticked", async () => {
     const device = await open(INTERPRETER, entryNeed(VISIT.id, AS_SITTER));
     await expect.poll(rowRoles).toEqual([
-      ["going", roles.going],
       ["driver", roles.driver],
       ["phoneSupport", roles.phoneSupport],
       [AS_INTERPRETER, "Interpreter"],
@@ -466,14 +470,11 @@ const HIDDEN_INTERPRETER = groupRole("Interpreter", { hidden: 1 });
 describe("a hidden role", () => {
   test("neither held nor needed: no row; needed but not held: unticking takes its row away", async () => {
     await open(HIDDEN_DRIVER, HIDDEN_PHONE, HIDDEN_INTERPRETER, NEEDS_DRIVER);
-    await expect.poll(rowRoles).toEqual([
-      ["going", roles.going],
-      ["driver", roles.driver],
-    ]);
+    await expect.poll(rowRoles).toEqual([["driver", roles.driver]]);
     await shows(["driver", [], true]);
     await tick("driver");
     await expect.poll(BOX("driver")).toBeNull();
-    expect(rowRoles()).toEqual([["going", roles.going]]);
+    expect(rowRoles()).toEqual([]);
   });
 
   test("held: a row with its checkbox, ticking marks the need, and unticking a needed one keeps the row and its people", async () => {

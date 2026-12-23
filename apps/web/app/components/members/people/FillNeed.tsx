@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { Button } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
+import { sayRole } from "~/lib/timeline/entryMembersText";
 
 /**
  * The one control by which a writer puts someone in what nobody has: "Fill
@@ -22,8 +23,8 @@ export function FillNeed({
 }: {
   /** What is filled (an event's role, `todo`): the picker's `data-person-picker`. */
   need: string;
-  /** Its name, for the button's ("Fill it: Driver"). */
-  roleName: string;
+  /** Its name, for the button's ("Fill it: Driver"); null for no role. */
+  roleName: string | null;
   picking: boolean;
   /** The button's place in its row. */
   className?: string;
@@ -44,7 +45,7 @@ export function FillNeed({
       size="sm"
       shape="pill"
       className={`border-base-300 border border-dashed ${className ?? ""}`}
-      aria-label={t("sheet.needs.fillLabel", { role: roleName })}
+      aria-label={sayRole(t, "sheet.needs.fillLabel", roleName)}
       onClick={onOpen}
       data-fill-need=""
     >

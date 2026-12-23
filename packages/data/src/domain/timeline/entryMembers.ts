@@ -2,7 +2,7 @@ import type { EntryMemberRole } from "../../db/schema/timeline/entryMember";
 import type { TimelineEntryKind } from "../../db/schema/timeline/timelineEntry";
 import type { CustomRole, EntryRole } from "./groupRoles";
 
-import { customRole, customRoleId, isDefaultRole, toEntryRole } from "./groupRoles";
+import { customRole, customRoleId, isDefaultRole, isNoRole, toEntryRole } from "./groupRoles";
 
 // The people on an entry: which roles fit it, and who holds each. Pure and
 // client-safe: the service, the device's writes and the screens all ask these.
@@ -79,7 +79,7 @@ export const rolesForEntry = ({ kind, details }: Omit<PeopledEntry, "createdBy">
   rolesFor(kind, { doseGiven: (details as { status?: unknown } | null | undefined)?.status === "given" });
 
 /**
- * The role a stored role reads as: an event's With is Going, and any role on
+ * The role a stored role reads as: an event's With is `going` (`isNoRole`), and any role on
  * a note is With (a note has no other: an older row in Phone support or a
  * group's own role reads as With); any other is itself. Rows and needs keep
  * the role they were stored with.
@@ -98,7 +98,7 @@ export type OfferedGroupRole = { id: string; name: string };
  * by name, any of its own held or needed `onEntry` that the list hasn't (its
  * row not on the device yet), and the `pending` new ones, each once. A role
  * `hidden` in the group is left out unless it's held or needed here (as it
- * reads) or pending, and then keeps its place.
+ * reads) or pending, and then keeps its place. No role is always offered.
  */
 export function offeredRoles(entry: Omit<PeopledEntry, "createdBy">): readonly EntryMemberRole[];
 export function offeredRoles(
@@ -116,7 +116,7 @@ export function offeredRoles(
   hidden: ReadonlySet<EntryRole> = new Set(),
 ): readonly EntryRole[] {
   const here = new Set<string>([...onEntry.map(({ role }) => readRole(entry.kind, role)), ...pending]);
-  const shown = (role: EntryRole) => !hidden.has(role) || here.has(role);
+  const shown = (role: EntryRole) => isNoRole(role) || !hidden.has(role) || here.has(role);
   const builtIn = rolesForEntry(entry).filter((role) => readRole(entry.kind, role) === role && shown(role));
   if (!takesCustomRoles(entry.kind)) return builtIn;
   const listed = [...groupRoles]

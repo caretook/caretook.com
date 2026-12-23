@@ -192,9 +192,9 @@ describe("offeredRoles", () => {
       ]);
     });
 
-    it("offers a hidden Going held as an event's With", () => {
+    it("always offers no role, hidden before or not", () => {
       const going = new Set(["going"] as const);
-      expect(offeredRoles(event, [], [], [], going)).toEqual(["driver", "phoneSupport"]);
+      expect(offeredRoles(event, [], [], [], going)).toEqual(["going", "driver", "phoneSupport"]);
       expect(offeredRoles(event, [], [{ role: "with" }], [], going)).toEqual([
         "going",
         "driver",

@@ -120,7 +120,7 @@ describe("the page's summary", () => {
   const ROSA_DRIVER = entryMember(VISIT.id, "driver", { userId: ROSA.id });
 
   const FORMER_GOING = entryMember(VISIT.id, "phoneSupport", { userId: newId() });
-  // An event's With rows read as Going, and a name typed on two devices is one chip.
+  // An event's With rows read as no role, and a name typed on two devices is one chip.
   const TYPED_TWICE = ["Aunt May", "aunt may"].map((name) =>
     entryMember(VISIT.id, "with", { name }, { createdAt: hoursAgo(0) }),
   );
@@ -131,7 +131,7 @@ describe("the page's summary", () => {
   const readOnly = async (device: Device, caretaker: boolean) => {
     await device.settle();
     await expect.poll(lowered).toEqual({
-      going: ["rosa delgado", "ivo marsh", "aunt may"],
+      going: ["ivo marsh", "aunt may"],
       driver: ["Rosa Delgado"],
       phoneSupport: [person.former],
     });
@@ -139,7 +139,7 @@ describe("the page's summary", () => {
     expect(await offersManageCaretakers()).toBe(caretaker);
   };
 
-  test("a caretaker, viewer, easy_helper, easy_viewer: names by role, a person in two under both, a former member so, a typed name once, with no × and no Add", async () => {
+  test("a caretaker, viewer, easy_helper, easy_viewer: names by role, a person in one and in none under the one, a former member so, a typed name once, with no × and no Add", async () => {
     const device = await open(entryUrl(VISIT.id), {
       role: null,
       fixtures: [me("caretaker"), ROSA_GOING, IVO_GOING, ROSA_DRIVER, FORMER_GOING, TYPED_TWICE],

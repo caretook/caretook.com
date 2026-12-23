@@ -221,6 +221,7 @@ const DOMAIN_EXPORTS = [
   "isFutureKind",
   "isHolding",
   "isImageMime",
+  "isNoRole",
   "isOwnTodoClaim",
   "isPastVisit",
   "isRestorable",

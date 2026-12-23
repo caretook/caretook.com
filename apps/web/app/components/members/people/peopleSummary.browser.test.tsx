@@ -116,10 +116,10 @@ const failNextWrite = (device: Device) => {
 };
 
 describe("given read people", () => {
-  test("names by role, and the open role with its control", async () => {
+  test("names by role, no role as the name alone, and the open role with its control", async () => {
     await show([MARK_GOING], ["driver"]);
     await found(CLAIM);
-    expect(ROLE("going")).toContain(roles.going);
+    expect(ROLE("going")).not.toContain(roles.going);
     expect(ROLE("going")).toContain("Mark Delgado");
     const badge = REGION()?.querySelector("[data-open-need=driver]")?.firstElementChild;
     expect(badge?.textContent).toBe(fill(need.open, { role: roles.driver }));

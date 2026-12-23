@@ -3,6 +3,7 @@ import type { DialogChoice } from "~/components/ui";
 import { common, entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { ChoiceDialog } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
+import { sayRole } from "~/lib/timeline/entryMembersText";
 
 export type NeedScope = "only" | "every";
 
@@ -14,7 +15,7 @@ const TITLES = {
 } as const;
 
 /** A role another member has on every visit, by their names on screen. */
-export type HeldRole = { role: string; holder: string };
+export type HeldRole = { role: string | null; holder: string };
 
 /** Putting someone in a role: who, the roles another member has on every visit, and whether any is left for theirs. */
 export type FillQuestion = { name: string; held: readonly HeldRole[]; every: boolean };
@@ -47,7 +48,7 @@ export function NeedScopeDialog({
     ...(every ? [{ id: "every" as const, label: t("need.scope.every"), tone: "secondary" as const }] : []),
   ];
   const message = [
-    ...held.map(({ role, holder }) => t("fill.held", { role, name: holder })),
+    ...held.map(({ role, holder }) => sayRole(t, "fill.held", role, { name: holder })),
     ...(every ? [t("need.scope.message")] : []),
   ];
   return (

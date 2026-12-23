@@ -49,11 +49,10 @@ const sams = (entryId: string, role: EntryMemberRole, claimed: 0 | 1 = 1) =>
 const REGION = (id: string = CARDIOLOGY.id) => itemEl(id)?.querySelector("[data-entry-people]") ?? null;
 const OPEN = (id?: string) => REGION(id)?.querySelector<HTMLElement>("[data-open-need=driver]") ?? null;
 const CLAIM = (id?: string) => OPEN(id)?.querySelector<HTMLElement>("[data-claim]") ?? null;
-/** How many hold the card's roles (their avatars: the roles show no count). */
+/** How many the card shows on it (their avatars: an event shows no count). */
 const HELD = (id?: string) =>
   REGION(id)?.querySelectorAll("[data-people-stack=roles] [data-person]").length ?? 0;
-const COUNT = (part: "people" | "roles", id?: string) =>
-  REGION(id)?.querySelector(`[data-people-stack=${part}] [data-people-count]`)?.textContent ?? null;
+const COUNT = (id?: string) => REGION(id)?.querySelector("[data-people-count]")?.textContent ?? null;
 /** Whom the card's avatars name. */
 const NAMES = (id?: string) =>
   [...(REGION(id)?.querySelectorAll("[role=group]") ?? [])].map((el) => el.getAttribute("aria-label"));
@@ -73,7 +72,7 @@ const ROLES: GroupRole[] = ["viewer", "easy_helper", "caretaker"];
 
 describe("taking a role on a card", () => {
   test.each(ROLES)(
-    "%s: one line of Going and the roles' holders, one tap takes the open role, with Undo; no chips or ×",
+    "%s: one line of everyone on it, one tap takes the open role, with Undo; no chips or ×",
     async (role) => {
       const device = await openPlanner({
         role,
@@ -81,8 +80,8 @@ describe("taking a role on a card", () => {
       });
       const button = await found(CLAIM);
       expect(button.textContent).toBe(fill(claim.one, { role: roles.driver }));
-      expect(COUNT("people")).toBe("1");
-      expect(COUNT("roles")).toBeNull();
+      expect(COUNT()).toBeNull();
+      // Sam once, in a role and with none.
       expect(HELD()).toBe(1);
       expect(REGION()?.querySelector("[data-chip]")).toBeNull();
       expect(REGION()?.querySelectorAll("button")).toHaveLength(1);
@@ -172,18 +171,18 @@ describe("taking a role on a card", () => {
     },
   );
 
-  test("an event with no one on it and nothing needed has nothing; a tap on the counts beside the button opens the event", async () => {
+  test("an event with no one on it and nothing needed has nothing; a tap on the avatars beside the button opens the event", async () => {
     const device = await openPlanner({ role: "viewer", extra: [NEEDS_DRIVER, sams(CARDIOLOGY.id, "going")] });
     await found(CLAIM);
     expect(REGION(RIDE.id)).toBeNull();
-    const counts = getByCss(`[data-upcoming-item="${CARDIOLOGY.id}"] [data-people-stack=people]`);
-    await userEvent.click(counts, { force: true });
+    const avatars = getByCss(`[data-upcoming-item="${CARDIOLOGY.id}"] [data-people-stack=roles]`);
+    await userEvent.click(avatars, { force: true });
     await expect.poll(() => device.location()).toBe(entryUrl(CARDIOLOGY.id));
     expect(await rowsOn(device)).toHaveLength(1);
   });
 });
 
-test("a cancelled event: its people's counts, and nothing to press; Going's count reads before its avatars, the roles are their holders only, the line ending on them; the 'with …' line shows each provider's type icon; a wrapped name in it keeps its comma on its last word's line (B-2879)", async () => {
+test("a cancelled event: its people, and nothing to press; everyone is in one group of avatars with no count, the line ending on them; the 'with …' line shows each provider's type icon; a wrapped name in it keeps its comma on its last word's line (B-2879)", async () => {
   const visit = fx.event({ title: "Discharge planning", occurredAt: laTime(1, 13) });
   // Both long enough to wrap, so whichever comes first has the comma.
   const north = fx.provider({ name: "Northern Valley Regional Rehabilitation and Home Nursing Center" });
@@ -204,14 +203,12 @@ test("a cancelled event: its people's counts, and nothing to press; Going's coun
     ],
   });
   await found(() => REGION(DENTIST.id));
-  expect(COUNT("people", DENTIST.id)).toBe("1");
+  expect(HELD(DENTIST.id)).toBe(2);
   expect(REGION(DENTIST.id)?.querySelector("[data-chip]")).toBeNull();
   expect(REGION(DENTIST.id)?.querySelectorAll("button")).toHaveLength(0);
 
   await found(() => REGION()?.querySelector("[data-people-stack=roles] [role=group]"));
-  const going = REGION()?.querySelector("[data-people-stack=people]");
-  expect(going?.lastElementChild?.getAttribute("role")).toBe("group");
-  expect(going?.firstElementChild?.matches("[role=group]")).toBe(false);
+  expect(HELD()).toBe(2);
   const held = REGION()?.querySelector("[data-people-stack=roles]");
   expect([...(held?.children ?? [])].map((el) => el.getAttribute("role"))).toEqual(["group"]);
 

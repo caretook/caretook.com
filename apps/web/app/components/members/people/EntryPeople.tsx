@@ -33,7 +33,7 @@ type Confirming = { role: EntryRole; people: readonly EntryPerson[]; onConfirm: 
 /**
  * The people on an entry: a `FormRow` per role with someone in it, titled with
  * the role (a person in two roles is in both), its chips each with the person's avatar. Every role here is the role read
- * (`readRole`): an event's With shows as Going. Nothing when there are none.
+ * (`readRole`): an event's With is no role, a name alone. Nothing when there are none.
  *
  * The inline control of the dose and vital sheets (a note's or event's page
  * shows them with `PeopleSummary`, and changes them in its People sheet). It

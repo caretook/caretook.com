@@ -4,7 +4,8 @@ import { defineNamespace } from "../namespace";
 export const entryMembers = defineNamespace("entryMembers", {
   // A role's name, on its chips and in the role choice. "unknown" is a group's own role whose name isn't here yet.
   roles: {
-    going: "Going",
+    // Stored as `going`: on the event, with nothing more said. Only a choice of roles names it (`noRole` elsewhere).
+    going: "No role",
     driver: "Driver",
     with: "With",
     phoneSupport: "Phone support",
@@ -20,7 +21,7 @@ export const entryMembers = defineNamespace("entryMembers", {
     former: "Former member",
     someone: "Someone",
   },
-  // The timeline's line, a part per role: "Going Mark · Driver Judy". Gave and Measured read as a sentence.
+  // The timeline's line, a part per role: "Mark · Driver Judy". Gave and Measured read as a sentence.
   line: {
     role: "{{role}} {{names}}",
     gave: "Given by {{names}}",
@@ -118,6 +119,32 @@ export const entryMembers = defineNamespace("entryMembers", {
       stopped: "{{name}} no longer has every visit: {{role}}",
     },
   },
+  // What is said of a role above and below, for being on an event with no role.
+  noRole: {
+    // In a list after named roles: "Driver and someone needed".
+    someone: "someone",
+    open: "Someone needed",
+    everyMarked: "Someone needed on every visit",
+    everyUnmarked: "No longer needs someone on every visit",
+    everyUnmarkedHolder: "No longer needs someone on every visit. {{name}} no longer takes every visit",
+    claimed: "You've got it",
+    released: "You gave it up",
+    one: "Someone needed · I'll take it",
+    yours: "You're on every visit",
+    youStopped: "You're no longer on every visit",
+    held: "{{name}} is on every visit already, so this is for this visit only.",
+    put_one: "{{name}} is on {{count}} visit",
+    put_other: "{{name}} is on {{count}} visits",
+    putHeld_one: "{{name}} is on {{count}} visit. {{holder}} keeps {{held}}",
+    putHeld_other: "{{name}} is on {{count}} visits. {{holder}} keeps {{held}}",
+    putHeldOthers_one: "{{name}} is on {{count}} visit. Others keep {{held}}",
+    putHeldOthers_other: "{{name}} is on {{count}} visits. Others keep {{held}}",
+    stopLabel: "Stop {{name}} for every visit",
+    stopped: "{{name}} is no longer on every visit",
+    find: "Find a person",
+    filled: "{{name}} is on it",
+    fills: "Someone is needed: {{name}} fills it.",
+  },
   // A role that one person holds (Gave, Measured).
   change: { button: "Change", label: "Change who: {{role}}" },
   reset: { button: "Reset", label: "Reset who: {{role}}" },
@@ -131,7 +158,8 @@ export const entryMembers = defineNamespace("entryMembers", {
   // The entry page's sections of who's on a note or event.
   sections: {
     providers: "Providers",
-    caretakers: "Caretakers",
+    // Who is on an event; on a note, `roles.with`.
+    assigned: "Assigned to",
     roles: "Roles",
     none: "None",
     needsSomeone: "Needs someone",
@@ -143,10 +171,9 @@ export const entryMembers = defineNamespace("entryMembers", {
     needed_one: "{{count}} needed",
     needed_other: "{{count}} needed",
   },
-  // The sheet of the caretakers on a note or event; the providers' sheet shares its row and search words.
+  // The sheet of the people on a note or event, headed as its section; the providers' sheet shares its row and search words.
   sheet: {
     list: {
-      title: "Caretakers",
       label: "Who's on it",
       provider: "Provider",
       remove: "Remove {{name}}",

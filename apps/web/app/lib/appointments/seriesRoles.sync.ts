@@ -151,7 +151,7 @@ const upcomingVisits = async (db: SyncDb, seriesId: string, now: Date) => {
 const upcomingIds = async (db: SyncDb, seriesId: string, now: Date) =>
   (await upcomingVisits(db, seriesId, now)).map((visit) => visit.id);
 
-/** The needs on `visitIds` that read as `role` on an event (a With need is Going's). */
+/** The needs on `visitIds` that read as `role` on an event (a With need is no role's). */
 const needsAs = async (db: SyncDb, visitIds: readonly string[], role: EntryRole) =>
   visitIds.length
     ? (

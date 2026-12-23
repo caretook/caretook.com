@@ -10,6 +10,7 @@ import { useState } from "react";
 import { toast } from "~/components/ui";
 import { useGroupIfAny } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
+import { sayRole } from "~/lib/timeline/entryMembersText";
 import { getSync } from "~/lib/sync";
 import { claimRole, releaseRole } from "~/lib/timeline/entryClaims.sync";
 import { useClaimMoves } from "../claim";
@@ -59,7 +60,7 @@ export function useClaims({
   read: Pick<EntryPeopleRead, "roles" | "links" | "open" | "openWithout">;
   meId: string;
   /** A role's words, for what is said of it. */
-  roleWord: (role: EntryRole) => string;
+  roleWord: (role: EntryRole) => string | null;
   /** Where focus may move to, past the region (`useClaimMoves`). */
   scope?: string;
   /** The region goes with the focus in it (`useClaimMoves`). */
@@ -136,7 +137,7 @@ export function useClaims({
     setActed(true);
     if (!(await writeStored(db, role, [stored], true))) return;
     toast({
-      message: t("claim.claimed", { role: roleWord(role) }),
+      message: sayRole(t, "claim.claimed", roleWord(role)),
       undo: () => void writeStored(db, role, [stored], false),
       data: { "data-role-claimed": role },
     });
@@ -155,7 +156,7 @@ export function useClaims({
     const again = openWithout(theirs.map(({ id }) => id)).find((one) => released.includes(one));
     if (!(await writeStored(db, role, released, false))) return;
     toast({
-      message: t("claim.released", { role: roleWord(role) }),
+      message: sayRole(t, "claim.released", roleWord(role)),
       ...(again && { undo: () => void writeStored(db, role, [again], true) }),
       data: { "data-role-released": role },
     });
@@ -174,7 +175,7 @@ export function useClaims({
       person,
       ensureStored,
       notSaved: t("add.notSaved"),
-      message: t("sheet.needs.filled", { name, role: roleWord(role) }),
+      message: sayRole(t, "sheet.needs.filled", roleWord(role), { name }),
       move: fillMove(role),
     });
   };

@@ -57,7 +57,8 @@ export function useFillScope({
   entry: VisitOfSeries;
   members: readonly MemberRow[];
   ensureStored: () => Promise<boolean>;
-  roleWord: (role: EntryRole) => string;
+  /** A role's name in a sentence (`roleNameOf`). */
+  roleWord: (role: EntryRole) => string | null;
   nameOfMember: (userId: string) => string;
 }) {
   const t = useText(entryMembersText);
@@ -137,13 +138,15 @@ export function useFillScope({
     });
     if (!done.length) return result;
     const [holder, ...more] = holders;
-    const said = { count, name, roles: done.map(({ role }) => roleWord(role)).join(", ") };
+    const named = done.flatMap(({ role }) => roleWord(role) ?? []);
+    const said = { count, name, roles: named.join(", ") };
+    const on = named.length ? "fill.every" : "noRole";
     toast({
       message: !kept
-        ? t("fill.every.put", said)
+        ? t(`${on}.put`, said)
         : holder && !more.length
-          ? t("fill.every.putHeld", { ...said, holder, held: String(kept) })
-          : t("fill.every.putHeldOthers", { ...said, held: String(kept) }),
+          ? t(`${on}.putHeld`, { ...said, holder, held: String(kept) })
+          : t(`${on}.putHeldOthers`, { ...said, held: String(kept) }),
       undo: () =>
         void move(false, async () => {
           for (const { change } of [...done].reverse()) {

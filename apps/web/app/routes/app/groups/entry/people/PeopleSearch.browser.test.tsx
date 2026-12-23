@@ -26,7 +26,7 @@ const EVENT: EntryOfPeople = { id: VISIT.id, kind: "event", createdBy: TEST_USER
 const judy = (role: EntryMemberRole) => entryMember(VISIT.id, role, { userId: JUDY.id });
 const may = (role: EntryMemberRole) => entryMember(VISIT.id, role, { name: "Aunt May" });
 
-const { roles, assign, sheet } = words.text;
+const { roles, assign, sections, sheet } = words.text;
 const named = (text: string, name: string) => text.replaceAll("{{name}}", name);
 const asPerson = (name: string) => named(assign.add, name);
 
@@ -38,7 +38,7 @@ function SheetPage() {
   return (
     <main>
       <button type="button" data-open="" onClick={() => setOpen(true)}>
-        {sheet.list.title}
+        {sections.assigned}
       </button>
       <PeopleSheet isOpen={isOpen} onClose={onClose} entry={EVENT} ensureStored={stored} />
     </main>
@@ -136,7 +136,6 @@ describe("someone new", () => {
     expect(await people(device)).toEqual([
       ["driver", JUDY.id],
       ["going", "Aunt May"],
-      ["going", JUDY.id],
     ]);
     expect(BOX()?.value).toBe("");
     expect(LIST()).toBeNull();
@@ -147,6 +146,7 @@ describe("someone new", () => {
     await expect.poll(LIST).toBeNull();
     expect(pressed()).toEqual(["going"]);
     await press("driver");
+    await press("phoneSupport");
     await save();
     await focusedOn(ROLE("Ivo Marsh"));
     expect((await people(device)).map((row) => row.join("|")).sort()).toEqual(
@@ -154,8 +154,7 @@ describe("someone new", () => {
         ["driver", JUDY.id],
         ["driver", "saved Ivo Marsh"],
         ["going", "Aunt May"],
-        ["going", JUDY.id],
-        ["going", "saved Ivo Marsh"],
+        ["phoneSupport", "saved Ivo Marsh"],
       ]
         .map((row) => row.join("|"))
         .sort(),
@@ -168,7 +167,7 @@ describe("someone new", () => {
     await userEvent.click(toast.getByRole("button", { name: "Undo" }));
     await expect.poll(() => personIds(device)).toEqual([]);
     expect((await people(device)).map((row) => row.join("|")).sort()).toEqual(
-      [`driver|${JUDY.id}`, "going|Aunt May", `going|${JUDY.id}`].sort(),
+      [`driver|${JUDY.id}`, "going|Aunt May"].sort(),
     );
   });
 

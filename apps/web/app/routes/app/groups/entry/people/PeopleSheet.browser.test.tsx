@@ -32,7 +32,7 @@ const MAY = entryMember(VISIT.id, "driver", { name: "Aunt May" });
 const IVO = entryMember(VISIT.id, "driver", { name: "Ivo Marsh" }, { createdAt: hoursAgo(0.5) });
 const FORMER = entryMember(VISIT.id, "phoneSupport", { userId: newId() });
 
-const { roles, person, remove, sheet } = words.text;
+const { roles, person, remove, sections, sheet } = words.text;
 const fill = (text: string, name: string) => text.replaceAll("{{name}}", name);
 
 type PageProps = { loaderData: EntryPageData; params: { groupId: string } };
@@ -44,7 +44,7 @@ function Page({ loaderData, params, needs }: PageProps & { needs?: boolean }) {
   return (
     <main>
       <button type="button" data-open="" onClick={() => setOpen(true)}>
-        {sheet.list.title}
+        {sections.assigned}
       </button>
       <PeopleSheet
         isOpen={isOpen}
@@ -109,16 +109,16 @@ const become = async (device: Device, role: GroupRole) => {
 const people = (device: Device) =>
   device.query("SELECT id, role, user_id, name, claimed FROM timeline_entry_member ORDER BY id");
 
-const ROSA_ROW = ["Rosa Delgado", `${roles.going} · ${roles.driver}`];
+const ROSA_ROW = ["Rosa Delgado", roles.driver];
 const MAY_ROW = ["Aunt May", roles.driver];
 
 beforeEach(clearToasts);
 
 describe("the list", () => {
-  test("a member in two roles (once), a typed name and a former member each have a row, a provider none", async () => {
+  test("a member in a role and in none (once, by the role), a typed name and a former member each have a row, a provider none", async () => {
     const device = await open(GOING, DRIVING, MAY, FORMER, fx.link(VISIT.id, LEE.id));
     await shows([ROSA_ROW, MAY_ROW, [person.former, roles.phoneSupport]]);
-    expect(page.getByRole("dialog", { name: sheet.list.title }).query()).not.toBeNull();
+    expect(page.getByRole("dialog", { name: sections.assigned }).query()).not.toBeNull();
     expect(document.querySelectorAll("[data-sheet-remove]")).toHaveLength(3);
     expect(await device.queued()).toEqual([]);
   });
@@ -191,7 +191,7 @@ describe("focus after a removal", () => {
     // The search's list stays shut, and after the last row one Escape closes the sheet.
     expect(LIST()).toBeNull();
     await undo("Rosa Delgado");
-    await shows([["Rosa Delgado", roles.going]]);
+    await shows([["Rosa Delgado", ""]]);
     await pressRemove("Rosa Delgado");
     await shows([]);
     await focusedOn(PLACE);
@@ -227,7 +227,7 @@ describe("focus after a removal", () => {
     (await found(REMOVE("Rosa Delgado"))).focus();
     await device.unsync([MAY]);
     await shows([
-      ["Rosa Delgado", roles.going],
+      ["Rosa Delgado", ""],
       ["Ivo Marsh", roles.driver],
     ]);
     await focusedOn(REMOVE("Rosa Delgado"));

@@ -3,6 +3,7 @@ import type { ListChip } from "~/components/ui";
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { Button, ChipList } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
+import { sayRole } from "~/lib/timeline/entryMembersText";
 import { useClaimLook } from "./useClaimLook";
 
 /**
@@ -26,8 +27,8 @@ export function ClaimControl({
   onClaim,
   onRelease,
 }: {
-  /** What is taken ("Driver"), for the names of the controls. */
-  label: string;
+  /** What is taken ("Driver"), for the names of the controls; null for an event's no role. */
+  label: string | null;
   open: boolean;
   /** The member's own chip, when they have it. */
   mine: Omit<ListChip, "removeLabel" | "onRemove"> | null;
@@ -40,15 +41,20 @@ export function ClaimControl({
   const t = useText(entryMembersText);
   const look = useClaimLook(compact);
   if (mine) {
-    const removeLabel = t("remove.label", { name: mine.label, role: label });
-    return <ChipList label={label} chips={[{ ...mine, removeLabel, onRemove: onRelease }]} />;
+    const removeLabel = sayRole(t, "remove.label", label, { name: mine.label });
+    return (
+      <ChipList
+        label={label ?? t("sections.assigned")}
+        chips={[{ ...mine, removeLabel, onRemove: onRelease }]}
+      />
+    );
   }
   if (!open) return null;
   return (
     <Button
       variant="primary"
       {...look}
-      aria-label={text ? undefined : t("claim.label", { role: label })}
+      aria-label={text ? undefined : sayRole(t, "claim.label", label)}
       onClick={onClaim}
       data-claim=""
     >

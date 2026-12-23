@@ -26,7 +26,7 @@ const QUOTED: Record<string, readonly string[]> = {
       "doseStatus.refused",
     ),
     ...keys("medicationText", "dose.missed"),
-    ...keys("entryMembers", "roles.driver", "roles.going", "claim.button", "sections.needsSomeone"),
+    ...keys("entryMembers", "roles.driver", "roles.phoneSupport", "claim.button", "sections.needsSomeone"),
     ...keys(
       "medications",
       "form.strength",

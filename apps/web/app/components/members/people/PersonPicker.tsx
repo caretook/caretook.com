@@ -5,6 +5,7 @@ import type { MemberRow } from "~/lib/timeline/timeline.sync";
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { useMemo } from "react";
 import { useText } from "~/lib/i18n/useText";
+import { sayRole } from "~/lib/timeline/entryMembersText";
 import { AssignBox } from "./AssignBox";
 
 /** Who to put in a role: the shared assign box, without those who hold the role already. */
@@ -15,7 +16,8 @@ export function PersonPicker({
   onPick,
   onClose,
 }: {
-  roleName: string;
+  /** Null for no role. */
+  roleName: string | null;
   members: readonly MemberRow[];
   /** Who holds the role already. */
   there: readonly EntryPerson[];
@@ -35,7 +37,7 @@ export function PersonPicker({
   });
   return (
     <AssignBox
-      label={t("add.find", { role: roleName })}
+      label={sayRole(t, "add.find", roleName)}
       members={choices}
       without={without}
       onPick={onPick}

@@ -10,7 +10,7 @@ import { isLost } from "~/components/members/people/isLost";
 import { Button, List, ListRow } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
-import { roleText } from "~/lib/timeline/entryMembersText";
+import { roleNameOf } from "~/lib/timeline/entryMembersText";
 import { personRows } from "./peopleList";
 import { PeopleSearch } from "./PeopleSearch";
 import { RemovalNotes, RemoveButton, RowText, SearchPlace } from "./sheetRows";
@@ -56,7 +56,7 @@ export function PeopleTab({
 
   return (
     <div ref={region} className="space-y-3" data-people-tab="">
-      <SearchPlace label={t("sheet.list.title")}>
+      <SearchPlace label={t("sheet.search.label")}>
         <PeopleSearch people={entryPeople} onPerson={onRoles} />
       </SearchPlace>
       {people.length > 0 && (
@@ -98,7 +98,7 @@ export function PeopleTab({
                     )
                   }
                   name={name}
-                  detail={theirs.map((role) => roleText(role, roleNames, words)).join(" · ")}
+                  detail={theirs.flatMap((role) => roleNameOf(role, roleNames, words) ?? []).join(" · ")}
                   muted={!isHolding(person)}
                 />
               </ListRow>
