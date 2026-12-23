@@ -21,7 +21,6 @@
 		C47A00012F00000000000004 /* PasskeySession.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A00012F00000000000005 /* PasskeySession.swift */; };
 		C47A00012F00000000000006 /* TextCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A00012F00000000000007 /* TextCapture.swift */; };
 		C47A00012F00000000000008 /* CaptureHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A00012F00000000000009 /* CaptureHost.swift */; };
-		C47A00012F0000000000000A /* TextSorter.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A00012F0000000000000B /* TextSorter.swift */; };
 		C47A00012F0000000000000C /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = C47A00012F0000000000000D /* InfoPlist.strings */; };
 /* End PBXBuildFile section */
 
@@ -42,7 +41,6 @@
 		C47A00012F00000000000005 /* PasskeySession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PasskeySession.swift; sourceTree = "<group>"; };
 		C47A00012F00000000000007 /* TextCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextCapture.swift; sourceTree = "<group>"; };
 		C47A00012F00000000000009 /* CaptureHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureHost.swift; sourceTree = "<group>"; };
-		C47A00012F0000000000000B /* TextSorter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextSorter.swift; sourceTree = "<group>"; };
 		C47A00012F0000000000000E /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		C47A00012F0000000000000F /* es */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = es; path = es.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 /* End PBXFileReference section */
@@ -84,7 +82,6 @@
 				504EC3071FED79650016851F /* AppDelegate.swift */,
 				9575E848302683D5004C1ED7 /* SceneDelegate.swift */,
 				C47A00012F00000000000005 /* PasskeySession.swift */,
-				C47A00012F0000000000000B /* TextSorter.swift */,
 				C47A00012F00000000000009 /* CaptureHost.swift */,
 				C47A00012F00000000000007 /* TextCapture.swift */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
@@ -187,7 +184,6 @@
 				9575E847302683C1004C1ED7 /* CapacitorView.swift in Sources */,
 				9575E849302683D7004C1ED7 /* SceneDelegate.swift in Sources */,
 				C47A00012F00000000000004 /* PasskeySession.swift in Sources */,
-				C47A00012F0000000000000A /* TextSorter.swift in Sources */,
 				C47A00012F00000000000008 /* CaptureHost.swift in Sources */,
 				C47A00012F00000000000006 /* TextCapture.swift in Sources */,
 			);

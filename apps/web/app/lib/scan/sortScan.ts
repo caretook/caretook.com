@@ -3,14 +3,12 @@ import type { Reading, ScanTarget, ScanText } from "@caretook/data/domain";
 import { fieldsToAsk, keepRead, scanLinesText } from "@caretook/data/domain";
 import { sortText } from "~/lib/native/textCapture";
 
-/** Whether the phone's own model gets a pass after Done, on a phone that has one. */
-export const USE_PHONE_MODEL: boolean = true;
-
 /**
  * The reading with the fields the rules never saw a value for filled by the phone's own
  * model, where the text read holds its answer. What the rules read stands, a
  * field seen two ways stays empty, and a phone with no model, or one that fails
  * or is slow, changes nothing. On the phone only.
+ * No phone has one that is asked today: Apple's failed the check (docs/domain/scan.md).
  */
 export async function sortScan<Key extends string>(
   target: Pick<ScanTarget<Key>, "fields">,
@@ -19,7 +17,7 @@ export async function sortScan<Key extends string>(
 ): Promise<Reading<Key>> {
   const empty = fieldsToAsk(target, reading);
   const said = scanLinesText(text);
-  if (!USE_PHONE_MODEL || !empty.length || !said.trim()) return reading;
+  if (!empty.length || !said.trim()) return reading;
   const sorted = await sortText(
     empty.map(({ key, hint }) => ({ key, hint })),
     said,

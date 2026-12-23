@@ -22,6 +22,8 @@ import {
 // (scripts/scan-check/makeLabels.mjs) and it scores itself. It asks the person
 // nothing, and keeps and shows numbers only.
 
+/** The rough reading is measured only when asked for: it found no more words in December 2026, and doubles the wait. */
+const TRY_FAST: boolean = false;
 /** The longest the phone waits for every label to come round, each way of reading. */
 const LIVE_LIMIT_MS = 150_000;
 
@@ -76,10 +78,13 @@ export default function ScanCheck() {
       firstTextMs: times.current.text,
       scores: scorer.current.finish(performance.now()),
     };
-    if (mode === "accurate" && ability.camera) return begin("fast");
+    if (TRY_FAST && mode === "accurate" && ability.camera) return begin("fast");
     setStep("files");
     const { accurate, fast } = live.current;
-    const files = { accurate: await scoreStills(false), fast: await scoreStills(true) };
+    const files: Record<string, Awaited<ReturnType<typeof scoreStills>>> = {
+      accurate: await scoreStills(false),
+    };
+    if (TRY_FAST) files.fast = await scoreStills(true);
     let asked = 0;
     const model = ability.model
       ? await scoreModels(accurate?.scores ?? [], () => setSeen(++asked))
@@ -176,11 +181,10 @@ export default function ScanCheck() {
           </>
         ) : pointing ? (
           <p role="status">
-            Keep pointing. Round {step === "accurate" ? 1 : 2} of 2: {Math.min(seen, LABEL_COUNT)} of{" "}
-            {LABEL_COUNT} labels.
+            Keep pointing: {Math.min(seen, LABEL_COUNT)} of {LABEL_COUNT} labels.
           </p>
         ) : step === "files" ? (
-          <p role="status">You can put the phone down. Scoring, about a minute…</p>
+          <p role="status">You can put the phone down. Scoring…</p>
         ) : (
           <>
             <p role="status">Done. Thank you!</p>

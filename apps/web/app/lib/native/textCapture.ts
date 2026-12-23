@@ -1,6 +1,6 @@
 // Reading printed text with the phone (ios/App/App/TextCapture.swift, and
 // Android's TextCapturePlugin): the live camera, a photo or a PDF in, lines of
-// text and barcodes out, and the phone's own model to sort them. It knows
+// text and barcodes out (and a seam for a phone's own model to sort them). It knows
 // nothing of what is read for. Screens call this, never the plugin.
 //
 // Nothing here logs: an answer can be a label's text. A failure is its kind.

@@ -113,6 +113,13 @@ describe("medicationTarget's rules", () => {
     expect(target().toDraft(reading).nameRead?.text).toBeTruthy();
   });
 
+  it("leaves directions unsure when the medicine's line ran in on the same line", () => {
+    const run = read("TAKE 1 TABLET BY MOUTH ONCE DAILY IN THE MORNING LISINOPRIL 10 MG TABLET");
+    expect(run.values.directions).toBeUndefined();
+    expect(run.unsure).toContain("directions");
+    expect(read("TAKE 1 TABLET (10 MG) BY MOUTH DAILY").values.directions).toBeDefined();
+  });
+
   it("reads the strength of a delayed-release medicine, whose DR is no doctor's", () => {
     expect(read("OMEPRAZOLE DR 20 MG CAPSULE").values).toMatchObject({
       name: "Omeprazole DR",

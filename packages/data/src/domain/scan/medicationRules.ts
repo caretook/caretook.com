@@ -243,6 +243,10 @@ const holdsDrug = (text: string) => {
   return strength !== null && (strength === "open" || isStrange(words(text.slice(0, strength.at)).at(-1)));
 };
 
+/** Whether a medicine's own line follows on the same line: a camera ran two rows together. */
+const endsInDrug = (line: string) =>
+  [...line.matchAll(/(?<=\s)\p{L}{3,}/gu)].some(({ index }) => isDrugLine(line.slice(index)));
+
 /** Directions that ran into no other field. */
 export const asDirections = (value: string) =>
   OTHER_LINE.test(value) ||
@@ -281,6 +285,7 @@ type Directions = { answer: Answer; lines: ReadonlySet<ScanLine> };
 const directionsIn = (lines: readonly ScanLine[], isName: (line: string) => boolean): Directions => {
   const used = new Set<ScanLine>();
   const runs: string[] = [];
+  let ranIn = false;
   lines.forEach((start, i) => {
     if (used.has(start) || !VERB.test(start.text) || NOT_A_DOSE.test(start.text)) return;
     // The first line is held to the same rule, or "TAKE" before a garbled name would open directions.
@@ -292,6 +297,7 @@ const directionsIn = (lines: readonly ScanLine[], isName: (line: string) => bool
       found.push(line);
     }
     for (const line of found) used.add(line);
+    ranIn ||= found.some((line) => endsInDrug(line.text));
     runs.push(
       found
         .map((line) => line.text.trim())
@@ -305,7 +311,7 @@ const directionsIn = (lines: readonly ScanLine[], isName: (line: string) => bool
   const said = (run: string) => scanTokens(run).join(" ");
   const longest = from.reduce((a, b) => (said(b).length > said(a).length ? b : a), "");
   const one = from.every((run) => ` ${said(longest)} `.includes(` ${said(run)} `));
-  return { answer: one ? { value: longest || undefined } : { unsure: true }, lines: used };
+  return { answer: one && !ranIn ? { value: longest || undefined } : { unsure: true }, lines: used };
 };
 
 // ---------------------------------------------------------------------------

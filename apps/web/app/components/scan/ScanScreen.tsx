@@ -103,12 +103,12 @@ export function ScanScreen<Key extends string, Draft>({
             )}
           </div>
           <div className="bg-base-100 flex min-h-0 grow flex-col">
-            <div className="min-h-0 grow space-y-3 overflow-y-auto px-4 pt-3">
+            <div className="min-h-0 grow space-y-2 overflow-y-auto px-4 pt-2">
               <h2 id={titleId} className="text-lg font-semibold">
                 {words.title}
               </h2>
               <ScanStatus note={note} />
-              <ul className="grid grid-cols-2 gap-x-4 gap-y-2" data-scan-fields="">
+              <ul className="grid grid-cols-2 gap-x-4 gap-y-1" data-scan-fields="">
                 {shown.map(({ key, unsureShows }) => (
                   <ScanFieldRow
                     key={key}
@@ -132,10 +132,10 @@ export function ScanScreen<Key extends string, Draft>({
                   if (picked) void readFile(picked);
                 }}
               />
-              <Button size="sm" icon={FileUp} disabled={busy} onClick={() => file.current?.click()}>
+              <Button icon={FileUp} disabled={busy} onClick={() => file.current?.click()}>
                 {t("file")}
               </Button>
-              <Button size="sm" disabled={note.kind === "sorting"} onClick={startOver}>
+              <Button disabled={note.kind === "sorting"} onClick={startOver}>
                 {live ? t("startOver") : t("camera")}
               </Button>
               <span className="flex w-full justify-end gap-2">
@@ -172,9 +172,7 @@ function ScanFieldRow({ label, value, unsure }: { label: string; value?: string;
         <span className={ticked ? "font-medium" : "text-muted"}>{label}</span>
         <span className="sr-only">: {t(ticked ? "isRead" : "notReadYet")}</span>
         {(value ?? unsure) && (
-          <span className={`line-clamp-2 wrap-break-word ${ticked ? "" : "text-muted italic"}`}>
-            {value ?? unsure}
-          </span>
+          <span className={`block truncate ${ticked ? "" : "text-muted italic"}`}>{value ?? unsure}</span>
         )}
       </span>
     </li>

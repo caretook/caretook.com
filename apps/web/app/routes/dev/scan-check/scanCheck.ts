@@ -11,6 +11,7 @@ import {
   medicationTarget,
   nearestDrugs,
   scanLinesText,
+  scanTokens,
 } from "@caretook/data/domain";
 import { SCAN_LABELS } from "@caretook/data/scan-labels";
 import { MEDICATION_NAMES } from "~/lib/medications/medicationNameList";
@@ -40,6 +41,10 @@ export type LiveScore = Score & {
   firstFieldMs: number | null;
   lastFieldMs: number | null;
   watchedMs: number;
+  /** How the camera grouped the rows, and how often: "4|5" is rows 4 and 5 in one item, "4+5" run into one row. */
+  groups: Record<string, number>;
+  /** A wrong field's value, by where its words stand among the label's. */
+  wrongAs: Partial<Record<ScannedField, string>>;
 };
 type Kept = LiveScore & { text: ScanText };
 
@@ -51,13 +56,36 @@ const score = (label: FixtureLabel, text: ScanText, reading = TARGET.read(text))
   fields: scoreFields(label, reading),
 });
 
+/** Which of the label's rows one item holds, in numbers; `split`, how many the app had to part itself. */
+const groupOf = (label: FixtureLabel, { text, split }: { text: string; split?: number }) => {
+  const rows = text.split("\n").map((row) => {
+    const said = ` ${scanTokens(row).join(" ")} `;
+    const held = label.lines.flatMap((line, i) =>
+      said.includes(` ${scanTokens(line.text).join(" ")} `) ? [i] : [],
+    );
+    return held.join("+") || "?";
+  });
+  return rows.join("|") + (split ? ` split ${split}` : "");
+};
+const placesOf = (label: FixtureLabel, value: string) => {
+  const printed = label.lines.flatMap((line) => scanTokens(line.text));
+  return scanTokens(value)
+    .map((word) => printed.indexOf(word))
+    .join(" ");
+};
+
 /** How long a label must be watched to count as seen. */
 const WATCHED_MS = 3500;
 
 /** Follows the labels as the Mac's screen shows them in turn. */
 export function liveScorer() {
   const kept = new Map<string, Kept>();
-  let now: { label: FixtureLabel; reading: LiveReading<ScannedField>; since: number } | null = null;
+  let now: {
+    label: FixtureLabel;
+    reading: LiveReading<ScannedField>;
+    since: number;
+    groups: Record<string, number>;
+  } | null = null;
   let first: number | null = null;
   let last: number | null = null;
   let filled = 0;
@@ -66,12 +94,20 @@ export function liveScorer() {
 
   const finish = (at: number) => {
     if (!now) return;
-    const { label, reading, since } = now;
+    const { label, reading, since, groups } = now;
     now = null;
     const text = reading.text();
+    const scored = score(label, text, latest);
     const one: Kept = {
       id: label.id,
-      ...score(label, text, latest),
+      ...scored,
+      groups,
+      wrongAs: Object.fromEntries(
+        SHOWN.filter((key) => scored.fields[key] === "wrong").map((key) => [
+          key,
+          placesOf(label, latest.values[key] ?? ""),
+        ]),
+      ),
       firstFieldMs: first,
       lastFieldMs: last,
       watchedMs: Math.round(at - since),
@@ -87,11 +123,16 @@ export function liveScorer() {
       const label = labelInView(SCAN_LABELS, seen.lines);
       if (label && label.id !== now?.label.id) {
         finish(at);
-        now = { label, reading: liveReading(), since: at };
+        now = { label, reading: liveReading(), since: at, groups: {} };
         [first, last, filled, latest] = [null, null, 0, { values: {}, unsure: [] }];
       }
       inView = label !== null;
-      if (now && inView) now.reading.see(seen, at);
+      if (!now || !inView) return;
+      now.reading.see(seen, at);
+      for (const line of seen.lines) {
+        const group = groupOf(now.label, line);
+        now.groups[group] = (now.groups[group] ?? 0) + 1;
+      }
     },
     /** Every `READ_EVERY_MS`. */
     read(at: number) {

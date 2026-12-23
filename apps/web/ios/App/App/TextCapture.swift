@@ -5,9 +5,9 @@ import UIKit
 import Vision
 import VisionKit
 
-/// Reads printed text for the page (app/lib/native/textCapture.ts): Apple's live scanner, a photo, a PDF, and
-/// the phone's own model to sort it. It knows nothing of what is read for. It never logs, and a failure answers
-/// its kind only: a message could hold what was read.
+/// Reads printed text for the page (app/lib/native/textCapture.ts): Apple's live scanner, a photo, a PDF. It
+/// knows nothing of what is read for. It never logs, and a failure answers its kind only: a message could hold
+/// what was read.
 @objc(TextCapture)
 class TextCapture: CAPPlugin, CAPBridgedPlugin {
     let identifier = "TextCapture"
@@ -32,12 +32,12 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     @MainActor private var waitingSend: DispatchWorkItem?
     @MainActor private var lastSent = Date.distantPast
     @MainActor private var current: [RecognizedItem] = []
+    /// Each item's text by its printed rows, kept while it says the same.
+    @MainActor private var rowsRead: [UUID: (said: String, text: String, split: Int)] = [:]
 
     @objc func available(_ call: CAPPluginCall) {
         Task { @MainActor in
-            var model = false
-            if #available(iOS 26, *) { model = TextSorter.isAvailable }
-            call.resolve(["camera": DataScannerViewController.isSupported, "model": model])
+            call.resolve(["camera": DataScannerViewController.isSupported, "model": false])
         }
     }
 
@@ -87,7 +87,6 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
                     return call.resolve(["failed": Self.kind(of: error)])
                 }
             }
-            if #available(iOS 26, *) { TextSorter.warm() }
             call.resolve(["ok": true])
         }
     }
@@ -128,6 +127,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         waitingSend?.cancel()
         waitingSend = nil
         current = []
+        rowsRead = [:]
     }
 
     /// Everything in view, at most ten times a second, the last change always sent.
@@ -157,7 +157,13 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
                 let xs = corners.map(\.x), ys = corners.map(\.y)
                 let box = CGRect(
                     x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!)
-                lines.append(["id": item.id.uuidString, "text": text.transcript, "box": Self.box(box)])
+                let rows = rows(of: text)
+                var line: [String: Any] = ["id": item.id.uuidString, "text": rows.text, "box": Self.box(box)]
+                #if DEBUG
+                // For the label check: how many rows were run together, -1 when their places aren't known.
+                line["split"] = rows.split
+                #endif
+                lines.append(line)
             case .barcode(let code):
                 guard let value = code.payloadStringValue else { continue }
                 barcodes.append(["value": value, "kind": Self.barcodes[code.observation.symbology] ?? "other"])
@@ -166,6 +172,44 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             }
         }
         notifyListeners("text", data: ["lines": lines, "barcodes": barcodes])
+    }
+
+    @MainActor private func rows(of item: RecognizedItem.Text) -> (text: String, split: Int) {
+        if let read = rowsRead[item.id], read.said == item.transcript { return (read.text, read.split) }
+        let read = Self.rows(of: item.transcript, in: item.observation)
+        rowsRead[item.id] = (item.transcript, read.text, read.split)
+        return read
+    }
+
+    /// The scanner can run neighbouring rows of one size together with a space, and directions would then swallow
+    /// the medicine's name under them. A word that stands lower than the one before it, and starts further left
+    /// than its middle, begins a row. Measured along the text, so a tilted label is no different.
+    private static func rows(of said: String, in seen: VNRecognizedTextObservation) -> (text: String, split: Int) {
+        guard let read = seen.topCandidates(1).first, read.string == said else { return (said, -1) }
+        let across = CGVector(dx: seen.topRight.x - seen.topLeft.x, dy: seen.topRight.y - seen.topLeft.y)
+        let down = CGVector(dx: seen.bottomLeft.x - seen.topLeft.x, dy: seen.bottomLeft.y - seen.topLeft.y)
+        /// How far along a side of the item a point is, in parts of that side.
+        func along(_ side: CGVector, _ point: CGPoint) -> CGFloat {
+            let length = max(side.dx * side.dx + side.dy * side.dy, .ulpOfOne)
+            return ((point.x - seen.topLeft.x) * side.dx + (point.y - seen.topLeft.y) * side.dy) / length
+        }
+        var text = "", split = 0
+        var last: (middle: CGFloat, top: CGFloat, bottom: CGFloat)?
+        for word in said.split(whereSeparator: \.isWhitespace) {
+            guard let box = try? read.boundingBox(for: word.startIndex..<word.endIndex) else { return (said, -1) }
+            let left = along(across, box.topLeft)
+            let top = along(down, box.topLeft), bottom = along(down, box.bottomLeft)
+            var space = text.isEmpty ? "" : " "
+            if let last, left < last.middle, top - last.top > (last.bottom - last.top) / 2 {
+                space = "\n"
+                split += 1
+            } else if said[..<word.startIndex].last == "\n" {
+                space = "\n"
+            }
+            text += space + word
+            last = ((left + along(across, box.topRight)) / 2, top, bottom)
+        }
+        return (text, split)
     }
 
     // MARK: A photo, a PDF
@@ -305,22 +349,9 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         return read
     }
 
-    // MARK: The phone's model
-
-    /// Answers each field's value, or `failed` with the kind.
+    /// Apple's own model refused or blocked most labels, so none is asked (docs/domain/scan.md).
     @objc func sortText(_ call: CAPPluginCall) {
-        let text = call.getString("text") ?? ""
-        let fields = (call.getArray("fields") ?? []).compactMap { field -> (key: String, hint: String)? in
-            guard let field = field as? JSObject, let key = field["key"] as? String else { return nil }
-            return (key, field["hint"] as? String ?? "")
-        }
-        guard #available(iOS 26, *) else { return call.resolve(["failed": "unavailable"]) }
-        Task { @MainActor in
-            switch await TextSorter.sort(text, into: fields) {
-            case .success(let values): call.resolve(["values": values])
-            case .failure(let failure): call.resolve(["failed": failure.kind])
-            }
-        }
+        call.resolve(["failed": "unavailable"])
     }
 
     // MARK: Shared
