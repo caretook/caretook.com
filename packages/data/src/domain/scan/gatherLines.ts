@@ -404,11 +404,11 @@ const merge = (a: Line, b: Line): string | null => {
   return isSlip(a.text, b.text) && !losesValue(a.text, b.text) ? longerHeld : null;
 };
 
-/** How small a share of a reading's time another of the same words, but for a letter or a digit, may last and be its misreading. */
+/** How small a share of a reading's time another of the same words, but for a letter, may last and be its misreading. */
 const SHARE = 0.15;
 
 /**
- * An item's texts, less those that say what another says word for word but for one letter or digit of one word,
+ * An item's texts, less those that say what another says word for word but for one letter of one plain word,
  * and lasted a small share of the time it did: the same view misread for a moment. Their time goes to the other.
  */
 const unslipped = (texts: [string, number][]): [string, number][] => {
@@ -418,7 +418,16 @@ const unslipped = (texts: [string, number][]): [string, number][] => {
     if (x.length !== y.length) return false;
     const other = x.flatMap((word, i) => (word === y[i] ? [] : [[word, y[i]!] as const]));
     const [mine, its] = other[0] ?? ["", ""];
-    return other.length === 1 && mine.length === its.length && lettersApart(mine, its, 1) === 1;
+    // Never a digit, a unit or a word of directions: a camera can misread one for as long as it stands near the
+    // bottle's side, and read it right only for a moment.
+    const plain = (word: string) => !isNumber(word) && !scanTokens(word).some(isMeant);
+    return (
+      other.length === 1 &&
+      mine.length === its.length &&
+      plain(mine) &&
+      plain(its) &&
+      lettersApart(mine, its, 1) === 1
+    );
   };
   for (const [text, ms] of [...texts].sort((a, b) => a[1] - b[1])) {
     const steady = [...kept].find(([other, lasted]) => ms < SHARE * lasted && oneLetterApart(text, other));
