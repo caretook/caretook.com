@@ -7,8 +7,8 @@ export default {
   text: {
     menu: {
       edit: "Editar",
-      manageProviders: "Administrar proveedores",
-      manageCaretakers: "Administrar cuidadores",
+      manageProviders: "Administrar contactos",
+      manageCaretakers: "Administrar personas",
       reschedule: "Reprogramar",
       cancel: "Cancelar evento",
       uncancel: "Deshacer la cancelación",

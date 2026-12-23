@@ -8,6 +8,7 @@ import * as schema from "../db/schema";
 import { errors } from "./en/errors";
 import { messageKey } from "./messageKey";
 import { translatedMessage } from "./messageText";
+import { plainLimit } from "./plainLimit";
 import { serverText } from "./server";
 
 // What a device refuses without asking the server (the local writes, `*.sync.ts`), and what Zod says where a schema
@@ -112,7 +113,7 @@ describe("the refusals the local writes make", () => {
     expect(written).toContain("This event was already rescheduled"); // refuse("…")
     expect(written).toContain("This repeat has no visits"); // { path, message: "…" }
     expect(written).toContain("This isn't a repeating visit"); // a file's own helper
-    expect(written).toContain("Check the provider's name"); // what `??` falls back to
+    expect(written).toContain("Check the contact's name"); // what `??` falls back to
     expect(written).toContain("Choose conditions on this care recipient's profile"); // a constant
     expect(written).toContain("The new pharmacy is invalid"); // a template, its constant's words in it
     expect(written).toContain("7 has no medications."); // a template, a name in it
@@ -183,6 +184,12 @@ describe("what Zod says where a schema has no message", () => {
   it("has its Spanish, for everything a schema can raise", () => {
     expect(defaults.filter((message) => !messageKey(errors.text, message))).toEqual([]);
     expect(defaults.filter((message) => !inSpanish(message))).toEqual([]);
+  });
+
+  it("is said plainly in English where it's a limit, whichever schema raises it", () => {
+    const limits = defaults.filter((message) => /^Too (big|small)/.test(message));
+    expect(limits).not.toEqual([]);
+    expect(limits.filter((message) => plainLimit(message) === message)).toEqual([]);
   });
 
   it("leaves no English in it: a placeholder holds a number", () => {

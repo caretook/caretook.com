@@ -8,8 +8,8 @@ import {
   entryNeedId,
   entryNeedZSchema,
 } from "../../db/schema";
-import { ENTRY_DEFAULT_ROLES } from "./entryMembers";
-import { customRole, customRoleId, isDefaultRole, toEntryRole } from "./groupRoles";
+import { ENTRY_DEFAULT_ROLES, readRole } from "./entryMembers";
+import { customRole, customRoleId, isDefaultRole, isNoRole, toEntryRole } from "./groupRoles";
 
 const ID = "5d0c1f5e-7c0b-5a55-9d7e-2f6a1b3c4d5e";
 const MALFORMED = [
@@ -28,6 +28,15 @@ describe("customRole", () => {
   it("is custom- and the row's id, in lowercase", () => {
     expect(customRole(ID)).toBe(`custom-${ID}`);
     expect(customRole(ID.toUpperCase())).toBe(`custom-${ID}`);
+  });
+});
+
+describe("isNoRole", () => {
+  it("is an event's Going, and its older With as it reads; not a note's With", () => {
+    expect(isNoRole("going")).toBe(true);
+    expect(isNoRole(readRole("event", "with"))).toBe(true);
+    expect(isNoRole(readRole("note", "with"))).toBe(false);
+    expect(isNoRole("driver")).toBe(false);
   });
 });
 

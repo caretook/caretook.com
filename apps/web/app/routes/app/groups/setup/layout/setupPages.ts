@@ -1,6 +1,7 @@
 import type { GroupSetupStep } from "../../../../../lib/app-shell/groupSetup";
 
 import { appUrls } from "../../../../../lib/app-shell/appUrls";
+import { SETUP_STEP_SEGMENTS } from "../../../../../lib/app-shell/groupSetupSteps";
 
 // The setup steps that have a page, in flow order (the `setup` catalog's
 // `steps` holds their words). Pure, so web:unit tests it. A step without a
@@ -16,13 +17,10 @@ export const SETUP_PAGES = [
 ] as const satisfies readonly GroupSetupStep[];
 export type SetupPage = (typeof SETUP_PAGES)[number];
 
-const isSetupPage = (value: unknown): value is SetupPage =>
-  (SETUP_PAGES as readonly unknown[]).includes(value);
-
 /** The page a setup path is on (its last segment), or null for anything else. */
 export const setupPageAt = (pathname: string): SetupPage | null => {
   const last = pathname.replace(/\/+$/, "").split("/").pop();
-  return isSetupPage(last) ? last : null;
+  return SETUP_PAGES.find((page) => SETUP_STEP_SEGMENTS[page] === last) ?? null;
 };
 
 /** Whether a setup path is the install page's, after the steps. */

@@ -23,12 +23,18 @@ describe("todoBadge", () => {
 
 describe("assigneeText", () => {
   it("names a member, a typed name outside the group, or nobody", () => {
-    expect(assigneeText({ assigneeId: "u-sam", assigneeName: null }, nameOf)).toBe("Sam Okafor");
-    expect(assigneeText({ assigneeId: ME, assigneeName: null }, nameOf)).toBe("you");
-    expect(assigneeText({ assigneeId: null, assigneeName: "Aunt May" }, nameOf)).toBe(
-      "Aunt May (not in the group)",
+    expect(
+      assigneeText({ assigneeId: "u-sam", assigneeName: null, contactId: null, contact: null }, nameOf),
+    ).toBe("Sam Okafor");
+    expect(assigneeText({ assigneeId: ME, assigneeName: null, contactId: null, contact: null }, nameOf)).toBe(
+      "you",
     );
-    expect(assigneeText({ assigneeId: null, assigneeName: null }, nameOf)).toBe("Unassigned (anyone)");
+    expect(
+      assigneeText({ assigneeId: null, assigneeName: "Aunt May", contactId: null, contact: null }, nameOf),
+    ).toBe("Aunt May (not in this group)");
+    expect(
+      assigneeText({ assigneeId: null, assigneeName: null, contactId: null, contact: null }, nameOf),
+    ).toBe("Unassigned (anyone)");
   });
 });
 

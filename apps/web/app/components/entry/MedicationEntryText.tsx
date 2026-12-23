@@ -6,7 +6,7 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
 import { keepUnits } from "~/lib/core/keepUnits";
 import { useMedicationLinkState } from "~/lib/medications/medicationOrigin";
-import { entryMedication, medicationLabel } from "~/lib/medications/medicationEntries";
+import { entryMedication, medicationLabel, nameAwaited } from "~/lib/medications/medicationEntries";
 import { useFirstSyncDone } from "~/lib/sync";
 import type { ParsedSearch } from "@caretook/data/domain";
 import { highlightRanges } from "@caretook/data/domain";
@@ -58,8 +58,7 @@ export function MedicationHeading({
       </p>
     );
   const medication = entryMedication(entry);
-  // Not read yet, or before the first sync is done: it may still arrive.
-  const awaited = medication === undefined || (medication === null && !firstSyncDone);
+  const awaited = nameAwaited(medication, firstSyncDone);
   const label = medicationLabel(medication);
   const shown = (
     <Highlight text={keepUnits(label)} ranges={search ? highlightRanges(label, search) : undefined} />

@@ -3,12 +3,13 @@ import {
   careRecipientDetailsUpdateZSchema,
   careRecipientHomeService,
   careRecipientHomeZSchema,
-  emergencyContactService,
-  emergencyOrderZSchema,
+  emergencyListService,
+  emergencyListZSchema,
+  contactMemberService,
   contactNoticeAnswerZSchema,
   memberDetailsZSchema,
   memberSharingService,
-  outsideContactsZSchema,
+  sharedFieldsZSchema,
   userContactService,
   userContactUpdateZSchema,
 } from "@caretook/data";
@@ -31,20 +32,18 @@ const toDetails = (details: {
   phones: { label: string; number: string }[];
   email: string | null;
   insurance: unknown[];
-  outsideContacts: unknown[];
 }) => ({
   groupId: details.groupId,
   recipientId: details.recipientId,
   phones: details.phones,
   email: details.email,
   insurance: details.insurance,
-  outsideContacts: details.outsideContacts,
 });
 
 const groupInput = z.object({ groupId: id });
 
 export const profileCareGroup = {
-  /** The recipient's phones, email, insurance and outside contacts (owners, admins, caretakers). */
+  /** The recipient's phones, email and insurance (owners, admins, caretakers). */
   recipientDetails: authedProcedure.input(groupInput).handler(async ({ context, input }) => {
     return toDetails(unwrap(await careRecipientDetailsService.get(context, input.groupId)));
   }),
@@ -66,44 +65,56 @@ export const profileCareGroup = {
       return unwrap(await careRecipientHomeService.saveHome(context, groupId, data));
     }),
 
-  /** Replace the outside emergency contacts (owners and admins). */
-  updateOutsideContacts: authedProcedure
-    .input(z.object({ groupId: id, contacts: outsideContactsZSchema }))
+  /**
+   * Save the whole emergency list, first to call first, and who is called first of all (owners and admins):
+   * members with a phone the group sees, saved people, and new ones, who are saved with it.
+   */
+  saveEmergencyList: authedProcedure
+    .input(emergencyListZSchema.extend({ groupId: id }))
     .handler(async ({ context, input }) => {
-      unwrap(await careRecipientDetailsService.updateOutsideContacts(context, input.groupId, input.contacts));
-      return toDetails(unwrap(await careRecipientDetailsService.get(context, input.groupId)));
+      const { groupId, ...list } = input;
+      return unwrap(await emergencyListService.saveList(context, groupId, list));
     }),
 
-  /** Set the whole emergency list in order (owners and admins). Members must share a phone. */
-  setEmergencyContacts: authedProcedure
-    .input(z.object({ groupId: id, contacts: emergencyOrderZSchema }))
-    .handler(async ({ context, input }) =>
-      unwrap(await emergencyContactService.setOrder(context, input.groupId, input.contacts)),
-    ),
+  /** Merge a saved person with a member they are (owners and admins). Nothing given to either moves. */
+  linkContact: authedProcedure
+    .input(z.object({ groupId: id, contactId: id, userId: id }))
+    .handler(async ({ context, input }) => {
+      unwrap(await contactMemberService.link(context, input));
+      return { contactId: input.contactId, userId: input.userId };
+    }),
 
-  /** Mark one member as the primary contact, or none (owners and admins). */
-  setPrimaryContact: authedProcedure
-    .input(z.object({ groupId: id, userId: id.nullable() }))
-    .handler(async ({ context, input }) =>
-      unwrap(await emergencyContactService.setPrimary(context, input.groupId, input.userId)),
-    ),
+  /** Separate a saved person from the member they were merged with (owners and admins); the Undo of merging too. */
+  unlinkContact: authedProcedure
+    .input(z.object({ groupId: id, contactId: id }))
+    .handler(async ({ context, input }) => {
+      unwrap(await contactMemberService.unlink(context, input));
+      return { contactId: input.contactId };
+    }),
 
-  /** A member's relationship and contact details for this group: theirs to change, and an owner's or admin's. */
+  /** A member's relationship and contact details for this group: theirs to change, an owner's or admin's, and a caretaker's for whoever isn't one. */
   updateMemberDetails: authedProcedure
     .input(memberDetailsZSchema.extend({ groupId: id, userId: id }))
     .handler(async ({ context, input }) => {
       const { groupId, userId, ...data } = input;
       return unwrap(await memberSharingService.updateDetails(context, groupId, userId, data));
     }),
+
+  /** Which of the caller's own account details this group sees: the whole choice, theirs alone. */
+  setSharedDetails: authedProcedure
+    .input(z.object({ groupId: id, fields: sharedFieldsZSchema }))
+    .handler(async ({ context, input }) =>
+      unwrap(await memberSharingService.setSharedFields(context, input.groupId, input.fields)),
+    ),
 };
 
 export const profileMe = {
-  /** The caller's own contact details (phones, contact email, address), and whether they agreed to show them. */
+  /** The caller's own contact details (phones, contact email, address); `agreed`, for an older app: whether any group sees some. */
   contact: authedProcedure.handler(async ({ context }) => unwrap(await userContactService.get(context))),
 
   /**
    * Save the caller's contact details, and say whether they hold anything now
-   * (as `me.get` does). With `agreed`, every group they're in sees them.
+   * (as `me.get` does). Nothing new is shown to a group: `careGroup.setSharedDetails` does that.
    */
   updateContact: authedProcedure.input(userContactUpdateZSchema).handler(async ({ context, input }) => {
     const contact = unwrap(await userContactService.update(context, input));

@@ -16,6 +16,7 @@ import {
   appInviteModel,
   careGroupInviteModel,
   careGroupMemberModel,
+  providerModel,
   registeredAppGroupModel,
 } from "../models";
 import { isSystemUser } from "../permissions";
@@ -118,8 +119,12 @@ const revokeInvitesOf = async (
 
 /**
  * Add a user to a group directly. Normal sign-ups come through invites;
- * this is for staff tools, tests and accepting an invite. The group sees at
- * once the contact details they agreed to show their groups.
+ * this is for staff tools, tests and accepting an invite. The group sees
+ * none of their account's contact details until they tick them for it, but
+ * what is saved on a contact that names them already (they were a member
+ * before): those contacts are locked first, so an edit of one under way ends
+ * before it's read. A caller that locks the group's memberships too does it
+ * before this.
  */
 export const create = (ctx: ServiceContext, data: CareGroupMemberInsert) =>
   withTransaction(async (tx) => {
@@ -130,6 +135,13 @@ export const create = (ctx: ServiceContext, data: CareGroupMemberInsert) =>
     }
     const created = await careGroupMemberModel.create({ ...ctx, tx, data });
     if (isError(created)) return created;
+    const naming = await providerModel.listNaming(data.userId, tx, data.groupId);
+    if (isError(naming)) return naming;
+    if (naming.length) {
+      const ids = naming.map(({ id }) => id);
+      const held = await providerModel.lockLiveMany(data.groupId, ids, tx);
+      if (isError(held)) return held;
+    }
     const shown = await rebuildShares(tx, data.userId, data.groupId);
     return isError(shown) ? shown : created;
   }, ctx);

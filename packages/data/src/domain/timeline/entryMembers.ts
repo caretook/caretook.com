@@ -2,7 +2,7 @@ import type { EntryMemberRole } from "../../db/schema/timeline/entryMember";
 import type { TimelineEntryKind } from "../../db/schema/timeline/timelineEntry";
 import type { CustomRole, EntryRole } from "./groupRoles";
 
-import { customRole, customRoleId, isDefaultRole, toEntryRole } from "./groupRoles";
+import { customRole, customRoleId, isDefaultRole, isNoRole, toEntryRole } from "./groupRoles";
 
 // The people on an entry: which roles fit it, and who holds each. Pure and
 // client-safe: the service, the device's writes and the screens all ask these.
@@ -51,6 +51,21 @@ export const ENTRY_MEMBER_FILL_METADATA = "entryMember:fill";
  */
 export const ENTRY_MEMBER_UNDO_FILL_METADATA = "entryMember:undoFill";
 
+/**
+ * The upload's flag on a Gave or Measured (`ENTRY_DEFAULT_ROLES`) an Undo puts
+ * back (the device's `_metadata` on that insert): once someone else was given
+ * the role, the server writes nothing. It names the first row the Undo puts
+ * back in the role, which decides for the rest: once it's in, they follow.
+ */
+export const ENTRY_MEMBER_RESTORE_METADATA = "entryMember:restore";
+export const entryMemberRestoreMetadata = (firstId: string) => `${ENTRY_MEMBER_RESTORE_METADATA}:${firstId}`;
+
+/** Reads an upload's restore flag: the id it names, unchecked, or null when `metadata` isn't one. */
+export const entryMemberRestoreOf = (metadata: string | null | undefined): string | null => {
+  const flag = entryMemberRestoreMetadata("");
+  return metadata?.startsWith(flag) ? metadata.slice(flag.length).toLowerCase() : null;
+};
+
 /** The roles that fit a kind, in display order; a dose that wasn't given has no Gave. */
 export const rolesFor = (
   kind: string,
@@ -79,7 +94,7 @@ export const rolesForEntry = ({ kind, details }: Omit<PeopledEntry, "createdBy">
   rolesFor(kind, { doseGiven: (details as { status?: unknown } | null | undefined)?.status === "given" });
 
 /**
- * The role a stored role reads as: an event's With is Going, and any role on
+ * The role a stored role reads as: an event's With is `going` (`isNoRole`), and any role on
  * a note is With (a note has no other: an older row in Phone support or a
  * group's own role reads as With); any other is itself. Rows and needs keep
  * the role they were stored with.
@@ -98,7 +113,7 @@ export type OfferedGroupRole = { id: string; name: string };
  * by name, any of its own held or needed `onEntry` that the list hasn't (its
  * row not on the device yet), and the `pending` new ones, each once. A role
  * `hidden` in the group is left out unless it's held or needed here (as it
- * reads) or pending, and then keeps its place.
+ * reads) or pending, and then keeps its place. No role is always offered.
  */
 export function offeredRoles(entry: Omit<PeopledEntry, "createdBy">): readonly EntryMemberRole[];
 export function offeredRoles(
@@ -116,7 +131,7 @@ export function offeredRoles(
   hidden: ReadonlySet<EntryRole> = new Set(),
 ): readonly EntryRole[] {
   const here = new Set<string>([...onEntry.map(({ role }) => readRole(entry.kind, role)), ...pending]);
-  const shown = (role: EntryRole) => !hidden.has(role) || here.has(role);
+  const shown = (role: EntryRole) => isNoRole(role) || !hidden.has(role) || here.has(role);
   const builtIn = rolesForEntry(entry).filter((role) => readRole(entry.kind, role) === role && shown(role));
   if (!takesCustomRoles(entry.kind)) return builtIn;
   const listed = [...groupRoles]
@@ -129,27 +144,55 @@ export function offeredRoles(
   return [...new Set<EntryRole>([...builtIn, ...listed, ...customRolesIn(entry.kind, onEntry), ...own])];
 }
 
-/** A row naming someone on an entry, as these rules read it. */
+/**
+ * A saved person (a provider), as an entry shows them. `memberId`: the current member they
+ * are linked to, whose every role of theirs then is; null for anyone else.
+ */
+export type EntryContact = { name: string; type: string; memberId: string | null };
+
+/**
+ * A row naming someone on an entry, as these rules read it. `contact` is who
+ * `contactId` names, null once they're deleted: whoever reads the rows looks them up.
+ */
 export type EntryMemberLink = {
   id: string;
   role: string;
   userId: string | null;
   name: string | null;
+  contactId: string | null;
+  contact: EntryContact | null;
 };
 
 /**
- * Someone on an entry: a member, a "Former member" (an account no longer in
- * the group), a typed name, or "Someone" (a name blanked by a delete).
+ * Someone on an entry: a member (by their account, or by the saved person linked to it), a "Former member" (an account no longer in
+ * the group), a saved person (`contact` null once deleted), a typed name, or
+ * "Someone" (a name blanked by a delete).
  * `linkIds` are their rows: none for the default, several for a repeated name.
  */
 export type EntryPerson = { linkIds: string[] } & (
-  { type: "member" | "former"; userId: string } | { type: "name"; name: string } | { type: "someone" }
+  | { type: "member" | "former"; userId: string }
+  | { type: "contact"; contactId: string; contact: EntryContact | null }
+  | { type: "name"; name: string }
+  | { type: "someone" }
 );
 
 export type EntryPeople = { role: EntryRole; people: EntryPerson[] };
 
-const keyOf = ({ userId, name }: Pick<EntryMemberLink, "userId" | "name">) =>
-  userId ? `user:${userId.toLowerCase()}` : `name:${(name ?? "").trim().toLowerCase()}`;
+/** Whether someone holds a role they're in: not a former member, a deleted saved person or a blanked name. */
+export const isHolding = (person: EntryPerson) =>
+  person.type === "member" || person.type === "name" || (person.type === "contact" && !!person.contact);
+
+type Named = Pick<EntryMemberLink, "userId" | "name" | "contactId" | "contact">;
+
+/** The account a row stands for: the one it names, or the member its saved person is linked to. */
+export const accountOf = ({ userId, contact }: Pick<Named, "userId" | "contact">) =>
+  userId ?? contact?.memberId ?? null;
+
+const keyOf = ({ contactId, name, ...held }: Named) => {
+  const userId = accountOf(held);
+  if (userId) return `user:${userId.toLowerCase()}`;
+  return contactId ? `contact:${contactId.toLowerCase()}` : `name:${(name ?? "").trim().toLowerCase()}`;
+};
 
 /**
  * An entry's people by the role their rows read as (`readRole`), in display
@@ -164,11 +207,14 @@ export const peopleOf = (
   links: readonly EntryMemberLink[],
   memberIds?: ReadonlySet<string>,
 ): EntryPeople[] => {
-  const personOf = ({ userId, name }: Pick<EntryMemberLink, "userId" | "name">, linkIds: string[]) => {
+  const personOf = ({ name, contactId, ...held }: Named, linkIds: string[]): EntryPerson => {
+    const { contact } = held;
+    const userId = accountOf(held);
     if (userId) {
       const former = memberIds !== undefined && !memberIds.has(userId);
       return { type: former ? ("former" as const) : ("member" as const), userId, linkIds };
     }
+    if (contactId) return { type: "contact", contactId, contact, linkIds };
     const typed = name?.trim();
     return typed ? { type: "name" as const, name: typed, linkIds } : { type: "someone" as const, linkIds };
   };
@@ -183,7 +229,10 @@ export const peopleOf = (
       else people.set(key, personOf(link, [link.id]));
     }
     if (!people.size && isDefaultRole(role))
-      people.set("logger", personOf({ userId: entry.createdBy, name: null }, []));
+      people.set(
+        "logger",
+        personOf({ userId: entry.createdBy, name: null, contactId: null, contact: null }, []),
+      );
     return people.size ? [{ role, people: [...people.values()] }] : [];
   });
 };
@@ -194,8 +243,8 @@ export type EntryNeed = { role: string };
 /**
  * The needed roles nobody holds yet, as stored (a claim names a stored need),
  * in display order (then the group's own, as their needs come). Only an event
- * needs anyone: a need on any other kind is never open. A current member or a typed name fills one, in any role
- * that reads the same; a former member and a name blanked by a delete don't.
+ * needs anyone: a need on any other kind is never open. A current member, a saved person or a typed name fills one,
+ * in any role that reads the same; a former member, a deleted saved person and a name blanked by a delete don't.
  * Until the members are known (`memberIds`), any member's row fills one.
  */
 export const openRoles = (
@@ -207,7 +256,7 @@ export const openRoles = (
   if (entry.kind !== "event") return [];
   const filled = new Set(
     peopleOf(entry, links, memberIds)
-      .filter(({ people }) => people.some(({ type }) => type === "member" || type === "name"))
+      .filter(({ people }) => people.some(isHolding))
       .map(({ role }) => role),
   );
   const roles: EntryRole[] = [...rolesForEntry(entry), ...customRolesIn(entry.kind, needs)];

@@ -11,7 +11,7 @@ const provider = (
   type,
   name,
   specialty: null,
-  practiceId: null,
+  placeIds: [],
   status: "current" as const,
   isPrimary: false,
   deletedAt: null,
@@ -19,7 +19,7 @@ const provider = (
 });
 
 const providers = [
-  provider("1", "clinician", "Dr. Alvarez", { isPrimary: true, practiceId: "2" }),
+  provider("1", "clinician", "Dr. Alvarez", { isPrimary: true, placeIds: ["2"] }),
   provider("2", "practice", "Westside Family Medicine"),
   provider("3", "practice", "Mercy General Hospital", { specialty: "Hospital" }),
   provider("4", "pharmacy", "Cornerstone Pharmacy"),

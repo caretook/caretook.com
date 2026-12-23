@@ -1,3 +1,4 @@
+import type { HeldTodo } from "@caretook/data/domain";
 import type { TodoTreeNode, TreeTodo } from "../../../../lib/todos/todoTreeView";
 
 import { describe, expect, it } from "vitest";
@@ -10,10 +11,13 @@ const ME = "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f7a01";
 const SAM = "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f7a02";
 
 let made = 0;
-const todo = (id: string, v: Partial<TreeTodo> = {}): TreeTodo => ({
+type Todo = TreeTodo & HeldTodo;
+const todo = (id: string, v: Partial<Todo> = {}): Todo => ({
   id,
   assigneeId: null,
   assigneeName: null,
+  contactId: null,
+  contact: null,
   dueOn: null,
   dueTime: null,
   doneAt: null,
@@ -22,13 +26,13 @@ const todo = (id: string, v: Partial<TreeTodo> = {}): TreeTodo => ({
   createdAt: `2026-11-01T00:00:${String(made++ % 60).padStart(2, "0")}.000Z`,
   ...v,
 });
-const mine = (id: string, v: Partial<TreeTodo> = {}) => todo(id, { assigneeId: ME, ...v });
+const mine = (id: string, v: Partial<Todo> = {}) => todo(id, { assigneeId: ME, ...v });
 
 /** A tree as nested ids, context ones marked with `~`. */
 type Shape = { [id: string]: Shape };
 const shape = (nodes: readonly TodoTreeNode<{ id: string }>[]): Shape =>
   Object.fromEntries(nodes.map((n) => [`${n.context ? "~" : ""}${n.todo.id}`, shape(n.children)]));
-const build = (todos: TreeTodo[], cap?: number) =>
+const build = (todos: Todo[], cap?: number) =>
   easyTodoTrees(todos, { userId: ME, now: NOW, timeZone: ZONE, cap });
 
 describe("easyTodoTrees", () => {

@@ -41,7 +41,7 @@ const MINE = entryMemberId(VISIT.id, "driver", TEST_USER.id);
 const ME = entryMember(VISIT.id, "driver", { userId: TEST_USER.id }, { claimed: 1 });
 const MARK_DRIVER = entryMember(VISIT.id, "driver", { userId: MARK.id });
 
-const { roles, need, remove, claim, person, add } = words.text;
+const { roles, need, remove, claim, person, assign } = words.text;
 const fill = (text: string, values: Record<string, string>) =>
   text.replace(/\{\{(\w+)\}\}/g, (_, key: string) => values[key] ?? "");
 const YOU = fill(person.you, { name: TEST_USER.name });
@@ -64,6 +64,8 @@ const members = [
   { user_id: TEST_USER.id, name: TEST_USER.name, role: "viewer", image: null },
   { user_id: MARK.id, name: "Mark Delgado", role: "caretaker", image: null },
 ] satisfies MemberRow[];
+/** A page's side room: without it the picker's list, as wide as its box, runs off the screen. */
+const PAGE = "px-4";
 /** Given rows, and nothing of them in the database. */
 const show = (links: (typeof ME)[], needs: EntryMemberRole[] = []) => {
   const read = readEntryPeople({
@@ -116,10 +118,10 @@ const failNextWrite = (device: Device) => {
 };
 
 describe("given read people", () => {
-  test("names by role, and the open role with its control", async () => {
+  test("names by role, no role as the name alone, and the open role with its control", async () => {
     await show([MARK_GOING], ["driver"]);
     await found(CLAIM);
-    expect(ROLE("going")).toContain(roles.going);
+    expect(ROLE("going")).not.toContain(roles.going);
     expect(ROLE("going")).toContain("Mark Delgado");
     const badge = REGION()?.querySelector("[data-open-need=driver]")?.firstElementChild;
     expect(badge?.textContent).toBe(fill(need.open, { role: roles.driver }));
@@ -190,19 +192,21 @@ describe("a writer filling a need", () => {
     });
     const device = await renderWithDevice({
       element: (
-        <PeopleSummary
-          entryId={VISIT.id}
-          read={read}
-          members={members}
-          fill={{ ensureStored: () => Promise.resolve(true) }}
-        />
+        <main className={PAGE}>
+          <PeopleSummary
+            entryId={VISIT.id}
+            read={read}
+            members={members}
+            fill={{ ensureStored: () => Promise.resolve(true) }}
+          />
+        </main>
       ),
       url: `/app/groups/${TEST_GROUP.id}/planner`,
       role: "caretaker",
       fixtures: [MEMBERS, VISIT, NEEDS_DRIVER, MARK_DRIVER] as never,
     });
     await userEvent.click(await found(() => REGION()?.querySelector<HTMLElement>("[data-fill-need]")));
-    await userEvent.click(page.getByRole("option", { name: "Mark Delgado", exact: true }));
+    await userEvent.click(page.getByRole("option", { name: /^Mark Delgado/ }));
     const filled = await found(() => document.querySelector("[data-need-filled=driver]"));
     expect(filled.querySelector("[data-toast-action]")).toBeNull();
     expect(await rowsOf(device)).toEqual([{ id: MARK_DRIVER.row.id, claimed: 0 }]);
@@ -227,16 +231,18 @@ describe("which visits, when a writer fills a need", () => {
     });
     const device = await renderWithDevice({
       element: (
-        <PeopleSummary
-          entryId={VISIT.id}
-          read={read}
-          members={members}
-          roleNames={new Map([[INTERPRETER.id, "Interpreter"]])}
-          fill={{ ensureStored: () => Promise.resolve(true) }}
-          {...(!alone && {
-            series: { seriesId: WEEKLY.id, needed: new Set([role]), holders: new Map<string, string>() },
-          })}
-        />
+        <main className={PAGE}>
+          <PeopleSummary
+            entryId={VISIT.id}
+            read={read}
+            members={members}
+            roleNames={new Map([[INTERPRETER.id, "Interpreter"]])}
+            fill={{ ensureStored: () => Promise.resolve(true) }}
+            {...(!alone && {
+              series: { seriesId: WEEKLY.id, needed: new Set([role]), holders: new Map() },
+            })}
+          />
+        </main>
       ),
       url: `/app/groups/${TEST_GROUP.id}/planner`,
       role: "caretaker",
@@ -250,7 +256,7 @@ describe("which visits, when a writer fills a need", () => {
     await userEvent.click(await found(() => REGION()?.querySelector<HTMLElement>("[data-fill-need]")));
     return device;
   };
-  const pickMark = () => userEvent.click(page.getByRole("option", { name: "Mark Delgado", exact: true }));
+  const pickMark = () => userEvent.click(page.getByRole("option", { name: /^Mark Delgado/ }));
   const onIt = (device: Device) =>
     device.query<{ role: string; user_id: string | null; name: string | null }>(
       "SELECT role, user_id, name FROM timeline_entry_member",
@@ -264,14 +270,15 @@ describe("which visits, when a writer fills a need", () => {
   });
 
   // The question waits for its answer before any write: a row there means it wasn't asked.
-  test("a typed name: not asked", async () => {
+  test("a new person: asked too, and not saved until answered", async () => {
     const device = await openFill("driver");
     await userEvent.keyboard("Ivo Marsh");
     await userEvent.click(
-      page.getByRole("option", { name: fill(add.typed, { name: "Ivo Marsh" }), exact: true }),
+      page.getByRole("option", { name: fill(assign.add, { name: "Ivo Marsh" }), exact: true }),
     );
-    await expect.poll(() => onIt(device)).toEqual([{ role: "driver", user_id: null, name: "Ivo Marsh" }]);
-    expect(SCOPE()).toBeNull();
+    await found(SCOPE);
+    expect(await onIt(device)).toEqual([]);
+    expect(await device.query("SELECT id FROM provider")).toEqual([]);
   });
 
   test("a group's own role: not asked", async () => {

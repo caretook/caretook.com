@@ -117,7 +117,7 @@ describe("tag writes", { timeout: 120_000 }, () => {
     const paths: Record<TagTarget, string> = {
       entry: `/entries/${w.records.entry.id}`,
       todo: `/todos/${w.records.todo.id}`,
-      provider: `/providers/${w.records.provider.id}`,
+      provider: `/contacts/${w.records.provider.id}`,
       medication: `/medications/${w.records.medication.id}`,
     };
     for (const target of ["entry", "todo", "provider", "medication"] as const) {

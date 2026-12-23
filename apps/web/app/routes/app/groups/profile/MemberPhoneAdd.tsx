@@ -11,7 +11,7 @@ import { PHONE_INTENT } from "./emergencySheet";
 
 /**
  * On the emergency sheet, the phone fields for a member the group has no
- * number for, opened by picking them in "Add a member". They save by
+ * number for, opened by picking them in the add box. They save by
  * themselves (`data-sheet-aside`: not the sheet's edit), so the list in hand
  * stays as it is. They sit inside the sheet's form, so they are read and sent
  * from here, Enter in a field included.

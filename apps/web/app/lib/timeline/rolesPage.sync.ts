@@ -3,15 +3,19 @@ import type { HideableBuiltInRole } from "@caretook/data/schema";
 import type { DeviceRow, groupRoles } from "../sync/schema";
 import type { LocalQuery } from "./timeline.sync";
 
+import { isNoRole } from "@caretook/data/domain";
 import { builtInRoleRowId, HIDEABLE_BUILT_IN_ROLES } from "@caretook/data/schema";
 import { useLiveQuery } from "../sync/index";
 
 // The Roles page in group settings, from the device's copy (one query for the
-// page): Going, Driver and Phone support, then the group's own roles by name.
+// page): Driver and Phone support (no role is none to manage), then the group's own roles by name.
 // Each says whether it's built in or who added it, whether it's hidden, and
 // how many live events hold or need it (a note has only With). A built-in's `group_role`
 // row only carries its hidden state, so it is never listed as a role itself,
 // and a role for one entry alone (`entry_id` set) is that entry's, not the group's.
+
+/** The built-ins the page lists. */
+const LISTED = HIDEABLE_BUILT_IN_ROLES.filter((role) => !isNoRole(role));
 
 /**
  * A role on the page. `id` is its `group_role` row's id: a built-in's derived
@@ -27,13 +31,13 @@ export type RolesPageRow = DeviceRow<typeof groupRoles, "id" | "name"> & {
   creator: string | null;
   /** 1: not offered when picking a role. */
   hidden: 0 | 1;
-  /** Live events holding or needing it, each once (an event's With counts for Going). */
+  /** Live events holding or needing it, each once. */
   entries: number;
 };
 
 /** The page's roles, built-ins first in their order, then the group's own A to Z, each with its count. */
 export const rolesPageQuery = (groupId: string): LocalQuery => {
-  const builtIns = HIDEABLE_BUILT_IN_ROLES.map(() => "(?, ?, ?)").join(", ");
+  const builtIns = LISTED.map(() => "(?, ?, ?)").join(", ");
   return {
     sql: `WITH live AS (
             SELECT id FROM timeline_entry
@@ -54,7 +58,7 @@ export const rolesPageQuery = (groupId: string): LocalQuery => {
               (SELECT count(*) FROM used u WHERE u.role = b.word) AS entries
             FROM built_in b
             UNION ALL
-            SELECT r.id, 'custom-' || lower(r.id), NULL, r.name, p.name, ${HIDEABLE_BUILT_IN_ROLES.length},
+            SELECT r.id, 'custom-' || lower(r.id), NULL, r.name, p.name, ${LISTED.length},
               COALESCE(r.hidden, 0),
               (SELECT count(*) FROM used u WHERE u.role = 'custom-' || lower(r.id))
             FROM group_role r LEFT JOIN "user" p ON p.id = r.created_by
@@ -63,7 +67,7 @@ export const rolesPageQuery = (groupId: string): LocalQuery => {
           ORDER BY place, name COLLATE NOCASE, id`,
     params: [
       groupId,
-      ...HIDEABLE_BUILT_IN_ROLES.flatMap((word, place) => [word, builtInRoleRowId(groupId, word), place]),
+      ...LISTED.flatMap((word, place) => [word, builtInRoleRowId(groupId, word), place]),
       groupId,
       groupId,
     ],

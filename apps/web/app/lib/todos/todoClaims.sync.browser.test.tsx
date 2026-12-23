@@ -31,6 +31,10 @@ const NEXT_ID = nextTodoId(ID, tomorrow);
 const JUDY_ID = "5c0e7a12-4b9d-4d3e-9f26-1a8b3c5d7e02";
 const JUDY = fx.person({ id: JUDY_ID, name: "Judy Marsh", role: "caretaker" });
 
+const DEE_ID = "5c0e7a12-4b9d-4d3e-9f26-1a8b3c5d7e03";
+const dee = (v: Parameters<typeof fx.provider>[0] = {}) =>
+  fx.provider({ id: DEE_ID, type: "person", name: "Dee Alvarez", ...v });
+
 type Values = NonNullable<Parameters<typeof todo>[0]>;
 const open = (v: Values = {}) => todo({ id: ID, title: "Pick up the groceries", ...v });
 const mine: Values = { assigneeId: TEST_USER.id, claimed: 1 };
@@ -40,7 +44,7 @@ const done: Values = { doneAt: hoursAgo(1), doneBy: TEST_USER.id };
 
 const device = (fixtures: ReturnType<typeof open>[] = [open()], role: GroupRole | null = "caretaker") =>
   openDevice({
-    fixtures: [JUDY, fixtures],
+    fixtures: [JUDY, dee(), fixtures],
     role,
   });
 type Device = Awaited<ReturnType<typeof device>>;
@@ -111,6 +115,7 @@ describe("claim", () => {
     ["someone else's claim", judys],
     ["someone else's by a writer", { assigneeId: JUDY_ID }],
     ["one with a typed name", { assigneeName: "Aunt Jo" }],
+    ["one a saved person has", { contactId: DEE_ID }],
     ["a done one", done],
     ["a done one someone has", { ...done, ...judys }],
     ["a deleted one", { deletedAt: hoursAgo(1) }],
@@ -120,6 +125,15 @@ describe("claim", () => {
     refused(await claimTodo(db, ID));
     expect(await read(db)).toEqual(before);
     expect(await flags(db)).toEqual([]);
+  });
+
+  test("takes one whose saved person was deleted", async () => {
+    const { db } = await openDevice({
+      fixtures: [JUDY, dee({ deletedAt: hoursAgo(1) }), open({ contactId: DEE_ID })],
+      role: "viewer",
+    });
+    ok(await claimTodo(db, ID));
+    expect(await read(db)).toMatchObject({ assigneeId: TEST_USER.id, contactId: null, claimed: true });
   });
 
   test("refuses a missing one, and someone not in the group", async () => {

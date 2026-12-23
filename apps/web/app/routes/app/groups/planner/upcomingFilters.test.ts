@@ -292,6 +292,8 @@ describe("the Assigned to filter", () => {
       role: "driver",
       userId,
       name: null,
+      contactId: null,
+      contact: null,
       claimed: true,
     });
     const shows = (links: ReturnType<typeof driver>[], needed: string[], canNeed = true) => {

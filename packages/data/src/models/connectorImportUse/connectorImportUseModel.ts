@@ -6,7 +6,9 @@ import type { AppError } from "../../errors";
 import { and, asc, eq, getTableColumns, inArray, isNull, sql } from "drizzle-orm";
 import { dbMayFail } from "../../db";
 import {
+  appointmentSeriesRoleSchema,
   appointmentSeriesSchema,
+  careGroupInviteSchema,
   carePeriodSchema,
   conditionManagerSchema,
   medicationConditionSchema,
@@ -15,6 +17,7 @@ import {
   noteDocumentSchema,
   noteUpdateSchema,
   normalizeSchedule,
+  providerPlaceSchema,
   providerSchema,
   recipientAllergySchema,
   recipientConditionSchema,
@@ -29,10 +32,7 @@ import {
   timelineEntryTodoSchema,
   todoSchema,
 } from "../../db/schema";
-import { parseEditTime } from "../../domain/live-notes/noteEditors";
 import { isError } from "../../errors";
-import * as careGroupMemberModel from "../careGroupMember";
-import * as careRecipientDetailsModel from "../careRecipientDetails";
 
 // Whether the records an import added are still as it left them: what an
 // undo may delete. No table of its own, nothing written, and no permission
@@ -49,7 +49,7 @@ import * as careRecipientDetailsModel from "../careRecipientDetails";
  */
 export type ConnectorImportUse = "gone" | "changed" | "neededBy" | "free";
 
-/** The tables the imported kinds are in. Outside contacts have none. */
+/** The tables the imported kinds are in. */
 export const IMPORTED_TABLES = {
   entry: timelineEntrySchema,
   todo: todoSchema,
@@ -62,7 +62,7 @@ export const IMPORTED_TABLES = {
 } as const;
 type ImportedTable = keyof typeof IMPORTED_TABLES;
 
-const TABLE_OF: Record<Exclude<ConnectorImportKind, "outsideContact">, ImportedTable> = {
+const TABLE_OF: Record<ConnectorImportKind, ImportedTable> = {
   note: "entry",
   event: "entry",
   nutrition: "entry",
@@ -73,6 +73,7 @@ const TABLE_OF: Record<Exclude<ConnectorImportKind, "outsideContact">, ImportedT
   todo: "todo",
   medication: "medication",
   provider: "provider",
+  outsideContact: "provider",
   condition: "condition",
   allergy: "allergy",
   carePeriod: "carePeriod",
@@ -177,12 +178,42 @@ export const FOREIGN_KEY_USES: Record<ImportedTable, Record<string, ForeignKeyUs
     },
     care_period_place_fk: { as: "name", column: carePeriodSchema.placeProviderId },
     todo_provider_fk: { as: "name", column: todoSchema.providerId },
+    todo_contact_fk: { as: "name", column: todoSchema.contactId },
     timeline_entry_provider_provider_fk: {
       as: "name",
       column: timelineEntryProviderSchema.providerId,
       otherEnd: { column: timelineEntryProviderSchema.entryId, table: timelineEntrySchema },
     },
-    provider_practice_fk: { as: "name", column: providerSchema.practiceId },
+    // A deleted entry's row names nobody on screen: only a live entry needs its person.
+    timeline_entry_member_contact_fk: {
+      as: "name",
+      column: timelineEntryMemberSchema.contactId,
+      otherEnd: { column: timelineEntryMemberSchema.entryId, table: timelineEntrySchema },
+    },
+    appointment_series_role_contact_fk: {
+      as: "name",
+      column: appointmentSeriesRoleSchema.contactId,
+      otherEnd: { column: appointmentSeriesRoleSchema.seriesId, table: appointmentSeriesSchema },
+    },
+    care_group_invite_contact_fk: {
+      as: "ignored",
+      why: "only one still waiting needs its person, which `JSON_NAMES` asks",
+    },
+    provider_practice_fk: {
+      as: "ignored",
+      why: "the one place of before provider_place, which nothing reads",
+    },
+    // A place given to someone since they were added is work on them.
+    provider_place_provider_fk: {
+      as: "part",
+      column: providerPlaceSchema.providerId,
+      otherEnd: { column: providerPlaceSchema.placeId, table: providerSchema },
+    },
+    provider_place_place_fk: {
+      as: "name",
+      column: providerPlaceSchema.placeId,
+      otherEnd: { column: providerPlaceSchema.providerId, table: providerSchema },
+    },
   },
   condition: {
     condition_manager_condition_fk: {
@@ -246,7 +277,7 @@ const rowsOf = (use: ForeignKeyUse, { groupId, ids, times }: Asked): SQL | null 
     WHERE ${row.groupId} = ${groupId} AND ${column} = ANY(${ids}) AND ${isLive(column.table)} AND ${otherLive}`;
 };
 
-/** The live rows that name the records inside their JSON, where no foreign key says so. */
+/** The live rows that need the records where no foreign key alone says so: named inside JSON, or only in some state. */
 const JSON_NAMES: Partial<Record<ImportedTable, (asked: Asked) => SQL>> = {
   // Doses only: a medication's own change entries name it too, and go with it.
   medication: ({ groupId, ids }) => {
@@ -255,12 +286,20 @@ const JSON_NAMES: Partial<Record<ImportedTable, (asked: Asked) => SQL>> = {
     return sql`SELECT ${named}::uuid AS id, false AS changed, true AS needed FROM ${t}
       WHERE ${t.groupId} = ${groupId} AND ${t.kind} = 'dose' AND ${isLive(t)} AND ${named} = ANY(${ids}::text[])`;
   },
-  // A series copies its providers to each visit it writes.
+  // A series copies its providers to each visit it writes. And a contact that names an account is someone
+  // the group merged with a member: needed. So is one an invite waits for.
   provider: ({ groupId, ids }) => {
     const t = appointmentSeriesSchema;
+    const p = providerSchema;
+    const i = careGroupInviteSchema;
     return sql`SELECT named.id::uuid AS id, false AS changed, true AS needed
       FROM ${t} CROSS JOIN LATERAL jsonb_array_elements_text(${t.providerIds}) AS named(id)
-      WHERE ${t.groupId} = ${groupId} AND ${isLive(t)} AND lower(named.id) = ANY(${ids}::text[])`;
+      WHERE ${t.groupId} = ${groupId} AND ${isLive(t)} AND lower(named.id) = ANY(${ids}::text[])
+      UNION ALL SELECT ${p.id} AS id, false AS changed, true AS needed FROM ${p}
+      WHERE ${p.groupId} = ${groupId} AND ${p.id} = ANY(${ids}) AND ${p.memberUserId} IS NOT NULL
+      UNION ALL SELECT ${i.contactId} AS id, false AS changed, true AS needed FROM ${i}
+      WHERE ${i.groupId} = ${groupId} AND ${i.contactId} = ANY(${ids}) AND ${i.status} = 'pending'
+        AND ${i.expiresAt} > now()`;
   },
 };
 
@@ -284,44 +323,16 @@ const scheduledPasses = async (groupId: string, ids: readonly string[], tx: Tx) 
 };
 
 /**
- * The use of each outside contact since the call that added it, at `addedAt`
- * (its key's `created_at`). Contacts have no table or time of their own: they
- * live in the recipient's details, so one is `free` only while the details
- * were last saved by its own call. Any later save counts as a change to it,
- * the import's own next call too: that call's save would otherwise hide an
- * edit made between the two. So an untouched contact of an earlier call reads
- * `changed` as well. The members are locked first, as every save of the
- * contacts does.
- */
-export const contactUsesOf = async (
-  groupId: string,
-  contacts: readonly { id: string; addedAt: string }[],
-  tx: Tx,
-): Promise<Map<string, ConnectorImportUse> | AppError> => {
-  if (!contacts.length) return new Map();
-  const members = await careGroupMemberModel.lockGroupMembers(groupId, tx);
-  if (isError(members)) return members;
-  const details = await careRecipientDetailsModel.lockForGroup(groupId, tx);
-  if (isError(details)) return details;
-  const stored = new Set(details?.outsideContacts.map((c) => c.id));
-  const savedAt = parseEditTime(details?.updatedAt);
-  const useSince = (addedAt: string) =>
-    savedAt !== null && parseEditTime(addedAt) === savedAt ? "free" : "changed";
-  return new Map(contacts.map(({ id, addedAt }) => [id, stored.has(id) ? useSince(addedAt) : "gone"]));
-};
-
-/**
  * The use of each record in `recordIds` (one kind, one group) since the
  * import whose calls ran at `importTimes` (its keys' `created_at`), locking
  * the records until `tx` ends. A new row with a foreign key to one waits for
  * the lock; a dose or a schedule, which names its record inside its JSON, does
  * not. A live record counts as naming one even when it is itself to be deleted:
- * delete what names a record before asking about it. Outside contacts are
- * asked about with `contactUsesOf`.
+ * delete what names a record before asking about it.
  */
 export const useOf = async (
   groupId: string,
-  kind: Exclude<ConnectorImportKind, "outsideContact">,
+  kind: ConnectorImportKind,
   recordIds: readonly string[],
   importTimes: readonly string[],
   tx: Tx,

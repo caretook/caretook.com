@@ -23,9 +23,9 @@ import * as provider from "./route";
 
 const ROUTES = [
   ...MEDICATION_ROUTES,
-  { path: "/app/groups/:groupId/providers/:providerId", module: provider },
+  { path: "/app/groups/:groupId/contacts/:providerId", module: provider },
 ];
-const providerUrl = (id: string) => `/app/groups/${GROUP}/providers/${id}`;
+const providerUrl = (id: string) => `/app/groups/${GROUP}/contacts/${id}`;
 const open = (id: string) => renderWithDevice({ route: ROUTES, url: providerUrl(id), fixtures: world() });
 
 const region = () =>

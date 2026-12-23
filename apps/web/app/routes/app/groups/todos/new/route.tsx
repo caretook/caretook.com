@@ -4,22 +4,25 @@ import type { ActionResult } from "~/lib/core/api";
 import type { SyncDb } from "~/lib/sync";
 import type { PrefillEntryRow } from "~/lib/todos/todos.sync";
 
-import { todoPages } from "@caretook/data/i18n";
+import { entryMembers, todoPages, todos as todoText } from "@caretook/data/i18n";
 import { NOTE_DOCUMENT_KINDS } from "@caretook/data/schema";
 import { useMemo } from "react";
 import { redirect, useLocation } from "react-router";
-import { Sheet } from "~/components/ui";
+import { Sheet, toast } from "~/components/ui";
 import { todoDraftFrom } from "~/lib/assistant/quickEntryDraft";
 import { TODO_PREFILL_PARAMS } from "~/lib/todos/urls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
 import { sessionContext } from "~/lib/auth/session";
 import { saveHeldTags } from "~/lib/tags/saveHeldTags";
+import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
 import { useZoneNote } from "~/lib/profiles/useZoneNote";
+import { addAndAssign } from "~/lib/providers/assignees.sync";
+import { undoTodoPerson } from "~/lib/todos/todoPeople.sync";
 import { createTodo, prefillEntryQuery } from "~/lib/todos/todos.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 import { TodoForm } from "../TodoForm";
-import { todoFromForm } from "../todoFormData";
+import { newPersonFromForm, todoFromForm } from "../todoFormData";
 import {
   loadLinkChoices,
   loadMembers,
@@ -76,13 +79,37 @@ export async function clientLoader({ request, context }: Route.ClientLoaderArgs)
   return { memberRows, linkRows, entry };
 }
 
+/** The Undo of a new person saved with the todo; a refusal shows in a toast, as the sheet is gone. */
+const undoOrSay = async (db: SyncDb, todoId: string, person: { id: string; name: string }) => {
+  try {
+    const undone = await undoTodoPerson(db, todoId, person);
+    if (!undone.ok) toast({ message: undone.error });
+  } catch (e) {
+    console.error("Couldn't undo the new person", e);
+    toast({ message: textOf(todoText)("writeFailed") });
+  }
+};
+
 /** A local write; the list's live query shows it, and PowerSync uploads it. */
 export async function clientAction({ request, context }: Route.ClientActionArgs): Promise<ActionResult> {
   const group = getGroup(context);
   const { db } = context.get(sessionContext);
   const form = await request.formData();
-  const result = await createTodo(db, group.id, todoFromForm(form));
+  const input = todoFromForm(form);
+  const name = newPersonFromForm(form);
+  const added = name
+    ? await addAndAssign(db, group.id, name, (newPerson) => createTodo(db, group.id, { ...input, newPerson }))
+    : null;
+  const result = added ?? (await createTodo(db, group.id, input));
   if (!result.ok) return result;
+  if (added?.ok) {
+    const { id, person } = added;
+    toast({
+      message: textOf(entryMembers)("assign.saved", { name: person.name }),
+      undo: () => void undoOrSay(db, id, person),
+      data: { "data-person-saved": person.id },
+    });
+  }
   await saveHeldTags(db, group.id, "todo", [result.id], form);
   return { ok: true };
 }

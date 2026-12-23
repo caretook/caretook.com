@@ -25,7 +25,7 @@ export type EntryAction =
  * medication (deleting one is a correction), so they never get Edit.
  * Reschedule comes before Cancel for an event the caller can reschedule (one
  * already rescheduled to another isn't offered: follow its link instead).
- * Manage providers, then Manage caretakers (each its own sheet; the entry
+ * Manage contacts, then Manage people (each its own sheet; the entry
  * page's, for a note or event the caller can change the people of), come
  * after Edit, then
  * Prepare (visit prep) for an upcoming event the caller can

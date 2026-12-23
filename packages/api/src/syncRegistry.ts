@@ -21,6 +21,7 @@ import {
   OWN_DOSE_COPY_METADATA,
   PASS_REWRITE_METADATA,
   recordTagService,
+  providerPlaceService,
   providerService,
   recipientAllergyService,
   recipientConditionService,
@@ -37,7 +38,10 @@ import {
   ENTRY_MEMBER_COPY_METADATA,
   ENTRY_MEMBER_FILL_METADATA,
   ENTRY_MEMBER_UNDO_FILL_METADATA,
+  entryMemberRestoreOf,
   ENTRY_PLACE_FILL_METADATA,
+  MEMBER_CONTACT_METADATA,
+  PROVIDER_UNDO_ADD_METADATA,
   ROLLUP_METADATA,
   SERIES_SENT_METADATA,
   TICK_NEXT_METADATA,
@@ -364,18 +368,44 @@ const timelineEntry: UploadEntry = {
   },
 };
 
-const provider = softDelete({
+const providerRow = softDelete({
   service: providerService,
   errors: "providerService",
   inline: true,
   fixed: { group_id: text },
   content: {
-    ...each("type name specialty practice_id email address website status", text),
+    ...each("type name specialty email address website hours status", text),
     phones: jsonList,
     is_primary: bool,
   },
+  // Legacy: no stream carries it, and an old client's is accepted and ignored
+  // (places are `provider_place` rows).
+  // Who a saved person is, and their emergency place, are the server's: a
+  // device's are ignored, but for the contact it makes for a member (the service checks it).
+  createOnly: { member_user_id: text },
+  serverSet: ["practice_id", "emergency_rank"],
   restore: providerService.restoreOwn,
 });
+
+// An Undo of saving a new person leaves one used since, which the device may
+// not have synced: nothing is written, and sync brings the row back there.
+// A member's own contact comes back for whoever writes on them next.
+const provider: UploadEntry = {
+  columns: providerRow.columns,
+  handle: async (ctx, op) => {
+    if (op.op === "PATCH" && op.metadata === MEMBER_CONTACT_METADATA) {
+      const name = text(op.data?.name) ?? undefined;
+      return outcome(await providerService.restoreMemberContact(ctx, op.id, { name }));
+    }
+    if (op.metadata !== PROVIDER_UNDO_ADD_METADATA || !op.data?.deleted_at)
+      return providerRow.handle(ctx, op);
+    return withTransaction(async (tx): Promise<Outcome> => {
+      const used = await providerService.isUsedSinceAdded({ ...ctx, tx }, op.id);
+      if (isError(used)) return used;
+      return used ? applied : providerRow.handle({ ...ctx, tx }, op);
+    }, ctx);
+  },
+};
 
 // The service writes the timeline's change entry with each save, with an id
 // derived from the medication and the device's `updated_at`, so the copy of
@@ -519,7 +549,7 @@ const appointmentSeries = softDelete({
 // stream carries it, and an old client's is accepted and ignored (links are
 // `timeline_entry_todo` rows).
 const TODO_CONTENT = each(
-  "title assignee_id assignee_name due_on due_time provider_id medication_id repeat_rule",
+  "title assignee_id assignee_name contact_id due_on due_time provider_id medication_id repeat_rule",
   text,
 );
 
@@ -652,6 +682,8 @@ const linkTable = (table: string, ends: string, service: LinkService): UploadEnt
 };
 
 const entryProvider = linkTable("timeline_entry_provider", "entry_id provider_id", entryProviderService);
+// The places a provider works at.
+const providerPlace = linkTable("provider_place", "provider_id place_id", providerPlaceService);
 // What a medication is for.
 const medicationCondition = linkTable(
   "medication_condition",
@@ -863,18 +895,22 @@ const recordTag: UploadEntry = {
 };
 
 // timeline_entry_member: who an entry was with, and as what. Like `linkTable`,
-// but a person is a member or a typed name: a null or missing one passes as
-// null, so the service refuses none or both. A PATCH of `name` is a delete's
+// but a person is a member, a saved person or a typed name: a null or missing
+// one passes as null, so the service refuses none or several. A PATCH of `name` is a delete's
 // blanking or its Undo (`restoreName`), always applied, so neither is refused
 // whole; a PATCH of anything else is.
 // `claimed` is set on a PUT only (a writer's copy of a claim). A PUT flagged
 // as a claim is the uploader taking an open role, whoever its row names; one
-// flagged as a fill puts another member there only while the role is open.
+// flagged as a fill puts another member there only while the role is open; one
+// flagged as an Undo's gives a Gave or Measured back only while nobody else has it.
 // A DELETE flagged as an Undo of a fill leaves a row another writer filled too.
 const NAME_PATCH_COLUMNS = new Set(["name", "updated_at", "updated_by"]);
 
 const entryMember: UploadEntry = {
-  columns: columnsOf({ fixed: words("group_id entry_id role user_id"), content: ["name", "claimed"] }),
+  columns: columnsOf({
+    fixed: words("group_id entry_id role user_id contact_id"),
+    content: ["name", "claimed"],
+  }),
   handle: async (ctx, op) => {
     if (op.op === "PATCH") {
       const columns = Object.keys(op.data ?? {});
@@ -908,24 +944,25 @@ const entryMember: UploadEntry = {
         {
           ...place,
           userId: of("user_id"),
+          contactId: of("contact_id"),
           name: of("name"),
           claimed: flag(op.data?.claimed) as boolean,
         },
-        { copied, fill },
+        { copied, fill, restored: entryMemberRestoreOf(op.metadata) },
       ),
     );
   },
 };
 
 // appointment_series_role: a repeating event's roles on every visit. A PUT
-// with no `user_id` marks a need (writers). One naming a member is their
-// standing claim (`putOnEveryVisit`): the uploader's own, or another's, which
-// only a writer may give. Another's with a `from_series_id` is a writer's copy
+// with no `user_id` or `contact_id` marks a need (writers). One naming a member
+// or a saved person is their standing claim (`putOnEveryVisit`): the uploader's
+// own, or another's, which only a writer may give. Another's with a `from_series_id` is a writer's copy
 // from the series it was split from, which the server checks (`copyHolder`). Rows
 // are never changed (PATCH: read-only); a DELETE unmarks a need or ends a
 // standing claim, by what the row is.
 const seriesRole: UploadEntry = {
-  columns: columnsOf({ fixed: words("group_id series_id role user_id from_series_id") }),
+  columns: columnsOf({ fixed: words("group_id series_id role user_id contact_id from_series_id") }),
   handle: async (ctx, op) => {
     if (op.op === "PATCH") return readOnly("appointment_series_role", op.op);
     if (op.op === "DELETE") {
@@ -943,13 +980,14 @@ const seriesRole: UploadEntry = {
       role: of("role") as EntryRole,
     };
     const userId = of("user_id");
-    if (!userId) return outcome(await seriesRoleService.needEveryVisit(ctx, place));
+    const who = { userId, contactId: of("contact_id") };
+    if (!userId && !who.contactId) return outcome(await seriesRoleService.needEveryVisit(ctx, place));
     const fromSeriesId = of("from_series_id");
-    if (!fromSeriesId || userId.toLowerCase() === ctx.authUser.id.toLowerCase())
-      return outcome(await seriesRoleService.putOnEveryVisit(ctx, { ...place, userId }));
+    if (!fromSeriesId || userId?.toLowerCase() === ctx.authUser.id.toLowerCase())
+      return outcome(await seriesRoleService.putOnEveryVisit(ctx, { ...place, ...who }));
     // Its series PUT in this request, or (the device's flag) in an earlier one of the same drain.
     const madeInUpload = !!ctx.seriesPut?.has(place.seriesId) || op.metadata === SERIES_SENT_METADATA;
-    return outcome(await seriesRoleService.copyHolder(ctx, { ...place, userId, fromSeriesId, madeInUpload }));
+    return outcome(await seriesRoleService.copyHolder(ctx, { ...place, ...who, fromSeriesId, madeInUpload }));
   },
 };
 
@@ -1021,6 +1059,7 @@ export const UPLOAD_REGISTRY: ReadonlyMap<string, UploadEntry> = new Map([
   ["note_document", noteDocument],
   ["note_update", noteUpdate],
   ["provider", provider],
+  ["provider_place", providerPlace],
   ["timeline_entry_provider", entryProvider],
   ["medication", medication],
   ["medication_pass", medicationPass],

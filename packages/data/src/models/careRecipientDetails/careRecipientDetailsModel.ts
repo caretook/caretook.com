@@ -10,7 +10,7 @@ export const schemaName = "careRecipientDetailsSchema";
 
 export const dbToModel = (row: CareRecipientDetails) => row;
 
-// Writes go through careRecipientDetailsService and emergencyContactService.
+// Writes go through careRecipientDetailsService.
 export const { create, get, getById, list, remove, update, upsert } = baseModel.getFunctions({
   schemaName,
   dbToModel,
@@ -19,7 +19,7 @@ export const { create, get, getById, list, remove, update, upsert } = baseModel.
 /**
  * Lock the group's details row, if it has one. Unscoped: only for services
  * that have already checked the actor's role, inside the transaction that
- * rewrites its outside contacts or their emergency ranks.
+ * writes it.
  */
 export const lockForGroup = async (groupId: string, tx: Tx) => {
   const res = await dbMayFail(

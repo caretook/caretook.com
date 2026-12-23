@@ -218,13 +218,19 @@ export const MODEL_ERRORS = {
     message: "Failed to count the live document's pending updates",
   },
   "providerModel:remove": {
-    message: "Failed to delete the provider",
+    message: "Failed to delete the contact",
   },
   "providerModel:restore": {
-    message: "Failed to restore the provider",
+    message: "Failed to restore the contact",
+  },
+  "providerModel:listNaming": {
+    message: "Failed to read the saved contacts",
   },
   "providerModel:lock": {
-    message: "Failed to lock the provider",
+    message: "Failed to lock the contact",
+  },
+  "providerModel:bringBack": {
+    message: "Failed to bring the contact back",
   },
   "medicationModel:remove": {
     message: "Failed to delete the medication",

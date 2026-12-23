@@ -1,16 +1,17 @@
-import type { OutsideContact } from "@caretook/data/schema";
 import type { EmergencyMemberRow } from "~/lib/profiles/emergencyList";
+import type { EmergencyContactRow } from "~/lib/profiles/emergencyContacts.sync";
 
 import { careText, profilePages } from "@caretook/data/i18n";
 import { ContactLines } from "~/components/contact";
 import { Badge, EmptyState, Notice, Section, STATUS_TONE } from "~/components/ui";
 import { droppedNotes, emergencyEntries, emergencyPhoneLines } from "~/lib/profiles/emergencyList";
+import { useEmergencyContacts } from "~/lib/profiles/emergencyContacts.sync";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { EditSheetLink } from "./DetailsSections";
 
-// The writers' Emergency contacts section: the group's one
-// ordered list across members (the phones the group has for them) and outside contacts,
+// The Emergency contacts section, every role's: the group's one
+// ordered list across members (the phones the group has for them) and saved people,
 // the primary contact marked. Owners and admins get Edit (the
 // `profile/emergency` sheet) and a note when someone fell off the list by
 // no longer having a phone in the group.
@@ -18,18 +19,20 @@ import { EditSheetLink } from "./DetailsSections";
 export function EmergencySection({
   groupId,
   members,
-  outside,
+  contactRows,
   canManage,
 }: {
   groupId: string;
   members: readonly EmergencyMemberRow[];
-  outside: readonly OutsideContact[];
+  /** The saved people on the list, as the loader read them. */
+  contactRows: EmergencyContactRow[];
   canManage: boolean;
 }) {
   const t = useText(profilePages);
   const badges = useText(careText);
   const words = useWords();
-  const entries = emergencyEntries(members, outside, words);
+  const contacts = useEmergencyContacts(groupId, contactRows);
+  const entries = emergencyEntries(members, contacts, words);
   const notes = canManage ? droppedNotes(members, words) : [];
   return (
     <Section

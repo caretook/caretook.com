@@ -541,7 +541,6 @@ describe("sync.upload: medication change entries", () => {
           type: "clinician",
           name: "Dr. Ada Moss",
           specialty: null,
-          practice_id: null,
           phones: "[]",
           email: null,
           address: null,

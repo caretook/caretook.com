@@ -156,7 +156,7 @@ describe("a draft left in history", () => {
       medicationDraftFrom,
     ],
     [
-      "a provider",
+      "a contact",
       {
         kind: "provider",
         type: "clinician",

@@ -1,4 +1,4 @@
-import { careGroupService, careRecipientDetailsService, emergencyContactService } from "@caretook/data";
+import { careGroupService, emergencyListService, providerService, todoService } from "@caretook/data";
 import { beforeAll, describe, expect, it } from "vitest";
 // The app's own builders (pure, no React): the link must be the path the app routes.
 import { appUrls } from "../../../../apps/web/app/lib/app-shell/appUrls";
@@ -16,7 +16,7 @@ import {
 // The outside contact tools through /mcp with tokens from the real OAuth
 // dance: an owner's assistant adds, changes and removes contacts, reads see
 // whether a phone is on file and never the phone, and the service's rules
-// (owners and admins write, viewers read nothing) decide. All data is fictional.
+// (owners and admins write, every member reads) decide. All data is fictional.
 
 const handler = mcpHandler();
 const byId = (id: string) => ({ id: { type: "eq" as const, value: id } });
@@ -53,7 +53,8 @@ const world = async () => {
   ok(await careGroupService.update(owner.ctx, { filter: byId(group.id), data: { connectorsEnabled: true } }));
   const connect = async (who: User, scope: "read" | "readWrite" = "readWrite") =>
     (await connectAssistant({ email: who.user.email, groupId: group.id, scope })).tokens.access_token;
-  return { owner, caretaker, viewer, group, connect };
+  const people = async () => ok(await providerService.list(owner.ctx, { groupId: group.id })).data;
+  return { owner, caretaker, viewer, group, connect, people };
 };
 
 const listed = async (token: string) => {
@@ -93,97 +94,107 @@ describe("outside contact tools", { timeout: 30_000 }, () => {
 
     const { result, contacts } = await listed(token);
     expect(contacts).toEqual([
-      { id: rosa, name: "Rosa Example", relationship: "Friend", emergencyRank: null, hasPhone: true },
+      { id: rosa, name: "Rosa Example", relationship: "Friend", emergencyRank: 1, hasPhone: true },
     ]);
     // Any part of a phone fails, however it is written; the random ids are masked first.
     for (const r of [first, second, changed, removed, result])
       expect(withoutIds(r)).not.toMatch(/555|0142|0187/);
     expect(textOf(result)).toContain(`${TEST_ORIGIN}${appUrls.profile(w.group.id, "emergency")}`);
     // The phone is stored, though never read back.
-    const stored = ok(await careRecipientDetailsService.get(w.owner.ctx, w.group.id));
-    expect(stored.outsideContacts.map((c) => c.phone)).toEqual(["555-0142"]);
-  });
-
-  it("keeps an untouched contact's phone and emergency rank when another is edited", async () => {
-    const w = await world();
-    const token = await w.connect(w.owner);
-    const ids: string[] = [];
-    for (const [name, phone] of [
-      ["Rosa Example", "555-0142"],
-      ["Lee Sample", "555-0187"],
-    ])
-      ids.push(
-        (
-          (await callTool(handler, token, "add_outside_contact", { name, phone })).structuredContent
-            .contact as Contact
-        ).id,
-      );
-    // Rank the first (the emergency order is the service's own).
-    ok(await emergencyContactService.setOrder(w.owner.ctx, w.group.id, [{ kind: "outside", id: ids[0]! }]));
-
-    await callTool(handler, token, "update_outside_contact", { id: ids[1]!, name: "Lee Changed" });
-
-    const stored = ok(await careRecipientDetailsService.get(w.owner.ctx, w.group.id));
-    const rosa = stored.outsideContacts.find((c) => c.id === ids[0])!;
-    expect(rosa).toMatchObject({ phone: "555-0142", emergencyRank: 1 });
-    expect((await listed(token)).contacts.map((c) => [c.name, c.emergencyRank])).toEqual([
-      ["Rosa Example", 1],
-      ["Lee Changed", null],
+    expect((await w.people()).map((c) => [c.type, c.phones])).toEqual([
+      ["person", [{ label: "", number: "555-0142" }]],
     ]);
   });
 
-  it("keeps both contacts when two adds land at once, before and after the details row exists", async () => {
+  it("puts each new one last, and changes nobody else when one is edited", async () => {
     const w = await world();
     const token = await w.connect(w.owner);
-    const addBoth = async (a: string, b: string) => {
-      const results = await Promise.all(
-        [a, b].map((name, i) =>
-          callTool(handler, token, "add_outside_contact", { name, phone: `555-01${50 + i}` }),
-        ),
-      );
-      for (const r of results) expect(r.isError, textOf(r)).toBeFalsy();
+    const add = async (name: string, phone: string) => {
+      const added = await callTool(handler, token, "add_outside_contact", { name, phone });
+      return (added.structuredContent.contact as Contact).id;
     };
-    await addBoth("Rosa Example", "Lee Sample");
-    await addBoth("Kim Placeholder", "Sam Fiction");
+    const rosa = await add("Rosa Example", "555-0142");
+    const lee = await add("Lee Sample", "555-0187");
+    const people = [lee, rosa].map((contactId) => ({ kind: "contact" as const, contactId }));
+    ok(await emergencyListService.saveList(w.owner.ctx, w.group.id, { people }));
+    await add("Kim Placeholder", "555-0133");
 
-    const stored = ok(await careRecipientDetailsService.get(w.owner.ctx, w.group.id));
-    expect(stored.outsideContacts.map((c) => c.name).sort()).toEqual([
-      "Kim Placeholder",
-      "Lee Sample",
-      "Rosa Example",
-      "Sam Fiction",
+    await callTool(handler, token, "update_outside_contact", {
+      id: rosa,
+      name: "Rosa Changed",
+      phone: "555-0199",
+    });
+    expect((await listed(token)).contacts.map((c) => [c.name, c.emergencyRank])).toEqual([
+      ["Lee Sample", 1],
+      ["Rosa Changed", 2],
+      ["Kim Placeholder", 3],
     ]);
+    const phoneOf = new Map((await w.people()).map((p) => [p.id, p.phones[0]?.number]));
+    expect([phoneOf.get(rosa), phoneOf.get(lee)]).toEqual(["555-0199", "555-0187"]);
   });
 
-  it("refuses a caretaker's write and gives a viewer's read nothing", async () => {
+  it("keeps both contacts when two adds land at once", async () => {
+    const w = await world();
+    const token = await w.connect(w.owner);
+    const results = await Promise.all(
+      ["Rosa Example", "Lee Sample"].map((name, i) =>
+        callTool(handler, token, "add_outside_contact", { name, phone: `555-01${50 + i}` }),
+      ),
+    );
+    for (const r of results) expect(r.isError, textOf(r)).toBeFalsy();
+    const { contacts } = await listed(token);
+    expect(contacts.map((c) => c.name).sort()).toEqual(["Lee Sample", "Rosa Example"]);
+    expect(contacts.map((c) => c.emergencyRank)).toEqual([1, 2]);
+  });
+
+  it("takes one with a todo off the order, and keeps them saved", async () => {
+    const w = await world();
+    const token = await w.connect(w.owner);
+    const added = await callTool(handler, token, "add_outside_contact", {
+      name: "Rosa Example",
+      phone: "555-0142",
+    });
+    const { id } = added.structuredContent.contact as Contact;
+    ok(
+      await todoService.create(w.caretaker.ctx, {
+        groupId: w.group.id,
+        title: "Water the ferns",
+        contactId: id,
+      }),
+    );
+    const removed = await callTool(handler, token, "remove_outside_contact", { id });
+    expect(removed.isError, textOf(removed)).toBeFalsy();
+    expect((await listed(token)).contacts).toEqual([]);
+    expect((await w.people()).map((p) => [p.id, p.emergencyRank])).toEqual([[id, null]]);
+    // Off the order, they're nobody these tools change.
+    const again = await callTool(handler, token, "remove_outside_contact", { id });
+    expect(again.structuredContent).toMatchObject({ error: { issues: [{ path: "id" }] } });
+  });
+
+  it("refuses a caretaker's writes, and shows a viewer's assistant who they are with no phone", async () => {
     const w = await world();
     const caretaker = await w.connect(w.caretaker);
-    const refused = await callTool(handler, caretaker, "add_outside_contact", {
-      name: "Rosa Example",
-      phone: "555-0142",
-    });
-    expect(refused.isError).toBe(true);
+    const rosa = { name: "Rosa Example", relationship: "Neighbor", phone: "555-0142" };
+    const refused = await callTool(handler, caretaker, "add_outside_contact", rosa);
     expect(refused.structuredContent).toMatchObject({
-      error: { code: "careRecipientDetailsService:managersOnly" },
+      error: { code: "emergencyContactService:notAllowed" },
     });
-    const empty = await listed(caretaker);
-    expect(empty.contacts).toEqual([]);
+    expect((await listed(caretaker)).contacts).toEqual([]);
 
-    // The owner stores one first, so the viewer's empty answer holds something back.
-    const owner = await w.connect(w.owner);
-    const added = await callTool(handler, owner, "add_outside_contact", {
-      name: "Rosa Example",
-      phone: "555-0142",
-    });
+    const added = await callTool(handler, await w.connect(w.owner), "add_outside_contact", rosa);
     expect(added.isError, textOf(added)).toBeFalsy();
-    expect((await listed(owner)).contacts.map((c) => c.name)).toEqual(["Rosa Example"]);
+    const { id } = added.structuredContent.contact as Contact;
+    for (const [tool, args] of [
+      ["update_outside_contact", { id, name: "Nobody" }],
+      ["remove_outside_contact", { id }],
+    ] as const)
+      expect((await callTool(handler, caretaker, tool, args)).isError, tool).toBe(true);
 
     const viewer = await listed(await w.connect(w.viewer, "read"));
-    expect(viewer.result.isError).toBeFalsy();
-    expect(viewer.contacts).toEqual([]);
-    expect(JSON.stringify(viewer.result.structuredContent) + textOf(viewer.result)).not.toContain("Rosa");
-    // Not "none on file": the viewer's answer differs from an empty list's.
-    expect(textOf(viewer.result)).not.toBe(textOf(empty.result));
+    expect(viewer.contacts).toEqual([
+      { id, name: "Rosa Example", relationship: "Neighbor", emergencyRank: 1, hasPhone: true },
+    ]);
+    expect(withoutIds(viewer.result)).not.toMatch(/555|0142/);
   });
 
   it("refuses an unknown id at id, and a bad phone at phone", async () => {

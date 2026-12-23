@@ -1,5 +1,6 @@
 import type { MedicationType } from "@caretook/data/schema";
 import type { EntryMedication } from "./medicationEntries";
+import type { Computed } from "../sync/deviceRow";
 import type { DeviceRow, medications } from "../sync/schema";
 import type { EntryFilters, LocalQuery } from "../timeline/timeline.sync";
 
@@ -17,9 +18,14 @@ export type EntryMedicationRow = DeviceRow<
   "id" | "name" | "strength" | "type" | "deleted_at"
 >;
 
+/** One the timeline's window names: `held` is 0 for one that isn't on the device. */
+export type TimelineMedicationRow = EntryMedicationRow & Computed<{ held: number }>;
+
 /**
  * The medications the timeline's doses and changes name, deleted ones too (a
- * dose keeps its medication's name): one query over the same window as the
+ * dose keeps its medication's name), and a row for one that isn't on the
+ * device (`held` 0), so an id with no row is one this answer came too early
+ * for: one query over the same window as the
  * entries, never one per row. With a `cutoff` that's the timeline's history
  * (`historyWindow`, which ends at now); without one, `entryWindow`.
  */
@@ -34,10 +40,13 @@ export const timelineMedicationsQuery = (
     ? historyWindow(groupId, filters, limit, cutoff, before)
     : entryWindow(groupId, filters, limit);
   return {
-    sql: `SELECT m.id, m.name, m.strength, m.type, m.deleted_at FROM medication m
-          WHERE m.group_id = ?
-            AND m.id IN (SELECT json_extract(details, '$.medicationId') ${window.sql})`,
-    params: [groupId, ...window.params],
+    // Never `AS id`: the window's `ORDER BY … id` would then sort by it, and its limit pick other entries.
+    sql: `SELECT named.medication_id AS id, m.name, m.strength, m.type, m.deleted_at, m.id IS NOT NULL AS held
+          FROM (SELECT json_extract(details, '$.medicationId') AS medication_id ${window.sql}) named
+          LEFT JOIN medication m ON m.id = named.medication_id AND m.group_id = ?
+          WHERE named.medication_id IS NOT NULL
+          GROUP BY named.medication_id`,
+    params: [...window.params, groupId],
   };
 };
 
@@ -49,19 +58,18 @@ export const toEntryMedication = (row: EntryMedicationRow): EntryMedication => (
   deletedAt: row.deleted_at ? fromLocalTimestamp(row.deleted_at) : null,
 });
 
+const NO_TIMELINE_ROWS: TimelineMedicationRow[] = [];
 const NO_ROWS: EntryMedicationRow[] = [];
 
 /**
- * A lookup by id for `withMedication`: null for one not on the device,
- * undefined while the rows are another query's (`fresh` is false), so it may
- * still be read. Each medication is the same object while the rows are.
+ * `timelineMedicationsQuery`'s rows as a lookup by id for `withMedication`:
+ * null for one not on the device, undefined for one the rows don't have. The
+ * entries and their medications are two watches, so a new dose can show a
+ * frame before the answer that has its medication: that one may still be read.
  */
-const useLookup = (rows: EntryMedicationRow[], fresh: boolean) => {
-  const byId = useMemo(() => new Map(rows.map((row) => [row.id, toEntryMedication(row)])), [rows]);
-  return useCallback(
-    (medicationId: string) => byId.get(medicationId) ?? (fresh ? null : undefined),
-    [byId, fresh],
-  );
+export const timelineMedicationLookup = (rows: TimelineMedicationRow[]) => {
+  const byId = new Map(rows.map((row) => [row.id, row.held ? toEntryMedication(row) : null]));
+  return (medicationId: string) => byId.get(medicationId);
 };
 
 /**
@@ -74,12 +82,13 @@ export function useTimelineMedications(
   filters: EntryFilters,
   limit: number,
   cutoff?: string,
-  initial: EntryMedicationRow[] = NO_ROWS,
+  initial: TimelineMedicationRow[] = NO_TIMELINE_ROWS,
   before?: string | null,
 ) {
   const query = timelineMedicationsQuery(groupId, filters, limit, cutoff, before);
-  const { rows, fresh } = useLiveRows<EntryMedicationRow>(query.sql, query.params, initial);
-  const medicationOf = useLookup(rows, fresh);
+  const { rows } = useLiveRows<TimelineMedicationRow>(query.sql, query.params, initial);
+  // Each medication is the same object while the rows are.
+  const medicationOf = useMemo(() => timelineMedicationLookup(rows), [rows]);
   return { medicationOf, rows };
 }
 
@@ -93,11 +102,18 @@ export const groupEntryMedicationsQuery = (groupId: string): LocalQuery => ({
   params: [groupId],
 });
 
-/** `groupEntryMedicationsQuery`, live, as a lookup by id for `withMedication`. */
+/**
+ * `groupEntryMedicationsQuery`, live, as a lookup by id for `withMedication`:
+ * null for one not on the device, undefined until the query answers.
+ */
 export function useGroupEntryMedications(groupId: string) {
   const query = groupEntryMedicationsQuery(groupId);
   const { rows, fresh } = useLiveRows<EntryMedicationRow>(query.sql, query.params, NO_ROWS);
-  return useLookup(rows, fresh);
+  const byId = useMemo(() => new Map(rows.map((row) => [row.id, toEntryMedication(row)])), [rows]);
+  return useCallback(
+    (medicationId: string) => byId.get(medicationId) ?? (fresh ? null : undefined),
+    [byId, fresh],
+  );
 }
 
 export type DoseChoiceRow = DeviceRow<typeof medications, "id" | "name" | "strength" | "dose" | "type"> & {

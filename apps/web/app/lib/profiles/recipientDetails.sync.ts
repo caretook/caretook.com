@@ -5,6 +5,7 @@ import type { LocalQuery } from "../timeline/timeline.sync";
 import { useMemo } from "react";
 import { detailsMatch, toRecipientDetails } from "./recipientDetails";
 import { useLiveQuery } from "../sync/index";
+import { untilSynced } from "../sync/untilSynced";
 import { readRows } from "../timeline/timeline.sync";
 
 // The recipient's writers-only details (profiles) as the device has them:
@@ -15,7 +16,7 @@ import { readRows } from "../timeline/timeline.sync";
 
 /** The group's details row (none until someone saves them, and none on a viewer's device). */
 export const recipientDetailsQuery = (groupId: string): LocalQuery => ({
-  sql: `SELECT id, group_id, phones, email, insurance, outside_contacts, updated_at
+  sql: `SELECT id, group_id, phones, email, insurance, updated_at
     FROM care_recipient_details WHERE group_id = ? ORDER BY id LIMIT 1`,
   params: [groupId],
 });
@@ -32,8 +33,6 @@ export function useRecipientDetails(groupId: string, initial: RecipientDetailsRo
   return useMemo(() => toRecipientDetails(row), [row]);
 }
 
-const POLL_MS = 150;
-
 /**
  * After an online save, wait (up to `ms`) for it to sync back, so the page
  * shows it when the sheet closes. True once the device has every saved
@@ -44,12 +43,8 @@ export const waitForRecipientDetails = async (
   groupId: string,
   saved: SavedDetails,
   ms = 5_000,
-): Promise<boolean> => {
-  const end = Date.now() + ms;
-  for (;;) {
+): Promise<boolean> =>
+  untilSynced(async () => {
     const [row] = await loadRecipientDetailsRows(db, groupId);
-    if (row && detailsMatch(toRecipientDetails(row), saved)) return true;
-    if (Date.now() >= end) return false;
-    await new Promise((resolve) => setTimeout(resolve, POLL_MS));
-  }
-};
+    return !!row && detailsMatch(toRecipientDetails(row), saved);
+  }, ms);

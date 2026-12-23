@@ -1,18 +1,26 @@
 import { expect, test } from "vitest";
-import { userEvent } from "vitest/browser";
+import { page, userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../../../test/device";
 import { found } from "../../../../../test/found";
 import { fx } from "../../../../../test/fixtures";
 import { applyLanguage } from "~/lib/i18n/language";
-import { practiceHasProvidersRefusal } from "~/lib/providers/providers.sync";
-import { FORM, formButton, PROVIDER_ROUTES, PROVIDERS_URL, providerUrl, SEARCH } from "./providerWorld";
+import { placeHasPeopleRefusal } from "~/lib/providers/providers.sync";
+import {
+  field,
+  FORM,
+  formButton,
+  PROVIDER_ROUTES,
+  PROVIDERS_URL,
+  providerUrl,
+  SEARCH,
+} from "./providerWorld";
 
 // The provider screens in Spanish: the empty states and hints (the directory's
 // follow a live switch), the search box's placeholder, and a delete
 // the device refuses, said in the sheet in Spanish.
 
 const CLINIC = fx.provider({ type: "practice", name: "Lakeview Clinic", specialty: null });
-const LINKED = fx.provider({ name: "Dr. Ivo Lang", practiceId: CLINIC.id });
+const LINKED = fx.provider({ name: "Dr. Ivo Lang", placeIds: [CLINIC.id] });
 const MAIN = () => document.querySelector("main")?.textContent;
 
 const open = async (url: string, width?: number) => {
@@ -52,8 +60,8 @@ test("the search box's placeholder fits on a phone; one too long ends in an elli
   expect(getComputedStyle(box).textOverflow).toBe("clip");
 });
 
-test("the directory's empty states, by type, and after a switch to English", async () => {
-  await open(`${PROVIDERS_URL}?type=pharmacy&q=zzz`);
+test("the directory's empty states, by kind, and after a switch to English", async () => {
+  await open(`${PROVIDERS_URL}?tab=places&type=pharmacy&q=zzz`);
   await expect.poll(MAIN).toContain("Ninguna farmacia coincide con “zzz”.");
   await applyLanguage("en");
   await expect.poll(MAIN).toContain("No pharmacies match “zzz”.");
@@ -67,23 +75,25 @@ test("a provider's page: its hints, and nothing linked yet", async () => {
   expect(MAIN()).toContain("Profesional clínico");
 });
 
-test("the form's types are two columns on a phone, with no word cut off", async () => {
-  await open(`${PROVIDERS_URL}/new`, 390);
-  const form = await found(() => FORM());
-  const boxes = [...form.querySelectorAll<HTMLElement>('label:has(input[name="type"])')];
-  expect(boxes).toHaveLength(5);
-  expect(new Set(boxes.map((b) => Math.round(b.getBoundingClientRect().left))).size).toBe(2);
-  for (const box of boxes) expect(box.scrollWidth).toBeLessThanOrEqual(box.clientWidth);
+test("the add form: each side's kinds, in Spanish, the one not set first", async () => {
+  await open(`${PROVIDERS_URL}/new?type=place`, 390);
+  await found(() => FORM());
+  await userEvent.click(page.getByRole("button", { name: "Más detalles" }));
+  const kinds = () => [...(field<HTMLSelectElement>("type")?.options ?? [])].map((o) => o.text);
+  await expect.poll(kinds).toEqual(["Sin definir", "Consultorio", "Farmacia", "Laboratorio"]);
+  await userEvent.click(page.getByRole("radio", { name: "Persona", exact: true }));
+  await expect.poll(kinds).toContain("Auxiliar");
+  expect(kinds()).not.toContain("Farmacia");
 });
 
 test("a practice still in use: Delete is refused in the sheet, in Spanish", async () => {
   await open(`${PROVIDERS_URL}/${CLINIC.id}/edit`);
   await found(() => FORM());
   // Delete sits under the sheet's Tags, outside the form (B-3095).
-  (await found(() => formButton("Eliminar profesional"))).click();
+  (await found(() => formButton("Eliminar contacto"))).click();
   const refusal = () =>
     document.querySelector("[role=dialog] [data-provider-delete-refusal]")?.textContent ?? "";
-  await expect.poll(refusal).toMatch(/consultorio/);
-  expect(refusal()).not.toContain(practiceHasProvidersRefusal(1)?.error);
+  await expect.poll(refusal).toMatch(/lugar/);
+  expect(refusal()).not.toContain(placeHasPeopleRefusal(1)?.error);
   expect(document.querySelector("dialog[open]")).toBeNull();
 });

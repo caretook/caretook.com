@@ -5,7 +5,7 @@ import type { LocalTodo, TodoRow } from "~/lib/todos/todos.sync";
 import type { MemberRow } from "~/lib/timeline/timeline.sync";
 
 import { describedPage } from "~/lib/booklet/booklet";
-import { assigneeOf, clockText, todoState } from "@caretook/data/domain";
+import { assigneeLabel, clockText, todoState } from "@caretook/data/domain";
 import { formatDate } from "@caretook/data/schema";
 import { booklet, bookletLogs } from "@caretook/data/i18n";
 import { useId, useMemo } from "react";
@@ -47,7 +47,7 @@ const dueCell = (todo: LocalTodo, now: Date, timeZone: string, words: Words) => 
 /**
  * The sheet's rows: open, live todos as trees (`todoTrees`, the lists' one
  * order), flattened with each subtask's depth. `nameOf` names a member
- * assignee; a typed-in name prints as typed, nobody as blank.
+ * assignee; a saved person and a typed-in name print by name, nobody as blank.
  */
 export const todoSheet = (
   todos: readonly LocalTodo[],
@@ -60,12 +60,12 @@ export const todoSheet = (
   const rows: TodoSheetRow[] = [];
   const walk = (node: TodoTreeNode<LocalTodo>, depth: number) => {
     const { todo } = node;
-    const who = assigneeOf(todo);
+    const who = assigneeLabel(todo, nameOf, words);
     rows.push({
       id: todo.id,
       title: todo.title,
       due: dueCell(todo, now, timeZone, words),
-      assignee: who.type === "member" ? nameOf(who.userId) : who.type === "name" ? who.name : "",
+      assignee: who.type === "none" ? "" : who.label,
       depth,
     });
     for (const child of node.children) walk(child, depth + 1);

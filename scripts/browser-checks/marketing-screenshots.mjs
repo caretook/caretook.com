@@ -87,7 +87,7 @@ const PAGES = {
   medications: ["medications/schedule", "main li"],
   todos: ["todos", "main li"],
   calendars: ["settings/calendar", 'main [data-section="reminders"]'],
-  providers: ["providers", "main li"],
+  providers: ["contacts", "main li"],
   "care-periods": ["periods", "main li"],
   search: [`search?q=${SEARCH}`, "main [data-result]"],
   // Scrolled to the search and filter chips (the optional third item), so at
@@ -941,13 +941,15 @@ try {
     if (wanted("live-note")) {
       await c.goto(`/app/groups/${GROUP}/entries/new?kind=event`);
       await c.locator(EDITOR).waitFor({ timeout: 30_000 });
-      // An event's header also has its Place field.
+      // An event's page also has its Going to section, with the place field.
       const title = c.locator("main header").getByRole("textbox", { name: LANGUAGES[lang].title });
       await title.fill("Family lunch at the lake house");
       await title.blur();
       await c.waitForURL(/\/entries\/[0-9a-f-]{36}$/, { timeout: 10_000 });
       eventId = new URL(c.url()).pathname.split("/").at(-1);
       const place = c.locator("main [data-place]").getByRole("combobox", { name: LANGUAGES[lang].place });
+      // With no place yet, the field is in the closed Going to section.
+      await c.locator('main [data-region="place"] [data-section-toggle][aria-expanded="false"]').click();
       await place.fill("The lake house");
       await place.blur();
       await typeLines(c, [

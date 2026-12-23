@@ -1,17 +1,17 @@
 # Care groups
 
-A recipient's caretakers' space: never "care circle".
+A recipient's caretakers' space.
 
 - **Tables** (`packages/data/src/db/schema/care-groups/`):
   - `care_group` (`name`); `care_group_member` (`group_id`, `user_id`, `role`, unique per pair; `invited_by` to `user`, set null).
   - `care_recipient`: a profile, not an account; 1:1 via unique `group_id`. **`time_zone`** (IANA, required, no default) is where the recipient lives: schedules use it. Set from the device's zone, else UTC (`FALLBACK_TIME_ZONE`); unknown: `invalidTimeZone`.
-  - `care_group_invite` (`kind` `email|link`, role, SHA-256 `token_hash`, status, expiry, uses, the inviter's attestation; nullable `language`, default the inviter's: the email's fallback, a new account's start). A link seals its token in `token_ciphertext` (AES-256-GCM, `utils/linkToken.ts`, `INVITE_LINK_KEY`; an email one's isn't stored); without it, production and staging refuse `createLink` (`linkKeyMissing`) and the seed; dev and tests: a fixed one. Unsubscribe tokens use it too.
+  - `care_group_invite` (`kind` `email|link`, role, SHA-256 `token_hash`, status, expiry, uses, the inviter's attestation; nullable `language`, default the inviter's: the email's fallback, a new account's start; nullable `contact_id`: the saved person it's for). A link seals its token in `token_ciphertext` (AES-256-GCM, `utils/linkToken.ts`, `INVITE_LINK_KEY`; an email one's isn't stored); without it, production and staging refuse `createLink` (`linkKeyMissing`) and the seed.
   - `care_group_consent`: the joiner's consent, plus the invite's attestation (`consent_attested_by`/`_at`/`_version`; a link's at `requestWithLink`).
   - `care_group_join_request` (`group_id`, `user_id`, `invite_id`, `role` caretaker or viewer (DB check), status `pending|approved|declined|withdrawn`, `decided_by`; one pending per group and user).
   - `access_code` (`code` `XXXX-XXXX-XXXX`, no 0/O/1/I/L, **stored plain** to reprint; `label`, `expires_at`, `max_uses` (null: unlimited), `use_count`, `revoked_at`) and `access_code_redemption` (`group_id` nulled on group delete). Admins and `system` only.
   - **Not synced:** invites and consent rows (addresses; oRPC); of a member, only `invited_by` and `created_at`.
   - Deleting a group cascades to all in it; a user, to their memberships and connector grants. **Evidence stays** (bare ids, no FKs): consent, legal acceptance, the audit log.
-- **Two role systems:** global (`admin`, `support`, `member`): account and staff access ([admin](admin.md)). Group: `owner`, `admin`, `caretaker`, `viewer` and the easy roles, `easy_helper` (logs care, edits own entries) and `easy_viewer` (reads; ticks own todos); each in a picker group (`regular`, `easier`). Access: one row of `GROUP_ROLE_CAPABILITIES` (client-safe `constants/roles.ts`); a new role fills a row and the sync config's non-writers. Use its checks (`isOwnerRole`, …): `caretook/no-role-names` refuses role strings compared elsewhere.
+- **Two role systems:** global (`admin`, `support`, `member`): account and staff access ([admin](admin.md)). Group: `owner`, `admin`, `caretaker`, `viewer` and the easy roles, `easy_helper` (logs care, edits own entries) and `easy_viewer` (reads; ticks own todos). Access: one row of `GROUP_ROLE_CAPABILITIES` (`constants/roles.ts`); a new role fills a row and the sync config's non-writers. Use its checks (`isOwnerRole`, …): `caretook/no-role-names` refuses role strings compared elsewhere.
 - **Permissions** (`PERMISSIONS[table][action][role]`; **`groupOwn`**: held only on rows the actor created, in SQL, see [data-layer](data-layer.md)):
   - `care_group`: read any member; create any user (the owner); update owner, admin; delete owner.
   - `care_group_member`: read any member; create, update (role only) owner, admin; delete owner, admin, yourself.
@@ -26,7 +26,7 @@ A recipient's caretakers' space: never "care circle".
   - `member_calendar_setting`, `reminder_override`: the member's own rows; the feed hash is `system`. `google_*`, `calendar_sync_job`: `system` ([calendars](calendars.md)).
   - `note_document`: read any member; create loggers (snapshot, text: `system`); update, delete `system`. `note_update`: same, no snapshot.
   - `timeline_entry_provider`, `timeline_entry_todo`, `group_role`: read any member; create, delete writers (`group_role`: create; owner, admin update)
-  - `care_recipient_details`: read, create, update writers (outside contacts: owner, admin); delete `system`.
+  - `care_recipient_details`: read, create, update writers; delete `system`.
   - `user_contact`: yourself only. `member_contact_share`: read any member; `system` writes; `member_contact_notice`: `system`.
 - `system` has `all`; only it changes an id pointing at the group.
 - **Required two-factor** (`managerProcedure`, [api](api.md)): past the date, invites, join answers, roles, removing others, group settings, deleting, starting a group wait. Care records, leaving, accepting and account actions never do.
@@ -39,8 +39,9 @@ A recipient's caretakers' space: never "care circle".
   - **Deleting an account:** only `accountDeletionService.deleteAccount` (one `system` transaction, then Google). `lastOwner`: hand over or delete each shared group (app-only members count) first; solo ones go; shared ones keep the group's records ([data-requests](../../ops/data-requests.md)). Its invites, mail, its exact address's waitlist entry, messages go; cleared suppressions are blanked. `user.deleted` audited. Self-service `remove` refuses staff.
   - **Export:** `exportService.forAccount`, `forGroup`, as the member; new group tables join `EXPORT_SPEC`.
   - `careGroupInviteService` (texts in `inviteRules.ts`):
-    - `createEmail` needs the inviter's attestation, only owners invite owners; refuses members and a second waiting invite, replaces an expired one (7 days). `resend` rotates token, expiry. No call returns a token.
+    - `createEmail` needs the inviter's attestation, only owners invite owners; refuses members and a second waiting invite, replaces an expired one (7 days). `resend` rotates token, expiry.
     - `preview(token)` (public; closed: no name; expired keeps `kind`: a link names no lifetime), `ticketFor(token)` (sign-up), `accept` (verified email matches; one `system` transaction: membership, consent, verified), `decline`, `undoDecline` (refused if expired, its maker can't invite, or a newer exists). `forUser`: the session's; `forNobody` (`signUp`s too): none.
+    - **For a saved person** (`contactId`; `forContact`): one use for a link, replaces the one waiting; accepting or approval links them (`linkJoined`), unless deleted or linked since. `waitingForContact`: "Invited" on their page.
     - Accept, link ask, approve, preview, ticket recheck the maker (`inviteMaker.ts`; owner invites need a current owner, others a manager; staff, system exempt); failing reads as revoked.
     - **Links:** `createLink` (managers; caretaker or viewer; 1-90 days, default 7; `max_uses` optional), `copyLink` (active; email: `notLink`). `accept` with a link is `requestWithLink`: a member passes; others get one pending request (again: the same; declined or withdrawn within 7 days: `requested`, nothing made): `{ status: "joined" | "requested" }`. Declining a link: `wrongKind`. Link sign-up takes a use (`linkSignUpUses.ts`); its join request none.
   - `joinRequestService`: `requestWithLink`, `approve` (makes a member, `invitedBy` the link's maker), `decline`, `withdraw`; as `system`. Emails (`JoinMailer`): no health data.
@@ -50,4 +51,4 @@ A recipient's caretakers' space: never "care circle".
 - **Easy mode:** `care_group.easy_tiles` jsonb (`easyTilesZSchema`, `app-shell/easyMode.ts`: `{ mode: learned | fixed | custom, tiles? }`, custom exactly 4; null: learned), synced, set online by `careGroup.update`. Easy roles: no connectors.
 - **Assistants settings** (owners, `careGroup.update`): `connectors_enabled` (synced, not uploaded), `connectors_read_only` ([connectors](connectors.md)).
 - **Member looks:** default colors from pure `memberLooks.ts`, unstored: chosen reserved, then join order. Live: `useGroupLooks`.
-- **UI:** role picker (`settings/members/RoleOptions.tsx`): regular, then "Easier to use" optgroups. `RoleHelp` ? by Role and Members. **Member rows** (`MemberItem.tsx`): text and one `Menu` (Edit; Remove or Leave), none offline. `EditMemberDetails`: one Save, two calls (details, then role); managers see last sign-in (`memberStatuses`). `EasyTilesCard`: `parseEasyTilesChoice`. **Symptoms** tab: writers archive, owners delete.
+- **UI:** role picker (`settings/members/RoleOptions.tsx`): regular, then "Easier to use" optgroups. **Member rows** (`MemberItem.tsx`): text and one `Menu` (Edit; Remove or Leave), none offline. `EditMemberDetails`: one Save, two calls (details, then role); managers see last sign-in (`memberStatuses`). `EasyTilesCard`: `parseEasyTilesChoice`.

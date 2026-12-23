@@ -1,15 +1,20 @@
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
+  canBeAt,
   canTreatConditions,
   entryProviderId,
   entryProviderLinkZSchema,
+  isPersonType,
   isPracticeType,
   isWebsite,
   parseProviderPhones,
+  PLACE_TYPES,
+  PROVIDER_TYPES,
   PROVIDER_LIMITS,
   providerContentZSchema,
-  providerCreateZSchema,
+  providerPlaceId,
+  providerPlaceLinkZSchema,
   providerUpdateZSchema,
   sharesContactDetails,
 } from "..";
@@ -70,6 +75,17 @@ describe("entryProviderId", () => {
   });
 });
 
+describe("providerPlaceId", () => {
+  it("is the pair's, whatever the case, and the link's schema holds a device to it", () => {
+    const base = { groupId: randomUUID(), providerId: randomUUID(), placeId: randomUUID() };
+    const id = providerPlaceId(base.providerId, base.placeId);
+    expect(providerPlaceId(base.providerId.toUpperCase(), base.placeId)).toBe(id);
+    expect(providerPlaceId(base.placeId, base.providerId)).not.toBe(id);
+    expect(providerPlaceLinkZSchema.safeParse({ ...base, id }).success).toBe(true);
+    expect(issuesOf(providerPlaceLinkZSchema.safeParse({ ...base, id: randomUUID() }))).toEqual(["id"]);
+  });
+});
+
 describe("providerContentZSchema", () => {
   const clinician = { type: "clinician", name: "Dr. Example" } as const;
 
@@ -79,11 +95,11 @@ describe("providerContentZSchema", () => {
       type: "clinician",
       name: "Dr. Example",
       specialty: null,
-      practiceId: null,
       phones: [],
       email: null,
       address: null,
       website: null,
+      hours: null,
       status: "current",
       isPrimary: false,
     });
@@ -144,46 +160,74 @@ describe("providerContentZSchema", () => {
     ).toEqual(["website"]);
   });
 
-  it("lets clinicians and other contacts have a practice, but not practices or pharmacies", () => {
-    const practiceId = randomUUID();
-    expect(providerContentZSchema.safeParse({ ...clinician, practiceId }).success).toBe(true);
-    expect(providerContentZSchema.safeParse({ type: "other", name: "Aide", practiceId }).success).toBe(true);
-    for (const type of ["practice", "pharmacy"]) {
-      expect(issuesOf(providerContentZSchema.safeParse({ type, name: "Clinic", practiceId }))).toEqual([
-        "practiceId",
-      ]);
-    }
-  });
-
-  it("takes a lab as a business that may name its practice, but isn't one and treats no condition", () => {
+  it("takes a lab as a business, but not as a practice", () => {
     const lab = {
       type: "lab",
       name: "Riverside Lab",
       phones: [{ label: "Office", number: "(555) 010-0142" }],
       address: "12 Example Ave",
-      practiceId: randomUUID(),
     } as const;
     expect(providerContentZSchema.parse(lab)).toMatchObject(lab);
     expect(isPracticeType("lab")).toBe(false);
-    expect(sharesContactDetails("lab")).toBe(true);
-    expect(canTreatConditions("lab")).toBe(false);
-    expect(canTreatConditions("pharmacy")).toBe(true);
+  });
+});
+
+describe("the kinds of provider", () => {
+  it("are each a person or a place", () => {
+    expect(PROVIDER_TYPES.filter(isPersonType)).toEqual([
+      "clinician",
+      "other",
+      "aide",
+      "relative",
+      "friend",
+      "neighbor",
+      "person",
+    ]);
+    expect(PROVIDER_TYPES.filter((type) => !isPersonType(type))).toEqual([...PLACE_TYPES]);
+    // A newer app's type is never offered for a job.
+    expect(isPersonType("dentist")).toBe(false);
+  });
+
+  it("go together as someone and where they work", () => {
+    const at = (type: string) => PROVIDER_TYPES.filter((place) => canBeAt(type, place));
+    for (const type of PROVIDER_TYPES.filter(isPersonType)) expect(at(type)).toEqual([...PLACE_TYPES]);
+    // Never a lab at a lab, so no chain is longer than two.
+    expect(at("lab")).toEqual(["practice", "pharmacy", "place"]);
+    expect([...at("practice"), ...at("pharmacy"), ...at("place"), ...at("dentist")]).toEqual([]);
+  });
+
+  it("share contact details and treat conditions only when listed", () => {
+    const shares = (memberId: string | null, emergencyRank: number | null) =>
+      PROVIDER_TYPES.filter((type) => sharesContactDetails({ type, memberId, emergencyRank }));
+    expect(shares(null, null)).toEqual(["clinician", "practice", "pharmacy", "lab"]);
+    // A member's or an emergency contact's never, whatever they do.
+    expect(shares("u-dee", null)).toEqual([]);
+    expect(shares(null, 1)).toEqual([]);
+    expect(PROVIDER_TYPES.filter(canTreatConditions)).toEqual([
+      "clinician",
+      "practice",
+      "pharmacy",
+      "other",
+      "aide",
+    ]);
+  });
+});
+
+describe("a place's hours", () => {
+  const clinician = { type: "clinician", name: "Dr. Example" } as const;
+
+  it("are one line, and only a place's", () => {
+    const place = { type: "place", name: "Riverside Senior Center" } as const;
+    expect(providerContentZSchema.parse({ ...place, hours: " Mon to Fri\n8 to 5 " }).hours).toBe(
+      "Mon to Fri 8 to 5",
+    );
+    expect(providerContentZSchema.parse(place).hours).toBeNull();
+    expect(issuesOf(providerContentZSchema.safeParse({ ...clinician, hours: "8 to 5" }))).toEqual(["hours"]);
+    expect(providerContentZSchema.parse({ ...clinician, hours: "" }).hours).toBeNull();
   });
 });
 
 describe("providerCreateZSchema and providerUpdateZSchema", () => {
-  it("refuse a provider that's its own practice", () => {
-    const id = randomUUID();
-    const res = providerCreateZSchema.safeParse({
-      id,
-      groupId: randomUUID(),
-      type: "clinician",
-      name: "Dr. Example",
-      practiceId: id,
-    });
-    expect(issuesOf(res)).toEqual(["practiceId"]);
-  });
-
   it("only take content fields on update", () => {
     expect(providerUpdateZSchema.safeParse({ name: "New name", isPrimary: true }).success).toBe(true);
     expect(providerUpdateZSchema.safeParse({ groupId: randomUUID() }).success).toBe(false);

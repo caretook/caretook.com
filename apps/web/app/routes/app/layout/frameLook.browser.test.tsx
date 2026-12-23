@@ -21,7 +21,7 @@ import * as booklet from "../groups/booklet/route";
 describe("frame spanish", () => {
   // The app frame in Spanish: what it names its controls, and that its longer words fit the header.
 
-  const NAMES = ["Cronología", "Planificador", "Medicamentos", "Profesionales"];
+  const NAMES = ["Cronología", "Planificador", "Medicamentos", "Contactos"];
   const open = (width: number) =>
     renderWithDevice({ route: PROBE, url: `/app/groups/${TEST_GROUP.id}/timeline`, frame: true, width });
   const account = () => page.getByRole("button", { name: `Menú de la cuenta de ${TEST_USER.name}` });

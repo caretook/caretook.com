@@ -16,7 +16,7 @@ const p = (id: string, name: string, extra: Partial<MentionProvider> = {}): Ment
   type: "clinician",
   name,
   specialty: null,
-  practiceId: null,
+  placeIds: [],
   status: "current",
   isPrimary: false,
   deletedAt: null,
@@ -24,7 +24,7 @@ const p = (id: string, name: string, extra: Partial<MentionProvider> = {}): Ment
 });
 
 const clinic = p("c", "Westside Family Medicine", { type: "practice" });
-const alvarez = p("a", "Dr. Elena Alvarez", { specialty: "Primary care", practiceId: "c", isPrimary: true });
+const alvarez = p("a", "Dr. Elena Alvarez", { specialty: "Primary care", placeIds: ["c"], isPrimary: true });
 const patel = p("b", "Dr. Samuel Patel", { specialty: "Cardiology" });
 const pharmacy = p("d", "Cornerstone Pharmacy", { type: "pharmacy" });
 const past = p("e", "Dr. Old Doc", { status: "past" });
@@ -69,7 +69,7 @@ describe("mentionOptions", () => {
 });
 
 describe("the add row", () => {
-  const add = (name: string) => ({ kind: "add", name, label: `Add "${name}" as a provider` });
+  const add = (name: string) => ({ kind: "add", name, label: `Add "${name}" as a contact` });
 
   it("ends the list for writers when no provider has exactly the typed name", () => {
     const rows = mentionChoices(all, "Dr. Chen", { canAdd: true });
@@ -137,6 +137,7 @@ describe("the other groups' sections", () => {
     email: null,
     address: null,
     website: null,
+    hours: null,
   });
   const lou: OtherGroupProviders = {
     id: "lou",

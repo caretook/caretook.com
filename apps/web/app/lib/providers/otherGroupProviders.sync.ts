@@ -5,6 +5,7 @@ import type { ProviderRow } from "./providers.sync";
 
 import { useMemo } from "react";
 import { useLiveQuery } from "~/lib/sync";
+import { providerColumns } from "./providerPlaces.sync";
 import { toProvider } from "./providers.sync";
 
 // The user's other groups' providers on this device, for the pickers'
@@ -18,12 +19,12 @@ type OtherGroupRow = ProviderRow & {
 };
 
 /**
- * Every provider (deleted ones too: a clinician's deleted practice isn't
+ * Every provider (deleted ones too: a person's deleted place isn't
  * copied) in the groups `userId` belongs to other than `groupId`, with each
  * group's name, by group then display order.
  */
 export const otherGroupProvidersQuery = (userId: string, groupId: string): LocalQuery => ({
-  sql: `SELECT p.*, g.name AS group_name, r.name AS recipient_name,
+  sql: `SELECT ${providerColumns("p")}, g.name AS group_name, r.name AS recipient_name,
                r.preferred_name AS recipient_preferred_name
         FROM provider p
         JOIN care_group g ON g.id = p.group_id

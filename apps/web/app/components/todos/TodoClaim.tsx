@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { LocalTodo } from "~/lib/todos/todos.sync";
 
-import { assigneeOf, isOwnTodoClaim, isTodoWriter } from "@caretook/data/domain";
+import { isOwnTodoClaim, isTodoWriter, isUnassigned } from "@caretook/data/domain";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { ClaimControl } from "~/components/members/claim";
 import { FillNeed } from "~/components/members/people/FillNeed";
@@ -18,15 +18,15 @@ const TodoFillPicker = lazy(() => import("./TodoFillPicker").then((m) => ({ defa
  * (`ClaimControl`), for any role: "I'll take it" while it's open and nobody's,
  * the member's chip with an × while it's a claim of their own, else
  * `children`, the caller's own display of the assignee (a row's avatar, `TodoAssignee`; a writer's
- * assignment, another member, a typed name, a done todo). Whether the × shows
+ * assignment, another member, a saved person, a typed name, a done todo). Whether the × shows
  * comes from the rows, not from how a write went: a claim of a todo a writer
  * has assigned to them meanwhile is fine, and leaves no claim.
  *
  * With `fill` (the todo's page, and the todos listed on an entry's or a
  * todo's page), a todo writer (`isTodoWriter`; never an easy role) also has
  * "Fill it" beside "I'll take it" (`FillNeed`, as an event's roles have),
- * whose picker assigns the todo to a member or a typed name, with Undo.
- * Escape puts focus back on "Fill it".
+ * whose picker (`AssignBox`) assigns the todo to a member or a saved person, with Undo.
+ * The picker takes a line of its own. Escape puts focus back on "Fill it".
  *
  * Imported from here, not `components/todos`, which the shell loads.
  */
@@ -38,7 +38,10 @@ export function TodoClaim({
   className = "",
   children,
 }: {
-  todo: Pick<LocalTodo, "id" | "title" | "assigneeId" | "assigneeName" | "claimed" | "doneAt">;
+  todo: Pick<
+    LocalTodo,
+    "id" | "title" | "assigneeId" | "assigneeName" | "contactId" | "contact" | "claimed" | "doneAt"
+  >;
   /** Members' names as the screen says them ("you" for the one looking). */
   nameOf: (userId: string) => string;
   /** A list row's size. */
@@ -53,7 +56,7 @@ export function TodoClaim({
   const group = useGroup();
   const { userId } = group;
   const { region, claim, release, fill: assign, acted, error } = useTodoClaim(todo, userId);
-  const open = !todo.doneAt && assigneeOf(todo).type === "none";
+  const open = !todo.doneAt && isUnassigned(todo);
   const mine = !todo.doneAt && isOwnTodoClaim(todo, userId);
   const fills = fill && open && isTodoWriter(group.role) && !group.easyRole;
   const [picking, setPicking] = useState(false);

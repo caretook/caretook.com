@@ -6,7 +6,7 @@ export const setup = defineNamespace("setup", {
   // Each step: its progress label, its page's heading and the line under it.
   steps: {
     providers: {
-      label: "Providers",
+      label: "Contacts",
       title: "Who helps with {{name}}'s care?",
       description: "Doctors, clinics, pharmacies and anyone else. Medications and visits can link to them.",
     },
@@ -33,8 +33,8 @@ export const setup = defineNamespace("setup", {
     nextStep: "Next: {{step}}",
   },
   // The steps' forms and what has been added.
-  add: { provider: "Add a provider", medication: "Add a medication", period: "Add a care period" },
-  added: { title: "Added", providers: "Added providers", medications: "Added medications" },
+  add: { provider: "Add a contact", medication: "Add a medication", period: "Add a care period" },
+  added: { title: "Added", providers: "Added contacts", medications: "Added medications" },
   welcome: {
     title: "Welcome to {{name}}'s care group",
     invite: "Invite someone",
@@ -91,11 +91,11 @@ export const setup = defineNamespace("setup", {
       noteExample: "e.g. Diet-controlled",
       diagnosedBy: "Diagnosed by",
       managedBy: "Managed by",
-      managersChips: "Providers who manage it",
-      addManager: "Add a provider who manages it",
-      searchProviders: "Search the group's providers",
-      noProviders: "No providers match",
-      noOtherProviders: "No other providers match",
+      managersChips: "Contacts who manage it",
+      addManager: "Add a contact who manages it",
+      searchProviders: "Search the group's contacts",
+      noProviders: "No contacts match",
+      noOtherProviders: "No other contacts match",
       status: "Status",
       active: "Active",
       resolved: "Past (resolved)",

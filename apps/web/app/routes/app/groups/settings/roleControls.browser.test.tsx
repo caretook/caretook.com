@@ -70,7 +70,7 @@ describe("settings spanish", () => {
 });
 
 describe("role settings", () => {
-  // The Roles page in group settings: Going, Driver and Phone support, then the
+  // The Roles page in group settings: Driver and Phone support, then the
   // group's own roles A to Z, each with "Built in" or who added it, "Archived"
   // when it is, and how many live events and notes use it, live as entries
   // sync in. Which rows and counts the query gives is
@@ -143,7 +143,6 @@ describe("role settings", () => {
       await found(LIST);
       const builtIn = t("roles.builtIn");
       expect(listed()).toEqual([
-        [roleText("going", undefined), line(builtIn, used(1))],
         [roleText("driver", undefined), line(builtIn, t("roles.archived"), used(1))],
         [roleText("phoneSupport", undefined), line(builtIn, used(0))],
         ["Cook", line(t("roles.addedByMember"), t("roles.archived"), used(0))],
@@ -154,14 +153,14 @@ describe("role settings", () => {
       await device.sync([entryMember(call.id, "phoneSupport", { name: "Rosa Lind" })]);
       await device.settle();
       await expect
-        .poll(() => listed()[2])
+        .poll(() => listed()[1])
         .toEqual([roleText("phoneSupport", undefined), line(builtIn, used(1))]);
     });
 
     test("a reader sees the roles with no controls", async () => {
       await open("viewer");
       await found(LIST);
-      expect(listed()).toHaveLength(5);
+      expect(listed()).toHaveLength(4);
       expect(LIST()?.querySelectorAll("button, a, input, select")).toHaveLength(0);
     });
   });
@@ -225,12 +224,15 @@ describe("role settings controls", () => {
       await device.settle();
       const show = button(t("roles.unarchive", { name: DRIVER }));
       await expect.element(show).toBeVisible();
+      await expect.element(toast).toBeVisible();
       // Focus stays on the button it became.
       expect(document.activeElement).toBe(show.element());
       await userEvent.click(show);
       await expect.poll(() => hiddenIn(device, DRIVER_ROW)).toBe(0);
       await device.settle();
       await expect.poll(() => factsOf(DRIVER_ROW)).not.toContain(t("roles.archived"));
+      // Back already, so its Undo goes.
+      await expect.element(toast).not.toBeInTheDocument();
 
       await found(() => ROW(interpreter.id));
       await userEvent.click(button(t("roles.rename", { name: "Interpreter" })));

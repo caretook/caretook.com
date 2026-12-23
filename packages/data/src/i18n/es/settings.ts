@@ -88,10 +88,13 @@ export default {
     contact: {
       offline: "Se necesita conexión para ver y editar tus datos de contacto.",
       check: "Revisa los campos marcados.",
-      help: "Al guardar esta página, todas las personas de cada grupo de cuidado en el que estés, ahora o más adelante, verán estos datos. Un grupo puede tener sus propios datos para ti, puestos por ti o por sus propietarios y administradores, y entonces ve esos.",
-      notShown:
-        "Los grupos con los que nunca compartiste estos datos aún no los ven. Pulsa Guardar para mostrarlos a todos tus grupos.",
-      sharing: "Poner datos distintos para {{group}}",
+      help: "Tus grupos ven estos datos solo donde los marques abajo. Un grupo también puede tener sus propios datos para ti, y entonces ve esos.",
+      groups: {
+        title: "Lo que ve cada grupo",
+        help: "Todas las personas de un grupo ven lo que marques para él. Un grupo al que te unas más adelante no ve nada hasta que lo marques.",
+        none: "No hay en tu cuenta",
+        offline: "Se necesita conexión para cambiar lo que ve un grupo.",
+      },
       email: "Correo de contacto",
       emailHelp: "El correo con el que inicias sesión ({{email}}) es privado, a menos que lo escribas aquí.",
       address: "Dirección",

@@ -150,7 +150,7 @@ describe("timeline people", () => {
   };
 
   describe("the people line", () => {
-    test("on an event, in both looks, by role and live; none for a default or a Gave naming who logged it; Given by and Measured by; a refused dose only says who helped; Former member; a group's own role; in Full a medication change says what changed", async () => {
+    test("on an event, in both looks, by role (with none, the name alone) and live; none for a default or a Gave naming who logged it; Given by and Measured by; a refused dose only says who helped; Former member; a group's own role; in Full a medication change says what changed", async () => {
       const INTERPRETER = groupRole("Interpreter");
       // Built-ins alone are typed on a fixture's row.
       const custom = customRole(INTERPRETER.row.id) as string as EntryMemberRole;
@@ -174,16 +174,15 @@ describe("timeline people", () => {
         [TABS, FORMER, ROLE, OWN],
         7,
       );
-      const both = `${part("going", "Mark Vale")} · ${part("driver", "Sam Okafor")}`;
+      const both = `Mark Vale · ${part("driver", "Sam Okafor")}`;
       await shows("Eye exam", both);
       // A default dose gives no line; a Gave naming who logged it neither.
       expect(lineOf("Metformin")).toBeNull();
       expect(lineOf("Hydrocortisone")).toBeNull();
       await shows("Lisinopril", fill(line.gave, { names: "Mark Vale" }));
       await shows("66", fill(line.measured, { names: person.someone }));
-      await shows("Dentist", part("going", person.former));
-      const named = (name: string) =>
-        `${part("going", "Mark Vale")} · ${fill(line.role, { role: name, names: "Judy Lark" })}`;
+      await shows("Dentist", person.former);
+      const named = (name: string) => `Mark Vale · ${fill(line.role, { role: name, names: "Judy Lark" })}`;
       await shows("Hearing test", named(roles.unknown));
       await setView("Full");
       await shows("Eye exam", both);
@@ -223,12 +222,12 @@ describe("timeline people", () => {
     test("a viewer and easy mode see it too", async () => {
       const going = entryMember(VISIT.id, "going", { name: "Mark Vale" });
       const viewer = await open([going], { role: "viewer" });
-      await shows("Eye exam", part("going", "Mark Vale"));
+      await shows("Eye exam", "Mark Vale");
       await viewer.screen.unmount();
       chooseEasyMode();
       await openTimeline({ fixtures: [...BASE, going] });
       await waitUntil(() => !!document.querySelector("[data-easy-list]"), "the easy view");
-      await shows("Eye exam", part("going", "Mark Vale"));
+      await shows("Eye exam", "Mark Vale");
     });
   });
 });

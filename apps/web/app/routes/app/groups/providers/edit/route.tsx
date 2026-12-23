@@ -4,14 +4,14 @@ import type { ProviderRow } from "~/lib/providers/providers.sync";
 
 import { Trash2 } from "lucide-react";
 import { providerParts, providers as providersText } from "@caretook/data/i18n";
-import { useEffect, useMemo } from "react";
+import { useEffect } from "react";
 import { redirect, useFetcher } from "react-router";
-import { isPracticeType } from "@caretook/data/schema";
 import { formString } from "~/lib/core/form";
 import { getGroup } from "~/lib/app-shell/group";
 import { recordEdit } from "~/lib/app-shell/editUndo";
 import { useText } from "~/lib/i18n/useText";
 import { sessionContext } from "~/lib/auth/session";
+import { mayEditContact } from "~/lib/providers/contactAccess";
 import { deleteProvider } from "~/lib/providers/deleteProvider";
 import { providerQuery, toProvider, updateProvider } from "~/lib/providers/providers.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
@@ -22,10 +22,10 @@ import { issuesForRows, providerFromForm } from "~/lib/providers/providerFormDat
 import { useCloseProviderSheet, useProvidersOutlet } from "../providerSheet";
 import { editProviderGuard } from "../providerSheetGuard";
 
-// Shared by web + native. `providers/:providerId/edit`: the edit sheet, over
+// Shared by web + native. `contacts/:providerId/edit`: the edit sheet, over
 // the directory, with Delete (soft, at once, with the toast's Undo). A
-// practice that providers still name is refused, said in the sheet. A
-// viewer, and a provider that's missing, deleted or in another group, land
+// place people are still at is refused, said in the sheet. Someone who may not edit them
+// (`mayEditContact`), and a provider that's missing, deleted or in another group, land
 // on the list. Its Tags row (`QuickTags`) sits under the form: each tap is its
 // own local write, never part of Save. Delete comes last, under Tags, as on the
 // medication, entry and todo sheets. A save offers Undo (`recordEdit`).
@@ -34,11 +34,12 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
   const group = getGroup(context);
   const { db } = context.get(sessionContext);
   const [row] = await readRows<ProviderRow>(db, providerQuery(params.providerId));
+  const provider = row ? toProvider(row) : null;
   const decision = editProviderGuard({
     groupId: group.id,
     search: new URL(request.url).search,
-    canWrite: group.canWrite,
-    provider: row ? toProvider(row) : null,
+    canWrite: !!provider && mayEditContact(group.role, db.userId, provider),
+    provider,
   });
   if ("redirect" in decision) throw redirect(decision.redirect);
   return { provider: decision.sheet };
@@ -55,20 +56,28 @@ export async function clientAction({
   const id = params.providerId;
   const form = await request.formData();
   if (formString(form, "intent") === "remove") return deleteProvider(db, id);
-  const { input, phoneRows } = providerFromForm(form);
+  const { input: typed, phoneRows } = providerFromForm(form);
   const [row] = await readRows<ProviderRow>(db, providerQuery(id));
+  const stored = row && toProvider(row);
+  // A member's: how to reach them is on their own sheet, so it stays as saved.
+  const input = stored?.memberId
+    ? { ...typed, phones: stored.phones, email: stored.email, address: stored.address }
+    : typed;
   const result = await updateProvider(db, id, input);
   if (!result.ok) return { ...result, issues: issuesForRows(result.issues, phoneRows) };
-  const before = row && toProvider(row);
+  const before = stored;
   if (!before) return { ok: true };
   // Undo writes the changed fields back through the same save.
   const [savedRow] = await readRows<ProviderRow>(db, providerQuery(id));
+  const saved = savedRow && toProvider(savedRow);
+  const { newPlaces: _typed, placesBefore: _opened, ...fields } = input;
   recordEdit({
     groupId: group.id,
-    name: (savedRow && toProvider(savedRow)?.name) || input.name,
+    name: saved?.name || input.name,
     key: `provider:${id}`,
-    before,
-    after: input,
+    before: { ...before, placeIds: [...before.placeIds].sort() },
+    // The places typed by name have ids by now.
+    after: { ...fields, placeIds: [...(saved?.placeIds ?? input.placeIds)].sort() },
     write: (prior) => updateProvider(db, id, prior),
   });
   return { ok: true };
@@ -83,7 +92,6 @@ export default function EditProviderSheet({ loaderData }: Route.ComponentProps) 
   const { providers } = useProvidersOutlet();
   const close = useCloseProviderSheet();
   const remover = useFetcher<ActionResult>();
-  const practices = useMemo(() => providers.filter((p) => isPracticeType(p.type)), [providers]);
 
   // Deleted: the list no longer has it, so close the sheet.
   useEffect(() => {
@@ -101,7 +109,7 @@ export default function EditProviderSheet({ loaderData }: Route.ComponentProps) 
       <ProviderForm
         key={provider.id}
         provider={provider}
-        practices={practices}
+        providers={providers}
         onDone={close}
         onCancel={close}
       />
@@ -115,17 +123,19 @@ export default function EditProviderSheet({ loaderData }: Route.ComponentProps) 
           max={null}
         />
       </div>
-      {/* Its own row, away from Save, as a medication's. */}
-      <div className="border-base-300 mt-3 border-t pt-3">
-        <Button
-          variant="dangerQuiet"
-          size="sm"
-          icon={Trash2}
-          onClick={() => void remover.submit({ intent: "remove" }, { method: "post" })}
-        >
-          {tForm("form.delete")}
-        </Button>
-      </div>
+      {/* Its own row, away from Save, as a medication's. A member's contact is separated first. */}
+      {!provider.memberId && (
+        <div className="border-base-300 mt-3 border-t pt-3">
+          <Button
+            variant="dangerQuiet"
+            size="sm"
+            icon={Trash2}
+            onClick={() => void remover.submit({ intent: "remove" }, { method: "post" })}
+          >
+            {tForm("form.delete")}
+          </Button>
+        </div>
+      )}
       {refusal && (
         <Message tone="error" data-provider-delete-refusal="">
           {refusal}

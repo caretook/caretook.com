@@ -4,6 +4,7 @@ export { HeldTags } from "./HeldTags";
 export { TagChips } from "./TagChips";
 export { TagSwatch } from "./TagSwatch";
 export { tagOptionMark } from "./tagOptionMark";
+export { TagPickerSheet } from "./TagPickerSheet";
 export { useManageTags } from "./useManageTags";
 export { useTagPicker } from "./useTagPicker";
 export { useGroupRecordTags, useGroupTags, useLoadedRecordTags, useRecordTags } from "./useTags";

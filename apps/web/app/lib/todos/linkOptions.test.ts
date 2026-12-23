@@ -19,13 +19,13 @@ const lark: LinkCandidate = {
     name: "Dr. Mira Lark",
     specialty: "Cardiology",
     status: "current",
-    practiceName: "Westside Family Medicine",
+    placeNames: "Westside Family Medicine",
   },
 };
 const pharmacy: LinkCandidate = {
   type: "provider",
   id: "p2",
-  provider: { type: "pharmacy", name: "Elm Pharmacy", specialty: null, status: "past", practiceName: null },
+  provider: { type: "pharmacy", name: "Elm Pharmacy", specialty: null, status: "past", placeNames: null },
 };
 const metformin: LinkCandidate = {
   type: "medication",
@@ -101,8 +101,9 @@ describe("the Link to box's options", () => {
 
 describe("a typed type word", () => {
   it.each([
+    ["contact lee", "provider", "lee"],
     ["provider lee", "provider", "lee"],
-    ["Providers Lee Smith", "provider", "Lee Smith"],
+    ["Contacts Lee Smith", "provider", "Lee Smith"],
     ["Dr. Lee", "provider", "Lee"],
     ["doctor lark", "provider", "lark"],
     ["metformin med", "medication", "metformin"],
@@ -128,7 +129,7 @@ describe("a typed type word", () => {
   });
 
   it("is no type word in the middle, inside a word or missing", () => {
-    expect(linkTypeWord("lee provider smith")).toEqual({ type: null, rest: "lee provider smith" });
+    expect(linkTypeWord("lee contact smith")).toEqual({ type: null, rest: "lee contact smith" });
     expect(linkTypeWord("medford clinic")).toEqual({ type: null, rest: "medford clinic" });
     expect(linkTypeWord("lark")).toEqual({ type: null, rest: "lark" });
     expect(linkTypeWord("")).toEqual({ type: null, rest: "" });

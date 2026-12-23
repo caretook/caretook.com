@@ -31,7 +31,7 @@ const open = async (fixtures: Parameters<typeof renderWithDevice>[0]["fixtures"]
 const builtInRow = (word: "going" | "driver" | "phoneSupport", label: string, hidden: 0 | 1) =>
   groupRole(label, { id: builtInRoleRowId(groupId, word), builtin: word, hidden });
 
-test("lists Going, Driver and Phone support, then the group's own roles A to Z in any case, and no other group's", async () => {
+test("lists Driver and Phone support, then the group's own roles A to Z in any case, and no other group's", async () => {
   const { rows, screen } = await open([
     groupRole("Interpreter"),
     groupRole("cook"),
@@ -44,18 +44,17 @@ test("lists Going, Driver and Phone support, then the group's own roles A to Z i
       .getByRole("listitem")
       .elements()
       .map((li) => li.textContent),
-  ).toEqual(["going: 0", "driver: 0", "phoneSupport: 0", "cook: 0", "Greeter: 0", "Interpreter: 0"]);
-  expect((await rows()).slice(0, 4)).toEqual([
+  ).toEqual(["driver: 0", "phoneSupport: 0", "cook: 0", "Greeter: 0", "Interpreter: 0"]);
+  expect((await rows()).slice(0, 3)).toEqual([
     {
-      id: builtInRoleRowId(groupId, "going"),
-      role: "going",
-      builtin: "going",
+      id: builtInRoleRowId(groupId, "driver"),
+      role: "driver",
+      builtin: "driver",
       name: null,
       creator: null,
       hidden: 0,
       entries: 0,
     },
-    expect.objectContaining({ role: "driver", builtin: "driver", id: builtInRoleRowId(groupId, "driver") }),
     expect.objectContaining({ role: "phoneSupport", builtin: "phoneSupport" }),
     expect.objectContaining({
       id: groupRoleId(groupId, "cook"),
@@ -80,17 +79,16 @@ test("a group's own role names who added it and whether it's hidden", async () =
   ]);
 });
 
-test("a hidden Driver row lists Driver once, hidden, and never as a role of its own", async () => {
+test("a hidden Driver row lists Driver once, hidden, no role not at all, and neither as a role of its own", async () => {
   const { rows } = await open([builtInRow("driver", "Driver", 1), builtInRow("going", "Going", 0)]);
   const listed = await rows();
   expect(listed.map(({ role, builtin, name, hidden }) => ({ role, builtin, name, hidden }))).toEqual([
-    { role: "going", builtin: "going", name: null, hidden: 0 },
     { role: "driver", builtin: "driver", name: null, hidden: 1 },
     { role: "phoneSupport", builtin: "phoneSupport", name: null, hidden: 0 },
   ]);
 });
 
-test("counts live events holding or needing a role, each once; an event's With counts for Going; a note none", async () => {
+test("counts live events holding or needing a role, each once; no role isn't listed; a note none", async () => {
   const interpreter = groupRole("Interpreter");
   const custom = customRole(interpreter.id);
   const both = fx.event();
@@ -124,7 +122,6 @@ test("counts live events holding or needing a role, each once; an event's With c
   ]);
   await expect.element(screen.getByText("Interpreter: 1")).toBeVisible();
   expect(Object.fromEntries((await rows()).map((row) => [row.builtin ?? row.name, row.entries]))).toEqual({
-    going: 1,
     driver: 1,
     phoneSupport: 0,
     Interpreter: 1,

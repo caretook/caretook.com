@@ -81,7 +81,6 @@ const CASES: Case[] = [
       type: "clinician",
       name: "Dr. Fictional",
       specialty: "Cardiology",
-      practice_id: null,
       phones: JSON.stringify([{ label: "Office", number: "(555) 010-3300" }]),
       email: null,
       address: null,

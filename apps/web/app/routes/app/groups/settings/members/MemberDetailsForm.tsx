@@ -20,7 +20,7 @@ import { memberHistory } from "./invites";
 import { memberStatusLine } from "./memberStatus";
 import { RoleHelpButton, RoleHelpPanel } from "./RoleHelp";
 import { RoleOptions } from "./RoleOptions";
-import { roleAbout, roleName } from "./roleText";
+import { roleAbout, roleName } from "~/lib/care-groups/roleText";
 
 /** The role's field, and the role the sheet opened with. */
 export const ROLE_FIELD = { role: "role", before: "roleBefore" } as const;

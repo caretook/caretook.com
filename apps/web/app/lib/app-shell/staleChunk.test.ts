@@ -36,10 +36,10 @@ describe("reloadToTarget", () => {
   it("reloads to the target once, and not again within the guard", () => {
     const storage = memoryStorage();
     const go = vi.fn();
-    expect(reloadToTarget("/app/groups/g1/providers", web(storage, 1_000), go)).toBe(true);
-    expect(go).toHaveBeenCalledExactlyOnceWith("/app/groups/g1/providers");
+    expect(reloadToTarget("/app/groups/g1/contacts", web(storage, 1_000), go)).toBe(true);
+    expect(go).toHaveBeenCalledExactlyOnceWith("/app/groups/g1/contacts");
     // The reloaded page fails again: no second reload, no loop.
-    expect(reloadToTarget("/app/groups/g1/providers", web(storage, 1_000 + GUARD_MS - 1), go)).toBe(false);
+    expect(reloadToTarget("/app/groups/g1/contacts", web(storage, 1_000 + GUARD_MS - 1), go)).toBe(false);
     expect(go).toHaveBeenCalledOnce();
     // Long after, a new deploy's failure gets its own reload.
     expect(reloadToTarget("/app/groups/g1/planner", web(storage, 1_000 + GUARD_MS), go)).toBe(true);
@@ -49,7 +49,7 @@ describe("reloadToTarget", () => {
   it("never reloads on native, whose chunks ship inside the app", () => {
     const storage = memoryStorage();
     const go = vi.fn();
-    expect(reloadToTarget("/app/groups/g1/providers", { build: "native", storage, now: 1_000 }, go)).toBe(
+    expect(reloadToTarget("/app/groups/g1/contacts", { build: "native", storage, now: 1_000 }, go)).toBe(
       false,
     );
     expect(go).not.toHaveBeenCalled();
@@ -74,12 +74,12 @@ describe("reloadToTarget", () => {
 describe("handOff and takeHandOff", () => {
   it("hands the pending target to the reload of the same page, once", () => {
     const storage = memoryStorage();
-    expect(handOff("/app/groups/g1/providers", "/app/groups/g1", web(storage, 5_000))).toBe(true);
-    expect(takeHandOff("/app/groups/g1", "reload", web(storage, 5_200))).toBe("/app/groups/g1/providers");
+    expect(handOff("/app/groups/g1/contacts", "/app/groups/g1", web(storage, 5_000))).toBe(true);
+    expect(takeHandOff("/app/groups/g1", "reload", web(storage, 5_200))).toBe("/app/groups/g1/contacts");
     expect(storage.map.has(HAND_OFF_KEY)).toBe(false);
     // Within the guard a second failing navigation hands nothing off.
-    expect(handOff("/app/groups/g1/providers", "/app/groups/g1/providers", web(storage, 6_000))).toBe(false);
-    expect(handOff("/app/groups/g1/planner", "/app/groups/g1/providers", web(storage, 6_000))).toBe(false);
+    expect(handOff("/app/groups/g1/contacts", "/app/groups/g1/contacts", web(storage, 6_000))).toBe(false);
+    expect(handOff("/app/groups/g1/planner", "/app/groups/g1/contacts", web(storage, 6_000))).toBe(false);
     expect(storage.map.has(HAND_OFF_KEY)).toBe(false);
   });
 
@@ -90,7 +90,7 @@ describe("handOff and takeHandOff", () => {
       ["/app/groups/g1", "reload", 5_000 + GUARD_MS],
     ] as const) {
       const storage = memoryStorage();
-      handOff("/app/groups/g1/providers", "/app/groups/g1", web(storage, 5_000));
+      handOff("/app/groups/g1/contacts", "/app/groups/g1", web(storage, 5_000));
       expect(takeHandOff(here, type, web(storage, at))).toBeNull();
       expect(storage.map.has(HAND_OFF_KEY)).toBe(false);
     }
@@ -163,12 +163,12 @@ describe("watchStaleChunks", () => {
     const navigate = navigateOf(watchStaleChunks("web", win, () => 10_000));
     // The click's navigation stays pending: its chunk failed.
     void navigate(() => new Promise(() => undefined), {
-      to: "/app/groups/g1/providers",
+      to: "/app/groups/g1/contacts",
       currentUrl: "/app/groups/g1",
     });
     const first = preloadError();
     win.dispatchEvent(first);
-    expect(location.assign).toHaveBeenCalledExactlyOnceWith("/app/groups/g1/providers");
+    expect(location.assign).toHaveBeenCalledExactlyOnceWith("/app/groups/g1/contacts");
     expect(first.defaultPrevented).toBe(true);
     const second = preloadError();
     win.dispatchEvent(second);
@@ -191,7 +191,7 @@ describe("watchStaleChunks", () => {
     const failing = fakeWindow("/app/groups/g1");
     const navigate = navigateOf(watchStaleChunks("web", failing.win, () => 10_000));
     void navigate(() => new Promise(() => undefined), {
-      to: "/app/groups/g1/providers",
+      to: "/app/groups/g1/contacts",
       currentUrl: "/app/groups/g1",
     });
     // React Router calls location.reload(): the page goes away mid-navigation.
@@ -205,14 +205,14 @@ describe("watchStaleChunks", () => {
     expect(reloaded.history.replaceState).toHaveBeenCalledExactlyOnceWith(
       null,
       "",
-      "/app/groups/g1/providers",
+      "/app/groups/g1/contacts",
     );
     expect(reloaded.location.replace).not.toHaveBeenCalled();
     // Failing again within the guard hands nothing off.
     const again = navigateOf(watchStaleChunks("web", reloaded.win, () => 10_400));
     void again(() => new Promise(() => undefined), {
       to: "/app/groups/g1/planner",
-      currentUrl: "/app/groups/g1/providers",
+      currentUrl: "/app/groups/g1/contacts",
     });
     reloaded.win.dispatchEvent(new Event("pagehide"));
     expect(reloaded.storage.map.has(HAND_OFF_KEY)).toBe(false);
@@ -229,7 +229,7 @@ describe("watchStaleChunks", () => {
   it("hands nothing off once the navigation has finished", async () => {
     const { win, storage } = fakeWindow("/app/groups/g1");
     const navigate = navigateOf(watchStaleChunks("web", win, () => 10_000));
-    await navigate(() => Promise.resolve(), { to: "/app/groups/g1/providers", currentUrl: "/app/groups/g1" });
+    await navigate(() => Promise.resolve(), { to: "/app/groups/g1/contacts", currentUrl: "/app/groups/g1" });
     win.dispatchEvent(new Event("pagehide"));
     expect(storage.map.size).toBe(0);
   });
@@ -290,7 +290,7 @@ describe("watchStaleChunks", () => {
     const { win, storage, location, history } = fakeWindow("/app/groups/g1", "reload");
     storage.setItem(
       HAND_OFF_KEY,
-      JSON.stringify({ to: "/app/groups/g1/providers", from: "/app/groups/g1", at: 1 }),
+      JSON.stringify({ to: "/app/groups/g1/contacts", from: "/app/groups/g1", at: 1 }),
     );
     expect(watchStaleChunks("native", win, () => 2)).toEqual([]);
     win.dispatchEvent(new Event("pagehide"));

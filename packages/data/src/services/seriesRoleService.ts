@@ -1,13 +1,27 @@
-import type { AppointmentSeries, AppointmentSeriesRole, SeriesRoleInput, TimelineEntry, Tx } from "../db";
+import type {
+  AppointmentSeries,
+  AppointmentSeriesRole,
+  Provider,
+  SeriesRoleHolder,
+  SeriesRoleInput,
+  TimelineEntry,
+  Tx,
+} from "../db";
 import type { EntryRole } from "../domain";
 import type { HeldMember } from "../models/careGroupMember/types";
 import type { ServiceContext } from "./types";
 
 import { SYSTEM_USER, isWriterRole } from "../constants";
 import { withTransaction } from "../db";
-import { entryMemberId, entryNeedId, seriesRoleId, seriesRoleZSchema } from "../db/schema";
+import {
+  entryNeedId,
+  entryPersonId,
+  seriesHolderRoleId,
+  seriesRoleId,
+  seriesRoleZSchema,
+} from "../db/schema";
 import { isPastVisit } from "../db/schema/appointments/seriesEdit";
-import { openRoles, rolesForEntry } from "../domain";
+import { accountOf, openRoles, rolesForEntry } from "../domain";
 import { isError, newError } from "../errors";
 import { logSkip } from "../logging";
 import {
@@ -19,16 +33,17 @@ import {
   userModel,
 } from "../models";
 import { rejectError } from "../permissions";
+import { holdContact, withContact, withContacts } from "./entryContacts";
 import { invalid } from "./invalid";
 
-// A repeating event's roles on every visit: a need (no member), and one
-// member's standing claim per role. Write through here: this is where the
+// A repeating event's roles on every visit: a need (no one named), and one
+// standing claim per role, a member's or a saved person's (without an account). Write through here: this is where the
 // series (live, in the row's group), the role (an event's) and the member are
 // checked. Every write to a series' roles locks the series first, so two takes,
 // or a take and an unmark, decide one at a time. Row ids are derived
 // (`seriesRoleId`), so every write is idempotent.
 //
-// A standing claim is the actor's own, or one a writer gives another member
+// A standing claim is the actor's own, or one a writer gives another member or a saved person
 // (`putOnEveryVisit`). A split's copy of one (`copyHolder`) is checked against
 // the series it was split from, so a stale device can't bring one back.
 
@@ -39,6 +54,14 @@ type RoleOn = Pick<SeriesRoleInput, "id" | "groupId" | "seriesId" | "role">;
 const notFound = () => newError({ code: "seriesRoleService:notFound" });
 const notCopied = () => newError({ code: "seriesRoleService:notCopied" });
 const copyTooLate = () => newError({ code: "seriesRoleService:copyTooLate" });
+/** Whether a row is the need, naming no one. */
+const isNeed = (row: Pick<AppointmentSeriesRole, "userId" | "contactId">) =>
+  row.userId === null && row.contactId === null;
+/** Who a row, or an input, names, their ids as they are stored. */
+const namedBy = ({ userId, contactId }: SeriesRoleHolder) => ({
+  userId: userId?.toLowerCase() ?? null,
+  contactId: contactId?.toLowerCase() ?? null,
+});
 const system = (tx: Tx) => ({ authUser: SYSTEM_USER, tx });
 
 const parse = (input: SeriesRoleInput) => {
@@ -94,20 +117,47 @@ const holderOf = async (tx: Tx, seriesId: string, role: EntryRole) => {
     filter: {
       seriesId: { type: "eq", value: seriesId },
       role: { type: "eq", value: role },
-      userId: { type: "isNotNull" },
     },
   });
-  return isError(rows) ? rows : (rows.data[0] ?? null);
+  return isError(rows) ? rows : (rows.data.find((row) => !isNeed(row)) ?? null);
 };
 
 /**
- * Make room for a new standing claim on `role`: none is there, or its member
- * has left the group (their row fills nothing; it goes). A current member's
+ * Make room for `who`'s new standing claim on `role`: none is there, or its member
+ * has left the group, or its saved person was deleted (their row fills nothing;
+ * it goes), and null. A row that is theirs by the other id (a member, and the
+ * saved person linked to them) is returned: they have the role. Anyone else's
  * is `taken`, naming them in the issues' shape.
  */
-const makeRoom = async (ctx: ServiceContext, tx: Tx, series: AppointmentSeries, role: EntryRole) => {
+const makeRoom = async (
+  ctx: ServiceContext,
+  tx: Tx,
+  series: AppointmentSeries,
+  role: EntryRole,
+  who: ReturnType<typeof namedBy>,
+) => {
   const holder = await holderOf(tx, series.id, role);
-  if (isError(holder) || !holder?.userId) return holder;
+  if (isError(holder) || !holder) return holder;
+  const [held, asked] = [await withContact(tx, holder), await withContact(tx, who)];
+  if (isError(held)) return held;
+  if (isError(asked)) return asked;
+  const account = accountOf(asked);
+  const letGo = async () => {
+    const gone = await appointmentSeriesRoleModel.remove({
+      ...system(tx),
+      filter: { id: { type: "eq", value: holder.id } },
+    });
+    return isError(gone) ? gone : null;
+  };
+  const taken = (name: string | null | undefined) =>
+    newError({
+      code: "seriesRoleService:taken",
+      meta: { issues: name ? [{ path: "holder", message: name }] : [] },
+    });
+  if (!holder.userId) {
+    if (!held.contact) return letGo();
+    return account && held.contact.memberId === account ? holder : taken(held.contact.name);
+  }
   const members = await careGroupMemberModel.list({
     ...system(tx),
     filter: {
@@ -116,17 +166,11 @@ const makeRoom = async (ctx: ServiceContext, tx: Tx, series: AppointmentSeries, 
     },
   });
   if (isError(members)) return members;
-  if (!members.data.length) {
-    const gone = await appointmentSeriesRoleModel.remove({
-      ...system(tx),
-      filter: { id: { type: "eq", value: holder.id } },
-    });
-    return isError(gone) ? gone : null;
-  }
+  if (!members.data.length) return letGo();
+  if (holder.userId === account) return holder;
   const user = await userModel.getById(holder.userId, { ...ctx, tx });
   if (isError(user)) return user;
-  const issues = user?.name ? [{ path: "holder", message: user.name }] : [];
-  return newError({ code: "seriesRoleService:taken", meta: { issues } });
+  return taken(user?.name);
 };
 
 /**
@@ -152,7 +196,14 @@ export const needEveryVisit = (ctx: ServiceContext, input: RoleOn) =>
     return appointmentSeriesRoleModel.create({
       ...ctx,
       tx,
-      data: { id, groupId: series.groupId, seriesId: series.id, role: parsed.role, userId: null },
+      data: {
+        id,
+        groupId: series.groupId,
+        seriesId: series.id,
+        role: parsed.role,
+        userId: null,
+        contactId: null,
+      },
     });
   }, ctx);
 
@@ -184,7 +235,7 @@ export const unneedEveryVisit = (ctx: ServiceContext, id: string) =>
     const none = { ids: [] as string[] };
     const row = await rowOf(tx, id);
     if (isError(row) || !row) return row ?? none;
-    if (row.userId !== null) return wrongRow();
+    if (!isNeed(row)) return wrongRow();
     const locked = await appointmentSeriesRoleModel.lockSeriesForTake(row.seriesId, tx);
     if (isError(locked)) return locked;
     const removed = await remove(ctx, tx, row.id);
@@ -199,20 +250,22 @@ export const unneedEveryVisit = (ctx: ServiceContext, id: string) =>
 /**
  * Put a member on a role on every visit of a series, as their standing claim:
  * the actor themselves (any member, whatever their role), or another member
- * (writers). The series is locked first, against other takes and unmarks, then
- * the named member's membership held, then everything that decides is read. The
+ * (writers), or a saved person of the group (writers). The series is locked first, against other takes and unmarks, then
+ * the named member's membership (or the person's row) held, then everything that decides is read. The
  * series must need the role, and nobody else hold it (`taken`, naming them);
- * one already theirs (a replay) is returned as it is. Someone who isn't in the
- * group is `notMember`.
+ * one already theirs (a replay, or held as the saved person linked to them) is returned as it is. Someone who isn't in the
+ * group, or isn't a live person of it, is `notMember`.
  */
-export const putOnEveryVisit = (ctx: ServiceContext, input: RoleOn & { userId: string }) =>
+export const putOnEveryVisit = (ctx: ServiceContext, input: RoleOn & SeriesRoleHolder) =>
   withTransaction(async (tx) => {
     const actor = ctx.authUser?.id.toLowerCase();
     if (!actor) return rejectError(ctx.authUser);
     const { id: given, groupId: inGroup, seriesId: onSeries, role: as } = input;
-    const userId = input.userId.toLowerCase();
-    const parsed = parse({ id: given, groupId: inGroup, seriesId: onSeries, role: as, userId });
+    const who = namedBy(input);
+    const { userId, contactId } = who;
+    const parsed = parse({ id: given, groupId: inGroup, seriesId: onSeries, role: as, ...who });
     if (isError(parsed)) return parsed;
+    if (!userId && !contactId) return wrongRow();
     const own = userId === actor;
 
     const series = await lockedSeries(ctx, tx, parsed.groupId, parsed.seriesId);
@@ -223,22 +276,25 @@ export const putOnEveryVisit = (ctx: ServiceContext, input: RoleOn & { userId: s
       if (!isWriterRole(actorRole)) return rejectError(ctx.authUser);
     }
     // Held after the series lock, as a visit's claim holds it after the event's.
-    const held = await careGroupMemberModel.holdCurrentMember(series.groupId, userId, tx);
+    const held = userId ? await careGroupMemberModel.holdCurrentMember(series.groupId, userId, tx) : null;
     if (isError(held)) return held;
-    if (!held) return own ? rejectError(ctx.authUser) : newError({ code: "seriesRoleService:notMember" });
+    const contact = contactId ? await holdContact(tx, series.groupId, contactId) : null;
+    if (isError(contact)) return contact;
+    if (!held && !contact)
+      return own ? rejectError(ctx.authUser) : newError({ code: "seriesRoleService:notMember" });
     if (!fits(series, parsed.role)) return newError({ code: "seriesRoleService:wrongRole" });
 
-    const id = seriesRoleId(series.id, parsed.role, userId);
+    const id = seriesHolderRoleId(series.id, parsed.role, who);
     const existing = await rowOf(tx, id);
     if (isError(existing) || existing) return existing;
     const need = await needed(tx, series.id, parsed.role);
     if (isError(need)) return need;
     if (!need) return newError({ code: "seriesRoleService:notNeeded" });
-    const room = await makeRoom(ctx, tx, series, parsed.role);
-    if (isError(room)) return room;
+    const room = await makeRoom(ctx, tx, series, parsed.role, who);
+    if (room) return room;
     const row = { id, groupId: series.groupId, seriesId: series.id, role: parsed.role };
-    if (own) return appointmentSeriesRoleModel.holderRow(row, held, tx);
-    return appointmentSeriesRoleModel.create({ ...ctx, tx, data: { ...row, userId: held } });
+    if (own && held) return appointmentSeriesRoleModel.holderRow(row, held, tx);
+    return appointmentSeriesRoleModel.create({ ...ctx, tx, data: { ...row, userId: held, contactId } });
   }, ctx);
 
 /**
@@ -251,7 +307,7 @@ export const releaseEveryVisit = (ctx: ServiceContext, id: string) =>
     const none = { ids: [] as string[] };
     const row = await rowOf(tx, id);
     if (isError(row) || !row) return row ?? none;
-    if (row.userId === null) return wrongRow();
+    if (isNeed(row)) return wrongRow();
     const res = await appointmentSeriesRoleModel.remove({
       ...ctx,
       tx,
@@ -297,11 +353,11 @@ const splitOf = async (
 };
 
 /**
- * A split's copy of another member's standing claim onto the new series.
+ * A split's copy of another member's, or a saved person's, standing claim onto the new series.
  * Writers only. Accepted only along a split (`splitOf`) of `fromSeriesId`, a
  * series in the group whose same role that member holds (else `notCopied`);
  * the new series must need the role and nobody else hold it there, as for a
- * take. A member who has left the group is skipped (null, no row), so a stale
+ * take. A member who has left the group, or a person deleted since, is skipped (null, no row), so a stale
  * device's split still lands. A copy that passes all of that but whose split
  * was made before the window is refused `copyTooLate`, so a device can drop
  * just that copy and still show any other refusal. A copy already there (a replay) is returned as
@@ -313,18 +369,20 @@ export const copyHolder = (
   {
     madeInUpload = false,
     ...input
-  }: RoleOn & { userId: string; fromSeriesId: string; madeInUpload?: boolean },
+  }: RoleOn & SeriesRoleHolder & { fromSeriesId: string; madeInUpload?: boolean },
 ) =>
   withTransaction(async (tx) => {
     const parsed = parse(input);
     if (isError(parsed)) return parsed;
-    const { userId, fromSeriesId } = parsed;
-    if (!userId || !fromSeriesId) return notCopied();
+    const { fromSeriesId } = parsed;
+    const who = namedBy(parsed);
+    const { userId, contactId } = who;
+    if ((!userId && !contactId) || !fromSeriesId) return notCopied();
 
     const series = await lockedSeries(ctx, tx, parsed.groupId, parsed.seriesId);
     if (isError(series)) return series;
     if (!fits(series, parsed.role)) return newError({ code: "seriesRoleService:wrongRole" });
-    const id = seriesRoleId(series.id, parsed.role, userId);
+    const id = seriesHolderRoleId(series.id, parsed.role, who);
     const existing = await appointmentSeriesRoleModel.getById(id, { ...ctx, tx });
     if (isError(existing) || existing) return existing;
 
@@ -334,13 +392,15 @@ export const copyHolder = (
     const split = await splitOf(tx, { actorId: ctx.authUser?.id ?? null, madeInUpload }, from, series);
     if (isError(split)) return split;
     if (!split) return notCopied();
-    const source = await rowOf(tx, seriesRoleId(from.id, parsed.role, userId));
+    const source = await rowOf(tx, seriesHolderRoleId(from.id, parsed.role, who));
     if (isError(source)) return source;
     if (!source) return notCopied();
-    const held = await careGroupMemberModel.holdCurrentMember(series.groupId, userId.toLowerCase(), tx);
+    const held = userId ? await careGroupMemberModel.holdCurrentMember(series.groupId, userId, tx) : null;
     if (isError(held)) return held;
-    if (!held) {
-      logSkip("seriesRoleService: a split's copy of a member who left was dropped", {
+    const contact = contactId ? await holdContact(tx, series.groupId, contactId, { copied: true }) : null;
+    if (isError(contact)) return contact;
+    if (!held && !contact) {
+      logSkip("seriesRoleService: a split's copy of a member who left, or a deleted person, was dropped", {
         actorId: ctx.authUser?.id,
         groupId: series.groupId,
         recordId: id,
@@ -351,8 +411,8 @@ export const copyHolder = (
     const need = await needed(tx, series.id, parsed.role);
     if (isError(need)) return need;
     if (!need) return newError({ code: "seriesRoleService:notNeeded" });
-    const room = await makeRoom(ctx, tx, series, parsed.role);
-    if (isError(room)) return room;
+    const room = await makeRoom(ctx, tx, series, parsed.role, who);
+    if (room) return room;
     // Last, so a late copy refused anyway hears why; the refusal rolls back
     // any room made.
     if (split === "late") return copyTooLate();
@@ -365,6 +425,7 @@ export const copyHolder = (
         seriesId: series.id,
         role: parsed.role,
         userId: held,
+        contactId,
         fromSeriesId: from.id,
       },
     });
@@ -403,8 +464,8 @@ const fillable = (visit: FillableVisit, now: Date) =>
 /**
  * Fill new visits from their series' roles, in `tx`: each need the series has
  * becomes the visit's need (`entryNeedId`), then each standing taker whose role
- * is still open on it (`openRoles`) is put on it as a claim (`entryMemberId`).
- * A taker who has left the group is skipped. Only a live, upcoming event on a
+ * is still open on it (`openRoles`) is put on it (`entryPersonId`), a member's as
+ * a claim. A taker who has left the group, or a person deleted since, is skipped. Only a live, upcoming event on a
  * live series and not detached is filled; a row already there stays, so
  * filling twice changes nothing. Written as the system: whoever wrote the
  * visit (the cron, or a device's upload) is often not the taker. Reads each
@@ -443,7 +504,7 @@ export const fillVisits = async (
     if (liveIds.has(row.seriesId)) bySeries.set(row.seriesId, [...(bySeries.get(row.seriesId) ?? []), row]);
 
   const membersOf = new Map<string, ReadonlySet<string>>();
-  const held = new Map<string, HeldMember | null>();
+  const held: Held = { members: new Map(), contacts: new Map() };
   for (const visit of due) {
     const roles = bySeries.get(visit.seriesId!.toLowerCase());
     if (!roles) continue;
@@ -457,20 +518,23 @@ export const fillVisits = async (
 export const fillVisit = (ctx: ServiceContext, tx: Tx, visit: FillableVisit, now?: Date) =>
   fillVisits(ctx, tx, [visit], now);
 
+/** Who a fill has looked up and held so far: null for one who can't be put on a visit. */
+type Held = { members: Map<string, HeldMember | null>; contacts: Map<string, Provider | null> };
+
 /** One visit's fill (`fillVisits`): an error, else null. Members and holds are cached across visits. */
 const fillOne = async (
   tx: Tx,
   visit: FillableVisit,
   roles: readonly AppointmentSeriesRole[],
   membersOf: Map<string, ReadonlySet<string>>,
-  held: Map<string, HeldMember | null>,
+  held: Held,
 ) => {
   const ctx = system(tx);
   const onVisit = { entryId: { type: "eq" as const, value: visit.id } };
   const needs = await timelineEntryNeedModel.list({ ...ctx, filter: onVisit });
   if (isError(needs)) return needs;
   const needed = needs.data.map(({ role }) => ({ role }));
-  for (const { role } of roles.filter((row) => row.userId === null)) {
+  for (const { role } of roles.filter(isNeed)) {
     if (needed.some((one) => one.role === role)) continue;
     const id = entryNeedId(visit.id, role);
     const made = await timelineEntryNeedModel.create({
@@ -481,7 +545,7 @@ const fillOne = async (
     needed.push({ role });
   }
 
-  const holders = roles.filter((row) => row.userId !== null);
+  const holders = roles.filter((row) => !isNeed(row));
   if (!holders.length) return null;
   let memberIds = membersOf.get(visit.groupId);
   if (!memberIds) {
@@ -495,32 +559,50 @@ const fillOne = async (
   }
   const links = await timelineEntryMemberModel.list({ ...ctx, filter: onVisit });
   if (isError(links)) return links;
-  const people = [...links.data];
-  for (const { role, userId } of holders) {
-    if (!userId || !memberIds.has(userId)) continue;
+  const people = await withContacts(tx, links.data);
+  if (isError(people)) return people;
+  for (const { role, userId, contactId } of holders) {
+    if (userId && !memberIds.has(userId)) continue;
     if (!openRoles(visit, needed, people, memberIds).includes(role)) continue;
-    const key = `${visit.groupId}|${userId}`;
-    if (!held.has(key)) {
-      const hold = await careGroupMemberModel.holdCurrentMember(visit.groupId, userId, tx);
-      if (isError(hold)) return hold;
-      held.set(key, hold);
+    let member: HeldMember | null = null;
+    let contact: Provider | null = null;
+    if (userId) {
+      const key = `${visit.groupId}|${userId}`;
+      if (!held.members.has(key)) {
+        const hold = await careGroupMemberModel.holdCurrentMember(visit.groupId, userId, tx);
+        if (isError(hold)) return hold;
+        held.members.set(key, hold);
+      }
+      member = held.members.get(key) ?? null;
+    } else if (contactId) {
+      if (!held.contacts.has(contactId)) {
+        const hold = await holdContact(tx, visit.groupId, contactId, { copied: true });
+        if (isError(hold)) return hold;
+        held.contacts.set(contactId, hold);
+      }
+      contact = held.contacts.get(contactId) ?? null;
     }
-    const holder = held.get(key);
-    if (!holder) continue;
+    const id = entryPersonId(visit.id, role, { userId: member, contactId: contact?.id });
+    if (!id) continue;
     const made = await timelineEntryMemberModel.create({
       ...ctx,
       data: {
-        id: entryMemberId(visit.id, role, holder),
+        id,
         groupId: visit.groupId,
         entryId: visit.id,
         role,
-        userId: holder,
+        userId: member,
+        contactId: contact?.id ?? null,
         name: null,
-        claimed: true,
+        // Only a member can give back what they took.
+        claimed: !!member,
       },
     });
     if (isError(made)) return made;
-    if (made) people.push(made);
+    if (!made) continue;
+    const put = await withContact(tx, made);
+    if (isError(put)) return put;
+    people.push(put);
   }
   return null;
 };

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { PlaceProvider } from "./entryPlace";
 
 import { CONTACT_LIMITS, PROVIDER_LIMITS, RECIPIENT_LIMITS, TIMELINE_LIMITS } from "@caretook/data/schema";
-import { placeMapAction, placeSuggestions, placeToFill, providerPlace, shownPlace } from "./entryPlace";
+import { placeMapAction, placeSuggestions, placeSources, placeToFill, shownPlace } from "./entryPlace";
 
 const clinic = { name: "Dr. Alvarez", address: "12 Elm St\nSuite 4\nSpringfield" };
 const pharmacy = { name: "Corner Pharmacy", address: "5 Main St" };
@@ -51,28 +51,48 @@ const doctor: PlaceProvider = {
   type: "clinician",
   name: "Dr. Alvarez",
   address: "9 Oak Ave",
-  practiceId: "practice",
+  placeIds: ["practice"],
 };
 const aide: PlaceProvider = { id: "aide", type: "other", name: "Sam Aide", address: "3 Fir Rd" };
+const hospital: PlaceProvider = {
+  id: "hospital",
+  type: "practice",
+  name: "Birch Hospital",
+  address: "40 Birch Way",
+};
+const twoOffices = { ...doctor, placeIds: ["practice", "hospital"] };
+const unsorted: PlaceProvider = { id: "unsorted", type: "place", name: "Ana's", address: "7 Ash Ct" };
 const removed = "2026-11-01T00:00:00Z";
 const group = [practice, drugstore, doctor, aide];
+const wider = [...group, hospital];
 
-describe("providerPlace", () => {
+describe("placeSources", () => {
+  const addresses = (...args: Parameters<typeof placeSources>) => placeSources(...args).map((s) => s.address);
+
   it("gives a practice or pharmacy its own address, and other contacts none", () => {
-    expect(providerPlace(practice, group)).toBe("12 Elm St, Springfield");
-    expect(providerPlace(drugstore, group)).toBe("5 Main St");
-    expect(providerPlace(aide, group)).toBeNull();
+    expect(addresses(practice, group)).toEqual(["12 Elm St, Springfield"]);
+    expect(addresses(drugstore, group)).toEqual(["5 Main St"]);
+    expect(addresses(aide, group)).toEqual([]);
   });
 
-  it("gives a clinician their practice's address, else their own", () => {
-    expect(providerPlace(doctor, group)).toBe("12 Elm St, Springfield");
-    expect(providerPlace(doctor, [{ ...practice, deletedAt: removed }])).toBe("9 Oak Ave");
-    expect(providerPlace(doctor, [{ ...practice, address: null }])).toBe("9 Oak Ave");
-    expect(providerPlace({ ...doctor, practiceId: null }, group)).toBe("9 Oak Ave");
+  it("gives a clinician each of their places' addresses, else their own", () => {
+    expect(addresses(doctor, group)).toEqual(["12 Elm St, Springfield"]);
+    expect(addresses(twoOffices, wider)).toEqual(["40 Birch Way", "12 Elm St, Springfield"]);
+    expect(addresses(doctor, [{ ...practice, deletedAt: removed }])).toEqual(["9 Oak Ave"]);
+    expect(addresses(doctor, [{ ...practice, address: null }])).toEqual(["9 Oak Ave"]);
+    expect(addresses({ ...doctor, placeIds: [] }, group)).toEqual(["9 Oak Ave"]);
+  });
+
+  it("gives a clinician who is a member or an emergency contact only their office's", () => {
+    for (const known of [{ memberId: "u-dee" }, { emergencyRank: 1 }]) {
+      expect(addresses({ ...doctor, ...known }, group)).toEqual(["12 Elm St, Springfield"]);
+      expect(addresses({ ...doctor, ...known, placeIds: [] }, group)).toEqual([]);
+      expect(placeToFill(null, { ...doctor, ...known, placeIds: [] }, group)).toBeNull();
+    }
   });
 
   it("gives a removed provider none", () => {
-    expect(providerPlace({ ...practice, deletedAt: removed }, group)).toBeNull();
+    expect(addresses({ ...practice, deletedAt: removed }, group)).toEqual([]);
   });
 });
 
@@ -86,6 +106,20 @@ describe("placeToFill", () => {
     expect(placeToFill("Lab, 2nd floor", practice, group)).toBeNull();
     expect(placeToFill(null, aide, group)).toBeNull();
   });
+
+  it("never fills with a place whose kind isn't set, but offers it", () => {
+    const all = [...group, unsorted];
+    expect(placeToFill(null, unsorted, all)).toBeNull();
+    expect(placeToFill(null, { ...doctor, placeIds: ["unsorted"] }, all)).toBeNull();
+    const offered = placeSuggestions({ linked: [], groupProviders: all, typed: "ash" });
+    expect(offered.map((s) => s.text)).toEqual(["Ana's, 7 Ash Ct"]);
+  });
+
+  it("fills nothing for a clinician at two offices, and the other when only one has an address", () => {
+    expect(placeToFill(null, twoOffices, wider)).toBeNull();
+    const noAddress = [...group, { ...hospital, address: null }];
+    expect(placeToFill(null, twoOffices, noAddress)).toBe("Elm Family Practice, 12 Elm St, Springfield");
+  });
 });
 
 describe("shownPlace through the practice", () => {
@@ -94,6 +128,11 @@ describe("shownPlace through the practice", () => {
       text: "12 Elm St, Springfield",
       from: "Dr. Alvarez",
     });
+  });
+
+  it("shows neither of two offices, but the next linked provider's", () => {
+    expect(shownPlace(null, [twoOffices], wider)).toBeNull();
+    expect(shownPlace(null, [twoOffices, drugstore], wider)?.from).toBe("Corner Pharmacy");
   });
 });
 
@@ -120,6 +159,15 @@ describe("placeSuggestions", () => {
       address: "8 Pine Ct, Unit 2",
       text: "Jordan, 8 Pine Ct, Unit 2",
     });
+  });
+
+  it("offers a linked clinician's two offices first", () => {
+    const offered = placeSuggestions({ ...all, linked: [twoOffices], groupProviders: wider });
+    expect(offered.map((o) => o.name).slice(0, 3)).toEqual([
+      "Birch Hospital",
+      "Elm Family Practice",
+      "Corner Pharmacy",
+    ]);
   });
 
   it("narrows by name or address as typed", () => {

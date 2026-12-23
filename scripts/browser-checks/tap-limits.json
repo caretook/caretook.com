@@ -9,7 +9,7 @@
       "response": 100,
       "settled": 250
     },
-    "tab: Providers": {
+    "tab: Contacts": {
       "response": 100,
       "settled": 250
     },
@@ -25,7 +25,7 @@
       "response": 100,
       "settled": 250
     },
-    "header: Providers": {
+    "header: Contacts": {
       "response": 100,
       "settled": 250
     },
@@ -51,10 +51,10 @@
     "back from a medication": {
       "response": 100
     },
-    "open a provider": {
+    "open a contact": {
       "response": 100
     },
-    "back from a provider": {
+    "back from a contact": {
       "response": 100
     },
     "a page's tab": {

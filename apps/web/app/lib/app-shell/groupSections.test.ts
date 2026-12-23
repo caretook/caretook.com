@@ -24,7 +24,7 @@ const withMore = [...GROUP_SECTIONS, assistant];
 describe("GROUP_SECTIONS", () => {
   it("is Timeline, then Planner, then Medications, then Providers (B-1129)", () => {
     expect(GROUP_SECTIONS.map((s) => s.id)).toEqual(["timeline", "planner", "medications", "providers"]);
-    expect(GROUP_SECTIONS.map((s) => s.label)).toEqual(["Timeline", "Planner", "Medications", "Providers"]);
+    expect(GROUP_SECTIONS.map((s) => s.label)).toEqual(["Timeline", "Planner", "Medications", "Contacts"]);
     expect(timeline.path(G)).toBe(appUrls.timeline(G));
     expect(providers.path(G)).toBe(appUrls.providers(G));
     expect(medications.path(G)).toBe(appUrls.medicationSchedule(G));
@@ -81,10 +81,11 @@ describe("activeSection", () => {
     expect(activeSection(`${base}/entries/abc`, G)).toEqual({ section: timeline, isPage: false });
     expect(activeSection(`${base}/entries/new`, G)).toEqual({ section: timeline, isPage: false });
   });
-  it("is Providers on the directory, and inside it below /providers", () => {
-    expect(activeSection(`${base}/providers`, G)).toEqual({ section: providers, isPage: true });
-    expect(activeSection(`${base}/providers/abc`, G)).toEqual({ section: providers, isPage: false });
-    expect(activeSection(`${base}/providersx`, G)).toBeNull();
+  it("is Providers on the directory, and inside it below /providers and on a member's page", () => {
+    expect(activeSection(`${base}/people/abc`, G)).toEqual({ section: providers, isPage: false });
+    expect(activeSection(`${base}/contacts`, G)).toEqual({ section: providers, isPage: true });
+    expect(activeSection(`${base}/contacts/abc`, G)).toEqual({ section: providers, isPage: false });
+    expect(activeSection(`${base}/contactsx`, G)).toBeNull();
   });
   it("is nothing on a group page outside every section, or outside the group", () => {
     expect(activeSection(`${base}/settings`, G)).toBeNull();
@@ -117,8 +118,8 @@ describe("sectionCurrent", () => {
     expect(sectionCurrent(medications, `${base}/medications/abc`, G)).toBe("true");
     expect(sectionCurrent(providers, `${base}/medications`, G)).toBeUndefined();
     expect(sectionCurrent(assistant, `${base}/assistant`, G, withMore)).toBe("page");
-    expect(sectionCurrent(providers, `${base}/providers`, G)).toBe("page");
-    expect(sectionCurrent(timeline, `${base}/providers`, G)).toBeUndefined();
+    expect(sectionCurrent(providers, `${base}/contacts`, G)).toBe("page");
+    expect(sectionCurrent(timeline, `${base}/contacts`, G)).toBeUndefined();
   });
 });
 
@@ -126,7 +127,7 @@ describe("isTabBarHidden", () => {
   it("shows the bar on the timeline and other group pages", () => {
     expect(isTabBarHidden(`${base}/timeline`, G)).toBe(false);
     expect(isTabBarHidden(`${base}/settings`, G)).toBe(false);
-    expect(isTabBarHidden(`${base}/providers`, G)).toBe(false);
+    expect(isTabBarHidden(`${base}/contacts`, G)).toBe(false);
     expect(isTabBarHidden(`${base}/medications`, G)).toBe(false);
     expect(isTabBarHidden(`${base}/medications/abc`, G)).toBe(false);
   });

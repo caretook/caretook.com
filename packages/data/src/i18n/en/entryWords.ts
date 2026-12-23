@@ -73,7 +73,7 @@ export const entryWords = defineNamespace("entryWords", {
     earlier: "No entries on {{day}}. Showing {{shown}}, the nearest earlier day.",
     earlierMatching: "No matching entries on {{day}}. Showing {{shown}}, the nearest earlier day.",
   },
-  origin: { provider: "Provider", todo: "Todo", timeline: "Timeline" },
+  origin: { provider: "Contact", todo: "Todo", timeline: "Timeline" },
   editor: {
     toolbar: "Formatting",
     bold: "Bold",
@@ -87,9 +87,9 @@ export const entryWords = defineNamespace("entryWords", {
     empty: "No text yet",
   },
   mentions: {
-    list: "Providers to mention",
-    noMatch: "No providers match",
-    gone: "That provider is gone from the other group.",
+    list: "Contacts to mention",
+    noMatch: "No contacts match",
+    gone: "That contact is gone from the other group.",
     members: "Members",
   },
   symptoms: {

@@ -4,7 +4,9 @@ import {
   careGroupInviteService,
   careGroupMemberService,
   careGroupService,
+  contactMemberService,
   careRecipientDetailsService,
+  emergencyListService,
   careRecipientHomeService,
   careRecipientService,
   dueDoses,
@@ -16,6 +18,7 @@ import {
   memberSharingService,
   noteDocumentService,
   normalizeSchedule,
+  providerPlaceService,
   providerService,
   recipientAllergyService,
   recipientConditionService,
@@ -1226,9 +1229,9 @@ describe("read tools", { timeout: 60_000 }, () => {
     ok(
       await userContactService.update(w.caretaker.ctx, {
         address: "22 Maple Ave\nEugene, OR 97401",
-        agreed: true,
       }),
     );
+    ok(await memberSharingService.setSharedFields(w.caretaker.ctx, w.group.id, ["address"]));
     const places = {
       // As the place picker saves a member's address: "Name, address" on one line.
       "Lunch at Cara's": "caretaker, 22 Maple Ave, Eugene, OR 97401",
@@ -1263,7 +1266,8 @@ describe("read tools", { timeout: 60_000 }, () => {
       [w.caretaker, "7 Pine Rd, Salem, OR 97301"],
       [w.owner, "3 Elm St, Salem, OR 97301"],
     ] as const) {
-      ok(await userContactService.update(member.ctx, { address, agreed: true }));
+      ok(await userContactService.update(member.ctx, { address }));
+      ok(await memberSharingService.setSharedFields(member.ctx, w.group.id, ["address"]));
     }
     const places = {
       "Street only": "7 Pine Rd",
@@ -1578,15 +1582,16 @@ describe("read tools", { timeout: 60_000 }, () => {
         isPrimary: true,
       }),
     )!;
-    ok(
+    const clinician = ok(
       await providerService.create(w.caretaker.ctx, {
         groupId: w.group.id,
         type: "clinician",
         name: "Dr. Example",
         specialty: "Cardiology",
-        practiceId: practice.id,
       }),
-    );
+    )!;
+    const link = { groupId: w.group.id, providerId: clinician.id, placeId: practice.id };
+    ok(await providerPlaceService.link(w.caretaker.ctx, link));
     ok(
       await providerService.create(w.caretaker.ctx, {
         groupId: w.group.id,
@@ -1595,6 +1600,16 @@ describe("read tools", { timeout: 60_000 }, () => {
         phones: [{ label: "Cell", number: "555-0188" }],
         address: "9 Private Rd",
         email: "sam@example.com",
+      }),
+    );
+    // A place whose kind isn't set may be someone's home.
+    ok(
+      await providerService.create(w.caretaker.ctx, {
+        groupId: w.group.id,
+        type: "place",
+        name: "Sam's",
+        phones: [{ label: "", number: "555-0177" }],
+        address: "11 Quiet Ln",
       }),
     );
     ok(
@@ -1609,20 +1624,45 @@ describe("read tools", { timeout: 60_000 }, () => {
     const result = await callTool(handler, token, "list_providers");
     const providers = result.structuredContent.providers as {
       name: string;
-      practice: string | null;
+      places: string[];
       phones: { number: string }[];
       address: string | null;
     }[];
-    expect(providers.map((p) => p.name)).toEqual(["Sunrise Clinic", "Dr. Example", "Neighbor Sam"]);
+    expect(providers.map((p) => p.name)).toEqual(["Sunrise Clinic", "Dr. Example", "Neighbor Sam", "Sam's"]);
     expect(providers[0]).toMatchObject({
       phones: [{ label: "Office", number: "555-0100" }],
       address: "1 Clinic Way",
     });
-    expect(providers[1]).toMatchObject({ practice: "Sunrise Clinic" });
+    expect(providers[1]).toMatchObject({ places: ["Sunrise Clinic"] });
     expect(providers[2]).toMatchObject({ phones: [], address: null });
+    expect(providers[3]).toMatchObject({ type: "place", phones: [], address: null });
     const text = JSON.stringify(result);
-    for (const secret of ["555-0188", "9 Private Rd", "sam@example.com", "front@sunrise", "Elsewhere"])
+    for (const secret of [
+      "555-0188",
+      "555-0177",
+      "11 Quiet Ln",
+      "9 Private Rd",
+      "sam@example.com",
+      "front@sunrise",
+      "Elsewhere",
+    ])
       expect(text).not.toContain(secret);
+
+    // A doctor who is a member of the group: a member's number, never read out.
+    const doctor = ok(
+      await providerService.create(w.owner.ctx, {
+        groupId: w.group.id,
+        type: "clinician",
+        name: "Dr. Member",
+        phones: [{ label: "Cell", number: "555-0199" }],
+        address: "2 Quiet Ln",
+      }),
+    )!;
+    const membership = { groupId: w.group.id, contactId: doctor.id, userId: w.viewer.user.id };
+    ok(await contactMemberService.link(w.owner.ctx, membership));
+    const known = JSON.stringify(await callTool(handler, token, "list_providers"));
+    expect(known).toContain("Dr. Member");
+    for (const secret of ["555-0199", "2 Quiet Ln"]) expect(known).not.toContain(secret);
 
     const clinicians = await callTool(handler, token, "list_providers", { type: "clinician", limit: 1 });
     expect(clinicians.structuredContent.providers).toHaveLength(1);
@@ -1744,7 +1784,7 @@ describe("read tools", { timeout: 60_000 }, () => {
     expectTags("search providers", hits.providers, [provider.id], [plainProvider.id]);
     expectTags("search medications", hits.medications, [med.id], [plainMed.id]);
     expect(lines(found)).toMatch(/- Medication: Zetamol 10 mg.* · tags: alpha, Zephyr$/m);
-    expect(lines(found)).toMatch(/- Provider: Dr\. Zeta.* · tags: Zephyr$/m);
+    expect(lines(found)).toMatch(/- Contact: Dr\. Zeta.* · tags: Zephyr$/m);
 
     for (const result of [timeline, todos, soon, providers, meds, found])
       expect(JSON.stringify(result)).not.toContain("Offgroup");
@@ -2026,9 +2066,12 @@ describe("read tools: nothing private leaves", { timeout: 60_000 }, () => {
       await careRecipientHomeService.saveHome(w.owner.ctx, w.group.id, { street: secrets.recipientAddress }),
     );
     ok(
-      await careRecipientDetailsService.updateOutsideContacts(w.owner.ctx, w.group.id, [
-        { name: "Rosa Outside", relationship: "Neighbor", phone: secrets.outsidePhone },
-      ]),
+      await emergencyListService.addPerson(w.owner.ctx, w.group.id, {
+        id: crypto.randomUUID(),
+        name: "Rosa Outside",
+        relationship: "Neighbor",
+        phone: secrets.outsidePhone,
+      }),
     );
     for (const who of [w.owner, w.caretaker]) {
       ok(
@@ -2036,9 +2079,9 @@ describe("read tools: nothing private leaves", { timeout: 60_000 }, () => {
           phones: [{ label: "Cell", number: secrets.memberPhone }],
           contactEmail: secrets.memberEmail,
           address: secrets.memberAddress,
-          agreed: true,
         }),
       );
+      ok(await memberSharingService.setSharedFields(who.ctx, w.group.id, ["phones", "email", "address"]));
       ok(
         await memberSharingService.updateDetails(who.ctx, w.group.id, who.user.id, {
           relationship: "Son",

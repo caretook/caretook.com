@@ -30,7 +30,7 @@ beforeEach(() => {
 });
 
 const TIMELINE = `/app/groups/${TEST_GROUP.id}/timeline`;
-const PROVIDERS = `/app/groups/${TEST_GROUP.id}/providers`;
+const PROVIDERS = `/app/groups/${TEST_GROUP.id}/contacts`;
 
 const screen = (path: string, id: string): DeviceRoute => ({
   path,
@@ -38,7 +38,7 @@ const screen = (path: string, id: string): DeviceRoute => ({
   module: {
     default: () => (
       <main>
-        <Link to={PROVIDERS}>Fictional providers link</Link>
+        <Link to={PROVIDERS}>Fictional contacts link</Link>
         <Link to="?fictional=1">Fictional filter link</Link>
         <Link to="/app/settings">Fictional settings link</Link>
       </main>
@@ -48,7 +48,7 @@ const screen = (path: string, id: string): DeviceRoute => ({
 
 const ROUTES = [
   screen("/app/groups/:groupId/timeline", "routes/app/groups/timeline/route"),
-  screen("/app/groups/:groupId/providers", "routes/app/groups/providers/route"),
+  screen("/app/groups/:groupId/contacts", "routes/app/groups/providers/route"),
   screen("/app/settings", "routes/app/settings/route"),
 ];
 
@@ -65,7 +65,7 @@ describe("usage counts on the frame", () => {
     await device.settle();
     expect(queued()).toEqual([timeline]);
 
-    await userEvent.click(page.getByRole("link", { name: "Fictional providers link" }));
+    await userEvent.click(page.getByRole("link", { name: "Fictional contacts link" }));
     const providers = opened("groups/providers", TEST_GROUP.id);
     await expect.poll(queued).toEqual([timeline, providers]);
 

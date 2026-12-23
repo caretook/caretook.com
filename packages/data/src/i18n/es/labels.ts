@@ -35,18 +35,16 @@ export default {
       easy_viewer: "observador en vista fácil",
     },
     roleSees: {
-      owner:
-        "Todo lo del grupo, incluidos los datos de contacto, el seguro y los contactos externos de la persona a tu cuidado.",
-      admin:
-        "Todo lo del grupo, incluidos los datos de contacto, el seguro y los contactos externos de la persona a tu cuidado.",
+      owner: "Todo lo del grupo, incluidos los datos de contacto y el seguro de la persona a tu cuidado.",
+      admin: "Todo lo del grupo, incluidos los datos de contacto y el seguro de la persona a tu cuidado.",
       caretaker:
-        "Todo lo relacionado con el cuidado, incluidos los datos de contacto, el seguro y los contactos externos de la persona a tu cuidado.",
+        "Todo lo relacionado con el cuidado, incluidos los datos de contacto y el seguro de la persona a tu cuidado.",
       viewer:
-        "La cronología, los medicamentos, los profesionales de salud, los eventos, las tareas y el perfil básico de la persona a tu cuidado. No ve sus teléfonos, correo, dirección, seguro ni contactos externos.",
+        "La cronología, los medicamentos, los contactos, los eventos, las tareas, los contactos de emergencia y el perfil básico de la persona a tu cuidado. No ve sus teléfonos, correo ni seguro.",
       easy_helper:
-        "El cuidado del grupo en la vista fácil. No ve los teléfonos, el correo, la dirección, el seguro ni los contactos externos de la persona a tu cuidado.",
+        "El cuidado del grupo en la vista fácil. No ve los teléfonos, el correo ni el seguro de la persona a tu cuidado.",
       easy_viewer:
-        "El cuidado del grupo en la vista fácil. No ve los teléfonos, el correo, la dirección, el seguro ni los contactos externos de la persona a tu cuidado.",
+        "El cuidado del grupo en la vista fácil. No ve los teléfonos, el correo ni el seguro de la persona a tu cuidado.",
     },
     roleChanges: {
       owner:
@@ -54,10 +52,10 @@ export default {
       admin:
         "Toda la información del cuidado, el nombre y la configuración del grupo, las invitaciones, las solicitudes para unirse y los roles de los miembros que no son propietarios. No puede agregar, cambiar ni quitar a un propietario, cambiar la configuración de los asistentes ni eliminar el grupo.",
       caretaker:
-        "La cronología, los medicamentos y las dosis, los profesionales de salud, los eventos, las tareas y el perfil de la persona a tu cuidado. No puede cambiar los contactos de emergencia, cambiar el nombre del grupo ni decidir quién está en él.",
+        "La cronología, los medicamentos y las dosis, los contactos, los eventos, las tareas y el perfil de la persona a tu cuidado. No puede cambiar los contactos de emergencia, cambiar el nombre del grupo ni decidir quién está en él.",
       viewer: "Nada del cuidado, salvo marcar las tareas que tiene asignadas.",
       easy_helper:
-        "Registra el cuidado (notas, síntomas, dosis) y solo puede corregir o quitar lo que registró; marca las tareas que tiene asignadas. No puede cambiar los medicamentos, los profesionales de salud, los eventos ni la configuración.",
+        "Registra el cuidado (notas, síntomas, dosis) y solo puede corregir o quitar lo que registró; marca las tareas que tiene asignadas. No puede cambiar los medicamentos, los contactos, los eventos ni la configuración.",
       easy_viewer: "Nada, salvo marcar las tareas que tiene asignadas.",
     },
     medicationType: {
@@ -183,19 +181,19 @@ export default {
       event: "Evento",
       todo: "Tarea",
       medication: "Medicamento nuevo",
-      provider: "Profesional de salud nuevo",
+      provider: "Contacto nuevo",
     },
     searchKind: {
-      provider: "Profesionales de salud",
+      provider: "Contactos",
       medication: "Medicamentos",
       todo: "Tareas",
       entry: "Registros de la cronología",
       condition: "Afecciones",
     },
     searchCount: {
-      provider_one: "{{count}} profesional de salud",
-      provider_many: "{{count}} de profesionales de salud",
-      provider_other: "{{count}} profesionales de salud",
+      provider_one: "{{count}} contacto",
+      provider_many: "{{count}} de contactos",
+      provider_other: "{{count}} contactos",
       medication_one: "{{count}} medicamento",
       medication_many: "{{count}} de medicamentos",
       medication_other: "{{count}} medicamentos",
@@ -235,7 +233,13 @@ export default {
       practice: "Consultorio",
       pharmacy: "Farmacia",
       lab: "Laboratorio",
-      other: "Otro contacto",
+      other: "Otro",
+      aide: "Auxiliar",
+      relative: "Familiar",
+      friend: "Amistad",
+      neighbor: "Vecino o vecina",
+      person: "Persona",
+      place: "Lugar",
     },
     providerTypes: {
       clinician: "Profesionales clínicos",
@@ -243,6 +247,12 @@ export default {
       pharmacy: "Farmacias",
       lab: "Laboratorios",
       other: "Otros",
+      aide: "Auxiliares",
+      relative: "Familiares",
+      friend: "Amistades",
+      neighbor: "Vecinos",
+      person: "Tipo sin definir",
+      place: "Tipo sin definir",
     },
     periodType: {
       home: "Casa",

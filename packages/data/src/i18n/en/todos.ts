@@ -49,8 +49,8 @@ export const todos = defineNamespace("todos", {
     stopped: "Stopped",
     medication: "Medication",
     label: "Link to",
-    placeholder: "Link to a provider, medication, note or event",
-    start: "Type to find a provider, medication, note or event",
+    placeholder: "Link to a contact, medication, note or event",
+    start: "Type to find a contact, medication, note or event",
     preparing: "Preparing search…",
     unavailable: "Search isn't available on this device",
     noMatch: "Nothing to link matches",
@@ -95,6 +95,12 @@ export const todos = defineNamespace("todos", {
     adding: "Adding…",
   },
   // A provider's, medication's or event's open todos. `you` is only an assignee's chip.
-  linked: { title: "Todos", list: "Open todos", you: "you", formerMember: "Former member" },
+  linked: {
+    title: "Todos",
+    assigned: "Assigned to {{name}}",
+    list: "Open todos",
+    you: "you",
+    formerMember: "Former member",
+  },
   writeFailed: "Couldn't save that. Try again.",
 });

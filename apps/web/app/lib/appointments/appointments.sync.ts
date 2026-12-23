@@ -94,7 +94,7 @@ export type RescheduleResult = { ok: true; id: string } | Extract<ActionResult, 
  * copies of its tags (`recordTagRow`, derived ids; the old event keeps its own);
  * copies of the roles it needs (`entryNeedId`) and of its people
  * (`entryMemberRow`; not a blanked name; a claim stays one), flagged so one
- * who left since doesn't refuse the move (`ENTRY_MEMBER_COPY_METADATA`);
+ * who left, or was deleted, since doesn't refuse the move (`ENTRY_MEMBER_COPY_METADATA`);
  * a role held or needed there that's the old event's alone (here-only) gets
  * a row of its own on the new event under the same name (`hereOnlyRoleId`),
  * written after the new event (the server takes one only on a live entry),
@@ -255,6 +255,7 @@ export const rescheduleEvent = async (
         entryId: newId,
         role,
         userId: link.user_id,
+        contactId: link.contact_id ?? null,
         name: link.name,
         // The server refuses it on a typed name.
         claimed: !!link.user_id && link.claimed === 1,
@@ -345,9 +346,9 @@ export const rescheduleEvent = async (
       // `_metadata` is PowerSync's, outside the Drizzle table (as a todo's flags).
       await tx.run(
         sql`INSERT INTO timeline_entry_member
-              (id, group_id, entry_id, role, user_id, name, claimed, created_at, updated_at, created_by, updated_by,
-               _metadata)
-            VALUES (${p.id}, ${p.groupId}, ${p.entryId}, ${p.role}, ${p.userId}, ${p.name}, ${p.claimed},
+              (id, group_id, entry_id, role, user_id, contact_id, name, claimed, created_at, updated_at,
+               created_by, updated_by, _metadata)
+            VALUES (${p.id}, ${p.groupId}, ${p.entryId}, ${p.role}, ${p.userId}, ${p.contactId}, ${p.name}, ${p.claimed},
               ${p.createdAt}, ${p.updatedAt}, ${p.createdBy}, ${p.updatedBy}, ${ENTRY_MEMBER_COPY_METADATA})`,
       );
     }

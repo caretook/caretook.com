@@ -1,67 +1,97 @@
-import type { ProvidersView, ProviderType } from "@caretook/data/schema";
-import type { DirectoryList, TagsByRecord } from "~/lib/providers/providerDirectory";
+import type { ReactElement } from "react";
+import type { ProvidersView } from "@caretook/data/schema";
+import type { GroupPerson } from "~/lib/providers/peopleList";
+import type {
+  ContactSide,
+  DirectoryKind,
+  DirectoryList,
+  HomePlace,
+  TagsByRecord,
+} from "~/lib/providers/providerDirectory";
 import type { LocalProvider } from "~/lib/providers/providers.sync";
 
-import { labelWords, providers } from "@caretook/data/i18n";
-import { providerTypes } from "@caretook/data/labels/providers";
+import { providers } from "@caretook/data/i18n";
+import { HomeRow, MemberRow, ProviderListItem } from "~/components/providers";
 import { EmptyState, List, TITLE_SUB } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { sectionAccent } from "~/lib/app-shell/sectionAccents";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
-import { ProviderListItem } from "~/components/providers";
+import { tagsOfPerson } from "~/lib/providers/peopleList";
+import { compareNames, isMember } from "~/lib/providers/providerDirectory";
+import { placeNames } from "~/lib/providers/providerPlaces";
+import { kindName } from "./DirectoryFilters";
+
+/** A row of the list: a member, or a saved person or place. */
+type Row = GroupPerson<LocalProvider> | LocalProvider;
 
 function ProviderList({
   providers: listed,
-  practiceNames,
+  home = null,
+  placesById,
   label,
   recordTags,
   view,
 }: {
-  providers: LocalProvider[];
-  practiceNames: Map<string, string>;
+  providers: Row[];
+  /** The care recipient's home, at its place among them by name. */
+  home?: HomePlace | null;
+  placesById: ReadonlyMap<string, string>;
   label: string;
   recordTags?: TagsByRecord;
   view: ProvidersView;
 }) {
+  const look = view === "rows" ? "condensed" : "full";
+  const rows: ReactElement[] = listed.map((p) =>
+    isMember(p) ? (
+      <MemberRow key={p.id} person={p} look={look} tags={tagsOfPerson(p, recordTags)} />
+    ) : (
+      <ProviderListItem
+        key={p.id}
+        provider={p}
+        places={placeNames(p, placesById)}
+        tags={recordTags?.get(p.id)}
+        condensed={view === "rows"}
+      />
+    ),
+  );
+  if (home) {
+    const after = listed.findIndex((p) => compareNames(home, p) < 0);
+    rows.splice(after < 0 ? rows.length : after, 0, <HomeRow key="home" home={home} look={look} />);
+  }
   return (
     <List label={label} data-view={view}>
-      {listed.map((p) => (
-        <ProviderListItem
-          key={p.id}
-          provider={p}
-          practiceName={p.practiceId ? (practiceNames.get(p.practiceId) ?? null) : null}
-          tags={recordTags?.get(p.id)}
-          condensed={view === "rows"}
-        />
-      ))}
+      {rows}
     </List>
   );
 }
 
 /**
- * The directory's results: current providers, then past ones under their own
- * label, or why nothing shows. A status line announces how many match after
- * each search or filter.
+ * The results: current ones (the home among them), then past ones
+ * under their own label, or why nothing shows. A status line announces how
+ * many after each search or filter.
  */
 export function DirectoryResults({
+  side,
   total,
   list,
-  practiceNames,
+  placesById,
   text,
   types,
   tagged = false,
   recordTags,
   view = "rows",
 }: {
-  /** Every provider in the group, before filtering. */
+  /** People or places alone; null is both. */
+  side: ContactSide | null;
+  /** Everyone and everything, before filtering. */
   total: number;
-  list: DirectoryList<LocalProvider>;
-  practiceNames: Map<string, string>;
+  list: DirectoryList<Row>;
+  placesById: ReadonlyMap<string, string>;
   /** What's typed in the search box. */
   text: string;
-  /** The types chosen: one names the kind in the heading and empty line, none or several read as providers. */
-  types: readonly ProviderType[];
+  /** The kinds chosen: one names itself in the heading and empty line, none or several read as the side, or as contacts. */
+  types: readonly DirectoryKind[];
   /** Whether a tag filters the list. */
   tagged?: boolean;
   /** Each provider's tags, for the rows' chips. */
@@ -71,39 +101,40 @@ export function DirectoryResults({
 }) {
   const t = useText(providers);
   const words = useWords();
-  const shown = list.current.length + list.past.length;
+  const query = text.trim();
   const type = types.length === 1 ? types[0] : null;
-  const kind = type ?? "all";
-  const filtered = !!text.trim() || types.length > 0 || tagged;
+  const filtered = !!query || types.length > 0 || tagged || !!side;
+  const noun = side ?? "contacts";
   const { easyRole } = useGroup();
-  const emptyMark = filtered ? undefined : sectionAccent("providers", { easy: easyRole });
+  const nothing = total === 0 && !filtered;
   return (
     <>
       <p role="status" className="sr-only">
-        {total === 0 ? "" : t("directory.count", { count: shown })}
+        {nothing ? "" : t(`directory.count.${noun}`, { count: list.count })}
       </p>
 
       <section aria-labelledby="providers-heading" className="space-y-4">
         <h2 id="providers-heading" className="sr-only">
-          {type ? labelWords({ providerTypes }, type, words) : t("directory.all")}
+          {type ? kindName(type, t, words) : t(`directory.all.${noun}`)}
         </h2>
 
-        {total === 0 ? (
-          <EmptyState {...emptyMark}>{t("directory.empty")}</EmptyState>
+        {nothing ? (
+          <EmptyState {...sectionAccent("providers", { easy: easyRole })}>{t("directory.empty")}</EmptyState>
         ) : (
-          shown === 0 && (
+          list.count === 0 && (
             <EmptyState data-empty="">
-              {text.trim()
-                ? t(`directory.noMatch.${kind}`, { text: text.trim() })
-                : t(`directory.none.${kind}`)}
+              {query
+                ? t(`directory.noMatch.${type ?? noun}`, { text: query })
+                : t(`directory.none.${type ?? noun}`)}
             </EmptyState>
           )
         )}
 
-        {list.current.length > 0 && (
+        {(list.current.length > 0 || list.home) && (
           <ProviderList
             providers={list.current}
-            practiceNames={practiceNames}
+            home={list.home}
+            placesById={placesById}
             label={t("directory.current")}
             recordTags={recordTags}
             view={view}
@@ -117,7 +148,7 @@ export function DirectoryResults({
             </h3>
             <ProviderList
               providers={list.past}
-              practiceNames={practiceNames}
+              placesById={placesById}
               label={t("directory.past")}
               recordTags={recordTags}
               view={view}

@@ -39,6 +39,7 @@ export type RepeatingTodoFields = {
   title: string;
   assigneeId: string | null;
   assigneeName: string | null;
+  contactId: string | null;
   /** The assignee took it themselves, for this occurrence only. */
   claimed: boolean;
   dueOn: string | null;
@@ -58,6 +59,7 @@ export type TodoOccurrence = {
   title: string;
   assigneeId: string | null;
   assigneeName: string | null;
+  contactId: string | null;
   dueOn: string;
   dueTime: string | null;
   providerId: string | null;
@@ -85,6 +87,7 @@ export const occurrenceOn = (todo: RepeatingTodoFields, day: string): TodoOccurr
     title: todo.title,
     assigneeId: todo.claimed ? null : todo.assigneeId,
     assigneeName: todo.claimed ? null : todo.assigneeName,
+    contactId: todo.claimed ? null : todo.contactId,
     dueOn: day,
     dueTime: todo.dueTime,
     providerId: todo.providerId,
@@ -150,6 +153,7 @@ export const isUntouchedNext = (todo: RepeatingTodoFields, next: ChainRow) => {
     made.title === next.title &&
     made.assigneeId === next.assigneeId &&
     made.assigneeName === next.assigneeName &&
+    made.contactId === next.contactId &&
     made.dueTime === next.dueTime &&
     made.providerId === next.providerId &&
     made.medicationId === next.medicationId &&

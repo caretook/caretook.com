@@ -2,6 +2,7 @@ import {
   carePeriodService,
   careRecipientService,
   noteDocumentService,
+  providerPlaceService,
   providerService,
   recipientAllergyService,
   timelineEntryService,
@@ -101,17 +102,26 @@ describe("sync.upload: an Undo of one's own delete", () => {
         name: "Elm Clinic",
       }),
     )!;
-    const addClinician = async (name: string) =>
-      ok(
+    const addClinician = async (name: string) => {
+      const clinician = ok(
         await providerService.create(u.caretaker.ctx, {
           groupId: group.id,
           type: "clinician",
           name,
           specialty: "Cardiology",
-          practiceId: practice.id,
           phones: [{ label: "Office", number: "555-0100" }],
         }),
       )!;
+      const link = { groupId: group.id, providerId: clinician.id, placeId: practice.id };
+      ok(await providerPlaceService.link(u.caretaker.ctx, link));
+      return clinician;
+    };
+    const placesOf = async (id: string) => {
+      const all = ok(await providerService.list(u.viewer.ctx, { groupId: group.id })).data;
+      return ok(await providerPlaceService.placesOf(u.viewer.ctx, group.id, all))
+        .get(id)
+        ?.map((p) => p.id);
+    };
     const doctor = await addClinician("Dr. Ada Quill");
     const other = await addClinician("Dr. Bo Fenn");
     ok(
@@ -129,7 +139,6 @@ describe("sync.upload: an Undo of one's own delete", () => {
         deleted_at: null,
         name,
         specialty: "Cardiology",
-        practice_id: practice.id,
         phones: JSON.stringify([{ label: "Office", number: "555-0100" }]),
         updated_at: sqliteTime(),
       });
@@ -142,7 +151,6 @@ describe("sync.upload: an Undo of one's own delete", () => {
     expect(await stored(doctor.id)).toMatchObject({
       name: "",
       specialty: null,
-      practiceId: null,
       phones: [],
     });
 
@@ -163,9 +171,9 @@ describe("sync.upload: an Undo of one's own delete", () => {
       deletedAt: null,
       name: "Dr. Ada Quill",
       specialty: "Cardiology",
-      practiceId: practice.id,
       phones: [{ label: "Office", number: "555-0100" }],
     });
+    expect(await placesOf(doctor.id)).toEqual([practice.id]);
     expect(ok(await noteDocumentService.currentText(u.viewer.ctx, doctor.id))).toBe(
       "Ask about the stress test",
     );
@@ -175,7 +183,8 @@ describe("sync.upload: an Undo of one's own delete", () => {
     ok(await providerService.remove(u.caretaker.ctx, doctor.id));
     ok(await providerService.remove(u.caretaker.ctx, practice.id));
     expect(await outcomes(caretaker, [undoOf(other.id, "Dr. Bo Fenn")])).toEqual(["applied"]);
-    expect(await stored(other.id)).toMatchObject({ deletedAt: null, name: "Dr. Bo Fenn", practiceId: null });
+    expect(await stored(other.id)).toMatchObject({ deletedAt: null, name: "Dr. Bo Fenn" });
+    expect(await placesOf(other.id)).toBeUndefined();
   });
 
   it("brings a period back with a place deleted since, then its document", async () => {

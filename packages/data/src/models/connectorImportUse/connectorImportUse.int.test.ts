@@ -5,19 +5,20 @@ import { randomUUID } from "node:crypto";
 import { eq, is, sql } from "drizzle-orm";
 import { getTableConfig, PgTable } from "drizzle-orm/pg-core";
 import { describe, expect, it } from "vitest";
-import { careRecipientDetailsModel, connectorImportUseModel, timelineEntryModel } from "..";
+import { connectorImportUseModel, timelineEntryModel } from "..";
 import { createWorld, newYDoc, ok, system, typeParagraph } from "../../../test/fixtures";
 import { getDb, withTransaction } from "../../db";
 import * as schema from "../../db/schema";
 import { medicationSchema, recipientDocumentSchema, tagId } from "../../db/schema";
 import {
-  careRecipientDetailsService,
+  emergencyListService,
   entryProviderService,
   entryTodoService,
   medicationConditionService,
   medicationPassService,
   medicationService,
   noteDocumentService,
+  providerPlaceService,
   providerService,
   recipientAllergyService,
   recipientConditionService,
@@ -57,9 +58,9 @@ const importAll = async () => {
         groupId,
         type: "clinician",
         name: "Dr. Example",
-        practiceId: practice,
       }),
     )!.id;
+    ok(await providerPlaceService.link(c, { groupId, providerId: clinician, placeId: practice }));
     const medTime = ok(
       await medicationPassService.create(c, { groupId, name: "Teatime", time: "16:00" }),
     )!.id;
@@ -296,29 +297,24 @@ describe("the use of imported records", () => {
     expect(await useOf("medTime", ids.medTime)).toBe("free");
   });
 
-  it("of an outside contact follows the recipient's details", async () => {
+  it("of an outside contact is that of the person saved, whose place on the list is part of them", async () => {
     const { groupId, u } = await createWorld({ members: [] });
+    const { ctx } = u.owner;
     const id = randomUUID();
-    const contacts = [{ id, name: "Nell Neighbor", phone: "+12065550142" }];
-    ok(await careRecipientDetailsService.updateOutsideContacts(u.owner.ctx, groupId, contacts));
-    const { updatedAt } = ok(
-      await careRecipientDetailsModel.get({ ...system, filter: { groupId: { type: "eq", value: groupId } } }),
-    )!;
+    const nell = { id, name: "Nell Neighbor", relationship: null, phone: "+12065550142" };
+    ok(await emergencyListService.addPerson(ctx, groupId, nell));
+    const { createdAt } = ok(await providerService.getById(ctx, id))!;
     const missing = randomUUID();
     const uses = async () =>
       Object.fromEntries(
         ok(
           await withTransaction((tx) =>
-            connectorImportUseModel.contactUsesOf(
-              groupId,
-              [id, missing].map((id) => ({ id, addedAt: updatedAt })),
-              tx,
-            ),
+            connectorImportUseModel.useOf(groupId, "outsideContact", [id, missing], [createdAt], tx),
           ),
         ),
       );
     expect(await uses()).toEqual({ [id]: "free", [missing]: "gone" });
-    ok(await careRecipientDetailsService.update(u.owner.ctx, groupId, { email: "edith@example.com" }));
+    ok(await emergencyListService.saveList(ctx, groupId, { people: [] }));
     expect(await uses()).toEqual({ [id]: "changed", [missing]: "gone" });
   });
 });

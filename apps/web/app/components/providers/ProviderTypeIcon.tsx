@@ -1,36 +1,38 @@
 import type { ProviderType } from "@caretook/data/schema";
-import type { LucideIcon } from "lucide-react";
 
 import { providerParts } from "@caretook/data/i18n";
-import { Building2, Microscope, Pill, Star, Stethoscope, UserRound } from "lucide-react";
+import { Star } from "lucide-react";
 import { tagColorClass } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
+import { PROVIDER_TYPE_ICONS } from "./providerTypeIcons";
 
-export const PROVIDER_TYPE_ICONS: Record<ProviderType, LucideIcon> = {
-  clinician: Stethoscope,
-  practice: Building2,
-  pharmacy: Pill,
-  lab: Microscope,
-  other: UserRound,
-};
-
-/** Each type's color, from the tag palette (its contrast holds in both themes); Other stays plain. */
+/** Each type's color, from the tag palette (its contrast holds in both themes); Other and a person or place whose kind isn't set stay plain. */
 const TYPE_COLOR: Record<ProviderType, string | null> = {
   clinician: "blue",
   practice: "violet",
   pharmacy: "jade",
   lab: "ochre",
   other: null,
+  aide: "sky",
+  relative: "orchid",
+  friend: "coral",
+  neighbor: "moss",
+  person: null,
+  place: null,
 };
 
-/** A type's fill classes, or null for Other. */
+/** A plain one's: in light a step off the page band (the quiet buttons' fill is the band's own color), in dark that fill. */
+export const PLAIN_FILL = "text-base-content bg-[light-dark(var(--color-base-300),var(--color-quiet-dark))]";
+
+/** A type's fill classes, or null for a plain one. */
 export const providerTypeFill = (type: ProviderType) => tagColorClass(TYPE_COLOR[type]) ?? null;
 
 /**
  * A provider's one icon wherever providers are listed (B-2510): its type's
- * glyph in a circle of its type's color (`providerTypeFill`; Other plain),
+ * glyph in a circle of its type's color (`providerTypeFill`; Other, `person` and `place` plain),
  * faded when past, plain and faded when removed; with `primary` a small star
  * on its bottom right, named for screen readers (never on a past or removed one).
+ * Plain (`PLAIN_FILL`) shows as a circle on a card and on the page band, in both themes.
  * The circle is decorative: the name or the written type beside it says
  * what it is. The star scales with the circle, so chips get it too.
  */
@@ -59,7 +61,7 @@ export function ProviderTypeIcon({
     <span
       aria-hidden="true"
       data-provider-type={type}
-      className={`grid shrink-0 place-items-center rounded-full ${fill ?? "bg-base-200 text-base-content"} ${className} ${faded ? "opacity-60" : ""}`}
+      className={`grid shrink-0 place-items-center rounded-full ${fill ?? PLAIN_FILL} ${className} ${faded ? "opacity-60" : ""}`}
     >
       <Icon className="size-4" />
     </span>

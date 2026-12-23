@@ -57,6 +57,17 @@ export const SYNC_WRITERS = {
       phones: [{ label: "Office", number: "555-0100" }],
     }),
   ),
+  // A place typed by name in the provider's form: saved with the link.
+  provider_place: own("providers.updateProvider (newPlaces)", async (m, db, ctx) => {
+    const r = await m.providers.updateProvider(db, ctx.ids.provider, {
+      newPlaces: [`${ctx.tag} matrix place`],
+    });
+    if (!r.ok) return r;
+    const [row] = await db.powersync.getAll("SELECT id FROM provider_place WHERE provider_id = ?", [
+      ctx.ids.provider,
+    ]);
+    return row ? { ok: true, id: row.id } : { ok: false, error: "no provider_place written" };
+  }),
   timeline_entry_provider: own(
     "providers.linkProvider",
     (m, db, ctx) => m.providers.linkProvider(db, ctx.ids.timeline_entry, ctx.ids.provider),
@@ -275,6 +286,7 @@ export const matrixIds = (ids) => ({
   entry: ids.timeline_entry,
   provider: ids.provider,
   link: ids.timeline_entry_provider,
+  providerPlace: ids.provider_place,
   medication: ids.medication,
   pass: ids.medication_pass,
   allergy: ids.recipient_allergy,

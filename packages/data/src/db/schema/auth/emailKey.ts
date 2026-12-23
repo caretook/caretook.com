@@ -9,9 +9,11 @@ import type { SQL, SQLWrapper } from "drizzle-orm";
 import { sql } from "drizzle-orm";
 import { text } from "drizzle-orm/pg-core";
 
+import { trimEndChars, trimStartChars } from "../../../domain/core/trimChars";
+
 /** The whitespace trimmed from both ends (space, tab, newline, return), the same in JS and SQL. */
 const TRIMMED_SQL = "E' \\t\\n\\r'";
-const TRIM_RE = /^[ \t\n\r]+|[ \t\n\r]+$/g;
+const TRIMMED = " \t\n\r";
 
 const GMAIL = "gmail.com";
 const GOOGLEMAIL = "googlemail.com";
@@ -23,7 +25,7 @@ const GOOGLEMAIL = "googlemail.com";
  * dots. An address with no `@` keys as itself, trimmed and lower-cased.
  */
 export const emailKey = (email: string): string => {
-  const address = email.replace(TRIM_RE, "").toLowerCase();
+  const address = trimEndChars(trimStartChars(email, TRIMMED), TRIMMED).toLowerCase();
   const at = address.lastIndexOf("@");
   if (at < 0) return address;
   const domain = address.slice(at + 1);

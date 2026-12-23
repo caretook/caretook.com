@@ -10,16 +10,19 @@ const setup = async () => {
   const owner = await createUser("owner");
   const caretaker = await createUser("caretaker");
   const viewer = await createUser("viewer");
+  const easyHelper = await createUser("easy-helper");
   const outsider = await createUser("outsider");
   const { group } = await createGroup(owner, [
     { user: caretaker.user, role: "caretaker" },
     { user: viewer.user, role: "viewer" },
+    { user: easyHelper.user, role: "easy_helper" },
   ]);
   return {
     groupId: group.id,
     owner: { ...owner, api: clientFor(owner.ctx.authUser) },
     caretaker: { ...caretaker, api: clientFor(caretaker.ctx.authUser) },
     viewer: { ...viewer, api: clientFor(viewer.ctx.authUser) },
+    easyHelper: { ...easyHelper, api: clientFor(easyHelper.ctx.authUser) },
     outsider: { ...outsider, api: clientFor(outsider.ctx.authUser) },
   };
 };
@@ -150,18 +153,20 @@ describe("careGroup.saveRecipientHome", () => {
     expect(await stored(groupId)).toEqual(cleared);
   });
 
-  it("refuses a viewer, and a bad zone, changing nothing", async () => {
+  it("refuses a viewer, an easy role and a bad zone, changing nothing", async () => {
     const s = await setup();
     const { groupId } = s;
     await s.owner.api.careGroup.saveRecipientHome({ groupId, street: "100 Example St", zip: "97477" });
     const before = await stored(groupId);
     const home = { groupId, city: "Springfield", state: "CO", street: "200 Example St", zip: "80000" };
 
-    const refused = await rejection(
-      s.viewer.api.careGroup.saveRecipientHome({ ...home, timeZone: "America/Denver" }),
-    );
-    expect(refused.code).toBe("FORBIDDEN");
-    expect(refused.data?.code).toBe("permissions:unauthorized");
+    for (const reader of [s.viewer, s.easyHelper]) {
+      const refused = await rejection(
+        reader.api.careGroup.saveRecipientHome({ ...home, timeZone: "America/Denver" }),
+      );
+      expect(refused.code).toBe("FORBIDDEN");
+      expect(refused.data?.code).toBe("permissions:unauthorized");
+    }
     expect(await stored(groupId)).toEqual(before);
 
     const invalid = await rejection(
@@ -173,7 +178,7 @@ describe("careGroup.saveRecipientHome", () => {
 });
 
 describe("emergency contacts", () => {
-  it("are set by owners (outside contacts, order, primary), and refused to caretakers", async () => {
+  it("are saved whole by owners, and refused to caretakers", async () => {
     const s = await setup();
     await s.owner.api.careGroup.updateMemberDetails({
       groupId: s.groupId,
@@ -181,55 +186,56 @@ describe("emergency contacts", () => {
       phones: [PHONE],
     });
 
-    const withRosa = await s.owner.api.careGroup.updateOutsideContacts({
-      groupId: s.groupId,
-      contacts: [{ name: "Rosa", phone: "555 010 4410" }],
-    });
-    const rosaId = withRosa.outsideContacts.map((c) => (c as { id: string }).id)[0]!;
-    const contacts = [
-      { kind: "member" as const, userId: s.caretaker.user.id },
-      { kind: "outside" as const, id: rosaId },
+    const { groupId } = s;
+    const userId = s.caretaker.user.id;
+    const id = crypto.randomUUID();
+    const people = [
+      { kind: "member" as const, userId },
+      { kind: "new" as const, id, name: "Rosa Example", phone: "555 010 4410" },
     ];
-    expect(await s.owner.api.careGroup.setEmergencyContacts({ groupId: s.groupId, contacts })).toEqual({
-      contacts,
-      primaryUserId: null,
+    const save = (who: { api: typeof s.owner.api }) =>
+      who.api.careGroup.saveEmergencyList({ groupId, people, primaryUserId: userId });
+    expect((await rejection(save(s.caretaker))).code).toBe("FORBIDDEN");
+    expect((await rejection(save(s.outsider))).code).toBe("NOT_FOUND");
+    expect(await save(s.owner)).toEqual({
+      contacts: [
+        { kind: "member", userId },
+        { kind: "contact", contactId: id },
+      ],
+      primaryUserId: userId,
     });
-    expect(
-      await s.owner.api.careGroup.setPrimaryContact({ groupId: s.groupId, userId: s.caretaker.user.id }),
-    ).toEqual({ contacts, primaryUserId: s.caretaker.user.id });
-
-    expect(
-      (await rejection(s.caretaker.api.careGroup.setEmergencyContacts({ groupId: s.groupId, contacts })))
-        .code,
-    ).toBe("FORBIDDEN");
-    expect(
-      (await rejection(s.caretaker.api.careGroup.updateOutsideContacts({ groupId: s.groupId, contacts: [] })))
-        .code,
-    ).toBe("FORBIDDEN");
-    expect(
-      (await rejection(s.outsider.api.careGroup.setPrimaryContact({ groupId: s.groupId, userId: null })))
-        .code,
-    ).toBe("NOT_FOUND");
   });
 
   it("refuse a member who shares no phone with a 409", async () => {
     const s = await setup();
     const error = await rejection(
-      s.owner.api.careGroup.setPrimaryContact({ groupId: s.groupId, userId: s.viewer.user.id }),
+      s.owner.api.careGroup.saveEmergencyList({
+        groupId: s.groupId,
+        people: [{ kind: "member", userId: s.viewer.user.id }],
+      }),
     );
     expect(error.code).toBe("CONFLICT");
   });
 });
 
 describe("members' contact details", () => {
-  it("stay private until agreed to, and never return a sign-in email", async () => {
+  it("stay private until ticked for a group, whatever an older app agrees to, and never return a sign-in email", async () => {
     const s = await setup();
     const { api } = s.caretaker;
     const none = { phones: [], contactEmail: null, address: null, agreed: false };
     expect(await api.me.contact()).toEqual(none);
-    const saved = await api.me.updateContact({ phones: [PHONE], contactEmail: "c@example.com" });
+    const saved = await api.me.updateContact({
+      phones: [PHONE],
+      contactEmail: "c@example.com",
+      agreed: true,
+    });
     expect(saved).toMatchObject({ phones: [PHONE], agreed: false, droppedFromEmergencyLists: [] });
-    expect((await api.me.updateContact({ agreed: true })).agreed).toBe(true);
+    const target = { groupId: s.groupId, userId: s.caretaker.user.id };
+    const shown = async () =>
+      (await s.owner.api.careGroup.updateMemberDetails({ ...target, relationship: "Aide" })).share;
+    expect(await shown()).toBeNull();
+    await api.careGroup.setSharedDetails({ groupId: s.groupId, fields: ["phones"] });
+    expect(await shown()).toMatchObject({ phones: [PHONE], email: null });
     expect(await api.me.contact()).toMatchObject({ contactEmail: "c@example.com", agreed: true });
     const members = await s.viewer.api.careGroup.members({ groupId: s.groupId });
     expect(JSON.stringify(members)).not.toContain("@example.com");

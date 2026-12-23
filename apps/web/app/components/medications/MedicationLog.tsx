@@ -17,7 +17,8 @@ import { AsNeededLogButton, useAsNeededLog } from "./AsNeededLog";
  * saving it comes back to where it was opened, `search` kept for the list's);
  * an as-needed one (its own schedule, or an as-needed Med time's) or one with
  * an unknown schedule logs a dose now, asking first past its maximum, so only
- * once today's doses are known (`dueReady`). `error` is that save's.
+ * once today's doses are known (`dueReady`): until then it's hidden but keeps its space, or the
+ * name beside it would wrap again when it shows. `error` is that save's.
  * `variant`: outlined where it stands on the tinted page.
  */
 export function useMedicationLog({
@@ -46,7 +47,11 @@ export function useMedicationLog({
     // A medication in an as-needed Med time is as needed too. Neither that nor an unknown schedule has a
     // due dose for the Dose sheet to open on.
     if (hasNoSlot(scheduleWithPasses(medication.schedule, passes)))
-      return dueReady && <AsNeededLogButton medication={medication} logging={logging} variant={variant} />;
+      return (
+        <span className={dueReady ? "flex" : "invisible flex"}>
+          <AsNeededLogButton medication={medication} logging={logging} variant={variant} />
+        </span>
+      );
     return (
       <Button
         size="sm"

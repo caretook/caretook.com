@@ -8,6 +8,7 @@ import { timelineFilters } from "@caretook/data/i18n";
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { KindIcon } from "~/components/entry/KindIcon";
+import { ContactIcon } from "~/components/members/people/ContactMark";
 import { MemberAvatar } from "~/components/members";
 import { tagOptionMark } from "~/components/tags";
 import { FilterSheet } from "~/components/ui/filters";
@@ -15,7 +16,7 @@ import { useLatestSearch } from "~/components/ui";
 import { KIND_META } from "~/lib/timeline/entryDisplay";
 import { useGroup } from "~/lib/app-shell/group";
 import { useFilterSectionsOpen } from "~/lib/app-shell/useFilterSectionsOpen";
-import { useGroupTypedNames } from "~/lib/timeline/entryMembers.sync";
+import { useGroupEntryContacts, useGroupTypedNames } from "~/lib/timeline/entryMembers.sync";
 import { availableChoicesQuery, useAvailableChoices } from "~/lib/timeline/filterChoices.sync";
 import { membersQuery } from "~/lib/timeline/timeline.sync";
 import {
@@ -35,15 +36,20 @@ const NO_MEMBERS: MemberRow[] = [];
 
 /**
  * A chip's mark, the one its rows show, on or off: a kind's icon in its
- * accent, a tag's swatch in its color, a person's avatar in their look in
+ * accent, a tag's swatch in its color, a saved person's kind, a member's avatar in their look in
  * this group (a typed name or a former member neutral).
  */
 const optionMark =
-  (tags: readonly { id: string; color?: string | null }[]) =>
+  (
+    tags: readonly { id: string; color?: string | null }[],
+    contacts: readonly { id: string; type: string }[],
+  ) =>
   (sectionId: string, option: FilterSheetOption): ReactNode => {
     if (sectionId === KIND_SECTION)
       return option.id in KIND_META ? <KindIcon kind={option.id as TimelineEntryKind} size="sm" /> : null;
     if (sectionId === TAG_SECTION) return tagOptionMark(TAG_SECTION, tags)(sectionId, option);
+    const contact = sectionId === INVOLVED_SECTION && contacts.find(({ id }) => id === option.id);
+    if (contact) return <ContactIcon contact={contact} className="size-5" />;
     if ((sectionId === LOGGED_BY_SECTION || sectionId === INVOLVED_SECTION) && option.person)
       return (
         <MemberAvatar
@@ -76,7 +82,7 @@ export function TimelineFilterSheet({
   choices: FilterState;
   /** The count query a state shows; its `from` (`filteredCountQuery`'s) checks the choices. */
   countQuery: (state: FilterState) => CountQuery;
-  data: Omit<Parameters<typeof timelineFilterSections>[0], "members" | "names">;
+  data: Omit<Parameters<typeof timelineFilterSections>[0], "members" | "contacts" | "names">;
 }) {
   const t = useText(timelineFilters);
   const words = useWords();
@@ -87,12 +93,18 @@ export function TimelineFilterSheet({
   const membersSql = membersQuery(groupId);
   const members = useLiveQuery<MemberRow>(membersSql.sql, membersSql.params, NO_MEMBERS);
   const names = useGroupTypedNames(groupId);
+  const contacts = useGroupEntryContacts(groupId);
   const [keepOpen, setKeepOpen] = useFilterSectionsOpen(userId);
   const count = countQuery(state);
   const [counted] = useLiveQuery<Computed<{ count: number }>>(count.sql, count.params, NO_COUNT);
   const available = useAvailableChoices(availableChoicesQuery(state, (s) => countQuery(s).from));
   const sections = timelineFilterSections(
-    { ...data, members: members.map((m) => ({ userId: m.user_id, name: m.name, image: m.image })), names },
+    {
+      ...data,
+      members: members.map((m) => ({ userId: m.user_id, name: m.name, image: m.image })),
+      contacts,
+      names,
+    },
     state,
     available,
     words,
@@ -113,7 +125,7 @@ export function TimelineFilterSheet({
       }}
       count={counted?.count ?? 0}
       anyLabels={timelineAnyLabels(words)}
-      optionIcon={optionMark(data.tags)}
+      optionIcon={optionMark(data.tags, contacts)}
       keepOpen={keepOpen}
       onKeepOpenChange={setKeepOpen}
     />

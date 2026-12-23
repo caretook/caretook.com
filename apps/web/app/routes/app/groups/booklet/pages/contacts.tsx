@@ -1,20 +1,17 @@
 import type { BookletPage, BookletSheetProps } from "~/lib/booklet/booklet";
 import type { MemberDetailRow } from "~/lib/care-groups/members.sync";
-import type { RecipientDetailsRow } from "~/lib/profiles/recipientDetails";
+import type { EmergencyContactRow } from "~/lib/profiles/emergencyContacts.sync";
 import type { ProviderRow } from "~/lib/providers/providers.sync";
 import type { ContactsPhone, ContactsSection } from "../contactsSheet";
 import type { ReactNode } from "react";
 
-import { canReadRecipient } from "@caretook/data/domain";
 import { booklet, careText, providerShell } from "@caretook/data/i18n";
 import { useId, useMemo } from "react";
-import { useGroup } from "~/lib/app-shell/group";
 import { describedPage } from "~/lib/booklet/booklet";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { loadMemberDetailRows, memberDetailsQuery } from "~/lib/care-groups/members.sync";
-import { toRecipientDetails } from "~/lib/profiles/recipientDetails";
-import { loadRecipientDetailsRows, recipientDetailsQuery } from "~/lib/profiles/recipientDetails.sync";
+import { loadEmergencyContactRows, useEmergencyContacts } from "~/lib/profiles/emergencyContacts.sync";
 import { providersQuery, toProviders } from "~/lib/providers/providers.sync";
 import { useLiveQuery } from "~/lib/sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
@@ -23,13 +20,12 @@ import { contactsSheet } from "../contactsSheet";
 
 // The booklet's care team contacts page: who to call first, the care team
 // with the phones they share, the providers to call (after-hours numbers
-// called out) and the pharmacies. Every member gets it; the recipient's
-// outside contacts join the call-first list only for members who read them
-// (a viewer's device doesn't have them). From the device's copy, live.
+// called out) and the pharmacies. Every member gets it, whole.
+// From the device's copy, live.
 
 type ContactsRows = {
   memberRows: MemberDetailRow[];
-  detailsRows: RecipientDetailsRow[];
+  contactRows: EmergencyContactRow[];
   providerRows: ProviderRow[];
 };
 
@@ -165,33 +161,30 @@ function SectionBody({ section, headingId }: { section: ContactsSection; heading
 
 function ContactsSheet({ groupId, initial, now }: BookletSheetProps<ContactsRows>) {
   const headingId = useId();
-  const { role } = useGroup();
   const t = useText(booklet);
   const words = useWords();
   const q = useMemo(
     () => ({
       members: memberDetailsQuery(groupId),
-      details: recipientDetailsQuery(groupId),
       providers: providersQuery(groupId),
     }),
     [groupId],
   );
   const memberRows = useLiveQuery<MemberDetailRow>(q.members.sql, q.members.params, initial.memberRows);
-  const detailsRows = useLiveQuery<RecipientDetailsRow>(q.details.sql, q.details.params, initial.detailsRows);
+  const contacts = useEmergencyContacts(groupId, initial.contactRows);
   const providerRows = useLiveQuery<ProviderRow>(q.providers.sql, q.providers.params, initial.providerRows);
-  const readsOutside = canReadRecipient(role, "outsideContacts");
 
   const sections = useMemo(
     () =>
       contactsSheet(
         {
           members: memberRows,
-          outsideContacts: readsOutside ? toRecipientDetails(detailsRows[0]).outsideContacts : [],
+          contacts,
           providers: toProviders(providerRows),
         },
         words,
       ),
-    [memberRows, detailsRows, providerRows, readsOutside, words],
+    [memberRows, contacts, providerRows, words],
   );
 
   // With only one of the pair (an empty section is left out), it takes the width.
@@ -241,12 +234,12 @@ export const page: BookletPage<ContactsRows> = {
   orientation: "portrait",
   visible: () => true,
   load: async (db, groupId) => {
-    const [memberRows, detailsRows, providerRows] = await Promise.all([
+    const [memberRows, contactRows, providerRows] = await Promise.all([
       loadMemberDetailRows(db, groupId),
-      loadRecipientDetailsRows(db, groupId),
+      loadEmergencyContactRows(db, groupId),
       readRows<ProviderRow>(db, providersQuery(groupId)),
     ]);
-    return { memberRows, detailsRows, providerRows };
+    return { memberRows, contactRows, providerRows };
   },
   Sheet: ContactsSheet,
 };

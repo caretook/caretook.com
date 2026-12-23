@@ -128,7 +128,7 @@ describe("the Invite by email sheet", () => {
       api: calls.record({
         "invite.createEmail": () =>
           refuse ? refusal("careGroupInviteService:alreadyInvited") : { email: "avery.invited@example.com" },
-        "invite.createLink": () => ({ id: "link-1" }),
+        "invite.createLink": () => ({ invite: { id: "link-1" }, token: "made-up-token" }),
       }),
     });
     // With none waiting, the Pending list is there and empty.

@@ -114,10 +114,10 @@ describe("Button", () => {
 
   test("icon only: its label is the accessible name and the tooltip", async () => {
     const { screen } = await renderInRouter(
-      <Button icon={Plus} label="Add provider" variant="primary" size="sm" />,
+      <Button icon={Plus} label="Add contact" variant="primary" size="sm" />,
     );
-    const button = screen.getByRole("button", { name: "Add provider" });
-    await expect.element(button).toHaveAttribute("title", "Add provider");
+    const button = screen.getByRole("button", { name: "Add contact" });
+    await expect.element(button).toHaveAttribute("title", "Add contact");
     await expect.element(button).toHaveTextContent("");
   });
 

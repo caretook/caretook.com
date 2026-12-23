@@ -1,6 +1,6 @@
 import { useWords } from "~/lib/i18n/useWords";
 import { roleGroups } from "../groupSettings";
-import { roleGroupName, roleName } from "./roleText";
+import { roleGroupName, roleName } from "~/lib/care-groups/roleText";
 
 /**
  * A role `<select>`'s options, grouped: the regular roles, then the easy

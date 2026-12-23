@@ -5,23 +5,22 @@ import type {
   ProviderType,
 } from "@caretook/data/schema";
 
-import { isPracticeType } from "@caretook/data/schema";
+import { canBeAt, isPlaceType } from "@caretook/data/schema";
 import { fold } from "./providerDirectory";
 
 // Importing providers from another care group the user belongs to: a copy,
 // not a share. Pure and client-safe; `importProviders` (providers.sync.ts)
 // writes what it plans, and web:unit tests it.
 //
-// - Copied: type, name, specialty, phones, email, address, website and
-//   status. `isPrimary` is off (the other group's primary isn't this one's).
+// - Copied: type, name, specialty, phones, email, address, website,
+//   hours and status. `isPrimary` is off (the other group's primary isn't this one's).
 //   Provider notes, links and todos stay behind.
 // - Already here: a live provider in the target with the same type and name
 //   (folded: case, accents and spacing ignored). Skipped.
-// - A clinician's or other contact's practice maps to a live practice or
-//   pharmacy here with the same type and name, else it's copied too (once,
-//   however many of its clinicians come along). A deleted (or missing)
-//   source practice isn't copied, and the copy has no practice.
-// - Rows come practices first, so a clinician's practice exists before it.
+// - Each of a person's (or a lab's) places maps to a live provider here with
+//   the same type and name, else it's copied too (once, however many of its
+//   people come along). A deleted (or missing) source place isn't copied.
+// - The links come apart from the rows: they are written after them all.
 
 /** A provider in the source group, as the device lists it (deleted ones may be included). */
 export type ImportSource = {
@@ -29,11 +28,12 @@ export type ImportSource = {
   type: ProviderType;
   name: string;
   specialty: string | null;
-  practiceId: string | null;
+  placeIds: readonly string[];
   phones: ProviderPhone[];
   email: string | null;
   address: string | null;
   website: string | null;
+  hours: string | null;
   status: ProviderStatus;
   isPrimary: boolean;
   deletedAt: string | null;
@@ -52,28 +52,31 @@ export type ImportResult = {
   status: "added" | "alreadyHere";
   /** The provider here: the new copy, or the one that was already here. */
   id: string;
-  /** For a copied clinician or other contact: its practice here was `reused` or `copied`; else null. */
-  practice: "reused" | "copied" | null;
-  /** That practice's id here, or null. */
-  practiceId: string | null;
+  /** The places that came with a copy, by their id here: copied too, or one that was here (`reused`). */
+  places: { id: string; status: "reused" | "copied" }[];
 };
 
-export type ImportPlan = { rows: ImportRow[]; results: ImportResult[] };
+export type ImportPlan = {
+  rows: ImportRow[];
+  /** Who works where, among the copies, by the ids here. */
+  links: { providerId: string; placeId: string }[];
+  results: ImportResult[];
+};
 
 /** A name as duplicates compare it: case, accents and spacing ignored. */
 export const foldName = (name: string) => fold(name).replace(/\s+/g, " ").trim();
 
 const keyOf = (p: { type: ProviderType; name: string }) => `${p.type}\u0000${foldName(p.name)}`;
 
-const contentOf = (p: ImportSource, practiceId: string | null): ProviderContentInput => ({
+const contentOf = (p: ImportSource): ProviderContentInput => ({
   type: p.type,
   name: p.name,
   specialty: p.specialty,
-  practiceId,
   phones: p.phones.map((phone) => ({ ...phone })),
   email: p.email,
   address: p.address,
   website: p.website,
+  hours: p.hours,
   status: p.status,
   isPrimary: false,
 });
@@ -108,50 +111,46 @@ export const planImport = (
   const chosen = [...new Set(chosenIds)]
     .map((id) => byId.get(id))
     .filter((p): p is ImportSource => !!p && !p.deletedAt);
-  const practices: ImportRow[] = [];
-  const others: ImportRow[] = [];
-  const results = new Map<string, ImportResult>();
+  const rows: ImportRow[] = [];
+  const links: ImportPlan["links"] = [];
+  /** What each copy came from, and the places it came with. */
+  const copies = new Map<string, { sourceId: string; places: ImportResult["places"] }>();
 
-  /** Copy a provider here unless the same one is; the id here and whether it's new. */
-  const place = (p: ImportSource, practiceId: string | null, into: ImportRow[]) => {
-    const key = keyOf(p);
-    const existing = here.get(key);
-    if (existing) return { id: existing, added: false };
+  /** Copy a provider here, with its places, unless the same one is; its id here. */
+  const copy = (p: ImportSource): string => {
+    const existing = here.get(keyOf(p));
+    if (existing) return existing;
+    // A person's lab brings its own place along; `canBeAt` ends it there.
+    const places = p.placeIds.flatMap((placeId) => {
+      const place = byId.get(placeId);
+      if (!place || place.deletedAt || !canBeAt(p.type, place.type)) return [];
+      const id = copy(place);
+      return [{ id, status: original.has(id) ? ("reused" as const) : ("copied" as const) }];
+    });
     const id = newId();
-    here.set(key, id);
-    into.push({ id, sourceId: p.id, content: contentOf(p, practiceId) });
-    return { id, added: true };
+    here.set(keyOf(p), id);
+    copies.set(id, { sourceId: p.id, places });
+    rows.push({ id, sourceId: p.id, content: contentOf(p) });
+    for (const placeId of new Set(places.map((place) => place.id))) links.push({ providerId: id, placeId });
+    return id;
   };
 
-  const noPractice = { practice: null, practiceId: null };
-
-  // Chosen practices first, so a clinician chosen with its practice points at that copy.
-  for (const p of chosen.filter((c) => isPracticeType(c.type))) {
-    const { id, added } = place(p, null, practices);
-    results.set(p.id, { sourceId: p.id, status: added ? "added" : "alreadyHere", id, ...noPractice });
-  }
-  for (const p of chosen.filter((c) => !isPracticeType(c.type))) {
-    if (here.has(keyOf(p))) {
-      results.set(p.id, { sourceId: p.id, status: "alreadyHere", id: here.get(keyOf(p))!, ...noPractice });
-      continue;
-    }
-    const sourcePractice = p.practiceId ? byId.get(p.practiceId) : undefined;
-    const practice =
-      sourcePractice && !sourcePractice.deletedAt && isPracticeType(sourcePractice.type)
-        ? place(sourcePractice, null, practices)
-        : null;
-    const { id } = place(p, practice?.id ?? null, others);
+  const results = new Map<string, ImportResult>();
+  // Chosen places first, so a place's own copy is the one its people point at.
+  for (const p of [
+    ...chosen.filter((c) => isPlaceType(c.type)),
+    ...chosen.filter((c) => !isPlaceType(c.type)),
+  ]) {
+    const id = copy(p);
+    const made = copies.get(id);
+    const added = made?.sourceId === p.id;
     results.set(p.id, {
       sourceId: p.id,
-      status: "added",
+      status: added ? "added" : "alreadyHere",
       id,
-      practice: practice ? (original.has(practice.id) ? "reused" : "copied") : null,
-      practiceId: practice?.id ?? null,
+      places: added ? made.places : [],
     });
   }
 
-  return {
-    rows: [...practices, ...others],
-    results: chosen.map((p) => results.get(p.id)!),
-  };
+  return { rows, links, results: chosen.map((p) => results.get(p.id)!) };
 };

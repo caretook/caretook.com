@@ -39,14 +39,17 @@ export const telHref = (number: string): string | null => {
 
 /**
  * An `sms:` link for a number: its digits and a leading `+`, without an
- * extension (a text can't dial one). Null when there are no digits.
+ * extension (a text can't dial one), with `message` written out to send.
+ * Null when there are no digits.
  */
-export const smsHref = (number: string): string | null => {
+export const smsHref = (number: string, message?: string): string | null => {
   const ext = EXTENSION.exec(number);
   const main = ext ? number.slice(0, ext.index) : number;
   const digits = main.replace(/\D/g, "");
   if (!digits) return null;
-  return `sms:${main.trim().startsWith("+") ? "+" : ""}${digits}`;
+  // "?&": iPhones once read only "&body=", Android only "?body=".
+  const body = message ? `?&body=${encodeURIComponent(message)}` : "";
+  return `sms:${main.trim().startsWith("+") ? "+" : ""}${digits}${body}`;
 };
 
 /** A `mailto:` link, or null for an empty address. */
@@ -124,6 +127,13 @@ export const phoneLabelKey = (typed: string, words?: Words) => {
   );
 };
 
+/** Whether a number is labelled a fax: it's shown, but nobody calls or texts it. */
+export const isFax = (phone: ProviderPhone, words?: Words) => phoneLabelKey(phone.label, words) === "Fax";
+
+/** The number to call first: the first that isn't a fax. */
+export const firstToCall = (phones: readonly ProviderPhone[], words?: Words) =>
+  phones.find((phone) => !isFax(phone, words));
+
 /** "Call Dr. Alvarez, office", or "Call Dr. Alvarez" for an unlabelled number. */
 export const callLabel = (name: string, phone: ProviderPhone, words?: Words) => {
   const t = textIn(words);
@@ -131,9 +141,9 @@ export const callLabel = (name: string, phone: ProviderPhone, words?: Words) => 
   return label ? t("callNumber", { name, label }) : t("call", { name });
 };
 
-/** The action for one of a provider's numbers, or null when it can't be dialled. */
+/** The action for one of a provider's numbers, or null when it can't be dialled or is a fax. */
 export const callAction = (name: string, phone: ProviderPhone, words?: Words): ContactAction | null => {
-  const href = telHref(phone.number);
+  const href = isFax(phone, words) ? null : telHref(phone.number);
   return href ? { kind: "call", href, label: callLabel(name, phone, words), value: phone.number } : null;
 };
 
@@ -144,9 +154,9 @@ export const textLabel = (name: string, phone: ProviderPhone, words?: Words) => 
   return label ? t("textNumber", { name, label }) : t("text", { name });
 };
 
-/** A text message to one of someone's numbers, or null when it has no digits. */
+/** A text message to one of someone's numbers, or null when it has no digits or is a fax. */
 export const textAction = (name: string, phone: ProviderPhone, words?: Words): ContactAction | null => {
-  const href = smsHref(phone.number);
+  const href = isFax(phone, words) ? null : smsHref(phone.number);
   return href ? { kind: "text", href, label: textLabel(name, phone, words), value: phone.number } : null;
 };
 
@@ -186,18 +196,27 @@ const websiteAction = (
 const present = (actions: (ContactAction | null)[]) => actions.filter((a): a is ContactAction => a !== null);
 
 /**
- * A list row's quick actions: call the first number, email, and map the
+ * A list row's quick actions: call the first number (never a fax), email, and map the
  * address, each only when there's something to reach. (Websites and the
  * other numbers are on the provider's page.)
  */
-export const quickActions = ({ name, phones, email, address }: Contactable, words?: Words): ContactAction[] =>
-  present([
-    phones[0] ? callAction(name, phones[0], words) : null,
+export const quickActions = (
+  { name, phones, email, address }: Contactable,
+  words?: Words,
+): ContactAction[] => {
+  const phone = firstToCall(phones, words);
+  return present([
+    phone ? callAction(name, phone, words) : null,
     emailAction(name, email, words),
     mapAction(name, address, words),
   ]);
+};
 
-/** Every way to reach a provider: each number, then email, address and website. */
+/** A contacts list's own actions: call, and for a place directions too. */
+export const listActions = (contact: Contactable, { place }: { place: boolean }, words?: Words) =>
+  quickActions(contact, words).filter(({ kind }) => kind === "call" || (place && kind === "map"));
+
+/** Every way to reach a provider: each number but a fax, then email, address and website. */
 export const allActions = (
   { name, phones, email, address, website }: Contactable,
   words?: Words,
@@ -209,23 +228,35 @@ export const allActions = (
     websiteAction(name, website, words),
   ]);
 
-/** One visible contact link: the action, its text and an optional caption. */
+/** What a number offers on its owner's page: a call, and a text to a mobile; a fax nothing. */
+export const phoneActions = (name: string, phone: ProviderPhone, words?: Words): ContactAction[] =>
+  present([
+    callAction(name, phone, words),
+    phoneLabelKey(phone.label, words) === "Mobile" ? textAction(name, phone, words) : null,
+  ]);
+
+/** One visible contact detail: the action (null for a fax, which only shows), its text and an optional caption. */
 export type ContactDetail = {
-  action: ContactAction;
+  action: ContactAction | null;
   /** What shows: the number, the address on one line, the email. */
   text: string;
   /** A number's label ("Office"), shown muted after it; null when there's none. */
   caption: string | null;
 };
+/** A detail that is a link. */
+export type ContactLink = ContactDetail & { action: ContactAction };
 
-const callDetail = (name: string, phone: ProviderPhone, words?: Words): ContactDetail | null => {
+const phoneText = (phone: ProviderPhone, words?: Words) => ({
+  text: phone.number.trim(),
+  caption: phoneLabelText(phone.label, words) || null,
+});
+
+const callDetail = (name: string, phone: ProviderPhone, words?: Words): ContactLink | null => {
   const action = callAction(name, phone, words);
-  return action
-    ? { action, text: phone.number.trim(), caption: phoneLabelText(phone.label, words) || null }
-    : null;
+  return action ? { action, ...phoneText(phone, words) } : null;
 };
 
-const mapDetail = (name: string, address: string | null, words?: Words): ContactDetail | null => {
+const mapDetail = (name: string, address: string | null, words?: Words): ContactLink | null => {
   const action = mapAction(name, address, words);
   if (!action) return null;
   const text = action.value
@@ -239,7 +270,7 @@ const mapDetail = (name: string, address: string | null, words?: Words): Contact
 /**
  * Every contact detail as visible links (Easy mode's search result): each
  * number (with its label), then the address (lines joined with commas) and
- * the email, each only when it makes a link. The website stays on the
+ * the email, each only when it makes a link, but a fax, which shows as text. The website stays on the
  * provider's page.
  */
 export const contactDetails = (
@@ -247,7 +278,9 @@ export const contactDetails = (
   words?: Words,
 ): ContactDetail[] => {
   const details = [
-    ...phones.map((phone) => callDetail(name, phone, words)),
+    ...phones.map((phone) =>
+      isFax(phone, words) ? { action: null, ...phoneText(phone, words) } : callDetail(name, phone, words),
+    ),
     mapDetail(name, address, words),
   ].filter((d): d is ContactDetail => d !== null);
   const mail = emailAction(name, email, words);
@@ -256,12 +289,15 @@ export const contactDetails = (
 };
 
 /**
- * A Full directory row's contact line (B-940): the first number and the
+ * A Full directory row's contact line (B-940): the first number that isn't a fax and the
  * address as visible links, and the email as an icon button. Each is null
  * when it can't make a link.
  */
-export const rowContact = ({ name, phones, email, address }: Contactable, words?: Words) => ({
-  call: phones[0] ? callDetail(name, phones[0], words) : null,
-  map: mapDetail(name, address, words),
-  email: emailAction(name, email, words),
-});
+export const rowContact = ({ name, phones, email, address }: Contactable, words?: Words) => {
+  const phone = firstToCall(phones, words);
+  return {
+    call: phone ? callDetail(name, phone, words) : null,
+    map: mapDetail(name, address, words),
+    email: emailAction(name, email, words),
+  };
+};

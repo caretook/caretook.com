@@ -28,6 +28,8 @@ import {
 import { toFtsMatch } from "@caretook/data/domain";
 import { parseJson } from "../core/json";
 import { previewText } from "../live-notes/notes.sync";
+import { joinPlaceNames } from "../providers/providerPlaces";
+import { parsePlaceList, placeNamesColumn } from "../providers/providerPlaces.sync";
 import { createSearchTables, dropSearchTables, SEARCH_SOURCE_TABLES } from "./searchTables.sync";
 import { toLocalTimestamp } from "../timeline/timeline.sync";
 
@@ -45,7 +47,7 @@ export { matchingTagIds } from "./tagMatch";
  * search document holds change: devices then rebuild their index on the
  * next open.
  */
-export const SEARCH_INDEX_VERSION = 8;
+export const SEARCH_INDEX_VERSION = 9;
 
 /** bm25 weights for (title, body): a match in a title-like field ranks above one in the text. */
 const WEIGHTS = "4.0, 1.0";
@@ -144,15 +146,14 @@ type ProviderSourceRow = DeviceRow<
   typeof providers,
   "id" | "group_id" | "name" | "specialty" | "phones" | "deleted_at"
 > &
-  DocumentColumns & { practice_name: DeviceRow<typeof providers>["name"] | null };
+  DocumentColumns & { place_names: string };
 
 const readProviders = async (db: SqlRunner, ids: string[] | null): Promise<SearchDocument[]> => {
   const filter = idFilter("p.id", ids);
   const rows = await db.getAll<ProviderSourceRow>(
-    `SELECT p.id, p.group_id, p.name, p.specialty, p.phones, p.deleted_at, pr.name AS practice_name,
+    `SELECT p.id, p.group_id, p.name, p.specialty, p.phones, p.deleted_at, ${placeNamesColumn("p")},
             ${documentColumns("p.id")}
      FROM provider p
-     LEFT JOIN provider pr ON pr.id = p.practice_id AND pr.group_id = p.group_id
      LEFT JOIN note_document d ON d.id = p.id
      ${filter.sql}`,
     filter.params,
@@ -164,7 +165,7 @@ const readProviders = async (db: SqlRunner, ids: string[] | null): Promise<Searc
       groupId: row.group_id,
       name: row.name,
       specialty: row.specialty,
-      practiceName: row.practice_name,
+      placeNames: joinPlaceNames(parsePlaceList(row.place_names)),
       phones: parseProviderPhones(row.phones).map((phone) => phone.number),
       deletedAt: row.deleted_at,
       documentText: row.deleted_at ? null : documentText(row),
@@ -320,8 +321,8 @@ const dirtyItems = async (tx: Tx): Promise<Record<SearchItemType, string[]>> => 
        UNION SELECT e.id FROM timeline_entry e WHERE e.created_by IN (${dirty("'user'")})`,
     ),
     tx.getAll<Computed<{ id: string | null }>>(
-      `${dirty("'provider', 'note_document', 'note_update'")}
-       UNION SELECT p.id FROM provider p WHERE p.practice_id IN (${dirty("'provider'")})`,
+      `${dirty("'provider', 'provider_place', 'note_document', 'note_update'")}
+       UNION SELECT l.provider_id FROM provider_place l WHERE l.place_id IN (${dirty("'provider'")})`,
     ),
     tx.getAll<Computed<{ id: string | null }>>(
       `${dirty("'medication', 'medication_condition', 'note_document', 'note_update'")}

@@ -94,6 +94,13 @@ export const entryMedication = (entry: object): EntryMedication | null | undefin
   "medication" in entry ? (entry as WithMedication).medication : undefined;
 
 /**
+ * Whether an entry's medication may still arrive, so its row doesn't name it
+ * yet: not read yet, or not on a device whose first sync isn't done.
+ */
+export const nameAwaited = (medication: EntryMedication | null | undefined, firstSyncDone: boolean) =>
+  medication === undefined || (medication === null && !firstSyncDone);
+
+/**
  * A dose's or change's two parts: what happened ("Given 1 tablet") and its
  * note (a dose's note, a stop's note), or null for any other entry. A pass's
  * move names no medication: its `what` is the whole line ("Morning moved

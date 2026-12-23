@@ -13,6 +13,8 @@ const link = (role: string, who: { userId: string } | { name: string }, claimed 
   role,
   userId: null,
   name: null,
+  contactId: null,
+  contact: null,
   claimed,
   ...who,
 });

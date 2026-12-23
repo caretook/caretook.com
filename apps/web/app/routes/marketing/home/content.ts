@@ -82,13 +82,13 @@ export const homeContent = {
       },
       {
         id: "providers",
-        label: "Providers",
+        label: "Contacts",
         body: [
           "Every doctor, pharmacy, and helper in one list, with a button to call, directions, and your notes.",
         ],
         image: {
           name: "providers",
-          alt: "Grandma Edie's provider directory: her pharmacy, doctors, family medicine practice, home health aide and hospital, each with a call button.",
+          alt: "Grandma Edie's contacts: her pharmacy, her doctors, her home and the people who help, from A to Z, most with a call button.",
         },
       },
     ],

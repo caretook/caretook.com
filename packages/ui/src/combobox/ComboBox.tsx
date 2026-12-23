@@ -1,7 +1,7 @@
 import type { LucideIcon } from "lucide-react";
 import type { FieldControl } from "../fieldIds";
 
-import type { ComponentProps, KeyboardEvent, Ref, RefObject } from "react";
+import type { ComponentProps, KeyboardEvent, ReactNode, Ref, RefObject } from "react";
 
 import { useContext, useEffect, useEffectEvent, useRef, useState } from "react";
 import {
@@ -19,8 +19,18 @@ import {
 import { SURFACE } from "../styles";
 import { useKitText } from "../kitWords";
 
-/** One choice in a combo box: `description` is a second, dimmer line; `icon` says what it is (decorative). */
-export type ComboBoxOption = { id: string; label: string; description?: string; icon?: LucideIcon };
+/**
+ * One choice in a combo box: `description` is a second, dimmer line; `icon` says what it is (decorative).
+ * `mark` is the caller's own picture in the icon's place (an avatar, a coloured chip; decorative too),
+ * and its description wraps rather than being cut.
+ */
+export type ComboBoxOption = {
+  id: string;
+  label: string;
+  description?: string;
+  icon?: LucideIcon;
+  mark?: ReactNode;
+};
 
 /** A titled run of choices after the plain ones (ids unique across the whole list); with none, it isn't shown. */
 export type ComboBoxSection = { id: string; heading: string; options: readonly ComboBoxOption[] };
@@ -38,7 +48,7 @@ const UNFILTERED: readonly object[] = [];
 /** The text field: an input, or with `multiline` a textarea. Both types, so one ref fits either. */
 type TextField = HTMLInputElement & HTMLTextAreaElement;
 
-/** The list's tallest, in px; a longer one scrolls. */
+/** The list's tallest, in px, unless the caller says (`listMaxHeight`); a longer one scrolls. */
 const LIST_MAX_HEIGHT = 288;
 
 const CREATE = "\u0000create";
@@ -78,6 +88,8 @@ const ICON_ITEM = "grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3";
  * `aria-invalid`, `aria-describedby` and classes) go on the text input, with
  * the input's own `name` (it then posts the text) and `maxLength`.
  *
+ * On its own it is a field's full size, so it matches the form around it.
+ *
  * `multiline` makes the field a textarea, as tall as its text, for a value
  * that wraps or holds line breaks (an address): an input would drop them.
  * Enter still picks a highlighted choice; with none, it's the caller's to
@@ -97,8 +109,10 @@ export function ComboBox({
   onInputChange,
   onSelect,
   createLabel,
+  createMark,
   onCreate,
   emptyText,
+  listMaxHeight = LIST_MAX_HEIGHT,
   onClose,
   focusOnMount,
   opensOn = "focus",
@@ -119,9 +133,13 @@ export function ComboBox({
   onInputChange: (text: string) => void;
   onSelect: (id: string) => void;
   createLabel?: (text: string) => string;
+  /** The last choice's `mark`, so it lines up with choices that have one. */
+  createMark?: ReactNode;
   onCreate?: (text: string) => void;
   /** Shown in the list when nothing matches and there's nothing to create. */
   emptyText?: string;
+  /** The list's tallest, in px (never more than the room there is). */
+  listMaxHeight?: number;
   /** The field lost focus (`blur`, focus is elsewhere now) or Escape was pressed with the list closed (`escape`). */
   onClose?: (reason: "blur" | "escape") => void;
   /** Put the cursor in the field when it appears (it replaced the button that opened it). */
@@ -154,7 +172,10 @@ export function ComboBox({
   }
   const titled = (sections ?? []).filter((section) => section.options.length > 0);
   const typed = inputValue.trim();
-  const create = onCreate && typed ? { id: CREATE, label: createLabel ? createLabel(typed) : typed } : null;
+  const create =
+    onCreate && typed
+      ? { id: CREATE, label: createLabel ? createLabel(typed) : typed, mark: createMark }
+      : null;
   // Typing mode: an empty field has no list, so React Aria closes it (and
   // won't open it) once the collection is empty and empty ones aren't allowed.
   // Nor does the text a pick just put in (React Aria would reopen on it).
@@ -238,9 +259,9 @@ export function ComboBox({
       className={`w-full ${className}`.trim()}
     >
       {multiline ? (
-        <ComboBoxTextArea {...field} className="textarea textarea-sm w-full" {...control} />
+        <ComboBoxTextArea {...field} className="textarea w-full" {...control} />
       ) : (
-        <Input {...field} className="input input-sm w-full" {...control} />
+        <Input {...field} className="input w-full" {...control} />
       )}
       <OpenAfterScroll placing={placing} input={input} listed={listed} onDone={() => setPlacing(null)} />
       <Reopen on={woken} input={input} listed={listed} />
@@ -248,7 +269,7 @@ export function ComboBox({
       <AriaPopover
         placement="bottom start"
         // A prop, not a class: React Aria sets the max-height inline (less when there's less room).
-        maxHeight={LIST_MAX_HEIGHT}
+        maxHeight={listMaxHeight}
         className={`${SURFACE} w-[var(--trigger-width)] min-w-56 overflow-y-auto p-1`}
       >
         <ListBox
@@ -261,7 +282,11 @@ export function ComboBox({
           {listed && options.map((item) => <Option key={item.id} item={item} />)}
           {listed &&
             titled.map((section) => (
-              <ListBoxSection key={section.id} id={section.id} className="border-base-300 mt-1 border-t pt-1">
+              <ListBoxSection
+                key={section.id}
+                id={section.id}
+                className="border-base-300 mt-1 border-t pt-1 first:mt-0 first:border-t-0 first:pt-0"
+              >
                 <Header className="text-muted px-3 pt-1 pb-0.5 text-xs font-semibold">
                   {section.heading}
                 </Header>
@@ -393,24 +418,33 @@ function staysPut(list: HTMLElement | null) {
 
 function Option({ item }: { item: ComboBoxOption }) {
   // The label stays the item's first child and the description its second,
-  // with or without an icon (tests and helpers read the first child as the
-  // label): the icon comes last in the markup and the grid puts it first.
-  const Icon = item.icon;
-  const text = Icon ? " col-start-2" : "";
+  // with or without an icon or mark (tests and helpers read the first child as the
+  // label): the picture comes last in the markup and the grid puts it first.
+  const { icon: Icon, mark } = item;
+  const pictured = !!Icon || !!mark;
+  const text = pictured ? " col-start-2" : "";
+  const rows = item.description ? "row-span-2" : "";
   return (
     <ListBoxItem
       ref={scrollsItsList}
       id={item.id}
       textValue={item.label}
-      className={`${ITEM} ${Icon ? ICON_ITEM : "flex flex-col"} ${item.id === CREATE ? "text-primary-ink font-medium" : ""}`}
+      className={`${ITEM} ${pictured ? ICON_ITEM : "flex flex-col"} ${item.id === CREATE ? "text-primary-ink font-medium" : ""}`}
     >
       <span className={`truncate${text}`}>{item.label}</span>
-      {item.description && <span className={`text-muted truncate text-sm${text}`}>{item.description}</span>}
-      {Icon && (
-        <Icon
-          aria-hidden="true"
-          className={`text-muted col-start-1 row-start-1 size-4 shrink-0 ${item.description ? "row-span-2" : ""}`}
-        />
+      {item.description && (
+        <span className={`text-muted text-sm ${mark ? "wrap-break-word" : "truncate"}${text}`}>
+          {item.description}
+        </span>
+      )}
+      {mark ? (
+        <span aria-hidden="true" className={`col-start-1 row-start-1 ${rows}`}>
+          {mark}
+        </span>
+      ) : (
+        Icon && (
+          <Icon aria-hidden="true" className={`text-muted col-start-1 row-start-1 size-4 shrink-0 ${rows}`} />
+        )
       )}
     </ListBoxItem>
   );

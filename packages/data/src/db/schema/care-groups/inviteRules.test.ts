@@ -110,7 +110,7 @@ describe("emailMatches", () => {
 describe("the consent text", () => {
   it("has a version and names what the group shares", () => {
     expect(CONSENT_VERSION).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-    for (const word of ["timeline", "notes", "vitals", "medications", "providers"])
+    for (const word of ["timeline", "notes", "vitals", "medications", "contacts"])
       expect(CONSENT_TEXT).toContain(word);
   });
 });

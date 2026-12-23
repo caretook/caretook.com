@@ -10,6 +10,7 @@ import { refuse } from "../core/api";
 import { timelineEntryTodos } from "../sync/schema";
 import { forbidden, groupFor, nowTimestamp, readRows } from "../timeline/timeline.sync";
 import { isTodoWriter } from "@caretook/data/domain";
+import { todoRowSql } from "./todoRow.sync";
 
 // Which todos a timeline entry links, on this device: the entry ↔
 // todo links (`timeline_entry_todo`), many to many. Writes queue for upload,
@@ -28,7 +29,7 @@ import { isTodoWriter } from "@caretook/data/domain";
 
 /** An entry's live linked todos, open and done (sort them with `todoOrder` / `doneOrder`). */
 export const entryTodosQuery = (entryId: string): LocalQuery => ({
-  sql: `SELECT t.* FROM timeline_entry_todo l
+  sql: `SELECT ${todoRowSql("t")} FROM timeline_entry_todo l
         JOIN todo t ON t.id = l.todo_id AND t.group_id = l.group_id
         WHERE l.entry_id = ? AND t.deleted_at IS NULL
         ORDER BY l.created_at, l.id`,
@@ -128,7 +129,7 @@ export const unlinkTodo = async (db: SyncDb, entryId: string, todoId: string): P
 };
 
 // ---------------------------------------------------------------------------
-// The todo page's Linked to
+// The todo page's About
 // ---------------------------------------------------------------------------
 
 /** The documents of a todo's live linked entries, as `NoteDocRow`s (their preview text: `previewText`). */

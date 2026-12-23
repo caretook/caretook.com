@@ -2,6 +2,7 @@ import type { EntryCondition } from "./timeline.sync";
 
 import { ENTRY_DEFAULT_ROLES, rolesFor, takesCustomRoles } from "@caretook/data/domain";
 import { historyCutoff } from "../appointments/upcoming";
+import { contactMemberSql } from "../providers/heldContact.sync";
 import { toLocalTimestamp } from "./timeline.sync";
 import { TIMELINE_KINDS } from "./timelineFilters";
 
@@ -12,8 +13,8 @@ import { TIMELINE_KINDS } from "./timelineFilters";
 /** A time range: ISO 8601, `from` inclusive, `to` exclusive; null for no bound. */
 export type WhenRange = { from: string | null; to: string | null };
 
-/** One Involved choice: a member by user id, or a typed name (no account). */
-export type InvolvedChoice = { userId: string } | { name: string };
+/** One Involved choice: a member or a saved person by their own id (both UUIDs, so one never reads as the other), or a typed name. */
+export type InvolvedChoice = { personId: string } | { name: string };
 
 /** The timeline's filter choices. An empty list is "any"; a narrowing counts only while its kind is chosen. */
 export type TimelineChoices = {
@@ -80,6 +81,9 @@ export const FITTING_ROW = `(${TIMELINE_KINDS.flatMap((kind) => {
  */
 export const LOGGERS_OWN = `(((timeline_entry.kind = 'vital' OR (timeline_entry.kind = 'dose' AND ${DOSE_GIVEN})) AND NOT EXISTS (SELECT 1 ${MEMBER_ROW} AND m.role IN (${quoted(ENTRY_DEFAULT_ROLES)}) AND ${FITTING_ROW})) OR (timeline_entry.kind = 'nutrition' AND NOT EXISTS (SELECT 1 ${MEMBER_ROW} AND ${FITTING_ROW})))`;
 
+/** Who a role row `m` names: a member, whether by account or as the saved person linked to them, else a saved person. */
+export const PERSON_ID = `coalesce(m.user_id, ${contactMemberSql("m")}, m.contact_id)`;
+
 /** The characters JS `trim()` takes off (white space and line ends), as SQLite's `char()`. */
 const TRIM_CHARS = `char(${[
   0x9, 0xa, 0xb, 0xc, 0xd, 0x20, 0xa0, 0x1680, 0x2000, 0x2001, 0x2002, 0x2003, 0x2004, 0x2005, 0x2006, 0x2007,
@@ -133,26 +137,26 @@ const kindsCondition = ({ kinds, vitals, symptoms }: TimelineChoices): EntryCond
 };
 
 /**
- * Involved: a role row naming one of the members, or one of the typed names
+ * Involved: a role row naming one of the members or saved people, or one of the typed names
  * (as `foldName` folds them, on both sides); in a role that fits the entry;
  * or a vital or given dose one of the members logged, with no Gave or
  * Measured row that fits it.
  */
 const involvedCondition = (involved: readonly InvolvedChoice[]): EntryCondition | null => {
-  const users = involved.flatMap((c) => ("userId" in c ? [c.userId] : []));
+  const people = involved.flatMap((c) => ("personId" in c ? [c.personId] : []));
   const names = involved.flatMap((c) => ("name" in c && foldName(c.name) ? [foldName(c.name)] : []));
   const terms: string[] = [];
   const params: unknown[] = [];
-  if (users.length) {
+  if (people.length) {
     terms.push(
-      `EXISTS (SELECT 1 ${MEMBER_ROW} AND m.user_id IN (${marks(users)}) AND ${FITTING_ROW})`,
-      `(timeline_entry.created_by IN (${marks(users)}) AND ${LOGGERS_OWN})`,
+      `EXISTS (SELECT 1 ${MEMBER_ROW} AND ${PERSON_ID} IN (${marks(people)}) AND ${FITTING_ROW})`,
+      `(timeline_entry.created_by IN (${marks(people)}) AND ${LOGGERS_OWN})`,
     );
-    params.push(...users, ...users);
+    params.push(...people, ...people);
   }
   if (names.length) {
     terms.push(
-      `EXISTS (SELECT 1 ${MEMBER_ROW} AND m.user_id IS NULL AND (${names.map(() => `${TRIMMED_NAME} GLOB ?`).join(" OR ")}) AND ${FITTING_ROW})`,
+      `EXISTS (SELECT 1 ${MEMBER_ROW} AND m.user_id IS NULL AND m.contact_id IS NULL AND (${names.map(() => `${TRIMMED_NAME} GLOB ?`).join(" OR ")}) AND ${FITTING_ROW})`,
     );
     params.push(...names.map(foldedGlob));
   }

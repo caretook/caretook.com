@@ -18,6 +18,7 @@ import {
 } from "../models";
 import { isSystemUser } from "../permissions";
 import * as careGroupMemberService from "./careGroupMemberService";
+import * as contactMemberService from "./contactMemberService";
 import { groupDisplayName } from "./groupNames";
 import { makerMayStill } from "./inviteMaker";
 import { takeSignUpUse } from "./linkSignUpUses";
@@ -229,7 +230,7 @@ export const requestWithLink = async (
 /**
  * Hold what answering request `id` writes, before the request itself
  * (`lockForJoin`): the decider's account, and when approving, the
- * requester's, the link's maker's and the group. Read unlocked: none of
+ * requester's, the link's maker's, the group and its memberships. Read unlocked: none of
  * these changes while the request lives (a deletion only empties them).
  */
 const holdForAnswer = async (ctx: ServiceContext, id: string, { joins }: { joins: boolean }, tx: Tx) => {
@@ -242,7 +243,10 @@ const holdForAnswer = async (ctx: ServiceContext, id: string, { joins }: { joins
     { userIds: [request?.userId ?? null, inviter, decider], groupId: request?.groupId },
     tx,
   );
-  return isError(held) ? held : null;
+  if (isError(held)) return held;
+  // What approving links to the member (`linkContact`) is locked after the memberships.
+  const members = request ? await careGroupMemberModel.lockGroupMembers(request.groupId, tx) : null;
+  return isError(members) ? members : null;
 };
 
 /**
@@ -292,6 +296,28 @@ const inviterOf = async (request: CareGroupJoinRequestModel, decider: string | n
   if (isError(invite)) return invite;
   const maker = invite?.consentAttestedBy ?? invite?.createdBy ?? null;
   return maker && maker !== SYSTEM_USER.id ? maker : decider;
+};
+
+/** What became of the requests made with a link: `pending` while one waits, `answered`, or null for none. Unscoped. */
+export const askedWith = async (inviteId: string) => {
+  const found = await careGroupJoinRequestModel.list({
+    ...system(),
+    filter: { inviteId: { type: "eq", value: inviteId } },
+    paginate: { page: 1, limit: 100 },
+  });
+  if (isError(found)) return found;
+  if (!found.data.length) return null;
+  return found.data.some(({ status }) => status === "pending") ? ("pending" as const) : ("answered" as const);
+};
+
+/** Asked with a link made for a saved person: they're that person now. */
+const linkContact = async (request: CareGroupJoinRequestModel, tx: Tx) => {
+  if (!request.inviteId) return null;
+  const invite = await careGroupInviteModel.getById(request.inviteId, system(tx));
+  if (isError(invite)) return invite;
+  if (!invite?.contactId) return null;
+  const { groupId, userId } = request;
+  return contactMemberService.linkJoined(tx, { groupId, contactId: invite.contactId, userId });
 };
 
 const decide = async (
@@ -352,6 +378,8 @@ export const approve = (ctx: ServiceContext, id: string, opts: { mail?: JoinMail
       });
       if (isError(member)) return member;
     }
+    const unlinked = await linkContact(request, tx);
+    if (unlinked) return unlinked;
 
     const approved = await decide(request, "approved", decider, tx);
     if (isError(approved)) return approved;

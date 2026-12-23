@@ -7,7 +7,7 @@ export const frame = defineNamespace("frame", {
     timeline: "Timeline",
     planner: "Planner",
     medications: "Medications",
-    providers: "Providers",
+    providers: "Contacts",
   },
   group: {
     switch: "{{name}}: switch care group",
@@ -49,6 +49,12 @@ export const frame = defineNamespace("frame", {
     message_other: "Sign out and lose them?",
     stay: "Stay signed in",
     anyway: "Sign out anyway",
+    // When the last of them was sent while the question was up.
+    sent: {
+      title: "Nothing is waiting to send",
+      message: "You can sign out now.",
+      confirm: "Sign out now",
+    },
     // When the device's copy couldn't be opened to count them.
     uncounted: {
       title: "We couldn't check for unsent changes",
@@ -131,7 +137,7 @@ export const frame = defineNamespace("frame", {
   deletedLater: "Deleted: {{title}} and later visits",
   nudge: {
     help: {
-      providers: "Add the providers who help with {{name}}'s care?",
+      providers: "Add the contacts who help with {{name}}'s care?",
       profile: "Add {{name}}'s conditions?",
       medications: "Add {{name}}'s medications?",
       period: "Say where {{name}}'s care is happening?",

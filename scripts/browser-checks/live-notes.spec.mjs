@@ -754,6 +754,9 @@ test(
         dA.offline(true);
         await check("details: the header's badge says Offline", await waits(A, SHOWS_OFFLINE, 20_000));
         const offPlace = `${tag} offline place`;
+        const GOING_TO = `${PLACE_REGION}?.querySelector("[data-section-toggle]")`;
+        if (await A.evaluate(`${GOING_TO}?.getAttribute("aria-expanded") === "false"`))
+          await press(A, GOING_TO);
         await A.evaluate(`${PLACE}.focus()`);
         await A.locator('main [data-region="place"] textarea').fill(offPlace);
         await A.keyboard.press("Enter");

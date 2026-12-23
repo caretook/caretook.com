@@ -27,6 +27,7 @@ import { groupDisplayName } from "./groupNames";
 import * as joinRequestService from "./joinRequestService";
 import * as legalAcceptanceService from "./legalAcceptanceService";
 import { makerMayStill } from "./inviteMaker";
+import * as contactMemberService from "./contactMemberService";
 import { demoLocked } from "./demoLock";
 import { hasSignUpUse, markSignUpUse } from "./linkSignUpUses";
 
@@ -142,6 +143,63 @@ const staffAddressRefusal = async (email: string, tx: Tx) => {
 /** Whether `res` is Postgres refusing a second waiting invite to one address in one group. */
 const isSecondWaiting = (res: unknown) => isUniqueRefusal(res, ["care_group_invite_pending_unique"]);
 
+/**
+ * An invite made for a saved person: one of the group's, not a member
+ * (`holdInvited`). The invite or link waiting for them is withdrawn: the new
+ * one replaces it.
+ */
+const forContact = async (groupId: string, contactId: string, tx: Tx) => {
+  const contact = await contactMemberService.holdInvited(tx, { groupId, contactId });
+  if (isError(contact)) return contact;
+  const waiting = await careGroupInviteModel.list({
+    ...system(tx),
+    filter: waitingFor(groupId, contactId),
+    paginate: { page: 1, limit: 100 },
+  });
+  if (isError(waiting)) return waiting;
+  if (!waiting.data.length) return null;
+  const revoked = await careGroupInviteModel.update({
+    ...system(tx),
+    filter: { id: { type: "inArray", value: waiting.data.map(({ id }) => id) } },
+    data: { status: "revoked", respondedAt: new Date().toISOString() },
+  });
+  return isError(revoked) ? revoked : null;
+};
+
+/** The invites and links made for a saved person that nobody has answered or withdrawn, expired ones too. */
+const waitingFor = (groupId: string, contactId: string) => ({
+  groupId: { type: "eq" as const, value: groupId },
+  contactId: { type: "eq" as const, value: contactId },
+  status: { type: "eq" as const, value: "pending" as const },
+});
+
+/**
+ * The invite waiting for a saved person, in the actor's scope (owners and
+ * admins), or null: one that can still be used, or whose link was used by
+ * someone whose request to join hasn't been answered.
+ */
+export const waitingForContact = async (
+  ctx: ServiceContext,
+  { groupId, contactId }: { groupId: string; contactId: string },
+) => {
+  const found = await careGroupInviteModel.list({
+    ...ctx,
+    filter: waitingFor(groupId, contactId),
+    paginate: { page: 1, limit: 100 },
+  });
+  if (isError(found)) return found;
+  for (const invite of found.data) {
+    const state = inviteState({ invite });
+    if (state === "usable") return invite;
+    if (invite.kind !== "link") continue;
+    const asked = await joinRequestService.askedWith(invite.id);
+    if (isError(asked)) return asked;
+    // Used up with no request yet: they signed up with it, and ask next.
+    if (asked === "pending" || (state === "usedUp" && !asked)) return invite;
+  }
+  return null;
+};
+
 export type InviteCreateData = {
   groupId: string;
   email: string;
@@ -158,6 +216,8 @@ export type InviteCreateData = {
    * out: none (the account's own, else English).
    */
   language?: Language;
+  /** The saved person it's for: joining links them, and it replaces the invite waiting for them (`forContact`). */
+  contactId?: string;
 };
 
 /**
@@ -193,6 +253,11 @@ export const createEmail = async (
     if (opts.staffInvite) {
       const staff = await staffAddressRefusal(data.email, tx);
       if (staff) return staff;
+    }
+
+    if (data.contactId) {
+      const unfit = await forContact(data.groupId, data.contactId, tx);
+      if (unfit) return unfit;
     }
 
     // Nothing to invite: they're in already, or an invite is waiting.
@@ -246,6 +311,7 @@ export const createEmail = async (
         role: data.role,
         kind: "email",
         language: data.language ?? null,
+        contactId: data.contactId ?? null,
         ...fields,
       },
     });
@@ -303,9 +369,14 @@ export const resend = async (ctx: ServiceContext, id: string, opts: { mail?: Inv
  * most `invites.linkMaxUses`). Refused while invite links are switched off.
  * Anyone with it may ask to join, and an owner or admin approves each
  * request. Its token is returned now and kept sealed (INVITE_LINK_KEY), so
- * `copyLink` can give it again while the link is active.
+ * `copyLink` can give it again while the link is active. One for a saved
+ * person (`contactId`) is good for one use and replaces the invite waiting
+ * for them.
  */
-export const createLink = async (ctx: ServiceContext, data: { groupId: string } & LinkInviteOptions) => {
+export const createLink = async (
+  ctx: ServiceContext,
+  data: { groupId: string; contactId?: string } & LinkInviteOptions,
+) => {
   const locked = demoLocked();
   if (locked) return locked;
   return withTransaction(async (tx) => {
@@ -342,6 +413,10 @@ export const createLink = async (ctx: ServiceContext, data: { groupId: string } 
         meta: { issues: [{ path: "maxUses", message }] },
       });
     }
+    if (data.contactId) {
+      const unfit = await forContact(data.groupId, data.contactId, tx);
+      if (unfit) return unfit;
+    }
     const invite = await careGroupInviteModel.create({
       ...ctx,
       tx,
@@ -354,7 +429,8 @@ export const createLink = async (ctx: ServiceContext, data: { groupId: string } 
         tokenHash: careGroupInviteModel.hashInviteToken(token),
         tokenCiphertext: sealed,
         expiresAt: new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString(),
-        maxUses: data.maxUses ?? null,
+        maxUses: data.contactId ? 1 : (data.maxUses ?? null),
+        contactId: data.contactId ?? null,
       },
     });
     if (isError(invite)) return invite;
@@ -610,6 +686,11 @@ export const accept = (
     );
     if (isError(held)) return held;
     if (!held.includes(userId)) return newError({ code: "permissions:unauthenticated" });
+    // The memberships before the invite, as the contact's next invite takes them (`forContact`).
+    if (found.contactId && found.kind === "email") {
+      const members = await careGroupMemberModel.lockGroupMembers(found.groupId, tx);
+      if (isError(members)) return members;
+    }
 
     const invite = await careGroupInviteModel.getByToken(token, { tx, lock: true });
     if (isError(invite)) return invite;
@@ -647,6 +728,15 @@ export const accept = (
         invitedBy: invite.consentAttestedBy,
       });
       if (isError(member)) return member;
+    }
+    // Made for a saved person: they're one now, a member before it too.
+    if (invite.contactId) {
+      const unlinked = await contactMemberService.linkJoined(tx, {
+        groupId: invite.groupId,
+        contactId: invite.contactId,
+        userId,
+      });
+      if (unlinked) return unlinked;
     }
 
     const consented = await careGroupConsentModel.create({
@@ -758,6 +848,19 @@ export const undoDecline = (token: string) =>
     });
     if (isError(later)) return later;
     if (later) return unusable("revoked");
+    // Their saved contact was invited again since, by another address or a link.
+    if (invite.contactId) {
+      const again = await careGroupInviteModel.get({
+        ...system(tx),
+        filter: {
+          groupId: { type: "eq", value: invite.groupId },
+          contactId: { type: "eq", value: invite.contactId },
+          createdAt: { type: "gt", value: invite.createdAt },
+        },
+      });
+      if (isError(again)) return again;
+      if (again) return unusable("revoked");
+    }
 
     const undone = await careGroupInviteModel.update({
       ...system(tx),

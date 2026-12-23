@@ -20,7 +20,7 @@ export const CARE_PERIODS_ERRORS = {
     statusCode: 400,
   },
   "carePeriodService:badPlace": {
-    message: "The place must be a provider in this care group",
+    message: "The place must be a contact in this care group",
     statusCode: 400,
   },
   "carePeriodService:futureStart": {

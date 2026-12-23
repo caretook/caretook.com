@@ -16,11 +16,13 @@ import { activeTag } from "@caretook/data/schema";
 import { groupLinksByEntry } from "~/lib/providers/entryProviders";
 import { isLiveEntryKind } from "~/lib/live-notes/liveEntry";
 import { medicationIdOf, withMedication } from "~/lib/medications/medicationEntries";
-import { searchSections, sectionLimits, treeHits } from "~/lib/search/searchResults";
+import { searchSections, sectionLimits, treeHits, withoutLinked } from "~/lib/search/searchResults";
 import { loadSchedulePasses, toPasses } from "~/lib/medications/medicationPasses.sync";
 import { toEntryMedication } from "~/lib/medications/medicationTimeline.sync";
 import { toMedication } from "~/lib/medications/medications.sync";
 import { previewText } from "~/lib/live-notes/notes.sync";
+import { joinPlaceNames } from "~/lib/providers/providerPlaces";
+import { parsePlaceList } from "~/lib/providers/providerPlaces.sync";
 import { toProvider } from "~/lib/providers/providers.sync";
 import { toTodo } from "~/lib/todos/todos.sync";
 import { toConditions } from "~/lib/profiles/conditions.sync";
@@ -28,6 +30,7 @@ import { rangeUntilNow } from "~/lib/care-periods/periodSearch";
 import { loadSearchPeriods, searchPeriodRange } from "~/lib/care-periods/periodSearch.sync";
 import { matchingTagIds, searchGroup, searchIndexStatus, taggedItems } from "~/lib/search/search.sync";
 import {
+  readLinkedContactIds,
   readSearchConditions,
   readSearchEntries,
   readSearchEntryLinks,
@@ -52,7 +55,7 @@ import { isEmptySearch, parseSearch } from "@caretook/data/domain";
 
 /** An entry as a result shows it: with its medication and linked providers (its author is named by the members). */
 export type EntryResult = TimelineEntry & WithMedication & { providers: LinkedProviderName[] };
-export type ProviderResult = LocalProvider & { practiceName: string | null };
+export type ProviderResult = LocalProvider & { placeNames: string | null };
 
 export type SearchPageData = SearchPageQuery & {
   /** The index's state when this was read ("preparing": results may be missing). */
@@ -68,6 +71,8 @@ export type SearchPageData = SearchPageQuery & {
   /** The shown todos' whole trees, as rows, and the ids of those that matched. */
   todos: { rows: SearchTodoRow[]; matched: string[] };
   conditions: Record<string, LocalCondition>;
+  /** The matching saved people who are members of the group (by the contact's id): each shows as that member. */
+  linked: string[];
   /** The notes' text of the providers, medications and matched todos shown (by their id), for snippets. */
   notes: Record<string, string>;
   /** The tags the text names (`matchingTagIds`) that each result shown carries, by its id, A to Z. */
@@ -121,7 +126,7 @@ const readEntries = async (db: SyncDb, groupId: string, ids: string) => {
 /** The result for a row, or null when it isn't one (unreadable, or deleted). */
 export const toProviderResult = (row: ProviderResultRow): ProviderResult | null => {
   const provider = row.deleted_at ? null : toProvider(row);
-  return provider && { ...provider, practiceName: row.practice_name };
+  return provider && { ...provider, placeNames: joinPlaceNames(parsePlaceList(row.place_names)) };
 };
 
 const readProviders = async (db: SyncDb, groupId: string, ids: string) => {
@@ -230,6 +235,7 @@ export const loadSearch = async (
     medications: {},
     todos: { rows: [], matched: [] },
     conditions: {},
+    linked: [],
     notes: {},
     namedTags: {},
   };
@@ -237,6 +243,7 @@ export const loadSearch = async (
   const listing = !!tag && !query.q.trim();
   if (!listing && (none.empty || status === "unavailable")) return none;
   let sections: ResultSection[];
+  let linked: string[];
   let matchedIn: ReadonlyMap<string, readonly string[]>;
   try {
     const limits = sectionLimits(query.all);
@@ -258,7 +265,11 @@ export const loadSearch = async (
       : [];
     const trees = treeHits(todoHits, new Map(roots.map((r) => [r.id, r.root])));
     matchedIn = trees.matched;
-    sections = searchSections({ ...results, todo: trees }, query);
+    // A saved person who is a member shows as that member, once.
+    const isLinked = results.provider.hits.length ? await readLinkedContactIds(db, groupId) : [];
+    const provider = withoutLinked(results.provider, new Set(isLinked));
+    linked = provider.matched;
+    sections = searchSections({ ...results, provider, todo: trees }, query);
   } catch (e) {
     // The index's tables are being created (or rebuilt): nothing to show yet.
     if (status === "preparing") return none;
@@ -266,7 +277,13 @@ export const loadSearch = async (
   }
   const { todo: roots = [], ...ids } = idsOf(sections);
   const matched = roots.flatMap((root) => matchedIn.get(root) ?? []);
-  const owners = [...(ids.provider ?? []), ...(ids.medication ?? []), ...(ids.condition ?? []), ...matched];
+  const owners = [
+    ...(ids.provider ?? []),
+    ...(ids.medication ?? []),
+    ...(ids.condition ?? []),
+    ...matched,
+    ...linked,
+  ];
   const ownerIds = JSON.stringify(owners);
   const hitIds = JSON.stringify([...owners, ...(ids.entry ?? [])]);
   const [{ entries, providers, medications, conditions }, todoRows, notes, carried] = await Promise.all([
@@ -291,6 +308,7 @@ export const loadSearch = async (
     medications,
     todos: { rows: todoRows, matched },
     conditions,
+    linked,
     notes: Object.fromEntries(notes),
     namedTags: carried,
   };

@@ -77,6 +77,13 @@ describe("a provider edit", () => {
     expect((await updateProvider(d.db, p.id, { phones })).ok).toBe(true);
     expect(JSON.parse(onlyWrite(await next(), "provider").phones as string)).toEqual(phones);
   });
+
+  test("a place that turns out to be a person clears its hours in the same PATCH", async () => {
+    const p = fx.provider({ type: "place", name: "Dana Reyes", hours: "9 to 5" });
+    const d = await device(p);
+    expect((await updateProvider(d.db, p.id, { type: "person" })).ok).toBe(true);
+    expect(onlyWrite(await d.queued(), "provider")).toMatchObject({ type: "person", hours: null });
+  });
 });
 
 describe("other JSON columns", () => {

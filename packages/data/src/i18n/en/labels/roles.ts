@@ -32,18 +32,15 @@ export const roleInProse = {
 
 /** What the role can see. */
 export const roleSees = {
-  owner:
-    "Everything in the group, including the care recipient's contact details, insurance and outside contacts.",
-  admin:
-    "Everything in the group, including the care recipient's contact details, insurance and outside contacts.",
-  caretaker:
-    "Everything about the care, including the care recipient's contact details, insurance and outside contacts.",
+  owner: "Everything in the group, including the care recipient's contact details and insurance.",
+  admin: "Everything in the group, including the care recipient's contact details and insurance.",
+  caretaker: "Everything about the care, including the care recipient's contact details and insurance.",
   viewer:
-    "The timeline, medications, providers, events, todos and the care recipient's basic profile. Not the recipient's phone numbers, email, address, insurance or outside contacts.",
+    "The timeline, medications, contacts, events, todos, emergency contacts and the care recipient's basic profile. Not the recipient's phone numbers, email or insurance.",
   easy_helper:
-    "The group's care in the easy view. Not the care recipient's phone numbers, email, address, insurance or outside contacts.",
+    "The group's care in the easy view. Not the care recipient's phone numbers, email or insurance.",
   easy_viewer:
-    "The group's care in the easy view. Not the care recipient's phone numbers, email, address, insurance or outside contacts.",
+    "The group's care in the easy view. Not the care recipient's phone numbers, email or insurance.",
 } as const;
 
 /** What the role can change. */
@@ -53,9 +50,9 @@ export const roleChanges = {
   admin:
     "All care information, the group's name and settings, invitations, requests to join, and the roles of members who aren't owners. Can't add, change or remove an owner, change the assistants settings or delete the group.",
   caretaker:
-    "The timeline, medications and doses, providers, events, todos and the care recipient's profile. Can't change the emergency contacts, rename the group, or change who is in it.",
+    "The timeline, medications and doses, contacts, events, todos and the care recipient's profile. Can't change the emergency contacts, rename the group, or change who is in it.",
   viewer: "Nothing about the care, except ticking off todos assigned to them.",
   easy_helper:
-    "Logs care (notes, symptoms, doses) and can fix or remove only what they logged; ticks off todos assigned to them. Can't change medications, providers, events or settings.",
+    "Logs care (notes, symptoms, doses) and can fix or remove only what they logged; ticks off todos assigned to them. Can't change medications, contacts, events or settings.",
   easy_viewer: "Nothing, except ticking off todos assigned to them.",
 } as const;

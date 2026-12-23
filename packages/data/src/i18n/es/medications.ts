@@ -40,7 +40,7 @@ export default {
       timeline: "Cronología",
       search: "Buscar",
       planner: "Planificador",
-      provider: "Profesional de salud",
+      provider: "Contacto",
       todo: "Tarea",
       condition: "Afección",
     },

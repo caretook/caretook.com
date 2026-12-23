@@ -186,7 +186,7 @@ test("a normal sign-in, a reload, a sheet's URL and a new group", { tag: "@smoke
       await page.locator('[data-new-group-form] [name="recipientName"]').fill(`${newGroupTag} Lou Example`);
       await page.locator('[data-new-group-form] button[type="submit"]').click();
       await page.waitForURL(
-        (url) => /\/setup\/providers$/.test(url.pathname) && !url.pathname.includes(groupId),
+        (url) => /\/setup\/contacts$/.test(url.pathname) && !url.pathname.includes(groupId),
         {
           timeout: 20_000,
         },
@@ -309,7 +309,7 @@ async function fillGroup(page, tag) {
 
 async function sendGroup(page) {
   await page.locator('[data-new-group-form] button[type="submit"]').click();
-  await page.waitForURL((url) => /\/setup\/providers$/.test(url.pathname), { timeout: 20_000 });
+  await page.waitForURL((url) => /\/setup\/contacts$/.test(url.pathname), { timeout: 20_000 });
 }
 
 const deleteGroups = (tag) =>

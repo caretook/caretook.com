@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PROVIDER_TYPES, providerContentZSchema } from "@caretook/data/schema";
-import { issuesForRows, PROVIDER_TYPE_CHOICES, providerFromForm } from "./providerFormData";
+import { issuesForRows, KIND_CHOICES, providerFromForm, sideOf } from "./providerFormData";
 
 const form = (fields: [string, string][]) => {
   const data = new FormData();
@@ -8,9 +8,11 @@ const form = (fields: [string, string][]) => {
   return data;
 };
 
-describe("PROVIDER_TYPE_CHOICES", () => {
-  it("offers every provider type once", () => {
-    expect([...PROVIDER_TYPE_CHOICES].sort()).toEqual([...PROVIDER_TYPES].sort());
+describe("KIND_CHOICES", () => {
+  it("offers every type once, on its own side", () => {
+    expect([...KIND_CHOICES.person, ...KIND_CHOICES.place].sort()).toEqual([...PROVIDER_TYPES].sort());
+    for (const side of ["person", "place"] as const)
+      expect(KIND_CHOICES[side].map(sideOf)).toEqual(KIND_CHOICES[side].map(() => side));
   });
 });
 
@@ -21,7 +23,10 @@ describe("providerFromForm", () => {
         ["type", "clinician"],
         ["name", " Dr. Kim "],
         ["specialty", "Cardiology"],
-        ["practiceId", "7d1c2b3a-0000-4000-8000-000000000001"],
+        ["placeIds", "7d1c2b3a-0000-4000-8000-000000000001"],
+        ["placeIds", "7d1c2b3a-0000-4000-8000-000000000002"],
+        ["placeBefore", "7d1c2b3a-0000-4000-8000-000000000001"],
+        ["newPlace", "Harbor Clinic"],
         ["phoneLabel", "Office"],
         ["phoneNumber", "555 0100"],
         ["phoneLabel", ""],
@@ -38,7 +43,9 @@ describe("providerFromForm", () => {
       type: "clinician",
       name: " Dr. Kim ",
       specialty: "Cardiology",
-      practiceId: "7d1c2b3a-0000-4000-8000-000000000001",
+      placeIds: ["7d1c2b3a-0000-4000-8000-000000000001", "7d1c2b3a-0000-4000-8000-000000000002"],
+      placesBefore: ["7d1c2b3a-0000-4000-8000-000000000001"],
+      newPlaces: ["Harbor Clinic"],
       phones: [
         { label: "Office", number: "555 0100" },
         { label: "Fax", number: "555 0101" },
@@ -50,20 +57,63 @@ describe("providerFromForm", () => {
       isPrimary: true,
     });
     expect(phoneRows).toEqual([0, 2]);
-    expect(providerContentZSchema.safeParse(input).success).toBe(true);
+    const { placeIds: _ids, placesBefore: _before, newPlaces: _names, ...content } = input;
+    expect(providerContentZSchema.safeParse(content).success).toBe(true);
   });
 
-  it("marks past, ignores a practice for practices and pharmacies, and defaults an unknown type", () => {
+  it("marks past, ignores places for practices and pharmacies, and defaults an unknown type", () => {
     const pharmacy = providerFromForm(
       form([
         ["type", "pharmacy"],
         ["name", "Rx"],
-        ["practiceId", "7d1c2b3a-0000-4000-8000-000000000001"],
+        ["placeIds", "7d1c2b3a-0000-4000-8000-000000000001"],
+        ["newPlace", "Harbor Clinic"],
         ["past", "on"],
       ]),
     ).input;
-    expect(pharmacy).toMatchObject({ type: "pharmacy", practiceId: null, status: "past", isPrimary: false });
-    expect(providerFromForm(form([["type", "bogus"]])).input.type).toBe("clinician");
+    expect(pharmacy).toMatchObject({ type: "pharmacy", placeIds: [], newPlaces: [], status: "past" });
+    expect(pharmacy.isPrimary).toBe(false);
+    expect(providerFromForm(form([["type", "bogus"]])).input.type).toBe("person");
+  });
+
+  it("saves an aide at a practice, and a person by name alone", () => {
+    const placeId = "7d1c2b3a-0000-4000-8000-000000000001";
+    const aide = providerFromForm(
+      form([
+        ["type", "aide"],
+        ["name", "Carla"],
+        ["placeIds", placeId],
+      ]),
+    ).input;
+    expect(aide).toMatchObject({ type: "aide", name: "Carla", placeIds: [placeId] });
+    const person = providerFromForm(
+      form([
+        ["type", "person"],
+        ["name", "Dee"],
+      ]),
+    ).input;
+    expect(providerContentZSchema.parse(person)).toMatchObject({ type: "person", name: "Dee" });
+    const place = providerFromForm(
+      form([
+        ["type", "place"],
+        ["name", "The Tuesday club"],
+      ]),
+    ).input;
+    expect(providerContentZSchema.parse(place)).toMatchObject({ type: "place", name: "The Tuesday club" });
+  });
+
+  it("reads hours for a place only, and leaves a specialty the form didn't show out", () => {
+    const at = (type: string) =>
+      providerFromForm(
+        form([
+          ["type", type],
+          ["name", "Rx"],
+          ["hours", "9 to 5"],
+        ]),
+      ).input;
+    expect(at("pharmacy").hours).toBe("9 to 5");
+    expect(at("aide").hours).toBeUndefined();
+    expect("specialty" in at("pharmacy")).toBe(false);
   });
 
   it("keeps a phone row with only a label, so its missing number is reported", () => {

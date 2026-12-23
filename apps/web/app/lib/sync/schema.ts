@@ -230,13 +230,17 @@ export const providers = sqliteTable(
     type: text("type"),
     name: text("name"),
     specialty: text("specialty"),
-    practiceId: text("practice_id"),
     phones: text("phones"),
     email: text("email"),
     address: text("address"),
     website: text("website"),
+    hours: text("hours"),
     status: text("status"),
     isPrimary: integer("is_primary"),
+    /** The account this person has; it counts only while that account is a member of the group. */
+    memberUserId: text("member_user_id"),
+    /** Their place in the emergency order, or null. */
+    emergencyRank: integer("emergency_rank"),
     deletedAt: text("deleted_at"),
     createdAt: text("created_at"),
     updatedAt: text("updated_at"),
@@ -244,6 +248,26 @@ export const providers = sqliteTable(
     updatedBy: text("updated_by"),
   },
   (t) => [index("provider_group").on(t.groupId)],
+);
+
+/**
+ * The places a person or a lab works at, many to many. The id comes from the
+ * pair (`providerPlaceId`); unlinking deletes the row. Readers join live
+ * places (`providerPlaces.sync.ts`).
+ */
+export const providerPlaces = sqliteTable(
+  "provider_place",
+  {
+    id: text("id").primaryKey(),
+    groupId: text("group_id"),
+    providerId: text("provider_id"),
+    placeId: text("place_id"),
+    createdAt: text("created_at"),
+    updatedAt: text("updated_at"),
+    createdBy: text("created_by"),
+    updatedBy: text("updated_by"),
+  },
+  (t) => [index("provider_place_provider").on(t.providerId), index("provider_place_place").on(t.placeId)],
 );
 
 /** Which providers an event or note was with. The id comes from the pair (`entryProviderId`). */
@@ -324,8 +348,8 @@ export const memberContactShares = sqliteTable(
 
 /**
  * The recipient's sensitive details (profiles), on owners', admins' and
- * caretakers' devices only (the `care_group_writers` stream). `phones`,
- * `insurance` and `outside_contacts` are JSON text. Its id is the recipient's.
+ * caretakers' devices only (the `care_group_writers` stream). `phones` and
+ * `insurance` are JSON text. Its id is the recipient's.
  */
 export const careRecipientDetails = sqliteTable(
   "care_recipient_details",
@@ -336,7 +360,6 @@ export const careRecipientDetails = sqliteTable(
     phones: text("phones"),
     email: text("email"),
     insurance: text("insurance"),
-    outsideContacts: text("outside_contacts"),
     updatedAt: text("updated_at"),
   },
   (t) => [index("care_recipient_details_group").on(t.groupId)],
@@ -344,8 +367,7 @@ export const careRecipientDetails = sqliteTable(
 
 /**
  * The street address and ZIP of the recipient's home, one row per home, on
- * owners', admins' and caretakers' devices only (the `care_group_writers`
- * stream). The server writes it.
+ * every member's device. The server writes it.
  */
 export const careRecipientHomeAddresses = sqliteTable(
   "care_recipient_home_address",
@@ -468,6 +490,8 @@ export const todos = sqliteTable(
     claimed: integer("claimed"),
     // A step's place among its siblings; null keeps the date order.
     position: integer("position"),
+    // The saved person (a provider) it's assigned to, in place of a member or a name.
+    contactId: text("contact_id"),
   },
   (t) => [index("todo_group").on(t.groupId), index("todo_parent").on(t.parentId)],
 );
@@ -696,9 +720,9 @@ export const recordTags = sqliteTable(
 );
 
 /**
- * Who an entry was with, and as what: a member (`user_id`) or a typed name,
- * never both. A member's id comes from the entry, role and user
- * (`entryMemberId`), a typed name's is random; removing someone deletes the
+ * Who an entry was with, and as what: a member (`user_id`), a saved person
+ * (`contact_id`) or a typed name, one of them. A member's or saved person's id
+ * is derived (`entryPersonId`), a typed name's is random; removing someone deletes the
  * row. A deleted entry's typed names are ''. Readers join live entries.
  */
 export const timelineEntryMembers = sqliteTable(
@@ -716,6 +740,7 @@ export const timelineEntryMembers = sqliteTable(
     updatedBy: text("updated_by"),
     // 1: the member took the role themselves.
     claimed: integer("claimed"),
+    contactId: text("contact_id"),
   },
   (t) => [index("timeline_entry_member_entry").on(t.entryId)],
 );
@@ -768,9 +793,9 @@ export const groupRoles = sqliteTable(
 
 /**
  * A repeating event's roles on every visit, which new visits copy: a need
- * (no `user_id`) or a member's standing claim (`from_series_id`: the series
- * a split copied it from). The id comes from the series, role and member
- * (`seriesRoleId`); removing one deletes the row. Never read as a visit's own
+ * (no `user_id` or `contact_id`) or a member's or saved person's standing claim (`from_series_id`:
+ * the series a split copied it from). The id comes from the series, role and person
+ * (`seriesHolderRoleId`); removing one deletes the row. Never read as a visit's own
  * needs or people.
  */
 export const appointmentSeriesRoles = sqliteTable(
@@ -781,6 +806,7 @@ export const appointmentSeriesRoles = sqliteTable(
     seriesId: text("series_id"),
     role: text("role"),
     userId: text("user_id"),
+    contactId: text("contact_id"),
     fromSeriesId: text("from_series_id"),
     createdAt: text("created_at"),
     updatedAt: text("updated_at"),
@@ -904,6 +930,7 @@ export const drizzleSchema = {
   appointmentSeriesRoles,
   recipientDocuments,
   timelineEntryEvents,
+  providerPlaces,
   unsavedChanges,
 };
 
@@ -914,7 +941,8 @@ export const drizzleSchema = {
  * next occurrence, B-382); so does `medication` (a pass delete's schedule
  * rewrite, B-1006) and `timeline_entry_member` (the people a reschedule
  * copies, and a claim), `recipient_condition` (an Undo's kept change
- * history, `keptSummaries`), `medication_pass` (an Undo's kept schedules) and `timeline_entry` (an event's place filled from a provider's office). Drizzle queries keep `drizzleSchema`.
+ * history, `keptSummaries`), `medication_pass` (an Undo's kept schedules) and `timeline_entry` (an event's place filled from a provider's office) and
+ * `provider` (an Undo of saving a new person). Drizzle queries keep `drizzleSchema`.
  * `unsaved_change` is local only: no stream, no upload, no sync-matrix row
  * (`LOCAL_ONLY_TABLES`, which the agreement tests skip).
  */
@@ -926,6 +954,7 @@ export const powerSyncSchema = {
   recipientConditions: { tableDefinition: recipientConditions, options: { trackMetadata: true } },
   medicationPasses: { tableDefinition: medicationPasses, options: { trackMetadata: true } },
   timelineEntries: { tableDefinition: timelineEntries, options: { trackMetadata: true } },
+  providers: { tableDefinition: providers, options: { trackMetadata: true } },
   unsavedChanges: { tableDefinition: unsavedChanges, options: { localOnly: true } },
 };
 

@@ -82,9 +82,11 @@ function OpenSheet({ entry, ensureStored, needs = false, tab, onClose, onUndoRef
     awaited.current = to;
   });
 
-  const name = who && ("name" in who ? who.name : member?.name || t("person.unnamed"));
+  const name =
+    who &&
+    ("userId" in who ? member?.name || t("person.unnamed") : "newPerson" in who ? who.newPerson : who.name);
   const title = () => {
-    if (!who || !name) return t("sheet.list.title");
+    if (!who || !name) return t("people.title");
     return t(heldRoles(roles, who).size ? "sheet.roles.title" : "sheet.roles.addTitle", { name });
   };
   const everyone = (
@@ -101,10 +103,10 @@ function OpenSheet({ entry, ensureStored, needs = false, tab, onClose, onUndoRef
       <div ref={list} hidden={!!who}>
         {needs ? (
           <FormTabs
-            label={t("sheet.list.title")}
+            label={t("people.title")}
             defaultTab={tab}
             tabs={[
-              { id: "people", label: t("sheet.list.title"), panel: everyone },
+              { id: "people", label: t("sections.assigned"), panel: everyone },
               {
                 id: "needs",
                 label: t("sheet.needs.title"),
@@ -130,7 +132,12 @@ function OpenSheet({ entry, ensureStored, needs = false, tab, onClose, onUndoRef
           name={name}
           people={people}
           ensureStored={ensureStored}
-          onDone={() => setStep(LIST)}
+          onDone={(saved) => {
+            // Someone new is listed by the id they were saved with.
+            if (saved) lastKey.current = personKey(saved);
+            setStep(LIST);
+          }}
+          onUndoRefused={onUndoRefused}
         />
       )}
     </Sheet>

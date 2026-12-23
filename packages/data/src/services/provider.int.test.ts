@@ -1,15 +1,35 @@
-import type { ProviderCreateInput, TimelineEntryCreateInput } from "../db";
+import type { ProviderCreateInput, TimelineEntryCreateInput, Tx } from "../db";
 
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import * as Y from "yjs";
 import { createWorld, ok, system, typeParagraph } from "../../test/fixtures";
-import { getDb } from "../db";
-import { entryProviderId, PRACTICE_HAS_PROVIDERS_MESSAGE, providerSchema } from "../db/schema";
+import { racing } from "../../test/racing";
+import { getDb, withTransaction } from "../db";
+import {
+  entryProviderId,
+  PRACTICE_HAS_PROVIDERS_MESSAGE,
+  PRACTICE_IN_USE_ISSUE,
+  providerPlaceId,
+  providerSchema,
+} from "../db/schema";
 import { isError } from "../errors";
-import { noteDocumentModel, noteUpdateModel, timelineEntryProviderModel } from "../models";
-import { entryProviderService, noteDocumentService, providerService, timelineEntryService } from ".";
+import {
+  noteDocumentModel,
+  noteUpdateModel,
+  providerPlaceModel,
+  timelineEntryProviderModel,
+} from "../models";
+import {
+  entryMemberService,
+  entryProviderService,
+  noteDocumentService,
+  providerPlaceService,
+  providerService,
+  timelineEntryService,
+  todoService,
+} from ".";
 
 // Every test builds its own group and users, so tests never depend on each other.
 
@@ -47,7 +67,11 @@ const setup = async () => {
     if (!entry) throw new Error("entry not readable");
     return entry;
   };
-  return { u, group, addProvider, addEntry };
+  const workAt = (providerId: string, placeId: string, role: "caretaker" | "viewer" = "caretaker") =>
+    providerPlaceService.link(u[role].ctx, { groupId: group.id, providerId, placeId });
+  const leave = (providerId: string, placeId: string) =>
+    providerPlaceService.unlink(u.caretaker.ctx, providerPlaceId(providerId, placeId));
+  return { u, group, addProvider, addEntry, workAt, leave };
 };
 
 describe("providerService: writing", () => {
@@ -141,110 +165,144 @@ describe("providerService: writing", () => {
     );
   });
 
-  it("only accepts a practice or pharmacy in the same group that isn't deleted", async () => {
-    const { u, group, addProvider } = await setup();
+  it("links a person to several live places of the group, and refuses anything else", async () => {
+    const { u, group, addProvider, workAt } = await setup();
     const other = await setup();
     const practice = await addProvider({ type: "practice", name: "Westside Clinic" });
     const pharmacy = await addProvider({ type: "pharmacy", name: "Corner Pharmacy" });
+    const lab = await addProvider({ type: "lab", name: "River Lab" });
+    const otherLab = await addProvider({ type: "lab", name: "Hill Lab" });
     const clinician = await addProvider();
+    const places = async () => {
+      const all = ok(await providerService.list(u.viewer.ctx, { groupId: group.id })).data;
+      const found = ok(await providerPlaceService.placesOf(u.viewer.ctx, group.id, all));
+      return (found.get(clinician.id) ?? []).map((p) => p.name);
+    };
 
-    const atPractice = await addProvider({ practiceId: practice.id });
-    expect(atPractice).toMatchObject({ practiceId: practice.id });
-    expect(await addProvider({ type: "other", practiceId: pharmacy.id })).toMatchObject({
-      practiceId: pharmacy.id,
-    });
+    const first = ok(await workAt(clinician.id, practice.id))!;
+    expect(first.id).toBe(providerPlaceId(clinician.id, practice.id));
+    // The same pair again is the one row.
+    expect(ok(await workAt(clinician.id, practice.id))).toEqual(first);
+    ok(await workAt(clinician.id, lab.id));
+    expect(await places()).toEqual(["River Lab", "Westside Clinic"]);
+    // A lab is at a practice or a pharmacy, never at a lab.
+    ok(await workAt(lab.id, pharmacy.id));
 
-    const create = (practiceId: string, type: "clinician" | "practice" = "clinician") =>
-      providerService.create(u.caretaker.ctx, { groupId: group.id, type, name: "Dr. New", practiceId });
-    // Not a practice, another group's practice, an unknown id.
-    expect(codeOf(await create(clinician.id))).toBe("providerService:badPractice");
     const theirs = await other.addProvider({ type: "practice", name: "Their Clinic" });
-    expect(codeOf(await create(theirs.id))).toBe("providerService:badPractice");
-    expect(codeOf(await create(randomUUID()))).toBe("providerService:badPractice");
-    // A practice can't belong to a practice.
-    expect(codeOf(await create(practice.id, "practice"))).toBe("providerService:invalid");
-    // Nor be its own.
-    expect(
-      codeOf(await providerService.update(u.caretaker.ctx, clinician.id, { practiceId: clinician.id })),
-    ).toBe("providerService:badPractice");
+    const gone = await addProvider({ type: "practice", name: "Closed Clinic" });
+    ok(await providerService.remove(u.caretaker.ctx, gone.id));
+    const person = await addProvider({ type: "neighbor", name: "Bo" });
+    for (const [who, where] of [
+      [clinician.id, person.id],
+      [clinician.id, clinician.id],
+      [clinician.id, theirs.id],
+      [clinician.id, gone.id],
+      [clinician.id, randomUUID()],
+      [practice.id, pharmacy.id],
+      [otherLab.id, lab.id],
+    ] as const)
+      expect(codeOf(await workAt(who, where))).toBe("providerPlaceService:badPlace");
+    expect(codeOf(await workAt(gone.id, practice.id))).toBe("providerPlaceService:providerNotFound");
 
-    ok(await providerService.remove(u.caretaker.ctx, atPractice.id));
-    ok(await providerService.remove(u.caretaker.ctx, practice.id));
-    expect(codeOf(await create(practice.id))).toBe("providerService:badPractice");
-    expect(
-      codeOf(await providerService.update(u.caretaker.ctx, clinician.id, { practiceId: practice.id })),
-    ).toBe("providerService:badPractice");
+    // Viewers see the links and change none.
+    expect(codeOf(await workAt(person.id, practice.id, "viewer"))).toBe("permissions:unauthorized");
+    expect(codeOf(await providerPlaceService.unlink(u.viewer.ctx, first.id))).toBe(
+      "permissions:unauthorized",
+    );
+
+    // The whole set at once: one goes, one comes, one stays.
+    const setPlaces = (placeIds: string[]) =>
+      providerPlaceService.setPlaces(u.caretaker.ctx, {
+        groupId: group.id,
+        providerId: clinician.id,
+        placeIds,
+      });
+    ok(await setPlaces([practice.id, pharmacy.id]));
+    expect(await places()).toEqual(["Corner Pharmacy", "Westside Clinic"]);
+    // Refused whole: nothing changes.
+    expect(codeOf(await setPlaces([lab.id, person.id]))).toBe("providerPlaceService:badPlace");
+    expect(await places()).toEqual(["Corner Pharmacy", "Westside Clinic"]);
+    ok(await setPlaces([]));
+    expect(await places()).toEqual([]);
   });
 
-  it("won't let a practice stop being one while live clinicians name it", async () => {
-    const { u, addProvider } = await setup();
-    const practice = await addProvider({ type: "practice", name: "Westside Clinic" });
-    const other = await addProvider({ type: "practice", name: "Eastside Clinic" });
-    const clinician = await addProvider({ practiceId: practice.id });
-    const retype = (type: "clinician" | "other" | "pharmacy" | "practice") =>
-      providerService.update(u.caretaker.ctx, practice.id, { type });
+  it("won't let a place become something those at it can't be at", async () => {
+    const { u, addProvider, workAt, leave } = await setup();
+    const place = await addProvider({ type: "practice", name: "Westside Clinic" });
+    const lab = await addProvider({ type: "lab", name: "River Lab" });
+    const clinician = await addProvider();
+    ok(await workAt(clinician.id, place.id));
+    ok(await workAt(lab.id, place.id));
+    const retype = (type: "clinician" | "pharmacy" | "practice" | "lab") =>
+      providerService.update(u.caretaker.ctx, place.id, { type });
 
-    for (const type of ["clinician", "other"] as const) {
+    for (const type of ["clinician", "lab"] as const) {
       const res = await retype(type);
       expect(codeOf(res)).toBe("providerService:practiceInUse");
-      expect(isError(res) && res.meta).toMatchObject({
-        issues: [
-          {
-            path: "type",
-            message: "Clinicians are linked to this practice. Move them to another practice first.",
-          },
-        ],
-      });
+      expect(isError(res) && res.meta).toMatchObject({ issues: [PRACTICE_IN_USE_ISSUE] });
     }
-    expect(ok(await providerService.getById(u.owner.ctx, practice.id))?.type).toBe("practice");
-
-    // Practice and pharmacy are both practices.
     expect(ok(await retype("pharmacy"))?.type).toBe("pharmacy");
-    expect(ok(await retype("practice"))?.type).toBe("practice");
 
-    // Once the clinician moves, it goes through.
-    ok(await providerService.update(u.caretaker.ctx, clinician.id, { practiceId: other.id }));
-    expect(ok(await retype("clinician"))?.type).toBe("clinician");
-
+    // The lab moves: a lab will do for the clinician, and a person still won't.
+    ok(await leave(lab.id, place.id));
+    expect(ok(await retype("lab"))?.type).toBe("lab");
+    expect(codeOf(await retype("clinician"))).toBe("providerService:practiceInUse");
     // A deleted clinician doesn't count.
-    const gone = await addProvider({ type: "other", practiceId: other.id });
-    expect(codeOf(await providerService.update(u.caretaker.ctx, other.id, { type: "other" }))).toBe(
-      "providerService:practiceInUse",
-    );
-    ok(await providerService.update(u.caretaker.ctx, clinician.id, { practiceId: null }));
-    ok(await providerService.remove(u.caretaker.ctx, gone.id));
-    expect(ok(await providerService.update(u.caretaker.ctx, other.id, { type: "other" }))?.type).toBe(
-      "other",
-    );
+    ok(await providerService.remove(u.caretaker.ctx, clinician.id));
+    expect(ok(await retype("clinician"))?.type).toBe("clinician");
   });
 
-  it("won't delete a practice or pharmacy while live providers name it", async () => {
-    const { u, addProvider } = await setup();
+  it("takes a person's places away once they turn out to be a place", async () => {
+    const { u, group, addProvider, workAt } = await setup();
+    const practice = await addProvider({ type: "practice", name: "Westside Clinic" });
+    const lab = await addProvider({ type: "lab", name: "River Lab" });
+    const person = await addProvider({ type: "person", name: "Harbor Imaging" });
+    ok(await workAt(person.id, practice.id));
+    ok(await workAt(person.id, lab.id));
+    const links = async () =>
+      ok(
+        await providerPlaceModel.list({
+          ...u.owner.ctx,
+          filter: { groupId: { type: "eq", value: group.id } },
+        }),
+      ).data.map((l) => l.placeId);
+
+    ok(await providerService.update(u.caretaker.ctx, person.id, { type: "lab" }));
+    expect(await links()).toEqual([practice.id]);
+    ok(await providerService.update(u.caretaker.ctx, person.id, { type: "pharmacy" }));
+    expect(await links()).toEqual([]);
+  });
+
+  it("won't delete any kind of place while someone live is at it", async () => {
+    const { u, addProvider, workAt, leave } = await setup();
     const other = await addProvider({ type: "practice", name: "Eastside Clinic" });
 
-    for (const type of ["practice", "pharmacy"] as const) {
-      const practice = await addProvider({ type, name: `Westside ${type}` });
-      const clinician = await addProvider({ practiceId: practice.id });
-      const contact = await addProvider({ type: "other", name: "Aide", practiceId: practice.id });
+    for (const type of ["practice", "pharmacy", "lab"] as const) {
+      const place = await addProvider({ type, name: `Westside ${type}` });
+      const clinician = await addProvider();
+      const contact = await addProvider({ type: "other", name: "Aide" });
+      ok(await workAt(clinician.id, place.id));
+      ok(await workAt(clinician.id, other.id));
+      ok(await workAt(contact.id, place.id));
 
-      const res = await providerService.remove(u.caretaker.ctx, practice.id);
+      const res = await providerService.remove(u.caretaker.ctx, place.id);
       expect(codeOf(res)).toBe("providerService:practiceHasProviders");
       expect(isError(res) && res.statusCode).toBe(409);
       expect(isError(res) && res.message).toBe(PRACTICE_HAS_PROVIDERS_MESSAGE);
       expect(isError(res) && res.meta).not.toHaveProperty("issues");
-      expect(ok(await providerService.getById(u.owner.ctx, practice.id))?.deletedAt).toBeNull();
+      expect(ok(await providerService.getById(u.owner.ctx, place.id))?.deletedAt).toBeNull();
 
-      // One moves to another practice, the other is deleted: then it goes through.
-      ok(await providerService.update(u.caretaker.ctx, clinician.id, { practiceId: other.id }));
-      expect(codeOf(await providerService.remove(u.caretaker.ctx, practice.id))).toBe(
+      // One leaves it, the other is deleted: then it goes through.
+      ok(await leave(clinician.id, place.id));
+      expect(codeOf(await providerService.remove(u.caretaker.ctx, place.id))).toBe(
         "providerService:practiceHasProviders",
       );
       ok(await providerService.remove(u.caretaker.ctx, contact.id));
-      ok(await providerService.remove(u.caretaker.ctx, practice.id));
-      expect(await providerService.getById(u.owner.ctx, practice.id)).toBeNull();
+      ok(await providerService.remove(u.caretaker.ctx, place.id));
+      expect(await providerService.getById(u.owner.ctx, place.id)).toBeNull();
     }
 
-    // Eastside now has both moved clinicians. Someone outside the group still learns nothing.
+    // Eastside has the clinicians. Someone outside the group still learns nothing.
     const outsider = await setup();
     expect(codeOf(await providerService.remove(outsider.u.caretaker.ctx, other.id))).toBe(
       "providerService:notFound",
@@ -613,5 +671,58 @@ describe("noteDocumentService: provider notes", () => {
     const entry = await addEntry();
     const doc = ok(await noteDocumentService.create(u.caretaker.ctx, { id: entry.id, groupId: group.id }));
     expect(doc).toMatchObject({ subject: "entry", entryId: entry.id, providerId: null });
+  });
+});
+
+describe("an Undo of saving a person racing something given to them", () => {
+  const world = async () => {
+    const { u, group, addProvider, addEntry } = await setup();
+    const dee = await addProvider({ type: "person", name: "Dee Marsh", specialty: null });
+    const entry = await addEntry();
+    const undo = async (tx?: Tx) =>
+      withTransaction(
+        async (inner) => {
+          const ctx = { ...u.caretaker.ctx, tx: inner };
+          const used = await providerService.isUsedSinceAdded(ctx, dee.id);
+          return used === false ? providerService.remove(ctx, dee.id) : used;
+        },
+        { tx },
+      );
+    const give = {
+      role: (tx?: Tx) =>
+        entryMemberService.link(
+          { ...u.owner.ctx, tx },
+          { groupId: group.id, entryId: entry.id, role: "driver", contactId: dee.id },
+        ),
+      todo: (tx?: Tx) =>
+        todoService.create(
+          { ...u.owner.ctx, tx },
+          { groupId: group.id, title: "Drive to the clinic", contactId: dee.id },
+        ),
+    };
+    const isLive = async () => !!ok(await providerService.getById(u.owner.ctx, dee.id));
+    return { undo, give, isLive };
+  };
+
+  it.each([
+    ["role", "entryMemberService:notMember"],
+    ["todo", "todoService:badLink"],
+  ] as const)("a %s: whichever comes second waits, then goes by the first", async (what, refused) => {
+    const given = await world();
+    const after = await racing<unknown, unknown>(
+      (tx) => given.give[what](tx),
+      () => given.undo(),
+    );
+    expect(codeOf(after.first)).toBe("ok");
+    expect(after.second).toBe(true);
+    expect(await given.isLive()).toBe(true);
+
+    const undone = await world();
+    const { second } = await racing<unknown, unknown>(
+      (tx) => undone.undo(tx),
+      () => undone.give[what](),
+    );
+    expect(codeOf(second)).toBe(refused);
+    expect(await undone.isLive()).toBe(false);
   });
 });

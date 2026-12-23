@@ -7,7 +7,7 @@ export default {
   text: {
     title: "Prepararse para {{title}}",
     fromLastVisit: "Desde la última visita: {{visit}}, {{date}}.",
-    noEarlierVisit: "No hay una visita anterior con estos profesionales de salud: los últimos 30 días.",
+    noEarlierVisit: "No hay una visita anterior con estos contactos: los últimos 30 días.",
     startFrom: "Empezar desde",
     reading: "Leyendo lo que pasó…",
     preview: "Vista previa",

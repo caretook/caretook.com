@@ -24,7 +24,7 @@ export default {
         "Escribe las respuestas debajo de cada pregunta y agrega las tuyas. Escribe cada cambio de medicamento en su propia fila y marca Nuevo, Cambiado o Suspendido; un miembro de Caretook lo confirma en la app. Escribe lo que sigue en Seguimiento.",
       when: "{{day}} · {{time}}",
       with: "Con {{providers}}",
-      blank: { event: "Evento", when: "Día y hora", place: "Lugar", provider: "Profesional de salud" },
+      blank: { event: "Evento", when: "Día y hora", place: "Lugar", provider: "Contacto" },
       question: "Pregunta",
       answer: "Respuesta",
       questions: "Preguntas",

@@ -20,7 +20,7 @@ import { addDays, localDate } from "@caretook/data/domain";
 
 const G = "/app/groups/:groupId";
 const ROUTES: DeviceRoute[] = [
-  { path: `${G}/providers/:providerId`, module: providerRoute },
+  { path: `${G}/contacts/:providerId`, module: providerRoute },
   { path: `${G}/medications/:medicationId`, module: medicationRoute },
 ];
 const url = (path: string) => `/app/groups/${TEST_GROUP.id}/${path}`;
@@ -77,7 +77,7 @@ afterEach(() => {
 describe("LinkedTodos", () => {
   test("a provider's page lists its open todos, overdue first, with ticks and Undo for a writer", async () => {
     shortHold(TICK_HOLD_MS, LEAVE_MS);
-    const device = await open(`providers/${LARK.id}`);
+    const device = await open(`contacts/${LARK.id}`);
     await expect.element(region()).toBeInTheDocument();
     expect(titles()).toEqual(["Call Dr. Lark's office", "Ask about the stress test"]);
     expect(
@@ -107,7 +107,7 @@ describe("LinkedTodos", () => {
 
   test("a tick holds the row, done, marked to fold; unticked in the hold, it shows open again and stays (B-2427)", async () => {
     const holds = holdTimers(TICK_HOLD_MS);
-    await open(`providers/${LARK.id}`);
+    await open(`contacts/${LARK.id}`);
     await expect.element(region()).toBeInTheDocument();
     const rowOf = () =>
       document.querySelector(`[data-linked-todos] [data-todo="${linked(1, {}).id}"]`)?.closest("li");
@@ -130,7 +130,7 @@ describe("LinkedTodos", () => {
   });
 
   test("a writer's quick add adds a todo linked here, and a row's Add step a linked step; both list here", async () => {
-    const device = await open(`providers/${OTHER.id}`);
+    const device = await open(`contacts/${OTHER.id}`);
     const field = region().getByRole("textbox", { name: "New todo" });
     // With none yet, the section shows only the quick add.
     await expect.element(field).toBeInTheDocument();
@@ -146,7 +146,7 @@ describe("LinkedTodos", () => {
       ["Call to confirm"],
     );
     expect(made).toMatchObject({ provider_id: OTHER.id, parent_id: null });
-    expect(device.location()).toBe(url(`providers/${OTHER.id}`));
+    expect(device.location()).toBe(url(`contacts/${OTHER.id}`));
 
     await userEvent.click(region().getByRole("button", { name: "Actions for Call to confirm", exact: true }));
     await userEvent.click(page.getByRole("menuitem", { name: "Add step" }));
@@ -174,7 +174,7 @@ describe("LinkedTodos", () => {
       parentId: LOOSE_TOP.id,
       providerId: LARK.id,
     });
-    await open(`providers/${LARK.id}`, "owner", [...world(), PARENT, STEP, DONE_STEP, LOOSE_TOP, LOOSE_STEP]);
+    await open(`contacts/${LARK.id}`, "owner", [...world(), PARENT, STEP, DONE_STEP, LOOSE_TOP, LOOSE_STEP]);
     await expect.poll(titles).toContain("Call the clinic");
     const under = (parentId: string) =>
       [
@@ -203,7 +203,7 @@ describe("LinkedTodos", () => {
   });
 
   test("a viewer sees the list with ticks only on their own todos, and no quick add", async () => {
-    await open(`providers/${LARK.id}`, "viewer");
+    await open(`contacts/${LARK.id}`, "viewer");
     await expect.element(region()).toBeInTheDocument();
     expect(titles()).toEqual(["Call Dr. Lark's office", "Ask about the stress test"]);
     expect(ticks().map((t) => t.getAttribute("aria-label"))).toEqual(["Mark “Call Dr. Lark's office” done"]);
@@ -226,7 +226,7 @@ describe("LinkedTodos", () => {
   });
 
   test("hidden from a viewer when there are none", async () => {
-    await open(`providers/${OTHER.id}`, "viewer");
+    await open(`contacts/${OTHER.id}`, "viewer");
     await expect
       .element(page.getByRole("heading", { name: "Corner Pharmacy", level: 1 }))
       .toBeInTheDocument();

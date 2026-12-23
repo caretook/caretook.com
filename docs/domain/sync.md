@@ -3,9 +3,9 @@
 - Each device keeps a SQLite copy; writes upload through **our** API (`sync.upload`), so permissions and audits apply. Last write wins.
 - **Hosting:** PowerSync Cloud; locally `powersync-service:1.28.3`.
 - **Sync Streams** (`powersync/sync-config.yaml`, edition 3). **Queries name their columns**: add one there, then restart `powersync`.
-  - `care_groups`: a bucket per member's group: the care tables (most with soft-deleted rows), and the link tables `medication_condition`, `condition_manager`, `timeline_entry_todo`, `timeline_entry_event` (hard deletes).
+  - `care_groups`: a bucket per member's group: the care tables (most with soft-deleted rows), and the link tables `medication_condition`, `condition_manager`, `timeline_entry_todo`, `timeline_entry_event`, `provider_place` (hard deletes).
   - `member_profiles`: co-members' `PUBLIC_PROFILE_FIELDS`, `FROM public_profile AS "user"`.
-  - `care_group_writers`: `care_recipient_details` and `care_recipient_home_address`. PowerSync rejects `role IN (...)`: it lists `viewer`, `easy_helper`, `easy_viewer`: **add every new non-writer role**.
+  - `care_group_writers`: `care_recipient_details`. PowerSync rejects `role IN (...)`: it lists `viewer`, `easy_helper`, `easy_viewer`: **add every new non-writer role**.
   - `care_group_managers`: files at `admins` (`manager_groups` also excludes `caretaker`; **exclude every new non-manager role there too**). Ready files by audience: `care_groups` `everyone`, writers also `writers`, managers `admins` (`audienceStreams.int.test.ts` vs `fileVisibleTo`).
 - **Publication** (`powersync`): the care tables, `public_profile`, never `user`. Migrations never `SET TABLE` (drops the rest).
 - **Local:** `datastore:reset` freshens slot, storage. `serve`, browser checks refuse a trailing one: reset. JWKS: `PS_JWKS_URL`.
@@ -20,9 +20,9 @@
   - **Statement budget** (`syncStatements.int.test.ts`): provider PATCH 5, ten ops 32; keys: one more. `inline` specs skip the savepoint: only if `remove` writes nothing before `notFound`.
 - **Timestamps:** `…T21:45:25.229000Z`; local writes match (`toLocalTimestamp`).
 - **Device:** `apps/web/app/lib/sync/`; queries and local writes: `lib/<area>/<name>.sync.ts`. Local writes: Zod, `canWrite`/`canLog`, refuse by `refuse`/`invalid`, write changed columns (`core/changedColumns.ts`, JSON by value; read by `json.ts`).
-  - **One save, one transaction:** every multi-row `*.sync.ts` save, ≤ `SYNC_WRITE_LIMIT` (1000, `@caretook/data/domain`) ops.
-  - **Raw reads** (lints): `DeviceRow` rows; lists ORDER BY unless one row.
-  - `schema.ts`: Drizzle sqlite tables; `LOCAL_ONLY_TABLES` (never synced, cleared with the copy): `unsaved_change`.
+  - One save, one transaction: a multi-row `*.sync.ts` save, ≤ `SYNC_WRITE_LIMIT` (1000, `@caretook/data/domain`) ops.
+  - Raw reads (lints): `DeviceRow` rows; lists ORDER BY unless one row. Online saves: `untilSynced`.
+  - `schema.ts`: Drizzle sqlite tables; `LOCAL_ONLY_TABLES` (not synced, cleared with the copy): `unsaved_change`.
   - `uploader.ts` (`uploadQueued`) sends whole writes (`write`: the entry's `transactionId`): ≤ 100 ops, or one write ≤ the limit; one over goes 100 at a time, no `write`. A refused write's ops go in `unsaved_change` (a multi-op write shares `line_key` `write:<id>`; `:taken` also toasts: `takenNotice.ts`). A `failed` write: acked up to it, tries on its first entry (`uploadTries.ts`); 5 over ≥ 2 min sets it aside whole. A whole-request 400 resends write by write. "Changes not saved": a line per `line_key`; Try again (`retryUnsaved`) resends it whole.
   - Uploads: while open. `client.ts`: database ([native](native.md#device-copy)), connector, **lazy**.
     - One user's data per device (owner: localStorage); another's wipes it.

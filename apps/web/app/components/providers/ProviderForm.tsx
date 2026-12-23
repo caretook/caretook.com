@@ -1,34 +1,58 @@
 import type { NewProviderDraft, ProviderType } from "@caretook/data/schema";
 import type { ActionResult, CreateResult, FieldIssue } from "~/lib/core/api";
 import type { LocalProvider } from "~/lib/providers/providers.sync";
+import type { ReactNode } from "react";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useFetcher } from "react-router";
 import { common, labelWords, providerParts, providerShell } from "@caretook/data/i18n";
 import { providerType } from "@caretook/data/labels/providers";
-import { PROVIDER_LIMITS } from "@caretook/data/schema";
+import { canBeAt, canHavePlaces, PROVIDER_LIMITS } from "@caretook/data/schema";
 import { PhoneFields } from "~/components/contact";
 import { HeldTags } from "~/components/tags";
-import { CheckField, ChoiceGroup, Field, FormFooter, Message, revealField } from "~/components/ui";
+import {
+  CheckField,
+  ChoiceGroup,
+  Field,
+  FormFooter,
+  Message,
+  MoreFields,
+  revealField,
+} from "~/components/ui";
 import { useSaveOnce } from "~/lib/core/useSaveOnce";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { specialtySuggestions } from "~/lib/providers/specialties";
-import { FIELD, hasPractice, PROVIDER_TYPE_CHOICES } from "~/lib/providers/providerFormData";
-import { ProviderTypeIcon } from "./ProviderTypeIcon";
+import { FIELD, KIND_CHOICES, sideOf } from "~/lib/providers/providerFormData";
+import { ProvidersPickerField } from "./ProvidersPickerField";
+
+/** Each side's fields after the name and the first phone, in order. */
+const FIELD_ORDER = {
+  person: ["kind", "specialty", "places", "phones", "email", "address", "website"],
+  place: ["kind", "specialty", "address", "hours", "website", "phones", "email", "places"],
+} as const;
+type MoreField = (typeof FIELD_ORDER)["person" | "place"][number];
+/** How to reach someone. */
+const REACH: ReadonlySet<MoreField> = new Set(["phones", "email", "address"]);
+
+/** The first phone's number, shown above the fold; every other issue is about a field behind it. */
+const FIRST_PHONE = "phones.0.number";
 
 const issueFor = (issues: FieldIssue[], path: string) => issues.find((i) => i.path === path)?.message;
 
 /**
  * Add or edit a provider. Posts to the clientAction of the route it's on
  * (a provider sheet's, the setup page's), which writes on the device; the shared Zod schema's messages show on the
- * fields. `practices` are the group's practices and pharmacies a clinician
- * (or another contact) can work at.
+ * fields. `providers` are the group's, whose places a person or a lab can work
+ * at; a place typed by name is saved with it. Adding asks for a person or a
+ * place, a name and a phone, the rest behind "More details" (open when it holds
+ * something); editing shows everything, and a person stays a person. One who is a
+ * member has no phones, email or address here: their own sheet holds those.
  */
 export function ProviderForm({
   provider,
-  initialType = "clinician",
-  practices,
+  initialType = "person",
+  providers,
   draft,
   onDone,
   onCancel,
@@ -38,7 +62,7 @@ export function ProviderForm({
   /** Adding: what the fields start with (quick entry's "add provider Dr Kim cardiology 555-0100"). */
   draft?: Pick<NewProviderDraft, "name" | "specialty" | "practiceId" | "phone" | "address"> | null;
   initialType?: ProviderType;
-  practices: LocalProvider[];
+  providers: readonly LocalProvider[];
   /** After a save; adding one passes the new provider's id. The form itself never navigates. */
   onDone: (id?: string) => void;
   /** Omit for no Cancel (the setup page's form stays on its page). */
@@ -70,104 +94,83 @@ export function ProviderForm({
     else revealField(formRef.current);
   }, [fetcher.state, fetcher.data, onDone]);
 
-  const choices = practices.filter((p) => p.id !== provider?.id);
-  // A practice that's gone (deleted since) still shows, so saving doesn't drop it unasked.
-  const currentPractice = provider?.practiceId ?? draft?.practiceId ?? "";
-  const missingPractice = !!currentPractice && !choices.some((p) => p.id === currentPractice);
+  const fitsPlace = useCallback((placeType: string) => canBeAt(type, placeType), [type]);
+  // Never the provider itself: a place being turned into a person still reads as a place here.
+  const others = useMemo(() => providers.filter((p) => p.id !== provider?.id), [providers, provider?.id]);
+  const draftPlace = draft?.practiceId;
   const general = result && !result.ok && issues.length === 0 ? result.error : undefined;
 
-  return (
-    <fetcher.Form
-      method="post"
-      ref={formRef}
-      className="space-y-1"
-      noValidate
-      onSubmit={submitOnce()}
-      data-provider-form
-    >
-      <input type="hidden" name="intent" value={provider ? "update" : "create"} />
+  const side = sideOf(type);
+  const startsOpen =
+    sideOf(initialType) !== initialType || !!(draft?.specialty || draft?.practiceId || draft?.address);
+  // A place's own word for what it is, from before its form asked for it: shown only where one is saved.
+  const givenSpecialty = provider?.specialty ?? draft?.specialty ?? "";
+  const sideId = useId();
 
-      <ChoiceGroup
-        name={FIELD.type}
-        label={t("form.type")}
-        options={PROVIDER_TYPE_CHOICES.map((value) => ({
-          value,
-          label: labelWords({ providerType }, value, words),
-          icon: <ProviderTypeIcon decorative type={value} className="size-6" />,
-        }))}
-        layout="grid"
-        value={type}
-        onChange={setType}
-        error={issueFor(issues, "type")}
-        required
-      />
-
-      <Field label={t("form.name")} kind="input" error={issueFor(issues, "name")} required>
+  const fields: Record<MoreField, ReactNode> = {
+    kind: (
+      <Field label={t("form.kind")} kind="select" error={issueFor(issues, "type")}>
         {(control) => (
-          <input
+          <select
             {...control}
-            name={FIELD.name}
-            maxLength={PROVIDER_LIMITS.name}
-            defaultValue={provider?.name ?? draft?.name ?? ""}
-            placeholder={t(`form.nameHint.${type}`)}
-            autoComplete="off"
-          />
+            name={FIELD.type}
+            value={type}
+            onChange={(e) => {
+              const picked = KIND_CHOICES[side].find((kind) => kind === e.currentTarget.value);
+              if (picked) setType(picked);
+            }}
+          >
+            {KIND_CHOICES[side].map((kind) => (
+              <option key={kind} value={kind}>
+                {kind === side ? t("form.kindNotSet") : labelWords({ providerType }, kind, words)}
+              </option>
+            ))}
+          </select>
         )}
       </Field>
-
-      <Field label={t(`form.specialty.${type}`)} kind="input" error={issueFor(issues, "specialty")}>
-        {(control) => (
-          <input
-            {...control}
-            name={FIELD.specialty}
-            maxLength={PROVIDER_LIMITS.specialty}
-            defaultValue={provider?.specialty ?? draft?.specialty ?? ""}
-            placeholder={t(`form.specialtyHint.${type}`)}
-            autoComplete="off"
-            list={specialtyListId}
-          />
-        )}
-      </Field>
-      {/* Suggestions only (B-923): a typed value saves as typed. */}
-      <datalist id={specialtyListId} data-specialty-suggestions>
-        {specialtySuggestions(type, words).map((s) => (
-          <option key={s} value={s} />
-        ))}
-      </datalist>
-
-      {hasPractice(type) && (
-        <Field label={t("form.practice")} kind="select" error={issueFor(issues, "practiceId")}>
+    ),
+    specialty: (side === "person" || givenSpecialty) && (
+      <>
+        <Field label={t(`form.specialty.${type}`)} kind="input" error={issueFor(issues, "specialty")}>
           {(control) => (
-            <select {...control} name={FIELD.practiceId} defaultValue={currentPractice}>
-              <option value="">{t("form.practiceNone")}</option>
-              {choices.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.type === "pharmacy" ? t("form.practicePharmacy", { name: p.name }) : p.name}
-                </option>
-              ))}
-              {missingPractice && <option value={currentPractice}>{t("form.practiceRemoved")}</option>}
-            </select>
+            <input
+              {...control}
+              name={FIELD.specialty}
+              maxLength={PROVIDER_LIMITS.specialty}
+              defaultValue={givenSpecialty}
+              placeholder={t(`form.specialtyHint.${type}`)}
+              autoComplete="off"
+              list={specialtyListId}
+            />
           )}
         </Field>
-      )}
-
-      <PhoneFields
-        initial={provider?.phones ?? (draft?.phone ? [{ label: "", number: draft.phone }] : undefined)}
-        issues={issues}
+        {/* Suggestions only (B-923): a typed value saves as typed. */}
+        <datalist id={specialtyListId} data-specialty-suggestions>
+          {specialtySuggestions(type, words).map((s) => (
+            <option key={s} value={s} />
+          ))}
+        </datalist>
+      </>
+    ),
+    places: canHavePlaces(type) && (
+      <ProvidersPickerField
+        pickerId="places"
+        name={FIELD.placeIds}
+        newName={FIELD.newPlace}
+        legend={t("form.worksAt")}
+        chipsLabel={t("form.placesChips")}
+        comboLabel={t("form.addPlace")}
+        noun="place"
+        placeholder={t("picker.place.find")}
+        emptyText={t("form.noOtherPlaces")}
+        fits={fitsPlace}
+        providers={others}
+        initialIds={provider?.placeIds ?? (draftPlace ? [draftPlace] : [])}
+        error={issueFor(issues, "placeIds")}
       />
-
-      <Field label={t("form.address")} kind="textarea" error={issueFor(issues, "address")}>
-        {(control) => (
-          <textarea
-            {...control}
-            name={FIELD.address}
-            rows={2}
-            maxLength={PROVIDER_LIMITS.address}
-            defaultValue={provider?.address ?? draft?.address ?? ""}
-          />
-        )}
-      </Field>
-
+    ),
+    phones: <PhoneFields initial={provider?.phones} issues={issues} after={provider ? 0 : 1} />,
+    email: (
       <Field label={t("form.email")} kind="input" error={issueFor(issues, "email")}>
         {(control) => (
           <input
@@ -181,7 +184,35 @@ export function ProviderForm({
           />
         )}
       </Field>
-
+    ),
+    address: (
+      <Field label={t("form.address")} kind="textarea" error={issueFor(issues, "address")}>
+        {(control) => (
+          <textarea
+            {...control}
+            name={FIELD.address}
+            rows={2}
+            maxLength={PROVIDER_LIMITS.address}
+            defaultValue={provider?.address ?? draft?.address ?? ""}
+          />
+        )}
+      </Field>
+    ),
+    hours: (
+      <Field label={t("form.hours")} kind="input" error={issueFor(issues, "hours")}>
+        {(control) => (
+          <input
+            {...control}
+            name={FIELD.hours}
+            maxLength={PROVIDER_LIMITS.hours}
+            defaultValue={provider?.hours ?? ""}
+            placeholder={t("form.hoursHint")}
+            autoComplete="off"
+          />
+        )}
+      </Field>
+    ),
+    website: (
       <Field label={t("form.website")} kind="input" error={issueFor(issues, "website")}>
         {(control) => (
           <input
@@ -195,7 +226,14 @@ export function ProviderForm({
           />
         )}
       </Field>
-
+    ),
+  };
+  const more = (
+    <>
+      {/* Keyed, so a field both sides have keeps what was typed when the side changes. */}
+      {FIELD_ORDER[side].map(
+        (key) => !(provider?.memberId && REACH.has(key)) && <Fragment key={key}>{fields[key]}</Fragment>,
+      )}
       <fieldset className="fieldset gap-2 pt-2">
         <legend className="sr-only">{t("form.status")}</legend>
         <CheckField
@@ -219,8 +257,83 @@ export function ProviderForm({
           }}
         />
       </fieldset>
-
       {!provider && <HeldTags target="provider" />}
+    </>
+  );
+
+  return (
+    <fetcher.Form
+      method="post"
+      ref={formRef}
+      className="space-y-1"
+      noValidate
+      onSubmit={submitOnce()}
+      data-provider-form
+    >
+      <input type="hidden" name="intent" value={provider ? "update" : "create"} />
+      {provider?.placeIds.map((id) => (
+        <input key={id} type="hidden" name={FIELD.placeBefore} value={id} />
+      ))}
+
+      {!provider && (
+        <>
+          <span id={sideId} className="sr-only">
+            {t("form.side")}
+          </span>
+          <ChoiceGroup
+            name={FIELD.side}
+            labelledBy={sideId}
+            options={(["person", "place"] as const).map((value) => ({
+              value,
+              label: labelWords({ providerType }, value, words),
+            }))}
+            value={side}
+            // The other side's kinds are different ones: it starts with none.
+            onChange={setType}
+          />
+        </>
+      )}
+
+      <Field label={t("form.name")} kind="input" error={issueFor(issues, "name")} required>
+        {(control) => (
+          <input
+            {...control}
+            name={FIELD.name}
+            maxLength={PROVIDER_LIMITS.name}
+            defaultValue={provider?.name ?? draft?.name ?? ""}
+            placeholder={t(`form.nameHint.${type}`)}
+            autoComplete="off"
+          />
+        )}
+      </Field>
+
+      {provider ? (
+        more
+      ) : (
+        <>
+          <input type="hidden" name={FIELD.phoneLabel} value="" />
+          <Field label={t("form.phone")} kind="input" error={issueFor(issues, FIRST_PHONE)}>
+            {(control) => (
+              <input
+                {...control}
+                name={FIELD.phoneNumber}
+                type="tel"
+                maxLength={PROVIDER_LIMITS.phoneNumber}
+                defaultValue={draft?.phone ?? ""}
+                placeholder={t("phones.numberHint")}
+                autoComplete="off"
+              />
+            )}
+          </Field>
+          <MoreFields
+            label={t("form.moreDetails")}
+            startOpen={startsOpen}
+            refusal={issues.some((i) => i.path !== "name" && i.path !== FIRST_PHONE) ? result : undefined}
+          >
+            {more}
+          </MoreFields>
+        </>
+      )}
 
       {general && <Message tone="error">{general}</Message>}
 

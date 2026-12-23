@@ -20,10 +20,16 @@ const roleOf = (c: { diagnosed: boolean; manages: boolean }) =>
  * device shows without a reload). Each opens its sheet over the profile;
  * closing it comes back here. Nothing shows for a provider with none.
  */
-export function ProviderConditions({ groupId, providerId }: { groupId: string; providerId: string }) {
+export function ProviderConditions({
+  groupId,
+  providerIds,
+}: {
+  groupId: string;
+  providerIds: readonly string[];
+}) {
   const t = useText(providers);
   const words = useWords();
-  const conditions = useProviderConditions(groupId, providerId);
+  const conditions = useProviderConditions(groupId, providerIds);
   if (conditions.length === 0) return null;
 
   return (

@@ -1,5 +1,4 @@
-import type { ContactDetail } from "~/lib/providers/contactActions";
-import type { LocalProvider } from "~/lib/providers/providers.sync";
+import type { Contactable, ContactLink } from "~/lib/providers/contactActions";
 
 import { GHOST_BG } from "~/components/ui";
 import { ACTION_ICONS, actionLinkProps } from "./ContactActions";
@@ -7,13 +6,13 @@ import { useWords } from "~/lib/i18n/useWords";
 import { rowContact } from "~/lib/providers/contactActions";
 
 /**
- * A Full row's contact line (B-940): the first number and the address as
+ * A Full row's contact line (B-940): the first number to call and the address as
  * readable links (to read aloud to a front desk), then an email icon link, its icon drawn as theirs are.
  * Each sits above the row's stretched name link (`relative z-10`), is at
  * least 44px tall, and wraps rather than truncates. Nothing when there's
  * nothing to reach.
  */
-export function ProviderRowContact({ provider, past }: { provider: LocalProvider; past: boolean }) {
+export function ProviderRowContact({ provider, past }: { provider: Contactable; past: boolean }) {
   const { call, map, email } = rowContact(provider, useWords());
   if (!call && !map && !email) return null;
   return (
@@ -40,7 +39,7 @@ export function ProviderRowContact({ provider, past }: { provider: LocalProvider
   );
 }
 
-function DetailLink({ detail: { action, text, caption } }: { detail: ContactDetail }) {
+function DetailLink({ detail: { action, text, caption } }: { detail: ContactLink }) {
   const Icon = ACTION_ICONS[action.kind];
   return (
     <li className="flex max-w-full min-w-0">

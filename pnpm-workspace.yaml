@@ -9,3 +9,17 @@ allowBuilds:
 
 # A new package version waits a day (minutes) before it can be installed.
 minimumReleaseAge: 1440
+
+# Fixed versions of transitive packages (B-3070) that their parents' ranges
+# don't reach. Check each when its parent is upgraded; drop it once unneeded.
+overrides:
+  # @vercel/static-config pins 8.6.3 exactly. Drop when it asks for 8.18.0 or later.
+  "@vercel/static-config>ajv": 8.20.0
+  # drizzle-kit's unmaintained loader wants 0.18. Drop when drizzle-kit drops @esbuild-kit.
+  "@esbuild-kit/core-utils>esbuild": 0.25.12
+  # The Capacitor CLI's tree wants 3.x. Drop when all three ask for 5.0.1 or later.
+  # With 5, `cap run ios` can't read a plugged-in iPhone's pairing (native-run
+  # expects a Buffer); we sync and run from Xcode, which doesn't use it.
+  "@capacitor/cli>plist": 5.2.2
+  "native-run>plist": 5.2.2
+  "simple-plist>plist": 5.2.2

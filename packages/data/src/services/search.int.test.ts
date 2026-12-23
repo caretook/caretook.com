@@ -15,6 +15,7 @@ import {
   entryProviderService,
   medicationService,
   noteDocumentService,
+  providerPlaceService,
   providerService,
   recipientConditionService,
   searchService,
@@ -202,10 +203,24 @@ describe("searchService: what matches", () => {
         type: "clinician",
         name: "Dr. Feldspar",
         specialty: "Nephrology",
-        practiceId: practice.id,
         status: "past",
       }),
     )!;
+    const second = ok(
+      await providerService.create(caretaker.ctx, {
+        groupId: group.id,
+        type: "practice",
+        name: "Thistledown Annex",
+      }),
+    )!;
+    const placeIds = [practice.id, second.id];
+    ok(
+      await providerPlaceService.setPlaces(caretaker.ctx, {
+        groupId: group.id,
+        providerId: clinician.id,
+        placeIds,
+      }),
+    );
     await s.writeDocument("provider", clinician.id, "Parking behind the bakery");
     const medication = ok(
       await medicationService.create(caretaker.ctx, {
@@ -228,6 +243,7 @@ describe("searchService: what matches", () => {
     expect(await providerIds("feldspar")).toEqual([clinician.id]);
     expect(await providerIds("nephrology")).toEqual([clinician.id]);
     expect(await providerIds("bramblewood")).toEqual([clinician.id, practice.id].sort());
+    expect(await providerIds("thistledown")).toEqual([clinician.id, second.id].sort());
     expect(await providerIds("bakery")).toEqual([clinician.id]);
     const [hit] = (await s.search(caretaker.ctx, "feldspar")).providers;
     expect(hit).toMatchObject({

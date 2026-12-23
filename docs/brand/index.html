@@ -6,38 +6,38 @@
 *{box-sizing:border-box}body{margin:auto;max-width:1330px;padding:0 clamp(16px,5vw,68px);background:#fffefa;color:#18181b;font:18px/1.5 Atkinson,system-ui,sans-serif;--blue:#422ad5;--line:#dedee8;--wash:#f1f3fe;--ink:var(--blue)}
 header,nav,.row,.logo,.settings,.choices,.actions,.sizes,.assets{display:flex;align-items:center;gap:16px;flex-wrap:wrap}header,.row{justify-content:space-between}header{padding:26px 0}nav{font-size:16px;gap:24px}a{color:var(--ink);text-underline-offset:4px}nav a{color:inherit;text-decoration:none}nav a:hover{text-decoration:underline}button{font:600 15px Atkinson,system-ui;min-height:44px;padding:8px 16px;background:transparent;color:inherit;border:0;border-radius:11px;cursor:pointer}button:hover{background:#e2e6fc}button[aria-pressed=true]{background:var(--blue);color:white}a:focus-visible,button:focus-visible{outline:3px solid #b94806;outline-offset:3px}
 .eyebrow{font-size:13px;color:var(--blue);font-weight:700;text-transform:uppercase;letter-spacing:.115em}
-.hero,.panel,.sample{border-radius:24px;overflow:hidden;background:var(--wash)}.night{--wash:#2c3144;--ink:#a8b3ff;color:#f2f6ff;background:var(--wash)}
+.hero,.sample{border-radius:24px;overflow:hidden;background:var(--wash)}.night{--wash:#2c3144;--ink:#a8b3ff;color:#f2f6ff;background:var(--wash)}
 .opening{padding:5% 5% 0;display:grid;grid-template-columns:1fr 1fr;gap:5%;align-items:center}.second{padding-left:9%;border-left:1px solid color-mix(in srgb,var(--ink) 24%,transparent);font-size:clamp(18px,1.55vw,20px);line-height:1.58}
 h1,h2,h3,p,figure{margin:0}h2{font-size:clamp(30px,3vw,44px);line-height:1.1;letter-spacing:-.038em;margin:10px 0 24px}h3{font-size:23px;line-height:1.2;letter-spacing:-.02em}p{max-width:59ch}p+p{margin-top:14px}
 .logo{gap:.275em;line-height:1;letter-spacing:-.025em;font-size:clamp(50px,5.45vw,72px);flex-wrap:nowrap}.logo img{width:1.333em;flex:none}.logo small{color:var(--ink);font-size:.417em;font-weight:400;display:block;margin-top:-.08em;letter-spacing:normal}
 #descriptor{margin-top:24px;max-width:30ch;font-weight:600;line-height:1.32;letter-spacing:-.026em;font-size:clamp(22px,2.16vw,29px);text-wrap:balance}.actions{gap:10px;margin:20px 0 12px;font-size:16px;font-weight:600}.actions span{display:inline-grid;place-items:center;min-height:48px;border:1px solid var(--ink);padding:0 19px;border-radius:16px;color:var(--ink)}.actions span:first-child{background:var(--blue);color:white;border-color:transparent}.night .actions span:first-child{background:#605dff}#access{color:var(--ink);font-size:16px;text-decoration:underline;text-underline-offset:3px}
-.ridge{display:block;width:100%;height:clamp(80px,8.6vw,134px);margin-top:18px}
+.ridge{display:block;width:100%;margin-top:18px;height:auto;aspect-ratio:1440/176}
 .settings{padding:18px 0 12px;gap:14px}.choices{gap:2px;background:#f1f2fa;padding:3px;border-radius:14px}.settings .choices:last-child{margin-left:auto}.fine,figcaption{font-size:16px;color:#505066;line-height:1.5}.fine{max-width:80ch}section{padding:46px 0;border-top:1px solid var(--line)}.intro{padding-bottom:32px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px}.sample{padding:30px;min-height:142px;display:flex;align-items:center;justify-content:space-around;gap:16px;flex-wrap:wrap}.sample:first-child{background:white;border:1px solid var(--line)}.sizes{gap:14px}.small{font-size:27px;font-weight:700;gap:10px}.small img{width:48px}.small small{font-size:16px}.circle{border-radius:50%}
 .palette{display:grid;grid-template-columns:repeat(5,1fr);border-radius:18px;overflow:hidden;margin:22px 0 16px}.palette div{padding:42px 15px 16px;font-weight:600}.palette small{display:block;font-weight:400;font-size:15px}
-.panel{padding:26px}.panel p{margin-top:10px}.panel img,.land img{display:block;width:100%}.land{border-radius:18px;overflow:hidden;background:var(--wash);padding-top:28px}.land img{width:165%;margin-left:-65%}.land.night{background:#2c3144}figcaption{margin-top:12px}figcaption b{display:block;color:#18181b;font-size:18px}section .grid+.fine{margin-top:20px}.journal{background:#f1f4f8;padding:24px;border-radius:22px}.entry{background:#fff;border:1px solid #d9dfe8;padding:17px 20px;border-radius:14px;margin-top:12px}.entry p{margin-top:4px}.entry small{font-size:15px;color:#525268}.entry b{color:#422ad5}.story{padding:16px 4%;align-self:center}.story p{margin:14px 0 20px}.story blockquote{font:italic clamp(22px,2vw,28px)/1.42 Georgia,serif;margin:15px 0 22px}.share{display:block;width:100%;border-radius:18px}.assets{font-size:16px;gap:14px 22px;margin:12px 0 24px}footer{border-top:1px solid var(--line);padding:20px 0 36px}summary{cursor:pointer;padding:10px 0;color:var(--blue)}
+.land img{display:block;width:100%}.land{border-radius:18px;overflow:hidden;background:var(--wash);padding-top:28px}.land img{width:165%;margin-left:-65%}.land.night{background:#2c3144}figcaption{margin-top:12px}figcaption b{display:block;color:#18181b;font-size:18px}section .grid+.fine{margin-top:20px}.journal{background:#f1f4f8;padding:24px;border-radius:22px}.entry{background:#fff;border:1px solid #d9dfe8;padding:17px 20px;border-radius:14px;margin-top:12px}.entry p{margin-top:4px}.entry small{font-size:15px;color:#525268}.entry b{color:#422ad5}.story{padding:16px 4%;align-self:center}.story p{margin:14px 0 20px}.story blockquote{font:italic clamp(22px,2vw,28px)/1.42 Georgia,serif;margin:15px 0 22px}.share{display:block;width:100%;border-radius:18px}.assets{font-size:16px;gap:14px 22px;margin:12px 0 24px}footer{border-top:1px solid var(--line);padding:20px 0 36px}
 @media(max-width:979px){.opening{grid-template-columns:1fr;gap:24px;padding:36px 6% 0}.second{padding:0;border:0}.logo:not(.small){font-size:clamp(40px,9vw,64px)}#descriptor{max-width:42ch}.settings .choices:last-child{margin-left:0}.palette{grid-template-columns:repeat(3,1fr)}.palette div:last-child{grid-column:span 2}.grid{gap:15px}.sample{padding:24px 14px}}
-@media(max-width:700px){.grid{grid-template-columns:1fr}.ridge{width:165%;margin-left:-65%;height:auto;min-height:65px}.settings{gap:8px}.choices button{font-size:14px;padding:8px 10px}.palette{grid-template-columns:1fr 1fr}.palette div:last-child{grid-column:span 2}.palette div{padding:24px 12px 12px}.palette small{font-size:14px}nav{gap:14px;font-size:15px}header{padding:18px 0;gap:8px}.hero{border-radius:18px}.actions span{padding:0 12px}section{padding:32px 0}.story{padding:8px}.journal{padding:14px}.opening{padding-top:26px}.logo:not(.small){font-size:clamp(34px,10.8vw,60px)}.small{font-size:22px}.small img{width:40px}.small small{font-size:13px}.sizes{gap:9px}}
+@media(max-width:700px){.grid{grid-template-columns:1fr}.settings{gap:8px}.choices button{font-size:14px;padding:8px 10px}.palette{grid-template-columns:1fr 1fr}.palette div:last-child{grid-column:span 2}.palette div{padding:24px 12px 12px}.palette small{font-size:14px}nav{gap:14px;font-size:15px}header{padding:18px 0;gap:8px}.hero{border-radius:18px}.actions span{padding:0 12px}section{padding:32px 0}.story{padding:8px}.journal{padding:14px}.opening{padding-top:26px}.logo:not(.small){font-size:clamp(34px,10.8vw,60px)}.small{font-size:22px}.small img{width:40px}.small small{font-size:13px}.sizes{gap:9px}}
 
-.ridge:not(.simple){height:auto;min-height:0;aspect-ratio:1440/176}
-@media(max-width:700px){.ridge:not(.simple){width:195%;margin-left:-95%}}
+@media(max-width:700px){.ridge{width:195%;margin-left:-95%}}
 .opening{position:relative;z-index:1}
-</style><style>
-:is(#horizon,#variations) .settings{margin-bottom:10px}
-:is(#horizon,#variations) .grid{row-gap:30px}
-:is(#horizon,#variations) .vista{background:var(--wash);border-radius:18px;overflow:hidden}
-:is(#horizon,#variations) .vista img{display:block;width:100%;height:auto;aspect-ratio:500/176;object-fit:cover}
-:is(#horizon,#variations) .dusk .vista{background:#2c3144}
-:is(#horizon,#variations) .wide{grid-template-columns:1fr}
-:is(#horizon,#variations) .wide .vista img{aspect-ratio:1440/176}
-:is(#horizon,#variations) .wide figcaption b{display:inline;margin-right:12px}
-:is(#horizon,#variations) .wide .vista{border-radius:10px}
-@media(max-width:560px){:is(#horizon,#variations) .settings .choices{margin-left:0}:is(#horizon,#variations) .wide figcaption b{display:block}}
-</style><style>
+
+#horizon .settings{margin-bottom:10px}
+#horizon .vista{border-radius:18px;overflow:hidden}
+
+#horizon .wide figcaption b{display:inline;margin-right:12px}
+#horizon .wide .vista{border-radius:10px}
+@media(max-width:560px){#horizon .settings .choices{margin-left:0}#horizon .wide figcaption b{display:block}}
+
 #horizon .frames{display:grid;gap:22px;margin:12px 0 24px}
 #horizon .frames figure{display:grid;grid-template-columns:minmax(0, 580px) minmax(0,1fr);gap:5%;align-items:center}
 #horizon .frames figcaption{font-size:clamp(18px,2vw,24px);margin:0;text-wrap:balance;color:inherit}
 #horizon .frames b{color:var(--blue);font-size:15px;margin-bottom:5px}
-#horizon .vista img{object-position:98.4% bottom}
+/* The same canvas and crop for the ridge and the transparent story figures. */
+#horizon .vista{position:relative;width:100%;aspect-ratio:500/176;--crop:98.4% bottom}
+#horizon .wide .vista{aspect-ratio:1440/176}
+#horizon .frames .vista{background:var(--wash) url("blue-ridge.svg") var(--crop)/cover no-repeat}
+#horizon .dusk .vista{background-color:#2c3144;background-image:url("blue-ridge.svg#dark")}
+#horizon .frames .vista img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:var(--crop)}
 #horizon .frames.wide figure{display:block}
 #horizon .frames.wide figcaption{margin-top:10px;font-size:18px}
 #horizon .panels{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:18px}
@@ -61,11 +61,10 @@ h1,h2,h3,p,figure{margin:0}h2{font-size:clamp(30px,3vw,44px);line-height:1.1;let
 <div class="actions"><span id="join">Ask to join</span><span id="demo">Try a demo</span></div><span id="access">Have an access code?</span></div></div>
 <img id="art" class="ridge" src="blue-ridge.svg" alt="" width="1440" height="176"></div>
 <div class="settings" aria-label="Opening preview options">
-<div class="choices" role="group" aria-label="Landscape"><button data-key="simple" aria-pressed="true">Blue mist</button><button data-key="simple" aria-pressed="false">Original ridge</button></div>
-<div class="choices" role="group" aria-label="Theme"><button data-key="dark" aria-pressed="true">Light</button><button data-key="dark" aria-pressed="false">Dark</button></div>
+<div class="choices" role="group" aria-label="Theme"><button data-key="theme" aria-pressed="true">Light</button><button data-key="theme" aria-pressed="false">Dark</button></div>
 <div class="choices" role="group" aria-label="Preview language"><button data-key="es" aria-pressed="true">English</button><button data-key="es" aria-pressed="false" lang="es">Español</button></div>
 </div>
-<p id="status" class="fine" aria-live="polite">Original homepage wording with the house on the ridge. The buttons inside the sample are illustrative.</p>
+<p id="status" class="fine" aria-live="polite">The buttons inside the sample are illustrative.</p>
 </div>
 <section id="identity"><div class="eyebrow">01 &nbsp; / &nbsp; Identity</div><h2>The heart and the handwritten check.</h2>
 <div class="grid"><div class="sample"><img src="logo.svg" width="167" alt="Caretook, Care, taken."><div class="sizes"><img class="circle" src="logo-circle.svg" width="48" alt="Circular crop"><img src="favicon.svg" width="32" alt="32 pixel icon"><img src="favicon.svg" width="16" alt="16 pixel icon"></div></div>
@@ -75,24 +74,24 @@ h1,h2,h3,p,figure{margin:0}h2{font-size:clamp(30px,3vw,44px);line-height:1.1;let
 <p class="fine">Use Atkinson Hyperlegible Next for the name and interface. The name is bold with tight spacing. The regular-weight tagline stays in English, including on Spanish pages.</p></div>
 </section>
 <section id="ridge"><div class="eyebrow">02 &nbsp; / &nbsp; Landscape</div><h2>The Blue Ridge.</h2>
-<div class="grid"><figure><div class="land"><img src="blue-ridge.svg" alt="A house with warm windows among pines on the Blue Ridge."></div><figcaption><b>Light</b>The mountains place Caretook in Western North Carolina, where its founders live.</figcaption></figure>
-<figure><div class="land night"><img src="blue-ridge-dark.svg" alt="Blue ridges and a house with warm windows under a dark sky."></div><figcaption><b>Dark</b>The same blues carry through from light mode, with just a trace of mist between the ridges.</figcaption></figure></div>
+<p style="margin-bottom:20px"><a href="ridges.html">Compare Light and Dark at full width →</a></p>
+<div class="grid"><figure><div class="land"><img src="blue-ridge.svg" alt="A house with warm windows between two pines and a broadleaf tree on the Blue Ridge."></div><figcaption><b>Light</b>The mountains place Caretook in Western North Carolina, where its founders live.</figcaption></figure>
+<figure><div class="land night"><img src="blue-ridge.svg#dark" alt="Snow on the distant ridges behind the lit house."></div><figcaption><b>Dark</b>Snow catches the light above the valley mist.</figcaption></figure></div>
 </section>
 <section id="horizon" aria-labelledby="horizon-heading">
 <div class="eyebrow">02 B &nbsp; / &nbsp; Horizon</div>
 <h2 id="horizon-heading">The night shift</h2>
 <p>Five moments outside the same house. The light stays on.</p>
-<div class="assets"><img src="horizon/home-logo.svg" width="180" height="72" alt="Caretook’s house and pines"><a href="horizon/home-logo.svg" download>Download the house and pines (SVG)</a></div>
 <div class="settings">
 <div class="choices" role="group" aria-label="Horizon lighting"><button aria-pressed="true">Light</button><button aria-pressed="false">Dark</button></div>
 <div class="choices" role="group" aria-label="Horizon framing"><button aria-pressed="true">Close up</button><button aria-pressed="false">Full ridge</button></div>
 </div>
-<div class="panels" role="group" aria-label="Story frame"><button aria-pressed="true">All five</button><button aria-pressed="false">Home</button><button aria-pressed="false">Features</button><button aria-pressed="false">About</button><button aria-pressed="false">FAQ</button><button aria-pressed="false">Support us</button></div><div class="frames" aria-live="polite"><figure><div class="vista"><img width="1440" height="176" src="blue-ridge.svg" alt="The house stands between the pines, its windows glowing."></div><figcaption><b>01 &nbsp; / &nbsp; Home</b>The kitchen light is on.</figcaption></figure>
+<div class="panels" role="group" aria-label="Story frame"><button aria-pressed="true">All five</button><button aria-pressed="false">Home</button><button aria-pressed="false">Features</button><button aria-pressed="false">About</button><button aria-pressed="false">FAQ</button><button aria-pressed="false">Support us</button></div><div class="frames" aria-live="polite"><figure><div class="vista" role="img" aria-label="The house stands between the trees, its windows glowing."></div><figcaption><b>01 &nbsp; / &nbsp; Home</b>The kitchen light is on.</figcaption></figure>
 <figure><div class="vista"><img width="1440" height="176" src="horizon/story/features.svg" alt="A visitor carrying a lantern approaches from the right."></div><figcaption><b>02 &nbsp; / &nbsp; Features</b>A familiar light comes up the hill.</figcaption></figure>
 <figure><div class="vista"><img width="1440" height="176" src="horizon/story/about.svg" alt="A dog bounds out to meet the visitor."></div><figcaption><b>03 &nbsp; / &nbsp; About</b>Finn always knows who it is first.</figcaption></figure>
-<figure><div class="vista"><img width="1440" height="176" src="horizon/story/faq.svg" alt="Two people meet beside the pines and pass the lantern between them. The dog sits close by."></div><figcaption><b>04 &nbsp; / &nbsp; FAQ</b>“I’ve got it from here.”</figcaption></figure>
+<figure><div class="vista"><img width="1440" height="176" src="horizon/story/faq.svg" alt="Two people meet beside the trees and pass the lantern between them. The dog sits close by."></div><figcaption><b>04 &nbsp; / &nbsp; FAQ</b>“I’ve got it from here.”</figcaption></figure>
 <figure><div class="vista"><img width="1440" height="176" src="horizon/story/support.svg" alt="The caregiver in a gold scarf heads out with the lantern and the dog. The windows are still lit."></div><figcaption><b>05 &nbsp; / &nbsp; Support us</b>Tonight, she and Finn take the long way home.</figcaption></figure>
-</div><details><summary>All four night scenes · Full ridge</summary><a href="horizon/story/night-full.png"><img style="display:block;width:100%;height:auto" src="horizon/story/night-full.png" loading="lazy" width="1440" height="740" alt="The visitor arrives, Finn runs out, the lantern changes hands, and the caregiver walks home with Finn. Mist sits low in the valley and behind the figures."></a></details><p class="fine">Contact, Accessibility, Privacy, the Consumer health data notice, and Terms all use the original Home horizon.</p>
+</div><p class="fine">Contact, Accessibility, Privacy, the Consumer health data notice, and Terms all use the Home horizon.</p>
 </section>
 <script>
 {
@@ -111,62 +110,11 @@ h1,h2,h3,p,figure{margin:0}h2{font-size:clamp(30px,3vw,44px);line-height:1.1;let
    frames.forEach((frame, j) => frame.hidden = i !== 0 && j !== i - 1)
  })
  bind('.choices:first-child button', i => {
-   strip.classList.toggle('dusk', i === 1)
-   for (const img of strip.querySelectorAll('img')) {
-     img.src = img.getAttribute('src').replace(/(-dark)?\.svg$/, i ? '-dark.svg' : '.svg')
-   }
+   strip.classList.toggle('dusk', i !== 0)
  })
  bind('.choices:last-child button', i => strip.classList.toggle('wide', i === 1))
 }
 </script>
-<details><summary>Earlier study · Individual page illustrations</summary>
-<section id="variations" aria-labelledby="variations-heading">
-<div class="eyebrow">02 B &nbsp; / &nbsp; Horizon</div>
-<h2 id="variations-heading">One ridge, ten stories.</h2>
-<p>The house with the lights on is Caretook’s primary logo and the view from Home. Follow the window light along the Blue Ridge and you’ll find it in a different place on every page.</p>
-<div class="assets"><img src="horizon/home-logo.svg" width="180" height="72" alt="Caretook’s house and pines"><a href="horizon/home-logo.svg" download>Download the house and pines (SVG)</a></div>
-<div class="settings">
-<div class="choices" role="group" aria-label="Horizon lighting"><button aria-pressed="true">Light</button><button aria-pressed="false">Dark</button></div>
-<div class="choices" role="group" aria-label="Horizon framing"><button aria-pressed="true">Close up</button><button aria-pressed="false">Full ridge</button></div>
-</div>
-<div class="grid"><figure><div class="vista"><img width="1440" height="176" src="blue-ridge.svg" style="object-position:92.55% bottom" alt="A house with lit windows between the pines."></div>
-<figcaption><b>Home</b>Someone’s home. Someone’s taking care of things.</figcaption></figure>
-<figure><div class="vista"><img width="1440" height="176" src="horizon/features.svg" style="object-position:30.85% bottom" alt="A little train with lit carriages crosses a trestle."></div>
-<figcaption><b>Features</b>Notes, appointments, and medications travel together.</figcaption></figure>
-<figure><div class="vista"><img width="1440" height="176" src="horizon/about.svg" style="object-position:7.66% bottom" alt="Two rocking chairs face each other over steaming mugs."></div>
-<figcaption><b>About</b>Two caregivers. Two cups still warm. A place to sit and hear their story.</figcaption></figure>
-<figure><div class="vista"><img width="1440" height="176" src="horizon/faq.svg" style="object-position:63.83% bottom" alt="A lantern hangs beside three trail signs at a fork."></div>
-<figcaption><b>FAQ</b>When the trail splits, a little light helps you find your way.</figcaption></figure>
-<figure><div class="vista"><img width="1440" height="176" src="horizon/contact.svg" style="object-position:92.55% bottom" alt="A bird perches on a roadside mailbox with its golden flag up."></div>
-<figcaption><b>Contact</b>The flag is up. There’s a message waiting for us.</figcaption></figure>
-<figure><div class="vista"><img width="1440" height="176" src="horizon/support.svg" style="object-position:10.11% bottom" alt="A watering can rests beside three sunflowers."></div>
-<figcaption><b>Support Caretook</b>Someone watered these long before the first bloom.</figcaption></figure>
-<figure><div class="vista"><img width="1440" height="176" src="horizon/accessibility.svg" style="object-position:33.83% bottom" alt="A gently rising boardwalk leads to a wide overlook with a golden sun."></div>
-<figcaption><b>Accessibility</b>Everyone gets to the same view.</figcaption></figure>
-<figure><div class="vista"><img width="1440" height="176" src="horizon/privacy.svg" style="object-position:92.55% bottom" alt="A bird shelters three golden eggs in a nest beneath a pine bough."></div>
-<figcaption><b>Privacy policy</b>A tucked-away place for what belongs to your family.</figcaption></figure>
-<figure><div class="vista"><img width="1440" height="176" src="horizon/health-data-privacy.svg" style="object-position:8.51% bottom" alt="A seedling grows under a glass garden cloche."></div>
-<figcaption><b>Consumer health data notice</b>Even the smallest new detail about someone’s health deserves care.</figcaption></figure>
-<figure><div class="vista"><img width="1440" height="176" src="horizon/terms.svg" style="object-position:67.02% bottom" alt="Two halves of a farm gate meet under a lantern."></div>
-<figcaption><b>Terms</b>The gate holds when each side does its part.</figcaption></figure>
-</div>
-</section>
-<script>
-{
- const gallery = document.querySelector('#variations .grid')
- document.querySelectorAll('#variations .choices').forEach((group, index) => {
-   const buttons = group.querySelectorAll('button')
-   buttons.forEach((button, choice) => button.addEventListener('click', () => {
-     buttons.forEach(item => item.setAttribute('aria-pressed', String(item === button)))
-     gallery.classList.toggle(index ? 'wide' : 'dusk', choice === 1)
-     if (!index) for (const img of gallery.querySelectorAll('img')) {
-       img.src = img.getAttribute('src').replace(/(-dark)?\.svg$/, choice ? '-dark.svg' : '.svg')
-     }
-   }))
- })
-}
-</script>
-</details>
 <section id="voice"><div class="eyebrow">03 &nbsp; / &nbsp; Voice</div><h2>What does the next person need to know?</h2>
 <div class="grid"><div class="story"><h3>From the homepage</h3><blockquote>“How they slept, what the doctor said, which medication changed: write it down once and everyone helping can see it.”</blockquote><p class="fine">Everyday details help a family see where a shared journal fits into their routine.</p></div>
 <div class="journal"><div class="row"><h3>Robin’s journal</h3><span class="fine">Today</span></div>
@@ -176,34 +124,30 @@ h1,h2,h3,p,figure{margin:0}h2{font-size:clamp(30px,3vw,44px);line-height:1.1;let
 <p class="fine">Fictional entries illustrate the writing style. The journal is a concept sketch.</p></section>
 <section id="share"><div class="eyebrow">04 &nbsp; / &nbsp; In use</div><h2>When a family shares the link.</h2>
 <div class="grid">
-<figure><img class="share" src="caretook-share-light.svg" alt="Caretook share card with six blue ridges and a small house with lit windows."><figcaption><a download href="caretook-share-light.png">Light-mode share card (PNG)</a> · <a href="caretook-share.png">Low-fog version</a> · 1200 × 630</figcaption></figure><div class="story"><h3>Write it down once. Everyone helping can see it.</h3><p>A free, shared place for a loved one's daily notes, symptoms, vitals, medications and appointments. On any phone, even offline.</p></div></div></section>
+<figure><img class="share" src="caretook-share.png" alt="Caretook share card with the house on the Blue Ridge."><figcaption><a download href="caretook-share.png">Download share card (PNG)</a> · 1200 × 630</figcaption></figure><div class="story"><h3>Write it down once. Everyone helping can see it.</h3><p>A free, shared place for a loved one's daily notes, symptoms, vitals, medications and appointments. On any phone, even offline.</p></div></div></section>
 <section id="files"><div class="eyebrow">05 &nbsp; / &nbsp; Files</div><h2>Brand kit</h2>
-<h3>Brand assets</h3><div class="assets"><a download href="logo.svg">Full logo</a><a download href="favicon.svg">Mark</a><a download href="mark-dark.svg">Dark mark</a><a download href="logo-circle.svg">Circle crop</a><a download href="caretook-share-light.svg">Share card SVG</a><a download href="caretook-share-light.png">Share card PNG</a><a download href="AtkinsonHyperlegibleNext-Variable.woff2">Typeface</a><a href="OFL.txt">Font license</a></div>
-<h3>Landscape exports</h3><div class="assets"><a download href="blue-ridge.svg">Blue mist</a><a download href="blue-ridge-dark.svg">Blue Ridge · Dark</a><a download href="ridge-home.svg">House on the ridge</a><a download href="ridge-home-dark.svg">House on the ridge · Dark</a><a download href="ridge.svg">Plain ridge</a><a download href="ridge-dark.svg">Plain ridge · Dark</a></div>
-<p class="fine">The share card uses the same misty Blue Ridge as the light homepage.</p></section></main>
+<h3>Brand assets</h3><div class="assets"><a download href="logo.svg">Full logo</a><a download href="favicon.svg">Mark</a><a download href="mark-dark.svg">Dark mark</a><a download href="logo-circle.svg">Circle crop</a><a download href="AtkinsonHyperlegibleNext-Variable.woff2">Typeface</a><a href="OFL.txt">Font license</a></div>
+<h3>Landscape</h3><div class="assets"><a download href="blue-ridge.svg">Blue Ridge (SVG)</a><a href="ridges.html">Preview both themes</a></div>
+<p class="fine">The sky is transparent. Use the SVG on its own for daylight, or add <code>#dark</code> to its URL for the night scenes.</p></section></main>
 <footer class="row"><span class="fine">Caretook · Design study</span><a href="#hero">Back to preview ↑</a></footer>
 <script>
 const find=id=>document.getElementById(id)
 const ids=['descriptor','lead','price','join','demo','access']
 const english=ids.map(id=>find(id).textContent)
 const spanish=["Un diario de cuidado familiar, hecho por quienes ya lo han vivido.","Cómo durmió, qué dijo el médico, qué medicamento cambió: anótalo una vez y todas las personas que ayudan pueden verlo. Nadie tiene que volver a contar la historia. Nada se pierde en el chat del grupo.","Gratis para las familias, y seguirá siendo gratis.","Pide unirte","Prueba una demostración","¿Tienes un código de acceso?"]
-const state={dark:false,es:false,simple:false}
-function refresh(){
- const {dark,es}=state
- const words=[...(es?spanish:english)]
- ids.forEach((id,i)=>find(id).textContent=words[i])
- find('hero').lang=es?'es':'en'
- find('hero').classList.toggle('night',dark)
- find('mark').src=dark?'mark-dark.svg':'favicon.svg'
- find('art').classList.toggle('simple',state.simple)
- find('art').src=(state.simple?'ridge-home':'blue-ridge')+(dark?'-dark':'')+'.svg'
-}
-for(const key in state){
- const group=[...document.querySelectorAll('[data-key="'+key+'"]')]
- group.forEach((button,i)=>button.onclick=()=>{
-  state[key]=i===1
-  group.forEach((item,j)=>item.setAttribute('aria-pressed',i===j))
-  refresh()
+const themes = ['blue-ridge.svg', 'blue-ridge.svg#dark']
+for (const key of ['theme', 'es']) {
+ const group = document.querySelectorAll('[data-key="' + key + '"]')
+ group.forEach((button, i) => button.onclick = () => {
+  group.forEach(item => item.setAttribute('aria-pressed', String(item === button)))
+  if (key === 'theme') {
+   find('hero').classList.toggle('night', i !== 0)
+   find('mark').src = i ? 'mark-dark.svg' : 'favicon.svg'
+   find('art').src = themes[i]
+  } else {
+   find('hero').lang = i ? 'es' : 'en'
+   ids.forEach((id, j) => find(id).textContent = (i ? spanish : english)[j])
+  }
  })
 }
 </script></body></html>

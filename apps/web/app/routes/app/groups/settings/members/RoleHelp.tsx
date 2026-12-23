@@ -6,7 +6,7 @@ import { HelpPageLink } from "~/components/shell";
 import { HelpButton, HelpPanel, TITLE_SUB } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
-import { roleAbout, roleChanging, roleGroupName, roleName, roleSeeing } from "./roleText";
+import { roleAbout, roleChanging, roleGroupName, roleName, roleSeeing } from "~/lib/care-groups/roleText";
 
 /** The picker's groups, in order. */
 const ROLE_GROUPS = ["regular", "easier"] as const;

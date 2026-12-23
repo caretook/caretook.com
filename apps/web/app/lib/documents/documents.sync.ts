@@ -25,6 +25,7 @@ import {
 } from "@caretook/data/domain";
 import { useMemo } from "react";
 import { useLiveQuery } from "../sync/index";
+import { untilSynced } from "../sync/untilSynced";
 import { fromLocalTimestamp } from "../timeline/timestamps.sync";
 
 // The recipient's documents on this device: the rows the streams bring (the
@@ -267,25 +268,19 @@ export const loadAudienceDefaults = async (
   return toAudienceDefaults(row);
 };
 
-const POLL_MS = 150;
-
 /**
  * After adding, wait (up to `ms`) for the ready document to sync down, so the
  * band shows it when the sheet closes. True once it is on the device; false
  * on a timeout (it shows when it lands).
  */
-export const waitForDocument = async (db: SyncDb, id: string, ms = 5_000): Promise<boolean> => {
-  const end = Date.now() + ms;
-  for (;;) {
+export const waitForDocument = async (db: SyncDb, id: string, ms = 5_000): Promise<boolean> =>
+  untilSynced(async () => {
     const rows = await db.powersync.getAll<DeviceRow<typeof recipientDocuments, "id">>(
       "SELECT id FROM recipient_document WHERE id = ? AND state = 'ready' AND deleted_at IS NULL",
       [id],
     );
-    if (rows.length) return true;
-    if (Date.now() >= end) return false;
-    await new Promise((resolve) => setTimeout(resolve, POLL_MS));
-  }
-};
+    return rows.length > 0;
+  }, ms);
 
 /** Whether document `id`'s row is on this device, in any state. */
 export const documentOnDevice = async (db: SyncDb, id: string) =>

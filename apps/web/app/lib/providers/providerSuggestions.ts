@@ -1,6 +1,6 @@
 import type { ProviderStatus, ProviderType } from "@caretook/data/schema";
 
-import { HONORIFICS } from "@caretook/data/schema";
+import { HONORIFICS, isPersonType } from "@caretook/data/schema";
 import { DEFAULT_EVENT_TITLE } from "../live-notes/liveEntry";
 import { fold } from "./providerDirectory";
 
@@ -76,9 +76,6 @@ export const titleKey = (title: string | null) => {
   return key && key !== DEFAULT_EVENT_TITLE.toLowerCase() ? key : null;
 };
 
-/** People are matched by last name too; practices and pharmacies by their whole name. */
-const isPerson = (type: ProviderType) => type === "clinician" || type === "other";
-
 /**
  * Where the provider's name is in `words` (an index), or null: the whole
  * name as consecutive words (with at least one word of 3 letters or more),
@@ -127,8 +124,7 @@ const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: tr
  * Up to `limit` providers to suggest for an entry, best first:
  *
  * 1. Providers named in the title, then in the text (case-insensitive whole
- *    words: a clinician's or other contact's full or last name, a practice's
- *    or pharmacy's full name), earliest mention first.
+ *    words: a person's full or last name, a place's full name), earliest mention first.
  * 2. Providers linked to earlier entries with the same title.
  * 3. Providers linked recently (a 14-day half-life, so often and lately wins).
  *
@@ -164,7 +160,7 @@ export function suggestProviders<P extends SuggestibleProvider>({
   const textWords = nameWords(text ?? "");
   const named = [...eligible.values()].flatMap((p) => {
     const name = nameWords(p.name);
-    const person = isPerson(p.type);
+    const person = isPersonType(p.type);
     const inTitle = matchAt(name, person, titleWords);
     const found = inTitle ? { where: 0, ...inTitle } : { where: 1, ...matchAt(name, person, textWords) };
     return found.at === undefined ? [] : [{ p, where: found.where, at: found.at, full: found.full! }];

@@ -10,7 +10,7 @@ import { directory, entryUrl, PROVIDER_ROUTES, SHEET } from "../providers/provid
 import { addLink } from "./entrySectionsWorld";
 
 // The entry page's providers sheet, People sheet and visit prep open from its
-// ⋯ menu (Manage providers, then Manage caretakers; Prepare for this visit, upcoming events only), never from buttons
+// ⋯ menu (Manage contacts, then Manage people; Prepare for this visit, upcoming events only), never from buttons
 // on the page, and only for whoever may use them. Every name is made up.
 
 const { menu } = entries.text;
@@ -23,7 +23,7 @@ const open = (id: string, role: GroupRole = "caretaker") =>
 /** What the page's own buttons would say to do what the menu's Manage items or Prepare does. */
 const MANAGE: readonly string[] = [menu.manageProviders, menu.manageCaretakers];
 const managing = (names: string[]) => names.filter((name) => MANAGE.includes(name));
-const INLINE: readonly string[] = [...MANAGE, menu.prepare, entryMembers.text.sheet.list.title];
+const INLINE: readonly string[] = [...MANAGE, menu.prepare, entryMembers.text.sections.assigned];
 /** The page's buttons that do so beside its ⋯ menu. */
 const inline = () =>
   [...document.querySelectorAll<HTMLElement>("main button")].filter((b) =>
@@ -60,7 +60,7 @@ describe("the entry page's ⋯ menu", () => {
     expect(await device.queued()).toEqual([]);
   });
 
-  test("a note: Manage providers then Manage caretakers, and no Prepare", async () => {
+  test("a note: Manage contacts then Manage people, and no Prepare", async () => {
     const device = await open(NOTE.id);
     await addLink();
     await device.settle();

@@ -5,7 +5,7 @@ import { WITH_NAMES_SHOWN, withSummary } from "./entryProviders";
 
 // What an entry's linked providers read as: apart from `entryProviders`, which every app page loads.
 
-/** A linked provider's label: the name, or "Removed provider" once they're deleted. */
+/** A linked provider's label: the name, or "Removed contact" once they're deleted. */
 export const chipLabel = (provider: { name: string; deletedAt: string | null }, words: Words = ENGLISH) =>
   provider.deletedAt ? words.of(shellText)("removedProvider") : provider.name;
 

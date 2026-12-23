@@ -21,7 +21,10 @@ const shown = (node: ReactNode) => node != null && node !== false && node !== ""
  * profile), in regions:
  *
  *   [icon] [title, badges ......] [editors] [actions]
- *          [details]
+ *          [details ...............................]
+ *
+ * The title's longest word stays whole: where it doesn't fit beside the
+ * editors and actions, they go on a row of their own under it.
  *
  * - `icon` with `tone`, or `media` for a leading element of the caller's own
  *   (an avatar); decorative either way.
@@ -80,17 +83,36 @@ export function DetailHeader({
         )
       )}
       <div className="min-w-0 flex-1 space-y-0.5">
-        <div
-          data-region="title"
-          className={`flex flex-wrap items-center gap-x-2 gap-y-1 ${hasDetails ? "" : "pt-1"}`.trim()}
-        >
-          <h1 {...titleProps} className={`${TITLE_PAGE} min-w-0 wrap-break-word`}>
-            {title}
-          </h1>
-          {shown(badges) && (
-            <span data-region="badges" className="flex flex-wrap items-center gap-x-2 gap-y-1">
-              {badges}
-            </span>
+        <div className="flex flex-wrap items-start gap-x-3 gap-y-1">
+          <div
+            data-region="title"
+            className={`flex w-min max-w-full min-w-0 flex-auto flex-wrap items-center gap-x-2 gap-y-1 ${hasDetails ? "" : "pt-1"}`.trim()}
+          >
+            <h1 {...titleProps} className={`${TITLE_PAGE} min-w-0 wrap-break-word`}>
+              {title}
+            </h1>
+            {shown(badges) && (
+              <span data-region="badges" className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                {badges}
+              </span>
+            )}
+          </div>
+          {(shown(editors) || shown(actions)) && (
+            <div className="flex max-w-full items-start gap-3">
+              {shown(editors) && (
+                <div
+                  data-region="editors"
+                  className="flex shrink-0 empty:hidden items-center -space-x-1.5 pt-1"
+                >
+                  {editors}
+                </div>
+              )}
+              {shown(actions) && (
+                <div data-region="actions" className="flex shrink-0 items-center gap-1">
+                  {actions}
+                </div>
+              )}
+            </div>
           )}
         </div>
         {hasDetails && (
@@ -99,16 +121,6 @@ export function DetailHeader({
           </div>
         )}
       </div>
-      {shown(editors) && (
-        <div data-region="editors" className="flex shrink-0 items-center -space-x-1.5 pt-1">
-          {editors}
-        </div>
-      )}
-      {shown(actions) && (
-        <div data-region="actions" className="flex shrink-0 items-center gap-1">
-          {actions}
-        </div>
-      )}
     </header>
   );
 }

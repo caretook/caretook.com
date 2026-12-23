@@ -331,9 +331,7 @@ describe("what never waits for an owner or admin without two-factor", () => {
       expect(await codesOf(careGroup.updateRecipientDetails({ groupId, email: "pat@example.com" }))).toBe(
         "ok",
       );
-      expect(await codesOf(careGroup.updateOutsideContacts({ groupId, contacts: [] }))).toBe("ok");
-      expect(await codesOf(careGroup.setEmergencyContacts({ groupId, contacts: [] }))).toBe("ok");
-      expect(await codesOf(careGroup.setPrimaryContact({ groupId, userId: null }))).toBe("ok");
+      expect(await codesOf(careGroup.saveEmergencyList({ groupId, people: [] }))).toBe("ok");
     },
   );
 

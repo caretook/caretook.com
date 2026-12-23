@@ -4,7 +4,7 @@ import { defineNamespace } from "../namespace";
 export const visitPrepSheet = defineNamespace("visitPrepSheet", {
   title: "Prepare for {{title}}",
   fromLastVisit: "From the last visit: {{visit}}, {{date}}.",
-  noEarlierVisit: "No earlier visit with these providers: the last 30 days.",
+  noEarlierVisit: "No earlier visit with these contacts: the last 30 days.",
   startFrom: "Start from",
   reading: "Reading what happened…",
   preview: "Preview",

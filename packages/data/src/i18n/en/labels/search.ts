@@ -1,5 +1,5 @@
 export const searchKind = {
-  provider: "Providers",
+  provider: "Contacts",
   medication: "Medications",
   todo: "Todos",
   entry: "Timeline entries",
@@ -7,8 +7,8 @@ export const searchKind = {
 } as const;
 
 export const searchCount = {
-  provider_one: "{{count}} provider",
-  provider_other: "{{count}} providers",
+  provider_one: "{{count}} contact",
+  provider_other: "{{count}} contacts",
   medication_one: "{{count}} medication",
   medication_other: "{{count}} medications",
   todo_one: "{{count}} todo",

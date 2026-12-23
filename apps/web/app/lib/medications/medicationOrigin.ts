@@ -42,7 +42,8 @@ const labelFor = (path: string, words: Words): string | null => {
   if (first === "timeline") return t("back.timeline");
   if (first === "search" && parts.length === 1) return t("back.search");
   if (first === "planner") return t("back.planner");
-  if (first === "providers" && parts.length === 2 && second !== "new" && second !== "import")
+  if (first === "people" && parts.length === 2) return t("back.provider");
+  if (first === "contacts" && parts.length === 2 && second !== "new" && second !== "import")
     return t("back.provider");
   if (first === "todos" && parts.length === 2 && second !== "new") return t("back.todo");
   if (first === "profile" && second === "conditions" && parts.length === 3 && third !== "new")

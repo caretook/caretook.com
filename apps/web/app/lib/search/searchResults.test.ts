@@ -7,8 +7,11 @@ import {
   FULL_SECTION_SIZE,
   parseSearchPage,
   resultCountText,
+  searchFindsHome,
   SECTION_SIZE,
   searchSections,
+  withFound,
+  withoutLinked,
   sectionLimits,
   treeHits,
 } from "./searchResults";
@@ -74,7 +77,7 @@ describe("parseSearchPage", () => {
 describe("sectionLimits", () => {
   it("asks for a few of each, and many of the section shown in full", () => {
     expect(sectionLimits(null)).toEqual({
-      provider: SECTION_SIZE,
+      provider: Number.POSITIVE_INFINITY,
       medication: SECTION_SIZE,
       todo: Number.POSITIVE_INFINITY,
       entry: SECTION_SIZE,
@@ -85,7 +88,7 @@ describe("sectionLimits", () => {
     expect(sectionLimits("medication").entry).toBe(SECTION_SIZE);
   });
 
-  it("asks for every todo, as several can be one tree", () => {
+  it("asks for every todo, as several can be one tree, and every provider, as some are a member's", () => {
     expect(sectionLimits(null).todo).toBe(Number.POSITIVE_INFINITY);
     expect(sectionLimits("todo").todo).toBe(Number.POSITIVE_INFINITY);
   });
@@ -160,7 +163,7 @@ describe("searchSections", () => {
     });
     expect(sections.map((s) => s.type)).toEqual(["provider", "medication", "todo", "entry"]);
     expect(sections.map((s) => searchKind[s.type])).toEqual([
-      "Providers",
+      "Contacts",
       "Medications",
       "Todos",
       "Timeline entries",
@@ -217,6 +220,47 @@ describe("searchSections", () => {
   });
 });
 
+describe("withoutLinked", () => {
+  it("takes out the saved people who are members, from the total too, and says which matched", () => {
+    const found = ["a", "b", "c"].map((id) => hit(id, { type: "provider" }));
+    expect(withoutLinked({ hits: found, total: 3 }, new Set(["b", "z"]))).toEqual({
+      hits: [found[0], found[2]],
+      total: 2,
+      matched: ["b"],
+    });
+  });
+});
+
+describe("withFound", () => {
+  const hit: RankedHit = { id: "a", type: "provider", rank: -1, titleMatch: true, occurredAt: null };
+  it("counts the home among the providers, or makes their section when it's the only match", () => {
+    const medication = { hits: [{ ...hit, type: "medication" as const }], total: 1 };
+    const [providers, medications] = withFound(
+      searchSections({ provider: { hits: [hit], total: 9 }, medication }),
+      1,
+    );
+    expect(providers).toMatchObject({ type: "provider", total: 10, hidden: 8 });
+    expect(medications?.total).toBe(1);
+    expect(withFound(searchSections({ medication }), 1).map((s) => [s.type, s.total, s.hits.length])).toEqual(
+      [
+        ["provider", 1, 0],
+        ["medication", 1, 1],
+      ],
+    );
+  });
+});
+
+describe("searchFindsHome", () => {
+  const HOME = { name: "Edie\u2019s home", owner: "Edie", address: "1428 Elm Street, Springfield" };
+
+  it("reads the search as the index does", () => {
+    for (const q of ["edies home", "edie's", "elm", "home spring", "home -hospital", '"elm street"'])
+      expect(searchFindsHome(HOME, q), q).toBe(true);
+    for (const q of ["home -elm", '"street elm"', '"home 1428"', "-hospital", " "])
+      expect(searchFindsHome(HOME, q), q).toBe(false);
+  });
+});
+
 describe("resultCountText", () => {
   const sections = (totals: Partial<Record<"provider" | "medication" | "todo" | "entry", number>>) =>
     searchSections(
@@ -226,9 +270,9 @@ describe("resultCountText", () => {
   it("names each section's total, in page order", () => {
     expect(resultCountText(sections({ entry: 14, medication: 2 }), "x")).toBe("2 medications and 14 entries");
     expect(resultCountText(sections({ entry: 1, medication: 1, provider: 3 }), "x")).toBe(
-      "3 providers, 1 medication and 1 entry",
+      "3 contacts, 1 medication and 1 entry",
     );
-    expect(resultCountText(sections({ provider: 1 }), "x")).toBe("1 provider");
+    expect(resultCountText(sections({ provider: 1 }), "x")).toBe("1 contact");
     expect(resultCountText(sections({ entry: 2, todo: 1 }), "x")).toBe("1 todo and 2 entries");
     expect(resultCountText(sections({ todo: 3 }), "x")).toBe("3 todos");
   });

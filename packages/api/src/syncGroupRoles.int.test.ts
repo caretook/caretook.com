@@ -206,7 +206,7 @@ describe("sync.upload: renaming and hiding a group_role", () => {
     ok(await groupRoleService.add(other.u.owner.ctx, { groupId: other.groupId, name: "Tutor" }));
     const ops = [rename(id, "Coming along"), rename(theirs, "Teacher"), hide(theirs), hide(randomUUID())];
     expect(await outcomes(api("owner"), ops)).toEqual(Array(4).fill("groupRoleService:notFound"));
-    expect(await row(id)).toMatchObject({ name: "Going", builtin: "going" });
+    expect(await row(id)).toMatchObject({ name: "No role", builtin: "going" });
     expect(await row(theirs)).toMatchObject({ name: "Tutor", hidden: false });
   });
 

@@ -26,7 +26,7 @@ const QUOTED: Record<string, readonly string[]> = {
       "doseStatus.refused",
     ),
     ...keys("medicationText", "dose.missed"),
-    ...keys("entryMembers", "roles.driver", "roles.going", "claim.button", "sections.needsSomeone"),
+    ...keys("entryMembers", "roles.driver", "roles.phoneSupport", "claim.button", "sections.needsSomeone"),
     ...keys(
       "medications",
       "form.strength",
@@ -206,7 +206,7 @@ const QUOTED: Record<string, readonly string[]> = {
     ),
     ...keys("events", "cancelled"),
   ],
-  "how/providers-medications-events.mdx": [
+  "how/contacts-medications-events.mdx": [
     ...keys(
       "labels",
       "providerType.clinician",
@@ -216,13 +216,20 @@ const QUOTED: Record<string, readonly string[]> = {
       "providerType.other",
       "conditionField.diagnosedBy",
       "conditionField.managedBy",
+      "filterName.show",
     ),
     ...keys("medications", "providers.prescriber.title", "providers.pharmacy.title"),
     ...keys("planner", "row.call", "row.directions"),
+    ...keys("entryMembers", "sections.seeing", "sections.about"),
+    ...keys("entrySections", "place.title"),
     ...keys("frame", "sections.providers"),
     ...keys(
       "providers",
-      "contact.title",
+      "directory.all.people",
+      "directory.all.places",
+      "details.title",
+      "peopleHere.title",
+      "peopleHere.add",
       "visits.title",
       "visits.prepare",
       "page.notes",
@@ -238,7 +245,7 @@ const QUOTED: Record<string, readonly string[]> = {
     ...keys("providerShell", "past"),
     ...keys("shellText", "removedProvider"),
     ...keys("providerParts", "primary"),
-    ...keys("common", "kit.undo"),
+    ...keys("common", "kit.undo", "kit.filter"),
   ],
   "how/notes-todos-tags.mdx": [
     ...keys("timelineToday", "live.join"),
@@ -252,7 +259,7 @@ const QUOTED: Record<string, readonly string[]> = {
   "everyday/appointment.mdx": [
     ...keys("frame", "sections.planner", "sections.providers", "sections.medications"),
     ...keys("planner", "add.label", "add.event", "row.call", "row.directions", "tabs.todos"),
-    ...keys("entryMembers", "roles.driver"),
+    ...keys("entryMembers", "roles.driver", "sections.seeing"),
     ...keys("entries", "menu.remind", "menu.prepare", "menu.print", "menu.reschedule", "menu.cancel"),
     ...keys("providers", "visits.prepare"),
     ...keys("visitPrepSheet", "startFrom", "insert"),
@@ -366,7 +373,6 @@ const QUOTED: Record<string, readonly string[]> = {
     ...keys("providerParts", "primary"),
     ...keys("medications", "allergies.none", "allergies.notRecorded"),
     ...keys("profile", "basics.codeStatus", "conditions.none"),
-    ...keys("profilePages", "emergency.addOutside"),
   ],
   "easy/easy-mode.mdx": [
     ...keys("timelineToday", "now.heading", "todos.heading", "removeLast", "toggle.easy", "toggle.full"),

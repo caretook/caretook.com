@@ -6,8 +6,8 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
 import { openedOverProviders } from "~/lib/providers/providerSheetLink";
 
-// Sheets over the directory are child routes (`providers/new`,
-// `providers/:providerId/edit`): the list stays mounted underneath, with its
+// Sheets over the directory are child routes (`contacts/new`,
+// `contacts/:providerId/edit`): the list stays mounted underneath, with its
 // search, filters and scroll position, and serves its sheets the group's
 // providers (live) through the outlet. Like the timeline's sheets (`sheet.ts`).
 

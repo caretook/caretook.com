@@ -17,6 +17,7 @@ export type TodoRuleFields = {
   id: string;
   assigneeId: string | null;
   assigneeName: string | null;
+  contactId: string | null;
   dueOn: string | null;
   dueTime: string | null;
   doneAt: string | null;
@@ -112,15 +113,60 @@ export const doneOrder = <T extends Pick<TodoRuleFields, "id" | "doneAt">>(todos
 // Who
 // ---------------------------------------------------------------------------
 
-export type TodoAssignee =
-  { type: "member"; userId: string } | { type: "name"; name: string } | { type: "none" };
+/** The columns that say whose a todo is: at most one is set. */
+export const ONE_ASSIGNEE_FIELDS = ["assigneeId", "assigneeName", "contactId"] as const;
 
-/** Who a todo is assigned to: the one reader of `assignee_id` and `assignee_name`. */
-export const assigneeOf = (todo: Pick<TodoRuleFields, "assigneeId" | "assigneeName">): TodoAssignee => {
-  if (todo.assigneeId) return { type: "member", userId: todo.assigneeId };
+/** What says whose a todo is (`ONE_ASSIGNEE_FIELDS`). */
+export type AssigneeFields = Pick<TodoRuleFields, (typeof ONE_ASSIGNEE_FIELDS)[number]>;
+
+/**
+ * Whose a todo is, with who `contactId` names (null once they're deleted) and
+ * the current member they are linked to: what every rule about who has it reads.
+ */
+export type HeldTodo = AssigneeFields & { contact: { memberId: string | null } | null };
+
+export type TodoAssignee =
+  | { type: "member"; userId: string }
+  | { type: "contact"; contactId: string }
+  | { type: "name"; name: string }
+  | { type: "none" };
+
+/**
+ * Who a todo is assigned to: the one reader of `assignee_id`, `contact_id`
+ * and `assignee_name`. What a saved person linked to a member has is the
+ * member's. One deleted since still reads as a contact: whether anyone has the
+ * todo is `isUnassigned`'s.
+ */
+export const assigneeOf = (todo: HeldTodo): TodoAssignee => {
+  const userId = todo.assigneeId ?? todo.contact?.memberId;
+  if (userId) return { type: "member", userId };
+  if (todo.contactId) return { type: "contact", contactId: todo.contactId };
   const name = todo.assigneeName?.trim();
   if (name) return { type: "name", name };
   return { type: "none" };
+};
+
+/** The member who has a todo, by their account or as a saved person, or null. */
+export const holderIdOf = (todo: HeldTodo) => {
+  const who = assigneeOf(todo);
+  return who.type === "member" ? who.userId : null;
+};
+
+/** Whether nobody has a todo: no assignee, or a saved person deleted since. */
+export const isUnassigned = (todo: HeldTodo) => {
+  const who = assigneeOf(todo);
+  return who.type === "none" || (who.type === "contact" && !todo.contact);
+};
+
+/**
+ * `patch` with the assignee it sets taking the place of any other, so one
+ * from an app that knows fewer of the columns never leaves two set. One that
+ * only clears, or names several, is as it was.
+ */
+export const oneAssignee = <T extends Partial<Record<keyof AssigneeFields, string | null>>>(patch: T): T => {
+  const set = ONE_ASSIGNEE_FIELDS.filter((field) => patch[field]);
+  if (set.length !== 1) return patch;
+  return { ...patch, assigneeId: null, assigneeName: null, contactId: null, [set[0]!]: patch[set[0]!] };
 };
 
 /** The group roles that write todos (create, edit, assign, complete any, delete): the writers. */
@@ -136,8 +182,8 @@ export const isTodoCompleter = completesOnlyAssigned;
 
 /**
  * Whether someone may tick a todo done (or reopen it): writers always; a
- * viewer or an easy role only when it's assigned to them as a member (never
- * a typed-in name's todo, never an unassigned one). Non-members never.
+ * viewer or an easy role only when it's theirs (`holderIdOf`; never another
+ * saved person's or typed-in name's todo, never an unassigned one). Non-members never.
  */
 export const canCompleteTodo = ({
   role,
@@ -146,10 +192,10 @@ export const canCompleteTodo = ({
 }: {
   role: string | null | undefined;
   userId: string | null | undefined;
-  todo: Pick<TodoRuleFields, "assigneeId">;
+  todo: HeldTodo;
 }) => {
   if (isTodoWriter(role)) return true;
-  return isTodoCompleter(role) && !!userId && todo.assigneeId === userId;
+  return isTodoCompleter(role) && !!userId && holderIdOf(todo) === userId;
 };
 
 /**
@@ -168,6 +214,7 @@ const NON_DONE_FIELDS = [
   "title",
   "assigneeId",
   "assigneeName",
+  "contactId",
   "dueOn",
   "dueTime",
   "providerId",

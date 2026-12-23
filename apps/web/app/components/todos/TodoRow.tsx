@@ -314,8 +314,9 @@ export function TodoRow({
   // claim's chip) sits under the ⋯ beside the text, as on the timeline's rows
   // (`ENTRY_GRID`), so it adds height only when the text is shorter.
   const lone =
-    assignee.type !== "none" && !(onTick && !context && !todo.doneAt && isOwnTodoClaim(todo, group.userId));
-  // A claim control or "Unassigned" is wider: it shares the last text line,
+    (assignee.type === "member" || assignee.type === "name") &&
+    !(onTick && !context && !todo.doneAt && isOwnTodoClaim(todo, group.userId));
+  // A claim control, a saved person's first name or "Unassigned" is wider: it shares the last text line,
   // which then runs on under the ⋯, so the title keeps its width. A step's
   // sits under its own text instead.
   const joins = !lone && !step && showsWho;
@@ -339,7 +340,7 @@ export function TodoRow({
       ),
     },
   ];
-  // A step's claim, or "Unassigned", under its own text, so it reads as the step's.
+  // A step's claim, saved person or "Unassigned", under its own text, so it reads as the step's.
   if (step && !lone && showsWho) lines.push({ key: "who", gap: "mt-1", node: withClaim(badge, true) });
   if (footer) lines.push({ key: "footer", gap: "", node: footer });
   if (parent)

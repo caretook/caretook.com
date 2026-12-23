@@ -21,7 +21,7 @@ const input = z.object({
   scopes: z
     .array(z.enum(SERVER_SEARCH_ITEM_TYPES))
     .optional()
-    .describe("Search only these: entry (timeline), provider, medication. Default: all three."),
+    .describe("Search only these: entry (timeline), provider (contacts), medication. Default: all three."),
   kinds: z.array(z.enum(TIMELINE_ENTRY_KINDS)).optional().describe("Entries only: these kinds."),
   from: instant.optional().describe("Entries only: earliest time (ISO 8601 with an offset)."),
   to: instant.optional().describe("Entries only: before this time (ISO 8601 with an offset)."),
@@ -43,7 +43,7 @@ const input = z.object({
 export const search = defineTool({
   name: "search",
   title: "Search the care group",
-  description: `Search the care group's timeline entries (including the text of notes, events and lab results), providers and medications with the app's query language: words each match as a prefix, "quoted phrases" match in order, -word leaves one out. Each hit has its tags. Best match first, at most ${SEARCH_LIMIT_MAX} of each kind; pass nextCursor back for more entries. Todos aren't searched: use list_todos.`,
+  description: `Search the care group's timeline entries (including the text of notes, events and lab results), contacts and medications with the app's query language: words each match as a prefix, "quoted phrases" match in order, -word leaves one out. Each hit has its tags. Best match first, at most ${SEARCH_LIMIT_MAX} of each kind; pass nextCursor back for more entries. Todos aren't searched: use list_todos.`,
   scope: "read",
   input,
   annotations: READ_ANNOTATIONS,
@@ -89,7 +89,7 @@ export const search = defineTool({
       ),
       ...providers.map(
         (h) =>
-          `- Provider: ${h.title}${h.status ? ` (${h.status})` : ""}${idSuffix(h.id)}${tagsSuffix(h.tags)}`,
+          `- Contact: ${h.title}${h.status ? ` (${h.status})` : ""}${idSuffix(h.id)}${tagsSuffix(h.tags)}`,
       ),
       ...entries.map(
         (h) =>

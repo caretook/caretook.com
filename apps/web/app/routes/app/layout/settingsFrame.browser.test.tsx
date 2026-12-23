@@ -67,7 +67,7 @@ const shown = (el: Element | null) =>
 const menuItems = () =>
   [...document.querySelectorAll('[role="menuitem"]')].map((el) => el.textContent?.trim());
 
-const SECTION_PATHS = [`${G}/timeline`, `${G}/planner`, `${G}/medications/schedule`, `${G}/providers`];
+const SECTION_PATHS = [`${G}/timeline`, `${G}/planner`, `${G}/medications/schedule`, `${G}/contacts`];
 const hrefs = (links: Element[]) => links.map((a) => a.getAttribute("href"));
 
 const expectPlain = () => {

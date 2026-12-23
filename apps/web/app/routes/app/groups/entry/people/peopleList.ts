@@ -1,4 +1,5 @@
 import type { EntryPerson, EntryRole } from "@caretook/data/domain";
+import type { AssignPick } from "~/lib/care-groups/assignOptions";
 
 /** The people in a role, whether a built-in or a group's own. */
 export type RolePeople = { role: EntryRole; people: readonly EntryPerson[] };
@@ -13,12 +14,14 @@ export type PersonRow = {
   roles: EntryRole[];
 };
 
-/** Someone to put on an entry: a member, or a typed name. */
-export type Someone = { userId: string } | { name: string };
+/** Someone on an entry or to put on it: a pick of the assign box, or a name typed before. */
+export type Someone = AssignPick | { name: string };
 
-/** A member (past or current) by id, a typed name in any case, and one "Someone". */
+/** A member (past or current) or saved person by id, a new one and a typed name in any case, and one "Someone". */
 export const personKey = (person: Someone | EntryPerson) => {
   if ("userId" in person) return `user:${person.userId.toLowerCase()}`;
+  if ("contactId" in person) return `contact:${person.contactId.toLowerCase()}`;
+  if ("newPerson" in person) return `new:${person.newPerson.trim().toLowerCase()}`;
   return "name" in person ? `name:${person.name.trim().toLowerCase()}` : "someone";
 };
 

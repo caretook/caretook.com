@@ -35,7 +35,6 @@ export { expect };
 
 export const BASE = process.env.BASE ?? "http://localhost:5176";
 export const PASSWORD = process.env.SEED_USER_PASSWORD ?? "caretook-dev-password";
-export const PG_CONTAINER = process.env.PG_CONTAINER ?? "caretook-postgres-1";
 export const SMOKE = process.env.SMOKE === "1";
 /** All the bells and whistles, the seeded group every check works in (member@ is also in another). */
 export const DEV_FAMILY = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c0001";
@@ -48,12 +47,21 @@ const octet = () => Math.floor(Math.random() * 254) + 1;
 /** A fresh client IP for one device. */
 export const randomIp = () => `10.${octet()}.${octet()}.${octet()}`;
 
-/** Runs `sql` in the worktree's Postgres container and returns its trimmed output. */
+/**
+ * Runs `sql` in the Postgres container `PG_CONTAINER` names and returns its
+ * trimmed output. Unset, it refuses: a guess could write to another checkout's
+ * database, the main one's above all.
+ */
 export function psql(sql) {
+  const container = process.env.PG_CONTAINER;
+  if (!container)
+    throw new Error(
+      "PG_CONTAINER isn't set, so there is no database to use: set it to your stack's Postgres container (a worktree's is in its .env.loop)",
+    );
   return execFileSync("docker", [
     "exec",
     "-i",
-    PG_CONTAINER,
+    container,
     "psql",
     "-U",
     "caretook",

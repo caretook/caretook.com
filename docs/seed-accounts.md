@@ -53,4 +53,11 @@ A first glance sees only the first couple of days, so today and yesterday are th
 
 Seeding staging also makes every real account (any address not at `@example.com`) an owner of every seeded group, so whoever tests staging sees the fictional data without an invite, and moves the seeded accounts to the current `SEED_USER_PASSWORD` (a hash it can't read is replaced too).
 
+**An agent signs in there** for a release's quickcheck, which runs on staging, signed in, on this Mac (a private stack is for when staging can't be used). The password is in a private file outside the repo, and nothing prints it:
+
+- `node scripts/project/staging.mjs sign-in --as member` (any account above, by the name before the `@`) signs in and saves the browser's state, whose path it prints: `browser.newContext({ storageState })` with it, in WebKit. A script can import `openStaging` instead. The state holds a live session: never copy it into the repo, a report or a message.
+- `node scripts/project/staging.mjs check` proves the whole way: signs in on a phone-sized WebKit, loads the app's pages, writes and deletes a note, signs out.
+- Anything else a quickcheck writes on staging is made up, and removed at its end.
+- No password file, a refused password or Vercel's block: [the runbook](../ops/runbook.md#agents-on-staging).
+
 `APP_ENV=demo` (the demo site) seeds `DEMO_ORDER` (`seeds/index.ts`): no staff, onboarding user, invites, access codes, connectors or real owners. It refuses as staging does (a `demo` marker, a secret password, `INVITE_LINK_KEY`) and moves the passwords too.

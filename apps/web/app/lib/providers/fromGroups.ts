@@ -4,6 +4,7 @@ import { ENGLISH, type Words } from "@caretook/data/i18n";
 import { fromGroupHeading } from "./importWording";
 import { alreadyHereIds } from "./providerImport";
 import { compareProviders, matchesQuery, queryTokens } from "./providerDirectory";
+import { placeNameMap, placeNames } from "./providerPlaces";
 import { providerDescription } from "./providerText";
 
 export { providerDescription };
@@ -15,7 +16,7 @@ export { providerDescription };
 //
 // - Nothing until something is typed (the empty picker stays this group's).
 // - Matches only, as this group's options match (every word in the name,
-//   specialty or practice name; case and accents ignored), in display order.
+//   specialty or a place's name; case and accents ignored), in display order.
 // - Minus ones already here: the same type and folded name as a live
 //   provider in this group (the importer's duplicate rule).
 // - Up to `FROM_GROUP_LIMIT` per group; a group with none has no section.
@@ -48,18 +49,18 @@ export const fromGroupSections = (
   if (!tokens.length) return [];
   return groups
     .map((group) => {
-      const names = new Map(group.providers.map((p) => [p.id, p.name]));
+      const names = placeNameMap(group.providers);
       const already = alreadyHereIds(group.providers, here);
       const options = group.providers
         .filter((p) => !p.deletedAt && !already.has(p.id))
-        .filter((p) => matchesQuery(p, tokens, p.practiceId ? names.get(p.practiceId) : null))
+        .filter((p) => matchesQuery(p, tokens, placeNames(p, names)))
         .sort(compareProviders)
         .slice(0, limit)
         .map((p) => ({
           groupId: group.id,
           sourceId: p.id,
           label: p.name,
-          description: providerDescription(p, p.practiceId ? names.get(p.practiceId) : null, words),
+          description: providerDescription(p, placeNames(p, names), words),
         }));
       return { groupId: group.id, heading: fromGroupHeading(group.name, words), options };
     })

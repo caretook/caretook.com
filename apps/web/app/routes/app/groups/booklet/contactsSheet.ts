@@ -1,9 +1,10 @@
-import type { OutsideContact, ProviderPhone, ProviderStatus, ProviderType } from "@caretook/data/schema";
+import type { ProviderPhone, ProviderStatus, ProviderType } from "@caretook/data/schema";
 import type { Words } from "@caretook/data/i18n";
 import type { EmergencyMemberRow } from "~/lib/profiles/emergencyList";
+import type { EmergencyContact } from "~/lib/profiles/emergencyMatches";
 
 import { booklet, careText } from "@caretook/data/i18n";
-import { emergencyEntries } from "~/lib/profiles/emergencyList";
+import { emergencyEntries, listedContactIds } from "~/lib/profiles/emergencyList";
 import { activeWords } from "~/lib/i18n/useWords";
 import { parsePhones } from "~/lib/profiles/phones";
 
@@ -78,18 +79,18 @@ const toCall = (providers: readonly ContactsProviderInput[], types: readonly Pro
   types.flatMap((type) => providers.filter((p) => p.type === type && !p.deletedAt && p.status === "current"));
 
 /**
- * The page's sections, titled in `words` (the language in use without them). `outsideContacts` are the recipient's outside contacts
- * when this member reads them, else none; `providers` come in the
- * directory's display order and keep it within each type.
+ * The page's sections, titled in `words` (the language in use without them). `contacts` are the saved
+ * people on the emergency list; `providers` come in the directory's display
+ * order and keep it within each type, but someone called first isn't listed again.
  */
 export const contactsSheet = (
   {
     members,
-    outsideContacts,
+    contacts,
     providers,
   }: {
     members: readonly ContactsMemberRow[];
-    outsideContacts: readonly OutsideContact[];
+    contacts: readonly EmergencyContact[];
     providers: readonly ContactsProviderInput[];
   },
   words: Words = activeWords(),
@@ -97,7 +98,10 @@ export const contactsSheet = (
   const t = words.of(booklet);
   const sections: ContactsSection[] = [];
 
-  const entries = emergencyEntries(members, outsideContacts).map((e, i) => ({
+  const listed = emergencyEntries(members, contacts, words);
+  const first = listedContactIds(listed, members);
+  const later = providers.filter((p) => !first.has(p.id));
+  const entries = listed.map((e, i) => ({
     key: e.key,
     position: i + 1,
     name: e.name,
@@ -117,7 +121,7 @@ export const contactsSheet = (
     .sort((a, b) => a.name.localeCompare(b.name, words.locale) || a.userId.localeCompare(b.userId));
   if (team.length) sections.push({ id: "careTeam", title: t("contacts.sections.careTeam"), members: team });
 
-  const clinicians = toCall(providers, ["clinician", "practice", "lab"]).map((p) => ({
+  const clinicians = toCall(later, ["clinician", "practice", "lab"]).map((p) => ({
     id: p.id,
     name: p.name,
     specialty: blank(p.specialty),
@@ -137,7 +141,7 @@ export const contactsSheet = (
     });
   }
 
-  const pharmacies = toCall(providers, ["pharmacy"]).map((p) => ({
+  const pharmacies = toCall(later, ["pharmacy"]).map((p) => ({
     id: p.id,
     name: p.name,
     phones: phonesOf(p.phones),

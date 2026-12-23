@@ -36,16 +36,26 @@ const NO_TITLE = () => "";
  * The empty line waits for the query's first answer (`fresh`), and the rows
  * for the members' too, so no author shows as a former member in between.
  */
-export function LinkedEntries({ groupId, providerId }: { groupId: string; providerId: string }) {
+export function LinkedEntries({
+  groupId,
+  providerIds,
+  absentWhenEmpty = false,
+}: {
+  groupId: string;
+  /** The provider's, or a member's contacts'. */
+  providerIds: readonly string[];
+  /** No section, and no empty line, while there are none (a member's page). */
+  absentWhenEmpty?: boolean;
+}) {
   const t = useText(providers);
   const words = useWords();
   const { canWrite, userId } = useGroup();
-  const query = providerEntriesQuery(providerId);
+  const query = providerEntriesQuery(providerIds);
   const { rows, fresh } = useLiveRows<EntryRow>(query.sql, query.params, NO_ROWS);
   const membersSql = membersQuery(groupId);
   const members = useLiveRows<MemberRow>(membersSql.sql, membersSql.params, NO_MEMBERS);
   // A note's or event's text is its live document: its preview is the body, as on the timeline.
-  const documentsSql = providerEntryDocumentsQuery(providerId);
+  const documentsSql = providerEntryDocumentsQuery(providerIds);
   const documents = useLiveRows<NoteDocRow>(documentsSql.sql, documentsSql.params, NO_DOCUMENTS);
   const previews = useMemo(() => toPreviews(documents.rows), [documents.rows]);
   const liveDocuments = useLiveDocuments(groupId, userId, NO_TITLE);
@@ -70,6 +80,7 @@ export function LinkedEntries({ groupId, providerId }: { groupId: string; provid
     body: previews.get(entry.id) || null,
   }));
 
+  if (absentWhenEmpty && entries.length === 0) return null;
   return (
     <Section title={t("linked.title")} id="linked-entries" data-linked-entries="">
       {entries.length === 0

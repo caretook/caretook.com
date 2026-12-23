@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Blue Ridge comparison · Caretook</title>
+<link rel="icon" href="favicon.svg">
+<style>
+@font-face{font-family:Atkinson;src:url(AtkinsonHyperlegibleNext-Variable.woff2);font-weight:100 900;font-display:swap}
+body{margin:0;background:#fffefa;color:#18181b;font:18px/1.5 Atkinson,system-ui,sans-serif}
+header{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;padding:16px 3vw;gap:12px}
+h1{font-size:26px;letter-spacing:-.03em;margin:0}
+a{color:#422ad5;text-underline-offset:4px}
+label{cursor:pointer;padding:8px}
+input{accent-color:#422ad5}
+main{overflow-x:auto}
+figure{margin:0;background:#f1f3fe;position:relative}
+figure+figure{border-top:1px solid #18181b22}
+.dark{background:#2c3144;color:#f2f6ff}
+figcaption{position:sticky;left:0;width:max-content;padding:12px 3vw 0;font-weight:600}
+img{display:block;width:100%;height:auto}
+body:has(input:checked) figure{width:max(200%,1440px)}
+</style>
+</head>
+<body>
+<header>
+<a href="index.html#ridge">← Brand study</a>
+<h1>The Blue Ridge</h1>
+<label><input type="checkbox"> Zoom in and scroll across</label>
+</header>
+<main aria-label="Ridge comparison" tabindex="0">
+<figure>
+<figcaption>Light</figcaption>
+<img src="blue-ridge.svg" alt="A house with lit windows above a misty valley.">
+</figure>
+<figure class="dark" id="dark">
+<figcaption>Dark</figcaption>
+<img src="blue-ridge.svg#dark" alt="Snow on the distant peaks above the house at night.">
+</figure>
+</main>
+</body>
+</html>

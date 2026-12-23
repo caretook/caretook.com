@@ -9,7 +9,7 @@ export function ToggleFieldSection() {
           <ToggleField label="Email me reminders" />
           <ToggleField label="Allow members to connect assistants" defaultChecked />
           <ToggleField
-            label="Include titles, places and providers"
+            label="Include titles, places and contacts' names"
             help="They appear in your own emails, feed and Google Calendar."
           />
         </div>

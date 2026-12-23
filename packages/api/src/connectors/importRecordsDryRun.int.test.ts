@@ -169,7 +169,7 @@ describe("import_records: a trial", { timeout: 30_000 }, () => {
       // One link may come later, the other names a refused record.
       todo("both", { providerExternalId: "elsewhere", medicationExternalId: "bad" }),
       // Itself: in this call, and never there before it.
-      provider("itself", "Vale Clinic", { practiceExternalId: "itself" }),
+      provider("itself", "Vale Clinic", { placeExternalIds: ["itself"] }),
     ]);
     expect(answers.map((a) => [a.externalId, a.outcome, a.error?.code])).toEqual([
       ["waits", "notImportedYet", "connectorTool:notImportedYet"],
@@ -242,7 +242,7 @@ describe("import_records: a trial", { timeout: 30_000 }, () => {
   });
 
   it("refuses a practice or pharmacy at a practice not imported yet as the import does once it is", async () => {
-    const at = { practiceExternalId: "later" };
+    const at = { placeExternalIds: ["later"] };
     const records = [
       provider("practice", "Vale Clinic", { type: "practice", ...at }),
       provider("pharmacy", "Corner Pharmacy", { type: "pharmacy", ...at }),

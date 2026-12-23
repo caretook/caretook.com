@@ -26,10 +26,11 @@ import {
   careGroupMemberService,
   careGroupService,
   connectorGrantService,
-  emergencyContactService,
+  emergencyListService,
   googleConnectionService,
   timelineEntryService,
   todoService,
+  memberSharingService,
   userContactService,
   userService,
 } from ".";
@@ -623,9 +624,9 @@ describe("careGroupMemberModel: one lock order", () => {
       ok(
         await userContactService.update(who.ctx, {
           phones: [{ label: "Mobile", number: "(555) 010-2299" }],
-          agreed: true,
         }),
       );
+      ok(await memberSharingService.setSharedFields(who.ctx, w.groupId, ["phones"]));
     }
     // Creation order the reverse of id order, so a lock taken by creation
     // order would cross the role change's id-order lock.
@@ -645,14 +646,17 @@ describe("careGroupMemberModel: one lock order", () => {
           id: w.ids.caretaker,
           role: i % 2 ? "caretaker" : "viewer",
         }),
-        emergencyContactService.setOrder(w.u.owner.ctx, w.groupId, lists[i % 2]!),
-        emergencyContactService.setPrimary(w.u.admin.ctx, w.groupId, w.u.viewer.user.id),
+        emergencyListService.saveList(w.u.owner.ctx, w.groupId, { people: lists[i % 2]! }),
+        emergencyListService.saveList(w.u.admin.ctx, w.groupId, {
+          people: lists[1]!,
+          primaryUserId: w.u.viewer.user.id,
+        }),
       ]);
       expect(codeOf(role), `round ${i}`).toBe("ok");
       expect(codeOf(order), `round ${i}`).toBe("ok");
       expect(codeOf(primary), `round ${i}`).toBe("ok");
     }
-    const after = ok(await emergencyContactService.setPrimary(system, w.groupId, w.u.viewer.user.id));
+    const after = ok(await emergencyListService.saveList(system, w.groupId, { people: lists[1]! }));
     expect(after.contacts).toEqual(lists[1]);
     expect(after.primaryUserId).toBe(w.u.viewer.user.id);
   });

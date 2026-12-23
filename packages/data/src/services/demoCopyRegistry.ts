@@ -6,9 +6,10 @@ import {
   conditionManagerId,
   doseSlotId,
   entryEventId,
-  entryMemberId,
+  entryPersonId,
   entryNeedId,
   entryProviderId,
+  providerPlaceId,
   entryTodoId,
   groupRoleId,
   hereOnlyRoleId,
@@ -20,7 +21,7 @@ import {
   passMovedId,
   passRoundId,
   recordTagId,
-  seriesRoleId,
+  seriesHolderRoleId,
   symptomTypeId,
   TAG_COUNTER_LIMIT,
   tagId,
@@ -251,12 +252,20 @@ export const DEMO_COPY_REGISTRY: Readonly<Record<string, CopyRule>> = {
   appointment_series_role: {
     how: "derive",
     dates: moved(),
-    derivation: "seriesRoleId(series, role, member or null)",
+    derivation: "seriesHolderRoleId(series, role, member, saved person or neither)",
     candidates: (row) => {
       const series = text(row, "series_id");
       const role = text(row, "role");
       const user = text(row, "user_id");
-      return series && role ? [(at) => seriesRoleId(at(series), at(role) as never, user && at(user))] : [];
+      const contact = text(row, "contact_id");
+      if (!series || !role) return [];
+      return [
+        (at) =>
+          seriesHolderRoleId(at(series), at(role) as never, {
+            userId: user && at(user),
+            contactId: contact && at(contact),
+          }),
+      ];
     },
   },
   care_group_member: copy(moved(["emergency_dropped_at"])),
@@ -320,6 +329,12 @@ export const DEMO_COPY_REGISTRY: Readonly<Record<string, CopyRule>> = {
   },
   note_update: copy(),
   provider: copy(moved(["deleted_at"])),
+  provider_place: {
+    how: "derive",
+    dates: moved(),
+    derivation: "providerPlaceId(provider, place)",
+    candidates: link(providerPlaceId, "provider_id", "place_id"),
+  },
   recipient_allergy: copy(moved(["deleted_at"])),
   recipient_condition: copy(moved(["deleted_at"])),
   // Each file key wrapped again by the copier for the copy's group and id; the copy
@@ -378,12 +393,20 @@ export const DEMO_COPY_REGISTRY: Readonly<Record<string, CopyRule>> = {
   timeline_entry_member: {
     how: "derive",
     dates: moved(),
-    derivation: "entryMemberId(entry, role, member); a name without a member: fresh",
+    derivation: "entryPersonId(entry, role, member or saved person); a typed name: fresh",
     candidates: (row) => {
       const entry = text(row, "entry_id");
       const role = text(row, "role");
       const user = text(row, "user_id");
-      return entry && role && user ? [(at) => entryMemberId(at(entry), at(role) as never, at(user))] : [];
+      const contact = text(row, "contact_id");
+      if (!entry || !role || (!user && !contact)) return [];
+      return [
+        (at) =>
+          entryPersonId(at(entry), at(role) as never, {
+            userId: user && at(user),
+            contactId: contact && at(contact),
+          })!,
+      ];
     },
   },
   timeline_entry_need: {
