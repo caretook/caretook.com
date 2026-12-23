@@ -10,10 +10,10 @@ import {
   readRole,
 } from "@caretook/data/domain";
 import { entryMemberId, entryMemberLinkZSchema } from "@caretook/data/schema";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { invalid, refuse } from "../core/api";
-import { isLivePerson } from "../providers/heldContact.sync";
-import { careGroupMembers, providers, timelineEntryMembers, timelineEntryNeeds } from "../sync/schema";
+import { contactOf, contactSql, isLivePerson } from "../providers/heldContact.sync";
+import { careGroupMembers, timelineEntryMembers, timelineEntryNeeds } from "../sync/schema";
 import { entryMemberRow } from "./entryMembers.sync";
 import { forbidden, missing, readRows, toTimelineEntry } from "./timeline.sync";
 
@@ -67,12 +67,9 @@ const peopleIn = async (tx: Tx, { id: entryId, groupId }: ClaimEntry) => {
       userId: linkUser,
       contactId,
       name,
-      contactName: providers.name,
-      contactType: providers.type,
-      liveContact: providers.id,
+      contact: sql<string | null>`${sql.raw(contactSql("timeline_entry_member"))}`,
     })
     .from(timelineEntryMembers)
-    .leftJoin(providers, and(eq(providers.id, contactId), isNull(providers.deletedAt)))
     .where(eq(timelineEntryMembers.entryId, entryId));
   const marked = await tx
     .select({ role: timelineEntryNeeds.role })
@@ -80,11 +77,7 @@ const peopleIn = async (tx: Tx, { id: entryId, groupId }: ClaimEntry) => {
     .where(eq(timelineEntryNeeds.entryId, entryId));
   return {
     memberIds: new Set(members.flatMap((m) => m.userId ?? [])),
-    links: links.map(({ contactName, contactType, liveContact, ...link }) => ({
-      ...link,
-      role: link.role ?? "",
-      contact: liveContact ? { name: contactName ?? "", type: contactType ?? "" } : null,
-    })),
+    links: links.map((link) => ({ ...link, role: link.role ?? "", contact: contactOf(link.contact) })),
     needs: marked.map((need) => ({ role: need.role ?? "" })),
   };
 };

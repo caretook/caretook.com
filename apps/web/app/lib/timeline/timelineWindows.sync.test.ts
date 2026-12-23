@@ -209,7 +209,7 @@ describe("a jump's bound (historyWindow's before)", () => {
     expect(links.sql).toContain(window.sql);
     expect(links.params).toEqual(window.params);
     expect(medications.sql).toContain(window.sql);
-    expect(medications.params).toEqual([GROUP, ...window.params]);
+    expect(medications.params).toEqual([...window.params, GROUP]);
   });
 });
 

@@ -11,7 +11,7 @@ import { page, userEvent } from "vitest/browser";
 import { ClaimControl } from "~/components/members/claim";
 import { claimRole, releaseRole } from "~/lib/timeline/entryClaims.sync";
 import { entryMembersQuery, restoreMember, unlinkMember } from "~/lib/timeline/entryMembers.sync";
-import { renderInRouter, renderWithDevice } from "../../../../../test/device";
+import { openDevice, renderInRouter, renderWithDevice } from "../../../../../test/device";
 import {
   entryMember,
   entryNeed,
@@ -33,6 +33,7 @@ import * as entryRoute from "./route";
 
 const ROSA = fx.user({ id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1b61", name: "Rosa Delgado" });
 const MEMBERS = [ROSA, fx.member({ userId: ROSA.id })];
+const DEE = fx.provider({ name: "Dee Marsh", type: "neighbor" });
 const VISIT = fx.event({ title: "Dialysis", occurredAt: hoursAgo(-24) });
 const NEEDS_DRIVER = entryNeed(VISIT.id, "driver");
 const MINE = entryMemberId(VISIT.id, "driver", TEST_USER.id);
@@ -469,6 +470,18 @@ describe("the writes", () => {
     expect(await queued(device)).toEqual([PUT]);
     expect(await releaseRole(device.db, VISIT.id, "driver")).toEqual({ ok: true });
     expect(await releaseRole(device.db, VISIT.id, "driver")).toEqual({ ok: true });
+  });
+
+  test("a role a saved person has is refused, and taken once they're deleted", async () => {
+    const device = await openDevice({
+      fixtures: [MEMBERS, VISIT, NEEDS_DRIVER, DEE, entryMember(VISIT.id, "driver", { contactId: DEE.id })],
+    });
+    expect((await claimRole(device.db, VISIT.id, "driver")).ok).toBe(false);
+    await device.db.powersync.execute("UPDATE provider SET deleted_at = ? WHERE id = ?", [
+      hoursAgo(1),
+      DEE.id,
+    ]);
+    expect(await claimRole(device.db, VISIT.id, "driver")).toEqual({ ok: true, id: MINE });
   });
 });
 

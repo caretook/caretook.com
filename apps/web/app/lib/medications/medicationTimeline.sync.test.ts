@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   doseChoicesQuery,
+  timelineMedicationLookup,
   timelineMedicationsQuery,
   toDoseChoices,
   toEntryMedication,
@@ -15,10 +16,21 @@ describe("timelineMedicationsQuery", () => {
     const window = entryWindow("g1", filters, 30);
     const query = timelineMedicationsQuery("g1", filters, 30);
     expect(one(query.sql)).toContain(
-      `m.id IN (SELECT json_extract(details, '$.medicationId') ${one(window.sql)})`,
+      `(SELECT json_extract(details, '$.medicationId') AS medication_id ${one(window.sql)}) named`,
     );
     expect(query.sql).not.toContain("m.deleted_at IS NULL");
-    expect(query.params).toEqual(["g1", ...window.params]);
+    expect(query.params).toEqual([...window.params, "g1"]);
+  });
+
+  it("tells a medication that isn't on the device from one the answer came too early for", () => {
+    const row = { name: null, strength: null, type: null, deleted_at: null };
+    const medicationOf = timelineMedicationLookup([
+      { ...row, id: "m1", name: "Lisinopril", held: 1 },
+      { ...row, id: "m2", held: 0 },
+    ]);
+    expect(medicationOf("m1")).toMatchObject({ name: "Lisinopril" });
+    expect(medicationOf("m2")).toBeNull();
+    expect(medicationOf("m3")).toBeUndefined();
   });
 
   it("maps a row, with a deleted medication's time in ISO", () => {

@@ -196,6 +196,11 @@ describe("on the timeline", () => {
     expect(document.querySelector("[data-name-awaited]")).toBeNull();
   });
 
+  test("once synced, a dose whose medication isn't on the device reads Medication, its place not held for good", async () => {
+    await open({ fixtures: [fx.dose({ medicationId: LISINOPRIL.id, occurredAt: at(daysAgo(1, 8)) })] });
+    expect(texts()).toEqual([expect.stringMatching(/^Medication: Given/)]);
+  });
+
   test("switching to doses from a view without them never calls one just Medication", async () => {
     const device = await open({ query: "?kind=note", empty: true });
     await device.settle();
