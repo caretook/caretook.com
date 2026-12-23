@@ -1,8 +1,10 @@
 import type { DocumentRow } from "~/lib/documents/documents.sync";
+import type { PlanOwner } from "~/lib/providers/providers.sync";
 import type { NoteStart } from "./loadPerson";
 
 import { providers } from "@caretook/data/i18n";
 import { useMemo, useState } from "react";
+import { useRemovedFiles } from "~/components/documents/RemovedFiles";
 import { LiveNotesEditor } from "~/components/notes";
 import { Message, Section } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
@@ -18,7 +20,11 @@ import { useProviderNotes } from "../provider/useProviderNotes";
 
 const NO_ROWS: DocumentRow[] = [];
 
-/** Another of their contacts' notes and files, where it has either (a file waiting to upload counts). */
+/**
+ * Another of their contacts' notes and files, where it has either (a file
+ * waiting to upload counts, and one this user may bring back). Once shown it
+ * stays: a note may have been typed there since.
+ */
 export function OtherNotes(props: { contactId: string; name: string; of: string; start: NoteStart }) {
   const { id: groupId } = useGroup();
   const owner = useMemo(
@@ -28,32 +34,39 @@ export function OtherNotes(props: { contactId: string; name: string; of: string;
   const query = ownerFilesQuery(owner);
   const { rows } = useLiveRows<DocumentRow>(query.sql, query.params, NO_ROWS);
   const waiting = useWaiting(groupId, owner);
-  if (!props.start.hasDocument && !rows.length && !waiting.length) return null;
+  const removed = useRemovedFiles(groupId, owner);
+  const has = props.start.hasDocument || rows.length > 0 || waiting.length > 0 || removed.length > 0;
+  const [shown, setShown] = useState(has);
+  if (has && !shown) setShown(true);
+  if (!has && !shown) return null;
   return <PersonNotes {...props} />;
 }
 
 /**
  * The shared notes and files of one of a member's contacts, as on a contact's
  * page. The main one is "Notes"; another is `of`, the name it was saved under.
- * `ensureOwner` makes the main contact at the first change when nobody saved them.
+ * When nobody saved them, `planOwner` gives the main contact to write with the first note, and
+ * `ensureOwner` makes it before the first file.
  */
 export function PersonNotes({
   contactId,
   name,
   of,
   start,
+  planOwner,
   ensureOwner,
 }: {
   contactId: string;
   name: string;
   of?: string;
   start: NoteStart;
+  planOwner?: PlanOwner;
   ensureOwner?: () => Promise<boolean>;
 }) {
   const t = useText(providers);
   const { id: groupId, canWrite } = useGroup();
   const [db] = useState(getSync);
-  const { ensureSaved, saveError } = useProviderNotes(contactId, start.hasDocument, ensureOwner);
+  const { ensureSaved, saveError } = useProviderNotes(contactId, start.hasDocument, planOwner);
   const photo = useRecordPhoto("provider", contactId, canWrite, ensureOwner);
   const mentions = useMentionProviders(groupId);
   return (

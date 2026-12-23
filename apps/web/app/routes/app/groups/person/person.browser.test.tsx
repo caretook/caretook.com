@@ -1,12 +1,14 @@
 import type { DeviceRoute } from "../../../../../test/device";
 import type { Fixture, GroupRole } from "../../../../../test/fixtures";
 
-import { memberContactId } from "@caretook/data/schema";
+import { memberContactId, tagId, tagKey } from "@caretook/data/schema";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { createProviderDocument, planMemberContact } from "~/lib/providers/providers.sync";
+import { tagRecord } from "~/lib/tags/tags.sync";
 import { apiCalls } from "../../../../../test/api";
 import { bandNames } from "../../../../../test/bands";
-import { renderWithDevice } from "../../../../../test/device";
+import { openDevice, renderWithDevice } from "../../../../../test/device";
 import {
   at,
   contactShare,
@@ -14,6 +16,7 @@ import {
   hoursAgo,
   providerPlace,
   recipientDocument,
+  tag,
   TEST_USER,
   todo,
 } from "../../../../../test/fixtures";
@@ -50,6 +53,7 @@ const SHARE = contactShare({
   userId: JORDAN.id,
   phones: [{ label: "Mobile", number: MOBILE }],
 });
+const TAG = tag("Drives");
 const OWN_ID = memberContactId(GROUP, JORDAN.id);
 /** A doctor saved before they joined, and a second contact for the same person. */
 const doctor = (memberUserId: string | null = JORDAN.id) =>
@@ -149,6 +153,28 @@ describe("a member nobody saved", () => {
     await expect.poll(links).toEqual([]);
   });
 
+  test("a first note or tag that can't be written leaves no contact behind", async () => {
+    const { db, query } = await openDevice({ fixtures: [directory(), JORDAN, jordan("caretaker"), TAG] });
+    const refuseWrites = (table: string) =>
+      db.powersync.execute(
+        `CREATE TEMP TRIGGER refuse_${table} INSTEAD OF INSERT ON ${table} BEGIN SELECT RAISE(FAIL, 'full'); END`,
+      );
+    const plan = async () => {
+      const owner = await planMemberContact(db, { groupId: GROUP, userId: JORDAN.id });
+      if (!owner.ok) throw new Error(owner.error);
+      return owner;
+    };
+    const contacts = () => query("SELECT id FROM provider WHERE id = ?", [OWN_ID]);
+    await refuseWrites("note_document");
+    await expect(createProviderDocument(db, OWN_ID, await plan())).rejects.toThrow();
+    expect(await contacts()).toEqual([]);
+    await refuseWrites("record_tag");
+    await expect(
+      tagRecord(db, tagId(GROUP, tagKey("Drives")), "provider", OWN_ID, await plan()),
+    ).rejects.toThrow();
+    expect(await contacts()).toEqual([]);
+  });
+
   test("a contact of theirs deleted while they were away comes back at the next note", async () => {
     const device = await open(personUrl(JORDAN.id), {
       fixtures: [
@@ -242,6 +268,37 @@ describe("a member the group saved", () => {
     expect(bandNames()).not.toContain("Notes on J. from choir");
   });
 
+  const RECEIPT = {
+    id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1c61",
+    providerId: JORDY.id,
+    kind: "other",
+    name: "Key receipt",
+  } as const;
+  const jordyBand = () => document.querySelector(`main [data-person-notes="${JORDY.id}"]`)?.textContent ?? "";
+
+  test("a second contact's only file, removed, is still there for an owner to bring back", async () => {
+    const removed = recipientDocument({ ...RECEIPT, deletedAt: hoursAgo(1) });
+    await open(personUrl(JORDAN.id), { role: "owner", fixtures: [DOCTOR, JORDY, removed] });
+    await waitUntil(() => jordyBand().includes("Removed files"), "the removed file");
+  });
+
+  test("a note begun on a second contact stays when its only file goes", async () => {
+    const device = await open(personUrl(JORDAN.id), {
+      fixtures: [DOCTOR, JORDY, recipientDocument(RECEIPT)],
+    });
+    await userEvent.click(await found(() => notesOf(JORDY.id)));
+    await userEvent.keyboard("Has the spare key");
+    await expect
+      .poll(() => device.query("SELECT id FROM note_document WHERE id = ?", [JORDY.id]))
+      .toHaveLength(1);
+    await device.sync(recipientDocument({ ...RECEIPT, deletedAt: hoursAgo(0) }));
+    await expect
+      .poll(() => device.query("SELECT id FROM recipient_document WHERE deleted_at IS NULL"))
+      .toEqual([]);
+    await device.settle();
+    expect(notesOf(JORDY.id)?.textContent).toContain("Has the spare key");
+  });
+
   test("their specialty is changed in a form without how to reach them, which stays as saved", async () => {
     const device = await open(personUrl(JORDAN.id), { fixtures: [DOCTOR] });
     await expect.element(heading()).toBeVisible();
@@ -316,6 +373,15 @@ describe("who edits a member", () => {
     await userEvent.click(page.getByRole("dialog").getByRole("button", { name: "Remove", exact: true }));
     await expect.poll(() => device.location()).toBe(PROVIDERS_URL);
     expect(calls.of("careGroup.removeMember")).toEqual([{ groupId: GROUP, userId: JORDAN.id }]);
+  });
+
+  test("your own opens while what differs from your account is still asked", async () => {
+    const asked = apiCalls();
+    await open(personUrl(TEST_USER.id), {
+      api: asked.record({ "me.contactNotices": () => new Promise<never>(() => {}) }),
+    });
+    await expect.poll(() => asked.of("me.contactNotices").length).toBe(1);
+    await expect.element(page.getByRole("heading", { level: 1 })).toBeVisible();
   });
 
   test("your own says where your account differs, under the detail, and leads to what this group sees", async () => {

@@ -15,7 +15,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { invalid, refuse } from "../core/api";
 import { contactOf, contactSql, isLivePerson, linkedMemberIn } from "../providers/heldContact.sync";
 import { careGroupMembers, timelineEntryMembers, timelineEntryNeeds } from "../sync/schema";
-import { entryMemberRow } from "./entryMembers.sync";
+import { entryMemberRow, insertFlagged } from "./entryMembers.sync";
 import { forbidden, missing, readRows, toTimelineEntry } from "./timeline.sync";
 
 // Taking an open role on an event yourself, and giving it back, on this
@@ -138,14 +138,7 @@ export const claimIn = async (
   });
   const own = userId === db.userId.toLowerCase();
   const flag = !isOpen ? null : own ? ENTRY_MEMBER_CLAIM_METADATA : ENTRY_MEMBER_FILL_METADATA;
-  // `_metadata` is PowerSync's, outside the Drizzle table (as a todo's flags).
-  await tx.run(
-    sql`INSERT INTO timeline_entry_member
-          (id, group_id, entry_id, role, user_id, contact_id, name, claimed, created_at, updated_at, created_by, updated_by,
-           _metadata)
-        VALUES (${r.id}, ${r.groupId}, ${r.entryId}, ${r.role}, ${r.userId}, ${r.contactId}, ${r.name}, ${r.claimed},
-          ${r.createdAt}, ${r.updatedAt}, ${r.createdBy}, ${r.updatedBy}, ${flag})`,
-  );
+  await insertFlagged(tx, r, flag);
   return { ok: true, id: r.id };
 };
 

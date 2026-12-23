@@ -5,7 +5,7 @@ import { useLayoutEffect } from "react";
 import { useNavigate } from "react-router";
 import { providerParts, providers as providersText } from "@caretook/data/i18n";
 import { buildNoteDoc, noteText } from "@caretook/data/domain";
-import { providerPlaceId } from "@caretook/data/schema";
+import { ON_EMERGENCY_LIST_MESSAGE, providerPlaceId } from "@caretook/data/schema";
 import { afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { openTestDatabase, queuedWrites, syncDown } from "../../../../../test/database";
@@ -652,6 +652,20 @@ describe("the device module's refusals", () => {
     );
     expect(links.length).toBe(1);
     expect((await device.queued()).length).toBe(1);
+  });
+
+  test("an emergency contact can't become a place, and nothing is queued; one without a phone isn't on the list", async () => {
+    const phones = [{ label: "Mobile", number: "(555) 010-7301" }];
+    const listed = fx.provider({ type: "friend", name: "Rosa Lind", phones, emergencyRank: 1 });
+    const silent = fx.provider({ type: "friend", name: "Gus Lind", phones: [], emergencyRank: 2 });
+    // The form offers a person no place's kind: this is the write's own guard.
+    const device = await openBare("owner", [directory(), listed, silent]);
+    expect(await updateProvider(device.db, listed.id, { type: "practice" })).toMatchObject({
+      ok: false,
+      error: ON_EMERGENCY_LIST_MESSAGE,
+    });
+    expect(await device.queued()).toEqual([]);
+    expect(await updateProvider(device.db, silent.id, { type: "practice" })).toMatchObject({ ok: true });
   });
 
   test("a viewer's device refuses to add, edit, delete, link or create-and-link, and queues nothing", async () => {

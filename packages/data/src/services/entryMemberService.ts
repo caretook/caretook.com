@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import { SYSTEM_USER, isWriterRole } from "../constants";
 import { withTransaction } from "../db";
 import { ENTRY_MEMBER_LIMITS, entryMemberId, entryMemberLinkZSchema, entryPersonId } from "../db/schema";
-import { accountOf, isHolding, openRoles, peopleOf, readRole } from "../domain";
+import { accountOf, isDefaultRole, isHolding, openRoles, peopleOf, readRole } from "../domain";
 import { isError, newError } from "../errors";
 import { careGroupMemberModel, timelineEntryMemberModel, timelineEntryModel, userModel } from "../models";
 import { rejectError } from "../permissions";
@@ -134,11 +134,21 @@ const roleState = async (
  * writer's device saw open: when someone has it since, or nobody is needed in
  * it, every other check passes, then nothing is written (null). It locks the
  * entry as a claim does, so of two fills, or a fill and a claim, one decides.
+ *
+ * `restored` (the upload's `ENTRY_MEMBER_RESTORE_METADATA`) is an Undo's, with the id
+ * of the first row it puts back in the role: when someone else was given a Gave
+ * or Measured since (it's held, and not by that row), every other check passes,
+ * then nothing is written (null).
+ * The entry is locked as for a fill.
  */
 export const link = (
   ctx: ServiceContext,
   input: EntryMemberLinkInput,
-  { copied = false, fill = false }: { copied?: boolean; fill?: boolean } = {},
+  {
+    copied = false,
+    fill = false,
+    restored = null,
+  }: { copied?: boolean; fill?: boolean; restored?: string | null } = {},
 ) =>
   withTransaction(async (tx) => {
     const parsed = entryMemberLinkZSchema.safeParse(input);
@@ -155,7 +165,8 @@ export const link = (
     // aren't a member, refused below, after the checks that come first.
     const held = userId ? await careGroupMemberModel.holdCurrentMember(groupId, userId, tx) : null;
     if (isError(held)) return held;
-    const lock = fill ? timelineEntryMemberModel.lockEntryForClaim : timelineEntryMemberModel.lockEntry;
+    const lock =
+      fill || restored ? timelineEntryMemberModel.lockEntryForClaim : timelineEntryMemberModel.lockEntry;
     const live = await lock(entryId, tx);
     if (isError(live)) return live;
     if (!live) return entryNotFound();
@@ -196,6 +207,13 @@ export const link = (
       const state = await roleState(ctx, tx, entry, role);
       if (isError(state)) return state;
       if (!state.isOpen) return writeNothing(ctx, tx, groupId);
+    }
+    if (restored && isDefaultRole(role)) {
+      const rows = await listForEntry({ ...ctx, tx }, entryId);
+      if (isError(rows)) return rows;
+      const holders = rows.data.filter((row) => row.role === role);
+      if (holders.length && !holders.some((row) => row.id === restored))
+        return writeNothing(ctx, tx, groupId);
     }
     return timelineEntryMemberModel.create({
       ...ctx,

@@ -20,9 +20,11 @@ import {
   entryProviderId,
   canBeAt,
   canHavePlaces,
+  isOnEmergencyList,
   isPlaceType,
   LINKED_TO_MEMBER_MESSAGE,
   memberContactId,
+  ON_EMERGENCY_LIST_MESSAGE,
   parseProviderPhones,
   PRACTICE_HAS_PROVIDERS_MESSAGE,
   PRACTICE_IN_USE_ISSUE,
@@ -422,6 +424,7 @@ export const updateProvider = async (
   if (!merged.success) return invalid(PROVIDER_INVALID, merged.error);
   const { type } = merged.data;
   if (existing.memberId && isPlaceType(type)) return refuse(LINKED_TO_MEMBER_MESSAGE);
+  if (isOnEmergencyList(existing) && isPlaceType(type)) return refuse(ON_EMERGENCY_LIST_MESSAGE);
   if (type !== existing.type) {
     const here = await readPeopleHere(db, existing);
     const inUse = placeInUseRefusal(
@@ -690,21 +693,35 @@ export const createAndLinkProvider = async (
   return { ok: true, id: row.id };
 };
 
+type Tx = Parameters<Parameters<SyncDb["drizzle"]["transaction"]>[0]>[0];
+
+/** What a first note or tag hangs on, checked: `write` puts it here in the same write (null: it's here). */
+export type PlannedOwner = {
+  ok: true;
+  id: string;
+  groupId: string;
+  write: ((tx: Tx) => Promise<unknown>) | null;
+};
+
+/** Asked at each first note or tag: the owner to write with it, or null where it's surely here. */
+export type PlanOwner = () => Promise<PlannedOwner | Refusal | null>;
+
 /**
  * The contact that holds what is written or tagged on a member nobody saved
- * (`memberContactId`), made here before the first of it: a person with their
+ * (`memberContactId`), to be written with the first of it: a person with their
  * name. One that's here already is left alone; one deleted while they were
  * away from the group comes back, flagged, as the server lets only this one.
  */
-export const ensureMemberContact = async (
+export const planMemberContact = async (
   db: SyncDb,
   { groupId, userId }: { groupId: string; userId: string },
-): Promise<ProviderWriteResult> => {
+): Promise<PlannedOwner | Refusal> => {
   if (!(await canWrite(db, groupId))) return forbidden as Refusal;
   const id = memberContactId(groupId, userId);
   const [row] = await readRows<ProviderRow>(db, providerQuery(id));
   // One the group linked to someone else since isn't theirs to write on.
-  if (row && !row.deleted_at) return row.member_user_id === userId ? { ok: true, id } : providerMissing;
+  if (row && !row.deleted_at)
+    return row.member_user_id === userId ? { ok: true, id, groupId, write: null } : providerMissing;
   const [member] = await readRows<DeviceRow<typeof users, "name">>(db, {
     sql: `SELECT u.name FROM care_group_member m LEFT JOIN "user" u ON u.id = m.user_id
           WHERE m.group_id = ? AND m.user_id = ? LIMIT 1`,
@@ -720,14 +737,15 @@ export const ensureMemberContact = async (
   const now = nowTimestamp();
   if (row) {
     // `_metadata` is PowerSync's, outside the Drizzle table.
-    await db.drizzle.run(
-      sql`UPDATE ${providers} SET deleted_at = NULL, name = ${parsed.data.name}, type = 'person',
+    const write = (tx: Tx) =>
+      tx.run(
+        sql`UPDATE ${providers} SET deleted_at = NULL, name = ${parsed.data.name}, type = 'person',
             member_user_id = ${userId}, updated_at = ${now}, updated_by = ${db.userId},
             _metadata = ${MEMBER_CONTACT_METADATA} WHERE ${eq(providers.id, id)}`,
-    );
-    return { ok: true, id };
+      );
+    return { ok: true, id, groupId, write };
   }
-  await db.drizzle.insert(providers).values({
+  const values = {
     id,
     groupId,
     ...contentColumns(parsed.data),
@@ -737,7 +755,24 @@ export const ensureMemberContact = async (
     updatedAt: now,
     createdBy: db.userId,
     updatedBy: db.userId,
-  });
+  };
+  const write = async (tx: Tx) => {
+    // Another first write may have made it since.
+    const [made] = await tx.select({ id: providers.id }).from(providers).where(eq(providers.id, id));
+    if (!made) await tx.insert(providers).values(values);
+  };
+  return { ok: true, id, groupId, write };
+};
+
+/** `planMemberContact`, written by itself: for a file, which uploads and so shares no local write. */
+export const ensureMemberContact = async (
+  db: SyncDb,
+  who: { groupId: string; userId: string },
+): Promise<ProviderWriteResult> => {
+  const planned = await planMemberContact(db, who);
+  if (!planned.ok) return planned;
+  const { id, write } = planned;
+  if (write) await db.drizzle.transaction(async (tx) => void (await write(tx)));
   return { ok: true, id };
 };
 
@@ -746,19 +781,24 @@ export const ensureMemberContact = async (
  * is the provider's). Written on the first real change on their page, as a
  * draft entry's is. Idempotent: a document that's already here (made on
  * another device, or a moment ago) is left alone, and the server merges two
- * devices' creates into one row.
+ * devices' creates into one row. `owner` is the provider when it may not be
+ * here yet: written in the same transaction, first.
  */
-export const createProviderDocument = async (db: SyncDb, providerId: string): Promise<ActionResult> => {
-  const provider = await liveProvider(db, providerId);
+export const createProviderDocument = async (
+  db: SyncDb,
+  providerId: string,
+  owner: PlannedOwner | null = null,
+): Promise<ActionResult> => {
+  const provider = owner ?? (await liveProvider(db, providerId));
   if (!provider) return providerMissing;
   if (!(await canWrite(db, provider.groupId))) return forbidden;
   const existing = await readRows<DeviceRow<typeof noteDocuments, "id">>(db, {
     sql: "SELECT id FROM note_document WHERE id = ?",
     params: [providerId],
   });
-  if (existing.length) return { ok: true };
+  if (existing.length && !owner?.write) return { ok: true };
   const now = nowTimestamp();
-  await db.drizzle.insert(noteDocuments).values({
+  const values = {
     id: providerId,
     groupId: provider.groupId,
     subject: "provider",
@@ -770,6 +810,10 @@ export const createProviderDocument = async (db: SyncDb, providerId: string): Pr
     updatedAt: now,
     createdBy: db.userId,
     updatedBy: db.userId,
+  };
+  await db.drizzle.transaction(async (tx) => {
+    await owner?.write?.(tx);
+    if (!existing.length) await tx.insert(noteDocuments).values(values);
   });
   return { ok: true };
 };

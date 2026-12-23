@@ -1,4 +1,4 @@
-import { LINKED_TO_MEMBER_MESSAGE } from "../db/schema/providers/provider";
+import { LINKED_TO_MEMBER_MESSAGE, ON_EMERGENCY_LIST_MESSAGE } from "../db/schema/providers/provider";
 
 export const PROVIDERS_ERRORS = {
   "providerService:invalid": {
@@ -23,6 +23,10 @@ export const PROVIDERS_ERRORS = {
   },
   "providerService:linkedToMember": {
     message: LINKED_TO_MEMBER_MESSAGE,
+    statusCode: 409,
+  },
+  "providerService:onEmergencyList": {
+    message: ON_EMERGENCY_LIST_MESSAGE,
     statusCode: 409,
   },
   "providerService:notMembersContact": {

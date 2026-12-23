@@ -63,6 +63,10 @@ export type RankedContact = Ranked & {
   phones: readonly unknown[] | null;
 };
 
+/** Whether a saved person shows on the list as themselves: they have a place, and a phone. */
+export const isOnEmergencyList = (contact: Ranked & { phones?: readonly unknown[] | null }) =>
+  contact.emergencyRank != null && !!contact.phones?.length;
+
 /**
  * The list in order, from the stored ranks: lowest first; on a tie, members
  * before saved people, then by id. Ranks may have gaps. A saved person linked
@@ -87,7 +91,7 @@ export const emergencyOrder = (
     if (c.emergencyRank == null || c.deletedAt) continue;
     if (c.memberUserId && memberIds.has(c.memberUserId))
       place(c.emergencyRank, { kind: "member", userId: c.memberUserId });
-    else if (c.phones?.length) place(c.emergencyRank, { kind: "contact", contactId: c.id });
+    else if (isOnEmergencyList(c)) place(c.emergencyRank, { kind: "contact", contactId: c.id });
   }
   return [...ranked.values()]
     .sort(

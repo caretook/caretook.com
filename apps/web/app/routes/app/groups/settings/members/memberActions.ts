@@ -33,6 +33,12 @@ import { ROLE_FIELD } from "./MemberDetailsForm";
 // their own page: their role and details, your answer to a detail that differs
 // from your account's, and removing them or leaving. All through the API.
 
+/** None, for notices the server or the connection didn't give; any other error is thrown on. */
+export const noDifferences = (e: unknown): ContactDifference[] => {
+  if (e instanceof TypeError || e instanceof ORPCError) return [];
+  throw e;
+};
+
 /** Your notices in the group: none when they can't be read, as the page is whole without them. */
 export const loadDifferences = async (
   request: Request,
@@ -44,8 +50,7 @@ export const loadDifferences = async (
   } catch (e) {
     // A lost session still goes to sign-in, as every read's does.
     if (e instanceof ORPCError && e.code === "UNAUTHORIZED") return load(request, Promise.reject(e));
-    if (e instanceof TypeError || e instanceof ORPCError) return [];
-    throw e;
+    return noDifferences(e);
   }
 };
 
