@@ -1,4 +1,3 @@
-import type { FixtureLabel } from "@caretook/data/scan-labels";
 import type { ScanBarcode, ScanText } from "@caretook/data/domain";
 import { onTestFinished, vi } from "vitest";
 import type { CaptureFailure, Sorted, SortField } from "~/lib/native/textCapture";
@@ -8,6 +7,9 @@ import type { CaptureFailure, Sorted, SortField } from "~/lib/native/textCapture
 //   vi.mock("@capacitor/core", () => import("<…>/test/standInCapture"));
 // then `onPhone()` in each test. Its camera sees what a test puts in front of
 // it (`capture.show`).
+
+/** What is put before the camera: a label's or a page's lines. */
+type Shown = { lines: readonly { text: string }[] };
 
 const listeners = new Map<string, Set<(event: unknown) => void>>();
 const tell = (event: string, what: unknown) => {
@@ -36,7 +38,7 @@ export const capture = {
     capture.still = { ...textOf(), pages: 1, pagesRead: 1 };
   },
   /** Puts a label, a barcode or both in front of the camera. */
-  show: (label?: Pick<FixtureLabel, "lines">, ...barcodes: ScanBarcode[]) =>
+  show: (label?: Shown, ...barcodes: ScanBarcode[]) =>
     capture.running && tell("text", textOf(label, ...barcodes)),
   /** The camera ends by itself. */
   end: (why: CaptureFailure) => {
@@ -46,7 +48,7 @@ export const capture = {
 };
 
 /** A label's text as the camera gives it: each line in its place, followed. */
-export const textOf = (label?: Pick<FixtureLabel, "lines">, ...barcodes: ScanBarcode[]): ScanText => ({
+export const textOf = (label?: Shown, ...barcodes: ScanBarcode[]): ScanText => ({
   lines: (label?.lines ?? []).map(({ text }, i) => ({
     text,
     id: `line-${i}`,
