@@ -12,7 +12,7 @@ describe("routeRequest", () => {
     expect(route("/app", "navigate")).toBe("shell");
     expect(route("/app/", "navigate")).toBe("shell");
     expect(route("/app/groups/g1/timeline", "navigate")).toBe("shell");
-    expect(route("/app/groups/g1/providers/p1?sheet=1", "navigate")).toBe("shell");
+    expect(route("/app/groups/g1/contacts/p1?sheet=1", "navigate")).toBe("shell");
     expect(route("/app/settings/display", "navigate")).toBe("shell");
   });
 

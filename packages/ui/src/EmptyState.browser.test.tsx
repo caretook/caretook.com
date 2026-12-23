@@ -50,7 +50,7 @@ describe("EmptyState", () => {
         <EmptyState
           icon={Stethoscope}
           accent="lime"
-          action={{ label: "Add a provider", to: "/providers/new" }}
+          action={{ label: "Add a provider", to: "/contacts/new" }}
         >
           No providers yet.
         </EmptyState>
@@ -67,6 +67,6 @@ describe("EmptyState", () => {
     await userEvent.click(screen.getByRole("button", { name: "Invite someone" }));
     expect(onAction).toHaveBeenCalledOnce();
     await userEvent.click(screen.getByRole("link", { name: "Add a provider" }));
-    await expect.poll(location).toBe("/providers/new");
+    await expect.poll(location).toBe("/contacts/new");
   });
 });

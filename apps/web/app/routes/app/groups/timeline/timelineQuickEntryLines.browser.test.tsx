@@ -98,7 +98,7 @@ describe("timeline quick entry new items", () => {
       );
 
       await userEvent.click(await found(saveButton));
-      await expect.poll(() => device.location()).toBe(`${GROUP_URL}/providers/new`);
+      await expect.poll(() => device.location()).toBe(`${GROUP_URL}/contacts/new`);
       await expect.poll(valueOf("data-provider-form", "name")).toBe("Dr Kim");
       expect(valueOf("data-provider-form", "specialty")()).toBe("Cardiology");
       expect(valueOf("data-provider-form", "phoneNumber")()).toBe("555-0100");
@@ -114,7 +114,7 @@ describe("timeline quick entry new items", () => {
       const LINE2 = "add provider dr kim, heart doctor, (555) 555-0100, 12 Main St, Springfield";
       await type(LINE2, ["provider"]);
       await userEvent.click(page.getByRole("button", { name: `Edit "${LINE2}"` }));
-      await expect.poll(() => device.location()).toBe(`${GROUP_URL}/providers/new`);
+      await expect.poll(() => device.location()).toBe(`${GROUP_URL}/contacts/new`);
       await expect.poll(valueOf("data-provider-form", "address")).toBe("12 Main St, Springfield");
       await userEvent.click(page.getByRole("button", { name: "Add provider" }));
       await expect.poll(() => device.location()).toMatch(/\/providers\/[0-9a-f-]{36}$/);

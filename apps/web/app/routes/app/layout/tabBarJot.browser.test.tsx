@@ -173,7 +173,7 @@ describe("the Jot circle", () => {
 
   test.each([
     ["/timeline", "Timeline"],
-    ["/providers", "Providers"],
+    ["/contacts", "Providers"],
   ])("at %s the shown pill is in %s's half, over it; the other half's is faded", async (path, section) => {
     await open({ url: `${G}${path}` });
     await expect.element(circle()).toBeVisible();

@@ -30,7 +30,7 @@ beforeEach(() => {
 });
 
 const TIMELINE = `/app/groups/${TEST_GROUP.id}/timeline`;
-const PROVIDERS = `/app/groups/${TEST_GROUP.id}/providers`;
+const PROVIDERS = `/app/groups/${TEST_GROUP.id}/contacts`;
 
 const screen = (path: string, id: string): DeviceRoute => ({
   path,

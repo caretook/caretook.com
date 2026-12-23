@@ -12,6 +12,7 @@ import * as providerRoute from "../provider/route";
 import * as editSheet from "./edit/route";
 import * as importSheet from "./import/route";
 import * as newSheet from "./new/route";
+import * as oldProviders from "./old/route";
 import * as providers from "./route";
 
 export {
@@ -171,23 +172,24 @@ export const directory = () => [
   PICKUP_LINKS,
 ];
 
-export const PROVIDERS_URL = `/app/groups/${GROUP}/providers`;
+export const PROVIDERS_URL = `/app/groups/${GROUP}/contacts`;
 export const PLACES_URL = `${PROVIDERS_URL}?tab=places`;
-export const providerUrl = (id: string, group: string = GROUP) => `/app/groups/${group}/providers/${id}`;
+export const providerUrl = (id: string, group: string = GROUP) => `/app/groups/${group}/contacts/${id}`;
 export const entryUrl = (id: string) => `/app/groups/${GROUP}/entries/${id}`;
 
 /** The directory with its sheets, a provider's page and the entry page, as routes.ts nests them. */
 export const PROVIDER_ROUTES: DeviceRoute[] = [
   {
-    path: "/app/groups/:groupId/providers",
+    path: "/app/groups/:groupId/contacts",
     module: providers,
     children: [
-      { path: "/app/groups/:groupId/providers/new", module: newSheet },
-      { path: "/app/groups/:groupId/providers/import", module: importSheet },
-      { path: "/app/groups/:groupId/providers/:providerId/edit", module: editSheet },
+      { path: "/app/groups/:groupId/contacts/new", module: newSheet },
+      { path: "/app/groups/:groupId/contacts/import", module: importSheet },
+      { path: "/app/groups/:groupId/contacts/:providerId/edit", module: editSheet },
     ],
   },
-  { path: "/app/groups/:groupId/providers/:providerId", module: providerRoute },
+  { path: "/app/groups/:groupId/contacts/:providerId", module: providerRoute },
+  { path: "/app/groups/:groupId/providers/*", module: oldProviders },
   { path: "/app/groups/:groupId/entries/:entryId", module: entryRoute },
 ];
 

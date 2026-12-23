@@ -24,7 +24,7 @@ const sections = [
   { title: "Planner", from: "/timeline", old: "Timeline", long: true },
   { title: "Medications", from: "/planner", old: "Planner" },
   { title: "Providers", from: "/medications/schedule", old: "Medications" },
-  { title: "Timeline", from: "/providers", old: "Providers", long: true },
+  { title: "Timeline", from: "/contacts", old: "Providers", long: true },
 ];
 const sectionTap = ({ title, from, old, long = false }, nav, wide) => ({
   name: `${wide ? "header" : "tab"}: ${title}`,
@@ -116,7 +116,7 @@ export const TAPS = [
     title: "Medications",
     link: "main a[data-medication-name]",
   }),
-  ...record("a provider", { list: "/providers", title: "Providers", link: "main a[data-provider-name]" }),
+  ...record("a provider", { list: "/contacts", title: "Providers", link: "main a[data-provider-name]" }),
 
   {
     name: "a page's tab",

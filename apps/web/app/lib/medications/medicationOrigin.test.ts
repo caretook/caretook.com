@@ -26,7 +26,7 @@ describe("medicationOriginFromState", () => {
       label: "Search",
     });
     expect(from(`${HOME}/planner/past`).label).toBe("Planner");
-    expect(from(`${HOME}/providers/p1`).label).toBe("Provider");
+    expect(from(`${HOME}/contacts/p1`).label).toBe("Provider");
     expect(from(`${HOME}/todos/t1`).label).toBe("Todo");
     expect(from(`${HOME}/profile/conditions/c1`).label).toBe("Condition");
   });
@@ -41,7 +41,7 @@ describe("medicationOriginFromState", () => {
     expect(from("https://evil.example/app/groups/g1/timeline")).toEqual(LIST);
     expect(from("/app/groups/g2/timeline")).toEqual(LIST);
     expect(from(`${HOME}/medications/m1`)).toEqual(LIST);
-    expect(from(`${HOME}/providers/new`)).toEqual(LIST);
+    expect(from(`${HOME}/contacts/new`)).toEqual(LIST);
     expect(from(`${HOME}/todos/new`)).toEqual(LIST);
     expect(from(`${HOME}/profile/conditions/new`)).toEqual(LIST);
     expect(from(`${HOME}/settings`)).toEqual(LIST);
@@ -53,7 +53,7 @@ describe("medicationOriginFromState", () => {
       label: "Medications",
     });
     // Its other steps open no medication.
-    expect(from(`${HOME}/setup/providers`)).toEqual(LIST);
+    expect(from(`${HOME}/setup/contacts`)).toEqual(LIST);
     expect(from(`${HOME}/setup`)).toEqual(LIST);
   });
 

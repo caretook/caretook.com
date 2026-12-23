@@ -84,7 +84,7 @@ describe("the todo page's links", () => {
     const provider = links.getByRole("link", { name: "Dr. Mira Lark" });
     await expect
       .element(provider)
-      .toHaveAttribute("href", `/app/groups/${TEST_GROUP.id}/providers/${LARK.id}`);
+      .toHaveAttribute("href", `/app/groups/${TEST_GROUP.id}/contacts/${LARK.id}`);
     await expect.element(links.getByRole("link", { name: /^Call Dr\. Mira Lark/ })).toBeInTheDocument();
     await expect
       .element(links.getByRole("link", { name: /^Open Dr\. Mira Lark.s address in maps/ }))

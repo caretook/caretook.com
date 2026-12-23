@@ -33,7 +33,7 @@ const ROUTES: DeviceRoute[] = [
   { path: `${GROUP}/todos/:todoId`, module: todoPage },
   { path: `${GROUP}/search`, module: search },
   { path: `${GROUP}/medications`, module: probe("Medications") },
-  { path: `${GROUP}/providers/:providerId`, module: probe("Provider page") },
+  { path: `${GROUP}/contacts/:providerId`, module: probe("Provider page") },
   { path: `${GROUP}/medications/:medicationId`, module: probe("Medication page") },
 ];
 const base = `/app/groups/${TEST_GROUP.id}`;

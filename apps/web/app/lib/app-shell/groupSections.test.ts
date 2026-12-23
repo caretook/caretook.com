@@ -83,9 +83,9 @@ describe("activeSection", () => {
   });
   it("is Providers on the directory, and inside it below /providers and on a member's page", () => {
     expect(activeSection(`${base}/people/abc`, G)).toEqual({ section: providers, isPage: false });
-    expect(activeSection(`${base}/providers`, G)).toEqual({ section: providers, isPage: true });
-    expect(activeSection(`${base}/providers/abc`, G)).toEqual({ section: providers, isPage: false });
-    expect(activeSection(`${base}/providersx`, G)).toBeNull();
+    expect(activeSection(`${base}/contacts`, G)).toEqual({ section: providers, isPage: true });
+    expect(activeSection(`${base}/contacts/abc`, G)).toEqual({ section: providers, isPage: false });
+    expect(activeSection(`${base}/contactsx`, G)).toBeNull();
   });
   it("is nothing on a group page outside every section, or outside the group", () => {
     expect(activeSection(`${base}/settings`, G)).toBeNull();
@@ -118,8 +118,8 @@ describe("sectionCurrent", () => {
     expect(sectionCurrent(medications, `${base}/medications/abc`, G)).toBe("true");
     expect(sectionCurrent(providers, `${base}/medications`, G)).toBeUndefined();
     expect(sectionCurrent(assistant, `${base}/assistant`, G, withMore)).toBe("page");
-    expect(sectionCurrent(providers, `${base}/providers`, G)).toBe("page");
-    expect(sectionCurrent(timeline, `${base}/providers`, G)).toBeUndefined();
+    expect(sectionCurrent(providers, `${base}/contacts`, G)).toBe("page");
+    expect(sectionCurrent(timeline, `${base}/contacts`, G)).toBeUndefined();
   });
 });
 
@@ -127,7 +127,7 @@ describe("isTabBarHidden", () => {
   it("shows the bar on the timeline and other group pages", () => {
     expect(isTabBarHidden(`${base}/timeline`, G)).toBe(false);
     expect(isTabBarHidden(`${base}/settings`, G)).toBe(false);
-    expect(isTabBarHidden(`${base}/providers`, G)).toBe(false);
+    expect(isTabBarHidden(`${base}/contacts`, G)).toBe(false);
     expect(isTabBarHidden(`${base}/medications`, G)).toBe(false);
     expect(isTabBarHidden(`${base}/medications/abc`, G)).toBe(false);
   });

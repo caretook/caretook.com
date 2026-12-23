@@ -638,11 +638,11 @@ describe("new medications and providers (B-762)", () => {
     expect(medicationDraftFrom(med.state)).toEqual(MED_DRAFT);
     expect(med.state).toMatchObject({ medicationSheet: true });
     const provider = newItemTarget(PROVIDER_DRAFT, GROUP);
-    expect(provider.to).toBe(`/app/groups/${GROUP}/providers/new`);
+    expect(provider.to).toBe(`/app/groups/${GROUP}/contacts/new`);
     expect(providerDraftFrom(provider.state)).toEqual(PROVIDER_DRAFT);
     expect(provider.state).toMatchObject({ sheetOverProviders: true });
     expect(newItemTarget({ ...PROVIDER_DRAFT, type: "pharmacy" }, GROUP).to).toBe(
-      `/app/groups/${GROUP}/providers/new?type=pharmacy&tab=places`,
+      `/app/groups/${GROUP}/contacts/new?type=pharmacy&tab=places`,
     );
     // Each sheet reads only its own draft; malformed fields are dropped.
     expect(providerDraftFrom(med.state)).toBeNull();

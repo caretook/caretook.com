@@ -159,7 +159,7 @@ describe("the page's summary", () => {
     });
     await shows({ driver: ["Dee Marsh"] });
     const link = () => document.querySelector("[data-people-role=driver] a")?.getAttribute("href") ?? null;
-    expect(link()).toBe(`/app/groups/${TEST_GROUP.id}/providers/${DEE.id}`);
+    expect(link()).toBe(`/app/groups/${TEST_GROUP.id}/contacts/${DEE.id}`);
     await become(device, "easy_viewer");
     await expect.poll(link).toBeNull();
     await shows({ driver: ["Dee Marsh"] });

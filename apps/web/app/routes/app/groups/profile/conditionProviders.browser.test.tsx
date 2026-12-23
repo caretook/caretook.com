@@ -69,11 +69,11 @@ describe("a condition's sheet", () => {
     await expect
       .poll(() => viewLine("managedBy"))
       .toEqual([
-        ["Dr. Ana Ortiz", `/app/groups/${TEST_GROUP.id}/providers/${ORTIZ.id}`],
-        ["Dr. Mei Lee", `/app/groups/${TEST_GROUP.id}/providers/${LEE.id}`],
+        ["Dr. Ana Ortiz", `/app/groups/${TEST_GROUP.id}/contacts/${ORTIZ.id}`],
+        ["Dr. Mei Lee", `/app/groups/${TEST_GROUP.id}/contacts/${LEE.id}`],
       ]);
     expect(viewLine("diagnosedBy")).toEqual([
-      ["Dr. Mei Lee", `/app/groups/${TEST_GROUP.id}/providers/${LEE.id}`],
+      ["Dr. Mei Lee", `/app/groups/${TEST_GROUP.id}/contacts/${LEE.id}`],
     ]);
     for (const name of ["Dr. Mei Lee", ""]) {
       await device.sync(fx.provider({ id: LEE.id, name, specialty: null, deletedAt: at() }));

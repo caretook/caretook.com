@@ -199,7 +199,7 @@ describe("tag reads", { timeout: 120_000 }, () => {
     expect(items[2]).toMatchObject({ title: "Bring the med list", status: "undated" });
     expect(items[2]?.url).toContain(`/todos/${r.todo.id}`);
     expect(items[3]).toMatchObject({ title: "Dr. Example Heart", status: "current" });
-    expect(items[3]?.url).toContain(`/providers/${r.provider.id}`);
+    expect(items[3]?.url).toContain(`/contacts/${r.provider.id}`);
     expect(items[4]).toMatchObject({ title: "Fictolol 5 mg", status: "current" });
     expect(items[4]?.url).toContain(`/medications/${r.medication.id}`);
     const text = textOf(result);

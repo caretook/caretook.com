@@ -32,7 +32,7 @@ const HEART = tag("Heart");
 const fixtures = () => [...world(), HEART, recordTag(HEART.id, LISINOPRIL.id, "medicationId")];
 const ROUTES: DeviceRoute[] = [
   ...MEDICATION_ROUTES,
-  { path: "/app/groups/:groupId/providers/:providerId", module: provider },
+  { path: "/app/groups/:groupId/contacts/:providerId", module: provider },
   { path: "/app/groups/:groupId/search", module: search },
 ];
 /** The card's own fields, for rendering it alone. */
@@ -63,7 +63,7 @@ describe("the one medication card", () => {
   test("on a provider's page: its role above the name, the name linking to its page, the summary, its tags", async () => {
     await renderWithDevice({
       route: ROUTES,
-      url: `/app/groups/${GROUP}/providers/${LARK.id}`,
+      url: `/app/groups/${GROUP}/contacts/${LARK.id}`,
       fixtures: fixtures(),
     });
     await waitUntil(() => !!card("main [data-provider-medications]", LISINOPRIL.id), "the region");

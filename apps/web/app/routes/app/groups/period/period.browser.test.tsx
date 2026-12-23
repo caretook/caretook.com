@@ -108,7 +108,7 @@ describe("the period page", () => {
       type: "Hospital",
       now: false,
       place: "Riverside General Hospital, Room 412, bed B",
-      placeLink: `/app/groups/${GROUP}/providers/${RIVERSIDE.id}`,
+      placeLink: `/app/groups/${GROUP}/contacts/${RIVERSIDE.id}`,
       length: "7 days",
     });
     expect(state.actions.filter((a) => a === "call")).toHaveLength(2);

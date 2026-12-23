@@ -7,12 +7,12 @@ import {
   CalendarClock,
   CalendarX,
   ClipboardList,
+  Contact,
   Ellipsis,
   Link,
   Pencil,
   Printer,
   Repeat,
-  Stethoscope,
   Trash2,
   Undo2,
   UsersRound,
@@ -159,7 +159,7 @@ export function EntryActions({
         return {
           id: "manageProviders",
           label: t("menu.manageProviders"),
-          icon: Stethoscope,
+          icon: Contact,
           onAction: onManageProviders,
         };
       case "manageCaretakers":

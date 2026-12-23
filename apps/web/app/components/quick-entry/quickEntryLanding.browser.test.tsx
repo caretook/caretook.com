@@ -25,7 +25,7 @@ const ALVAREZ = fx.provider({ name: "Dr. Elena Alvarez" });
 const EARLIER = fx.note({ title: "Slept well" });
 const LONG = "Slept through the whole afternoon and then asked for soup and some bread";
 
-const PROVIDERS_URL = `/app/groups/${TEST_GROUP.id}/providers`;
+const PROVIDERS_URL = `/app/groups/${TEST_GROUP.id}/contacts`;
 const TIMELINE_URL = appUrls.timeline(TEST_GROUP.id);
 const ROUTES: DeviceRoute[] = [
   { path: "/app/groups/:groupId/timeline", id: "timeline", module: timeline },

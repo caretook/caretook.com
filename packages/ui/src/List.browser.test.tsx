@@ -17,7 +17,7 @@ describe("List", () => {
         </List>
         <List label="Providers">
           <ListRow
-            to="/providers/1"
+            to="/contacts/1"
             trailing={
               <Button size="sm" onClick={onClick}>
                 Call
@@ -43,6 +43,6 @@ describe("List", () => {
     expect(location()).toBe("/");
 
     await userEvent.click(screen.getByText("Cardiology"));
-    await expect.poll(location).toBe("/providers/1");
+    await expect.poll(location).toBe("/contacts/1");
   });
 });

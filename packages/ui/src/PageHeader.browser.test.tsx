@@ -19,7 +19,7 @@ describe("PageHeader's add", () => {
       <PageHeader
         title="Providers"
         actions={PRINT}
-        add={{ label: "Add provider", to: "/providers/new", state: { sheet: true }, "data-add-provider": "" }}
+        add={{ label: "Add provider", to: "/contacts/new", state: { sheet: true }, "data-add-provider": "" }}
       />,
     );
     const add = screen.getByRole("link", { name: "Add provider" });
@@ -31,7 +31,7 @@ describe("PageHeader's add", () => {
       "Add provider",
     ]);
     await userEvent.click(add);
-    await expect.poll(location).toBe("/providers/new");
+    await expect.poll(location).toBe("/contacts/new");
   });
 
   test("as a callback: a button that calls back", async () => {

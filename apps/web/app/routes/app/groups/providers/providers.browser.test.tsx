@@ -97,6 +97,14 @@ const tagged = () => [
   recordTag(MOVE.id, CORNERSTONE.id, "providerId"),
 ];
 
+describe("the old address", () => {
+  test("opens the list, its search and tab kept", async () => {
+    const device = await open({ url: `/app/groups/${GROUP}/providers?tab=places&q=corner` });
+    await expect.poll(() => listNames("Current providers")).toEqual(["Cornerstone Pharmacy"]);
+    expect(device.location()).toBe(`${PLACES_URL}&q=corner`);
+  });
+});
+
 describe("the directory", () => {
   test("lists people A to Z, primary or not; past providers show below under their label, with no expand step; Condensed by default with the specialty and one contact action; search by specialty (or one matching only a past provider) filters as you type and goes in the URL, with no empty message; a reload (a fresh load of that URL) keeps the box and the list", async () => {
     const device = await open();

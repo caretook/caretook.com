@@ -76,7 +76,7 @@ const shows = (row: HTMLElement) => ({
 
 const HALVORSEN_SHOWS = {
   name: "Dr. Wren Halvorsen",
-  href: `/app/groups/${G}/providers/${HALVORSEN.id}`,
+  href: `/app/groups/${G}/contacts/${HALVORSEN.id}`,
   type: "clinician",
   colored: true,
   primary: "Primary",
@@ -86,7 +86,7 @@ const HALVORSEN_SHOWS = {
 };
 const PHARMACY_SHOWS = {
   name: "Halvorsen Square Pharmacy",
-  href: `/app/groups/${G}/providers/${PHARMACY.id}`,
+  href: `/app/groups/${G}/contacts/${PHARMACY.id}`,
   type: "pharmacy",
   colored: true,
   primary: null,

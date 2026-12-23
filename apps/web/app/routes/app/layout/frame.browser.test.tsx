@@ -317,7 +317,7 @@ describe("the sections", () => {
   /** Each section's own page, where its link goes. */
   const PAGE: Record<string, string> = {
     Timeline: `${G}/timeline`,
-    Providers: `${G}/providers`,
+    Providers: `${G}/contacts`,
     Medications: `${G}/medications/schedule`,
     Planner: `${G}/planner`,
   };

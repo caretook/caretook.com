@@ -114,7 +114,7 @@ describe("update_provider and remove_provider", () => {
     expect(updated.isError).toBeFalsy();
     expect(updated.structuredContent).toMatchObject({ changed: ["name", "phones"] });
     expect(textOf(updated)).toContain("555-0177");
-    expect(textOf(updated)).toContain(`${TEST_ORIGIN}/app/groups/${w.group.id}/providers/${w.clinician.id}`);
+    expect(textOf(updated)).toContain(`${TEST_ORIGIN}/app/groups/${w.group.id}/contacts/${w.clinician.id}`);
 
     expect((await listed(token)).find((p) => p.id === w.clinician.id)).toMatchObject({
       name: "Dr. Example Fernwood",
@@ -145,7 +145,7 @@ describe("update_provider and remove_provider", () => {
     const token = await w.connect();
     const removed = await callTool(handler, token, "remove_provider", { providerId: w.clinician.id });
     expect(removed.isError).toBeFalsy();
-    expect(textOf(removed)).toContain(`${TEST_ORIGIN}/app/groups/${w.group.id}/providers`);
+    expect(textOf(removed)).toContain(`${TEST_ORIGIN}/app/groups/${w.group.id}/contacts`);
 
     expect((await listed(token)).map((p) => p.id)).not.toContain(w.clinician.id);
     const kept = ok(await providerService.getById(w.owner.ctx, w.clinician.id, { includeDeleted: true }));

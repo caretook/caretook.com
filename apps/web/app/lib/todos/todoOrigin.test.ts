@@ -22,7 +22,7 @@ describe("todoOriginFromState (B-2471)", () => {
     });
     expect(from(`${HOME}/timeline`).where).toBe("timeline");
     expect(from(`${HOME}/search?q=fax`).url).toBe(`${HOME}/search?q=fax`);
-    expect(from(`${HOME}/providers/p1`).where).toBe("provider");
+    expect(from(`${HOME}/contacts/p1`).where).toBe("provider");
     expect(from(`${HOME}/medications/m1`).where).toBe("medication");
     expect(from(`${HOME}/todos/t1`).where).toBe("todo");
   });

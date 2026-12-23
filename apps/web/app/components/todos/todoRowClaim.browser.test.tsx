@@ -42,7 +42,7 @@ const AFTER = todo({ id: id(12), title: "Fax the form", dueOn: addDays(today, 1)
 const ROUTES: DeviceRoute[] = [
   { path: `${G}/todos`, module: todosRoute },
   { path: `${G}/planner`, module: plannerRoute },
-  { path: `${G}/providers/:providerId`, module: providerRoute },
+  { path: `${G}/contacts/:providerId`, module: providerRoute },
   { path: `${G}/entries/:entryId`, module: entryRoute },
   {
     path: `${G}/todos/:todoId`,
@@ -89,7 +89,7 @@ const PLACES: [place: string, role: GroupRole, path: string][] = [
   ["a Planner row", "easy_viewer", "planner"],
   ["an event's Todos", "easy_helper", `entries/${VISIT.id}`],
   // A medication's page has the same list (`LinkedTodos`).
-  ["a provider's page", "caretaker", `providers/${LARK.id}`],
+  ["a provider's page", "caretaker", `contacts/${LARK.id}`],
 ];
 
 /** Takes the row's todo: it's theirs, with the × focused, tickable, and the row didn't open. */

@@ -87,7 +87,7 @@ const PAGES = {
   medications: ["medications/schedule", "main li"],
   todos: ["todos", "main li"],
   calendars: ["settings/calendar", 'main [data-section="reminders"]'],
-  providers: ["providers", "main li"],
+  providers: ["contacts", "main li"],
   "care-periods": ["periods", "main li"],
   search: [`search?q=${SEARCH}`, "main [data-result]"],
   // Scrolled to the search and filter chips (the optional third item), so at
