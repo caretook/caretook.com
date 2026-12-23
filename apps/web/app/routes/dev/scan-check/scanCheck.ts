@@ -97,7 +97,9 @@ export function liveScorer() {
     const { label, reading, since, groups } = now;
     now = null;
     const text = reading.text();
-    const scored = score(label, text, latest);
+    // What Done would hand over.
+    const ended = reading.final();
+    const scored = score(label, text, ended);
     const one: Kept = {
       id: label.id,
       ...scored,
@@ -105,7 +107,7 @@ export function liveScorer() {
       wrongAs: Object.fromEntries(
         SHOWN.filter((key) => scored.fields[key] === "wrong").map((key) => [
           key,
-          placesOf(label, latest.values[key] ?? ""),
+          placesOf(label, ended.values[key] ?? ""),
         ]),
       ),
       firstFieldMs: first,

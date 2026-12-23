@@ -55,12 +55,17 @@ export function settle<Key extends string>(
   return next;
 }
 
+/** Whether the last reading says no more, and nothing else, than what was ticked: a part of a row can tick. */
+const stillSaid = ({ value, seen }: Settling) =>
+  value !== undefined && !!seen?.value && extendsIt(value, seen.value);
+
 /**
- * The reading a scan ends with: a field read but never ticked is unsure too, since
- * the readings may not have agreed, and nothing else may fill it.
+ * The reading a scan ends with: a field read but never ticked is unsure too, and one
+ * the last reading no longer says, since the readings may not have agreed. Nothing else may fill it.
  */
 export function finalReading<Key extends string>(state: Settled<Key>): Reading<Key> {
   const { values } = settledReading(state);
+  for (const key of Object.keys(values) as Key[]) if (!stillSaid(state[key]!)) delete values[key];
   return { values, unsure: (Object.keys(state) as Key[]).filter((key) => values[key] === undefined) };
 }
 

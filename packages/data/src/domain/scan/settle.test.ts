@@ -54,4 +54,17 @@ describe("settle", () => {
     expect(settledReading(state)).toEqual({ values: {}, unsure: [] });
     expect(finalReading(state)).toEqual({ values: {}, unsure: ["rx"] });
   });
+
+  it("ends without a ticked value the last reading no longer says", () => {
+    let state: Settled<"rx"> = {};
+    for (let i = 0; i < 4; i++) state = settle(state, { values: { rx: "TAKE 1" }, unsure: [] }, i * 300);
+    expect(finalReading(state)).toEqual({ values: { rx: "TAKE 1" }, unsure: [] });
+    for (const reading of [
+      { values: {}, unsure: [] },
+      { values: {}, unsure: ["rx" as const] },
+      { values: { rx: "TAKE 2" }, unsure: [] },
+      { values: { rx: "TAKE 1 DAILY" }, unsure: [] },
+    ])
+      expect(finalReading(settle(state, reading, 1200))).toEqual({ values: {}, unsure: ["rx"] });
+  });
 });

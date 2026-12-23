@@ -96,4 +96,32 @@ describe("withIds", () => {
       ["3"],
     ]);
   });
+
+  it("takes the end of a row seen apart, before the row was seen whole, as part of it", () => {
+    const start = line("a", "TAKE 1 TABLET BY MOUTH", 100);
+    const end = line("b", "ONCE DAILY", 100, 210);
+    const whole = "TAKE 1 TABLET BY MOUTH ONCE DAILY";
+    expect(watch([[start, end], 400], [[{ ...start, text: whole }], 3000])).toEqual([whole]);
+    // An iPhone's scanner then says the whole label as one item.
+    const label = {
+      ...line("a", `RX# 4420917\n${whole}\nQTY: 30`, 80),
+      box: { x: 0, y: 80, width: 410, height: 60 },
+    };
+    expect(watch([[start, end], 400], [[end, label], 100], [[label], 3000])).toEqual(label.text.split("\n"));
+  });
+
+  it("puts no row twice when one item takes in the whole label, under one of its rows' ids", () => {
+    const rows = ["RX# 4420917", "TAKE 1 CAPSULE DAILY", "AND A GLASS OF WATER", "QTY: 30"];
+    const apart = rows.map((text, i) => line(`r${i}`, text, i * 24));
+    apart[2] = line("r2", "AND", 48);
+    apart.push(line("end", "A GLASS OF WATER", 48, 210));
+    const label = { id: "r0", text: rows.join("\n"), box: { x: 0, y: 0, width: 410, height: 96 } };
+    expect(watch([apart, 400], [[label], 3000])).toEqual(rows);
+    expect(watch([apart, 400], [[label, ...apart.slice(1)], 300], [[label], 3000])).toEqual(rows);
+  });
+
+  it("keeps two printed lines of which one holds the other's words, seen at once", () => {
+    const both = [line("a", "LISINOPRIL-HCTZ 20 MG", 0), line("b", "LISINOPRIL", 60)];
+    expect(watch([both, 3000])).toHaveLength(2);
+  });
 });

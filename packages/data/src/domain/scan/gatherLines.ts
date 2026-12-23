@@ -18,9 +18,13 @@ type Track = {
   y: number;
   width: number;
   height: number;
-  /** The ids seen at the same moment as this one: two lines, never one seen twice. */
-  beside: ReadonlySet<string>;
+  /** How many printed rows stand there. */
+  rows: number;
+  beside: Beside;
 };
+
+/** The ids seen at the same moment as this one, each with what this one said then: two lines, not one seen twice. */
+type Beside = ReadonlyMap<string, ReadonlySet<string>>;
 
 export type Gathered = {
   tracks: Readonly<Record<string, Track>>;
@@ -37,8 +41,15 @@ const STEADY_MS = 200;
 /** Two pieces of a row must share this many letters and digits. */
 const OVERLAP = 4;
 
+const rowsOf = (text: string) => text.split("\n").length;
 const middle = (box: ScanBox) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
 const median = (values: number[]) => values.sort((a, b) => a - b)[Math.floor(values.length / 2)];
+
+const joinBeside = (a: Beside, b: Beside): Beside => {
+  const both = new Map(a);
+  for (const [id, said] of b) both.set(id, new Set([...(both.get(id) ?? []), ...said]));
+  return both;
+};
 
 /** The state after seeing `lines` at `at` (milliseconds). */
 export function gatherLines(state: Gathered, lines: readonly SeenLine[], at: number): Gathered {
@@ -52,24 +63,23 @@ export function gatherLines(state: Gathered, lines: readonly SeenLine[], at: num
   // A flicker that has gone says nothing, and would pile up over a long scan.
   for (const [id, track] of Object.entries(tracks))
     if (!ids.has(id) && !Object.values(track.held).some((ms) => ms >= STEADY_MS)) delete tracks[id];
-  // The lines already known say how far the picture has moved.
-  const drift =
-    median(lines.filter((l) => tracks[l.id]).map((l) => middle(l.box).y - tracks[l.id]!.y)) ?? state.drift;
+  // The lines already known say how far the picture has moved; one that took in other rows has moved by itself.
+  const still = lines.filter((l) => tracks[l.id] && tracks[l.id]!.rows === rowsOf(l.text));
+  const drift = median(still.map((l) => middle(l.box).y - tracks[l.id]!.y)) ?? state.drift;
   for (const { id, text, box } of lines) {
     const { x, y } = middle(box);
-    const track = tracks[id] ?? {
-      held: {},
-      x,
-      y: y - drift,
-      width: box.width,
-      height: box.height,
-      beside: new Set<string>(),
-    };
-    const others = [...ids].filter((other) => other !== id && !track.beside.has(other));
+    const place = { x, y: y - drift, width: box.width, height: box.height, rows: rowsOf(text) };
+    const known = tracks[id];
+    // An item that grew (a row, then the whole label) stands where its longest text did.
+    const grew = !known || Object.keys(known.held).every((said) => said.length < text.length);
+    const track: Track = { held: {}, beside: new Map(), ...place, ...known, ...(grew && place) };
+    const others = [...ids].filter((other) => other !== id && !track.beside.get(other)?.has(text));
     tracks[id] = {
       ...track,
       held: { ...track.held, [text]: track.held[text] ?? 0 },
-      beside: others.length ? new Set([...track.beside, ...others]) : track.beside,
+      beside: others.length
+        ? joinBeside(track.beside, new Map(others.map((other) => [other, new Set([text])])))
+        : track.beside,
     };
   }
   return { tracks, now: Object.fromEntries(lines.map((l) => [l.id, l.text])), at, drift };
@@ -116,7 +126,7 @@ export const lettersApart = (a: string, b: string, limit: number): number => {
 
 type Line = {
   ids: string[];
-  beside: ReadonlySet<string>;
+  beside: Beside;
   text: string;
   held: number;
   x: number;
@@ -126,12 +136,34 @@ type Line = {
 };
 
 const sameRow = (a: Line, b: Line) => Math.abs(a.y - b.y) < 0.7 * Math.max(a.height, b.height);
-const seenTogether = (a: Line, b: Line) => a.ids.some((id) => b.beside.has(id));
+const seenTogether = (a: Line, b: Line) =>
+  a.ids.some((id) => b.beside.has(id) || b.ids.includes(id)) || b.ids.some((id) => a.beside.has(id));
+const samePlace = (piece: Line, whole: Line) =>
+  sameRow(piece, whole) &&
+  Math.min(piece.x + piece.width / 2, whole.x + whole.width / 2) -
+    Math.max(piece.x - piece.width / 2, whole.x - whole.width / 2) >
+    piece.width / 2;
+/**
+ * `piece` stood beside `whole` only while `whole` didn't say it yet: the end of a row, seen apart before the row
+ * was seen whole. Said by both at once, it is printed twice, unless both stand in one place.
+ */
+const isPieceOf = (piece: Line, whole: Line) =>
+  !piece.ids.some((id) => whole.ids.includes(id)) &&
+  (samePlace(piece, whole) ||
+    !piece.ids.some((id) =>
+      [...(whole.beside.get(id) ?? [])].some((said) =>
+        said.split("\n").some((row) => fold(row).includes(fold(piece.text))),
+      ),
+    ));
 
 /** Two readings as one line's text, or null when they are two lines. */
 const merge = (a: Line, b: Line): string | null => {
-  if (seenTogether(a, b)) return null;
   const [x, y] = [fold(a.text), fold(b.text)];
+  if (seenTogether(a, b)) {
+    if ((y.length >= OVERLAP || samePlace(b, a)) && x.includes(y) && isPieceOf(b, a)) return a.text;
+    if ((x.length >= OVERLAP || samePlace(a, b)) && y.includes(x) && isPieceOf(a, b)) return b.text;
+    return null;
+  }
   const longerHeld = a.held >= b.held ? a.text : b.text;
   if (x === y) return longerHeld;
   const row = sameRow(a, b);
@@ -184,7 +216,7 @@ const mergeOnce = (lines: readonly Line[]): Line[] | null => {
         ...place,
         text,
         ids: [...other.ids, ...line.ids],
-        beside: new Set([...other.beside, ...line.beside]),
+        beside: joinBeside(other.beside, line.beside),
         held: other.held + line.held,
       };
       joined = merged = true;
@@ -206,7 +238,7 @@ export function gatheredLines(state: Gathered): ScanLine[] {
     rows.forEach((text, i) =>
       lines.push({
         ids: [id],
-        beside: rows.length > 1 ? new Set([...track.beside, id]) : track.beside,
+        beside: track.beside,
         text,
         held: own.held,
         x: track.x,
