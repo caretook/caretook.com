@@ -1,0 +1,141 @@
+import type { ListedField, ScanRow } from "@caretook/data/domain";
+import type { MedicationForm } from "@caretook/data/schema";
+import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
+import type { MedicationRow } from "~/lib/medications/medications.sync";
+import type { ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
+import type { MedicationReaders } from "./useMedicationReaders";
+
+import { labelWords, medications, scan } from "@caretook/data/i18n";
+import { medicationForm } from "@caretook/data/labels/medications";
+import { MEDICATION_FORMS, MEDICATION_LIMITS, medicationTitle, scheduleText } from "@caretook/data/schema";
+import { ScanReview } from "~/components/scan";
+import { useGroup } from "~/lib/app-shell/group";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
+import { addScannedMedications } from "~/lib/medications/addScannedMedications";
+import { medicationsQuery } from "~/lib/medications/medications.sync";
+import {
+  acceptListed,
+  fitListed,
+  isMedicationHere,
+  listedMedicationInput,
+  sameMedication,
+} from "~/lib/medications/scannedMedications";
+import { getSync } from "~/lib/sync";
+import { readRows } from "~/lib/timeline/timeline.sync";
+
+type Current = { name: string; strength: string | null };
+/** A scanned list's rows as the review takes them, with what the group has now. */
+export type ListedMedications = {
+  found: ScanRow<ListedField>[];
+  current: Current[];
+  pages?: { read: number; pages: number };
+};
+
+/** A scanned list's rows, fitted to their fields, with the group's current medications read as they are now. */
+export const listedMedications = async (
+  groupId: string,
+  found: readonly ScanRow[],
+  pages?: ListedMedications["pages"],
+): Promise<ListedMedications> => {
+  const rows = await readRows<MedicationRow>(getSync(), medicationsQuery(groupId, { status: "current" }));
+  return {
+    found: fitListed(found as ScanRow<ListedField>[]),
+    current: rows.flatMap(({ name, strength }) => (name ? [{ name, strength }] : [])),
+    pages,
+  };
+};
+
+/**
+ * A scanned medication list, checked row by row and saved together, with one Undo (`addScannedMedications`).
+ * Wherever a list is scanned from: the Add medication form, a setup step, Jot.
+ */
+export function MedicationListReview({
+  listed,
+  readers,
+  passes,
+  onSaved,
+  onCancel,
+}: {
+  listed: ListedMedications;
+  readers: MedicationReaders;
+  passes: readonly LocalPass[];
+  /** The ticked rows were added: how many. */
+  onSaved: (count: number) => void;
+  onCancel: () => void;
+}) {
+  const t = useText(medications);
+  const said = useText(scan);
+  const words = useWords();
+  const { id: groupId } = useGroup();
+  const draftOf = (values: ReviewRow<ListedField>["values"]) =>
+    readers.listTarget.toDraft({ values, unsure: [] });
+  const formWords = (form: string) => labelWords({ medicationForm }, form as MedicationForm, words);
+  const rules: ReviewRules<ListedField> = {
+    name: "name",
+    isHere: (values) => isMedicationHere(values, listed.current),
+    same: sameMedication,
+  };
+  return (
+    <ScanReview
+      found={listed.found}
+      pages={listed.pages}
+      rules={rules}
+      fields={[
+        { key: "name", label: t("form.name"), maxLength: MEDICATION_LIMITS.name },
+        { key: "strength", label: t("form.strength"), maxLength: MEDICATION_LIMITS.strength },
+        {
+          key: "form",
+          label: t("form.form"),
+          options: MEDICATION_FORMS.map((value) => ({ value, label: formWords(value) })),
+        },
+        {
+          key: "directions",
+          label: t("form.directions"),
+          long: true,
+          maxLength: MEDICATION_LIMITS.directions,
+        },
+      ]}
+      accept={acceptListed}
+      words={{
+        title: said("list.title"),
+        hereOther: said("list.otherStrength"),
+        summary: ({ name, strength }) => (name ? medicationTitle({ name, strength }) : (strength ?? "")),
+        detail: (values) => {
+          const { schedule } = draftOf(values);
+          return (
+            [
+              values.form && formWords(values.form),
+              values.directions,
+              // Proposed from the directions: said, so it is checked with them.
+              schedule && said("list.schedule", { schedule: scheduleText(schedule, passes, null, words) }),
+            ]
+              .filter(Boolean)
+              .join(" · ") || null
+          );
+        },
+        picks: ({ values: { nameRead } }) =>
+          nameRead
+            ? {
+                said: said(readers.nearestNames(nameRead).length ? "label.nameRead" : "label.nameReadOnly", {
+                  text: nameRead,
+                }),
+                label: said("label.picks"),
+                names: readers.nearestNames(nameRead),
+              }
+            : null,
+        note: (row) => (row.doubt === "stopped" ? said("list.asStopped") : null),
+      }}
+      save={async (rows) => {
+        const saved = await addScannedMedications(
+          getSync(),
+          groupId,
+          rows.map((row) => listedMedicationInput(draftOf(row.values), row.doubt === "stopped")),
+        );
+        return saved.ok ? { ok: true } : { failed: saved.error, row: saved.row };
+      }}
+      onSaved={onSaved}
+      onCancel={onCancel}
+    />
+  );
+}

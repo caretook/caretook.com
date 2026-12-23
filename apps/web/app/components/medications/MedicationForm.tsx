@@ -107,6 +107,7 @@ export function MedicationForm({
   today,
   essentials = false,
   startAt = null,
+  handed = null,
   onDone,
   onScanned,
   onCancel,
@@ -132,6 +133,8 @@ export function MedicationForm({
   essentials?: boolean;
   /** Where it opens: on the Refills tab, or at the Prescriber picker, focused. Null: at its start. */
   startAt?: MedicationSheetPart | null;
+  /** Adding: a label scanned elsewhere (Jot), which the form starts filled from, marked as any scan's. */
+  handed?: ScannedMedication | null;
   /** After a save; adding one passes the new medication's id. The form itself never navigates. */
   onDone: (id?: string) => void;
   /** Adding: a scanned list's medications were saved, and the form holds nothing of the person's to keep. */
@@ -150,16 +153,32 @@ export function MedicationForm({
   const busy = fetcher.state !== "idle";
   // The usual dose as typed: the schedule's amounts show it as their placeholder.
   const [dose, setDose] = useState(medication?.dose ?? "");
+  // A label handed over is the form's first scan: there is nothing typed for it to leave alone.
+  const [opened] = useState<ScanFill>(() =>
+    handed && !medication && readAnything(handed)
+      ? fillFromScan({
+          scan: handed,
+          posted: new FormData(),
+          before: {},
+          touched: { type: false, schedule: false },
+          providers,
+          turn: 1,
+        })
+      : {},
+  );
+  const wasHanded = Object.keys(opened).length > 0;
   // A new medication starts on Prescription; an old one with no type starts on none (required on save).
-  const [type, setType] = useState<MedicationType | null>(medication ? medication.type : "prescription");
+  const [type, setType] = useState<MedicationType | null>(
+    medication ? medication.type : (opened.type?.value ?? "prescription"),
+  );
 
   // A field a scan fills starts afresh with its value (its key is the scan's number); the rest stay as they are.
   const [scanning, setScanning] = useState(false);
-  const [fill, setFill] = useState<ScanFill>({});
-  const [scans, setScans] = useState(0);
+  const [fill, setFill] = useState<ScanFill>(opened);
+  const [scans, setScans] = useState(wasHanded ? 1 : 0);
   const touched = useRef({ type: false, schedule: false });
   /** The form holds something of the person's: typed, picked, or filled by a label's scan. */
-  const edited = useRef(!!draft);
+  const edited = useRef(!!draft || wasHanded);
   // A list's rows are saved by the scan itself. The form, which they never touched, closes only when empty.
   const listScanned = () => {
     setScanning(false);
