@@ -318,7 +318,7 @@ const assigneeRefusal = async (db: SyncDb, groupId: string, assigneeId: string |
 
 /** A saved person given as the assignee must be a live person of the group (see `todoService`'s `checkContact`). */
 const contactRefusal = async (db: SyncDb, groupId: string, contactId: string | null) => {
-  return !contactId || (await isLivePerson(db, groupId, contactId))
+  return !contactId || (await isLivePerson(db.drizzle, groupId, contactId))
     ? null
     : refuse(BAD_TODO_LINK_ISSUES.contactId.message, [{ ...BAD_TODO_LINK_ISSUES.contactId }]);
 };

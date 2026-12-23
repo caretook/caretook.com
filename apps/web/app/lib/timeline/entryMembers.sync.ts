@@ -239,7 +239,7 @@ const isSame = (row: Picked, { userId, contactId, name }: Picked) => {
 const personRefusal = async (db: SyncDb, groupId: string, { userId, contactId }: Picked) => {
   const inGroup =
     (!userId || (await isMember(db, groupId, userId))) &&
-    (!contactId || (await isLivePerson(db, groupId, contactId)));
+    (!contactId || (await isLivePerson(db.drizzle, groupId, contactId)));
   return inGroup ? null : notMember;
 };
 

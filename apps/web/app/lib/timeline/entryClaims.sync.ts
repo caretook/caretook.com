@@ -9,9 +9,10 @@ import {
   openRoles,
   readRole,
 } from "@caretook/data/domain";
-import { entryMemberId, entryMemberLinkZSchema, isPersonType } from "@caretook/data/schema";
+import { entryMemberId, entryMemberLinkZSchema } from "@caretook/data/schema";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { invalid, refuse } from "../core/api";
+import { isLivePerson } from "../providers/heldContact.sync";
 import { careGroupMembers, providers, timelineEntryMembers, timelineEntryNeeds } from "../sync/schema";
 import { entryMemberRow } from "./entryMembers.sync";
 import { forbidden, missing, readRows, toTimelineEntry } from "./timeline.sync";
@@ -88,18 +89,6 @@ const peopleIn = async (tx: Tx, { id: entryId, groupId }: ClaimEntry) => {
   };
 };
 
-/** Whether `contactId` is a live saved person of the group, never a place, as it is in `tx`. */
-const isPersonIn = async (tx: Tx, groupId: string, contactId: string | null) => {
-  const [row] = await tx
-    .select({ type: providers.type })
-    .from(providers)
-    .where(
-      and(eq(providers.id, contactId ?? ""), eq(providers.groupId, groupId), isNull(providers.deletedAt)),
-    )
-    .limit(1);
-  return !!row && isPersonType(row.type ?? "");
-};
-
 /** Whether `role` (as a need is stored) is needed on `entry` and nobody fills it, as it is in `tx`. */
 export const isOpenIn = async (tx: Tx, entry: ClaimEntry, role: string) => {
   const { memberIds, links, needs } = await peopleIn(tx, entry);
@@ -130,7 +119,7 @@ export const claimIn = async (
   const { userId = null, contactId = null } = who as { userId?: string; contactId?: string };
   const { id: entryId, groupId } = entry;
   const { memberIds, links, needs } = await peopleIn(tx, entry);
-  if (userId ? !memberIds.has(userId) : !(await isPersonIn(tx, groupId, contactId)))
+  if (userId ? !memberIds.has(userId) : !(contactId && (await isLivePerson(tx, groupId, contactId))))
     return forbidden as Refusal;
   const as = (stored: string) => readRole(entry.kind, stored as EntryRole);
   const theirs = links.find(

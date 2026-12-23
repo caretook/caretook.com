@@ -1,6 +1,6 @@
 import type { EntryRole } from "@caretook/data/domain";
 import type { ActionResult } from "~/lib/core/api";
-import type { EveryVisitChange, SeriesRoleRow, StandingHolder } from "~/lib/appointments/seriesRoles.sync";
+import type { EveryVisitChange, SeriesRoleRow } from "~/lib/appointments/seriesRoles.sync";
 import type { MemberRow } from "~/lib/timeline/timeline.sync";
 import type { AssignPick } from "~/lib/care-groups/assignOptions";
 import type { FillQuestion, NeedScope } from "./NeedScopeDialog";
@@ -9,6 +9,7 @@ import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { useRef, useState } from "react";
 import { toast } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
+import { nameOfHolder } from "~/lib/appointments/standingHolder";
 import { refuse } from "~/lib/core/api";
 import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
@@ -95,7 +96,6 @@ export function useFillScope({
       return null;
     }
   };
-  const nameOf = (holder: StandingHolder) => ("name" in holder ? holder.name : nameOfMember(holder.userId));
   const ask = async (
     roles: readonly EntryRole[],
     person: AssignPick | { name: string },
@@ -115,7 +115,7 @@ export function useFillScope({
     const free = asked.filter((role) => !other(role));
     const held = asked.flatMap((role) => {
       const holder = other(role);
-      return holder ? [{ role: roleWord(role), holder: nameOf(holder) }] : [];
+      return holder ? [{ role: roleWord(role), holder: nameOfHolder(holder, nameOfMember) }] : [];
     });
     const scope = await new Promise<NeedScope | null>((resolve) => {
       answer.current?.(null);

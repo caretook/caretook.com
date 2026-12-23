@@ -3,7 +3,7 @@ import type { ListChip } from "~/components/ui";
 import type { ActionResult } from "~/lib/core/api";
 import type { AssignPick } from "~/lib/care-groups/assignOptions";
 import type { RoleNames } from "~/lib/timeline/entryMembersText";
-import type { StandingHolder } from "~/lib/appointments/seriesRoles.sync";
+import type { StandingHolder } from "~/lib/appointments/standingHolder";
 import type { MemberRow } from "~/lib/timeline/timeline.sync";
 
 import { isNoRole, toEntryRole } from "@caretook/data/domain";
@@ -12,6 +12,7 @@ import { Fragment, lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Badge, Button, ChipList, Message, toast } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
+import { nameOfHolder } from "~/lib/appointments/standingHolder";
 import { pickName } from "~/lib/care-groups/assignOptions";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
@@ -162,8 +163,6 @@ export function PeopleSummary({
   });
   const isMine = (holder: StandingHolder | undefined) =>
     !!holder && "userId" in holder && holder.userId === meId;
-  const nameOfHolder = (holder: StandingHolder) =>
-    "name" in holder ? holder.name : nameOfMember(holder.userId);
   const [asking, setAsking] = useState<OpenNeed | null>(null);
   const fills = !!fill && canWrite;
   const [picking, setPicking] = useState<EntryRole | null>(null);
@@ -231,7 +230,7 @@ export function PeopleSummary({
         message: !taking
           ? isMine(holder)
             ? sayRole(t, "claim.every.stopped", roleWord(role))
-            : sayRole(t, "fill.every.stopped", roleWord(role), { name: nameOfHolder(holder) })
+            : sayRole(t, "fill.every.stopped", roleWord(role), { name: nameOfHolder(holder, nameOfMember) })
           : !held.count
             ? t("claim.every.taken", { count })
             : name && !more.length
@@ -293,7 +292,7 @@ export function PeopleSummary({
           </Button>
         </div>
       );
-    const name = nameOfHolder(holder);
+    const name = nameOfHolder(holder, nameOfMember);
     return (
       <div className="flex w-full flex-wrap items-center gap-1.5" data-every-visit-holder={role}>
         {named && roleWord(role) && <span className="text-muted text-sm">{roleWord(role)}</span>}

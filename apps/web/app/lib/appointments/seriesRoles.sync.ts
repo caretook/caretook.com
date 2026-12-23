@@ -6,6 +6,7 @@ import type { SyncDb } from "../sync/index";
 import type { TimelineEntry } from "../core/rpc";
 import type { DeviceRow } from "../sync/schema";
 import type { EntryRow, LocalQuery, MemberRow } from "../timeline/timeline.sync";
+import type { StandingHolder } from "./standingHolder";
 
 import { isPastVisit, readRole, rolesForEntry } from "@caretook/data/domain";
 import { entryNeedId, seriesHolderRoleId, seriesRoleId } from "@caretook/data/schema";
@@ -31,6 +32,7 @@ import {
   readRows,
   toTimelineEntry,
 } from "../timeline/timeline.sync";
+import { nameOfHolder } from "./standingHolder";
 
 // A repeating event's roles on every visit, on this device
 // (`appointment_series_role`): a row naming no one is a role needed on every
@@ -53,8 +55,6 @@ export const seriesRolesQuery = (seriesId: string): LocalQuery => ({
   params: [seriesId],
 });
 
-/** Someone with a role on every visit: a member, or a saved person without an account. */
-export type StandingHolder = { userId: string } | { contactId: string; name: string };
 /** Who a write is about, by id. */
 type Who = { userId: string } | { contactId: string };
 
@@ -145,12 +145,13 @@ const mayTake = (
     .find((holder) => holder && !isSameHolder(holder, who));
   return other
     ? refuse("Someone else already has this on every visit", [
-        { path: "holder", message: nameOfHolder(other, members) },
+        { path: "holder", message: nameOfHolder(other, nameAmong(members)) },
       ])
     : null;
 };
-const nameOfHolder = (holder: StandingHolder, members: readonly MemberRow[]) =>
-  "name" in holder ? holder.name : (members.find((m) => m.user_id === holder.userId)?.name ?? "");
+/** A member's name by their id. */
+const nameAmong = (members: readonly MemberRow[]) => (userId: string | null) =>
+  members.find((m) => m.user_id === userId)?.name ?? "";
 
 /** The live visit, its series and group, checked for a writer (any member when `writer` is false) and the role; or the refusal. */
 const visitFor = async (db: SyncDb, visitId: string, role: EntryRole, writer = true) => {
@@ -289,7 +290,7 @@ export const unneedEveryVisit = async (
   const members = await readRows<MemberRow>(db, membersQuery(groupId));
   const ended = seriesRoles.flatMap((row) => {
     const holder = row.user_id === me ? null : holderOf(row, members);
-    return holder ? [nameOfHolder(holder, members)] : [];
+    return holder ? [nameOfHolder(holder, nameAmong(members))] : [];
   });
   await writeRows(db, NO_ROWS, { seriesRoles, needs });
   // Undo takes the need back, and this member's own standing claim: never another's.
@@ -441,7 +442,8 @@ export const undoEveryVisit = async (db: SyncDb, change: EveryVisitChange): Prom
   const standing = put.seriesRoles.find((row) => !isSeriesNeed(row));
   const who = standing && namedBy(standing);
   if (who) {
-    if ("contactId" in who && !(await isLivePerson(db, change.groupId, who.contactId))) return notMember;
+    if ("contactId" in who && !(await isLivePerson(db.drizzle, change.groupId, who.contactId)))
+      return notMember;
     const rows = (await readRows<SeriesRoleRow>(db, seriesRolesQuery(standing.series_id ?? ""))).filter(
       (row) => row.role === standing.role,
     );
@@ -487,8 +489,9 @@ export const putOnEveryVisit = async (
     (row) => row.role === role,
   );
   const members = await readRows<MemberRow>(db, membersQuery(groupId));
-  const nameOf = (id: string | null) => members.find((m) => m.user_id === id)?.name ?? "";
-  if ("contactId" in who && !newPerson && !(await isLivePerson(db, groupId, who.contactId))) return notMember;
+  const nameOf = nameAmong(members);
+  if ("contactId" in who && !newPerson && !(await isLivePerson(db.drizzle, groupId, who.contactId)))
+    return notMember;
   const refused = mayTake(rows, members, who, writer);
   if (refused) return refused;
   const id = seriesHolderRoleId(seriesId, role, who);
