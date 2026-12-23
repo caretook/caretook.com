@@ -9,6 +9,7 @@ export {
   NOTHING_NUMBERED,
   type Numbered,
   type SeenLine,
+  rowsApart,
   withIds,
 } from "./gatherLines";
 export {

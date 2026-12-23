@@ -22,12 +22,27 @@ const same = (a: string, b: string) => scanTokens(a).join(" ") === scanTokens(b)
 const extendsIt = (whole: string, part: string) =>
   ` ${scanTokens(whole).join(" ")} `.includes(` ${scanTokens(part).join(" ")} `);
 
+const isOrWasCut = (word: string, part: string) =>
+  word === part || (/^\p{L}+$/u.test(part) && (word.startsWith(part) || word.endsWith(part)));
+
+/**
+ * `whole` says every word of `part` in order, and more: a turned bottle fills in the ends of all its rows, so
+ * words come in the middle of directions too. A word may have been cut by the bottle's edge ("THE MO"), never a
+ * number: "3" is no part of "30".
+ */
+const growsFrom = (whole: string, part: string) => {
+  const words = scanTokens(part);
+  let at = 0;
+  for (const word of scanTokens(whole)) if (words[at] !== undefined && isOrWasCut(word, words[at]!)) at++;
+  return at === words.length;
+};
+
 const steady = (field: Settling): Settling => {
   if (field.unsure || !field.seen) return field;
   const { value: next } = field.seen;
   if (next === null) return { unsure: true };
   // A line read whole after a part of it isn't a second value.
-  if (field.value === undefined || extendsIt(next, field.value)) return { ...field, value: next };
+  if (field.value === undefined || growsFrom(next, field.value)) return { ...field, value: next };
   return extendsIt(field.value, next) ? field : { unsure: true };
 };
 
@@ -55,9 +70,9 @@ export function settle<Key extends string>(
   return next;
 }
 
-/** Whether the last reading says no more, and nothing else, than what was ticked: a part of a row can tick. */
+/** Whether the last reading says what was ticked, no more and no less: a part of a row can tick, or two rows as one. */
 const stillSaid = ({ value, seen }: Settling) =>
-  value !== undefined && !!seen?.value && extendsIt(value, seen.value);
+  value !== undefined && !!seen?.value && same(value, seen.value);
 
 /**
  * The reading a scan ends with: a field read but never ticked is unsure too, and one

@@ -120,6 +120,31 @@ describe("medicationTarget's rules", () => {
     expect(read("TAKE 1 TABLET (10 MG) BY MOUTH DAILY").values.directions).toBeDefined();
   });
 
+  it("leaves directions unsure when two of their lines stand on top of each other", () => {
+    const at = (text: string, y: number) => ({ text, box: { x: 0, y, width: 200, height: 20 } });
+    const from = (y: number) =>
+      target().read({ lines: [at("TAKE 1 TABLET BY MOUTH", 0), at("2 TABLETS DAILY", y)], barcodes: [] });
+    expect(from(24).values.directions).toBe("TAKE 1 TABLET BY MOUTH 2 TABLETS DAILY");
+    expect(from(4).values.directions).toBeUndefined();
+    expect(from(4).unsure).toContain("directions");
+  });
+
+  it("leaves a strength unsure when its start may be cut: a part of a row, on top of another", () => {
+    const at = (text: string, x: number) => ({ text, box: { x, y: 0, width: 200, height: 20 } });
+    const { values, unsure } = target().read({
+      lines: [at("ATORVASTATIN", 0), at("0 MG TABLET", 40)],
+      barcodes: [],
+    });
+    expect(values.strength).toBeUndefined();
+    expect(unsure).toContain("strength");
+  });
+
+  it("leaves a name unsure when a word of it comes twice", () => {
+    const { values, unsure } = read("METFORMIN HCL\nHCL 500 MG TABLET");
+    expect(values.name).toBeUndefined();
+    expect(unsure).toContain("name");
+  });
+
   it("reads the strength of a delayed-release medicine, whose DR is no doctor's", () => {
     expect(read("OMEPRAZOLE DR 20 MG CAPSULE").values).toMatchObject({
       name: "Omeprazole DR",

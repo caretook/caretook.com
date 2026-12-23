@@ -55,6 +55,13 @@ describe("settle", () => {
     expect(finalReading(state)).toEqual({ values: {}, unsure: ["rx"] });
   });
 
+  it("grows as a bottle turns: words in the middle, a cut word whole, but never a number", () => {
+    const thrice = (value: string) => [value, value, value];
+    const whole = "TAKE 1 TABLET BY MOUTH ONCE DAILY";
+    expect(after(...thrice("TAKE 1 TAB ONCE DAILY"), ...thrice(whole)).values).toEqual({ rx: whole });
+    expect(after(...thrice("TAKE 1 TABLET"), ...thrice("TAKE 10 TABLETS")).unsure).toEqual(["rx"]);
+  });
+
   it("ends without a ticked value the last reading no longer says", () => {
     let state: Settled<"rx"> = {};
     for (let i = 0; i < 4; i++) state = settle(state, { values: { rx: "TAKE 1" }, unsure: [] }, i * 300);

@@ -1,7 +1,14 @@
 import type { Numbered, SeenLine } from "./gatherLines";
 
 import { describe, expect, it } from "vitest";
-import { gatheredLines, gatherLines, NOTHING_GATHERED, NOTHING_NUMBERED, withIds } from "./gatherLines";
+import {
+  gatheredLines,
+  gatherLines,
+  NOTHING_GATHERED,
+  NOTHING_NUMBERED,
+  rowsApart,
+  withIds,
+} from "./gatherLines";
 
 const line = (id: string, text: string, y: number, x = 0): SeenLine => ({
   id,
@@ -55,15 +62,11 @@ describe("gatherLines", () => {
     ]);
   });
 
-  it("orders lines by the label though the hand drifts, and splits an item of several rows", () => {
-    const two = {
-      ...line("c", "THIRD LINE\nFOURTH LINE", 360),
-      box: { x: 0, y: 360, width: 200, height: 44 },
-    };
+  it("orders lines by the label though the hand drifts, a row that came late in its place", () => {
     expect(
       watch(
         [[line("a", "FIRST LINE", 0), line("b", "SECOND LINE", 30)], 400],
-        [[line("b", "SECOND LINE", 330), two], 400],
+        [[line("d", "FOURTH LINE", 390), line("b", "SECOND LINE", 330), line("c", "THIRD LINE", 360)], 400],
       ),
     ).toEqual(["FIRST LINE", "SECOND LINE", "THIRD LINE", "FOURTH LINE"]);
   });
@@ -102,26 +105,46 @@ describe("withIds", () => {
     const end = line("b", "ONCE DAILY", 100, 210);
     const whole = "TAKE 1 TABLET BY MOUTH ONCE DAILY";
     expect(watch([[start, end], 400], [[{ ...start, text: whole }], 3000])).toEqual([whole]);
-    // An iPhone's scanner then says the whole label as one item.
-    const label = {
-      ...line("a", `RX# 4420917\n${whole}\nQTY: 30`, 80),
-      box: { x: 0, y: 80, width: 410, height: 60 },
-    };
-    expect(watch([[start, end], 400], [[end, label], 100], [[label], 3000])).toEqual(label.text.split("\n"));
+    // Both in view for a moment: two printed rows can't stand in one place.
+    const both = [{ ...start, text: whole, box: { ...start.box, width: 410 } }, end];
+    expect(watch([[start, end], 400], [both, 100], [[both[0]!], 3000])).toEqual([whole]);
   });
 
-  it("puts no row twice when one item takes in the whole label, under one of its rows' ids", () => {
-    const rows = ["RX# 4420917", "TAKE 1 CAPSULE DAILY", "AND A GLASS OF WATER", "QTY: 30"];
-    const apart = rows.map((text, i) => line(`r${i}`, text, i * 24));
-    apart[2] = line("r2", "AND", 48);
-    apart.push(line("end", "A GLASS OF WATER", 48, 210));
-    const label = { id: "r0", text: rows.join("\n"), box: { x: 0, y: 0, width: 410, height: 96 } };
-    expect(watch([apart, 400], [[label], 3000])).toEqual(rows);
-    expect(watch([apart, 400], [[label, ...apart.slice(1)], 300], [[label], 3000])).toEqual(rows);
+  it("keeps the mark at the seam: 2.5 never becomes 25", () => {
+    const turned = (...texts: string[]) =>
+      watch(...texts.map((t): [SeenLine[], number] => [[line("a", t, 0)], 300]));
+    expect(turned("WARFARIN 2", "WARFARIN 2.5 MG")).toEqual(["WARFARIN 2.5 MG"]);
+    expect(turned("WARFARIN 2", "FARIN 2.5 MG TABLET")).toEqual(["WARFARIN 2.5 MG TABLET"]);
+    expect(turned("WARFARIN 2.", "FARIN 2.5 MG TABLET")).toEqual(["WARFARIN 2.5 MG TABLET"]);
+    expect(turned("DATE FILLED: 12/04", "LED: 12/04/2026")).toEqual(["DATE FILLED: 12/04/2026"]);
+    expect(turned("NORCO 5-325", "325 MG")[0]).not.toContain("5325");
+  });
+
+  it("puts a side with no words in common below, and lines up one that comes back by its words", () => {
+    const front = [line("a", "TAKE 1 TABLET BY MOUTH", 0), line("b", "ONCE DAILY", 30)];
+    const back = [line("c", "MAY CAUSE DIZZINESS", 14), line("d", "QTY: 30", 44)];
+    const said = ["TAKE 1 TABLET BY MOUTH", "ONCE DAILY", "MAY CAUSE DIZZINESS", "QTY: 30"];
+    expect(watch([front, 500], [[], 300], [back, 500])).toEqual(said);
+    const again = [
+      line("e", "TAKE 1 TABLET BY MOUTH", 200),
+      line("f", "WITH FOOD", 215),
+      line("g", "ONCE DAILY", 230),
+    ];
+    expect(watch([front, 500], [[], 300], [again, 500])).toEqual([said[0], "WITH FOOD", said[1]]);
   });
 
   it("keeps two printed lines of which one holds the other's words, seen at once", () => {
     const both = [line("a", "LISINOPRIL-HCTZ 20 MG", 0), line("b", "LISINOPRIL", 60)];
     expect(watch([both, 3000])).toHaveLength(2);
+  });
+});
+
+describe("rowsApart", () => {
+  it("gives each row of an item an even part of its place", () => {
+    const box = { x: 5, y: 100, width: 300, height: 60 };
+    expect(rowsApart({ id: "a", text: "RX# 4420917\n\nQTY: 30", box })).toEqual([
+      { text: "RX# 4420917", box: { ...box, y: 100, height: 20 } },
+      { text: "QTY: 30", box: { ...box, y: 140, height: 20 } },
+    ]);
   });
 });

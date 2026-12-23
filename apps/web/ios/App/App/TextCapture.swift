@@ -32,8 +32,8 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     @MainActor private var waitingSend: DispatchWorkItem?
     @MainActor private var lastSent = Date.distantPast
     @MainActor private var current: [RecognizedItem] = []
-    /// Each item's text by its printed rows, kept while it says the same.
-    @MainActor private var rowsRead: [UUID: (said: String, text: String, split: Int)] = [:]
+    /// Each item's printed rows, kept while it says the same.
+    @MainActor private var rowsRead: [UUID: (said: String, rows: [Row]?)] = [:]
 
     @objc func available(_ call: CAPPluginCall) {
         Task { @MainActor in
@@ -154,16 +154,17 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
                 let corners = [
                     item.bounds.topLeft, item.bounds.topRight, item.bounds.bottomRight, item.bounds.bottomLeft
                 ].map { page.convert($0, from: scanner.view) }
-                let xs = corners.map(\.x), ys = corners.map(\.y)
-                let box = CGRect(
-                    x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!)
                 let rows = rows(of: text)
-                var line: [String: Any] = ["id": item.id.uuidString, "text": rows.text, "box": Self.box(box)]
-                #if DEBUG
-                // For the label check: how many rows were run together, -1 when their places aren't known.
-                line["split"] = rows.split
-                #endif
-                lines.append(line)
+                for (i, row) in (rows ?? [Row(text: text.transcript)]).enumerated() {
+                    var line: [String: Any] = [
+                        "id": "\(item.id.uuidString)/\(i)", "text": row.text, "box": Self.box(row.box(in: corners))
+                    ]
+                    #if DEBUG
+                    // For the label check: how many rows the item held, -1 when their places aren't known.
+                    line["split"] = rows.map { $0.count - 1 } ?? -1
+                    #endif
+                    lines.append(line)
+                }
             case .barcode(let code):
                 guard let value = code.payloadStringValue else { continue }
                 barcodes.append(["value": value, "kind": Self.barcodes[code.observation.symbology] ?? "other"])
@@ -174,18 +175,37 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         notifyListeners("text", data: ["lines": lines, "barcodes": barcodes])
     }
 
-    @MainActor private func rows(of item: RecognizedItem.Text) -> (text: String, split: Int) {
-        if let read = rowsRead[item.id], read.said == item.transcript { return (read.text, read.split) }
-        let read = Self.rows(of: item.transcript, in: item.observation)
-        rowsRead[item.id] = (item.transcript, read.text, read.split)
-        return read
+    /// A printed row, and where it stands in its item, in parts of the item's width and height.
+    private struct Row {
+        var text: String
+        var left: CGFloat = 0, right: CGFloat = 1, top: CGFloat = 0, bottom: CGFloat = 1
+
+        /// Upright, round the row's part of the item whose `corners` go clockwise from the top left.
+        func box(in corners: [CGPoint]) -> CGRect {
+            let origin = corners[0], across = corners[1], down = corners[3]
+            let points = [(left, top), (right, top), (left, bottom), (right, bottom)].map { u, v in
+                CGPoint(
+                    x: origin.x + u * (across.x - origin.x) + v * (down.x - origin.x),
+                    y: origin.y + u * (across.y - origin.y) + v * (down.y - origin.y))
+            }
+            let xs = points.map(\.x), ys = points.map(\.y)
+            return CGRect(x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!)
+        }
     }
 
-    /// The scanner can run neighbouring rows of one size together with a space, and directions would then swallow
-    /// the medicine's name under them. A word that stands lower than the one before it, and starts further left
-    /// than its middle, begins a row. Measured along the text, so a tilted label is no different.
-    private static func rows(of said: String, in seen: VNRecognizedTextObservation) -> (text: String, split: Int) {
-        guard let read = seen.topCandidates(1).first, read.string == said else { return (said, -1) }
+    @MainActor private func rows(of item: RecognizedItem.Text) -> [Row]? {
+        if let read = rowsRead[item.id], read.said == item.transcript { return read.rows }
+        let rows = Self.rows(of: item.transcript, in: item.observation)
+        rowsRead[item.id] = (item.transcript, rows)
+        return rows
+    }
+
+    /// The scanner says a whole label as one item, its rows run together with spaces: directions would swallow the
+    /// medicine's name under them, and a turned bottle would swap one side's rows for the other's. A word that
+    /// stands lower than the one before it, and starts further left than its middle, begins a row. Measured along
+    /// the text, so a tilted label is no different. Nil when the words' places aren't known.
+    private static func rows(of said: String, in seen: VNRecognizedTextObservation) -> [Row]? {
+        guard let read = seen.topCandidates(1).first, read.string == said else { return nil }
         let across = CGVector(dx: seen.topRight.x - seen.topLeft.x, dy: seen.topRight.y - seen.topLeft.y)
         let down = CGVector(dx: seen.bottomLeft.x - seen.topLeft.x, dy: seen.bottomLeft.y - seen.topLeft.y)
         /// How far along a side of the item a point is, in parts of that side.
@@ -193,23 +213,24 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             let length = max(side.dx * side.dx + side.dy * side.dy, .ulpOfOne)
             return ((point.x - seen.topLeft.x) * side.dx + (point.y - seen.topLeft.y) * side.dy) / length
         }
-        var text = "", split = 0
+        var rows: [Row] = []
         var last: (middle: CGFloat, top: CGFloat, bottom: CGFloat)?
         for word in said.split(whereSeparator: \.isWhitespace) {
-            guard let box = try? read.boundingBox(for: word.startIndex..<word.endIndex) else { return (said, -1) }
-            let left = along(across, box.topLeft)
+            guard let box = try? read.boundingBox(for: word.startIndex..<word.endIndex) else { return nil }
+            let left = along(across, box.topLeft), right = along(across, box.topRight)
             let top = along(down, box.topLeft), bottom = along(down, box.bottomLeft)
-            var space = text.isEmpty ? "" : " "
-            if let last, left < last.middle, top - last.top > (last.bottom - last.top) / 2 {
-                space = "\n"
-                split += 1
-            } else if said[..<word.startIndex].last == "\n" {
-                space = "\n"
+            let lower = last.map { left < $0.middle && top - $0.top > ($0.bottom - $0.top) / 2 } ?? true
+            if lower || said[..<word.startIndex].last == "\n" {
+                rows.append(Row(text: String(word), left: left, right: right, top: top, bottom: bottom))
+            } else {
+                let row = rows[rows.count - 1]
+                rows[rows.count - 1] = Row(
+                    text: row.text + " " + word, left: min(row.left, left), right: max(row.right, right),
+                    top: min(row.top, top), bottom: max(row.bottom, bottom))
             }
-            text += space + word
-            last = ((left + along(across, box.topRight)) / 2, top, bottom)
+            last = ((left + right) / 2, top, bottom)
         }
-        return (text, split)
+        return rows.isEmpty ? nil : rows
     }
 
     // MARK: A photo, a PDF

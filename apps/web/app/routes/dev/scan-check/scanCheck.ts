@@ -13,7 +13,7 @@ import {
   scanLinesText,
   scanTokens,
 } from "@caretook/data/domain";
-import { SCAN_LABELS } from "@caretook/data/scan-labels";
+import { SCAN_LABELS, SHOWN_LABELS } from "@caretook/data/scan-labels";
 import { MEDICATION_NAMES } from "~/lib/medications/medicationNameList";
 import { readPdf, readPicture, sortText } from "~/lib/native/textCapture";
 import { liveReading } from "~/lib/scan/liveReading";
@@ -74,8 +74,9 @@ const placesOf = (label: FixtureLabel, value: string) => {
     .join(" ");
 };
 
-/** How long a label must be watched to count as seen. */
-const WATCHED_MS = 3500;
+/** How long a label must be watched to count as seen: a turned one from its start. */
+const watchedMs = (id: string) => (SHOWN_LABELS.find((one) => one.id === id)?.turn ? 5200 : 3500);
+const SHOWN_ONES = SCAN_LABELS.filter(({ id }) => SHOWN_LABELS.some((one) => one.id === id));
 
 /** Follows the labels as the Mac's screen shows them in turn. */
 export function liveScorer() {
@@ -89,7 +90,6 @@ export function liveScorer() {
   let first: number | null = null;
   let last: number | null = null;
   let filled = 0;
-  let inView = false;
   let latest: Reading<ScannedField> = { values: {}, unsure: [] };
 
   const finish = (at: number) => {
@@ -122,14 +122,14 @@ export function liveScorer() {
 
   return {
     see(seen: ScanText, at: number) {
-      const label = labelInView(SCAN_LABELS, seen.lines);
+      const label = labelInView(SHOWN_ONES, seen.lines);
       if (label && label.id !== now?.label.id) {
         finish(at);
         now = { label, reading: liveReading(), since: at, groups: {} };
         [first, last, filled, latest] = [null, null, 0, { values: {}, unsure: [] }];
       }
-      inView = label !== null;
-      if (!now || !inView) return;
+      // A label turned half away may be told no more, and one gone is still read: the phone is lowered before Done.
+      if (!now) return;
       now.reading.see(seen, at);
       for (const line of seen.lines) {
         const group = groupOf(now.label, line);
@@ -138,7 +138,7 @@ export function liveScorer() {
     },
     /** Every `READ_EVERY_MS`. */
     read(at: number) {
-      if (!now || !inView) return;
+      if (!now) return;
       latest = now.reading.read(TARGET, at);
       const count = SHOWN.filter((key) => latest.values[key] !== undefined).length;
       if (count > filled) {
@@ -148,14 +148,14 @@ export function liveScorer() {
       }
     },
     /** How many labels have been watched long enough. */
-    done: () => [...kept.values()].filter((one) => one.watchedMs >= WATCHED_MS).length,
+    done: () => [...kept.values()].filter((one) => one.watchedMs >= watchedMs(one.id)).length,
     finish(at: number) {
       finish(at);
       return [...kept.values()];
     },
   };
 }
-export const LABEL_COUNT = SCAN_LABELS.length;
+export const LABEL_COUNT = SHOWN_LABELS.length;
 
 export type ModelScore = {
   id: string;

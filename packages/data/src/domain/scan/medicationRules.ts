@@ -212,6 +212,14 @@ const inColumn = (start: ScanLine, line: ScanLine) => {
   return over >= 0.3 * Math.min(start.box.width, line.box.width);
 };
 
+/** Whether two lines stand on top of each other, as no two printed ones can: parts of one the camera didn't join. */
+const onTop = (a: ScanLine, b: ScanLine) =>
+  !!a.box &&
+  !!b.box &&
+  inColumn(a, b) &&
+  Math.abs(a.box.y + a.box.height / 2 - b.box.y - b.box.height / 2) <
+    0.5 * Math.min(a.box.height, b.box.height);
+
 /** A word no directions are made of. */
 const isStrange = (word: string | undefined) =>
   word !== undefined && /^\p{L}{3,}$/u.test(word) && !DIRECTIONS_WORDS.has(word);
@@ -231,7 +239,8 @@ const isDrugLine = (line: string) => {
 /** Whether directions end before this line: another field, a name, a phone, a date, or words that aren't plain. */
 export const directionsEnd = (line: string, isName: (line: string) => boolean): boolean => {
   const said = words(line);
-  if (!said.length || OTHER_LINE.test(line) || PHONE.test(line) || HAS_DATE.test(line)) return true;
+  // A number alone is another field's, its word not read.
+  if (!/\p{L}/u.test(line) || OTHER_LINE.test(line) || PHONE.test(line) || HAS_DATE.test(line)) return true;
   if (said.some(namesPeople) || isDrugLine(line)) return true;
   const plain = said.filter((word) => /^\d+$/.test(word) || DIRECTIONS_WORDS.has(word)).length;
   return plain * 2 <= said.length || isName(line);
@@ -297,7 +306,9 @@ const directionsIn = (lines: readonly ScanLine[], isName: (line: string) => bool
       found.push(line);
     }
     for (const line of found) used.add(line);
-    ranIn ||= found.some((line) => endsInDrug(line.text));
+    ranIn ||= found.some(
+      (line) => endsInDrug(line.text) || lines.some((other) => other !== line && onTop(other, line)),
+    );
     runs.push(
       found
         .map((line) => line.text.trim())
@@ -492,7 +503,9 @@ const namesIn = (lines: readonly string[], { matchName, nearestNames }: LabelLis
     const line = lines[i]!;
     if (isName(line)) {
       const { text, cut, next } = nameFrom(lines, i, matchName);
-      const name = cut ? null : matchName(text);
+      // "HCL" at the end of one part of a row and the start of the next: not joined, so not whole.
+      const twice = new Set(words(text)).size < words(text).length;
+      const name = cut || twice ? null : matchName(text);
       if (name) known.push(name);
       else refused.push(text);
       i = next;
@@ -561,8 +574,13 @@ export function readLabel(
   const directions = directionsIn(lines, isName);
   const rest = lines.filter((line) => !directions.lines.has(line)).map((line) => line.text);
 
+  // A strength at the start of a part of a row the camera didn't join: its first digits may be cut off.
+  const cutStart = new Set(
+    lines.filter((line) => lines.some((o) => o !== line && onTop(o, line))).map((line) => line.text),
+  );
   const drugs = rest.flatMap((line) => {
-    const strength = strengthIn(line);
+    const read = strengthIn(line);
+    const strength = read && read !== "open" && read.at === 0 && cutStart.has(line) ? "open" : read;
     // "OMEPRAZOLE DR 20 MG" is no doctor's line.
     return strength && (isName(line) || !OTHER_LINE.test(line)) ? [{ line, strength }] : [];
   });

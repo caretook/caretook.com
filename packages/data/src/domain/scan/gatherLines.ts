@@ -1,7 +1,5 @@
 import type { ScanBox, ScanLine } from "./scanText";
 
-import { trimEndChars } from "../core/trimChars";
-
 // Joins what a live reader sees over time into one label's lines, for a bottle
 // being turned and a sheet held still alike: each item keeps the text it showed
 // longest, a line that comes back under a new id is one line, and the pieces of a
@@ -18,8 +16,6 @@ type Track = {
   y: number;
   width: number;
   height: number;
-  /** How many printed rows stand there. */
-  rows: number;
   beside: Beside;
 };
 
@@ -41,7 +37,6 @@ const STEADY_MS = 200;
 /** Two pieces of a row must share this many letters and digits. */
 const OVERLAP = 4;
 
-const rowsOf = (text: string) => text.split("\n").length;
 const middle = (box: ScanBox) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
 const median = (values: number[]) => values.sort((a, b) => a - b)[Math.floor(values.length / 2)];
 
@@ -49,6 +44,35 @@ const joinBeside = (a: Beside, b: Beside): Beside => {
   const both = new Map(a);
   for (const [id, said] of b) both.set(id, new Set([...(both.get(id) ?? []), ...said]));
   return both;
+};
+
+/** How far down the picture has moved since the first moment, or undefined with no lines to tell by. */
+function driftOf(tracks: Gathered["tracks"], lines: readonly SeenLine[]): number | undefined {
+  const placed = Object.values(tracks);
+  if (!lines.length || !placed.length) return undefined;
+  const moved = (of: (line: SeenLine) => Track | undefined) =>
+    median(
+      lines.flatMap((line) => {
+        const track = of(line);
+        return track ? [middle(line.box).y - track.y] : [];
+      }),
+    );
+  const byId = moved((line) => tracks[line.id]);
+  if (byId !== undefined) return byId;
+  // A new view: by the words it shares with what was seen, else it is another side, and goes below.
+  const byText = moved((line) =>
+    placed.find(({ held }) => Object.keys(held).some((said) => alike(said, line.text))),
+  );
+  if (byText !== undefined) return byText;
+  const top = Math.min(...lines.map((line) => line.box.y));
+  return top - Math.max(...placed.map((track) => track.y + track.height));
+}
+
+/** Whether two texts can be one row's: one holds the other, or they overlap. */
+const alike = (a: string, b: string) => {
+  const [x, y] = [fold(a), fold(b)];
+  if (Math.min(x.length, y.length) < OVERLAP) return x === y;
+  return x.includes(y) || y.includes(x) || joinPieces(a, b) !== null || joinPieces(b, a) !== null;
 };
 
 /** The state after seeing `lines` at `at` (milliseconds). */
@@ -62,15 +86,13 @@ export function gatherLines(state: Gathered, lines: readonly SeenLine[], at: num
   const ids = new Set(lines.map((line) => line.id));
   // A flicker that has gone says nothing, and would pile up over a long scan.
   for (const [id, track] of Object.entries(tracks))
-    if (!ids.has(id) && !Object.values(track.held).some((ms) => ms >= STEADY_MS)) delete tracks[id];
-  // The lines already known say how far the picture has moved; one that took in other rows has moved by itself.
-  const still = lines.filter((l) => tracks[l.id] && tracks[l.id]!.rows === rowsOf(l.text));
-  const drift = median(still.map((l) => middle(l.box).y - tracks[l.id]!.y)) ?? state.drift;
+    if (!ids.has(id) && ownText(track.held) === null) delete tracks[id];
+  const drift = driftOf(tracks, lines) ?? state.drift;
   for (const { id, text, box } of lines) {
     const { x, y } = middle(box);
-    const place = { x, y: y - drift, width: box.width, height: box.height, rows: rowsOf(text) };
+    const place = { x, y: y - drift, width: box.width, height: box.height };
     const known = tracks[id];
-    // An item that grew (a row, then the whole label) stands where its longest text did.
+    // A row seen in part, then whole, stands where it was whole.
     const grew = !known || Object.keys(known.held).every((said) => said.length < text.length);
     const track: Track = { held: {}, beside: new Map(), ...place, ...known, ...(grew && place) };
     const others = [...ids].filter((other) => other !== id && !track.beside.get(other)?.has(text));
@@ -94,15 +116,25 @@ const afterLetters = (text: string, from: number) => {
   return "";
 };
 
+/** Whether the `n` letters both share at the seam are whole words of each: "HCL" + "HCL 50 MG". */
+const wholeWords = (left: string, right: string, n: number) =>
+  wordCounts(left.split(" ").reverse()).includes(n) && wordCounts(right.split(" ")).includes(n);
+/** The letters in the first word, the first two, and so on. */
+const wordCounts = (words: readonly string[]) => {
+  let sum = 0;
+  return words.map((word) => (sum += fold(word).length));
+};
+
 /** `left` and `right` as one text, when `right` starts with how `left` ends; null when it doesn't. */
-const joinPieces = (left: string, right: string): string | null => {
+const joinPieces = (left: string, right: string, sameRow = false): string | null => {
   const [a, b] = [fold(left), fold(right)];
-  for (let n = Math.min(a.length, b.length); n >= OVERLAP; n--) {
-    if (!a.endsWith(b.slice(0, n))) continue;
+  for (let n = Math.min(a.length, b.length); n >= 1; n--) {
+    if (!a.endsWith(b.slice(0, n)) || (n < OVERLAP && !(sameRow && wholeWords(left, right, n)))) continue;
     const rest = afterLetters(right, n);
-    // A space the right piece has at the seam stays ("BY" + "BY MOUTH").
-    const seam = right.slice(0, right.length - rest.length);
-    return trimEndChars(left, " ") + (/\s$/.test(seam) ? " " : "") + rest;
+    if (!rest) return left;
+    // What the right piece has at the seam stays, a space or a mark: "2" + "2.5 MG" is no 25.
+    const seam = /[^\p{L}\p{N}]*$/u;
+    return left.replace(seam, "") + seam.exec(right.slice(0, right.length - rest.length))![0] + rest;
   }
   return null;
 };
@@ -136,8 +168,7 @@ type Line = {
 };
 
 const sameRow = (a: Line, b: Line) => Math.abs(a.y - b.y) < 0.7 * Math.max(a.height, b.height);
-const seenTogether = (a: Line, b: Line) =>
-  a.ids.some((id) => b.beside.has(id) || b.ids.includes(id)) || b.ids.some((id) => a.beside.has(id));
+const seenTogether = (a: Line, b: Line) => a.ids.some((id) => b.beside.has(id));
 const samePlace = (piece: Line, whole: Line) =>
   sameRow(piece, whole) &&
   Math.min(piece.x + piece.width / 2, whole.x + whole.width / 2) -
@@ -148,13 +179,10 @@ const samePlace = (piece: Line, whole: Line) =>
  * was seen whole. Said by both at once, it is printed twice, unless both stand in one place.
  */
 const isPieceOf = (piece: Line, whole: Line) =>
-  !piece.ids.some((id) => whole.ids.includes(id)) &&
-  (samePlace(piece, whole) ||
-    !piece.ids.some((id) =>
-      [...(whole.beside.get(id) ?? [])].some((said) =>
-        said.split("\n").some((row) => fold(row).includes(fold(piece.text))),
-      ),
-    ));
+  samePlace(piece, whole) ||
+  !piece.ids.some((id) =>
+    [...(whole.beside.get(id) ?? [])].some((said) => fold(said).includes(fold(piece.text))),
+  );
 
 /** Two readings as one line's text, or null when they are two lines. */
 const merge = (a: Line, b: Line): string | null => {
@@ -175,13 +203,26 @@ const merge = (a: Line, b: Line): string | null => {
   // The same line misread by a letter or two: the reading that lasted wins.
   const slips = Math.floor(Math.max(x.length, y.length) / 8);
   if (slips && lettersApart(x, y, slips) <= slips) return longerHeld;
-  return joinPieces(a.text, b.text) ?? joinPieces(b.text, a.text);
+  return joinPieces(a.text, b.text, true) ?? joinPieces(b.text, a.text, true);
 };
 
 /** An item's own text: the one it showed longest, grown by the steady others that overlap it. */
 const ownText = (held: Track["held"]): { text: string; held: number } | null => {
-  const steady = Object.entries(held)
-    .filter(([text, ms]) => ms >= STEADY_MS && fold(text))
+  const all = Object.entries(held);
+  const wordMs = new Map<string, number>();
+  for (const [text, ms] of all)
+    for (const word of new Set(text.split(" "))) wordMs.set(word, (wordMs.get(word) ?? 0) + ms);
+  const lasted = (word: string) => wordMs.get(word)! >= STEADY_MS;
+  // As a row slides past, each of its texts lasts a moment, but its words stay longer: what lasted of a text counts,
+  // its ends cut off by the edge dropped. A flicker in its middle drops it whole.
+  const steady = all
+    .map(([text, ms]): [string, number] => {
+      const words = text.split(" ");
+      const [from, to] = [words.findIndex(lasted), words.map(lasted).lastIndexOf(true) + 1];
+      const kept = from < 0 ? [] : words.slice(from, to);
+      return [kept.every(lasted) ? kept.join(" ") : "", ms];
+    })
+    .filter(([text]) => fold(text))
     .sort((a, b) => b[1] - a[1]);
   if (!steady.length) return null;
   let text = steady[0]![0];
@@ -189,10 +230,10 @@ const ownText = (held: Track["held"]): { text: string; held: number } | null => 
   for (let grew = true; grew;) {
     grew = false;
     for (const [other] of steady.slice(1)) {
-      if (text.includes("\n") || other.includes("\n") || fold(text).includes(fold(other))) continue;
+      if (fold(text).includes(fold(other))) continue;
       const joined = fold(other).includes(fold(text))
         ? other
-        : (joinPieces(text, other) ?? joinPieces(other, text));
+        : (joinPieces(text, other, true) ?? joinPieces(other, text, true));
       if (!joined) continue;
       text = joined;
       grew = true;
@@ -232,21 +273,8 @@ export function gatheredLines(state: Gathered): ScanLine[] {
   for (const [id, track] of Object.entries(state.tracks)) {
     const own = ownText(track.held);
     if (!own) continue;
-    // An item can hold several printed lines, seen together.
-    const rows = own.text.split("\n").filter((row) => fold(row));
-    const height = track.height / rows.length;
-    rows.forEach((text, i) =>
-      lines.push({
-        ids: [id],
-        beside: track.beside,
-        text,
-        held: own.held,
-        x: track.x,
-        y: track.y - track.height / 2 + height * (i + 0.5),
-        width: track.width,
-        height,
-      }),
-    );
+    const { x, y, width, height, beside } = track;
+    lines.push({ ids: [id], beside, ...own, x, y, width, height });
   }
   for (let next = mergeOnce(lines); next; next = mergeOnce(lines)) lines = next;
   // Rows top to bottom, and left to right within one.
@@ -267,6 +295,20 @@ export function gatheredLines(state: Gathered): ScanLine[] {
   );
 }
 
+/**
+ * Each printed row as a line of its own, an even part of its item's place: an item can hold a whole label, and
+ * a turned bottle then changes its text to other rows.
+ */
+export const rowsApart = <Placed extends ScanLine & { box: ScanBox }>(
+  line: Placed,
+): (ScanLine & { box: ScanBox })[] => {
+  const rows = line.text.split("\n");
+  const height = line.box.height / rows.length;
+  return rows.flatMap((text, i) =>
+    fold(text) ? [{ text, box: { ...line.box, y: line.box.y + i * height, height } }] : [],
+  );
+};
+
 /** Lines given ids so far, and the next one: an id is never used twice in a scan. */
 export type Numbered = { lines: readonly SeenLine[]; next: number };
 export const NOTHING_NUMBERED: Numbered = { lines: [], next: 1 };
@@ -280,12 +322,13 @@ export function withIds(previous: Numbered, lines: readonly (ScanLine & { box: S
   let { next } = previous;
   const numbered = lines.map((line): SeenLine => {
     const text = fold(line.text);
-    const at = middle(line.box);
     let found: SeenLine | undefined;
     let least = 1.5 * line.box.height;
     for (const old of free) {
-      const was = middle(old.box);
-      const far = Math.hypot(at.x - was.x, at.y - was.y);
+      // Across, only what lies between them: a row's middle jumps as words come into view at its end.
+      const between =
+        Math.max(line.box.x, old.box.x) - Math.min(line.box.x + line.box.width, old.box.x + old.box.width);
+      const far = Math.hypot(Math.max(0, between), middle(line.box).y - middle(old.box).y);
       const before = fold(old.text);
       const slips = Math.floor(Math.max(text.length, before.length) / 4);
       const alike =

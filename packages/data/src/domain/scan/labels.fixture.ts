@@ -318,3 +318,18 @@ export const SCAN_LABELS: readonly FixtureLabel[] = [
     empty: ["directions", "quantity", "form"],
   },
 ];
+
+/**
+ * What the label check's page shows in turn (scripts/scan-check/makeLabels.mjs): some lying flat, some as a bottle
+ * turned. `side`: a part of the width in view, sliding along; `rows`: the first so many rows, then the others.
+ */
+export const SHOWN_LABELS: readonly { id: string; turn?: "side" | { rows: number } }[] = [
+  { id: "A" },
+  { id: "C", turn: "side" },
+  { id: "B" },
+  { id: "Garbled", turn: { rows: 6 } },
+  { id: "Spanish" },
+  { id: "Release", turn: "side" },
+  { id: "TwoNumbers" },
+  { id: "OtherWords", turn: { rows: 4 } },
+];

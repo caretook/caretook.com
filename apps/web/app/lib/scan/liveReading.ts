@@ -5,7 +5,6 @@ import type {
   ScanBarcode,
   ScanTarget,
   ScanText,
-  SeenLine,
   Settled,
 } from "@caretook/data/domain";
 
@@ -15,6 +14,7 @@ import {
   gatherLines,
   NOTHING_GATHERED,
   NOTHING_NUMBERED,
+  rowsApart,
   settle,
   settledReading,
   withIds,
@@ -45,13 +45,10 @@ export function liveReading<Key extends string>(): LiveReading<Key> {
   return {
     see(seen, at) {
       const placed = seen.lines.flatMap((line) => (line.box ? [{ ...line, box: line.box }] : []));
-      let lines = placed.filter((line): line is SeenLine => line.id !== undefined);
-      // Android's reader follows nothing from one moment to the next.
-      if (lines.length < placed.length) {
-        numbered = withIds(numbered, placed);
-        lines = [...numbered.lines];
-      }
-      gathered = gatherLines(gathered, lines, at);
+      // Rows are followed here, not by the reader: Android's follows nothing, and one item of an iPhone's can be
+      // the whole label, then its other side.
+      numbered = withIds(numbered, placed.flatMap(rowsApart));
+      gathered = gatherLines(gathered, numbered.lines, at);
       for (const code of seen.barcodes) barcodes.set(`${code.kind} ${code.value}`, code);
     },
     read(target, at) {

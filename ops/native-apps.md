@@ -66,9 +66,9 @@ After a staging release that changes it, with a new test build on each phone: si
 
 How well a phone reads a medicine label ([scan](../docs/domain/scan.md)): an app of its own beside Caretook, never in a store. It scores itself on made-up labels and keeps only numbers. Run it for a new iOS or Android version, or a new kind of phone.
 
-1. `node scripts/scan-check/makeLabels.mjs` writes a page of labels that take turns; open it full screen (add `?print` to print them once at a real label's size).
+1. `node scripts/scan-check/makeLabels.mjs` writes a page of labels that take turns, four flat, two sliding sideways and two swapping front for back, as a turned bottle does; open it full screen (add `?print` to print them once at a real label's size).
 2. `node scripts/build/native.mjs ios --label-check` (or `android`), then install it: `xcrun devicectl device install app --device <id> apps/web/build/label-check/Build/Products/Debug-iphoneos/App.app`, or `adb install apps/web/android/app/build/outputs/apk/debug/app-debug.apk` (or send a tester that file).
-3. On the phone: **Label check**, Start, point it so a label fills the top half, and hold it there about 3 minutes, until it says Done.
+3. On the phone: **Label check**, Start, point it so a label fills the top half, and hold it there about a minute, until it says Done.
 4. The numbers: **Share the numbers**, or by cable from an iPhone, `xcrun devicectl device copy from --device <id> --domain-type appDataContainer --domain-identifier com.caretook.app.scancheck --source Library/Caches/scan-check.json --destination <file>`.
 
 Read `wordsFoundPercent` and `fields` (right, wrong, empty). A wrong field matters most. Below 95% of the words, try once with the printed page before blaming the reader.
