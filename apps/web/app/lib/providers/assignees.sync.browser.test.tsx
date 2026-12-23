@@ -1,6 +1,7 @@
 import type { HelpedBeforeRow } from "./assignees.sync";
 import type { TodoRow } from "../todos/todos.sync";
 
+import { PROVIDER_UNDO_ADD_METADATA } from "@caretook/data/domain";
 import { describe, expect, test } from "vitest";
 import { openDevice } from "../../../test/device";
 import { entryMember, fx, hoursAgo, todo, TEST_GROUP } from "../../../test/fixtures";
@@ -60,9 +61,14 @@ test("a refused assignment saves no one", async () => {
 
 describe("Undo", () => {
   test("takes back both", async () => {
-    const { db, dee, state } = await setup();
+    const { device, db, dee, state } = await setup();
     expect(await undoTodoPerson(db, TODO, dee)).toEqual({ ok: true });
     expect(await state()).toEqual({ gone: true, contact: null, member: null });
+    // Flagged, for the server to judge by what this device hasn't synced.
+    expect((await device.queued()).at(-1)).toMatchObject({
+      type: "provider",
+      metadata: PROVIDER_UNDO_ADD_METADATA,
+    });
   });
 
   test("keeps a person edited since", async () => {

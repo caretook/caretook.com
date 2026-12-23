@@ -1,14 +1,20 @@
 import {
+  entryPersonId,
   entryProviderId,
   entryProviderService,
   noteDocumentService,
   providerService,
   timelineEntryService,
 } from "@caretook/data";
+import {
+  ENTRY_MEMBER_FILL_METADATA,
+  ENTRY_MEMBER_UNDO_FILL_METADATA,
+  PROVIDER_UNDO_ADD_METADATA,
+} from "@caretook/data/domain";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { createGroup, createUser, newYDoc, ok, typeParagraph } from "../../data/test/fixtures";
-import { clientFor, outcomes, putOp, upload } from "./testing";
+import { clientFor, deleteOp, outcomes, patchOp, putOp, upload } from "./testing";
 
 // sync.upload for the provider directory and entry links: rows as a
 // device's SQLite holds them (snake_case, JSON as text, booleans as 1/0).
@@ -105,6 +111,66 @@ describe("sync.upload: provider", () => {
       ok(await providerService.getById(owner.ctx, id, { includeDeleted: true }))?.deletedAt,
     ).toBeTruthy();
   });
+
+  // One device saves Dee with a role, goes offline, and undoes it: what the group did with her
+  // meanwhile, it hasn't synced.
+  it.each(["nothing", "the same role", "a todo", "an edit"])(
+    "an Undo of saving a person, after another writer gave them %s",
+    async (since) => {
+      const owner = await createUser("owner");
+      const other = await createUser("other");
+      const { group, recipient } = await createGroup(owner, [{ user: other.user, role: "caretaker" }]);
+      const own = clientFor(owner.ctx.authUser);
+      const api = clientFor(other.ctx.authUser);
+      const entry = randomUUID();
+      const dee = randomUUID();
+      const saved = providerRow(group.id, {
+        type: "person",
+        name: "Dee Marsh",
+        specialty: null,
+        phones: "[]",
+        website: null,
+      });
+      const driver = putOp(
+        "timeline_entry_member",
+        entryPersonId(entry, "driver", { userId: null, contactId: dee })!,
+        {
+          group_id: group.id,
+          entry_id: entry,
+          role: "driver",
+          user_id: null,
+          contact_id: dee,
+          name: null,
+        },
+      );
+      const made = [
+        putOp("timeline_entry", entry, eventRow(group.id, recipient.id)),
+        putOp("provider", dee, saved),
+        driver,
+      ];
+      expect(await outcomes(own, made)).toEqual(Array(3).fill("applied"));
+
+      const todo = { group_id: group.id, title: "Drive to the clinic", contact_id: dee };
+      const meanwhile = {
+        nothing: [],
+        "the same role": [{ ...driver, metadata: ENTRY_MEMBER_FILL_METADATA }],
+        "a todo": [putOp("todo", randomUUID(), todo)],
+        "an edit": [patchOp("provider", dee, { specialty: "Neighbor" })],
+      }[since]!;
+      expect(await outcomes(api, meanwhile)).toEqual(meanwhile.map(() => "applied"));
+
+      const undo = [
+        { ...deleteOp("timeline_entry_member", driver.id), metadata: ENTRY_MEMBER_UNDO_FILL_METADATA },
+        {
+          ...patchOp("provider", dee, { name: "", deleted_at: "2026-11-17T21:00:00.000000Z" }),
+          metadata: PROVIDER_UNDO_ADD_METADATA,
+        },
+      ];
+      expect(await outcomes(own, undo)).toEqual(["applied", "applied"]);
+      const left = ok(await providerService.getById(owner.ctx, dee));
+      expect(left?.name ?? null).toBe(since === "nothing" ? null : "Dee Marsh");
+    },
+  );
 
   it("refuses a changed group, JSON that isn't, and viewers", async () => {
     const { owner, viewer, group } = await setup();

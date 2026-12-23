@@ -5,6 +5,7 @@ import type { SyncDb } from "../sync/index";
 import type { LocalQuery } from "../timeline/timeline.sync";
 import type { ProviderRow } from "./providers.sync";
 
+import { PROVIDER_UNDO_ADD_METADATA } from "@caretook/data/domain";
 import { isPersonType, PROVIDER_TYPES } from "@caretook/data/schema";
 import { sql } from "drizzle-orm";
 import { fromLocalTimestamp } from "../timeline/timeline.sync";
@@ -108,7 +109,11 @@ export const undoAddAndAssign = async (
 ): Promise<ActionResult> => {
   const result = await unassign();
   if (!result.ok) return result;
-  // Judged by the delete itself: an edit or a use may sync in until then.
-  const removed = await removeProvider(db, person.id, { onlyIf: untouched(person.name) });
+  // Judged by the delete itself: an edit or a use may sync in until then. The server judges again,
+  // by what this device hasn't synced.
+  const removed = await removeProvider(db, person.id, {
+    onlyIf: untouched(person.name),
+    metadata: PROVIDER_UNDO_ADD_METADATA,
+  });
   return removed.ok ? { ok: true } : removed;
 };

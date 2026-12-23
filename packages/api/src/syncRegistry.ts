@@ -38,6 +38,7 @@ import {
   ENTRY_MEMBER_FILL_METADATA,
   ENTRY_MEMBER_UNDO_FILL_METADATA,
   ENTRY_PLACE_FILL_METADATA,
+  PROVIDER_UNDO_ADD_METADATA,
   ROLLUP_METADATA,
   SERIES_SENT_METADATA,
   TICK_NEXT_METADATA,
@@ -364,7 +365,7 @@ const timelineEntry: UploadEntry = {
   },
 };
 
-const provider = softDelete({
+const providerRow = softDelete({
   service: providerService,
   errors: "providerService",
   inline: true,
@@ -376,6 +377,21 @@ const provider = softDelete({
   },
   restore: providerService.restoreOwn,
 });
+
+// An Undo of saving a new person leaves one used since, which the device may
+// not have synced: nothing is written, and sync brings the row back there.
+const provider: UploadEntry = {
+  columns: providerRow.columns,
+  handle: async (ctx, op) => {
+    if (op.metadata !== PROVIDER_UNDO_ADD_METADATA || !op.data?.deleted_at)
+      return providerRow.handle(ctx, op);
+    return withTransaction(async (tx): Promise<Outcome> => {
+      const used = await providerService.isUsedSinceAdded({ ...ctx, tx }, op.id);
+      if (isError(used)) return used;
+      return used ? applied : providerRow.handle({ ...ctx, tx }, op);
+    }, ctx);
+  },
+};
 
 // The service writes the timeline's change entry with each save, with an id
 // derived from the medication and the device's `updated_at`, so the copy of
