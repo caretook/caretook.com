@@ -17,6 +17,7 @@ export {
   type ScannedMedication,
   type ScannedProduct,
 } from "./medicationTarget";
+export { printedDay } from "./medicationRules";
 export { keepRead } from "./provenance";
 export {
   type ScanBarcode,

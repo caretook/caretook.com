@@ -4,9 +4,10 @@ import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
 
 import { labelWords, medications, scan } from "@caretook/data/i18n";
 import { medicationForm } from "@caretook/data/labels/medications";
-import { matchDrug, medicationTarget, nearestDrugs } from "@caretook/data/domain";
+import { matchDrug, medicationTarget, nearestDrugs, printedDay } from "@caretook/data/domain";
 import { useEffect, useMemo } from "react";
 import { ScanScreen } from "~/components/scan";
+import { formatDate } from "~/lib/core/format";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { loadDrugNames, useDrugNames } from "~/lib/medications/drugNames";
@@ -61,8 +62,12 @@ export default function MedicationScan({
         title: said("label.title"),
         how: said("label.how"),
         label: (key) => (key === "nameRead" ? labels.name : labels[key]),
-        value: (key, value) =>
-          key === "form" ? labelWords({ medicationForm }, value as MedicationForm, words) : value,
+        value: (key, value) => {
+          if (key === "form") return labelWords({ medicationForm }, value as MedicationForm, words);
+          // "12/04/2026" is another day to a reader who puts the day first.
+          const day = key === "lastFilledOn" && printedDay(value);
+          return day ? formatDate(`${day}T00:00:00.000Z`, "monthDayYear", "UTC") : value;
+        },
       }}
       onDone={onDone}
       onCancel={onCancel}

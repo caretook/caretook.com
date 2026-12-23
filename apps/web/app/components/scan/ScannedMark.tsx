@@ -7,7 +7,8 @@ import { useText } from "~/lib/i18n/useText";
 
 /**
  * A form's field that a scan filled (`scanned`), or proposes (`proposed`), with
- * its mark beside the label until the person changes it. Without `mark`, just the field.
+ * its mark until the person changes it: under a field, which may be half a phone wide, and beside a proposed
+ * group's heading. Without `mark`, just the field.
  */
 export function ScannedMark({
   mark,
@@ -21,12 +22,17 @@ export function ScannedMark({
   if (!mark) return children;
   return (
     <div className="relative" data-scanned={changed ? undefined : mark} onInput={() => setChanged(true)}>
-      {!changed && (
+      {!changed && mark === "proposed" && (
         <Badge tone="info" className="absolute end-0 top-1 z-1">
-          {t(`mark.${mark}`)}
+          {t("mark.proposed")}
         </Badge>
       )}
       {children}
+      {!changed && mark === "scanned" && (
+        <Badge tone="info" className="mt-1">
+          {t("mark.scanned")}
+        </Badge>
+      )}
     </div>
   );
 }

@@ -298,6 +298,7 @@ const DOMAIN_EXPORTS = [
   "planReminders",
   "prefixForms",
   "prependNoteSection",
+  "printedDay",
   "problemReportDetailsZSchema",
   "problemReportListZSchema",
   "problemReportSendZSchema",
