@@ -1,4 +1,4 @@
-import type { ScanBox, ScanLine } from "./scanText";
+import type { CutEnds, ScanBox, ScanLine } from "./scanText";
 
 import { DIRECTIONS_WORDS } from "./directionsWords";
 import { isNumber, isUnit, scanTokens } from "./scanText";
@@ -9,7 +9,7 @@ import { isNumber, isUnit, scanTokens } from "./scanText";
 // row are joined where they overlap. Pure: the caller passes the time.
 
 /** A line a live reader sees now. */
-export type SeenLine = ScanLine & { id: string; box: ScanBox };
+export type SeenLine = ScanLine & CutEnds & { id: string; box: ScanBox };
 
 type Track = {
   /** Each text it has shown, and for how many milliseconds. */
@@ -20,6 +20,9 @@ type Track = {
   width: number;
   height: number;
   beside: Beside;
+  /** The first and last words it said while that end wasn't cut by the edge of view (`cutEnds`). */
+  starts: ReadonlySet<string>;
+  ends: ReadonlySet<string>;
 };
 
 /** The ids seen at the same moment as this one, each with what this one said then: two lines, not one seen twice. */
@@ -75,7 +78,15 @@ function driftOf(tracks: Gathered["tracks"], lines: readonly SeenLine[]): number
 const alike = (a: string, b: string) => {
   const [x, y] = [fold(a), fold(b)];
   if (Math.min(x.length, y.length) < OVERLAP) return x === y;
-  return x.includes(y) || y.includes(x) || joinPieces(a, b) !== null || joinPieces(b, a) !== null;
+  const joins = [joinPieces(a, b), joinPieces(b, a), joinCut(a, b), joinCut(b, a)];
+  return (
+    x.includes(y) ||
+    y.includes(x) ||
+    isCutFrom(a, b) ||
+    isCutFrom(b, a) ||
+    isSlip(a, b) ||
+    joins.some((text) => text !== null)
+  );
 };
 
 /** The state after seeing `lines` at `at` (milliseconds). */
@@ -91,17 +102,31 @@ export function gatherLines(state: Gathered, lines: readonly SeenLine[], at: num
   for (const [id, track] of Object.entries(tracks))
     if (!ids.has(id) && !ownTexts(track.held).length) delete tracks[id];
   const drift = driftOf(tracks, lines) ?? state.drift;
-  for (const { id, text, box } of lines) {
+  for (const { id, text, box, cutLeft, cutRight } of lines) {
     const { x, y } = middle(box);
+    const said = spacedWords(text).map(fold);
     const place = { x, y: y - drift, width: box.width, height: box.height };
     const known = tracks[id];
     // A row seen in part, then whole, stands where it was whole.
     const grew = !known || Object.keys(known.held).every((said) => said.length < text.length);
-    const track: Track = { held: {}, beside: new Map(), ...place, ...known, ...(grew && place) };
+    const none: ReadonlySet<string> = new Set();
+    const track: Track = {
+      held: {},
+      beside: new Map(),
+      starts: none,
+      ends: none,
+      ...place,
+      ...known,
+      ...(grew && place),
+    };
+    const more = (seen: ReadonlySet<string>, word: string | undefined, cut: boolean | undefined) =>
+      cut || word === undefined || seen.has(word) ? seen : new Set([...seen, word]);
     const others = [...ids].filter((other) => other !== id && !track.beside.get(other)?.has(text));
     tracks[id] = {
       ...track,
       held: { ...track.held, [text]: track.held[text] ?? 0 },
+      starts: more(track.starts, said[0], cutLeft),
+      ends: more(track.ends, said.at(-1), cutRight),
       beside: others.length
         ? joinBeside(track.beside, new Map(others.map((other) => [other, new Set([text])])))
         : track.beside,
@@ -141,6 +166,36 @@ const saysOther = (a: string, b: string) => {
   return lacking(x, y).some(isMeant) && lacking(y, x).some(isMeant);
 };
 
+/**
+ * Whether one of two like readings lacks a value the other says: "TAKE 1 1/2 TABLETS" and "TAKE 1/2 TABLETS". A word
+ * of directions with a letter misread is still said ("TABLFT"); a number or a unit never is.
+ */
+const losesValue = (a: string, b: string) => {
+  // A digit inside a word's letters is a letter misread ("EX4MPLE"), not a number: one beside them can be ("10MG").
+  const words = (text: string) =>
+    scanTokens(text.replace(/(?<=\p{L}{2})\p{N}(?=\p{L})|(?<=\p{L})\p{N}(?=\p{L}{2})/gu, "x"));
+  const [x, y] = [words(a), words(b)];
+  const lost = (from: readonly string[], to: readonly string[]) => {
+    const garbled = lacking(to, from).filter((word) => !isMeant(word));
+    return lacking(from, to)
+      .filter(isMeant)
+      .some((word) => {
+        if (isNumber(word)) return true;
+        const slips = Math.max(1, Math.floor(word.length / 4));
+        // A unit, or a word of two letters, read as no word of a label's ("MO" for "MG", "BX" for "BY") is a
+        // misreading; read as another unit or word, it is another value.
+        const at = garbled.findIndex((other) =>
+          isUnit(word) || word.length < 3
+            ? other.length === word.length && !isNumber(other) && lettersApart(word, other, 1) <= 1
+            : lettersApart(word, other, slips) <= slips,
+        );
+        if (at >= 0) garbled.splice(at, 1);
+        return at < 0;
+      });
+  };
+  return lost(x, y) || lost(y, x);
+};
+
 /** Whether `whole` holds all of `part`, the marks in its numbers too. */
 const holds = (whole: string, part: string) => {
   const [x, y] = [fold(whole), fold(part)];
@@ -157,6 +212,87 @@ const isSlip = (a: string, b: string) => {
   return slips > 0 && lettersApart(x, y, slips) <= slips;
 };
 
+/**
+ * Whether `cut`, a word at the end of a piece, is `whole` cut by the edge of view, where a letter or two are read as
+ * others: "TABLU" for "TABLET". Never another value: "MG" isn't a cut "MCG", nor "25" a cut "2.5", nor "2" a misread "12".
+ */
+const isCutWord = (cut: string, whole: string, side: "left" | "right") => {
+  if (cut === whole) return true;
+  const digits = (word: string) => word.replace(/\P{N}/gu, "").length;
+  if (digits(whole) && digits(cut) >= digits(whole)) return false;
+  if (side === "left" ? whole.endsWith(cut) : whole.startsWith(cut)) return true;
+  // A number is cut, never misread: a "2" at the right end is no "12", whose cut shows its "1". (A word's cut
+  // letter may be read as a digit: "TAB3", or "3" for the "M" of "MORNING".)
+  if (digits(whole)) {
+    // Its cut digit read as a letter ("12/0O"): the digits before it are still its own.
+    const kept = side === "left" ? cut.replace(/^\p{L}{1,2}/u, "") : cut.replace(/\p{L}{1,2}$/u, "");
+    return digits(kept) > 0 && (side === "left" ? whole.endsWith(kept) : whole.startsWith(kept));
+  }
+  const said = scanTokens(cut);
+  if (
+    cut.length > 1 &&
+    (said.some((word) => word.length > 1 && isUnit(word)) ||
+      (said.length === 1 && isMeant(said[0]!) && !isNumber(said[0]!)))
+  )
+    return false;
+  return [1, 2].some((misread) => {
+    const kept = side === "left" ? cut.slice(misread) : cut.slice(0, Math.max(0, cut.length - misread));
+    if (misread === 2 && kept.length < 2) return false;
+    return side === "left" ? whole.endsWith(kept) : whole.startsWith(kept);
+  });
+};
+const spacedWords = (text: string) => text.split(" ").filter(fold);
+/**
+ * `left` and `right` as one text when they overlap but for the words the edge of view cut, the last of one and the
+ * first of the other: "ONCE DAILY IN Y" and "7ILY IN THE MORNING".
+ */
+const joinCut = (left: string, right: string): string | null => {
+  const [a, b] = [spacedWords(left), spacedWords(right)];
+  const same = (x = "", y = "") => x.toLowerCase() === y.toLowerCase();
+  const cut = (x = "", y = "", side: "left" | "right") => isCutWord(x.toLowerCase(), y.toLowerCase(), side);
+  for (let n = Math.min(a.length, b.length); n >= 2; n--) {
+    const from = a.length - n;
+    const between = b.slice(1, n - 1);
+    if (!between.every((word, i) => same(word, a[from + 1 + i]))) continue;
+    if (!cut(b[0], a[from], "left") || !cut(a.at(-1), b[n - 1], "right")) continue;
+    // What they share for sure: the words between, and a word at an end that both say.
+    const shared = [
+      ...between,
+      ...(same(b[0], a[from]) ? [b[0]!] : []),
+      ...(same(a.at(-1), b[n - 1]) ? [b[n - 1]!] : []),
+    ];
+    const ends = Math.max(0, fold(b[0]!).length - 1) + Math.max(0, fold(a.at(-1)!).length - 1);
+    const joined = [...a.slice(0, -1), ...b.slice(n - 1)].join(" ");
+    // One that says no more than a piece did is no join, and would be tried for ever.
+    const longer = fold(joined).length > Math.max(fold(left).length, fold(right).length);
+    if (longer && shared.length && fold(shared.join("")).length + ends >= OVERLAP) return joined;
+  }
+  return null;
+};
+/** Whether `piece` is a part of the row `whole` says, but for the words at its ends, cut by the edge of view. */
+const isCutFrom = (piece: string, whole: string) => {
+  const [cut, all] = [spacedWords(piece.toLowerCase()), spacedWords(whole.toLowerCase())];
+  const letters = fold(piece);
+  // A number alone may be another column's.
+  if (!cut.length || (letters.length < 6 && !/\p{L}/u.test(letters))) return false;
+  const last = cut.length - 1;
+  for (let from = 0; from + last < all.length; from++) {
+    const same = cut.map((word, i) => word === all[from + i]);
+    if (!same.slice(1, -1).every(Boolean)) continue;
+    // One word alone was cut at one end, and has to say more than its misread letter.
+    if (!last) {
+      if (letters.length === 1 || (["left", "right"] as const).some((s) => isCutWord(cut[0]!, all[from]!, s)))
+        return true;
+    } else if (
+      same.some(Boolean) &&
+      isCutWord(cut[0]!, all[from]!, "left") &&
+      isCutWord(cut[last]!, all[from + last]!, "right")
+    )
+      return true;
+  }
+  return false;
+};
+
 /** Whether the `n` letters both share at the seam are whole words of each: "HCL" + "HCL 50 MG". */
 const wholeWords = (left: string, right: string, n: number) =>
   wordCounts(left.split(" ").reverse()).includes(n) && wordCounts(right.split(" ")).includes(n);
@@ -166,11 +302,19 @@ const wordCounts = (words: readonly string[]) => {
   return words.map((word) => (sum += fold(word).length));
 };
 
+/** Whether two folded texts share as many letters as pieces of a row must. */
+const shareMore = (a: string, b: string) => {
+  for (let at = 0; at + OVERLAP <= b.length; at++) if (a.includes(b.slice(at, at + OVERLAP))) return true;
+  return false;
+};
+
 /** `left` and `right` as one text, when `right` starts with how `left` ends; null when it doesn't. */
 const joinPieces = (left: string, right: string, sameRow = false): string | null => {
   const [a, b] = [fold(left), fold(right)];
   for (let n = Math.min(a.length, b.length); n >= 1; n--) {
-    if (!a.endsWith(b.slice(0, n)) || (n < OVERLAP && !(sameRow && wholeWords(left, right, n)))) continue;
+    if (!a.endsWith(b.slice(0, n))) continue;
+    // So few letters may be a chance, or a letter misread at the edge, when the two share more elsewhere.
+    if (n < OVERLAP && (!sameRow || !wholeWords(left, right, n) || shareMore(a, b))) continue;
     // What both say must be the same: "2.5 MG" isn't what "25 MG TABLET" starts with.
     if (saysOther(afterLetters(left, a.length - n), lettersOf(right, 0, n))) return null;
     const rest = afterLetters(right, n);
@@ -201,9 +345,15 @@ export const lettersApart = (a: string, b: string, limit: number): number => {
   return row[b.length]!;
 };
 
+/** Two pieces of one row as one text, whichever comes first. */
+const joinRow = (a: string, b: string) =>
+  joinPieces(a, b, true) ?? joinPieces(b, a, true) ?? joinCut(a, b) ?? joinCut(b, a);
+
 type Line = {
   ids: string[];
   beside: Beside;
+  starts: ReadonlySet<string>;
+  ends: ReadonlySet<string>;
   text: string;
   held: number;
   x: number;
@@ -238,16 +388,20 @@ const merge = (a: Line, b: Line): string | null => {
     return null;
   }
   const longerHeld = a.held >= b.held ? a.text : b.text;
-  if (x === y) return saysOther(a.text, b.text) ? null : longerHeld;
+  if (x === y) return losesValue(a.text, b.text) ? null : longerHeld;
   const row = sameRow(a, b);
   if (Math.min(x.length, y.length) >= OVERLAP || row) {
     if (holds(a.text, b.text)) return a.text;
     if (holds(b.text, a.text)) return b.text;
   }
+  if (row && isCutFrom(b.text, a.text)) return a.text;
+  if (row && isCutFrom(a.text, b.text)) return b.text;
   if (!row || holdsLetters(a.text, b.text)) return null;
+  // Joined first: a name cut a letter or two short is no misreading of the whole one.
+  const joined = joinRow(a.text, b.text);
+  if (joined) return joined;
   // The same line misread by a letter or two: the reading that lasted wins, but not over another value.
-  if (isSlip(a.text, b.text)) return saysOther(a.text, b.text) ? null : longerHeld;
-  return joinPieces(a.text, b.text, true) ?? joinPieces(b.text, a.text, true);
+  return isSlip(a.text, b.text) && !losesValue(a.text, b.text) ? longerHeld : null;
 };
 
 type Said = { text: string; held: number };
@@ -278,12 +432,8 @@ const ownTexts = (held: Track["held"]): Said[] => {
   for (let grew = true; grew;) {
     grew = false;
     for (const [other] of steady.slice(1)) {
-      if (holds(text, other)) continue;
-      const joined = holds(other, text)
-        ? other
-        : holdsLetters(text, other)
-          ? null
-          : (joinPieces(text, other, true) ?? joinPieces(other, text, true));
+      if (holds(text, other) || isCutFrom(other, text)) continue;
+      const joined = holds(other, text) ? other : holdsLetters(text, other) ? null : joinRow(text, other);
       if (!joined) continue;
       text = joined;
       grew = true;
@@ -292,7 +442,12 @@ const ownTexts = (held: Track["held"]): Said[] => {
   const said: Said[] = [{ text, held: steady.reduce((sum, [, ms]) => sum + ms, 0) }];
   for (const [other, ms] of steady)
     if (
-      !said.some((one) => holds(one.text, other) || (isSlip(one.text, other) && !saysOther(one.text, other)))
+      !said.some(
+        (one) =>
+          holds(one.text, other) ||
+          isCutFrom(other, one.text) ||
+          (isSlip(one.text, other) && !losesValue(one.text, other)),
+      )
     )
       said.push({ text: other, held: ms });
   return said;
@@ -314,6 +469,8 @@ const mergeOnce = (lines: readonly Line[]): Line[] | null => {
         text,
         ids: [...other.ids, ...line.ids],
         beside: joinBeside(other.beside, line.beside),
+        starts: new Set([...other.starts, ...line.starts]),
+        ends: new Set([...other.ends, ...line.ends]),
         held: other.held + line.held,
       };
       joined = merged = true;
@@ -327,10 +484,29 @@ const mergeOnce = (lines: readonly Line[]): Line[] | null => {
 export function gatheredLines(state: Gathered): ScanLine[] {
   let lines: Line[] = [];
   for (const [id, track] of Object.entries(state.tracks)) {
-    const { x, y, width, height, beside } = track;
-    for (const said of ownTexts(track.held)) lines.push({ ids: [id], beside, ...said, x, y, width, height });
+    const { held, ...rest } = track;
+    for (const said of ownTexts(held)) lines.push({ ids: [id], ...rest, ...said });
   }
   for (let next = mergeOnce(lines); next; next = mergeOnce(lines)) lines = next;
+  // A piece the edge of view cut, beside its row seen whole: but for the word at its cut end, the row says it.
+  const ends = (line: Line) => {
+    const said = spacedWords(line.text);
+    return { said, left: line.starts.has(fold(said[0]!)), right: line.ends.has(fold(said.at(-1)!)) };
+  };
+  const isCutPieceOf = (piece: Line, row: Line) => {
+    const [mine, its] = [ends(piece), ends(row)];
+    if (!its.left || !its.right || (mine.left && mine.right)) return false;
+    if (!sameRow(piece, row) || seenTogether(piece, row)) return false;
+    const sure = mine.said.slice(mine.left ? 0 : 1, mine.right ? undefined : -1).join(" ");
+    return !fold(sure) || holds(row.text, sure);
+  };
+  lines = lines.filter((piece) => !lines.some((row) => row !== piece && isCutPieceOf(piece, row)));
+  // Two texts of one row that were never in view at once: parts of it, or two readings, that didn't join.
+  const parts = new Set(
+    lines.filter((line) => lines.some((o) => o !== line && sameRow(o, line) && !seenTogether(o, line))),
+  );
+  // A row never seen with an end of its own: the edge of view had cut it each time.
+  for (const line of lines) if (!ends(line).left || !ends(line).right) parts.add(line);
   // Rows top to bottom, and left to right within one.
   lines.sort((a, b) => a.y - b.y);
   const rows: Line[][] = [];
@@ -342,9 +518,15 @@ export function gatheredLines(state: Gathered): ScanLine[] {
   return rows.flatMap((row) =>
     row
       .sort((a, b) => a.x - b.x)
-      .map(({ text, x, y, width, height }) => ({
-        text,
-        box: { x: x - width / 2, y: y - height / 2, width, height },
+      .map((line) => ({
+        text: line.text,
+        box: {
+          x: line.x - line.width / 2,
+          y: line.y - line.height / 2,
+          width: line.width,
+          height: line.height,
+        },
+        ...(parts.has(line) && { part: true as const }),
       })),
   );
 }
@@ -353,13 +535,15 @@ export function gatheredLines(state: Gathered): ScanLine[] {
  * Each printed row as a line of its own, an even part of its item's place: an item can hold a whole label, and
  * a turned bottle then changes its text to other rows.
  */
-export const rowsApart = <Placed extends ScanLine & { box: ScanBox }>(
+export const rowsApart = <Placed extends ScanLine & CutEnds & { box: ScanBox }>(
   line: Placed,
-): (ScanLine & { box: ScanBox })[] => {
+): (ScanLine & CutEnds & { box: ScanBox })[] => {
   const rows = line.text.split("\n");
   const height = line.box.height / rows.length;
+  const { cutLeft, cutRight } = line;
+  const cut = { ...(cutLeft && { cutLeft }), ...(cutRight && { cutRight }) };
   return rows.flatMap((text, i) =>
-    fold(text) ? [{ text, box: { ...line.box, y: line.box.y + i * height, height } }] : [],
+    fold(text) ? [{ text, box: { ...line.box, y: line.box.y + i * height, height }, ...cut }] : [],
   );
 };
 
@@ -383,7 +567,10 @@ const goesOnFrom = (before: string, text: string) => {
  * Lines from a reader that follows nothing from one moment to the next, each with
  * the id its line had a moment ago: the nearest one with like text, else a new id.
  */
-export function withIds(previous: Numbered, lines: readonly (ScanLine & { box: ScanBox })[]): Numbered {
+export function withIds(
+  previous: Numbered,
+  lines: readonly (ScanLine & CutEnds & { box: ScanBox })[],
+): Numbered {
   const pairs = lines.flatMap((line, i) =>
     previous.lines.flatMap((old) => {
       // Across, only what lies between them: a row's middle jumps as words come into view at its end.

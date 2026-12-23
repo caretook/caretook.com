@@ -25,6 +25,10 @@ export { type PageRow, pageRows } from "./pageRows";
 export { printedDay } from "./medicationRules";
 export { fieldsToAsk, keepRead } from "./provenance";
 export {
+  type CutEnds,
+  cutEnds,
+  cutParts,
+  type KnowsWord,
   level,
   type ScanBarcode,
   type ScanBox,

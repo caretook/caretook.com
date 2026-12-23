@@ -182,6 +182,8 @@ const DOMAIN_EXPORTS = [
   "currentPeriod",
   "customRole",
   "customRoleId",
+  "cutEnds",
+  "cutParts",
   "dateTimeFormat",
   "dayBounds",
   "dayHeading",

@@ -125,7 +125,7 @@ export function liveScorer() {
       const label = labelInView(SHOWN_ONES, seen.lines);
       if (label && label.id !== now?.label.id) {
         finish(at);
-        now = { label, reading: liveReading(), since: at, groups: {} };
+        now = { label, reading: liveReading(TARGET.knowsWord), since: at, groups: {} };
         [first, last, filled, latest] = [null, null, 0, { values: {}, unsure: [] }];
       }
       // A label turned half away may be told no more, and one gone is still read: the phone is lowered before Done.

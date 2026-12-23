@@ -5,9 +5,21 @@ export type ScanBox = { x: number; y: number; width: number; height: number };
 
 /**
  * One printed line as read. `id`: the reader's own, the same while it follows the line. `tilt`: how far it leans,
- * in radians, clockwise; its box is then its own width and height round its middle, not yet turned level.
+ * in radians, clockwise; its box is then its own width and height round its middle, not yet turned level. `page`:
+ * which page of a PDF it is on, from 0. `part`: a piece of a row: its rest was seen but couldn't be joined to it,
+ * or the edge of view cut it each time it was seen.
  */
-export type ScanLine = { text: string; box?: ScanBox; id?: string; tilt?: number };
+export type ScanLine = {
+  text: string;
+  box?: ScanBox;
+  id?: string;
+  tilt?: number;
+  page?: number;
+  part?: true;
+};
+
+/** Ends of a row the edge of view may have cut: more of the row may stand beyond them. */
+export type CutEnds = { cutLeft?: true; cutRight?: true };
 
 /** A barcode's digits (or a square code's text) and its kind, as the reader names it ("ean13"). */
 export type ScanBarcode = { value: string; kind: string };
@@ -26,23 +38,107 @@ export const isNumber = (token: string) => /\p{N}/u.test(token);
 const UNIT = new RegExp(`^(?:${STRENGTH_UNITS}|l)$`);
 export const isUnit = (token: string) => UNIT.test(token);
 
-/** The lines as they stand once the label is turned level, top to bottom: a hand never holds one so. */
-export function level<Line extends ScanLine>(lines: readonly Line[]): Line[] {
-  const tilts = lines.flatMap(({ tilt }) => (tilt === undefined ? [] : [tilt])).sort((a, b) => a - b);
-  const tilt = tilts[Math.floor(tilts.length / 2)];
-  if (!tilt) return [...lines];
+const middleOf = (values: number[]) => values.sort((a, b) => a - b)[Math.floor(values.length / 2)];
+
+/** One page's lines turned level about their own middle, top to bottom. */
+function levelPage<Line extends ScanLine>(lines: readonly Line[]): Line[] {
+  const tilt = middleOf(lines.flatMap(({ tilt }) => (tilt === undefined ? [] : [tilt])));
+  const down = ({ box }: Line) => (box ? box.y + box.height / 2 : 0);
+  const boxes = lines.flatMap(({ box }) => (box ? [box] : []));
+  if (!tilt || !boxes.length) return [...lines].sort((a, b) => down(a) - down(b));
+  // About the rows' middle, not the page's corner: there a wobble of a degree would move every row by a
+  // sixtieth of how far it is from the corner, and the rows are followed by where they stand.
+  const about = {
+    x: boxes.reduce((sum, { x, width }) => sum + x + width / 2, 0) / boxes.length,
+    y: boxes.reduce((sum, { y, height }) => sum + y + height / 2, 0) / boxes.length,
+  };
   const [cos, sin] = [Math.cos(tilt), Math.sin(tilt)];
   const turned = lines.map((line) => {
     if (!line.box) return line;
     const { width, height } = line.box;
-    const [x, y] = [line.box.x + width / 2, line.box.y + height / 2];
-    const box = { x: x * cos + y * sin - width / 2, y: y * cos - x * sin - height / 2, width, height };
+    const [x, y] = [line.box.x + width / 2 - about.x, line.box.y + height / 2 - about.y];
+    const box = {
+      x: about.x + x * cos + y * sin - width / 2,
+      y: about.y + y * cos - x * sin - height / 2,
+      width,
+      height,
+    };
     return { ...line, box };
   });
-  const down = ({ box }: Line) => (box ? box.y + box.height / 2 : 0);
   return turned.sort((a, b) => down(a) - down(b));
+}
+
+/**
+ * The lines as they stand once the label is turned level, top to bottom: a hand never holds one so. Each page of
+ * a PDF by its own lean (one may be a level page, the next a leaning scan), and still wholly under the page before.
+ */
+export function level<Line extends ScanLine>(lines: readonly Line[]): Line[] {
+  const pages = new Map<number, Line[]>();
+  for (const line of lines) pages.set(line.page ?? 0, [...(pages.get(line.page ?? 0) ?? []), line]);
+  let foot = -Infinity;
+  return [...pages.entries()]
+    .sort(([a], [b]) => a - b)
+    .flatMap(([, page]) => {
+      const turned = levelPage(page);
+      const tops = turned.flatMap(({ box }) => (box ? [box.y] : []));
+      const lower = Math.max(0, foot - Math.min(...tops));
+      const placed = lower
+        ? turned.map((line) => (line.box ? { ...line, box: { ...line.box, y: line.box.y + lower } } : line))
+        : turned;
+      foot = Math.max(foot, ...placed.flatMap(({ box }) => (box ? [box.y + box.height] : [])));
+      return placed;
+    });
 }
 
 /** The lines as one text, a line each. */
 export const scanLinesText = (text: Pick<ScanText, "lines">) =>
   text.lines.map((line) => line.text).join("\n");
+
+/** Whether a target's rows start, or end, with this word whole (`cutEnds`). */
+export type KnowsWord = (word: string, at: "start" | "end") => boolean;
+
+/** How near, in a row's own heights, two rows' ends are when one edge cut both; a start may lie a word's gap in. */
+const FLUSH = 1;
+const FLUSH_LEFT = 1.5;
+
+/**
+ * Which rows in view at one moment the edge of view may have cut: a bottle's side, the camera's frame. Such an edge
+ * cuts every row that reaches it at one place.
+ *
+ * - At the right, three or more rows that end together at the far right are cut there. One or two that reach
+ *   furthest are whole only when they end with a word `knows`: a cut leaves a piece of a word, or of a number.
+ * - At the left, rows start together where they are printed too: there they are whole only when three of them
+ *   (all, of one or two), and at least half, start with a word `knows`.
+ *
+ * A row that ends before the far right, or starts after the far left, was not reached. An item of several rows has
+ * no ends of its own, and says nothing.
+ */
+export function cutEnds<Line extends ScanLine & { box: ScanBox }>(
+  lines: readonly Line[],
+  knows: KnowsWord = () => false,
+): (Line & CutEnds)[] {
+  const rows = lines.filter((line) => !line.text.includes("\n"));
+  if (!rows.length) return [...lines];
+  const left = Math.min(...rows.map(({ box }) => box.x));
+  const right = Math.max(...rows.map(({ box }) => box.x + box.width));
+  const atLeft = new Set(rows.filter(({ box }) => box.x - left < FLUSH_LEFT * box.height));
+  const atRight = new Set(rows.filter(({ box }) => right - box.x - box.width < FLUSH * box.height));
+  const words = (text: string) => text.match(/[\p{L}\p{N}]+(?:[.,/-][\p{N}]+)*/gu) ?? [];
+  const known = [...atLeft].filter(({ text }) => knows(words(text)[0] ?? "", "start")).length;
+  const printedThere = known >= Math.min(3, atLeft.size) && known * 2 >= atLeft.size;
+  return lines.map((line) => ({
+    ...line,
+    ...(atLeft.has(line) && !printedThere && { cutLeft: true as const }),
+    ...(atRight.has(line) &&
+      (atRight.size > 2 || !knows(words(line.text).at(-1) ?? "", "end")) && { cutRight: true as const }),
+  }));
+}
+
+/** A photo's lines, those the edge of the picture or a bottle's side may have cut marked as parts of their rows. */
+export const cutParts = (lines: readonly ScanLine[], knows?: KnowsWord): ScanLine[] => {
+  const placed = lines.flatMap((line) => (line.box ? [{ ...line, box: line.box }] : []));
+  const cut = new Map(
+    cutEnds(placed, knows).map((line, i) => [placed[i]!.box, line.cutLeft || line.cutRight]),
+  );
+  return lines.map((line) => (line.box && cut.get(line.box) ? { ...line, part: true as const } : line));
+};

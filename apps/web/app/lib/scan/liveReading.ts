@@ -1,5 +1,6 @@
 import type {
   Gathered,
+  KnowsWord,
   Numbered,
   Reading,
   ScanBarcode,
@@ -9,6 +10,7 @@ import type {
 } from "@caretook/data/domain";
 
 import {
+  cutEnds,
   finalReading,
   gatheredLines,
   gatherLines,
@@ -36,8 +38,8 @@ export type LiveReading<Key extends string> = {
 /** How often a scan is read: the camera says only what changed, and a steady label changes nothing. */
 export const READ_EVERY_MS = 200;
 
-/** A new scan. */
-export function liveReading<Key extends string>(): LiveReading<Key> {
+/** A new scan. `knowsWord`: the target's, to tell where rows start from where the edge of view cut them. */
+export function liveReading<Key extends string>(knowsWord?: KnowsWord): LiveReading<Key> {
   let gathered: Gathered = NOTHING_GATHERED;
   let numbered: Numbered = NOTHING_NUMBERED;
   let settled: Settled<Key> = {};
@@ -48,7 +50,7 @@ export function liveReading<Key extends string>(): LiveReading<Key> {
       const placed = level(seen.lines).flatMap((line) => (line.box ? [{ ...line, box: line.box }] : []));
       // Rows are followed here, not by the reader: Android's follows nothing, and one item of an iPhone's can be
       // the whole label, then its other side.
-      numbered = withIds(numbered, placed.flatMap(rowsApart));
+      numbered = withIds(numbered, cutEnds(placed, knowsWord).flatMap(rowsApart));
       gathered = gatherLines(gathered, numbered.lines, at);
       for (const code of seen.barcodes) barcodes.set(`${code.kind} ${code.value}`, code);
     },

@@ -3,7 +3,7 @@ import type { FileRefusal } from "~/lib/documents/documentFile";
 import type { CaptureFailure, StillText } from "~/lib/native/textCapture";
 import type { OneReader, ScanFound, ScanMatch, ScreenReader } from "./scanFound";
 
-import { scanLinesText, whatIsIt } from "@caretook/data/domain";
+import { cutParts, scanLinesText, whatIsIt } from "@caretook/data/domain";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { prepareFile } from "~/lib/documents/documentFile";
 import { readPdf, readPicture } from "~/lib/native/textCapture";
@@ -63,15 +63,15 @@ export function useScan<Kind extends string>({
   const [seesPage, setSeesPage] = useState(false);
   /** A file's record shows, for Done to hand over. */
   const [hasFile, setHasFile] = useState(false);
-  const live = useRef(liveReading<string>());
-  const file = useRef<{ text: StillText; matches: ScreenReader<Kind>[] } | null>(null);
+  const live = useRef(liveReading<string>(followed?.target.knowsWord));
+  const file = useRef<{ text: StillText; matches: ScreenReader<Kind>[]; photo: boolean } | null>(null);
   const ticks = useRef(0);
   /** Rises when what is under way no longer counts. */
   const turn = useRef(0);
 
   const forget = () => {
     turn.current++;
-    live.current = liveReading<string>();
+    live.current = liveReading<string>(followed?.target.knowsWord);
     file.current = null;
     ticks.current = 0;
     setReading(NOTHING);
@@ -124,14 +124,23 @@ export function useScan<Kind extends string>({
   }, []);
   useEffect(() => () => void turn.current++, []);
 
+  /**
+   * What a reader of one record gets of a still. A photo of a bottle shows a side of its label: rows cut there
+   * are parts. A page's rows, a PDF's and pasted ones are whole.
+   */
+  const forOne = (reader: OneReader<Kind>, text: ScanText, photo: boolean): ScanText =>
+    photo ? { ...text, lines: cutParts(text.lines, reader.target.knowsWord) } : text;
+
   /** Every reading of a still's text, the surest first; a record's fields by the phone's model where it has one. */
   const readingsOf = async (
-    text: ScanText,
+    whole: ScanText,
     matches: readonly ScreenReader<Kind>[],
+    photo: boolean,
   ): Promise<ScanMatch<Kind>[]> =>
     Promise.all(
       matches.map(async (reader): Promise<ScanMatch<Kind>> => {
-        if (!isOne(reader)) return { kind: reader.kind, rows: "many", found: reader.target.readRows(text) };
+        if (!isOne(reader)) return { kind: reader.kind, rows: "many", found: reader.target.readRows(whole) };
+        const text = forOne(reader, whole, photo);
         const sorted = await sortScan(reader.target, text, reader.target.read(text));
         return { kind: reader.kind, rows: "one", draft: reader.target.toDraft(sorted) };
       }),
@@ -142,8 +151,11 @@ export function useScan<Kind extends string>({
     onDone(found);
   };
 
-  /** A still's text, from a photo, a PDF or a paste: weighed, then shown as a record or handed over as rows. */
-  const readText = async (text: StillText) => {
+  /**
+   * A still's text, from a photo, a PDF or a paste: weighed, then shown as a record or handed over as rows.
+   * `photo`: it is a picture's, whose edge may have cut a label's rows.
+   */
+  const readText = async (text: StillText, photo = false) => {
     const mine = turn.current;
     setPhase("file");
     if (!text.lines.length && !text.barcodes.length) return setFileNote({ kind: "noWords" });
@@ -153,14 +165,14 @@ export function useScan<Kind extends string>({
     if (!most && !takesWords) return setFileNote({ kind: "nothing" });
     if (!most || !isOne(most)) {
       setPhase("sorting");
-      const readings = await readingsOf(text, matches);
+      const readings = await readingsOf(text, matches, photo);
       if (mine !== turn.current) return;
       return hand({ text: scanLinesText(text), readings, ...(pages && { pages }) });
     }
-    file.current = { text, matches };
+    file.current = { text, matches, photo };
     setHasFile(true);
     setShown(most);
-    setReading(most.target.read(text));
+    setReading(most.target.read(forOne(most, text, photo)));
     if (pages) setFileNote({ kind: "pages", ...pages });
   };
 
@@ -169,14 +181,15 @@ export function useScan<Kind extends string>({
     setStopped(null);
     setPhase("readingFile");
     const mine = turn.current;
-    const read: { text: StillText } | FileNote = await prepareFile(picked).then(
-      async (prepared): Promise<{ text: StillText } | FileNote> => {
+    type Read = { text: StillText; photo: boolean };
+    const read: Read | FileNote = await prepareFile(picked).then(
+      async (prepared): Promise<Read | FileNote> => {
         if ("refusal" in prepared) return { kind: "refused", refusal: prepared.refusal };
         const pdf = prepared.mime === "application/pdf";
         const still = await (pdf ? readPdf : readPicture)(
           new Blob([prepared.bytes], { type: prepared.mime }),
         );
-        return "text" in still ? still : { kind: "unreadable" };
+        return "text" in still ? { text: still.text, photo: !pdf } : { kind: "unreadable" };
       },
       () => ({ kind: "unreadable" }),
     );
@@ -185,7 +198,7 @@ export function useScan<Kind extends string>({
       setPhase("file");
       return setFileNote(read);
     }
-    await readText(read.text);
+    await readText(read.text, read.photo);
   };
 
   /** Done: the record read so far. The moving camera never gives a page's rows. */
@@ -194,8 +207,8 @@ export function useScan<Kind extends string>({
     setPhase("sorting");
     const mine = turn.current;
     if (file.current) {
-      const { text, matches } = file.current;
-      const readings = await readingsOf(text, matches);
+      const { text, matches, photo } = file.current;
+      const readings = await readingsOf(text, matches, photo);
       if (mine === turn.current) hand({ text: scanLinesText(text), readings });
       return;
     }

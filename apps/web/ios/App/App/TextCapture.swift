@@ -269,14 +269,15 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             let pages = (0..<min(document.pageCount, Self.pageLimit)).compactMap(document.page(at:))
             var all = Page()
             do {
-                for page in pages {
-                    let own = Self.ownText(of: page, below: all.bottom)
-                    if own.lines.isEmpty {
+                for (index, page) in pages.enumerated() {
+                    var one = Self.ownText(of: page, below: all.bottom)
+                    if one.lines.isEmpty {
                         guard let image = Self.draw(page) else { continue }
-                        all.add(try Self.read(image, .up, level, below: all.bottom))
-                    } else {
-                        all.add(own)
+                        one = try Self.read(image, .up, level, below: all.bottom)
                     }
+                    // Each page leans its own way: the page turns them level one by one.
+                    one.lines = one.lines.map { $0.merging(["page": index]) { _, new in new } }
+                    all.add(one)
                 }
             } catch {
                 return call.resolve(["failed": "unreadable"])

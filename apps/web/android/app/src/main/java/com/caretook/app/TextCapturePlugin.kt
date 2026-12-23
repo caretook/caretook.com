@@ -288,7 +288,7 @@ class TextCapturePlugin : Plugin() {
             val box = JSObject()
                 .put("x", at.left.toDouble()).put("y", at.top.toDouble())
                 .put("width", at.width().toDouble()).put("height", at.height().toDouble())
-            told.put(JSObject().put("text", line.text).put("box", box).put("tilt", line.tilt))
+            told.put(JSObject().put("text", line.text).put("box", box).put("tilt", line.tilt).put("page", line.page))
         }
         val found = JSArray()
         for (code in codes) found.put(JSObject().put("value", code.value).put("kind", code.kind))

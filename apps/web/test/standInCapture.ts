@@ -52,7 +52,8 @@ export const textOf = (label?: Shown, ...barcodes: ScanBarcode[]): ScanText => (
   lines: (label?.lines ?? []).map(({ text }, i) => ({
     text,
     id: `line-${i}`,
-    box: { x: 20, y: 20 + i * 16, width: 200, height: 12 },
+    // As wide as its words: rows that all ended at one place would look cut there by the edge of view.
+    box: { x: 20, y: 20 + i * 16, width: 6 * text.length, height: 12 },
   })),
   barcodes,
 });
