@@ -1,0 +1,32 @@
+import type { ScanText } from "./scanText";
+
+/** One thing a target looks for. */
+export type ScanField<Key extends string = string> = {
+  key: Key;
+  /** What it is, for a phone's model: English, whatever the screen's language. */
+  hint: string;
+  /** Whether the text read holds the value; left out, its own words must be there (`isInText`). */
+  prove?: (value: string, text: string) => boolean;
+  /** Read for the draft, not shown or asked of a model. */
+  quiet?: true;
+  /** The quiet field to show, unticked, while this one isn't sure. */
+  unsureShows?: Key;
+};
+
+/** Each field's value, or nothing; `unsure`: seen with more than one value, so it has none. */
+export type Reading<Key extends string = string> = {
+  values: Partial<Record<Key, string>>;
+  unsure: readonly Key[];
+};
+
+/**
+ * What a scan looks for, as data: the camera, the screen and the checks know no
+ * target. What reading it needs beyond the text (lists, the time) is given when
+ * the target is made. `rows`: whether the answer is one draft or several.
+ */
+export type ScanTarget<Key extends string = string, Draft = unknown> = {
+  fields: readonly ScanField<Key>[];
+  rows: "one" | "many";
+  read(text: ScanText): Reading<Key>;
+  toDraft(reading: Reading<Key>): Draft;
+};

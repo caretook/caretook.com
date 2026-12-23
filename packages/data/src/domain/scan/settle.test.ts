@@ -1,0 +1,49 @@
+import type { Settled } from "./settle";
+
+import { describe, expect, it } from "vitest";
+import { settle, settledReading } from "./settle";
+
+/** The state after each reading, 300 ms apart; null is a reading that saw two values. */
+const after = (...rx: (string | null | undefined)[]) => {
+  let state: Settled<"rx"> = {};
+  rx.forEach((value, i) => {
+    state = settle(
+      state,
+      { values: value ? { rx: value } : {}, unsure: value === null ? ["rx"] : [] },
+      i * 300,
+    );
+  });
+  return settledReading(state);
+};
+
+describe("settle", () => {
+  it("ticks after three like readings in a row, not two", () => {
+    expect(after("123", "123").values).toEqual({});
+    expect(after("123", "123", undefined, "123").values).toEqual({});
+    expect(after("10MG", "10 mg", "10 mg").values).toEqual({ rx: "10MG" });
+  });
+
+  it("doesn't tick on three readings in an instant", () => {
+    let state: Settled<"rx"> = {};
+    for (const at of [0, 10, 20]) state = settle(state, { values: { rx: "1" }, unsure: [] }, at);
+    expect(settledReading(state).values).toEqual({});
+  });
+
+  it("keeps a tick through a flicker or a gap", () => {
+    expect(after("123", "123", "123", "128", undefined).values).toEqual({ rx: "123" });
+  });
+
+  it("empties a field two steady values were seen for, for good", () => {
+    const one = ["111", "111", "111"];
+    expect(after(...one, "222", "222", "222", ...one)).toEqual({ values: {}, unsure: ["rx"] });
+    expect(after(...one, null, null, null)).toEqual({ values: {}, unsure: ["rx"] });
+  });
+
+  it("lets a line read whole take a part's place, but no number grow", () => {
+    const part = ["TAKE 1 TABLET", "TAKE 1 TABLET", "TAKE 1 TABLET"];
+    const whole = part.map((text) => `${text} DAILY`);
+    expect(after(...part, ...whole).values).toEqual({ rx: whole[0] });
+    expect(after(...whole, ...part).values).toEqual({ rx: whole[0] });
+    expect(after("3", "3", "3", "30", "30", "30").unsure).toEqual(["rx"]);
+  });
+});

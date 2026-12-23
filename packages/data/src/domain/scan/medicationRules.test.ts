@@ -1,0 +1,215 @@
+import type { ScannedField, ScannedProduct } from "./medicationTarget";
+import type { ScanBarcode, ScanLine } from "./scanText";
+
+import { describe, expect, it } from "vitest";
+import { drugNames, matchDrug, nearestDrugs } from "./drugMatch";
+import { SCAN_LABELS } from "./labels.fixture";
+import { medicationTarget } from "./medicationTarget";
+import { keepRead } from "./provenance";
+import { scanTokens } from "./scanText";
+
+const NAMES = drugNames([
+  "Amlodipine (Norvasc)",
+  "Atorvastatin (Lipitor)",
+  "Gabapentin (Neurontin)",
+  "Hydrocodone",
+  "Acetaminophen (Tylenol)",
+  "Aspirin",
+  "Levothyroxine (Synthroid)",
+  "Lisinopril (Zestril)",
+  "Losartan (Cozaar)",
+  "Metformin (Glucophage)",
+  "Metoprolol (Lopressor, Toprol)",
+  "Omeprazole (Prilosec)",
+  "Potassium chloride",
+  "Sertraline (Zoloft)",
+]);
+
+const target = (products: Record<string, ScannedProduct> = {}) =>
+  medicationTarget({
+    matchName: (text) => matchDrug(text, NAMES),
+    nearestNames: (text) => nearestDrugs(text, NAMES),
+    lookUpBarcode: ({ value }: ScanBarcode) => products[value] ?? null,
+    passes: [],
+    now: () => new Date("2026-12-23T18:00:00Z"),
+  });
+
+const linesOf = (...texts: string[]): ScanLine[] => texts.map((text) => ({ text }));
+const read = (...texts: string[]) => target().read({ lines: linesOf(...texts), barcodes: [] });
+const wordsOf = (values: Partial<Record<ScannedField, string>>) =>
+  Object.fromEntries(Object.entries(values).map(([key, value]) => [key, scanTokens(value).join(" ")]));
+
+describe("medicationTarget's rules", () => {
+  it.each(SCAN_LABELS.map((label) => [label.id, label] as const))("reads label %s", (_, label) => {
+    const { values } = target().read({ lines: label.lines, barcodes: [] });
+    const right = Object.fromEntries(
+      Object.entries(label.fields).filter(([key]) => !label.empty.includes(key as ScannedField)),
+    );
+    expect(wordsOf(values)).toEqual(wordsOf(right));
+    // Whatever the rules say is on the label.
+    const text = label.lines.map((line) => line.text).join("\n");
+    const { type: _type, ...printed } = values;
+    expect(keepRead(target(), printed, text)).toEqual(printed);
+  });
+
+  it("never takes the brand a generic stands for as the name, on its line or the next", () => {
+    expect(read("GENERIC FOR LIPITOR", "ATORVASTATIN 20 MG TABLET").values.name).toBe("Atorvastatin");
+    expect(read("GENERIC FOR", "LIPITOR 20 MG", "ATORVASTATIN 20 MG TABLET").values.name).toBe(
+      "Atorvastatin",
+    );
+    expect(read("SERTRALINE 20 MG TABLET GENERIC FOR ZOLOFT").values.name).toBe("Sertraline");
+  });
+
+  it("says a name it doesn't know as read, never the nearest", () => {
+    const reading = read("LISINOPRI1 10 MG TABLET");
+    expect(reading.values.name).toBeUndefined();
+    expect(target().toDraft(reading)).toMatchObject({
+      name: "",
+      nameRead: { text: "LISINOPRI1", nearest: ["Lisinopril"] },
+    });
+  });
+
+  it("keeps a person's name above a lone strength out of every field", () => {
+    expect(read("SAMPLEWOOD, AVERY", "10 MG TABLET").values).toEqual({ strength: "10 mg", form: "tablet" });
+  });
+
+  it("keeps a release printed after the strength, and a combination's every part", () => {
+    expect(read("POTASSIUM CHLORIDE 10 MEQ TABLET ER").values).toMatchObject({
+      name: "Potassium chloride ER",
+      strength: "10 mEq",
+    });
+    expect(read("HYDROCODONE-ACETAMINOPHEN 5-325 MG TAB").values).toMatchObject({
+      name: "Hydrocodone-acetaminophen",
+      strength: "5-325 mg",
+    });
+  });
+
+  it.each([
+    ["AMLODIPINE 5 MG / 325 MG TABLET", "5 mg/325 mg"],
+    ["GABAPENTIN 250 MG/5 ML SOLUTION", "250 mg/5 mL"],
+    ["OMEPRAZOLE 0.5MG CAPSULE", "0.5 mg"],
+    ["OMEPRAZOLE 1,000 UNITS CAPSULE", "1,000 units"],
+    // A part of a strength is another strength, so it stays empty.
+    ["OMEPRAZOLE .5 MG CAPSULE", undefined],
+    ["AMLODIPINE 5 MG/ TABLET", undefined],
+  ])("reads the whole strength in %s, or none", (line, strength) => {
+    expect(read(line).values.strength).toBe(strength);
+  });
+
+  it("leaves a strength said two ways empty", () => {
+    expect(read("LISINOPRIL 10 MG TABLET", "LISINOPRIL 20 MG TABLET")).toMatchObject({
+      values: { name: "Lisinopril" },
+      unsure: ["strength"],
+    });
+  });
+
+  it("takes no expiry, refill or later date as the fill date, nor its digits as refills", () => {
+    expect(
+      read(
+        "REFILL BY 11/02/2027",
+        "EXP 12/01/2027",
+        "WRITTEN 10/01/2026",
+        "DATE 12/01/2027",
+        "FILLED 27/10/2026",
+      ).values,
+    ).toEqual({});
+  });
+
+  it.each(["2 REFILLS BEFORE 11/02/2027", "REFILLS LEFT: 2", "Refills\n2", "REPETICIONES 2"])(
+    "reads the refills in %s",
+    (text) => {
+      expect(read(...text.split("\n")).values).toEqual({ refillsLeft: "2" });
+    },
+  );
+
+  it("doesn't take a phone number for a prescription's, nor a used count for what's left", () => {
+    expect(read("RX 555-0142", "REFILL 1 OF 5").values).toEqual({});
+  });
+
+  it("stops directions at a person, a place, a phone, a date or words that aren't plain", () => {
+    for (const next of [
+      "PHARMCY OF FAKETOWN",
+      "DR PLACEHOLDER",
+      "CALL 555-0142",
+      "12/04/2026",
+      "XQ7 LLM0N VBTT",
+      "AVERY SAMPLEWOOD",
+      "LISINOPRIL 10 MG TABLET",
+    ])
+      expect(read("TAKE 1 TABLET", "BY MOUTH DAILY", next).values.directions, next).toBe(
+        "TAKE 1 TABLET BY MOUTH DAILY",
+      );
+  });
+
+  it("reads directions down their column, past a field beside them", () => {
+    const at = (text: string, x: number, y: number) => ({ text, box: { x, y, width: 100, height: 10 } });
+    const lines = [
+      at("TAKE 1 TABLET BY MOUTH", 0, 0),
+      at("QTY: 30", 150, 0),
+      at("ONCE DAILY AS NEEDED", 0, 12),
+      at("REFILLS: 2", 150, 12),
+    ];
+    expect(target().read({ lines, barcodes: [] }).values).toMatchObject({
+      directions: "TAKE 1 TABLET BY MOUTH ONCE DAILY AS NEEDED",
+      quantity: "30",
+      refillsLeft: "2",
+    });
+  });
+
+  it("prefers directions with a dose to a sticker, and two that differ are unsure", () => {
+    expect(read("TAKE WITH FOOD", "REFILLS: 1", "TAKE 1 TABLET DAILY").values.directions).toBe(
+      "TAKE 1 TABLET DAILY",
+    );
+    expect(read("TAKE 1 TABLET DAILY", "QTY: 3", "TAKE 2 TABLETS DAILY").unsure).toEqual(["directions"]);
+  });
+
+  it("reads no name from a warning", () => {
+    expect(read("DO NOT TAKE WITH ASPIRIN", "ASK YOUR DOCTOR ABOUT TYLENOL").values).toEqual({});
+  });
+});
+
+describe("medicationTarget's barcodes and draft", () => {
+  const box: ScannedProduct = { name: "Aspirin", strength: "81 mg", form: "tablet", type: "otc" };
+  const codes = (...values: string[]) => values.map((value) => ({ value, kind: "ean13" }));
+
+  it("fills name, strength, form and type from one product, over the words read", () => {
+    const reading = target({ "1": box }).read({
+      lines: linesOf("ASPIRN 80 MG", "TAKE 1 TABLET DAILY"),
+      barcodes: codes("1", "9"),
+    });
+    expect(reading).toEqual({
+      values: {
+        name: "Aspirin",
+        strength: "81 mg",
+        form: "tablet",
+        type: "otc",
+        directions: "TAKE 1 TABLET DAILY",
+      },
+      unsure: [],
+    });
+  });
+
+  it("fills none of them from two products in view", () => {
+    const other = { ...box, name: "Omeprazole" };
+    const { values } = target({ "1": box, "2": other }).read({
+      lines: linesOf("ASPIRIN 81 MG TABLET"),
+      barcodes: codes("1", "2"),
+    });
+    expect(values).toEqual({});
+  });
+
+  it("turns a reading into the form's values", () => {
+    const [label] = SCAN_LABELS;
+    const draft = target().toDraft(target().read({ lines: label!.lines, barcodes: [] }));
+    expect(draft).toMatchObject({
+      name: "Lisinopril",
+      nameRead: null,
+      refillsLeft: 2,
+      lastFilledOn: "2026-12-04",
+      type: "prescription",
+      schedule: { type: "scheduled", slots: [{ time: "08:00" }] },
+      pharmacyName: "Maple Example Pharmacy",
+      prescriberName: null,
+    });
+  });
+});

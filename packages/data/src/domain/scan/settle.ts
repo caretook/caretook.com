@@ -1,0 +1,66 @@
+import type { Reading } from "./target";
+
+import { scanTokens } from "./scanText";
+
+/** A field ticks after this many like readings, over at least `STEADY_READINGS_MS`. */
+const STEADY_READINGS = 3;
+const STEADY_READINGS_MS = 600;
+
+type Settling = {
+  /** The value ticked. */
+  value?: string;
+  /** Two steady values: it stays empty until the scan starts over. */
+  unsure?: true;
+  /** What the last readings said, null when they were themselves unsure. */
+  seen?: { value: string | null; since: number; times: number };
+};
+export type Settled<Key extends string = string> = Partial<Record<Key, Settling>>;
+
+const same = (a: string, b: string) => scanTokens(a).join(" ") === scanTokens(b).join(" ");
+
+/** `whole` says all `part` does, whole words and numbers only, and more: "3" doesn't grow into "30". */
+const extendsIt = (whole: string, part: string) =>
+  ` ${scanTokens(whole).join(" ")} `.includes(` ${scanTokens(part).join(" ")} `);
+
+const steady = (field: Settling): Settling => {
+  if (field.unsure || !field.seen) return field;
+  const { value: next } = field.seen;
+  if (next === null) return { unsure: true };
+  // A line read whole after a part of it isn't a second value.
+  if (field.value === undefined || extendsIt(next, field.value)) return { ...field, value: next };
+  return extendsIt(field.value, next) ? field : { unsure: true };
+};
+
+/** The state after a reading at `at` (milliseconds). A field a reading lacks keeps what it had. */
+export function settle<Key extends string>(
+  state: Settled<Key>,
+  reading: Reading<Key>,
+  at: number,
+): Settled<Key> {
+  const next = { ...state };
+  const keys = new Set([...(Object.keys(reading.values) as Key[]), ...reading.unsure]);
+  for (const key of keys) {
+    const field: Settling = next[key] ?? {};
+    const value = reading.unsure.includes(key) ? null : (reading.values[key] ?? null);
+    const last = field.seen;
+    const again =
+      last && (value === null || last.value === null ? value === last.value : same(value, last.value));
+    const seen = again ? { ...last, times: last.times + 1 } : { value, since: at, times: 1 };
+    const now = { ...field, seen };
+    next[key] = seen.times >= STEADY_READINGS && at - seen.since >= STEADY_READINGS_MS ? steady(now) : now;
+  }
+  // A value that went away has to start again.
+  for (const key of Object.keys(next) as Key[])
+    if (!keys.has(key) && next[key]?.seen) next[key] = { ...next[key], seen: undefined };
+  return next;
+}
+
+/** The ticked fields, and those that can't be told. */
+export function settledReading<Key extends string>(state: Settled<Key>): Reading<Key> {
+  const values: Partial<Record<Key, string>> = {};
+  const unsure: Key[] = [];
+  for (const [key, field] of Object.entries(state) as [Key, Settling][])
+    if (field.unsure) unsure.push(key);
+    else if (field.value !== undefined) values[key] = field.value;
+  return { values, unsure };
+}
