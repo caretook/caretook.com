@@ -4,7 +4,6 @@ import { PHRASE_CASES, PHRASE_TITLES } from "../../../test/searchPhrases";
 import {
   foldSearchText,
   isEmptySearch,
-  matchesSearch,
   parseSearch,
   prefixForms,
   SEARCH_MAX_TERMS,
@@ -262,26 +261,5 @@ describe("toTsQuery", () => {
 
   it("quotes every lexeme, so operators typed are plain words", () => {
     expect(toTsQuery(parseSearch("a & !b | c"))).toBe("'a':* & 'b':* & 'c':*");
-  });
-});
-
-describe("matchesSearch", () => {
-  const FIELDS = ["Edie's home", "1428 Elm Street, Springfield"];
-  const finds = (q: string) => matchesSearch(parseSearch(q), FIELDS);
-
-  it("wants every word, each the start of one, in any field", () => {
-    for (const q of ["home", "HOM spring", "edie's", '"elm street"']) expect(finds(q), q).toBe(true);
-    for (const q of ["home clinic", "treet", ""]) expect(finds(q), q).toBe(false);
-  });
-
-  it("leaves out by an excluded word, and only by one that's there", () => {
-    expect(finds("home -hospital")).toBe(true);
-    expect(finds("home -elm")).toBe(false);
-    expect(finds("-hospital")).toBe(false);
-  });
-
-  it("wants a phrase's words in order, within one field", () => {
-    expect(finds('"street elm"')).toBe(false);
-    expect(finds('"home 1428"')).toBe(false);
   });
 });

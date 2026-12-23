@@ -112,26 +112,6 @@ export const prefixForms = (word: string): string[] => {
   return [...forms];
 };
 
-/** Whether a term's words are in the text's, adjacent and in order; the last may be the start of a longer one. */
-const termIn = ({ words, prefix }: SearchTerm, text: readonly string[]) =>
-  text.some((_, at) =>
-    words.every((word, i) => {
-      const found = text[at + i];
-      return found === word || (prefix && i === words.length - 1 && !!found?.startsWith(word));
-    }),
-  );
-
-/**
- * Whether a search finds something that isn't in an index, by its fields, as
- * the index would but for the word forms: every included term in a field, no
- * excluded one in any. An empty search finds nothing.
- */
-export const matchesSearch = (parsed: ParsedSearch, fields: readonly string[]) => {
-  const texts = fields.map((field) => wordsOf(field).words);
-  const has = (term: SearchTerm) => texts.some((text) => termIn(term, text));
-  return !isEmptySearch(parsed) && parsed.include.every(has) && !parsed.exclude.some(has);
-};
-
 // ---------------------------------------------------------------------------
 // SQLite FTS5
 // ---------------------------------------------------------------------------

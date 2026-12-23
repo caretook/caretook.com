@@ -3,8 +3,9 @@ import type { HomePlace } from "../providers/providerDirectory";
 
 import { tagFromParams } from "@caretook/data/schema";
 import { isSearchItemType, SEARCH_ALL_PARAM, SEARCH_PERIOD_PARAM, SEARCH_QUERY_PARAM } from "./urls";
+import { searchFinds } from "./tagMatch";
 import { isRowId } from "../timeline/timelineFilters";
-import { matchesSearch, parseSearch, SEARCH_MAX_LENGTH } from "@caretook/data/domain";
+import { parseSearch, SEARCH_MAX_LENGTH } from "@caretook/data/domain";
 import { ENGLISH, findText, labelWords, listWords, type Words } from "@caretook/data/i18n";
 import { searchCount } from "@caretook/data/labels/search";
 
@@ -169,7 +170,7 @@ export const searchSections = (
  * read as the index reads it (phrases, exclusions). "Edies" finds "Edie's".
  */
 export const searchFindsHome = ({ name, address }: HomePlace, q: string) =>
-  matchesSearch(parseSearch(q), [name, name.replace(/['\u2019]/g, ""), address]);
+  searchFinds([name, name.replace(/['\u2019]/g, ""), address], parseSearch(q));
 
 /**
  * The sections with the care recipient's home counted among the providers,

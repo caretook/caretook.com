@@ -241,7 +241,7 @@ describe("searchFindsHome", () => {
   it("reads the search as the index does", () => {
     for (const q of ["edies home", "edie's", "elm", "home -hospital", '"elm street"'])
       expect(searchFindsHome(HOME, q), q).toBe(true);
-    for (const q of ["home -elm", '"street elm"', "-hospital", " "])
+    for (const q of ["home -elm", '"street elm"', '"home 1428"', "-hospital", " "])
       expect(searchFindsHome(HOME, q), q).toBe(false);
   });
 });
