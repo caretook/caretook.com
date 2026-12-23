@@ -133,7 +133,7 @@ export function medicationTarget({
   return {
     fields: fieldsFor(matchName, today),
     rows: "one",
-    knowsWord: (word, at, below) => knowsLabelWord(word, at, matchName, below),
+    knowsWord: (word, at, beside) => knowsLabelWord(word, at, matchName, beside),
     read({ lines, barcodes }: ScanText): Reading<ScannedField> {
       const values: Reading<ScannedField>["values"] = {};
       const unsure = new Set<ScannedField>();

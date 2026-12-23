@@ -6,7 +6,7 @@ import { drugNames, matchDrug, nearestDrugs } from "./drugMatch";
 import { SCAN_LABELS } from "./labels.fixture";
 import { medicationTarget } from "./medicationTarget";
 import { keepRead } from "./provenance";
-import { scanTokens } from "./scanText";
+import { cutParts, scanTokens } from "./scanText";
 
 const NAMES = drugNames([
   "Amlodipine (Norvasc)",
@@ -252,11 +252,34 @@ describe("medicationTarget's rules", () => {
     expect(target().read({ lines, barcodes: [] }).values.strength).toBeUndefined();
   });
 
+  it("reads a wrapped name with only three rows in view: a row under a broken word starts where it is printed", () => {
+    const rows = ["LISINO-", "PRIL 10 MG TABLET", "TAKE 1 TABLET DAILY"].map((text, i) => ({
+      text,
+      box: { x: 20, y: 26 * i, width: 9 * text.length, height: 20 },
+    }));
+    const lines = cutParts(rows, target().knowsWord);
+    expect(lines.map(({ part }) => part)).toEqual([undefined, undefined, undefined]);
+    expect(target().read({ lines, barcodes: [] }).values).toMatchObject({
+      name: "Lisinopril",
+      strength: "10 mg",
+    });
+    // Pieces of words at the left are still cut.
+    const cut = ["SINO-", "IL 10 MG TABLET", "KE 1 TABLET DAILY"].map((text, i) => ({ ...rows[i]!, text }));
+    expect(cutParts(cut, target().knowsWord).every(({ part }) => part)).toBe(true);
+  });
+
   it("knows a row's end by the row under it: a hyphen before letters, a number over its unit", () => {
     const knows = target().knowsWord!;
     expect(knows("LISINO-", "end", "PRIL 10 MG TABLET")).toBe(true);
     expect(knows("300", "end", "MG CAPSULE")).toBe(true);
     expect(knows("300", "end", "QTY: 30")).toBe(false);
+    // A unit is a whole word.
+    for (const word of ["GENERIC", "GIVE", "MGR", "UNITED"]) expect(knows("300", "end", word)).toBe(false);
+    // And a row's start by the row over it.
+    expect(knows("PRIL", "start", "LISINO-")).toBe(true);
+    expect(knows("MG", "start", "GABAPENTIN 300")).toBe(true);
+    expect(knows("PRIL", "start", "QTY: 30")).toBe(false);
+    expect(knows("MG", "start", "TAKE DAILY")).toBe(false);
     expect(knows("300", "end")).toBe(false);
     expect(knows("LISINO-", "end", "30 TABLETS")).toBe(false);
     expect(knows("LISINO", "end", "PRIL 10 MG TABLET")).toBe(false);

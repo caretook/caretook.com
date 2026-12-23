@@ -95,10 +95,11 @@ export const scanLinesText = (text: Pick<ScanText, "lines">) =>
   text.lines.map((line) => line.text).join("\n");
 
 /**
- * Whether a target's rows start, or end, with this word whole (`cutEnds`). A row's last word comes with a hyphen
- * that ends the row, and with the row under it (`below`): a word broken there, or a number over its unit, ends its row.
+ * Whether a target's rows start, or end, with this word whole (`cutEnds`). `beside`: for a row's last word, the row
+ * under it, and the word comes with a hyphen that ends the row; for its first word, the row over it. A word broken
+ * there, or a number over its unit, ends its row, and the row under it starts where it is printed.
  */
-export type KnowsWord = (word: string, at: "start" | "end", below?: string) => boolean;
+export type KnowsWord = (word: string, at: "start" | "end", beside?: string) => boolean;
 
 /** How near, in a row's own heights, two rows' ends are when one edge cut both; a start may lie a word's gap in. */
 const FLUSH = 1;
@@ -130,12 +131,16 @@ export function cutEnds<Line extends ScanLine & { box: ScanBox }>(
   const atLeft = new Set(rows.filter(({ box }) => box.x - left < FLUSH_LEFT * box.height));
   const atRight = new Set(rows.filter(({ box }) => right - box.x - box.width < FLUSH * box.height));
   const words = (text: string) => text.match(/[\p{L}\p{N}]+(?:[.,/-][\p{N}]+)*/gu) ?? [];
-  const known = [...atLeft].filter(({ text }) => knows(words(text)[0] ?? "", "start")).length;
   const down = [...rows].sort((a, b) => a.box.y - b.box.y);
   const endsWhole = (line: Line) => {
     const last = (words(line.text).at(-1) ?? "") + (/\p{L}-\s*$/u.test(line.text) ? "-" : "");
     return knows(last, "end", down[down.indexOf(line) + 1]?.text);
   };
+  // A row of one word that the row under it goes on from is that word's start too.
+  const startsWhole = (line: Line) =>
+    knows(words(line.text)[0] ?? "", "start", down[down.indexOf(line) - 1]?.text) ||
+    (words(line.text).length === 1 && /\p{L}-\s*$/u.test(line.text) && endsWhole(line));
+  const known = [...atLeft].filter(startsWhole).length;
   const printedThere = known >= Math.min(3, atLeft.size) && known * 2 >= atLeft.size;
   // A narrow label wraps its rows at one place too: there most of them end with a whole word.
   const whole = [...atRight].filter(endsWhole).length;

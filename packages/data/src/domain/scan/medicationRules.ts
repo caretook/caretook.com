@@ -112,8 +112,12 @@ export const knowsLabelWord = (
   word: string,
   at: "start" | "end",
   matchName: LabelLists["matchName"],
-  below = "",
+  beside = "",
 ) => {
+  // A narrow label wraps: the row under a word broken with a hyphen, or a unit under a number, starts where it is printed.
+  if (at === "start" && /\p{L}{2,}-$/u.test(beside.trim()) && /^\p{L}{2,}$/u.test(word)) return true;
+  if (at === "start" && /(?:^|\s)\d+(?:[.,]\d+)?$/.test(beside.trim()) && UNIT_FIRST.test(word)) return true;
+  const below = beside;
   if (at === "end" && /^\d{1,2}[/-]\d{1,2}[/-]\d{4}$/.test(word)) return true;
   // A narrow label wraps: a word broken with a hyphen goes on under it, and a number's unit can stand there.
   if (at === "end" && /^\p{L}{2,}-$/u.test(word)) return /^\p{L}{2}/u.test(below.trim());
