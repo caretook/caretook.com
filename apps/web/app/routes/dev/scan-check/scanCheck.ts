@@ -52,8 +52,6 @@ const score = (label: FixtureLabel, text: ScanText, reading = TARGET.read(text))
 
 /** How long a label must be watched to count as seen. */
 const WATCHED_MS = 3500;
-/** How often the label in view is read: the camera says only what changed, and a steady label changes nothing. */
-export const READ_EVERY_MS = 200;
 
 /** Follows the labels as the Mac's screen shows them in turn. */
 export function liveScorer() {
@@ -88,7 +86,7 @@ export function liveScorer() {
       const label = labelInView(SCAN_LABELS, seen.lines);
       if (label && label.id !== now?.label.id) {
         finish(at);
-        now = { label, reading: liveReading(TARGET), since: at };
+        now = { label, reading: liveReading(), since: at };
         [first, last, filled, latest] = [null, null, 0, { values: {}, unsure: [] }];
       }
       inView = label !== null;
@@ -97,7 +95,7 @@ export function liveScorer() {
     /** Every `READ_EVERY_MS`. */
     read(at: number) {
       if (!now || !inView) return;
-      latest = now.reading.read(at);
+      latest = now.reading.read(TARGET, at);
       const count = SHOWN.filter((key) => latest.values[key] !== undefined).length;
       if (count > filled) {
         filled = count;

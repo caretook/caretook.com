@@ -141,6 +141,18 @@ describe("medicationTarget's rules", () => {
       );
   });
 
+  it("stops directions at a medicine's line it can't name, which it then says as read", () => {
+    const { values } = read("TAKE 1 TABLET BY MOUTH", "AS DIRECTED", "LISINOPRII 10 MG TABLET");
+    expect(values.directions).toBe("TAKE 1 TABLET BY MOUTH AS DIRECTED");
+    expect(values).toMatchObject({ nameRead: "LISINOPRII", strength: "10 mg", form: "tablet" });
+    // A medicine named inside the sentence is part of it.
+    const named = "METOPROLXL 25 MG BY MOUTH DAILY";
+    expect(read("TAKE 1 TABLET OF", named).values.directions).toBe(`TAKE 1 TABLET OF ${named}`);
+    // The phone's model is held to the same.
+    const text = "TAKE 1 TABLET DAILY\nLISINOPRII 10 MG TABLET";
+    expect(keepRead(target(), { directions: text.replace("\n", " ") }, text)).toEqual({});
+  });
+
   it("reads directions down their column, past a field beside them", () => {
     const at = (text: string, x: number, y: number) => ({ text, box: { x, y, width: 100, height: 10 } });
     const lines = [

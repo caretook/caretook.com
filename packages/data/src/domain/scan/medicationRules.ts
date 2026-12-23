@@ -212,18 +212,44 @@ const inColumn = (start: ScanLine, line: ScanLine) => {
   return over >= 0.3 * Math.min(start.box.width, line.box.width);
 };
 
+/** A word no directions are made of. */
+const isStrange = (word: string | undefined) =>
+  word !== undefined && /^\p{L}{3,}$/u.test(word) && !DIRECTIONS_WORDS.has(word);
+
+/**
+ * A medicine's own line, its name listed or not: "LISINOPRII 10 MG TABLET" misread is no part of the
+ * directions above it, though most of its words are plain ones. More words after it ("… 25 MG BY MOUTH") are.
+ */
+const isDrugLine = (line: string) => {
+  const strength = strengthIn(line);
+  if (!strength || !isStrange(words(line)[0])) return false;
+  return (
+    strength === "open" || words(line.slice(strength.end)).every((word) => formOf(word) || isRelease(word))
+  );
+};
+
 /** Whether directions end before this line: another field, a name, a phone, a date, or words that aren't plain. */
 export const directionsEnd = (line: string, isName: (line: string) => boolean): boolean => {
   const said = words(line);
   if (!said.length || OTHER_LINE.test(line) || PHONE.test(line) || HAS_DATE.test(line)) return true;
-  if (said.some(namesPeople)) return true;
+  if (said.some(namesPeople) || isDrugLine(line)) return true;
   const plain = said.filter((word) => /^\d+$/.test(word) || DIRECTIONS_WORDS.has(word)).length;
   return plain * 2 <= said.length || isName(line);
 };
 
+/** Whether a strength stands right after a word that isn't directions': a medicine's line ran in. */
+const holdsDrug = (text: string) => {
+  const strength = strengthIn(text);
+  return strength !== null && (strength === "open" || isStrange(words(text.slice(0, strength.at)).at(-1)));
+};
+
 /** Directions that ran into no other field. */
 export const asDirections = (value: string) =>
-  OTHER_LINE.test(value) || PHONE.test(value) || HAS_DATE.test(value) || words(value).some(namesPeople)
+  OTHER_LINE.test(value) ||
+  PHONE.test(value) ||
+  HAS_DATE.test(value) ||
+  words(value).some(namesPeople) ||
+  holdsDrug(value)
     ? null
     : value;
 

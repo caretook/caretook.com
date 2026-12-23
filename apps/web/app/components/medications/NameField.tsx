@@ -1,10 +1,11 @@
+import type { ScannedMedication } from "@caretook/data/domain";
 import type { AllergyRows } from "~/lib/medications/allergies.sync";
 import type { MedicationNameRow } from "~/lib/medications/medications.sync";
 
 import { useMemo, useState } from "react";
-import { medications } from "@caretook/data/i18n";
+import { medications, scan } from "@caretook/data/i18n";
 import { MEDICATION_LIMITS } from "@caretook/data/schema";
-import { Field } from "~/components/ui";
+import { Button, Field } from "~/components/ui";
 import { ComboBox } from "~/components/ui/combobox";
 import { allergyMatches, allergyWarning } from "~/lib/medications/allergies";
 import { useGroup } from "~/lib/app-shell/group";
@@ -31,13 +32,17 @@ const NO_ALLERGIES: AllergyRows = { allergyRows: [], statusRows: [] };
 export function NameField({
   defaultValue,
   names,
+  read,
   error,
 }: {
   defaultValue: string;
   names: readonly MedicationNameRow[];
+  /** A scan read this and wasn't sure: said, with the nearest names to pick, while the field is empty. */
+  read?: ScannedMedication["nameRead"];
   error?: string;
 }) {
   const t = useText(medications);
+  const said = useText(scan);
   const words = useWords();
   const [name, setName] = useState(defaultValue);
   const { suggested } = useDrugNames();
@@ -53,22 +58,42 @@ export function NameField({
   );
 
   return (
-    <Field label={t("form.name")} error={error} warning={warning} kind="input" required>
-      {(control) => (
-        <div data-medication-name-field="">
-          <ComboBox
-            label={t("form.name")}
-            placeholder={t("form.nameHint")}
-            options={options}
-            inputValue={name}
-            onInputChange={setName}
-            onSelect={setName}
-            emptyText={t("form.noSuggestions")}
-            opensOn="typing"
-            control={{ ...control, name: "name", maxLength: MEDICATION_LIMITS.name }}
-          />
+    <>
+      <Field label={t("form.name")} error={error} warning={warning} kind="input" required>
+        {(control) => (
+          <div data-medication-name-field="">
+            <ComboBox
+              label={t("form.name")}
+              placeholder={t("form.nameHint")}
+              options={options}
+              inputValue={name}
+              onInputChange={setName}
+              onSelect={setName}
+              emptyText={t("form.noSuggestions")}
+              opensOn="typing"
+              control={{ ...control, name: "name", maxLength: MEDICATION_LIMITS.name }}
+            />
+          </div>
+        )}
+      </Field>
+      {read && !name.trim() && (
+        <div className="space-y-2 pb-1" data-name-read="">
+          <p className="text-sm">
+            {said(read.nearest.length ? "label.nameRead" : "label.nameReadOnly", { text: read.text })}
+          </p>
+          {read.nearest.length > 0 && (
+            <ul aria-label={said("label.picks")} className="flex flex-wrap gap-2">
+              {read.nearest.map((near) => (
+                <li key={near}>
+                  <Button size="sm" onClick={() => setName(near)}>
+                    {near}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
-    </Field>
+    </>
   );
 }

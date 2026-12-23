@@ -4,3 +4,4 @@ apps/web/app/lib/scan/           -
 scripts/scan-check/              -
 scripts/data/                    -
 apps/web/native-data/            -
+apps/web/app/components/scan/    -

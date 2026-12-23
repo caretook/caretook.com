@@ -23,14 +23,17 @@ import {
 export type LiveReading<Key extends string> = {
   /** Everything in view at `at` (milliseconds). */
   see(text: ScanText, at: number): void;
-  /** Reads what was gathered so far and answers the settled fields: a few times a second is enough. */
-  read(at: number): Reading<Key>;
+  /** Reads what was gathered so far and answers the settled fields: every `READ_EVERY_MS`. */
+  read(target: Pick<ScanTarget<Key>, "read">, at: number): Reading<Key>;
   /** All the label's lines and barcodes so far. */
   text(): ScanText;
 };
 
-/** A new scan for a target. */
-export function liveReading<Key extends string>(target: Pick<ScanTarget<Key>, "read">): LiveReading<Key> {
+/** How often a scan is read: the camera says only what changed, and a steady label changes nothing. */
+export const READ_EVERY_MS = 200;
+
+/** A new scan. */
+export function liveReading<Key extends string>(): LiveReading<Key> {
   let gathered: Gathered = NOTHING_GATHERED;
   let numbered: Numbered = NOTHING_NUMBERED;
   let settled: Settled<Key> = {};
@@ -48,7 +51,7 @@ export function liveReading<Key extends string>(target: Pick<ScanTarget<Key>, "r
       gathered = gatherLines(gathered, lines, at);
       for (const code of seen.barcodes) barcodes.set(`${code.kind} ${code.value}`, code);
     },
-    read(at) {
+    read(target, at) {
       // What is in view now counts up to this moment.
       const inView = Object.entries(gathered.now);
       if (inView.length) {

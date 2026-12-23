@@ -47,6 +47,7 @@ import type { todoPages } from "./en/todoPages";
 import type { groupSettings } from "./en/groupSettings";
 import type { setup } from "./en/setup";
 import type { connections } from "./en/connections";
+import type { scan } from "./en/scan";
 import type { groupPages } from "./en/groupPages";
 import type { accountSettings } from "./en/accountSettings";
 import type { visitPrepSheet } from "./en/visitPrepSheet";
@@ -115,6 +116,7 @@ export type Catalogs = {
   groupSettings: (typeof groupSettings)["text"];
   setup: (typeof setup)["text"];
   connections: (typeof connections)["text"];
+  scan: (typeof scan)["text"];
   groupPages: (typeof groupPages)["text"];
   accountSettings: (typeof accountSettings)["text"];
   visitPrepSheet: (typeof visitPrepSheet)["text"];

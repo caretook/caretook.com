@@ -87,6 +87,12 @@
 :root[data-camera-behind] body {
   background: transparent;
 }
+:root[data-camera-behind]:has([data-scan-screen]) body {
+  visibility: hidden;
+}
+:root[data-camera-behind] [data-scan-screen] {
+  visibility: visible;
+}
 
 /* A day's sticky heading band (DayHeader): the page's own colour, opaque,
    so rows scroll under it unseen. Borderless and window-wide: the shadow

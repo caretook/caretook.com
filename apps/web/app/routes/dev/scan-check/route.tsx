@@ -4,11 +4,11 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Button } from "~/components/ui";
 import { nativePlatform, saveFile } from "~/lib/native/platform";
 import { captureAbility } from "~/lib/native/textCapture";
+import { READ_EVERY_MS } from "~/lib/scan/liveReading";
 import { useCapture } from "~/lib/scan/useCapture";
 import {
   fieldCounts,
   LABEL_COUNT,
-  READ_EVERY_MS,
   liveScorer,
   scoreModels,
   scoreStills,
