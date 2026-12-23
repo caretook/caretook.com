@@ -15,7 +15,7 @@ import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { ContactNotice } from "./ContactNotice";
 import { EditMemberDetails } from "./MemberDetailsForm";
-import { roleName } from "./roleText";
+import { roleName } from "~/lib/care-groups/roleText";
 
 /**
  * One member's row, as text: who they are, their role and how they're related

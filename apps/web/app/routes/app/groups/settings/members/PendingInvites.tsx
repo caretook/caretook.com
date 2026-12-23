@@ -12,7 +12,7 @@ import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { FOR_USER_FIELD } from "./forUser";
 import { inviteStatusLine, mayResend, mayRevoke } from "./invites";
-import { roleName } from "./roleText";
+import { roleName } from "~/lib/care-groups/roleText";
 
 // The Members page's Pending list (owners and admins, online): email invites
 // still waiting (expired ones too, to send again) and those declined lately,

@@ -41,7 +41,7 @@ import {
 } from "./linkRules";
 import { RoleHelpButton, RoleHelpPanel } from "./RoleHelp";
 import { RoleOptions } from "./RoleOptions";
-import { roleAbout, roleName } from "./roleText";
+import { roleAbout, roleName } from "~/lib/care-groups/roleText";
 
 // The Members page's invite links (owners and admins, online): "Create a
 // link" (a role of caretaker, viewer or an easy role, how long it works, and an optional

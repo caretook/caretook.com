@@ -15,6 +15,7 @@ export default {
       other: { people: "{{count}} en Personas", places: "{{count}} en Lugares" },
       type: "Tipo",
       tag: "Etiqueta",
+      members: "Miembros",
       all: { people: "Personas", places: "Lugares" },
       current: "Profesionales de salud actuales",
       past: "Profesionales de salud anteriores",
@@ -30,6 +31,7 @@ export default {
       noMatch: {
         people: "Ninguna persona coincide con “{{text}}”.",
         places: "Ningún lugar coincide con “{{text}}”.",
+        member: "Ningún miembro coincide con “{{text}}”.",
         clinician: "Ningún profesional clínico coincide con “{{text}}”.",
         practice: "Ningún consultorio coincide con “{{text}}”.",
         pharmacy: "Ninguna farmacia coincide con “{{text}}”.",
@@ -45,6 +47,7 @@ export default {
       none: {
         people: "No hay personas.",
         places: "No hay lugares.",
+        member: "No hay miembros.",
         clinician: "No hay profesionales clínicos.",
         practice: "No hay consultorios.",
         pharmacy: "No hay farmacias.",
@@ -57,6 +60,9 @@ export default {
         person: "No hay nadie sin tipo.",
         place: "No hay lugares sin tipo.",
       },
+    },
+    member: {
+      savedAsLine: "Guardado como {{names}}",
     },
     sheets: {
       add: "Agregar un profesional de salud",

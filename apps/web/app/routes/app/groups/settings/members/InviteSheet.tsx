@@ -18,7 +18,7 @@ import { FOR_USER_FIELD } from "./forUser";
 import { emailInviteRoles } from "./invites";
 import { RoleHelpButton, RoleHelpPanel } from "./RoleHelp";
 import { RoleOptions } from "./RoleOptions";
-import { roleAbout } from "./roleText";
+import { roleAbout } from "~/lib/care-groups/roleText";
 
 // The Members page's Invite button (owners and admins) and its sheet: an
 // email, a role, the invitee's language (the inviter's own to start), and

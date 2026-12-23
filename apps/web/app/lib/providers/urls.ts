@@ -65,4 +65,6 @@ export const providerUrls = {
     `${groupHome(groupId)}/providers/${segment(providerId)}/edit${searchString(search)}`,
   /** A provider's page: details, contact actions and their shared live notes. */
   provider: (groupId: string, providerId: string) => `${groupHome(groupId)}/providers/${segment(providerId)}`,
+  /** A member's page: a contact's, with their role and all that is linked to them. */
+  memberPage: (groupId: string, userId: string) => `${groupHome(groupId)}/people/${segment(userId)}`,
 } as const;

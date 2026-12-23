@@ -1,19 +1,30 @@
 import type { ReactElement } from "react";
-import type { ProvidersView, ProviderType } from "@caretook/data/schema";
-import type { DirectoryList, DirectoryTab, HomePlace, TagsByRecord } from "~/lib/providers/providerDirectory";
+import type { ProvidersView } from "@caretook/data/schema";
+import type { GroupPerson } from "~/lib/providers/peopleList";
+import type {
+  DirectoryKind,
+  DirectoryList,
+  DirectoryTab,
+  HomePlace,
+  TagsByRecord,
+} from "~/lib/providers/providerDirectory";
 import type { LocalProvider } from "~/lib/providers/providers.sync";
 
-import { labelWords, providers } from "@caretook/data/i18n";
-import { providerTypes } from "@caretook/data/labels/providers";
+import { providers } from "@caretook/data/i18n";
 import { Link } from "react-router";
-import { HomeRow, ProviderListItem } from "~/components/providers";
+import { HomeRow, MemberRow, ProviderListItem } from "~/components/providers";
 import { EmptyState, LINK, List, TITLE_SUB } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { sectionAccent } from "~/lib/app-shell/sectionAccents";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
-import { compareNames, otherTab } from "~/lib/providers/providerDirectory";
+import { tagsOfPerson } from "~/lib/providers/peopleList";
+import { compareNames, isMember, otherTab } from "~/lib/providers/providerDirectory";
 import { placeNames } from "~/lib/providers/providerPlaces";
+import { kindName } from "./DirectoryFilters";
+
+/** A row of the list: a member, or a saved person or place. */
+type Row = GroupPerson<LocalProvider> | LocalProvider;
 
 function ProviderList({
   providers: listed,
@@ -23,7 +34,7 @@ function ProviderList({
   recordTags,
   view,
 }: {
-  providers: LocalProvider[];
+  providers: Row[];
   /** The care recipient's home, at its place among them by name. */
   home?: HomePlace | null;
   placesById: ReadonlyMap<string, string>;
@@ -31,22 +42,23 @@ function ProviderList({
   recordTags?: TagsByRecord;
   view: ProvidersView;
 }) {
-  const rows: ReactElement[] = listed.map((p) => (
-    <ProviderListItem
-      key={p.id}
-      provider={p}
-      places={placeNames(p, placesById)}
-      tags={recordTags?.get(p.id)}
-      condensed={view === "rows"}
-    />
-  ));
+  const look = view === "rows" ? "condensed" : "full";
+  const rows: ReactElement[] = listed.map((p) =>
+    isMember(p) ? (
+      <MemberRow key={p.id} person={p} look={look} tags={tagsOfPerson(p, recordTags)} />
+    ) : (
+      <ProviderListItem
+        key={p.id}
+        provider={p}
+        places={placeNames(p, placesById)}
+        tags={recordTags?.get(p.id)}
+        condensed={view === "rows"}
+      />
+    ),
+  );
   if (home) {
     const after = listed.findIndex((p) => compareNames(home, p) < 0);
-    rows.splice(
-      after < 0 ? rows.length : after,
-      0,
-      <HomeRow key="home" home={home} look={view === "rows" ? "condensed" : "full"} />,
-    );
+    rows.splice(after < 0 ? rows.length : after, 0, <HomeRow key="home" home={home} look={look} />);
   }
   return (
     <List label={label} data-view={view}>
@@ -76,14 +88,14 @@ export function DirectoryResults({
   tab: DirectoryTab;
   /** Everything on the tab, before filtering. */
   total: number;
-  list: DirectoryList<LocalProvider>;
+  list: DirectoryList<Row>;
   /** The same search on the other tab. */
   otherUrl: string;
   placesById: ReadonlyMap<string, string>;
   /** What's typed in the search box. */
   text: string;
   /** The kinds chosen: one names itself in the heading and empty line, none or several read as the tab. */
-  types: readonly ProviderType[];
+  types: readonly DirectoryKind[];
   /** Whether a tag filters the list. */
   tagged?: boolean;
   /** Each provider's tags, for the rows' chips. */
@@ -114,7 +126,7 @@ export function DirectoryResults({
 
       <section aria-labelledby="providers-heading" className="space-y-4">
         <h2 id="providers-heading" className="sr-only">
-          {type ? labelWords({ providerTypes }, type, words) : t(`directory.all.${tab}`)}
+          {type ? kindName(type, t, words) : t(`directory.all.${tab}`)}
         </h2>
 
         {nothing ? (

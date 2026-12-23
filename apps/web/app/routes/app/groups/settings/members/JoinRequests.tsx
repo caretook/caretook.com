@@ -12,7 +12,7 @@ import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { FOR_USER_FIELD } from "./forUser";
 import { requestedLine, requesterName } from "./linkRules";
-import { roleName } from "./roleText";
+import { roleName } from "~/lib/care-groups/roleText";
 
 // The Members page's Requests list (owners and admins, online): people who
 // asked to join through an invite link, with the name and address they gave
