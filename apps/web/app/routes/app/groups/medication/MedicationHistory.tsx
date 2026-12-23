@@ -2,7 +2,7 @@ import type { MedicationEntry } from "~/lib/medications/medications.sync";
 import type { EntryRow, MemberRow } from "~/lib/timeline/timeline.sync";
 
 import { KindIcon } from "~/components/entry";
-import { EmptyState, Section } from "~/components/ui";
+import { EmptyState, Section, TEXT_CAP } from "~/components/ui";
 import { labelWords, medicationPrint } from "@caretook/data/i18n";
 import { entryKind } from "@caretook/data/labels/timeline";
 import { keepUnits } from "~/lib/core/keepUnits";
@@ -77,11 +77,13 @@ export function MedicationHistory({
               >
                 <KindIcon kind={entry.kind} size="sm" />
                 <div className="min-w-0 flex-1">
-                  <p className="wrap-break-word">
+                  <p className={`wrap-break-word ${TEXT_CAP}`}>
                     <span className="sr-only">{labelWords({ entryKind }, entry.kind, words)}: </span>
                     <span data-entry-text>{keepUnits(text)}</span>
                   </p>
-                  {extra && <p className="text-muted text-sm wrap-break-word">{keepUnits(extra)}</p>}
+                  {extra && (
+                    <p className={`text-muted text-sm wrap-break-word ${TEXT_CAP}`}>{keepUnits(extra)}</p>
+                  )}
                   <p className="text-muted text-sm">
                     {nameOf(entry.createdBy)} ·{" "}
                     <time dateTime={entry.occurredAt}>

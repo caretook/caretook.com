@@ -38,7 +38,7 @@ const PAGES: [path: string, routes: DeviceRoute[], role?: GroupRole][] = [
 
 const LINE = "She walked to the end of the lane and back, and slept well after. ".repeat(6);
 const MEDICATION = fx.medication({ name: "Lisinopril", reason: LINE });
-const CONTACT = fx.provider({ name: "Dr. Sandra Lee" });
+const CONTACT = fx.provider({ name: "Maplewood Family Clinic", type: "practice", hours: LINE.slice(0, 200) });
 const EVENT = fx.event({ title: "Knee check", text: LINE });
 const TODO = todo({ title: "Call the clinic" });
 const PERIOD = fx.period({});
@@ -92,12 +92,16 @@ test("on a wide item page, a long fact and the notes' lines stop at a readable w
       route,
       url: `/app/groups/${TEST_GROUP.id}/${path}`,
       width: 1280,
-      fixtures: [MEDICATION, EVENT],
+      fixtures: [MEDICATION, CONTACT, EVENT],
     });
   const device = await open(`medications/${MEDICATION.id}`, MEDICATION_ROUTES);
   expect(await width('main [data-detail="reason"]')).toBeGreaterThan(1000);
   expect(await width('main [data-detail="reason"] dd > span')).toBeLessThan(850);
   await device.screen.unmount();
+  const contact = await open(`contacts/${CONTACT.id}`, PROVIDER_ROUTES);
+  expect(await width('main [data-detail="hours"]')).toBeGreaterThan(1000);
+  expect(await width('main [data-detail="hours"] dd > span')).toBeLessThan(850);
+  await contact.screen.unmount();
   await open(`entries/${EVENT.id}`, PLANNER_ROUTES);
   expect(await width("main .ProseMirror")).toBeGreaterThan(1000);
   expect(await width("main .ProseMirror > p")).toBeLessThan(850);

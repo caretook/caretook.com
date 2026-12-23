@@ -55,7 +55,9 @@ export function MedicationDetails({
         >
           <span>
             {stopped}
-            {medication.stopNote && <span className="block text-sm">{medication.stopNote}</span>}
+            {medication.stopNote && (
+              <span className={`block text-sm ${TEXT_CAP}`}>{medication.stopNote}</span>
+            )}
           </span>
         </div>
       )}
