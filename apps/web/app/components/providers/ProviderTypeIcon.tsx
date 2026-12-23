@@ -20,6 +20,9 @@ const TYPE_COLOR: Record<ProviderType, string | null> = {
   person: null,
 };
 
+/** A plain one's: in light a step off the page band (the quiet buttons' fill is the band's own color), in dark that fill. */
+const PLAIN_FILL = "text-base-content bg-[light-dark(var(--color-base-300),var(--color-quiet-dark))]";
+
 /** A type's fill classes, or null for a plain one. */
 export const providerTypeFill = (type: ProviderType) => tagColorClass(TYPE_COLOR[type]) ?? null;
 
@@ -28,7 +31,7 @@ export const providerTypeFill = (type: ProviderType) => tagColorClass(TYPE_COLOR
  * glyph in a circle of its type's color (`providerTypeFill`; Other and `person` plain),
  * faded when past, plain and faded when removed; with `primary` a small star
  * on its bottom right, named for screen readers (never on a past or removed one).
- * Plain is the quiet buttons' fill: in dark a step lighter than a card, never a hole in it.
+ * Plain (`PLAIN_FILL`) shows as a circle on a card and on the page band, in both themes.
  * The circle is decorative: the name or the written type beside it says
  * what it is. The star scales with the circle, so chips get it too.
  */
@@ -57,7 +60,7 @@ export function ProviderTypeIcon({
     <span
       aria-hidden="true"
       data-provider-type={type}
-      className={`grid shrink-0 place-items-center rounded-full ${fill ?? "text-base-content bg-(--color-quiet-btn)"} ${className} ${faded ? "opacity-60" : ""}`}
+      className={`grid shrink-0 place-items-center rounded-full ${fill ?? PLAIN_FILL} ${className} ${faded ? "opacity-60" : ""}`}
     >
       <Icon className="size-4" />
     </span>
