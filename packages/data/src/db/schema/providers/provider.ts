@@ -140,6 +140,10 @@ export const PRACTICE_HAS_PROVIDERS_MESSAGE =
 export const LINKED_TO_MEMBER_MESSAGE =
   "This contact is merged with a member of the group. Separate them first.";
 
+/** Why someone on the emergency list can't become a place: the same on the device and the server (providerService:onEmergencyList). */
+export const ON_EMERGENCY_LIST_MESSAGE =
+  "This person is an emergency contact. Remove them from the emergency contacts first.";
+
 /** The namespace for app-made contacts' ids (a fixed, random UUID; never change it). */
 export const MEMBER_CONTACT_NAMESPACE = "a77f6e06-4fc2-4fb4-9f25-a9fc85609775";
 

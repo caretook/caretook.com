@@ -260,6 +260,8 @@ export default {
         practiceHasProviders:
           "Hay personas vinculadas a este lugar. Primero pásalas a otro lugar o elimínalas.",
         linkedToMember: "Este contacto está combinado con un miembro del grupo. Primero sepáralos.",
+        onEmergencyList:
+          "Esta persona es un contacto de emergencia. Primero quítala de los contactos de emergencia.",
         notMembersContact: "Ya no es miembro de este grupo",
       },
       contactMemberService: {

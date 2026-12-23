@@ -1,5 +1,6 @@
 import type { TagTarget } from "@caretook/data/schema";
 import type { ActionResult, CreateResult, Refusal } from "../core/api";
+import type { PlannedOwner } from "../providers/providers.sync";
 import type { SyncDb } from "../sync/index";
 import type { Filled } from "../sync/deviceRow";
 import type { DeviceRow, medications, providers, timelineEntries, todos } from "../sync/schema";
@@ -219,15 +220,20 @@ export const recordTagRow = (
 /**
  * Put a tag on a record (`canTagRecord`: writers any, an Easy helper their
  * own entries). Both must be live, in one group. Idempotent: tagging a
- * record that has the tag changes nothing.
+ * record that has the tag changes nothing. `owner` is the record when it may
+ * not be here yet: written in the same transaction, first.
  */
 export const tagRecord = async (
   db: SyncDb,
   tagId: string,
   target: TagTarget,
   recordId: string,
+  owner: PlannedOwner | null = null,
 ): Promise<ActionResult> => {
-  const record = await liveRecord(db, target, recordId);
+  // One not written yet is this user's own.
+  const record = owner?.write
+    ? { groupId: owner.groupId, createdBy: db.userId }
+    : await liveRecord(db, target, recordId);
   if (!record) return recordMissing;
   const [tag] = await readRows<DeviceRow<typeof tags, "group_id">>(db, {
     sql: "SELECT group_id FROM tag WHERE id = ?",
@@ -241,7 +247,10 @@ export const tagRecord = async (
     sql: "SELECT id FROM record_tag WHERE id = ?",
     params: [row.id],
   });
-  if (!linked) await db.drizzle.insert(recordTags).values(row);
+  await db.drizzle.transaction(async (tx) => {
+    await owner?.write?.(tx);
+    if (!linked) await tx.insert(recordTags).values(row);
+  });
   return { ok: true };
 };
 

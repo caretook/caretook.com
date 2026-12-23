@@ -46,7 +46,11 @@ const open = async ({
   contact = dee(),
 }: { url?: string; role?: GroupRole; connected?: boolean; contact?: ReturnType<typeof dee> } = {}) => {
   const calls = apiCalls();
-  const state = { waiting: null as { id: string } | null, sync: (_: string | null) => Promise.resolve() };
+  const state = {
+    waiting: null as { id: string } | null,
+    failing: false,
+    sync: (_: string | null) => Promise.resolve(),
+  };
   const invited = (id: string) => (state.waiting = { id });
   const device = await renderWithDevice({
     route: ROUTES,
@@ -62,8 +66,14 @@ const open = async ({
     ],
     api: calls.record({
       "me.contactNotices": () => [],
-      "invite.forContact": () => ({ ...OPTIONS, waiting: state.waiting }),
-      "invite.createEmail": (input) => (invited("inv-e"), { email: (input as { email: string }).email }),
+      "invite.forContact": () => {
+        if (state.failing) throw new TypeError("Failed to fetch");
+        return { ...OPTIONS, waiting: state.waiting };
+      },
+      "invite.createEmail": (input) => (
+        invited("inv-e"),
+        { id: "inv-e", email: (input as { email: string }).email }
+      ),
       "invite.createLink": () => (invited("inv-l"), { invite: { id: "inv-l" }, token: "made-up-token" }),
       "careGroup.linkContact": async (input) => {
         await state.sync((input as { userId: string }).userId);
@@ -73,7 +83,7 @@ const open = async ({
     }),
   });
   state.sync = async (memberUserId) => void (await device.sync([dee({ memberUserId })]));
-  return { device, calls };
+  return { device, calls, state };
 };
 
 const inviteButton = () => page.getByRole("button", { name: "Invite", exact: true });
@@ -103,6 +113,19 @@ describe("inviting a saved person", () => {
     await expect
       .element(getByCss("[data-invited]"))
       .toHaveAttribute("href", `${appUrls.groupSettings(GROUP, "members")}#invite-inv-l`);
+    await expect.element(inviteButton()).not.toBeInTheDocument();
+  });
+
+  test("they read Invited though every ask after the link is made fails", async () => {
+    const { calls, state } = await open();
+    await userEvent.click(inviteButton());
+    state.failing = true;
+    const asked = calls.of("invite.forContact").length;
+    await userEvent.click(page.getByRole("button", { name: "Create link" }));
+    await expect.element(getByCss("[data-text-link]")).toBeVisible();
+    await expect.poll(() => calls.of("invite.forContact").length).toBeGreaterThan(asked);
+    await userEvent.keyboard("{Escape}");
+    await expect.element(getByCss("[data-invited]")).toBeVisible();
     await expect.element(inviteButton()).not.toBeInTheDocument();
   });
 

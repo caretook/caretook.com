@@ -24,7 +24,12 @@ import {
   readRows,
   toTimelineEntry,
 } from "./timeline.sync";
-import { ENTRY_DEFAULT_ROLES, ENTRY_MEMBER_UNDO_FILL_METADATA, isDefaultRole } from "@caretook/data/domain";
+import {
+  ENTRY_DEFAULT_ROLES,
+  ENTRY_MEMBER_UNDO_FILL_METADATA,
+  entryMemberRestoreMetadata,
+  isDefaultRole,
+} from "@caretook/data/domain";
 import { fitsEntry } from "./groupRoles.sync";
 import { foldName, TRIMMED_NAME } from "./timelineFilterQuery.sync";
 
@@ -270,6 +275,21 @@ export const entryMemberRow = (
   };
 };
 
+/** Insert a row with its upload's flag, or none, in a transaction the caller holds. */
+export const insertFlagged = (
+  tx: Pick<SyncDb["drizzle"], "run">,
+  r: ReturnType<typeof entryMemberRow>,
+  flag: string | null,
+) =>
+  // `_metadata` is PowerSync's, outside the Drizzle table (as a todo's flags).
+  tx.run(
+    sql`INSERT INTO timeline_entry_member
+          (id, group_id, entry_id, role, user_id, contact_id, name, claimed, created_at, updated_at, created_by, updated_by,
+           _metadata)
+        VALUES (${r.id}, ${r.groupId}, ${r.entryId}, ${r.role}, ${r.userId}, ${r.contactId}, ${r.name}, ${r.claimed},
+          ${r.createdAt}, ${r.updatedAt}, ${r.createdBy}, ${r.updatedBy}, ${flag})`,
+  );
+
 /** `linkMember`'s answer: the row's id, and whether it made the row. */
 export type LinkResult = { ok: true; id: string; created: boolean } | Refusal;
 
@@ -495,7 +515,8 @@ const asRestored = <Link extends { id: string; role: string } & Omit<Picked, "na
  * Put back someone just taken off (`unlinkMember`'s Undo; writers): every row
  * of theirs, under its own id and as claimed as it was, in one transaction
  * (a note's older role as With: `asRestored`). Rows already back are left
- * alone, and so is a Gave or Measured someone else was given meanwhile. A
+ * alone, and so is a Gave or Measured someone else was given meanwhile, here
+ * or, by the upload's flag (`entryMemberRestoreMetadata`), on the server. A
  * former member, a deleted saved person or a blank name can't come back (the server would refuse it).
  */
 export const restoreMember = async (
@@ -525,7 +546,9 @@ export const restoreMember = async (
       if (there.some((l) => l.id === link.id)) continue;
       const taken = there.some((l) => !links.some((own) => own.id === l.id));
       if (taken && isDefaultRole(link.role)) continue;
-      await tx.insert(timelineEntryMembers).values({ ...link, groupId, entryId, ...audit });
+      const first = links.find(({ role }) => role === link.role)?.id ?? link.id;
+      const flag = isDefaultRole(link.role) ? entryMemberRestoreMetadata(first) : null;
+      await insertFlagged(tx, { ...link, groupId, entryId, ...audit }, flag);
     }
   });
   return { ok: true };

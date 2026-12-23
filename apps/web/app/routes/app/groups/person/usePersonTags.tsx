@@ -1,4 +1,4 @@
-import type { LocalProvider } from "~/lib/providers/providers.sync";
+import type { LocalProvider, PlanOwner } from "~/lib/providers/providers.sync";
 import type { MenuEntry } from "~/components/ui";
 
 import { tags as tagText } from "@caretook/data/i18n";
@@ -7,7 +7,6 @@ import { Tags } from "lucide-react";
 import { useState } from "react";
 import { TagPickerSheet, useGroupRecordTags } from "~/components/tags";
 import { useGroup } from "~/lib/app-shell/group";
-import { refuse } from "~/lib/core/api";
 import { useText } from "~/lib/i18n/useText";
 import { tagsOfPerson } from "~/lib/providers/peopleList";
 import { getSync } from "~/lib/sync";
@@ -16,29 +15,29 @@ import { createTag, tagRecord, untagRecord } from "~/lib/tags/tags.sync";
 /**
  * A member's tags, which are their contacts': `tags` for the header, and
  * "Manage tags" with its sheet, as on every record (`useManageTags`). A tag
- * goes on the main contact (`mainId`, made first by `ensureOwner` when nobody
+ * goes on the main contact (`mainId`, written with it by `planOwner` when nobody
  * saved them) and comes off every one that carries it.
  */
 export function usePersonTags({
   name,
   contacts,
   mainId,
-  ensureOwner,
+  planOwner,
 }: {
   name: string;
   contacts: readonly LocalProvider[];
   mainId: string;
-  ensureOwner: () => Promise<boolean>;
+  planOwner: PlanOwner;
 }) {
   const group = useGroup();
   const t = useText(tagText);
   const [open, setOpen] = useState(false);
   const byRecord = useGroupRecordTags(group.id, "provider");
   const tags = tagsOfPerson({ contacts }, byRecord);
-  const put = async (tagId: string) =>
-    (await ensureOwner())
-      ? tagRecord(getSync(), tagId, "provider", mainId)
-      : refuse("That contact is gone. They may have been deleted.");
+  const put = async (tagId: string) => {
+    const owner = await planOwner();
+    return owner?.ok === false ? owner : tagRecord(getSync(), tagId, "provider", mainId, owner);
+  };
   const takeOff = async (tagId: string) => {
     for (const { id } of contacts) {
       const res = await untagRecord(getSync(), tagId, "provider", id);

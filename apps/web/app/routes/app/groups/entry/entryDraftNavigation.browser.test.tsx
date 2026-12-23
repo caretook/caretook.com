@@ -29,7 +29,6 @@ import { fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { getByCss } from "../../../../../test/locators";
 import { PROBE } from "../../../../../test/probe";
 import { closeSheet, openProviders, openSection } from "../providers/providerWorld";
-import { openSection } from "./entrySectionsWorld";
 import * as entryRoute from "./route";
 
 // A draft's first save gives its page the entry's own URL. An open sheet is

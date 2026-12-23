@@ -16,8 +16,8 @@ import { DEFAULT_INVITE_OPTIONS, linkRoles, parseLinkForm, requestRefusal } from
 // from the API: online, for owners and admins only. Revoking a link is the
 // email invites' `revokeInvite` (inviteApi.ts).
 
-/** A link just made: its token, and the role it gives. */
-export type MadeLink = { token: string; role: string };
+/** A link just made: its invite's id, its token, and the role it gives. */
+export type MadeLink = { id: string; token: string; role: string };
 
 export type LinkActionResult = { ok: true; created?: boolean; link?: MadeLink } | Refusal;
 
@@ -84,7 +84,11 @@ export const linkAction = async (
       );
       if (!parsed.ok) return parsed;
       const made = await rpc.invite.createLink({ groupId, ...parsed.data, ...contactIn(form) }, named);
-      return { ok: true, created: true, link: { token: made.token, role: parsed.data.role } };
+      return {
+        ok: true,
+        created: true,
+        link: { id: made.invite.id, token: made.token, role: parsed.data.role },
+      };
     }
     const id = formString(form, "requestId");
     if (intent === "approveRequest") await rpc.joinRequest.approve({ id }, named);

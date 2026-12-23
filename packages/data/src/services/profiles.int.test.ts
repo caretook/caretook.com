@@ -345,7 +345,12 @@ describe("the emergency list", () => {
     const s = await setup();
     const rosa = person("Rosa Example");
     ok(await list(s.owner, s.groupId, { people: [rosa] }));
-    ok(await providerService.update(s.owner.ctx, rosa.id, { type: "practice" }));
+    const becomePlace = () => providerService.update(s.owner.ctx, rosa.id, { type: "practice" });
+    // On the list they stay a person, in their place: an Undo couldn't put them back on it.
+    expect(codeOf(await becomePlace())).toBe("providerService:onEmergencyList");
+    expect(await rankOf(rosa.id)).toBe(1);
+    ok(await list(s.owner, s.groupId, { people: [] }));
+    ok(await becomePlace());
     expect(codeOf(await list(s.owner, s.groupId, { people: [rosa] }))).toBe(
       "emergencyContactService:invalid",
     );

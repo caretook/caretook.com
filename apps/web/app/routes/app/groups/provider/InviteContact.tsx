@@ -38,8 +38,9 @@ const RETRIES = 3;
 
 /**
  * Asked once the page is up, and again after `refresh`; null until it's
- * known. A failed ask leaves what is shown (the sheet with a link just made
- * stays open) and is made again a few times.
+ * known. `made` is the invite the refresh follows: it waits, whatever becomes
+ * of the ask. A failed ask leaves what is shown (the sheet with a link just
+ * made stays open) and is made again a few times.
  */
 const useInviting = (groupId: string, contactId: string, userId: string) => {
   const [inviting, setInviting] = useState<Inviting | null>(null);
@@ -60,7 +61,11 @@ const useInviting = (groupId: string, contactId: string, userId: string) => {
       clearTimeout(timer);
     };
   }, [groupId, contactId, userId, round]);
-  return { inviting, refresh: () => setRound((n) => n + 1) };
+  const refresh = (made: string | undefined) => {
+    if (made) setInviting((known) => known && { ...known, waiting: { id: made } });
+    setRound((n) => n + 1);
+  };
+  return { inviting, refresh };
 };
 
 /**
@@ -90,7 +95,7 @@ function Inviter({ provider }: { provider: LocalProvider }) {
   const [taken, setTaken] = useState(answer);
   if (answer && answer !== taken) {
     setTaken(answer);
-    refresh();
+    refresh("link" in answer ? answer.link?.id : "inviteId" in answer ? answer.inviteId : undefined);
     if ("sentTo" in answer) setOpen(false);
   }
   const sentTo = email.data?.ok ? email.data.sentTo : undefined;

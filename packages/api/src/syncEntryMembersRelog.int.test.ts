@@ -2,7 +2,7 @@ import type { EntryMemberRole } from "@caretook/data/schema";
 import type { Api } from "./testing";
 
 import { entryMemberService, getDb, medicationService, timelineEntryService } from "@caretook/data";
-import { peopleOf } from "@caretook/data/domain";
+import { entryMemberRestoreMetadata, peopleOf } from "@caretook/data/domain";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { createWorld, ok } from "../../data/test/fixtures";
@@ -212,5 +212,27 @@ describe("sync.upload: a deleted dose another member logs again", () => {
     await outcomes(w.viewer, [w.put(5)]);
     await outcomes(w.caretaker, [w.put(5)]);
     expect(await w.stored()).toEqual(deleted);
+  });
+});
+
+describe("sync.upload: an Undo putting back who Gave", () => {
+  it("writes nothing once someone else was given it, and brings back every row of its own otherwise", async () => {
+    const w = await setup();
+    const back = (name: string, ids: string[]) => {
+      const data = { group_id: w.group.id, entry_id: w.id, role: "gave", user_id: null, name };
+      return ids.map((id) => ({ ...putOp(TABLE, id, data), metadata: entryMemberRestoreMetadata(ids[0]!) }));
+    };
+    const names = async () => (await w.rows()).map((row) => row.name);
+    const taken = await w.link("gave", { name: "Mark Lark" });
+    await w.applies(w.admin, back("Judy Lark", [randomUUID()]));
+    expect(await names()).toEqual(["Mark Lark"]);
+    // It's still a write to refuse a viewer.
+    expect(await outcomes(w.viewer, back("Judy Lark", [randomUUID()]))).toEqual(["permissions:unauthorized"]);
+
+    ok(await entryMemberService.unlink(w.u.caretaker.ctx, taken));
+    // A name typed on two devices is two rows of one person.
+    const both = back("Judy Lark", [randomUUID(), randomUUID()]);
+    await w.applies(w.admin, [...both, ...both]);
+    expect(await names()).toEqual(["Judy Lark", "Judy Lark"]);
   });
 });
