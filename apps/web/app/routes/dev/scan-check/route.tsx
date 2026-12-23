@@ -29,11 +29,20 @@ type Scores = ReturnType<ReturnType<typeof liveScorer>["finish"]>;
 type Live = { startedMs: number | null; firstTextMs: number | null; scores: Scores };
 type Step = "ready" | "accurate" | "fast" | "files" | "done" | { failed: string };
 
+const shortLine = (
+  name: string,
+  scores: Parameters<typeof wordsFound>[0] & Parameters<typeof fieldCounts>[0],
+) => {
+  const { right, wrong, empty } = fieldCounts(scores);
+  return `${name}: ${wordsFound(scores)}% of words; fields ${right} right, ${wrong} wrong, ${empty} empty`;
+};
+
 export default function ScanCheck() {
   const [step, setStep] = useState<Step>("ready");
   const [noticeDue, setNoticeDue] = useState(readerNoticeDue);
   const [seen, setSeen] = useState(0);
   const [report, setReport] = useState<string | null>(null);
+  const [short, setShort] = useState<string[]>([]);
   const live = useRef<Partial<Record<"accurate" | "fast", Live>>>({});
   const scorer = useRef(liveScorer());
   const times = useRef({ start: 0, started: null as number | null, text: null as number | null });
@@ -95,6 +104,17 @@ export default function ScanCheck() {
       1,
     );
     setReport(text);
+    setShort([
+      ...(["accurate", "fast"] as const).flatMap((mode) => {
+        const scores = live.current[mode]?.scores;
+        return scores ? [shortLine(`live ${mode}`, scores)] : [];
+      }),
+      ...Object.entries(files).flatMap(([mode, reads]) =>
+        Object.entries(reads).map(([name, one]) =>
+          "failed" in one ? `${name} ${mode}: failed` : shortLine(`${name} ${mode}`, [one]),
+        ),
+      ),
+    ]);
     setStep("done");
     // Kept in the check app's own cache too, for a cable to fetch: numbers, no text.
     const { Directory, Encoding, Filesystem } = await import("@capacitor/filesystem");
@@ -140,7 +160,7 @@ export default function ScanCheck() {
   return (
     <main className="flex h-dvh flex-col">
       <div ref={windowRef} className="h-1/2 shrink-0" />
-      <div className="flex grow flex-col gap-4 bg-base-100 p-6 text-lg">
+      <div className="flex grow flex-col gap-4 overflow-y-auto bg-base-100 p-6 text-lg">
         <h1 className="text-xl font-semibold">Label check</h1>
         {failed ? (
           <p>It stopped: {failed}. Close the app, open it and try again.</p>
@@ -164,6 +184,12 @@ export default function ScanCheck() {
         ) : (
           <>
             <p role="status">Done. Thank you!</p>
+            {/* A release build's files can't be fetched by cable: a picture of this will do. */}
+            <ul className="text-sm">
+              {short.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
             <Button
               variant="primary"
               onClick={() =>
