@@ -115,7 +115,7 @@ describe("the header avatar's first paint", () => {
   afterEach(() => forgetMyAvatar());
 
   /** Opens the frame; each look its avatar had, in order: a color, "neutral", or "none" (the brand color). */
-  const looksOnOpen = async () => {
+  const looksOnOpen = async (api?: Parameters<typeof open>[1]) => {
     const looks: string[] = [];
     const seen = new MutationObserver(() => {
       const disc = document.querySelector<HTMLElement>('button[aria-haspopup] span[aria-hidden="true"]');
@@ -124,7 +124,7 @@ describe("the header avatar's first paint", () => {
       if (looks.at(-1) !== look) looks.push(look);
     });
     seen.observe(document.body, { childList: true, subtree: true, attributes: true });
-    await open(true);
+    await open(true, api);
     await expect.poll(() => document.querySelector("[data-avatar-color]")).not.toBeNull();
     seen.disconnect();
     return looks;
@@ -136,6 +136,19 @@ describe("the header avatar's first paint", () => {
     expect(first).toEqual(["neutral", color]);
     await cleanup();
     expect(await looksOnOpen()).toEqual([color]);
+  });
+
+  test("with an icon and no color chosen, neutral too until they're read", async () => {
+    const setAvatar = { "me.setAvatar": (avatar: unknown) => ({ avatar }) };
+    await open(true, setAvatar);
+    expect(await saveMyAvatar(TEST_USER.id, { color: null, icon: "bird" })).toBe("saved");
+    await cleanup();
+    // The choice is on this device, the group's color isn't: a first open in the group.
+    for (const key of Object.keys(localStorage))
+      if (key.startsWith("caretook:avatar-default:")) localStorage.removeItem(key);
+    const looks = await looksOnOpen(setAvatar);
+    expect(looks).not.toContain("none");
+    expect(document.querySelector("[data-avatar-icon=bird]")).not.toBeNull();
   });
 });
 

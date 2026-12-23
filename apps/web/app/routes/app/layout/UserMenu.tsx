@@ -70,8 +70,7 @@ export const UserMenu = memo(function UserMenu({
   // Until the group's members are read: the color you had there last, else a neutral disc, never
   // another color first.
   const lastColor = useMyDefaultColor(user.id, groupId, inGroup?.defaultColor);
-  const plain = !!groupId && !lastColor && !mine.color && !mine.icon && !user.image;
-  const look = inGroup ?? { ...mine, defaultColor: lastColor, neutral: plain };
+  const look = inGroup ?? { ...mine, defaultColor: lastColor, unread: !!groupId };
   const who = user.name || user.email;
   const admin = adminLink(user.role, import.meta.env.VITE_API_ORIGIN);
   // Only read when the menu renders on the client (the popover is closed during SSR).

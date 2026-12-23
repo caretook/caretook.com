@@ -25,6 +25,8 @@ export type AvatarLook = {
   defaultColor?: string | null;
   /** Someone no longer in the group: initials on a neutral disc. */
   neutral?: boolean;
+  /** Their default isn't known yet: with no color to show, a neutral disc, not the brand color. */
+  unread?: boolean;
 };
 
 type UserAvatarProps = {
@@ -58,9 +60,9 @@ export function UserAvatar({
   const [failed, setFailed] = useState(false);
   const chosen = avatarColorClass(look?.color);
   const glyph = avatarIconGlyph(look?.icon);
-  const neutral = !!look?.neutral;
-  const showImage = !!image && !failed && !chosen && !glyph && !neutral;
+  const showImage = !!image && !failed && !chosen && !glyph && !look?.neutral;
   const shownColor = chosen ? look?.color : avatarColorClass(look?.defaultColor) ? look?.defaultColor : null;
+  const neutral = !!look?.neutral || (!!look?.unread && !shownColor && !showImage);
   const colorClass = neutral
     ? "bg-base-300 text-base-content"
     : (avatarColorClass(shownColor) ?? "bg-primary text-primary-content");
