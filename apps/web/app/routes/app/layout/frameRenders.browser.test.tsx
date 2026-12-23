@@ -1,14 +1,15 @@
 import type { FunctionComponent } from "react";
 
 import { Link } from "react-router";
-import { afterAll, describe, expect, test } from "vitest";
+import { afterAll, afterEach, describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
-import { saveMyAvatar } from "~/lib/app-shell/myAvatar";
+import { cleanup } from "vitest-browser-react";
+import { forgetMyAvatar, saveMyAvatar } from "~/lib/app-shell/myAvatar";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useLiveQuery, useSyncState } from "~/lib/sync";
 import { apiCalls } from "../../../../test/api";
 import { renderWithDevice } from "../../../../test/device";
-import { TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../../test/fixtures";
+import { fx, TEST_GROUP, TEST_RECIPIENT, TEST_USER } from "../../../../test/fixtures";
 import { OfflineBanner } from "./OfflineBanner";
 import { SyncIndicator } from "./SyncIndicator";
 import { UserMenu } from "./UserMenu";
@@ -64,12 +65,17 @@ function Frame() {
   );
 }
 
+/** One membership for every open: its id picks your default color. */
+const ME = fx.member({ userId: TEST_USER.id });
+
 const open = async (connected: boolean, api?: Record<string, (input: unknown) => unknown>) => {
   const d = await renderWithDevice({
     element: <Frame />,
     url: appUrls.timeline(TEST_GROUP.id),
     connected,
     api,
+    role: null,
+    fixtures: [ME],
   });
   // A Jot-style local write: a note on the timeline, queued for upload.
   const write = async (n: number) => {
@@ -102,6 +108,47 @@ describe("the frame's sync dot, offline banner and account menu", () => {
     await write(2);
     await expect.poll(() => renders.sync).toBe(2);
     expect(renders).toMatchObject({ banner: 0, menu: 0 });
+  });
+});
+
+describe("the header avatar's first paint", () => {
+  afterEach(() => forgetMyAvatar());
+
+  /** Opens the frame; each look its avatar had, in order: a color, "neutral", or "none" (the brand color). */
+  const looksOnOpen = async (api?: Parameters<typeof open>[1]) => {
+    const looks: string[] = [];
+    const seen = new MutationObserver(() => {
+      const disc = document.querySelector<HTMLElement>('button[aria-haspopup] span[aria-hidden="true"]');
+      if (!disc) return;
+      const look = disc.dataset.avatarColor ?? ("avatarNeutral" in disc.dataset ? "neutral" : "none");
+      if (looks.at(-1) !== look) looks.push(look);
+    });
+    seen.observe(document.body, { childList: true, subtree: true, attributes: true });
+    await open(true, api);
+    await expect.poll(() => document.querySelector("[data-avatar-color]")).not.toBeNull();
+    seen.disconnect();
+    return looks;
+  };
+
+  test("neutral until the group's members are read, then your color there; the next open starts on that color", async () => {
+    const first = await looksOnOpen();
+    const color = first.at(-1);
+    expect(first).toEqual(["neutral", color]);
+    await cleanup();
+    expect(await looksOnOpen()).toEqual([color]);
+  });
+
+  test("with an icon and no color chosen, neutral too until they're read", async () => {
+    const setAvatar = { "me.setAvatar": (avatar: unknown) => ({ avatar }) };
+    await open(true, setAvatar);
+    expect(await saveMyAvatar(TEST_USER.id, { color: null, icon: "bird" })).toBe("saved");
+    await cleanup();
+    // The choice is on this device, the group's color isn't: a first open in the group.
+    for (const key of Object.keys(localStorage))
+      if (key.startsWith("caretook:avatar-default:")) localStorage.removeItem(key);
+    const looks = await looksOnOpen(setAvatar);
+    expect(looks).not.toContain("none");
+    expect(document.querySelector("[data-avatar-icon=bird]")).not.toBeNull();
   });
 });
 

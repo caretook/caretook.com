@@ -17,6 +17,8 @@ import { EntrySection } from "./EntrySection";
 const SECTIONS = '[data-region="sections"]';
 /** A note's one role, which its section is named for. */
 const NOTE_BARE: readonly EntryRole[] = ["with"];
+/** A need with no role, which Needs someone's heading says. */
+const NEEDS_BARE: readonly EntryRole[] = ["going"];
 const NO_SERIES_ROLES: SeriesRoleRow[] = [];
 
 /**
@@ -122,6 +124,7 @@ export function EntryPeopleSections(sheet: EntryPeopleProps) {
             members={members}
             roleNames={roleNames}
             part="needs"
+            bare={NEEDS_BARE}
             scope={SECTIONS}
             whole={read}
             series={series}

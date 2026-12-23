@@ -119,7 +119,7 @@ export function PeopleSummary({
   compact?: boolean;
   /** Which part of the entry page's people this is (`data-entry-people`). */
   part?: string;
-  /** Roles whose chips show without the role's name before them. */
+  /** Roles the section's heading says already: chips without the role's name before them, a need with no role as "Anyone". */
   bare?: readonly EntryRole[];
   /** Focus after a claim may go past it, in this ancestor (a selector): the entry page's other section. */
   scope?: string;
@@ -230,7 +230,13 @@ export function PeopleSummary({
         message: !taking
           ? isMine(holder)
             ? sayRole(t, "claim.every.stopped", roleWord(role))
-            : sayRole(t, "fill.every.stopped", roleWord(role), { name: nameOfHolder(holder, nameOfMember) })
+            : sayRole(
+                t,
+                // A saved person's visits put on one at a time go too (`releaseEveryVisit`).
+                "userId" in holder ? "fill.every.stopped" : "fill.every.stoppedAll",
+                roleWord(role),
+                { name: nameOfHolder(holder, nameOfMember) },
+              )
           : !held.count
             ? t("claim.every.taken", { count })
             : name && !more.length
@@ -364,7 +370,9 @@ export function PeopleSummary({
             className={`flex flex-wrap items-center gap-1.5 ${picking === role ? "w-full" : ""}`}
             data-open-need={role}
           >
-            <Badge tone="info">{sayRole(t, "need.open", roleWord(role))}</Badge>
+            <Badge tone="info">
+              {bare.includes(role) ? t("noRole.anyone") : sayRole(t, "need.open", roleWord(role))}
+            </Badge>
             <ClaimControl
               label={roleWord(role)}
               open

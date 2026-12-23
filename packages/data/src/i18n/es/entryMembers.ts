@@ -124,11 +124,13 @@ export default {
         stop: "Quitar de todas las visitas",
         stopLabel: "Quitar a {{name}} de todas las visitas: {{role}}",
         stopped: "{{name}} ya no se encarga de todas las visitas: {{role}}",
+        stoppedAll: "{{name}} ya no está en ninguna de las próximas visitas: {{role}}",
       },
     },
     noRole: {
       someone: "otra persona",
       open: "Se necesita a alguien",
+      anyone: "Cualquiera",
       everyMarked: "Se necesita a alguien en todas las visitas",
       everyUnmarked: "Ya no se necesita a alguien en todas las visitas",
       everyUnmarkedHolder:
@@ -167,6 +169,7 @@ export default {
       },
       stopLabel: "Quitar a {{name}} de todas las visitas",
       stopped: "{{name}} ya no está en todas las visitas",
+      stoppedAll: "{{name}} ya no está en ninguna de las próximas visitas",
       find: "Busca una persona",
       filled: "{{name}} se encarga",
       fills: "Se necesita a alguien y {{name}} se encarga.",

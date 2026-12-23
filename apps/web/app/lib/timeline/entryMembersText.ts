@@ -35,6 +35,7 @@ const NO_ROLE = {
   "claim.released": "noRole.released",
   "fill.every.stopLabel": "noRole.stopLabel",
   "fill.every.stopped": "noRole.stopped",
+  "fill.every.stoppedAll": "noRole.stoppedAll",
   "fill.held": "noRole.held",
   "need.everyMarked": "noRole.everyMarked",
   "need.everyUnmarked": "noRole.everyUnmarked",

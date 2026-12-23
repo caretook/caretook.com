@@ -27,6 +27,10 @@ const pendingKey = (userId: string) => `${PENDING_PREFIX}${userId}`;
 const SENT_PREFIX = "caretook:avatar-sent:";
 const sentKey = (userId: string) => `${SENT_PREFIX}${userId}`;
 
+/** Your color in a group when you've chosen none, as last worked out from its members. */
+const DEFAULT_PREFIX = "caretook:avatar-default:";
+const defaultKey = (userId: string, groupId: string) => `${DEFAULT_PREFIX}${userId}:${groupId}`;
+
 /** What couldn't be stored (private mode, a full disk): kept for this page load. */
 const unstored = new Map<string, string>();
 
@@ -197,6 +201,28 @@ export const useMyAvatar = (userId: string): AvatarChoice => {
   );
 };
 
+const readDefault = (userId: string, groupId: string) => {
+  const stored = readStored(defaultKey(userId, groupId));
+  return typeof stored === "string" ? stored : null;
+};
+
+/**
+ * Your default color in the group as this device last knew it, for the frame's first
+ * paint, before the group's members are read; `current`, once they are, is kept for next time.
+ */
+export const useMyDefaultColor = (userId: string, groupId: string | undefined, current?: string) => {
+  useEffect(() => {
+    if (!groupId || !current || readDefault(userId, groupId) === current) return;
+    writeStored(defaultKey(userId, groupId), current);
+    publish();
+  }, [userId, groupId, current]);
+  return useSyncExternalStore(
+    subscribe,
+    () => (groupId ? readDefault(userId, groupId) : null),
+    () => null,
+  );
+};
+
 /** Your choice that the synced row doesn't show yet: pending, else last accepted. */
 export const myAvatarOverlay = (userId: string): AvatarChoice | null => {
   const raw = readPending(userId) ?? readChoiceAt(sentKey(userId));
@@ -263,7 +289,9 @@ export const forgetMyAvatar = () => {
   unstored.clear();
   try {
     for (const key of Object.keys(localStorage))
-      if ([CACHE_PREFIX, PENDING_PREFIX, SENT_PREFIX].some((prefix) => key.startsWith(prefix)))
+      if (
+        [CACHE_PREFIX, PENDING_PREFIX, SENT_PREFIX, DEFAULT_PREFIX].some((prefix) => key.startsWith(prefix))
+      )
         localStorage.removeItem(key);
   } catch {
     // Nothing stored.

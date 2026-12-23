@@ -116,6 +116,30 @@ describe("on the list", () => {
     await expect.poll(() => device.location()).toBe(medicationUrl(DONEPEZIL.id));
   });
 
+  test("an as-needed row keeps its height from its first paint until its Log can be used", async () => {
+    // Long enough to wrap once Log takes its room.
+    const long = fx.medication({
+      name: "Polyethylene glycol powder pack",
+      strength: null,
+      schedule: { type: "asNeeded", maxPerDay: 1 },
+    });
+    const heights = new Set<number>();
+    const seen = new MutationObserver(() => {
+      const row = listRow(long.id);
+      if (row) heights.add(row.getBoundingClientRect().height);
+    });
+    seen.observe(document.body, { childList: true, subtree: true, attributes: true });
+    try {
+      const device = await open(LIST, "caretaker", [long]);
+      const log = await found(() => listRow(long.id)?.querySelector("[data-log-as-needed]"));
+      await expect.poll(() => log.checkVisibility({ visibilityProperty: true })).toBe(true);
+      await device.settle();
+    } finally {
+      seen.disconnect();
+    }
+    expect([...heights]).toHaveLength(1);
+  });
+
   test("Log on a scheduled medication opens the Dose sheet on it", async () => {
     const device = await open(LIST);
     await userEvent.click(await found(() => listRow(DONEPEZIL.id)?.querySelector("[data-log-dose]")));

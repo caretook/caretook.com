@@ -118,7 +118,7 @@ describe("the list", () => {
   test("a member in a role and in none (once, by the role), a typed name and a former member each have a row, a provider none", async () => {
     const device = await open(GOING, DRIVING, MAY, FORMER, fx.link(VISIT.id, LEE.id));
     await shows([ROSA_ROW, MAY_ROW, [person.former, roles.phoneSupport]]);
-    expect(page.getByRole("dialog", { name: sections.assigned }).query()).not.toBeNull();
+    expect(page.getByRole("dialog", { name: words.text.people.title }).query()).not.toBeNull();
     expect(document.querySelectorAll("[data-sheet-remove]")).toHaveLength(3);
     expect(await device.queued()).toEqual([]);
   });

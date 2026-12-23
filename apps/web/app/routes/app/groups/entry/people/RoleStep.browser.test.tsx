@@ -222,7 +222,7 @@ describe("the step for someone already on it", () => {
     await back();
     await focusedOn(ROLE("Rosa Delgado"));
     expect(STEP()).toBeNull();
-    await titled(sections.assigned, "");
+    await titled(words.text.people.title, "");
     expect(await device.queued()).toEqual([]);
     await userEvent.keyboard("{Enter}");
     await found(STEP);

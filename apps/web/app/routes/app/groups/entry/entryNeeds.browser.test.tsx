@@ -48,7 +48,7 @@ const { roles, need, noRole, sheet } = words.text;
 const fill = (text: string, values: Record<string, string>) =>
   text.replace(/\{\{(\w+)\}\}/g, (_, key: string) => values[key] ?? "");
 const neededText = (role: EntryMemberRole) =>
-  role === "going" ? noRole.open : need.open.replace("{{role}}", roles[role]);
+  role === "going" ? noRole.anyone : need.open.replace("{{role}}", roles[role]);
 
 const REGION = () => document.querySelector<HTMLElement>("[data-entry-people]");
 /** What matches `selector` in the people, every part of them (the page's Caretakers and Roles). */

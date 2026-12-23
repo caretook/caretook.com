@@ -131,6 +131,8 @@ export const entryMembers = defineNamespace("entryMembers", {
       stop: "Stop for every visit",
       stopLabel: "Stop {{name}} for every visit: {{role}}",
       stopped: "{{name}} no longer has every visit: {{role}}",
+      // A saved person's: it also takes them off visits they were put on one at a time.
+      stoppedAll: "{{name}} is off every upcoming visit: {{role}}",
     },
   },
   // What is said of a role above and below, for being on an event with no role.
@@ -138,6 +140,8 @@ export const entryMembers = defineNamespace("entryMembers", {
     // In a list after named roles: "Driver and someone needed".
     someone: "someone",
     open: "Someone needed",
+    // The same under the heading "Needs someone".
+    anyone: "Anyone",
     everyMarked: "Someone needed on every visit",
     everyUnmarked: "No longer needs someone on every visit",
     everyUnmarkedHolder: "No longer needs someone on every visit. {{name}} no longer takes every visit",
@@ -164,6 +168,7 @@ export const entryMembers = defineNamespace("entryMembers", {
     },
     stopLabel: "Stop {{name}} for every visit",
     stopped: "{{name}} is no longer on every visit",
+    stoppedAll: "{{name}} is off every upcoming visit",
     find: "Find a person",
     filled: "{{name}} is on it",
     fills: "Someone is needed: {{name}} fills it.",
