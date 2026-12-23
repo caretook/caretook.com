@@ -23,7 +23,7 @@ import { Menu, SEPARATOR, UserAvatar } from "~/components/ui";
 import { adminLink } from "~/lib/admin/adminLink";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { openHelp } from "~/lib/app-shell/helpLink";
-import { useMyAvatar } from "~/lib/app-shell/myAvatar";
+import { useMyAvatar, useMyDefaultColor } from "~/lib/app-shell/myAvatar";
 import { readTheme, setTheme } from "~/lib/app-shell/theme";
 import { useGroupLooks } from "~/lib/care-groups/useGroupLooks";
 import { useText } from "~/lib/i18n/useText";
@@ -66,7 +66,12 @@ export const UserMenu = memo(function UserMenu({
   const problem = useReportProblem(user.id);
   // Asked in a group too: it sends a choice still waiting.
   const mine = useMyAvatar(user.id);
-  const look = useGroupLooks(groupId, user.id).get(user.id) ?? mine;
+  const inGroup = useGroupLooks(groupId, user.id).get(user.id);
+  // Until the group's members are read: the color you had there last, else a neutral disc, never
+  // another color first.
+  const lastColor = useMyDefaultColor(user.id, groupId, inGroup?.defaultColor);
+  const plain = !!groupId && !lastColor && !mine.color && !mine.icon && !user.image;
+  const look = inGroup ?? { ...mine, defaultColor: lastColor, neutral: plain };
   const who = user.name || user.email;
   const admin = adminLink(user.role, import.meta.env.VITE_API_ORIGIN);
   // Only read when the menu renders on the client (the popover is closed during SSR).
