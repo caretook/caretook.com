@@ -2,24 +2,23 @@ import type { ReactElement } from "react";
 import type { ProvidersView } from "@caretook/data/schema";
 import type { GroupPerson } from "~/lib/providers/peopleList";
 import type {
+  ContactSide,
   DirectoryKind,
   DirectoryList,
-  DirectoryTab,
   HomePlace,
   TagsByRecord,
 } from "~/lib/providers/providerDirectory";
 import type { LocalProvider } from "~/lib/providers/providers.sync";
 
 import { providers } from "@caretook/data/i18n";
-import { Link } from "react-router";
 import { HomeRow, MemberRow, ProviderListItem } from "~/components/providers";
-import { EmptyState, LINK, List, TITLE_SUB } from "~/components/ui";
+import { EmptyState, List, TITLE_SUB } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { sectionAccent } from "~/lib/app-shell/sectionAccents";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { tagsOfPerson } from "~/lib/providers/peopleList";
-import { compareNames, isMember, otherTab } from "~/lib/providers/providerDirectory";
+import { compareNames, isMember } from "~/lib/providers/providerDirectory";
 import { placeNames } from "~/lib/providers/providerPlaces";
 import { kindName } from "./DirectoryFilters";
 
@@ -68,16 +67,14 @@ function ProviderList({
 }
 
 /**
- * A tab's results: current ones (the home among the places), then past ones
- * under their own label, or why nothing shows. While something is searched, a
- * quiet link says how many the other tab has, only when it has some. A status
- * line announces both after each search or filter.
+ * The results: current ones (the home among them), then past ones
+ * under their own label, or why nothing shows. A status line announces how
+ * many after each search or filter.
  */
 export function DirectoryResults({
-  tab,
+  side,
   total,
   list,
-  otherUrl,
   placesById,
   text,
   types,
@@ -85,16 +82,15 @@ export function DirectoryResults({
   recordTags,
   view = "rows",
 }: {
-  tab: DirectoryTab;
-  /** Everything on the tab, before filtering. */
+  /** People or places alone; null is both. */
+  side: ContactSide | null;
+  /** Everyone and everything, before filtering. */
   total: number;
   list: DirectoryList<Row>;
-  /** The same search on the other tab. */
-  otherUrl: string;
   placesById: ReadonlyMap<string, string>;
   /** What's typed in the search box. */
   text: string;
-  /** The kinds chosen: one names itself in the heading and empty line, none or several read as the tab. */
+  /** The kinds chosen: one names itself in the heading and empty line, none or several read as the side, or as contacts. */
   types: readonly DirectoryKind[];
   /** Whether a tag filters the list. */
   tagged?: boolean;
@@ -107,38 +103,29 @@ export function DirectoryResults({
   const words = useWords();
   const query = text.trim();
   const type = types.length === 1 ? types[0] : null;
-  const filtered = !!query || types.length > 0 || tagged;
+  const filtered = !!query || types.length > 0 || tagged || !!side;
+  const noun = side ?? "contacts";
   const { easyRole } = useGroup();
   const nothing = total === 0 && !filtered;
-  const other = query && list.other > 0 ? t(`directory.other.${otherTab(tab)}`, { count: list.other }) : null;
-  const otherLink = other && (
-    <Link to={otherUrl} className={`${LINK} link-hover text-sm`} data-other-tab="">
-      {other}
-    </Link>
-  );
   return (
     <>
       <p role="status" className="sr-only">
-        {nothing
-          ? ""
-          : [t(`directory.count.${tab}`, { count: list.count }), other].filter(Boolean).join(", ")}
+        {nothing ? "" : t(`directory.count.${noun}`, { count: list.count })}
       </p>
 
       <section aria-labelledby="providers-heading" className="space-y-4">
         <h2 id="providers-heading" className="sr-only">
-          {type ? kindName(type, t, words) : t(`directory.all.${tab}`)}
+          {type ? kindName(type, t, words) : t(`directory.all.${noun}`)}
         </h2>
 
         {nothing ? (
-          <EmptyState {...sectionAccent("providers", { easy: easyRole })}>
-            {t(`directory.empty.${tab}`)}
-          </EmptyState>
+          <EmptyState {...sectionAccent("providers", { easy: easyRole })}>{t("directory.empty")}</EmptyState>
         ) : (
           list.count === 0 && (
             <EmptyState data-empty="">
               {query
-                ? t(`directory.noMatch.${type ?? tab}`, { text: query })
-                : t(`directory.none.${type ?? tab}`)}
+                ? t(`directory.noMatch.${type ?? noun}`, { text: query })
+                : t(`directory.none.${type ?? noun}`)}
             </EmptyState>
           )
         )}
@@ -168,8 +155,6 @@ export function DirectoryResults({
             />
           </section>
         )}
-
-        {otherLink && <p>{otherLink}</p>}
       </section>
     </>
   );

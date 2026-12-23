@@ -17,10 +17,10 @@ describe("appUrls: providers", () => {
     expect(appUrls.provider("g", "a/b")).toBe("/app/groups/g/contacts/a%2Fb");
   });
 
-  it("sets a new provider's type over the list's type filter and on its own tab, keeping the rest, and drops an unknown type", () => {
-    expect(appUrls.newProvider("g", { type: "practice", search: "?q=west&type=clinician&past=1" })).toBe(
-      "/app/groups/g/contacts/new?q=west&type=practice&past=1&tab=places",
-    );
+  it("sets a new provider's type over the list's type filter and side, keeping the rest, and drops an unknown type", () => {
+    expect(
+      appUrls.newProvider("g", { type: "practice", search: "?q=west&type=clinician&tab=people&past=1" }),
+    ).toBe("/app/groups/g/contacts/new?q=west&type=practice&past=1");
     expect(appUrls.newProvider("g", { search: "?q=west&type=clinician" })).toBe(
       "/app/groups/g/contacts/new?q=west&type=clinician",
     );

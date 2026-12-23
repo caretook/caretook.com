@@ -1,42 +1,52 @@
 import type { ProviderStatus, ProviderType } from "@caretook/data/schema";
 import type { ListChoiceSpec } from "../../components/ui/filterModel";
-import type { DirectoryTab } from "./urls";
+import type { ContactSide } from "./urls";
 
 import { isPlaceType, PROVIDER_TYPES, TAG_PARAM } from "@caretook/data/schema";
 import { tagIdsOf, tagIdsOn } from "../tags/tagFilter";
 import { placeNameMap, placeNames } from "./providerPlaces";
-import { PROVIDER_TAB_PARAM, setTab } from "./urls";
+import { kindSet } from "./providerText";
+import { CONTACT_SIDE_PARAM } from "./urls";
 
-// The provider directory's list: its tab (`?tab=places`, else People) and its
-// filters in the URL (`?q=`, then `?type=`, one of the tab's own kinds, and `?tag=`, each repeated for any of several, where the filter sheet's
-// sections live: `typeSpec`, `tagSpec`), the display order, and search
-// matching. Pure: no React or database here; the list, and later the With
-// picker, use it, and web:unit tests it.
+// The contacts list: one list, A to Z, and its filters in the URL (`?q=`, then
+// the filter sheet's sections: `?tab=`, people or places; `?type=`, a kind, and
+// `?tag=`, each repeated for any of several: `sideSpec`, `typeSpec`, `tagSpec`), the
+// display order, and search matching. Pure: no React or database here; the
+// list and the pickers use it, and web:unit tests it.
 //
 // Like `timelineFilters`: unknown values read as "no filter", and parameters
 // this module doesn't own are kept.
 
-export type { DirectoryTab };
-export const DIRECTORY_TABS: readonly DirectoryTab[] = ["people", "places"];
+export type { ContactSide };
+export const CONTACT_SIDES: readonly ContactSide[] = ["people", "places"];
 
-export const otherTab = (tab: DirectoryTab): DirectoryTab => (tab === "people" ? "places" : "people");
-
-/** The tab a provider of this type is on. */
-const tabOf = (type: ProviderType): DirectoryTab => (isPlaceType(type) ? "places" : "people");
+/** The side a contact of this type is on. */
+const sideOf = (type: ProviderType): ContactSide => (isPlaceType(type) ? "places" : "people");
 
 /** The filter's kind for the group's members: not a provider's type, so theirs alone. */
 export const MEMBER_KIND = "member";
-export type DirectoryKind = ProviderType | typeof MEMBER_KIND;
+/** The filter's one kind for the people and places whose kind isn't set. */
+export const UNSET_KIND = "unset";
+export type DirectoryKind =
+  Exclude<ProviderType, "person" | "place"> | typeof MEMBER_KIND | typeof UNSET_KIND;
 
-/** A tab's kinds, in the filter sheet's order: the group's members head the people. */
-export const tabKinds = (tab: DirectoryTab): DirectoryKind[] => [
-  ...(tab === "people" ? [MEMBER_KIND as DirectoryKind] : []),
-  ...PROVIDER_TYPES.filter((type) => tabOf(type) === tab),
+/** A contact's kind as the filter has it. */
+const kindOf = (type: ProviderType): DirectoryKind => (kindSet(type) ? type : UNSET_KIND);
+
+/** Every kind a saved contact can have, in the filter's order: people's, then places', then not set. */
+export const CONTACT_KINDS: readonly Exclude<DirectoryKind, typeof MEMBER_KIND>[] = [
+  ...CONTACT_SIDES.flatMap((side) =>
+    PROVIDER_TYPES.filter((type) => kindSet(type)).filter((type) => sideOf(type) === side),
+  ),
+  UNSET_KIND,
 ];
 
+/** The filter sheet's kinds: the group's members, then the contacts'. */
+export const DIRECTORY_KINDS: readonly DirectoryKind[] = [MEMBER_KIND, ...CONTACT_KINDS];
+
 export type DirectoryFilters = {
-  /** The tab shown; null lists both (the import sheet). */
-  tab: DirectoryTab | null;
+  /** People or places alone; null is both. */
+  side: ContactSide | null;
   /** What's typed in the search box (trimmed), or "". */
   q: string;
   /** The kinds chosen (any of them); none is every kind. */
@@ -51,31 +61,41 @@ export const TYPE_PARAM = "type";
 export const isProviderType = (value: string | null): value is ProviderType =>
   (PROVIDER_TYPES as readonly string[]).includes(value ?? "");
 
-/** The filters in a search string (`location.search`, with or without the `?`); unknown values, and the other tab's kinds, drop. */
-export const parseDirectoryFilters = (search: string): DirectoryFilters & { tab: DirectoryTab } => {
+/** The filters in a search string (`location.search`, with or without the `?`); unknown values drop. */
+export const parseDirectoryFilters = (search: string): DirectoryFilters => {
   const params = new URLSearchParams(search);
-  const tab: DirectoryTab = params.get(PROVIDER_TAB_PARAM) === "places" ? "places" : "people";
+  const side = params.get(CONTACT_SIDE_PARAM);
+  const kinds = params.getAll(TYPE_PARAM).map((value) => (isProviderType(value) ? kindOf(value) : value));
   return {
-    tab,
+    side: CONTACT_SIDES.find((known) => known === side) ?? null,
     q: (params.get(QUERY_PARAM) ?? "").trim(),
-    types: [...new Set(params.getAll(TYPE_PARAM))].filter((kind): kind is DirectoryKind =>
-      (tabKinds(tab) as string[]).includes(kind),
+    types: [...new Set(kinds)].filter((kind): kind is DirectoryKind =>
+      (DIRECTORY_KINDS as readonly string[]).includes(kind),
     ),
     tags: tagIdsOf(params),
   };
 };
 
 /** The filter sheet's sections' ids. */
+export const SIDE_SECTION = "side";
 export const TYPE_SECTION = "type";
 export const TAG_SECTION = "tag";
 
-/** The filter sheet's Kind section in the URL: any of the tab's kinds, repeated `?type=`. */
-export const typeSpec = (tab: DirectoryTab): ListChoiceSpec => ({
+/** The filter sheet's Show section in the URL: people or places, `?tab=`. */
+export const sideSpec: ListChoiceSpec = {
+  section: SIDE_SECTION,
+  param: CONTACT_SIDE_PARAM,
+  pick: "one",
+  values: CONTACT_SIDES,
+};
+
+/** Its Kind section: any of the kinds, repeated `?type=`. */
+export const typeSpec: ListChoiceSpec = {
   section: TYPE_SECTION,
   param: TYPE_PARAM,
   pick: "any",
-  values: tabKinds(tab),
-});
+  values: DIRECTORY_KINDS,
+};
 
 /** Its Tag section: any of the group's tags (`tagIds`), repeated `?tag=`. */
 export const tagSpec = (tagIds: readonly string[]): ListChoiceSpec => ({
@@ -95,15 +115,6 @@ export const setQuery = (search: string, q: string) => {
   if (next) out.set(QUERY_PARAM, next);
   for (const [key, value] of params) out.append(key, value);
   const text = out.toString();
-  return text ? `?${text}` : "";
-};
-
-/** The other tab's search, or a tab's own: the text (as typed now) and the tags stay; the kinds, which are one tab's, go. */
-export const tabSearch = (search: string, tab: DirectoryTab, q: string) => {
-  const params = new URLSearchParams(setQuery(search, q));
-  params.delete(TYPE_PARAM);
-  setTab(params, tab);
-  const text = params.toString();
   return text ? `?${text}` : "";
 };
 
@@ -143,16 +154,12 @@ export const isMember = <T extends Listed>(item: T): item is Extract<T, { kind: 
 /** The saved contacts a row stands for: its own, or a member's linked ones. */
 const contactsOf = (item: Listed): readonly ListedProvider[] => (isMember(item) ? item.contacts : [item]);
 
-const tabOfItem = (item: Listed) => (isMember(item) ? "people" : tabOf(item.type));
-
-/** Everyone and everything on a tab. */
-export const onTab = <T extends Listed>(items: readonly T[], tab: DirectoryTab) =>
-  items.filter((item) => tabOfItem(item) === tab);
+const sideOfItem = (item: Listed) => (isMember(item) ? "people" : sideOf(item.type));
 
 /** A row's kinds: a linked doctor is a member and a clinician. */
 const kindsOf = (item: Listed): DirectoryKind[] => [
   ...(isMember(item) ? [MEMBER_KIND as DirectoryKind] : []),
-  ...contactsOf(item).map((p) => p.type),
+  ...contactsOf(item).map((p) => kindOf(p.type)),
 ];
 
 /** A member is current, whatever a contact of theirs says. */
@@ -189,21 +196,36 @@ export const queryTokens = (q: string) => fold(q).split(/\s+/).filter(Boolean);
 export const matchesQuery = (provider: ListedProvider, tokens: string[], places?: string | null) =>
   hasTokens([provider.name, provider.specialty, places], tokens);
 
+const haystackOf = (texts: readonly (string | null | undefined)[]) => fold(texts.filter(Boolean).join(" "));
+
 const hasTokens = (texts: readonly (string | null | undefined)[], tokens: readonly string[]) => {
-  if (tokens.length === 0) return true;
-  const haystack = fold(texts.filter(Boolean).join(" "));
+  const haystack = haystackOf(texts);
   return tokens.every((token) => haystack.includes(token));
 };
 
-/** Whether a row matches the search: a member by their name, role and relationship, and all their contacts say. */
-const itemMatches = (item: Listed, tokens: string[], names: ReadonlyMap<string, string>) =>
-  hasTokens(
-    [
-      ...(isMember(item) ? [item.name, ...item.words] : []),
-      ...contactsOf(item).flatMap((p) => [p.name, p.specialty, placeNames(p, names)]),
-    ],
-    tokens,
-  );
+/** What a kind is called where it's read ("Pharmacy Pharmacies"), for the search. */
+export type KindWords = (kind: DirectoryKind) => string;
+
+/**
+ * Whether a row matches the search: a member by their name, role and
+ * relationship, and all their contacts say; anyone by a word of their kind
+ * too, from its start ("pharm", but "ian" isn't every clinician).
+ */
+const itemMatches = (
+  item: Listed,
+  tokens: string[],
+  names: ReadonlyMap<string, string>,
+  kindWords: KindWords,
+) => {
+  if (tokens.length === 0) return true;
+  const haystack = haystackOf([
+    ...(isMember(item) ? [item.name, ...item.words] : []),
+    ...contactsOf(item).flatMap((p) => [p.name, p.specialty, placeNames(p, names)]),
+  ]);
+  const kinds = kindsOf(item).filter((kind) => kind !== UNSET_KIND);
+  const starts = kinds.flatMap((kind) => queryTokens(kindWords(kind)));
+  return tokens.every((token) => haystack.includes(token) || starts.some((word) => word.startsWith(token)));
+};
 
 /** The care recipient's home as the lists show it: "Edie's home", whose address it is, and the address. */
 export type HomePlace = { name: string; owner: string; address: string };
@@ -218,16 +240,14 @@ export const homeMatches = (home: HomePlace, q: string) => {
 };
 
 export type DirectoryList<P extends Listed> = {
-  /** The members and current providers that match, A to Z. */
+  /** The members and current contacts that match, A to Z. */
   current: P[];
-  /** Past providers that match, listed under the current ones. */
+  /** Past contacts that match, listed under the current ones. */
   past: P[];
-  /** The home, when it's on this tab and matches: among the current ones, by name. */
+  /** The home, when it matches: among the current ones, by name. */
   home: HomePlace | null;
-  /** How many the tab lists: current, past and the home. */
+  /** How many are listed: current, past and the home. */
   count: number;
-  /** How many match the same search and tags on the other tab. */
-  other: number;
 };
 
 /** Each record's tags by its id (`useGroupRecordTags`). */
@@ -242,7 +262,7 @@ export const hasAnyTag = (tags: TagsByRecord | undefined, recordId: string, tagI
   tagIds.length === 0 || tagIds.some((id) => hasTag(tags, recordId, id));
 
 /**
- * The list for these filters: the tab's people or places that match any of
+ * The list for these filters: the people and places, or one side of them, that match any of
  * the kinds, any of the tags (by `tags`; pass only the ones `activeTag` knows)
  * and the search, A to Z, split into current and past. A member has every
  * kind and tag of the contacts linked to them. The home is one of
@@ -250,49 +270,55 @@ export const hasAnyTag = (tags: TagsByRecord | undefined, recordId: string, tagI
  */
 export const directoryList = <P extends Listed>(
   items: readonly P[],
-  filters: DirectoryFilters,
-  tags?: TagsByRecord,
-  home?: HomePlace | null,
+  { side, q, types, tags: tagIds }: DirectoryFilters,
+  {
+    tags,
+    home,
+    kindWords = () => "",
+  }: { tags?: TagsByRecord; home?: HomePlace | null; kindWords?: KindWords } = {},
 ): DirectoryList<P> => {
   const names = placeNameMap(items.flatMap(contactsOf));
-  const tokens = queryTokens(filters.q);
-  const tagged = (item: Listed) =>
-    filters.tags.length === 0 || contactsOf(item).some((p) => hasAnyTag(tags, p.id, filters.tags));
-  const found = items.filter((item) => tagged(item) && itemMatches(item, tokens, names));
-  const foundHome = home && filters.tags.length === 0 && homeMatches(home, filters.q) ? home : null;
-  const { tab, types } = filters;
-  const matching = (tab === null ? found : onTab(found, tab))
-    .filter((item) => types.length === 0 || kindsOf(item).some((kind) => types.includes(kind)))
+  const tokens = queryTokens(q);
+  const matching = items
+    .filter(
+      (item) =>
+        (side === null || sideOfItem(item) === side) &&
+        (types.length === 0 || kindsOf(item).some((kind) => types.includes(kind))) &&
+        (tagIds.length === 0 || contactsOf(item).some((p) => hasAnyTag(tags, p.id, tagIds))) &&
+        itemMatches(item, tokens, names, kindWords),
+    )
     .sort(compareNames);
-  const shownHome = tab === "places" && types.length === 0 ? foundHome : null;
+  const homeShows = side !== "people" && types.length === 0 && tagIds.length === 0;
+  const shownHome = home && homeShows && homeMatches(home, q) ? home : null;
   return {
     current: matching.filter((item) => !isPast(item)),
     past: matching.filter(isPast),
     home: shownHome,
     count: matching.length + (shownHome ? 1 : 0),
-    other: tab === null ? 0 : onTab(found, otherTab(tab)).length + (tab === "people" && foundHome ? 1 : 0),
   };
 };
 
 /**
  * The filter sheet's choices that would show something: each section's from
  * the list with that section's own choices cleared (the search and the other
- * section still count; current and past both do).
+ * sections still count; current and past both do).
  */
 export const directoryChoices = (
   items: readonly Listed[],
   filters: DirectoryFilters,
-  tags?: TagsByRecord,
-): { [TYPE_SECTION]: Set<string>; [TAG_SECTION]: Set<string> } => {
-  const all = (f: DirectoryFilters) => {
-    const { current, past } = directoryList(items, f, tags);
-    return [...current, ...past];
+  options: Parameters<typeof directoryList>[2] = {},
+) => {
+  const shown = (cleared: Partial<DirectoryFilters>) => {
+    const { current, past, home } = directoryList(items, { ...filters, ...cleared }, options);
+    return { rows: [...current, ...past], home };
   };
+  const bySide = shown({ side: null });
   return {
-    [TYPE_SECTION]: new Set(all({ ...filters, types: [] }).flatMap(kindsOf)),
+    [SIDE_SECTION]: new Set<string>([...bySide.rows.map(sideOfItem), ...(bySide.home ? ["places"] : [])]),
+    [TYPE_SECTION]: new Set<string>(shown({ types: [] }).rows.flatMap(kindsOf)),
     [TAG_SECTION]: tagIdsOn(
-      all({ ...filters, tags: [] }).flatMap((item) => contactsOf(item).map((p) => p.id)),
-      tags ?? new Map(),
+      shown({ tags: [] }).rows.flatMap((item) => contactsOf(item).map((p) => p.id)),
+      options.tags ?? new Map(),
     ),
   };
 };

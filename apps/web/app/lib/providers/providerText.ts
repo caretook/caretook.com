@@ -18,7 +18,8 @@ export const providerDescription = (
 };
 
 /** Whether someone has said what kind of person or place it is: not a name saved alone. */
-export const kindSet = (type: string) => type !== "person" && type !== "place";
+export const kindSet = <T extends string>(type: T): type is Exclude<T, "person" | "place"> =>
+  type !== "person" && type !== "place";
 
 const RELATED_TYPES = ["relative", "friend", "neighbor", "person"];
 

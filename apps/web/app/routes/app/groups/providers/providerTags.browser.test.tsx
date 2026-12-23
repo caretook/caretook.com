@@ -198,7 +198,7 @@ describe("the directory's Tag filter", () => {
   test("a group with no tags shows no Tag section", async () => {
     await open(PROVIDERS_URL, "owner", directory());
     await openFilterSheet();
-    expect(sheetSections().map(([title]) => title)).toEqual(["Kind"]);
+    expect(sheetSections().map(([title]) => title)).toEqual(["Show", "Kind"]);
     // Each kind leads with its own mark, as its rows do.
     const types = [...document.querySelectorAll<HTMLElement>("[data-filter-option]")];
     expect(types.length).toBeGreaterThan(0);

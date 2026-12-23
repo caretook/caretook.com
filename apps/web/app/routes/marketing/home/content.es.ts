@@ -85,7 +85,7 @@ export const homeContentEs = {
         ],
         image: {
           name: "providers",
-          alt: "Los contactos de Grandma Edie: sus médicos, su auxiliar de salud en casa y otras personas que ayudan, casi todas con un botón para llamar.",
+          alt: "Los contactos de Grandma Edie: su farmacia, sus médicos, su casa y las personas que ayudan, de la A a la Z, casi todos con un botón para llamar.",
         },
       },
     ],

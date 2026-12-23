@@ -100,9 +100,10 @@ export const MERCY = fx.provider({
   website: "mercygeneral.example",
 });
 
-/** The current people (you among them) and places as the directory's tabs list them. */
+/** The current people (you among them) and places, each A to Z, and the one list of both. */
 export const PEOPLE_NAMES = [TEST_USER.name, "Dr. Elena Alvarez", "Dr. Samuel Patel", "Maria Reyes"];
 export const PLACE_NAMES = ["Cornerstone Pharmacy", "Mercy General Hospital", "Westside Family Medicine"];
+export const CONTACT_NAMES = [...PEOPLE_NAMES, ...PLACE_NAMES].sort((a, b) => a.localeCompare(b));
 /** The current ones as the pickers list them: primary first, then by name. */
 export const CURRENT_NAMES = [
   "Cornerstone Pharmacy",

@@ -1,16 +1,17 @@
-import type { ListedProvider } from "./providerDirectory";
+import type { DirectoryFilters, ListedProvider } from "./providerDirectory";
 
 import { describe, expect, it } from "vitest";
 import { readListChoices, writeListChoices } from "../../components/ui/filterModel";
 import {
   compareProviders,
+  directoryChoices,
   directoryList,
   homeMatches,
   matchesQuery,
   parseDirectoryFilters,
   queryTokens,
   setQuery,
-  tabSearch,
+  sideSpec,
   tagSpec,
   typeSpec,
 } from "./providerDirectory";
@@ -19,52 +20,37 @@ const TAG = "1f0e9d8c-7b6a-4954-8a3b-2c1d0e9f8a7b";
 const OTHER_TAG = "2a1b0c9d-8e7f-4a6b-9c5d-4e3f2a1b0c9d";
 
 describe("parseDirectoryFilters", () => {
-  it("reads the tab, q, the kinds and the tags", () => {
+  it("reads the side, q, the kinds and the tags", () => {
     expect(parseDirectoryFilters("?q=%20cardio%20&type=clinician")).toEqual({
-      tab: "people",
+      side: null,
       q: "cardio",
       types: ["clinician"],
       tags: [],
     });
-    expect(parseDirectoryFilters("")).toEqual({ tab: "people", q: "", types: [], tags: [] });
-    expect(parseDirectoryFilters("?tab=places&type=lab")).toMatchObject({ tab: "places", types: ["lab"] });
-    expect(parseDirectoryFilters("?tab=bogus").tab).toBe("people");
+    expect(parseDirectoryFilters("?tab=places&type=lab")).toMatchObject({ side: "places", types: ["lab"] });
+    expect(parseDirectoryFilters("?tab=people").side).toBe("people");
+    expect(parseDirectoryFilters("?tab=bogus").side).toBeNull();
   });
-  it("reads a repeated kind or tag as any of them, each once; tag ids lowercased", () => {
-    expect(parseDirectoryFilters("?type=clinician&type=aide&type=clinician").types).toEqual([
+  it("reads a repeated kind or tag as any of them, each once; tag ids lowercased; unknown values dropped", () => {
+    expect(parseDirectoryFilters("?type=clinician&type=dentist&type=aide&type=clinician").types).toEqual([
       "clinician",
       "aide",
     ]);
-    expect(parseDirectoryFilters(`?tag=${TAG}&tag=${OTHER_TAG.toUpperCase()}&tag=${TAG}`).tags).toEqual([
-      TAG,
-      OTHER_TAG,
-    ]);
+    expect(
+      parseDirectoryFilters(`?tag=${TAG}&tag=urgent&tag=${OTHER_TAG.toUpperCase()}&tag=${TAG}`).tags,
+    ).toEqual([TAG, OTHER_TAG]);
   });
-  it("drops unknown values and the other tab's kinds", () => {
-    expect(parseDirectoryFilters("type=dentist&type=pharmacy&type=aide&tag=urgent&tag=")).toEqual({
-      tab: "people",
-      q: "",
-      types: ["aide"],
-      tags: [],
-    });
-    expect(parseDirectoryFilters("tab=places&type=pharmacy&type=aide").types).toEqual(["pharmacy"]);
-  });
-});
-
-describe("tabSearch", () => {
-  it("keeps what's typed and the tags, and drops the kinds", () => {
-    expect(tabSearch(`?q=we&type=clinician&tag=${TAG}`, "places", "west")).toBe(
-      `?q=west&tag=${TAG}&tab=places`,
-    );
-    expect(tabSearch("?tab=places&type=lab", "people", "")).toBe("");
+  it("reads a person's and a place's kind not set as the one choice", () => {
+    expect(parseDirectoryFilters("?type=person&type=place").types).toEqual(["unset"]);
+    expect(parseDirectoryFilters("?type=unset").types).toEqual(["unset"]);
   });
 });
 
 describe("the URL's choices", () => {
-  const specs = [typeSpec("people"), tagSpec([TAG, OTHER_TAG])];
+  const specs = [sideSpec, typeSpec, tagSpec([TAG, OTHER_TAG])];
   it("a one-value link reads as that one choice", () => {
-    expect(readListChoices(`?type=aide&tag=${TAG}`, specs)).toEqual({
-      chosen: { type: ["aide"], tag: [TAG] },
+    expect(readListChoices(`?tab=places&type=aide&tag=${TAG}`, specs)).toEqual({
+      chosen: { side: ["places"], type: ["aide"], tag: [TAG] },
     });
   });
   it("writes several types and tags as repeated parameters, keeping the search and the rest", () => {
@@ -74,7 +60,7 @@ describe("the URL's choices", () => {
     expect(writeListChoices(`?q=dr&type=clinician&tag=${TAG}`, specs, { chosen: {} })).toBe("?q=dr");
   });
   it("drops a tag the group doesn't have", () => {
-    expect(readListChoices(`?tag=${TAG}`, [typeSpec("people"), tagSpec([OTHER_TAG])])).toEqual({
+    expect(readListChoices(`?tag=${TAG}`, [typeSpec, tagSpec([OTHER_TAG])])).toEqual({
       chosen: {},
     });
   });
@@ -152,24 +138,13 @@ describe("directoryList", () => {
   const whitford = provider({ name: "Dr. Alan Whitford", specialty: "Orthopedics", status: "past" });
   const all = [whitford, patel, westside, pharmacy, alvarez, depot];
   const HOME = { name: "Edie's home", owner: "Edie", address: "1428 Elm Street\nSpringfield, OR 97477" };
-  const people = { tab: "people", q: "", types: [], tags: [] } as const;
-  const places = { ...people, tab: "places" } as const;
+  const everything = { side: null, q: "", types: [], tags: [] } as const;
+  const people = { ...everything, side: "people" } as const;
+  const places = { ...everything, side: "places" } as const;
   const names = (list: ListedProvider[]) => list.map((p) => p.name);
 
-  it("lists each tab A to Z, primary or not, with past ones apart", () => {
-    const list = directoryList(all, people);
-    expect(names(list.current)).toEqual(["Dr. Elena Alvarez", "Dr. Samuel Patel"]);
-    expect(list.past).toEqual([whitford]);
-    expect(list.count).toBe(3);
-    expect(names(directoryList(all, places).current)).toEqual([
-      "Cornerstone Pharmacy",
-      "Senior center",
-      "Westside Family Medicine",
-    ]);
-  });
-
-  it("lists both sides with no tab", () => {
-    const list = directoryList(all, { ...people, tab: null });
+  it("is one list A to Z, primary or not, with past ones apart", () => {
+    const list = directoryList(all, everything);
     expect(names(list.current)).toEqual([
       "Cornerstone Pharmacy",
       "Dr. Elena Alvarez",
@@ -177,41 +152,65 @@ describe("directoryList", () => {
       "Senior center",
       "Westside Family Medicine",
     ]);
-    expect(list.other).toBe(0);
+    expect(list.past).toEqual([whitford]);
+    expect(list.count).toBe(6);
   });
 
-  it("finds people by their place's name and by specialty, and counts the other tab's matches", () => {
-    expect(directoryList(all, { ...people, q: "westside" })).toMatchObject({ current: [alvarez], other: 1 });
-    expect(directoryList(all, { ...places, q: "westside" })).toMatchObject({ current: [westside], other: 1 });
-    expect(directoryList(all, { ...people, q: "cardio" })).toMatchObject({ current: [patel], other: 0 });
-    expect(directoryList(all, { ...places, q: "ortho" })).toMatchObject({ current: [], count: 0, other: 1 });
+  it("shows people or places alone", () => {
+    expect(directoryList(all, people)).toMatchObject({ current: [alvarez, patel], past: [whitford] });
+    expect(directoryList(all, places)).toMatchObject({ current: [pharmacy, depot, westside], past: [] });
   });
 
-  it("filters by any of the kinds, with the search; the other tab's count ignores them", () => {
-    expect(directoryList(all, { ...places, types: ["pharmacy", "practice"] }).current).toEqual([
+  it("finds people by their place's name and by specialty, the place with them", () => {
+    expect(directoryList(all, { ...everything, q: "westside" }).current).toEqual([alvarez, westside]);
+    expect(directoryList(all, { ...everything, q: "cardio" }).current).toEqual([patel]);
+    expect(directoryList(all, { ...places, q: "ortho" })).toMatchObject({ current: [], count: 0 });
+  });
+
+  it("finds them by a word of their kind, from its start", () => {
+    const words = {
+      clinician: "Clinician Clinicians",
+      practice: "Practice Practices",
+      unset: "Kind not set",
+    };
+    const kindWords = (kind: string) => words[kind as keyof typeof words] ?? "";
+    const search = (q: string) => directoryList(all, { ...everything, q }, { kindWords });
+    expect(search("practices").current).toEqual([westside]);
+    expect(search("clinic patel").current).toEqual([patel]);
+    expect(search("nician").count).toBe(0);
+    // Kind not set is no kind to search for.
+    expect(search("not set").count).toBe(0);
+  });
+
+  it("filters by any of the kinds, with the search; one kind not set is both sides'", () => {
+    const sam = provider({ name: "Sam", type: "person" });
+    expect(directoryList(all, { ...everything, types: ["pharmacy", "practice"] }).current).toEqual([
       pharmacy,
       westside,
     ]);
-    expect(directoryList(all, { ...places, types: ["place"] }).current).toEqual([depot]);
-    expect(directoryList(all, { ...people, q: "westside", types: ["aide"] })).toMatchObject({
-      current: [],
-      other: 1,
-    });
+    expect(directoryList([...all, sam], { ...everything, types: ["unset"] }).current).toEqual([sam, depot]);
+    expect(directoryList(all, { ...everything, q: "westside", types: ["aide"] }).current).toEqual([]);
   });
 
-  it("has the home among the places, counted, and hidden by a kind or a tag", () => {
-    const none = new Map();
-    expect(directoryList(all, places, none, HOME)).toMatchObject({ home: HOME, count: 4 });
-    expect(directoryList(all, { ...places, q: "edie home" }, none, HOME)).toMatchObject({
-      home: HOME,
-      current: [],
-      count: 1,
-    });
-    expect(directoryList(all, { ...people, q: "edie" }, none, HOME)).toMatchObject({ home: null, other: 1 });
-    expect(directoryList(all, { ...places, q: "westside" }, none, HOME).home).toBeNull();
-    expect(directoryList(all, { ...places, types: ["practice"] }, none, HOME).home).toBeNull();
-    expect(directoryList(all, { ...places, tags: [TAG] }, none, HOME).home).toBeNull();
-    expect(directoryList(all, { ...people, q: "edie", tags: [TAG] }, none, HOME).other).toBe(0);
+  it("has the home among them, counted, and hidden by people alone, a kind or a tag", () => {
+    const home = (filters: Partial<DirectoryFilters>) =>
+      directoryList(all, { ...everything, ...filters }, { home: HOME });
+    expect(home({})).toMatchObject({ home: HOME, count: 7 });
+    expect(home({ side: "places" })).toMatchObject({ home: HOME, count: 4 });
+    expect(home({ q: "edie home" })).toMatchObject({ home: HOME, current: [], count: 1 });
+    expect(home({ q: "westside" }).home).toBeNull();
+    expect(home({ side: "people" }).home).toBeNull();
+    expect(home({ types: ["practice"] }).home).toBeNull();
+    expect(home({ tags: [TAG] }).home).toBeNull();
+  });
+
+  it("offers a side only when it has something under the other filters, the home among places", () => {
+    const sides = (filters: Partial<DirectoryFilters>, home: typeof HOME | null = null) =>
+      [...directoryChoices(all, { ...everything, ...filters }, { home }).side].sort();
+    expect(sides({ side: "people" })).toEqual(["people", "places"]);
+    expect(sides({ types: ["clinician"] })).toEqual(["people"]);
+    expect(sides({ q: "edie" })).toEqual([]);
+    expect(sides({ q: "edie" }, HOME)).toEqual(["places"]);
   });
 
   it("finds the home by its name or address, however its apostrophe is typed", () => {
@@ -222,7 +221,7 @@ describe("directoryList", () => {
 });
 
 describe("the tag filter", () => {
-  it("narrows each tab to those carrying any of the tags, with the kinds and search", () => {
+  it("narrows the list to those carrying any of the tags, with the kinds and search", () => {
     const patel = provider({ name: "Dr. Samuel Patel", specialty: "Cardiology" });
     const lee = provider({ name: "Dr. Mina Lee", specialty: "Cardiology", status: "past" });
     const corner = provider({ name: "Cornerstone Pharmacy", type: "pharmacy" });
@@ -235,25 +234,25 @@ describe("the tag filter", () => {
       [lee.id, [move, heart]],
       [corner.id, [move]],
     ]);
-    const people = { tab: "people", q: "", types: [], tags: [] } as const;
-    expect(directoryList(all, { ...people, tags: [TAG] }, tags)).toMatchObject({
+    const everyone = { side: null, q: "", types: [], tags: [] } as const;
+    expect(directoryList(all, { ...everyone, tags: [TAG] }, { tags })).toMatchObject({
       current: [patel],
       past: [lee],
-      other: 0,
     });
-    expect(directoryList(all, { ...people, tags: [TAG, OTHER_TAG] }, tags)).toMatchObject({
-      current: [patel],
+    expect(directoryList(all, { ...everyone, tags: [TAG, OTHER_TAG] }, { tags })).toMatchObject({
+      current: [corner, patel],
       past: [lee],
-      other: 1,
     });
     // A kind and a tag: only those with both.
-    expect(directoryList(all, { ...people, types: ["clinician"], tags: [OTHER_TAG] }, tags)).toMatchObject({
+    expect(
+      directoryList(all, { ...everyone, types: ["clinician"], tags: [OTHER_TAG] }, { tags }),
+    ).toMatchObject({
       current: [],
       past: [lee],
     });
-    expect(directoryList(all, { ...people, q: "mina", tags: [TAG] }, tags).past).toEqual([lee]);
-    expect(directoryList(all, { ...people, tags: [TAG] }, new Map()).count).toBe(0);
+    expect(directoryList(all, { ...everyone, q: "mina", tags: [TAG] }, { tags }).past).toEqual([lee]);
+    expect(directoryList(all, { ...everyone, tags: [TAG] }, { tags: new Map() }).count).toBe(0);
     // No tag: everyone, tags or not.
-    expect(directoryList(all, people, tags).current).toHaveLength(2);
+    expect(directoryList(all, everyone, { tags }).current).toHaveLength(3);
   });
 });
