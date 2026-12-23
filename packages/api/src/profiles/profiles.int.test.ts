@@ -10,16 +10,19 @@ const setup = async () => {
   const owner = await createUser("owner");
   const caretaker = await createUser("caretaker");
   const viewer = await createUser("viewer");
+  const easyHelper = await createUser("easy-helper");
   const outsider = await createUser("outsider");
   const { group } = await createGroup(owner, [
     { user: caretaker.user, role: "caretaker" },
     { user: viewer.user, role: "viewer" },
+    { user: easyHelper.user, role: "easy_helper" },
   ]);
   return {
     groupId: group.id,
     owner: { ...owner, api: clientFor(owner.ctx.authUser) },
     caretaker: { ...caretaker, api: clientFor(caretaker.ctx.authUser) },
     viewer: { ...viewer, api: clientFor(viewer.ctx.authUser) },
+    easyHelper: { ...easyHelper, api: clientFor(easyHelper.ctx.authUser) },
     outsider: { ...outsider, api: clientFor(outsider.ctx.authUser) },
   };
 };
@@ -150,18 +153,20 @@ describe("careGroup.saveRecipientHome", () => {
     expect(await stored(groupId)).toEqual(cleared);
   });
 
-  it("refuses a viewer, and a bad zone, changing nothing", async () => {
+  it("refuses a viewer, an easy role and a bad zone, changing nothing", async () => {
     const s = await setup();
     const { groupId } = s;
     await s.owner.api.careGroup.saveRecipientHome({ groupId, street: "100 Example St", zip: "97477" });
     const before = await stored(groupId);
     const home = { groupId, city: "Springfield", state: "CO", street: "200 Example St", zip: "80000" };
 
-    const refused = await rejection(
-      s.viewer.api.careGroup.saveRecipientHome({ ...home, timeZone: "America/Denver" }),
-    );
-    expect(refused.code).toBe("FORBIDDEN");
-    expect(refused.data?.code).toBe("permissions:unauthorized");
+    for (const reader of [s.viewer, s.easyHelper]) {
+      const refused = await rejection(
+        reader.api.careGroup.saveRecipientHome({ ...home, timeZone: "America/Denver" }),
+      );
+      expect(refused.code).toBe("FORBIDDEN");
+      expect(refused.data?.code).toBe("permissions:unauthorized");
+    }
     expect(await stored(groupId)).toEqual(before);
 
     const invalid = await rejection(

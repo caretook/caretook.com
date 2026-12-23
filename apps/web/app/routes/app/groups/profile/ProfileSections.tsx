@@ -60,7 +60,7 @@ export function LocationSection({ addressRows }: { addressRows: HomeAddressRow[]
   const { id: groupId, role, recipient } = useGroup();
   const { street, zip, text } = useHomeAddress(groupId, addressRows);
   const address =
-    canReadRecipient(role, "details") && (street || zip)
+    canReadRecipient(role, "homeAddress") && (street || zip)
       ? memberContactLines(recipient?.displayName ?? "", { phones: null, email: null, address: text }, words)
       : [];
   const place = [

@@ -17,11 +17,17 @@ export const SHARED_FIELDS = ["phones", "email", "address"] as const;
  * - `identity`: name, preferred name, birthday (and time zone)
  * - `basics`: code status, blood type, language, pronouns, the note for helpers,
  *   the daily routine (meals, mobility, sleep), likes and dislikes
- * - `details`: phones, email, insurance (`care_recipient_details`),
- *   the home's street and ZIP (`care_recipient_home_address`)
+ * - `homeAddress`: the home's street and ZIP (`care_recipient_home_address`)
+ * - `details`: phones, email, insurance (`care_recipient_details`)
  * - `outsideContacts`: people without an account on the emergency list
  */
-export const RECIPIENT_FIELD_GROUPS = ["identity", "basics", "details", "outsideContacts"] as const;
+export const RECIPIENT_FIELD_GROUPS = [
+  "identity",
+  "basics",
+  "homeAddress",
+  "details",
+  "outsideContacts",
+] as const;
 export type RecipientFieldGroup = (typeof RECIPIENT_FIELD_GROUPS)[number];
 
 export const RECIPIENT_FIELDS = {
@@ -38,7 +44,8 @@ export const RECIPIENT_FIELDS = {
     "likes",
     "dislikes",
   ],
-  details: ["phones", "email", "street", "zip", "insurance"],
+  homeAddress: ["street", "zip"],
+  details: ["phones", "email", "insurance"],
   outsideContacts: ["outsideContacts"],
 } as const satisfies Record<RecipientFieldGroup, readonly string[]>;
 
@@ -49,6 +56,7 @@ const MANAGERS: readonly GroupRoleName[] = GROUP_MANAGER_ROLES;
 const READ: Record<RecipientFieldGroup, readonly GroupRoleName[]> = {
   identity: EVERYONE,
   basics: EVERYONE,
+  homeAddress: EVERYONE,
   details: WRITERS,
   outsideContacts: WRITERS,
 };
@@ -56,6 +64,7 @@ const READ: Record<RecipientFieldGroup, readonly GroupRoleName[]> = {
 const EDIT: Record<RecipientFieldGroup, readonly GroupRoleName[]> = {
   identity: WRITERS,
   basics: WRITERS,
+  homeAddress: WRITERS,
   details: WRITERS,
   outsideContacts: MANAGERS,
 };

@@ -9,9 +9,10 @@ import { careRecipientHomeSchema } from "./careRecipientHome";
 import { audits, id, timestamps } from "../core/columns";
 import { HOME_LIMITS } from "../../../domain/profiles/recipientHome";
 
-// The street address and ZIP of a recipient's home, one row per home. Owners,
-// admins and caretakers only: viewers read the home's City, State, so the
-// street is kept off that row.
+// The street address and ZIP of a recipient's home, one row per home. Every
+// member reads it; owners, admins and caretakers write it. It is kept off the
+// home's row (City, State) because a connected assistant reads that one and
+// never gets the street.
 
 export const careRecipientHomeAddressSchema = pgTable(
   "care_recipient_home_address",

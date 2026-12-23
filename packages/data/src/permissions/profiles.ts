@@ -48,11 +48,12 @@ export const PROFILES_PERMISSIONS = {
     delete: SYSTEM_ONLY_ENTRY,
   },
 
-  // The home's street address and ZIP: writers only, as the details are.
+  // The home's street address and ZIP: every member reads it, writers write
+  // it, as the City, State. Assistants never get it (`withoutHomeAddress`).
   careRecipientHomeAddressSchema: {
     groupField: "groupId",
-    read: groupEntry(WRITERS),
-    list: groupEntry(WRITERS),
+    read: groupEntry(ANY_GROUP_ROLE),
+    list: groupEntry(ANY_GROUP_ROLE),
     create: groupEntry(WRITERS),
     update: { ...groupEntry(WRITERS), fields: { groupId: SYSTEM_ONLY, homeId: SYSTEM_ONLY } },
     delete: SYSTEM_ONLY_ENTRY,

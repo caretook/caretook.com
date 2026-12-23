@@ -220,7 +220,7 @@ const startingServer = (role: GroupRole): ProfileServer => ({
   ],
 });
 
-/** The device's rows for what the server holds (a viewer's device has no details or address row). */
+/** The device's rows for what the server holds (a viewer's device has no details row). */
 export const rowsFor = (server: ProfileServer, role: GroupRole): Fixtures => [
   fx.group(server.documents.audiences),
   fx.recipient(server.recipient),
@@ -245,7 +245,7 @@ export const rowsFor = (server: ProfileServer, role: GroupRole): Fixtures => [
       }),
   ]),
   isWriterRole(role) && recipientDetails(server.details),
-  isWriterRole(role) && server.address && recipientHomeAddress({ homeId: HOME_ID, ...server.address }),
+  server.address && recipientHomeAddress({ homeId: HOME_ID, ...server.address }),
   documentRows(server.documents, role),
 ];
 

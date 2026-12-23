@@ -7,7 +7,6 @@ import type { ActionResult } from "~/lib/core/api";
 import { Outlet } from "react-router";
 import type { RecipientDetailsRow } from "~/lib/profiles/recipientDetails";
 import type { MemberDetailRow } from "~/lib/care-groups/members.sync";
-import type { HomeAddressRow } from "~/lib/profiles/homeAddress.sync";
 
 import { useMemo } from "react";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -42,7 +41,7 @@ import { canEditRecipient, canManageEmergencyContacts, canReadRecipient } from "
 // `Section`). Read from the device's copy (live, so it works offline and
 // follows other members' edits). Writers edit it in sheets over the page
 // (`PROFILE_SHEETS`, and one per insurance plan), online only.
-// Writers also see the street and ZIP in Location, the recipient's Contact and Insurance and the
+// Writers also see the recipient's Contact and Insurance and the
 // emergency list (owners and admins edit it in `profile/emergency`).
 // Allergies and conditions are written on the device, so they work offline.
 
@@ -62,13 +61,11 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
   // The allergies and conditions sections (every role).
   const allergies = await loadAllergies(db, params.groupId);
   const conditionRows = await loadConditions(db, params.groupId);
+  const addressRows = await loadHomeAddressRows(db, params.groupId);
   // Writers' details: only owners', admins' and caretakers' devices have them.
   const detailsRows = canReadRecipient(group.role, "details")
     ? await loadRecipientDetailsRows(db, params.groupId)
     : NO_DETAILS;
-  const addressRows = canReadRecipient(group.role, "details")
-    ? await loadHomeAddressRows(db, params.groupId)
-    : NO_ADDRESS;
   // Members' emergency places and shared phones, for the emergency list.
   const memberRows = canReadRecipient(group.role, "details")
     ? await loadMemberDetailRows(db, params.groupId)
@@ -103,7 +100,6 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
 
 /** A viewer's details rows: none (a module constant, so the live query's `initial` keeps its identity). */
 const NO_DETAILS: RecipientDetailsRow[] = [];
-const NO_ADDRESS: HomeAddressRow[] = [];
 const NO_MEMBERS: MemberDetailRow[] = [];
 
 /**

@@ -363,8 +363,7 @@ export const careRecipientDetails = sqliteTable(
 
 /**
  * The street address and ZIP of the recipient's home, one row per home, on
- * owners', admins' and caretakers' devices only (the `care_group_writers`
- * stream). The server writes it.
+ * every member's device. The server writes it.
  */
 export const careRecipientHomeAddresses = sqliteTable(
   "care_recipient_home_address",
