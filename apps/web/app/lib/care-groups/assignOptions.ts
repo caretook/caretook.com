@@ -2,7 +2,7 @@ import type { Words } from "@caretook/data/i18n";
 import type { ProviderPhone, ProviderType } from "@caretook/data/schema";
 import type { ComboBoxSection } from "~/components/ui/combobox";
 
-import { entryMembers, groupPages, labelWords } from "@caretook/data/i18n";
+import { entryMembers, groupPages, labelWords, providerShell } from "@caretook/data/i18n";
 import { providerType } from "@caretook/data/labels/providers";
 import { role as roleNames } from "@caretook/data/labels/roles";
 import { isGroupRoleName } from "@caretook/data/permissions";
@@ -23,13 +23,14 @@ export type AssignMember = {
   image?: string | null;
 };
 
-/** A current saved person of the group, with when they were last given something (null: never). */
+/** A saved person of the group, current unless `past`, with when they were last given something (null: never). */
 export type AssignPerson = {
   id: string;
   name: string;
   type: ProviderType;
   specialty: string | null;
   phones: ProviderPhone[];
+  past?: boolean;
   helpedAt: string | null;
 };
 
@@ -94,7 +95,13 @@ export const assignSections = (
   const option = (p: AssignPerson) => ({
     id: p.id,
     label: p.name,
-    description: personLine(p, words, count.get(fold(p.name))! > 1 ? (p.phones[0]?.number ?? null) : null),
+    description: personLine(
+      p,
+      words,
+      [p.past && words.of(providerShell)("past"), count.get(fold(p.name))! > 1 && p.phones[0]?.number]
+        .filter(Boolean)
+        .join(" · ") || null,
+    ),
   });
   return [
     {
@@ -110,12 +117,13 @@ export const assignSections = (
     {
       id: "helped",
       heading: t("assign.helped"),
-      options: found.filter((p) => p.helpedAt).map(option),
+      options: found.filter((p) => p.helpedAt && !p.past).map(option),
     },
     {
       id: "others",
       heading: t("assign.others"),
-      options: all ? found.filter((p) => !p.helpedAt).map(option) : [],
+      // A past one is here though they helped before: after every current one (the query's order).
+      options: all ? found.filter((p) => !p.helpedAt || p.past).map(option) : [],
     },
   ].filter(({ id }) => !only || (id === "members") === (only === "members"));
 };

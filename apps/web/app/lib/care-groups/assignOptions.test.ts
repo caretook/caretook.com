@@ -49,6 +49,19 @@ describe("assignSections", () => {
     expect(shown("", { only: "people" })).toEqual({ helped: ["bob", "carla"], others: ["alexandra"] });
   });
 
+  it("lists a past person after every current one, though they helped before, and says they're past", () => {
+    const hal = person("hal", "Hal Stone", { helpedAt: HELPED });
+    const people = [...PEOPLE, { ...hal, past: true }];
+    expect(shown("", { only: "people", people })).toEqual({
+      helped: ["bob", "carla"],
+      others: ["alexandra", "hal"],
+    });
+    const past = assignSections({ members, people, meId: ME, only: "people" }, "")
+      .flatMap((s) => s.options)
+      .find((o) => o.id === "hal");
+    expect(past?.description).not.toBe(lineOf("hal", [hal]));
+  });
+
   it("leaves out who is in it already", () => {
     expect(shown("", { without: ["u-sam", "bob"] })).toEqual({ members: [ME, "u-ann"], helped: ["carla"] });
   });
