@@ -1,6 +1,7 @@
 import type { ScanText } from "@caretook/data/domain";
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { ReaderNotice, readerNoticeDue } from "~/components/scan";
 import { Button } from "~/components/ui";
 import { nativePlatform, saveFile } from "~/lib/native/platform";
 import { captureAbility } from "~/lib/native/textCapture";
@@ -30,6 +31,7 @@ type Step = "ready" | "accurate" | "fast" | "files" | "done" | { failed: string 
 
 export default function ScanCheck() {
   const [step, setStep] = useState<Step>("ready");
+  const [noticeDue, setNoticeDue] = useState(readerNoticeDue);
   const [seen, setSeen] = useState(0);
   const [report, setReport] = useState<string | null>(null);
   const live = useRef<Partial<Record<"accurate" | "fast", Live>>>({});
@@ -111,9 +113,9 @@ export default function ScanCheck() {
   }, [state]);
 
   // A simulator starts by itself: nobody holds it.
-  const beginAlone = useEffectEvent(() => begin("accurate"));
+  const beginAlone = useEffectEvent(() => !noticeDue && begin("accurate"));
   useEffect(() => {
-    void captureAbility().then(({ camera }) => !camera && nativePlatform() === "ios" && beginAlone());
+    void captureAbility().then(({ camera }) => !camera && beginAlone());
   }, []);
 
   // Every label has been seen, or it has waited long enough.
@@ -129,6 +131,12 @@ export default function ScanCheck() {
 
   const failed =
     typeof step === "object" ? step.failed : typeof state === "object" && !noCamera ? state.failed : null;
+  if (noticeDue)
+    return (
+      <main className="h-dvh">
+        <ReaderNotice titleId="notice" onStart={() => setNoticeDue(false)} />
+      </main>
+    );
   return (
     <main className="flex h-dvh flex-col">
       <div ref={windowRef} className="h-1/2 shrink-0" />

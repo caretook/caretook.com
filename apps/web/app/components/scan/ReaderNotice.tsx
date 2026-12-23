@@ -27,7 +27,7 @@ export function ReaderNotice({
 }: {
   titleId: string;
   onStart: () => void;
-  onCancel: () => void;
+  onCancel?: () => void;
 }) {
   const t = useText(scan);
   return (
@@ -50,7 +50,7 @@ export function ReaderNotice({
         >
           {t("notice.start")}
         </Button>
-        <Button onClick={onCancel}>{t("cancel")}</Button>
+        {onCancel && <Button onClick={onCancel}>{t("cancel")}</Button>}
         <Button variant="link" onClick={() => void openExternal(privacyPage())}>
           {t("notice.privacy")}
         </Button>
