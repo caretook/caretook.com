@@ -12,7 +12,7 @@ import {
 import { z } from "zod";
 import { emergencySheetPath, linkTo } from "../links";
 import { defineTool, OVERWRITE_ANNOTATIONS, READ_ANNOTATIONS, WRITE_ANNOTATIONS } from "../registry";
-import { loadEmergencyList, relationshipOf } from "./emergencyList";
+import { loadEmergencyList, relationshipText } from "./emergencyList";
 import { asMember } from "./shared";
 import { idSuffix } from "./textIds";
 
@@ -35,7 +35,7 @@ const load = async (ctx: ToolContext) => {
 const shown = ({ contact, place }: { contact: Provider; place: number }) => ({
   id: contact.id,
   name: contact.name,
-  relationship: relationshipOf(contact),
+  relationship: relationshipText(contact),
   emergencyRank: place,
   hasPhone: contact.phones.length > 0,
 });

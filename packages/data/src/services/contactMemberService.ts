@@ -4,10 +4,9 @@ import type { ServiceContext } from "./types";
 import { z } from "zod";
 import { SYSTEM_USER } from "../constants";
 import { isPersonType } from "../db/schema";
-import { canManageEmergencyContacts as manages } from "../domain/profiles/profileVisibility";
 import { isError, newError } from "../errors";
 import { careGroupMemberModel, providerModel } from "../models";
-import { actorRole } from "./emergencyContactService";
+import { lockForManager } from "./emergencyContactService";
 import { invalid } from "./invalid";
 import { noticeSaved, rebuildShares } from "./memberSharingService";
 import { withDeadlockRetry } from "./retryOnDeadlock";
@@ -26,14 +25,11 @@ const unlinkZSchema = linkZSchema.omit({ userId: true });
 
 const contactGone = () => newError({ code: "contactMemberService:contactNotFound" });
 
-/** The group's memberships, locked, once the actor is known to be an owner or admin of it. */
-const forManager = async (ctx: ServiceContext, groupId: string, tx: Tx) => {
-  const role = await actorRole(ctx, groupId, tx);
-  if (isError(role)) return role;
-  if (!role) return newError({ code: "contactMemberService:notFound" });
-  if (!manages(role)) return newError({ code: "contactMemberService:notAllowed" });
-  return careGroupMemberModel.lockGroupMembers(groupId, tx);
-};
+const forManager = (ctx: ServiceContext, groupId: string, tx: Tx) =>
+  lockForManager(ctx, groupId, tx, {
+    notFound: "contactMemberService:notFound",
+    notAllowed: "contactMemberService:notAllowed",
+  });
 
 const setMember = async (tx: Tx, contact: Provider, memberUserId: string | null) => {
   const updated = await providerModel.update({

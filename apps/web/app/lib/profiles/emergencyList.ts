@@ -5,6 +5,7 @@ import type { MemberContactLine } from "./memberContact";
 
 import { careText, ENGLISH, labelWords, type Words } from "@caretook/data/i18n";
 import { providerType } from "@caretook/data/labels/providers";
+import { relationshipOf } from "@caretook/data/domain";
 import { emergencyRefKey } from "@caretook/data/schema";
 import { activeWords } from "../i18n/useWords";
 import { callAction, phoneLabelText, textAction } from "../providers/contactActions";
@@ -56,16 +57,14 @@ const memberEntry = (m: EmergencyMemberRow, words: Words): EmergencyEntry => ({
   isPrimary: !!m.is_primary_contact,
 });
 
-/** The kinds that say how someone is related, when nothing else does. */
-const RELATED_KINDS = ["relative", "friend", "neighbor", "aide"] as const;
-
-/** How a saved person is related to the care recipient: as written, else what their kind says. */
+/** How a saved person is related to the care recipient, in words (`relationshipOf`). */
 export const contactRelationship = (
-  { type, specialty }: Pick<EmergencyContact, "type" | "specialty">,
+  contact: Pick<EmergencyContact, "type" | "specialty">,
   words: Words = activeWords(),
 ) => {
-  const kind = RELATED_KINDS.find((each) => each === type);
-  return specialty?.trim() || (kind ? labelWords({ providerType }, kind, words) : null);
+  const related = relationshipOf(contact);
+  if (!related) return null;
+  return "written" in related ? related.written : labelWords({ providerType }, related.kind, words);
 };
 
 const contactEntry = (c: EmergencyContact, words: Words): EmergencyEntry => ({
@@ -94,6 +93,23 @@ export const emergencyEntries = (
     return c ? [contactEntry(c, words)] : [];
   });
 };
+
+/**
+ * The saved people `entries` list, as themselves or as the member they are
+ * linked to: a printed page that lists who to call first leaves them out of
+ * the rest.
+ */
+export const listedContactIds = (
+  entries: readonly Pick<EmergencyEntry, "ref">[],
+  members: readonly Pick<EmergencyMemberRow, "user_id" | "contacts">[],
+): ReadonlySet<string> =>
+  new Set(
+    entries.flatMap(({ ref }) =>
+      ref.kind === "contact"
+        ? [ref.contactId]
+        : linkedContacts(members.find((m) => m.user_id === ref.userId)?.contacts).map((c) => c.id),
+    ),
+  );
 
 /** Whether a member has a place on the list: their membership's, or that of a saved person linked to them. */
 const isListed = (m: Pick<EmergencyMemberRow, "emergency_rank" | "contacts">) =>

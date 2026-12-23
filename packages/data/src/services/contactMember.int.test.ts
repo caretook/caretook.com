@@ -143,6 +143,35 @@ describe("linking a saved person to a member", () => {
     expect((await s.seen())?.phones).toBeNull();
   });
 
+  it("tells the member when someone's edit of the contact makes it differ, only of what changed, and never of their own", async () => {
+    const s = await setup();
+    const { viewer, owner } = s.u;
+    ok(await userContactService.update(viewer.ctx, { phones: ACCOUNT, contactEmail: "me@example.com" }));
+    const dee = await s.save();
+    ok(await s.link(dee));
+    const open = async () =>
+      ok(await memberSharingService.contactNotices(viewer.ctx, s.groupId)).map((n) => n.field);
+    const answer = { field: "phones", choice: "leave", groupValue: SAVED } as const;
+    ok(await memberSharingService.answerContactNotice(viewer.ctx, s.groupId, answer));
+    expect(await open()).toEqual([]);
+
+    ok(await providerService.update(owner.ctx, dee, { email: "dee@example.com", phones: SAVED }));
+    expect(await open()).toEqual(["email"]);
+    // An answer they gave stands until that number changes too.
+    ok(await providerService.update(owner.ctx, dee, { phones: OWN }));
+    expect(await open()).toEqual(["phones", "email"]);
+  });
+
+  it("can't become a place while linked", async () => {
+    const s = await setup();
+    const dee = await s.save();
+    ok(await s.link(dee));
+    const change = () => providerService.update(s.u.owner.ctx, dee, { type: "practice" });
+    expect(codeOf(await change())).toBe("providerService:linkedToMember");
+    ok(await s.unlink(dee));
+    ok(await change());
+  });
+
   it("keeps a contact who is an admin from a caretaker's edit", async () => {
     const s = await setup();
     const dee = await s.save();

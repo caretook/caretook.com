@@ -5,7 +5,7 @@ import { emergencyListService, isError, newError, userService } from "@caretook/
 import { z } from "zod";
 import { emergencySheetPath, linkTo } from "../links";
 import { defineTool, OVERWRITE_ANNOTATIONS, READ_ANNOTATIONS } from "../registry";
-import { loadEmergencyList, relationshipOf } from "./emergencyList";
+import { loadEmergencyList, relationshipText } from "./emergencyList";
 import { asMember } from "./shared";
 import { idSuffix } from "./textIds";
 
@@ -48,7 +48,7 @@ const readOrder = async (ctx: ToolContext) => {
         primary: entry.userId === primaryUserId,
       };
     const { contact } = entry;
-    return { kind: "outside", id: contact.id, name: contact.name, relationship: relationshipOf(contact) };
+    return { kind: "outside", id: contact.id, name: contact.name, relationship: relationshipText(contact) };
   });
   const primary = primaryUserId ? { id: primaryUserId, name: nameOf(primaryUserId) } : null;
   return { order, primary, members: members.map((m) => ({ id: m.userId, name: nameOf(m.userId) })) };

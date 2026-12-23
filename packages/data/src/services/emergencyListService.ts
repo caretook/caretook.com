@@ -9,15 +9,10 @@ import {
   isPersonType,
   MAX_EMERGENCY_CONTACTS,
 } from "../db/schema";
-import { canBeEmergencyContact, canManageEmergencyContacts } from "../domain/profiles/profileVisibility";
+import { canBeEmergencyContact } from "../domain/profiles/profileVisibility";
 import { isError, newError } from "../errors";
-import {
-  careGroupMemberModel,
-  connectorImportUseModel,
-  memberContactShareModel,
-  providerModel,
-} from "../models";
-import { actorRole, setContactRank, setMemberPlace } from "./emergencyContactService";
+import { connectorImportUseModel, memberContactShareModel, providerModel } from "../models";
+import { lockForManager, setContactRank, setMemberPlace } from "./emergencyContactService";
 import { invalid } from "./invalid";
 import * as providerService from "./providerService";
 import { withDeadlockRetry } from "./retryOnDeadlock";
@@ -30,14 +25,11 @@ import { withDeadlockRetry } from "./retryOnDeadlock";
 
 const system = (tx: Tx) => ({ authUser: SYSTEM_USER, tx });
 
-/** The group's memberships, locked, once the actor is known to be an owner or admin of it. */
-const forManager = async (ctx: ServiceContext, groupId: string, tx: Tx) => {
-  const role = await actorRole(ctx, groupId, tx);
-  if (isError(role)) return role;
-  if (!role) return newError({ code: "careGroupService:notFound" });
-  if (!canManageEmergencyContacts(role)) return newError({ code: "emergencyContactService:notAllowed" });
-  return careGroupMemberModel.lockGroupMembers(groupId, tx);
-};
+const forManager = (ctx: ServiceContext, groupId: string, tx: Tx) =>
+  lockForManager(ctx, groupId, tx, {
+    notFound: "careGroupService:notFound",
+    notAllowed: "emergencyContactService:notAllowed",
+  });
 
 /** The phones the group sees of each member who shows it one, by user id. */
 const phonesSeen = async (groupId: string, tx: Tx) => {
@@ -147,7 +139,9 @@ export const saveList = (ctx: ServiceContext, groupId: string, input: EmergencyL
         ref = { kind: "member", userId: member.userId };
       } else {
         if (person.kind === "member") return refused(String(i), "Not a member of this group");
-        if (!contact) return refused(String(i), "No such person in this group");
+        // Someone new sent again can have become a place since.
+        if (!contact || !isPersonType(contact.type))
+          return refused(String(i), "No such person in this group");
         if (!contact.phones.length) return noPhone(String(i));
         ref = { kind: "contact", contactId: contact.id };
       }
@@ -212,7 +206,8 @@ export const addPerson = (
     if (saved) return saved;
     const added = await providerModel.lockLive(input.id, tx, "update");
     if (isError(added)) return added;
-    if (!added) return refused("name", "No such person in this group");
+    if (added?.groupId !== groupId || !isPersonType(added.type))
+      return refused("name", "No such person in this group");
     const last = Math.max(0, ...[...members, ...before].map((p) => p.emergencyRank ?? 0));
     const failed = await setContactRank(tx, added, last + 1);
     return failed ?? { ...added, emergencyRank: last + 1 };

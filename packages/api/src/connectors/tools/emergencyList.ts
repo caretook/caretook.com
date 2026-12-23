@@ -2,6 +2,9 @@ import type { Provider } from "@caretook/data";
 import type { ToolContext } from "../registry";
 
 import { careGroupMemberService, emergencyOrder, isError, providerService } from "@caretook/data";
+import { relationshipOf } from "@caretook/data/domain";
+import { ENGLISH, labelWords } from "@caretook/data/i18n";
+import { providerType } from "@caretook/data/labels/providers";
 import { asMember, eq } from "./shared";
 
 // The group's emergency list as every member of it may read it, for the
@@ -28,13 +31,9 @@ export const loadEmergencyList = async (ctx: ToolContext) => {
   return { members: members.data, order };
 };
 
-const KIND_RELATIONSHIPS: Partial<Record<Provider["type"], string>> = {
-  relative: "Relative",
-  friend: "Friend",
-  neighbor: "Neighbor",
-  aide: "Aide",
+/** How a saved person relates to the care recipient, in English, as every tool answers (`relationshipOf`). */
+export const relationshipText = (contact: Pick<Provider, "type" | "specialty">) => {
+  const related = relationshipOf(contact);
+  if (!related) return null;
+  return "written" in related ? related.written : labelWords({ providerType }, related.kind, ENGLISH);
 };
-
-/** How a saved person relates to the care recipient: as written, else what their kind says. */
-export const relationshipOf = (contact: Pick<Provider, "type" | "specialty">) =>
-  contact.specialty ?? KIND_RELATIONSHIPS[contact.type] ?? null;

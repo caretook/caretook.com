@@ -406,6 +406,7 @@ export const updateProvider = async (
   });
   if (!merged.success) return invalid(PROVIDER_INVALID, merged.error);
   const { type } = merged.data;
+  if (existing.memberId && isPlaceType(type)) return refuse(LINKED_TO_MEMBER_MESSAGE);
   if (type !== existing.type) {
     const here = await readPeopleHere(db, existing);
     const inUse = placeInUseRefusal(

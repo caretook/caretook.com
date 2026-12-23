@@ -397,7 +397,6 @@ export default {
       yearFrom: "Escribe un año desde {{min}}",
       yearTo: "Escribe un año hasta {{max}}",
       atMostPlans: "{{max}} planes de seguro como máximo",
-      atMostContacts: "{{max}} contactos externos como máximo",
       onePrimary: "Solo un plan puede ser el principal",
       oneSecondary: "Solo un plan puede ser el secundario",
       onlyRepeat: "Solo las notas y los eventos se repiten",

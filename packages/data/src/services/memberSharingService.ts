@@ -50,7 +50,7 @@ const accountOf = async (userId: string, tx: Tx) => {
 };
 
 /** What the member's linked contacts say of them (`listNaming`'s rows of the membership's group). Unscoped. */
-const savedOf = async (tx: Tx, { userId, groupId }: { userId: string; groupId: string }) => {
+export const savedOf = async (tx: Tx, { userId, groupId }: { userId: string; groupId: string }) => {
   const contacts = await providerModel.listNaming(userId, tx, groupId);
   return isError(contacts) ? contacts : savedDetails(contacts);
 };
@@ -365,17 +365,21 @@ const closeSettledNotices = async (
 /**
  * A contact was just linked to the member: open the notice of each detail it
  * now gives the group that differs from their account's (which isn't ticked,
- * nor the group's own set). The caller holds the memberships, and rebuilds
- * the shares after.
+ * nor the group's own set); only of `fields`, where given. The caller holds
+ * the memberships, and rebuilds the shares after.
  */
-export const noticeSaved = async (tx: Tx, membership: CareGroupMember) => {
+export const noticeSaved = async (
+  tx: Tx,
+  membership: CareGroupMember,
+  fields: readonly SharedField[] = SHARED_FIELDS,
+) => {
   const account = await accountOf(membership.userId, tx);
   if (isError(account)) return account;
   const saved = await savedOf(tx, membership);
   if (isError(saved)) return saved;
   const own = groupDetails(membership);
   const opened = differing(
-    SHARED_FIELDS.filter((field) => !own[field]),
+    fields.filter((field) => !own[field]),
     membership,
     account,
     saved,
@@ -384,6 +388,22 @@ export const noticeSaved = async (tx: Tx, membership: CareGroupMember) => {
   const open = await openNotices(tx, membership.id);
   if (isError(open)) return open;
   return saveNotices(tx, membership, [...open, ...opened]);
+};
+
+/**
+ * Someone other than the member edited a contact linked to them: open the
+ * notice of each detail whose saved value (`before`, then) really changed, as
+ * `noticeSaved` does. One the member left alone stays closed. The caller holds
+ * the memberships, and rebuilds the shares after.
+ */
+export const noticeSavedChange = async (tx: Tx, membership: CareGroupMember, before: SharedContact) => {
+  const after = await savedOf(tx, membership);
+  if (isError(after)) return after;
+  return noticeSaved(
+    tx,
+    membership,
+    SHARED_FIELDS.filter((field) => contactDiffers(field, after, before)),
+  );
 };
 
 /** The actor's own membership of the group, its whole list locked; not-found for a non-member. */

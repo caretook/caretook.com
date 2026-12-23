@@ -19,7 +19,7 @@ import { rejectError } from "../permissions";
 import { refuseContactEdit } from "./contactAccess";
 import { setContactRank } from "./emergencyContactService";
 import { invalid } from "./invalid";
-import { rebuildShares } from "./memberSharingService";
+import { noticeSavedChange, rebuildShares, savedOf } from "./memberSharingService";
 import * as providerPlaceService from "./providerPlaceService";
 import { createIfAbsent } from "./upserted";
 import { removeAll } from "./removeAll";
@@ -119,8 +119,9 @@ export const create = (ctx: ServiceContext, input: ProviderCreateInput) =>
  * A new type drops the links to places it rules out (a person who turns out
  * to be a practice), and its place on the emergency list when it's no person.
  * One linked to a member is edited by who may edit that member's details, and
- * what the group sees of them follows; an emergency contact by owners and
- * admins.
+ * what the group sees of them follows, the member told where it now differs
+ * from their account's; it can't become a place. An emergency contact is
+ * edited by owners and admins.
  */
 export const update = (ctx: ServiceContext, id: string, input: ProviderUpdateInput) =>
   withTransaction(async (tx) => {
@@ -143,6 +144,8 @@ export const update = (ctx: ServiceContext, id: string, input: ProviderUpdateInp
       if (!held) return notFound();
       existing = held;
     }
+    const savedBefore = linked && (await savedOf(tx, linked));
+    if (isError(savedBefore)) return savedBefore;
 
     const merged = providerContentZSchema.safeParse({
       type: existing.type,
@@ -163,6 +166,7 @@ export const update = (ctx: ServiceContext, id: string, input: ProviderUpdateInp
     const { groupId } = existing;
     const { type } = merged.data;
     if (type !== existing.type) {
+      if (linked && isPlaceType(type)) return linkedToMember();
       const inUse = await checkPracticeInUse(ctx, tx, { id, groupId, to: type });
       if (inUse) return inUse;
     }
@@ -195,6 +199,10 @@ export const update = (ctx: ServiceContext, id: string, input: ProviderUpdateInp
     // Or put on the emergency list.
     const refusedSince = updated[0] && (await refuseContactEdit(ctx, tx, updated[0]));
     if (refusedSince) return refusedSince;
+    if (linked && savedBefore && linked.userId !== ctx.authUser?.id) {
+      const noticed = await noticeSavedChange(tx, linked, savedBefore);
+      if (noticed) return noticed;
+    }
     if (linked) {
       const shown = await rebuildShares(tx, linked.userId, groupId);
       if (isError(shown)) return shown;

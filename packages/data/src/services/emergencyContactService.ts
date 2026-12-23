@@ -1,8 +1,10 @@
 import type { CareGroupMember, Provider, Tx } from "../db";
+import type { ErrorCode } from "../errors";
 import type { ServiceContext } from "./types";
 
 import { SYSTEM_USER } from "../constants";
-import { isError } from "../errors";
+import { canManageEmergencyContacts } from "../domain/profiles/profileVisibility";
+import { isError, newError } from "../errors";
 import { careGroupMemberModel, providerModel } from "../models";
 import { isSystemUser } from "../permissions";
 
@@ -18,6 +20,23 @@ export const actorRole = async (ctx: ServiceContext, groupId: string, tx: Tx) =>
   if (isSystemUser(ctx.authUser)) return "owner" as const;
   if (!ctx.authUser) return null;
   return careGroupMemberModel.getRole(groupId, ctx.authUser.id, { tx });
+};
+
+/**
+ * The group's memberships, locked, once the actor is known to be an owner or
+ * admin of it; else the caller's own refusal (`codes`).
+ */
+export const lockForManager = async (
+  ctx: ServiceContext,
+  groupId: string,
+  tx: Tx,
+  codes: { notFound: ErrorCode; notAllowed: ErrorCode },
+) => {
+  const role = await actorRole(ctx, groupId, tx);
+  if (isError(role)) return role;
+  if (!role) return newError({ code: codes.notFound });
+  if (!canManageEmergencyContacts(role)) return newError({ code: codes.notAllowed });
+  return careGroupMemberModel.lockGroupMembers(groupId, tx);
 };
 
 /** Set a saved person's place on the list. Unchecked: the caller has checked the actor and holds the memberships. */

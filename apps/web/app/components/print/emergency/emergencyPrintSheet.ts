@@ -16,7 +16,7 @@ import type { BasicLine } from "~/lib/profiles/recipientDisplay";
 
 import { allergySummary, allergyText } from "~/lib/medications/allergies";
 import { conditionText } from "~/lib/profiles/conditions";
-import { emergencyEntries } from "~/lib/profiles/emergencyList";
+import { emergencyEntries, listedContactIds } from "~/lib/profiles/emergencyList";
 import { plansByRank, planTitle } from "~/lib/profiles/recipientDetails";
 import { ageText, basicLines, birthdayText } from "~/lib/profiles/recipientDisplay";
 import { activeWords } from "~/lib/i18n/useWords";
@@ -315,7 +315,8 @@ export const emergencySheet = ({
   }));
   if (plans.length) sections.push({ id: "insurance", title: t("sections.insurance"), plans });
 
-  const contacts = emergencyEntries(members, ranked).map((e, i) => ({
+  const entries = emergencyEntries(members, ranked);
+  const contacts = entries.map((e, i) => ({
     key: e.key,
     position: i + 1,
     name: e.name,
@@ -364,7 +365,7 @@ export const emergencySheet = ({
       empty: null,
     });
 
-  const listed = new Set(ranked.map((c) => c.id));
+  const listed = listedContactIds(entries, members);
   const team = careTeam(
     providers.filter((p) => !listed.has(p.id)),
     current,

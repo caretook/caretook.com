@@ -4,7 +4,7 @@ import type { EmergencyMemberRow } from "~/lib/profiles/emergencyList";
 import type { EmergencyContact } from "~/lib/profiles/emergencyMatches";
 
 import { booklet, careText } from "@caretook/data/i18n";
-import { emergencyEntries } from "~/lib/profiles/emergencyList";
+import { emergencyEntries, listedContactIds } from "~/lib/profiles/emergencyList";
 import { activeWords } from "~/lib/i18n/useWords";
 import { parsePhones } from "~/lib/profiles/phones";
 
@@ -99,7 +99,7 @@ export const contactsSheet = (
   const sections: ContactsSection[] = [];
 
   const listed = emergencyEntries(members, contacts, words);
-  const first = new Set(listed.flatMap(({ ref }) => (ref.kind === "contact" ? [ref.contactId] : [])));
+  const first = listedContactIds(listed, members);
   const later = providers.filter((p) => !first.has(p.id));
   const entries = listed.map((e, i) => ({
     key: e.key,

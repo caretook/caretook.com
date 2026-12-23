@@ -11,7 +11,7 @@ import { entryMemberId, seriesRoleId } from "@caretook/data/schema";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { clearToasts } from "~/components/ui";
-import { putOnEveryVisit, undoEveryVisit } from "~/lib/appointments/seriesRoles.sync";
+import { putOnEveryVisit, releaseEveryVisit, undoEveryVisit } from "~/lib/appointments/seriesRoles.sync";
 import { renderWithDevice } from "../../../../../test/device";
 import { entryMember, entryNeed, fx, series, seriesRole, TEST_USER } from "../../../../../test/fixtures";
 import { fixClock, found } from "../../../../../test/found";
@@ -396,6 +396,25 @@ test("a viewer whose saved person has every visit sees it as theirs, with no but
   await open([ME, MY_SAVED_EVERY], NEEDS, { role: "viewer" });
   const line = await found(() => document.querySelector("[data-every-visit-mine=driver]"));
   expect(line.querySelector("button")).toBeNull();
+});
+
+test("stopping takes off a role held through the second of two saved people linked to them", async () => {
+  const first = fx.provider({
+    name: "R. Ellis",
+    type: "friend",
+    memberUserId: TEST_USER.id,
+    createdAt: "2020-01-01T00:00:00.000000Z",
+  });
+  const device = await open([
+    first,
+    ME,
+    MY_SAVED_EVERY,
+    entryMember(NEXT.id, "driver", { contactId: ME.id }),
+  ]);
+  const who = { userId: TEST_USER.id, contactId: ME.id };
+  expect((await releaseEveryVisit(device.db, VISIT.id, "driver", who, NOW)).ok).toBe(true);
+  expect(await device.query("SELECT id FROM timeline_entry_member")).toEqual([]);
+  expect(await standing(device)).toEqual([null]);
 });
 
 test("taking what the saved person linked to this member has adds only the open visits, and their stop takes off both, with Undo", async () => {

@@ -312,6 +312,17 @@ describe("emergencySheet", () => {
     expect(contacts.map((c) => c.name)).not.toContain("Dev Viewer");
   });
 
+  it("keeps in the care team someone with a place but no phone, whom the list leaves out, and drops one listed as the member they are", () => {
+    const [rosa] = contacts;
+    const patel = provider({ id: "o1", name: "Dr. Patel", isPrimary: true });
+    const team = (input: Parameters<typeof full>[0]) =>
+      section(full({ providers: [patel], ...input }), "careTeam")?.providers.map((p) => p.id);
+    expect(team({ contacts: [{ ...rosa!, phones: [] }] })).toEqual(["o1"]);
+    const linked = JSON.stringify([{ id: "o1", name: "Dr. Patel", type: "clinician" }]);
+    const [first, ...rest] = members;
+    expect(team({ contacts: [], members: [{ ...first!, contacts: linked }, ...rest] })).toBeUndefined();
+  });
+
   it("lists current medications only, by name, with dose and schedule", () => {
     expect(section(full(), "medications")?.medications.map((m) => [m.title, m.howTaken])).toEqual([
       ["Acetaminophen 500 mg", "As needed, up to 4 a day"],

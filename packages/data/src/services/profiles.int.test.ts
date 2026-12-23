@@ -341,6 +341,21 @@ describe("the emergency list", () => {
       expect(await refused(nobody)).toBe("emergencyContactService:invalid");
   });
 
+  it("doesn't put a place on it when someone new is sent again after becoming one", async () => {
+    const s = await setup();
+    const rosa = person("Rosa Example");
+    ok(await list(s.owner, s.groupId, { people: [rosa] }));
+    ok(await providerService.update(s.owner.ctx, rosa.id, { type: "practice" }));
+    expect(codeOf(await list(s.owner, s.groupId, { people: [rosa] }))).toBe(
+      "emergencyContactService:invalid",
+    );
+    const { kind: _, ...again } = rosa;
+    expect(codeOf(await emergencyListService.addPerson(s.owner.ctx, s.groupId, again))).toBe(
+      "emergencyContactService:invalid",
+    );
+    expect(await rankOf(rosa.id)).toBeNull();
+  });
+
   it("takes a phone for a saved person who had none, and leaves one they have", async () => {
     const s = await setup();
     const [silent, gus] = [await saved(s, []), await saved(s)];

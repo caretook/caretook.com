@@ -373,7 +373,6 @@ export const errors = defineNamespace("errors", {
     yearFrom: "Enter a year from {{min}}",
     yearTo: "Enter a year up to {{max}}",
     atMostPlans: "At most {{max}} insurance plans",
-    atMostContacts: "At most {{max}} outside contacts",
     onePrimary: "Only one plan can be primary",
     oneSecondary: "Only one plan can be secondary",
     onlyRepeat: "Only notes and events repeat",
