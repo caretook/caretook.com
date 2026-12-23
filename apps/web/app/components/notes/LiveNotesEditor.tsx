@@ -21,7 +21,7 @@ import { useOtherGroupProviders } from "~/lib/providers/otherGroupProviders.sync
 import { createProvider, importProviders } from "~/lib/providers/providers.sync";
 import { MentionTargets } from "./MentionChip";
 import { MentionPopup, mentionOptionId } from "./MentionPopup";
-import { BAR, BOX, ROUNDED, textRoom } from "./noteFrame";
+import { BAR, BOX, ROUNDED, TEXT_LINES, textRoom } from "./noteFrame";
 import { NoteFullScreen } from "./NoteFullScreen";
 import { NotePhoto, NotePhotoOwner } from "./NotePhoto";
 import { ProviderMention, useMentionPopup } from "./useMentionPopup";
@@ -301,7 +301,7 @@ export function LiveNotesEditor({
           {/* Hidden while plain and empty, never unmounted: text arriving from someone else shows. */}
           <EditorContent
             editor={editor}
-            className={full ? SAFE_TEXT : undefined}
+            className={full ? SAFE_TEXT : TEXT_LINES}
             hidden={plain && isEmpty === true}
           />
         </NotePhotoOwner>

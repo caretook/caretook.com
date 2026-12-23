@@ -115,7 +115,7 @@ function PeriodPage({ loaderData, params }: Route.ComponentProps) {
   const { remove, removeError } = useDeletePeriod(listUrl);
 
   return (
-    <Page bands data-period-page={period.id}>
+    <Page bands width="frame" data-period-page={period.id}>
       <Section>
         <BackLink to={listUrl} label={t("title")} />
 

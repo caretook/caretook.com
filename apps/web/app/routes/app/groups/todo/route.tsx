@@ -109,7 +109,7 @@ function TodoPage({ loaderData, params }: Route.ComponentProps) {
   const tags = useRecordTags("todo", todoId);
 
   return (
-    <Page bands data-todo-page={todoId}>
+    <Page bands width="frame" data-todo-page={todoId}>
       <Section>
         <BackLink to={listUrl} label={listLabel} onClick={goBack} />
 
