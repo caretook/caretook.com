@@ -20,10 +20,12 @@ import {
   entryMedication,
   medicationEntryText,
   medicationLabel,
+  nameAwaited,
   withMedication,
 } from "~/lib/medications/medicationEntries";
 import { useGroupEntryMedications } from "~/lib/medications/medicationTimeline.sync";
 import { entryMatchCondition, searchIndexStatus, subscribeSearchIndexStatus } from "~/lib/search/search.sync";
+import { useFirstSyncDone } from "~/lib/sync";
 import { useLiveRows } from "~/lib/sync/useLiveRows";
 import { entrySummary, KIND_META } from "~/lib/timeline/entryDisplay";
 import { rowDayLabel } from "~/lib/timeline/entryLabels";
@@ -36,7 +38,8 @@ const serverStatus = () => "preparing" as const;
 
 /**
  * What an entry says in one line, as a choice: a dose's medication and what
- * happened ("Lisinopril 10 mg: Given 1 tablet"), else its heading and
+ * happened ("Lisinopril 10 mg: Given 1 tablet"; only what happened while the
+ * medication may still arrive, `nameAwaited`), else its heading and
  * readings ("Blood pressure 128/82 mmHg"), else its text's first line, else
  * its kind ("Note").
  */
@@ -44,10 +47,15 @@ export const entryChoiceLabel = (
   entry: TimelineEntry & { medication?: EntryMedication | null },
   units: UnitChoices,
   words: Words,
+  firstSyncDone: boolean,
 ) => {
-  const medication = medicationEntryText(entry, words);
-  if (medication && !medication.standalone && !medication.removed)
-    return `${medicationLabel(entryMedication(entry), words)}: ${medication.what}`;
+  const text = medicationEntryText(entry, words);
+  if (text && !text.standalone && !text.removed) {
+    const medication = entryMedication(entry);
+    return nameAwaited(medication, firstSyncDone)
+      ? text.what
+      : `${medicationLabel(medication, words)}: ${text.what}`;
+  }
   const { heading, readings, body } = entrySummary(entry, units, words);
   return (
     [heading, ...readings].filter(Boolean).join(" · ") ||
@@ -93,6 +101,7 @@ export function EventLinkPicker({
   const language = useLanguage();
   const { units } = useCachedSettings(group.userId);
   const medicationOf = useGroupEntryMedications(group.id);
+  const firstSyncDone = useFirstSyncDone();
   const status = useSyncExternalStore(subscribeSearchIndexStatus, searchIndexStatus, serverStatus);
   const [text, setText] = useState("");
   const typed = text.trim();
@@ -119,7 +128,7 @@ export function EventLinkPicker({
       return [
         {
           id: entry.id,
-          label: entryChoiceLabel(entry, units, words),
+          label: entryChoiceLabel(entry, units, words, firstSyncDone),
           description: sections("linkChoice", {
             kind: labelWords({ entryKind }, entry.kind, words),
             day,
@@ -129,7 +138,7 @@ export function EventLinkPicker({
         },
       ];
     });
-  }, [rows, medicationOf, units, words, language, sections, kinds]);
+  }, [rows, medicationOf, firstSyncDone, units, words, language, sections, kinds]);
   const emptyText =
     typed && status === "preparing"
       ? filters("search.preparing")

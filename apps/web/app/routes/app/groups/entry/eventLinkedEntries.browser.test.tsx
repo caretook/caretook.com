@@ -133,6 +133,23 @@ describe("an event's Linked entries", () => {
     expect(rows()[0]).toBe(INTAKE.id);
   });
 
+  test("on a first sync, the picker says what a dose was without calling its medication Medication, then names it", async () => {
+    const loose = fx.dose({ id: id(23), medicationId: LISINOPRIL.id, occurredAt: laTime(-2, 13) });
+    const device = await renderWithDevice({
+      route: ROUTES,
+      url: url(`entries/${ER.id}`),
+      role: "owner",
+      firstSyncDone: false,
+      fixtures: [ER, loose],
+    });
+    await userEvent.click(page.getByRole("button", { name: "Link an entry" }));
+    const label = () =>
+      document.querySelector(`[role="option"][data-key="${loose.id}"]`)?.firstElementChild?.textContent;
+    await expect.poll(label).toMatch(/^Given/);
+    await device.sync(LISINOPRIL);
+    await expect.poll(label).toMatch(/^Lisinopril.*: Given/);
+  });
+
   test("Remove takes the row off and leaves the entry; Undo brings it back", async () => {
     const device = await open(ER.id);
     await waitUntil(() => rows().length === LINKED.length, "the linked entries");
