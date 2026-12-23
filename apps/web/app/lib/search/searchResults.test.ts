@@ -7,6 +7,7 @@ import {
   FULL_SECTION_SIZE,
   parseSearchPage,
   resultCountText,
+  searchFindsHome,
   SECTION_SIZE,
   searchSections,
   withHome,
@@ -231,6 +232,17 @@ describe("withHome", () => {
       ["provider", 1, 0],
       ["medication", 1, 1],
     ]);
+  });
+});
+
+describe("searchFindsHome", () => {
+  const HOME = { name: "Edie\u2019s home", owner: "Edie", address: "1428 Elm Street, Springfield" };
+
+  it("reads the search as the index does", () => {
+    for (const q of ["edies home", "edie's", "elm", "home -hospital", '"elm street"'])
+      expect(searchFindsHome(HOME, q), q).toBe(true);
+    for (const q of ["home -elm", '"street elm"', "-hospital", " "])
+      expect(searchFindsHome(HOME, q), q).toBe(false);
   });
 });
 

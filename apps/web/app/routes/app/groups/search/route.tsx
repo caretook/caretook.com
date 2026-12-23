@@ -14,8 +14,7 @@ import { findPeriodChoice } from "~/lib/care-periods/periodSearch";
 import { recordSearch } from "~/lib/search/recentSearches";
 import { loadHomeAddressRows } from "~/lib/profiles/homeAddress.sync";
 import { useHomePlace } from "~/lib/profiles/homePlace";
-import { homeMatches } from "~/lib/providers/providerDirectory";
-import { parseSearchPage, withHome } from "~/lib/search/searchResults";
+import { parseSearchPage, searchFindsHome, withHome } from "~/lib/search/searchResults";
 import { sessionContext } from "~/lib/auth/session";
 import { loadSearchPeriods, useSearchPeriods } from "~/lib/care-periods/periodSearch.sync";
 import { loadSearch } from "./loadSearch";
@@ -78,8 +77,7 @@ export default function SearchPage({ loaderData, params }: Route.ComponentProps)
   // The home is found beside the index, by its name or address. It has no date and no tag, so a care
   // period or a tag leaves it out, as either does a provider without one.
   const home = useHomePlace(params.groupId, loaderData.addressRows);
-  const homeFound =
-    !!home && !!data.q.trim() && !data.empty && !data.period && !data.tag && homeMatches(home, data.q);
+  const homeFound = !!home && !data.period && !data.tag && searchFindsHome(home, data.q);
   const sections = homeFound ? withHome(data.sections) : data.sections;
   return (
     <Page width="frame" data-search-page>

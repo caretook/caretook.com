@@ -2,7 +2,7 @@ import type { MedicationForm } from "../medications/medication";
 import type { ProviderType } from "../providers/provider";
 
 import { MEDICATION_LIMITS } from "../medications/medication";
-import { PROVIDER_LIMITS } from "../providers/provider";
+import { isPracticeType, PROVIDER_LIMITS } from "../providers/provider";
 import { foldSearchText } from "../../../domain/search/search";
 import { openingNewItem, vocabularyWord } from "../../../domain/assistant/quickEntryVocabulary";
 import { quickEntryKind } from "../../../i18n/en/labels/assistant";
@@ -267,7 +267,7 @@ const STREET_NUMBER = /^\d{1,6}[a-z]?$/;
 
 const foldWords = (text: string) => foldSearchText(text).match(/[\p{L}\p{N}]+/gu) ?? [];
 
-/** The group's practice or pharmacy a place names: its whole name, or its name's start ("Riverside"). */
+/** The group's practice, pharmacy or place of no set kind a place names: its whole name, or its name's start ("Riverside"). */
 const practiceNamed = (place: readonly Word[], practices: readonly Practice[]) => {
   const said = place.map((w) => w.w).filter(Boolean);
   if (!said.length) return null;
@@ -382,7 +382,7 @@ export const readNewItem = (
     return {
       draft: readProvider(
         rest,
-        practices.filter((p) => p.type === "practice" || p.type === "pharmacy"),
+        practices.filter((p) => isPracticeType(p.type) || p.type === "place"),
       ),
       confidence: NEW_ITEM_CONFIDENCE,
     };

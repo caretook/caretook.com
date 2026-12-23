@@ -1,4 +1,4 @@
-import type { ProviderType } from "@caretook/data/schema";
+import type { PLACE_TYPES, ProviderType } from "@caretook/data/schema";
 import type { Search } from "../core/urls";
 
 import { groupHome, searchString, segment } from "../core/urls";
@@ -10,9 +10,12 @@ export type DirectoryTab = "people" | "places";
  * The provider types and the tab each is on, for dropping an unknown one. Not the schema's
  * PROVIDER_TYPES: that module defines the provider table, and every /app page
  * loads this one (appUrls), so it would bring drizzle-orm with it. Its type
- * keeps the two lists in step: a type missing or extra fails the typecheck.
+ * keeps it in step with the schema's lists: a type missing or extra, or on
+ * the other tab than PLACE_TYPES puts it, fails the typecheck.
  */
-const PROVIDER_TYPE_TABS: Record<ProviderType, DirectoryTab> = {
+const PROVIDER_TYPE_TABS: {
+  [T in ProviderType]: T extends (typeof PLACE_TYPES)[number] ? "places" : "people";
+} = {
   clinician: "people",
   practice: "places",
   pharmacy: "places",
