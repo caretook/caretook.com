@@ -185,6 +185,19 @@ describe("merging and separating", () => {
     await expect.element(saved).toBeVisible();
   });
 
+  test("from the member's page: a past contact is offered too", async () => {
+    const { calls } = await open({
+      url: appUrls.memberPage(GROUP, JORDAN.id),
+      contact: dee({ status: "past" }),
+    });
+    await menuItem("Jordan Ellis", "Merge with a saved person");
+    await userEvent.click(page.getByRole("option", { name: /Dee Walker/ }));
+    await expect.element(getByCss("[data-detail=savedAs]")).toBeVisible();
+    expect(calls.of("careGroup.linkContact")).toEqual([
+      { groupId: GROUP, contactId: DEE_ID, userId: JORDAN.id },
+    ]);
+  });
+
   test("a caretaker has neither", async () => {
     await open({ role: "caretaker" });
     await userEvent.click(page.getByRole("button", { name: "Actions for Dee Walker" }));

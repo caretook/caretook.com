@@ -24,8 +24,9 @@ const PERSON_TYPES = JSON.stringify(PROVIDER_TYPES.filter(isPersonType));
  * given something last first (`helped_at`), then those never given anything, by
  * name. An entry's role, or one on every visit, counts from when they were put in it, a todo from when it
  * was made: it has no time of its own for the assignment, and its last edit isn't one.
+ * `withPast`: the past ones too, after the current.
  */
-export const helpedBeforeQuery = (groupId: string): LocalQuery => ({
+export const helpedBeforeQuery = (groupId: string, withPast = false): LocalQuery => ({
   sql: `SELECT ${providerColumns("p")}, helped.at AS helped_at
         FROM provider p
         LEFT JOIN (SELECT contact_id, MAX(created_at) AS at FROM (
@@ -40,17 +41,17 @@ export const helpedBeforeQuery = (groupId: string): LocalQuery => ({
             JOIN appointment_series s ON s.id = r.series_id AND s.deleted_at IS NULL
             WHERE r.group_id = ? AND r.contact_id IS NOT NULL
           ) GROUP BY contact_id) helped ON helped.contact_id = p.id
-        WHERE p.group_id = ? AND p.deleted_at IS NULL AND p.status IS NOT 'past' AND ${linkedMemberSql("p")} IS NULL
+        WHERE p.group_id = ? AND p.deleted_at IS NULL AND (? OR p.status IS NOT 'past') AND ${linkedMemberSql("p")} IS NULL
           AND p.type IN (SELECT value FROM json_each(?))
-        ORDER BY helped_at IS NULL, helped_at DESC, p.name COLLATE NOCASE, p.id`,
-  params: [groupId, groupId, groupId, groupId, PERSON_TYPES],
+        ORDER BY p.status IS 'past', helped_at IS NULL, helped_at DESC, p.name COLLATE NOCASE, p.id`,
+  params: [groupId, groupId, groupId, groupId, withPast ? 1 : 0, PERSON_TYPES],
 });
 
 export const toAssignPeople = (rows: readonly HelpedBeforeRow[]): AssignPerson[] =>
   rows.flatMap((row) => {
     const person = toProvider(row);
     if (!person) return [];
-    const { id, name, type, specialty, phones } = person;
+    const { id, name, type, specialty, phones, status } = person;
     return [
       {
         id,
@@ -58,6 +59,7 @@ export const toAssignPeople = (rows: readonly HelpedBeforeRow[]): AssignPerson[]
         type,
         specialty,
         phones,
+        past: status === "past",
         helpedAt: row.helped_at ? fromLocalTimestamp(row.helped_at) : null,
       },
     ];

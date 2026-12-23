@@ -47,7 +47,7 @@ export function AssignBox({
   members: readonly AssignMember[];
   /** Ids of members and people who are in it already. */
   without?: readonly string[];
-  /** Offers members alone, or saved people alone (every one, before anything is typed), and adds nobody. */
+  /** Offers members alone, or saved people alone (every one, past ones too, before anything is typed), and adds nobody. */
   only?: "members" | "people";
   /** `person`: the saved one picked, whole. */
   onPick: (pick: AssignPick, person?: AssignPerson) => void;
@@ -58,7 +58,7 @@ export function AssignBox({
   const words = useWords();
   const { id: groupId, userId: meId } = useGroup();
   const [text, setText] = useState("");
-  const query = helpedBeforeQuery(groupId);
+  const query = helpedBeforeQuery(groupId, only === "people");
   const { rows } = useLiveRows<HelpedBeforeRow>(query.sql, query.params, NO_PEOPLE);
   const people = useMemo(() => toAssignPeople(rows), [rows]);
   const sections = useMemo(() => {
@@ -67,7 +67,9 @@ export function AssignBox({
         (m) =>
           [m.userId, <MemberAvatar userId={m.userId} name={m.name} image={m.image} size="md" />] as const,
       ),
-      ...people.map((p) => [p.id, <ProviderTypeIcon type={p.type} className="size-8" />] as const),
+      ...people.map(
+        (p) => [p.id, <ProviderTypeIcon type={p.type} past={p.past} className="size-8" />] as const,
+      ),
     ]);
     return assignSections({ members, people, meId, without, only }, text, words).map((section) => ({
       ...section,
