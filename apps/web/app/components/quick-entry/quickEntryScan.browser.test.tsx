@@ -9,7 +9,7 @@ import { clearUndo } from "~/lib/medications/passUndo";
 import { heldScan } from "~/lib/scan/scanHandover";
 import { FORM, field, LIST, MEDICATION_ROUTES, world } from "~/routes/app/groups/medications/medicationWorld";
 import { renderWithDevice } from "../../../test/device";
-import { fx, TEST_GROUP } from "../../../test/fixtures";
+import { TEST_GROUP } from "../../../test/fixtures";
 import { found, waitUntil } from "../../../test/found";
 import { PROBE } from "../../../test/probe";
 import { capture, onPhone } from "../../../test/standInCapture";
@@ -190,17 +190,10 @@ describe("Jot's scan", () => {
     expect(kept()).not.toMatch(/six weeks/);
   });
 
-  test("isn't there for a viewer, nor where the phone can't scan", async () => {
+  test("isn't there for a viewer", async () => {
     await open({ role: "viewer", route: PROBE, url: `/app/groups/${TEST_GROUP.id}/contacts`, fixtures: [] });
     await expect.element(box()).toBeVisible();
     await expect.poll(() => capture.starts).toBe(0);
-    expect(scanButton().query()).toBeNull();
-  });
-
-  test("isn't there on a phone too old to scan", async () => {
-    capture.can = false;
-    await open({ fixtures: [world(), fx.group()] });
-    await expect.element(box()).toBeVisible();
     expect(scanButton().query()).toBeNull();
   });
 });

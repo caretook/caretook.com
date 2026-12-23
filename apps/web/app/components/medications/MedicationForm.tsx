@@ -477,7 +477,9 @@ export function MedicationForm({
   return (
     <>
       {!medication && (
-        <ScanButton onClick={() => setScanning(true)}>{scanWords("medication.button")}</ScanButton>
+        <ScanButton paste={scanWords("paste.button")} onClick={() => setScanning(true)}>
+          {scanWords("medication.button")}
+        </ScanButton>
       )}
       <fetcher.Form
         method="post"

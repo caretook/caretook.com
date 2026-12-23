@@ -19,6 +19,7 @@ export default {
       label: "¿Qué pasó?",
       dictationHint: "Toca el micrófono del teclado para decirlo en voz alta en lugar de escribirlo.",
       scan: "Escanear una etiqueta, una lista o una página",
+      paste: "Pegar una lista, una etiqueta o una página",
       rules:
         "Las comas separan los registros, y una línea sin comas se divide donde empieza cada registro: una línea con palabras propias sigue siendo una sola nota. Empieza una parte con “n:” para una nota o con “e:” para un evento. Ejemplos: {{examples}}.",
       toSave: "Para guardar",

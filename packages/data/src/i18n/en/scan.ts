@@ -26,6 +26,17 @@ export const scan = defineNamespace("scan", {
   failed: "The camera stopped. Start over, or use a photo or PDF.",
   left: "The scan stopped when you left the app. Start over when you're ready.",
   settings: "Open settings",
+  photoHint: "Try a sharper photo.",
+  // Text pasted in place of a scan: the only way in where the phone or the browser can't scan.
+  paste: {
+    button: "Paste a list",
+    open: "Paste text",
+    title: "Paste a list",
+    how: "Copy the list from your portal, an email or a document, then paste it here. Nothing is sent or saved until you save.",
+    label: "The text",
+    sort: "Sort it",
+    hint: "Check that you copied the whole list.",
+  },
   mark: { scanned: "Scanned: check it", proposed: "Proposed: check it" },
   notice: {
     title: "Your phone reads the label.",
@@ -61,7 +72,8 @@ export const scan = defineNamespace("scan", {
     button: "Scan",
     title: "Scan a label or a list",
     how: "For a label: a plain background, and turn the bottle slowly. For a whole list: take a photo of the page.",
-    nothing: "Nothing here looks like a medication. Try a sharper photo.",
+    nothing: "Nothing here looks like a medication.",
+    loading: "Getting the medicine names…",
   },
   list: {
     title: "Medications found",
@@ -76,7 +88,7 @@ export const scan = defineNamespace("scan", {
     button: "Scan",
     title: "Scan a page of contacts",
     how: "Take a photo of a care team page, a staff list, a discharge sheet or a card, or use one you have.",
-    nothing: "Nothing here looks like a contact. Try a sharper photo.",
+    nothing: "Nothing here looks like a contact.",
   },
   contacts: {
     title: "Contacts found",
@@ -88,7 +100,7 @@ export const scan = defineNamespace("scan", {
   jot: {
     title: "Scan",
     how: "A medicine label, a medication list or a care team page. For a label, turn the bottle slowly. For a page, take a photo.",
-    nothing: "No words found there. Try a sharper photo.",
+    nothing: "No words found there.",
     kind: { medicationLabel: "Medicine label", medicationList: "Medication list", contacts: "Contacts" },
     medications_one: "{{count}} medication found",
     medications_other: "{{count}} medications found",

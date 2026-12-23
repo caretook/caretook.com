@@ -11,6 +11,7 @@ import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { loadDrugNames, useDrugNames } from "~/lib/medications/drugNames";
 import { medicationReaders } from "~/lib/medications/medicationReaders";
+import { canCapture } from "~/lib/native/textCapture";
 import { loadBarcodes } from "~/lib/scan/barcode";
 
 /** The readers of a medicine's label and of a medication list, as every scan of medicines has them. */
@@ -27,7 +28,10 @@ export function useMedicationReaders(passes: readonly LocalPass[]): MedicationRe
   const { names } = useDrugNames();
   useEffect(() => {
     void loadDrugNames();
-    void loadBarcodes();
+    // Only the apps carry the barcodes' table, and only a camera reads one.
+    void canCapture().then((yes) => {
+      if (yes) void loadBarcodes();
+    });
   }, []);
   return useMemo(() => {
     const labels: Record<Exclude<ScannedField, "nameRead">, string> = {

@@ -22,6 +22,7 @@ export {
   weighLabel,
 } from "./medicationTarget";
 export { type PageRow, pageRows } from "./pageRows";
+export { PASTED_MAX, pastedText } from "./pastedText";
 export { printedDay } from "./medicationRules";
 export { fieldsToAsk, keepRead } from "./provenance";
 export {

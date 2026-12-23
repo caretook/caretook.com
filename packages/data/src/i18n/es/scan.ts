@@ -29,6 +29,16 @@ export default {
     restricted: "Este teléfono no permite usar la cámara. Puedes usar una foto o un PDF.",
     failed: "La cámara se detuvo. Empieza de nuevo, o usa una foto o un PDF.",
     left: "El escaneo se detuvo cuando saliste de la app. Empieza de nuevo cuando quieras.",
+    photoHint: "Prueba con una foto más nítida.",
+    paste: {
+      button: "Pegar una lista",
+      open: "Pegar texto",
+      title: "Pegar una lista",
+      how: "Copia la lista de tu portal, de un correo o de un documento, y pégala aquí. No se envía ni se guarda nada hasta que guardes.",
+      label: "El texto",
+      sort: "Ordenarlo",
+      hint: "Revisa que hayas copiado toda la lista.",
+    },
     settings: "Abrir la configuración",
     mark: { scanned: "Escaneado: revísalo", proposed: "Propuesto: revísalo" },
     notice: {
@@ -65,7 +75,8 @@ export default {
       button: "Escanear",
       title: "Escanear una etiqueta o una lista",
       how: "Para una etiqueta: un fondo liso, y gira el frasco despacio. Para una lista entera: tómale una foto a la página.",
-      nothing: "Nada aquí parece un medicamento. Prueba con una foto más nítida.",
+      nothing: "Nada aquí parece un medicamento.",
+      loading: "Buscando los nombres de los medicamentos…",
     },
     list: {
       title: "Medicamentos encontrados",
@@ -80,7 +91,7 @@ export default {
       button: "Escanear",
       title: "Escanear una página de contactos",
       how: "Toma una foto de la página del equipo de atención, de una lista del personal, de una hoja de alta o de una tarjeta, o usa una que ya tengas.",
-      nothing: "Nada aquí parece un contacto. Prueba con una foto más nítida.",
+      nothing: "Nada aquí parece un contacto.",
     },
     contacts: {
       title: "Contactos encontrados",
@@ -92,7 +103,7 @@ export default {
     jot: {
       title: "Escanear",
       how: "Una etiqueta de medicamento, una lista de medicamentos o una página del equipo de atención. Para una etiqueta, gira el frasco despacio. Para una página, tómale una foto.",
-      nothing: "No se encontraron palabras ahí. Prueba con una foto más nítida.",
+      nothing: "No se encontraron palabras ahí.",
       kind: {
         medicationLabel: "Etiqueta de medicamento",
         medicationList: "Lista de medicamentos",

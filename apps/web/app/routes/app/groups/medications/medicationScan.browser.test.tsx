@@ -6,7 +6,6 @@ import { MEDICATION_PAGES } from "@caretook/data/scan-pages";
 import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../../../test/device";
-import { fx } from "../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../test/found";
 import { capture, onPhone } from "../../../../../test/standInCapture";
 import {
@@ -176,10 +175,10 @@ describe("Scan label", () => {
     await expect.poll(() => !SHEET() && device.location()).toBe(LIST);
   });
 
-  test("isn't on a phone too old for it", async () => {
+  test("a phone too old for it gets the paste button in its place", async () => {
     capture.can = false;
     await open();
-    await waitUntil(() => !!FORM(), "the add sheet");
+    await expect.element(page.getByRole("button", { name: "Paste a list", exact: true })).toBeVisible();
     expect(scanButton().query()).toBeNull();
   });
 });
@@ -253,6 +252,18 @@ describe("a whole list", () => {
     expect(field("name")?.value).toBe("");
   });
 
+  test("can be pasted on the phone too: the camera stops, and the same rows come", async () => {
+    await open();
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    await userEvent.click(page.getByRole("button", { name: "Paste text" }));
+    await expect.poll(() => capture.running).toBe(false);
+    const box = await found(() => document.querySelector<HTMLTextAreaElement>("[data-scan-paste]"));
+    await userEvent.fill(page.elementLocator(box), TABLE.lines.map((line) => line.text).join("\n"));
+    await userEvent.click(page.getByRole("button", { name: "Sort it" }));
+    await expect.poll(reviewRows).toEqual([["unticked", "here"], ["ticked"], ["unticked", "stopped"]]);
+  });
+
   test("seen by the camera is asked for as a photo, and fills nothing", async () => {
     await open();
     await userEvent.click(scanButton());
@@ -267,15 +278,4 @@ describe("a whole list", () => {
       .toContain("whole page");
     expect(page.getByRole("button", { name: "Done" }).query()).toBeNull();
   });
-});
-
-test("the web has no Scan", async () => {
-  await renderWithDevice({
-    route: MEDICATION_ROUTES,
-    url: `${LIST}/new`,
-    role: "caretaker",
-    fixtures: [world(), fx.group()],
-  });
-  await waitUntil(() => !!FORM(), "the add sheet");
-  expect(scanButton().query()).toBeNull();
 });

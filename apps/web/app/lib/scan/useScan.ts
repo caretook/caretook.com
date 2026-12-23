@@ -3,7 +3,7 @@ import type { FileRefusal } from "~/lib/documents/documentFile";
 import type { CaptureFailure, StillText } from "~/lib/native/textCapture";
 import type { OneReader, ScanFound, ScanMatch, ScreenReader } from "./scanFound";
 
-import { cutParts, scanLinesText, whatIsIt } from "@caretook/data/domain";
+import { cutParts, pastedText, scanLinesText, whatIsIt } from "@caretook/data/domain";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { prepareFile } from "~/lib/documents/documentFile";
 import { readPdf, readPicture } from "~/lib/native/textCapture";
@@ -25,6 +25,8 @@ type FileNote =
 export type ScanNote =
   | FileNote
   | { kind: "starting" | "looking" | "readingFile" | "sorting" | "waiting" }
+  /** A still is held until what the readers read with is here. */
+  | { kind: "loading" }
   /** The camera sees a whole page: a photo reads it, the moving camera doesn't. */
   | { kind: "page" }
   | { kind: "read"; count: number }
@@ -39,20 +41,26 @@ const NOTHING: Words = { values: {}, unsure: [] };
  * first reader of one record, if there is one; a page of rows is read from a still only, and handed over as soon
  * as it is read. The text is in memory only, and goes when the scan ends, starts over or the app is left.
  * `ready`: whether the camera may start. `takesWords`: text that no reader finds its kind in is handed over
- * too, as words alone.
+ * too, as words alone. `canCapture`: the phone can scan; where it can't (the website), there is no camera and
+ * no file, only pasted text, and leaving the page clears nothing, as in any form there. `loading`: what the
+ * readers read with (the long list of medicine names) is still on its way: a still waits for it, unread.
  */
 export function useScan<Kind extends string>({
   readers,
   ready,
   takesWords = false,
+  canCapture = true,
+  loading = false,
   onDone,
 }: {
   readers: readonly ScreenReader<Kind>[];
   ready: boolean;
   takesWords?: boolean;
+  canCapture?: boolean;
+  loading?: boolean;
   onDone: (found: ScanFound<Kind>) => void;
 }) {
-  const followed = readers.find(isOne) ?? null;
+  const followed = (canCapture && readers.find(isOne)) || null;
   const [phase, setPhase] = useState<Phase>(followed ? "live" : "file");
   /** The reader whose fields show: the camera's, or the one a file's text is most. */
   const [shown, setShown] = useState<OneReader<Kind> | null>(followed);
@@ -66,6 +74,13 @@ export function useScan<Kind extends string>({
   const live = useRef(liveReading<string>(followed?.target.knowsWord));
   const file = useRef<{ text: StillText; matches: ScreenReader<Kind>[]; photo: boolean } | null>(null);
   const ticks = useRef(0);
+  /**
+   * A still's text on its way to the readers. It goes through a render, never straight from the call that read
+   * the file: that call began before the readers it would use were the ones there are now, and it waits here
+   * while `loading`.
+   */
+  const held = useRef<{ text: StillText; photo: boolean } | null>(null);
+  const [holding, setHolding] = useState(false);
   /** Rises when what is under way no longer counts. */
   const turn = useRef(0);
 
@@ -73,6 +88,8 @@ export function useScan<Kind extends string>({
     turn.current++;
     live.current = liveReading<string>(followed?.target.knowsWord);
     file.current = null;
+    held.current = null;
+    setHolding(false);
     ticks.current = 0;
     setReading(NOTHING);
     setLines([]);
@@ -112,6 +129,7 @@ export function useScan<Kind extends string>({
 
   // The live camera ends by itself; a file's text and a pass under way have only this.
   const leave = useEffectEvent(() => {
+    if (!canCapture) return;
     if (phase === "live" || (phase === "file" && !hasFile && !fileNote)) return;
     forget();
     setPhase(followed ? "live" : "file");
@@ -176,6 +194,30 @@ export function useScan<Kind extends string>({
     if (pages) setFileNote({ kind: "pages", ...pages });
   };
 
+  /** Hands a still's text to the readers there are once nothing they read with is on its way. */
+  const park = (text: StillText, photo = false) => {
+    held.current = { text, photo };
+    setPhase("file");
+    setHolding(true);
+  };
+  const resume = useEffectEvent(() => {
+    const waiting = held.current;
+    held.current = null;
+    setHolding(false);
+    if (waiting) void readText(waiting.text, waiting.photo);
+  });
+  useEffect(() => {
+    // After this render is done with: what it reads then sets the screen's state.
+    if (holding && !loading) void Promise.resolve().then(resume);
+  }, [holding, loading]);
+
+  /** Pasted text, read as a still is. Nothing here reads the clipboard: the words are what the person put in the box. */
+  const readPasted = (pasted: string) => {
+    forget();
+    setStopped(null);
+    park({ ...pastedText(pasted), pages: 1, pagesRead: 1 });
+  };
+
   const readFile = async (picked: Blob) => {
     forget();
     setStopped(null);
@@ -198,7 +240,7 @@ export function useScan<Kind extends string>({
       setPhase("file");
       return setFileNote(read);
     }
-    await readText(read.text, read.photo);
+    park(read.text, read.photo);
   };
 
   /** Done: the record read so far. The moving camera never gives a page's rows. */
@@ -226,16 +268,18 @@ export function useScan<Kind extends string>({
   const note: ScanNote =
     phase === "readingFile" || phase === "sorting"
       ? { kind: phase }
-      : failed
-        ? { kind: "stopped", why: failed }
-        : (fileNote ??
-          (phase === "live" && seesPage
-            ? { kind: "page" }
-            : count
-              ? { kind: "read", count }
-              : !followed
-                ? { kind: "waiting" }
-                : { kind: phase === "live" && state !== "running" ? "starting" : "looking" }));
+      : holding
+        ? { kind: loading ? "loading" : "readingFile" }
+        : failed
+          ? { kind: "stopped", why: failed }
+          : (fileNote ??
+            (phase === "live" && seesPage
+              ? { kind: "page" }
+              : count
+                ? { kind: "read", count }
+                : !followed
+                  ? { kind: "waiting" }
+                  : { kind: phase === "live" && state !== "running" ? "starting" : "looking" }));
 
   return {
     windowRef,
@@ -245,7 +289,7 @@ export function useScan<Kind extends string>({
     live: phase === "live",
     /** Whether there is a camera to go back to. */
     hasCamera: !!followed,
-    busy: phase === "readingFile" || phase === "sorting",
+    busy: phase === "readingFile" || phase === "sorting" || holding,
     lines,
     /** The reader whose fields show, with what it read. */
     shown,
@@ -254,7 +298,7 @@ export function useScan<Kind extends string>({
     canFinish: !!shown && (phase === "file" ? hasFile : phase === "live" && !seesPage),
     note,
     readFile,
-    readText,
+    readPasted,
     finish,
     startOver: () => {
       forget();

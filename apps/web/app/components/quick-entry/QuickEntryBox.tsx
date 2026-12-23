@@ -46,8 +46,9 @@ const TEXTAREA_CLASS: Record<QuickEntrySize, string> = {
  * except a due pass's chip, which is Given all in one tap (with the same
  * Undo). On a user's first few
  * focuses a tips panel floats under the empty box (`QuickEntryTips`).
- * On a phone that can scan, the empty box of someone who may add medications and contacts has a Scan button:
- * what it reads shows as one card under the box (`QuickEntryScan`), or goes into the box as a note's words.
+ * The empty box of someone who may add medications and contacts has a Scan button (on the website, where
+ * nothing scans, a paste button): what it reads shows as one card under the box (`QuickEntryScan`), or goes
+ * into the box as a note's words.
  * The timeline leaves it out for viewers; in the quick entry sheet a
  * reader's line shows no cards and no Save, only why (`refusal`).
  * In a language its parser doesn't read (`jotMode`), it's a plain note box:
@@ -119,7 +120,7 @@ function QuickEntryForm({
   const [scanning, setScanning] = useState(false);
   const canScan = useCanScan();
   const { canWrite } = useGroup();
-  const scan = empty && canWrite && canScan && !scanning;
+  const scan = empty && canWrite && canScan !== null && !scanning;
   const room = scan && suggest ? SCAN_AND_SUGGEST_ROOM[size] : scan || suggest ? SUGGEST_ROOM[size] : "";
   const showNames = !plain && !empty && completions.length > 0 && names.open;
   const ownAsk = useQuickEntryAsk(field);

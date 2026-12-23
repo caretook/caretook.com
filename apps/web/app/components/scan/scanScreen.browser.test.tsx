@@ -251,7 +251,7 @@ describe("a photo or a PDF", () => {
     const { onDone } = await open("ios", TARGET, [labelReader(), rowsReader]);
     capture.still = { ...textOf({ lines: [{ text: "Just some words" }] }), pages: 1, pagesRead: 1 };
     pick(await photo());
-    await expect.poll(alert).toBe("Nothing to read here.");
+    await expect.poll(alert).toContain("Nothing to read here.");
     expect(onDone).not.toHaveBeenCalled();
   });
 

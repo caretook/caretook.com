@@ -21,6 +21,7 @@ import { useGroup } from "~/lib/app-shell/group";
 import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { keepUnits } from "~/lib/core/keepUnits";
 import { useText } from "~/lib/i18n/useText";
+import { useDrugNamesLoading } from "~/lib/medications/drugNames";
 import { MEDICATION_SHEET_STATE } from "~/lib/medications/medicationSheets";
 import { passesQuery, toPasses } from "~/lib/medications/passRows.sync";
 import { contactReader } from "~/lib/providers/contactReader";
@@ -64,6 +65,7 @@ export default function QuickEntryScan({
   const passRows = useLiveQuery<PassRow>(query.sql, query.params, NOT_YET);
   const passes = useMemo(() => toPasses(passRows), [passRows]);
   const readers = useMedicationReaders(passes);
+  const loading = useDrugNamesLoading();
   const [found, setFound] = useState<ScanFound<ScanKind> | null>(null);
   const [shown, setShown] = useState(0);
   const [checking, setChecking] = useState<Checking | null>(null);
@@ -76,7 +78,13 @@ export default function QuickEntryScan({
       <ScanScreen
         readers={[readers.label, readers.list, contactReader]}
         takesWords
-        words={{ title: t("jot.title"), how: t("jot.how"), nothing: t("jot.nothing") }}
+        words={{
+          title: t("jot.title"),
+          how: t("jot.how"),
+          nothing: t("jot.nothing"),
+          loading: t("medication.loading"),
+        }}
+        loading={loading}
         onDone={(next) => (next.readings.length ? setFound(next) : onNote(next.text))}
         onCancel={onClose}
       />

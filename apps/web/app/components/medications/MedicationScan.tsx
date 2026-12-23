@@ -7,6 +7,7 @@ import { useState } from "react";
 import { ScanScreen } from "~/components/scan";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
+import { useDrugNamesLoading } from "~/lib/medications/drugNames";
 import { listedMedications, MedicationListReview } from "./MedicationListReview";
 import { useMedicationReaders } from "./useMedicationReaders";
 
@@ -30,6 +31,8 @@ export default function MedicationScan({
   const said = useText(scan);
   const { id: groupId } = useGroup();
   const readers = useMedicationReaders(passes);
+  // A list is never sorted by the short list of names alone while the long one is on its way.
+  const loading = useDrugNamesLoading();
   const [listed, setListed] = useState<ListedMedications | null>(null);
 
   if (!listed)
@@ -40,7 +43,9 @@ export default function MedicationScan({
           title: said("medication.title"),
           how: said("medication.how"),
           nothing: said("medication.nothing"),
+          loading: said("medication.loading"),
         }}
+        loading={loading}
         onDone={({ readings, pages }) => {
           const first = readings[0];
           if (first?.rows === "one") return onDone(first.draft as ScannedMedication);
