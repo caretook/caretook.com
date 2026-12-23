@@ -206,7 +206,7 @@ export const content = {
           ],
           image: {
             name: "providers",
-            alt: "Grandma Edie's contacts: her doctors, her home health aide and others who help, most with a call button.",
+            alt: "Grandma Edie's contacts: her pharmacy, her doctors, her home and the people who help, from A to Z, most with a call button.",
           },
         },
       ],

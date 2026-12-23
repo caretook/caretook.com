@@ -13,7 +13,7 @@ import type {
 import { labelWords, providers } from "@caretook/data/i18n";
 import { filterName } from "@caretook/data/labels/filters";
 import { providerType, providerTypes } from "@caretook/data/labels/providers";
-import { CircleQuestionMark, Map, UserRound, Users } from "lucide-react";
+import { CircleQuestionMark, Map as MapIcon, UserRound, Users } from "lucide-react";
 import { PLAIN_FILL, ProviderTypeIcon } from "~/components/providers";
 import { tagOptionMark } from "~/components/tags";
 import { SearchFilterBar } from "~/components/ui";
@@ -79,10 +79,10 @@ const sections = (tags: readonly Tag[], t: TFunction<"providers">, words: Words)
       ]),
 ];
 
-/** The marks of the choices that are no one type's: none is a row's icon, so none reads as a kind of contact. */
+/** The marks of the choices that are no one type's. Places' is a map, as a pin is a place whose kind isn't set. */
 const PLAIN_MARKS: Partial<Record<string, LucideIcon>> = {
   people: UserRound,
-  places: Map,
+  places: MapIcon,
   [MEMBER_KIND]: Users,
   [UNSET_KIND]: CircleQuestionMark,
 };
