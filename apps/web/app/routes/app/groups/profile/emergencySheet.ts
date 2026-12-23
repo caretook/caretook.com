@@ -129,8 +129,14 @@ export async function saveEmergencySheet(
     before: { people: before.contacts, primaryUserId: before.primaryUserId },
     after: { people: saved.contacts, primaryUserId: saved.primaryUserId },
     undoable,
-    write: ({ people = saved.contacts, primaryUserId }) =>
-      rpc.careGroup.saveEmergencyList({ groupId, people, primaryUserId }, { context: { forUser } }),
+    write: async ({ people, primaryUserId }) => {
+      // Only the primary changed: the list stays as it is now, whoever changed it since.
+      const list = people ?? (await loadStoredEmergencyList(db, groupId)).contacts;
+      return rpc.careGroup.saveEmergencyList(
+        { groupId, people: list, primaryUserId },
+        { context: { forUser } },
+      );
+    },
   });
   return { ok: true };
 }

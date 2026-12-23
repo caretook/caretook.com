@@ -25,13 +25,17 @@ const field = (name: string) => getByCss(`[role=dialog] [name="${name}"]`);
 
 type Device = Awaited<ReturnType<typeof openProfile>>;
 
-/** Save the open sheet and wait for it to close: its toast offers Undo, and Recent actions lists it. */
-const saveAndUndo = async (device: Device) => {
+/**
+ * Save the open sheet and wait for it to close: its toast offers Undo, and
+ * Recent actions lists it. Undone after `meanwhile`, what someone else does.
+ */
+const saveAndUndo = async (device: Device, meanwhile?: () => Promise<unknown>) => {
   await userEvent.click(page.getByRole("button", { name: "Save" }));
   await expect.poll(device.location).toBe(PROFILE_URL);
   await expect.poll(sheet).toBeNull();
   await expect.element(undo()).toBeVisible();
   expect(labels()).toEqual([SAVED]);
+  await meanwhile?.();
   const before = device.calls.calls.length;
   await userEvent.click(undo());
   return () => device.calls.calls.slice(before);
@@ -139,6 +143,28 @@ describe("Undo after a profile sheet's save", () => {
         .poll(() => local(device, `SELECT user_id FROM care_group_member WHERE is_primary_contact = 1`))
         .toBe(TEST_USER.id);
     }
+  });
+
+  test("Emergency contacts: Undo of a new primary contact alone keeps someone added to the list since", async () => {
+    const device = await openProfile();
+    const nora = device.server.contacts[0]!;
+    nora.rank = null;
+    await device.sync(rowsFor(device.server, "owner"));
+    await openSheet("Edit emergency contacts", "Emergency contacts");
+    await userEvent.click(page.getByRole("radio", { name: SAM.name }));
+    const undone = await saveAndUndo(device, async () => {
+      nora.rank = 9;
+      await device.sync(rowsFor(device.server, "owner"));
+    });
+    await expect
+      .poll(() => undone().map((c) => c.input))
+      .toEqual([
+        {
+          groupId: TEST_GROUP.id,
+          people: expect.arrayContaining([{ kind: "contact", contactId: NORA_ID }]) as unknown,
+          primaryUserId: TEST_USER.id,
+        },
+      ]);
   });
 
   test("Emergency contacts: saved as it opened, a primary contact off the list stays as stored; Undo of a change puts back who was on it and who was primary", async () => {

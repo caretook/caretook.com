@@ -1,8 +1,8 @@
-import type { ProviderCreateInput } from "../db";
+import type { ProviderCreateInput, ProviderUpdateInput } from "../db";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createGroup, createUser, createWorld, ok, system } from "../../test/fixtures";
-import { withTransaction } from "../db";
+import { getDb, withTransaction } from "../db";
 import { entryMemberId } from "../db/schema";
 import { isError } from "../errors";
 import { memberContactShareModel, providerModel } from "../models";
@@ -160,6 +160,46 @@ describe("linking a saved person to a member", () => {
     // An answer they gave stands until that number changes too.
     ok(await providerService.update(owner.ctx, dee, { phones: OWN }));
     expect(await open()).toEqual(["phones", "email"]);
+  });
+
+  it("follows the link's rules in an edit that was waiting while it was linked", async () => {
+    const s = await setup();
+    const { viewer, owner, admin } = s.u;
+    ok(await userContactService.update(viewer.ctx, { phones: ACCOUNT }));
+    /** What `edit` answers when `contactId` is linked while it waits. */
+    const during = async (contactId: string, edit: ProviderUpdateInput) => {
+      const { editing } = ok(
+        await withTransaction(async (tx) => {
+          const input = { groupId: s.groupId, contactId, userId: viewer.user.id };
+          ok(await contactMemberService.link({ ...admin.ctx, tx }, input));
+          const editing = providerService.update(owner.ctx, contactId, edit);
+          await vi.waitFor(
+            async () => {
+              const { rowCount } = await getDb().$client.query(
+                `SELECT 1 FROM pg_stat_activity
+                 WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0`,
+              );
+              expect(rowCount).toBe(1);
+            },
+            { timeout: 10_000, interval: 10 },
+          );
+          return { editing };
+        }),
+      );
+      return codeOf(await editing);
+    };
+    const open = async () =>
+      ok(await memberSharingService.contactNotices(viewer.ctx, s.groupId)).map((n) => n.field);
+    const answer = { field: "phones", choice: "leave", groupValue: SAVED } as const;
+
+    const dee = await s.save();
+    expect(await during(dee, { type: "practice" })).toBe("providerService:linkedToMember");
+    ok(await memberSharingService.answerContactNotice(viewer.ctx, s.groupId, answer));
+    expect(await open()).toEqual([]);
+    ok(await s.unlink(dee));
+    expect(await during(dee, { phones: OWN })).toBe("ok");
+    expect(await open()).toEqual(["phones"]);
+    expect((await s.seen())?.phones).toEqual(OWN);
   });
 
   it("can't become a place while linked", async () => {
