@@ -20,9 +20,9 @@ Reads a medicine's label with the phone, in the iPhone and Android apps only, an
 - The camera runs behind the page, where the scan's window is: `useCapture` sets `data-camera-behind`, and `app.css` makes the page see-through and hides everything but the scan. It says only what changed, so a scan is read every `READ_EVERY_MS`.
 - `gatherLines` makes one label of the lines seen over time (a bottle turned); `settle` ticks a field after three like readings over 600 ms, and two different steady values leave it unsure until Start over.
 - **Directions** (`medicationRules.ts`) stop at the next field's line, a person's, a pharmacy's or a medicine's (misread ones too), a phone, a date, or a line that isn't plain words (`directionsWords.ts`).
-- **The name** fills only when every word is a listed name's, a salt's or a release's (`matchDrug`), or from a barcode one product fits. Else what was read is said and the nearest names offered.
+- **The name** fills only when every word is a listed name's, a salt's or a release's (`matchDrug`), or from a barcode one product fits. A salt or release printed after the strength or on the next line is part of it (`nameFrom`); when some of it can't be told, the name is unsure, and a shorter one already ticked goes. Else what was read is said and the nearest names offered.
 - **A schedule** is proposed only from plain English directions (`scheduleFrom`), else it is unknown.
-- After Done, an iPhone with a model of its own gets one pass, at most `SORT_LIMIT_MS`, over the fields still empty (`sortScan`, `USE_PHONE_MODEL`). On the phone only, never Apple's cloud one.
+- After Done, an iPhone with a model of its own gets one pass, at most `SORT_LIMIT_MS`, over the fields the rules never saw a value for (`fieldsToAsk`, `sortScan`, `USE_PHONE_MODEL`): never the name (`rulesOnly`), nor one that hadn't settled at Done (`finalReading`); directions only whole (`saysDirections`), with no schedule proposed from them. On the phone only, never Apple's cloud one.
 - Text and pictures are in memory only, and go at Done, Cancel, Start over or when the app is left.
 
 ## The form

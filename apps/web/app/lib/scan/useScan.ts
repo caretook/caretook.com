@@ -125,9 +125,10 @@ export function useScan<Key extends string, Draft>({
 
   const finish = async () => {
     const text = fileText.current ?? live.current.text();
+    const ending = fileText.current ? reading : live.current.final();
     setPhase("sorting");
     const mine = turn.current;
-    const sorted = await sortScan(target, text, reading);
+    const sorted = await sortScan(target, text, ending);
     if (mine !== turn.current) return;
     forget();
     onDone(target.toDraft(sorted));

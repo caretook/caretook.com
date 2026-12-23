@@ -1,7 +1,7 @@
 import type { Settled } from "./settle";
 
 import { describe, expect, it } from "vitest";
-import { settle, settledReading } from "./settle";
+import { finalReading, settle, settledReading } from "./settle";
 
 /** The state after each reading, 300 ms apart; null is a reading that saw two values. */
 const after = (...rx: (string | null | undefined)[]) => {
@@ -45,5 +45,13 @@ describe("settle", () => {
     expect(after(...part, ...whole).values).toEqual({ rx: whole[0] });
     expect(after(...whole, ...part).values).toEqual({ rx: whole[0] });
     expect(after("3", "3", "3", "30", "30", "30").unsure).toEqual(["rx"]);
+  });
+
+  it("ends unsure of what was read but never ticked, so nothing else fills it", () => {
+    let state: Settled<"rx" | "qty"> = {};
+    for (const [i, rx] of ["111", "222"].entries())
+      state = settle(state, { values: { rx }, unsure: [] }, i * 300);
+    expect(settledReading(state)).toEqual({ values: {}, unsure: [] });
+    expect(finalReading(state)).toEqual({ values: {}, unsure: ["rx"] });
   });
 });

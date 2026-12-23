@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { medicationTarget } from "./medicationTarget";
-import { keepRead } from "./provenance";
+import { fieldsToAsk, keepRead } from "./provenance";
 
 const target = medicationTarget({
   matchName: (text) => (/^(lisinopril|zestril)$/i.test(text) ? text : null),
@@ -17,7 +17,7 @@ const keep = (
 
 describe("keepRead", () => {
   it("keeps what the text says, spacing, case and line ends aside", () => {
-    const values = { name: "Lisinopril", strength: "10 mg", directions: "Take 1 tablet by mouth daily" };
+    const values = { strength: "10 mg", directions: "Take 1 tablet by mouth daily" };
     expect(keep(values)).toEqual(values);
   });
 
@@ -53,7 +53,6 @@ describe("keepRead", () => {
     expect(
       keep({ name: "Lisinopril", strength: "5 MG-325 MG", prescriberName: "Placeholder" }, text),
     ).toEqual({
-      name: "Lisinopril",
       strength: "5 mg-325 mg",
       prescriberName: "Placeholder",
     });
@@ -65,5 +64,24 @@ describe("keepRead", () => {
       refillsLeft: "0",
     });
     expect(keep({ form: "capsule", refillsLeft: "0" })).toEqual({});
+  });
+
+  it("takes a model's directions whole or not at all", () => {
+    const text =
+      "SIG: TAKE 1 TABLET DAILY\nFOR 5 DAYS\nQTY: 5\nDO NOT TAKE 2 TABLETS DAILY\nLISINOPRIL 10 MG";
+    const whole = { directions: "TAKE 1 TABLET DAILY FOR 5 DAYS" };
+    expect(keep(whole, text)).toEqual(whole);
+    for (const directions of ["TAKE 1 TABLET DAILY", "1 TABLET DAILY FOR 5 DAYS", "TAKE 2 TABLETS DAILY"])
+      expect(keep({ directions }, text), directions).toEqual({});
+  });
+});
+
+describe("fieldsToAsk", () => {
+  it("never asks a model for the name, nor for what the rules read or saw two ways", () => {
+    const keys = fieldsToAsk(target, { values: { strength: "10 mg" }, unsure: ["quantity"] }).map(
+      (f) => f.key,
+    );
+    expect(keys).toContain("directions");
+    for (const key of ["name", "nameRead", "strength", "quantity"]) expect(keys).not.toContain(key);
   });
 });

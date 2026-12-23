@@ -5,6 +5,7 @@ import type { Verdict, WordScore } from "~/lib/scan/scoreScan";
 
 import {
   drugNames,
+  fieldsToAsk,
   keepRead,
   matchDrug,
   medicationTarget,
@@ -127,9 +128,7 @@ export type ModelScore = {
 /** What the phone's model adds to the rules on one text, asked as a scan asks it. */
 async function scoreModel(label: FixtureLabel, text: ScanText): Promise<ModelScore> {
   const reading = TARGET.read(text);
-  const empty = TARGET.fields.filter(
-    ({ key, quiet }) => !quiet && !reading.values[key] && !reading.unsure.includes(key),
-  );
+  const empty = fieldsToAsk(TARGET, reading);
   const said = scanLinesText(text);
   const started = performance.now();
   const sorted = await sortText(empty, said);

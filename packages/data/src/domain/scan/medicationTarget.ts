@@ -18,7 +18,7 @@ import {
   printedDay,
   readLabel,
   saysForm,
-  saysName,
+  saysDirections,
   saysPrescriber,
   saysRefills,
   saysStrength,
@@ -66,9 +66,8 @@ const fieldsFor = (
     key: "name",
     hint: "The medicine's name as printed, with its salt and release letters, without its strength or form. Not the brand after 'generic for'.",
     unsureShows: "nameRead",
-    // The same bar as the rules': a known name, whole, or none.
-    accept: matchName,
-    prove: saysName,
+    // A model would name the known part of a longer name, or a medicine a warning names.
+    rulesOnly: true,
   },
   {
     key: "strength",
@@ -81,6 +80,7 @@ const fieldsFor = (
     key: "directions",
     hint: "The full directions for taking or using it, word for word, and nothing after them",
     accept: asDirections,
+    prove: saysDirections(matchName),
   },
   { key: "quantity", hint: "The quantity dispensed, the number only", accept: asCount },
   { key: "refillsLeft", hint: "The refills left, the number only", accept: asCount, prove: saysRefills },
@@ -168,7 +168,7 @@ export function medicationTarget({
         }
       return { values, unsure: [...unsure] };
     },
-    toDraft({ values }) {
+    toDraft({ values, found }) {
       const { name, nameRead, directions } = values;
       return {
         name: name ?? "",
@@ -181,7 +181,9 @@ export function medicationTarget({
         rxNumber: values.rxNumber ?? null,
         lastFilledOn: values.lastFilledOn ? printedDay(values.lastFilledOn) : null,
         type: (values.type as MedicationType | undefined) ?? null,
-        schedule: directions ? scheduleFrom(directions, passes, now()) : null,
+        // Not from what a model found: a part left out ("for 5 days") would change it.
+        schedule:
+          directions && !found?.includes("directions") ? scheduleFrom(directions, passes, now()) : null,
         prescriberName: nameCase(values.prescriberName),
         pharmacyName: nameCase(values.pharmacyName),
       };

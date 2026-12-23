@@ -57,6 +57,12 @@ export function drugNames(entries: readonly string[]): DrugNames {
 /** Whether a word names a release ("ER"), which belongs to the name wherever it's printed. */
 export const isRelease = (word: string) => RELEASES.has(foldSearchText(word));
 
+/** Whether a word says which salt it is, or is one of a release written out: a name without it is cut short. */
+export const isSaltOrSpelledRelease = (word: string) => {
+  const folded = foldSearchText(word);
+  return SALTS.has(folded) || RELEASE_PHRASES.some((phrase) => phrase.includes(folded));
+};
+
 /**
  * The name printed, when every word of it is a listed name's, a salt's or a
  * release's ("METOPROLOL SUCCINATE ER" → "Metoprolol succinate ER"; two listed

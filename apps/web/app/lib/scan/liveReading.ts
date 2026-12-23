@@ -10,6 +10,7 @@ import type {
 } from "@caretook/data/domain";
 
 import {
+  finalReading,
   gatheredLines,
   gatherLines,
   NOTHING_GATHERED,
@@ -25,6 +26,8 @@ export type LiveReading<Key extends string> = {
   see(text: ScanText, at: number): void;
   /** Reads what was gathered so far and answers the settled fields: every `READ_EVERY_MS`. */
   read(target: Pick<ScanTarget<Key>, "read">, at: number): Reading<Key>;
+  /** The reading to end with: what never settled is unsure. */
+  final(): Reading<Key>;
   /** All the label's lines and barcodes so far. */
   text(): ScanText;
 };
@@ -66,6 +69,7 @@ export function liveReading<Key extends string>(): LiveReading<Key> {
       settled = settle(settled, target.read(text()), at);
       return settledReading(settled);
     },
+    final: () => finalReading(settled),
     text,
   };
 }

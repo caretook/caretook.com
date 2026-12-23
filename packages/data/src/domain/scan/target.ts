@@ -11,6 +11,8 @@ export type ScanField<Key extends string = string> = {
   prove?: (value: string, text: string) => boolean;
   /** Read for the draft, not shown or asked of a model. */
   quiet?: true;
+  /** Shown, but never asked of a model: only the rules can tell it well enough. */
+  rulesOnly?: true;
   /** The quiet field to show, unticked, while this one isn't sure. */
   unsureShows?: Key;
 };
@@ -19,6 +21,8 @@ export type ScanField<Key extends string = string> = {
 export type Reading<Key extends string = string> = {
   values: Partial<Record<Key, string>>;
   unsure: readonly Key[];
+  /** The fields a phone's model filled, held to less than what the rules read. */
+  found?: readonly Key[];
 };
 
 /**

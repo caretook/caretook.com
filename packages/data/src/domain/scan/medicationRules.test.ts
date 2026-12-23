@@ -48,7 +48,7 @@ describe("medicationTarget's rules", () => {
     expect(wordsOf(values)).toEqual(wordsOf(right));
     // Whatever the rules say is on the label.
     const text = label.lines.map((line) => line.text).join("\n");
-    const { type: _type, ...printed } = values;
+    const { type: _type, name: _name, ...printed } = values;
     expect(keepRead(target(), printed, text)).toEqual(printed);
   });
 
@@ -82,6 +82,48 @@ describe("medicationTarget's rules", () => {
       name: "Hydrocodone-acetaminophen",
       strength: "5-325 mg",
     });
+  });
+
+  it.each([
+    [["METOPROLOL SUCCINATE", "ER 25 MG TABLET"], "Metoprolol succinate ER"],
+    [["METOPROLOL SUCCINATE", "25 MG TABLET ER"], "Metoprolol succinate ER"],
+    [["METOPROLOL", "SUCCINATE", "ER 25 MG TABLET"], "Metoprolol succinate ER"],
+    [["METOPROLOL 25 MG", "SUCCINATE ER TABLET"], "Metoprolol succinate ER"],
+    [["METOPROLOL 25 MG SUCCINATE"], "Metoprolol succinate"],
+    [["METOPROLOL 25 MG EXTENDED-RELEASE TABLET"], "Metoprolol extended-release"],
+    [["HYDROCODONE-", "ACETAMINOPHEN 5-325 MG TAB"], "Hydrocodone-acetaminophen"],
+  ])("keeps every part of a name printed apart: %j", (lines, name) => {
+    const { values, unsure } = read(...lines);
+    expect(values.name).toBe(name);
+    expect(values.nameRead).toBeUndefined();
+    expect(unsure).toEqual([]);
+  });
+
+  it.each([
+    [["HYDROCODONE 5 MG ACETAMINOPHEN 325 MG TABLET"]],
+    [["METOPROLOL 25 MG SUSTAINED RELEASE TABLET"]],
+    [["METOPROLOL", "SUCC1NATE 25 MG TABLET"]],
+    [["HYDROCODONE-", "ACETAMlNOPHEN 5-325 MG TAB"]],
+    [["METOPROLOL 25 MG", "SUCCINATE LUPN TABLET"]],
+  ])("fills no name when a part of it can't be told: %j", (lines) => {
+    const reading = read(...lines);
+    expect(reading.values.name).toBeUndefined();
+    // A shorter name ticked before this line came into view goes too.
+    expect(reading.unsure).toContain("name");
+    expect(target().toDraft(reading).nameRead?.text).toBeTruthy();
+  });
+
+  it("reads the strength of a delayed-release medicine, whose DR is no doctor's", () => {
+    expect(read("OMEPRAZOLE DR 20 MG CAPSULE").values).toMatchObject({
+      name: "Omeprazole DR",
+      strength: "20 mg",
+      form: "capsule",
+    });
+  });
+
+  it("takes no person, place or other line under a name for a part of it", () => {
+    for (const next of ["DR PLACEHOLDER", "LA SALLE PHARMACY", "QTY: 30", "SAMPLEWOOD, AVERY"])
+      expect(read("LISINOPRIL 10 MG TABLET", next).values.name, next).toBe("Lisinopril");
   });
 
   it.each([
@@ -222,6 +264,15 @@ describe("medicationTarget's barcodes and draft", () => {
       schedule: { type: "scheduled", slots: [{ time: "08:00" }] },
       pharmacyName: "Maple Example Pharmacy",
       prescriberName: null,
+    });
+  });
+
+  it("proposes no schedule from directions a model found", () => {
+    const values = { directions: "TAKE 1 TABLET TWICE DAILY" };
+    expect(target().toDraft({ values, unsure: [] }).schedule).toMatchObject({ type: "scheduled" });
+    expect(target().toDraft({ values, unsure: [], found: ["directions"] })).toMatchObject({
+      directions: values.directions,
+      schedule: null,
     });
   });
 });

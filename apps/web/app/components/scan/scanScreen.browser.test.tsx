@@ -31,13 +31,13 @@ const TARGET: ScanTarget<Key, Partial<Record<Key, string>>> = {
   toDraft: ({ values }) => values,
 };
 
-const open = async (platform: "ios" | "android" = "ios") => {
+const open = async (platform: "ios" | "android" = "ios", target = TARGET) => {
   onPhone(platform);
   const onDone = vi.fn();
   const onCancel = vi.fn();
   await render(
     <ScanScreen
-      target={TARGET}
+      target={target}
       words={{ title: "Scan it", how: "Hold it still.", label: (key) => (key === "rx" ? "Number" : "Count") }}
       onDone={onDone}
       onCancel={onCancel}
@@ -119,6 +119,21 @@ describe("the camera", () => {
     await expect.poll(alert).toContain("Caretook can't use the camera.");
     await button("Open settings").click();
     expect(capture.settingsOpened).toBe(1);
+  });
+
+  test("Done before the readings agree leaves the field empty: the model isn't asked for it", async () => {
+    let reads = 0;
+    const { onDone } = await open("ios", {
+      ...TARGET,
+      read: () => ({ values: { rx: reads++ % 2 ? "6104427" : "6104421" }, unsure: [] }),
+    });
+    capture.sort = () => Promise.resolve({ values: { rx: "6104427", count: "30" } });
+    await expect.poll(() => capture.running).toBe(true);
+    capture.show(LABEL);
+    await expect.poll(() => reads).toBeGreaterThan(2);
+    await button("Done").click();
+    await expect.poll(() => onDone.mock.calls).toEqual([[{ count: "30" }]]);
+    expect(capture.asked.flat().map(({ key }) => key)).toEqual(["count"]);
   });
 
   test("a slow model leaves the rest as read, and Escape cancels only the scan", async () => {

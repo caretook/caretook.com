@@ -18,7 +18,7 @@ export {
   type ScannedProduct,
 } from "./medicationTarget";
 export { printedDay } from "./medicationRules";
-export { keepRead } from "./provenance";
+export { fieldsToAsk, keepRead } from "./provenance";
 export {
   type ScanBarcode,
   type ScanBox,
@@ -27,5 +27,5 @@ export {
   type ScanText,
   scanTokens,
 } from "./scanText";
-export { settle, type Settled, settledReading } from "./settle";
+export { finalReading, settle, type Settled, settledReading } from "./settle";
 export type { Reading, ScanField, ScanTarget } from "./target";

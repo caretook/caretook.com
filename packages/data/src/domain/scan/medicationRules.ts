@@ -4,7 +4,7 @@ import type { ScanLine } from "./scanText";
 import { FORM_WORDS, STRENGTH_UNITS, UNIT_TEXT, wordsIn } from "../medications/medicationWords";
 import { foldSearchText } from "../search/search";
 import { DIRECTIONS_WORDS } from "./directionsWords";
-import { isRelease } from "./drugMatch";
+import { isRelease, isSaltOrSpelledRelease } from "./drugMatch";
 import { lettersApart } from "./gatherLines";
 import { isInText } from "./provenance";
 import { scanTokens } from "./scanText";
@@ -253,6 +253,29 @@ export const asDirections = (value: string) =>
     ? null
     : value;
 
+const DIRECTIONS_LABEL = /^\W*(?:directions?|sig|instructions?|instrucciones|indicaciones)\s*[:.-]\s*/i;
+
+/**
+ * Whether the text has these directions whole: from a line's start to a line's end, with no more of them on the
+ * next. A part of them is another dose: "TAKE 1 TABLET DAILY" isn't what "… DAILY / FOR 5 DAYS" says.
+ */
+export const saysDirections =
+  (matchName: LabelLists["matchName"]) =>
+  (value: string, text: string): boolean => {
+    const said = scanTokens(value).join(" ");
+    const lines = text.split("\n").filter((line) => line.trim());
+    return lines.some((_, i) => {
+      let run = "";
+      for (let k = i; k < lines.length && run.length < said.length; k++) {
+        const line = k === i ? lines[k]!.replace(DIRECTIONS_LABEL, "") : lines[k]!;
+        run = `${run} ${scanTokens(line).join(" ")}`.trim();
+        if (run === said)
+          return k + 1 === lines.length || directionsEnd(lines[k + 1]!, isNameLine(matchName));
+      }
+      return false;
+    });
+  };
+
 type Directions = { answer: Answer; lines: ReadonlySet<ScanLine> };
 
 const directionsIn = (lines: readonly ScanLine[], isName: (line: string) => boolean): Directions => {
@@ -273,7 +296,7 @@ const directionsIn = (lines: readonly ScanLine[], isName: (line: string) => bool
       found
         .map((line) => line.text.trim())
         .join(" ")
-        .replace(/^\W*(?:directions?|sig|instructions?|instrucciones|indicaciones)\s*[:.-]\s*/i, ""),
+        .replace(DIRECTIONS_LABEL, ""),
     );
   });
   const doses = runs.filter((run) => SAYS_DOSE.test(run));
@@ -378,25 +401,114 @@ const pharmacyIn = (lines: readonly string[]) =>
 /** What a label puts before the medicine's name. */
 const NAME_LABEL = /^\W*(?:drug|medication|medicine|med|product|medicamento)(?:\s+name)?\s*:\s*/i;
 
-/** A line's words but its form's, its strength's and what follows: what may be the name. */
-const nameWords = (line: string, strength: Found | null) => {
+type NamePart = {
+  text: string;
+  /** More of the name stands there than could be told. */
+  cut: boolean;
+};
+
+const isNamePart = (word: string) => isRelease(word) || isSaltOrSpelledRelease(word);
+
+/**
+ * What of a line may be the name: its words before the strength, but its form's, and the salt and release
+ * printed after ("10 MEQ TABLET ER", "25 MG SUCCINATE"), which are still which medicine it is.
+ */
+const nameOn = (line: string, matchName: LabelLists["matchName"]): NamePart => {
+  const found = strengthIn(line);
+  const strength = found === "open" ? null : found;
   const plain = line.replace(NAME_LABEL, "");
-  const cut = strength ? plain.slice(0, Math.max(0, strength.at - (line.length - plain.length))) : plain;
-  const kept = wordsIn(cut).filter((word, i) => i === 0 || !formOf(word.lower));
-  // A release printed after the strength or the form is still which medicine it is ("10 MEQ TABLET ER").
-  const after = strength ? words(line.slice(strength.end)).filter(isRelease) : [];
-  return [...kept.map((word) => word.raw), ...after.map((word) => word.toUpperCase())]
-    .join(" ")
-    .replace(/^[\s,;:-]+|[\s,;:-]+$/g, "");
+  const before = strength ? plain.slice(0, Math.max(0, strength.at - (line.length - plain.length))) : plain;
+  const kept = wordsIn(before).filter((word, i) => i === 0 || !formOf(word.lower));
+  const after = strength
+    ? words(line.slice(strength.end)).filter((word) => !formOf(word) && !/^\d/.test(word))
+    : [];
+  const strange = after.filter((word) => !isNamePart(word));
+  // Among words that aren't a name's, a salt may be anything ("LOW SODIUM"), so the name can't be told.
+  const parts = strange.length ? after.filter(isRelease) : after;
+  return {
+    text: [...kept.map((word) => word.raw), ...parts.map((word) => word.toUpperCase())]
+      .join(" ")
+      .replace(/^[\s,;:-]+|[\s,;:-]+$/g, ""),
+    cut:
+      strange.some((word) => matchName(word)) || (strange.length > 0 && after.some(isSaltOrSpelledRelease)),
+  };
+};
+
+const isNameLine = (matchName: LabelLists["matchName"]) => (line: string) =>
+  matchName(nameOn(line, matchName).text) !== null;
+
+/** A line that ends before its name does: "HYDROCODONE-". */
+const ENDS_OPEN = /[-/+&]\s*$/;
+/** A doctor's title, or a word of a place's name, as much as a release. */
+const MAY_BE_A_PERSON = /^\W*(?:dr|la|sa)\W*$/i;
+
+/**
+ * The name that starts on line `i`, with the lines under it that go on with it ("METOPROLOL SUCCINATE" /
+ * "ER 25 MG TABLET"), and the line after the last of them.
+ */
+const nameFrom = (lines: readonly string[], i: number, matchName: LabelLists["matchName"]) => {
+  let { text, cut } = nameOn(lines[i]!, matchName);
+  let line = lines[i]!;
+  let next = i + 1;
+  for (; next < lines.length; next++) {
+    const open = ENDS_OPEN.test(line);
+    const more = nameOn(lines[next]!, matchName);
+    const said = words(more.text).filter((word) => !formOf(word));
+    // Another medicine's own line, unless this one's goes on.
+    if (!said.length || (!open && matchName(more.text))) break;
+    if (!open && !said.every(isNamePart)) {
+      const [first = "", second = ""] = words(lines[next]!);
+      // A name's word among others, or words beside the strength this name lacks: a part misread.
+      if (isSaltOrSpelledRelease(first) || (isRelease(first) && formOf(second))) cut = true;
+      if (strengthIn(lines[next]!) && !strengthIn(line) && !OTHER_LINE.test(lines[next]!)) cut = true;
+      break;
+    }
+    if (MAY_BE_A_PERSON.test(lines[next]!)) cut = true;
+    text +=
+      (open ? (/[-/]\s*$/.exec(line)?.[0].trim() ?? " ") : " ") +
+      more.text
+        .split(" ")
+        .filter((word) => !formOf(word))
+        .join(" ");
+    cut ||= more.cut;
+    line = lines[next]!;
+  }
+  return { text, cut: cut || ENDS_OPEN.test(line), next };
+};
+
+/** Every name on the label: known, or read but not told. */
+const namesIn = (lines: readonly string[], { matchName, nearestNames }: LabelLists) => {
+  const known: string[] = [];
+  const refused: string[] = [];
+  const unknown: string[] = [];
+  const isName = isNameLine(matchName);
+  for (let i = 0; i < lines.length;) {
+    const line = lines[i]!;
+    if (isName(line)) {
+      const { text, cut, next } = nameFrom(lines, i, matchName);
+      const name = cut ? null : matchName(text);
+      if (name) known.push(name);
+      else refused.push(text);
+      i = next;
+      continue;
+    }
+    // Read beside a strength but not known: shown as read. The line above may be a person's name, so it needs
+    // to be near a medicine's.
+    if (strengthIn(line) && !OTHER_LINE.test(line)) {
+      const { text } = nameOn(line, matchName);
+      const above = nameOn(lines[i - 1] ?? "", matchName).text;
+      const goesOn = words(text).every(isNamePart);
+      if (goesOn && nearestNames(above).length) unknown.push(`${above} ${text}`.trim());
+      else if (text) unknown.push(text);
+    }
+    i++;
+  }
+  return { known, refused, unknown };
 };
 
 /** A prescription's number, not a phone's. */
 export const asRxNumber = (value: string) =>
   /^[a-z]?\d[\d-]{3,}\d$/i.test(value) && !PHONE_ONLY.test(value) ? value : null;
-
-/** Whether a name stands somewhere other than after "generic for". */
-export const saysName = (value: string, text: string) =>
-  isInText(value, withoutOtherNames(text.split("\n")).join("\n"));
 
 /** A pharmacy says it is one. */
 export const asPharmacy = (value: string) => (PHARMACY.test(value) && !SENTENCE.test(value) ? value : null);
@@ -439,37 +551,27 @@ export function readLabel(
 ): Record<LabelField, Answer> {
   const texts = withoutOtherNames(label.map((line) => line.text));
   const lines = label.map((line, i) => ({ ...line, text: texts[i]! }));
-  const isName = (line: string) => {
-    const strength = strengthIn(line);
-    return matchName(nameWords(line, strength === "open" ? null : strength)) !== null;
-  };
+  const isName = isNameLine(matchName);
   const directions = directionsIn(lines, isName);
   const rest = lines.filter((line) => !directions.lines.has(line)).map((line) => line.text);
 
-  const drugs = rest.flatMap((line, i) => {
+  const drugs = rest.flatMap((line) => {
     const strength = strengthIn(line);
-    if (!strength || OTHER_LINE.test(line)) return [];
-    const own = nameWords(line, strength === "open" ? null : strength);
-    // A strength on a line of its own: the name is above it.
-    const above = own ? null : nameWords(rest[i - 1] ?? "", null);
-    return [{ line, strength, own, above }];
+    // "OMEPRAZOLE DR 20 MG" is no doctor's line.
+    return strength && (isName(line) || !OTHER_LINE.test(line)) ? [{ line, strength }] : [];
   });
-  const alone = rest.filter((line) => isName(line));
-  const names = only(
-    [...drugs.flatMap(({ own, above }) => own || above || []), ...alone].map((text) => {
-      return matchName(text) ?? matchName(nameWords(text, null)) ?? undefined;
-    }),
+  const names = namesIn(
+    rest.filter((line) => line.trim()),
+    { matchName, nearestNames },
   );
-  // Read beside a strength but not known: shown as read. The line above may be a person's name, so it needs
-  // to be near a medicine's.
-  const unknown = drugs.flatMap(({ own, above }) =>
-    own ? own : above && nearestNames(above).length ? above : [],
-  );
-  const drugLines = [...drugs.map(({ line }) => line), ...alone];
+  // Unsure, not only empty: a shorter name may have ticked before the rest of it came into view.
+  const name: Answer = names.refused.length ? { unsure: true } : only(names.known);
+  const asRead = names.refused.length ? names.refused : name.value || name.unsure ? [] : names.unknown;
+  const drugLines = [...drugs.map(({ line }) => line), ...rest.filter((line) => isName(line))];
   const forms = drugLines.map(formIn);
   return {
-    name: names,
-    nameRead: names.value || names.unsure ? {} : only(unknown.filter((text) => /\p{L}{3}/u.test(text))),
+    name,
+    nameRead: only(asRead.filter((text) => /\p{L}{3}/u.test(text))),
     strength: drugs.some(({ strength }) => strength === "open")
       ? { unsure: true }
       : only(drugs.map(({ strength }) => (strength === "open" ? undefined : strength.text))),

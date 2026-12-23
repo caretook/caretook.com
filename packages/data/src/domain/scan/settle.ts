@@ -55,6 +55,15 @@ export function settle<Key extends string>(
   return next;
 }
 
+/**
+ * The reading a scan ends with: a field read but never ticked is unsure too, since
+ * the readings may not have agreed, and nothing else may fill it.
+ */
+export function finalReading<Key extends string>(state: Settled<Key>): Reading<Key> {
+  const { values } = settledReading(state);
+  return { values, unsure: (Object.keys(state) as Key[]).filter((key) => values[key] === undefined) };
+}
+
 /** The ticked fields, and those that can't be told. */
 export function settledReading<Key extends string>(state: Settled<Key>): Reading<Key> {
   const values: Partial<Record<Key, string>> = {};
