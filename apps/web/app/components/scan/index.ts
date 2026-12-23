@@ -3,3 +3,4 @@ export { ScanButton } from "./ScanButton";
 export { ScannedMark } from "./ScannedMark";
 export { ScanDialog } from "./ScanDialog";
 export { ScanScreen, type ScanWords } from "./ScanScreen";
+export { ScanReview, type ReviewField, type ReviewSaved, type ReviewWords } from "./ScanReview";

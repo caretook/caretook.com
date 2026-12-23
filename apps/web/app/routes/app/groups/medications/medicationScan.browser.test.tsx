@@ -2,6 +2,7 @@ import type { DeviceOptions } from "../../../../../test/device";
 import type { FixtureLabel } from "@caretook/data/scan-labels";
 
 import { SCAN_LABELS } from "@caretook/data/scan-labels";
+import { MEDICATION_PAGES } from "@caretook/data/scan-pages";
 import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../../../test/device";
@@ -58,7 +59,7 @@ const open = async (options: Partial<DeviceOptions> = {}) => {
   });
   return device;
 };
-const scanButton = () => page.getByRole("button", { name: "Scan label" });
+const scanButton = () => page.getByRole("button", { name: "Scan", exact: true });
 const read = () => document.querySelectorAll('[data-scan-field="read"]').length;
 /** Scans what the camera is shown until `fields` have ticked, then Done. */
 const scan = async (fields: number, ...shown: Parameters<typeof capture.show>) => {
@@ -183,7 +184,92 @@ describe("Scan label", () => {
   });
 });
 
-test("the web has no Scan label", async () => {
+// A whole list, from a photo: the rows are checked, saved together and taken back together.
+const TABLE = MEDICATION_PAGES.find((one) => one.id === "TablePasted")!;
+/** A portal's list, a line under a line, as a camera sees it. */
+const PORTAL = MEDICATION_PAGES.find((one) => one.id === "PortalList")!;
+const pickPhoto = async () => {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 40;
+  canvas.getContext("2d")!.fillRect(0, 0, 40, 40);
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+  const files = new DataTransfer();
+  files.items.add(new File([blob!], "photo.png", { type: "image/png" }));
+  const input = await found(() => document.querySelector<HTMLInputElement>("[data-scan-photo]"));
+  input.files = files.files;
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+};
+const reviewRows = () =>
+  [...document.querySelectorAll("[data-scan-review] [data-scan-row]")].map((row) => [
+    row.getAttribute("data-scan-row"),
+    ...[...row.querySelectorAll("[data-scan-badge]")].map((badge) => badge.getAttribute("data-scan-badge")),
+  ]);
+const live = (device: Awaited<ReturnType<typeof open>>) =>
+  device.query<{ name: string; status: string }>(
+    "SELECT name, status FROM medication WHERE deleted_at IS NULL AND name IN ('Aspirin', 'Warfarin') ORDER BY name",
+    [],
+  );
+
+describe("a whole list", () => {
+  test("is checked row by row, saved together, and taken back by one Undo", async () => {
+    const device = await open();
+    const entries = () => device.query("SELECT id FROM timeline_entry WHERE deleted_at IS NULL", []);
+    const before = (await entries()).length;
+    await userEvent.click(scanButton());
+    capture.still = { lines: [...TABLE.lines], barcodes: [], pages: 1, pagesRead: 1 };
+    await pickPhoto();
+    // Lisinopril 10 mg is in the group; the page says Warfarin was stopped.
+    await expect.poll(reviewRows).toEqual([["unticked", "here"], ["ticked"], ["unticked", "stopped"]]);
+    expect(await live(device)).toEqual([]);
+
+    await userEvent.click(page.getByRole("checkbox", { name: /^Warfarin 5 mg/ }));
+    await userEvent.click(page.getByRole("button", { name: "Save 2" }));
+    await expect
+      .poll(() => live(device))
+      .toEqual([
+        { name: "Aspirin", status: "current" },
+        { name: "Warfarin", status: "discontinued" },
+      ]);
+    // Nothing of the person's was in the form, so the sheet has gone to the list.
+    await expect.poll(() => !SHEET() && device.location()).toBe(LIST);
+
+    const toast = await found(() => document.querySelector<HTMLElement>("[data-medications-scanned]"));
+    expect(toast.textContent).toContain("2 medications added");
+    await userEvent.click(page.elementLocator(toast).getByRole("button", { name: "Undo" }));
+    await expect.poll(() => live(device)).toEqual([]);
+    expect((await entries()).length).toBe(before);
+  });
+
+  test("leaves a form the person has typed in open", async () => {
+    const device = await open();
+    await userEvent.fill(await found(() => field("dose")), "1 tablet");
+    await userEvent.click(scanButton());
+    capture.still = { lines: [...TABLE.lines], barcodes: [], pages: 1, pagesRead: 1 };
+    await pickPhoto();
+    await userEvent.click(await found(() => page.getByRole("button", { name: "Save 1" }).query()));
+    await expect.poll(async () => (await live(device)).length).toBe(1);
+    await waitUntil(() => !document.querySelector("[data-scan-review]"), "the review closed");
+    expect(field("dose")?.value).toBe("1 tablet");
+    expect(field("name")?.value).toBe("");
+  });
+
+  test("seen by the camera is asked for as a photo, and fills nothing", async () => {
+    await open();
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    await expect
+      .poll(
+        () => (
+          capture.show({ lines: PORTAL.lines }),
+          document.querySelector("[data-scan-screen]")?.textContent
+        ),
+      )
+      .toContain("whole page");
+    expect(page.getByRole("button", { name: "Done" }).query()).toBeNull();
+  });
+});
+
+test("the web has no Scan", async () => {
   await renderWithDevice({
     route: MEDICATION_ROUTES,
     url: `${LIST}/new`,

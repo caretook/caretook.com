@@ -108,6 +108,7 @@ export function MedicationForm({
   essentials = false,
   startAt = null,
   onDone,
+  onScanned,
   onCancel,
 }: {
   /** Editing this medication; omit to add one. */
@@ -133,6 +134,8 @@ export function MedicationForm({
   startAt?: MedicationSheetPart | null;
   /** After a save; adding one passes the new medication's id. The form itself never navigates. */
   onDone: (id?: string) => void;
+  /** Adding: a scanned list's medications were saved, and the form holds nothing of the person's to keep. */
+  onScanned?: () => void;
   /** Without it there's no Cancel (the setup pages' form stays on its page). */
   onCancel?: () => void;
 }) {
@@ -155,6 +158,13 @@ export function MedicationForm({
   const [fill, setFill] = useState<ScanFill>({});
   const [scans, setScans] = useState(0);
   const touched = useRef({ type: false, schedule: false });
+  /** The form holds something of the person's: typed, picked, or filled by a label's scan. */
+  const edited = useRef(!!draft);
+  // A list's rows are saved by the scan itself. The form, which they never touched, closes only when empty.
+  const listScanned = () => {
+    setScanning(false);
+    if (!edited.current) onScanned?.();
+  };
   const scanned = (read: ScannedMedication) => {
     setScanning(false);
     if (!formRef.current || !readAnything(read)) return;
@@ -447,12 +457,16 @@ export function MedicationForm({
 
   return (
     <>
-      {!medication && <ScanButton onClick={() => setScanning(true)}>{scanWords("label.button")}</ScanButton>}
+      {!medication && (
+        <ScanButton onClick={() => setScanning(true)}>{scanWords("medication.button")}</ScanButton>
+      )}
       <fetcher.Form
         method="post"
         ref={formRef}
         className="space-y-1"
         noValidate
+        onInput={() => (edited.current = true)}
+        onChange={() => (edited.current = true)}
         onSubmit={submitOnce((e) => {
           if (unfinishedDay(e.currentTarget)) e.preventDefault();
         })}
@@ -512,7 +526,12 @@ export function MedicationForm({
       </fetcher.Form>
       {scanning && (
         <Suspense>
-          <MedicationScan passes={passes} onDone={scanned} onCancel={() => setScanning(false)} />
+          <MedicationScan
+            passes={passes}
+            onDone={scanned}
+            onScanned={listScanned}
+            onCancel={() => setScanning(false)}
+          />
         </Suspense>
       )}
     </>

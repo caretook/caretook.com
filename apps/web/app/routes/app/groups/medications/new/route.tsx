@@ -112,6 +112,8 @@ export default function NewMedicationSheet({ loaderData, params }: Route.Compone
         draft={draft}
         today={today}
         onDone={opened}
+        // A scanned list is in the tab underneath: the sheet goes.
+        onScanned={() => close()}
         onCancel={() => close()}
       />
     </Sheet>

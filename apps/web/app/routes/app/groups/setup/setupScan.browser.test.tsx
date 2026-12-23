@@ -1,4 +1,5 @@
 import { SCAN_LABELS } from "@caretook/data/scan-labels";
+import { MEDICATION_PAGES } from "@caretook/data/scan-pages";
 import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { renderWithDevice } from "../../../../../test/device";
@@ -29,7 +30,7 @@ vi.mock("@powersync/capacitor", async () => ({
 const field = (name: string) =>
   document.querySelector<HTMLInputElement>(`[data-medication-form] [name="${name}"]`);
 
-test("a scan fills setup's form, what the short form leaves out included, and the next form is empty", async () => {
+const setup = async () => {
   onPhone();
   capture.reset();
   const device = await renderWithDevice({
@@ -44,10 +45,44 @@ test("a scan fills setup's form, what the short form leaves out included, and th
     role: "owner",
   });
   await waitUntil(() => !!field("name"), "the form");
+  return device;
+};
+
+test("a scanned list is added above setup's form, and Undo takes it away", async () => {
+  await setup();
+  const table = MEDICATION_PAGES.find((one) => one.id === "TablePasted")!;
+  const added = () =>
+    [...document.querySelectorAll("[data-setup-added] li")].map((one) => one.textContent ?? "").join(" | ");
+  await userEvent.click(page.getByRole("button", { name: "Scan", exact: true }));
+  capture.still = { lines: [...table.lines], barcodes: [], pages: 1, pagesRead: 1 };
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 40;
+  canvas.getContext("2d")!.fillRect(0, 0, 40, 40);
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+  const files = new DataTransfer();
+  files.items.add(new File([blob!], "photo.png", { type: "image/png" }));
+  const input = await found(() => document.querySelector<HTMLInputElement>("[data-scan-photo]"));
+  input.files = files.files;
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+
+  // A new group has none of them: both current ones are ticked, the stopped one isn't.
+  await userEvent.click(await found(() => page.getByRole("button", { name: "Save 2" }).query()));
+  await expect.poll(added).toContain("Lisinopril");
+  expect(added()).toContain("Aspirin");
+  expect(added()).not.toContain("Warfarin");
+  expect(field("name")?.value).toBe("");
+
+  const toast = await found(() => document.querySelector<HTMLElement>("[data-medications-scanned]"));
+  await userEvent.click(page.elementLocator(toast).getByRole("button", { name: "Undo" }));
+  await expect.poll(added).toBe("");
+});
+
+test("a scan fills setup's form, what the short form leaves out included, and the next form is empty", async () => {
+  const device = await setup();
   expect(field("refillsLeft")).toBeNull();
   await userEvent.fill(await found(() => field("dose")), "1 tablet");
 
-  await userEvent.click(page.getByRole("button", { name: "Scan label" }));
+  await userEvent.click(page.getByRole("button", { name: "Scan", exact: true }));
   await expect.poll(() => capture.running).toBe(true);
   capture.show(SCAN_LABELS[0]);
   await expect.poll(() => document.querySelectorAll('[data-scan-field="read"]').length).toBe(9);

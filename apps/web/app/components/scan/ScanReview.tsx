@@ -32,8 +32,8 @@ export type ReviewWords<Key extends string> = {
   hereOther?: string;
   /** Under a row's name field while it is empty: what was read, and names to pick from. */
   picks?: (row: ReviewRow<Key>) => { said: string; label: string; names: readonly string[] } | null;
-  /** More under an open row: what saving it will do beyond its fields. */
-  note?: (values: Partial<Record<Key, string>>) => string | null;
+  /** Under a row: what saving it will do beyond its fields. */
+  note?: (row: ReviewRow<Key>) => string | null;
 };
 
 /** What a save answers: done, or why not, and for which of the rows it was given. */
@@ -191,7 +191,7 @@ function ReviewItem<Key extends string>({
       ? [{ id: "check", tone: "warning" as const, text: t("review.check") }]
       : []),
   ];
-  const note = words.note?.(row.values);
+  const note = words.note?.(row);
   return (
     <li className="space-y-2 py-3" data-scan-row={row.ticked ? "ticked" : "unticked"}>
       <div className="flex items-start gap-2">
@@ -220,6 +220,11 @@ function ReviewItem<Key extends string>({
               {text}
             </Badge>
           ))}
+        </p>
+      )}
+      {note && (
+        <p className="ps-9 text-sm" data-scan-note="">
+          {note}
         </p>
       )}
       <p className="text-muted ps-9 text-sm" data-scan-source="">
@@ -289,7 +294,6 @@ function ReviewItem<Key extends string>({
               )}
             </div>
           ))}
-          {note && <p className="text-muted text-sm">{note}</p>}
         </div>
       )}
       <Message tone="error" className="ps-9">

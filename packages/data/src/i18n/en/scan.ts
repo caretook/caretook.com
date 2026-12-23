@@ -56,13 +56,24 @@ export const scan = defineNamespace("scan", {
     stay: "Keep checking",
     refused: "Couldn't save, so nothing was added. Try again.",
   },
+  // A medicine's label or a whole medication list, from Add medication.
+  medication: {
+    button: "Scan",
+    title: "Scan a label or a list",
+    how: "For a label: a plain background, and turn the bottle slowly. For a whole list: take a photo of the page.",
+    nothing: "Nothing here looks like a medication. Try a sharper photo.",
+  },
+  list: {
+    title: "Medications found",
+    otherStrength: "Another strength is here",
+    asStopped: "The page says this was stopped, so it is added as stopped.",
+    schedule: "Schedule: {{schedule}}",
+    added_one: "{{count}} medication added",
+    added_other: "{{count}} medications added",
+  },
   label: {
-    button: "Scan label",
-    title: "Scan label",
-    how: "Use a plain background with no other words in view. Turn a bottle slowly, or lay the flat printed copy down.",
     nameRead: "Read as “{{text}}”. Is it one of these?",
     nameReadOnly: "Read as “{{text}}”. Type the name if that's not right.",
     picks: "Nearest medicine names",
-    nothing: "Nothing here looks like a medicine's label. Try a sharper photo.",
   },
 });
