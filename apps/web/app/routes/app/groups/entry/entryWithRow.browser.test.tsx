@@ -100,7 +100,7 @@ describe("Manage people, in the page's ⋯ menu", () => {
       await addLink();
       expect(WITH()?.querySelector("input, [data-add-provider-link]") ?? null).toBeNull();
       await openSheet();
-      expect(page.getByRole("dialog", { name: sections.assigned }).query()).not.toBeNull();
+      expect(page.getByRole("dialog", { name: words.text.people.title }).query()).not.toBeNull();
       expect(tabs()).toEqual(want);
       await closeSheet();
       await focusedOn(ADD_LINK);

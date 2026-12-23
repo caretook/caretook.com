@@ -85,10 +85,8 @@ function OpenSheet({ entry, ensureStored, needs = false, tab, onClose, onUndoRef
   const name =
     who &&
     ("userId" in who ? member?.name || t("person.unnamed") : "newPerson" in who ? who.newPerson : who.name);
-  // As the entry page's section is headed.
-  const heading = t(entry.kind === "event" ? "sections.assigned" : "roles.with");
   const title = () => {
-    if (!who || !name) return heading;
+    if (!who || !name) return t("people.title");
     return t(heldRoles(roles, who).size ? "sheet.roles.title" : "sheet.roles.addTitle", { name });
   };
   const everyone = (
@@ -105,10 +103,10 @@ function OpenSheet({ entry, ensureStored, needs = false, tab, onClose, onUndoRef
       <div ref={list} hidden={!!who}>
         {needs ? (
           <FormTabs
-            label={heading}
+            label={t("people.title")}
             defaultTab={tab}
             tabs={[
-              { id: "people", label: heading, panel: everyone },
+              { id: "people", label: t("sections.assigned"), panel: everyone },
               {
                 id: "needs",
                 label: t("sheet.needs.title"),
