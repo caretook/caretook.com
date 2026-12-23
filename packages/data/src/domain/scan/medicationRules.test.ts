@@ -268,6 +268,24 @@ describe("medicationTarget's rules", () => {
     expect(cutParts(cut, target().knowsWord).every(({ part }) => part)).toBe(true);
   });
 
+  it("never takes a unit that is the end of another for the unit under a number: G may be MG with its M unread", () => {
+    const read3 = (...texts: string[]) => {
+      const rows = texts.map((text, i) => ({
+        text,
+        box: { x: 20, y: 26 * i, width: 9 * text.length, height: 20 },
+      }));
+      return target().read({ lines: cutParts(rows, target().knowsWord), barcodes: [] }).values;
+    };
+    expect(read3("GABAPENTIN 300", "G CAPSULE", "TAKE 1 CAPSULE").strength).toBeUndefined();
+    expect(
+      read("GABAPENTIN 300", "G CAPSULE", "TAKE 1 CAPSULE", "QTY: 30", "REFILLS: 2").values.strength,
+    ).toBeUndefined();
+    expect(read3("GABAPENTIN 300", "MG CAPSULE", "TAKE 1 CAPSULE").strength).toBe("300 mg");
+    const knows = target().knowsWord!;
+    expect(knows("300", "end", "G CAPSULE")).toBe(false);
+    expect(knows("G", "start", "GABAPENTIN 300")).toBe(false);
+  });
+
   it("knows a row's end by the row under it: a hyphen before letters, a number over its unit", () => {
     const knows = target().knowsWord!;
     expect(knows("LISINO-", "end", "PRIL 10 MG TABLET")).toBe(true);

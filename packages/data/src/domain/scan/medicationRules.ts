@@ -142,7 +142,11 @@ export const knowsLabelWord = (
 
 const AMOUNT = `(?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\.\\d+)?`;
 const UNIT = `(?:${STRENGTH_UNITS})(?![\\p{L}\\p{N}])`;
-const UNIT_FIRST = new RegExp(`^${UNIT}`, "iu");
+// A unit that starts a row under its number, but none that is the end of another: "G" may be "MG" with its M unread.
+const WHOLE_UNITS = STRENGTH_UNITS.split("|").filter(
+  (unit, _, all) => !all.some((other) => other !== unit && other.replace("?", "").endsWith(unit)),
+);
+const UNIT_FIRST = new RegExp(`^(?:${WHOLE_UNITS.join("|")})(?![\\p{L}\\p{N}])`, "iu");
 const AMOUNT_UNIT = `${AMOUNT}\\s*(?:${UNIT})?`;
 /** "10 mg", "5-325 MG", "250 MG/5 ML": whole, for a part of one is another strength. */
 const STRENGTH = new RegExp(
