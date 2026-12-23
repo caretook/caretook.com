@@ -5,6 +5,7 @@ import { reactRouter } from "@react-router/dev/vite";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig, loadEnv, type Plugin, type Rolldown } from "vite";
 
+import { awakeWorker } from "../../scripts/build/awakeWorker.mjs";
 import { clientChunks as lucideChunks } from "../../scripts/build/chunks.mjs";
 import { TEXT_CHUNK, textImportersOf } from "../../scripts/build/manifest.mjs";
 
@@ -204,5 +205,6 @@ export default defineConfig({
   // services.web-phone) sets its own VITE_CACHE_DIR, so the two don't rewrite
   // each other's pre-bundled packages; unset, Vite's default.
   ...(process.env.VITE_CACHE_DIR && { cacheDir: process.env.VITE_CACHE_DIR }),
-  worker: { format: "es" },
+  // `awakeWorker`: PowerSync's answers at once in WebKit (a build's only).
+  worker: { format: "es", plugins: () => [awakeWorker<Plugin>()] },
 });
