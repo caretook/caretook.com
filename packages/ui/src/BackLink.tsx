@@ -6,7 +6,7 @@ import { Link } from "react-router";
 import { buttonClass } from "./buttonClass";
 
 /**
- * The link above a page's heading back to where it belongs ("← Providers"):
+ * The link above a page's heading back to where it belongs ("← Contacts"):
  * a small ghost button, pulled left so its arrow lines up with the text
  * below. `className` is for the outer element only (`md:hidden`). `onClick`
  * may go elsewhere itself (calling `preventDefault`), such as a step back in

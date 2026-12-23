@@ -329,9 +329,7 @@ describe("People and Places", () => {
 
   test("a tab keeps the search and drops the kinds; the line under the results shows only when the other tab has matches, and leads to them", async () => {
     const device = await open({ url: `${PROVIDERS_URL}?type=clinician` });
-    await expect
-      .poll(() => listNames("Current contacts"))
-      .toEqual(["Dr. Elena Alvarez", "Dr. Samuel Patel"]);
+    await expect.poll(() => listNames("Current contacts")).toEqual(["Dr. Elena Alvarez", "Dr. Samuel Patel"]);
     expect(OTHER()).toBeNull();
     await userEvent.type(await found(SEARCH), "westside");
     await expect.poll(() => OTHER()?.textContent).toBe("1 in Places");
@@ -558,7 +556,7 @@ describe("a row is one target, with Full's contact line above it (B-422, B-940)"
 describe("who sees what", () => {
   test("a writer gets Add provider; the header is just “Providers”", async () => {
     await open({ role: "caretaker" });
-    await expect.poll(() => ADD_PROVIDER()?.getAttribute("aria-label")).toBe("Add contact");
+    await expect.poll(() => ADD_PROVIDER()?.getAttribute("aria-label")).toBe("Add a contact");
     await expect
       .poll(() => pageHeader())
       .toEqual({ h1: "Contacts", namesRecipient: false, viewerNote: false });

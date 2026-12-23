@@ -117,7 +117,7 @@ describe("timeline quick entry new items", () => {
       await expect.poll(() => device.location()).toBe(`${GROUP_URL}/contacts/new`);
       await expect.poll(valueOf("data-provider-form", "address")).toBe("12 Main St, Springfield");
       await userEvent.click(page.getByRole("button", { name: "Add contact" }));
-      await expect.poll(() => device.location()).toMatch(/\/providers\/[0-9a-f-]{36}$/);
+      await expect.poll(() => device.location()).toMatch(/\/contacts\/[0-9a-f-]{36}$/);
       const saved = await device.query<{ name: string; specialty: string; address: string }>(
         "SELECT name, specialty, address FROM provider WHERE id <> ?",
         [RIVERSIDE.id],

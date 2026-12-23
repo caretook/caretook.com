@@ -6,8 +6,8 @@ import { Chevron, Collapse, FormRow, GHOST_BG, TITLE_SUB } from "~/components/ui
 import { useText } from "~/lib/i18n/useText";
 
 /**
- * One section of a note's or event's header (Providers, Caretakers, Needs
- * someone, Tags, Files). Its heading is a disclosure button
+ * One section of a note's or event's header (Seeing, Going to, Caretakers,
+ * Needs someone, Tags, Files). Its heading is a disclosure button
  * named by `title`: closed, the heading's line shows `summary` (icons,
  * avatars and counts; "None" before it when `empty`) and hides what the
  * section holds; open, it shows that instead. Each starts closed, or open

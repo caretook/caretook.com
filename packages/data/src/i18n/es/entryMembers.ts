@@ -185,7 +185,8 @@ export default {
       confirm: "Quitar",
     },
     sections: {
-      providers: "Contactos",
+      seeing: "Con quién",
+      about: "Sobre",
       assigned: "Asignado a",
       roles: "Roles",
       none: "Ninguno",

@@ -71,9 +71,9 @@ export default {
     },
     print: {
       when: "{{kind}} · {{when}}",
-      place: "Lugar: {{place}}",
-      placeFrom: "Lugar: {{place}} (de {{provider}})",
-      with: "Con: {{names}}",
+      place: "Adónde: {{place}}",
+      placeFrom: "Adónde: {{place}} (de {{provider}})",
+      contacts: "{{label}}: {{names}}",
     },
   },
 } satisfies Translation<typeof entryPage>;

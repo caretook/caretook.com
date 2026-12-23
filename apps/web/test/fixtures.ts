@@ -770,7 +770,7 @@ export const symptomType = (name = "Nausea", v: Partial<Values<"symptomTypes">> 
 
 // --- Entry todos -------------------------------------------------------------
 
-/** A timeline entry linking a todo (the entry's Todos, the todo's Linked to). */
+/** A timeline entry linking a todo (the entry's Todos, the todo's About). */
 export const entryTodo = (entryId: string, todoId: string, v: Partial<Values<"timelineEntryTodos">> = {}) => {
   const created = hoursAgo(1);
   return row("timelineEntryTodos", {

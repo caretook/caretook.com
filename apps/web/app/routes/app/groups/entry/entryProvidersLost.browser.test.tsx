@@ -182,6 +182,7 @@ describe("made an Easy helper with a provider on the draft", () => {
     const device = await openDraft();
     await device.sync({ ...TRAN, row: { ...TRAN.row, deleted_at: fromNow(0) } });
     await become(device, "easy_helper");
+    await openSection("place");
     await typeIn(PLACE, "Room 2{Enter}");
     await savedUnlinked(device, { title: "Event", place: "Room 2" });
   });

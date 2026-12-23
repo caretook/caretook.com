@@ -74,7 +74,7 @@ function Screen() {
         Fictional refresh
       </button>
       <p data-loads={fetcher.data?.loads ?? ""} />
-      <Link to={appUrls.providers(TEST_GROUP.id)}>Fictional providers link</Link>
+      <Link to={appUrls.providers(TEST_GROUP.id)}>Fictional contacts link</Link>
     </main>
   );
 }

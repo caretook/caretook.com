@@ -38,7 +38,7 @@ const screen = (path: string, id: string): DeviceRoute => ({
   module: {
     default: () => (
       <main>
-        <Link to={PROVIDERS}>Fictional providers link</Link>
+        <Link to={PROVIDERS}>Fictional contacts link</Link>
         <Link to="?fictional=1">Fictional filter link</Link>
         <Link to="/app/settings">Fictional settings link</Link>
       </main>

@@ -2,7 +2,7 @@
 // unit-tested in web:unit (so imports stay relative).
 
 /**
- * Whether to offer "Add "<text>" as a provider": there's text, and no
+ * Whether to offer "Add "<text>" as a contact": there's text, and no
  * provider in the group (linked or not, not deleted) already has that name.
  */
 export const canAddNamed = (

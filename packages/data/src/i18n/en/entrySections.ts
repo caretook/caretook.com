@@ -7,6 +7,7 @@ export const entrySections = defineNamespace("entrySections", {
     dialog: "When it happened",
   },
   place: {
+    title: "Going to",
     label: "Place",
     prefix: "Place:",
     add: "Add a place",

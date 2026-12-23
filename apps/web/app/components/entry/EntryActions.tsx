@@ -111,7 +111,7 @@ export function EntryActions({
   onEdit?: () => void;
   /** An event's Reschedule, and Cancel or Undo cancel (ignored for other kinds). */
   cancel?: EntryCancelActions;
-  /** Opens the providers sheet of a note or event (Manage providers; the entry page). */
+  /** Opens the providers sheet of a note or event (Manage contacts; the entry page). */
   onManageProviders?: () => void;
   /** Opens the People sheet of a note or event (Manage people; the entry page). */
   onManageCaretakers?: () => void;

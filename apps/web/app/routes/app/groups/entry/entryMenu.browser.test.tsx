@@ -10,7 +10,7 @@ import { directory, entryUrl, PROVIDER_ROUTES, SHEET } from "../providers/provid
 import { addLink } from "./entrySectionsWorld";
 
 // The entry page's providers sheet, People sheet and visit prep open from its
-// ⋯ menu (Manage providers, then Manage people; Prepare for this visit, upcoming events only), never from buttons
+// ⋯ menu (Manage contacts, then Manage people; Prepare for this visit, upcoming events only), never from buttons
 // on the page, and only for whoever may use them. Every name is made up.
 
 const { menu } = entries.text;
@@ -60,7 +60,7 @@ describe("the entry page's ⋯ menu", () => {
     expect(await device.queued()).toEqual([]);
   });
 
-  test("a note: Manage providers then Manage people, and no Prepare", async () => {
+  test("a note: Manage contacts then Manage people, and no Prepare", async () => {
     const device = await open(NOTE.id);
     await addLink();
     await device.settle();

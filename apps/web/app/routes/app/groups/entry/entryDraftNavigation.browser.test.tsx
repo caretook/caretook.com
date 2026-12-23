@@ -161,7 +161,7 @@ const fill = async (field: string, text: string) => {
   await userEvent.keyboard("{Enter}");
 };
 
-/** Take Dr. Alvarez off the draft in Manage providers, and close it; `kept` are its other providers. */
+/** Take Dr. Alvarez off the draft in Manage contacts, and close it; `kept` are its other providers. */
 const dropProvider = async (...kept: string[]) => {
   await expect.poll(chips).toEqual(["Dr. Elena Alvarez", ...kept]);
   await openSection("with");

@@ -206,7 +206,7 @@ export const filterChips = () =>
   [...document.querySelectorAll<HTMLElement>('main ul[aria-label="Filters on"] button')].map((b) =>
     b.textContent.trim(),
   );
-/** The Filter button, by its exact name: the sheet ("Filter providers") and the chips ("Filters on") are named alike. */
+/** The Filter button, by its exact name: the sheet ("Filter contacts") and the chips ("Filters on") are named alike. */
 export const filterButton = () => page.getByRole("button", { name: /^Filter(, \d+ on)?$/ });
 /** The open filter sheet. */
 export const filterSheet = () => page.getByRole("dialog", { name: "Filter contacts" });
@@ -299,7 +299,7 @@ export const contactLinks = () =>
     (a) => [a.dataset.action, a.getAttribute("href")],
   );
 
-/** The entry header's Providers section: the chips and the suggestions. */
+/** The entry header's linked contacts (Seeing or About): the chips and the suggestions. */
 export const WITH = () => document.querySelector<HTMLElement>('main header [data-region="with"]');
 /** The sheet's one search. */
 export const PICKER = () => SHEET()?.querySelector<HTMLInputElement>("[data-people-search] input") ?? null;
@@ -330,7 +330,7 @@ export const suggestion = (name: string) =>
   );
 export const ENTRY_TITLE = () => document.querySelector<HTMLTextAreaElement>("main header textarea");
 
-/** Open Manage providers (unless a sheet is open), type `text` in its search, and take the option `optionText`. */
+/** Open Manage contacts (unless a sheet is open), type `text` in its search, and take the option `optionText`. */
 export const pick = async (text: string, optionText: string) => {
   if (!SHEET()) await openProviders();
   await userEvent.fill(await found(PICKER, { message: "the sheet's search" }), text);

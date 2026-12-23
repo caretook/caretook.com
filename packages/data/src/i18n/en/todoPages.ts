@@ -38,7 +38,7 @@ export const todoPages = defineNamespace("todoPages", {
     needsDay: "Choose a due day to repeat",
   },
   links: {
-    title: "Linked to",
+    title: "About",
     boxLabel: "Link to",
     boxPlaceholder: "Contact, medication, note or event",
     provider: "Contact",

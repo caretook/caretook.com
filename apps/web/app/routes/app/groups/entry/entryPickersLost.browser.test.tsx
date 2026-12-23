@@ -9,7 +9,7 @@ import { renderWithDevice } from "../../../../../test/device";
 import { entryUrl, NOW, PLANNER_ROUTES, TRAN } from "../planner/plannerWorld";
 import { ADD_LINK as ADD, openProviders } from "./entrySectionsWorld";
 
-// A picker open on a draft (Manage providers' search, the time chip's) as a role
+// A picker open on a draft (Manage contacts' search, the time chip's) as a role
 // change takes it off the page: the role back, its button or chip is there, closed,
 // with what was picked. The repeat sheet's is entryRepeatLost.browser.test.tsx. The
 // clock is the Planner tests'.

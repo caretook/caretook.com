@@ -22,7 +22,7 @@ import {
 
 // The entry page's header: the title row (Share and ⋯ beside the title), then
 // the details (the People sheet is the ⋯ menu's Manage caretakers), then
-// who's on it in sections (Providers, Assigned to, and Needs someone on
+// who's on it in sections (Seeing or About, Assigned to, and Needs someone on
 // events), each only when it holds someone; Assigned to by role, Needs someone
 // the roles nobody fills; each closed to a summary line (Needs someone open
 // while one is needed); and "I'll take it" as a button by role, here and on a
@@ -36,6 +36,7 @@ const fill = (text: string, values: Record<string, string>) =>
 const VISIT = fx.event({ title: "Heart check", occurredAt: hoursAgo(-24) });
 const NOTE = fx.note({ text: "Quiet morning", occurredAt: hoursAgo(4) });
 const QUIET = fx.note({ text: "Slept well", occurredAt: hoursAgo(3) });
+const LABS = fx.labResults({ text: "All normal", occurredAt: hoursAgo(5) });
 const FILLED = fx.event({ title: "Eye exam", occurredAt: hoursAgo(-48) });
 const NOBODY = fx.event({ title: "Lab draw", occurredAt: hoursAgo(-72) });
 const ROSA = fx.user({ id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1b61", name: "Rosa Delgado" });
@@ -60,7 +61,7 @@ const open = (id: string, role: GroupRole = "caretaker") =>
     route: PROVIDER_ROUTES,
     url: entryUrl(id),
     role,
-    fixtures: [directory(), VISIT, NOTE, QUIET, FILLED, NOBODY, ON_IT],
+    fixtures: [directory(), VISIT, NOTE, QUIET, LABS, fx.link(LABS.id, PATEL.id), FILLED, NOBODY, ON_IT],
   });
 
 const HEADER = () => document.querySelector<HTMLElement>("main header");
@@ -108,12 +109,13 @@ const claimButton = () =>
   page.getByRole("button", { name: fill(claim.label, { role: roles.driver }), exact: true });
 
 describe("the header", () => {
-  test("an event: Share and ⋯ beside the title, the details, People, then Providers (a type icon each), Assigned to by role and Needs someone", async () => {
+  test("an event: Share and ⋯ beside the title, the details, then Seeing (a type icon each, a pharmacy too), Going to, Assigned to by role and Needs someone", async () => {
     await open(VISIT.id);
-    await waitUntil(() => headings().length === 5, "five sections");
+    await waitUntil(() => headings().length === 6, "six sections");
     // Tags, then the Files band, come right after People.
     expect(headings()).toEqual([
-      sections.providers,
+      sections.seeing,
+      bands.text.place.title,
       sections.assigned,
       sections.needsSomeone,
       tagWords.text.chips.label,
@@ -126,11 +128,11 @@ describe("the header", () => {
     expect(actions.querySelector('button[aria-label="Share"]')).not.toBeNull();
     expect(actions.querySelector('button[aria-label^="Actions for"]')).not.toBeNull();
     const time = await found(() => HEADER()?.querySelector("[data-region=time]"));
-    const providers = await found(() => section(sections.providers));
+    const providers = await found(() => section(sections.seeing));
     expect(before(title, time) && before(time, providers)).toBe(true);
 
     const types = () => {
-      const chips = section(sections.providers)?.querySelectorAll<HTMLElement>("li[data-chip]") ?? [];
+      const chips = section(sections.seeing)?.querySelectorAll<HTMLElement>("li[data-chip]") ?? [];
       const byId: Record<string, string | undefined> = {};
       for (const li of chips)
         byId[li.dataset.chip ?? ""] =
@@ -152,12 +154,21 @@ describe("the header", () => {
     expect(needs?.querySelector("[data-people-role]")).toBeNull();
   });
 
-  test("a note: Providers and With, no Needs someone, each closed (an adder's empty Events and Files no toggle): None and how many suggested, and who it was with", async () => {
+  test("lab results: the linked contacts are under About, and there's no Going to", async () => {
+    await open(LABS.id);
+    await waitUntil(() => !!section(sections.about), "About");
+    await openSection("with");
+    expect(section(sections.about)?.querySelector(`[data-chip="${PATEL.id}"]`)).not.toBeNull();
+    expect(headings()).not.toContain(sections.seeing);
+    expect(headings()).not.toContain(bands.text.place.title);
+  });
+
+  test("a note: About and With, no Needs someone, each closed (an adder's empty Events and Files no toggle): None and how many suggested, and who it was with", async () => {
     const device = await open(QUIET.id);
     await waitUntil(() => headings().length === 5, "five sections");
     await device.settle();
     expect(headings()).toEqual([
-      sections.providers,
+      sections.about,
       roles.with,
       tagWords.text.chips.label,
       bands.text.entryEvents.title,
@@ -202,7 +213,7 @@ describe("the header", () => {
 });
 
 describe("closed sections", () => {
-  test("a role needed: Providers and Assigned to closed to their summaries, Needs someone open, an adder's empty Files no toggle; no buttons in the headings", async () => {
+  test("a role needed: Seeing and Assigned to closed to their summaries, Needs someone open, an adder's empty Files no toggle; no buttons in the headings", async () => {
     const device = await open(VISIT.id);
     await waitUntil(() => headings().length === 5, "five sections");
     await device.settle();
@@ -229,8 +240,8 @@ describe("closed sections", () => {
     await waitUntil(() => opened().needs === "false", "Needs someone, closed");
     expect(summary("needs")).toMatchObject({ needed: fill(stack.needed_one, { count: "1" }), people: [] });
 
-    await userEvent.click(page.getByRole("button", { name: sections.providers, exact: true }));
-    await waitUntil(() => opened().with === "true", "Contacts, open");
+    await userEvent.click(page.getByRole("button", { name: sections.seeing, exact: true }));
+    await waitUntil(() => opened().with === "true", "Seeing, open");
     expect(summaryOf("with")).toBeNull();
     expect(bodyClosed("with")).toBe(false);
     expect(headingButtons()).toEqual([]);
@@ -309,11 +320,11 @@ describe("I'll take it", () => {
 });
 
 describe("in Spanish", () => {
-  test("a stored event: the With row, linked todos and the ⋯ menu's visit prep are in Spanish", async () => {
+  test("a stored event: the Seeing and Going to rows, linked todos and the ⋯ menu's visit prep are in Spanish", async () => {
     await applyLanguage("es");
     await open(VISIT.id);
     await waitUntil(() => headings().length === 5, "five sections");
-    expect(headings().slice(0, 2)).toEqual(["Contactos", "Asignado a"]);
+    expect(headings().slice(0, 3)).toEqual(["Con quién", "Adónde", "Asignado a"]);
     await expect.element(page.getByRole("heading", { name: "Tareas", exact: true })).toBeVisible();
     await expect.element(page.getByRole("button", { name: "Vincular una tarea" })).toBeVisible();
     await userEvent.click(await found(() => HEADER()?.querySelector("[data-entry-actions]")));

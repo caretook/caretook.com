@@ -115,7 +115,7 @@ describe("the help page links", () => {
     });
 
   test("a setup step links to the setup page", async () => {
-    await openSetup("providers");
+    await openSetup("contacts");
     const setup = await found(() => link("setup"));
     expect(setup.href).toBe(`${HELP_SITE}${HELP_PAGES.setup}`);
   });

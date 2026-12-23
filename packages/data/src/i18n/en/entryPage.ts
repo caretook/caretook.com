@@ -80,8 +80,8 @@ export const entryPage = defineNamespace("entryPage", {
   // The entry on paper.
   print: {
     when: "{{kind}} · {{when}}",
-    place: "Place: {{place}}",
-    placeFrom: "Place: {{place}} (from {{provider}})",
-    with: "With: {{names}}",
+    place: "Going to: {{place}}",
+    placeFrom: "Going to: {{place}} (from {{provider}})",
+    contacts: "{{label}}: {{names}}",
   },
 });

@@ -1,4 +1,4 @@
-import type { ProviderRow } from "~/lib/providers/providers.sync";
+import type { LocalProvider, ProviderRow } from "~/lib/providers/providers.sync";
 
 import { MapPin } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
@@ -12,12 +12,59 @@ import { placeMapAction, shownPlace } from "~/lib/appointments/entryPlace";
 import { useText } from "~/lib/i18n/useText";
 import { useLiveQuery } from "~/lib/sync";
 import { entryProvidersQuery, providersQuery, toProviders } from "~/lib/providers/providers.sync";
+import { EntrySection } from "./EntrySection";
 import { usePlaceSuggestions } from "./usePlaceSuggestions";
 
-const NO_ROWS: ProviderRow[] = [];
+/** The contacts before the first read: the section waits for them, so "None" never flashes before a contact's address. */
+const NOT_READ_YET: ProviderRow[] = [];
+
+type PlaceProps = {
+  /** The stored place. */
+  place: string | null;
+  canWrite: boolean;
+  /** Called with the trimmed text (null for empty) to save; resolves to whether it was. */
+  onCommit: (place: string | null) => Promise<boolean>;
+};
 
 /**
- * The entry header's place region (events): where the appointment is. With
+ * The entry page's Going to section (`data-region="place"`, events): where the
+ * appointment is, typed or from a linked contact (`EntryPlaceRow`). It starts
+ * open when there's a place, so its map action is one tap away. With none, a
+ * writer sees "None", closed, and a viewer sees no section. `editRevision`
+ * remounts the row alone: the section stays open through an edit.
+ */
+export function EntryPlaceSection({
+  entryId,
+  editRevision,
+  ...row
+}: PlaceProps & { entryId: string; editRevision: number }) {
+  const t = useText(sectionText);
+  const query = entryProvidersQuery(entryId);
+  const rows = useLiveQuery<ProviderRow>(query.sql, query.params, NOT_READ_YET);
+  const providers = useMemo(() => toProviders(rows), [rows]);
+  const { id: groupId } = useGroup();
+  const groupQuery = useMemo(() => providersQuery(groupId), [groupId]);
+  const groupRows = useLiveQuery<ProviderRow>(groupQuery.sql, groupQuery.params, NOT_READ_YET);
+  const groupProviders = useMemo(() => toProviders(groupRows), [groupRows]);
+  const shown = shownPlace(row.place, providers, groupProviders);
+  if (!shown && (rows === NOT_READ_YET || groupRows === NOT_READ_YET)) return null;
+  return (
+    <EntrySection
+      region="place"
+      title={t("place.title")}
+      empty={!shown}
+      showEmpty={row.canWrite}
+      goesEmpty
+      defaultOpen
+      summary={shown && <span className="truncate">{shown.text}</span>}
+    >
+      <EntryPlaceRow key={editRevision} {...row} providers={providers} groupProviders={groupProviders} />
+    </EntrySection>
+  );
+}
+
+/**
+ * Where an event is. With
  * nothing typed it shows the first linked provider's place, greyed, "from
  * <provider>". Writers pick from the group's records or type a place (saved on
  * a pick, Enter or leaving; an empty field goes back to the default). A place
@@ -27,27 +74,19 @@ const NO_ROWS: ProviderRow[] = [];
  * A long place wraps, and the field keeps a stored address's line breaks, so
  * saving an edit never runs its lines together.
  */
-export function EntryPlaceRow({
-  entryId,
+function EntryPlaceRow({
   place,
   canWrite,
   onCommit,
-}: {
-  entryId: string;
-  /** The stored place. */
-  place: string | null;
-  canWrite: boolean;
-  /** Called with the trimmed text (null for empty) to save; resolves to whether it was. */
-  onCommit: (place: string | null) => Promise<boolean>;
+  providers,
+  groupProviders,
+}: PlaceProps & {
+  /** The event's linked contacts. */
+  providers: LocalProvider[];
+  /** The group's contacts, for a clinician's places and the suggestions. */
+  groupProviders: LocalProvider[];
 }) {
   const t = useText(sectionText);
-  const query = entryProvidersQuery(entryId);
-  const rows = useLiveQuery<ProviderRow>(query.sql, query.params, NO_ROWS);
-  const providers = useMemo(() => toProviders(rows), [rows]);
-  const { id: groupId } = useGroup();
-  const groupQuery = useMemo(() => providersQuery(groupId), [groupId]);
-  const groupRows = useLiveQuery<ProviderRow>(groupQuery.sql, groupQuery.params, NO_ROWS);
-  const groupProviders = useMemo(() => toProviders(groupRows), [groupRows]);
   const fallback = shownPlace(null, providers, groupProviders);
 
   const stored = place ?? "";

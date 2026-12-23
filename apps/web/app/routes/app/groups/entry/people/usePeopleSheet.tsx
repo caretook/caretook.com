@@ -50,7 +50,7 @@ export function usePeopleSheet(props: EntryPeopleProps) {
   return useEntrySheet((callbacks) => <PeopleSheet {...props} {...callbacks} isOpen />);
 }
 
-/** The providers sheet of a note or event (writers only): the ⋯ menu's Manage providers. */
+/** The providers sheet of a note or event (writers only): the ⋯ menu's Manage contacts. */
 export function useProvidersSheet(props: EntryProvidersProps) {
   return useEntrySheet((callbacks) => <ProvidersSheet {...props} {...callbacks} isOpen />);
 }

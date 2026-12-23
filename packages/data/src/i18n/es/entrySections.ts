@@ -10,6 +10,7 @@ export default {
       dialog: "Cuándo ocurrió",
     },
     place: {
+      title: "Adónde",
       label: "Lugar",
       prefix: "Lugar:",
       add: "Agregar un lugar",

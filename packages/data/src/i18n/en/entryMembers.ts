@@ -187,7 +187,9 @@ export const entryMembers = defineNamespace("entryMembers", {
   },
   // The entry page's sections of who's on a note or event.
   sections: {
-    providers: "Contacts",
+    // The linked contacts: who an event is with, or whom a note or lab results are about.
+    seeing: "Seeing",
+    about: "About",
     // Who is on an event; on a note, `roles.with`.
     assigned: "Assigned to",
     roles: "Roles",

@@ -79,7 +79,7 @@ export const memberMentionOptions = (
     .slice(0, limit);
 };
 
-/** The popup's last row for writers: add the typed name as a new provider (a clinician). */
+/** The popup's last row for writers: add the typed name as a new contact (a clinician). */
 export type MentionAdd = { kind: "add"; name: string; label: string };
 
 /**

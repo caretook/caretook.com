@@ -40,7 +40,7 @@ export default {
       needsDay: "Elige una fecha límite para repetirla",
     },
     links: {
-      title: "Vinculada con",
+      title: "Sobre",
       boxLabel: "Vincular con",
       boxPlaceholder: "Contacto, medicamento, nota o evento",
       provider: "Contacto",

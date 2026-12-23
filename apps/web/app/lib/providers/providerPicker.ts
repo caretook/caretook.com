@@ -61,7 +61,7 @@ export const pickerOptions = (
 };
 
 /**
- * Whether to offer adding the typed name as a new provider: there's text,
+ * Whether to offer adding the typed name as a new contact: there's text,
  * and no live provider that fits has that name already (case and accents
  * ignored), nor one of `pending` (names already chosen to add).
  */
@@ -77,7 +77,7 @@ export const canAddPicked = (
   return !providers.some((p) => !p.deletedAt && fits(p.type) && fold(p.name.trim()) === name);
 };
 
-/** What a chosen provider's chip says: its name, "Removed provider" once deleted, "(new)" before it's saved. */
+/** What a chosen provider's chip says: its name, "Removed contact" once deleted, "(new)" before it's saved. */
 export const chosenLabel = (name: string, { deleted = false, isNew = false } = {}, words: Words = ENGLISH) =>
   isNew
     ? words.of(providerParts)("picker.unsaved", { name })

@@ -60,7 +60,7 @@ const LINKED_ROUTES: DeviceRoute[] = [
         <>
           <p>Timeline page</p>
           <Link to={appUrls.timeline(LOU.id)}>Grandpa Lou</Link>
-          <Link to={appUrls.setup(TEST_GROUP.id, "providers")}>Set up providers</Link>
+          <Link to={appUrls.setup(TEST_GROUP.id, "providers")}>Set up contacts</Link>
           <Link to={appUrls.newEntry(TEST_GROUP.id, "note")}>New note</Link>
         </>
       ),
@@ -253,7 +253,7 @@ describe("the setup nudges", () => {
         {
           path: "/app/groups/:groupId/timeline",
           module: {
-            default: () => <Link to={appUrls.setup(TEST_GROUP.id, "providers")}>Set up providers</Link>,
+            default: () => <Link to={appUrls.setup(TEST_GROUP.id, "providers")}>Set up contacts</Link>,
           },
         },
         {

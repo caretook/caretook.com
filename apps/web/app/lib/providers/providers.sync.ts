@@ -105,7 +105,7 @@ export const isProviderType = (value: string | null): value is ProviderType =>
 /**
  * A local row as a provider, or null for one this build can't show (a newer
  * type, a half-synced row). A deleted one may have no name (a delete scrubs
- * it): screens name it "Removed provider".
+ * it): screens name it "Removed contact".
  */
 export const toProvider = (row: ProviderRow): LocalProvider | null => {
   if (!isProviderType(row.type) || !row.group_id || (!row.name && !row.deleted_at)) return null;
@@ -670,7 +670,7 @@ export const unlinkProvider = async (
 
 /**
  * Add a provider and link it to an event or note in one local transaction
- * (the picker's "Add … as a provider"), so the upload queue has the
+ * (the picker's "Add … as a contact"), so the upload queue has the
  * provider's PUT before the link's.
  */
 export const createAndLinkProvider = async (
