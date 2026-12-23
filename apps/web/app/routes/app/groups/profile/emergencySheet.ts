@@ -41,7 +41,7 @@ import { canManageEmergencyContacts } from "@caretook/data/domain";
 /**
  * The members and the saved people on the list as the device has them, and
  * who the link asks to add (`?add=`: a contact's page sends someone without a
- * phone here); anyone but a manager lands on the profile.
+ * phone here, a member with no saved contact by their account); anyone but a manager lands on the profile.
  */
 export async function loadEmergencySheet(
   context: Readonly<RouterContextProvider>,
@@ -58,11 +58,13 @@ export async function loadEmergencySheet(
     add ? readRows<ProviderRow>(db, providerQuery(add)) : [],
   ]);
   const person = added[0] ? toProvider(added[0]) : null;
+  const saved = person?.groupId === groupId && !person.deletedAt ? person : null;
   return {
     userId: user.id,
     members,
     contacts: toEmergencyContacts(rows),
-    add: person?.groupId === groupId && !person.deletedAt ? person : null,
+    add: saved,
+    addMemberId: saved?.memberId ?? members.find((m) => m.user_id === add)?.user_id ?? null,
   };
 }
 

@@ -22,7 +22,19 @@ export type InviteRow = {
   expiresAt: string;
   respondedAt: string | null;
   sentBy: { userId: string; name: string | null } | null;
+  /** The saved person it was made for, and their name (`withContactNames`). */
+  contactId?: string | null;
+  contactName?: string | null;
 };
+
+/** An invite's or a link's row on the Members page, for a link to it. */
+export const inviteRowId = (inviteId: string) => `invite-${inviteId}`;
+
+/** The invites or links, each with the name of the saved person it was made for. */
+export const withContactNames = <T extends { contactId?: string | null }>(
+  rows: readonly T[],
+  names: ReadonlyMap<string, string>,
+) => rows.map((row) => ({ ...row, contactName: names.get(row.contactId ?? "") ?? null }));
 
 /** The roles a member may invite by email (none: no Invite button). */
 export const emailInviteRoles = (myRole: string | null) => invitableRoles(myRole, "email");

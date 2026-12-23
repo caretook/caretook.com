@@ -18,6 +18,7 @@ import { z } from "zod";
 import { careGroupSchema } from "../care-groups/careGroup";
 import { userSchema } from "../auth/user";
 import { audits, enumCheck, id, timestamps } from "../core/columns";
+import { uuidV5 } from "../../../domain/core/uuidV5";
 
 // A care group's directory of providers: clinicians, practices and
 // facilities, pharmacies, labs, people who help (an aide, a relative, a friend,
@@ -138,6 +139,21 @@ export const PRACTICE_HAS_PROVIDERS_MESSAGE =
 /** Why a contact who is a member can't be deleted: the same on the device and the server (providerService:linkedToMember). */
 export const LINKED_TO_MEMBER_MESSAGE =
   "This contact is merged with a member of the group. Separate them first.";
+
+/** The namespace for app-made contacts' ids (a fixed, random UUID; never change it). */
+export const MEMBER_CONTACT_NAMESPACE = "a77f6e06-4fc2-4fb4-9f25-a9fc85609775";
+
+/**
+ * The id of the contact the app makes for a member nobody saved, to hold the
+ * first note or tag on them: the version 5 UUID of the group and the account,
+ * so two devices offline make the same row. Case-insensitive in its inputs.
+ */
+export const memberContactId = (groupId: string, userId: string) =>
+  uuidV5(`${groupId.toLowerCase()}:${userId.toLowerCase()}`, MEMBER_CONTACT_NAMESPACE);
+
+/** Whether the app made this contact for the member it names: its name is theirs, not one the group saved. */
+export const isAppMadeContact = (contact: { id: string; groupId: string; memberUserId: string | null }) =>
+  !!contact.memberUserId && contact.id === memberContactId(contact.groupId, contact.memberUserId);
 
 /** A labelled phone number ("Office", "Fax", "After hours"). */
 export type ProviderPhone = { label: string; number: string };
@@ -306,9 +322,12 @@ export const providerCreateZSchema = z
   .refine(hoursFit, HOURS_ISSUE);
 export type ProviderCreateInput = z.input<typeof providerCreateZSchema>;
 
-/** Upsert input (PowerSync's upload queue): a create whose `id` is required. */
+/**
+ * Upsert input (PowerSync's upload queue): a create whose `id` is required.
+ * `memberUserId` only on the contact the app makes for a member (`memberContactId`).
+ */
 export const providerUpsertZSchema = z
-  .object({ id: z.uuid(), groupId: z.uuid(), ...providerFields })
+  .object({ id: z.uuid(), groupId: z.uuid(), memberUserId: z.uuid().nullish(), ...providerFields })
   .refine(hoursFit, HOURS_ISSUE);
 export type ProviderUpsertInput = z.input<typeof providerUpsertZSchema>;
 

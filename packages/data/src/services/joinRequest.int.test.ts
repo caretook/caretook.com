@@ -14,7 +14,7 @@ import {
 } from "../db/schema";
 import { isError } from "../errors";
 import { careGroupConsentModel, careGroupMemberModel } from "../models";
-import { careGroupInviteService, joinRequestService, timelineEntryService } from ".";
+import { careGroupInviteService, joinRequestService, providerService, timelineEntryService } from ".";
 import { REASK_COOLDOWN_DAYS } from "./joinRequestService";
 
 // Invite links and join requests. Each test builds its own group and users.
@@ -449,5 +449,34 @@ describe("signing up with a link", () => {
     expect(invite.kind).toBe("link");
     ok(await careGroupInviteService.revoke(s.owner.ctx, made.invite.id));
     expect(codeOf(await careGroupInviteService.ticketFor(made.token))).toBe("ticket:invalid");
+  });
+});
+
+describe("a link made for a saved person", () => {
+  it("links whoever is approved, lets no second person in, and waits until their request is answered", async () => {
+    const s = await setup();
+    const saved = ok(
+      await providerService.create(system, { groupId: s.groupId, type: "friend", name: "Dee W." }),
+    )!;
+    const about = { groupId: s.groupId, contactId: saved.id };
+    const make = async () =>
+      ok(await careGroupInviteService.createLink(s.admin.ctx, { ...about, role: "viewer", maxUses: 5 }));
+    const waiting = async () => ok(await careGroupInviteService.waitingForContact(s.admin.ctx, about))?.id;
+    const [dee, other] = [await createUser("dee"), await createUser("other")];
+
+    const declined = await make();
+    expect(declined.invite.maxUses).toBe(1);
+    const asked = requestIdOf(await ask(other, declined.token));
+    expect(await waiting()).toBe(declined.invite.id);
+    ok(await joinRequestService.decline(s.owner.ctx, asked));
+    expect(await waiting()).toBeUndefined();
+
+    const made = await make();
+    const request = requestIdOf(await ask(dee, made.token));
+    expect(codeOf(await ask(s.outsider, made.token))).toBe("careGroupInviteService:unusable");
+    ok(await joinRequestService.approve(s.owner.ctx, request));
+    expect(await roleOf(s.groupId, dee.user.id)).toBe("viewer");
+    expect(ok(await providerService.getById(s.admin.ctx, saved.id))?.memberUserId).toBe(dee.user.id);
+    expect(await waiting()).toBeUndefined();
   });
 });

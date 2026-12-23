@@ -90,34 +90,34 @@ export function useFormProviders(groupId: string, initial: ProviderRow[]): Local
 type ProviderConditionRow = ConditionRow & { manages: number };
 
 /** The live conditions a provider diagnosed or manages (`manages` says which: 1 when they manage it). */
-export const providerConditionsQuery = (groupId: string, providerId: string): LocalQuery => ({
+export const providerConditionsQuery = (groupId: string, providerIds: readonly string[]): LocalQuery => ({
   sql: `SELECT c.*, EXISTS (
-            SELECT 1 FROM condition_manager cm WHERE cm.condition_id = c.id AND cm.provider_id = ?
+            SELECT 1 FROM condition_manager cm WHERE cm.condition_id = c.id AND cm.provider_id IN (SELECT value FROM json_each(?))
           ) AS manages
         FROM recipient_condition c
         WHERE c.group_id = ? AND c.deleted_at IS NULL
-          AND (c.diagnosed_by_id = ? OR c.id IN (
-            SELECT condition_id FROM condition_manager WHERE provider_id = ?
+          AND (c.diagnosed_by_id IN (SELECT value FROM json_each(?)) OR c.id IN (
+            SELECT condition_id FROM condition_manager WHERE provider_id IN (SELECT value FROM json_each(?))
           ))`,
-  params: [providerId, groupId, providerId, providerId],
+  params: [JSON.stringify(providerIds), groupId, JSON.stringify(providerIds), JSON.stringify(providerIds)],
 });
 
 export type ProviderCondition = LocalCondition & { diagnosed: boolean; manages: boolean };
 
 const NO_ROWS: ProviderConditionRow[] = [];
 
-/** A provider's conditions, live, active first (then by since and name). */
-export function useProviderConditions(groupId: string, providerId: string): ProviderCondition[] {
-  const q = useMemo(() => providerConditionsQuery(groupId, providerId), [groupId, providerId]);
+/** The conditions of a provider, or of a member's several contacts, live, active first (then by since and name). */
+export function useProviderConditions(groupId: string, providerIds: readonly string[]): ProviderCondition[] {
+  const q = useMemo(() => providerConditionsQuery(groupId, providerIds), [groupId, providerIds]);
   const rows = useLiveQuery<ProviderConditionRow>(q.sql, q.params, NO_ROWS);
   return useMemo(() => {
     const manages = new Set(rows.filter((r) => Number(r.manages) === 1).map((r) => r.id));
     return sortConditions(
       toConditions(rows).map((c) => ({
         ...c,
-        diagnosed: c.diagnosedById === providerId,
+        diagnosed: !!c.diagnosedById && providerIds.includes(c.diagnosedById),
         manages: manages.has(c.id),
       })),
     );
-  }, [rows, providerId]);
+  }, [rows, providerIds]);
 }

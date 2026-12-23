@@ -3,6 +3,7 @@ import type {
   DeviceRow,
   medications,
   noteDocuments,
+  providers,
   recipientConditions,
   recordTags,
   timelineEntries,
@@ -15,7 +16,7 @@ import type { TodoRow } from "../todos/todos.sync";
 
 import { MAX_TODO_DEPTH } from "@caretook/data/domain";
 import { TAG_TARGET_COLUMNS, TAG_TARGETS } from "@caretook/data/schema";
-import { placeNamesColumn, providerColumns } from "../providers/providerPlaces.sync";
+import { linkedMemberSql, placeNamesColumn, providerColumns } from "../providers/providerPlaces.sync";
 import { windowLinksQuery } from "../providers/providers.sync";
 import { readRows } from "../timeline/timeline.sync";
 import { todoRowSql } from "../todos/todoRow.sync";
@@ -84,6 +85,16 @@ export const readSearchProviders = (db: SyncDb, groupId: string, ids: string) =>
     groupId,
     ids,
   ]);
+
+/** The ids of the saved people linked to a member of the group: search shows the member instead. */
+export const readLinkedContactIds = async (db: SyncDb, groupId: string) =>
+  (
+    await db.powersync.getAll<DeviceRow<typeof providers, "id">>(
+      `SELECT p.id FROM provider p WHERE p.group_id = ? AND p.deleted_at IS NULL
+       AND p.member_user_id IS NOT NULL AND ${linkedMemberSql("p")} IS NOT NULL`,
+      [groupId],
+    )
+  ).map((row) => row.id);
 
 export type SearchMedicationRow = DeviceRow<typeof medications>;
 

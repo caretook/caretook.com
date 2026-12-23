@@ -22,11 +22,14 @@ import {
   DIRECTORY_TABS,
   directoryChoices,
   directoryList,
+  onTab,
   otherTab,
   parseDirectoryFilters,
   tabSearch,
-  tabTypes,
 } from "~/lib/providers/providerDirectory";
+import { peopleList } from "~/lib/providers/peopleList";
+import { useGroupPeople } from "~/lib/providers/useGroupPeople";
+import { loadMemberDetailRows } from "~/lib/care-groups/members.sync";
 import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
 import { PROVIDER_SHEET_STATE } from "~/lib/providers/providerSheetLink";
@@ -44,7 +47,7 @@ import { useProvidersView } from "./useProvidersView";
 
 // Shared by web + native. The group's provider directory, read from the
 // device's local copy (live, so it works offline and follows other members'
-// changes), on two tabs, People and Places (`?tab=places`), each A to Z, the care
+// changes), on two tabs, People and Places (`?tab=places`), each A to Z, the group's members among the people, the care
 // recipient's home among the places. Search (`?q=`), the tab's kinds (`?type=`, repeated) and the tags (`?tag=`, repeated) live in
 // the URL (the search box, then the filter sheet for the rest); the list is filtered and ordered
 // on the device (`lib/providers/providerDirectory.ts`).
@@ -55,19 +58,20 @@ export const meta = () => [{ title: pageTitle(textOf(providersText)("title")) }]
 const PROVIDER_SHEETS = ["providers", "contacts", "visit-notes"];
 
 /**
- * Every provider in the group (not deleted), the home's address, and the
+ * Every provider in the group (not deleted), its members, the home's address, and the
  * user's groups (for "Import from another group"): the first render's rows, before the live
  * queries take over.
  */
 export async function clientLoader({ params, context }: Route.ClientLoaderArgs) {
   getGroup(context);
   const { db } = context.get(sessionContext);
-  const [rows, groups, addressRows] = await Promise.all([
+  const [rows, memberRows, groups, addressRows] = await Promise.all([
     readRows<ProviderRow>(db, providersQuery(params.groupId)),
+    loadMemberDetailRows(db, params.groupId),
     readRows<GroupRow>(db, myGroupsQuery(db.userId)),
     loadHomeAddressRows(db, params.groupId),
   ]);
-  return { rows, groups, addressRows };
+  return { rows, memberRows, groups, addressRows };
 }
 
 /**
@@ -101,6 +105,8 @@ export default function Providers({ loaderData, params }: Route.ComponentProps) 
   const rows = useLiveQuery<ProviderRow>(query.sql, query.params, loaderData.rows);
   const providers = useMemo(() => toProviders(rows), [rows]);
   const names = useMemo(() => placeNameMap(providers), [providers]);
+  const people = useGroupPeople(groupId, loaderData.memberRows, providers);
+  const listed = useMemo(() => peopleList(people, providers), [people, providers]);
   const mine = myGroupsQuery(group.userId);
   const groups = useLiveQuery<GroupRow>(mine.sql, mine.params, loaderData.groups);
   const canImport = group.canWrite && groups.some((g) => g.id !== groupId);
@@ -116,9 +122,8 @@ export default function Providers({ loaderData, params }: Route.ComponentProps) 
   const home = useHomePlace(groupId, loaderData.addressRows);
   const { tab } = filters;
   const shown = { tab, q: text, types: filters.types, tags: chosenTags };
-  const list = directoryList(providers, shown, recordTags, home);
-  const kinds = tabTypes(tab);
-  const total = providers.filter((p) => kinds.includes(p.type)).length + (tab === "places" && home ? 1 : 0);
+  const list = directoryList(listed, shown, recordTags, home);
+  const total = onTab(listed, tab).length + (tab === "places" && home ? 1 : 0);
   // Each tab keeps what's typed now, even before the URL has it.
   const tabUrl = (to: typeof tab) => appUrls.providers(groupId, tabSearch(search, to, text));
 
@@ -176,7 +181,7 @@ export default function Providers({ loaderData, params }: Route.ComponentProps) 
         tags={chosenTags}
         groupTags={tags}
         count={list.count}
-        available={() => directoryChoices(providers, shown, recordTags)}
+        available={() => directoryChoices(listed, shown, recordTags)}
         // View options ends the search row, after Filter, as on the timeline.
         trailing={<LayoutMenu view={view} onChange={setView} />}
       />

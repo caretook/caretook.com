@@ -25,6 +25,10 @@ export const PROVIDERS_ERRORS = {
     message: LINKED_TO_MEMBER_MESSAGE,
     statusCode: 409,
   },
+  "providerService:notMembersContact": {
+    message: "They aren't a member of this group anymore",
+    statusCode: 409,
+  },
   "contactMemberService:invalid": {
     message: "Check the form and try again",
     statusCode: 400,
@@ -48,6 +52,14 @@ export const PROVIDERS_ERRORS = {
   "contactMemberService:notPerson": {
     message: "Only a person can be merged with a member",
     statusCode: 400,
+  },
+  "contactMemberService:notInvitable": {
+    message: "A place can't be invited",
+    statusCode: 400,
+  },
+  "contactMemberService:alreadyMember": {
+    message: "They're already a member of this group",
+    statusCode: 409,
   },
   "contactMemberService:taken": {
     message: "That contact is already merged with another member",

@@ -8,6 +8,7 @@ import { dbMayFail } from "../../db";
 import {
   appointmentSeriesRoleSchema,
   appointmentSeriesSchema,
+  careGroupInviteSchema,
   carePeriodSchema,
   conditionManagerSchema,
   medicationConditionSchema,
@@ -194,6 +195,10 @@ export const FOREIGN_KEY_USES: Record<ImportedTable, Record<string, ForeignKeyUs
       column: appointmentSeriesRoleSchema.contactId,
       otherEnd: { column: appointmentSeriesRoleSchema.seriesId, table: appointmentSeriesSchema },
     },
+    care_group_invite_contact_fk: {
+      as: "ignored",
+      why: "only one still waiting needs its person, which `JSON_NAMES` asks",
+    },
     provider_practice_fk: {
       as: "ignored",
       why: "the one place of before provider_place, which nothing reads",
@@ -272,7 +277,7 @@ const rowsOf = (use: ForeignKeyUse, { groupId, ids, times }: Asked): SQL | null 
     WHERE ${row.groupId} = ${groupId} AND ${column} = ANY(${ids}) AND ${isLive(column.table)} AND ${otherLive}`;
 };
 
-/** The live rows that name the records inside their JSON, where no foreign key says so. */
+/** The live rows that need the records where no foreign key alone says so: named inside JSON, or only in some state. */
 const JSON_NAMES: Partial<Record<ImportedTable, (asked: Asked) => SQL>> = {
   // Doses only: a medication's own change entries name it too, and go with it.
   medication: ({ groupId, ids }) => {
@@ -282,15 +287,19 @@ const JSON_NAMES: Partial<Record<ImportedTable, (asked: Asked) => SQL>> = {
       WHERE ${t.groupId} = ${groupId} AND ${t.kind} = 'dose' AND ${isLive(t)} AND ${named} = ANY(${ids}::text[])`;
   },
   // A series copies its providers to each visit it writes. And a contact that names an account is someone
-  // the group merged with a member: needed.
+  // the group merged with a member: needed. So is one an invite waits for.
   provider: ({ groupId, ids }) => {
     const t = appointmentSeriesSchema;
     const p = providerSchema;
+    const i = careGroupInviteSchema;
     return sql`SELECT named.id::uuid AS id, false AS changed, true AS needed
       FROM ${t} CROSS JOIN LATERAL jsonb_array_elements_text(${t.providerIds}) AS named(id)
       WHERE ${t.groupId} = ${groupId} AND ${isLive(t)} AND lower(named.id) = ANY(${ids}::text[])
       UNION ALL SELECT ${p.id} AS id, false AS changed, true AS needed FROM ${p}
-      WHERE ${p.groupId} = ${groupId} AND ${p.id} = ANY(${ids}) AND ${p.memberUserId} IS NOT NULL`;
+      WHERE ${p.groupId} = ${groupId} AND ${p.id} = ANY(${ids}) AND ${p.memberUserId} IS NOT NULL
+      UNION ALL SELECT ${i.contactId} AS id, false AS changed, true AS needed FROM ${i}
+      WHERE ${i.groupId} = ${groupId} AND ${i.contactId} = ANY(${ids}) AND ${i.status} = 'pending'
+        AND ${i.expiresAt} > now()`;
   },
 };
 

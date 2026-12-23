@@ -11,16 +11,14 @@ const PHOTO_ACCEPT = DOCUMENT_ACCEPT.split(",")
   .filter((type) => type.startsWith("image/"))
   .join(",");
 
-const WAIT_OFFLINE = { whenOffline: "wait" } as const;
-
 /**
  * The note's add-photo: `onAddPhoto` opens the phone's picker for an image
  * and adds the chosen one as a file of the note's owner, giving its id to place in the
  * note (with no connection too: the file waits on the device under that id); null when the picker is dismissed or the add is refused (a toast
  * says why). `input` goes on a hidden file input the page renders.
  */
-export function useAddPhoto(owner: FileOwner) {
-  const addFile = useAddEntryFile(owner, WAIT_OFFLINE);
+export function useAddPhoto(owner: FileOwner, ensureOwner?: () => Promise<boolean>) {
+  const addFile = useAddEntryFile(owner, { whenOffline: "wait", ensureOwner });
   const field = useRef<HTMLInputElement | null>(null);
   // The open pick's answer; a new pick dismisses one still open.
   const answer = useRef<((file: File | null) => void) | null>(null);
@@ -72,9 +70,14 @@ export function useAddPhoto(owner: FileOwner) {
  * todo's): `owner` for the editor and the Files band, and, for whoever may
  * write its notes (not on the demo), `onAddPhoto` and its hidden `input`.
  */
-export function useRecordPhoto(subject: FileNoteSubject, id: string, mayWrite: boolean) {
+export function useRecordPhoto(
+  subject: FileNoteSubject,
+  id: string,
+  mayWrite: boolean,
+  ensureOwner?: () => Promise<boolean>,
+) {
   const owner = useMemo<FileOwner>(() => ({ noteOf: { subject, id } }), [subject, id]);
-  const { onAddPhoto, input } = useAddPhoto(owner);
+  const { onAddPhoto, input } = useAddPhoto(owner, ensureOwner);
   const canAdd = mayWrite && !onDemo();
   return { owner, onAddPhoto: canAdd ? onAddPhoto : undefined, input: canAdd ? input : null };
 }

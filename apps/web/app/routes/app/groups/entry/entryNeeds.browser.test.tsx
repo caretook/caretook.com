@@ -74,7 +74,7 @@ const PICKER = () =>
 const inRole = (role: EntryMemberRole) => () =>
   [
     ...document.querySelectorAll(
-      `[data-region=caretakers] [data-people-role=${role}] [data-chip] > span:not(.inline-flex)`,
+      `[data-region=caretakers] [data-people-role=${role}] [data-chip] > :is(a, span:not(.inline-flex))`,
     ),
   ].map((el) => el.textContent);
 const memberRows = async (device: Device) =>

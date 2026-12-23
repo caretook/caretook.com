@@ -2,7 +2,17 @@ import type { InferInsertModel, InferSelectModel } from "drizzle-orm";
 import type { ProtectedField } from "../core/columns";
 
 import { sql } from "drizzle-orm";
-import { check, index, integer, pgTable, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import {
+  check,
+  foreignKey,
+  index,
+  integer,
+  pgTable,
+  text,
+  timestamp,
+  uniqueIndex,
+  uuid,
+} from "drizzle-orm/pg-core";
 import { createInsertSchema, createSelectSchema, createUpdateSchema } from "drizzle-zod";
 import { z } from "zod";
 import { GROUP_ROLE_NAMES } from "../../../constants/roles";
@@ -12,6 +22,7 @@ import { INVITE_KINDS, LINK_ROLES } from "./inviteRules";
 import { LANGUAGES } from "../app-shell/language";
 import { EMAIL_KEY_SQL } from "../auth/emailKey";
 import { userSchema } from "../auth/user";
+import { providerSchema } from "../providers/provider";
 
 export const INVITE_STATUSES = ["pending", "accepted", "declined", "revoked"] as const;
 export type InviteStatus = (typeof INVITE_STATUSES)[number];
@@ -55,10 +66,20 @@ export const careGroupInviteSchema = pgTable(
     // writes the email (when the address has no saved language) and starts a
     // new account in it. Null: as before, the account's own or English.
     language: text("language", { enum: LANGUAGES }),
+    // The saved person it was made for: joining by it links them (`provider.member_user_id`), if they
+    // are still there and not linked. A link with one is good for one use.
+    contactId: uuid("contact_id"),
     ...timestamps,
     ...audits,
   },
   (t) => [
+    // NO ACTION: providers are only soft-deleted.
+    foreignKey({
+      name: "care_group_invite_contact_fk",
+      columns: [t.groupId, t.contactId],
+      foreignColumns: [providerSchema.groupId, providerSchema.id],
+    }),
+    index("care_group_invite_contact_idx").on(t.groupId, t.contactId),
     // One open invite per email per group.
     uniqueIndex("care_group_invite_pending_unique")
       .on(t.groupId, t.email)

@@ -44,6 +44,11 @@ describe("assignSections", () => {
     expect(shown("al")).toEqual({ members: ["u-ann"], others: ["alexandra"] });
   });
 
+  it("offers one kind alone: members, or every saved person before anything is typed", () => {
+    expect(shown("", { only: "members" })).toEqual({ members: [ME, "u-ann", "u-sam"] });
+    expect(shown("", { only: "people" })).toEqual({ helped: ["bob", "carla"], others: ["alexandra"] });
+  });
+
   it("leaves out who is in it already", () => {
     expect(shown("", { without: ["u-sam", "bob"] })).toEqual({ members: [ME, "u-ann"], helped: ["carla"] });
   });

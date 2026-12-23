@@ -1,0 +1,3 @@
+ALTER TABLE "care_group_invite" ADD COLUMN "contact_id" uuid;--> statement-breakpoint
+ALTER TABLE "care_group_invite" ADD CONSTRAINT "care_group_invite_contact_fk" FOREIGN KEY ("group_id","contact_id") REFERENCES "public"."provider"("group_id","id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "care_group_invite_contact_idx" ON "care_group_invite" USING btree ("group_id","contact_id");

@@ -4,7 +4,7 @@ import type { ShouldRevalidateFunctionArgs } from "react-router";
 
 import { search as searchText } from "@caretook/data/i18n";
 import { activeTag } from "@caretook/data/schema";
-import { useGroupTags } from "~/components/tags";
+import { useGroupRecordTags, useGroupTags } from "~/components/tags";
 import { pageTitle } from "~/lib/app-shell/pageTitle";
 import { textOf } from "~/lib/i18n/text";
 import { useText } from "~/lib/i18n/useText";
@@ -14,9 +14,13 @@ import { findPeriodChoice } from "~/lib/care-periods/periodSearch";
 import { recordSearch } from "~/lib/search/recentSearches";
 import { loadHomeAddressRows } from "~/lib/profiles/homeAddress.sync";
 import { useHomePlace } from "~/lib/profiles/homePlace";
-import { parseSearchPage, searchFindsHome, withHome } from "~/lib/search/searchResults";
+import { parseSearchPage, searchFindsHome, withFound } from "~/lib/search/searchResults";
 import { sessionContext } from "~/lib/auth/session";
 import { loadSearchPeriods, useSearchPeriods } from "~/lib/care-periods/periodSearch.sync";
+import { loadMemberDetailRows } from "~/lib/care-groups/members.sync";
+import { searchPeople } from "~/lib/providers/peopleList";
+import { useGroupPeopleAlone } from "~/lib/providers/useGroupPeople";
+import { parseSearch } from "@caretook/data/domain";
 import { loadSearch } from "./loadSearch";
 import { RecentSearches } from "./RecentSearches";
 import { SearchField } from "./SearchField";
@@ -24,7 +28,7 @@ import { SearchFilters } from "./SearchFilters";
 import { SearchResults } from "./SearchResults";
 import { useSearchPage } from "./useSearchPage";
 
-// Shared by web + native. Search one care group's entries, providers,
+// Shared by web + native. Search one care group's entries, members, providers,
 // medications and todos on the device (`lib/search/search.sync.ts`), offline too. The text
 // (`?q=`) and the section shown in full (`?all=`) live in the URL, so Back
 // from a result comes back to the same results. A search that's used
@@ -40,13 +44,14 @@ export async function clientLoader({ request, params, context }: Route.ClientLoa
   getGroup(context);
   const { db } = context.get(sessionContext);
   const query = parseSearchPage(new URL(request.url).search);
-  const [data, settings, periodRows, addressRows] = await Promise.all([
+  const [data, settings, periodRows, addressRows, memberRows] = await Promise.all([
     loadSearch(db, params.groupId, query),
     loadSettings(request, db.userId),
     loadSearchPeriods(db, params.groupId),
     loadHomeAddressRows(db, params.groupId),
+    loadMemberDetailRows(db, params.groupId),
   ]);
-  return { data, units: settings.units, periodRows, addressRows };
+  return { data, units: settings.units, periodRows, addressRows, memberRows };
 }
 
 /**
@@ -78,7 +83,17 @@ export default function SearchPage({ loaderData, params }: Route.ComponentProps)
   // period or a tag leaves it out, as either does a provider without one.
   const home = useHomePlace(params.groupId, loaderData.addressRows);
   const homeFound = !!home && !data.period && !data.tag && searchFindsHome(home, data.q);
-  const sections = homeFound ? withHome(data.sections) : data.sections;
+  // The group's members are found beside it too, each once with the saved people linked to them.
+  const everyone = useGroupPeopleAlone(params.groupId, loaderData.memberRows);
+  const providerTags = useGroupRecordTags(params.groupId, "provider");
+  const people = data.period
+    ? []
+    : searchPeople(
+        everyone,
+        { parsed: parseSearch(data.q), tag: data.tag, matched: new Set(data.linked) },
+        providerTags,
+      );
+  const sections = withFound(data.sections, people.length + (homeFound ? 1 : 0));
   return (
     <Page width="frame" data-search-page>
       <PageHeader title={t("title")} />
@@ -112,6 +127,9 @@ export default function SearchPage({ loaderData, params }: Route.ComponentProps)
           sections={sections}
           home={home}
           homeFound={homeFound}
+          everyone={everyone}
+          people={people}
+          providerTags={providerTags}
           groupId={params.groupId}
           canWrite={group.canWrite}
           units={loaderData.units}

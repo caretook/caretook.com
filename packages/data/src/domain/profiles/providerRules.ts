@@ -5,3 +5,9 @@
  * know: it may not have synced that yet.
  */
 export const PROVIDER_UNDO_ADD_METADATA = "provider:undoAdd";
+
+/**
+ * The upload's flag on bringing back a member's own contact (`memberContactId`)
+ * that was deleted while they were away from the group, whoever deleted it.
+ */
+export const MEMBER_CONTACT_METADATA = "provider:memberContact";

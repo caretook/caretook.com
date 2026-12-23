@@ -45,6 +45,7 @@ export function EntryFiles({
   to,
   bare = false,
   look,
+  ensureOwner,
 }: {
   owner: FileOwner;
   canAdd: boolean;
@@ -52,6 +53,8 @@ export function EntryFiles({
   /** Just Add and the list, with no band around them (a sheet of its own), and "None" when empty. */
   bare?: boolean;
   look?: "sheet" | "flush";
+  /** Makes the owner before its first file, where it may not be there yet (`useAddEntryFile`). */
+  ensureOwner?: () => Promise<boolean>;
 }) {
   const t = useText(sectionText);
   const members = useText(entryMembers);
@@ -61,7 +64,7 @@ export function EntryFiles({
   const { rows } = useLiveRows<DocumentRow>(query.sql, query.params, NO_ROWS);
   const files = useMemo(() => toDocuments(rows), [rows]);
   const waiting = useWaiting(group.id, owner);
-  const picker = useFilePicker(owner);
+  const picker = useFilePicker(owner, ensureOwner);
   const { returned, leaving } = useReturnFromFile(group, owner);
   const any = files.length > 0 || waiting.length > 0;
   const removedFiles = useRemovedFiles(group.id, owner);
@@ -136,18 +139,16 @@ function useReturnFromFile({ id: groupId, userId }: { id: string; userId: string
   return { returned, leaving: () => remember(userId, slot, here) };
 }
 
-const WAIT_OFFLINE = { whenOffline: "wait" } as const;
-
 /**
  * Add a file to the owner: `open` opens the phone's picker (camera, library
  * or files; `input`, the hidden field to render beside the button) and the
  * chosen file goes up under its own name; with no connection it waits on the
  * device to upload, as the profile's Add does. `busy` while it's added.
  */
-function useFilePicker(owner: FileOwner) {
+function useFilePicker(owner: FileOwner, ensureOwner?: () => Promise<boolean>) {
   const ref = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
-  const addFile = useAddEntryFile(owner, WAIT_OFFLINE);
+  const addFile = useAddEntryFile(owner, { whenOffline: "wait", ensureOwner });
 
   const add = async (file: File) => {
     setBusy(true);

@@ -10,7 +10,8 @@ import {
   searchFindsHome,
   SECTION_SIZE,
   searchSections,
-  withHome,
+  withFound,
+  withoutLinked,
   sectionLimits,
   treeHits,
 } from "./searchResults";
@@ -76,7 +77,7 @@ describe("parseSearchPage", () => {
 describe("sectionLimits", () => {
   it("asks for a few of each, and many of the section shown in full", () => {
     expect(sectionLimits(null)).toEqual({
-      provider: SECTION_SIZE,
+      provider: Number.POSITIVE_INFINITY,
       medication: SECTION_SIZE,
       todo: Number.POSITIVE_INFINITY,
       entry: SECTION_SIZE,
@@ -87,7 +88,7 @@ describe("sectionLimits", () => {
     expect(sectionLimits("medication").entry).toBe(SECTION_SIZE);
   });
 
-  it("asks for every todo, as several can be one tree", () => {
+  it("asks for every todo, as several can be one tree, and every provider, as some are a member's", () => {
     expect(sectionLimits(null).todo).toBe(Number.POSITIVE_INFINITY);
     expect(sectionLimits("todo").todo).toBe(Number.POSITIVE_INFINITY);
   });
@@ -219,19 +220,33 @@ describe("searchSections", () => {
   });
 });
 
-describe("withHome", () => {
+describe("withoutLinked", () => {
+  it("takes out the saved people who are members, from the total too, and says which matched", () => {
+    const found = ["a", "b", "c"].map((id) => hit(id, { type: "provider" }));
+    expect(withoutLinked({ hits: found, total: 3 }, new Set(["b", "z"]))).toEqual({
+      hits: [found[0], found[2]],
+      total: 2,
+      matched: ["b"],
+    });
+  });
+});
+
+describe("withFound", () => {
   const hit: RankedHit = { id: "a", type: "provider", rank: -1, titleMatch: true, occurredAt: null };
   it("counts the home among the providers, or makes their section when it's the only match", () => {
     const medication = { hits: [{ ...hit, type: "medication" as const }], total: 1 };
-    const [providers, medications] = withHome(
+    const [providers, medications] = withFound(
       searchSections({ provider: { hits: [hit], total: 9 }, medication }),
+      1,
     );
     expect(providers).toMatchObject({ type: "provider", total: 10, hidden: 8 });
     expect(medications?.total).toBe(1);
-    expect(withHome(searchSections({ medication })).map((s) => [s.type, s.total, s.hits.length])).toEqual([
-      ["provider", 1, 0],
-      ["medication", 1, 1],
-    ]);
+    expect(withFound(searchSections({ medication }), 1).map((s) => [s.type, s.total, s.hits.length])).toEqual(
+      [
+        ["provider", 1, 0],
+        ["medication", 1, 1],
+      ],
+    );
   });
 });
 

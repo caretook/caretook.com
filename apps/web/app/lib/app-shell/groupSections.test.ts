@@ -81,7 +81,8 @@ describe("activeSection", () => {
     expect(activeSection(`${base}/entries/abc`, G)).toEqual({ section: timeline, isPage: false });
     expect(activeSection(`${base}/entries/new`, G)).toEqual({ section: timeline, isPage: false });
   });
-  it("is Providers on the directory, and inside it below /providers", () => {
+  it("is Providers on the directory, and inside it below /providers and on a member's page", () => {
+    expect(activeSection(`${base}/people/abc`, G)).toEqual({ section: providers, isPage: false });
     expect(activeSection(`${base}/providers`, G)).toEqual({ section: providers, isPage: true });
     expect(activeSection(`${base}/providers/abc`, G)).toEqual({ section: providers, isPage: false });
     expect(activeSection(`${base}/providersx`, G)).toBeNull();

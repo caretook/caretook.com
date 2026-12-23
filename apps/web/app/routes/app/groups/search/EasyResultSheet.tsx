@@ -2,11 +2,19 @@ import type { ReactNode } from "react";
 import type { LocalMedication } from "~/lib/medications/medications.sync";
 import type { LocalCondition } from "~/lib/profiles/conditions.sync";
 import type { ProviderResult, SearchPageData } from "./loadSearch";
+import type { GroupPerson } from "~/lib/providers/peopleList";
 import type { HomePlace } from "~/lib/providers/providerDirectory";
 import type { EasyOpenedRef } from "./useEasyOpened";
 
 import { MedicationTypeIcon } from "~/components/medications";
-import { ContactDetails, homeContact, HomeIcon, ProviderTypeIcon } from "~/components/providers";
+import { MemberAvatar } from "~/components/members";
+import {
+  ContactDetails,
+  homeContact,
+  HomeIcon,
+  memberContact,
+  ProviderTypeIcon,
+} from "~/components/providers";
 import { Button, Sheet } from "~/components/ui";
 import { common, labelWords, providerParts, search } from "@caretook/data/i18n";
 import { conditionStatus } from "@caretook/data/labels/conditions";
@@ -187,6 +195,38 @@ export function EasyHomeSheet({ home, onClose }: { home: HomePlace | null; onClo
   );
 }
 
+/**
+ * A member as an easy role reads them: who they are here and what the group
+ * sees of their contact details. `person` is live, and null once they've left.
+ */
+export function EasyMemberSheet({ person, onClose }: { person: GroupPerson | null; onClose: () => void }) {
+  const t = useText(search);
+  const words = useWords();
+  const details = person ? contactDetails(memberContact(person), words) : [];
+  return (
+    <ReadOnlySheet
+      type="member"
+      title={person?.name ?? t("easy.goneTitle.member")}
+      gone={!person}
+      onClose={onClose}
+    >
+      {person && (
+        <>
+          <div className="flex items-start gap-3">
+            <MemberAvatar userId={person.id} name={person.name} image={person.image} size="lg" />
+            <dl className="min-w-0 flex-1 space-y-3">
+              <Fact label={t("easy.who")} line="role">
+                {person.about}
+              </Fact>
+            </dl>
+          </div>
+          {details.length > 0 && <ContactDetails details={details} />}
+        </>
+      )}
+    </ReadOnlySheet>
+  );
+}
+
 /** The sheet's frame: its title, what it's on or that it's gone, and Done. */
 function ReadOnlySheet({
   type,
@@ -195,7 +235,7 @@ function ReadOnlySheet({
   onClose,
   children,
 }: {
-  type: EasyOpenedRef["type"] | "home";
+  type: EasyOpenedRef["type"] | "home" | "member";
   title: string;
   gone: boolean;
   onClose: () => void;
