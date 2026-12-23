@@ -43,3 +43,4 @@ packages/ui/src/TabNav.browser.test.tsx	TabNav FormTabs's underline runs along t
 apps/web/app/components/quick-entry/quickEntryUsage.browser.test.tsx	Jot's usage events opening a card's editor tracks jot.editOpened with its kind, and the close it brings is no abandon	B-3323
 apps/web/app/routes/app/groups/entry/entryAround.browser.test.tsx	entry back to timeline the entry page's Back to the timeline it came from steps back to the filtered timeline instead of pushing a fresh one	B-3340
 apps/web/app/routes/app/groups/periods/periods.browser.test.tsx	the place fields an unpicked kind hides them, and another than Home shows them; a place refused after switching to Home opens them again, with its error	B-3360
+apps/web/app/routes/app/groups/todos/todoEditAssignee.browser.test.tsx	the assignee changed in the sheet two edits in one Undo take back the person the first saved; one it was given to since keeps it	B-3396
