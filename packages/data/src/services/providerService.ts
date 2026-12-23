@@ -31,7 +31,7 @@ import { invalid } from "./invalid";
 import { noticeSaved, noticeSavedChange, rebuildShares, savedOf } from "./memberSharingService";
 import * as providerPlaceService from "./providerPlaceService";
 import { withDeadlockRetry } from "./retryOnDeadlock";
-import { createIfAbsent, unchanged } from "./upserted";
+import { createIfAbsent } from "./upserted";
 import { removeAll } from "./removeAll";
 
 // A care group's provider directory. Write through here, not the model:
@@ -259,28 +259,40 @@ const putMemberContact = async (
   if (locked) return locked;
   const existing = await providerModel.getById(id, { authUser: SYSTEM_USER, tx, includeDeleted: true });
   if (isError(existing)) return existing;
-  if (existing && existing.groupId !== groupId) return newError({ code: "providerService:immutable" });
-  if (existing && !existing.deletedAt) return unchanged(existing);
-
-  if (!hasGroupRole(WRITERS, actor.role)) return rejectError(ctx.authUser);
-  if (!members.some((m) => m.userId === memberUserId)) return notMembersContact();
   const content = { type: "person" as const, name };
-  if (!existing) {
-    const made = await providerModel.create({ ...ctx, tx, data: { id, groupId, ...content } });
-    if (isError(made)) return made;
-    // Who a contact names is the system's to set (`permissions/`).
-    const named = await providerModel.update({
-      authUser: SYSTEM_USER,
-      tx,
-      filter: { id: { type: "eq", value: id } },
-      data: { memberUserId },
-    });
-    if (isError(named)) return named;
-    return { created: true, row: named[0] ?? made };
+  const refused = () => {
+    if (!hasGroupRole(WRITERS, actor.role)) return rejectError(ctx.authUser);
+    return members.some((m) => m.userId === memberUserId) ? null : notMembersContact();
+  };
+  if (existing?.deletedAt && existing.groupId === groupId) {
+    const no = refused();
+    if (no) return no;
+    const back = await providerModel.bringBack(id, { ...content, memberUserId }, actor.userId, tx);
+    if (isError(back)) return back;
+    return { created: true, row: back[0] ?? existing };
   }
-  const back = await providerModel.bringBack(id, { ...content, memberUserId }, ctx.authUser.id, tx);
-  if (isError(back)) return back;
-  return { created: true, row: back[0] ?? existing };
+  return createIfAbsent({
+    ctx,
+    tx,
+    getById: providerModel.getById,
+    id,
+    create: async () => {
+      const no = refused();
+      if (no) return no;
+      const made = await providerModel.create({ ...ctx, tx, data: { id, groupId, ...content } });
+      if (isError(made)) return made;
+      // Who a contact names is the system's to set (`permissions/`).
+      const named = await providerModel.update({
+        authUser: SYSTEM_USER,
+        tx,
+        filter: { id: { type: "eq", value: id } },
+        data: { memberUserId },
+      });
+      return isError(named) ? named : (named[0] ?? made);
+    },
+    immutable: (visible) =>
+      visible.groupId !== groupId ? newError({ code: "providerService:immutable" }) : undefined,
+  });
 };
 
 /** Bring back a member's own contact, deleted while they were away (a device that has the deleted row). */
