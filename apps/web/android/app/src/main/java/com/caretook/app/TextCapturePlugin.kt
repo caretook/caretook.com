@@ -1,0 +1,311 @@
+package com.caretook.app
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.Rect
+import android.graphics.RectF
+import android.net.Uri
+import android.provider.Settings
+import android.util.Base64
+import android.util.Size
+import android.view.ViewGroup
+import android.view.WindowManager
+import androidx.annotation.OptIn
+import androidx.camera.core.CameraSelector
+import androidx.camera.core.ExperimentalGetImage
+import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.ImageProxy
+import androidx.camera.core.Preview
+import androidx.camera.core.UseCaseGroup
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
+import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.view.PreviewView
+import androidx.core.content.ContextCompat
+import com.getcapacitor.JSArray
+import com.getcapacitor.JSObject
+import com.getcapacitor.PermissionState
+import com.getcapacitor.Plugin
+import com.getcapacitor.PluginCall
+import com.getcapacitor.PluginMethod
+import com.getcapacitor.annotation.CapacitorPlugin
+import com.getcapacitor.annotation.Permission
+import com.getcapacitor.annotation.PermissionCallback
+import com.google.mlkit.vision.common.InputImage
+import java.util.concurrent.Executors
+
+/**
+ * Reads printed text with the phone (lib/native/textCapture.ts; the iPhone's is TextCapture.swift): the live camera
+ * behind the page, a photo, a PDF. Google's readers start with the first of these, never before (LabelReader). An
+ * answer can be a label's text, so nothing here logs, and a failure is its kind.
+ */
+@CapacitorPlugin(
+    name = "TextCapture",
+    permissions = [Permission(alias = "camera", strings = [Manifest.permission.CAMERA])],
+)
+class TextCapturePlugin : Plugin() {
+    private val worker = Executors.newSingleThreadExecutor()
+    private var reader: LabelReader? = null
+
+    // The main thread's: a scan's camera, and the number that a start still on its way checks it is still wanted by.
+    private var turn = 0
+    private var camera: ProcessCameraProvider? = null
+    private var preview: PreviewView? = null
+    private var window = RectF()
+
+    @PluginMethod
+    fun available(call: PluginCall) {
+        val has = context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
+        call.resolve(JSObject().put("camera", has).put("model", false))
+    }
+
+    @PluginMethod
+    fun start(call: PluginCall) {
+        if (!context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)) return call.fail("unsupported")
+        if (getPermissionState("camera") == PermissionState.GRANTED) {
+            open(call)
+        } else {
+            requestPermissionForAlias("camera", call, "cameraAnswered")
+        }
+    }
+
+    @PermissionCallback
+    private fun cameraAnswered(call: PluginCall) {
+        if (getPermissionState("camera") == PermissionState.GRANTED) open(call) else call.fail("cameraDenied")
+    }
+
+    private fun open(call: PluginCall) = activity.runOnUiThread {
+        close()
+        val mine = turn
+        window = windowOf(call)
+        val coming = ProcessCameraProvider.getInstance(context)
+        coming.addListener({
+            if (mine != turn) return@addListener call.fail("stopped")
+            try {
+                show(coming.get())
+                call.resolve(JSObject().put("ok", true))
+            } catch (_: Exception) {
+                close()
+                call.fail("failed")
+            }
+        }, ContextCompat.getMainExecutor(context))
+    }
+
+    private fun show(provider: ProcessCameraProvider) {
+        val page = bridge.webView
+        val parent = page.parent as ViewGroup
+        val view = PreviewView(context).apply {
+            implementationMode = PreviewView.ImplementationMode.COMPATIBLE
+            scaleType = PreviewView.ScaleType.FILL_CENTER
+        }
+        parent.addView(view, 0, ViewGroup.MarginLayoutParams(1, 1))
+        camera = provider
+        preview = view
+        place()
+        page.setBackgroundColor(Color.TRANSPARENT)
+        // The app switcher's picture of a label, and a dark screen while a bottle turns.
+        activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+
+        // Bound once it has a size: what it shows and what is read are then the same part of the picture.
+        val mine = turn
+        view.post {
+            if (mine != turn) return@post
+            try {
+                bind(provider, view)
+            } catch (_: Exception) {
+                ended("failed")
+            }
+        }
+    }
+
+    private fun bind(provider: ProcessCameraProvider, view: PreviewView) {
+        val shown = Preview.Builder().build().apply { surfaceProvider = view.surfaceProvider }
+        val size = ResolutionSelector.Builder()
+            .setResolutionStrategy(
+                ResolutionStrategy(Size(1920, 1440), ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER),
+            )
+            .build()
+        val read = ImageAnalysis.Builder()
+            .setResolutionSelector(size)
+            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+            .build()
+        val mine = turn
+        read.setAnalyzer(worker) { frame -> frame.use { look(it, mine) } }
+        val group = UseCaseGroup.Builder().addUseCase(shown).addUseCase(read)
+        view.viewPort?.let { group.setViewPort(it) }
+        val which = if (provider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA)) {
+            CameraSelector.DEFAULT_BACK_CAMERA
+        } else {
+            CameraSelector.DEFAULT_FRONT_CAMERA
+        }
+        provider.unbindAll()
+        provider.bindToLifecycle(activity, which, group.build())
+    }
+
+    /** One moment's picture, read and told, on the worker. */
+    @OptIn(ExperimentalGetImage::class)
+    private fun look(frame: ImageProxy, mine: Int) {
+        val image = frame.image ?: return
+        val turned = frame.imageInfo.rotationDegrees
+        val page = try {
+            theReader().read(InputImage.fromMediaImage(image, turned))
+        } catch (_: Exception) {
+            return
+        }
+        val seen = upright(frame.cropRect, frame.width, frame.height, turned)
+        activity.runOnUiThread {
+            if (mine != turn || seen.isEmpty) return@runOnUiThread
+            // The part of the picture shown fills the window.
+            val across = window.width() / seen.width()
+            val down = window.height() / seen.height()
+            val lines = page.lines.filter { seen.contains(it.box.centerX(), it.box.centerY()) }.map {
+                it to RectF(
+                    window.left + (it.box.left - seen.left) * across,
+                    window.top + (it.box.top - seen.top) * down,
+                    window.left + (it.box.right - seen.left) * across,
+                    window.top + (it.box.bottom - seen.top) * down,
+                )
+            }
+            notifyListeners("text", said(lines, page.codes))
+        }
+    }
+
+    /** The shown part of a frame, turned as its text is. */
+    private fun upright(crop: Rect, width: Int, height: Int, turned: Int): Rect = when (turned) {
+        90 -> Rect(height - crop.bottom, crop.left, height - crop.top, crop.right)
+        180 -> Rect(width - crop.right, height - crop.bottom, width - crop.left, height - crop.top)
+        270 -> Rect(crop.top, width - crop.right, crop.bottom, width - crop.left)
+        else -> crop
+    }
+
+    @PluginMethod
+    fun place(call: PluginCall) = activity.runOnUiThread {
+        window = windowOf(call)
+        place()
+        call.resolve()
+    }
+
+    /** The camera where the page shows it: the page's points are the screen's, less its density. */
+    private fun place() {
+        val view = preview ?: return
+        val page = bridge.webView
+        val dots = context.resources.displayMetrics.density
+        view.layoutParams = (view.layoutParams as ViewGroup.MarginLayoutParams).apply {
+            width = maxOf(1, (window.width() * dots).toInt())
+            height = maxOf(1, (window.height() * dots).toInt())
+            leftMargin = page.left + (window.left * dots).toInt()
+            topMargin = page.top + (window.top * dots).toInt()
+        }
+    }
+
+    @PluginMethod
+    fun stop(call: PluginCall) = activity.runOnUiThread {
+        close()
+        call.resolve()
+    }
+
+    /** Ends a scan, one still starting too. */
+    private fun close() {
+        turn++
+        camera?.unbindAll()
+        camera = null
+        val view = preview ?: return
+        preview = null
+        (view.parent as? ViewGroup)?.removeView(view)
+        bridge.webView.setBackgroundColor(Color.WHITE)
+        activity.window.clearFlags(
+            WindowManager.LayoutParams.FLAG_SECURE or WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
+        )
+    }
+
+    private fun ended(why: String) {
+        close()
+        notifyListeners("ended", JSObject().put("why", why))
+    }
+
+    /** The app was left. The camera's own permission question pauses it too, but before a camera is shown. */
+    override fun handleOnPause() {
+        super.handleOnPause()
+        if (preview != null) ended("left")
+    }
+
+    override fun handleOnDestroy() {
+        close()
+        worker.execute {
+            reader?.close()
+            reader = null
+        }
+        worker.shutdown()
+        super.handleOnDestroy()
+    }
+
+    @PluginMethod
+    fun openSettings(call: PluginCall) {
+        val app = Uri.fromParts("package", context.packageName, null)
+        activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, app))
+        call.resolve()
+    }
+
+    @PluginMethod
+    fun readPicture(call: PluginCall) = readStill(call) { bytes ->
+        theReader().readPicture(bytes)?.let { page -> said(page.lines.map { it to RectF(it.box) }, page.codes) }
+    }
+
+    @PluginMethod
+    fun readPdf(call: PluginCall) = readStill(call) { bytes ->
+        val (page, pages) = theReader().readPdf(bytes, MOST_PAGES)
+        said(page.lines.map { it to RectF(it.box) }, page.codes)
+            .put("pages", pages)
+            .put("pagesRead", minOf(pages, MOST_PAGES))
+    }
+
+    private fun readStill(call: PluginCall, read: (ByteArray) -> JSObject?) {
+        val data = call.getString("data") ?: return call.fail("unreadable")
+        worker.execute {
+            val answer = try {
+                read(Base64.decode(data, Base64.DEFAULT))
+            } catch (_: Exception) {
+                null
+            } catch (_: OutOfMemoryError) {
+                null
+            }
+            if (answer == null) call.fail("unreadable") else call.resolve(answer)
+        }
+    }
+
+    /** Android's own model needs a package this app doesn't have. */
+    @PluginMethod
+    fun sortText(call: PluginCall) = call.fail("unavailable")
+
+    /** The worker's, made at the first reading. */
+    private fun theReader() = reader ?: LabelReader(context).also { reader = it }
+
+    private fun said(lines: List<Pair<ReadLine, RectF>>, codes: List<ReadCode>): JSObject {
+        val told = JSArray()
+        for ((line, at) in lines) {
+            val box = JSObject()
+                .put("x", at.left.toDouble()).put("y", at.top.toDouble())
+                .put("width", at.width().toDouble()).put("height", at.height().toDouble())
+            told.put(JSObject().put("text", line.text).put("box", box).put("tilt", line.tilt))
+        }
+        val found = JSArray()
+        for (code in codes) found.put(JSObject().put("value", code.value).put("kind", code.kind))
+        return JSObject().put("lines", told).put("barcodes", found)
+    }
+
+    private fun windowOf(call: PluginCall): RectF {
+        val at = call.getObject("window") ?: JSObject()
+        val x = at.optDouble("x", 0.0).toFloat()
+        val y = at.optDouble("y", 0.0).toFloat()
+        return RectF(x, y, x + at.optDouble("width", 0.0).toFloat(), y + at.optDouble("height", 0.0).toFloat())
+    }
+
+    private fun PluginCall.fail(kind: String) = resolve(JSObject().put("failed", kind))
+
+    private companion object {
+        /** A label or a printout is short. */
+        const val MOST_PAGES = 5
+    }
+}

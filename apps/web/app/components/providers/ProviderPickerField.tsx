@@ -32,6 +32,7 @@ export function ProviderPickerField({
   fits,
   providers,
   initialId,
+  initialNew,
   error,
 }: {
   /** `data-provider-picker`'s value: which picker this is. */
@@ -49,13 +50,19 @@ export function ProviderPickerField({
   fits: ProviderFit;
   providers: readonly LocalProvider[];
   initialId: string | null;
+  /** With no `initialId`: a new contact's name to start with, written only on Save. */
+  initialNew?: string;
   error?: string;
 }) {
   const t = useText(providerParts);
   const words = useWords();
   const labelId = useId();
   const [choice, setChoice] = useState<Choice>(
-    initialId ? { kind: "existing", id: initialId } : { kind: "none" },
+    initialId
+      ? { kind: "existing", id: initialId }
+      : initialNew
+        ? { kind: "new", name: initialNew }
+        : { kind: "none" },
   );
   const [text, setText] = useState("");
   const options = useMemo(
