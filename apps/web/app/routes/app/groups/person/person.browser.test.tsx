@@ -344,6 +344,15 @@ describe("who edits a member", () => {
     expect(calls.of("careGroup.removeMember")).toEqual([{ groupId: GROUP, userId: JORDAN.id }]);
   });
 
+  test("your own opens while what differs from your account is still asked", async () => {
+    const asked = apiCalls();
+    await open(personUrl(TEST_USER.id), {
+      api: asked.record({ "me.contactNotices": () => new Promise<never>(() => {}) }),
+    });
+    await expect.poll(() => asked.of("me.contactNotices").length).toBe(1);
+    await expect.element(page.getByRole("heading", { level: 1 })).toBeVisible();
+  });
+
   test("your own says where your account differs, under the detail, and leads to what this group sees", async () => {
     const account = [{ label: "Mobile", number: "(555) 010-3000" }];
     const group = [{ label: "Mobile", number: MOBILE }];

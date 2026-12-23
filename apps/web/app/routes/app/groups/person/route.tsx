@@ -35,20 +35,21 @@ import { ProviderConditions } from "../provider/ProviderConditions";
 import { ProviderMedications } from "../provider/ProviderMedications";
 import { ProviderVisitPrep } from "../provider/ProviderVisitPrep";
 import { memberAccess } from "../settings/groupSettings";
-import { loadDifferences, memberAction } from "../settings/members/memberActions";
+import { memberAction } from "../settings/members/memberActions";
 import { EditMemberDetails } from "../settings/members/MemberDetailsForm";
 import { useRemoveMember } from "../settings/members/useRemoveMember";
 import { loadPerson, mainContactId } from "./loadPerson";
 import { PersonActions } from "./PersonActions";
 import { PersonDetails } from "./PersonDetails";
 import { OtherNotes, PersonNotes } from "./PersonNotes";
+import { useDifferences } from "./useDifferences";
 import { usePersonTags } from "./usePersonTags";
 
 // Shared by web + native. A member's page: a contact's page for someone in
 // the group, with their role, what the group sees of them, and everything
 // given or linked to them or to the saved contacts linked to them. All local
 // but the changes to a member (`memberAction`: online only) and, on yours,
-// what differs from your account. A member nobody saved gets a contact of
+// what differs from your account, asked once the page is up. A member nobody saved gets a contact of
 // their own at the first note, file or tag (`ensureMemberContact`).
 
 export function meta({ loaderData, params }: Route.MetaArgs) {
@@ -56,15 +57,11 @@ export function meta({ loaderData, params }: Route.MetaArgs) {
   return [{ title: pageTitle(row?.name ?? undefined) }];
 }
 
-export async function clientLoader({ request, params, context }: Route.ClientLoaderArgs) {
+export async function clientLoader({ params, context }: Route.ClientLoaderArgs) {
   getGroup(context);
-  const { db, user } = context.get(sessionContext);
+  const { db } = context.get(sessionContext);
   const { groupId, userId } = params;
-  const [loaded, differences] = await Promise.all([
-    loadPerson(db, groupId, userId),
-    userId === user.id ? loadDifferences(request, groupId, user.id) : [],
-  ]);
-  return { ...loaded, differences };
+  return loadPerson(db, groupId, userId);
 }
 
 /** Their role and details, your answer to a difference, removing them or leaving, as on the Members page. */
@@ -102,6 +99,7 @@ function PersonPage({ loaderData, params }: Route.ComponentProps) {
   const query = linkedContactsQuery(groupId, personId);
   const contactRows = useLiveQuery<ProviderRow>(query.sql, query.params, loaderData.contactRows);
   const contacts = useMemo(() => toProviders(contactRows), [contactRows]);
+  const differences = useDifferences(groupId, online && personId === userId ? userId : null, loaderData);
   const memberRows = useMemberRows(groupId, loaderData.memberRows);
   const people = useGroupPeople<LocalProvider>(groupId, loaderData.memberRows, contacts);
   const row = memberRows.find((m) => m.user_id === personId);
@@ -226,7 +224,7 @@ function PersonPage({ loaderData, params }: Route.ComponentProps) {
         person={person}
         row={row}
         contacts={contacts}
-        differences={online ? loaderData.differences : []}
+        differences={differences}
         onEdit={onEdit}
       />
 
