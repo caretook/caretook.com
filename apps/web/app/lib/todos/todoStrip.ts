@@ -1,6 +1,6 @@
 import type { Words } from "@caretook/data/i18n";
-import type { TodoRuleFields } from "@caretook/data/domain";
-import { todoState } from "@caretook/data/domain";
+import type { HeldTodo, TodoRuleFields } from "@caretook/data/domain";
+import { holderIdOf, todoState } from "@caretook/data/domain";
 import { todos as todoText } from "@caretook/data/i18n";
 import { activeWords } from "~/lib/i18n/useWords";
 
@@ -33,7 +33,7 @@ export type TodoStrip<T extends TodoRuleFields = TodoRuleFields> = {
  * Null when nothing is overdue or due today. Every open todo counts, a step
  * of a tree included.
  */
-export function todoStrip<T extends TodoRuleFields>(
+export function todoStrip<T extends TodoRuleFields & HeldTodo>(
   todos: readonly T[],
   now: Date | number,
   timeZone: string,
@@ -47,7 +47,7 @@ export function todoStrip<T extends TodoRuleFields>(
     else if (state === "today") today.push(todo);
   }
   const pool = overdue.length ? overdue : today;
-  const isMine = (t: T) => !!userId && t.assigneeId === userId;
+  const isMine = (t: T) => !!userId && holderIdOf(t) === userId;
   const todo = pool.find(isMine) ?? pool[0];
   if (!todo) return null;
   return {

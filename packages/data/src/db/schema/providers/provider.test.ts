@@ -197,7 +197,12 @@ describe("the kinds of provider", () => {
   });
 
   it("share contact details and treat conditions only when listed", () => {
-    expect(PROVIDER_TYPES.filter(sharesContactDetails)).toEqual(["clinician", "practice", "pharmacy", "lab"]);
+    const shares = (memberId: string | null, emergencyRank: number | null) =>
+      PROVIDER_TYPES.filter((type) => sharesContactDetails({ type, memberId, emergencyRank }));
+    expect(shares(null, null)).toEqual(["clinician", "practice", "pharmacy", "lab"]);
+    // A member's or an emergency contact's never, whatever they do.
+    expect(shares("u-dee", null)).toEqual([]);
+    expect(shares(null, 1)).toEqual([]);
     expect(PROVIDER_TYPES.filter(canTreatConditions)).toEqual([
       "clinician",
       "practice",

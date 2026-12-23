@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import { SYSTEM_USER, isWriterRole } from "../constants";
 import { withTransaction } from "../db";
 import { ENTRY_MEMBER_LIMITS, entryMemberId, entryMemberLinkZSchema, entryPersonId } from "../db/schema";
-import { isHolding, openRoles, peopleOf, readRole } from "../domain";
+import { accountOf, isHolding, openRoles, peopleOf, readRole } from "../domain";
 import { isError, newError } from "../errors";
 import { careGroupMemberModel, timelineEntryMemberModel, timelineEntryModel, userModel } from "../models";
 import { rejectError } from "../permissions";
@@ -246,7 +246,8 @@ const taken = async (
  * whatever their role; writers too. The event is locked first, against other
  * claims, links and deletes, then their membership held, then everything that
  * decides is read. A row
- * already naming the actor there (a replay, or a writer's) is returned as it is.
+ * already naming the actor there (a replay, or a writer's), or a saved person
+ * linked to them, is returned as it is.
  */
 export const claim = (
   ctx: ServiceContext,
@@ -291,6 +292,14 @@ export const claim = (
 
     const state = await roleState(ctx, tx, entry, role);
     if (isError(state)) return state;
+    const read = readRole(entry.kind, role);
+    const theirs = state.links.find(
+      (one) => one.contactId && accountOf(one) === actor && readRole(entry.kind, one.role) === read,
+    );
+    if (theirs) {
+      const { contact: _contact, ...row } = theirs;
+      return row;
+    }
     if (!state.isNeeded) return newError({ code: "entryMemberService:notNeeded" });
     if (!state.isOpen) return taken(ctx, tx, entry, role, state.links, state.memberIds);
     return timelineEntryMemberModel.claimRow({ id, groupId, entryId, role }, held, tx);

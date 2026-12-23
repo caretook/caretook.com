@@ -19,6 +19,9 @@ export type PlaceProvider = {
   id?: string;
   type?: ProviderType | null;
   placeIds?: readonly string[];
+  /** The member they are, and their place among the emergency contacts: either keeps their own address out. */
+  memberId?: string | null;
+  emergencyRank?: number | null;
 };
 
 /** A member's address, as they share it with the group. */
@@ -61,21 +64,23 @@ const sourcesOf = (providers: readonly PlaceProvider[]): PlaceSource[] =>
 /**
  * Whose addresses a provider gives, each on one line, by name. A place gives
  * its own; a clinician each of their places' that has
- * one, else their own; a private person (`sharesContactDetails`) and a removed
- * provider give none.
+ * one, else their own, unless it's a private person's (`sharesContactDetails`); a removed
+ * provider gives none.
  */
 export const placeSources = (
   provider: PlaceProvider,
   groupProviders: readonly PlaceProvider[],
 ): PlaceSource[] => {
-  const { type } = provider;
-  if (provider.deletedAt || (type && !isPlaceType(type) && !sharesContactDetails(type))) return [];
+  const { type, memberId = null, emergencyRank = null } = provider;
+  if (provider.deletedAt) return [];
   const offices =
     provider.type === "clinician"
       ? groupProviders.filter((p) => !p.deletedAt && !!p.id && !!provider.placeIds?.includes(p.id))
       : [];
   const sources = sourcesOf(offices).sort((x, y) => x.name.localeCompare(y.name));
-  return sources.length ? sources : sourcesOf([provider]);
+  if (sources.length) return sources;
+  const own = !type || isPlaceType(type) || sharesContactDetails({ type, memberId, emergencyRank });
+  return own ? sourcesOf([provider]) : [];
 };
 
 /** The one place a provider gives, or null: with several, nobody can say which. */

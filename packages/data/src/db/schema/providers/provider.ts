@@ -81,12 +81,21 @@ const BUSINESS_TYPES: readonly string[] = [
 ] satisfies readonly ProviderType[];
 
 /**
- * Whether a provider's phones, address and website may reach a connected
+ * Whether a contact's own phones, address and website may reach a connected
  * assistant or fill an event's place: a clinician's, practice's, pharmacy's or
- * lab's are a business directory's; anyone else (an aide, a neighbor, an
+ * lab's are a business directory's, unless they are a member (`memberId`) or
+ * an emergency contact, whose numbers never go there; anyone else (an aide, a neighbor, an
  * "other" contact) can be a private person, and a place whose kind isn't set can be someone's home. A list, so a new type isn't let in.
  */
-export const sharesContactDetails = (type: ProviderType) => BUSINESS_TYPES.includes(type);
+export const sharesContactDetails = ({
+  type,
+  memberId,
+  emergencyRank,
+}: {
+  type: ProviderType;
+  memberId: string | null;
+  emergencyRank: number | null;
+}) => BUSINESS_TYPES.includes(type) && !memberId && emergencyRank === null;
 
 /** The types a care period can be at, a medication filled at and quick entry's "at …" name. */
 export const PRACTICE_TYPES = ["practice", "pharmacy"] as const satisfies readonly ProviderType[];

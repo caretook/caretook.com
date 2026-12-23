@@ -9,6 +9,7 @@ import {
   calendarReminderService,
   calendarSettingService,
   careGroupMemberService,
+  contactMemberService,
   emailSuppressionService,
   entryProviderService,
   getDb,
@@ -402,6 +403,24 @@ describe("sweepReminders", { timeout: 30_000 }, () => {
     const mine = to((await sweep(HOUR_BEFORE)).sent, ben.user.email);
     expect(mine.map((m) => m.name)).toEqual(["todoDue"]);
     expect(mine[0]!.text).toContain(`/app/groups/${group.id}/todos/${step.id}`);
+  });
+
+  it("reminds the member of what the saved person linked to them has, once, and not once unlinked", async () => {
+    const { ana, ben, group, remindersOn } = await setup();
+    await remindersOn(ben, { reminderLeads: [60] });
+    const saved = ok(
+      await providerService.create(ana.ctx, { groupId: group.id, type: "friend", name: "Ben B." }),
+    )!;
+    const link = { groupId: group.id, contactId: saved.id };
+    ok(await contactMemberService.link(ana.ctx, { ...link, userId: ben.user.id }));
+    const due = { groupId: group.id, contactId: saved.id, dueOn: DAY };
+    ok(await todoService.create(ana.ctx, { ...due, title: "Pick up the walker", dueTime: "09:00" }));
+    ok(await todoService.create(ana.ctx, { ...due, title: "Return the ramp", dueTime: "11:00" }));
+    expect(to((await sweep(HOUR_BEFORE)).sent, ben.user.email).map((m) => m.name)).toEqual(["todoDue"]);
+    expect((await sweep(plus(HOUR_BEFORE, 15))).sent).toEqual([]);
+
+    ok(await contactMemberService.unlink(ana.ctx, link));
+    expect((await sweep(plus(HOUR_BEFORE, 120))).sent).toEqual([]);
   });
 
   it("turns reminders off from the email's unsubscribe link", async () => {

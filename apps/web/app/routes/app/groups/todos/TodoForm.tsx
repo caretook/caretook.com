@@ -24,7 +24,7 @@ const issueFor = (issues: FieldIssue[], path: string) => issues.find((i) => i.pa
 /** Whose a todo is, as the field starts: a saved person deleted since is nobody. */
 const choiceOf = (todo: LocalTodo): AssigneeChoice => {
   if (todo.assigneeId) return { userId: todo.assigneeId };
-  if (todo.contactId) return todo.contact && { contactId: todo.contactId, name: todo.contact.name };
+  if (todo.contactId) return todo.contact && { contactId: todo.contactId, ...todo.contact };
   return todo.assigneeName ? { name: todo.assigneeName } : null;
 };
 

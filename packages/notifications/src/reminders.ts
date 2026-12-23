@@ -28,6 +28,7 @@ import type { ReminderItem, ReminderSend } from "@caretook/data/domain";
 import {
   calendarItems,
   calendarText,
+  holderIdOf,
   planReminders,
   readReminderKey,
   REMINDER_LEADS,
@@ -141,7 +142,8 @@ const putAsideItem = (group: ReminderGroupInputs, items: ReminderItem[], userId:
   items.find((item) => {
     if (item.status === "cancelled") return false;
     if (item.kind === "todo") {
-      if (group.todos.find((t) => t.id === item.source.id)?.assigneeId !== userId) return false;
+      const todo = group.todos.find((t) => t.id === item.source.id);
+      if (!todo || holderIdOf(todo) !== userId) return false;
     } else if (
       group.overrides.some((o) => o.userId === userId && o.entryId === item.source.id && o.mode === "mute")
     )
@@ -198,7 +200,7 @@ export const sweepReminders = async (
             timeZone: group.recipient.timeZone,
           })),
           overrides: group.overrides,
-          assignees: Object.fromEntries(group.todos.map((t) => [t.id, t.assigneeId])),
+          assignees: Object.fromEntries(group.todos.map((t) => [t.id, holderIdOf(t)])),
           now,
           lastRun,
         });

@@ -3,14 +3,21 @@ import type { ProviderCreateInput } from "../db";
 import { describe, expect, it } from "vitest";
 import { createGroup, createUser, createWorld, ok, system } from "../../test/fixtures";
 import { withTransaction } from "../db";
+import { entryMemberId } from "../db/schema";
 import { isError } from "../errors";
 import { memberContactShareModel, providerModel } from "../models";
 import {
   accountDeletionService,
+  appointmentSeriesService,
   careGroupMemberService,
   contactMemberService,
+  entryMemberService,
+  entryNeedService,
   memberSharingService,
   providerService,
+  seriesRoleService,
+  timelineEntryService,
+  todoService,
   userContactService,
 } from ".";
 
@@ -145,6 +152,83 @@ describe("linking a saved person to a member", () => {
     );
     ok(await s.unlink(dee));
     ok(await providerService.update(s.u.caretaker.ctx, dee, { phones: OWN }));
+  });
+});
+
+describe("what a saved person linked to a member has", () => {
+  it("is the member's to tick, steps and all, and to claim; unlinking gives it back", async () => {
+    const s = await setup();
+    const { owner, viewer } = s.u;
+    const dee = await s.save();
+    const make = async (title: string, parentId?: string) =>
+      ok(await todoService.create(owner.ctx, { groupId: s.groupId, title, contactId: dee, parentId }))!.id;
+    const [parent, other] = [await make("Pack for the stay"), await make("Water the ferns")];
+    const step = await make("Pack the slippers", parent);
+    expect(codeOf(await todoService.complete(viewer.ctx, step))).not.toBe("ok");
+    ok(await s.link(dee));
+
+    // Theirs already: nothing is written.
+    expect(ok(await todoService.claim(viewer.ctx, other))).toMatchObject({ contactId: dee, claimed: false });
+    ok(await todoService.complete(viewer.ctx, step));
+    expect(ok(await todoService.complete(viewer.ctx, parent))).toMatchObject({ doneBy: viewer.user.id });
+
+    ok(await s.unlink(dee));
+    expect(codeOf(await todoService.complete(viewer.ctx, other))).not.toBe("ok");
+    expect(ok(await todoService.getById(owner.ctx, other))).toMatchObject({
+      assigneeId: null,
+      contactId: dee,
+    });
+  });
+
+  it("counts as the member's when they take a role they have, on one visit or every one", async () => {
+    const s = await setup();
+    const { owner, viewer, caretaker } = s.u;
+    const { groupId } = s;
+    const dee = await s.save();
+    const series = ok(
+      await appointmentSeriesService.create(owner.ctx, {
+        groupId,
+        kind: "event",
+        rule: "FREQ=WEEKLY;INTERVAL=1;BYDAY=TU",
+        startsOn: "2027-11-16",
+        startTime: "09:00",
+        timeZone: "America/Los_Angeles",
+        title: "Dialysis",
+        durationMinutes: 240,
+        toppedUpThrough: "2027-11-16",
+      }),
+    );
+    const visit = ok(
+      await timelineEntryService.create(owner.ctx, {
+        groupId,
+        kind: "event",
+        title: "Eye exam",
+        occurredAt: "2027-11-17T18:00:00.000Z",
+        timeZone: "America/Los_Angeles",
+      } as never),
+    )!;
+    const on = { groupId, seriesId: series.id, role: "driver" as const };
+    ok(await seriesRoleService.needEveryVisit(owner.ctx, on));
+    ok(await seriesRoleService.putOnEveryVisit(owner.ctx, { ...on, contactId: dee }));
+    const here = { groupId, entryId: visit.id, role: "driver" as const };
+    ok(await entryNeedService.need(owner.ctx, here));
+    ok(await entryMemberService.link(owner.ctx, { ...here, contactId: dee }));
+    const claim = (who: typeof viewer) =>
+      entryMemberService.claim(who.ctx, { ...here, id: entryMemberId(visit.id, "driver", who.user.id) });
+    const everyVisit = (who: typeof viewer) =>
+      seriesRoleService.putOnEveryVisit(who.ctx, { ...on, userId: who.user.id });
+    expect(codeOf(await claim(viewer))).toBe("entryMemberService:taken");
+    expect(codeOf(await everyVisit(viewer))).toBe("seriesRoleService:taken");
+
+    ok(await s.link(dee));
+    expect(ok(await claim(viewer))).toMatchObject({ contactId: dee, userId: null });
+    expect(ok(await everyVisit(viewer))).toMatchObject({ contactId: dee, userId: null });
+    expect(codeOf(await claim(caretaker))).toBe("entryMemberService:taken");
+    expect(codeOf(await everyVisit(caretaker))).toBe("seriesRoleService:taken");
+
+    ok(await s.unlink(dee));
+    expect(codeOf(await claim(viewer))).toBe("entryMemberService:taken");
+    expect(codeOf(await everyVisit(viewer))).toBe("seriesRoleService:taken");
   });
 });
 

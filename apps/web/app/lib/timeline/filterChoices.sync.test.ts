@@ -36,6 +36,8 @@ describe("availableChoicesQuery (each section's choices with entries)", () => {
   db.exec(`CREATE TABLE timeline_entry (id TEXT, group_id TEXT, kind TEXT, created_by TEXT, deleted_at TEXT,
              occurred_at TEXT, ends_at TEXT, all_day INTEGER, details TEXT, symptom_type_id TEXT);
            CREATE TABLE timeline_entry_member (id TEXT, group_id TEXT, entry_id TEXT, role TEXT, user_id TEXT, name TEXT, contact_id TEXT);
+           CREATE TABLE provider (id TEXT, group_id TEXT, member_user_id TEXT, deleted_at TEXT);
+           CREATE TABLE care_group_member (group_id TEXT, user_id TEXT);
            CREATE TABLE record_tag (entry_id TEXT, tag_id TEXT, group_id TEXT);`);
   const entry = (
     id: string,

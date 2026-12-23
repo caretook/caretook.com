@@ -30,7 +30,7 @@ const todo = (id: string, overrides: Record<string, unknown> = {}) => ({
   assigneeId: null as string | null,
   assigneeName: null as string | null,
   contactId: null as string | null,
-  contact: null as object | null,
+  contact: null as { memberId: string | null } | null,
   dueOn: null as string | null,
   dueTime: null as string | null,
   doneAt: null as string | null,

@@ -41,7 +41,7 @@ export const listTodos = defineTool({
 
     const status = args.status ?? "open";
     const since = daysAgo(ctx.now, DEFAULT_DAYS_BACK).getTime();
-    const mineOnly = (t: (typeof res.data)[number]) => !args.mine || t.assigneeId === ctx.authUser.id;
+    const mineOnly = (t: (typeof res.data)[number]) => !args.mine || assigneeIn(t)?.id === ctx.authUser.id;
     const open = todoOrder(
       res.data.filter((t) => !t.doneAt && mineOnly(t)),
       ctx.now,

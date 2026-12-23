@@ -1,3 +1,4 @@
+import type { HeldTodo } from "@caretook/data/domain";
 import type { TodoTree, TodoTreeNode, TreeTodo } from "../../../../lib/todos/todoTreeView";
 
 import { showsTodo } from "../../../../lib/todos/todoList";
@@ -5,13 +6,16 @@ import { todoTrees } from "../../../../lib/todos/todoTreeView";
 
 // Easy mode's "My todos" (`useEasyTodos`), pure so web:unit tests it.
 
+/** What the rules here read of a todo: its place in a tree, and who has it. */
+type EasyTodo = TreeTodo & HeldTodo;
+
 /** How many of my todos easy mode's card shows; "See all" opens the rest (the easy roles get them all). */
 export const EASY_TODOS_CAP = 5;
 
-/** One of mine: open and assigned to me (the Mine chip's rule, `showsTodo`). */
-const isMine = (todo: TreeTodo, userId: string) => !todo.doneAt && showsTodo("mine", todo, userId);
+/** One of mine: open and mine (the Mine chip's rule, `showsTodo`). */
+const isMine = (todo: EasyTodo, userId: string) => !todo.doneAt && showsTodo("mine", todo, userId);
 
-const mineIn = <T extends TreeTodo>(node: TodoTreeNode<T>, userId: string): number =>
+const mineIn = <T extends EasyTodo>(node: TodoTreeNode<T>, userId: string): number =>
   (!node.context && isMine(node.todo, userId) ? 1 : 0) +
   node.children.reduce((n, child) => n + mineIn(child, userId), 0);
 
@@ -24,7 +28,7 @@ const mineIn = <T extends TreeTodo>(node: TodoTreeNode<T>, userId: string): numb
  * `cap` of mine show, a tree never cut midway (the one reaching the cap shows
  * whole, the next waits for "See all"). `shown` counts mine in those trees.
  */
-export const easyTodoTrees = <T extends TreeTodo>(
+export const easyTodoTrees = <T extends EasyTodo>(
   todos: readonly T[],
   { userId, now, timeZone, cap }: { userId: string; now: Date | number; timeZone: string; cap?: number },
 ): { trees: TodoTree<T>[]; total: number; shown: number } => {

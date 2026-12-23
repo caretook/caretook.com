@@ -3,7 +3,7 @@ import type { LocalQuery } from "./timeline.sync";
 import type { Computed } from "~/lib/sync/deviceRow";
 
 import { useLiveQuery } from "~/lib/sync";
-import { FITTING_ROW, LOGGERS_OWN, TRIMMED_NAME } from "./timelineFilterQuery.sync";
+import { FITTING_ROW, LOGGERS_OWN, PERSON_ID, TRIMMED_NAME } from "./timelineFilterQuery.sync";
 import { KINDS_SHOWN_WHEN_USED, TIMELINE_KINDS } from "./timelineFilters";
 import {
   INVOLVED_SECTION,
@@ -72,7 +72,7 @@ export const sectionChoicesQuery = (section: CheckedSection, listed: LocalQuery)
       // where `LOGGERS_OWN` makes them Involved (`choicesCondition`).
       return {
         // A typed name comes back trimmed, its letter case folded by `availableFromRow`.
-        sql: `SELECT coalesce(lower(m.user_id), lower(m.contact_id), 'name:' || ${TRIMMED_NAME}) AS id
+        sql: `SELECT coalesce(lower(${PERSON_ID}), 'name:' || ${TRIMMED_NAME}) AS id
               FROM timeline_entry
               JOIN timeline_entry_member m ON m.entry_id = timeline_entry.id AND m.group_id = timeline_entry.group_id
               WHERE timeline_entry.id IN ${ids(listed)}

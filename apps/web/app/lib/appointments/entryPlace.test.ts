@@ -83,6 +83,14 @@ describe("placeSources", () => {
     expect(addresses({ ...doctor, placeIds: [] }, group)).toEqual(["9 Oak Ave"]);
   });
 
+  it("gives a clinician who is a member or an emergency contact only their office's", () => {
+    for (const known of [{ memberId: "u-dee" }, { emergencyRank: 1 }]) {
+      expect(addresses({ ...doctor, ...known }, group)).toEqual(["12 Elm St, Springfield"]);
+      expect(addresses({ ...doctor, ...known, placeIds: [] }, group)).toEqual([]);
+      expect(placeToFill(null, { ...doctor, ...known, placeIds: [] }, group)).toBeNull();
+    }
+  });
+
   it("gives a removed provider none", () => {
     expect(addresses({ ...practice, deletedAt: removed }, group)).toEqual([]);
   });

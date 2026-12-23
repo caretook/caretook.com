@@ -2,6 +2,7 @@ import type { EntryCondition } from "./timeline.sync";
 
 import { ENTRY_DEFAULT_ROLES, rolesFor, takesCustomRoles } from "@caretook/data/domain";
 import { historyCutoff } from "../appointments/upcoming";
+import { contactMemberSql } from "../providers/heldContact.sync";
 import { toLocalTimestamp } from "./timeline.sync";
 import { TIMELINE_KINDS } from "./timelineFilters";
 
@@ -80,6 +81,9 @@ export const FITTING_ROW = `(${TIMELINE_KINDS.flatMap((kind) => {
  */
 export const LOGGERS_OWN = `(((timeline_entry.kind = 'vital' OR (timeline_entry.kind = 'dose' AND ${DOSE_GIVEN})) AND NOT EXISTS (SELECT 1 ${MEMBER_ROW} AND m.role IN (${quoted(ENTRY_DEFAULT_ROLES)}) AND ${FITTING_ROW})) OR (timeline_entry.kind = 'nutrition' AND NOT EXISTS (SELECT 1 ${MEMBER_ROW} AND ${FITTING_ROW})))`;
 
+/** Who a role row `m` names: a member, whether by account or as the saved person linked to them, else a saved person. */
+export const PERSON_ID = `coalesce(m.user_id, ${contactMemberSql("m")}, m.contact_id)`;
+
 /** The characters JS `trim()` takes off (white space and line ends), as SQLite's `char()`. */
 const TRIM_CHARS = `char(${[
   0x9, 0xa, 0xb, 0xc, 0xd, 0x20, 0xa0, 0x1680, 0x2000, 0x2001, 0x2002, 0x2003, 0x2004, 0x2005, 0x2006, 0x2007,
@@ -145,7 +149,7 @@ const involvedCondition = (involved: readonly InvolvedChoice[]): EntryCondition 
   const params: unknown[] = [];
   if (people.length) {
     terms.push(
-      `EXISTS (SELECT 1 ${MEMBER_ROW} AND coalesce(m.user_id, m.contact_id) IN (${marks(people)}) AND ${FITTING_ROW})`,
+      `EXISTS (SELECT 1 ${MEMBER_ROW} AND ${PERSON_ID} IN (${marks(people)}) AND ${FITTING_ROW})`,
       `(timeline_entry.created_by IN (${marks(people)}) AND ${LOGGERS_OWN})`,
     );
     params.push(...people, ...people);

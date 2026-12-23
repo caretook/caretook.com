@@ -4,6 +4,7 @@ import {
   careGroupInviteService,
   careGroupMemberService,
   careGroupService,
+  contactMemberService,
   careRecipientDetailsService,
   careRecipientHomeService,
   careRecipientService,
@@ -1644,6 +1645,22 @@ describe("read tools", { timeout: 60_000 }, () => {
       "Elsewhere",
     ])
       expect(text).not.toContain(secret);
+
+    // A doctor who is a member of the group: a member's number, never read out.
+    const doctor = ok(
+      await providerService.create(w.owner.ctx, {
+        groupId: w.group.id,
+        type: "clinician",
+        name: "Dr. Member",
+        phones: [{ label: "Cell", number: "555-0199" }],
+        address: "2 Quiet Ln",
+      }),
+    )!;
+    const membership = { groupId: w.group.id, contactId: doctor.id, userId: w.viewer.user.id };
+    ok(await contactMemberService.link(w.owner.ctx, membership));
+    const known = JSON.stringify(await callTool(handler, token, "list_providers"));
+    expect(known).toContain("Dr. Member");
+    for (const secret of ["555-0199", "2 Quiet Ln"]) expect(known).not.toContain(secret);
 
     const clinicians = await callTool(handler, token, "list_providers", { type: "clinician", limit: 1 });
     expect(clinicians.structuredContent.providers).toHaveLength(1);

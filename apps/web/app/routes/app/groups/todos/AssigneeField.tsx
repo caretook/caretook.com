@@ -8,8 +8,8 @@ import { memberName } from "~/lib/care-groups/memberOptions";
 import { useText } from "~/lib/i18n/useText";
 import { FIELD } from "./todoFormData";
 
-/** Who it's for: nobody, whoever the assign box gives, or a name typed before people were saved. */
-export type AssigneeChoice = AssignPick | { name: string } | null;
+/** Who it's for: nobody, whoever the assign box gives (`memberId`: the member a saved person is), or a name typed before people were saved. */
+export type AssigneeChoice = (AssignPick & { memberId?: string | null }) | { name: string } | null;
 
 /** The choice as the form's four fields, the ones not chosen empty. */
 const fieldsOf = (choice: AssigneeChoice) => ({
@@ -52,11 +52,14 @@ export function AssigneeField({
 
   const chipLabel = () => {
     if (!choice) return "";
-    if ("userId" in choice) {
-      const member = members.find((m) => m.userId === choice.userId);
+    const userId = "userId" in choice ? choice.userId : "memberId" in choice && choice.memberId;
+    if (userId) {
+      const member = members.find((m) => m.userId === userId);
       return member ? memberName(member, meId, names) : names("members.former");
     }
-    return t("assignee.outside", { name: "newPerson" in choice ? choice.newPerson : choice.name });
+    return t("assignee.outside", {
+      name: "newPerson" in choice ? choice.newPerson : "name" in choice ? choice.name : "",
+    });
   };
 
   // Disabled, they aren't posted but stay where the sheet's unsaved-changes guard reads them.

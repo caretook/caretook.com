@@ -388,3 +388,34 @@ test("a viewer sees who has every visit, with no button", async () => {
   expect(line.textContent).toContain(fill(putting.every.holds, { name: JUDY_NAME }));
   expect(line.querySelector("button")).toBeNull();
 });
+
+const ME = fx.provider({ name: "Robin E.", type: "friend", memberUserId: TEST_USER.id });
+const MY_SAVED_EVERY = seriesRole(DIALYSIS.id, "driver", { contactId: ME.id });
+
+test("a viewer whose saved person has every visit sees it as theirs, with no button", async () => {
+  await open([ME, MY_SAVED_EVERY], NEEDS, { role: "viewer" });
+  const line = await found(() => document.querySelector("[data-every-visit-mine=driver]"));
+  expect(line.querySelector("button")).toBeNull();
+});
+
+test("taking what the saved person linked to this member has adds only the open visits, and their stop takes off both, with Undo", async () => {
+  const device = await open([ME, MY_SAVED_EVERY, entryMember(NEXT.id, "driver", { contactId: ME.id })]);
+  expect((await putOnEveryVisit(device.db, VISIT.id, "driver", { userId: TEST_USER.id }, NOW)).ok).toBe(true);
+  expect(await myDays(device)).toEqual(["2026-11-20", "2026-11-27"]);
+  expect(await standing(device)).toEqual([null, null]);
+
+  const rows = async () =>
+    (
+      await device.query<{ n: number }>(
+        `SELECT (SELECT COUNT(*) FROM timeline_entry_member) + (SELECT COUNT(*) FROM appointment_series_role) AS n`,
+      )
+    )[0]?.n;
+  expect(await rows()).toBe(5);
+  await userEvent.click(page.getByRole("button", { name: claim.every.stop }));
+  // Only the series' need is left.
+  await expect.poll(rows).toBe(1);
+  await userEvent.click(
+    toastOf(fill(claim.every.stopped, { role: roles.driver })).getByRole("button", { name: "Undo" }),
+  );
+  await expect.poll(rows).toBe(5);
+});

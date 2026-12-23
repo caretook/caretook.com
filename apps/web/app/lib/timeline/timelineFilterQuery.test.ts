@@ -151,6 +151,8 @@ describe("on a device database", () => {
   db.exec(`CREATE TABLE timeline_entry (id TEXT, group_id TEXT, kind TEXT, created_by TEXT, deleted_at TEXT,
              occurred_at TEXT, ends_at TEXT, all_day INTEGER, details TEXT, symptom_type_id TEXT);
            CREATE TABLE timeline_entry_member (id TEXT, group_id TEXT, entry_id TEXT, role TEXT, user_id TEXT, name TEXT, contact_id TEXT);
+           CREATE TABLE provider (id TEXT, group_id TEXT, member_user_id TEXT, deleted_at TEXT);
+           CREATE TABLE care_group_member (group_id TEXT, user_id TEXT);
            CREATE TABLE record_tag (entry_id TEXT, tag_id TEXT, group_id TEXT);`);
   const entry = (
     id: string,
@@ -255,6 +257,14 @@ describe("on a device database", () => {
 
   it("Involved by a saved person: the entries they're in a role on", () => {
     expect(listed({ involved: [{ personId: DEE }] })).toEqual(["event-rosa"]);
+  });
+
+  it("Involved by a member: what the saved person linked to them is in too", () => {
+    db.prepare("INSERT INTO provider VALUES (?, ?, ?, NULL)").run(DEE, GROUP, BEN);
+    expect(listed({ involved: [{ personId: BEN }] })).not.toContain("event-rosa");
+    db.prepare("INSERT INTO care_group_member VALUES (?, ?)").run(GROUP, BEN);
+    expect(listed({ involved: [{ personId: BEN }] })).toContain("event-rosa");
+    db.exec("DELETE FROM provider");
   });
 
   it("Involved by a typed name folds case and spaces, and a blank one is no choice", () => {

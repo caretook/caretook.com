@@ -126,7 +126,7 @@ export type AssigneeLabel =
  * with a person-outline icon and no link), or "Unassigned".
  */
 export const assigneeLabel = (
-  todo: AssigneeFields & { contact: { name: string; type: string } | null },
+  todo: AssigneeFields & { contact: { name: string; type: string; memberId: string | null } | null },
   nameOf: (userId: string) => string,
   words: Words = ENGLISH,
 ): AssigneeLabel => {
