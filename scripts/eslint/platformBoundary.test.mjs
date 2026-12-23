@@ -184,14 +184,24 @@ describe("the real list", () => {
   const git = (/** @type {string[]} */ ...args) =>
     execFileSync("git", args, { cwd: ROOT, encoding: "utf8", maxBuffer: 1 << 26, stdio: "pipe" });
 
-  /** What git prints, or null when it refuses (no such ref or file). */
-  const tryGit = (/** @type {string[]} */ ...args) => {
+  /** What git prints, or null when it answers "none" (exit 1). Any other failure is thrown. */
+  const gitOrNone = (/** @type {string[]} */ ...args) => {
     try {
       return git(...args);
-    } catch {
-      return null;
+    } catch (error) {
+      if (/** @type {{ status?: number }} */ (error).status === 1) return null;
+      throw error;
     }
   };
+
+  /** The commit this branch left `ref` at, or null where there is no such ref or no shared history. */
+  const mergeBase = (/** @type {string} */ ref) =>
+    gitOrNone("rev-parse", "--verify", "--quiet", `${ref}^{commit}`) &&
+    gitOrNone("merge-base", "HEAD", ref)?.trim();
+
+  /** A file's text at a commit, or null where the commit has no such file. */
+  const fileAt = (/** @type {string} */ commit, /** @type {string} */ path) =>
+    git("ls-tree", "--name-only", commit, "--", path) ? git("show", `${commit}:${path}`) : null;
 
   it("names only files that are there", () => {
     const files = new Set(git("ls-files", "packages", "apps/web/app").split("\n"));
@@ -200,9 +210,9 @@ describe("the real list", () => {
   });
 
   it("hasn't grown since dev", async ({ skip }) => {
-    const base = (tryGit("merge-base", "HEAD", "dev") ?? tryGit("merge-base", "HEAD", "origin/dev"))?.trim();
-    const list = base ? tryGit("show", `${base}:${CROSSINGS_PATH}`) : null;
-    const map = base ? tryGit("show", `${base}:scripts/eslint/platform-map.mjs`) : null;
+    const base = mergeBase("dev") || mergeBase("origin/dev");
+    const list = base ? fileAt(base, CROSSINGS_PATH) : null;
+    const map = base ? fileAt(base, "scripts/eslint/platform-map.mjs") : null;
     if (!list || !map) {
       const why = base ? `no list at the merge base with dev (${base})` : "no merge base with dev here";
       console.log(`the list's growth isn't checked: ${why}`);
@@ -223,8 +233,16 @@ describe("the real list", () => {
   });
 
   it("is the only way past the rule: no file turns it off", () => {
-    const lines = tryGit("grep", "-nE", "eslint-disable", "--", "packages", "apps/web/app") ?? "";
-    // A comment that names this rule, or no rule at all.
+    const lines =
+      gitOrNone(
+        "grep",
+        "-nE",
+        "eslint-disable|caretook/platform-boundary",
+        "--",
+        "packages",
+        "apps/web/app",
+      ) ?? "";
+    // A comment that names this rule (`eslint-disable`, or `eslint` with its options), or disables every rule.
     const off = lines
       .split("\n")
       .filter((l) => /caretook\/platform-boundary|eslint-disable(-next-line|-line)?\s*(\*\/|--|$)/.test(l));
