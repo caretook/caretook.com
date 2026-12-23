@@ -79,10 +79,10 @@ export function ScanScreen<Key extends string, Draft>({
         <ReaderNotice titleId={titleId} onStart={() => setNoticeDue(false)} onCancel={onCancel} />
       ) : (
         <div className="flex h-full flex-col landscape:flex-row">
-          {/* Half the screen, less on a short one so ten read fields fit under it (26rem), but enough for a label. */}
+          {/* Half the screen, less on a short one so ten read fields fit under it (26.5rem), but enough for a label. */}
           <div
             ref={windowRef}
-            className={`relative flex h-[clamp(12.5rem,100dvh-26rem-env(safe-area-inset-bottom),50dvh)] shrink-0 items-end landscape:h-full landscape:w-1/2 ${running ? "" : "bg-neutral"}`}
+            className={`relative flex h-[clamp(12.5rem,100dvh-26.5rem-env(safe-area-inset-bottom),50dvh)] shrink-0 items-end landscape:h-full landscape:w-1/2 ${running ? "" : "bg-neutral"}`}
           >
             {running &&
               lines.map(
