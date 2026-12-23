@@ -135,6 +135,11 @@
     );
   }
 }
+/* Where free text stops on a wide screen, about 75 characters: `TEXT_CAP`
+   (styles.ts) and the notes' lines read it, each in its own font's `ch`. */
+:root {
+  --text-cap: 75ch;
+}
 /* daisyUI draws a button with no colour of its own (rest, hover, press, edge)
    from `base-200`, so that button takes the quiet fill as its `base-200`. */
 .btn:where(

@@ -44,8 +44,8 @@ export const TITLE_PAGE = "text-xl font-semibold";
 export const TITLE_SECTION = "text-base font-semibold";
 /** A day's heading (Timeline, Planner, Medications) and the Todos tab's section headings. */
 export const TITLE_DAY = "text-lg font-semibold";
-/** Readable lines on wide screens: free text (a note, a title, a snippet) stops at about 75 characters. */
-export const TEXT_CAP = "max-w-[75ch]";
+/** Readable lines on wide screens: free text (a note, a title, a snippet) stops at `--text-cap` (theme.css), about 75 characters. */
+export const TEXT_CAP = "max-w-(--text-cap)";
 /** A sub-heading inside a section. */
 export const TITLE_SUB = "text-sm font-semibold";
 /** The one inline link style (primary, lifted in dark to keep 4.5:1; underlined, never a button); it fades while pressed. */

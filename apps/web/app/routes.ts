@@ -12,6 +12,7 @@ import { newGroupRoutes } from "./routes/app/groups/new/routes";
 import { periodRoutes } from "./routes/app/groups/periods/routes";
 import { profileRoutes } from "./routes/app/groups/profile/routes";
 import { providerRoutes } from "./routes/app/groups/providers/routes";
+import { reminderRoutes } from "./routes/app/groups/reminders/routes";
 import { searchRoutes } from "./routes/app/groups/search/routes";
 import { setupRoutes } from "./routes/app/groups/setup/routes";
 import { groupSettingsRoutes } from "./routes/app/groups/settings/routes";
@@ -56,6 +57,7 @@ const appRoutes = [
         ...jotRoutes,
         ...welcomeRoutes,
         ...labResultRoutes,
+        ...reminderRoutes,
       ]),
       ...newGroupRoutes,
     ]),

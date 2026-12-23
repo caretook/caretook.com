@@ -21,6 +21,7 @@ export default {
       },
       reminders: {
         title: "Recordatorios",
+        page: "Tus recordatorios",
         explained: "Recordatorios de este grupo, por correo o como notificaciones en tus dispositivos.",
         todosNote:
           "Las tareas que te asignan te lo recuerdan la mañana en que vencen, o 1 h antes de la hora de vencimiento.",
@@ -123,7 +124,7 @@ export default {
     },
     remind: {
       muted: "Sin recordatorios para este.",
-      off: "Tus recordatorios por correo están desactivados, así que no se envía nada para este. Actívalos en Calendario y recordatorios.",
+      off: "Tus recordatorios por correo están desactivados, así que no se envía nada para este. Actívalos en los ajustes de recordatorios de este grupo.",
       nothing: "No se envía nada: elige al menos una hora.",
       email: "Correo: {{when}}",
     },
