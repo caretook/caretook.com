@@ -8,6 +8,7 @@ import { useCapture } from "~/lib/scan/useCapture";
 import {
   fieldCounts,
   LABEL_COUNT,
+  READ_EVERY_MS,
   liveScorer,
   scoreModels,
   scoreStills,
@@ -102,6 +103,12 @@ export default function ScanCheck() {
       encoding: Encoding.UTF8,
     });
   };
+
+  useEffect(() => {
+    if (state !== "running") return;
+    const timer = setInterval(() => scorer.current.read(performance.now()), READ_EVERY_MS);
+    return () => clearInterval(timer);
+  }, [state]);
 
   // A simulator starts by itself: nobody holds it.
   const beginAlone = useEffectEvent(() => begin("accurate"));

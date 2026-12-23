@@ -52,17 +52,17 @@ const score = (label: FixtureLabel, text: ScanText, reading = TARGET.read(text))
 
 /** How long a label must be watched to count as seen. */
 const WATCHED_MS = 3500;
-/** How long an unseen label may leave the one before it standing. */
-const READ_EVERY_MS = 200;
+/** How often the label in view is read: the camera says only what changed, and a steady label changes nothing. */
+export const READ_EVERY_MS = 200;
 
 /** Follows the labels as the Mac's screen shows them in turn. */
 export function liveScorer() {
   const kept = new Map<string, Kept>();
-  let now: { label: FixtureLabel; reading: LiveReading<ScannedField>; since: number; read: number } | null =
-    null;
+  let now: { label: FixtureLabel; reading: LiveReading<ScannedField>; since: number } | null = null;
   let first: number | null = null;
   let last: number | null = null;
   let filled = 0;
+  let inView = false;
   let latest: Reading<ScannedField> = { values: {}, unsure: [] };
 
   const finish = (at: number) => {
@@ -88,13 +88,15 @@ export function liveScorer() {
       const label = labelInView(SCAN_LABELS, seen.lines);
       if (label && label.id !== now?.label.id) {
         finish(at);
-        now = { label, reading: liveReading(TARGET), since: at, read: 0 };
+        now = { label, reading: liveReading(TARGET), since: at };
         [first, last, filled, latest] = [null, null, 0, { values: {}, unsure: [] }];
       }
-      if (!now || !label) return;
-      now.reading.see(seen, at);
-      if (at - now.read < READ_EVERY_MS) return;
-      now.read = at;
+      inView = label !== null;
+      if (now && inView) now.reading.see(seen, at);
+    },
+    /** Every `READ_EVERY_MS`. */
+    read(at: number) {
+      if (!now || !inView) return;
       latest = now.reading.read(at);
       const count = SHOWN.filter((key) => latest.values[key] !== undefined).length;
       if (count > filled) {
