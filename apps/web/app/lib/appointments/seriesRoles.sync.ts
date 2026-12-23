@@ -1,5 +1,6 @@
 import type { EntryRole } from "@caretook/data/domain";
 import type { ActionResult } from "../core/api";
+import type { Computed } from "../sync/deviceRow";
 import type { SyncDb } from "../sync/index";
 import type { TimelineEntry } from "../core/rpc";
 import type { DeviceRow } from "../sync/schema";
@@ -9,6 +10,7 @@ import { isPastVisit, readRole, rolesForEntry } from "@caretook/data/domain";
 import { entryNeedId, seriesRoleId } from "@caretook/data/schema";
 import { and, eq, inArray } from "drizzle-orm";
 import { refuse } from "../core/api";
+import { contactOf, contactSql } from "../providers/heldContact.sync";
 import {
   appointmentSeriesRoles,
   careGroupMembers,
@@ -479,9 +481,9 @@ export const putOnEveryVisit = async (
     (row) => claimed.includes(row.id) && !before.has(row.id),
   );
   const holders = held.length
-    ? await readRows<ClaimRow>(db, {
-        sql: `SELECT * FROM timeline_entry_member WHERE entry_id IN (${held.map(() => "?").join(", ")})
-              ORDER BY created_at, id`,
+    ? await readRows<ClaimRow & Computed<{ contact: string | null }>>(db, {
+        sql: `SELECT m.*, ${contactSql("m")} FROM timeline_entry_member m
+              WHERE m.entry_id IN (${held.map(() => "?").join(", ")}) ORDER BY m.created_at, m.id`,
         params: held,
       })
     : [];
@@ -491,7 +493,9 @@ export const putOnEveryVisit = async (
         const holder = holders.find(
           (row) => row.entry_id === entryId && row.role && readRole("event", row.role as EntryRole) === role,
         );
-        return holder ? [holder.user_id ? nameOf(holder.user_id) : (holder.name ?? "")] : [];
+        return holder
+          ? [holder.user_id ? nameOf(holder.user_id) : (contactOf(holder.contact)?.name ?? holder.name ?? "")]
+          : [];
       }),
     ),
   ];

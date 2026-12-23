@@ -51,7 +51,7 @@ const SAVED_PERSON = "savedPerson:";
  * edits joined in one action the last to assign anyone says who the Undo may take it from.
  */
 const GAVE_TO = "gaveTo:";
-/** Given to a member or by a typed name, which the Undo takes back whatever came since. */
+/** Given to a member, to nobody or by a typed name, which the Undo takes back whatever came since. */
 const NOT_SAVED = "notSaved";
 
 const dueFields = (dues: readonly TodoDue[], due: (d: TodoDue) => Omit<TodoDue, "id">) =>
@@ -111,7 +111,9 @@ export async function clientAction({
   const clamped = result.clamped ?? [];
   const saved = savedRow ? toTodo(savedRow) : null;
   const { addEntryIds: _add, removeEntryIds: _remove, entryIds: _entries, ...fields } = input;
-  const gave = person?.id ?? fields.contactId ?? fields.assigneeId ?? fields.assigneeName;
+  const heldBy = person?.id ?? fields.contactId ?? NOT_SAVED;
+  // Only an edit that changed the assignee has these fields, nobody (all null) included.
+  const gave = !!person || fields.contactId !== undefined;
   const gaveTo = `${GAVE_TO}${Date.now()}`;
   recordEdit<Record<string, unknown>>({
     groupId: group.id,
@@ -120,7 +122,7 @@ export async function clientAction({
     before: {
       ...before,
       ...(person && { [`${SAVED_PERSON}${person.id}`]: person.name }),
-      ...(gave && { [gaveTo]: person?.id ?? fields.contactId ?? NOT_SAVED }),
+      ...(gave && { [gaveTo]: heldBy }),
       entryIds: [...linkedBefore].sort(),
       ...dueFields(clamped, ({ dueOn, dueTime }) => ({ dueOn, dueTime })),
     },

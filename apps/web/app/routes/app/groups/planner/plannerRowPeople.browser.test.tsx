@@ -100,6 +100,16 @@ describe("taking a role on a card", () => {
     },
   );
 
+  test("a saved person fills the role, by their first name beside their kind", async () => {
+    const DEE = fx.provider({ name: "Dee Marsh", type: "neighbor" });
+    await openPlanner({
+      role: "viewer",
+      extra: [NEEDS_DRIVER, DEE, entryMember(CARDIOLOGY.id, "driver", { contactId: DEE.id })],
+    });
+    await expect.poll(() => REGION()?.querySelector("[data-person-saved]")?.textContent).toBe("Dee");
+    expect(OPEN()).toBeNull();
+  });
+
   test("two open roles: 'N needed' is a menu of both, each taken from it", async () => {
     const device = await openPlanner({
       role: "viewer",

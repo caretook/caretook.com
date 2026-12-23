@@ -64,6 +64,8 @@ const members = [
   { user_id: TEST_USER.id, name: TEST_USER.name, role: "viewer", image: null },
   { user_id: MARK.id, name: "Mark Delgado", role: "caretaker", image: null },
 ] satisfies MemberRow[];
+/** A page's side room: without it the picker's list, as wide as its box, runs off the screen. */
+const PAGE = "px-4";
 /** Given rows, and nothing of them in the database. */
 const show = (links: (typeof ME)[], needs: EntryMemberRole[] = []) => {
   const read = readEntryPeople({
@@ -190,12 +192,14 @@ describe("a writer filling a need", () => {
     });
     const device = await renderWithDevice({
       element: (
-        <PeopleSummary
-          entryId={VISIT.id}
-          read={read}
-          members={members}
-          fill={{ ensureStored: () => Promise.resolve(true) }}
-        />
+        <main className={PAGE}>
+          <PeopleSummary
+            entryId={VISIT.id}
+            read={read}
+            members={members}
+            fill={{ ensureStored: () => Promise.resolve(true) }}
+          />
+        </main>
       ),
       url: `/app/groups/${TEST_GROUP.id}/planner`,
       role: "caretaker",
@@ -227,16 +231,18 @@ describe("which visits, when a writer fills a need", () => {
     });
     const device = await renderWithDevice({
       element: (
-        <PeopleSummary
-          entryId={VISIT.id}
-          read={read}
-          members={members}
-          roleNames={new Map([[INTERPRETER.id, "Interpreter"]])}
-          fill={{ ensureStored: () => Promise.resolve(true) }}
-          {...(!alone && {
-            series: { seriesId: WEEKLY.id, needed: new Set([role]), holders: new Map<string, string>() },
-          })}
-        />
+        <main className={PAGE}>
+          <PeopleSummary
+            entryId={VISIT.id}
+            read={read}
+            members={members}
+            roleNames={new Map([[INTERPRETER.id, "Interpreter"]])}
+            fill={{ ensureStored: () => Promise.resolve(true) }}
+            {...(!alone && {
+              series: { seriesId: WEEKLY.id, needed: new Set([role]), holders: new Map<string, string>() },
+            })}
+          />
+        </main>
       ),
       url: `/app/groups/${TEST_GROUP.id}/planner`,
       role: "caretaker",

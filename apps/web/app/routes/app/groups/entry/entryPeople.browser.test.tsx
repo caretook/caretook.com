@@ -151,6 +151,20 @@ describe("the page's summary", () => {
     }
   });
 
+  test("a saved person's chip opens their page, but for an easy role", async () => {
+    const DEE = fx.provider({ name: "Dee Marsh", type: "neighbor" });
+    const device = await open(entryUrl(VISIT.id), {
+      role: null,
+      fixtures: [me("caretaker"), DEE, entryMember(VISIT.id, "driver", { contactId: DEE.id })],
+    });
+    await shows({ driver: ["Dee Marsh"] });
+    const link = () => document.querySelector("[data-people-role=driver] a")?.getAttribute("href") ?? null;
+    expect(link()).toBe(`/app/groups/${TEST_GROUP.id}/providers/${DEE.id}`);
+    await become(device, "easy_viewer");
+    await expect.poll(link).toBeNull();
+    await shows({ driver: ["Dee Marsh"] });
+  });
+
   test("a note's With is With", async () => {
     await open(entryUrl(NOTE.id), { fixtures: [entryMember(NOTE.id, "with", { name: "Aunt May" })] });
     await shows({ with: ["Aunt May"] });

@@ -12,8 +12,8 @@ export type MadeRows = { ids: readonly string[]; replaced?: readonly EntryMember
 
 /**
  * Undo saving a new person with their place on one or more entries: each row
- * goes (one another writer has filled with them too stays, and so does the
- * person: `undoAddAndAssign`), then whoever they replaced is back, on the
+ * goes (the server keeps one another writer has filled with them too, so then
+ * the person stays: else `undoAddAndAssign`), then whoever they replaced is back, on the
  * entries they were still on.
  */
 export const undoEntryPerson = async (
@@ -26,13 +26,15 @@ export const undoEntryPerson = async (
     params: [JSON.stringify(ids)],
   });
   const own = rows.filter((row) => row.updated_by === db.userId);
-  const undone = await undoAddAndAssign(db, person, async () => {
-    for (const { id } of own) {
+  // Every row's Undo is uploaded: only the server knows whose fills it holds.
+  const takeOff = async (): Promise<ActionResult> => {
+    for (const { id } of rows) {
       const res = await unlinkOwnMember(db, id);
       if (!res.ok) return res;
     }
     return { ok: true };
-  });
+  };
+  const undone = await (own.length < rows.length ? takeOff() : undoAddAndAssign(db, person, takeOff));
   if (!undone.ok) return undone;
   for (const entryId of new Set(own.map((row) => row.entry_id))) {
     const back = replaced.filter((row) => row.entry_id === entryId);

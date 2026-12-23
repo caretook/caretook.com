@@ -1,6 +1,7 @@
 import {
   careGroupMemberService,
   entryMemberId,
+  entryNeedService,
   entryPersonId,
   getDb,
   providerService,
@@ -8,7 +9,11 @@ import {
 } from "@caretook/data";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { ENTRY_MEMBER_COPY_METADATA, ENTRY_MEMBER_UNDO_FILL_METADATA } from "@caretook/data/domain";
+import {
+  ENTRY_MEMBER_COPY_METADATA,
+  ENTRY_MEMBER_FILL_METADATA,
+  ENTRY_MEMBER_UNDO_FILL_METADATA,
+} from "@caretook/data/domain";
 import { createWorld, ok } from "../../data/test/fixtures";
 import { clientFor, deleteOp, outcomes, patchOp, putOp, sqliteTime } from "./testing";
 
@@ -149,24 +154,32 @@ describe("sync.upload: timeline_entry_member", () => {
 
   it("a saved person is linked by id, one row however often; deleted, they can't be put in a new role", async () => {
     const { u, group, put, rows, caretaker } = await setup();
-    const create = async (name: string, type: "neighbor" | "practice", groupId = group.id) =>
-      ok(await providerService.create(u.caretaker.ctx, { groupId, name, type }))!.id;
+    const create = async (name: string, type: "neighbor" | "practice") =>
+      ok(await providerService.create(u.caretaker.ctx, { groupId: group.id, name, type }))!.id;
     const dee = await create("Dee Marsh", "neighbor");
     const clinic = await create("Marsh Street Clinic", "practice");
+    const elsewhere = await createWorld();
+    const theirs = ok(
+      await providerService.create(elsewhere.u.owner.ctx, {
+        groupId: elsewhere.group.id,
+        name: "Lou Marsh",
+        type: "neighbor",
+      }),
+    )!.id;
     const driver = put("driver", { contact_id: dee });
     expect(await outcomes(caretaker, [driver, driver])).toEqual(["applied", "applied"]);
     expect(await rows()).toEqual([{ id: driver.id, role: "driver", user_id: null, name: null }]);
-    // A place, someone unknown, two people at once, and an id that isn't derived.
+    // A place, another group's, someone unknown, two people at once, and an id that isn't derived.
     expect(
       await outcomes(caretaker, [
         put("going", { contact_id: clinic }),
+        put("going", { contact_id: theirs }),
         put("going", { contact_id: randomUUID() }),
         put("going", { contact_id: dee, name: "Dee Marsh" }),
         put("going", { contact_id: dee }, randomUUID()),
       ]),
     ).toEqual([
-      "entryMemberService:notMember",
-      "entryMemberService:notMember",
+      ...Array<string>(3).fill("entryMemberService:notMember"),
       "entryMemberService:invalid",
       "entryMemberService:invalid",
     ]);
@@ -178,6 +191,27 @@ describe("sync.upload: timeline_entry_member", () => {
     expect(await rows()).toHaveLength(1);
     expect(await outcomes(caretaker, [deleteOp(TABLE, driver.id)])).toEqual(["applied"]);
     expect(await rows()).toEqual([]);
+  });
+
+  it("a fill of a role a saved person has writes nothing, and nor does a saved person's of a taken one", async () => {
+    const { u, group, entry, put, rows, caretaker } = await setup();
+    const saved = async (name: string) =>
+      ok(await providerService.create(u.caretaker.ctx, { groupId: group.id, name, type: "neighbor" }))!.id;
+    const [dee, lou] = [await saved("Dee Marsh"), await saved("Lou Marsh")];
+    ok(
+      await entryNeedService.need(u.caretaker.ctx, { groupId: group.id, entryId: entry.id, role: "driver" }),
+    );
+    const fill = (person: { user_id?: string; contact_id?: string }) => ({
+      ...put("driver", person),
+      metadata: ENTRY_MEMBER_FILL_METADATA,
+    });
+    const fills = [fill({ contact_id: dee }), fill({ contact_id: lou }), fill({ user_id: u.viewer.user.id })];
+    expect(await outcomes(caretaker, fills)).toEqual(Array(3).fill("applied"));
+    expect(await rows()).toMatchObject([{ id: fills[0]!.id }]);
+    // Deleted since, they hold it no longer.
+    ok(await providerService.remove(u.caretaker.ctx, dee));
+    expect(await outcomes(caretaker, [fill({ contact_id: lou })])).toEqual(["applied"]);
+    expect(await rows()).toHaveLength(2);
   });
 
   it.each(["member", "saved person"])(

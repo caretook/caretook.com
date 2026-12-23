@@ -2,6 +2,7 @@ import type { EntryPeopleRead, EntryRole } from "@caretook/data/domain";
 import type { RoleNames } from "~/lib/timeline/entryMembersText";
 import type { MemberRow } from "~/lib/timeline/timeline.sync";
 
+import { isNoRole } from "@caretook/data/domain";
 import { entryMembers as entryMembersText } from "@caretook/data/i18n";
 import { Menu, Message } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
@@ -92,7 +93,7 @@ export function CardPeople({
             width="md"
             items={open.map((need) => ({
               id: need.role,
-              label: need.role === "going" ? t("noRole.one") : sayRole(t, "claim.label", roleWord(need.role)),
+              label: isNoRole(need.role) ? t("noRole.one") : sayRole(t, "claim.label", roleWord(need.role)),
               onAction: () => claim(need),
             }))}
             data-claim-menu=""
