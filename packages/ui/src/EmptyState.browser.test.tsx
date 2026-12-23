@@ -48,7 +48,7 @@ describe("EmptyState", () => {
     const { screen, location } = await renderInRouter(
       <>
         <EmptyState icon={Stethoscope} accent="lime" action={{ label: "Add a contact", to: "/contacts/new" }}>
-          No providers yet.
+          No contacts yet.
         </EmptyState>
         <EmptyState icon={Stethoscope} accent="lime" action={{ label: "Invite someone", onAction }}>
           No invites yet.

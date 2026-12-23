@@ -39,7 +39,7 @@ export function ButtonSection() {
         <Button variant="primary" icon={Plus} label="Round (add)" shape="round" />
       </Example>
       <Example label="Icon only: every tone and size">
-        <Button variant="primary" size="sm" icon={Plus} label="Add provider" />
+        <Button variant="primary" size="sm" icon={Plus} label="Add a contact" />
         <Button variant="secondary" size="sm" icon={Import} label="Import from another group" />
         <Button variant="ghost" size="sm" icon={Printer} label="Print" />
         <Button variant="dangerQuiet" size="sm" icon={Trash2} label="Delete" />

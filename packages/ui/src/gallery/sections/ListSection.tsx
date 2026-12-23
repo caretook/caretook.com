@@ -25,7 +25,7 @@ export function ListSection() {
         </List>
       </Example>
       <Example label="Link rows (the whole row is the link)">
-        <List label="Providers" className="w-full">
+        <List label="Contacts" className="w-full">
           <ListRow to="/dev/ui" trailing={<Button size="sm">Call</Button>}>
             <p className="font-medium">Dr. Lena Ortiz</p>
             <p className="text-muted text-sm">Cardiology</p>
