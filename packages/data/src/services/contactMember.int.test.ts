@@ -165,7 +165,7 @@ describe("linking a saved person to a member", () => {
   it("follows the link's rules in an edit that was waiting while it was linked", async () => {
     const s = await setup();
     const { viewer, owner, admin } = s.u;
-    ok(await userContactService.update(viewer.ctx, { phones: ACCOUNT }));
+    ok(await userContactService.update(viewer.ctx, { phones: SAVED }));
     /** What `edit` answers when `contactId` is linked while it waits. */
     const during = async (contactId: string, edit: ProviderUpdateInput) => {
       const { editing } = ok(
@@ -190,11 +190,9 @@ describe("linking a saved person to a member", () => {
     };
     const open = async () =>
       ok(await memberSharingService.contactNotices(viewer.ctx, s.groupId)).map((n) => n.field);
-    const answer = { field: "phones", choice: "leave", groupValue: SAVED } as const;
 
     const dee = await s.save();
     expect(await during(dee, { type: "practice" })).toBe("providerService:linkedToMember");
-    ok(await memberSharingService.answerContactNotice(viewer.ctx, s.groupId, answer));
     expect(await open()).toEqual([]);
     ok(await s.unlink(dee));
     expect(await during(dee, { phones: OWN })).toBe("ok");

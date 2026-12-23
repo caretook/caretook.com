@@ -13,13 +13,14 @@ import {
   providerUpdateZSchema,
   providerUpsertZSchema,
 } from "../db/schema";
+import { contactDiffers, SHARED_FIELDS } from "../domain/profiles/profileVisibility";
 import { isError, newError } from "../errors";
 import { careGroupMemberModel, careGroupModel, connectorImportUseModel, providerModel } from "../models";
 import { rejectError } from "../permissions";
 import { refuseContactEdit } from "./contactAccess";
 import { setContactRank } from "./emergencyContactService";
 import { invalid } from "./invalid";
-import { noticeSavedChange, rebuildShares, savedOf } from "./memberSharingService";
+import { noticeSaved, noticeSavedChange, rebuildShares, savedOf } from "./memberSharingService";
 import * as providerPlaceService from "./providerPlaceService";
 import { withDeadlockRetry } from "./retryOnDeadlock";
 import { createIfAbsent } from "./upserted";
@@ -133,18 +134,18 @@ export const update = (ctx: ServiceContext, id: string, input: ProviderUpdateInp
     const found = await providerModel.getById(id, { ...ctx, tx });
     if (isError(found)) return found;
     if (!found) return notFound();
-    // Held before anything is decided, the memberships of a linked one first:
-    // a link or a place on the emergency list made meanwhile is seen. (One
-    // linked just now has them locked after it: a deadlock runs this again.)
-    const ahead = await linkedMember(tx, found);
-    if (isError(ahead)) return ahead;
-    const existing = await providerModel.lockLive(id, tx, "update");
-    if (isError(existing)) return existing;
-    if (!existing) return notFound();
-    const linked = await linkedMember(tx, existing);
+    let existing = found;
+    let linked = await linkedMember(tx, found);
     if (isError(linked)) return linked;
-    const refused = await refuseContactEdit(ctx, tx, existing);
+    const refused = await refuseContactEdit(ctx, tx, found);
     if (refused) return refused;
+    if (linked) {
+      // Read again now that nothing else can change it.
+      const held = await providerModel.getById(id, { ...ctx, tx });
+      if (isError(held)) return held;
+      if (!held) return notFound();
+      existing = held;
+    }
     const savedBefore = linked && (await savedOf(tx, linked));
     if (isError(savedBefore)) return savedBefore;
 
@@ -192,6 +193,22 @@ export const update = (ctx: ServiceContext, id: string, input: ProviderUpdateInp
       if (cleared) return cleared;
       row = { ...row, emergencyRank: null };
     }
+    // Linked while this waited for the row (not locked ahead: every edit would
+    // pay for it). The link itself told the member of what differed then.
+    if (!linked && row?.memberUserId) {
+      linked = await linkedMember(tx, row);
+      if (isError(linked)) return linked;
+      if (linked && isPlaceType(type)) return linkedToMember();
+      if (linked && linked.userId !== ctx.authUser?.id) {
+        const now = row;
+        const changed = SHARED_FIELDS.filter((field) => contactDiffers(field, now, found));
+        const noticed = await noticeSaved(tx, linked, changed);
+        if (noticed) return noticed;
+      }
+    }
+    // Or put on the emergency list.
+    const refusedSince = updated[0] && (await refuseContactEdit(ctx, tx, updated[0]));
+    if (refusedSince) return refusedSince;
     if (linked && savedBefore && linked.userId !== ctx.authUser?.id) {
       const noticed = await noticeSavedChange(tx, linked, savedBefore);
       if (noticed) return noticed;
