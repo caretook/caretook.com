@@ -1,6 +1,6 @@
 # Scanning a label
 
-Reads a medicine's label with the phone, in the iPhone and Android apps only, and fills the Add medication form. ✅ Built: medicine labels and boxes. 🟡 Lab results, contacts and notes would each be a new target. The web has none of it.
+Reads a medicine's label with the phone, in the iPhone and Android apps only, and fills the Add medication form. ✅ Built: medicine labels and boxes. Lists, pages of contacts, paste and the website's PDF: [scan-pages](scan-pages.md).
 
 **The rule above all: a value that isn't sure stays empty.** A wrong strength that looks right is the danger, so nothing here corrects or guesses, and every scanned field is marked until the person changes it.
 
@@ -8,11 +8,11 @@ Reads a medicine's label with the phone, in the iPhone and Android apps only, an
 
 1. **A target is data** (`ScanTarget`, `packages/data/src/domain/scan/target.ts`): its fields (key, hint for a phone's model, `accept` and `prove`), `read(text)` and `toDraft`. The medicine's is `medicationTarget`, given the names, the barcode lookup, the group's passes and now.
 2. **Every source gives one thing,** `ScanText`: lines, each with its place when there is one, and barcodes. The camera, a photo and a PDF alike.
-3. **The screen and the mark know no form:** `ScanScreen` (`components/scan/`) takes a target and its words, and hands back a draft; `ScannedMark` goes round any field.
+3. **The screen and the mark know no form:** `ScanScreen` (`components/scan/`) takes readers and their words, and hands back what was found; `ScannedMark` goes round any field.
 4. **Provenance is general** (`keepRead`): a value from a model is kept only when the text read holds it, whole, and it passes the field's own bar. What the rules read is never replaced.
 5. **A target is tested from saved made-up text** (`labels.fixture.ts`, `SCAN_LABELS`). Never write down anything from a real label.
 
-**A new target:** its fields and rules beside `medicationTarget`, labels in the fixture, a caller that opens `ScanScreen` with its words and fills its own form. Reword the camera permission (`Info.plist` and `ios/App/App/*.lproj/InfoPlist.strings`), which names a medicine label beside the photos people add.
+**A new target:** [scan-pages](scan-pages.md), _A new kind_. The camera permission (`Info.plist` and `ios/App/App/*.lproj/InfoPlist.strings`) names what is scanned beside the photos people add.
 
 ## Reading
 
@@ -35,7 +35,7 @@ Reads a medicine's label with the phone, in the iPhone and Android apps only, an
 
 ## The form
 
-`MedicationForm` has **Scan label** when adding, on a phone that can. `fillFromScan` (`lib/medications/scanFill.ts`) fills only what's empty; a second scan replaces the first one's untouched values, so two labels never mix. A field it fills starts afresh by its key; the rest keep what was typed. A value too long is left out, never cut. The prescriber and pharmacy are the group's contact of that name, else a new one, written on Save.
+`MedicationForm` has **Scan** when adding (where nothing scans, it pastes). `fillFromScan` (`lib/medications/scanFill.ts`) fills only what's empty; a second scan replaces the first one's untouched values, so two labels never mix. A field it fills starts afresh by its key; the rest keep what was typed. A value too long is left out, never cut. The prescriber and pharmacy are the group's contact of that name, else a new one, written on Save.
 
 ## Lists
 

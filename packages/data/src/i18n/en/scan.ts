@@ -1,7 +1,7 @@
 import { defineNamespace } from "../namespace";
 
 // Scanning printed text with the phone: the camera's screen, the mark on what it filled, and what each scan
-// is for (`label`: a medicine label). The Android notice is the privacy page's promise in short: change them together.
+// is for (`label`: a medicine label; `medication`, `contacts`, `jot`: a place's readers). The Android notice is the privacy page's promise in short: change them together.
 export const scan = defineNamespace("scan", {
   starting: "Starting the camera…",
   looking: "Looking for words…",
@@ -45,7 +45,7 @@ export const scan = defineNamespace("scan", {
   },
   mark: { scanned: "Scanned: check it", proposed: "Proposed: check it" },
   notice: {
-    title: "Your phone reads the label.",
+    title: "Your phone reads the page.",
     body: "The picture and the words stay on this phone until you save. Google's reader does the reading, and it sends Google usage numbers, such as your phone's model and how fast it ran. Never the picture or the words.",
     start: "Start scanning",
     privacy: "Privacy",

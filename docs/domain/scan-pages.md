@@ -1,0 +1,38 @@
+# Scanning a list or a page
+
+The label scan ([scan](scan.md)) grown to whole pages: a medication list, a page of contacts, pasted text and, on the website, a PDF. ✅ Built: Add medication, Add contact, both setup steps and Jot. Lab results would be a new kind. Never read into a field: the patient's name, birth date or address. Handwriting isn't read.
+
+**The label's rule holds: a value that isn't sure stays empty.** And a list never changes a medication the group has: a row the group has is unticked.
+
+## Two shapes of target
+
+- **One record** (`ScanTarget`): a label. The camera can follow it, and its fields show as they are read.
+- **A page's rows** (`ScanListTarget`, `target.ts`): `readRows(text)` gives a `ScanRow` for each entry (a reading, the printed lines it came from, `doubt`: `stopped` for a medicine the page says was stopped, `unsure` when rows ran together). From a still or pasted text only, never the live camera. Built: `medicationListTarget`, `contactsTarget`.
+- **`pageRows`** puts a page in the order it is read: lines made level, tied into rows and columns, the left column first; `pageEntries` parts the entries. Pasted lines have no places: a row each, a tab between cells.
+
+## Readers and weighing
+
+- A screen is given **readers** (`ScanReader`, `whatIsIt.ts`; on screen `OneReader` and `ManyReader`, `lib/scan/scanFound.ts`): a kind, its target and `weigh(text)`, how surely the page is its kind. `whatIsIt` orders them; the surest is shown, and the others are offered as chips ("It's a label"). Nothing is guessed across kinds: a page no reader takes says so.
+- The camera follows the first one-record reader. Where a list reader is alone, the screen starts at the photo and file buttons.
+- A page is read by the readers of the render it is read in (`park` and `resume` in `useScan`), and waits for the long list of medicine names (`useDrugNamesLoading`, at most 5 s) rather than be sorted by the short one.
+
+## The review
+
+`ScanReview` (`components/scan/`) shows a page's rows (`lib/scan/reviewRows.ts`): each ticked or not, its values to change, its printed lines, and what is in doubt. Unticked from the start: a row the group has (`here`), a second row for the same entry, a stopped medicine. A row with a field unsure can't be saved until it is typed or unticked. Save writes the ticked rows together and one Undo takes them back together (`MedicationListReview`, `ContactsReview`: the two a caller renders, with `listedMedications` and `listedContacts`). A stopped row that is ticked is saved as stopped.
+
+## Paste and the website
+
+- **Where nothing scans** (the website, a phone too old) the one `ScanButton` says "Paste a list" (`paste`; on the website `pdf`, "Paste a list or use a PDF"), and the screen is the paste view. On a phone that scans, the screen has "Paste text" too. `useCanScan` is null until the phone answers, and the button shows nothing until then.
+- `pastedText` (`domain/scan/`) makes pasted words a `ScanText`: bullets go, numbers stay (a number may be a strength), at most 20,000 characters, ended at a whole line. It reads the box, never the clipboard.
+- **The website reads a PDF's own text** (`lib/scan/webPdf.ts`, `pdfjs-dist`): the first 5 pages, as the apps do. Pictures and PDFs that are only pictures aren't read there ("This PDF is a picture"). The reader is a chunk of its own, asked for when a PDF is picked, in the web build only (`BUILD_TARGET`), and out of the service worker's precache list (`PDF_CHUNK`, `scripts/build/manifest.mjs`). Its worker is a file of ours; it fetches nothing, compiles nothing and draws nothing, so the CSP is as it was. The `ui` browser check opens a PDF on the built site.
+- Nothing is sent or kept before Save, on the website as on a phone ([data copies](../../ops/data-copies.md)). Where it can't capture, leaving the tab clears nothing: people leave to copy the next thing.
+
+## Where it is
+
+- **Add medication** (`MedicationScan`): a label fills the form; a list goes to the review.
+- **Add contact** (`ContactScan`) and both setup steps: a page of contacts goes to the review. A new place's kind comes from its name.
+- **Jot** (`QuickEntryScan`, lazy): its button shows while the box is empty. What was scanned becomes one card: a label opens Add medication with the fields filled (`scanHandover.ts`, in memory, dropped when the app is left), a list or contacts open their review, and "Make it a note" puts the words in the box as a plain note (`noteWords`).
+
+## A new kind
+
+A target beside the others with its rules, made-up pages in `pages.fixture.ts` (`@caretook/data/scan-pages`) with the rows that are right, a reader with its `weigh`, its words in the `scan` catalog, and a review for its rows. Then give the reader to the screens that should take it. The privacy page, the camera prompt and Android's notice name what is scanned: reword them on the user's word ([legal changes](../../ops/legal-changes.md)).

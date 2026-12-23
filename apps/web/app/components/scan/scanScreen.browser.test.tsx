@@ -321,7 +321,7 @@ describe("a whole page", () => {
 describe("what Google's reader sends", () => {
   test("is told once on Android, before anything starts", async () => {
     await open("android");
-    await expect.element(page.getByRole("heading", { name: "Your phone reads the label." })).toBeVisible();
+    await expect.element(page.getByRole("heading", { name: "Your phone reads the page." })).toBeVisible();
     expect(capture.starts).toBe(0);
     await button("Start scanning").click();
     await expect.poll(() => capture.starts).toBe(1);

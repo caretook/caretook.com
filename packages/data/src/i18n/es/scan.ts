@@ -48,7 +48,7 @@ export default {
     settings: "Abrir la configuración",
     mark: { scanned: "Escaneado: revísalo", proposed: "Propuesto: revísalo" },
     notice: {
-      title: "Tu teléfono lee la etiqueta.",
+      title: "Tu teléfono lee la página.",
       body: "La imagen y las palabras se quedan en este teléfono hasta que guardes. La lectura la hace el lector de Google, que le envía a Google datos de uso, como el modelo de tu teléfono y la velocidad de lectura. Nunca la imagen ni las palabras.",
       start: "Empezar a escanear",
       privacy: "Privacidad",
