@@ -16,12 +16,15 @@ describe("appUrls: providers", () => {
     expect(appUrls.provider("g", "a/b")).toBe("/app/groups/g/providers/a%2Fb");
   });
 
-  it("sets a new provider's type over the list's type filter, keeping the rest, and drops an unknown type", () => {
+  it("sets a new provider's type over the list's type filter and on its own tab, keeping the rest, and drops an unknown type", () => {
     expect(appUrls.newProvider("g", { type: "practice", search: "?q=west&type=clinician&past=1" })).toBe(
-      "/app/groups/g/providers/new?q=west&type=practice&past=1",
+      "/app/groups/g/providers/new?q=west&type=practice&past=1&tab=places",
     );
     expect(appUrls.newProvider("g", { search: "?q=west&type=clinician" })).toBe(
       "/app/groups/g/providers/new?q=west&type=clinician",
+    );
+    expect(appUrls.newProvider("g", { type: "aide", search: "?tab=places" })).toBe(
+      "/app/groups/g/providers/new?type=aide",
     );
     // @ts-expect-error: only provider types.
     expect(appUrls.newProvider("g", { type: "bogus" })).toBe("/app/groups/g/providers/new");

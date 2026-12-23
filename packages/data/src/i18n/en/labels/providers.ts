@@ -9,6 +9,7 @@ export const providerType = {
   friend: "Friend",
   neighbor: "Neighbor",
   person: "Person",
+  place: "Place",
 } as const;
 
 export const providerTypes = {
@@ -22,4 +23,5 @@ export const providerTypes = {
   friend: "Friends",
   neighbor: "Neighbors",
   person: "Kind not set",
+  place: "Kind not set",
 } as const;

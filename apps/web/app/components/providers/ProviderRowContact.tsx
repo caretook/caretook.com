@@ -1,5 +1,4 @@
-import type { ContactDetail } from "~/lib/providers/contactActions";
-import type { LocalProvider } from "~/lib/providers/providers.sync";
+import type { Contactable, ContactDetail } from "~/lib/providers/contactActions";
 
 import { GHOST_BG } from "~/components/ui";
 import { ACTION_ICONS, actionLinkProps } from "./ContactActions";
@@ -13,7 +12,7 @@ import { rowContact } from "~/lib/providers/contactActions";
  * least 44px tall, and wraps rather than truncates. Nothing when there's
  * nothing to reach.
  */
-export function ProviderRowContact({ provider, past }: { provider: LocalProvider; past: boolean }) {
+export function ProviderRowContact({ provider, past }: { provider: Contactable; past: boolean }) {
   const { call, map, email } = rowContact(provider, useWords());
   if (!call && !map && !email) return null;
   return (

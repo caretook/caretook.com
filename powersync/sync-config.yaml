@@ -95,7 +95,7 @@ streams:
       # The provider directory, soft-deleted ones included (so deletes reach
       # devices, and linked entries can still show the name).
       - >-
-        SELECT id, group_id, type, name, specialty, phones, email, address, website,
+        SELECT id, group_id, type, name, specialty, phones, email, address, website, hours,
         status, is_primary, deleted_at, created_at, updated_at, created_by, updated_by
         FROM provider WHERE group_id IN my_groups
       # The places each provider works at. Hard deletes.

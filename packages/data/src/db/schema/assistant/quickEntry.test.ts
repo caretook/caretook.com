@@ -2198,6 +2198,14 @@ describe("new medications and providers (B-762)", () => {
     expect(r.newItem).toMatchObject({ kind: "provider", ...draft });
   });
 
+  test("a new doctor is linked to a saved place whose kind isn't set", () => {
+    const id = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+    const [part] = parse("add provider Dr Kim at Harbor Clinic", {
+      providers: [{ id, name: "Harbor Clinic", type: "place" }],
+    });
+    expect(part!.readings.find((r) => r.newItem)?.newItem).toMatchObject({ practiceId: id, address: null });
+  });
+
   test('a line opening "new med" or "add provider" stays whole; "started" alone is offered, not first', () => {
     expect(splitQuickEntry("add provider Dr Kim, cardiology, 555-0100")).toEqual([
       "add provider Dr Kim, cardiology, 555-0100",

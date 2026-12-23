@@ -137,6 +137,7 @@ describe("the other groups' sections", () => {
     email: null,
     address: null,
     website: null,
+    hours: null,
   });
   const lou: OtherGroupProviders = {
     id: "lou",

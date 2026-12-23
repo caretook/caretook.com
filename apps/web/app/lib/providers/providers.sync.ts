@@ -20,6 +20,7 @@ import {
   entryProviderId,
   canBeAt,
   canHavePlaces,
+  isPlaceType,
   parseProviderPhones,
   PRACTICE_HAS_PROVIDERS_MESSAGE,
   PRACTICE_IN_USE_ISSUE,
@@ -71,6 +72,8 @@ export type LocalProvider = {
   email: string | null;
   address: string | null;
   website: string | null;
+  /** When a place is open; null for a person. */
+  hours: string | null;
   status: ProviderStatus;
   isPrimary: boolean;
   /** ISO 8601, or null. Deleted providers only reach screens through links. */
@@ -103,6 +106,7 @@ export const toProvider = (row: ProviderRow): LocalProvider | null => {
     email: row.email,
     address: row.address,
     website: row.website,
+    hours: row.hours ?? null,
     status: (PROVIDER_STATUSES as readonly (string | null)[]).includes(row.status)
       ? (row.status as ProviderStatus)
       : "current",
@@ -259,7 +263,7 @@ type PlannedPlaces = { rows: NewProviderRow[]; placeIds: string[] };
 /**
  * The places a provider of `type` is saved with, checked: each a live place
  * in the group that they can be at (never the provider itself, which was a
- * place until this save), and each typed name a new practice.
+ * place until this save), and each typed name a new place whose kind isn't set.
  */
 const planPlaces = async (
   db: SyncDb,
@@ -275,7 +279,7 @@ const planPlaces = async (
   for (const name of newPlaces) {
     if (!name.trim()) continue;
     if (!canHavePlaces(type)) return badPlace;
-    const row = await newProviderRow(db, groupId, { type: "practice", name });
+    const row = await newProviderRow(db, groupId, { type: "place", name });
     if ("ok" in row) {
       const [issue] = row.issues;
       return issue ? { ...row, issues: [{ ...issue, path: "placeIds" }] } : row;
@@ -293,6 +297,7 @@ const contentColumns = (content: ProviderContent) => ({
   email: content.email,
   address: content.address,
   website: content.website,
+  hours: content.hours,
   status: content.status,
   isPrimary: content.isPrimary ? 1 : 0,
 });
@@ -372,10 +377,16 @@ export const updateProvider = async (
     email: existing.email,
     address: existing.address,
     website: existing.website,
+    hours: existing.hours,
     status: existing.status,
     isPrimary: existing.isPrimary,
   };
-  const merged = providerContentZSchema.safeParse({ ...stored, ...defined });
+  const merged = providerContentZSchema.safeParse({
+    ...stored,
+    // A place that turns out to be a person leaves its hours behind.
+    ...(!isPlaceType(shape.data.type ?? existing.type) && { hours: null }),
+    ...defined,
+  });
   if (!merged.success) return invalid(PROVIDER_INVALID, merged.error);
   const { type } = merged.data;
   if (type !== existing.type) {
@@ -431,7 +442,7 @@ export type KeptProvider = {
   id: string;
   groupId: string;
   name: string;
-  content: Pick<ProviderRow, "name" | "specialty" | "phones" | "email" | "address" | "website">;
+  content: Pick<ProviderRow, "name" | "specialty" | "phones" | "email" | "address" | "website" | "hours">;
   /** The document's whole state (base64), or null. */
   document: string | null;
 };
@@ -483,6 +494,7 @@ export const removeProvider = async (
       email: row.email ?? null,
       address: row.address ?? null,
       website: row.website ?? null,
+      hours: row.hours ?? null,
     },
     // Loaded here, not with this module: yjs stays out of the /app shell.
     document: await (await import("../live-notes/notes.sync")).documentState(db, id),
@@ -523,6 +535,7 @@ export const restoreProvider = async (db: SyncDb, kept: KeptProvider): Promise<A
         email: kept.content.email ?? null,
         address: kept.content.address ?? null,
         website: kept.content.website ?? null,
+        hours: kept.content.hours ?? null,
         deletedAt: null,
         updatedAt: now,
         updatedBy: db.userId,

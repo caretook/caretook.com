@@ -3,6 +3,8 @@ import { defineNamespace } from "../namespace";
 // Providers' shared pieces.
 export const providerParts = defineNamespace("providerParts", {
   primary: "Primary",
+  // The care recipient's home, listed among the places.
+  home: { name: "{{name}}'s home", kind: "Home" },
   // The pickers, by who is being picked.
   picker: {
     provider: {
@@ -54,9 +56,13 @@ export const providerParts = defineNamespace("providerParts", {
     full: "{{number}} numbers is the most",
   },
   form: {
-    type: "Type",
-    // A person saved by name alone, whose kind nobody has said.
-    typeNotSet: "Not set",
+    kind: "Kind",
+    // A new one is a person or a place.
+    side: "Person or place",
+    moreDetails: "More details",
+    phone: "Phone",
+    // Someone or somewhere saved by name alone, whose kind nobody has said.
+    kindNotSet: "Not set",
     name: "Name",
     worksAt: "Works at",
     placesChips: "Places they work at",
@@ -65,9 +71,11 @@ export const providerParts = defineNamespace("providerParts", {
     email: "Email",
     address: "Address",
     website: "Website",
+    hours: "Hours",
+    hoursHint: "e.g. Mon to Fri, 8:00 AM to 5:00 PM",
     websiteHint: "e.g. clinic.example",
     status: "Status",
-    primaryHelp: "Pinned at the top of the list",
+    primaryHelp: "Marked with a star and offered first",
     pastHelp: "No longer seen; listed under Past providers",
     delete: "Delete provider",
     add: "Add provider",
@@ -83,6 +91,7 @@ export const providerParts = defineNamespace("providerParts", {
       friend: "Role",
       neighbor: "Role",
       person: "Role",
+      place: "Kind of place",
     },
     specialtyHint: {
       clinician: "e.g. Cardiology",
@@ -95,6 +104,7 @@ export const providerParts = defineNamespace("providerParts", {
       friend: "e.g. Drives on Tuesdays",
       neighbor: "e.g. Has a spare key",
       person: "e.g. Drives on Tuesdays",
+      place: "e.g. Senior center",
     },
     nameHint: {
       clinician: "e.g. Dr. Jane Smith",
@@ -107,6 +117,7 @@ export const providerParts = defineNamespace("providerParts", {
       friend: "e.g. Sam Ortiz",
       neighbor: "e.g. Sam next door",
       person: "e.g. Sam",
+      place: "e.g. Riverside Senior Center",
     },
   },
 });

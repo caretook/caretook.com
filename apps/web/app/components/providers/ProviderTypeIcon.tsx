@@ -6,7 +6,7 @@ import { tagColorClass } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { PROVIDER_TYPE_ICONS } from "./providerTypeIcons";
 
-/** Each type's color, from the tag palette (its contrast holds in both themes); Other and a person whose kind isn't set stay plain. */
+/** Each type's color, from the tag palette (its contrast holds in both themes); Other and a person or place whose kind isn't set stay plain. */
 const TYPE_COLOR: Record<ProviderType, string | null> = {
   clinician: "blue",
   practice: "violet",
@@ -18,17 +18,18 @@ const TYPE_COLOR: Record<ProviderType, string | null> = {
   friend: "coral",
   neighbor: "moss",
   person: null,
+  place: null,
 };
 
 /** A plain one's: in light a step off the page band (the quiet buttons' fill is the band's own color), in dark that fill. */
-const PLAIN_FILL = "text-base-content bg-[light-dark(var(--color-base-300),var(--color-quiet-dark))]";
+export const PLAIN_FILL = "text-base-content bg-[light-dark(var(--color-base-300),var(--color-quiet-dark))]";
 
 /** A type's fill classes, or null for a plain one. */
 export const providerTypeFill = (type: ProviderType) => tagColorClass(TYPE_COLOR[type]) ?? null;
 
 /**
  * A provider's one icon wherever providers are listed (B-2510): its type's
- * glyph in a circle of its type's color (`providerTypeFill`; Other and `person` plain),
+ * glyph in a circle of its type's color (`providerTypeFill`; Other, `person` and `place` plain),
  * faded when past, plain and faded when removed; with `primary` a small star
  * on its bottom right, named for screen readers (never on a past or removed one).
  * Plain (`PLAIN_FILL`) shows as a circle on a card and on the page band, in both themes.

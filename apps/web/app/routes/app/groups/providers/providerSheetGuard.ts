@@ -1,7 +1,7 @@
 import type { ProviderType } from "@caretook/data/schema";
 
-import { PROVIDER_TYPES } from "@caretook/data/schema";
 import { appUrls } from "../../../../lib/app-shell/appUrls";
+import { isProviderType, parseDirectoryFilters } from "../../../../lib/providers/providerDirectory";
 import { PROVIDER_TYPE_PARAM } from "../../../../lib/providers/urls";
 
 // The directory's sheet routes (`providers/new`, `providers/import`, `providers/:providerId/edit`):
@@ -14,12 +14,9 @@ export type ProviderSheetDecision<Sheet> = { sheet: Sheet } | { redirect: string
 /** The add sheet: the type the form starts as. */
 export type NewProviderSheet = { type: ProviderType };
 
-const isProviderType = (value: string | null): value is ProviderType =>
-  (PROVIDER_TYPES as readonly (string | null)[]).includes(value);
-
 /**
- * `providers/new` (`?type=` starts the form as that type; an unknown or
- * missing one starts as a clinician). A viewer gets the list instead.
+ * `providers/new` (`?type=` starts the form as that type; with an unknown or
+ * missing one it starts on the tab's side, its kind not set). A viewer gets the list instead.
  */
 export const newProviderGuard = ({
   groupId,
@@ -32,7 +29,8 @@ export const newProviderGuard = ({
 }): ProviderSheetDecision<NewProviderSheet> => {
   if (!canWrite) return { redirect: appUrls.providers(groupId, search) };
   const type = new URLSearchParams(search).get(PROVIDER_TYPE_PARAM);
-  return { sheet: { type: isProviderType(type) ? type : "clinician" } };
+  const unset = parseDirectoryFilters(search).tab === "places" ? "place" : "person";
+  return { sheet: { type: isProviderType(type) ? type : unset } };
 };
 
 /**

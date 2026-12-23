@@ -6,6 +6,7 @@ import {
   Fence,
   HandHeart,
   IdCard,
+  MapPin,
   Microscope,
   Pill,
   Smile,
@@ -26,4 +27,5 @@ export const PROVIDER_TYPE_ICONS: Record<ProviderType, LucideIcon> = {
   friend: Smile,
   neighbor: Fence,
   person: UserRound,
+  place: MapPin,
 };

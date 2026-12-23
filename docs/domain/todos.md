@@ -54,7 +54,7 @@
 - **The todo page** (`routes/app/groups/todo/`), banded: `TodoHeader` (`TodoMenu`), Details (`Facts`, `TodoContactReach`: a saved person won't see it, Text; `TodoCompletion`), Steps, Notes (`useTodoNotes`), Linked to (`LinkToBox`, Remove; deleted: `RemovedLinkRow`). Back: opener (`todoOrigin.ts`).
 - **Claim** (`TodoClaim`) where a row ticks and on the page: "I'll take it", my chip with ×; `fill` (page, steps, entry Todos; no lists): writers' (not easy) `FillNeed`, `TodoFillPicker` on tap. Both use `AssignBox` ([providers](providers.md)). `useClaimMoves`: focus, Undo; filtered out: `focusNearTodo`/`focusNearRow`; refusals toast.
 - **The tick** (`TodoTick`, `useTodoTick`, `TickBox`): the logo draws, then a done top's steps; lists hold, fold (`useTickHold`; an entry's into Done); reopen leaves its toast. **Easy roles:** the Planner (read-only), a todo's page (no edit or delete); tick their own, claim open ones.
-- **Link to box** (`LinkToBox`; `linkSearch.sync.ts`, pure `linkOptions.ts`): the device search index (`compareHits`), linked ones out. Empty or one: `linkSuggestions`. `LinkedTodos` (provider, medication), an entry's Todos: `TodoTree` (`useLinkedTodos`); a step of an unlinked parent is a top row, "Part of".
+- **Link to box** (`LinkToBox`; `linkSearch.sync.ts`, pure `linkOptions.ts`): search index (`compareHits`), linked out. Empty or one: `linkSuggestions`. `LinkedTodos` (provider, medication), `AssignedTodos` (a person's), an entry's Todos: `TodoTree` (`useLinkedTodos`); an unlinked parent's step is a top row, "Part of".
 
 ## Seeds and checks
 

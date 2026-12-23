@@ -2,11 +2,11 @@ import type { Route } from "./+types/route";
 import type { ProviderRow } from "~/lib/providers/providers.sync";
 
 import { providers } from "@caretook/data/i18n";
-import { canTagRecord } from "@caretook/data/schema";
+import { canTagRecord, isPlaceType } from "@caretook/data/schema";
 import { useState } from "react";
 import { EditorAvatars, LiveNotesEditor } from "~/components/notes";
 import { QuickTags, useRecordTags } from "~/components/tags";
-import { LinkedTodos } from "~/components/todos";
+import { AssignedTodos, LinkedTodos } from "~/components/todos";
 import { BackLink, Message, Notice, Page, Section, useLostFocus } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { getGroup, useGroup } from "~/lib/app-shell/group";
@@ -17,14 +17,14 @@ import { sessionContext } from "~/lib/auth/session";
 import { getSync, useLiveQuery } from "~/lib/sync";
 import { providerQuery, toProvider } from "~/lib/providers/providers.sync";
 import { useMentionProviders } from "~/lib/providers/mentionProviders.sync";
-import { ContactList } from "./ContactList";
 import { LinkedEntries } from "./LinkedEntries";
 import { EntryFiles } from "../entry/EntryFiles";
 import { useRecordPhoto } from "../entry/useAddPhoto";
 import { loadProvider } from "./loadProvider";
+import { PeopleHere } from "./PeopleHere";
 import { ProviderActions } from "./ProviderActions";
-import { ProviderColleagues } from "./ProviderColleagues";
 import { ProviderConditions } from "./ProviderConditions";
+import { ProviderDetails } from "./ProviderDetails";
 import { ProviderHeader } from "./ProviderHeader";
 import { ProviderMedications } from "./ProviderMedications";
 import { ProviderVisitPrep } from "./ProviderVisitPrep";
@@ -61,13 +61,14 @@ function ProviderPage({ loaderData, params }: Route.ComponentProps) {
   const [copyStatus, setCopyStatus] = useState("");
   // Read once: after sign-out closes the database, this page may render once more before it goes.
   const [db] = useState(getSync);
-  const directoryUrl = appUrls.providers(groupId);
 
   // The provider, live: other members' edits, and deletion.
   const query = providerQuery(providerId);
   const rows = useLiveQuery<ProviderRow>(query.sql, query.params, loaderData.providerRows);
   const live = rows[0] ? toProvider(rows[0]) : null;
   const provider = live ?? loaderData.provider;
+  // Back to the tab they're on.
+  const directoryUrl = appUrls.providers(groupId, { tab: isPlaceType(provider.type) ? "places" : "" });
   const deleted = !live || !!live.deletedAt || live.groupId !== groupId;
   // Deleted by someone else: focus that was on what goes with it goes to the notice.
   const deletedNotice = useLostFocus(deleted);
@@ -132,9 +133,13 @@ function ProviderPage({ loaderData, params }: Route.ComponentProps) {
         </Section>
       ) : (
         <>
-          <ContactList provider={provider} />
+          <ProviderDetails provider={provider} canEdit={canWrite} />
 
-          <ProviderColleagues groupId={groupId} providerId={providerId} />
+          {isPlaceType(provider.type) ? (
+            <PeopleHere place={provider} canWrite={canWrite} />
+          ) : (
+            <AssignedTodos person={provider} />
+          )}
 
           {canWrite && (
             <ProviderVisitPrep groupId={groupId} providerId={providerId} providerName={provider.name} />

@@ -1,12 +1,14 @@
 import type { ProviderStatus, ProviderType } from "@caretook/data/schema";
 import type { ListChoiceSpec } from "../../components/ui/filterModel";
+import type { DirectoryTab } from "./urls";
 
-import { PROVIDER_TYPES, TAG_PARAM } from "@caretook/data/schema";
+import { isPlaceType, PROVIDER_TYPES, TAG_PARAM } from "@caretook/data/schema";
 import { tagIdsOf, tagIdsOn } from "../tags/tagFilter";
 import { placeNameMap, placeNames } from "./providerPlaces";
+import { PROVIDER_TAB_PARAM, setTab } from "./urls";
 
-// The provider directory's list: its filters in the URL (`?q=`, then `?type=`
-// and `?tag=`, each repeated for any of several, where the filter sheet's
+// The provider directory's list: its tab (`?tab=places`, else People) and its
+// filters in the URL (`?q=`, then `?type=`, one of the tab's own kinds, and `?tag=`, each repeated for any of several, where the filter sheet's
 // sections live: `TYPE_SPEC`, `tagSpec`), the display order, and search
 // matching. Pure: no React or database here; the list, and later the With
 // picker, use it, and web:unit tests it.
@@ -14,7 +16,20 @@ import { placeNameMap, placeNames } from "./providerPlaces";
 // Like `timelineFilters`: unknown values read as "no filter", and parameters
 // this module doesn't own are kept.
 
+export type { DirectoryTab };
+export const DIRECTORY_TABS: readonly DirectoryTab[] = ["people", "places"];
+
+export const otherTab = (tab: DirectoryTab): DirectoryTab => (tab === "people" ? "places" : "people");
+
+/** The tab a provider of this type is on. */
+const tabOf = (type: ProviderType): DirectoryTab => (isPlaceType(type) ? "places" : "people");
+
+/** A tab's kinds, in the filter sheet's order. */
+export const tabTypes = (tab: DirectoryTab) => PROVIDER_TYPES.filter((type) => tabOf(type) === tab);
+
 export type DirectoryFilters = {
+  /** The tab shown; null lists both (the import sheet). */
+  tab: DirectoryTab | null;
   /** What's typed in the search box (trimmed), or "". */
   q: string;
   /** The types chosen (any of them); none is every type. */
@@ -29,12 +44,16 @@ export const TYPE_PARAM = "type";
 export const isProviderType = (value: string | null): value is ProviderType =>
   (PROVIDER_TYPES as readonly string[]).includes(value ?? "");
 
-/** The filters in a search string (`location.search`, with or without the `?`); unknown values drop. */
-export const parseDirectoryFilters = (search: string): DirectoryFilters => {
+/** The filters in a search string (`location.search`, with or without the `?`); unknown values, and the other tab's kinds, drop. */
+export const parseDirectoryFilters = (search: string): DirectoryFilters & { tab: DirectoryTab } => {
   const params = new URLSearchParams(search);
+  const tab: DirectoryTab = params.get(PROVIDER_TAB_PARAM) === "places" ? "places" : "people";
   return {
+    tab,
     q: (params.get(QUERY_PARAM) ?? "").trim(),
-    types: [...new Set(params.getAll(TYPE_PARAM).filter(isProviderType))],
+    types: [...new Set(params.getAll(TYPE_PARAM).filter(isProviderType))].filter(
+      (type) => tabOf(type) === tab,
+    ),
     tags: tagIdsOf(params),
   };
 };
@@ -43,13 +62,13 @@ export const parseDirectoryFilters = (search: string): DirectoryFilters => {
 export const TYPE_SECTION = "type";
 export const TAG_SECTION = "tag";
 
-/** The filter sheet's Type section in the URL: any of the types, repeated `?type=`. */
-export const TYPE_SPEC: ListChoiceSpec = {
+/** The filter sheet's Kind section in the URL: any of the tab's kinds, repeated `?type=`. */
+export const typeSpec = (tab: DirectoryTab): ListChoiceSpec => ({
   section: TYPE_SECTION,
   param: TYPE_PARAM,
   pick: "any",
-  values: PROVIDER_TYPES,
-};
+  values: tabTypes(tab),
+});
 
 /** Its Tag section: any of the group's tags (`tagIds`), repeated `?tag=`. */
 export const tagSpec = (tagIds: readonly string[]): ListChoiceSpec => ({
@@ -72,6 +91,15 @@ export const setQuery = (search: string, q: string) => {
   return text ? `?${text}` : "";
 };
 
+/** The other tab's search, or a tab's own: the text (as typed now) and the tags stay; the kinds, which are one tab's, go. */
+export const tabSearch = (search: string, tab: DirectoryTab, q: string) => {
+  const params = new URLSearchParams(setQuery(search, q));
+  params.delete(TYPE_PARAM);
+  setTab(params, tab);
+  const text = params.toString();
+  return text ? `?${text}` : "";
+};
+
 // ---------------------------------------------------------------------------
 // Order and matching
 // ---------------------------------------------------------------------------
@@ -88,10 +116,14 @@ export type ListedProvider = {
 
 const collator = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
 
+/** By name alone, then id: the directory's own order. */
+export const compareNames = (a: { id?: string; name: string }, b: { id?: string; name: string }) =>
+  collator.compare(a.name, b.name) || collator.compare(a.id ?? "", b.id ?? "");
+
 /** 0 primary (and current), 1 current, 2 past. */
 const rank = (p: ListedProvider) => (p.status === "past" ? 2 : p.isPrimary ? 0 : 1);
 
-/** The display order: primary first, then current, then past, each by name (then id, so it's stable). */
+/** The pickers' order: primary first, then current, then past, each by name (then id, so it's stable). */
 export const compareProviders = (a: ListedProvider, b: ListedProvider) =>
   rank(a) - rank(b) || collator.compare(a.name, b.name) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
@@ -116,11 +148,29 @@ export const matchesQuery = (provider: ListedProvider, tokens: string[], places?
   return tokens.every((token) => haystack.includes(token));
 };
 
+/** The care recipient's home as the lists show it: "Edie's home", whose address it is, and the address. */
+export type HomePlace = { name: string; owner: string; address: string };
+
+/** Quotes and apostrophes, straight or curly: a phone types one kind, a name is written with the other. */
+const bare = (text: string) => text.replace(/['"\u2018\u2019\u201c\u201d]/g, "");
+
+/** Whether the home matches every word of a search, each in its name or address, as a provider would (`matchesQuery`). */
+export const homeMatches = (home: HomePlace, q: string) => {
+  const haystack = fold(bare(`${home.name} ${home.address}`));
+  return queryTokens(bare(q)).every((token) => haystack.includes(token));
+};
+
 export type DirectoryList<P extends ListedProvider> = {
-  /** Current providers that match, primary first. */
+  /** Current providers that match, A to Z. */
   current: P[];
   /** Past providers that match, listed under the current ones. */
   past: P[];
+  /** The home, when it's on this tab and matches: among the current ones, by name. */
+  home: HomePlace | null;
+  /** How many the tab lists: current, past and the home. */
+  count: number;
+  /** How many match the same search and tags on the other tab. */
+  other: number;
 };
 
 /** Each record's tags by its id (`useGroupRecordTags`). */
@@ -135,25 +185,38 @@ export const hasAnyTag = (tags: TagsByRecord | undefined, recordId: string, tagI
   tagIds.length === 0 || tagIds.some((id) => hasTag(tags, recordId, id));
 
 /**
- * The list for these filters: the providers that match any of the types,
- * any of the tags (by `tags`; pass only the ones `activeTag` knows) and the
- * search, in display order, split into current and past.
+ * The list for these filters: the tab's providers that match any of the
+ * types, any of the tags (by `tags`; pass only the ones `activeTag` knows)
+ * and the search, A to Z, split into current and past. The home is one of
+ * the places, with no kind or tag of its own, so either filter hides it.
  */
 export const directoryList = <P extends ListedProvider>(
   providers: readonly P[],
   filters: DirectoryFilters,
   tags?: TagsByRecord,
+  home?: HomePlace | null,
 ): DirectoryList<P> => {
   const names = placeNameMap(providers);
   const tokens = queryTokens(filters.q);
-  const matching = providers
-    .filter((p) => filters.types.length === 0 || filters.types.includes(p.type))
+  const found = providers
     .filter((p) => hasAnyTag(tags, p.id, filters.tags))
-    .filter((p) => matchesQuery(p, tokens, placeNames(p, names)))
-    .sort(compareProviders);
+    .filter((p) => matchesQuery(p, tokens, placeNames(p, names)));
+  const foundHome = home && filters.tags.length === 0 && homeMatches(home, filters.q) ? home : null;
+  const { tab, types } = filters;
+  const matching = found
+    .filter((p) => tab === null || tabOf(p.type) === tab)
+    .filter((p) => types.length === 0 || types.includes(p.type))
+    .sort(compareNames);
+  const shownHome = tab === "places" && types.length === 0 ? foundHome : null;
   return {
     current: matching.filter((p) => p.status !== "past"),
     past: matching.filter((p) => p.status === "past"),
+    home: shownHome,
+    count: matching.length + (shownHome ? 1 : 0),
+    other:
+      tab === null
+        ? 0
+        : found.filter((p) => tabOf(p.type) !== tab).length + (tab === "people" && foundHome ? 1 : 0),
   };
 };
 

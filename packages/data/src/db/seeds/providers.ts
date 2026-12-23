@@ -37,6 +37,8 @@ export type SeedProvider = {
   email?: string;
   address?: string;
   website?: string;
+  /** A place's. */
+  hours?: string;
   status?: ProviderStatus;
   isPrimary?: boolean;
   /** Shared live notes about them (one paragraph per line). */
@@ -64,6 +66,7 @@ export const DEV_FAMILY_PROVIDERS: SeedProvider[] = [
     ],
     address: "1200 Westside Ave, Suite 300\nSpringfield, CA 90000",
     website: "westsidefamily.example",
+    hours: "Mon to Fri, 8:00 AM to 5:00 PM",
     isPrimary: true,
     links: ["Primary care visit: Dr. Alvarez"],
     notes: [
@@ -221,6 +224,7 @@ export const seedProviderContent = (provider: SeedProvider) => ({
   email: provider.email ?? null,
   address: provider.address ?? null,
   website: provider.website ?? null,
+  hours: provider.hours ?? null,
   status: provider.status ?? "current",
   isPrimary: provider.isPrimary ?? false,
 });

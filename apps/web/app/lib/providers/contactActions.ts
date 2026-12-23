@@ -200,6 +200,10 @@ export const quickActions = ({ name, phones, email, address }: Contactable, word
     mapAction(name, address, words),
   ]);
 
+/** A contacts list's own actions: call, and for a place directions too. */
+export const listActions = (contact: Contactable, { place }: { place: boolean }, words?: Words) =>
+  quickActions(contact, words).filter(({ kind }) => kind === "call" || (place && kind === "map"));
+
 /** Every way to reach a provider: each number, then email, address and website. */
 export const allActions = (
   { name, phones, email, address, website }: Contactable,
@@ -210,6 +214,13 @@ export const allActions = (
     emailAction(name, email, words),
     mapAction(name, address, words),
     websiteAction(name, website, words),
+  ]);
+
+/** What a number offers on its owner's page: a call, and a text to a mobile. */
+export const phoneActions = (name: string, phone: ProviderPhone, words?: Words): ContactAction[] =>
+  present([
+    callAction(name, phone, words),
+    phoneLabelKey(phone.label, words) === "Mobile" ? textAction(name, phone, words) : null,
   ]);
 
 /** One visible contact link: the action, its text and an optional caption. */

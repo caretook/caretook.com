@@ -44,11 +44,13 @@ export const search = defineNamespace("search", {
       provider: "Provider removed",
       medication: "Medication removed",
       condition: "Condition removed",
+      home: "Address removed",
     },
     gone: {
       provider: "This provider was removed from the care group, so there's nothing to show.",
       medication: "This medication was removed from the care group, so there's nothing to show.",
       condition: "This condition was removed from the care group, so there's nothing to show.",
+      home: "The home address was removed, so there's nothing to show.",
     },
   },
 });

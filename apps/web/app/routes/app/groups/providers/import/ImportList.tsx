@@ -30,6 +30,10 @@ import { useLiveQuery } from "~/lib/sync";
 
 type ImportActionResult = { ok: true; results: ImportResult[] } | { ok: false; error: string };
 
+/** The kinds a chip shows: people and places whose kind isn't set share one ("Kind not set"). */
+const chosenTypes = (type: ProviderType | null): ProviderType[] =>
+  type === null ? [] : type === "person" ? ["person", "place"] : [type];
+
 /** A source group as the import sheet's loader reads it. */
 export type ImportGroup = { id: string; name: string; rows: ProviderRow[] };
 
@@ -64,7 +68,7 @@ export function ImportList({
   const [type, setType] = useState<ProviderType | null>(null);
   const [chosen, setChosen] = useState<ReadonlySet<string>>(new Set());
   const list = useMemo(
-    () => directoryList(live, { q: text, types: type ? [type] : [], tags: [] }),
+    () => directoryList(live, { tab: null, q: text, types: chosenTypes(type), tags: [] }),
     [live, text, type],
   );
   const shown = [...list.current, ...list.past];
@@ -112,7 +116,7 @@ export function ImportList({
         label={t("import.types")}
         actions={[
           { id: "all", label: t("import.allTypes"), pressed: !type, onPress: () => setType(null) },
-          ...PROVIDER_TYPES.map((value) => ({
+          ...PROVIDER_TYPES.filter((value) => value !== "place").map((value) => ({
             id: value,
             label: labelWords({ providerTypes }, value, words),
             pressed: type === value,

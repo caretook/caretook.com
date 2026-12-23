@@ -1563,6 +1563,17 @@ export const linkedTodosQuery = (
 };
 
 /**
+ * A saved person's open todos: only the ones they have themselves, a step
+ * too, never the steps under one of theirs. Sort with `todoTrees`.
+ */
+export const assignedTodosQuery = (groupId: string, contactId: string): LocalQuery => ({
+  sql: `SELECT ${todoRowSql()}, 1 AS linked FROM todo
+        WHERE group_id = ? AND contact_id = ? AND deleted_at IS NULL AND done_at IS NULL
+        ORDER BY created_at, id`,
+  params: [groupId, contactId],
+});
+
+/**
  * The events the todo form's appointment picker reads: the group's live
  * events from `from` (a moment, ISO 8601) on, plus `chosenId` wherever it
  * is (an older or cancelled one a todo already links to, for its chip).

@@ -1599,6 +1599,16 @@ describe("read tools", { timeout: 60_000 }, () => {
         email: "sam@example.com",
       }),
     );
+    // A place whose kind isn't set may be someone's home.
+    ok(
+      await providerService.create(w.caretaker.ctx, {
+        groupId: w.group.id,
+        type: "place",
+        name: "Sam's",
+        phones: [{ label: "", number: "555-0177" }],
+        address: "11 Quiet Ln",
+      }),
+    );
     ok(
       await providerService.create(w.owner.ctx, {
         groupId: w.second.group.id,
@@ -1615,15 +1625,24 @@ describe("read tools", { timeout: 60_000 }, () => {
       phones: { number: string }[];
       address: string | null;
     }[];
-    expect(providers.map((p) => p.name)).toEqual(["Sunrise Clinic", "Dr. Example", "Neighbor Sam"]);
+    expect(providers.map((p) => p.name)).toEqual(["Sunrise Clinic", "Dr. Example", "Neighbor Sam", "Sam's"]);
     expect(providers[0]).toMatchObject({
       phones: [{ label: "Office", number: "555-0100" }],
       address: "1 Clinic Way",
     });
     expect(providers[1]).toMatchObject({ places: ["Sunrise Clinic"] });
     expect(providers[2]).toMatchObject({ phones: [], address: null });
+    expect(providers[3]).toMatchObject({ type: "place", phones: [], address: null });
     const text = JSON.stringify(result);
-    for (const secret of ["555-0188", "9 Private Rd", "sam@example.com", "front@sunrise", "Elsewhere"])
+    for (const secret of [
+      "555-0188",
+      "555-0177",
+      "11 Quiet Ln",
+      "9 Private Rd",
+      "sam@example.com",
+      "front@sunrise",
+      "Elsewhere",
+    ])
       expect(text).not.toContain(secret);
 
     const clinicians = await callTool(handler, token, "list_providers", { type: "clinician", limit: 1 });

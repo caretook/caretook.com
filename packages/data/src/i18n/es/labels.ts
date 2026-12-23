@@ -241,6 +241,7 @@ export default {
       friend: "Amistad",
       neighbor: "Vecino o vecina",
       person: "Persona",
+      place: "Lugar",
     },
     providerTypes: {
       clinician: "Profesionales clínicos",
@@ -253,6 +254,7 @@ export default {
       friend: "Amistades",
       neighbor: "Vecinos",
       person: "Tipo sin definir",
+      place: "Tipo sin definir",
     },
     periodType: {
       home: "Casa",

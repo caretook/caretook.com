@@ -7,8 +7,10 @@ import {
   FULL_SECTION_SIZE,
   parseSearchPage,
   resultCountText,
+  searchFindsHome,
   SECTION_SIZE,
   searchSections,
+  withHome,
   sectionLimits,
   treeHits,
 } from "./searchResults";
@@ -214,6 +216,33 @@ describe("searchSections", () => {
     expect(providers).toMatchObject({ full: true, hidden: 0 });
     expect(providers?.hits).toHaveLength(12);
     expect(entries?.full).toBe(false);
+  });
+});
+
+describe("withHome", () => {
+  const hit: RankedHit = { id: "a", type: "provider", rank: -1, titleMatch: true, occurredAt: null };
+  it("counts the home among the providers, or makes their section when it's the only match", () => {
+    const medication = { hits: [{ ...hit, type: "medication" as const }], total: 1 };
+    const [providers, medications] = withHome(
+      searchSections({ provider: { hits: [hit], total: 9 }, medication }),
+    );
+    expect(providers).toMatchObject({ type: "provider", total: 10, hidden: 8 });
+    expect(medications?.total).toBe(1);
+    expect(withHome(searchSections({ medication })).map((s) => [s.type, s.total, s.hits.length])).toEqual([
+      ["provider", 1, 0],
+      ["medication", 1, 1],
+    ]);
+  });
+});
+
+describe("searchFindsHome", () => {
+  const HOME = { name: "Edie\u2019s home", owner: "Edie", address: "1428 Elm Street, Springfield" };
+
+  it("reads the search as the index does", () => {
+    for (const q of ["edies home", "edie's", "elm", "home spring", "home -hospital", '"elm street"'])
+      expect(searchFindsHome(HOME, q), q).toBe(true);
+    for (const q of ["home -elm", '"street elm"', '"home 1428"', "-hospital", " "])
+      expect(searchFindsHome(HOME, q), q).toBe(false);
   });
 });
 

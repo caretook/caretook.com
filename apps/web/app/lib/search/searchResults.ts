@@ -1,9 +1,11 @@
 import type { SearchItemType } from "@caretook/data/schema";
+import type { HomePlace } from "../providers/providerDirectory";
 
 import { tagFromParams } from "@caretook/data/schema";
 import { isSearchItemType, SEARCH_ALL_PARAM, SEARCH_PERIOD_PARAM, SEARCH_QUERY_PARAM } from "./urls";
+import { searchFinds } from "./tagMatch";
 import { isRowId } from "../timeline/timelineFilters";
-import { SEARCH_MAX_LENGTH } from "@caretook/data/domain";
+import { parseSearch, SEARCH_MAX_LENGTH } from "@caretook/data/domain";
 import { ENGLISH, findText, labelWords, listWords, type Words } from "@caretook/data/i18n";
 import { searchCount } from "@caretook/data/labels/search";
 
@@ -162,6 +164,25 @@ export const searchSections = (
       },
     ];
   });
+
+/**
+ * Whether a search finds the care recipient's home, by its name or address,
+ * read as the index reads it (phrases, exclusions). "Edies" finds "Edie's".
+ */
+export const searchFindsHome = ({ name, address }: HomePlace, q: string) =>
+  searchFinds([name, name.replace(/['\u2019]/g, ""), address], parseSearch(q));
+
+/**
+ * The sections with the care recipient's home counted among the providers,
+ * whose row the page draws at their head. The home isn't in the index, so it
+ * may be the only match there.
+ */
+export const withHome = (sections: readonly ResultSection[]): ResultSection[] => {
+  const [first, ...rest] = sections;
+  return first?.type === "provider"
+    ? [{ ...first, total: first.total + 1 }, ...rest]
+    : [{ type: "provider", hits: [], total: 1, hidden: 0, full: false }, ...sections];
+};
 
 /** "3 providers", "1 entry". */
 export const countText = (type: SearchItemType, n: number, words: Words = ENGLISH) =>

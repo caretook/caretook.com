@@ -17,7 +17,7 @@ import * as timeline from "../timeline/route";
 import { GROUP_SETUP_STEPS, groupSetupFinished } from "~/lib/app-shell/groupSetup";
 import { readSetupFacts } from "~/lib/app-shell/gettingStarted.sync";
 import { resetInstall, watchInstall } from "~/lib/app-shell/install";
-import { PROVIDER_TYPE_CHOICES } from "~/lib/providers/providerFormData";
+import { KIND_CHOICES } from "~/lib/providers/providerFormData";
 import * as install from "./install/route";
 import { setup as setupText } from "@caretook/data/i18n";
 import { installSteps as stepsOf } from "~/components/install/installCopy";
@@ -102,8 +102,8 @@ const stepDone = (id: string) =>
 const form = (hook: string) => document.querySelector<HTMLFormElement>(`[data-setup-page] [${hook}]`);
 /** The provider form's type choices, in order, and the chosen one. */
 const providerTypes = () => {
-  const radios = [...(form("data-provider-form")?.querySelectorAll<HTMLInputElement>('[name="type"]') ?? [])];
-  return { choices: radios.map((r) => r.value), chosen: radios.find((r) => r.checked)?.value };
+  const kind = form("data-provider-form")?.querySelector<HTMLSelectElement>('select[name="type"]');
+  return { choices: [...(kind?.options ?? [])].map((o) => o.value), chosen: kind?.value };
 };
 const option = (text: string) =>
   [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(
@@ -149,14 +149,16 @@ describe("the whole flow", () => {
     await expect.element(page.getByRole("heading", { name: stepTitle("providers"), level: 1 })).toBeVisible();
     expect(addedList()).toBeNull();
     expect(document.querySelector("[data-form-cancel]")).toBeNull();
-    // It starts on Practice, the first choice (B-2630), and so does the fresh form after a save.
+    // It starts on a place, a practice (B-2630), and so does the fresh form after a save.
     const startsOnPractice = {
-      choices: [...PROVIDER_TYPE_CHOICES],
+      choices: [...KIND_CHOICES.place],
       chosen: "practice",
     };
     await expect.poll(providerTypes).toEqual(startsOnPractice);
-    await userEvent.click(
-      await found(() => form("data-provider-form")?.querySelector<HTMLInputElement>('[value="clinician"]')),
+    await userEvent.click(page.getByRole("radio", { name: "Person", exact: true }));
+    await userEvent.selectOptions(
+      await found(() => form("data-provider-form")?.querySelector<HTMLSelectElement>('select[name="type"]')),
+      "clinician",
     );
     await userEvent.fill(page.getByRole("textbox", { name: "Name" }), "Dr. Imani Castellanos");
     await holdTags({ added: ["Cardiology team"] });

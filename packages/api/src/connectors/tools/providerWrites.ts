@@ -76,7 +76,7 @@ const updateInput = z.object({
     .enum(PROVIDER_TYPES)
     .optional()
     .describe(
-      "clinician (a person who treats), practice, pharmacy, lab (a lab that does tests), aide, relative, friend, neighbor, person (someone whose kind isn't known) or other.",
+      "clinician (a person who treats), practice, pharmacy, lab (a lab that does tests), aide, relative, friend, neighbor, person (someone whose kind isn't known), place (somewhere whose kind isn't known) or other.",
     ),
   name: z.string().trim().min(1).max(PROVIDER_LIMITS.name).optional().describe("The name as people say it."),
   specialty: clearable(PROVIDER_LIMITS.specialty, 'What they do: "Cardiology", "Home health aide".'),
@@ -85,7 +85,7 @@ const updateInput = z.object({
     .max(PLACES_MAX)
     .optional()
     .describe(
-      "Where a person works, or the practice or pharmacy a lab is at: the whole list of ids from list_providers (practices, pharmacies or labs); it replaces the ones there. An empty list clears them.",
+      "Where a person works, or the practice or pharmacy a lab is at: the whole list of ids from list_providers (practices, pharmacies, labs or places); it replaces the ones there. An empty list clears them.",
     ),
   phones: z
     .array(providerPhoneZSchema)
@@ -108,7 +108,7 @@ export const updateProvider = defineTool({
   name: "update_provider",
   title: "Update a provider",
   description:
-    "Change a provider in the care group's directory: type (clinician, practice, pharmacy, lab (a lab that does tests), aide, relative, friend, neighbor, person or other), name, specialty, the places they work at, phone numbers, address, website or current or past. Send only what changes; phone numbers and places are the whole new list. A place is a practice's, pharmacy's or lab's id from list_providers. A lab's phone numbers and address are included in answers, as a practice's are. Ask the member before calling.",
+    "Change a provider in the care group's directory: type (clinician, practice, pharmacy, lab (a lab that does tests), aide, relative, friend, neighbor, person, place or other), name, specialty, the places they work at, phone numbers, address, website or current or past. Send only what changes; phone numbers and places are the whole new list. A place is a practice's, pharmacy's, lab's or place's id from list_providers. A lab's phone numbers and address are included in answers, as a practice's are. Ask the member before calling.",
   scope: "readWrite",
   input: updateInput,
   annotations: OVERWRITE_ANNOTATIONS,

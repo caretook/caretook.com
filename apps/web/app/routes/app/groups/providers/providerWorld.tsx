@@ -99,7 +99,10 @@ export const MERCY = fx.provider({
   website: "mercygeneral.example",
 });
 
-/** The directory as it lists: primary first, then current by name. */
+/** The current people and places as the directory's tabs list them. */
+export const PEOPLE_NAMES = ["Dr. Elena Alvarez", "Dr. Samuel Patel", "Maria Reyes"];
+export const PLACE_NAMES = ["Cornerstone Pharmacy", "Mercy General Hospital", "Westside Family Medicine"];
+/** The current ones as the pickers list them: primary first, then by name. */
 export const CURRENT_NAMES = [
   "Cornerstone Pharmacy",
   "Dr. Elena Alvarez",
@@ -169,6 +172,7 @@ export const directory = () => [
 ];
 
 export const PROVIDERS_URL = `/app/groups/${GROUP}/providers`;
+export const PLACES_URL = `${PROVIDERS_URL}?tab=places`;
 export const providerUrl = (id: string, group: string = GROUP) => `/app/groups/${group}/providers/${id}`;
 export const entryUrl = (id: string) => `/app/groups/${GROUP}/entries/${id}`;
 
@@ -230,6 +234,15 @@ export const SHEET = () => document.querySelector<HTMLElement>("[role=dialog]");
 export const FORM = () => document.querySelector<HTMLFormElement>("[role=dialog] [data-provider-form]");
 export const field = <T extends HTMLElement = HTMLInputElement>(name: string, n = 0) =>
   FORM()?.querySelectorAll<T>(`[name="${name}"]`)[n] ?? null;
+/** The kind the form has chosen, and choosing another. */
+export const kind = () => field<HTMLSelectElement>("type")?.value;
+export const chooseKind = async (type: string) =>
+  userEvent.selectOptions(await found(() => field<HTMLSelectElement>("type")), type);
+/** Opens the add form's More details. */
+export const openMore = async () => {
+  const toggle = await found(() => FORM()?.querySelector<HTMLElement>("[data-more-fields]"));
+  if (toggle.getAttribute("aria-expanded") !== "true") await userEvent.click(toggle);
+};
 /** A button in the sheet: the form's, or Delete under the Tags row. */
 export const formButton = (text: string) =>
   [...(FORM()?.closest("[role=dialog]")?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find((b) =>
@@ -275,15 +288,14 @@ export const pageHeader = () => ({
     b.textContent.trim(),
   ),
   details: headerDetails(),
-  places: [...document.querySelectorAll<HTMLElement>("main header [data-place-link]")].map((a) =>
-    a.getAttribute("href"),
+  places: [...document.querySelectorAll<HTMLElement>("main [data-provider-details] [data-place-link]")].map(
+    (a) => a.getAttribute("href"),
   ),
 });
 export const contactLinks = () =>
-  [...document.querySelectorAll<HTMLAnchorElement>("main [data-contact-list] a")].map((a) => [
-    a.dataset.action,
-    a.getAttribute("href"),
-  ]);
+  [...document.querySelectorAll<HTMLAnchorElement>("main [data-provider-details] a[data-action]")].map(
+    (a) => [a.dataset.action, a.getAttribute("href")],
+  );
 
 /** The entry header's Providers section: the chips and the suggestions. */
 export const WITH = () => document.querySelector<HTMLElement>('main header [data-region="with"]');

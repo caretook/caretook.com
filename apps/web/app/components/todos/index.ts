@@ -13,6 +13,7 @@ export {
   useTickHold,
   withTicked,
 } from "./useTickHold";
+export { AssignedTodos } from "./AssignedTodos";
 export { LinkedTodos } from "./LinkedTodos";
 export { useLinkedTodos } from "./useLinkedTodos";
 export { TodoRepeatMark } from "./TodoRepeatMark";

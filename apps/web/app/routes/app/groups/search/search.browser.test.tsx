@@ -13,7 +13,15 @@ import { appUrls } from "~/lib/app-shell/appUrls";
 import { countText, resultCountText } from "~/lib/search/searchResults";
 import { medicationStatus as STATUS_LABELS } from "@caretook/data/labels/medications";
 import { renderWithDevice } from "../../../../../test/device";
-import { at, fx, hoursAgo, newId, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
+import {
+  at,
+  fx,
+  hoursAgo,
+  newId,
+  recipientHomeAddress,
+  TEST_GROUP,
+  TEST_USER,
+} from "../../../../../test/fixtures";
 import { TIMELINE_ROUTES } from "../timeline/timelineWorld";
 import * as search from "./route";
 
@@ -312,6 +320,49 @@ describe("results", () => {
     await expect.element(resultLink("entry", knee.id)).not.toBeInTheDocument();
     await searchFor("lisinopril");
     expect(resultIds("medication")).toEqual([lisinopril.id]);
+  });
+});
+
+describe("the care recipient's home", () => {
+  const homeRow = () =>
+    document.querySelector<HTMLElement>('section[data-section="provider"] [data-home-row]');
+  const withAddress = () => [...world(), recipientHomeAddress({ street: "1428 Elm Street" })];
+  const PROFILE = `/app/groups/${G}/profile`;
+  const PROFILE_ROUTE: DeviceRoute = {
+    path: "/app/groups/:groupId/profile",
+    module: { default: () => <main /> },
+  };
+
+  test("a caretaker finds it at the head of the providers, counted, and it opens the profile's Location", async () => {
+    const device = await open("?q=home", {
+      role: "caretaker",
+      fixtures: withAddress(),
+      route: [...ROUTES, PROFILE_ROUTE],
+    });
+    await found(homeRow);
+    expect(total("provider")).toBe(1);
+    await expect.poll(() => statusLine()?.textContent).toContain(countText("provider", 1));
+    await searchFor("elm street");
+    await userEvent.click(await found(() => homeRow()?.querySelector<HTMLElement>("a[data-provider-name]")));
+    await expect.poll(() => device.location()).toMatch(new RegExp(`^${PROFILE}(#location)?$`));
+  });
+
+  test("an easy helper finds it by name and reads its address in a sheet, with directions", async () => {
+    const device = await open("?q=home", { role: "easy_helper", fixtures: withAddress() });
+    const row = await found(homeRow);
+    expect(row.querySelector("a[data-provider-name]")).toBeNull();
+    await userEvent.click(await found(() => row.querySelector<HTMLElement>("button[data-opens-sheet]")));
+    const sheet = await found(() => document.querySelector<HTMLElement>('[data-easy-sheet="home"]'));
+    expect(sheet.textContent).toContain("1428 Elm Street");
+    const links = [...sheet.querySelectorAll<HTMLAnchorElement>("a")];
+    expect(links.map((a) => a.dataset.action)).toEqual(["map"]);
+    expect(device.location()).toBe(searchUrl("?q=home"));
+  });
+
+  test("without a street there is none", async () => {
+    await open("?q=home");
+    await showing("home");
+    expect(homeRow()).toBeNull();
   });
 });
 

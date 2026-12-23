@@ -430,6 +430,7 @@ export default {
       enterPhone: "Escribe un número de teléfono",
       phoneShape: "Usa dígitos, espacios, ( ) - . y, si quieres, + o una extensión",
       webAddress: "Escribe una dirección web, como clinic.example",
+      hoursPlace: "Solo un lugar tiene horario",
       timeZone: "Zona horaria desconocida",
       passNameTaken: "Otra ronda ya tiene ese nombre",
       roleNameTaken: "Otro papel ya tiene ese nombre",

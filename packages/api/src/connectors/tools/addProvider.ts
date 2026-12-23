@@ -35,7 +35,7 @@ const fields = z.object({
     .enum(PROVIDER_TYPES)
     .default("clinician")
     .describe(
-      "clinician (a person who treats), practice, pharmacy, lab (a lab that does tests), aide, relative, friend, neighbor, person (someone whose kind isn't known) or other. Default: clinician.",
+      "clinician (a person who treats), practice, pharmacy, lab (a lab that does tests), aide, relative, friend, neighbor, person (someone whose kind isn't known), place (somewhere whose kind isn't known) or other. Default: clinician.",
     ),
   name: z
     .string()
@@ -49,7 +49,7 @@ const fields = z.object({
     .max(PLACES_MAX)
     .optional()
     .describe(
-      "Where a person works, or the practice or pharmacy a lab is at: the ids of the practices, pharmacies or labs from list_providers, any number of them. None on a practice or a pharmacy.",
+      "Where a person works, or the practice or pharmacy a lab is at: the ids of the practices, pharmacies, labs or places from list_providers, any number of them. None on a practice, a pharmacy or a place.",
     ),
   phones: z
     .array(providerPhoneZSchema)
@@ -79,7 +79,7 @@ export const addProvider = defineTool({
   name: "add_provider",
   title: "Add a provider",
   description:
-    "Add a clinician, practice, pharmacy, lab (a lab that does tests), aide, relative, friend, neighbor or other contact to the care group's provider directory: type, name, specialty, the places they work at, phone numbers, address, website and current or past. A person can work at several places, each a practice's, pharmacy's or lab's id from list_providers; check list_providers first, since one of the same type and name isn't added twice. Ask the member before calling.",
+    "Add a clinician, practice, pharmacy, lab (a lab that does tests), aide, relative, friend, neighbor or other contact to the care group's provider directory: type, name, specialty, the places they work at, phone numbers, address, website and current or past. A person can work at several places, each a practice's, pharmacy's, lab's or place's id from list_providers; check list_providers first, since one of the same type and name isn't added twice. Ask the member before calling.",
   scope: "readWrite",
   input,
   annotations: WRITE_ANNOTATIONS,

@@ -15,6 +15,7 @@ import {
 } from "../../../test/fixtures";
 import { readRows } from "../timeline/timeline.sync";
 import {
+  assignedTodosQuery,
   completeTodo,
   createTodo,
   doneCountQuery,
@@ -706,3 +707,28 @@ describe("a saved person's todo", () => {
 function ok(result: { ok: boolean }) {
   expect(result.ok).toBe(true);
 }
+
+describe("a saved person's todos", () => {
+  test("are their own open ones, a step of someone else's todo too, without the steps under theirs", async () => {
+    const DEE = fx.provider({ type: "person", name: "Dee Walker" });
+    const mine = todo({ title: "Pick up the prescription", contactId: DEE.id });
+    const parent = todo({ title: "Get ready for the trip" });
+    const step = todo({ title: "Pack the bag", contactId: DEE.id, parentId: parent.id });
+    const { db } = await openDevice({
+      fixtures: [
+        DEE,
+        LARK,
+        mine,
+        parent,
+        step,
+        todo({ title: "Ask for a refill", parentId: mine.id }),
+        todo({ title: "Done", contactId: DEE.id, doneAt: at() }),
+        todo({ title: "Deleted", contactId: DEE.id, deletedAt: at() }),
+        todo({ title: "Someone else's", contactId: LARK.id }),
+        todo({ title: "About Dee", providerId: DEE.id }),
+      ],
+    });
+    const rows = await readRows<TodoRow>(db, assignedTodosQuery(TEST_GROUP.id, DEE.id));
+    expect(rows.map((r) => r.id).sort()).toEqual([mine.id, step.id].sort());
+  });
+});

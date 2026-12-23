@@ -16,3 +16,6 @@ export const providerDescription = (
     .filter(Boolean)
     .join(" · ");
 };
+
+/** Whether someone has said what kind of person or place it is: not a name saved alone. */
+export const kindSet = (type: string) => type !== "person" && type !== "place";

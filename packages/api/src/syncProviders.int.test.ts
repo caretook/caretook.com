@@ -224,6 +224,31 @@ describe("sync.upload: provider", () => {
   });
 });
 
+describe("sync.upload: a place's hours", () => {
+  it("reach the group, a person's are refused, a new person kind drops them, and a delete clears them", async () => {
+    const { owner, viewer, group } = await setup();
+    const id = randomUUID();
+    const place = providerRow(group.id, { type: "place", name: "Riverside Center", hours: "9 to 5" });
+    expect(await upload(owner.api, [putOp("provider", id, place)])).toEqual([{ id, status: "applied" }]);
+    expect(ok(await providerService.getById(viewer.ctx, id))).toMatchObject({
+      type: "place",
+      hours: "9 to 5",
+    });
+
+    const person = randomUUID();
+    expect(
+      await upload(owner.api, [putOp("provider", person, providerRow(group.id, { hours: "9 to 5" }))]),
+    ).toEqual([expect.objectContaining({ status: "rejected", code: "providerService:invalid" })]);
+
+    await upload(owner.api, [patchOp("provider", id, { type: "neighbor" })]);
+    expect(ok(await providerService.getById(owner.ctx, id))?.hours).toBeNull();
+    await upload(owner.api, [patchOp("provider", id, { type: "practice", hours: "10 to 4" })]);
+    expect(ok(await providerService.getById(owner.ctx, id))?.hours).toBe("10 to 4");
+    await upload(owner.api, [patchOp("provider", id, { deleted_at: "2026-11-17T21:00:00.000000Z" })]);
+    expect(ok(await providerService.getById(owner.ctx, id, { includeDeleted: true }))?.hours).toBeNull();
+  });
+});
+
 describe("sync.upload: provider_place", () => {
   const placesSetup = async () => {
     const owner = await createUser("owner");
