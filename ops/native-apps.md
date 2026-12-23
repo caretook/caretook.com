@@ -116,6 +116,15 @@ Each key is shown or downloaded once: keep it in the password manager, never in 
 
 Push reaches staging once wave 2 lands and staging deploys with these set; until then they're unused.
 
+## The label scan in the stores' forms
+
+The scan ([scan](../docs/domain/scan.md)) is in both apps, so before the first upload with it:
+
+- **No Android release with the scan, a test track's included, before the privacy page that names Google's reader is live** (`/privacy`, dated 2026-12-25 or later).
+- **Play Console → App content → Data safety**, for Google's label reader ([its list](https://developers.google.com/ml-kit/android-data-disclosure), read again before answering): _Device or other IDs_ and _App info and performance_ (diagnostics, other performance data), collected, sent to Google, encrypted in transit, not optional, for analytics. Pictures and health data: nothing more than the app's own answers, since the reader sends neither.
+- **Play Console → the camera permission:** if asked, it reads a medicine label to fill in the form; the picture isn't kept or sent. The camera isn't required (`uses-feature`, `required="false"`), so phones without one can install.
+- **App Store Connect → App Privacy:** the scan adds nothing: nothing it reads leaves the phone but what the person saves. The camera's reason is `NSCameraUsageDescription`, English and Spanish.
+
 ## Test tracks: TestFlight and Play internal testing
 
 Release builds go against staging (`--server staging`): testers use fictional groups only, never real care data. `--release` refuses a missing `--server`, and each release's build number is higher than the last (minutes since 2026). It needs hand-off c's store records.
