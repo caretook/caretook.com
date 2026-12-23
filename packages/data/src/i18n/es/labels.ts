@@ -236,6 +236,11 @@ export default {
       pharmacy: "Farmacia",
       lab: "Laboratorio",
       other: "Otro contacto",
+      aide: "Auxiliar",
+      relative: "Familiar",
+      friend: "Amistad",
+      neighbor: "Vecino o vecina",
+      person: "Persona",
     },
     providerTypes: {
       clinician: "Profesionales clínicos",
@@ -243,6 +248,11 @@ export default {
       pharmacy: "Farmacias",
       lab: "Laboratorios",
       other: "Otros",
+      aide: "Auxiliares",
+      relative: "Familiares",
+      friend: "Amistades",
+      neighbor: "Vecinos",
+      person: "Tipo sin definir",
     },
     periodType: {
       home: "Casa",

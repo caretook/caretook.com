@@ -1,12 +1,17 @@
 import type { AuthUser } from "@caretook/data";
 
-import { todoService } from "@caretook/data";
+import { providerService, todoService } from "@caretook/data";
 import { nextTodoId } from "@caretook/data/series";
 import { randomUUID } from "node:crypto";
 import { describe, expect, it } from "vitest";
-import { createGroup, createUser, ok } from "../../data/test/fixtures";
-import { clientFor, outcomes, upload } from "./testing";
-import { ROLLUP_METADATA, UNDO_NEXT_METADATA, scrubbedColumns } from "@caretook/data/domain";
+import { createGroup, createUser, ok, system } from "../../data/test/fixtures";
+import { clientFor, outcomes, patchOp, putOp, upload } from "./testing";
+import {
+  ROLLUP_METADATA,
+  TODO_CLAIM_METADATA,
+  UNDO_NEXT_METADATA,
+  scrubbedColumns,
+} from "@caretook/data/domain";
 
 // sync.upload for todos: rows as a device's SQLite holds them (snake_case,
 // PowerSync's timestamps). Each test makes its own users and group.
@@ -776,5 +781,131 @@ describe("sync.upload: a step's position", () => {
       "applied",
     ]);
     expect(await positions()).toEqual([2, 1]);
+  });
+});
+
+describe("sync.upload: a saved person's todo", () => {
+  const PROVIDER = "provider";
+  const TODO = "todo";
+
+  const world = async () => {
+    const set = await setup();
+    const { group, recipient, owner, other } = set;
+    const add = async (type: "person" | "pharmacy", groupId = group.id, ctx = owner.ctx) =>
+      ok(
+        await providerService.create(ctx, {
+          groupId,
+          type,
+          name: type === "person" ? "Dee Alvarez" : "Corner Pharmacy",
+        }),
+      )!;
+    const dee = await add("person");
+    const id = randomUUID();
+    const put = (data: Record<string, unknown> = {}, todoId: string = id) =>
+      putOp(TODO, todoId, todoRow(group.id, recipient.id, data));
+    const row = async (todoId = id) =>
+      ok(await todoService.getById(owner.ctx, todoId, { includeDeleted: true }))!;
+    return { ...set, add, dee, id, put, row, foreign: await add("person", other.group.id, system) };
+  };
+
+  it("one new person and their todo upload in one write, the person first", async () => {
+    const { group, owner, put, row } = await world();
+    const person = randomUUID();
+    const provider = putOp(PROVIDER, person, {
+      group_id: group.id,
+      type: "person",
+      name: "Bea Lund",
+      status: "current",
+    });
+    expect(await outcomes(owner.api, [provider, put({ contact_id: person })])).toEqual([
+      "applied",
+      "applied",
+    ]);
+    expect(await row()).toMatchObject({ contactId: person, assigneeId: null, assigneeName: null });
+  });
+
+  it("refuses a place, a deleted person and another group's", async () => {
+    const { owner, add, dee, foreign, put } = await world();
+    const place = await add("pharmacy");
+    ok(await providerService.remove(owner.ctx, dee.id));
+    for (const contact of [place, dee, foreign])
+      expect(await outcomes(owner.api, [put({ contact_id: contact.id }, randomUUID())])).toEqual([
+        "todoService:badLink",
+      ]);
+  });
+
+  it("setting any one assignee clears the rest, as an older app's change of only the member does", async () => {
+    const { owner, viewer, dee, id, put, row } = await world();
+    expect(await outcomes(owner.api, [put({ contact_id: dee.id })])).toEqual(["applied"]);
+    const only = { assigneeId: null, assigneeName: null, contactId: null, claimed: false };
+    for (const [data, expected] of [
+      [{ assignee_id: viewer.user.id }, { assigneeId: viewer.user.id }],
+      [{ contact_id: dee.id }, { contactId: dee.id }],
+      [{ assignee_name: "Aunt May" }, { assigneeName: "Aunt May" }],
+      [{ contact_id: dee.id }, { contactId: dee.id }],
+    ] as const) {
+      expect(await outcomes(owner.api, [patchOp(TODO, id, data)])).toEqual(["applied"]);
+      expect(await row()).toMatchObject({ ...only, ...expected });
+    }
+  });
+
+  it("a viewer can't complete, reassign or take it, until the person is deleted", async () => {
+    const { owner, viewer, dee, id, put, row } = await world();
+    expect(await outcomes(owner.api, [put({ contact_id: dee.id })])).toEqual(["applied"]);
+    const claim = { ...patchOp(TODO, id, { assignee_id: viewer.user.id }), metadata: TODO_CLAIM_METADATA };
+    expect(
+      await outcomes(viewer.api, [
+        patchOp(TODO, id, { done_at: AT, done_by: viewer.user.id }),
+        patchOp(TODO, id, { contact_id: null }),
+      ]),
+    ).toEqual(["todoService:completionOnly", "todoService:completionOnly"]);
+    expect(await upload(viewer.api, [claim])).toEqual([
+      {
+        id,
+        status: "rejected",
+        code: "todoService:taken",
+        issues: [{ path: "holder", message: "Dee Alvarez" }],
+      },
+    ]);
+
+    ok(await providerService.remove(owner.ctx, dee.id));
+    // Still editable, still naming them, and open to whoever takes it.
+    expect(await outcomes(owner.api, [patchOp(TODO, id, { title: "Water the ferns" })])).toEqual(["applied"]);
+    expect(await row()).toMatchObject({ contactId: dee.id });
+    expect(await outcomes(viewer.api, [claim])).toEqual(["applied"]);
+    expect(await row()).toMatchObject({ assigneeId: viewer.user.id, contactId: null, claimed: true });
+  });
+
+  it("a repeating one's next is theirs too, deleted since or not", async () => {
+    const { group, owner, dee, id, put, row } = await world();
+    const rule = {
+      repeat_rule: "FREQ=WEEKLY;INTERVAL=1;BYDAY=SA",
+      repeat_starts_on: "2026-11-21",
+      repeat_id: id,
+    };
+    expect(await outcomes(owner.api, [put({ contact_id: dee.id, ...rule })])).toEqual(["applied"]);
+    ok(await providerService.remove(owner.ctx, dee.id));
+    expect(await outcomes(owner.api, [patchOp(TODO, id, { done_at: AT, done_by: owner.user.id })])).toEqual([
+      "applied",
+    ]);
+    expect((await row()).doneAt).not.toBeNull();
+    const next = ok(await todoService.list(owner.ctx, { groupId: group.id })).data.find((t) => !t.doneAt);
+    expect(next).toMatchObject({ repeatId: id, contactId: dee.id });
+  });
+
+  it("a skip still makes the next when its person was made a place since", async () => {
+    const { owner, dee, id, put } = await world();
+    const rule = {
+      contact_id: dee.id,
+      repeat_rule: "FREQ=WEEKLY;INTERVAL=1;BYDAY=MO",
+      repeat_starts_on: "2026-11-16",
+      repeat_id: id,
+    };
+    expect(await outcomes(owner.api, [put({ ...rule, due_on: "2026-11-16" })])).toEqual(["applied"]);
+    ok(await providerService.update(owner.ctx, dee.id, { type: "pharmacy" }));
+    const next = nextTodoId(id, "2026-11-23");
+    const skip = [patchOp(TODO, id, { deleted_at: AT }), put({ ...rule, due_on: "2026-11-23" }, next)];
+    expect(await outcomes(owner.api, skip)).toEqual(["applied", "applied"]);
+    expect(ok(await todoService.getById(owner.ctx, next))).toMatchObject({ contactId: dee.id });
   });
 });

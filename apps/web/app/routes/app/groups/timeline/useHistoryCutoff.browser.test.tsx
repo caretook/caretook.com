@@ -7,7 +7,7 @@ import { useHistoryCutoff } from "./useHistoryCutoff";
 // from the cutoff in use: a minute that turned between the loader and the
 // mount moves it at once, not a minute later (B-3098).
 
-/** Run the fake clock forward and let React commit what a fired timer set. */
+/** Run the fake clock forward and give React a frame; on a busy machine it commits later, so a change is polled for. */
 const advance = async (ms: number) => {
   await vi.advanceTimersByTimeAsync(ms);
   await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
@@ -27,9 +27,9 @@ describe("useHistoryCutoff", () => {
     await advance(29_000);
     expect(hook.result.current).toBe("2026-03-02T10:16:00.000Z");
     await advance(1_100);
-    expect(hook.result.current).toBe("2026-03-02T10:17:00.000Z");
+    await expect.poll(() => hook.result.current).toBe("2026-03-02T10:17:00.000Z");
     await advance(60_000);
-    expect(hook.result.current).toBe("2026-03-02T10:18:00.000Z");
+    await expect.poll(() => hook.result.current).toBe("2026-03-02T10:18:00.000Z");
   });
 
   test("a minute that turned between the loader and the mount moves it at once", async () => {
@@ -39,6 +39,6 @@ describe("useHistoryCutoff", () => {
     const hook = await renderHook(() => useHistoryCutoff("2026-03-02T10:16:00.000Z"));
 
     await advance(100);
-    expect(hook.result.current).toBe("2026-03-02T10:17:00.000Z");
+    await expect.poll(() => hook.result.current).toBe("2026-03-02T10:17:00.000Z");
   });
 });

@@ -147,17 +147,9 @@ describe("todoService: content", () => {
 
     const typed = await addTodo({ assigneeName: "  Aunt May  " });
     expect(typed).toMatchObject({ assigneeName: "Aunt May", assigneeId: null });
-    // Switching to a member clears the typed name only when the patch says so.
+    // Switching to a member clears the typed name.
     expect(
-      codeOf(await todoService.update(u.caretaker.ctx, typed.id, { assigneeId: u.viewer.user.id })),
-    ).toBe("todoService:invalid");
-    expect(
-      ok(
-        await todoService.update(u.caretaker.ctx, typed.id, {
-          assigneeId: u.viewer.user.id,
-          assigneeName: null,
-        }),
-      ),
+      ok(await todoService.update(u.caretaker.ctx, typed.id, { assigneeId: u.viewer.user.id })),
     ).toMatchObject({ assigneeId: u.viewer.user.id, assigneeName: null });
     expect(
       codeOf(await todoService.update(u.caretaker.ctx, typed.id, { assigneeId: u.outsider.user.id })),

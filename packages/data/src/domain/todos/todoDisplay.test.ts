@@ -75,17 +75,25 @@ describe("doneText", () => {
 
 describe("assigneeLabel and linkLabel", () => {
   it("is a member's name, a typed name or Unassigned", () => {
-    expect(assigneeLabel({ assigneeId: SAM, assigneeName: null }, nameOf)).toEqual({
+    expect(
+      assigneeLabel({ assigneeId: SAM, assigneeName: null, contactId: null, contact: null }, nameOf),
+    ).toEqual({
       type: "member",
       userId: SAM,
       label: "Sam",
     });
-    expect(assigneeLabel({ assigneeId: ME, assigneeName: null }, nameOf).label).toBe("you");
-    expect(assigneeLabel({ assigneeId: null, assigneeName: "Aunt May" }, nameOf)).toEqual({
+    expect(
+      assigneeLabel({ assigneeId: ME, assigneeName: null, contactId: null, contact: null }, nameOf).label,
+    ).toBe("you");
+    expect(
+      assigneeLabel({ assigneeId: null, assigneeName: "Aunt May", contactId: null, contact: null }, nameOf),
+    ).toEqual({
       type: "name",
       label: "Aunt May",
     });
-    expect(assigneeLabel({ assigneeId: null, assigneeName: null }, nameOf)).toEqual({
+    expect(
+      assigneeLabel({ assigneeId: null, assigneeName: null, contactId: null, contact: null }, nameOf),
+    ).toEqual({
       type: "none",
       label: "Unassigned",
     });

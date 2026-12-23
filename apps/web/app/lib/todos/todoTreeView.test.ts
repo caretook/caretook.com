@@ -27,6 +27,7 @@ const todo = (id: string, v: Partial<TreeTodo> = {}): TreeTodo & { title: string
   title: id,
   assigneeId: null,
   assigneeName: null,
+  contactId: null,
   dueOn: null,
   dueTime: null,
   doneAt: null,

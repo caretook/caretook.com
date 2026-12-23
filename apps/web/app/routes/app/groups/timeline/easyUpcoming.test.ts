@@ -28,6 +28,7 @@ const todoNode = (id: string, dueOn: string | null, parentId: string | null = nu
   id,
   assigneeId: null,
   assigneeName: null,
+  contactId: null,
   dueOn,
   dueTime: null,
   doneAt: null,

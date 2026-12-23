@@ -17,7 +17,7 @@ import { asMember } from "./shared";
 import { foldSearchText } from "@caretook/data/domain";
 
 // add_provider: a member's assistant adds a clinician,
-// practice, pharmacy, lab or other contact to the group's directory with the Add
+// practice, pharmacy, lab, helper or other contact to the group's directory with the Add
 // provider sheet's fields and checks (`providerService.create` as the
 // member). No email or primary: those stay the sheet's. A live provider of the
 // same type and name is answered, not added again or changed.
@@ -29,7 +29,7 @@ const input = z.object({
     .enum(PROVIDER_TYPES)
     .default("clinician")
     .describe(
-      "clinician (a person who treats), practice, pharmacy, lab (a lab that does tests) or other (an aide, a neighbor). Default: clinician.",
+      "clinician (a person who treats), practice, pharmacy, lab (a lab that does tests), aide, relative, friend, neighbor, person (someone whose kind isn't known) or other. Default: clinician.",
     ),
   name: z
     .string()
@@ -38,10 +38,7 @@ const input = z.object({
     .max(PROVIDER_LIMITS.name)
     .describe('The name as people say it: "Dr. Maya Chen", "Riverside Dialysis".'),
   specialty: text(PROVIDER_LIMITS.specialty, 'What they do: "Cardiology", "Home health aide".'),
-  practiceId: z
-    .uuid()
-    .optional()
-    .describe("A clinician's or other contact's practice or pharmacy: its id from list_providers."),
+  practiceId: z.uuid().optional().describe("A person's practice or pharmacy: its id from list_providers."),
   phones: z
     .array(providerPhoneZSchema)
     .max(PROVIDER_LIMITS.phones)
@@ -64,7 +61,7 @@ export const addProvider = defineTool({
   name: "add_provider",
   title: "Add a provider",
   description:
-    "Add a clinician, practice, pharmacy, lab (a lab that does tests) or other contact to the care group's provider directory: type, name, specialty, phone numbers, address, website and current or past. A clinician's practice is a practice's or pharmacy's id from list_providers; check list_providers first, since one of the same type and name isn't added twice. Ask the member before calling.",
+    "Add a clinician, practice, pharmacy, lab (a lab that does tests), aide, relative, friend, neighbor or other contact to the care group's provider directory: type, name, specialty, phone numbers, address, website and current or past. A clinician's practice is a practice's or pharmacy's id from list_providers; check list_providers first, since one of the same type and name isn't added twice. Ask the member before calling.",
   scope: "readWrite",
   input,
   annotations: WRITE_ANNOTATIONS,

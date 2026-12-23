@@ -11,6 +11,8 @@ import {
   completionOnly,
   doneOrder,
   isOwnTodoClaim,
+  isUnassigned,
+  oneAssignee,
   localTime,
   repeatColumnsFor,
   todoOrder,
@@ -32,6 +34,7 @@ const todo = (overrides: Partial<T> = {}): T => ({
   id: "t",
   assigneeId: null,
   assigneeName: null,
+  contactId: null,
   dueOn: null,
   dueTime: null,
   doneAt: null,
@@ -176,13 +179,39 @@ describe("todoOrder and doneOrder", () => {
 
 describe("who", () => {
   it("reads the assignee", () => {
-    expect(assigneeOf({ assigneeId: USER, assigneeName: null })).toEqual({ type: "member", userId: USER });
-    expect(assigneeOf({ assigneeId: null, assigneeName: "Aunt May" })).toEqual({
+    expect(assigneeOf({ assigneeId: USER, assigneeName: null, contactId: null })).toEqual({
+      type: "member",
+      userId: USER,
+    });
+    expect(assigneeOf({ assigneeId: null, assigneeName: "Aunt May", contactId: null })).toEqual({
       type: "name",
       name: "Aunt May",
     });
-    expect(assigneeOf({ assigneeId: null, assigneeName: "  " })).toEqual({ type: "none" });
-    expect(assigneeOf({ assigneeId: null, assigneeName: null })).toEqual({ type: "none" });
+    expect(assigneeOf({ assigneeId: null, assigneeName: "  ", contactId: null })).toEqual({ type: "none" });
+    expect(assigneeOf({ assigneeId: null, assigneeName: null, contactId: null })).toEqual({ type: "none" });
+  });
+
+  const PERSON = "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f9901";
+  const contacts = { assigneeId: null, assigneeName: null, contactId: PERSON };
+
+  it("reads a saved person, who has the todo only while they're live", () => {
+    expect(assigneeOf(contacts)).toEqual({ type: "contact", contactId: PERSON });
+    expect(isUnassigned(contacts, (id) => id === PERSON)).toBe(false);
+    expect(isUnassigned(contacts, () => false)).toBe(true);
+    expect(isUnassigned({ ...contacts, contactId: null }, () => true)).toBe(true);
+  });
+
+  it("oneAssignee: the one set clears the others; a clear or none is as it was", () => {
+    const only = { assigneeId: null, assigneeName: null, contactId: null };
+    expect(oneAssignee({ assigneeId: USER })).toEqual({ ...only, assigneeId: USER });
+    expect(oneAssignee({ contactId: PERSON, assigneeName: null })).toEqual(contacts);
+    expect(oneAssignee({ assigneeId: null })).toEqual({ assigneeId: null });
+    expect(oneAssignee({})).toEqual({});
+  });
+
+  it("completionOnly: a viewer can't take a saved person's todo or give them one", () => {
+    expect(completionOnly({ contactId: PERSON }, { contactId: null })).toBe(false);
+    expect(completionOnly({ contactId: null }, { contactId: PERSON })).toBe(false);
   });
 
   it.each([

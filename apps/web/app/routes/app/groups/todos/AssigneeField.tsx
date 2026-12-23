@@ -1,34 +1,32 @@
-import type { AssigneeMember } from "~/lib/care-groups/memberOptions";
+import type { AssignMember, AssignPick } from "~/lib/care-groups/assignOptions";
 
 import { groupPages, todoPages } from "@caretook/data/i18n";
-import { useId, useMemo, useState } from "react";
+import { useId, useState } from "react";
+import { AssignBox } from "~/components/members/people/AssignBox";
 import { ChipList, Message } from "~/components/ui";
-import { ComboBox } from "~/components/ui/combobox";
-import {
-  assigneeOptions,
-  canAssignName,
-  memberName,
-  UNASSIGNED_OPTION,
-} from "~/lib/care-groups/memberOptions";
+import { memberName } from "~/lib/care-groups/memberOptions";
 import { useText } from "~/lib/i18n/useText";
 import { FIELD } from "./todoFormData";
 
-export type AssigneeChoice =
-  { kind: "none" } | { kind: "member"; userId: string } | { kind: "name"; name: string };
+/** Who it's for: nobody, whoever the assign box gives, or a name typed before people were saved. */
+export type AssigneeChoice = AssignPick | { name: string } | null;
+
+/** The choice as the form's four fields, the ones not chosen empty. */
+const fieldsOf = (choice: AssigneeChoice) => ({
+  [FIELD.assigneeId]: choice && "userId" in choice ? choice.userId : "",
+  [FIELD.contactId]: choice && "contactId" in choice ? choice.contactId : "",
+  [FIELD.newPerson]: choice && "newPerson" in choice ? choice.newPerson : "",
+  [FIELD.assigneeName]: choice && "name" in choice && !("contactId" in choice) ? choice.name : "",
+});
 
 const sameChoice = (a: AssigneeChoice, b: AssigneeChoice) =>
-  a.kind === "member"
-    ? b.kind === "member" && a.userId === b.userId
-    : a.kind === "name"
-      ? b.kind === "name" && a.name === b.name
-      : b.kind === "none";
+  JSON.stringify(fieldsOf(a)) === JSON.stringify(fieldsOf(b));
 
 /**
  * Who does it: once chosen, a chip with × to clear it (unassigned again);
- * otherwise a combo box over "Unassigned" and the group's members, which can
- * also take the typed name for someone outside the group: "Assign to
- * "Aunt May" (not in the group)". Posts `assigneeId` and `assigneeName`, the
- * one not chosen empty. With `onlyChanged` it posts neither while the choice is
+ * otherwise the shared assign box (`AssignBox`). A new person is saved with
+ * the todo. Posts `assigneeId`, `contactId`, `newPerson` and `assigneeName`, the
+ * ones not chosen empty. With `onlyChanged` it posts none while the choice is
  * the one it opened with, so an edit of something else leaves an assignee that
  * synced meanwhile alone.
  */
@@ -39,7 +37,7 @@ export function AssigneeField({
   onlyChanged = false,
   error,
 }: {
-  members: readonly AssigneeMember[];
+  members: readonly AssignMember[];
   meId: string;
   initial: AssigneeChoice;
   /** An edit: post the assignee only when it's changed here. */
@@ -51,16 +49,15 @@ export function AssigneeField({
   const labelId = useId();
   const [opened] = useState<AssigneeChoice>(initial);
   const [choice, setChoice] = useState<AssigneeChoice>(opened);
-  const [text, setText] = useState("");
-  const options = useMemo(() => assigneeOptions(members, text, meId, names), [members, text, meId, names]);
 
-  const chosenMember = choice.kind === "member" ? members.find((m) => m.userId === choice.userId) : null;
-  const chipLabel =
-    choice.kind === "name"
-      ? t("assignee.outside", { name: choice.name })
-      : chosenMember
-        ? memberName(chosenMember, meId, names)
-        : names("members.former");
+  const chipLabel = () => {
+    if (!choice) return "";
+    if ("userId" in choice) {
+      const member = members.find((m) => m.userId === choice.userId);
+      return member ? memberName(member, meId, names) : names("members.former");
+    }
+    return t("assignee.outside", { name: "newPerson" in choice ? choice.newPerson : choice.name });
+  };
 
   // Disabled, they aren't posted but stay where the sheet's unsaved-changes guard reads them.
   const unposted = onlyChanged && sameChoice(choice, opened);
@@ -70,54 +67,27 @@ export function AssigneeField({
       <span id={labelId} className="fieldset-legend">
         {t("assignee.legend")}
       </span>
-      {choice.kind === "none" ? (
-        <div role="group" aria-labelledby={labelId}>
-          <ComboBox
-            label={t("assignee.label")}
-            placeholder={t("assignee.placeholder")}
-            options={options}
-            inputValue={text}
-            onInputChange={setText}
-            onSelect={(id) => {
-              setChoice(id === UNASSIGNED_OPTION ? { kind: "none" } : { kind: "member", userId: id });
-              setText("");
-            }}
-            emptyText={t("assignee.noMembers")}
-            {...(canAssignName(members, text) && {
-              onCreate: (name: string) => {
-                setChoice({ kind: "name", name });
-                setText("");
-              },
-              createLabel: (typed: string) => t("assignee.create", { name: typed }),
-            })}
-          />
-        </div>
-      ) : (
+      {choice ? (
         <ChipList
           label={t("assignee.legend")}
           chips={[
             {
-              id: choice.kind === "member" ? choice.userId : "name",
-              label: chipLabel,
+              id: "assignee",
+              label: chipLabel(),
               to: null,
               removeLabel: t("assignee.clear"),
-              onRemove: () => setChoice({ kind: "none" }),
+              onRemove: () => setChoice(null),
             },
           ]}
         />
+      ) : (
+        <div role="group" aria-labelledby={labelId}>
+          <AssignBox label={t("assignee.label")} members={members} onPick={setChoice} />
+        </div>
       )}
-      <input
-        type="hidden"
-        name={FIELD.assigneeId}
-        value={choice.kind === "member" ? choice.userId : ""}
-        disabled={unposted}
-      />
-      <input
-        type="hidden"
-        name={FIELD.assigneeName}
-        value={choice.kind === "name" ? choice.name : ""}
-        disabled={unposted}
-      />
+      {Object.entries(fieldsOf(choice)).map(([name, value]) => (
+        <input key={name} type="hidden" name={name} value={value} disabled={unposted} />
+      ))}
       {error && (
         <Message tone="error" data-picker-error="">
           {error}

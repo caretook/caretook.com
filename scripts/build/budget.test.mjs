@@ -12,7 +12,7 @@ import {
   packageOf,
   repoPath,
 } from "./budget.mjs";
-import { buildListing, parseRouteManifest, textImportersOf } from "./manifest.mjs";
+import { buildListing, parseRouteManifest, stableGzip, textImportersOf } from "./manifest.mjs";
 
 const budget = {
   forbidden: ["@tiptap/", "yjs", "y-", "prosemirror-", "@powersync/"],
@@ -400,5 +400,13 @@ describe("the app's own budget (budget.json)", () => {
     const chunk = "assets/icons-pages-C02J4h90.js";
     const found = checkBudget({ groups: { app: [chunk] }, chunks: { [chunk]: { gzip: 50, modules: [] } } }, real);
     expect(found).toContainEqual({ kind: "keepOut", group: "app", chunk });
+  });
+});
+
+describe("stableGzip", () => {
+  it("gives a chunk one size whatever its imports' hashes, and another when its code changes", () => {
+    const chunk = (a, b, more = "") => `import{a}from"./react-${a}.js";import{b}from"./text-${b}.js";a(b);${more}`;
+    expect(stableGzip(chunk("q3z5VTvw", "CvLNsJAL"))).toBe(stableGzip(chunk("aaaaaaaa", "D-x_9aZ0")));
+    expect(stableGzip(chunk("q3z5VTvw", "CvLNsJAL", "b(a)+a.length"))).toBeGreaterThan(stableGzip(chunk("q3z5VTvw", "CvLNsJAL")));
   });
 });

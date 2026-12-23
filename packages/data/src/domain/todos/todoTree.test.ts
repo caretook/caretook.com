@@ -17,7 +17,6 @@ import {
 const DONE = "2026-11-20T10:00:00.000Z";
 const GONE = "2026-11-21T10:00:00.000Z";
 const PARENT = "8f7f1d1e-0000-4000-8000-000000000001";
-const USER = "8f7f1d1e-0000-4000-8000-0000000000aa";
 
 const open = { doneAt: null, deletedAt: null };
 const done = { doneAt: DONE, deletedAt: null };
@@ -254,22 +253,16 @@ describe("step positions", () => {
 });
 
 describe("upcomingListsSubtask", () => {
-  const step = { parentId: PARENT, dueOn: "2026-11-30", assigneeId: null, assigneeName: null };
+  const step = { parentId: PARENT, dueOn: "2026-11-30" };
 
   it.each([
-    ["a top-level todo", { ...step, parentId: null }, "2026-11-30", true],
-    ["a subtask on its parent's day", step, "2026-11-30", false],
-    ["a subtask a day before its parent", { ...step, dueOn: "2026-11-29" }, "2026-11-30", true],
-    [
-      "a subtask assigned to a member, on its parent's day",
-      { ...step, assigneeId: USER },
-      "2026-11-30",
-      true,
-    ],
-    ["a subtask assigned to a typed name", { ...step, assigneeName: "Aunt May" }, "2026-11-30", true],
-    ["a dated subtask under an undated parent", step, null, true],
-    ["an undated, unassigned subtask under an undated parent", { ...step, dueOn: null }, null, false],
-  ])("%s", (_, todo, parentDueOn, expected) => {
-    expect(upcomingListsSubtask(todo, parentDueOn)).toBe(expected);
+    ["a top-level todo", { ...step, parentId: null }, "2026-11-30", false, true],
+    ["a subtask on its parent's day", step, "2026-11-30", false, false],
+    ["a subtask a day before its parent", { ...step, dueOn: "2026-11-29" }, "2026-11-30", false, true],
+    ["an assigned subtask on its parent's day", step, "2026-11-30", true, true],
+    ["a dated subtask under an undated parent", step, null, false, true],
+    ["an undated, unassigned subtask under an undated parent", { ...step, dueOn: null }, null, false, false],
+  ])("%s", (_, todo, parentDueOn, assigned, expected) => {
+    expect(upcomingListsSubtask(todo, parentDueOn, assigned)).toBe(expected);
   });
 });

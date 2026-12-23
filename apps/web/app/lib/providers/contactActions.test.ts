@@ -23,9 +23,13 @@ describe("smsHref", () => {
     expect(smsHref("(555) 010-2200")).toBe("sms:5550102200");
     expect(smsHref("+1 555 010 5500")).toBe("sms:+15550105500");
     expect(smsHref("(555) 010-2200 x214")).toBe("sms:5550102200");
+    expect(smsHref("+1 555 010 5500", "Bins & recycling")).toBe(
+      "sms:+15550105500?&body=Bins%20%26%20recycling",
+    );
   });
   it("is null without digits", () => {
     expect(smsHref("text me")).toBeNull();
+    expect(smsHref("text me", "Bins & recycling")).toBeNull();
   });
 });
 
