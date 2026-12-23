@@ -97,7 +97,11 @@ export function refuseDebugLog(env = process.env) {
 
 /** Loads `path` on staging, and says plainly when Vercel's firewall stopped it. */
 export async function visit(page, path) {
-  const response = await page.goto(STAGING + path);
+  // A page still starting up rewrites its own address, which can cut off the next load: once more.
+  const response = await page.goto(STAGING + path).catch((e) => {
+    if (!/interrupted by another navigation/.test(e.message)) throw e;
+    return page.goto(STAGING + path);
+  });
   const stopped = response?.headers()["x-vercel-mitigated"];
   if (stopped)
     throw new Error(`Vercel's firewall stopped ${path} (${stopped}): ops/runbook.md, Agents on staging`);
@@ -238,7 +242,7 @@ async function check(as) {
       throw e;
     }
     await visit(page, note);
-    await page.getByText("This entry was deleted.").waitFor({ timeout: 30_000 });
+    await page.getByText("Not found", { exact: true }).waitFor({ timeout: 30_000 });
     console.log("✓ deleted it");
 
     await visit(page, DEV_FAMILY_TIMELINE);
