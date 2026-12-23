@@ -9,7 +9,7 @@ import os from "node:os";
 import { chromium, webkit } from "@playwright/test";
 import { BASE, DEV_FAMILY, expect, psql, randomIp, signIn, test } from "./fixtures.mjs";
 import { TAP_NOTE, TAPS, tapSource } from "./tap-list.mjs";
-import { overLimits, summary, table } from "./tap-table.mjs";
+import { overLimits, stalls, summary, table } from "./tap-table.mjs";
 
 const ROUNDS = Number(process.env.TAP_ROUNDS ?? 7);
 /** How long a finger stays down, ms: about a quick tap's. */
@@ -59,6 +59,7 @@ for (const type of [webkit, chromium]) {
     const browser = await start(type);
     try {
       const rows = [];
+      const timings = []; // every one, those timed again too
       for (const wide of [false, true]) {
         const taps = TAPS.filter((tap) => !!tap.wide === wide && only(tap));
         if (!taps.length) continue;
@@ -96,10 +97,12 @@ for (const type of [webkit, chromium]) {
         const slow = taps.filter((_, i) => overLimits(first[i]).length);
         if (slow.length) console.log(`again: ${slow.map((tap) => tap.name).join(", ")}`);
         const second = slow.length ? await time(slow) : [];
+        timings.push(...first, ...second);
         rows.push(...first.map((row) => second.find((again) => again.name === row.name) ?? row));
         await context.close();
       }
       console.log(`\n${table(type.name(), rows, os.loadavg()[0])}\n`);
+      for (const line of stalls(timings)) console.log(`STALL ${line}`);
       expect(rows.flatMap(overLimits)).toEqual([]);
     } finally {
       await browser.close();

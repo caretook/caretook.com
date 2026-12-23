@@ -10,6 +10,7 @@ import {
   lucideNamesIn,
   pageKinds,
   routeKind,
+  isEntryHelper,
 } from "./chunks.mjs";
 
 const LUCIDE = "/r/node_modules/.pnpm/l/node_modules/lucide-react/dist/esm";
@@ -169,7 +170,7 @@ describe("clientChunks (B-966)", () => {
     const order = clientChunks()
       .codeSplitting.groups.toSorted((a, b) => b.priority - a.priority)
       .map((g) => g.debugName ?? g.name);
-    expect(order).toEqual(["react", "icons-public", "icons-marketing", "icons", "icons-pages", "labels", "labels-pages", "app-helpers", "landing-helpers"]);
+    expect(order).toEqual(["react", "icons-public", "icons-marketing", "icons", "icons-pages", "labels", "labels-pages", "entry-helpers", "app-helpers", "landing-helpers"]);
   });
 
   it("leaves everything else to the automatic split", () => {
@@ -263,7 +264,7 @@ describe("helper groups (B-965)", () => {
 
   it("skips the groups' dependencies, and sets the entry signatures that needs", () => {
     const { plugins, codeSplitting } = clientChunks();
-    const helpers = codeSplitting.groups.filter((g) => g.debugName?.endsWith("-helpers"));
+    const helpers = codeSplitting.groups.filter((g) => /^(app|landing)-helpers$/.test(g.debugName));
     expect(helpers.map((g) => g.includeDependenciesRecursively)).toEqual([false, false]);
     const ctx = { getModuleInfo: get };
     expect(helpers.map((g) => g.name(sections, ctx))).toEqual(["app-helpers", null]);
@@ -293,5 +294,44 @@ describe("the label maps", () => {
       [display]: { importers: [route("routes/app/groups/timeline/route.tsx")], importedIds: [labels("timeline")] },
     });
     expect(helperGroups()(display, get)).toBe("landing-helpers");
+  });
+});
+
+describe("isEntryHelper", () => {
+  const entry = app("entry.client.tsx");
+  const root = app("root.tsx");
+  const react = "/r/node_modules/.pnpm/r/node_modules/react/index.js";
+  const i18next = "/r/node_modules/.pnpm/i/node_modules/i18next/dist/esm/i18next.js";
+  const [stale, theme, support, text, words, day] = [
+    "lib/app-shell/staleChunk.ts",
+    "lib/app-shell/theme.ts",
+    "components/support/SupportHelp.tsx",
+    "lib/i18n/text.ts",
+    "lib/i18n/language.ts",
+    "lib/core/day.ts",
+  ].map(app);
+  const get = graph({
+    [stale]: { importers: [entry, root], importedIds: [theme, react] },
+    [theme]: { importers: [support, stale] },
+    [support]: { importers: [root], importedIds: [theme, react] },
+    [text]: { importers: [words], importedIds: [i18next] },
+    [words]: { importers: [entry], importedIds: [text] },
+    [day]: { importers: [route("routes/app/groups/timeline/route.tsx")] },
+    [root]: { importers: [route("root.tsx")], importedIds: [support, stale] },
+  });
+
+  it("joins what the entry loads, not what only the root route does", () => {
+    expect(isEntryHelper(stale, get)).toBe(true);
+    expect(isEntryHelper(theme, get)).toBe(true);
+    expect(isEntryHelper(support, get)).toBe(false);
+  });
+
+  it("leaves out a module that brings a package along, however far down: the chunks could import each other", () => {
+    expect(isEntryHelper(text, get)).toBe(false);
+    expect(isEntryHelper(words, get)).toBe(false);
+  });
+
+  it("leaves out what a page brings, and the entry and root themselves", () => {
+    for (const id of [day, entry, root, react]) expect(isEntryHelper(id, get), id).toBe(false);
   });
 });

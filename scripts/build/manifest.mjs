@@ -102,6 +102,13 @@ export function buildListing({ routeManifest, chunkModules, textImporters = {}, 
   return { groups, chunks, modules: chunkModules, textImporters, styles };
 }
 
+/**
+ * A chunk's gzip bytes, with the hashes in the file names it mentions left out: they change with any
+ * edit anywhere in the app, and compress to a few bytes more or less each time (B-3336). So a size is a
+ * little under what is served, and moves only when the code does.
+ */
+export const stableGzip = (source) => gzipSync(source.replace(/-[\w-]{8}(?=\.(?:js|css|svg|png|woff2|wasm)\b)/g, "")).length;
+
 /** Reads the listing from a build's client directory. */
 export function readListing(clientDir) {
   const manifestFile = readdirSync(join(clientDir, "assets")).find((f) => /^manifest-.*\.js$/.test(f));
@@ -113,7 +120,7 @@ export function readListing(clientDir) {
     chunkModules: JSON.parse(read(".vite/chunk-modules.json")),
     textImporters: JSON.parse(read(".vite/text-importers.json")),
     styles: Object.fromEntries(sheets.map((f) => [`assets/${f}`, read(`assets/${f}`)])),
-    gzipOf: (chunk) => gzipSync(readFileSync(join(clientDir, chunk))).length,
+    gzipOf: (chunk) => stableGzip(read(chunk)),
   });
 }
 
