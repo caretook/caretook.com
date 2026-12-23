@@ -28,6 +28,7 @@ export const providerTypeFill = (type: ProviderType) => tagColorClass(TYPE_COLOR
  * glyph in a circle of its type's color (`providerTypeFill`; Other and `person` plain),
  * faded when past, plain and faded when removed; with `primary` a small star
  * on its bottom right, named for screen readers (never on a past or removed one).
+ * Plain is the quiet buttons' fill: in dark a step lighter than a card, never a hole in it.
  * The circle is decorative: the name or the written type beside it says
  * what it is. The star scales with the circle, so chips get it too.
  */
@@ -56,7 +57,7 @@ export function ProviderTypeIcon({
     <span
       aria-hidden="true"
       data-provider-type={type}
-      className={`grid shrink-0 place-items-center rounded-full ${fill ?? "bg-base-200 text-base-content"} ${className} ${faded ? "opacity-60" : ""}`}
+      className={`grid shrink-0 place-items-center rounded-full ${fill ?? "text-base-content bg-(--color-quiet-btn)"} ${className} ${faded ? "opacity-60" : ""}`}
     >
       <Icon className="size-4" />
     </span>

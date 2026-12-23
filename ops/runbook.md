@@ -84,7 +84,7 @@ Staging only:
 | Name                 | Where it comes from                                                                                          | Also in Vercel |
 | -------------------- | ------------------------------------------------------------------------------------------------------------ | -------------- |
 | `MAIL_ALLOWLIST`     | comma-separated addresses or `@domain`s that staging may mail (the team's). Must be **empty** in production. | yes            |
-| `SEED_USER_PASSWORD` | a password manager's random password, 16+ characters, not the dev default. The seed Action uses it.          | **no**         |
+| `SEED_USER_PASSWORD` | random, 16+ characters, set by [`staging.mjs rotate`](#agents-on-staging). The seed Action uses it.          | **no**         |
 
 ### GitHub environment variables (not secret)
 
@@ -299,6 +299,14 @@ The demo moves from `staging` to `main` with B-2549, which missed the launch. Th
 4. On the `staging` rule, click the delete (trash) icon and confirm, so that `main` is the only rule left.
 5. Deploy the demo as in step 6 above.
 
+## Agents on staging
+
+A release's quickcheck signs in on staging as a seeded account ([how](../docs/seed-accounts.md#on-staging)) through `scripts/project/staging.mjs`, on one Mac.
+
+- **The password** is `SEED_USER_PASSWORD` in GitHub's `staging` environment, and the same value in `~/.caretook-quickcheck/staging/password` on that Mac, readable by its user only. It opens every seeded account, the staff one (`/admin`) included. GitHub never shows a secret again, so whoever needs it reads that file.
+- **To rotate it** (or set up another Mac): `node scripts/project/staging.mjs rotate`. It makes a new random one, gives it to GitHub, writes the file and starts **Seed staging**, which moves the seeded accounts to it; the old one works until that run is green, then stops for everyone. Never during a walk-through of staging. The demo has its own secret, which this leaves alone. If Seed staging didn't start, run it by hand.
+- **Vercel's firewall** has stopped a robot browser after a few page loads (the script then says "Vercel's firewall stopped"). It doesn't always: `staging.mjs check` has loaded its 16 pages unblocked. The first thing to try is a **System Bypass Rule** for that Mac's fixed IP address: Vercel → the staging project → Firewall → Add New → System Bypass → the IP address, Domain `staging.caretook.com`, never `*` → Add Bypass Rule. The address is written nowhere in this repo. If it changes, delete the rule and add the new one.
+
 ## Production watch
 
 Two watches fetch the front page and `/api/cron/health`, and alert when either is not 200:
@@ -447,7 +455,7 @@ Rotate on a schedule you choose, when someone with access leaves, and at once on
 | `caretook_replication` password         | `ALTER ROLE caretook_replication` as in Neon step 4, then update the PowerSync dashboard's connection                                           | sync pauses until PowerSync reconnects                                                                                                                                                                                                                                                                                                                   |
 | `caretook_migrations` password          | Neon console → reset, new `MIGRATIONS_DATABASE_URL` in GitHub                                                                                   | nothing at runtime                                                                                                                                                                                                                                                                                                                                       |
 | `VERCEL_TOKEN`, `POWERSYNC_ADMIN_TOKEN` | make a new one, update GitHub (`VERCEL_TOKEN` in the docs' two environments too, if they share it), revoke the old                              | nothing at runtime                                                                                                                                                                                                                                                                                                                                       |
-| `SEED_USER_PASSWORD` (staging)          | new value in GitHub, then run **Seed staging**                                                                                                  | nothing: the seed moves every seeded (`@example.com`) password account to the current value (`accounts.rotateStagingPasswords`) and changes nothing else                                                                                                                                                                                                 |
+| `SEED_USER_PASSWORD` (staging)          | `node scripts/project/staging.mjs rotate` ([Agents on staging](#agents-on-staging)); by hand: GitHub, then **Seed staging**                     | nothing: the seed moves every seeded (`@example.com`) password account to the current value (`accounts.rotateStagingPasswords`) and changes nothing else                                                                                                                                                                                                 |
 | JWKS signing key                        | **Rotate JWT keys** (`rotate-jwks.yml`: environment and reason), or `pnpm auth:rotate-jwks --reason "…"` with that environment's `DATABASE_URL` | nothing: devices fetch a new token every 15 minutes, signed by the new key, and tokens the old key signed verify until they expire (its public key stays in the JWKS for an hour). PowerSync should fetch the JWKS again when a token names a key it hasn't seen (**to confirm** on staging: rotate, then check a device still syncs within 15 minutes). |
 
 ### Rotating `BETTER_AUTH_SECRET`
