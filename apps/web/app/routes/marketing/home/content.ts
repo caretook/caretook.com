@@ -88,7 +88,7 @@ export const homeContent = {
         ],
         image: {
           name: "providers",
-          alt: "Grandma Edie's contacts: her pharmacy, doctors, family medicine practice, home health aide and hospital, each with a call button.",
+          alt: "Grandma Edie's contacts: her doctors, her home health aide and others who help, most with a call button.",
         },
       },
     ],
