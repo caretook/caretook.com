@@ -169,6 +169,8 @@ export const entryMembers = defineNamespace("entryMembers", {
     stopLabel: "Stop {{name}} for every visit",
     stopped: "{{name}} is no longer on every visit",
     stoppedAll: "{{name}} is off every upcoming visit",
+    // The same, for someone who also has a role on some of them.
+    stoppedButRoles: "{{name}} is off upcoming visits, except where they have a role",
     find: "Find a person",
     filled: "{{name}} is on it",
     fills: "Someone is needed: {{name}} fills it.",
