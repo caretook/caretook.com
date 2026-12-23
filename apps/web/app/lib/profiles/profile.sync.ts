@@ -4,6 +4,7 @@ import type { LocalQuery } from "../timeline/timeline.sync";
 
 import { useMemo } from "react";
 import { useLiveQuery } from "../sync/index";
+import { untilSynced } from "../sync/untilSynced";
 import { readRows } from "../timeline/timeline.sync";
 
 // The care recipient's profile as every member's device has it (profiles):
@@ -119,8 +120,6 @@ export type RecipientProfileFields = Partial<
   >
 >;
 
-const POLL_MS = 150;
-
 /**
  * After an online save, wait (up to `ms`) for the change to sync back to the
  * device, so the page shows it when the sheet closes. True once every field
@@ -132,15 +131,12 @@ export const waitForRecipientProfile = async (
   fields: RecipientProfileFields,
   ms = 5_000,
 ): Promise<boolean> => {
-  const end = Date.now() + ms;
   const matches = (profile: RecipientProfile) =>
     Object.entries(fields).every(
       ([key, value]) => profile[key as keyof RecipientProfile] === (value ?? null),
     );
-  for (;;) {
+  return untilSynced(async () => {
     const [row] = await loadRecipientProfileRows(db, groupId);
-    if (row && matches(toRecipientProfile(row))) return true;
-    if (Date.now() >= end) return false;
-    await new Promise((resolve) => setTimeout(resolve, POLL_MS));
-  }
+    return !!row && matches(toRecipientProfile(row));
+  }, ms);
 };
