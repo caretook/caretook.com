@@ -34,7 +34,8 @@ const COLUMNS: Record<string, string[]> = {
   note_document: ["group_id", "snapshot", "text"],
   note_update: ["group_id", "document_id", "data"],
   user: ["name"],
-  provider: ["group_id", "type", "name", "specialty", "practice_id", "phones", "deleted_at"],
+  provider: ["group_id", "type", "name", "specialty", "phones", "deleted_at"],
+  provider_place: ["group_id", "provider_id", "place_id"],
   medication: ["group_id", "name", "strength", "type", "reason", "directions", "deleted_at"],
   timeline_entry_provider: ["group_id", "entry_id", "provider_id"],
   todo: ["group_id", "title", "done_at", "deleted_at"],
@@ -108,8 +109,8 @@ const seed = (s: ReturnType<typeof makeStore>) => {
     type: "clinician",
     name: "Dr. Anita Patel",
     specialty: "Cardiology",
-    practice_id: "p-practice",
   });
+  s.put("provider_place", "pp-1", { group_id: G1, provider_id: "p-patel", place_id: "p-practice" });
   s.put("medication", "m-lis", {
     group_id: G1,
     name: "Lisinopril",
@@ -250,7 +251,6 @@ describe("the device search index", () => {
       group_id: G1,
       type: "clinician",
       name: "Dr. Anita Shah",
-      practice_id: "p-practice",
     });
     await indexSearchChanges(s.store);
     expect(await ids(s, "patel")).toEqual([]);
@@ -417,12 +417,32 @@ describe("the device search index", () => {
     expect(await conditionIds("fracture")).toEqual([]);
   });
 
+  it("finds a person by their second place, following links, renames and deletes", async () => {
+    const providerIds = async (q: string) => {
+      await indexSearchChanges(s.store);
+      return (await searchGroup(s.db, G1, parseSearch(q))).provider.hits.map((h) => h.id).sort();
+    };
+    s.put("provider", "p-mercy", { group_id: G1, type: "practice", name: "Mercy Hospital" });
+    expect(await providerIds("mercy")).toEqual(["p-mercy"]);
+    s.put("provider_place", "pp-2", { group_id: G1, provider_id: "p-patel", place_id: "p-mercy" });
+    expect(await providerIds("mercy")).toEqual(["p-mercy", "p-patel"]);
+    expect(await providerIds("valley")).toEqual(["p-patel", "p-practice"]);
+
+    s.put("provider", "p-mercy", { group_id: G1, type: "practice", name: "Lakeview Hospital" });
+    expect(await providerIds("mercy")).toEqual([]);
+    expect(await providerIds("lakeview")).toEqual(["p-mercy", "p-patel"]);
+
+    s.remove("provider_place", "pp-2");
+    expect(await providerIds("lakeview")).toEqual(["p-mercy"]);
+    s.put("provider", "p-practice", { group_id: G1, type: "practice", name: "", deleted_at: "2026-11-19" });
+    expect(await providerIds("valley")).toEqual([]);
+  });
+
   it("finds a provider by a phone number, as stored or as digits only", async () => {
     s.put("provider", "p-patel", {
       group_id: G1,
       type: "clinician",
       name: "Dr. Anita Patel",
-      practice_id: "p-practice",
       phones: [{ label: "Office", number: "(555) 010-0134" }],
     });
     await indexSearchChanges(s.store);

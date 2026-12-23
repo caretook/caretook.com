@@ -38,7 +38,7 @@ export type ProviderCardProps = {
   /** Full: what they are, the contact line and the tags under the name. Condensed: the name and specialty, then a line of badges, tags and actions when there are any. */
   look: "full" | "condensed";
   /** Full's details line: its practice's name, after the type and specialty. */
-  practiceName?: string | null;
+  places?: string | null;
   /** Full's details line in place of "type · specialty · practice" (search's, marked). */
   details?: ReactNode;
   /** The name as shown (search's, marked); the provider's name when left out. */
@@ -83,7 +83,7 @@ export type ProviderCardProps = {
 export function ProviderCard({
   provider,
   look,
-  practiceName,
+  places,
   details,
   title,
   open,
@@ -184,7 +184,7 @@ export function ProviderCard({
   }
 
   const typeLabel = labelWords({ providerType }, provider.type, words);
-  const detailText = [typeLabel, provider.specialty, practiceName].filter(Boolean).join(" · ");
+  const detailText = [typeLabel, provider.specialty, places].filter(Boolean).join(" · ");
   return (
     <ListRow
       className={`${OPENS} relative isolate flex items-start gap-3`}

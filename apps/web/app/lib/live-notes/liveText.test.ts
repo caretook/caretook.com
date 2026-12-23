@@ -129,19 +129,17 @@ describe("an entry's providers, in English and Spanish", () => {
 });
 
 describe("importing providers, in English and Spanish", () => {
-  const added = (id: string, practiceId: string | null = null): ImportResult => ({
+  const added = (id: string, placeId: string | null = null): ImportResult => ({
     sourceId: `s-${id}`,
     status: "added",
     id,
-    practice: practiceId ? "copied" : null,
-    practiceId,
+    places: placeId ? [{ id: placeId, status: "copied" }] : [],
   });
   const here = (id: string): ImportResult => ({
     sourceId: `s-${id}`,
     status: "alreadyHere",
     id,
-    practice: null,
-    practiceId: null,
+    places: [],
   });
   const summary = (...results: ImportResult[]) => both((w) => importSummary(results, w));
 
@@ -158,14 +156,14 @@ describe("importing providers, in English and Spanish", () => {
     ]);
   });
 
-  it("counts the practices copied along", () => {
+  it("counts the places copied along", () => {
     expect(summary(added("a", "p"))).toEqual([
-      "Imported 1 provider and 1 practice.",
-      "Se importaron 1 profesional de salud y 1 consultorio.",
+      "Imported 1 provider and 1 place.",
+      "Se importaron 1 profesional de salud y 1 lugar.",
     ]);
     expect(summary(added("a", "p"), added("b", "q"))).toEqual([
-      "Imported 2 providers and 2 practices.",
-      "Se importaron 2 profesionales de salud y 2 consultorios.",
+      "Imported 2 providers and 2 places.",
+      "Se importaron 2 profesionales de salud y 2 lugares.",
     ]);
   });
 
@@ -183,8 +181,8 @@ describe("importing providers, in English and Spanish", () => {
       "Se importó 1 profesional de salud. 1 ya estaba aquí.",
     ]);
     expect(summary(added("a", "p"), here("b"), here("c"), here("d"))).toEqual([
-      "Imported 1 provider and 1 practice. 3 were already here.",
-      "Se importaron 1 profesional de salud y 1 consultorio. 3 ya estaban aquí.",
+      "Imported 1 provider and 1 place. 3 were already here.",
+      "Se importaron 1 profesional de salud y 1 lugar. 3 ya estaban aquí.",
     ]);
   });
 

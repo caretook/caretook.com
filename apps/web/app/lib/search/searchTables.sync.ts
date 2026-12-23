@@ -28,6 +28,8 @@ const SOURCES = [
   { table: "note_document", id: "ROW.id" },
   { table: "note_update", id: "json_extract(ROW.data, '$.document_id')" },
   { table: "provider", id: "ROW.id" },
+  // A person's places are in their document (by name): a link added or removed re-indexes them.
+  { table: "provider_place", id: "json_extract(ROW.data, '$.provider_id')" },
   { table: "medication", id: "ROW.id" },
   { table: "timeline_entry_provider", id: "json_extract(ROW.data, '$.entry_id')" },
   { table: "user", id: "ROW.id" },

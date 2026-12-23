@@ -4,9 +4,8 @@ import type { ProviderRow } from "~/lib/providers/providers.sync";
 
 import { Trash2 } from "lucide-react";
 import { providerParts, providers as providersText } from "@caretook/data/i18n";
-import { useEffect, useMemo } from "react";
+import { useEffect } from "react";
 import { redirect, useFetcher } from "react-router";
-import { isPracticeType } from "@caretook/data/schema";
 import { formString } from "~/lib/core/form";
 import { getGroup } from "~/lib/app-shell/group";
 import { recordEdit } from "~/lib/app-shell/editUndo";
@@ -24,7 +23,7 @@ import { editProviderGuard } from "../providerSheetGuard";
 
 // Shared by web + native. `providers/:providerId/edit`: the edit sheet, over
 // the directory, with Delete (soft, at once, with the toast's Undo). A
-// practice that providers still name is refused, said in the sheet. A
+// place people are still at is refused, said in the sheet. A
 // viewer, and a provider that's missing, deleted or in another group, land
 // on the list. Its Tags row (`QuickTags`) sits under the form: each tap is its
 // own local write, never part of Save. Delete comes last, under Tags, as on the
@@ -63,12 +62,15 @@ export async function clientAction({
   if (!before) return { ok: true };
   // Undo writes the changed fields back through the same save.
   const [savedRow] = await readRows<ProviderRow>(db, providerQuery(id));
+  const saved = savedRow && toProvider(savedRow);
+  const { newPlaces: _typed, ...fields } = input;
   recordEdit({
     groupId: group.id,
-    name: (savedRow && toProvider(savedRow)?.name) || input.name,
+    name: saved?.name || input.name,
     key: `provider:${id}`,
-    before,
-    after: input,
+    before: { ...before, placeIds: [...before.placeIds].sort() },
+    // The places typed by name have ids by now.
+    after: { ...fields, placeIds: [...(saved?.placeIds ?? input.placeIds)].sort() },
     write: (prior) => updateProvider(db, id, prior),
   });
   return { ok: true };
@@ -83,7 +85,6 @@ export default function EditProviderSheet({ loaderData }: Route.ComponentProps) 
   const { providers } = useProvidersOutlet();
   const close = useCloseProviderSheet();
   const remover = useFetcher<ActionResult>();
-  const practices = useMemo(() => providers.filter((p) => isPracticeType(p.type)), [providers]);
 
   // Deleted: the list no longer has it, so close the sheet.
   useEffect(() => {
@@ -101,7 +102,7 @@ export default function EditProviderSheet({ loaderData }: Route.ComponentProps) 
       <ProviderForm
         key={provider.id}
         provider={provider}
-        practices={practices}
+        providers={providers}
         onDone={close}
         onCancel={close}
       />

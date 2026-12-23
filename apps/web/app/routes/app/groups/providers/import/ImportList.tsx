@@ -24,6 +24,7 @@ import { useWords } from "~/lib/i18n/useWords";
 import { importButtonLabel, importSummary, notesStayIn } from "~/lib/providers/importWording";
 import { directoryList } from "~/lib/providers/providerDirectory";
 import { alreadyHereIds } from "~/lib/providers/providerImport";
+import { placeNameMap, placeNames } from "~/lib/providers/providerPlaces";
 import { providersQuery, toProviders } from "~/lib/providers/providers.sync";
 import { useLiveQuery } from "~/lib/sync";
 
@@ -56,7 +57,7 @@ export function ImportList({
   const query = providersQuery(group.id, { includeDeleted: true });
   const rows = useLiveQuery<ProviderRow>(query.sql, query.params, group.rows);
   const live = useMemo(() => toProviders(rows).filter((p) => !p.deletedAt), [rows]);
-  const practiceNames = useMemo(() => new Map(live.map((p) => [p.id, p.name])), [live]);
+  const names = useMemo(() => placeNameMap(live), [live]);
   const here = useMemo(() => alreadyHereIds(live, target), [live, target]);
 
   const [text, setText] = useState("");
@@ -128,10 +129,11 @@ export function ImportList({
         <List label={t("import.list", { group: group.name })}>
           {shown.map((p) => {
             const isHere = here.has(p.id);
-            const practice = p.practiceId ? practiceNames.get(p.practiceId) : null;
-            const details = [labelWords({ providerType }, p.type, words), p.specialty, practice].filter(
-              Boolean,
-            );
+            const details = [
+              labelWords({ providerType }, p.type, words),
+              p.specialty,
+              placeNames(p, names),
+            ].filter(Boolean);
             return (
               <li key={p.id} data-import-row={p.id}>
                 <CheckField

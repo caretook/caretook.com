@@ -89,7 +89,7 @@ describe("care periods in Spanish", () => {
       type: "practice" as const,
       name: "Mercy",
       specialty: null,
-      practiceId: null,
+      placeIds: [],
       status: "past" as const,
       isPrimary: false,
       deletedAt: null,

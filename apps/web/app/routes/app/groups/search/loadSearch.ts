@@ -21,6 +21,8 @@ import { loadSchedulePasses, toPasses } from "~/lib/medications/medicationPasses
 import { toEntryMedication } from "~/lib/medications/medicationTimeline.sync";
 import { toMedication } from "~/lib/medications/medications.sync";
 import { previewText } from "~/lib/live-notes/notes.sync";
+import { joinPlaceNames } from "~/lib/providers/providerPlaces";
+import { parsePlaceList } from "~/lib/providers/providerPlaces.sync";
 import { toProvider } from "~/lib/providers/providers.sync";
 import { toTodo } from "~/lib/todos/todos.sync";
 import { toConditions } from "~/lib/profiles/conditions.sync";
@@ -52,7 +54,7 @@ import { isEmptySearch, parseSearch } from "@caretook/data/domain";
 
 /** An entry as a result shows it: with its medication and linked providers (its author is named by the members). */
 export type EntryResult = TimelineEntry & WithMedication & { providers: LinkedProviderName[] };
-export type ProviderResult = LocalProvider & { practiceName: string | null };
+export type ProviderResult = LocalProvider & { placeNames: string | null };
 
 export type SearchPageData = SearchPageQuery & {
   /** The index's state when this was read ("preparing": results may be missing). */
@@ -121,7 +123,7 @@ const readEntries = async (db: SyncDb, groupId: string, ids: string) => {
 /** The result for a row, or null when it isn't one (unreadable, or deleted). */
 export const toProviderResult = (row: ProviderResultRow): ProviderResult | null => {
   const provider = row.deleted_at ? null : toProvider(row);
-  return provider && { ...provider, practiceName: row.practice_name };
+  return provider && { ...provider, placeNames: joinPlaceNames(parsePlaceList(row.place_names)) };
 };
 
 const readProviders = async (db: SyncDb, groupId: string, ids: string) => {

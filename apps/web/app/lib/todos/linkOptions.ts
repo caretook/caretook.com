@@ -66,8 +66,8 @@ export type LinkableProvider = {
   name: string;
   specialty: string | null;
   status: ProviderStatus;
-  /** Its practice's name, when it has a live one. */
-  practiceName: string | null;
+  /** Its places' names, joined (`joinPlaceNames`). */
+  placeNames: string | null;
 };
 
 /** A medication as the box shows it. */
@@ -113,7 +113,7 @@ const optionOf = (candidate: LinkCandidate, now: Date, where: Where, words: Word
         label: p.name,
         description: joined([
           p.specialty?.trim() || labelWords({ providerType }, p.type, words),
-          p.practiceName,
+          p.placeNames,
           p.status === "past" && t("link.past"),
         ]),
         providerType: p.type,
@@ -153,7 +153,7 @@ const optionOf = (candidate: LinkCandidate, now: Date, where: Where, words: Word
 /**
  * The box's options for the link search's candidates, in their order, each
  * named and with its second line: an event's when ("Tomorrow 10:30 AM"), a
- * provider's specialty or type, its practice, and "Past"; a medication's
+ * provider's specialty or type, its places, and "Past"; a medication's
  * strength ("Stopped" once stopped); a note's day. The ids in `linked`
  * (what the todo links already) are left out.
  */

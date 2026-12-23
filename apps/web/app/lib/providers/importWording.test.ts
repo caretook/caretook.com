@@ -3,10 +3,14 @@ import type { ImportResult } from "./providerImport";
 import { describe, expect, it } from "vitest";
 import { fromGroupHeading, importButtonLabel, importSummary, notesStayIn } from "./importWording";
 
-const added = (id: string, practice: ImportResult["practice"] = null, practiceId: string | null = null) =>
-  ({ sourceId: `s-${id}`, status: "added", id, practice, practiceId }) as const;
-const here = (id: string) =>
-  ({ sourceId: `s-${id}`, status: "alreadyHere", id, practice: null, practiceId: null }) as const;
+const added = (id: string, ...places: ImportResult["places"]): ImportResult => ({
+  sourceId: `s-${id}`,
+  status: "added",
+  id,
+  places,
+});
+const here = (id: string): ImportResult => ({ ...added(id), status: "alreadyHere" });
+const copied = (id: string) => ({ id, status: "copied" as const });
 
 describe("import wording", () => {
   it("names the group and the count", () => {
@@ -24,11 +28,12 @@ describe("import wording", () => {
     expect(importSummary([])).toBe("Nothing imported.");
   });
 
-  it("counts a practice copied along with its clinicians once, and not when it was chosen too", () => {
-    expect(importSummary([added("a", "copied", "p"), added("b", "copied", "p")])).toBe(
-      "Imported 2 providers and 1 practice.",
+  it("counts the places copied along with their people once each, and not when it was chosen too", () => {
+    expect(importSummary([added("a", copied("p")), added("b", copied("p"))])).toBe(
+      "Imported 2 providers and 1 place.",
     );
-    expect(importSummary([added("a", "copied", "p"), added("p")])).toBe("Imported 2 providers.");
-    expect(importSummary([added("a", "reused", "p")])).toBe("Imported 1 provider.");
+    expect(importSummary([added("a", copied("p"), copied("q"))])).toBe("Imported 1 provider and 2 places.");
+    expect(importSummary([added("a", copied("p")), added("p")])).toBe("Imported 2 providers.");
+    expect(importSummary([added("a", { id: "p", status: "reused" })])).toBe("Imported 1 provider.");
   });
 });

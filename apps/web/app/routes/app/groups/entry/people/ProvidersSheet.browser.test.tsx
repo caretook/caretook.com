@@ -29,7 +29,7 @@ const PHARMACY = fx.provider({ type: "pharmacy", name: "Birchline Pharmacy" });
 
 /** The second group's practice and its clinician. */
 const HARBOR = fx.provider({ groupId: SECOND_GROUP.id, type: "practice", name: "Harbor Clinic" });
-const OKAFOR = fx.provider({ groupId: SECOND_GROUP.id, name: "Dr. Nia Okafor", practiceId: HARBOR.id });
+const OKAFOR = fx.provider({ groupId: SECOND_GROUP.id, name: "Dr. Nia Okafor", placeIds: [HARBOR.id] });
 
 const GONE = fx.provider({ name: "Dr. Omar Finch", deletedAt: at() });
 
@@ -152,14 +152,14 @@ describe("linking", () => {
     expect(OPTION("Dr. Sandra Lee")()).toBeUndefined();
   });
 
-  test("a new one by the typed name is a clinician, queued before its link; another group's match is copied here with its practice and linked", async () => {
+  test("a new one by the typed name is a clinician, queued before its link; another group's match is copied here with its place and linked", async () => {
     const device = await open(secondGroup(), HARBOR, OKAFOR);
     const stored = async (name: string) =>
       (
-        await device.query<{ id: string; practice_id: string | null }>(
-          "SELECT id, practice_id FROM provider WHERE group_id = ? AND name = ?",
-          [TEST_GROUP.id, name],
-        )
+        await device.query<{ id: string }>("SELECT id FROM provider WHERE group_id = ? AND name = ?", [
+          TEST_GROUP.id,
+          name,
+        ])
       )[0];
     const writes = async () =>
       (await device.queued())
@@ -175,7 +175,11 @@ describe("linking", () => {
     await expect.poll(() => linked(device)).toEqual(["clinician:Dr. Ana Wren", "clinician:Dr. Nia Okafor"]);
     const copy = await stored("Dr. Nia Okafor");
     const practice = await stored("Harbor Clinic");
-    expect(copy?.practice_id).toBe(practice?.id);
+    expect(
+      await device.query("SELECT provider_id, place_id FROM provider_place WHERE group_id = ?", [
+        TEST_GROUP.id,
+      ]),
+    ).toEqual([{ provider_id: copy?.id, place_id: practice?.id }]);
     expect([copy?.id, practice?.id]).not.toContain(OKAFOR.id);
     // The practice, the clinician, then the link.
     expect(await writes()).toEqual([

@@ -3,7 +3,6 @@ import type { CreateResult } from "~/lib/core/api";
 import type { ProviderRow } from "~/lib/providers/providers.sync";
 
 import { setup } from "@caretook/data/i18n";
-import { isPracticeType } from "@caretook/data/schema";
 import { useCallback, useId, useMemo, useState } from "react";
 import { ProviderForm, ProviderListItem } from "~/components/providers";
 import { useGroupRecordTags } from "~/components/tags";
@@ -13,6 +12,7 @@ import { sessionContext } from "~/lib/auth/session";
 import { saveHeldTags } from "~/lib/tags/saveHeldTags";
 import { useText } from "~/lib/i18n/useText";
 import { issuesForRows, providerFromForm } from "~/lib/providers/providerFormData";
+import { placeNameMap, placeNames } from "~/lib/providers/providerPlaces";
 import { createProvider, providersQuery, toProviders } from "~/lib/providers/providers.sync";
 import { useLiveQuery } from "~/lib/sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
@@ -47,8 +47,7 @@ export default function SetupProviders({ loaderData }: Route.ComponentProps) {
   const query = providersQuery(groupId);
   const rows = useLiveQuery<ProviderRow>(query.sql, query.params, loaderData.rows);
   const providers = useMemo(() => toProviders(rows), [rows]);
-  const practices = useMemo(() => providers.filter((p) => isPracticeType(p.type)), [providers]);
-  const practiceNames = useMemo(() => new Map(providers.map((p) => [p.id, p.name])), [providers]);
+  const names = useMemo(() => placeNameMap(providers), [providers]);
   const recordTags = useGroupRecordTags(groupId, "provider");
   // Each save starts a new, empty form.
   const [formKey, setFormKey] = useState(0);
@@ -66,7 +65,7 @@ export default function SetupProviders({ loaderData }: Route.ComponentProps) {
               <ProviderListItem
                 key={p.id}
                 provider={p}
-                practiceName={p.practiceId ? (practiceNames.get(p.practiceId) ?? null) : null}
+                places={placeNames(p, names)}
                 tags={recordTags.get(p.id)}
                 condensed
               />
@@ -76,7 +75,7 @@ export default function SetupProviders({ loaderData }: Route.ComponentProps) {
       )}
       <Card title={t("add.provider")}>
         {/* Starts on Practice, so clinicians added next have theirs to pick (B-2630). */}
-        <ProviderForm key={formKey} initialType="practice" practices={practices} onDone={added} />
+        <ProviderForm key={formKey} initialType="practice" providers={providers} onDone={added} />
       </Card>
     </>
   );

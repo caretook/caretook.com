@@ -86,6 +86,13 @@ describe("Undo", () => {
     expect(await state()).toEqual({ gone: false, contact: null, member: null });
   });
 
+  test("keeps a person given a place since", async () => {
+    const { db, dee, state } = await setup();
+    expect((await updateProvider(db, dee.id, { newPlaces: ["Harbor Clinic"] })).ok).toBe(true);
+    await undoTodoPerson(db, TODO, dee);
+    expect(await state()).toEqual({ gone: false, contact: null, member: null });
+  });
+
   test("leaves who the todo was given to since", async () => {
     const { db, dee, state } = await setup();
     await updateTodo(db, TODO, { assigneeId: SAM.id });

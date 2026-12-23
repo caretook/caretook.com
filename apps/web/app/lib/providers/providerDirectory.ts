@@ -3,6 +3,7 @@ import type { ListChoiceSpec } from "../../components/ui/filterModel";
 
 import { PROVIDER_TYPES, TAG_PARAM } from "@caretook/data/schema";
 import { tagIdsOf, tagIdsOn } from "../tags/tagFilter";
+import { placeNameMap, placeNames } from "./providerPlaces";
 
 // The provider directory's list: its filters in the URL (`?q=`, then `?type=`
 // and `?tag=`, each repeated for any of several, where the filter sheet's
@@ -80,7 +81,7 @@ export type ListedProvider = {
   type: ProviderType;
   name: string;
   specialty: string | null;
-  practiceId: string | null;
+  placeIds: readonly string[];
   status: ProviderStatus;
   isPrimary: boolean;
 };
@@ -106,12 +107,12 @@ export const queryTokens = (q: string) => fold(q).split(/\s+/).filter(Boolean);
 
 /**
  * Whether a provider matches every word of the search, each somewhere in its
- * name, specialty (or role) or its practice's name: "cardio" finds the
+ * name, specialty (or role) or its places' names: "cardio" finds the
  * cardiologist, and a clinic's name finds its clinicians. No words match all.
  */
-export const matchesQuery = (provider: ListedProvider, tokens: string[], practiceName?: string | null) => {
+export const matchesQuery = (provider: ListedProvider, tokens: string[], places?: string | null) => {
   if (tokens.length === 0) return true;
-  const haystack = fold([provider.name, provider.specialty ?? "", practiceName ?? ""].join(" "));
+  const haystack = fold([provider.name, provider.specialty ?? "", places ?? ""].join(" "));
   return tokens.every((token) => haystack.includes(token));
 };
 
@@ -143,12 +144,12 @@ export const directoryList = <P extends ListedProvider>(
   filters: DirectoryFilters,
   tags?: TagsByRecord,
 ): DirectoryList<P> => {
-  const names = new Map(providers.map((p) => [p.id, p.name]));
+  const names = placeNameMap(providers);
   const tokens = queryTokens(filters.q);
   const matching = providers
     .filter((p) => filters.types.length === 0 || filters.types.includes(p.type))
     .filter((p) => hasAnyTag(tags, p.id, filters.tags))
-    .filter((p) => matchesQuery(p, tokens, p.practiceId ? names.get(p.practiceId) : null))
+    .filter((p) => matchesQuery(p, tokens, placeNames(p, names)))
     .sort(compareProviders);
   return {
     current: matching.filter((p) => p.status !== "past"),

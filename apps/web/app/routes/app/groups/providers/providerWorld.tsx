@@ -50,7 +50,7 @@ export const WESTSIDE = fx.provider({
 export const ALVAREZ = fx.provider({
   name: "Dr. Elena Alvarez",
   specialty: "Internal medicine",
-  practiceId: WESTSIDE.id,
+  placeIds: [WESTSIDE.id],
   phones: [
     { label: "Office", number: "(555) 010-2200 x214" },
     { label: "After hours", number: "(555) 010-2299" },
@@ -275,7 +275,9 @@ export const pageHeader = () => ({
     b.textContent.trim(),
   ),
   details: headerDetails(),
-  practice: document.querySelector<HTMLElement>("main header [data-practice]")?.getAttribute("href") ?? null,
+  places: [...document.querySelectorAll<HTMLElement>("main header [data-place-link]")].map((a) =>
+    a.getAttribute("href"),
+  ),
 });
 export const contactLinks = () =>
   [...document.querySelectorAll<HTMLAnchorElement>("main [data-contact-list] a")].map((a) => [

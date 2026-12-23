@@ -94,6 +94,7 @@ const device = () => {
     drizzleSchema.careRecipientHomes,
     drizzleSchema.timelineEntries,
     drizzleSchema.providers,
+    drizzleSchema.providerPlaces,
     drizzleSchema.timelineEntryProviders,
   ]) {
     const { name, columns } = getTableConfig(table);

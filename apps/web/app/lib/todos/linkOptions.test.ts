@@ -19,13 +19,13 @@ const lark: LinkCandidate = {
     name: "Dr. Mira Lark",
     specialty: "Cardiology",
     status: "current",
-    practiceName: "Westside Family Medicine",
+    placeNames: "Westside Family Medicine",
   },
 };
 const pharmacy: LinkCandidate = {
   type: "provider",
   id: "p2",
-  provider: { type: "pharmacy", name: "Elm Pharmacy", specialty: null, status: "past", practiceName: null },
+  provider: { type: "pharmacy", name: "Elm Pharmacy", specialty: null, status: "past", placeNames: null },
 };
 const metformin: LinkCandidate = {
   type: "medication",

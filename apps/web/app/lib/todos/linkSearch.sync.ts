@@ -3,8 +3,9 @@ import type { TimelineEntry } from "~/lib/core/rpc";
 import type { RankedHit } from "~/lib/search/searchResults";
 import type { SyncDb } from "~/lib/sync";
 import type { NoteDocRow } from "~/lib/live-notes/notes.sync";
+import type { ProviderRow } from "~/lib/providers/providerPlaces.sync";
 import type { MedicationRow } from "~/lib/medications/medications.sync";
-import type { DeviceRow, providers, timelineEntries } from "~/lib/sync/schema";
+import type { DeviceRow, timelineEntries } from "~/lib/sync/schema";
 import type { TagRow } from "~/lib/tags/tags.sync";
 import type { EntryRow } from "~/lib/timeline/timeline.sync";
 import type { LinkCandidate, LinkPick, LinkType } from "./linkOptions";
@@ -12,6 +13,8 @@ import type { LinkCandidate, LinkPick, LinkType } from "./linkOptions";
 import { isUpcoming, upcomingItems } from "~/lib/appointments/upcoming";
 import { previewText } from "~/lib/live-notes/notes.sync";
 import { toMedication } from "~/lib/medications/medications.sync";
+import { joinPlaceNames } from "~/lib/providers/providerPlaces";
+import { parsePlaceList, placeNamesColumn, providerColumns } from "~/lib/providers/providerPlaces.sync";
 import { toProvider } from "~/lib/providers/providers.sync";
 import { matchingTagIds, searchGroup } from "~/lib/search/search.sync";
 import { compareHits } from "~/lib/search/searchResults";
@@ -33,12 +36,11 @@ const inIds = (column: string) => `${column} IN (SELECT value FROM json_each(?))
 
 const idsOf = (hits: readonly RankedHit[]) => JSON.stringify(hits.map((h) => h.id));
 
-type ProviderLinkRow = DeviceRow<typeof providers> & { practice_name: string | null };
+type ProviderLinkRow = ProviderRow & { place_names: string };
 
 const readProviders = async (db: SyncDb, groupId: string, ids: string) => {
   const rows = await db.powersync.getAll<ProviderLinkRow>(
-    `SELECT p.*, pr.name AS practice_name FROM provider p
-     LEFT JOIN provider pr ON pr.id = p.practice_id AND pr.group_id = p.group_id AND pr.deleted_at IS NULL
+    `SELECT ${providerColumns("p")}, ${placeNamesColumn("p")} FROM provider p
      WHERE p.group_id = ? AND p.deleted_at IS NULL AND ${inIds("p.id")}`,
     [groupId, ids],
   );
@@ -52,7 +54,7 @@ const readProviders = async (db: SyncDb, groupId: string, ids: string) => {
               {
                 type: "provider",
                 id: p.id,
-                provider: { ...p, practiceName: row.practice_name },
+                provider: { ...p, placeNames: joinPlaceNames(parsePlaceList(row.place_names)) },
               },
             ],
           ]

@@ -2,11 +2,11 @@ import type { NewProviderDraft, ProviderType } from "@caretook/data/schema";
 import type { ActionResult, CreateResult, FieldIssue } from "~/lib/core/api";
 import type { LocalProvider } from "~/lib/providers/providers.sync";
 
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useFetcher } from "react-router";
 import { common, labelWords, providerParts, providerShell } from "@caretook/data/i18n";
 import { providerType } from "@caretook/data/labels/providers";
-import { PROVIDER_LIMITS } from "@caretook/data/schema";
+import { canBeAt, canHavePlaces, PROVIDER_LIMITS } from "@caretook/data/schema";
 import { PhoneFields } from "~/components/contact";
 import { HeldTags } from "~/components/tags";
 import { CheckField, ChoiceGroup, Field, FormFooter, Message, revealField } from "~/components/ui";
@@ -14,7 +14,8 @@ import { useSaveOnce } from "~/lib/core/useSaveOnce";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { specialtySuggestions } from "~/lib/providers/specialties";
-import { FIELD, hasPractice, PROVIDER_TYPE_CHOICES } from "~/lib/providers/providerFormData";
+import { FIELD, PROVIDER_TYPE_CHOICES } from "~/lib/providers/providerFormData";
+import { ProvidersPickerField } from "./ProvidersPickerField";
 import { ProviderTypeIcon } from "./ProviderTypeIcon";
 
 const issueFor = (issues: FieldIssue[], path: string) => issues.find((i) => i.path === path)?.message;
@@ -22,13 +23,13 @@ const issueFor = (issues: FieldIssue[], path: string) => issues.find((i) => i.pa
 /**
  * Add or edit a provider. Posts to the clientAction of the route it's on
  * (a provider sheet's, the setup page's), which writes on the device; the shared Zod schema's messages show on the
- * fields. `practices` are the group's practices and pharmacies a clinician
- * (or another contact) can work at.
+ * fields. `providers` are the group's, whose places a person or a lab can work
+ * at; a place typed by name is saved with it.
  */
 export function ProviderForm({
   provider,
   initialType = "clinician",
-  practices,
+  providers,
   draft,
   onDone,
   onCancel,
@@ -38,7 +39,7 @@ export function ProviderForm({
   /** Adding: what the fields start with (quick entry's "add provider Dr Kim cardiology 555-0100"). */
   draft?: Pick<NewProviderDraft, "name" | "specialty" | "practiceId" | "phone" | "address"> | null;
   initialType?: ProviderType;
-  practices: LocalProvider[];
+  providers: readonly LocalProvider[];
   /** After a save; adding one passes the new provider's id. The form itself never navigates. */
   onDone: (id?: string) => void;
   /** Omit for no Cancel (the setup page's form stays on its page). */
@@ -70,10 +71,8 @@ export function ProviderForm({
     else revealField(formRef.current);
   }, [fetcher.state, fetcher.data, onDone]);
 
-  const choices = practices.filter((p) => p.id !== provider?.id);
-  // A practice that's gone (deleted since) still shows, so saving doesn't drop it unasked.
-  const currentPractice = provider?.practiceId ?? draft?.practiceId ?? "";
-  const missingPractice = !!currentPractice && !choices.some((p) => p.id === currentPractice);
+  const fitsPlace = useCallback((placeType: string) => canBeAt(type, placeType), [type]);
+  const draftPlace = draft?.practiceId;
   const general = result && !result.ok && issues.length === 0 ? result.error : undefined;
 
   return (
@@ -135,20 +134,22 @@ export function ProviderForm({
         ))}
       </datalist>
 
-      {hasPractice(type) && (
-        <Field label={t("form.practice")} kind="select" error={issueFor(issues, "practiceId")}>
-          {(control) => (
-            <select {...control} name={FIELD.practiceId} defaultValue={currentPractice}>
-              <option value="">{t("form.practiceNone")}</option>
-              {choices.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.type === "pharmacy" ? t("form.practicePharmacy", { name: p.name }) : p.name}
-                </option>
-              ))}
-              {missingPractice && <option value={currentPractice}>{t("form.practiceRemoved")}</option>}
-            </select>
-          )}
-        </Field>
+      {canHavePlaces(type) && (
+        <ProvidersPickerField
+          pickerId="places"
+          name={FIELD.placeIds}
+          newName={FIELD.newPlace}
+          legend={t("form.worksAt")}
+          chipsLabel={t("form.placesChips")}
+          comboLabel={t("form.addPlace")}
+          noun="place"
+          placeholder={t("picker.place.find")}
+          emptyText={t("form.noOtherPlaces")}
+          fits={fitsPlace}
+          providers={providers}
+          initialIds={provider?.placeIds ?? (draftPlace ? [draftPlace] : [])}
+          error={issueFor(issues, "placeIds")}
+        />
       )}
 
       <PhoneFields

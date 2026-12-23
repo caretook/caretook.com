@@ -39,7 +39,7 @@ function Fact({ label, line, children }: { label: string; line: string; children
 function ProviderFacts({ provider }: { provider: ProviderResult }) {
   const t = useText(search);
   const words = useWords();
-  const role = [labelWords({ providerType }, provider.type, words), provider.specialty, provider.practiceName]
+  const role = [labelWords({ providerType }, provider.type, words), provider.specialty, provider.placeNames]
     .filter(Boolean)
     .join(" · ");
   const details = contactDetails(provider, words);

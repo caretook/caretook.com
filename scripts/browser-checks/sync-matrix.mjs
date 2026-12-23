@@ -35,6 +35,11 @@ export const ENTRY_PROVIDER_NAMESPACE = "7c0e4f2a-9a51-4d5e-8b3f-2f6d1c9e4a10";
 export const entryProviderId = (entryId, providerId) =>
   uuidV5(`${entryId.toLowerCase()}:${providerId.toLowerCase()}`, ENTRY_PROVIDER_NAMESPACE);
 
+/** packages/data's PROVIDER_PLACE_NAMESPACE: a link's id comes from its provider and place, in that order. */
+export const PROVIDER_PLACE_NAMESPACE = "5b0c7f52-6e0b-4f0e-9d43-0b8a6f6f2c1d";
+export const providerPlaceId = (providerId, placeId) =>
+  uuidV5(`${providerId.toLowerCase()}:${placeId.toLowerCase()}`, PROVIDER_PLACE_NAMESPACE);
+
 /** packages/data's MEDICATION_CONDITION_NAMESPACE: a link's id comes from its medication and condition. */
 export const MEDICATION_CONDITION_NAMESPACE = "3d6b8f1e-2c47-4a9d-b5e0-8f7a1c2d9e43";
 export const medicationConditionId = (medicationId, conditionId) =>
@@ -112,6 +117,7 @@ const EMPTY_YJS_UPDATE = "AAA=";
 export const matrixContext = ({ tag, groupId, recipientId, userId }) => {
   const entry = randomUUID();
   const provider = randomUUID();
+  const place = randomUUID();
   const medication = randomUUID();
   const condition = randomUUID();
   const todo = randomUUID();
@@ -127,6 +133,8 @@ export const matrixContext = ({ tag, groupId, recipientId, userId }) => {
       entry,
       provider,
       link: entryProviderId(entry, provider),
+      place,
+      providerPlace: providerPlaceId(provider, place),
       medication,
       pass: randomUUID(),
       allergy: randomUUID(),
@@ -207,6 +215,19 @@ export const SYNC_MATRIX = [
         status: "current",
         is_primary: 0,
         deleted_at: null,
+        ...audit(ctx),
+      }),
+  ),
+  // The provider works at the matrix place (its writer makes the place with the link).
+  device(
+    "provider_place",
+    (ctx) => ctx.ids.providerPlace,
+    (ctx) =>
+      insert("provider_place", {
+        id: ctx.ids.providerPlace,
+        group_id: ctx.groupId,
+        provider_id: ctx.ids.provider,
+        place_id: ctx.ids.place,
         ...audit(ctx),
       }),
   ),
@@ -590,6 +611,8 @@ export const RECIPIENT_PATCH = {
 export const cleanupSql = (ctx, recordedAt) =>
   [
     `DELETE FROM timeline_entry_provider WHERE id = '${ctx.ids.link}'`,
+    `DELETE FROM provider_place WHERE id = '${ctx.ids.providerPlace}'`,
+    `UPDATE provider SET deleted_at = now() WHERE deleted_at IS NULL AND group_id = '${ctx.groupId}' AND name = '${ctx.tag} matrix place'`,
     `DELETE FROM timeline_entry_todo WHERE id = '${ctx.ids.entryTodo}'`,
     `DELETE FROM timeline_entry_event WHERE id = '${ctx.ids.entryEvent}'`,
     `DELETE FROM record_tag WHERE id = '${ctx.ids.recordTag}'`,

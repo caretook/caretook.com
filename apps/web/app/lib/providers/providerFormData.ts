@@ -1,5 +1,6 @@
 import type { ProviderContentInput, ProviderType } from "@caretook/data/schema";
-import { isPracticeType, PROVIDER_TYPES } from "@caretook/data/schema";
+import type { PlacesInput } from "./providerPlaces";
+import { canHavePlaces, PROVIDER_TYPES } from "@caretook/data/schema";
 import { PHONE_FIELD, phonesFromForm } from "../core/contactForm";
 import { formString } from "../core/form";
 
@@ -14,7 +15,8 @@ export const FIELD = {
   type: "type",
   name: "name",
   specialty: "specialty",
-  practiceId: "practiceId",
+  placeIds: "placeIds",
+  newPlace: "newPlace",
   phoneLabel: PHONE_FIELD.label,
   phoneNumber: PHONE_FIELD.number,
   email: "email",
@@ -45,31 +47,29 @@ export const PROVIDER_TYPE_CHOICES = [
 const isProviderType = (value: string): value is ProviderType =>
   (PROVIDER_TYPES as readonly string[]).includes(value);
 
-/** Whether a type can say which practice it works at (practices and pharmacies can't). */
-export const hasPractice = (type: ProviderType) => !isPracticeType(type);
-
 export type ProviderFormData = {
-  input: ProviderContentInput;
+  input: ProviderContentInput & Required<PlacesInput>;
   /** For each phone sent, its row in the form (blank rows are left out). */
   phoneRows: number[];
 };
 
 /**
  * The provider in a submitted form. Blank phone rows (no label, no number)
- * are dropped; a practice is only read for types that have one. Validation
+ * are dropped; places are only read for types that can be at one. Validation
  * is the write's (the shared Zod schema), so this never refuses anything.
  */
 export const providerFromForm = (form: FormData): ProviderFormData => {
   const rawType = formString(form, FIELD.type);
   const type: ProviderType = isProviderType(rawType) ? rawType : "clinician";
   const { phones, phoneRows } = phonesFromForm(form);
-  const practiceId = hasPractice(type) ? formString(form, FIELD.practiceId) : "";
+  const texts = (name: string) => (canHavePlaces(type) ? form.getAll(name).map(String) : []);
   return {
     input: {
       type,
       name: formString(form, FIELD.name),
       specialty: formString(form, FIELD.specialty),
-      practiceId: practiceId || null,
+      placeIds: texts(FIELD.placeIds),
+      newPlaces: texts(FIELD.newPlace),
       phones,
       email: formString(form, FIELD.email),
       address: formString(form, FIELD.address),

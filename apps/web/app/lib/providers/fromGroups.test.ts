@@ -9,7 +9,7 @@ import { FROM_GROUP_LIMIT, fromGroupOption, fromGroupSections, providerDescripti
 const src = (overrides: Partial<ImportSource> & Pick<ImportSource, "id" | "name">): ImportSource => ({
   type: "clinician",
   specialty: null,
-  practiceId: null,
+  placeIds: [],
   phones: [],
   email: null,
   address: null,
@@ -21,7 +21,7 @@ const src = (overrides: Partial<ImportSource> & Pick<ImportSource, "id" | "name"
 });
 
 const harbor = src({ id: "h", type: "practice", name: "Harbor Clinic" });
-const okafor = src({ id: "o", name: "Dr. Nia Okafor", specialty: "Geriatrics", practiceId: "h" });
+const okafor = src({ id: "o", name: "Dr. Nia Okafor", specialty: "Geriatrics", placeIds: ["h"] });
 const quinn = src({ id: "q", name: "Dr. Ada Quinn", specialty: "Neurology", status: "past" });
 const lindqvist = src({ id: "l", name: "Dr. Grace Lindqvist", specialty: "Audiology", isPrimary: true });
 const gone = src({ id: "g", name: "Dr. Nia Gone", deletedAt: "2026-11-01T00:00:00.000Z" });

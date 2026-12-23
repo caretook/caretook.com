@@ -17,5 +17,7 @@ packages/data/src/db/schema/providers/   roundtrip
 # (packages/api/src/syncRegistry.ts): roundtrip's sync matrix (6b) uploads each.
 packages/data/src/services/providerService.ts roundtrip
 packages/data/src/services/entryProviderService.ts roundtrip
+packages/data/src/services/providerPlaceService.ts roundtrip
 packages/data/src/models/provider/       roundtrip
+packages/data/src/models/providerPlace/  roundtrip
 packages/data/src/models/timelineEntryProvider/ roundtrip

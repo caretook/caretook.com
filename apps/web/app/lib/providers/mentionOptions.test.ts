@@ -16,7 +16,7 @@ const p = (id: string, name: string, extra: Partial<MentionProvider> = {}): Ment
   type: "clinician",
   name,
   specialty: null,
-  practiceId: null,
+  placeIds: [],
   status: "current",
   isPrimary: false,
   deletedAt: null,
@@ -24,7 +24,7 @@ const p = (id: string, name: string, extra: Partial<MentionProvider> = {}): Ment
 });
 
 const clinic = p("c", "Westside Family Medicine", { type: "practice" });
-const alvarez = p("a", "Dr. Elena Alvarez", { specialty: "Primary care", practiceId: "c", isPrimary: true });
+const alvarez = p("a", "Dr. Elena Alvarez", { specialty: "Primary care", placeIds: ["c"], isPrimary: true });
 const patel = p("b", "Dr. Samuel Patel", { specialty: "Cardiology" });
 const pharmacy = p("d", "Cornerstone Pharmacy", { type: "pharmacy" });
 const past = p("e", "Dr. Old Doc", { status: "past" });

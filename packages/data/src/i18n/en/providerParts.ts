@@ -26,6 +26,13 @@ export const providerParts = defineNamespace("providerParts", {
       chosen: "Chosen pharmacy",
       remove: "Remove pharmacy",
     },
+    place: {
+      find: "Find a place",
+      clear: "Clear the place",
+      add: 'Add "{{name}}" as a new place',
+      chosen: "Chosen place",
+      remove: "Remove place",
+    },
     removeNamed: "Remove {{name}}",
     // A provider added by name, before the form is saved.
     unsaved: "{{name}} (new)",
@@ -51,10 +58,10 @@ export const providerParts = defineNamespace("providerParts", {
     // A person saved by name alone, whose kind nobody has said.
     typeNotSet: "Not set",
     name: "Name",
-    practice: "Practice",
-    practiceNone: "None",
-    practicePharmacy: "{{name}} (pharmacy)",
-    practiceRemoved: "(removed practice)",
+    worksAt: "Works at",
+    placesChips: "Places they work at",
+    addPlace: "Add a place they work at",
+    noOtherPlaces: "No other places",
     email: "Email",
     address: "Address",
     website: "Website",

@@ -21,7 +21,7 @@ const PRACTICE = fx.provider({ name: "Elm Practice", type: "practice", address: 
 const DOCTOR = fx.provider({
   name: "Dr. Alvarez",
   type: "clinician",
-  practiceId: PRACTICE.row.id,
+  placeIds: [PRACTICE.row.id],
   address: "9 Oak Ave",
 });
 const DRUGSTORE = fx.provider({ name: "Corner Pharmacy", type: "pharmacy", address: "5 Main St" });

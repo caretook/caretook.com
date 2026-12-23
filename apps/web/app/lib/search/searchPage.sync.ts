@@ -3,18 +3,19 @@ import type {
   DeviceRow,
   medications,
   noteDocuments,
-  providers,
   recipientConditions,
   recordTags,
   timelineEntries,
   todos,
 } from "../sync/schema";
 import type { EntryProviderLinkRow } from "../providers/entryProviders";
+import type { ProviderRow } from "../providers/providerPlaces.sync";
 import type { LocalQuery } from "../timeline/timeline.sync";
 import type { TodoRow } from "../todos/todos.sync";
 
 import { MAX_TODO_DEPTH } from "@caretook/data/domain";
 import { TAG_TARGET_COLUMNS, TAG_TARGETS } from "@caretook/data/schema";
+import { placeNamesColumn, providerColumns } from "../providers/providerPlaces.sync";
 import { windowLinksQuery } from "../providers/providers.sync";
 import { readRows } from "../timeline/timeline.sync";
 import { todoRowSql } from "../todos/todoRow.sync";
@@ -26,13 +27,12 @@ import { todoRowSql } from "../todos/todoRow.sync";
 
 const inIds = (column: string) => `${column} IN (SELECT value FROM json_each(?))`;
 
-/** A provider row with its practice's name, as `providerResultsSql` reads it. */
-export type ProviderResultRow = DeviceRow<typeof providers> & { practice_name: string | null };
+/** A provider row with its places' names, as `providerResultsSql` reads it. */
+export type ProviderResultRow = ProviderRow & { place_names: string };
 
-/** Providers in a group (`p`, the first parameter) with their practice's name, by `where` on `p`. */
+/** Providers in a group (`p`, the first parameter) with their places' names, by `where` on `p`. */
 const providerResultsSql = (where: string) =>
-  `SELECT p.*, pr.name AS practice_name FROM provider p
-   LEFT JOIN provider pr ON pr.id = p.practice_id AND pr.group_id = p.group_id AND pr.deleted_at IS NULL
+  `SELECT ${providerColumns("p")}, ${placeNamesColumn("p")} FROM provider p
    WHERE p.group_id = ? AND ${where}`;
 
 /** A document's text as a result's snippet reads it: its snapshot, text and pending updates (`previewText`). */

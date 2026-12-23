@@ -14,12 +14,13 @@ import { ProviderRowContact } from "./ProviderRowContact";
  */
 export function ProviderListItem({
   provider,
-  practiceName,
+  places,
   tags,
   condensed = false,
 }: {
   provider: LocalProvider;
-  practiceName: string | null;
+  /** Its places' names, joined (`placeNames`). */
+  places: string | null;
   tags?: readonly { id: string; name: string }[];
   condensed?: boolean;
 }) {
@@ -28,7 +29,7 @@ export function ProviderListItem({
     <ProviderCard
       provider={provider}
       look="full"
-      practiceName={practiceName}
+      places={places}
       tags={tags}
       contact={<ProviderRowContact provider={provider} past={provider.status === "past"} />}
     />

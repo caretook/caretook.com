@@ -441,8 +441,8 @@ describe("importing from another group (B-48)", () => {
     name: "Harbor Clinic",
     specialty: "Geriatrics",
   });
-  const OKAFOR = fx.provider({ groupId: SECOND, name: "Dr. Nia Okafor", practiceId: HARBOR.id });
-  const RIVERA = fx.provider({ groupId: SECOND, name: "Dr. Ana Rivera", practiceId: THEIR_WESTSIDE.id });
+  const OKAFOR = fx.provider({ groupId: SECOND, name: "Dr. Nia Okafor", placeIds: [HARBOR.id] });
+  const RIVERA = fx.provider({ groupId: SECOND, name: "Dr. Ana Rivera", placeIds: [THEIR_WESTSIDE.id] });
   const LINDQVIST_NOTES = fx.document({
     ownerId: LINDQVIST.id,
     groupId: SECOND,
@@ -559,9 +559,13 @@ describe("importing from another group (B-48)", () => {
     await tick("Dr. Ana Rivera");
     await expect.poll(() => SUBMIT()?.textContent).toBe(importButtonLabel(3));
     await userEvent.click(await found(SUBMIT));
-    // Three added: one with no practice, one with its practice copied along, one reusing this group's.
-    const added = (id: string, practice: "copied" | "reused" | null) =>
-      ({ sourceId: id, status: "added", id, practice, practiceId: practice && `${id}-practice` }) as const;
+    // Three added: one with no place, one with its place copied along, one reusing this group's.
+    const added = (id: string, status: "copied" | "reused" | null) => ({
+      sourceId: id,
+      status: "added" as const,
+      id,
+      places: status ? [{ id: `${id}-place`, status }] : [],
+    });
     await expect
       .poll(STATUS)
       .toBe(importSummary([added("a", null), added("b", "copied"), added("c", "reused")]));
@@ -591,19 +595,25 @@ describe("importing from another group (B-48)", () => {
     type Copy = {
       id: string;
       name: string;
-      practice_id: string | null;
       is_primary: number;
       specialty: string;
     };
     const copies = await device.query<Copy>(
-      `SELECT id, name, practice_id, is_primary, specialty FROM provider
+      `SELECT id, name, is_primary, specialty FROM provider
        WHERE group_id = ? AND name IN ('Dr. Grace Lindqvist', 'Dr. Nia Okafor', 'Dr. Ana Rivera', 'Harbor Clinic')`,
       [GROUP],
     );
     const byName = Object.fromEntries(copies.map((c) => [c.name, c]));
     expect(copies).toHaveLength(4);
-    expect(byName["Dr. Ana Rivera"]?.practice_id).toBe(WESTSIDE.id);
-    expect(byName["Dr. Nia Okafor"]?.practice_id).toBe(byName["Harbor Clinic"]?.id);
+    const placesOf = async (name: string) =>
+      (
+        await device.query<{ place_id: string }>(
+          "SELECT place_id FROM provider_place WHERE provider_id = ?",
+          [byName[name]?.id],
+        )
+      ).map((l) => l.place_id);
+    expect(await placesOf("Dr. Ana Rivera")).toEqual([WESTSIDE.id]);
+    expect(await placesOf("Dr. Nia Okafor")).toEqual([byName["Harbor Clinic"]?.id]);
     expect(byName["Harbor Clinic"]?.specialty).toBe("Geriatrics");
     expect(byName["Dr. Grace Lindqvist"]).toMatchObject({ is_primary: 0, specialty: "Audiology" });
     expect(byName["Dr. Grace Lindqvist"]?.id).not.toBe(LINDQVIST.id);
