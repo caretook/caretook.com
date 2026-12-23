@@ -76,6 +76,19 @@ export default {
       added_many: "{{count}} medicamentos agregados",
       added_other: "{{count}} medicamentos agregados",
     },
+    contact: {
+      button: "Escanear",
+      title: "Escanear una página de contactos",
+      how: "Toma una foto de la página del equipo de atención, de una lista del personal, de una hoja de alta o de una tarjeta, o usa una que ya tengas.",
+      nothing: "Nada aquí parece un contacto. Prueba con una foto más nítida.",
+    },
+    contacts: {
+      title: "Contactos encontrados",
+      at: "en {{place}}",
+      added_one: "{{count}} contacto agregado",
+      added_many: "{{count}} contactos agregados",
+      added_other: "{{count}} contactos agregados",
+    },
     label: {
       nameRead: "Se leyó “{{text}}”. ¿Es uno de estos?",
       nameReadOnly: "Se leyó “{{text}}”. Escribe el nombre si no es correcto.",

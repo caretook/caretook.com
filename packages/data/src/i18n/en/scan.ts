@@ -71,6 +71,19 @@ export const scan = defineNamespace("scan", {
     added_one: "{{count}} medication added",
     added_other: "{{count}} medications added",
   },
+  // A page of contacts, from Add contact.
+  contact: {
+    button: "Scan",
+    title: "Scan a page of contacts",
+    how: "Take a photo of a care team page, a staff list, a discharge sheet or a card, or use one you have.",
+    nothing: "Nothing here looks like a contact. Try a sharper photo.",
+  },
+  contacts: {
+    title: "Contacts found",
+    at: "at {{place}}",
+    added_one: "{{count}} contact added",
+    added_other: "{{count}} contacts added",
+  },
   label: {
     nameRead: "Read as “{{text}}”. Is it one of these?",
     nameReadOnly: "Read as “{{text}}”. Type the name if that's not right.",

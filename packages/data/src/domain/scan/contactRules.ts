@@ -268,6 +268,9 @@ function placeOf(text: string): Place | null {
   return { name: plain, kind };
 }
 
+/** What kind of place a name says it is; a place of no set kind when its words don't say. */
+export const placeKindOf = (name: string): Place["kind"] => placeOf(name)?.kind ?? "place";
+
 const TITLE = /^(?:dr|dra|doctor|doctora)\b\.?\s*/i;
 /** The letters after a clinician's name, without their dots, hyphens and slashes. */
 const CREDENTIAL = set(
@@ -362,6 +365,20 @@ function personOf(text: string): Person | null {
     .filter(Boolean);
   return { name, proven: titled || credentialed, rest };
 }
+
+/** A person's name without its title and the letters after it, folded: "Dr. Mira Lark, MD" is "mira lark". */
+export const bareContactName = (name: string) => {
+  const person = personOf(name);
+  const plain = (person?.name ?? name).replace(TITLE, "");
+  const kept = plain
+    .split(new RegExp(PARTS, "u"))
+    .flatMap((part) => part.split(/\s+/))
+    .filter((word) => word && !isCredential(word));
+  return fold(kept.join(" "))
+    .replace(/[^\p{L}\p{N} ]/gu, "")
+    .replace(/\s+/g, " ")
+    .trim();
+};
 
 /** Capital words and nothing else: maybe a name the rules here can't prove. */
 const maybeName = (text: string) => {

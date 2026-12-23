@@ -13,12 +13,15 @@ import { ScanDialog } from "./ScanDialog";
 /** One of a row's fields, as the review shows it to fix. */
 export type ReviewField<Key extends string> = {
   key: Key;
-  label: string;
+  /** What the field is called; by the row's values, where a kind of row calls it something else. */
+  label: string | ((values: Partial<Record<Key, string>>) => string);
   /** A choice among these, in place of typed words. */
   options?: readonly { value: string; label: string }[];
   /** Room for a sentence. */
   long?: boolean;
   maxLength?: number;
+  /** Whether a row with these values has this field at all. */
+  shows?: (values: Partial<Record<Key, string>>) => boolean;
 };
 
 /** The words a kind of row gives the review. */
@@ -232,68 +235,73 @@ function ReviewItem<Key extends string>({
       </p>
       {open && (
         <div className="space-y-3 ps-9" data-scan-row-fields="">
-          {fields.map((field) => (
-            <div key={field.key} className="space-y-2">
-              <Field label={field.label} kind={field.options ? "select" : field.long ? "textarea" : "input"}>
-                {(control) =>
-                  field.options ? (
-                    <select
-                      {...control}
-                      value={row.values[field.key] ?? ""}
-                      onChange={(e) => onEdit(field.key, e.target.value)}
-                    >
-                      <option value="" />
-                      {field.options.map(({ value, label }) => (
-                        <option key={value} value={value}>
-                          {label}
-                        </option>
-                      ))}
-                    </select>
-                  ) : field.long ? (
-                    <textarea
-                      {...control}
-                      // A new value from outside (a picked name) starts the box afresh; typing commits on leaving it.
-                      key={row.values[field.key] ?? ""}
-                      rows={2}
-                      maxLength={field.maxLength}
-                      defaultValue={row.values[field.key] ?? ""}
-                      onBlur={(e) =>
-                        e.target.value.trim() !== (row.values[field.key] ?? "") &&
-                        onEdit(field.key, e.target.value)
-                      }
-                    />
-                  ) : (
-                    <input
-                      {...control}
-                      key={row.values[field.key] ?? ""}
-                      maxLength={field.maxLength}
-                      defaultValue={row.values[field.key] ?? ""}
-                      onBlur={(e) =>
-                        e.target.value.trim() !== (row.values[field.key] ?? "") &&
-                        onEdit(field.key, e.target.value)
-                      }
-                    />
-                  )
-                }
-              </Field>
-              {field.key === rules.name && picks && (
-                <div className="space-y-2" data-name-read="">
-                  <p className="text-sm">{picks.said}</p>
-                  {picks.names.length > 0 && (
-                    <ul aria-label={picks.label} className="flex flex-wrap gap-2">
-                      {picks.names.map((near) => (
-                        <li key={near}>
-                          <Button size="sm" onClick={() => onEdit(field.key, near)}>
-                            {near}
-                          </Button>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              )}
-            </div>
-          ))}
+          {fields
+            .filter((field) => field.shows?.(row.values) ?? true)
+            .map((field) => (
+              <div key={field.key} className="space-y-2">
+                <Field
+                  label={typeof field.label === "string" ? field.label : field.label(row.values)}
+                  kind={field.options ? "select" : field.long ? "textarea" : "input"}
+                >
+                  {(control) =>
+                    field.options ? (
+                      <select
+                        {...control}
+                        value={row.values[field.key] ?? ""}
+                        onChange={(e) => onEdit(field.key, e.target.value)}
+                      >
+                        <option value="" />
+                        {field.options.map(({ value, label }) => (
+                          <option key={value} value={value}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+                    ) : field.long ? (
+                      <textarea
+                        {...control}
+                        // A new value from outside (a picked name) starts the box afresh; typing commits on leaving it.
+                        key={row.values[field.key] ?? ""}
+                        rows={2}
+                        maxLength={field.maxLength}
+                        defaultValue={row.values[field.key] ?? ""}
+                        onBlur={(e) =>
+                          e.target.value.trim() !== (row.values[field.key] ?? "") &&
+                          onEdit(field.key, e.target.value)
+                        }
+                      />
+                    ) : (
+                      <input
+                        {...control}
+                        key={row.values[field.key] ?? ""}
+                        maxLength={field.maxLength}
+                        defaultValue={row.values[field.key] ?? ""}
+                        onBlur={(e) =>
+                          e.target.value.trim() !== (row.values[field.key] ?? "") &&
+                          onEdit(field.key, e.target.value)
+                        }
+                      />
+                    )
+                  }
+                </Field>
+                {field.key === rules.name && picks && (
+                  <div className="space-y-2" data-name-read="">
+                    <p className="text-sm">{picks.said}</p>
+                    {picks.names.length > 0 && (
+                      <ul aria-label={picks.label} className="flex flex-wrap gap-2">
+                        {picks.names.map((near) => (
+                          <li key={near}>
+                            <Button size="sm" onClick={() => onEdit(field.key, near)}>
+                              {near}
+                            </Button>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
+              </div>
+            ))}
         </div>
       )}
       <Message tone="error" className="ps-9">
