@@ -134,7 +134,7 @@ export const asStrength = (value: string) => {
 
 type Found = { text: string; at: number; end: number };
 /** The strength a line prints, or `open` when it holds one that isn't whole. */
-const strengthIn = (line: string): Found | "open" | null => {
+export const strengthIn = (line: string): Found | "open" | null => {
   for (const match of line.matchAll(STRENGTH)) {
     if (!HAS_UNIT.test(match[0])) continue;
     const end = match.index + match[0].length;
@@ -165,7 +165,7 @@ const SPANISH_FORMS: Record<string, MedicationForm> = {
 };
 
 /** The form a printed word says ("TAB" is tablet). */
-const formOf = (word: string): MedicationForm | undefined => {
+export const formOf = (word: string): MedicationForm | undefined => {
   const folded = foldSearchText(word);
   return Object.hasOwn(FORM_WORDS, folded)
     ? FORM_WORDS[folded]
@@ -257,6 +257,17 @@ export const directionsEnd = (line: string, isName: (line: string) => boolean): 
   const plain = said.filter((word) => /^\d+$/.test(word) || DIRECTIONS_WORDS.has(word)).length;
   return plain * 2 <= said.length || isName(line);
 };
+
+/** Whether a line starts directions: a verb of taking, with a dose to come ("USE BY 12/2027" has none). */
+export const startsDirections = (line: string) => VERB.test(line) && !NOT_A_DOSE.test(line);
+
+/** Whether a line is another field's: a quantity, a number, a date, a phone, a warning, who prescribed or filled it. */
+export const isOtherField = (line: string) =>
+  !/\p{L}/u.test(line) ||
+  OTHER_LINE.test(line) ||
+  PHONE.test(line) ||
+  HAS_DATE.test(line) ||
+  words(line).some(namesPeople);
 
 /** Whether a strength stands right after a word that isn't directions': a medicine's line ran in. */
 const holdsDrug = (text: string) => {
@@ -467,7 +478,7 @@ const nameOn = (line: string, matchName: LabelLists["matchName"]): NamePart => {
   };
 };
 
-const isNameLine = (matchName: LabelLists["matchName"]) => (line: string) =>
+export const isNameLine = (matchName: LabelLists["matchName"]) => (line: string) =>
   matchName(nameOn(line, matchName).text) !== null;
 
 /** A line that ends before its name does: "HYDROCODONE-". */
