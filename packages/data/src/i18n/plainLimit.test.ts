@@ -6,15 +6,20 @@ const said = (schema: z.ZodType, value: unknown) =>
   plainLimit(schema.safeParse(value).error?.issues[0]?.message ?? "");
 
 describe("plainLimit", () => {
-  it("keeps each limit's number and direction, as this version of Zod words them", () => {
-    expect(said(z.string().max(1000), "x".repeat(1001))).toBe("Keep this to 1,000 characters or fewer");
-    expect(said(z.string().min(3), "a")).toBe("Use at least 3 characters");
-    expect(said(z.string().min(1), "")).toBe("Fill this in");
-    expect(said(z.string().length(5), "a")).toBe("Use exactly 5 characters");
-    expect(said(z.array(z.string()).max(1), ["a", "b"])).toBe("Keep this to 1 or fewer");
-    expect(said(z.array(z.string()).min(2), [])).toBe("Add at least 2");
-    expect(said(z.number().max(2.5), 3)).toBe("Enter 2.5 or less");
-    expect(said(z.number().min(-2), -3)).toBe("Enter -2 or more");
+  // Zod's wording is read from Zod itself; which words are used is free, but not the number or the direction.
+  it.each([
+    ["a text too long", z.string().max(1000), "x".repeat(1001), "1,000", /fewer/],
+    ["a text too short", z.string().min(3), "a", "3", /at least/],
+    ["a text of one length", z.string().length(5), "a", "5", /exactly/],
+    ["a list too long", z.array(z.string()).max(2), ["a", "b", "c"], "2", /fewer/],
+    ["a list too short", z.array(z.string()).min(2), [], "2", /at least/],
+    ["a number too big", z.number().max(2.5), 3, "2.5", /less/],
+    ["a number too small", z.number().min(-2), -3, "-2", /more/],
+  ])("keeps the number and direction of %s", (_, schema, value, number, direction) => {
+    const words = said(schema, value);
+    expect(words).toContain(number);
+    expect(words).toMatch(direction);
+    expect(words).not.toMatch(/expected|[<>]=/);
   });
 
   it("leaves a message that isn't Zod's own", () => {

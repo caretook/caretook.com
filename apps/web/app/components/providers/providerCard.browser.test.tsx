@@ -1,3 +1,4 @@
+import type { ProviderType } from "@caretook/data/schema";
 import type { DeviceRoute } from "../../../test/device";
 
 import { describe, expect, test } from "vitest";
@@ -14,6 +15,7 @@ import {
 import * as todoRoute from "../../routes/app/groups/todo/route";
 import { PROVIDER_ROUTES, PROVIDERS_URL } from "../../routes/app/groups/providers/providerWorld";
 import * as search from "../../routes/app/groups/search/route";
+import { providerTypeFill } from "./ProviderTypeIcon";
 
 // One provider display: the same provider in the
 // directory, in search and on a medication's page is one `ProviderCard`,
@@ -54,12 +56,18 @@ const world = () => [
 const SEARCH_ROUTE: DeviceRoute = { path: "/app/groups/:groupId/search", module: search };
 const SEARCH_URL = `/app/groups/${G}/search?q=halvorsen`;
 
+/** Whether an icon's circle has its type's own fill, not the plain one. */
+const hasTypeFill = (circle: HTMLElement | null) => {
+  const fill = providerTypeFill(circle?.dataset.providerType as ProviderType);
+  return !!circle && !!fill && fill.split(" ").every((name) => circle.classList.contains(name));
+};
+
 /** What a provider's row shows, wherever it is. */
 const shows = (row: HTMLElement) => ({
   name: row.querySelector("[data-provider-name]")?.textContent?.trim(),
   href: row.querySelector("a[data-provider-name]")?.getAttribute("href") ?? null,
   type: row.querySelector<HTMLElement>("[data-provider-type]")?.dataset.providerType,
-  colored: !row.querySelector("[data-provider-type]")?.classList.contains("bg-base-200"),
+  colored: hasTypeFill(row.querySelector<HTMLElement>("[data-provider-type]")),
   primary: row.querySelector("[data-primary]")?.textContent?.trim() ?? null,
   badges: [...row.querySelectorAll("[data-marker]")].map((b) => b.textContent?.trim()),
   tags: [...row.querySelectorAll<HTMLElement>("[data-tag-chip]")].map((c) => c.dataset.tagChip),
