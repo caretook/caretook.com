@@ -112,20 +112,18 @@ test("changes that reach the server while it asks: it says so, and still signs o
   await expect.poll(() => posts).toEqual(POSTED);
 });
 
-test("a change the server refuses while it asks still counts as lost, one refused before doesn't", async () => {
-  const { device } = await open(PLACES[1]!.url, 2);
-  const refuse = (line: string) =>
-    device.db.powersync.execute("INSERT INTO unsaved_change (id, line_key) VALUES (?, ?)", [
+test("a change the server refuses while it asks still counts as lost, even on a row with one not saved already", async () => {
+  const { device } = await open(PLACES[1]!.url, 1);
+  const refuse = () =>
+    device.db.powersync.execute("INSERT INTO unsaved_change (id, line_key) VALUES (?, 'provider:one')", [
       crypto.randomUUID(),
-      line,
     ]);
-  await refuse("before");
+  await refuse();
   await device.settle();
   await PLACES[1]!.press();
   const open_ = await found(() => document.querySelector("dialog[open]"));
-  expect(open_.textContent).toContain(signOutWarning(2).title);
-  // One is refused, the other sent: the queue is empty.
-  await refuse("during");
+  await expect.poll(() => open_.textContent).toContain(signOutWarning(2).title);
+  await refuse();
   await device.db.powersync.execute("DELETE FROM ps_crud WHERE id > 0");
   await expect.poll(() => open_.textContent).toContain(signOutWarning(1).title);
 });
