@@ -53,6 +53,10 @@ export default {
       message_other: "¿Cerrar sesión y perderlos?",
       stay: "No cerrar sesión",
       anyway: "Cerrar sesión de todos modos",
+      sent: {
+        title: "Todos tus cambios llegaron al servidor",
+        message: "¿Cerrar sesión ahora?",
+      },
       uncounted: {
         title: "No pudimos comprobar si hay cambios sin enviar",
         message:
