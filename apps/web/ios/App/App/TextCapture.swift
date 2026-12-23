@@ -182,12 +182,15 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
 
         /// Upright, round the row's part of the item whose `corners` go clockwise from the top left.
         func box(in corners: [CGPoint]) -> CGRect {
-            let origin = corners[0], across = corners[1], down = corners[3]
-            let points = [(left, top), (right, top), (left, bottom), (right, bottom)].map { u, v in
-                CGPoint(
-                    x: origin.x + u * (across.x - origin.x) + v * (down.x - origin.x),
-                    y: origin.y + u * (across.y - origin.y) + v * (down.y - origin.y))
+            let origin = corners[0]
+            let across = CGVector(dx: corners[1].x - origin.x, dy: corners[1].y - origin.y)
+            let down = CGVector(dx: corners[3].x - origin.x, dy: corners[3].y - origin.y)
+            func point(_ u: CGFloat, _ v: CGFloat) -> CGPoint {
+                let x: CGFloat = origin.x + u * across.dx + v * down.dx
+                let y: CGFloat = origin.y + u * across.dy + v * down.dy
+                return CGPoint(x: x, y: y)
             }
+            let points: [CGPoint] = [point(left, top), point(right, top), point(left, bottom), point(right, bottom)]
             let xs = points.map(\.x), ys = points.map(\.y)
             return CGRect(x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!)
         }
