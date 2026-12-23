@@ -63,6 +63,12 @@ export const providers = defineNamespace("providers", {
   // A member of the group, in the list, in search and on their page.
   member: {
     savedAsLine: "Saved as {{names}}",
+    savedAs: "Saved as",
+    since: "In this group since",
+    gone: "They aren't a member of this group.",
+    choose: "Choose what this group sees",
+    editSaved: "Edit saved details",
+    editSavedOf: "Edit saved details: {{name}}",
   },
   sheets: {
     add: "Add a provider",

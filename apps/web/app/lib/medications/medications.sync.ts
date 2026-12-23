@@ -1415,10 +1415,10 @@ export const removeMedicationEntry = async (db: SyncDb, id: string): Promise<Act
  * The current medications (not deleted) that name a provider as their
  * prescriber or their pharmacy, by name: the provider page's Medications.
  */
-export const providerMedicationsQuery = (groupId: string, providerId: string): LocalQuery => ({
+export const providerMedicationsQuery = (groupId: string, providerIds: readonly string[]): LocalQuery => ({
   sql: `SELECT * FROM medication
         WHERE group_id = ? AND deleted_at IS NULL AND status = 'current'
-          AND (prescriber_id = ? OR pharmacy_id = ?)
+          AND (prescriber_id IN (SELECT value FROM json_each(?)) OR pharmacy_id IN (SELECT value FROM json_each(?)))
         ORDER BY name COLLATE NOCASE, id`,
-  params: [groupId, providerId, providerId],
+  params: [groupId, JSON.stringify(providerIds), JSON.stringify(providerIds)],
 });

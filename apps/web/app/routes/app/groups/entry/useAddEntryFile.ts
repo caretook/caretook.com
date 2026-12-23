@@ -76,11 +76,23 @@ export async function addFileToEntry(
   return null;
 }
 
-/** `addFileToEntry` for a screen: the Files band's Add and the note's add-photo. */
-export function useAddEntryFile(owner: FileOwner, { whenOffline }: Pick<AddOptions, "whenOffline"> = {}) {
+/**
+ * `addFileToEntry` for a screen: the Files band's Add and the note's add-photo.
+ * `ensureOwner` (stable) makes the owner first where it may not be there yet; refused, nothing is added.
+ */
+export function useAddEntryFile(
+  owner: FileOwner,
+  {
+    whenOffline,
+    ensureOwner,
+  }: Pick<AddOptions, "whenOffline"> & { ensureOwner?: () => Promise<boolean> } = {},
+) {
   const { id: groupId } = useGroup();
   return useCallback(
-    (file: File) => addFileToEntry(getSync(), { groupId, owner, file, whenOffline }),
-    [groupId, owner, whenOffline],
+    async (file: File) =>
+      ensureOwner && !(await ensureOwner())
+        ? null
+        : addFileToEntry(getSync(), { groupId, owner, file, whenOffline }),
+    [groupId, owner, whenOffline, ensureOwner],
   );
 }

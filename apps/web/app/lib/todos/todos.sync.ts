@@ -1516,8 +1516,9 @@ export function useDueTodos(
 // Links (the pickers, the todo page's link rows, LinkedTodos)
 // ---------------------------------------------------------------------------
 
-/** What a todo can link to: one of each. */
-export type TodoLink = { providerId: string } | { medicationId: string } | { eventId: string };
+/** What a todo can link to: one of each. `also`: a member's other contacts, whose todos a list shows with the first's. */
+export type TodoLink =
+  { providerId: string; also?: readonly string[] } | { medicationId: string } | { eventId: string };
 
 const LINK_COLUMNS = {
   providerId: "provider_id",
@@ -1550,7 +1551,8 @@ export const linkedTodosQuery = (
   const linked =
     field === "eventId"
       ? "id IN (SELECT todo_id FROM timeline_entry_todo WHERE entry_id = ? AND group_id = todo.group_id)"
-      : `${LINK_COLUMNS[field]} = ?`;
+      : `${LINK_COLUMNS[field]} IN (SELECT value FROM json_each(?))`;
+  const ids = "providerId" in link && link.also ? [id, ...link.also] : [id];
   return {
     sql: `WITH RECURSIVE listed(id, depth) AS (
             SELECT id, 0 FROM todo WHERE group_id = ? AND ${linked}
@@ -1562,19 +1564,23 @@ export const linkedTodosQuery = (
           SELECT ${todoRowSql()}, todo.id IN (SELECT id FROM listed WHERE depth = 0) AS linked FROM todo
           WHERE todo.id IN (SELECT id FROM listed)
           ORDER BY todo.created_at, todo.id`,
-    params: [groupId, id, MAX_TODO_DEPTH],
+    params: [groupId, field === "eventId" ? id : JSON.stringify(ids), MAX_TODO_DEPTH],
   };
 };
 
+/** Whose todos: a saved person's, or a member's (`userId`), by their account and by the contacts linked to them. */
+export type TodoHolder = { contactIds: readonly string[]; userId?: string };
+
 /**
- * A saved person's open todos: only the ones they have themselves, a step
+ * Someone's open todos: only the ones they have themselves, a step
  * too, never the steps under one of theirs. Sort with `todoTrees`.
  */
-export const assignedTodosQuery = (groupId: string, contactId: string): LocalQuery => ({
+export const assignedTodosQuery = (groupId: string, { contactIds, userId }: TodoHolder): LocalQuery => ({
   sql: `SELECT ${todoRowSql()}, 1 AS linked FROM todo
-        WHERE group_id = ? AND contact_id = ? AND deleted_at IS NULL AND done_at IS NULL
+        WHERE group_id = ? AND (assignee_id = ? OR contact_id IN (SELECT value FROM json_each(?)))
+          AND deleted_at IS NULL AND done_at IS NULL
         ORDER BY created_at, id`,
-  params: [groupId, contactId],
+  params: [groupId, userId ?? "", JSON.stringify(contactIds)],
 });
 
 /**

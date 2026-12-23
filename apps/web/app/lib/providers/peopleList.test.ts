@@ -3,6 +3,7 @@ import type { ListedProvider } from "./providerDirectory";
 
 import { ENGLISH } from "@caretook/data/i18n";
 import { parseSearch } from "@caretook/data/domain";
+import { memberContactId } from "@caretook/data/schema";
 import { describe, expect, it } from "vitest";
 import { groupPeople, peopleList, savedNames, searchPeople, tagsOfPerson } from "./peopleList";
 import { directoryChoices, directoryList } from "./providerDirectory";
@@ -46,6 +47,8 @@ const member = (
     ...row,
   };
 };
+
+const GROUP = "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1b01";
 
 const clinic = contact("clinic", "Westside Clinic", { type: "practice" });
 const doctor = contact("doctor", "Dr. J. Ellis", {
@@ -100,8 +103,11 @@ describe("the People list", () => {
   it("gives a member each of their contacts' tags once, and the names they were saved under", () => {
     const jordan = people[1]!;
     expect(tagsOfPerson(jordan, tags)).toEqual([HEART, MOVE]);
-    expect(savedNames(jordan)).toEqual(["Dr. J. Ellis", "Jordy"]);
-    expect(savedNames({ name: "Jordy", contacts: [jordy] })).toEqual([]);
+    expect(savedNames(GROUP, jordan)).toEqual(["Dr. J. Ellis", "Jordy"]);
+    expect(savedNames(GROUP, { id: "u-jordy", name: "Jordy", contacts: [jordy] })).toEqual([]);
+    // One the app made for their notes isn't a name the group saved.
+    const made = contact(memberContactId(GROUP, "u-jordy"), "Jordan");
+    expect(savedNames(GROUP, { id: "u-jordy", name: "Jordy", contacts: [made] })).toEqual([]);
   });
 });
 

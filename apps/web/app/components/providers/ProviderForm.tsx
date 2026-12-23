@@ -32,6 +32,8 @@ const FIELD_ORDER = {
   place: ["kind", "specialty", "address", "hours", "website", "phones", "email", "places"],
 } as const;
 type MoreField = (typeof FIELD_ORDER)["person" | "place"][number];
+/** How to reach someone. */
+const REACH: ReadonlySet<MoreField> = new Set(["phones", "email", "address"]);
 
 /** The first phone's number, shown above the fold; every other issue is about a field behind it. */
 const FIRST_PHONE = "phones.0.number";
@@ -44,7 +46,8 @@ const issueFor = (issues: FieldIssue[], path: string) => issues.find((i) => i.pa
  * fields. `providers` are the group's, whose places a person or a lab can work
  * at; a place typed by name is saved with it. Adding asks for a person or a
  * place, a name and a phone, the rest behind "More details" (open when it holds
- * something); editing shows everything, and a person stays a person.
+ * something); editing shows everything, and a person stays a person. One who is a
+ * member has no phones, email or address here: their own sheet holds those.
  */
 export function ProviderForm({
   provider,
@@ -228,9 +231,9 @@ export function ProviderForm({
   const more = (
     <>
       {/* Keyed, so a field both sides have keeps what was typed when the side changes. */}
-      {FIELD_ORDER[side].map((key) => (
-        <Fragment key={key}>{fields[key]}</Fragment>
-      ))}
+      {FIELD_ORDER[side].map(
+        (key) => !(provider?.memberId && REACH.has(key)) && <Fragment key={key}>{fields[key]}</Fragment>,
+      )}
       <fieldset className="fieldset gap-2 pt-2">
         <legend className="sr-only">{t("form.status")}</legend>
         <CheckField

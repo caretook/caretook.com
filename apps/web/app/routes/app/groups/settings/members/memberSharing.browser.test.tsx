@@ -109,6 +109,10 @@ describe("editing a member's details for the group", () => {
     );
     push.sync = (...rows) => device.sync(rows);
     await ready();
+    // The name opens their page.
+    expect(rowOf(CT.id)?.querySelector("[data-member-link]")?.getAttribute("href")).toBe(
+      `/app/groups/${TEST_GROUP.id}/people/${CT.id}`,
+    );
     await chooseFor("Dev Caretaker", "Edit");
     await expect.element(relationship()).toHaveValue(RELATIONSHIP);
     const number = sheet().getByRole("textbox", { name: "Phone 1 number" });
@@ -147,7 +151,7 @@ describe("editing a member's details for the group", () => {
     );
     push.cleared = async () => {
       await device.sync([contact([])]);
-      await device.unsync([{ table: "memberContactShares", id: CT_MEMBERSHIP }]);
+      await device.unsync([{ table: "member_contact_share", id: CT_MEMBERSHIP }]);
     };
     await ready();
     await chooseFor("Dev Caretaker", "Edit");

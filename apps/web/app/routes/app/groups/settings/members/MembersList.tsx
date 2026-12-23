@@ -1,4 +1,3 @@
-import type { ActionResult } from "~/lib/core/api";
 import type { MemberDetailRow } from "~/lib/care-groups/members.sync";
 import type { ContactDifference } from "./ContactNotice";
 import type { MemberStatuses } from "./memberStatus";
@@ -7,24 +6,21 @@ import { members as membersText } from "@caretook/data/i18n";
 import { canEditMemberDetails } from "@caretook/data/domain";
 import { isGroupRoleName, isManagerRole } from "@caretook/data/permissions";
 import { useState } from "react";
-import { useFetcher } from "react-router";
 import { SettingsList } from "~/components/settings";
-import { ConfirmDialog, List, useHelp } from "~/components/ui";
+import { List, useHelp } from "~/components/ui";
 import { useLiveQuery } from "~/lib/sync";
 import { memberDetailsQuery } from "~/lib/care-groups/members.sync";
 import { useText } from "~/lib/i18n/useText";
 import { memberAccess, sortMembers } from "../groupSettings";
-import { FOR_USER_FIELD } from "./forUser";
 import { MemberItem } from "./MemberItem";
 import { RoleHelpButton, RoleHelpPanel } from "./RoleHelp";
+import { useRemoveMember } from "./useRemoveMember";
 
 // The members list and its rows. Each change posts an intent (`removeMember`,
 // `updateDetails`, `answerNotice`) to the route's action. Every row shows the member's relationship to the recipient and their contact
 // details as the group sees them.
 
 const NO_DIFFERENCES: ContactDifference[] = [];
-
-type RemoveTarget = { userId: string; name: string; isSelf: boolean };
 
 /**
  * Everyone in the group, from the local copy (live). Online, each
@@ -59,20 +55,7 @@ export function Members({
   const members = sortMembers(useLiveQuery<MemberDetailRow>(query.sql, query.params, seed));
 
   // Removing and leaving share one confirm dialog and one request.
-  const [confirming, setConfirming] = useState<RemoveTarget | null>(null);
-  const [target, setTarget] = useState<RemoveTarget | null>(null);
-  const fetcher = useFetcher<ActionResult>();
-  const busy = fetcher.state !== "idle";
-  const result = busy ? undefined : fetcher.data;
-  const confirm = () => {
-    if (!confirming) return;
-    setTarget(confirming);
-    setConfirming(null);
-    void fetcher.submit(
-      { intent: "removeMember", userId: confirming.userId, [FOR_USER_FIELD]: userId },
-      { method: "post" },
-    );
-  };
+  const remover = useRemoveMember(userId);
 
   // Owners and admins pick roles here, online: what each role does is a ? away.
   const explainsRoles = online && isManagerRole(myRole);
@@ -87,7 +70,7 @@ export function Members({
       <List>
         {members.map((member) => {
           const isSelf = member.user_id === userId;
-          const mine = target?.userId === member.user_id;
+          const mine = remover.target?.userId === member.user_id;
           return (
             <MemberItem
               key={member.user_id}
@@ -104,10 +87,10 @@ export function Members({
               status={online ? statuses[member.user_id] : undefined}
               recipientName={recipientName}
               access={online ? memberAccess({ actorRole: myRole, memberRole: member.role, isSelf }) : null}
-              removing={mine && busy}
-              removeError={mine && result && !result.ok ? result.error : undefined}
+              removing={mine && remover.busy}
+              removeError={mine ? remover.error : undefined}
               onRemove={() =>
-                setConfirming({
+                remover.ask({
                   userId: member.user_id,
                   name: member.name?.trim() || t("fallbackName"),
                   isSelf,
@@ -118,19 +101,7 @@ export function Members({
         })}
       </List>
       {/* Offline there's nothing to confirm: no controls at all. */}
-      {online && (
-        <ConfirmDialog
-          open={!!confirming}
-          title={
-            confirming?.isSelf
-              ? t("list.leaveConfirm")
-              : t("list.removeConfirm", { name: confirming?.name ?? t("list.thisMember") })
-          }
-          confirmLabel={confirming?.isSelf ? t("list.leave") : t("list.remove")}
-          onConfirm={confirm}
-          onClose={() => setConfirming(null)}
-        />
-      )}
+      {online && remover.dialog}
     </SettingsList>
   );
 }

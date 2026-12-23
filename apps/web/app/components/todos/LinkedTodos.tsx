@@ -21,6 +21,7 @@ import { useLinkedTodos } from "./useLinkedTodos";
  * so the field keeps focus as the first one lists); a step added here is
  * linked here too. Readers see nothing while there are none.
  *
+ * `absentWhenEmpty`: nothing for writers either while there are none (a member's page).
  * `band`: on a banded page (a provider's, a medication's) it is a `Section`
  * of its own; without it, a plain section. An entry's page has its own
  * Todos (`EntryTodos`).
@@ -28,17 +29,19 @@ import { useLinkedTodos } from "./useLinkedTodos";
 export function LinkedTodos({
   link,
   band = false,
+  absentWhenEmpty = false,
   className = "",
 }: {
   link: TodoLink;
   band?: boolean;
+  absentWhenEmpty?: boolean;
   className?: string;
 }) {
   const group = useGroup();
   const t = useText(todoText);
   const open = useOpenTodos(useLinkedTodos(link));
   const { id } = linkOf(link);
-  if (!open.trees.length && !mayAddTodo(group.role)) return null;
+  if (!open.trees.length && (absentWhenEmpty || !mayAddTodo(group.role))) return null;
 
   const list = (
     <>

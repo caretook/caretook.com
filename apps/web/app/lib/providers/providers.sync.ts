@@ -9,7 +9,7 @@ import type {
 import type { ActionResult, Refusal } from "../core/api";
 import type { Filled } from "../sync/deviceRow";
 import type { SyncDb } from "../sync/index";
-import type { DeviceRow, timelineEntries } from "../sync/schema";
+import type { DeviceRow, timelineEntries, users } from "../sync/schema";
 import type { EntryFilters, LocalQuery } from "../timeline/timeline.sync";
 import type { ImportPlan, ImportResult, ImportSource } from "./providerImport";
 import type { PlacesInput } from "./providerPlaces";
@@ -22,19 +22,23 @@ import {
   canHavePlaces,
   isPlaceType,
   LINKED_TO_MEMBER_MESSAGE,
+  memberContactId,
   parseProviderPhones,
   PRACTICE_HAS_PROVIDERS_MESSAGE,
   PRACTICE_IN_USE_ISSUE,
+  PROVIDER_LIMITS,
   PROVIDER_STATUSES,
   PROVIDER_TYPES,
   providerContentZSchema,
   providerUpdateZSchema,
 } from "@caretook/data/schema";
-import { scrubbedColumns } from "@caretook/data/domain";
+import { MEMBER_CONTACT_METADATA, scrubbedColumns } from "@caretook/data/domain";
 import { isGroupRoleName, type GroupRoleName } from "@caretook/data/permissions";
 import type { SQL } from "drizzle-orm";
 import { and, eq, getTableColumns, sql } from "drizzle-orm";
+import { members as memberText } from "@caretook/data/i18n";
 import { invalid, refuse } from "../core/api";
+import { textOf } from "../i18n/text";
 import { changedColumns } from "../core/changedColumns";
 import { noteDocuments, noteUpdates, providers, timelineEntryProviders } from "../sync/schema";
 import {
@@ -166,24 +170,34 @@ export const entryProvidersQuery = (entryId: string): LocalQuery => ({
   params: [entryId],
 });
 
-/** The ids of a provider's linked events and notes (not deleted), newest first. */
-export const providerEntriesQuery = (providerId: string): LocalQuery => ({
-  sql: `SELECT e.* FROM timeline_entry_provider l JOIN timeline_entry e ON e.id = l.entry_id
-        WHERE l.provider_id = ? AND e.deleted_at IS NULL
+/** The saved contacts linked to a member, live, in the order they were saved: the first one's notes and tags are the member's. */
+export const linkedContactsQuery = (groupId: string, userId: string): LocalQuery => ({
+  sql: `SELECT ${providerColumns("p")} FROM provider p
+        WHERE p.group_id = ? AND p.member_user_id = ? AND p.deleted_at IS NULL
+        ORDER BY p.created_at, p.id`,
+  params: [groupId, userId],
+});
+
+/** The linked events and notes (not deleted) of a provider, or of a member's several contacts, each once, newest first. */
+export const providerEntriesQuery = (providerIds: readonly string[]): LocalQuery => ({
+  sql: `SELECT e.* FROM timeline_entry e
+        WHERE e.deleted_at IS NULL
+          AND e.id IN (SELECT entry_id FROM timeline_entry_provider WHERE provider_id IN (SELECT value FROM json_each(?)))
         ORDER BY e.occurred_at DESC, e.id DESC`,
-  params: [providerId],
+  params: [JSON.stringify(providerIds)],
 });
 
 /**
- * The documents of a provider's linked notes and events, with their pending
+ * The documents of those linked notes and events, with their pending
  * updates, like `windowDocumentsQuery`'s rows (their previews are the rows' text).
  */
-export const providerEntryDocumentsQuery = (providerId: string): LocalQuery => ({
+export const providerEntryDocumentsQuery = (providerIds: readonly string[]): LocalQuery => ({
   sql: `SELECT d.id, d.snapshot, d.text,
                (SELECT json_group_array(u.data) FROM note_update u WHERE u.document_id = d.id) AS updates
-        FROM timeline_entry_provider l JOIN note_document d ON d.id = l.entry_id
-        WHERE l.provider_id = ?`,
-  params: [providerId],
+        FROM note_document d
+        WHERE d.id IN (SELECT entry_id FROM timeline_entry_provider WHERE provider_id IN (SELECT value FROM json_each(?)))
+        ORDER BY d.id`,
+  params: [JSON.stringify(providerIds)],
 });
 
 export type LinkHistoryRow = Filled<
@@ -222,6 +236,7 @@ export type ProviderWriteResult = { ok: true; id: string } | Refusal;
 const PROVIDER_INVALID = "The provider is invalid";
 
 const providerMissing = refuse("That provider is gone. They may have been deleted.");
+const memberMissing = refuse("They aren't a member of this group anymore");
 const entryMissing = refuse("That entry is gone. It may have been deleted.");
 const BAD_PLACE_MESSAGE = "Choose a place in this care group that they can work at";
 const badPlace = refuse(BAD_PLACE_MESSAGE, [{ path: "placeIds", message: BAD_PLACE_MESSAGE }]);
@@ -252,13 +267,13 @@ export const peopleHereQuery = (groupId: string, placeId: string): LocalQuery =>
   params: [groupId, placeId],
 });
 
-/** The live places a provider works at, A to Z. */
-export const placesOfQuery = (groupId: string, providerId: string): LocalQuery => ({
+/** The live places a provider (or any of a member's contacts) works at, A to Z. */
+export const placesOfQuery = (groupId: string, providerIds: readonly string[]): LocalQuery => ({
   sql: `SELECT ${providerColumns("p")} FROM provider p
         WHERE p.group_id = ? AND p.deleted_at IS NULL
-          AND p.id IN (SELECT place_id FROM provider_place WHERE provider_id = ?)
+          AND p.id IN (SELECT place_id FROM provider_place WHERE provider_id IN (SELECT value FROM json_each(?)))
         ORDER BY name COLLATE NOCASE, id`,
-  params: [groupId, providerId],
+  params: [groupId, JSON.stringify(providerIds)],
 });
 
 const readPeopleHere = async (db: SyncDb, place: LocalProvider) =>
@@ -673,6 +688,57 @@ export const createAndLinkProvider = async (
     await tx.insert(timelineEntryProviders).values(link);
   });
   return { ok: true, id: row.id };
+};
+
+/**
+ * The contact that holds what is written or tagged on a member nobody saved
+ * (`memberContactId`), made here before the first of it: a person with their
+ * name. One that's here already is left alone; one deleted while they were
+ * away from the group comes back, flagged, as the server lets only this one.
+ */
+export const ensureMemberContact = async (
+  db: SyncDb,
+  { groupId, userId }: { groupId: string; userId: string },
+): Promise<ProviderWriteResult> => {
+  if (!(await canWrite(db, groupId))) return forbidden as Refusal;
+  const id = memberContactId(groupId, userId);
+  const [row] = await readRows<ProviderRow>(db, providerQuery(id));
+  // One the group linked to someone else since isn't theirs to write on.
+  if (row && !row.deleted_at) return row.member_user_id === userId ? { ok: true, id } : providerMissing;
+  const [member] = await readRows<DeviceRow<typeof users, "name">>(db, {
+    sql: `SELECT u.name FROM care_group_member m LEFT JOIN "user" u ON u.id = m.user_id
+          WHERE m.group_id = ? AND m.user_id = ? LIMIT 1`,
+    params: [groupId, userId],
+  });
+  if (!member) return memberMissing;
+  const named = member.name?.trim() || textOf(memberText)("fallbackName");
+  const parsed = providerContentZSchema.safeParse({
+    type: "person",
+    name: named.slice(0, PROVIDER_LIMITS.name).trim(),
+  });
+  if (!parsed.success) return invalid(PROVIDER_INVALID, parsed.error);
+  const now = nowTimestamp();
+  if (row) {
+    // `_metadata` is PowerSync's, outside the Drizzle table.
+    await db.drizzle.run(
+      sql`UPDATE ${providers} SET deleted_at = NULL, name = ${parsed.data.name}, type = 'person',
+            member_user_id = ${userId}, updated_at = ${now}, updated_by = ${db.userId},
+            _metadata = ${MEMBER_CONTACT_METADATA} WHERE ${eq(providers.id, id)}`,
+    );
+    return { ok: true, id };
+  }
+  await db.drizzle.insert(providers).values({
+    id,
+    groupId,
+    ...contentColumns(parsed.data),
+    memberUserId: userId,
+    deletedAt: null,
+    createdAt: now,
+    updatedAt: now,
+    createdBy: db.userId,
+    updatedBy: db.userId,
+  });
+  return { ok: true, id };
 };
 
 /**

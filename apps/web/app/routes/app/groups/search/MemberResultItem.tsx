@@ -6,6 +6,7 @@ import { notesSnippet } from "@caretook/data/domain";
 import { providers } from "@caretook/data/i18n";
 import { MemberRow } from "~/components/providers";
 import { useText } from "~/lib/i18n/useText";
+import { useGroup } from "~/lib/app-shell/group";
 import { savedNames } from "~/lib/providers/peopleList";
 import { Marked, NotesSnippet } from "./resultParts";
 
@@ -30,7 +31,8 @@ export function MemberResultItem({
   tags: readonly NamedTag[];
 }) {
   const t = useText(providers);
-  const saved = savedNames(person);
+  const { id: groupId } = useGroup();
+  const saved = savedNames(groupId, person);
   const line = [person.about, saved.length > 0 && t("member.savedAsLine", { names: saved.join(", ") })]
     .filter(Boolean)
     .join(" · ");

@@ -5,6 +5,7 @@ import type { MemberDetailRow } from "../care-groups/members.sync";
 import type { ListedMember, ListedProvider, TagsByRecord } from "./providerDirectory";
 
 import { members } from "@caretook/data/i18n";
+import { memberContactId } from "@caretook/data/schema";
 import { roleName } from "../care-groups/roleText";
 import { memberShare } from "../profiles/memberContact";
 import { linkedContacts } from "../profiles/memberDetails";
@@ -71,9 +72,22 @@ export const peopleList = <P extends ListedProvider>(
   return [...people, ...contacts.filter(({ id }) => !linked.has(id))];
 };
 
-/** The names a member's contacts were saved under, where they differ from their own. */
-export const savedNames = ({ name, contacts }: Pick<GroupPerson, "name" | "contacts">) => [
-  ...new Set(contacts.map((contact) => contact.name.trim()).filter((saved) => saved && saved !== name)),
+/** A member's contacts that the group saved: not the one the app made for their notes and tags. */
+export const savedByGroup = <C extends { id: string }>(
+  groupId: string,
+  { id, contacts }: { id: string; contacts: readonly C[] },
+) => contacts.filter((contact) => contact.id !== memberContactId(groupId, id));
+
+/** The names the group saved a member's contacts under, where they differ from their own. */
+export const savedNames = (
+  groupId: string,
+  { id, name, contacts }: Pick<GroupPerson, "id" | "name" | "contacts">,
+) => [
+  ...new Set(
+    savedByGroup(groupId, { id, contacts })
+      .map((contact) => contact.name.trim())
+      .filter((saved) => saved && saved !== name),
+  ),
 ];
 
 /** A member's tags: their contacts', each once. */

@@ -68,6 +68,7 @@ export function EmergencyForm({
   members,
   contacts,
   add,
+  addMemberId,
   onDone,
   onCancel,
 }: {
@@ -76,6 +77,8 @@ export function EmergencyForm({
   contacts: readonly EmergencyContact[];
   /** A saved person to put on the list as the sheet opens, or null. */
   add: LocalProvider | null;
+  /** The member to put on it: the one that person is, or one nobody saved. */
+  addMemberId: string | null;
   onDone: () => void;
   onCancel: () => void;
 }) {
@@ -90,7 +93,7 @@ export function EmergencyForm({
   const [start] = useState(() => initialDraft(members, contacts, words));
   /** Who the sheet was opened to add: a member as themselves. */
   const [asked] = useState(() => {
-    const member = add?.memberId ? named.find((m) => m.userId === add.memberId) : undefined;
+    const member = addMemberId ? named.find((m) => m.userId === addMemberId) : undefined;
     if (member && !member.phones.length) return { needsPhone: member };
     if (member) return { entry: memberDraft(member) };
     return add ? { entry: contactDraft(add, words) } : {};

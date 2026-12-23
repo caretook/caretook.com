@@ -58,7 +58,7 @@ const EMPTY = /No notes or events yet/;
 
 describe("linked lists before the first answer", () => {
   test("Linked entries: no empty line until the query answers empty", async () => {
-    const release = holdAnswers("FROM timeline_entry_provider l JOIN timeline_entry");
+    const release = holdAnswers("SELECT e.* FROM timeline_entry e");
     const device = await open([LARK]);
     await expect.element(page.getByRole("heading", { name: "Linked entries" })).toBeInTheDocument();
     expect(page.getByText(EMPTY).query()).toBeNull();

@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 import type { LocalTodo } from "~/lib/todos/todos.sync";
 
 import { Repeat } from "lucide-react";
+import { Link } from "react-router";
+import { appUrls } from "~/lib/app-shell/appUrls";
 import { TodoClaim } from "~/components/todos/TodoClaim";
 import { todoPages } from "@caretook/data/i18n";
 import { Fact, Facts } from "~/components/facts";
@@ -60,6 +62,14 @@ export function TodoDetails({
             >
               {person ? (
                 <TodoContactName contactId={person.id} contact={person.contact} />
+              ) : who.type === "member" && !easyRole ? (
+                <Link
+                  to={appUrls.memberPage(todo.groupId, who.userId)}
+                  className="link-hover rounded-sm break-words"
+                  data-todo-member-link=""
+                >
+                  {assigneeText(todo, nameOf, words)}
+                </Link>
               ) : (
                 assigneeText(todo, nameOf, words)
               )}

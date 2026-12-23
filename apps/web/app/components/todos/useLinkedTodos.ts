@@ -1,5 +1,5 @@
 import type { DeviceRow, todos as todoTable } from "~/lib/sync/schema";
-import type { LinkedTodoRow, SubtaskProgressRow, TodoLink } from "~/lib/todos/todos.sync";
+import type { LinkedTodoRow, SubtaskProgressRow, TodoHolder, TodoLink } from "~/lib/todos/todos.sync";
 import type { LocalQuery, MemberRow } from "~/lib/timeline/timeline.sync";
 import type { TodoParentRef } from "./TodoRow";
 
@@ -48,10 +48,10 @@ export function useLinkedTodos(link: TodoLink, { done = false }: { done?: boolea
   return useListedTodos(linkedTodosQuery(group.id, link, { done }));
 }
 
-/** The same for the todos a saved person has (`assignedTodosQuery`). */
-export function useAssignedTodos(contactId: string) {
+/** The same for the todos someone has (`assignedTodosQuery`). */
+export function useAssignedTodos(holder: TodoHolder) {
   const group = useGroup();
-  return useListedTodos(assignedTodosQuery(group.id, contactId));
+  return useListedTodos(assignedTodosQuery(group.id, holder));
 }
 
 function useListedTodos(query: LocalQuery) {

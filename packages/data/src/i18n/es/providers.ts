@@ -63,6 +63,12 @@ export default {
     },
     member: {
       savedAsLine: "Guardado como {{names}}",
+      savedAs: "Guardado como",
+      since: "En este grupo desde",
+      gone: "No es miembro de este grupo.",
+      choose: "Elige qué ve este grupo",
+      editSaved: "Editar los datos guardados",
+      editSavedOf: "Editar los datos guardados: {{name}}",
     },
     sheets: {
       add: "Agregar un profesional de salud",
