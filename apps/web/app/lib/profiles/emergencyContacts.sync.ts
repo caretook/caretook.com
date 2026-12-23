@@ -8,6 +8,7 @@ import { parseProviderPhones } from "@caretook/data/schema";
 import { useMemo } from "react";
 import { loadMemberDetailRows } from "../care-groups/members.sync";
 import { useLiveQuery } from "../sync/index";
+import { untilSynced } from "../sync/untilSynced";
 import { readRows } from "../timeline/timeline.sync";
 import { emergencyMatches, emergencyRefs, storedEmergencyList } from "./emergencyMatches";
 
@@ -85,8 +86,6 @@ export const loadStoredEmergencyList = async (db: SyncDb, groupId: string): Prom
   return storedEmergencyList(members, toEmergencyContacts(rows));
 };
 
-const POLL_MS = 150;
-
 /**
  * After saving the emergency list online, wait (up to `ms`) for it to sync
  * back, so the screen shows it when the sheet closes. False on a timeout
@@ -97,11 +96,5 @@ export const waitForEmergencyList = async (
   groupId: string,
   saved: StoredEmergencyList,
   ms = 5_000,
-): Promise<boolean> => {
-  const end = Date.now() + ms;
-  for (;;) {
-    if (emergencyMatches(await loadStoredEmergencyList(db, groupId), saved)) return true;
-    if (Date.now() >= end) return false;
-    await new Promise((resolve) => setTimeout(resolve, POLL_MS));
-  }
-};
+): Promise<boolean> =>
+  untilSynced(async () => emergencyMatches(await loadStoredEmergencyList(db, groupId), saved), ms);

@@ -88,12 +88,20 @@ export const normalizeAccessCode = (input: string): string | null => {
 /** Bytes from here up are drawn again: below it, every character has the same number of bytes. */
 const EVEN_BYTES = 256 - (256 % ACCESS_CODE_ALPHABET.length);
 
-/** A new code, `CARE-XXXX-XXXX`, each character equally likely, from `random` (crypto bytes on the server). */
+/** Draws allowed for one code. One byte in 32 is drawn again, so working random bytes never need this many. */
+const MAX_DRAWS = 20;
+
+/**
+ * A new code, `CARE-XXXX-XXXX`, each character equally likely, from `random`
+ * (crypto bytes on the server). Throws when `random` gives too few usable bytes.
+ */
 export const formatAccessCode = (random: (size: number) => Uint8Array): string => {
   let body = "";
-  while (body.length < GROUP * 2)
+  for (let draw = 0; body.length < GROUP * 2; draw++) {
+    if (draw === MAX_DRAWS) throw new Error("The random source gave too few usable bytes for an access code");
     for (const byte of random(GROUP * 2 - body.length))
       if (byte < EVEN_BYTES) body += ACCESS_CODE_ALPHABET.charAt(byte % ACCESS_CODE_ALPHABET.length);
+  }
   return `CARE-${body.slice(0, GROUP)}-${body.slice(GROUP)}`;
 };
 

@@ -49,6 +49,11 @@ describe("formatAccessCode", () => {
     expect(counts.size).toBe(ACCESS_CODE_ALPHABET.length);
     expect(new Set(counts.values()).size).toBe(1);
   });
+
+  it("fails rather than draw forever when the bytes never make a code", () => {
+    expect(() => formatAccessCode(() => new Uint8Array())).toThrow();
+    expect(() => formatAccessCode((size) => new Uint8Array(size).fill(255))).toThrow();
+  });
 });
 
 describe("codeState", () => {
