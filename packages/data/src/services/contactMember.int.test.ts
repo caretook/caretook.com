@@ -1,11 +1,11 @@
-import type { ProviderCreateInput, ProviderUpdateInput } from "../db";
+import type { ProviderCreateInput, ProviderUpdateInput, Tx } from "../db";
 
 import { describe, expect, it, vi } from "vitest";
 import { createGroup, createUser, createWorld, ok, system } from "../../test/fixtures";
 import { getDb, withTransaction } from "../db";
 import { entryMemberId } from "../db/schema";
 import { isError } from "../errors";
-import { memberContactShareModel, providerModel } from "../models";
+import { careGroupMemberModel, memberContactShareModel, providerModel } from "../models";
 import {
   accountDeletionService,
   appointmentSeriesService,
@@ -29,6 +29,28 @@ const mobile = (number: string) => [{ label: "Mobile", number }];
 const SAVED = mobile("(555) 010-7001");
 const OWN = mobile("(555) 010-7002");
 const ACCOUNT = mobile("(555) 010-7003");
+
+/** What `second` answers when it starts, and waits, while `first` is done but not committed. */
+const waiting = async (first: (tx: Tx) => Promise<unknown>, second: () => Promise<unknown>) => {
+  const { result } = ok(
+    await withTransaction(async (tx) => {
+      ok<unknown>(await first(tx));
+      const result = second();
+      await vi.waitFor(
+        async () => {
+          const { rowCount } = await getDb().$client.query(
+            `SELECT 1 FROM pg_stat_activity
+             WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0`,
+          );
+          expect(rowCount).toBe(1);
+        },
+        { timeout: 10_000, interval: 10 },
+      );
+      return { result };
+    }),
+  );
+  return codeOf(await result);
+};
 
 const setup = async () => {
   const w = await createWorld({ extras: ["outsider"] });
@@ -166,28 +188,15 @@ describe("linking a saved person to a member", () => {
     const s = await setup();
     const { viewer, owner, admin } = s.u;
     ok(await userContactService.update(viewer.ctx, { phones: SAVED }));
-    /** What `edit` answers when `contactId` is linked while it waits. */
-    const during = async (contactId: string, edit: ProviderUpdateInput) => {
-      const { editing } = ok(
-        await withTransaction(async (tx) => {
-          const input = { groupId: s.groupId, contactId, userId: viewer.user.id };
-          ok(await contactMemberService.link({ ...admin.ctx, tx }, input));
-          const editing = providerService.update(owner.ctx, contactId, edit);
-          await vi.waitFor(
-            async () => {
-              const { rowCount } = await getDb().$client.query(
-                `SELECT 1 FROM pg_stat_activity
-                 WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0`,
-              );
-              expect(rowCount).toBe(1);
-            },
-            { timeout: 10_000, interval: 10 },
-          );
-          return { editing };
-        }),
+    const during = async (contactId: string, edit: ProviderUpdateInput) =>
+      waiting(
+        (tx) =>
+          contactMemberService.link(
+            { ...admin.ctx, tx },
+            { groupId: s.groupId, contactId, userId: viewer.user.id },
+          ),
+        () => providerService.update(owner.ctx, contactId, edit),
       );
-      return codeOf(await editing);
-    };
     const open = async () =>
       ok(await memberSharingService.contactNotices(viewer.ctx, s.groupId)).map((n) => n.field);
 
@@ -198,6 +207,46 @@ describe("linking a saved person to a member", () => {
     expect(await during(dee, { phones: OWN })).toBe("ok");
     expect(await open()).toEqual(["phones"]);
     expect((await s.seen())?.phones).toEqual(OWN);
+  });
+
+  it("never gets back what was cleared or added while an edit of something else waited", async () => {
+    const s = await setup();
+    const { viewer, owner } = s.u;
+    const dee = await s.save({ email: "dee@example.com", address: "1 Elm St" });
+    ok(await s.link(dee));
+    const rename = (id: string) => () => providerService.update(owner.ctx, id, { name: "Dee Renamed" });
+    const cleared = { name: "Dee Renamed", phones: [], email: null, address: null, memberUserId: null };
+    expect(
+      await waiting(
+        (tx) => accountDeletionService.deleteAccount(tx, { userId: viewer.user.id, actorId: viewer.user.id }),
+        rename(dee),
+      ),
+    ).toBe("ok");
+    expect(await s.contact(dee)).toMatchObject(cleared);
+
+    // One linked to nobody keeps a phone given meanwhile.
+    const gus = await s.save({ phones: [] });
+    expect(
+      await waiting((tx) => providerService.update({ ...owner.ctx, tx }, gus, { phones: OWN }), rename(gus)),
+    ).toBe("ok");
+    expect(await s.contact(gus)).toMatchObject({ name: "Dee Renamed", phones: OWN });
+  });
+
+  it("isn't linked by an admin removed or demoted while it waited", async () => {
+    const s = await setup();
+    const { admin, owner } = s.u;
+    const dee = await s.save();
+    const members = ok(
+      await careGroupMemberModel.list({
+        ...system,
+        filter: { groupId: { type: "eq", value: s.groupId }, userId: { type: "eq", value: admin.user.id } },
+      }),
+    );
+    const { id } = members.data[0]!;
+    const demote = (tx: Tx) =>
+      careGroupMemberService.updateRole({ ...owner.ctx, tx }, { id, role: "caretaker" });
+    expect(await waiting(demote, () => s.link(dee))).toBe("contactMemberService:notAllowed");
+    expect((await s.contact(dee))?.memberUserId).toBeNull();
   });
 
   it("can't become a place while linked", async () => {

@@ -1,4 +1,10 @@
-import type { ProviderCreateInput, ProviderUpdateInput, ProviderUpsertInput, Tx } from "../db";
+import type {
+  CareGroupMember,
+  ProviderCreateInput,
+  ProviderUpdateInput,
+  ProviderUpsertInput,
+  Tx,
+} from "../db";
 import type { IncludeDeleted } from "../models/provider";
 import type { ServiceContext } from "./types";
 import type { Provider } from "../db";
@@ -135,17 +141,22 @@ export const update = (ctx: ServiceContext, id: string, input: ProviderUpdateInp
     if (isError(found)) return found;
     if (!found) return notFound();
     let existing = found;
-    let linked = await linkedMember(tx, found);
-    if (isError(linked)) return linked;
-    const refused = await refuseContactEdit(ctx, tx, found);
-    if (refused) return refused;
-    if (linked) {
-      // Read again now that nothing else can change it.
-      const held = await providerModel.getById(id, { ...ctx, tx });
+    let linked: CareGroupMember | null = null;
+    if (found.memberUserId) {
+      // It names an account: held (the memberships first) and read again, as
+      // it may have been unlinked, or the account deleted, while this waited.
+      const ahead = await linkedMember(tx, found);
+      if (isError(ahead)) return ahead;
+      const held = await providerModel.lockLive(id, tx, "update");
       if (isError(held)) return held;
       if (!held) return notFound();
+      const now = await linkedMember(tx, held);
+      if (isError(now)) return now;
       existing = held;
+      linked = now;
     }
+    const refused = await refuseContactEdit(ctx, tx, existing);
+    if (refused) return refused;
     const savedBefore = linked && (await savedOf(tx, linked));
     if (isError(savedBefore)) return savedBefore;
 
@@ -173,11 +184,13 @@ export const update = (ctx: ServiceContext, id: string, input: ProviderUpdateInp
       if (inUse) return inUse;
     }
 
+    // Only what the edit changes: the rest of the row may be newer than what was read.
+    const written = (key: string) => key in patch || (key === "hours" && type !== existing.type);
     const updated = await providerModel.update({
       ...ctx,
       tx,
       filter: { id: { type: "eq", value: id } },
-      data: merged.data,
+      data: Object.fromEntries(Object.entries(merged.data).filter(([key]) => written(key))),
     });
     // Visible but not writable: a viewer.
     if (isError(updated) && updated.code === "baseModel:update:nothingUpdated")
@@ -188,7 +201,7 @@ export const update = (ctx: ServiceContext, id: string, input: ProviderUpdateInp
       if (isError(dropped)) return dropped;
     }
     let row = updated[0] ?? null;
-    if (row?.emergencyRank != null && isPlaceType(type)) {
+    if (row?.emergencyRank != null && isPlaceType(row.type)) {
       const cleared = await setContactRank(tx, row, null);
       if (cleared) return cleared;
       row = { ...row, emergencyRank: null };
@@ -196,12 +209,13 @@ export const update = (ctx: ServiceContext, id: string, input: ProviderUpdateInp
     // Linked while this waited for the row (not locked ahead: every edit would
     // pay for it). The link itself told the member of what differed then.
     if (!linked && row?.memberUserId) {
-      linked = await linkedMember(tx, row);
-      if (isError(linked)) return linked;
-      if (linked && isPlaceType(type)) return linkedToMember();
+      const since = await linkedMember(tx, row);
+      if (isError(since)) return since;
+      linked = since;
+      if (linked && isPlaceType(row.type)) return linkedToMember();
       if (linked && linked.userId !== ctx.authUser?.id) {
         const now = row;
-        const changed = SHARED_FIELDS.filter((field) => contactDiffers(field, now, found));
+        const changed = SHARED_FIELDS.filter((f) => f in patch && contactDiffers(f, now, found));
         const noticed = await noticeSaved(tx, linked, changed);
         if (noticed) return noticed;
       }

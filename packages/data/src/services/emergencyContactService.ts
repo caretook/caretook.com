@@ -36,7 +36,12 @@ export const lockForManager = async (
   if (isError(role)) return role;
   if (!role) return newError({ code: codes.notFound });
   if (!canManageEmergencyContacts(role)) return newError({ code: codes.notAllowed });
-  return careGroupMemberModel.lockGroupMembers(groupId, tx);
+  const members = await careGroupMemberModel.lockGroupMembers(groupId, tx);
+  if (isError(members) || isSystemUser(ctx.authUser)) return members;
+  // Judged again as they are now: the actor may have been removed, or lost the role, while this waited.
+  const now = members.find((m) => m.userId === ctx.authUser?.id);
+  if (!now) return newError({ code: codes.notFound });
+  return canManageEmergencyContacts(now.role) ? members : newError({ code: codes.notAllowed });
 };
 
 /** Set a saved person's place on the list. Unchecked: the caller has checked the actor and holds the memberships. */
