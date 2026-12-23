@@ -81,6 +81,21 @@ describe("gatherLines", () => {
       expect(watch([[line("a", one, 0)], 900], [[line("a", other, 0)], 300])).toHaveLength(2);
   });
 
+  it("takes the same words with one digit or letter other, seen for a moment of a long look, for a misreading", () => {
+    const seen = (steady: string, other: string, ms: number) =>
+      watch([[line("a", steady, 0)], 1000], [[line("a", other, 0)], ms], [[line("a", steady, 0)], 1000]);
+    expect(seen("QTY: 30", "QTY: 80", 250)).toEqual(["QTY: 30"]);
+    expect(seen("DATE FILLED: 12/04/2026", "DATE FILLED: 72/04/2026", 250)).toEqual([
+      "DATE FILLED: 12/04/2026",
+    ]);
+    // Seen for long enough, it is a second value.
+    expect(seen("QTY: 30", "QTY: 80", 400)).toHaveLength(2);
+    // A lost mark, a digit more or fewer, or two words other, is one however short.
+    expect(seen("WARFARIN 2.5 MG", "WARFARIN 25 MG", 250)).toHaveLength(2);
+    expect(seen("REFILLS: 2", "REFILLS: 12", 250)).toHaveLength(2);
+    expect(seen("TAKE 1 TABLET EVERY 4 HOURS", "TAKE 7 TABLET EVERY 9 HOURS", 250)).toHaveLength(2);
+  });
+
   it("drops a piece whose end the edge of view cut, its last letters read as others", () => {
     const whole = "LISINOPRIL 10 MG TABLET";
     for (const piece of ["TINOPRIL 10 MG TAB3", "UNOPRIL 10 MG TAB", "LISINOPRIL 10 3", "7OPRIL 10 MG TT"])
