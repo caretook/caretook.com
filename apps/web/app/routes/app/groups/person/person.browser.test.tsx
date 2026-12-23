@@ -268,6 +268,37 @@ describe("a member the group saved", () => {
     expect(bandNames()).not.toContain("Notes on J. from choir");
   });
 
+  const RECEIPT = {
+    id: "7e1c9a40-2b6d-4f3e-8a15-0c9d4e2f1c61",
+    providerId: JORDY.id,
+    kind: "other",
+    name: "Key receipt",
+  } as const;
+  const jordyBand = () => document.querySelector(`main [data-person-notes="${JORDY.id}"]`)?.textContent ?? "";
+
+  test("a second contact's only file, removed, is still there for an owner to bring back", async () => {
+    const removed = recipientDocument({ ...RECEIPT, deletedAt: hoursAgo(1) });
+    await open(personUrl(JORDAN.id), { role: "owner", fixtures: [DOCTOR, JORDY, removed] });
+    await waitUntil(() => jordyBand().includes("Removed files"), "the removed file");
+  });
+
+  test("a note begun on a second contact stays when its only file goes", async () => {
+    const device = await open(personUrl(JORDAN.id), {
+      fixtures: [DOCTOR, JORDY, recipientDocument(RECEIPT)],
+    });
+    await userEvent.click(await found(() => notesOf(JORDY.id)));
+    await userEvent.keyboard("Has the spare key");
+    await expect
+      .poll(() => device.query("SELECT id FROM note_document WHERE id = ?", [JORDY.id]))
+      .toHaveLength(1);
+    await device.sync(recipientDocument({ ...RECEIPT, deletedAt: hoursAgo(0) }));
+    await expect
+      .poll(() => device.query("SELECT id FROM recipient_document WHERE deleted_at IS NULL"))
+      .toEqual([]);
+    await device.settle();
+    expect(notesOf(JORDY.id)?.textContent).toContain("Has the spare key");
+  });
+
   test("their specialty is changed in a form without how to reach them, which stays as saved", async () => {
     const device = await open(personUrl(JORDAN.id), { fixtures: [DOCTOR] });
     await expect.element(heading()).toBeVisible();

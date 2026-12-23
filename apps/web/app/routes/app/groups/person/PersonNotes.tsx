@@ -4,6 +4,7 @@ import type { NoteStart } from "./loadPerson";
 
 import { providers } from "@caretook/data/i18n";
 import { useMemo, useState } from "react";
+import { useRemovedFiles } from "~/components/documents/RemovedFiles";
 import { LiveNotesEditor } from "~/components/notes";
 import { Message, Section } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
@@ -19,7 +20,11 @@ import { useProviderNotes } from "../provider/useProviderNotes";
 
 const NO_ROWS: DocumentRow[] = [];
 
-/** Another of their contacts' notes and files, where it has either (a file waiting to upload counts). */
+/**
+ * Another of their contacts' notes and files, where it has either (a file
+ * waiting to upload counts, and one this user may bring back). Once shown it
+ * stays: a note may have been typed there since.
+ */
 export function OtherNotes(props: { contactId: string; name: string; of: string; start: NoteStart }) {
   const { id: groupId } = useGroup();
   const owner = useMemo(
@@ -29,7 +34,11 @@ export function OtherNotes(props: { contactId: string; name: string; of: string;
   const query = ownerFilesQuery(owner);
   const { rows } = useLiveRows<DocumentRow>(query.sql, query.params, NO_ROWS);
   const waiting = useWaiting(groupId, owner);
-  if (!props.start.hasDocument && !rows.length && !waiting.length) return null;
+  const removed = useRemovedFiles(groupId, owner);
+  const has = props.start.hasDocument || rows.length > 0 || waiting.length > 0 || removed.length > 0;
+  const [shown, setShown] = useState(has);
+  if (has && !shown) setShown(true);
+  if (!has && !shown) return null;
   return <PersonNotes {...props} />;
 }
 
