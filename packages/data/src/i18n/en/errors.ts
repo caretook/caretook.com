@@ -239,6 +239,7 @@ export const errors = defineNamespace("errors", {
       practiceHasProviders:
         "People are linked to this place. Move them to another place, or delete them, first.",
       linkedToMember: "This contact is merged with a member of the group. Separate them first.",
+      onEmergencyList: "This person is an emergency contact. Remove them from the emergency contacts first.",
       notMembersContact: "They aren't a member of this group anymore",
     },
     contactMemberService: {

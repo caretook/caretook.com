@@ -24,7 +24,7 @@ import { installTestDatabase, type SyncDb } from "~/lib/sync";
 import { textOf } from "~/lib/i18n/text";
 import { PHONE_LABELS } from "~/lib/providers/contactActions";
 import { specialtySuggestions } from "~/lib/providers/specialties";
-import { renderWithDevice } from "../../../../../test/device";
+import { openDevice, renderWithDevice } from "../../../../../test/device";
 import { flattenFixtures, fx, providerPlace, TEST_USER } from "../../../../../test/fixtures";
 import { requiredLabels, saysOptional } from "../../../../../test/required";
 import {
@@ -652,6 +652,20 @@ describe("the device module's refusals", () => {
     );
     expect(links.length).toBe(1);
     expect((await device.queued()).length).toBe(1);
+  });
+
+  test("an emergency contact can't become a place until they're off the list; one without a phone isn't on it", async () => {
+    const phones = [{ label: "Mobile", number: "(555) 010-7301" }];
+    const listed = fx.provider({ type: "friend", name: "Rosa Lind", phones, emergencyRank: 1 });
+    const silent = fx.provider({ type: "friend", name: "Gus Lind", phones: [], emergencyRank: 2 });
+    const { db, query } = await openDevice({ fixtures: [directory(), listed, silent] });
+    expect(await updateProvider(db, listed.id, { type: "practice" })).toMatchObject({ ok: false });
+    expect(await updateProvider(db, silent.id, { type: "practice" })).toMatchObject({ ok: true });
+    const types = await query("SELECT type FROM provider WHERE id IN (?, ?) ORDER BY name", [
+      silent.id,
+      listed.id,
+    ]);
+    expect(types).toEqual([{ type: "practice" }, { type: "friend" }]);
   });
 
   test("a viewer's device refuses to add, edit, delete, link or create-and-link, and queues nothing", async () => {

@@ -13,6 +13,7 @@ import { withTransaction } from "../db";
 import {
   canBeAt,
   isAppMadeContact,
+  isOnEmergencyList,
   isPlaceType,
   PRACTICE_IN_USE_ISSUE,
   providerContentZSchema,
@@ -45,6 +46,7 @@ const practiceInUse = () =>
   newError({ code: "providerService:practiceInUse", meta: { issues: [{ ...PRACTICE_IN_USE_ISSUE }] } });
 
 const linkedToMember = () => newError({ code: "providerService:linkedToMember" });
+const onEmergencyList = () => newError({ code: "providerService:onEmergencyList" });
 const notMembersContact = () => newError({ code: "providerService:notMembersContact" });
 const practiceHasProviders = () => newError({ code: "providerService:practiceHasProviders" });
 
@@ -128,8 +130,8 @@ export const create = (ctx: ServiceContext, input: ProviderCreateInput) =>
 /**
  * Edit a provider. The group is fixed, and the merged provider must be valid.
  * A new type drops the links to places it rules out (a person who turns out
- * to be a practice), and its place on the emergency list when it's no person.
- * One linked to a member is edited by who may edit that member's details, and
+ * to be a practice). Someone on the emergency list can't become a place: they
+ * come off the list first. One linked to a member is edited by who may edit that member's details, and
  * what the group sees of them follows, the member told where it now differs
  * from their account's; it can't become a place. An emergency contact is
  * edited by owners and admins.
@@ -183,6 +185,7 @@ export const update = (ctx: ServiceContext, id: string, input: ProviderUpdateInp
     const { type } = merged.data;
     if (type !== existing.type) {
       if (linked && isPlaceType(type)) return linkedToMember();
+      if (isOnEmergencyList(existing) && isPlaceType(type)) return onEmergencyList();
       const inUse = await checkPracticeInUse(ctx, tx, { id, groupId, to: type });
       if (inUse) return inUse;
     }
@@ -205,6 +208,9 @@ export const update = (ctx: ServiceContext, id: string, input: ProviderUpdateInp
     }
     let row = updated[0] ?? null;
     if (row?.emergencyRank != null && isPlaceType(row.type)) {
+      // Put on the emergency list while this waited for the row.
+      if (existing.emergencyRank == null && isOnEmergencyList(row)) return onEmergencyList();
+      // One without a phone wasn't shown on it.
       const cleared = await setContactRank(tx, row, null);
       if (cleared) return cleared;
       row = { ...row, emergencyRank: null };

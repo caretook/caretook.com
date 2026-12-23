@@ -20,9 +20,11 @@ import {
   entryProviderId,
   canBeAt,
   canHavePlaces,
+  isOnEmergencyList,
   isPlaceType,
   LINKED_TO_MEMBER_MESSAGE,
   memberContactId,
+  ON_EMERGENCY_LIST_MESSAGE,
   parseProviderPhones,
   PRACTICE_HAS_PROVIDERS_MESSAGE,
   PRACTICE_IN_USE_ISSUE,
@@ -422,6 +424,7 @@ export const updateProvider = async (
   if (!merged.success) return invalid(PROVIDER_INVALID, merged.error);
   const { type } = merged.data;
   if (existing.memberId && isPlaceType(type)) return refuse(LINKED_TO_MEMBER_MESSAGE);
+  if (isOnEmergencyList(existing) && isPlaceType(type)) return refuse(ON_EMERGENCY_LIST_MESSAGE);
   if (type !== existing.type) {
     const here = await readPeopleHere(db, existing);
     const inUse = placeInUseRefusal(
