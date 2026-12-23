@@ -1,5 +1,5 @@
 // @ts-check
-// `platform-boundary`: platform code imports no product, one product imports no other, and shared
+// `caretook/platform-boundary`: platform code imports no product, one product imports no other, and shared
 // plumbing imports neither side (platform-map.mjs says which side a file is on, and who may
 // import whom). Every import form counts, type-only ones too, and a name is followed through
 // index files to the file declaring it.

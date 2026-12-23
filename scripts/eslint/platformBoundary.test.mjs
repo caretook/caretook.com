@@ -17,7 +17,7 @@ import {
 } from "./platform-boundary.mjs";
 import { sideOf } from "./platform-map.mjs";
 
-// `platform-boundary` (platform-boundary.mjs), type-aware, on the small project in
+// `caretook/platform-boundary` (platform-boundary.mjs), type-aware, on the small project in
 // fixtures/platform-boundary/ (two made-up products, `one` and `two`; each case's code stands in
 // for a side's file.ts), then the list's own functions, then the real list.
 

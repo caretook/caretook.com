@@ -8,7 +8,7 @@
 // Rules held to per-file ceilings (`ceilingRules`) wrap with ceiling.mjs's `withCeiling`.
 // `typed-device-rows` (typed-device-rows.mjs) runs on the web app's source, held to its ceilings.
 // `no-wall-clock` (no-wall-clock.mjs) runs on every Vitest test file, held to its ceilings.
-// `platform-boundary` (`platformGuard`) runs on the app's and the packages' source; its sides:
+// `caretook/platform-boundary` (`platformGuard`) runs on the app's and the packages' source; its sides:
 // platform-map.mjs, its list: platform-crossings.json.
 // `ordered-reads` (ordered-reads.mjs) runs on the TypeScript tests and the app's device queries,
 // held to its ceilings.
