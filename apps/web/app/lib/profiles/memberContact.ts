@@ -1,7 +1,14 @@
 import type { SharedField } from "@caretook/data/schema";
 import type { ContactAction } from "../providers/contactActions";
 
-import { callAction, mailtoHref, mapsHref, phoneLabelText, textAction } from "../providers/contactActions";
+import {
+  callAction,
+  isFax,
+  mailtoHref,
+  mapsHref,
+  phoneLabelText,
+  textAction,
+} from "../providers/contactActions";
 import type { SharedContact } from "@caretook/data/domain";
 import { careText, type Words } from "@caretook/data/i18n";
 import { activeWords } from "../i18n/useWords";
@@ -28,10 +35,10 @@ export const memberShare = (row: ShareColumns): SharedContact => {
   };
 };
 
-/** One line of a member's contact details: the link, what it shows, a caption, and a text action for numbers. */
+/** One line of a member's contact details: the link (null for a fax), what it shows, a caption, and a text action for numbers. */
 export type MemberContactLine = {
   field: SharedField;
-  action: ContactAction;
+  action: ContactAction | null;
   /** What the line shows: the number, the email, the address on one line. */
   text: string;
   /** A number's label ("Mobile"), or null. */
@@ -50,7 +57,7 @@ export const oneLine = (address: string) =>
 
 /**
  * A member's contact details as links: each number (call, with a text action
- * beside it), then the email and the address (maps). Only what makes a link.
+ * beside it), then the email and the address (maps). Only what makes a link, and a fax as text.
  */
 export const memberContactLines = (
   name: string,
@@ -61,7 +68,7 @@ export const memberContactLines = (
   const lines: MemberContactLine[] = [];
   for (const phone of share.phones ?? []) {
     const action = callAction(name, phone, words);
-    if (!action) continue;
+    if (!action && !isFax(phone, words)) continue;
     lines.push({
       field: "phones",
       action,

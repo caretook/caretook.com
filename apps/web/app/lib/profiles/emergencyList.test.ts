@@ -77,7 +77,7 @@ describe("emergencyEntries", () => {
   it("gives each number a call and text link named for the contact", () => {
     const [entry] = emergencyEntries([], [rosa]);
     const [line] = emergencyPhoneLines(entry!);
-    expect(line?.action.label).toMatch(/^Call Rosa Example/);
+    expect(line?.action?.label).toMatch(/^Call Rosa Example/);
     expect(line?.sms?.href).toMatch(/^sms:/);
   });
 });
@@ -198,7 +198,7 @@ describe("in both languages", () => {
       [],
     );
     const lines = (words?: typeof SPANISH) =>
-      emergencyPhoneLines(entry!, words).map((l) => [l.action.label, l.sms?.label, l.caption]);
+      emergencyPhoneLines(entry!, words).map((l) => [l.action?.label, l.sms?.label, l.caption]);
     expect(lines()).toEqual([
       ["Call Ana, mobile", "Text Ana, mobile", "Mobile"],
       ["Call Ana, casa de ana", "Text Ana, casa de ana", "Casa de Ana"],
@@ -210,7 +210,7 @@ describe("in both languages", () => {
       ["Llamar a Ana", "Enviar un mensaje de texto a Ana", null],
     ]);
     // The numbers dialled never change with the language.
-    const hrefs = (words?: typeof SPANISH) => emergencyPhoneLines(entry!, words).map((l) => l.action.href);
+    const hrefs = (words?: typeof SPANISH) => emergencyPhoneLines(entry!, words).map((l) => l.action?.href);
     expect(hrefs(SPANISH)).toEqual(hrefs());
   });
 });

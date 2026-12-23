@@ -85,7 +85,7 @@ describe("the emergency list, in English and Spanish", () => {
 describe("a member's contacts, in English and Spanish", () => {
   it("names the email and map links", () => {
     const share = { phones: null, email: "sam@example.com", address: "1 Elm St" };
-    expect(both((w) => memberContactLines("Sam", share, w).map((l) => l.action.label))).toEqual([
+    expect(both((w) => memberContactLines("Sam", share, w).map((l) => l.action?.label))).toEqual([
       ["Email Sam", "Open Sam's address in maps"],
       ["Enviar un correo a Sam", "Abrir la dirección de Sam en mapas"],
     ]);

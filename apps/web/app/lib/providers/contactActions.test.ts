@@ -168,7 +168,7 @@ describe("allActions", () => {
 
 describe("contactDetails", () => {
   it("shows every number with its label, then the address on one line and the email", () => {
-    expect(contactDetails(alvarez).map((d) => [d.action.kind, d.action.label, d.text, d.caption])).toEqual([
+    expect(contactDetails(alvarez).map((d) => [d.action?.kind, d.action?.label, d.text, d.caption])).toEqual([
       ["call", "Call Dr. Elena Alvarez, office", "(555) 010-2200 x214", "Office"],
       ["call", "Call Dr. Elena Alvarez, after hours", "(555) 010-2299", "After hours"],
       ["map", "Open Dr. Elena Alvarez's address in maps", "1200 Westside Ave, Springfield, CA 90000", null],
@@ -187,7 +187,7 @@ describe("contactDetails", () => {
         ],
         email: " ",
         address: null,
-      }).map((d) => [d.action.kind, d.caption]),
+      }).map((d) => [d.action?.kind, d.caption]),
     ).toEqual([["call", null]]);
   });
 });
@@ -216,6 +216,30 @@ describe("rowContact", () => {
     expect(
       rowContact({ name: "Aide", phones: [{ label: "", number: "ask" }], email: " ", address: "\n" }).call,
     ).toBeNull();
+  });
+});
+
+describe("a fax (B-3403)", () => {
+  const fax = { label: "Fax", number: "(555) 010-2201" };
+  const office = { label: "Office", number: "(555) 010-2200" };
+  const place = (phones: { label: string; number: string }[]) => ({
+    name: "Harbor Clinic",
+    phones,
+    email: null,
+    address: null,
+  });
+
+  it("is never called or texted: the next number is", () => {
+    const href = "tel:5550102200";
+    expect(quickActions(place([fax, office])).map((a) => a.href)).toEqual([href]);
+    expect(allActions(place([fax, office])).map((a) => a.href)).toEqual([href]);
+    expect(rowContact(place([fax, office])).call?.action.href).toBe(href);
+    expect(quickActions(place([fax]))).toEqual([]);
+    expect(textAction("Sam", fax)).toBeNull();
+  });
+
+  it("still shows among someone's details, with no action", () => {
+    expect(contactDetails(place([fax]))).toEqual([{ action: null, text: fax.number, caption: "Fax" }]);
   });
 });
 

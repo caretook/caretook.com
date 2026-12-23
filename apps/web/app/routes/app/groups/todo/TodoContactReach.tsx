@@ -12,7 +12,7 @@ import { useGroup } from "~/lib/app-shell/group";
 import { firstNameOf } from "~/lib/care-groups/personName";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
-import { phoneLabelText, smsHref } from "~/lib/providers/contactActions";
+import { isFax, phoneLabelText, smsHref } from "~/lib/providers/contactActions";
 import { mayEditContact } from "~/lib/providers/contactAccess";
 import { isProviderType, providerQuery, toProvider } from "~/lib/providers/providers.sync";
 import { PROVIDER_SHEET_STATE } from "~/lib/providers/providerSheetLink";
@@ -43,7 +43,7 @@ export function TodoContactName({ contactId, contact }: { contactId: string; con
 /**
  * Under an open todo that a saved person has: that they won't see it here,
  * and "Text Dee", which opens the messages app with the todo written out (a
- * menu of their numbers when there are several). With no number, writers can add one.
+ * menu of their numbers when there are several). With no number to text, writers can add one.
  */
 export function TodoContactReach({
   todo,
@@ -66,7 +66,7 @@ export function TodoContactReach({
   const name = firstNameOf(person.name);
   const message = due ? tTodo("page.text.due", { title: todo.title, due }) : todo.title;
   const numbers = person.phones.flatMap((phone, i) => {
-    const href = smsHref(phone.number, message);
+    const href = isFax(phone, words) ? null : smsHref(phone.number, message);
     return href
       ? [
           {
