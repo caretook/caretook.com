@@ -38,6 +38,7 @@ export const entryMembers = defineNamespace("entryMembers", {
     notInGroup: "Not in this group",
     add: "Add “{{name}}”",
     none: "Type a name to add someone",
+    done: "Assigned to {{name}}",
     saved: "{{name}} saved to Providers and assigned",
     wontSee: "{{name}} isn't in this group and won't see this.",
     addPhone: "Add a phone number",

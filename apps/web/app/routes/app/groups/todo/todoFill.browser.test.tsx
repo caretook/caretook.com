@@ -34,7 +34,7 @@ const open = (path: string, role: GroupRole) =>
     fixtures: [JUDY, FREE, STEP],
   });
 
-const { sheet, assign } = words.text;
+const { assign } = words.text;
 const fill = (text: string, values: Record<string, string>) =>
   text.replace(/\{\{(\w+)\}\}/g, (_, key: string) => values[key] ?? "");
 
@@ -66,7 +66,7 @@ describe("Fill it on a todo nobody has", () => {
     expect(CLAIM()).toBeNull();
 
     const toast = page.getByRole("alertdialog", {
-      name: fill(sheet.needs.filled, { name: JUDY_NAME, role: TITLE }),
+      name: fill(assign.done, { name: JUDY_NAME }),
     });
     await userEvent.click(toast.getByRole("button", { name: "Undo" }));
     await expect.poll(() => assignee(device)).toEqual(NOBODY);

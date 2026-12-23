@@ -42,6 +42,10 @@ describe("messageText", () => {
     expect(messageText("Too big: expected string to have <=3 characters", "es")).toBe(
       "3 caracteres como máximo",
     );
+    // English has no catalog loaded to find it in.
+    expect(messageText("Too big: expected string to have <=1000 characters", "en")).toBe(
+      "Keep this to 1,000 characters or fewer",
+    );
   });
 
   it("writes the words inside a message in the language too", () => {

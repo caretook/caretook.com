@@ -4,7 +4,7 @@ import { defineNamespace } from "../namespace";
 // translation is checked against and looked up by, so it loads with one, never with the English screens
 // (errorLookup.ts). `codes`: the services' 4xx codes, word for word. `validation`: the schemas' messages. `device`:
 // the local writes' refusals (`*.sync.ts`). `zod`: what Zod says where a schema has no message, without its technical
-// part (messageKey.ts).
+// part (messageKey.ts); English screens say its limits plainly (plainLimit.ts).
 export const errors = defineNamespace("errors", {
   codes: {
     settings: { signupClosed: "This isn't available right now. Try again later." },

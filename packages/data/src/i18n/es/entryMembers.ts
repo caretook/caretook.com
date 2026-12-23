@@ -36,6 +36,7 @@ export default {
       notInGroup: "No está en este grupo",
       add: "Agregar “{{name}}”",
       none: "Escribe un nombre para agregar a alguien",
+      done: "Asignada a {{name}}",
       saved: "Se guardó a {{name}} en Profesionales y se le asignó",
       wontSee: "{{name}} no está en este grupo y no verá esto.",
       addPhone: "Agregar un número de teléfono",
