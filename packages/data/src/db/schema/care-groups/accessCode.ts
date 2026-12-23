@@ -85,10 +85,15 @@ export const normalizeAccessCode = (input: string): string | null => {
   return Array.from({ length: GROUPS }, (_, i) => chars.slice(i * GROUP, (i + 1) * GROUP)).join("-");
 };
 
-/** A new code, `CARE-XXXX-XXXX`, from `random` (crypto bytes on the server). */
-export const formatAccessCode = (random: Uint8Array): string => {
-  const pick = (i: number) => ACCESS_CODE_ALPHABET[(random[i] ?? 0) % ACCESS_CODE_ALPHABET.length];
-  const body = Array.from({ length: GROUP * 2 }, (_, i) => pick(i)).join("");
+/** Bytes from here up are drawn again: below it, every character has the same number of bytes. */
+const EVEN_BYTES = 256 - (256 % ACCESS_CODE_ALPHABET.length);
+
+/** A new code, `CARE-XXXX-XXXX`, each character equally likely, from `random` (crypto bytes on the server). */
+export const formatAccessCode = (random: (size: number) => Uint8Array): string => {
+  let body = "";
+  while (body.length < GROUP * 2)
+    for (const byte of random(GROUP * 2 - body.length))
+      if (byte < EVEN_BYTES) body += ACCESS_CODE_ALPHABET.charAt(byte % ACCESS_CODE_ALPHABET.length);
   return `CARE-${body.slice(0, GROUP)}-${body.slice(GROUP)}`;
 };
 

@@ -23,11 +23,31 @@ describe("normalizeAccessCode", () => {
 
 describe("formatAccessCode", () => {
   it("makes CARE- plus eight unambiguous characters", () => {
-    const code = formatAccessCode(new Uint8Array([0, 1, 2, 3, 250, 251, 252, 253]));
+    const code = formatAccessCode((size) => new Uint8Array(size).map((_, i) => i * 30));
     expect(code).toMatch(/^CARE-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
     for (const ch of code.slice(5).replace("-", "")) expect(ACCESS_CODE_ALPHABET).toContain(ch);
     expect(ACCESS_CODE_ALPHABET).not.toMatch(/[01OIL]/);
     expect(normalizeAccessCode(code)).toBe(code);
+  });
+
+  it("draws again for a byte that would favor some characters, so each is as likely", () => {
+    const counts = new Map<string, number>();
+    // Every byte value once, as the first of eight; the seven after it are "2".
+    for (let byte = 0; byte < 256; byte++) {
+      const draws = [new Uint8Array([byte, 0, 0, 0, 0, 0, 0, 0])];
+      const redraws: number[] = [];
+      const code = formatAccessCode((size) => {
+        const next = draws.shift();
+        if (next) return next;
+        redraws.push(size);
+        return new Uint8Array(size);
+      });
+      expect(code).toMatch(/^CARE-[2-9A-Z]{4}-[2-9A-Z]{4}$/);
+      if (redraws.length) expect(redraws).toEqual([1]);
+      else counts.set(code.charAt(5), (counts.get(code.charAt(5)) ?? 0) + 1);
+    }
+    expect(counts.size).toBe(ACCESS_CODE_ALPHABET.length);
+    expect(new Set(counts.values()).size).toBe(1);
   });
 });
 
