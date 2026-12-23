@@ -8,3 +8,5 @@ minimumReleaseAge: 1440
 # this when a Starlight release takes the newer one (`pnpm peers check`).
 overrides:
   "@astrojs/mdx": 8.1.6
+  # svgo and css-select 6 want 7.x (B-3070). Drop when svgo asks for 8.1.0 or later.
+  css-what: 8.1.0
