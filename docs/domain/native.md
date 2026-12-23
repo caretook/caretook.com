@@ -6,6 +6,7 @@ The native app's code: `apps/web/app/lib/native/`, the one place that knows the 
 
 - `isNativeApp()`, `nativePlatform()`: from Capacitor's global, so the web never loads a plugin. Screens call this module, never a plugin.
 - **Off-site links** open in the system browser (`openExternal`, `installNativeLinks`: http(s) anchors to another host; blob and download links stay); a file is saved by writing it to the cache's `shared/` folder (each in a folder named by its time, a display name made one safe file name) and opening the share sheet (`saveFile`; a cancel is no error). The app it went to may read it late, so it stays a day (`SHARED_KEPT_MS`): `tidySharedFiles` deletes older ones before each share, at start and on resume; every device wipe (`forgetUserData`) empties the folder (`forgetSharedFiles`: only the plugin's "doesn't exist" code is no failure). The web keeps its new tab and download.
+- **File fields that take pictures offer the camera:** on the iPhone that needs `NSCameraUsageDescription` in `Info.plist`, or iOS ends the app at the tap. A field that took video would need the microphone's too.
 - **No print in the app** (`canPrint()`): WKWebView's `window.print` does nothing, so print buttons hide; the share sheet's PDF covers it.
 - `onResume`, `onPause`, `onAppLink`: the app's lifecycle and the links that open it; the web follows `visibilitychange`.
 - The top safe area pads the header (`env(safe-area-inset-top)`; `--app-header-h`).
