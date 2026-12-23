@@ -375,6 +375,22 @@ describe("a linked member who goes", () => {
     expect((await s.seen(caretaker))?.phones).toEqual(SAVED);
   });
 
+  it("shows the group what an edit under way as they join again saves, not what it replaces", async () => {
+    const s = await setup();
+    const { viewer, owner } = s.u;
+    const dee = await s.save();
+    ok(await s.link(dee));
+    ok(await careGroupMemberService.leave(viewer.ctx, s.groupId));
+    const membership = { groupId: s.groupId, userId: viewer.user.id, role: "viewer" as const };
+    expect(
+      await waiting(
+        (tx) => providerService.update({ ...owner.ctx, tx }, dee, { phones: OWN }),
+        () => careGroupMemberService.create(system, membership),
+      ),
+    ).toBe("ok");
+    expect((await s.seen())?.phones).toEqual(OWN);
+  });
+
   it("clears how to reach them when the account goes, in a group left earlier too", async () => {
     const s = await setup();
     const { viewer } = s.u;
