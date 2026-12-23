@@ -29,6 +29,7 @@ import { fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { getByCss } from "../../../../../test/locators";
 import { PROBE } from "../../../../../test/probe";
 import { closeSheet, openProviders, openSection } from "../providers/providerWorld";
+import { openSection } from "./entrySectionsWorld";
 import * as entryRoute from "./route";
 
 // A draft's first save gives its page the entry's own URL. An open sheet is
@@ -157,6 +158,7 @@ const chips = () =>
  * names an element by its placeholder, and a field's changes when the page takes the stored entry.
  */
 const fill = async (field: string, text: string) => {
+  if (field === PLACE_FIELD) await openSection("place");
   await userEvent.fill(getByCss(field), text);
   await userEvent.keyboard("{Enter}");
 };

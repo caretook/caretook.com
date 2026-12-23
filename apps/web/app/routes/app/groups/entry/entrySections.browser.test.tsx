@@ -215,10 +215,11 @@ describe("the header", () => {
 describe("closed sections", () => {
   test("a role needed: Seeing and Assigned to closed to their summaries, Needs someone open, an adder's empty Files no toggle; no buttons in the headings", async () => {
     const device = await open(VISIT.id);
-    await waitUntil(() => headings().length === 5, "five sections");
+    await waitUntil(() => headings().length === 6, "six sections");
     await device.settle();
     expect(opened()).toEqual({
       with: "false",
+      place: "true",
       caretakers: "false",
       needs: "true",
       tags: undefined,
@@ -233,7 +234,7 @@ describe("closed sections", () => {
     expect(headingButtons()).toEqual([]);
     // Hovered, a section's heading takes the kit's ghost fill (B-1574).
     await expectGhostHover(
-      await found(() => sectionEls()[1]?.querySelector<HTMLElement>("[data-section-toggle]")),
+      await found(() => section(sections.assigned)?.querySelector<HTMLElement>("[data-section-toggle]")),
     );
 
     await userEvent.click(page.getByRole("button", { name: sections.needsSomeone, exact: true }));
@@ -249,7 +250,7 @@ describe("closed sections", () => {
 
   test("a closed heading's summary stays clear of the right edge, by at least the chevron's gap on the left", async () => {
     const device = await open(VISIT.id);
-    await waitUntil(() => headings().length === 5, "five sections");
+    await waitUntil(() => headings().length === 6, "six sections");
     await device.settle();
     for (const region of ["with", "caretakers"]) {
       const toggle = await found(() =>
@@ -323,7 +324,7 @@ describe("in Spanish", () => {
   test("a stored event: the Seeing and Going to rows, linked todos and the ⋯ menu's visit prep are in Spanish", async () => {
     await applyLanguage("es");
     await open(VISIT.id);
-    await waitUntil(() => headings().length === 5, "five sections");
+    await waitUntil(() => headings().length === 6, "six sections");
     expect(headings().slice(0, 3)).toEqual(["Con quién", "Adónde", "Asignado a"]);
     await expect.element(page.getByRole("heading", { name: "Tareas", exact: true })).toBeVisible();
     await expect.element(page.getByRole("button", { name: "Vincular una tarea" })).toBeVisible();

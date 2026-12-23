@@ -48,7 +48,7 @@ const screen = (path: string, id: string): DeviceRoute => ({
 
 const ROUTES = [
   screen("/app/groups/:groupId/timeline", "routes/app/groups/timeline/route"),
-  screen("/app/groups/:groupId/providers", "routes/app/groups/providers/route"),
+  screen("/app/groups/:groupId/contacts", "routes/app/groups/providers/route"),
   screen("/app/settings", "routes/app/settings/route"),
 ];
 
