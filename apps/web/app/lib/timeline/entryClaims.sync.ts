@@ -12,6 +12,7 @@ import {
 import { entryMemberId, entryMemberLinkZSchema } from "@caretook/data/schema";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { invalid, refuse } from "../core/api";
+import { isLivePerson } from "../providers/heldContact.sync";
 import { careGroupMembers, providers, timelineEntryMembers, timelineEntryNeeds } from "../sync/schema";
 import { entryMemberRow } from "./entryMembers.sync";
 import { forbidden, missing, readRows, toTimelineEntry } from "./timeline.sync";
@@ -95,13 +96,13 @@ export const isOpenIn = async (tx: Tx, entry: ClaimEntry, role: string) => {
 };
 
 /**
- * `claimRole`'s write, in a transaction the caller holds: put `userId` (this
- * device's user, unless a writer names another member) in `role` on `entry`
+ * `claimRole`'s write, in a transaction the caller holds: put `who` (this
+ * device's user, unless a writer names another member or a saved person) in `role` on `entry`
  * where it's needed and open. Already in it, or in one that reads the same:
  * nothing changes. `always`, a
- * writer's, puts them there whoever else has it, needed or not. The row is
+ * writer's, puts them there whoever else has it, needed or not. A member's row is
  * `claimed`, so they can give it back themselves. In an open role this user's
- * own row goes up as a claim, and another member's as a fill, which the server
+ * own row goes up as a claim, and anyone else's as a fill, which the server
  * drops once someone else has the role; a row in one that isn't open is a
  * plain link.
  */
@@ -110,13 +111,20 @@ export const claimIn = async (
   db: SyncDb,
   entry: ClaimEntry,
   role: EntryRole,
-  { userId = db.userId.toLowerCase(), always = false }: { userId?: string; always?: boolean } = {},
+  {
+    who = { userId: db.userId.toLowerCase() },
+    always = false,
+  }: { who?: { userId: string } | { contactId: string }; always?: boolean } = {},
 ): Promise<CreateResult> => {
+  const { userId = null, contactId = null } = who as { userId?: string; contactId?: string };
   const { id: entryId, groupId } = entry;
   const { memberIds, links, needs } = await peopleIn(tx, entry);
-  if (!memberIds.has(userId)) return forbidden as Refusal;
+  if (userId ? !memberIds.has(userId) : !(contactId && (await isLivePerson(tx, groupId, contactId))))
+    return forbidden as Refusal;
   const as = (stored: string) => readRole(entry.kind, stored as EntryRole);
-  const theirs = links.find((l) => l.userId === userId && as(l.role) === as(role));
+  const theirs = links.find(
+    (l) => l.userId === userId && l.contactId === contactId && as(l.role) === as(role),
+  );
   if (theirs) return { ok: true, id: theirs.id };
   const isOpen = openRoles(entry, needs, links, memberIds).some((one) => one === role);
   if (!isOpen && !always) return needs.some((need) => need.role === role) ? taken : notNeeded;
@@ -126,18 +134,18 @@ export const claimIn = async (
     entryId,
     role,
     userId,
-    contactId: null,
+    contactId,
     name: null,
-    claimed: true,
+    claimed: !!userId,
   });
   const own = userId === db.userId.toLowerCase();
   const flag = !isOpen ? null : own ? ENTRY_MEMBER_CLAIM_METADATA : ENTRY_MEMBER_FILL_METADATA;
   // `_metadata` is PowerSync's, outside the Drizzle table (as a todo's flags).
   await tx.run(
     sql`INSERT INTO timeline_entry_member
-          (id, group_id, entry_id, role, user_id, name, claimed, created_at, updated_at, created_by, updated_by,
+          (id, group_id, entry_id, role, user_id, contact_id, name, claimed, created_at, updated_at, created_by, updated_by,
            _metadata)
-        VALUES (${r.id}, ${r.groupId}, ${r.entryId}, ${r.role}, ${r.userId}, ${r.name}, ${r.claimed},
+        VALUES (${r.id}, ${r.groupId}, ${r.entryId}, ${r.role}, ${r.userId}, ${r.contactId}, ${r.name}, ${r.claimed},
           ${r.createdAt}, ${r.updatedAt}, ${r.createdBy}, ${r.updatedBy}, ${flag})`,
   );
   return { ok: true, id: r.id };

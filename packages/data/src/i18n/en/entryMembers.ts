@@ -102,7 +102,7 @@ export const entryMembers = defineNamespace("entryMembers", {
   fill: {
     // Which visits (the choices and the message are need.scope's).
     scope: "Put {{name}} on which visits?",
-    // Another member has the role on every visit already.
+    // Someone else has the role on every visit already.
     held: "{{name}} already has {{role}} on every visit, so that role is for this visit only.",
     // The toast after putting them on every visit (with Undo).
     every: {
@@ -113,6 +113,19 @@ export const entryMembers = defineNamespace("entryMembers", {
       putHeld_other: "{{name}} is on {{count}} visits: {{roles}}. {{holder}} keeps {{held}}",
       putHeldOthers_one: "{{name}} is on {{count}} visit: {{roles}}. Others keep {{held}}",
       putHeldOthers_other: "{{name}} is on {{count}} visits: {{roles}}. Others keep {{held}}",
+      // The same, for a new person saved on the way.
+      new: {
+        put_one: "{{name}} saved to Providers and is on {{count}} visit: {{roles}}",
+        put_other: "{{name}} saved to Providers and is on {{count}} visits: {{roles}}",
+        putHeld_one:
+          "{{name}} saved to Providers and is on {{count}} visit: {{roles}}. {{holder}} keeps {{held}}",
+        putHeld_other:
+          "{{name}} saved to Providers and is on {{count}} visits: {{roles}}. {{holder}} keeps {{held}}",
+        putHeldOthers_one:
+          "{{name}} saved to Providers and is on {{count}} visit: {{roles}}. Others keep {{held}}",
+        putHeldOthers_other:
+          "{{name}} saved to Providers and is on {{count}} visits: {{roles}}. Others keep {{held}}",
+      },
       // Who has a role on every visit, beside the role; and a writer stopping it.
       holds: "{{name}}: every visit",
       stop: "Stop for every visit",
@@ -140,6 +153,15 @@ export const entryMembers = defineNamespace("entryMembers", {
     putHeld_other: "{{name}} is on {{count}} visits. {{holder}} keeps {{held}}",
     putHeldOthers_one: "{{name}} is on {{count}} visit. Others keep {{held}}",
     putHeldOthers_other: "{{name}} is on {{count}} visits. Others keep {{held}}",
+    // The same, for a new person saved on the way.
+    new: {
+      put_one: "{{name}} saved to Providers and is on {{count}} visit",
+      put_other: "{{name}} saved to Providers and is on {{count}} visits",
+      putHeld_one: "{{name}} saved to Providers and is on {{count}} visit. {{holder}} keeps {{held}}",
+      putHeld_other: "{{name}} saved to Providers and is on {{count}} visits. {{holder}} keeps {{held}}",
+      putHeldOthers_one: "{{name}} saved to Providers and is on {{count}} visit. Others keep {{held}}",
+      putHeldOthers_other: "{{name}} saved to Providers and is on {{count}} visits. Others keep {{held}}",
+    },
     stopLabel: "Stop {{name}} for every visit",
     stopped: "{{name}} is no longer on every visit",
     find: "Find a person",

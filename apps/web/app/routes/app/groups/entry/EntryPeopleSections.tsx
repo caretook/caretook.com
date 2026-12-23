@@ -8,7 +8,7 @@ import { useMemo } from "react";
 import { PeopleStack } from "~/components/members/people/PeopleStack";
 import { PeopleSummary, strayRoles } from "~/components/members/people/PeopleSummary";
 import { useEntryPeople } from "~/components/members/people/useEntryPeople";
-import { seriesRolesQuery, standingHolders } from "~/lib/appointments/seriesRoles.sync";
+import { isSeriesNeed, seriesRolesQuery, standingHolders } from "~/lib/appointments/seriesRoles.sync";
 import { useText } from "~/lib/i18n/useText";
 import { useLiveRows } from "~/lib/sync/useLiveRows";
 import { EntrySection } from "./EntrySection";
@@ -58,7 +58,7 @@ export function EntryPeopleSections(sheet: EntryPeopleProps) {
       onSeries
         ? {
             seriesId: onSeries,
-            needed: new Set(seriesRows.flatMap((row) => (row.user_id === null && row.role) || [])),
+            needed: new Set(seriesRows.flatMap((row) => (isSeriesNeed(row) && row.role) || [])),
             holders: standingHolders(seriesRows, members),
           }
         : undefined,

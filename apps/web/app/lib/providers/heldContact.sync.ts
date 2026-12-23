@@ -1,8 +1,8 @@
 import type { SyncDb } from "../sync/index";
-import type { DeviceRow, providers } from "../sync/schema";
 
 import { isPersonType } from "@caretook/data/schema";
-import { readRows } from "../timeline/timeline.sync";
+import { and, eq, isNull } from "drizzle-orm";
+import { providers } from "../sync/schema";
 
 // The saved person (a provider) a row names by its `contact_id`: a todo's
 // assignee, someone in an entry's role.
@@ -25,11 +25,20 @@ export const contactOf = (json: string | null | undefined): HeldContact | null =
   return { name: name ?? "", type: type ?? "" };
 };
 
-/** Whether `contactId` is a live saved person of the group, never a place: who may be given something. */
-export const isLivePerson = async (db: SyncDb, groupId: string, contactId: string) => {
-  const [row] = await readRows<DeviceRow<typeof providers, "group_id" | "type" | "deleted_at">>(db, {
-    sql: "SELECT group_id, type, deleted_at FROM provider WHERE id = ?",
-    params: [contactId],
-  });
-  return row?.group_id === groupId && !row.deleted_at && isPersonType(row.type ?? "");
+/**
+ * Whether `contactId` is a live saved person of the group, never a place: who
+ * may be given something. `tx`: the device's database, or a transaction the
+ * caller holds, which sees a person it has just saved.
+ */
+export const isLivePerson = async (
+  tx: Pick<SyncDb["drizzle"], "select">,
+  groupId: string,
+  contactId: string,
+) => {
+  const [row] = await tx
+    .select({ type: providers.type })
+    .from(providers)
+    .where(and(eq(providers.id, contactId), eq(providers.groupId, groupId), isNull(providers.deletedAt)))
+    .limit(1);
+  return !!row && isPersonType(row.type ?? "");
 };

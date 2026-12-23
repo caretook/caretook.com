@@ -938,14 +938,14 @@ const entryMember: UploadEntry = {
 };
 
 // appointment_series_role: a repeating event's roles on every visit. A PUT
-// with no `user_id` marks a need (writers). One naming a member is their
-// standing claim (`putOnEveryVisit`): the uploader's own, or another's, which
-// only a writer may give. Another's with a `from_series_id` is a writer's copy
+// with no `user_id` or `contact_id` marks a need (writers). One naming a member
+// or a saved person is their standing claim (`putOnEveryVisit`): the uploader's
+// own, or another's, which only a writer may give. Another's with a `from_series_id` is a writer's copy
 // from the series it was split from, which the server checks (`copyHolder`). Rows
 // are never changed (PATCH: read-only); a DELETE unmarks a need or ends a
 // standing claim, by what the row is.
 const seriesRole: UploadEntry = {
-  columns: columnsOf({ fixed: words("group_id series_id role user_id from_series_id") }),
+  columns: columnsOf({ fixed: words("group_id series_id role user_id contact_id from_series_id") }),
   handle: async (ctx, op) => {
     if (op.op === "PATCH") return readOnly("appointment_series_role", op.op);
     if (op.op === "DELETE") {
@@ -963,13 +963,14 @@ const seriesRole: UploadEntry = {
       role: of("role") as EntryRole,
     };
     const userId = of("user_id");
-    if (!userId) return outcome(await seriesRoleService.needEveryVisit(ctx, place));
+    const who = { userId, contactId: of("contact_id") };
+    if (!userId && !who.contactId) return outcome(await seriesRoleService.needEveryVisit(ctx, place));
     const fromSeriesId = of("from_series_id");
-    if (!fromSeriesId || userId.toLowerCase() === ctx.authUser.id.toLowerCase())
-      return outcome(await seriesRoleService.putOnEveryVisit(ctx, { ...place, userId }));
+    if (!fromSeriesId || userId?.toLowerCase() === ctx.authUser.id.toLowerCase())
+      return outcome(await seriesRoleService.putOnEveryVisit(ctx, { ...place, ...who }));
     // Its series PUT in this request, or (the device's flag) in an earlier one of the same drain.
     const madeInUpload = !!ctx.seriesPut?.has(place.seriesId) || op.metadata === SERIES_SENT_METADATA;
-    return outcome(await seriesRoleService.copyHolder(ctx, { ...place, userId, fromSeriesId, madeInUpload }));
+    return outcome(await seriesRoleService.copyHolder(ctx, { ...place, ...who, fromSeriesId, madeInUpload }));
   },
 };
 

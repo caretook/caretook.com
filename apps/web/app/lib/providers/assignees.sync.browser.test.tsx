@@ -4,7 +4,7 @@ import type { TodoRow } from "../todos/todos.sync";
 import { PROVIDER_UNDO_ADD_METADATA } from "@caretook/data/domain";
 import { describe, expect, test } from "vitest";
 import { openDevice } from "../../../test/device";
-import { entryMember, fx, hoursAgo, todo, TEST_GROUP } from "../../../test/fixtures";
+import { entryMember, fx, hoursAgo, series, seriesRole, todo, TEST_GROUP } from "../../../test/fixtures";
 import { linkMember } from "../timeline/entryMembers.sync";
 import { undoEntryPerson } from "../timeline/entryPerson.sync";
 import { readRows } from "../timeline/timeline.sync";
@@ -19,6 +19,7 @@ const TODO = "3c0e7a12-4b9d-4d3e-9f26-1a8b3c5d7e01";
 const OTHER = "3c0e7a12-4b9d-4d3e-9f26-1a8b3c5d7e02";
 const SAM = fx.person({ id: "3c0e7a12-4b9d-4d3e-9f26-1a8b3c5d7e03", name: "Sam Okafor" });
 const VISIT = fx.event({ title: "Heart check" });
+const WEEKLY = series({ title: "Heart check" });
 const person = (n: number, name: string, v: Parameters<typeof fx.provider>[0] = {}) =>
   fx.provider({ id: `3c0e7a12-4b9d-4d3e-9f26-1a8b3c5d8e0${n}`, type: "person", name, ...v });
 
@@ -137,24 +138,27 @@ describe("Undo of a new person's role on an entry", () => {
 });
 
 test("who helped: the last given something first, then the rest by name; no place, past or deleted one", async () => {
-  const [early, late, never, past, gone] = [
+  const [early, late, never, past, gone, weekly] = [
     person(1, "Bob Kowalski"),
     person(2, "Carla Nguyen", { type: "aide" }),
     person(3, "Ada Finch", { type: "friend" }),
     person(4, "Hal Stone", { status: "past" }),
     person(5, "Ivy Moss", { deletedAt: hoursAgo(1) }),
+    person(7, "Lou Marsh"),
   ];
   const { db } = await openDevice({
     fixtures: [
-      [early, late, never, past, gone, person(6, "Corner Pharmacy", { type: "pharmacy" })],
+      [early, late, never, past, gone, weekly, person(6, "Corner Pharmacy", { type: "pharmacy" })],
       // Edited since, which is no help given.
       todo({ contactId: early.id, createdAt: hoursAgo(48), updatedAt: hoursAgo(1) }),
       VISIT,
       entryMember(VISIT.id, "driver", { contactId: late.id }, { createdAt: hoursAgo(2) }),
+      [WEEKLY, seriesRole(WEEKLY.id, "driver", { contactId: weekly.id, createdAt: hoursAgo(1) })],
     ],
   });
   const rows = await readRows<HelpedBeforeRow>(db, helpedBeforeQuery(TEST_GROUP.id));
   expect(rows.map((r) => [r.name, !!r.helped_at])).toEqual([
+    ["Lou Marsh", true],
     ["Carla Nguyen", true],
     ["Bob Kowalski", true],
     ["Ada Finch", false],

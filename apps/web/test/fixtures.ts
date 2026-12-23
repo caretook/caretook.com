@@ -24,7 +24,7 @@ import {
   tagKey,
   tagName,
   medicationConditionId,
-  seriesRoleId,
+  seriesHolderRoleId,
   symptomTypeRow,
 } from "@caretook/data/schema";
 import { getTableColumns, getTableName } from "drizzle-orm";
@@ -717,8 +717,8 @@ export const series = (v: Partial<Values<"appointmentSeries">> = {}) => {
 };
 
 /**
- * A role on every visit of a series (its derived id): needed (no `userId`),
- * or a member's standing claim.
+ * A role on every visit of a series (its derived id): needed (no one named),
+ * or a member's or saved person's standing claim.
  */
 export const seriesRole = (
   seriesId: string,
@@ -727,12 +727,14 @@ export const seriesRole = (
 ) => {
   const created = hoursAgo(24);
   const userId = v.userId ?? null;
+  const contactId = v.contactId ?? null;
   return row("appointmentSeriesRoles", {
-    id: seriesRoleId(seriesId, role, userId),
+    id: seriesHolderRoleId(seriesId, role, { userId, contactId }),
     groupId,
     seriesId,
     role,
     userId,
+    contactId,
     fromSeriesId: null,
     createdAt: created,
     updatedAt: created,

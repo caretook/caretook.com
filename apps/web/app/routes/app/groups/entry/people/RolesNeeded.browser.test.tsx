@@ -196,6 +196,53 @@ describe("filling it", () => {
     expect(await standing()).toEqual([]);
   });
 
+  test.each(["saved", "new"])(
+    "on a visit of a repeating event, with a %s person on every visit; Undo takes them off, and one saved here goes too",
+    async (which) => {
+      const weekly = series({ title: "Heart check" });
+      const next = fx.event({
+        title: "Heart check",
+        occurredAt: hoursAgo(-24 * 8),
+        seriesId: weekly.id,
+        seriesDay: "2026-11-27",
+      });
+      const DEE = fx.provider({ name: "Dee Marsh", type: "neighbor" });
+      const device = await open(
+        weekly,
+        { ...VISIT, row: { ...VISIT.row, series_id: weekly.id, series_day: "2026-11-20" } },
+        next,
+        seriesRole(weekly.id, "driver"),
+        NEEDS_DRIVER,
+        entryNeed(next.id, "driver"),
+        which === "saved" ? DEE : [],
+      );
+      const count = async (sql: string) => (await device.query(sql)).length;
+      const now = async () => ({
+        people: await count("SELECT id FROM provider WHERE deleted_at IS NULL"),
+        every: await count("SELECT id FROM appointment_series_role WHERE contact_id IS NOT NULL"),
+        visits: await count("SELECT id FROM timeline_entry_member WHERE contact_id IS NOT NULL"),
+      });
+      await openPicker("driver");
+      await userEvent.keyboard("Dee Marsh");
+      await userEvent.click(
+        option(which === "saved" ? "Dee Marsh" : fill(assign.add, { name: "Dee Marsh" })),
+      );
+      await found(() => document.querySelector("dialog[open][data-need-scope=fill]"));
+      await userEvent.click(page.getByRole("button", { name: need.scope.every, exact: true }));
+      await shows(["driver", ["Dee Marsh"], false]);
+      expect(await now()).toEqual({ people: 1, every: 1, visits: 2 });
+
+      const toast = await found(() => document.querySelector<HTMLElement>("[data-every-visit=put]"));
+      const said = which === "saved" ? words.text.fill.every : words.text.fill.every.new;
+      expect(toast.textContent).toContain(
+        fill(said.put_other, { name: "Dee Marsh", count: "2", roles: roles.driver }),
+      );
+      await userEvent.click(page.elementLocator(toast).getByRole("button", { name: "Undo" }));
+      await shows(["driver", [], true]);
+      await expect.poll(now).toEqual({ people: which === "saved" ? 1 : 0, every: 0, visits: 0 });
+    },
+  );
+
   test("with a member and with a new person: the chip shows, and focus goes to its ×", async () => {
     const device = await open(NEEDS_DRIVER, entryNeed(VISIT.id, "phoneSupport"));
     await openPicker("driver");
