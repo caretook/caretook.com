@@ -40,11 +40,12 @@ export const timelineMedicationsQuery = (
     ? historyWindow(groupId, filters, limit, cutoff, before)
     : entryWindow(groupId, filters, limit);
   return {
-    sql: `SELECT named.id, m.name, m.strength, m.type, m.deleted_at, m.id IS NOT NULL AS held
-          FROM (SELECT json_extract(details, '$.medicationId') AS id ${window.sql}) named
-          LEFT JOIN medication m ON m.id = named.id AND m.group_id = ?
-          WHERE named.id IS NOT NULL
-          GROUP BY named.id`,
+    // Never `AS id`: the window's `ORDER BY … id` would then sort by it, and its limit pick other entries.
+    sql: `SELECT named.medication_id AS id, m.name, m.strength, m.type, m.deleted_at, m.id IS NOT NULL AS held
+          FROM (SELECT json_extract(details, '$.medicationId') AS medication_id ${window.sql}) named
+          LEFT JOIN medication m ON m.id = named.medication_id AND m.group_id = ?
+          WHERE named.medication_id IS NOT NULL
+          GROUP BY named.medication_id`,
     params: [...window.params, groupId],
   };
 };

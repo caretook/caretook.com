@@ -19,6 +19,7 @@ import {
   TIMELINE_URL,
   world,
 } from "./timelineWorld";
+import { openDevice } from "../../../../../test/device";
 import { found, stopsMoving, waitUntil } from "../../../../../test/found";
 
 // Opening the timeline on a day (`?day=`): the bounded window, its notice,
@@ -87,6 +88,25 @@ describe("opening the timeline on a day", () => {
     expect(entries.map((e) => e.id).sort()).toEqual([inEvent.id, inDose.id].sort());
     expect(links.map((l) => l.entry_id)).toEqual([inEvent.id]);
     expect(medications.map((m) => m.id)).toEqual([inMed.id]);
+  });
+
+  test("doses at one time, cut by the window's limit: the medications are those of the entries it holds", async () => {
+    const when = at(new Date("2026-11-17T17:00:00Z"));
+    const n = (i: number) => `4b7d2e90-1c3f-4a58-9e06-7d2a5c8f0b0${i}`;
+    // The later an entry's id, the earlier its medication's.
+    const meds = [1, 2, 3].map((i) => fx.medication({ id: n(i), name: `Medication ${i}` }));
+    const doses = meds.map((med, i) => fx.dose({ id: n(9 - i), medicationId: med.id, occurredAt: when }));
+    const device = await openDevice({ fixtures: [meds, doses] });
+    const filters = { kind: null, author: null };
+    const cutoff = "2026-11-18T18:00:00.000Z";
+    const entries = historyQuery(TEST_GROUP.id, filters, 1, cutoff);
+    const named = timelineMedicationsQuery(TEST_GROUP.id, filters, 1, cutoff);
+    const held = await device.query<{ details: string }>(entries.sql, entries.params);
+    const ids = held.map((e) => (JSON.parse(e.details) as { medicationId: string }).medicationId);
+    expect(ids).toHaveLength(2);
+    expect((await device.query<{ id: string }>(named.sql, named.params)).map((m) => m.id).sort()).toEqual(
+      ids.sort(),
+    );
   });
 
   // B-1611: the sheet counted the whole timeline, newer days and upcoming entries too.

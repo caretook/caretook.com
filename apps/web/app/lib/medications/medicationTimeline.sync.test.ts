@@ -16,7 +16,7 @@ describe("timelineMedicationsQuery", () => {
     const window = entryWindow("g1", filters, 30);
     const query = timelineMedicationsQuery("g1", filters, 30);
     expect(one(query.sql)).toContain(
-      `(SELECT json_extract(details, '$.medicationId') AS id ${one(window.sql)}) named`,
+      `(SELECT json_extract(details, '$.medicationId') AS medication_id ${one(window.sql)}) named`,
     );
     expect(query.sql).not.toContain("m.deleted_at IS NULL");
     expect(query.params).toEqual([...window.params, "g1"]);
