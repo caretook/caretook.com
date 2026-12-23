@@ -12,12 +12,16 @@ export {
   rowsApart,
   withIds,
 } from "./gatherLines";
+export { type ListedField } from "./medicationListRules";
+export { medicationListTarget, weighList } from "./medicationListTarget";
 export {
   medicationTarget,
   type ScannedField,
   type ScannedMedication,
   type ScannedProduct,
+  weighLabel,
 } from "./medicationTarget";
+export { type PageRow, pageRows } from "./pageRows";
 export { printedDay } from "./medicationRules";
 export { fieldsToAsk, keepRead } from "./provenance";
 export {
@@ -30,4 +34,5 @@ export {
   scanTokens,
 } from "./scanText";
 export { finalReading, settle, type Settled, settledReading } from "./settle";
-export type { Reading, ScanField, ScanTarget } from "./target";
+export type { Reading, ScanField, ScanListTarget, ScanRow, ScanTarget } from "./target";
+export { type ScanKind, type ScanReader, whatIsIt } from "./whatIsIt";
