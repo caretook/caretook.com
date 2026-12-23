@@ -49,13 +49,15 @@ export function ContactNotice({ userId, differences }: { userId: string; differe
   return (
     <>
       {differences.map(({ field, group, account }) => (
-        <p key={field} data-contact-notice={field} className="text-muted text-sm break-words">
-          {t("notice.account", { value: asText(account) })}{" "}
+        <div key={field} data-contact-notice={field} className="flex flex-col items-start gap-1.5">
+          <p className="text-muted max-w-full text-sm break-words">
+            {t("notice.account", { value: asText(account) })}
+          </p>
           <Menu
             label={t("notice.changeDetail", { detail: labelWords({ sharedField }, field, words) })}
-            variant="ghost"
-            size="xs"
-            hitArea
+            variant="outlined"
+            size="sm"
+            placement="bottom start"
             isDisabled={busy}
             items={choices.map(([choice, label]) => ({
               id: choice,
@@ -65,7 +67,7 @@ export function ContactNotice({ userId, differences }: { userId: string; differe
           >
             {t("notice.change")}
           </Menu>
-        </p>
+        </div>
       ))}
       {result?.ok && result.changed && <Message tone="error">{t("notice.changed")}</Message>}
       {result && !result.ok && <Message tone="error">{result.error}</Message>}
