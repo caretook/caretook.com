@@ -58,7 +58,7 @@ export const shareLevel = ({
  * the wording changes in substance: a recorded consent names the version
  * the member saw.
  */
-export const DETAILS_CONSENT_VERSION = "2026-12-27";
+export const DETAILS_CONSENT_VERSION = "2026-12-23";
 export const DETAILS_CONSENT_TEXT =
   "Include titles, places and contacts' names in my reminder emails, calendar feed and Google Calendar. They then go to my inbox and my calendar provider, under their terms. Notes never leave Caretook.";
 

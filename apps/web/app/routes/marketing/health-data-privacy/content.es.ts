@@ -16,7 +16,7 @@ export const contentEs = {
       "Qué datos de salud del consumidor recopila Caretook, para qué, con quién se comparten y cómo ejercer tus derechos según la ley My Health My Data Act de Washington.",
   },
   heading: "Aviso de privacidad sobre datos de salud del consumidor",
-  lastUpdated: "2026-12-27",
+  lastUpdated: "2026-12-23",
   draft: false,
   intro: [
     "Caretook está hecho para guardar información de salud de alguien a quien cuidas. La ley My Health My Data Act de Washington, y leyes similares de otros estados, dan a las personas derechos específicos sobre ese tipo de información. Este aviso explica cómo funcionan esos derechos en Caretook.",
