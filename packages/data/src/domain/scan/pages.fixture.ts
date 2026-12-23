@@ -609,3 +609,342 @@ export const OTHER_PAGES: readonly FixturePage[] = [
     rows: [],
   },
 ];
+
+// ---------------------------------------------------------------------------
+// Pages of contacts
+// ---------------------------------------------------------------------------
+
+const CARE_TEAM: readonly ScanLine[] = [
+  at(0, 0, "Care Team"),
+  at(0, 1, "Patient: AVERY SAMPLEWOOD"),
+  at(320, 1, "DOB: 03/14/1948"),
+  at(0, 3, "Mira Lark, MD"),
+  at(0, 4, "Primary Care Provider"),
+  at(0, 5, "Maple Example Clinic"),
+  at(0, 6, "100 Example St, Suite 2"),
+  at(0, 7, "Springfield, EX 00000"),
+  at(0, 8, "Phone: (555) 555-0100"),
+  at(0, 9, "Fax: (555) 555-0199"),
+  at(0, 11, "Dev Okafor, NP"),
+  at(0, 12, "Cardiology"),
+  at(0, 13, "Maple Example Clinic"),
+  at(0, 14, "Phone: 555-555-0142"),
+  at(0, 16, "Dr. Ines Sample"),
+  at(0, 17, "Neurology"),
+  at(0, 18, "Cedar Example Hospital"),
+  at(0, 19, "200 Sample Ave"),
+  at(0, 20, "Faketown, EX 00001"),
+  at(0, 21, "555-555-0177 ext. 214"),
+  at(0, 23, "Preferred Pharmacy"),
+  at(0, 24, "Maple Example Pharmacy"),
+  at(0, 25, "12 Placeholder Rd"),
+  at(0, 26, "Faketown, EX 00001"),
+  at(0, 27, "(555) 555-0111"),
+  at(0, 30, "Questions? Call the clinic at 555-555-0100."),
+];
+const CARE_TEAM_ROWS: readonly FixtureRow[] = [
+  {
+    values: {
+      kind: "clinician",
+      name: "Mira Lark, MD",
+      specialty: "Primary Care Provider",
+      placeName: "Maple Example Clinic",
+      address: "100 Example St, Suite 2\nSpringfield, EX 00000",
+      phone: "(555) 555-0100",
+    },
+  },
+  {
+    values: {
+      kind: "clinician",
+      name: "Dev Okafor, NP",
+      specialty: "Cardiology",
+      placeName: "Maple Example Clinic",
+      phone: "555-555-0142",
+    },
+  },
+  {
+    values: {
+      kind: "clinician",
+      name: "Dr. Ines Sample",
+      specialty: "Neurology",
+      placeName: "Cedar Example Hospital",
+      address: "200 Sample Ave\nFaketown, EX 00001",
+      phone: "555-555-0177 x214",
+    },
+  },
+  {
+    values: {
+      kind: "pharmacy",
+      name: "Maple Example Pharmacy",
+      address: "12 Placeholder Rd\nFaketown, EX 00001",
+      phone: "(555) 555-0111",
+    },
+  },
+];
+
+const PASTED_TEAM = [
+  "My Care Team",
+  "",
+  "Mira Lark, MD\tPrimary Care\t(555) 555-0101",
+  "Dev Okafor, NP\tCardiology\t(555) 555-0142",
+  // Someone of the patient's own, with no role: left out, and the row above can't be sure of its end.
+  "Jordan Samplewood\tSon\t(555) 555-0124",
+];
+
+export const CONTACT_PAGES: readonly FixturePage[] = [
+  // A portal's care team: a block a contact, the place under the person, the patient on top.
+  { id: "CareTeam", kind: "contacts", lines: CARE_TEAM, rows: CARE_TEAM_ROWS },
+  {
+    id: "CareTeamPhoto",
+    kind: "contacts",
+    lines: photographed(CARE_TEAM, -0.08, 0.0002),
+    rows: CARE_TEAM_ROWS,
+  },
+  // A clinic's staff page: the clinic on top, its people in two columns.
+  {
+    id: "StaffColumns",
+    kind: "contacts",
+    lines: [
+      at(0, 0, "Maple Example Clinic"),
+      at(0, 1, "100 Example St, Springfield, EX 00000"),
+      at(0, 2, "Main: (555) 555-0100"),
+      at(480, 2, "Fax: (555) 555-0199"),
+      at(0, 4, "Our providers"),
+      at(0, 5, "Mira Lark, MD"),
+      at(480, 5, "Dev Okafor, NP"),
+      at(0, 6, "Family Medicine"),
+      at(480, 6, "Cardiology"),
+      at(0, 7, "(555) 555-0101"),
+      at(480, 7, "(555) 555-0142"),
+      at(0, 9, "Ines Sample, DO"),
+      at(480, 9, "Jordan Placeholder, PA-C"),
+      at(0, 10, "Internal Medicine"),
+      at(480, 10, "Dermatology"),
+      at(0, 11, "(555) 555-0102"),
+      at(480, 11, "(555) 555-0143"),
+    ],
+    rows: [
+      {
+        values: {
+          kind: "practice",
+          name: "Maple Example Clinic",
+          address: "100 Example St, Springfield, EX 00000",
+          phone: "(555) 555-0100",
+        },
+      },
+      {
+        values: {
+          kind: "clinician",
+          name: "Mira Lark, MD",
+          specialty: "Family Medicine",
+          phone: "(555) 555-0101",
+        },
+      },
+      {
+        values: {
+          kind: "clinician",
+          name: "Ines Sample, DO",
+          specialty: "Internal Medicine",
+          phone: "(555) 555-0102",
+        },
+      },
+      {
+        values: {
+          kind: "clinician",
+          name: "Dev Okafor, NP",
+          specialty: "Cardiology",
+          phone: "(555) 555-0142",
+        },
+      },
+      {
+        values: {
+          kind: "clinician",
+          name: "Jordan Placeholder, PA-C",
+          specialty: "Dermatology",
+          phone: "(555) 555-0143",
+        },
+      },
+    ],
+  },
+  // A discharge sheet: the patient's details and their own contact on top, then a table with a fax column.
+  {
+    id: "Discharge",
+    kind: "contacts",
+    lines: [
+      at(0, 0, "Cedar Example Hospital"),
+      at(0, 1, "Discharge summary"),
+      at(0, 2, "Patient: AVERY SAMPLEWOOD"),
+      at(400, 2, "MRN: 00123456"),
+      at(0, 3, "DOB: 03/14/1948"),
+      at(400, 3, "Home phone: (555) 555-0123"),
+      at(0, 4, "12 Sample Lane"),
+      at(0, 5, "Faketown, EX 00001"),
+      at(0, 6, "Emergency contact: Jordan Samplewood (son) (555) 555-0124"),
+      at(0, 8, "Follow-up contacts"),
+      at(0, 9, "Name"),
+      at(300, 9, "Specialty"),
+      at(520, 9, "Phone"),
+      at(720, 9, "Fax"),
+      at(0, 10, "Ines Sample, DO"),
+      at(300, 10, "Internal Medicine"),
+      at(520, 10, "(555) 555-0102"),
+      at(720, 10, "(555) 555-0198"),
+      at(0, 11, "Dev Okafor, NP"),
+      at(300, 11, "Cardiology"),
+      at(520, 11, "(555) 555-0142"),
+      at(720, 11, "(555) 555-0197"),
+      at(0, 12, "Robin Example"),
+      at(300, 12, "Care Coordinator"),
+      at(520, 12, "(555) 555-0150"),
+      at(0, 13, "Maple Example Pharmacy"),
+      at(520, 13, "(555) 555-0111"),
+      at(720, 13, "(555) 555-0196"),
+    ],
+    rows: [
+      // Named, and nothing said of it: for the person to tick or not.
+      { values: { kind: "practice", name: "Cedar Example Hospital" }, doubt: "unsure" },
+      {
+        values: {
+          kind: "clinician",
+          name: "Ines Sample, DO",
+          specialty: "Internal Medicine",
+          phone: "(555) 555-0102",
+        },
+      },
+      {
+        values: {
+          kind: "clinician",
+          name: "Dev Okafor, NP",
+          specialty: "Cardiology",
+          phone: "(555) 555-0142",
+        },
+      },
+      {
+        values: {
+          kind: "person",
+          name: "Robin Example",
+          specialty: "Care Coordinator",
+          phone: "(555) 555-0150",
+        },
+      },
+      { values: { kind: "pharmacy", name: "Maple Example Pharmacy", phone: "(555) 555-0111" } },
+    ],
+  },
+  // A business card: one contact, its fax and its email left out.
+  {
+    id: "Card",
+    kind: "contacts",
+    lines: [
+      at(0, 0, "Dev Okafor, NP"),
+      at(0, 1, "Cardiology"),
+      at(0, 2, "Maple Heart Associates"),
+      at(0, 3, "12 Placeholder Rd, Suite 300"),
+      at(0, 4, "Faketown, EX 00001"),
+      at(0, 5, "Tel (555) 555-0142"),
+      at(0, 6, "Fax (555) 555-0197"),
+      at(0, 7, "dev.okafor@maple.example"),
+    ],
+    rows: [
+      {
+        values: {
+          kind: "clinician",
+          name: "Dev Okafor, NP",
+          specialty: "Cardiology",
+          placeName: "Maple Heart Associates",
+          address: "12 Placeholder Rd, Suite 300\nFaketown, EX 00001",
+          phone: "(555) 555-0142",
+        },
+      },
+    ],
+  },
+  // A table copied from a portal: a tab between cells.
+  {
+    id: "TeamPasted",
+    kind: "contacts",
+    lines: typed(...PASTED_TEAM),
+    rows: [
+      {
+        values: {
+          kind: "clinician",
+          name: "Mira Lark, MD",
+          specialty: "Primary Care",
+          phone: "(555) 555-0101",
+        },
+      },
+      {
+        values: {
+          kind: "clinician",
+          name: "Dev Okafor, NP",
+          specialty: "Cardiology",
+          phone: "(555) 555-0142",
+        },
+        doubt: "unsure",
+      },
+    ],
+  },
+  // In Spanish, pasted: the title before the name, the place's kind before its own.
+  {
+    id: "Equipo",
+    kind: "contacts",
+    lines: typed(
+      "Equipo de atención",
+      "",
+      "Dra. Ana Ejemplo",
+      "Cardiología",
+      "Clínica Ejemplo del Valle",
+      "Teléfono: (555) 555-0160",
+      "Fax: (555) 555-0190",
+      "",
+      "Farmacia Ejemplo",
+      "Calle Muestra 12",
+      "Tel. (555) 555-0161",
+    ),
+    rows: [
+      {
+        values: {
+          kind: "clinician",
+          name: "Dra. Ana Ejemplo",
+          specialty: "Cardiología",
+          placeName: "Clínica Ejemplo del Valle",
+          phone: "(555) 555-0160",
+        },
+      },
+      {
+        values: {
+          kind: "pharmacy",
+          name: "Farmacia Ejemplo",
+          address: "Calle Muestra 12",
+          phone: "(555) 555-0161",
+        },
+      },
+    ],
+  },
+  // What can't be told: two phones, a line that may be someone else's name with a number under it, a bare name.
+  {
+    id: "ContactsUnsure",
+    kind: "contacts",
+    lines: typed(
+      "Ines Sample, DO",
+      "Internal Medicine",
+      "Office: (555) 555-0102",
+      "Cell: (555) 555-0103",
+      "",
+      "Robin Placeholder",
+      "(555) 555-0150",
+      "",
+      "Dr. Lark",
+    ),
+    rows: [
+      {
+        values: {
+          kind: "clinician",
+          name: "Ines Sample, DO",
+          specialty: "Internal Medicine",
+          phone: "(555) 555-0102",
+        },
+        doubt: "unsure",
+      },
+      { values: { kind: "clinician", name: "Dr. Lark" }, doubt: "unsure" },
+    ],
+  },
+];

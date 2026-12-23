@@ -36,3 +36,11 @@ export {
 export { finalReading, settle, type Settled, settledReading } from "./settle";
 export type { Reading, ScanField, ScanListTarget, ScanRow, ScanTarget } from "./target";
 export { type ScanKind, type ScanReader, whatIsIt } from "./whatIsIt";
+export type { ContactField, ContactKind } from "./contactRules";
+export {
+  contactsTarget,
+  isContactKind,
+  isPlaceContact,
+  type ScannedContact,
+  weighContacts,
+} from "./contactsTarget";
