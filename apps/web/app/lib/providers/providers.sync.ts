@@ -377,12 +377,16 @@ export const updateProvider = async (
     email: existing.email,
     address: existing.address,
     website: existing.website,
-    // A place that turns out to be a person leaves its hours behind.
-    hours: isPlaceType(shape.data.type ?? existing.type) ? existing.hours : null,
+    hours: existing.hours,
     status: existing.status,
     isPrimary: existing.isPrimary,
   };
-  const merged = providerContentZSchema.safeParse({ ...stored, ...defined });
+  const merged = providerContentZSchema.safeParse({
+    ...stored,
+    // A place that turns out to be a person leaves its hours behind.
+    ...(!isPlaceType(shape.data.type ?? existing.type) && { hours: null }),
+    ...defined,
+  });
   if (!merged.success) return invalid(PROVIDER_INVALID, merged.error);
   const { type } = merged.data;
   if (type !== existing.type) {
