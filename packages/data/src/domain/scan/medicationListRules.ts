@@ -222,7 +222,7 @@ const CAUTION = new RegExp(
  * the supply, and nothing of how or whether the medicine is taken.
  */
 const SUPPLY_ONLY =
-  /^\W*(?:(?:no|sin|zero|0)\s+(?:refills?|resurtidos?)(?:\s+(?:left|remaining|restantes))?|(?:bottle\s+|frasco\s+)?(?:exp(?:ires|iry|iration)?\.?(?:\s+date)?|vence|caduca|caducidad|vencimiento)\s*:?\s*(?:on\s+|el\s+)?\d{1,2}[/-]\d{2,4}(?:[/-]\d{2,4})?)\W*$/i;
+  /^\W*(?:(?:no|sin|zero|0)\s+(?:refills?|resurtidos?)(?:\s+(?:left|remaining|restantes))?|(?:bottle\s+|frasco\s+)?(?:exp(?:ires|iry|iration)?\.?(?:\s+date)?|vence|caduca|caducidad|vencimiento|(?:discard|use)\s+(?:after|by|before)|desechar\s+despu[eé]s\s+del?)\s*:?\s*(?:on\s+|el\s+)?\d{1,2}[/-]\d{2,4}(?:[/-]\d{2,4})?)\W*$/i;
 /** A line that is the page's and no medicine's, whole: its number, a portal's button, a receipt's thanks, a foot. */
 const isPageNote = (text: string, isMedicine: (word: string) => boolean) => {
   if (PAGE_NUMBER.test(text) || REQUEST.test(text) || THANKS.test(text) || MONEY.test(text)) return true;
@@ -470,7 +470,7 @@ const statusOf = (text: string, asked = false): "stopped" | "active" | null => {
  * is never sure: the person reads the line.
  */
 const WARY =
-  /(?<![\p{L}\d])(?:stop\p{L}*|discontinu\p{L}*|d\/c\p{L}*|dc'?e?d|inactiv\p{L}*|paus\p{L}*|hold\p{L}*|held|finish\p{L}*|quit|off|no longer|not tak\p{L}*|do(?:n['’]?t| not) (?:take|use|give)|chang\p{L}*|suspend\p{L}*|descontinu\p{L}*|interrump\p{L}*|dej\p{L}* de|ya no|cambi\p{L}*|only (?:if|when)|ended|expired|taper\p{L}*|wean\p{L}*)(?![\p{L}\d])/iu;
+  /(?<![\p{L}\d])(?:stop\p{L}*|discontinu\p{L}*|d\/c\p{L}*|dc'?e?d|inactiv\p{L}*|paus\p{L}*|hold\p{L}*|held|finish\p{L}*|quit|(?<!(?:cop(?:y|ied)|read|typed|wrote|written)\s(?:\p{L}+\s)?)off|no longer|not tak\p{L}*|do(?:n['’]?t| not) (?:take|use|give)|chang\p{L}*|suspend\p{L}*|descontinu\p{L}*|interrump\p{L}*|dej\p{L}* de|ya no|cambi\p{L}*|only (?:if|when)|ended|expired|taper\p{L}*|wean\p{L}*)(?![\p{L}\d])/iu;
 /**
  * Words of state, wider than `WARY`: a medicine stopped, held, finished, changed or replaced, a past or old
  * list, a status, an end. Which row such a word is meant of is beyond the rules: a state on another medicine's
@@ -1325,6 +1325,10 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
       const supplied = /^(.*[.;])\s+([^.;]+?)\.?\s*$/.exec(whole);
       if (supplied && SUPPLY_ONLY.test(supplied[2]!)) {
         ignored.push(supplied[2]!);
+        whole = supplied[1]!;
+      } else if (supplied && CAUTION.test(supplied[2]!) && strengthIn(supplied[1]!) !== null) {
+        // "… 2 tablets twice daily. Do not crush.": said after the directions on the medicine's own line.
+        cautions.push(supplied[2]!.trim());
         whole = supplied[1]!;
       }
       const lone = rows.some((row) => row.cells.length === 1 && row.cells[0] === line);

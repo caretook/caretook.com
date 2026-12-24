@@ -104,6 +104,17 @@ describe("medicationListTarget", () => {
       ["Take 1 tablet daily Do not crush or chew", null],
       ["1 tableta con cada comida No triturar", null],
     ]);
+    // Said after the directions on the medicine's own line, or as a day to throw the bottle out.
+    expect(
+      read(
+        "Lisinopril 10 mg: 2 tablets twice daily. Do not crush.",
+        "Discard after 01/21/27",
+        "Metformin 500 mg: 1 tablet daily",
+      ),
+    ).toEqual([
+      ["2 tablets twice daily. Do not crush", null],
+      ["1 tablet daily", null],
+    ]);
     // A line that says more than that is still unread.
     expect(
       read(
@@ -112,6 +123,16 @@ describe("medicationListTarget", () => {
         "Metformin 500 mg - 1 daily",
       ),
     ).not.toContainEqual(["1 tablet daily", null]);
+  });
+
+  it('reads "copied off the bottles" as no word of stopping, and "off these now" as one', () => {
+    const under = (title: string) =>
+      rowsOf(typed(title, "Lisinopril 10 mg - 1 tablet daily", "Metformin 500 mg - 1 tablet daily")).map(
+        ({ doubt }) => doubt ?? null,
+      );
+    // The title is still a line nothing read; the rows under it carry no doubt of their own for it.
+    expect(under("what i copied off the bottles")).not.toContain("unsure");
+    expect(under("she is off these now")).toEqual(["unsure", "unsure"]);
   });
 
   it("fills what stands after a medicine's colon as how it is taken, and for a look where it opens as no rule knows", () => {
