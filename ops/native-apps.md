@@ -83,8 +83,6 @@ The check app's **Record** keeps what the iPhone's reader gives while a bottle i
 4. `pnpm scan:replay` prints each field of each recording: right, empty, WRONG, changed, missed or filled, and the share filled. `--show` adds the values; `--save <name>` at one commit and `--against <name>` at another compare the two.
 5. `pnpm scan:pull --forget` deletes every recording there; `--forget <file>` one.
 
-**Printed labels, for the tests:** `pnpm scan:sheet` writes `apps/web/build/scan-labels-sheet.html`. Print it at 100%, cut along the dashes, tape one over a bottle's own label and barcode so that nothing of either shows, and record it with its code in view at some moment: the screen then offers one **Save**. The pull puts such a recording in `apps/web/test/scan-recordings/`; run `pnpm scan:accept` and commit it with `baseline.json`. One that shows anything but the printed label goes to the private folder with the real ones.
-
 ## Hand-off a: before wave 1's sign-in checks
 
 1. **Android Studio:** update to the current release (Settings → Check for updates, or a fresh download from developer.android.com). Then SDK Manager: Android SDK Platform 37, and in SDK Tools the Command-line Tools (latest) and Emulator. Device Manager: create a Pixel with a current system image.
