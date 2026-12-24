@@ -28,7 +28,7 @@ The label scan ([scan](scan.md)) grown to whole pages: a medication list, a page
 
 `ScanReview` (`components/scan/`) shows a page's rows (`lib/scan/reviewRows.ts`): each ticked or not, its values to change, its printed lines, and what is in doubt. Unticked from the start: a row the group has (`here`), a second row for the same entry, a stopped medicine. Save writes the ticked rows together and one Undo takes them back together (`MedicationListReview`, `ContactsReview`: the two a caller renders, with `listedMedications` and `listedContacts`). A stopped row that is ticked is saved as stopped.
 
-Its row has two forms: a value a line, and for rows that are a name and a number a short one (`compact`: a "?" on a value in doubt, headings).
+Its row has two forms: a value a line, and for rows that are a name and a number a short one (`compact`: a "?" on a doubted value).
 
 ## Paste and the website
 
