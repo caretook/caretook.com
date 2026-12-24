@@ -142,6 +142,15 @@ describe("the review of a scanned page", () => {
     expect(onCancel).toHaveBeenCalledOnce();
   });
 
+  test("Cancel asks first when the only change is still in an open box", async () => {
+    const { onCancel } = await open();
+    await inRow(0).getByRole("button", { name: "Edit Size, small" }).click();
+    await inRow(0).getByRole("textbox", { name: "Size" }).fill("tiny");
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await expect.element(page.getByRole("button", { name: "Leave" })).toBeVisible();
+    expect(onCancel).not.toHaveBeenCalled();
+  });
+
   test("a tap on a name edits it and ticks nothing, and Escape puts it back without leaving the review", async () => {
     const { onCancel } = await open();
     await inRow(2).getByRole("button", { name: "Edit Name, Charlie" }).click();

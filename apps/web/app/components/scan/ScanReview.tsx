@@ -93,7 +93,12 @@ export function ScanReview<Key extends string>({
   }, [rows]);
   const press = usePressEnd();
 
-  const cancel = () => (isTouched(rows, opened) ? setLeaving(true) : onCancel());
+  const cancel = () => {
+    // What a box still open holds counts as touched: it is kept first, and then asked about.
+    flushSync(press.settle);
+    if (isTouched(latest.current, opened)) setLeaving(true);
+    else onCancel();
+  };
   const submit = async () => {
     // A box still open keeps what it holds first, and at once.
     flushSync(press.settle);
