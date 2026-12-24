@@ -15,6 +15,7 @@ import { pasteText } from "../../../../../test/pasteText";
 import { fx, pgJson, TEST_GROUP, TEST_TIME_ZONE } from "../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../test/found";
 import { madeUpLabPdf, madeUpLongLabPdf } from "../../../../../test/madeUpLabPdf";
+import { madeUpPdf } from "../../../../../test/madeUpPdf";
 import { capture, onPhone } from "../../../../../test/standInCapture";
 import * as entryRoute from "./route";
 
@@ -86,6 +87,10 @@ const pickPdf = async (pdf: Blob) => {
   input.dispatchEvent(new Event("change", { bubbles: true }));
 };
 const paste = (text: string) => pasteText(text);
+/** A made-up PDF page: each line's cells at their columns' places. */
+const sheet = (...lines: string[][]) =>
+  lines.flatMap((cells, row) => cells.map((text, k) => ({ x: [0, 200, 300, 400][k]!, top: 24 * row, text })));
+const HEAD = ["Test", "Result", "Units", "Reference Range"];
 /** The group's Lab results entries as stored: their values, day and whether all day. */
 const reports = async (device: Device) =>
   (
@@ -261,6 +266,53 @@ describe("Scan report, on the website", () => {
     expect(document.querySelector('[data-scan-row="ticked"]')?.textContent).toContain("Potassium");
     expect(document.querySelector('[data-scan-badge="here"]')).not.toBeNull();
     await expect.element(save(1)).toBeEnabled();
+  });
+
+  test("a dated page, then a page with no date that nothing ties to it: the dated row is added without a wait, and the other once its day is picked", async () => {
+    const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
+    await userEvent.click(scanButton());
+    await pickPdf(
+      madeUpPdf([
+        sheet(["Collected: 03/04/2026"], HEAD, ["Sodium", "139", "mmol/L", "135 - 145"]),
+        sheet(HEAD, ["Potassium", "4.1", "mmol/L", "3.5 - 5.1"]),
+      ]),
+    );
+    await expect.poll(ticks).toEqual(["ticked", "unticked"]);
+    // The dated row doesn't wait for the other page's day.
+    await expect.element(save(1)).toBeEnabled();
+    await typeDay("scan-day", "2026-03-11");
+    await expect.poll(ticks).toEqual(["ticked", "ticked"]);
+    await userEvent.click(save(2));
+    // Two days: an entry each, each with its own value.
+    await expect
+      .poll(async () =>
+        (await reports(device)).map((report) => report.results?.map(({ name }) => name)).sort(),
+      )
+      .toEqual([["Potassium"], ["Sodium"]]);
+  });
+
+  test("a stored entry and a page with no date beside a dated one: the undated row opens unticked with no day to pick, and ticked it goes on the entry", async () => {
+    const entry = fx.labResults({ title: "Panel", details: pgJson({ results: [SODIUM] }) });
+    const device = await renderWithDevice({ route: ROUTE, url: path(entry.id), fixtures: [entry] });
+    await userEvent.click(scanButton());
+    await pickPdf(
+      madeUpPdf([
+        sheet(["Collected: 03/04/2026"], HEAD, ["Chloride", "101", "mmol/L", "98 - 107"]),
+        sheet(HEAD, ["Potassium", "4.1", "mmol/L", "3.5 - 5.1"]),
+      ]),
+    );
+    // The undated page's row opens unticked, its day in doubt; nothing asks for a day.
+    await expect.poll(ticks).toEqual(["ticked", "unticked"]);
+    expect(document.querySelector("[data-scan-day]")).toBeNull();
+    // The person's tick says it is this entry's: both go into it, and its date stays.
+    const [before] = await reports(device);
+    const undated = await found(() => rows()[1]);
+    await userEvent.click(page.elementLocator(undated).getByRole("checkbox"));
+    await userEvent.click(save(2));
+    await expect.poll(async () => (await reports(device))[0]?.results?.length).toBe(3);
+    const stored = await reports(device);
+    expect(stored).toHaveLength(1);
+    expect(stored[0]?.at).toBe(before?.at);
   });
 
   test("an entry with values: the scan adds after them, a test it holds comes unticked, and its date stays", async () => {

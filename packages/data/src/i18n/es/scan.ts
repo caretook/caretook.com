@@ -203,6 +203,9 @@ export default {
         "La página no dice con claridad cuándo se tomó la muestra. Elige el día de estos resultados.",
       leadPickDay_other:
         "La página no dice con claridad cuándo se tomó la muestra. Elige el día de estos resultados.",
+      leadUndated_one: "{{count}} más está en una página sin fecha: elige su día.",
+      leadUndated_many: "{{count}} más están en una página sin fecha: elige su día.",
+      leadUndated_other: "{{count}} más están en una página sin fecha: elige su día.",
       dayLabel: "Día de estos resultados",
       checking: "Comprobando qué resultados ya están aquí…",
       unchecked:

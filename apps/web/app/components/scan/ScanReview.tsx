@@ -527,8 +527,13 @@ function PageReview<Key extends string>({
             )}
             <Button
               variant="primary"
-              // A page with no day of its own is added once its day is picked.
-              disabled={(!chosen.length && !allHere) || (chosen.length > 0 && !!day && !picked)}
+              // A page with no day of its own is added once its day is picked; rows that have theirs don't wait.
+              disabled={
+                (!chosen.length && !allHere) ||
+                (!!day &&
+                  !picked &&
+                  chosen.some(({ unsure }) => !day.settles || unsure.includes(day.settles)))
+              }
               busy={saving}
               data-scan-save=""
               onClick={() => (chosen.length ? void submit() : cancel())}

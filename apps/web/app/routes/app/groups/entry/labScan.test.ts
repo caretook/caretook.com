@@ -63,17 +63,21 @@ describe("planLabSave", () => {
 
   it("refuses a ticked row whose day nobody proved or said, on its row: it is never saved on a guess at the day", () => {
     const { day: _, ...undated } = SODIUM;
-    const save = (unsure: readonly LabKey[]) =>
+    const save = (unsure: readonly LabKey[], entry = { isNew: true, results: [] as LabResult[] }) =>
       planLabSave({
         ticked: [{ values: CRP }, { values: undated, unsure }],
         days: [CRP.day],
-        entry: { isNew: true, results: [] },
+        entry,
         marks,
         words,
       });
     expect(save(["day"])).toEqual({ failed: "no day", row: 1 });
     // A page with no date on a stored entry had its day said (`labDaySaid`): no doubt is left on it.
     expect(save([])).toMatchObject({ added: 2 });
+    // A stored entry has its own day: a row ticked there with its day unproved goes on it, and no date moves.
+    const stored = save(["day"], { isNew: false, results: [STORED] });
+    expect(stored).toMatchObject({ mineAdded: 2, added: 2, others: [] });
+    expect(stored).not.toHaveProperty("day");
   });
 
   it("adds after a stored entry's values, which stay exactly as stored, and moves no date", () => {

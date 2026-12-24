@@ -129,7 +129,9 @@ export default function LabReportScan({
     name: "name",
     isHere: (values) => (isLabHere(values, results, onDays) ? "here" : false),
     // A number that reads two ways is settled by a pick, a day nobody proved by saying it: never by a look.
-    holds: (key, values) => isTwoWays(key, values, marks) || (key === "day" && !values.day),
+    // On a stored entry no day is asked: a look and a tick put the row on the entry's own.
+    holds: (key, values) =>
+      isTwoWays(key, values, marks) || (key === "day" && !values.day && live.isNew && !results.length),
     same: ({ name, day }) => (name?.trim() ? `${labTestKey(name)}\n${day ?? ""}` : ""),
   };
   const count = listed.found.length;
@@ -143,7 +145,11 @@ export default function LabReportScan({
   );
   // No day was proved for the page (`readLabReport`): it is said once for the page. A new entry's is picked in
   // the review, and its rows tick then; a stored entry keeps its date, so there the rows go on it as they are.
-  const pickDay = !days.length && live.isNew && !results.length;
+  // The same for the rows of an undated page beside a dated one, which nothing ties to it: their day is said.
+  const undated = listed.found.filter(
+    ({ reading }) => !reading.values.day && reading.unsure.includes("day"),
+  ).length;
+  const pickDay = (!days.length || undated > 0) && live.isNew && !results.length;
   const dayWord = (day: string) => formatDate(`${day}T00:00:00Z`, "monthDayYear", "UTC");
   const entryDay = dayKeyIn(entry.occurredAt, entry.timeZone);
   // Where the results go is said before anything is ticked: the day they are saved under, or an entry a date.
@@ -158,7 +164,9 @@ export default function LabReportScan({
           : pickDay
             ? said("labs.leadPickDay", { count })
             : said("labs.leadNoDay", { count, day: dayWord(entryDay) });
-  const lead = unchecked ? `${said("labs.unchecked")} ${where}` : where;
+  // Rows with no day beside rows with one: said, so the day asked for is known to be theirs.
+  const whose = pickDay && days.length ? `${where} ${said("labs.leadUndated", { count: undated })}` : where;
+  const lead = unchecked ? `${said("labs.unchecked")} ${whose}` : whose;
   const range = ({ low, high, rangeText }: Partial<Record<LabKey, string>>) =>
     rangeText
       ? flags("lab.rangeWords", { range: rangeText })
@@ -171,6 +179,8 @@ export default function LabReportScan({
             : null;
   return (
     <ScanReview
+      // On a stored entry a page no day was proved for goes on the entry's day. A row of an undated page beside
+      // a dated one stays as read there: unticked, its day in doubt, and the person's tick puts it on the entry.
       found={pickDay || days.length ? listed.found : labDaySaid(listed.found, entryDay)}
       pages={listed.pages}
       rules={rules}

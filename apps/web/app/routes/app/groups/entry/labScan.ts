@@ -229,11 +229,14 @@ export function planLabSave({
   // A number that may be two ("250.000") is never saved as either on a tick alone: it is picked first.
   const open = ticked.findIndex(({ values, unsure }) => undecided(values, unsure ?? [], marks));
   if (open >= 0) return { failed: words.twoWays, row: open };
-  // Nor is a row whose day nobody proved or said saved on a guess at it.
-  const undated = ticked.findIndex(({ values, unsure }) => !values.day && !!unsure?.includes("day"));
+  const fresh = entry.isNew && !entry.results.length;
+  // Nor is a row whose day nobody proved or said saved on a guess at it, where the day is the scan's to give:
+  // a stored entry has its own, and a row ticked there goes on it.
+  const undated = fresh
+    ? ticked.findIndex(({ values, unsure }) => !values.day && !!unsure?.includes("day"))
+    : -1;
   if (undated >= 0) return { failed: words.noDay, row: undated };
   const days = [...new Set(ticked.flatMap(({ values }) => (values.day ? [values.day] : [])))].sort();
-  const fresh = entry.isNew && !entry.results.length;
   const several = new Set([...found, ...days]).size > 1;
   const mineDay = !several
     ? days[0]
