@@ -27,6 +27,7 @@ import {
   recipientConditionService,
   seriesRoleService,
   STARTED_MOVE_METADATA,
+  MEDICATION_UNDO_ADD_METADATA,
   symptomTypeService,
   tagService,
   timelineEntryService,
@@ -41,6 +42,7 @@ import {
   entryMemberRestoreOf,
   ENTRY_PLACE_FILL_METADATA,
   MEMBER_CONTACT_METADATA,
+  PROVIDER_UNDO_ADD_MANY_METADATA,
   PROVIDER_UNDO_ADD_METADATA,
   ROLLUP_METADATA,
   SERIES_SENT_METADATA,
@@ -348,6 +350,8 @@ const timelineEntryRow = softDelete({
     }
     // A medication's "started" entry moved with its start day: the medication's update moved it here.
     if (op.metadata === STARTED_MOVE_METADATA) return applied;
+    // The "started" entry of a medication whose add was undone: the medication's own delete took it here, or kept both.
+    if (op.metadata === MEDICATION_UNDO_ADD_METADATA) return applied;
     if (data.deleted_at) return remove(ctx, op.id);
     const content = mapped(TIMELINE_CONTENT, data);
     // An Undo of one's own delete, any kind: the same row back, with the
@@ -397,10 +401,11 @@ const provider: UploadEntry = {
       const name = text(op.data?.name) ?? undefined;
       return outcome(await providerService.restoreMemberContact(ctx, op.id, { name }));
     }
-    if (op.metadata !== PROVIDER_UNDO_ADD_METADATA || !op.data?.deleted_at)
+    const withPlaces = op.metadata === PROVIDER_UNDO_ADD_MANY_METADATA;
+    if ((op.metadata !== PROVIDER_UNDO_ADD_METADATA && !withPlaces) || !op.data?.deleted_at)
       return providerRow.handle(ctx, op);
     return withTransaction(async (tx): Promise<Outcome> => {
-      const used = await providerService.isUsedSinceAdded({ ...ctx, tx }, op.id);
+      const used = await providerService.isUsedSinceAdded({ ...ctx, tx }, op.id, { withPlaces });
       if (isError(used)) return used;
       return used ? applied : providerRow.handle({ ...ctx, tx }, op);
     }, ctx);
@@ -433,6 +438,13 @@ const medication = softDelete({
     const data = { ...op.data };
     const passRewrite = op.metadata === PASS_REWRITE_METADATA;
     if (passRewrite) delete data.schedule;
+    // An Undo of adding several at once leaves one changed or used since, which the device may
+    // not have synced: nothing is written, and sync brings the row back there.
+    if (data.deleted_at && op.metadata === MEDICATION_UNDO_ADD_METADATA) {
+      const undone = await medicationService.undoAdd(ctx, op.id);
+      if (isError(undone)) return undone;
+      if (undone) return applied;
+    }
     if (data.deleted_at) return remove(ctx, op.id);
     const content = mapped(MEDICATION_CONTENT, data);
     if (!passRewrite && "deleted_at" in data)

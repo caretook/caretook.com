@@ -26,7 +26,7 @@ The label scan ([scan](scan.md)) grown to whole pages: a medication list, a page
 
 ## The review
 
-`ScanReview` (`components/scan/`) shows a page's rows (`lib/scan/reviewRows.ts`): each ticked or not, its values to change, its printed lines, and what is in doubt. Unticked from the start: a row the group has (`here`), a second row for the same entry, a stopped medicine. Save writes the ticked rows together and one Undo takes them back together (`MedicationListReview`, `ContactsReview`: the two a caller renders, with `listedMedications` and `listedContacts`). A stopped row that is ticked is saved as stopped.
+`ScanReview` (`components/scan/`) shows a page's rows (`lib/scan/reviewRows.ts`): each ticked or not, its values to change, its printed lines, and what is in doubt. Unticked from the start: a row the group has (`here`), a second row for the same entry, a stopped medicine. Save writes the ticked rows together and one Undo takes them back together (`MedicationListReview`, `ContactsReview`: the two a caller renders, with `listedMedications` and `listedContacts`). The Undo takes back only what nobody changed or used since (`removeMedications`, `removeProviders`, judged by the delete itself; the server judges again by the upload's flag, `MEDICATION_UNDO_ADD_METADATA` and `PROVIDER_UNDO_ADD_MANY_METADATA`), and says when something stays. A stopped row that is ticked is saved as stopped.
 
 ## Paste and the website
 

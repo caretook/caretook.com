@@ -115,21 +115,57 @@ describe("removeMedications", () => {
     expect(left.map((one) => one.strength)).toEqual([null, null, null]);
   });
 
-  test("leaves alone what another member added", async () => {
+  // Each fake is what a sync brings in between the add and the Undo.
+  test.each([
+    ["added by another member", "UPDATE medication SET created_by = 'someone' WHERE id = ?"],
+    [
+      "edited by another caregiver since",
+      "UPDATE medication SET directions = 'With food', updated_at = '2026-12-01T10:00:00.000000Z' WHERE id = ?",
+    ],
+    [
+      "given since",
+      `INSERT INTO timeline_entry (id, group_id, kind, details, created_at)
+       SELECT 'dose-since', group_id, 'dose', json_object('medicationId', id), created_at FROM medication WHERE id = ?`,
+    ],
+  ])("leaves one %s, with its started entry, and says so", async (_, fake) => {
     const { db } = await device();
     const result = await createMedications(db, GROUP, LIST);
     if (!result.ok) throw new Error(result.error);
-    const [theirs, ...mine] = result.medications;
-    await db.powersync.execute("UPDATE medication SET created_by = ? WHERE id = ?", [
-      crypto.randomUUID(),
-      theirs,
+    const [theirs] = result.medications;
+    await db.powersync.execute(fake, [theirs]);
+    expect((await removeMedications(db, GROUP, result)).ok).toBe(false);
+    const live = (table: string, ids: readonly string[]) =>
+      db.powersync
+        .getAll<{
+          id: string;
+        }>(`SELECT id FROM ${table} WHERE deleted_at IS NULL AND id IN (SELECT value FROM json_each(?))`, [
+          JSON.stringify(ids),
+        ])
+        .then((rows) => rows.map((one) => one.id));
+    expect(await live("medication", result.medications)).toEqual([theirs]);
+    expect(await live("timeline_entry", result.entries)).toEqual([result.entries[0]]);
+  });
+
+  test("takes back one the server has stamped since, and flags each delete for the server to judge again", async () => {
+    const { db } = await device();
+    const result = await createMedications(db, GROUP, LIST);
+    if (!result.ok) throw new Error(result.error);
+    // As the rows come back from the server: its own time on the medication's last write and on the entry.
+    const stamped = "2026-12-01T10:00:00.000000Z";
+    await db.powersync.execute("UPDATE medication SET updated_at = ? WHERE id = ?", [
+      stamped,
+      result.medications[0],
     ]);
-    expect((await removeMedications(db, GROUP, result)).ok).toBe(true);
-    const live = await db.powersync.getAll<{ id: string }>(
-      `SELECT id FROM medication WHERE deleted_at IS NULL AND id IN (${result.medications.map(() => "?").join(", ")})`,
-      result.medications,
-    );
-    expect(live.map((one) => one.id)).toEqual([theirs]);
-    expect(mine).toHaveLength(2);
+    await db.powersync.execute("UPDATE timeline_entry SET created_at = ? WHERE id = ?", [
+      stamped,
+      result.entries[0],
+    ]);
+    await db.powersync.execute("DELETE FROM ps_crud");
+    expect(await removeMedications(db, GROUP, result)).toEqual({ ok: true });
+    const flags = await db.powersync.getAll<{ data: string }>("SELECT data FROM ps_crud");
+    expect(flags).toHaveLength(6);
+    expect(
+      flags.every((row) => (JSON.parse(row.data) as { metadata?: string }).metadata === "medication:undoAdd"),
+    ).toBe(true);
   });
 });
