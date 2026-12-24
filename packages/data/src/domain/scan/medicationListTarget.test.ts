@@ -370,6 +370,149 @@ describe("medicationListTarget", () => {
     ).toEqual(["Zestril | sure", "Glucophage (dropped) | unsure"]);
   });
 
+  describe("a layout whose labels and leads are its own", () => {
+    const read = (lines: readonly ScanLine[]) =>
+      rowsOf(lines).map(({ reading: { values }, doubt }) =>
+        [values.name ?? values.nameRead, values.strength, values.directions ?? "-", doubt ?? "sure"].join(
+          " | ",
+        ),
+      );
+    it.each([
+      [
+        "letters before each medicine",
+        typed(
+          "Example Rheumatology",
+          "a. Lisinopril 10 mg tab, 1 po qd",
+          "b. Metformin 500 mg tab, 1 po bid",
+        ),
+        ["Lisinopril | 10 mg | 1 po qd | sure", "Metformin | 500 mg | 1 po bid | sure"],
+      ],
+      [
+        "labels set off by a gap",
+        typed(
+          "EXAMPLE CLINIC PRINTOUT",
+          "DRUG    Lisinopril 10 mg tablet",
+          "USE     1 tablet every 12 hours",
+          "DRUG    Metformin 500 mg tablet",
+          "USE     1 tablet at bedtime",
+        ),
+        [
+          "Lisinopril | 10 mg | 1 tablet every 12 hours | sure",
+          "Metformin | 500 mg | 1 tablet at bedtime | sure",
+        ],
+      ],
+      [
+        "a numbered label and lines of marks between entries",
+        typed(
+          "Script 1: Lisinopril 10 mg tablet",
+          "Instructions: Take one tablet twice a day with food",
+          "==========",
+          "Med name  Albuterol 90 mcg inhaler",
+          "Directions  2 puffs every morning",
+          "==========",
+        ),
+        [
+          "Lisinopril | 10 mg | Take one tablet twice a day with food | sure",
+          "Albuterol | 90 mcg | 2 puffs every morning | sure",
+        ],
+      ],
+      [
+        "labels that ask",
+        typed(
+          "for the weekend sitter",
+          "What? Lisinopril 10 mg",
+          "When? every 8 hours if queasy",
+          "What? Metformin 500 mg",
+          "When? at night",
+        ),
+        ["Lisinopril | 10 mg | every 8 hours if queasy | sure", "Metformin | 500 mg | at night | sure"],
+      ],
+      [
+        "the time as a table's first column",
+        [
+          at(0, 0, "Time"),
+          at(170, 0, "Medicine"),
+          at(450, 0, "What to give"),
+          at(0, 1, "8 am"),
+          at(170, 1, "Lisinopril 10 mg"),
+          at(450, 1, "1 tablet"),
+          at(0, 2, "12 noon"),
+          at(170, 2, "Metformin 500 mg"),
+          at(450, 2, "2 tablets with lunch"),
+        ],
+        [
+          "Lisinopril | 10 mg | 8 am 1 tablet | sure",
+          "Metformin | 500 mg | 12 noon 2 tablets with lunch | sure",
+        ],
+      ],
+      [
+        "a till receipt's numbered lines",
+        typed(
+          "** EXAMPLE CORNER PHARMACY **",
+          "RX# 4410021  LISINOPRIL 10 MG TAB",
+          "  TAKE 1 TABLET EVERY 12 HOURS",
+          "  QTY 20            COPAY   $4.00",
+          "RX# 4410022  METFORMIN 500 MG TAB",
+          "  TAKE 2 TABLETS DAILY FOR 5 DAYS",
+          "  QTY 10            COPAY   $2.15",
+          "TOTAL                        $6.15",
+        ),
+        [
+          "Lisinopril | 10 mg | TAKE 1 TABLET EVERY 12 HOURS | sure",
+          "Metformin | 500 mg | TAKE 2 TABLETS DAILY FOR 5 DAYS | sure",
+        ],
+      ],
+      [
+        "the day before each medicine",
+        typed(
+          "Pill calendar for S. Sample",
+          "Mondays: lisinopril 10 mg, six small tablets",
+          "Daily: metformin 500 mg, one tablet with breakfast",
+        ),
+        [
+          "Lisinopril | 10 mg | Mondays six small tablets | sure",
+          "Metformin | 500 mg | Daily one tablet with breakfast | sure",
+        ],
+      ],
+    ])("reads %s", (_, lines, rows) => {
+      expect(read(lines)).toEqual(rows);
+    });
+
+    it("ticks no row whose label holds a stop in place of how it is taken", () => {
+      const sure = (...lines: string[]) =>
+        read(typed(...lines))
+          .filter((row) => row.endsWith("| sure"))
+          .map((row) => row.split(" | ")[0]);
+      expect(
+        sure(
+          "What? Lisinopril 10 mg",
+          "When? every morning",
+          "What? Metformin 500 mg",
+          "When? never, she gave it up",
+          "What? Losartan 50 mg",
+          "When? not anymore",
+        ),
+      ).toEqual(["Lisinopril"]);
+      expect(
+        sure(
+          "DRUG    Lisinopril 10 mg tablet",
+          "USE     1 tablet every 12 hours",
+          "DRUG    Metformin 500 mg tablet",
+          "USE     none since March",
+        ),
+      ).toEqual(["Lisinopril"]);
+      expect(
+        sure(
+          "RX# 4410021  LISINOPRIL 10 MG TAB",
+          "  TAKE 1 TABLET EVERY 12 HOURS",
+          "RX# 4410022  METFORMIN 500 MG TAB",
+          "  RETURNED TO STOCK",
+          "==== the one above was thrown out ====",
+        ),
+      ).toEqual([]);
+    });
+  });
+
   it("keeps the days of the week a medicine is taken on in its directions", () => {
     expect(
       rowsOf(

@@ -37,7 +37,7 @@ const words = (text: string) => foldSearchText(text).match(/[\p{L}\p{N}]+/gu) ??
 // ---------------------------------------------------------------------------
 
 /** A bullet, a box to tick or a number before an entry. */
-const LEAD = /^\s*(?:[•·▪◦●○■□☐☑✓✔*>–—-]+|\(?\d{1,2}[.)])\s+/u;
+const LEAD = /^\s*(?:[•·▪◦●○■□☐☑✓✔*>–—-]+|\(?(?:\d{1,2}|[a-z])[.)])\s+/u;
 /** What sets a medicine off from how it is taken: a dash, a colon, an equals sign, an arrow, a row of dots. */
 const MARK = /\s+(?:[-–—:=]|[-=]+>|\.(?:\s?\.){2,})\s+|[,;]\s+/g;
 /** The same marks where they say nothing: the signs of them are no words left over. */
@@ -144,8 +144,11 @@ const REACH =
 const PAGE_NUMBER = /^\W*(?:page|p[aá]gina|pg\.?)\s*\d+(?:\s*(?:of|de|\/)\s*\d+)?\W*$/i;
 /** A button a portal prints under each medicine. */
 const REQUEST = /^\W*request (?:a )?refills?\W*$/i;
+/** A receipt's sum, whole: "TOTAL   $24.44". */
+const MONEY =
+  /^\W*(?:(?:sub)?total|tax|amount due|balance due|you saved|importe|total a pagar)\W*\$?\s*\d[\d.,]*\W*$/i;
 const THANKS =
-  /^\W*(?:thank you(?: for your (?:business|order|visit))?|keep this (?:slip|receipt|copy|page|list) for your records|(?:muchas )?gracias(?: por su (?:compra|visita))?|guarde (?:este|esta) (?:recibo|copia|hoja|lista) para sus registros)\W*$/i;
+  /^\W*(?:thank you(?: for your (?:business|order|visit))?(?:\W+(?:see you soon|come again|have a (?:nice|good|great) day))?|keep this (?:slip|receipt|copy|page|list) for your records|(?:muchas )?gracias(?: por su (?:compra|visita))?|guarde (?:este|esta) (?:recibo|copia|hoja|lista) para sus registros)\W*$/i;
 /** How a page's foot opens: who printed it and when, when the next visit is. */
 const FOOT_LEAD =
   /^\W*(?:(?:date )?printed(?: by| on)?|(?:electronically |digitally )?signed(?: by| on)?|(?:sealed|packed|filled|checked|verified|prepared|dispensed) (?:by|on)|generated(?: by| on)?|(?:last )?(?:updated|reviewed)(?: by| on)?|as of|next (?:visit|appointment|appt)|follow[- ]?up|f\/u)\b[\s:]*/i;
@@ -207,7 +210,7 @@ const onlyNamesAndDays = (text: string, isMedicine: (word: string) => boolean, o
 };
 /** A line that is the page's and no medicine's, whole: its number, a portal's button, a receipt's thanks, a foot. */
 const isPageNote = (text: string, isMedicine: (word: string) => boolean) => {
-  if (PAGE_NUMBER.test(text) || REQUEST.test(text) || THANKS.test(text)) return true;
+  if (PAGE_NUMBER.test(text) || REQUEST.test(text) || THANKS.test(text) || MONEY.test(text)) return true;
   const lead = FOOT_LEAD.exec(text);
   // "Printed by Sam Sample 12/20/2026": the lead's own "by" opens the place of a name.
   return (
@@ -261,7 +264,7 @@ const REASON_LABEL =
 const END_LABEL = /^\W*(?:end(?:ed)?(?: date| on)?|stop(?:ped)?(?: date| on)?|fin)\s*:\s*/i;
 /** A pharmacy's small print under a medicine: how many were sent and what is left, never how it is taken. */
 const SUPPLY =
-  /\bdays?[- ]supply\b|^\W*(?:refills?|qty|quantity|copay|co-pay|rx\s*(?:#|no\b|number)|dispensed|suministro|surtidos?|cantidad)(?![\p{L}])/iu;
+  /\bdays?[- ]supply\b|^\W*(?:refills?|qty|quantity|copay|co-pay|rx\s*(?:#|no\b|number)(?!\s*\d+\s+\p{L}[\p{L}\s-]*\d[\d.,]*\s*(?:mg|mcg|g|ml|meq|units?|iu|%))|dispensed|suministro|surtidos?|cantidad)(?![\p{L}])/iu;
 /** Directions that open with one whole one taken at a time: "1 twice daily", "Take one tablet at night". */
 const ONE_TAKEN =
   /^\W*(?:(?:take|give|tomar?|tome)\s+)?(?:1|one|una?)\s+(?:tab\p{L}*|cap\p{L}*|pill\p{L}*|comprimid\p{L}*|pastill\p{L}*|c[aá]psula\p{L}*|daily|once|twice|every|each|at|in|with|by|po|qd|bid|tid|qid|qhs|qam|qpm|a day|al|cada|por|con|en)(?![\p{L}])(?!.*(?:½|¼|\bhalf\b|\bquarter\b|\band a\b|\bmedi[ao]\b))(?!.*(?:,|;|\b(?:and|then|or|y|luego|o)\b).*(?:\d|\b(?:two|three|four|dos|tres)\b))/iu;
@@ -274,8 +277,11 @@ const WANTS_NEXT =
 /** How often, said under its own word: a part of how it is taken. */
 const OFTEN_LABEL = /^\W*(?:frequency|how often|when|schedule|frecuencia|horario)\s*[:–—-]\s*/i;
 const DOSE_LABEL = /^\W*(?:dose|dosage|dosis)\s*[:–—-]\s*/i;
+/** A directions label with no colon: set off by a gap ("USE     1 tablet"), or asked ("When? at night"). */
+const GAP_LABEL =
+  /^\W*(?:(?:when|how)\s*\?\s*|(?:use|directions?|sig|instructions?|uso|indicaciones)\s{2,}(?=\S))/i;
 const DIRECTIONS_LABEL =
-  /^\W*(?:(?:patient )?directions?|instructions?|sig|how to take(?: it)?|how to use(?: it)?|indicaciones|instrucciones|c[oó]mo tomar(?:lo)?|toma|(?:take|how|tomar|c[oó]mo)(?=\s*:))\s*[:–—-]\s*/i;
+  /^\W*(?:(?:patient )?directions?|instructions?|sig|how to take(?: it)?|how to use(?: it)?|indicaciones|instrucciones|c[oó]mo tomar(?:lo)?|toma|(?:take|how|tomar|c[oó]mo)(?=\s*:))\s*[:–—-]\s*|^\W*(?:(?:when|how)\s*\?|(?:use|directions?|sig|instructions?)\s{2,}(?=\S))\s*/i;
 /** Words a list prints round a value, which are no part of one. */
 const LABEL_WORDS = new Set(
   (
@@ -308,7 +314,7 @@ const HEADS: readonly [Kind, RegExp][] = [
   ["form", /^(?:form|forma|presentacion)$/],
   [
     "directions",
-    /^(?:(?:label |patient )?(?:directions?|instructions?)|sig|how to take(?: it)?|how to use(?: it)?|how taken|how i take it|frequency|freq|how often|when|when (?:she|he|i|they|to) takes? it|when taken|indicaciones|instrucciones|como tomar(?:lo)?|frecuencia|horario)$/,
+    /^(?:(?:label |patient )?(?:directions?|instructions?)|sig|what to (?:give|take)|how to take(?: it)?|how to use(?: it)?|how taken|how i take it|frequency|freq|how often|when|when (?:she|he|i|they|to) takes? it|when taken|indicaciones|instrucciones|como tomar(?:lo)?|frecuencia|horario)$/,
   ],
   [
     "status",
@@ -343,10 +349,19 @@ const BARE_COUNT = /^\W*(?:\d+(?:[.,/]\d+)?|½|one|two|three|half|una?|dos|media
 /** A table's top row: every cell a column's name, one of them the medicine's or what is said of it. */
 const headerOf = (row: PageRow): Header | null => {
   if (row.cells.length < 2) return null;
+  const saidOf = (cell: ScanLine) => words(cell.text.replace(/_/g, " ")).join(" ");
+  const nameAt = row.cells.findIndex(
+    (cell) => HEADS.find(([, pattern]) => pattern.test(saidOf(cell)))?.[0] === "name",
+  );
   const header = row.cells.map((cell, i) => {
     // "med_name": a sheet's own way of writing two words.
-    const said = words(cell.text.replace(/_/g, " ")).join(" ");
-    const kind = HEADS.find(([, pattern]) => pattern.test(said))?.[0];
+    const said = saidOf(cell);
+    // "Time | Medicine | What to give": the time before the medicine is when it is taken. After it, it may be
+    // a chart's hours to initial, which the directions already say.
+    const kind =
+      /^(?:times?|hora)$/.test(said) && i < nameAt
+        ? ("directions" as const)
+        : HEADS.find(([, pattern]) => pattern.test(said))?.[0];
     if (!kind && TIME_HEAD.test(said))
       return { place: row.places[i]!, kind: "directions" as const, time: cell.text.trim() };
     return { place: row.places[i]!, kind, schedule: said === "schedule" };
@@ -702,7 +717,7 @@ const RNG = /(?<=\d\s?)rng\b/gi;
 const ONE = /(?<![\p{L}\d])[lI](?=[\dOo]{1,3}\s*(?:mg|mcg|ml|g|meq)\b)/giu;
 /** The word a form puts before the medicine's name. */
 const NAME_LABEL =
-  /^\W*(?:(?:(?:medication|medicine|drug|generic|med) name|name|medication|medicine|drug|rx|prescription|product|item|medicamento|receta|nombre(?: del medicamento)?)\s*:|(?:product|item|medication|medicine)\s+[–—-]\s)\s*/i;
+  /^\W*(?:(?:(?:medication|medicine|drug|generic|med) name|name|medication|medicine|drug|rx|prescription|product|item|medicamento|receta|nombre(?: del medicamento)?)\s*:|(?:script|rx|prescription|item|med|medication|medicine)\s*#?\s*\d{1,2}\s*:|what\s*\?|rx\s*#\s*\d+\s+|(?:product|item|medication|medicine)\s+[–—-]\s|(?:drug|med name|medication|medicine|item|product)\s{2,}(?=\S))\s*/i;
 /** The word a form puts before the strength, which is no medicine's name. */
 const STRENGTH_LABEL = /^\W*(?:strength|concentraci[oó]n|potencia)\s*:\s*/i;
 /** Every word a form may put before a value on a line that holds several: "Medicine: X Dose: 10 mg When: …". */
@@ -712,8 +727,15 @@ const FIELD_LABELS =
  * When it is taken, said before the medicine on its line: "Breakfast: memantine 10 mg", "Con el desayuno: …".
  * It is how that medicine is taken, and no part of its name.
  */
-const TIME_LEAD =
-  /^\W*((?:(?:at|with|before|after|every|each|con el|con la|antes del?|despu[eé]s del?|en la|por la|al|a la)\s+)?(?:breakfast|lunch|dinner|supper|morning|noon|midday|afternoon|evening|night|bedtime|am|pm|desayuno|almuerzo|comida|cena|ma[ñn]ana|mediod[ií]a|tarde|noche|\d{1,2}(?::\d{2})?\s*(?:am|pm)))\s*[:–—-]\s+(?=\p{L}{3})/iu;
+const TIME_LEAD = new RegExp(
+  "^\\W*((?:(?:at|with|before|after|every|each|con el|con la|antes del?|despu[eé]s del?|en la|por la|al|a la)\\s+)?" +
+    "(?:breakfast|lunch|dinner|supper|morning|noon|midday|afternoon|evening|night|bedtime|am|pm|desayuno|almuerzo|" +
+    "comida|cena|ma[ñn]ana|mediod[ií]a|tarde|noche|\\d{1,2}(?::\\d{2})?\\s*(?:am|pm))|" +
+    // "Mondays:", "Tuesdays through Sundays:", "Every other Friday:", "Daily:".
+    `(?:(?:every other|every|each|cada)\\s+)?(?:${WEEKDAY})(?:\\s*(?:through|thru|to|and|a|y|-)\\s*(?:${WEEKDAY}))?|` +
+    "daily|nightly|weekly|diario)\\s*[:–—-]\\s+(?=\\p{L}{3})",
+  "iu",
+);
 
 /** A salt as a Spanish list writes it. */
 const SALTS_ES = new Set(
@@ -1070,7 +1092,9 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
         (!!opens(first) || startsUnknown(clean(row.text.replace(STOP_LEAD, "")))));
     open = begins && !goesOn && ENDS_OPEN.test(first);
     // A page's foot (its number, who printed it, the next visit's day) is no medicine.
-    return begins && !goesOn && !pageNote(row.text) && !reaches(row);
+    // A line under a directions label is no medicine, whatever its shape ("Directions  2 puffs every morning").
+    const labelled = row.cells.length === 1 && DIRECTIONS_LABEL.test(row.text);
+    return begins && !goesOn && !pageNote(row.text) && !reaches(row) && !labelled;
   };
   /** How to reach someone ("Nurse line (555) 555-0142"): no medicine, and no line of the one over it. */
   const reaches = (row: PageRow) =>
@@ -1242,6 +1266,14 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
       }
       // A column no header word names: a state there is still the medicine's, and its other words are checked
       // as left over.
+      // A line of marks that parts two entries ("==========") says nothing.
+      if (/^[\s=_*~#.–—-]{3,}$/.test(whole)) continue;
+      // "USE     1 tablet at bedtime", "When? at night": a label set off by a gap or a question mark.
+      const gap = GAP_LABEL.exec(whole);
+      if (gap) {
+        excused.push(gap[0]);
+        whole = whole.slice(gap[0].length);
+      }
       const forWhat = REASON_LABEL.exec(whole);
       const after = forWhat ? whole.slice(forWhat[0].length) : "";
       // "Use: Take 1 tablet daily", "Uso: 1 al día": a label that may name the reason, and words after it that
@@ -1393,6 +1425,7 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
         DIRECTIONS_LABEL.test(text) ||
         OFTEN_LABEL.test(text) ||
         labelled ||
+        !!gap ||
         verbless ||
         reasoned
       ) {
@@ -1631,7 +1664,9 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
         last &&
         !WANTS_MORE.test(last[0]) &&
         // "1 en ayunas", "2 under the tongue": a small word that joins goes on with how it is taken.
-        !/^\s*(?:in|on|of|by|to|as|per|under|into|via|en|al|a|de|por|bajo)\s/i.test(tail) &&
+        !/^\s*(?:in|on|of|by|to|as|per|under|into|via|during|while|en|al|a|de|por|bajo|durante|mientras)\s/i.test(
+          tail,
+        ) &&
         // "mornings only", "daily except Monday": a limit on when goes on with it.
         !/^\s*(?:only|except|but|not|skip|alone|solo|excepto|menos)(?![\p{L}])/iu.test(tail) &&
         !/^\s*(?:for|para)\s/i.test(tail) &&
@@ -2345,6 +2380,8 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
       .split("\n")
       .map((line) =>
         respelled(line)
+          // A line of marks that parts two entries.
+          .replace(/^[\s=_*~#.–—-]{3,}$/, " ")
           .replace(ONE, "1")
           .replace(NOUGHT, "0")
           .replace(RNG, "mg")
