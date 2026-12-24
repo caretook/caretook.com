@@ -183,12 +183,15 @@ export function useScan<Kind extends string>({
       neededSince: needed === was.needed ? was.neededSince : at,
       cutSince: needsTurn(fields, next) ? (was.cutSince ?? at) : null,
     };
-    const due = cueFor(fields, next, {
-      sinceFirstReadMs: times.firstRead === null ? null : at - times.firstRead,
-      shownTurn: times.turn !== null,
-      steadyMs: at - times.neededSince,
-      cutMs: times.cutSince === null ? 0 : at - times.cutSince,
-    });
+    // While it is taken for a page the line says so, and no cue would be seen: none is given, or spent.
+    const due = seesPage
+      ? null
+      : cueFor(fields, next, {
+          sinceFirstReadMs: times.firstRead === null ? null : at - times.firstRead,
+          shownTurn: times.turn !== null,
+          steadyMs: at - times.neededSince,
+          cutMs: times.cutSince === null ? 0 : at - times.cutSince,
+        });
     if (due === "turn") times.turn = at;
     cued.current = times;
     // The cue to turn stays a while, or until what it asked for has come, then goes quiet for the rest of the scan.
@@ -361,7 +364,7 @@ export function useScan<Kind extends string>({
             (phase === "live" && seesPage
               ? { kind: "page" }
               : count
-                ? { kind: "read", count, ...(phase === "live" && cue && { cue }) }
+                ? { kind: "read", count, ...(phase === "live" && state === "running" && cue && { cue }) }
                 : !followed
                   ? { kind: "waiting" }
                   : { kind: phase === "live" && state !== "running" ? "starting" : "looking" }));

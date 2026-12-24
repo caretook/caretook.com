@@ -32,6 +32,7 @@ const RULES: ReviewRules<Key> = {
 const open = async (
   save = vi.fn<(rows: readonly ReviewRow<Key>[]) => Promise<ReviewSaved>>(),
   found: readonly ScanRow<Key>[] = FOUND,
+  longSize = false,
 ) => {
   save.mockResolvedValue({ ok: true });
   const onSaved = vi.fn();
@@ -41,7 +42,7 @@ const open = async (
       found={found}
       fields={[
         { key: "name", label: "Name", maxLength: 10 },
-        { key: "size", label: "Size" },
+        { key: "size", label: "Size", long: longSize },
       ]}
       rules={RULES}
       words={{
@@ -146,6 +147,26 @@ describe("the review of a scanned page", () => {
     // Nothing was changed, so Cancel has nothing to ask about.
     await page.getByRole("button", { name: "Cancel" }).click();
     expect(onCancel).toHaveBeenCalledOnce();
+  });
+
+  test("a tap under an open box lands where it was aimed: the box closes only once the press is over", async () => {
+    const save = vi.fn<(rows: readonly ReviewRow<Key>[]) => Promise<ReviewSaved>>();
+    await open(save, FOUND, true);
+    // A tall box, which is a line again once left: what is under it would move up by a line.
+    await inRow(0).getByRole("button", { name: "Edit Size, small" }).click();
+    await inRow(0).getByRole("textbox", { name: "Size" }).fill("tiny");
+    await inRow(1).getByRole("button", { name: "Edit Name, Bravo" }).click();
+    await expect.element(inRow(1).getByRole("textbox", { name: "Name" })).toHaveFocus();
+    await expect.element(inRow(0).getByRole("button", { name: "Edit Size, tiny" })).toBeVisible();
+    // Save with a box still open keeps what it holds.
+    await inRow(1).getByRole("textbox", { name: "Name" }).fill("Bravado");
+    saveButton()?.click();
+    await expect
+      .poll(() => save.mock.calls[0]?.[0].map((one) => one.values))
+      .toEqual([
+        { name: "Alpha", size: "tiny" },
+        { name: "Bravado", size: "large" },
+      ]);
   });
 
   test("a row's fields with no value open together, and only a row that has one offers it", async () => {
