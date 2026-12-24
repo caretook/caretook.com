@@ -728,6 +728,7 @@ function CompactItem<Key extends string>({
   const beside = compact.beside(row.values);
   const mark = compact.mark?.(row.values) ?? "";
   const under = compact.under(row.values);
+  const resting = [tag, under].filter(Boolean).join(" · ");
   const box = (field: ReviewField<Key>, typing: boolean, named = false) => (
     <ValueBox
       field={field}
@@ -821,8 +822,9 @@ function CompactItem<Key extends string>({
             </button>
           )}
         </div>
-        {/* The rest in a line: a tap opens each of them on a line of its own, to fix. */}
-        {!lines && (
+        {/* The rest in a line, a row's day first where it stands away from its heading: a tap opens each of them
+            on a line of its own, to fix. With nothing to say the line isn't there, and the unit opens them. */}
+        {!lines && (resting || !(beside || mark)) && (
           <button
             type="button"
             className="text-muted hover:text-base-content motion-colors -mt-3 flex min-h-7 w-full items-center gap-1 text-start text-sm"
@@ -831,11 +833,18 @@ function CompactItem<Key extends string>({
             onClick={() => onOpen(true)}
           >
             {rest.some(doubted) && <Doubt />}
-            <span className="min-w-0 wrap-anywhere">{under ?? t("review.addDetail")}</span>
+            <span className="min-w-0 wrap-anywhere" data-scan-tag={tag ? "" : undefined}>
+              {resting || t("review.addDetail")}
+            </span>
           </button>
         )}
         {lines && (
           <div className="pb-1">
+            {tag && (
+              <p className="text-muted -mt-2 pb-1 text-sm" data-scan-tag="">
+                {tag}
+              </p>
+            )}
             <RowLines
               row={row}
               fields={rest}
@@ -879,11 +888,6 @@ function CompactItem<Key extends string>({
                 {text}
               </Badge>
             ))}
-          </p>
-        )}
-        {tag && (
-          <p className="text-muted pb-1 text-sm" data-scan-tag="">
-            {tag}
           </p>
         )}
         {note && (
