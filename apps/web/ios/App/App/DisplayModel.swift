@@ -82,9 +82,17 @@ class DisplayModel: CAPPlugin, CAPBridgedPlugin {
                     if one["text"] != nil { answers += 1 } else { failures += 1 }
                     said.append(one)
                 }
+                // Last, the plain list with no names asked: the Mac's own rules say which number is which, so
+                // they change without a new build (scripts/scan-check/displayModel.mjs).
+                var listed: [[String: Any]] = []
+                for _ in 0..<runs {
+                    let one = await Eyes.ask(picture, Eyes.plainList)
+                    if one["text"] != nil { answers += 1 } else { failures += 1 }
+                    listed.append(one)
+                }
                 let record: [String: Any] = [
                     "kind": "caretook-display-model", "device": device, "system": version, "runs": said,
-                    "kindRuns": kinds
+                    "kindRuns": kinds, "listRuns": listed
                 ]
                 let file = folder.appendingPathComponent("\(id).model.json")
                 if let data = try? JSONSerialization.data(withJSONObject: record),
@@ -133,6 +141,11 @@ private enum Eyes {
 
     static let reader = "You read the digits on the screen of a home health device from a photo of it."
     static let looker = "You answer a question about a photo, briefly, from what the photo shows."
+    /// No name is asked and no kind of device told: only what stands on the screen, a number a line.
+    static let plainList =
+        "List every number on the display in this photo, top to bottom, left to right. Write one number per "
+        + "line, each exactly as its digits show it, with its decimal point where one shows, and nothing else. "
+        + "If you cannot read a number, write a question mark on its line; never guess."
     static let whichKind =
         "Which kind of device is in this photo? Answer with exactly one of these and nothing else: "
         + "cuff, oximeter, thermometer, scale, glucose meter, other, can't tell. "
