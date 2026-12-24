@@ -20,7 +20,8 @@ const nameKey = (name: string | null | undefined) =>
  */
 export const strengthKey = (strength: string | null | undefined) =>
   fold(strength ?? "")
-    .replace(/(\d),(?=\d{3}(?!\d))/g, "$1")
+    // "1,000" is a thousand; "0,125" is a decimal, for no number of thousands starts with a nought.
+    .replace(/(?<![\d.,])([1-9]\d{0,2}),(?=\d{3}(?!\d))/g, "$1")
     .replace(/(\d),(?=\d)/g, "$1.")
     .replace(/[\s,]+/g, "");
 

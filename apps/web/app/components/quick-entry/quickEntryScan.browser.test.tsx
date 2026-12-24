@@ -175,8 +175,13 @@ describe("Jot's scan", () => {
     await expect.poll(card).toBeNull();
     const line = await found(() => document.querySelector<HTMLElement>("[data-quick-scan-removed]"));
     expect(line.textContent).toContain("Scan removed");
-    await userEvent.click(page.elementLocator(line).getByRole("button", { name: "Undo" }));
+    // The X is gone with the card: the focus is on Undo, which says what it undoes, and then on the card.
+    const undo = page.elementLocator(line).getByRole("button", { name: "Undo" });
+    await expect.poll(() => document.activeElement).toBe(undo.element());
+    await expect.element(undo).toHaveAccessibleDescription("Scan removed");
+    await userEvent.click(undo);
     await expect.poll(cardSays).toEqual(["contacts", "2 contacts found"]);
+    await expect.poll(() => document.activeElement).toBe(card()?.querySelector("[data-quick-scan-go]"));
     expect(document.querySelector("[data-quick-scan-removed]")).toBeNull();
     expect(kept()).not.toMatch(/placeholder/i);
   });

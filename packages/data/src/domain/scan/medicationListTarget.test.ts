@@ -144,4 +144,75 @@ describe("medicationListTarget", () => {
     // Directions may end so too: they stop nothing.
     expect(pasted("Losartan 50 mg tablet", "Take 1 daily until stopped")).toEqual(["Losartan 50 mg"]);
   });
+  it("keeps a salt or a brand wrapped under its name with that medicine, never a medicine of its own", () => {
+    for (const under of [
+      "Hydrochloride",
+      "Succinate",
+      "Tartrate",
+      "Besylate",
+      "Potassium",
+      "Clorhidrato",
+      "Brandix",
+    ])
+      expect(
+        pasted("Metformin", under, "500 mg tablet", "Take 1 tablet daily").map((row) => row.split(" ")[0]),
+      ).toEqual(["Metformin"]);
+    expect(pasted("Metformin", "Hydrochloride", "500 mg tablet", "Take 1 tablet daily")).toEqual([
+      "Metformin hydrochloride 500 mg",
+    ]);
+    // A name no list has, with a digit misread into it or a form before its strength, is still its own row.
+    expect(
+      rowsOf(typed("Losartan 50 mg tablet", "Zqx9rn", "25 mg capsule")).map(
+        ({ reading }) => reading.values.strength,
+      ),
+    ).toEqual(["50 mg", "25 mg"]);
+    expect(pasted("Losartan 50 mg tablet", "Zqxprn", "Tablet 40 mg")).toEqual([
+      "Losartan 50 mg",
+      "? Zqxprn 40 mg",
+    ]);
+  });
+
+  it("stops no medicine for a stop word that is part of its directions", () => {
+    for (const said of [
+      "Losartan 50 mg tablet take 1 daily, do not stop taking",
+      "Losartan 50 mg tablet take 1 daily not stopped",
+      "Losartan 50 mg tablet take 1 daily until all completed",
+      "Losartan 50 mg tablet take until course completed",
+      "Losartan 50 mg tablet (not expired)",
+      "Losartan 50 mg tablet (ended up doubled)",
+    ])
+      expect(
+        pasted(said).map((row) => row.replace(" unsure", "")),
+        said,
+      ).toEqual(["Losartan 50 mg"]);
+    expect(brief(typed("Losartan 50 mg tablet take until completed"))).toEqual([
+      "Losartan: take until completed",
+    ]);
+    expect(brief(typed("Losartan 50 mg tablet", "Stop taking and call if you feel faint"))[0]).not.toContain(
+      "(stopped)",
+    );
+  });
+
+  it("reads two medicines on one line with no comma between them as two, in doubt without a form", () => {
+    expect(pasted("Lisinopril 10 mg tablet Metformin 500 mg tablet")).toEqual([
+      "Lisinopril 10 mg",
+      "Metformin 500 mg",
+    ]);
+    expect(pasted("Lisinopril 10 mg Metformin 500 mg")).toEqual([
+      "Lisinopril 10 mg unsure",
+      "Metformin 500 mg unsure",
+    ]);
+  });
+
+  it("takes a stop line that ends in a colon as the heading of what follows, never of the one above", () => {
+    for (const heading of ["Stopped:", "Stop taking:"])
+      expect(pasted("Losartan 50 mg tablet", heading, "Warfarin 5 mg tablet"), heading).toEqual([
+        "Losartan 50 mg",
+        "Warfarin 5 mg stopped",
+      ]);
+    expect(pasted("Losartan 50 mg tablet", "Stop taking: Zyxoprane 5 mg tablet")).toEqual([
+      "Losartan 50 mg",
+      "? Zyxoprane 5 mg stopped",
+    ]);
+  });
 });

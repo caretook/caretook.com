@@ -72,4 +72,10 @@ describe("reviewRows", () => {
     ]);
     expect(ticks(tickRow(opened, 2, RULES))).toEqual([true, true, false]);
   });
+
+  it("leaves a row the person unticked as they left it, whatever is typed into it after", () => {
+    const opened = reviewRows([row("Lisinopril", "10 mg"), row("Losartan", "50 mg")], RULES);
+    const unticked = tickRow(opened, 0, RULES);
+    expect(ticks(editRow(unticked, 0, "strength", "20 mg", RULES))).toEqual([false, true]);
+  });
 });

@@ -79,6 +79,7 @@ describe("listedMedicationInput", () => {
     expect(strengthKey("2,5 mg")).toBe(strengthKey("2.5 mg"));
     expect(strengthKey("2,5 mg")).not.toBe(strengthKey("25 mg"));
     expect(strengthKey("1,000 mcg")).toBe(strengthKey("1000 mcg"));
+    expect(strengthKey("0,125 mg")).toBe(strengthKey("0.125 mg"));
   });
   it("saves a row as a new medication starts (a prescription), with the schedule its directions gave, or unknown", () => {
     expect(medicationContentZSchema.parse(listedMedicationInput(scanned(), false))).toMatchObject({

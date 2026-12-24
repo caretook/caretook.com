@@ -86,11 +86,25 @@ export default function QuickEntryScan({
   useEffect(() => {
     close.current = onClose;
   });
+  // The time waits while the line holds the focus: a line that went from under a finger or a screen reader
+  // would take the focus with it.
+  const [held, setHeld] = useState(false);
   useEffect(() => {
-    if (!removed) return;
+    if (!removed || held) return;
     const timer = setTimeout(() => close.current(), UNDO_MS);
     return () => clearTimeout(timer);
+  }, [removed, held]);
+  // The X that was pressed is gone with the card: the focus goes to Undo, which says what it undoes, and on
+  // Undo back to the card.
+  const line = useRef<HTMLParagraphElement>(null);
+  const cardBox = useRef<HTMLDivElement>(null);
+  const was = useRef(false);
+  useEffect(() => {
+    if (removed) line.current?.querySelector("button")?.focus();
+    else if (was.current) cardBox.current?.querySelector<HTMLElement>("[data-quick-scan-go]")?.focus();
+    was.current = removed;
   }, [removed]);
+  const removedId = useId();
 
   if (!found) {
     if (passRows === NOT_YET) return null;
@@ -115,11 +129,22 @@ export default function QuickEntryScan({
     return (
       <div role="status" aria-live="polite">
         <p
+          ref={line}
           className="rounded-box bg-info/10 flex items-center justify-between gap-3 px-3 py-2 text-sm"
           data-quick-scan-removed=""
+          onFocus={() => setHeld(true)}
+          onBlur={() => setHeld(false)}
         >
-          <span>{t("jot.removed")}</span>
-          <Button variant="ghost" size="sm" onClick={() => setRemoved(false)}>
+          <span id={removedId}>{t("jot.removed")}</span>
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-describedby={removedId}
+            onClick={() => {
+              setHeld(false);
+              setRemoved(false);
+            }}
+          >
             {c("kit.undo")}
           </Button>
         </p>
@@ -169,6 +194,7 @@ export default function QuickEntryScan({
   return (
     <>
       <div
+        ref={cardBox}
         className="rounded-box bg-base-100 border-base-300 border p-3"
         data-quick-scan={reading.kind}
         role="group"
