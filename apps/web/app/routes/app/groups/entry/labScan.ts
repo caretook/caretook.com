@@ -42,22 +42,51 @@ export const labReviewFields = (
 const isFlag = (flag: string | undefined): flag is LabFlag =>
   (LAB_FLAGS as readonly string[]).includes(flag ?? "");
 
-/** A row's values as the by-hand sheet's fields would hold them. */
-const draftOf = (values: Values): ResultDraft => ({
-  name: values.name ?? "",
-  result: values.result ?? "",
-  unit: values.unit ?? "",
-  low: values.low ?? "",
-  high: values.high ?? "",
-  rangeText: values.rangeText ?? "",
-  flag: isFlag(values.flag) ? values.flag : "",
-});
+const NUMBERS = ["result", "low", "high"] as const;
+type NumberKey = (typeof NUMBERS)[number];
+const isNumberKey = (key: LabKey): key is NumberKey => (NUMBERS as readonly string[]).includes(key);
+
+/**
+ * The number the reader understood a printed value to be, by the page's own decimal mark (`resultIs`), while
+ * the value still stands as printed: it is that number on every device. Null where the reader gave none, or
+ * the person typed over the value, which is then read as typed.
+ */
+export const understood = (values: Values, key: LabKey): number | null => {
+  if (!isNumberKey(key)) return null;
+  const [printed, number] = values[`${key}Is`]?.split("\n") ?? [];
+  return number && printed === values[key] ? Number(number) : null;
+};
+
+/**
+ * A row's values as the by-hand sheet's fields would hold them. A number the reader understood by the page's
+ * own marks is written as this device writes that number, so the form reads back the same one.
+ */
+const draftOf = (values: Values, marks: NumberMarks): ResultDraft => {
+  const number = (key: NumberKey) => {
+    const known = understood(values, key);
+    return known === null ? (values[key] ?? "") : numberText(known, marks);
+  };
+  return {
+    name: values.name ?? "",
+    result: number("result"),
+    unit: values.unit ?? "",
+    low: number("low"),
+    high: number("high"),
+    rangeText: values.rangeText ?? "",
+    flag: isFlag(values.flag) ? values.flag : "",
+  };
+};
 
 /** The numbers of a row that the by-hand form would refuse as typed. */
 export const unreadNumbers = (values: Values, marks: NumberMarks): LabKey[] => [
-  ...(readTyped(values.result ?? "", marks).is === "unclear" ? ["result" as const] : []),
+  ...(understood(values, "result") === null && readTyped(values.result ?? "", marks).is === "unclear"
+    ? ["result" as const]
+    : []),
   ...(["low", "high"] as const).filter(
-    (bound) => !!values[bound] && readTyped(values[bound], marks).is !== "number",
+    (bound) =>
+      !!values[bound] &&
+      understood(values, bound) === null &&
+      readTyped(values[bound], marks).is !== "number",
   ),
 ];
 
@@ -101,9 +130,6 @@ export const numberReadings = (printed: string, marks: NumberMarks): NumberReadi
   return parted(groups(front)) ? [decimal(groups(front).join(""), part)] : [];
 };
 
-const NUMBERS = ["result", "low", "high"] as const;
-const isNumberKey = (key: LabKey): key is (typeof NUMBERS)[number] =>
-  (NUMBERS as readonly string[]).includes(key);
 const markOf = (printed: string | undefined) => /[.,]/.exec(printed ?? "")?.[0];
 
 /**
@@ -116,14 +142,15 @@ export const numberPicks = (
   values: Values,
   marks: NumberMarks,
 ): { label: string; values: Values }[] => {
-  const asked = isNumberKey(key) ? numberReadings(values[key] ?? "", marks) : [];
+  const asked =
+    isNumberKey(key) && understood(values, key) === null ? numberReadings(values[key] ?? "", marks) : [];
   if (asked.length < 2) return [];
-  const others = NUMBERS.filter((one) => one !== key && markOf(values[one]) === markOf(values[key])).flatMap(
-    (one) => {
-      const readings = numberReadings(values[one] ?? "", marks);
-      return readings.length === 2 ? [{ key: one, readings }] : [];
-    },
-  );
+  const others = NUMBERS.filter(
+    (one) => one !== key && understood(values, one) === null && markOf(values[one]) === markOf(values[key]),
+  ).flatMap((one) => {
+    const readings = numberReadings(values[one] ?? "", marks);
+    return readings.length === 2 ? [{ key: one, readings }] : [];
+  });
   return asked.map(({ label, value }, which) => ({
     label,
     values: {
@@ -138,7 +165,7 @@ const undecided = (values: Values, unsure: readonly LabKey[], marks: NumberMarks
   NUMBERS.some((key) => unsure.includes(key) && isTwoWays(key, values, marks));
 /** A value that may be two numbers: a doubt on it is settled by a pick, never by a look (`ReviewRules.holds`). */
 export const isTwoWays = (key: LabKey, values: Values, marks: NumberMarks) =>
-  (NUMBERS as readonly LabKey[]).includes(key) && numberReadings(values[key] ?? "", marks).length > 1;
+  isNumberKey(key) && understood(values, key) === null && numberReadings(values[key] ?? "", marks).length > 1;
 
 /**
  * The scanned rows as the review takes them: one whose number the by-hand form would refuse ("1,200", where the
@@ -258,7 +285,7 @@ export function planLabSave({
     const stored = held.map((result, key) => resultBlock(key, result, marks));
     const scanned = rows.map((row, i): ResultBlock => ({
       ...resultBlock(stored.length + i, null, marks),
-      draft: draftOf(ticked[row]!.values),
+      draft: draftOf(ticked[row]!.values, marks),
     }));
     if (stored.length + scanned.length > LAB_VALUE_LIMITS.results)
       return { failed: words.tooMany, ...(several && { row: rows[0]! }) };

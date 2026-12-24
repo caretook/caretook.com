@@ -195,7 +195,8 @@ Ferritin | >100 | | ng/mL | 20 - 250
       v("Glucose, urine", "Negative", "", "Negative"),
       v("Protein, urine", "Trace", "", "Negative", "abnormal"),
       v("Nitrite", "Positive", "", "Negative", "abnormal"),
-      v("Specific gravity", "1.020", "", "1.005 - 1.030"),
+      // No number on the page proves its decimal mark: "1.020" may be 1.02 or 1,020, for the person to pick.
+      { ...v("Specific gravity", "1.020", "", "1.005 - 1.030"), doubt: "unsure" as const },
       v("C-reactive protein", "<5", "mg/L", "<10"),
       v("Ferritin", ">100", "ng/mL", "20 - 250"),
     ),
