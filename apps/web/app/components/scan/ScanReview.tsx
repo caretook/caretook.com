@@ -61,6 +61,10 @@ export type ReviewSaved = { ok: true } | { failed: string; row?: number };
  * at a time; a row's fields with no value open together ("Add a detail", under its values). Save hands the ticked rows to
  * `save`, all or none; a refusal keeps every row as it stands. It knows no medication and no contact: `rules`
  * and `words` say what a row is.
+ *
+ * One of several checks walked in a row (Jot's "Check 3"): `step` says which in the title ("1 of 3"), `onSkip`
+ * gives a Skip beside Cancel, and `keep` takes the rows as they stand when it is left unsaved (Cancel, Skip),
+ * to open with again as `kept`; nothing is lost then, so leaving asks nothing.
  */
 export function ScanReview<Key extends string>({
   found,
@@ -69,8 +73,12 @@ export function ScanReview<Key extends string>({
   words,
   accept,
   pages,
+  step,
+  kept,
+  keep,
   save,
   onSaved,
+  onSkip,
   onCancel,
 }: {
   found: readonly ScanRow<Key>[];
@@ -80,12 +88,19 @@ export function ScanReview<Key extends string>({
   /** A typed value as it is kept: cut to its field's limit. */
   accept?: (key: Key, value: string) => string;
   pages?: { read: number; pages: number };
+  step?: { at: number; of: number };
+  /** The rows as an earlier look at this page left them: it opens with these. */
+  kept?: readonly ReviewRow<Key>[];
+  /** Left unsaved: the rows as they stand, for the caller to hold. */
+  keep?: (rows: readonly ReviewRow<Key>[]) => void;
   save: (rows: readonly ReviewRow<Key>[]) => Promise<ReviewSaved>;
   onSaved: (count: number) => void;
+  /** On to the next check, this one left as it stands. */
+  onSkip?: () => void;
   onCancel: () => void;
 }) {
   const t = useText(scanText);
-  const [opened] = useState(() => reviewRows(found, rules));
+  const [opened] = useState(() => (kept ? [...kept] : reviewRows(found, rules)));
   const [rows, setRows] = useState(opened);
   /** The one value being typed over, and the row whose empty fields are open, with which they were. */
   const [editing, setEditing] = useState<{ row: number; key: Key } | null>(null);
@@ -111,8 +126,19 @@ export function ScanReview<Key extends string>({
     if (out.current) return;
     // What a box still open holds counts as touched: it is kept first, and then asked about.
     flushSync(press.settle);
+    // Kept by the caller, nothing is lost by leaving: no question.
+    if (keep) {
+      keep(latest.current);
+      return onCancel();
+    }
     if (isTouched(latest.current, opened)) setLeaving(true);
     else onCancel();
+  };
+  const skip = () => {
+    if (out.current) return;
+    flushSync(press.settle);
+    keep?.(latest.current);
+    onSkip?.();
   };
   const submit = async () => {
     // A box still open keeps what it holds first, and at once.
@@ -135,6 +161,11 @@ export function ScanReview<Key extends string>({
         <div className="space-y-1 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-2">
           <h2 id={titleId} className="text-lg font-semibold">
             {words.title}
+            {step && (
+              <span className="text-muted ms-2 text-sm font-normal" data-scan-step="">
+                {t("review.step", step)}
+              </span>
+            )}
           </h2>
           <p className="text-muted text-sm">
             {t("review.found", { count: rows.length })}
@@ -201,6 +232,11 @@ export function ScanReview<Key extends string>({
             <Button disabled={saving} onClick={cancel}>
               {t("cancel")}
             </Button>
+            {onSkip && (
+              <Button disabled={saving} data-scan-skip="" onClick={skip}>
+                {t("review.skip")}
+              </Button>
+            )}
             <Button
               variant="primary"
               disabled={!chosen.length}

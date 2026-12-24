@@ -82,6 +82,9 @@ export const scan = defineNamespace("scan", {
     needLook_one: "{{count}} needs a look",
     needLook_other: "{{count}} need a look",
     unnamed: "No name read",
+    // One of several checks walked in a row: which one, in its title, and the way on without adding.
+    step: "{{at}} of {{of}}",
+    skip: "Skip",
     leaveTitle: "Leave without saving?",
     leaveMessage: "Nothing from this scan will be added.",
     leave: "Leave",

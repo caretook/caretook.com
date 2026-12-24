@@ -80,6 +80,8 @@ export default {
       needLook_many: "{{count}} por revisar",
       needLook_other: "{{count}} por revisar",
       unnamed: "No se leyó el nombre",
+      step: "{{at}} de {{of}}",
+      skip: "Omitir",
       leaveTitle: "¿Salir sin guardar?",
       leaveMessage: "No se agregará nada de este escaneo.",
       leave: "Salir",
