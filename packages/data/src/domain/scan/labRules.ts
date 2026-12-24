@@ -377,9 +377,12 @@ const NOT_A_TEST =
  * What a body or a device on it measures, with no sample taken: a vital sign, a scale's or a watch's number.
  * These stand on visit summaries, scale exports and pressure logs in a lab value's shape (a name, a number,
  * often a range), so only their names tell them apart. They belong to a Vitals entry, never to a lab report.
+ * The whole name must be one: "Iron saturation", "Smooth muscle antibody" and "Bone-specific alkaline
+ * phosphatase" are tests. "Oxygen saturation" is left to read, for a blood gas prints it too; a finger's
+ * reading is told only where the page calls it SpO2 or pulse oximetry.
  */
 const BODY_MEASURE =
-  /^(?:(?:blood pressure|bp|systolic|diastolic|sistolica|diastolica|presion(?: arterial)?|tension(?: arterial)?|pulse|pulso|heart rate|resting heart rate|frecuencia cardiaca|ritmo cardiaco|respiratory rate|respiration|respirations|breathing rate|frecuencia respiratoria|temperature|temp|temperatura|weight|body weight|peso|height|estatura|talla|altura|bmi|body mass index|imc|indice de masa corporal|body fat|grasa corporal|visceral fat|grasa visceral|body water|agua corporal|muscle mass|masa muscular|bone mass|masa osea|lean mass|waist|cintura|oxygen saturation|o2 saturation|o2 sat|spo2|sp o2|pulse ox|pulse oximetry|saturacion(?: de oxigeno)?|steps|pasos|sleep|sueno|calories|calorias|distance|distancia|pain|pain score|dolor)(?: (?:rate|score|level|reading|percentage|percent|pct|systolic|diastolic|sys|dia))?)$/;
+  /^(?:(?:blood pressure|bp|systolic|diastolic|sistolica|diastolica|presion(?: arterial)?|tension(?: arterial)?|pulse|pulso|heart rate|resting heart rate|frecuencia cardiaca|ritmo cardiaco|respiratory rate|respiration|respirations|breathing rate|frecuencia respiratoria|temperature|temp|temperatura|weight|body weight|peso|height|estatura|talla|altura|bmi|body mass index|imc|indice de masa corporal|body fat|grasa corporal|visceral fat|grasa visceral|body water|agua corporal|muscle mass|masa muscular|bone mass|masa osea|lean mass|waist|cintura|spo2|sp o2|pulse ox|pulse oximetry|oximetria de pulso|steps|pasos|sleep|sueno|calories|calorias|distance|distancia|pain|pain score|dolor)(?: (?:rate|score|level|reading|percentage|percent|pct|systolic|diastolic|sys|dia))?)$/;
 
 /** A name this long in words is a sentence. */
 const SENTENCE = 9;

@@ -10,7 +10,15 @@ import { LAB_PAGES } from "./labPages.fixture";
 import { labDay, readLabReport } from "./labRules";
 import { weighLabs } from "./labTarget";
 import { medicationListTarget, weighList } from "./medicationListTarget";
-import { at, CONTACT_PAGES, MEDICATION_PAGES, OTHER_PAGES, PAGE_DRUGS, typed } from "./pages.fixture";
+import {
+  at,
+  CONTACT_PAGES,
+  MEDICATION_PAGES,
+  OTHER_PAGES,
+  PAGE_DRUGS,
+  photographed,
+  typed,
+} from "./pages.fixture";
 import { level } from "./scanText";
 
 /** As the phone or the PDF reader hands a page over: turned level. */
@@ -431,7 +439,7 @@ describe("pages that look like a report and are none", () => {
     expect(
       names(
         "Visit summary",
-        "Oxygen saturation",
+        "SpO2",
         "97 %",
         "Normal: 95 - 100 %",
         "Respiratory rate",
@@ -448,6 +456,32 @@ describe("pages that look like a report and are none", () => {
     ]);
   });
 
+  it("loses no lab test to a word it shares with a body's measure, in English or Spanish", () => {
+    const tests = [
+      "Bone-specific alkaline phosphatase",
+      "Smooth muscle antibody",
+      "Iron saturation",
+      "Transferrin saturation",
+      "Oxygen saturation",
+      "O2 saturation, arterial",
+      "Body fluid cell count",
+      "Creatine kinase MM",
+      "Fosfatasa alcalina ósea",
+      "Anticuerpos anti músculo liso",
+      "Saturación de transferrina",
+      "Saturación de oxígeno",
+      "Recuento celular en líquido corporal",
+      "Creatina quinasa MM",
+      "Peso molecular de la proteína",
+      "Temperature-corrected pH",
+    ];
+    expect(
+      names("Test\tResult\tUnits\tReference Range", ...tests.map((test) => `${test}\t12\tU/L\t5 - 40`)),
+    ).toEqual(tests);
+    expect(names(...tests.map((test) => `${test} 12 U/L 5-40`))).toEqual(tests);
+    expect(names(...tests.flatMap((test) => [test, "12 U/L", "5 - 40 U/L"]))).toEqual(tests);
+  });
+
   it("drops a body's measure even beside lab values", () => {
     expect(
       names(
@@ -461,6 +495,31 @@ describe("pages that look like a report and are none", () => {
       ),
     ).toEqual(["Sodium"]);
   });
+});
+
+describe("a photo of a report", () => {
+  /** The lines in the order a phone that goes by height alone gives them: no reading order at all. */
+  const byHeight = (lines: readonly ScanLine[]) =>
+    [...lines].sort((a, b) => (b.box?.height ?? 0) - (a.box?.height ?? 0) || (a.text < b.text ? -1 : 1));
+  const placed = LAB_PAGES.filter(
+    (one) => one.lines.every((line) => line.box) && !one.lines.some((line) => line.page),
+  );
+
+  it.each(placed.map((one) => [one.id, one] as const))(
+    "reads page %s the same held at an angle, its rows fanning out",
+    (_, one) => {
+      expect(asRead(photographed(one.lines, 0.1, 0.0002))).toEqual(asRight(one));
+      expect(asRead(photographed(one.lines, -0.07, 0.0003))).toEqual(asRight(one));
+    },
+  );
+
+  it.each(placed.map((one) => [one.id, one] as const))(
+    "reads page %s the same whatever order its lines come in",
+    (_, one) => {
+      expect(asRead(byHeight(one.lines))).toEqual(asRight(one));
+      expect(asRead(byHeight(photographed(one.lines, 0.1, 0.0002)))).toEqual(asRight(one));
+    },
+  );
 });
 
 describe("a table with a date a column", () => {

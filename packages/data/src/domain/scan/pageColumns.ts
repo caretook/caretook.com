@@ -43,11 +43,15 @@ export function columnsOf<Kind extends string>(
   return columns.sort((a, b) => a.place.left - b.place.left);
 }
 
+/** The most of a cell that may stand under a neighbouring heading and count for nothing, in the page's units. */
+const SLIVER = 6;
+
 /** Where a cell stands among the columns. `across`: it stands under more than one heading. */
 export type ColumnAt<Kind extends string> = { column: PageColumn<Kind>; across?: true };
 
 /**
- * The column a cell stands in: the one heading it stands under; under several, the one its left edge is in
+ * The column a cell stands in: the one heading it stands under; under several, a short cell's is the one it
+ * shares most with (`across` when a third of it is under another), a long cell's the one its left edge is in
  * (said as `across`); under none, the nearest.
  */
 export function columnAt<Kind extends string>(
@@ -57,9 +61,20 @@ export function columnAt<Kind extends string>(
   if (!columns.length) return null;
   const apart = ({ place: head }: PageColumn<Kind>) =>
     Math.max(head.left, place.left) - Math.min(head.right, place.right);
-  const under = columns.filter((column) => apart(column) < 0);
+  const wide = place.right - place.left;
+  // A sliver under a neighbour's edge is no standing under it: a photo shifts a row a little.
+  const sliver = (column: PageColumn<Kind>) =>
+    Math.min(SLIVER, 0.2 * Math.min(wide, column.place.right - column.place.left));
+  const touching = columns.filter((column) => apart(column) < 0);
+  const real = touching.filter((column) => -apart(column) >= sliver(column));
+  const under = real.length ? real : touching;
   if (under.length === 1) return { column: under[0]! };
   if (under.length > 1) {
+    // A cell no wider than its heading stands under the one it shares most with: on a photo a short value
+    // slips a little under its neighbour's edge. Only a real share of it under another leaves it in doubt.
+    const [most, next] = [...under].sort((a, b) => apart(a) - apart(b));
+    if (wide <= most!.place.right - most!.place.left)
+      return { column: most!, ...(-apart(next!) * 3 >= wide && { across: true as const }) };
     const starts = columns.filter((column) => column.place.left <= place.left).at(-1) ?? under[0]!;
     return { column: starts, across: true };
   }
