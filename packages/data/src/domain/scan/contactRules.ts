@@ -277,12 +277,15 @@ const TITLE = /^(?:dr|dra|doctor|doctora)\b\.?\s*/i;
 const CREDENTIAL = set(
   "md do np fnp fnpc fnpbc anp agnp agnpc acnp aprn arnp cnp pa pac rn lpn lvn bsn msn dnp cns pt dpt ot otr otrl " +
     "slp cccslp dds dmd dpm od pharmd rph phd psyd lcsw lmsw licsw msw lmft lpc lpcc lmhc rd rdn ldn cnm crna dc " +
-    "mbbs facc facp facs faap mph cde cdces rrt cma",
+    "mbbs facc facp facs faap mph cde cdces rrt cma medica medico enfermera enfermero",
 );
 /** Printed in capitals, but for the few that aren't: "Do" is a name, "DO" a degree. */
 const isCredential = (word: string) => {
   const letters = fold(word).replace(/[^a-z]/g, "");
-  return CREDENTIAL.has(letters) && (!/\p{Ll}/u.test(word) || /^(?:pharmd|phd|psyd)$/.test(letters));
+  return (
+    CREDENTIAL.has(letters) &&
+    (!/\p{Ll}/u.test(word) || /^(?:pharmd|phd|psyd|medic[ao]|enfermer[ao])$/.test(letters))
+  );
 };
 const NAME_PARTICLE = set("de del la las los van von der den da di du bin al el y st");
 const NAME_WORD = /^\p{Lu}(?:[\p{L}'’-]*\p{L})?\.?$/u;
@@ -524,7 +527,9 @@ export function contactRows(text: Pick<ScanText, "lines">): ScanRow<ContactField
     const start = town ? null : opening(row, header);
     // In a table every name stands in its own column: none is another's place.
     const theirs = !header && before?.person && !before.reached && under;
-    if (start && isPlaceKind(start.kind) && theirs) {
+    // A pharmacy or a lab is nobody's workplace on such a page: it is a contact of its own.
+    const works = start?.kind !== "pharmacy" && start?.kind !== "lab";
+    if (start && isPlaceKind(start.kind) && theirs && works) {
       open = { ...before, placed: true, street: false, last: row };
       return false;
     }

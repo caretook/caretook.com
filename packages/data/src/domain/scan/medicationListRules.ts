@@ -46,7 +46,9 @@ const STOPPED =
 const STATUS_LABEL = /^\W*(?:status|estado)\s*[:–—-]\s*/i;
 const STARTS_STOPPED = new RegExp(`^\\W*(?:${STOPPED})(?![\\p{L}\\p{N}])`, "iu");
 /** "(discontinued)", "… - stopped": said of the medicine on its own line. */
-const SAID_STOPPED = new RegExp(`\\s*(?:\\((?:${STOPPED})\\)|[,;–—-]\\s*(?:${STOPPED})\\W*$)`, "i");
+const SAID_STOPPED = new RegExp(`\\s*(?:\\((?:${STOPPED})[^()]*\\)|[,;–—-]\\s*(?:${STOPPED})\\W*$)`, "i");
+/** "LOSARTAN 50 MG TABLET DISCONTINUED": the word at the end of a medicine's own line, with no mark before it. */
+const ENDS_STOPPED = new RegExp(`\\s+(?:${STOPPED})\\W*$`, "i");
 const BARE_STOPPED = new RegExp(`^\\W*(?:${STOPPED})\\W*$`, "i");
 const IS_ACTIVE = /^\W*(?:active|current|taking|ongoing|activ[oa]|actual)\W*$/i;
 
@@ -231,7 +233,9 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
     const first = (row.cells.find((cell) => /\p{L}/u.test(cell.text))?.text ?? "").replace(STOP_LEAD, "");
     // A result's row: its unit, or a range at its end where no strength is said.
     const measured = MEASURED.test(row.text) || (RANGE_END.test(row.text) && strengthIn(row.text) === null);
-    const begins = !measured && headingOf(row) === null && (!!opens(first) || startsUnknown(clean(row.text)));
+    const begins =
+      unknownAt.has(row) ||
+      (!measured && headingOf(row) === null && (!!opens(first) || startsUnknown(clean(row.text))));
     open = begins && !goesOn && ENDS_OPEN.test(first);
     return begins && !goesOn;
   };
@@ -275,6 +279,9 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
       if (SAID_STOPPED.test(text)) {
         said("stopped", false);
         text = text.replace(SAID_STOPPED, "").trim();
+      } else if (ENDS_STOPPED.test(text) && !startsDirections(text) && strengthIn(text) !== null) {
+        said("stopped", false);
+        text = text.replace(ENDS_STOPPED, "").trim();
       }
       if (!text) continue;
       if (kind === "dose" || DOSE_LABEL.test(text)) doses.push({ text: text.replace(DOSE_LABEL, ""), line });
@@ -404,7 +411,47 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
   let stoppedBelow = false;
   /** The entry before was a name and nothing else: maybe the first half of the next one's. */
   let halfAbove = false;
-  for (const one of pageEntries(pageRows(text, opens), starts, alone)) {
+  // "Lisinopril 10 mg tablet, Metformin 500 mg tablet": two medicines on one line are two lines. A combination
+  // says its form once, at its end, so a line parts only where the first part says a form of its own.
+  const parted = text.lines.flatMap((line): ScanLine[] => {
+    const parts = line.text.split(/\s*[;,]\s+/);
+    const each = (part: string) => !!opens(part) && strengthIn(part) !== null && !startsDirections(part);
+    if (parts.length < 2 || !parts.every(each) || !words(parts[0]!).some((word) => formOf(word)))
+      return [line];
+    let from = 0;
+    return parts.map((part) => {
+      const at = line.text.indexOf(part, from);
+      from = at + part.length;
+      if (!line.box) return { ...line, text: part };
+      const wide = line.box.width / line.text.length;
+      return {
+        ...line,
+        text: part,
+        box: { ...line.box, x: line.box.x + at * wide, width: part.length * wide },
+      };
+    });
+  });
+  const rows = pageRows({ lines: parted }, opens);
+  // A name no list has, alone on its line over its strength: an entry of its own, or the medicine above would
+  // take that strength.
+  const unknownAt = new Set(
+    rows.filter((row, i) => {
+      const said = words(clean(row.text));
+      const next = rows[i + 1]?.text ?? "";
+      const strength = strengthIn(next);
+      return (
+        said.length > 0 &&
+        said.length <= 3 &&
+        said.every((word) => isStrange(word) && !formOf(word)) &&
+        lists.matchName(clean(row.text)) === null &&
+        headingOf(row) === null &&
+        !!strength &&
+        strength !== "open" &&
+        strength.at === 0
+      );
+    }),
+  );
+  for (const one of pageEntries(rows, starts, alone)) {
     if ("other" in one) {
       const table = headerOf(one.other);
       const heading = table ? "medicines" : headingOf(one.other);

@@ -214,6 +214,24 @@ describe("weighContacts", () => {
     ]);
   });
 
+  it("makes a pharmacy right under a person a contact of its own, and a clinic where they work", () => {
+    const names = (...lines: string[]) =>
+      rowsOf(typed(...lines)).map(({ reading: { values } }) => [values.name, values.placeName, values.phone]);
+    expect(names("Mira Lark, MD", "Cedar Example Pharmacy", "555-555-0177")).toEqual([
+      ["Mira Lark, MD", undefined, undefined],
+      ["Cedar Example Pharmacy", undefined, "555-555-0177"],
+    ]);
+    expect(names("Mira Lark, MD", "Cedar Example Clinic", "555-555-0177")).toEqual([
+      ["Mira Lark, MD", "Cedar Example Clinic", "555-555-0177"],
+    ]);
+  });
+
+  it("takes the Spanish word after a name for a credential", () => {
+    expect(one("Ana Ejemplo, Médica", "555-555-0101")).toEqual([
+      { values: { kind: "clinician", name: "Ana Ejemplo, Médica", phone: "555-555-0101" }, doubt: null },
+    ]);
+  });
+
   it("weighs a name alone as nothing", () => {
     expect(weighContacts(rowsOf(typed("Dr. Lark")))).toBe(0);
   });

@@ -4,7 +4,7 @@ import type { ScanLine } from "./scanText";
 import { describe, expect, it } from "vitest";
 import { drugNames, matchDrug, nearestDrugs } from "./drugMatch";
 import { medicationListTarget } from "./medicationListTarget";
-import { at, MEDICATION_PAGES, OTHER_PAGES, PAGE_DRUGS } from "./pages.fixture";
+import { at, MEDICATION_PAGES, OTHER_PAGES, PAGE_DRUGS, typed } from "./pages.fixture";
 import { level, scanTokens } from "./scanText";
 
 const NAMES = drugNames(PAGE_DRUGS);
@@ -96,5 +96,36 @@ describe("medicationListTarget", () => {
         at(0, 2, "Furosemide 20 mg tablet"),
       ]),
     ).toEqual(["Losartan", "Furosemide (stopped)"]);
+  });
+
+  const pasted = (...lines: string[]) =>
+    rowsOf(typed(...lines)).map(({ reading: { values }, doubt }) =>
+      [values.name ?? `? ${values.nameRead}`, values.strength, doubt].filter(Boolean).join(" "),
+    );
+
+  it("reads two medicines on one line as two, and a combination as one", () => {
+    expect(pasted("Lisinopril 10 mg tablet, Metformin 500 mg tablet", "Losartan 50 mg tablet")).toEqual([
+      "Lisinopril 10 mg",
+      "Metformin 500 mg",
+      "Losartan 50 mg",
+    ]);
+    expect(pasted("Hydrocodone 5 mg, Acetaminophen 325 mg tablet")).toHaveLength(1);
+  });
+
+  it("gives a name no list has, alone over its strength, a row of its own", () => {
+    expect(pasted("Losartan 50 mg tablet", "Zqxprn", "25 mg capsule", "Metformin 500 mg tablet")).toEqual([
+      "Losartan 50 mg",
+      "? Zqxprn 25 mg",
+      "Metformin 500 mg",
+    ]);
+  });
+
+  it("reads a stop said at the end of a medicine's line, with a mark before it or none", () => {
+    expect(pasted("Losartan 50 mg tablet DISCONTINUED", "Metformin 500 mg tablet (stopped 3/2026)")).toEqual([
+      "Losartan 50 mg stopped",
+      "Metformin 500 mg stopped",
+    ]);
+    // Directions may end so too: they stop nothing.
+    expect(pasted("Losartan 50 mg tablet", "Take 1 daily until stopped")).toEqual(["Losartan 50 mg"]);
   });
 });
