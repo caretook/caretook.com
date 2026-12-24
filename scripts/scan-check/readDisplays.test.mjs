@@ -5,11 +5,14 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   buildReader,
   judge,
+  judgeRoles,
+  MADE_UP,
   madeUpRun,
   numbersIn,
   photoIds,
   readTruth,
   report,
+  rolesOf,
   score,
   setTruth,
   TRUTH_FILE,
@@ -60,6 +63,39 @@ describe("reading the kept display photos again", () => {
     expect(judge({ rows: ["72"] }, { numbers: ["72", "72"] })).toBe("someMissing");
   });
 
+  it("never counts a way's own 'not sure' as a wrong number", () => {
+    const truth = { numbers: ["128", "84", "70"] };
+    expect(judge({ rows: ["18", "84", "70"], unsure: [true, false, false] }, truth)).toBe("notSure");
+    expect(judge({ rows: ["1?8", "84", "70"], unsure: [false, false, false] }, truth)).toBe("notSure");
+    expect(judge({ rows: ["128", "84", "70"], unsure: [false, false, false] }, truth)).toBe("allRight");
+  });
+
+  it("says which number is which by the device's layout and what a body can show, or that it isn't sure", () => {
+    expect(rolesOf("cuff", { rows: ["120", "80", "72"] })).toEqual({
+      values: { sys: 120, dia: 80, pulse: 72 },
+    });
+    expect(rolesOf("cuff", { rows: ["120", "80"] })).toEqual({ notSure: "count" });
+    expect(rolesOf("cuff", { rows: ["80", "120", "72"] })).toEqual({ notSure: "implausible" });
+    expect(rolesOf("cuff", { rows: ["120", "80", "720"] })).toEqual({ notSure: "implausible" });
+    expect(rolesOf("cuff", { rows: ["120", "80", "72"], unsure: [false, true, false] })).toEqual({
+      notSure: "unclear",
+    });
+    expect(rolesOf("cuff", { rows: ["1?0", "80", "72"] })).toEqual({ notSure: "unclear" });
+    expect(rolesOf("cuff", { failed: "read" })).toEqual({ notSure: "failed" });
+    // Side by side on one row, or one over the other; a pulse over 100 says itself.
+    expect(rolesOf("oximeter", { rows: ["97 64"] })).toEqual({ values: { spo2: 97, pulse: 64 } });
+    expect(rolesOf("oximeter", { rows: ["112", "96"] })).toEqual({ values: { spo2: 96, pulse: 112 } });
+    expect(rolesOf("oximeter", { rows: ["97"] })).toEqual({ notSure: "count" });
+    expect(rolesOf("thermometer", { rows: ["36.8"] })).toEqual({ values: { temperature: 36.8 } });
+    expect(rolesOf("thermometer", { rows: ["98.6"] })).toEqual({ values: { temperature: 98.6 } });
+    expect(rolesOf("thermometer", { rows: ["368"] })).toEqual({ notSure: "implausible" });
+    expect(rolesOf("scale", { rows: ["104.2"] })).toEqual({ values: { weight: 104.2 } });
+    expect(rolesOf("scale", { rows: ["104.2", "12"] })).toEqual({ notSure: "count" });
+    expect(judgeRoles("cuff", { rows: ["120", "80", "72"] }, { numbers: ["120", "80", "72"] })).toBe("right");
+    expect(judgeRoles("cuff", { rows: ["120", "80", "72"] }, { numbers: ["120", "80", "70"] })).toBe("wrong");
+    expect(judgeRoles("cuff", { rows: ["120", "80"] }, { numbers: ["120", "80", "72"] })).toBe("notSure");
+  });
+
   it("leaves out what the person said doesn't count", () => {
     const truth = { numbers: ["97", "64"], ignore: ["10:42"] };
     expect(judge({ rows: ["10:42", "97", "64"] }, truth)).toBe("allRight");
@@ -88,7 +124,10 @@ describe("reading the kept display photos again", () => {
       wrongNumber: 0,
       nothing: 0,
       failed: 0,
+      notSure: 0,
     });
+    expect(counted.groups["thermometer real"].roles).toEqual({ right: 5, wrong: 1, notSure: 0 });
+    expect(report(counted)).toContain("  which number is which (segments): right 5, wrong 1, not sure 0");
     const text = report(counted);
     expect(text).toContain("thermometer real: 6 photos, 6 with its numbers");
     expect(text).toContain(
@@ -127,17 +166,32 @@ describe.skipIf(process.platform !== "darwin")(
   "the Mac's reader, on drawn displays of made-up numbers",
   () => {
     it(
-      "reads every one each way, and our own segment reader gets each one right",
-      { timeout: 240_000 },
+      "reads every one each way; our own segment reader gets each right, or says it isn't sure where a stroke is hidden",
+      { timeout: 480_000 },
       () => {
         const folder = temp();
         const run = madeUpRun(buildReader(), folder);
-        expect(run.photos).toHaveLength(8);
-        for (const photo of run.photos) {
+        expect(run.photos).toHaveLength(MADE_UP.length);
+        const outcomes = {};
+        for (const [at, photo] of run.photos.entries()) {
           expect(Object.keys(photo.ways).sort()).toEqual([...WAYS].sort());
           for (const way of WAYS) expect("rows" in photo.ways[way] || "failed" in photo.ways[way]).toBe(true);
-          expect([photo.id, judge(photo.ways.segments, run.truth[photo.id])]).toEqual([photo.id, "allRight"]);
+          const outcome = judge(photo.ways.segments, run.truth[photo.id]);
+          outcomes[photo.id] = outcome;
+          // Glare over a digit, a stroke gone dim: right or not sure, and never a wrong number left unmarked.
+          if (MADE_UP[at].unclear)
+            expect([photo.id, ["allRight", "notSure"].includes(outcome)]).toEqual([photo.id, true]);
+          else {
+            expect([photo.id, outcome]).toEqual([photo.id, "allRight"]);
+            // Every digit in a row is no device's reading.
+            if (photo.group.startsWith("digits")) continue;
+            expect([
+              photo.id,
+              judgeRoles(photo.group.split(" ")[0], photo.ways.segments, run.truth[photo.id]),
+            ]).toEqual([photo.id, "right"]);
+          }
         }
+        expect(Object.values(outcomes)).not.toContain("wrongNumber");
       },
     );
   },

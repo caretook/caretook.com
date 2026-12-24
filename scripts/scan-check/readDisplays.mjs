@@ -55,10 +55,13 @@ const without = (from, taken) => {
 /**
  * One way's outcome on one photo, in the words of the phone's taps: `allRight` (every number of the display and
  * no other), `someMissing` (none wrong, one absent), `wrongNumber` (a number the display doesn't show), `nothing`
- * or `failed`. `truth.ignore` names what stands on the display and doesn't count: a clock, a date, a memory mark.
+ * or `failed`; and `notSure` when the way itself says a row of it is unclear, which is never counted as a wrong
+ * number: it asks the person. `truth.ignore` names what stands on the display and doesn't count: a clock, a date,
+ * a memory mark.
  */
 export function judge(read, truth) {
   if (!read || "failed" in read) return "failed";
+  if (read.unsure?.some(Boolean) || read.rows.some((row) => row.includes("?"))) return "notSure";
   // What is ignored goes number by number: a clock's colon parts two.
   const numbers = without(numbersIn(read.rows), numbersIn(truth.ignore ?? []));
   if (numbers.length === 0) return "nothing";
@@ -66,7 +69,64 @@ export function judge(read, truth) {
   return without(truth.numbers, numbers).length > 0 ? "someMissing" : "allRight";
 }
 
-const noTally = () => ({ allRight: 0, someMissing: 0, wrongNumber: 0, nothing: 0, failed: 0 });
+const noTally = () => ({ allRight: 0, someMissing: 0, wrongNumber: 0, nothing: 0, failed: 0, notSure: 0 });
+
+const within = (value, least, most) => value >= least && value <= most;
+
+/**
+ * Which number is which, for the way that says where its rows stand (`segments`): by the device's own layout and
+ * by what a body can show, never by a printed word. Answers `{values}`, or `{notSure: why}`: an unclear row, a
+ * count that isn't the device's, or numbers no person has. A cuff: three whole numbers, the upper pressure over
+ * the lower over the pulse. An oximeter: two, the oxygen first (above or left) and at most 100. A thermometer
+ * and a scale: one.
+ */
+export function rolesOf(device, read) {
+  if (!read || "failed" in read) return { notSure: "failed" };
+  if (read.unsure?.some(Boolean) || read.rows.some((row) => row.includes("?"))) return { notSure: "unclear" };
+  // Top to bottom, and left to right along a row.
+  const texts = read.rows.flatMap((row) => row.split(" ").filter(Boolean));
+  if (!texts.every((text) => /^\d+(\.\d+)?$/.test(text))) return { notSure: "unclear" };
+  const numbers = texts.map(Number);
+  const whole = texts.every((text) => !text.includes("."));
+  if (device === "cuff") {
+    if (numbers.length !== 3 || !whole) return { notSure: "count" };
+    const [sys, dia, pulse] = numbers;
+    return sys > dia && within(sys, 60, 260) && within(dia, 30, 160) && within(pulse, 30, 220)
+      ? { values: { sys, dia, pulse } }
+      : { notSure: "implausible" };
+  }
+  if (device === "oximeter") {
+    if (numbers.length !== 2 || !whole) return { notSure: "count" };
+    // A pulse can be over 100, the oxygen never: then the order on the glass doesn't matter.
+    const [spo2, pulse] = numbers[0] > 100 && numbers[1] <= 100 ? [numbers[1], numbers[0]] : numbers;
+    return within(spo2, 50, 100) && within(pulse, 25, 250)
+      ? { values: { spo2, pulse } }
+      : { notSure: "implausible" };
+  }
+  if (device === "thermometer") {
+    if (numbers.length !== 1) return { notSure: "count" };
+    const [temperature] = numbers;
+    return within(temperature, 32, 43) || within(temperature, 89, 110)
+      ? { values: { temperature } }
+      : { notSure: "implausible" };
+  }
+  if (device === "scale") {
+    if (numbers.length !== 1) return { notSure: "count" };
+    return within(numbers[0], 2, 400) ? { values: { weight: numbers[0] } } : { notSure: "implausible" };
+  }
+  return { notSure: "device" };
+}
+
+/** Whether the rule named each number as the person did, who says them in the device's order (`rolesOf`). */
+export function judgeRoles(device, read, truth) {
+  const named = rolesOf(device, read);
+  if ("notSure" in named) return "notSure";
+  const values = Object.values(named.values);
+  return values.length === truth.numbers.length &&
+    values.every((value, at) => value === Number(truth.numbers[at]))
+    ? "right"
+    : "wrong";
+}
 
 /**
  * The counts of a run. `photos`: each `{id, group, ways}` as the reader gave it; `truth`: the numbers by id.
@@ -76,7 +136,12 @@ export function score(photos, truth) {
   const groups = {};
   let unjudged = 0;
   for (const photo of photos) {
-    const group = (groups[photo.group] ??= { photos: 0, judged: 0, tallies: {} });
+    const group = (groups[photo.group] ??= {
+      photos: 0,
+      judged: 0,
+      tallies: {},
+      roles: { right: 0, wrong: 0, notSure: 0 },
+    });
     group.photos += 1;
     const known = truth[photo.id];
     if (!known) {
@@ -85,6 +150,7 @@ export function score(photos, truth) {
     }
     group.judged += 1;
     for (const way of WAYS) (group.tallies[way] ??= noTally())[judge(photo.ways?.[way], known)] += 1;
+    group.roles[judgeRoles(photo.group.split(" ")[0], photo.ways?.segments, known)] += 1;
   }
   return { groups, unjudged };
 }
@@ -99,7 +165,12 @@ export function report({ groups, unjudged }) {
     for (const [way, tally] of Object.entries(group.tallies))
       lines.push(
         `  ${way}: all right ${tally.allRight}, some missing ${tally.someMissing}, a wrong number ${tally.wrongNumber}, ` +
-          `nothing ${tally.nothing}, failed ${tally.failed}${passes(tally, group.judged, name.endsWith(" real")) ? " · passes" : ""}`,
+          `nothing ${tally.nothing}, failed ${tally.failed}${tally.notSure ? `, not sure ${tally.notSure}` : ""}` +
+          `${passes(tally, group.judged, name.endsWith(" real")) ? " · passes" : ""}`,
+      );
+    if (group.judged)
+      lines.push(
+        `  which number is which (segments): right ${group.roles.right}, wrong ${group.roles.wrong}, not sure ${group.roles.notSure}`,
       );
   }
   if (lines.length === 0) lines.push("no photo here yet: pnpm scan:display-try fetches them");
@@ -174,35 +245,86 @@ export function readPhotos(tool, files) {
     .map((line) => JSON.parse(line));
 }
 
-/** Displays nobody owns: made-up numbers, drawn as segment digits, dark on light and light on dark, some leaning. */
+/**
+ * Displays nobody owns: made-up numbers drawn as segment digits. The plain ones first, dark on light and light on
+ * dark, some leaning; then what a real photo adds (displayReader/main.swift draws each from this account of it).
+ */
 export const MADE_UP = [
-  { id: "cuff-dark", group: "cuff made-up", dark: true, lean: 0, rows: ["120", "80", "72"] },
-  { id: "cuff-leaning", group: "cuff made-up", dark: true, lean: 0.16, rows: ["97", "68", "101"] },
+  { id: "cuff-dark", group: "cuff made-up", rows: ["120", "80", "72"] },
+  { id: "cuff-leaning", group: "cuff made-up", lean: 0.16, rows: ["97", "68", "101"] },
   { id: "thermometer-light", group: "thermometer made-up", dark: false, lean: 0.12, rows: ["98.6"] },
-  { id: "thermometer-dark", group: "thermometer made-up", dark: true, lean: 0.05, rows: ["36.8"] },
+  { id: "thermometer-dark", group: "thermometer made-up", lean: 0.05, rows: ["36.8"] },
   { id: "oximeter-light", group: "oximeter made-up", dark: false, lean: 0.16, rows: ["97", "64"] },
-  { id: "scale-light", group: "scale made-up", dark: false, lean: 0, rows: ["104.2"] },
-  { id: "scale-dark", group: "scale made-up", dark: true, lean: 0.1, rows: ["136.4"] },
-  { id: "every-digit", group: "scale made-up", dark: true, lean: 0.08, rows: ["0123456789"] },
+  { id: "scale-light", group: "scale made-up", dark: false, rows: ["104.2"] },
+  { id: "scale-dark", group: "scale made-up", lean: 0.1, rows: ["136.4"] },
+  { id: "every-digit", group: "digits made-up", lean: 0.08, rows: ["0123456789"] },
+  // A whole cuff: its body and rim, the words printed beside each number, the pulse smaller, a clock.
+  {
+    id: "cuff-whole",
+    group: "cuff made-up",
+    lean: 0.08,
+    rows: ["134", "86", "71"],
+    sizes: [1, 1, 0.7],
+    words: ["SYS", "DIA", "PUL"],
+    bezel: true,
+    clock: "10:42",
+    ignore: ["10:42"],
+  },
+  { id: "cuff-tilted", group: "cuff made-up", lean: 0.08, rows: ["118", "79", "66"], bezel: true, tilt: 6 },
+  {
+    id: "cuff-tilted-back",
+    group: "cuff made-up",
+    rows: ["142", "91", "58"],
+    words: ["SYS", "DIA", "PUL"],
+    tilt: -4,
+  },
+  {
+    id: "cuff-uneven",
+    group: "cuff made-up",
+    lean: 0.08,
+    rows: ["125", "83", "77"],
+    bezel: true,
+    uneven: 0.6,
+  },
+  { id: "cuff-ghosts", group: "cuff made-up", rows: ["109", "70", "64"], faint: 0.25, ghost: 0.12 },
+  { id: "thermometer-faint", group: "thermometer made-up", rows: ["37.4"], faint: 0.6, bezel: true },
+  { id: "oximeter-whole", group: "oximeter made-up", dark: false, rows: ["98", "72"], bezel: true, tilt: 3 },
+  { id: "scale-uneven", group: "scale made-up", dark: false, rows: ["81.5"], uneven: 0.5, bezel: true },
+  // Where a wrong digit lies in wait: the reader must say it isn't sure, or read it right.
+  {
+    id: "cuff-glare",
+    group: "cuff made-up",
+    rows: ["128", "84", "70"],
+    glare: [0.42, 0.2, 0.09],
+    unclear: true,
+  },
+  {
+    id: "scale-glare",
+    group: "scale made-up",
+    lean: 0.08,
+    rows: ["68.9"],
+    glare: [0.55, 0.5, 0.1],
+    unclear: true,
+  },
+  { id: "thermometer-dim", group: "thermometer made-up", rows: ["38.2"], dim: [1, 6, 0.75], unclear: true },
 ];
 
 /** Draws the made-up displays into `folder` and reads them: the photos and their truth, as a run takes them. */
 export function madeUpRun(tool, folder) {
-  for (const made of MADE_UP)
-    execFileSync(tool, [
-      "draw",
-      join(folder, `${made.id}.png`),
-      made.dark ? "dark" : "light",
-      String(made.lean),
-      ...made.rows,
-    ]);
+  for (const { id, group: _group, ignore: _ignore, unclear: _unclear, ...account } of MADE_UP)
+    execFileSync(tool, ["draw", join(folder, `${id}.png`), JSON.stringify(account)]);
   const read = readPhotos(
     tool,
     MADE_UP.map((made) => join(folder, `${made.id}.png`)),
   );
   return {
     photos: MADE_UP.map((made, at) => ({ id: made.id, group: made.group, ways: read[at].ways })),
-    truth: Object.fromEntries(MADE_UP.map((made) => [made.id, { numbers: made.rows }])),
+    truth: Object.fromEntries(
+      MADE_UP.map((made) => [
+        made.id,
+        { numbers: made.rows, ...(made.ignore ? { ignore: made.ignore } : {}) },
+      ]),
+    ),
   };
 }
 
@@ -213,7 +335,11 @@ const shown = (photos, truth) =>
       `${photo.id}  ${photo.group}  ${truth[photo.id] ? `shows ${truth[photo.id].numbers.join(" ")}` : "no numbers said yet"}`,
       ...WAYS.map((way) => {
         const read = photo.ways?.[way];
-        const text = !read || "failed" in read ? "failed" : read.rows.join(" | ") || "nothing";
+        const text =
+          !read || "failed" in read
+            ? "failed"
+            : read.rows.map((row, at) => `${row}${read.unsure?.[at] ? " (not sure)" : ""}`).join(" | ") ||
+              "nothing";
         return `  ${way}: ${text}${truth[photo.id] ? `  (${judge(read, truth[photo.id])})` : ""}`;
       }),
     ])
@@ -232,13 +358,14 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       setTruth(recordingsDir(), id, numbers, cut < 0 ? [] : said.slice(cut + 1));
       console.log("said");
     } else if (flag("--made-up")) {
-      const folder = mkdtempSync(join(tmpdir(), "made-up-displays-"));
+      const keep = args[args.indexOf("--keep") + 1];
+      const folder = flag("--keep") ? keep : mkdtempSync(join(tmpdir(), "made-up-displays-"));
       try {
         const run = madeUpRun(buildReader(), folder);
         if (flag("--show")) console.log(shown(run.photos, run.truth));
         console.log(report(score(run.photos, run.truth)));
       } finally {
-        rmSync(folder, { recursive: true, force: true });
+        if (!flag("--keep")) rmSync(folder, { recursive: true, force: true });
       }
     } else {
       const dir = recordingsDir();
