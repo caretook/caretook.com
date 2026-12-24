@@ -28,13 +28,32 @@ export type Reading<Key extends string = string> = {
 /**
  * What a scan looks for, as data: the camera, the screen and the checks know no
  * target. What reading it needs beyond the text (lists, the time) is given when
- * the target is made. `rows`: whether the answer is one draft or several.
+ * the target is made. This one answers with one draft: a label.
  */
 export type ScanTarget<Key extends string = string, Draft = unknown> = {
   fields: readonly ScanField<Key>[];
-  rows: "one" | "many";
+  rows: "one";
   read(text: ScanText): Reading<Key>;
   /** Whether rows of this print start, or end, with the word whole: where they do, the edge of view cut nothing (`cutEnds`). */
   knowsWord?: KnowsWord;
+  toDraft(reading: Reading<Key>): Draft;
+};
+
+/**
+ * One of a page's entries. `source`: the printed lines it came from, as printed. `doubt`: why it can't be taken
+ * as read though each value may be right: the page says it is `stopped`, or what belongs to it is `unsure`
+ * (words nothing took, lines that ran together, a name with nothing beside it).
+ */
+export type ScanRow<Key extends string = string> = {
+  reading: Reading<Key>;
+  source: string;
+  doubt?: "stopped" | "unsure";
+};
+
+/** What a scan looks for on a whole page, as data: a draft for each entry, from a still or pasted text only. */
+export type ScanListTarget<Key extends string = string, Draft = unknown> = {
+  fields: readonly ScanField<Key>[];
+  rows: "many";
+  readRows(text: ScanText): readonly ScanRow<Key>[];
   toDraft(reading: Reading<Key>): Draft;
 };

@@ -53,7 +53,7 @@ import {
   scrubEntryDetails,
   scrubbedColumns,
 } from "@caretook/data/domain";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { changedColumns } from "../core/changedColumns";
 import { newProviderRow } from "../providers/providers.sync";
 import {
@@ -664,6 +664,76 @@ export const createMedication = async (
     if (rows.entry) await tx.insert(timelineEntries).values(rows.entry);
   });
   return { ok: true, id: rows.medication.id };
+};
+
+/** What `createMedications` added, for its Undo (`removeMedications`). */
+export type AddedMedications = { medications: string[]; entries: string[] };
+/** `row`: which of the inputs was refused. */
+export type MedicationsWriteResult = ({ ok: true } & AddedMedications) | (Refusal & { row?: number });
+
+/**
+ * Add several medications at once (a scanned list), all or none: each is validated as `createMedication`
+ * validates one, and one bad row refuses them all, naming it. One local transaction, each medication before
+ * its "started" entry. Nothing is added beside them (no contact, no med time).
+ */
+export const createMedications = async (
+  db: SyncDb,
+  groupId: string,
+  inputs: readonly MedicationContentInput[],
+): Promise<MedicationsWriteResult> => {
+  if (!(await canWrite(db, groupId))) return forbidden as Refusal;
+  const all: Exclude<Awaited<ReturnType<typeof newMedicationRows>>, Refusal>[] = [];
+  for (const [row, input] of inputs.entries()) {
+    const rows = await newMedicationRows(db, groupId, input);
+    if ("ok" in rows) return { ...rows, row };
+    all.push(rows);
+  }
+  await db.drizzle.transaction(async (tx) => {
+    for (const { medication, entry } of all) {
+      await tx.insert(medications).values(medication);
+      if (entry) await tx.insert(timelineEntries).values(entry);
+    }
+  });
+  return {
+    ok: true,
+    medications: all.map(({ medication }) => medication.id),
+    entries: all.flatMap(({ entry }) => (entry ? [entry.id] : [])),
+  };
+};
+
+/**
+ * Undo `createMedications`: its medications deleted as `removeMedication` deletes one, and their "started"
+ * entries with them (a medication's delete leaves its entries, which would then tell of a removed medication),
+ * each entry before its medication, in one local transaction. Only what this member added and is still there
+ * goes; nothing is kept, for this Undo has none of its own.
+ */
+export const removeMedications = async (
+  db: SyncDb,
+  groupId: string,
+  added: AddedMedications,
+): Promise<ActionResult> => {
+  if (!(await canWrite(db, groupId))) return forbidden;
+  const now = nowTimestamp();
+  const mine = (table: typeof medications | typeof timelineEntries, ids: readonly string[]) =>
+    and(
+      inArray(table.id, [...ids]),
+      eq(table.groupId, groupId),
+      eq(table.createdBy, db.userId),
+      isNull(table.deletedAt),
+    );
+  await db.drizzle.transaction(async (tx) => {
+    if (added.entries.length)
+      await tx
+        .update(timelineEntries)
+        .set({ deletedAt: now, updatedAt: now, updatedBy: db.userId })
+        .where(mine(timelineEntries, added.entries));
+    if (added.medications.length)
+      await tx
+        .update(medications)
+        .set({ ...SCRUBBED_MEDICATION, deletedAt: now, updatedAt: now, updatedBy: db.userId })
+        .where(mine(medications, added.medications));
+  });
+  return { ok: true };
 };
 
 /**

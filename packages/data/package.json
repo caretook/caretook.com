@@ -16,7 +16,9 @@
     "./pageSources": "./src/domain/admin/pageSources.ts",
     "./deployedEnvs": "./src/utils/deployedEnvs.ts",
     "./push": "./src/constants/push.ts",
+    "./scan-corpus": "./src/domain/scan/corpusScore.ts",
     "./scan-labels": "./src/domain/scan/labels.fixture.ts",
+    "./scan-pages": "./src/domain/scan/pages.fixture.ts",
     "./scan-print-labels": "./src/domain/scan/printLabels.fixture.ts",
     "./series": "./src/db/schema/appointments/series.ts",
     "./noteDocumentKinds": "./src/db/schema/live-notes/noteDocumentKinds.ts"

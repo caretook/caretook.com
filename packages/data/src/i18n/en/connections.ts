@@ -17,8 +17,6 @@ export const connections = defineNamespace("connections", {
     },
     reminders: {
       title: "Reminders",
-      /** The easy roles' own page, which holds only this card. */
-      page: "Your reminders",
       explained: "Reminders for this group, by email or as notifications on your devices.",
       todosNote: "Todos assigned to you remind you the morning they're due, or 1 h before a due time.",
       cap: "Pick up to {{max}}.",

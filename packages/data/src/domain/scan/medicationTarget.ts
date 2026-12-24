@@ -56,6 +56,23 @@ export type ScannedMedication = {
   pharmacyName: string | null;
 };
 
+/**
+ * How much a text is one medicine's label: a medicine's name, and each of its strength, number, refills,
+ * quantity and directions. A name alone is only a mention, and without a name it takes two of the others, for
+ * one alone is in many a text. `listed`: how many medicines the text holds read as a list (`weighList`): with
+ * two it is no label, whatever else it says.
+ */
+export const weighLabel = ({ values, unsure }: Reading<ScannedField>, listed: number) => {
+  if (listed >= 2) return 0;
+  const told = (["strength", "rxNumber", "refillsLeft", "quantity", "directions"] as const).filter(
+    // A number per litre or decilitre is a lab's result, which a results page prints beside a name.
+    (key) => values[key] !== undefined && !(key === "strength" && /\/\s*d?l$/i.test(values[key])),
+  ).length;
+  // A name seen two ways (a box's brand over its generic) still says a medicine is named.
+  const named = values.name !== undefined || unsure.includes("name");
+  return named && told ? 1 + told : !named && told >= 2 ? told : 0;
+};
+
 /** A count and nothing else. */
 const asCount = (value: string) => (/^\d{1,4}$/.test(value) ? String(Number(value)) : null);
 

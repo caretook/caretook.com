@@ -13,7 +13,8 @@ export const DIRECTIONS_WORDS: ReadonlySet<string> = new Set(
     "small full glass water juice milk vial pen " +
     // What to do
     "take use apply inhale inject give place instill chew dissolve insert spray swish swallow mix drink put rub " +
-    "shake rinse repeat stop start keep remove wear change wash avoid do not may call " +
+    "shake rinse repeat stop start keep remove wear change wash avoid do not may call taking talking stopping " +
+    "course complete completed finish " +
     // Where and how
     "by mouth orally under tongue skin into in on to the affected area areas eye eyes ear ears nose nostril " +
     "nostrils each both left right side arm leg back lungs vein muscle rectally vaginally topically " +

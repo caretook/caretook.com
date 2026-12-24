@@ -28,16 +28,38 @@ export function nameLists(long: readonly string[]): MedicationNameLists {
 export const listedNames = (file: string) => file.split("\n").filter((line) => line && !line.startsWith("#"));
 
 let lists: MedicationNameLists | undefined;
+/** `lists` holds the long list. */
+let long = false;
 let asked: Promise<void> | undefined;
+/** How long a screen holds a page unread for the long list (`useDrugNamesLoading`). */
+const WAIT_MS = 5000;
+/** The long list is here, or the last ask for it failed: either way nothing more is on its way. */
+let settled = false;
 const listeners = new Set<() => void>();
+const tellAll = () => {
+  for (const tell of listeners) tell();
+};
 
 /** Asks for the long list, once; a failed ask may be made again. */
 export function loadDrugNames(): Promise<void> {
-  asked ??= fetch(url)
+  if (!asked && settled && !long) {
+    settled = false;
+    tellAll();
+  }
+  if (asked) return asked;
+  // Nobody waits on a slow network for longer than this: the short list stands in, and the long one is used
+  // from when it comes.
+  setTimeout(() => {
+    settled = true;
+    tellAll();
+  }, WAIT_MS);
+  // In a promise from the start: a fetch that throws at once is a failed ask too.
+  asked = Promise.resolve()
+    .then(() => fetch(url))
     .then(async (answer) => {
       if (!answer.ok) throw new Error(`The medicine names answered ${answer.status}`);
       lists = nameLists(listedNames(await answer.text()));
-      for (const tell of listeners) tell();
+      long = true;
     })
     .catch((error: unknown) => {
       // Said, not dropped: the short list stands in, and a scanned name may then be unknown.
@@ -46,6 +68,10 @@ export function loadDrugNames(): Promise<void> {
         error instanceof Error ? `${error.name}: ${error.message}` : "unknown error",
       );
       asked = undefined;
+    })
+    .finally(() => {
+      settled = true;
+      tellAll();
     });
   return asked;
 }
@@ -58,3 +84,15 @@ const current = () => (lists ??= nameLists([]));
 
 /** The medicine names there are now. */
 export const useDrugNames = () => useSyncExternalStore(subscribe, current, current);
+
+/**
+ * Whether the long list is still on its way, for whoever must not read a page by the short list alone (a
+ * pasted medication list). False once it is here, and once it couldn't be had: the short list stands in then.
+ * Only for a screen that has asked (`loadDrugNames`).
+ */
+export const useDrugNamesLoading = () =>
+  useSyncExternalStore(
+    subscribe,
+    () => !settled,
+    () => !settled,
+  );

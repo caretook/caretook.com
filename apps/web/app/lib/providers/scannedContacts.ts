@@ -1,0 +1,124 @@
+import type { ContactField, ScannedContact, ScanRow } from "@caretook/data/domain";
+import type { ProviderContentInput, ProviderType } from "@caretook/data/schema";
+import type { Here } from "../scan/reviewRows";
+import type { ImportPlan } from "./providerImport";
+
+import { bareContactName, isContactKind, isPlaceContact, placeKindOf } from "@caretook/data/domain";
+import { canBeAt, isPlaceType, PROVIDER_LIMITS } from "@caretook/data/schema";
+import { foldName } from "./providerImport";
+
+// A scanned page's contacts on their way into the group: which are here
+// already, what a typed value may be, and the rows and place links a save
+// writes. Pure; `addScannedProviders` (providers.sync.ts) writes the plan.
+
+type Listed = Partial<Record<ContactField, string>>;
+/** A contact in the group, as the device lists it. */
+export type ContactHere = { id: string; type: ProviderType; name: string; deletedAt: string | null };
+
+const isPlaceRow = (values: Listed) => isContactKind(values.kind) && isPlaceContact(values.kind);
+/** A name as duplicates compare it: a person without title and letters, a place as it is. */
+const nameKey = (name: string, place: boolean) => (place ? foldName(name) : bareContactName(name));
+
+/** Whether the group has a live contact of this name: people among people, places among places. */
+export function isContactHere(values: Listed, here: readonly ContactHere[]): Here {
+  if (!values.name?.trim()) return false;
+  const place = isPlaceRow(values);
+  const key = nameKey(values.name, place);
+  return key &&
+    here.some((one) => !one.deletedAt && isPlaceType(one.type) === place && nameKey(one.name, place) === key)
+    ? "here"
+    : false;
+}
+
+/** What two rows of one contact share; empty for a row with no name. */
+export const sameContact = (values: Listed) => {
+  const key = values.name ? nameKey(values.name, isPlaceRow(values)) : "";
+  return key && `${isPlaceRow(values) ? "place" : "person"}|${key}`;
+};
+
+const LONGEST: Partial<Record<ContactField, number>> = {
+  name: PROVIDER_LIMITS.name,
+  specialty: PROVIDER_LIMITS.specialty,
+  phone: PROVIDER_LIMITS.phoneNumber,
+  address: PROVIDER_LIMITS.address,
+  placeName: PROVIDER_LIMITS.name,
+};
+
+/** The rows as the review may hold them: a value longer than its field takes is left out and its field unsure. */
+export const fitContacts = (found: readonly ScanRow<ContactField>[]): ScanRow<ContactField>[] =>
+  found.map((row) => {
+    const long = (Object.keys(row.reading.values) as ContactField[]).filter(
+      (key) => (row.reading.values[key]?.length ?? 0) > (LONGEST[key] ?? Infinity),
+    );
+    if (!long.length) return row;
+    const values = { ...row.reading.values };
+    for (const key of long) delete values[key];
+    return { ...row, reading: { values, unsure: [...new Set([...row.reading.unsure, ...long])] } };
+  });
+
+/** A value typed into a row, as it is kept: no longer than its field, and a kind only if it is one. */
+export const acceptContact = (key: ContactField, value: string) =>
+  key === "kind" ? (isContactKind(value) ? value : "") : value.slice(0, LONGEST[key] ?? Infinity);
+
+const contentOf = (contact: ScannedContact): ProviderContentInput => ({
+  type: contact.kind,
+  name: contact.name,
+  specialty: contact.specialty,
+  phones: contact.phone ? [{ label: "", number: contact.phone }] : [],
+  address: contact.address,
+});
+
+/**
+ * The rows and place links that add the chosen contacts, in the order to write them: places before the people
+ * at them, links last. Where a person works is a chosen place of that name, else a live place here, else one
+ * new place, made once however many people share it. A link the rules refuse (`canBeAt`) is left out, with the
+ * place it would have made. `rows[n].sourceId` is the chosen row's index, or empty for a place made for a link;
+ * `made`: those places' ids.
+ */
+export function planScannedContacts(
+  chosen: readonly ScannedContact[],
+  here: readonly ContactHere[],
+  newId: () => string = () => crypto.randomUUID(),
+): ImportPlan & { made: string[] } {
+  const places = new Map<string, { id: string; type: ProviderType }>();
+  for (const one of here)
+    if (!one.deletedAt && isPlaceType(one.type) && !places.has(foldName(one.name)))
+      places.set(foldName(one.name), { id: one.id, type: one.type });
+
+  const ids = chosen.map(() => newId());
+  // A chosen place is the one its people point at, over one here of the same name.
+  chosen.forEach((contact, i) => {
+    if (isPlaceContact(contact.kind)) places.set(foldName(contact.name), { id: ids[i]!, type: contact.kind });
+  });
+
+  const added: ImportPlan["rows"] = [];
+  const links: ImportPlan["links"] = [];
+  const made: string[] = [];
+  chosen.forEach((contact, i) => {
+    const at = contact.placeName?.trim();
+    if (!at || foldName(at) === foldName(contact.name)) return;
+    let place = places.get(foldName(at));
+    if (!place) {
+      const type = placeKindOf(at);
+      if (!canBeAt(contact.kind, type)) return;
+      place = { id: newId(), type };
+      places.set(foldName(at), place);
+      made.push(place.id);
+      added.push({ id: place.id, sourceId: "", content: { type, name: at } });
+    }
+    if (canBeAt(contact.kind, place.type)) links.push({ providerId: ids[i]!, placeId: place.id });
+  });
+
+  const rows = chosen.map((contact, i) => ({
+    id: ids[i]!,
+    sourceId: String(i),
+    content: contentOf(contact),
+  }));
+  const placeFirst = (row: ImportPlan["rows"][number]) => (isPlaceType(row.content.type) ? 0 : 1);
+  return {
+    rows: [...added, ...rows].sort((a, b) => placeFirst(a) - placeFirst(b)),
+    links,
+    results: [],
+    made,
+  };
+}

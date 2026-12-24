@@ -1,6 +1,6 @@
 # Medications
 
-Code: `db/schema/`, `lib/`, `components/` `medications/`; `routes/app/groups/medications/`, `medication/`. Label scan: [scan](scan.md).
+Code: `db/schema/`, `lib/`, `components/` `medications/`; `routes/app/groups/medications/`, `medication/`. [Scan](scan-pages.md).
 
 - **Table** (`medication`): `group_id`, `recipient_id`, `schedule` jsonb, `type` (`prescription | otc | supplement | other`; nullable; required via `medicationFormContentZSchema`/`requireType`), `status` `current | completed | discontinued`, `stop_reason`, refills, `prescriber_id` and `pharmacy_id` (composite FKs, `NO ACTION`), `deleted_at`.
 - **Schedule:** `{ type: "scheduled", slots: [{ passId, amount? } | { time, amount? }] }` (1-8 distinct), `{ type: "asNeeded", maxPerDay?, minMinutes? }` (1-24, whole hours; warn only) or `{ type: "unknown" }` (not as needed; `hasNoSlot`: both), **recipient's zone**. Read: `normalizeSchedule`.
