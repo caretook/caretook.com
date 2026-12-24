@@ -52,6 +52,8 @@ function OneRecording({ onAgain, onBack }: { onAgain: () => void; onBack: () => 
   const [reading, setReading] = useState(NOTHING);
   const [marks, setMarks] = useState<readonly ScannedField[]>([]);
   const [coded, setCoded] = useState(false);
+  // Nothing is saved before the reader has said anything: that would be an empty recording.
+  const [begun, setBegun] = useState(false);
   // One scan's recorder and reading, made when first needed and touched only as the reader speaks, never drawn.
   const held = useRef<ReturnType<typeof newScan>>(null);
   const scan = () => (held.current ??= newScan());
@@ -77,6 +79,7 @@ function OneRecording({ onAgain, onBack }: { onAgain: () => void; onBack: () => 
     const timer = setInterval(() => {
       const at = scan().keeper.readAt(now());
       if (at === null) return;
+      setBegun(true);
       scan().live.read(TARGET, at);
       shown.current = scan().live.final();
       setReading(shown.current);
@@ -140,7 +143,7 @@ function OneRecording({ onAgain, onBack }: { onAgain: () => void; onBack: () => 
                 : "Tap a value that is wrong, or an empty field the label does have."}
             </p>
             <div className="flex flex-wrap gap-2">
-              <Button variant="primary" disabled={!open} onClick={() => void save()}>
+              <Button variant="primary" disabled={!open || !begun} onClick={() => void save()}>
                 {coded ? "Save" : marks.length ? `Save with these ${marks.length} marked` : "All right"}
               </Button>
               {step === "scanning" && <Button onClick={() => setStep("stopped")}>Stop the camera</Button>}

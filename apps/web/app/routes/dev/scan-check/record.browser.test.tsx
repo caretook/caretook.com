@@ -29,6 +29,8 @@ test("records a scan with a mark, then another of a printed label", async () => 
   await render(<Start Check={() => <p>the check</p>} />);
   await button("Record a bottle").click();
   await expect.poll(() => capture.running).toBe(true);
+  // Before the reader has said anything there is nothing to save.
+  await expect.element(button("All right")).toBeDisabled();
   capture.show(SCAN_LABELS[0]);
   await expect.element(button(/Name: Lisinopril/)).toBeVisible();
   await expect.element(button("All right")).toBeVisible();
