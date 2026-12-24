@@ -92,7 +92,7 @@ export default {
       aside_one: "Esta línea de la página no se leyó:",
       aside_many: "Estas líneas de la página no se leyeron:",
       aside_other: "Estas líneas de la página no se leyeron:",
-      asideNone: "No cambia nada de esto",
+      asideNone: "No cambia estos medicamentos",
       tick: "Agregar {{name}}",
       editValue: "Editar {{label}}, {{value}}",
       addDetail: "Agregar un dato",

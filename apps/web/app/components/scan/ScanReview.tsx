@@ -8,7 +8,8 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Badge, Button, Chevron, ConfirmDialog, Field, Message } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
-import { asideLines, waveAside } from "~/lib/scan/asideRows";
+import type { Waved } from "~/lib/scan/asideRows";
+import { asideLines, unwaveAside, waveAside } from "~/lib/scan/asideRows";
 import {
   canTick,
   editRow,
@@ -196,6 +197,8 @@ export function ScanReview<Key extends string>({
   /** The short row whose other values are open. */
   const [detail, setDetail] = useState<number | null>(null);
   const [refused, setRefused] = useState<{ message: string; row?: number } | null>(null);
+  /** The page's aside as the person waved it off, for its Undo. */
+  const [waved, setWaved] = useState<Waved | null>(null);
   const [saving, setSaving] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const out = useRef(false);
@@ -331,12 +334,20 @@ export function ScanReview<Key extends string>({
         <div className="min-h-0 grow overflow-y-auto px-4">
           {!one && (
             <ReviewAside
-              lines={asideLines(found, rows)}
+              lines={waved?.lines ?? asideLines(found, rows)}
+              waved={!!waved}
               disabled={saving}
               onNone={() => {
                 // A box still open keeps what it holds first.
                 flushSync(press.settle);
-                setRows((now) => waveAside(found, now, rules));
+                const next = waveAside(found, latest.current, rules);
+                setRows(next.rows);
+                setWaved(next.waved);
+              }}
+              onUndo={() => {
+                flushSync(press.settle);
+                if (waved) setRows((now) => unwaveAside(now, waved));
+                setWaved(null);
               }}
             />
           )}

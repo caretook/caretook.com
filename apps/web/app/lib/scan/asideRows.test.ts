@@ -2,7 +2,7 @@ import type { ScanRow } from "@caretook/data/domain";
 import type { ReviewRules } from "./reviewRows";
 
 import { expect, test } from "vitest";
-import { asideLines, waveAside } from "./asideRows";
+import { asideLines, unwaveAside, waveAside } from "./asideRows";
 import { editRow, reviewRows, tickRow } from "./reviewRows";
 
 type Key = "name" | "size";
@@ -33,7 +33,7 @@ test("an aside's rows open unticked, and its lines are said once, word for word"
 });
 
 test("waved off, the rows with nothing else against them tick: never a stopped one, one in doubt, one here", () => {
-  const rows = waveAside(FOUND, reviewRows(FOUND, RULES), RULES);
+  const { rows } = waveAside(FOUND, reviewRows(FOUND, RULES), RULES);
   expect(ticked(rows)).toEqual([true, false, false, false, true]);
   expect(rows.map((one) => one.doubt)).toEqual([null, "stopped", "unsure", null, null]);
   expect(asideLines(FOUND, rows)).toEqual([]);
@@ -42,7 +42,7 @@ test("waved off, the rows with nothing else against them tick: never a stopped o
 test("a row the person unticked stays so, and one they ticked themselves stays ticked", () => {
   const opened = reviewRows(FOUND, RULES);
   const byHand = tickRow(tickRow(tickRow(opened, 0, RULES), 0, RULES), 4, RULES);
-  expect(ticked(waveAside(FOUND, byHand, RULES))).toEqual([false, false, false, false, true]);
+  expect(ticked(waveAside(FOUND, byHand, RULES).rows)).toEqual([false, false, false, false, true]);
 });
 
 test("a page told of a state, or a line with a word of change, is nobody's to wave off", () => {
@@ -53,11 +53,23 @@ test("a page told of a state, or a line with a word of change, is nobody's to wa
   ];
   const rows = reviewRows(told, RULES);
   expect(asideLines(told, rows)).toEqual([]);
-  expect(waveAside(told, rows, RULES)).toEqual(rows);
+  expect(waveAside(told, rows, RULES)).toEqual({ rows, waved: null });
 });
 
 test("a row edited before the tap keeps its edit, and ticks with the rest", () => {
   const rows = editRow(reviewRows(FOUND, RULES), 0, "size", "large", RULES);
-  const waved = waveAside(FOUND, rows, RULES);
+  const waved = waveAside(FOUND, rows, RULES).rows;
   expect(waved[0]).toMatchObject({ values: { name: "Alpha", size: "large" }, ticked: true, doubt: null });
+});
+
+test("undone, the rows wait on the aside again, and only the rows the tap ticked lose their tick", () => {
+  const opened = tickRow(reviewRows(FOUND, RULES), 4, RULES);
+  const { rows, waved } = waveAside(FOUND, opened, RULES);
+  expect(ticked(rows)).toEqual([true, false, false, false, true]);
+  // An edit made since stays, and so does the tick the person gave themselves.
+  const undone = unwaveAside(editRow(rows, 3, "size", "large", RULES), waved!);
+  expect(ticked(undone)).toEqual([false, false, false, false, true]);
+  expect(undone.map((one) => one.doubt)).toEqual(["page", "stopped", "unsure", "page", "page"]);
+  expect(undone[3]?.values.size).toBe("large");
+  expect(asideLines(FOUND, undone)).toEqual(["Ask about the little white ones"]);
 });

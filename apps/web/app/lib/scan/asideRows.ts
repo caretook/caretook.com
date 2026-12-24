@@ -17,18 +17,44 @@ export const asideLines = <Key extends string>(
   rows: readonly ReviewRow<Key>[],
 ): string[] => [...new Set(rows.flatMap((row) => (waits(found, row) ? found[row.id]!.why!.lines : [])))];
 
+/** What one tap waved off: the rows that waited on the aside, those of them the tap ticked, and its lines. */
+export type Waved = { ids: readonly number[]; ticked: readonly number[]; lines: readonly string[] };
+
 /**
  * The rows after the person says the aside changes none of them: each is as sure as it read, and ticked where
- * nothing else stands against it. A row the person unticked stays so.
+ * nothing else stands against it. A row the person unticked stays so. `waved` is what an Undo needs; null where
+ * no row waited.
  */
 export function waveAside<Key extends string>(
   found: readonly ScanRow<Key>[],
   rows: readonly ReviewRow<Key>[],
   rules: ReviewRules<Key>,
-): ReviewRow<Key>[] {
+): { rows: ReviewRow<Key>[]; waved: Waved | null } {
   const waited = new Set(rows.filter((row) => waits(found, row)).map((row) => row.id));
-  if (!waited.size) return [...rows];
-  const waved = rows.map((row) => (waited.has(row.id) ? { ...row, doubt: null } : row));
-  const free = waved.filter((row) => waited.has(row.id) && !row.unticked);
-  return tickRows(waved, tickAllOf(free, rules, 1)?.ids ?? [], true);
+  if (!waited.size) return { rows: [...rows], waved: null };
+  const cleared = rows.map((row) => (waited.has(row.id) ? { ...row, doubt: null } : row));
+  const free = cleared.filter((row) => waited.has(row.id) && !row.unticked);
+  const ticked = tickAllOf(free, rules, 1)?.ids ?? [];
+  return {
+    rows: tickRows(cleared, ticked, true),
+    waved: { ids: [...waited], ticked, lines: asideLines(found, rows) },
+  };
 }
+
+/**
+ * The rows after that tap is undone: they wait on the aside again, and only the rows the tap ticked lose their
+ * tick. What the person did since (an edit, a tick of their own on another row) stays.
+ */
+export const unwaveAside = <Key extends string>(
+  rows: readonly ReviewRow<Key>[],
+  waved: Waved,
+): ReviewRow<Key>[] =>
+  rows.map((row) =>
+    waved.ids.includes(row.id)
+      ? {
+          ...row,
+          doubt: row.doubt ?? "page",
+          ticked: waved.ticked.includes(row.id) ? false : row.ticked,
+        }
+      : row,
+  );

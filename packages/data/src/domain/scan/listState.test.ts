@@ -250,9 +250,22 @@ describe("a page with a line or a word no row took", () => {
     // The line stands under the first medicine, whose row has that doubt of its own; the other row has the page's.
     // With no word of stopping or changing it is an aside, for the person to wave off; with one, or where it
     // names a medicine, it is unread and stays.
+    // The row it stands under waits on it as the other does, with no doubt of its own.
     expect(whyOf(ROWS[0]!, ROWS[1]!, "Ask about the little white ones", ROWS[2]!, ROWS[3]!)).toEqual([
       "aside: Ask about the little white ones",
+      "aside: Ask about the little white ones",
     ]);
+    // Not where the line gave the row a value, or holds a word of change: that row's doubt is its own.
+    expect(
+      target
+        .readRows({
+          lines: level(
+            typed(ROWS[0]!, "Take 1 tablet daily, see the note about halving", ROWS[2]!, ROWS[3]!),
+          ),
+          barcodes: [],
+        })
+        .map(({ doubt }) => doubt),
+    ).toEqual(["unsure", "page"]);
     expect(whyOf(ROWS[0]!, ROWS[1]!, "The little white ones he gave up", ROWS[2]!, ROWS[3]!)).toEqual([
       "unread: The little white ones he gave up",
     ]);

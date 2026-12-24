@@ -785,6 +785,8 @@ type Block = {
   unsureOf: readonly ListedField[];
   /** Words of its lines went into no value, or into one no rule could know them for: they may say anything. */
   stray: boolean;
+  /** Words left over are all that leaves it unsure. */
+  strayOnly: boolean;
   /** Words went into the reason that the page doesn't say are one. */
   loose: boolean;
 };
@@ -1821,6 +1823,7 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
       aloneAfter: rows.findIndex((row) => row.cells.length === 1 && BARE_STOPPED.test(row.text)),
       unsure: unsure || left || loose || nothingBeside,
       stray: left || loose,
+      strayOnly: (left || loose) && !unsure && !nothingBeside,
       loose,
     };
   };
@@ -1832,6 +1835,8 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
   const untied = new Map<number, PageDoubt>();
   /** The pages whose unread lines are never an aside, whatever their words. */
   const firm = new Set<number>();
+  /** The rows in doubt only for whole lines of theirs that no value took, with those lines. */
+  const strayLines = new Map<number, string[]>();
   /** The lines with a medicine somewhere under them on their page: each may head it. */
   const overEntry = new Set<string>();
   /** No row of this page is sure, and why: the line that says a state, or the one no row took. */
@@ -2550,6 +2555,30 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
     const doubted = new Set(block.unsureOf);
     if (oddClause(values.directions ?? "") || bareNumber) doubted.add("directions");
     const inDoubt = !stopped && (whole || doubted.size > 0);
+    // A row in doubt only for whole lines of its block that went into none of its values: where those lines
+    // turn out to be its page's aside, the row waits on the aside as the others do, not on a doubt of its own.
+    if (
+      inDoubt &&
+      doubted.size === 0 &&
+      over.length > 0 &&
+      (!block.unsure || block.strayOnly) &&
+      !marked &&
+      !states.length &&
+      !halved &&
+      part !== "allergies" &&
+      !(heads && block.aloneOnly) &&
+      !wasBelow &&
+      !loneTime &&
+      !WARY.test(printed)
+    ) {
+      const mine = new Set(Object.values(values).flatMap((value) => tokens(value ?? "")));
+      const held = one.entry.filter((row) => tokens(row.text).some((token) => over.includes(token)));
+      if (held.every((row) => row !== one.entry[0] && !tokens(row.text).some((token) => mine.has(token))))
+        strayLines.set(
+          found.length,
+          held.map((row) => row.text.trim()),
+        );
+    }
     found.push({
       // Which values a row's doubt is about is said only of a row in doubt for them.
       reading: inDoubt ? named(block.reading, doubted) : block.reading,
@@ -2598,8 +2627,10 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
   // A page that speaks of state leaves none of its rows sure: there, no doubt is all in a row's own values.
   for (const [at, row] of found.entries()) {
     if (!untied.has(foundOn[at]!)) continue;
-    if (!row.doubt)
-      found[at] = { ...row, doubt: "page", why: whyOf(untied.get(foundOn[at]!)!, foundOn[at]!) };
+    const why = whyOf(untied.get(foundOn[at]!)!, foundOn[at]!);
+    const stray = strayLines.get(at);
+    if (!row.doubt || (why.kind === "aside" && stray?.every((line) => why.lines.includes(line))))
+      found[at] = { ...row, doubt: "page", why };
     else if (row.byField) {
       const { byField: _, ...rest } = row;
       found[at] = rest;
