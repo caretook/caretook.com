@@ -160,7 +160,7 @@ function Screen<Kind extends string>({
     // A label's fields show once its words are read: then Done hands them over.
     const sorted = !!shown && scan.canFinish;
     return (
-      <ScanDialog titleId={titleId} data-scan-screen="paste" onCancel={onCancel}>
+      <ScanDialog titleId={titleId} modal data-scan-screen="paste" onCancel={onCancel}>
         <PasteSheet
           titleId={titleId}
           title={words.sheet}

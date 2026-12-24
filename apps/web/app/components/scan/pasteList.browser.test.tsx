@@ -77,6 +77,10 @@ describe("Paste a list, on the website", () => {
     );
     expect(document.querySelector("[data-scan-read]")).toBeNull();
     expect(document.querySelector("[data-scan-said]")?.textContent).toBe("Reading starts by itself.");
+    // A modal the size of what it holds, never the whole screen.
+    const step = await found(() => document.querySelector<HTMLElement>("dialog[data-scan-modal]"));
+    expect(step.getBoundingClientRect().height).toBeLessThan(window.innerHeight * 0.8);
+    expect(step.getBoundingClientRect().width).toBeLessThan(window.innerWidth);
     // The title has the focus, not the box: a phone's keyboard stays down.
     await expect.poll(() => document.activeElement?.tagName).toBe("H2");
     await paste(TABLE);
@@ -315,6 +319,15 @@ describe("Paste a list, on the website", () => {
       fixtures: [world()],
     });
     await userEvent.click(page.getByRole("button", { name: "Jot", exact: true }));
+    await userEvent.click(
+      page.getByRole("button", { name: "Paste a list, a label or a page, or use a PDF" }),
+    );
+    // The step stands in the place of Jot's card: one modal, never one over another.
+    const card = await found(() => document.querySelector<HTMLElement>('[data-sheet="panel"]'));
+    await waitUntil(() => !!document.querySelector("dialog[data-scan-modal][open]"), "the step");
+    expect(getComputedStyle(card).visibility).toBe("hidden");
+    await userEvent.click(page.getByRole("button", { name: "Cancel" }));
+    await expect.poll(() => getComputedStyle(card).visibility).toBe("visible");
     await userEvent.click(
       page.getByRole("button", { name: "Paste a list, a label or a page, or use a PDF" }),
     );
