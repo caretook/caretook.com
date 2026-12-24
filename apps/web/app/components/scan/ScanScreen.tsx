@@ -12,6 +12,7 @@ import {
   FileText,
   FileUp,
   PillBottle,
+  Rows3,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useId, useRef, useState } from "react";
@@ -135,6 +136,8 @@ function Screen<Kind extends string>({
   const file = useRef<HTMLInputElement>(null);
   const photo = useRef<HTMLInputElement>(null);
   const photoButton = useRef<HTMLButtonElement>(null);
+  // Whether the still in hand came from the phone's camera: only that one can be taken again, a chosen file can't.
+  const [shot, setShot] = useState(false);
   const titleId = useId();
   const fields = shown?.target.fields.filter((field) => !field.quiet) ?? [];
   /** A file to read, however it came (chosen, dropped, pasted). */
@@ -146,7 +149,9 @@ function Screen<Kind extends string>({
   const picked = (input: HTMLInputElement) => {
     const one = input.files?.[0];
     input.value = "";
-    if (one) take(one);
+    if (!one) return;
+    setShot(input === photo.current);
+    take(one);
   };
   // With no camera to follow a label, a photo is the way on.
   const photoFirst = !hasCamera;
@@ -254,9 +259,16 @@ function Screen<Kind extends string>({
         onClick={one.onOpen}
       >
         {one.icon}
-        {/* The name is never cut for its kind: the kind gives way first, then the name's own end. */}
-        <span className="max-w-[80%] shrink-0 truncate font-medium">{one.name}</span>
-        <span className="text-muted min-w-0 grow truncate text-sm">{one.under}</span>
+        {/*
+          The name is never cut for its kind. The kind takes what room is left, and with room for under about
+          four characters it wraps to a second line this one-line span never shows: no stray mark after the name.
+        */}
+        <span className="flex h-6 min-w-0 grow flex-wrap content-start items-center gap-x-2 overflow-hidden">
+          <span className="max-w-full truncate font-medium">{one.name}</span>
+          <span className="text-muted min-w-0 grow basis-[4ch] truncate text-sm" data-scan-kept-under="">
+            {one.under}
+          </span>
+        </span>
         <Chevron open={false} closed="right" />
       </button>
     </li>
@@ -289,7 +301,8 @@ function Screen<Kind extends string>({
           data-scan-kept-fold={kept.length}
           onClick={() => (has ? void scan.finish() : another.onAll())}
         >
-          {kept[0]!.icon}
+          {/* Never a kind's icon: what is being read now may be another kind than what was kept. */}
+          <Rows3 aria-hidden="true" className="text-muted size-5 shrink-0" />
           <span className="grow">{t("another.scanned", { count: kept.length })}</span>
           <Chevron open={false} closed="right" />
         </button>
@@ -390,7 +403,10 @@ function Screen<Kind extends string>({
             </>
           }
           onText={(text) => void scan.readPasted(text)}
-          onFile={take}
+          onFile={(one) => {
+            setShot(false);
+            take(one);
+          }}
         >
           {sorted && read}
         </PasteSheet>
@@ -399,7 +415,7 @@ function Screen<Kind extends string>({
   }
 
   return (
-    <ScanDialog titleId={titleId} behind data-scan-screen="" onCancel={onCancel}>
+    <ScanDialog titleId={titleId} behind ownFocus data-scan-screen="" onCancel={onCancel}>
       <div className="flex h-full flex-col landscape:flex-row">
         {/* Half the screen, less on a short one so ten read fields fit under it (26.5rem), but enough for a label. */}
         {hasCamera && (
@@ -437,7 +453,7 @@ function Screen<Kind extends string>({
             {/* One thing said in one place: over the page's question, no word at the foot. */}
             {live && !scan.asksPhoto && (
               <div className="relative flex w-full flex-col items-center gap-2">
-                {scan.resting && (
+                {scan.resting && (!scan.taken || shot) && (
                   <Button
                     variant="ghost"
                     className="bg-base-100"
@@ -505,6 +521,8 @@ function Screen<Kind extends string>({
                   {t("kind.name")}
                 </span>
                 <ChoiceGroup
+                  // As tall as the buttons under it, in their type: the kit's row is a small one.
+                  className="[&_.btn]:h-10 [&_.btn]:text-base"
                   name="scan-kind"
                   labelledBy={kindId}
                   options={[

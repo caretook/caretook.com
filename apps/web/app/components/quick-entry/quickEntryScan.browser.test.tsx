@@ -507,12 +507,12 @@ describe("one scan after another", () => {
     await expect.poll(lines).toEqual(["medicationLabel", "medicationLabel"]);
   });
 
-  test("a bottle it takes for the last one is never a dead end: Scan it reads it", async () => {
+  test("a bottle it takes for the last one is never a dead end: Scan this one reads it", async () => {
     await keepFirst();
     capture.show(LABEL);
     for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
     expect(read()).toBe(0);
-    await userEvent.click(inScan("Scan it"));
+    await userEvent.click(inScan("Scan this one"));
     await expect.poll(() => (capture.show(LABEL), read())).toBe(9);
   });
 
@@ -571,6 +571,20 @@ describe("one scan after another", () => {
     expect(document.querySelectorAll("[data-scan-kept]").length).toBe(0);
   });
 
+  test("a page from a chosen file has nothing to take again", async () => {
+    await open();
+    await userEvent.click(scanButton());
+    capture.still = { lines: [...TABLE.lines], barcodes: [], pages: 1, pagesRead: 1 };
+    const files = new DataTransfer();
+    files.items.add(await photo());
+    const input = await found(() => document.querySelector<HTMLInputElement>("[data-scan-file]"));
+    input.files = files.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    await found(() => document.querySelector("[data-scan-taken]"));
+    expect(document.querySelector("[data-scan-on]")).toBeNull();
+    expect(lines()).toEqual(["medicationList"]);
+  });
+
   test("a kept line opens its check from the scanner, and closing it is the scanner again", async () => {
     await keepFirst();
     await userEvent.click(page.elementLocator(await found(() => document.querySelector("[data-scan-kept]"))));
@@ -600,6 +614,8 @@ describe("a label or a page", () => {
     expect(lit()).toBeNull();
     expect(fields()).toBe(0);
     await expect.element(inScan("Done")).toBeDisabled();
+    // No half wears a focus ring as it opens: the focus is on the screen itself.
+    expect(document.activeElement).toBe(document.querySelector("[data-scan-screen]"));
     await expect.poll(() => (capture.show(LABEL), lit())).toBe("label");
     expect(fields()).toBeGreaterThan(5);
     expect(document.querySelector("[data-scan-ways-said]")).toBeNull();
