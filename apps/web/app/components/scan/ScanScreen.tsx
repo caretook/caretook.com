@@ -223,6 +223,7 @@ function Screen<Kind extends string>({
           >
             {running &&
               !scan.asksPhoto &&
+              !scan.resting &&
               lines.map(
                 ({ box: at, id }, i) =>
                   at && (
@@ -244,9 +245,25 @@ function Screen<Kind extends string>({
                 {import.meta.env.VITE_SCAN_BUILD}
               </span>
             )}
+            {/* It said to stop, and has: the picture is held and dimmed, and one quiet button reads on. */}
+            {scan.resting && <div data-scan-resting="" className="bg-neutral/40 absolute inset-0" />}
             {/* One thing said in one place: over the page's question, no word at the foot. */}
             {live && !scan.asksPhoto && (
-              <ScanBand how={words.how} cue={(note.kind === "read" && note.cue) || null} />
+              <div className="relative flex w-full flex-col items-center gap-2">
+                {scan.resting && (
+                  <Button
+                    variant="ghost"
+                    className="bg-base-100"
+                    onClick={() => {
+                      scan.readOn();
+                      photoButton.current?.focus();
+                    }}
+                  >
+                    {t("page.keep")}
+                  </Button>
+                )}
+                <ScanBand how={words.how} cue={(note.kind === "read" && note.cue) || null} />
+              </div>
             )}
             {scan.asksPhoto && (
               <PageCard

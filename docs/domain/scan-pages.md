@@ -20,7 +20,7 @@ The label scan ([scan](scan.md)) grown to whole pages: a medication list, a page
 
 ## Readers and weighing
 
-- A screen is given **readers** (`ScanReader`, `whatIsIt.ts`; on screen `OneReader` and `ManyReader`, `lib/scan/scanFound.ts`): a kind, its target and `weigh(text)`, how surely the page is its kind. `whatIsIt` orders them; the surest is shown, and the others are offered as chips ("It's a label"). A page no reader takes says so.
+- A screen is given **readers** (`ScanReader`, `whatIsIt.ts`; on screen `OneReader` and `ManyReader`, `lib/scan/scanFound.ts`): a kind, its target and `weigh(text)`, how surely the page is its kind. `whatIsIt` orders them; the surest is shown, the others are offered as chips ("It's a label"). One no reader takes says so.
 - The camera follows the first one-record reader.
 - A page is read by the readers of the render it is read in (`park` and `resume` in `useScan`), and waits for the long list of medicine names (`useDrugNamesLoading`, at most 5 s) rather than be sorted by the short one.
 
@@ -42,7 +42,7 @@ Its row has two forms: a value a line, and for rows that are a name and a number
 - **Add medication** (`MedicationScan`): a label fills the form; a list goes to the review. A list's medicine is saved with no type (a list says none; its form asks once, at its first edit).
 - **Add contact** (`ContactScan`) and both setup steps: a page of contacts goes to the review. A new place's kind comes from its name. A practice printed over its one person, as a business card has it, is that person's place and one row; over several people, or with a phone or address of its own, it is a row.
 - **A Lab results entry** (`LabReportScan`, flag `labScan`): a report's values go to the review ([lab results](lab-results.md)). Its reader stands alone there: `ScanKind` and Jot don't know it. Its rules read by columns (`pageColumns.ts`). The report's day rides on each row as a field.
-- **Jot** (`QuickEntryLines`, lazy; the store is `lib/scan/waitingScans.ts`, in memory only): a paste of two lines or more, a file or a scan is a line under the box; one pasted line is typing. A line is read the likeliest way, else as a Note, and "Read as" reads the same words or photo another way (`still`). Check opens the kind's review over Jot, never by itself; "Check 3" walks them; Add note saves at once. A line keeps its edits (`kept`), says what was added with its Undo, and stays until added or removed. More details hands the label to the form (`scanHandover.ts`) and Jot is back when that closes (`resumeQuickEntry`). While it holds a line Jot is full, and only X, Escape and Done close it, or Add note on a line alone.
+- **Jot** (`QuickEntryLines`, lazy; the store is `lib/scan/waitingScans.ts`, in memory only): a paste of two lines or more, a file or a scan is a line under the box; one pasted line is typing. A line is read the likeliest way, else as a Note, and "Read as" reads the same words or photo another way (`still`). Check opens the kind's review over Jot, never by itself; "Check 3" walks them; Add note saves at once. A line keeps its edits (`kept`), says what was added with its Undo, and stays until added or removed. More details hands the label to the form (`scanHandover.ts`) and Jot is back when that closes (`resumeQuickEntry`). While it holds a line Jot is full: only X, Escape and Done close it, or Add note on a lone line.
 
 ## A new kind
 

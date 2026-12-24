@@ -2,7 +2,7 @@ import type { Reading, ScanTarget } from "@caretook/data/domain";
 import type { FixtureLabel } from "@caretook/data/scan-labels";
 import type { ScanRecording } from "./recording";
 
-import { scanTokens } from "@caretook/data/domain";
+import { cueStep, hasEnough, NOT_CUED, scanTokens } from "@caretook/data/domain";
 import { liveReading } from "./liveReading";
 import { scoreField } from "./scoreScan";
 
@@ -116,6 +116,65 @@ export function replay<Key extends string>(
     }),
   );
   return { reading, fields, shownFirst };
+}
+
+/** A recording's scan around its word to stop: keys and times only, never a value. */
+export type BandResult = {
+  /** The first read at which every needed field stood filled with no doubt. */
+  greenAt: number | null;
+  /** The read at which the scan said to stop, and its word: there it reads no more. */
+  band: { at: number; cue: "enough" | "check" } | null;
+  /** Fields that stood clean at `greenAt` and at a later read were in doubt, their value the same. */
+  dropped: string[];
+  /** Fields whose value at the recording's last read is another than at the band: what stopping there keeps out. */
+  changedAfter: string[];
+};
+
+/**
+ * Runs a recording through the reading and the cue's own clock, past its word to stop, as a scan that never
+ * stopped would have gone on: what scanning on would have unsettled.
+ */
+export function replayBand<Key extends string>(
+  recording: ScanRecording,
+  target: Pick<ScanTarget<Key>, "read" | "knowsWord" | "fields">,
+): BandResult {
+  const live = liveReading<Key>(target.knowsWord);
+  const moments = [
+    ...recording.frames.map((frame, i) => ({ at: frame.at, frame, order: i })),
+    ...recording.reads.map((at, i) => ({ at, frame: null, order: recording.frames.length + i })),
+  ].sort((a, b) => a.at - b.at || a.order - b.order);
+  let cued = NOT_CUED;
+  let greenAt: number | null = null;
+  let green: Reading<Key> | null = null;
+  let band: BandResult["band"] = null;
+  let atBand: Reading<Key> | null = null;
+  let last: Reading<Key> = { values: {}, unsure: [] };
+  const dropped = new Set<string>();
+  for (const { at, frame } of moments) {
+    if (frame) {
+      live.see(frame.text, at);
+      continue;
+    }
+    last = live.read(target, at);
+    if (green)
+      for (const key of Object.keys(green.values) as Key[])
+        if (
+          !green.doubt?.includes(key) &&
+          last.doubt?.includes(key) &&
+          last.values[key] === green.values[key]
+        )
+          dropped.add(key);
+    if (!green && hasEnough(target.fields, last)) [greenAt, green] = [at, last];
+    const step = cueStep(target.fields, last, cued, at);
+    cued = step.cued;
+    if (!band && (step.shows === "enough" || step.shows === "check")) {
+      band = { at, cue: step.shows };
+      atBand = last;
+    }
+  }
+  const keys = new Set([...Object.keys(atBand?.values ?? {}), ...Object.keys(atBand ? last.values : {})]);
+  const changedAfter = [...keys].filter((key) => atBand!.values[key as Key] !== last.values[key as Key]);
+  return { greenAt, band, dropped: [...dropped], changedAfter };
 }
 
 /** One recording's result, by its file name. `values`: what was read, only for a report that may show it. */

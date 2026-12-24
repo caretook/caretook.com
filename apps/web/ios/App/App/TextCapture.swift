@@ -17,6 +17,8 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "start", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "place", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "stop", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "hold", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "resume", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openSettings", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "buzz", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "readPicture", returnType: CAPPluginReturnPromise),
@@ -33,6 +35,8 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     @MainActor private var waitingSend: DispatchWorkItem?
     @MainActor private var lastSent = Date.distantPast
     @MainActor private var current: [RecognizedItem] = []
+    /// The scanner on show, to hold still and to let run again.
+    @MainActor private weak var scanner: DataScannerViewController?
     /// Each item's printed rows, kept while it says the same.
     @MainActor private var rowsRead: [UUID: (said: String, rows: [Row]?)] = [:]
 
@@ -79,6 +83,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
                 isHighlightingEnabled: false
             )
             scanner.delegate = self
+            self.scanner = scanner
             host.show(scanner)
             do {
                 try scanner.startScanning()
@@ -121,7 +126,25 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     /// One short buzz, for a person whose eyes are on the bottle.
     @objc func buzz(_ call: CAPPluginCall) {
         Task { @MainActor in
-            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            // The double tap of "done": a single light one was missed in a hand that is turning a bottle.
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            call.resolve()
+        }
+    }
+
+    /// The scan said to stop: the scanner reads no more, and its picture stands still. Not proven on a phone.
+    @objc func hold(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            self.waitingSend?.cancel()
+            self.scanner?.stopScanning()
+            call.resolve()
+        }
+    }
+
+    /// On with a scan that was held.
+    @objc func resume(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            try? self.scanner?.startScanning()
             call.resolve()
         }
     }
