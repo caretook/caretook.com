@@ -114,6 +114,9 @@ export function MedicationListReview({
         summary: ({ name, strength }) => (name ? medicationTitle({ name, strength }) : (strength ?? "")),
         // Proposed from the directions: said under them, so it is checked with them.
         under: (key, values) => {
+          // The listed name stands for the word the page spells another way: that word, beside it.
+          if (key === "name")
+            return values.name && values.nameRead ? said("list.printed", { text: values.nameRead }) : null;
           const schedule = key === "directions" ? draftOf(values).schedule : null;
           return schedule
             ? said("list.schedule", { schedule: scheduleText(schedule, passes, null, words) })

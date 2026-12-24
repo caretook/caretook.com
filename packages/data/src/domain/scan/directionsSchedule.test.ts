@@ -53,6 +53,7 @@ describe("scheduleFrom", () => {
     ["Take 1 cap by mouth nightly", at("21:00")],
     ["Take 1 tablet every morning and evening", at("08:00", "20:00")],
     ["Take 1 tablet by mouth daily with or without food", at("08:00")],
+    ["Take 1 tablet daily Do not crush or chew", at("08:00")],
     ["Take 1 tablet by mouth daily with a full glass of water", at("08:00")],
     ["Take 1 tablet by mouth once daily for blood pressure", at("08:00")],
     ["Take 1 capsule by mouth twice daily with food", at("08:00", "20:00")],

@@ -18,7 +18,15 @@ export {
   TURN_SHOWS_MS,
   turnHelps,
 } from "./enough";
-export { type DrugNames, drugNames, matchDrug, nearDrug, nearestDrugs, readsNoName } from "./drugMatch";
+export {
+  type DrugNames,
+  drugNames,
+  genericOfDrug,
+  matchDrug,
+  nearDrug,
+  nearestDrugs,
+  readsNoName,
+} from "./drugMatch";
 export {
   type Gathered,
   gatheredLines,

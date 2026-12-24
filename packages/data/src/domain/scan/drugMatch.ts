@@ -30,6 +30,8 @@ export type DrugNames = {
   byFirst: ReadonlyMap<string, readonly { words: readonly string[]; name: string }[]>;
   /** Each name folded, with the entry a pick fills in. */
   all: readonly { folded: string; name: string }[];
+  /** Each name folded, with the first name of its entry: a brand's generic, a generic's own. */
+  generic: ReadonlyMap<string, string>;
 };
 
 /** The names ready to match. An entry may hold brands ("Acetaminophen (Tylenol, Panadol)"): each is a name. */
@@ -37,6 +39,7 @@ export function drugNames(entries: readonly string[]): DrugNames {
   const byFirst = new Map<string, { words: string[]; name: string }[]>();
   const all: { folded: string; name: string }[] = [];
   const seen = new Set<string>();
+  const genericOf = new Map<string, string>();
   for (const entry of entries) {
     const [generic = "", brands] = entry.split(/\s*[()]/);
     for (const name of [generic, ...(brands?.split(/,\s*/) ?? [])]) {
@@ -44,6 +47,7 @@ export function drugNames(entries: readonly string[]): DrugNames {
       const folded = parts.join(" ");
       if (!folded || seen.has(folded)) continue;
       seen.add(folded);
+      genericOf.set(folded, generic);
       all.push({ folded, name });
       const first = byFirst.get(parts[0]!);
       if (first) first.push({ words: parts, name });
@@ -51,8 +55,12 @@ export function drugNames(entries: readonly string[]): DrugNames {
     }
   }
   for (const names of byFirst.values()) names.sort((a, b) => b.words.length - a.words.length);
-  return { byFirst, all };
+  return { byFirst, all, generic: genericOf };
 }
+
+/** The medicine a listed name is one of: the first name of its entry ("Coumadin" is "Warfarin"), or null. */
+export const genericOfDrug = (name: string, names: DrugNames): string | null =>
+  names.generic.get(words(name).join(" ")) ?? null;
 
 /** Whether a word names a release ("ER"), which belongs to the name wherever it's printed. */
 export const isRelease = (word: string) => RELEASES.has(foldSearchText(word));

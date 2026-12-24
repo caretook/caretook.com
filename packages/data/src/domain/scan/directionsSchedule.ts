@@ -149,6 +149,11 @@ export function scheduleFrom(
     // One word on many labels, and a phrase that limits nothing.
     .replace(/\bevery(day|night|morning|evening)\b/g, "every $1")
     .replace(/\bwith or without (?:food|meals)\b/g, " ")
+    // How a tablet is handled limits no time: "do not crush or chew".
+    .replace(
+      /\b(?:do not|don't) (?:crush|chew|split|break|open|cut)(?: or (?:crush|chew|split|break|open|cut))?\b/g,
+      " ",
+    )
     .replace(/[.;:]+(?=\s|$)/g, " ")
     .replace(/\s+/g, " ")
     .trim();

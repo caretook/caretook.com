@@ -196,6 +196,7 @@ export const scan = defineNamespace("scan", {
     asStopped: "The page says this was stopped, so it is added as stopped.",
     schedule: "Schedule: {{schedule}}",
     addedOne: "{{name}} added",
+    printed: "On the page: {{text}}",
     added_one: "{{count}} medication added",
     added_other: "{{count}} medications added",
   },

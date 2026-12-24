@@ -285,7 +285,7 @@ describe("a page with a line or a word no row took", () => {
       "Ask the doctor about the little white ones",
       "Her heart pill is in the kitchen drawer now",
       "We are giving the morning one a rest for a while",
-      "Qty 90   Refills 3   Dr. A. Nobody",
+      "Qty 90   Refills 3   Dr. said to stay on it",
     ])
       expect(whyOf(...ROWS, told)[0]).toMatch(/^(?:unread|state): /);
     // A remark that speaks of medicines in general, or of refills, changes none of them.
