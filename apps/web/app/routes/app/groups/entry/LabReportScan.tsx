@@ -176,9 +176,10 @@ export default function LabReportScan({
         },
         hereMore: (count) => said("labs.here", { count }),
       }}
-      save={async (rows, left) => {
+      save={async (rows, left, all) => {
         const plan = planLabSave({
           ticked: rows,
+          days: all.flatMap(({ values }) => (values.day ? [values.day] : [])),
           entry: {
             isNew: live.isNew,
             results,

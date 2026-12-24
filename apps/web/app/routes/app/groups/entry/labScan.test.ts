@@ -27,7 +27,16 @@ const STORED: LabResult = { name: "Glucose", value: 92, unit: "mg/dL", low: 70, 
 const plan = (
   ticked: Record<string, string>[],
   entry: { isNew: boolean; results: LabResult[]; day?: string },
-) => planLabSave({ ticked: ticked.map((values) => ({ values })), entry, marks, words });
+  /** The page's rows, where fewer are ticked. */
+  found: Record<string, string>[] = ticked,
+) =>
+  planLabSave({
+    ticked: ticked.map((values) => ({ values })),
+    days: found.flatMap(({ day }) => (day ? [day] : [])),
+    entry,
+    marks,
+    words,
+  });
 
 describe("planLabSave", () => {
   it("reads the rows as the by-hand form would, and a new entry takes the report's day", () => {
@@ -116,6 +125,22 @@ describe("planLabSave, a page with several dates", () => {
     const got = plan(page, { isNew: false, results: [STORED], day: "2026-01-15" });
     expect(got).toMatchObject({ mine: [STORED], mineAdded: 0, added: 5 });
     expect("others" in got && got.others).toHaveLength(3);
+  });
+
+  it("keeps a report a date when only one of the page's dates is still ticked: a stored entry of another day takes none of it", () => {
+    const june = [page[2]!];
+    const got = plan(june, { isNew: false, results: [STORED], day: "2026-01-15" }, page);
+    expect(got).toMatchObject({ mine: [STORED], mineAdded: 0, added: 1 });
+    expect("others" in got && got.others).toEqual([{ day: "2026-06-03", results: [a1c(8.2)] }]);
+    // Its own day's column is still its own.
+    const own = plan(june, { isNew: false, results: [STORED], day: "2026-06-03" }, page);
+    expect(own).toMatchObject({ mine: [STORED, a1c(8.2)], mineAdded: 1, others: [] });
+    // A new entry takes the one date left, as its day.
+    expect(plan(june, { isNew: true, results: [] }, page)).toMatchObject({
+      mine: [a1c(8.2)],
+      day: "2026-06-03",
+      others: [],
+    });
   });
 
   it("puts a one-date report whole into a stored entry of another day", () => {

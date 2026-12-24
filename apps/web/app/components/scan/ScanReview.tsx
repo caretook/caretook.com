@@ -141,7 +141,12 @@ export function ScanReview<Key extends string>({
   /** Left unsaved: the rows as they stand, for the caller to hold. */
   keep?: (rows: readonly ReviewRow<Key>[]) => void;
   /** `left`: the rows in doubt that stay unticked, so what is said after can say they weren't added. */
-  save: (rows: readonly ReviewRow<Key>[], left: number) => Promise<ReviewSaved>;
+  /** `all`: every row of the page as it stands, the unticked too, for what a save needs to know of the page. */
+  save: (
+    rows: readonly ReviewRow<Key>[],
+    left: number,
+    all: readonly ReviewRow<Key>[],
+  ) => Promise<ReviewSaved>;
   onSaved: (count: number) => void;
   /** On to the next check, this one left as it stands. */
   onSkip?: () => void;
@@ -220,7 +225,7 @@ export function ScanReview<Key extends string>({
     out.current = true;
     setSaving(true);
     setRefused(null);
-    const saved = await save(chosen, unsettled(latest.current)).catch((): ReviewSaved => ({
+    const saved = await save(chosen, unsettled(latest.current), latest.current).catch((): ReviewSaved => ({
       failed: t("review.refused"),
     }));
     out.current = false;

@@ -129,21 +129,27 @@ export type LabSavePlan =
  * no values yet takes the report's day, a stored one keeps its own. A page with several dates is a report a
  * date: a new entry takes the newest, a stored one the date that is its own day (`entry.day`), and every other
  * date becomes an entry of its own (`others`). A row with no day stays with the entry in hand.
+ *
+ * Whether the page has several dates is the page's (`days`: every row's, ticked or not), not the ticked rows':
+ * with one date left ticked it is still a report a date, and a stored entry of another day takes none of it.
  */
 export function planLabSave({
   ticked,
+  days: found,
   entry,
   marks,
   words,
 }: {
   ticked: readonly { values: Values }[];
+  /** The day of every row the page gave that has one, ticked or not. */
+  days: readonly string[];
   entry: { isNew: boolean; results: readonly LabResult[]; /** A stored entry's own day. */ day?: string };
   marks: NumberMarks;
   words: ReadMessages & { /** More values than one report holds. */ tooMany: string };
 }): LabSavePlan {
   const days = [...new Set(ticked.flatMap(({ values }) => (values.day ? [values.day] : [])))].sort();
   const fresh = entry.isNew && !entry.results.length;
-  const several = days.length > 1;
+  const several = new Set([...found, ...days]).size > 1;
   const mineDay = !several
     ? days[0]
     : fresh
