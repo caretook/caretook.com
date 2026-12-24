@@ -94,7 +94,8 @@ export default function LabReportScan({
     same: ({ name, day }) => (name?.trim() ? `${labTestKey(name)}\n${day ?? ""}` : ""),
   };
   // With more than one date on the page, each row says which is its own.
-  const several = new Set(listed.found.flatMap(({ reading }) => reading.values.day ?? [])).size > 1;
+  const dates = new Set(listed.found.flatMap(({ reading }) => reading.values.day ?? [])).size;
+  const several = dates > 1;
   return (
     <ScanReview
       found={listed.found}
@@ -102,7 +103,8 @@ export default function LabReportScan({
       rules={rules}
       fields={labReviewFields((field) => t(`labResults.${field}`), flagWord)}
       words={{
-        title: said("labs.found"),
+        // Before Save the person sees that more than one entry will be made.
+        title: several ? said("labs.foundAcross", { count: dates }) : said("labs.found"),
         add: (count) => said("labs.save", { count }),
         summary: ({ name }) => name ?? "",
         detail: ({ result, unit, low, high, rangeText, flag, day }) =>

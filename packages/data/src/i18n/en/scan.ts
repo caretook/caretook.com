@@ -114,6 +114,8 @@ export const scan = defineNamespace("scan", {
     how: "Take a photo of the report, or use the PDF or a screenshot from your portal.",
     nothing: "Nothing here looks like a lab result.",
     found: "Results found",
+    foundAcross_one: "Results found for {{count}} date, saved as its own entry",
+    foundAcross_other: "Results found for {{count}} dates, one entry per date",
     save_one: "Save {{count}}",
     save_other: "Save {{count}}",
     range: "Range {{range}}",

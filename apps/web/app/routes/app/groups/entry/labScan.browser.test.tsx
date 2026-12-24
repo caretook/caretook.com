@@ -140,7 +140,8 @@ describe("Scan report, on the website", () => {
     // Four tests over three dates, two cells empty: ten values.
     await pickPdf(madeUpLabPdf("L32DatesPdf"));
     await expect.poll(ticks).toEqual(Array.from({ length: 10 }, () => "ticked"));
-    // Each row says which date is its own.
+    // Before Save the review says that each date becomes an entry, and each row says which date is its own.
+    await expect.element(page.getByText("Results found for 3 dates, one entry per date")).toBeVisible();
     expect(rows()[1]?.textContent).toContain("Sep 2, 2026");
     await userEvent.click(save(10));
 
