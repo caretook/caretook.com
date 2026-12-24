@@ -3,7 +3,9 @@ import type { ScanLine } from "./scanText";
 
 import { describe, expect, it } from "vitest";
 import { contactsTarget, weighContacts } from "./contactsTarget";
+import { CORPUS } from "./corpus.fixture";
 import { drugNames, matchDrug, nearDrug, nearestDrugs } from "./drugMatch";
+import { FRESH } from "./fresh.fixture";
 import { LAB_PAGES } from "./labPages.fixture";
 import { labDay, readLabReport } from "./labRules";
 import { weighLabs } from "./labTarget";
@@ -203,6 +205,61 @@ describe("a portal's stacked page", () => {
   });
 });
 
+describe("lines with no header row", () => {
+  const values = (...lines: string[]) => rowsOf(typed(...lines)).map((row) => row.reading.values);
+
+  it("reads a line by its shape: the name, the value, a flag's letter, the unit and the range in any order", () => {
+    expect(
+      values(
+        "Sodium 140 mmol/L 135-145",
+        "Potassium 5.6 H mmol/L (3.5-5.1)",
+        "Hemoglobin A1c 6.9 % (<5.7) H",
+        "Hepatitis B surface antigen Negative Negative",
+      ),
+    ).toEqual([
+      { name: "Sodium", result: "140", unit: "mmol/L", low: "135", high: "145" },
+      { name: "Potassium", result: "5.6", unit: "mmol/L", low: "3.5", high: "5.1", flag: "high" },
+      { name: "Hemoglobin A1c", result: "6.9", unit: "%", rangeText: "<5.7", flag: "high" },
+      { name: "Hepatitis B surface antigen", result: "Negative", rangeText: "Negative" },
+    ]);
+  });
+
+  it("keeps a number that is part of the name in the name", () => {
+    expect(values("Vitamin D 25-OH 31 ng/mL (30-100)", "Vitamin B12 412 pg/mL 200-900")).toEqual([
+      { name: "Vitamin D 25-OH", result: "31", unit: "ng/mL", low: "30", high: "100" },
+      { name: "Vitamin B12", result: "412", unit: "pg/mL", low: "200", high: "900" },
+    ]);
+  });
+
+  it("reads nothing when fewer than two lines show a range or a flag", () => {
+    expect(values("Sodium 140 mmol/L 135-145", "Room 12")).toEqual([]);
+    expect(values("Room 12", "Floor 3", "Bed 2")).toEqual([]);
+  });
+
+  it("takes no medicine, address or phone line for a value, beside lines that are", () => {
+    const rows = values(
+      "Sodium 140 mmol/L 135-145",
+      "Potassium 4.1 mmol/L 3.5-5.1",
+      "Metformin 500 mg twice a day",
+      "12 Sample Lane, Faketown",
+      "Questions? Call 555-0100 between 8 and 5.",
+      "Page 1 of 2",
+    );
+    expect(rows.map((row) => row.name)).toEqual(["Sodium", "Potassium"]);
+  });
+
+  it("says a line with a value and a unit but no range is unsure, beside lines that have theirs", () => {
+    const rows = rowsOf(
+      typed("Sodium 140 mmol/L 135-145", "Osmolality 291 mOsm/kg", "Potassium 4.1 mmol/L 3.5-5.1"),
+    );
+    expect(rows.map((row) => [row.reading.values.name, row.reading.values.result, row.doubt])).toEqual([
+      ["Sodium", "140", undefined],
+      ["Osmolality", "291", "unsure"],
+      ["Potassium", "4.1", undefined],
+    ]);
+  });
+});
+
 describe("what a page is", () => {
   const names = drugNames(PAGE_DRUGS);
   const list = medicationListTarget({
@@ -219,6 +276,15 @@ describe("what a page is", () => {
     "page %s is a lab report only when it is one",
     (id, one) => {
       expect(weighLabs(rowsOf(one.lines))).toBe(id === "Results" ? 2 : 0);
+    },
+  );
+
+  // The medication lists and labels the other readers are scored on: lines of names and numbers that are no
+  // lab values, so none may come out as one.
+  it.each([...CORPUS, ...FRESH].map((one) => [one.id, one] as const))(
+    "page %s of the medication readers' sets gives no lab value",
+    (_, one) => {
+      expect(rowsOf(one.lines)).toEqual([]);
     },
   );
 

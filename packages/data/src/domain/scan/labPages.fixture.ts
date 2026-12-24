@@ -530,4 +530,83 @@ Fuera de rango
       v("Colesterol total", "231", "mg/dL", "<200 mg/dL", "abnormal"),
     ),
   },
+  {
+    id: "L17NoHeaderPdf",
+    layout: "a PDF's lines with no header row: the name, the value, a flag's letter, the unit and the range",
+    lines: printed(
+      [0, 240, 320, 380, 500],
+      `
+NORTHGATE EXAMPLE LABORATORY
+Patient: AVERY SAMPLEWOOD | | | | DOB: 03/14/1948
+Date collected: 09/14/2026 | | | | Date reported: 09/15/2026
+
+COMPREHENSIVE METABOLIC PANEL
+Sodium | 140 | | mmol/L | 135-145
+Potassium | 5.6 | H | mmol/L | 3.5-5.1
+Carbon dioxide | 19 | L | mmol/L | 22-29
+Glucose, fasting | 104 | H | mg/dL | 70-99
+Creatinine | 0.84 | | mg/dL | 0.60-1.20
+eGFR (CKD-EPI 2021) | >90 | | mL/min/1.73m2 | >59
+Vitamin B12 | 412 | | pg/mL | 200-900
+Page 1 of 1
+`,
+    ),
+    rows: on(
+      "2026-09-14",
+      v("Sodium", "140", "mmol/L", "135-145"),
+      v("Potassium", "5.6", "mmol/L", "3.5-5.1", "high"),
+      v("Carbon dioxide", "19", "mmol/L", "22-29", "low"),
+      v("Glucose, fasting", "104", "mg/dL", "70-99", "high"),
+      v("Creatinine", "0.84", "mg/dL", "0.60-1.20"),
+      v("eGFR (CKD-EPI 2021)", ">90", "mL/min/1.73m2", ">59"),
+      v("Vitamin B12", "412", "pg/mL", "200-900"),
+    ),
+  },
+  {
+    id: "L18NoHeaderPasted",
+    layout: "lines pasted with only spaces between: the range in brackets, the flag after the value or last",
+    lines: pasted(`
+Results for Avery Samplewood
+Collected 08/02/2026
+Hemoglobin 11.2 g/dL (12.0-15.5) L
+Hematocrit 34.1 % (36.0-46.0) L
+White blood cells 6.8 10^3/uL (4.0-11.0)
+Platelets 412 H 10^3/uL (150-400)
+Vitamin D 25-OH 31 ng/mL (30-100)
+Hemoglobin A1c 6.9 % (<5.7) H
+Hepatitis B surface antigen Negative Negative
+TSH 2.1 mIU/L 0.4 - 4.5
+Questions? Call 555-0100 between 8 and 5.
+`),
+    rows: on(
+      "2026-08-02",
+      v("Hemoglobin", "11.2", "g/dL", "12.0-15.5", "low"),
+      v("Hematocrit", "34.1", "%", "36.0-46.0", "low"),
+      v("White blood cells", "6.8", "10^3/uL", "4.0-11.0"),
+      v("Platelets", "412", "10^3/uL", "150-400", "high"),
+      v("Vitamin D 25-OH", "31", "ng/mL", "30-100"),
+      v("Hemoglobin A1c", "6.9", "%", "<5.7", "high"),
+      v("Hepatitis B surface antigen", "Negative", "", "Negative"),
+      v("TSH", "2.1", "mIU/L", "0.4 - 4.5"),
+    ),
+  },
+  {
+    id: "L19NoHeaderSpanishPasted",
+    layout: "lines in Spanish with no header, decimal commas, the flag in a word",
+    lines: pasted(`
+Laboratorio Ejemplo del Norte
+Fecha de toma: 07/09/2026
+Glucosa 112 mg/dL (70 - 99) Alto
+Creatinina 0,9 mg/dL (0,6 - 1,2)
+Hemoglobina 11,4 g/dL (12,0 - 16,0) Bajo
+Colesterol total 185 mg/dL (<200)
+`),
+    rows: on(
+      "2026-09-07",
+      v("Glucosa", "112", "mg/dL", "70 - 99", "high"),
+      v("Creatinina", "0,9", "mg/dL", "0,6 - 1,2"),
+      v("Hemoglobina", "11,4", "g/dL", "12,0 - 16,0", "low"),
+      v("Colesterol total", "185", "mg/dL", "<200"),
+    ),
+  },
 ];

@@ -427,19 +427,30 @@ function tailOf(text: string, spanish: boolean): (Values & { over: boolean; proo
   const over =
     !!printed && (!isLabUnit(printed) || unit.some((word) => new RegExp(`^${NUMBER}$`).test(word)));
   if (printed && !over) values.unit = printed;
-  // A unit a medicine has is no lab's: the line is something else.
+  const proof = !!range || flagged || !!values.rangeText;
+  // A unit a medicine has is no lab's, and words nothing takes with nothing that shows a lab value: the line
+  // is something else.
   if (printed && unit.every((word) => NOT_A_LAB_UNIT.test(word))) return null;
-  return { ...values, over, proof: !!range || flagged || !!values.rangeText };
+  if (over && (!proof || unit.some((word) => NOT_A_LAB_UNIT.test(word)))) return null;
+  return { ...values, over, proof };
 }
 
 /** A test's name as it ends before its value: no colon, no dots leading across to it. */
 const nameEnd = (name: string) => name.replace(/[\s:.·…_-]+$/u, "").trim();
 
+/** The most words a test's name has on a line with no header to say where it ends. */
+const NAME_WORDS = 6;
+
 /** A line that holds a test and its value with no header over it, by its shape; null for any other line. */
 function shapeRow(row: PageRow, spanish: boolean): Loose | null {
   const cells = row.cells.map((cell) => cell.text.trim());
   const read = (name: string, rest: string) => {
-    const label = VALUE_LABEL.test(fold(name)) || RANGE_LABEL.test(fold(name));
+    // A label of a stacked block, a question, a phone number or a sentence is no name.
+    const label =
+      VALUE_LABEL.test(fold(name)) ||
+      RANGE_LABEL.test(fold(name)) ||
+      /[?!@]|\d{3}[-. ]\d{4}/.test(name) ||
+      name.split(" ").length > NAME_WORDS;
     const tail = isTest(name) && !label && /\p{L}{2}/u.test(name) ? tailOf(rest, spanish) : null;
     return tail && { name, tail };
   };
@@ -448,11 +459,13 @@ function shapeRow(row: PageRow, spanish: boolean): Loose | null {
   let found = cells.length > 1 ? read(nameEnd(cells[0]!), cells.slice(1).join(" ")) : null;
   if (!found) {
     const words = row.text.trim().split(/\s+/);
-    for (let at = 1; at < words.length && !found; at++) {
+    // A number that is a word of its own: "25-OH" and "B12" are the name's.
+    const value = new RegExp(`^${COMPARED}(?:[%*]|[HLA]{1,2})?(?=\\s|$)`);
+    for (let at = 1; at < words.length; at++) {
       const rest = words.slice(at).join(" ");
-      if (new RegExp(`^${COMPARED}(?![\\d/:])`).test(rest) || RESULT_WORDS.test(rest))
-        found = read(nameEnd(words.slice(0, at).join(" ")), rest);
-      if (new RegExp(`^${COMPARED}(?![\\d/:])`).test(rest) || RESULT_WORDS.test(rest)) break;
+      if (!value.test(rest) && !RESULT_WORDS.test(rest)) continue;
+      found = read(nameEnd(words.slice(0, at).join(" ")), rest);
+      break;
     }
   }
   if (!found) return null;
@@ -487,7 +500,7 @@ function stackedRow(rows: readonly PageRow[], at: number, spanish: boolean): Loo
   const isName = (text: string) =>
     isTest(text) &&
     /\p{L}{2}/u.test(text) &&
-    !/(?:^|\s)\d[\d.,]*\s*$/.test(text) &&
+    !/(?:^|\s)\d[\d.,]*(?:\s|$)/.test(text) &&
     !VALUE_LABEL.test(fold(text)) &&
     !RANGE_LABEL.test(fold(text)) &&
     labFlagOf(text, spanish) === undefined;
@@ -527,6 +540,8 @@ function stackedRow(rows: readonly PageRow[], at: number, spanish: boolean): Loo
         if (chip !== "none") values.flag = chip;
         result = { result: result.result };
       }
+      // With no word over it to name it, a value is a number or a result's word with at most its unit.
+      if (result.over || (result.unit !== undefined && !UNIT_ALONE.test(result.unit))) return null;
     } else if (result && !result.unit && !result.over && !values.unit && UNIT_ALONE.test(line)) {
       values.unit = rows[k]!.text.trim();
     } else break;
@@ -627,7 +642,7 @@ export function readLabReport(text: ScanText): ScanRow<LabKey>[] {
       const beside = [loose[i - 1], loose[i + 1]].some((near) => near?.row.proof);
       const plain = !row.proof && !row.values.unit;
       if (plain && !beside) return;
-      push(at, row.values, row.source, row.unsure || plain);
+      push(at, row.values, row.source, row.unsure || !row.proof);
     });
   return found.sort((a, b) => a.at - b.at).map(({ at: _, ...row }) => row);
 }
