@@ -46,6 +46,41 @@ describe("contactsTarget", () => {
     },
   );
 
+  it("joins a practice printed over its one person to that person, as a card prints it", () => {
+    expect(one("Maple Example Clinic", "Dev Okafor, NP", "Cardiology", "Phone: 555-555-0142")).toEqual([
+      {
+        values: {
+          name: "Dev Okafor, NP",
+          kind: "clinician",
+          specialty: "Cardiology",
+          phone: "555-555-0142",
+          placeName: "Maple Example Clinic",
+        },
+        doubt: null,
+      },
+    ]);
+  });
+
+  it("keeps a practice that heads several people as a row of its own", () => {
+    const rows = one(
+      "Maple Example Clinic",
+      "Dev Okafor, NP",
+      "Phone: 555-555-0142",
+      "Mira Lark, MD",
+      "Phone: 555-555-0101",
+    );
+    expect(rows.map(({ values }) => [values.name, values.placeName])).toEqual([
+      ["Maple Example Clinic", undefined],
+      ["Dev Okafor, NP", undefined],
+      ["Mira Lark, MD", undefined],
+    ]);
+  });
+
+  it("keeps a practice with a phone of its own as a row over its one person", () => {
+    const rows = one("Maple Example Clinic", "Phone: 555-555-0111", "Dev Okafor, NP", "Phone: 555-555-0142");
+    expect(rows.map(({ values }) => values.name)).toEqual(["Maple Example Clinic", "Dev Okafor, NP"]);
+  });
+
   it("makes a draft of a row, a person unless the words say more", () => {
     expect(target.toDraft({ values: { name: "Robin Example", phone: "555-555-0150" }, unsure: [] })).toEqual({
       kind: "person",

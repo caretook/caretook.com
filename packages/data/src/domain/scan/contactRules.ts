@@ -690,11 +690,44 @@ export function contactRows(text: Pick<ScanText, "lines">): ScanRow<ContactField
     };
   };
 
-  const found: ScanRow<ContactField>[] = [];
+  /** Each entry's row, in the page's order; null where the lines between two entries are nobody's. */
+  const found: (ScanRow<ContactField> & { listed: boolean })[] = [];
+  const order: ((typeof found)[number] | null)[] = [];
   for (const part of pageEntries(rows, starts, (row) => dropped.has(row))) {
-    if ("other" in part) continue;
-    const row = read(part.entry, headerFor.get(part.entry[0]!) ?? null);
-    if (row) found.push(row);
+    const header = "other" in part ? null : (headerFor.get(part.entry[0]!) ?? null);
+    const row = "other" in part ? null : read(part.entry, header);
+    order.push(row && { ...row, listed: !!header });
   }
-  return found;
+  // A card prints the practice over its one person: a place with nothing but its name, right over a person
+  // who has no place, is where they work, and one row. Over several people it heads them, and stays a row.
+  const isPerson = (row?: (typeof order)[number]) =>
+    !!row && !isPlaceKind(row.reading.values.kind as ContactKind);
+  for (let i = 0; i < order.length; i++) {
+    const place = order[i];
+    const under = order[i + 1];
+    if (!place) continue;
+    const { name, kind, ...more } = place.reading.values;
+    const heads =
+      (kind === "practice" || kind === "place") &&
+      Object.keys(more).length === 0 &&
+      !place.listed &&
+      !!under &&
+      !under.listed &&
+      isPerson(under) &&
+      !under.reading.values.placeName &&
+      !isPerson(order[i + 2]);
+    if (!heads) {
+      found.push(place);
+      continue;
+    }
+    const { listed: _, ...person } = under;
+    found.push({
+      ...person,
+      listed: false,
+      reading: { ...person.reading, values: { ...person.reading.values, placeName: name } },
+      source: `${place.source}\n${person.source}`,
+    });
+    i++;
+  }
+  return found.map(({ listed: _, ...row }) => row);
 }
