@@ -26,6 +26,8 @@ const SHORT: Record<string, number> = {
   CardsEndInSlot: 10,
   // A hold heading nobody wrote down, under a medicine: read of the line over it, and its page unticked.
   NoteHoldHeading: 13,
+  // A reason beside the directions that reads as more of them: its row is left in doubt.
+  TableReasonBeside: 15,
 };
 
 describe("the medication list corpus", () => {

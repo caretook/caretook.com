@@ -1642,4 +1642,49 @@ Aspirin 81 mg tablet take 1 tablet daily
       row("Aspirin", "81 mg", "take 1 tablet daily", "stopped"),
     ],
   },
+  // A pharmacy's line pairs, "Rx:" over "Sig:" (the supervisor's eighth unseen set, 2026-12-24): each medicine
+  // got the one before's directions.
+  {
+    id: "NoteRxSig",
+    paper: "pharmacy",
+    lines: pasted(`
+Rx: Lisinopril 10 mg tablet
+Sig: Take 1 tablet daily
+Rx: Metformin 500 mg tablet
+Sig: Take 1 tablet twice daily with meals
+Rx: Sertraline 50 mg tablet
+Sig: Take 1 tablet every morning
+Rx: Gabapentin 300 mg capsule
+Sig: Take 1 capsule at bedtime
+`),
+    rows: [
+      row("Lisinopril", "10 mg", "Take 1 tablet daily"),
+      row("Metformin", "500 mg", "Take 1 tablet twice daily with meals"),
+      row("Sertraline", "50 mg", "Take 1 tablet every morning"),
+      row("Gabapentin", "300 mg", "Take 1 capsule at bedtime"),
+    ],
+  },
+  // A reason's column close beside the directions (the supervisor's sixth unseen set): where a row's
+  // directions reach under "Reason", the two print as one run of words, and a reason that reads as directions
+  // goes into them.
+  {
+    id: "TableReasonBeside",
+    paper: "doctor",
+    lines: printed(
+      [0, 170, 250, 450, 610, 720, 790],
+      `
+Medication | Strength | Directions | Reason | Prescriber | Qty | Refills
+Warfarin | 5 mg | Take 1 tablet every evening | Atrial fibrillation | Dr. Lark | 30 | 2
+Furosemide | 20 mg | Take 1 tablet twice daily | Swelling | Dr. Okafor | 60 | 0
+Losartan | 50 mg | Take 1 tablet daily | Blood pressure | Dr. Okafor | 90 | 1
+Sertraline | 50 mg | Take 1 tablet at bedtime | Sleep and appetite | Dr. Lark | 30 | 3
+`,
+    ),
+    rows: [
+      row("Warfarin", "5 mg", "Take 1 tablet every evening"),
+      row("Furosemide", "20 mg", "Take 1 tablet twice daily"),
+      row("Losartan", "50 mg", "Take 1 tablet daily"),
+      row("Sertraline", "50 mg", "Take 1 tablet at bedtime"),
+    ],
+  },
 ];

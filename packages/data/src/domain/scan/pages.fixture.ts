@@ -337,6 +337,7 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
       at(0, 13, "Atorvastatin 40 mg tablet"),
       at(20, 14, "Take 1 tablet by mouth every"),
     ],
+    // One medicine has no line of directions, so whose each such line is goes unproved: no row is sure.
     rows: [
       {
         values: {
@@ -345,6 +346,7 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
           form: "tablet",
           directions: "Take 1 tablet by mouth daily",
         },
+        doubt: "page",
       },
       {
         values: {
@@ -353,6 +355,7 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
           form: "capsule",
           directions: "Take 1 capsule by mouth at bedtime",
         },
+        doubt: "page",
       },
       // "1O" is a nought read as the letter: filled as "10 mg", and the row in doubt for the person to look at.
       {
@@ -392,6 +395,7 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
           form: "tablet",
           directions: "Take 1 tablet by mouth every",
         },
+        doubt: "page",
       },
     ],
   },

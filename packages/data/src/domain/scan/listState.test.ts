@@ -77,3 +77,41 @@ describe("a page that speaks of state", () => {
     ).toContain("Metformin");
   });
 });
+
+// Directions on a line of their own may be the medicine's over them or the one's under them. Only a page where
+// every medicine has such a line, and none is left over, proves which.
+describe("a page of line pairs", () => {
+  const MEDS = [
+    ["Lisinopril 10 mg tablet", "Take 1 tablet daily"],
+    ["Metformin 500 mg tablet", "Take 1 tablet twice daily"],
+    ["Sertraline 50 mg tablet", "Take 1 tablet every morning"],
+  ] as const;
+  const read = (lines: string[]) =>
+    target
+      .readRows({ lines: typed(...lines), barcodes: [] })
+      .map(({ reading: { values }, doubt }) => `${values.name}: ${values.directions} ${doubt ?? "sure"}`);
+  const RIGHT = MEDS.map(([name, how]) => `${name.split(" ")[0]}: ${how} sure`);
+
+  it.each([
+    ["the name over its directions", (name: string, how: string) => [name, how]],
+    ["Rx over Sig", (name: string, how: string) => [`Rx: ${name}`, `Sig: ${how}`]],
+    [
+      "Medication over Directions",
+      (name: string, how: string) => [`Medication: ${name}`, `Directions: ${how}`],
+    ],
+  ])("reads %s, each medicine with its own", (_, shape) => {
+    expect(read(MEDS.flatMap(([name, how]) => shape(name, how)))).toEqual(RIGHT);
+  });
+
+  it.each([
+    ["the directions first", MEDS.flatMap(([name, how]) => [how, name])],
+    ["Sig over Rx", MEDS.flatMap(([name, how]) => [`Sig: ${how}`, `Rx: ${name}`])],
+    ["one medicine with none", MEDS.flatMap(([name, how], at) => (at === 0 ? [name] : [name, how]))],
+    [
+      "a first medicine no rule took",
+      MEDS.flatMap(([name, how], at) => [at === 0 ? "Zyxoprane" : name, how]),
+    ],
+  ])("calls no row sure with %s", (_, lines) => {
+    expect(read(lines).filter((row) => row.endsWith(" sure"))).toEqual([]);
+  });
+});

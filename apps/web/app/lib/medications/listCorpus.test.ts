@@ -37,6 +37,8 @@ const SHORT: Record<string, number> = {
   CardsEndInSlot: 10,
   // A hold heading nobody wrote down, under a medicine: read of the line over it, and its page unticked.
   NoteHoldHeading: 13,
+  // A reason beside the directions that reads as more of them: its row is left in doubt.
+  TableReasonBeside: 15,
 };
 
 describe("the medication list corpus, read with the app's names", () => {
@@ -51,6 +53,10 @@ describe("the medication list corpus, read with the app's names", () => {
 
   it("reads no medicine a page says was stopped with no doubt: none would open ticked as current", () => {
     expect(scores.flatMap((score) => score.stoppedSure.map((name) => `${score.id}: ${name}`))).toEqual([]);
+  });
+
+  it("reads no row wrong and in no doubt: none would open ticked with a wrong value", () => {
+    expect(scores.flatMap((score) => score.wrongSure.map((name) => `${score.id}: ${name}`))).toEqual([]);
   });
 
   it("names in its list of short pages only pages that are short", () => {

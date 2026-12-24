@@ -247,6 +247,17 @@ const headAt = (place: PagePlace, header: Header): Header[number] | undefined =>
   return under[0] ?? [...header].sort((a, b) => apart(a) - apart(b) || a.place.left - b.place.left)[0];
 };
 const kindAt = (place: PagePlace, header: Header) => headAt(place, header)?.kind;
+/**
+ * Whether a line stands under two columns, one of them not a medicine's value (a reason, a prescriber): where
+ * one column's words end and the other's begin is unknown, and a reason reads as directions ("at bedtime
+ * Sleep and appetite").
+ */
+const runsInto = (place: PagePlace, header: Header) => {
+  const under = header.filter(
+    (head) => Math.max(head.place.left, place.left) < Math.min(head.place.right, place.right),
+  );
+  return under.length > 1 && under.some(({ kind }) => kind === "unknown" || kind === "unread");
+};
 
 type Part = "medicines" | "stopped" | "allergies" | "other";
 
@@ -467,12 +478,12 @@ const RNG = /(?<=\d\s?)rng\b/gi;
 const ONE = /(?<![\p{L}\d])[lI](?=[\dOo]{1,3}\s*(?:mg|mcg|ml|g|meq)\b)/giu;
 /** The word a form puts before the medicine's name. */
 const NAME_LABEL =
-  /^\W*(?:(?:medication|medicine|drug|generic) name|name|medication|medicine|drug|medicamento|nombre(?: del medicamento)?)\s*:\s*/i;
+  /^\W*(?:(?:medication|medicine|drug|generic) name|name|medication|medicine|drug|rx|prescription|medicamento|receta|nombre(?: del medicamento)?)\s*:\s*/i;
 /** The word a form puts before the strength, which is no medicine's name. */
 const STRENGTH_LABEL = /^\W*(?:strength|concentraci[oó]n|potencia)\s*:\s*/i;
 /** Every word a form may put before a value on a line that holds several: "Medicine: X Dose: 10 mg When: …". */
 const FIELD_LABELS =
-  /(?:^|\s)(?:(?:medication|medicine|drug|generic) name|name|medication|medicine|drug|medicamento|nombre|strength|dose|dosage|dosis|directions?|instructions?|sig|how to take|frequency|how often|when|schedule|status|estado|reason|purpose|for|notes?|route|prescriber|prescribed by|doctor|pharmacy|refills?|qty|quantity|started|start date|frecuencia|horario|indicaciones|motivo)\s*:\s*(?=\S)/gi;
+  /(?:^|\s)(?:(?:medication|medicine|drug|generic) name|name|medication|medicine|drug|rx|prescription|medicamento|receta|nombre|strength|dose|dosage|dosis|directions?|instructions?|sig|how to take|frequency|how often|when|schedule|status|estado|reason|purpose|for|notes?|route|prescriber|prescribed by|doctor|pharmacy|refills?|qty|quantity|started|start date|frecuencia|horario|indicaciones|motivo)\s*:\s*(?=\S)/gi;
 /**
  * When it is taken, said before the medicine on its line: "Breakfast: memantine 10 mg", "Con el desayuno: …".
  * It is how that medicine is taken, and no part of its name.
@@ -840,6 +851,7 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
       );
     for (const { line, place } of linesAsRead(rows)) {
       const kind = header ? kindAt(place, header) : undefined;
+      if (header && runsInto(place, header)) unsure = true;
       const whole = line.text.trim();
       const lone = rows.some((row) => row.cells.length === 1 && row.cells[0] === line);
       if (kind === "unread" || UNREAD_LABEL.test(whole) || SUPPLY.test(whole)) {
@@ -1234,7 +1246,7 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
   const found: ScanRow<ListedField>[] = [];
   /** The page each of `found` stands on. */
   const foundOn: number[] = [];
-  /** The pages that speak of state outside a status column read whole: none of their rows is sure. */
+  /** The pages that speak of state outside a status column read whole, or whose order of lines is unproved: none of their rows is sure. */
   const untied = new Set<number>();
   /** A printed row's words but for what stands in a status column, which is read as that column's. */
   const beside = (row: PageRow, under: Header | null) =>
@@ -1244,6 +1256,18 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
           .map((cell) => cell.text)
           .join(" ")
       : row.text;
+  // Where a list puts how a medicine is taken on a line of its own, that line may be the medicine's over it or
+  // the one's under it ("Sig: …" printed first). Only the whole page proves which: every medicine has such a
+  // line and none is left over. One medicine without, or one such line no medicine took, and each row may hold
+  // its neighbour's directions: none of the page's rows is sure.
+  /** Pages with a medicine whose directions stand on a line under its name's. */
+  const paired = new Set<number>();
+  /** Pages where a medicine has no directions, or a line of directions is no medicine's. */
+  const unpaired = new Set<number>();
+  const tellsHow = (text: string) =>
+    [...text.matchAll(/(?:^|[\s,;:|–—-])(?=\p{L})/gu)].some(({ index }) =>
+      startsDirections(text.slice(index).replace(/^[\s,;:|–—-]+/, "")),
+    );
   let part: Part = "medicines";
   let header: Header | null = null;
   /** A lone "Discontinued" may be the heading of what follows as much as the state of what it stands under. */
@@ -1629,6 +1653,8 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
       // A table's top with a status column says no state itself: what its cells say is each row's.
       const column = !!table?.some(({ kind }) => kind === "status");
       if (saysState(column ? beside(one.other, table) : one.other.text)) untied.add(pageOf(one.other));
+      if (!table && one.other.cells.length === 1 && headingOf(one.other) === null && tellsHow(one.other.text))
+        unpaired.add(pageOf(one.other));
       if (asides.has(one.other)) continue;
       const heading = table ? "medicines" : headingOf(one.other);
       if (heading) {
@@ -1657,6 +1683,10 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
       !(part === "allergies" && !(values.strength && (values.form || values.directions))) &&
       !(!values.name && !values.nameRead && !block.reading.unsure.includes("name"));
     if (!kept) continue;
+    if (!header && one.entry.every((row) => row.cells.length === 1)) {
+      if (!values.directions) unpaired.add(on);
+      else if (one.entry.length > 1 && !tellsHow(one.entry[0]!.text)) paired.add(on);
+    }
     if (block.status === "active") stoppedBelow = false;
     // A stop word alone on its line is the state of the entry it stands under: a card's, or a list's line where
     // the page has the word more than once. Where it stands once, under a list's one line and over more
@@ -1718,6 +1748,7 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
           }),
     });
   }
+  for (const page of paired) if (unpaired.has(page)) untied.add(page);
   // A page that speaks of state leaves none of its rows sure.
   for (const [at, row] of found.entries())
     if (!row.doubt && untied.has(foundOn[at]!)) found[at] = { ...row, doubt: "page" };
