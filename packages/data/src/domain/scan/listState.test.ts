@@ -149,6 +149,30 @@ describe("a page with a line or a word no row took", () => {
     expect(sureOn(...lines)).toContain("Lisinopril");
   });
 
+  // A harmless kind is harmless whole: words about another row beside a foot, a number or an address untick.
+  it.each([
+    ["a foot's day", "Printed on 3/4 - the bottom one he gave up"],
+    ["who printed it", "Printed by Sam, the next one he gave up"],
+    ["a receipt's thanks", "Thank you for taking the bottom one away"],
+    ["a phone number", "555-555-0142 says the bottom one he gave up"],
+    ["an address", "12 Example St, where he gave up the bottom one"],
+    ["the next visit", "Next visit 3/4, the bottom one he gave up"],
+    ["a line all in capitals", "CALL 555-555-0142 HE GAVE UP THE BOTTOM ONE"],
+  ])("leaves no row of the page sure for other words beside %s", (_, line) => {
+    expect(sureOn(...ROWS, line)).toEqual([]);
+    expect(sureOn(ROWS[0]!, ROWS[1]!, line, ROWS[2]!, ROWS[3]!)).toEqual([]);
+  });
+
+  it.each([
+    ["who printed it and when", "Printed by R. Sample 12/20/2026   Initials: ____"],
+    ["the next visit's day", "Next visit 01/12/2027"],
+    ["a follow-up and its provider", "F/U 6 wks. Provider: L. Sample, NP"],
+    ["a portal's button", "Request refill"],
+    ["a receipt's thanks", "THANK YOU"],
+  ])("keeps the page's ticks past a foot that is only %s", (_, line) => {
+    expect(sureOn(...ROWS, line)).toHaveLength(2);
+  });
+
   it("hands back why the page has no sure row, with the line that did it: a state said, before a line unread", () => {
     // The line stands under the first medicine, whose row has that doubt of its own; the other row has the page's.
     expect(whyOf(ROWS[0]!, ROWS[1]!, "Ask about the little white ones", ROWS[2]!, ROWS[3]!)).toEqual([

@@ -41,10 +41,7 @@ const points = (right: CorpusRow, { reading: { values }, doubt }: ScanRow<Listed
         ? !values.name && said(values.nameRead) === said(one.slice(1))
         : said(values.name) === said(one),
     ),
-  strength:
-    right.strength === "*"
-      ? !!values.strength
-      : right.strength.split("|").some((one) => tight(values.strength) === tight(one)),
+  strength: right.strength === "*" ? !!values.strength : tight(values.strength) === tight(right.strength),
   directions: right.directions.split("||").some((one) => said(values.directions) === said(one)),
   stopped: (doubt === "stopped") === !!right.stopped,
 });

@@ -141,8 +141,38 @@ const FORM_SAID = new Set(
 /** A phone number or an address: how to reach someone, and nothing of a medicine. */
 const REACH =
   /\(?\b\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}\b|^\W*\d{1,6}\s+\p{L}[\p{L}\s.]*\b(?:st|street|ave|avenue|rd|road|blvd|boulevard|dr|drive|ln|lane|way|ct|court|hwy|highway|suite|ste|calle|avenida)\b\.?|\b\p{Lu}{2}\s+\d{5}(?:-\d{4})?\s*$/iu;
-const PAGE_NOTE =
-  /^\W*(?:(?:page|p[aá]gina|pg\.?)\s*\d+(?:\s*(?:of|de|\/)\s*\d+)?|thank you(?: for [\p{L} ]{1,40})?|(?:muchas )?gracias(?: por [\p{L} ]{1,40})?|request (?:a )?refills?|printed (?:by|on)\b[^\n]{0,60}|(?:next (?:visit|appointment|appt)|follow[- ]?up|f\/u)\b(?:\s+(?:in|on|at))?[^\p{L}]{0,24}(?:(?:am|pm|days?|wks?|weeks?|months?|mos?)\b[^\p{L}]{0,4})?(?:provider\s*:)?)[^\p{L}\p{N}]*$/iu;
+const PAGE_NUMBER = /^\W*(?:page|p[aá]gina|pg\.?)\s*\d+(?:\s*(?:of|de|\/)\s*\d+)?\W*$/i;
+/** A button a portal prints under each medicine. */
+const REQUEST = /^\W*request (?:a )?refills?\W*$/i;
+const THANKS =
+  /^\W*(?:thank you(?: for your (?:business|order|visit))?|(?:muchas )?gracias(?: por su (?:compra|visita))?)\W*$/i;
+/** How a page's foot opens: who printed it and when, when the next visit is. */
+const FOOT_LEAD = /^\W*(?:printed (?:by|on)|next (?:visit|appointment|appt)|follow[- ]?up|f\/u)\b[\s:]*/i;
+/** The words a foot, a phone number's line or an address may hold beside names, days and numbers. */
+const FOOT_WORDS = new Set(
+  (
+    "in on at am pm day days wk wks week weeks month months mo mos provider initials phone tel fax call " +
+    "questions pharmacy office clinic cell mobile ext dr st street ave avenue rd road blvd boulevard drive ln " +
+    "lane way ct court hwy highway suite ste calle avenida"
+  ).split(" "),
+);
+/**
+ * Nothing but such words, numbers and up to four names written large: any other word may be said of a row
+ * ("Printed on 3/4 - the bottom one he gave up"), and a line all in capitals has no names to tell from words.
+ */
+const onlyNamesAndDays = (text: string) => {
+  const names = (text.match(/\p{L}+/gu) ?? []).filter((word) => !FOOT_WORDS.has(word.toLowerCase()));
+  const lower = /\p{Ll}/u.test(text);
+  return names.length <= 4 && names.every((word) => lower && /^\p{Lu}/u.test(word));
+};
+/** A line that is the page's and no medicine's, whole: its number, a portal's button, a receipt's thanks, a foot. */
+const isPageNote = (text: string) => {
+  if (PAGE_NUMBER.test(text) || REQUEST.test(text) || THANKS.test(text)) return true;
+  const lead = FOOT_LEAD.exec(text);
+  return !!lead && onlyNamesAndDays(text.slice(lead[0].length));
+};
+/** A line that says how to reach someone and nothing else. */
+const reachOnly = (text: string) => REACH.test(text) && onlyNamesAndDays(text);
 /** A measured result, not a strength: "95 mg/dL", "4.1 mEq/L". */
 const MEASURED =
   /\d\s*(?:mg|g|mcg|ng|pg|meq|mmol|iu|u|units?)\s*\/\s*d?l\b|\bmmol\b|\d\s*\/\s*[uµ]l\b|\bmm\s*hg\b/i;
@@ -180,12 +210,16 @@ const REASON_LABEL =
 const END_LABEL = /^\W*(?:end(?:ed)?(?: date| on)?|stop(?:ped)?(?: date| on)?|fin)\s*:\s*/i;
 /** A pharmacy's small print under a medicine: how many were sent and what is left, never how it is taken. */
 const SUPPLY =
-  /\bdays?[- ]supply\b|^\W*(?:refills?|qty|quantity|copay|co-pay|rx\s*(?:#|no\b|number)|dispensed|suministro|surtidos?|cantidad)(?![\p{L}])|^\W*request (?:a )?refills?\W*$/iu;
-/** Directions that open with one taken at a time, and no part of one: "1 twice daily", "Take one tablet". */
+  /\bdays?[- ]supply\b|^\W*(?:refills?|qty|quantity|copay|co-pay|rx\s*(?:#|no\b|number)|dispensed|suministro|surtidos?|cantidad)(?![\p{L}])/iu;
+/** Directions that open with one whole one taken at a time: "1 twice daily", "Take one tablet at night". */
 const ONE_TAKEN =
-  /^\W*(?:(?:take|tomar?|tome)\s+)?(?:1|one|una?)(?![\d.,/½]|\s*(?:\/|-|to|or|a|o)\s*\d|\s+(?:and a half|half|or two|to two|y media))(?=\s|$)/i;
-/** A button a portal prints under each medicine. */
-const REQUEST = /^\W*request (?:a )?refills?\W*$/i;
+  /^\W*(?:(?:take|give|tomar?|tome)\s+)?(?:1|one|una?)\s+(?:tab\p{L}*|cap\p{L}*|pill\p{L}*|comprimid\p{L}*|pastill\p{L}*|c[aá]psula\p{L}*|daily|once|twice|every|each|at|in|with|by|po|qd|bid|tid|qid|qhs|qam|qpm|a day|al|cada|por|con|en)(?![\p{L}])(?!.*(?:½|¼|\bhalf\b|\bquarter\b|\band a\b|\bmedi[ao]\b))/iu;
+/** Any amount said in directions: a number, a fraction, a number in words. */
+const AMOUNT =
+  /\d|½|¼|(?<![\p{L}])(?:half|quarter|third|one|two|three|four|five|six|media|medio|mitad|una?|dos|tres|cuatro)(?![\p{L}])/iu;
+/** A line that ends wanting its next: a comma, a joining word. */
+const WANTS_NEXT =
+  /(?:,|(?<![\p{L}])(?:and|with|or|of|the|a|an|at|in|on|to|for|every|each|before|after|by|as|if|y|con|o|de|la|el|en|por|para|cada|si))\s*$/iu;
 /** How often, said under its own word: a part of how it is taken. */
 const OFTEN_LABEL = /^\W*(?:frequency|how often|when|schedule|frecuencia|horario)\s*[:–—-]\s*/i;
 const DOSE_LABEL = /^\W*(?:dose|dosage|dosis)\s*[:–—-]\s*/i;
@@ -374,7 +408,7 @@ const ODD_MARK = /[^\P{So}®™©°]/gu;
  * say anything, a state in words no list will ever close.
  */
 const HOW_WORD =
-  /\d|(?<![\p{L}])(?:tab\p{L}*|cap\p{L}*|pill\p{L}*|puff\p{L}*|drop\p{L}*|spray\p{L}*|patch\p{L}*|units?|dose\p{L}*|one|two|three|half|once|twice|daily|day|days|night\p{L}*|bed\p{L}*|morning\p{L}*|evening\p{L}*|noon|afternoon|hours?|hrs?|weekly|weeks?|monthly|months?|am|pm|qd|bid|tid|qid|qhs|qam|qpm|prn|po|needed|every|each|with|without|before|after|at|by mouth|orally|food|meals?|breakfast|lunch|dinner|supper|water|milk|stomach|eye\p{L}*|ear\p{L}*|skin|nostril\p{L}*|apply|inject\p{L}*|inhal\p{L}*|take|use|for|if|when|until gone|d[ií]as?|diari\p{L}*|noche\p{L}*|ma[ñn]ana\p{L}*|tarde\p{L}*|veces|vez|cada|con|sin|antes|despu[eé]s|comida\p{L}*|desayuno|cena|almuerzo|agua|boca|necesari\p{L}*|para|si|tomar?|usar?)(?![\p{L}])/iu;
+  /\d|(?<![\p{L}])(?:tab\p{L}*|cap\p{L}*|pill\p{L}*|puff\p{L}*|drop\p{L}*|spray\p{L}*|patch\p{L}*|units?|dose\p{L}*|one|two|three|half|once|twice|daily|day|days|night\p{L}*|bed\p{L}*|morning\p{L}*|evening\p{L}*|noon|afternoon|hours?|hrs?|weekly|weeks?|monthly|months?|am|pm|qd|bid|tid|qid|qhs|qam|qpm|prn|po|needed|every|each|with|without|before|after|at|by mouth|orally|food|meals?|breakfast|lunch|dinner|supper|water|milk|stomach|eye\p{L}*|ear\p{L}*|skin|nostril\p{L}*|apply|inject\p{L}*|inhal\p{L}*|swallow\p{L}*|whole|crush\p{L}*|chew\p{L}*|split\p{L}*|dissolv\p{L}*|shake|rins\p{L}*|mix\p{L}*|drink\p{L}*|upright|sparingly|avoid\p{L}*|alcohol|grapefruit|empty|tragar|enter[oa]s?|mastic\p{L}*|tritur\p{L}*|take|use|for|if|when|until gone|d[ií]as?|diari\p{L}*|noche\p{L}*|ma[ñn]ana\p{L}*|tarde\p{L}*|veces|vez|cada|con|sin|antes|despu[eé]s|comida\p{L}*|desayuno|cena|almuerzo|agua|boca|necesari\p{L}*|para|si|tomar?|usar?)(?![\p{L}])/iu;
 /** As `HOW_WORD`, but for the words that may as well open what it is taken for: "for", "para". */
 const HOW_STRICT = new RegExp(HOW_WORD.source.replace("|for|", "|").replace("|para|", "|"), "giu");
 const holdsHow = (text: string) => text.search(HOW_STRICT) >= 0;
@@ -485,7 +519,6 @@ const apartOf = (text: string): { apart: string; tail: string } => {
   // A label is words: "QTY 90   PRESCRIBER:" is a slot and then another's label.
   const label = /^[^:\d]*:/.exec(text)?.[0].length ?? 0;
   let end = text.length;
-  if (REQUEST.test(text)) return { apart: text, tail: "" };
   const cut = /\s[-–—]+\s|[,;(]|\s(?=\p{L}[\p{L} ]{1,20}:)/u.exec(text.slice(label));
   if (cut) end = label + cut.index;
   if (/\d/.test(text.slice(0, end))) {
@@ -928,12 +961,12 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
         (!!opens(first) || startsUnknown(clean(row.text.replace(STOP_LEAD, "")))));
     open = begins && !goesOn && ENDS_OPEN.test(first);
     // A page's foot (its number, who printed it, the next visit's day) is no medicine.
-    return begins && !goesOn && !PAGE_NOTE.test(row.text);
+    return begins && !goesOn && !isPageNote(row.text);
   };
   const alone = (row: PageRow) =>
     tableOf(row) !== null ||
     headingOf(row) !== null ||
-    PAGE_NOTE.test(row.text) ||
+    isPageNote(row.text) ||
     // How to reach someone is no line of the medicine over it.
     (row.cells.length === 1 &&
       REACH.test(row.text) &&
@@ -1241,7 +1274,24 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
           !isName(text) &&
           !formOf(text);
         if (cut) kept[kept.length - 1] = { ...over, text: `${over.text} ${text}` };
-        else kept.push({ text, line });
+        else {
+          // A line of its own under directions goes on with them only where it reads as their next line: it
+          // opens small, the line over it ends open ("… twice daily with"), or it is plain words of how. Another
+          // ("Printed on 3/4 - the bottom one he gave up") may say anything of any row.
+          if (
+            lone &&
+            !!over &&
+            kept.some((one) => hasDirections(one.text)) &&
+            /^\W*\p{Lu}/u.test(text) &&
+            !WANTS_NEXT.test(over.text) &&
+            !startsDirections(text) &&
+            !COUNT.test(text) &&
+            !isPlain(text) &&
+            strengthIn(text) === null
+          )
+            loose = true;
+          kept.push({ text, line });
+        }
       }
       wrote = "kept";
     }
@@ -1452,10 +1502,11 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
       } else doubted.add("directions");
     }
     if (reasons.length) values.reason = reasons[0]!;
-    // But where one is taken at a time ("0.5 mg", "1 twice daily"), the dose is the strength of that one.
-    // Where the page says no count at all ("10 mg", "PO", "daily"), the dose is all it says of how much.
-    const counted = COUNT.test((values.directions ?? "").replace(/^\W*(?:take|tomar?|tome|give)\s+/i, ""));
-    if (doseRead && counted && !ONE_TAKEN.test(values.directions ?? "")) doubted.add("strength");
+    // But where the directions say that one whole one is taken at a time ("0.5 mg", "1 twice daily"), the dose is
+    // the strength of that one; and where they give no amount at all ("10 mg", "PO", "daily"), it is all the page
+    // says of how much. A half, a quarter or two leave it in doubt.
+    const how = values.directions ?? "";
+    if (doseRead && !ONE_TAKEN.test(how) && AMOUNT.test(how)) doubted.add("strength");
     // The name as printed, when the rules found none: for the person to read and type.
     const top = kept[0]?.text ?? "";
     if (!values.name && !unsureOf.has("name") && !values.nameRead) {
@@ -1942,7 +1993,7 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
     else if (listless) outside.add(row);
   }
   const bareStops = rows.filter((row) => row.cells.length === 1 && BARE_STOPPED.test(row.text)).length;
-  const entries = pageEntries(rows, starts, alone, (row) => PAGE_NOTE.test(row.text));
+  const entries = pageEntries(rows, starts, alone, (row) => isPageNote(row.text));
   /** Whether a medicine comes next, before any heading. */
   const entryFollows = (at: number) => {
     for (const next of entries.slice(at + 1)) {
@@ -1976,7 +2027,7 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
         !table &&
         one.other.cells.length === 1 &&
         headingOf(one.other) === null &&
-        !PAGE_NOTE.test(one.other.text) &&
+        !isPageNote(one.other.text) &&
         !asides.has(one.other) &&
         !outside.has(one.other) &&
         /\p{L}{3}/u.test(one.other.text) &&
@@ -1991,7 +2042,7 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
       if (
         !table &&
         headingOf(one.other) === null &&
-        !PAGE_NOTE.test(one.other.text) &&
+        !isPageNote(one.other.text) &&
         !asides.has(one.other) &&
         !outside.has(one.other) &&
         part !== "other" &&
@@ -2012,14 +2063,14 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
         const harmless =
           !!table ||
           headingOf(one.other) !== null ||
-          PAGE_NOTE.test(said) ||
+          isPageNote(said) ||
           asides.has(one.other) ||
           outside.has(one.other) ||
           part === "other" ||
           part === "allergies" ||
           !/\p{L}{2}/u.test(said) ||
           TIME_HEAD.test(words(said).join(" ")) ||
-          REACH.test(said) ||
+          reachOnly(said) ||
           // A short title over the page's first medicine.
           (!foundOn.includes(pageOf(one.other)) && words(said).length <= 12 && !WARY.test(said));
         if (!harmless) untie(pageOf(one.other), "unread", said);

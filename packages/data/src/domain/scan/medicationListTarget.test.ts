@@ -526,4 +526,30 @@ describe("medicationListTarget", () => {
     );
     expect(read("Metformin 500 mg for 5 days, one twice a day")[0]).toMatch(/ \| - \| /);
   });
+
+  it("keeps how a medicine is taken in its directions, whatever a comma sets off", () => {
+    const directions = (line: string) => rowsOf(typed(line))[0]?.reading.values;
+    expect(directions("Metformin 500 mg tablet - Take 1 tablet daily, swallow whole")).toMatchObject({
+      directions: "Take 1 tablet daily, swallow whole",
+    });
+    expect(
+      directions("Metformin 500 mg tablet - Take 1 tablet daily, do not crush or chew")?.reason,
+    ).toBeUndefined();
+  });
+
+  it("takes a dose for the strength with no doubt only where one whole one is taken, or no amount is said", () => {
+    const doubts = (how: string) =>
+      rowsOf(typed("Medication\tDose\tDirections", `Warfarin\t2.5 mg\t${how}`)).map(
+        ({ reading, doubt }) => `${reading.values.strength} ${doubt ?? "sure"} ${reading.unsure.join()}`,
+      );
+    expect(doubts("Take one tablet daily")).toEqual(["2.5 mg sure "]);
+    expect(doubts("daily")).toEqual(["2.5 mg sure "]);
+    for (const how of [
+      "Take a half tablet daily",
+      "Take one quarter tablet daily",
+      "Take 1 1/2 tablets daily",
+      "2 at night",
+    ])
+      expect(doubts(how), how).toEqual(["2.5 mg unsure strength"]);
+  });
 });
