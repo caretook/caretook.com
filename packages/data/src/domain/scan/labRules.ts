@@ -427,7 +427,20 @@ const BODY_MEASURE =
  * never a label of this result.
  */
 const HISTORY_HEADING =
-  /^(?:trends?|history|historial|historia|tendencias?|over time|(?:results?|values?|test|lab) (?:history|trends?)|(?:previous|prior|past|earlier|older|historical|all) (?:results?|values?|tests?)|(?:resultados|valores|examenes|pruebas) (?:anteriores|previos|pasados|historicos)|(?:historial|historia|tendencia) de (?:resultados|valores))$/;
+  /^(?:trends?|history|historial|historia|tendencias?|over time|(?:results?|values?|test|lab) (?:history|trends?)|(?:previous|prior|past|earlier|older|historical|all) (?:results?|values?|tests?)|(?:resultados|valores|examenes|pruebas) (?:anteriores|previos|pasados|historicos)|(?:historial|historia|tendencia) de (?:resultados|valores))(?: (?:for|of|de) (?:this|the|esta|este|la|el) (?:test|result|prueba|examen|analisis))?$/;
+
+/** A word that names earlier values, one of two that say the same in two languages: "Previous / Anteriores". */
+const HISTORY_PART =
+  /^(?:previous|prior|past|earlier|older|history|historical|trend|anterior|anteriores|previos|pasados|historial|historico|tendencia)$/;
+/** Whether a line heads a test's earlier values: the words whole, or said twice with a mark between. */
+const isHistoryHeading = (text: string) => {
+  if (HISTORY_HEADING.test(foldHead(text))) return true;
+  const parts = text.split(/\s*[/|·–—-]\s*/).map(foldHead);
+  return (
+    parts.length > 1 &&
+    parts.every((part) => !!part && (HISTORY_HEADING.test(part) || HISTORY_PART.test(part)))
+  );
+};
 
 /** A name this long in words is a sentence. */
 const SENTENCE = 9;
@@ -438,7 +451,9 @@ const isTest = (name: string) => {
     !!said &&
     !NOT_A_TEST.test(said) &&
     !BODY_MEASURE.test(said) &&
-    !HISTORY_HEADING.test(said) &&
+    !isHistoryHeading(name) &&
+    // A date is never a test's name.
+    !new RegExp(`^${DATE}`).test(foldLine(name)) &&
     said.split(" ").length < SENTENCE &&
     !/\p{L}:\s+\S/u.test(name)
   );
@@ -575,7 +590,10 @@ const isGas = (name: string | undefined) => !!name && GAS_PRESSURE.test(foldHead
 /** Whether a unit's word is a medicine's or a body's; a pressure's is a lab's own on a gas's row (`gas`). */
 const notLabWord = (word: string, gas = false) => NOT_A_LAB_UNIT.test(word) && !(gas && /^mmhg$/i.test(word));
 const isLabUnit = (unit: string, gas = false) =>
-  unit.split(" ").length <= 2 && !unit.split(" ").some((word) => notLabWord(word, gas)) && unit.length <= 20;
+  unit.split(" ").length <= 2 &&
+  !/\d{2}[-/.]\d|^(?:on|at|from|el|de)\b/i.test(unit) &&
+  !unit.split(" ").some((word) => notLabWord(word, gas)) &&
+  unit.length <= 20;
 
 const RANGE_IN_LINE = new RegExp(
   String.raw`[([]?\s*(?:(${NUMBER})\s*(?:-|–|—|to)\s*(${NUMBER})|((?:[<>≤≥]\s?=?|less than|greater than|up to|under|over)\s?${NUMBER}))\s*[)\]]?`,
@@ -620,7 +638,9 @@ function tailOf(
   const unit: string[] = [];
   let flagged = false;
   for (const word of [...rest.split(" "), ...after.split(" ")].filter(Boolean)) {
-    const flag = !values.flag && !flagged && MARK.test(word) ? labFlagOf(word, spanish) : undefined;
+    // A flag's mark, or its word in brackets in any case: "(high)".
+    const marked = MARK.test(word) || (/^\(.+\)$/.test(word) && labFlagOf(word, spanish) !== undefined);
+    const flag = !values.flag && !flagged && marked ? labFlagOf(word, spanish) : undefined;
     if (flag) {
       flagged = true;
       if (flag !== "none") values.flag = flag;
@@ -909,7 +929,7 @@ function blockRow(
     };
     const flag = labFlagOf(line, spanish);
     // The test's earlier values start here: none of them is this value.
-    if (HISTORY_HEADING.test(foldHead(line))) break;
+    if (isHistoryHeading(line)) break;
     if (!result && k > at + VALUE_WITHIN && !labelled) break;
     if (NO_RESULT.test(line) && !result) return null;
     const field = fieldOf(line) ?? aloneOf(line);
@@ -1064,7 +1084,11 @@ const HEAD_UNIT = /^(.*\S)\s*[([]\s*([^()[\]]+?)\s*[)\]]$/;
  * shape (a pressure's too on a gas), false for a medicine's or a body's ("units", "lb"). Null when the brackets
  * hold no unit: a flag's mark, or any other words.
  */
-function partUnit(text: string): { name: string; unit: string; lab: boolean } | null {
+function partUnit(text: string, bare = false): { name: string; unit: string; lab: boolean } | null {
+  // A column's heading may end in its unit with no bracket: only an amount in a volume, or a percent.
+  const ends = bare ? /^(.*\p{L}.*\S)\s+(\S+)$/u.exec(text.trim()) : null;
+  if (ends && !/[)\]]$/.test(ends[2]!) && (PER_VOLUME.test(ends[2]!) || ends[2] === "%"))
+    return { name: ends[1]!, unit: ends[2]!, lab: true };
   // After a comma only a unit of a lab's shape: "Potassium, mmol/L", never "Glucose, urine".
   const comma = /^(.*\S),\s*(\S+)$/.exec(text.trim());
   if (comma && UNIT_ALONE.test(comma[2]!) && /\p{L}{2}/u.test(comma[1]!))
@@ -1102,7 +1126,7 @@ function acrossOf(row: PageRow): Across | null {
     if (head.split(" ").length > NAME_WORDS + 2 || HEADS.some(([, pattern]) => pattern.test(head)))
       return null;
     if (DIARY.test(head)) return null;
-    const parted = partUnit(text);
+    const parted = partUnit(text, true);
     const name = parted ? parted.name : text;
     // A column of a body's measure or a medicine's amount: a diary kept at home, which is nobody's.
     if ((parted && !parted.lab) || BODY_MEASURE.test(foldHead(name))) return null;
@@ -1254,7 +1278,7 @@ function historyRows(rows: readonly PageRow[], at: number, spanish: boolean, tit
     const ranged = range.low !== undefined || !!range.rangeText;
     // A heading over the lines, in one row or stacked ("Past results", "Date", "Result"): nobody's.
     const head = foldHead(line);
-    if (HISTORY_HEAD.test(head) || HISTORY_HEADING.test(head) || HISTORY_WORD.test(head)) continue;
+    if (HISTORY_HEAD.test(head) || isHistoryHeading(line) || HISTORY_WORD.test(head)) continue;
     if (!ranged && RANGE_ALONE.test(line)) range = rangeOf(line);
     else if (!ranged && RANGE_LABEL.test(line) && afterRangeLabel(line))
       range = rangeOf(afterRangeLabel(line));
@@ -1263,8 +1287,13 @@ function historyRows(rows: readonly PageRow[], at: number, spanish: boolean, tit
   }
   const ranged = range.low !== undefined || !!range.rangeText;
   for (; k < rows.length; k++) {
-    const text = fold(rows[k]!.text).replace(/\s+/g, " ");
+    // A list's bullet before a line is nobody's.
+    const text = fold(rows[k]!.text)
+      .replace(/\s+/g, " ")
+      .replace(/^[-•*·]\s+/, "");
     const said = text.toLowerCase();
+    // A comment between two lines is nobody's, and ends nothing.
+    if (found.length && /^(?:comments?|notes?|notas?|comentarios?|observaciones)\s*:/.test(said)) continue;
     const [before, after] = [DATE_THEN_VALUE.exec(said), VALUE_THEN_DATE.exec(said)];
     const date = before?.[1] ?? after?.[2];
     // The value as printed, its letters' case kept: cut from the line where the date's match says.
@@ -1305,7 +1334,7 @@ const isLooseLine = (row: PageRow, spanish: boolean) => !!shapeRow(row, spanish)
 
 /** A range of one bound, then one word: "<30 mg/g". */
 const ONE_BOUND = new RegExp(
-  `^((?:[<>≤≥]\\s?=?|less than|greater than|up to|under|over)\\s?${NUMBER})\\s+(\\S+)$`,
+  `^((?:[<>≤≥]\\s?=?|less than|greater than|up to|under|over|menor (?:de|que|a)|mayor (?:de|que|a)|menos de|m[aá]s de|hasta)\\s?${NUMBER})\\s+(\\S+)$`,
   "i",
 );
 
@@ -1409,6 +1438,11 @@ export function readLabReport(text: ScanText): ScanRow<LabKey>[] {
       last = null;
       continue;
     }
+    // A heading over earlier values ends a table: what stands under it is a test's history, a line a date.
+    if ((table || across) && isHistoryHeading(row.text)) {
+      [table, across, last] = [null, null, null];
+      continue;
+    }
     const heads = acrossOf(row);
     if (heads && (!heads.unknown || isAcross(heads, rows[at + 1]))) {
       [across, table, last] = [heads, null, null];
@@ -1460,16 +1494,20 @@ export function readLabReport(text: ScanText): ScanRow<LabKey>[] {
     at += one.rows - 1;
   }
   // Lines with no header are a report's only when enough of them show it, or one is a block with its own
-  // words; then a plain "name value" line beside one is a value too, unsure.
-  if (
+  // words; then a plain "name value" line beside one is a value too, unsure. Under a table that gave values, a
+  // test's history is the report's too, whatever its lines show.
+  const shown =
     loose.filter(({ row }) => row.proof).length >= LOOSE_PROOF ||
     loose.filter(({ row }) => row.half).length >= LOOSE_PROOF ||
-    loose.some(({ row }) => row.strong)
-  )
+    loose.some(({ row }) => row.strong);
+  const tabled = found.length > 0;
+  if (shown || tabled)
     loose.forEach(({ row, at }, i) => {
+      const listed = row.day !== undefined;
+      if (!shown && !listed) return;
       const beside = [loose[i - 1], loose[i + 1]].some((near) => near?.row.proof);
       const plain = !row.proof && !row.values.unit;
-      if (plain && !beside) return;
+      if (plain && !beside && !(listed && tabled)) return;
       push(at, row.values, row.source, row.unsure || !row.proof, at + row.rows - 1, row.day);
     });
   // A table with a date a column is a lab's only when one of its rows shows it: a unit of a lab's shape, a

@@ -906,6 +906,10 @@ describe("a table with its dates down the side", () => {
       "Sodium | 140 | mmol/L | 2026-12-03 | ",
       "Potassium | 4.1 | mmol/L | 2026-12-03 | ",
     ]);
+    expect(read("Collected\tSodium mmol/L\tHemoglobin A1c %", "03-Dec-26\t140\t6.8")).toEqual([
+      "Sodium | 140 | mmol/L | 2026-12-03 | ",
+      "Hemoglobin A1c | 6.8 | % | 2026-12-03 | ",
+    ]);
     // A test with no unit by its nature shows a lab's table where no unit can.
     expect(read("Date\tINR\tProtime\tNotes", "2026-12-01\t2.4\t26.1\tsteady")).toEqual([
       "INR | 2.4 |  | 2026-12-01 | ",
@@ -1078,6 +1082,54 @@ describe("a test's history under its name", () => {
       "C-reactive protein | 0.6 | mg/dL | less than 1.0 |  | 2026-12-01 | unsure",
       "Glucosa | 101 | mg/dL | 70-99 |  | 2026-04-03 | unsure",
       "Albumin/creatinine ratio | 12 | mg/g | <30 |  | 2026-12-01 | unsure",
+    ]);
+  });
+
+  it("names no row by a date: under a table, a history's heading starts the history reader", () => {
+    const rows = read(
+      "Collected: 2026-12-01",
+      "Test\tResult\tUnits\tReference range",
+      "Sodium\t140\tmmol/L\t135 - 145",
+      "Potassium\t4.1\tmmol/L\t3.5 - 5.1",
+      "Result History",
+      "Hemoglobin A1c",
+      "09/15/2026\t7.1",
+      "06/10/2026\t7.6",
+    );
+    expect(rows).toEqual([
+      "Sodium | 140 | mmol/L | 135-145 |  | 2026-12-01 | ",
+      "Potassium | 4.1 | mmol/L | 3.5-5.1 |  | 2026-12-01 | ",
+      "Hemoglobin A1c | 7.1 |  |  |  | 2026-09-15 | unsure",
+      "Hemoglobin A1c | 7.6 |  |  |  | 2026-06-10 | unsure",
+    ]);
+    // And with no heading to end the table, a row that starts with a date is nobody's.
+    expect(
+      read("Test\tResult\tUnits", "Sodium\t140\tmmol/L", "09/15/2026\t7.1\t%", "2026-06-10\t7.6\t%"),
+    ).toEqual(["Sodium | 140 | mmol/L |  |  |  | "]);
+  });
+
+  it("reads a heading in two languages, a flag's word in brackets, a bullet, and passes over a comment", () => {
+    expect(
+      read(
+        "Creatinina",
+        "0.6 - 1.2 mg/dL",
+        "Previous / Anteriores",
+        "- 15/12/2026 - 1.2",
+        "Comment: repeated",
+        "Jun 2, 2026: 1.4 (high)",
+        "Potassium (mmol/L)",
+        "3.5 - 5.1",
+        "Earlier results for this test",
+        "5.3 H on 11/15/2026",
+        "Colesterol",
+        "menor de 200 mg/dL",
+        "15/12/2026 231",
+      ),
+    ).toEqual([
+      "Creatinina | 1.2 | mg/dL | 0.6-1.2 |  | 2026-12-15 | unsure",
+      "Creatinina | 1.4 | mg/dL | 0.6-1.2 | high | 2026-06-02 | unsure",
+      "Potassium | 5.3 | mmol/L | 3.5-5.1 | high | 2026-11-15 | unsure",
+      "Colesterol | 231 | mg/dL | menor de 200 |  | 2026-12-15 | unsure",
     ]);
   });
 
