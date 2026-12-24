@@ -58,14 +58,11 @@ export default function MedicationScan({
           if (!first) return onCancel();
           // What the group has now, read before the rows are weighed against it.
           // The device couldn't say what the group has: the scan ends, nothing is added, and that is said.
-          void listedMedications(groupId, first.found, pages, first.unread).then(
-            setListed,
-            (error: unknown) => {
-              console.error("Couldn't read the group's medications for a scanned list", error);
-              toast({ message: shared("errors.generic") });
-              onCancel();
-            },
-          );
+          void listedMedications(groupId, first.found, pages).then(setListed, (error: unknown) => {
+            console.error("Couldn't read the group's medications for a scanned list", error);
+            toast({ message: shared("errors.generic") });
+            onCancel();
+          });
         }}
         onCancel={onCancel}
       />

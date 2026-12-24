@@ -4,9 +4,10 @@ import { scorePages } from "./corpusScore";
 import { drugNames, matchDrug, nearDrug, nearestDrugs } from "./drugMatch";
 import { FRESH } from "./fresh.fixture";
 import { HELDOUT } from "./heldout.fixture";
+import { medicationPage } from "./medicationListRules";
 import { medicationListTarget } from "./medicationListTarget";
 import { PAGE_DRUGS, typed } from "./pages.fixture";
-import { level } from "./scanText";
+import { level, type ScanLine } from "./scanText";
 
 const NAMES = drugNames(PAGE_DRUGS);
 const lists = {
@@ -144,7 +145,9 @@ describe("a page of line pairs", () => {
 
 // A printed line that tells of a medicine and went into no row is handed back, to be shown over the rows.
 describe("a line no row took", () => {
-  const unread = (...lines: string[]) => target.unread!({ lines: typed(...lines), barcodes: [] });
+  const unreadOf = (lines: readonly ScanLine[]) =>
+    medicationPage({ lines, barcodes: [] }, lists, "2026-12-23").unread;
+  const unread = (...lines: string[]) => unreadOf(typed(...lines));
   it("is handed back: directions over the first medicine, a medicine under a label no rule knows", () => {
     expect(unread("Take 1 tablet daily", "Lisinopril 10 mg tablet", "Take 1 tablet twice daily")).toEqual([
       "Take 1 tablet daily",
@@ -169,7 +172,6 @@ describe("a line no row took", () => {
     expect(unread("Medications", "Lisinopril 10 mg tablet", "Take 1 tablet daily", "Page 1 of 1")).toEqual(
       [],
     );
-    for (const page of [...CORPUS, ...FRESH, ...HELDOUT])
-      expect(target.unread!({ lines: page.lines, barcodes: [] }), page.id).toEqual([]);
+    for (const page of [...CORPUS, ...FRESH, ...HELDOUT]) expect(unreadOf(page.lines), page.id).toEqual([]);
   });
 });

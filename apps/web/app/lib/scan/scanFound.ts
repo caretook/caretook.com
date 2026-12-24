@@ -28,8 +28,7 @@ export const isOne = <Kind extends string>(reader: ScreenReader<Kind>): reader i
 
 /** One reading of what was scanned: a record's draft, or a page's rows. */
 export type ScanMatch<Kind extends string = ScanKind> =
-  | { kind: Kind; rows: "one"; draft: unknown }
-  | { kind: Kind; rows: "many"; found: readonly ScanRow[]; unread?: readonly string[] };
+  { kind: Kind; rows: "one"; draft: unknown } | { kind: Kind; rows: "many"; found: readonly ScanRow[] };
 
 /**
  * What a scan found: every reading the text bears, the surest first, and the words themselves. None when no
