@@ -1502,4 +1502,51 @@ Comments: hold before scan
       row("Metformin", "500 mg", "Take 1 tablet twice daily"),
     ],
   },
+  // An independent read's lines and a reviewer's older set's kinds (2026-12-24).
+  {
+    id: "CardsSlotTails",
+    paper: "pharmacy",
+    lines: pasted(`
+Warfarin 5 mg tablet
+Take 1 tablet daily
+Prescribed by: Dr. Lark - stopped 3/4
+Sertraline 50 mg tablet
+Take 1 tablet daily
+Started: 1/5/2026, stopped 3/4/2026
+Metformin 500 mg tablet
+Take 1 tablet twice daily
+Refills: 0 - discontinued by Dr. Lark
+Lisinopril 10 mg tablet
+Take 1 tablet daily
+Start: 1/5/2026 End: 3/4/2026
+Amlodipine 5 mg tablet
+Take 1 tablet daily
+Prescribed by: Dr. Lark
+`),
+    rows: [
+      row("Warfarin", "5 mg", "Take 1 tablet daily", "stopped"),
+      row("Sertraline", "50 mg", "Take 1 tablet daily", "stopped"),
+      row("Metformin", "500 mg", "Take 1 tablet twice daily", "stopped"),
+      row("Lisinopril", "10 mg", "Take 1 tablet daily", "stopped"),
+      row("Amlodipine", "5 mg", "Take 1 tablet daily"),
+    ],
+  },
+  {
+    id: "FacilityOrdersStopped",
+    paper: "doctor",
+    lines: pasted(`
+Active Orders
+Sertraline Tablet 50 MG Give 1 tablet by mouth one time a day
+Metformin Tablet 500 MG Give 1 tablet by mouth two times a day
+Discontinued Orders
+Lisinopril Tablet 10 MG Give 1 tablet by mouth at bedtime
+Warfarin Tablet 5 MG Give 1 tablet by mouth one time a day
+`),
+    rows: [
+      row("Sertraline", "50 mg", "Give 1 tablet by mouth one time a day"),
+      row("Metformin", "500 mg", "Give 1 tablet by mouth two times a day"),
+      row("Lisinopril", "10 mg", "Give 1 tablet by mouth at bedtime", "stopped"),
+      row("Warfarin", "5 mg", "Give 1 tablet by mouth one time a day", "stopped"),
+    ],
+  },
 ];
