@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { closeQuickEntry, offerQuickEntry, quickEntryIsOpen } from "~/lib/assistant/quickEntryOpen";
-import { dropWaitingScans, scansNow } from "~/lib/scan/waitingScans";
+import { dropWaitingScans, keepScan, scansNow, startScan } from "~/lib/scan/waitingScans";
 import { renderWithDevice } from "../../../../../test/device";
-import { fx, TEST_GROUP } from "../../../../../test/fixtures";
+import { fx, TEST_GROUP, TEST_USER } from "../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../test/found";
 import { capture, onPhone } from "../../../../../test/standInCapture";
 import * as setupLayout from "../setup/layout/route";
@@ -153,6 +153,61 @@ describe("one scan after another, where the frame offers Jot", () => {
     expect(quickEntryIsOpen()).toBe(true);
     // The form is where it was, under Jot.
     expect(FORM()).not.toBeNull();
+  });
+
+  const saidHere = () => document.querySelector("[data-scan-said]")?.textContent;
+
+  test("with no picture, the words a band would say stand over what was read and what was kept", async () => {
+    offered();
+    await openAdd();
+    await userEvent.click(scanButton());
+    expect(saidHere()).toBeUndefined();
+    await pickPhoto();
+    await found(() => document.querySelector("[data-scan-taken]"));
+    expect(saidHere()).toBe("Read. Tap Done to check it.");
+    await userEvent.click(inScan("Done, scan another"));
+    await expect.poll(saidHere).toBe("Contacts kept. Show the next one.");
+  });
+
+  test("a kept row opens its check, and the scanner is back when that is left", async () => {
+    offered();
+    await openAdd();
+    await userEvent.click(scanButton());
+    await pickPhoto();
+    await found(() => document.querySelector("[data-scan-taken]"));
+    await userEvent.click(inScan("Done, scan another"));
+    await userEvent.click(
+      page.elementLocator(await found(() => document.querySelector<HTMLElement>("[data-scan-kept]"))),
+    );
+    // Its check is Jot's own, over the form; the scanner makes room for it.
+    await expect.poll(() => reviewRows().length).toBe(4);
+    expect(document.querySelector("[data-scan-screen]")).toBeNull();
+    await userEvent.click(
+      page
+        .elementLocator(await found(() => document.querySelector<HTMLElement>("[data-scan-review]")))
+        .getByRole("button", { name: "Cancel", exact: true }),
+    );
+    await found(() => document.querySelector("[data-scan-screen]"));
+    expect(quickEntryIsOpen()).toBe(false);
+    // What it kept still waits, and is listed.
+    expect(waiting()).toEqual(["contacts"]);
+    await expect.poll(() => document.querySelectorAll("[data-scan-kept]").length).toBe(1);
+  });
+
+  test("the box lists all that waits in Jot; Done with nothing scanned here just closes the scanner", async () => {
+    offered();
+    const id = startScan(TEST_GROUP.id, TEST_USER.id);
+    keepScan(id, { text: "Blood pressure was fine today", readings: [] });
+    await openAdd();
+    await userEvent.click(scanButton());
+    await expect.poll(() => document.querySelectorAll("[data-scan-kept]").length).toBe(1);
+    // Nothing was kept in this sitting: nothing says so.
+    expect(saidHere()).toBeUndefined();
+    await userEvent.click(inScan("Done"));
+    await waitUntil(() => !document.querySelector("[data-scan-screen]"), "the scan to close");
+    expect(quickEntryIsOpen()).toBe(false);
+    expect(FORM()).not.toBeNull();
+    expect(scansNow().length).toBe(1);
   });
 });
 

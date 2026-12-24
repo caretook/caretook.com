@@ -68,7 +68,7 @@ const open = async (options: Partial<DeviceOptions> = {}) => {
 };
 const sheet = () => page.getByRole("dialog", { name: "Jot" });
 const box = () => sheet().getByRole("textbox", { name: "What happened?" });
-const scanButton = () => page.getByRole("button", { name: "Scan a label, a list or a page" });
+const scanButton = () => page.getByRole("button", { name: "Scan a label, a list or a report" });
 const all = () => [...document.querySelectorAll<HTMLElement>("[data-quick-line]")];
 /** What every line is, the newest first. */
 const lines = () => all().map((one) => one.dataset.quickLine);

@@ -667,7 +667,7 @@ describe("a whole list", () => {
           document.querySelector("[data-scan-page]")?.textContent
         ),
       )
-      .toContain("whole page");
+      .toContain("list or report");
     await expect.element(page.getByRole("button", { name: "Done" })).toBeDisabled();
   });
 });

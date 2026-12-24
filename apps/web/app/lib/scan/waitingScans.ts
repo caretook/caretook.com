@@ -167,8 +167,39 @@ export const endSitting = () => {
   away = false;
 };
 
+/**
+ * A scanner opened from a form (`useScanDoor`) asks for one line's check: Jot, which holds the checks, opens with
+ * it and closes again when it is left. `gone`: the check left for the full form, so the scanner isn't come back to.
+ */
+let asked: { id: number; gone: () => void } | null = null;
+export const askCheck = (id: number, gone: () => void) => {
+  asked = { id, gone };
+  for (const hear of askers) hear();
+};
+/** The one Jot has opened, until it is left. */
+let answering: { id: number; gone: () => void } | null = null;
+/** The check asked for, taken: it is asked once. */
+export const takeAskedCheck = () => {
+  answering = asked;
+  asked = null;
+  return answering;
+};
+/** The check in hand is left: what asked for it, if a form's scanner did. */
+export const endAskedCheck = () => {
+  const was = answering;
+  answering = null;
+  return was;
+};
+const askers = new Set<() => void>();
+/** Hear `askCheck` (Jot's lines); returns the cleanup. */
+export const onAskedCheck = (hear: () => void) => {
+  askers.add(hear);
+  return () => void askers.delete(hear);
+};
+
 /** Every line goes. */
 export const dropWaitingScans = () => {
+  asked = answering = null;
   if (scans.length) set([]);
 };
 
