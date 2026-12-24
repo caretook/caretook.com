@@ -212,6 +212,7 @@ export function DisplayTry({ onBack }: { onBack: () => void }) {
   return (
     <main className="flex h-dvh flex-col gap-3 overflow-y-auto bg-base-100 p-4">
       <h1 className="text-xl font-semibold">Try a device's display</h1>
+      <DisplayModelLook />
       <p className="text-sm">
         Take one photo of the device's screen with the phone's camera. After the photo, move and scale it so
         the screen fills the square, then Use Photo. Build {BUILD}; {total} counted.
@@ -251,7 +252,6 @@ export function DisplayTry({ onBack }: { onBack: () => void }) {
         {step === "camera" ? "The camera is open…" : "Take a photo"}
       </Button>
       {step === "camera" && <Button onClick={() => leave()}>Start over</Button>}
-      <DisplayModelLook />
       <Button onClick={onBack}>Back</Button>
     </main>
   );

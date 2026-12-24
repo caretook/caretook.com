@@ -2,19 +2,18 @@ import { useRef, useState } from "react";
 import { Button } from "~/components/ui";
 import { PHOTOS_FOLDER } from "./displayTryNames";
 
-// A first look, in the label check alone and only in the build made against the iOS 27 kit
-// (ios/App/App/DisplayModel.swift): hands a kept display photo, as cut, to the phone's own model with a plain
-// ask, and shows the model's answer as it came beside the photo. Does it read anything at all? Nothing is kept,
-// counted or logged: the answer is on this screen and gone when it closes.
+// A try, in the label check alone and only in the build made against the iOS 27 kit
+// (ios/App/App/DisplayModel.swift): the phone's own model reads every kept display photo three times, and what
+// it said is written beside the photos for the Mac to fetch and score (`pnpm scan:display-try`, then
+// `pnpm scan:read-displays`). This page learns counts only.
 
-type KeptOnPhone = { id: string; device: string; picture: string };
-type Answer = { text: string; seconds: number } | { failed: string; seconds?: number };
-type DisplayModelPlugin = {
-  kept(options: {
-    folder: string;
-  }): Promise<{ photos: KeptOnPhone[]; model: boolean; system: string } | { failed: string }>;
-  ask(options: { folder: string; id: string }): Promise<Answer>;
-};
+/** How often each photo is asked: a reading counts as sure only when every answer agrees. */
+const RUNS = 3;
+
+type Read =
+  | { photos: number; answers: number; failures: number; unwritten: number; seconds: number }
+  | { failed: string };
+type DisplayModelPlugin = { readKept(options: { folder: string; runs: number }): Promise<Read> };
 
 /** Once, and in an object, never bare: the plugin is a proxy whose `then` never answers. */
 let plugin: Promise<{ DisplayModel: DisplayModelPlugin }> | undefined;
@@ -23,70 +22,45 @@ const load = () =>
     DisplayModel: registerPlugin<DisplayModelPlugin>("DisplayModel"),
   })));
 
+const FAILED: Record<string, string> = {
+  backup: "Stopped: the phone couldn't confirm the photos' folder stays out of its backups.",
+  unavailable: "The phone's own model isn't ready on this phone.",
+};
+
 export function DisplayModelLook() {
-  const [photos, setPhotos] = useState<KeptOnPhone[] | null>(null);
   const [said, setSaid] = useState<string | null>(null);
-  const [answers, setAnswers] = useState<Record<string, Answer | "asking">>({});
-  const busy = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const reading = useRef(false);
 
-  async function open() {
+  async function read() {
+    if (reading.current) return;
+    reading.current = true;
+    setBusy(true);
+    setSaid("Reading… this can take several minutes. Keep this screen open.");
     try {
-      const found = await (await load()).DisplayModel.kept({ folder: PHOTOS_FOLDER });
-      if ("failed" in found) return setSaid(`Couldn't list the kept photos (${found.failed}).`);
-      setPhotos(found.photos);
-      setSaid(
-        `iOS ${found.system}; the phone's model is ${found.model ? "ready" : "NOT ready"}; ${found.photos.length} kept.`,
-      );
+      const done = await (await load()).DisplayModel.readKept({ folder: PHOTOS_FOLDER, runs: RUNS });
+      if ("failed" in done) setSaid(FAILED[done.failed] ?? `Stopped (${done.failed}).`);
+      else
+        setSaid(
+          `Done in ${Math.round(done.seconds)} s: ${done.photos} photos, ${done.answers} answers, ` +
+            `${done.failures} without an answer` +
+            (done.unwritten ? `, ${done.unwritten} photos whose answers couldn't be kept` : "") +
+            ". Plug the phone into your Mac; the answers are scored there.",
+        );
     } catch {
-      setSaid("This build has no picture reading by the phone's model (it needs the build made on GitHub).");
-    }
-  }
-
-  async function ask(ids: string[]) {
-    if (busy.current) return;
-    busy.current = true;
-    try {
-      for (const id of ids) {
-        setAnswers((before) => ({ ...before, [id]: "asking" }));
-        let answer: Answer;
-        try {
-          answer = await (await load()).DisplayModel.ask({ folder: PHOTOS_FOLDER, id });
-        } catch {
-          answer = { failed: "no answer from the plugin" };
-        }
-        setAnswers((before) => ({ ...before, [id]: answer }));
-      }
+      setSaid("This build can't ask the phone's model (it needs the build made on GitHub).");
     } finally {
-      busy.current = false;
+      reading.current = false;
+      setBusy(false);
     }
   }
 
   return (
-    <section className="flex flex-col gap-3 border-t pt-4">
-      <h2 className="font-semibold">The phone's own model, reading a kept photo</h2>
+    <section className="flex flex-col gap-2">
+      <Button variant="primary" className="min-h-16 text-xl" disabled={busy} onClick={() => void read()}>
+        {busy ? "Reading…" : "Read my kept photos"}
+      </Button>
       {said && <p role="status">{said}</p>}
-      {!photos && <Button onClick={() => void open()}>Show the kept photos</Button>}
-      {photos && photos.length > 1 && (
-        <Button variant="primary" onClick={() => void ask(photos.map(({ id }) => id))}>
-          Ask about all {photos.length}
-        </Button>
-      )}
-      {photos?.map(({ id, device, picture }) => {
-        const answer = answers[id];
-        return (
-          <div key={id} className="flex flex-col gap-2 border-t pt-3">
-            <img src={picture} alt={`The kept ${device}`} className="w-40 rounded" />
-            <Button onClick={() => void ask([id])}>Ask about this {device}</Button>
-            {answer === "asking" && <p>Asking…</p>}
-            {answer && answer !== "asking" && (
-              <p className="whitespace-pre-wrap">
-                {"text" in answer ? answer.text : `No answer: ${answer.failed}`}
-                {answer.seconds !== undefined && ` (${answer.seconds.toFixed(1)} s)`}
-              </p>
-            )}
-          </div>
-        );
-      })}
     </section>
   );
 }

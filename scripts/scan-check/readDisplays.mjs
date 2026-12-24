@@ -14,6 +14,7 @@
 // (commit 64875dedc has it, with its drawn displays); a later way is added to the reader and to WAYS, and is
 // scored here on the photos already kept.
 
+import { readModel, reportModel, scoreModel } from "./displayModel.mjs";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -368,6 +369,14 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       const truth = readTruth(dir);
       if (flag("--show")) console.log(shown(photos, truth));
       console.log(report(score(photos, truth)));
+      console.log(
+        reportModel(
+          scoreModel(
+            photos.map((photo) => ({ ...photo, model: readModel(dir, photo.id) })),
+            truth,
+          ),
+        ),
+      );
     }
   } catch (error) {
     console.error(error.message);

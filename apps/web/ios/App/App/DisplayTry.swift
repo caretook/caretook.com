@@ -103,7 +103,7 @@ class DisplayTry: CAPPlugin, CAPBridgedPlugin, UIImagePickerControllerDelegate, 
     /// of the phone's backups: asked for, then READ BACK, since a photo of someone's reading must not leave the
     /// phone that way. Nil when the name is no plain folder's or the phone doesn't confirm it. The page names
     /// the folder (displayTryNames.ts), so its name has one home.
-    private static func guarded(_ name: String) -> URL? {
+    static func guarded(_ name: String) -> URL? {
         guard name.range(of: "^[a-z-]+(/[a-z-]+)*$", options: .regularExpression) != nil,
             let support = try? FileManager.default.url(
                 for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
