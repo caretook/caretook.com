@@ -702,7 +702,8 @@ Lymphocytes (absolute) | 1.4 | | 10^3/uL | 1.0 - 4.8
   },
   {
     id: "L23BareRangePasted",
-    layout: "blocks with no word over anything: the name, the value, the unit under it, the range alone, an arrow",
+    layout:
+      "blocks with no word over anything: the name, the value, the unit under it, the range alone, an arrow",
     lines: pasted(`
 My results
 Renal panel
@@ -813,7 +814,8 @@ Collected Jan 14, 2026
   },
   {
     id: "L26NameColonPasted",
-    layout: "the name and its value on one line after a colon, the flag in brackets, the range on the next line",
+    layout:
+      "the name and its value on one line after a colon, the flag in brackets, the range on the next line",
     lines: pasted(`
 Patient portal: test details
 Date of service: 02/03/2026
@@ -868,5 +870,34 @@ Intervalo normal: 135 - 145 mmol/L
       v("Trigliceridos", "142", "mg/dL", "< 150 mg/dL"),
       v("Sodio", "139", "mmol/L", "135 - 145"),
     ),
+  },
+  {
+    id: "L28HeadingDatePasted",
+    layout: "lines with no header under a heading that ends in the date, dots leading to the values",
+    lines: pasted(`
+Avery Samplewood, born 03/14/1948
+Printed 07/02/2026
+Lipids, fasting 12 h
+Results from 06/17/2026
+Total cholesterol ........ 188 mg/dL (<200)
+HDL cholesterol .......... 39 mg/dL (40-60) L
+Triglycerides ............ 210 mg/dL (0-149) H
+LDL, calculated .......... 107 mg/dL (0-99) H
+Non-HDL cholesterol ...... 149 mg/dL
+Thyroid 06/20/2026
+TSH ...................... 3.1 mIU/L (0.4-4.5)
+Free T4 .................. 1.2 ng/dL (0.8-1.8)
+`),
+    rows: [
+      ...on(
+        "2026-06-17",
+        v("Total cholesterol", "188", "mg/dL", "<200"),
+        v("HDL cholesterol", "39", "mg/dL", "40-60", "low"),
+        v("Triglycerides", "210", "mg/dL", "0-149", "high"),
+        v("LDL, calculated", "107", "mg/dL", "0-99", "high"),
+        { ...v("Non-HDL cholesterol", "149", "mg/dL"), doubt: "unsure" as const },
+      ),
+      ...on("2026-06-20", v("TSH", "3.1", "mIU/L", "0.4-4.5"), v("Free T4", "1.2", "ng/dL", "0.8-1.8")),
+    ],
   },
 ];

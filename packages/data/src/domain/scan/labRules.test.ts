@@ -309,6 +309,36 @@ describe("lines with no header row", () => {
     ]);
   });
 
+  it("takes a heading that ends in a date for the day of the rows under it, whatever word leads it", () => {
+    const days = (...lines: string[]) => rowsOf(typed(...lines)).map((row) => row.reading.values.day);
+    const two = ["Sodium 140 mmol/L 135-145", "Potassium 4.1 mmol/L 3.5-5.1"];
+    expect(days("Results from 06/17/2026", ...two)).toEqual(["2026-06-17", "2026-06-17"]);
+    expect(days("Lipids 06/17/2026", two[0]!, "Thyroid June 20, 2026", two[1]!)).toEqual([
+      "2026-06-17",
+      "2026-06-20",
+    ]);
+    // A date the page names as the sample's is surer than a heading's.
+    expect(days("Visit 06/17/2026", "Collected: 06/15/2026", ...two)).toEqual(["2026-06-15", "2026-06-15"]);
+    // Never the birth date, when it was printed, or a date alone on its line.
+    expect(days("Avery Samplewood, born 03/14/1948", "Printed 07/02/2026", "07/03/2026", ...two)).toEqual([
+      undefined,
+      undefined,
+    ]);
+  });
+
+  it("parts a name from its value at a run of dots, and takes no heading with a duration for a test", () => {
+    expect(
+      values(
+        "Lipids, fasting 12 h",
+        "Total cholesterol ........ 188 mg/dL (<200)",
+        "HDL cholesterol . . . . 39 mg/dL (40-60) L",
+      ),
+    ).toEqual([
+      { name: "Total cholesterol", result: "188", unit: "mg/dL", rangeText: "<200" },
+      { name: "HDL cholesterol", result: "39", unit: "mg/dL", low: "40", high: "60", flag: "low" },
+    ]);
+  });
+
   it("reads nothing when fewer than two lines show a range or a flag", () => {
     expect(values("Sodium 140 mmol/L 135-145", "Room 12")).toEqual([]);
     expect(values("Room 12", "Floor 3", "Bed 2")).toEqual([]);

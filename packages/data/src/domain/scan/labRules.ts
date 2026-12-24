@@ -156,8 +156,23 @@ function datesIn(rows: readonly PageRow[], pageSpanish: boolean | null): Dated[]
       }
     });
   });
+  // A heading that ends in a date ("Results from 06/17/2026", "Lipids 06/17/2026") dates the rows under it,
+  // whatever word leads it: the least sure, and never a birth date or when the page was printed or sent.
+  rows.forEach((row, at) => {
+    if (found.some((one) => one.row === at)) return;
+    const line = foldLine(row.text);
+    const heading = new RegExp(
+      `^\\p{L}[\\p{L} ,.:'-]*?[ :,-](${DATE})(?:[ ,]+(?:at )?\\d{1,2}:\\d{2}(?: ?[ap]m)?)?$`,
+      "u",
+    ).exec(line);
+    if (heading && !NOT_THE_DAY.test(line))
+      found.push({ rank: DATE_NAMES.length, row: at, day: labDay(heading[1]!, pageSpanish) });
+  });
   return found;
 }
+
+const NOT_THE_DAY =
+  /\b(?:birth|dob|born|nacimiento|nac|printed|print|impreso|impresion|page|pagina|fax|sent|enviado|received|recibido|expires|vence|ordered|solicitado|age|edad|since|desde|next|proxima|proximo|due|appointment|cita)\b/;
 
 // ---------------------------------------------------------------------------
 // Cells
@@ -377,7 +392,7 @@ const RESULT_WORDS =
 
 /** A unit that is a medicine's or a count's, never a lab's when it stands alone. */
 const NOT_A_LAB_UNIT =
-  /^(?:mg|mcg|ug|g|ml|l|iu|units?|tablets?|tabs?|capsules?|caps?|puffs?|drops?|doses?|times?|x|days?|weeks?|months?|years?|hours?|hrs?|am|pm|st|ave|rd|suite|of)$/i;
+  /^(?:mg|mcg|ug|g|ml|l|iu|units?|tablets?|tabs?|capsules?|caps?|puffs?|drops?|doses?|times?|x|days?|weeks?|months?|years?|hours?|hrs?|h|min|mins|minutes?|horas?|am|pm|st|ave|rd|suite|of)$/i;
 const isLabUnit = (unit: string) =>
   unit.split(" ").length <= 2 &&
   !unit.split(" ").some((word) => NOT_A_LAB_UNIT.test(word)) &&
@@ -446,7 +461,9 @@ const NAME_WORDS = 6;
 
 /** A line that holds a test and its value with no header over it, by its shape; null for any other line. */
 function shapeRow(row: PageRow, spanish: boolean): Loose | null {
-  const cells = row.cells.map((cell) => cell.text.trim());
+  /** Dots leading across from a name to its value part them, and are nobody's. */
+  const undotted = (text: string) => text.replace(/(?:\s*[.·…_]){3,}\s*/g, " ").trim();
+  const cells = row.cells.map((cell) => undotted(cell.text)).filter(Boolean);
   const read = (name: string, rest: string) => {
     // A label of a stacked block, a question, a phone number or a sentence is no name.
     const label =
@@ -457,11 +474,12 @@ function shapeRow(row: PageRow, spanish: boolean): Loose | null {
     const tail = isTest(name) && !label && /\p{L}{2}/u.test(name) ? tailOf(rest, spanish) : null;
     return tail && { name, tail };
   };
-  if (/^(?:page|pagina|pag) \d/.test(foldHead(row.text))) return null;
+  // A page's foot and a line with a date in it are no test's.
+  if (/^(?:page|pagina|pag) \d/.test(foldHead(row.text)) || HAS_DATE.test(foldLine(row.text))) return null;
   // The cells say where the name ends; one cell is cut at the first word that is a value.
   let found = cells.length > 1 ? read(nameEnd(cells[0]!), cells.slice(1).join(" ")) : null;
   if (!found) {
-    const words = row.text.trim().split(/\s+/);
+    const words = undotted(row.text).split(/\s+/);
     // A number that is a word of its own: "25-OH" and "B12" are the name's.
     const value = new RegExp(`^${COMPARED}(?:[%*]|[HLA]{1,2})?(?=\\s|$)`);
     for (let at = 1; at < words.length; at++) {
@@ -510,7 +528,11 @@ const RANGE_ALONE = new RegExp(
 );
 /** Words and a colon before what they name. */
 const UNKNOWN_LABEL = /^[\p{L}][\p{L}.' ]{1,38}:\s*/u;
-const HAS_DATE = new RegExp(`(?:^|[^\\p{L}\\p{N}])${DATE}`, "u");
+/** A date somewhere on a line: in digits only with one mark between all three, so that "12.0-15.5" is none. */
+const HAS_DATE = new RegExp(
+  String.raw`(?:^|[^\p{L}\p{N}.,])(?:\d{4}([-/.])\d{1,2}\1\d{1,2}|\d{1,2}([-/.])\d{1,2}\2(?:\d{4}|\d{2})|${DAY_MONTH}|${MONTH_DAY})(?![\d/.-]*\d)`,
+  "u",
+);
 /** The most lines a stacked test has under its name, and how far under it its value may stand. */
 const BLOCK_LINES = 8;
 const VALUE_WITHIN = 3;
@@ -623,12 +645,14 @@ function blockRow(rows: readonly PageRow[], at: number, spanish: boolean, head: 
       values.rangeText = rows[k]!.text.trim();
     } else if (!result && takeValue(line, false)) {
       // The value, read.
-    } else if (result && !(result).unit && !values.unit && UNIT_ALONE.test(line)) {
+    } else if (result && !result.unit && !values.unit && UNIT_ALONE.test(line)) {
       values.unit = rows[k]!.text.trim();
     } else if (HAS_DATE.test(foldLine(rows[k]!.text)) && !isLooseLine(rows[k]!, spanish)) {
       // A date inside a block is nobody's.
+      continue;
     } else if (result && new RegExp(`^${NUMBER}$`).test(line)) {
       // A bar's leftover number.
+      continue;
     } else break;
     used = k - at;
   }
@@ -667,7 +691,8 @@ export function readLabReport(text: ScanText): ScanRow<LabKey>[] {
   const rows = pageRows(text);
   const tables = rows.map(tableOf);
   const pageSpanish = tables.some((table) => table?.spanish) ? true : tables.some(Boolean) ? false : null;
-  const dates = datesIn(rows, pageSpanish);
+  const looseSpanish = rows.some((row) => SPANISH_LINE.test(foldHead(row.text)));
+  const dates = datesIn(rows, pageSpanish ?? looseSpanish);
   /** The surest date named at or over a row, the nearest of those; else the surest on the page. */
   const dayAt = (at: number) => {
     const rank = Math.min(...dates.map((date) => date.rank));
@@ -676,8 +701,9 @@ export function readLabReport(text: ScanText): ScanRow<LabKey>[] {
   };
   const found: (ScanRow<LabKey> & { at: number })[] = [];
   const loose: { row: Loose; at: number }[] = [];
-  const push = (at: number, values: Values, source: string, unsure: boolean) => {
-    const day = dayAt(at);
+  const push = (at: number, values: Values, source: string, unsure: boolean, last = at) => {
+    // A block's own date line stands under its name.
+    const day = dayAt(last);
     const long =
       (values.name?.length ?? 0) > LAB_VALUE_LIMITS.name ||
       (values.result?.length ?? 0) > LAB_VALUE_LIMITS.text ||
@@ -690,7 +716,6 @@ export function readLabReport(text: ScanText): ScanRow<LabKey>[] {
       ...((unsure || long) && { doubt: "unsure" as const }),
     });
   };
-  const looseSpanish = rows.some((row) => SPANISH_LINE.test(foldHead(row.text)));
   let table: Table | null = null;
   /** The table row last read, for a name that goes on under it. */
   let last: { at: number; row: PageRow } | null = null;
@@ -734,7 +759,7 @@ export function readLabReport(text: ScanText): ScanRow<LabKey>[] {
       const beside = [loose[i - 1], loose[i + 1]].some((near) => near?.row.proof);
       const plain = !row.proof && !row.values.unit;
       if (plain && !beside) return;
-      push(at, row.values, row.source, row.unsure || !row.proof);
+      push(at, row.values, row.source, row.unsure || !row.proof, at + row.rows - 1);
     });
   return found.sort((a, b) => a.at - b.at).map(({ at: _, ...row }) => row);
 }
