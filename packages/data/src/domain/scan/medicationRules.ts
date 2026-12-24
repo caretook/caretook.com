@@ -83,7 +83,8 @@ const PRESCRIBER_WORDS = ["prescriber", "prescribed", "physician", "provider", "
 const PHARMACY_WORDS = ["pharmacy", "pharmacist", "drugs", "drugstore", "apothecary", "farmacia"];
 const PRESCRIBER =
   /^\W*(?:(?:prescriber|prescribed\s+by|physician|provider|doctor|prescriptor|recetado\s+por|m[eé]dico)\s*[:.-]?\s*|(?=dra?\b))(.*)$/i;
-const CREDENTIAL = /,?\s*\b(?:M\.?D|D\.?O|N\.?P)\b\.?\s*$/i;
+/** In capitals: "Swallow whole. Do" names no D.O. */
+const CREDENTIAL = /,?\s*\b(?:M\.?D|D\.?O|N\.?P)\b\.?\s*$/;
 const PHARMACY = /\b(?:pharmacy|drugs|drugstore|apothecary|farmacia)\b/i;
 /** Words of a sentence, so the line isn't a name: "CALL YOUR PHARMACY FOR REFILLS". */
 const SENTENCE = /\b(?:your|call|ask|this|the|contact|if|su|llame|pregunte)\b/i;
@@ -459,62 +460,119 @@ const otherStarts = (text: string) => {
   return found.length ? Math.min(...found) : -1;
 };
 
-/** A line's words before another field's, when they are plain ones. */
+/** Another field, a medicine's or a person's line: directions end there, whatever comes after. */
+const stopsDirections = (text: string, isName: (line: string) => boolean) =>
+  !/\p{L}/u.test(text) ||
+  OTHER_LINE.test(text) ||
+  PHONE.test(text) ||
+  HAS_DATE.test(text) ||
+  words(text).some(namesPeople) ||
+  isDrugLine(text) ||
+  isName(text);
+
+/**
+ * A line's words before another field's, when they are plain ones. `stop`: another field's line. `skip`: words that
+ * aren't plain, which a camera reads between two rows of directions (a part of another row, small print misread).
+ */
 const headOf = (text: string, isName: (line: string) => boolean) => {
   const at = otherStarts(text);
   const head = (at < 0 ? text : text.slice(0, at)).trim();
-  return head && !directionsEnd(head, isName) ? { text: head, whole: at < 0 } : null;
+  if (!head || stopsDirections(head, isName)) return "stop";
+  return directionsEnd(head, isName) ? "skip" : { text: head, whole: at < 0 };
+};
+
+/** The times a label prints as a grid to tick: no part of the directions when alone on a row. */
+const TIME_GRID = /^\W*(?:morning|midday|noon|evening|bedtime)\W*$/i;
+const plainWords = (text: string) =>
+  words(text).filter((word) => /^\d+$/.test(word) || DIRECTIONS_WORDS.has(word)).length;
+const letters = (text: string) => words(text).join("");
+/** The same row read again a little lower, as a turning bottle gives it. */
+const saysAgain = (a: string, b: string) => {
+  const [whole, part] = [letters(a), letters(b)];
+  if (part.startsWith(whole) || lettersApart(whole, part, 2) <= 2) return true;
+  // A piece of it, maybe a letter off: "AKE 1 CAPS" of "TAKE 1 CAPSULE BY".
+  if (part.length < 5) return false;
+  for (let at = 0; at + part.length <= whole.length; at++)
+    if (lettersApart(whole.slice(at, at + part.length), part, 1) <= 1) return true;
+  return false;
 };
 
 /**
  * Fill first: the directions as far as they can be read, whatever is in doubt. From a verb, at a row's start or
- * after other words, down to the stop rule; of two readings of one row in one place, the first; of several runs,
- * the longest that says a dose. A row another field's words run into gives its words before them.
+ * after other words, down to another field's row. A label prints them large, with small print beside and between
+ * (warnings, a pharmacy's lines) that a turning bottle scatters among them: rows much smaller than the first are
+ * passed over, as are words that aren't plain, a row read twice (the reading with more plain words stands), and a
+ * time grid's word; a row too far under the last isn't theirs. Of several runs, the largest print, then one that
+ * says a dose, then the longest.
  */
 const bestDirections = (lines: readonly ScanLine[], isName: (line: string) => boolean): Directions => {
   const used = new Set<ScanLine>();
-  const runs: string[] = [];
-  lines.forEach((start, i) => {
+  const runs: { text: string; height: number }[] = [];
+  // The largest print first: small print's "Take this with water" must not take a row of the directions.
+  const byPrint = lines
+    .map((start, i) => ({ start, i }))
+    .sort((a, b) => (b.start.box?.height ?? 0) - (a.start.box?.height ?? 0));
+  byPrint.forEach(({ start, i }) => {
     if (used.has(start)) return;
     const verbAt = directionsStart(start.text);
     if (verbAt < 0 || NOT_A_DOSE.test(start.text.slice(verbAt))) return;
     // Plain words before the verb are the directions' own: "ON AN EMPTY STOMACH, TAKE 1 TABLET".
     const within = verbAt > 0 && !directionsEnd(start.text.slice(0, verbAt), isName) ? 0 : verbAt;
     const first = headOf(start.text.slice(within), isName);
-    if (!first) return;
+    if (typeof first === "string") return;
+    const pieces = [{ line: start, text: first.text.replace(DIRECTIONS_LABEL, "") }];
+    const run = () => pieces.map((piece) => piece.text).join(" ");
     const found = [start];
-    let run = first.text.replace(DIRECTIONS_LABEL, "");
-    // Under the start, or the rest of a row whose start is: the camera saw the row in two pieces.
-    let last = start;
-    const under = first.whole
-      ? lines.slice(i + 1).filter((line) => {
-          const goesOn = inColumn(start, line) || inRow(last, line);
-          if (goesOn) last = line;
-          return goesOn;
-        })
-      : [];
-    for (const [k, line] of under.entries()) {
-      // The same row read twice: its first reading stands.
-      if (found.some((other) => onTop(other, line))) {
+    const big = (line: ScanLine) => !start.box || !line.box || line.box.height >= 0.75 * start.box.height;
+    const rest = first.whole ? lines.slice(i + 1) : [];
+    for (const [k, line] of rest.entries()) {
+      const last = pieces.at(-1)!.line;
+      // Under the start, or the rest of a row whose start is: the camera saw the row in two pieces.
+      if (!(inColumn(start, line) || inRow(last, line)) || !big(line)) continue;
+      // Rows stand a little over their height apart; a turning bottle drifts them, so further when more must come.
+      const reach = needsMore(run()) ? 3 : 1.8;
+      if (last.box && line.box && line.box.y - last.box.y > reach * last.box.height) break;
+      // The same row read twice: the reading with more plain words stands.
+      const twice = pieces.find((piece) => onTop(piece.line, line));
+      if (twice) {
+        const again = headOf(
+          line.text.slice(Math.max(0, twice === pieces[0] ? directionsStart(line.text) : 0)),
+          isName,
+        );
+        if (typeof again !== "string" && again.whole && plainWords(again.text) > plainWords(twice.text))
+          twice.text = again.text.replace(DIRECTIONS_LABEL, "");
         found.push(line);
         continue;
       }
+      if (pieces.some((piece) => saysAgain(piece.text, line.text))) {
+        found.push(line);
+        continue;
+      }
+      // Theirs only after a word that takes a time: "… AT" / "BEDTIME", never "… TIMES A" / "NOON".
+      if (
+        TIME_GRID.test(line.text) &&
+        !/\b(?:at|the|every|each|before|after|until|by|and|or)\W*$/i.test(run())
+      )
+        continue;
       // A number alone is another field's, unless directions go on under it: "FOR" / "7" / "DAYS".
-      const after = under[k + 1];
+      const after = rest.slice(k + 1).find((next) => inColumn(start, next) && big(next));
       const number =
-        !/\p{L}/u.test(line.text) && needsMore(run) && !!after && !directionsEnd(after.text, isName);
+        !/\p{L}/u.test(line.text) && needsMore(run()) && !!after && !directionsEnd(after.text, isName);
       const more = number ? { text: line.text.trim(), whole: true } : headOf(line.text, isName);
-      if (!more) break;
+      if (more === "stop") break;
+      if (more === "skip") continue;
       found.push(line);
-      run = `${run} ${more.text}`;
+      pieces.push({ line, text: more.text });
       if (!more.whole) break;
     }
     for (const line of found) used.add(line);
-    runs.push(run);
+    runs.push({ text: run(), height: start.box?.height ?? 0 });
   });
-  const doses = runs.filter((run) => SAYS_DOSE.test(run));
-  const said = (run: string) => scanTokens(run).join(" ");
-  const longest = (doses.length ? doses : runs).reduce(
+  const tallest = Math.max(0, ...runs.map((one) => one.height));
+  const large = runs.filter((one) => one.height >= 0.8 * tallest).map((one) => one.text);
+  const doses = large.filter((text) => SAYS_DOSE.test(text));
+  const said = (text: string) => scanTokens(text).join(" ");
+  const longest = (doses.length ? doses : large).reduce(
     (a, b) => (said(b).length > said(a).length ? b : a),
     "",
   );
@@ -595,7 +653,7 @@ const nameUpTo = (text: string) => {
   const cut = /\d|\b(?:qty|quantity|refills?|rx|phone|ph|tel|date|cantidad|receta|fecha)\b/i.exec(text);
   return text
     .slice(0, cut?.index)
-    .replace(/^[\s:.,#-]+|[\s:,#(-]+$/g, "")
+    .replace(/^[^\p{L}\p{N}]+|[\s:.,#(-]+$/gu, "")
     .trim();
 };
 
@@ -620,6 +678,23 @@ const pharmaciesIn = (lines: readonly string[]) =>
     return isName && !saidTwice(name) ? name : undefined;
   });
 const pharmacyIn = (lines: readonly string[]): Answer => only(pharmaciesIn(lines));
+
+/** Fill first: a prescription's number after its word misread ("R× 6104427"), and the count of a part fill ("QTY: 60/180"). */
+const RX_MISREAD = /^\W*r\S?\W*(\d{6,8})(?![\d/-])/i;
+const QUANTITY_OF = /\b(?:qty|quantity|qnty)\b[\s.:#]*(\d+)\s*\/\s*\d+(?![\d/])/i;
+/** A label's short word for the prescriber, "PRSCBR:", which a camera reads many ways. */
+const PRSCBR = /^\W*(\p{L}{4,8})\s*[:.]?\s+(\p{L}\.?\s+\p{L}[\p{L}'’-]+)\s*$/u;
+const shortPrescribers = (lines: readonly string[]) =>
+  lines.flatMap((line) => {
+    const [, word = "", name = ""] = PRSCBR.exec(line) ?? [];
+    return word && lettersApart(word.toLowerCase(), "prscbr", 2) <= 2 ? [name.replace(/\s+/g, " ")] : [];
+  });
+/** The value most readings gave, the first among equals. */
+const mostSaid = (found: readonly string[]) => {
+  const times = new Map<string, number>();
+  for (const value of found) times.set(value, (times.get(value) ?? 0) + 1);
+  return [...times].sort((a, b) => b[1] - a[1])[0]?.[0];
+};
 
 /** A row of a name's words and nothing else: what a narrow label wrapped off the row beside it. */
 const isNameRow = (line: string | undefined): line is string =>
@@ -656,7 +731,7 @@ const wrappedPharmacy = (lines: readonly string[]) =>
 
 /** What the pill looks like: "ROUND WHITE TABLET", "Imprinted with L 10". Never the medicine's name. */
 const DESCRIBES =
-  /\b(?:imprint(?:ed)?|round|oval|oblong|shaped?|colou?r(?:ed)?|scored|side\s*[12]|white|yellow|pink|blue|green|orange|peach|tan|brown|purple|gr[ae]y|redond[oa]|blanc[oa])\b/i;
+  /\b\w*[np]ted\s+with\b|\b(?:imprint(?:ed)?|round|oval|oblong|shaped?|colou?r(?:ed)?|scored|side\s*[12]|white|yellow|pink|blue|green|orange|peach|tan|brown|purple|gr[ae]y|redond[oa]|blanc[oa])\b/i;
 
 /** What a label puts before the medicine's name. */
 const NAME_LABEL = /^\W*(?:drug|medication|medicine|med|product|medicamento)(?:\s+name)?\s*:\s*/i;
@@ -1015,11 +1090,13 @@ export function readLabel(
     strength: anyStrength[0],
     form: first(forms) ?? first(rest.map(formIn)) ?? formIn(directions.answer.value ?? ""),
     directions: directions.answer.value,
-    quantity: first(beside(rest, QUANTITY)),
+    quantity: first(beside(rest, QUANTITY)) ?? first(rest.map((line) => QUANTITY_OF.exec(line)?.[1])),
     refillsLeft: first(refillsIn(rest)),
-    rxNumber: first(beside(rest, RX).filter((value) => !value || !PHONE_ONLY.test(value))),
+    rxNumber:
+      first(beside(rest, RX).filter((value) => !value || !PHONE_ONLY.test(value))) ??
+      mostSaid(rest.flatMap((line) => RX_MISREAD.exec(line)?.[1] ?? [])),
     lastFilledOn: fillDateIn(rest, today).found[0] ?? anyDateIn(rest, today),
-    prescriberName: first(prescribersIn(rest)),
+    prescriberName: first(prescribersIn(rest)) ?? mostSaid(shortPrescribers(rest)),
     pharmacyName: first(pharmaciesIn(rest)) ?? wrappedPharmacy(rest),
   };
   return Object.fromEntries(
