@@ -7,6 +7,7 @@ import { medicationListTarget } from "./medicationListTarget";
 import { level, scanTokens } from "./scanText";
 
 export { CORPUS } from "./corpus.fixture";
+export { FRESH } from "./fresh.fixture";
 export { HELDOUT } from "./heldout.fixture";
 
 // How right the list rules read a page of the corpus: four things a row (its name, its strength, its

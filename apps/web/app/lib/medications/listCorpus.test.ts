@@ -1,7 +1,7 @@
 import type { PageScore } from "@caretook/data/scan-corpus";
 
 import { matchDrug, nearDrug, nearestDrugs } from "@caretook/data/domain";
-import { CORPUS, HELDOUT, scorePages, scoreTable } from "@caretook/data/scan-corpus";
+import { CORPUS, FRESH, HELDOUT, scorePages, scoreTable } from "@caretook/data/scan-corpus";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { listedNames, nameLists } from "./drugNames";
@@ -18,7 +18,11 @@ const lists = {
   nearestNames: (text: string) => nearestDrugs(text, names),
   nearName: (text: string) => nearDrug(text, names),
 };
-const scores: PageScore[] = [...scorePages(CORPUS, lists), ...scorePages(HELDOUT, lists)];
+const scores: PageScore[] = [
+  ...scorePages(CORPUS, lists),
+  ...scorePages(HELDOUT, lists),
+  ...scorePages(FRESH, lists),
+];
 
 /** The points each page has now, short of all of them; a page not named has every point. */
 const SHORT: Record<string, number> = {
@@ -27,6 +31,14 @@ const SHORT: Record<string, number> = {
   DischargeStopWords: 15,
   H02VisitSummary: 19,
   H10Insulin: 19,
+  // A form's word taken for a verb beside directions with none ("nasal spray", "1 spray in one nostril").
+  F10EmergencyRx: 15,
+  // A letter's sentences: "I have stopped her …", "I have started … 12.5 mg daily" give no row.
+  F11SpecialistLetter: 16,
+  // Names no list has and no strength beside them, and a name ending in digits ("CoQ10") before its directions.
+  F15SupplementsShots: 31,
+  // A word cut in two by the line's end ("DAI" / "LY").
+  F20FaultsPasted: 23,
 };
 
 describe("the medication list corpus, read with the app's names", () => {
