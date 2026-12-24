@@ -19,6 +19,8 @@ export type ScanLine = {
   part?: true;
   confidence?: number;
   others?: readonly ScanCandidate[];
+  /** How long a live scan saw this row say this, in milliseconds: of two readings, the one seen longer stands. */
+  held?: number;
 };
 
 /**

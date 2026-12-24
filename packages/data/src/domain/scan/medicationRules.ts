@@ -621,6 +621,7 @@ export const printedDay = (text: string): string | null => {
 /** The dates named as the fill date, none after `today`: that one is another date misnamed. */
 const fillDateIn = (lines: readonly string[], today: string) => {
   const found: string[] = [];
+  const rows: number[] = [];
   lines.forEach((line, i) => {
     let from = 0;
     for (const match of line.matchAll(DATE)) {
@@ -630,11 +631,14 @@ const fillDateIn = (lines: readonly string[], today: string) => {
       const said = /\p{L}/u.test(before) ? before : (lines[i - 1] ?? "");
       if (!FILLED.test(said) || NOT_FILLED.test(said) || (said !== before && HAS_DATE.test(said))) continue;
       const day = printedDay(match[0]);
-      if (day && day <= today) found.push(match[0]);
+      if (day && day <= today) {
+        found.push(match[0]);
+        rows.push(i);
+      }
     }
   });
   const days = new Set(found.map(printedDay));
-  return { found, answer: days.size > 1 ? { unsure: true as const } : { value: found[0] } };
+  return { found, rows, answer: days.size > 1 ? { unsure: true as const } : { value: found[0] } };
 };
 
 /** Fill first: with no date named as the fill date, the first that isn't named as another, and isn't to come. */
@@ -689,13 +693,6 @@ const shortPrescribers = (lines: readonly string[]) =>
     const [, word = "", name = ""] = PRSCBR.exec(line) ?? [];
     return word && lettersApart(word.toLowerCase(), "prscbr", 2) <= 2 ? [name.replace(/\s+/g, " ")] : [];
   });
-/** The value most readings gave, the first among equals. */
-const mostSaid = (found: readonly string[]) => {
-  const times = new Map<string, number>();
-  for (const value of found) times.set(value, (times.get(value) ?? 0) + 1);
-  return [...times].sort((a, b) => b[1] - a[1])[0]?.[0];
-};
-
 /** A row of a name's words and nothing else: what a narrow label wrapped off the row beside it. */
 const isNameRow = (line: string | undefined): line is string =>
   !!line &&
@@ -1062,6 +1059,22 @@ export function readLabel(
 
   // Fill first: where the careful reading holds a field back, the first value found stands, whatever is in doubt.
   const first = (found: readonly (string | undefined)[]) => found.find(Boolean);
+  /**
+   * Of the values the rows give, the one seen longest, the first among equals: a row misread for a moment gives way
+   * at once to the clean reading of it, and a late misreading never displaces a value seen all along.
+   */
+  const restLines = lines.filter((line) => !directions.lines.has(line));
+  const longest = (found: readonly (string | undefined)[], rows?: readonly number[]) => {
+    const seenFor = new Map<string, number>();
+    found.forEach((value, i) => {
+      if (value) seenFor.set(value, (seenFor.get(value) ?? 0) + (restLines[rows?.[i] ?? i]?.held ?? 1));
+    });
+    return [...seenFor].reduce<[string, number] | undefined>(
+      (a, b) => (a && a[1] >= b[1] ? a : b),
+      undefined,
+    )?.[0];
+  };
+  const fillDates = fillDateIn(rest, today);
   const anyStrength = [...drugs.map(({ line }) => line), ...rest.filter((line) => !OTHER_LINE.test(line))]
     .map(strengthIn)
     .flatMap((found) => (found && found !== "open" ? [found.text] : []));
@@ -1072,15 +1085,31 @@ export function readLabel(
       .filter((word, i, all) => word.toLowerCase() !== all[i - 1]?.toLowerCase())
       .join(" ");
   // A medicine's row that lost its unit to the edge of view ("LISINOPRIL 10 M") still starts with its name.
-  const leading = rest
-    .filter((line) => !OTHER_LINE.test(line) && !DESCRIBES.test(line))
-    .map((line) => matchName(/^[^\d]*/.exec(line.replace(NAME_LABEL, ""))![0].trim()) ?? undefined);
+  const lead = (line: string) => once(/^[^\d]*/.exec(line.replace(NAME_LABEL, ""))![0].trim());
+  const nameRows = restLines.filter((line) => !OTHER_LINE.test(line.text) && !DESCRIBES.test(line.text));
+  const leading = nameRows.map((line) => matchName(lead(line.text)) ?? undefined);
+  // A name's row cut by the edge of view or read a letter off, the longest seen first: the name shows before its
+  // row is read whole, and the whole row's name then stands.
+  const nearly = [...nameRows]
+    .sort((a, b) => (b.held ?? 0) - (a.held ?? 0))
+    .map((line) =>
+      words(lead(line.text)).length <= 3 ? (nearName?.(lead(line.text)) ?? undefined) : undefined,
+    );
+  // Of two listed names, the one in the larger print: a label notes a brand in small print beside its warnings.
+  const printOf = (name: string) =>
+    Math.max(
+      0,
+      ...restLines.map((line) => (matchName(lead(line.text)) === name ? (line.box?.height ?? 0) : 0)),
+    );
+  const listed = [...names.known, ...leading.flatMap((name) => name ?? [])];
   const anyName = first([
-    ...names.known,
-    ...names.refused.map((text) => matchName(once(text)) ?? undefined),
+    ...[...names.known, ...names.refused.flatMap((text) => matchName(once(text)) ?? [])].sort(
+      (a, b) => printOf(b) - printOf(a),
+    ),
     ...leading,
     // Last, a name read a letter or two off, when only one listed medicine is that near.
     ...[...names.refused, ...names.unknown].map((text) => nearName?.(once(text)) ?? undefined),
+    ...nearly,
   ]);
   const found: Record<LabelField, string | undefined> = {
     name: anyName,
@@ -1090,14 +1119,14 @@ export function readLabel(
     strength: anyStrength[0],
     form: first(forms) ?? first(rest.map(formIn)) ?? formIn(directions.answer.value ?? ""),
     directions: directions.answer.value,
-    quantity: first(beside(rest, QUANTITY)) ?? first(rest.map((line) => QUANTITY_OF.exec(line)?.[1])),
-    refillsLeft: first(refillsIn(rest)),
+    quantity: longest(beside(rest, QUANTITY)) ?? longest(rest.map((line) => QUANTITY_OF.exec(line)?.[1])),
+    refillsLeft: longest(refillsIn(rest)),
     rxNumber:
-      first(beside(rest, RX).filter((value) => !value || !PHONE_ONLY.test(value))) ??
-      mostSaid(rest.flatMap((line) => RX_MISREAD.exec(line)?.[1] ?? [])),
-    lastFilledOn: fillDateIn(rest, today).found[0] ?? anyDateIn(rest, today),
-    prescriberName: first(prescribersIn(rest)) ?? mostSaid(shortPrescribers(rest)),
-    pharmacyName: first(pharmaciesIn(rest)) ?? wrappedPharmacy(rest),
+      longest(beside(rest, RX).map((value) => (value && PHONE_ONLY.test(value) ? undefined : value))) ??
+      longest(rest.map((line) => RX_MISREAD.exec(line)?.[1])),
+    lastFilledOn: longest(fillDates.found, fillDates.rows) ?? anyDateIn(rest, today),
+    prescriberName: longest(prescribersIn(rest)) ?? longest(rest.map((line) => shortPrescribers([line])[0])),
+    pharmacyName: longest(pharmaciesIn(rest)) ?? wrappedPharmacy(rest),
   };
   return Object.fromEntries(
     (Object.keys(careful) as LabelField[]).map((key) => {
@@ -1112,6 +1141,10 @@ export function readLabel(
       // A prescriber's row that goes on under itself is more of the name than the row alone.
       if (key === "prescriberName")
         return [key, { value: wrappedPrescriber(rest) ?? careful[key].value ?? found[key] }];
+      // A brand noted in small print never stands over the name in the label's large print.
+      const [small, large] = [printOf(careful.name.value ?? ""), Math.max(0, ...listed.map(printOf))];
+      if (key === "name" && small > 0 && large > small)
+        return [key, { value: listed.find((name) => printOf(name) === large) }];
       return [key, { value: careful[key].value ?? found[key] }];
     }),
   ) as Record<LabelField, Answer>;

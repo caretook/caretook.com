@@ -98,14 +98,18 @@ export function finalReading<Key extends string>(state: Settled<Key>): Reading<K
   return { values, unsure: (Object.keys(state) as Key[]).filter((key) => values[key] === undefined) };
 }
 
-/** What each field showed, and how many readings said each value. */
+/** What each field showed, how many readings said each value, and how many in a row said the last one. */
 export type Filled<Key extends string = string> = Partial<
-  Record<Key, { value: string; said: Record<string, number> }>
+  Record<Key, { value: string; said: Record<string, number>; last?: { value: string; times: number } }>
 >;
+
+/** Readings in a row that change a field: each already weighs every row by how long it was seen. */
+const FILL_CHANGES_AFTER = 3;
 
 /**
  * Fill first: a field takes the first value read and is never emptied. It changes only to a reading that says
- * the same and more (a row seen whole after a part of it), or to one that more readings have said.
+ * the same and more (a row seen whole after a part of it), to one that more readings have said, or to one that
+ * three readings in a row have: a first misreading doesn't hold on for as long as it stood.
  */
 export function fill<Key extends string>(state: Filled<Key>, reading: Reading<Key>): Filled<Key> {
   const next = { ...state };
@@ -114,8 +118,10 @@ export function fill<Key extends string>(state: Filled<Key>, reading: Reading<Ke
     const said = { ...field?.said, [value]: (field?.said[value] ?? 0) + 1 };
     const grows = field && !same(value, field.value) && growsFrom(value, field.value);
     const shrinks = field && growsFrom(field.value, value);
-    const more = field && !shrinks && said[value]! > (said[field.value] ?? 0);
-    next[key] = { value: !field || grows || more ? value : field.value, said };
+    const last = { value, times: field?.last?.value === value ? field.last.times + 1 : 1 };
+    const more =
+      field && !shrinks && (said[value]! > (said[field.value] ?? 0) || last.times >= FILL_CHANGES_AFTER);
+    next[key] = { value: !field || grows || more ? value : field.value, said, last };
   }
   return next;
 }

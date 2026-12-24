@@ -128,6 +128,17 @@ describe("fill", () => {
     ).toBe("TAKE 1 TABLET BY MOUTH DAILY");
   });
 
+  it("changes to a value three readings in a row have said, however long the first stood", () => {
+    const first = Array.from({ length: 9 }, () => "TAKE 7 TABLET");
+    expect(reads(...first, "TAKE 1 TABLET", "TAKE 1 TABLET").values.directions).toBe("TAKE 7 TABLET");
+    expect(reads(...first, "TAKE 1 TABLET", "TAKE 1 TABLET", "TAKE 1 TABLET").values.directions).toBe(
+      "TAKE 1 TABLET",
+    );
+    expect(
+      reads(...first, "TAKE 1 TABLET", "TAKE 7 TABLET", "TAKE 1 TABLET", "TAKE 7 TABLET").values.directions,
+    ).toBe("TAKE 7 TABLET");
+  });
+
   it("changes to another value only once more readings have said it", () => {
     expect(reads("TAKE 7 TABLET", "TAKE 1 TABLET").values.directions).toBe("TAKE 7 TABLET");
     expect(reads("TAKE 7 TABLET", "TAKE 1 TABLET", "TAKE 1 TABLET").values.directions).toBe("TAKE 1 TABLET");

@@ -563,6 +563,7 @@ export function gatheredLines(state: Gathered, fillFirst: boolean = FILL_FIRST):
           height: line.height,
         },
         ...(!fillFirst && parts.has(line) && { part: true as const }),
+        ...(fillFirst && { held: line.held }),
       })),
   );
 }
