@@ -1066,4 +1066,60 @@ Magnesium\t\t1.9\tmg/dL\t1.7 - 2.2
       v("Potassium", "4.2", "mmol/L", "3.5 - 5.1"),
     ),
   },
+  {
+    id: "L35DatesDownPdf",
+    layout: "dates down the side, a test a column with its unit in the heading, a test not done on one date",
+    lines: printed(
+      [0, 140, 340, 540, 740],
+      `
+Results over time
+Date | Sodium (mmol/L) | Potassium (mmol/L) | Creatinine (mg/dL) | Hemoglobin A1c (%)
+2026-12-01 | 133 L | 4.4 | 1.1 | 7.1
+2026-09-02 | 139 | 5.3 H | | 7.6
+2026-06-03 | 140 | 4.6 | 1.0 | -
+Page 1 of 1
+`,
+    ),
+    rows: [
+      ...on(
+        "2026-12-01",
+        v("Sodium", "133", "mmol/L", "", "low"),
+        v("Potassium", "4.4", "mmol/L"),
+        v("Creatinine", "1.1", "mg/dL"),
+        v("Hemoglobin A1c", "7.1", "%"),
+      ),
+      ...on(
+        "2026-09-02",
+        v("Sodium", "139", "mmol/L"),
+        v("Potassium", "5.3", "mmol/L", "", "high"),
+        v("Hemoglobin A1c", "7.6", "%"),
+      ),
+      ...on(
+        "2026-06-03",
+        v("Sodium", "140", "mmol/L"),
+        v("Potassium", "4.6", "mmol/L"),
+        v("Creatinine", "1.0", "mg/dL"),
+      ),
+    ],
+  },
+  {
+    id: "L36DatesDownPasted",
+    layout: "dates down the side pasted with tabs, in Spanish, a row of units under the header",
+    lines: pasted(`
+Historial de resultados
+Fecha\tGlucosa\tColesterol total\tTrigliceridos
+\tmg/dL\tmg/dL\tmg/dL
+14/10/2026\t104\t212\t180
+03/04/2026\t98\t\t165
+`),
+    rows: [
+      ...on(
+        "2026-10-14",
+        v("Glucosa", "104", "mg/dL"),
+        v("Colesterol total", "212", "mg/dL"),
+        v("Trigliceridos", "180", "mg/dL"),
+      ),
+      ...on("2026-04-03", v("Glucosa", "98", "mg/dL"), v("Trigliceridos", "165", "mg/dL")),
+    ],
+  },
 ];

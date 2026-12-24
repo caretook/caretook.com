@@ -1,5 +1,5 @@
 import type { Heads, PageColumn } from "./pageColumns";
-import type { PageRow } from "./pageRows";
+import type { PagePlace, PageRow } from "./pageRows";
 import type { ScanText } from "./scanText";
 import type { ScanRow } from "./target";
 
@@ -981,6 +981,140 @@ function isWordValue(rows: readonly PageRow[], at: number, spanish: boolean) {
   );
 }
 
+// ---------------------------------------------------------------------------
+// Dates down the side, a test a column
+// ---------------------------------------------------------------------------
+
+type AcrossColumn = { place: PagePlace; kind: "day" | "test" | undefined; head: string };
+/** A table with its dates down the first column and a test a column: what each column's values are. */
+type Across = {
+  columns: AcrossColumn[];
+  tests: Map<AcrossColumn, { name: string; unit?: string; range?: ReturnType<typeof rangeOf> }>;
+  spanish: boolean;
+  /** Rows read so far: a row of units or of ranges stands only between the header and the first. */
+  read: number;
+};
+
+/** A column that holds no test: when in the day, who, where, what was noted. */
+const NOT_A_COLUMN =
+  /^(?:time|hour|hora|notes?|notas?|comments?|comentarios?|observaciones|location|lugar|provider|ordered by|status|estado|source|fuente|day|dia)$/;
+/**
+ * A column of a diary kept at home, by when in the day it was measured: a meter's readings, several a day, are
+ * no lab report's, whatever the page calls them.
+ */
+const DIARY =
+  /\b(?:before|after|pre|post|breakfast|lunch|dinner|supper|meal|meals|snack|bedtime|bed|waking|wake|morning|midday|noon|afternoon|evening|night|antes|despues|desayuno|almuerzo|comida|cena|merienda|dormir|acostarse|despertar|manana|mediodia|tarde|noche|ayunas)\b|^(?:am|pm|fasting|reading \d+|lectura \d+)$/;
+/** A unit in brackets at a heading's end: "Sodium (mmol/L)". */
+const HEAD_UNIT = /^(.*\S)\s*[([]\s*([^()[\]]+?)\s*[)\]]$/;
+
+/**
+ * The header of a table whose first column is the date and whose others are a test each, or null: a name for
+ * the date first, then two tests or more. A heading a values table has ("Result", "Units") makes it that
+ * table's, and a column by the time of day a diary, which is nobody's.
+ */
+function acrossOf(row: PageRow): Across | null {
+  if (row.cells.length < 3) return null;
+  const order = row.cells.map((_, i) => i).sort((a, b) => row.places[a]!.left - row.places[b]!.left);
+  const first = foldHead(row.cells[order[0]!]!.text);
+  const named = DATE_NAMES.flat().find(({ names }) => new RegExp(`^(?:${names})$`).test(first));
+  if (!named) return null;
+  const tests: Across["tests"] = new Map();
+  const columns: AcrossColumn[] = [];
+  for (const [k, i] of order.entries()) {
+    const text = row.cells[i]!.text.trim();
+    const head = foldHead(text);
+    const column: AcrossColumn = { place: row.places[i]!, kind: k ? undefined : "day", head };
+    columns.push(column);
+    if (!k || NOT_A_COLUMN.test(head)) continue;
+    if (head.split(" ").length > NAME_WORDS + 2 || HEADS.some(([, pattern]) => pattern.test(head)))
+      return null;
+    if (DIARY.test(head)) return null;
+    const unit = HEAD_UNIT.exec(text);
+    const lab = unit && unit[2]!.split(" ").every((word) => UNIT_ALONE.test(word)) ? unit : null;
+    const name = lab ? lab[1]! : text;
+    if (!isTest(name) || !isName(name) || !/\p{L}{2}/u.test(name)) continue;
+    column.kind = "test";
+    tests.set(column, { name, ...(lab && { unit: lab[2]! }) });
+  }
+  return tests.size >= 2 ? { columns, tests, spanish: named.spanish, read: 0 } : null;
+}
+
+/**
+ * A row under such a header: a value for each test's column that holds one, all of the row's day. A row of
+ * units or of ranges right under the header is taken for the columns'. Null for a row that is none of the
+ * table's: it has ended.
+ */
+function acrossRow(row: PageRow, table: Across): TableRead[] | null {
+  const cells = new Map<AcrossColumn, string[]>();
+  let across = false;
+  row.cells.forEach((cell, i) => {
+    const at = columnAt(table.columns, row.places[i]!);
+    if (!at) return;
+    cells.set(at.column, [...(cells.get(at.column) ?? []), cell.text.trim()]);
+    if (at.across) across = true;
+  });
+  const said = (column: AcrossColumn) => (cells.get(column) ?? []).join(" ").trim();
+  const first = said(table.columns[0]!);
+  const dated = new RegExp(`^${DATE}`).test(foldLine(first));
+  if (!dated) {
+    if (table.read) return null;
+    const label = foldHead(first);
+    const under = [...table.tests].map(([column, test]) => ({ test, text: said(column) }));
+    const filled = under.filter(({ text }) => text && !EMPTY.test(text));
+    if (!filled.length) return null;
+    // The columns' units, or their ranges, between the header and the first date.
+    if (
+      (!label || /^(?:units?|unidad|unidades)$/.test(label)) &&
+      filled.every(({ text }) => text.split(" ").every((word) => UNIT_ALONE.test(word)))
+    ) {
+      for (const { test, text } of filled) test.unit ??= text;
+      return [];
+    }
+    if (
+      (!label || RANGE_LABEL.test(label)) &&
+      filled.every(
+        ({ text }) => RANGE_ALONE.test(fold(text)) || RESULT_WORDS.exec(text)?.[0].length === text.length,
+      )
+    ) {
+      for (const { test, text } of filled) test.range = rangeOf(text);
+      return [];
+    }
+    return null;
+  }
+  table.read++;
+  const day = labDay(first, table.spanish);
+  // Nothing but a unit shows such a table to be a lab's: with none, every row is for a look.
+  const shown = [...table.tests.values()].some((test) => test.unit ?? test.range?.unit);
+  return [...table.tests].flatMap(([column, test]) => {
+    const printed = said(column);
+    if (!printed || EMPTY.test(printed) || NO_RESULT.test(printed)) return [];
+    const result = resultOf(printed, table.spanish);
+    const value =
+      new RegExp(`^${COMPARED}$`).test(result.result) ||
+      RESULT_WORDS.exec(result.result)?.[0].length === result.result.length ||
+      QUALITATIVE.exec(result.result)?.[0].length === result.result.length;
+    const unit = result.unit ?? test.unit ?? test.range?.unit;
+    // A medicine's amount or a body's measure under a name is no lab value.
+    if (result.unit && result.unit.split(" ").every((word) => notLabWord(word, isGas(test.name)))) return [];
+    const values: Values = {
+      name: test.name,
+      result: result.result,
+      ...(unit && { unit }),
+      ...(test.range?.low !== undefined && { low: test.range.low, high: test.range.high }),
+      ...(test.range?.rangeText && { rangeText: test.range.rangeText }),
+      ...(result.flag && result.flag !== "none" && { flag: result.flag }),
+    };
+    return [
+      {
+        values,
+        unsure:
+          !!row.unsure || across || !value || !!result.over || !!result.mended || day === null || !shown,
+        day,
+      },
+    ];
+  });
+}
+
 /** Whether a row is a line with a test and its value on it. */
 const isLooseLine = (row: PageRow, spanish: boolean) => !!shapeRow(row, spanish);
 
@@ -998,7 +1132,8 @@ export function readLabReport(text: ScanText): ScanRow<LabKey>[] {
   const tables = rows.map(tableOf);
   const pageSpanish = tables.some((table) => table?.spanish) ? true : tables.some(Boolean) ? false : null;
   const looseSpanish = rows.some((row) => SPANISH_LINE.test(foldHead(row.text)));
-  const dates = datesIn(rows, pageSpanish ?? looseSpanish);
+  // A date's name that heads a column of dates names no day for the page.
+  const dates = datesIn(rows, pageSpanish ?? looseSpanish).filter((date) => !acrossOf(rows[date.row]!));
   /** The surest date named at or over a row, the nearest of those; else the surest on the page. */
   const dayAt = (at: number) => {
     const rank = Math.min(...dates.map((date) => date.rank));
@@ -1045,14 +1180,29 @@ export function readLabReport(text: ScanText): ScanRow<LabKey>[] {
   };
   const labels = labelsOf(rows);
   let table: Table | null = null;
+  let across: Across | null = null;
   /** The table row last read, for a name that goes on under it. */
   let last: { at: number; row: PageRow; count: number } | null = null;
   for (let at = 0; at < rows.length; at++) {
     const row = rows[at]!;
     if (tables[at]) {
       table = tables[at]!;
+      across = null;
       last = null;
       continue;
+    }
+    const heads = acrossOf(row);
+    if (heads) {
+      [across, table, last] = [heads, null, null];
+      continue;
+    }
+    if (across) {
+      const read = acrossRow(row, across);
+      if (read) {
+        for (const one of read) push(at, one.values, row.text, one.unsure, at, one.day);
+        continue;
+      }
+      across = null;
     }
     if (table) {
       const read = tableRow(row, table);

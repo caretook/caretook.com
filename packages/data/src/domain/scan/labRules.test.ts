@@ -782,3 +782,90 @@ describe("what a page is", () => {
     },
   );
 });
+
+describe("a table with its dates down the side", () => {
+  const read = (...lines: string[]) =>
+    rowsOf(typed(...lines)).map((row) =>
+      [
+        row.reading.values.name,
+        row.reading.values.result,
+        row.reading.values.unit,
+        row.reading.values.day,
+        row.doubt ?? null,
+      ].join(" | "),
+    );
+
+  it("gives a value for each test's column and date, with the unit its heading has", () => {
+    expect(
+      read(
+        "Date\tSodium (mmol/L)\tPotassium (mmol/L)\tHemoglobin A1c (%)",
+        "2026-12-01\t140\t4.1\t6.8 H",
+        "2026-09-02\t138\t-\t7.1",
+        "Printed from the portal",
+      ),
+    ).toEqual([
+      "Sodium | 140 | mmol/L | 2026-12-01 | ",
+      "Potassium | 4.1 | mmol/L | 2026-12-01 | ",
+      "Hemoglobin A1c | 6.8 | % | 2026-12-01 | ",
+      "Sodium | 138 | mmol/L | 2026-09-02 | ",
+      "Hemoglobin A1c | 7.1 | % | 2026-09-02 | ",
+    ]);
+  });
+
+  it("takes a row of units and a row of ranges under the header, and reads a Spanish page's dates day first", () => {
+    const rows = rowsOf(
+      typed(
+        "Fecha\tGlucosa\tCreatinina",
+        "\tmg/dL\tmg/dL",
+        "Rango\t70 - 99\t0.6 - 1.2",
+        "03/04/2026\t101\t1.0",
+        "05/02/2026\t96\t0.9",
+      ),
+    ).map(({ reading, doubt }) => [...Object.values(reading.values), doubt ?? null].join(" | "));
+    expect(rows).toEqual([
+      "Glucosa | 101 | mg/dL | 70 | 99 | 2026-04-03 | ",
+      "Creatinina | 1.0 | mg/dL | 0.6 | 1.2 | 2026-04-03 | ",
+      "Glucosa | 96 | mg/dL | 70 | 99 | 2026-02-05 | ",
+      "Creatinina | 0.9 | mg/dL | 0.6 | 1.2 | 2026-02-05 | ",
+    ]);
+  });
+
+  it("leaves every row for a look where no unit shows a lab's table, or a date's order can't be told", () => {
+    expect(read("Date\tSodium\tPotassium", "2026-12-01\t140\t4.1")).toEqual([
+      "Sodium | 140 |  | 2026-12-01 | unsure",
+      "Potassium | 4.1 |  | 2026-12-01 | unsure",
+    ]);
+    expect(read("Date\tSodium (mmol/L)\tPotassium (mmol/L)", "13/13/2026\t140\t4.1")).toEqual([
+      "Sodium | 140 | mmol/L |  | unsure",
+      "Potassium | 4.1 | mmol/L |  | unsure",
+    ]);
+  });
+
+  it("reads nothing off a diary by the time of day, a pressure log or a medicine's log", () => {
+    expect(
+      read(
+        "Date\tBefore breakfast\tAfter lunch\tBedtime",
+        "2026-12-01\t104\t151\t132",
+        "2026-12-02\t98\t160\t128",
+      ),
+    ).toEqual([]);
+    expect(read("Date\tTime\tSystolic\tDiastolic\tPulse", "2026-12-01\t08:10\t128\t82\t72")).toEqual([]);
+    expect(read("Date\tExamplol\tSampletine", "2026-12-01\t10 mg\t20 mg")).toEqual([]);
+  });
+
+  it("skips a column that is no test, and ends at the first row with no date", () => {
+    expect(
+      read(
+        "Collected\tTime\tTSH (mIU/L)\tFree T4 (ng/dL)\tNotes",
+        "03-Dec-26\t07:55\t3.2\t1.2\tfasting",
+        "Sodium 140 mmol/L 135-145",
+        "Potassium 4.1 mmol/L 3.5-5.1",
+      ),
+    ).toEqual([
+      "TSH | 3.2 | mIU/L | 2026-12-03 | ",
+      "Free T4 | 1.2 | ng/dL | 2026-12-03 | ",
+      "Sodium | 140 | mmol/L |  | ",
+      "Potassium | 4.1 | mmol/L |  | ",
+    ]);
+  });
+});
