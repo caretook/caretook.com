@@ -83,6 +83,10 @@ The check app's **Record** keeps what the iPhone's reader gives while a bottle i
 4. `pnpm scan:replay` prints each field of each recording: right, empty, WRONG, changed, missed or filled, and the share filled. `--show` adds the values; `--save <name>` at one commit and `--against <name>` at another compare the two.
 5. `pnpm scan:pull --forget` deletes every recording there; `--forget <file>` one.
 
+### Trying a device's display
+
+A measure in the check app, not a feature: **Try a device's display** takes one photo of a thermometer's, cuff's, oximeter's or scale's screen, reads it several ways and shows each; a tap says All right, Some missing or A wrong number. The photo and what was read are never written; the phone keeps counts by device and way, which `pnpm scan:display-try` prints (it marks a way that meets the bar: a real device, 6 photos or more, all right on 8 in 10, a wrong number on at most 1 in 10).
+
 ## Hand-off a: before wave 1's sign-in checks
 
 1. **Android Studio:** update to the current release (Settings → Check for updates, or a fresh download from developer.android.com). Then SDK Manager: Android SDK Platform 37, and in SDK Tools the Command-line Tools (latest) and Emulator. Device Manager: create a Pixel with a current system image.
