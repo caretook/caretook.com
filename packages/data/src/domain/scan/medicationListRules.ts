@@ -472,6 +472,24 @@ const isWeekdays = (text: string) => A_WEEKDAY.test(text) && ONLY_WEEKDAYS.test(
 /** Small words that make a few words into a sentence about something: where, when, whose, in place of what. */
 const JOINS =
   /(?<![\p{L}])(?:in|of|on|at|to|from|until|before|after|by|as|if|when|en|de|del|hasta|antes|despu[eé]s|por|si|cuando)(?![\p{L}])/iu;
+/** Common reasons that hold a joining word, whole: known as they stand, by no pattern. */
+const REASON_PHRASES = new Set(
+  [
+    "shortness of breath",
+    "loss of appetite",
+    "lack of appetite",
+    "burning on urination",
+    "pain on urination",
+    "ringing in the ears",
+    "falta de aire",
+    "falta de apetito",
+    "perdida de apetito",
+    "ardor al orinar",
+    "dolor de cabeza",
+    "dolor de espalda",
+    "dolor de estomago",
+  ].map((phrase) => foldSearchText(phrase)),
+);
 /**
  * What a medicine is for, plain by its shape: one to four words ("high blood pressure", "la presión"), with no
  * number or day, no word of state, none that tells a story and none of how it is taken. Anything else may say
@@ -479,6 +497,7 @@ const JOINS =
  */
 const isPlainReason = (value: string) => {
   const said = words(value);
+  if (REASON_PHRASES.has(foldSearchText(said.join(" ")).replace(/^(?:the|el|la) /, ""))) return true;
   return (
     said.length >= 1 &&
     said.length <= 4 &&
@@ -1661,6 +1680,18 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
         (value) => scanTokens(value ?? ""),
       ),
     );
+    // "Amlodipne": a word the name was set right from is the name's doubt, and no word left over.
+    if (values.name && lists.nearName) {
+      const name = foldSearchText(values.name);
+      for (const { text } of lines)
+        for (const word of text.match(/\p{L}{4,}/gu) ?? []) {
+          const [token] = scanTokens(word);
+          if (!token || taken.has(token) || foldSearchText(lists.nearName(word) ?? "") !== name) continue;
+          taken.add(token);
+          excused.push(word);
+          doubted.add("name");
+        }
+    }
     const left = lines.some(
       ({ text }) =>
         !isOtherField(text) &&

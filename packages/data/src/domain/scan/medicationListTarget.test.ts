@@ -333,6 +333,27 @@ describe("medicationListTarget", () => {
     ).toEqual(["- | high blood pressure | sure", "- | pain at night | unsure"]);
   });
 
+  it("names the name as the doubt of a row whose name was set right from a near spelling", () => {
+    expect(
+      rowsOf(
+        typed(
+          "Amlodipne 5 mg tablet",
+          "Take 1 tablet daily, for shortness of breath",
+          "Metformin 500 mg tablet",
+          "Take 1 tablet twice daily",
+        ),
+      ).map(({ reading: { values, unsure }, doubt, byField }) =>
+        [
+          values.name,
+          values.reason ?? "-",
+          doubt ?? "sure",
+          unsure.join("+"),
+          byField ? "by field" : "",
+        ].join(" | "),
+      ),
+    ).toEqual(["Amlodipine | shortness of breath | unsure | name | by field", "Metformin | - | sure |  | "]);
+  });
+
   it("keeps the days of the week a medicine is taken on in its directions", () => {
     expect(
       rowsOf(
@@ -375,13 +396,13 @@ describe("medicationListTarget", () => {
     // state is no reason: a number, a sentence, a word that tells a story.
     expect(
       of(
-        "Lisinopril 10 mg tablet - Take 1 tablet daily, for shortness of breath",
+        "Lisinopril 10 mg tablet - Take 1 tablet daily, for weakness of the left arm",
         "Metformin 500 mg tablet - Take 1 tablet daily (for now)",
         "Losartan 50 mg tablet - Take 1 tablet daily, for type 2 diabetes",
         "Sertraline 50 mg tablet - Take 1 tablet daily (for paused)",
       ),
     ).toEqual([
-      "Take 1 tablet daily | shortness of breath | unsure | reason",
+      "Take 1 tablet daily | weakness of the left arm | unsure | reason",
       "Take 1 tablet daily | now | unsure | reason",
       "Take 1 tablet daily, for type 2 diabetes | page",
       "Take 1 tablet daily - for paused | unsure",
