@@ -90,6 +90,11 @@ export const scan = defineNamespace("scan", {
     toCheck_other: "{{count}} to check",
     noName: "Needs a name",
     source: "From the page:",
+    // Lines of the page that went into no row and say nothing of stopping or changing: shown word for word over
+    // the rows, with the one tap that says so. Until it, none of the page's rows is ticked.
+    aside_one: "This line on the page wasn't read:",
+    aside_other: "These lines on the page weren't read:",
+    asideNone: "Doesn't change these",
     // A row's tick, and a value as a line to tap, for a screen reader: "Add Lisinopril 10 mg", "Edit strength, 10 mg".
     tick: "Add {{name}}",
     editValue: "Edit {{label}}, {{value}}",

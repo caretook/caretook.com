@@ -8,6 +8,7 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Badge, Button, Chevron, ConfirmDialog, Field, Message } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
+import { asideLines, waveAside } from "~/lib/scan/asideRows";
 import {
   canTick,
   editRow,
@@ -20,6 +21,7 @@ import {
   tickRows,
 } from "~/lib/scan/reviewRows";
 import { NamePicks } from "./NamePicks";
+import { ReviewAside } from "./ReviewAside";
 import { ScanDialog } from "./ScanDialog";
 
 /** One of a row's fields, as the review shows it to fix. */
@@ -327,6 +329,17 @@ export function ScanReview<Key extends string>({
           </p>
         </div>
         <div className="min-h-0 grow overflow-y-auto px-4">
+          {!one && (
+            <ReviewAside
+              lines={asideLines(found, rows)}
+              disabled={saving}
+              onNone={() => {
+                // A box still open keeps what it holds first.
+                flushSync(press.settle);
+                setRows((now) => waveAside(found, now, rules));
+              }}
+            />
+          )}
           {sections.map((section) => (
             <section key={section.key} data-scan-group={sections.length > 1 ? section.key : undefined}>
               {groups && sections.length > 1 && (

@@ -1,0 +1,63 @@
+import type { ScanRow } from "@caretook/data/domain";
+import type { ReviewRules } from "./reviewRows";
+
+import { expect, test } from "vitest";
+import { asideLines, waveAside } from "./asideRows";
+import { editRow, reviewRows, tickRow } from "./reviewRows";
+
+type Key = "name" | "size";
+const ASIDE = { kind: "aside", lines: ["Ask about the little white ones"] } as const;
+const row = (name: string, more: Partial<ScanRow<Key>> = {}): ScanRow<Key> => ({
+  reading: { values: { name, size: "small" }, unsure: [] },
+  source: `${name} as printed`,
+  ...more,
+});
+const RULES: ReviewRules<Key> = {
+  name: "name",
+  isHere: ({ name }) => (name === "Delta" ? "here" : false),
+  same: ({ name }) => name ?? "",
+};
+const FOUND = [
+  row("Alpha", { doubt: "page", why: ASIDE }),
+  row("Bravo", { doubt: "stopped" }),
+  row("Charlie", { doubt: "unsure" }),
+  row("Delta", { doubt: "page", why: ASIDE }),
+  row("Echo", { doubt: "page", why: ASIDE }),
+];
+const ticked = (rows: readonly { ticked: boolean }[]) => rows.map((one) => one.ticked);
+
+test("an aside's rows open unticked, and its lines are said once, word for word", () => {
+  const rows = reviewRows(FOUND, RULES);
+  expect(ticked(rows)).toEqual([false, false, false, false, false]);
+  expect(asideLines(FOUND, rows)).toEqual(["Ask about the little white ones"]);
+});
+
+test("waved off, the rows with nothing else against them tick: never a stopped one, one in doubt, one here", () => {
+  const rows = waveAside(FOUND, reviewRows(FOUND, RULES), RULES);
+  expect(ticked(rows)).toEqual([true, false, false, false, true]);
+  expect(rows.map((one) => one.doubt)).toEqual([null, "stopped", "unsure", null, null]);
+  expect(asideLines(FOUND, rows)).toEqual([]);
+});
+
+test("a row the person unticked stays so, and one they ticked themselves stays ticked", () => {
+  const opened = reviewRows(FOUND, RULES);
+  const byHand = tickRow(tickRow(tickRow(opened, 0, RULES), 0, RULES), 4, RULES);
+  expect(ticked(waveAside(FOUND, byHand, RULES))).toEqual([false, false, false, false, true]);
+});
+
+test("a page told of a state, or a line with a word of change, is nobody's to wave off", () => {
+  const told = [
+    row("Alpha", { doubt: "page", why: { kind: "state", lines: ["Stopped in March"] } }),
+    row("Bravo", { doubt: "page", why: { kind: "unread", lines: ["The top one she gave up"] } }),
+    row("Charlie", { doubt: "page" }),
+  ];
+  const rows = reviewRows(told, RULES);
+  expect(asideLines(told, rows)).toEqual([]);
+  expect(waveAside(told, rows, RULES)).toEqual(rows);
+});
+
+test("a row edited before the tap keeps its edit, and ticks with the rest", () => {
+  const rows = editRow(reviewRows(FOUND, RULES), 0, "size", "large", RULES);
+  const waved = waveAside(FOUND, rows, RULES);
+  expect(waved[0]).toMatchObject({ values: { name: "Alpha", size: "large" }, ticked: true, doubt: null });
+});

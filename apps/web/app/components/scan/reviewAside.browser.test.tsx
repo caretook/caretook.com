@@ -1,0 +1,82 @@
+import type { ScanRow } from "@caretook/data/domain";
+import type { ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
+import type { ReviewSaved } from "./ScanReview";
+
+import { expect, test, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { render } from "vitest-browser-react";
+import { found } from "../../../test/found";
+import { ScanReview } from "./ScanReview";
+
+// A page's aside on the review: lines no row took, shown once and word for word, and the one tap that says they
+// change nothing. Which lines are an aside is the rules' own tests' (packages/data/src/domain/scan).
+
+type Key = "name" | "size";
+const LINES = ["Ask about the little white ones", "Keep  out of the sun"];
+const row = (name: string, more: Partial<ScanRow<Key>> = {}): ScanRow<Key> => ({
+  reading: { values: { name, size: "small" }, unsure: [] },
+  source: `${name} small as printed`,
+  ...more,
+});
+const ASIDE = { doubt: "page", why: { kind: "aside", lines: LINES } } as const;
+const RULES: ReviewRules<Key> = { name: "name", isHere: () => false, same: ({ name }) => name ?? "" };
+const ticks = () =>
+  [...document.querySelectorAll("[data-scan-review] [data-scan-row]")].map((one) =>
+    one.getAttribute("data-scan-row"),
+  );
+const open = async (rows: readonly ScanRow<Key>[]) => {
+  const save = vi.fn<(rows: readonly ReviewRow<Key>[]) => Promise<ReviewSaved>>();
+  save.mockResolvedValue({ ok: true });
+  await render(
+    <ScanReview
+      found={rows}
+      fields={[
+        { key: "name", label: "Name" },
+        { key: "size", label: "Size" },
+      ]}
+      rules={RULES}
+      words={{
+        title: "What the page held",
+        add: (count) => `Add ${count} things`,
+        summary: ({ name, size }) => [name, size].filter(Boolean).join(", "),
+      }}
+      save={save}
+      onSaved={vi.fn()}
+      onCancel={vi.fn()}
+    />,
+  );
+  return save;
+};
+
+test("an aside is shown once, as printed, and no row of its page is ticked until the person says it changes none", async () => {
+  const save = await open([
+    row("Alpha", ASIDE),
+    row("Bravo", { doubt: "stopped" }),
+    row("Charlie", ASIDE),
+    row("Delta", { doubt: "unsure" }),
+  ]);
+  const aside = await found(() => document.querySelector<HTMLElement>("[data-scan-aside]"));
+  expect(document.querySelectorAll("[data-scan-aside]")).toHaveLength(1);
+  // Word for word: each line whole, its own spaces kept.
+  expect([...aside.querySelectorAll("li")].map((line) => line.textContent)).toEqual(LINES);
+  expect(ticks()).toEqual(["unticked", "unticked", "unticked", "unticked"]);
+
+  await userEvent.click(page.getByRole("button", { name: "Doesn't change these" }));
+  // The rows with nothing else against them tick; the stopped one and the one in doubt wait as before.
+  await expect.poll(ticks).toEqual(["ticked", "unticked", "ticked", "unticked"]);
+  expect(document.querySelector("[data-scan-aside]")).toBeNull();
+
+  await userEvent.click(page.getByRole("button", { name: "Add 2 things" }));
+  await expect
+    .poll(() => save.mock.calls[0]?.[0].map((one) => one.values.name))
+    .toEqual(["Alpha", "Charlie"]);
+});
+
+test("a page told of a state, or one with nothing unread, shows no aside", async () => {
+  await open([
+    row("Alpha", { doubt: "page", why: { kind: "state", lines: ["Stopped in March"] } }),
+    row("Bravo"),
+  ]);
+  await expect.poll(ticks).toEqual(["unticked", "ticked"]);
+  expect(document.querySelector("[data-scan-aside]")).toBeNull();
+});
