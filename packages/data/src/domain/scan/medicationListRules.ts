@@ -477,6 +477,9 @@ const POINTS =
 /** What a pharmacy prints under a medicine: how many, how many refills, its number. */
 const SUPPLY_SLOT =
   /(?<![\p{L}])(?:qty|quantity|refills?|rx|days? supply|cantidad|resurtidos?|surtid\p{L}*)\s*[:#.]?\s*\d/iu;
+/** A prescriber after a pharmacy's slots, and nothing else: "Dr. A. Nobody", "DR SAM SAMPLE MD". */
+const DOCTOR_TAIL =
+  /^\s*(?:Dra?|DRA?)\.?\s+(?:\p{Lu}\.?\s+){0,2}\p{Lu}[\p{L}'’-]+(?:\s+\p{Lu}[\p{L}'’-]+)?(?:,?\s+(?:MD|DO|NP|PA|PA-C|RN|DNP|APRN))?\s*$/u;
 /** A line set off as a heading is: in brackets or between marks, numbered, or ending in a colon. */
 const HEADING_SHAPE = /^\s*(?:[[(~*=#_<-]|\d+[.)]\s)|[\])~*=#_>:-]\s*$/u;
 /** Whether a line holds a word of stopping or changing: one that may say a medicine isn't taken as its row says. */
@@ -1305,6 +1308,17 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
         }
         // "Prescribed by: T. Lark, PA-C": the letters after a name are the slot's too.
         if (tail && /\p{L}/u.test(tail) && words(tail).every((word) => CREDENTIAL.has(word))) {
+          ignored.push(tail.trim());
+          tail = "";
+        }
+        // "Qty 90  Refills 3  Dr. A. Nobody": who ordered it, after the slots, is the slot's too. Only a name
+        // after "Dr.": initials and one or two words written large, none a medicine's or a word of state.
+        if (
+          tail &&
+          DOCTOR_TAIL.test(tail) &&
+          ![TELLS, WARY, STATE_WORD].some((kind) => kind.test(tail)) &&
+          !(tail.match(/\p{L}{2,}/gu) ?? []).some((word) => lists.matchName(word) !== null)
+        ) {
           ignored.push(tail.trim());
           tail = "";
         }

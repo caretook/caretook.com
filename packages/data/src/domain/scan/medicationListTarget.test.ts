@@ -58,6 +58,25 @@ describe("medicationListTarget", () => {
     ]);
   });
 
+  it("takes who ordered it, after a pharmacy's slots, for the slot's own; any other word there is left over", () => {
+    const page = (first: string, second: string) =>
+      rowsOf(
+        typed(
+          "Lisinopril 10 mg tablet",
+          "Take 1 tablet daily",
+          `Qty 90   Refills 3   ${first}`,
+          "Metformin 500 mg tablet",
+          "Take 1 tablet twice daily",
+          `Qty 180   Refills 1   ${second}`,
+        ),
+      ).map(({ doubt }) => doubt ?? null);
+    expect(page("Dr. A. Nobody", "DR T LARK MD")).toEqual([null, null]);
+    // Said of the medicine, or naming another: no name.
+    expect(page("Dr. said to cut it", "Dr. Lark")).not.toContain(null);
+    expect(page("Dr. Lark Warfarin", "Dr. Lark")).not.toContain(null);
+    expect(page("Dr. A. Nobody", "Dr. Lark stopped it")).not.toContain(null);
+  });
+
   it("takes a listed name as Spanish ends it for that name, with no doubt: the ending is no misreading", () => {
     expect(
       rowsOf(
