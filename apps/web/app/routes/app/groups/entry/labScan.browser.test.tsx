@@ -223,12 +223,36 @@ describe("Scan report, on the website", () => {
     // What opens ticked stands first; the row to look closer at is under it.
     await expect.poll(ticks).toEqual(["ticked", "unticked"]);
     const unsure = await found(() => rows()[1]);
-    // The value in doubt is asked about where it stands, with the number it most likely is.
-    expect(unsure.querySelector("[data-scan-ask='result'] [data-scan-yes]")?.textContent).toBe("Yes, 1200");
+    // The value in doubt is asked about where it stands: it may be two numbers, and neither is a plain yes.
+    const asked = unsure.querySelector("[data-scan-ask='result']");
+    expect([...(asked?.querySelectorAll("[data-scan-pick]") ?? [])].map((one) => one.textContent)).toEqual([
+      "1.2",
+      "1,200",
+    ]);
+    expect(asked?.querySelector("[data-scan-yes]")).toBeNull();
     await userEvent.click(page.elementLocator(unsure).getByRole("checkbox"));
     await userEvent.click(save(2));
-    await expect.poll(() => rows()[1]?.textContent).toContain("without a thousands separator");
+    await expect.poll(() => rows()[1]?.textContent).toContain("Pick which number this is first");
     expect(await reports(device)).toEqual([]);
+  });
+
+  test("a Spanish page's 250.000 is 250 or 250,000: the person picks, the range follows, and that is what is saved", async () => {
+    const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
+    await userEvent.click(scanButton());
+    await paste(
+      "Prueba\tResultado\tUnidades\tValores de referencia\nPlaquetas\t250.000\t/uL\t150.000 - 400.000",
+    );
+    await expect.poll(ticks).toEqual(["unticked"]);
+    const asked = await found(() => rows()[0]?.querySelector<HTMLElement>("[data-scan-ask]"));
+    expect(asked.querySelector("[data-scan-yes]")).toBeNull();
+    await userEvent.click(page.elementLocator(asked).getByRole("button", { name: "250,000", exact: true }));
+    // One pick settles the result and its range: nothing is left to ask, and the row is ticked.
+    await expect.poll(ticks).toEqual(["ticked"]);
+    expect(rows()[0]?.querySelector("[data-scan-ask]")).toBeNull();
+    await userEvent.click(save(1));
+    await expect
+      .poll(async () => (await reports(device))[0]?.results?.[0])
+      .toEqual({ name: "Plaquetas", value: 250000, unit: "/uL", low: 150000, high: 400000 });
   });
 
   test("a row in doubt left unticked is counted at the foot, and what is said after saving says it wasn't added, once", async () => {

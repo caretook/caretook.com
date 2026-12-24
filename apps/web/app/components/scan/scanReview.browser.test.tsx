@@ -282,6 +282,41 @@ describe("the review of a scanned page", () => {
     await expect.poll(() => save.mock.calls[0]?.[0].map((one) => one.values.name)).toEqual(names);
   });
 
+  test("Tick all with a box still open keeps what the box holds first: a row left with no name, or made a second of another, isn't ticked", async () => {
+    const names = ["Golf", "Hotel", "India", "Juliett", "Kilo", "Lima"];
+    const six = names.map((name) => row(name, "small"));
+    // As an earlier look left them: the six unticked by hand.
+    const left = tickRows(
+      reviewRows(six, RULES),
+      names.map((_, id) => id),
+      false,
+    );
+    const { save } = await open(undefined, six, false, left);
+    const states = () => rows().map((one) => one.getAttribute("data-scan-row"));
+    const tickAll = async () =>
+      userEvent.click(
+        page.elementLocator(
+          await found(() => document.querySelector<HTMLElement>('[data-scan-tick-all="on"]')),
+        ),
+      );
+    // The name is emptied and the row not left: the button was drawn while the row still had its name.
+    await inRow(0).getByRole("button", { name: "Edit Name, Golf" }).click();
+    await inRow(0).getByRole("textbox", { name: "Name" }).fill("");
+    await tickAll();
+    await expect.poll(states).toEqual(["unticked", ...names.slice(1).map(() => "ticked")]);
+    // The same for a row whose open box makes it the second of another.
+    await userEvent.click(page.getByRole("button", { name: "Untick all" }));
+    await expect.poll(states).toEqual(names.map(() => "unticked"));
+    await inRow(2).getByRole("button", { name: "Edit Name, India" }).click();
+    await inRow(2).getByRole("textbox", { name: "Name" }).fill("Hotel");
+    await tickAll();
+    await expect.poll(states).toEqual(["unticked", "ticked", "unticked", "ticked", "ticked", "ticked"]);
+    await userEvent.click(page.getByRole("button", { name: "Add 4 things" }));
+    await expect
+      .poll(() => save.mock.calls[0]?.[0].map((one) => one.values.name))
+      .toEqual(["Hotel", ...names.slice(3)]);
+  });
+
   test("with fewer than five rows to tick, or rows that opened ticked, there is no Tick all", async () => {
     const four = ["Golf", "Hotel", "India", "Juliett"].map((name) => row(name, "small"));
     await open(undefined, four, false, tickRows(reviewRows(four, RULES), [0, 1, 2, 3], false));
@@ -427,5 +462,28 @@ describe("the review of a scanned page", () => {
     expect(choice.isConnected).toBe(true);
     await userEvent.keyboard("{Enter}");
     await expect.element(page.getByRole("button", { name: "Edit Size, LARGE" })).toBeVisible();
+  });
+
+  test("a row whose doubt is all in one value marks that value, opens with the cursor in it, and is asked nothing else", async () => {
+    await open(undefined, [
+      row("Alpha", "small"),
+      {
+        reading: { values: { name: "Golf" }, unsure: ["size"] },
+        source: "Golf as printed",
+        doubt: "unsure",
+        byField: true,
+      },
+    ]);
+    // The "?" stands where the value would be; the row has no badge of its own to guess from.
+    expect(marks()[1]).toEqual(["unticked"]);
+    expect(rows()[1]?.querySelector("[data-scan-add='size'] svg.text-warning")).not.toBeNull();
+    // Done on the row above it under "look closer" is not needed: a tap opens it on the value in doubt.
+    await inRow(1).getByRole("button", { name: "Edit Name, Golf" }).click();
+    await userEvent.keyboard("{Escape}");
+    await inRow(1).getByRole("button", { name: "Add Size" }).click();
+    await expect.element(inRow(1).getByRole("textbox", { name: "Size" })).toHaveFocus();
+    expect(rows()[1]?.querySelector("[data-scan-said='size']")).not.toBeNull();
+    await userEvent.keyboard("huge{Enter}");
+    await expect.poll(() => marks()[1]).toEqual(["ticked", "checked"]);
   });
 });

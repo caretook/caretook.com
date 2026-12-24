@@ -62,7 +62,7 @@ export type ScanRow<Key extends string = string> = {
   reading: Reading<Key>;
   source: string;
   /** `past`: the page lists it as an earlier result, so it is for a look whatever its values. */
-  doubt?: "stopped" | "unsure" | "past" | "page";
+  doubt?: "stopped" | "unsure" | "page" | "past";
   /** The `unsure` doubt is all in the values `reading.unsure` names: those answered, the row is as read. */
   byField?: true;
 };

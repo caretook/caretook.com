@@ -50,3 +50,4 @@ apps/web/app/lib/documents/uploadOutbox.browser.test.tsx	the outbox a database c
 apps/web/app/components/quick-entry/quickEntryUsage.browser.test.tsx	Jot's usage events closing the sheet empty tracks nothing; a go-to line tracks jot.command and nothing else	B-3465
 apps/web/app/components/quick-entry/quickEntryUsage.browser.test.tsx	Jot's usage events a save whose write throws, then Jot closed with the line still typed, is one jot.abandoned	B-3607
 apps/web/app/components/quick-entry/quickEntryUsage.browser.test.tsx	Jot's usage events a refused save tracks nothing; closing the sheet after it is one jot.abandoned	B-3612
+apps/web/app/routes/dev/scan-check/displayTry.browser.test.tsx	each way shows as it comes, one still unread holds no one, and only counts are kept	B-3633
