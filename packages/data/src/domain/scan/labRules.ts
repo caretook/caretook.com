@@ -231,6 +231,10 @@ export function labFlagOf(text: string, spanish = false): "high" | "low" | "abno
 const MARK =
   /^\(?(?:H{1,2}|L{1,2}|A|\*{1,2}|↑{1,2}|↓{1,2}|High|Low|Abnormal|HIGH|LOW|ABNORMAL|Alto|Bajo|ALTO|BAJO)\)?$/;
 
+/** A flag's whole word after a value, in any case: never a unit. */
+const FLAG_WORD =
+  /^(?:high|low|abnormal|normal|alto|alta|bajo|baja|anormal|elevado|elevada|critical|critico)$/i;
+
 /** The most words a unit is. */
 const UNIT_WORDS = 3;
 
@@ -349,7 +353,7 @@ const HEADS: Heads<Column> = [
   ["unit", /^(?:units?|uom|units? of measure|unidad|unidades|unidad de medida|uds)$/],
   [
     "range",
-    /^(?:(?:reference|ref|normal|standard|expected|biological reference) (?:range|ranges|interval|intervals|value|values|limits)|reference|ref|range|normal|expected|limits|valor(?:es)? de referencia|rango de referencia|rango|intervalo de referencia|referencia|valores normales|rango normal|intervalo biologico de referencia)$/,
+    /^(?:(?:reference|ref|normal|standard|expected|biological reference) (?:range|ranges|interval|intervals|value|values|limits)|reference|ref|range|normal|expected|limits|target|goal|(?:target|goal|desired|optimal) (?:range|value|values)|objetivo|meta|valor(?:es)? de referencia|rango de referencia|rango|intervalo de referencia|referencia|valores normales|rango normal|intervalo biologico de referencia)$/,
   ],
 ];
 const SPANISH_HEAD =
@@ -639,7 +643,10 @@ function tailOf(
   let flagged = false;
   for (const word of [...rest.split(" "), ...after.split(" ")].filter(Boolean)) {
     // A flag's mark, or its word in brackets in any case: "(high)".
-    const marked = MARK.test(word) || (/^\(.+\)$/.test(word) && labFlagOf(word, spanish) !== undefined);
+    const marked =
+      MARK.test(word) ||
+      FLAG_WORD.test(word) ||
+      (/^\(.+\)$/.test(word) && labFlagOf(word, spanish) !== undefined);
     const flag = !values.flag && !flagged && marked ? labFlagOf(word, spanish) : undefined;
     if (flag) {
       flagged = true;
@@ -1507,7 +1514,8 @@ export function readLabReport(text: ScanText): ScanRow<LabKey>[] {
       if (!shown && !listed) return;
       const beside = [loose[i - 1], loose[i + 1]].some((near) => near?.row.proof);
       const plain = !row.proof && !row.values.unit;
-      if (plain && !beside && !(listed && tabled)) return;
+      // A history's line is its test's value by where it stands, whatever it shows.
+      if (plain && !beside && !listed) return;
       push(at, row.values, row.source, row.unsure || !row.proof, at + row.rows - 1, row.day);
     });
   // A table with a date a column is a lab's only when one of its rows shows it: a unit of a lab's shape, a

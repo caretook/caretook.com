@@ -664,6 +664,25 @@ describe("a table with a date a column", () => {
     ]);
   });
 
+  it("takes a column headed Target or Goal for the range", () => {
+    const rows = rowsOf(
+      typed(
+        "Test\tResult\tUnits\tTarget",
+        "LDL cholesterol\t112\tmg/dL\t<100",
+        "Sodium\t140\tmmol/L\t135 - 145",
+      ),
+    );
+    expect(
+      rows.map(({ reading: { values }, doubt }) => [
+        values.rangeText ?? `${values.low}-${values.high}`,
+        doubt ?? null,
+      ]),
+    ).toEqual([
+      ["<100", null],
+      ["135-145", null],
+    ]);
+  });
+
   it("never takes the earlier result's column for this report's value", () => {
     expect(
       read(
@@ -1131,6 +1150,34 @@ describe("a test's history under its name", () => {
       "Potassium | 5.3 | mmol/L | 3.5-5.1 | high | 2026-11-15 | unsure",
       "Colesterol | 231 | mg/dL | menor de 200 |  | 2026-12-15 | unsure",
     ]);
+  });
+
+  it("reads every line of a history beside a report's values, a result's words kept, and a flag's word in any case", () => {
+    expect(
+      read(
+        "Sodium 140 mmol/L 135-145",
+        "Potassium 4.1 mmol/L 3.5-5.1",
+        "Hepatitis C antibody",
+        "History",
+        "2026-12-01 Not detected",
+        "2026-09-02 Not detected",
+        "2026-03-02 Negative",
+        "Creatinina (mg/dL)",
+        "0.6 - 1.2",
+        "15/12/2026 1.4 alto",
+      ),
+    ).toEqual([
+      "Sodium | 140 | mmol/L | 135-145 |  |  | ",
+      "Potassium | 4.1 | mmol/L | 3.5-5.1 |  |  | ",
+      "Hepatitis C antibody | Not detected |  |  |  | 2026-12-01 | unsure",
+      "Hepatitis C antibody | Not detected |  |  |  | 2026-09-02 | unsure",
+      "Hepatitis C antibody | Negative |  |  |  | 2026-03-02 | unsure",
+      "Creatinina | 1.4 | mg/dL | 0.6-1.2 | high | 2026-12-15 | unsure",
+    ]);
+    // Alone on its page, a test's words over dates show no report.
+    expect(
+      read("Hepatitis C antibody", "History", "2026-12-01 Not detected", "2026-09-02 Not detected"),
+    ).toEqual([]);
   });
 
   it("leaves a stacked test with its date under its value as it was", () => {
