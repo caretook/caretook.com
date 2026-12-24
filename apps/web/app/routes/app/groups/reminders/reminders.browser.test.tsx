@@ -62,7 +62,7 @@ const open = (role: GroupRole, url: string, api?: ReturnType<typeof calendarServ
   renderWithDevice({ route: ROUTES, url, role, frame: true, api });
 
 const isEasy = () => !!document.querySelector("[data-easy-timeline]");
-const heading = () => page.getByRole("heading", { name: "Your reminders", level: 1 });
+const heading = () => page.getByRole("heading", { name: "Reminders", level: 1 });
 const sections = () =>
   [...document.querySelectorAll<HTMLElement>("main [data-section]")].map((s) => s.dataset.section);
 

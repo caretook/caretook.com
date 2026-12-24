@@ -20,7 +20,7 @@ import { RemindersCard } from "../settings/calendar/RemindersCard";
 // other role is sent to that page, and `easyModeLock.ts` sends an easy role
 // from there to here.
 
-export const meta = () => [{ title: pageTitle(textOf(connections)("calendar.reminders.page")) }];
+export const meta = () => [{ title: pageTitle(textOf(connections)("calendar.reminders.title")) }];
 
 export async function clientLoader({ request, params, context }: Route.ClientLoaderArgs) {
   const { groupId } = params;
@@ -41,7 +41,7 @@ export default function Reminders({ loaderData }: Route.ComponentProps) {
     <Page>
       <BackLink to={appUrls.timeline(groupId)} label={page("back.timeline")} className="min-h-11" />
       <SettingsPage
-        title={t("calendar.reminders.page")}
+        title={t("calendar.reminders.title")}
         offlineNotice={online ? undefined : group("calendar.offline")}
       >
         <RemindersCard groupId={groupId} userId={userId} settings={settings} online={online} />
