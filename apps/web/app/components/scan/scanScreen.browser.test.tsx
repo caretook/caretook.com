@@ -88,6 +88,16 @@ describe("the camera", () => {
     expect(capture.asked.flat().map((field) => field.key)).toEqual(["count"]);
   });
 
+  // The camera shows behind the page where it is told at its start: told before the screen is open, it has no
+  // place, and the first scan after the app starts showed nothing (the user, 2026-12-23).
+  test("starts where the screen shows it, never before the screen is open", async () => {
+    await open();
+    await expect.poll(() => capture.running).toBe(true);
+    const shown = document.querySelector("[data-scan-screen] > div > div")!.getBoundingClientRect();
+    expect(shown.height).toBeGreaterThan(100);
+    expect(capture.windows[0]).toEqual({ x: shown.x, y: shown.y, width: shown.width, height: shown.height });
+  });
+
   test("Start over forgets, and Cancel hands over nothing", async () => {
     const { onDone, onCancel } = await open();
     await expect.poll(() => capture.running).toBe(true);

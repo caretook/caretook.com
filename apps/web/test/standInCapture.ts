@@ -1,5 +1,5 @@
 import type { FixtureLabel } from "@caretook/data/scan-labels";
-import type { ScanBarcode, ScanText } from "@caretook/data/domain";
+import type { ScanBarcode, ScanBox, ScanText } from "@caretook/data/domain";
 import { onTestFinished, vi } from "vitest";
 import type { CaptureFailure, Sorted, SortField } from "~/lib/native/textCapture";
 
@@ -21,6 +21,8 @@ export const capture = {
   refuses: null as CaptureFailure | null,
   running: false,
   starts: 0,
+  /** Where the camera was told to show, at its start and each time it was moved. */
+  windows: [] as ScanBox[],
   still: { lines: [], barcodes: [], pages: 1, pagesRead: 1 } as ScanText & {
     pages: number;
     pagesRead: number;
@@ -32,7 +34,12 @@ export const capture = {
   reset: () => {
     listeners.clear();
     Object.assign(capture, { can: true, refuses: null, running: false, starts: 0, settingsOpened: 0 });
-    Object.assign(capture, { read: [], asked: [], sort: () => Promise.resolve({ failed: "unavailable" }) });
+    Object.assign(capture, {
+      windows: [],
+      read: [],
+      asked: [],
+      sort: () => Promise.resolve({ failed: "unavailable" }),
+    });
     capture.still = { ...textOf(), pages: 1, pagesRead: 1 };
   },
   /** Puts a label, a barcode or both in front of the camera. */
@@ -68,13 +75,14 @@ export const onPhone = (platform: "ios" | "android" = "ios") => {
 
 const PLUGIN = {
   available: () => Promise.resolve({ camera: capture.can, model: false }),
-  start: () => {
+  start: ({ window }: { window: ScanBox }) => {
     capture.starts++;
+    capture.windows.push(window);
     if (capture.refuses) return Promise.resolve({ failed: capture.refuses });
     capture.running = true;
     return Promise.resolve({ ok: true });
   },
-  place: () => Promise.resolve(),
+  place: ({ window }: { window: ScanBox }) => Promise.resolve(void capture.windows.push(window)),
   stop: () => Promise.resolve(void (capture.running = false)),
   openSettings: () => Promise.resolve(void capture.settingsOpened++),
   readPicture: () => {

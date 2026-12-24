@@ -57,6 +57,8 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             guard DataScannerViewController.isSupported, let host = self.host else {
                 return call.resolve(["failed": "unsupported"])
             }
+            // Before anything is waited for: a `place` that comes meanwhile is the newer word, and stays.
+            host.place(in: window)
             guard await AVCaptureDevice.requestAccess(for: .video) else {
                 let restricted = AVCaptureDevice.authorizationStatus(for: .video) == .restricted
                 return call.resolve(["failed": restricted ? "cameraRestricted" : "cameraDenied"])
@@ -76,7 +78,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
                 isHighlightingEnabled: false
             )
             scanner.delegate = self
-            host.show(scanner, in: window)
+            host.show(scanner)
             do {
                 try scanner.startScanning()
             } catch {
