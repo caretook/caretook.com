@@ -69,7 +69,12 @@ const open = async (
   await render(
     <ScanScreen
       readers={readers}
-      words={{ title: "Scan it", how: "Hold it still.", nothing: "Nothing to read here." }}
+      words={{
+        title: "Scan it",
+        sheet: "Add it from text",
+        how: "Hold it still.",
+        nothing: "Nothing to read here.",
+      }}
       takesWords={takesWords}
       onDone={onDone}
       onCancel={onCancel}
@@ -215,7 +220,12 @@ describe("the camera", () => {
             words: { label: (key: string) => key },
           },
         ]}
-        words={{ title: "Scan it", how: "Hold it still.", nothing: "Nothing to read here." }}
+        words={{
+          title: "Scan it",
+          sheet: "Add it from text",
+          how: "Hold it still.",
+          nothing: "Nothing to read here.",
+        }}
         onDone={vi.fn()}
         onCancel={vi.fn()}
       />,

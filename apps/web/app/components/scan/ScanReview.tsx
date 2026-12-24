@@ -3,12 +3,21 @@ import type { ReactNode } from "react";
 import type { Here, ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
 
 import { scan as scanText } from "@caretook/data/i18n";
-import { Pencil, Plus } from "lucide-react";
+import { CheckCheck, Pencil, Plus } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Badge, Button, ConfirmDialog, Field, Message } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
-import { canTick, editRow, isTouched, reviewRows, tickedRows, tickRow } from "~/lib/scan/reviewRows";
+import {
+  canTick,
+  editRow,
+  isTouched,
+  reviewRows,
+  tickAllOf,
+  tickedRows,
+  tickRow,
+  tickRows,
+} from "~/lib/scan/reviewRows";
 import { NamePicks } from "./NamePicks";
 import { ScanDialog } from "./ScanDialog";
 
@@ -52,6 +61,10 @@ export type ReviewSaved = { ok: true } | { failed: string; row?: number };
  * at a time; a row's fields with no value open together ("Add a detail", under its values). Save hands the ticked rows to
  * `save`, all or none; a refusal keeps every row as it stands. It knows no medication and no contact: `rules`
  * and `words` say what a row is.
+ *
+ * One of several checks walked in a row (Jot's "Check 3"): `step` says which in the title ("1 of 3"), `onSkip`
+ * gives a Skip beside Cancel, and `keep` takes the rows as they stand when it is left unsaved (Cancel, Skip),
+ * to open with again as `kept`; nothing is lost then, so leaving asks nothing.
  */
 export function ScanReview<Key extends string>({
   found,
@@ -60,8 +73,12 @@ export function ScanReview<Key extends string>({
   words,
   accept,
   pages,
+  step,
+  kept,
+  keep,
   save,
   onSaved,
+  onSkip,
   onCancel,
 }: {
   found: readonly ScanRow<Key>[];
@@ -71,12 +88,19 @@ export function ScanReview<Key extends string>({
   /** A typed value as it is kept: cut to its field's limit. */
   accept?: (key: Key, value: string) => string;
   pages?: { read: number; pages: number };
+  step?: { at: number; of: number };
+  /** The rows as an earlier look at this page left them: it opens with these. */
+  kept?: readonly ReviewRow<Key>[];
+  /** Left unsaved: the rows as they stand, for the caller to hold. */
+  keep?: (rows: readonly ReviewRow<Key>[]) => void;
   save: (rows: readonly ReviewRow<Key>[]) => Promise<ReviewSaved>;
   onSaved: (count: number) => void;
+  /** On to the next check, this one left as it stands. */
+  onSkip?: () => void;
   onCancel: () => void;
 }) {
   const t = useText(scanText);
-  const [opened] = useState(() => reviewRows(found, rules));
+  const [opened] = useState(() => (kept ? [...kept] : reviewRows(found, rules)));
   const [rows, setRows] = useState(opened);
   /** The one value being typed over, and the row whose empty fields are open, with which they were. */
   const [editing, setEditing] = useState<{ row: number; key: Key } | null>(null);
@@ -87,6 +111,10 @@ export function ScanReview<Key extends string>({
   const out = useRef(false);
   const titleId = useId();
   const chosen = tickedRows(rows);
+  const all = tickAllOf(rows, rules);
+  /** The rows "Tick all" just ticked: "Untick all" takes those back, while they all still are. */
+  const [tickedAll, setTickedAll] = useState<readonly number[] | null>(null);
+  const undo = tickedAll?.every((id) => rows.find((row) => row.id === id)?.ticked) ? tickedAll : null;
   const latest = useRef(rows);
   useLayoutEffect(() => {
     latest.current = rows;
@@ -98,8 +126,19 @@ export function ScanReview<Key extends string>({
     if (out.current) return;
     // What a box still open holds counts as touched: it is kept first, and then asked about.
     flushSync(press.settle);
+    // Kept by the caller, nothing is lost by leaving: no question.
+    if (keep) {
+      keep(latest.current);
+      return onCancel();
+    }
     if (isTouched(latest.current, opened)) setLeaving(true);
     else onCancel();
+  };
+  const skip = () => {
+    if (out.current) return;
+    flushSync(press.settle);
+    keep?.(latest.current);
+    onSkip?.();
   };
   const submit = async () => {
     // A box still open keeps what it holds first, and at once.
@@ -122,6 +161,11 @@ export function ScanReview<Key extends string>({
         <div className="space-y-1 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-2">
           <h2 id={titleId} className="text-lg font-semibold">
             {words.title}
+            {step && (
+              <span className="text-muted ms-2 text-sm font-normal" data-scan-step="">
+                {t("review.step", step)}
+              </span>
+            )}
           </h2>
           <p className="text-muted text-sm">
             {t("review.found", { count: rows.length })}
@@ -156,6 +200,31 @@ export function ScanReview<Key extends string>({
               }
             />
           ))}
+          {/* The last thing in the list, under the last row: reaching it means having passed every row. Plain, the
+              one primary is Add; a long page of right rows is one tap, not one each. */}
+          {(undo ?? all) && (
+            <li className="py-3">
+              <Button
+                icon={CheckCheck}
+                disabled={saving}
+                className="w-full"
+                data-scan-tick-all={undo ? "off" : "on"}
+                onClick={() => {
+                  flushSync(press.settle);
+                  const ids = undo ?? tickAllOf(latest.current, rules)?.ids ?? [];
+                  setRows((now) => tickRows(now, ids, !undo));
+                  setTickedAll(undo ? null : ids);
+                }}
+              >
+                {undo
+                  ? t("review.untickAll")
+                  : all &&
+                    `${t("review.tickAll", { n: all.ids.length })}${
+                      all.look ? ` · ${t("review.needLook", { count: all.look })}` : ""
+                    }`}
+              </Button>
+            </li>
+          )}
         </ul>
         <div className="space-y-2 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
           <Message tone="error">{refused && refused.row === undefined ? refused.message : ""}</Message>
@@ -163,6 +232,11 @@ export function ScanReview<Key extends string>({
             <Button disabled={saving} onClick={cancel}>
               {t("cancel")}
             </Button>
+            {onSkip && (
+              <Button disabled={saving} data-scan-skip="" onClick={skip}>
+                {t("review.skip")}
+              </Button>
+            )}
             <Button
               variant="primary"
               disabled={!chosen.length}

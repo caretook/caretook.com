@@ -30,7 +30,12 @@ export default function ContactScan({
     return (
       <ScanScreen
         readers={[contactReader]}
-        words={{ title: said("contact.title"), how: said("contact.how"), nothing: said("contact.nothing") }}
+        words={{
+          title: said("contact.title"),
+          sheet: said("contact.sheet"),
+          how: said("contact.how"),
+          nothing: said("contact.nothing"),
+        }}
         onDone={({ readings, pages }) => {
           const first = readings[0];
           if (first?.rows !== "many") return onCancel();

@@ -2,6 +2,7 @@ import type { Reading, ScanField } from "./target";
 
 import { describe, expect, it } from "vitest";
 import {
+  CHECK_AFTER_MS,
   cueFor,
   ENOUGH_AFTER_MS,
   ENOUGH_STEADY_MS,
@@ -81,5 +82,19 @@ describe("the cue", () => {
   it("waits for the needed values to stand a moment before it says enough, and asks for no turn meanwhile", () => {
     expect(cueFor(FIELDS, ALL, { ...at(TURN_AFTER_MS * 2), steadyMs: ENOUGH_STEADY_MS - 1 })).toBeNull();
     expect(cueFor(FIELDS, ALL, { ...at(TURN_AFTER_MS * 2), steadyMs: ENOUGH_STEADY_MS })).toBe("enough");
+  });
+
+  it("says to stop and check once every needed field has stood filled a good while with a doubt left, never enough", () => {
+    const doubted: Reading<Key> = { ...ALL, doubt: ["strength"] };
+    const long = { sinceFirstReadMs: 9000, shownTurn: true };
+    expect(cueFor(FIELDS, doubted, { ...long, steadyMs: CHECK_AFTER_MS - 1 })).toBeNull();
+    expect(cueFor(FIELDS, doubted, { ...long, steadyMs: CHECK_AFTER_MS })).toBe("check");
+    // A cut row a turn has not cured in that time is the person's to check too.
+    expect(cueFor(FIELDS, { ...doubted, cut: ["strength"] }, { ...long, steadyMs: CHECK_AFTER_MS })).toBe(
+      "check",
+    );
+    // The doubt gone, it is enough; a needed field empty, it is never "check".
+    expect(cueFor(FIELDS, ALL, { ...long, steadyMs: CHECK_AFTER_MS })).toBe("enough");
+    expect(cueFor(FIELDS, { ...PART, doubt: ["name"] }, { ...long, steadyMs: CHECK_AFTER_MS })).toBeNull();
   });
 });
