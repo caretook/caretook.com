@@ -76,6 +76,11 @@ export const scan = defineNamespace("scan", {
     tick: "Add {{name}}",
     editValue: "Edit {{label}}, {{value}}",
     addDetail: "Add a detail",
+    // Under the last row: it ticks every row with nothing against it, and says how many it leaves for a look.
+    tickAll: "Tick all {{n}}",
+    untickAll: "Untick all",
+    needLook_one: "{{count}} needs a look",
+    needLook_other: "{{count}} need a look",
     unnamed: "No name read",
     leaveTitle: "Leave without saving?",
     leaveMessage: "Nothing from this scan will be added.",

@@ -3,12 +3,21 @@ import type { ReactNode } from "react";
 import type { Here, ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
 
 import { scan as scanText } from "@caretook/data/i18n";
-import { Pencil, Plus } from "lucide-react";
+import { CheckCheck, Pencil, Plus } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Badge, Button, ConfirmDialog, Field, Message } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
-import { canTick, editRow, isTouched, reviewRows, tickedRows, tickRow } from "~/lib/scan/reviewRows";
+import {
+  canTick,
+  editRow,
+  isTouched,
+  reviewRows,
+  tickAllOf,
+  tickedRows,
+  tickRow,
+  tickRows,
+} from "~/lib/scan/reviewRows";
 import { NamePicks } from "./NamePicks";
 import { ScanDialog } from "./ScanDialog";
 
@@ -100,6 +109,10 @@ export function ScanReview<Key extends string>({
         (!row.values[rules.name] || row.unsure.length > 0 || row.doubt === "unsure"),
     ).length;
   const toCheck = unsettled(rows);
+  const all = tickAllOf(rows, rules);
+  /** The rows "Tick all" just ticked: "Untick all" takes those back, while they all still are. */
+  const [tickedAll, setTickedAll] = useState<readonly number[] | null>(null);
+  const undo = tickedAll?.every((id) => rows.find((row) => row.id === id)?.ticked) ? tickedAll : null;
   const latest = useRef(rows);
   useLayoutEffect(() => {
     latest.current = rows;
@@ -171,6 +184,31 @@ export function ScanReview<Key extends string>({
               }
             />
           ))}
+          {/* The last thing in the list, under the last row: reaching it means having passed every row. Plain, the
+              one primary is Add; a long page of right rows is one tap, not one each. */}
+          {(undo ?? all) && (
+            <li className="py-3">
+              <Button
+                icon={CheckCheck}
+                disabled={saving}
+                className="w-full"
+                data-scan-tick-all={undo ? "off" : "on"}
+                onClick={() => {
+                  flushSync(press.settle);
+                  const ids = undo ?? tickAllOf(latest.current, rules)?.ids ?? [];
+                  setRows((now) => tickRows(now, ids, !undo));
+                  setTickedAll(undo ? null : ids);
+                }}
+              >
+                {undo
+                  ? t("review.untickAll")
+                  : all &&
+                    `${t("review.tickAll", { n: all.ids.length })}${
+                      all.look ? ` · ${t("review.needLook", { count: all.look })}` : ""
+                    }`}
+              </Button>
+            </li>
+          )}
         </ul>
         <div className="space-y-2 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
           <Message tone="error">{refused && refused.row === undefined ? refused.message : ""}</Message>
