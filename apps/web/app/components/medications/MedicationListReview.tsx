@@ -83,7 +83,6 @@ export function MedicationListReview({
   return (
     <ScanReview
       found={listed.found}
-      unread={listed.unread}
       pages={listed.pages}
       rules={rules}
       fields={[

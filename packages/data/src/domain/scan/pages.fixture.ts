@@ -230,7 +230,8 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
           directions: "Take 1 tablet by mouth daily",
         },
       },
-      { values: { name: "Aspirin", strength: "81 mg", form: "tablet" } },
+      // No directions where the page's other rows have them: a line may be lost.
+      { values: { name: "Aspirin", strength: "81 mg", form: "tablet" }, doubt: "unsure" },
       {
         values: {
           name: "Warfarin",
@@ -490,7 +491,7 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
           directions: "take 1 tablet every 6 hours as needed for pain",
         },
       },
-      { values: { name: "Aspirin", strength: "81 mg" } },
+      { values: { name: "Aspirin", strength: "81 mg" }, doubt: "unsure" },
     ],
   },
   // Two lists side by side, their rows level: nothing of one belongs to the other.

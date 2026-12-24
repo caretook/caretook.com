@@ -267,6 +267,8 @@ const headingOf = (row: PageRow): Part | null => {
   if (words(text).length > 8 || text.length > 70 || strengthIn(text) || startsDirections(text)) return null;
   // "Medication name: Lisinopril" is a form's field with its value, and heads nothing.
   if (NAME_LABEL.test(text) && /\p{L}/u.test(text.replace(NAME_LABEL, ""))) return null;
+  // So is "Sig: 1 tab PO TID": how one medicine is taken, in a clinic's short words.
+  if (DIRECTIONS_LABEL.test(text) && /[\p{L}\d]/u.test(text.replace(DIRECTIONS_LABEL, ""))) return null;
   if (ALLERGIES.test(text)) return "allergies";
   if (STOPPED_HEADING.test(text) && MEDICINES.test(text)) return "stopped";
   if (MEDICINES.test(text) || GOES_ON_HEADING.test(text)) return "medicines";
@@ -817,6 +819,8 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
       tabled.has(row) ||
       shaped.has(row) ||
       (!measured &&
+        // "Sig: 1 tab PO TID" is how the medicine over it is taken, whatever its words.
+        !(row.cells.length === 1 && DIRECTIONS_LABEL.test(row.text)) &&
         !brandAt.has(row) &&
         headingOf(row) === null &&
         (!!opens(first) || startsUnknown(clean(row.text.replace(STOP_LEAD, "")))));
@@ -1659,7 +1663,7 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
     else if (listless) outside.add(row);
   }
   const bareStops = rows.filter((row) => row.cells.length === 1 && BARE_STOPPED.test(row.text)).length;
-  const entries = pageEntries(rows, starts, alone);
+  const entries = pageEntries(rows, starts, alone, (row) => PAGE_NOTE.test(row.text));
   /** Whether a medicine comes next, before any heading. */
   const entryFollows = (at: number) => {
     for (const next of entries.slice(at + 1)) {
@@ -1706,8 +1710,11 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
         !STOP_HEAD.test(one.other.text) &&
         !STOPPED_MANY.test(one.other.text) &&
         ofMedicine(one.other.text)
-      )
+      ) {
         unread.push(one.other.text);
+        // A line lost beside a medicine may be its neighbour's: no row of the page is sure.
+        untied.add(pageOf(one.other));
+      }
       if (asides.has(one.other)) continue;
       const heading = table ? "medicines" : headingOf(one.other);
       if (heading) {
@@ -1751,7 +1758,10 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
       !(part === "allergies" && !(values.strength && (values.form || values.directions))) &&
       !(!values.name && !values.nameRead && !block.reading.unsure.includes("name"));
     if (!kept) {
-      if (part !== "allergies") unread.push(...one.entry.map((row) => row.text).filter(ofMedicine));
+      const lost =
+        part === "allergies" ? [] : one.entry.map((row) => row.text).filter((said) => /\p{L}{2}/u.test(said));
+      unread.push(...lost);
+      if (lost.length) untied.add(on);
       continue;
     }
     if (!header && one.entry.every((row) => row.cells.length === 1)) {
@@ -1821,6 +1831,14 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
     });
   }
   for (const page of paired) if (unpaired.has(page)) untied.add(page);
+  // A row with no directions on a page whose other rows have them lost its line somewhere; directions that end
+  // in a joining word ("… a glass of water and") go on in a line no rule gave them.
+  const told = new Set(foundOn.filter((_, at) => found[at]!.reading.values.directions));
+  for (const [at, row] of found.entries()) {
+    const { directions } = row.reading.values;
+    const open = /(?<![\p{L}])(?:and|with|or|y|con|o)\W*$/iu.test(directions ?? "");
+    if (!row.doubt && (directions ? open : told.has(foundOn[at]!))) found[at] = { ...row, doubt: "unsure" };
+  }
   // A page that speaks of state leaves none of its rows sure.
   for (const [at, row] of found.entries())
     if (!row.doubt && untied.has(foundOn[at]!)) found[at] = { ...row, doubt: "page" };

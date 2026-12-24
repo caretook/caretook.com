@@ -86,6 +86,17 @@ describe("a page that speaks of state", () => {
     },
   );
 
+  it("leaves a row unsure with no directions among rows that have them, or with directions that end in a joining word", () => {
+    const doubts = (...lines: string[]) =>
+      target.readRows({ lines: typed(...lines), barcodes: [] }).map(({ doubt }) => doubt ?? "sure");
+    expect(doubts("Lisinopril 10 mg tablet take 1 daily", "Metformin 500 mg tablet")).toEqual([
+      "sure",
+      "unsure",
+    ]);
+    expect(doubts("Lisinopril 10 mg tablet", "Metformin 500 mg tablet")).toEqual(["sure", "sure"]);
+    expect(doubts("Lisinopril 10 mg tablet take 1 daily with a glass of water and")).toEqual(["unsure"]);
+  });
+
   it("keeps a caution that names no state from unticking the page", () => {
     expect(
       sureOn(NAME, `${DIRECTIONS}. Do not take with potassium supplements unless told to`, ...REST),
@@ -142,6 +153,17 @@ describe("a line no row took", () => {
       "Item: Lisinopril 10 mg tablet",
       "Sig: Take 1 tablet daily",
     ]);
+  });
+  it("leaves no row of its page sure, and a page's foot closes the last medicine", () => {
+    const page = [
+      "Lisinopril 10 mg tablet",
+      "Take 1 tablet daily",
+      "Page 1 of 1",
+      "Next visit 3/4 at 10 mg dose review",
+    ];
+    expect(unread(...page)).toEqual(["Next visit 3/4 at 10 mg dose review"]);
+    const [row] = target.readRows({ lines: typed(...page), barcodes: [] });
+    expect([row?.reading.values.directions, row?.doubt]).toEqual(["Take 1 tablet daily", "page"]);
   });
   it("is none on a page read whole, its headings and page numbers left out", () => {
     expect(unread("Medications", "Lisinopril 10 mg tablet", "Take 1 tablet daily", "Page 1 of 1")).toEqual(

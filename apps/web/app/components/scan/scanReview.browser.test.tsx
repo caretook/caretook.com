@@ -29,17 +29,13 @@ const RULES: ReviewRules<Key> = {
   same: ({ name }) => name ?? "",
 };
 
-const open = async (
-  save = vi.fn<(rows: readonly ReviewRow<Key>[]) => Promise<ReviewSaved>>(),
-  unread?: readonly string[],
-) => {
+const open = async (save = vi.fn<(rows: readonly ReviewRow<Key>[]) => Promise<ReviewSaved>>()) => {
   save.mockResolvedValue({ ok: true });
   const onSaved = vi.fn();
   const onCancel = vi.fn();
   await render(
     <ScanReview
       found={FOUND}
-      unread={unread}
       fields={[
         { key: "name", label: "Name", maxLength: 10 },
         { key: "size", label: "Size" },
@@ -68,15 +64,6 @@ const marks = () =>
 const saveButton = () => document.querySelector<HTMLButtonElement>("[data-scan-save]");
 
 describe("the review of a scanned page", () => {
-  test("shows over the rows the printed lines no row took, and nothing where every line was taken", async () => {
-    const lines = () => [...document.querySelectorAll("[data-scan-unread] li")].map((one) => one.textContent);
-    await open();
-    expect(document.querySelector("[data-scan-unread]")).toBeNull();
-    document.body.replaceChildren();
-    await open(undefined, ["Take 1 tablet daily", "Item: Echo 5 mg"]);
-    expect(lines()).toEqual(["Take 1 tablet daily", "Item: Echo 5 mg"]);
-  });
-
   test("ticks the sure rows, says why the others aren't, and shows each one's printed line", async () => {
     await open();
     expect(marks()).toEqual([

@@ -1707,4 +1707,27 @@ Sertraline 50 mg 1 every morning, ran out and not renewing
       row("Sertraline", "50 mg", "1 every morning", "stopped"),
     ],
   },
+  // A clinic's short words after "Sig:" (the supervisor's eighth unseen set): the line began an entry of its
+  // own with no name, and was dropped unseen under a ticked row.
+  {
+    id: "NoteRxSigShort",
+    paper: "doctor",
+    lines: pasted(`
+Example Neurology Associates
+Rx: gabapentin 300 mg cap
+Sig: 1 cap PO TID
+Rx: sertraline 50 mg tab
+Sig: 1 tab PO daily
+Rx: furosemide 20 mg tab
+Sig: 1 tab PO BID
+Rx: losartan 50 mg tab
+Sig: 1 tab PO qHS
+`),
+    rows: [
+      row("Gabapentin", "300 mg", "1 cap PO TID"),
+      row("Sertraline", "50 mg", "1 tab PO daily"),
+      row("Furosemide", "20 mg", "1 tab PO BID"),
+      row("Losartan", "50 mg", "1 tab PO qHS"),
+    ],
+  },
 ];

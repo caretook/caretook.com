@@ -196,8 +196,8 @@ describe("medicationListTarget", () => {
     // A time of day alone on a line between medicines may be the one above's or the next one's.
     expect(doubts("7:00 AM", "Lisinopril 10 mg", "8:00 AM", "Amlodipine 5 mg", "Sertraline 50 mg")).toEqual([
       "Lisinopril 8:00 AM: unsure",
-      "Amlodipine -: page",
-      "Sertraline -: page",
+      "Amlodipine -: unsure",
+      "Sertraline -: unsure",
     ]);
     // "NAME 20-25 TAB": with no strength read, a number that opens the directions may be the strength.
     const bare = rowsOf(typed("Lisinopril 20-25 TAB", "Sertraline 50 mg tablet", "Metformin 500 mg tablet"));
