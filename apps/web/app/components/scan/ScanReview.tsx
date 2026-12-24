@@ -300,8 +300,13 @@ export function ScanReview<Key extends string>({
                   from={sections.length > 1 ? groups?.tickFrom : undefined}
                   disabled={saving}
                   onTick={(ids, on) => {
+                    // The box in hand keeps its value first. The button was drawn before that: of the rows it
+                    // named, only those still clear are ticked (one left nameless, or now a twin, is not).
                     flushSync(press.settle);
-                    setRows((now) => tickRows(now, ids, on));
+                    const named = latest.current.filter((row) => ids.includes(row.id));
+                    const taken = on ? (tickAllOf(named, rules, 1)?.ids ?? []) : ids;
+                    setRows((now) => tickRows(now, taken, on));
+                    return taken;
                   }}
                 />
               </ul>
@@ -376,7 +381,8 @@ function TickAll<Key extends string>({
   rules: ReviewRules<Key>;
   from?: number;
   disabled: boolean;
-  onTick: (ids: readonly number[], on: boolean) => void;
+  /** Ticks or unticks these rows, and gives back the ones it did: fewer, where a box still open changed one. */
+  onTick: (ids: readonly number[], on: boolean) => readonly number[];
 }) {
   const t = useText(scanText);
   const all = tickAllOf(rows, rules, from);
@@ -392,8 +398,8 @@ function TickAll<Key extends string>({
         data-scan-tick-all={undo ? "off" : "on"}
         onClick={() => {
           const ids = undo ?? all?.ids ?? [];
-          onTick(ids, !undo);
-          setTickedAll(undo ? null : ids);
+          const taken = onTick(ids, !undo);
+          setTickedAll(undo ? null : taken);
         }}
       >
         {undo

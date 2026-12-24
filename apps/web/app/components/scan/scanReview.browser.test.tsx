@@ -286,6 +286,42 @@ describe("the review of a scanned page", () => {
     await expect.poll(() => save.mock.calls[0]?.[0].map((one) => one.values.name)).toEqual(names);
   });
 
+  test("Tick all with a box still open keeps what the box holds first: a row left with no name, or made a second of another, isn't ticked", async () => {
+    const names = ["Golf", "Hotel", "India", "Juliett", "Kilo", "Lima"];
+    const { save } = await open(
+      undefined,
+      names.map((name) => row(name, "small")),
+    );
+    const states = () => rows().map((one) => one.getAttribute("data-scan-row"));
+    for (const name of names)
+      await userEvent.click(page.getByRole("checkbox", { name: `Add ${name}, small` }));
+    // The name is emptied and the box not left: the button was drawn while the row still had its name.
+    await inRow(0).getByRole("button", { name: "Edit Name, Golf" }).click();
+    await inRow(0).getByRole("textbox", { name: "Name" }).fill("");
+    await userEvent.click(
+      page.elementLocator(
+        await found(() => document.querySelector<HTMLElement>('[data-scan-tick-all="on"]')),
+      ),
+    );
+    await expect.poll(states).toEqual(["unticked", ...names.slice(1).map(() => "ticked")]);
+    // The same for a row whose open box makes it the second of another.
+    await userEvent.click(page.getByRole("button", { name: "Untick all" }));
+    await expect.poll(states).toEqual(names.map(() => "unticked"));
+    await inRow(0).getByRole("textbox", { name: "Name" }).fill("Golf");
+    await inRow(1).getByRole("button", { name: "Edit Name, Hotel" }).click();
+    await inRow(1).getByRole("textbox", { name: "Name" }).fill("Golf");
+    await userEvent.click(
+      page.elementLocator(
+        await found(() => document.querySelector<HTMLElement>('[data-scan-tick-all="on"]')),
+      ),
+    );
+    await expect.poll(states).toEqual(["ticked", "unticked", ...names.slice(2).map(() => "ticked")]);
+    await userEvent.click(page.getByRole("button", { name: "Add 5 things" }));
+    await expect
+      .poll(() => save.mock.calls[0]?.[0].map((one) => one.values.name))
+      .toEqual(["Golf", ...names.slice(2)]);
+  });
+
   test("with fewer than five rows to tick there is no Tick all", async () => {
     await open(
       undefined,
