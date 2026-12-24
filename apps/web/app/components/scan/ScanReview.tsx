@@ -934,7 +934,7 @@ function RowLines<Key extends string>({
   const labelOf = (field: ReviewField<Key>) =>
     typeof field.label === "string" ? field.label : field.label(row.values);
   const saidOf = (field: ReviewField<Key>) => saidIn(field, row.values);
-  const empty = fields.filter((field) => !row.values[field.key]);
+  const missing = fields.filter((field) => !row.values[field.key] && !adding?.includes(field.key));
   return (
     <>
       {fields
@@ -988,18 +988,24 @@ function RowLines<Key extends string>({
             </div>
           );
         })}
-      {/* Under the values, where the labels start: pressed, the empty boxes stand in its place. */}
-      {empty.length > 0 && !adding && (
-        <Button
-          variant="ghost"
-          size="sm"
-          icon={Plus}
-          className="-ms-2"
-          data-scan-add-detail=""
-          onClick={() => onAdding(empty.map((field) => field.key))}
-        >
-          {t("review.addDetail")}
-        </Button>
+      {/* Each value the page didn't give is offered by its own name: a tap opens that one's box, with the cursor
+          in it. Tapping another keeps the boxes already open. */}
+      {missing.length > 0 && (
+        <p className="-ms-2 flex flex-wrap gap-x-1" data-scan-blank="">
+          {missing.map((field) => (
+            <Button
+              key={field.key}
+              variant="ghost"
+              size="sm"
+              icon={Plus}
+              aria-label={t("review.addField", { label: labelOf(field) })}
+              data-scan-add={field.key}
+              onClick={() => onAdding([field.key, ...(adding ?? [])])}
+            >
+              {labelOf(field)}
+            </Button>
+          ))}
+        </p>
       )}
     </>
   );
@@ -1037,6 +1043,8 @@ function ValueBox<Key extends string>({
   onClose: () => void;
 }) {
   const dropped = useRef(false);
+  /** A choice's last change came by a key. */
+  const keyed = useRef(false);
   const now = useRef({ value, onKeep, onClose });
   useEffect(() => {
     now.current = { value, onKeep, onClose };
@@ -1078,10 +1086,17 @@ function ValueBox<Key extends string>({
             value={value}
             onChange={(e) => {
               onKeep(e.target.value);
-              after(onClose);
+              // A pick by tap or click is the answer. One by a key may be on its way to another: the box stays
+              // until it is left, or Enter.
+              if (!keyed.current) after(onClose);
             }}
             onBlur={() => after(onClose)}
-            onKeyDown={keys}
+            onPointerDown={() => (keyed.current = false)}
+            onKeyDown={(e) => {
+              keyed.current = true;
+              if (e.key === "Enter") e.currentTarget.blur();
+              keys(e);
+            }}
           >
             <option value="" />
             {field.options.map((option) => (

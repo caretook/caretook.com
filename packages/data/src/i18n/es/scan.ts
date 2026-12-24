@@ -77,6 +77,7 @@ export default {
       tick: "Agregar {{name}}",
       editValue: "Editar {{label}}, {{value}}",
       addDetail: "Agregar un dato",
+      addField: "Agregar {{label}}",
       inDoubt: "leído, pero no es seguro",
       fix: "Corregirlo",
       done: "Listo",

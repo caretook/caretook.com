@@ -230,25 +230,25 @@ describe("the review of a scanned page", () => {
     await expect.poll(() => again.isConnected).toBe(false);
   });
 
-  test("a row's fields with no value open together, and only a row that has one offers it", async () => {
+  test("a value the page didn't give is offered by its own name, and only on a row that lacks one", async () => {
     const save = vi.fn<(rows: readonly ReviewRow<Key>[]) => Promise<ReviewSaved>>();
     await open(save, [
       row("Alpha", "small"),
       { reading: { values: { name: "Golf" }, unsure: [] }, source: "Golf" },
     ]);
-    expect(rows().map((one) => !!one.querySelector("[data-scan-add-detail]"))).toEqual([false, true]);
+    expect(rows().map((one) => !!one.querySelector("[data-scan-add='size']"))).toEqual([false, true]);
     // Pressed, the empty box stands in the button's place, with the cursor; left empty, the button is back.
-    await inRow(1).getByRole("button", { name: "Add a detail" }).click();
+    await inRow(1).getByRole("button", { name: "Add Size" }).click();
     await expect.element(inRow(1).getByRole("textbox", { name: "Size" })).toHaveFocus();
-    expect(rows()[1]?.querySelector("[data-scan-add-detail]")).toBeNull();
+    expect(rows()[1]?.querySelector("[data-scan-add]")).toBeNull();
     await userEvent.tab();
-    await expect.element(inRow(1).getByRole("button", { name: "Add a detail" })).toBeVisible();
-    await inRow(1).getByRole("button", { name: "Add a detail" }).click();
+    await expect.element(inRow(1).getByRole("button", { name: "Add Size" })).toBeVisible();
+    await inRow(1).getByRole("button", { name: "Add Size" }).click();
     await inRow(1).getByRole("textbox", { name: "Size" }).fill("huge");
     await userEvent.tab();
     // Filled and left, it is a value like the others, and the row has nothing left to add.
     await expect.element(inRow(1).getByRole("button", { name: "Edit Size, huge" })).toBeVisible();
-    expect(rows()[1]?.querySelector("[data-scan-add-detail]")).toBeNull();
+    expect(rows()[1]?.querySelector("[data-scan-add]")).toBeNull();
     saveButton()?.click();
     await expect
       .poll(() => save.mock.calls[0]?.[0].map((one) => one.values))
@@ -366,7 +366,7 @@ describe("the review of a scanned page", () => {
       .toBe("unticked");
   });
 
-  test("under Add a detail, words typed in a second box stay there: the cursor never jumps back to the first", async () => {
+  test("a second missing value opened keeps the first's box and its words: the cursor never jumps back", async () => {
     type Wide = Key | "note";
     const save = vi.fn<(rows: readonly ReviewRow<Wide>[]) => Promise<ReviewSaved>>();
     save.mockResolvedValue({ ok: true });
@@ -389,13 +389,58 @@ describe("the review of a scanned page", () => {
         onCancel={vi.fn()}
       />,
     );
-    await userEvent.click(page.getByRole("button", { name: "Add a detail" }));
+    await userEvent.click(page.getByRole("button", { name: "Add Size" }));
     await userEvent.keyboard("small");
-    await userEvent.click(page.getByRole("textbox", { name: "Note" }));
+    // The other missing value is still offered by name; its tap opens it beside the first.
+    await userEvent.click(page.getByRole("button", { name: "Add Note" }));
+    await expect.element(page.getByRole("textbox", { name: "Note" })).toHaveFocus();
     await userEvent.keyboard("kept dry");
     await userEvent.click(page.getByRole("button", { name: "Add 1 things" }));
     await expect
       .poll(() => save.mock.calls[0]?.[0][0]?.values)
       .toEqual({ name: "Alpha", size: "small", note: "kept dry" });
+  });
+
+  test("a choice opened by a tap stays open through the arrow keys, and Enter keeps the one reached", async () => {
+    const save = vi.fn<(rows: readonly ReviewRow<Key>[]) => Promise<ReviewSaved>>();
+    save.mockResolvedValue({ ok: true });
+    await render(
+      <ScanReview<Key>
+        found={[row("Alpha", "small")]}
+        fields={[
+          { key: "name", label: "Name" },
+          {
+            key: "size",
+            label: "Size",
+            options: ["small", "medium", "large"].map((value) => ({ value, label: value.toUpperCase() })),
+          },
+        ]}
+        rules={RULES}
+        words={{
+          title: "What the page held",
+          add: (count) => `Add ${count} things`,
+          summary: ({ name }) => name ?? "",
+        }}
+        save={save}
+        onSaved={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+    await userEvent.click(page.getByRole("button", { name: "Edit Size, SMALL" }));
+    const choice = await found(() => document.querySelector<HTMLSelectElement>("[data-scan-row] select"));
+    // An arrow key's change, as a browser that changes a closed choice by key gives it (macOS opens the menu).
+    const arrow = (to: string) => {
+      const now = document.querySelector<HTMLSelectElement>("[data-scan-row] select")!;
+      now.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+      now.value = to;
+      now.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+    arrow("medium");
+    await expect.element(page.getByRole("combobox", { name: "Size" })).toHaveValue("medium");
+    arrow("large");
+    await expect.element(page.getByRole("combobox", { name: "Size" })).toHaveValue("large");
+    expect(choice.isConnected).toBe(true);
+    await userEvent.keyboard("{Enter}");
+    await expect.element(page.getByRole("button", { name: "Edit Size, LARGE" })).toBeVisible();
   });
 });

@@ -78,6 +78,7 @@ export const scan = defineNamespace("scan", {
     tick: "Add {{name}}",
     editValue: "Edit {{label}}, {{value}}",
     addDetail: "Add a detail",
+    addField: "Add {{label}}",
     inDoubt: "read, but not sure",
     fix: "Fix it",
     done: "Done",
