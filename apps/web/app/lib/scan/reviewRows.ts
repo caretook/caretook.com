@@ -14,6 +14,8 @@ export type ReviewRow<Key extends string = string> = {
   /** The printed lines it came from. */
   source: string;
   doubt: "stopped" | "unsure" | "past" | null;
+  /** Its `unsure` doubt is all in the fields `unsure` names: it goes with the last of them. */
+  byField?: boolean;
   here: Here;
   /** An earlier row on the page is the same entry. */
   twice: boolean;
@@ -55,12 +57,13 @@ export function reviewRows<Key extends string>(
   found: readonly ScanRow<Key>[],
   rules: ReviewRules<Key>,
 ): ReviewRow<Key>[] {
-  const rows = found.map(({ reading, source, doubt }, id): ReviewRow<Key> => ({
+  const rows = found.map(({ reading, source, doubt, byField }, id): ReviewRow<Key> => ({
     id,
     values: { ...reading.values },
     unsure: reading.unsure,
     source,
     doubt: doubt ?? null,
+    ...(byField && { byField }),
     here: rules.isHere(reading.values),
     twice: false,
     ticked: false,
@@ -72,6 +75,30 @@ export function reviewRows<Key extends string>(
     twice: twice[i]!,
     ticked: named(row, rules) && !row.unsure.length && !row.doubt && !row.here && !twice[i],
   }));
+}
+
+/** A row's doubts once one field's is answered: a doubt that was all in its named fields goes with the last. */
+const answered = <Key extends string>(row: ReviewRow<Key>, key: Key) => {
+  const unsure = row.unsure.filter((one) => one !== key);
+  return { unsure, doubt: row.byField && row.doubt === "unsure" && !unsure.length ? null : row.doubt };
+};
+
+/**
+ * The rows after the person says a value in doubt was read right: that field is settled as it stands. The row
+ * is ticked when nothing is left against it, as after an edit.
+ */
+export function settleRow<Key extends string>(
+  rows: readonly ReviewRow<Key>[],
+  id: number,
+  key: Key,
+  rules: ReviewRules<Key>,
+): ReviewRow<Key>[] {
+  return rows.map((row) => {
+    if (row.id !== id) return row;
+    const now = { ...row, ...answered(row, key), edited: true };
+    const settled = !now.unsure.length && !now.doubt && !now.here && !now.twice && named(now, rules);
+    return { ...now, ticked: now.ticked || settled, ...(settled && { unticked: undefined }) };
+  });
 }
 
 /**
@@ -94,7 +121,7 @@ export function editRow<Key extends string>(
     const values = { ...row.values };
     if (value) values[key] = value;
     else delete values[key];
-    return { ...row, values, unsure: row.unsure.filter((one) => one !== key), edited: true };
+    return { ...row, values, ...answered(row, key), edited: true };
   });
   const twice = twins(edited, rules);
   return edited.map((row, i) => {
@@ -123,21 +150,30 @@ export const canTick = named;
 /** "Tick all" is there from this many rows to tick: with fewer, the taps are fewer than the reading. */
 export const TICK_ALL_FROM = 5;
 
-/** A row "Tick all" ticks: named, with nothing unsure or in doubt, not in the group and not a twin. */
-const clear = <Key extends string>(row: ReviewRow<Key>, rules: ReviewRules<Key>) =>
-  named(row, rules) && !row.unsure.length && !row.doubt && !row.here && !row.twice;
+/**
+ * A row "Tick all" ticks: named, with nothing unsure or in doubt, not in the group and not a twin. With `past`,
+ * a row the page lists as a past result is one too: its page is for a look, and the take-all is that look's end.
+ */
+const clear = <Key extends string>(row: ReviewRow<Key>, rules: ReviewRules<Key>, past: boolean) =>
+  named(row, rules) &&
+  !row.unsure.length &&
+  (!row.doubt || (past && row.doubt === "past")) &&
+  !row.here &&
+  !row.twice;
 
 /**
- * What "Tick all" would do: the `ids` of the rows it ticks (every clear one not ticked yet), and `look`, how
- * many unticked rows it leaves for the person's own look. Null where it would tick too few to be worth a button.
+ * What "Tick all" would do for these rows (a page's, or one heading's): the `ids` of the rows it ticks (every
+ * clear one not ticked yet), and `look`, how many unticked rows it leaves for the person's own look. Null where
+ * it would tick fewer than `from`: too few to be worth a button.
  */
 export function tickAllOf<Key extends string>(
   rows: readonly ReviewRow<Key>[],
   rules: ReviewRules<Key>,
+  { from = TICK_ALL_FROM, past = false }: { from?: number; past?: boolean } = {},
 ): { ids: number[]; look: number } | null {
   const open = rows.filter((row) => !row.ticked);
-  const ids = open.filter((row) => clear(row, rules)).map((row) => row.id);
-  return ids.length < TICK_ALL_FROM ? null : { ids, look: open.length - ids.length };
+  const ids = open.filter((row) => clear(row, rules, past)).map((row) => row.id);
+  return ids.length < from ? null : { ids, look: open.length - ids.length };
 }
 
 /** These rows ticked (even one the person unticked), or with `on` false unticked again. No other row changes. */

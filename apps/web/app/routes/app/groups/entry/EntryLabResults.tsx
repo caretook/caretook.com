@@ -99,7 +99,8 @@ export function EntryLabResults({
           <ScanButton
             className="mt-2"
             paste={scanWords("labs.paste")}
-            pdf={scanWords("labs.pastePdf")}
+            // On the website the button is named as the sheet it opens.
+            pdf={scanWords("labs.sheet")}
             onClick={() => setScanning(true)}
           >
             {scanWords("labs.button")}

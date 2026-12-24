@@ -1729,6 +1729,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       ...(more.past
         ? { doubt: "past" as const }
         : (unsure || long || left.length > 0 || fields.length > 0) && { doubt: "unsure" as const }),
+      ...(!more.past && !unsure && !long && !left.length && fields.length > 0 && { byField: true as const }),
       ...(from && { table: from.table, shown: from.shown || !!parted?.lab }),
     });
     return left.length > 0 || fields.length > 0;

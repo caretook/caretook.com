@@ -49,9 +49,16 @@ const SODIUM: LabResult = { name: "Sodium", value: 140, unit: "mmol/L" };
 
 const SECTION = () => document.querySelector<HTMLElement>('main header [data-region="lab-results"]');
 const shown = () => [...(SECTION()?.querySelectorAll("li") ?? [])].map((li) => li.textContent);
-const scanButton = () => page.getByRole("button", { name: "Paste a report or use a PDF", exact: true });
+const scanButton = () => page.getByRole("button", { name: "Add from a lab report", exact: true });
 const rows = () => [...document.querySelectorAll<HTMLElement>("[data-scan-review] [data-scan-row]")];
 const ticks = () => rows().map((row) => row.getAttribute("data-scan-row"));
+/** A row's printed line: shown once its other values are opened, or by itself on a row in doubt. */
+const opened = async (row: number) => {
+  await userEvent.click(
+    page.elementLocator(await found(() => rows()[row]?.querySelector<HTMLElement>("[data-scan-rest]"))),
+  );
+  return found(() => rows()[row]?.querySelector<HTMLElement>("[data-scan-source]"));
+};
 const save = (count: number) =>
   page.getByRole("button", { name: `Add ${count} result${count === 1 ? "" : "s"}`, exact: true });
 
@@ -88,9 +95,9 @@ describe("Scan report, on the website", () => {
     await userEvent.click(scanButton());
     await pickPdf(madeUpLabPdf(TABLE));
     await expect.poll(ticks).toEqual(Array.from({ length: 6 }, () => "ticked"));
-    expect(rows()[0]?.querySelector("[data-scan-source]")?.textContent).toContain(
-      "Sodium 131 L mmol/L 135 - 145",
-    );
+    // A sure row is one line; its printed line comes with its other values, on a tap.
+    expect(rows()[0]?.querySelector("[data-scan-source]")).toBeNull();
+    expect((await opened(0)).textContent).toContain("Sodium 131 L mmol/L 135 - 145");
     // Nothing is stored before Save, not even the draft.
     expect(await reports(device)).toEqual([]);
 
@@ -143,9 +150,19 @@ describe("Scan report, on the website", () => {
     // Four tests over three dates, two cells empty: ten values.
     await pickPdf(madeUpLabPdf("L32DatesPdf"));
     await expect.poll(ticks).toEqual(Array.from({ length: 10 }, () => "ticked"));
-    // Before Save the review says that each date becomes an entry, and each row says which date is its own.
-    await expect.element(page.getByText("Results found for 3 dates, one entry per date")).toBeVisible();
-    expect(rows()[1]?.textContent).toContain("Sep 2, 2026");
+    // Before Save the review says that each date becomes an entry, and shows the rows under their dates,
+    // the newest first.
+    expect(document.querySelector("[data-scan-lead]")?.textContent).toContain("10 results on 3 dates");
+    expect(
+      [...document.querySelectorAll("[data-scan-group]")].map((group) => [
+        group.getAttribute("data-scan-group"),
+        group.querySelectorAll("[data-scan-row]").length,
+      ]),
+    ).toEqual([
+      ["2026-12-01", 4],
+      ["2026-09-02", 3],
+      ["2026-06-03", 3],
+    ]);
     await userEvent.click(save(10));
 
     await expect.poll(days).toEqual([
@@ -164,7 +181,9 @@ describe("Scan report, on the website", () => {
     await pickPdf(madeUpLabPdf("L32DatesPdf"));
     await expect.poll(() => rows().length).toBe(10);
     expect(ticks().filter((tick) => tick === "ticked")).toEqual([]);
-    await userEvent.click(page.getByRole("button", { name: common.text.kit.cancel, exact: true }));
+    // With nothing to add there is one button, and it says so.
+    expect(document.querySelectorAll("[data-scan-here] [data-scan-row]")).toHaveLength(10);
+    await userEvent.click(page.getByRole("button", { name: "Done", exact: true }));
 
     const undo = page.getByRole("button", { name: common.text.kit.undo, exact: true });
     expect(undo.all()).toHaveLength(1);
@@ -190,8 +209,11 @@ describe("Scan report, on the website", () => {
     const [before] = await reports(device);
     await userEvent.click(scanButton());
     await pickPdf(madeUpLabPdf(TABLE));
-    await expect.poll(ticks).toEqual(["unticked", "ticked", "ticked", "ticked", "ticked", "ticked"]);
-    expect(rows()[0]?.querySelector('[data-scan-badge="here"]')).not.toBeNull();
+    // What the entry holds is folded under the rows to add.
+    await expect.poll(ticks).toEqual(["ticked", "ticked", "ticked", "ticked", "ticked", "unticked"]);
+    expect(
+      document.querySelector('[data-scan-here] [data-scan-row] [data-scan-badge="here"]'),
+    ).not.toBeNull();
     await userEvent.click(save(5));
     await expect.poll(async () => (await reports(device))[0]?.results?.length).toBe(6);
     const [after] = await reports(device);
@@ -205,6 +227,9 @@ describe("Scan report, on the website", () => {
     await paste("Test\tResult\tUnits\nPlatelets\t1,200\t10^3/uL\nSodium\t139\tmmol/L");
     await expect.poll(ticks).toEqual(["unticked", "ticked"]);
     const unsure = await found(() => rows()[0]);
+    // The value in doubt is asked about where it stands, and this one can only be retyped.
+    expect(unsure.querySelector("[data-scan-ask='result'] [data-scan-yes]")).toBeNull();
+    expect(unsure.querySelector("[data-scan-ask='result'] [data-scan-fix]")).not.toBeNull();
     await userEvent.click(page.elementLocator(unsure).getByRole("checkbox"));
     await userEvent.click(save(2));
     await expect.poll(() => rows()[0]?.textContent).toContain("without a thousands separator");
@@ -226,20 +251,49 @@ describe("Scan report, on the website", () => {
   });
 });
 
+describe("a value read but not surely", () => {
+  test("is asked about where it stands: Yes takes it as read and ticks the row, and the count at the foot goes", async () => {
+    const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
+    await userEvent.click(scanButton());
+    // A range in words nobody knows: it may be right.
+    await paste(
+      "Test\tResult\tUnits\tReference range\nSodium\t139\tmmol/L\t135 - 145\nFerritin\t88\tng/mL\tsee the note",
+    );
+    await expect.poll(ticks).toEqual(["ticked", "unticked"]);
+    const asked = await found(() => rows()[1]?.querySelector<HTMLElement>("[data-scan-ask='rangeText']"));
+    // The row in doubt shows its printed line without a tap.
+    expect(rows()[1]?.querySelector("[data-scan-source]")?.textContent).toContain("Ferritin");
+    await userEvent.click(
+      page.elementLocator(asked).getByRole("button", { name: "Yes, see the note", exact: true }),
+    );
+    await expect.poll(ticks).toEqual(["ticked", "ticked"]);
+    expect(document.querySelector("[data-scan-to-check]")).toBeNull();
+    await userEvent.click(save(2));
+    await expect
+      .poll(async () => (await reports(device))[0]?.results?.[1])
+      .toEqual({
+        name: "Ferritin",
+        value: 88,
+        unit: "ng/mL",
+        rangeText: "see the note",
+      });
+  });
+});
+
 describe("a long report", () => {
   test("of 12 pages gives rows from its last page, and one of 25 is read to page 20 and says so", async () => {
     await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
-    const lines = () => rows().map((row) => row.querySelector("[data-scan-source]")?.textContent);
+    const lines = () => rows().map((row) => row.textContent);
     await userEvent.click(scanButton());
     await pickPdf(madeUpLongLabPdf(12));
     await expect.poll(() => rows().length).toBe(12);
-    expect(lines().at(-1)).toContain("Analyte 12 21 mg/dL");
+    expect(lines().at(-1)).toMatch(/Analyte 12.*21.*mg\/dL/);
     await userEvent.click(page.getByRole("button", { name: common.text.kit.cancel, exact: true }));
 
     await userEvent.click(scanButton());
     await pickPdf(madeUpLongLabPdf(25));
     await expect.poll(() => rows().length).toBe(20);
-    expect(lines().at(-1)).toContain("Analyte 20 29 mg/dL");
+    expect(lines().at(-1)).toMatch(/Analyte 20.*29.*mg\/dL/);
     expect(document.querySelector("[data-scan-review]")?.textContent).toContain("of 25 pages");
   });
 });
@@ -271,9 +325,7 @@ describe("Scan report, in the phone app", () => {
     expect(capture.read).toEqual(["picture"]);
     // The camera never started: a report is a whole page, read from a photo.
     expect(capture.starts).toBe(0);
-    expect(rows()[0]?.querySelector("[data-scan-source]")?.textContent).toContain(
-      "Sodium 131 L mmol/L 135 - 145",
-    );
+    expect((await opened(0)).textContent).toContain("Sodium 131 L mmol/L 135 - 145");
     expect(await reports(device)).toEqual([]);
     await userEvent.click(save(6));
     await expect.poll(async () => (await reports(device))[0]?.results?.length).toBe(6);

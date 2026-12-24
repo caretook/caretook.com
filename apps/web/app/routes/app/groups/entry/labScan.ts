@@ -53,21 +53,31 @@ const draftOf = (values: Values): ResultDraft => ({
   flag: isFlag(values.flag) ? values.flag : "",
 });
 
-/** Whether the by-hand form would take each of a row's numbers as typed. */
-const reads = (values: Values, marks: NumberMarks) =>
-  readTyped(values.result ?? "", marks).is !== "unclear" &&
-  (["low", "high"] as const).every(
-    (bound) => !values[bound] || readTyped(values[bound], marks).is === "number",
-  );
+/** The numbers of a row that the by-hand form would refuse as typed. */
+export const unreadNumbers = (values: Values, marks: NumberMarks): LabKey[] => [
+  ...(readTyped(values.result ?? "", marks).is === "unclear" ? ["result" as const] : []),
+  ...(["low", "high"] as const).filter(
+    (bound) => !!values[bound] && readTyped(values[bound], marks).is !== "number",
+  ),
+];
 
 /**
  * The scanned rows as the review takes them: one whose number the by-hand form would refuse ("1,200", where the
- * comma may part thousands) is unsure, shown as printed for the person to retype.
+ * comma may part thousands) is unsure in that value, shown as printed for the person to retype.
  */
 export const checkLabRows = (rows: readonly ScanRow[], marks: NumberMarks): ScanRow<LabKey>[] =>
-  (rows as readonly ScanRow<LabKey>[]).map((row) =>
-    reads(row.reading.values, marks) ? row : { ...row, doubt: "unsure" as const },
-  );
+  (rows as readonly ScanRow<LabKey>[]).map((row) => {
+    const refused = unreadNumbers(row.reading.values, marks);
+    if (!refused.length) return row;
+    const unsure = [...new Set([...row.reading.unsure, ...refused])];
+    // A row with no other doubt has this one alone: retyped, it is as read.
+    return {
+      ...row,
+      reading: { ...row.reading, unsure },
+      doubt: row.doubt ?? ("unsure" as const),
+      ...(!row.doubt && { byField: true as const }),
+    };
+  });
 
 /** A test on a day, as "already here" compares them. */
 const onDay = (name: string, day: string) => `${labTestKey(name)}\n${day}`;

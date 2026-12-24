@@ -2,7 +2,7 @@ import type { ScanRow } from "@caretook/data/domain";
 import type { ReviewRules } from "./reviewRows";
 
 import { describe, expect, it } from "vitest";
-import { editRow, reviewRows, tickAllOf, tickedRows, tickRow, tickRows } from "./reviewRows";
+import { editRow, reviewRows, settleRow, tickAllOf, tickedRows, tickRow, tickRows } from "./reviewRows";
 
 type Key = "name" | "strength";
 const row = (name: string | null, strength?: string, more: Partial<ScanRow<Key>> = {}): ScanRow<Key> => ({
@@ -125,5 +125,37 @@ describe("Tick all", () => {
     expect(tickAllOf(rows, RULES)?.ids).toContain(0);
     expect(tickAllOf(tickRow(blank(), 0, RULES), RULES)).toBeNull();
     expect(tickAllOf(blank(PAGE.slice(0, 6)), RULES)).toBeNull();
+  });
+});
+
+describe("a value in doubt, answered", () => {
+  const doubted = (more: Partial<ScanRow<Key>> = {}) =>
+    reviewRows(
+      [
+        row("Sodium", "139", {
+          reading: { values: { name: "Sodium", strength: "139" }, unsure: ["name", "strength"] },
+          doubt: "unsure",
+          ...more,
+        }),
+      ],
+      RULES,
+    );
+
+  it("ticks the row once the last of its named values is taken as read or typed, where the doubt was all theirs", () => {
+    const one = settleRow(doubted({ byField: true }), 0, "name", RULES);
+    expect(one[0]).toMatchObject({ ticked: false, unsure: ["strength"], doubt: "unsure" });
+    expect(settleRow(one, 0, "strength", RULES)[0]).toMatchObject({ ticked: true, unsure: [], doubt: null });
+    expect(editRow(one, 0, "strength", "140", RULES)[0]).toMatchObject({ ticked: true, doubt: null });
+  });
+
+  it("leaves a row unticked whose lines hold a doubt no value names, and one from a list of past results", () => {
+    const whole = settleRow(settleRow(doubted(), 0, "name", RULES), 0, "strength", RULES);
+    expect(whole[0]).toMatchObject({ ticked: false, unsure: [], doubt: "unsure" });
+    const past = settleRow(settleRow(doubted({ doubt: "past" }), 0, "name", RULES), 0, "strength", RULES);
+    expect(past[0]).toMatchObject({ ticked: false, doubt: "past" });
+    // A heading's take-all is a past row's tick, from fewer rows than a page's; never a row with a value in doubt.
+    expect(tickAllOf(past, RULES, { from: 1 })).toBeNull();
+    expect(tickAllOf(past, RULES, { from: 1, past: true })).toEqual({ ids: [0], look: 0 });
+    expect(tickAllOf(doubted({ doubt: "past" }), RULES, { from: 1, past: true })).toBeNull();
   });
 });

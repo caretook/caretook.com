@@ -5,7 +5,7 @@ import type { LiveEntry } from "./useLiveEntry";
 
 import { dayStart } from "@caretook/data/domain";
 import { common, entrySections, scan, vitalText } from "@caretook/data/i18n";
-import { isLabResultsDetails, labTestKey } from "@caretook/data/schema";
+import { isLabResultsDetails, LAB_FLAGS, labTestKey } from "@caretook/data/schema";
 import { useEffect, useState } from "react";
 import { ScanReview, ScanScreen } from "~/components/scan";
 import { recordAction } from "~/lib/app-shell/recentActions";
@@ -19,7 +19,15 @@ import { addLabReports } from "~/lib/timeline/labReports.sync";
 import { updateEntry } from "~/lib/timeline/timeline.sync";
 import { dayKeyIn } from "~/lib/timeline/timelineDays";
 import { numberMarks } from "./labResultsForm";
-import { checkLabRows, isLabHere, labReader, labReviewFields, labsOnDays, planLabSave } from "./labScan";
+import {
+  checkLabRows,
+  isLabHere,
+  labReader,
+  labReviewFields,
+  labsOnDays,
+  planLabSave,
+  unreadNumbers,
+} from "./labScan";
 
 type Listed = { found: ScanRow<LabKey>[]; pages?: { read: number; pages: number } };
 
@@ -98,23 +106,69 @@ export default function LabReportScan({
     isHere: (values) => (isLabHere(values, results, onDays) ? "here" : false),
     same: ({ name, day }) => (name?.trim() ? `${labTestKey(name)}\n${day ?? ""}` : ""),
   };
-  // With more than one date on the page, each row says which is its own.
-  const dates = new Set(listed.found.flatMap(({ reading }) => reading.values.day ?? [])).size;
-  const several = dates > 1;
+  const count = listed.found.length;
+  const days = [...new Set(listed.found.flatMap(({ reading }) => reading.values.day ?? []))];
+  const several = days.length > 1;
+  const dayWord = (day: string) => formatDate(`${day}T00:00:00Z`, "monthDayYear", "UTC");
+  const entryDay = dayKeyIn(entry.occurredAt, entry.timeZone);
+  // Where the results go is said before anything is ticked: the day they are saved under, or an entry a date.
+  const lead = listed.found.every(({ reading }) => isLabHere(reading.values, results, onDays))
+    ? said("labs.leadHere", { count })
+    : listed.found.every(({ doubt }) => doubt === "past")
+      ? said("labs.leadPast")
+      : several
+        ? said("labs.leadDates", { count, dates: days.length })
+        : days[0] && live.isNew && !results.length
+          ? said("labs.leadDay", { count, day: dayWord(days[0]) })
+          : said(days[0] ? "labs.leadEntryDay" : "labs.leadNoDay", { count, day: dayWord(entryDay) });
+  const range = ({ low, high, rangeText }: Partial<Record<LabKey, string>>) =>
+    rangeText
+      ? flags("lab.rangeWords", { range: rangeText })
+      : low && high
+        ? flags("lab.range", { low, high })
+        : low
+          ? flags("lab.rangeFrom", { low })
+          : high
+            ? flags("lab.rangeUpTo", { high })
+            : null;
   return (
     <ScanReview
       found={listed.found}
       pages={listed.pages}
       rules={rules}
       fields={labReviewFields((field) => t(`labResults.${field}`), flagWord)}
+      // A result a line, as the entry shows one: the value and its unit at the right, the range under the name.
+      compact={{
+        value: "result",
+        beside: ({ unit, flag }) =>
+          [unit, (LAB_FLAGS as readonly string[]).includes(flag ?? "") ? flagWord(flag as LabFlag) : ""]
+            .filter(Boolean)
+            .join(" "),
+        under: range,
+      }}
+      // A page with several dates is shown as it will be saved: an entry a date, the newest first.
+      groups={{
+        of: ({ day }) => day ?? "",
+        title: (day) => (day ? dayWord(day) : said("labs.noDay")),
+        count: (count) => said("labs.count", { count }),
+        tickFrom: 3,
+      }}
       words={{
-        // Before Save the person sees that more than one entry will be made.
-        title: several ? said("labs.foundAcross", { count: dates }) : said("labs.found"),
+        title: said("labs.found"),
+        lead,
         add: (count) => said("labs.save", { count }),
         summary: ({ name }) => name ?? "",
-        // A row of another date says so: saving it makes that date's entry.
-        note: ({ values: { day } }) =>
-          several && day ? formatDate(`${day}T00:00:00Z`, "monthDayYear", "UTC") : null,
+        // A number the entry's own form would refuse can only be retyped; any other doubt may be right as read.
+        ask: (key, values) =>
+          unreadNumbers(values, marks).includes(key)
+            ? { said: t(key === "result" ? "labResults.thousands" : "labResults.notNumber") }
+            : values[key]
+              ? {
+                  said: said("labs.ask", { value: values[key] }),
+                  yes: said("labs.yes", { value: values[key] }),
+                }
+              : null,
+        hereMore: (count) => said("labs.here", { count }),
       }}
       save={async (rows, left) => {
         const plan = planLabSave({

@@ -55,6 +55,8 @@ export type ScanRow<Key extends string = string> = {
   source: string;
   /** `past`: the page lists it as an earlier result, so it is for a look whatever its values. */
   doubt?: "stopped" | "unsure" | "past";
+  /** The `unsure` doubt is all in the values `reading.unsure` names: those answered, the row is as read. */
+  byField?: true;
 };
 
 /** What a scan looks for on a whole page, as data: a draft for each entry, from a still or pasted text only. */

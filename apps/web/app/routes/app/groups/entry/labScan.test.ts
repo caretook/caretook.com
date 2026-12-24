@@ -152,6 +152,8 @@ describe("checkLabRows", () => {
     const row = (values: Record<string, string>) => ({ reading: { values, unsure: [] }, source: "" });
     const checked = checkLabRows([row(SODIUM), row({ ...SODIUM, result: "1,200" }), row(CRP)], marks);
     expect(checked.map(({ doubt }) => doubt ?? null)).toEqual([null, "unsure", null]);
+    // The doubt names its value, and is all its own: retyped, the row is as read.
+    expect(checked[1]).toMatchObject({ reading: { unsure: ["result"] }, byField: true });
     expect(checked[1]?.reading.values.result).toBe("1,200");
   });
 });
