@@ -85,6 +85,10 @@ export function MedicationLabelCheck({
       one={{
         line: said("check.line"),
         also: (fields) => said("check.also", { fields }),
+        here: ({ name = "", strength }, here) =>
+          here === "other"
+            ? said("check.hereOther", { name })
+            : said("check.here", { name: medicationTitle({ name, strength }) }),
         source: said("check.source"),
         more: { label: said("check.more"), onPress: (row) => onMore(checked(row)) },
       }}
@@ -121,7 +125,6 @@ export function MedicationLabelCheck({
       words={{
         title: said("check.title"),
         add: () => said("check.add"),
-        hereOther: said("list.otherStrength"),
         summary: ({ name, strength }) => (name ? medicationTitle({ name, strength }) : (strength ?? "")),
         // Proposed from the directions: said under them, so it is checked with them.
         under: (key, values) => {

@@ -18,6 +18,7 @@ import {
   LIST,
   MEDICATION_ROUTES,
   pickerChip,
+  pickerInput,
   SHEET,
   showFormTab,
   submit,
@@ -124,6 +125,9 @@ describe("Scan label", () => {
     // One record: nothing to tick, and no headings where nothing is asked.
     expect(document.querySelector('[data-scan-review] input[type="checkbox"]')).toBeNull();
     expect(document.querySelector("[data-scan-section]")).toBeNull();
+    // The group has it: said over the name, before anything is added twice.
+    expect(document.querySelector("[data-scan-here-line]")?.getAttribute("data-scan-here-line")).toBe("here");
+    expect(document.querySelector('[data-scan-badge="here"]')).toBeNull();
     expect(value("name")?.textContent).toBe("Lisinopril");
     expect(value("strength")?.textContent).toContain("10 mg");
     expect(value("directions")?.textContent).toContain("TAKE 1 TABLET BY MOUTH ONCE DAILY IN THE MORNING");
@@ -176,6 +180,21 @@ describe("Scan label", () => {
     await userEvent.click(inCheck("Add medication"));
     await waitUntil(() => !document.querySelector("[data-scan-more]"), "the check closed");
     expect((await added(device, before))[0]).toMatchObject({ refills_left: 0 });
+  });
+
+  test("a contact picked by tap alone is the person's: the label fills the form around it, with no check", async () => {
+    await open();
+    await userEvent.click(await found(() => pickerInput("prescriber")));
+    await userEvent.click(await found(() => page.getByRole("option", { name: /Mira Lark/ }).query()));
+    await expect.poll(() => pickerChip("prescriber")).toContain("Dr. Mira Lark");
+
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    await expect.poll(() => (capture.show(label("A")), read())).toBe(9);
+    await userEvent.click(page.getByRole("button", { name: "Done" }));
+    await expect.poll(() => field("name")?.value).toBe("Lisinopril");
+    expect(document.querySelector("[data-scan-more]")).toBeNull();
+    expect(pickerChip("prescriber")).toContain("Dr. Mira Lark");
   });
 
   test("Cancel on the check adds nothing and leaves the form as it was", async () => {

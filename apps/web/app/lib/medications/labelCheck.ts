@@ -3,9 +3,8 @@ import type { MedicationContentInput, MedicationForm, MedicationSchedule } from 
 import type { PickableProvider } from "../providers/providerPicker";
 import type { ReviewRow } from "../scan/reviewRows";
 
-import { readsNoName } from "@caretook/data/domain";
 import { MEDICATION_FORMS, MEDICATION_LIMITS } from "@caretook/data/schema";
-import { suggestProvider } from "./scanFill";
+import { LONGEST, nameAsRead, suggestProvider } from "./scanFill";
 
 // One scanned label on its way through its quick check (`MedicationLabelCheck`): the label's reading as the
 // shared review's one row, what a typed value may be, and what the row is saved as or handed to the form as. Pure.
@@ -26,13 +25,8 @@ export const CHECK_FIELDS = [
 export type CheckField = (typeof CHECK_FIELDS)[number];
 type Checked = Partial<Record<CheckField, string>>;
 
-const LONGEST: Partial<Record<CheckField, number>> = {
-  name: MEDICATION_LIMITS.name,
-  strength: MEDICATION_LIMITS.strength,
-  directions: MEDICATION_LIMITS.directions,
-  quantity: MEDICATION_LIMITS.quantity,
-  rxNumber: MEDICATION_LIMITS.rxNumber,
-};
+/** The longest a value may be, as the form takes it; a contact's name has no limit here. */
+const longest = (key: CheckField) => (key in LONGEST ? LONGEST[key as keyof typeof LONGEST] : undefined);
 
 /** The scan's own keys for the check's two contact lines. */
 const SCANNED_KEY: Partial<Record<CheckField, ScannedField>> = {
@@ -50,13 +44,7 @@ export const acceptChecked = (key: CheckField, value: string): string => {
       ? String(Number(value))
       : "";
   if (key === "lastFilledOn") return isDay(value) ? value : "";
-  return value.slice(0, LONGEST[key] ?? Infinity);
-};
-
-/** The name the check opens with: the listed one, else what was read when that can be a name. */
-const nameOf = ({ name, nameRead }: ScannedMedication) => {
-  const read = nameRead?.text ?? "";
-  return name || (read.length > MEDICATION_LIMITS.name || readsNoName(read) ? "" : read);
+  return value.slice(0, longest(key) ?? Infinity);
 };
 
 /**
@@ -66,7 +54,7 @@ const nameOf = ({ name, nameRead }: ScannedMedication) => {
  */
 export function labelRow(scanned: ScannedMedication, source: string): ScanRow<CheckField> {
   const read: Checked = {
-    name: nameOf(scanned),
+    name: scanned.name || nameAsRead(scanned),
     strength: scanned.strength ?? "",
     directions: scanned.directions ?? "",
     refillsLeft: scanned.refillsLeft === null ? "" : String(scanned.refillsLeft),
@@ -125,7 +113,7 @@ export function checkedMedication(
   };
 }
 
-/** The contact lines whose name the group has no one contact for: the check can't link them. */
+/** The contact lines the check can't link: the group has no contact of that name, or two. */
 export const unlinked = (values: Checked, providers: readonly PickableProvider[]) =>
   (["prescriber", "pharmacy"] as const).filter(
     (role) => !!values[role] && !suggestProvider(providers, role, values[role]).id,
@@ -134,7 +122,8 @@ export const unlinked = (values: Checked, providers: readonly PickableProvider[]
 /**
  * What the checked row is saved as. Its prescriber and pharmacy are linked when the group has the one contact
  * of that name and kind; a name it has none for is left to the full form, which adds contacts. The schedule is
- * the one its directions plainly say, else unknown.
+ * the one its directions plainly say, else unknown; the type is the one the label says, else none, as a scanned
+ * list's: none is claimed.
  */
 export const checkedInput = (
   checked: ScannedMedication,

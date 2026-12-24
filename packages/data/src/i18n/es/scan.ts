@@ -105,12 +105,13 @@ export default {
     check: {
       title: "Revisa este medicamento",
       line: "Compáralo con la etiqueta y agrégalo.",
+      here: "{{name}} ya está en tus medicamentos. Si lo agregas, habrá dos.",
+      hereOther: "{{name}} ya está en tus medicamentos con otra concentración. Si lo agregas, habrá dos.",
       add: "Agregar medicamento",
       more: "Más detalles",
       also: "También se leyó: {{fields}}",
       source: "De la etiqueta:",
-      noContact:
-        "No está en tus contactos, así que no se vincula aquí: {{names}}. En Más detalles puedes agregarlo.",
+      noContact: "Aún sin vincular a un contacto: {{names}}. Puedes hacerlo en Más detalles.",
     },
     medication: {
       button: "Escanear",

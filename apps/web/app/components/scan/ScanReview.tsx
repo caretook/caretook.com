@@ -49,6 +49,8 @@ export type ReviewOne<Key extends string> = {
   line: string;
   /** What heads the folded values: it is given their labels, joined. */
   also: (labels: string) => string;
+  /** Over the name, when the group has it already: said as a sentence, with what adding does. */
+  here: (values: Partial<Record<Key, string>>, here: "here" | "other") => string;
   /** Before the printed lines, in place of the page's "From the page:". */
   source?: string;
   more?: { label: string; onPress: (row: ReviewRow<Key>) => void };
@@ -413,7 +415,7 @@ function ReviewItem<Key extends string>({
   // A page's row offers names only while it has none; one record's also while its name is typed over.
   const picks = !tickable || one ? words.picks?.(row) : null;
   const badges: { id: string; tone: "neutral" | "warning"; text: ReactNode }[] = [
-    ...(row.here
+    ...(row.here && !one
       ? [{ id: "here", tone: "neutral" as const, text: HERE_BADGE(row.here, t, words.hereOther) }]
       : []),
     ...(row.twice ? [{ id: "twice", tone: "neutral" as const, text: t("review.twice") }] : []),
@@ -581,6 +583,11 @@ function ReviewItem<Key extends string>({
         </label>
       )}
       <div className="min-w-0 grow space-y-2">
+        {one && row.here && (
+          <p className="text-sm" data-scan-here-line={row.here}>
+            {one.here(row.values, row.here)}
+          </p>
+        )}
         {/* The value lines stand one on the other, each as tall as a touch needs and no taller. */}
         <div>
           {headed && (

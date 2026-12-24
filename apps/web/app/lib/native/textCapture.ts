@@ -9,6 +9,7 @@ import type { ScanBarcode, ScanBox, ScanLine, ScanText } from "@caretook/data/do
 
 import { level } from "@caretook/data/domain";
 
+import { errorKind } from "../scan/barcode";
 import { isNativeApp } from "./platform";
 
 /** Why a capture didn't start, or ended by itself. */
@@ -163,8 +164,9 @@ export async function buzz(): Promise<void> {
   if (!isNativeApp()) return;
   try {
     await (await loadCapture()).TextCapture.buzz();
-  } catch {
-    // An app from before it could: the screen says the same.
+  } catch (error) {
+    // An app from before it could, say. The screen says the same as the buzz.
+    console.warn("The phone didn't buzz", errorKind(error));
   }
 }
 

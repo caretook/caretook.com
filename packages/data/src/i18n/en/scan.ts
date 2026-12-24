@@ -110,11 +110,13 @@ export const scan = defineNamespace("scan", {
   check: {
     title: "Check this medication",
     line: "Compare with the label, then add.",
+    here: "{{name}} is already in your medications. Adding it makes a second one.",
+    hereOther: "{{name}} is already in your medications at another strength. Adding it makes a second one.",
     add: "Add medication",
     more: "More details",
     also: "Also read: {{fields}}",
     source: "From the label:",
-    noContact: "Not in your contacts, so not linked here: {{names}}. More details can add it.",
+    noContact: "Not linked to a contact yet: {{names}}. More details can do that.",
   },
   // A medicine's label or a whole medication list, from Add medication.
   medication: {
