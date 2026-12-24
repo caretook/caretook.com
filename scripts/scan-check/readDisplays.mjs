@@ -25,6 +25,7 @@ import {
   scoreList,
   scoreModel,
 } from "./displayModel.mjs";
+import { reportNamed, scoreNamed } from "./displayNamer.mjs";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -368,6 +369,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       const photos = photoIds(dir).map((id) => ({ id, group: groupOf(dir, id), model: readModel(dir, id) }));
       console.log(reportModel(scoreModel(photos, truth)));
       console.log(reportList(scoreList(photos, truth)));
+      console.log(reportNamed(scoreNamed(photos, truth)));
     } else {
       const dir = recordingsDir();
       const ids = photoIds(dir);

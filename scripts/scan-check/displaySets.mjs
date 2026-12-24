@@ -27,6 +27,7 @@ import { fileURLToPath } from "node:url";
 import { SETS, SETS_FOLDER } from "../../apps/web/app/routes/dev/scan-check/displayTryNames.ts";
 import { connectedPhone, copyFromPhone, copyToPhone, filesOnPhone, runQuiet } from "./device.mjs";
 import { MODEL_KIND, reportList, reportModel, scoreList, scoreModel } from "./displayModel.mjs";
+import { reportNamed, scoreNamed } from "./displayNamer.mjs";
 import { isModelName, isPhotoName, recordingsDir, withTempDir } from "./recordingsDir.mjs";
 
 /** The sets' place in the private folder. */
@@ -125,6 +126,7 @@ export function reportSet(dir, set) {
       `${photos.filter((photo) => photo.model).length} with the phone's answers`,
     reportModel(scoreModel(photos, truth)),
     reportList(scoreList(photos, truth)),
+    reportNamed(scoreNamed(photos, truth)),
   ].join("\n");
 }
 
@@ -137,7 +139,11 @@ export function reportReader(dir, set, name) {
   const { photos, truth } = readSet(dir, set);
   const runsOf = (photo) =>
     Array.isArray(said[photo.id]) ? said[photo.id].map((text) => ({ text })) : undefined;
-  return reportList(scoreList(photos, truth, runsOf), `${name} on ${set}`);
+  const answers = (photo) => (Array.isArray(said[photo.id]) ? said[photo.id] : []);
+  return [
+    reportList(scoreList(photos, truth, runsOf), `${name} on ${set}`),
+    reportNamed(scoreNamed(photos, truth, answers), `${name} on ${set}, named`),
+  ].join("\n");
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
