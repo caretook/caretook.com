@@ -191,6 +191,10 @@ export function namePhoto(device, answers) {
 export const answersOf = (model) =>
   (model?.rowRuns ?? model?.listRuns ?? []).map((run) => (typeof run?.text === "string" ? run.text : null));
 
+/** The plain list's answers alone, whatever else a build asked: the same namer, the other ask. */
+export const listAnswers = (photo) =>
+  (photo.model?.listRuns ?? []).map((run) => (typeof run?.text === "string" ? run.text : null));
+
 /**
  * The counts, per group: per number the display shows, `right` (offered and right), `wrong` (OFFERED AND WRONG:
  * a wrong number, or one where the display shows none), `doubted`, `person` (several fits, or nothing: left to
