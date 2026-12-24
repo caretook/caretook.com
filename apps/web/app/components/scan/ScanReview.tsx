@@ -728,7 +728,7 @@ function CompactItem<Key extends string>({
   const beside = compact.beside(row.values);
   const mark = compact.mark?.(row.values) ?? "";
   const under = compact.under(row.values);
-  const resting = [tag, under].filter(Boolean).join(" · ");
+  const resting = !!tag || !!under;
   const box = (field: ReviewField<Key>, typing: boolean, named = false) => (
     <ValueBox
       field={field}
@@ -832,10 +832,17 @@ function CompactItem<Key extends string>({
             data-scan-rest=""
             onClick={() => onOpen(true)}
           >
+            {/* The "?" stands right before what is in doubt, never before the row's day. */}
+            {tag && (
+              <span className="shrink-0" data-scan-tag="">
+                {tag}
+                {under ? " ·" : ""}
+              </span>
+            )}
             {rest.some(doubted) && <Doubt />}
-            <span className="min-w-0 wrap-anywhere" data-scan-tag={tag ? "" : undefined}>
-              {resting || t("review.addDetail")}
-            </span>
+            {(under || !tag) && (
+              <span className="min-w-0 wrap-anywhere">{under || t("review.addDetail")}</span>
+            )}
           </button>
         )}
         {lines && (
