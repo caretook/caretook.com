@@ -1,20 +1,19 @@
-import type { ScanBox, ScanLine } from "@caretook/data/domain";
-
 import { isNativeApp } from "~/lib/native/platform";
 
 // The display try's counting, and the label check's own plugin for it (ios/App/App/DisplayTry.swift), compiled
-// into that build alone: one still of a device's screen, read several ways. What is read can be a person's own
+// into that build alone: one photo of a device's screen, taken on the phone's own camera screen and read several
+// ways. A photo the person counts is kept on the phone for the Mac to fetch (the user's word, 2026-12-24: kept on
+// their Mac to review again, never committed). What is read can be a person's own
 // reading: it is shown once, judged by them, and dropped. Nothing here logs, and only counts are kept.
 
-/** The ways a snap is read: the live reader's rows in the frame, then the still's (DisplayArms.swift). */
-export const ARMS = ["live", "still", "raw", "thickDark", "thickLight"] as const;
+/** The ways a photo is read, in the order they are asked for and shown (DisplayArms.swift). */
+export const ARMS = ["still", "raw", "thickDark", "thickLight"] as const;
 export type Arm = (typeof ARMS)[number];
 export const ARM_NAMES: Record<Arm, string> = {
-  live: "Live view",
-  still: "Photo",
-  raw: "Photo, no word fixing",
-  thickDark: "Photo, dark digits thickened",
-  thickLight: "Photo, light digits thickened",
+  still: "As it is",
+  raw: "No word fixing",
+  thickDark: "Dark digits thickened",
+  thickLight: "Light digits thickened",
 };
 
 export const DEVICES = ["thermometer", "cuff", "oximeter", "scale"] as const;
@@ -46,7 +45,9 @@ export type DisplayTryResult = {
   tallies: Record<string, Partial<Record<Arm, ArmTally>>>;
   /** Snaps that gave no photo at all, by the kind of failure. */
   failed: Record<string, number>;
-  /** Stills taken, judged or not, by the camera that gave them. */
+  /** Counted photos kept on the phone for the Mac. */
+  keptPhotos?: number;
+  /** Photos taken, judged or not, by who gave them. */
   stills?: Record<string, number>;
 };
 
@@ -59,23 +60,8 @@ export const emptyResult = (build: string): DisplayTryResult => ({
 });
 
 export type ArmRead = { rows: string[] } | { failed: string };
-/** `by`: which camera gave the still: the scanner's own, or a session of ours after the scanner's failed. */
-export type SnapRead = { ok: true; by: "scanner" | "own" } | { failed: string };
-/** The ways a still is read, in the order they are asked for (DisplayArms.swift). */
-export const STILL_ARMS = ["still", "raw", "thickDark", "thickLight"] as const satisfies readonly Arm[];
-
-/** The live reader's rows whose middle is in the frame, top to bottom. */
-export function rowsInBox(lines: readonly ScanLine[], box: ScanBox): string[] {
-  return lines
-    .filter(({ box: at }) => {
-      if (!at) return false;
-      const x = at.x + at.width / 2;
-      const y = at.y + at.height / 2;
-      return x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height;
-    })
-    .sort((a, b) => (a.box?.y ?? 0) - (b.box?.y ?? 0))
-    .map((line) => line.text);
-}
+/** `by`: who gave the photo: the phone's camera screen, or its photo library where there is no camera. */
+export type PhotoTaken = { ok: true; by: "phone" | "library" } | { failed: string };
 
 /** An arm's outcome with no word from the person: it failed, or read nothing. Null: theirs to judge. */
 export const ownOutcome = (read: ArmRead): Outcome | null =>
@@ -116,8 +102,9 @@ export const withFailure = (result: DisplayTryResult, why: string): DisplayTryRe
 });
 
 type DisplayTryPlugin = {
-  snap(options: { box: ScanBox }): Promise<SnapRead>;
+  take(): Promise<PhotoTaken>;
   read(options: { way: Arm }): Promise<ArmRead>;
+  keep(options: { id: string }): Promise<{ ok: true } | { failed: string }>;
   drop(): Promise<void>;
 };
 
@@ -128,7 +115,7 @@ const load = () =>
     DisplayTry: registerPlugin<DisplayTryPlugin>("DisplayTry"),
   })));
 
-/** `late` after `ms`, unless `work` answers first: no call to the phone may hold the page. */
+/** `late` after `ms`, unless `work` answers first: no reading may hold the page. */
 function within<T>(work: Promise<T>, ms: number, late: T): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const limit = new Promise<T>((resolve) => {
@@ -137,24 +124,24 @@ function within<T>(work: Promise<T>, ms: number, late: T): Promise<T> {
   return Promise.race([work, limit]).finally(() => clearTimeout(timer));
 }
 
-/** The longest a still may take: the scanner's two tries, then a camera of our own that starts, settles and takes it. */
-const SNAP_LIMIT_MS = 12_000;
 /** The longest one way of reading may take. */
 export const READ_LIMIT_MS = 6000;
 
-/** One still of what is in the frame, kept on the phone's side for `readWay`. The camera must be running. */
-export async function snapDisplay(box: ScanBox): Promise<SnapRead> {
+/**
+ * The phone's own camera screen, for one photo, kept on the phone's side for `readWay`. It has no time limit:
+ * the person is holding the camera. `cancelled`: they closed it.
+ */
+export async function takePhoto(): Promise<PhotoTaken> {
   if (!isNativeApp()) return { failed: "unsupported" };
   try {
-    const { DisplayTry } = await load();
-    return await within(DisplayTry.snap({ box }), SNAP_LIMIT_MS, { failed: "timeout" });
+    return await (await load()).DisplayTry.take();
   } catch {
     // Another build than the label check's, or Android: no plugin.
     return { failed: "unsupported" };
   }
 }
 
-/** The still read one way. */
+/** The photo read one way. */
 export async function readWay(way: Arm): Promise<ArmRead> {
   try {
     const { DisplayTry } = await load();
@@ -164,7 +151,45 @@ export async function readWay(way: Arm): Promise<ArmRead> {
   }
 }
 
-/** The still is forgotten. */
+export const PHOTO_FOLDER = "display-try/photos";
+
+/** What is kept beside a counted photo: which device it was, and what the person said of each way. Nothing read. */
+export type KeptPhoto = {
+  kind: "caretook-display-photo";
+  id: string;
+  build: string;
+  device: Device;
+  real: boolean;
+  outcomes: Partial<Record<Arm, Outcome>>;
+};
+
+/** The outcomes of one judged photo, each way: its own (nothing, failed) or the person's tap. */
+export const outcomesOf = (
+  reads: Record<Arm, ArmRead>,
+  judged: Partial<Record<Arm, Verdict>>,
+): Partial<Record<Arm, Outcome>> =>
+  Object.fromEntries(ARMS.flatMap((arm) => [[arm, ownOutcome(reads[arm]) ?? judged[arm]]]));
+
+/** Keeps the counted photo on the phone, with its note, for the Mac to fetch. Says whether it was kept. */
+export async function keepPhoto(note: KeptPhoto): Promise<boolean> {
+  try {
+    const kept = await (await load()).DisplayTry.keep({ id: note.id });
+    if (!("ok" in kept)) return false;
+    const { Directory, Encoding, Filesystem } = await import("@capacitor/filesystem");
+    await Filesystem.writeFile({
+      path: `${PHOTO_FOLDER}/${note.id}.json`,
+      data: JSON.stringify(note),
+      directory: Directory.Cache,
+      encoding: Encoding.UTF8,
+      recursive: true,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** The photo is forgotten. */
 export async function dropStill(): Promise<void> {
   try {
     await (await load()).DisplayTry.drop();

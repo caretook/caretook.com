@@ -85,7 +85,7 @@ The check app's **Record** keeps what the iPhone's reader gives while a bottle i
 
 ### Trying a device's display
 
-A measure in the check app, not a feature: **Try a device's display** takes one photo of a thermometer's, cuff's, oximeter's or scale's screen, reads it several ways and shows each; a tap says All right, Some missing or A wrong number. The photo and what was read are never written; the phone keeps counts by device and way, which `pnpm scan:display-try` prints (it marks a way that meets the bar: a real device, 6 photos or more, all right on 8 in 10, a wrong number on at most 1 in 10).
+A measure in the check app, not a feature: **Try a device's display** opens the phone's camera for one photo of a thermometer's, cuff's, oximeter's or scale's screen (move and scale it to the screen, then Use Photo), reads it several ways and shows each; a tap says All right, Some missing or A wrong number. The photo and what was read are never written; the phone keeps counts by device and way, which `pnpm scan:display-try` prints (it marks a way that meets the bar: a real device, 6 photos or more, all right on 8 in 10, a wrong number on at most 1 in 10).
 
 ## Hand-off a: before wave 1's sign-in checks
 

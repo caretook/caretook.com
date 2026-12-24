@@ -25,14 +25,19 @@ describe("the display try", () => {
     expect(defined.filter((id, i) => defined.indexOf(id) !== i)).toEqual([]);
   });
 
-  it("writes no picture, sends nothing and never logs", () => {
+  it("sends nothing, never logs, and writes one thing: a counted photo, into the app's own cache", () => {
     for (const swift of files) {
       expect(swift).not.toMatch(/\bprint\(|NSLog|os_log|Logger\(|URLSession|http/);
       expect(swift).not.toMatch(
-        /\.write\(|FileManager|UIImageWriteToSavedPhotosAlbum|PHPhotoLibrary|UserDefaults/,
+        /UIImageWriteToSavedPhotosAlbum|PHPhotoLibrary|UserDefaults|documentDirectory/,
       );
       expect(swift).not.toMatch(/localizedDescription|"\\\(error\)"/);
     }
+    const [plugin, arms] = files;
+    expect(arms).not.toMatch(/\.write\(|FileManager/);
+    expect(plugin.match(/\.write\(/g)).toHaveLength(1);
+    expect(plugin).toContain("for: .cachesDirectory");
+    expect(plugin).toContain('static let photos = "display-try/photos"');
   });
 
   it("prints counts, and marks a way that meets the bar on a real device only", () => {

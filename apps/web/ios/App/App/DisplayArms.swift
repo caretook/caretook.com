@@ -11,40 +11,18 @@ enum DisplayArms {
     /// The ways a crop is read.
     static let names = ["still", "raw", "thickDark", "thickLight"]
     private static let context = CIContext()
-    /// How much more than the box is kept, a side: the photo and the view may not line up to the point.
-    private static let margin: CGFloat = 0.1
-    /// The crop is drawn no smaller than this high (the reader skips rows under 1/32 of the picture's height), and
-    /// no larger than this on its longer side: a camera's whole still took each way seconds.
+    /// The picture is drawn no smaller than this high (the reader skips rows under 1/32 of the picture's height),
+    /// and no larger than this on its longer side: a camera's whole still took each way seconds.
     private static let leastHeight: CGFloat = 700
     private static let mostSide: CGFloat = 1600
 
-    /// Where `box`, given in the points of a view of `view` size, falls in a photo of `image` size that fills that
-    /// view from its middle; a margin wider, and no further than the photo.
-    static func crop(of box: CGRect, view: CGSize, image: CGSize) -> CGRect {
-        guard view.width > 0, view.height > 0, image.width > 0, image.height > 0 else { return .null }
-        let scale = max(view.width / image.width, view.height / image.height)
-        let left = (image.width * scale - view.width) / 2
-        let top = (image.height * scale - view.height) / 2
-        let at = CGRect(
-            x: (box.minX + left) / scale, y: (box.minY + top) / scale,
-            width: box.width / scale, height: box.height / scale)
-        return at.insetBy(dx: -at.width * margin, dy: -at.height * margin)
-            .intersection(CGRect(origin: .zero, size: image))
-    }
-
-    /// The framed part of an upright photo, drawn once at a size the reader is quick with. Nil when the frame
-    /// falls outside the photo.
-    static func framed(_ photo: CIImage, box: CGRect, view: CGSize) -> (picture: CGImage, photo: CGSize, crop: CGSize)? {
-        let whole = photo.transformed(
+    /// An upright photo drawn once at a size the reader is quick with. Nil when it can't be drawn.
+    static func sized(_ photo: CIImage) -> (picture: CGImage, photo: CGSize)? {
+        var plain = photo.transformed(
             by: CGAffineTransform(translationX: -photo.extent.minX, y: -photo.extent.minY))
-        let size = whole.extent.size
-        let part = crop(of: box, view: view, image: size)
-        guard !part.isNull, part.width >= 16, part.height >= 16 else { return nil }
-        // Core Image counts up from the picture's foot.
-        var plain = whole.cropped(
-            to: CGRect(x: part.minX, y: size.height - part.maxY, width: part.width, height: part.height))
-        plain = plain.transformed(by: CGAffineTransform(translationX: -plain.extent.minX, y: -plain.extent.minY))
-        let resize = min(max(1, leastHeight / part.height), mostSide / max(part.width, part.height))
+        let size = plain.extent.size
+        guard size.width >= 16, size.height >= 16 else { return nil }
+        let resize = min(max(1, leastHeight / size.height), mostSide / max(size.width, size.height))
         if abs(resize - 1) > 0.01 {
             plain = plain.applyingFilter(
                 "CILanczosScaleTransform", parameters: [kCIInputScaleKey: resize, kCIInputAspectRatioKey: 1])
@@ -52,10 +30,10 @@ enum DisplayArms {
                 by: CGAffineTransform(translationX: -plain.extent.minX, y: -plain.extent.minY))
         }
         guard let drawn = context.createCGImage(plain, from: plain.extent) else { return nil }
-        return (drawn, size, part.size)
+        return (drawn, size)
     }
 
-    /// One way's rows of a framed picture, top to bottom, or `failed` with the kind.
+    /// One way's rows of a sized picture, top to bottom, or `failed` with the kind.
     static func read(_ picture: CGImage, way: String) -> [String: Any] {
         let plain = CIImage(cgImage: picture)
         let image: CGImage
