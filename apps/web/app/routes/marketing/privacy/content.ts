@@ -16,7 +16,7 @@ export const content = {
       "How Caretook collects, uses and protects your information and your family's health information, and the choices you have.",
   },
   heading: "Privacy policy",
-  lastUpdated: "2026-12-25",
+  lastUpdated: "2026-12-24",
   draft: false,
   intro: [
     "Caretook helps a family keep track of someone's care. That means you trust us with health information about a person you love. This policy explains what we collect, why, who can see it, and what you can do about it.",
