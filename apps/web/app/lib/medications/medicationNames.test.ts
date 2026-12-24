@@ -19,6 +19,7 @@ describe("medicationNameSuggestions", () => {
       "Linagliptin (Tradjenta)",
       "Liraglutide (Victoza, Saxenda)",
       "Lisinopril (Zestril, Prinivil)",
+      "Lisinopril-hydrochlorothiazide (Zestoretic, Prinzide)",
       "Lithium (Lithobid)",
     ]);
     // A later word's start matches too; the group's spelling comes first.
@@ -27,12 +28,19 @@ describe("medicationNameSuggestions", () => {
 
   it("lists look-alikes in full, side by side, and a middle of a word doesn't match", () => {
     expect(medicationNameSuggestions("hydr", [])).toEqual([
+      "Bisoprolol-hydrochlorothiazide (Ziac)",
       "Hydralazine",
       "Hydrochlorothiazide",
       "Hydrocodone-acetaminophen (Norco, Vicodin)",
       "Hydrocortisone (Cortef)",
       "Hydroxychloroquine (Plaquenil)",
       "Hydroxyzine (Vistaril, Atarax)",
+      "Lisinopril-hydrochlorothiazide (Zestoretic, Prinzide)",
+      "Losartan-hydrochlorothiazide (Hyzaar)",
+      "Olmesartan-hydrochlorothiazide (Benicar HCT)",
+      "Spironolactone-hydrochlorothiazide (Aldactazide)",
+      "Triamterene-hydrochlorothiazide (Maxzide, Dyazide)",
+      "Valsartan-hydrochlorothiazide (Diovan HCT)",
     ]);
     expect(medicationNameSuggestions("hydroxy", [])).toEqual([
       "Hydroxychloroquine (Plaquenil)",
@@ -55,6 +63,7 @@ describe("medicationNameSuggestions", () => {
     expect(medicationNameSuggestions("acetamin", [])).toEqual([
       "Acetaminophen (Tylenol)",
       "Hydrocodone-acetaminophen (Norco, Vicodin)",
+      "Oxycodone-acetaminophen (Percocet)",
     ]);
     expect(medicationNameSuggestions("zestril", [])).toEqual(["Lisinopril (Zestril, Prinivil)"]);
   });
@@ -69,6 +78,7 @@ describe("medicationNameSuggestions", () => {
       "Acetaminophen",
       "Acetaminophen (Tylenol)",
       "Hydrocodone-acetaminophen (Norco, Vicodin)",
+      "Oxycodone-acetaminophen (Percocet)",
     ]);
     // The bare generic has no brand word, so typing the brand offers only the curated entry.
     expect(medicationNameSuggestions("tylenol", names("Acetaminophen"))).toEqual(["Acetaminophen (Tylenol)"]);
@@ -109,6 +119,7 @@ describe("the long list", () => {
     expect(suggested.filter((name) => /lisinopril|tylenol/i.test(name))).toEqual([
       "Acetaminophen (Tylenol)",
       "Lisinopril (Zestril, Prinivil)",
+      "Lisinopril-hydrochlorothiazide (Zestoretic, Prinzide)",
     ]);
     expect(matchDrug("TYLENOL", matched)).toBe("Tylenol");
   });

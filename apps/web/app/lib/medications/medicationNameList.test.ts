@@ -51,6 +51,36 @@ describe("the short list's brands", () => {
     expect(key("Lisinopril-HCTZ")).not.toBe(key("Lisinopril"));
   });
 
+  it("is one medicine with its generic whatever salt the list writes it with, and however its release is said", () => {
+    const key = (name: string) => medicineKey(name, (one) => genericOfDrug(one, names));
+    expect(pairs.filter(([brand, generic]) => key(brand) !== key(generic))).toEqual([]);
+    const SPELLED = [
+      "delayed-release",
+      "extended-release",
+      "sustained release",
+      "modified-release",
+      "controlled-release",
+      "long-acting",
+      "enteric-coated",
+      "de liberación prolongada",
+      "de liberación retardada",
+      "ER",
+    ];
+    const missed = pairs.flatMap(([brand, generic]) =>
+      SPELLED.map((said) => `${generic} ${said}`).filter((name) => key(name) !== key(brand)),
+    );
+    expect(missed).toEqual([]);
+    expect(key("Lopressor")).toBe(key("Metoprolol tartrate"));
+    expect(key("Enalapril maleato")).toBe(key("Vasotec"));
+    for (const [brand, generic] of [
+      ["Slow Fe", "Ferrous sulfate"],
+      ["Zestoretic", "Lisinopril-hydrochlorothiazide"],
+      ["Urocit-K", "Potassium citrate"],
+      ["Zebeta", "Bisoprolol fumarate"],
+    ] as const)
+      expect(key(brand), brand).toBe(key(generic));
+  });
+
   it("names no generic for a name only the long list has", () => {
     expect(genericOfDrug("Zzexample", names)).toBe("Zzexample");
     expect(genericOfDrug("Nothing listed", names)).toBeNull();

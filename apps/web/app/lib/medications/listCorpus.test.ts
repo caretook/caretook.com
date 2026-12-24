@@ -1,6 +1,12 @@
 import type { PageScore } from "@caretook/data/scan-corpus";
 
-import { matchDrug, nearDrug, genericOfDrug, nearestDrugs } from "@caretook/data/domain";
+import {
+  matchDrug,
+  medicationListTarget,
+  nearDrug,
+  genericOfDrug,
+  nearestDrugs,
+} from "@caretook/data/domain";
 import { CORPUS, FRESH, HELDOUT, scorePages, scoreTable } from "@caretook/data/scan-corpus";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -69,5 +75,71 @@ describe("the medication list corpus, read with the app's names", () => {
       scores.filter((score) => score.right < score.of).map((score) => [score.id, score.right]),
     );
     expect(SHORT).toEqual(short);
+  });
+});
+
+// One medicine on two rows that say different things is never two ticks: what one place says may be meant of
+// the other. The pair may be a brand and its generic, a salt or a release written out, a spelling the list
+// can't place, or a part of a combination.
+describe("one medicine on two rows that differ, read with the app's names", () => {
+  const target = medicationListTarget({ ...lists, passes: [], now: () => new Date("2026-12-23T18:00:00Z") });
+  const sureOn = (...lines: string[]) =>
+    target
+      .readRows({ lines: lines.map((text) => ({ text })), barcodes: [] })
+      .filter(({ doubt }) => !doubt)
+      .map(({ reading }) => reading.values.name ?? reading.values.nameRead);
+
+  it.each([
+    ["a brand whose generic the list writes with its salt", "Metoprolol tartrate 25 mg", "Lopressor 50 mg"],
+    ["a release written out", "Omeprazole delayed-release 20 mg", "Prilosec 40 mg"],
+    ["a release written out in two words", "Omeprazole delayed release 20 mg", "Prilosec 40 mg"],
+    ["a release no name holds", "Diltiazem long-acting 120 mg", "Cardizem 240 mg"],
+    ["a coating", "Aspirin enteric-coated 81 mg", "Aspirin 325 mg"],
+    ["a salt in Spanish", "Enalapril maleato 10 mg", "Vasotec 20 mg"],
+    ["an iron brand", "Slow Fe 45 mg", "Ferrous sulfate 325 mg"],
+    ["a combination's brand", "Zestoretic 20/25 mg", "Lisinopril-hydrochlorothiazide 20/12.5 mg"],
+    ["a brand with a letter after a hyphen", "Urocit-K 10 mEq", "Potassium citrate 5 mEq"],
+    ["a brand of a generic with its salt", "Zebeta 5 mg", "Bisoprolol fumarate 10 mg"],
+    ["a combination in short beside its part", "Olmesartan-HCTZ 40/25 mg", "Olmesartan 20 mg"],
+    ["an element with and without its salt", "Magnesium 250 mg", "Magnesium oxide 400 mg"],
+    ["an element in Spanish, twice", "Magnesio 500 mg", "Gluconato de magnesio 250 mg"],
+  ])("leaves neither sure: %s", (_, one, other) => {
+    expect(
+      sureOn(
+        `${one} - 1 tablet daily`,
+        "Atorvastatin 20 mg - 1 tablet at bedtime",
+        `${other} - 1 tablet twice daily`,
+        "Allopurinol 100 mg - 1 tablet daily",
+      ),
+    ).toEqual(["Atorvastatin", "Allopurinol"]);
+  });
+
+  it("leaves neither sure where the release is written out in Spanish", () => {
+    expect(
+      sureOn(
+        "Metformina de liberación prolongada 500 mg - 1 tableta con la cena",
+        "Glucophage 1000 mg - 1 tableta con la cena",
+      ),
+    ).toEqual([]);
+  });
+
+  it("keeps the ticks of medicines that only look alike, and of a name the list can't place by itself", () => {
+    expect(
+      sureOn(
+        "Tramadol 50 mg - 1 tablet every 6 hours as needed",
+        "Trazodone 50 mg - 1 tablet at bedtime",
+        "Hydroxyzine 25 mg - 1 tablet at bedtime",
+        "Hydralazine 25 mg - 1 tablet three times daily",
+        "Metoprolol tartrate 25 mg - 1 tablet twice daily",
+        "Omeprazole delayed-release 20 mg - 1 capsule before breakfast",
+      ),
+    ).toEqual([
+      "Tramadol",
+      "Trazodone",
+      "Hydroxyzine",
+      "Hydralazine",
+      "Metoprolol tartrate",
+      "Omeprazole delayed-release",
+    ]);
   });
 });

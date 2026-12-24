@@ -64,28 +64,64 @@ const MORE_SUFFIXES = new Set(
     " ",
   ),
 );
+/** How it is released, written out: a release's words to "is it one medicine", in English and Spanish. */
+const SPELLED_RELEASES = new Set(
+  (
+    "extended release,delayed release,immediate release,sustained release,modified release,controlled release," +
+    "prolonged release,slow release,timed release,long acting,short acting,enteric coated," +
+    "de liberacion prolongada,de liberacion retardada,de liberacion extendida,de liberacion controlada," +
+    "de liberacion sostenida,de liberacion lenta,de liberacion inmediata,liberacion prolongada," +
+    "liberacion retardada,liberacion extendida,de accion prolongada,con cubierta enterica"
+  ).split(","),
+);
+const lettersOf = (word: string) => foldSearchText(word).replace(/[^\p{L}\p{N}]/gu, "");
+const isReleaseWord = (word: string) => RELEASES.has(lettersOf(word)) || lettersOf(word) === "lp";
+const isSaltWord = (word: string) => SALTS.has(lettersOf(word)) || MORE_SUFFIXES.has(lettersOf(word));
+/** A name without the words at its end that say which salt it is or how it is released. */
+function withoutSuffixes(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  // A medicine that is itself a salt or an element keeps its salt's words, and loses only its release's.
+  const salts = parts.length > 0 && !isSaltWord(parts[0]!);
+  let end = parts.length;
+  for (let cut = true; cut && end > 1;) {
+    cut = false;
+    if (isReleaseWord(parts[end - 1]!) || (salts && isSaltWord(parts[end - 1]!))) {
+      end--;
+      cut = true;
+      continue;
+    }
+    // "extended release", "delayed-release", "de liberación prolongada": written out.
+    for (const count of [4, 3, 2, 1]) {
+      if (end - count < 1) continue;
+      const said = foldSearchText(parts.slice(end - count, end).join(" "))
+        .replace(/[^\p{L}\p{N}]+/gu, " ")
+        .trim();
+      if (!SPELLED_RELEASES.has(said)) continue;
+      end -= count;
+      cut = true;
+      break;
+    }
+  }
+  return parts.slice(0, end).join(" ");
+}
 /**
- * A name as "is it one medicine" compares it: without the words after its first that say which salt it is or
- * how it is released ("Sertraline HCl", "Diltiazem ER", "Alendronate sodium"). A medicine that is itself a
- * salt or an element ("Potassium chloride", "Calcium carbonate", "Sodium bicarbonate") keeps its whole name,
- * and a combination written as one word ("lisinopril-HCTZ") is never its part. The name shown keeps them.
+ * A name as "is it one medicine" compares it: the first name of its list entry (a brand's generic), without
+ * the words after its first that say which salt it is or how it is released ("Sertraline HCl", "Diltiazem ER",
+ * "Alendronate sodium", "Omeprazole delayed-release"; "Lopressor" is "Metoprolol tartrate" is "metoprolol").
+ * A medicine that is itself a salt or an element ("Potassium chloride", "Calcium carbonate", "Sodium
+ * bicarbonate") keeps its salt, and a combination written as one word ("lisinopril-HCTZ") is never its part.
+ * The name shown keeps them.
  */
 export function medicineKey(name: string, genericOf: (name: string) => string | null): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  const suffix = (word: string) => {
-    const folded = foldSearchText(word).replace(/[^\p{L}\p{N}]/gu, "");
-    return SALTS.has(folded) || RELEASES.has(folded) || MORE_SUFFIXES.has(folded);
-  };
-  const whole = foldSearchText(genericOf(name) ?? name);
-  if (parts.length < 2 || suffix(parts[0]!)) return whole;
-  let end = parts.length;
-  while (end > 1 && suffix(parts[end - 1]!)) end--;
-  // "extended release", written out.
-  const phrase = foldSearchText(parts.slice(end - 2, end).join(" "));
-  if (end > 2 && RELEASE_PHRASES.some((one) => one.join(" ") === phrase)) end -= 2;
-  if (end === parts.length) return whole;
-  const cut = parts.slice(0, end).join(" ");
-  return foldSearchText(genericOf(cut) ?? cut);
+  let now = name.trim();
+  // A brand's generic may itself carry a salt, and the name under it may be a listed one's: a few turns end it.
+  for (let turn = 0; turn < 4; turn++) {
+    const listed = genericOf(now) ?? now;
+    const cut = withoutSuffixes(listed);
+    if (cut === listed) return foldSearchText(listed);
+    now = cut;
+  }
+  return foldSearchText(genericOf(now) ?? now);
 }
 
 /** The medicine a listed name is one of: the first name of its entry ("Coumadin" is "Warfarin"), or null. */

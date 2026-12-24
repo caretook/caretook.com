@@ -2953,6 +2953,38 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
       };
     }
   }
+  // A name the list can't place ("Enalapril maleato", "Olmesartan-HCTZ", "Magnesium") may be another row's
+  // medicine under a spelling, a salt or a part nobody listed: where it shares a word of its name with another
+  // row's medicine, what one says may be meant of the other, and neither is sure; each shows the other's words.
+  const namedBy = (text: string) =>
+    (foldSearchText(text).match(/\p{L}{4,}/gu) ?? []).filter((word) => !isRelease(word) && !formOf(word));
+  const unplaced = (row: ScanRow<ListedField>) =>
+    !row.reading.values.name && !!row.reading.values.nameRead && !!row.reading.values.strength;
+  const wordsOf = (row: ScanRow<ListedField>) =>
+    unplaced(row) ? namedBy(row.reading.values.nameRead!) : namedBy(medicineOf(row));
+  const shared = new Map<number, Set<number>>();
+  for (const [at, row] of found.entries()) {
+    if (!unplaced(row)) continue;
+    const mine = new Set(wordsOf(row));
+    const key = medicineKey(row.reading.values.nameRead!, lists.genericOf);
+    for (const [other, one] of found.entries()) {
+      if (other === at || !(medicineOf(one) || unplaced(one))) continue;
+      if (medicineOf(one) !== key && !wordsOf(one).some((word) => mine.has(word))) continue;
+      shared.set(at, (shared.get(at) ?? new Set()).add(other));
+      shared.set(other, (shared.get(other) ?? new Set()).add(at));
+    }
+  }
+  const before = [...found];
+  for (const [at, others] of shared) {
+    const { byField: _, why: _w, ...rest } = before[at]!;
+    const lines = rest.source.split("\n");
+    const more = [...others].map((other) => before[other]!.source).filter((one) => !lines.includes(one));
+    found[at] = {
+      ...rest,
+      source: [rest.source, ...more].join("\n"),
+      ...(rest.doubt !== "stopped" && { doubt: "unsure" as const }),
+    };
+  }
   // What a sentence said: stopped marks that medicine's row; either makes a row of its own, in doubt, where
   // the page lists the medicine nowhere else.
   for (const [row, aside] of asides) {
