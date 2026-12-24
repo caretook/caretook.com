@@ -37,6 +37,7 @@ describe("medicationNameSuggestions", () => {
       "Hydroxyzine (Vistaril, Atarax)",
       // Combinations that hold it come after every name that starts with it.
       "Bisoprolol-hydrochlorothiazide (Ziac)",
+      "Irbesartan-hydrochlorothiazide (Avalide)",
       "Lisinopril-hydrochlorothiazide (Zestoretic, Prinzide)",
       "Losartan-hydrochlorothiazide (Hyzaar)",
       "Olmesartan-hydrochlorothiazide (Benicar HCT)",

@@ -1064,7 +1064,7 @@ describe("medicationListTarget", () => {
     ).toEqual([
       "daily | high blood pressure | unsure | reason",
       "1 tablet twice daily | diabetes | unsure | reason",
-      "1 daily | mood | unsure | reason",
+      "1 daily | mood | unsure | directions+reason",
     ]);
     // What goes on with how it is taken stays: a need, a limit, a number said again, a sentence's own "for".
     expect(

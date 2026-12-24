@@ -11,7 +11,9 @@ const SALTS = new Set(
     "acetate anhydrous benzoate besylate bitartrate bromide calcium carbonate chloride citrate decanoate " +
     "dihydrate dipropionate disodium fumarate furoate gluconate hbr hcl hydrobromide hydrochloride lactate " +
     "magnesium maleate medoxomil mesylate monohydrate nitrate oxalate pamoate phosphate potassium propionate " +
-    "sodium succ succinate sulfate tart tartrate tosylate trihydrate valerate xinafoate"
+    "sodium succ succinate sulfate tart tartrate tosylate trihydrate valerate xinafoate " +
+    // Of two words ("Dabigatran etexilate mesylate"), and "Clopidogrel bisulfate".
+    "etexilate bisulfate hyclate"
   ).split(" "),
 );
 /** Releases and the like: how the medicine comes out, part of which medicine it is. */
@@ -60,9 +62,12 @@ export function drugNames(entries: readonly string[]): DrugNames {
 
 /** A salt's or a release's word as Spanish writes it, and "LP" (liberación prolongada). */
 const MORE_SUFFIXES = new Set(
-  "sodico sodica potasico potasica calcico calcica clorhidrato succinato tartrato besilato maleato sulfato fosfato citrato acetato lp".split(
-    " ",
-  ),
+  (
+    "sodico sodica potasico potasica calcico calcica clorhidrato succinato tartrato besilato maleato sulfato " +
+    "fosfato citrato acetato lp " +
+    // Rarer salts and esters, to "is it one medicine" only: a label's cut word is never taken for one of them.
+    "axetil cilexetil mofetil disoproxil hemifumarate dimesylate tromethamine meglumine pivoxil proxetil"
+  ).split(" "),
 );
 /** How it is released, written out: a release's words to "is it one medicine", in English and Spanish. */
 const SPELLED_RELEASES = new Set(

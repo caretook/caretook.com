@@ -118,6 +118,7 @@ export const MEDICATION_NAMES: readonly string[] = [
   "Ipratropium (Atrovent)",
   "Ipratropium-albuterol (Combivent, DuoNeb)",
   "Irbesartan (Avapro)",
+  "Irbesartan-hydrochlorothiazide (Avalide)",
   "Isosorbide mononitrate (Imdur)",
   "Ketoconazole (Nizoral)",
   "Labetalol",
