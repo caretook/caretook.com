@@ -24,6 +24,7 @@ export {
   type CutEnds,
   cutEnds,
   cutParts,
+  FILL_FIRST,
   type KnowsWord,
   level,
   type ScanBarcode,
@@ -33,5 +34,13 @@ export {
   type ScanText,
   scanTokens,
 } from "./scanText";
-export { finalReading, settle, type Settled, settledReading } from "./settle";
+export {
+  fill,
+  type Filled,
+  filledReading,
+  finalReading,
+  settle,
+  type Settled,
+  settledReading,
+} from "./settle";
 export type { Reading, ScanField, ScanTarget } from "./target";

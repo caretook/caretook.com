@@ -1,7 +1,7 @@
 import type { CutEnds, ScanBox, ScanLine } from "./scanText";
 
 import { DIRECTIONS_WORDS } from "./directionsWords";
-import { isNumber, isUnit, scanTokens } from "./scanText";
+import { FILL_FIRST, isNumber, isUnit, scanTokens } from "./scanText";
 
 // Joins what a live reader sees over time into one label's lines, for a bottle
 // being turned and a sheet held still alike: each item keeps the text it showed
@@ -100,7 +100,7 @@ export function gatherLines(state: Gathered, lines: readonly SeenLine[], at: num
   const ids = new Set(lines.map((line) => line.id));
   // A flicker that has gone says nothing, and would pile up over a long scan.
   for (const [id, track] of Object.entries(tracks))
-    if (!ids.has(id) && !ownTexts(track.held).length) delete tracks[id];
+    if (!ids.has(id) && !ownTexts(track.held, false).length) delete tracks[id];
   const drift = driftOf(tracks, lines) ?? state.drift;
   for (const { id, text, box, cutLeft, cutRight } of lines) {
     const { x, y } = middle(box);
@@ -380,7 +380,8 @@ const isPieceOf = (piece: Line, whole: Line) =>
   );
 
 /** Two readings as one line's text, or null when they are two lines, or say two values. */
-const merge = (a: Line, b: Line): string | null => {
+/** `fillFirst`: of two readings of one row, the one that lasted stands, whatever the other says. */
+const merge = (a: Line, b: Line, fillFirst: boolean): string | null => {
   const [x, y] = [fold(a.text), fold(b.text)];
   if (seenTogether(a, b)) {
     if ((y.length >= OVERLAP || samePlace(b, a)) && holds(a.text, b.text) && isPieceOf(b, a)) return a.text;
@@ -388,7 +389,7 @@ const merge = (a: Line, b: Line): string | null => {
     return null;
   }
   const longerHeld = a.held >= b.held ? a.text : b.text;
-  if (x === y) return losesValue(a.text, b.text) ? null : longerHeld;
+  if (x === y) return !fillFirst && losesValue(a.text, b.text) ? null : longerHeld;
   const row = sameRow(a, b);
   if (Math.min(x.length, y.length) >= OVERLAP || row) {
     if (holds(a.text, b.text)) return a.text;
@@ -401,7 +402,7 @@ const merge = (a: Line, b: Line): string | null => {
   const joined = joinRow(a.text, b.text);
   if (joined) return joined;
   // The same line misread by a letter or two: the reading that lasted wins, but not over another value.
-  return isSlip(a.text, b.text) && !losesValue(a.text, b.text) ? longerHeld : null;
+  return isSlip(a.text, b.text) && (fillFirst || !losesValue(a.text, b.text)) ? longerHeld : null;
 };
 
 /** How small a share of a reading's time another of the same words, but for a letter, may last and be its misreading. */
@@ -443,7 +444,7 @@ type Said = { text: string; held: number };
  * What an item said: the text it showed longest, grown by the steady others that overlap it, then each steady
  * text that says something else. Those stand on the same place, so the rules can tell neither.
  */
-const ownTexts = (held: Track["held"]): Said[] => {
+const ownTexts = (held: Track["held"], fillFirst: boolean): Said[] => {
   const all = unslipped(Object.entries(held));
   const wordMs = new Map<string, number>();
   for (const [text, ms] of all)
@@ -480,7 +481,8 @@ const ownTexts = (held: Track["held"]): Said[] => {
         (one) =>
           holds(one.text, other) ||
           isCutFrom(other, one.text) ||
-          (isSlip(one.text, other) && !losesValue(one.text, other)),
+          (isSlip(one.text, other) && (fillFirst || !losesValue(one.text, other))) ||
+          (fillFirst && fold(one.text) === fold(other)),
       )
     )
       said.push({ text: other, held: ms });
@@ -488,14 +490,14 @@ const ownTexts = (held: Track["held"]): Said[] => {
 };
 
 /** One pass over the lines, each joined into the first it belongs to; null when none did. */
-const mergeOnce = (lines: readonly Line[]): Line[] | null => {
+const mergeOnce = (lines: readonly Line[], fillFirst: boolean): Line[] | null => {
   const kept: Line[] = [];
   let merged = false;
   for (const line of lines) {
     let joined = false;
     for (let i = 0; i < kept.length && !joined; i++) {
       const other = kept[i]!;
-      const text = merge(other, line);
+      const text = merge(other, line, fillFirst);
       if (text === null) continue;
       const place = other.held >= line.held ? other : line;
       kept[i] = {
@@ -515,13 +517,13 @@ const mergeOnce = (lines: readonly Line[]): Line[] | null => {
 };
 
 /** The label's lines so far, top to bottom, with where each sits on the label. */
-export function gatheredLines(state: Gathered): ScanLine[] {
+export function gatheredLines(state: Gathered, fillFirst: boolean = FILL_FIRST): ScanLine[] {
   let lines: Line[] = [];
   for (const [id, track] of Object.entries(state.tracks)) {
     const { held, ...rest } = track;
-    for (const said of ownTexts(held)) lines.push({ ids: [id], ...rest, ...said });
+    for (const said of ownTexts(held, fillFirst)) lines.push({ ids: [id], ...rest, ...said });
   }
-  for (let next = mergeOnce(lines); next; next = mergeOnce(lines)) lines = next;
+  for (let next = mergeOnce(lines, fillFirst); next; next = mergeOnce(lines, fillFirst)) lines = next;
   // A piece the edge of view cut, beside its row seen whole: but for the word at its cut end, the row says it.
   const ends = (line: Line) => {
     const said = spacedWords(line.text);
@@ -560,7 +562,7 @@ export function gatheredLines(state: Gathered): ScanLine[] {
           width: line.width,
           height: line.height,
         },
-        ...(parts.has(line) && { part: true as const }),
+        ...(!fillFirst && parts.has(line) && { part: true as const }),
       })),
   );
 }

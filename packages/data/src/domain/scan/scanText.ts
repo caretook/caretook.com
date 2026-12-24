@@ -18,6 +18,15 @@ export type ScanLine = {
   part?: true;
 };
 
+/**
+ * Fill first (the user, 2026-12-23): this is a tool for entering data, and a slip is the person's to correct on the
+ * form. What is read fills its field at once and is never emptied; doubt holds nothing back. The rules that left a
+ * field empty when unsure (the cut ends, the parts, two readings that differ, the three like readings before a
+ * tick) made the scan fill too little of a real bottle to be of use. They stay for the tests that pass `false`,
+ * and to come back as a mark if one is wanted.
+ */
+export const FILL_FIRST: boolean = true;
+
 /** Ends of a row the edge of view may have cut: more of the row may stand beyond them. */
 export type CutEnds = { cutLeft?: true; cutRight?: true };
 

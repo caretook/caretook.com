@@ -24,7 +24,7 @@ const watch = (...moments: [lines: SeenLine[], ms: number][]) => {
     state = gatherLines(state, lines, at);
     at += ms;
   }
-  return gatheredLines(gatherLines(state, [], at)).map(({ text }) => text);
+  return gatheredLines(gatherLines(state, [], at), false).map(({ text }) => text);
 };
 
 describe("gatherLines", () => {
@@ -138,7 +138,7 @@ describe("gatherLines", () => {
     const parts = (...moments: SeenLine[][]) => {
       let state = NOTHING_GATHERED;
       moments.forEach((lines, i) => (state = gatherLines(state, lines, i * 500)));
-      return gatheredLines(gatherLines(state, [], moments.length * 500)).map(({ part }) => part);
+      return gatheredLines(gatherLines(state, [], moments.length * 500), false).map(({ part }) => part);
     };
     const refills = line("c", "REFILLS: 2", 90);
     expect(parts([line("a", "AMLODIPINE", 0), refills], [line("b", "5 MG TABLET", 0), refills])).toEqual([
@@ -289,7 +289,7 @@ describe("a row the edge of view cut", () => {
       state = gatherLines(state, lines, at);
       at += ms;
     }
-    return gatheredLines(gatherLines(state, [], at)).map(({ text, part }) =>
+    return gatheredLines(gatherLines(state, [], at), false).map(({ text, part }) =>
       part ? `${text} (part)` : text,
     );
   };

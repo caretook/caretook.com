@@ -2,7 +2,7 @@ import type { Reading, ScanLine, ScanTarget, ScanText } from "@caretook/data/dom
 import type { FileRefusal } from "~/lib/documents/documentFile";
 import type { CaptureFailure, StillText } from "~/lib/native/textCapture";
 
-import { cutParts } from "@caretook/data/domain";
+import { cutParts, FILL_FIRST } from "@caretook/data/domain";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { prepareFile } from "~/lib/documents/documentFile";
 import { readPdf, readPicture } from "~/lib/native/textCapture";
@@ -112,7 +112,9 @@ export function useScan<Key extends string, Draft>({
         );
         if (!("text" in still)) return { kind: "unreadable" };
         // A photo of a bottle shows a side of its label: rows cut there are parts. A PDF's page is whole.
-        const lines = pdf ? still.text.lines : cutParts(still.text.lines, target.knowsWord);
+        // Not when filling first (`FILL_FIRST`): nothing is held back there.
+        const whole = pdf || FILL_FIRST;
+        const lines = whole ? still.text.lines : cutParts(still.text.lines, target.knowsWord);
         return { text: { ...still.text, lines } };
       },
       () => ({ kind: "unreadable" }),
