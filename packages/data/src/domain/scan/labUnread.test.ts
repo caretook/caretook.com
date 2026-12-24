@@ -1430,6 +1430,23 @@ describe("a row against itself", () => {
     expect(doubts(false)).toEqual([["low", "high"], [], [], []]);
   });
 
+  it("a date after a word for taking the sample proves the day, beside a separate report date", () => {
+    const day = (...head: string[]) =>
+      readAsIs({
+        lines: typed(...head, "Test\tResult\tUnits\tReference Range", "Sodium\t139\tmmol/L\t135 - 145"),
+        barcodes: [],
+      }).map(({ reading }) => [reading.values.day ?? null, reading.unsure.includes("day")]);
+    expect(day("Sampled: 01/09/2026", "Reported: 01/11/2026")).toEqual([["2026-01-09", false]]);
+    expect(day("Date sampled 2026-01-09", "Report date 2026-01-11")).toEqual([["2026-01-09", false]]);
+    expect(day("Muestra recogida: 09/01/2026", "Informe emitido: 11/01/2026")).toEqual([
+      ["2026-01-09", false],
+    ]);
+    expect(day("Prélèvement du 09/01/2026", "Édité le 11/01/2026")).toEqual([["2026-01-09", false]]);
+    expect(day("Data prelievo: 09/01/2026", "Referto del 11/01/2026")).toEqual([["2026-01-09", false]]);
+    // A report's date alone still proves no day.
+    expect(day("Reported: 01/11/2026")[0]?.[1]).toBe(true);
+  });
+
   it("a legend's letter is what its words say, never a direction the reader worked out", () => {
     const flags = (...legend: string[]) =>
       readAsIs({

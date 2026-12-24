@@ -129,12 +129,18 @@ const DATE_NAMES: readonly { spanish: boolean; names: string }[][] = [
     {
       spanish: false,
       names:
-        "(?:date |date and time |specimen |sample )?(?:collected|collection|drawn|taken)(?: date| time| on| at| date time| date and time)*|date of (?:collection|service|test|exam|specimen)|(?:collection|specimen|sample|test|service|draw|exam) date(?: time)?|coll(?:d|\\.)?(?: ?(?:dt|date))?|cltd|clct",
+        "(?:date |date and time |specimen |sample )?(?:collected|collection|drawn|taken)(?: date| time| on| at| date time| date and time)*|date of (?:collection|service|test|exam|specimen)|(?:collection|specimen|sample|test|service|draw|exam) date(?: time)?|coll(?:d|\\.)?(?: ?(?:dt|date))?|cltd|clct|(?:date )?sampled(?: on| at)?|sampling date|date of sampling|date (?:drawn|taken|obtained)|blood (?:drawn|taken)(?: on)?",
     },
     {
       spanish: true,
       names:
-        "fecha (?:y hora )?de (?:la )?(?:toma|recoleccion|extraccion|muestra|obtencion|examen|estudio|analisis|coleccion|recogida)(?: de (?:la )?muestra)?|toma de (?:la )?muestra|recolectad[oa](?: el)?|fecha de la prueba|f\\.? ?(?:de )?(?:extr|extraccion|toma|muestra)",
+        "fecha (?:y hora )?de (?:la )?(?:toma|recoleccion|extraccion|muestra|obtencion|examen|estudio|analisis|coleccion|recogida)(?: de (?:la )?muestra)?|toma de (?:la )?muestra|recolectad[oa](?: el)?|fecha de la prueba|f\\.? ?(?:de )?(?:extr|extraccion|toma|muestra)|muestra (?:recogida|tomada|obtenida|extraida|recolectada)(?: el)?|(?:extraid|tomad|recogid|obtenid)[oa] el|fecha (?:toma|extraccion|muestra|recogida)",
+    },
+    // A word for taking the sample in a neighbouring language, its date day first as a Spanish one.
+    {
+      spanish: true,
+      names:
+        "(?:date (?:de |du )?)?prelevement(?: du| le| effectue le)?|preleve le|data (?:del |di )?prelievo|prelievo del|data (?:da |de )?(?:coleta|colheita)|colhido em|coletado em",
     },
   ],
   [
