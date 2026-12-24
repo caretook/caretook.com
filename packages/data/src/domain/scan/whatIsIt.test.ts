@@ -57,6 +57,12 @@ describe("whatIsIt", () => {
     expect(kinds(page.lines)).toEqual([]);
   });
 
+  it("takes one medicine the page says is stopped for a list of one: a label has no way to say stopped", () => {
+    expect(kinds(typed("Warfarin 5 mg", "Status: stopped"))).toEqual(["medicationList"]);
+    expect(kinds(typed("Warfarin 5 mg tablet - discontinued 3/2/2026"))).toEqual(["medicationList"]);
+    expect(kinds(typed("Warfarin 5 mg", "Status: active"))[0]).toBe("medicationLabel");
+  });
+
   it("takes one medicine's line for a label, and a box's brand over its generic too", () => {
     expect(kinds(typed("Lisinopril 10 mg tablet", "Take 1 tablet by mouth daily"))).toEqual([
       "medicationLabel",

@@ -488,6 +488,7 @@ function ScanStatus({ note, words, pasted }: { note: ScanNote; words: ScanWords;
     return <Message tone="error">{docs(`documents.refused.${note.refusal}`)}</Message>;
   if (note.kind === "picturePdf") return <Message tone="error">{t("paste.picturePdf")}</Message>;
   if (note.kind === "noReader") return <Message tone="error">{t("paste.noReader")}</Message>;
+  if (note.kind === "tooLong") return <Message tone="error">{t("paste.tooLong")}</Message>;
   if (note.kind === "noWords" || note.kind === "unreadable")
     return <Message tone="error">{t(note.kind)}</Message>;
   if (note.kind === "nothing")

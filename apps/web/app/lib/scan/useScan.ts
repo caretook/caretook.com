@@ -50,6 +50,8 @@ type FileNote =
   | { kind: "picturePdf" }
   /** The website's PDF reader couldn't be fetched: the text can still be pasted. */
   | { kind: "noReader" }
+  /** A paste past what is read at once: read in part, its unread end might change what the rest says. */
+  | { kind: "tooLong" }
   | { kind: "pages"; read: number; pages: number }
   | { kind: "refused"; refusal: FileRefusal };
 /** What the screen says: how far it is, or what went wrong. */
@@ -337,7 +339,12 @@ export function useScan<Kind extends string>({
   const readPasted = (pasted: string) => {
     forget();
     setStopped(null);
-    park({ ...pastedText(pasted), pages: 1, pagesRead: 1 });
+    const { cut, ...text } = pastedText(pasted);
+    if (cut) {
+      setPhase("file");
+      return setFileNote({ kind: "tooLong" });
+    }
+    park({ ...text, pages: 1, pagesRead: 1 });
   };
 
   const readFile = async (picked: Blob) => {
