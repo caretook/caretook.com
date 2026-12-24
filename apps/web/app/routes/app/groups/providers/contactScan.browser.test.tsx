@@ -184,7 +184,7 @@ describe("one scan after another, where the frame offers Jot", () => {
     expect(document.querySelector("[data-scan-screen]")).toBeNull();
     await userEvent.click(
       page
-        .elementLocator(document.querySelector<HTMLElement>("[data-scan-review]")!)
+        .elementLocator(await found(() => document.querySelector<HTMLElement>("[data-scan-review]")))
         .getByRole("button", { name: "Cancel", exact: true }),
     );
     await found(() => document.querySelector("[data-scan-screen]"));

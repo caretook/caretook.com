@@ -40,7 +40,7 @@ export default {
         note: "Nota guardada. Muestra el siguiente.",
       },
     },
-    startOver: "Empezar de nuevo",
+    startOver: "Reiniciar",
     cancel: "Cancelar",
     file: "Foto o PDF",
     photo: "Tomar foto",
