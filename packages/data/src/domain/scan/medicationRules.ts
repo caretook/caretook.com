@@ -62,20 +62,18 @@ const PHONE = /(?<!\d)(?:\(?\d{3}\)?[\s.-]*)?\d{3}[-.\s]\d{4}(?!\d)/;
 const PHONE_ONLY = /^(?:\d{3}-)?\d{3}-\d{4}$/;
 const REFILL_WORD = "(?:refills?|repeticiones|resurtidos?|rellenos)";
 // A printed 0 is often read as the letter O: a zero when it stands alone right at the refill word ("REFILL: O",
-// "O REFILLS" with no word before it), beside the English word only: Spanish's "o" is a word.
+// "O REFILLS" with no word before it), beside the English word only, and after it only at the row's end or before
+// a word a count takes ("O Refills", "O BEFORE"): Spanish's "o" is a word, and a name may start with one.
 const REFILLS_AFTER = new RegExp(
-  `\\b${REFILL_WORD}\\b(?:(?!\\b(?:by|before|until|after|expires?|of|antes|hasta)\\b)[^\\d])*?(\\d{1,2}|none|zero|no\\b(?=\\W*$)|ninguna|ninguno|(?<=refills?\\W{0,3}(?:(?:left|remaining)\\W{0,3})?)o\\b(?!\\W*\\d|\\.\\s*[a-z]|\\s+(?:repeticiones|resurtidos?|rellenos|menos|m[aá]s)))(?!\\s*of\\b)(?![\\d/-])`,
+  `\\b${REFILL_WORD}\\b(?:(?!\\b(?:by|before|until|after|expires?|of|antes|hasta)\\b)[^\\d])*?(\\d{1,2}|none|zero|no\\b(?=\\W*$)|ninguna|ninguno|(?<=refills?\\W{0,3}(?:(?:left|remaining)\\W{0,3})?)o\\b(?=\\W*$|\\s+(?:refills?|left|remaining|times?|before|by|until|after)\\b))(?!\\s*of\\b)(?![\\d/-])`,
   "i",
 );
 const REFILLS_BEFORE = new RegExp(
   `(?<![\\d/-])\\b(\\d{1,2}|no|zero|sin|(?<![a-z\\u00c0-\\u024f]\\W*)o(?=\\s+refills?\\b))\\s+(?:more\\s+)?${REFILL_WORD}\\b`,
   "i",
 );
-/** The count a row says of refills, as printed. A number before the word wins over a letter O after it. */
-const refillsSaid = (line: string) => {
-  const [after, before] = [REFILLS_AFTER.exec(line)?.[1], REFILLS_BEFORE.exec(line)?.[1]];
-  return after && /^o$/i.test(after) && before && /^\d/.test(before) ? before : (after ?? before);
-};
+/** The count a row says of refills, as printed. */
+const refillsSaid = (line: string) => (REFILLS_AFTER.exec(line) ?? REFILLS_BEFORE.exec(line))?.[1];
 const REFILLS_ALONE = new RegExp(`\\b${REFILL_WORD}\\b\\W*$()`, "i");
 
 const MONTHS = "jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec";

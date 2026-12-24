@@ -1012,9 +1012,13 @@ describe("medicationTarget's rules, filling first", () => {
         "CALL DR O REFILLS",
         "REFILLS: ON FILE",
         "REFILLS: O. SAMPLE MD",
+        "REFILLS: O'BRIEN PHARMACY",
+        "REFILL O PREGUNTAS LLAME",
+        "Refills - o llame a su farmacia",
       ])
         expect(refillsOf(other), other).toBeUndefined();
       // A count on the row wins over a letter O after the word.
+      expect(refillsOf("QTY: 30 REFILLS: O")).toBe("0");
       expect(refillsOf("REFILLS O 3")).toBe("3");
       expect(refillsOf("2 REFILLS O MENOS")).toBe("2");
       expect(refillsOf("3 REFILLS O. SAMPLE MD")).toBe("3");
