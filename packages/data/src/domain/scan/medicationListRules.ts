@@ -180,6 +180,9 @@ const END_LABEL = /^\W*(?:end(?:ed)?(?: date| on)?|stop(?:ped)?(?: date| on)?|fi
 /** A pharmacy's small print under a medicine: how many were sent and what is left, never how it is taken. */
 const SUPPLY =
   /\bdays?[- ]supply\b|^\W*(?:refills?|qty|quantity|copay|co-pay|rx\s*(?:#|no\b|number)|dispensed|suministro|surtidos?|cantidad)(?![\p{L}])|^\W*request (?:a )?refills?\W*$/iu;
+/** Directions that open with one taken at a time, and no part of one: "1 twice daily", "Take one tablet". */
+const ONE_TAKEN =
+  /^\W*(?:(?:take|tomar?|tome)\s+)?(?:1|one|una?)(?![\d.,/½]|\s*(?:\/|-|to|or|a|o)\s*\d|\s+(?:and a half|half|or two|to two|y media))(?=\s|$)/i;
 /** A button a portal prints under each medicine. */
 const REQUEST = /^\W*request (?:a )?refills?\W*$/i;
 /** How often, said under its own word: a part of how it is taken. */
@@ -1251,10 +1254,8 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
 
     // A dose is how much is taken, which is the strength only when the list gives no other: then it is in doubt.
     const hasStrength = kept.some(({ text }) => strengthIn(text) !== null);
-    if (!hasStrength && doses.some(({ text }) => strengthIn(text) !== null)) {
-      kept.push(...doses);
-      doubted.add("strength");
-    }
+    const doseRead = !hasStrength && doses.some(({ text }) => strengthIn(text) !== null);
+    if (doseRead) kept.push(...doses);
 
     // Directions on the medicine's own line start where its name, strength and form end.
     let parted = false;
@@ -1439,6 +1440,8 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
         values.directions = values.directions.slice(0, last.index + last[0].length).trim();
     }
     if (reasons.length) values.reason = reasons[0]!;
+    // But where one is taken at a time ("0.5 mg", "1 twice daily"), the dose is the strength of that one.
+    if (doseRead && !ONE_TAKEN.test(values.directions ?? "")) doubted.add("strength");
     // The name as printed, when the rules found none: for the person to read and type.
     const top = kept[0]?.text ?? "";
     if (!values.name && !unsureOf.has("name") && !values.nameRead) {
@@ -1939,8 +1942,17 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
       const table = tableOf(one.other);
       // A table's top with a status column says no state itself: what its cells say is each row's.
       const column = !!table?.some(({ kind }) => kind === "status");
-      if (saysState(column ? beside(one.other, table) : one.other.text))
-        untie(pageOf(one.other), "state", one.other.text);
+      // Nor does the name of a column for when it was stopped: a day in a cell of it is that row's.
+      const top = headerOf(one.other);
+      const said = top
+        ? one.other.cells
+            .filter((_, i) => top[i]!.kind !== "stopped" && top[i]!.kind !== "status")
+            .map((cell) => cell.text)
+            .join(" ")
+        : column
+          ? beside(one.other, table)
+          : one.other.text;
+      if (saysState(said)) untie(pageOf(one.other), "state", one.other.text);
       if (!table && one.other.cells.length === 1 && headingOf(one.other) === null && tellsHow(one.other.text))
         unpaired.add(pageOf(one.other));
       // A line that holds no medicine, between medicines and over more of them, heads what follows: a section.

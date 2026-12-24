@@ -1978,4 +1978,26 @@ Rx no. | Item | Label instructions
       row("Warfarin", "5 mg", "Take one tablet daily with water"),
     ],
   },
+  // A register with a Dose column and one taken at a time: the dose is the strength. Its Stop date column
+  // names no state by standing there: a day in it is its row's, and the rows with none are as read.
+  {
+    id: "TableDoseOneAtATime",
+    paper: "doctor",
+    lines: printed(
+      [0, 240, 340, 640, 780],
+      `
+Medication | Dose | Directions | Start date | Stop date
+Lisinopril | 10 mg | 1 daily | 04/11/2026 |
+Metformin | 500 mg | 1 twice daily | 04/11/2026 |
+Warfarin | 5 mg | 1 every evening | 01/06/2026 | 11/02/2026
+Sertraline | 100 mg | 2 at bedtime | 07/19/2026 |
+`,
+    ),
+    rows: [
+      row("Lisinopril", "10 mg", "1 daily"),
+      row("Metformin", "500 mg", "1 twice daily"),
+      row("Warfarin", "5 mg", "1 every evening", "stopped"),
+      row("Sertraline", "100 mg", "2 at bedtime"),
+    ],
+  },
 ];

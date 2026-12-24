@@ -379,7 +379,8 @@ describe("medicationListTarget", () => {
         ["Lisinopril 10 mg tablet", "Take 1 tablet daily", "cough", "3/4/2026"],
         ["Metformin 500 mg tablet", "Take 1 tablet twice daily", "", ""],
       ),
-    ).toEqual(["Take 1 tablet daily | - | stopped", "Take 1 tablet twice daily | - | page"]);
+      // The column's day is its row's: the row with none is as read.
+    ).toEqual(["Take 1 tablet daily | - | stopped", "Take 1 tablet twice daily | - | "]);
   });
 
   it("names a row's doubted values only where the row is in doubt: a name alone unticks nothing", () => {
