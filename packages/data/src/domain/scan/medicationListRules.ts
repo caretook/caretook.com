@@ -172,7 +172,11 @@ const FOOT_WORDS = new Set(
     "in on at am pm day days wk wks week weeks month months mo mos provider initials phone tel fax call " +
     "a the your our us nurse nurses nursing station unit ward desk staff line pharmacist doctor " +
     "questions pharmacy office clinic cell mobile ext dr st street ave avenue rd road blvd boulevard drive ln " +
-    "lane way ct court hwy highway suite ste calle avenida"
+    "lane way ct court hwy highway suite ste calle avenida with con " +
+    "january february march april may june july august september october november december jan feb mar apr jun " +
+    "jul aug sep sept oct nov dec enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre " +
+    "diciembre de monday tuesday wednesday thursday friday saturday sunday mon tue tues wed thu thur thurs fri sat sun " +
+    "lunes martes miercoles miércoles jueves viernes sabado sábado domingo"
   ).split(" "),
 );
 const CREDENTIAL = new Set("md do np pa rn dnp aprn pharmd rph c".split(" "));
@@ -252,12 +256,13 @@ const reachOnly = (text: string, isMedicine: (word: string) => boolean) =>
  * number. Any other sentence with a number in it may speak of a row ("Call the nurse, the second went …").
  */
 const CALL_AT =
-  /^\W*(?:(?:questions|preguntas|dudas)\s*\?\s*)?(?:please\s+|por favor\s+)?(?:call|phone|llame|llamar)(?:\s+\p{L}+){0,4}\s+(?:at|on|al?)\s*:?\s*\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}\W*$/iu;
+  /^\W*(?:¿?(?:questions|preguntas|dudas)(?:\s+\p{L}+){0,5}\s*\?\s*)?(?:please\s+|por favor\s+)?(?:call|phone|llame|llamar)(?:\s+\p{L}+){0,4}\s+(?:at|on|al?)\s*:?\s*\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}\W*$/iu;
 const callsOnly = (text: string, isMedicine: (word: string) => boolean) =>
   CALL_AT.test(text) &&
   !(text.match(/\p{L}+/gu) ?? []).some(isMedicine) &&
   !saysChange(text) &&
-  !POINTS.test(text);
+  // "Questions about your medicines?" points at them all and at none.
+  !POINTS.test(text.replace(/^[^?]*\?/, ""));
 /**
  * A word that tells a story of a medicine, or stands for one: where it was, what became of it, which one. A
  * title or a wrapped line that holds one may say anything of any row ("The bottom one he gave up in March",
@@ -2636,7 +2641,7 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
     // "lisinopril (Zestril) 10 mg": a name written large in brackets between the name and its strength is its
     // brand, where it may say no state.
     const brand =
-      /^\W*\p{L}[\p{L}-]*(?:\s\p{L}[\p{L}-]*)?\s*[([](\p{L}[\p{L}-]{2,24}(?:\s\p{Lu}[\p{L}-]*)?)[)\]]\s*\d/u.exec(
+      /^\W*\p{L}[\p{L}-]*(?:\s\p{L}[\p{L}-]*)?\s*[([](\p{L}[\p{L}-]{2,24}(?:\s\p{L}[\p{L}-]*)?)[)\]]\s*\d/u.exec(
         printed,
       )?.[1];
     // In small letters ("Jardiance (empagliflozin) 10 mg") only a listed medicine's name is one.
@@ -2761,40 +2766,6 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
       ...((!row.doubt || row.byField) && { byField: true as const }),
     };
   }
-  // A medicine the page speaks of in two places, where either is in doubt, says it is stopped, or gives no
-  // strength ("Warfarin: not again until after the surgery" under a table that lists it): what one place says
-  // may be meant of the other, so no row of that medicine is sure, and each shows the other's printed words.
-  // Two strengths of one medicine, each a row whole and in no doubt of its own, are two rows.
-  const places = new Map<string, number[]>();
-  for (const [at, row] of found.entries()) {
-    const read = row.reading.values.name ?? "";
-    // A brand and its generic are one medicine ("Coumadin" under a table that lists warfarin).
-    const name = foldSearchText((read && lists.genericOf?.(read)) || read);
-    if (name) places.set(name, [...(places.get(name) ?? []), at]);
-  }
-  for (const ats of places.values()) {
-    if (ats.length < 2) continue;
-    const rows = ats.map((at) => found[at]!);
-    const strengthOf = (row: ScanRow<ListedField>) => tokens(row.reading.values.strength ?? "").join("");
-    // A row whole that the page calls stopped, beside another strength still taken, is a dose that changed.
-    const clash = rows.some(
-      (row) =>
-        row.doubt === "unsure" ||
-        !row.reading.values.strength ||
-        (row.doubt === "stopped" &&
-          rows.some((other) => other.doubt !== "stopped" && strengthOf(other) === strengthOf(row))),
-    );
-    if (!clash) continue;
-    for (const [i, at] of ats.entries()) {
-      const { byField: _, ...rest } = rows[i]!;
-      const others = rows.filter((_, other) => other !== i).map((row) => row.source);
-      found[at] = {
-        ...rest,
-        source: [rest.source, ...others].join("\n"),
-        ...(rest.doubt !== "stopped" && { doubt: "unsure" as const }),
-      };
-    }
-  }
   // Unread lines with no word of stopping or changing are an aside: for the person to wave off, word for word.
   /** The first printed line of every row: a medicine's own. */
   const firstLines = new Set(found.map((row) => row.source.split("\n")[0]!.trim()));
@@ -2822,6 +2793,10 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
           startsDirections(line) ||
           strengthIn(line) !== null ||
           words(line).some(listed) ||
+          // Any name the list knows, as another language spells it or a letter off ("sin el Amlodipino").
+          (line.match(/\p{L}{6,}/gu) ?? []).some(
+            (word) => otherSpelling(word) !== null || (lists.nearName?.(word) ?? null) !== null,
+          ) ||
           firstLines.has(line)),
     )
       ? { ...why, kind: "aside" }
@@ -2836,6 +2811,72 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
     else if (row.byField) {
       const { byField: _, ...rest } = row;
       found[at] = rest;
+    }
+  }
+  // One medicine on two rows (a brand and its generic are one, by the list's entry), neither called stopped.
+  // Alike in strength and directions, the page says it twice and it is one row. Anything different, or either
+  // in doubt, and what one place says may be meant of the other: no row of it is sure, each shows the other's
+  // printed words, and no wave of an aside ticks it. Who does take two strengths ticks both.
+  // A row whole that the page calls stopped, beside another strength still taken, is a dose that changed.
+  const medicineOf = (row: ScanRow<ListedField>) => {
+    const read = row.reading.values.name ?? "";
+    return foldSearchText((read && lists.genericOf?.(read)) || read);
+  };
+  const saidOf = (row: ScanRow<ListedField>) =>
+    (["strength", "directions"] as const)
+      .map((key) => tokens(row.reading.values[key] ?? "").join(" "))
+      .join("|");
+  for (let at = found.length - 1; at > 0; at--) {
+    const row = found[at]!;
+    const twin = found.findIndex(
+      (one, i) =>
+        i < at &&
+        !!medicineOf(row) &&
+        medicineOf(one) === medicineOf(row) &&
+        saidOf(one) === saidOf(row) &&
+        one.doubt !== "stopped" &&
+        row.doubt !== "stopped",
+    );
+    if (twin < 0) continue;
+    const first = found[twin]!;
+    const worse =
+      [first, row].find((one) => one.doubt && one.doubt !== "page") ?? [first, row].find((one) => one.doubt);
+    const { doubt: _d, why: _w, byField: _b, ...rest } = first;
+    found[twin] = {
+      ...rest,
+      source: [first.source, row.source].join("\n"),
+      ...(worse?.doubt && { doubt: worse.doubt }),
+      ...(worse?.why && { why: worse.why }),
+    };
+    found.splice(at, 1);
+  }
+  const places = new Map<string, number[]>();
+  for (const [at, row] of found.entries()) {
+    const name = medicineOf(row);
+    if (name) places.set(name, [...(places.get(name) ?? []), at]);
+  }
+  for (const ats of places.values()) {
+    const rows = ats.map((at) => found[at]!);
+    const strengthOf = (row: ScanRow<ListedField>) => tokens(row.reading.values.strength ?? "").join("");
+    const live = rows.filter((row) => row.doubt !== "stopped");
+    const clash =
+      live.length > 1 ||
+      (rows.length > 1 &&
+        rows.some(
+          (row) =>
+            row.doubt === "unsure" ||
+            !row.reading.values.strength ||
+            (row.doubt === "stopped" && live.some((other) => strengthOf(other) === strengthOf(row))),
+        ));
+    if (!clash) continue;
+    for (const [i, at] of ats.entries()) {
+      const { byField: _, why: _w, ...rest } = rows[i]!;
+      const others = rows.filter((_, other) => other !== i).map((row) => row.source);
+      found[at] = {
+        ...rest,
+        source: [rest.source, ...others].join("\n"),
+        ...(rest.doubt !== "stopped" && { doubt: "unsure" as const }),
+      };
     }
   }
   // What a sentence said: stopped marks that medicine's row; either makes a row of its own, in doubt, where

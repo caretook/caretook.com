@@ -187,12 +187,27 @@ describe("medicationListTarget", () => {
         "Metformin\t500 mg\t1 tablet twice daily\tActive",
       ).map(([, doubt]) => doubt),
     ).toEqual([null, "stopped", null]);
-    // Two strengths of one medicine, each a row whole, are two rows.
+    // Two strengths of one medicine, neither called stopped: both wait, and who takes both ticks both.
     expect(read(...TABLE, "Warfarin\t2 mg\t1 tablet on Sundays").map(([, doubt]) => doubt)).toEqual([
       null,
+      "unsure",
       null,
+      "unsure",
+    ]);
+    // A brand under the table that lists its generic, with other words of how.
+    expect(read(...TABLE, "Coumadin 5 mg at bedtime").map(([, doubt]) => doubt)).toEqual([
       null,
+      "unsure",
       null,
+      "unsure",
+    ]);
+    // Said twice and alike: one row, as read.
+    expect(
+      read(...TABLE, "Warfarin 5 mg - 1 tablet every evening").map(([name, doubt]) => [name, doubt]),
+    ).toEqual([
+      ["Lisinopril", null],
+      ["Warfarin", null],
+      ["Metformin", null],
     ]);
   });
 
@@ -226,10 +241,73 @@ describe("medicationListTarget", () => {
     expect(doubts("Corner Pharmacy - 12 Main St - 555-555-0142", ...ROWS)).toEqual([null, null]);
     expect(doubts(...ROWS, "Call 555-555-0142 before the next dose of warfarin")).not.toContain(null);
     expect(doubts(...ROWS, "Dr. Nobody 555-555-0142 said to stop the top one")).not.toContain(null);
+    expect(doubts(...ROWS, "Questions about your medicines? Call us at 555-555-0142")).toEqual([null, null]);
+    expect(doubts(...ROWS, "Questions about the stopped one? Call us at 555-555-0142")).not.toContain(null);
+    // A foot that says when the next visit is and with whom.
+    expect(doubts(...ROWS, "Next appointment: March 4 at 2 pm with Dr. Sato (555) 555-0142")).toEqual([
+      null,
+      null,
+    ]);
+    expect(doubts(...ROWS, "Next appointment 3/4 with Dr. Sato about stopping the second")).not.toContain(
+      null,
+    );
     // "Notes:" says nothing itself: the remark under it is what is weighed.
     expect(kinds(...ROWS, "Notes:", "The dog goes to the neighbor on Friday")).toEqual(["aside", "aside"]);
     expect(kinds(...ROWS, "Notes:", "She gave up the bottom one")).not.toContain("aside");
     expect(doubts(...ROWS, "Notes:", "She gave up the bottom one")).not.toContain(null);
+  });
+
+  it("reads a line that gives a brand and its generic, one of them in brackets, as the one medicine", () => {
+    const names = drugNames(["Insulin glargine (Lantus, Toujeo)", "Metformin (Glucophage)"]);
+    const both = medicationListTarget({
+      matchName: (text) => matchDrug(text, names),
+      nearestNames: (text) => nearestDrugs(text, names),
+      nearName: (text) => nearDrug(text, names),
+      genericOf: (name) => genericOfDrug(name, names),
+      passes: [],
+      now: () => new Date("2026-12-23T18:00:00Z"),
+    });
+    for (const line of [
+      "Insulin glargine [Lantus] 100 units/mL - 10 units at bedtime",
+      "Lantus [insulin glargine] 100 units/mL - 10 units at bedtime",
+      "Lantus (insulin glargine) 100 units/mL - 10 units at bedtime",
+    ]) {
+      const rows = both.readRows({
+        lines: level(typed(line, "Metformin 500 mg - 1 tablet twice daily")),
+        barcodes: [],
+      });
+      expect(
+        rows.map((row) => [row.reading.values.name, row.reading.values.strength, row.doubt ?? null]),
+        line,
+      ).toEqual([
+        [expect.stringMatching(/^(?:Insulin glargine|Lantus)$/), "100 units/mL", null],
+        ["Metformin", "500 mg", null],
+      ]);
+    }
+  });
+
+  it("offers no wave for a line that holds a name the list knows, and none ticks a medicine said twice", () => {
+    const rows = (...lines: string[]) => rowsOf(typed(...lines));
+    // Another language's spelling of a listed name, anywhere in the line.
+    const sent = rows(
+      "Lisinopril 10 mg - 1 tableta al día",
+      "Metformina 500 mg - 1 tableta dos veces al día",
+      "La mandaron a casa sin el Amlodipino porque se le hincharon los tobillos",
+    );
+    expect(sent.map((row) => row.doubt ?? null)).not.toContain(null);
+    expect(sent.map((row) => row.why?.kind)).not.toContain("aside");
+    // The innocent line's wave is the other rows' only: the medicine said twice waits on its own doubt.
+    const twice = rows(
+      "Lisinopril 10 mg - 1 tablet daily",
+      "Metformin 500 mg - 1 tablet twice daily",
+      "Lisinopril 10 mg - 2 tablets at night",
+      "The cat's food is in the hall cupboard",
+    );
+    expect(twice.map((row) => [row.reading.values.name, row.doubt, row.why?.kind])).toEqual([
+      ["Lisinopril", "unsure", undefined],
+      ["Metformin", "page", "aside"],
+      ["Lisinopril", "unsure", undefined],
+    ]);
   });
 
   it("offers no wave for a line that says how some medicine is taken", () => {
