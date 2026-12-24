@@ -56,11 +56,18 @@ export type ReviewWords<Key extends string> = {
   /**
    * What a value in doubt is asked (`ReviewCompact`): what was read, and with `yes` the answer that takes it as
    * it stands, or as `value` where what was read can't be kept as it is. Without `yes` it can only be set right.
+   * `picks`: what was read may be one of several (a number whose mark may be a decimal's or part thousands):
+   * an answer each, which sets the values it names, in place of a yes.
    */
   ask?: (
     key: Key,
     values: Partial<Record<Key, string>>,
-  ) => { said: string; yes?: string; value?: string } | null;
+  ) => {
+    said: string;
+    yes?: string;
+    value?: string;
+    picks?: readonly { label: string; values: Partial<Record<Key, string>> }[];
+  } | null;
   /** With it, the rows the group has already are folded into this one line at the list's foot. */
   hereMore?: (count: number) => string;
 };
@@ -822,7 +829,21 @@ function CompactItem<Key extends string>({
             <p>{ask.said}</p>
             {/* The answers start on a line of their own, whatever the question's length. */}
             <p className="flex flex-wrap gap-2">
-              {ask.yes && (
+              {ask.picks?.map((pick) => (
+                <Button
+                  key={pick.label}
+                  size="sm"
+                  variant="outlined"
+                  data-scan-pick=""
+                  onClick={() => {
+                    for (const [key, value] of Object.entries(pick.values) as [Key, string][])
+                      onEdit(key, value);
+                  }}
+                >
+                  {pick.label}
+                </Button>
+              ))}
+              {ask.yes && !ask.picks?.length && (
                 <Button
                   size="sm"
                   variant="outlined"

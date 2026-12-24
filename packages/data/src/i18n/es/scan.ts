@@ -171,6 +171,8 @@ export default {
       ask: "Se leyó «{{value}}». ¿Es correcto?",
       askLikely: "Se leyó «{{value}}». ¿Es {{likely}}?",
       askRead: "Se leyó «{{value}}».",
+      askWhich: "Se leyó «{{value}}». ¿Qué número es?",
+      twoWays: "Primero elige qué número es.",
       yes: "Sí, {{value}}",
       here_one: "{{count}} ya está aquí",
       here_many: "{{count}} ya están aquí",

@@ -25,7 +25,8 @@ import {
   labReader,
   labReviewFields,
   labsOnDays,
-  likelyNumber,
+  numberPicks,
+  numberReadings,
   planLabSave,
   unreadNumbers,
 } from "./labScan";
@@ -110,6 +111,11 @@ export default function LabReportScan({
   const count = listed.found.length;
   const days = [...new Set(listed.found.flatMap(({ reading }) => reading.values.day ?? []))];
   const several = days.length > 1;
+  const doubtedDays = new Set(
+    listed.found.flatMap(({ reading }) =>
+      reading.unsure.includes("day") && reading.values.day ? [reading.values.day] : [],
+    ),
+  );
   const dayWord = (day: string) => formatDate(`${day}T00:00:00Z`, "monthDayYear", "UTC");
   const entryDay = dayKeyIn(entry.occurredAt, entry.timeZone);
   // Where the results go is said before anything is ticked: the day they are saved under, or an entry a date.
@@ -149,7 +155,8 @@ export default function LabReportScan({
       // A page with several dates is shown as it will be saved: an entry a date, the newest first.
       groups={{
         of: ({ day }) => day ?? "",
-        title: (day) => (day ? dayWord(day) : said("labs.noDay")),
+        // A date that may be another report's carries the "?" its rows are unticked for.
+        title: (day) => (day ? `${dayWord(day)}${doubtedDays.has(day) ? " ?" : ""}` : said("labs.noDay")),
         count: (count) => said("labs.count", { count }),
         tickFrom: 3,
       }}
@@ -158,19 +165,22 @@ export default function LabReportScan({
         lead,
         add: (count) => said("labs.save", { count }),
         summary: ({ name }) => name ?? "",
-        // A value in doubt may be right as read. A number the entry's own form would refuse can't be kept as it
-        // is: the likely one is offered, and with none it can only be retyped.
+        // A value in doubt may be right as read. A number that may be two (a mark that is a decimal's or parts
+        // thousands) is never taken on a plain yes: both are offered. A number the entry's own form would refuse
+        // can't be kept as it is: the one it can only be is offered, and with none it can only be retyped.
         ask: (key, values) => {
           const value = values[key];
           if (!value) return null;
+          const picks = numberPicks(key, values, marks);
+          if (picks.length) return { said: said("labs.askWhich", { value }), picks };
           if (!unreadNumbers(values, marks).includes(key))
             return { said: said("labs.ask", { value }), yes: said("labs.yes", { value }) };
-          const likely = likelyNumber(value, marks);
+          const likely = numberReadings(value, marks)[0];
           return likely
             ? {
-                said: said("labs.askLikely", { value, likely }),
-                yes: said("labs.yes", { value: likely }),
-                value: likely,
+                said: said("labs.askLikely", { value, likely: likely.label }),
+                yes: said("labs.yes", { value: likely.label }),
+                value: likely.value,
               }
             : { said: said("labs.askRead", { value }) };
         },
@@ -191,6 +201,7 @@ export default function LabReportScan({
             notNumber: t("labResults.notNumber"),
             generic: kit("errors.generic"),
             tooMany: said("labs.tooMany"),
+            twoWays: said("labs.twoWays"),
           },
         });
         if ("failed" in plan) return plan;

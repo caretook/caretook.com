@@ -6,7 +6,7 @@ import type { NumberMarks, ReadMessages, ResultBlock, ResultDraft } from "./labR
 
 import { labTarget, weighLabs } from "@caretook/data/domain";
 import { LAB_FLAGS, LAB_VALUE_LIMITS, labTestKey } from "@caretook/data/schema";
-import { readResults, readTyped, resultBlock } from "./labResultsForm";
+import { numberText, readResults, readTyped, resultBlock } from "./labResultsForm";
 
 // A scanned lab report on its way into an entry's values. Pure. What was scanned is read by the by-hand
 // form's own reader, so a scan saves nothing the form would refuse; and what the entry holds already is
@@ -61,14 +61,81 @@ export const unreadNumbers = (values: Values, marks: NumberMarks): LabKey[] => [
   ),
 ];
 
+/** A number a printed one may be: as the by-hand form reads it for sure (`value`), and as a person reads it. */
+export type NumberReading = { value: string; label: string };
+
 /**
- * The number a refused one most likely is: what it reads as without the marks that part thousands ("1,200" as
- * "1200"). Null where that reads as no number either. Never taken unasked: the review offers it as an answer.
+ * What a printed number with marks in it may be. One mark with exactly three digits after it and at most three
+ * before ("250.000", "1,234") is two numbers, the smaller first: the mark is a decimal's or parts thousands, and
+ * the app never picks. Marks that can only part thousands ("1,234,567.5", "1.234.567") give the one number,
+ * and so does a mark that can only be a decimal's ("0,125", "4,5"). Nothing where it is no such number.
  */
-export const likelyNumber = (printed: string, marks: NumberMarks): string | null => {
-  const plain = printed.trim().split(marks.thousands).join("");
-  return plain !== printed.trim() && readTyped(plain, marks).is === "number" ? plain : null;
+export const numberReadings = (printed: string, marks: NumberMarks): NumberReading[] => {
+  const got = /^([-−]?)(\d[\d.,]*\d)$/.exec(printed.trim());
+  const found: string[] = got?.[2]!.match(/[.,]/g) ?? [];
+  if (!got || !found.length) return [];
+  const sign = got[1] ? "-" : "";
+  const last = found.at(-1)!;
+  const groups = (text: string) => text.split(/[.,]/);
+  const parted = (parts: readonly string[]) =>
+    /^[1-9]\d{0,2}$/.test(parts[0]!) && parts.slice(1).every((part) => /^\d{3}$/.test(part));
+  const decimal = (whole: string, part: string): NumberReading => {
+    const value = `${sign}${numberText(Number(`${whole}.${part}`), marks)}`;
+    return { value, label: value };
+  };
+  const whole = (parts: readonly string[]): NumberReading => ({
+    value: `${sign}${parts.join("")}`,
+    label: `${sign}${parts.join(marks.thousands || "")}`,
+  });
+  const body = got[2]!;
+  if (found.length === 1) {
+    const [before, after] = groups(body) as [string, string];
+    return after.length === 3 && parted([before])
+      ? [decimal(before, after), whole([before, after])]
+      : [decimal(before, after)];
+  }
+  // Several of one mark part thousands; two kinds are thousands, then the one decimal mark.
+  if (found.every((mark) => mark === last)) return parted(groups(body)) ? [whole(groups(body))] : [];
+  if (found.indexOf(last) !== found.length - 1) return [];
+  const [front, part] = [body.slice(0, body.lastIndexOf(last)), body.slice(body.lastIndexOf(last) + 1)];
+  return parted(groups(front)) ? [decimal(groups(front).join(""), part)] : [];
 };
+
+const NUMBERS = ["result", "low", "high"] as const;
+const isNumberKey = (key: LabKey): key is (typeof NUMBERS)[number] =>
+  (NUMBERS as readonly string[]).includes(key);
+const markOf = (printed: string | undefined) => /[.,]/.exec(printed ?? "")?.[0];
+
+/**
+ * The answers to pick from for a number that may be two: each sets the value asked about, and with it the
+ * row's other numbers that are in the same doubt with the same mark (a range follows its result). Nothing for
+ * a value that is one number.
+ */
+export const numberPicks = (
+  key: LabKey,
+  values: Values,
+  marks: NumberMarks,
+): { label: string; values: Values }[] => {
+  const asked = isNumberKey(key) ? numberReadings(values[key] ?? "", marks) : [];
+  if (asked.length < 2) return [];
+  const others = NUMBERS.filter((one) => one !== key && markOf(values[one]) === markOf(values[key])).flatMap(
+    (one) => {
+      const readings = numberReadings(values[one] ?? "", marks);
+      return readings.length === 2 ? [{ key: one, readings }] : [];
+    },
+  );
+  return asked.map(({ label, value }, which) => ({
+    label,
+    values: {
+      [key]: value,
+      ...Object.fromEntries(others.map((other) => [other.key, other.readings[which]!.value])),
+    },
+  }));
+};
+
+/** The numbers of a ticked row still in doubt that may each be two: nothing picks one but the person. */
+const undecided = (values: Values, unsure: readonly LabKey[], marks: NumberMarks) =>
+  NUMBERS.some((key) => unsure.includes(key) && numberReadings(values[key] ?? "", marks).length > 1);
 
 /**
  * The scanned rows as the review takes them: one whose number the by-hand form would refuse ("1,200", where the
@@ -132,6 +199,8 @@ export type LabSavePlan =
  *
  * Whether the page has several dates is the page's (`days`: every row's, ticked or not), not the ticked rows':
  * with one date left ticked it is still a report a date, and a stored entry of another day takes none of it.
+ *
+ * A ticked row with a number still in doubt that may be two numbers stops the save: the person picks.
  */
 export function planLabSave({
   ticked,
@@ -140,13 +209,20 @@ export function planLabSave({
   marks,
   words,
 }: {
-  ticked: readonly { values: Values }[];
+  /** `unsure`: the row's values still in doubt, as the review holds them. */
+  ticked: readonly { values: Values; unsure?: readonly LabKey[] }[];
   /** The day of every row the page gave that has one, ticked or not. */
   days: readonly string[];
   entry: { isNew: boolean; results: readonly LabResult[]; /** A stored entry's own day. */ day?: string };
   marks: NumberMarks;
-  words: ReadMessages & { /** More values than one report holds. */ tooMany: string };
+  words: ReadMessages & {
+    /** More values than one report holds. */ tooMany: string;
+    /** A number still in doubt that may be two. */ twoWays: string;
+  };
 }): LabSavePlan {
+  // A number that may be two ("250.000") is never saved as either on a tick alone: it is picked first.
+  const open = ticked.findIndex(({ values, unsure }) => undecided(values, unsure ?? [], marks));
+  if (open >= 0) return { failed: words.twoWays, row: open };
   const days = [...new Set(ticked.flatMap(({ values }) => (values.day ? [values.day] : [])))].sort();
   const fresh = entry.isNew && !entry.results.length;
   const several = new Set([...found, ...days]).size > 1;

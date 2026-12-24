@@ -2,7 +2,7 @@ import type { LabResult } from "@caretook/data/schema";
 
 import { describe, expect, it } from "vitest";
 import { numberMarks } from "./labResultsForm";
-import { checkLabRows, isLabHere, labsOnDays, likelyNumber, planLabSave } from "./labScan";
+import { checkLabRows, isLabHere, labsOnDays, numberPicks, numberReadings, planLabSave } from "./labScan";
 
 // A scanned report planned into an entry's values. Every value is made up.
 
@@ -12,6 +12,7 @@ const words = {
   notNumber: "not a number",
   generic: "generic",
   tooMany: "too many",
+  twoWays: "two ways",
 };
 const SODIUM = {
   name: "Sodium",
@@ -57,6 +58,26 @@ describe("planLabSave", () => {
     expect(got).toMatchObject({ added: 1 });
     expect("mine" in got && got.mine[0]).toBe(STORED);
     expect(got).not.toHaveProperty("day");
+  });
+
+  it("never saves a number still in doubt that may be two: a tick alone picks neither", () => {
+    const platelets = { name: "Plaquetas", result: "250.000", unit: "/uL", low: "150.000", high: "400.000" };
+    const save = (values: Record<string, string>, unsure: ("result" | "low" | "high")[]) =>
+      planLabSave({
+        ticked: [{ values: SODIUM }, { values, unsure }],
+        days: [],
+        entry: { isNew: true, results: [] },
+        marks,
+        words,
+      });
+    expect(save(platelets, ["low", "high", "result"])).toEqual({ failed: "two ways", row: 1 });
+    expect(save({ ...platelets, result: "250000" }, ["low", "high"])).toEqual({ failed: "two ways", row: 1 });
+    // Picked, it is saved as picked.
+    const picked = save({ ...platelets, result: "250000", low: "150000", high: "400000" }, []);
+    expect("mine" in picked && picked.mine[1]).toMatchObject({ value: 250000, low: 150000, high: 400000 });
+    // And a value nobody doubts is the page's own: an English page's 1.020 is 1.02.
+    const gravity = save({ name: "Specific gravity", result: "1.020" }, []);
+    expect("mine" in gravity && gravity.mine[1]).toMatchObject({ value: 1.02 });
   });
 
   it("stops at a number the form would refuse, on its row, with the form's message", () => {
@@ -183,11 +204,54 @@ describe("checkLabRows", () => {
   });
 });
 
-describe("likelyNumber", () => {
-  it("is the refused number without its thousands marks, and nothing where that is no number", () => {
-    expect(likelyNumber("1,200", marks)).toBe("1200");
-    expect(likelyNumber("1,234,567.5", marks)).toBe("1234567.5");
-    expect(likelyNumber("1.2.3", marks)).toBeNull();
+describe("numberReadings", () => {
+  const spain = numberMarks("es-ES");
+  it("a mark with three digits after it is two numbers, the smaller first, whatever the app's own marks", () => {
+    expect(numberReadings("250.000", marks)).toEqual([
+      { value: "250", label: "250" },
+      { value: "250000", label: "250,000" },
+    ]);
+    expect(numberReadings("1,234", marks)).toEqual([
+      { value: "1.234", label: "1.234" },
+      { value: "1234", label: "1,234" },
+    ]);
+    // Each as its own form reads it for sure: a decimal comma, and no marks.
+    expect(numberReadings("1.234", spain)).toEqual([
+      { value: "1,234", label: "1,234" },
+      { value: "1234", label: "1.234" },
+    ]);
+  });
+  it("a mark that can only be a decimal's is the one number, never the digits run together", () => {
+    expect(numberReadings("0,125", marks)).toEqual([{ value: "0.125", label: "0.125" }]);
+    expect(numberReadings("4,5", marks)).toEqual([{ value: "4.5", label: "4.5" }]);
+    expect(numberReadings("1234,567", marks)).toEqual([{ value: "1234.567", label: "1234.567" }]);
+  });
+  it("marks that can only part thousands give the one number, and what is no number gives nothing", () => {
+    expect(numberReadings("1,234,567.5", marks)).toEqual([{ value: "1234567.5", label: "1234567.5" }]);
+    expect(numberReadings("1.234.567", marks)).toEqual([{ value: "1234567", label: "1,234,567" }]);
+    expect(numberReadings("-1.234.567", marks)[0]?.value).toBe("-1234567");
+    for (const none of ["1.2.3", "139", "<5", "Negative", "1,23,456", "1.234,5.6"])
+      expect(numberReadings(none, marks)).toEqual([]);
+  });
+});
+
+describe("numberPicks", () => {
+  it("offers both numbers, and the range's numbers follow the pick", () => {
+    const values = { name: "Plaquetas", result: "250.000", low: "150.000", high: "400.000" };
+    expect(numberPicks("result", values, marks)).toEqual([
+      { label: "250", values: { result: "250", low: "150", high: "400" } },
+      { label: "250,000", values: { result: "250000", low: "150000", high: "400000" } },
+    ]);
+    // A number that is one, or written with the other mark, is left as it is.
+    expect(numberPicks("result", { result: "1,234", low: "0.500", high: "4.5" }, marks)).toEqual([
+      { label: "1.234", values: { result: "1.234" } },
+      { label: "1,234", values: { result: "1234" } },
+    ]);
+  });
+  it("has nothing to pick for a number that is one, or for words", () => {
+    expect(numberPicks("result", { result: "0,125" }, marks)).toEqual([]);
+    expect(numberPicks("result", { result: "139" }, marks)).toEqual([]);
+    expect(numberPicks("rangeText", { rangeText: "1.234" }, marks)).toEqual([]);
   });
 });
 
