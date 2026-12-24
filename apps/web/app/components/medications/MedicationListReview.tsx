@@ -104,6 +104,7 @@ export function MedicationListReview({
           long: true,
           maxLength: MEDICATION_LIMITS.directions,
         },
+        { key: "reason", label: t("form.reason"), maxLength: MEDICATION_LIMITS.reason },
       ]}
       accept={acceptListed}
       words={{

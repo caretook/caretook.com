@@ -92,7 +92,12 @@ export const readingsOf = <Kind extends string>(
   Promise.all(
     matches.map(async (reader): Promise<ScanMatch<Kind>> => {
       if (!isOne(reader))
-        return { kind: reader.kind, rows: "many", found: reader.target.readRows(still.text) };
+        return {
+          kind: reader.kind,
+          rows: "many",
+          // A photo's rows were seen, not typed: its reader may weigh them so.
+          found: reader.target.readRows(still.photo ? { ...still.text, seen: true } : still.text),
+        };
       const text = forOne(reader, still);
       const sorted = await sortScan(reader.target, text, reader.target.read(text));
       return { kind: reader.kind, rows: "one", draft: reader.target.toDraft(sorted, text) };

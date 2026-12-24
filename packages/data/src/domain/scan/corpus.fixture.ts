@@ -1730,4 +1730,334 @@ Sig: 1 tab PO qHS
       row("Losartan", "50 mg", "1 tab PO qHS"),
     ],
   },
+  // What a medicine is for, beside how it is taken (the user on their own list, 2026-12-24: "some things that
+  // were 'conditions' came back as 'directions'"). Set off by a mark, in brackets, in a cell, under a label or
+  // between the strength and the directions: never a part of the directions.
+  {
+    id: "NoteReasonSetOff",
+    paper: "note",
+    lines: pasted(`
+Mom's medicines
+Lisinopril 10 mg tablet daily - high blood pressure
+Metformin 500 mg tablet twice daily - diabetes
+Atorvastatin 20 mg tablet at bedtime (cholesterol)
+Sertraline 50 mg tablet, 1 every morning, mood
+Furosemide 20 mg tablet 1 daily swelling
+`),
+    rows: [
+      row("Lisinopril", "10 mg", "daily"),
+      row("Metformin", "500 mg", "twice daily"),
+      row("Atorvastatin", "20 mg", "at bedtime"),
+      row("Sertraline", "50 mg", "1 every morning"),
+      row("Furosemide", "20 mg", "1 daily"),
+    ],
+  },
+  {
+    id: "NoteReasonBetween",
+    paper: "note",
+    lines: pasted(`
+Lisinopril 10 mg - hypertension - 1 tablet daily
+Metformin 500 mg - diabetes - 1 tablet twice daily
+Gabapentin 300 mg - nerve pain - 1 capsule three times daily
+`),
+    rows: [
+      row("Lisinopril", "10 mg", "1 tablet daily"),
+      row("Metformin", "500 mg", "1 tablet twice daily"),
+      row("Gabapentin", "300 mg", "1 capsule three times daily"),
+    ],
+  },
+  {
+    id: "PastedCellsReason",
+    paper: "portal",
+    lines: pasted(`
+Lisinopril 10 mg\tDaily\tHypertension
+Metformin 500 mg\tTwice daily\tDiabetes
+Sertraline 50 mg\tAt bedtime\tDepression
+`),
+    rows: [
+      row("Lisinopril", "10 mg", "Daily"),
+      row("Metformin", "500 mg", "Twice daily"),
+      row("Sertraline", "50 mg", "At bedtime"),
+    ],
+  },
+  {
+    id: "CardsIndication",
+    paper: "doctor",
+    lines: pasted(`
+Lisinopril 10 mg tablet
+Sig: 1 tab PO daily
+Indication: HTN
+Metformin 500 mg tablet
+Sig: 1 tab PO BID
+Indication: DM2
+Losartan 50 mg tablet
+Take 1 tablet daily
+For: blood pressure
+`),
+    rows: [
+      row("Lisinopril", "10 mg", "1 tab PO daily"),
+      row("Metformin", "500 mg", "1 tab PO BID"),
+      row("Losartan", "50 mg", "Take 1 tablet daily"),
+    ],
+  },
+  {
+    id: "PortalIndicationSentence",
+    paper: "portal",
+    lines: pasted(`
+Current medications
+Lisinopril 10 mg tablet: Take 1 tablet by mouth daily. Indication: hypertension
+Metformin 500 mg tablet: Take 1 tablet by mouth twice daily with meals, for diabetes
+Atorvastatin 20 mg tablet: Take 1 tablet by mouth at bedtime (for cholesterol)
+`),
+    rows: [
+      row("Lisinopril", "10 mg", "Take 1 tablet by mouth daily"),
+      row("Metformin", "500 mg", "Take 1 tablet by mouth twice daily with meals"),
+      row("Atorvastatin", "20 mg", "Take 1 tablet by mouth at bedtime"),
+    ],
+  },
+  {
+    id: "TableConditionColumn",
+    paper: "portal",
+    lines: printed(
+      [0, 200, 300, 620],
+      `
+Medication | Dose | Frequency | Condition
+Lisinopril | 10 mg | Daily | Hypertension
+Metformin | 500 mg | Twice daily | Type 2 diabetes
+Warfarin | 5 mg | Every evening | Atrial fibrillation
+`,
+    ),
+    rows: [
+      row("Lisinopril", "10 mg", "Daily"),
+      row("Metformin", "500 mg", "Twice daily"),
+      row("Warfarin", "5 mg", "Every evening"),
+    ],
+  },
+  // A state said in words no list has, of another row than the one it stands by (B-3561): a note in brackets
+  // on the medicine that took its place, and a sentence under the list. No row of such a page is sure.
+  {
+    id: "NoteUnknownWordsElsewhere",
+    paper: "note",
+    lines: pasted(`
+Dad's pills
+Lisinopril 10 mg tablet 1 daily (in place of the losartan)
+Losartan 50 mg tablet 1 daily
+Metformin 500 mg tablet 1 twice daily
+Warfarin 5 mg tablet 1 every evening
+The bottom one he gave up in March
+`),
+    rows: [
+      row("Lisinopril", "10 mg", "1 daily"),
+      row("Losartan", "50 mg", "1 daily", "stopped"),
+      row("Metformin", "500 mg", "1 twice daily"),
+      row("Warfarin", "5 mg", "1 every evening", "stopped"),
+    ],
+  },
+  // Ordinary shapes that lost their ticks to words that say nothing of how a medicine is taken (B-3559): a
+  // count after a hash, a slot after a slot, a portal's button, a receipt's closing line, and the marks and
+  // labels other than a dash and "Sig" that set a medicine off from its directions.
+  {
+    id: "PharmacyReceiptCounts",
+    paper: "pharmacy",
+    lines: pasted(`
+LISINOPRIL 10MG   #30
+1 TAB EVERY MORNING
+METFORMIN 500MG   #60
+1 TAB TWICE DAILY
+SERTRALINE 50MG   #30
+1 TAB AT BEDTIME
+THANK YOU
+`),
+    rows: [
+      row("Lisinopril", "10 mg", "1 TAB EVERY MORNING"),
+      row("Metformin", "500 mg", "1 TAB TWICE DAILY"),
+      row("Sertraline", "50 mg", "1 TAB AT BEDTIME"),
+    ],
+  },
+  {
+    id: "PharmacyStackTwoSlots",
+    paper: "pharmacy",
+    lines: pasted(`
+AMLODIPINE 5 MG TAB
+TAKE ONE TABLET DAILY
+QTY 90   PRESCRIBER: T. EXAMPLE MD
+ATORVASTATIN 20 MG TAB
+TAKE ONE TABLET EVERY EVENING
+QTY 90   PRESCRIBER: R. SAMPLE NP
+`),
+    rows: [
+      row("Amlodipine", "5 mg", "TAKE ONE TABLET DAILY"),
+      row("Atorvastatin", "20 mg", "TAKE ONE TABLET EVERY EVENING"),
+    ],
+  },
+  {
+    id: "PortalCardsButton",
+    paper: "portal",
+    lines: pasted(`
+Lisinopril 10 mg tablet
+1 tablet daily
+Ordering provider: Dr. Tessa Example
+Request refill
+Metformin 500 mg tablet
+1 tablet twice daily
+Ordering provider: Rana Sample, NP
+Request refill
+`),
+    rows: [row("Lisinopril", "10 mg", "1 tablet daily"), row("Metformin", "500 mg", "1 tablet twice daily")],
+  },
+  {
+    id: "NoteEqualsAndArrows",
+    paper: "note",
+    lines: pasted(`
+Lisinopril 10 mg = 1 tab daily
+Metformin 500 mg = 1 tab twice a day
+Sertraline 50 mg ---> 1 tablet at night
+Amlodipine 5 mg -> 1 tablet in the morning
+`),
+    rows: [
+      row("Lisinopril", "10 mg", "1 tab daily"),
+      row("Metformin", "500 mg", "1 tab twice a day"),
+      row("Sertraline", "50 mg", "1 tablet at night"),
+      row("Amlodipine", "5 mg", "1 tablet in the morning"),
+    ],
+  },
+  {
+    id: "FormProductLabels",
+    paper: "portal",
+    lines: pasted(`
+Product: Lisinopril 10 mg tablet
+Patient directions: one tablet each morning
+Product: Metformin 500 mg tablet
+Patient directions: one tablet twice a day
+item - sertraline 50 mg
+how to take - one in the morning
+item - amlodipine 5 mg
+how to take - one with supper
+`),
+    rows: [
+      row("Lisinopril", "10 mg", "one tablet each morning"),
+      row("Metformin", "500 mg", "one tablet twice a day"),
+      row("Sertraline", "50 mg", "one in the morning"),
+      row("Amlodipine", "5 mg", "one with supper"),
+    ],
+  },
+  // A pharmacy's tables under heads the rules didn't know: "Str", "Days", "Rx no.", "Label instructions".
+  {
+    id: "PharmacyProfileShortHeads",
+    paper: "pharmacy",
+    lines: printed(
+      [0, 360, 470, 860],
+      `
+Drug name | Str | Directions | Days
+LISINOPRIL | 10 MG | TAKE 1 TABLET DAILY | 30
+METFORMIN | 500 MG | TAKE 1 TABLET TWICE DAILY | 90
+ATORVASTATIN | 20 MG | TAKE 1 TABLET AT BEDTIME | 90
+`,
+    ),
+    rows: [
+      row("Lisinopril", "10 mg", "TAKE 1 TABLET DAILY"),
+      row("Metformin", "500 mg", "TAKE 1 TABLET TWICE DAILY"),
+      row("Atorvastatin", "20 mg", "TAKE 1 TABLET AT BEDTIME"),
+    ],
+  },
+  {
+    id: "PharmacySlipLabelInstructions",
+    paper: "pharmacy",
+    lines: printed(
+      [0, 120, 520],
+      `
+Rx no. | Item | Label instructions
+771201 | Amlodipine 5 mg tablet | Take one tablet every evening
+771202 | Sertraline 50 mg tablet | Take one tablet each morning
+771203 | Warfarin 5 mg tablet | Take one tablet daily with water
+`,
+    ),
+    rows: [
+      row("Amlodipine", "5 mg", "Take one tablet every evening"),
+      row("Sertraline", "50 mg", "Take one tablet each morning"),
+      row("Warfarin", "5 mg", "Take one tablet daily with water"),
+    ],
+  },
+  // A register with a Dose column and one taken at a time: the dose is the strength. Its Stop date column
+  // names no state by standing there: a day in it is its row's, and the rows with none are as read.
+  {
+    id: "TableDoseOneAtATime",
+    paper: "doctor",
+    lines: printed(
+      [0, 240, 340, 640, 780],
+      `
+Medication | Dose | Directions | Start date | Stop date
+Lisinopril | 10 mg | 1 daily | 04/11/2026 |
+Metformin | 500 mg | 1 twice daily | 04/11/2026 |
+Warfarin | 5 mg | 1 every evening | 01/06/2026 | 11/02/2026
+Sertraline | 100 mg | 2 at bedtime | 07/19/2026 |
+`,
+    ),
+    rows: [
+      row("Lisinopril", "10 mg", "1 daily"),
+      row("Metformin", "500 mg", "1 twice daily"),
+      row("Warfarin", "5 mg", "1 every evening", "stopped"),
+      row("Sertraline", "100 mg", "2 at bedtime"),
+    ],
+  },
+  // What a blind set found (meds11, B-3559). What a medicine is for, said before how it is taken, is no part
+  // of how: such rows had opened ticked with it in their directions.
+  {
+    id: "NoteForBeforeDirections",
+    paper: "note",
+    lines: pasted(`
+Lisinopril 10 mg for blood pressure, one in the morning
+Metformin 500 mg for sugar, one twice a day
+Sertraline 50 mg for mood, one at bedtime
+Atorvastatin 20 mg (cholesterol) - one at night
+`),
+    rows: [
+      row("Lisinopril", "10 mg", "one in the morning"),
+      row("Metformin", "500 mg", "one twice a day"),
+      row("Sertraline", "50 mg", "one at bedtime"),
+      row("Atorvastatin", "20 mg", "one at night"),
+    ],
+  },
+  // A portal's printout with each brand in brackets, a prescriber under each medicine and a foot.
+  {
+    id: "PortalBrandInBrackets",
+    paper: "portal",
+    lines: pasted(`
+lisinopril (Zestril) 10 mg tablet
+Instructions: Take 1 tablet by mouth daily
+Prescribed by: Dr. Tessa Example
+metformin (Glucophage) 500 mg tablet
+Instructions: Take 1 tablet by mouth twice daily
+Prescribed by: Dr. Tessa Example
+sertraline (Zoloft) 50 mg tablet
+Instructions: Take 1 tablet by mouth at bedtime
+Prescribed by: Rana Sample, NP
+Printed by R. Sample 12/20/2026   Initials: ____
+Next visit 01/12/2027
+`),
+    rows: [
+      row("Lisinopril", "10 mg", "Take 1 tablet by mouth daily"),
+      row("Metformin", "500 mg", "Take 1 tablet by mouth twice daily"),
+      row("Sertraline", "50 mg", "Take 1 tablet by mouth at bedtime"),
+    ],
+  },
+  // A Dose beside a Route and a Frequency, and no count anywhere: the dose is all the page says of how much.
+  {
+    id: "TableDoseRouteFrequency",
+    paper: "doctor",
+    lines: printed(
+      [0, 240, 340, 420],
+      `
+Medication | Dose | Route | Frequency
+Lisinopril | 10 mg | PO | daily
+Metformin | 500 mg | PO | twice daily
+Sertraline | 50 mg | PO | at bedtime
+`,
+    ),
+    rows: [
+      row("Lisinopril", "10 mg", "daily"),
+      row("Metformin", "500 mg", "twice daily"),
+      row("Sertraline", "50 mg", "at bedtime"),
+    ],
+  },
 ];

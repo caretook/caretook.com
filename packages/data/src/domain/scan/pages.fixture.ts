@@ -172,8 +172,7 @@ const PORTAL_ROWS: readonly FixtureRow[] = [
       form: "tablet",
       directions: "Take 1 tablet by mouth twice daily with breakfast and supper.",
     },
-    // "(GLUCOPHAGE)" is on no list here, so it is a word that went into no value.
-    doubt: "unsure",
+    // "(GLUCOPHAGE)", between the name and its strength, is its brand.
   },
   {
     values: {
@@ -577,9 +576,9 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
           strength: "10 mg",
           form: "tablet",
           directions: "Take 1 tablet by mouth every morning",
+          reason: "Blood pressure",
         },
-        // What it is for went into no value: every row of this page is left for the person to tick.
-        doubt: "unsure",
+        // What it is for stands whole under a column the list names for it: read into its own value, in no doubt.
       },
       {
         values: {
@@ -587,12 +586,17 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
           strength: "300 mg",
           form: "capsule",
           directions: "Take 1 capsule by mouth three times daily with food",
+          reason: "Nerve pain",
         },
-        doubt: "unsure",
       },
       {
-        values: { name: "Aspirin", strength: "81 mg", form: "tablet", directions: "Take 1 tablet daily" },
-        doubt: "unsure",
+        values: {
+          name: "Aspirin",
+          strength: "81 mg",
+          form: "tablet",
+          directions: "Take 1 tablet daily",
+          reason: "Heart",
+        },
       },
     ],
   },
@@ -613,12 +617,8 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
       at(370, 2, "Twice daily"),
     ],
     rows: [
-      // A Dose column's cell is how much is taken: the strength only as far as the list gives no other.
-      {
-        values: { name: "Lisinopril", strength: "10 mg", directions: "Daily" },
-        unsure: ["strength"],
-        doubt: "unsure",
-      },
+      // A Dose column's cell is how much is taken: with no count beside it, all the page says of how much.
+      { values: { name: "Lisinopril", strength: "10 mg", directions: "Daily" } },
       // "1000 mg" went into no value.
       {
         values: { name: "Metformin", strength: "500 mg", form: "tablet", directions: "Twice daily" },
