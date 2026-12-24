@@ -242,3 +242,30 @@ describe("a misread number", () => {
       });
   });
 });
+
+describe("where the rows start", () => {
+  /** Whether a scan saw the rows' starts, after views of the label each cut by so many letters at the left. */
+  const seen = (knows: typeof target.knowsWord, ...cuts: number[]) => {
+    const reading = liveReading(knows);
+    cuts.forEach((cut, at) => {
+      const lines = LABEL.lines.flatMap(({ text }, i) => {
+        const left = text.slice(cut);
+        return left.trim()
+          ? [{ id: `r${i}`, text: left, box: { x: 10, y: 20 * i, width: 10 * left.length, height: 18 } }]
+          : [];
+      });
+      reading.see({ lines, barcodes: [] }, at * READ_EVERY_MS);
+    });
+    return reading.startsSeen();
+  };
+
+  it("is not seen while every view cuts the rows at the left, and stays seen once one view shows them", () => {
+    expect(seen(target.knowsWord)).toBe(false);
+    expect(seen(target.knowsWord, 3, 5, 3)).toBe(false);
+    expect(seen(target.knowsWord, 3, 0, 5)).toBe(true);
+  });
+
+  it("is taken as seen by a target that can't tell where rows start", () => {
+    expect(seen(undefined, 3)).toBe(true);
+  });
+});

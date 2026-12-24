@@ -13,7 +13,7 @@ export default {
     readingFile: "Leyendo el archivo…",
     sorting: "Llenando el formulario…",
     turnMore: "Gíralo un poco más",
-    enough: "Suficiente para llenar el formulario",
+    enough: "Ya hay suficiente",
     notReadYet: "sin leer todavía",
     isRead: "leído",
     done: "Listo",

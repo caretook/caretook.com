@@ -407,7 +407,12 @@ function ScanStatus({ note, words, pasted }: { note: ScanNote; words: ScanWords;
         <span role="status">{t("read", { count: note.count })}</span>
         {/* Said once as it comes, apart from the count, which changes with every field. */}
         <span aria-live="polite" data-scan-cue={note.cue ?? ""} className="text-base-content font-medium">
-          {note.cue && ` · ${t(note.cue === "turn" ? "turnMore" : "enough")}`}
+          {note.cue && " · "}
+          {/* The tick the field rows have: enough is the same green. */}
+          {note.cue === "enough" && (
+            <Check aria-hidden="true" className="text-success mr-1 inline size-4 align-text-bottom" />
+          )}
+          {note.cue && t(note.cue === "turn" ? "turnMore" : "enough")}
         </span>
       </p>
     );

@@ -5,6 +5,7 @@ import { SCAN_LABELS } from "@caretook/data/scan-labels";
 import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import { applyLanguage } from "../../lib/i18n/language";
 import { capture, onPhone, textOf } from "../../../test/standInCapture";
 import { ScanScreen } from "./ScanScreen";
 
@@ -273,6 +274,27 @@ describe("the cue to turn it on", () => {
     await expect.poll(cue, SLOW).toBe("turn");
     await button("Done").click();
     await expect.poll(drafts).toEqual([[{ rx: "6104427" }]]);
+  });
+
+  // The line stands over the field rows: a cue that wrapped would push them down in the middle of a scan.
+  test("keeps the status line to one line on a narrow phone, in Spanish too", async () => {
+    await page.viewport(360, 740);
+    await applyLanguage("es");
+    onTestFinished(async () => {
+      await applyLanguage("en");
+    });
+    await open("ios", NEEDS);
+    await expect.poll(() => capture.running).toBe(true);
+    const tall = () =>
+      document.querySelector("[data-scan-cue]")?.parentElement?.getBoundingClientRect().height;
+    capture.show(NUMBER_ONLY);
+    await expect.poll(() => ticked().length).toBe(1);
+    const before = tall();
+    await expect.poll(cue, SLOW).toBe("turn");
+    expect(tall()).toBe(before);
+    capture.show(LABEL);
+    await expect.poll(cue).toBe("enough");
+    expect(tall()).toBe(before);
   });
 
   test("is not for a target that needs no field", async () => {

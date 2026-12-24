@@ -39,4 +39,11 @@ describe("the cue", () => {
     expect(cueFor(FIELDS, ALL, 0, false)).toBe("enough");
     expect(cueFor(FIELDS, ALL, TURN_AFTER_MS * 2, true)).toBe("enough");
   });
+
+  it("is never enough while every row seen began cut, and says to turn though each field has a value", () => {
+    expect(cueFor(FIELDS, ALL, 0, false, false)).toBeNull();
+    expect(cueFor(FIELDS, ALL, TURN_AFTER_MS, false, false)).toBe("turn");
+    expect(cueFor(FIELDS, ALL, TURN_AFTER_MS * 2, true, false)).toBeNull();
+    expect(cueFor(FIELDS, ALL, TURN_AFTER_MS * 2, true, true)).toBe("enough");
+  });
 });

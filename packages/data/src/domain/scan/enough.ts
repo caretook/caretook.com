@@ -17,16 +17,19 @@ export function hasEnough<Key extends string>(
 
 /**
  * The cue a live scan is due. `sinceFirstReadMs`: how long since its first field was read, null while none
- * is. `shownTurn`: the cue to turn was already given in this scan, and is not given twice. It never holds
- * Done back: it is only said.
+ * is. `shownTurn`: the cue to turn was already given in this scan, and is not given twice. `startsSeen`:
+ * whether the rows were ever in view from where they are printed: until then what was read may have lost its
+ * start, so there is not enough however many fields have a value, and the cue is to turn. It never holds Done
+ * back: it is only said.
  */
 export function cueFor<Key extends string>(
   fields: readonly ScanField<Key>[],
   reading: Reading<Key>,
   sinceFirstReadMs: number | null,
   shownTurn: boolean,
+  startsSeen = true,
 ): ScanCue | null {
   if (!fields.some((field) => field.needed)) return null;
-  if (hasEnough(fields, reading)) return "enough";
+  if (startsSeen && hasEnough(fields, reading)) return "enough";
   return !shownTurn && sinceFirstReadMs !== null && sinceFirstReadMs >= TURN_AFTER_MS ? "turn" : null;
 }

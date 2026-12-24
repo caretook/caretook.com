@@ -156,6 +156,7 @@ export function useScan<Kind extends string>({
       next,
       times.firstRead === null ? null : at - times.firstRead,
       times.turn !== null,
+      live.current.startsSeen(),
     );
     if (due === "turn") times.turn = at;
     // The cue to turn stays a while, then goes quiet for the rest of the scan.
