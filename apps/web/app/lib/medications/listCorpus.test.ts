@@ -47,6 +47,10 @@ describe("the medication list corpus, read with the app's names", () => {
     },
   );
 
+  it("reads no medicine a page says was stopped with no doubt: none would open ticked as current", () => {
+    expect(scores.flatMap((score) => score.stoppedSure.map((name) => `${score.id}: ${name}`))).toEqual([]);
+  });
+
   it("names in its list of short pages only pages that are short", () => {
     const short = Object.fromEntries(
       scores.filter((score) => score.right < score.of).map((score) => [score.id, score.right]),

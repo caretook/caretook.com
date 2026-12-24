@@ -65,9 +65,7 @@ test("a scanned list is added above setup's form, and Undo takes it away", async
   input.files = files.files;
   input.dispatchEvent(new Event("change", { bubbles: true }));
 
-  // A new group has none of them. The page has a Status column, so no row opens ticked: the two current ones are ticked by hand.
-  await userEvent.click(await found(() => page.getByRole("checkbox", { name: /^Lisinopril 10 mg/ }).query()));
-  await userEvent.click(page.getByRole("checkbox", { name: /^Aspirin 81 mg/ }));
+  // A new group has none of them: both current ones are ticked, the stopped one isn't.
   await userEvent.click(await found(() => page.getByRole("button", { name: /^Add 2 / }).query()));
   await expect.poll(added).toContain("Lisinopril");
   expect(added()).toContain("Aspirin");

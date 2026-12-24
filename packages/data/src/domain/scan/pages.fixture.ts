@@ -229,9 +229,8 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
           form: "tablet",
           directions: "Take 1 tablet by mouth daily",
         },
-        doubt: "page",
       },
-      { values: { name: "Aspirin", strength: "81 mg", form: "tablet" }, doubt: "page" },
+      { values: { name: "Aspirin", strength: "81 mg", form: "tablet" } },
       {
         values: {
           name: "Warfarin",
@@ -275,7 +274,6 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
           form: "tablet",
           directions: "Take 1 tablet by mouth every evening",
         },
-        doubt: "page",
       },
       {
         values: {
@@ -284,7 +282,6 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
           form: "tablet",
           directions: "Take 1 tablet by mouth once daily",
         },
-        doubt: "page",
       },
       {
         values: {
@@ -420,7 +417,6 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
           form: "capsule",
           directions: "Tome 1 capsula por via oral una vez al dia antes del desayuno",
         },
-        doubt: "page",
       },
       {
         values: {
@@ -429,7 +425,6 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
           form: "tablet",
           directions: "Tome 1 tableta dos veces al dia con las comidas",
         },
-        doubt: "page",
       },
       {
         values: {
