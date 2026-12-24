@@ -113,6 +113,13 @@ test("a plain list is cut into the kind's numbers only when one cut is plausible
   expect(readList("scale", "1042")).toEqual({ several: 2 });
   expect(readList("scale", "104.2")).toEqual({ read: [104.2], by: "rows" });
   expect(cutsOf("cuff", "1208072")).toHaveLength(1);
+  // A glucose meter: one number in either unit, told apart by the point as it came; HI or LO is the person's.
+  expect(readList("glucose", "128")).toEqual({ read: [128], unit: "mg/dL", by: "cut" });
+  expect(readList("glucose", "7.8")).toEqual({ read: [7.8], unit: "mmol/L", by: "rows" });
+  expect(readList("glucose", "10:42\n12-24\n104")).toEqual({ read: [104], unit: "mg/dL", by: "cut" });
+  expect(readList("glucose", "HI")).toEqual({ none: true });
+  expect(readList("glucose", "12")).toEqual({ none: true });
+  expect(parseAnswer("glucose", "GLUCOSE=104 UNIT=mg/dL")).toEqual([104]);
 });
 
 test("the plain list's counts put a single wrong cut apart", () => {
@@ -151,7 +158,8 @@ test("a slipped digit is mostly caught on a cuff, and the made-up readings read 
   for (const device of ["cuff", "oximeter", "thermometer"])
     expect(kinds[device].clean).toBe(kinds[device].readings);
   expect(kinds.cuff.caught).toBeGreaterThan(kinds.cuff.missed * 3);
-  // A scale's digits alone never give one cut: the point as it came, or the person, settles it.
-  expect(kinds.scale.clean).toBe(0);
+  // One number with its point where the display has it reads clean; its slips mostly stay plausible.
+  for (const device of ["scale", "glucose"]) expect(kinds[device].clean).toBe(kinds[device].readings);
+  expect(kinds.scale.missed).toBeGreaterThan(kinds.scale.caught);
   expect(reportCutCheck(kinds)).toContain("MISSED");
 });

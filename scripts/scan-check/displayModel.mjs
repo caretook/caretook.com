@@ -28,7 +28,15 @@ export const FORMS = {
     plausible: ([temperature]) => within(temperature, 32, 43) || within(temperature, 89, 110),
   },
   scale: { names: ["WEIGHT"], unit: /^(lb|kg|none)$/, plausible: ([weight]) => within(weight, 2, 400) },
+  glucose: {
+    names: ["GLUCOSE"],
+    unit: /^(mg\/dL|mmol\/L|none)$/,
+    plausible: ([glucose]) => within(glucose, 20, 600) || within(glucose, 1.1, 33.3),
+  },
 };
+
+/** What the kind ask calls each device, where it isn't the device's own word. */
+const KIND_NAMES = { glucose: "glucose meter" };
 
 const NUMBER = /^\d{1,3}(\.\d{1,2})?$/;
 
@@ -68,7 +76,16 @@ export function sureOf(device, runs) {
   return form.plausible(read[0]) ? { values: read[0] } : { notSure: "implausible" };
 }
 
-const KINDS = ["cuff", "oximeter", "thermometer", "scale", "glucose meter", "other", "can't tell"];
+const KINDS = [
+  "cuff",
+  "oximeter",
+  "thermometer",
+  "scale",
+  "glucose meter",
+  "bedside monitor",
+  "other",
+  "can't tell",
+];
 
 /** The kind of device the runs name with no hint: sure only when every answer is one of the list and all agree. */
 export function kindOf(runs) {
@@ -105,7 +122,15 @@ export function scoreModel(photos, truth) {
       kind: { right: 0, wrong: 0, notSure: 0, unasked: 0 },
     });
     const named = photo.model.kindRuns ? kindOf(photo.model.kindRuns) : undefined;
-    group.kind[!named ? "unasked" : !named.kind ? "notSure" : named.kind === device ? "right" : "wrong"] += 1;
+    group.kind[
+      !named
+        ? "unasked"
+        : !named.kind
+          ? "notSure"
+          : named.kind === (KIND_NAMES[device] ?? device)
+            ? "right"
+            : "wrong"
+    ] += 1;
     group.photos += 1;
     const sure = sureOf(device, photo.model.runs);
     if (sure.values) group[same(sure.values, known) ? "right" : "wrong"] += 1;
@@ -172,6 +197,14 @@ export const RANGES = {
   oximeter: { spo2: [70, 100], pulse: [30, 220] },
   thermometer: { F: [95, 108], C: [35, 42] },
   scale: { weight: [2, 700] },
+  glucose: { "mg/dL": [20, 600], "mmol/L": [1.1, 33.3] },
+};
+
+/** How many digits may stand after the point, per one-number kind and unit: `[fewest, most]`. */
+const DECIMALS = {
+  thermometer: { F: [0, 2], C: [0, 2] },
+  scale: { weight: [0, 2] },
+  glucose: { "mg/dL": [0, 0], "mmol/L": [1, 1] },
 };
 
 const CLOCK = /\d\s*:\s*\d|\d\s*[-/]\s*\d/;
@@ -194,15 +227,17 @@ export function listOf(text) {
 const whole = (part) => (/^[1-9]\d{1,2}$/.test(part) ? Number(part) : null);
 const inside = (value, [low, high]) => value !== null && value >= low && value <= high;
 
-/** One number from all the digits, the point wherever a range allows it: each `{value, text}`. */
-function pointed(digits, ranges, decimals) {
+/** One number from all the digits, the point wherever a range allows it: each `{values, rows, unit}`. */
+function pointed(device, digits) {
   const found = [];
-  for (let after = 0; after <= decimals && after < digits.length; after += 1) {
-    const head = digits.slice(0, digits.length - after);
-    if (head.length > 1 && head.startsWith("0")) continue;
-    const text = after ? `${head}.${digits.slice(-after)}` : head;
-    for (const [unit, range] of Object.entries(ranges))
+  for (const [unit, range] of Object.entries(RANGES[device])) {
+    const [fewest, most] = DECIMALS[device][unit];
+    for (let after = fewest; after <= most && after < digits.length; after += 1) {
+      const head = digits.slice(0, digits.length - after);
+      if (head.length > 1 && head.startsWith("0")) continue;
+      const text = after ? `${head}.${digits.slice(-after)}` : head;
       if (inside(Number(text), range)) found.push({ values: [Number(text)], rows: [text], unit });
+    }
   }
   return found;
 }
@@ -226,9 +261,9 @@ export function cutsOf(device, digits) {
         if (rest.length >= size) walk(rest.slice(size), [...parts, rest.slice(0, size)]);
     };
     walk(digits, []);
-  } else if (device === "thermometer") found.push(...pointed(digits, RANGES.thermometer, 2));
-  else if (device === "scale")
-    found.push(...pointed(digits, RANGES.scale, 2).map(({ values, rows }) => ({ values, rows })));
+  } else if (device === "scale")
+    found.push(...pointed(device, digits).map(({ values, rows }) => ({ values, rows })));
+  else if (DECIMALS[device]) found.push(...pointed(device, digits));
   return found;
 }
 
@@ -240,7 +275,11 @@ export function cutsOf(device, digits) {
 export function readList(device, text) {
   const list = listOf(text);
   if (!list) return { none: true };
-  const cuts = cutsOf(device, list.digits);
+  // A meter in mmol/L always shows its point: a point the answer never wrote is not put in for it (a digit
+  // dropped from a mg/dL reading would otherwise pass as a small mmol/L one).
+  const cuts = cutsOf(device, list.digits).filter(
+    (cut) => cut.unit !== "mmol/L" || list.rows.some((row) => row.includes(".")),
+  );
   if (cuts.length === 0) return { none: true };
   const pick = (cut, by) => ({ read: cut.values, ...(cut.unit ? { unit: cut.unit } : {}), by });
   if (cuts.length === 1) return pick(cuts[0], "cut");
@@ -367,12 +406,32 @@ export const MADE_UP_READINGS = {
   scale: ["48.5", "61.2", "74.9", "83.0", "97.6", "112.4", "135.8", "164.2", "201.6", "243.0"].map(
     (value) => [value],
   ),
+  glucose: [
+    "54",
+    "72",
+    "88",
+    "95",
+    "104",
+    "118",
+    "128",
+    "147",
+    "183",
+    "226",
+    "301",
+    "4.2",
+    "5.6",
+    "7.8",
+    "11.3",
+    "16.9",
+  ].map((value) => [value]),
 };
 
 /**
  * How often the cutting catches a slip, per kind, on the made-up readings: of every reading with one digit
  * dropped, doubled or swapped, `caught` (no cut, or several: the person is asked), `missed` (one cut, and wrong)
- * and, of the readings as they are, `clean` (one cut and right) of `readings`.
+ * and, of the readings as they are, `clean` (one cut and right) of `readings`. A kind with one number keeps its
+ * point where the display has it (so many digits from the right), as a slipped answer would; a kind with several
+ * numbers is cut from its digits alone.
  */
 export function cutCheck() {
   const kinds = {};
@@ -381,17 +440,17 @@ export function cutCheck() {
     for (const reading of readings) {
       const digits = reading.join("").replace(/\D/g, "");
       const right = reading.map(Number).join();
+      const after = reading.length === 1 ? (String(reading[0]).split(".")[1]?.length ?? 0) : 0;
       const one = (string) => {
-        const cuts = cutsOf(device, string);
-        return cuts.length === 1 ? cuts[0].values.join() : null;
+        const text =
+          after && string.length > after ? `${string.slice(0, -after)}.${string.slice(-after)}` : string;
+        return readList(device, text).read?.join() ?? null;
       };
       if (one(digits) === right) kind.clean += 1;
       for (const slip of slips(digits)) {
         kind.slips += 1;
         const read = one(slip);
-        if (read === null) kind.caught += 1;
-        else if (read !== right) kind.missed += 1;
-        else kind.caught += 1;
+        kind[read === null || read === right ? "caught" : "missed"] += 1;
       }
     }
   }

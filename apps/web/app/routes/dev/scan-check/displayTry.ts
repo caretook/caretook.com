@@ -19,13 +19,14 @@ export const ARM_NAMES: Record<Arm, string> = {
   thickLight: "Light digits thickened",
 };
 
-export const DEVICES = ["thermometer", "cuff", "oximeter", "scale"] as const;
+export const DEVICES = ["thermometer", "cuff", "oximeter", "scale", "glucose"] as const;
 export type Device = (typeof DEVICES)[number];
 export const DEVICE_NAMES: Record<Device, string> = {
   thermometer: "Thermometer",
   cuff: "BP cuff",
   oximeter: "Oximeter",
   scale: "Scale",
+  glucose: "Glucose meter",
 };
 
 /** What the person says of an arm's rows; an arm that read nothing counts itself, and one that failed too. */

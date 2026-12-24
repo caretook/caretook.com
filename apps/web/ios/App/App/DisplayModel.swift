@@ -129,7 +129,9 @@ private enum Eyes {
         "thermometer": form("TEMP=<number or none> UNIT=<C or F or none>",
             "TEMP is the temperature with its decimal point as shown"),
         "scale": form("WEIGHT=<number or none> UNIT=<lb or kg or none>",
-            "WEIGHT is the weight with its decimal point as shown")
+            "WEIGHT is the weight with its decimal point as shown"),
+        "glucose": form("GLUCOSE=<number or none> UNIT=<mg/dL or mmol/L or none>",
+            "GLUCOSE is the blood glucose reading with its decimal point as shown")
     ]
 
     private static func form(_ line: String, _ names: String) -> String {
@@ -148,7 +150,7 @@ private enum Eyes {
         + "If you cannot read a number, write a question mark on its line; never guess."
     static let whichKind =
         "Which kind of device is in this photo? Answer with exactly one of these and nothing else: "
-        + "cuff, oximeter, thermometer, scale, glucose meter, other, can't tell. "
+        + "cuff, oximeter, thermometer, scale, glucose meter, bedside monitor, other, can't tell. "
         + "(cuff means a blood pressure monitor; oximeter a fingertip pulse oximeter.)"
 
     static func ask(_ picture: CGImage, _ question: String, as role: String = reader) async -> [String: Any] {
