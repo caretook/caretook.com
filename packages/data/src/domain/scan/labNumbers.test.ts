@@ -69,6 +69,44 @@ describe("a number a device could read another way", () => {
     ).toEqual(["312,000", "312000", "150000", "400000", []]);
   });
 
+  it("a test whose value can only be a decimal settles its own mark: specific gravity, on a page that proves none", () => {
+    expect(
+      numbers(
+        "Collected: 2026-01-09",
+        ENGLISH,
+        "Color\tYellow\t\tYellow",
+        "Specific gravity\t1.020\t\t1.005 - 1.030",
+      ),
+    ).toEqual([
+      ["Yellow", null, null, null, []],
+      ["1.020", "1.020", "1.005", "1.030", []],
+    ]);
+    expect(
+      numbers(
+        "Fecha de toma: 9 de enero de 2026",
+        SPANISH,
+        "Densidad\t1,015\t\t1,005 - 1,030",
+        "Gravedad específica\t1,020\t\t1,005 - 1,030",
+      ),
+    ).toEqual([
+      ["1,015", "1.015", "1.005", "1.030", []],
+      ["1,020", "1.020", "1.005", "1.030", []],
+    ]);
+    // Only inside what the test can be: anything else of that name is for a look.
+    expect(
+      numbers("Collected: 2026-01-09", ENGLISH, "Specific gravity\t1.320\t\t1.005 - 1.030")[0]?.[4],
+    ).toContain("result");
+    // And it proves nothing of the page's other numbers.
+    expect(
+      numbers(
+        "Collected: 2026-01-09",
+        ENGLISH,
+        "Specific gravity\t1.020\t\t1.005 - 1.030",
+        "Platelets\t312,000\t/uL\t150,000 - 400,000",
+      )[1],
+    ).toEqual(["312,000", null, null, null, ["high", "low", "result"]]);
+  });
+
   it("a page that proves neither mark, or both: a number that reads two ways is for a look, whatever its language", () => {
     const LOOK = ["312,000", null, null, null, ["high", "low", "result"]];
     expect(

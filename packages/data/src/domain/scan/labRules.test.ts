@@ -29,7 +29,11 @@ const readLabReport = (text: Parameters<typeof readAsIs>[0]) => dayAside(readAsI
 /** As the phone or the PDF reader hands a page over: turned level. */
 const rowsOf = (lines: readonly ScanLine[]) => readLabReport({ lines: level(lines), barcodes: [] });
 const asRead = (lines: readonly ScanLine[]) =>
-  rowsOf(lines).map(({ reading, doubt }) => ({ values: reading.values, doubt: doubt ?? null }));
+  rowsOf(lines).map(({ reading, doubt }) => {
+    // The number a value is by the page's own marks is `labNumbers.test.ts`'s.
+    const { resultIs: _, lowIs: __, highIs: ___, ...values } = reading.values;
+    return { values, doubt: doubt ?? null };
+  });
 const asRight = ({ rows }: LabFixturePage) =>
   rows.map(({ values, doubt }) => ({ values, doubt: doubt ?? null }));
 const page = (id: string) => LAB_PAGES.find((one) => one.id === id)!;
@@ -671,8 +675,9 @@ describe("a table with a date a column", () => {
     expect(rows).toEqual([
       "Iron | 85 | ug/dL | 2026-12-01",
       "Iron | 92 | ug/dL | 2026-09-02",
-      "Potassium (H) | 5.4 |  | 2026-12-01",
-      "Potassium (H) | 4.4 |  | 2026-09-02",
+      // A flag on the name is read apart, and is no date's for certain.
+      "Potassium | 5.4 |  | 2026-12-01",
+      "Potassium | 4.4 |  | 2026-09-02",
     ]);
   });
 
