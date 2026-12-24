@@ -326,9 +326,12 @@ describe("Paste a list, on the website", () => {
     expect(getComputedStyle(card).visibility).toBe("hidden");
     await userEvent.click(page.getByRole("button", { name: "Cancel" }));
     await expect.poll(() => getComputedStyle(card).visibility).toBe("visible");
+    // The first step is gone before the second opens: a paste lands on the one that is listening.
+    await waitUntil(() => !sheet(), "the first step gone");
     await userEvent.click(
       page.getByRole("button", { name: "Paste a list, a label or a page, or use a PDF" }),
     );
+    await waitUntil(() => !!document.querySelector("dialog[data-scan-modal][open]"), "the step again");
     await paste(TEAM);
     await expect
       .poll(() => document.querySelector<HTMLElement>("[data-quick-scan]")?.dataset.quickScan)
