@@ -129,9 +129,9 @@ const ALLERGIES = new RegExp(
   `^\\W*${OPENING}(?:allerg\\w+|intoleranc\\w+|adverse (?:drug )?reactions?|alergias?|reacciones adversas)\\b`,
   "i",
 );
-/** A part of a record that lists no medications. */
+/** A part of a record that lists no medications. "Visit Summary" is a page's title: its medicines are under it. */
 const OTHER_PART = new RegExp(
-  `^\\W*${OPENING}(?:immuni[sz]ations?|vaccin\\w+|problems?|conditions?|diagnos[ei]s|lab(?:oratory|s)?\\b|test results?|results?|vitals?|procedures?|surger\\w+|appointments?|visits?|care team|insurance|history|vacunas?|problemas?|diagn[oó]sticos?|resultados?|citas?)\\b`,
+  `^\\W*${OPENING}(?:immuni[sz]ations?|vaccin\\w+|problems?|conditions?|diagnos[ei]s|lab(?:oratory|s)?\\b|test results?|results?|vitals?|procedures?|surger\\w+|appointments?|visits?(?!\\s+(?:summary|summaries|notes?|record|report)\\b)|care team|insurance|history|vacunas?|problemas?|diagn[oó]sticos?|resultados?|citas?)\\b`,
   "i",
 );
 const UNIT_WORD = /^(?:mg|mcg|g|kg|ml|l|meq|units?|iu|u|hr|hrs?|mm|cm)$/i;
@@ -144,6 +144,9 @@ const FORM_SAID = new Set(
 /** A phone number or an address: how to reach someone, and nothing of a medicine. */
 const REACH =
   /\(?\b\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}\b|^\W*\d{1,6}\s+\p{L}[\p{L}\s.]*\b(?:st|street|ave|avenue|rd|road|blvd|boulevard|dr|drive|ln|lane|way|ct|court|hwy|highway|suite|ste|calle|avenida)\b\.?|\b\p{Lu}{2}\s+\d{5}(?:-\d{4})?\s*$/iu;
+/** A label that opens a page's remarks and says nothing itself. */
+const NOTES_LABEL =
+  /^\W*(?:(?:other|additional|general|otras)\s+)?(?:notes?|notas?|comments?|comentarios?|reminders?|recordatorios?)\W*$/i;
 const PAGE_NUMBER = /^\W*(?:page|p[aá]gina|pg\.?)\s*\d+(?:\s*(?:of|de|\/)\s*\d+)?\W*$/i;
 /** A button a portal prints under each medicine. */
 const REQUEST = /^\W*request (?:a )?refills?\W*$/i;
@@ -235,7 +238,18 @@ const isPageNote = (text: string, isMedicine: (word: string) => boolean) => {
 };
 /** A line that says how to reach someone and nothing else. */
 const reachOnly = (text: string, isMedicine: (word: string) => boolean) =>
-  REACH.test(text) && onlyNamesAndDays(text, isMedicine);
+  REACH.test(text) && (onlyNamesAndDays(text, isMedicine) || callsOnly(text, isMedicine));
+/**
+ * "Questions? Call the discharge nurse at 555-555-0142": whom to call, by its shape, and nothing after the
+ * number. Any other sentence with a number in it may speak of a row ("Call the nurse, the second went …").
+ */
+const CALL_AT =
+  /^\W*(?:(?:questions|preguntas|dudas)\s*\?\s*)?(?:please\s+|por favor\s+)?(?:call|phone|llame|llamar)(?:\s+\p{L}+){0,4}\s+(?:at|on|al?)\s*:?\s*\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}\W*$/iu;
+const callsOnly = (text: string, isMedicine: (word: string) => boolean) =>
+  CALL_AT.test(text) &&
+  !(text.match(/\p{L}+/gu) ?? []).some(isMedicine) &&
+  !saysChange(text) &&
+  !POINTS.test(text);
 /**
  * A word that tells a story of a medicine, or stands for one: where it was, what became of it, which one. A
  * title or a wrapped line that holds one may say anything of any row ("The bottom one he gave up in March",
@@ -1152,6 +1166,8 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
   const tabled = new Set<PageRow>();
   const shaped = new Set<PageRow>();
   let open = false;
+  /** A medicine has opened over this line. */
+  let begun = false;
   const starts = (row: PageRow) => {
     if (typedTops.has(row)) return false;
     // "HYDROCODONE-" over "ACETAMINOPHEN 5-325 MG" is one name on two lines.
@@ -1173,7 +1189,17 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
     // A page's foot (its number, who printed it, the next visit's day) is no medicine.
     // A line under a directions label is no medicine, whatever its shape ("Directions  2 puffs every morning").
     const labelled = row.cells.length === 1 && DIRECTIONS_LABEL.test(row.text);
-    return begins && !goesOn && !pageNote(row.text) && !reaches(row) && !labelled;
+    // Over the first medicine, a line with a phone number or an address that names no medicine and says no
+    // strength or form opens none ("Corner Pharmacy - 12 Main St - 555-555-0142"): it is the page's head.
+    const reached =
+      !begun &&
+      row.cells.length === 1 &&
+      REACH.test(row.text) &&
+      strengthIn(row.text) === null &&
+      !words(row.text).some((word) => listed(word) || formOf(word));
+    const started = begins && !goesOn && !pageNote(row.text) && !reaches(row) && !labelled && !reached;
+    begun ||= started;
+    return started;
   };
   /** How to reach someone ("Nurse line (555) 555-0142"): no medicine, and no line of the one over it. */
   const reaches = (row: PageRow) =>
@@ -2777,16 +2803,18 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
     // close.
     !why.lines.some(
       (line) =>
-        HEADING_SHAPE.test(line) ||
-        (overEntry.has(line) && words(line).length <= 5) ||
-        saysChange(line) ||
-        POINTS.test(line) ||
-        SUPPLY_SLOT.test(line) ||
-        // How some medicine is taken, lost from its row ("Mix 1 packet in water once daily").
-        startsDirections(line) ||
-        strengthIn(line) !== null ||
-        words(line).some(listed) ||
-        firstLines.has(line),
+        // A bare "Notes:" over a remark says nothing of any row: the remark under it is what is weighed.
+        !NOTES_LABEL.test(line) &&
+        (HEADING_SHAPE.test(line) ||
+          (overEntry.has(line) && words(line).length <= 5) ||
+          saysChange(line) ||
+          POINTS.test(line) ||
+          SUPPLY_SLOT.test(line) ||
+          // How some medicine is taken, lost from its row ("Mix 1 packet in water once daily").
+          startsDirections(line) ||
+          strengthIn(line) !== null ||
+          words(line).some(listed) ||
+          firstLines.has(line)),
     )
       ? { ...why, kind: "aside" }
       : why;

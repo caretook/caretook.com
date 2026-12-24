@@ -196,6 +196,42 @@ describe("medicationListTarget", () => {
     ]);
   });
 
+  it("leaves every row unticked, with no tap to wave it off, where a line holds a name no row pairs with", () => {
+    // A brand the list doesn't know: nothing says which row it speaks of, so the whole page waits.
+    for (const said of [
+      "Jantoven: not again until after the surgery on 3/4",
+      "Jantoven: hold until the dentist says so",
+      "Jantoven - paused for now",
+      "Jantoven: skip the week of the surgery",
+    ]) {
+      const rows = rowsOf(
+        typed("Lisinopril 10 mg - 1 tablet daily", "Warfarin 5 mg - 1 tablet every evening", said),
+      );
+      expect(rows.map((row) => row.doubt ?? null)).not.toContain(null);
+      expect(rows.map((row) => row.why?.kind)).not.toContain("aside");
+      expect(rows.some((row) => row.why?.lines.includes(said))).toBe(true);
+    }
+  });
+
+  it("reads the medicines under a visit summary's title, and holds no row for a phone line or a bare notes label", () => {
+    const ROWS = ["Lisinopril 10 mg - 1 tablet daily", "Metformin 500 mg - 1 tablet twice daily"];
+    const doubts = (...lines: string[]) => rowsOf(typed(...lines)).map((row) => row.doubt ?? null);
+    const kinds = (...lines: string[]) => rowsOf(typed(...lines)).map((row) => row.why?.kind ?? null);
+    // The title is the page's, not a part that lists visits.
+    expect(doubts("Visit Summary - Sam Sample", ...ROWS)).toEqual([null, null]);
+    expect(doubts("Visits", "3/4 Dr. Ann Nobody", "Lisinopril 10 mg - 1 tablet daily")).toEqual([]);
+    // How to reach someone, whatever its words, where they name, point at and change nothing.
+    expect(doubts(...ROWS, "Questions? Call the discharge nurse at 555-555-0142")).toEqual([null, null]);
+    expect(doubts("Corner Pharmacy (555) 555-0142", ...ROWS)).toEqual([null, null]);
+    expect(doubts("Corner Pharmacy - 12 Main St - 555-555-0142", ...ROWS)).toEqual([null, null]);
+    expect(doubts(...ROWS, "Call 555-555-0142 before the next dose of warfarin")).not.toContain(null);
+    expect(doubts(...ROWS, "Dr. Nobody 555-555-0142 said to stop the top one")).not.toContain(null);
+    // "Notes:" says nothing itself: the remark under it is what is weighed.
+    expect(kinds(...ROWS, "Notes:", "The dog goes to the neighbor on Friday")).toEqual(["aside", "aside"]);
+    expect(kinds(...ROWS, "Notes:", "She gave up the bottom one")).not.toContain("aside");
+    expect(doubts(...ROWS, "Notes:", "She gave up the bottom one")).not.toContain(null);
+  });
+
   it("reads a receipt's lines, a unit in Spanish and a brand in square brackets; a stroke's end is a strike", () => {
     const read = (...lines: string[]) =>
       rowsOf(typed(...lines)).map(({ reading, doubt }) => [
