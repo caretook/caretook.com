@@ -152,7 +152,7 @@ export function MedicationLabelCheck({
             }
           );
         },
-        // A prescriber or pharmacy the group has no contact for is the full form's to add.
+        // A prescriber or pharmacy the check can't link is the full form's: to add, or, of two with that name, to pick.
         note: ({ values }) => {
           const names = unlinked(values, providers).map((role) => values[role]);
           return names.length ? said("check.noContact", { names: names.join(", ") }) : null;
