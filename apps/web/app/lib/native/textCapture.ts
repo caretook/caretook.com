@@ -3,12 +3,13 @@
 // text and barcodes out (and a seam for a phone's own model to sort them). It knows
 // nothing of what is read for. Screens call this, never the plugin.
 //
-// Nothing here logs: an answer can be a label's text. A failure is its kind.
+// Nothing here logs what was read: an answer can be a label's text. A failure is its kind.
 
 import type { ScanBarcode, ScanBox, ScanLine, ScanText } from "@caretook/data/domain";
 
 import { level } from "@caretook/data/domain";
 
+import { errorKind } from "../scan/barcode";
 import { isNativeApp } from "./platform";
 
 /** Why a capture didn't start, or ended by itself. */
@@ -55,6 +56,7 @@ type TextCapturePlugin = {
     fast: boolean;
   }): Promise<(Seen & { pages: number; pagesRead: number }) | Failed>;
   openSettings(): Promise<void>;
+  buzz(): Promise<void>;
   sortText(options: { fields: SortField[]; text: string }): Promise<Sorted>;
   addListener(event: "text", fn: (seen: Seen) => void): Promise<Handle>;
   addListener(event: "ended", fn: (end: { why: string }) => void): Promise<Handle>;
@@ -155,6 +157,17 @@ export async function startCapture({
 /** This app's page in the phone's settings, where a refused camera is turned on. */
 export async function openPhoneSettings(): Promise<void> {
   if (isNativeApp()) await (await loadCapture()).TextCapture.openSettings();
+}
+
+/** One short buzz in the hand. Nothing on a phone, or in an app, that has none. */
+export async function buzz(): Promise<void> {
+  if (!isNativeApp()) return;
+  try {
+    await (await loadCapture()).TextCapture.buzz();
+  } catch (error) {
+    // An app from before it could, say. The screen says the same as the buzz.
+    console.warn("The phone didn't buzz", errorKind(error));
+  }
 }
 
 /** Keep the camera where the page shows it, as the screen turns or resizes. */

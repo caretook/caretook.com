@@ -1,10 +1,10 @@
-import type { Reading } from "@caretook/data/domain";
+import type { Reading, ScanCue } from "@caretook/data/domain";
 import type { FieldWords, ScanFound, ScreenReader } from "~/lib/scan/scanFound";
 import type { ScanNote } from "~/lib/scan/useScan";
 
 import { profilePages, scan as scanText } from "@caretook/data/i18n";
 import { Camera, Check, Circle, CircleQuestionMark, ClipboardPaste, FileUp } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Button, Message } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { openPhoneSettings } from "~/lib/native/textCapture";
@@ -16,6 +16,8 @@ import { ScanDialog } from "./ScanDialog";
 
 /** What a file input takes: what `prepareFile` can read. */
 const FILE_ACCEPT = "image/jpeg,image/png,image/webp,image/heic,application/pdf";
+/** The ways in stand in one row at 360 px, with less at their sides: a second row would hide the last fields. */
+const WAY = "px-3";
 
 /** The words a caller gives its scan. */
 export type ScanWords = {
@@ -84,6 +86,7 @@ function Screen<Kind extends string>({
   const { windowRef, running, live, hasCamera, busy, lines, shown, reading, note, readFile } = scan;
   const file = useRef<HTMLInputElement>(null);
   const photo = useRef<HTMLInputElement>(null);
+  const photoButton = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   const fields = shown?.target.fields.filter((field) => !field.quiet) ?? [];
   /** A file to read, however it came (chosen, dropped, pasted). */
@@ -97,8 +100,8 @@ function Screen<Kind extends string>({
     input.value = "";
     if (one) take(one);
   };
-  // A page is read from a photo: then that is the way on, and Done has nothing to hand over.
-  const photoFirst = !hasCamera || note.kind === "page";
+  // With no camera to follow a label, a photo is the way on.
+  const photoFirst = !hasCamera;
   const read = shown && (
     <ul className="grid grid-cols-2 gap-x-4 gap-y-1" data-scan-fields="">
       {fields.map(({ key, unsureShows }) => (
@@ -217,6 +220,7 @@ function Screen<Kind extends string>({
             className={`relative flex h-[clamp(12.5rem,100dvh-26.5rem-env(safe-area-inset-bottom),50dvh)] shrink-0 items-end landscape:h-full landscape:w-1/2 ${running ? "" : "bg-neutral"}`}
           >
             {running &&
+              !scan.asksPhoto &&
               lines.map(
                 ({ box: at, id }, i) =>
                   at && (
@@ -238,10 +242,19 @@ function Screen<Kind extends string>({
                 {import.meta.env.VITE_SCAN_BUILD}
               </span>
             )}
-            {live && (
-              <p className="bg-neutral/80 text-neutral-content relative w-full px-4 py-2 text-sm">
-                {words.how}
-              </p>
+            {/* One thing said in one place: over the page's question, no word at the foot. */}
+            {live && !scan.asksPhoto && (
+              <ScanBand how={words.how} cue={(note.kind === "read" && note.cue) || null} />
+            )}
+            {scan.asksPhoto && (
+              <PageCard
+                onPhoto={() => photo.current?.click()}
+                onKeep={() => {
+                  scan.keepScanning();
+                  // The card goes, and the focus with it: to the button that still does what it offered.
+                  photoButton.current?.focus();
+                }}
+              />
             )}
           </div>
         )}
@@ -261,11 +274,17 @@ function Screen<Kind extends string>({
             {/* The ways in, together: a photo, a file, pasted text. One row at a phone's width, so a short phone's ten fields fit. */}
             <span data-scan-ways="" className="flex w-full flex-wrap justify-end gap-2">
               {!photoFirst && (
-                <Button icon={Camera} disabled={busy} onClick={() => photo.current?.click()}>
+                <Button
+                  ref={photoButton}
+                  icon={Camera}
+                  className={WAY}
+                  disabled={busy}
+                  onClick={() => photo.current?.click()}
+                >
                   {t("photo")}
                 </Button>
               )}
-              <Button icon={FileUp} disabled={busy} onClick={() => file.current?.click()}>
+              <Button icon={FileUp} className={WAY} disabled={busy} onClick={() => file.current?.click()}>
                 {t("file")}
               </Button>
               {/* Words where there is room for them: beside the camera's two buttons, its icon alone. */}
@@ -362,9 +381,95 @@ const STOPPED = {
   failed: "failed",
 } as const;
 
-/** How the scan is doing, said as it changes; what went wrong, with a way on. */
-const CUE_WORDS = { turn: "turnMore", enough: "enough", check: "checkDoubt" } as const;
+/** The band's faces for a cue: only to stop turning has a colour and an icon. */
+const CUES = {
+  turn: { words: "turnMore", band: "bg-neutral/80 text-neutral-content", icon: null, weight: "font-medium" },
+  check: {
+    words: "checkDoubt",
+    band: "bg-warning text-warning-content",
+    icon: CircleQuestionMark,
+    weight: "font-semibold",
+  },
+  enough: {
+    words: "enough",
+    band: "bg-success text-success-content",
+    icon: Check,
+    weight: "font-semibold",
+  },
+} as const;
+const CUE_KEYS = ["turn", "check", "enough"] as const;
 
+/**
+ * The band at the foot of the camera's picture, where the eye is: how to hold what is scanned, or what the scan
+ * says of how far it is. All its faces stand on one another with one showing, so it is as tall as the tallest
+ * whatever it says.
+ */
+function ScanBand({ how, cue }: { how: string; cue: ScanCue | null }) {
+  const t = useText(scanText);
+  return (
+    <div
+      data-scan-band=""
+      data-scan-cue={cue ?? ""}
+      className={`motion-colors relative grid w-full items-center px-4 py-2 ${cue ? CUES[cue].band : "bg-neutral/80 text-neutral-content"}`}
+    >
+      <p className={`col-start-1 row-start-1 text-sm ${cue ? "invisible" : ""}`}>{how}</p>
+      {CUE_KEYS.map((key) => {
+        const { words, icon: Icon, weight } = CUES[key];
+        return (
+          <p
+            key={key}
+            aria-hidden="true"
+            className={`col-start-1 row-start-1 flex items-center gap-2 text-base ${weight} ${key === cue ? "" : "invisible"}`}
+          >
+            {Icon && <Icon className="size-5 shrink-0" />}
+            {t(words)}
+          </p>
+        );
+      })}
+      {/* Said once as it comes: a face that only shows itself isn't. */}
+      <p className="sr-only" aria-live="polite">
+        {cue && t(CUES[cue].words)}
+      </p>
+    </div>
+  );
+}
+
+/**
+ * Over the camera's picture when it sees a whole page: a photo reads one, the moving camera doesn't. A card of
+ * this screen, not a dialog: Cancel and Start over stay in reach. It takes the focus, so it is heard once.
+ */
+function PageCard({ onPhoto, onKeep }: { onPhoto: () => void; onKeep: () => void }) {
+  const t = useText(scanText);
+  const id = useId();
+  const go = useRef<HTMLButtonElement>(null);
+  useEffect(() => go.current?.focus(), []);
+  return (
+    <div className="absolute inset-0 grid place-items-center overflow-y-auto p-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
+      <div
+        role="group"
+        aria-labelledby={`${id}-title`}
+        aria-describedby={`${id}-line`}
+        data-scan-page=""
+        className="bg-base-100 rounded-box w-full max-w-xs space-y-2 p-3 text-center shadow-xl"
+      >
+        <h3 id={`${id}-title`} className="text-base font-semibold">
+          {t("page.title")}
+        </h3>
+        <p id={`${id}-line`} className="text-muted text-sm">
+          {t("page.line")}
+        </p>
+        <Button ref={go} variant="primary" icon={Camera} className="w-full" onClick={onPhoto}>
+          {t("photo")}
+        </Button>
+        <Button variant="ghost" className="w-full" onClick={onKeep}>
+          {t("page.keep")}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** How the scan is doing, said as it changes; what went wrong, with a way on. */
 function ScanStatus({ note, words, pasted }: { note: ScanNote; words: ScanWords; pasted: boolean }) {
   const t = useText(scanText);
   const docs = useText(profilePages);
@@ -391,21 +496,11 @@ function ScanStatus({ note, words, pasted }: { note: ScanNote; words: ScanWords;
         {words.nothing} {t(pasted ? "paste.hint" : "photoHint")}
       </Message>
     );
-  if (note.kind === "page") return <Message tone="info">{t("page")}</Message>;
   if (note.kind === "waiting") return null;
   if (note.kind === "read")
     return (
-      <p className="text-muted text-sm">
-        <span role="status">{t("read", { count: note.count })}</span>
-        {/* Said once as it comes, apart from the count, which changes with every field. */}
-        <span aria-live="polite" data-scan-cue={note.cue ?? ""} className="text-base-content font-medium">
-          {note.cue && " · "}
-          {/* The tick the field rows have: enough is the same green. */}
-          {note.cue === "enough" && (
-            <Check aria-hidden="true" className="text-success mr-1 inline size-4 align-text-bottom" />
-          )}
-          {note.cue && t(CUE_WORDS[note.cue])}
-        </span>
+      <p role="status" className="text-muted text-sm">
+        {t("read", { count: note.count })}
       </p>
     );
   return (

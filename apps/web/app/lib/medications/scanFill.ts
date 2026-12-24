@@ -44,7 +44,7 @@ export type ScanFill = { [Key in TextField]?: Filled<string> } & {
 };
 
 /** The longest each may be. One over it is left out: a direction cut short is a wrong direction. */
-const LONGEST: Partial<Record<TextField, number>> = {
+export const LONGEST: Partial<Record<TextField, number>> = {
   name: MEDICATION_LIMITS.name,
   strength: MEDICATION_LIMITS.strength,
   directions: MEDICATION_LIMITS.directions,
@@ -56,6 +56,15 @@ const textOf = (scan: ScannedMedication, key: TextField) => {
   const value = String(scan[key] ?? "").trim();
   if (value.length > (LONGEST[key] ?? Infinity)) return "";
   return key === "refillsLeft" && Number(value) > MEDICATION_LIMITS.refillsMax ? "" : value;
+};
+
+/**
+ * A name on no list, as read: filled so, with the nearest offered under it. Not what is no name of its own
+ * (`readsNoName`): the name is left empty then, and what was read is shown under it.
+ */
+export const nameAsRead = ({ nameRead }: Pick<ScannedMedication, "nameRead">) => {
+  const read = nameRead?.text ?? "";
+  return read.length > (LONGEST.name ?? Infinity) || readsNoName(read) ? "" : read;
 };
 
 /** A person's name without title or letters: "Dr. Ana Sample, MD" is the contact "Ana Sample". */
@@ -111,11 +120,7 @@ export function fillFromScan({
     const is = now(TEXT_FIELDS[key]);
     // Empty, or still the last scan's.
     if (is && is !== before[key]?.value) continue;
-    // A name on no list, and none clearly nearest: filled as read, with the nearest offered under it. Not what
-    // is no name of its own (`readsNoName`): the box is left empty, and `NameField` shows what was read under it.
-    const read = key === "name" ? (scan.nameRead?.text ?? "") : "";
-    const asRead = read.length > (LONGEST.name ?? Infinity) || readsNoName(read) ? "" : read;
-    const value = textOf(scan, key) || asRead;
+    const value = textOf(scan, key) || (key === "name" ? nameAsRead(scan) : "");
     if (!value && !is) continue;
     fill[key] = { value, scan: turn, ...(value && scan.doubt?.includes(key) && { doubt: true }) };
     filled.add(key);

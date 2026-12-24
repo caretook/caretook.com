@@ -11,6 +11,7 @@ import android.provider.Settings
 import android.util.Base64
 import android.util.Log
 import android.util.Size
+import android.view.HapticFeedbackConstants
 import android.view.ViewGroup
 import android.view.WindowManager
 import androidx.annotation.OptIn
@@ -258,6 +259,13 @@ class TextCapturePlugin : Plugin() {
     fun openSettings(call: PluginCall) {
         val app = Uri.fromParts("package", context.packageName, null)
         activity.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, app))
+        call.resolve()
+    }
+
+    /** One short buzz, for a person whose eyes are on the bottle. It needs no permission, and heeds the phone's setting. */
+    @PluginMethod
+    fun buzz(call: PluginCall) = activity.runOnUiThread {
+        bridge.webView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
         call.resolve()
     }
 
