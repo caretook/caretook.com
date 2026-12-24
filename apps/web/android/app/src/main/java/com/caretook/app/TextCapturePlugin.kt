@@ -319,7 +319,7 @@ class TextCapturePlugin : Plugin() {
 
     private companion object {
         /** A label or a printout is short. */
-        const val MOST_PAGES = 5
+        const val MOST_PAGES = 20
 
         /** About a second of frames: the reader isn't coming back. */
         const val MOST_MISSES = 10
