@@ -16,7 +16,7 @@ import {
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { optionalChunk } from "~/lib/app-shell/optionalChunk";
 import { prepareFile } from "~/lib/documents/documentFile";
-import { readPdf, readPicture } from "~/lib/native/textCapture";
+import { buzz, readPdf, readPicture } from "~/lib/native/textCapture";
 import { liveReading, READ_EVERY_MS } from "./liveReading";
 import { isOne } from "./scanFound";
 import { sortScan } from "./sortScan";
@@ -58,8 +58,6 @@ export type ScanNote =
   | { kind: "starting" | "looking" | "readingFile" | "sorting" | "waiting" }
   /** A still is held until what the readers read with is here. */
   | { kind: "loading" }
-  /** The camera sees a whole page: a photo reads it, the moving camera doesn't. */
-  | { kind: "page" }
   /** `cue`: what a live scan says of how far it is; a photo's or a PDF's record never has one. */
   | { kind: "read"; count: number; cue?: ScanCue }
   | { kind: "stopped"; why: CaptureFailure };
@@ -75,8 +73,22 @@ type Cued = {
   neededSince: number;
   /** Since when a needed field has been read from a cut row, without a break. */
   cutSince: number | null;
+  /** It has said to stop turning (`enough` or `check`): should that no longer hold, it says to turn again. */
+  ended: boolean;
+  /** What it said at the last read: a buzz comes with each new word to stop. */
+  said: ScanCue | null;
 };
-const NOT_CUED: Cued = { firstRead: null, turn: null, needed: "", neededSince: 0, cutSince: null };
+const NOT_CUED: Cued = {
+  firstRead: null,
+  turn: null,
+  needed: "",
+  neededSince: 0,
+  cutSince: null,
+  ended: false,
+  said: null,
+};
+
+const NO_PAUSE = { since: 0, stood: 0, missed: null };
 
 type Phase = "live" | "readingFile" | "file" | "sorting";
 type Words = Reading<string>;
@@ -114,7 +126,17 @@ export function useScan<Kind extends string>({
   const [lines, setLines] = useState<readonly ScanLine[]>([]);
   const [fileNote, setFileNote] = useState<FileNote | null>(null);
   const [stopped, setStopped] = useState<CaptureFailure | null>(null);
-  const [seesPage, setSeesPage] = useState(false);
+  /**
+   * What the camera sees looks like a whole page, which a photo reads and the moving camera doesn't. `asked`: the
+   * person is asked, and nothing is read meanwhile; `kept`: they went on scanning, and aren't asked again in this scan.
+   */
+  const [page, setPage] = useState<"asked" | "kept" | null>(null);
+  /**
+   * While that question stands, the scan's own clock does too (`stood`, so far), or what was in view would count
+   * as seen all that time; and the camera, which says only what changed, has its last word kept (`missed`).
+   */
+  const pause = useRef<{ since: number; stood: number; missed: ScanText | null }>(NO_PAUSE);
+  const now = () => performance.now() - pause.current.stood;
   /** A file's record shows, for Done to hand over. */
   const [hasFile, setHasFile] = useState(false);
   const live = useRef(liveReading<string>(followed?.target.knowsWord));
@@ -146,7 +168,8 @@ export function useScan<Kind extends string>({
     setReading(NOTHING);
     setLines([]);
     setFileNote(null);
-    setSeesPage(false);
+    setPage(null);
+    pause.current = NO_PAUSE;
     setHasFile(false);
     setShown(followed);
   };
@@ -156,7 +179,8 @@ export function useScan<Kind extends string>({
     again: starts,
     fast: LIVE_FAST,
     onText: (text) => {
-      live.current.see(text, performance.now());
+      if (page === "asked") return void (pause.current = { ...pause.current, missed: text });
+      live.current.see(text, now());
       setLines(text.lines);
     },
     onEnded: (why) => {
@@ -167,10 +191,10 @@ export function useScan<Kind extends string>({
   const failed = stopped ?? (typeof state === "object" ? state.failed : null);
 
   const tick = useEffectEvent(() => {
-    if (!followed) return;
-    const next = live.current.read(followed.target, performance.now());
-    setReading((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next));
-    const at = performance.now();
+    if (!followed || page === "asked") return;
+    const at = now();
+    const next = live.current.read(followed.target, at);
+    setReading((was) => (JSON.stringify(was) === JSON.stringify(next) ? was : next));
     const { fields } = followed.target;
     const needed = JSON.stringify(fields.map(({ key, needed }) => needed && next.values[key]));
     const was = cued.current;
@@ -182,24 +206,30 @@ export function useScan<Kind extends string>({
       needed,
       neededSince: needed === was.needed ? was.neededSince : at,
       cutSince: needsTurn(fields, next) ? (was.cutSince ?? at) : null,
+      ended: was.ended,
+      said: null,
     };
-    // While it is taken for a page the line says so, and no cue would be seen: none is given, or spent.
-    const due = seesPage
-      ? null
-      : cueFor(fields, next, {
-          sinceFirstReadMs: times.firstRead === null ? null : at - times.firstRead,
-          shownTurn: times.turn !== null,
-          steadyMs: at - times.neededSince,
-          cutMs: times.cutSince === null ? 0 : at - times.cutSince,
-        });
+    const due = cueFor(fields, next, {
+      sinceFirstReadMs: times.firstRead === null ? null : at - times.firstRead,
+      shownTurn: times.turn !== null,
+      steadyMs: at - times.neededSince,
+      cutMs: times.cutSince === null ? 0 : at - times.cutSince,
+    });
     if (due === "turn") times.turn = at;
+    else if (due) {
+      times.ended = true;
+      if (was.said !== due) void buzz();
+    }
+    times.said = due;
     cued.current = times;
     // The cue to turn stays a while, or until what it asked for has come, then goes quiet for the rest of the scan.
     const turning = times.turn !== null && at - times.turn < TURN_SHOWS_MS && turnHelps(fields, next);
-    setCue(due ?? (turning ? "turn" : null));
-    if (ticks.current++ % WEIGH_EVERY) return;
+    setCue(due ?? (turning || times.ended ? "turn" : null));
+    if (page || ticks.current++ % WEIGH_EVERY) return;
     const most = whatIsIt(live.current.text(), readers)[0];
-    setSeesPage(!!most && !isOne(most));
+    if (!most || isOne(most)) return;
+    setPage("asked");
+    pause.current = { ...pause.current, since: performance.now(), missed: null };
   });
   useEffect(() => {
     if (state !== "running") return;
@@ -366,13 +396,11 @@ export function useScan<Kind extends string>({
         : failed
           ? { kind: "stopped", why: failed }
           : (fileNote ??
-            (phase === "live" && seesPage
-              ? { kind: "page" }
-              : count
-                ? { kind: "read", count, ...(phase === "live" && state === "running" && cue && { cue }) }
-                : !followed
-                  ? { kind: "waiting" }
-                  : { kind: phase === "live" && state !== "running" ? "starting" : "looking" }));
+            (count
+              ? { kind: "read", count, ...(phase === "live" && state === "running" && cue && { cue }) }
+              : !followed
+                ? { kind: "waiting" }
+                : { kind: phase === "live" && state !== "running" ? "starting" : "looking" }));
 
   return {
     windowRef,
@@ -389,8 +417,19 @@ export function useScan<Kind extends string>({
     /** The reader whose fields show, with what it read. */
     shown,
     reading,
-    /** Whether Done has a record to hand over: not while the camera sees a whole page. */
-    canFinish: !!shown && (phase === "file" ? hasFile : phase === "live" && !seesPage),
+    /** Whether Done has a record to hand over: not while the person is asked about a page. */
+    canFinish: !!shown && (phase === "file" ? hasFile : phase === "live" && page !== "asked"),
+    /** The camera sees a whole page, and the person is asked whether to take a photo of it. */
+    asksPhoto: phase === "live" && state === "running" && page === "asked",
+    /** On with the live scan: the question doesn't come back in it. */
+    keepScanning: () => {
+      const { since, stood, missed } = pause.current;
+      pause.current = { since: 0, stood: stood + performance.now() - since, missed: null };
+      setPage("kept");
+      if (!missed) return;
+      live.current.see(missed, now());
+      setLines(missed.lines);
+    },
     note,
     readFile,
     readPasted,
