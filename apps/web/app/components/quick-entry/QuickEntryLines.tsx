@@ -1,4 +1,5 @@
 import type { ScanKind, ScannedMedication } from "@caretook/data/domain";
+import { pastedText } from "@caretook/data/domain";
 import type { ListedLabs } from "~/components/entry/LabReportReview";
 import type { ListedMedications } from "~/components/medications/MedicationListReview";
 import type { ListedContacts } from "~/components/providers/ContactsReview";
@@ -150,6 +151,8 @@ export default function QuickEntryLines({
     noticeDue && canScan === true ? lines.filter((one) => one.given && "file" in one.given) : [];
 
   const read = async (id: number, given: Given) => {
+    // A paste past what is read at once is refused in words, here as on the scan's own screen.
+    if ("text" in given && pastedText(given.text).cut) return refuseScan(id, { kind: "tooLong" });
     const still = "text" in given ? pastedStill(given.text) : await stillFrom(given.file, canScan === true);
     if (!("text" in still)) return refuseScan(id, still);
     if (!hasText(still)) return refuseScan(id, { kind: "noWords" });

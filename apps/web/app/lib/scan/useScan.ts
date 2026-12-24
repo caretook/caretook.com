@@ -3,11 +3,19 @@ import type { CaptureFailure, StillText } from "~/lib/native/textCapture";
 import type { StillRefusal } from "./readStill";
 import type { OneReader, ScanFound, ScreenReader } from "./scanFound";
 
-import { cueStep, NOT_CUED, readOn, scanLinesText, scanTokens, whatIsIt } from "@caretook/data/domain";
+import {
+  cueStep,
+  NOT_CUED,
+  pastedText,
+  readOn,
+  scanLinesText,
+  scanTokens,
+  whatIsIt,
+} from "@caretook/data/domain";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { buzz, holdCapture } from "~/lib/native/textCapture";
 import { liveReading, READ_EVERY_MS } from "./liveReading";
-import { forOne, hasText, pagesOf, pastedStill, readingsOf, readWebPdf, stillFrom } from "./readStill";
+import { forOne, hasText, pagesOf, readingsOf, readWebPdf, stillFrom } from "./readStill";
 import { isOne } from "./scanFound";
 import { sortScan } from "./sortScan";
 import { useCapture } from "./useCapture";
@@ -358,7 +366,14 @@ export function useScan<Kind extends string>({
     const waiting = held.current;
     held.current = null;
     setHolding(false);
-    if (waiting) void readText(waiting.text, waiting.photo);
+    if (!waiting) return;
+    const mine = turn.current;
+    // A reader that fails says so: the screen never stays at "reading" for a fault in the rules.
+    void readText(waiting.text, waiting.photo).catch(() => {
+      if (mine !== turn.current) return;
+      setPhase("file");
+      setFileNote({ kind: "unreadable" });
+    });
   });
   useEffect(() => {
     // After this render is done with: what it reads then sets the screen's state.
@@ -369,7 +384,12 @@ export function useScan<Kind extends string>({
   const readPasted = (pasted: string) => {
     forget();
     setStopped(null);
-    park(pastedStill(pasted).text);
+    const { cut, ...text } = pastedText(pasted);
+    if (cut) {
+      setPhase("file");
+      return setFileNote({ kind: "tooLong" });
+    }
+    park({ ...text, pages: 1, pagesRead: 1 });
   };
 
   const readFile = async (picked: Blob) => {

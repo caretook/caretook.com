@@ -82,9 +82,10 @@ export type ScanRow<Key extends string = string> = {
    * With `page`, why its page has no sure row, to say once over such rows, with the printed lines that did it:
    * one that speaks of a `state` no row took as its own (a stopped medicine), an `unread` one that no row took
    * and that is of no harmless kind, or lines of directions whose `order` among the medicines isn't proved (none
-   * to show).
+   * to show). An `aside` is unread lines none of which holds a word of stopping or changing: shown word for word,
+   * the person may say they change nothing, and its rows are then as sure as they read.
    */
-  why?: { kind: "state" | "unread" | "order"; lines: readonly string[] };
+  why?: { kind: "state" | "unread" | "aside" | "order"; lines: readonly string[] };
 };
 
 /** What a scan looks for on a whole page, as data: a draft for each entry, from a still or pasted text only. */

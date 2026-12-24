@@ -33,7 +33,6 @@ const SHORT: Record<string, number> = {
   H10Insulin: 19,
   // A state the rules read wrongly or not at all (`corpus.test.ts` says which); no row of these pages is sure.
   NoteStateHeadings: 10,
-  TableHoldColumn: 9,
   CardsEndInSlot: 10,
   // A hold heading nobody wrote down, under a medicine: read of the line over it, and its page unticked.
   NoteHoldHeading: 13,

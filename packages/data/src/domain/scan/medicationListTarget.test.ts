@@ -38,6 +38,67 @@ describe("medicationListTarget", () => {
     expect(asRead(page.lines)).toEqual(asRight(page));
   });
 
+  it.each([
+    ["the Greek letter", "50 \u03bcg"],
+    ["the micro sign", "50 \u00b5g"],
+    ["a u", "50 ug"],
+  ])("reads a microgram written with %s as mcg, and its row as sure as any", (_, strength) => {
+    expect(
+      rowsOf(
+        typed(
+          `Levothyroxine ${strength} tablet`,
+          "Take 1 tablet daily",
+          "Lisinopril 10 mg tablet",
+          "Take 1 tablet daily",
+        ),
+      ).map(({ reading, doubt }) => [reading.values.strength, doubt ?? null]),
+    ).toEqual([
+      ["50 mcg", null],
+      ["10 mg", null],
+    ]);
+  });
+
+  it("takes a listed name as Spanish ends it for that name, with no doubt: the ending is no misreading", () => {
+    expect(
+      rowsOf(
+        typed(
+          "Metformina 500 mg - 1 tableta con cada comida",
+          "Atorvastatina 40 mg - 1 tableta por la noche",
+          "Levotiroxina 50 mcg - 1 tableta en ayunas",
+          "Amlodipino 10 mg - 1 tableta al día",
+        ),
+      ).map(({ reading, doubt }) => [reading.values.name, doubt ?? null]),
+    ).toEqual([
+      ["Metformin", null],
+      ["Atorvastatin", null],
+      ["Levothyroxine", null],
+      ["Amlodipine", null],
+    ]);
+    // With its accent, a letter not doubled, and the unit as Spanish writes it.
+    expect(
+      rowsOf(
+        typed(
+          "Losartán 50 mg - 1 tableta cada mañana",
+          "Penicilina 500 mg - 1 tableta cada 12 horas",
+          "Aspirina 100 UI - 2 gotas al día",
+        ),
+      ).map(({ reading, doubt }) => [reading.values.name, reading.values.strength, doubt ?? null]),
+    ).toEqual([
+      ["Losartan", "50 mg", null],
+      ["Penicillin", "500 mg", null],
+      ["Aspirin", "100 IU", null],
+    ]);
+    // A letter off that no language's ending explains is still the name's doubt.
+    expect(
+      rowsOf(
+        typed("Metfornin 500 mg - 1 tablet with each meal", "Atorvastatin 40 mg - 1 tablet at night"),
+      ).map(({ reading, doubt }) => [reading.values.name, reading.unsure, doubt ?? null]),
+    ).toEqual([
+      ["Metformin", ["name"], "unsure"],
+      ["Atorvastatin", [], null],
+    ]);
+  });
+
   it("fills a row's name read a letter off with the one listed medicine that near, as a label's is", () => {
     const rows = rowsOf(
       typed(
@@ -333,6 +394,217 @@ describe("medicationListTarget", () => {
     ).toEqual(["- | high blood pressure | sure", "- | pain at night | unsure"]);
   });
 
+  it("names the name as the doubt of a row whose name was set right from a near spelling", () => {
+    expect(
+      rowsOf(
+        typed(
+          "Amlodipne 5 mg tablet",
+          "Take 1 tablet daily, for shortness of breath",
+          "Metformin 500 mg tablet",
+          "Take 1 tablet twice daily",
+        ),
+      ).map(({ reading: { values, unsure }, doubt, byField }) =>
+        [
+          values.name,
+          values.reason ?? "-",
+          doubt ?? "sure",
+          unsure.join("+"),
+          byField ? "by field" : "",
+        ].join(" | "),
+      ),
+    ).toEqual(["Amlodipine | shortness of breath | unsure | name | by field", "Metformin | - | sure |  | "]);
+  });
+
+  it("takes a listed name in brackets after the name as its other name, and any other word there as doubt", () => {
+    expect(
+      rowsOf(
+        typed(
+          "Zestril (lisinopril) 10 mg tablet",
+          "Instructions: Take 1 tablet by mouth every morning.",
+          "Prescribed by: Tessa Example, PA-C",
+          "Glucophage (dropped) 500 mg tablet",
+          "Instructions: Take 1 tablet by mouth twice daily.",
+        ),
+      ).map(({ reading: { values }, doubt }) =>
+        [values.name ?? values.nameRead, doubt ?? "sure"].join(" | "),
+      ),
+    ).toEqual(["Zestril | sure", "Glucophage (dropped) | unsure"]);
+  });
+
+  describe("a layout whose labels and leads are its own", () => {
+    const read = (lines: readonly ScanLine[]) =>
+      rowsOf(lines).map(({ reading: { values }, doubt }) =>
+        [values.name ?? values.nameRead, values.strength, values.directions ?? "-", doubt ?? "sure"].join(
+          " | ",
+        ),
+      );
+    it.each([
+      [
+        "letters before each medicine",
+        typed(
+          "Example Rheumatology",
+          "a. Lisinopril 10 mg tab, 1 po qd",
+          "b. Metformin 500 mg tab, 1 po bid",
+        ),
+        ["Lisinopril | 10 mg | 1 po qd | sure", "Metformin | 500 mg | 1 po bid | sure"],
+      ],
+      [
+        "labels set off by a gap",
+        typed(
+          "EXAMPLE CLINIC PRINTOUT",
+          "DRUG    Lisinopril 10 mg tablet",
+          "USE     1 tablet every 12 hours",
+          "DRUG    Metformin 500 mg tablet",
+          "USE     1 tablet at bedtime",
+        ),
+        [
+          "Lisinopril | 10 mg | 1 tablet every 12 hours | sure",
+          "Metformin | 500 mg | 1 tablet at bedtime | sure",
+        ],
+      ],
+      [
+        "a numbered label and lines of marks between entries",
+        typed(
+          "Script 1: Lisinopril 10 mg tablet",
+          "Instructions: Take one tablet twice a day with food",
+          "==========",
+          "Med name  Albuterol 90 mcg inhaler",
+          "Directions  2 puffs every morning",
+          "==========",
+        ),
+        [
+          "Lisinopril | 10 mg | Take one tablet twice a day with food | sure",
+          "Albuterol | 90 mcg | 2 puffs every morning | sure",
+        ],
+      ],
+      [
+        "labels that ask",
+        typed(
+          "for the weekend sitter",
+          "What? Lisinopril 10 mg",
+          "When? every 8 hours if queasy",
+          "What? Metformin 500 mg",
+          "When? at night",
+        ),
+        ["Lisinopril | 10 mg | every 8 hours if queasy | sure", "Metformin | 500 mg | at night | sure"],
+      ],
+      [
+        "the time as a table's first column",
+        [
+          at(0, 0, "Time"),
+          at(170, 0, "Medicine"),
+          at(450, 0, "What to give"),
+          at(0, 1, "8 am"),
+          at(170, 1, "Lisinopril 10 mg"),
+          at(450, 1, "1 tablet"),
+          at(0, 2, "12 noon"),
+          at(170, 2, "Metformin 500 mg"),
+          at(450, 2, "2 tablets with lunch"),
+        ],
+        [
+          "Lisinopril | 10 mg | 8 am 1 tablet | sure",
+          "Metformin | 500 mg | 12 noon 2 tablets with lunch | sure",
+        ],
+      ],
+      [
+        "a till receipt's numbered lines",
+        typed(
+          "** EXAMPLE CORNER PHARMACY **",
+          "RX# 4410021  LISINOPRIL 10 MG TAB",
+          "  TAKE 1 TABLET EVERY 12 HOURS",
+          "  QTY 20            COPAY   $4.00",
+          "RX# 4410022  METFORMIN 500 MG TAB",
+          "  TAKE 2 TABLETS DAILY FOR 5 DAYS",
+          "  QTY 10            COPAY   $2.15",
+          "TOTAL                        $6.15",
+        ),
+        [
+          "Lisinopril | 10 mg | TAKE 1 TABLET EVERY 12 HOURS | sure",
+          "Metformin | 500 mg | TAKE 2 TABLETS DAILY FOR 5 DAYS | sure",
+        ],
+      ],
+      [
+        "the day before each medicine",
+        typed(
+          "Pill calendar for S. Sample",
+          "Mondays: lisinopril 10 mg, six small tablets",
+          "Daily: metformin 500 mg, one tablet with breakfast",
+        ),
+        [
+          "Lisinopril | 10 mg | Mondays six small tablets | sure",
+          "Metformin | 500 mg | Daily one tablet with breakfast | sure",
+        ],
+      ],
+    ])("reads %s", (_, lines, rows) => {
+      expect(read(lines)).toEqual(rows);
+    });
+
+    it("reads Spanish hours as how it is taken, and no LA after the name from a small word", () => {
+      expect(
+        read(
+          typed(
+            "Lisinopril 10 mg: 1 tableta en la noche.",
+            "Medicamento: Losartan 50 mg",
+            "Indicaciones: una tableta cada 12 horas",
+          ),
+        ),
+      ).toEqual([
+        "Lisinopril | 10 mg | 1 tableta en la noche. | sure",
+        "Losartan | 50 mg | una tableta cada 12 horas | sure",
+      ]);
+    });
+
+    it("ticks no row whose label holds a stop in place of how it is taken", () => {
+      const sure = (...lines: string[]) =>
+        read(typed(...lines))
+          .filter((row) => row.endsWith("| sure"))
+          .map((row) => row.split(" | ")[0]);
+      expect(
+        sure(
+          "What? Lisinopril 10 mg",
+          "When? every morning",
+          "What? Metformin 500 mg",
+          "When? never, she gave it up",
+          "What? Losartan 50 mg",
+          "When? not anymore",
+        ),
+      ).toEqual(["Lisinopril"]);
+      expect(
+        sure(
+          "DRUG    Lisinopril 10 mg tablet",
+          "USE     1 tablet every 12 hours",
+          "DRUG    Metformin 500 mg tablet",
+          "USE     none since March",
+        ),
+      ).toEqual(["Lisinopril"]);
+      expect(
+        sure(
+          "RX# 4410021  LISINOPRIL 10 MG TAB",
+          "  TAKE 1 TABLET EVERY 12 HOURS",
+          "RX# 4410022  METFORMIN 500 MG TAB",
+          "  RETURNED TO STOCK",
+          "==== the one above was thrown out ====",
+        ),
+      ).toEqual([]);
+    });
+  });
+
+  it("keeps the days of the week a medicine is taken on in its directions", () => {
+    expect(
+      rowsOf(
+        typed(
+          "Lisinopril 10 mg tablet - 1 tablet daily Monday-Friday",
+          "Metformin 500 mg tablet - 1 tablet twice daily Mon, Wed, Fri",
+          "Sertraline 50 mg tablet 1 daily lunes a viernes",
+        ),
+      ).map(({ reading: { values } }) => [values.directions, values.reason ?? "-"].join(" | ")),
+    ).toEqual([
+      "1 tablet daily Monday-Friday | -",
+      "1 tablet twice daily Mon, Wed, Fri | -",
+      "1 daily lunes a viernes | -",
+    ]);
+  });
+
   it("keeps what a medicine is for out of its directions, in a value of its own", () => {
     const of = (...lines: string[]) =>
       rowsOf(typed(...lines)).map(({ reading: { values, unsure }, doubt, byField }) =>
@@ -341,7 +613,7 @@ describe("medicationListTarget", () => {
           .join(" | "),
       );
     // Under its own label on a line under its medicine, the page proves what it is. After "for" where a mark
-    // sets it off it is in any words still: for the person's look, and that look settles the row.
+    // sets it off, a few plain words are read as printed and cost no look.
     expect(
       of(
         "Lisinopril 10 mg tablet",
@@ -352,8 +624,23 @@ describe("medicationListTarget", () => {
       ),
     ).toEqual([
       "Take 1 tablet daily | hypertension",
-      "Take 1 tablet twice daily with meals | diabetes | unsure | reason | by field",
-      "Take 1 tablet daily | la presión | unsure | reason | by field",
+      "Take 1 tablet twice daily with meals | diabetes",
+      "Take 1 tablet daily | la presión",
+    ]);
+    // A reason the page names that is no plain one by its shape is for the person's look, and one that may say a
+    // state is no reason: a number, a sentence, a word that tells a story.
+    expect(
+      of(
+        "Lisinopril 10 mg tablet - Take 1 tablet daily, for weakness of the left arm",
+        "Metformin 500 mg tablet - Take 1 tablet daily (for now)",
+        "Losartan 50 mg tablet - Take 1 tablet daily, for type 2 diabetes",
+        "Sertraline 50 mg tablet - Take 1 tablet daily (for paused)",
+      ),
+    ).toEqual([
+      "Take 1 tablet daily | weakness of the left arm | unsure | reason",
+      "Take 1 tablet daily | now | unsure | reason",
+      "Take 1 tablet daily, for type 2 diabetes | page",
+      "Take 1 tablet daily - for paused | unsure",
     ]);
     // Set off with no word for what it is, before the directions or after: out of them, and the row in doubt.
     expect(
@@ -535,7 +822,7 @@ describe("medicationListTarget", () => {
     ]);
   });
 
-  it("takes what a medicine is for out of the directions when it is said before them, and never ticks it in", () => {
+  it("takes what a medicine is for out of the directions when it is said before them", () => {
     const read = (...lines: string[]) =>
       rowsOf(typed(...lines)).map(({ reading: { values, unsure }, doubt, byField }) =>
         [
@@ -548,10 +835,7 @@ describe("medicationListTarget", () => {
       );
     expect(
       read("Lisinopril 10 mg for blood pressure, one in the morning", "Metformin 500 mg one twice a day"),
-    ).toEqual([
-      "one in the morning | blood pressure | unsure | reason | by field",
-      "one twice a day | - | sure |  | ",
-    ]);
+    ).toEqual(["one in the morning | blood pressure | sure |  | ", "one twice a day | - | sure |  | "]);
     // At the end it stays as printed; "for 5 days" is how long, not what for.
     expect(read("Lisinopril 10 mg one at bedtime for blood pressure")[0]).toMatch(
       /^one at bedtime for blood pressure \| - \|/,

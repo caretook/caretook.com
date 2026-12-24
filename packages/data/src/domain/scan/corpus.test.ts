@@ -20,8 +20,6 @@ const scores = scorePages(CORPUS, {
 const SHORT: Record<string, number> = {
   // Read as current under a heading of state nobody wrote down ("Medications on hold", "Finished medications").
   NoteStateHeadings: 10,
-  // An "On hold" column's yes and no are read the wrong way round.
-  TableHoldColumn: 9,
   // An end hidden in a slot ("Started: 1/5/2026-3/4/2026", "Prescribed by: Dr. Lark COMPLETED") isn't read as one.
   CardsEndInSlot: 10,
   // A hold heading nobody wrote down, under a medicine: read of the line over it, and its page unticked.

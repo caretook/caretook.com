@@ -37,7 +37,7 @@ const words = (text: string) => foldSearchText(text).match(/[\p{L}\p{N}]+/gu) ??
 // ---------------------------------------------------------------------------
 
 /** A bullet, a box to tick or a number before an entry. */
-const LEAD = /^\s*(?:[•·▪◦●○■□☐☑✓✔*>–—-]+|\(?\d{1,2}[.)])\s+/u;
+const LEAD = /^\s*(?:[•·▪◦●○■□☐☑✓✔*>–—-]+|\(?(?:\d{1,2}|[a-z])[.)])\s+/u;
 /** What sets a medicine off from how it is taken: a dash, a colon, an equals sign, an arrow, a row of dots. */
 const MARK = /\s+(?:[-–—:=]|[-=]+>|\.(?:\s?\.){2,})\s+|[,;]\s+/g;
 /** The same marks where they say nothing: the signs of them are no words left over. */
@@ -134,7 +134,7 @@ const OTHER_PART = new RegExp(
 const UNIT_WORD = /^(?:mg|mcg|g|kg|ml|l|meq|units?|iu|u|hr|hrs?|mm|cm)$/i;
 /** Words beside a form that say what kind it is: no value's, and nothing of another row. */
 const FORM_SAID = new Set(
-  "oral eye ear nasal pen pens nebulizer nebuliser concentrate chewable suppository suppositories solution suspension elixir syrup vial vials ointment gel lotion powder injection inhaler spray drops patch packet packets sachet sachets syringe syringes".split(
+  "oral eye ear nasal pen pens nebulizer nebuliser concentrate chewable suppository suppositories solution suspension elixir syrup vial vials ointment gel lotion powder injection inhaler aerosol spray drops patch packet packets sobre sobres sachet sachets syringe syringes".split(
     " ",
   ),
 );
@@ -144,14 +144,19 @@ const REACH =
 const PAGE_NUMBER = /^\W*(?:page|p[aá]gina|pg\.?)\s*\d+(?:\s*(?:of|de|\/)\s*\d+)?\W*$/i;
 /** A button a portal prints under each medicine. */
 const REQUEST = /^\W*request (?:a )?refills?\W*$/i;
+/** A receipt's sum, whole: "TOTAL   $24.44". */
+const MONEY =
+  /^\W*(?:(?:sub)?total|tax|amount due|balance due|you saved|importe|total a pagar)\W*\$?\s*\d[\d.,]*\W*$/i;
 const THANKS =
-  /^\W*(?:thank you(?: for your (?:business|order|visit))?|(?:muchas )?gracias(?: por su (?:compra|visita))?)\W*$/i;
+  /^\W*(?:thank you(?: for your (?:business|order|visit))?(?:\W+(?:see you soon|come again|have a (?:nice|good|great) day))?|keep this (?:slip|receipt|copy|page|list) for your records|(?:muchas )?gracias(?: por su (?:compra|visita))?|guarde (?:este|esta) (?:recibo|copia|hoja|lista) para sus registros)\W*$/i;
 /** How a page's foot opens: who printed it and when, when the next visit is. */
-const FOOT_LEAD = /^\W*(?:printed (?:by|on)|next (?:visit|appointment|appt)|follow[- ]?up|f\/u)\b[\s:]*/i;
+const FOOT_LEAD =
+  /^\W*(?:(?:date )?printed(?: by| on)?|(?:electronically |digitally )?signed(?: by| on)?|(?:sealed|packed|filled|checked|verified|prepared|dispensed) (?:by|on)|generated(?: by| on)?|(?:last )?(?:updated|reviewed)(?: by| on)?|as of|next (?:visit|appointment|appt)|follow[- ]?up|f\/u)\b[\s:]*/i;
 /** The words a foot, a phone number's line or an address may hold beside names, days and numbers. */
 const FOOT_WORDS = new Set(
   (
     "in on at am pm day days wk wks week weeks month months mo mos provider initials phone tel fax call " +
+    "a the your our us nurse nurses nursing station unit ward desk staff line pharmacist doctor " +
     "questions pharmacy office clinic cell mobile ext dr st street ave avenue rd road blvd boulevard drive ln " +
     "lane way ct court hwy highway suite ste calle avenida"
   ).split(" "),
@@ -170,11 +175,11 @@ const STREET = new Set(
  * Any other word may be said of a row ("Printed on 3/4 - the bottom one he gave up", "Next visit 3/4 Warfarin
  * Gone"), and a line all in capitals has no names to tell from words.
  */
-const onlyNamesAndDays = (text: string, isMedicine: (word: string) => boolean) => {
+const onlyNamesAndDays = (text: string, isMedicine: (word: string) => boolean, opened = 0) => {
   const lower = /\p{Ll}/u.test(text);
   const parts = [...text.matchAll(/\p{L}+|\d+|[^\p{L}\d\s]/gu)].map(([part]) => part);
   /** How many names may still follow the opener. */
-  let slot = 0;
+  let slot = opened;
   for (const [i, part] of parts.entries()) {
     if (!/\p{L}/u.test(part)) {
       // A number or a mark that sets words off ends the place a name stood in; a full stop or a colon doesn't.
@@ -182,9 +187,12 @@ const onlyNamesAndDays = (text: string, isMedicine: (word: string) => boolean) =
       continue;
     }
     const word = part.toLowerCase();
+    // A word that may say a state is no name, wherever it is written large ("Dr. Sato Gone", "W. Dropped").
     if (isMedicine(part)) return false;
     if (NAME_OPENER.has(word)) slot = 2;
+    // A foot's own word first: a nurse "line" is no line of the page.
     if (FOOT_WORDS.has(word) || CREDENTIAL.has(word)) continue;
+    if (TELLS.test(part) || WARY.test(part) || STATE_WORD.test(part)) return false;
     if (/^\p{Lu}$/u.test(part)) {
       slot = Math.max(slot, 1);
       continue;
@@ -202,19 +210,26 @@ const onlyNamesAndDays = (text: string, isMedicine: (word: string) => boolean) =
 };
 /** A line that is the page's and no medicine's, whole: its number, a portal's button, a receipt's thanks, a foot. */
 const isPageNote = (text: string, isMedicine: (word: string) => boolean) => {
-  if (PAGE_NUMBER.test(text) || REQUEST.test(text) || THANKS.test(text)) return true;
+  if (PAGE_NUMBER.test(text) || REQUEST.test(text) || THANKS.test(text) || MONEY.test(text)) return true;
   const lead = FOOT_LEAD.exec(text);
-  return !!lead && onlyNamesAndDays(text.slice(lead[0].length), isMedicine);
+  // "Printed by Sam Sample 12/20/2026": the lead's own "by" opens the place of a name.
+  return (
+    !!lead && onlyNamesAndDays(text.slice(lead[0].length), isMedicine, /\bby\W*$/i.test(lead[0]) ? 2 : 0)
+  );
 };
 /** A line that says how to reach someone and nothing else. */
 const reachOnly = (text: string, isMedicine: (word: string) => boolean) =>
   REACH.test(text) && onlyNamesAndDays(text, isMedicine);
 /**
  * A word that tells a story of a medicine, or stands for one: where it was, what became of it, which one. A
- * title or a wrapped line that holds one may say anything of any row ("The bottom one he gave up in March").
+ * title or a wrapped line that holds one may say anything of any row ("The bottom one he gave up in March",
+ * "Ignore the third entry").
  */
 const TELLS =
-  /(?<![\p{L}])(?:he|she|they|it|this|that|these|those|one|ones|off|since|instead|was|were|no|not|now|then|start\p{L}*|stop\p{L}*|hold|held|chang\p{L}*|new|old|last|next|gave|given|gone|dropped|quit|skip\p{L}*|bottom|top|above|below|[eé]l|ella|ellos|esto|eso|ya|desde|fue|era|nuev[oa]|viej[oa]|dej[oó]|suspend\p{L}*|cambi\p{L}*)(?![\p{L}])/iu;
+  /(?<![\p{L}])(?:he|she|they|it|this|that|these|those|one|ones|off|since|instead|was|were|no|not|now|then|start\p{L}*|stop\p{L}*|hold|held|chang\p{L}*|new|old|last|next|gave|given|gone|dropped|quit|skip\p{L}*|bottom|top|above|below|first|second|third|fourth|fifth|sixth|\d+(?:st|nd|rd|th)|#\s*\d+|number \d+|entry|entries|row|rows|line|lines|item|items|none|nothing|everything|both|rest|others?|ignor\p{L}*|disregard\p{L}*|except\p{L}*|omit\p{L}*|remov\p{L}*|delet\p{L}*|cross\p{L}*|scratch\p{L}*|forget|forgot\p{L}*|primer[oa]?|segund[oa]|tercer[oa]?|cuart[oa]|quint[oa]|[uú]ltim[oa]|fila|l[ií]nea|rengl[oó]n|ningun[oa]?|nada|salvo|olvid\p{L}*|tach\p{L}*|borr\p{L}*|elimin\p{L}*|[eé]l|ella|ellos|esto|eso|ya|desde|fue|era|nuev[oa]|viej[oa]|dej[oó]|suspend\p{L}*|cambi\p{L}*)(?![\p{L}])/iu;
+/** The words of `TELLS` that say something was done to a medicine, apart from those that only point at one. */
+const CHANGED =
+  /(?<![\p{L}])(?:off|since|instead|in place of|replac\p{L}*|swap\p{L}*|switch\p{L}*|en lugar de|en vez de|was|were|no|not|start\p{L}*|stop\p{L}*|hold|held|chang\p{L}*|new|old|gave|given|gone|dropped|quit|skip\p{L}*|none|nothing|x{3,}|ceas\p{L}*|supersed\p{L}*|withdr[ae]w\p{L}*|terminat\p{L}*|cancel\p{L}*|retir\p{L}*|abandon\p{L}*|shel(?:f|ved)|g[ai]ven? up|any ?more|never|rather than|lower\p{L}*|rais\p{L}*|increas\p{L}*|decreas\p{L}*|reduc\p{L}*|doubl\p{L}*|halv\p{L}*|cut|used to|leave|left|termin[oó]\p{L}*|ces[oó]\p{L}*|aument\p{L}*|baj[oó]\p{L}*|subi[oó]\p{L}*|nunca|quit\p{L}*|ignor\p{L}*|disregard\p{L}*|except\p{L}*|omit\p{L}*|remov\p{L}*|delet\p{L}*|cross\p{L}*|scratch\p{L}*|forget|forgot\p{L}*|ya|desde|fue|era|nuev[oa]|viej[oa]|dej[oó]|suspend\p{L}*|cambi\p{L}*|ningun[oa]?|nada|salvo|olvid\p{L}*|tach\p{L}*|borr\p{L}*|elimin\p{L}*)(?![\p{L}])/iu;
 /** A measured result, not a strength: "95 mg/dL", "4.1 mEq/L". */
 const MEASURED =
   /\d\s*(?:mg|g|mcg|ng|pg|meq|mmol|iu|u|units?)\s*\/\s*d?l\b|\bmmol\b|\d\s*\/\s*[uµ]l\b|\bmm\s*hg\b/i;
@@ -252,7 +267,7 @@ const REASON_LABEL =
 const END_LABEL = /^\W*(?:end(?:ed)?(?: date| on)?|stop(?:ped)?(?: date| on)?|fin)\s*:\s*/i;
 /** A pharmacy's small print under a medicine: how many were sent and what is left, never how it is taken. */
 const SUPPLY =
-  /\bdays?[- ]supply\b|^\W*(?:refills?|qty|quantity|copay|co-pay|rx\s*(?:#|no\b|number)|dispensed|suministro|surtidos?|cantidad)(?![\p{L}])/iu;
+  /\bdays?[- ]supply\b|^\W*(?:refills?|qty|quantity|copay|co-pay|rx\s*(?:#|no\b|number)(?!\s*\d+\s+\p{L}[\p{L}\s-]*\d[\d.,]*\s*(?:mg|mcg|g|ml|meq|units?|iu|%))|dispensed|suministro|surtidos?|cantidad)(?![\p{L}])/iu;
 /** Directions that open with one whole one taken at a time: "1 twice daily", "Take one tablet at night". */
 const ONE_TAKEN =
   /^\W*(?:(?:take|give|tomar?|tome)\s+)?(?:1|one|una?)\s+(?:tab\p{L}*|cap\p{L}*|pill\p{L}*|comprimid\p{L}*|pastill\p{L}*|c[aá]psula\p{L}*|daily|once|twice|every|each|at|in|with|by|po|qd|bid|tid|qid|qhs|qam|qpm|a day|al|cada|por|con|en)(?![\p{L}])(?!.*(?:½|¼|\bhalf\b|\bquarter\b|\band a\b|\bmedi[ao]\b))(?!.*(?:,|;|\b(?:and|then|or|y|luego|o)\b).*(?:\d|\b(?:two|three|four|dos|tres)\b))/iu;
@@ -265,8 +280,11 @@ const WANTS_NEXT =
 /** How often, said under its own word: a part of how it is taken. */
 const OFTEN_LABEL = /^\W*(?:frequency|how often|when|schedule|frecuencia|horario)\s*[:–—-]\s*/i;
 const DOSE_LABEL = /^\W*(?:dose|dosage|dosis)\s*[:–—-]\s*/i;
+/** A directions label with no colon: set off by a gap ("USE     1 tablet"), or asked ("When? at night"). */
+const GAP_LABEL =
+  /^\W*(?:(?:when|how)\s*\?\s*|(?:use|directions?|sig|instructions?|uso|indicaciones)\s{2,}(?=\S))/i;
 const DIRECTIONS_LABEL =
-  /^\W*(?:(?:patient )?directions?|instructions?|sig|how to take(?: it)?|how to use(?: it)?|indicaciones|instrucciones|c[oó]mo tomar(?:lo)?|toma|(?:take|how|tomar|c[oó]mo)(?=\s*:))\s*[:–—-]\s*/i;
+  /^\W*(?:(?:patient )?directions?|instructions?|sig|how to take(?: it)?|how to use(?: it)?|indicaciones|instrucciones|c[oó]mo tomar(?:lo)?|toma|(?:take|how|tomar|c[oó]mo)(?=\s*:))\s*[:–—-]\s*|^\W*(?:(?:when|how)\s*\?|(?:use|directions?|sig|instructions?)\s{2,}(?=\S))\s*/i;
 /** Words a list prints round a value, which are no part of one. */
 const LABEL_WORDS = new Set(
   (
@@ -299,16 +317,16 @@ const HEADS: readonly [Kind, RegExp][] = [
   ["form", /^(?:form|forma|presentacion)$/],
   [
     "directions",
-    /^(?:(?:label |patient )?(?:directions?|instructions?)|sig|how to take(?: it)?|how to use(?: it)?|how taken|how i take it|frequency|freq|how often|when|when (?:she|he|i|they|to) takes? it|when taken|indicaciones|instrucciones|como tomar(?:lo)?|frecuencia|horario)$/,
+    /^(?:(?:label |patient )?(?:directions?|instructions?)|sig|what to (?:give|take)|how to take(?: it)?|how to use(?: it)?|how taken|how i take it|frequency|freq|how often|when|when (?:she|he|i|they|to) takes? it|when taken|indicaciones|instrucciones|como tomar(?:lo)?|frecuencia|horario)$/,
   ],
   [
     "status",
     /^(?:status|estado|what to do|action|que hacer|(?:still |currently )?taking|current|active|sigue tomando)$/,
   ],
-  // A day in this column says the medicine was stopped then.
+  // A day in this column says the medicine was stopped then, and a yes that it is ("On hold": "Yes").
   [
     "stopped",
-    /^(?:stop date|end date|end|ended|date stopped|stopped(?: on)?|discontinued(?: on)?|fecha de suspension)$/,
+    /^(?:stop date|end date|end|ended|date stopped|stopped(?: on)?|discontinued(?: on)?|fecha de suspension|(?:on |put on )?hold|held|holding|paused|on pause|suspended|inactive|no longer taking|not taking|en pausa|suspendido|suspendida|en espera|ya no (?:lo |la )?toma)$/,
   ],
   // Beside a medicine, and no part of how it is taken: who ordered it, where and when it was filled, how many.
   [
@@ -334,10 +352,19 @@ const BARE_COUNT = /^\W*(?:\d+(?:[.,/]\d+)?|½|one|two|three|half|una?|dos|media
 /** A table's top row: every cell a column's name, one of them the medicine's or what is said of it. */
 const headerOf = (row: PageRow): Header | null => {
   if (row.cells.length < 2) return null;
+  const saidOf = (cell: ScanLine) => words(cell.text.replace(/_/g, " ")).join(" ");
+  const nameAt = row.cells.findIndex(
+    (cell) => HEADS.find(([, pattern]) => pattern.test(saidOf(cell)))?.[0] === "name",
+  );
   const header = row.cells.map((cell, i) => {
     // "med_name": a sheet's own way of writing two words.
-    const said = words(cell.text.replace(/_/g, " ")).join(" ");
-    const kind = HEADS.find(([, pattern]) => pattern.test(said))?.[0];
+    const said = saidOf(cell);
+    // "Time | Medicine | What to give": the time before the medicine is when it is taken. After it, it may be
+    // a chart's hours to initial, which the directions already say.
+    const kind =
+      /^(?:times?|hora)$/.test(said) && i < nameAt
+        ? ("directions" as const)
+        : HEADS.find(([, pattern]) => pattern.test(said))?.[0];
     if (!kind && TIME_HEAD.test(said))
       return { place: row.places[i]!, kind: "directions" as const, time: cell.text.trim() };
     return { place: row.places[i]!, kind, schedule: said === "schedule" };
@@ -437,6 +464,21 @@ const WARY =
  */
 const STATE_WORD =
   /(?<![\p{L}\d])(?:stop\p{L}*|discontinu\p{L}*|d\/c\p{L}*|dc(?:'?e?d)?|inactiv\p{L}*|paus\p{L}*|hold\p{L}*|held|finish\p{L}*|complet\p{L}*|replaced|changed|switched|suspend\p{L}*|quit|no longer|not tak(?:ing|en)|past|old|previous\p{L}*|former\p{L}*|ended|ends|end(?= ?(?:date|on\b|:))|expired|status|descontinu\p{L}*|interrump\p{L}*|dej\p{L}* de|ya no|cambiad[oa]s?|cambi[oó]|reemplazad[oa]s?|sustituid[oa]s?|anterior\p{L}*|pasad[oa]s?|termin\p{L}*|estado|en pausa|en espera)(?![\p{L}\d])/iu;
+/**
+ * A line that points at a medicine without its name, or speaks of giving, taking or resting one: "the one for
+ * cholesterol", "la del colesterol", "the blue ones", "her heart pill", "vamos a darle un descanso". What such a
+ * line says of the rows no list of words closes, so it is never waved off.
+ */
+const POINTS =
+  /(?<![\p{L}])(?:the (?:\p{L}+ ){0,2}ones?|that one|this one|those|these|(?:el|la|los|las) (?:del?|que|otr[oa]s?|mism[oa]s?)|es[eao]s?|aquel\p{L}*|pills?|tablets?|tabs?|capsules?|caps|med|medicine|medication|drugs?|doses?|drops|inhalers?|patch(?:es)?|shots?|injections?|insulin|vitamins?|supplements?|prescription|scripts?|pastillas?|p[ií]ldoras?|tabletas?|c[aá]psulas?|comprimidos?|medicamento|medicina|dosis|gotas|inhalador\p{L}*|parches?|inyecci\p{L}+|insulina|vitaminas?|receta|remedios?|(?<!(?:any|all|your|about|of|sus|los|las|cualquier) )(?:meds|medicines|medications|prescriptions|medicamentos|medicinas|recetas)|giv\p{L}*|gave|tak(?:e|es|ing|en)|took|rest\p{L}*|break|paus\p{L}*|skip\p{L}*|miss\p{L}*|d[aá]r\p{L}*|dando|d[aáe]le|tom[aáeoó]\p{L}*|descans\p{L}*|salt[aáeoó]\p{L}*|olvid\p{L}*)(?![\p{L}])/iu;
+/** What a pharmacy prints under a medicine: how many, how many refills, its number. */
+const SUPPLY_SLOT =
+  /(?<![\p{L}])(?:qty|quantity|refills?|rx|days? supply|cantidad|resurtidos?|surtid\p{L}*)\s*[:#.]?\s*\d/iu;
+/** A line set off as a heading is: in brackets or between marks, numbered, or ending in a colon. */
+const HEADING_SHAPE = /^\s*(?:[[(~*=#_<-]|\d+[.)]\s)|[\])~*=#_>:-]\s*$/u;
+/** Whether a line holds a word of stopping or changing: one that may say a medicine isn't taken as its row says. */
+const saysChange = (line: string) =>
+  WARY.test(line) || STATE_WORD.test(line) || CHANGED.test(line) || STRUCK.test(line) || CROSS.test(line);
 const A_DATE = "\\d{1,4}[./-]\\d{1,2}(?:[./-]\\d{1,4})?";
 const DATE_RANGE = new RegExp(`${A_DATE}\\s*(?:[-–—]|to|through|thru|until|a|al|hasta)\\s*${A_DATE}`, "i");
 /** A line struck through, as text keeps it: "~~Warfarin 5 mg~~", "(crossed out)". */
@@ -450,10 +492,64 @@ const ODD_MARK = /[^\P{So}®™©°]/gu;
  * say anything, a state in words no list will ever close.
  */
 const HOW_WORD =
-  /\d|(?<![\p{L}])(?:tab\p{L}*|cap\p{L}*|pill\p{L}*|puff\p{L}*|drop\p{L}*|spray\p{L}*|patch\p{L}*|units?|dose\p{L}*|one|two|three|half|once|twice|daily|day|days|night\p{L}*|bed\p{L}*|morning\p{L}*|evening\p{L}*|noon|afternoon|hours?|hrs?|weekly|weeks?|monthly|months?|am|pm|qd|bid|tid|qid|qhs|qam|qpm|prn|po|needed|every|each|with|without|before|after|at|by mouth|orally|food|meals?|breakfast|lunch|dinner|supper|water|milk|stomach|eye\p{L}*|ear\p{L}*|skin|nostril\p{L}*|apply|inject\p{L}*|inhal\p{L}*|swallow\p{L}*|whole|crush\p{L}*|chew\p{L}*|split\p{L}*|dissolv\p{L}*|shake|rins\p{L}*|mix\p{L}*|drink\p{L}*|upright|sparingly|avoid\p{L}*|alcohol|grapefruit|empty|tragar|enter[oa]s?|mastic\p{L}*|tritur\p{L}*|take|use|for|if|when|until gone|d[ií]as?|diari\p{L}*|noche\p{L}*|ma[ñn]ana\p{L}*|tarde\p{L}*|veces|vez|cada|con|sin|antes|despu[eé]s|comida\p{L}*|desayuno|cena|almuerzo|agua|boca|necesari\p{L}*|para|si|tomar?|usar?)(?![\p{L}])/iu;
+  /\d|(?<![\p{L}])(?:tab\p{L}*|cap\p{L}*|pill\p{L}*|puff\p{L}*|drop\p{L}*|spray\p{L}*|patch\p{L}*|units?|dose\p{L}*|one|two|three|half|once|twice|daily|day|days|night\p{L}*|bed\p{L}*|morning\p{L}*|evening\p{L}*|noon|afternoon|hours?|hrs?|weekly|weeks?|monthly|months?|am|pm|qd|bid|tid|qid|qhs|qam|qpm|prn|po|needed|every|each|with|without|before|after|at|by mouth|orally|food|meals?|breakfast|lunch|dinner|supper|water|milk|stomach|eye\p{L}*|ear\p{L}*|skin|nostril\p{L}*|apply|inject\p{L}*|inhal\p{L}*|swallow\p{L}*|whole|crush\p{L}*|chew\p{L}*|split\p{L}*|dissolv\p{L}*|shake|rins\p{L}*|mix\p{L}*|drink\p{L}*|upright|sparingly|avoid\p{L}*|alcohol|grapefruit|empty|tragar|enter[oa]s?|mastic\p{L}*|tritur\p{L}*|take|use|for|if|when|until gone|d[ií]as?|horas?|semanas?|semanal\p{L}*|mes|meses|mediod[ií]a|dormir|acostarse|ayunas|levantarse|despertar|gotas?|comprimid\p{L}*|c[aá]psula\p{L}*|pastilla\p{L}*|sobres?|diari\p{L}*|noche\p{L}*|ma[ñn]ana\p{L}*|tarde\p{L}*|veces|vez|cada|con|sin|antes|despu[eé]s|comida\p{L}*|desayuno|cena|almuerzo|agua|boca|necesari\p{L}*|para|si|tomar?|usar?)(?![\p{L}])/iu;
 /** As `HOW_WORD`, but for the words that may as well open what it is taken for: "for", "para". */
 const HOW_STRICT = new RegExp(HOW_WORD.source.replace("|for|", "|").replace("|para|", "|"), "giu");
 const holdsHow = (text: string) => text.search(HOW_STRICT) >= 0;
+const WEEKDAY =
+  "mon(?:days?)?|tue(?:s|sdays?)?|wed(?:s|nesdays?)?|thu(?:rs?|rsdays?)?|fri(?:days?)?|sat(?:urdays?)?|sun(?:days?)?|" +
+  "weekdays?|weekends?|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bados?|domingos?";
+const A_WEEKDAY = new RegExp(`(?<![\\p{L}])(?:${WEEKDAY})(?![\\p{L}])`, "iu");
+const ONLY_WEEKDAYS = new RegExp(
+  `^(?:[^\\p{L}\\d]|(?:${WEEKDAY}|and|to|through|thru|on|y|a|al|los)(?![\\p{L}]))+$`,
+  "iu",
+);
+/** Days of the week and nothing else ("Monday-Friday", "Mon, Wed and Fri"): when it is taken, never what for. */
+const isWeekdays = (text: string) => A_WEEKDAY.test(text) && ONLY_WEEKDAYS.test(text);
+/** Words of a sentence, which no medicine's name holds: who, what, whose, and what somebody did. */
+const SENTENCE =
+  /(?<![\p{L}])(?:the|about|what|who|which|is|are|am|be|been|her|his|him|my|our|we|you|your|me|us|them|their|call|ask|tell|see|said|says|told|went|got|has|have|had|will|can|should|did|does|do|la|los|las|qu[eé]|qui[eé]n|es|est[aá]|su|mi|nos|llam\p{L}*|dij\p{L}*)(?![\p{L}])/iu;
+/** Small words that make a few words into a sentence about something: where, when, whose, in place of what. */
+const JOINS =
+  /(?<![\p{L}])(?:in|of|on|at|to|from|until|before|after|by|as|if|when|en|de|del|hasta|antes|despu[eé]s|por|si|cuando)(?![\p{L}])/iu;
+/** Common reasons that hold a joining word, whole: known as they stand, by no pattern. */
+const REASON_PHRASES = new Set(
+  [
+    "shortness of breath",
+    "loss of appetite",
+    "lack of appetite",
+    "burning on urination",
+    "pain on urination",
+    "ringing in the ears",
+    "falta de aire",
+    "falta de apetito",
+    "perdida de apetito",
+    "ardor al orinar",
+    "dolor de cabeza",
+    "dolor de espalda",
+    "dolor de estomago",
+  ].map((phrase) => foldSearchText(phrase)),
+);
+/**
+ * What a medicine is for, plain by its shape: one to four words ("high blood pressure", "la presión"), with no
+ * number or day, no word of state, none that tells a story and none of how it is taken. Anything else may say
+ * more than a reason, and is for the person's look.
+ */
+const isPlainReason = (value: string) => {
+  const said = words(value);
+  if (REASON_PHRASES.has(foldSearchText(said.join(" ")).replace(/^(?:the|el|la) /, ""))) return true;
+  return (
+    said.length >= 1 &&
+    said.length <= 4 &&
+    !/\d/.test(value) &&
+    !TELLS.test(value) &&
+    !WARY.test(value) &&
+    !STATE_WORD.test(value) &&
+    !JOINS.test(value) &&
+    !holdsHow(value) &&
+    !A_WEEKDAY.test(value)
+  );
+};
 /** Whether a word of how a medicine is taken stands in it: a number alone ("DM2", "type 2") is none. */
 const saysHow = (text: string) => holdsHow(text.replace(/\d/g, " "));
 const NUMBER_WORD =
@@ -480,6 +576,16 @@ const saysState = (text: string) =>
   DATE_RANGE.test(text) ||
   (DO_NOT.test(text) && words(text).length <= 6);
 /** Whether a Stopped or End column, or such a label, holds an answer: anything but nothing or a no. */
+/** A name as written with no letter doubled, no "th", "ph", "ch" or "y", and no ending vowel: alike in two languages. */
+const plainSpelling = (word: string) =>
+  foldSearchText(word)
+    .replace(/th/g, "t")
+    .replace(/ph/g, "f")
+    .replace(/ch/g, "c")
+    .replace(/y/g, "i")
+    .replace(/(\p{L})\1/gu, "$1")
+    .replace(/[aeo]$/, "");
+const YES_NO = /^(?:yes|y|s[ií]|no|n)$/i;
 const isAnswer = (text: string) =>
   /[\p{L}\d]/u.test(text) &&
   !/^\W*(?:no|n|none|n\/a|na|active|current|(?:still )?taking|not stopped|ongoing)\W*$/i.test(text);
@@ -521,7 +627,7 @@ const leftOver = (
           .map(
             (one, at) =>
               (at && /^\p{N}/u.test(one) && /^\p{N}/u.test(strength[at - 1]!) ? "\\W+" : at ? "\\W*" : "") +
-              one.replace(/\W/g, "\\$&"),
+              one.replace(/[^\p{L}\p{N}\s]/gu, "\\$&"),
           )
           .join("")}(?![\\p{L}\\p{N}])`,
         "giu",
@@ -530,7 +636,13 @@ const leftOver = (
   return source
     .split("\n")
     .flatMap((line) => {
-      const said = line.replace(LEAD, "").replace(BRAND_SAID, " ");
+      const said = line
+        .replace(LEAD, "")
+        .replace(BRAND_SAID, " ")
+        // A microgram however it is printed is the "mcg" the strength has.
+        .replace(/(\d\s*)(?:[\u00b5\u03bcu]g)(?![\p{L}\p{N}])/giu, "$1mcg")
+        // And "UI" is the "IU" it has, as Spanish writes it.
+        .replace(/(\d\s*)ui(?![\p{L}\p{N}])/giu, "$1iu");
       return tokens(again ? foldSearchText(said).replace(again, " ") : said);
     })
     .filter((token) => {
@@ -639,7 +751,7 @@ const RNG = /(?<=\d\s?)rng\b/gi;
 const ONE = /(?<![\p{L}\d])[lI](?=[\dOo]{1,3}\s*(?:mg|mcg|ml|g|meq)\b)/giu;
 /** The word a form puts before the medicine's name. */
 const NAME_LABEL =
-  /^\W*(?:(?:(?:medication|medicine|drug|generic|med) name|name|medication|medicine|drug|rx|prescription|product|item|medicamento|receta|nombre(?: del medicamento)?)\s*:|(?:product|item|medication|medicine)\s+[–—-]\s)\s*/i;
+  /^\W*(?:(?:(?:medication|medicine|drug|generic|med) name|name|medication|medicine|drug|rx|prescription|product|item|medicamento|receta|nombre(?: del medicamento)?)\s*:|(?:script|rx|prescription|item|med|medication|medicine)\s*#?\s*\d{1,2}\s*:|what\s*\?|rx\s*#\s*\d+\s+|(?:product|item|medication|medicine)\s+[–—-]\s|(?:drug|med name|medication|medicine|item|product)\s{2,}(?=\S))\s*/i;
 /** The word a form puts before the strength, which is no medicine's name. */
 const STRENGTH_LABEL = /^\W*(?:strength|concentraci[oó]n|potencia)\s*:\s*/i;
 /** Every word a form may put before a value on a line that holds several: "Medicine: X Dose: 10 mg When: …". */
@@ -649,8 +761,15 @@ const FIELD_LABELS =
  * When it is taken, said before the medicine on its line: "Breakfast: memantine 10 mg", "Con el desayuno: …".
  * It is how that medicine is taken, and no part of its name.
  */
-const TIME_LEAD =
-  /^\W*((?:(?:at|with|before|after|every|each|con el|con la|antes del?|despu[eé]s del?|en la|por la|al|a la)\s+)?(?:breakfast|lunch|dinner|supper|morning|noon|midday|afternoon|evening|night|bedtime|am|pm|desayuno|almuerzo|comida|cena|ma[ñn]ana|mediod[ií]a|tarde|noche|\d{1,2}(?::\d{2})?\s*(?:am|pm)))\s*[:–—-]\s+(?=\p{L}{3})/iu;
+const TIME_LEAD = new RegExp(
+  "^\\W*((?:(?:at|with|before|after|every|each|con el|con la|antes del?|despu[eé]s del?|en la|por la|al|a la)\\s+)?" +
+    "(?:breakfast|lunch|dinner|supper|morning|noon|midday|afternoon|evening|night|bedtime|am|pm|desayuno|almuerzo|" +
+    "comida|cena|ma[ñn]ana|mediod[ií]a|tarde|noche|\\d{1,2}(?::\\d{2})?\\s*(?:am|pm))|" +
+    // "Mondays:", "Tuesdays through Sundays:", "Every other Friday:", "Daily:".
+    `(?:(?:every other|every|each|cada)\\s+)?(?:${WEEKDAY})(?:\\s*(?:through|thru|to|and|a|y|-)\\s*(?:${WEEKDAY}))?|` +
+    "daily|nightly|weekly|diario)\\s*[:–—-]\\s+(?=\\p{L}{3})",
+  "iu",
+);
 
 /** A salt as a Spanish list writes it. */
 const SALTS_ES = new Set(
@@ -687,6 +806,8 @@ type Block = {
   unsureOf: readonly ListedField[];
   /** Words of its lines went into no value, or into one no rule could know them for: they may say anything. */
   stray: boolean;
+  /** Words left over are all that leaves it unsure. */
+  strayOnly: boolean;
   /** Words went into the reason that the page doesn't say are one. */
   loose: boolean;
 };
@@ -728,6 +849,8 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
   const isName = isNameLine(lists.matchName);
   const listed = (word: string) => lists.matchName(word) !== null;
   const pageNote = (said: string) => isPageNote(said, listed);
+  /** The words printed as another language spells a listed name. */
+  const otherSpelled = new Set<string>();
   /** The lines `clean` mended a misread name in. */
   const mended = new Set<string>();
   /** A line without its bullet, and without the brands a list gives beside the name. */
@@ -750,12 +873,14 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
     const led = fixed.replace(LEAD, "").replace(NAME_LABEL, "").replace(STRENGTH_LABEL, "");
     const timed = TIME_LEAD.exec(led);
     const spelled = timed && !startsDirections(led.slice(timed[0].length)) ? led.slice(timed[0].length) : led;
-    // A listed name as another language ends it ("Aspirina", "Levotiroxina"): the name the list has, in doubt.
-    const plain = spelled.replace(/^\p{L}{6,}(?![\p{L}\d])/u, (word) =>
-      lists.matchName(word) === null && !DIRECTIONS_WORDS.has(foldSearchText(word))
-        ? (otherSpelling(word) ?? word)
-        : word,
-    );
+    // A listed name as another language ends it ("Aspirina", "Levotiroxina"): the name the list has. No
+    // misreading: the ending is that language's own, and the word as printed is no word left over.
+    const plain = spelled.replace(/^\p{L}{6,}(?![\p{L}\d])/u, (word) => {
+      if (lists.matchName(word) !== null || DIRECTIONS_WORDS.has(foldSearchText(word))) return word;
+      const other = otherSpelling(word);
+      if (other) otherSpelled.add(foldSearchText(word));
+      return other ?? word;
+    });
     const brandless = plain
       .replace(/\s*\(([^()]*)\)/g, (all: string, inside: string, at: number) => {
         const brands = inside.split(/[,;/]|\bor\b|\by\b/).map((one) => one.trim());
@@ -766,14 +891,17 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
       })
       .replace(KNOWN_AS, "")
       .trim();
-    return { text: unslashed(brandless), fixed: fixed !== line || plain !== spelled };
+    return { text: unslashed(brandless), fixed: fixed !== line };
   };
   const otherSpelling = (word: string) => {
     const ends = [word.replace(/[ao]$/i, ""), word.replace(/[ao]$/i, "e"), `${word}e`];
     for (const end of ends)
       for (const tried of [end, end.replace(/ti/gi, "thy"), end.replace(/f/gi, "ph")])
         if (tried !== word && lists.matchName(tried) !== null) return tried;
-    return null;
+    // Or spells it as that language does, letter for letter ("Nitroglicerina", "Alopurinol", "Amoxicilina"):
+    // the one listed name near it that is the same word once both are written plainly.
+    const near = lists.nearName?.(word) ?? null;
+    return near && !/\s/.test(near) && plainSpelling(near) === plainSpelling(word) ? near : null;
   };
   /**
    * "Metoprolol / 25 mg / 1 tablet / twice a day / heart": fields with a mark between them. The first are the
@@ -990,6 +1118,7 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
   const shaped = new Set<PageRow>();
   let open = false;
   const starts = (row: PageRow) => {
+    if (typedTops.has(row)) return false;
     // "HYDROCODONE-" over "ACETAMINOPHEN 5-325 MG" is one name on two lines.
     const goesOn = open;
     const first = (row.cells.find((cell) => /\p{L}/u.test(cell.text))?.text ?? "").replace(STOP_LEAD, "");
@@ -1007,22 +1136,30 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
         (!!opens(first) || startsUnknown(clean(row.text.replace(STOP_LEAD, "")))));
     open = begins && !goesOn && ENDS_OPEN.test(first);
     // A page's foot (its number, who printed it, the next visit's day) is no medicine.
-    return begins && !goesOn && !pageNote(row.text);
+    // A line under a directions label is no medicine, whatever its shape ("Directions  2 puffs every morning").
+    const labelled = row.cells.length === 1 && DIRECTIONS_LABEL.test(row.text);
+    return begins && !goesOn && !pageNote(row.text) && !reaches(row) && !labelled;
   };
+  /** How to reach someone ("Nurse line (555) 555-0142"): no medicine, and no line of the one over it. */
+  const reaches = (row: PageRow) =>
+    row.cells.length === 1 &&
+    reachOnly(row.text, listed) &&
+    strengthIn(row.text) === null &&
+    !startsDirections(row.text);
   const alone = (row: PageRow) =>
     tableOf(row) !== null ||
     headingOf(row) !== null ||
     pageNote(row.text) ||
-    // How to reach someone is no line of the medicine over it.
-    (row.cells.length === 1 &&
-      reachOnly(row.text, listed) &&
-      strengthIn(row.text) === null &&
-      !startsDirections(row.text)) ||
+    reaches(row) ||
     STOPPED_MANY.test(row.text) ||
     STOP_HEAD.test(row.text) ||
     asides.has(row) ||
     outside.has(row);
 
+  /** The rows under a typed table's top line whose last column asks whether the medicine is held. */
+  const heldEnd = new Set<PageRow>();
+  /** A typed table's top lines, each with the words of it that name no column anyone knows. */
+  const typedTops = new Map<PageRow, string>();
   const read = (rows: readonly PageRow[], header: Header | null): Block => {
     let status: Block["status"] = null;
     let statusAlone = false;
@@ -1063,7 +1200,7 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
      * page says so itself (a column, a label, "for …"); else it is only words that say nothing of how it is
      * taken, and the row is for the person's look. False for one that may say a state or more of the medicine.
      */
-    const takeReason = (piece: string, sure: boolean, proved = false) => {
+    const takeReason = (piece: string, sure: boolean, proved = false, named = false) => {
       const value = piece.trim().replace(/^[\s,;:.–—-]+|[\s,;:.–—-]+$/g, "");
       if (
         !(sure ? /\p{L}{2}/u : /\p{L}{3}/u).test(value) ||
@@ -1079,7 +1216,8 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
       // What it is for may be said in any words, so no rule can know them: it is for the person's look, and
       // where the page says itself that this is the reason ("Indication: …"), that look settles the row. Only a
       // cell that went whole into it, under a column the list names for it, is proved and in no doubt.
-      if (!proved) doubted.add("reason");
+      // But one the page names itself and that is plain by its shape is read as printed, and costs no look.
+      if (!proved && !(named && isPlainReason(value))) doubted.add("reason");
       if (!sure) loose = true;
       return true;
     };
@@ -1112,6 +1250,7 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
         const stays =
           !/\p{L}{3}/u.test(piece) ||
           holdsHow(rest) ||
+          isWeekdays(rest) ||
           // "4 (four) times a day": a number in words says how much again.
           words(rest).every((word) => NUMBER_WORD.test(word)) ||
           (!label &&
@@ -1120,7 +1259,12 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
           // "(extended release)", "tablet, extended release": the medicine's own words, and no reason.
           words(rest).every((word) => isRelease(word) || isSalt(word) || !!formOf(word)) ||
           // A piece in brackets of its own is set apart by the page: no words lost among the directions.
-          !takeReason(rest, !!label || (mark.includes("(") && !!parts[i + 1]?.startsWith(")")));
+          !takeReason(
+            rest,
+            !!label || (mark.includes("(") && !!parts[i + 1]?.startsWith(")")),
+            false,
+            !!label,
+          );
         if (stays) {
           out += mark + piece;
           continue;
@@ -1156,6 +1300,11 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
           ({ apart, tail } = next);
           ignored.push(apart);
         }
+        // "Prescribed by: T. Lark, PA-C": the letters after a name are the slot's too.
+        if (tail && /\p{L}/u.test(tail) && words(tail).every((word) => CREDENTIAL.has(word))) {
+          ignored.push(tail.trim());
+          tail = "";
+        }
         // A name can't be told from any other word written large: one that may say stopped leaves doubt.
         if (WARY.test(apart)) unsure = true;
         const end = END_LABEL.exec(tail);
@@ -1165,6 +1314,14 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
       }
       // A column no header word names: a state there is still the medicine's, and its other words are checked
       // as left over.
+      // A line of marks that parts two entries ("==========") says nothing.
+      if (/^[\s=_*~#.–—-]{3,}$/.test(whole)) continue;
+      // "USE     1 tablet at bedtime", "When? at night": a label set off by a gap or a question mark.
+      const gap = GAP_LABEL.exec(whole);
+      if (gap) {
+        excused.push(gap[0]);
+        whole = whole.slice(gap[0].length);
+      }
       const forWhat = REASON_LABEL.exec(whole);
       const after = forWhat ? whole.slice(forWhat[0].length) : "";
       // "Use: Take 1 tablet daily", "Uso: 1 al día": a label that may name the reason, and words after it that
@@ -1183,7 +1340,7 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
         // Proved: a cell under a column named for it, or its own label on a line of its own under the medicine
         // with nothing of how it is taken after it ("Use: pain at night" is for the person's look).
         else if (
-          takeReason(told, true, forWhat ? lone && kept.length > 0 && !saysHow(told) : true) &&
+          takeReason(told, true, forWhat ? lone && kept.length > 0 && !saysHow(told) : true, !!forWhat) &&
           forWhat
         )
           excused.push(forWhat[0]);
@@ -1230,7 +1387,14 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
       if (mended.has(text)) doubted.add("name");
       // A state set off at the line's end by a gap, as a list with a Status column pastes: "…   EXPIRED".
       const atEnd = /\s{2,}(\p{L}+)\s*$/u.exec(text);
-      if (atEnd && strengthIn(text) !== null && said(statusOf(atEnd[1]!, true), false))
+      // Under a last column headed "On hold", a yes is the stop and a no is none.
+      const asked = atEnd && rows.some((row) => heldEnd.has(row)) && YES_NO.test(atEnd[1]!);
+      if (asked && strengthIn(text) !== null) excused.push(atEnd[1]!);
+      if (
+        atEnd &&
+        strengthIn(text) !== null &&
+        said(asked ? (isAnswer(atEnd[1]!) ? "stopped" : "active") : statusOf(atEnd[1]!, true), false)
+      )
         text = text.slice(0, atEnd.index).trim();
       const inBrackets = IN_BRACKETS.exec(text);
       if (inBrackets && (PLAINLY.test(inBrackets[1]!) || ONLY_A_DAY.test(inBrackets[2]!))) {
@@ -1316,6 +1480,7 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
         DIRECTIONS_LABEL.test(text) ||
         OFTEN_LABEL.test(text) ||
         labelled ||
+        !!gap ||
         verbless ||
         reasoned
       ) {
@@ -1517,6 +1682,12 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
       if (key === "directions" && formOnly) continue;
       else if (label[key].unsure) unsureOf.add(key);
       else if (label[key].value) values[key] = label[key].value;
+    // "Clonazepam 0.5 mg: 1 tableta en la noche": a small word of the directions is no "LA" after the name.
+    if (
+      / LA$/.test(values.name ?? "") &&
+      !kept.some(({ text }) => /\bLA\b/.test(text) || /\p{L}\s+la\s+\d/iu.test(text))
+    )
+      values.name = values.name!.slice(0, -3);
     // A line that is a medicine by its shape among medicines: its words are its name, as read, in doubt.
     const shapedHead = rows.some((row) => shaped.has(row)) ? kept[0]?.text.trim() : undefined;
     if (shapedHead && !values.name) {
@@ -1554,11 +1725,14 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
         last &&
         !WANTS_MORE.test(last[0]) &&
         // "1 en ayunas", "2 under the tongue": a small word that joins goes on with how it is taken.
-        !/^\s*(?:in|on|of|by|to|as|per|under|into|via|en|al|a|de|por|bajo)\s/i.test(tail) &&
+        !/^\s*(?:in|on|of|by|to|as|per|under|into|via|during|while|en|al|a|de|por|bajo|durante|mientras)\s/i.test(
+          tail,
+        ) &&
         // "mornings only", "daily except Monday": a limit on when goes on with it.
         !/^\s*(?:only|except|but|not|skip|alone|solo|excepto|menos)(?![\p{L}])/iu.test(tail) &&
         !/^\s*(?:for|para)\s/i.test(tail) &&
         !/[,;:()]/.test(tail) &&
+        !isWeekdays(tail) &&
         !words(tail).some((word) => !!formOf(word) || ROUTES.has(word)) &&
         takeReason(tail, false)
       )
@@ -1568,7 +1742,7 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
     // end ("one at bedtime for sleep") it stays as printed.
     const led = /^(for|para)\s+([^,;:()–—]{2,60}?)\s*[,;:–—]\s*(\S.*)$/iu.exec(values.directions ?? "");
     if (led && !holdsHow(led[2]!) && (startsDirections(led[3]!) || opensVerbless(led[3]!))) {
-      if (takeReason(led[2]!, true)) {
+      if (takeReason(led[2]!, true, false, true)) {
         values.directions = led[3]!.trim();
         excused.push(led[1]!);
       } else doubted.add("directions");
@@ -1592,6 +1766,10 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
         .replace(/^[\s,;:–—-]+|[\s,;:–—-]+$/g, "");
       if (/\p{L}{3}/u.test(printed)) values.nameRead = printed;
     }
+    // "Zestril (dropped) 10 mg": a name as printed that holds brackets may say anything in them.
+    if (!values.name && /[()]/.test(values.nameRead ?? "")) {
+      unsure = true;
+    }
 
     // A second strength on a medicine's line: which one it is can't be told. Filling first, the first shows,
     // as it does when the second stands in a cell of its own.
@@ -1611,11 +1789,35 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
     if (lines.filter(({ text }) => startsDirections(text)).length > 1) unsure = true;
 
     // Words no field took: another medicine's line, or a part of this one that was misread.
+    // A microgram however it is printed ("µg", "ug") is the "mcg" the strength has.
+    const micro = /mcg/.test(values.strength ?? "")
+      ? ["ug", "\u00b5g", "\u03bcg"]
+      : /IU/.test(values.strength ?? "")
+        ? ["ui"]
+        : [];
     const taken = new Set(
-      [values.name, values.nameRead, values.strength, values.directions, directions, ...excused].flatMap(
-        (value) => scanTokens(value ?? ""),
-      ),
+      [
+        values.name,
+        values.nameRead,
+        values.strength,
+        values.directions,
+        directions,
+        ...excused,
+        ...micro,
+      ].flatMap((value) => scanTokens(value ?? "")),
     );
+    // "Amlodipne": a word the name was set right from is the name's doubt, and no word left over.
+    if (values.name && lists.nearName) {
+      const name = foldSearchText(values.name);
+      for (const { text } of lines)
+        for (const word of text.match(/\p{L}{4,}/gu) ?? []) {
+          const [token] = scanTokens(word);
+          if (!token || taken.has(token) || foldSearchText(lists.nearName(word) ?? "") !== name) continue;
+          taken.add(token);
+          excused.push(word);
+          doubted.add("name");
+        }
+    }
     const left = lines.some(
       ({ text }) =>
         !isOtherField(text) &&
@@ -1623,6 +1825,8 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
           (word) =>
             /\p{L}/u.test(word) &&
             !taken.has(word) &&
+            // "Losartán": the name with its accent is the name.
+            !taken.has(foldSearchText(word)) &&
             !LABEL_WORDS.has(word) &&
             !formOf(word) &&
             !isRelease(word) &&
@@ -1653,6 +1857,7 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
       aloneAfter: rows.findIndex((row) => row.cells.length === 1 && BARE_STOPPED.test(row.text)),
       unsure: unsure || left || loose || nothingBeside,
       stray: left || loose,
+      strayOnly: (left || loose) && !unsure && !nothingBeside,
       loose,
     };
   };
@@ -1662,11 +1867,17 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
   const foundOn: number[] = [];
   /** The pages that speak of state outside a status column read whole, or whose order of lines is unproved: none of their rows is sure. */
   const untied = new Map<number, PageDoubt>();
+  /** The pages whose unread lines are never an aside, whatever their words. */
+  const firm = new Set<number>();
+  /** The rows in doubt only for whole lines of theirs that no value took, with those lines. */
+  const strayLines = new Map<number, string[]>();
+  /** The lines with a medicine somewhere under them on their page: each may head it. */
+  const overEntry = new Set<string>();
   /** No row of this page is sure, and why: the line that says a state, or the one no row took. */
   const untie = (page: number, kind: PageDoubt["kind"], ...lines: string[]) => {
     const now = untied.get(page);
     // A state said is the graver: it is what the page is told of.
-    const order = ["order", "unread", "state"] as const;
+    const order = ["order", "aside", "unread", "state"] as const;
     const first = !now || order.indexOf(kind) > order.indexOf(now.kind);
     const kept = first ? [] : now.lines;
     const more = !now || kind === now.kind || first ? lines.map((line) => line.trim()).filter(Boolean) : [];
@@ -1996,6 +2207,22 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
       ...((opensVerbless(how) || startsDirections(how)) && { directions: how }),
     });
   }
+  // A typed table's top line whose last column asks whether the medicine is held ("…    On hold"): the rows
+  // under it answer that at their end.
+  {
+    let held = false;
+    for (const row of rows) {
+      const heads = row.cells.length === 1 ? row.text.trim().split(/\s{2,}/) : [];
+      const kinds = heads.map(
+        (head) => HEADS.find(([, pattern]) => pattern.test(words(head).join(" ")))?.[0],
+      );
+      if (kinds.length >= 3 && kinds.includes("name") && kinds.filter(Boolean).length * 2 >= kinds.length) {
+        held = kinds.at(-1) === "stopped";
+        typedTops.set(row, heads.filter((_, i) => !kinds[i]).join(" "));
+      } else if (tableOf(row) || headingOf(row) !== null) held = false;
+      else if (held) heldEnd.add(row);
+    }
+  }
   // Under the heading of a part that lists no medications, every row is that part's.
   const outside = new Set<PageRow>();
   {
@@ -2066,6 +2293,14 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
   }
   const bareStops = rows.filter((row) => row.cells.length === 1 && BARE_STOPPED.test(row.text)).length;
   const entries = pageEntries(rows, starts, alone, (row) => pageNote(row.text));
+  {
+    const under = new Set<number>();
+    for (const row of [...rows].reverse()) {
+      if (under.has(pageOf(row)))
+        for (const text of [row.text, ...row.cells.map((cell) => cell.text)]) overEntry.add(text.trim());
+      if (starts(row)) under.add(pageOf(row));
+    }
+  }
   /** Whether a medicine comes next, before any heading. */
   const entryFollows = (at: number) => {
     for (const next of entries.slice(at + 1)) {
@@ -2076,6 +2311,16 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
   };
   for (const [at, one] of entries.entries()) {
     if ("other" in one) {
+      // A typed table's top line names its columns: no state said, no medicine, and a new part of the page.
+      const typedTop = typedTops.get(one.other);
+      if (typedTop !== undefined) {
+        if (saysState(typedTop)) untie(pageOf(one.other), "state", one.other.text);
+        part = "medicines";
+        header = null;
+        stoppedBelow = false;
+        doubtBelow = false;
+        continue;
+      }
       const table = tableOf(one.other);
       // A table's top with a status column says no state itself: what its cells say is each row's.
       const column = !!table?.some(({ kind }) => kind === "status");
@@ -2105,11 +2350,15 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
         /\p{L}{3}/u.test(one.other.text) &&
         words(one.other.text).length <= 8 &&
         !TIME_HEAD.test(words(one.other.text).join(" ")) &&
+        !reachOnly(one.other.text, listed) &&
         !ofMedicine(one.other.text) &&
         foundOn.includes(pageOf(one.other)) &&
         "entry" in (entries[at + 1] ?? {})
-      )
+      ) {
         untie(pageOf(one.other), "unread", one.other.text);
+        // What it heads may be anything ("[ Back on the shelf ]"): never an aside to wave off.
+        firm.add(pageOf(one.other));
+      }
       // A line under a part that isn't medicines (allergies, appointments) is left alone, as is one a rule acted on.
       if (
         !table &&
@@ -2122,6 +2371,7 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
         statusOf(one.other.text) === null &&
         !STOP_HEAD.test(one.other.text) &&
         !STOPPED_MANY.test(one.other.text) &&
+        !reachOnly(one.other.text, listed) &&
         ofMedicine(one.other.text)
       ) {
         unread.push(one.other.text);
@@ -2150,7 +2400,11 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
             !WARY.test(said) &&
             !TELLS.test(said) &&
             !words(said).some(listed));
-        if (!harmless) untie(pageOf(one.other), "unread", said);
+        if (!harmless) {
+          untie(pageOf(one.other), "unread", said);
+          // A line that names a medicine and is no row's own speaks of that medicine: never an aside.
+          if (words(said).some(listed)) firm.add(pageOf(one.other));
+        }
       }
       if (asides.has(one.other)) continue;
       const heading = table ? "medicines" : headingOf(one.other);
@@ -2249,6 +2503,8 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
       .split("\n")
       .map((line) =>
         respelled(line)
+          // A line of marks that parts two entries.
+          .replace(/^[\s=_*~#.–—-]{3,}$/, " ")
           .replace(ONE, "1")
           .replace(NOUGHT, "0")
           .replace(RNG, "mg")
@@ -2270,12 +2526,22 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
     // "lisinopril (Zestril) 10 mg": a name written large in brackets between the name and its strength is its
     // brand, where it may say no state.
     const brand =
-      /^\W*\p{L}[\p{L}-]*(?:\s\p{L}[\p{L}-]*)?\s*\((\p{Lu}[\p{L}-]{2,24}(?:\s\p{Lu}[\p{L}-]*)?)\)\s*\d/u.exec(
+      /^\W*\p{L}[\p{L}-]*(?:\s\p{L}[\p{L}-]*)?\s*\((\p{L}[\p{L}-]{2,24}(?:\s\p{Lu}[\p{L}-]*)?)\)\s*\d/u.exec(
         printed,
       )?.[1];
-    const branded = brand && values.name && !WARY.test(brand) && !saysState(brand) ? tokens(brand) : [];
+    // In small letters ("Jardiance (empagliflozin) 10 mg") only a listed medicine's name is one.
+    const branded =
+      brand &&
+      values.name &&
+      !WARY.test(brand) &&
+      !saysState(brand) &&
+      (/^\p{Lu}/u.test(brand) || lists.matchName(brand) !== null)
+        ? tokens(brand)
+        : [];
     const over = leftOver(printed, values, [...block.excused, ...branded]).filter(
-      (token) => !FORM_SAID.has(token) && (!values.name || lists.matchName(token) !== values.name),
+      (token) =>
+        !FORM_SAID.has(token) &&
+        (!values.name || (lists.matchName(token) !== values.name && !otherSpelled.has(token))),
     );
     const stray = block.stray || marked || over.length > 0;
     // What leaves the row as a whole in doubt, whatever its values.
@@ -2310,9 +2576,45 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
       const held = one.entry.filter((row) => tokens(row.text).some((token) => spoken.has(token)));
       untie(on, "unread", ...(held.length ? held : one.entry).map((row) => row.text));
     }
+    // A row that proves nothing of a medicine (no listed name, no strength, no form) took its lines only by
+    // their shape. Where its words read as a sentence, or nothing says how it is taken, the lines may say
+    // anything of any row ("Call the nurse about what went 555-555-0142"): no row of their page is sure.
+    if (
+      !stopped &&
+      !values.name &&
+      !values.strength &&
+      !values.form &&
+      (!saysHow(values.directions ?? "") ||
+        [SENTENCE, TELLS, WARY, STATE_WORD].some((kind) => kind.test(values.nameRead ?? "")))
+    )
+      untie(on, "unread", ...one.entry.map((row) => row.text));
     const doubted = new Set(block.unsureOf);
     if (oddClause(values.directions ?? "") || bareNumber) doubted.add("directions");
     const inDoubt = !stopped && (whole || doubted.size > 0);
+    // A row in doubt only for whole lines of its block that went into none of its values: where those lines
+    // turn out to be its page's aside, the row waits on the aside as the others do, not on a doubt of its own.
+    if (
+      inDoubt &&
+      doubted.size === 0 &&
+      over.length > 0 &&
+      (!block.unsure || block.strayOnly) &&
+      !marked &&
+      !states.length &&
+      !halved &&
+      part !== "allergies" &&
+      !(heads && block.aloneOnly) &&
+      !wasBelow &&
+      !loneTime &&
+      !WARY.test(printed)
+    ) {
+      const mine = new Set(Object.values(values).flatMap((value) => tokens(value ?? "")));
+      const held = one.entry.filter((row) => tokens(row.text).some((token) => over.includes(token)));
+      if (held.every((row) => row !== one.entry[0] && !tokens(row.text).some((token) => mine.has(token))))
+        strayLines.set(
+          found.length,
+          held.map((row) => row.text.trim()),
+        );
+    }
     found.push({
       // Which values a row's doubt is about is said only of a row in doubt for them.
       reading: inDoubt ? named(block.reading, doubted) : block.reading,
@@ -2339,10 +2641,42 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
       ...((!row.doubt || row.byField) && { byField: true as const }),
     };
   }
+  // Unread lines with no word of stopping or changing are an aside: for the person to wave off, word for word.
+  /** The first printed line of every row: a medicine's own. */
+  const firstLines = new Set(found.map((row) => row.source.split("\n")[0]!.trim()));
+  const whyOf = (why: PageDoubt, page: number): PageDoubt =>
+    why.kind === "unread" &&
+    !firm.has(page) &&
+    why.lines.length > 0 &&
+    // A line that names a medicine or says a strength speaks of one, whatever its words, and a medicine's own
+    // line is never one that "changes nothing". So does a line that points at a medicine without its name ("the
+    // one for cholesterol", "la del colesterol", "the blue ones", "her heart pill") or speaks of giving, taking
+    // or resting; and what a pharmacy prints under a medicine ("Qty 90  Refills 3") is its own, no remark.
+    // And a line set off as a heading is ("[ Back on the shelf ]", "2. ON THE GO"), or a short one with a
+    // medicine under it ("Heart"), may head rows: what a heading says of its rows no list of words will ever
+    // close.
+    !why.lines.some(
+      (line) =>
+        HEADING_SHAPE.test(line) ||
+        (overEntry.has(line) && words(line).length <= 5) ||
+        saysChange(line) ||
+        POINTS.test(line) ||
+        SUPPLY_SLOT.test(line) ||
+        // How some medicine is taken, lost from its row ("Mix 1 packet in water once daily").
+        startsDirections(line) ||
+        strengthIn(line) !== null ||
+        words(line).some(listed) ||
+        firstLines.has(line),
+    )
+      ? { ...why, kind: "aside" }
+      : why;
   // A page that speaks of state leaves none of its rows sure: there, no doubt is all in a row's own values.
   for (const [at, row] of found.entries()) {
     if (!untied.has(foundOn[at]!)) continue;
-    if (!row.doubt) found[at] = { ...row, doubt: "page", why: untied.get(foundOn[at]!)! };
+    const why = whyOf(untied.get(foundOn[at]!)!, foundOn[at]!);
+    const stray = strayLines.get(at);
+    if (!row.doubt || (why.kind === "aside" && stray?.every((line) => why.lines.includes(line))))
+      found[at] = { ...row, doubt: "page", why };
     else if (row.byField) {
       const { byField: _, ...rest } = row;
       found[at] = rest;

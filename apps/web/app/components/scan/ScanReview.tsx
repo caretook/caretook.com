@@ -10,6 +10,8 @@ import { flushSync } from "react-dom";
 import { Badge, Button, Chevron, ConfirmDialog, Field, Message } from "~/components/ui";
 import { DayField, InlineCalendars } from "~/components/ui/date";
 import { useText } from "~/lib/i18n/useText";
+import type { Waved } from "~/lib/scan/asideRows";
+import { asideLines, unwaveAside, waveAside } from "~/lib/scan/asideRows";
 import {
   asksLook,
   canTick,
@@ -28,6 +30,7 @@ import {
 } from "~/lib/scan/reviewRows";
 import { NamePicks } from "./NamePicks";
 import { ReadAsMenu } from "./ReadAsMenu";
+import { ReviewAside } from "./ReviewAside";
 import { ScanDialog } from "./ScanDialog";
 
 /** One of a row's fields, as the review shows it to fix. */
@@ -223,6 +226,8 @@ export function ScanReview<Key extends string>({
   const [refused, setRefused] = useState<{ message: string; row?: number } | null>(null);
   /** The page's day as picked: the one it opened with, until another is finished. */
   const [picked, setPicked] = useState(day?.value ?? "");
+  /** The page's aside as the person waved it off, for its Undo. */
+  const [waved, setWaved] = useState<Waved | null>(null);
   const [saving, setSaving] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const out = useRef(false);
@@ -452,6 +457,25 @@ export function ScanReview<Key extends string>({
         </div>
         <div className="min-h-0 grow overflow-y-auto px-4">
           {one && <ul>{rows.map((row) => item(row))}</ul>}
+          {!one && (
+            <ReviewAside
+              lines={waved?.lines ?? asideLines(found, rows)}
+              waved={!!waved}
+              disabled={saving}
+              onNone={() => {
+                // A box still open keeps what it holds first.
+                flushSync(close);
+                const next = waveAside(found, latest.current, rules);
+                setRows(next.rows);
+                setWaved(next.waved);
+              }}
+              onUndo={() => {
+                flushSync(close);
+                if (waved) setRows((now) => unwaveAside(now, waved));
+                setWaved(null);
+              }}
+            />
+          )}
           {sure.length > 0 && unticked.length > 0 && (
             <h3 className="pt-2 pb-1 font-semibold" data-scan-part="ticked">
               {t("review.ticked", { count: sure.filter((row) => row.ticked).length })}

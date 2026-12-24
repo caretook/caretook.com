@@ -212,6 +212,20 @@ describe("a contact's lines", () => {
     ]);
   });
 
+  it("takes no fax for the phone: a number under the word alone, or after it on a line with the phone", () => {
+    const phones = (...lines: string[]) => one(...lines).map(({ values }) => values.phone ?? null);
+    expect(phones("Mira Lark, MD", "Fax:", "555-555-0199")).toEqual([null]);
+    expect(phones("Mira Lark, MD", "Fax", "(555) 555-0199", "Phone", "555-555-0101")).toEqual([
+      "555-555-0101",
+    ]);
+    expect(phones("Mira Lark, MD", "Cardiology", "Tel: 555-555-0101 Fax: 555-555-0199")).toEqual([
+      "555-555-0101",
+    ]);
+    expect(phones("Mira Lark, MD", "Fax: 555-555-0199 Tel: 555-555-0101")).toEqual(["555-555-0101"]);
+    expect(phones("Mira Lark, MD", "555-555-0101 - fax 555-555-0199")).toEqual(["555-555-0101"]);
+    expect(phones("Mira Lark, MD", "555-555-0199 (fax) 555-555-0101")).toEqual(["555-555-0101"]);
+  });
+
   it("tells a fax by the word after it too, and a role from a place by its words", () => {
     expect(one("Dr. Lark", "555-555-0100 (office)", "555-555-0199 (fax)")).toEqual([
       { values: { kind: "clinician", name: "Dr. Lark", phone: "555-555-0100" }, doubt: null },

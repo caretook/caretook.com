@@ -41,6 +41,8 @@ export type StillRefusal =
   | { kind: "picturePdf" }
   /** The website's PDF reader couldn't be fetched: the text can still be pasted. */
   | { kind: "noReader" }
+  /** A paste past what is read at once: read in part, its unread end might change what the rest says. */
+  | { kind: "tooLong" }
   | { kind: "refused"; refusal: FileRefusal };
 
 /** `photo`: it is a picture's text, whose edge may have cut a label's rows. */
