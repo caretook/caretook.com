@@ -3,7 +3,8 @@ import type { Device } from "../../../../../test/device";
 
 import { common } from "@caretook/data/i18n";
 import { LAB_PAGES } from "@caretook/data/scan-lab-pages";
-import { afterEach, describe, expect, test } from "vitest";
+import { photographed } from "@caretook/data/scan-pages";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { clearToasts } from "~/components/ui";
 import { clearRecentActions } from "~/lib/app-shell/recentActions";
@@ -11,7 +12,24 @@ import { renderWithDevice } from "../../../../../test/device";
 import { fx, pgJson, TEST_GROUP, TEST_TIME_ZONE } from "../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../test/found";
 import { madeUpLabPdf } from "../../../../../test/madeUpLabPdf";
+import { capture, onPhone } from "../../../../../test/standInCapture";
 import * as entryRoute from "./route";
+
+// The phone's own reader, for the photo's case only: the website's cases never reach it.
+vi.mock("@capacitor/core", () => import("../../../../../test/standInCapture"));
+vi.mock("@capacitor/app", () => ({
+  App: { addListener: () => Promise.resolve({ remove: () => Promise.resolve() }) },
+}));
+vi.mock("capacitor-secure-storage-plugin", () => ({
+  SecureStoragePlugin: {
+    get: () => Promise.reject(new Error("Item with given key does not exist")),
+    keys: () => Promise.resolve({ value: [] }),
+  },
+}));
+// The phone's SQLite: the browser's, which has the same class.
+vi.mock("@powersync/capacitor", async () => ({
+  PowerSyncDatabase: (await import("@powersync/web")).PowerSyncDatabase,
+}));
 
 // A lab report scanned into a Lab results entry on the website: the PDF or the pasted text, the review, the
 // save and its one Undo. What each page reads as is the rules' own tests' (packages/data/src/domain/scan).
@@ -60,6 +78,7 @@ const reports = async (device: Device) =>
     allDay: !!row.all_day,
   }));
 
+beforeEach(() => capture.reset());
 afterEach(() => {
   clearRecentActions();
   clearToasts();
@@ -186,5 +205,46 @@ describe("Scan report, on the website", () => {
     await userEvent.click(save(2));
     await expect.poll(() => rows()[0]?.textContent).toContain("without a thousands separator");
     expect(await reports(device)).toEqual([]);
+  });
+});
+
+describe("Scan report, in the phone app", () => {
+  test("a photo of a report, held neither square nor flat, gives the review its rows, each with its printed line, and saves them", async () => {
+    onPhone();
+    const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
+    await userEvent.click(page.getByRole("button", { name: "Scan report", exact: true }));
+    // What the phone's reader gives for the picture: the made-up report's lines, each where the photo shows it.
+    const report = LAB_PAGES.find((one) => one.id === TABLE)!;
+    capture.still = {
+      lines: photographed(report.lines, 0.1, 0.0002),
+      barcodes: [],
+      pages: 1,
+      pagesRead: 1,
+    };
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 40;
+    canvas.getContext("2d")!.fillRect(0, 0, 40, 40);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+    const files = new DataTransfer();
+    files.items.add(new File([blob!], "photo.png", { type: "image/png" }));
+    const input = await found(() => document.querySelector<HTMLInputElement>("[data-scan-photo]"));
+    input.files = files.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+
+    await expect.poll(ticks).toEqual(Array.from({ length: 6 }, () => "ticked"));
+    expect(capture.read).toEqual(["picture"]);
+    // The camera never started: a report is a whole page, read from a photo.
+    expect(capture.starts).toBe(0);
+    expect(rows()[0]?.querySelector("[data-scan-source]")?.textContent).toContain(
+      "Sodium 131 L mmol/L 135 - 145",
+    );
+    expect(await reports(device)).toEqual([]);
+    await userEvent.click(save(6));
+    await expect.poll(async () => (await reports(device))[0]?.results?.length).toBe(6);
+    expect((await reports(device))[0]?.results?.[0]).toMatchObject({
+      name: "Sodium",
+      value: 131,
+      flag: "low",
+    });
   });
 });
