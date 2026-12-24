@@ -33,6 +33,42 @@ describe("a page that speaks of state", () => {
     expect(sure).toEqual([]);
   });
 
+  const statesOf = (...lines: string[]) =>
+    target
+      .readRows({ lines: level(typed(...lines)), barcodes: [] })
+      .map(({ reading, doubt }) => `${reading.values.name}: ${doubt ?? "sure"}`);
+  // A column that asks whether the medicine is held is answered the other way round from one that asks
+  // whether it is taken: its yes is the stop.
+  it.each([
+    ["tabs", "On hold", "\t", "Yes", "No"],
+    ["tabs, in short", "Held", "\t", "Y", "N"],
+    ["gaps", "On hold", "    ", "Yes", "No"],
+    ["gaps, another word", "Paused", "    ", "Y", "N"],
+    ["Spanish", "Suspendido", "    ", "Sí", "No"],
+  ])(
+    "reads the yes of a column that asks whether a medicine is held as its stop: %s",
+    (_, head, gap, yes, no) => {
+      const line = (...cells: string[]) => cells.join(gap);
+      expect(
+        statesOf(
+          line("Medication", "Strength", "Directions", head),
+          line("Warfarin", "5 mg", "1 daily", yes),
+          line("Lisinopril", "10 mg", "1 daily", no),
+          line("Metformin", "500 mg", "1 twice daily", no),
+        ),
+      ).toEqual(["Warfarin: stopped", "Lisinopril: sure", "Metformin: sure"]);
+    },
+  );
+  it("still reads the no of a column that asks whether a medicine is taken as its stop", () => {
+    expect(
+      statesOf(
+        "Medication    Strength    Directions    Active",
+        "Warfarin    5 mg    1 daily    No",
+        "Lisinopril    10 mg    1 daily    Yes",
+      ),
+    ).toEqual(["Warfarin: stopped", "Lisinopril: sure"]);
+  });
+
   const [NAME, DIRECTIONS, ...REST] = [
     "Lisinopril 10 mg tablet",
     "Take 1 tablet daily",

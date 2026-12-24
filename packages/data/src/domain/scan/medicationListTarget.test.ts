@@ -38,6 +38,26 @@ describe("medicationListTarget", () => {
     expect(asRead(page.lines)).toEqual(asRight(page));
   });
 
+  it.each([
+    ["the Greek letter", "50 \u03bcg"],
+    ["the micro sign", "50 \u00b5g"],
+    ["a u", "50 ug"],
+  ])("reads a microgram written with %s as mcg, and its row as sure as any", (_, strength) => {
+    expect(
+      rowsOf(
+        typed(
+          `Levothyroxine ${strength} tablet`,
+          "Take 1 tablet daily",
+          "Lisinopril 10 mg tablet",
+          "Take 1 tablet daily",
+        ),
+      ).map(({ reading, doubt }) => [reading.values.strength, doubt ?? null]),
+    ).toEqual([
+      ["50 mcg", null],
+      ["10 mg", null],
+    ]);
+  });
+
   it("fills a row's name read a letter off with the one listed medicine that near, as a label's is", () => {
     const rows = rowsOf(
       typed(

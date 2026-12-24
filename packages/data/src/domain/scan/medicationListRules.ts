@@ -323,10 +323,10 @@ const HEADS: readonly [Kind, RegExp][] = [
     "status",
     /^(?:status|estado|what to do|action|que hacer|(?:still |currently )?taking|current|active|sigue tomando)$/,
   ],
-  // A day in this column says the medicine was stopped then.
+  // A day in this column says the medicine was stopped then, and a yes that it is ("On hold": "Yes").
   [
     "stopped",
-    /^(?:stop date|end date|end|ended|date stopped|stopped(?: on)?|discontinued(?: on)?|fecha de suspension)$/,
+    /^(?:stop date|end date|end|ended|date stopped|stopped(?: on)?|discontinued(?: on)?|fecha de suspension|(?:on |put on )?hold|held|holding|paused|on pause|suspended|inactive|no longer taking|not taking|en pausa|suspendido|suspendida|en espera|ya no (?:lo |la )?toma)$/,
   ],
   // Beside a medicine, and no part of how it is taken: who ordered it, where and when it was filled, how many.
   [
@@ -564,6 +564,7 @@ const saysState = (text: string) =>
   DATE_RANGE.test(text) ||
   (DO_NOT.test(text) && words(text).length <= 6);
 /** Whether a Stopped or End column, or such a label, holds an answer: anything but nothing or a no. */
+const YES_NO = /^(?:yes|y|s[ií]|no|n)$/i;
 const isAnswer = (text: string) =>
   /[\p{L}\d]/u.test(text) &&
   !/^\W*(?:no|n|none|n\/a|na|active|current|(?:still )?taking|not stopped|ongoing)\W*$/i.test(text);
@@ -605,7 +606,7 @@ const leftOver = (
           .map(
             (one, at) =>
               (at && /^\p{N}/u.test(one) && /^\p{N}/u.test(strength[at - 1]!) ? "\\W+" : at ? "\\W*" : "") +
-              one.replace(/\W/g, "\\$&"),
+              one.replace(/[^\p{L}\p{N}\s]/gu, "\\$&"),
           )
           .join("")}(?![\\p{L}\\p{N}])`,
         "giu",
@@ -614,7 +615,11 @@ const leftOver = (
   return source
     .split("\n")
     .flatMap((line) => {
-      const said = line.replace(LEAD, "").replace(BRAND_SAID, " ");
+      const said = line
+        .replace(LEAD, "")
+        .replace(BRAND_SAID, " ")
+        // A microgram however it is printed is the "mcg" the strength has.
+        .replace(/(\d\s*)(?:[\u00b5\u03bcu]g)(?![\p{L}\p{N}])/giu, "$1mcg");
       return tokens(again ? foldSearchText(said).replace(again, " ") : said);
     })
     .filter((token) => {
@@ -1081,6 +1086,7 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
   const shaped = new Set<PageRow>();
   let open = false;
   const starts = (row: PageRow) => {
+    if (typedTops.has(row)) return false;
     // "HYDROCODONE-" over "ACETAMINOPHEN 5-325 MG" is one name on two lines.
     const goesOn = open;
     const first = (row.cells.find((cell) => /\p{L}/u.test(cell.text))?.text ?? "").replace(STOP_LEAD, "");
@@ -1118,6 +1124,10 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
     asides.has(row) ||
     outside.has(row);
 
+  /** The rows under a typed table's top line whose last column asks whether the medicine is held. */
+  const heldEnd = new Set<PageRow>();
+  /** A typed table's top lines, each with the words of it that name no column anyone knows. */
+  const typedTops = new Map<PageRow, string>();
   const read = (rows: readonly PageRow[], header: Header | null): Block => {
     let status: Block["status"] = null;
     let statusAlone = false;
@@ -1345,7 +1355,14 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
       if (mended.has(text)) doubted.add("name");
       // A state set off at the line's end by a gap, as a list with a Status column pastes: "…   EXPIRED".
       const atEnd = /\s{2,}(\p{L}+)\s*$/u.exec(text);
-      if (atEnd && strengthIn(text) !== null && said(statusOf(atEnd[1]!, true), false))
+      // Under a last column headed "On hold", a yes is the stop and a no is none.
+      const asked = atEnd && rows.some((row) => heldEnd.has(row)) && YES_NO.test(atEnd[1]!);
+      if (asked && strengthIn(text) !== null) excused.push(atEnd[1]!);
+      if (
+        atEnd &&
+        strengthIn(text) !== null &&
+        said(asked ? (isAnswer(atEnd[1]!) ? "stopped" : "active") : statusOf(atEnd[1]!, true), false)
+      )
         text = text.slice(0, atEnd.index).trim();
       const inBrackets = IN_BRACKETS.exec(text);
       if (inBrackets && (PLAINLY.test(inBrackets[1]!) || ONLY_A_DAY.test(inBrackets[2]!))) {
@@ -1740,10 +1757,18 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
     if (lines.filter(({ text }) => startsDirections(text)).length > 1) unsure = true;
 
     // Words no field took: another medicine's line, or a part of this one that was misread.
+    // A microgram however it is printed ("µg", "ug") is the "mcg" the strength has.
+    const micro = /mcg/.test(values.strength ?? "") ? ["ug", "\u00b5g", "\u03bcg"] : [];
     const taken = new Set(
-      [values.name, values.nameRead, values.strength, values.directions, directions, ...excused].flatMap(
-        (value) => scanTokens(value ?? ""),
-      ),
+      [
+        values.name,
+        values.nameRead,
+        values.strength,
+        values.directions,
+        directions,
+        ...excused,
+        ...micro,
+      ].flatMap((value) => scanTokens(value ?? "")),
     );
     // "Amlodipne": a word the name was set right from is the name's doubt, and no word left over.
     if (values.name && lists.nearName) {
@@ -2139,6 +2164,22 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
       ...((opensVerbless(how) || startsDirections(how)) && { directions: how }),
     });
   }
+  // A typed table's top line whose last column asks whether the medicine is held ("…    On hold"): the rows
+  // under it answer that at their end.
+  {
+    let held = false;
+    for (const row of rows) {
+      const heads = row.cells.length === 1 ? row.text.trim().split(/\s{2,}/) : [];
+      const kinds = heads.map(
+        (head) => HEADS.find(([, pattern]) => pattern.test(words(head).join(" ")))?.[0],
+      );
+      if (kinds.length >= 3 && kinds.includes("name") && kinds.filter(Boolean).length * 2 >= kinds.length) {
+        held = kinds.at(-1) === "stopped";
+        typedTops.set(row, heads.filter((_, i) => !kinds[i]).join(" "));
+      } else if (tableOf(row) || headingOf(row) !== null) held = false;
+      else if (held) heldEnd.add(row);
+    }
+  }
   // Under the heading of a part that lists no medications, every row is that part's.
   const outside = new Set<PageRow>();
   {
@@ -2219,6 +2260,16 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
   };
   for (const [at, one] of entries.entries()) {
     if ("other" in one) {
+      // A typed table's top line names its columns: no state said, no medicine, and a new part of the page.
+      const typedTop = typedTops.get(one.other);
+      if (typedTop !== undefined) {
+        if (saysState(typedTop)) untie(pageOf(one.other), "state", one.other.text);
+        part = "medicines";
+        header = null;
+        stoppedBelow = false;
+        doubtBelow = false;
+        continue;
+      }
       const table = tableOf(one.other);
       // A table's top with a status column says no state itself: what its cells say is each row's.
       const column = !!table?.some(({ kind }) => kind === "status");

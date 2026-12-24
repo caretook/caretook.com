@@ -319,7 +319,14 @@ export function useScan<Kind extends string>({
     const waiting = held.current;
     held.current = null;
     setHolding(false);
-    if (waiting) void readText(waiting.text, waiting.photo);
+    if (!waiting) return;
+    const mine = turn.current;
+    // A reader that fails says so: the screen never stays at "reading" for a fault in the rules.
+    void readText(waiting.text, waiting.photo).catch(() => {
+      if (mine !== turn.current) return;
+      setPhase("file");
+      setFileNote({ kind: "unreadable" });
+    });
   });
   useEffect(() => {
     // After this render is done with: what it reads then sets the screen's state.
