@@ -352,8 +352,12 @@ describe("Jot's lines", () => {
     await expect.element(sheet()).toBeVisible();
     await userEvent.click(done);
     await waitUntil(() => !document.querySelector("[data-quick-entry]"), "Jot closed");
-    openQuickEntry();
+    // Its button says one waits, and opens on it.
+    await userEvent.click(page.getByRole("button", { name: "Jot, 1 waiting", exact: true }));
     await expect.poll(lines).toEqual(["contacts"]);
+    await userEvent.click(inLine("Remove Contacts"));
+    await expect.poll(lines).toEqual(["removed"]);
+    await expect.poll(() => document.querySelector("[data-jot-waiting]")).toBeNull();
   });
 
   test("a typed line saved while something waits leaves Jot open", async () => {

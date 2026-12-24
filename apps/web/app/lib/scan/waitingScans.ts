@@ -140,3 +140,12 @@ export function useWaitingScans(groupId: string, userId: string) {
     [now, groupId, userId],
   );
 }
+
+/** Waiting lines are what a person still has to check or add: not one added, removed, refused or still in the camera. */
+const waiting = (groupId: string) =>
+  scans.filter((one) => one.groupId === groupId && !one.added && !one.removed && (one.given ?? one.found))
+    .length;
+const none = () => 0;
+/** How many lines wait in Jot for the group, for its button. */
+export const useWaitingCount = (groupId: string) =>
+  useSyncExternalStore(subscribe, () => waiting(groupId), none);
