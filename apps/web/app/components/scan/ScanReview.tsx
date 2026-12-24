@@ -229,8 +229,11 @@ function PageReview<Key extends string>({
   /** The page's day as picked: the one it opened with, until another is finished. */
   const [picked, setPicked] = useState(day?.value ?? "");
   /** The rows the page's day is said for: those in doubt by it as the review opened. */
-  const dayRows = useRef(
-    new Set(opened.filter((row) => !!day?.settles && row.unsure.includes(day.settles)).map((row) => row.id)),
+  const [dayRows] = useState(
+    () =>
+      new Set(
+        opened.filter((row) => !!day?.settles && row.unsure.includes(day.settles)).map((row) => row.id),
+      ),
   );
   /** A row whose one doubt is the day asked once over the rows: nothing in the row itself is to check. */
   const dayOnly = (row: ReviewRow<Key>) =>
@@ -433,7 +436,7 @@ function PageReview<Key extends string>({
                   onChange={(next) => {
                     setPicked(next);
                     const key = day.settles;
-                    if (next && key) setRows((now) => settleAll(now, dayRows.current, key, next, rules));
+                    if (next && key) setRows((now) => settleAll(now, dayRows, key, next, rules));
                   }}
                 />
               </InlineCalendars>
@@ -530,9 +533,7 @@ function PageReview<Key extends string>({
               // A page with no day of its own is added once its day is picked; rows that have theirs don't wait.
               disabled={
                 (!chosen.length && !allHere) ||
-                (!!day &&
-                  !picked &&
-                  chosen.some(({ unsure }) => !day.settles || unsure.includes(day.settles)))
+                (!!day && !picked && chosen.some(({ id }) => !day.settles || dayRows.has(id)))
               }
               busy={saving}
               data-scan-save=""

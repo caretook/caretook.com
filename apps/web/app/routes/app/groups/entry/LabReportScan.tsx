@@ -136,7 +136,6 @@ export default function LabReportScan({
   };
   const count = listed.found.length;
   const days = [...new Set(listed.found.flatMap(({ reading }) => reading.values.day ?? []))];
-  const several = days.length > 1;
   const doubtedDays = new Set(
     listed.found.flatMap(({ reading }) =>
       // With no day read, the doubt is on the date the page names and nobody could tell.
@@ -150,22 +149,27 @@ export default function LabReportScan({
     ({ reading }) => !reading.values.day && reading.unsure.includes("day"),
   ).length;
   const pickDay = (!days.length || undated > 0) && live.isNew && !results.length;
+  // Rows with no day beside dated ones: on a new entry their day is asked and they are counted apart; on a
+  // stored one they are a date of their own, the entry's by a tick.
+  const apart = pickDay && days.length > 0;
+  const dates = days.length + (undated && days.length && !pickDay ? 1 : 0);
+  const several = dates > 1;
+  const dated = apart ? count - undated : count;
   const dayWord = (day: string) => formatDate(`${day}T00:00:00Z`, "monthDayYear", "UTC");
   const entryDay = dayKeyIn(entry.occurredAt, entry.timeZone);
   // Where the results go is said before anything is ticked: the day they are saved under, or an entry a date.
   const where = listed.found.every(({ reading }) => isLabHere(reading.values, results, onDays))
     ? said("labs.leadHere", { count })
     : several
-      ? said("labs.leadDates", { count, dates: days.length })
+      ? said("labs.leadDates", { count: dated, dates })
       : days[0] && live.isNew && !results.length
-        ? said("labs.leadDay", { count, day: dayWord(days[0]) })
+        ? said("labs.leadDay", { count: dated, day: dayWord(days[0]) })
         : days[0]
           ? said("labs.leadEntryDay", { count, day: dayWord(entryDay) })
           : pickDay
             ? said("labs.leadPickDay", { count })
             : said("labs.leadNoDay", { count, day: dayWord(entryDay) });
-  // Rows with no day beside rows with one: said, so the day asked for is known to be theirs.
-  const whose = pickDay && days.length ? `${where} ${said("labs.leadUndated", { count: undated })}` : where;
+  const whose = apart ? `${where} ${said("labs.leadUndated", { count: undated })}` : where;
   const lead = unchecked ? `${said("labs.unchecked")} ${whose}` : whose;
   const range = ({ low, high, rangeText }: Partial<Record<LabKey, string>>) =>
     rangeText
@@ -233,6 +237,7 @@ export default function LabReportScan({
         const plan = planLabSave({
           ticked: rows,
           days: all.flatMap(({ values }) => (values.day ? [values.day] : [])),
+          undated: all.some(({ values, unsure }) => !values.day && unsure.includes("day")),
           entry: {
             isNew: live.isNew,
             results,

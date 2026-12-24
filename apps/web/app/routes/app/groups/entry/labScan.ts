@@ -202,6 +202,7 @@ export type LabSavePlan =
  *
  * Whether the page has several dates is the page's (`days`: every row's, ticked or not), not the ticked rows':
  * with one date left ticked it is still a report a date, and a stored entry of another day takes none of it.
+ * Rows no day was proved for beside dated ones (`undated`) count as a date of their own.
  *
  * A page no day was proved for has its day said in the review: its rows carry it by then (`settleAll`).
  *
@@ -210,6 +211,7 @@ export type LabSavePlan =
 export function planLabSave({
   ticked,
   days: found,
+  undated,
   entry,
   marks,
   words,
@@ -218,6 +220,8 @@ export function planLabSave({
   ticked: readonly { values: Values; unsure?: readonly LabKey[] }[];
   /** The day of every row the page gave that has one, ticked or not. */
   days: readonly string[];
+  /** The page has a row with no day, in doubt by it, ticked or not: beside a dated row it is another date's. */
+  undated?: boolean;
   entry: { isNew: boolean; results: readonly LabResult[]; /** A stored entry's own day. */ day?: string };
   marks: NumberMarks;
   words: ReadMessages & {
@@ -232,12 +236,15 @@ export function planLabSave({
   const fresh = entry.isNew && !entry.results.length;
   // Nor is a row whose day nobody proved or said saved on a guess at it, where the day is the scan's to give:
   // a stored entry has its own, and a row ticked there goes on it.
-  const undated = fresh
+  const noDay = fresh
     ? ticked.findIndex(({ values, unsure }) => !values.day && !!unsure?.includes("day"))
     : -1;
-  if (undated >= 0) return { failed: words.noDay, row: undated };
+  if (noDay >= 0) return { failed: words.noDay, row: noDay };
   const days = [...new Set(ticked.flatMap(({ values }) => (values.day ? [values.day] : [])))].sort();
-  const several = new Set([...found, ...days]).size > 1;
+  // Rows nobody could date beside dated ones are no part of that date's report: a stored entry of another
+  // day takes no dated row then, as with two dates (an older date's column beside an undated Result column).
+  const dates = new Set([...found, ...days]).size;
+  const several = dates > 1 || (dates === 1 && !!undated);
   const mineDay = !several
     ? days[0]
     : fresh

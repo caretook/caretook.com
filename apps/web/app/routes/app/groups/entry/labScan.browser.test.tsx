@@ -291,7 +291,7 @@ describe("Scan report, on the website", () => {
       .toEqual([["Potassium"], ["Sodium"]]);
   });
 
-  test("a stored entry and a page with no date beside a dated one: the undated row opens unticked with no day to pick, and ticked it goes on the entry", async () => {
+  test("a stored entry and a page with no date beside a dated one: the undated row opens unticked with no day to pick and ticked goes on the entry, the dated one a report of its own", async () => {
     const entry = fx.labResults({ title: "Panel", details: pgJson({ results: [SODIUM] }) });
     const device = await renderWithDevice({ route: ROUTE, url: path(entry.id), fixtures: [entry] });
     await userEvent.click(scanButton());
@@ -304,15 +304,18 @@ describe("Scan report, on the website", () => {
     // The undated page's row opens unticked, its day in doubt; nothing asks for a day.
     await expect.poll(ticks).toEqual(["ticked", "unticked"]);
     expect(document.querySelector("[data-scan-day]")).toBeNull();
-    // The person's tick says it is this entry's: both go into it, and its date stays.
+    // The person's tick says it is this entry's; the dated page is a report of its own day, and no date moves.
     const [before] = await reports(device);
     const undated = await found(() => rows()[1]);
     await userEvent.click(page.elementLocator(undated).getByRole("checkbox"));
     await userEvent.click(save(2));
-    await expect.poll(async () => (await reports(device))[0]?.results?.length).toBe(3);
-    const stored = await reports(device);
-    expect(stored).toHaveLength(1);
-    expect(stored[0]?.at).toBe(before?.at);
+    await expect
+      .poll(async () =>
+        (await reports(device)).map((report) => report.results?.map(({ name }) => name)).sort(),
+      )
+      .toEqual([["Chloride"], ["Sodium", "Potassium"]]);
+    const mine = (await reports(device)).find((report) => report.results?.length === 2);
+    expect(mine?.at).toBe(before?.at);
   });
 
   test("an entry with values: the scan adds after them, a test it holds comes unticked, and its date stays", async () => {

@@ -202,8 +202,8 @@ export const scan = defineNamespace("scan", {
       "The page doesn't say clearly when the sample was taken. Pick the day this result is from.",
     leadPickDay_other:
       "The page doesn't say clearly when the sample was taken. Pick the day these results are from.",
-    leadUndated_one: "{{count}} more is on a page with no date: pick its day.",
-    leadUndated_other: "{{count}} more are on a page with no date: pick their day.",
+    leadUndated_one: "{{count}} more has no date: pick its day.",
+    leadUndated_other: "{{count}} more have no date: pick their day.",
     dayLabel: "Day of these results",
     checking: "Checking which results are already here…",
     unchecked: "Couldn't check which results are already here: look for ones you have before you add them.",
