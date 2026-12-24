@@ -609,4 +609,264 @@ Colesterol total 185 mg/dL (<200)
       v("Colesterol total", "185", "mg/dL", "<200"),
     ),
   },
+  {
+    id: "L20WrappedNamePdf",
+    layout: "a table whose long names wrap under their row, a method in small print under another",
+    lines: printed(
+      [0, 260, 340, 400, 520],
+      `
+Collected: 06/11/2026 | | | | Reported: 06/12/2026
+
+Test | Result | Flag | Units | Reference Range
+Thyroid stimulating hormone, | 5.9 | H | mIU/L | 0.4 - 4.5
+third generation
+Hemoglobin A1c | 6.1 | H | % | 4.0 - 5.6
+HPLC, whole blood
+Albumin/creatinine ratio, | 24 | | mg/g | <30
+random urine
+Ferritin | 88 | | ng/mL | 15 - 150
+`,
+    ),
+    rows: on(
+      "2026-06-11",
+      v("Thyroid stimulating hormone, third generation", "5.9", "mIU/L", "0.4 - 4.5", "high"),
+      v("Hemoglobin A1c", "6.1", "%", "4.0 - 5.6", "high"),
+      v("Albumin/creatinine ratio, random urine", "24", "mg/g", "<30"),
+      v("Ferritin", "88", "ng/mL", "15 - 150"),
+    ),
+  },
+  {
+    id: "L21OneCellPasted",
+    layout:
+      "the value and its unit in one cell, the range in words, comments and a table of categories under",
+    lines: pasted(`
+Date collected: 2026-05-19
+Component\tYour Value\tStandard Range\tFlag
+Hemoglobin A1c\t6.9 %\t4.0 to 5.6 %\tH
+Glucose\t131 mg/dL\t70 to 99 mg/dL\tH
+Urine protein\tTrace\tNegative\tA
+ANA titer\t1:160\t<1:40\tA
+Troponin\t<0.01 ng/mL\t<0.04 ng/mL\t
+Comment: A1c of 6.5 % or more on two occasions may mean diabetes.
+Normal: <5.7
+Prediabetes: 5.7 - 6.4
+Diabetes: >6.4
+`),
+    rows: on(
+      "2026-05-19",
+      { values: { name: "Hemoglobin A1c", result: "6.9", unit: "%", low: "4.0", high: "5.6", flag: "high" } },
+      { values: { name: "Glucose", result: "131", unit: "mg/dL", low: "70", high: "99", flag: "high" } },
+      v("Urine protein", "Trace", "", "Negative", "abnormal"),
+      v("ANA titer", "1:160", "", "<1:40", "abnormal"),
+      v("Troponin", "<0.01", "ng/mL", "<0.04 ng/mL"),
+    ),
+  },
+  {
+    id: "L22TwoTablesPdf",
+    layout: "two panels on a page, each under its own header with its columns at other places",
+    lines: [
+      ...printed(
+        [0, 240, 320, 420],
+        `
+Specimen collected: 04/22/2026
+
+COMPREHENSIVE METABOLIC PANEL
+Test | Result | Units | Reference Range
+Sodium | 139 | mmol/L | 135 - 145
+Chloride | 109 | mmol/L | 98 - 107
+ALT | 22 | U/L | 7 - 56
+`,
+      ),
+      ...printed(
+        [0, 200, 300, 360, 480],
+        `
+CBC WITH DIFFERENTIAL
+Component | Value | Flag | Units | Normal Range
+Neutrophils % | 71 | H | % | 40 - 70
+Neutrophils (absolute) | 5.1 | | 10^3/uL | 1.8 - 7.7
+Lymphocytes % | 19 | L | % | 20 - 45
+Lymphocytes (absolute) | 1.4 | | 10^3/uL | 1.0 - 4.8
+`,
+      ).map((line) => ({ ...line, box: { ...line.box!, y: line.box!.y + 9 * 24 } })),
+    ],
+    rows: on(
+      "2026-04-22",
+      v("Sodium", "139", "mmol/L", "135 - 145"),
+      v("Chloride", "109", "mmol/L", "98 - 107"),
+      v("ALT", "22", "U/L", "7 - 56"),
+      v("Neutrophils %", "71", "%", "40 - 70", "high"),
+      v("Neutrophils (absolute)", "5.1", "10^3/uL", "1.8 - 7.7"),
+      v("Lymphocytes %", "19", "%", "20 - 45", "low"),
+      v("Lymphocytes (absolute)", "1.4", "10^3/uL", "1.0 - 4.8"),
+    ),
+  },
+  {
+    id: "L23BareRangePasted",
+    layout: "blocks with no word over anything: the name, the value, the unit under it, the range alone, an arrow",
+    lines: pasted(`
+My results
+Renal panel
+Avery Samplewood
+Sodium
+141
+mmol/L
+136 - 145
+Potassium
+5.4
+mmol/L
+3.5 - 5.1
+↑
+Urea nitrogen
+31 mg/dL
+7 - 25 mg/dL
+↑
+Creatinine
+1.38 mg/dL
+0.60 - 1.20
+High
+eGFR
+52
+mL/min/1.73m2
+> 59
+↓
+Phosphorus
+3.9 mg/dL
+2.5 - 4.5 mg/dL
+`),
+    rows: [
+      v("Sodium", "141", "mmol/L", "136 - 145"),
+      v("Potassium", "5.4", "mmol/L", "3.5 - 5.1", "high"),
+      v("Urea nitrogen", "31", "mg/dL", "7 - 25", "high"),
+      v("Creatinine", "1.38", "mg/dL", "0.60 - 1.20", "high"),
+      v("eGFR", "52", "mL/min/1.73m2", "> 59", "low"),
+      v("Phosphorus", "3.9", "mg/dL", "2.5 - 4.5"),
+    ],
+  },
+  {
+    id: "L24OtherLabelsPasted",
+    layout: "blocks whose range and flag stand after words of their own: Expected, Flag, Healthy range",
+    lines: pasted(`
+Visit summary: laboratory
+Drawn 03/09/2026 at 7:42 AM
+Magnesium
+Result: 1.5 mg/dL
+Expected: 1.7 - 2.2 mg/dL
+Flag: L
+Vitamin D, 25-hydroxy
+Result: 22 ng/mL
+Expected: 30 - 100 ng/mL
+Flag: L
+Folate
+Result: 14.2 ng/mL
+Expected: > 5.9 ng/mL
+Flag: N
+Uric acid
+Result: 8.3 mg/dL
+Healthy range 3.5 - 7.2 mg/dL
+Flag: H
+C-reactive protein
+Result: 0.4 mg/dL
+Lab's usual values: < 1.0 mg/dL
+`),
+    rows: on(
+      "2026-03-09",
+      v("Magnesium", "1.5", "mg/dL", "1.7 - 2.2", "low"),
+      v("Vitamin D, 25-hydroxy", "22", "ng/mL", "30 - 100", "low"),
+      v("Folate", "14.2", "ng/mL", "> 5.9 ng/mL"),
+      v("Uric acid", "8.3", "mg/dL", "3.5 - 7.2", "high"),
+      v("C-reactive protein", "0.4", "mg/dL", "< 1.0 mg/dL"),
+    ),
+  },
+  {
+    id: "L25DatesInBlocksPasted",
+    layout: "each block with its own date line between the name and the value; one test not back yet",
+    lines: pasted(`
+Recent tests
+Hemoglobin A1c
+Collected Jan 14, 2026
+7.2 %
+4.0 - 5.6 %
+High
+Microalbumin, urine
+Collected Jan 14, 2026
+2+
+Negative
+Abnormal
+Urine culture
+Collected Jan 14, 2026
+No growth to date
+Lipid panel
+Collected Jan 14, 2026
+Result pending
+TSH
+Collected Jan 14, 2026
+2.4 mIU/L
+0.4 - 4.5 mIU/L
+`),
+    rows: on(
+      "2026-01-14",
+      v("Hemoglobin A1c", "7.2", "%", "4.0 - 5.6", "high"),
+      v("Microalbumin, urine", "2+", "", "Negative", "abnormal"),
+      { values: { name: "Urine culture", result: "No growth to date" }, doubt: "unsure" as const },
+      v("TSH", "2.4", "mIU/L", "0.4 - 4.5"),
+    ),
+  },
+  {
+    id: "L26NameColonPasted",
+    layout: "the name and its value on one line after a colon, the flag in brackets, the range on the next line",
+    lines: pasted(`
+Patient portal: test details
+Date of service: 02/03/2026
+Hemoglobin: 10.8 g/dL (Low)
+Range: 12.0 - 15.5 g/dL
+Hematocrit: 33 % (Low)
+Range: 36 - 46 %
+White blood cell count: 7.4 10^3/uL
+Range: 4.0 - 11.0 10^3/uL
+Platelet count: 455 10^3/uL (High)
+Range: 150 - 400 10^3/uL
+Mean cell volume: 79 fL (Low)
+80 - 100 fL
+`),
+    rows: on(
+      "2026-02-03",
+      v("Hemoglobin", "10.8", "g/dL", "12.0 - 15.5", "low"),
+      v("Hematocrit", "33", "%", "36 - 46", "low"),
+      v("White blood cell count", "7.4", "10^3/uL", "4.0 - 11.0"),
+      v("Platelet count", "455", "10^3/uL", "150 - 400", "high"),
+      v("Mean cell volume", "79", "fL", "80 - 100", "low"),
+    ),
+  },
+  {
+    id: "L27SpanishLabelsPasted",
+    layout: "Spanish blocks: Intervalo normal, a date line that is no test, one test still in process",
+    lines: pasted(`
+Mis resultados
+Fecha de toma: 12/02/2026
+Fecha de informe: 13/02/2026
+Hemoglobina glicosilada
+6,8 %
+Intervalo normal: 4,0 - 5,6 %
+Alto
+Potasio
+3,3 mmol/L
+Intervalo normal: 3,5 - 5,1 mmol/L
+Bajo
+Urocultivo
+Pendiente
+Trigliceridos
+142 mg/dL
+Intervalo normal: < 150 mg/dL
+Sodio
+139 mmol/L
+Intervalo normal: 135 - 145 mmol/L
+`),
+    rows: on(
+      "2026-02-12",
+      v("Hemoglobina glicosilada", "6,8", "%", "4,0 - 5,6", "high"),
+      v("Potasio", "3,3", "mmol/L", "3,5 - 5,1", "low"),
+      v("Trigliceridos", "142", "mg/dL", "< 150 mg/dL"),
+      v("Sodio", "139", "mmol/L", "135 - 145"),
+    ),
+  },
 ];

@@ -205,6 +205,84 @@ describe("a portal's stacked page", () => {
   });
 });
 
+describe("a block by the shape of its lines", () => {
+  const read = (...lines: string[]) =>
+    rowsOf(typed(...lines)).map((row) => ({ ...row.reading.values, ...(row.doubt && { doubt: row.doubt }) }));
+
+  it("takes a range alone on its line, the unit under the value, and an arrow for the flag", () => {
+    expect(
+      read("Potassium", "5.4", "mmol/L", "3.5 - 5.1", "↑", "eGFR", "52", "mL/min/1.73m2", "> 59", "↓"),
+    ).toEqual([
+      { name: "Potassium", result: "5.4", unit: "mmol/L", low: "3.5", high: "5.1", flag: "high" },
+      { name: "eGFR", result: "52", unit: "mL/min/1.73m2", rangeText: "> 59", flag: "low" },
+    ]);
+  });
+
+  it("takes a range after words it has never seen, and a flag after its own word", () => {
+    expect(
+      read(
+        "Magnesium",
+        "Result: 1.5 mg/dL",
+        "Expected: 1.7 - 2.2 mg/dL",
+        "Flag: L",
+        "Zinc",
+        "71 ug/dL",
+        "Our usual: 60 - 120 ug/dL",
+      ),
+    ).toEqual([
+      { name: "Magnesium", result: "1.5", unit: "mg/dL", low: "1.7", high: "2.2", flag: "low" },
+      { name: "Zinc", result: "71", unit: "ug/dL", low: "60", high: "120" },
+    ]);
+  });
+
+  it("never names a row after a label, a date line or a test that isn't back", () => {
+    const rows = read(
+      "Fecha de toma: 12/02/2026",
+      "Potasio",
+      "3,3 mmol/L",
+      "Intervalo normal: 3,5 - 5,1 mmol/L",
+      "Intervalo",
+      "3,5 - 5,1",
+      "Urocultivo",
+      "Pendiente",
+      "Lipid panel",
+      "Collected Jan 14, 2026",
+      "Result pending",
+      "Sodio",
+      "Collected Jan 14, 2026",
+      "139 mmol/L",
+      "135 - 145",
+    );
+    expect(rows.map((row) => row.name)).toEqual(["Potasio", "Sodio"]);
+  });
+
+  it("joins a name and value on one line with the range on the next", () => {
+    expect(
+      read("Hemoglobin: 10.8 g/dL (Low)", "Range: 12.0 - 15.5 g/dL", "MCV: 79 fL (Low)", "80 - 100 fL"),
+    ).toEqual([
+      { name: "Hemoglobin", result: "10.8", unit: "g/dL", low: "12.0", high: "15.5", flag: "low" },
+      { name: "MCV", result: "79", unit: "fL", low: "80", high: "100", flag: "low" },
+    ]);
+  });
+
+  it("keeps a grade, a titer and words as the value printed", () => {
+    expect(
+      read("Urine protein", "2+", "Negative", "Abnormal", "ANA", "1:160", "Expected: <1:40", "Flag: A"),
+    ).toEqual([
+      { name: "Urine protein", result: "2+", rangeText: "Negative", flag: "abnormal" },
+      { name: "ANA", result: "1:160", rangeText: "<1:40", flag: "abnormal" },
+    ]);
+  });
+
+  it("shows blocks that have only a value and a lab's unit, in doubt, and nothing from bare words over numbers", () => {
+    expect(read("Sodium", "141 mmol/L", "Potassium", "4.0 mmol/L")).toEqual([
+      { name: "Sodium", result: "141", unit: "mmol/L", doubt: "unsure" },
+      { name: "Potassium", result: "4.0", unit: "mmol/L", doubt: "unsure" },
+    ]);
+    expect(read("Room", "12", "Floor", "3", "Visitors", "2")).toEqual([]);
+  });
+});
+
 describe("lines with no header row", () => {
   const values = (...lines: string[]) => rowsOf(typed(...lines)).map((row) => row.reading.values);
 
@@ -280,11 +358,20 @@ describe("what a page is", () => {
   );
 
   // The medication lists and labels the other readers are scored on: lines of names and numbers that are no
-  // lab values, so none may come out as one.
+  // lab values, so none may come out as one. One discharge page does print two values among its parts, each
+  // with a lab's unit: those two are read, in doubt, and its "Type 2 diabetes" is not.
   it.each([...CORPUS, ...FRESH].map((one) => [one.id, one] as const))(
-    "page %s of the medication readers' sets gives no lab value",
-    (_, one) => {
-      expect(rowsOf(one.lines)).toEqual([]);
+    "page %s of the medication readers' sets gives no lab value it doesn't print",
+    (id, one) => {
+      const rows = rowsOf(one.lines).map((row) => [row.reading.values.name, row.doubt]);
+      expect(rows).toEqual(
+        id === "DischargeOtherParts"
+          ? [
+              ["Potassium", "unsure"],
+              ["Glucose", "unsure"],
+            ]
+          : [],
+      );
     },
   );
 
