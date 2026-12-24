@@ -47,7 +47,8 @@ export type ScanTarget<Key extends string = string, Draft = unknown> = {
 export type ScanRow<Key extends string = string> = {
   reading: Reading<Key>;
   source: string;
-  doubt?: "stopped" | "unsure";
+  /** `past`: the page lists it as an earlier result, so it is for a look whatever its values. */
+  doubt?: "stopped" | "unsure" | "past";
 };
 
 /** What a scan looks for on a whole page, as data: a draft for each entry, from a still or pasted text only. */

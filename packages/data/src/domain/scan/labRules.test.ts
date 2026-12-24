@@ -929,10 +929,11 @@ describe("a table with its dates down the side", () => {
       "Sodium | 140 | mmol/L | 2026-12-03 | ",
       "Hemoglobin A1c | 6.8 | % | 2026-12-03 | ",
     ]);
-    // A test with no unit by its nature shows a lab's table where no unit can.
+    // A test with no unit by its nature shows a lab's table where no unit can. Its notes are read into nothing,
+    // so its rows are for a look.
     expect(read("Date\tINR\tProtime\tNotes", "2026-12-01\t2.4\t26.1\tsteady")).toEqual([
-      "INR | 2.4 |  | 2026-12-01 | ",
-      "Protime | 26.1 |  | 2026-12-01 | ",
+      "INR | 2.4 |  | 2026-12-01 | unsure",
+      "Protime | 26.1 |  | 2026-12-01 | unsure",
     ]);
     expect(
       read("Date\tpH\tpCO2\tpO2\tHCO3", "\t\tmmHg\tmmHg\tmmol/L", "2026-12-01\t7.38\t41\t88\t24"),
@@ -944,7 +945,7 @@ describe("a table with its dates down the side", () => {
     ]);
   });
 
-  it("skips a column that is no test, and ends at the first row with no date", () => {
+  it("skips a column that is no test, for a look when it holds words nothing took, and ends at the first row with no date", () => {
     expect(
       read(
         "Collected\tTime\tTSH (mIU/L)\tFree T4 (ng/dL)\tNotes",
@@ -953,8 +954,8 @@ describe("a table with its dates down the side", () => {
         "Potassium 4.1 mmol/L 3.5-5.1",
       ),
     ).toEqual([
-      "TSH | 3.2 | mIU/L | 2026-12-03 | ",
-      "Free T4 | 1.2 | ng/dL | 2026-12-03 | ",
+      "TSH | 3.2 | mIU/L | 2026-12-03 | unsure",
+      "Free T4 | 1.2 | ng/dL | 2026-12-03 | unsure",
       "Sodium | 140 | mmol/L |  | ",
       "Potassium | 4.1 | mmol/L |  | ",
     ]);
@@ -987,10 +988,10 @@ describe("a test's history under its name", () => {
         "Mar 3, 2026 148 mg/dL",
       ),
     ).toEqual([
-      "Hemoglobin A1c | 7.1 | % | 4.0-5.6 | high | 2026-12-01 | unsure",
-      "Hemoglobin A1c | 7.6 | % | 4.0-5.6 | high | 2026-09-02 | unsure",
-      "LDL cholesterol | 112 | mg/dL | <100 |  | 2026-12-01 | unsure",
-      "LDL cholesterol | 148 | mg/dL | <100 |  | 2026-03-03 | unsure",
+      "Hemoglobin A1c | 7.1 | % | 4.0-5.6 | high | 2026-12-01 | past",
+      "Hemoglobin A1c | 7.6 | % | 4.0-5.6 | high | 2026-09-02 | past",
+      "LDL cholesterol | 112 | mg/dL | <100 |  | 2026-12-01 | past",
+      "LDL cholesterol | 148 | mg/dL | <100 |  | 2026-03-03 | past",
     ]);
   });
 
@@ -998,15 +999,15 @@ describe("a test's history under its name", () => {
     expect(
       read("Potassium", "3.5 - 5.1", "mmol/L", "Date Value", "4.4 12/01/2026", "5.3 H 09/02/2026"),
     ).toEqual([
-      "Potassium | 4.4 | mmol/L | 3.5-5.1 |  | 2026-12-01 | unsure",
-      "Potassium | 5.3 | mmol/L | 3.5-5.1 | high | 2026-09-02 | unsure",
+      "Potassium | 4.4 | mmol/L | 3.5-5.1 |  | 2026-12-01 | past",
+      "Potassium | 5.3 | mmol/L | 3.5-5.1 | high | 2026-09-02 | past",
     ]);
   });
 
   it("gives a line whose date's order can't be told no day, for a look, and a body's measure or a medicine nothing", () => {
     expect(read("Sodium", "135 - 145 mmol/L", "13/13/2026 140", "2026-09-02 139")).toEqual([
-      "Sodium | 140 | mmol/L | 135-145 |  |  | unsure",
-      "Sodium | 139 | mmol/L | 135-145 |  | 2026-09-02 | unsure",
+      "Sodium | 140 | mmol/L | 135-145 |  |  | past",
+      "Sodium | 139 | mmol/L | 135-145 |  | 2026-09-02 | past",
     ]);
     expect(
       read(
@@ -1040,10 +1041,10 @@ describe("a test's history under its name", () => {
         "3 de abril de 2026 101 Alto",
       ),
     ).toEqual([
-      "Hemoglobin A1c | 7.1 | % | 4.0-5.6 | high | 2026-12-01 | unsure",
-      "Hemoglobin A1c | 7.6 | % | 4.0-5.6 | high | 2026-09-02 | unsure",
-      "Ferritin | 88 | ng/mL | 30-400 |  | 2026-12-01 | unsure",
-      "Glucosa | 101 | mg/dL | 70-99 | high | 2026-04-03 | unsure",
+      "Hemoglobin A1c | 7.1 | % | 4.0-5.6 | high | 2026-12-01 | past",
+      "Hemoglobin A1c | 7.6 | % | 4.0-5.6 | high | 2026-09-02 | past",
+      "Ferritin | 88 | ng/mL | 30-400 |  | 2026-12-01 | past",
+      "Glucosa | 101 | mg/dL | 70-99 | high | 2026-04-03 | past",
     ]);
     // A heading with no name over it names nothing, and under a stacked test's value it is no label of one.
     expect(read("History", "2026-12-01 7.1 %", "2026-09-02 7.6 %")).toEqual([]);
@@ -1076,10 +1077,10 @@ describe("a test's history under its name", () => {
         "140 mmol/L on 2026-12-01",
       ),
     ).toEqual([
-      "Vitamin D | 41 | ng/mL | 30-100 |  | 2026-12-01 | unsure",
-      "Ferritin | 88 | ng/mL | 30-400 |  | 2026-12-01 | unsure",
-      "Potassium | 5.3 | mmol/L | 3.5-5.1 | high | 2026-12-03 | unsure",
-      "Sodium | 140 | mmol/L | 135-145 |  | 2026-12-01 | unsure",
+      "Vitamin D | 41 | ng/mL | 30-100 |  | 2026-12-01 | past",
+      "Ferritin | 88 | ng/mL | 30-400 |  | 2026-12-01 | past",
+      "Potassium | 5.3 | mmol/L | 3.5-5.1 | high | 2026-12-03 | past",
+      "Sodium | 140 | mmol/L | 135-145 |  | 2026-12-01 | past",
     ]);
   });
 
@@ -1098,9 +1099,9 @@ describe("a test's history under its name", () => {
         "2026-12-01 12",
       ),
     ).toEqual([
-      "C-reactive protein | 0.6 | mg/dL | less than 1.0 |  | 2026-12-01 | unsure",
-      "Glucosa | 101 | mg/dL | 70-99 |  | 2026-04-03 | unsure",
-      "Albumin/creatinine ratio | 12 | mg/g | <30 |  | 2026-12-01 | unsure",
+      "C-reactive protein | 0.6 | mg/dL | less than 1.0 |  | 2026-12-01 | past",
+      "Glucosa | 101 | mg/dL | 70-99 |  | 2026-04-03 | past",
+      "Albumin/creatinine ratio | 12 | mg/g | <30 |  | 2026-12-01 | past",
     ]);
   });
 
@@ -1118,8 +1119,8 @@ describe("a test's history under its name", () => {
     expect(rows).toEqual([
       "Sodium | 140 | mmol/L | 135-145 |  | 2026-12-01 | ",
       "Potassium | 4.1 | mmol/L | 3.5-5.1 |  | 2026-12-01 | ",
-      "Hemoglobin A1c | 7.1 |  |  |  | 2026-09-15 | unsure",
-      "Hemoglobin A1c | 7.6 |  |  |  | 2026-06-10 | unsure",
+      "Hemoglobin A1c | 7.1 |  |  |  | 2026-09-15 | past",
+      "Hemoglobin A1c | 7.6 |  |  |  | 2026-06-10 | past",
     ]);
     // And with no heading to end the table, a row that starts with a date is nobody's.
     expect(
@@ -1145,10 +1146,10 @@ describe("a test's history under its name", () => {
         "15/12/2026 231",
       ),
     ).toEqual([
-      "Creatinina | 1.2 | mg/dL | 0.6-1.2 |  | 2026-12-15 | unsure",
-      "Creatinina | 1.4 | mg/dL | 0.6-1.2 | high | 2026-06-02 | unsure",
-      "Potassium | 5.3 | mmol/L | 3.5-5.1 | high | 2026-11-15 | unsure",
-      "Colesterol | 231 | mg/dL | menor de 200 |  | 2026-12-15 | unsure",
+      "Creatinina | 1.2 | mg/dL | 0.6-1.2 |  | 2026-12-15 | past",
+      "Creatinina | 1.4 | mg/dL | 0.6-1.2 | high | 2026-06-02 | past",
+      "Potassium | 5.3 | mmol/L | 3.5-5.1 | high | 2026-11-15 | past",
+      "Colesterol | 231 | mg/dL | menor de 200 |  | 2026-12-15 | past",
     ]);
   });
 
@@ -1169,10 +1170,10 @@ describe("a test's history under its name", () => {
     ).toEqual([
       "Sodium | 140 | mmol/L | 135-145 |  |  | ",
       "Potassium | 4.1 | mmol/L | 3.5-5.1 |  |  | ",
-      "Hepatitis C antibody | Not detected |  |  |  | 2026-12-01 | unsure",
-      "Hepatitis C antibody | Not detected |  |  |  | 2026-09-02 | unsure",
-      "Hepatitis C antibody | Negative |  |  |  | 2026-03-02 | unsure",
-      "Creatinina | 1.4 | mg/dL | 0.6-1.2 | high | 2026-12-15 | unsure",
+      "Hepatitis C antibody | Not detected |  |  |  | 2026-12-01 | past",
+      "Hepatitis C antibody | Not detected |  |  |  | 2026-09-02 | past",
+      "Hepatitis C antibody | Negative |  |  |  | 2026-03-02 | past",
+      "Creatinina | 1.4 | mg/dL | 0.6-1.2 | high | 2026-12-15 | past",
     ]);
     // Alone on its page, a test's words over dates show no report.
     expect(

@@ -1,0 +1,349 @@
+import { describe, expect, it } from "vitest";
+import { LAB_PAGES } from "./labPages.fixture";
+import { readLabReport } from "./labRules";
+import { typed } from "./pages.fixture";
+
+// A row opens ticked only when nothing on its printed lines was left unread, and each value is one by its
+// shape. These are the pages a ticked row once came out wrong on: every row a person would save without a look
+// is written down, so a wrong one shows.
+
+type Values = Partial<Record<string, string>>;
+const said = (v: Values) =>
+  [v.name, v.result, v.unit, v.low && `${v.low}-${v.high}`, v.rangeText, v.flag, v.day]
+    .filter(Boolean)
+    .join(" ");
+/** The rows that open ticked, each in a line. */
+const sure = (...lines: string[]) =>
+  readLabReport({ lines: typed(...lines), barcodes: [] })
+    .filter((row) => !row.doubt)
+    .map((row) => said(row.reading.values));
+
+describe("a row is sure only when nothing on its lines went unread", () => {
+  it("a value over its name, a range over its name, a column at a time: the blocks are out of step, none sure", () => {
+    expect(
+      sure(
+        "131 mmol/L",
+        "Sodium",
+        "Range: 135-145",
+        "4.1 mmol/L",
+        "Potassium",
+        "Range: 3.5-5.1",
+        "101 mmol/L",
+        "Chloride",
+        "Range: 98-107",
+      ),
+    ).toEqual([]);
+    expect(
+      sure("Sodium", "Potassium", "Chloride", "140", "4.1", "101", "135-145", "3.5-5.1", "98-107"),
+    ).toEqual([]);
+    expect(
+      sure(
+        "Normal range: 135-145",
+        "Sodium",
+        "140 mmol/L",
+        "Normal range: 3.5-5.1",
+        "Potassium",
+        "4.1 mmol/L",
+        "Normal range: 98-107",
+        "Chloride",
+        "101 mmol/L",
+      ),
+    ).toEqual([]);
+  });
+
+  it("a column of each row's own date: no row takes another row's day for sure", () => {
+    expect(
+      sure(
+        "Test\tResult\tUnits\tReference Range\tCollected",
+        "Sodium\t140\tmmol/L\t135-145\t12/01/2026",
+        "Potassium\t4.1\tmmol/L\t3.5-5.1\t09/02/2026",
+      ),
+    ).toEqual([]);
+    expect(
+      sure(
+        "Date\tTest\tResult\tUnits\tReference Range",
+        "12/01/2026\tSodium\t140\tmmol/L\t135-145",
+        "09/02/2026\tSodium\t138\tmmol/L\t135-145",
+      ),
+    ).toEqual([]);
+  });
+
+  it("a date that is another day's (the next test, the last one, a policy's) is never the report's day", () => {
+    expect(
+      sure(
+        "Next test date: 12/10/2026",
+        "Test\tResult\tUnits\tReference Range",
+        "Sodium\t140\tmmol/L\t135-145",
+      ),
+    ).toEqual(["Sodium 140 mmol/L 135-145"]);
+    expect(
+      sure(
+        "Last collected 01/05/2025",
+        "Test\tResult\tUnits\tReference Range",
+        "Sodium\t140\tmmol/L\t135-145",
+      ),
+    ).toEqual(["Sodium 140 mmol/L 135-145"]);
+    expect(
+      sure(
+        "Policy revised January 5, 2019",
+        "Test\tResult\tUnits\tReference Range",
+        "Sodium\t140\tmmol/L\t135-145",
+      ),
+    ).toEqual(["Sodium 140 mmol/L 135-145"]);
+    expect(
+      sure(
+        "Medicare effective 01/01/2020",
+        "Test\tResult\tUnits\tReference Range",
+        "Sodium\t140\tmmol/L\t135-145",
+      ),
+    ).toEqual(["Sodium 140 mmol/L 135-145"]);
+    expect(
+      sure(
+        "Collected: 12/01/2026",
+        "Test\tResult\tUnits\tReference Range",
+        "Sodium\t140\tmmol/L\t135-145",
+        "Next collection date: 03/01/2027",
+        "Test\tResult\tUnits\tReference Range",
+        "Potassium\t4.1\tmmol/L\t3.5-5.1",
+      ),
+    ).toEqual(["Sodium 140 mmol/L 135-145 2026-12-01", "Potassium 4.1 mmol/L 3.5-5.1 2026-12-01"]);
+  });
+
+  it("a page whose own dates show the day comes first is read day first throughout", () => {
+    expect(sure("Test\t25/11/2026\t03/12/2026\tUnits\tRange", "Sodium\t140\t138\tmmol/L\t135-145")).toEqual([
+      "Sodium 140 mmol/L 135-145 2026-11-25",
+      "Sodium 138 mmol/L 135-145 2026-12-03",
+    ]);
+  });
+
+  it("words or a second number left in a cell, and cells that say two things, leave the row for a look", () => {
+    expect(
+      sure(
+        "Test\tResult\tUnits\tReference Range",
+        "Glucose\t92 (110)\tmg/dL\t70-99",
+        "Urea\t18 (prev 20)\tmg/dL\t7-25",
+        "Potassium\t5.1 hemolyzed\tmmol/L\t3.5-5.1",
+        "Calcium\t7.1 corrected\tmg/dL\t8.5-10.2",
+      ),
+    ).toEqual([]);
+    expect(
+      sure(
+        "Test\tResult\tReference Range",
+        "Glucose\t92 fasting\t70-99",
+        "Sodium\t140 mmol/L (136)\t135-145",
+      ),
+    ).toEqual([]);
+    expect(
+      sure(
+        "Test\tResult\tUnits\tReference Range\tFlag",
+        "Potassium\t5.1 mmol/L\tmg/dL\t3.5-5.1\t",
+        "Glucose\t5.1 mmol/L\t\t70-99 mg/dL\t",
+        "Urea\t92 H\tmg/dL\t70-99\tL",
+        "Sodium\t140 L\tmmol/L\t135-145\tN",
+      ),
+    ).toEqual([]);
+    expect(
+      sure(
+        "Test\tResult\tUnits\tReference Range",
+        "Sodium\t140\t135-145",
+        "WBC\t7.1\t4-11\tH",
+        "Chloride\t101 98-107",
+      ),
+    ).toEqual([]);
+    expect(
+      sure(
+        "Test\tResult\tUnits\tReference Range",
+        "Hemoglobin\t13\tg/dL\t12.0-15.5 13.0-17.0",
+        "Glucose\t92\tmg/dL\t70-99 fasting",
+        "Potassium\t4\tmmol/L\t3.5 -",
+        "5.1",
+      ),
+    ).toEqual([]);
+    expect(
+      sure(
+        "Test\tResult\tUnits\tReference Range\tComment",
+        "Glucose\t92\tmg/dL\t70-99\tHemolyzed, do not use",
+        "Sodium\t150\tmmol/L\t135-145\tHigh",
+      ),
+    ).toEqual([]);
+  });
+
+  it("a Result column beside a date's keeps this report's value, and a flag's column a date leaves its rows for a look", () => {
+    expect(sure("Test\tResult\t09/02/2026\tUnits\tRange", "Sodium\t140\t138\tmmol/L\t135-145")).toEqual([
+      "Sodium 140 mmol/L 135-145",
+      "Sodium 138 mmol/L 135-145 2026-09-02",
+    ]);
+    expect(
+      sure(
+        "Test\t12/01/2026\tFlag\t09/02/2026\tFlag\tUnits\tRange",
+        "Sodium\t150\tH\t138\t\tmmol/L\t135-145",
+      ),
+    ).toEqual([]);
+  });
+
+  it("a lab's table ends at another table's header, and a row that shows nothing of a lab's is for a look", () => {
+    expect(
+      sure(
+        "Test\tResult\tUnits\tReference Range",
+        "Sodium\t140\tmmol/L\t135-145",
+        "Medication\tDose\tFrequency",
+        "Metformin\t500 mg\ttwice daily",
+      ),
+    ).toEqual(["Sodium 140 mmol/L 135-145"]);
+    expect(
+      sure(
+        "Test\tResult\tUnits\tReference Range",
+        "Sodium\t140\tmmol/L\t135-145",
+        "Tetanus\t2024",
+        "Next visit\t2 weeks",
+        "Room\t204",
+        "Diabetes\t>125",
+        "Prior\t138\tmmol/L",
+      ),
+    ).toEqual(["Sodium 140 mmol/L 135-145"]);
+  });
+
+  it("a test not back yet is no value", () => {
+    expect(
+      sure(
+        "Test\tResult\tUnits\tReference Range",
+        "Sodium\tPending\tmmol/L\t135-145",
+        "Potassium\tTNP",
+        "Chloride\tCancelled",
+        "Calcium\tSee note",
+      ),
+    ).toEqual([]);
+  });
+
+  it("a name that may run on under its row, or over two lines of a block, is for a look", () => {
+    expect(
+      sure(
+        "Test\tResult\tUnits\tReference Range",
+        "Hepatitis B Surface\t12\tmIU/mL\t>10",
+        "Antibody",
+        "Glomerular Filtration\t80\tmL/min\t>60",
+        "Rate, Estimated",
+        "Vitamin D\t32\tng/mL\t30-100",
+        "hemolyzed sample",
+      ),
+    ).toEqual([]);
+    expect(
+      sure(
+        "Vitamin D,",
+        "25-Hydroxy",
+        "32 ng/mL",
+        "Normal range: 30-100",
+        "Hepatitis B",
+        "surface antibody",
+        "32 mIU/mL",
+        "Normal range: >10",
+      ),
+    ).toEqual([]);
+  });
+
+  it("words after a value on a line or in a block are no unit, and a block's line nobody took leaves it for a look", () => {
+    expect(
+      sure(
+        "Sodium 140 mmol/L 135-145 Final",
+        "Iron 80 ug/dL 60-170 N",
+        "Calcium 9.1 mg/dL 8.5-10.2 hemolyzed",
+        "Chloride 140 (138) mmol/L 135-145",
+        "Urea 15 mg/dL 7-20 7-25",
+      ),
+    ).toEqual([]);
+    expect(
+      sure(
+        "Sodium",
+        "Your value: 140 (138) mmol/L",
+        "Normal range: 135-145",
+        "Potassium",
+        "4.1 mmol/L hemolyzed",
+        "Normal range: 3.5-5.1",
+        "Chloride",
+        "Your value: 101 mmol/L repeat",
+        "Normal range: 98-107",
+      ),
+    ).toEqual([]);
+    expect(
+      sure(
+        "Sodium",
+        "150 mmol/L",
+        "Normal range: 135-145",
+        "Flag: High, repeat needed",
+        "Potassium",
+        "4.1 mmol/L",
+        "Units: mEq/L",
+        "Normal range: 3.5-5.1",
+        "Chloride",
+        "101 mmol/L",
+        "138",
+        "Normal range: 98-107",
+        "Calcium",
+        "9.1 mg/dL",
+        "Normal range: 8.5-10.2",
+        "Status: corrected",
+      ),
+    ).toEqual([]);
+    expect(
+      sure(
+        "Date\tSodium (mmol/L)\tPotassium (mmol/L)",
+        "09/02/2026\t138 corrected\t4.2 (4.9)",
+        "09/03/2026 repeat\t139\t4.1",
+      ),
+    ).toEqual([]);
+  });
+
+  it("a Spanish page's 250.000 is for a look: the app's own marks would read 250", () => {
+    expect(
+      sure(
+        "Prueba\tResultado\tUnidades\tValores de referencia",
+        "Plaquetas\t250.000\t/uL\t150.000 - 400.000",
+      ),
+    ).toEqual([]);
+  });
+  it("a past result has its own mark, and a value read badly in one names its field", () => {
+    const rows = readLabReport({
+      lines: typed(
+        "Test\tResult\tUnits\tReference Range",
+        "Sodium\t139\tmmol/L\t135 - 145",
+        "Result History",
+        "Sodium",
+        "Reference range: 135 - 145 mmol/L",
+        "09/02/2026 138 mmol/L",
+        "06/17/2026 141 mmol/L repeat",
+      ),
+      barcodes: [],
+    });
+    expect(rows.map((row) => [row.reading.values.result, row.doubt ?? null, row.reading.unsure])).toEqual([
+      ["139", null, []],
+      ["138", "past", []],
+      ["141", "past", ["unit"]],
+    ]);
+  });
+
+  it("a made-up word in any place of any fitted page never leaves a row ticked that the page doesn't have", () => {
+    const key = (v: Values, name = v.name) =>
+      [name, v.result, v.unit, v.low, v.high, v.rangeText, v.flag].map((one) => one ?? "").join("|");
+    const bad: string[] = [];
+    for (const page of LAB_PAGES) {
+      const read = (lines: typeof page.lines) => readLabReport({ lines, barcodes: [] });
+      const has = new Set(read(page.lines).map((row) => key(row.reading.values)));
+      page.lines.forEach((line, at) => {
+        const words = line.text.split(/(\s+)/);
+        for (let slot = 0; slot < words.length; slot += 2) {
+          const text = [...words.slice(0, slot + 1), " qzx", ...words.slice(slot + 1)].join("");
+          for (const row of read(page.lines.map((one, i) => (i === at ? { ...one, text } : one)))) {
+            if (row.doubt) continue;
+            const values = row.reading.values;
+            // The word may stand in a name, where the person reads it; the row is otherwise the page's own.
+            const named = (values.name ?? "").replace(/\s*qzx\s*/g, " ").trim();
+            const own = has.has(key(values)) && !row.source.includes("qzx");
+            if (!own && !(/qzx/.test(values.name ?? "") && has.has(key(values, named))))
+              bad.push(`${page.id}: ${JSON.stringify(text)} gave ${said(values)}`);
+          }
+        }
+      });
+    }
+    expect(bad).toEqual([]);
+  });
+});

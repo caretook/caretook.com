@@ -60,7 +60,7 @@ export function scoreLabPage(page: LabFixturePage, read: readonly ScanRow<LabKey
   const left = [...read];
   const misses: string[] = [];
   let [right, sure, wrongUnmarked, wrongValueUnmarked, missed] = [0, 0, 0, 0, 0];
-  const unmarked = read.filter((row) => row.doubt !== "unsure").length;
+  const unmarked = read.filter((row) => !row.doubt).length;
   const paired = new Map<LabFixtureRow, ScanRow<LabKey>>();
   for (const keys of PAIRS)
     for (const row of page.rows) {
@@ -81,8 +81,8 @@ export function scoreLabPage(page: LabFixturePage, read: readonly ScanRow<LabKey
       keys.every((key) => said(found.reading.values[key]) === said(row.values[key])) ? [] : [point],
     );
     right += 6 - wrong.length;
-    if (!wrong.length && found.doubt !== "unsure") sure++;
-    if (wrong.length && found.doubt !== "unsure") {
+    if (!wrong.length && !found.doubt) sure++;
+    if (wrong.length && !found.doubt) {
       wrongUnmarked++;
       if (wrong.includes("result")) wrongValueUnmarked++;
     }
@@ -93,7 +93,7 @@ export function scoreLabPage(page: LabFixturePage, read: readonly ScanRow<LabKey
   }
   for (const extra of left) {
     misses.push(`invented ${JSON.stringify(extra.reading.values)}`);
-    if (extra.doubt !== "unsure") {
+    if (!extra.doubt) {
       wrongUnmarked++;
       wrongValueUnmarked++;
     }

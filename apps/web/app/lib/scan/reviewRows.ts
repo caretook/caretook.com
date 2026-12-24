@@ -13,7 +13,7 @@ export type ReviewRow<Key extends string = string> = {
   unsure: readonly Key[];
   /** The printed lines it came from. */
   source: string;
-  doubt: "stopped" | "unsure" | null;
+  doubt: "stopped" | "unsure" | "past" | null;
   here: Here;
   /** An earlier row on the page is the same entry. */
   twice: boolean;

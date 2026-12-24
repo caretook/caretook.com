@@ -629,9 +629,13 @@ Ferritin | 88 | | ng/mL | 15 - 150
     ),
     rows: on(
       "2026-06-11",
-      v("Thyroid stimulating hormone, third generation", "5.9", "mIU/L", "0.4 - 4.5", "high"),
-      v("Hemoglobin A1c", "6.1", "%", "4.0 - 5.6", "high"),
-      v("Albumin/creatinine ratio, random urine", "24", "mg/g", "<30"),
+      // Words under a name may be its end or a remark on it: each such name is for a look.
+      {
+        ...v("Thyroid stimulating hormone, third generation", "5.9", "mIU/L", "0.4 - 4.5", "high"),
+        doubt: "unsure",
+      },
+      { ...v("Hemoglobin A1c", "6.1", "%", "4.0 - 5.6", "high"), doubt: "unsure" },
+      { ...v("Albumin/creatinine ratio, random urine", "24", "mg/g", "<30"), doubt: "unsure" },
       v("Ferritin", "88", "ng/mL", "15 - 150"),
     ),
   },

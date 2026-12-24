@@ -87,7 +87,8 @@ export function ScanReview<Key extends string>({
   const out = useRef(false);
   const titleId = useId();
   const chosen = tickedRows(rows);
-  // Rows nobody settled: in doubt or with no name, unticked, and not here already.
+  // Rows nobody settled: a value or the name in doubt, or no name; unticked, and not here already. A row the
+  // page lists as a past result, or one the person unticked, is nobody's question.
   const toCheck = rows.filter(
     (row) =>
       !row.ticked &&
