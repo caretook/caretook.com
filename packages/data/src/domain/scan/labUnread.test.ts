@@ -1194,6 +1194,67 @@ describe("a row against itself", () => {
     ]);
   });
 
+  it("a value under a date's column whose date can't be read has no day and is in doubt by it, so a day said reaches it (B-3681)", () => {
+    const rows = readAsIs({
+      lines: typed(
+        "Test\t12/01/2026\t02/31/2026\tUnits\tReference Range",
+        "Sodium\t139\t140\tmmol/L\t135 - 145",
+      ),
+      barcodes: [],
+    }).map((row) => [row.reading.values.result, row.reading.values.day ?? null, row.reading.unsure]);
+    expect(rows).toEqual([
+      ["139", "2026-12-01", []],
+      ["140", null, ["day"]],
+    ]);
+  });
+
+  it("a name that holds a bracketed range or a flag's mark is never sure: something of the row went into it", () => {
+    const names = (...rows: string[]) =>
+      readAsIs({
+        lines: typed(DAY, "Test\tResult\tUnits", ...rows, "Chloride\t101\tmmol/L"),
+        barcodes: [],
+      })
+        .slice(0, -1)
+        .map((row) => [row.reading.values.name, row.doubt ?? null, row.reading.unsure]);
+    expect(
+      names(
+        "Sodium (133 - 146)\t139\tmmol/L",
+        "Glucose [70-99]\t95\tmg/dL",
+        "LDL (<100)\t92\tmg/dL",
+        "Platelets #\t250\tx10E3/uL",
+        "ESR [HH]\t48\tmm/h",
+        "Potassium (H)\t5.9\tmmol/L",
+        "Calcium*\t9.5\tmg/dL",
+      ),
+    ).toEqual([
+      ["Sodium (133 - 146)", "unsure", ["name"]],
+      ["Glucose [70-99]", "unsure", ["name"]],
+      ["LDL (<100)", "unsure", ["name"]],
+      ["Platelets #", "unsure", ["name"]],
+      ["ESR [HH]", "unsure", ["name"]],
+      ["Potassium (H)", "unsure", ["name"]],
+      ["Calcium*", "unsure", ["name"]],
+    ]);
+    // A test's own name may hold a number or a bracket of words.
+    expect(
+      names(
+        "Hemoglobin A1c\t5.4\t%",
+        "Vitamin B12\t480\tpg/mL",
+        "Free T4\t1.2\tng/dL",
+        "Vitamina D (25-OH)\t32\tng/mL",
+        "CA 19-9\t12\tU/mL",
+        "Hepatitis B surface antigen (HBsAg)\t0.1\tIU/mL",
+      ).map(([name, doubt]) => [name, doubt]),
+    ).toEqual([
+      ["Hemoglobin A1c", null],
+      ["Vitamin B12", null],
+      ["Free T4", null],
+      ["Vitamina D (25-OH)", null],
+      ["CA 19-9", null],
+      ["Hepatitis B surface antigen (HBsAg)", null],
+    ]);
+  });
+
   it("on a sheet of two dates a flag stays with its own cell's value", () => {
     const rows = readAsIs({
       lines: typed(

@@ -15,7 +15,23 @@ import { pageRows } from "./pageRows";
 // doubt. Nothing is read of the patient, the lab or the doctor.
 
 /** What a lab report's row holds, each as printed text: `flag` is `low`, `high` or `abnormal`, `day` a date (2026-12-03). */
-export type LabKey = "name" | "result" | "unit" | "low" | "high" | "rangeText" | "flag" | "day";
+/**
+ * `resultIs`, `lowIs`, `highIs`: the number a printed value is by the page's own decimal mark, after the
+ * printed words and a line break ("312,000\n312000"), for a number a device's own marks could read another
+ * way. It holds while the value stands as printed; a retyped value is read as typed.
+ */
+export type LabKey =
+  | "name"
+  | "result"
+  | "unit"
+  | "low"
+  | "high"
+  | "rangeText"
+  | "flag"
+  | "day"
+  | "resultIs"
+  | "lowIs"
+  | "highIs";
 
 type Values = Partial<Record<LabKey, string>>;
 
@@ -1775,6 +1791,14 @@ function leftOver(
 }
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+/**
+ * A name with something of its row in it: a bracket of numbers alone (a range: "Sodium (133 - 146)"), a
+ * flag's letters in brackets ("ESR [HH]"), or a sign after it ("Platelets #"). A test's own name may hold a
+ * number or a bracket of words ("Vitamin B12", "Vitamina D (25-OH)").
+ */
+const NAME_HOLDS =
+  /[([][\s\d.,<>≤≥=–—%-]*\d[\s\d.,<>≤≥=–—%-]*[)\]]|[([](?:H{1,2}|L{1,2}|A|[*!↑↓^#†‡§+]{1,2})[)\]]|[*!↑↓^#†‡§]+$/;
+
 /** A line of at most this many words beside a block may be a part of it that nothing took. */
 const STRAY_WORDS = 8;
 /** And of at most this many when only a label's word, a flag's or a bare number shows it. */
@@ -1825,6 +1849,19 @@ function byLanguage(lines: ScanText["lines"]): ScanText["lines"][] {
   }
   return runs.length > 1 ? runs.map((run) => run.lines) : [lines];
 }
+
+/**
+ * A printed number as the page's own decimal mark says it, in plain digits with a point: the other mark parts
+ * thousands, in groups of three. Null for what is no such number.
+ */
+const numberBy = (printed: string, decimal: "." | ","): string | null => {
+  const other = decimal === "." ? "," : ".";
+  const got = /^(-?)(\d[\d.,]*\d|\d)$/.exec(printed.trim());
+  const [whole, part, ...more] = got?.[2]!.split(decimal) ?? [];
+  if (!got || !whole || more.length || part === "" || part?.includes(other)) return null;
+  if (whole.includes(other) && !new RegExp(`^\\d{1,3}(?:\\${other}\\d{3})+$`).test(whole)) return null;
+  return `${got[1]}${whole.split(other).join("")}${part ? `.${part}` : ""}`;
+};
 
 function readOne(text: ScanText): ScanRow<LabKey>[] {
   const rows = pageRows(text);
@@ -2010,7 +2047,9 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     };
     if (unexplained) delete values.flag;
     // A block's own date line stands under its name; a date column's day is its values' own.
-    const paged = column === undefined ? dayAt(last) : { day: column };
+    // A date's column or line whose date can't be read gives no day: in doubt by it, as a page that proves none.
+    const paged =
+      column === undefined ? dayAt(last) : { day: column, ...(column === null && { mixed: true as const }) };
     const said = paged.day;
     const alone = last > at ? bare.filter((one) => one.at <= last).at(-1) : undefined;
     const own = alone && (alone.at > at || !said) ? alone.day : null;
@@ -2040,6 +2079,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       ...(mixed ? ["day" as const] : []),
       ...(unexplained ? ["flag" as const] : []),
       ...(/[,(/-]$/.test(title) ||
+      NAME_HOLDS.test(title) ||
       nearKnown(title) ||
       title.split(/\s+/).some((word) => {
         const bare = word.replace(/^[([]|[)\],]$/g, "");
@@ -2382,6 +2422,44 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
   if (odd)
     for (const row of found)
       for (const key of NUMBERS) if (marked(row.reading.values[key], odd)) doubt(row, key);
+  // The page's own decimal mark, proved only by a number that can't be read the other way: one or two digits
+  // after the mark ("1,2", "7.25"), a nought before it ("0.125"), or the other mark parting two groups of thousands ("1.250.000"), in a
+  // value or a bound. Numbers that prove opposite marks prove none.
+  const proofs = [".", ","].map((mark) => {
+    const [own, other] = [`\\${mark}`, mark === "." ? "," : "\\."];
+    const proof = new RegExp(
+      `^[<>≤≥]?\\s?(?:\\d+${own}\\d{1,2}|0${own}\\d+|\\d{1,3}(?:${other}\\d{3}){2,}(?:${own}\\d+)?|\\d{1,3}(?:${other}\\d{3})+${own}\\d+)$`,
+    );
+    return found.some(({ reading }) => NUMBERS.some((key) => proof.test(reading.values[key]?.trim() ?? "")));
+  });
+  const decimal = proofs[0] && !proofs[1] ? "." : proofs[1] && !proofs[0] ? "," : null;
+  /** A number a device's own marks could read another way: several marks, or one with three digits after it. */
+  const TWO_WAYS = /^-?(?:\d[\d.,]*[.,][\d.,]*[.,]\d+|\d+[.,]\d{3})$/;
+  /** One mark, and it may be a decimal's or part thousands: "312,000", "1.234". */
+  const EITHER = /^[1-9]\d{0,2}[.,]\d{3}$/;
+  for (const row of found)
+    for (const key of NUMBERS) {
+      const printed = row.reading.values[key]?.trim() ?? "";
+      if (!TWO_WAYS.test(printed)) continue;
+      if (!decimal) {
+        // Nothing on the page says which: for a look, whatever the page's language.
+        if (EITHER.test(printed)) doubt(row, key);
+        continue;
+      }
+      const number = numberBy(printed, decimal);
+      if (!number) continue;
+      // Parted by the mark that is no decimal's here, it is thousands for sure: no doubt of that kind is left.
+      if (EITHER.test(printed) && !printed.includes(decimal) && row.reading.unsure.includes(key)) {
+        const unsure = row.reading.unsure.filter((one) => one !== key);
+        row.reading = { ...row.reading, unsure };
+        if (row.byField && !unsure.length) [row.doubt, row.byField] = [undefined, undefined];
+      }
+      if (row.reading.unsure.includes(key)) continue;
+      row.reading = {
+        ...row.reading,
+        values: { ...row.reading.values, [`${key}Is`]: `${row.reading.values[key]}\n${number}` },
+      };
+    }
   return found
     .filter((row) => !row.table || !logs.has(row.table))
     .sort((a, b) => a.at - b.at)

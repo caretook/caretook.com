@@ -1,6 +1,8 @@
 import type { LabKey } from "@caretook/data/domain";
 import type { LabResult } from "@caretook/data/schema";
 
+import { labTarget } from "@caretook/data/domain";
+import { LAB_PAGES } from "@caretook/data/scan-lab-pages";
 import { describe, expect, it } from "vitest";
 import { numberMarks } from "./labResultsForm";
 import { checkLabRows, isLabHere, labsOnDays, numberPicks, numberReadings, planLabSave } from "./labScan";
@@ -161,6 +163,73 @@ describe("planLabSave", () => {
     const many = Array.from({ length: 100 }, (_, i) => ({ name: `Test ${i}`, result: "1" }));
     expect(plan(many, { isNew: true, results: [] })).toMatchObject({ added: 100 });
     expect(plan(many, { isNew: false, results: [STORED] })).toEqual({ failed: "too many" });
+  });
+});
+
+describe("a number the reader understood by the page's own marks", () => {
+  const PLATELETS = {
+    name: "Plaquetas",
+    result: "312,000",
+    resultIs: "312,000\n312000",
+    unit: "/uL",
+    low: "150,000",
+    lowIs: "150,000\n150000",
+    high: "400,000",
+    highIs: "400,000\n400000",
+    day: "2026-01-09",
+  };
+  const saved = (values: Record<string, string>, locale: string) => {
+    const got = planLabSave({
+      ticked: [{ values }],
+      days: [values.day!],
+      entry: { isNew: true, results: [] },
+      marks: numberMarks(locale),
+      words,
+    });
+    return "mine" in got ? got.mine[0] : got;
+  };
+
+  it("is saved as that number on every device, never read again by the device's own marks", () => {
+    for (const locale of ["en-US", "es-ES", "de-DE", "es-MX"])
+      expect(saved(PLATELETS, locale)).toMatchObject({ value: 312000, low: 150000, high: 400000 });
+  });
+
+  it("gives way to what the person typed over it", () => {
+    expect(saved({ ...PLATELETS, result: "250" }, "es-ES")).toMatchObject({ value: 250, low: 150000 });
+  });
+
+  it("is no number the form would refuse, and none that reads two ways", () => {
+    for (const locale of ["en-US", "es-ES"]) {
+      const marks = numberMarks(locale);
+      expect(
+        checkLabRows([{ reading: { values: PLATELETS, unsure: [] }, source: "" }], marks)[0],
+      ).not.toHaveProperty("doubt");
+      expect(numberPicks("result", PLATELETS, marks)).toEqual([]);
+    }
+  });
+
+  it("every made-up page saves the same numbers on an English and a Spanish-Spain device, for each row that opens ticked", () => {
+    for (const page of LAB_PAGES) {
+      const rows = labTarget.readRows({ lines: page.lines, barcodes: [] });
+      const numbers = (locale: string) => {
+        const marks = numberMarks(locale);
+        return checkLabRows(rows, marks)
+          .filter((row) => !row.doubt || (row.byField && row.reading.unsure.every((key) => key === "day")))
+          .map(({ reading: { values } }) => {
+            const got = planLabSave({
+              ticked: [{ values: { ...values, day: "2026-01-09" } }],
+              days: ["2026-01-09"],
+              entry: { isNew: true, results: [] },
+              marks,
+              words,
+            });
+            return "mine" in got
+              ? [values.name, got.mine[0]?.value ?? got.mine[0]?.text, got.mine[0]?.low, got.mine[0]?.high]
+              : [values.name, "refused"];
+          });
+      };
+      expect(numbers("es-ES"), page.id).toEqual(numbers("en-US"));
+    }
   });
 });
 
