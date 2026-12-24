@@ -130,6 +130,21 @@ describe("dev", () => {
   });
 });
 
+describe("a scan recording", () => {
+  it("is refused from a commit, on dev too and with the override", () => {
+    ok(repo, ["switch", "-q", "dev"]);
+    const recording = JSON.stringify({ kind: "caretook-scan-recording", version: 1, frames: [], reads: [] });
+    writeFileSync(join(repo, "scan.json"), recording);
+    ok(repo, ["add", "scan.json"]);
+    expect(refused(repo, ["commit", "-q", "-m", "test: a recording"])).toMatch(
+      /refused: scan\.json is a scan recording/,
+    );
+    expect(() => ok(repo, ["commit", "-q", "-m", "test: a recording"], allow)).toThrow(/scan recording/);
+    ok(repo, ["rm", "-q", "-f", "--cached", "scan.json"]);
+    rmSync(join(repo, "scan.json"));
+  });
+});
+
 describe("commit messages", () => {
   it("must be Conventional Commits, merges included", () => {
     ok(repo, ["switch", "-q", "-c", "prd/z"]);

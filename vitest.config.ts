@@ -408,7 +408,12 @@ export default defineConfig({
           name: "project:tooling",
           ...tooling,
           root: "./scripts",
-          include: [...PROJECT_TOOLING, "project/**/*.test.mjs", "hooks.test.mjs"],
+          include: [
+            ...PROJECT_TOOLING,
+            "project/**/*.test.mjs",
+            "scan-check/**/*.test.mjs",
+            "hooks.test.mjs",
+          ],
           // The runner's test is the browser harness's (tooling:browser).
           exclude: [...PROJECT_UNIT, "project/browser-run.test.mjs"],
           testTimeout: 20_000,

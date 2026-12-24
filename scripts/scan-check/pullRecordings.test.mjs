@@ -1,0 +1,149 @@
+// The pull, with a stand-in for the phone: what it writes, what it tells the phone, and what it says.
+import {
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, join } from "node:path";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { RECORDING_KIND } from "./checkRecordings.mjs";
+import { main } from "./pullRecordings.mjs";
+import { RECORDINGS_ENV } from "./recordingsDir.mjs";
+
+const ONE = "0f8fad5b-d9cb-469f-a165-70867728950e.json";
+const TWO = "7c9e6679-7425-40de-944b-e07fc1f90ae7.json";
+const BROKEN = "3fa85f64-5717-4562-b3fc-2c963f66afa6.json";
+
+/** A recording of a made-up label's row. */
+const recording = (row) =>
+  JSON.stringify({
+    kind: RECORDING_KIND,
+    version: 1,
+    day: "2026-12-23",
+    frames: [{ at: 0, text: { lines: [{ text: row }], barcodes: [] } }],
+    reads: [200],
+    reading: { values: { prescriberName: row }, unsure: [] },
+    states: { prescriberName: "right" },
+  });
+
+const IPHONE = {
+  identifier: "PHONE-1",
+  deviceProperties: { name: "Avery's iPhone" },
+  hardwareProperties: { platform: "iOS" },
+  connectionProperties: { transportType: "wired", tunnelState: "connected" },
+};
+
+/** A phone on a cable as `xcrun devicectl` shows it: `files` in the check app's folder, null for no folder. */
+const phone = (files, { devices = [IPHONE], failCopy = false } = {}) => {
+  const sent = {};
+  const after = (args, flag) => args[args.indexOf(flag) + 1];
+  const run = (_command, args) => {
+    const answer = (result) => {
+      writeFileSync(after(args, "--json-output"), JSON.stringify({ result }));
+      return { status: 0 };
+    };
+    if (args[1] === "list") return answer({ devices });
+    if (args[2] === "info")
+      return files
+        ? answer({ files: Object.keys(files).map((name) => ({ name, resources: { isDirectory: false } })) })
+        : { status: 1 };
+    if (args[3] === "from") {
+      if (failCopy) return { status: 1 };
+      writeFileSync(after(args, "--destination"), files[basename(after(args, "--source"))]);
+      return { status: 0 };
+    }
+    if (args[3] === "to") {
+      sent[after(args, "--destination")] = readFileSync(after(args, "--source"), "utf8");
+      return { status: 0 };
+    }
+    return { status: 1 };
+  };
+  return { run, sent };
+};
+
+let root, dir, said;
+const pull = (device, argv = []) =>
+  main(argv, { run: device.run, env: { [RECORDINGS_ENV]: dir }, say: (line) => said.push(line) });
+const kept = () => readdirSync(dir).sort();
+
+beforeAll(() => {
+  root = realpathSync(mkdtempSync(join(tmpdir(), "pull-")));
+});
+afterAll(() => rmSync(root, { recursive: true, force: true }));
+beforeEach(() => {
+  dir = mkdtempSync(join(root, "raw-"));
+  said = [];
+});
+
+describe("the pull", () => {
+  it("needs one phone on a cable", async () => {
+    await expect(pull(phone({}, { devices: [] }))).rejects.toThrow(/no iPhone/);
+    const other = { ...IPHONE, identifier: "PHONE-2", deviceProperties: { name: "Lee's iPhone" } };
+    await expect(pull(phone({}, { devices: [IPHONE, other] }))).rejects.toThrow(/more than one.*Avery.*Lee/);
+    // One on Wi-Fi only is not on a cable.
+    const far = {
+      ...IPHONE,
+      connectionProperties: { transportType: "localNetwork", tunnelState: "connected" },
+    };
+    await expect(pull(phone({}, { devices: [far] }))).rejects.toThrow(/no iPhone/);
+  });
+
+  it("writes each recording for its owner only and tells the phone which it has, saying no word of them", async () => {
+    const device = phone({
+      [ONE]: recording("SAMPLEWOOD, AVERY"),
+      [BROKEN]: '{"kind":"other","note":"MOCKFORD"}',
+      "pulled.json": "[]",
+    });
+    await pull(device);
+    expect(kept()).toEqual([ONE]);
+    expect(readFileSync(join(dir, ONE), "utf8")).toBe(recording("SAMPLEWOOD, AVERY"));
+    expect(JSON.parse(device.sent["Library/Caches/scan-recordings/pulled.json"])).toEqual([ONE]);
+    expect(said.join("\n")).toMatch(/Fetched 1 recording .*\n1 on the phone couldn't be read/);
+    expect(said.join("\n")).not.toMatch(/SAMPLEWOOD|AVERY|MOCKFORD/);
+  });
+
+  it("writes nothing twice: a second pull adds only what is new, and names both to the phone", async () => {
+    await pull(phone({ [ONE]: recording("SAMPLEWOOD, AVERY") }));
+    const before = readFileSync(join(dir, ONE), "utf8");
+    const device = phone({ [ONE]: recording("ANOTHER, TEXT"), [TWO]: recording("NOTREAL, LEE") });
+    await pull(device);
+    expect(kept()).toEqual([ONE, TWO]);
+    expect(readFileSync(join(dir, ONE), "utf8")).toBe(before);
+    expect(JSON.parse(device.sent["Library/Caches/scan-recordings/pulled.json"])).toEqual([ONE, TWO]);
+  });
+
+  it("says so when the phone has none, and leaves the phone alone", async () => {
+    for (const device of [phone(null), phone({})]) {
+      await pull(device);
+      expect(device.sent).toEqual({});
+    }
+    expect(said.join("\n")).toMatch(/No recordings on the phone/);
+  });
+
+  it("leaves nothing behind when a copy fails", async () => {
+    const device = phone({ [ONE]: recording("SAMPLEWOOD, AVERY") }, { failCopy: true });
+    await expect(pull(device)).rejects.toThrow(/didn't copy/);
+    expect(kept()).toEqual([]);
+    expect(device.sent).toEqual({});
+  });
+});
+
+describe("--forget", () => {
+  it("deletes one recording by name, or all of them", async () => {
+    await pull(phone({ [ONE]: recording("SAMPLEWOOD, AVERY"), [TWO]: recording("NOTREAL, LEE") }));
+    cpSync(join(dir, ONE), join(dir, "notes.txt"));
+    await pull(phone({}), ["--forget", ONE]);
+    expect(kept()).toEqual([TWO, "notes.txt"].sort());
+    await expect(pull(phone({}), ["--forget", "notes.txt"])).rejects.toThrow(/no such recording/);
+    await pull(phone({}), ["--forget"]);
+    // Only recordings go: what else someone put there stays.
+    expect(kept()).toEqual(["notes.txt"]);
+    expect(existsSync(dir)).toBe(true);
+  });
+});
