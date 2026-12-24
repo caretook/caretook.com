@@ -5,6 +5,7 @@ import type { ReviewSaved } from "./ScanReview";
 import { describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import { found } from "../../../test/found";
 import { ScanReview } from "./ScanReview";
 
 // The review with made-up rows of two fields: it knows no medication and no contact.
@@ -103,7 +104,12 @@ describe("the review of a scanned page", () => {
     await expect
       .element(inRow(4).getByRole("textbox", { name: "Name" }))
       .toHaveAttribute("placeholder", "Name");
-    await inRow(4).getByRole("button", { name: "Foxtrot" }).click();
+    // Part of a name typed, then a pick tapped: the pick is the name, and the tap isn't lost to the box closing.
+    await inRow(4).getByRole("textbox", { name: "Name" }).fill("Fox");
+    await page
+      .elementLocator(rows()[4] as HTMLElement)
+      .getByRole("button", { name: "Foxtrot" })
+      .click();
     // Named now, with nothing else against it: setting it right ticks it.
     await expect.poll(() => marks()[4]).toEqual(["ticked"]);
     saveButton()?.click();
@@ -167,6 +173,35 @@ describe("the review of a scanned page", () => {
         { name: "Alpha", size: "tiny" },
         { name: "Bravado", size: "large" },
       ]);
+  });
+
+  test("a finger's tap under an open box lands too: the box is left only after the finger has lifted", async () => {
+    await open(undefined, FOUND, true);
+    await inRow(0).getByRole("button", { name: "Edit Size, small" }).click();
+    const box = await found(() => rows()[0]?.querySelector("textarea"));
+    await page.elementLocator(box).fill("tiny");
+    const under = await found(() => rows()[1]);
+    const before = under.getBoundingClientRect().top;
+    // A touch screen's order: the pointer goes down and up, and only then the box is left and the click comes.
+    const aimed = await found(() => under.querySelector<HTMLElement>('[data-scan-value="name"]'));
+    aimed.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch" }));
+    aimed.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerType: "touch" }));
+    box.blur();
+    // React has had its turn: nothing has moved under the finger, though the box was left.
+    await Promise.resolve();
+    expect([under.getBoundingClientRect().top, box.isConnected]).toEqual([before, true]);
+    aimed.click();
+    const name = await found(() => under.querySelector<HTMLInputElement>("input:not([type=checkbox])"));
+    await expect.element(page.elementLocator(name)).toHaveFocus();
+    await expect.element(inRow(0).getByRole("button", { name: "Edit Size, tiny" })).toBeVisible();
+    // A press that makes no click settles by itself after a moment.
+    await userEvent.keyboard("{Escape}");
+    await inRow(0).getByRole("button", { name: "Edit Size, tiny" }).click();
+    const again = await found(() => rows()[0]?.querySelector("textarea"));
+    aimed.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch" }));
+    again.blur();
+    expect(again.isConnected).toBe(true);
+    await expect.poll(() => again.isConnected).toBe(false);
   });
 
   test("a row's fields with no value open together, and only a row that has one offers it", async () => {

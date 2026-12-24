@@ -91,14 +91,12 @@ export function ScanReview<Key extends string>({
   useLayoutEffect(() => {
     latest.current = rows;
   }, [rows]);
-  const afterPress = usePressEnd();
+  const press = usePressEnd();
 
   const cancel = () => (isTouched(rows, opened) ? setLeaving(true) : onCancel());
   const submit = async () => {
-    // A box still open keeps what it holds first: not every phone leaves a box when a button is tapped.
-    flushSync(() =>
-      document.activeElement instanceof HTMLElement ? document.activeElement.blur() : undefined,
-    );
+    // A box still open keeps what it holds first, and at once.
+    flushSync(press.settle);
     const chosen = tickedRows(latest.current);
     if (out.current || !chosen.length) return;
     out.current = true;
@@ -133,7 +131,7 @@ export function ScanReview<Key extends string>({
               words={words}
               editing={editing?.row === row.id ? editing.key : null}
               adding={adding?.row === row.id ? adding.keys : null}
-              afterPress={afterPress}
+              afterPress={press.after}
               error={refused?.row === row.id ? refused.message : undefined}
               onEditing={(key) => setEditing({ row: row.id, key })}
               onClosed={(key) => setEditing((now) => (now?.row === row.id && now.key === key ? null : now))}
@@ -141,7 +139,14 @@ export function ScanReview<Key extends string>({
                 setAdding((now) => (keys ? { row: row.id, keys } : now?.row === row.id ? null : now))
               }
               onTick={() => setRows((now) => tickRow(now, row.id, rules))}
-              onEdit={(key, value) => setRows((now) => editRow(now, row.id, key, value, rules, accept))}
+              onEdit={(key, value, was) =>
+                setRows((now) =>
+                  // What a box kept as it was left gives way to a value set since (a picked name).
+                  was !== undefined && (now.find((one) => one.id === row.id)?.values[key] ?? "") !== was
+                    ? now
+                    : editRow(now, row.id, key, value, rules, accept),
+                )
+              }
             />
           ))}
         </ul>
@@ -185,31 +190,64 @@ const LINE = "grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-2";
 const TAP =
   "rounded-field motion-colors hover:bg-base-200 active:bg-base-300 -mx-2 flex min-h-11 w-[calc(100%+1rem)] items-start gap-2 px-2 py-2.5 text-start";
 
+/** How long a box left by a press waits for that press's click before it settles anyway. */
+const PRESS_LIMIT_MS = 500;
+
 /**
- * Runs a change of layout once the press under way has ended, its click included. A box that closed the moment
- * it was left would move what is under the finger before the finger lifts, and the tap would land on nothing.
+ * Holds what leaving a box changes until the press that left it is over. A box that kept its value or closed
+ * the moment it was left would move what is under the finger before the click is aimed, and the tap would land
+ * on nothing, or on something else. A mouse leaves the box at its press and a finger only after it has lifted,
+ * so neither is waited for: `after` runs at the click, once what was clicked has heard of it, or after a moment
+ * when the press makes none. A box left by a key settles at once. `settle` does it now: it leaves the box in
+ * hand, for a phone that leaves none when a button is tapped.
  */
-function usePressEnd(): (run: () => void) => void {
-  const down = useRef(false);
-  const waiting = useRef<(() => void)[]>([]);
+function usePressEnd(): { after: (run: () => void) => void; settle: () => void } {
+  const [held] = useState(() => {
+    const waiting: (() => void)[] = [];
+    let byKey = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const flush = () => {
+      clearTimeout(timer);
+      timer = undefined;
+      for (const run of waiting.splice(0)) run();
+    };
+    const leave = (clicked?: EventTarget | null) => {
+      const box = document.activeElement;
+      if (
+        box instanceof HTMLElement &&
+        box.closest("[data-scan-row] :is(input:not([type=checkbox]), textarea, select)")
+      ) {
+        if (!(clicked instanceof Node && box.contains(clicked))) box.blur();
+      }
+    };
+    return {
+      key: () => (byKey = true),
+      press: () => (byKey = false),
+      /** Before what was clicked hears of it, the box in hand is left; after it has, what that left is done. */
+      leave: (e: MouseEvent) => leave(e.target),
+      settle: () => (leave(), flush()),
+      after: (run: () => void) => {
+        if (byKey) return run();
+        waiting.push(run);
+        timer ??= setTimeout(flush, PRESS_LIMIT_MS);
+      },
+      flush,
+    };
+  });
   useEffect(() => {
-    const press = () => (down.current = true);
-    const lift = () => {
-      down.current = false;
-      const runs = waiting.current.splice(0);
-      // After the click this lift makes.
-      if (runs.length) setTimeout(() => runs.forEach((run) => run()));
-    };
-    window.addEventListener("pointerdown", press, true);
-    window.addEventListener("pointerup", lift, true);
-    window.addEventListener("pointercancel", lift, true);
+    window.addEventListener("keydown", held.key, true);
+    window.addEventListener("pointerdown", held.press, true);
+    window.addEventListener("click", held.leave, true);
+    window.addEventListener("click", held.flush);
     return () => {
-      window.removeEventListener("pointerdown", press, true);
-      window.removeEventListener("pointerup", lift, true);
-      window.removeEventListener("pointercancel", lift, true);
+      window.removeEventListener("keydown", held.key, true);
+      window.removeEventListener("pointerdown", held.press, true);
+      window.removeEventListener("click", held.leave, true);
+      window.removeEventListener("click", held.flush);
+      held.flush();
     };
-  }, []);
-  return (run) => void (down.current ? waiting.current.push(run) : run());
+  }, [held]);
+  return held;
 }
 
 function ReviewItem<Key extends string>({
@@ -242,7 +280,8 @@ function ReviewItem<Key extends string>({
   onClosed: (key: Key) => void;
   onAdding: (keys: readonly Key[] | null) => void;
   onTick: () => void;
-  onEdit: (key: Key, value: string) => void;
+  /** `was`: the value a left box started from; its keeping counts only while the row still holds that. */
+  onEdit: (key: Key, value: string, was?: string) => void;
 }) {
   const t = useText(scanText);
   const name = words.summary(row.values);
@@ -280,8 +319,9 @@ function ReviewItem<Key extends string>({
       placeholder={named ? labelOf(field) : undefined}
       value={row.values[field.key] ?? ""}
       typing={typing}
-      onKeep={(value) => onEdit(field.key, value)}
-      onClose={() => typing && afterPress(() => onClosed(field.key))}
+      onKeep={(value, was) => onEdit(field.key, value, was)}
+      after={afterPress}
+      onClose={() => typing && onClosed(field.key)}
     />
   );
   return (
@@ -412,6 +452,7 @@ function ValueBox<Key extends string>({
   placeholder,
   value,
   typing,
+  after,
   onKeep,
   onClose,
 }: {
@@ -421,42 +462,36 @@ function ValueBox<Key extends string>({
   placeholder?: string;
   value: string;
   typing: boolean;
-  onKeep: (value: string) => void;
+  /** Runs what leaving changes once the press that left the box is over (`usePressEnd`). */
+  after: (run: () => void) => void;
+  onKeep: (value: string, was?: string) => void;
   onClose: () => void;
 }) {
   const dropped = useRef(false);
-  /** What the box holds that isn't kept yet: a box taken away before it was left keeps it then. */
-  const unkept = useRef<string | null>(null);
-  const keep = useRef(onKeep);
+  const now = useRef({ value, onKeep, onClose });
   useEffect(() => {
-    keep.current = onKeep;
+    now.current = { value, onKeep, onClose };
   });
-  useEffect(
-    () => () => {
-      if (unkept.current !== null) keep.current(unkept.current);
-    },
-    [],
-  );
-  // A value set from outside (a picked name) is what the box holds now.
-  useEffect(() => {
-    unkept.current = null;
-  }, [value]);
-  const type = (typed: string) => (unkept.current = typed.trim() === value ? null : typed);
+  /** Leaving keeps and closes once the press that left it is over. */
   const leave = (typed: string) => {
-    if (!dropped.current && typed.trim() !== value) onKeep(typed);
+    const keeps = !dropped.current && typed.trim() !== value;
     dropped.current = false;
-    unkept.current = null;
-    onClose();
+    after(() => {
+      if (keeps) now.current.onKeep(typed, value);
+      now.current.onClose();
+    });
   };
   const keys = (e: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
-    if (e.key === "Enter" && !field.long && !field.options) e.currentTarget.blur();
+    const box = e.currentTarget;
+    if (e.key === "Enter" && !field.long && !field.options) box.blur();
     // In a box nobody opened, with nothing typed, Escape is the review's.
-    if (e.key !== "Escape" || (!typing && unkept.current === null)) return;
-    // The key is this box's: the review under it stays open.
+    if (e.key !== "Escape" || (!typing && box.value.trim() === value)) return;
+    // The key is this box's: the review under it stays open, and the box says again what it said.
     e.preventDefault();
     e.stopPropagation();
     dropped.current = true;
-    e.currentTarget.blur();
+    box.value = value;
+    box.blur();
   };
   return (
     <Field
@@ -474,9 +509,9 @@ function ValueBox<Key extends string>({
             value={value}
             onChange={(e) => {
               onKeep(e.target.value);
-              onClose();
+              after(onClose);
             }}
-            onBlur={onClose}
+            onBlur={() => after(onClose)}
             onKeyDown={keys}
           >
             <option value="" />
@@ -495,7 +530,6 @@ function ValueBox<Key extends string>({
             autoFocus={typing}
             rows={2}
             maxLength={field.maxLength}
-            onChange={(e) => type(e.target.value)}
             placeholder={placeholder}
             defaultValue={value}
             onBlur={(e) => leave(e.target.value)}
@@ -508,7 +542,6 @@ function ValueBox<Key extends string>({
             // eslint-disable-next-line jsx-a11y/no-autofocus -- the person tapped this value to change it
             autoFocus={typing}
             maxLength={field.maxLength}
-            onChange={(e) => type(e.target.value)}
             placeholder={placeholder}
             defaultValue={value}
             onBlur={(e) => leave(e.target.value)}
