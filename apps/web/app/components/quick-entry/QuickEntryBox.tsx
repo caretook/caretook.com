@@ -415,6 +415,7 @@ function QuickEntryForm({
       {lines.length > 0 && (
         <QuickEntryHeld
           lines={lines}
+          reading={said("jot.reading")}
           onBack={toWays}
           onClose={empty ? onDone : undefined}
           onFail={takeBack}

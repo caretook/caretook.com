@@ -1,10 +1,8 @@
 import type { ComponentType } from "react";
 import type { WaitingScan } from "~/lib/scan/waitingScans";
 
-import { scan } from "@caretook/data/i18n";
 import { createElement, useEffect, useEffectEvent, useState } from "react";
 import { optionalChunk } from "~/lib/app-shell/optionalChunk";
-import { useText } from "~/lib/i18n/useText";
 
 type LinesProps = {
   lines: readonly WaitingScan[];
@@ -18,10 +16,15 @@ let loaded: ComponentType<LinesProps> | null = null;
 /**
  * Jot's lines (`QuickEntryLines`), with the readers and the reviews they need: fetched only once Jot holds
  * something. `onFail`: they couldn't be had (offline before their first use), so the box takes back what it can;
- * the page stays as it is, with what was typed on it.
+ * the page stays as it is, with what was typed on it. `reading` is what it says meanwhile: the box's words, not
+ * its own, since this module is one of the /app load's helpers, whose chunk can't wait for a catalog's
+ * (`scripts/build/chunks.mjs`; the native app didn't start with it here).
  */
-export function QuickEntryHeld({ onFail, ...props }: LinesProps & { onFail: () => void }) {
-  const t = useText(scan);
+export function QuickEntryHeld({
+  onFail,
+  reading,
+  ...props
+}: LinesProps & { onFail: () => void; reading: string }) {
   const [part, setPart] = useState(() => loaded);
   const failed = useEffectEvent(onFail);
   useEffect(() => {
@@ -42,7 +45,7 @@ export function QuickEntryHeld({ onFail, ...props }: LinesProps & { onFail: () =
     createElement(part, props)
   ) : (
     <p role="status" className="text-muted text-sm">
-      {t("jot.reading")}
+      {reading}
     </p>
   );
 }
