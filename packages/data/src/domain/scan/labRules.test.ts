@@ -35,6 +35,8 @@ describe("labDay", () => {
     ["2026-12-03 07:55", null, "2026-12-03"],
     ["03-Dec-2026", null, "2026-12-03"],
     ["03-Dec-26", null, "2026-12-03"],
+    ["3 Dec 26", null, "2026-12-03"],
+    ["3 decide 26", null, null],
     ["3/dic/26", null, "2026-12-03"],
     ["03-Dec-266", null, null],
     ["December 3, 2026", null, "2026-12-03"],
@@ -612,10 +614,17 @@ describe("a table with a date a column", () => {
       ["Sodium", "139", "2026-09-02", "unsure"],
     ]);
     // A heading known for the names leaves them sure; one date is no such table.
-    expect(read("Measure\t2026-12-01\t2026-09-02", "Glucose\t142\t151")).toEqual([
+    expect(read("Measure\t2026-12-01\t2026-09-02", "Glucose\t142\t151", "Sodium\t140 mmol/L\t139")).toEqual([
       ["Glucose", "142", "2026-12-01", null],
       ["Glucose", "151", "2026-09-02", null],
+      ["Sodium", "140", "2026-12-01", null],
+      ["Sodium", "139", "2026-09-02", null],
     ]);
+    // With no unit, range or flag on any row, a date a column is anybody's log: nothing.
+    expect(read("Measure\t2026-12-01\t2026-09-02", "Glucose\t142\t151")).toEqual([]);
+    expect(
+      read("Medicine\t2026-12-01\t2026-09-02", "Examplol\t10 mg\t20 mg", "Sampletine\t1 tablet\t"),
+    ).toEqual([]);
     expect(read("Item\t2026-12-01\tUnits", "Glucose\t142\tmg/dL")).toEqual([]);
   });
 
@@ -848,11 +857,8 @@ describe("a table with its dates down the side", () => {
     ]);
   });
 
-  it("leaves every row for a look where no unit shows a lab's table, or a date's order can't be told", () => {
-    expect(read("Date\tSodium\tPotassium", "2026-12-01\t140\t4.1")).toEqual([
-      "Sodium | 140 |  | 2026-12-01 | unsure",
-      "Potassium | 4.1 |  | 2026-12-01 | unsure",
-    ]);
+  it("reads nothing where no unit or range shows a lab's table, and leaves a row for a look when its date's order can't be told", () => {
+    expect(read("Date\tSodium\tPotassium", "2026-12-01\t140\t4.1")).toEqual([]);
     expect(read("Date\tSodium (mmol/L)\tPotassium (mmol/L)", "13/13/2026\t140\t4.1")).toEqual([
       "Sodium | 140 | mmol/L |  | unsure",
       "Potassium | 4.1 | mmol/L |  | unsure",
@@ -883,6 +889,26 @@ describe("a table with its dates down the side", () => {
     expect(read("Date\tpCO2 (mmHg)\tpO2 (mmHg)", "2026-12-01\t41\t88")).toEqual([
       "pCO2 | 41 | mmHg | 2026-12-01 | ",
       "pO2 | 88 | mmHg | 2026-12-01 | ",
+    ]);
+  });
+
+  it("reads a date with spaces around its month, a date's heading nobody knows, and a gas's pressure in a row of units", () => {
+    expect(
+      read("Draw day\tSodium (mmol/L)\tPotassium (mmol/L)", "3 Dec 26\t140\t4.1", "03/04/2026\t138\t4.4"),
+    ).toEqual([
+      "Sodium | 140 | mmol/L | 2026-12-03 | ",
+      "Potassium | 4.1 | mmol/L | 2026-12-03 | ",
+      "Sodium | 138 | mmol/L |  | unsure",
+      "Potassium | 4.4 | mmol/L |  | unsure",
+    ]);
+    expect(read("Draw day\tSodium\tPotassium", "3 Dec 26\t140\t4.1")).toEqual([]);
+    expect(
+      read("Date\tpH\tpCO2\tpO2\tHCO3", "\t\tmmHg\tmmHg\tmmol/L", "2026-12-01\t7.38\t41\t88\t24"),
+    ).toEqual([
+      "pH | 7.38 |  | 2026-12-01 | ",
+      "pCO2 | 41 | mmHg | 2026-12-01 | ",
+      "pO2 | 88 | mmHg | 2026-12-01 | ",
+      "HCO3 | 24 | mmol/L | 2026-12-01 | ",
     ]);
   });
 
@@ -929,10 +955,10 @@ describe("a test's history under its name", () => {
         "Mar 3, 2026 148 mg/dL",
       ),
     ).toEqual([
-      "Hemoglobin A1c | 7.1 | % | 4.0-5.6 | high | 2026-12-01 | ",
-      "Hemoglobin A1c | 7.6 | % | 4.0-5.6 | high | 2026-09-02 | ",
-      "LDL cholesterol | 112 | mg/dL | <100 mg/dL |  | 2026-12-01 | ",
-      "LDL cholesterol | 148 | mg/dL | <100 mg/dL |  | 2026-03-03 | ",
+      "Hemoglobin A1c | 7.1 | % | 4.0-5.6 | high | 2026-12-01 | unsure",
+      "Hemoglobin A1c | 7.6 | % | 4.0-5.6 | high | 2026-09-02 | unsure",
+      "LDL cholesterol | 112 | mg/dL | <100 mg/dL |  | 2026-12-01 | unsure",
+      "LDL cholesterol | 148 | mg/dL | <100 mg/dL |  | 2026-03-03 | unsure",
     ]);
   });
 
@@ -940,15 +966,15 @@ describe("a test's history under its name", () => {
     expect(
       read("Potassium", "3.5 - 5.1", "mmol/L", "Date Value", "4.4 12/01/2026", "5.3 H 09/02/2026"),
     ).toEqual([
-      "Potassium | 4.4 | mmol/L | 3.5-5.1 |  | 2026-12-01 | ",
-      "Potassium | 5.3 | mmol/L | 3.5-5.1 | high | 2026-09-02 | ",
+      "Potassium | 4.4 | mmol/L | 3.5-5.1 |  | 2026-12-01 | unsure",
+      "Potassium | 5.3 | mmol/L | 3.5-5.1 | high | 2026-09-02 | unsure",
     ]);
   });
 
   it("gives a line whose date's order can't be told no day, for a look, and a body's measure or a medicine nothing", () => {
     expect(read("Sodium", "135 - 145 mmol/L", "13/13/2026 140", "2026-09-02 139")).toEqual([
       "Sodium | 140 | mmol/L | 135-145 |  |  | unsure",
-      "Sodium | 139 | mmol/L | 135-145 |  | 2026-09-02 | ",
+      "Sodium | 139 | mmol/L | 135-145 |  | 2026-09-02 | unsure",
     ]);
     expect(
       read(
@@ -982,10 +1008,10 @@ describe("a test's history under its name", () => {
         "3 de abril de 2026 101 Alto",
       ),
     ).toEqual([
-      "Hemoglobin A1c | 7.1 | % | 4.0-5.6 | high | 2026-12-01 | ",
-      "Hemoglobin A1c | 7.6 | % | 4.0-5.6 | high | 2026-09-02 | ",
-      "Ferritin | 88 | ng/mL | 30-400 |  | 2026-12-01 | ",
-      "Glucosa | 101 | mg/dL | 70-99 | high | 2026-04-03 | ",
+      "Hemoglobin A1c | 7.1 | % | 4.0-5.6 | high | 2026-12-01 | unsure",
+      "Hemoglobin A1c | 7.6 | % | 4.0-5.6 | high | 2026-09-02 | unsure",
+      "Ferritin | 88 | ng/mL | 30-400 |  | 2026-12-01 | unsure",
+      "Glucosa | 101 | mg/dL | 70-99 | high | 2026-04-03 | unsure",
     ]);
     // A heading with no name over it names nothing, and under a stacked test's value it is no label of one.
     expect(read("History", "2026-12-01 7.1 %", "2026-09-02 7.6 %")).toEqual([]);
@@ -1000,6 +1026,29 @@ describe("a test's history under its name", () => {
         "Rango: 135 - 145",
       ),
     ).toEqual(["Glucosa | 101 | mg/dL | 70-99 |  |  | ", "Sodio | 140 | mmol/L | 135-145 |  |  | "]);
+  });
+
+  it("names no test after a title over it, a range's label or a bracket, and takes a unit after a comma", () => {
+    expect(
+      read(
+        "Results over time for Alex Sample",
+        "Vitamin D",
+        "(30 - 100 ng/mL)",
+        "2026-12-01 41",
+        "Ferritin Ref: 30 - 400 ng/mL",
+        "2026-12-01 88",
+        "Potassium (Normal 3.5 - 5.1 mmol/L)",
+        "5.3 H on 3 Dec 26",
+        "Sodium, mmol/L",
+        "135 - 145",
+        "140 mmol/L on 2026-12-01",
+      ),
+    ).toEqual([
+      "Vitamin D | 41 | ng/mL | 30-100 |  | 2026-12-01 | unsure",
+      "Ferritin | 88 | ng/mL | 30-400 |  | 2026-12-01 | unsure",
+      "Potassium | 5.3 | mmol/L | 3.5-5.1 | high | 2026-12-03 | unsure",
+      "Sodium | 140 | mmol/L | 135-145 |  | 2026-12-01 | unsure",
+    ]);
   });
 
   it("leaves a stacked test with its date under its value as it was", () => {
