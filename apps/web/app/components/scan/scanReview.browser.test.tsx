@@ -43,6 +43,7 @@ const open = async (save = vi.fn<(rows: readonly ReviewRow<Key>[]) => Promise<Re
       rules={RULES}
       words={{
         title: "What the page held",
+        add: (count) => `Add ${count} things`,
         summary: ({ name, size }) => [name, size].filter(Boolean).join(", "),
         picks: () => ({ said: "Read as Foxtrott", label: "Names", names: ["Foxtrot"] }),
       }}

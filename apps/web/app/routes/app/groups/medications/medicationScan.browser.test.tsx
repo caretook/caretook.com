@@ -222,7 +222,7 @@ describe("a whole list", () => {
     expect(await live(device)).toEqual([]);
 
     await userEvent.click(page.getByRole("checkbox", { name: /^Warfarin 5 mg/ }));
-    await userEvent.click(page.getByRole("button", { name: "Save 2" }));
+    await userEvent.click(page.getByRole("button", { name: /^Add 2 / }));
     await expect
       .poll(() => live(device))
       .toEqual([
@@ -245,7 +245,7 @@ describe("a whole list", () => {
     await userEvent.click(scanButton());
     capture.still = { lines: [...TABLE.lines], barcodes: [], pages: 1, pagesRead: 1 };
     await pickPhoto();
-    await userEvent.click(await found(() => page.getByRole("button", { name: "Save 1" }).query()));
+    await userEvent.click(await found(() => page.getByRole("button", { name: /^Add 1 / }).query()));
     await expect.poll(async () => (await live(device)).length).toBe(1);
     await waitUntil(() => !document.querySelector("[data-scan-review]"), "the review closed");
     expect(field("dose")?.value).toBe("1 tablet");

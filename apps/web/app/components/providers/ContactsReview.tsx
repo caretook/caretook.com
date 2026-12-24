@@ -82,6 +82,7 @@ export function ContactsReview({
       accept={acceptContact}
       words={{
         title: said("contacts.title"),
+        add: (count) => said("contacts.add", { count }),
         summary: ({ name }) => name ?? "",
         detail: (values) =>
           [

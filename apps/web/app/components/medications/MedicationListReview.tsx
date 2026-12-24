@@ -99,6 +99,7 @@ export function MedicationListReview({
       accept={acceptListed}
       words={{
         title: said("list.title"),
+        add: (count) => said("list.add", { count }),
         hereOther: said("list.otherStrength"),
         summary: ({ name, strength }) => (name ? medicationTitle({ name, strength }) : (strength ?? "")),
         detail: (values) => {

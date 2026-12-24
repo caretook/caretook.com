@@ -27,6 +27,8 @@ export type ReviewField<Key extends string> = {
 /** The words a kind of row gives the review. */
 export type ReviewWords<Key extends string> = {
   title: string;
+  /** The button, for this many ticked rows: it says what it adds ("Add 2 contacts"). */
+  add: (count: number) => string;
   /** A row's first line: what it is. */
   summary: (values: Partial<Record<Key, string>>) => string;
   /** Its second line, when it has more to say. */
@@ -135,7 +137,7 @@ export function ScanReview<Key extends string>({
               data-scan-save=""
               onClick={() => void submit()}
             >
-              {chosen.length ? t("review.save", { count: chosen.length }) : t("review.save")}
+              {chosen.length ? words.add(chosen.length) : t("review.save")}
             </Button>
           </div>
         </div>

@@ -132,7 +132,7 @@ describe("Jot's scan", () => {
     expect(await aspirin()).toHaveLength(0);
 
     await userEvent.click(inCard("Check and save"));
-    await userEvent.click(await found(() => page.getByRole("button", { name: "Save 1" }).query()));
+    await userEvent.click(await found(() => page.getByRole("button", { name: /^Add 1 / }).query()));
     await expect.poll(async () => (await aspirin()).length).toBe(1);
     await waitUntil(() => !document.querySelector("[role=dialog]"), "Jot closed");
 

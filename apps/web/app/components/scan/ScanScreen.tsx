@@ -175,6 +175,8 @@ function Screen<Kind extends string>({
                   {...control}
                   ref={box}
                   rows={8}
+                  // The box is the screen: it takes the height down to the buttons, until a label's fields need it.
+                  className={`${control.className ?? ""} ${sorted ? "" : "h-[max(11rem,calc(100dvh-24rem))]"}`}
                   autoComplete="off"
                   spellCheck={false}
                   data-scan-paste=""
@@ -283,37 +285,35 @@ function Screen<Kind extends string>({
           </div>
           <div className="flex flex-wrap items-center justify-end gap-2 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
             {inputs}
-            {!photoFirst && (
-              <Button
-                icon={Camera}
-                label={t("photo")}
-                disabled={busy}
-                onClick={() => photo.current?.click()}
-              />
-            )}
-            <Button icon={FileUp} disabled={busy} onClick={() => file.current?.click()}>
-              {t("file")}
-            </Button>
-            {!hasCamera && (
-              <Button icon={ClipboardPaste} disabled={busy} onClick={() => setPasting(true)}>
-                {t("paste.open")}
+            {/* The ways in, together: a photo, a file, pasted text. One row at a phone's width, so a short phone's ten fields fit. */}
+            <span data-scan-ways="" className="flex w-full flex-wrap justify-end gap-2">
+              {!photoFirst && (
+                <Button icon={Camera} disabled={busy} onClick={() => photo.current?.click()}>
+                  {t("photo")}
+                </Button>
+              )}
+              <Button icon={FileUp} disabled={busy} onClick={() => file.current?.click()}>
+                {t("file")}
               </Button>
-            )}
-            {hasCamera && (
-              <Button disabled={note.kind === "sorting"} onClick={scan.startOver}>
-                {live ? t("startOver") : t("camera")}
-              </Button>
-            )}
-            <span className="flex w-full justify-end gap-2">
-              {/* With the camera's buttons above, the icon alone, here: a short phone's ten fields need the room. */}
-              {hasCamera && (
+              {/* Words where there is room for them: beside the camera's two buttons, its icon alone. */}
+              {hasCamera ? (
                 <Button
                   icon={ClipboardPaste}
                   label={t("paste.open")}
-                  className="me-auto"
                   disabled={busy}
                   onClick={() => setPasting(true)}
                 />
+              ) : (
+                <Button icon={ClipboardPaste} disabled={busy} onClick={() => setPasting(true)}>
+                  {t("paste.open")}
+                </Button>
+              )}
+            </span>
+            <span className="flex w-full justify-end gap-2">
+              {hasCamera && (
+                <Button disabled={note.kind === "sorting"} onClick={scan.startOver}>
+                  {live ? t("startOver") : t("camera")}
+                </Button>
               )}
               <Button onClick={onCancel}>{t("cancel")}</Button>
               {photoFirst ? (

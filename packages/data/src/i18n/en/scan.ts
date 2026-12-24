@@ -14,7 +14,7 @@ export const scan = defineNamespace("scan", {
   done: "Done",
   startOver: "Start over",
   cancel: "Cancel",
-  file: "Use a photo or PDF",
+  file: "Photo or PDF",
   photo: "Take a photo",
   page: "This looks like a whole page. Take a photo of it, so every row is read.",
   camera: "Use the camera",
@@ -54,9 +54,7 @@ export const scan = defineNamespace("scan", {
   review: {
     found_one: "{{count}} found. Tick what you want to add.",
     found_other: "{{count}} found. Tick what you want to add.",
-    save: "Save",
-    save_one: "Save {{count}}",
-    save_other: "Save {{count}}",
+    save: "Add",
     here: "Already here",
     twice: "Twice on this page",
     stopped: "Stopped",
@@ -83,6 +81,8 @@ export const scan = defineNamespace("scan", {
   },
   list: {
     title: "Medications found",
+    add_one: "Add {{count}} medication",
+    add_other: "Add {{count}} medications",
     otherStrength: "Another strength is here",
     asStopped: "The page says this was stopped, so it is added as stopped.",
     schedule: "Schedule: {{schedule}}",
@@ -98,6 +98,8 @@ export const scan = defineNamespace("scan", {
   },
   contacts: {
     title: "Contacts found",
+    add_one: "Add {{count}} contact",
+    add_other: "Add {{count}} contacts",
     at: "at {{place}}",
     added_one: "{{count}} contact added",
     added_other: "{{count}} contacts added",

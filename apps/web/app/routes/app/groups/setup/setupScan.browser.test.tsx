@@ -66,7 +66,7 @@ test("a scanned list is added above setup's form, and Undo takes it away", async
   input.dispatchEvent(new Event("change", { bubbles: true }));
 
   // A new group has none of them: both current ones are ticked, the stopped one isn't.
-  await userEvent.click(await found(() => page.getByRole("button", { name: "Save 2" }).query()));
+  await userEvent.click(await found(() => page.getByRole("button", { name: /^Add 2 / }).query()));
   await expect.poll(added).toContain("Lisinopril");
   expect(added()).toContain("Aspirin");
   expect(added()).not.toContain("Warfarin");

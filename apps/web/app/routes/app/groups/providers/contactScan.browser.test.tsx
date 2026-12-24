@@ -111,7 +111,7 @@ describe("Scan on Add contact", () => {
     await expect.poll(reviewRows).toEqual([["unticked", "here"], ["ticked"], ["ticked"], ["ticked"]]);
     expect(await added(device)).toEqual([]);
 
-    await userEvent.click(page.getByRole("button", { name: "Save 3" }));
+    await userEvent.click(page.getByRole("button", { name: /^Add 3 / }));
     await expect.poll(() => added(device)).toEqual(ADDED);
     expect(await worksAt(device)).toEqual([
       "Dev Okafor, NP at Mercy General Hospital",
@@ -147,7 +147,7 @@ describe("Scan on Add contact", () => {
     await userEvent.tab();
     await userEvent.click(page.getByRole("checkbox", { name: /^Ines Sample/ }));
     await userEvent.click(page.getByRole("checkbox", { name: /^Robin Placeholder/ }));
-    await userEvent.click(page.getByRole("button", { name: "Save 1" }));
+    await userEvent.click(page.getByRole("button", { name: /^Add 1 / }));
     await expect
       .poll(() => device.query("SELECT phones FROM provider WHERE name = 'Dev Okafor, NP'", []))
       .toEqual([{ phones: JSON.stringify([{ label: "", number: "555-555-0199" }]) }]);
@@ -193,7 +193,7 @@ test("a scanned page is added above setup's contact form", async () => {
   await userEvent.click(await found(() => scanButton().query()));
   await pickPhoto();
   // A new group has none of them: all four are ticked.
-  await userEvent.click(await found(() => page.getByRole("button", { name: "Save 4" }).query()));
+  await userEvent.click(await found(() => page.getByRole("button", { name: /^Add 4 / }).query()));
   await expect.poll(listed).toContain("Cedar Example Clinic");
   for (const name of ["Elena Alvarez, MD", "Dev Okafor, NP", "Mercy General Hospital"])
     expect(listed()).toContain(name);

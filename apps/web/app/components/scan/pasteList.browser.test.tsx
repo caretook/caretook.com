@@ -75,7 +75,7 @@ describe("Paste a list, on the website", () => {
     expect(await aspirin()).toHaveLength(0);
     expect(kept()).not.toMatch(/aspirin|warfarin/i);
 
-    await userEvent.click(page.getByRole("button", { name: "Save 1" }));
+    await userEvent.click(page.getByRole("button", { name: /^Add 1 / }));
     await expect.poll(async () => (await aspirin()).length).toBe(1);
   });
 
@@ -141,7 +141,7 @@ describe("Paste a list, on the website", () => {
     await userEvent.click(pasteButton());
     await paste(TEAM);
     await expect.poll(reviewRows).toEqual(["ticked", "ticked"]);
-    await userEvent.click(page.getByRole("button", { name: "Save 2" }));
+    await userEvent.click(page.getByRole("button", { name: /^Add 2 / }));
     await expect
       .poll(async () =>
         (
