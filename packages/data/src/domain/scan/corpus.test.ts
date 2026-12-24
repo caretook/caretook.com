@@ -24,6 +24,8 @@ const SHORT: Record<string, number> = {
   TableHoldColumn: 9,
   // An end hidden in a slot ("Started: 1/5/2026-3/4/2026", "Prescribed by: Dr. Lark COMPLETED") isn't read as one.
   CardsEndInSlot: 10,
+  // A hold heading nobody wrote down, under a medicine: read of the line over it, and its page unticked.
+  NoteHoldHeading: 13,
 };
 
 describe("the medication list corpus", () => {

@@ -35,6 +35,8 @@ const SHORT: Record<string, number> = {
   NoteStateHeadings: 10,
   TableHoldColumn: 9,
   CardsEndInSlot: 10,
+  // A hold heading nobody wrote down, under a medicine: read of the line over it, and its page unticked.
+  NoteHoldHeading: 13,
 };
 
 describe("the medication list corpus, read with the app's names", () => {

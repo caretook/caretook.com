@@ -1622,4 +1622,24 @@ Prescribed by: Dr. Lark
       row("Lisinopril", "10 mg", "Take 1 tablet daily"),
     ],
   },
+  // A heading of state nobody wrote down, straight under a medicine's line (the supervisor's seventh unseen
+  // set, 2026-12-24): it is no line of the medicine over it.
+  {
+    id: "NoteHoldHeading",
+    paper: "discharge",
+    lines: pasted(`
+Keep taking:
+Lisinopril 10 mg tablet take 1 tablet daily
+Metformin 500 mg tablet take 1 tablet twice daily
+On hold until your surgeon says to restart:
+Warfarin 5 mg tablet take 1 tablet daily
+Aspirin 81 mg tablet take 1 tablet daily
+`),
+    rows: [
+      row("Lisinopril", "10 mg", "take 1 tablet daily"),
+      row("Metformin", "500 mg", "take 1 tablet twice daily"),
+      row("Warfarin", "5 mg", "take 1 tablet daily", "stopped"),
+      row("Aspirin", "81 mg", "take 1 tablet daily", "stopped"),
+    ],
+  },
 ];

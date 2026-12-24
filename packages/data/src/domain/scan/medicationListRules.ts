@@ -287,24 +287,14 @@ const statusOf = (text: string, asked = false): "stopped" | "active" | null => {
 const WARY =
   /(?<![\p{L}\d])(?:stop\p{L}*|discontinu\p{L}*|d\/c\p{L}*|dc'?e?d|inactiv\p{L}*|paus\p{L}*|hold\p{L}*|held|finish\p{L}*|quit|off|no longer|not tak\p{L}*|do(?:n['’]?t| not) (?:take|use|give)|chang\p{L}*|suspend\p{L}*|descontinu\p{L}*|interrump\p{L}*|dej\p{L}* de|ya no|cambi\p{L}*|only (?:if|when)|ended|expired|taper\p{L}*|wean\p{L}*)(?![\p{L}\d])/iu;
 /**
- * Words of state, wider than `WARY`: a medicine stopped, held, finished, replaced, a status, an end. Where one
- * stands decides what it unticks (`medicationRows`): on a medicine's own lines, that medicine's row; anywhere
- * it can't be tied to one row (a heading nobody wrote down, a word alone on its line, a sentence), the page.
+ * Words of state, wider than `WARY`: a medicine stopped, held, finished, changed or replaced, a past or old
+ * list, a status, an end. Which row such a word is meant of is beyond the rules: a state on another medicine's
+ * line, a sentence about the rows over it, a heading nobody wrote down (the narrower rule that tied each to a
+ * row let 11 stopped medicines of a fresh set open ticked, 2026-12-24). So a page that has one anywhere has no
+ * sure row, but for what a status column says where every cell of it was read (`medicationRows`).
  */
 const STATE_WORD =
-  /(?<![\p{L}\d])(?:stop\p{L}*|discontinu\p{L}*|d\/c\p{L}*|dc(?:'?e?d)?|inactiv\p{L}*|paus\p{L}*|hold\p{L}*|held|finish\p{L}*|complet\p{L}*|replaced|switched|suspend\p{L}*|quit|no longer|not tak(?:ing|en)|ended|ends|end(?= ?(?:date|on\b|:))|expired|status|descontinu\p{L}*|interrump\p{L}*|dej\p{L}* de|ya no|cambiad[oa]s?|cambi[oó]|reemplazad[oa]s?|sustituid[oa]s?|termin\p{L}*|estado|en pausa|en espera)(?![\p{L}\d])/iu;
-/**
- * "Past", "old" and "changed" only where they say a state: alone, before a colon or a word for medicines, or
- * of a dose. In a sentence ("for the past week", "82 years old", "change the patch") they say none.
- */
-const STATE_SENSE = new RegExp(
-  `^\\W*(?:past|old|previous|former|anterior(?:es)?|pasad[oa]s?)\\W*$` +
-    `|(?<![\\p{L}\\d])(?:past|old|previous|former)(?=\\s*:|\\s+(?:${NOUN}|list|rx)(?![\\p{L}\\d]))` +
-    `|(?<![\\p{L}\\d])(?:${NOUN})\\s+(?:anterior(?:es)?|pasad[oa]s?)(?![\\p{L}\\d])` +
-    `|(?<![\\p{L}\\d])(?:dose|dosage|strength|was|were|been|recently|dosis)\\s+changed(?![\\p{L}\\d])` +
-    `|(?<![\\p{L}\\d])changed(?=\\s+(?:to|from|on|in|\\d)|\\W*$)`,
-  "iu",
-);
+  /(?<![\p{L}\d])(?:stop\p{L}*|discontinu\p{L}*|d\/c\p{L}*|dc(?:'?e?d)?|inactiv\p{L}*|paus\p{L}*|hold\p{L}*|held|finish\p{L}*|complet\p{L}*|replaced|changed|switched|suspend\p{L}*|quit|no longer|not tak(?:ing|en)|past|old|previous\p{L}*|former\p{L}*|ended|ends|end(?= ?(?:date|on\b|:))|expired|status|descontinu\p{L}*|interrump\p{L}*|dej\p{L}* de|ya no|cambiad[oa]s?|cambi[oó]|reemplazad[oa]s?|sustituid[oa]s?|anterior\p{L}*|pasad[oa]s?|termin\p{L}*|estado|en pausa|en espera)(?![\p{L}\d])/iu;
 const A_DATE = "\\d{1,4}[./-]\\d{1,2}(?:[./-]\\d{1,4})?";
 const DATE_RANGE = new RegExp(`${A_DATE}\\s*(?:[-–—]|to|through|thru|until|a|al|hasta)\\s*${A_DATE}`, "i");
 /** A line struck through, as text keeps it: "~~Warfarin 5 mg~~", "(crossed out)". */
@@ -316,21 +306,13 @@ const ODD_MARK = /[^\P{So}®™©°]/gu;
 const CROSS = /[✗✘✕✖❌☒]/u;
 /** "Do not take these medications": a short line that orders it, where a longer one is a caution in the directions. */
 const DO_NOT = /(?<![\p{L}\d])(?:do(?:n['’]?t| not) (?:take|use|give)|no tom(?:e|ar))(?![\p{L}\d])/iu;
-const ordersNone = (text: string) => DO_NOT.test(text) && words(text).length <= 6;
-/** Whether a printed line speaks of state: by a word, a cross, two days as a range, or a short order. */
+/** Whether a printed line speaks of state: by a word, a strike, a cross, two days as a range, or a short order. */
 const saysState = (text: string) =>
   STATE_WORD.test(text) ||
-  STATE_SENSE.test(text) ||
   STRUCK.test(text) ||
   CROSS.test(text) ||
   DATE_RANGE.test(text) ||
-  ordersNone(text);
-/**
- * A line alone that may head what follows as much as say something of the medicine over it: a few words, no
- * number, no label with its value.
- */
-const mayHead = (row: PageRow) =>
-  row.cells.length === 1 && !/\d|:\s*\S/.test(row.text) && words(row.text).length <= 4;
+  (DO_NOT.test(text) && words(text).length <= 6);
 /** Whether a Stopped or End column, or such a label, holds an answer: anything but nothing or a no. */
 const isAnswer = (text: string) =>
   /[\p{L}\d]/u.test(text) &&
@@ -1252,8 +1234,16 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
   const found: ScanRow<ListedField>[] = [];
   /** The page each of `found` stands on. */
   const foundOn: number[] = [];
-  /** The pages where a state stands that can't be tied to one row: none of their rows is sure. */
+  /** The pages that speak of state outside a status column read whole: none of their rows is sure. */
   const untied = new Set<number>();
+  /** A printed row's words but for what stands in a status column, which is read as that column's. */
+  const beside = (row: PageRow, under: Header | null) =>
+    under
+      ? row.cells
+          .filter((_, i) => kindAt(row.places[i]!, under) !== "status")
+          .map((cell) => cell.text)
+          .join(" ")
+      : row.text;
   let part: Part = "medicines";
   let header: Header | null = null;
   /** A lone "Discontinued" may be the heading of what follows as much as the state of what it stands under. */
@@ -1636,12 +1626,9 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
   for (const [at, one] of entries.entries()) {
     if ("other" in one) {
       const table = tableOf(one.other);
-      // A line that is no medicine's and speaks of state is tied to rows only as a heading the rules know
-      // ("Discontinued medications": to the next heading) or as a table's top with a column for it.
-      const tied = table
-        ? table.some(({ kind }) => kind === "status" || kind === "stopped")
-        : !asides.has(one.other) && headingOf(one.other) === "stopped";
-      if (!tied && saysState(one.other.text)) untied.add(pageOf(one.other));
+      // A table's top with a status column says no state itself: what its cells say is each row's.
+      const column = !!table?.some(({ kind }) => kind === "status");
+      if (saysState(column ? beside(one.other, table) : one.other.text)) untied.add(pageOf(one.other));
       if (asides.has(one.other)) continue;
       const heading = table ? "medicines" : headingOf(one.other);
       if (heading) {
@@ -1657,19 +1644,9 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
       continue;
     }
     const on = pageOf(one.entry[0]);
-    // What a column for the state says is read as that column's, and is no word of the row's own.
-    const beside = (row: PageRow) =>
-      header
-        ? row.cells
-            .filter((_, i) => !["status", "stopped"].includes(kindAt(row.places[i]!, header!) ?? ""))
-            .map((cell) => cell.text)
-            .join(" ")
-        : row.text;
-    const states = one.entry.filter((row) => saysState(beside(row)));
-    if (part === "other") {
-      if (states.length) untied.add(on);
-      continue;
-    }
+    const states = one.entry.filter((row) => saysState(beside(row, header)));
+    if (states.length) untied.add(on);
+    if (part === "other") continue;
     const block = read(one.entry, header);
     const { values } = block.reading;
     // A status column ties each state to its row only where every cell of it was read.
@@ -1679,14 +1656,6 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
     const kept =
       !(part === "allergies" && !(values.strength && (values.form || values.directions))) &&
       !(!values.name && !values.nameRead && !block.reading.unsure.includes("name"));
-    // A state on a medicine's own lines is that medicine's, but for a cross, a word alone on its line that
-    // may head what follows, and a short order: those may be meant of any row.
-    const loose =
-      block.statusAlone ||
-      states.some(
-        (row) => CROSS.test(row.text) || ordersNone(row.text) || (mayHead(row) && !opens(row.text)),
-      );
-    if (states.length && (loose || !kept)) untied.add(on);
     if (!kept) continue;
     if (block.status === "active") stoppedBelow = false;
     // A stop word alone on its line is the state of the entry it stands under: a card's, or a list's line where
@@ -1749,7 +1718,7 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
           }),
     });
   }
-  // A state that can't be tied to one row leaves none of its page's rows sure.
+  // A page that speaks of state leaves none of its rows sure.
   for (const [at, row] of found.entries())
     if (!row.doubt && untied.has(foundOn[at]!)) found[at] = { ...row, doubt: "page" };
   // What a sentence said: stopped marks that medicine's row; either makes a row of its own, in doubt, where
