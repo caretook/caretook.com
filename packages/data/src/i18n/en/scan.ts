@@ -69,7 +69,6 @@ export const scan = defineNamespace("scan", {
     here: "Already here",
     twice: "Twice on this page",
     stopped: "Stopped",
-    check: "Check this",
     toCheck_one: "{{count}} to check",
     toCheck_other: "{{count}} to check",
     noName: "Needs a name",
@@ -77,8 +76,14 @@ export const scan = defineNamespace("scan", {
     // A row's tick, and a value as a line to tap, for a screen reader: "Add Lisinopril 10 mg", "Edit strength, 10 mg".
     tick: "Add {{name}}",
     editValue: "Edit {{label}}, {{value}}",
-    addDetail: "Add a detail",
     addField: "Add {{label}}",
+    // In the place of a value the page didn't give; and an open row's way back to how it opened.
+    add: "Add",
+    putBack: "Put back",
+    // Under a box whose value was read but not surely, where the row's kind has no words of its own for it.
+    unsureValue: "Not read surely. Compare it with the page.",
+    checkRow: "Check this row",
+    checked: "Checked",
     inDoubt: "read, but not sure",
     fix: "Fix it",
     done: "Done",

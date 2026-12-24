@@ -90,7 +90,7 @@ afterEach(() => {
 });
 
 describe("Scan report, on the website", () => {
-  test("a new entry: the PDF's rows are checked, one fixed in place, saved with the report's day, and one Undo takes them back", async () => {
+  test("a new entry: the PDF's rows are checked, one fixed in its opened row, saved with the report's day, and one Undo takes them back", async () => {
     const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
     await userEvent.click(scanButton());
     await pickPdf(madeUpLabPdf(TABLE));
@@ -101,17 +101,12 @@ describe("Scan report, on the website", () => {
     // Nothing is stored before Save, not even the draft.
     expect(await reports(device)).toEqual([]);
 
-    // A tap on the value edits it right there.
-    await userEvent.click(
-      page.elementLocator(
-        await found(() => rows()[0]?.querySelector<HTMLElement>("[data-scan-value='result']")),
-      ),
-    );
-    const result = await found(() =>
-      rows()[0]?.querySelector<HTMLInputElement>("[data-scan-row-field='result'] input"),
-    );
+    // The row is open, every value a box: the result is set right there, and Done closes it.
+    const result = await found(() => rows()[0]?.querySelector<HTMLInputElement>("[data-scan-box='result']"));
     await userEvent.fill(page.elementLocator(result), "132");
-    await userEvent.tab();
+    await userEvent.click(
+      page.elementLocator(rows()[0] as HTMLElement).getByRole("button", { name: "Done" }),
+    );
     await userEvent.click(save(6));
 
     await expect.poll(async () => (await reports(device))[0]?.results?.length).toBe(6);

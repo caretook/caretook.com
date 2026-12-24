@@ -24,6 +24,8 @@ export type ReviewRow<Key extends string = string> = {
   edited: boolean;
   /** The person took its tick off: no edit puts it back. */
   unticked?: boolean;
+  /** The person opened it and said Done: their look at all of it. */
+  checked?: boolean;
 };
 
 /** What a kind of row says of itself. */
@@ -140,6 +142,44 @@ export function editRow<Key extends string>(
     return { ...row, here, twice: twice[i]!, ticked: (row.ticked || settled) && named(row, rules) && !worse };
   });
 }
+
+/**
+ * The rows after the person closes one with Done: their look at all of it, beside the page's line. What was
+ * doubted in its reading (a "?", lines in doubt) is settled, it says it was checked, and it is ticked when it has
+ * its name and is neither in the group already nor a twin. What the page itself says of it stays: stopped, or
+ * from a list of past results.
+ */
+export function doneRow<Key extends string>(
+  rows: readonly ReviewRow<Key>[],
+  id: number,
+  rules: ReviewRules<Key>,
+): ReviewRow<Key>[] {
+  return rows.map((row) => {
+    if (row.id !== id) return row;
+    const fit = named(row, rules) && !row.here && !row.twice;
+    return {
+      ...row,
+      unsure: [],
+      doubt: row.doubt === "unsure" ? null : row.doubt,
+      checked: true,
+      edited: true,
+      ticked: fit || (row.ticked && named(row, rules)),
+      ...(fit && { unticked: undefined }),
+    };
+  });
+}
+
+/**
+ * Whether a row is still a question nobody answered: a value or its lines in doubt, or no name; unticked, and
+ * not in the group or twice on the page. One the page lists as a past result, or one the person unticked, is
+ * nobody's question.
+ */
+export const asksLook = <Key extends string>(row: ReviewRow<Key>, rules: ReviewRules<Key>) =>
+  !row.ticked &&
+  !row.unticked &&
+  !row.here &&
+  !row.twice &&
+  (!named(row, rules) || row.unsure.length > 0 || row.doubt === "unsure");
 
 /** The rows with one's tick turned. A row without its name can't be ticked. */
 export const tickRow = <Key extends string>(
