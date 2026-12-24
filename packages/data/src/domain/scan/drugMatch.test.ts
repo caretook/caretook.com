@@ -42,6 +42,15 @@ describe("nearestDrugs", () => {
 
 describe("nearDrug", () => {
   const near = (text: string) => nearDrug(text, NAMES);
+  it("is the one listed name a cut one starts, never one of several nor a short piece", () => {
+    expect(near("LISINO")).toBe("Lisinopril");
+    expect(near("METOPRXLO")).toBe("Metoprolol");
+    expect(near("HYDROCHLOR")).toBe("Hydrochlorothiazide");
+    expect(near("HYDRAL")).toBe("Hydralazine");
+    expect(near("LISIN")).toBeNull();
+    expect(near("METOPRXL")).toBe("Metoprolol");
+    expect(near("OPROLO")).toBeNull();
+  });
   it("is the one listed name a letter off, or two for a long one, with its salt and release kept", () => {
     expect(near("LISINOPRII")).toBe("Lisinopril");
     expect(near("METOPR0LOL SUCCINATE ER")).toBe("Metoprolol succinate ER");
