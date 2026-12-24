@@ -831,6 +831,8 @@ export type LabelLists = {
   matchName: (text: string) => string | null;
   /** Listed names near the words (`nearestDrugs`). */
   nearestNames: (text: string) => string[];
+  /** The one listed name the words clearly are, a letter or two off, or null (`nearDrug`). Fill first only. */
+  nearName?: (text: string) => string | null;
 };
 
 export type LabelField =
@@ -885,7 +887,7 @@ const unwrapped = (lines: readonly ScanLine[], matchName: LabelLists["matchName"
 
 export function readLabel(
   seen: readonly ScanLine[],
-  { matchName, nearestNames }: LabelLists,
+  { matchName, nearestNames, nearName }: LabelLists,
   today: string,
   fillFirst: boolean = FILL_FIRST,
 ): Record<LabelField, Answer> {
@@ -1002,6 +1004,8 @@ export function readLabel(
     ...names.known,
     ...names.refused.map((text) => matchName(once(text)) ?? undefined),
     ...leading,
+    // Last, a name read a letter or two off, when only one listed medicine is that near.
+    ...[...names.refused, ...names.unknown].map((text) => nearName?.(once(text)) ?? undefined),
   ]);
   const found: Record<LabelField, string | undefined> = {
     name: anyName,

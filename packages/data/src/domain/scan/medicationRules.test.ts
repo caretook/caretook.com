@@ -2,7 +2,7 @@ import type { ScannedField, ScannedProduct } from "./medicationTarget";
 import type { ScanBarcode, ScanLine } from "./scanText";
 
 import { describe, expect, it } from "vitest";
-import { drugNames, matchDrug, nearestDrugs } from "./drugMatch";
+import { drugNames, matchDrug, nearDrug, nearestDrugs } from "./drugMatch";
 import { SCAN_LABELS } from "./labels.fixture";
 import { medicationTarget } from "./medicationTarget";
 import { keepRead } from "./provenance";
@@ -30,6 +30,7 @@ const target = (products: Record<string, ScannedProduct> = {}, fillFirst = false
     fillFirst,
     matchName: (text) => matchDrug(text, NAMES),
     nearestNames: (text) => nearestDrugs(text, NAMES),
+    nearName: (text) => nearDrug(text, NAMES),
     lookUpBarcode: ({ value }: ScanBarcode) => products[value] ?? null,
     passes: [],
     now: () => new Date("2026-12-23T18:00:00Z"),
@@ -589,6 +590,16 @@ describe("medicationTarget's rules, filling first", () => {
   it("takes the first of two numbers, and a medicine's name from a row that lost its unit", () => {
     expect(fill("RX# 4420917", "SERTRALINE 50 MG TABLET", "RX# 8812064").rxNumber).toBe("4420917");
     expect(fill("LISINOPRIL 10 M", "TABLET")).toMatchObject({ name: "Lisinopril", form: "tablet" });
+  });
+
+  it("fills a name read a letter or two off with the one listed medicine that near, its salt kept", () => {
+    expect(fill("LISINOPRII 10 MG TABLET").name).toBe("Lisinopril");
+    expect(fill("METF0RMIN HCL 500 MG TAB").name).toBe("Metformin HCl");
+    expect(fill("ATORVASTATlM 20 MG TABLET").name).toBe("Atorvastatin");
+    // Too far, or too short to tell: what was read is shown.
+    expect(fill("LISXXOPRXX 10 MG TABLET")).toMatchObject({ nameRead: "LISXXOPRXX" });
+    expect(fill("ASPIRN 81 MG TABLET").name).toBe("Aspirin");
+    expect(fill("ASPN 81 MG TABLET").name).toBeUndefined();
   });
 
   it("never takes what the pill looks like for its name", () => {

@@ -4,7 +4,7 @@ import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
 
 import { labelWords, medications, scan } from "@caretook/data/i18n";
 import { medicationForm } from "@caretook/data/labels/medications";
-import { matchDrug, medicationTarget, nearestDrugs, printedDay } from "@caretook/data/domain";
+import { matchDrug, medicationTarget, nearDrug, nearestDrugs, printedDay } from "@caretook/data/domain";
 import { useEffect, useMemo } from "react";
 import { ScanScreen } from "~/components/scan";
 import { formatDate } from "~/lib/core/format";
@@ -36,6 +36,7 @@ export default function MedicationScan({
       medicationTarget({
         matchName: (text) => matchDrug(text, names),
         nearestNames: (text) => nearestDrugs(text, names),
+        nearName: (text) => nearDrug(text, names),
         lookUpBarcode,
         passes,
         now: () => new Date(),

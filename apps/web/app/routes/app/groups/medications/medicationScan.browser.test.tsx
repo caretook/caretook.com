@@ -112,22 +112,25 @@ describe("Scan label", () => {
     expect(await pharmacies()).toHaveLength(1);
   });
 
-  test("an unsure name stays empty with what was read and the nearest to pick; other words leave the schedule unknown", async () => {
+  // Three letters off: too far to fill by itself (one or two would, `nearDrug`), near enough to offer.
+  test("a name read too far off stays empty with what was read and the nearest to pick; other words leave the schedule unknown", async () => {
     const device = await open();
     const lines = label("A").lines.map((line) => ({
       ...line,
-      text: line.text.replace("LISINOPRIL", "LISINOPRII").replace("ONCE DAILY IN THE MORNING", "AS DIRECTED"),
+      text: line.text
+        .replace("LISINOPRIL", "HYDRXCHLXRXTHIAZIDE")
+        .replace("ONCE DAILY IN THE MORNING", "AS DIRECTED"),
     }));
     await scan(8, { lines });
     expect(field("name")?.value).toBe("");
     const offered = () => FORM()?.querySelector("[data-name-read]");
-    expect(offered()?.textContent).toContain("LISINOPRII");
+    expect(offered()?.textContent).toContain("HYDRXCHLXRXTHIAZIDE");
     expect(scheduleIs()).toBe("unknown");
     await userEvent.click(submit());
     await expect.poll(() => errorOf("name")).toBeTruthy();
     expect(await saved(device, "")).toHaveLength(0);
-    await userEvent.click(page.getByRole("button", { name: "Lisinopril", exact: true }));
-    expect(field("name")?.value).toBe("Lisinopril");
+    await userEvent.click(page.getByRole("button", { name: "Hydrochlorothiazide", exact: true }));
+    expect(field("name")?.value).toBe("Hydrochlorothiazide");
     await expect.poll(offered).toBeNull();
   });
 

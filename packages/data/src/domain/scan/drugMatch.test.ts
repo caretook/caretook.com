@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { drugNames, matchDrug, nearestDrugs } from "./drugMatch";
+import { drugNames, matchDrug, nearDrug, nearestDrugs } from "./drugMatch";
 
 const NAMES = drugNames([
   "Hydralazine",
@@ -37,5 +37,21 @@ describe("nearestDrugs", () => {
     expect(nearestDrugs("HYDROXYZIN", NAMES)[0]).toBe("Hydroxyzine");
     expect(nearestDrugs("LISINOPRIL PLUS", NAMES)).toEqual(["Lisinopril"]);
     expect(nearestDrugs("QWERTYUIOP", NAMES)).toEqual([]);
+  });
+});
+
+describe("nearDrug", () => {
+  const near = (text: string) => nearDrug(text, NAMES);
+  it("is the one listed name a letter off, or two for a long one, with its salt and release kept", () => {
+    expect(near("LISINOPRII")).toBe("Lisinopril");
+    expect(near("METOPR0LOL SUCCINATE ER")).toBe("Metoprolol succinate ER");
+    expect(near("HYDROCHLOROTHlAZlDE")).toBe("Hydrochlorothiazide");
+  });
+  it("is nothing when two listed names are as near, the word is short, or more than one word is off", () => {
+    expect(near("HYDRAXYZINE")).toBeNull();
+    expect(near("ZESTRL")).toBe("Zestril");
+    expect(near("ZSTL")).toBeNull();
+    expect(near("LISINOPRII FORTF")).toBeNull();
+    expect(near("LISXXOPRXX")).toBeNull();
   });
 });
