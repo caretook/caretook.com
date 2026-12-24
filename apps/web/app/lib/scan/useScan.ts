@@ -8,6 +8,7 @@ import {
   cutParts,
   FILL_FIRST,
   needsTurn,
+  turnHelps,
   pastedText,
   scanLinesText,
   whatIsIt,
@@ -190,8 +191,9 @@ export function useScan<Kind extends string>({
     });
     if (due === "turn") times.turn = at;
     cued.current = times;
-    // The cue to turn stays a while, then goes quiet for the rest of the scan.
-    setCue(due ?? (times.turn !== null && at - times.turn < TURN_SHOWS_MS ? "turn" : null));
+    // The cue to turn stays a while, or until what it asked for has come, then goes quiet for the rest of the scan.
+    const turning = times.turn !== null && at - times.turn < TURN_SHOWS_MS && turnHelps(fields, next);
+    setCue(due ?? (turning ? "turn" : null));
     if (ticks.current++ % WEIGH_EVERY) return;
     const most = whatIsIt(live.current.text(), readers)[0];
     setSeesPage(!!most && !isOne(most));

@@ -9,6 +9,7 @@ export {
   needsTurn,
   type ScanCue,
   TURN_AFTER_MS,
+  turnHelps,
 } from "./enough";
 export { type DrugNames, drugNames, matchDrug, nearDrug, nearestDrugs, readsNoName } from "./drugMatch";
 export {

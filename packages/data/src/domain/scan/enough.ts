@@ -44,12 +44,19 @@ export const needsTurn = <Key extends string>(
   reading: Reading<Key>,
 ): boolean => fields.some(({ key, needed }) => needed && reading.cut?.includes(key));
 
+/** Whether a turn would still help: a needed field is empty, or was read from a cut row. */
+export const turnHelps = <Key extends string>(
+  fields: readonly ScanField<Key>[],
+  reading: Reading<Key>,
+): boolean =>
+  fields.some(({ key, needed }) => needed && reading.values[key] === undefined) || needsTurn(fields, reading);
+
 /**
  * The cue a live scan is due. To turn it a little more, once: when a while after the first read a needed field
  * is still empty, or has stood that long read from a cut row. A doubt a turn doesn't cure (a reading still
  * changing, a garbled word) asks for nothing. That there is enough: once every needed field has a value the
- * reading doesn't doubt, that has stood a moment, and the scan is no glance. It never holds Done back: it is
- * only said.
+ * reading doesn't doubt, that has stood a moment, and the scan is no glance; it goes away only when a needed
+ * value changes or comes in doubt. It never holds Done back: it is only said.
  */
 export function cueFor<Key extends string>(
   fields: readonly ScanField<Key>[],

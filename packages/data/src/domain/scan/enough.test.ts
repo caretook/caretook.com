@@ -1,7 +1,15 @@
 import type { Reading, ScanField } from "./target";
 
 import { describe, expect, it } from "vitest";
-import { cueFor, ENOUGH_AFTER_MS, ENOUGH_STEADY_MS, hasEnough, needsTurn, TURN_AFTER_MS } from "./enough";
+import {
+  cueFor,
+  ENOUGH_AFTER_MS,
+  ENOUGH_STEADY_MS,
+  hasEnough,
+  needsTurn,
+  TURN_AFTER_MS,
+  turnHelps,
+} from "./enough";
 
 type Key = "name" | "strength" | "quantity";
 const FIELDS: readonly ScanField<Key>[] = [
@@ -61,6 +69,13 @@ describe("the cue", () => {
     expect(cueFor(FIELDS, cut, { ...at(TURN_AFTER_MS * 2), cutMs: TURN_AFTER_MS })).toBe("turn");
     expect(cueFor(FIELDS, cut, { ...at(TURN_AFTER_MS * 2, true), cutMs: TURN_AFTER_MS })).toBeNull();
     expect(cueFor(FIELDS, cut, { ...at(TURN_AFTER_MS - 1), cutMs: TURN_AFTER_MS })).toBeNull();
+  });
+
+  it("is worth showing only while a turn would still help", () => {
+    expect(turnHelps(FIELDS, PART)).toBe(true);
+    expect(turnHelps(FIELDS, { ...ALL, doubt: ["strength"], cut: ["strength"] })).toBe(true);
+    expect(turnHelps(FIELDS, { ...ALL, doubt: ["strength"] })).toBe(false);
+    expect(turnHelps(FIELDS, ALL)).toBe(false);
   });
 
   it("waits for the needed values to stand a moment before it says enough, and asks for no turn meanwhile", () => {

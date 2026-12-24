@@ -403,6 +403,7 @@ const DOMAIN_EXPORTS = [
   "todoRepeatLine",
   "todoRepeatText",
   "todoState",
+  "turnHelps",
   "twoFactorRequirement",
   "undoNextMetadata",
   "undoNextOf",
