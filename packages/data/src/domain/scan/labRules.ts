@@ -452,6 +452,14 @@ type TableRead = {
   shown?: boolean;
 };
 
+/**
+ * A lab test that has no unit by its nature, by its name: a ratio, an index, pH. Its name shows a lab's table
+ * where no unit can.
+ */
+const UNITLESS_TEST =
+  /\b(?:inr|international normalized ratio|ph|specific gravity|gravedad especifica|densidad|ratio|index|indice|razon|relacion|cociente)\b/;
+const isUnitless = (name: string | undefined) => !!name && UNITLESS_TEST.test(foldHead(name));
+
 /** A unit a lab's value has by its shape, each word of it; a pressure's too on a gas. */
 const isShapedUnit = (unit: string, gas = false) =>
   unit.split(/\s+/).every((word) => UNIT_ALONE.test(word) || (gas && /^mmhg$/i.test(word)));
@@ -503,7 +511,8 @@ function tableRow(row: PageRow, { columns, spanish, days, unnamed }: Table): Tab
     // Under a date, a medicine's amount or a body's measure is no lab value: a log of doses, a watch's export.
     if (days.size && unit && unit.split(/\s+/).every((word) => notLabWord(word, gas))) return [];
     const ranged = range.low !== undefined || !!range.rangeText;
-    const shown = ranged || (!!flag && flag !== "none") || (!!unit && isShapedUnit(unit, gas));
+    const shown =
+      ranged || (!!flag && flag !== "none") || (!!unit && isShapedUnit(unit, gas)) || isUnitless(name);
     const values: Values = {
       ...(name && { name }),
       result: result.result,
@@ -696,6 +705,15 @@ const VALUE_LABEL =
 /** Words that name a range, whatever stands around them: "Normal range", "Expected:", "Intervalo normal:". */
 const RANGE_LABEL =
   /^(?:[\p{L}.']+ ){0,2}(?:range|ranges|interval|intervalo|rango|rangos|referencia|reference|ref|expected|esperado|esperados|normal|normales|standard|limits|limites|healthy|optimal|deseable|optimo)\b(?: [\p{L}.']+){0,3}\s*:?\s*/iu;
+/** Words that compare, which a range's label may end in and the range must keep: "Normal is less than 1.0". */
+const COMPARES =
+  /\b(less than|greater than|more than|up to|under|over|below|above|at least|at most|menor (?:de|que|a)|mayor (?:de|que|a)|menos de|mas de|hasta)\s*:?\s*$/i;
+/** What a range's label names on its line: the range, with the words that compare when the label ran over them. */
+const afterRangeLabel = (line: string) => {
+  const label = RANGE_LABEL.exec(line)?.[0] ?? "";
+  const compares = COMPARES.exec(label)?.[1];
+  return `${compares ? `${compares} ` : ""}${line.slice(label.length)}`.trim();
+};
 const FLAG_LABEL =
   /^(?:flag|status|indicator|interpretation|bandera|estado|indicador|interpretacion)\b\s*:?\s*/i;
 /** What stands where a value would and is none: the test isn't done yet, or was never run. */
@@ -884,7 +902,7 @@ function blockRow(
     const line = fold(rows[k]!.text);
     /** What a label names: the rest of its line, or the line under it. */
     const named = (label: RegExp) => {
-      const rest = line.replace(label, "").trim();
+      const rest = label === RANGE_LABEL ? afterRangeLabel(line) : line.replace(label, "").trim();
       if (rest) return rest;
       k++;
       return rows[k] ? fold(rows[k]!.text) : "";
@@ -1023,6 +1041,8 @@ type Across = {
   tests: Map<AcrossColumn, { name: string; unit?: string; range?: ReturnType<typeof rangeOf> }>;
   /** Null where the date's heading is a word nobody knows: a date all in digits has no order. */
   spanish: boolean | null;
+  /** The date's heading is a word nobody knows: a header only when the row under it is this table's. */
+  unknown?: true;
   /** Rows read so far: a row of units or of ranges stands only between the header and the first. */
   read: number;
 };
@@ -1091,8 +1111,7 @@ function acrossOf(row: PageRow): Across | null {
     tests.set(column, { name, ...(parted && { unit: parted.unit }) });
   }
   if (tests.size < 2) return null;
-  if (!named && ![...tests.values()].some((test) => test.unit)) return null;
-  return { columns, tests, spanish: named ? named.spanish : null, read: 0 };
+  return { columns, tests, spanish: named ? named.spanish : null, read: 0, ...(!named && { unknown: true }) };
 }
 
 /**
@@ -1139,8 +1158,8 @@ function acrossRow(row: PageRow, table: Across): TableRead[] | null {
   }
   table.read++;
   const day = labDay(first, table.spanish);
-  // Nothing but a unit or a range shows such a table to be a lab's: with none it is anybody's log, and ends.
-  const shown = [...table.tests.values()].some((test) => test.unit ?? test.range);
+  // Nothing but a unit, a range or a test with no unit by its nature shows such a table to be a lab's: with none it is anybody's log, and ends.
+  const shown = [...table.tests.values()].some((test) => test.unit ?? test.range ?? isUnitless(test.name));
   if (!shown) return null;
   return [...table.tests].flatMap(([column, test]) => {
     const printed = said(column);
@@ -1187,6 +1206,9 @@ const RANGE_NAMED =
 const HISTORY_HEAD =
   /^(?:date|fecha|collected|when)(?: and time)? (?:value|result|results|valor|resultado)(?: units?| unidades)?$/;
 
+/** Words left of a range that only say whose range it is: no test's name. */
+const RANGE_WORDS =
+  /^(?:(?:normal|reference|ref|expected|standard|healthy|optimal|adult|typical|usual|lab|the|your|is|valor|valores|rango|intervalo|limites|de|del|la|el|su|es)\b[\s.:]*)*$/i;
 /** One word of those, alone on its line. */
 const HISTORY_WORD =
   /^(?:date|fecha|collected|when|value|values|result|results|valor|valores|resultado|resultados)$/;
@@ -1198,6 +1220,8 @@ const HISTORY_WORD =
  */
 function historyRows(rows: readonly PageRow[], at: number, spanish: boolean, title = false): Loose[] | null {
   const first = rows[at]!.text.trim().replace(/\s+/g, " ");
+  // A range alone on its line is no test's name.
+  if (RANGE_ALONE.test(fold(first))) return null;
   let name: string;
   let range: ReturnType<typeof rangeOf> = {};
   let unit: string | undefined;
@@ -1214,6 +1238,7 @@ function historyRows(rows: readonly PageRow[], at: number, spanish: boolean, tit
     (/^[([]/.test(rest) ||
       beside?.[1] === undefined ||
       Number(beside[1].replace(",", ".")) < Number(beside[2]!.replace(",", ".")));
+  if (isRange && RANGE_WORDS.test(before)) return null;
   if (isRange && isBlockName(before, spanish)) {
     name = before;
     range = besideRange;
@@ -1231,8 +1256,8 @@ function historyRows(rows: readonly PageRow[], at: number, spanish: boolean, tit
     const head = foldHead(line);
     if (HISTORY_HEAD.test(head) || HISTORY_HEADING.test(head) || HISTORY_WORD.test(head)) continue;
     if (!ranged && RANGE_ALONE.test(line)) range = rangeOf(line);
-    else if (!ranged && RANGE_LABEL.test(line) && line.replace(RANGE_LABEL, "").trim())
-      range = rangeOf(line.replace(RANGE_LABEL, ""));
+    else if (!ranged && RANGE_LABEL.test(line) && afterRangeLabel(line))
+      range = rangeOf(afterRangeLabel(line));
     else if (!unit && UNIT_ALONE.test(line)) unit = rows[k]!.text.trim();
     else break;
   }
@@ -1278,6 +1303,12 @@ function historyRows(rows: readonly PageRow[], at: number, spanish: boolean, tit
 /** Whether a row is a line with a test and its value on it. */
 const isLooseLine = (row: PageRow, spanish: boolean) => !!shapeRow(row, spanish);
 
+/** A range of one bound, then one word: "<30 mg/g". */
+const ONE_BOUND = new RegExp(
+  `^((?:[<>≤≥]\\s?=?|less than|greater than|up to|under|over)\\s?${NUMBER})\\s+(\\S+)$`,
+  "i",
+);
+
 /** A page's lines with no header this many of which show themselves to be lab values are a report. */
 const LOOSE_PROOF = 2;
 
@@ -1294,6 +1325,16 @@ export function readLabReport(text: ScanText): ScanRow<LabKey>[] {
   const looseSpanish = rows.some((row) => SPANISH_LINE.test(foldHead(row.text)));
   // A date's name that heads a column of dates names no day for the page.
   const dates = datesIn(rows, pageSpanish ?? looseSpanish).filter((date) => !acrossOf(rows[date.row]!));
+  /** Whether the row under a header is its table's: read on a copy, so that nothing is taken twice. */
+  const isAcross = (heads: Across, under: PageRow | undefined) =>
+    !!under &&
+    acrossRow(under, {
+      ...heads,
+      tests: new Map([...heads.tests].map(([column, test]) => [column, { ...test }])),
+    }) !== null &&
+    // And the row itself, or the header, must show a lab's table.
+    (new RegExp(`^${DATE}`).test(foldLine(under.text)) ||
+      under.cells.some((cell) => isShapedUnit(cell.text.trim() || "-")));
   /** The surest date named at or over a row, the nearest of those; else the surest on the page. */
   const dayAt = (at: number) => {
     const rank = Math.min(...dates.map((date) => date.rank));
@@ -1329,12 +1370,18 @@ export function readLabReport(text: ScanText): ScanRow<LabKey>[] {
         : null;
     const ranged = printed.low !== undefined || !!printed.rangeText;
     if (parted && (!isTest(parted.name) || (!parted.lab && !ranged))) return;
-    const values: Values = parted?.lab ? { ...printed, name: parted.name, unit: parted.unit } : printed;
+    const named: Values = parted?.lab ? { ...printed, name: parted.name, unit: parted.unit } : printed;
+    // One bound with its unit after it ("<30 mg/g"): the unit is the row's, said once, when it has no other.
+    const bound = named.rangeText ? ONE_BOUND.exec(named.rangeText) : null;
+    const values: Values =
+      bound && UNIT_ALONE.test(bound[2]!) && (!named.unit || named.unit === bound[2])
+        ? { ...named, rangeText: bound[1]!, unit: bound[2]! }
+        : named;
     // A block's own date line stands under its name; a date column's day is its values' own.
-    const named = column === undefined ? dayAt(last) : column;
+    const said = column === undefined ? dayAt(last) : column;
     const alone = last > at ? bare.filter((one) => one.at <= last).at(-1) : undefined;
-    const own = alone && (alone.at > at || !named) ? alone.day : null;
-    const day = own ?? named;
+    const own = alone && (alone.at > at || !said) ? alone.day : null;
+    const day = own ?? said;
     unsure ||= !!own;
     const long =
       (values.name?.length ?? 0) > LAB_VALUE_LIMITS.name ||
@@ -1363,7 +1410,7 @@ export function readLabReport(text: ScanText): ScanRow<LabKey>[] {
       continue;
     }
     const heads = acrossOf(row);
-    if (heads) {
+    if (heads && (!heads.unknown || isAcross(heads, rows[at + 1]))) {
       [across, table, last] = [heads, null, null];
       continue;
     }

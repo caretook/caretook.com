@@ -167,7 +167,7 @@ describe("a portal's stacked page", () => {
       ),
     ).toEqual([
       { name: "HDL cholesterol", result: "48", unit: "mg/dL", low: "40", high: "60" },
-      { name: "Total cholesterol", result: "212", unit: "mg/dL", rangeText: "<200 mg/dL", flag: "abnormal" },
+      { name: "Total cholesterol", result: "212", unit: "mg/dL", rangeText: "<200", flag: "abnormal" },
     ]);
   });
 
@@ -902,6 +902,15 @@ describe("a table with its dates down the side", () => {
       "Potassium | 4.4 | mmol/L |  | unsure",
     ]);
     expect(read("Draw day\tSodium\tPotassium", "3 Dec 26\t140\t4.1")).toEqual([]);
+    expect(read("Draw day\tSodium\tPotassium", "\tmmol/L\tmmol/L", "3 Dec 26\t140\t4.1")).toEqual([
+      "Sodium | 140 | mmol/L | 2026-12-03 | ",
+      "Potassium | 4.1 | mmol/L | 2026-12-03 | ",
+    ]);
+    // A test with no unit by its nature shows a lab's table where no unit can.
+    expect(read("Date\tINR\tProtime\tNotes", "2026-12-01\t2.4\t26.1\tsteady")).toEqual([
+      "INR | 2.4 |  | 2026-12-01 | ",
+      "Protime | 26.1 |  | 2026-12-01 | ",
+    ]);
     expect(
       read("Date\tpH\tpCO2\tpO2\tHCO3", "\t\tmmHg\tmmHg\tmmol/L", "2026-12-01\t7.38\t41\t88\t24"),
     ).toEqual([
@@ -957,8 +966,8 @@ describe("a test's history under its name", () => {
     ).toEqual([
       "Hemoglobin A1c | 7.1 | % | 4.0-5.6 | high | 2026-12-01 | unsure",
       "Hemoglobin A1c | 7.6 | % | 4.0-5.6 | high | 2026-09-02 | unsure",
-      "LDL cholesterol | 112 | mg/dL | <100 mg/dL |  | 2026-12-01 | unsure",
-      "LDL cholesterol | 148 | mg/dL | <100 mg/dL |  | 2026-03-03 | unsure",
+      "LDL cholesterol | 112 | mg/dL | <100 |  | 2026-12-01 | unsure",
+      "LDL cholesterol | 148 | mg/dL | <100 |  | 2026-03-03 | unsure",
     ]);
   });
 
@@ -1048,6 +1057,27 @@ describe("a test's history under its name", () => {
       "Ferritin | 88 | ng/mL | 30-400 |  | 2026-12-01 | unsure",
       "Potassium | 5.3 | mmol/L | 3.5-5.1 | high | 2026-12-03 | unsure",
       "Sodium | 140 | mmol/L | 135-145 |  | 2026-12-01 | unsure",
+    ]);
+  });
+
+  it("keeps a range's less than, takes a range's own words for no name, and a bound's unit for the row's", () => {
+    expect(
+      read(
+        "C-reactive protein",
+        "Normal is less than 1.0 mg/dL",
+        "History",
+        "0.6 mg/dL on 2026-12-01",
+        "Glucosa",
+        "Valores de referencia: 70 - 99 mg/dL",
+        "03/04/2026 101",
+        "Albumin/creatinine ratio",
+        "<30 mg/g",
+        "2026-12-01 12",
+      ),
+    ).toEqual([
+      "C-reactive protein | 0.6 | mg/dL | less than 1.0 |  | 2026-12-01 | unsure",
+      "Glucosa | 101 | mg/dL | 70-99 |  | 2026-04-03 | unsure",
+      "Albumin/creatinine ratio | 12 | mg/g | <30 |  | 2026-12-01 | unsure",
     ]);
   });
 
