@@ -123,7 +123,6 @@ export default {
       save_one: "Guardar {{count}}",
       save_many: "Guardar {{count}}",
       save_other: "Guardar {{count}}",
-      range: "Rango {{range}}",
       added_one: "{{count}} resultado agregado",
       added_many: "{{count}} resultados agregados",
       added_other: "{{count}} resultados agregados",

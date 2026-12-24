@@ -107,17 +107,9 @@ export default function LabReportScan({
         title: several ? said("labs.foundAcross", { count: dates }) : said("labs.found"),
         add: (count) => said("labs.save", { count }),
         summary: ({ name }) => name ?? "",
-        detail: ({ result, unit, low, high, rangeText, flag, day }) =>
-          [
-            several && day && formatDate(`${day}T00:00:00Z`, "monthDayYear", "UTC"),
-            [result, unit].filter(Boolean).join(" "),
-            low || high
-              ? said("labs.range", { range: [low, high].filter(Boolean).join(" – ") })
-              : rangeText && said("labs.range", { range: rangeText }),
-            (flag === "low" || flag === "high" || flag === "abnormal") && flagWord(flag),
-          ]
-            .filter(Boolean)
-            .join(" · ") || null,
+        // A row of another date says so: saving it makes that date's entry.
+        note: ({ values: { day } }) =>
+          several && day ? formatDate(`${day}T00:00:00Z`, "monthDayYear", "UTC") : null,
       }}
       save={async (rows) => {
         const plan = planLabSave({

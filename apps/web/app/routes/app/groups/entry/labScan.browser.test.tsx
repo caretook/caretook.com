@@ -96,9 +96,14 @@ describe("Scan report, on the website", () => {
     // Nothing is stored before Save, not even the draft.
     expect(await reports(device)).toEqual([]);
 
-    await userEvent.click(page.getByRole("button", { name: "Edit Sodium", exact: true }));
+    // A tap on the value edits it right there.
+    await userEvent.click(
+      page.elementLocator(
+        await found(() => rows()[0]?.querySelector<HTMLElement>("[data-scan-value='result']")),
+      ),
+    );
     const result = await found(() =>
-      rows()[0]?.querySelector<HTMLInputElement>("[data-scan-row-fields] input:not([maxlength='120'])"),
+      rows()[0]?.querySelector<HTMLInputElement>("[data-scan-row-field='result'] input"),
     );
     await userEvent.fill(page.elementLocator(result), "132");
     await userEvent.tab();

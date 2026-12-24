@@ -118,7 +118,6 @@ export const scan = defineNamespace("scan", {
     foundAcross_other: "Results found for {{count}} dates, one entry per date",
     save_one: "Save {{count}}",
     save_other: "Save {{count}}",
-    range: "Range {{range}}",
     added_one: "{{count}} result added",
     added_other: "{{count}} results added",
     addedAcross_one: "{{values}} results added, in {{count}} report",
