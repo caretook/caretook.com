@@ -125,6 +125,8 @@ export const scan = defineNamespace("scan", {
     how: "Take a photo of a care team page, a staff list, a discharge sheet or a card, or use one you have.",
     nothing: "Nothing here looks like a contact.",
   },
+  // An Undo of a scan's add that left some of it.
+  undoKept: "Some were changed or used since, so they stay.",
   contacts: {
     title: "Contacts found",
     add_one: "Add {{count}} contact",

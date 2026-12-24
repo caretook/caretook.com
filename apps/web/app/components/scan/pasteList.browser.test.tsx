@@ -83,7 +83,9 @@ describe("Paste a list, on the website", () => {
     await expect.poll(() => document.activeElement?.tagName).toBe("H2");
     await paste(TABLE);
     // Lisinopril 10 mg is in the group; the page says Warfarin was stopped.
-    await expect.poll(reviewRows).toEqual(["unticked", "ticked", "unticked"]);
+    // Aspirin has no directions where the others have them, so it opens unticked: the person ticks it.
+    await expect.poll(reviewRows).toEqual(["unticked", "unticked", "unticked"]);
+    await userEvent.click(await found(() => page.getByRole("checkbox", { name: /^Aspirin 81 mg/ }).query()));
     expect(await aspirin()).toHaveLength(0);
     expect(kept()).not.toMatch(/aspirin|warfarin/i);
 

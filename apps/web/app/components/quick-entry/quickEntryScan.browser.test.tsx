@@ -132,6 +132,7 @@ describe("Jot's scan", () => {
     const box = await found(() => sheet().element().querySelector("textarea"));
     await userEvent.fill(page.elementLocator(box), "walked to the park");
     await userEvent.click(inCard("Check and save"));
+    await userEvent.click(await found(() => page.getByRole("checkbox", { name: /^Aspirin 81 mg/ }).query()));
     await userEvent.click(await found(() => page.getByRole("button", { name: /^Add 1 / }).query()));
     await expect
       .poll(async () => (await device.query("SELECT id FROM medication WHERE name = 'Aspirin'", [])).length)
@@ -149,6 +150,7 @@ describe("Jot's scan", () => {
     expect(await aspirin()).toHaveLength(0);
 
     await userEvent.click(inCard("Check and save"));
+    await userEvent.click(await found(() => page.getByRole("checkbox", { name: /^Aspirin 81 mg/ }).query()));
     await userEvent.click(await found(() => page.getByRole("button", { name: /^Add 1 / }).query()));
     await expect.poll(async () => (await aspirin()).length).toBe(1);
     await waitUntil(() => !document.querySelector("[role=dialog]"), "Jot closed");
