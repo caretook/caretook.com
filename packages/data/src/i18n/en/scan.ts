@@ -119,6 +119,8 @@ export const scan = defineNamespace("scan", {
     range: "Range {{range}}",
     added_one: "{{count}} result added",
     added_other: "{{count}} results added",
+    addedAcross_one: "{{values}} results added, in {{count}} report",
+    addedAcross_other: "{{values}} results added, in {{count}} reports",
     tooMany: "One entry holds at most 100 results. Untick some, then scan again into another entry.",
   },
   // Jot's scan: whatever was scanned shows as one card, read the likeliest way, before anything is saved.

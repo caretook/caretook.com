@@ -125,6 +125,9 @@ export default {
       added_one: "{{count}} resultado agregado",
       added_many: "{{count}} resultados agregados",
       added_other: "{{count}} resultados agregados",
+      addedAcross_one: "{{values}} resultados agregados, en {{count}} informe",
+      addedAcross_many: "{{values}} resultados agregados, en {{count}} informes",
+      addedAcross_other: "{{values}} resultados agregados, en {{count}} informes",
       tooMany:
         "Una entrada admite hasta 100 resultados. Desmarca algunos y escanea de nuevo en otra entrada.",
     },

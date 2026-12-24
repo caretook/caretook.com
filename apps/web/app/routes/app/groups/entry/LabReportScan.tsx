@@ -6,23 +6,30 @@ import type { LiveEntry } from "./useLiveEntry";
 import { dayStart } from "@caretook/data/domain";
 import { common, entrySections, scan, vitalText } from "@caretook/data/i18n";
 import { isLabResultsDetails, labTestKey } from "@caretook/data/schema";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ScanReview, ScanScreen } from "~/components/scan";
 import { recordAction } from "~/lib/app-shell/recentActions";
+import { removeEntries } from "~/lib/assistant/quickEntry.sync";
+import { formatDate } from "~/lib/core/format";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { getSync } from "~/lib/sync";
+import { datedLabResults, loadLabHistoryRows } from "~/lib/timeline/labHistory.sync";
+import { addLabReports } from "~/lib/timeline/labReports.sync";
 import { updateEntry } from "~/lib/timeline/timeline.sync";
+import { dayKeyIn } from "~/lib/timeline/timelineDays";
 import { numberMarks } from "./labResultsForm";
-import { checkLabRows, isLabHere, labReader, labReviewFields, planLabSave } from "./labScan";
+import { checkLabRows, isLabHere, labReader, labReviewFields, labsOnDays, planLabSave } from "./labScan";
 
 type Listed = { found: ScanRow<LabKey>[]; pages?: { read: number; pages: number } };
 
 /**
  * The scan of a lab report into this entry's values: a PDF or pasted text on the website, a photo too in the
  * apps. What was found is checked row by row, each with its printed line; Save adds the ticked rows after the
- * values the entry has, and a new entry takes the report's day. One Undo puts the values back as they were;
- * the entry stays. Nothing is saved before Save. Loaded only when it opens.
+ * values the entry has, and a new entry takes the report's day. A page with several dates is a report a date:
+ * the entry in hand takes one, and each other date becomes a Lab results entry of its own. One Undo puts the
+ * values back as they were and removes the entries made; the entry in hand stays. Nothing is saved before Save.
+ * Loaded only when it opens.
  */
 export default function LabReportScan({
   live,
@@ -45,6 +52,27 @@ export default function LabReportScan({
   // As the review opened: what it calls "already here" doesn't change under the person.
   const [results] = useState(() => (isLabResultsDetails(entry.details) ? entry.details.results : []));
   const flagWord = (flag: LabFlag) => flags(`lab.${flag}`);
+  // The group's values by test and day, as the scan opened: a report scanned twice must not double the history.
+  const [onDays, setOnDays] = useState<ReadonlySet<string>>(() => new Set());
+  useEffect(() => {
+    let live = true;
+    void loadLabHistoryRows(getSync(), groupId).then((rows) => {
+      if (!live) return;
+      setOnDays(
+        labsOnDays(
+          datedLabResults(rows)
+            .filter(({ entryId }) => entryId !== entry.id)
+            .map(({ result, occurredAt, timeZone }) => ({
+              name: result.name,
+              day: dayKeyIn(occurredAt, timeZone),
+            })),
+        ),
+      );
+    });
+    return () => {
+      live = false;
+    };
+  }, [groupId, entry.id]);
 
   if (!listed)
     return (
@@ -62,9 +90,11 @@ export default function LabReportScan({
 
   const rules: ReviewRules<LabKey> = {
     name: "name",
-    isHere: (values) => (isLabHere(values, results) ? "here" : false),
+    isHere: (values) => (isLabHere(values, results, onDays) ? "here" : false),
     same: ({ name, day }) => (name?.trim() ? `${labTestKey(name)}\n${day ?? ""}` : ""),
   };
+  // With more than one date on the page, each row says which is its own.
+  const several = new Set(listed.found.flatMap(({ reading }) => reading.values.day ?? [])).size > 1;
   return (
     <ScanReview
       found={listed.found}
@@ -75,8 +105,9 @@ export default function LabReportScan({
         title: said("labs.found"),
         add: (count) => said("labs.save", { count }),
         summary: ({ name }) => name ?? "",
-        detail: ({ result, unit, low, high, rangeText, flag }) =>
+        detail: ({ result, unit, low, high, rangeText, flag, day }) =>
           [
+            several && day && formatDate(`${day}T00:00:00Z`, "monthDayYear", "UTC"),
             [result, unit].filter(Boolean).join(" "),
             low || high
               ? said("labs.range", { range: [low, high].filter(Boolean).join(" – ") })
@@ -89,7 +120,11 @@ export default function LabReportScan({
       save={async (rows) => {
         const plan = planLabSave({
           ticked: rows,
-          entry: { isNew: live.isNew, results },
+          entry: {
+            isNew: live.isNew,
+            results,
+            ...(entry.occurredAt && { day: dayKeyIn(entry.occurredAt, entry.timeZone) }),
+          },
           marks,
           words: {
             thousands: t("labResults.thousands"),
@@ -106,19 +141,41 @@ export default function LabReportScan({
             allDay: true,
           });
         // The save's one Undo is recorded here: the field save's own would be a second line.
-        if (!(await live.commitResults(plan.mine, { undo: false })))
+        if (plan.mineAdded && !(await live.commitResults(plan.mine, { undo: false })))
           return { failed: said("review.refused") };
+        // Each other date on the page is a report of its own.
+        const reports = plan.others.map((report) => ({ ...report, id: crypto.randomUUID() }));
+        const putBack = () =>
+          updateEntry(
+            getSync(),
+            entry.id,
+            { details: results.length ? { results } : null },
+            { detach: true },
+          );
+        if (reports.length) {
+          const added = await addLabReports(getSync(), { groupId, timeZone: entry.timeZone, reports });
+          if (!added.ok) {
+            if (plan.mineAdded) await putBack();
+            return { failed: said("review.refused") };
+          }
+        }
+        const entries = reports.length + (plan.mineAdded ? 1 : 0);
         recordAction({
           groupId,
-          label: said("labs.added", { count: plan.added }),
-          toastData: { "data-labs-scanned": String(plan.added) },
-          undo: () =>
-            updateEntry(
-              getSync(),
-              entry.id,
-              { details: results.length ? { results } : null },
-              { detach: true },
-            ),
+          label: reports.length
+            ? said("labs.addedAcross", { count: entries, values: plan.added })
+            : said("labs.added", { count: plan.added }),
+          toastData: { "data-labs-scanned": String(plan.added), "data-lab-reports": String(entries) },
+          undo: async () => {
+            const removed = reports.length
+              ? await removeEntries(
+                  getSync(),
+                  reports.map(({ id }) => id),
+                )
+              : null;
+            if (removed && !removed.ok) return removed;
+            return plan.mineAdded ? putBack() : { ok: true };
+          },
         });
         return { ok: true };
       }}

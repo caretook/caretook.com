@@ -2,7 +2,7 @@ import type { LabResult } from "@caretook/data/schema";
 
 import { describe, expect, it } from "vitest";
 import { numberMarks } from "./labResultsForm";
-import { checkLabRows, isLabHere, planLabSave } from "./labScan";
+import { checkLabRows, isLabHere, labsOnDays, planLabSave } from "./labScan";
 
 // A scanned report planned into an entry's values. Every value is made up.
 
@@ -24,8 +24,10 @@ const SODIUM = {
 };
 const CRP = { name: "CRP", result: "<5", unit: "mg/L", rangeText: "<10", day: "2026-12-03" };
 const STORED: LabResult = { name: "Glucose", value: 92, unit: "mg/dL", low: 70, high: 99 };
-const plan = (ticked: Record<string, string>[], entry: { isNew: boolean; results: LabResult[] }) =>
-  planLabSave({ ticked: ticked.map((values) => ({ values })), entry, marks, words });
+const plan = (
+  ticked: Record<string, string>[],
+  entry: { isNew: boolean; results: LabResult[]; day?: string },
+) => planLabSave({ ticked: ticked.map((values) => ({ values })), entry, marks, words });
 
 describe("planLabSave", () => {
   it("reads the rows as the by-hand form would, and a new entry takes the report's day", () => {
@@ -34,8 +36,10 @@ describe("planLabSave", () => {
         { name: "Sodium", value: 131, unit: "mmol/L", low: 135, high: 145, flag: "low" },
         { name: "CRP", text: "<5", unit: "mg/L", rangeText: "<10" },
       ],
+      mineAdded: 2,
       added: 2,
       day: "2026-12-03",
+      others: [],
     });
   });
 
@@ -75,6 +79,74 @@ describe("planLabSave", () => {
   });
 });
 
+describe("planLabSave, a page with several dates", () => {
+  const A1C = (day: string, result: string) => ({ name: "Hemoglobin A1c", result, unit: "%", day });
+  const page = [
+    A1C("2026-12-01", "7.1"),
+    A1C("2026-09-02", "7.6"),
+    A1C("2026-06-03", "8.2"),
+    { name: "Glucose", result: "142", day: "2026-12-01" },
+    { name: "Glucose", result: "151", day: "2026-09-02" },
+  ];
+  const a1c = (value: number) => ({ name: "Hemoglobin A1c", value, unit: "%" });
+
+  it("gives a new entry the newest date and makes a report of every other, oldest first", () => {
+    expect(plan(page, { isNew: true, results: [] })).toEqual({
+      mine: [a1c(7.1), { name: "Glucose", value: 142 }],
+      mineAdded: 2,
+      added: 5,
+      day: "2026-12-01",
+      others: [
+        { day: "2026-06-03", results: [a1c(8.2)] },
+        { day: "2026-09-02", results: [a1c(7.6), { name: "Glucose", value: 151 }] },
+      ],
+    });
+  });
+
+  it("gives a stored entry the column of its own day, and moves no date", () => {
+    // The entry holds Glucose already: in the review that day's Glucose comes unticked, "already here".
+    const got = plan(page.slice(0, 4), { isNew: false, results: [STORED], day: "2026-09-02" });
+    expect(got).toMatchObject({ mineAdded: 1, added: 4 });
+    expect("mine" in got && got.mine).toEqual([STORED, a1c(7.6)]);
+    expect("others" in got && got.others.map(({ day }) => day)).toEqual(["2026-06-03", "2026-12-01"]);
+    expect(got).not.toHaveProperty("day");
+  });
+
+  it("leaves a stored entry of another day as it is, every date a report of its own", () => {
+    const got = plan(page, { isNew: false, results: [STORED], day: "2026-01-15" });
+    expect(got).toMatchObject({ mine: [STORED], mineAdded: 0, added: 5 });
+    expect("others" in got && got.others).toHaveLength(3);
+  });
+
+  it("puts a one-date report whole into a stored entry of another day", () => {
+    const got = plan([SODIUM, CRP], { isNew: false, results: [STORED], day: "2026-01-15" });
+    expect(got).toMatchObject({ mineAdded: 2, added: 2, others: [] });
+    expect(got).not.toHaveProperty("day");
+  });
+
+  it("keeps a row with no day with the entry in hand", () => {
+    const got = plan([...page, { name: "Ferritin", result: "88" }], { isNew: true, results: [] });
+    expect("mine" in got && got.mine.map(({ name }) => name)).toEqual([
+      "Hemoglobin A1c",
+      "Glucose",
+      "Ferritin",
+    ]);
+  });
+
+  it("stops on the row another date's report would refuse, and at more than one date holds", () => {
+    expect(plan([...page, A1C("2026-06-03", "8.4")], { isNew: true, results: [] })).toMatchObject({ row: 5 });
+    const many = Array.from({ length: 101 }, (_, i) => ({
+      name: `Test ${i}`,
+      result: "1",
+      day: "2026-06-03",
+    }));
+    expect(plan([A1C("2026-12-01", "7.1"), ...many], { isNew: true, results: [] })).toEqual({
+      failed: "too many",
+      row: 1,
+    });
+  });
+});
+
 describe("checkLabRows", () => {
   it("makes a row whose number can't be told unsure, and leaves it as printed", () => {
     const row = (values: Record<string, string>) => ({ reading: { values, unsure: [] }, source: "" });
@@ -88,5 +160,12 @@ describe("isLabHere", () => {
   it("knows a test the entry holds by its key, not its letters' case", () => {
     expect(isLabHere({ name: " glucose " }, [STORED])).toBe(true);
     expect(isLabHere({ name: "Glucose, urine" }, [STORED])).toBe(false);
+  });
+
+  it("knows a value the group has for that test on that day, in any entry", () => {
+    const onDays = labsOnDays([{ name: "Sodium", day: "2026-12-03" }]);
+    expect(isLabHere({ name: "sodium", day: "2026-12-03" }, [], onDays)).toBe(true);
+    expect(isLabHere({ name: "Sodium", day: "2026-12-04" }, [], onDays)).toBe(false);
+    expect(isLabHere({ name: "Sodium" }, [], onDays)).toBe(false);
   });
 });

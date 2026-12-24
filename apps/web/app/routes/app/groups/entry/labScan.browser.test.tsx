@@ -107,6 +107,49 @@ describe("Scan report, on the website", () => {
     await expect.poll(async () => (await reports(device)).map((one) => one.results)).toEqual([null]);
   });
 
+  test("a page with three dates: a new entry takes the newest, each other date is an entry of its own, a second scan finds them all here, and one Undo removes what the save made", async () => {
+    const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
+    const days = async () =>
+      (await reports(device))
+        .map((one) => [
+          new Date(one.at).toLocaleDateString("en-CA", { timeZone: TEST_TIME_ZONE }),
+          one.results?.length ?? 0,
+          one.allDay,
+        ])
+        .sort();
+    await userEvent.click(scanButton());
+    // Four tests over three dates, two cells empty: ten values.
+    await pickPdf(madeUpLabPdf("L32DatesPdf"));
+    await expect.poll(ticks).toEqual(Array.from({ length: 10 }, () => "ticked"));
+    // Each row says which date is its own.
+    expect(rows()[1]?.textContent).toContain("Sep 2, 2026");
+    await userEvent.click(save(10));
+
+    await expect.poll(days).toEqual([
+      ["2026-06-03", 3, true],
+      ["2026-09-02", 3, true],
+      ["2026-12-01", 4, true],
+    ]);
+    // The entry in hand is the newest date's; one line says what was saved, with one Undo.
+    await expect.poll(() => shown().length).toBe(4);
+    const saved = await found(() => document.querySelector<HTMLElement>("[data-labs-scanned]"));
+    expect([saved.dataset.labsScanned, saved.dataset.labReports]).toEqual(["10", "3"]);
+    expect(saved.textContent).toContain("10 results added, in 3 reports");
+
+    // Scanned again, every value is here already: the entry's own tests, and the others by test and day.
+    await userEvent.click(scanButton());
+    await pickPdf(madeUpLabPdf("L32DatesPdf"));
+    await expect.poll(() => rows().length).toBe(10);
+    expect(ticks().filter((tick) => tick === "ticked")).toEqual([]);
+    await userEvent.click(page.getByRole("button", { name: common.text.kit.cancel, exact: true }));
+
+    const undo = page.getByRole("button", { name: common.text.kit.undo, exact: true });
+    expect(undo.all()).toHaveLength(1);
+    await userEvent.click(undo);
+    // The entry in hand stays, empty; the two the save made are gone.
+    await expect.poll(async () => (await reports(device)).map((one) => one.results)).toEqual([null]);
+  });
+
   test("pasted text gives its rows too, and Cancel saves nothing: no entry is made for the draft", async () => {
     const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
     await userEvent.click(scanButton());

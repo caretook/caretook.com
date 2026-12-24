@@ -69,23 +69,47 @@ export const checkLabRows = (rows: readonly ScanRow[], marks: NumberMarks): Scan
     reads(row.reading.values, marks) ? row : { ...row, doubt: "unsure" as const },
   );
 
-/** Whether the entry in hand holds this test already. */
-export const isLabHere = (values: Values, results: readonly LabResult[]) =>
-  !!values.name?.trim() && results.some((result) => labTestKey(result.name) === labTestKey(values.name!));
+/** A test on a day, as "already here" compares them. */
+const onDay = (name: string, day: string) => `${labTestKey(name)}\n${day}`;
+
+/** The group's values as "already here" asks for them: each test on each day it has a value. */
+export const labsOnDays = (history: readonly { name: string; day: string }[]): ReadonlySet<string> =>
+  new Set(history.map(({ name, day }) => onDay(name, day)));
+
+/**
+ * Whether a scanned value is here already: the entry in hand holds the test (an entry holds a test once,
+ * whatever day the page prints), or the group has a value for that test on that day in any Lab results entry.
+ */
+export const isLabHere = (
+  values: Values,
+  results: readonly LabResult[],
+  onDays: ReadonlySet<string> = new Set(),
+) =>
+  !!values.name?.trim() &&
+  (results.some((result) => labTestKey(result.name) === labTestKey(values.name!)) ||
+    (!!values.day && onDays.has(onDay(values.name, values.day))));
 
 /** What a save is to write, or the row that stops it. */
 export type LabSavePlan =
   | {
+      /** The entry in hand's values after the save: its own, then the scanned ones that are its. */
       mine: LabResult[];
-      /** How many values it adds. */ added: number;
+      /** How many of the scanned values go into the entry in hand. */ mineAdded: number;
+      /** How many values it adds in all. */ added: number;
       /** The day a new entry takes. */ day?: string;
+      /** A report for each other date on the page, oldest first: a new entry each. */
+      others: { day: string; results: LabResult[] }[];
     }
   | { failed: string; row?: number };
 
 /**
- * A save of the ticked rows, planned: the entry's values with the new ones after them, read through the
- * by-hand form's reader and held to the values' own rules; or the first row the form would refuse, with its
- * message. A new entry with no values yet takes the report's day.
+ * A save of the ticked rows, planned: each read through the by-hand form's reader and held to the values' own
+ * rules; or the first row the form would refuse, with its message.
+ *
+ * A page with one date, or none, goes whole into the entry in hand, after the values it has; a new entry with
+ * no values yet takes the report's day, a stored one keeps its own. A page with several dates is a report a
+ * date: a new entry takes the newest, a stored one the date that is its own day (`entry.day`), and every other
+ * date becomes an entry of its own (`others`). A row with no day stays with the entry in hand.
  */
 export function planLabSave({
   ticked,
@@ -94,25 +118,57 @@ export function planLabSave({
   words,
 }: {
   ticked: readonly { values: Values }[];
-  entry: { isNew: boolean; results: readonly LabResult[] };
+  entry: { isNew: boolean; results: readonly LabResult[]; /** A stored entry's own day. */ day?: string };
   marks: NumberMarks;
   words: ReadMessages & { /** More values than one report holds. */ tooMany: string };
 }): LabSavePlan {
-  const stored = entry.results.map((result, key) => resultBlock(key, result, marks));
-  const scanned = ticked.map(({ values }, i): ResultBlock => ({
-    ...resultBlock(stored.length + i, null, marks),
-    draft: draftOf(values),
-  }));
-  if (stored.length + scanned.length > LAB_VALUE_LIMITS.results) return { failed: words.tooMany };
-  const read = readResults([...stored, ...scanned], entry.results, marks, words);
-  if (!read.ok) {
-    const [key, fields] = [...read.errors.entries()].sort(([a], [b]) => a - b)[0] ?? [];
+  const days = [...new Set(ticked.flatMap(({ values }) => (values.day ? [values.day] : [])))].sort();
+  const fresh = entry.isNew && !entry.results.length;
+  const several = days.length > 1;
+  const mineDay = !several
+    ? days[0]
+    : fresh
+      ? days.at(-1)
+      : days.includes(entry.day ?? "")
+        ? entry.day
+        : null;
+  const isMine = (values: Values) => !several || !values.day || values.day === mineDay;
+  /** The rows at `rows` (places among the ticked) read after `held`, or the row that stops them. */
+  const read = (rows: readonly number[], held: readonly LabResult[]) => {
+    const stored = held.map((result, key) => resultBlock(key, result, marks));
+    const scanned = rows.map((row, i): ResultBlock => ({
+      ...resultBlock(stored.length + i, null, marks),
+      draft: draftOf(ticked[row]!.values),
+    }));
+    if (stored.length + scanned.length > LAB_VALUE_LIMITS.results)
+      return { failed: words.tooMany, ...(several && { row: rows[0]! }) };
+    const got = readResults([...stored, ...scanned], held, marks, words);
+    if (got.ok) return { results: got.results };
+    const [key, fields] = [...got.errors.entries()].sort(([a], [b]) => a - b)[0] ?? [];
     const message = Object.values(fields ?? {})[0];
     if (key === undefined || !message || key < stored.length)
-      return { failed: read.listError ?? words.generic };
-    return { failed: message, row: key - stored.length };
+      return { failed: got.listError ?? words.generic };
+    return { failed: message, row: rows[key - stored.length]! };
+  };
+  const places = ticked.map((_, row) => row);
+  const mineRows = places.filter((row) => isMine(ticked[row]!.values));
+  const mine = read(mineRows, entry.results);
+  if ("failed" in mine) return mine;
+  const others: { day: string; results: LabResult[] }[] = [];
+  for (const day of several ? days.filter((one) => one !== mineDay) : []) {
+    const report = read(
+      places.filter((row) => ticked[row]!.values.day === day),
+      [],
+    );
+    if ("failed" in report) return report;
+    others.push({ day, results: report.results });
   }
-  const day =
-    entry.isNew && !entry.results.length ? ticked.find(({ values }) => values.day)?.values.day : undefined;
-  return { mine: read.results, added: scanned.length, ...(day && { day }) };
+  const day = fresh ? (mineDay ?? undefined) : undefined;
+  return {
+    mine: mine.results,
+    mineAdded: mineRows.length,
+    added: ticked.length,
+    ...(day && { day }),
+    others,
+  };
 }
