@@ -84,16 +84,6 @@ export function ContactsReview({
         title: said("contacts.title"),
         add: (count) => said("contacts.add", { count }),
         summary: ({ name }) => name ?? "",
-        detail: (values) =>
-          [
-            values.kind && kindWords(values.kind),
-            values.specialty,
-            values.phone,
-            isPerson(values) && values.placeName && said("contacts.at", { place: values.placeName }),
-            values.address?.replace(/\n/g, ", "),
-          ]
-            .filter(Boolean)
-            .join(" · ") || null,
       }}
       save={async (rows) => {
         const saved = await addScannedContacts(
