@@ -171,6 +171,34 @@ describe("Jot's scan", () => {
     await expect.poll(() => card()?.dataset.quickScan).toBe(first);
   });
 
+  test("Scan is always there: a second scan keeps the first's card, and words in the box", async () => {
+    await open();
+    const cards = () =>
+      [...document.querySelectorAll<HTMLElement>("[data-quick-scan]")].map((one) => one.dataset.quickScan);
+    await scanPhoto(TABLE.lines);
+    await expect.poll(cards).toEqual(["medicationList"]);
+    // With a card waiting, one more thing is scanned.
+    await expect.element(scanButton()).toBeVisible();
+    await scanPhoto(TEAM);
+    await expect.poll(cards).toEqual(["medicationList", "contacts"]);
+    // The first made a note: its words are in the box, the other card waits, and Scan is still there.
+    await userEvent.click(inCard("Make it a note"));
+    await expect.poll(() => (box().element() as HTMLTextAreaElement).value).toContain("Aspirin");
+    expect(cards()).toEqual(["contacts"]);
+    await expect.element(scanButton()).toBeVisible();
+    // And a third, made a note at once, is added to the words there.
+    await scanPhoto(TEAM);
+    await expect.poll(cards).toEqual(["contacts", "contacts"]);
+    const second = await found(() => document.querySelectorAll<HTMLElement>("[data-quick-scan]")[1]);
+    await userEvent.click(
+      page.elementLocator(second).getByRole("button", { name: "Make it a note", exact: true }),
+    );
+    await expect
+      .poll(() => (box().element() as HTMLTextAreaElement).value)
+      .toMatch(/Aspirin[\s\S]*Robin Placeholder/);
+    expect(cards()).toEqual(["contacts"]);
+  });
+
   test("a care team page is its own card, and Make it a note puts its words in the box", async () => {
     await open();
     await scanPhoto(TEAM);

@@ -15,9 +15,9 @@ const BUTTON_PLACE: Record<QuickEntrySize, { alone: string; beside: string }> = 
 export const SCAN_AND_SUGGEST_ROOM: Record<QuickEntrySize, string> = { md: "pr-22", lg: "pr-30" };
 
 /**
- * The shared Scan button inside the empty box's border, as the suggestions button is: the icon alone. It opens
- * Jot's scan (`QuickEntryScan`). The box shows it only while it is empty, to people who may add medications and
- * contacts; where nothing can scan (the website) it is the paste button.
+ * The shared Scan button inside the box's border, as the suggestions button is: the icon alone. It opens
+ * Jot's scan (`QuickEntryScan`). The box shows it always, with words in it and a scan's card waiting too, to
+ * people who may add medications and contacts; where nothing can scan (the website) it is the paste button.
  */
 export function QuickEntryScanButton({
   size,
