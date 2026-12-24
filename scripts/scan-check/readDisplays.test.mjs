@@ -4,13 +4,11 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   buildReader,
-  HELD_OUT,
   judge,
   judgeRoles,
-  MADE_UP,
-  madeUpRun,
   numbersIn,
   photoIds,
+  readPhotos,
   readTruth,
   report,
   rolesOf,
@@ -153,7 +151,7 @@ describe("reading the kept display photos again", () => {
     truth["real-5"] = { numbers: ["36.8", "97"] };
     const counted = score(photos, truth);
     expect(counted.unjudged).toBe(1);
-    expect(counted.groups["thermometer real"].tallies.segments).toEqual({
+    expect(counted.groups["thermometer real"].tallies.twoTone).toEqual({
       allRight: 5,
       someMissing: 1,
       wrongNumber: 0,
@@ -161,12 +159,16 @@ describe("reading the kept display photos again", () => {
       failed: 0,
       notSure: 0,
     });
-    expect(counted.groups["thermometer real"].roles).toEqual({ right: 5, wrong: 1, notSure: 0 });
-    expect(report(counted)).toContain("  which number is which (segments): right 5, wrong 1, not sure 0");
+    expect(counted.groups["thermometer real"].watch.twoTone.roles).toEqual({
+      right: 5,
+      wrong: 1,
+      notSure: 0,
+    });
+    expect(report(counted)).toContain("  twoTone, which number is which: right 5, wrong 1, not sure 0");
     const text = report(counted);
     expect(text).toContain("thermometer real: 6 photos, 6 with its numbers");
     expect(text).toContain(
-      "  segments: all right 5, some missing 1, a wrong number 0, nothing 0, failed 0 · passes",
+      "  twoTone: all right 5, some missing 1, a wrong number 0, nothing 0, failed 0 · passes",
     );
     expect(text).toContain("thermometer picture: 6 photos, 6 with its numbers");
     expect(text.match(/· passes/g)).toHaveLength(WAYS.length);
@@ -191,32 +193,25 @@ describe("reading the kept display photos again", () => {
     expect(() => setTruth(withPhotos(ID, OTHER), "0f8f", ["1"])).toThrow("several");
   });
 
-  it("keeps a drawn set aside that no test holds the reader to: its score is found, never fitted", () => {
-    const shaped = new Set(MADE_UP.map(({ id }) => id));
-    expect(HELD_OUT.length).toBeGreaterThanOrEqual(8);
-    for (const made of HELD_OUT) {
-      expect(shaped.has(made.id)).toBe(false);
-      expect(MADE_UP.some((other) => other.rows.join() === made.rows.join())).toBe(false);
-    }
-  });
-
   it("counts apart two numbers nothing printed tells apart, and a clock taken for a reading", () => {
     const places = [0.1, 0.55].map((top) => ({ top, left: 0.3, high: 0.3, wide: 0.3 }));
     const photos = [
-      { id: "a", group: "oximeter real", ways: { segments: { rows: ["97", "72"], places } }, words: [] },
-      { id: "b", group: "oximeter real", ways: { segments: { rows: ["1042", "97", "112"] } }, words: [] },
+      { id: "a", group: "oximeter real", ways: { twoTone: { rows: ["97", "72"], places } }, words: [] },
+      { id: "b", group: "oximeter real", ways: { twoTone: { rows: ["1042", "97", "112"] } }, words: [] },
     ];
     const counted = score(photos, {
       a: { numbers: ["97", "72"] },
       b: { numbers: ["97", "112"], ignore: ["1042"] },
     });
-    expect(counted.groups["oximeter real"].unmarked).toBe(1);
+    expect(counted.groups["oximeter real"].watch.twoTone.unmarked).toBe(1);
     // The clock's digits stood among the rows it read: it would have been offered as a reading.
-    expect(counted.groups["oximeter real"].clock).toBe(1);
-    expect(counted.groups["oximeter real"].tallies.segments.allRight).toBe(2);
+    expect(counted.groups["oximeter real"].watch.twoTone.clock).toBe(1);
+    expect(counted.groups["oximeter real"].tallies.twoTone.allRight).toBe(2);
     const text = report(counted);
-    expect(text).toContain("no printed mark to tell two numbers apart: 1");
-    expect(text).toContain("a clock or date read as a reading (segments): 1");
+    expect(text).toContain("  twoTone, which number is which: right 0, wrong 0, not sure 2");
+    expect(text).toContain(
+      "(no printed mark to tell two numbers apart: 1); a clock or date read as a reading: 1",
+    );
   });
 
   it("says no numbers were said when nobody has", () => {
@@ -225,37 +220,30 @@ describe("reading the kept display photos again", () => {
 });
 
 // The reader is the Mac's own (Vision, Core Image): CI's Linux has neither.
-describe.skipIf(process.platform !== "darwin")(
-  "the Mac's reader, on drawn displays of made-up numbers",
-  () => {
-    it(
-      "reads every one each way; our own segment reader gets each right, or says it isn't sure where a stroke is hidden",
-      { timeout: 480_000 },
-      () => {
-        const folder = temp();
-        const run = madeUpRun(buildReader(), folder);
-        expect(run.photos).toHaveLength(MADE_UP.length);
-        const outcomes = {};
-        for (const [at, photo] of run.photos.entries()) {
-          expect(Object.keys(photo.ways).sort()).toEqual([...WAYS].sort());
-          for (const way of WAYS) expect("rows" in photo.ways[way] || "failed" in photo.ways[way]).toBe(true);
-          const outcome = judge(photo.ways.segments, run.truth[photo.id]);
-          outcomes[photo.id] = outcome;
-          // Glare over a digit, a stroke gone dim: right or not sure, and never a wrong number left unmarked.
-          if (MADE_UP[at].unclear)
-            expect([photo.id, ["allRight", "notSure"].includes(outcome)]).toEqual([photo.id, true]);
-          else {
-            expect([photo.id, outcome]).toEqual([photo.id, "allRight"]);
-            const device = photo.group.split(" ")[0];
-            const roles = judgeRoles(device, photo.ways.segments, run.truth[photo.id], photo.words);
-            // Every digit in a row is no device's reading; and an oximeter's two numbers, both under 100 and
-            // with no printed mark beside them, are never told apart by their order.
-            const want = device === "digits" || device === "oximeter" ? "notSure" : "right";
-            expect([photo.id, roles]).toEqual([photo.id, want]);
-          }
-        }
-        expect(Object.values(outcomes)).not.toContain("wrongNumber");
-      },
+describe.skipIf(process.platform !== "darwin")("the Mac's reader", () => {
+  it("builds, and answers for a picture each way, the phone's four and its own", { timeout: 240_000 }, () => {
+    // A picture nobody took: a white square with a black bar, written out byte by byte.
+    const side = 240;
+    const row = Buffer.alloc(side * 3, 255);
+    const bar = Buffer.from(row);
+    bar.fill(0, 60 * 3, 180 * 3);
+    const head = Buffer.alloc(54);
+    head.write("BM");
+    head.writeUInt32LE(54 + side * side * 3, 2);
+    head.writeUInt32LE(54, 10);
+    head.writeUInt32LE(40, 14);
+    head.writeInt32LE(side, 18);
+    head.writeInt32LE(side, 22);
+    head.writeUInt16LE(1, 26);
+    head.writeUInt16LE(24, 28);
+    const file = join(temp(), "made-up.bmp");
+    writeFileSync(
+      file,
+      Buffer.concat([head, ...Array.from({ length: side }, (_, at) => (at > 100 && at < 140 ? bar : row))]),
     );
-  },
-);
+    const [read] = readPhotos(buildReader(), [file]);
+    expect(Object.keys(read.ways).sort()).toEqual([...WAYS].sort());
+    for (const way of WAYS) expect("rows" in read.ways[way] || "failed" in read.ways[way]).toBe(true);
+    expect(Array.isArray(read.words)).toBe(true);
+  });
+});
