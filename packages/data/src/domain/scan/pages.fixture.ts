@@ -8,7 +8,7 @@ import type { ScanKind } from "./whatIsIt";
 export type FixtureRow = {
   /** What's right, as a reading has it. A field left out isn't read, or isn't on the page. */
   values: Record<string, string>;
-  /** Fields seen but not settled: empty, and marked. */
+  /** Fields not settled: empty and marked, or filled and the ones the row's doubt is about. */
   unsure?: readonly string[];
   doubt?: "stopped" | "unsure" | "page";
 };
@@ -231,7 +231,11 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
         },
       },
       // No directions where the page's other rows have them: a line may be lost.
-      { values: { name: "Aspirin", strength: "81 mg", form: "tablet" }, doubt: "unsure" },
+      {
+        values: { name: "Aspirin", strength: "81 mg", form: "tablet" },
+        unsure: ["directions"],
+        doubt: "unsure",
+      },
       {
         values: {
           name: "Warfarin",
@@ -366,6 +370,7 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
           form: "tablet",
           directions: "Take 1 tablet by mouth daily",
         },
+        unsure: ["strength"],
         doubt: "unsure",
       },
       {
@@ -387,7 +392,7 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
         },
         doubt: "unsure",
       },
-      { values: { name: "Metformin" }, doubt: "unsure" },
+      { values: { name: "Metformin" }, unsure: ["directions"], doubt: "unsure" },
       // Cut off by the page's edge: what was read is filled, for the person to finish.
       {
         values: {
@@ -491,7 +496,7 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
           directions: "take 1 tablet every 6 hours as needed for pain",
         },
       },
-      { values: { name: "Aspirin", strength: "81 mg" }, doubt: "unsure" },
+      { values: { name: "Aspirin", strength: "81 mg" }, unsure: ["directions"], doubt: "unsure" },
     ],
   },
   // Two lists side by side, their rows level: nothing of one belongs to the other.
@@ -608,7 +613,12 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
       at(370, 2, "Twice daily"),
     ],
     rows: [
-      { values: { name: "Lisinopril", strength: "10 mg", directions: "Daily" }, doubt: "unsure" },
+      // A Dose column's cell is how much is taken: the strength only as far as the list gives no other.
+      {
+        values: { name: "Lisinopril", strength: "10 mg", directions: "Daily" },
+        unsure: ["strength"],
+        doubt: "unsure",
+      },
       // "1000 mg" went into no value.
       {
         values: { name: "Metformin", strength: "500 mg", form: "tablet", directions: "Twice daily" },

@@ -17,7 +17,10 @@ export type ScanField<Key extends string = string> = {
   unsureShows?: Key;
 };
 
-/** Each field's value, or nothing; `unsure`: seen with more than one value, so it has none. */
+/**
+ * Each field's value, or nothing. `unsure`: the fields not settled. A label's has no value (seen with more than
+ * one); a page row's may have one, the value its row's doubt is about (`ScanRow.byField`).
+ */
 export type Reading<Key extends string = string> = {
   values: Partial<Record<Key, string>>;
   unsure: readonly Key[];
@@ -60,6 +63,8 @@ export type ScanRow<Key extends string = string> = {
   reading: Reading<Key>;
   source: string;
   doubt?: "stopped" | "unsure" | "page";
+  /** The `unsure` doubt is all in the values `reading.unsure` names: those answered, the row is as read. */
+  byField?: true;
 };
 
 /** What a scan looks for on a whole page, as data: a draft for each entry, from a still or pasted text only. */
