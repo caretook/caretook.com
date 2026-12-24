@@ -158,6 +158,21 @@ describe("Scan label", () => {
     expect(FORM()?.querySelector("[data-name-read]")?.textContent).toContain("HCL");
   });
 
+  test("a time added by its button stays when the label is scanned again", async () => {
+    await open();
+    const lines = label("A").lines.map((line) => ({
+      ...line,
+      text: line.text.replace("ONCE DAILY IN THE MORNING", "TWICE DAILY"),
+    }));
+    await scan(9, { lines });
+    // The button sends no input event: the tap itself is the person's change to the schedule.
+    await userEvent.click(page.getByRole("button", { name: "Add a time" }));
+    const added = page.getByRole("button", { name: "Remove time 1" });
+    await expect.element(added).toBeInTheDocument();
+    await scan(9, { lines });
+    await expect.element(added).toBeInTheDocument();
+  });
+
   test("a box's barcode fills the name, strength, form and type", async () => {
     await open();
     const table = new Blob(["# made up\n55555444\tExampril ER\t25 mg\ttablet\totc\n"]);

@@ -54,7 +54,7 @@ class TextCapturePlugin : Plugin() {
     private var turn = 0
 
     /** Frames in a row the reader threw on, counted on the worker. */
-    private var misses = 0
+    @Volatile private var misses = 0
     private var camera: ProcessCameraProvider? = null
     private var preview: PreviewView? = null
     private var window = RectF()
@@ -177,7 +177,10 @@ class TextCapturePlugin : Plugin() {
                     window.top + (it.box.bottom - seen.top) * down,
                 )
             }
-            notifyListeners("text", said(lines, page.codes))
+            // A barcode in the part of the picture not shown is another package's, as a line there is: left out, and
+            // so is one whose place the reader didn't give.
+            val codes = page.codes.filter { it.box?.let { box -> seen.contains(box.centerX(), box.centerY()) } == true }
+            notifyListeners("text", said(lines, codes))
         }
     }
 

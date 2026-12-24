@@ -155,6 +155,17 @@ export function MedicationForm({
   const [fill, setFill] = useState<ScanFill>({});
   const [scans, setScans] = useState(0);
   const touched = useRef({ type: false, schedule: false });
+  // A time added or removed by its button sends no input event: a tap on a button in the schedule is the
+  // person's change too, or the next scan would put its own schedule back.
+  const scheduleBox = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = scheduleBox.current;
+    const tapped = (event: Event) => {
+      if (event.target instanceof Element && event.target.closest("button")) touched.current.schedule = true;
+    };
+    box?.addEventListener("click", tapped);
+    return () => box?.removeEventListener("click", tapped);
+  }, []);
   const scanned = (read: ScannedMedication) => {
     setScanning(false);
     if (!formRef.current || !readAnything(read)) return;
@@ -296,7 +307,7 @@ export function MedicationForm({
         />
       </div>
 
-      <div onInput={() => (touched.current.schedule = true)}>
+      <div ref={scheduleBox} onInput={() => (touched.current.schedule = true)}>
         <ScannedMark
           key={`schedule-${keyOf(fill.schedule)}`}
           mark={fill.schedule?.proposed ? "proposed" : null}
