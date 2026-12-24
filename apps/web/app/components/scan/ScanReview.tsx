@@ -771,22 +771,27 @@ function CompactItem<Key extends string>({
           </div>
         )}
         {asked && ask && editing !== asked.key && (
-          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 pb-2 text-sm" data-scan-ask={asked.key}>
-            <span>{ask.said}</span>
-            {ask.yes && (
-              <Button
-                size="sm"
-                variant="outlined"
-                data-scan-yes=""
-                onClick={() => (ask.value === undefined ? onSettle(asked.key) : onEdit(asked.key, ask.value))}
-              >
-                {ask.yes}
+          <div className="space-y-1 pb-2 text-sm" data-scan-ask={asked.key}>
+            <p>{ask.said}</p>
+            {/* The answers start on a line of their own, whatever the question's length. */}
+            <p className="flex flex-wrap gap-2">
+              {ask.yes && (
+                <Button
+                  size="sm"
+                  variant="outlined"
+                  data-scan-yes=""
+                  onClick={() =>
+                    ask.value === undefined ? onSettle(asked.key) : onEdit(asked.key, ask.value)
+                  }
+                >
+                  {ask.yes}
+                </Button>
+              )}
+              <Button size="sm" variant="outlined" data-scan-fix="" onClick={() => fix(asked.key)}>
+                {t("review.fix")}
               </Button>
-            )}
-            <Button size="sm" variant="outlined" data-scan-fix="" onClick={() => fix(asked.key)}>
-              {t("review.fix")}
-            </Button>
-          </p>
+            </p>
+          </div>
         )}
         {badges.length > 0 && (
           <p className="flex flex-wrap gap-1.5 pb-2">
