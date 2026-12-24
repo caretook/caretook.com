@@ -153,3 +153,19 @@ for (const row of rows) {
       `${row.round} ${row.way}, reader ${row.reader}, line ${row.line}: "${typedLine(row)}" -> "${row.heard}"`,
     );
 }
+
+console.log("\nWhat mending changed, the newer transcriber's text against the mended one");
+for (const row of rows) {
+  if (row.way !== "mended" || row.heard === undefined) continue;
+  const newer = rows.find(
+    (other) =>
+      other.way === "newer" &&
+      other.reader === row.reader &&
+      other.round === row.round &&
+      other.line === row.line,
+  );
+  if (newer?.heard === undefined || newer.heard === row.heard) continue;
+  console.log(
+    `${row.round}, reader ${row.reader}, line ${row.line}: "${newer.heard}" -> "${row.heard}" (said: "${typedLine(row)}")`,
+  );
+}
