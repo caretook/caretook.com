@@ -16,6 +16,7 @@ import {
   withoutText,
   wordsFound,
 } from "./scanCheck";
+import { Start } from "./start";
 
 // The scan's own check, in a check build only (scripts/build/native.mjs
 // --label-check): point the phone at the made-up labels on a screen
@@ -39,7 +40,7 @@ const shortLine = (
   return `${name}: ${wordsFound(scores)}% of words; fields ${right} right, ${wrong} wrong, ${empty} empty`;
 };
 
-export default function ScanCheck() {
+function Check() {
   const [step, setStep] = useState<Step>("ready");
   const [noticeDue, setNoticeDue] = useState(readerNoticeDue);
   const [seen, setSeen] = useState(0);
@@ -208,4 +209,9 @@ export default function ScanCheck() {
       </div>
     </main>
   );
+}
+
+/** The check above, or Record mode (record.tsx): chosen on the first screen. */
+export default function ScanCheck() {
+  return <Start Check={Check} />;
 }
