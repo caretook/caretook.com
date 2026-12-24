@@ -24,7 +24,7 @@ import {
   saysRefills,
   saysStrength,
 } from "./medicationRules";
-import { scanTokens } from "./scanText";
+import { FILL_FIRST, scanTokens } from "./scanText";
 
 export type ScannedField = LabelField | "type";
 
@@ -118,12 +118,15 @@ export function medicationTarget({
   lookUpBarcode,
   passes,
   now,
+  fillFirst = FILL_FIRST,
 }: LabelLists & {
   /** The one product a barcode names, or null: for none, or more than one. */
   lookUpBarcode: (barcode: ScanBarcode) => ScannedProduct | null;
   /** The group's med times, for the proposed schedule. */
   passes: readonly SchedulePass[];
   now: () => Date;
+  /** What is read fills its field whatever is in doubt (`FILL_FIRST`); `false` is the careful way. */
+  fillFirst?: boolean;
 }): ScanTarget<ScannedField, ScannedMedication> {
   // Today where the phone is: a fill date can't be later.
   const today = () => {
@@ -137,10 +140,9 @@ export function medicationTarget({
     read({ lines, barcodes }: ScanText): Reading<ScannedField> {
       const values: Reading<ScannedField>["values"] = {};
       const unsure = new Set<ScannedField>();
-      for (const [key, answer] of Object.entries(readLabel(lines, { matchName, nearestNames }, today())) as [
-        LabelField,
-        { value?: string; unsure?: true },
-      ][])
+      for (const [key, answer] of Object.entries(
+        readLabel(lines, { matchName, nearestNames }, today(), fillFirst),
+      ) as [LabelField, { value?: string; unsure?: true }][])
         if (answer.unsure) unsure.add(key);
         else if (answer.value) values[key] = answer.value;
       if (values.rxNumber) values.type = "prescription";
