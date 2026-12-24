@@ -2,9 +2,7 @@
 
 Reads a medicine's label with the phone, in the iPhone and Android apps only, and fills the Add medication form. ✅ Built: medicine labels and boxes. Lists, pages of contacts, paste and the website's PDF: [scan-pages](scan-pages.md).
 
-**The goal:** securely and privately make a caregiver's life easier than it was before Caretook. Tracking always takes some work, so keep any toil we add as small as possible, and make sure what they get back is worth it.
-
-**So the scan fills first.** What is read fills its field at once and is never emptied; the person corrects a slip on the form, which opens with every scanned field marked. The user tried both ways on real bottles (2026-12-23): the careful rules ("an unsure value stays empty") filled too little. **Never bring the blanking back.** The careful way stands behind one switch, `FILL_FIRST` (`scanText.ts`), with its tests, which pass `false`: for a "check it" mark if one is ever wanted, never to empty a field.
+**The scan fills first,** for the least toil (the goal, [AGENTS.md](../../AGENTS.md)). What is read fills its field at once and is never emptied; the person corrects a slip on the form, which opens with every scanned field marked. The user tried both ways on real bottles (2026-12-23): the careful rules ("an unsure value stays empty") filled too little. **Never bring the blanking back.** The careful way stands behind one switch, `FILL_FIRST` (`scanText.ts`), with its tests, which pass `false`: for a "check it" mark if one is ever wanted, never to empty a field.
 
 ## The five seams
 
