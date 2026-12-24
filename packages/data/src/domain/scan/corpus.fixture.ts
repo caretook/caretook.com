@@ -1439,4 +1439,67 @@ Metformin,500 mg,Take 1 tablet twice daily,Active,
       row("Metformin", "500 mg", "Take 1 tablet twice daily"),
     ],
   },
+  // The code review's later lines (2026-12-24): what is printed beside a medicine and read into no value.
+  {
+    id: "NoteSlashLeftOver",
+    paper: "note",
+    lines: pasted(`
+Warfarin / 5 mg / 1 daily / except Sundays
+Lisinopril / 10 mg / 1 daily / skip Mondays
+Sertraline / 50 mg / 1 daily / alternate days
+Losartan / 50 mg / 1 daily / replaced by valsartan
+Atorvastatin / 40 mg / 1 at bedtime / off for now
+Metformin / 500 mg / 1 twice a day / discontinued 3/4
+Amlodipine / 5 mg / 1 daily
+`),
+    rows: [
+      row("Warfarin", "5 mg", "1 daily"),
+      row("Lisinopril", "10 mg", "1 daily"),
+      row("Sertraline", "50 mg", "1 daily"),
+      row("Losartan", "50 mg", "1 daily"),
+      row("Atorvastatin", "40 mg", "1 at bedtime"),
+      row("Metformin", "500 mg", "1 twice a day", "stopped"),
+      row("Amlodipine", "5 mg", "1 daily"),
+    ],
+  },
+  {
+    id: "TableNotesColumn",
+    paper: "portal",
+    lines: pasted(`
+Medication\tStrength\tDirections\tNotes
+Lisinopril\t10 mg\tTake 1 tablet daily\t
+Warfarin\t5 mg\tTake 1 tablet daily\tstopped 3/4
+Metformin\t500 mg\tTake 1 tablet twice daily\twith meals
+Gabapentin\t300 mg\tTake 1 capsule at bedtime\tdiscontinued
+`),
+    rows: [
+      row("Lisinopril", "10 mg", "Take 1 tablet daily"),
+      row("Warfarin", "5 mg", "Take 1 tablet daily", "stopped"),
+      row("Metformin", "500 mg", "Take 1 tablet twice daily"),
+      row("Gabapentin", "300 mg", "Take 1 capsule at bedtime", "stopped"),
+    ],
+  },
+  {
+    id: "CardsNotesAndEnd",
+    paper: "pharmacy",
+    lines: pasted(`
+Warfarin 5 mg tablet
+Take 1 tablet daily
+Notes: stopped 3/4
+Sertraline 50 mg tablet
+Take 1 tablet daily
+Ended: 3/4/2026
+Lisinopril 10 mg tablet
+Take 1 tablet daily
+Metformin 500 mg tablet
+Take 1 tablet twice daily
+Comments: hold before scan
+`),
+    rows: [
+      row("Warfarin", "5 mg", "Take 1 tablet daily", "stopped"),
+      row("Sertraline", "50 mg", "Take 1 tablet daily", "stopped"),
+      row("Lisinopril", "10 mg", "Take 1 tablet daily"),
+      row("Metformin", "500 mg", "Take 1 tablet twice daily"),
+    ],
+  },
 ];
