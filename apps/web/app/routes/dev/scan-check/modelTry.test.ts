@@ -185,8 +185,10 @@ describe("a run", () => {
     );
     // Nothing of a row or a value is kept.
     const kept = JSON.stringify(result);
-    for (const ask of [...MODEL_CASES, ...LIST_CASES])
-      for (const row of ask.rows) if (row.length > 3) expect(kept, ask.id).not.toContain(row);
+    const rows = new Set(
+      [...MODEL_CASES, ...LIST_CASES].flatMap((ask) => ask.rows.filter((row) => row.length > 3)),
+    );
+    expect([...rows].filter((row) => kept.includes(row))).toEqual([]);
     // A slow phone: the lists are asked once, and their second wording is left out.
     let clock = 0;
     const slow = await runTry(
