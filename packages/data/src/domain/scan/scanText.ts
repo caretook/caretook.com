@@ -174,24 +174,6 @@ export function cutEnds<Line extends ScanLine & { box: ScanBox }>(
   }));
 }
 
-/** How many rows must start together, whole, for a view to count as showing where the rows are printed from. */
-const STARTS_SHOWN = 3;
-
-/**
- * Whether a view shows the rows from where they are printed: at least three rows start together at its left,
- * and none of them is cut there (`cutEnds`). One or two rows say too little: a glimpse of a label's middle
- * can start with a word `knows` by chance.
- */
-export function startsShown<Line extends ScanLine & { box: ScanBox }>(
-  lines: readonly Line[],
-  knows?: KnowsWord,
-): boolean {
-  const rows = cutEnds(lines, knows).filter((line) => !line.text.includes("\n"));
-  const left = Math.min(...rows.map(({ box }) => box.x));
-  const atLeft = rows.filter(({ box }) => box.x - left < FLUSH_LEFT * box.height);
-  return atLeft.length >= STARTS_SHOWN && !atLeft.some((row) => row.cutLeft);
-}
-
 /** A photo's lines, those the edge of the picture or a bottle's side may have cut marked as parts of their rows. */
 export const cutParts = (lines: readonly ScanLine[], knows?: KnowsWord): ScanLine[] => {
   const placed = lines.flatMap((line) => (line.box ? [{ ...line, box: line.box }] : []));

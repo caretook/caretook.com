@@ -1,7 +1,7 @@
 import type { Reading, ScanField } from "./target";
 
 import { describe, expect, it } from "vitest";
-import { cueFor, ENOUGH_AFTER_MS, ENOUGH_STEADY_MS, hasEnough, TURN_AFTER_MS } from "./enough";
+import { cueFor, ENOUGH_AFTER_MS, ENOUGH_STEADY_MS, hasEnough, needsTurn, TURN_AFTER_MS } from "./enough";
 
 type Key = "name" | "strength" | "quantity";
 const FIELDS: readonly ScanField<Key>[] = [
@@ -22,11 +22,10 @@ describe("enough to hand off", () => {
     expect(hasEnough(FIELDS, ALL)).toBe(true);
   });
 
-  it("is not so while a needed field's value is in doubt, and the cue is then to turn", () => {
+  it("is not so while a needed field's value is in doubt", () => {
     const doubted = { ...ALL, doubt: ["strength"] as const };
     expect(hasEnough(FIELDS, doubted)).toBe(false);
     expect(hasEnough(FIELDS, { ...ALL, doubt: ["quantity"] })).toBe(true);
-    expect(cueFor(FIELDS, doubted, at(TURN_AFTER_MS))).toBe("turn");
   });
 
   it("is never so for a target that needs no field, which gets no cue either", () => {
@@ -50,12 +49,18 @@ describe("the cue", () => {
     expect(cueFor(FIELDS, ALL, at(TURN_AFTER_MS * 2, true))).toBe("enough");
   });
 
-  it("is never enough while every row seen began cut, and says to turn though each field has a value", () => {
-    const cut = { startsSeen: false };
-    expect(cueFor(FIELDS, ALL, { ...at(0), ...cut })).toBeNull();
-    expect(cueFor(FIELDS, ALL, { ...at(TURN_AFTER_MS), ...cut })).toBe("turn");
-    expect(cueFor(FIELDS, ALL, { ...at(TURN_AFTER_MS * 2, true), ...cut })).toBeNull();
-    expect(cueFor(FIELDS, ALL, { ...at(TURN_AFTER_MS * 2, true), startsSeen: true })).toBe("enough");
+  it("asks for a turn over a doubt only when a needed field's row was cut, and has stood so a while", () => {
+    const doubted = { ...ALL, doubt: ["strength"] as const };
+    const cut = { ...doubted, cut: ["strength"] as const };
+    // A doubt a turn doesn't cure asks for nothing, and is never enough.
+    expect(needsTurn(FIELDS, doubted)).toBe(false);
+    expect(cueFor(FIELDS, doubted, at(TURN_AFTER_MS * 2))).toBeNull();
+    expect(needsTurn(FIELDS, cut)).toBe(true);
+    expect(needsTurn(FIELDS, { ...ALL, doubt: ["quantity"], cut: ["quantity"] })).toBe(false);
+    expect(cueFor(FIELDS, cut, { ...at(TURN_AFTER_MS * 2), cutMs: TURN_AFTER_MS - 1 })).toBeNull();
+    expect(cueFor(FIELDS, cut, { ...at(TURN_AFTER_MS * 2), cutMs: TURN_AFTER_MS })).toBe("turn");
+    expect(cueFor(FIELDS, cut, { ...at(TURN_AFTER_MS * 2, true), cutMs: TURN_AFTER_MS })).toBeNull();
+    expect(cueFor(FIELDS, cut, { ...at(TURN_AFTER_MS - 1), cutMs: TURN_AFTER_MS })).toBeNull();
   });
 
   it("waits for the needed values to stand a moment before it says enough, and asks for no turn meanwhile", () => {

@@ -6,6 +6,7 @@ export {
   ENOUGH_AFTER_MS,
   ENOUGH_STEADY_MS,
   hasEnough,
+  needsTurn,
   type ScanCue,
   TURN_AFTER_MS,
 } from "./enough";
@@ -48,7 +49,6 @@ export {
   scanLinesText,
   type ScanText,
   scanTokens,
-  startsShown,
 } from "./scanText";
 export {
   fill,

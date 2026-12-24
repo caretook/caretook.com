@@ -32,29 +32,35 @@ export type CueState = {
   sinceFirstReadMs: number | null;
   /** The cue to turn was already given in this scan: it is not given twice. */
   shownTurn: boolean;
-  /**
-   * Whether the rows were ever in view from where they are printed: until then what was read may have lost
-   * its start, so there is not enough however many fields have a value. Left out, they were.
-   */
-  startsSeen?: boolean;
   /** How long the needed fields have held the values they have now. Left out, long enough. */
   steadyMs?: number;
+  /** How long some needed field has been read from a cut row (`needsTurn`) without a break. Left out, long enough. */
+  cutMs?: number;
 };
 
+/** Whether a needed field's value was read from a row cut at its start or end (`Reading.cut`). */
+export const needsTurn = <Key extends string>(
+  fields: readonly ScanField<Key>[],
+  reading: Reading<Key>,
+): boolean => fields.some(({ key, needed }) => needed && reading.cut?.includes(key));
+
 /**
- * The cue a live scan is due: to turn it a little more, once, when a while after the first read a needed
- * field is still empty or no view showed the rows' starts; that there is enough, once every needed field has
- * a value that has stood a moment, the rows' starts were seen and the scan is no glance. It never holds Done back: it is only said.
+ * The cue a live scan is due. To turn it a little more, once: when a while after the first read a needed field
+ * is still empty, or has stood that long read from a cut row. A doubt a turn doesn't cure (a reading still
+ * changing, a garbled word) asks for nothing. That there is enough: once every needed field has a value the
+ * reading doesn't doubt, that has stood a moment, and the scan is no glance. It never holds Done back: it is
+ * only said.
  */
 export function cueFor<Key extends string>(
   fields: readonly ScanField<Key>[],
   reading: Reading<Key>,
-  { sinceFirstReadMs, shownTurn, startsSeen = true, steadyMs = ENOUGH_STEADY_MS }: CueState,
+  { sinceFirstReadMs, shownTurn, steadyMs = ENOUGH_STEADY_MS, cutMs = TURN_AFTER_MS }: CueState,
 ): ScanCue | null {
-  if (!fields.some((field) => field.needed)) return null;
-  const enough = startsSeen && hasEnough(fields, reading);
+  const needed = fields.filter((field) => field.needed);
+  if (!needed.length) return null;
+  const enough = hasEnough(fields, reading);
   if (enough && steadyMs >= ENOUGH_STEADY_MS && (sinceFirstReadMs ?? 0) >= ENOUGH_AFTER_MS) return "enough";
-  // Values still settling are no cause to turn it: only a field left empty, or rows never seen whole.
-  if (enough || shownTurn) return null;
-  return sinceFirstReadMs !== null && sinceFirstReadMs >= TURN_AFTER_MS ? "turn" : null;
+  if (enough || shownTurn || sinceFirstReadMs === null || sinceFirstReadMs < TURN_AFTER_MS) return null;
+  const empty = needed.some(({ key }) => reading.values[key] === undefined);
+  return empty || (needsTurn(fields, reading) && cutMs >= TURN_AFTER_MS) ? "turn" : null;
 }

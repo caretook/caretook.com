@@ -24,7 +24,6 @@ import {
   rowsApart,
   settle,
   settledReading,
-  startsShown,
   withIds,
 } from "@caretook/data/domain";
 
@@ -38,12 +37,6 @@ export type LiveReading<Key extends string> = {
   final(): Reading<Key>;
   /** All the label's lines and barcodes so far. */
   text(): ScanText;
-  /**
-   * Whether some view so far showed the rows from where they are printed (`startsShown`). Until one does, every row
-   * may have lost its start to the edge of view, and what was read from them with it. A target that can't tell
-   * where rows start (no `knowsWord`) is taken to have seen them.
-   */
-  startsSeen(): boolean;
 };
 
 /** How often a scan is read: the camera says only what changed, and a steady label changes nothing. */
@@ -62,7 +55,6 @@ export function liveReading<Key extends string>(
   let numbered: Numbered = NOTHING_NUMBERED;
   let settled: Settled<Key> = {};
   let filled: Filled<Key> = {};
-  let startsSeen = !knowsWord;
   const barcodes = new Map<string, ScanBarcode>();
   const text = (): ScanText => ({
     lines: gatheredLines(gathered, fillFirst),
@@ -73,7 +65,6 @@ export function liveReading<Key extends string>(
       const placed = level(seen.lines).flatMap((line) => (line.box ? [{ ...line, box: line.box }] : []));
       // Rows are followed here, not by the reader: Android's follows nothing, and one item of an iPhone's can be
       // the whole label, then its other side.
-      startsSeen ||= startsShown(placed, knowsWord);
       numbered = withIds(numbered, (fillFirst ? placed : cutEnds(placed, knowsWord)).flatMap(rowsApart));
       gathered = gatherLines(gathered, numbered.lines, at);
       for (const code of seen.barcodes) barcodes.set(`${code.kind} ${code.value}`, code);
@@ -97,6 +88,5 @@ export function liveReading<Key extends string>(
     },
     final: () => (fillFirst ? filledReading(filled) : finalReading(settled)),
     text,
-    startsSeen: () => startsSeen,
   };
 }

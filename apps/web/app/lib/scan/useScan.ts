@@ -3,7 +3,15 @@ import type { FileRefusal } from "~/lib/documents/documentFile";
 import type { CaptureFailure, StillText } from "~/lib/native/textCapture";
 import type { OneReader, ScanFound, ScanMatch, ScreenReader } from "./scanFound";
 
-import { cueFor, cutParts, FILL_FIRST, pastedText, scanLinesText, whatIsIt } from "@caretook/data/domain";
+import {
+  cueFor,
+  cutParts,
+  FILL_FIRST,
+  needsTurn,
+  pastedText,
+  scanLinesText,
+  whatIsIt,
+} from "@caretook/data/domain";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { optionalChunk } from "~/lib/app-shell/optionalChunk";
 import { prepareFile } from "~/lib/documents/documentFile";
@@ -59,8 +67,15 @@ export type ScanNote =
  * What a scan remembers for its cue: when its first field was read, when it said to turn it on (once a scan),
  * and the needed fields' values with the moment they last changed.
  */
-type Cued = { firstRead: number | null; turn: number | null; needed: string; neededSince: number };
-const NOT_CUED: Cued = { firstRead: null, turn: null, needed: "", neededSince: 0 };
+type Cued = {
+  firstRead: number | null;
+  turn: number | null;
+  needed: string;
+  neededSince: number;
+  /** Since when a needed field has been read from a cut row, without a break. */
+  cutSince: number | null;
+};
+const NOT_CUED: Cued = { firstRead: null, turn: null, needed: "", neededSince: 0, cutSince: null };
 
 type Phase = "live" | "readingFile" | "file" | "sorting";
 type Words = Reading<string>;
@@ -165,12 +180,13 @@ export function useScan<Kind extends string>({
       turn: was.turn,
       needed,
       neededSince: needed === was.needed ? was.neededSince : at,
+      cutSince: needsTurn(fields, next) ? (was.cutSince ?? at) : null,
     };
     const due = cueFor(fields, next, {
       sinceFirstReadMs: times.firstRead === null ? null : at - times.firstRead,
       shownTurn: times.turn !== null,
-      startsSeen: live.current.startsSeen(),
       steadyMs: at - times.neededSince,
+      cutMs: times.cutSince === null ? 0 : at - times.cutSince,
     });
     if (due === "turn") times.turn = at;
     cued.current = times;
