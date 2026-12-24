@@ -73,6 +73,22 @@ How well a phone reads a medicine label ([scan](../docs/domain/scan.md)): an app
 
 Read `wordsFoundPercent` and `fields` (right, wrong, empty). A wrong field matters most. Below 95% of the words, try once with the printed page before blaming the reader.
 
+### Recording real scans
+
+The check app's **Record** keeps what the iPhone's reader gives while a bottle is scanned, text only, to run again through the reading at any commit ([scan](../docs/domain/scan-recordings.md)). iPhone only.
+
+1. `pnpm scan:install` builds the label check and puts it on the iPhone in reach (on its cable, or paired and on the same network). The first screen says its build.
+2. On the phone: **Label check**, **Record a bottle**. Turn the bottle as you would to read it; the fields fill in below. Before you save, tap each value that is wrong and each empty field the label does have; then **Save**. **Stop the camera** first to mark with the bottle put down. It stops by itself at 60 seconds.
+3. `pnpm scan:pull` moves the recordings to `~/.caretook/scan-recordings` (yours only, outside every checkout; `CARETOOK_SCAN_RECORDINGS` names another place). Then open Label check once: that clears the phone's copies, which a cable can't delete.
+4. `pnpm scan:replay` prints each field of each recording: right, empty, WRONG, changed, missed or filled, and the share filled. `--show` adds the values; `--save <name>` at one commit and `--against <name>` at another compare the two.
+5. `pnpm scan:pull --forget` deletes every recording there; `--forget <file>` one.
+
+### Trying a device's display
+
+A measure in the check app, not a feature: **Try a device's display** opens the phone's camera for one photo of a thermometer's, cuff's, oximeter's or scale's screen (move and scale it to the screen, then Use Photo), reads it several ways and shows each; a tap says All right, Some missing or A wrong number. What was read is never written. A photo you count is kept on the phone, whole and as cut, until `pnpm scan:display-try` copies it to `~/.caretook/scan-recordings/display-photos` (never committed); the same command prints the counts by device and way (it marks a way that meets the bar: a real device, 6 photos or more, all right on 8 in 10, a wrong number on at most 1 in 10).
+
+The phone keeps a counted photo only once it has confirmed, by reading it back, that the photos' folder stays out of its backups; `pnpm scan:display-try` prints what the phone said (yes or NO). `pnpm scan:read-displays` reads every photo kept there again on this Mac, each of the phone's ways and each way only the Mac has yet (more contrast, two tones), and counts each way against the numbers the photo shows: `--show` prints what each way read, `--truth <id> 120 80 72` says a photo's numbers (`--ignore 10:42` what on it doesn't count), `--original` reads the whole photos. The numbers are kept beside the photos, said in the device's order (a cuff: upper, lower, pulse; an oximeter: oxygen, pulse). A way may mark a row it isn't sure of, which counts as not sure and never as a wrong number; and a rule says which number is which from the device's layout and the printed marks, counted on its own line with the two to watch (two numbers no printed mark tells apart; a clock or date read as a reading). A new way goes in `scripts/scan-check/displayReader/main.swift` and `WAYS`, and is tried at once, with no new sitting. Tried and not kept (2026-12-24): a reader of segment digits by their shape. On the first 7 real photos no way read one photo all right, ours included, and finding the glass first made it no better; it is at commit `64875dedc` with its drawn displays. The number pad stands for every kind.
+
 ## Hand-off a: before wave 1's sign-in checks
 
 1. **Android Studio:** update to the current release (Settings → Check for updates, or a fresh download from developer.android.com). Then SDK Manager: Android SDK Platform 37, and in SDK Tools the Command-line Tools (latest) and Emulator. Device Manager: create a Pixel with a current system image.
