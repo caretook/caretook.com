@@ -1,7 +1,8 @@
 import { SCAN_LABELS } from "@caretook/data/scan-labels";
 import { MEDICATION_PAGES } from "@caretook/data/scan-pages";
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, onTestFinished, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { clearFlagOverrides, setFlagOverride } from "~/lib/app-shell/flags";
 import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { clearUndo } from "~/lib/medications/passUndo";
 import * as medicationWorld from "~/routes/app/groups/medications/medicationWorld";
@@ -173,6 +174,53 @@ describe("Paste a list, on the website", () => {
     await waitUntil(() => !!document.querySelector(form), "the form");
     await userEvent.click(pasteButton());
     await waitUntil(() => !!document.querySelector("[data-scan-paste]"), "the paste box");
+  });
+
+  test("with the list scan switched off, no place has the button, and the label scan's flag brings none back", async () => {
+    onTestFinished(clearFlagOverrides);
+    const { LIST, MEDICATION_ROUTES, world } = medicationWorld;
+    await renderWithDevice({
+      route: MEDICATION_ROUTES,
+      url: `${LIST}/new`,
+      role: "caretaker",
+      fixtures: [world()],
+    });
+    const buttons = () => document.querySelectorAll("[data-scan-button]").length;
+    // Add medication's: there, gone with the flag, and back with it.
+    await expect.element(pasteButton()).toBeVisible();
+    setFlagOverride("listScan", false);
+    await expect.poll(buttons).toBe(0);
+    setFlagOverride("labelScan", false);
+    setFlagOverride("listScan", true);
+    await expect.element(pasteButton()).toBeVisible();
+  });
+
+  test("with the list scan switched off, Jot's box has no button", async () => {
+    onTestFinished(clearFlagOverrides);
+    const { LIST, MEDICATION_ROUTES, world } = medicationWorld;
+    await renderWithDevice({
+      route: MEDICATION_ROUTES,
+      url: LIST,
+      frame: true,
+      role: "caretaker",
+      fixtures: [world()],
+    });
+    await userEvent.click(page.getByRole("button", { name: "Jot", exact: true }));
+    const jots = page.getByRole("button", { name: "Paste a list, a label or a page, or use a PDF" });
+    await expect.element(jots).toBeVisible();
+    setFlagOverride("listScan", false);
+    await expect.poll(() => document.querySelectorAll("[data-scan-button]").length).toBe(0);
+  });
+
+  test("with the list scan switched off, Add contact has no button", async () => {
+    onTestFinished(clearFlagOverrides);
+    const { ADD_PROVIDER, directory, FORM, PROVIDER_ROUTES, PROVIDERS_URL } = providerWorld;
+    await renderWithDevice({ route: PROVIDER_ROUTES, url: PROVIDERS_URL, fixtures: directory() });
+    await userEvent.click(await found(ADD_PROVIDER));
+    await waitUntil(() => !!FORM(), "the add sheet");
+    await expect.element(pasteButton()).toBeVisible();
+    setFlagOverride("listScan", false);
+    await expect.poll(() => document.querySelectorAll("[data-scan-button]").length).toBe(0);
   });
 
   test("Jot: its button pastes, and what is pasted shows as a card", async () => {

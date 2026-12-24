@@ -20,6 +20,7 @@ import {
   MoreFields,
   revealField,
 } from "~/components/ui";
+import { useFlag } from "~/lib/app-shell/flags";
 import { useSaveOnce } from "~/lib/core/useSaveOnce";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
@@ -83,6 +84,7 @@ export function ProviderForm({
   const { submitOnce } = useSaveOnce(fetcher.state, fetcher.data);
   const formRef = useRef<HTMLFormElement>(null);
   const scanWords = useText(scanText);
+  const listScan = useFlag("listScan");
   const [scanning, setScanning] = useState(false);
   /** The form holds something of the person's: typed or picked, or what quick entry started it with. */
   const edited = useRef(!!draft);
@@ -364,6 +366,8 @@ export function ProviderForm({
       <ScanButton
         paste={scanWords("paste.button")}
         pdf={scanWords("paste.buttonPdf")}
+        scans={listScan}
+        pastes={listScan}
         onClick={() => setScanning(true)}
       >
         {scanWords("contact.button")}

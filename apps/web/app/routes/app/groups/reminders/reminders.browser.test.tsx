@@ -62,7 +62,7 @@ const open = (role: GroupRole, url: string, api?: ReturnType<typeof calendarServ
   renderWithDevice({ route: ROUTES, url, role, frame: true, api });
 
 const isEasy = () => !!document.querySelector("[data-easy-timeline]");
-const heading = () => page.getByRole("heading", { name: "Your reminders", level: 1 });
+const heading = () => page.getByRole("heading", { name: "Reminders", level: 1 });
 const sections = () =>
   [...document.querySelectorAll<HTMLElement>("main [data-section]")].map((s) => s.dataset.section);
 
@@ -77,6 +77,8 @@ describe("the easy roles' Reminders page", () => {
     await userEvent.click(page.getByRole("menuitem", { name: "Reminders" }));
     await expect.poll(device.location).toBe(REMINDERS);
     await expect.element(heading()).toBeVisible();
+    // Said once: the card under the page's title has no heading of its own.
+    expect(page.getByRole("heading", { name: "Reminders" }).elements()).toHaveLength(1);
     // No feed, Google Calendar or details.
     expect(sections()).toEqual(["reminders"]);
 

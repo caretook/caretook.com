@@ -1341,4 +1341,102 @@ Metformin 500 mg - twice a day
       row("Metformin", "500 mg", "twice a day"),
     ],
   },
+  // Shapes a code review traced through the rules (2026-12-24): words taken out of a line or a column must
+  // leave their mark.
+  {
+    id: "NoteSlashStates",
+    paper: "note",
+    lines: pasted(`
+Warfarin / 5 mg / 1 tablet daily / stopped
+Lisinopril / 10 mg / 1 daily / on hold
+Metoprolol / 25 mg / 1 twice a day / hold if pulse below 60
+Metformin / 500 mg / 1 twice a day
+`),
+    rows: [
+      row("Warfarin", "5 mg", "1 tablet daily", "stopped"),
+      row("Lisinopril", "10 mg", "1 daily", "stopped"),
+      row("Metoprolol", "25 mg", "1 twice a day hold if pulse below 60"),
+      row("Metformin", "500 mg", "1 twice a day"),
+    ],
+  },
+  {
+    id: "CardsNameAnother",
+    paper: "pharmacy",
+    lines: pasted(`
+Omeprazole 20 mg capsule
+Take 1 capsule daily while taking aspirin
+Lisinopril 10 mg tablet
+Take 1 tablet daily
+Metformin 500 mg tablet
+Take 1 tablet twice daily if not taking warfarin
+`),
+    rows: [
+      row("Omeprazole", "20 mg", "Take 1 capsule daily while taking aspirin"),
+      row("Lisinopril", "10 mg", "Take 1 tablet daily"),
+      row("Metformin", "500 mg", "Take 1 tablet twice daily if not taking warfarin"),
+    ],
+  },
+  {
+    id: "NoteTimesAndCounts",
+    paper: "note",
+    lines: pasted(`
+Breakfast: metformin 500 mg 2 tablets
+Bedtime: atorvastatin 40 mg 1 tablet
+Lunch: gabapentin 300 mg
+`),
+    rows: [
+      row("Metformin", "500 mg", "Breakfast 2 tablets"),
+      row("Atorvastatin", "40 mg", "Bedtime 1 tablet"),
+      row("Gabapentin", "300 mg", "Lunch"),
+    ],
+  },
+  {
+    id: "CaregiverTableNow",
+    paper: "note",
+    lines: pasted(`
+Pill\tSize\tBreakfast\tNow
+Lisinopril\t10 mg\t1\tyes
+Metformin\t500 mg\t1\tyes
+Warfarin\t5 mg\t1\tstopped
+`),
+    rows: [
+      row("Lisinopril", "10 mg", "Breakfast 1"),
+      row("Metformin", "500 mg", "Breakfast 1"),
+      row("Warfarin", "5 mg", "Breakfast 1", "stopped"),
+    ],
+  },
+  {
+    id: "TableStoppedColumn",
+    paper: "portal",
+    lines: pasted(`
+Medication\tStrength\tDirections\tStopped
+Lisinopril\t10 mg\tTake 1 tablet daily\t
+Warfarin\t5 mg\tTake 1 tablet daily\tYes
+Gabapentin\t300 mg\tTake 1 capsule at bedtime\tin October
+Metformin\t500 mg\tTake 1 tablet twice daily\tNo
+`),
+    rows: [
+      row("Lisinopril", "10 mg", "Take 1 tablet daily"),
+      row("Warfarin", "5 mg", "Take 1 tablet daily", "stopped"),
+      row("Gabapentin", "300 mg", "Take 1 capsule at bedtime", "stopped"),
+      row("Metformin", "500 mg", "Take 1 tablet twice daily"),
+    ],
+  },
+  {
+    id: "AppExportEmptyCells",
+    paper: "portal",
+    lines: pasted(`
+Name,Strength,Directions,Status,Notes
+Lisinopril,10 mg,Take 1 tablet daily,Active,
+Sertraline,50 mg,Take 1 tablet daily, with breakfast,Active,
+Warfarin,5 mg,Take 1 tablet every evening,Stopped,bleeding
+Metformin,500 mg,Take 1 tablet twice daily,Active,
+`),
+    rows: [
+      row("Lisinopril", "10 mg", "Take 1 tablet daily"),
+      row("Sertraline", "50 mg", "Take 1 tablet daily, with breakfast"),
+      row("Warfarin", "5 mg", "Take 1 tablet every evening", "stopped"),
+      row("Metformin", "500 mg", "Take 1 tablet twice daily"),
+    ],
+  },
 ];
