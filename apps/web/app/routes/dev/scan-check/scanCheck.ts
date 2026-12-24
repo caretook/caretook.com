@@ -9,6 +9,7 @@ import {
   keepRead,
   matchDrug,
   medicationTarget,
+  nearDrug,
   nearestDrugs,
   scanLinesText,
   scanTokens,
@@ -27,6 +28,7 @@ const NAMES = drugNames(MEDICATION_NAMES);
 export const TARGET = medicationTarget({
   matchName: (text) => matchDrug(text, NAMES),
   nearestNames: (text) => nearestDrugs(text, NAMES),
+  nearName: (text) => nearDrug(text, NAMES),
   lookUpBarcode: () => null,
   passes: [],
   now: () => new Date(),

@@ -132,6 +132,7 @@ const nameCase = (text: string | undefined) =>
 export function medicationTarget({
   matchName,
   nearestNames,
+  nearName,
   lookUpBarcode,
   passes,
   now,
@@ -158,7 +159,7 @@ export function medicationTarget({
       const values: Reading<ScannedField>["values"] = {};
       const unsure = new Set<ScannedField>();
       for (const [key, answer] of Object.entries(
-        readLabel(lines, { matchName, nearestNames }, today(), fillFirst),
+        readLabel(lines, { matchName, nearestNames, nearName }, today(), fillFirst),
       ) as [LabelField, { value?: string; unsure?: true }][])
         if (answer.unsure) unsure.add(key);
         else if (answer.value) values[key] = answer.value;

@@ -5,6 +5,7 @@ import {
   matchDrug,
   medicationListTarget,
   medicationTarget,
+  nearDrug,
   nearestDrugs,
   weighLabel,
   weighList,
@@ -36,7 +37,15 @@ export function medicationReaders({
     nearestNames: (text: string) => nearestDrugs(text, names),
   };
   const now = () => new Date();
-  const labelTarget = medicationTarget({ ...lists, lookUpBarcode, passes, now });
+  // A label's name read a letter or two off is the one listed medicine that near; a list's row keeps what was
+  // read, with the nearest names to pick, since nobody looks at a row among many as hard as at one form.
+  const labelTarget = medicationTarget({
+    ...lists,
+    nearName: (text) => nearDrug(text, names),
+    lookUpBarcode,
+    passes,
+    now,
+  });
   const listTarget = medicationListTarget({ ...lists, passes, now });
   return {
     label: {

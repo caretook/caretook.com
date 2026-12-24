@@ -277,6 +277,7 @@ const DOMAIN_EXPORTS = [
   "medicationTypeLabel",
   "mergeEditors",
   "movedPositions",
+  "nearDrug",
   "nearestDrugs",
   "neighbours",
   "nextCalories",
