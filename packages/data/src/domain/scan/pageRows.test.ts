@@ -149,6 +149,24 @@ describe("pageRows", () => {
     ]);
   });
 
+  it("reads two entries side by side, each with its own lines under it, one after the other", () => {
+    const cards = [
+      at(0, 0, "Alpha 10 mg"),
+      at(300, 0, "Charlie 5 mg"),
+      at(0, 1, "one a day"),
+      at(300, 1, "at night"),
+    ];
+    expect(texts(pageRows({ lines: shuffled(cards) }, opens))).toEqual([
+      "Alpha 10 mg",
+      "one a day",
+      "Charlie 5 mg",
+      "at night",
+    ]);
+    // One entry beside a cell that opens nothing under it is a table's row still.
+    const row = [at(0, 0, "Alpha 10 mg"), at(300, 0, "Charlie 5 mg"), at(0, 1, "one a day")];
+    expect(texts(pageRows({ lines: row }, opens))).toEqual(["Alpha 10 mg Charlie 5 mg", "one a day"]);
+  });
+
   it("reads a cell set in the middle of a taller one as one row, its lines in order", () => {
     const tall = [
       at(320, 0, "one with breakfast"),

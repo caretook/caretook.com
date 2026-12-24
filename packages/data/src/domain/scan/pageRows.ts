@@ -208,24 +208,31 @@ function apart(strip: readonly Cell[]): PageRow[] {
 /**
  * The rows of these lines. Two lists side by side are read one after the other: where entries of one kind stand
  * over each other in two places, the page is cut between them, down every stretch that no line crosses and that
- * holds two of each. A table's other columns open nothing, so its rows stay whole.
+ * holds two of each, or one of each with lines of its own under it. A table's other columns open nothing, so its
+ * rows stay whole.
  */
 function rowsOf(cells: readonly Cell[]): PageRow[] {
   if (!cells.length) return [];
   const level = strips(cells);
   const half = median(cells.map(height)) / 2;
-  const stacks = columns(cells.filter((cell) => cell.opens)).filter((stack) => stack.length >= 2);
+  const stacks = columns(cells.filter((cell) => cell.opens));
   for (const stack of stacks.slice(1)) {
     const cut = edge(stack).left;
     const kinds = new Set(stack.map((cell) => cell.opens));
     const crosses = (strip: readonly Cell[]) =>
       strip.some((cell) => cell.left < cut - half && cell.right > cut + half);
-    /** Whether both sides hold two entries of a kind this stack has. */
+    /**
+     * Whether both sides hold two entries of a kind this stack has, or one each with a line of its own under
+     * it: two cards side by side. One entry beside a cell with nothing under it is a table's row.
+     */
     const twoLists = (part: readonly Cell[]) =>
       [...kinds].some((kind) =>
-        [(cell: Cell) => cell.right <= cut + half, (cell: Cell) => cell.left >= cut - half].every(
-          (side) => part.filter((cell) => cell.opens === kind && side(cell)).length >= 2,
-        ),
+        [(cell: Cell) => cell.right <= cut + half, (cell: Cell) => cell.left >= cut - half].every((side) => {
+          const entries = part.filter((cell) => cell.opens === kind && side(cell));
+          const under = (entry: Cell) =>
+            part.some((cell) => !cell.opens && side(cell) && cell.top >= entry.bottom - half);
+          return entries.length >= 2 || (entries.length === 1 && under(entries[0]!));
+        }),
       );
     // Stretches of strips that nothing crosses, and the strips between them.
     const parts: Cell[][] = [];

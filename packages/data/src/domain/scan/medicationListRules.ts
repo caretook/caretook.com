@@ -47,6 +47,7 @@ const STATUS_LABEL = /^\W*(?:status|estado)\s*[:–—-]\s*/i;
 const STARTS_STOPPED = new RegExp(`^\\W*(?:${STOPPED})(?![\\p{L}\\p{N}])`, "iu");
 /** "(discontinued)", "… - stopped": said of the medicine on its own line. */
 const SAID_STOPPED = new RegExp(`\\s*(?:\\((?:${STOPPED})\\)|[,;–—-]\\s*(?:${STOPPED})\\W*$)`, "i");
+const BARE_STOPPED = new RegExp(`^\\W*(?:${STOPPED})\\W*$`, "i");
 const IS_ACTIVE = /^\W*(?:active|current|taking|ongoing|activ[oa]|actual)\W*$/i;
 
 const NOUN = "medications?|medicines?|meds|prescriptions?|drugs|medicamentos?|medicinas?|recetas?";
@@ -68,9 +69,18 @@ const OTHER_PART = new RegExp(
   "i",
 );
 const PAGE_NOTE = /^\W*(?:page|p[aá]gina|pg\.?)\s*\d+(?:\s*(?:of|de|\/)\s*\d+)?\W*$/i;
-/** A measured result, not a strength: "95 mg/dL", "4.1 mEq/L", a range to compare with. */
+/** A measured result, not a strength: "95 mg/dL", "4.1 mEq/L". */
 const MEASURED =
-  /\d\s*(?:mg|g|mcg|ng|pg|meq|mmol|iu|u|units?)\s*\/\s*d?l\b|\bmmol\b|\d\s*\/\s*[uµ]l\b|\bmm\s*hg\b|\b\d+(?:\.\d+)?\s*[-–]\s*\d+(?:\.\d+)?\s*$/i;
+  /\d\s*(?:mg|g|mcg|ng|pg|meq|mmol|iu|u|units?)\s*\/\s*d?l\b|\bmmol\b|\d\s*\/\s*[uµ]l\b|\bmm\s*hg\b/i;
+/** A range to compare a result with, at a line's end. A medicine's line may end so too ("every 4-6", a phone). */
+const RANGE_END = /\b\d+(?:\.\d+)?\s*[-–]\s*\d+(?:\.\d+)?\s*$/;
+/** "Stop taking: Warfarin 5 mg": the medicine after the words is the one that was stopped. */
+const STOP_LEAD = new RegExp(
+  `^\\W*(?:${STOPPED}|discontinue|stop|suspender|deje de tomar)\\s*[:–—-]\\s*(?=\\p{L})`,
+  "iu",
+);
+/** "Suspendidos", "Discontinued medications": said of several, so of what follows, never of the one above. */
+const STOPPED_MANY = /^\W*(?:suspendid[oa]s|descontinuad[oa]s|interrumpid[oa]s|inactiv[oa]s)\W*$/i;
 
 /** What a list says beside a medicine that no field here takes, by the word before it. */
 const UNREAD_LABEL =
@@ -218,16 +228,18 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
   const starts = (row: PageRow) => {
     // "HYDROCODONE-" over "ACETAMINOPHEN 5-325 MG" is one name on two lines.
     const goesOn = open;
-    const first = row.cells.find((cell) => /\p{L}/u.test(cell.text))?.text ?? "";
-    const begins =
-      !MEASURED.test(row.text) &&
-      headingOf(row) === null &&
-      (!!opens(first) || startsUnknown(clean(row.text)));
+    const first = (row.cells.find((cell) => /\p{L}/u.test(cell.text))?.text ?? "").replace(STOP_LEAD, "");
+    // A result's row: its unit, or a range at its end where no strength is said.
+    const measured = MEASURED.test(row.text) || (RANGE_END.test(row.text) && strengthIn(row.text) === null);
+    const begins = !measured && headingOf(row) === null && (!!opens(first) || startsUnknown(clean(row.text)));
     open = begins && !goesOn && ENDS_OPEN.test(first);
     return begins && !goesOn;
   };
   const alone = (row: PageRow) =>
-    headerOf(row) !== null || headingOf(row) !== null || PAGE_NOTE.test(row.text);
+    headerOf(row) !== null ||
+    headingOf(row) !== null ||
+    PAGE_NOTE.test(row.text) ||
+    STOPPED_MANY.test(row.text);
 
   const read = (rows: readonly PageRow[], header: Header | null): Block => {
     let status: Block["status"] = null;
@@ -254,8 +266,12 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
         said(statusOf(whole), false);
         continue;
       }
-      if (said(statusOf(whole), lone && !STATUS_LABEL.test(whole))) continue;
-      let text = clean(whole);
+      // "Stop taking: Warfarin 5 mg": the line is the medicine, stopped.
+      const stopLead = STOP_LEAD.exec(whole);
+      if (stopLead && isName(clean(whole.slice(stopLead[0].length)))) said("stopped", false);
+      // Alone and nothing but the word, it may head what follows too; with a date it is this medicine's only.
+      else if (said(statusOf(whole), lone && !STATUS_LABEL.test(whole) && BARE_STOPPED.test(whole))) continue;
+      let text = clean(stopLead ? whole.slice(stopLead[0].length) : whole);
       if (SAID_STOPPED.test(text)) {
         said("stopped", false);
         text = text.replace(SAID_STOPPED, "").trim();

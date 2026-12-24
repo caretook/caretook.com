@@ -4,7 +4,7 @@ import type { ScanLine } from "./scanText";
 import { describe, expect, it } from "vitest";
 import { drugNames, matchDrug, nearestDrugs } from "./drugMatch";
 import { medicationListTarget } from "./medicationListTarget";
-import { MEDICATION_PAGES, OTHER_PAGES, PAGE_DRUGS } from "./pages.fixture";
+import { at, MEDICATION_PAGES, OTHER_PAGES, PAGE_DRUGS } from "./pages.fixture";
 import { level, scanTokens } from "./scanText";
 
 const NAMES = drugNames(PAGE_DRUGS);
@@ -46,5 +46,55 @@ describe("medicationListTarget", () => {
 
   it.each(OTHER_PAGES.map((page) => [page.id, page] as const))("reads nothing from page %s", (_, page) => {
     expect(asRead(page.lines)).toEqual([]);
+  });
+
+  /** Each row's name, with "(stopped)" where the page says so, and its directions. */
+  const brief = (lines: readonly ScanLine[]) =>
+    rowsOf(lines).map(
+      ({ reading: { values }, doubt }) =>
+        `${values.name ?? values.nameRead}${doubt === "stopped" ? " (stopped)" : ""}: ${values.directions ?? ""}`,
+    );
+
+  it("reads two medicines side by side as two, each with its own directions", () => {
+    expect(
+      brief([
+        at(0, 0, "Lisinopril 10 mg tablet"),
+        at(400, 0, "Metformin 500 mg tablet"),
+        at(0, 1, "Take 1 tablet by mouth daily"),
+        at(400, 1, "Take 1 tablet twice daily"),
+      ]),
+    ).toEqual(["Lisinopril: Take 1 tablet by mouth daily", "Metformin: Take 1 tablet twice daily"]);
+  });
+
+  it("keeps a medicine whose line ends in a range or a piece of a phone number", () => {
+    expect(
+      brief([
+        at(0, 0, "Losartan 50 mg tablet"),
+        at(0, 1, "Take 1 tablet by mouth daily"),
+        at(0, 2, "Acetaminophen 500 mg tablet take 1 every 4-6"),
+        at(0, 3, "Metformin 500 mg tablet refills 555-0102"),
+      ]).map((row) => row.split(":")[0]),
+    ).toEqual(["Losartan", "Acetaminophen", "Metformin"]);
+  });
+
+  it("stops the medicine a stop line is about, and no other", () => {
+    const names = (lines: readonly ScanLine[]) => brief(lines).map((row) => row.split(":")[0]);
+    expect(names([at(0, 0, "Losartan 50 mg tablet"), at(0, 1, "Stop taking: Warfarin 5 mg tablet")])).toEqual(
+      ["Losartan", "Warfarin (stopped)"],
+    );
+    expect(
+      names([
+        at(0, 0, "Losartan 50 mg tablet"),
+        at(0, 1, "Discontinued on 3/2/2026"),
+        at(0, 2, "Metformin 500 mg tablet"),
+      ]),
+    ).toEqual(["Losartan (stopped)", "Metformin"]);
+    expect(
+      names([
+        at(0, 0, "Losartan 50 mg tablet"),
+        at(0, 1, "Suspendidos"),
+        at(0, 2, "Furosemide 20 mg tablet"),
+      ]),
+    ).toEqual(["Losartan", "Furosemide (stopped)"]);
   });
 });

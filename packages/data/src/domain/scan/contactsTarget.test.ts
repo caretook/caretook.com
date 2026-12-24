@@ -4,7 +4,7 @@ import type { ScanLine } from "./scanText";
 import { describe, expect, it } from "vitest";
 import { contactsTarget, weighContacts } from "./contactsTarget";
 import { SCAN_LABELS } from "./labels.fixture";
-import { CONTACT_PAGES, MEDICATION_PAGES, OTHER_PAGES, typed } from "./pages.fixture";
+import { at, CONTACT_PAGES, MEDICATION_PAGES, OTHER_PAGES, typed } from "./pages.fixture";
 import { level } from "./scanText";
 
 const target = contactsTarget();
@@ -192,6 +192,19 @@ describe("weighContacts", () => {
   it.each(CONTACT_PAGES.map((page) => [page.id, page] as const))("weighs page %s as contacts", (_, page) => {
     expect(weighContacts(rowsOf(page.lines))).toBeGreaterThan(0);
   });
+  it("reads two cards side by side as two contacts, each with its own phone", () => {
+    const cards = [
+      at(0, 0, "Ines Sample, DO"),
+      at(400, 0, "Robin Placeholder, PA-C"),
+      at(0, 1, "555-555-0102"),
+      at(400, 1, "555-555-0103"),
+    ];
+    expect(rowsOf(cards).map(({ reading: { values } }) => [values.name, values.phone])).toEqual([
+      ["Ines Sample, DO", "555-555-0102"],
+      ["Robin Placeholder, PA-C", "555-555-0103"],
+    ]);
+  });
+
   it("weighs a name alone as nothing", () => {
     expect(weighContacts(rowsOf(typed("Dr. Lark")))).toBe(0);
   });
