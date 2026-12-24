@@ -1,11 +1,11 @@
-import type { Replayed, SavedRun } from "~/lib/scan/replay";
+import type { Marks, Replayed, SavedRun } from "~/lib/scan/replay";
 
 import { printLabel } from "@caretook/data/scan-print-labels";
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parseRecording } from "~/lib/scan/recording";
-import { gatePassed, replay, replayReport, savedRun } from "~/lib/scan/replay";
+import { gatePassed, replay, replayReport, savedRun, withMarks } from "~/lib/scan/replay";
 import { checkTarget } from "./scanCheck";
 
 // The recordings kept on this Mac, outside the repo, run through the reading as it is here: `pnpm scan:replay`
@@ -16,6 +16,12 @@ import { checkTarget } from "./scanCheck";
 const dir = process.env.SCAN_RECORDINGS_DIR;
 const names = dir ? readdirSync(dir).filter((name) => /^[0-9a-fA-F-]{36}\.json$/.test(name)) : [];
 const runFile = (name: string) => join(dir!, "runs", `${name}.json`);
+// A judgement made after the scan, a file name to its fields: `marks.json` beside the recordings.
+const marksFile = dir ? join(dir, "marks.json") : "";
+const marks =
+  marksFile && existsSync(marksFile)
+    ? (JSON.parse(readFileSync(marksFile, "utf8")) as Record<string, Marks>)
+    : {};
 
 describe("the recordings on this Mac", () => {
   if (!dir || !names.length) {
@@ -27,7 +33,7 @@ describe("the recordings on this Mac", () => {
     it(name, () => {
       const parsed = parseRecording(readFileSync(join(dir, name), "utf8"));
       if ("error" in parsed) throw new Error(`${name} is no recording: ${parsed.error}`);
-      const { recording } = parsed;
+      const recording = withMarks(parsed.recording, marks[name]);
       // Saved before the reader had said anything: nothing to replay.
       if (!recording.frames.length) return;
       const label = (recording.code && printLabel(recording.code)) || undefined;

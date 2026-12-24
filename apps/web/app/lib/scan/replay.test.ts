@@ -7,7 +7,7 @@ import { SCAN_LABELS } from "@caretook/data/scan-labels";
 import { describe, expect, it } from "vitest";
 import { liveReading, READ_EVERY_MS } from "./liveReading";
 import { recorder } from "./recording";
-import { countFields, gatePassed, replay, replayReport, savedRun } from "./replay";
+import { countFields, gatePassed, replay, replayReport, savedRun, withMarks } from "./replay";
 import { scoreField } from "./scoreScan";
 
 const NAMES = drugNames(["Lisinopril"]);
@@ -124,6 +124,20 @@ describe("a replay", () => {
     // The back of the label came into view later.
     expect(fields.quantity?.filledAt).toBeGreaterThan(fields.name!.filledAt!);
     for (const key of FIELDS) if (!reading.values[key]) expect(fields[key]?.filledAt, key).toBeNull();
+    // A value came no later than the one the field ended with.
+    for (const key of FIELDS)
+      if (reading.values[key]) expect(fields[key]!.firstAt, key).toBeLessThanOrEqual(fields[key]!.filledAt!);
+  });
+
+  it("counts a later judgement: a value marked wrong, an empty field marked missing", () => {
+    const { recording } = scanned();
+    const read = Object.keys(recording.states!).find((key) => recording.states![key] === "right")!;
+    const judged = withMarks(recording, { [read]: "wrong", nowhere: "missing" });
+    expect(judged.states![read]).toBe("wrong");
+    expect(replay(judged, target).fields[read]?.verdict).toBe("wrong");
+    // A mark that doesn't fit what was read changes nothing: "missing" isn't said of a value.
+    expect(withMarks(recording, { [read]: "missing" }).states).toEqual(recording.states);
+    expect(withMarks(recording, undefined)).toBe(recording);
   });
 });
 
@@ -131,6 +145,7 @@ const field = (verdict: FieldResult["verdict"], unsure = false): FieldResult => 
   verdict,
   unsure,
   filledAt: null,
+  firstAt: null,
 });
 const result = (name: string, fields: Record<string, FieldResult>, values = {}): Replayed => ({
   name,
@@ -185,7 +200,12 @@ describe("the report", () => {
   it("keeps a run without any value, and shows what differs from it", () => {
     const kept = savedRun(results);
     expect(JSON.stringify(kept)).not.toMatch(/Lisinopril|mg/);
-    expect(kept.recordings["a.json"]?.name).toEqual({ verdict: "right", unsure: false, filledAt: 400 });
+    expect(kept.recordings["a.json"]?.name).toEqual({
+      verdict: "right",
+      unsure: false,
+      filledAt: 400,
+      firstAt: null,
+    });
     const later = [
       result("a.json", { name: field("right"), strength: field("right") }),
       result("b.json", { name: field("empty"), strength: field("changed") }),

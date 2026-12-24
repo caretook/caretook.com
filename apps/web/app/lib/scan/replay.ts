@@ -26,7 +26,27 @@ export type FieldResult = {
   unsure: boolean;
   /** The first read at which the field held the value it ended with, in milliseconds from the first frame. */
   filledAt: number | null;
+  /** The first read at which the field held any value: earlier than `filledAt` when the value changed after. */
+  firstAt: number | null;
 };
+
+/** A later judgement of a recording's fields, kept beside the recordings and apart from what the person said. */
+export type Marks = Record<string, "wrong" | "missing">;
+
+/** The recording as judged: a mark of `wrong` on a value read, of `missing` on a field left empty. */
+export const withMarks = (recording: ScanRecording, marks: Marks | undefined): ScanRecording =>
+  !marks || !recording.states
+    ? recording
+    : {
+        ...recording,
+        states: Object.fromEntries(
+          Object.entries(recording.states).map(([key, state]) => {
+            const mark = marks[key];
+            const fits = mark === "wrong" ? state === "right" : mark === "missing" && state === "empty";
+            return [key, fits ? mark : state];
+          }),
+        ),
+      };
 
 export type ReplayResult = {
   reading: Reading;
@@ -63,14 +83,18 @@ export function replay<Key extends string>(
     // A frame and a read at one moment: the frame was there to be read.
   ].sort((a, b) => a.at - b.at || a.order - b.order);
   const last: Record<string, { value: string; since: number }> = {};
+  const first: Record<string, number> = {};
   for (const { at, frame } of moments) {
     if (frame) {
       live.see(frame.text, at);
       continue;
     }
     const { values } = live.read(target, at) as Reading;
-    for (const [key, value] of Object.entries(values))
-      if (value && last[key]?.value !== value) last[key] = { value, since: at };
+    for (const [key, value] of Object.entries(values)) {
+      if (!value) continue;
+      first[key] ??= at;
+      if (last[key]?.value !== value) last[key] = { value, since: at };
+    }
   }
   const reading = live.final() as Reading;
   const shown = target.fields.filter((field) => !field.quiet).map((field) => field.key as string);
@@ -82,7 +106,8 @@ export function replay<Key extends string>(
         ? scoreField(label.fields[key as keyof FixtureLabel["fields"]], value)
         : verdictOf(recording.states?.[key], recording.reading?.values[key], value);
       const filledAt = value && last[key]?.value === value ? last[key].since : null;
-      return [key, { verdict, unsure: reading.unsure.includes(key), filledAt }];
+      const firstAt = value ? (first[key] ?? null) : null;
+      return [key, { verdict, unsure: reading.unsure.includes(key), filledAt, firstAt }];
     }),
   );
   return { reading, fields };
@@ -102,9 +127,9 @@ export const savedRun = (results: readonly Replayed[]): SavedRun => ({
     results.map(({ name, fields }) => [
       name,
       Object.fromEntries(
-        Object.entries(fields).map(([key, { verdict, unsure, filledAt }]) => [
+        Object.entries(fields).map(([key, { verdict, unsure, filledAt, firstAt }]) => [
           key,
-          { verdict, unsure, filledAt },
+          { verdict, unsure, filledAt, firstAt },
         ]),
       ),
     ]),
@@ -142,11 +167,14 @@ export type Counts = {
   changed: number;
   /** When the last field that ended with a value got it, in milliseconds; null when none did. */
   lastFilledAt: number | null;
+  /** When the last such field first held any value. */
+  lastFirstAt: number | null;
 };
 
 export function countFields(fields: readonly FieldResult[]): Counts {
   const count = (test: (field: FieldResult) => boolean) => fields.filter(test).length;
   const times = fields.flatMap(({ filledAt }) => (filledAt === null ? [] : [filledAt]));
+  const firsts = fields.flatMap(({ firstAt }) => (firstAt === null ? [] : [firstAt]));
   return {
     fields: fields.length,
     filled: count(({ verdict }) => verdict !== "empty" && verdict !== "missed"),
@@ -158,6 +186,7 @@ export function countFields(fields: readonly FieldResult[]): Counts {
     newlyFilled: count(({ verdict }) => verdict === "filled"),
     changed: count(({ verdict }) => verdict === "changed"),
     lastFilledAt: times.length ? Math.max(...times) : null,
+    lastFirstAt: firsts.length ? Math.max(...firsts) : null,
   };
 }
 
@@ -179,7 +208,7 @@ const cell = (field: FieldResult | undefined) =>
   !field ? "" : field.verdict === "wrong" && field.unsure ? "wrong?" : CELL[field.verdict];
 const seconds = (ms: number | null) => (ms === null ? "-" : `${(ms / 1000).toFixed(1)}s`);
 const countsLine = (counts: Counts) =>
-  `filled ${counts.filled}/${counts.fields} (${counts.fields ? Math.round((100 * counts.filled) / counts.fields) : 0}%), last at ${seconds(counts.lastFilledAt)}; ` +
+  `filled ${counts.filled}/${counts.fields} (${counts.fields ? Math.round((100 * counts.filled) / counts.fields) : 0}%), last at ${seconds(counts.lastFilledAt)} (a first value by ${seconds(counts.lastFirstAt)}); ` +
   `right ${counts.right}, WRONG ${counts.wrongUnmarked}, wrong but marked ${counts.wrongMarked}, empty ${counts.empty}, ` +
   `missed ${counts.missed}, filled ${counts.newlyFilled}, changed ${counts.changed}`;
 const all = (recordings: readonly Record<string, FieldResult>[]) =>
