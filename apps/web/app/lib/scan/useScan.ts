@@ -38,21 +38,33 @@ const LABEL_FIELDS = 2;
 export type ScanKind = "label" | "page";
 /** Fewer words than this in view say nothing of what it is. */
 const FEW_WORDS = 4;
-/** A word long enough to tell one label from another. */
 const wordsOf = (text: Pick<ScanText, "lines">) =>
   text.lines.flatMap((line) => scanTokens(line.text)).filter((word) => word.length >= 3);
 const codeOf = ({ kind, value }: ScanText["barcodes"][number]) => `${kind} ${value}`;
 
 /**
- * What the scan before this one read, kept out of this one ("Done, scan another"): its words and barcodes, and
- * the values that say which record it was. `open`: something else has come into view since, so reading goes on.
+ * What the scan before this one read, kept out of this one ("Done, scan another"): its barcodes, and the values
+ * that say which record it was. It is judged by those, never by words in common: two bottles of one pharmacy
+ * share most of theirs.
  */
-type Last = {
-  words: Set<string>;
-  barcodes: Set<string>;
-  record: Words["values"];
-  open: boolean;
-  clearSince: number | null;
+type Last = { barcodes: Set<string>; record: Words["values"]; clearSince: number | null };
+const alike = (a: string | undefined, b: string | undefined) =>
+  a?.trim().toLowerCase() === b?.trim().toLowerCase();
+/**
+ * Whether a reading is of the record before it: `same` by a value that says which record it is, `new` by one
+ * that differs or by a name or strength that does, and null while nothing read yet tells.
+ */
+const against = (
+  fields: readonly { key: string; tells?: true; marks?: true }[],
+  was: Words["values"],
+  next: Words["values"],
+): "same" | "new" | null => {
+  const both = (flag: "tells" | "marks") =>
+    fields.filter((field) => field[flag] && was[field.key] && next[field.key]);
+  const told = both("tells");
+  if (told.some(({ key }) => alike(next[key], was[key]))) return "same";
+  if (told.length) return "new";
+  return both("marks").some(({ key }) => !alike(next[key], was[key])) ? "new" : null;
 };
 
 type Phase = "live" | "readingFile" | "file" | "sorting";
@@ -166,19 +178,21 @@ export function useScan<Kind extends string>({
   };
 
   /** The same thing as the last scan is in view: nothing of it is read, and what comes next starts clean. */
-  const sameAgain = (seen: ScanText) => {
+  const sameAgain = () => {
     const was = last.current;
     if (!was) return;
-    for (const word of wordsOf(seen)) was.words.add(word);
-    was.open = false;
     was.clearSince = null;
     live.current = liveReading<string>(followed?.target.knowsWord);
     ticks.current = 0;
     cued.current = NOT_CUED;
     setCue(null);
     setReading(NOTHING);
-    setLines([]);
     setNext(true);
+  };
+  /** Whatever is in view from here on is the next one. */
+  const nextOne = () => {
+    last.current = null;
+    setNext(false);
   };
 
   const { windowRef, state } = useCapture({
@@ -189,25 +203,20 @@ export function useScan<Kind extends string>({
       // Between two scans nothing in view is either's.
       if (resting || phase !== "live") return;
       const was = last.current;
-      if (was && !was.open) {
-        // Still the last thing scanned, or not enough to tell: nothing is read until something else is in view,
-        // or next to nothing has been for a while.
-        const words = wordsOf(seen);
+      if (was) {
+        // Next to nothing in view for a while: the last one has gone, and whatever comes is new. So is anything
+        // with a barcode that one didn't have.
         const at = performance.now();
-        if (words.length < FEW_WORDS) {
-          was.clearSince ??= at;
-          if (at - was.clearSince < CLEAR_MS) return;
-        } else {
-          was.clearSince = null;
-          if (words.filter((word) => was.words.has(word)).length * 2 >= words.length) return;
-        }
-        was.open = true;
-        setNext(false);
+        if (wordsOf(seen).length < FEW_WORDS) was.clearSince ??= at;
+        else was.clearSince = null;
+        const gone = was.clearSince !== null && at - was.clearSince >= CLEAR_MS;
+        if (gone || seen.barcodes.some((code) => !was.barcodes.has(codeOf(code)))) nextOne();
       }
       // Its barcode is never the next one's.
-      const text = was
-        ? { ...seen, barcodes: seen.barcodes.filter((code) => !was.barcodes.has(codeOf(code))) }
-        : seen;
+      const text =
+        last.current && was
+          ? { ...seen, barcodes: seen.barcodes.filter((code) => !was.barcodes.has(codeOf(code))) }
+          : seen;
       if (page === "asked") return void (pause.current = { ...pause.current, missed: text });
       live.current.see(text, now());
       setLines(text.lines);
@@ -225,15 +234,15 @@ export function useScan<Kind extends string>({
     if (sorts && kind?.is === "page" && kind.byHand) return;
     const at = now();
     const next = live.current.read(followed.target, at);
-    // Another side of the last thing scanned says which record it is, as that one did: it isn't a new one.
+    // After "Done, scan another": the last thing scanned, by a value that says which record it is, is never read
+    // again; what reads as another starts here; and until something tells, nothing shows.
     const was = last.current;
-    if (
-      was &&
-      followed.target.fields.some(
-        ({ key, tells }) => tells && !!next.values[key] && next.values[key] === was.record[key],
-      )
-    )
-      return sameAgain(live.current.text());
+    if (was) {
+      const verdict = against(followed.target.fields, was.record, next.values);
+      if (verdict === "same") return sameAgain();
+      if (verdict !== "new") return;
+      nextOne();
+    }
     setReading((was) => (JSON.stringify(was) === JSON.stringify(next) ? was : next));
     const step = cueStep(followed.target.fields, next, cued.current, at);
     cued.current = step.cued;
@@ -291,16 +300,16 @@ export function useScan<Kind extends string>({
     // The last kind stays lit for the next one, which may turn it.
     setKind((was) => was && { is: was.is, byHand: false });
     if (!again || !onAnother) return onDone(found);
-    last.current = {
-      words: new Set(wordsOf(again.seen)),
-      barcodes: new Set(again.seen.barcodes.map(codeOf)),
-      record: again.record,
-      open: false,
-      clearSince: null,
-    };
+    // A record with nothing that tells it apart (a page's rows) holds nothing back.
+    const tellable = followed?.target.fields.some(
+      (field) => (field.tells || field.marks) && again.record[field.key],
+    );
+    last.current = tellable
+      ? { barcodes: new Set(again.seen.barcodes.map(codeOf)), record: again.record, clearSince: null }
+      : null;
     setStopped(null);
     setPhase(followed ? "live" : "file");
-    setNext(!!followed);
+    setNext(!!last.current);
     onAnother(found);
   };
 
@@ -484,6 +493,8 @@ export function useScan<Kind extends string>({
       setKind({ is, byHand: true });
       if (is === "label" && asked) setPage("kept");
     },
+    /** The band's way on where it holds back what is in view: it is read as the next one. */
+    scanIt: nextOne,
     startOver: () => {
       forget();
       setKind(null);

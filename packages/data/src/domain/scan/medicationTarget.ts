@@ -95,6 +95,7 @@ const fieldsFor = (
     hint: "The medicine's name as printed, with its salt and release letters, without its strength or form. Not the brand after 'generic for'.",
     unsureShows: "nameRead",
     needed: true,
+    marks: true,
     // A model would name the known part of a longer name, or a medicine a warning names.
     rulesOnly: true,
   },
@@ -104,6 +105,7 @@ const fieldsFor = (
     accept: asStrength,
     prove: saysStrength,
     needed: true,
+    marks: true,
   },
   { key: "form", hint: "The form, such as tablet, capsule or cream", accept: asForm, prove: saysForm },
   {

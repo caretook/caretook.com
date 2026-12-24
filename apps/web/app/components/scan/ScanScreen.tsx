@@ -368,6 +368,12 @@ function Screen<Kind extends string>({
                     {t("page.keep")}
                   </Button>
                 )}
+                {/* Never a dead end: what it takes for the last one is read on the person's word. */}
+                {scan.next && !scan.resting && (
+                  <Button variant="ghost" className="bg-base-100" data-scan-it="" onClick={scan.scanIt}>
+                    {t("another.scanIt")}
+                  </Button>
+                )}
                 <ScanBand
                   how={scan.next ? t("another.next") : how}
                   cue={(note.kind === "read" && note.cue) || null}
