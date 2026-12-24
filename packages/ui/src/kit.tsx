@@ -42,6 +42,7 @@ export type KitWords = {
   nextMonth: string;
   /** What a form tab's markers say, after its label, to a screen reader. */
   tabFilled: string;
+  tabCheck: string;
   tabError: string;
 };
 

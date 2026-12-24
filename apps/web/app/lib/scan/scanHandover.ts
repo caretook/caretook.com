@@ -1,8 +1,10 @@
 import type { ScannedMedication } from "@caretook/data/domain";
 
+import { onForget } from "~/lib/auth/onForget";
+
 // A scanned label on its way from where it was scanned (Jot) to the Add medication form, on another page. In
 // memory only, never in history state or storage: one at a time, dropped once the form has it, when another
-// takes its place, and when the app is left.
+// takes its place, when the app is left, and at sign-out (`onForget`).
 
 let held: ScannedMedication | null = null;
 let watching = false;
@@ -11,6 +13,7 @@ let watching = false;
 export const dropScan = () => {
   held = null;
 };
+onForget(dropScan);
 
 /** Hold a label's reading for the form about to open. */
 export function handScan(scanned: ScannedMedication) {

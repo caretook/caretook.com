@@ -131,19 +131,41 @@ describe("FormTabs", () => {
   });
 
   test("the markers are read in the app's words", async () => {
-    const useSpanish = () => ({ words: { tabFilled: "con datos", tabError: "tiene un error" } });
+    const useSpanish = () => ({
+      words: { tabFilled: "con datos", tabCheck: "revísalo", tabError: "tiene un error" },
+    });
     await renderInRouter(
       <KitProvider useSettings={useSpanish}>
         <FormTabs
           label="Medication sections"
           tabs={[
             { id: "a", label: "Esencial", panel: <p>uno</p> },
-            { id: "b", label: "Detalles", hasContent: true, error: true, panel: <p>dos</p> },
+            { id: "b", label: "Detalles", hasContent: true, check: true, error: true, panel: <p>dos</p> },
           ]}
         />
       </KitProvider>,
     );
-    await expect.element(tab("Detalles")).toHaveAccessibleName("Detalles, con datos, tiene un error");
+    await expect
+      .element(tab("Detalles"))
+      .toHaveAccessibleName("Detalles, con datos, revísalo, tiene un error");
+  });
+
+  test("a tab's content marker says a field on it wants checking, in the warning's tint", async () => {
+    await renderInRouter(
+      <FormTabs
+        label="Medication sections"
+        tabs={[
+          { id: "a", label: "Essentials", panel: <p>one</p> },
+          { id: "b", label: "Details", hasContent: true, check: true, panel: <p>two</p> },
+          // No content, nothing to check.
+          { id: "c", label: "Refills", check: true, panel: <p>three</p> },
+        ]}
+      />,
+      { url: "/m/new" },
+    );
+    await expect.element(tab("Details")).toHaveAccessibleName("Details, filled in, check it");
+    expect(tab("Details").element().querySelector('[data-tab-marker="check"]')).not.toBeNull();
+    expect(tab("Refills").element().querySelector("[data-tab-marker]")).toBeNull();
   });
 
   test("an invalid field on a hidden panel switches to its tab, focuses it and marks the tab", async () => {

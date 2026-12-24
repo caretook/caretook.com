@@ -41,6 +41,7 @@ function useAppKit(): KitSettings {
       previousMonth: t("kit.previousMonth"),
       nextMonth: t("kit.nextMonth"),
       tabFilled: t("kit.tabFilled"),
+      tabCheck: t("kit.tabCheck"),
       tabError: t("kit.tabError"),
     }),
     [t],

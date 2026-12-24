@@ -27,6 +27,7 @@ export const KIT_WORDS: KitWords = {
   previousMonth: "Previous month",
   nextMonth: "Next month",
   tabFilled: "filled in",
+  tabCheck: "check it",
   tabError: "has an error",
 };
 

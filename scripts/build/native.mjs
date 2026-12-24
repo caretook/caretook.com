@@ -148,7 +148,10 @@ export const labelCheckStep = (platform, web) =>
         ["-project", "ios/App/App.xcodeproj", "-scheme", "App", "-configuration", "Debug",
           "-destination", "generic/platform=iOS", "-derivedDataPath", "build/label-check",
           "-allowProvisioningUpdates", "-quiet", "build", `APP_ID=${LABEL_CHECK_ID}`,
-          "APP_ENTITLEMENTS=App/ScanCheck.entitlements", "APP_DISPLAY_NAME=Label check"],
+          "APP_ENTITLEMENTS=App/ScanCheck.entitlements", "APP_DISPLAY_NAME=Label check",
+          // Only this build compiles what is fenced by LABEL_CHECK (ModelPicker.swift): the app's own setting, as
+          // one of Xcode's on the command line would reach the packages too.
+          "APP_SWIFT_CONDITIONS=LABEL_CHECK"],
         web,
       ]
     : ["./gradlew", ["assembleDebug", `-PcaretookLabelCheck=${LABEL_CHECK_ID}`], `${web}android`];

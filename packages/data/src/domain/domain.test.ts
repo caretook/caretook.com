@@ -197,6 +197,7 @@ const DOMAIN_EXPORTS = [
   "daysLate",
   "defaultAudienceFor",
   "depthOf",
+  "directionsInDoubt",
   "documentVisibleTo",
   "doneOrder",
   "doneText",

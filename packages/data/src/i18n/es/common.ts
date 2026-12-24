@@ -38,6 +38,7 @@ export default {
       previousMonth: "Mes anterior",
       remove: "Quitar {{label}}",
       slow: "Esto está tardando.",
+      tabCheck: "revísalo",
       tabError: "tiene un error",
       tabFilled: "con datos",
       tryAgain: "Intentar de nuevo",
