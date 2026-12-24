@@ -1239,3 +1239,41 @@ describe("medicationTarget's rules, filling first", () => {
     expect(fill("DISCARD AFTER 12/04/2026", "EXP 11/01/2026", "06/01/2027").lastFilledOn).toBeUndefined();
   });
 });
+
+// Values the rules can't be sure of are filled and marked, never shown as read (B-3673).
+describe("medicationTarget's rules, filling first: what is guessed is marked", () => {
+  const filled = (...texts: string[]) => target({}, true).read({ lines: linesOf(...texts), barcodes: [] });
+  const doubted = (...texts: string[]) => filled(...texts).doubt ?? [];
+  const drug = "LISINOPRIL 10 MG TABLET";
+
+  it("marks a name it took from one a letter off, never a name read whole", () => {
+    for (const row of ["LISINOPRII 10 MG TABLET", "METFORNIN 500 MG TABLET"])
+      expect(doubted(row, "TAKE 1 TABLET DAILY")).toContain("name");
+    expect(doubted(drug, "TAKE 1 TABLET DAILY")).not.toContain("name");
+  });
+
+  it("reads a quantity with a comma whole, and marks it", () => {
+    expect(filled(drug, "Cantidad: 1,5")).toMatchObject({ values: { quantity: "1.5" }, doubt: ["quantity"] });
+    expect(filled(drug, "QTY: 1,000")).toMatchObject({ values: { quantity: "1000" }, doubt: ["quantity"] });
+    expect(doubted(drug, "QTY: 30, REFILLS: 2")).not.toContain("quantity");
+    expect(filled(drug, "QTY: 30, REFILLS: 2").values.quantity).toBe("30");
+    // The careful way ticks neither.
+    for (const row of ["Cantidad: 1,5", "QTY: 1,000"])
+      expect(target().read({ lines: linesOf(drug, row), barcodes: [] }).values.quantity).toBeUndefined();
+  });
+
+  it("marks a quantity where the label says two", () => {
+    expect(doubted(drug, "QTY: 30", "QTY: 90")).toContain("quantity");
+    expect(doubted(drug, "QTY: 30", "QTY: 30")).not.toContain("quantity");
+  });
+
+  it("marks a fill date that no word names, and one a Spanish label may say day first", () => {
+    expect(doubted(drug, "TAKE 1 TABLET DAILY", "11/02/2026")).toContain("lastFilledOn");
+    expect(
+      doubted("LISINOPRIL 10 MG TABLETA", "TOME 1 TABLETA AL DIA", "Fecha de surtido: 04/03/2026"),
+    ).toContain("lastFilledOn");
+    // Said one way only, or on a label in English: as read.
+    expect(doubted("LISINOPRIL 10 MG TABLETA", "Fecha de surtido: 04/23/2026")).not.toContain("lastFilledOn");
+    expect(doubted(drug, "TAKE 1 TABLET DAILY", "Filled: 04/03/2026")).not.toContain("lastFilledOn");
+  });
+});

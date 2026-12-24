@@ -55,7 +55,7 @@ const withoutOtherNames = (lines: readonly string[]) =>
   );
 
 const QUANTITY =
-  /\b(?:qty|quantity|qnty|disp|cantidad|cant)\b(?:\s+(?:dispensed|filled))?[\s.:#]*(\d+(?:\.\d+)?)?(?![\d/])/i;
+  /\b(?:qty|quantity|qnty|disp|cantidad|cant)\b(?:\s+(?:dispensed|filled))?[\s.:#]*(\d+(?:[.,]\d+)?)?(?![\d/])/i;
 const RX_LABEL = "(?:\\brx|\\bprescription|\\breceta)\\s*(?:number|num|no|nro|n[uú]mero)?[\\s.:#°º]*";
 const RX = new RegExp(`${RX_LABEL}([a-z]?\\d[\\d-]{3,}\\d)?(?![\\d/])`, "i");
 const PHONE = /(?<!\d)(?:\(?\d{3}\)?[\s.-]*)?\d{3}[-.\s]\d{4}(?!\d)/;
@@ -770,6 +770,13 @@ const bestDirections = (lines: readonly ScanLine[], isName: (line: string) => bo
 // ---------------------------------------------------------------------------
 
 /** Each value beside a word, or alone on the next line. */
+/** A count with a comma, read whole: "1,000" is a thousand, "1,5" one and a half. Marked wherever it fills. */
+const wholeCount = (value: string | undefined) => value?.replace(/,(?=\d{3}$)/, "").replace(",", ".");
+/** A date whose first two numbers could each be the month, and differ. */
+const EITHER_WAY = /^(0?[1-9]|1[0-2])[/.-](?!\1[/.-])(0?[1-9]|1[0-2])[/.-]\d/;
+/** A word only a label in Spanish prints. */
+const SPANISH_LABEL =
+  /\b(?:fecha|surtid[oa]|tome|tomar|cantidad|receta|tabletas?|c[aá]psulas?|resurtidos?)\b/i;
 const beside = (lines: readonly string[], pattern: RegExp) =>
   lines.map((line, i) => {
     const match = pattern.exec(line);
@@ -1456,6 +1463,7 @@ export function readLabel(
   const asRead = names.refused.length ? names.refused : name.value || name.unsure ? [] : names.unknown;
   const drugLines = [...drugs.map(({ line }) => line), ...rest.filter((line) => isName(line))];
   const forms = drugLines.map(formIn);
+  const quantities = beside(rest, QUANTITY);
   const careful: Record<LabelField, Answer> = {
     name,
     nameRead: only(asRead.filter((text) => /\p{L}{3}/u.test(text))),
@@ -1473,7 +1481,8 @@ export function readLabel(
             : formIn(directions.answer.value ?? ""),
         },
     directions: directions.answer,
-    quantity: uncut(beside(rest, QUANTITY)),
+    // A comma in it is a thousand's or a decimal's, by the country: never ticked.
+    quantity: quantities.some((value) => value?.includes(",")) ? { unsure: true } : uncut(quantities),
     refillsLeft: uncut(refillsIn(rest)),
     rxNumber: uncut(beside(rest, RX).map((value) => (value && PHONE_ONLY.test(value) ? undefined : value))),
     lastFilledOn: unlessTorn((some) => fillDateIn(some, today).answer),
@@ -1610,6 +1619,13 @@ export function readLabel(
     .filter((line) => !isPlaceRow(line, isName) && sureOf(line))
     .map(strengthIn)
     .flatMap((found) => (found && found !== "open" ? [found.text] : []));
+  const namedDate = longest(fillDates.found, fillDates.rows);
+  // Read whole off the label, not taken from a name a letter or two off.
+  const wholeNames = new Set([
+    ...names.known,
+    ...names.refused.flatMap((text) => matchName(once(text)) ?? []),
+    ...leading.flatMap((one) => one ?? []),
+  ]);
   const found: Record<LabelField, string | undefined> = {
     name: anyName,
     nameRead: anyName
@@ -1618,12 +1634,12 @@ export function readLabel(
     strength: anyStrength[0],
     form: first(forms) ?? first(rest.map(formIn)) ?? formIn(directions.answer.value ?? ""),
     directions: directions.answer.value,
-    quantity: longest(beside(rest, QUANTITY)) ?? longest(rest.map((line) => QUANTITY_OF.exec(line)?.[1])),
+    quantity: wholeCount(longest(quantities)) ?? longest(rest.map((line) => QUANTITY_OF.exec(line)?.[1])),
     refillsLeft: longest(refillsIn(rest)),
     rxNumber:
       longest(beside(rest, RX).map((value) => (value && PHONE_ONLY.test(value) ? undefined : value))) ??
       longest(rest.map((line) => RX_MISREAD.exec(line)?.[1])),
-    lastFilledOn: longest(fillDates.found, fillDates.rows) ?? anyDateIn(rest, today),
+    lastFilledOn: namedDate ?? anyDateIn(rest, today),
     prescriberName: longest(prescribersIn(rest)) ?? longest(rest.map((line) => shortPrescribers([line])[0])),
     pharmacyName: longest(pharmaciesIn(rest)) ?? wrappedPharmacy(rest),
   };
@@ -1651,7 +1667,17 @@ export function readLabel(
           !!value &&
           (!!told.doubt || unread.length > 0 || directionsInDoubt(value))) ||
         // A strength from a row that is neither the name's nor a medicine's own may be another number.
-        (key === "strength" && !!value && !fromDrugRow.includes(value));
+        (key === "strength" && !!value && !fromDrugRow.includes(value)) ||
+        // What is guessed is marked (B-3673): a name a letter off, a quantity the label says twice or with a
+        // comma, a date no word names, and one a label in Spanish may say day first.
+        (key === "name" && !!value && !careful.name.value && !wholeNames.has(value)) ||
+        (key === "quantity" &&
+          !!value &&
+          (quantities.some((one) => one?.includes(",")) || new Set(quantities.filter(Boolean)).size > 1)) ||
+        (key === "lastFilledOn" &&
+          !!value &&
+          ((!careful.lastFilledOn.value && !namedDate) ||
+            (EITHER_WAY.test(value) && rest.some((line) => SPANISH_LABEL.test(line)))));
       const cut =
         key === "directions" &&
         !!value &&

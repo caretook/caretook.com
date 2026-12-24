@@ -144,7 +144,14 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     /// On with a scan that was held.
     @objc func resume(_ call: CAPPluginCall) {
         Task { @MainActor in
-            try? self.scanner?.startScanning()
+            // A scanner that won't start again reads nothing: the page is told, as Android's is, and never waits
+            // on a picture that stands still (B-3672).
+            do {
+                try self.scanner?.startScanning()
+            } catch {
+                self.host?.removeScanner()
+                self.ended("failed")
+            }
             call.resolve()
         }
     }
