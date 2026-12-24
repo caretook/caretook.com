@@ -5,7 +5,8 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { RECORDING_KIND } from "./checkRecordings.mjs";
+import { COMMITTED_FOLDER, RECORDING_KIND } from "./checkRecordings.mjs";
+import { phoneRecording, printedRecording } from "./testRecordings.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./checkRecordings.mjs", import.meta.url));
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
@@ -76,6 +77,34 @@ describe("a staged recording", () => {
     const all = check("--all");
     expect(all.status).toBe(1);
     expect(all.stderr).toContain("kept.json");
+  });
+});
+
+describe("a recording of a printed made-up label", () => {
+  const unstage = (path) => git("rm", "-q", "--cached", path);
+
+  it("passes in the recordings' folder, and is refused anywhere else", () => {
+    stage(`${COMMITTED_FOLDER}Hyphen-1.json`, JSON.stringify(printedRecording()));
+    expect(check()).toMatchObject({ status: 0, stderr: "" });
+    stage("apps/web/test/Hyphen-1.json", JSON.stringify(printedRecording()));
+    const elsewhere = check();
+    expect(elsewhere.status).toBe(1);
+    expect(elsewhere.stderr).toContain("apps/web/test/Hyphen-1.json");
+    expect(elsewhere.stderr).not.toContain(`${COMMITTED_FOLDER}Hyphen-1.json`);
+    unstage("apps/web/test/Hyphen-1.json");
+    unstage(`${COMMITTED_FOLDER}Hyphen-1.json`);
+  });
+
+  it("is refused in the folder too while it isn't only the label: with the phone's reading, or another row", () => {
+    const stray = printedRecording();
+    stray.frames[0].text.lines.push({ text: "SAMPLEWOOD, AVERY" });
+    for (const recording of [phoneRecording(), stray]) {
+      stage(`${COMMITTED_FOLDER}Hyphen-2.json`, JSON.stringify(recording));
+      const { status, stdout, stderr } = check();
+      expect(status).toBe(1);
+      expect(stdout + stderr).not.toMatch(/SAMPLEWOOD|ATORVASTATIN/);
+      unstage(`${COMMITTED_FOLDER}Hyphen-2.json`);
+    }
   });
 });
 

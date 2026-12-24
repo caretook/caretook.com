@@ -15,6 +15,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { RECORDING_KIND } from "./checkRecordings.mjs";
 import { main } from "./pullRecordings.mjs";
 import { RECORDINGS_ENV } from "./recordingsDir.mjs";
+import { phoneRecording, printedRecording } from "./testRecordings.mjs";
 
 const ONE = "0f8fad5b-d9cb-469f-a165-70867728950e.json";
 const TWO = "7c9e6679-7425-40de-944b-e07fc1f90ae7.json";
@@ -67,9 +68,9 @@ const phone = (files, { devices = [IPHONE], failCopy = false } = {}) => {
   return { run, sent };
 };
 
-let root, dir, said;
+let root, dir, committed, said;
 const pull = (device, argv = []) =>
-  main(argv, { run: device.run, env: { [RECORDINGS_ENV]: dir }, say: (line) => said.push(line) });
+  main(argv, { run: device.run, env: { [RECORDINGS_ENV]: dir }, say: (line) => said.push(line), committed });
 const kept = () => readdirSync(dir).sort();
 
 beforeAll(() => {
@@ -78,6 +79,7 @@ beforeAll(() => {
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 beforeEach(() => {
   dir = mkdtempSync(join(root, "raw-"));
+  committed = join(mkdtempSync(join(root, "repo-")), "scan-recordings");
   said = [];
 });
 
@@ -137,6 +139,34 @@ describe("the pull", () => {
     await expect(pull(device)).rejects.toThrow(/didn't copy/);
     expect(kept()).toEqual([]);
     expect(device.sent).toEqual({});
+  });
+});
+
+describe("a recording of a printed made-up label", () => {
+  it("goes to the repo's folder in its committed form, named by its label, and nothing of it to the other", async () => {
+    const stray = phoneRecording();
+    stray.frames[0].text.lines.push({ text: "SAMPLEWOOD, AVERY" });
+    const device = phone({
+      [ONE]: JSON.stringify(phoneRecording("Hyphen")),
+      [TWO]: JSON.stringify({ ...phoneRecording("Hyphen"), reads: [200, 400] }),
+      [BROKEN]: JSON.stringify(stray),
+    });
+    await pull(device);
+    expect(readdirSync(committed).sort()).toEqual(["Hyphen-1.json", "Hyphen-2.json"]);
+    expect(JSON.parse(readFileSync(join(committed, "Hyphen-1.json"), "utf8"))).toEqual({
+      ...printedRecording("Hyphen"),
+      header: { appCommit: "abc1234" },
+    });
+    // One with a row that isn't the label's is as any real one: whole, and outside the repo.
+    expect(kept()).toEqual([BROKEN]);
+    expect(JSON.parse(readFileSync(join(dir, BROKEN), "utf8"))).toEqual(stray);
+    expect(JSON.parse(device.sent["Library/Caches/scan-recordings/pulled.json"]).sort()).toEqual(
+      [ONE, TWO, BROKEN].sort(),
+    );
+    expect(said.join("\n")).toMatch(/Fetched 1 recording .*\n2 recordings of printed made-up labels/);
+    // The phone still has them until the app is opened: a second pull adds none.
+    await pull(device);
+    expect(readdirSync(committed).sort()).toEqual(["Hyphen-1.json", "Hyphen-2.json"]);
   });
 });
 

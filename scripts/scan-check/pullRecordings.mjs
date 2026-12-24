@@ -25,11 +25,15 @@ const PULLED_FILE = "pulled.json";
 /** Where a run's verdicts are kept, beside the recordings (replayLocal.mjs). */
 export const RUNS_FOLDER = "runs";
 
-/** The next free file for a recording of a print label in the repo's folder: "Hyphen-2.json". */
-function committedPath(folder, id) {
+/**
+ * Where a recording of a print label goes in the repo's folder: the next free name ("Hyphen-2.json"), or null
+ * when the folder has this very recording already (a pull before the phone cleared its copy).
+ */
+function committedPath(folder, id, text) {
   for (let n = 1; ; n++) {
     const path = join(folder, `${id}-${n}.json`);
     if (!existsSync(path)) return path;
+    if (readFileSync(path, "utf8") === text) return null;
   }
 }
 
@@ -57,8 +61,9 @@ export async function pull(run, dir, committed) {
       if (existsSync(join(dir, name))) counts.already++;
       else if (madeUp(form).ok) {
         mkdirSync(committed, { recursive: true });
-        writeFileSync(committedPath(committed, printLabel(form.code).id), JSON.stringify(form));
-        counts.printed++;
+        const path = committedPath(committed, printLabel(form.code).id, JSON.stringify(form));
+        if (path) writeFileSync(path, JSON.stringify(form));
+        counts[path ? "printed" : "already"]++;
       } else {
         writeRaw(dir, name, text);
         counts.written++;

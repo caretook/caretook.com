@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync, mkdirSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { printedRecording } from "./scan-check/testRecordings.mjs";
 
 const HOOKS = new URL("../.githooks", import.meta.url).pathname;
 const baseEnv = { ...process.env, CARETOOK_ALLOW_PROTECTED: "" };
@@ -142,6 +143,11 @@ describe("a scan recording", () => {
     expect(() => ok(repo, ["commit", "-q", "-m", "test: a recording"], allow)).toThrow(/scan recording/);
     ok(repo, ["rm", "-q", "-f", "--cached", "scan.json"]);
     rmSync(join(repo, "scan.json"));
+  });
+
+  it("goes into a commit when it is of a printed made-up label, in the recordings' folder", () => {
+    mkdirSync(join(repo, "apps/web/test/scan-recordings"), { recursive: true });
+    commitFile("apps/web/test/scan-recordings/Hyphen-1.json", JSON.stringify(printedRecording()));
   });
 });
 
