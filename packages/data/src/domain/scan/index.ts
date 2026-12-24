@@ -3,6 +3,7 @@
 export {
   type CueState,
   cueFor,
+  CHECK_AFTER_MS,
   ENOUGH_AFTER_MS,
   ENOUGH_STEADY_MS,
   hasEnough,

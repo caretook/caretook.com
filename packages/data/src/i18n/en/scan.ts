@@ -11,7 +11,9 @@ export const scan = defineNamespace("scan", {
   sorting: "Filling in the form…",
   // Said once in a live scan while a field the form most needs is still empty, and when none is.
   turnMore: "Turn it a little more",
-  enough: "Enough to fill the form",
+  enough: "Enough read. Tap Done.",
+  // Every needed value is read and one still has a "?": turning more has not helped.
+  checkDoubt: "Read all it can. Tap Done, then check the ?",
   notReadYet: "not read yet",
   isRead: "read",
   done: "Done",
@@ -85,6 +87,9 @@ export const scan = defineNamespace("scan", {
     needLook_one: "{{count}} needs a look",
     needLook_other: "{{count}} need a look",
     unnamed: "No name read",
+    // One of several checks walked in a row: which one, in its title, and the way on without adding.
+    step: "{{at}} of {{of}}",
+    skip: "Skip",
     leaveTitle: "Leave without saving?",
     leaveMessage: "Nothing from this scan will be added.",
     leave: "Leave",

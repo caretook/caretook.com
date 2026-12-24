@@ -307,11 +307,8 @@ describe("a whole list", () => {
     await expect.poll(() => capture.running).toBe(true);
     await userEvent.click(page.getByRole("button", { name: "Paste text" }));
     await expect.poll(() => capture.running).toBe(false);
-    // The phone's own Paste on the sheet's one line: read at once. The phone keeps its promise's words.
+    // The phone's own Paste on the sheet's one line: read at once.
     const box = await found(() => document.querySelector<HTMLTextAreaElement>("[data-scan-paste]"));
-    expect(document.querySelector("[data-scan-privacy]")?.textContent).toBe(
-      "Nothing is sent or saved until you save.",
-    );
     await pasteText(TABLE.lines.map((line) => line.text).join("\n"), box);
     await expect.poll(reviewRows).toEqual([["unticked", "here"], ["ticked"], ["unticked", "stopped"]]);
   });

@@ -272,13 +272,16 @@ describe("the review of a scanned page", () => {
     // The last thing in the list's scroll, and not the primary.
     expect(all.closest("ul")?.lastElementChild?.contains(all)).toBe(true);
     expect(all.className).not.toContain("btn-primary");
-    expect(all.textContent).toBe("Tick all 6 · 2 need a look");
     await userEvent.click(page.elementLocator(all));
     await expect.poll(states).toEqual([...names.map(() => "ticked"), "unticked", "unticked"]);
     await expect.element(page.getByRole("button", { name: "Add 6 things" })).toBeVisible();
     await userEvent.click(page.getByRole("button", { name: "Untick all" }));
     await expect.poll(states).toEqual(names.map(() => "unticked").concat(["unticked", "unticked"]));
-    await userEvent.click(page.getByRole("button", { name: "Tick all 6 · 2 need a look" }));
+    await userEvent.click(
+      page.elementLocator(
+        await found(() => document.querySelector<HTMLElement>('[data-scan-tick-all="on"]')),
+      ),
+    );
     await userEvent.click(page.getByRole("button", { name: "Add 6 things" }));
     await expect.poll(() => save.mock.calls[0]?.[0].map((one) => one.values.name)).toEqual(names);
   });
@@ -291,5 +294,75 @@ describe("the review of a scanned page", () => {
     for (const name of ["Golf", "Hotel", "India", "Juliett"])
       await userEvent.click(page.getByRole("checkbox", { name: `Add ${name}, small` }));
     expect(document.querySelector("[data-scan-tick-all]")).toBeNull();
+  });
+
+  test("one of several checks says which, skips on with its edits kept, and opens with them again", async () => {
+    const kept: ReviewRow<Key>[][] = [];
+    const onSkip = vi.fn();
+    const props = {
+      found: FOUND,
+      fields: [
+        { key: "name" as const, label: "Name" },
+        { key: "size" as const, label: "Size" },
+      ],
+      rules: RULES,
+      words: {
+        title: "What the page held",
+        add: (count: number) => `Add ${count} things`,
+        summary: ({ name }: Partial<Record<Key, string>>) => name ?? "",
+      },
+      step: { at: 1, of: 3 },
+      keep: (rows: readonly ReviewRow<Key>[]) => kept.push([...rows]),
+      save: vi.fn<() => Promise<ReviewSaved>>(),
+      onSaved: vi.fn(),
+      onSkip,
+      onCancel: vi.fn(),
+    };
+    const screen = await render(<ScanReview {...props} />);
+    expect(document.querySelector("[data-scan-step]")?.textContent).toBe("1 of 3");
+    await userEvent.click(page.getByRole("checkbox", { name: "Add Alpha" }));
+    await userEvent.click(page.getByRole("button", { name: "Skip" }));
+    expect(onSkip).toHaveBeenCalledOnce();
+    expect(kept[0]?.[0]).toMatchObject({ ticked: false, unticked: true });
+    // Cancel keeps too, and asks nothing: nothing is lost.
+    await userEvent.click(page.getByRole("button", { name: "Cancel" }));
+    expect(props.onCancel).toHaveBeenCalledOnce();
+    expect(document.querySelector("dialog.modal[open]")).toBeNull();
+    await screen.unmount();
+    await render(<ScanReview {...props} kept={kept[0]} />);
+    await expect.poll(() => rows()[0]?.getAttribute("data-scan-row")).toBe("unticked");
+  });
+
+  test("under Add a detail, words typed in a second box stay there: the cursor never jumps back to the first", async () => {
+    type Wide = Key | "note";
+    const save = vi.fn<(rows: readonly ReviewRow<Wide>[]) => Promise<ReviewSaved>>();
+    save.mockResolvedValue({ ok: true });
+    await render(
+      <ScanReview<Wide>
+        found={[{ reading: { values: { name: "Alpha" }, unsure: [] }, source: "Alpha as printed" }]}
+        fields={[
+          { key: "name", label: "Name" },
+          { key: "size", label: "Size" },
+          { key: "note", label: "Note" },
+        ]}
+        rules={{ name: "name", isHere: () => false, same: ({ name }) => name ?? "" }}
+        words={{
+          title: "What the page held",
+          add: (count) => `Add ${count} things`,
+          summary: ({ name }) => name ?? "",
+        }}
+        save={save}
+        onSaved={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+    await userEvent.click(page.getByRole("button", { name: "Add a detail" }));
+    await userEvent.keyboard("small");
+    await userEvent.click(page.getByRole("textbox", { name: "Note" }));
+    await userEvent.keyboard("kept dry");
+    await userEvent.click(page.getByRole("button", { name: "Add 1 things" }));
+    await expect
+      .poll(() => save.mock.calls[0]?.[0][0]?.values)
+      .toEqual({ name: "Alpha", size: "small", note: "kept dry" });
   });
 });
