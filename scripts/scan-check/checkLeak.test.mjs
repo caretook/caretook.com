@@ -91,6 +91,8 @@ describe("an added line", () => {
     expect([short("const perY = 1; pery"), short("Wren"), short("WREN"), short("wren")]).toEqual([
       0, 1, 1, 0,
     ]);
+    // A garbled word with a digit in it is one whole thing.
+    expect(leaks([{ file: "a", line: 1, text: "QU1LL" }], new Set(["qu1ll"]), () => false)).toHaveLength(1);
     const label = [{ file: "a", line: 1, text: "REFILLS 2 CAPSULE pharmacy" }];
     expect(leaks(label, new Set(["refills", "capsule", "pharmacy"]), () => false)).toEqual([]);
   });

@@ -34,7 +34,11 @@ const LABEL_WORDS = [
 
 /** The words and numbers of a text, in small letters. A number keeps the marks inside it: a date, a phone number. */
 const written = (text) =>
-  (text.match(/[A-Za-z]{4,}|\d[\d/\-().]{2,}\d|\d{3,}/g) ?? [])
+  [
+    ...(text.match(/[A-Za-z]{4,}|\d[\d/\-().]{2,}\d|\d{3,}/g) ?? []),
+    // Letters and digits run together, as a reader garbles a word: neither of the above sees it whole.
+    ...(text.match(/[A-Za-z\d]{4,}/g) ?? []).filter((token) => /[A-Za-z]/.test(token) && /\d/.test(token)),
+  ]
     // A number with marks in it needs four digits: "12/0" is a piece of anything.
     .filter((token) => /^[A-Za-z\d]+$/.test(token) || token.replace(/\D/g, "").length >= 4);
 
@@ -62,10 +66,20 @@ const plain = (word) => [
   ),
 ];
 
-const texts = (value, into) => {
-  if (typeof value === "string") into.push(value);
-  else if (Array.isArray(value)) for (const one of value) texts(one, into);
-  else if (value && typeof value === "object") for (const one of Object.values(value)) texts(one, into);
+/** A row's id and a barcode's kind are the phone's and ours; what a label says is a text or a value. */
+const SAID = ["text", "value"];
+const texts = (value, into, said = false) => {
+  if (typeof value === "string") {
+    if (said) into.push(value);
+  } else if (Array.isArray(value)) for (const one of value) texts(one, into, said);
+  else if (value && typeof value === "object")
+    for (const [key, one] of Object.entries(value))
+      // A frame's `text` is the whole of what was seen, not yet a label's words.
+      texts(
+        one,
+        into,
+        typeof one === "string" ? said || SAID.includes(key) : said || key === "values" || key === "code",
+      );
   return into;
 };
 
@@ -81,7 +95,7 @@ export function recordedTokens(dir) {
       continue;
     }
     // Not its header or its states: a build id and a field's name are ours.
-    for (const text of texts([recording.frames, recording.reading], []))
+    for (const text of texts({ frames: recording.frames, reading: recording.reading }, []))
       for (const token of tokens(text)) all.add(token);
   }
   return all;
