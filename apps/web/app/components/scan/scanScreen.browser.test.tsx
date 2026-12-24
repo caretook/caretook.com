@@ -244,6 +244,55 @@ describe("the camera", () => {
   });
 });
 
+describe("the cue to turn it on", () => {
+  /** The made-up label, the form needing both its fields. */
+  const NEEDS: typeof TARGET = {
+    ...TARGET,
+    fields: TARGET.fields.map((field) => ({ ...field, needed: true as const })),
+  };
+  const cue = () => document.querySelector("[data-scan-cue]")?.getAttribute("data-scan-cue");
+  const NUMBER_ONLY = { lines: LABEL.lines.filter((line) => !line.text.startsWith("QTY")) };
+  const SLOW = { timeout: 6000 };
+
+  test("comes while a needed field stays empty, never holds Done back, and gives way to enough", async () => {
+    const { drafts } = await open("ios", NEEDS);
+    await expect.poll(() => capture.running).toBe(true);
+    capture.show(NUMBER_ONLY);
+    await expect.poll(() => ticked().length).toBe(1);
+    expect(cue()).toBe("");
+    await expect.poll(cue, SLOW).toBe("turn");
+    await expect.element(button("Done")).toBeEnabled();
+
+    capture.show(LABEL);
+    await expect.poll(cue).toBe("enough");
+
+    // A new scan may say it again.
+    await button("Start over").click();
+    await expect.poll(ticked).toEqual([]);
+    capture.show(NUMBER_ONLY);
+    await expect.poll(cue, SLOW).toBe("turn");
+    await button("Done").click();
+    await expect.poll(drafts).toEqual([[{ rx: "6104427" }]]);
+  });
+
+  test("is not for a target that needs no field", async () => {
+    await open();
+    await expect.poll(() => capture.running).toBe(true);
+    capture.show(LABEL);
+    await expect.poll(() => ticked().length).toBe(2);
+    expect(cue()).toBe("");
+  });
+
+  test("is not for a photo of a label, whose other side no turning shows", async () => {
+    await open("ios", NEEDS);
+    capture.still = { ...textOf(LABEL), pages: 1, pagesRead: 1 };
+    pick(await photo());
+    await expect.poll(() => ticked().length).toBe(2);
+    expect(capture.running).toBe(false);
+    expect(cue()).toBe("");
+  });
+});
+
 describe("a photo or a PDF", () => {
   test("fills the same fields as the camera", async () => {
     const { drafts } = await open();

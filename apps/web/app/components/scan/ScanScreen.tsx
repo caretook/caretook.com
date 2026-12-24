@@ -401,15 +401,23 @@ function ScanStatus({ note, words, pasted }: { note: ScanNote; words: ScanWords;
     );
   if (note.kind === "page") return <Message tone="info">{t("page")}</Message>;
   if (note.kind === "waiting") return null;
+  if (note.kind === "read")
+    return (
+      <p className="text-muted text-sm">
+        <span role="status">{t("read", { count: note.count })}</span>
+        {/* Said once as it comes, apart from the count, which changes with every field. */}
+        <span aria-live="polite" data-scan-cue={note.cue ?? ""} className="text-base-content font-medium">
+          {note.cue && ` · ${t(note.cue === "turn" ? "turnMore" : "enough")}`}
+        </span>
+      </p>
+    );
   return (
     <p role="status" className="text-muted text-sm">
       {note.kind === "pages"
         ? t("firstPages", { read: note.read, pages: note.pages })
-        : note.kind === "read"
-          ? t("read", { count: note.count })
-          : note.kind === "loading"
-            ? (words.loading ?? t("sorting"))
-            : t(note.kind)}
+        : note.kind === "loading"
+          ? (words.loading ?? t("sorting"))
+          : t(note.kind)}
     </p>
   );
 }

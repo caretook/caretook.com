@@ -1,9 +1,9 @@
-import type { Reading, ScanLine, ScanText } from "@caretook/data/domain";
+import type { Reading, ScanCue, ScanLine, ScanText } from "@caretook/data/domain";
 import type { FileRefusal } from "~/lib/documents/documentFile";
 import type { CaptureFailure, StillText } from "~/lib/native/textCapture";
 import type { OneReader, ScanFound, ScanMatch, ScreenReader } from "./scanFound";
 
-import { cutParts, FILL_FIRST, pastedText, scanLinesText, whatIsIt } from "@caretook/data/domain";
+import { cueFor, cutParts, FILL_FIRST, pastedText, scanLinesText, whatIsIt } from "@caretook/data/domain";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { optionalChunk } from "~/lib/app-shell/optionalChunk";
 import { prepareFile } from "~/lib/documents/documentFile";
@@ -32,6 +32,8 @@ const readWebPdf =
 const LIVE_FAST = false;
 /** Every so many readings, the camera's text is weighed for what it is. */
 const WEIGH_EVERY = 3;
+/** How long the cue to turn it a little more stays, unless there is enough sooner. */
+const TURN_SHOWS_MS = 6000;
 
 type FileNote =
   | { kind: "noWords" | "unreadable" | "nothing" }
@@ -49,7 +51,8 @@ export type ScanNote =
   | { kind: "loading" }
   /** The camera sees a whole page: a photo reads it, the moving camera doesn't. */
   | { kind: "page" }
-  | { kind: "read"; count: number }
+  /** `cue`: what a live scan says of how far it is; a photo's or a PDF's record never has one. */
+  | { kind: "read"; count: number; cue?: ScanCue }
   | { kind: "stopped"; why: CaptureFailure };
 
 type Phase = "live" | "readingFile" | "file" | "sorting";
@@ -94,6 +97,9 @@ export function useScan<Kind extends string>({
   const live = useRef(liveReading<string>(followed?.target.knowsWord));
   const file = useRef<{ text: StillText; matches: ScreenReader<Kind>[]; photo: boolean } | null>(null);
   const ticks = useRef(0);
+  const [cue, setCue] = useState<ScanCue | null>(null);
+  /** When this scan read its first field, and when it said to turn it on: once a scan. */
+  const cued = useRef<{ firstRead: number | null; turn: number | null }>({ firstRead: null, turn: null });
   /**
    * A still's text on its way to the readers. It goes through a render, never straight from the call that read
    * the file: that call began before the readers it would use were the ones there are now, and it waits here
@@ -112,6 +118,8 @@ export function useScan<Kind extends string>({
     held.current = null;
     setHolding(false);
     ticks.current = 0;
+    cued.current = { firstRead: null, turn: null };
+    setCue(null);
     setReading(NOTHING);
     setLines([]);
     setFileNote(null);
@@ -139,6 +147,19 @@ export function useScan<Kind extends string>({
     if (!followed) return;
     const next = live.current.read(followed.target, performance.now());
     setReading((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next));
+    const at = performance.now();
+    const { fields } = followed.target;
+    const times = cued.current;
+    if (fields.some(({ key, quiet }) => !quiet && next.values[key] !== undefined)) times.firstRead ??= at;
+    const due = cueFor(
+      fields,
+      next,
+      times.firstRead === null ? null : at - times.firstRead,
+      times.turn !== null,
+    );
+    if (due === "turn") times.turn = at;
+    // The cue to turn stays a while, then goes quiet for the rest of the scan.
+    setCue(due ?? (times.turn !== null && at - times.turn < TURN_SHOWS_MS ? "turn" : null));
     if (ticks.current++ % WEIGH_EVERY) return;
     const most = whatIsIt(live.current.text(), readers)[0];
     setSeesPage(!!most && !isOne(most));
@@ -306,7 +327,7 @@ export function useScan<Kind extends string>({
             (phase === "live" && seesPage
               ? { kind: "page" }
               : count
-                ? { kind: "read", count }
+                ? { kind: "read", count, ...(phase === "live" && cue && { cue }) }
                 : !followed
                   ? { kind: "waiting" }
                   : { kind: phase === "live" && state !== "running" ? "starting" : "looking" }));

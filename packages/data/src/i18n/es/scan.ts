@@ -12,6 +12,8 @@ export default {
     read_other: "{{count}} campos leídos",
     readingFile: "Leyendo el archivo…",
     sorting: "Llenando el formulario…",
+    turnMore: "Gíralo un poco más",
+    enough: "Suficiente para llenar el formulario",
     notReadYet: "sin leer todavía",
     isRead: "leído",
     done: "Listo",

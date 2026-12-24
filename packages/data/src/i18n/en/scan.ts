@@ -9,6 +9,9 @@ export const scan = defineNamespace("scan", {
   read_other: "{{count}} fields read",
   readingFile: "Reading the file…",
   sorting: "Filling in the form…",
+  // Said once in a live scan while a field the form most needs is still empty, and when none is.
+  turnMore: "Turn it a little more",
+  enough: "Enough to fill the form",
   notReadYet: "not read yet",
   isRead: "read",
   done: "Done",
