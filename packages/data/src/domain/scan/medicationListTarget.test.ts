@@ -74,6 +74,20 @@ describe("medicationListTarget", () => {
       ["Levothyroxine", null],
       ["Amlodipine", null],
     ]);
+    // With its accent, a letter not doubled, and the unit as Spanish writes it.
+    expect(
+      rowsOf(
+        typed(
+          "Losartán 50 mg - 1 tableta cada mañana",
+          "Penicilina 500 mg - 1 tableta cada 12 horas",
+          "Aspirina 100 UI - 2 gotas al día",
+        ),
+      ).map(({ reading, doubt }) => [reading.values.name, reading.values.strength, doubt ?? null]),
+    ).toEqual([
+      ["Losartan", "50 mg", null],
+      ["Penicillin", "500 mg", null],
+      ["Aspirin", "100 IU", null],
+    ]);
     // A letter off that no language's ending explains is still the name's doubt.
     expect(
       rowsOf(

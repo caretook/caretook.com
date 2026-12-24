@@ -33,7 +33,7 @@ export const joinRaw = (words: readonly Word[]) =>
 
 export const capitalize = (text: string) => (text ? text[0]!.toUpperCase() + text.slice(1) : text);
 
-export const STRENGTH_UNITS = "mg|mcg|µg|ug|g|gm|ml|mls|units?|iu|meq|%";
+export const STRENGTH_UNITS = "mg|mcg|µg|ug|g|gm|ml|mls|units?|iu|ui|meq|%";
 /** A unit, maybe per volume: "mg", "units/ml", "mg/5ml". */
 const UNIT = `(?:${STRENGTH_UNITS})(?:/\\d*(?:ml|l))?`;
 const STRENGTH_UNIT = new RegExp(`^${UNIT}$`);
@@ -49,6 +49,8 @@ export const UNIT_TEXT: Record<string, string> = {
   gm: "g",
   unit: "units",
   iu: "IU",
+  // As Spanish writes it: "unidades internacionales".
+  ui: "IU",
   meq: "mEq",
 };
 /** "10" "mg" → "10 mg"; "100" "units/ml" → "100 units/mL". */

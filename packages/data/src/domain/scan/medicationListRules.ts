@@ -134,7 +134,7 @@ const OTHER_PART = new RegExp(
 const UNIT_WORD = /^(?:mg|mcg|g|kg|ml|l|meq|units?|iu|u|hr|hrs?|mm|cm)$/i;
 /** Words beside a form that say what kind it is: no value's, and nothing of another row. */
 const FORM_SAID = new Set(
-  "oral eye ear nasal pen pens nebulizer nebuliser concentrate chewable suppository suppositories solution suspension elixir syrup vial vials ointment gel lotion powder injection inhaler aerosol spray drops patch packet packets sachet sachets syringe syringes".split(
+  "oral eye ear nasal pen pens nebulizer nebuliser concentrate chewable suppository suppositories solution suspension elixir syrup vial vials ointment gel lotion powder injection inhaler aerosol spray drops patch packet packets sobre sobres sachet sachets syringe syringes".split(
     " ",
   ),
 );
@@ -566,6 +566,15 @@ const saysState = (text: string) =>
   DATE_RANGE.test(text) ||
   (DO_NOT.test(text) && words(text).length <= 6);
 /** Whether a Stopped or End column, or such a label, holds an answer: anything but nothing or a no. */
+/** A name as written with no letter doubled, no "th", "ph", "ch" or "y", and no ending vowel: alike in two languages. */
+const plainSpelling = (word: string) =>
+  foldSearchText(word)
+    .replace(/th/g, "t")
+    .replace(/ph/g, "f")
+    .replace(/ch/g, "c")
+    .replace(/y/g, "i")
+    .replace(/(\p{L})\1/gu, "$1")
+    .replace(/[aeo]$/, "");
 const YES_NO = /^(?:yes|y|s[ií]|no|n)$/i;
 const isAnswer = (text: string) =>
   /[\p{L}\d]/u.test(text) &&
@@ -621,7 +630,9 @@ const leftOver = (
         .replace(LEAD, "")
         .replace(BRAND_SAID, " ")
         // A microgram however it is printed is the "mcg" the strength has.
-        .replace(/(\d\s*)(?:[\u00b5\u03bcu]g)(?![\p{L}\p{N}])/giu, "$1mcg");
+        .replace(/(\d\s*)(?:[\u00b5\u03bcu]g)(?![\p{L}\p{N}])/giu, "$1mcg")
+        // And "UI" is the "IU" it has, as Spanish writes it.
+        .replace(/(\d\s*)ui(?![\p{L}\p{N}])/giu, "$1iu");
       return tokens(again ? foldSearchText(said).replace(again, " ") : said);
     })
     .filter((token) => {
@@ -877,7 +888,10 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
     for (const end of ends)
       for (const tried of [end, end.replace(/ti/gi, "thy"), end.replace(/f/gi, "ph")])
         if (tried !== word && lists.matchName(tried) !== null) return tried;
-    return null;
+    // Or spells it as that language does, letter for letter ("Nitroglicerina", "Alopurinol", "Amoxicilina"):
+    // the one listed name near it that is the same word once both are written plainly.
+    const near = lists.nearName?.(word) ?? null;
+    return near && !/\s/.test(near) && plainSpelling(near) === plainSpelling(word) ? near : null;
   };
   /**
    * "Metoprolol / 25 mg / 1 tablet / twice a day / heart": fields with a mark between them. The first are the
@@ -1766,7 +1780,11 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
 
     // Words no field took: another medicine's line, or a part of this one that was misread.
     // A microgram however it is printed ("µg", "ug") is the "mcg" the strength has.
-    const micro = /mcg/.test(values.strength ?? "") ? ["ug", "\u00b5g", "\u03bcg"] : [];
+    const micro = /mcg/.test(values.strength ?? "")
+      ? ["ug", "\u00b5g", "\u03bcg"]
+      : /IU/.test(values.strength ?? "")
+        ? ["ui"]
+        : [];
     const taken = new Set(
       [
         values.name,
@@ -1797,6 +1815,8 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
           (word) =>
             /\p{L}/u.test(word) &&
             !taken.has(word) &&
+            // "Losartán": the name with its accent is the name.
+            !taken.has(foldSearchText(word)) &&
             !LABEL_WORDS.has(word) &&
             !formOf(word) &&
             !isRelease(word) &&
