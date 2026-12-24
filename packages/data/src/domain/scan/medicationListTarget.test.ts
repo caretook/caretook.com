@@ -312,6 +312,42 @@ describe("medicationListTarget", () => {
     ]);
   });
 
+  it("offers a wave only for a line proved innocent: no word written large inside it, no bottle", () => {
+    const ROWS = ["Lisinopril 10 mg - 1 tablet daily", "Metformin 500 mg - 1 tablet twice daily"];
+    const kinds = (line: string) =>
+      rowsOf(typed(...ROWS, line)).map((row) => row.why?.kind ?? row.doubt ?? null);
+    // A name no list has, written large inside a sentence.
+    for (const line of [
+      "Dr. Amari told us on Tuesday that the little pink Norbexil has served its purpose",
+      "The empty bottle goes back to the shop",
+      "ASK ABOUT THE PINK ONES",
+    ]) {
+      expect(kinds(line), line).not.toContain("aside");
+      expect(kinds(line), line).not.toContain(null);
+    }
+    // A person after a title, a day, a month, who the note is for: none names a medicine.
+    for (const line of [
+      "Thank you to nurse Ann for everything",
+      "The dog goes to Aunt Rosa on Friday",
+      "Love you, Mum",
+      "El pan dulce es para los nietos",
+    ])
+      expect(kinds(line), line).toEqual(["aside", "aside"]);
+  });
+
+  it("leaves a row for a look where its directions hold another medicine, or a sentence that is no direction", () => {
+    const second = (line: string) =>
+      rowsOf(typed("Lisinopril 10 mg - 1 tablet daily", line))[1]?.doubt ?? null;
+    expect(second("Omeprazole 20 mg - 1 capsule before breakfast with the furosemide")).toBe("unsure");
+    expect(second("Omeprazole 20 mg - 1 capsule before breakfast. Ask Sam about the rest.")).not.toBeNull();
+    // A caution or more of how it is taken is the directions' own.
+    expect(second("Omeprazole 20 mg - 1 capsule before breakfast. Do not crush.")).toBeNull();
+    expect(second("Omeprazole 20 mg - 1 capsule before breakfast. Take with water.")).toBeNull();
+    expect(
+      second("Loperamide 2 mg - 2 capsules after first loose stool, then 1 after each, max 8 a day"),
+    ).toBeNull();
+  });
+
   it("offers no wave for a line that says how some medicine is taken", () => {
     // The line is a medicine's own, lost from its row: waved off, the page's other rows would tick without it.
     const rows = rowsOf(

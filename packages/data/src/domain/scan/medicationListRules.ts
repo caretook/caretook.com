@@ -152,6 +152,44 @@ const FORM_SAID = new Set(
 /** A phone number or an address: how to reach someone, and nothing of a medicine. */
 const REACH =
   /\(?\b\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}\b|^\W*\d{1,6}\s+\p{L}[\p{L}\s.]*\b(?:st|street|ave|avenue|rd|road|blvd|boulevard|dr|drive|ln|lane|way|ct|court|hwy|highway|suite|ste|calle|avenida)\b\.?|\b\p{Lu}{2}\s+\d{5}(?:-\d{4})?\s*$/iu;
+const TITLES = new Set(
+  "dr dra doctor doctora nurse enfermera enfermero mr mrs ms miss sr sra srta aunt uncle tia tio".split(" "),
+);
+const CALENDAR = new Set(
+  (
+    "monday tuesday wednesday thursday friday saturday sunday january february march april may june july august " +
+    "september october november december lunes martes miercoles jueves viernes sabado domingo enero febrero marzo " +
+    "abril mayo junio julio agosto septiembre octubre noviembre diciembre i " +
+    // Who a note is from or for, as a family writes it.
+    "mum mom mama mami mother dad papa papi father grandma grandpa granny nana abuela abuelo"
+  ).split(" "),
+);
+/**
+ * Whether a line holds a word written large that is no sentence's first, no day or month, and no person's name
+ * after a title ("Dr. Amari", "nurse Ann Example"): it may be a medicine's name that no list has. A line all in
+ * capitals tells nothing apart, and holds one.
+ */
+const namesSomething = (line: string) => {
+  if (!/\p{Ll}/u.test(line)) return /\p{Lu}{3}/u.test(line);
+  const parts = [...line.matchAll(/\p{L}[\p{L}'’-]*|[.!?:¿¡]/gu)].map(([part]) => part);
+  let opens = true;
+  let names = 0;
+  for (const part of parts) {
+    if (!/\p{L}/u.test(part)) {
+      // A title's own full stop ends no sentence.
+      if (!names) opens = true;
+      continue;
+    }
+    const word = foldSearchText(part);
+    const large = /^\p{Lu}/u.test(part);
+    if (TITLES.has(word)) names = 2;
+    else if (large && names > 0) names--;
+    else if (large && !opens && !CALENDAR.has(word)) return true;
+    else if (!large) names = 0;
+    opens = false;
+  }
+  return false;
+};
 /** A label that opens a page's remarks and says nothing itself. */
 const NOTES_LABEL =
   /^\W*(?:(?:other|additional|general|otras)\s+)?(?:notes?|notas?|comments?|comentarios?|reminders?|recordatorios?)\W*$/i;
@@ -2797,7 +2835,12 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
           (line.match(/\p{L}{6,}/gu) ?? []).some(
             (word) => otherSpelling(word) !== null || (lists.nearName?.(word) ?? null) !== null,
           ) ||
-          firstLines.has(line)),
+          firstLines.has(line) ||
+          // An aside is what is proved innocent. A word written large inside the line may name a medicine no
+          // list has ("the little pink Norbexil has served its purpose"), and a line that speaks of a bottle
+          // speaks of one.
+          namesSomething(line) ||
+          /(?<![\p{L}])(?:bottles?|frascos?|botellas?|envases?)(?![\p{L}])/iu.test(line)),
     )
       ? { ...why, kind: "aside" }
       : why;
@@ -2849,6 +2892,31 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
       ...(worse?.why && { why: worse.why }),
     };
     found.splice(at, 1);
+  }
+  // Directions that hold another medicine's name, or go on in a sentence that opens as no direction does
+  // ("… daily. Please remember that the furosemide is taken every morning"), took a line that was not theirs.
+  for (const [at, row] of found.entries()) {
+    const { directions } = row.reading.values;
+    if (!directions || row.doubt === "stopped" || row.doubt === "unsure") continue;
+    const mine = medicineOf(row);
+    const other = (directions.match(/\p{L}{4,}/gu) ?? []).some((word) => {
+      // Another language's spelling only of a long word that is no direction's own ("after" is no "Aftera").
+      const name =
+        lists.matchName(word) ??
+        (word.length >= 6 && !DIRECTIONS_WORDS.has(foldSearchText(word)) ? otherSpelling(word) : null);
+      return (
+        !!name &&
+        foldSearchText(lists.genericOf?.(name) ?? name) !== mine &&
+        !mine.includes(foldSearchText(name))
+      );
+    });
+    const sentences = directions.split(/(?<=[.;!?])\s+(?=\p{Lu})/u).slice(1);
+    const strays = sentences.some(
+      (one) => !startsDirections(one) && !opensVerbless(one) && !isPlain(one) && !CAUTION.test(one),
+    );
+    if (!other && !strays) continue;
+    const { byField: _, why: _w, ...rest } = row;
+    found[at] = { ...rest, doubt: "unsure" };
   }
   const places = new Map<string, number[]>();
   for (const [at, row] of found.entries()) {
