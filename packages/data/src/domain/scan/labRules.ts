@@ -1,6 +1,6 @@
 import type { Heads, PageColumn } from "./pageColumns";
 import type { PagePlace, PageRow } from "./pageRows";
-import type { ScanText } from "./scanText";
+import type { ScanLine, ScanText } from "./scanText";
 import type { ScanRow } from "./target";
 
 import { LAB_TEXT_LIMITS as LAB_VALUE_LIMITS } from "./labLimits";
@@ -1635,6 +1635,40 @@ const LOOSE_PROOF = 2;
  * order is certain.
  */
 export function readLabReport(text: ScanText): ScanRow<LabKey>[] {
+  return byLanguage(text.lines).flatMap((lines) => readOne({ ...text, lines }));
+}
+
+/**
+ * A file's pages, parted where its language changes: an English report and a Spanish one in one file are read
+ * each by itself, so that neither's language or dates say how the other's dates are read. A page is Spanish by
+ * a Spanish table's header (else by a Spanish word that labels a value), English by any other lab table's; a
+ * page that shows neither goes on with the pages before it. One language, or one page: the file whole.
+ */
+function byLanguage(lines: ScanText["lines"]): ScanText["lines"][] {
+  const pages = new Map<number, ScanLine[]>();
+  for (const line of lines) pages.set(line.page ?? 0, [...(pages.get(line.page ?? 0) ?? []), line]);
+  if (pages.size < 2) return [lines];
+  const runs: { spanish: boolean | null; lines: ScanLine[] }[] = [];
+  for (const [, page] of [...pages.entries()].sort(([a], [b]) => a - b)) {
+    const rows = pageRows({ lines: page });
+    const tables = rows.flatMap((row) => tableOf(row) ?? []);
+    const spanish = tables.some((table) => table.spanish)
+      ? true
+      : tables.length
+        ? false
+        : rows.some((row) => SPANISH_LINE.test(foldHead(row.text)))
+          ? true
+          : null;
+    const run = runs.at(-1);
+    if (run && (spanish === null || run.spanish === null || spanish === run.spanish)) {
+      run.lines.push(...page);
+      run.spanish ??= spanish;
+    } else runs.push({ spanish, lines: [...page] });
+  }
+  return runs.length > 1 ? runs.map((run) => run.lines) : [lines];
+}
+
+function readOne(text: ScanText): ScanRow<LabKey>[] {
   const rows = pageRows(text);
   pageOrder = orderOf(rows);
   try {
@@ -1672,7 +1706,13 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     const page = pageOf(at);
     const before = dates.filter((date) => pageOf(date.row) < page);
     const own = dates.filter((date) => pageOf(date.row) === page);
-    const near = own.length ? page : before.length ? pageOf(before.at(-1)!.row) : pageOf(dates[0]?.row ?? 0);
+    // The nearest by where it stands: the dates come by kind, not in the page's order.
+    const pagesOf = (some: readonly Dated[]) => some.map((date) => pageOf(date.row));
+    const near = own.length
+      ? page
+      : before.length
+        ? Math.max(...pagesOf(before))
+        : Math.min(...pagesOf(dates));
     const named = own.length ? own : dates.filter((date) => pageOf(date.row) === near);
     const rank = Math.min(...named.map((date) => date.rank));
     const surest = named.filter((date) => date.rank === rank);

@@ -6,8 +6,8 @@ import type { LiveEntry } from "./useLiveEntry";
 import { dayStart } from "@caretook/data/domain";
 import { common, entrySections, scan, vitalText } from "@caretook/data/i18n";
 import { isLabResultsDetails, LAB_FLAGS, labTestKey } from "@caretook/data/schema";
-import { useEffect, useState } from "react";
-import { ScanReview, ScanScreen } from "~/components/scan";
+import { useEffect, useId, useState } from "react";
+import { ScanDialog, ScanReview, ScanScreen } from "~/components/scan";
 import { recordAction } from "~/lib/app-shell/recentActions";
 import { removeEntries } from "~/lib/assistant/quickEntry.sync";
 import { formatDate } from "~/lib/core/format";
@@ -63,22 +63,34 @@ export default function LabReportScan({
   const [results] = useState(() => (isLabResultsDetails(entry.details) ? entry.details.results : []));
   const flagWord = (flag: LabFlag) => flags(`lab.${flag}`);
   // The group's values by test and day, as the scan opened: a report scanned twice must not double the history.
-  const [onDays, setOnDays] = useState<ReadonlySet<string>>(() => new Set());
+  // Null until they are read: the review waits for them, since its rows are ticked once, as it opens.
+  const [onDays, setOnDays] = useState<ReadonlySet<string> | null>(null);
+  /** The read failed: the review opens all the same, and says nothing was checked against what is here. */
+  const [unchecked, setUnchecked] = useState(false);
+  const waitId = useId();
   useEffect(() => {
     let live = true;
-    void loadLabHistoryRows(getSync(), groupId).then((rows) => {
-      if (!live) return;
-      setOnDays(
-        labsOnDays(
-          datedLabResults(rows)
-            .filter(({ entryId }) => entryId !== entry.id)
-            .map(({ result, occurredAt, timeZone }) => ({
-              name: result.name,
-              day: dayKeyIn(occurredAt, timeZone),
-            })),
-        ),
-      );
-    });
+    void loadLabHistoryRows(getSync(), groupId).then(
+      (rows) => {
+        if (!live) return;
+        setOnDays(
+          labsOnDays(
+            datedLabResults(rows)
+              .filter(({ entryId }) => entryId !== entry.id)
+              .map(({ result, occurredAt, timeZone }) => ({
+                name: result.name,
+                day: dayKeyIn(occurredAt, timeZone),
+              })),
+          ),
+        );
+      },
+      (error: unknown) => {
+        if (!live) return;
+        console.error("lab scan: the group's lab history wasn't read", error);
+        setUnchecked(true);
+        setOnDays(new Set());
+      },
+    );
     return () => {
       live = false;
     };
@@ -103,6 +115,15 @@ export default function LabReportScan({
       />
     );
 
+  if (!onDays)
+    return (
+      <ScanDialog titleId={waitId} modal data-lab-history-wait="" onCancel={onDone}>
+        <p id={waitId} className="p-6" role="status">
+          {said("labs.checking")}
+        </p>
+      </ScanDialog>
+    );
+
   const rules: ReviewRules<LabKey> = {
     name: "name",
     isHere: (values) => (isLabHere(values, results, onDays) ? "here" : false),
@@ -119,13 +140,14 @@ export default function LabReportScan({
   const dayWord = (day: string) => formatDate(`${day}T00:00:00Z`, "monthDayYear", "UTC");
   const entryDay = dayKeyIn(entry.occurredAt, entry.timeZone);
   // Where the results go is said before anything is ticked: the day they are saved under, or an entry a date.
-  const lead = listed.found.every(({ reading }) => isLabHere(reading.values, results, onDays))
+  const where = listed.found.every(({ reading }) => isLabHere(reading.values, results, onDays))
     ? said("labs.leadHere", { count })
     : several
       ? said("labs.leadDates", { count, dates: days.length })
       : days[0] && live.isNew && !results.length
         ? said("labs.leadDay", { count, day: dayWord(days[0]) })
         : said(days[0] ? "labs.leadEntryDay" : "labs.leadNoDay", { count, day: dayWord(entryDay) });
+  const lead = unchecked ? `${said("labs.unchecked")} ${where}` : where;
   const range = ({ low, high, rangeText }: Partial<Record<LabKey, string>>) =>
     rangeText
       ? flags("lab.rangeWords", { range: rangeText })

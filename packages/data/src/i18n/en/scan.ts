@@ -175,6 +175,8 @@ export const scan = defineNamespace("scan", {
     ask: "Read as “{{value}}”. Is that right?",
     askLikely: "Read as “{{value}}”. Is it {{likely}}?",
     askRead: "Read as “{{value}}”.",
+    checking: "Checking which results are already here…",
+    unchecked: "Couldn't check which results are already here: look for ones you have before you add them.",
     askWhich: "Read as “{{value}}”. Which number is it?",
     twoWays: "Pick which number this is first.",
     yes: "Yes, {{value}}",

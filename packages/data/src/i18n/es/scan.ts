@@ -177,6 +177,9 @@ export default {
       ask: "Se leyó «{{value}}». ¿Es correcto?",
       askLikely: "Se leyó «{{value}}». ¿Es {{likely}}?",
       askRead: "Se leyó «{{value}}».",
+      checking: "Comprobando qué resultados ya están aquí…",
+      unchecked:
+        "No se pudo comprobar qué resultados ya están aquí: busca los que ya tienes antes de agregarlos.",
       askWhich: "Se leyó «{{value}}». ¿Qué número es?",
       twoWays: "Primero elige qué número es.",
       yes: "Sí, {{value}}",

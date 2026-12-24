@@ -19,6 +19,12 @@ const sure = (...lines: string[]) =>
     .filter((row) => !row.doubt)
     .map((row) => said(row.reading.values));
 
+/** As a PDF gives them: each cell at its column's place, each line on its page. */
+const sheet = (page: number, ...lines: string[]) =>
+  lines.flatMap((line, y) =>
+    line.split("|").map((cell, x) => ({ ...at([0, 260, 360, 460][x]!, y, cell.trim()), page })),
+  );
+
 describe("a row is sure only when nothing on its lines went unread", () => {
   it("a value over its name, a range over its name, a column at a time: the blocks are out of step, none sure", () => {
     expect(
@@ -323,11 +329,6 @@ describe("a row is sure only when nothing on its lines went unread", () => {
   });
 
   it("a date holds for its own page: a second page's report takes its own date, for a look", () => {
-    // As a PDF gives them: each cell at its column's place, each line on its page.
-    const sheet = (page: number, ...lines: string[]) =>
-      lines.flatMap((line, y) =>
-        line.split("|").map((cell, x) => ({ ...at([0, 260, 360, 460][x]!, y, cell.trim()), page })),
-      );
     const head = "Test | Result | Units | Reference Range";
     const rows = readLabReport({
       // Turned level, as the PDF reader hands pages over: each wholly under the one before.
@@ -367,6 +368,51 @@ describe("a row is sure only when nothing on its lines went unread", () => {
       // A page with no date goes on from the page before it.
       ["Chloride 101 mmol/L 98-107 2026-12-04", "unsure", ["day"]],
       ["Albumin 4.2 g/dL 3.5-5.0 2026-12-04", "unsure", ["day"]],
+    ]);
+  });
+
+  it("a page with no date goes on from the nearest dated page before it, whatever kind of date that page has (B-3630)", () => {
+    const head = "Test | Result | Units | Reference Range";
+    const rows = readLabReport({
+      lines: level([
+        ...sheet(0, "Lipids December 1, 2026", head, "Cholesterol | 180 | mg/dL | 125 - 200", "Page 1 of 3"),
+        ...sheet(1, "Collected: December 2, 2026", head, "Sodium | 139 | mmol/L | 135 - 145", "Page 2 of 3"),
+        ...sheet(2, head, "Chloride | 101 | mmol/L | 98 - 107", "Page 3 of 3"),
+      ]),
+      barcodes: [],
+    });
+    expect(rows.map((row) => [row.reading.values.name, row.reading.values.day])).toEqual([
+      ["Cholesterol", "2026-12-01"],
+      ["Sodium", "2026-12-02"],
+      ["Chloride", "2026-12-02"],
+    ]);
+  });
+
+  it("an English report keeps its month-first dates beside a Spanish report in the same file (B-3631)", () => {
+    const english = sheet(
+      0,
+      "Collected: 12/03/2026",
+      "Test | Result | Units | Reference Range",
+      "Sodium | 139 | mmol/L | 135 - 145",
+      "Page 1 of 2",
+    );
+    const spanish = sheet(
+      1,
+      "Fecha de toma: 4 de diciembre de 2026",
+      "Prueba | Resultado | Unidades | Valores de referencia",
+      "Potasio | 4.1 | mmol/L | 3.5 - 5.1",
+      "Página 2 de 2",
+    );
+    const days = (lines: ReturnType<typeof sheet>) =>
+      readLabReport({ lines: level(lines), barcodes: [] }).map((row) => [
+        row.reading.values.name,
+        row.reading.values.day,
+      ]);
+    // Alone, and beside the other: the same day.
+    expect(days(english)).toEqual([["Sodium", "2026-12-03"]]);
+    expect(days([...english, ...spanish])).toEqual([
+      ["Sodium", "2026-12-03"],
+      ["Potasio", "2026-12-04"],
     ]);
   });
 
