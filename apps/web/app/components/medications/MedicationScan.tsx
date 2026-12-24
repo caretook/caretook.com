@@ -6,6 +6,7 @@ import type { ListedMedications } from "./MedicationListReview";
 
 import { common, scan } from "@caretook/data/i18n";
 import { useState } from "react";
+import { useScanDoor } from "~/components/quick-entry/useScanDoor";
 import { ScanScreen } from "~/components/scan";
 import { toast } from "~/components/ui";
 import { useFlag } from "~/lib/app-shell/flags";
@@ -24,7 +25,9 @@ type MedicinesKind = "medicationLabel" | "medicationList";
  * The scan of a medicine's label or box, or of a whole medication list, for the Add medication form. A label
  * is checked here in its quick check (`MedicationLabelCheck`) and saved, then `onScanned`; "More details"
  * there, or a form that already holds something of the person's (`toForm`), hands its reading to the form
- * (`onDone`). A list is checked row by row here, saved, and then `onScanned`. Loaded only when it opens.
+ * (`onDone`). A list is checked row by row here, saved, and then `onScanned`. Where `onMany` is given (a new
+ * medicine's form) one scan can follow another ("Done, scan another"): with more than one they wait in Jot,
+ * which opens over the form (`useScanDoor`). Loaded only when it opens.
  */
 export default function MedicationScan({
   passes,
@@ -32,6 +35,7 @@ export default function MedicationScan({
   toForm,
   onDone,
   onScanned,
+  onMany,
   onCancel,
 }: {
   passes: readonly LocalPass[];
@@ -41,6 +45,8 @@ export default function MedicationScan({
   onDone: (scanned: ScannedMedication) => void;
   /** A list's medications were added: how many. */
   onScanned: (count: number) => void;
+  /** Several were scanned and wait in Jot, these lines of it: the scan is over. Left out, a scan is always one. */
+  onMany?: (lines: readonly number[]) => void;
   onCancel: () => void;
 }) {
   const said = useText(scan);
@@ -108,6 +114,16 @@ export default function MedicationScan({
         }
       : undefined;
 
+  const door = useScanDoor<MedicinesKind>({
+    on: !!onMany,
+    onOne: (found) => {
+      const first = found.readings[0];
+      if (first) void show(found, first);
+      else onCancel();
+    },
+    onMany: (lines) => onMany?.(lines),
+  });
+
   if (label) {
     const { found, ...check } = label;
     return (
@@ -136,11 +152,8 @@ export default function MedicationScan({
           loading: said("medication.loading"),
         }}
         loading={loading}
-        onDone={(found) => {
-          const first = found.readings[0];
-          if (first) void show(found, first);
-          else onCancel();
-        }}
+        another={door.another}
+        onDone={door.done}
         onCancel={onCancel}
       />
     );

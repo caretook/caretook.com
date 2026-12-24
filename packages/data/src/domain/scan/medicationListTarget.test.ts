@@ -239,7 +239,8 @@ describe("medicationListTarget", () => {
         "Lisinopril 10 mg tablet",
         "Take 1 tablet daily",
         "Polyethylene glycol 17 g packet",
-        "Mix 1 packet in water once daily",
+        // "Mix …" is read as the packet's own directions since the label reader learned the word.
+        "Stir 1 packet in water once daily",
       ),
     );
     expect(rows.map((row) => row.doubt ?? null)).not.toContain(null);

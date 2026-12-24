@@ -30,6 +30,8 @@ import {
 import { HeldTags } from "~/components/tags";
 import { DayField } from "~/components/ui/date";
 import { useFlag } from "~/lib/app-shell/flags";
+import { useQuickEntryOpen } from "~/lib/assistant/quickEntryOpen";
+import { scansNow } from "~/lib/scan/waitingScans";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { CONDITION_IDS_PATH } from "~/lib/profiles/medicationConditions.sync";
@@ -210,6 +212,21 @@ export function MedicationForm({
     setScanning(false);
     if (!holdsEdits()) onScanned?.();
   };
+  // Several were scanned from here and wait in Jot, open over this form (`useScanDoor`). Once Jot is closed with
+  // none of them left waiting, a form nobody typed in has nothing left to do, and closes as after a list's scan.
+  const [inJot, setInJot] = useState<readonly number[] | null>(null);
+  const jotOpen = useQuickEntryOpen();
+  const jotSeen = useRef(false);
+  useEffect(() => {
+    if (!inJot) return;
+    if (jotOpen) return void (jotSeen.current = true);
+    if (!jotSeen.current) return;
+    jotSeen.current = false;
+    setInJot(null);
+    const waits = scansNow().some((one) => inJot.includes(one.id) && !one.added && !one.removed);
+    if (!waits && !holdsEdits()) onScanned?.();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- judged as Jot closes, by what the form holds then
+  }, [inJot, jotOpen]);
   const scanned = (read: ScannedMedication) => {
     setScanning(false);
     if (!formRef.current || !readAnything(read)) return;
@@ -622,6 +639,11 @@ export function MedicationForm({
             toForm={scanning.toForm}
             onDone={scanned}
             onScanned={listScanned}
+            // Only a new medicine's form scans (the button isn't on one that exists), so one scan may follow another.
+            onMany={(lines) => {
+              setScanning(false);
+              setInJot(lines);
+            }}
             onCancel={() => setScanning(false)}
           />
         </Suspense>

@@ -11,6 +11,8 @@ import { allergy } from "../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../test/found";
 import { pasteText } from "../../../../../test/pasteText";
 import { capture, onPhone } from "../../../../../test/standInCapture";
+import { closeQuickEntry, offerQuickEntry, quickEntryIsOpen } from "~/lib/assistant/quickEntryOpen";
+import { markAdded, dropWaitingScans, scansNow } from "~/lib/scan/waitingScans";
 import {
   dialogButton,
   field,
@@ -89,6 +91,83 @@ const saved = (device: Awaited<ReturnType<typeof open>>, name: string) =>
   device.query<Record<string, unknown>>("SELECT * FROM medication WHERE name = ?", [name]);
 
 beforeEach(() => capture.reset());
+
+// The user, 2026-12-24: "realistically done, scan another should work no matter where it is opened from".
+describe("one scan after another, where the frame offers Jot", () => {
+  const inScan = (name: string) =>
+    page
+      .elementLocator(document.querySelector("[data-scan-screen]")!)
+      .getByRole("button", { name, exact: true });
+  const waiting = () => scansNow().filter((one) => one.found);
+  const offered = () => {
+    onTestFinished(offerQuickEntry(true));
+    onTestFinished(dropWaitingScans);
+    onTestFinished(closeQuickEntry);
+  };
+  /** Two bottles scanned from the Add medication form, and Done. */
+  const scanTwo = async () => {
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    await expect.poll(() => (capture.show(label("A")), read())).toBe(9);
+    await userEvent.click(inScan("Done, scan another"));
+    await expect.poll(() => document.querySelectorAll("[data-scan-kept]").length).toBe(1);
+    await expect.poll(() => (capture.show(label("B")), read())).toBeGreaterThan(5);
+    await userEvent.click(inScan("Done"));
+    await waitUntil(() => !document.querySelector("[data-scan-screen]"), "the scan to close");
+  };
+
+  test("one bottle and Done is its quick check, as before, and nothing waits in Jot", async () => {
+    offered();
+    await open();
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    await expect.poll(() => (capture.show(label("A")), read())).toBe(9);
+    await expect.element(inScan("Done, scan another")).toBeEnabled();
+    await userEvent.click(inScan("Done"));
+    await found(() => document.querySelector("[data-scan-more]"));
+    expect(waiting()).toEqual([]);
+    expect(quickEntryIsOpen()).toBe(false);
+  });
+
+  test("two bottles wait in Jot, which opens over the form; once they are added there and Jot is closed, the untouched form closes", async () => {
+    offered();
+    const device = await open();
+    await scanTwo();
+    // No check of the form's own: both are Jot's lines, and the form is where it was, under Jot.
+    expect(document.querySelector("[data-scan-more]")).toBeNull();
+    expect(waiting().map((one) => one.as)).toEqual(["medicationLabel", "medicationLabel"]);
+    expect(quickEntryIsOpen()).toBe(true);
+    expect(FORM()).not.toBeNull();
+    // Added in Jot, as its "Check 2" does, and Jot closed.
+    for (const one of waiting()) markAdded(one.id, { id: `made-up-${one.id}`, label: "Added" });
+    closeQuickEntry();
+    await expect.poll(() => !SHEET() && device.location()).toBe(LIST);
+  });
+
+  /** Jot's sheet, closed, has gone from over the form. */
+  const jotGone = () => waitUntil(() => !!FORM() && !FORM()!.closest("[inert]"), "Jot's sheet to go");
+
+  test("the form stays while its scans still wait", async () => {
+    offered();
+    await open();
+    await scanTwo();
+    closeQuickEntry();
+    await jotGone();
+    expect(waiting().length).toBe(2);
+  });
+
+  test("a form with the person's own words in it stays after its scans are added", async () => {
+    offered();
+    await open();
+    await userEvent.fill(await found(() => field("name")), "Made-up medicine");
+    await userEvent.keyboard("{Escape}");
+    await scanTwo();
+    for (const one of waiting()) markAdded(one.id, { id: `made-up-${one.id}`, label: "Added" });
+    closeQuickEntry();
+    await jotGone();
+    expect(field("name")?.value).toBe("Made-up medicine");
+  });
+});
 
 describe("Scan label", () => {
   /** Scans label A into an empty form: its quick check is up. */

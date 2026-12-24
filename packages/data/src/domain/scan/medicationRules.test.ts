@@ -1277,3 +1277,28 @@ describe("medicationTarget's rules, filling first: what is guessed is marked", (
     expect(doubted(drug, "TAKE 1 TABLET DAILY", "Filled: 04/03/2026")).not.toContain("lastFilledOn");
   });
 });
+
+// The coordinator, 2026-12-24 (m367): "Mix 1 packet in water once daily" stayed "packet".
+it("directions open on every verb a label gives: to mix, sprinkle, swallow or rub, in Spanish too", () => {
+  for (const directions of [
+    "MIX 1 PACKET IN WATER ONCE DAILY",
+    "SPRINKLE 1 CAPSULE ON FOOD TWICE DAILY",
+    "SWALLOW 1 TABLET WHOLE ONCE DAILY",
+    "RUB A THIN LAYER ON THE SKIN TWICE DAILY",
+    "DISSOLVE 1 TABLET UNDER THE TONGUE ONCE DAILY",
+    "CHEW 1 TABLET TWICE DAILY",
+    "PLACE 1 PATCH ON THE SKIN ONCE DAILY",
+    "SPRAY 1 SPRAY IN EACH NOSTRIL ONCE DAILY",
+    "INSTILL 1 DROP IN EACH EYE TWICE DAILY",
+    "MEZCLE 1 SOBRE EN AGUA UNA VEZ AL DIA",
+    "DISUELVA 1 TABLETA BAJO LA LENGUA UNA VEZ AL DIA",
+    "MASTIQUE 1 TABLETA DOS VECES AL DIA",
+    "ESPOLVOREE 1 CAPSULA SOBRE LA COMIDA DOS VECES AL DIA",
+    "COLOQUE 1 PARCHE SOBRE LA PIEL UNA VEZ AL DIA",
+    "ROCIE 1 VEZ EN CADA FOSA NASAL UNA VEZ AL DIA",
+    "INSTILE 1 GOTA EN CADA OJO DOS VECES AL DIA",
+    "TRAGUE 1 TABLETA ENTERA UNA VEZ AL DIA",
+    "FROTE UNA CAPA FINA SOBRE LA PIEL DOS VECES AL DIA",
+  ])
+    expect(read("EXAMPLOL 5 MG", directions, "QTY: 30").values.directions, directions).toBe(directions);
+});

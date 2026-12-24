@@ -3,6 +3,7 @@ import type { ListedContacts } from "./ContactsReview";
 
 import { scan } from "@caretook/data/i18n";
 import { useState } from "react";
+import { useScanDoor } from "~/components/quick-entry/useScanDoor";
 import { ScanScreen } from "~/components/scan";
 import { useText } from "~/lib/i18n/useText";
 import { contactReader } from "~/lib/providers/contactReader";
@@ -11,7 +12,8 @@ import { ContactsReview, listedContacts } from "./ContactsReview";
 /**
  * The scan of a page of contacts (a care team page, a staff list, a discharge sheet, a card), for Add contact.
  * One contact or many, they are checked row by row here, saved together, and then `onScanned`. A page is read
- * from a photo or a file, so there is no moving camera. Loaded only when it opens.
+ * from a photo or a file, so there is no moving camera. With more than one page scanned ("Done, scan another")
+ * they wait in Jot, which opens over the form (`useScanDoor`). Loaded only when it opens.
  */
 export default function ContactScan({
   providers,
@@ -25,6 +27,14 @@ export default function ContactScan({
 }) {
   const said = useText(scan);
   const [listed, setListed] = useState<ListedContacts | null>(null);
+  const door = useScanDoor<"contacts">({
+    onOne: ({ readings, pages }) => {
+      const first = readings[0];
+      if (first?.rows !== "many") return onCancel();
+      setListed(listedContacts(first.found, pages));
+    },
+    onMany: onCancel,
+  });
 
   if (!listed)
     return (
@@ -36,11 +46,8 @@ export default function ContactScan({
           how: said("contact.how"),
           nothing: said("contact.nothing"),
         }}
-        onDone={({ readings, pages }) => {
-          const first = readings[0];
-          if (first?.rows !== "many") return onCancel();
-          setListed(listedContacts(first.found, pages));
-        }}
+        another={door.another}
+        onDone={door.done}
         onCancel={onCancel}
       />
     );

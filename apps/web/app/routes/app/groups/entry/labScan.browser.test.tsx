@@ -5,8 +5,10 @@ import type { Device } from "../../../../../test/device";
 import { common } from "@caretook/data/i18n";
 import { LAB_PAGES } from "@caretook/data/scan-lab-pages";
 import { photographed } from "@caretook/data/scan-pages";
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { closeQuickEntry, offerQuickEntry, quickEntryIsOpen } from "~/lib/assistant/quickEntryOpen";
+import { dropWaitingScans, scansNow } from "~/lib/scan/waitingScans";
 import { clearToasts } from "~/components/ui";
 import { clearRecentActions } from "~/lib/app-shell/recentActions";
 import { postedDay, typeDay } from "../../../../../test/dayField";
@@ -506,6 +508,74 @@ describe("a long report", () => {
 });
 
 describe("Scan report, in the phone app", () => {
+  /** A photo of a made-up report, as the phone's reader gives it. */
+  const photoOf = async (id: string, said: (text: string) => string = (text) => text) => {
+    const printed = LAB_PAGES.find((one) => one.id === id)!.lines;
+    capture.still = {
+      lines: photographed(printed, 0.1, 0.0002).map((line) => ({ ...line, text: said(line.text) })),
+      barcodes: [],
+      pages: 1,
+      pagesRead: 1,
+    };
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 40;
+    canvas.getContext("2d")!.fillRect(0, 0, 40, 40);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+    const files = new DataTransfer();
+    files.items.add(new File([blob!], "photo.png", { type: "image/png" }));
+    const input = await found(() => document.querySelector<HTMLInputElement>("[data-scan-photo]"));
+    input.files = files.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    await found(() => document.querySelector("[data-scan-taken]"));
+  };
+  const inScan = (name: string) =>
+    page
+      .elementLocator(document.querySelector("[data-scan-screen]")!)
+      .getByRole("button", { name, exact: true });
+  const waiting = () =>
+    scansNow()
+      .filter((one) => one.found)
+      .map((one) => one.as);
+  /** The frame offers Jot, and the entry's scanner is open. */
+  const openOffered = async () => {
+    onTestFinished(offerQuickEntry(true));
+    onTestFinished(dropWaitingScans);
+    onTestFinished(closeQuickEntry);
+    onPhone();
+    await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
+    await userEvent.click(page.getByRole("button", { name: "Scan report", exact: true }));
+  };
+
+  // The user, 2026-12-24: "realistically done, scan another should work no matter where it is opened from".
+  test("another page of the same day's report grows the one report, which still goes into this entry", async () => {
+    await openOffered();
+    await photoOf(TABLE);
+    await userEvent.click(inScan("Done, scan another"));
+    await expect.poll(() => document.querySelectorAll("[data-scan-kept]").length).toBe(1);
+    await photoOf("L03OtherOrderPdf");
+    // Still one, with both pages' results.
+    expect(document.querySelectorAll("[data-scan-kept]").length).toBe(0);
+    await userEvent.click(inScan("Done"));
+    await expect.poll(() => rows().length).toBeGreaterThan(6);
+    expect(waiting()).toEqual([]);
+    expect(quickEntryIsOpen()).toBe(false);
+  });
+
+  test("a report of another day is a second one: both wait in Jot, which opens over the entry", async () => {
+    await openOffered();
+    await photoOf(TABLE);
+    await userEvent.click(inScan("Done, scan another"));
+    // The same made-up report, as collected two weeks before.
+    await photoOf(TABLE, (text) =>
+      text.replace("12/03/2026", "11/19/2026").replace("12/04/2026", "11/20/2026"),
+    );
+    await userEvent.click(inScan("Done"));
+    await waitUntil(() => !document.querySelector("[data-scan-screen]"), "the scan to close");
+    expect(rows()).toEqual([]);
+    expect(waiting()).toEqual(["labResults", "labResults"]);
+    expect(quickEntryIsOpen()).toBe(true);
+  });
+
   test("a photo of a report, held neither square nor flat, gives the review its rows, each with its printed line, and saves them", async () => {
     onPhone();
     const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });

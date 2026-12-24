@@ -29,8 +29,9 @@ const only = (found: readonly (string | undefined)[]): Answer => {
 // ---------------------------------------------------------------------------
 
 const VERBS =
-  "take|use|apply|inhale|inject|give|place|instill|chew|dissolve|insert|spray|swish|drink|put|tome|tomar|usar|" +
-  "aplique|aplicar|inhalar|inyecte|ponga|coloque|mastique|disuelva";
+  "take|use|apply|inhale|inject|give|place|instill|chew|dissolve|insert|spray|swish|drink|put|mix|sprinkle|" +
+  "swallow|rub|tome|tomar|usar|aplique|aplicar|inhalar|inyecte|ponga|coloque|mastique|disuelva|mezcle|mezclar|" +
+  "espolvoree|roc[ií]e|instile|trague|beba|frote";
 const VERB = new RegExp(
   `^\\W*(?:(?:directions?|sig|instructions?|instrucciones|indicaciones)\\s*[:.-]\\s*)?(?:${VERBS})\\b`,
   "i",
