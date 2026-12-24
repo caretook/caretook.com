@@ -12,8 +12,9 @@ The label scan ([scan](scan.md)) grown to whole pages: a medication list, a page
 
 ## The medication list rules
 
-- **Judged by a corpus** (`corpus.fixture.ts`, `corpusScore.ts`, `corpus.test.ts`): made-up pages of the kinds people have (a portal's table or cards, a discharge list, a pharmacy printout, a note, Spanish, a doctor's list), each with its right rows, a point for each row's name, strength, directions and stopped. A rule change must raise the score with no page down (`SHORT` holds what is short; `CORPUS_TABLE=1` prints the table). A fault found is a new page first, not a new phrase rule.
-- **Stopped** only where the page says it as the medicine's state: under a heading, in a status column or after "Status:", on a line of its own that starts with a plain stop word, straight after the name, strength and form, or in brackets. Elsewhere the words are directions, never cut, and the medicine is current. A stop field every entry has says nothing where it is empty.
+- **Judged by a corpus** of 78 made-up pages (`corpus.fixture.ts`; `heldout.fixture.ts` and `fresh.fixture.ts`, a reviewer's two sets), each with its right rows, a point for each row's name, strength, directions and stopped: `corpus.test.ts` with the fixtures' names, `lib/medications/listCorpus.test.ts` with the app's own list. A rule change must raise the score with no page down (`SHORT` holds what is short; `CORPUS_TABLE=1` prints the table). A fault found is a new page first, not a new phrase rule.
+- **What to expect of a page of a kind nobody wrote down:** about 8 fields in 10. The two sets scored 80% and 78% while unseen (directions 6 in 10, a medicine in 10 missed, none invented), beside 99% once fitted. Every row is seen before Save, so doubt fills and never blanks.
+- **Stopped** only where the page says it as the medicine's state: under a heading, in a status column or after "Status:", on a line of its own that starts with a plain stop word ("on hold" and "held" too), straight after the name, strength and form, or in brackets. Elsewhere the words are directions, never cut, and the medicine is current. A stop field every entry has says nothing where it is empty.
 - **A line under a medicine** with no strength of its own stays on it as words (a salt, a brand); a name over its own strength line is its own row, listed or not. Two medicines on one line part only where the first says its form: without one it is a combination.
 
 ## Readers and weighing
@@ -36,7 +37,7 @@ The label scan ([scan](scan.md)) grown to whole pages: a medication list, a page
 ## Where it is
 
 - **Add medication** (`MedicationScan`): a label fills the form; a list goes to the review.
-- **Add contact** (`ContactScan`) and both setup steps: a page of contacts goes to the review. A new place's kind comes from its name.
+- **Add contact** (`ContactScan`) and both setup steps: a page of contacts goes to the review. A new place's kind comes from its name. A practice printed over its one person, as a business card has it, is that person's place and one row; over several people, or with a phone or address of its own, it is a row (`cards.fixture.ts`, scored by `cards.test.ts`).
 - **Jot** (`QuickEntryScan`, lazy): its button shows while the box is empty. What was scanned becomes one card: a label opens Add medication with the fields filled (`scanHandover.ts`, in memory, dropped when the app is left), a list or contacts open their review, and "Make it a note" puts the words in the box as a plain note (`noteWords`). Remove leaves its own Undo line for 20 s (a toast can't be reached from the modal sheet), the scan in memory until then.
 
 ## A new kind
