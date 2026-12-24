@@ -46,6 +46,8 @@ export type DisplayTryResult = {
   tallies: Record<string, Partial<Record<Arm, ArmTally>>>;
   /** Snaps that gave no photo at all, by the kind of failure. */
   failed: Record<string, number>;
+  /** Stills taken, judged or not, by the camera that gave them. */
+  stills?: Record<string, number>;
 };
 
 export const emptyResult = (build: string): DisplayTryResult => ({
@@ -57,7 +59,10 @@ export const emptyResult = (build: string): DisplayTryResult => ({
 });
 
 export type ArmRead = { rows: string[] } | { failed: string };
-export type SnapRead = { arms: Record<Exclude<Arm, "live">, ArmRead> } | { failed: string };
+/** `by`: which camera gave the still: the scanner's own, or a session of ours after the scanner's failed. */
+export type SnapRead = { ok: true; by: "scanner" | "own" } | { failed: string };
+/** The ways a still is read, in the order they are asked for (DisplayArms.swift). */
+export const STILL_ARMS = ["still", "raw", "thickDark", "thickLight"] as const satisfies readonly Arm[];
 
 /** The live reader's rows whose middle is in the frame, top to bottom. */
 export function rowsInBox(lines: readonly ScanLine[], box: ScanBox): string[] {
@@ -99,12 +104,22 @@ export function withSnap(
   };
 }
 
+/** The result with one still taken, by the camera that gave it. */
+export const withStill = (result: DisplayTryResult, by: string): DisplayTryResult => ({
+  ...result,
+  stills: { ...result.stills, [by]: (result.stills?.[by] ?? 0) + 1 },
+});
+
 export const withFailure = (result: DisplayTryResult, why: string): DisplayTryResult => ({
   ...result,
   failed: { ...result.failed, [why]: (result.failed[why] ?? 0) + 1 },
 });
 
-type DisplayTryPlugin = { snap(options: { box: ScanBox }): Promise<SnapRead> };
+type DisplayTryPlugin = {
+  snap(options: { box: ScanBox }): Promise<SnapRead>;
+  read(options: { way: Arm }): Promise<ArmRead>;
+  drop(): Promise<void>;
+};
 
 /** Once, and in an object, never bare: the plugin is a proxy whose `then` never answers. */
 let plugin: Promise<{ DisplayTry: DisplayTryPlugin }> | undefined;
@@ -113,14 +128,48 @@ const load = () =>
     DisplayTry: registerPlugin<DisplayTryPlugin>("DisplayTry"),
   })));
 
-/** One still of what is in the frame, read each way. The camera must be running. */
+/** `late` after `ms`, unless `work` answers first: no call to the phone may hold the page. */
+function within<T>(work: Promise<T>, ms: number, late: T): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<T>((resolve) => {
+    timer = setTimeout(() => resolve(late), ms);
+  });
+  return Promise.race([work, limit]).finally(() => clearTimeout(timer));
+}
+
+/** The longest a still may take: the scanner's two tries, then a camera of our own that starts, settles and takes it. */
+const SNAP_LIMIT_MS = 12_000;
+/** The longest one way of reading may take. */
+export const READ_LIMIT_MS = 6000;
+
+/** One still of what is in the frame, kept on the phone's side for `readWay`. The camera must be running. */
 export async function snapDisplay(box: ScanBox): Promise<SnapRead> {
   if (!isNativeApp()) return { failed: "unsupported" };
   try {
-    return await (await load()).DisplayTry.snap({ box });
+    const { DisplayTry } = await load();
+    return await within(DisplayTry.snap({ box }), SNAP_LIMIT_MS, { failed: "timeout" });
   } catch {
     // Another build than the label check's, or Android: no plugin.
     return { failed: "unsupported" };
+  }
+}
+
+/** The still read one way. */
+export async function readWay(way: Arm): Promise<ArmRead> {
+  try {
+    const { DisplayTry } = await load();
+    return await within(DisplayTry.read({ way }), READ_LIMIT_MS, { failed: "timeout" });
+  } catch {
+    return { failed: "failed" };
+  }
+}
+
+/** The still is forgotten. */
+export async function dropStill(): Promise<void> {
+  try {
+    await (await load()).DisplayTry.drop();
+  } catch {
+    // No plugin: nothing was kept.
   }
 }
 

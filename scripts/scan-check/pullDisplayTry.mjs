@@ -27,6 +27,8 @@ export function report(result) {
           `nothing ${tally.nothing}, failed ${tally.failed}${passes(tally, snaps, key.endsWith(" real")) ? " · passes" : ""}`,
       );
   }
+  const stills = Object.entries(result.stills ?? {}).map(([by, count]) => `${by} ${count}`);
+  if (stills.length) lines.push(`stills taken by: ${stills.join(", ")}`);
   const failed = Object.entries(result.failed ?? {}).map(([why, count]) => `${why} ${count}`);
   if (failed.length) lines.push(`no photo: ${failed.join(", ")}`);
   if (lines.length === 1) lines.push("no snap counted yet");
