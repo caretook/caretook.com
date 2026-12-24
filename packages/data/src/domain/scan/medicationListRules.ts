@@ -470,10 +470,10 @@ const STATE_WORD =
  * line says of the rows no list of words closes, so it is never waved off.
  */
 const POINTS =
-  /(?<![\p{L}])(?:the (?:\p{L}+ ){0,2}ones?|that one|this one|those|these|(?:el|la|los|las) (?:del?|que|otr[oa]s?|mism[oa]s?)|es[eao]s?|aquel\p{L}*|pills?|tablets?|tabs?|capsules?|caps|meds?|medicines?|medications?|drugs?|doses?|drops|inhalers?|patch(?:es)?|shots?|injections?|insulin|vitamins?|supplements?|prescriptions?|scripts?|pastillas?|p[ií]ldoras?|tabletas?|c[aá]psulas?|comprimidos?|medicamentos?|medicinas?|dosis|gotas|inhalador\p{L}*|parches?|inyecci\p{L}+|insulina|vitaminas?|recetas?|remedios?|giv\p{L}*|gave|tak(?:e|es|ing|en)|took|rest\p{L}*|break|paus\p{L}*|skip\p{L}*|miss\p{L}*|d[aá]r\p{L}*|dando|d[aáe]le|tom[aáeoó]\p{L}*|descans\p{L}*|salt[aáeoó]\p{L}*|olvid\p{L}*)(?![\p{L}])/iu;
+  /(?<![\p{L}])(?:the (?:\p{L}+ ){0,2}ones?|that one|this one|those|these|(?:el|la|los|las) (?:del?|que|otr[oa]s?|mism[oa]s?)|es[eao]s?|aquel\p{L}*|pills?|tablets?|tabs?|capsules?|caps|med|medicine|medication|drugs?|doses?|drops|inhalers?|patch(?:es)?|shots?|injections?|insulin|vitamins?|supplements?|prescription|scripts?|pastillas?|p[ií]ldoras?|tabletas?|c[aá]psulas?|comprimidos?|medicamento|medicina|dosis|gotas|inhalador\p{L}*|parches?|inyecci\p{L}+|insulina|vitaminas?|receta|remedios?|(?<!(?:any|all|your|about|of|sus|los|las|cualquier) )(?:meds|medicines|medications|prescriptions|medicamentos|medicinas|recetas)|giv\p{L}*|gave|tak(?:e|es|ing|en)|took|rest\p{L}*|break|paus\p{L}*|skip\p{L}*|miss\p{L}*|d[aá]r\p{L}*|dando|d[aáe]le|tom[aáeoó]\p{L}*|descans\p{L}*|salt[aáeoó]\p{L}*|olvid\p{L}*)(?![\p{L}])/iu;
 /** What a pharmacy prints under a medicine: how many, how many refills, its number. */
-const SUPPLY_WORD =
-  /(?<![\p{L}])(?:qty|quantity|refills?|rx|days? supply|cantidad|resurtidos?|surtid\p{L}*)(?![\p{L}])/iu;
+const SUPPLY_SLOT =
+  /(?<![\p{L}])(?:qty|quantity|refills?|rx|days? supply|cantidad|resurtidos?|surtid\p{L}*)\s*[:#.]?\s*\d/iu;
 /** A line set off as a heading is: in brackets or between marks, numbered, or ending in a colon. */
 const HEADING_SHAPE = /^\s*(?:[[(~*=#_<-]|\d+[.)]\s)|[\])~*=#_>:-]\s*$/u;
 /** Whether a line holds a word of stopping or changing: one that may say a medicine isn't taken as its row says. */
@@ -2661,7 +2661,7 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
         (overEntry.has(line) && words(line).length <= 5) ||
         saysChange(line) ||
         POINTS.test(line) ||
-        SUPPLY_WORD.test(line) ||
+        SUPPLY_SLOT.test(line) ||
         // How some medicine is taken, lost from its row ("Mix 1 packet in water once daily").
         startsDirections(line) ||
         strengthIn(line) !== null ||

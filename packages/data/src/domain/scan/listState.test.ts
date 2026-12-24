@@ -288,6 +288,12 @@ describe("a page with a line or a word no row took", () => {
       "Qty 90   Refills 3   Dr. A. Nobody",
     ])
       expect(whyOf(...ROWS, told)[0]).toMatch(/^(?:unread|state): /);
+    // A remark that speaks of medicines in general, or of refills, changes none of them.
+    for (const told of [
+      "Dr. Example is away until March, call the office about any medicines",
+      "The nurse will phone about refills on Friday",
+    ])
+      expect(whyOf(...ROWS, told)[0]).toBe(`aside: ${told}`);
     // A remark under the last medicine is one, short as it is.
     expect(whyOf(...ROWS, "Love you, Mum")[0]).toBe("aside: Love you, Mum");
     expect(whyOf(...ROWS, "Please leave the Lisinopril out from here on")).toEqual([
