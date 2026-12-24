@@ -581,7 +581,8 @@ describe("a row is sure only when nothing on its lines went unread", () => {
       ["Glucose", null, []],
       ["Triglycerides", "unsure", ["result"]],
       ["Ferritin", "unsure", ["result"]],
-      ["Chloride", null, []],
+      // Unflagged and a little outside: the value isn't doubted, the missing flag is (a row against itself).
+      ["Chloride", "unsure", ["flag"]],
     ]);
   });
 
@@ -812,7 +813,7 @@ describe("a row ticks only on what is proved", () => {
       ]);
     const HEAD = "Test\tResult\tUnits\tReference range";
     const first = ["Collected: 25/03/2026", HEAD, "Sodium\t140\tmmol/L\t136 - 145"];
-    const glucose = "Glucose\t101\tmg/dL\t70 - 99";
+    const glucose = "Glucose\t95\tmg/dL\t70 - 99";
     for (const date of ["04/03/2026", "2026-03-04"])
       expect(paged(first, ["Other Example Lab", `Collected: ${date}`, HEAD, glucose])).toEqual([
         ["Sodium", "2026-03-25", null],
@@ -879,6 +880,23 @@ describe("a row ticks only on what is proved", () => {
     ]);
   });
 
+  it("a sign the legend says was sent to an outside lab is a note, never an abnormal flag; outside the range is one", () => {
+    const flags = (sodium: string, legend: string) =>
+      placed(
+        "Collected: 12/01/2026",
+        TABLE,
+        `Sodium | ${sodium} ^ | mmol/L | 135 - 145`,
+        "Chloride | 101 | mmol/L | 98 - 107",
+        legend,
+      ).map((row) => [row.name, row.flag ?? null, row.doubt]);
+    expect(flags("140", "^ sent to an outside lab")).toEqual([
+      ["Sodium", null, null],
+      ["Chloride", null, null],
+    ]);
+    expect(flags("150", "^ outside the reference range")[0]).toEqual(["Sodium", "abnormal", null]);
+    expect(flags("150", "^ fuera del rango de referencia")[0]).toEqual(["Sodium", "abnormal", null]);
+  });
+
   it("a comma on a page of points is for a look, and a point on a page of commas", () => {
     expect(
       pasted(
@@ -943,6 +961,258 @@ describe("a row ticks only on what is proved", () => {
       ["Folate", null, []],
       ["Potasium", "unsure", ["name"]],
       ["Sodium", null, []],
+    ]);
+  });
+});
+
+// A row is weighed against itself and against its page before it ticks: a flag its own range contradicts, a
+// unit or a range the page's other rows have and it lacks, a mark the page's legend doesn't explain.
+describe("a row against itself", () => {
+  const read = (...lines: string[]) =>
+    readAsIs({ lines: typed(...lines), barcodes: [] }).map((row) => [
+      row.reading.values.name,
+      row.reading.values.flag ?? null,
+      row.doubt ?? null,
+      row.reading.unsure,
+    ]);
+  const DAY = "Collected: 12/01/2026";
+  const HEAD = "Test\tResult\tFlag\tUnits\tReference Range";
+
+  it("outside its range with no flag read, or flagged against its range: the flag is for a look", () => {
+    expect(
+      read(
+        DAY,
+        HEAD,
+        "Sodium\t131\t\tmmol/L\t135 - 145",
+        "Potassium\t4.1\t\tmmol/L\t3.5 - 5.1",
+        "Chloride\t110\tH\tmmol/L\t98 - 107",
+        "Calcium\t9.5\tH\tmg/dL\t8.5 - 10.5",
+        "Iron\t80\tA\tug/dL\t60 - 170",
+        "Ferritin\t20\tA\tng/mL\t30 - 400",
+        "Glucose\t250\t\tmg/dL\t<200",
+        "LDL\t90\t\tmg/dL\t<100",
+        "HDL\t35\t\tmg/dL\t>40",
+        "CRP\t<5\t\tmg/L\t<10",
+        "Albumin\t3.5\t\tg/dL\t3.5 - 5.0",
+      ),
+    ).toEqual([
+      ["Sodium", null, "unsure", ["flag"]],
+      ["Potassium", null, null, []],
+      ["Chloride", "high", null, []],
+      ["Calcium", "high", "unsure", ["flag"]],
+      ["Iron", "abnormal", "unsure", ["flag"]],
+      ["Ferritin", "abnormal", null, []],
+      ["Glucose", null, "unsure", ["flag"]],
+      ["LDL", null, null, []],
+      ["HDL", null, "unsure", ["flag"]],
+      ["CRP", null, null, []],
+      ["Albumin", null, null, []],
+    ]);
+  });
+
+  it("a unit missing where the page's other rows have one is for a look, unless the test has none or its column is blank for it", () => {
+    expect(
+      read(
+        DAY,
+        "Test\tResult\tReference Range",
+        "Sodium\t140 mmol/L\t135 - 145",
+        "Chloride\t101 mmol/L\t98 - 107",
+        "Potassium\t4.1\t3.5 - 5.1",
+        "INR\t1.0\t0.8 - 1.2",
+        "Hepatitis C antibody\tNegative\tNegative",
+      ),
+    ).toEqual([
+      ["Sodium", null, null, []],
+      ["Chloride", null, null, []],
+      ["Potassium", null, "unsure", ["unit"]],
+      ["INR", null, null, []],
+      ["Hepatitis C antibody", null, null, []],
+    ]);
+    // A Units column that is blank for a test says the page gives it none.
+    expect(
+      read(
+        DAY,
+        "Test\tResult\tUnits\tReference Range",
+        "Sodium\t140\tmmol/L\t135 - 145",
+        "Urine pH\t6.0\t\t5.0 - 8.0",
+        "INR\t1.0\t\t0.8 - 1.2",
+        "Albumin\t4.0\t\t3.5 - 5.0",
+      ).map(([name, , doubt]) => [name, doubt]),
+    ).toEqual([
+      ["Sodium", null],
+      ["Urine pH", null],
+      ["INR", null],
+      ["Albumin", null],
+    ]);
+  });
+
+  it("a range missing where the page's other rows have one is for a look", () => {
+    expect(
+      read(
+        DAY,
+        "Test\tResult\tUnits\tReference Range",
+        "Sodium\t140\tmmol/L\t135 - 145",
+        "Potassium\t4.1\tmmol/L\t3.5 - 5.1",
+        "Chloride\t101\tmmol/L\t",
+        "Calcium\t9.5\tmg/dL\t8.5 - 10.5",
+      ),
+    ).toEqual([
+      ["Sodium", null, null, []],
+      ["Potassium", null, null, []],
+      ["Chloride", null, "unsure", ["rangeText"]],
+      ["Calcium", null, null, []],
+    ]);
+    // A page that prints no ranges asks for none.
+    expect(
+      read(DAY, "Test\tResult\tUnits", "Sodium\t140\tmmol/L", "Potassium\t4.1\tmmol/L").map(
+        ([, , doubt]) => doubt,
+      ),
+    ).toEqual([null, null]);
+  });
+
+  it("a mark in the flag's place that the page's legend doesn't explain is for a look", () => {
+    expect(
+      read(
+        DAY,
+        HEAD,
+        "Sodium\t131\tL\tmmol/L\t135 - 145",
+        "Potassium\t5.9\tA\tmmol/L\t3.5 - 5.1",
+        "Chloride\t110\t*\tmmol/L\t98 - 107",
+        "Calcium\t9.5\t\tmg/dL\t8.5 - 10.5",
+        "L = Low, H = High",
+      ),
+    ).toEqual([
+      ["Sodium", "low", null, []],
+      ["Potassium", null, "unsure", ["flag"]],
+      // A legend of letters says nothing of signs: the star keeps its own meaning.
+      ["Chloride", "abnormal", null, []],
+      ["Calcium", null, null, []],
+    ]);
+    // And a legend of signs leaves out this one.
+    expect(
+      read(DAY, HEAD, "Sodium\t131\t*\tmmol/L\t135 - 145", "Potassium\t5.9\t!\tmmol/L\t3.5 - 5.1", "* = Low"),
+    ).toEqual([
+      ["Sodium", "low", null, []],
+      ["Potassium", null, "unsure", ["flag"]],
+    ]);
+  });
+
+  it("a mark of two signs is read whole, never as one sign: the legend's own for each", () => {
+    expect(
+      read(
+        DAY,
+        HEAD,
+        "Sodium\t131\t*\tmmol/L\t135 - 145",
+        "Potassium\t5.9\t**\tmmol/L\t3.5 - 5.1",
+        "Chloride\t110\t++\tmmol/L\t98 - 107",
+        "Calcium\t7.9\t--\tmg/dL\t8.5 - 10.5",
+        "Glucose\t250\t(+)\tmg/dL\t70 - 99",
+        "* = Low, ** = High",
+        "++ above the range, -- below the range, (+) = High",
+      ),
+    ).toEqual([
+      ["Sodium", "low", null, []],
+      ["Potassium", "high", null, []],
+      ["Chloride", "high", null, []],
+      ["Calcium", "low", null, []],
+      ["Glucose", "high", null, []],
+    ]);
+    // The same marks against their numbers, in the result's cell.
+    expect(
+      read(
+        DAY,
+        "Test\tResult\tUnits\tReference Range",
+        "Sodium\t131 *\tmmol/L\t135 - 145",
+        "Potassium\t5.9 **\tmmol/L\t3.5 - 5.1",
+        "Chloride\t110++\tmmol/L\t98 - 107",
+        "* = Low, ** = High, ++ = High",
+      ).map(([name, flag, doubt]) => [name, flag, doubt]),
+    ).toEqual([
+      ["Sodium", "low", null],
+      ["Potassium", "high", null],
+      ["Chloride", "high", null],
+    ]);
+    // With no legend, signs nobody explains are for a look by the flag.
+    expect(
+      read(DAY, HEAD, "Chloride\t110\t++\tmmol/L\t98 - 107", "Calcium\t7.9\t(+)\tmg/dL\t8.5 - 10.5").map(
+        ([, flag, doubt, unsure]) => [flag, doubt, unsure],
+      ),
+    ).toEqual([
+      [null, "unsure", ["flag"]],
+      [null, "unsure", ["flag"]],
+    ]);
+  });
+
+  it("a small v for low and a caret for high, as the legend says, in the flag's column or after the number", () => {
+    expect(
+      read(
+        DAY,
+        HEAD,
+        "Sodium\t131\tv\tmmol/L\t135 - 145",
+        "Potassium\t5.9\t^\tmmol/L\t3.5 - 5.1",
+        "v = low, ^ = high",
+      ),
+    ).toEqual([
+      ["Sodium", "low", null, []],
+      ["Potassium", "high", null, []],
+    ]);
+    expect(
+      read(
+        DAY,
+        "Test\tResult\tUnits\tReference Range",
+        "Sodium\t131 v\tmmol/L\t135 - 145",
+        "Potassium\t5.9 ^\tmmol/L\t3.5 - 5.1",
+        "v = low, ^ = high",
+      ).map(([name, flag, doubt]) => [name, flag, doubt]),
+    ).toEqual([
+      ["Sodium", "low", null],
+      ["Potassium", "high", null],
+    ]);
+  });
+
+  it("a status line under a stacked block's range, a flag's word with its letter after it: the word's flag", () => {
+    expect(
+      read(
+        "Fecha de toma: 01/12/2026",
+        "Sodio",
+        "150 mmol/L",
+        "Rango de referencia: 135 - 145",
+        "ALTO (A)",
+        "Potasio",
+        "3.1 mmol/L",
+        "Rango de referencia: 3.5 - 5.1",
+        "BAJO (B)",
+        "Cloro",
+        "101 mmol/L",
+        "Rango de referencia: 98 - 107",
+        "NORMAL",
+      ),
+    ).toEqual([
+      ["Sodio", "high", null, []],
+      ["Potasio", "low", null, []],
+      ["Cloro", null, null, []],
+    ]);
+  });
+
+  it("on a sheet of two dates a flag stays with its own cell's value", () => {
+    const rows = readAsIs({
+      lines: typed(
+        "Test\t12/01/2026\t09/02/2026\tUnits\tReference Range",
+        "Sodium\t131 L\t140\tmmol/L\t135 - 145",
+        "Potassium\t4.1\t5.9 H\tmmol/L\t3.5 - 5.1",
+      ),
+      barcodes: [],
+    }).map((row) => [
+      row.reading.values.name,
+      row.reading.values.day,
+      row.reading.values.result,
+      row.reading.values.flag ?? null,
+    ]);
+    expect(rows).toEqual([
+      ["Sodium", "2026-12-01", "131", "low"],
+      ["Sodium", "2026-09-02", "140", null],
+      ["Potassium", "2026-12-01", "4.1", null],
+      ["Potassium", "2026-09-02", "5.9", "high"],
     ]);
   });
 });
