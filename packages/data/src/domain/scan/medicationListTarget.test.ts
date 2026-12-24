@@ -153,7 +153,7 @@ describe("medicationListTarget", () => {
         "Lisinopril\t10 mg\tTake 1 tablet daily\t1/5",
         "Metformin\t500 mg\tTake 1 tablet daily\t",
       ),
-    ).toEqual(["Warfarin: unsure", "Lisinopril: unsure", "Metformin: sure"]);
+    ).toEqual(["Warfarin: unsure", "Lisinopril: unsure", "Metformin: page"]);
     // A mark is a token.
     expect(doubts("Warfarin / 5 mg / 1 daily / ✗", "Lisinopril / 10 mg / 1 daily")).toEqual([
       "Warfarin: unsure",
@@ -308,8 +308,8 @@ describe("medicationListTarget", () => {
           .filter(Boolean)
           .join(" | "),
       );
-    // Under its own label, or after "for" where a mark sets it off: the page says what it is. It is in any
-    // words, so it is for the person's look, and that look settles the row.
+    // Under its own label on a line under its medicine, the page proves what it is. After "for" where a mark
+    // sets it off it is in any words still: for the person's look, and that look settles the row.
     expect(
       of(
         "Lisinopril 10 mg tablet",
@@ -319,7 +319,7 @@ describe("medicationListTarget", () => {
         "Losartan 50 mg tablet - Take 1 tablet daily (para la presión)",
       ),
     ).toEqual([
-      "Take 1 tablet daily | hypertension | unsure | reason | by field",
+      "Take 1 tablet daily | hypertension",
       "Take 1 tablet twice daily with meals | diabetes | unsure | reason | by field",
       "Take 1 tablet daily | la presión | unsure | reason | by field",
     ]);

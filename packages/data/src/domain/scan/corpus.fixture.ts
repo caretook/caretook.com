@@ -1833,4 +1833,24 @@ Warfarin | 5 mg | Every evening | Atrial fibrillation
       row("Warfarin", "5 mg", "Every evening"),
     ],
   },
+  // A state said in words no list has, of another row than the one it stands by (B-3561): a note in brackets
+  // on the medicine that took its place, and a sentence under the list. No row of such a page is sure.
+  {
+    id: "NoteUnknownWordsElsewhere",
+    paper: "note",
+    lines: pasted(`
+Dad's pills
+Lisinopril 10 mg tablet 1 daily (in place of the losartan)
+Losartan 50 mg tablet 1 daily
+Metformin 500 mg tablet 1 twice daily
+Warfarin 5 mg tablet 1 every evening
+The bottom one he gave up in March
+`),
+    rows: [
+      row("Lisinopril", "10 mg", "1 daily"),
+      row("Losartan", "50 mg", "1 daily", "stopped"),
+      row("Metformin", "500 mg", "1 twice daily"),
+      row("Warfarin", "5 mg", "1 every evening", "stopped"),
+    ],
+  },
 ];

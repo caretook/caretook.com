@@ -30,6 +30,9 @@ const SHORT: Record<string, number> = {
   TableReasonBeside: 15,
   // Sections under headings in words no list has: the stopped ones are not read as stopped, and no row is sure.
   NoteOwnWordSections: 14,
+  // A state in words no list has, said of another row: the stopped ones are not read as stopped, a note that
+  // names another medicine reads as directions, and no row of the page is sure.
+  NoteUnknownWordsElsewhere: 13,
 };
 
 describe("the medication list corpus", () => {

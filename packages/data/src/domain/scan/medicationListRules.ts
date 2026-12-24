@@ -124,6 +124,16 @@ const OTHER_PART = new RegExp(
   `^\\W*${OPENING}(?:immuni[sz]ations?|vaccin\\w+|problems?|conditions?|diagnos[ei]s|lab(?:oratory|s)?\\b|test results?|results?|vitals?|procedures?|surger\\w+|appointments?|visits?|care team|insurance|history|vacunas?|problemas?|diagn[oó]sticos?|resultados?|citas?)\\b`,
   "i",
 );
+const UNIT_WORD = /^(?:mg|mcg|g|kg|ml|l|meq|units?|iu|u|hr|hrs?|mm|cm)$/i;
+/** Words beside a form that say what kind it is: no value's, and nothing of another row. */
+const FORM_SAID = new Set(
+  "oral eye ear nasal pen pens nebulizer nebuliser concentrate chewable suppository suppositories solution suspension elixir syrup vial vials ointment gel lotion powder injection inhaler spray drops patch".split(
+    " ",
+  ),
+);
+/** A phone number or an address: how to reach someone, and nothing of a medicine. */
+const REACH =
+  /\(?\b\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}\b|^\W*\d{1,6}\s+\p{L}[\p{L}\s.]*\b(?:st|street|ave|avenue|rd|road|blvd|boulevard|dr|drive|ln|lane|way|ct|court|hwy|highway|suite|ste|calle|avenida)\b\.?|\b\p{Lu}{2}\s+\d{5}(?:-\d{4})?\s*$/iu;
 const PAGE_NOTE = /^\W*(?:page|p[aá]gina|pg\.?)\s*\d+(?:\s*(?:of|de|\/)\s*\d+)?\W*$/i;
 /** A measured result, not a strength: "95 mg/dL", "4.1 mEq/L". */
 const MEASURED =
@@ -577,6 +587,10 @@ type Block = {
   unsure: boolean;
   /** The values a doubt is all about, each as read. */
   unsureOf: readonly ListedField[];
+  /** Words of its lines went into no value, or into one no rule could know them for: they may say anything. */
+  stray: boolean;
+  /** Words went into the reason that the page doesn't say are one. */
+  loose: boolean;
 };
 
 /** The values a label's rules read of a block. */
@@ -591,6 +605,8 @@ const LISTED = [
 /** "5-325 mg", "20/12.5 mg": two medicines' strengths, not one's in a volume ("250 mg/5 mL"). */
 const isOfTwo = (strength: string) =>
   /\d[^\d/-]*[-/]\s*\d/.test(strength) && !/\/\s*\d*\s*m?l\b/i.test(strength);
+
+type PageDoubt = NonNullable<ScanRow["why"]>;
 
 /** A reading with these of its values named as the ones in doubt. */
 const named = (reading: Reading<ListedField>, keys: Iterable<ListedField>): Reading<ListedField> => ({
@@ -890,6 +906,11 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
     tableOf(row) !== null ||
     headingOf(row) !== null ||
     PAGE_NOTE.test(row.text) ||
+    // How to reach someone is no line of the medicine over it.
+    (row.cells.length === 1 &&
+      REACH.test(row.text) &&
+      strengthIn(row.text) === null &&
+      !startsDirections(row.text)) ||
     STOPPED_MANY.test(row.text) ||
     STOP_HEAD.test(row.text) ||
     asides.has(row) ||
@@ -926,6 +947,8 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
     /** What a column or a label the list names as not a medicine's says: a prescriber, a quantity. */
     const ignored: string[] = [];
     const excused: string[] = [];
+    /** Words went into the reason that the page doesn't say are one: they may say anything. */
+    let loose = false;
     /** What it is taken for, as the page says beside it. */
     const reasons: string[] = [];
     /**
@@ -950,7 +973,7 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
       // where the page says itself that this is the reason ("Indication: …"), that look settles the row. Only a
       // cell that went whole into it, under a column the list names for it, is proved and in no doubt.
       if (!proved) doubted.add("reason");
-      if (!sure) unsure = true;
+      if (!sure) loose = true;
       return true;
     };
     /**
@@ -1029,7 +1052,9 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
       if (kind === "reason" || (forWhat && !DIRECTIONS_LABEL.test(whole))) {
         const told = forWhat ? whole.slice(forWhat[0].length) : whole;
         if (statusOf(told, true) === "stopped") said("stopped", false);
-        else if (takeReason(told, true, kind === "reason" && !forWhat) && forWhat) excused.push(forWhat[0]);
+        // Proved: a cell under a column named for it, or its own label on a line of its own under the medicine.
+        else if (takeReason(told, true, forWhat ? lone && kept.length > 0 : true) && forWhat)
+          excused.push(forWhat[0]);
         continue;
       }
       const aside = ASIDE_LABEL.exec(whole);
@@ -1456,7 +1481,9 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
       excused,
       // The rows over the word alone: one is a list's line, more are a card.
       aloneAfter: rows.findIndex((row) => row.cells.length === 1 && BARE_STOPPED.test(row.text)),
-      unsure: unsure || left || nothingBeside,
+      unsure: unsure || left || loose || nothingBeside,
+      stray: left || loose,
+      loose,
     };
   };
 
@@ -1464,7 +1491,17 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
   /** The page each of `found` stands on. */
   const foundOn: number[] = [];
   /** The pages that speak of state outside a status column read whole, or whose order of lines is unproved: none of their rows is sure. */
-  const untied = new Set<number>();
+  const untied = new Map<number, PageDoubt>();
+  /** No row of this page is sure, and why: the line that says a state, or the one no row took. */
+  const untie = (page: number, kind: PageDoubt["kind"], ...lines: string[]) => {
+    const now = untied.get(page);
+    // A state said is the graver: it is what the page is told of.
+    const order = ["order", "unread", "state"] as const;
+    const first = !now || order.indexOf(kind) > order.indexOf(now.kind);
+    const kept = first ? [] : now.lines;
+    const more = !now || kind === now.kind || first ? lines.map((line) => line.trim()).filter(Boolean) : [];
+    untied.set(page, { kind: first ? kind : now.kind, lines: [...new Set([...kept, ...more])] });
+  };
   /** A printed row's words but for what stands in a status column, which is read as that column's. */
   const beside = (row: PageRow, under: Header | null) =>
     under
@@ -1872,7 +1909,8 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
       const table = tableOf(one.other);
       // A table's top with a status column says no state itself: what its cells say is each row's.
       const column = !!table?.some(({ kind }) => kind === "status");
-      if (saysState(column ? beside(one.other, table) : one.other.text)) untied.add(pageOf(one.other));
+      if (saysState(column ? beside(one.other, table) : one.other.text))
+        untie(pageOf(one.other), "state", one.other.text);
       if (!table && one.other.cells.length === 1 && headingOf(one.other) === null && tellsHow(one.other.text))
         unpaired.add(pageOf(one.other));
       // A line that holds no medicine, between medicines and over more of them, heads what follows: a section.
@@ -1892,7 +1930,7 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
         foundOn.includes(pageOf(one.other)) &&
         "entry" in (entries[at + 1] ?? {})
       )
-        untied.add(pageOf(one.other));
+        untie(pageOf(one.other), "unread", one.other.text);
       // A line under a part that isn't medicines (allergies, appointments) is left alone, as is one a rule acted on.
       if (
         !table &&
@@ -1908,7 +1946,26 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
       ) {
         unread.push(one.other.text);
         // A line lost beside a medicine may be its neighbour's: no row of the page is sure.
-        untied.add(pageOf(one.other));
+        untie(pageOf(one.other), "unread", one.other.text);
+      }
+      // The rule turned round: a line no row took keeps the page's ticks only where it is of a harmless kind.
+      // Any other may say anything of any row, in words no list will ever close.
+      {
+        const said = one.other.text;
+        const harmless =
+          !!table ||
+          headingOf(one.other) !== null ||
+          PAGE_NOTE.test(said) ||
+          asides.has(one.other) ||
+          outside.has(one.other) ||
+          part === "other" ||
+          part === "allergies" ||
+          !/\p{L}{2}/u.test(said) ||
+          TIME_HEAD.test(words(said).join(" ")) ||
+          REACH.test(said) ||
+          // A short title over the page's first medicine.
+          (!foundOn.includes(pageOf(one.other)) && words(said).length <= 12 && !WARY.test(said));
+        if (!harmless) untie(pageOf(one.other), "unread", said);
       }
       if (asides.has(one.other)) continue;
       const heading = table ? "medicines" : headingOf(one.other);
@@ -1926,28 +1983,28 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
     }
     const on = pageOf(one.entry[0]);
     const states = one.entry.filter((row) => saysState(beside(row, header)));
-    if (states.length) untied.add(on);
+    if (states.length) untie(on, "state", ...states.map((row) => row.text));
     // The same heading read as a line of the medicine over it: no way of taking, no value, and a medicine next.
-    if (
-      "entry" in (entries[at + 1] ?? {}) &&
-      one.entry
-        .slice(1)
-        .some(
-          (row) =>
-            row.cells.length === 1 &&
-            /\p{L}{3}/u.test(row.text) &&
-            !/:\s*\S/.test(row.text) &&
-            !HOW_WORD.test(row.text) &&
-            !ofMedicine(row.text),
-        )
-    )
-      untied.add(on);
+    const headings =
+      "entry" in (entries[at + 1] ?? {})
+        ? one.entry
+            .slice(1)
+            .filter(
+              (row) =>
+                row.cells.length === 1 &&
+                /\p{L}{3}/u.test(row.text) &&
+                !/:\s*\S/.test(row.text) &&
+                !HOW_WORD.test(row.text) &&
+                !ofMedicine(row.text),
+            )
+        : [];
+    if (headings.length) untie(on, "unread", ...headings.map((row) => row.text));
     if (part === "other") continue;
     const block = read(one.entry, header);
     const { values } = block.reading;
     // A status column ties each state to its row only where every cell of it was read.
     if (header?.some(({ kind }) => kind === "status") && (!block.statusRead || block.statusUnread))
-      untied.add(on);
+      untie(on, "state", one.entry.map((row) => row.text).join(" "));
     // Under what a person can't take, only what reads as a medicine in full is kept, and then in doubt.
     const kept =
       !(part === "allergies" && !(values.strength && (values.form || values.directions))) &&
@@ -1956,7 +2013,7 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
       const lost =
         part === "allergies" ? [] : one.entry.map((row) => row.text).filter((said) => /\p{L}{2}/u.test(said));
       unread.push(...lost);
-      if (lost.length) untied.add(on);
+      if (lost.length) untie(on, "unread", ...lost);
       continue;
     }
     if (!header && one.entry.every((row) => row.cells.length === 1)) {
@@ -2013,6 +2070,11 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
     );
     const marked = marks.some((mark) => !Object.values(values).some((value) => value?.includes(mark)));
     foundOn.push(on);
+    // A second name of the same medicine (its brand in brackets) is no word left over.
+    const over = leftOver(printed, values, block.excused).filter(
+      (token) => !values.name || lists.matchName(token) !== values.name,
+    );
+    const stray = block.stray || marked || over.length > 0;
     // What leaves the row as a whole in doubt, whatever its values.
     const whole =
       block.unsure ||
@@ -2026,10 +2088,25 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
       wasBelow ||
       loneTime ||
       WARY.test(printed) ||
-      // A second name of the same medicine (its brand in brackets) is no word left over.
-      leftOver(printed, values, block.excused).some(
-        (token) => !values.name || lists.matchName(token) !== values.name,
-      );
+      stray;
+    // Words no value took may be said of any row ("in place of the one above"): no row of their page is sure.
+    // A number, a unit, a time of day, a form's or a route's word and a medicine's name say nothing of another row.
+    const speaks = (token: string) =>
+      /\p{L}{2}/u.test(token) &&
+      !UNIT_WORD.test(token) &&
+      !TIME_HEAD.test(token) &&
+      !formOf(token) &&
+      !ROUTES.has(token) &&
+      !FORM_SAID.has(token) &&
+      !isRelease(token) &&
+      !isSalt(token) &&
+      lists.matchName(token) === null;
+    if (!stopped && (block.loose || marked || over.some(speaks))) {
+      // The printed lines that hold such a word; all of the entry's where none can be told.
+      const spoken = new Set(over.filter(speaks));
+      const held = one.entry.filter((row) => tokens(row.text).some((token) => spoken.has(token)));
+      untie(on, "unread", ...(held.length ? held : one.entry).map((row) => row.text));
+    }
     const doubted = new Set(block.unsureOf);
     if (oddClause(values.directions ?? "") || bareNumber) doubted.add("directions");
     const inDoubt = !stopped && (whole || doubted.size > 0);
@@ -2042,7 +2119,7 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
       ...(inDoubt && !whole && { byField: true as const }),
     });
   }
-  for (const page of paired) if (unpaired.has(page)) untied.add(page);
+  for (const page of paired) if (unpaired.has(page)) untie(page, "order");
   // A row with no directions on a page whose other rows have them lost its line somewhere; directions that end
   // in a joining word ("… a glass of water and") go on in a line no rule gave them.
   const told = new Set(foundOn.filter((_, at) => found[at]!.reading.values.directions));
@@ -2062,7 +2139,7 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
   // A page that speaks of state leaves none of its rows sure: there, no doubt is all in a row's own values.
   for (const [at, row] of found.entries()) {
     if (!untied.has(foundOn[at]!)) continue;
-    if (!row.doubt) found[at] = { ...row, doubt: "page" };
+    if (!row.doubt) found[at] = { ...row, doubt: "page", why: untied.get(foundOn[at]!)! };
     else if (row.byField) {
       const { byField: _, ...rest } = row;
       found[at] = rest;

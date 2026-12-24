@@ -65,6 +65,13 @@ export type ScanRow<Key extends string = string> = {
   doubt?: "stopped" | "unsure" | "page";
   /** The `unsure` doubt is all in the values `reading.unsure` names: those answered, the row is as read. */
   byField?: true;
+  /**
+   * With `page`, why its page has no sure row, to say once over such rows, with the printed lines that did it:
+   * one that speaks of a `state` no row took as its own (a stopped medicine), an `unread` one that no row took
+   * and that is of no harmless kind, or lines of directions whose `order` among the medicines isn't proved (none
+   * to show).
+   */
+  why?: { kind: "state" | "unread" | "order"; lines: readonly string[] };
 };
 
 /** What a scan looks for on a whole page, as data: a draft for each entry, from a still or pasted text only. */
