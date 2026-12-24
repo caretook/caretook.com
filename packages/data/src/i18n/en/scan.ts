@@ -81,6 +81,9 @@ export const scan = defineNamespace("scan", {
     inDoubt: "read, but not sure",
     fix: "Fix it",
     done: "Done",
+    // The review's two parts, each with how many it holds.
+    ticked: "Ticked to add ({{count}})",
+    unticked: "Not ticked: look closer ({{count}})",
     // Under the last row: it ticks every row with nothing against it, and says how many it leaves for a look.
     tickAll: "Tick all {{n}}",
     untickAll: "Untick all",

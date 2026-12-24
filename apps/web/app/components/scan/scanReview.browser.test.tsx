@@ -5,6 +5,7 @@ import type { ReviewSaved } from "./ScanReview";
 import { describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import { reviewRows, tickRows } from "~/lib/scan/reviewRows";
 import { found } from "../../../test/found";
 import { ScanReview } from "./ScanReview";
 
@@ -34,6 +35,7 @@ const open = async (
   save = vi.fn<(rows: readonly ReviewRow<Key>[]) => Promise<ReviewSaved>>(),
   found: readonly ScanRow<Key>[] = FOUND,
   longSize = false,
+  kept?: readonly ReviewRow<Key>[],
 ) => {
   save.mockResolvedValue({ ok: true });
   const onSaved = vi.fn();
@@ -53,6 +55,7 @@ const open = async (
         picks: () => ({ said: "Read as Foxtrott", label: "Names", names: ["Foxtrot"] }),
       }}
       accept={(key, value) => (key === "name" ? value.slice(0, 10) : value)}
+      kept={kept}
       save={save}
       onSaved={onSaved}
       onCancel={onCancel}
@@ -255,22 +258,26 @@ describe("the review of a scanned page", () => {
       ]);
   });
 
-  test("Tick all, under the last row, ticks every row with nothing against it, says what it leaves, and is undone in one tap", async () => {
+  test("Tick all, under the rows that open unticked with nothing against them, ticks those, never a row in doubt, and is undone in one tap", async () => {
     const names = ["Golf", "Hotel", "India", "Juliett", "Kilo", "Lima"];
-    const { save } = await open(undefined, [
+    const page6 = [
       ...names.map((name) => row(name, "small")),
       row("Charlie", "small", { doubt: "stopped" }),
       row("Delta", "small"),
-    ]);
+    ];
+    // As an earlier look left them: the six unticked by hand.
+    const left = tickRows(
+      reviewRows(page6, RULES),
+      names.map((_, id) => id),
+      false,
+    );
+    const { save } = await open(undefined, page6, false, left);
     const states = () =>
       [...document.querySelectorAll("[data-scan-row]")].map((one) => one.getAttribute("data-scan-row"));
-    // A page whose rows open ticked has nothing to tick: no button.
-    expect(document.querySelector("[data-scan-tick-all]")).toBeNull();
-    for (const name of names)
-      await userEvent.click(page.getByRole("checkbox", { name: `Add ${name}, small` }));
     const all = await found(() => document.querySelector<HTMLElement>("[data-scan-tick-all]"));
-    // The last thing in the list's scroll, and not the primary.
-    expect(all.closest("ul")?.lastElementChild?.contains(all)).toBe(true);
+    // At the foot of the rows it takes, over the rows in doubt; and not the primary.
+    const list = [...(all.closest("ul")?.children ?? [])];
+    expect(list.findIndex((one) => one.contains(all))).toBe(names.length);
     expect(all.className).not.toContain("btn-primary");
     await userEvent.click(page.elementLocator(all));
     await expect.poll(states).toEqual([...names.map(() => "ticked"), "unticked", "unticked"]);
@@ -286,14 +293,33 @@ describe("the review of a scanned page", () => {
     await expect.poll(() => save.mock.calls[0]?.[0].map((one) => one.values.name)).toEqual(names);
   });
 
-  test("with fewer than five rows to tick there is no Tick all", async () => {
-    await open(
-      undefined,
-      ["Golf", "Hotel", "India", "Juliett"].map((name) => row(name, "small")),
-    );
-    for (const name of ["Golf", "Hotel", "India", "Juliett"])
-      await userEvent.click(page.getByRole("checkbox", { name: `Add ${name}, small` }));
+  test("with fewer than five rows to tick, or rows that opened ticked, there is no Tick all", async () => {
+    const four = ["Golf", "Hotel", "India", "Juliett"].map((name) => row(name, "small"));
+    await open(undefined, four, false, tickRows(reviewRows(four, RULES), [0, 1, 2, 3], false));
+    await found(() => document.querySelector("[data-scan-row]"));
     expect(document.querySelector("[data-scan-tick-all]")).toBeNull();
+  });
+
+  test("what opens ticked stands first under its heading, what opens unticked under its own, and an answered row stays where it is", async () => {
+    await open();
+    const parts = () =>
+      [...document.querySelectorAll("[data-scan-part]")].map((one) => [
+        one.getAttribute("data-scan-part"),
+        (one.matches("h3") ? one : one.querySelector("h3"))?.textContent,
+      ]);
+    await expect.poll(parts).toEqual([
+      ["ticked", "Ticked to add (2)"],
+      ["unticked", "Not ticked: look closer (4)"],
+    ]);
+    const names = () =>
+      rows().map(
+        (one) => /(\S+) \w+ as printed/.exec(one.querySelector("[data-scan-source]")?.textContent ?? "")?.[1],
+      );
+    expect(names()).toEqual(["Alpha", "Bravo", "Charlie", "Delta", "???", "Echo"]);
+    // Unticked by hand, a row stays under the first heading; the heading counts what is ticked.
+    await userEvent.click(page.getByRole("checkbox", { name: "Add Alpha, small" }));
+    await expect.poll(() => parts()[0]?.[1]).toBe("Ticked to add (1)");
+    expect(names()).toEqual(["Alpha", "Bravo", "Charlie", "Delta", "???", "Echo"]);
   });
 
   test("one of several checks says which, skips on with its edits kept, and opens with them again", async () => {
@@ -330,7 +356,14 @@ describe("the review of a scanned page", () => {
     expect(document.querySelector("dialog.modal[open]")).toBeNull();
     await screen.unmount();
     await render(<ScanReview {...props} kept={kept[0]} />);
-    await expect.poll(() => rows()[0]?.getAttribute("data-scan-row")).toBe("unticked");
+    // Unticked at the last look, it opens under the rows to look closer at.
+    await expect
+      .poll(() =>
+        rows()
+          .find((one) => one.closest("[data-scan-part='unticked']") && one.textContent.includes("Alpha"))
+          ?.getAttribute("data-scan-row"),
+      )
+      .toBe("unticked");
   });
 
   test("under Add a detail, words typed in a second box stay there: the cursor never jumps back to the first", async () => {

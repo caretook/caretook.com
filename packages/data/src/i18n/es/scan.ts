@@ -80,6 +80,8 @@ export default {
       inDoubt: "leído, pero no es seguro",
       fix: "Corregirlo",
       done: "Listo",
+      ticked: "Marcados para agregar ({{count}})",
+      unticked: "Sin marcar: míralos de cerca ({{count}})",
       tickAll: "Marcar las {{n}}",
       untickAll: "Desmarcar todas",
       needLook_one: "{{count}} por revisar",

@@ -182,6 +182,36 @@ export const tickRows = <Key extends string>(
 ): ReviewRow<Key>[] =>
   rows.map((row) => (ids.includes(row.id) ? { ...row, ticked: on, unticked: on ? undefined : true } : row));
 
+/**
+ * Whether something of a row's own stands against it: no name, a value in doubt, lines in doubt, stopped, a
+ * twin, or in the group already. A row unticked with none of these is unticked for its page's reason (a list
+ * of past results), or by the person.
+ */
+export const hasOwnDoubt = <Key extends string>(row: ReviewRow<Key>, rules: ReviewRules<Key>) =>
+  !named(row, rules) ||
+  row.unsure.length > 0 ||
+  row.doubt === "unsure" ||
+  row.doubt === "stopped" ||
+  row.twice ||
+  !!row.here;
+
+/**
+ * The rows in the order they are looked at, fixed as the review opens so that nothing moves under a thumb:
+ * those that open ticked ("does this look right?"), then those that open unticked ("what is wrong here?"),
+ * first the ones with no doubt of their own, then the ones with one. Each in the page's order.
+ */
+export function lookOrder<Key extends string>(
+  opened: readonly ReviewRow<Key>[],
+  rules: ReviewRules<Key>,
+): { ticked: number[]; plain: number[]; doubted: number[] } {
+  const ids = (keep: (row: ReviewRow<Key>) => boolean) => opened.filter(keep).map((row) => row.id);
+  return {
+    ticked: ids((row) => row.ticked),
+    plain: ids((row) => !row.ticked && !hasOwnDoubt(row, rules)),
+    doubted: ids((row) => !row.ticked && hasOwnDoubt(row, rules)),
+  };
+}
+
 /** The rows to save. */
 export const tickedRows = <Key extends string>(rows: readonly ReviewRow<Key>[]) =>
   rows.filter((row) => row.ticked);

@@ -115,13 +115,11 @@ export default function LabReportScan({
   // Where the results go is said before anything is ticked: the day they are saved under, or an entry a date.
   const lead = listed.found.every(({ reading }) => isLabHere(reading.values, results, onDays))
     ? said("labs.leadHere", { count })
-    : listed.found.every(({ doubt }) => doubt === "past")
-      ? said("labs.leadPast")
-      : several
-        ? said("labs.leadDates", { count, dates: days.length })
-        : days[0] && live.isNew && !results.length
-          ? said("labs.leadDay", { count, day: dayWord(days[0]) })
-          : said(days[0] ? "labs.leadEntryDay" : "labs.leadNoDay", { count, day: dayWord(entryDay) });
+    : several
+      ? said("labs.leadDates", { count, dates: days.length })
+      : days[0] && live.isNew && !results.length
+        ? said("labs.leadDay", { count, day: dayWord(days[0]) })
+        : said(days[0] ? "labs.leadEntryDay" : "labs.leadNoDay", { count, day: dayWord(entryDay) });
   const range = ({ low, high, rangeText }: Partial<Record<LabKey, string>>) =>
     rangeText
       ? flags("lab.rangeWords", { range: rangeText })
@@ -151,11 +149,12 @@ export default function LabReportScan({
         of: ({ day }) => day ?? "",
         title: (day) => (day ? dayWord(day) : said("labs.noDay")),
         count: (count) => said("labs.count", { count }),
-        tickFrom: 3,
       }}
       words={{
         title: said("labs.found"),
         lead,
+        // Earlier results a page lists are for a look, whatever their values: said once over them.
+        reason: said("labs.leadPast"),
         add: (count) => said("labs.save", { count }),
         summary: ({ name }) => name ?? "",
         // A value in doubt may be right as read. A number the entry's own form would refuse can't be kept as it

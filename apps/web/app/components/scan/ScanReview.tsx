@@ -12,6 +12,7 @@ import {
   canTick,
   editRow,
   isTouched,
+  lookOrder,
   reviewRows,
   settleRow,
   tickAllOf,
@@ -61,6 +62,8 @@ export type ReviewWords<Key extends string> = {
     key: Key,
     values: Partial<Record<Key, string>>,
   ) => { said: string; yes?: string; value?: string } | null;
+  /** Why rows with no doubt of their own open unticked, said once over them ("From a list of past results…"). */
+  reason?: string;
   /** With it, the rows the group has already are folded into this one line at the list's foot. */
   hereMore?: (count: number) => string;
 };
@@ -91,8 +94,6 @@ export type ReviewGroups<Key extends string> = {
   of: (values: Partial<Record<Key, string>>) => string;
   title: (key: string) => string;
   count: (count: number) => string;
-  /** A heading's "Tick all" is there from this many rows to tick. */
-  tickFrom?: number;
 };
 
 /** What a save answers: done, or why not, and for which of the rows it was given. */
@@ -177,16 +178,30 @@ export function ScanReview<Key extends string>({
   const folds = (row: ReviewRow<Key>) => !!words.hereMore && !!opened[row.id]?.here;
   const folded = rows.filter(folds);
   const allHere = rows.length > 0 && folded.length === rows.length;
+  // The order of looking is fixed as the review opens: what opens ticked first, then what opens unticked,
+  // those with no doubt of their own before those with one. An answered row stays where it is.
+  const [order] = useState(() => {
+    const shown = opened.filter((row) => !folds(row));
+    return lookOrder(shown, rules);
+  });
+  const byId = (ids: readonly number[]) => ids.flatMap((id) => rows.find((row) => row.id === id) ?? []);
+  const [sure, plain, doubted] = [byId(order.ticked), byId(order.plain), byId(order.doubted)];
   const keys = groups
     ? [...new Set(rows.filter((row) => !folds(row)).map((row) => groups.of(row.values)))]
     : [];
+  // What opens ticked stands as it will be saved: under its headings, the greatest key first.
   const sections =
     groups && keys.length > 1
       ? keys
           .sort()
           .reverse()
-          .map((key) => ({ key, rows: rows.filter((row) => !folds(row) && groups.of(row.values) === key) }))
-      : [{ key: "", rows: rows.filter((row) => !folds(row)) }];
+          .map((key) => ({ key, rows: sure.filter((row) => groups.of(row.values) === key) }))
+          .filter((section) => section.rows.length > 0)
+      : [{ key: "", rows: sure }];
+  const unticked = [...plain, ...doubted];
+  /** A row away from its heading says which it is under. */
+  const tagOf = (row: ReviewRow<Key>) =>
+    groups && keys.length > 1 ? groups.title(groups.of(row.values)) : null;
   const latest = useRef(rows);
   useLayoutEffect(() => {
     latest.current = rows;
@@ -229,7 +244,7 @@ export function ScanReview<Key extends string>({
     setRefused({ message: saved.failed, row: saved.row === undefined ? undefined : chosen[saved.row]?.id });
   };
 
-  const item = (row: ReviewRow<Key>) => {
+  const item = (row: ReviewRow<Key>, tag: string | null = null) => {
     const Item = compact ? CompactItem : ReviewItem;
     return (
       <Item
@@ -239,6 +254,7 @@ export function ScanReview<Key extends string>({
         rules={rules}
         words={words}
         compact={compact!}
+        tag={tag}
         open={detail === row.id}
         onOpen={(open) => setDetail((now) => (open ? row.id : now === row.id ? null : now))}
         onSettle={(key) => setRows((now) => settleRow(now, row.id, key, rules))}
@@ -282,37 +298,57 @@ export function ScanReview<Key extends string>({
           </p>
         </div>
         <div className="min-h-0 grow overflow-y-auto px-4">
+          {sure.length > 0 && unticked.length > 0 && (
+            <h3 className="pt-2 pb-1 font-semibold" data-scan-part="ticked">
+              {t("review.ticked", { count: sure.filter((row) => row.ticked).length })}
+            </h3>
+          )}
           {sections.map((section) => (
-            <section key={section.key} data-scan-group={sections.length > 1 ? section.key : undefined}>
-              {groups && sections.length > 1 && (
-                <h3 className="bg-base-200 -mx-4 flex items-baseline justify-between gap-2 px-4 py-2 font-semibold">
+            <section key={section.key} data-scan-group={groups && keys.length > 1 ? section.key : undefined}>
+              {groups && keys.length > 1 && (
+                <h4 className="bg-base-200 -mx-4 flex items-baseline justify-between gap-2 px-4 py-2 font-semibold">
                   {groups.title(section.key)}
                   <span className="text-muted text-sm font-normal">{groups.count(section.rows.length)}</span>
-                </h3>
+                </h4>
+              )}
+              <ul className="divide-base-300 divide-y">{section.rows.map((row) => item(row))}</ul>
+            </section>
+          ))}
+          {unticked.length > 0 && (
+            <section data-scan-part="unticked">
+              <h3
+                className={`pb-1 font-semibold ${sure.length ? "border-base-300 mt-2 border-t pt-4" : "pt-2"}`}
+              >
+                {t("review.unticked", { count: unticked.filter((row) => !row.ticked).length })}
+              </h3>
+              {plain.length > 0 && words.reason && (
+                <p className="text-muted pb-1 text-sm" data-scan-reason="">
+                  {words.reason}
+                </p>
               )}
               <ul className="divide-base-300 divide-y">
-                {section.rows.map(item)}
-                {/* The last thing under the rows it takes: reaching it means having passed every one of them. */}
+                {plain.map((row) => item(row, tagOf(row)))}
+                {/* The last thing under the rows it takes: reaching it means having passed every one of them.
+                    It never takes a row with a doubt of its own. */}
                 <TickAll
-                  rows={section.rows}
+                  rows={plain}
                   rules={rules}
-                  // Under a heading the rows are few.
-                  from={sections.length > 1 ? groups?.tickFrom : undefined}
                   disabled={saving}
                   onTick={(ids, on) => {
                     flushSync(press.settle);
                     setRows((now) => tickRows(now, ids, on));
                   }}
                 />
+                {doubted.map((row) => item(row, tagOf(row)))}
               </ul>
             </section>
-          ))}
+          )}
           {folded.length > 0 && words.hereMore && (
             <details className="border-base-300 border-t py-2" open={allHere || undefined} data-scan-here="">
               <summary className="text-muted min-h-11 cursor-pointer py-2.5 text-sm">
                 {words.hereMore(folded.length)}
               </summary>
-              <ul className="divide-base-300 divide-y">{folded.map(item)}</ul>
+              <ul className="divide-base-300 divide-y">{folded.map((row) => item(row))}</ul>
             </details>
           )}
         </div>
@@ -368,18 +404,16 @@ export function ScanReview<Key extends string>({
 function TickAll<Key extends string>({
   rows,
   rules,
-  from,
   disabled,
   onTick,
 }: {
   rows: readonly ReviewRow<Key>[];
   rules: ReviewRules<Key>;
-  from?: number;
   disabled: boolean;
   onTick: (ids: readonly number[], on: boolean) => void;
 }) {
   const t = useText(scanText);
-  const all = tickAllOf(rows, rules, from);
+  const all = tickAllOf(rows, rules);
   const [tickedAll, setTickedAll] = useState<readonly number[] | null>(null);
   const undo = tickedAll?.every((id) => rows.find((row) => row.id === id)?.ticked) ? tickedAll : null;
   if (!undo && !all) return null;
@@ -495,6 +529,8 @@ type ItemProps<Key extends string> = {
   onTick: () => void;
   /** `was`: the value a left box started from; its keeping counts only while the row still holds that. */
   onEdit: (key: Key, value: string, was?: string) => void;
+  /** The heading a row stands away from (its date), said on the row. */
+  tag: string | null;
   /** The short form's: what it shows, whether its other values are open, and a value in doubt taken as read. */
   compact: ReviewCompact<Key>;
   open: boolean;
@@ -511,6 +547,7 @@ function ReviewItem<Key extends string>({
   adding,
   afterPress,
   error,
+  tag,
   onEditing,
   onClosed,
   onAdding,
@@ -610,6 +647,11 @@ function ReviewItem<Key extends string>({
             ))}
           </p>
         )}
+        {tag && (
+          <p className="text-muted text-sm" data-scan-tag="">
+            {tag}
+          </p>
+        )}
         {note && (
           <p className="text-sm" data-scan-note="">
             {note}
@@ -643,6 +685,7 @@ function CompactItem<Key extends string>({
   adding,
   afterPress,
   error,
+  tag,
   onOpen,
   onSettle,
   onEditing,
@@ -836,6 +879,11 @@ function CompactItem<Key extends string>({
                 {text}
               </Badge>
             ))}
+          </p>
+        )}
+        {tag && (
+          <p className="text-muted pb-1 text-sm" data-scan-tag="">
+            {tag}
           </p>
         )}
         {note && (

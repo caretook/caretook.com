@@ -225,13 +225,14 @@ describe("Scan report, on the website", () => {
     const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
     await userEvent.click(scanButton());
     await paste("Test\tResult\tUnits\nPlatelets\t1,200\t10^3/uL\nSodium\t139\tmmol/L");
-    await expect.poll(ticks).toEqual(["unticked", "ticked"]);
-    const unsure = await found(() => rows()[0]);
+    // What opens ticked stands first; the row to look closer at is under it.
+    await expect.poll(ticks).toEqual(["ticked", "unticked"]);
+    const unsure = await found(() => rows()[1]);
     // The value in doubt is asked about where it stands, with the number it most likely is.
     expect(unsure.querySelector("[data-scan-ask='result'] [data-scan-yes]")?.textContent).toBe("Yes, 1200");
     await userEvent.click(page.elementLocator(unsure).getByRole("checkbox"));
     await userEvent.click(save(2));
-    await expect.poll(() => rows()[0]?.textContent).toContain("without a thousands separator");
+    await expect.poll(() => rows()[1]?.textContent).toContain("without a thousands separator");
     expect(await reports(device)).toEqual([]);
   });
 
@@ -239,7 +240,7 @@ describe("Scan report, on the website", () => {
     const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
     await userEvent.click(scanButton());
     await paste("Test\tResult\tUnits\nPlatelets\t1,200\t10^3/uL\nSodium\t139\tmmol/L");
-    await expect.poll(ticks).toEqual(["unticked", "ticked"]);
+    await expect.poll(ticks).toEqual(["ticked", "unticked"]);
     expect(document.querySelector("[data-scan-to-check]")?.getAttribute("data-scan-to-check")).toBe("1");
     await userEvent.click(save(1));
     await expect.poll(async () => (await reports(device))[0]?.results?.length).toBe(1);
@@ -247,6 +248,23 @@ describe("Scan report, on the website", () => {
     expect(said.textContent).toContain("1 not added");
     // The draft's own "saved" isn't said beside it.
     expect(document.querySelectorAll('[role="alertdialog"]')).toHaveLength(1);
+  });
+});
+
+describe("a list of past results under a table", () => {
+  test("stands under the ticked rows, unticked for a reason said once, each row with its day, and no Tick all", async () => {
+    await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
+    await userEvent.click(scanButton());
+    await paste(
+      "Test\tResult\tUnits\nSodium\t139\tmmol/L\nPast values for Sodium\n2026-09-02\n138 mmol/L\n2026-06-17\n141 mmol/L",
+    );
+    await expect.poll(ticks).toEqual(["ticked", "unticked", "unticked"]);
+    const closer = await found(() => document.querySelector("[data-scan-part='unticked']"));
+    expect(closer.querySelectorAll("[data-scan-row]")).toHaveLength(2);
+    expect(closer.querySelector("[data-scan-reason]")).not.toBeNull();
+    // Away from its date's heading, a row says its day.
+    expect(closer.querySelectorAll("[data-scan-row] [data-scan-tag]")).toHaveLength(2);
+    expect(document.querySelector("[data-scan-tick-all]")).toBeNull();
   });
 });
 
