@@ -90,9 +90,16 @@ class DisplayModel: CAPPlugin, CAPBridgedPlugin {
                     if one["text"] != nil { answers += 1 } else { failures += 1 }
                     listed.append(one)
                 }
+                // And each row with what is printed beside it, so a label names a number before any rule does.
+                var rows: [[String: Any]] = []
+                for _ in 0..<runs {
+                    let one = await Eyes.ask(picture, Eyes.labelledRows)
+                    if one["text"] != nil { answers += 1 } else { failures += 1 }
+                    rows.append(one)
+                }
                 let record: [String: Any] = [
                     "kind": "caretook-display-model", "device": device, "system": version, "runs": said,
-                    "kindRuns": kinds, "listRuns": listed
+                    "kindRuns": kinds, "listRuns": listed, "rowRuns": rows
                 ]
                 let file = folder.appendingPathComponent("\(id).model.json")
                 if let data = try? JSONSerialization.data(withJSONObject: record),
@@ -148,6 +155,13 @@ private enum Eyes {
         "List every number on the display in this photo, top to bottom, left to right. Write one number per "
         + "line, each exactly as its digits show it, with its decimal point where one shows, and nothing else. "
         + "If you cannot read a number, write a question mark on its line; never guess."
+    /// A row a line, with whatever is printed beside the number: the Mac's rules read the label first.
+    static let labelledRows =
+        "List what the display in this photo shows, row by row, top to bottom. Write one row per line: the "
+        + "number exactly as its digits show it, with its decimal point where one shows, then a space and the "
+        + "word, unit or mark printed beside it, if there is one (for example SYS, DIA, PUL, %SpO2, /min, "
+        + "mmHg, M, lb, kg, a degree mark with F or C, mg/dL). Write a time or a date as it shows. "
+        + "If the photo cuts a row off, write only: cut off. Write nothing else; never guess a digit."
     static let whichKind =
         "Which kind of device is in this photo? Answer with exactly one of these and nothing else: "
         + "cuff, oximeter, thermometer, scale, glucose meter, bedside monitor, other, can't tell. "
