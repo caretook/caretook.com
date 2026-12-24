@@ -44,9 +44,11 @@ const monthOf = (word: string) =>
 const YEAR_FIRST = String.raw`(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})`;
 const DAY_MONTH = String.raw`(\d{1,2})(?:\s*[-./]\s*|\s+(?:de\s+)?)(${MONTH})(?:\s*[-./,]\s*|\s+(?:del?\s+)?)(\d{4})`;
 const MONTH_DAY = String.raw`(${MONTH})\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})`;
+/** A named month between its day and a year of two digits, a mark between them: "03-Dec-26". */
+const DAY_MONTH_SHORT = String.raw`(\d{1,2})[-./](${MONTH})[-./](\d{2})`;
 const DIGITS = String.raw`(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})`;
 /** A printed date, in any of the forms read. */
-const DATE = `(?:${[YEAR_FIRST, DAY_MONTH, MONTH_DAY, DIGITS].join("|").replace(/\((?!\?)/g, "(?:")})`;
+const DATE = `(?:${[YEAR_FIRST, DAY_MONTH, MONTH_DAY, DAY_MONTH_SHORT, DIGITS].join("|").replace(/\((?!\?)/g, "(?:")})`;
 
 const whole = (form: string) => new RegExp(`^${form}(?![\\d/-])`);
 const day = (year: string | number, month: number, date: string | number) =>
@@ -66,6 +68,8 @@ export function labDay(text: string, spanish: boolean | null): string | null {
   if (dayMonth) return day(dayMonth[3]!, monthOf(dayMonth[2]!), dayMonth[1]!);
   const monthDay = whole(MONTH_DAY).exec(said);
   if (monthDay) return day(monthDay[3]!, monthOf(monthDay[1]!), monthDay[2]!);
+  const short = whole(DAY_MONTH_SHORT).exec(said);
+  if (short) return day(2000 + Number(short[3]), monthOf(short[2]!), short[1]!);
   const digits = whole(DIGITS).exec(said);
   if (!digits) return null;
   const [first, second] = [Number(digits[1]), Number(digits[2])];
@@ -317,12 +321,12 @@ type Column = "name" | "result" | "flag" | "unit" | "range" | "date" | "previous
 
 /** A column's heading that is a date, folded: the day its values were taken ("12 01 2026", "dec 1 2026"). */
 const DATE_HEAD =
-  /^(?:\d{1,2} \d{1,2} (?:\d{4}|\d{2})|\d{4} \d{1,2} \d{1,2}|\d{1,2} (?:de )?[a-z]{3,10}(?: de)? \d{4}|[a-z]{3,10} \d{1,2} \d{4})$/;
+  /^(?:\d{1,2} \d{1,2} (?:\d{4}|\d{2})|\d{4} \d{1,2} \d{1,2}|\d{1,2} (?:de )?[a-z]{3,10}(?: de)? \d{4}|\d{1,2} [a-z]{3,10} \d{2}|[a-z]{3,10} \d{1,2} \d{4})$/;
 
 const HEADS: Heads<Column> = [
   [
     "name",
-    /^(?:tests?|test names?|name|analytes?|components?|description|exam|examination|procedure|lab tests?|test description|investigation|parameter|determination|measurement|prueba|pruebas|examen|examenes|analisis|estudio|parametro|determinacion|analito|componente|nombre|descripcion|nombre de la prueba|nombre del examen)$/,
+    /^(?:tests?|test names?|name|analytes?|components?|description|exam|examination|procedure|lab tests?|test description|investigation|parameter|determination|measurement|measure|marker|biomarker|marcador|prueba|pruebas|examen|examenes|analisis|estudio|parametro|determinacion|analito|componente|nombre|descripcion|nombre de la prueba|nombre del examen)$/,
   ],
   [
     "result",
@@ -355,19 +359,47 @@ type Table = {
   spanish: boolean;
   /** The day each date column's heading says, when its order is certain. */
   days: Map<PageColumn<Column>, string | null>;
+  /** The names' column has a heading nobody knows: its rows are for a look. */
+  unnamed?: boolean;
 };
 
+/** Dates a column with no heading known for the tests' names: the first column, under a word nobody knows. */
+const isDatesTable = (kinds: readonly Column[]) =>
+  !kinds.includes("name") && !kinds.includes("result") && kinds.filter((kind) => kind === "date").length >= 2;
+
 const tableOf = (row: PageRow): Table | null => {
-  const columns = columnsOf(row, HEADS, isLabTable);
+  let columns = columnsOf(row, HEADS, isLabTable);
+  let unnamed = false;
+  if (!columns) {
+    // Two dates or more head a table of values whatever its first heading says: that column is the names', and
+    // every row is for a look, since nothing says so.
+    const dated = columnsOf(row, HEADS, isDatesTable);
+    if (
+      dated &&
+      dated[0]!.kind === undefined &&
+      dated.filter(({ kind }) => kind === undefined).length === 1
+    ) {
+      columns = dated.map((column, i) => (i ? column : { ...column, kind: "name" as const }));
+      unnamed = true;
+    }
+  }
   if (!columns) return null;
   // A word that is no month under a date's shape is no date: "test 1 2026" is a heading nobody knows.
   const spanish = columns.some(({ head }) => SPANISH_HEAD.test(head));
   const days = new Map(
     columns
       .filter(({ kind }) => kind === "date")
-      .map((column) => [column, labDay(column.head.replace(/^(\d+) (\d+) (\d+)$/, "$1/$2/$3"), spanish)]),
+      .map((column) => [
+        column,
+        labDay(
+          column.head
+            .replace(/^(\d+) (\d+) (\d+)$/, "$1/$2/$3")
+            .replace(/^(\d+) ([a-z]+) (\d{2})$/, "$1-$2-$3"),
+          spanish,
+        ),
+      ]),
   );
-  return { columns, spanish, days };
+  return { columns, spanish, days, ...(unnamed && { unnamed }) };
 };
 
 /** What stands where a test's name would but is none: the patient's block, the lab's, a footer, a comment. */
@@ -379,10 +411,11 @@ const NOT_A_TEST =
  * often a range), so only their names tell them apart. They belong to a Vitals entry, never to a lab report.
  * The whole name must be one: "Iron saturation", "Smooth muscle antibody" and "Bone-specific alkaline
  * phosphatase" are tests. "Oxygen saturation" is left to read, for a blood gas prints it too; a finger's
- * reading is told only where the page calls it SpO2 or pulse oximetry.
+ * reading is told only where the page calls it SpO2 or pulse oximetry. A watch's own numbers (HRV, VO2 max)
+ * are a body's too.
  */
 const BODY_MEASURE =
-  /^(?:(?:blood pressure|bp|systolic|diastolic|sistolica|diastolica|presion(?: arterial)?|tension(?: arterial)?|pulse|pulso|heart rate|resting heart rate|frecuencia cardiaca|ritmo cardiaco|respiratory rate|respiration|respirations|breathing rate|frecuencia respiratoria|temperature|temp|temperatura|weight|body weight|peso|height|estatura|talla|altura|bmi|body mass index|imc|indice de masa corporal|body fat|grasa corporal|visceral fat|grasa visceral|body water|agua corporal|muscle mass|masa muscular|bone mass|masa osea|lean mass|waist|cintura|spo2|sp o2|pulse ox|pulse oximetry|oximetria de pulso|steps|pasos|sleep|sueno|calories|calorias|distance|distancia|pain|pain score|dolor)(?: (?:rate|score|level|reading|percentage|percent|pct|systolic|diastolic|sys|dia))?)$/;
+  /\bspo2\b|^(?:(?:avg|average|mean|min|max|minimum|maximum|lowest|highest|daily|nightly|overnight|resting|sleeping|promedio|media) )?(?:(?:hrv|heart rate variability|variabilidad de la frecuencia cardiaca|vo2 ?max|blood oxygen|oxigeno en sangre|blood pressure|bp|systolic|diastolic|sistolica|diastolica|presion(?: arterial)?|tension(?: arterial)?|pulse|pulso|heart rate|resting heart rate|frecuencia cardiaca|ritmo cardiaco|respiratory rate|respiration|respirations|breathing rate|frecuencia respiratoria|temperature|temp|temperatura|weight|body weight|peso|height|estatura|talla|altura|bmi|body mass index|imc|indice de masa corporal|body fat|grasa corporal|visceral fat|grasa visceral|body water|agua corporal|muscle mass|masa muscular|bone mass|masa osea|lean mass|waist|cintura|spo2|sp o2|pulse ox|pulse oximetry|oximetria de pulso|steps|pasos|sleep|sueno|calories|calorias|distance|distancia|pain|pain score|dolor)(?: (?:rate|score|level|reading|percentage|percent|pct|systolic|diastolic|sys|dia|avg|average|min|max))?)$/;
 
 /** A name this long in words is a sentence. */
 const SENTENCE = 9;
@@ -405,9 +438,9 @@ type TableRead = { values: Values; unsure: boolean; day?: string | null };
  * holds no value (a panel's heading, a comment, the page's foot). A cell under a heading nobody knows, or under
  * "Previous result", is read into nothing.
  */
-function tableRow(row: PageRow, { columns, spanish, days }: Table): TableRead[] {
+function tableRow(row: PageRow, { columns, spanish, days, unnamed }: Table): TableRead[] {
   const cells = new Map<PageColumn<Column>, string[]>();
-  let unsure = !!row.unsure;
+  let unsure = !!row.unsure || !!unnamed;
   row.cells.forEach((cell, i) => {
     const at = columnAt(columns, row.places[i]!);
     if (!at?.column.kind || at.column.kind === "previous") return;
@@ -492,10 +525,17 @@ const RESULT_WORDS =
 /** A unit that is a medicine's or a count's, never a lab's when it stands alone. */
 const NOT_A_LAB_UNIT =
   /^(?:mg|mcg|ug|g|ml|l|iu|units?|tablets?|tabs?|capsules?|caps?|puffs?|drops?|doses?|times?|x|days?|weeks?|months?|years?|hours?|hrs?|h|min|mins|minutes?|horas?|bpm|lpm|lbs?|kg|oz|steps|pasos|kcal|cal|km|mi|mph|ft|in|cm|°[fc]|mmhg|breaths|floors|am|pm|st|ave|rd|suite|of)$/i;
-const isLabUnit = (unit: string) =>
-  unit.split(" ").length <= 2 &&
-  !unit.split(" ").some((word) => NOT_A_LAB_UNIT.test(word)) &&
-  unit.length <= 20;
+/**
+ * A gas's pressure in blood, by the test's name ("pCO2", "PaO2, arterial", "Partial pressure of oxygen"): a lab
+ * test whose unit is a pressure's, which must not lose it its row.
+ */
+const GAS_PRESSURE =
+  /\b(?:p[av]?c?o2|p50)\b|\b(?:partial pressure|presion parcial)\b|\b(?:oxygen|carbon dioxide|o2|co2) tension\b/;
+const isGas = (name: string | undefined) => !!name && GAS_PRESSURE.test(foldHead(name));
+/** Whether a unit's word is a medicine's or a body's; a pressure's is a lab's own on a gas's row (`gas`). */
+const notLabWord = (word: string, gas = false) => NOT_A_LAB_UNIT.test(word) && !(gas && /^mmhg$/i.test(word));
+const isLabUnit = (unit: string, gas = false) =>
+  unit.split(" ").length <= 2 && !unit.split(" ").some((word) => notLabWord(word, gas)) && unit.length <= 20;
 
 const RANGE_IN_LINE = new RegExp(
   String.raw`[([]?\s*(?:(${NUMBER})\s*(?:-|–|—|to)\s*(${NUMBER})|((?:[<>≤≥]\s?=?|less than|greater than|up to|under|over)\s?${NUMBER}))\s*[)\]]?`,
@@ -509,6 +549,7 @@ const RANGE_IN_LINE = new RegExp(
 function tailOf(
   text: string,
   spanish: boolean,
+  gas = false,
 ): (Values & { over: boolean; proof: boolean; mended: boolean }) | null {
   const said = text.trim().replace(/\s+/g, " ");
   const grade = QUALITATIVE.exec(said);
@@ -548,13 +589,13 @@ function tailOf(
   const printed = unit.join(" ");
   const over =
     !!number?.whole ||
-    (!!printed && (!isLabUnit(printed) || unit.some((word) => new RegExp(`^${NUMBER}$`).test(word))));
+    (!!printed && (!isLabUnit(printed, gas) || unit.some((word) => new RegExp(`^${NUMBER}$`).test(word))));
   if (printed && !over) values.unit = printed;
   const proof = !!range || flagged || !!values.rangeText;
   // A unit a medicine has is no lab's, and words nothing takes with nothing that shows a lab value: the line
   // is something else.
-  if (printed && unit.every((word) => NOT_A_LAB_UNIT.test(word))) return null;
-  if (over && (!proof || unit.some((word) => NOT_A_LAB_UNIT.test(word)))) return null;
+  if (printed && unit.every((word) => notLabWord(word, gas))) return null;
+  if (over && (!proof || unit.some((word) => notLabWord(word, gas)))) return null;
   return { ...values, over, proof, mended: !!number?.mended };
 }
 
@@ -579,7 +620,7 @@ function shapeRow(row: PageRow, spanish: boolean, labels: ReadonlySet<string> = 
       !isName(name) ||
       kindOf(foldHead(name), labels) !== undefined ||
       name.split(" ").length > NAME_WORDS;
-    const tail = isTest(name) && !label && /\p{L}{2}/u.test(name) ? tailOf(rest, spanish) : null;
+    const tail = isTest(name) && !label && /\p{L}{2}/u.test(name) ? tailOf(rest, spanish, isGas(name)) : null;
     return tail && { name, tail };
   };
   // A page's foot and a line with a date in it are no test's.
@@ -601,7 +642,11 @@ function shapeRow(row: PageRow, spanish: boolean, labels: ReadonlySet<string> = 
   }
   if (!found) return null;
   const { over, proof, mended, ...values } = found.tail;
-  const shaped = !!values.unit && values.unit.split(" ").every((word) => UNIT_ALONE.test(word));
+  const shaped =
+    !!values.unit &&
+    values.unit
+      .split(" ")
+      .every((word) => UNIT_ALONE.test(word) || (isGas(found.name) && /^mmhg$/i.test(word)));
   const half = !!values.unit && PER_VOLUME.test(values.unit);
   // With no range or flag to show a lab value, words after the number must be a lab's unit by their shape.
   if (!proof && values.unit && !shaped) return null;
@@ -642,7 +687,7 @@ const UNKNOWN_LABEL = /^[\p{L}][\p{L}.' ]{1,38}:\s*/u;
 /** A date somewhere on a line: in digits only with one mark between all three, so that "12.0-15.5" is none. */
 const TWO_NUMBERS = new RegExp(`^[([]?\\s*${NUMBER}\\s*(?:-|–|—|to|a|hasta)\\s*${NUMBER}`, "i");
 const HAS_DATE = new RegExp(
-  String.raw`(?:^|[^\p{L}\p{N}.,])(?:\d{4}([-/.])\d{1,2}\1\d{1,2}|\d{1,2}([-/.])\d{1,2}\2(?:\d{4}|\d{2})|${DAY_MONTH}|${MONTH_DAY})(?![\d/.-]*\d)`,
+  String.raw`(?:^|[^\p{L}\p{N}.,])(?:\d{4}([-/.])\d{1,2}\1\d{1,2}|\d{1,2}([-/.])\d{1,2}\2(?:\d{4}|\d{2})|${DAY_MONTH}|${MONTH_DAY}|${DAY_MONTH_SHORT})(?![\d/.-]*\d)`,
   "u",
 );
 /** The most lines a stacked test has under its name, and how far under it its value may stand. */
@@ -764,6 +809,7 @@ function blockRow(
   let result: ResultRead | null = head ? { result: head.values.result! } : null;
   let [labelled, flagged, used, over, doubt] = [false, !!head?.values.flag, 0, false, false];
   let ranged = values.low !== undefined || !!values.rangeText;
+  const gas = isGas(values.name);
   const takeRange = (text: string) => {
     const range = rangeOf(text);
     if (range.low === undefined && !range.rangeText) return;
@@ -790,7 +836,7 @@ function blockRow(
     const chip = read.unit === undefined ? undefined : labFlagOf(read.unit, spanish);
     if (chip !== undefined) read = { result: read.result, ...(chip !== "none" && { flag: chip }) };
     // With no word over it to name it, a value is a number or a result's word with at most its unit.
-    if (!named && (read.over || (read.unit !== undefined && !isLabUnit(read.unit)))) return false;
+    if (!named && (read.over || (read.unit !== undefined && !isLabUnit(read.unit, gas)))) return false;
     if (read.over || read.mended || (named && !number && !words)) over = true;
     if (read.flag) flagged = true;
     result = read;
@@ -882,7 +928,12 @@ function blockRow(
       // Words nobody knows where the value stands, and its range or flag under them: the value as printed.
       result = { result: rows[k]!.text.trim() };
       doubt = true;
-    } else if (result && !result.unit && !values.unit && UNIT_ALONE.test(line)) {
+    } else if (
+      result &&
+      !result.unit &&
+      !values.unit &&
+      (UNIT_ALONE.test(line) || (gas && /^mmhg$/i.test(line)))
+    ) {
       values.unit = rows[k]!.text.trim();
     } else if (HAS_DATE.test(foldLine(rows[k]!.text)) && !isLooseLine(rows[k]!, spanish)) {
       // A date inside a block is nobody's.
@@ -897,7 +948,7 @@ function blockRow(
   if (!read) return null;
   const unit = read.unit ?? values.unit;
   // A body's measure or an activity's is no lab value: a vitals card, a fitness summary.
-  if (unit && unit.split(" ").every((word) => NOT_A_LAB_UNIT.test(word))) return null;
+  if (unit && unit.split(" ").every((word) => notLabWord(word, gas))) return null;
   const flagOf = values.flag ?? read.flag;
   const proof = (ranged || flagged || labelled) && !over;
   return {

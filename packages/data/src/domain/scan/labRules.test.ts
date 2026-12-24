@@ -34,6 +34,9 @@ describe("labDay", () => {
     ["2026-12-03", null, "2026-12-03"],
     ["2026-12-03 07:55", null, "2026-12-03"],
     ["03-Dec-2026", null, "2026-12-03"],
+    ["03-Dec-26", null, "2026-12-03"],
+    ["3/dic/26", null, "2026-12-03"],
+    ["03-Dec-266", null, null],
     ["December 3, 2026", null, "2026-12-03"],
     ["3 de diciembre de 2026", null, "2026-12-03"],
     ["03/04/2026", false, "2026-03-04"],
@@ -482,6 +485,53 @@ describe("pages that look like a report and are none", () => {
     expect(names(...tests.flatMap((test) => [test, "12 U/L", "5 - 40 U/L"]))).toEqual(tests);
   });
 
+  it("keeps a blood gas's pressures, whose unit is a pressure's, stacked or on a line", () => {
+    expect(
+      names(
+        "pH",
+        "7.38",
+        "Normal: 7.35 - 7.45",
+        "pCO2",
+        "41 mmHg",
+        "Normal: 35 - 45 mmHg",
+        "pO2, arterial",
+        "88",
+        "mmHg",
+        "80 - 100",
+      ),
+    ).toEqual(["pH", "pCO2", "pO2, arterial"]);
+    expect(names("PaCO2 41 mmHg 35-45", "PaO2 88 mmHg 80-100", "Bicarbonate 24 mmol/L 22-26")).toEqual([
+      "PaCO2",
+      "PaO2",
+      "Bicarbonate",
+    ]);
+    // Any other name over a pressure is a body's still.
+    expect(
+      names(
+        "Morning reading",
+        "128 mmHg",
+        "Normal: 90 - 120 mmHg",
+        "Sodium 140 mmol/L 135-145",
+        "Potassium 4.1 mmol/L 3.5-5.1",
+      ),
+    ).toEqual(["Sodium", "Potassium"]);
+  });
+
+  it("reads no watch's measure as a lab value, however it names it", () => {
+    expect(
+      names(
+        "Weekly summary",
+        "HRV 42 ms (20 - 60)",
+        "VO2 max 38 (35 - 45)",
+        "Avg SpO2 96 % (95 - 100)",
+        "Blood oxygen (SpO2)",
+        "97 %",
+        "Normal: 95 - 100 %",
+        "Resting heart rate 58 (50 - 90)",
+      ),
+    ).toEqual([]);
+  });
+
   it("drops a body's measure even beside lab values", () => {
     expect(
       names(
@@ -544,6 +594,29 @@ describe("a table with a date a column", () => {
       ["Creatinine", "1.1", "2026-12-01", null],
       ["Creatinine", "1.0", "2026-06-03", null],
     ]);
+  });
+
+  it("reads a column's date with a named month and a year of two digits", () => {
+    expect(read("Test\t03-Dec-26\t01-Sep-26\tUnits", "Glucose\t142\t151\tmg/dL")).toEqual([
+      ["Glucose", "142", "2026-12-03", null],
+      ["Glucose", "151", "2026-09-01", null],
+    ]);
+  });
+
+  it("reads a table of dates whose first heading nobody knows, each row for a look", () => {
+    expect(
+      read("Item\t2026-12-01\t2026-09-02\tUnits", "Glucose\t142\t151\tmg/dL", "Sodium\t\t139\tmmol/L"),
+    ).toEqual([
+      ["Glucose", "142", "2026-12-01", "unsure"],
+      ["Glucose", "151", "2026-09-02", "unsure"],
+      ["Sodium", "139", "2026-09-02", "unsure"],
+    ]);
+    // A heading known for the names leaves them sure; one date is no such table.
+    expect(read("Measure\t2026-12-01\t2026-09-02", "Glucose\t142\t151")).toEqual([
+      ["Glucose", "142", "2026-12-01", null],
+      ["Glucose", "151", "2026-09-02", null],
+    ]);
+    expect(read("Item\t2026-12-01\tUnits", "Glucose\t142\tmg/dL")).toEqual([]);
   });
 
   it("reads a column's date day first on a Spanish page, and gives no day, for a look, when its order can't be told", () => {
