@@ -97,6 +97,8 @@ describe("a replay", () => {
       form: "filled",
       rxNumber: "filled",
     });
+    // A wrong value that was off by a mark alone is no longer that value once the mark is gone.
+    expect(verdicts(withStates({ quantity: ["wrong", "30."] })).quantity).toBe("changed");
     const { phone } = scanned();
     const never = FIELDS.filter((key) => !phone.values[key as keyof typeof phone.values]);
     expect(never.length).toBeGreaterThan(0);

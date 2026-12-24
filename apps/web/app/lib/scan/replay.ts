@@ -64,7 +64,8 @@ function verdictOf(
 ): ReplayVerdict {
   const same = !!value && !!recorded && said(value) === said(recorded);
   if (state === "right") return same ? "right" : value ? "wrong" : "empty";
-  if (state === "wrong") return same ? "wrong" : value ? "changed" : "empty";
+  // A value marked wrong may be off by a mark alone: only the very same text is still that wrong value.
+  if (state === "wrong") return value && value === recorded ? "wrong" : value ? "changed" : "empty";
   if (state === "missing") return value ? "filled" : "missed";
   return value ? "filled" : "empty";
 }
