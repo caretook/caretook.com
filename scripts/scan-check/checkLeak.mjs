@@ -19,7 +19,11 @@ import { isRecordingName, RECORDINGS_ENV } from "./recordingsDir.mjs";
 /** The system's word list: a plain word in it is nobody's. Names stand there with a capital and stay refused. */
 const WORD_LIST = "/usr/share/dict/words";
 
-/** What a label prints that a word list may lack. */
+/**
+ * What a label prints that a word list may lack. The line: a word every label of its kind prints is label
+ * vocabulary, which the rules cannot work without, and passes. What only a recording holds stays refused: a name,
+ * a number, a date, an address, and a garble as the reader gave it.
+ */
 const LABEL_WORDS = [
   "refill",
   "refills",
