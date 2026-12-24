@@ -449,6 +449,63 @@ describe("a row is sure only when nothing on its lines went unread", () => {
     expect(read(HEAD, "Sodium\t139\t\tmmol/L\t135 - 145")).toMatchObject([{ name: "Sodium", doubt: null }]);
   });
 
+  it("a fax's three stamps on one line, short forms with no colon: the collected stamp's date is the day", () => {
+    const rows = read(
+      "FAX 555-0100 TO 555-0199 P 2/3",
+      "RE: MADEUP, PAT  DOB 1950-02-03  SPEC 00-0000",
+      "COLL 2026-12-01 0815    RECD 2026-12-01 1002    REPT 2026-12-02",
+      "SODIUM ............ 131mmol/L [135-145] L",
+      "POTASSIUM ......... 4.1mmol/L [3.5-5.1]",
+    );
+    expect(rows.map((row) => [row.name, row.result, row.day, row.doubt])).toEqual([
+      ["SODIUM", "131", "2026-12-01", null],
+      ["POTASSIUM", "4.1", "2026-12-01", null],
+    ]);
+  });
+
+  it("several dates on a line that nothing names: no day, and no row ticks", () => {
+    const rows = read(
+      "QZXA 2026-12-01 0815    QZXB 2026-12-01 1002    QZXC 2026-12-02",
+      "SODIUM ............ 131mmol/L [135-145] L",
+      "POTASSIUM ......... 4.1mmol/L [3.5-5.1]",
+    );
+    expect(rows.map((row) => [row.name, row.day ?? null, row.doubt, row.unsure])).toEqual([
+      ["SODIUM", null, "unsure", ["day"]],
+      ["POTASSIUM", null, "unsure", ["day"]],
+    ]);
+  });
+
+  it("a Spanish table with dates across: a cell's A is what the legend under the table says", () => {
+    const rows = read(
+      "Prueba\t01-dic-2026\t02-sep-2026",
+      "Sodio\t150 A\t139",
+      "Potasio\t4,1\t5,9 A",
+      "A = Alterado",
+    );
+    expect(rows.map((row) => [row.name, row.result, row.flag ?? null, row.day])).toEqual([
+      ["Sodio", "150", "abnormal", "2026-12-01"],
+      ["Sodio", "139", null, "2026-09-02"],
+      ["Potasio", "4,1", null, "2026-12-01"],
+      ["Potasio", "5,9", "abnormal", "2026-09-02"],
+    ]);
+  });
+
+  it("a unit cut short of the unit the page's other rows print whole is for a look", () => {
+    const rows = read(
+      "Test\tResult\tUnits\tReference Range",
+      "WBC\t7.2\tx10E3/uL\t4.0 - 11.0",
+      "Platelets\t250\tx10E3/uL\t150 - 400",
+      "Neutrophils\t4.1\tx10E3/u\t1.5 - 7.8",
+      "Lymphocytes\t2.0\tx10E3/uL\t1.0 - 4.8",
+    );
+    expect(rows.map((row) => [row.name, row.doubt, row.unsure])).toEqual([
+      ["WBC", null, []],
+      ["Platelets", null, []],
+      ["Neutrophils", "unsure", ["unit"]],
+      ["Lymphocytes", null, []],
+    ]);
+  });
+
   it("a flag's letter means what the page's own legend says", () => {
     expect(
       read(HEAD, "Sodium\t131\tH\tmmol/L\t135 - 145", "Potassium\t4.1\t\tmmol/L\t3.5 - 5.1", "H = Abnormal"),
@@ -489,12 +546,14 @@ describe("a row is sure only when nothing on its lines went unread", () => {
     ]);
   });
 
-  it("a value far outside its printed range that a point one place off would put inside it, with no flag printed, is for a look, and so is a cut unit", () => {
+  it("unflagged and beyond twice its range's top or under half its bottom, a value is for a look; so is a cut unit", () => {
     expect(
       read(
         HEAD,
         "Potassium\t41\t\tmmol/L\t3.5 - 5.1",
         "Calcium\t0.94\t\tmg/dL\t8.6 - 10.2",
+        // Its point back, it would still be over its range: a doubt all the same.
+        "Neutrophils\t87\t\tx10E3/uL\t1.5 - 7.8",
         "Sodium\t139\t\tmmol/\t135 - 145",
         // Flagged, the page itself says it is out of range; and a value a little outside is the page's own.
         "Glucose\t1100\tH\tmg/dL\t70 - 99",
@@ -503,6 +562,7 @@ describe("a row is sure only when nothing on its lines went unread", () => {
     ).toEqual([
       ["Potassium", "unsure", ["result"]],
       ["Calcium", "unsure", ["result"]],
+      ["Neutrophils", "unsure", ["result"]],
       ["Sodium", "unsure", ["unit"]],
       ["Glucose", null, []],
       ["Chloride", null, []],

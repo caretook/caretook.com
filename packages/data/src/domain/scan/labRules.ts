@@ -113,7 +113,7 @@ const DATE_NAMES: readonly { spanish: boolean; names: string }[][] = [
     {
       spanish: false,
       names:
-        "(?:date |date and time |specimen |sample )?(?:collected|collection|drawn|taken)(?: date| time| on| at| date time| date and time)*|date of (?:collection|service|test|exam|specimen)|(?:collection|specimen|sample|test|service|draw|exam) date(?: time)?",
+        "(?:date |date and time |specimen |sample )?(?:collected|collection|drawn|taken)(?: date| time| on| at| date time| date and time)*|date of (?:collection|service|test|exam|specimen)|(?:collection|specimen|sample|test|service|draw|exam) date(?: time)?|coll|colld|cltd|clct",
     },
     {
       spanish: true,
@@ -125,7 +125,7 @@ const DATE_NAMES: readonly { spanish: boolean; names: string }[][] = [
     {
       spanish: false,
       names:
-        "(?:date )?(?:reported|resulted|released|finalized)(?: date| on| at)*|(?:report|result|results) date|date of report",
+        "(?:date )?(?:reported|resulted|released|finalized)(?: date| on| at)*|(?:report|result|results) date|date of report|rept|rptd|rprt",
     },
     {
       spanish: true,
@@ -229,7 +229,7 @@ const FLAGS: readonly (readonly ["high" | "low" | "abnormal" | "none", RegExp])[
   ],
   [
     "abnormal",
-    /^(?:a|aa|abn|abnormal|anormal|\*|\*\*|!|!!|c|crit|critical|critico|out of range|fuera de rango)$/,
+    /^(?:a|aa|abn|abnormal|anormal|alterado|alterada|\*|\*\*|!|!!|c|crit|critical|critico|out of range|fuera de rango)$/,
   ],
   ["none", /^(?:n|normal|in range|within range|wnl|dentro de rango|ok)$/],
 ];
@@ -1563,15 +1563,14 @@ const isSureUnit = (unit: string) =>
 /** A plain number as printed, or NaN. */
 const plain = (said: string | undefined) => (/^\d+(?:\.\d+)?$/.test(said?.trim() ?? "") ? Number(said) : NaN);
 /**
- * A value far outside its printed range (twice over, or under half) with no flag printed, that would stand
- * inside it with its point one place off: more likely a point the reader lost ("41" for 4.1) or put in than a value a lab left unflagged.
+ * A value beyond twice its printed range's top, or under half its bottom, with no flag printed: a lab flags
+ * such a value, so it more likely lost its point ("87" for 8.7) than was left unflagged. A real extreme then
+ * costs one look.
  */
 const farOut = ({ result, low, high, flag }: Values) => {
   const [value, from, to] = [plain(result), plain(low), plain(high)];
-  if (flag || Number.isNaN(value) || Number.isNaN(from) || Number.isNaN(to)) return false;
-  const inside = (one: number) => one >= from && one <= to;
-  // Far outside, not a little over: a range a tenfold wide would else doubt every value just past its end.
-  return (value > to * 2 && inside(value / 10)) || (value < from / 2 && inside(value * 10));
+  if (flag || Number.isNaN(value)) return false;
+  return (to > 0 && value > to * 2) || (from > 0 && value < from / 2);
 };
 /** A range in words a row may be sure of: one bound, or a result's word ("<200", "Negative"). */
 const SURE_RANGE = new RegExp(
@@ -1737,6 +1736,14 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
   const looseSpanish = rows.some((row) => SPANISH_LINE.test(foldHead(row.text)));
   // A date's name that heads a column of dates names no day for the page.
   const dates = datesIn(rows, pageSpanish ?? looseSpanish).filter((date) => !acrossOf(rows[date.row]!));
+  /** A line of stamps: two dates or more side by side, in no table and none of them another matter's. */
+  const stamped = rows.some(
+    (row) =>
+      (foldLine(row.text).match(new RegExp(DATE, "g")) ?? []).length > 1 &&
+      !tableOf(row) &&
+      !acrossOf(row) &&
+      !NOT_THE_DAY.test(foldLine(row.text)),
+  );
   /** Whether the row under a header is its table's: read on a copy, so that nothing is taken twice. */
   const isAcross = (heads: Across, under: PageRow | undefined) =>
     !!under &&
@@ -1770,7 +1777,8 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     const rank = Math.min(...named.map((date) => date.rank));
     const surest = named.filter((date) => date.rank === rank);
     const chosen = surest.filter((date) => date.row <= at).at(-1) ?? surest[0];
-    if (!chosen) return { day: null };
+    // Dates stand side by side on a line and nothing names the day among them: for a look.
+    if (!chosen) return stamped ? { day: null, mixed: true } : { day: null };
     // The page names its day and the day can't be told: for a look, never for sure on another day's guess.
     if (!chosen.day) return { day: null, mixed: true };
     const under = named
@@ -2131,6 +2139,21 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       from?.days.size && !found.some((row) => row.table === from && row.shown) ? [from] : [],
     ),
   );
+  // A unit cut short of one the page's other rows print whole ("x10E3/u" among "x10E3/uL") is in doubt.
+  const units = new Map<string, number>();
+  for (const { reading } of found)
+    if (reading.values.unit) units.set(reading.values.unit, (units.get(reading.values.unit) ?? 0) + 1);
+  for (const row of found) {
+    const unit = row.reading.values.unit;
+    const whole =
+      unit &&
+      [...units].some(
+        ([other, count]) => other !== unit && other.startsWith(unit) && count > 1 && count > units.get(unit)!,
+      );
+    if (!whole || row.reading.unsure.includes("unit")) continue;
+    row.reading = { ...row.reading, unsure: [...row.reading.unsure, "unit"] };
+    if (!row.doubt) [row.doubt, row.byField] = ["unsure", true];
+  }
   return found
     .filter((row) => !row.table || !logs.has(row.table))
     .sort((a, b) => a.at - b.at)
