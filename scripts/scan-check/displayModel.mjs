@@ -211,17 +211,25 @@ const CLOCK = /\d\s*:\s*\d|\d\s*[-/]\s*\d/;
 
 /**
  * A plain-list answer as it came: its digits in order, and its `rows` (each line's or comma part's digits,
- * with a point where the answer wrote one). A line that is a clock or a date is left out. Null with no digit.
+ * with a point where the answer wrote one) and `points` (each written point, as the digits before it). A line
+ * that is a clock or a date is left out. Null with no digit.
  */
 export function listOf(text) {
   if (typeof text !== "string") return null;
-  const rows = text
+  const parts = text
     .split(/[\n,;]+/)
     .filter((part) => !CLOCK.test(part))
-    .map((part) => part.replace(/[^0-9.]/g, "").replace(/^\.+|\.+$/g, ""))
-    .filter((part) => /\d/.test(part));
+    .map((part) => part.replace(/[^0-9.]/g, ""));
+  const rows = parts.map((part) => part.replace(/^\.+|\.+$/g, "")).filter((part) => /\d/.test(part));
   const digits = rows.join("").replace(/\./g, "");
-  return digits ? { digits, rows } : null;
+  // Where the answer wrote a point, as how many digits stand before it: a model that gives a digit a line
+  // gives the point a line of its own, and no row holds it then.
+  const points = [];
+  let before = 0;
+  for (const mark of parts.join(""))
+    if (mark !== ".") before += 1;
+    else if (before > 0 && before < digits.length && !points.includes(before)) points.push(before);
+  return digits ? { digits, rows, points } : null;
 }
 
 const whole = (part) => (/^[1-9]\d{1,2}$/.test(part) ? Number(part) : null);
@@ -277,14 +285,17 @@ export function readList(device, text) {
   if (!list) return { none: true };
   // A meter in mmol/L always shows its point: a point the answer never wrote is not put in for it (a digit
   // dropped from a mg/dL reading would otherwise pass as a small mmol/L one).
-  const cuts = cutsOf(device, list.digits).filter(
-    (cut) => cut.unit !== "mmol/L" || list.rows.some((row) => row.includes(".")),
-  );
+  const cuts = cutsOf(device, list.digits).filter((cut) => cut.unit !== "mmol/L" || list.points.length > 0);
   if (cuts.length === 0) return { none: true };
   const pick = (cut, by) => ({ read: cut.values, ...(cut.unit ? { unit: cut.unit } : {}), by });
   if (cuts.length === 1) return pick(cuts[0], "cut");
   const asCame = cuts.filter((cut) => cut.rows.join(" ") === list.rows.join(" "));
-  return asCame.length === 1 ? pick(asCame[0], "rows") : { several: cuts.length };
+  if (asCame.length === 1) return pick(asCame[0], "rows");
+  // One number, and the answer wrote one point: the cut with its point there, whatever lines it came on.
+  const pointed = cuts.filter(
+    (cut) => cut.rows.length === 1 && list.points.length === 1 && cut.rows[0].indexOf(".") === list.points[0],
+  );
+  return pointed.length === 1 ? pick(pointed[0], "rows") : { several: cuts.length };
 }
 
 const digitsOfTruth = (known) => known.numbers.join("").replace(/\D/g, "");

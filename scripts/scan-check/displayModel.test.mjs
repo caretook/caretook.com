@@ -112,6 +112,9 @@ test("a plain list is cut into the kind's numbers only when one cut is plausible
   // Any weight is plausible, so only the point as it came breaks the tie; without it, several.
   expect(readList("scale", "1042")).toEqual({ several: 2 });
   expect(readList("scale", "104.2")).toEqual({ read: [104.2], by: "rows" });
+  // A digit a line, the point on a line of its own: still the answer's own point.
+  expect(readList("scale", "1\n0\n4\n.\n2")).toEqual({ read: [104.2], by: "rows" });
+  expect(readList("glucose", "7\n.\n8")).toEqual({ read: [7.8], unit: "mmol/L", by: "rows" });
   expect(cutsOf("cuff", "1208072")).toHaveLength(1);
   // A glucose meter: one number in either unit, told apart by the point as it came; HI or LO is the person's.
   expect(readList("glucose", "128")).toEqual({ read: [128], unit: "mg/dL", by: "cut" });
