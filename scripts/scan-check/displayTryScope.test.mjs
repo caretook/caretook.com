@@ -18,6 +18,13 @@ describe("the display try", () => {
     expect(host.match(/DisplayTry/g)).toHaveLength(1);
   });
 
+  it("has ids of its own in the Xcode project: a shared one makes the project unreadable", () => {
+    const project = read("apps/web/ios/App/App.xcodeproj/project.pbxproj");
+    const defined = [...project.matchAll(/^\t\t([0-9A-F]{24}) \/\* .* \*\/ = \{/gm)].map((m) => m[1]);
+    expect(defined.length).toBeGreaterThan(20);
+    expect(defined.filter((id, i) => defined.indexOf(id) !== i)).toEqual([]);
+  });
+
   it("writes no picture, sends nothing and never logs", () => {
     for (const swift of files) {
       expect(swift).not.toMatch(/\bprint\(|NSLog|os_log|Logger\(|URLSession|http/);
