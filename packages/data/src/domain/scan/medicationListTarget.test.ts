@@ -232,6 +232,20 @@ describe("medicationListTarget", () => {
     expect(doubts(...ROWS, "Notes:", "She gave up the bottom one")).not.toContain(null);
   });
 
+  it("offers no wave for a line that says how some medicine is taken", () => {
+    // The line is a medicine's own, lost from its row: waved off, the page's other rows would tick without it.
+    const rows = rowsOf(
+      typed(
+        "Lisinopril 10 mg tablet",
+        "Take 1 tablet daily",
+        "Polyethylene glycol 17 g packet",
+        "Mix 1 packet in water once daily",
+      ),
+    );
+    expect(rows.map((row) => row.doubt ?? null)).not.toContain(null);
+    expect(rows.map((row) => row.why?.kind)).not.toContain("aside");
+  });
+
   it("reads a receipt's lines, a unit in Spanish and a brand in square brackets; a stroke's end is a strike", () => {
     const read = (...lines: string[]) =>
       rowsOf(typed(...lines)).map(({ reading, doubt }) => [
