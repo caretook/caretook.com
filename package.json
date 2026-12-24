@@ -12,6 +12,7 @@
     "build:native": "pnpm --filter @caretook/web build:native",
     "native:ios": "node scripts/build/native.mjs ios",
     "native:android": "node scripts/build/native.mjs android",
+    "scan:accept": "SCAN_REPLAY_ACCEPT=1 vitest run --project web:unit apps/web/app/routes/dev/scan-check/replayFixtures.test.ts",
     "scan:install": "node scripts/scan-check/installCheck.mjs",
     "scan:pull": "node scripts/scan-check/pullRecordings.mjs",
     "scan:replay": "node scripts/scan-check/replayLocal.mjs",

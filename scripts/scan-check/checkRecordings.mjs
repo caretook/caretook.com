@@ -9,6 +9,8 @@
 
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { parseRecording } from "../../apps/web/app/lib/scan/recording.ts";
+import { madeUp } from "./madeUp.mjs";
 
 /** What every recording says it is (apps/web/app/lib/scan/recording.ts). */
 export const RECORDING_KIND = "caretook-scan-recording";
@@ -30,8 +32,14 @@ export function isRecording(text) {
   }
 }
 
-/** Whether this recording may be in the repo at this path. None may. */
-export const allowed = (_recording, _path) => false;
+/** The one folder a recording may be committed in: those of our printed made-up labels, which the checks replay. */
+export const COMMITTED_FOLDER = "apps/web/test/scan-recordings/";
+
+/** Whether this recording may be in the repo at this path: only one of a printed made-up label, in that folder. */
+export const allowed = (recording, path) =>
+  path.startsWith(COMMITTED_FOLDER) &&
+  !("error" in parseRecording(JSON.stringify(recording))) &&
+  madeUp(recording).ok;
 
 const git = (cwd, args) =>
   execFileSync("git", args, { cwd, encoding: "utf8", maxBuffer: 1 << 30, stdio: ["ignore", "pipe", "pipe"] });
@@ -68,10 +76,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     process.exit(64);
   }
   const refused = refusedFiles(process.cwd(), which);
-  for (const path of refused) console.error(`caretook hooks: refused: ${path} is a scan recording`);
+  for (const path of refused)
+    console.error(`caretook hooks: refused: ${path} is a scan recording that may not be committed`);
   if (refused.length) {
     console.error(
-      "  A recording stays outside the repo (pnpm scan:pull puts it there): docs/domain/scan.md.",
+      `  Only a recording of a printed made-up label, in ${COMMITTED_FOLDER}, may be (pnpm scan:pull sorts them): docs/domain/scan.md.`,
     );
     process.exit(1);
   }

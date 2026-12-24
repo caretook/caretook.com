@@ -111,6 +111,21 @@ export const savedRun = (results: readonly Replayed[]): SavedRun => ({
   ),
 });
 
+/**
+ * The fields that read worse than a kept run of the same recording: one that was right and isn't, one that was
+ * empty and is wrong, and one the kept run doesn't have.
+ */
+export const worseFields = (
+  before: Record<string, ReplayVerdict> | undefined,
+  now: Record<string, FieldResult>,
+) =>
+  Object.entries(now).flatMap(([key, { verdict }]) => {
+    const was = before?.[key];
+    const worse =
+      !was || (was === "right" && verdict !== "right") || (was === "empty" && verdict === "wrong");
+    return worse ? [`${key}: ${was ?? "no baseline"} -> ${verdict}`] : [];
+  });
+
 /** A wrong value the reading itself didn't mark as one to check: the kind that fails the gate. */
 const unmarked = ({ verdict, unsure }: FieldResult) => verdict === "wrong" && !unsure;
 
