@@ -60,9 +60,9 @@ export default {
       privacy: "Privacidad",
     },
     review: {
-      found_one: "Se encontró {{count}}. Marca lo que quieras agregar.",
-      found_many: "Se encontraron {{count}}. Marca lo que quieras agregar.",
-      found_other: "Se encontraron {{count}}. Marca lo que quieras agregar.",
+      found_one: "Se encontró {{count}}. Compáralo con la página y márcalo para agregarlo.",
+      found_many: "Se encontraron {{count}}. Compara cada uno con la página y marca lo que quieras agregar.",
+      found_other: "Se encontraron {{count}}. Compara cada uno con la página y marca lo que quieras agregar.",
       save: "Agregar",
       here: "Ya está aquí",
       twice: "Dos veces en esta página",

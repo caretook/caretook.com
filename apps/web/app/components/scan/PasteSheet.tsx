@@ -10,7 +10,8 @@ import { useText } from "~/lib/i18n/useText";
 export type PasteFiles = { accept: string; pdfOnly: boolean } | null;
 
 /**
- * The one step for text that isn't scanned by the camera, in every place a scan is: paste it, drop a file or
+ * The one step for text that isn't scanned by the camera, in every place a scan is, a modal's content (the
+ * size of what it holds, never the whole screen): paste it, drop a file or
  * choose one, and the reading starts by itself. A paste anywhere on the sheet is read at once, with no button
  * after it; the one-line box is there for a phone, whose Paste needs a field to press on. Only text typed or
  * mended by hand needs "Read it", and the box grows for it. Nothing here reads the clipboard: the words are
@@ -92,8 +93,8 @@ export function PasteSheet({
   const drops = !!files && !busy;
 
   return (
-    <div className="mx-auto flex h-full max-w-2xl flex-col" data-scan-sheet="">
-      <div className="min-h-0 grow space-y-3 overflow-y-auto px-4 pt-[max(1rem,env(safe-area-inset-top))]">
+    <div className="space-y-3 p-4 sm:p-6" data-scan-sheet="">
+      <div className="space-y-3">
         <h2 ref={heading} id={titleId} tabIndex={-1} className="text-lg font-semibold outline-none">
           {title}
         </h2>
@@ -187,9 +188,7 @@ export function PasteSheet({
         </p>
         {children}
       </div>
-      <div className="flex flex-wrap items-center justify-end gap-2 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
-        {foot}
-      </div>
+      <div className="flex flex-wrap items-center justify-end gap-2">{foot}</div>
     </div>
   );
 }
