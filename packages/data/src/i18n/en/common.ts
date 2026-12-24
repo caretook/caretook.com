@@ -39,6 +39,9 @@ export const common = defineNamespace("common", {
     previousMonth: "Previous month",
     remove: "Remove {{label}}",
     slow: "This is taking a while.",
+    // After a form tab's name, to a screen reader: "Details, filled in, has an error".
+    tabError: "has an error",
+    tabFilled: "filled in",
     tryAgain: "Try again",
     undo: "Undo",
     via: "via {{name}}",

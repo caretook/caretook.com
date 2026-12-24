@@ -40,6 +40,9 @@ export type KitWords = {
   dayUnfinished: string;
   previousMonth: string;
   nextMonth: string;
+  /** What a form tab's markers say, after its label, to a screen reader. */
+  tabFilled: string;
+  tabError: string;
 };
 
 /** How an error a field or a message was given reads on screen (a string's translation). */

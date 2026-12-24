@@ -40,6 +40,8 @@ function useAppKit(): KitSettings {
       dayUnfinished: t("kit.dayUnfinished"),
       previousMonth: t("kit.previousMonth"),
       nextMonth: t("kit.nextMonth"),
+      tabFilled: t("kit.tabFilled"),
+      tabError: t("kit.tabError"),
     }),
     [t],
   );
