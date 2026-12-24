@@ -477,6 +477,45 @@ describe("medicationTarget's rules", () => {
     expect(drafted("USE 1 PATCH DAILY", "DON'T USE ON THE FACE", "REFILLS: 1").directions).toBe(
       "USE 1 PATCH DAILY DON'T USE ON THE FACE",
     );
+    // "Hold" and Spanish say the same.
+    for (const hold of [
+      "HOLD IF PULSE IS BELOW 60",
+      "HOLD IF SYSTOLIC BP IS UNDER 100",
+      "HOLD WHEN PULSE IS BELOW 60",
+      "HOLD UNLESS PULSE IS ABOVE 60",
+      "HOLD UNTIL PULSE IS ABOVE 60",
+    ]) {
+      expect(drafted("TAKE 1 TABLET ONCE DAILY", hold, "QTY: 30")).toMatchObject({
+        directions: `TAKE 1 TABLET ONCE DAILY ${hold}`,
+        schedule: null,
+      });
+      expect(drafted(`TAKE 1 TABLET ONCE DAILY ${hold}`, "QTY: 30")).toMatchObject({
+        directions: `TAKE 1 TABLET ONCE DAILY ${hold}`,
+        schedule: null,
+      });
+    }
+    for (const hold of ["NO TOME SI EL PULSO ES MENOR DE 60", "NO USE SI EL PULSO ES MENOR DE 60"]) {
+      expect(drafted("TOME 1 TABLETA AL DIA", hold, "Cantidad: 30").directions).toBe(
+        `TOME 1 TABLETA AL DIA ${hold}`,
+      );
+      expect(drafted(`TOME 1 TABLETA AL DIA ${hold}`, "Cantidad: 30").directions).toBe(
+        `TOME 1 TABLETA AL DIA ${hold}`,
+      );
+    }
+    expect(drafted("TOME 1 TABLETA AL DIA", "NO CONDUZCA", "Cantidad: 30").directions).toBe(
+      "TOME 1 TABLETA AL DIA",
+    );
+    expect(drafted("TOME 1 TABLETA AL DIA", "NO TRITURE", "Cantidad: 30").directions).toBe(
+      "TOME 1 TABLETA AL DIA",
+    );
+    // A discard line is another field's, as before: the directions end, and their schedule stands.
+    expect(drafted("TAKE 1 TABLET ONCE DAILY", "DO NOT USE AFTER 12/2027", "QTY: 30")).toMatchObject({
+      directions: "TAKE 1 TABLET ONCE DAILY",
+      schedule: { type: "scheduled" },
+    });
+    expect(drafted("TAKE 1 TABLET ONCE DAILY DO NOT USE AFTER 12/2027", "QTY: 30").directions).toBe(
+      "TAKE 1 TABLET ONCE DAILY",
+    );
     // A warning is no part of them, as before, and a hold sentence alone starts none.
     expect(
       drafted("TAKE 1 TABLET ONCE DAILY", "DO NOT DRIVE UNTIL YOU KNOW HOW THIS AFFECTS YOU"),

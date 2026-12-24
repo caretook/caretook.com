@@ -37,6 +37,8 @@ export const DIRECTIONS_WORDS: ReadonlySet<string> = new Set(
     "cada dia dias diario diariamente diaria vez veces hora horas manana mananas tarde tardes noche noches " +
     "acostarse dormir antes despues durante hasta segun sea necesario necesite para dolor fiebre tos presion " +
     "comida comidas alimentos desayuno almuerzo cena agua vaso lleno ojo ojos oido oidos nariz piel area " +
-    "afectada debajo lengua ambos izquierdo derecho semana semanas mes si"
+    "afectada debajo lengua ambos izquierdo derecho semana semanas mes si " +
+    // What holds a dose: "HOLD IF PULSE IS BELOW 60", "NO TOME SI EL PULSO ES MENOR DE 60"
+    "hold pulse rate below above over systolic bp unless pulso menor mayor es"
   ).split(" "),
 );

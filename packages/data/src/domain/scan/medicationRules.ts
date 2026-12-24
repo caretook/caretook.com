@@ -97,8 +97,11 @@ const OTHER_LINE =
  * A sentence that holds a dose ("DO NOT TAKE IF PULSE IS BELOW 60") is the directions' own, unlike a warning
  * ("DO NOT DRIVE"): where directions look for another field's words, its "do not" isn't one.
  */
-const HOLDS = /\b(?:do not|don'?t) (?:take|use|give)\b/gi;
-const HOLDS_FIRST = /^\W*(?:do not|don'?t) (?:take|use|give)\b/i;
+const HOLD = "(?:(?:do not|don'?t) (?:take|use|give)|no (?:tome|use|administre|d[eé]))";
+// "DO NOT USE AFTER 12/2027" is a discard line, another field's.
+const NO_DATE = "(?!\\s+(?:after|beyond|past|despu[eé]s|\\d))";
+const HOLDS = new RegExp(`\\b${HOLD}(?![\\p{L}\\p{N}])${NO_DATE}`, "giu");
+const HOLDS_FIRST = new RegExp(`^\\W*${HOLD}(?![\\p{L}\\p{N}])`, "iu");
 const unheld = (text: string) => text.replace(HOLDS, (hold) => " ".repeat(hold.length));
 const isOther = (text: string) => OTHER_LINE.test(unheld(text));
 
