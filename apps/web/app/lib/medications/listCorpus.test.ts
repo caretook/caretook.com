@@ -1,6 +1,6 @@
 import type { PageScore } from "@caretook/data/scan-corpus";
 
-import { matchDrug, nearDrug, nearestDrugs } from "@caretook/data/domain";
+import { matchDrug, nearDrug, genericOfDrug, nearestDrugs } from "@caretook/data/domain";
 import { CORPUS, FRESH, HELDOUT, scorePages, scoreTable } from "@caretook/data/scan-corpus";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -16,6 +16,7 @@ const { names } = nameLists(
 const lists = {
   matchName: (text: string) => matchDrug(text, names),
   nearestNames: (text: string) => nearestDrugs(text, names),
+  genericOf: (name: string) => genericOfDrug(name, names),
   nearName: (text: string) => nearDrug(text, names),
 };
 const scores: PageScore[] = [

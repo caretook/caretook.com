@@ -922,7 +922,7 @@ const named = (reading: Reading<ListedField>, keys: Iterable<ListedField>): Read
 export type ListedPage = { rows: ScanRow<ListedField>[]; unread: string[] };
 
 /** The lists a page's rules read by. `genericOf`: the medicine a listed name is one of, a brand's generic. */
-export type ListLists = LabelLists & { genericOf?: (name: string) => string | null };
+export type ListLists = LabelLists & { genericOf: (name: string) => string | null };
 
 export const medicationRows = (text: ScanText, lists: ListLists, today: string): ScanRow<ListedField>[] =>
   medicationPage(text, lists, today).rows.map((row) =>
@@ -2863,7 +2863,7 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
   // A row whole that the page calls stopped, beside another strength still taken, is a dose that changed.
   const medicineOf = (row: ScanRow<ListedField>) => {
     const read = row.reading.values.name ?? "";
-    return foldSearchText((read && lists.genericOf?.(read)) || read);
+    return foldSearchText((read && lists.genericOf(read)) || read);
   };
   const saidOf = (row: ScanRow<ListedField>) =>
     (["strength", "directions"] as const)
@@ -2906,7 +2906,7 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
         (word.length >= 6 && !DIRECTIONS_WORDS.has(foldSearchText(word)) ? otherSpelling(word) : null);
       return (
         !!name &&
-        foldSearchText(lists.genericOf?.(name) ?? name) !== mine &&
+        foldSearchText(lists.genericOf(name) ?? name) !== mine &&
         !mine.includes(foldSearchText(name))
       );
     });
