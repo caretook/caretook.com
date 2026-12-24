@@ -190,7 +190,8 @@ export function MedicationForm({
     if (scans) formRef.current?.dispatchEvent(new Event("input", { bubbles: true }));
   }, [scans]);
   const keyOf = (field: { scan: number } | undefined) => field?.scan ?? 0;
-  const markOf = (field: { value: string } | undefined) => (field?.value ? "scanned" : null);
+  const markOf = (field: { value: string; doubt?: boolean } | undefined) =>
+    field?.value ? (field.doubt ? "doubt" : "scanned") : null;
   const pickerMark = (role: "prescriber" | "pharmacy") =>
     fill[role]?.value.id || fill[role]?.value.newName ? "scanned" : null;
 

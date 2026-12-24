@@ -100,7 +100,16 @@ export function finalReading<Key extends string>(state: Settled<Key>): Reading<K
 
 /** What each field showed, how many readings said each value, and how many in a row said the last one. */
 export type Filled<Key extends string = string> = Partial<
-  Record<Key, { value: string; said: Record<string, number>; last?: { value: string; times: number } }>
+  Record<
+    Key,
+    {
+      value: string;
+      said: Record<string, number>;
+      last?: { value: string; times: number };
+      /** The last reading that said this value had it in doubt. */
+      doubt?: boolean;
+    }
+  >
 >;
 
 /** Readings in a row that change a field: each already weighs every row by how long it was seen. */
@@ -121,16 +130,23 @@ export function fill<Key extends string>(state: Filled<Key>, reading: Reading<Ke
     const last = { value, times: field?.last?.value === value ? field.last.times + 1 : 1 };
     const more =
       field && !shrinks && (said[value]! > (said[field.value] ?? 0) || last.times >= FILL_CHANGES_AFTER);
-    next[key] = { value: !field || grows || more ? value : field.value, said, last };
+    const stands = !field || grows || more ? value : field.value;
+    // The doubt is the value's own: what the last reading to say it thought of it.
+    const doubt = stands === value ? !!reading.doubt?.includes(key) : field?.doubt;
+    next[key] = { value: stands, said, last, ...(doubt && { doubt }) };
   }
   return next;
 }
 
-/** The filled fields as a reading: none is unsure. */
+/** The filled fields as a reading: none is unsure, and those in doubt say so. */
 export function filledReading<Key extends string>(state: Filled<Key>): Reading<Key> {
   const values: Partial<Record<Key, string>> = {};
-  for (const [key, field] of Object.entries(state) as [Key, { value: string }][]) values[key] = field.value;
-  return { values, unsure: [] };
+  const doubt: Key[] = [];
+  for (const [key, field] of Object.entries(state) as [Key, { value: string; doubt?: boolean }][]) {
+    values[key] = field.value;
+    if (field.doubt) doubt.push(key);
+  }
+  return { values, unsure: [], ...(doubt.length && { doubt }) };
 }
 
 /** The ticked fields, and those that can't be told. */

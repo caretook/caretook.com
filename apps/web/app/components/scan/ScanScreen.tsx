@@ -2,7 +2,7 @@ import type { Reading, ScanTarget } from "@caretook/data/domain";
 import type { ScanNote } from "~/lib/scan/useScan";
 
 import { profilePages, scan as scanText } from "@caretook/data/i18n";
-import { Check, Circle, FileUp } from "lucide-react";
+import { Check, Circle, CircleQuestionMark, FileUp } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Button, Message } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
@@ -124,6 +124,7 @@ export function ScanScreen<Key extends string, Draft>({
                     key={key}
                     label={words.label(key)}
                     value={valueOf(reading, key, words)}
+                    doubt={reading.doubt?.includes(key)}
                     unsure={unsureShows && reading.values[unsureShows]}
                   />
                 ))}
@@ -172,20 +173,37 @@ const valueOf = <Key extends string>(reading: Reading<Key>, key: Key, words: Sca
   return value === undefined ? undefined : (words.value?.(key, value) ?? value);
 };
 
-/** One field: ticked with its value, or waiting. What was read but isn't sure shows without a tick. */
-function ScanFieldRow({ label, value, unsure }: { label: string; value?: string; unsure?: string }) {
+/**
+ * One field: ticked with its value, or waiting. What was read but isn't sure shows without a tick, and a value
+ * the reading has in doubt shows with a "?", never the green tick.
+ */
+function ScanFieldRow({
+  label,
+  value,
+  unsure,
+  doubt,
+}: {
+  label: string;
+  value?: string;
+  unsure?: string;
+  doubt?: boolean;
+}) {
   const t = useText(scanText);
   const ticked = value !== undefined;
-  const Icon = ticked ? Check : Circle;
+  const asked = ticked && !!doubt;
+  const Icon = asked ? CircleQuestionMark : ticked ? Check : Circle;
   return (
-    <li className="flex min-w-0 gap-2 text-sm" data-scan-field={ticked ? "read" : "waiting"}>
+    <li
+      className="flex min-w-0 gap-2 text-sm"
+      data-scan-field={asked ? "doubt" : ticked ? "read" : "waiting"}
+    >
       <Icon
         aria-hidden="true"
-        className={`mt-0.5 size-4 shrink-0 ${ticked ? "text-success" : "text-muted"}`}
+        className={`mt-0.5 size-4 shrink-0 ${asked ? "text-warning" : ticked ? "text-success" : "text-muted"}`}
       />
       <span className="min-w-0">
         <span className={ticked ? "font-medium" : "text-muted"}>{label}</span>
-        <span className="sr-only">: {t(ticked ? "isRead" : "notReadYet")}</span>
+        <span className="sr-only">: {t(asked ? "inDoubt" : ticked ? "isRead" : "notReadYet")}</span>
         {(value ?? unsure) && (
           <span className={`block truncate ${ticked ? "" : "text-muted italic"}`}>{value ?? unsure}</span>
         )}

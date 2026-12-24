@@ -21,6 +21,11 @@ export type ScanField<Key extends string = string> = {
 export type Reading<Key extends string = string> = {
   values: Partial<Record<Key, string>>;
   unsure: readonly Key[];
+  /**
+   * The fields filled as read that may not be right: each has a value, shown with a "?" and never as sure. Set at
+   * every reading, a live view's too.
+   */
+  doubt?: readonly Key[];
   /** The fields a phone's model filled, held to less than what the rules read. */
   found?: readonly Key[];
 };

@@ -11,6 +11,7 @@ export const scan = defineNamespace("scan", {
   sorting: "Filling in the form…",
   notReadYet: "not read yet",
   isRead: "read",
+  inDoubt: "read, but not sure",
   done: "Done",
   startOver: "Start over",
   cancel: "Cancel",
@@ -24,7 +25,7 @@ export const scan = defineNamespace("scan", {
   failed: "The camera stopped. Start over, or use a photo or PDF.",
   left: "The scan stopped when you left the app. Start over when you're ready.",
   settings: "Open settings",
-  mark: { scanned: "Scanned: check it", proposed: "Proposed: check it" },
+  mark: { scanned: "Scanned: check it", proposed: "Proposed: check it", doubt: "Not sure: check it" },
   notice: {
     title: "Your phone reads the label.",
     body: "The picture and the words stay on this phone until you save. Google's reader does the reading, and it sends Google usage numbers, such as your phone's model and how fast it ran. Never the picture or the words.",

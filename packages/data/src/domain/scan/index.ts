@@ -18,7 +18,7 @@ export {
   type ScannedMedication,
   type ScannedProduct,
 } from "./medicationTarget";
-export { printedDay } from "./medicationRules";
+export { directionsInDoubt, printedDay } from "./medicationRules";
 export { fieldsToAsk, keepRead } from "./provenance";
 export {
   type CutEnds,

@@ -19,7 +19,7 @@ export const DIRECTIONS_WORDS: ReadonlySet<string> = new Set(
     "nostrils each both left right side arm leg back lungs vein muscle rectally vaginally topically " +
     "subcutaneously upper lower thigh abdomen stomach scalp face feet " +
     // When
-    "once twice time times daily day days every other morning mornings noon afternoon evening evenings night " +
+    "once twice time times daily day days every everyday everynight other morning mornings noon afternoon evening evenings night " +
     "nightly bedtime hour hours hrs minute minutes week weeks weekly month monthly before after with without " +
     "between during at for until then now while when if as needed more than no most maximum max up least first " +
     "second next last same same about am pm per monday tuesday wednesday thursday friday saturday sunday " +

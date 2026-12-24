@@ -54,6 +54,8 @@ export type ScannedMedication = {
   schedule: MedicationSchedule | null;
   prescriberName: string | null;
   pharmacyName: string | null;
+  /** The fields filled as read that may not be right: marked with a "?" for the person to check. */
+  doubt: readonly ScannedField[];
 };
 
 /** A count and nothing else. */
@@ -141,11 +143,15 @@ export function medicationTarget({
     read({ lines, barcodes }: ScanText): Reading<ScannedField> {
       const values: Reading<ScannedField>["values"] = {};
       const unsure = new Set<ScannedField>();
+      const doubt: ScannedField[] = [];
       for (const [key, answer] of Object.entries(
         readLabel(lines, { matchName, nearestNames, nearName }, today(), fillFirst),
-      ) as [LabelField, { value?: string; unsure?: true }][])
+      ) as [LabelField, { value?: string; unsure?: true; doubt?: true }][])
         if (answer.unsure) unsure.add(key);
-        else if (answer.value) values[key] = answer.value;
+        else if (answer.value) {
+          values[key] = answer.value;
+          if (answer.doubt) doubt.push(key);
+        }
       if (values.rxNumber) values.type = "prescription";
 
       const products = new Map(
@@ -171,9 +177,9 @@ export function medicationTarget({
           delete values[key];
           unsure.add(key);
         }
-      return { values, unsure: [...unsure] };
+      return { values, unsure: [...unsure], ...(doubt.length && { doubt }) };
     },
-    toDraft({ values, found }) {
+    toDraft({ values, found, doubt }) {
       const { name, nameRead, directions } = values;
       return {
         name: name ?? "",
@@ -191,6 +197,7 @@ export function medicationTarget({
           directions && !found?.includes("directions") ? scheduleFrom(directions, passes, now()) : null,
         prescriberName: nameCase(values.prescriberName),
         pharmacyName: nameCase(values.pharmacyName),
+        doubt: (doubt ?? []).filter((key) => values[key] !== undefined),
       };
     },
   };

@@ -349,6 +349,32 @@ export const lettersApart = (a: string, b: string, limit: number): number => {
 const joinRow = (a: string, b: string) =>
   joinPieces(a, b, true) ?? joinPieces(b, a, true) ?? joinCut(a, b) ?? joinCut(b, a);
 
+/**
+ * Fill first: two readings of one row, each cut or misread at one end, as one text: the words between their end
+ * words agree, and each end is taken from the reading that has more of it ("TAKE 2 CAPSULES BY MOUTH EVER" and
+ * "XS 2 CAPSULES BY MOUTH EVERY 8"). `lasted`: the one seen longer, whose end word stands when neither tells.
+ */
+const mendEnds = (a: string, b: string, lasted: string): string | null => {
+  const [x, y] = [spacedWords(a), spacedWords(b)];
+  const n = Math.min(x.length, y.length);
+  if (n < 4) return null;
+  const said = (word: string) => word.toLowerCase();
+  for (let i = 1; i < n - 1; i++) if (said(x[i]!) !== said(y[i]!)) return null;
+  const held = lasted === a ? x : y;
+  const [p, q] = [said(x[0]!), said(y[0]!)];
+  const [u, v] = [said(x[n - 1]!), said(y[n - 1]!)];
+  // One end at least has to tell which reading has more of it: two misreadings of a row are told elsewhere.
+  if (p !== q && u !== v && x.length === y.length && !u.startsWith(v) && !v.startsWith(u)) return null;
+  const meant = [x[0]!, y[0]!].filter((word) => isMeant(said(word)));
+  const first = p.endsWith(q) ? x[0]! : q.endsWith(p) ? y[0]! : meant.length === 1 ? meant[0]! : held[0]!;
+  const tail =
+    x.length !== y.length ? (x.length > y.length ? x : y) : u.startsWith(v) ? x : v.startsWith(u) ? y : held;
+  // The longer one's word there has to go on from the shorter one's, or they say two things.
+  const [short, long] = tail === x ? [v, u] : [u, v];
+  if (!long.startsWith(short) && x.length !== y.length) return null;
+  return [first, ...x.slice(1, n - 1), ...tail.slice(n - 1)].join(" ");
+};
+
 type Line = {
   ids: string[];
   beside: Beside;
@@ -401,6 +427,8 @@ const merge = (a: Line, b: Line, fillFirst: boolean): string | null => {
   // Joined first: a name cut a letter or two short is no misreading of the whole one.
   const joined = joinRow(a.text, b.text);
   if (joined) return joined;
+  const mended = fillFirst ? mendEnds(a.text, b.text, longerHeld) : null;
+  if (mended) return mended;
   // The same line misread by a letter or two: the reading that lasted wins, but not over another value.
   return isSlip(a.text, b.text) && (fillFirst || !losesValue(a.text, b.text)) ? longerHeld : null;
 };

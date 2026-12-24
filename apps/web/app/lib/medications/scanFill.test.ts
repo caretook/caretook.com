@@ -19,6 +19,7 @@ const NOTHING: ScannedMedication = {
   schedule: null,
   prescriberName: null,
   pharmacyName: null,
+  doubt: [],
 };
 const contact = (
   id: string,
@@ -63,6 +64,12 @@ describe("fillFromScan", () => {
     expect(next.name).toEqual({ value: "Lisinopril", scan: 1 });
     expect(next.strength).toBeUndefined();
     expect(next.refillsLeft?.value).toBe("0");
+  });
+
+  it("marks what the scan had in doubt, and nothing else", () => {
+    const next = fill({ name: "Lisinopril", directions: "ake 1 tablet by", doubt: ["directions"] });
+    expect(next.directions).toEqual({ value: "ake 1 tablet by", scan: 1, doubt: true });
+    expect(next.name).toEqual({ value: "Lisinopril", scan: 1 });
   });
 
   it("puts a second label in the first one's place, and keeps what was corrected since", () => {
