@@ -91,7 +91,7 @@ describe("Paste a list, on the website", () => {
     await expect.poll(async () => (await aspirin()).length).toBe(1);
   });
 
-  test("Add medication: a label's words pasted alone fill the form, as a scan does", async () => {
+  test("Add medication: a label's words pasted alone go to its quick check, and on to the form, as a scan does", async () => {
     const { field, FORM, LIST, MEDICATION_ROUTES, world } = medicationWorld;
     await renderWithDevice({
       route: MEDICATION_ROUTES,
@@ -102,6 +102,7 @@ describe("Paste a list, on the website", () => {
     await userEvent.click(pasteButton());
     await paste(LABEL);
     await userEvent.click(await found(() => page.getByRole("button", { name: "Done" }).query()));
+    await userEvent.click(await found(() => document.querySelector("[data-scan-more]")));
     await expect.poll(() => field("name")?.value).toBe("Lisinopril");
     expect(field("strength")?.value).toBe("10 mg");
     expect(FORM()?.querySelector('[data-scanned] [name="name"]')).not.toBeNull();
