@@ -23,6 +23,7 @@ import {
   listedMedicationInput,
   sameMedication,
 } from "~/lib/medications/scannedMedications";
+import { useAllergyWarning } from "~/lib/medications/useAllergyWarning";
 import { getSync } from "~/lib/sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 
@@ -74,6 +75,7 @@ export function MedicationListReview({
   const said = useText(scan);
   const words = useWords();
   const { id: groupId } = useGroup();
+  const allergyTo = useAllergyWarning();
   const draftOf = (values: ReviewRow<ListedField>["values"]) =>
     readers.listTarget.toDraft({ values, unsure: [] });
   const formWords = (form: string) => labelWords({ medicationForm }, form as MedicationForm, words);
@@ -116,6 +118,7 @@ export function MedicationListReview({
             ? said("list.schedule", { schedule: scheduleText(schedule, passes, null, words) })
             : null;
         },
+        warn: ({ name }) => allergyTo(name),
         picks: ({ values: { nameRead } }) =>
           nameRead
             ? {

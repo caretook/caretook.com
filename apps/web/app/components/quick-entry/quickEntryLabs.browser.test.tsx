@@ -1,0 +1,233 @@
+import { LAB_PAGES } from "@caretook/data/scan-lab-pages";
+import { OTHER_PAGES } from "@caretook/data/scan-pages";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { clearFlagOverrides, setFlagOverride } from "~/lib/app-shell/flags";
+import { clearRecentActions } from "~/lib/app-shell/recentActions";
+import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
+import { forgetDeviceFiles, waiting } from "~/lib/documents/deviceFiles";
+import { dropWaitingScans } from "~/lib/scan/waitingScans";
+import { LIST, MEDICATION_ROUTES, world } from "~/routes/app/groups/medications/medicationWorld";
+import { renderWithDevice } from "../../../test/device";
+import { TEST_USER } from "../../../test/fixtures";
+import { found, waitUntil } from "../../../test/found";
+import { madeUpLabPdf } from "../../../test/madeUpLabPdf";
+import { madeUpPdf } from "../../../test/madeUpPdf";
+import { pasteText } from "../../../test/pasteText";
+
+// A lab report put into Jot on the website: told from a list, contacts and a note by itself, checked over Jot
+// and saved as Lab results entries; anything read as something else; and a PDF kept only on a tick. What each
+// page reads as is the rules' own tests' (packages/data/src/domain/scan). Every report is made up.
+
+const report = (id: string) => LAB_PAGES.find((one) => one.id === id)!;
+const pageText = (id: string) =>
+  report(id)
+    .lines.map(({ text }) => text)
+    .join("\n");
+const WORDS = OTHER_PAGES.find((one) => one.id === "Words")!.lines.map(({ text }) => text);
+
+const open = async () => {
+  const device = await renderWithDevice({
+    route: MEDICATION_ROUTES,
+    url: LIST,
+    frame: true,
+    role: "caretaker",
+    fixtures: [world()],
+  });
+  await userEvent.click(page.getByRole("button", { name: "Jot", exact: true }));
+  await expect.element(page.getByRole("dialog", { name: "Jot" })).toBeVisible();
+  const entries = (kind: string) =>
+    device.query<{ id: string; occurred_at: string; details: string | null; content: string | null }>(
+      "SELECT * FROM timeline_entry WHERE kind = ? AND deleted_at IS NULL ORDER BY occurred_at",
+      [kind],
+    );
+  return { device, entries };
+};
+const paste = async (text: string) =>
+  pasteText(text, await found(() => document.querySelector<HTMLTextAreaElement>("[name=quickEntry]")));
+const pick = async (pdf: Blob) => {
+  const input = await found(() => document.querySelector<HTMLInputElement>("[data-quick-file-input]"));
+  const files = new DataTransfer();
+  files.items.add(new File([pdf], "report.pdf", { type: "application/pdf" }));
+  input.files = files.files;
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+};
+const all = () => [...document.querySelectorAll<HTMLElement>("[data-quick-line]")];
+const lines = () => all().map((one) => one.dataset.quickLine);
+const title = (at = 0) => all()[at]?.querySelector("[data-quick-title]")?.textContent;
+const inLine = (name: string | RegExp, at = 0) =>
+  page.elementLocator(all()[at]!).getByRole("button", { name, exact: typeof name === "string" });
+const review = () => document.querySelector<HTMLElement>("[data-scan-review]");
+const inReview = async (name: string | RegExp) =>
+  page.elementLocator(await found(review)).getByRole("button", { name, exact: typeof name === "string" });
+const kindsOffered = async () => {
+  await found(() => document.querySelector("[role=menuitemradio]"));
+  return [...document.querySelectorAll("[role=menuitemradio]")].map((one) => one.textContent.trim());
+};
+const pickKind = async (kind: string) =>
+  userEvent.click(page.getByRole("menuitemradio", { name: kind, exact: true }));
+const keepPdf = () =>
+  document.querySelector<HTMLInputElement>("[data-quick-keep-pdf] input, input[data-quick-keep-pdf]");
+const filesHeld = async () => (await waiting(TEST_USER.id)).length;
+
+beforeEach(async () => {
+  setFlagOverride("labScan", true);
+  await forgetDeviceFiles();
+});
+afterEach(async () => {
+  clearFlagOverrides();
+  clearRecentActions();
+  closeQuickEntry();
+  dropWaitingScans();
+  await forgetDeviceFiles();
+});
+
+describe("a lab report in Jot", () => {
+  test("a pasted report is told as one, checked, and saved as an entry on its own day, with its Undo", async () => {
+    const { entries } = await open();
+    const before = (await entries("labResults")).length;
+    await paste(pageText("L02TablePasted"));
+    await expect.poll(lines).toEqual(["labResults"]);
+    expect(title()).toBe("Lab report");
+    expect(await entries("labResults")).toHaveLength(before);
+    await userEvent.click(inLine("Check"));
+    await userEvent.click(await inReview(/^Add \d+ results$/));
+    await expect.poll(lines).toEqual(["added"]);
+    const saved = (await entries("labResults")).filter(({ occurred_at }) =>
+      occurred_at.startsWith("2026-11-18"),
+    );
+    expect(saved).toHaveLength(1);
+    expect(saved[0]?.details).toContain("Hemoglobin");
+    await userEvent.click(inLine("Undo"));
+    await expect.poll(lines).toEqual(["labResults"]);
+    expect(await entries("labResults")).toHaveLength(before);
+  });
+
+  test("a page of several dates is an entry a date, and one Undo takes them all", async () => {
+    const { entries } = await open();
+    const before = (await entries("labResults")).length;
+    await paste(pageText("L33DatesPasted"));
+    await expect.poll(lines).toEqual(["labResults"]);
+    await userEvent.click(inLine("Check"));
+    await userEvent.click(await inReview(/^Add \d+ results$/));
+    await expect.poll(lines).toEqual(["added"]);
+    expect((await entries("labResults")).length).toBeGreaterThan(before + 1);
+    await userEvent.click(inLine("Undo"));
+    await expect.poll(async () => (await entries("labResults")).length).toBe(before);
+  });
+
+  test("with the lab scan switched off nothing is read as a report, or offered as one", async () => {
+    setFlagOverride("labScan", false);
+    await open();
+    await paste(pageText("L02TablePasted"));
+    await expect.poll(() => lines().length).toBe(1);
+    await expect.poll(() => lines()[0]).not.toBe("reading");
+    expect(lines()).not.toEqual(["labResults"]);
+    await userEvent.click(inLine(/^Read as/));
+    expect(await kindsOffered()).not.toContain("Lab results");
+  });
+});
+
+describe("Read as", () => {
+  test("from a check, another way's check takes its place; as a note, Jot is back with the note's line", async () => {
+    await open();
+    await paste(pageText("L02TablePasted"));
+    await expect.poll(lines).toEqual(["labResults"]);
+    await userEvent.click(inLine("Check"));
+    // The menu opens over the check, which is a dialog of its own; Escape closes the menu alone.
+    await userEvent.click(await inReview(/^Read as/));
+    expect(await kindsOffered()).toContain("Contacts");
+    await userEvent.keyboard("{Escape}");
+    await waitUntil(() => !document.querySelector("[role=menuitemradio]"), "the menu closed");
+    expect(review()).not.toBeNull();
+    await userEvent.click(await inReview(/^Read as/));
+    await pickKind("Note");
+    await waitUntil(() => !review(), "the check closed");
+    await expect.poll(lines).toEqual(["note"]);
+    // The results are still a tap away: nothing is pasted again.
+    await userEvent.click(inLine(/^Read as/));
+    await pickKind("Lab results");
+    await expect.poll(lines).toEqual(["labResults"]);
+  });
+
+  test("a note already saved can be read as something else; the note stays, and Note isn't offered", async () => {
+    const { entries } = await open();
+    await paste(WORDS.join("\n"));
+    await expect.poll(lines).toEqual(["note"]);
+    // Beside another line, so that Jot stays open on the note's own.
+    await paste(pageText("L02TablePasted"));
+    await expect.poll(lines).toEqual(["labResults", "note"]);
+    await userEvent.click(inLine("Add note", 1));
+    await expect.poll(lines).toEqual(["labResults", "added"]);
+    const notes = await entries("note");
+    await userEvent.click(await found(() => document.querySelector<HTMLElement>("[data-quick-read-note]")));
+    await expect.poll(() => lines().length).toBe(3);
+    await expect.poll(() => lines()[0]).not.toBe("reading");
+    await userEvent.click(inLine(/^Read as/));
+    const kinds = await kindsOffered();
+    expect(kinds).toContain("Lab results");
+    expect(kinds).not.toContain("Note");
+    expect(await entries("note")).toEqual(notes);
+  });
+});
+
+describe("the PDF a line was read from", () => {
+  test("unticked, nothing of it is stored or sent, before the save or after", async () => {
+    const { entries } = await open();
+    // The reader itself is a chunk this page fetches; anything else is counted.
+    const sent = vi.spyOn(XMLHttpRequest.prototype, "send");
+    const fetched = vi.spyOn(globalThis, "fetch");
+    const before = (await entries("labResults")).length;
+    await pick(madeUpLabPdf("L01TablePdf"));
+    await expect.poll(lines).toEqual(["labResults"]);
+    expect((await found(keepPdf)).checked).toBe(false);
+    await userEvent.click(inLine("Check"));
+    await userEvent.click(await inReview(/^Add \d+ results$/));
+    await expect.poll(lines).toEqual(["added"]);
+    expect((await entries("labResults")).length).toBe(before + 1);
+    expect(await filesHeld()).toBe(0);
+    expect(sent).not.toHaveBeenCalled();
+    expect(fetched.mock.calls.filter(([, init]) => init?.body)).toEqual([]);
+    expect(JSON.stringify([{ ...localStorage }, { ...sessionStorage }, history.state])).not.toMatch(
+      /sodium|report\.pdf/i,
+    );
+    vi.restoreAllMocks();
+  });
+
+  test("ticked, it is kept with the entry only once that is saved, and Undo drops it", async () => {
+    await open();
+    await pick(madeUpLabPdf("L01TablePdf"));
+    await expect.poll(lines).toEqual(["labResults"]);
+    await userEvent.click(await found(keepPdf));
+    await expect.poll(() => keepPdf()?.checked).toBe(true);
+    await userEvent.click(inLine("Check"));
+    const add = await inReview(/^Add \d+ results$/);
+    await expect.element(add).toBeVisible();
+    expect(await filesHeld()).toBe(0);
+    await userEvent.click(add);
+    await expect.poll(lines).toEqual(["added"]);
+    expect(await filesHeld()).toBe(1);
+    await userEvent.click(inLine("Undo"));
+    await expect.poll(lines).toEqual(["labResults"]);
+    await expect.poll(filesHeld).toBe(0);
+  });
+
+  test("isn't offered for medicines, contacts or pasted words, which have no file or nowhere to keep one", async () => {
+    await open();
+    await paste(pageText("L02TablePasted"));
+    await expect.poll(lines).toEqual(["labResults"]);
+    expect(keepPdf()).toBeNull();
+    await pick(
+      madeUpPdf([
+        [
+          { x: 0, top: 0, text: "Lisinopril 10 mg tablet" },
+          { x: 0, top: 24, text: "Take 1 tablet by mouth daily" },
+          { x: 0, top: 48, text: "Aspirin 81 mg tablet" },
+          { x: 0, top: 72, text: "Take 1 tablet by mouth daily" },
+        ],
+      ]),
+    );
+    await expect.poll(lines).toEqual(["medicationList", "labResults"]);
+    expect(keepPdf()).toBeNull();
+  });
+});

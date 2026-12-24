@@ -58,7 +58,6 @@ export default function MedicationScan({
   const [label, setLabel] = useState<{
     found: ScanFound<MedicinesKind>;
     scanned: ScannedMedication;
-    source: string;
     current: { name: string; strength: string | null }[];
   } | null>(null);
   /** The device couldn't say what the group has: the scan ends, nothing is added, and that is said. */
@@ -87,7 +86,7 @@ export default function MedicationScan({
       // What the group has now, for "Already here".
       const { current } = await listedMedications(groupId, []);
       setListed(null);
-      setLabel({ found, scanned, source: found.text, current });
+      setLabel({ found, scanned, current });
     } catch (error) {
       failed(error);
     }

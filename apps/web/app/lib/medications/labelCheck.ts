@@ -49,10 +49,10 @@ export const acceptChecked = (key: CheckField, value: string): string => {
 
 /**
  * The label's reading as the review's one row. A value longer than its field takes is left out, for one cut
- * short would say something else. `unsure`: the reading's own doubts, each with its value. `source`: the
- * label's printed lines.
+ * short would say something else. `unsure`: the reading's own doubts, each with its value. The
+ * label's printed lines stay out of it: they hold the patient's name and more, and the check never shows them.
  */
-export function labelRow(scanned: ScannedMedication, source: string): ScanRow<CheckField> {
+export function labelRow(scanned: ScannedMedication): ScanRow<CheckField> {
   const read: Checked = {
     name: scanned.name || nameAsRead(scanned),
     strength: scanned.strength ?? "",
@@ -74,7 +74,7 @@ export function labelRow(scanned: ScannedMedication, source: string): ScanRow<Ch
   const doubted = (key: CheckField) => scanned.doubt?.includes(SCANNED_KEY[key] ?? (key as ScannedField));
   return {
     reading: { values, unsure: CHECK_FIELDS.filter((key) => values[key] && doubted(key)) },
-    source,
+    source: "",
   };
 }
 

@@ -170,7 +170,7 @@ function QuickEntryForm({
       const ways = section.current?.querySelectorAll<HTMLElement>("[data-scan-button], [data-quick-file]");
       ways?.[ways.length - 1]?.focus();
     });
-  const room = BUTTON_ROOM[size][(accept ? 1 : 0) + (camera ? 1 : 0) + (suggest ? 1 : 0)];
+  const room = BUTTON_ROOM[size][((accept ?? camera) ? 1 : 0) + (suggest ? 1 : 0)];
   // An app's phone scans, all but an old one: said so before the phone has answered.
   const scans = canScan ?? isNativeApp();
   const placeholder = !takes ? "box.placeholder" : scans ? "box.scanPlaceholder" : "box.pastePlaceholder";
@@ -317,7 +317,8 @@ function QuickEntryForm({
                   <QuickEntryScanButtons
                     size={size}
                     beside={suggest}
-                    accept={accept}
+                    // Where the phone scans, its scan screen is the one way in: it takes a photo or a file too.
+                    accept={camera ? null : accept}
                     camera={camera}
                     onFiles={giveFiles}
                     onScan={() => {

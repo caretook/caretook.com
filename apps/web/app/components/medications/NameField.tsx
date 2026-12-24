@@ -1,5 +1,4 @@
 import type { ScannedMedication } from "@caretook/data/domain";
-import type { AllergyRows } from "~/lib/medications/allergies.sync";
 import type { MedicationNameRow } from "~/lib/medications/medications.sync";
 
 import { useMemo, useState } from "react";
@@ -8,16 +7,10 @@ import { MEDICATION_LIMITS } from "@caretook/data/schema";
 import { NamePicks } from "~/components/scan";
 import { Field } from "~/components/ui";
 import { ComboBox } from "~/components/ui/combobox";
-import { allergyMatches, allergyWarning } from "~/lib/medications/allergies";
-import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
-import { useWords } from "~/lib/i18n/useWords";
-import { useAllergies } from "~/lib/medications/allergies.sync";
+import { useAllergyWarning } from "~/lib/medications/useAllergyWarning";
 import { useDrugNames } from "~/lib/medications/drugNames";
 import { medicationNameSuggestions } from "~/lib/medications/medicationNames";
-
-// The allergies before the live query's first answer (a module constant: see `useLiveQuery`).
-const NO_ALLERGIES: AllergyRows = { allergyRows: [], statusRows: [] };
 
 /**
  * The medication's name: a combo box whose text is the name, with
@@ -44,19 +37,14 @@ export function NameField({
 }) {
   const t = useText(medications);
   const said = useText(scan);
-  const words = useWords();
   const [name, setName] = useState(defaultValue);
   const { suggested } = useDrugNames();
   const options = useMemo(
     () => medicationNameSuggestions(name, names, { names: suggested }).map((label) => ({ id: label, label })),
     [name, names, suggested],
   );
-  const { id: groupId } = useGroup();
-  const { allergies } = useAllergies(groupId, NO_ALLERGIES);
-  const warning = useMemo(
-    () => allergyWarning(allergyMatches(name, allergies), words) ?? undefined,
-    [name, allergies, words],
-  );
+  const warn = useAllergyWarning();
+  const warning = useMemo(() => warn(name) ?? undefined, [warn, name]);
 
   return (
     <>

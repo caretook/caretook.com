@@ -38,13 +38,13 @@ Reads a medicine's label with the phone, in the iPhone and Android apps only, fo
 
 ## The quick check, and the form
 
-A label scanned into a form nobody has touched opens `MedicationLabelCheck`: the shared `ScanReview` with one record (`one`), what was read clearly first, then what has a "?". "More details" opens the form with it. A touched form is filled as below.
+A label scanned into a form nobody has touched opens `MedicationLabelCheck`: the shared `ScanReview` with one record (`one`), what was read clearly first, then what has a "?". It never shows the label's printed lines (the patient's name). "More details" opens the form with it. A touched form is filled as below.
 
 `MedicationForm` has **Scan** when adding (where nothing scans, it pastes). `fillFromScan` (`lib/medications/scanFill.ts`) fills only what's empty; a second scan replaces the first one's untouched values, so two labels never mix. A field it fills starts afresh by its key; the rest keep what was typed. A value too long is left out, never cut. The prescriber and pharmacy are the group's contact of that name, else a new one, written on Save.
 
 ## Lists
 
-- `lib/medications/data/drugNames.txt`: RxNorm's Prescribable Content, cut to names people type. `DrugNameLoader` asks for it once the app is idle; until then the short list serves. The Name field's suggestions come from it everywhere, the web too (`drugNames.ts`). Rebuild: download the monthly file, then `node scripts/data/buildDrugNames.mjs <RXNCONSO.RRF> <its date>`.
+- `lib/medications/data/drugNames.txt`: RxNorm's Prescribable Content, cut to names people type. `DrugNameLoader` asks for it once the app is idle; until then the short list serves. The Name field's suggestions come from it everywhere, the web too (`drugNames.ts`). Rebuild: `node scripts/data/buildDrugNames.mjs <RXNCONSO.RRF> <its date>`.
 - `apps/web/native-data/barcodes.bin`: the FDA's NDC directory (product code to name, strength, form, type), in the apps only (`scripts/build/native.mjs`). Rebuild: `node scripts/data/buildBarcodes.mjs <product.txt> <its date>`. A combination has no strength: the directory's order isn't the label's. **Not proven on a phone:** unit tests only; no real box has been scanned.
 
 ## The phone's own check

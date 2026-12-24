@@ -376,16 +376,18 @@ describe("Jot's lines", () => {
     expect((box().element() as HTMLTextAreaElement).value).toBe("");
   });
 
-  test("on Android a picked photo waits for the reader's notice", async () => {
+  test("on Android a pasted photo waits for the reader's notice", async () => {
     localStorage.removeItem("caretook.readerNotice");
     await open();
     onPhone("android");
     capture.still = { lines: TEAM, barcodes: [], pages: 1, pagesRead: 1 };
-    const input = await found(() => document.querySelector<HTMLInputElement>("[data-quick-file-input]"));
+    // One icon where the phone scans: the scan's own screen is where a file is picked.
+    expect(document.querySelector("[data-quick-file]")).toBeNull();
     const files = new DataTransfer();
     files.items.add(await photo());
-    input.files = files.files;
-    input.dispatchEvent(new Event("change", { bubbles: true }));
+    (await found(() => box().query())).dispatchEvent(
+      new ClipboardEvent("paste", { clipboardData: files, bubbles: true, cancelable: true }),
+    );
     const start = await found(() => page.getByRole("button", { name: "Start scanning" }).query());
     expect(capture.read).toEqual([]);
     await userEvent.click(start);

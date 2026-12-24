@@ -14,14 +14,14 @@ const PLACE: Record<QuickEntrySize, { alone: string; beside: string }> = {
 };
 
 /** The textarea's right padding for this many buttons inside its border. */
-export const BUTTON_ROOM: Record<QuickEntrySize, readonly [string, string, string, string]> = {
-  md: ["", "pr-11", "pr-22", "pr-32"],
-  lg: ["", "pr-16", "pr-30", "pr-44"],
+export const BUTTON_ROOM: Record<QuickEntrySize, readonly [string, string, string]> = {
+  md: ["", "pr-11", "pr-22"],
+  lg: ["", "pr-16", "pr-30"],
 };
 
 /**
- * The ways into Jot beside typing and pasting, icons alone inside the box's border: a file (a photo or a PDF; on
- * the website a PDF), and, on a phone that scans, the camera. Always there for people who may add medications
+ * The way into Jot beside typing and pasting, one icon inside the box's border: on a phone that scans, the scan,
+ * whose screen takes a photo or a file too; anywhere else (the website) a file. Never both. Always there for people who may add medications
  * and contacts, with words in the box and lines waiting too.
  */
 export function QuickEntryScanButtons({
@@ -35,7 +35,7 @@ export function QuickEntryScanButtons({
   size: QuickEntrySize;
   /** The suggestions button shows too. */
   beside: boolean;
-  /** The files that can be read here; null: none, so no button for one. */
+  /** The files that can be read here; null: none, or the scan takes them. */
   accept: string | null;
   /** Whether this phone scans. */
   camera: boolean;
@@ -62,7 +62,7 @@ export function QuickEntryScanButtons({
             }}
           />
           <IconButton
-            label={t(camera ? "box.file" : "box.pdf")}
+            label={t("box.pdf")}
             icon={FileUp}
             size={BUTTON_SIZE[size]}
             data-quick-file=""

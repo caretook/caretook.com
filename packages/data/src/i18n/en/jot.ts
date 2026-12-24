@@ -15,7 +15,6 @@ export const jot = defineNamespace("jot", {
     label: "What happened?",
     dictationHint: "Tap the microphone on your keyboard to say it instead of typing.",
     scan: "Scan a label, a list or a page",
-    file: "Photo or PDF",
     pdf: "PDF",
     scanPlaceholder: "Type, paste, or scan…",
     pastePlaceholder: "Type or paste…",

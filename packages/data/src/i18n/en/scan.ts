@@ -129,7 +129,6 @@ export const scan = defineNamespace("scan", {
     add: "Add medication",
     more: "More details",
     also: "Also read: {{fields}}",
-    source: "From the label:",
     noContact: "Not linked to a contact yet: {{names}}. More details can do that.",
   },
   // A medicine's label or a whole medication list, from Add medication.

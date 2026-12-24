@@ -62,7 +62,6 @@ type Checking = { id: number } & (
   | {
       kind: "medicationLabel";
       scanned: ScannedMedication;
-      source: string;
       current: ListedMedications["current"];
       providers: LocalProvider[];
     }
@@ -260,7 +259,6 @@ export default function QuickEntryLines({
           id: line.id,
           kind: "medicationLabel",
           scanned: match.draft as ScannedMedication,
-          source: line.found?.text ?? "",
           current,
           providers,
         });
@@ -419,7 +417,6 @@ export default function QuickEntryLines({
           key={review.key}
           kept={kept()}
           scanned={checking.scanned}
-          source={checking.source}
           current={checking.current}
           providers={checking.providers}
           readers={readers}

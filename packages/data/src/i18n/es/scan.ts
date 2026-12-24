@@ -122,7 +122,6 @@ export default {
       add: "Agregar medicamento",
       more: "Más detalles",
       also: "También se leyó: {{fields}}",
-      source: "De la etiqueta:",
       noContact: "Aún sin vincular a un contacto: {{names}}. Puedes hacerlo en Más detalles.",
     },
     medication: {

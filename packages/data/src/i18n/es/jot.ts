@@ -15,7 +15,6 @@ export default {
       label: "¿Qué pasó?",
       dictationHint: "Toca el micrófono del teclado para decirlo en voz alta en lugar de escribirlo.",
       scan: "Escanear una etiqueta, una lista o una página",
-      file: "Foto o PDF",
       pdf: "PDF",
       scanPlaceholder: "Escribe, pega o escanea…",
       pastePlaceholder: "Escribe o pega…",

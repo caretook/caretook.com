@@ -27,6 +27,7 @@ import {
   unlinked,
 } from "~/lib/medications/labelCheck";
 import { isMedicationHere, sameMedication } from "~/lib/medications/scannedMedications";
+import { useAllergyWarning } from "~/lib/medications/useAllergyWarning";
 import { getSync } from "~/lib/sync";
 
 type Review = ComponentProps<typeof ScanReview<CheckField>>;
@@ -40,7 +41,6 @@ type Review = ComponentProps<typeof ScanReview<CheckField>>;
  */
 export function MedicationLabelCheck({
   scanned,
-  source,
   current,
   providers,
   readers,
@@ -52,8 +52,6 @@ export function MedicationLabelCheck({
   ...walk
 }: {
   scanned: ScannedMedication;
-  /** The label's printed lines, as read. */
-  source: string;
   /** The group's current medications, for "Already here". */
   current: readonly { name: string; strength: string | null }[];
   providers: readonly PickableProvider[];
@@ -70,7 +68,8 @@ export function MedicationLabelCheck({
   const said = useText(scan);
   const words = useWords();
   const { id: groupId } = useGroup();
-  const found = useMemo(() => [labelRow(scanned, source)], [scanned, source]);
+  const allergyTo = useAllergyWarning();
+  const found = useMemo(() => [labelRow(scanned)], [scanned]);
   const scheduleOf = (values: ReviewRow<CheckField>["values"]) =>
     readers.listTarget.toDraft({ values: { directions: values.directions }, unsure: [] }).schedule;
   const checked = (row: Pick<ReviewRow<CheckField>, "values" | "unsure">) =>
@@ -102,7 +101,6 @@ export function MedicationLabelCheck({
                   ? medicationTitle({ name, strength })
                   : name,
               }),
-        source: said("check.source"),
         more: { label: said("check.more"), onPress: (row) => onMore(checked(row)) },
       }}
       fields={[
@@ -146,6 +144,7 @@ export function MedicationLabelCheck({
             ? said("list.schedule", { schedule: scheduleText(schedule, passes, null, words) })
             : null;
         },
+        warn: ({ name }) => allergyTo(name),
         picks: ({ values }) => {
           const read = namePicks(scanned, values);
           return (
@@ -156,7 +155,7 @@ export function MedicationLabelCheck({
             }
           );
         },
-        // A prescriber or pharmacy the group has no contact for is the full form's to add.
+        // A prescriber or pharmacy the check can't link is the full form's: to add, or, of two with that name, to pick.
         note: ({ values }) => {
           const names = unlinked(values, providers).map((role) => values[role]);
           return names.length ? said("check.noContact", { names: names.join(", ") }) : null;

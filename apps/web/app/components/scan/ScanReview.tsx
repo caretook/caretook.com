@@ -58,8 +58,6 @@ export type ReviewOne<Key extends string> = {
   also: (labels: string) => string;
   /** Over the name, when the group has it already: said as a sentence, with what adding does. */
   here: (values: Partial<Record<Key, string>>, here: "here" | "other") => string;
-  /** Before the printed lines, in place of the page's "From the page:". */
-  source?: string;
   more?: { label: string; onPress: (row: ReviewRow<Key>) => void };
 };
 
@@ -78,6 +76,8 @@ export type ReviewWords<Key extends string> = {
   picks?: (row: ReviewRow<Key>) => { said: string; label: string; names: readonly string[] } | null;
   /** Under a row: what saving it will do beyond its fields. */
   note?: (row: ReviewRow<Key>) => string | null;
+  /** A warning on a row as its values stand, right under its name (an allergy it matches). It blocks nothing. */
+  warn?: (values: Partial<Record<Key, string>>) => string | null;
   /** The line under the title, in place of how many were found: what these rows are and where they go. */
   lead?: string;
   /**
@@ -774,6 +774,12 @@ function ReviewItem<Key extends string>({
           </p>
         )}
         {picks && field.key === rules.name && <NamePicks {...picks} onPick={onPick} />}
+        {field.key === rules.name && (
+          // Said as it comes, also over a name just typed or picked.
+          <Message tone="warning" data-scan-warning="">
+            {words.warn?.(row.values)}
+          </Message>
+        )}
         {under && (
           <p className={`${LINE} text-muted pb-1 text-sm`} data-scan-under="">
             <span className="col-start-2">{under}</span>
@@ -846,10 +852,12 @@ function ReviewItem<Key extends string>({
             {note}
           </p>
         )}
-        <p className="text-muted text-sm" data-scan-source="">
-          <span>{one?.source ?? t("review.source")}</span>{" "}
-          <span className="whitespace-pre-line">{row.source}</span>
-        </p>
+        {/* One record's printed lines are never shown: a label prints the patient's name and more. */}
+        {!one && (
+          <p className="text-muted text-sm" data-scan-source="">
+            <span>{t("review.source")}</span> <span className="whitespace-pre-line">{row.source}</span>
+          </p>
+        )}
         <Message tone="error">{error ?? ""}</Message>
       </div>
     </li>
@@ -1143,16 +1151,17 @@ function OpenRow<Key extends string>({
       data-scan-open=""
     >
       {/* Opaque: what scrolls under it is hidden, never read through it. */}
-      <div ref={strip} className="bg-base-100 sticky top-0 z-10 -mx-4" data-scan-source="">
-        <div className="bg-warning/20 px-4 py-2 text-sm">
-          <p className="text-muted">
-            {one?.source ?? t("review.source")}
-            {tag ? ` ${tag}` : ""}
-          </p>
-          {/* A label's lines are many: they scroll in their own room, and the boxes keep theirs. */}
-          <p className={`whitespace-pre-line ${one ? "max-h-24 overflow-y-auto" : ""}`}>{row.source}</p>
+      {!one && (
+        <div ref={strip} className="bg-base-100 sticky top-0 z-10 -mx-4" data-scan-source="">
+          <div className="bg-warning/20 px-4 py-2 text-sm">
+            <p className="text-muted">
+              {t("review.source")}
+              {tag ? ` ${tag}` : ""}
+            </p>
+            <p className="whitespace-pre-line">{row.source}</p>
+          </div>
         </div>
-      </div>
+      )}
       <div className="space-y-2 pt-3">
         {shown.map((field, at) => {
           const key = field.key;
@@ -1235,6 +1244,11 @@ function OpenRow<Key extends string>({
                   </p>
                 )}
                 {picks && <NamePicks {...picks} onPick={(near) => onDraft(key, near)} />}
+                {key === rules.name && (
+                  <Message tone="warning" data-scan-warning="">
+                    {words.warn?.(values)}
+                  </Message>
+                )}
                 {under && (
                   <p className="text-muted text-sm" data-scan-under="">
                     {under}
