@@ -2,6 +2,7 @@ import type { ScannedField, ScannedProduct } from "./medicationTarget";
 import type { ScanBarcode, ScanLine } from "./scanText";
 
 import { describe, expect, it } from "vitest";
+import { DIRECTIONS_WORDS } from "./directionsWords";
 import { drugNames, matchDrug, nearDrug, nearestDrugs } from "./drugMatch";
 import { SCAN_LABELS } from "./labels.fixture";
 import { medicationTarget } from "./medicationTarget";
@@ -856,6 +857,26 @@ describe("medicationTarget's rules, filling first", () => {
       expect(doubtOf("TAKE 1 TABLET BY MOUTH HOURS AS NEEDED", "QTY: 30")).toEqual(["directions"]);
       expect(doubtOf("TAKE 1 TABLET TWICE DAILY FOR", "DAYS")).toEqual(["directions"]);
       expect(doubtOf("TAKE 1 TABLET TWICE DAILY FOR DAYS", "QTY: 30")).toEqual(["directions"]);
+      // A counted form with no count, a range with one end, and ends that need more.
+      for (const lost of [
+        "TAKE TABLETS BY MOUTH TWICE DAILY",
+        "TAKE TABLET BY MOUTH DAILY",
+        "GIVE ML BY MOUTH TWICE DAILY",
+        "TAKE 1 TABLET EVERY MORNING AND TABLETS AT BEDTIME",
+        "TAKE TO 2 TABLETS BY MOUTH DAILY",
+        "TAKE 1 TABLET BY MOUTH EVERY OTHER",
+        "TAKE 2 TABLETS BY MOUTH DAILY FOR 3 DAYS THEN",
+        "TAKE 1 TABLET EVERY 6 HOURS NO MORE THAN",
+        "TAKE 1 TABLET BY MOUTH 3 TIMES",
+        "TAKE 1 TABLET BY MOUTH TWICE",
+      ])
+        expect(doubtOf(lost, "QTY: 30"), lost).toEqual(["directions"]);
+      expect(doubtOf("TAKE", "TABLETS BY MOUTH TWICE DAILY", "QTY: 30")).toEqual(["directions"]);
+      // Any row under them that is no other field's went unread: the end is not sure.
+      for (const under of ["A D", "A WE", "LY", "7 DA", "AND BED", "VENING", "WITH MEA", "EXCEPT SUNDA"])
+        expect(doubtOf("TAKE 1 TABLET BY MOUTH TWICE DAILY", under, "QTY: 30"), under).toEqual([
+          "directions",
+        ]);
       // And whole ones stay sure.
       for (const whole of [
         "TAKE 1 TABLET BY MOUTH EVERY 4 TO 6 HOURS AS NEEDED FOR PAIN",
@@ -864,6 +885,11 @@ describe("medicationTarget's rules, filling first", () => {
         "TAKE 1 TABLET BY MOUTH EVERY OTHER DAY",
         "TAKE 2 TABLETS BY MOUTH EVERY MORNING WITH FOOD",
         "TOME 1 TABLETA POR LA BOCA DOS VECES AL DIA",
+        "TAKE 1 TABLET BY MOUTH EVERY MONDAY",
+        "TAKE 1 TABLET BY MOUTH EVERY AM",
+        "TAKE 1 TABLET BY MOUTH DAILY WITH PLENTY OF WATER",
+        "APPLY TO AFFECTED AREA TWICE DAILY",
+        "TAKE 1 TO 2 TABLETS BY MOUTH EVERY 6 HOURS AS NEEDED",
       ])
         expect(doubtOf(whole, "QTY: 30"), whole).toBeUndefined();
       const sized = (text: string, y: number, height: number) => ({
@@ -883,6 +909,14 @@ describe("medicationTarget's rules, filling first", () => {
           sized("QTY: 30", 170, 20),
         ).doubt,
       ).toEqual(["directions"]);
+      expect(
+        boxed(
+          sized("TAKE 1 TABLET EVERY MORNING", 100, 20),
+          sized("with a full glass of water", 124, 10),
+          sized("AND BED", 138, 20),
+          sized("QTY: 30", 170, 20),
+        ).doubt,
+      ).toEqual(["directions"]);
       // An address's number is no strength, and one after a word that is no name is in doubt.
       const strengthOf = (...texts: string[]) => {
         const { values, doubt } = target({}, true).read({ lines: linesOf(...texts), barcodes: [] });
@@ -892,6 +926,13 @@ describe("medicationTarget's rules, filling first", () => {
       expect(strengthOf("LISINOPRIL", "14 Maple St Anytown 27 g", "QTY: 30")).toEqual([undefined, false]);
       expect(strengthOf("LISINOPRIL", "Anytown 27 g", "QTY: 30")).toEqual(["27 g", true]);
       expect(strengthOf("LISINOPRIL 10 MG", "Anytown 27 g", "QTY: 30")).toEqual(["10 mg", false]);
+      expect(strengthOf("VITAMIN D3", "Vitamin D 25 mcg (1000 IU)", "QTY: 30")).toEqual(["25 mcg", false]);
+      // A state's letters alone before it, and a medicine no list knows beside a place's number.
+      expect(strengthOf("LISINOPRIL", "NC 27 G", "QTY: 30")).toEqual(["27 g", true]);
+      expect(strengthOf("LISINOPRIL", "Anytown", "NC 27g", "QTY: 30")).toEqual(["27 g", true]);
+      expect(strengthOf("Maple Example Pharmacy", "Anytown 27 g", "EXAMPLOL 5 MG", "QTY: 30")[1]).toBe(true);
+      expect(strengthOf("ANYTOWN 27 G", "EXAMPLOL 5 MG TABLET", "QTY: 30")[1]).toBe(true);
+      expect(strengthOf("EXAMPLOL HCL", "ANYTOWN 27 G", "QTY: 30")).toEqual(["27 g", true]);
       // The town after the number, a medicine no list knows, and no medicine's row at all.
       expect(strengthOf("LISINOPRIL", "27 G Anytown", "QTY: 30")).toEqual(["27 g", true]);
       expect(strengthOf("EXAMPLOL", "ANYTOWN 27 G", "QTY: 30")).toEqual(["27 g", true]);
@@ -923,6 +964,51 @@ describe("medicationTarget's rules, filling first", () => {
       expect(
         target({}, true).read({ lines: linesOf("FR 25 MG TABLFT", "QTY: 30"), barcodes: [] }).doubt,
       ).toBeUndefined();
+    });
+
+    // What the rules can see, in every place of every label: a strange word or row, and a row cut inside a word.
+    // What no rule on the words can see is not tried here: an edge that takes exactly a word ("BY MOUTH" read "BY")
+    // or a digit, and a row never seen, leave a value that reads whole. The form never calls a scanned value
+    // confirmed: each is the person's to compare with the label.
+    it("leaves no direction or strength changed by a strange word, a strange row or a word cut short unmarked", () => {
+      const readOf = (texts: readonly string[]) =>
+        target({}, true).read({ lines: linesOf(...texts), barcodes: [] });
+      const unmarked: string[] = [];
+      for (const label of SCAN_LABELS) {
+        const rows = label.lines.map((line) => line.text);
+        const whole = readOf(rows).values;
+        const tried = new Map<string, string[]>();
+        rows.forEach((row, at) => {
+          const put = (how: string, ...rowsNow: string[]) =>
+            tried.set(`${label.id} row ${at} ${how}`, [
+              ...rows.slice(0, at),
+              ...rowsNow,
+              ...rows.slice(at + 1),
+            ]);
+          put("a strange row before", "ZORBLAT", row);
+          put("a strange row after", row, "ZORBLAT");
+          const said = row.split(" ");
+          said.forEach((word, i) => {
+            put(`a strange word at ${i}`, [...said.slice(0, i), "ZORBLAT", ...said.slice(i)].join(" "));
+            // A plain word of five letters or more, less one or two at an end.
+            if (!/^[A-Za-z]{5,}$/.test(word)) return;
+            // But a piece that is a plain word itself ("TIME" of "TIMES"): that no rule can see either.
+            for (const piece of [word.slice(1), word.slice(2), word.slice(0, -1), word.slice(0, -2)])
+              if (!DIRECTIONS_WORDS.has(piece.toLowerCase()))
+                put(`"${piece}" for word ${i}`, [...said.slice(0, i), piece, ...said.slice(i + 1)].join(" "));
+          });
+        });
+        for (const [how, texts] of tried) {
+          const { values, doubt } = readOf(texts);
+          for (const key of ["directions", "strength"] as const) {
+            const now = values[key];
+            if (now === undefined || doubt?.includes(key)) continue;
+            if (scanTokens(now).join(" ") !== scanTokens(whole[key] ?? "").join(" "))
+              unmarked.push(`${how}: ${key} "${now}"`);
+          }
+        }
+      }
+      expect(unmarked).toEqual([]);
     });
 
     it("takes the strength of the name's row, its unit wrapped under it, never one from an address row", () => {

@@ -285,6 +285,7 @@ const inColumn = (start: ScanLine, line: ScanLine) => {
 const NEEDS_MORE = new Set(
   (
     "a an the for every each by with without and or to at in into on of as from before after until during per " +
+    "other then than except if when while but times twice once veces luego si cuando " +
     "un una el la los las al por cada con sin y o de del en para durante hasta antes segun"
   ).split(" "),
 );
@@ -555,23 +556,32 @@ const counts = (word: string) => /^\d+$/.test(word) || COUNTS.has(word);
 const SPANS = /^(?:hours|hrs|minutes|days|weeks|months|horas|minutos|dias|semanas|meses)$/;
 /** What may follow "every" with no number: "EVERY DAY", "EVERY OTHER DAY", "EVERY MORNING". */
 const EVERY = new Set(
-  "day night morning evening afternoon other week month hour bedtime meal time dia noche manana tarde semana mes hora comida".split(
+  "day night morning evening afternoon other week month hour bedtime meal time am pm monday tuesday wednesday thursday friday saturday sunday dia noche manana tarde semana mes hora comida".split(
     " ",
   ),
 );
-/** A number the directions lost: "EVERY HOURS", "EVERY 4 TO HOURS", "FOR DAYS", "BY MOUTH TIMES A DAY". */
+/** What is counted out: with no count before it after the verb or a joining word, the dose lost its number. */
+const COUNTED =
+  /^(?:tablets?|tabs?|capsules?|caps?|pills?|puffs?|drops?|sprays?|mls?|units?|teaspoons?|teaspoonfuls?|tablespoons?|tablespoonfuls?|tabletas?|capsulas?|pastillas?|gotas?|inhalaciones|unidades)$/;
+const BEFORE_COUNT = new RegExp(`^(?:${VERBS}|and|or|then|to|y|o|luego|a)$`);
+/**
+ * A number the directions lost: "EVERY HOURS", "EVERY 4 TO HOURS", "FOR DAYS", "BY MOUTH TIMES A DAY", "TAKE TABLETS
+ * BY MOUTH", "TAKE TO 2 TABLETS".
+ */
 const lostNumber = (text: string) => {
   const all = words(text);
   return all.some((word, i) => {
     const [before = "", after = ""] = [all[i - 1], all[i + 1]];
-    if (SPANS.test(word) || /^(?:times|veces)$/.test(word)) return !counts(before);
+    if (SPANS.test(word)) return !counts(before) && !/^(?:los|las|few|several|many|all|todos)$/.test(before);
+    if (/^(?:times|veces)$/.test(word)) return !counts(before);
+    if (COUNTED.test(word)) return i === 0 || (BEFORE_COUNT.test(before) && !(before === "a" && i > 1));
     if (word === "every" || word === "cada") return !counts(after) && !EVERY.has(after);
-    // A range lost an end: "4 TO HOURS", "EVERY TO 6".
-    return (
-      (word === "to" || word === "or") &&
-      counts(before) !== counts(after) &&
-      (counts(before) || SPANS.test(all[i + 2] ?? ""))
-    );
+    // A range lost an end: "4 TO HOURS", "EVERY TO 6", "TAKE TO 2".
+    if (word !== "to" && word !== "or") return false;
+    if (counts(before) === counts(after)) return false;
+    return counts(before)
+      ? SPANS.test(after) || COUNTED.test(after) || !after
+      : BEFORE_COUNT.test(before) || before === "every" || SPANS.test(all[i + 2] ?? "");
   });
 };
 /**
@@ -587,6 +597,9 @@ const strange = (word: string) =>
 const cutShort = (word: string) =>
   word.length >= 2 &&
   strange(word) &&
+  PLAIN.some((plain) => plain.length > word.length && (plain.startsWith(word) || plain.endsWith(word)));
+/** Any start or end of a plain word, a letter alone too. */
+const pieceOfPlain = (word: string) =>
   PLAIN.some((plain) => plain.length > word.length && (plain.startsWith(word) || plain.endsWith(word)));
 /** One that lost a letter or two only: sign enough, in a row passed over, that it was a row of theirs. */
 const cutByLittle = (word: string) =>
@@ -1134,10 +1147,12 @@ const endsOver = (row: ScanLine, line: ScanLine) =>
  * A town and its state before a number ("Anytown NC 27…"), but a state's letters that are a release's ("LA"), and
  * never letters a hyphen joins to a name.
  */
-const STATE_ROW = new RegExp(
-  `\\p{L}{3,},?\\s+(?:${"AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY DC".split(" ").join("|")})\\s+\\d`,
-  "u",
-);
+const STATE_CODES =
+  "AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY DC".split(
+    " ",
+  );
+const STATES = new Set(STATE_CODES.map((code) => code.toLowerCase()));
+const STATE_ROW = new RegExp(`\\p{L}{3,},?\\s+(?:${STATE_CODES.join("|")})\\s+\\d`, "u");
 /** A street's row: a number, a name, a street's word. */
 const STREET_ROW =
   /^\W*\d+\s+\p{L}[\p{L}\s.]*\b(?:st|street|ave|avenue|rd|road|blvd|boulevard|drive|hwy|highway|suite|ste|ln|lane|pkwy|parkway|plaza|calle|avenida)\b/iu;
@@ -1175,6 +1190,31 @@ export function readLabel(
     !sure.answer.value || (best.answer.value ?? "").length > sure.answer.value.length ? best : sure;
   // The careful reading of the same words knows no doubt: the best one's stands.
   const told = best.answer.value === directions.answer.value ? best.answer : directions.answer;
+  // Sure of their end only by what stands after it: a row among theirs or under their last, in their print, that is
+  // no other field's and went unread, may be the rest of them ("AND BED", "A WE"), whichever reading stopped at it.
+  const unread = ((): readonly ScanLine[] => {
+    const theirs = lines.filter((line) => directions.lines.has(line));
+    const [first, last] = [theirs[0], theirs.at(-1)];
+    if (!first || !last) return [];
+    const said = directions.answer.value ?? "";
+    return lines.filter((line, at) => {
+      if (directions.lines.has(line) || stopsDirections(line.text, isName)) return false;
+      if (saysAgain(said, line.text)) return false;
+      // Theirs by its words: each a plain one, a number, or a piece of a plain one ("A WE", "AND BED").
+      if (!words(line.text).every((word) => !strange(word) || pieceOfPlain(word))) return false;
+      if (!first.box || !last.box || !line.box)
+        return at > lines.indexOf(first) && at <= lines.indexOf(last) + 1;
+      // Right under their last row, from its left edge, in their print: a time grid's word or a stray piece of
+      // another row stands elsewhere.
+      return (
+        !TIME_GRID.test(line.text) &&
+        line.box.height >= 0.6 * first.box.height &&
+        line.box.y > last.box.y &&
+        line.box.y - last.box.y <= 1.8 * last.box.height &&
+        Math.abs(line.box.x - last.box.x) <= 1.5 * first.box.height
+      );
+    });
+  })();
   const rest = lines.filter((line) => !directions.lines.has(line)).map((line) => line.text);
 
   // Parts of a row the camera didn't join, or two readings of one.
@@ -1338,15 +1378,29 @@ export function readLabel(
   // it, a release alone before it ("ER 25 MG"), or nothing with it but a form, maybe a letter off ("25 MG TABLFT").
   // Any other row's may be another number ("Anytown 27 g", "27 G Anytown"): filled, and in doubt.
   // With no listed name, the row the name was read from is the medicine's, and that name shows as read, not sure:
-  // unless another row is one unknown word alone, which may be the name as well ("EXAMPLOL" over "ANYTOWN 27 G").
+  // unless another row may be the name as well ("EXAMPLOL HCL" over "ANYTOWN 27 G"), or the label's strengths differ.
   const read: readonly string[] = words(
     [...names.refused, ...names.unknown].find((one) => /\p{L}{3}/u.test(one)) ?? "",
   );
-  const alone = rest
-    .filter((line) => /^\W*\p{L}{5,}\W*$/u.test(line))
-    .flatMap(words)
-    .filter((word) => !DIRECTIONS_WORDS.has(word) && !formOf(word) && !read.includes(word));
-  const readName: readonly string[] = anyName ? words(anyName) : alone.length ? [] : read;
+  const rival = rest.some((line) => {
+    const said = words(line);
+    return (
+      !/\d/.test(line) &&
+      said.length <= 3 &&
+      !stopsDirections(line, isName) &&
+      said.some(
+        (word) => word.length >= 5 && !DIRECTIONS_WORDS.has(word) && !formOf(word) && !read.includes(word),
+      ) &&
+      said.every((word) => !DIRECTIONS_WORDS.has(word) || isNamePart(word))
+    );
+  });
+  const strengths = new Set(
+    rest
+      .filter((line) => !isPlaceRow(line, isName))
+      .map(strengthIn)
+      .flatMap((found) => (found && found !== "open" ? [found.text] : [])),
+  );
+  const readName: readonly string[] = anyName ? words(anyName) : rival || strengths.size > 1 ? [] : read;
   const nearForm = (word: string) =>
     !!formOf(word) ||
     (word.length >= 4 &&
@@ -1364,7 +1418,9 @@ export function readLabel(
     if (!found || found === "open") return false;
     const [before, after] = [words(line.slice(0, found.at)), words(line.slice(found.end))];
     if (before.some(ofName)) return true;
-    const release = before.every((word) => isNamePart(word) || (before.length === 1 && word.length <= 2));
+    // A release alone before it, or two letters read off one beside a form ("FR 25 MG TABLFT"), never a state's.
+    const off = before.length === 1 && before[0].length === 2 && after.length > 0 && !STATES.has(before[0]);
+    const release = before.every(isNamePart) || off;
     return (
       release && after.every((word) => nearForm(word) || isNamePart(word)) && before.length + after.length > 0
     );
@@ -1410,10 +1466,15 @@ export function readLabel(
       const value = careful[key].value ?? found[key];
       // Filled as read, and marked: a wrong direction must not stand as sure.
       const doubt =
-        (key === "directions" && !!value && (!!told.doubt || directionsInDoubt(value))) ||
+        (key === "directions" &&
+          !!value &&
+          (!!told.doubt || unread.length > 0 || directionsInDoubt(value))) ||
         // A strength from a row that is neither the name's nor a medicine's own may be another number.
         (key === "strength" && !!value && !fromDrugRow.includes(value));
-      const cut = key === "directions" && !!value && (!!told.cut || directionsCut(value));
+      const cut =
+        key === "directions" &&
+        !!value &&
+        (!!told.cut || unread.some((line) => words(line.text).some(cutShort)) || directionsCut(value));
       return [key, { value, ...(doubt && { doubt: true as const }), ...(cut && { cut: true as const }) }];
     }),
   ) as Record<LabelField, Answer>;

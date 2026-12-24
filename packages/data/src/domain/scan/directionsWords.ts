@@ -6,7 +6,7 @@
 export const DIRECTIONS_WORDS: ReadonlySet<string> = new Set(
   // How much, of what
   (
-    "a an one two three four five six seven eight nine ten twelve half whole months tablet tablets tab tabs pill pills capsule " +
+    "plenty todos a an one two three four five six seven eight nine ten twelve half whole months tablet tablets tab tabs pill pills capsule " +
     "capsules cap caps puff puffs drop drops spray sprays patch patches dose doses unit units ml mls mg mcg " +
     "teaspoon teaspoonful teaspoons teaspoonfuls tablespoon tablespoonful tablespoons cream ointment gel lotion " +
     "liquid solution suspension inhaler inhalation injection suppository lozenge packet scoop amount thin layer " +
