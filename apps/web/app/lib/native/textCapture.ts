@@ -55,6 +55,7 @@ type TextCapturePlugin = {
     fast: boolean;
   }): Promise<(Seen & { pages: number; pagesRead: number }) | Failed>;
   openSettings(): Promise<void>;
+  buzz(): Promise<void>;
   sortText(options: { fields: SortField[]; text: string }): Promise<Sorted>;
   addListener(event: "text", fn: (seen: Seen) => void): Promise<Handle>;
   addListener(event: "ended", fn: (end: { why: string }) => void): Promise<Handle>;
@@ -155,6 +156,16 @@ export async function startCapture({
 /** This app's page in the phone's settings, where a refused camera is turned on. */
 export async function openPhoneSettings(): Promise<void> {
   if (isNativeApp()) await (await loadCapture()).TextCapture.openSettings();
+}
+
+/** One short buzz in the hand. Nothing on a phone, or in an app, that has none. */
+export async function buzz(): Promise<void> {
+  if (!isNativeApp()) return;
+  try {
+    await (await loadCapture()).TextCapture.buzz();
+  } catch {
+    // An app from before it could: the screen says the same.
+  }
 }
 
 /** Keep the camera where the page shows it, as the screen turns or resizes. */

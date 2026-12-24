@@ -6,7 +6,7 @@ import { scan as scanText } from "@caretook/data/i18n";
 import { CheckCheck, CircleQuestionMark, Pencil, Plus } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { Badge, Button, ConfirmDialog, Field, Message } from "~/components/ui";
+import { Badge, Button, Chevron, ConfirmDialog, Field, Message } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import {
   canTick,
@@ -525,6 +525,7 @@ function ReviewItem<Key extends string>({
           : [],
       ),
   );
+  const [unfolded, setUnfolded] = useState(false);
   const nameAsked = !tickable || !!picks || row.unsure.includes(rules.name);
   // Folded: one record's lesser values that nothing asks of.
   const tucked = (field: ReviewField<Key>) =>
@@ -590,9 +591,10 @@ function ReviewItem<Key extends string>({
           {nameFirst && nameLine}
           {first.map(line)}
           {folded.length > 0 && one && (
-            <details className="group" data-scan-also="">
-              <summary className="text-muted flex min-h-11 cursor-pointer items-center text-sm">
-                {one.also(folded.map(labelOf).join(", "))}
+            <details data-scan-also="" onToggle={(e) => setUnfolded(e.currentTarget.open)}>
+              <summary className="text-muted flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm [&::-webkit-details-marker]:hidden">
+                <span className="min-w-0 grow">{one.also(folded.map(labelOf).join(", "))}</span>
+                <Chevron open={unfolded} closed="down" />
               </summary>
               {folded.map(line)}
             </details>

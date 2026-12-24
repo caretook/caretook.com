@@ -139,7 +139,7 @@ describe("Scan label", () => {
     expect(await added(device, before)).toEqual([]);
 
     // A value is fixed with a tap, where it stands.
-    await userEvent.click(value("strength")!);
+    await userEvent.click(await found(() => value("strength")));
     const box = await found(() =>
       document.querySelector<HTMLInputElement>('[data-scan-row-field="strength"] input'),
     );
@@ -492,10 +492,10 @@ describe("a whole list", () => {
       .poll(
         () => (
           capture.show({ lines: PORTAL.lines }),
-          document.querySelector("[data-scan-screen]")?.textContent
+          document.querySelector("[data-scan-page]")?.textContent
         ),
       )
       .toContain("whole page");
-    expect(page.getByRole("button", { name: "Done" }).query()).toBeNull();
+    await expect.element(page.getByRole("button", { name: "Done" })).toBeDisabled();
   });
 });

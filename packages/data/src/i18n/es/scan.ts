@@ -23,7 +23,11 @@ export default {
     cancel: "Cancelar",
     file: "Foto o PDF",
     photo: "Tomar foto",
-    page: "Esto parece una página entera. Tómale una foto para que se lea cada renglón.",
+    page: {
+      title: "Esto parece una página entera",
+      line: "Una foto lee mejor una página que el escaneo en vivo.",
+      keep: "Seguir escaneando",
+    },
     camera: "Usar la cámara",
     firstPages: "Se leyeron las primeras {{read}} de {{pages}} páginas.",
     noWords: "No se encontraron palabras en ese archivo. Prueba con una foto más nítida.",

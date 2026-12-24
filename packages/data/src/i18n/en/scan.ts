@@ -22,7 +22,12 @@ export const scan = defineNamespace("scan", {
   cancel: "Cancel",
   file: "Photo or PDF",
   photo: "Take a photo",
-  page: "This looks like a whole page. Take a photo of it, so every row is read.",
+  // Over the live camera when it sees a whole page, with `photo` as the way on.
+  page: {
+    title: "This looks like a whole page",
+    line: "A photo reads a page better than the live scan.",
+    keep: "Keep scanning",
+  },
   camera: "Use the camera",
   firstPages: "Read the first {{read}} of {{pages}} pages.",
   noWords: "No words found in that file. Try a sharper photo.",

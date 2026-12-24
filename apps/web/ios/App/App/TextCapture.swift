@@ -18,6 +18,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "place", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "stop", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openSettings", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "buzz", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "readPicture", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "readPdf", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "sortText", returnType: CAPPluginReturnPromise)
@@ -113,6 +114,14 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     @objc func openSettings(_ call: CAPPluginCall) {
         Task { @MainActor in
             if let page = URL(string: UIApplication.openSettingsURLString) { await UIApplication.shared.open(page) }
+            call.resolve()
+        }
+    }
+
+    /// One short buzz, for a person whose eyes are on the bottle.
+    @objc func buzz(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
             call.resolve()
         }
     }
