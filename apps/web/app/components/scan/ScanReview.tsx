@@ -58,6 +58,8 @@ export type ReviewOne<Key extends string> = {
   also: (labels: string) => string;
   /** Over the name, when the group has it already: said as a sentence, with what adding does. */
   here: (values: Partial<Record<Key, string>>, here: "here" | "other") => string;
+  /** Under an open box whose value is in doubt: what to compare it with. */
+  doubt: string;
   more?: { label: string; onPress: (row: ReviewRow<Key>) => void };
 };
 
@@ -1168,7 +1170,7 @@ function OpenRow<Key extends string>({
           const value = values[key] ?? "";
           const label = labelOf(field);
           const said = row.unsure.includes(key)
-            ? (words.ask?.(key, row.values)?.said ?? t("review.unsureValue"))
+            ? (words.ask?.(key, row.values)?.said ?? one?.doubt ?? t("review.unsureValue"))
             : null;
           const picks =
             key === rules.name && (one || !canTick(row, rules))

@@ -101,6 +101,7 @@ export function MedicationLabelCheck({
                   ? medicationTitle({ name, strength })
                   : name,
               }),
+        doubt: said("check.doubt"),
         more: { label: said("check.more"), onPress: (row) => onMore(checked(row)) },
       }}
       fields={[
