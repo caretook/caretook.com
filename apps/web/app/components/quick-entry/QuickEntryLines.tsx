@@ -1,0 +1,394 @@
+import type { ScanKind, ScannedMedication } from "@caretook/data/domain";
+import type { ListedMedications } from "~/components/medications/MedicationListReview";
+import type { ListedContacts } from "~/components/providers/ContactsReview";
+import type { PassRow } from "~/lib/medications/passRows.sync";
+import type { LocalProvider, ProviderRow } from "~/lib/providers/providers.sync";
+import type { ReviewRow } from "~/lib/scan/reviewRows";
+import type { ScreenReader } from "~/lib/scan/scanFound";
+import type { Given, ReadAs, WaitingScan } from "~/lib/scan/waitingScans";
+
+import { common, scan } from "@caretook/data/i18n";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router";
+import { MedicationLabelCheck } from "~/components/medications/MedicationLabelCheck";
+import { listedMedications, MedicationListReview } from "~/components/medications/MedicationListReview";
+import { useMedicationReaders } from "~/components/medications/useMedicationReaders";
+import { ContactsReview, listedContacts } from "~/components/providers/ContactsReview";
+import { ReaderNotice, readerNoticeDue, ScanDialog, ScanScreen, useCanScan } from "~/components/scan";
+import { Button } from "~/components/ui";
+import { appUrls } from "~/lib/app-shell/appUrls";
+import { useFlag } from "~/lib/app-shell/flags";
+import { useGroup } from "~/lib/app-shell/group";
+import { recordAction } from "~/lib/app-shell/recentActions";
+import { noteWords, plainParts } from "~/lib/assistant/jotMode";
+import { removeEntries, runActions } from "~/lib/assistant/quickEntry.sync";
+import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
+import { useText } from "~/lib/i18n/useText";
+import { useDrugNamesLoading } from "~/lib/medications/drugNames";
+import { MEDICATION_SHEET_STATE } from "~/lib/medications/medicationSheets";
+import { passesQuery, toPasses } from "~/lib/medications/passRows.sync";
+import { contactReader } from "~/lib/providers/contactReader";
+import { providersQuery, toProviders } from "~/lib/providers/providers.sync";
+import { hasText, pastedStill, readingsOf, readStill, stillFrom } from "~/lib/scan/readStill";
+import { handScan } from "~/lib/scan/scanHandover";
+import {
+  endScan,
+  keepRows,
+  keepScan,
+  leaveForForm,
+  markAdded,
+  readScanAs,
+  refuseScan,
+} from "~/lib/scan/waitingScans";
+import { getSync, useLiveQuery } from "~/lib/sync";
+import { readRows } from "~/lib/timeline/timeline.sync";
+import { QuickEntryLine, toCheck, useLineWords } from "./QuickEntryLine";
+
+/** Until the device has answered. */
+const NOT_YET: PassRow[] = [];
+
+/** A line whose check is open, with what the group has at that moment. */
+type Checking = { id: number } & (
+  | {
+      kind: "medicationLabel";
+      scanned: ScannedMedication;
+      source: string;
+      current: ListedMedications["current"];
+      providers: LocalProvider[];
+    }
+  | { kind: "medicationList"; listed: ListedMedications }
+  | { kind: "contacts"; listed: ListedContacts; providers: LocalProvider[] }
+);
+/** Several checked in a row ("Check 3"): which lines, and which one is up. */
+type Walk = { ids: readonly number[]; at: number };
+
+/**
+ * Jot's lines: everything pasted, picked or scanned into it, the newest right under the box, each until it is
+ * saved or removed (`waitingScans`). Each is read here, on the device, by every reader (a medicine's label, a
+ * medication list, a page of contacts) and shown the likeliest way, a note when no reader knows it; "Read as"
+ * reads the same text another way. Check opens the kind's shared review over Jot, never by itself, and comes back
+ * to it; a note is saved as it stands, in one tap. With two or more to check one button walks them. "More
+ * details" on a label opens the Add medication form in Jot's place, and Jot is back when that closes. Loaded only
+ * once Jot holds something.
+ */
+export default function QuickEntryLines({
+  lines: oldestFirst,
+  onBack,
+  onClose,
+}: {
+  lines: readonly WaitingScan[];
+  /** A check closed, or a note was added: the focus goes to the next scan's button. */
+  onBack: () => void;
+  /** Closes Jot, where a note was all it held: a pasted note is a paste and one tap. */
+  onClose?: () => void;
+}) {
+  const t = useText(scan);
+  const c = useText(common);
+  const group = useGroup();
+  const navigate = useNavigate();
+  const headingId = useId();
+  const noticeId = useId();
+  const words = useLineWords();
+  // A proposed schedule names the group's med times: the readers wait for them.
+  const query = passesQuery(group.id, { includeDeleted: true });
+  const passRows = useLiveQuery<PassRow>(query.sql, query.params, NOT_YET);
+  const passes = useMemo(() => toPasses(passRows), [passRows]);
+  const readers = useMedicationReaders(passes);
+  // A label is read here only where the label scan is on.
+  const labelScan = useFlag("labelScan");
+  const all = useMemo<ScreenReader<ScanKind>[]>(
+    () => [...(labelScan ? [readers.label] : []), readers.list, contactReader],
+    [labelScan, readers],
+  );
+  const ways: ReadAs[] = [
+    "note",
+    "medicationList",
+    ...(labelScan ? (["medicationLabel"] as const) : []),
+    "contacts",
+  ];
+  const loading = useDrugNamesLoading();
+  const canScan = useCanScan();
+  const lines = [...oldestFirst].reverse();
+  const camera = lines.find((one) => !one.given && !one.found && !one.refused);
+  const shown = lines.filter((one) => one !== camera);
+  const checkable = shown.filter((one) => toCheck(one));
+
+  const [checking, setChecking] = useState<Checking | null>(null);
+  const [walk, setWalk] = useState<Walk | null>(null);
+  /** The line at work, and one that couldn't be: said on it. */
+  const [busy, setBusy] = useState<number | null>(null);
+  const [failed, setFailed] = useState<{ id: number; why: string } | null>(null);
+  /** Said for a screen reader as it happens: what a paste was read as, and what was added. */
+  const [said, setSaid] = useState("");
+
+  // Android's notice comes before Google's reader does, which every file there goes through.
+  const [noticeDue, setNoticeDue] = useState(readerNoticeDue);
+  const asksNotice =
+    noticeDue && canScan === true ? lines.filter((one) => one.given && "file" in one.given) : [];
+
+  const read = async (id: number, given: Given) => {
+    const still = "text" in given ? pastedStill(given.text) : await stillFrom(given.file, canScan === true);
+    if (!("text" in still)) return refuseScan(id, still);
+    if (!hasText(still)) return refuseScan(id, { kind: "noWords" });
+    try {
+      keepScan(id, await readStill(still, all));
+    } catch (error) {
+      // Its words are never lost to a reader's fault: they stay, as a note.
+      console.error("Couldn't sort what was put into Jot", error);
+      keepScan(id, { text: still.text.lines.map((one) => one.text).join("\n"), readings: [], still });
+    }
+  };
+  const reading = useRef(new Set<number>());
+  const ready = passRows !== NOT_YET && !loading && canScan !== null;
+  useEffect(() => {
+    if (!ready) return;
+    for (const { id, given } of oldestFirst) {
+      if (!given || reading.current.has(id)) continue;
+      if ("file" in given && noticeDue && canScan) continue;
+      reading.current.add(id);
+      void read(id, given);
+    }
+  });
+  // Said once each is read; a line there as Jot opens is not news.
+  const known = useRef(new Set(oldestFirst.filter((one) => one.found).map((one) => one.id)));
+  useEffect(() => {
+    for (const line of oldestFirst) {
+      if (!line.found || known.current.has(line.id)) continue;
+      known.current.add(line.id);
+      const { title, under } = words(line);
+      setSaid(`${title}. ${under}`);
+    }
+  }, [oldestFirst, words]);
+
+  const work = async (id: number, what: () => Promise<string | void>) => {
+    setBusy(id);
+    setFailed(null);
+    try {
+      const why = await what();
+      if (why) setFailed({ id, why });
+      return !why;
+    } catch (error) {
+      console.error("Couldn't do that with a line of Jot's", error);
+      setFailed({ id, why: c("errors.generic") });
+      return false;
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const readAs = (line: WaitingScan, as: ReadAs) => {
+    const found = line.found;
+    if (as === "note" || !found || found.readings.some(({ kind }) => kind === as)) {
+      setFailed(null);
+      return readScanAs(line.id, as);
+    }
+    const reader = all.find(({ kind }) => kind === as);
+    if (!reader) return;
+    // The same words or file, by that one reader: nothing is pasted or picked twice.
+    void work(line.id, async () => {
+      const [one] = await readingsOf(found.still ?? pastedStill(found.text), [reader]);
+      readScanAs(line.id, as, one);
+    });
+  };
+
+  const addNote = (line: WaitingScan) =>
+    void work(line.id, async () => {
+      // The only thing in Jot: saved, there is nothing to come back to, so it closes as a typed line's Save does.
+      const last = !!onClose && lines.length === 1;
+      const { words: text } = noteWords(line.found?.text ?? "");
+      const actions = plainParts(text, new Date()).flatMap((part) => part.readings[0]!.actions);
+      const saved = await runActions(getSync(), group.id, actions);
+      if (!saved.ok) return saved.issues[0]?.message ?? saved.error;
+      const action = recordAction({
+        groupId: group.id,
+        label: t("jot.noteAdded"),
+        quiet: !last,
+        undo: () => removeEntries(getSync(), saved.ids),
+      });
+      if (last) {
+        endScan(line.id);
+        return onClose();
+      }
+      markAdded(line.id, action);
+      setSaid(action.label);
+      onBack();
+    });
+
+  /** Opens a line's check, its rows weighed against what the group has at this moment. */
+  const check = (line: WaitingScan, on: Walk | null) => {
+    const match = toCheck(line);
+    if (!match) return setWalk(null);
+    const pages = line.found?.pages;
+    return work(line.id, async () => {
+      const contacts = async () =>
+        toProviders(await readRows<ProviderRow>(getSync(), providersQuery(group.id)));
+      if (match.rows === "one") {
+        const [{ current }, providers] = await Promise.all([listedMedications(group.id, []), contacts()]);
+        setChecking({
+          id: line.id,
+          kind: "medicationLabel",
+          scanned: match.draft as ScannedMedication,
+          source: line.found?.text ?? "",
+          current,
+          providers,
+        });
+      } else if (match.kind === "contacts")
+        setChecking({
+          id: line.id,
+          kind: "contacts",
+          listed: listedContacts(match.found, pages),
+          providers: await contacts(),
+        });
+      else
+        setChecking({
+          id: line.id,
+          kind: "medicationList",
+          listed: await listedMedications(group.id, match.found, pages),
+        });
+      setWalk(on);
+    });
+  };
+  const leave = () => {
+    setChecking(null);
+    setWalk(null);
+    onBack();
+  };
+  /** This one is saved or skipped: the walk's next opens, or Jot is back. */
+  const next = () => {
+    const at = walk ? walk.at + 1 : 0;
+    const line = walk && lines.find((one) => one.id === walk.ids[at]);
+    if (!line) return leave();
+    setChecking(null);
+    void check(line, { ...walk, at });
+  };
+
+  const more = async (id: number, scanned: ScannedMedication) => {
+    handScan(scanned, id);
+    leaveForForm();
+    closeQuickEntry();
+    await navigate(appUrls.newMedication(group.id, "list"), { state: MEDICATION_SHEET_STATE });
+  };
+
+  const inCheck = checking && lines.find((one) => one.id === checking.id);
+  const review = inCheck && {
+    key: `${checking.id}-${checking.kind}`,
+    step: walk ? { at: walk.at + 1, of: walk.ids.length } : undefined,
+    keep: (rows: readonly ReviewRow<string>[]) => keepRows(checking.id, checking.kind, rows),
+    shown: (action: { id: string; label: string }) => {
+      markAdded(checking.id, action);
+      setSaid(action.label);
+    },
+    onSaved: next,
+    onSkip: walk && walk.at + 1 < walk.ids.length ? next : undefined,
+    onCancel: leave,
+  };
+  /** The rows this kind's check was left with: kept by its own kind, so they are that kind's. */
+  const kept = <Key extends string>() =>
+    checking ? (inCheck?.kept?.[checking.kind] as readonly ReviewRow<Key>[] | undefined) : undefined;
+
+  return (
+    <div className="space-y-2">
+      {checkable.length > 1 && (
+        <div className="flex items-center justify-between gap-2 pt-1">
+          <p id={headingId} className="text-sm font-semibold">
+            {t("jot.waiting", { count: checkable.length })}
+          </p>
+          <Button
+            variant="primary"
+            busy={busy !== null}
+            data-quick-check-all=""
+            onClick={() => void check(checkable[0]!, { ids: checkable.map((one) => one.id), at: 0 })}
+          >
+            {t("jot.checkAll", { count: checkable.length })}
+          </Button>
+        </div>
+      )}
+      {shown.length > 0 && (
+        <ul className="space-y-2" aria-label={t("jot.lines")} data-quick-lines="">
+          {shown.map((line) => (
+            <QuickEntryLine
+              key={line.id}
+              line={line}
+              ways={ways}
+              busy={busy === line.id}
+              primary={checkable.length < 2}
+              failed={failed?.id === line.id ? failed.why : undefined}
+              onReadAs={(as) => readAs(line, as)}
+              onCheck={() => void check(line, null)}
+              onAddNote={() => addNote(line)}
+            />
+          ))}
+        </ul>
+      )}
+      <p role="status" className="sr-only" data-quick-lines-said="">
+        {said}
+      </p>
+      {camera && passRows !== NOT_YET && (
+        <ScanScreen
+          key={camera.id}
+          readers={all}
+          takesWords
+          pastes={false}
+          words={{
+            title: t("jot.title"),
+            sheet: t("jot.sheet"),
+            how: t("jot.how"),
+            nothing: t("jot.nothing"),
+            loading: t("medication.loading"),
+          }}
+          loading={loading}
+          onDone={(found) => {
+            keepScan(camera.id, found);
+            onBack();
+          }}
+          onCancel={() => {
+            endScan(camera.id);
+            onBack();
+          }}
+        />
+      )}
+      {asksNotice.length > 0 && (
+        <ScanDialog titleId={noticeId} onCancel={() => asksNotice.forEach((one) => endScan(one.id))}>
+          <ReaderNotice
+            titleId={noticeId}
+            onStart={() => setNoticeDue(false)}
+            onCancel={() => asksNotice.forEach((one) => endScan(one.id))}
+          />
+        </ScanDialog>
+      )}
+      {review && checking.kind === "medicationLabel" && (
+        <MedicationLabelCheck
+          {...review}
+          key={review.key}
+          kept={kept()}
+          scanned={checking.scanned}
+          source={checking.source}
+          current={checking.current}
+          providers={checking.providers}
+          readers={readers}
+          passes={passes}
+          onMore={(checked) => void more(checking.id, checked)}
+        />
+      )}
+      {review && checking.kind === "medicationList" && (
+        <MedicationListReview
+          {...review}
+          key={review.key}
+          kept={kept()}
+          listed={checking.listed}
+          readers={readers}
+          passes={passes}
+        />
+      )}
+      {review && checking.kind === "contacts" && (
+        <ContactsReview
+          {...review}
+          key={review.key}
+          kept={kept()}
+          listed={checking.listed}
+          providers={checking.providers}
+        />
+      )}
+    </div>
+  );
+}

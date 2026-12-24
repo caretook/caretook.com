@@ -1,45 +1,84 @@
 import type { QuickEntrySize } from "./QuickEntryBox";
 
 import { jot } from "@caretook/data/i18n";
-import { ScanButton } from "~/components/scan";
+import { FileUp, ScanText } from "lucide-react";
+import { useRef } from "react";
+import { IconButton } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 
 const BUTTON_SIZE = { md: "sm", lg: "md" } as const;
-/** Where it sits inside the box's border: at the right edge, or left of the suggestions button when that shows. */
-const BUTTON_PLACE: Record<QuickEntrySize, { alone: string; beside: string }> = {
+/** Where they sit inside the box's border: at the right edge, or left of the suggestions button when that shows. */
+const PLACE: Record<QuickEntrySize, { alone: string; beside: string }> = {
   md: { alone: "top-1.5 right-1.5", beside: "top-1.5 right-12" },
   lg: { alone: "top-3 right-3", beside: "top-3 right-16" },
 };
 
-/** The textarea's right padding while both buttons sit inside its border. */
-export const SCAN_AND_SUGGEST_ROOM: Record<QuickEntrySize, string> = { md: "pr-22", lg: "pr-30" };
+/** The textarea's right padding for this many buttons inside its border. */
+export const BUTTON_ROOM: Record<QuickEntrySize, readonly [string, string, string, string]> = {
+  md: ["", "pr-11", "pr-22", "pr-32"],
+  lg: ["", "pr-16", "pr-30", "pr-44"],
+};
 
 /**
- * The shared Scan button inside the box's border, as the suggestions button is: the icon alone. It opens
- * Jot's scan (`QuickEntryScan`). The box shows it always, with words in it and a scan's card waiting too, to
- * people who may add medications and contacts; where nothing can scan (the website) it is the paste button.
+ * The ways into Jot beside typing and pasting, icons alone inside the box's border: a file (a photo or a PDF; on
+ * the website a PDF), and, on a phone that scans, the camera. Always there for people who may add medications
+ * and contacts, with words in the box and lines waiting too.
  */
-export function QuickEntryScanButton({
+export function QuickEntryScanButtons({
   size,
   beside,
-  onClick,
+  accept,
+  camera,
+  onFiles,
+  onScan,
 }: {
   size: QuickEntrySize;
   /** The suggestions button shows too. */
   beside: boolean;
-  onClick: () => void;
+  /** The files that can be read here; null: none, so no button for one. */
+  accept: string | null;
+  /** Whether this phone scans. */
+  camera: boolean;
+  onFiles: (files: readonly File[]) => void;
+  onScan: () => void;
 }) {
   const t = useText(jot);
+  const input = useRef<HTMLInputElement>(null);
   return (
-    <ScanButton
-      compact
-      paste={t("box.paste")}
-      pdf={t("box.pastePdf")}
-      size={BUTTON_SIZE[size]}
-      className={`absolute ${BUTTON_PLACE[size][beside ? "beside" : "alone"]}`}
-      onClick={onClick}
-    >
-      {t("box.scan")}
-    </ScanButton>
+    <span className={`absolute flex gap-1 ${PLACE[size][beside ? "beside" : "alone"]}`}>
+      {accept && (
+        <>
+          <input
+            ref={input}
+            type="file"
+            accept={accept}
+            multiple
+            hidden
+            data-quick-file-input=""
+            onChange={(e) => {
+              const files = [...(e.target.files ?? [])];
+              e.target.value = "";
+              if (files.length) onFiles(files);
+            }}
+          />
+          <IconButton
+            label={t(camera ? "box.file" : "box.pdf")}
+            icon={FileUp}
+            size={BUTTON_SIZE[size]}
+            data-quick-file=""
+            onPress={() => input.current?.click()}
+          />
+        </>
+      )}
+      {camera && (
+        <IconButton
+          label={t("box.scan")}
+          icon={ScanText}
+          size={BUTTON_SIZE[size]}
+          data-scan-button="scan"
+          onPress={onScan}
+        />
+      )}
+    </span>
   );
 }

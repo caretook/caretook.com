@@ -1,0 +1,48 @@
+import type { ComponentType } from "react";
+import type { WaitingScan } from "~/lib/scan/waitingScans";
+
+import { scan } from "@caretook/data/i18n";
+import { createElement, useEffect, useEffectEvent, useState } from "react";
+import { optionalChunk } from "~/lib/app-shell/optionalChunk";
+import { useText } from "~/lib/i18n/useText";
+
+type LinesProps = {
+  lines: readonly WaitingScan[];
+  /** A check closed, or a note was added: the focus goes to the next scan's button. */
+  onBack: () => void;
+  /** Closes Jot, where a note was all it held. */
+  onClose?: () => void;
+};
+let loaded: ComponentType<LinesProps> | null = null;
+
+/**
+ * Jot's lines (`QuickEntryLines`), with the readers and the reviews they need: fetched only once Jot holds
+ * something. `onFail`: they couldn't be had (offline before their first use), so the box takes back what it can;
+ * the page stays as it is, with what was typed on it.
+ */
+export function QuickEntryHeld({ onFail, ...props }: LinesProps & { onFail: () => void }) {
+  const t = useText(scan);
+  const [part, setPart] = useState(() => loaded);
+  const failed = useEffectEvent(onFail);
+  useEffect(() => {
+    if (part) return;
+    let live = true;
+    void optionalChunk(() => import("./QuickEntryLines")).then(
+      (lines) => {
+        loaded = lines.default;
+        if (live) setPart(() => lines.default);
+      },
+      () => live && failed(),
+    );
+    return () => {
+      live = false;
+    };
+  }, [part]);
+  return part ? (
+    createElement(part, props)
+  ) : (
+    <p role="status" className="text-muted text-sm">
+      {t("jot.reading")}
+    </p>
+  );
+}

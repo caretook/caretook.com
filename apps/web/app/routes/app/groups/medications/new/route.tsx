@@ -2,8 +2,8 @@ import type { Route } from "./+types/route";
 import type { CreateResult } from "~/lib/core/api";
 import type { RecipientRow } from "~/lib/medications/medications.sync";
 
-import { medicationPages } from "@caretook/data/i18n";
-import { useCallback, useEffect, useState } from "react";
+import { medicationPages, scan } from "@caretook/data/i18n";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { redirect, useLocation, useNavigate } from "react-router";
 import { Sheet } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -12,7 +12,10 @@ import { getGroup } from "~/lib/app-shell/group";
 import { medicationPageState } from "~/lib/medications/medicationOrigin";
 import { newMedicationGuard, sheetTab } from "~/lib/medications/medicationSheets";
 import { sessionContext } from "~/lib/auth/session";
-import { dropScan, heldScan } from "~/lib/scan/scanHandover";
+import { dropScan, heldLine, heldScan } from "~/lib/scan/scanHandover";
+import { markAdded } from "~/lib/scan/waitingScans";
+import { resumeQuickEntry } from "~/lib/assistant/quickEntryOpen";
+import { textOf } from "~/lib/i18n/text";
 import { saveHeldTags } from "~/lib/tags/saveHeldTags";
 import { useText } from "~/lib/i18n/useText";
 import { useZoneNote } from "~/lib/profiles/useZoneNote";
@@ -85,7 +88,17 @@ export default function NewMedicationSheet({ loaderData, params }: Route.Compone
   const [draft] = useState(() => medicationDraftFrom(location.state as unknown));
   // Opened from a label scanned in Jot: the form starts from it, and it is held nowhere once the form is up.
   const [handed] = useState(heldScan);
+  const back = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const [jotLine] = useState(heldLine);
   useEffect(dropScan, []);
+  // Jot left for this form ("More details"): it comes back however the form closes, once the page under is there.
+  useEffect(() => {
+    if (jotLine === null) return;
+    clearTimeout(back.current);
+    return () => {
+      back.current = setTimeout(resumeQuickEntry);
+    };
+  }, [jotLine]);
   // The page replaces the sheet's entry; its Back link names the tab underneath, with its search.
   const opened = useCallback(
     (id?: string) => {
@@ -93,10 +106,16 @@ export default function NewMedicationSheet({ loaderData, params }: Route.Compone
         close();
         return;
       }
+      if (jotLine !== null) {
+        // Said on its line in Jot, which has the next thing to check; no page opens over that.
+        markAdded(jotLine, { id: "", label: textOf(scan)("list.added", { count: 1 }) });
+        close();
+        return;
+      }
       const tab = appUrls.medicationTab(groupId, sheetTab(groupId, pathname), search);
       void navigate(appUrls.medication(groupId, id), { replace: true, state: medicationPageState(tab) });
     },
-    [navigate, groupId, pathname, search, close],
+    [navigate, groupId, pathname, search, close, jotLine],
   );
   const { providers, names, passes, conditions } = useMedicationFormSources(params.groupId, loaderData);
   const deviceZone = Intl.DateTimeFormat().resolvedOptions().timeZone;

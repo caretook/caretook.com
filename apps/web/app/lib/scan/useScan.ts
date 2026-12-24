@@ -241,7 +241,12 @@ export function useScan<Kind extends string>({
       setPhase("sorting");
       const readings = await readingsOf({ text, photo }, matches);
       if (mine !== turn.current) return;
-      return hand({ text: scanLinesText(text), readings, ...(pages && { pages }) });
+      return hand({
+        text: scanLinesText(text),
+        readings,
+        still: { text, photo },
+        ...(pages && { pages }),
+      });
     }
     file.current = { text, matches, photo };
     setHasFile(true);
@@ -297,7 +302,7 @@ export function useScan<Kind extends string>({
     if (file.current) {
       const { text, matches, photo } = file.current;
       const readings = await readingsOf({ text, photo }, matches);
-      if (mine === turn.current) hand({ text: scanLinesText(text), readings });
+      if (mine === turn.current) hand({ text: scanLinesText(text), readings, still: { text, photo } });
       return;
     }
     const text = live.current.text();

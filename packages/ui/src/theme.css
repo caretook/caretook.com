@@ -723,4 +723,10 @@ button.btn[aria-disabled="true"]:not(:disabled) {
     transition-duration: var(--motion-exit);
     pointer-events: none;
   }
+  /* A full sheet's panel has no motion of its own. Without this the duration above would animate everything on
+     it (`transition-property` starts as `all`): a toast that comes as it closes changes its bottom padding
+     twice, the first change's transition is cancelled, and React Aria waits for it for good: the sheet stayed. */
+  [data-placement="full"] > [data-sheet="panel"] {
+    transition-property: none;
+  }
 }

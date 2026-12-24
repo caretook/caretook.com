@@ -1,0 +1,270 @@
+import type { ScannedMedication } from "@caretook/data/domain";
+import type { LucideIcon } from "lucide-react";
+import type { ReactNode } from "react";
+import type { ScanMatch } from "~/lib/scan/scanFound";
+import type { ReadAs, WaitingScan } from "~/lib/scan/waitingScans";
+
+import { common, scan } from "@caretook/data/i18n";
+import { medicationTitle } from "@caretook/data/schema";
+import { Contact, PillBottle, X } from "lucide-react";
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
+import { ScanStatus } from "~/components/scan";
+import { Button, Chevron, IconButton, IconChip, Menu, Message } from "~/components/ui";
+import {
+  recentActions,
+  recentActionsSnapshot,
+  subscribeRecentActions,
+  undoAction,
+} from "~/lib/app-shell/recentActions";
+import { noteWords } from "~/lib/assistant/jotMode";
+import { keepUnits } from "~/lib/core/keepUnits";
+import { useText } from "~/lib/i18n/useText";
+import { readAnything } from "~/lib/medications/scanFill";
+import { endScan, markAdded, removeScan } from "~/lib/scan/waitingScans";
+import { KIND_META } from "~/lib/timeline/entryDisplay";
+
+/** How long a removed line can be brought back, as the other Undos. */
+const UNDO_MS = 20_000;
+
+const ICONS: Record<ReadAs, { icon: LucideIcon; accent?: "teal" | "indigo" }> = {
+  medicationLabel: { icon: PillBottle, accent: "teal" },
+  medicationList: { icon: PillBottle, accent: "teal" },
+  contacts: { icon: Contact, accent: "indigo" },
+  note: { icon: KIND_META.note.Icon },
+};
+
+const holds = (reading: ScanMatch) =>
+  reading.rows === "many" ? reading.found.length > 0 : readAnything(reading.draft as ScannedMedication);
+
+/** What a line has to check: the reading it is shown as. None for a note, or where nothing of that kind was found. */
+export const toCheck = (line: WaitingScan): ScanMatch | null => {
+  if (line.added || line.removed || line.as === "note") return null;
+  const reading = line.found?.readings.find(({ kind }) => kind === line.as);
+  return reading && holds(reading) ? reading : null;
+};
+
+/** What a line is, in two pieces: its title, and what is under it. */
+export function useLineWords() {
+  const t = useText(scan);
+  return useCallback(
+    (line: WaitingScan): { title: string; under: string } => {
+      const { found, as } = line;
+      const text = found?.text ?? (line.given && "text" in line.given ? line.given.text : "");
+      const printed = text.split("\n").filter((one) => one.trim());
+      const words = printed.length
+        ? t("jot.words", { count: printed.length, first: printed[0]!.trim().slice(0, 40) })
+        : "";
+      if (!found) {
+        const name = line.given && "file" in line.given && line.given.file instanceof File;
+        return { title: t("jot.reading"), under: name ? (line.given as { file: File }).file.name : words };
+      }
+      if (as === "note") return { title: t("jot.kind.note"), under: words };
+      const reading = toCheck({ ...line, added: undefined, removed: undefined });
+      if (!reading) return { title: t(`jot.none.${as}`), under: `${t("jot.still")} ${words}` };
+      if (reading.rows === "many")
+        return {
+          title: t(`jot.kind.${as}`),
+          under: t(as === "contacts" ? "jot.contacts" : "jot.medications", { count: reading.found.length }),
+        };
+      const { name, strength, nameRead } = reading.draft as ScannedMedication;
+      const said = name ? medicationTitle({ name, strength }) : nameRead?.text;
+      return said
+        ? { title: said, under: t(`jot.kind.${as}`) }
+        : { title: t(`jot.kind.${as}`), under: words };
+    },
+    [t],
+  );
+}
+
+/**
+ * One line of Jot's: something pasted, picked or scanned, under the box until it is saved or removed. It names
+ * what it was taken for, with every other way to read it a tap away ("Read as"), its action at the right, and X.
+ * Saved, it says so with its Undo, which brings it back as it was checked; removed, it says that, for about 20 s.
+ * These are the line's own words, not toasts, which a modal sheet keeps out of reach.
+ */
+export function QuickEntryLine({
+  line,
+  ways,
+  busy,
+  primary,
+  failed,
+  onReadAs,
+  onCheck,
+  onAddNote,
+}: {
+  line: WaitingScan;
+  /** What it can be read as. */
+  ways: readonly ReadAs[];
+  busy: boolean;
+  /** Its action is the main one: not where one button checks them all. */
+  primary: boolean;
+  failed?: string;
+  onReadAs: (as: ReadAs) => void;
+  onCheck: () => void;
+  onAddNote: () => void;
+}) {
+  const t = useText(scan);
+  const c = useText(common);
+  const { title, under } = useLineWords()(line);
+  const id = useId();
+  const box = useRef<HTMLLIElement>(null);
+  const state = line.removed ? "removed" : line.added ? "added" : "waiting";
+
+  // The button pressed is gone with the change: the focus goes to Undo, which says what it undoes, and on Undo
+  // back to the line's action. After a save the box says where it goes (Scan, for the next one).
+  const was = useRef(state);
+  const placed = useRef(false);
+  useEffect(() => {
+    const before = was.current;
+    was.current = state;
+    if (before === state || state === "added") return;
+    placed.current = state === "removed";
+    box.current
+      ?.querySelector<HTMLElement>(state === "removed" ? "[data-quick-undo]" : "[data-quick-line-go]")
+      ?.focus();
+    placed.current = false;
+  }, [state]);
+
+  // The time waits while the person holds the line: one who moved to it would lose their place if it went. The
+  // focus put on Undo above holds nothing, or the line would never go.
+  const [held, setHeld] = useState(false);
+  useEffect(() => {
+    if (state !== "removed" || held) return;
+    const timer = setTimeout(() => endScan(line.id), UNDO_MS);
+    return () => clearTimeout(timer);
+  }, [state, held, line.id]);
+
+  // An action past its time, or pushed out by newer ones, can't be undone: the line says what it added, no more.
+  const actions = useSyncExternalStore(subscribeRecentActions, recentActionsSnapshot, recentActionsSnapshot);
+  const canUndo = !!line.added && actions.some((one) => one.id === line.added?.id);
+  const [undoing, setUndoing] = useState(false);
+  const [undoFailed, setUndoFailed] = useState("");
+  const undo = async () => {
+    if (!line.added) return;
+    setUndoing(true);
+    setUndoFailed("");
+    const result = await undoAction(line.added.id);
+    setUndoing(false);
+    if (result?.ok) return markAdded(line.id, null);
+    if (!result) return;
+    setUndoFailed(result.error);
+    // What failed can be tried again, as a new action.
+    const again = recentActions(line.groupId)[0];
+    if (again) markAdded(line.id, again);
+  };
+
+  if (state !== "waiting")
+    return (
+      <li ref={box} data-quick-line={state}>
+        <p
+          className="rounded-box bg-info/10 flex min-h-11 items-center justify-between gap-3 px-3 py-1.5 text-sm"
+          onFocus={() => setHeld(!placed.current)}
+          onBlur={() => setHeld(false)}
+        >
+          <span id={id} className="min-w-0 break-words">
+            {keepUnits(line.removed ? t("jot.removed", { name: title }) : (line.added?.label ?? ""))}
+          </span>
+          {(line.removed || canUndo || undoing) && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="shrink-0"
+              aria-describedby={id}
+              busy={undoing}
+              data-quick-undo=""
+              onClick={() => (line.removed ? removeScan(line.id, false) : void undo())}
+            >
+              {c("kit.undo")}
+            </Button>
+          )}
+        </p>
+        <Message tone="error">{undoFailed}</Message>
+      </li>
+    );
+
+  const reading = toCheck(line);
+  const note = line.as === "note";
+  const { icon, accent } = ICONS[line.as];
+  const pages = line.found?.pages;
+  const more: ReactNode[] = [
+    pages && t("firstPages", { read: pages.read, pages: pages.pages }),
+    note && line.found && noteWords(line.found.text).cut && t("jot.cut"),
+  ].filter(Boolean);
+  return (
+    <li
+      ref={box}
+      className="rounded-box bg-base-100 border-base-300 border p-3"
+      data-quick-line={line.refused ? "refused" : line.found ? line.as : "reading"}
+      aria-labelledby={id}
+    >
+      <div className="flex items-start gap-2">
+        <IconChip icon={icon} accent={accent} />
+        <div className="min-w-0 flex-1">
+          {line.refused ? (
+            <div id={id}>
+              <ScanStatus note={line.refused} words={{ nothing: "" }} pasted={false} />
+            </div>
+          ) : (
+            <>
+              <p id={id} className="font-medium break-words" data-quick-title="">
+                {keepUnits(title)}
+              </p>
+              <p className="text-muted text-sm break-words" data-quick-under="">
+                {under}
+                {more.map((one, i) => (
+                  <span key={i} className="block">
+                    {one}
+                  </span>
+                ))}
+              </p>
+            </>
+          )}
+        </div>
+        <IconButton
+          label={line.found ? t("jot.remove", { name: title }) : t("jot.removeThis")}
+          icon={X}
+          onPress={() => (line.refused ? endScan(line.id) : removeScan(line.id, true))}
+        />
+      </div>
+      {line.found && (
+        <div className="mt-2 flex items-center justify-between gap-2">
+          <Menu
+            size="sm"
+            placement="bottom start"
+            width="md"
+            // The kind is cut short before the action leaves this row.
+            className="min-w-0 shrink"
+            isDisabled={busy}
+            menuLabel={t("jot.readAs")}
+            data-quick-read-as=""
+            items={[
+              {
+                type: "section",
+                id: "ways",
+                ariaLabel: t("jot.readAs"),
+                selection: { selected: line.as, onChange: (as) => onReadAs(as as ReadAs) },
+                items: ways.map((as) => ({ id: as, label: t(`jot.as.${as}`) })),
+              },
+            ]}
+          >
+            <span className="text-muted shrink-0 font-normal">{t("jot.readAs")}</span>
+            <span className="truncate">{t(`jot.as.${line.as}`)}</span>
+            <Chevron open={false} closed="down" />
+          </Menu>
+          <Button
+            // Nothing of that kind found: keeping the text is a way out, not the thing to do.
+            variant={primary && (reading || note) ? "primary" : undefined}
+            size="sm"
+            className="shrink-0"
+            busy={busy}
+            data-quick-line-go=""
+            onClick={reading ? onCheck : onAddNote}
+          >
+            {t(reading ? "jot.check" : note ? "jot.addNote" : "jot.addAsNote")}
+          </Button>
+        </div>
+      )}
+      <Message tone="error">{failed}</Message>
+    </li>
+  );
+}

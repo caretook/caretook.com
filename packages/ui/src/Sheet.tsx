@@ -274,13 +274,13 @@ export function Sheet({
           } ${className}`.trim()}
           style={center && contentHeight !== null ? { height: contentHeight } : undefined}
         >
-          {center ? (
-            <div ref={contentRef} className="px-(--sheet-inset) pb-(--sheet-inset)">
-              {body}
-            </div>
-          ) : (
-            body
-          )}
+          {/* One box for both placements, so a sheet that grows from a card to full keeps what it holds. */}
+          <div
+            ref={center ? contentRef : undefined}
+            className={center ? "px-(--sheet-inset) pb-(--sheet-inset)" : "contents"}
+          >
+            {body}
+          </div>
         </Modal>
       </ModalOverlay>
     </InSheet>

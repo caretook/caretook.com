@@ -12,9 +12,11 @@ import {
   holdQuickEntryField,
   afterSheetPaints,
   openQuickEntry,
+  quickEntryResumed,
   useQuickEntryOffered,
   useQuickEntryOpen,
 } from "~/lib/assistant/quickEntryOpen";
+import { useWaitingScans } from "~/lib/scan/waitingScans";
 import { QuickEntryBox } from "./QuickEntryBox";
 import { QuickEntryTitleButton } from "./QuickEntryHelpRow";
 import { useQuickEntryAsk } from "./QuickEntryTips";
@@ -42,7 +44,8 @@ import { useOpeningTapGuard } from "./useOpeningTapGuard";
  * `/` and Cmd/Ctrl+K open it (`useQuickEntryShortcut`); from any opener it
  * opens with the box focused, in the opener's own handler (`openQuickEntry`),
  * so a phone's keyboard comes up with it (in the iPhone app, once the sheet shows). A centred card sized to the box
- * (`placement="center"`), above the on-screen keyboard. The title and
+ * (`placement="center"`), above the on-screen keyboard; once anything is pasted, picked or scanned it is full,
+ * with X, Escape and Done the only ways out. The title and
  * the ? beside it are one button, for the tips. For a moment after it opens,
  * a tap outside it is ignored (`useOpeningTapGuard`), so a double tap on Jot
  * doesn't close it.
@@ -73,7 +76,8 @@ export function QuickEntrySheet() {
   // screen reader's press).
   useEffect(() => holdQuickEntryField(() => field.current), []);
   useEffect(() => {
-    if (shown) afterSheetPaints(() => focusWhenThere(field));
+    // Back from a label's full form, what waits is looked at first: no keyboard over it.
+    if (shown && !quickEntryResumed()) afterSheetPaints(() => focusWhenThere(field));
   }, [shown]);
   useQuickEntryShortcut({ on: keys, open: openQuickEntry, field });
   // A quick double tap on Jot leaves it open: its second tap lands on the backdrop (B-1506).
@@ -93,18 +97,26 @@ function ReadySheet({ shown, field }: { shown: boolean; field: RefObject<HTMLTex
   const tips = jotMode(useLanguage()) === "parse";
   // It opens with the tips shut, whatever they were as it closed.
   const [was, setWas] = useState(shown);
+  // Once something is pasted, picked or scanned, or waits from before, Jot fills the screen until it is closed:
+  // with no outside to tap, a slip can't close it in the middle of ten scans.
+  const holds = useWaitingScans(group.id, group.userId).length > 0;
+  const [full, setFull] = useState(false);
   if (was !== shown) {
     setWas(shown);
-    if (shown) ask.reset();
-  }
+    if (shown) {
+      ask.reset();
+      setFull(holds);
+    }
+  } else if (shown && holds && !full) setFull(true);
   return (
     <Sheet
       isOpen={shown}
       onOpenChange={(next) => !next && closeQuickEntry()}
       title={JOT}
       titleButton={group.canLog && tips && <QuickEntryTitleButton ask={ask} />}
-      placement="center"
-      inset="narrow"
+      placement={full ? "full" : "center"}
+      outsideCloses={!full}
+      inset={full ? undefined : "narrow"}
     >
       <QuickEntryBox
         groupId={group.id}
@@ -113,6 +125,8 @@ function ReadySheet({ shown, field }: { shown: boolean; field: RefObject<HTMLTex
         reads={reads}
         onSaved={closeQuickEntry}
         ask={ask}
+        full={full}
+        onDone={closeQuickEntry}
       />
     </Sheet>
   );

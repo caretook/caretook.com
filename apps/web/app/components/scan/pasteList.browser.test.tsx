@@ -291,10 +291,13 @@ describe("Paste a list, on the website", () => {
       fixtures: [world()],
     });
     await userEvent.click(page.getByRole("button", { name: "Jot", exact: true }));
-    const jots = page.getByRole("button", { name: "Paste a list, a label or a page, or use a PDF" });
-    await expect.element(jots).toBeVisible();
+    await expect.element(page.getByRole("button", { name: "PDF", exact: true })).toBeVisible();
     setFlagOverride("listScan", false);
-    await expect.poll(() => document.querySelectorAll("[data-scan-button]").length).toBe(0);
+    await expect.poll(() => document.querySelectorAll("[data-quick-file]").length).toBe(0);
+    // And a list pasted is typing again.
+    const box = await found(() => document.querySelector<HTMLTextAreaElement>("[name=quickEntry]"));
+    await pasteText(TABLE, box);
+    expect(document.querySelector("[data-quick-line]")).toBeNull();
   });
 
   test("with the list scan switched off, Add contact has no button", async () => {
@@ -308,7 +311,7 @@ describe("Paste a list, on the website", () => {
     await expect.poll(() => document.querySelectorAll("[data-scan-button]").length).toBe(0);
   });
 
-  test("Jot: its button pastes, and what is pasted shows as a card", async () => {
+  test("Jot: a list pasted into its box, and a PDF picked, are lines, with no second box to paste in", async () => {
     const { LIST, MEDICATION_ROUTES, world } = medicationWorld;
     await renderWithDevice({
       route: MEDICATION_ROUTES,
@@ -318,24 +321,35 @@ describe("Paste a list, on the website", () => {
       fixtures: [world()],
     });
     await userEvent.click(page.getByRole("button", { name: "Jot", exact: true }));
-    await userEvent.click(
-      page.getByRole("button", { name: "Paste a list, a label or a page, or use a PDF" }),
+    const box = await found(() => document.querySelector<HTMLTextAreaElement>("[name=quickEntry]"));
+    const lines = () =>
+      [...document.querySelectorAll<HTMLElement>("[data-quick-line]")].map((one) => one.dataset.quickLine);
+    await pasteText(TEAM, box);
+    await expect.poll(lines).toEqual(["contacts"]);
+    // The website scans nothing: a file, and no camera.
+    expect(document.querySelector("[data-scan-button]")).toBeNull();
+    const input = await found(() => document.querySelector<HTMLInputElement>("[data-quick-file-input]"));
+    expect(input.accept).toBe("application/pdf");
+    const files = new DataTransfer();
+    files.items.add(pdfOf(madeUpPdf([[]])));
+    files.items.add(
+      pdfOf(
+        madeUpPdf([
+          [
+            { x: 0, top: 0, text: "Lisinopril 10 mg tablet" },
+            { x: 0, top: 24, text: "Take 1 tablet by mouth daily" },
+            { x: 0, top: 48, text: "Aspirin 81 mg tablet" },
+            { x: 0, top: 72, text: "Take 1 tablet by mouth daily" },
+          ],
+        ]),
+      ),
     );
-    // The step stands in the place of Jot's card: one modal, never one over another.
-    const card = await found(() => document.querySelector<HTMLElement>('[data-sheet="panel"]'));
-    await waitUntil(() => !!document.querySelector("dialog[data-scan-modal][open]"), "the step");
-    expect(getComputedStyle(card).visibility).toBe("hidden");
-    await userEvent.click(page.getByRole("button", { name: "Cancel" }));
-    await expect.poll(() => getComputedStyle(card).visibility).toBe("visible");
-    // The first step is gone before the second opens: a paste lands on the one that is listening.
-    await waitUntil(() => !sheet(), "the first step gone");
-    await userEvent.click(
-      page.getByRole("button", { name: "Paste a list, a label or a page, or use a PDF" }),
+    input.files = files.files;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    // Newest first; the one that is a picture says why on its line.
+    await expect.poll(lines).toEqual(["medicationList", "refused", "contacts"]);
+    expect(document.querySelector('[data-quick-line="refused"]')?.textContent).toContain(
+      "This PDF is a picture",
     );
-    await waitUntil(() => !!document.querySelector("dialog[data-scan-modal][open]"), "the step again");
-    await paste(TEAM);
-    await expect
-      .poll(() => document.querySelector<HTMLElement>("[data-quick-scan]")?.dataset.quickScan)
-      .toBe("contacts");
   });
 });

@@ -10,17 +10,15 @@ export default {
       placeholder: "Escribe una nota",
       help: "Lo que escribas se guarda como una nota, tal como lo escribiste.",
     },
-    scanNote: {
-      help: "Estas son las palabras de tu escaneo. Cambia lo que quieras: Guardar las conserva como una sola nota.",
-      cut: "El escaneo tenía más palabras de las que caben en una nota, así que se omitieron sus últimos renglones.",
-    },
     box: {
       placeholder: "Anota lo que pasó…",
       label: "¿Qué pasó?",
       dictationHint: "Toca el micrófono del teclado para decirlo en voz alta en lugar de escribirlo.",
       scan: "Escanear una etiqueta, una lista o una página",
-      paste: "Pegar una lista, una etiqueta o una página",
-      pastePdf: "Pegar una lista, una etiqueta o una página, o usar un PDF",
+      file: "Foto o PDF",
+      pdf: "PDF",
+      scanPlaceholder: "Escribe, pega o escanea…",
+      pastePlaceholder: "Escribe o pega…",
       rules:
         "Las comas separan los registros, y una línea sin comas se divide donde empieza cada registro: una línea con palabras propias sigue siendo una sola nota. Empieza una parte con “n:” para una nota o con “e:” para un evento. Ejemplos: {{examples}}.",
       toSave: "Para guardar",

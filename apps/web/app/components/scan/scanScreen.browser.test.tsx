@@ -378,7 +378,9 @@ describe("a photo or a PDF", () => {
     const words = await open("ios", TARGET, [labelReader(), rowsReader], true);
     capture.still = { ...textOf({ lines: [{ text: "Just some words" }] }), pages: 1, pagesRead: 1 };
     pick(await photo());
-    await expect.poll(() => words.onDone.mock.calls).toEqual([[{ text: "Just some words", readings: [] }]]);
+    await expect
+      .poll(() => words.onDone.mock.calls)
+      .toMatchObject([[{ text: "Just some words", readings: [] }]]);
   });
 });
 

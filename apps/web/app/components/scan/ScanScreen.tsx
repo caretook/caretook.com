@@ -35,6 +35,8 @@ type Props<Kind extends string> = {
   readers: readonly ScreenReader<Kind>[];
   words: ScanWords;
   takesWords?: boolean;
+  /** Whether pasted text is one of the ways in beside the camera's: not where the place has its own box (Jot). */
+  pastes?: boolean;
   /** What the readers read with is still on its way: a still, or pasted text, waits for it, and the screen says so. */
   loading?: boolean;
   onDone: (found: ScanFound<Kind>) => void;
@@ -65,6 +67,7 @@ function Screen<Kind extends string>({
   readers,
   words,
   takesWords,
+  pastes = true,
   loading,
   canCapture,
   onDone,
@@ -287,7 +290,7 @@ function Screen<Kind extends string>({
                 {t("file")}
               </Button>
               {/* Words where there is room for them: beside the camera's two buttons, its icon alone. */}
-              {hasCamera ? (
+              {!pastes ? null : hasCamera ? (
                 <Button
                   icon={ClipboardPaste}
                   label={t("paste.open")}

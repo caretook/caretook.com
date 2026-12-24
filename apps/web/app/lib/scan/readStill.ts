@@ -110,5 +110,5 @@ export async function readStill<Kind extends string>(
 ): Promise<ScanFound<Kind>> {
   const pages = pagesOf(still.text);
   const readings = await readingsOf(still, whatIsIt(still.text, readers));
-  return { text: scanLinesText(still.text), readings, ...(pages && { pages }) };
+  return { text: scanLinesText(still.text), readings, still, ...(pages && { pages }) };
 }

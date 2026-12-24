@@ -448,7 +448,9 @@ export function ScanReview<Key extends string>({
                 onClick={() => {
                   flushSync(close);
                   const [row] = latest.current;
-                  if (row && !out.current) one.more?.onPress(row);
+                  if (!row || out.current) return;
+                  keep?.(latest.current);
+                  one.more?.onPress(row);
                 }}
               >
                 {one.more.label}
