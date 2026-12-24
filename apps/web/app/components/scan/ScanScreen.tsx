@@ -123,6 +123,8 @@ function Screen<Kind extends string>({
   // Android's notice is about its reader, which pasted text never meets.
   const [noticeDue, setNoticeDue] = useState(() => canCapture && readerNoticeDue());
   const [pasting, setPasting] = useState(!canCapture);
+  /** One was handed on in this sitting: only then is "kept" said of the newest in the list. */
+  const [handed, setHanded] = useState(false);
   const scan = useScan({
     readers,
     ready: !noticeDue && !pasting,
@@ -130,7 +132,13 @@ function Screen<Kind extends string>({
     canCapture,
     loading,
     onDone,
-    onAnother: another?.onDone,
+    onAnother:
+      another &&
+      ((found: ScanFound<string>) => {
+        setHanded(true);
+        // The readers given are this caller's: what they found is of its kinds.
+        another.onDone(found as ScanFound<Kind>);
+      }),
   });
   const { windowRef, running, live, hasCamera, busy, lines, shown, reading, note, readFile } = scan;
   const file = useRef<HTMLInputElement>(null);
@@ -322,6 +330,16 @@ function Screen<Kind extends string>({
       </div>
       {another?.readAs}
     </div>
+  );
+  const saidHere = (text: string) => (
+    <p
+      role="status"
+      data-scan-said=""
+      className={`flex items-center gap-2 rounded-lg px-3 py-2 text-base ${CUES.enough.weight} ${CUES.enough.band}`}
+    >
+      <Check aria-hidden="true" className="size-5 shrink-0" />
+      {text}
+    </p>
   );
   /** The phone's own camera, for a still of a whole page. */
   const photoInput = (
@@ -551,6 +569,9 @@ function Screen<Kind extends string>({
                     ? null
                     : status
                   : status}
+              {/* With no picture there is no band: what it would say is said here, over what it speaks of. */}
+              {!sorts && another && scan.taken && saidHere(t("another.taken"))}
+              {!sorts && between && handed && kept[0] && saidHere(kept[0].says)}
               {scan.taken
                 ? takenBox
                 : sorts && scan.kind === null

@@ -3,12 +3,20 @@ import type { ScanAnother } from "~/components/scan";
 import type { ScanFound } from "~/lib/scan/scanFound";
 
 import { scan } from "@caretook/data/i18n";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useCanScan } from "~/components/scan";
 import { useGroup } from "~/lib/app-shell/group";
-import { resumeQuickEntry, useQuickEntryOffered } from "~/lib/assistant/quickEntryOpen";
+import { resumeQuickEntry, useQuickEntryOffered, useQuickEntryOpen } from "~/lib/assistant/quickEntryOpen";
 import { useText } from "~/lib/i18n/useText";
-import { endScan, growScan, keepScan, scansNow, startScan, useWaitingScans } from "~/lib/scan/waitingScans";
+import {
+  askCheck,
+  endScan,
+  growScan,
+  keepScan,
+  scansNow,
+  startScan,
+  useWaitingScans,
+} from "~/lib/scan/waitingScans";
 import { lineIcon, useLineWords } from "./QuickEntryLine";
 
 /**
@@ -16,7 +24,9 @@ import { lineIcon, useLineWords } from "./QuickEntryLine";
  * scans whichever door opened it, and that list is Jot's (`waitingScans`). One scan and Done is as it always was:
  * `onOne` takes it, for the form or entry the scanner was opened from. With more than one, every scan waits as a
  * line of Jot's, `onMany` closes the scanner, and Jot opens over the page with them; closing Jot leaves the person
- * where they were. The box lists only what this sitting scanned.
+ * where they were. The box lists all that waits, as Jot's does, so its count and Jot's "Check N" agree; a tap on
+ * one opens its check (Jot's, over the page) and the scanner is back when that is left: while it is open the
+ * caller draws no scanner (`away`).
  *
  * Only where the phone scans and the frame offers Jot (`on` besides): elsewhere `another` is none and Done is
  * `onOne`, as before. `grows`: a page just read is more of the line before it (a report's second page), so that
@@ -27,29 +37,42 @@ export function useScanDoor<Kind extends ScanKind>({
   grows,
   onOne,
   onMany,
+  onCancel,
 }: {
   on?: boolean;
   grows?: (line: ScanFound<ScanKind>, next: ScanFound<Kind>) => boolean;
   onOne: (found: ScanFound<Kind>) => void;
   /** They wait in Jot, which is opening: the scanner closes. */
   onMany: (ids: readonly number[]) => void;
-}): { another?: ScanAnother<Kind>; done: (found: ScanFound<Kind>) => void } {
+  /** The scanner closes with nothing of this sitting's. */
+  onCancel: () => void;
+}): { another?: ScanAnother<Kind>; done: (found: ScanFound<Kind>) => void; away: boolean } {
   const t = useText(scan);
   const group = useGroup();
   const offered = useQuickEntryOffered();
   const scans = useCanScan() === true;
   const words = useLineWords();
   const all = useWaitingScans(group.id, group.userId);
-  /** The lines this sitting made, the oldest first. In a ref too: a handler reads them before the next render. */
+  /** The lines this sitting made, the oldest first. */
   const ids = useRef<readonly number[]>([]);
-  const [mine, setMine] = useState<readonly number[]>([]);
   /** The last scan kept: its line, and what that line held before when it only grew. */
   const last = useRef<{ id: number; before: ScanFound<ScanKind> | null } | null>(null);
   const own = (to: readonly number[]) => {
     ids.current = to;
-    setMine(to);
   };
-  const held = () => scansNow().filter((one) => ids.current.includes(one.id) && one.found && !one.removed);
+  const held = () =>
+    scansNow().filter((one) => ids.current.includes(one.id) && one.found && !one.added && !one.removed);
+  // A line's check is Jot's: the scanner is away while Jot is open with it, and back once Jot has closed.
+  const [away, setAway] = useState(false);
+  const jotOpen = useQuickEntryOpen();
+  const jotSeen = useRef(false);
+  useEffect(() => {
+    if (!away) return;
+    if (jotOpen) return void (jotSeen.current = true);
+    if (!jotSeen.current) return;
+    jotSeen.current = false;
+    setAway(false);
+  }, [away, jotOpen]);
 
   const keep = (found: ScanFound<Kind>) => {
     const before = held().at(-1);
@@ -75,18 +98,20 @@ export function useScanDoor<Kind extends ScanKind>({
       own([]);
       return onOne(only as ScanFound<Kind>);
     }
-    if (!lines.length) return;
+    // Nothing of this sitting's waits (what the box lists was Jot's before): the scanner just closes.
+    if (!lines.length) return onCancel();
     onMany(ids.current);
     // What waits is looked at first: no keyboard over it.
     resumeQuickEntry();
   };
 
-  if (!on || !offered || !scans) return { done: onOne };
+  if (!on || !offered || !scans) return { done: onOne, away: false };
   return {
     done: end,
+    away,
     another: {
       kept: all
-        .filter((one) => mine.includes(one.id) && one.found && !one.removed)
+        .filter((one) => one.found && !one.added && !one.removed)
         .reverse()
         .map((one) => ({
           id: one.id,
@@ -94,8 +119,12 @@ export function useScanDoor<Kind extends ScanKind>({
           name: words(one).title,
           under: words(one).under,
           says: t(`another.kept.${one.as}`),
-          // The one scan opens its own check; with more, each line's check is in Jot.
-          onOpen: () => end(null),
+          // Its check, as in Jot, and Jot's own: the scanner is back when it is left.
+          onOpen: () => {
+            setAway(true);
+            askCheck(one.id, onCancel);
+            resumeQuickEntry();
+          },
         })),
       onDone: keep,
       onAll: () => end(null),

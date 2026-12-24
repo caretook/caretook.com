@@ -122,6 +122,7 @@ export default function MedicationScan({
       else onCancel();
     },
     onMany: (lines) => onMany?.(lines),
+    onCancel,
   });
 
   if (label) {
@@ -140,6 +141,7 @@ export default function MedicationScan({
     );
   }
 
+  if (door.away) return null;
   if (!listed)
     return (
       <ScanScreen

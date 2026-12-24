@@ -9,7 +9,7 @@ import type { ScreenReader } from "~/lib/scan/scanFound";
 import type { Given, ReadAs, WaitingScan } from "~/lib/scan/waitingScans";
 
 import { common, scan } from "@caretook/data/i18n";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { LabReportReview } from "~/components/entry/LabReportReview";
 import { MedicationLabelCheck } from "~/components/medications/MedicationLabelCheck";
@@ -45,6 +45,9 @@ import {
   readScanAs,
   refuseScan,
   startScan,
+  takeAskedCheck,
+  endAskedCheck,
+  onAskedCheck,
 } from "~/lib/scan/waitingScans";
 import { getSync, useLiveQuery } from "~/lib/sync";
 import { addScannedLabs } from "~/lib/timeline/addScannedLabs";
@@ -292,8 +295,24 @@ export default function QuickEntryLines({
   const leave = () => {
     setChecking(null);
     setWalk(null);
+    // Asked for by a form's scanner (`askCheck`): left, Jot closes and the scanner is back.
+    if (endAskedCheck()) return closeQuickEntry();
     onBack();
   };
+  const openAsked = useEffectEvent(() => {
+    const was = takeAskedCheck();
+    if (!was) return;
+    const line = lines.find((one) => one.id === was.id);
+    if (!line || !toCheck(line)) return void endAskedCheck();
+    void check(line, null);
+  });
+  useEffect(() => {
+    if (!ready) return;
+    const open = () => openAsked();
+    // One asked for before Jot was ready is opened now, and any later as it is asked.
+    queueMicrotask(open);
+    return onAskedCheck(open);
+  }, [ready]);
   /** This one is saved or skipped: the walk's next opens, or Jot is back. */
   const next = () => {
     const at = walk ? walk.at + 1 : 0;
@@ -313,6 +332,8 @@ export default function QuickEntryLines({
 
   const more = async (id: number, scanned: ScannedMedication) => {
     handScan(scanned, id);
+    // A form's scanner that asked for this check isn't come back to: the full form is where this goes.
+    endAskedCheck()?.gone();
     leaveForForm();
     closeQuickEntry();
     await navigate(appUrls.newMedication(group.id, "list"), { state: MEDICATION_SHEET_STATE });

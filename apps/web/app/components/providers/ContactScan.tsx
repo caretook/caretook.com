@@ -34,8 +34,10 @@ export default function ContactScan({
       setListed(listedContacts(first.found, pages));
     },
     onMany: onCancel,
+    onCancel,
   });
 
+  if (door.away) return null;
   if (!listed)
     return (
       <ScanScreen

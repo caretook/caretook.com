@@ -72,6 +72,7 @@ export default function LabReportScan({
       );
     },
     onMany: onDone,
+    onCancel: onDone,
   });
 
   if (waiting && !listed)
@@ -83,6 +84,7 @@ export default function LabReportScan({
       </ScanDialog>
     );
 
+  if (door.away) return null;
   if (!listed)
     return (
       <ScanScreen
