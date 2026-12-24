@@ -28,6 +28,8 @@ enum Way: String, Codable, CaseIterable, Hashable {
     /// The keyboard's microphone, into a text box.
     case keyboard
     case plain, hints, model, newer
+    /// The newer transcriber's text with its misspelled names mended after: no listen of its own.
+    case mended
 
     /// The ways that hear a recording.
     static let hearing: [Way] = [.plain, .hints, .model, .newer]
@@ -41,6 +43,7 @@ enum Way: String, Codable, CaseIterable, Hashable {
         case .hints: return "Names as hints"
         case .model: return "Names built in"
         case .newer: return "Newer transcriber"
+        case .mended: return "Newer, names mended"
         }
     }
 }

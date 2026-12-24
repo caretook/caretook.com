@@ -87,6 +87,8 @@ struct Results: Codable {
     /// Settings' "Advanced Dictation Preview" switch: on, off or not there.
     var advancedDictation: String?
     var taughtModels: [String: ModelBuild] = [:]
+    /// The route to dictation the self-check found to hear; nil until it has.
+    var route: Route?
     var takes: [Take] = []
     var rows: [Row] = []
     var visit: RecordingRun?
@@ -129,6 +131,7 @@ final class Store {
             results = Results()
         }
         results.system = Phone.system
+        if let route = results.route { Route.chosen = route }
         save()
     }
 
@@ -179,6 +182,11 @@ final class Store {
             milliseconds: milliseconds, count: countNames(line: line, heard: heard ?? "", taught: lines.taughtMedicines)
         ))
         results.rows = rows
+        // The mended way is the newer one's text mended, kept beside it.
+        if way == .newer {
+            set(.mended, for: take, heard: heard.map { mendNames($0, names: lines.taughtMedicines) }, failure: failure,
+                milliseconds: milliseconds)
+        }
     }
 }
 

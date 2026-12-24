@@ -130,6 +130,22 @@ for (language, templates) in taughtTemplates {
     }
 }
 
+// Mending
+func mend(_ heard: String, _ lines: Script.Lines = english) -> String { mendNames(heard, names: lines.taughtMedicines) }
+check(mend("Refill the Metformin and the Licinabril.") == "Refill the Metformin and the Lisinopril?.", "a misspelled name is mended")
+check(mend("The furosimide is on the kitchen table.") == "The Furosemide? is on the kitchen table.", "one letter off")
+check(mend("Gave met for men at eight.") == "Gave Metformin? at eight.", "a name heard as three words")
+check(mend("Gave metformin and listen april at eight") == "Gave metformin and Lisinopril? at eight", "a name heard as two")
+check(count(line(1), mend("Gave met for men at eight.")).medicinesHeard == ["Metformin"], "a mended name counts")
+check(mend("La metformena está en la mesa", spanish) == "La Metformina? está en la mesa", "a Spanish name")
+var changed = 0
+for lines in [english, spanish] {
+    for line in lines.lines where mend(line.text, lines) != line.text { changed += 1 }
+}
+check(changed == 0, "no script line read right is changed by mending (\(changed) are)")
+check(mend(visit.text) == visit.text, "the visit read right isn't changed by mending")
+check(mend("Mom lasts longer on the basics, and the tile floor is slippery.") == "Mom lasts longer on the basics, and the tile floor is slippery.", "ordinary words stay")
+
 // Pieces
 let long = Array(repeating: visit.text, count: 3).joined(separator: "\n")
 let cut = pieces(long)

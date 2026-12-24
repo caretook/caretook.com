@@ -6,6 +6,63 @@ struct Heard: Sendable {
     var text: String?
     var failure: String?
     var milliseconds: Int
+    /// What came back while listening, in numbers.
+    var detail: String = ""
+}
+
+/// How a recording is handed to Apple's dictation and how the listening is ended. The first run on a phone gave
+/// no text by `asBuilt` and no error, so the self-check tries each and the app keeps the first that hears.
+enum Route: String, Codable, CaseIterable, Sendable {
+    case asBuilt, endOfInput, appleFile, fileInit, prepared, silence, started, progressive, longFile, longBuffers, old
+
+    var title: String {
+        switch self {
+        case .asBuilt: return "as first built"
+        case .endOfInput: return "ended at the end of input"
+        case .appleFile: return "Apple reads the file"
+        case .fileInit: return "analyzer made on the file"
+        case .prepared: return "prepared first"
+        case .silence: return "a second of silence each side"
+        case .started: return "started, then fed"
+        case .progressive: return "results as they come"
+        case .longFile: return "long preset, Apple reads the file"
+        case .longBuffers: return "long preset"
+        case .old: return "older recognizer, on the phone only"
+        }
+    }
+
+    /// The route every dictation listen takes; the self-check sets it.
+    nonisolated(unsafe) static var chosen: Route = .asBuilt
+}
+
+/// Counts what a listen gives back, so a silent one can be told from another.
+final class Tally: @unchecked Sendable {
+    private let lock = NSLock()
+    private var results = 0
+    private var finals = 0
+    private var finalText = ""
+    private var lastText = ""
+    private var notes: [String] = []
+
+    func result(_ text: String, final: Bool) {
+        lock.withLock {
+            results += 1
+            lastText = text
+            if final {
+                finals += 1
+                finalText += text
+            }
+        }
+    }
+
+    func note(_ what: String) { lock.withLock { notes.append(what) } }
+
+    /// The finished text; when nothing was marked finished, the last text that came.
+    var text: String { lock.withLock { finalText.isEmpty ? lastText : finalText } }
+
+    var detail: String {
+        lock.withLock { (["results \(results)", "finals \(finals)"] + notes).joined(separator: ", ") }
+    }
 }
 
 /// Turns a recording into text on the phone, one way at a time.
@@ -25,19 +82,22 @@ enum Listener {
         return nil
     }
 
-    /// Apple's class for a way, and its finished text as it comes.
+    /// Apple's class for a way, and a task's worth of collecting what it gives.
     private static func module(
-        _ way: Way, _ locale: Locale, _ setting: Setting
-    ) throws -> (module: any SpeechModule, text: @Sendable () async throws -> String) {
+        _ way: Way, _ locale: Locale, _ setting: Setting, _ route: Route = .asBuilt, _ tally: Tally = Tally()
+    ) throws -> (module: any SpeechModule, collect: @Sendable () async throws -> Void) {
         if way == .newer {
             let transcriber = SpeechTranscriber(locale: locale, preset: .transcription)
             return (transcriber, {
-                var text = ""
-                for try await result in transcriber.results where result.isFinal { text += String(result.text.characters) }
-                return text
+                for try await result in transcriber.results {
+                    tally.result(String(result.text.characters), final: result.isFinal)
+                }
             })
         }
-        let preset: DictationTranscriber.Preset = setting == .line ? .shortDictation : .longDictation
+        let long = setting == .room || route == .longFile || route == .longBuffers
+        let preset: DictationTranscriber.Preset = route == .progressive
+            ? (long ? .progressiveLongDictation : .progressiveShortDictation)
+            : (long ? .longDictation : .shortDictation)
         var hints = preset.contentHints
         if setting == .room { hints.insert(.farField) }
         if way == .model { hints.insert(.customizedLanguage(modelConfiguration: try TaughtModel.configuration(locale))) }
@@ -46,9 +106,9 @@ enum Listener {
             reportingOptions: preset.reportingOptions, attributeOptions: preset.attributeOptions
         )
         return (transcriber, {
-            var text = ""
-            for try await result in transcriber.results where result.isFinal { text += String(result.text.characters) }
-            return text
+            for try await result in transcriber.results {
+                tally.result(String(result.text.characters), final: result.isFinal)
+            }
         })
     }
 
@@ -76,59 +136,168 @@ enum Listener {
     }
 
     static func listen(
-        file: URL, language: Language, way: Way, names: [String], setting: Setting = .line, limit: Double = 60
+        file: URL, language: Language, way: Way, names: [String], setting: Setting = .line, limit: Double = 60,
+        route: Route = Route.chosen
     ) async -> Heard {
         let start = ContinuousClock.now
+        let tally = Tally()
         do {
-            let text = try await limited(limit) {
-                try await hear(file: file, language: language, way: way, names: names, setting: setting)
+            try await limited(limit) {
+                try await hear(
+                    file: file, language: language, way: way, names: names, setting: setting, route: route, tally: tally
+                )
             }
-            return Heard(text: text.trimmingCharacters(in: .whitespacesAndNewlines), milliseconds: milliseconds(since: start))
+            return Heard(
+                text: tally.text.trimmingCharacters(in: .whitespacesAndNewlines), milliseconds: milliseconds(since: start),
+                detail: tally.detail
+            )
         } catch {
-            return Heard(failure: failureKind(error), milliseconds: milliseconds(since: start))
+            return Heard(failure: failureKind(error), milliseconds: milliseconds(since: start), detail: tally.detail)
         }
     }
 
+    private static func describe(_ format: AVAudioFormat) -> String {
+        let kind = ["other", "Float32", "Float64", "Int16", "Int32"]
+        let common = Int(format.commonFormat.rawValue)
+        return "\(Int(format.sampleRate)) Hz \(kind.indices.contains(common) ? kind[common] : "other") x\(format.channelCount)"
+    }
+
     private static func hear(
-        file: URL, language: Language, way: Way, names: [String], setting: Setting
-    ) async throws -> String {
+        file: URL, language: Language, way: Way, names: [String], setting: Setting, route: Route, tally: Tally
+    ) async throws {
         guard Recorder.exists(file) else { throw Failure("noRecording") }
         guard way != .newer || SpeechTranscriber.isAvailable else { throw Failure("notOffered") }
         guard let locale = await locale(language, way) else { throw Failure("languageNotOffered") }
         if way == .model, !TaughtModel.isBuilt(locale) { throw Failure("notOffered") }
+        // The newer transcriber heard by the first route, so it keeps it.
+        let route = way == .newer ? .asBuilt : route
+        if route == .old {
+            try await OldRecognizer.hear(file: file, locale: locale, way: way, names: names, tally: tally)
+            return
+        }
         try await reserve(locale)
 
-        let (module, text) = try module(way, locale, setting)
-        let analyzer = SpeechAnalyzer(modules: [module])
-        if way == .hints {
-            let context = AnalysisContext()
-            context.contextualStrings = [.general: names]
-            try await analyzer.setContext(context)
-        }
+        let (module, collect) = try module(way, locale, setting, route, tally)
+        let context = AnalysisContext()
+        if way == .hints { context.contextualStrings = [.general: names] }
         guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [module]) else {
             throw Failure("speechFilesMissing")
         }
-        let feed = try FileFeed(file, format: format)
+        tally.note(describe(format))
 
-        // The text is awaited from before the first sound, or the start could be lost.
-        let collected = Task { try await text() }
+        // What comes back is awaited from before the first sound, or the start could be lost.
+        let collected = Task { try await collect() }
+        let made = Made()
         return try await withTaskCancellationHandler {
             do {
-                let sound = AsyncThrowingStream(unfolding: { try feed.next() })
-                if let last = try await analyzer.analyzeSequence(sound) {
-                    try await analyzer.finalizeAndFinish(through: last)
-                } else {
-                    await analyzer.cancelAndFinishNow()
+                if route == .fileInit {
+                    made.analyzer = try await SpeechAnalyzer(
+                        inputAudioFile: try AVAudioFile(forReading: file), modules: [module], analysisContext: context,
+                        finishAfterFile: true
+                    )
+                    try await collected.value
+                    return
                 }
-                return try await collected.value
+                let analyzer = SpeechAnalyzer(modules: [module])
+                made.analyzer = analyzer
+                if way == .hints { try await analyzer.setContext(context) }
+                switch route {
+                case .appleFile, .longFile:
+                    let last = try await analyzer.analyzeSequence(from: try AVAudioFile(forReading: file))
+                    tally.note(last == nil ? "nothing consumed" : "consumed")
+                    if let last {
+                        try await analyzer.finalizeAndFinish(through: last)
+                    } else {
+                        try await analyzer.finalizeAndFinishThroughEndOfInput()
+                    }
+                case .started:
+                    let feed = try FileFeed(file, format: format)
+                    let (sound, input) = AsyncStream.makeStream(of: AnalyzerInput.self)
+                    try await analyzer.start(inputSequence: sound)
+                    while let piece = try feed.next() { input.yield(piece) }
+                    input.finish()
+                    try await analyzer.finalizeAndFinishThroughEndOfInput()
+                default:
+                    if route == .prepared { try await analyzer.prepareToAnalyze(in: format) }
+                    let feed = try FileFeed(file, format: format, silence: route == .silence ? 1 : 0)
+                    let sound = AsyncThrowingStream(unfolding: { try feed.next() })
+                    let last = try await analyzer.analyzeSequence(sound)
+                    tally.note(last == nil ? "nothing consumed" : "consumed")
+                    if route == .endOfInput {
+                        try await analyzer.finalizeAndFinishThroughEndOfInput()
+                    } else if let last {
+                        try await analyzer.finalizeAndFinish(through: last)
+                    } else {
+                        await analyzer.cancelAndFinishNow()
+                    }
+                }
+                try await collected.value
             } catch {
-                await analyzer.cancelAndFinishNow()
+                await made.analyzer?.cancelAndFinishNow()
                 collected.cancel()
                 throw error
             }
         } onCancel: {
-            Task { await analyzer.cancelAndFinishNow() }
+            Task { await made.analyzer?.cancelAndFinishNow() }
             collected.cancel()
+        }
+    }
+}
+
+/// The analyzer of one listen, so a stopped listen can end it.
+private final class Made: @unchecked Sendable {
+    private let lock = NSLock()
+    private var kept: SpeechAnalyzer?
+    var analyzer: SpeechAnalyzer? {
+        get { lock.withLock { kept } }
+        set { lock.withLock { kept = newValue } }
+    }
+}
+
+/// Apple's older recognizer on the same recording. Only ever on the phone itself: it refuses rather than send sound
+/// to Apple's servers.
+private enum OldRecognizer {
+    private final class Held: @unchecked Sendable {
+        var recognizer: SFSpeechRecognizer?
+        var task: SFSpeechRecognitionTask?
+        var answered = false
+        let lock = NSLock()
+    }
+
+    static func hear(file: URL, locale: Locale, way: Way, names: [String], tally: Tally) async throws {
+        guard let recognizer = SFSpeechRecognizer(locale: locale) else { throw Failure("languageNotOffered") }
+        guard recognizer.supportsOnDeviceRecognition else { throw Failure("notOnThePhone") }
+        guard recognizer.isAvailable else { throw Failure("notAvailable") }
+        tally.note("as \(recognizer.locale.identifier(.bcp47))")
+        let request = SFSpeechURLRecognitionRequest(url: file)
+        request.requiresOnDeviceRecognition = true
+        request.shouldReportPartialResults = true
+        request.addsPunctuation = true
+        if way == .hints { request.contextualStrings = names }
+        if way == .model { request.customizedLanguageModel = try TaughtModel.configuration(locale) }
+        guard request.requiresOnDeviceRecognition else { throw Failure("notOnThePhone") }
+
+        let held = Held()
+        held.recognizer = recognizer
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in
+                func answer(_ result: Result<Void, Error>) {
+                    let first = held.lock.withLock {
+                        defer { held.answered = true }
+                        return !held.answered
+                    }
+                    if first { done.resume(with: result) }
+                }
+                held.task = recognizer.recognitionTask(with: request) { result, error in
+                    if let result {
+                        tally.result(result.bestTranscription.formattedString, final: result.isFinal)
+                        if result.isFinal { answer(.success(())) }
+                    }
+                    if let error { answer(.failure(error)) }
+                }
+            }
+        } onCancel: {
+            held.task?.cancel()
         }
     }
 }
@@ -139,16 +308,39 @@ private final class FileFeed: @unchecked Sendable {
     private let converter: AVAudioConverter
     private let format: AVAudioFormat
     private var finished = false
+    /// Seconds of silence still to give before the sound, and after it.
+    private var before: Double
+    private var after: Double
 
-    init(_ url: URL, format: AVAudioFormat) throws {
+    init(_ url: URL, format: AVAudioFormat, silence: Double = 0) throws {
+        before = silence
+        after = silence
         file = try AVAudioFile(forReading: url)
         guard let converter = AVAudioConverter(from: file.processingFormat, to: format) else { throw Failure("cantConvert") }
         self.converter = converter
         self.format = format
     }
 
+    private func quiet(_ seconds: Double) throws -> AnalyzerInput {
+        let frames = AVAudioFrameCount(seconds * format.sampleRate)
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames) else { throw Failure("cantConvert") }
+        buffer.frameLength = frames
+        for part in UnsafeMutableAudioBufferListPointer(buffer.mutableAudioBufferList) {
+            if let data = part.mData { memset(data, 0, Int(part.mDataByteSize)) }
+        }
+        return AnalyzerInput(buffer: buffer)
+    }
+
     func next() throws -> AnalyzerInput? {
-        if finished { return nil }
+        if before > 0 {
+            defer { before = 0 }
+            return try quiet(before)
+        }
+        if finished {
+            guard after > 0 else { return nil }
+            defer { after = 0 }
+            return try quiet(after)
+        }
         guard let output = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 8192) else { throw Failure("cantConvert") }
         var problem: NSError?
         var readProblem: Error?
@@ -172,7 +364,7 @@ private final class FileFeed: @unchecked Sendable {
         if status == .endOfStream { finished = true }
         guard output.frameLength > 0 else {
             finished = true
-            return nil
+            return try next()
         }
         return AnalyzerInput(buffer: output)
     }

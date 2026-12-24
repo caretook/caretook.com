@@ -34,7 +34,7 @@ type Row = {
 type Script = Record<"english" | "spanish", { lines: { line: number; text: string }[] }>;
 
 const ROUNDS: readonly Round[] = ["quiet", "noise", "spanish"];
-const WAYS = ["keyboard", "plain", "hints", "model", "newer"];
+const WAYS = ["keyboard", "plain", "hints", "model", "newer", "mended"];
 
 /** A line without its final period, which a transcriber adds; "a.m." and "p.m." stay whole. */
 const withoutPeriod = (text: string) => {

@@ -136,6 +136,14 @@ struct VisitView: View {
             working = "Summing it up: \(way.title.lowercased())"
             hearing.summary = await Summarizer.sum(text)
             store.results.visitHeard[store.results.visitHeard.count - 1] = hearing
+            // The newer one's names mended after, counted beside it; no summary of its own.
+            if way == .newer {
+                let mended = mendNames(text, names: english.taughtMedicines)
+                store.results.visitHeard.append(RoomHearing(
+                    way: .mended, heard: mended, failure: nil, milliseconds: heard.milliseconds,
+                    count: countNames(line: line, heard: mended, taught: english.taughtMedicines)
+                ))
+            }
         }
     }
 

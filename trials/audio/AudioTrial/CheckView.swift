@@ -11,6 +11,8 @@ struct CheckView: View {
     private static let clips: [(name: String, language: Language)] = [
         ("english-1", .english), ("english-2", .english), ("spanish-1", .spanish),
     ]
+    /// Made up; the one line a person may read to the check.
+    private static let spoken = "Refill the metformin and the lisinopril."
     /// Made up, and nothing like the visit's own words.
     private static let sampleVisit = """
     The rash looks better today. Use the hydrocortisone cream twice a day now instead of once. \
@@ -42,6 +44,20 @@ struct CheckView: View {
                     }
                 }
             }
+            if !store.results.check.isEmpty {
+                Section {
+                    Text(Self.spoken).font(.title3.bold())
+                    Button(recorder.line == nil ? "Record that line in your own voice" : "Stop and try it") {
+                        Task { await speak() }
+                    }
+                    .frame(minHeight: 44)
+                    .disabled(doing != nil)
+                } header: {
+                    Text("If you like")
+                } footer: {
+                    Text("The clips above are in the Mac's voice. This tries a person's. The recording is deleted as soon as it's heard.")
+                }
+            }
             Section {
                 Picker("The switch is", selection: Binding(
                     get: { store.results.advancedDictation ?? "" }, set: { store.results.advancedDictation = $0 }
@@ -58,6 +74,10 @@ struct CheckView: View {
         .navigationTitle("Check this phone")
         .navigationBarBackButtonHidden(doing != nil)
         .awake(doing != nil)
+        .onDisappear {
+            recorder.cancelLine()
+            recorder.close()
+        }
     }
 
     private func add(_ what: String, _ ok: Bool, _ detail: String) {
@@ -110,6 +130,10 @@ struct CheckView: View {
             )
         }
 
+        if let clip = Bundle.main.url(forResource: "english-1", withExtension: "aiff") {
+            await tryRoutes(clip, "english-1", choose: true)
+        }
+
         for (name, language) in Self.clips {
             guard let file = Bundle.main.url(forResource: name, withExtension: "aiff") else {
                 add(name, false, "clip missing")
@@ -118,11 +142,11 @@ struct CheckView: View {
             for way in Way.hearing {
                 doing = "Hearing a test clip: \(way.title)"
                 let heard = await Listener.listen(file: file, language: language, way: way, names: store.script[language].taught)
-                let text = heard.text ?? ""
-                add(
-                    "\(name), \(way.title.lowercased())", !text.isEmpty,
-                    (heard.failure ?? (text.isEmpty ? "nothing heard" : text)) + " (\(heard.milliseconds) ms)"
-                )
+                add("\(name), \(way.title.lowercased())", !(heard.text ?? "").isEmpty, Self.say(heard))
+                if way == .newer, let text = heard.text, !text.isEmpty {
+                    let mended = mendNames(text, names: store.script[language].taughtMedicines)
+                    add("\(name), \(Way.mended.title.lowercased())", true, mended)
+                }
             }
         }
 
@@ -135,6 +159,63 @@ struct CheckView: View {
             failure ?? items.map { "\($0.kind): \($0.what)\($0.quoted ? "" : " (words not found)")" }.joined(separator: "\n")
         )
         store.results.checkedAt = .now
+    }
+
+    private static func say(_ heard: Heard) -> String {
+        let text = heard.text ?? ""
+        let came = heard.failure ?? (text.isEmpty ? "nothing heard" : text)
+        return "\(came) (\(heard.milliseconds) ms\(heard.detail.isEmpty ? "" : "; " + heard.detail))"
+    }
+
+    /// Hears one English recording by every route to dictation, and says what each gave back. With `choose`, the
+    /// first route that hears with nothing taught and with hints becomes the app's.
+    private func tryRoutes(_ file: URL, _ name: String, choose: Bool) async {
+        let names = store.script.english.taught
+        var hearing: [Route] = []
+        for route in Route.allCases {
+            var heardAll = true
+            for way in [Way.plain, .hints, .model] {
+                // The taught ways are tried only where the plain one heard.
+                if way != .plain, !heardAll { break }
+                doing = "Trying \(name): \(route.title), \(way.title.lowercased())"
+                let heard = await Listener.listen(file: file, language: .english, way: way, names: names, limit: 20, route: route)
+                let ok = !(heard.text ?? "").isEmpty
+                add("\(name), \(route.title), \(way.title.lowercased())", ok, Self.say(heard))
+                if way != .model, !ok { heardAll = false }
+            }
+            if heardAll { hearing.append(route) }
+        }
+        guard choose else { return }
+        store.results.route = hearing.first
+        Route.chosen = hearing.first ?? .asBuilt
+        add(
+            "A route to dictation", !hearing.isEmpty,
+            hearing.isEmpty ? "none heard: the taught ways can't run" : "using: \(Route.chosen.title). Heard by: \(hearing.map(\.title).joined(separator: "; "))"
+        )
+    }
+
+    /// The reader's own voice in place of the Mac's: one made-up line, tried by every route and then deleted.
+    private func speak() async {
+        defer { doing = nil }
+        let take = Take(reader: 0, round: .quiet, line: 0)
+        let file = Recorder.file(take)
+        defer { try? FileManager.default.removeItem(at: file) }
+        if recorder.line == nil {
+            do { try recorder.startLine(take) } catch { add("Your voice", false, failureKind(error)) }
+            return
+        }
+        do {
+            _ = try recorder.finishLine()
+            recorder.close()
+        } catch {
+            add("Your voice", false, failureKind(error))
+            return
+        }
+        store.results.check.removeAll { $0.what.hasPrefix("your voice") }
+        await tryRoutes(file, "your voice", choose: false)
+        doing = "Trying your voice: newer transcriber"
+        let heard = await Listener.listen(file: file, language: .english, way: .newer, names: [])
+        add("your voice, newer transcriber", !(heard.text ?? "").isEmpty, Self.say(heard))
     }
 
     private func tryRecording() async {

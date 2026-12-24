@@ -7,7 +7,7 @@ out="$(mktemp -d)"
 trap 'rm -rf "$out"' EXIT
 
 swiftc -o "$out/checks" "$here/checks/main.swift" \
-  "$here/AudioTrial/Script.swift" "$here/AudioTrial/NameCount.swift" "$here/AudioTrial/Pieces.swift"
+  "$here/AudioTrial/Script.swift" "$here/AudioTrial/NameCount.swift" "$here/AudioTrial/Mend.swift" "$here/AudioTrial/Pieces.swift"
 "$out/checks" "$here"
 "$out/checks" "$here" --visit > "$here/visit.md"
 "$out/checks" "$here" --speech > "$out/speech.txt"
