@@ -1,22 +1,22 @@
-import type { Reading, ScanCue, ScanLine, ScanText } from "@caretook/data/domain";
+import type { Cued, Reading, ScanCue, ScanLine, ScanText } from "@caretook/data/domain";
 import type { FileRefusal } from "~/lib/documents/documentFile";
 import type { CaptureFailure, StillText } from "~/lib/native/textCapture";
 import type { OneReader, ScanFound, ScanMatch, ScreenReader } from "./scanFound";
 
 import {
-  cueFor,
+  cueStep,
   cutParts,
   FILL_FIRST,
-  needsTurn,
-  turnHelps,
+  NOT_CUED,
   pastedText,
+  readOn,
   scanLinesText,
   whatIsIt,
 } from "@caretook/data/domain";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { optionalChunk } from "~/lib/app-shell/optionalChunk";
 import { prepareFile } from "~/lib/documents/documentFile";
-import { buzz, readPdf, readPicture } from "~/lib/native/textCapture";
+import { buzz, holdCapture, readPdf, readPicture } from "~/lib/native/textCapture";
 import { liveReading, READ_EVERY_MS } from "./liveReading";
 import { isOne } from "./scanFound";
 import { sortScan } from "./sortScan";
@@ -41,9 +41,6 @@ const readWebPdf =
 const LIVE_FAST = false;
 /** Every so many readings, the camera's text is weighed for what it is. */
 const WEIGH_EVERY = 3;
-/** How long the cue to turn it a little more stays, unless there is enough sooner. */
-const TURN_SHOWS_MS = 6000;
-
 type FileNote =
   | { kind: "noWords" | "unreadable" | "nothing" }
   /** A PDF whose pages are pictures, where only a PDF's own text can be read (the website). */
@@ -61,32 +58,6 @@ export type ScanNote =
   /** `cue`: what a live scan says of how far it is; a photo's or a PDF's record never has one. */
   | { kind: "read"; count: number; cue?: ScanCue }
   | { kind: "stopped"; why: CaptureFailure };
-
-/**
- * What a scan remembers for its cue: when its first field was read, when it said to turn it on (once a scan),
- * and the needed fields' values with the moment they last changed.
- */
-type Cued = {
-  firstRead: number | null;
-  turn: number | null;
-  needed: string;
-  neededSince: number;
-  /** Since when a needed field has been read from a cut row, without a break. */
-  cutSince: number | null;
-  /** It has said to stop turning (`enough` or `check`): should that no longer hold, it says to turn again. */
-  ended: boolean;
-  /** What it said at the last read: a buzz comes with each new word to stop. */
-  said: ScanCue | null;
-};
-const NOT_CUED: Cued = {
-  firstRead: null,
-  turn: null,
-  needed: "",
-  neededSince: 0,
-  cutSince: null,
-  ended: false,
-  said: null,
-};
 
 const NO_PAUSE = { since: 0, stood: 0, missed: null };
 
@@ -136,6 +107,11 @@ export function useScan<Kind extends string>({
    * as seen all that time; and the camera, which says only what changed, has its last word kept (`missed`).
    */
   const pause = useRef<{ since: number; stood: number; missed: ScanText | null }>(NO_PAUSE);
+  /**
+   * The scan said to stop (`enough` or `check`) and reads no more: what shows is what Done hands over, and
+   * nothing seen later changes it. The clock stands as for the page's question; "Keep scanning" reads on.
+   */
+  const [resting, setResting] = useState(false);
   const now = () => performance.now() - pause.current.stood;
   /** A file's record shows, for Done to hand over. */
   const [hasFile, setHasFile] = useState(false);
@@ -169,6 +145,8 @@ export function useScan<Kind extends string>({
     setLines([]);
     setFileNote(null);
     setPage(null);
+    if (resting) void holdCapture(false);
+    setResting(false);
     pause.current = NO_PAUSE;
     setHasFile(false);
     setShown(followed);
@@ -179,6 +157,7 @@ export function useScan<Kind extends string>({
     again: starts,
     fast: LIVE_FAST,
     onText: (text) => {
+      if (resting) return;
       if (page === "asked") return void (pause.current = { ...pause.current, missed: text });
       live.current.see(text, now());
       setLines(text.lines);
@@ -191,40 +170,21 @@ export function useScan<Kind extends string>({
   const failed = stopped ?? (typeof state === "object" ? state.failed : null);
 
   const tick = useEffectEvent(() => {
-    if (!followed || page === "asked") return;
+    if (!followed || page === "asked" || resting) return;
     const at = now();
     const next = live.current.read(followed.target, at);
     setReading((was) => (JSON.stringify(was) === JSON.stringify(next) ? was : next));
-    const { fields } = followed.target;
-    const needed = JSON.stringify(fields.map(({ key, needed }) => needed && next.values[key]));
-    const was = cued.current;
-    const times: Cued = {
-      firstRead:
-        was.firstRead ??
-        (fields.some(({ key, quiet }) => !quiet && next.values[key] !== undefined) ? at : null),
-      turn: was.turn,
-      needed,
-      neededSince: needed === was.needed ? was.neededSince : at,
-      cutSince: needsTurn(fields, next) ? (was.cutSince ?? at) : null,
-      ended: was.ended,
-      said: null,
-    };
-    const due = cueFor(fields, next, {
-      sinceFirstReadMs: times.firstRead === null ? null : at - times.firstRead,
-      shownTurn: times.turn !== null,
-      steadyMs: at - times.neededSince,
-      cutMs: times.cutSince === null ? 0 : at - times.cutSince,
-    });
-    if (due === "turn") times.turn = at;
-    else if (due) {
-      times.ended = true;
-      if (was.said !== due) void buzz();
+    const step = cueStep(followed.target.fields, next, cued.current, at);
+    cued.current = step.cued;
+    if (step.stops) void buzz();
+    setCue(step.shows);
+    if (step.shows === "enough" || step.shows === "check") {
+      // It stops here: a longer look only gives a worse reading the chance to unsettle a good one.
+      setResting(true);
+      pause.current = { ...pause.current, since: performance.now(), missed: null };
+      void holdCapture(true);
+      return;
     }
-    times.said = due;
-    cued.current = times;
-    // The cue to turn stays a while, or until what it asked for has come, then goes quiet for the rest of the scan.
-    const turning = times.turn !== null && at - times.turn < TURN_SHOWS_MS && turnHelps(fields, next);
-    setCue(due ?? (turning || times.ended ? "turn" : null));
     if (page || ticks.current++ % WEIGH_EVERY) return;
     const most = whatIsIt(live.current.text(), readers)[0];
     if (!most || isOne(most)) return;
@@ -424,6 +384,17 @@ export function useScan<Kind extends string>({
       if (!missed) return;
       live.current.see(missed, now());
       setLines(missed.lines);
+    },
+    /** The scan said to stop and reads no more, its picture held. */
+    resting: phase === "live" && state === "running" && resting,
+    /** On with a scan that said to stop: it says so again only over something new, or after a while. */
+    readOn: () => {
+      const { since, stood } = pause.current;
+      pause.current = { since: 0, stood: stood + performance.now() - since, missed: null };
+      cued.current = readOn(cued.current, reading, now());
+      setCue("turn");
+      setResting(false);
+      void holdCapture(false);
     },
     note,
     readFile,
