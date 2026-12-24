@@ -109,13 +109,16 @@ export function fillFromScan({
     const is = now(TEXT_FIELDS[key]);
     // Empty, or still the last scan's.
     if (is && is !== before[key]?.value) continue;
-    const value = textOf(scan, key);
+    // A name on no list, and none clearly nearest: filled as read, with the nearest offered under it.
+    const read = key === "name" ? (scan.nameRead?.text ?? "") : "";
+    const asRead = read.length > (LONGEST.name ?? Infinity) ? "" : read;
+    const value = textOf(scan, key) || asRead;
     if (!value && !is) continue;
     fill[key] = { value, scan: turn };
     filled.add(key);
   }
-  const named = filled.has("name") ? !!fill.name?.value : !!now("name");
-  if (!named) fill.nameRead = scan.nameRead;
+  // The picks stand while the box holds what was read (or nothing): not beside a name the person typed.
+  if (filled.has("name") || !now("name")) fill.nameRead = scan.nameRead;
 
   for (const role of Object.keys(PICKERS) as ProviderRole[]) {
     const { id, newName, from } = PICKERS[role];

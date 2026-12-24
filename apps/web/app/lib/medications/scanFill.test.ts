@@ -80,10 +80,13 @@ describe("fillFromScan", () => {
     expect(fill({ refillsLeft: 1000 }).refillsLeft).toBeUndefined();
   });
 
-  it("offers an unsure name only while there's none", () => {
-    const nameRead = { text: "LISINOPRII", nearest: ["Lisinopril"] };
+  it("fills a name on no list as read, its nearest offered; never beside a name the person typed", () => {
+    const nameRead = { text: "LISINOPRXXX", nearest: ["Lisinopril"] };
+    expect(fill({ nameRead }).name?.value).toBe("LISINOPRXXX");
     expect(fill({ nameRead }).nameRead).toEqual(nameRead);
-    expect(fill({ nameRead }, { name: "Lisinopril" }).nameRead).toBeNull();
+    const typed = fill({ nameRead }, { name: "Lisinopril" });
+    expect(typed.name).toBeUndefined();
+    expect(typed.nameRead).toBeNull();
   });
 
   it("proposes the schedule of the directions it read, else unknown; never over the person's", () => {

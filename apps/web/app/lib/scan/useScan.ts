@@ -46,6 +46,7 @@ export function useScan<Key extends string, Draft>({
   const [lines, setLines] = useState<readonly ScanLine[]>([]);
   const [fileNote, setFileNote] = useState<FileNote | null>(null);
   const [stopped, setStopped] = useState<CaptureFailure | null>(null);
+  const [starts, setStarts] = useState(0);
   const live = useRef(liveReading<Key>(target.knowsWord));
   const fileText = useRef<ScanText | null>(null);
   /** Rises when what is under way no longer counts. */
@@ -62,6 +63,7 @@ export function useScan<Key extends string, Draft>({
 
   const { windowRef, state } = useCapture({
     on: ready && phase === "live" && !stopped,
+    again: starts,
     fast: LIVE_FAST,
     onText: (text) => {
       live.current.see(text, performance.now());
@@ -167,6 +169,8 @@ export function useScan<Key extends string, Draft>({
       forget();
       setStopped(null);
       setPhase("live");
+      // A camera that failed to start never ended, so nothing above changed: ask again all the same.
+      if (typeof state === "object") setStarts((n) => n + 1);
     },
   };
 }

@@ -31,6 +31,9 @@ describe("scheduleFrom", () => {
 
   it.each([
     "Take 1 tablet every 4 to 6 hours",
+    // An interval the form can't hold: round the clock would be another schedule.
+    "Take 1 tablet every 8 hours while awake",
+    "Take 1 tablet every 4 hours during waking hours",
     "Take 1 tablet every 4-6 hours as needed",
     "Take 1 tablet twice weekly",
     "Take 1 tablet every other day",
