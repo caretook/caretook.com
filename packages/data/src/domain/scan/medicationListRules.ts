@@ -454,6 +454,16 @@ const HOW_WORD =
 /** As `HOW_WORD`, but for the words that may as well open what it is taken for: "for", "para". */
 const HOW_STRICT = new RegExp(HOW_WORD.source.replace("|for|", "|").replace("|para|", "|"), "giu");
 const holdsHow = (text: string) => text.search(HOW_STRICT) >= 0;
+const WEEKDAY =
+  "mon(?:days?)?|tue(?:s|sdays?)?|wed(?:s|nesdays?)?|thu(?:rs?|rsdays?)?|fri(?:days?)?|sat(?:urdays?)?|sun(?:days?)?|" +
+  "weekdays?|weekends?|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bados?|domingos?";
+const A_WEEKDAY = new RegExp(`(?<![\\p{L}])(?:${WEEKDAY})(?![\\p{L}])`, "iu");
+const ONLY_WEEKDAYS = new RegExp(
+  `^(?:[^\\p{L}\\d]|(?:${WEEKDAY}|and|to|through|thru|on|y|a|al|los)(?![\\p{L}]))+$`,
+  "iu",
+);
+/** Days of the week and nothing else ("Monday-Friday", "Mon, Wed and Fri"): when it is taken, never what for. */
+const isWeekdays = (text: string) => A_WEEKDAY.test(text) && ONLY_WEEKDAYS.test(text);
 /** Whether a word of how a medicine is taken stands in it: a number alone ("DM2", "type 2") is none. */
 const saysHow = (text: string) => holdsHow(text.replace(/\d/g, " "));
 const NUMBER_WORD =
@@ -1112,6 +1122,7 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
         const stays =
           !/\p{L}{3}/u.test(piece) ||
           holdsHow(rest) ||
+          isWeekdays(rest) ||
           // "4 (four) times a day": a number in words says how much again.
           words(rest).every((word) => NUMBER_WORD.test(word)) ||
           (!label &&
@@ -1559,6 +1570,7 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
         !/^\s*(?:only|except|but|not|skip|alone|solo|excepto|menos)(?![\p{L}])/iu.test(tail) &&
         !/^\s*(?:for|para)\s/i.test(tail) &&
         !/[,;:()]/.test(tail) &&
+        !isWeekdays(tail) &&
         !words(tail).some((word) => !!formOf(word) || ROUTES.has(word)) &&
         takeReason(tail, false)
       )

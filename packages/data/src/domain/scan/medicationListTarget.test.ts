@@ -333,6 +333,22 @@ describe("medicationListTarget", () => {
     ).toEqual(["- | high blood pressure | sure", "- | pain at night | unsure"]);
   });
 
+  it("keeps the days of the week a medicine is taken on in its directions", () => {
+    expect(
+      rowsOf(
+        typed(
+          "Lisinopril 10 mg tablet - 1 tablet daily Monday-Friday",
+          "Metformin 500 mg tablet - 1 tablet twice daily Mon, Wed, Fri",
+          "Sertraline 50 mg tablet 1 daily lunes a viernes",
+        ),
+      ).map(({ reading: { values } }) => [values.directions, values.reason ?? "-"].join(" | ")),
+    ).toEqual([
+      "1 tablet daily Monday-Friday | -",
+      "1 tablet twice daily Mon, Wed, Fri | -",
+      "1 daily lunes a viernes | -",
+    ]);
+  });
+
   it("keeps what a medicine is for out of its directions, in a value of its own", () => {
     const of = (...lines: string[]) =>
       rowsOf(typed(...lines)).map(({ reading: { values, unsure }, doubt, byField }) =>
