@@ -877,6 +877,19 @@ function OpenRow<Key extends string>({
 }) {
   const t = useText(scanText);
   const root = useRef<HTMLLIElement>(null);
+  const strip = useRef<HTMLDivElement>(null);
+  /** The pinned line's height: a box in hand is scrolled clear of it, never left under it. */
+  const [pinned, setPinned] = useState(0);
+  useLayoutEffect(() => {
+    const line = strip.current;
+    if (!line) return;
+    const measure = () => setPinned(line.offsetHeight);
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(line);
+    return () => watch.disconnect();
+  }, []);
+  const room = { scrollMarginTop: pinned + 8, scrollMarginBottom: 8 };
   const values: Partial<Record<Key, string>> = { ...row.values, ...held.draft };
   const shown = fields.filter((field) => field.shows?.(values) ?? true);
   const labelOf = (field: ReviewField<Key>) =>
@@ -894,7 +907,8 @@ function OpenRow<Key extends string>({
     if (box instanceof HTMLInputElement) box.select();
     else if (box instanceof HTMLTextAreaElement) box.setSelectionRange(box.value.length, box.value.length);
     box.scrollIntoView({ block: "nearest" });
-  }, [id, focus]);
+    // Once the pinned line is measured the box's margin is known: it is cleared again then.
+  }, [id, focus, pinned]);
   // As the keyboard comes up, the box in hand stays in the room left over it.
   useEffect(() => {
     const view = window.visualViewport;
@@ -919,8 +933,9 @@ function OpenRow<Key extends string>({
     const boxes = [...(root.current?.querySelectorAll<HTMLElement>("[data-scan-box]") ?? [])];
     const next = boxes[boxes.indexOf(e.currentTarget) + 1];
     if (!next) return onDone();
-    next.focus();
+    next.focus({ preventScroll: true });
     if (next instanceof HTMLInputElement) next.select();
+    next.scrollIntoView({ block: "nearest" });
   };
   return (
     <li
@@ -929,12 +944,15 @@ function OpenRow<Key extends string>({
       data-scan-row={row.ticked ? "ticked" : "unticked"}
       data-scan-open=""
     >
-      <div className="bg-warning/20 sticky top-0 z-10 -mx-4 px-4 py-2 text-sm" data-scan-source="">
-        <p className="text-muted">
-          {t("review.source")}
-          {tag ? ` ${tag}` : ""}
-        </p>
-        <p className="whitespace-pre-line">{row.source}</p>
+      {/* Opaque: what scrolls under it is hidden, never read through it. */}
+      <div ref={strip} className="bg-base-100 sticky top-0 z-10 -mx-4" data-scan-source="">
+        <div className="bg-warning/20 px-4 py-2 text-sm">
+          <p className="text-muted">
+            {t("review.source")}
+            {tag ? ` ${tag}` : ""}
+          </p>
+          <p className="whitespace-pre-line">{row.source}</p>
+        </div>
       </div>
       <div className="space-y-2 pt-3">
         {shown.map((field, at) => {
@@ -964,6 +982,7 @@ function OpenRow<Key extends string>({
                       <select
                         {...control}
                         data-scan-box={key}
+                        style={room}
                         value={value}
                         onChange={(e) => onDraft(key, e.target.value)}
                         onKeyDown={keys}
@@ -981,6 +1000,7 @@ function OpenRow<Key extends string>({
                         // As tall as its words, so the wrong part of a long value is in sight.
                         className={`${control.className ?? ""} field-sizing-content resize-none`}
                         data-scan-box={key}
+                        style={room}
                         rows={1}
                         maxLength={field.maxLength}
                         enterKeyHint={last ? "done" : "next"}
@@ -992,6 +1012,7 @@ function OpenRow<Key extends string>({
                       <input
                         {...control}
                         data-scan-box={key}
+                        style={room}
                         maxLength={field.maxLength}
                         enterKeyHint={last ? "done" : "next"}
                         value={value}
