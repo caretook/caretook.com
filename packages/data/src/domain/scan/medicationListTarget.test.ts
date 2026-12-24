@@ -131,6 +131,79 @@ describe("medicationListTarget", () => {
     ).toEqual(["Lisinopril: sure", "Metoprolol: unsure", "undefined: unsure", "Furosemide: unsure"]);
   });
 
+  it("lets no words beside a medicine pass unread: after a brand, in a slot set apart, said twice, or a mark", () => {
+    const doubts = (...lines: string[]) =>
+      rowsOf(typed(...lines)).map(({ reading, doubt }) => `${reading.values.name}: ${doubt ?? "sure"}`);
+    // An independent read's lines (2026-12-24). After "known as" only the one word is the brand.
+    expect(
+      doubts(
+        "Lisinopril 10 mg tablet aka Zestril - replaced by losartan",
+        "Take 1 tablet daily",
+        "Metformin 500 mg tablet, also known as Glucophage, only on Mondays",
+        "Take 1 tablet daily",
+        "Amlodipine 5 mg tablet, also known as Norvasc",
+        "Take 1 tablet daily",
+      ),
+    ).toEqual(["Lisinopril: unsure", "Metformin: unsure", "Amlodipine: sure"]);
+    // A token is counted: a second dose in the notes isn't excused by the strength, nor a bare day by a count.
+    expect(
+      doubts(
+        "Medication\tStrength\tDirections\tInitials",
+        "Warfarin\t5 mg\tTake 1 tablet daily\ttake 5 daily",
+        "Lisinopril\t10 mg\tTake 1 tablet daily\t1/5",
+        "Metformin\t500 mg\tTake 1 tablet daily\t",
+      ),
+    ).toEqual(["Warfarin: unsure", "Lisinopril: unsure", "Metformin: sure"]);
+    // A mark is a token.
+    expect(doubts("Warfarin / 5 mg / 1 daily / ✗", "Lisinopril / 10 mg / 1 daily")).toEqual([
+      "Warfarin: unsure",
+      "Lisinopril: sure",
+    ]);
+    // A slot set apart holds its own words and no more: what follows is read for a state, and left over.
+    expect(
+      doubts(
+        "Warfarin 5 mg tablet",
+        "Take 1 tablet daily",
+        "Route: oral, on hold",
+        "Lisinopril 10 mg tablet",
+        "Take 1 tablet daily",
+        "30 day supply, do not take with aspirin",
+        "Metformin 500 mg tablet",
+        "Take 1 tablet daily",
+        "Qty 30 - stopped 3/4",
+        "Amlodipine 5 mg tablet",
+        "Take 1 tablet daily",
+        "Last filled: 3/4/2026 - no longer taking",
+        "Sertraline 50 mg tablet",
+        "Take 1 tablet daily",
+        "Qty 30 Refills 2",
+      ),
+    ).toEqual([
+      "Warfarin: stopped",
+      "Lisinopril: unsure",
+      "Metformin: stopped",
+      "Amlodipine: stopped",
+      "Sertraline: sure",
+    ]);
+  });
+
+  it("never calls sure a value that may be another line's: a block's time, a number where no strength was read", () => {
+    const doubts = (...lines: string[]) =>
+      rowsOf(typed(...lines)).map(
+        ({ reading, doubt }) =>
+          `${reading.values.name} ${reading.values.directions ?? "-"}: ${doubt ?? "sure"}`,
+      );
+    // A time of day alone on a line between medicines may be the one above's or the next one's.
+    expect(doubts("7:00 AM", "Lisinopril 10 mg", "8:00 AM", "Amlodipine 5 mg", "Sertraline 50 mg")).toEqual([
+      "Lisinopril 8:00 AM: unsure",
+      "Amlodipine -: sure",
+      "Sertraline -: sure",
+    ]);
+    // "NAME 20-25 TAB": with no strength read, a number that opens the directions may be the strength.
+    const bare = rowsOf(typed("Lisinopril 20-25 TAB", "Sertraline 50 mg tablet", "Metformin 500 mg tablet"));
+    expect(bare.filter(({ reading, doubt }) => !reading.values.strength && !doubt)).toEqual([]);
+  });
+
   it("reads the person the page is about into no field", () => {
     const page = MEDICATION_PAGES.find(({ id }) => id === "PharmacyTable")!;
     expect(page.lines.map((line) => line.text).join(" ")).toContain("SAMPLEWOOD");
