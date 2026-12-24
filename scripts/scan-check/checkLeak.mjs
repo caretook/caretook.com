@@ -10,11 +10,10 @@
 
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { COMMITTED_FOLDER } from "./checkRecordings.mjs";
-import { isRecordingName, RECORDINGS_ENV } from "./recordingsDir.mjs";
+import { allowed, COMMITTED_FOLDER, isRecording } from "./checkRecordings.mjs";
+import { isRecordingName, recordingsPlace } from "./recordingsDir.mjs";
 
 /** The system's word list: a plain word in it is nobody's. Names stand there with a capital and stay refused. */
 const WORD_LIST = "/usr/share/dict/words";
@@ -113,8 +112,13 @@ export function recordedTokens(dir) {
     try {
       recording = JSON.parse(readFileSync(join(dir, name), "utf8"));
     } catch {
-      continue;
+      recording = null;
     }
+    // One this can't read may hold anything: the guard then can't answer, and says so, never "nothing found".
+    if (!recording || typeof recording !== "object")
+      throw new Error(
+        `caretook hooks: refused: ${name} in the recordings folder can't be read, so its words can't be guarded (pnpm scan:pull --forget ${name} deletes it)`,
+      );
     // Not its header or its states: a build id and a field's name are ours.
     for (const text of texts({ frames: recording.frames, reading: recording.reading }, []))
       for (const token of tokens(text)) all.add(token);
@@ -130,8 +134,11 @@ const git = (cwd, args) =>
     maxBuffer: 1 << 28,
   });
 
-/** The added lines of a diff, each with its file and line number. */
-export function addedLines(diff) {
+/**
+ * The added lines of a diff, each with its file and line number. `exempt(file)` says a file is a recording of a
+ * printed made-up label that passed its own, stricter check (checkRecordings.mjs): nothing else is let by.
+ */
+export function addedLines(diff, exempt = () => false) {
   const lines = [];
   let file = "";
   let at = 0;
@@ -140,21 +147,49 @@ export function addedLines(diff) {
     else if (line.startsWith("@@")) at = Number(/\+(\d+)/.exec(line)?.[1] ?? 1) - 1;
     else if (line.startsWith("+")) {
       at += 1;
-      // A recording of a printed made-up label has its own, stricter check (checkRecordings.mjs).
-      if (!file.startsWith(COMMITTED_FOLDER)) lines.push({ file, line: at, text: line.slice(1) });
+      if (!exempt(file)) lines.push({ file, line: at, text: line.slice(1) });
     }
   }
   return lines;
 }
 
-/** Whether the repo held a token at `base` already: then it is ours, whatever a label says. */
-function inRepo(cwd, base, token) {
+/**
+ * Whether the repo held a token at `base` already, as a word of its own: then it is ours, whatever a label says.
+ * Inside a longer word it is another word ("rivers" is not in "drivers").
+ */
+export function inRepo(cwd, base, token) {
   try {
-    git(cwd, ["grep", "-q", "-i", "-I", "-F", "-e", token, base]);
+    git(cwd, ["grep", "-q", "-i", "-I", "-w", "-F", "-e", token, base]);
     return true;
-  } catch {
-    return false;
+  } catch (error) {
+    // git grep's own "not found"; anything else is a failure, and no answer.
+    if (error.status === 1) return false;
+    throw error;
   }
+}
+
+/**
+ * Whether a file of a diff is a committed recording that passed the made-up test, read as `spec` names it (the
+ * index, or a commit). Being in the recordings' folder is not enough: a note or a cut-off file there is guarded
+ * like any other.
+ */
+function passedRecording(cwd, spec) {
+  const seen = new Map();
+  return (file) => {
+    if (!file.startsWith(COMMITTED_FOLDER)) return false;
+    if (!seen.has(file)) {
+      let ok;
+      try {
+        const text = git(cwd, ["show", `${spec}:${file}`]);
+        ok = isRecording(text) && allowed(JSON.parse(text), file);
+      } catch {
+        // Not there under that name, or not JSON: not a recording that passed.
+        ok = false;
+      }
+      seen.set(file, ok);
+    }
+    return seen.get(file);
+  };
 }
 
 /**
@@ -187,18 +222,18 @@ const wordList = () => {
   }
 };
 
-/** The folder, never made here: a Mac without one has no recordings to guard. */
-export const rawFolder = (env = process.env, home = homedir()) =>
-  resolve(env[RECORDINGS_ENV]?.trim() || join(home, ".caretook", "scan-recordings"));
-
-export function check(cwd, argv, dir = rawFolder()) {
+/** The folder is never made here (`recordingsPlace`): a Mac without one has no recordings to guard. */
+export function check(cwd, argv, dir = recordingsPlace()) {
   const recorded = recordedTokens(dir);
   if (!recorded.size) return [];
   const [mode, arg] = argv;
   let lines;
   let base = "HEAD";
   if (mode === "--staged")
-    lines = addedLines(git(cwd, ["diff", "--cached", "--no-ext-diff", "--no-color", "-U0"]));
+    lines = addedLines(
+      git(cwd, ["diff", "--cached", "--no-ext-diff", "--no-color", "-U0"]),
+      passedRecording(cwd, ""),
+    );
   else if (mode === "--message")
     lines = readFileSync(arg, "utf8")
       .split("\n")
@@ -208,7 +243,10 @@ export function check(cwd, argv, dir = rawFolder()) {
   else if (mode === "--range") {
     base = arg.split("..")[0];
     lines = [
-      ...addedLines(git(cwd, ["diff", "--no-ext-diff", "--no-color", "-U0", arg])),
+      ...addedLines(
+        git(cwd, ["diff", "--no-ext-diff", "--no-color", "-U0", arg]),
+        passedRecording(cwd, arg.split("..").pop() || "HEAD"),
+      ),
       ...git(cwd, ["log", "--format=%B", arg])
         .split("\n")
         .flatMap((text, i) =>

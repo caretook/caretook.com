@@ -28,33 +28,32 @@ export async function saveRecording(recording: ScanRecording): Promise<void> {
   });
 }
 
-const recordingNames = async () => {
+/**
+ * Every file in the recordings folder, by name. No folder yet is none, and the caches' own listing says so: a
+ * folder that is there and can't be read throws, since "none" would hide real label text still on the phone.
+ */
+const folderNames = async () => {
   const { Filesystem, directory } = await files();
-  try {
-    const { files: found } = await Filesystem.readdir({ path: RECORDINGS_FOLDER, directory });
-    return found.map(({ name }) => name).filter((name) => RECORDING_FILE.test(name));
-  } catch {
-    // No folder yet: nothing was recorded.
-    return [];
-  }
+  const { files: caches } = await Filesystem.readdir({ path: "", directory });
+  if (!caches.some(({ name }) => name === RECORDINGS_FOLDER)) return [];
+  const { files: found } = await Filesystem.readdir({ path: RECORDINGS_FOLDER, directory });
+  return found.map(({ name }) => name);
 };
 
 /** How many recordings are still on the phone. */
-export const countRecordings = async () => (await recordingNames()).length;
+export const countRecordings = async () =>
+  (await folderNames()).filter((name) => RECORDING_FILE.test(name)).length;
 
 /** Deletes the recordings the last pull said it has, then its list. Answers how many went. */
 export async function forgetPulled(): Promise<number> {
   const { Filesystem, Encoding, directory } = await files();
   const path = `${RECORDINGS_FOLDER}/${PULLED_FILE}`;
-  let names: unknown;
-  try {
-    const { data } = await Filesystem.readFile({ path, directory, encoding: Encoding.UTF8 });
-    names = JSON.parse(typeof data === "string" ? data : await data.text());
-  } catch {
-    // No list, or one that can't be read: nothing was pulled.
-    return 0;
-  }
-  const here = new Set(await recordingNames());
+  const inFolder = await folderNames();
+  // No list: nothing was pulled. One that is there and can't be read throws, as a failed delete does.
+  if (!inFolder.includes(PULLED_FILE)) return 0;
+  const { data } = await Filesystem.readFile({ path, directory, encoding: Encoding.UTF8 });
+  const names: unknown = JSON.parse(typeof data === "string" ? data : await data.text());
+  const here = new Set(inFolder.filter((name) => RECORDING_FILE.test(name)));
   const pulled = Array.isArray(names) ? names.filter((name): name is string => here.has(name as string)) : [];
   for (const name of pulled) await Filesystem.deleteFile({ path: `${RECORDINGS_FOLDER}/${name}`, directory });
   await Filesystem.deleteFile({ path, directory });

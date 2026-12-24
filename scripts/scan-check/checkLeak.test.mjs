@@ -1,8 +1,11 @@
+import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { addedLines, leaks, recordedTokens, tokens } from "./checkLeak.mjs";
+import { addedLines, check, inRepo, leaks, recordedTokens, tokens } from "./checkLeak.mjs";
+import { COMMITTED_FOLDER } from "./checkRecordings.mjs";
+import { printedRecording } from "./testRecordings.mjs";
 
 // Made up, as every label here: a recording as a phone would leave it in the private folder.
 const NAME = "0b0e1f0a-1111-4222-8333-444455556666.json";
@@ -43,6 +46,14 @@ describe("the words a recording says", () => {
   it("are none without a folder", () => {
     expect(recordedTokens(join(tmpdir(), "no-such-folder-here")).size).toBe(0);
     expect(recordedTokens("").size).toBe(0);
+  });
+
+  it("can't be guarded when one can't be read: an error, never nothing found", () => {
+    for (const text of ['{"kind":"caretook-scan-recording","frames":[{"at"', "null"]) {
+      const dir = mkdtempSync(join(tmpdir(), "leak-"));
+      writeFileSync(join(dir, NAME), text);
+      expect(() => recordedTokens(dir)).toThrow(/can't be read/);
+    }
   });
 
   it("leave out a word of three letters and a number of two digits", () => {
@@ -109,5 +120,49 @@ describe("an added line", () => {
       ).toHaveLength(1);
     const label = [{ file: "a", line: 1, text: "REFILLS 2 CAPSULE pharmacy" }];
     expect(leaks(label, new Set(["refills", "capsule", "pharmacy"]), () => false)).toEqual([]);
+  });
+});
+
+describe("the guard in a repo", () => {
+  const git = (cwd, ...args) =>
+    execFileSync("git", ["-c", "user.name=Test", "-c", "user.email=test@example.com", ...args], {
+      cwd,
+      encoding: "utf8",
+    });
+  const repo = () => {
+    const cwd = mkdtempSync(join(tmpdir(), "leak-repo-"));
+    git(cwd, "init", "-q");
+    writeFileSync(join(cwd, "notes.md"), "The quillfeathers and drivers of Riverside, 177120045.\n");
+    git(cwd, "add", ".");
+    git(cwd, "commit", "-q", "--no-verify", "-m", "chore: start");
+    return cwd;
+  };
+  const stage = (cwd, path, text) => {
+    mkdirSync(dirname(join(cwd, path)), { recursive: true });
+    writeFileSync(join(cwd, path), text);
+    git(cwd, "add", path);
+  };
+
+  it("knows a word the repo had as a word of its own, never one inside a longer word", () => {
+    const cwd = repo();
+    expect(inRepo(cwd, "HEAD", "drivers")).toBe(true);
+    expect(inRepo(cwd, "HEAD", "riverside")).toBe(true);
+    expect(inRepo(cwd, "HEAD", "rivers")).toBe(false);
+    expect(inRepo(cwd, "HEAD", "quillfeather")).toBe(false);
+    expect(inRepo(cwd, "HEAD", "77120045")).toBe(false);
+    expect(() => inRepo(cwd, "no-such-commit", "drivers")).toThrow();
+  });
+
+  it("guards a note or a cut-off file in the committed recordings' folder; only a recording that passed is let by", () => {
+    const cwd = repo();
+    const made = JSON.stringify(printedRecording());
+    stage(cwd, `${COMMITTED_FOLDER}Hyphen-1.json`, made);
+    expect(check(cwd, ["--staged"], folder())).toEqual([]);
+    stage(cwd, `${COMMITTED_FOLDER}notes.txt`, "Quillfeather Apothecary\n");
+    stage(cwd, `${COMMITTED_FOLDER}cut.json`, `${JSON.stringify(recording).slice(0, -1)}\n`);
+    expect(check(cwd, ["--staged"], folder()).map(({ file }) => file)).toEqual([
+      `${COMMITTED_FOLDER}cut.json`,
+      `${COMMITTED_FOLDER}notes.txt`,
+    ]);
   });
 });

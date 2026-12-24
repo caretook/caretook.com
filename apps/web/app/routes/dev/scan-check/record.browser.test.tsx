@@ -9,10 +9,12 @@ import { Start } from "./start";
 
 vi.mock("@capacitor/core", () => import("../../../../test/standInCapture"));
 const saved: ScanRecording[] = [];
+const files = { broken: false };
 vi.mock("./recordFiles", () => ({
   saveRecording: (one: ScanRecording) => Promise.resolve(void saved.push(structuredClone(one))),
   countRecordings: () => Promise.resolve(saved.length),
-  forgetPulled: () => Promise.resolve(0),
+  forgetPulled: () =>
+    files.broken ? Promise.reject(new Error("the folder can't be read")) : Promise.resolve(0),
 }));
 
 // Record mode with a stand-in camera: what the person taps is what the recording says, and a printed code asks
@@ -22,6 +24,15 @@ const button = (name: string | RegExp) => page.getByRole("button", { name });
 beforeEach(() => {
   capture.reset();
   saved.length = 0;
+  files.broken = false;
+});
+
+test("says so when the phone's recordings can't be read or cleared, and counts none", async () => {
+  onPhone();
+  files.broken = true;
+  await render(<Start Check={() => <p>the check</p>} />);
+  await expect.element(page.getByRole("alert").getByText(/some may still be here/)).toBeVisible();
+  await expect.element(page.getByRole("status")).not.toBeInTheDocument();
 });
 
 test("records a scan with a mark, then another of a printed label", async () => {

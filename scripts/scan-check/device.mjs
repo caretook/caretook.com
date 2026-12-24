@@ -69,8 +69,17 @@ export function installCheck(run, phone, app) {
   if (status !== 0) throw new Error("the app didn't install: unlock the phone and try again");
 }
 
-/** The files in a folder of the check app's container, by name; null when the app or the folder isn't there. */
-export function filesOnPhone(run, phone, folder) {
+const NO_ANSWER = "the phone didn't answer: unlock it, keep it near or on its cable, and try again";
+
+/** Whether the check app is on the phone. Throws when the phone doesn't say. */
+export function checkOnPhone(run, phone) {
+  const result = ask(run, ["device", "info", "apps", "--device", phone.id, "--bundle-id", LABEL_CHECK_ID]);
+  if (!result) throw new Error(NO_ANSWER);
+  return (result.apps ?? []).some(({ bundleIdentifier }) => bundleIdentifier === LABEL_CHECK_ID);
+}
+
+/** What one folder of the check app's container holds. Throws when the phone doesn't say. */
+function listing(run, phone, folder) {
   const result = ask(run, [
     "device",
     "info",
@@ -80,8 +89,23 @@ export function filesOnPhone(run, phone, folder) {
     folder,
     "--no-recurse",
   ]);
-  if (!result) return null;
-  return (result.files ?? []).filter(({ resources }) => !resources?.isDirectory).map(({ name }) => name);
+  if (!result) throw new Error(NO_ANSWER);
+  return result.files ?? [];
+}
+
+/**
+ * The files in a folder of the check app's container, by name; null when the folder isn't there, which its
+ * parent's own listing says. A phone that doesn't answer is an error, never "none": the caller may be about to
+ * install over what it couldn't see.
+ */
+export function filesOnPhone(run, phone, folder) {
+  const cut = folder.lastIndexOf("/");
+  const [parent, name] = [folder.slice(0, cut), folder.slice(cut + 1)];
+  const there = listing(run, phone, parent).some((one) => one.name === name && one.resources?.isDirectory);
+  if (!there) return null;
+  return listing(run, phone, folder)
+    .filter(({ resources }) => !resources?.isDirectory)
+    .map((one) => one.name);
 }
 
 /** Copies one file out of the check app's container. */

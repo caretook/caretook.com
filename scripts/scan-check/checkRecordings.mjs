@@ -9,11 +9,11 @@
 
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { parseRecording } from "../../apps/web/app/lib/scan/recording.ts";
+import { parseRecording, RECORDING_KIND } from "../../apps/web/app/lib/scan/recording.ts";
 import { madeUp } from "./madeUp.mjs";
 
-/** What every recording says it is (apps/web/app/lib/scan/recording.ts). */
-export const RECORDING_KIND = "caretook-scan-recording";
+/** What every recording says it is: its one home is recording.ts. */
+export { RECORDING_KIND };
 
 const holdsRecording = (value) =>
   Array.isArray(value)

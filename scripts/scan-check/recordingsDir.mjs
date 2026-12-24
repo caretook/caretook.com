@@ -2,7 +2,16 @@
 // eyes only (docs/domain/scan.md). Every script that reads or writes one asks here.
 
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
@@ -18,23 +27,35 @@ function inCheckout(path) {
   while (!existsSync(there) && dirname(there) !== there) there = dirname(there);
   const ask = (what) => {
     try {
-      const out = execFileSync("git", ["-C", there, "rev-parse", what], { encoding: "utf8", stdio: "pipe" });
+      const out = execFileSync("git", ["-C", there, "rev-parse", what], {
+        encoding: "utf8",
+        stdio: "pipe",
+        env: { ...process.env, LC_ALL: "C" },
+      });
       return out.trim() === "true";
-    } catch {
-      // Not a repository at all.
-      return false;
+    } catch (error) {
+      // Only git's own word for it means no repository. Any other failure (no git, a checkout it won't read)
+      // leaves the question open, and an open question is no place for a real label.
+      if (/not a git repository/i.test(String(error.stderr ?? ""))) return false;
+      throw new Error(
+        `couldn't tell whether ${path} is inside a git checkout: ${String(error.stderr || error.message).trim()}`,
+        { cause: error },
+      );
     }
   };
   return ask("--is-inside-work-tree") || ask("--is-inside-git-dir");
 }
+
+/** Where the folder is or would be: the setting, else the default. Makes and checks nothing. */
+export const recordingsPlace = (env = process.env, home = homedir()) =>
+  resolve(env[RECORDINGS_ENV]?.trim() || join(home, ".caretook", "scan-recordings"));
 
 /**
  * The folder, made if it isn't there, with its owner's permissions only. Throws for a place inside a git
  * checkout: nothing real may end up where a commit could take it.
  */
 export function recordingsDir(env = process.env, home = homedir()) {
-  const named = env[RECORDINGS_ENV]?.trim();
-  const dir = resolve(named || join(home, ".caretook", "scan-recordings"));
+  const dir = recordingsPlace(env, home);
   if (inCheckout(dir))
     throw new Error(
       `${dir} is inside a git checkout: recordings stay outside every one (${RECORDINGS_ENV} names another place)`,
@@ -47,12 +68,17 @@ export function recordingsDir(env = process.env, home = homedir()) {
 /** The recordings in the folder, by file name. */
 export const rawNames = (dir) => readdirSync(dir).filter(isRecordingName).sort();
 
-/** Writes one recording into the folder, for its owner only. */
+/**
+ * Writes one recording into the folder, for its owner only: under another name first, so a write cut short (a
+ * full disk, a kill) never leaves half a recording under a recording's name.
+ */
 export function writeRaw(dir, name, text) {
   if (!isRecordingName(name)) throw new Error("not a recording's file name");
   const path = join(dir, name);
-  writeFileSync(path, text, { mode: 0o600 });
-  chmodSync(path, 0o600);
+  const part = join(dir, `.${name}.part`);
+  writeFileSync(part, text, { mode: 0o600 });
+  chmodSync(part, 0o600);
+  renameSync(part, path);
   return path;
 }
 

@@ -12,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { LABEL_CHECK_ID } from "../build/native.mjs";
 import { RECORDING_KIND } from "./checkRecordings.mjs";
 import { main } from "./pullRecordings.mjs";
 import { RECORDINGS_ENV } from "./recordingsDir.mjs";
@@ -40,8 +41,11 @@ const IPHONE = {
   connectionProperties: { transportType: "wired", tunnelState: "connected" },
 };
 
-/** A phone on a cable as `xcrun devicectl` shows it: `files` in the check app's folder, null for no folder. */
-const phone = (files, { devices = [IPHONE], failCopy = false } = {}) => {
+/**
+ * A phone on a cable as `xcrun devicectl` shows it: `files` in the check app's folder, null for no folder.
+ * `installed: false` has no check app; `silent` answers no question about the app or its files (a locked phone).
+ */
+const phone = (files, { devices = [IPHONE], failCopy = false, installed = true, silent = false } = {}) => {
   const sent = {};
   const after = (args, flag) => args[args.indexOf(flag) + 1];
   const run = (_command, args) => {
@@ -50,10 +54,22 @@ const phone = (files, { devices = [IPHONE], failCopy = false } = {}) => {
       return { status: 0 };
     };
     if (args[1] === "list") return answer({ devices });
-    if (args[2] === "info")
+    if (args[2] === "info") {
+      if (silent) return { status: 1 };
+      if (args[3] === "apps")
+        return answer({ apps: installed ? [{ bundleIdentifier: LABEL_CHECK_ID }] : [] });
+      if (!installed) return { status: 1 };
+      if (after(args, "--subdirectory") === "Library/Caches")
+        return answer({
+          files: [
+            { name: "scan-check.json", resources: { isDirectory: false } },
+            ...(files ? [{ name: "scan-recordings", resources: { isDirectory: true } }] : []),
+          ],
+        });
       return files
         ? answer({ files: Object.keys(files).map((name) => ({ name, resources: { isDirectory: false } })) })
         : { status: 1 };
+    }
     if (args[3] === "from") {
       if (failCopy) return { status: 1 };
       writeFileSync(after(args, "--destination"), files[basename(after(args, "--source"))]);
@@ -118,20 +134,37 @@ describe("the pull", () => {
 
   it("writes nothing twice: a second pull adds only what is new, and names both to the phone", async () => {
     await pull(phone({ [ONE]: recording("SAMPLEWOOD, AVERY") }));
-    const before = readFileSync(join(dir, ONE), "utf8");
-    const device = phone({ [ONE]: recording("ANOTHER, TEXT"), [TWO]: recording("NOTREAL, LEE") });
+    const device = phone({ [ONE]: recording("SAMPLEWOOD, AVERY"), [TWO]: recording("NOTREAL, LEE") });
     await pull(device);
     expect(kept()).toEqual([ONE, TWO]);
-    expect(readFileSync(join(dir, ONE), "utf8")).toBe(before);
+    expect(said.join("\n")).toMatch(/Fetched 1 recording .*; 1 more were here already/);
     expect(JSON.parse(device.sent["Library/Caches/scan-recordings/pulled.json"])).toEqual([ONE, TWO]);
   });
 
+  it("takes the phone's whole copy over one here that a write cut short, before naming it to the phone", async () => {
+    const whole = recording("SAMPLEWOOD, AVERY");
+    writeFileSync(join(dir, ONE), whole.slice(0, 40));
+    const device = phone({ [ONE]: whole });
+    await pull(device);
+    expect(readFileSync(join(dir, ONE), "utf8")).toBe(whole);
+    expect(kept()).toEqual([ONE]);
+    expect(JSON.parse(device.sent["Library/Caches/scan-recordings/pulled.json"])).toEqual([ONE]);
+  });
+
   it("says so when the phone has none, and leaves the phone alone", async () => {
-    for (const device of [phone(null), phone({})]) {
+    for (const device of [phone(null), phone({}), phone(null, { installed: false })]) {
+      said = [];
       await pull(device);
       expect(device.sent).toEqual({});
+      expect(said.join("\n")).toMatch(/No recordings on the phone/);
     }
-    expect(said.join("\n")).toMatch(/No recordings on the phone/);
+  });
+
+  it("is an error, never 'none', when the phone doesn't answer", async () => {
+    const device = phone({ [ONE]: recording("SAMPLEWOOD, AVERY") }, { silent: true });
+    await expect(pull(device)).rejects.toThrow(/didn't answer/);
+    expect(said).toEqual([]);
+    expect(kept()).toEqual([]);
   });
 
   it("leaves nothing behind when a copy fails", async () => {

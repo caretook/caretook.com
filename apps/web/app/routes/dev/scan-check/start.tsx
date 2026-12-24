@@ -13,6 +13,7 @@ import { countRecordings, forgetPulled } from "./recordFiles";
 export function Start({ Check }: { Check: ComponentType }) {
   const [mode, setMode] = useState<"choose" | "check" | "record" | "model">("choose");
   const [kept, setKept] = useState<{ here: number; cleared: number } | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
 
   useEffect(() => {
     void captureAbility().then(({ camera }) => !camera && setMode("check"));
@@ -21,10 +22,16 @@ export function Start({ Check }: { Check: ComponentType }) {
     if (mode !== "choose") return;
     let live = true;
     void (async () => {
-      // A phone that can't keep files has none.
-      const cleared = await forgetPulled().catch(() => 0);
-      const here = await countRecordings().catch(() => 0);
-      if (live) setKept((before) => ({ here, cleared: cleared + (before?.cleared ?? 0) }));
+      // A failure is shown, never read as "none": recordings may still be on the phone.
+      try {
+        const cleared = await forgetPulled();
+        const here = await countRecordings();
+        if (!live) return;
+        setFailed(null);
+        setKept((before) => ({ here, cleared: cleared + (before?.cleared ?? 0) }));
+      } catch (error) {
+        if (live) setFailed(error instanceof Error ? error.message : String(error));
+      }
     })();
     return () => {
       live = false;
@@ -43,7 +50,12 @@ export function Start({ Check }: { Check: ComponentType }) {
       </Button>
       <Button onClick={() => setMode("check")}>Check the made-up labels</Button>
       <Button onClick={() => setMode("model")}>Try the phone's own model</Button>
-      {kept && (
+      {failed && (
+        <p role="alert" className="text-sm text-error">
+          Couldn't read or clear this phone's recordings, so some may still be here: {failed}
+        </p>
+      )}
+      {kept && !failed && (
         <p role="status" className="text-sm">
           {kept.here} {kept.here === 1 ? "recording" : "recordings"} on this phone.
           {kept.cleared > 0 && ` Cleared ${kept.cleared} that the Mac has.`}

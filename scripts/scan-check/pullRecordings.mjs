@@ -15,7 +15,14 @@ import { fileURLToPath } from "node:url";
 import { parseRecording } from "../../apps/web/app/lib/scan/recording.ts";
 import { printLabel } from "../../packages/data/src/domain/scan/printLabels.fixture.ts";
 import { COMMITTED_FOLDER } from "./checkRecordings.mjs";
-import { connectedPhone, copyFromPhone, copyToPhone, filesOnPhone, runQuiet } from "./device.mjs";
+import {
+  checkOnPhone,
+  connectedPhone,
+  copyFromPhone,
+  copyToPhone,
+  filesOnPhone,
+  runQuiet,
+} from "./device.mjs";
 import { committedForm, madeUp } from "./madeUp.mjs";
 import { isRecordingName, rawNames, recordingsDir, withTempDir, writeRaw } from "./recordingsDir.mjs";
 
@@ -44,7 +51,10 @@ function committedPath(folder, id, text) {
  */
 export async function pull(run, dir, committed) {
   const phone = connectedPhone(run);
-  const onPhone = (filesOnPhone(run, phone, PHONE_FOLDER) ?? []).filter(isRecordingName);
+  // No app, or no folder yet, is none. A phone that doesn't answer throws: never read as none.
+  const onPhone = checkOnPhone(run, phone)
+    ? (filesOnPhone(run, phone, PHONE_FOLDER) ?? []).filter(isRecordingName)
+    : [];
   const counts = { onPhone: onPhone.length, written: 0, printed: 0, already: 0, unreadable: 0 };
   if (!onPhone.length) return counts;
   await withTempDir(dir, (temp) => {
@@ -58,8 +68,10 @@ export async function pull(run, dir, committed) {
         continue;
       }
       const form = committedForm(parsed.recording);
-      if (existsSync(join(dir, name))) counts.already++;
-      else if (madeUp(form).ok) {
+      // Here already only when it is the same, whole: a name alone could be a copy cut short, and the phone
+      // deletes what this pull names.
+      if (existsSync(join(dir, name)) && readFileSync(join(dir, name), "utf8") === text) counts.already++;
+      else if (!existsSync(join(dir, name)) && madeUp(form).ok) {
         mkdirSync(committed, { recursive: true });
         const path = committedPath(committed, printLabel(form.code).id, JSON.stringify(form));
         if (path) writeFileSync(path, JSON.stringify(form));
