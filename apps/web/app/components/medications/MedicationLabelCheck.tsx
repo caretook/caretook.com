@@ -1,6 +1,7 @@
 import type { ScannedMedication } from "@caretook/data/domain";
 import type { MedicationForm } from "@caretook/data/schema";
 import type { ComponentProps } from "react";
+import type { RecentAction } from "~/lib/app-shell/recentActions";
 import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
 import type { PickableProvider } from "~/lib/medications/medicationProviders";
 import type { CheckField } from "~/lib/medications/labelCheck";
@@ -44,6 +45,7 @@ export function MedicationLabelCheck({
   providers,
   readers,
   passes,
+  shown,
   onSaved,
   onMore,
   onCancel,
@@ -57,6 +59,8 @@ export function MedicationLabelCheck({
   providers: readonly PickableProvider[];
   readers: MedicationReaders;
   passes: readonly LocalPass[];
+  /** The screen shows the save's Undo itself (a line in Jot), so there is no toast. */
+  shown?: (action: RecentAction) => void;
   onSaved: () => void;
   /** On to the full form, with the label as the check leaves it. */
   onMore: (checked: ScannedMedication) => void;
@@ -161,9 +165,12 @@ export function MedicationLabelCheck({
       save={async (rows) => {
         const [row] = rows;
         if (!row) return { failed: said("review.refused") };
-        const saved = await addScannedMedications(getSync(), groupId, [
-          checkedInput(checked(row), providers),
-        ]);
+        const saved = await addScannedMedications(
+          getSync(),
+          groupId,
+          [checkedInput(checked(row), providers)],
+          shown,
+        );
         return saved.ok ? { ok: true } : { failed: saved.error };
       }}
       onSaved={onSaved}

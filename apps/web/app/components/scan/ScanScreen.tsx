@@ -8,14 +8,13 @@ import { useEffect, useId, useRef, useState } from "react";
 import { Button, Message } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { openPhoneSettings } from "~/lib/native/textCapture";
+import { FILE_ACCEPT } from "~/lib/scan/readStill";
 import { useScan } from "~/lib/scan/useScan";
 import { PasteSheet } from "./PasteSheet";
 import { ReaderNotice, readerNoticeDue } from "./ReaderNotice";
 import { useCanScan } from "./ScanButton";
 import { ScanDialog } from "./ScanDialog";
 
-/** What a file input takes: what `prepareFile` can read. */
-const FILE_ACCEPT = "image/jpeg,image/png,image/webp,image/heic,application/pdf";
 /** The ways in stand in one row at 360 px, with less at their sides: a second row would hide the last fields. */
 const WAY = "px-3";
 
@@ -470,7 +469,16 @@ function PageCard({ onPhoto, onKeep }: { onPhoto: () => void; onKeep: () => void
 }
 
 /** How the scan is doing, said as it changes; what went wrong, with a way on. */
-function ScanStatus({ note, words, pasted }: { note: ScanNote; words: ScanWords; pasted: boolean }) {
+/** What a scan says of how far it is, or what went wrong. */
+export function ScanStatus({
+  note,
+  words,
+  pasted,
+}: {
+  note: ScanNote;
+  words: Pick<ScanWords, "nothing" | "loading">;
+  pasted: boolean;
+}) {
   const t = useText(scanText);
   const docs = useText(profilePages);
   if (note.kind === "stopped")

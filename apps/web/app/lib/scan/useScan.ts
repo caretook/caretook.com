@@ -1,41 +1,16 @@
 import type { Reading, ScanCue, ScanLine, ScanText } from "@caretook/data/domain";
-import type { FileRefusal } from "~/lib/documents/documentFile";
 import type { CaptureFailure, StillText } from "~/lib/native/textCapture";
-import type { OneReader, ScanFound, ScanMatch, ScreenReader } from "./scanFound";
+import type { StillRefusal } from "./readStill";
+import type { OneReader, ScanFound, ScreenReader } from "./scanFound";
 
-import {
-  cueFor,
-  cutParts,
-  FILL_FIRST,
-  needsTurn,
-  turnHelps,
-  pastedText,
-  scanLinesText,
-  whatIsIt,
-} from "@caretook/data/domain";
+import { cueFor, needsTurn, turnHelps, scanLinesText, whatIsIt } from "@caretook/data/domain";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { optionalChunk } from "~/lib/app-shell/optionalChunk";
-import { prepareFile } from "~/lib/documents/documentFile";
-import { buzz, readPdf, readPicture } from "~/lib/native/textCapture";
+import { buzz } from "~/lib/native/textCapture";
 import { liveReading, READ_EVERY_MS } from "./liveReading";
+import { forOne, hasText, pagesOf, pastedStill, readingsOf, readWebPdf, stillFrom } from "./readStill";
 import { isOne } from "./scanFound";
 import { sortScan } from "./sortScan";
 import { useCapture } from "./useCapture";
-
-/**
- * The website's PDF reader, with its package: asked for when a PDF is picked, never before, and not in the
- * apps' build at all (the build folds the target, and drops the import).
- */
-const readWebPdf =
-  import.meta.env.BUILD_TARGET === "native"
-    ? null
-    : (file: Blob) =>
-        // A chunk the page does without: offline before its first use, or after a release, it can't be had,
-        // and the page stays as it is, with what was typed on it (no reload for it).
-        optionalChunk(() => import("./webPdf")).then(
-          (reader) => reader.readWebPdf(file),
-          (): { failed: "noReader" } => ({ failed: "noReader" }),
-        );
 
 /** The quicker, rougher live reading. */
 const LIVE_FAST = false;
@@ -44,14 +19,7 @@ const WEIGH_EVERY = 3;
 /** How long the cue to turn it a little more stays, unless there is enough sooner. */
 const TURN_SHOWS_MS = 6000;
 
-type FileNote =
-  | { kind: "noWords" | "unreadable" | "nothing" }
-  /** A PDF whose pages are pictures, where only a PDF's own text can be read (the website). */
-  | { kind: "picturePdf" }
-  /** The website's PDF reader couldn't be fetched: the text can still be pasted. */
-  | { kind: "noReader" }
-  | { kind: "pages"; read: number; pages: number }
-  | { kind: "refused"; refusal: FileRefusal };
+type FileNote = StillRefusal | { kind: "nothing" } | { kind: "pages"; read: number; pages: number };
 /** What the screen says: how far it is, or what went wrong. */
 export type ScanNote =
   | FileNote
@@ -252,28 +220,6 @@ export function useScan<Kind extends string>({
   }, []);
   useEffect(() => () => void turn.current++, []);
 
-  /**
-   * What a reader of one record gets of a still. A photo of a bottle shows a side of its label: rows cut there
-   * are parts. A page's rows, a PDF's and pasted ones are whole, and so is everything when filling first.
-   */
-  const forOne = (reader: OneReader<Kind>, text: ScanText, photo: boolean): ScanText =>
-    photo && !FILL_FIRST ? { ...text, lines: cutParts(text.lines, reader.target.knowsWord) } : text;
-
-  /** Every reading of a still's text, the surest first; a record's fields by the phone's model where it has one. */
-  const readingsOf = async (
-    whole: ScanText,
-    matches: readonly ScreenReader<Kind>[],
-    photo: boolean,
-  ): Promise<ScanMatch<Kind>[]> =>
-    Promise.all(
-      matches.map(async (reader): Promise<ScanMatch<Kind>> => {
-        if (!isOne(reader)) return { kind: reader.kind, rows: "many", found: reader.target.readRows(whole) };
-        const text = forOne(reader, whole, photo);
-        const sorted = await sortScan(reader.target, text, reader.target.read(text));
-        return { kind: reader.kind, rows: "one", draft: reader.target.toDraft(sorted) };
-      }),
-    );
-
   const hand = (found: ScanFound<Kind>) => {
     forget();
     onDone(found);
@@ -286,21 +232,21 @@ export function useScan<Kind extends string>({
   const readText = async (text: StillText, photo = false) => {
     const mine = turn.current;
     setPhase("file");
-    if (!text.lines.length && !text.barcodes.length) return setFileNote({ kind: "noWords" });
+    if (!hasText({ text, photo })) return setFileNote({ kind: "noWords" });
     const matches = whatIsIt(text, readers);
-    const pages = text.pagesRead < text.pages ? { read: text.pagesRead, pages: text.pages } : undefined;
+    const pages = pagesOf(text);
     const most = matches[0];
     if (!most && !takesWords) return setFileNote({ kind: "nothing" });
     if (!most || !isOne(most)) {
       setPhase("sorting");
-      const readings = await readingsOf(text, matches, photo);
+      const readings = await readingsOf({ text, photo }, matches);
       if (mine !== turn.current) return;
       return hand({ text: scanLinesText(text), readings, ...(pages && { pages }) });
     }
     file.current = { text, matches, photo };
     setHasFile(true);
     setShown(most);
-    setReading(most.target.read(forOne(most, text, photo)));
+    setReading(most.target.read(forOne(most, { text, photo })));
     if (pages) setFileNote({ kind: "pages", ...pages });
   };
 
@@ -325,7 +271,7 @@ export function useScan<Kind extends string>({
   const readPasted = (pasted: string) => {
     forget();
     setStopped(null);
-    park({ ...pastedText(pasted), pages: 1, pagesRead: 1 });
+    park(pastedStill(pasted).text);
   };
 
   const readFile = async (picked: Blob) => {
@@ -333,26 +279,8 @@ export function useScan<Kind extends string>({
     setStopped(null);
     setPhase("readingFile");
     const mine = turn.current;
-    type Read = { text: StillText; photo: boolean };
-    const read: Read | FileNote = await prepareFile(picked)
-      .then(async (prepared): Promise<Read | FileNote> => {
-        if ("refusal" in prepared) return { kind: "refused", refusal: prepared.refusal };
-        const pdf = prepared.mime === "application/pdf";
-        if (!canCapture) {
-          // The website reads a PDF's own text, and no picture.
-          if (!pdf || !readWebPdf) return { kind: "refused", refusal: "notAllowedType" };
-          const read = await readWebPdf(new Blob([prepared.bytes], { type: prepared.mime }));
-          if ("text" in read) return { text: read.text, photo: false };
-          if (read.failed === "noReader") return { kind: "noReader" };
-          return { kind: read.failed === "picture" ? "picturePdf" : "unreadable" };
-        }
-        const still = await (pdf ? readPdf : readPicture)(
-          new Blob([prepared.bytes], { type: prepared.mime }),
-        );
-        return "text" in still ? { text: still.text, photo: !pdf } : { kind: "unreadable" };
-      })
-      // Whatever fails on the way, the screen says so and stays as it is.
-      .catch((): FileNote => ({ kind: "unreadable" }));
+    // Whatever fails on the way, the screen says so and stays as it is.
+    const read = await stillFrom(picked, canCapture);
     if (mine !== turn.current) return;
     if (!("text" in read)) {
       setPhase("file");
@@ -368,7 +296,7 @@ export function useScan<Kind extends string>({
     const mine = turn.current;
     if (file.current) {
       const { text, matches, photo } = file.current;
-      const readings = await readingsOf(text, matches, photo);
+      const readings = await readingsOf({ text, photo }, matches);
       if (mine === turn.current) hand({ text: scanLinesText(text), readings });
       return;
     }

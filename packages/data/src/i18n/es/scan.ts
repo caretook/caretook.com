@@ -141,6 +141,7 @@ export default {
       otherStrength: "Aquí hay otra concentración",
       asStopped: "La página dice que se suspendió, así que se agrega como suspendido.",
       schedule: "Horario: {{schedule}}",
+      addedOne: "Se agregó {{name}}",
       added_one: "{{count}} medicamento agregado",
       added_many: "{{count}} medicamentos agregados",
       added_other: "{{count}} medicamentos agregados",

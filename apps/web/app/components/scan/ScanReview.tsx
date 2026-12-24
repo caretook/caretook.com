@@ -21,6 +21,7 @@ import {
   tickedRows,
   tickRow,
   tickRows,
+  weighAgain,
 } from "~/lib/scan/reviewRows";
 import { NamePicks } from "./NamePicks";
 import { ScanDialog } from "./ScanDialog";
@@ -175,7 +176,7 @@ export function ScanReview<Key extends string>({
   onCancel: () => void;
 }) {
   const t = useText(scanText);
-  const [opened] = useState(() => (kept ? [...kept] : reviewRows(found, rules)));
+  const [opened] = useState(() => (kept ? weighAgain(kept, rules) : reviewRows(found, rules)));
   const [rows, setRows] = useState(opened);
   /** The one row open as boxes: which box took the cursor, and what its boxes hold that the row doesn't yet. */
   const [open, setOpen] = useState<Open<Key> | null>(null);
@@ -307,7 +308,11 @@ export function ScanReview<Key extends string>({
     }));
     out.current = false;
     setSaving(false);
-    if ("ok" in saved) return onSaved(chosen.length);
+    if ("ok" in saved) {
+      // Held for an Undo, which brings the scan back as it was checked.
+      keep?.(latest.current);
+      return onSaved(chosen.length);
+    }
     setRefused({ message: saved.failed, row: saved.row === undefined ? undefined : chosen[saved.row]?.id });
   };
 
@@ -1031,6 +1036,8 @@ function OpenRow<Key extends string>({
     box.focus({ preventScroll: true });
     if (box instanceof HTMLInputElement) box.select();
     else if (box instanceof HTMLTextAreaElement) box.setSelectionRange(box.value.length, box.value.length);
+    // No further than needed: the whole row where it fits, so its name stays in sight, then the box in hand.
+    root.current?.scrollIntoView({ block: "nearest" });
     box.scrollIntoView({ block: "nearest" });
     // Once the pinned line is measured the box's margin is known: it is cleared again then.
   }, [id, focus, pinned]);

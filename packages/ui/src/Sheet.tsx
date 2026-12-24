@@ -139,6 +139,7 @@ export function Sheet({
   titleButton,
   guardChanges = false,
   placement = "full",
+  outsideCloses = true,
   inset,
   className = "",
   children,
@@ -151,6 +152,8 @@ export function Sheet({
   /** `true` watches the whole sheet; a selector watches just that form (a sheet that also lists and saves). */
   guardChanges?: boolean | string;
   placement?: "full" | "center";
+  /** `false`: a tap outside closes nothing (work in it that a slip would lose); Close and Escape still do. */
+  outsideCloses?: boolean;
   /**
    * `title`: the content lines up with the title (a full sheet's does below `sm` anyway).
    * `narrow`, a centred card only: less padding at phone width.
@@ -237,6 +240,7 @@ export function Sheet({
         isExiting={isOpen && closing}
         onOpenChange={dismiss}
         isDismissable
+        shouldCloseOnInteractOutside={() => outsideCloses}
         data-sheet="overlay"
         data-closing={closing || undefined}
         data-placement={placement}

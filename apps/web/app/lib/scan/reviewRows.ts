@@ -85,6 +85,19 @@ export function reviewRows<Key extends string>(
   });
 }
 
+/**
+ * Rows kept from an earlier look, weighed again: one the group has got since (another scan of the same thing)
+ * says so and loses its tick; one it no longer has (an Undo) only stops saying so.
+ */
+export const weighAgain = <Key extends string>(
+  kept: readonly ReviewRow<Key>[],
+  rules: ReviewRules<Key>,
+): ReviewRow<Key>[] =>
+  kept.map((row) => {
+    const here = rules.isHere(row.values);
+    return here === row.here ? row : { ...row, here, ticked: row.ticked && !here };
+  });
+
 /** A row's doubts once one field's is answered: a doubt that was all in its named fields goes with the last. */
 const answered = <Key extends string>(row: ReviewRow<Key>, key: Key) => {
   const unsure = row.unsure.filter((one) => one !== key);
