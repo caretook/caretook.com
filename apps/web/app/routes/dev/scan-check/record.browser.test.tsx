@@ -1,0 +1,57 @@
+import type { ScanRecording } from "~/lib/scan/recording";
+
+import { SCAN_LABELS } from "@caretook/data/scan-labels";
+import { beforeEach, expect, test, vi } from "vitest";
+import { page } from "vitest/browser";
+import { render } from "vitest-browser-react";
+import { capture, onPhone } from "../../../../test/standInCapture";
+import { Start } from "./start";
+
+vi.mock("@capacitor/core", () => import("../../../../test/standInCapture"));
+const saved: ScanRecording[] = [];
+vi.mock("./recordFiles", () => ({
+  saveRecording: (one: ScanRecording) => Promise.resolve(void saved.push(structuredClone(one))),
+  countRecordings: () => Promise.resolve(saved.length),
+  forgetPulled: () => Promise.resolve(0),
+}));
+
+// Record mode with a stand-in camera: what the person taps is what the recording says, and a printed code asks
+// for no mark. The files themselves are the phone's.
+
+const button = (name: string | RegExp) => page.getByRole("button", { name });
+beforeEach(() => {
+  capture.reset();
+  saved.length = 0;
+});
+
+test("records a scan with a mark, then another of a printed label", async () => {
+  onPhone();
+  await render(<Start Check={() => <p>the check</p>} />);
+  await button("Record a bottle").click();
+  await expect.poll(() => capture.running).toBe(true);
+  capture.show(SCAN_LABELS[0]);
+  await expect.element(button(/Name: Lisinopril/)).toBeVisible();
+  await expect.element(button("All right")).toBeVisible();
+  await button(/Strength: 10 mg/).click();
+  await button(/Prescriber name: nothing/).click();
+  await button("Stop the camera").click();
+  await button("Save with these 2 marked").click();
+  await expect.element(page.getByText(/Saved\. 1 on this phone/)).toBeVisible();
+  const [first] = saved;
+  expect(first?.states).toMatchObject({ name: "right", strength: "wrong", prescriberName: "missing" });
+  expect(first?.frames.length).toBeGreaterThan(0);
+  expect(first?.reads.length).toBeGreaterThan(0);
+  expect(first?.frames[0]?.at).toBe(0);
+  expect(first?.reading?.values.name).toBe("Lisinopril");
+  expect(first).not.toHaveProperty("code");
+
+  await button("Record another").click();
+  await expect.poll(() => capture.running).toBe(true);
+  capture.show(SCAN_LABELS[0], { kind: "code128", value: "CTK-A" });
+  await expect.element(button("Save")).toBeVisible();
+  await button("Save").click();
+  await expect.element(page.getByText(/Saved\. 2 on this phone/)).toBeVisible();
+  expect(saved[1]?.code).toBe("CTK-A");
+  await button("Back").click();
+  await expect.element(page.getByText("2 recordings on this phone.")).toBeVisible();
+});
