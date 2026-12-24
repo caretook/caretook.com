@@ -2,9 +2,10 @@ import type { ScanRow } from "@caretook/data/domain";
 import type { ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
 import type { ReviewSaved } from "./ScanReview";
 
-import { expect, test, vi } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import { applyLanguage } from "~/lib/i18n/language";
 import { found } from "../../../test/found";
 import { ScanReview } from "./ScanReview";
 
@@ -83,6 +84,18 @@ test("an aside is shown once, as printed, and no row of its page is ticked until
   await expect
     .poll(() => save.mock.calls[0]?.[0].map((one) => one.values.name))
     .toEqual(["Alpha", "Charlie"]);
+});
+
+test("at a phone's width, in Spanish too, the block is as tall after the tap as before it", async () => {
+  await page.viewport(360, 760);
+  await applyLanguage("es");
+  onTestFinished(() => applyLanguage("en"));
+  await open([row("Alpha", ASIDE), row("Bravo", ASIDE)]);
+  const aside = await found(() => document.querySelector<HTMLElement>("[data-scan-aside]"));
+  const asked = aside.getBoundingClientRect().height;
+  await userEvent.click(page.getByRole("button", { name: "No cambia estos medicamentos" }));
+  await expect.poll(() => aside.dataset.scanAside).toBe("waved");
+  expect(aside.getBoundingClientRect().height).toBe(asked);
 });
 
 test("a page told of a state, or one with nothing unread, shows no aside", async () => {

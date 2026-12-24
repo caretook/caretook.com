@@ -43,10 +43,18 @@ export function ReviewAside({
         ))}
       </ul>
       {waved ? (
-        <div className="flex min-h-8 flex-wrap items-center gap-x-2 text-sm" data-scan-aside-said="">
+        // One line at a phone's width in either language: the block is as tall as before the tap.
+        <div className="flex min-h-8 items-center gap-x-1.5 text-sm" data-scan-aside-said="">
           <Check aria-hidden="true" className="size-4 shrink-0" />
-          <span>{t("review.asideNone")}</span>
-          <Button size="sm" variant="ghost" disabled={disabled} data-scan-aside-undo="" onClick={onUndo}>
+          <span className="min-w-0">{t("review.asideNone")}</span>
+          <Button
+            size="sm"
+            variant="ghost"
+            className="-me-2 shrink-0 px-2"
+            disabled={disabled}
+            data-scan-aside-undo=""
+            onClick={onUndo}
+          >
             {kit("kit.undo")}
           </Button>
         </div>
