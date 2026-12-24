@@ -14,9 +14,15 @@ const nameKey = (name: string | null | undefined) =>
   fold(name ?? "")
     .replace(/\s+/g, " ")
     .trim();
-/** A strength by what it says, however it is spaced: "10mg" is "10 MG", "1,000 mcg" is "1000 mcg". */
+/**
+ * A strength by what it says, however it is spaced: "10mg" is "10 MG", "1,000 mcg" is "1000 mcg". A comma before
+ * one or two digits is a decimal's, as Spanish writes it: "2,5 mg" is "2.5 mg", never "25 mg".
+ */
 export const strengthKey = (strength: string | null | undefined) =>
-  fold(strength ?? "").replace(/[\s,]+/g, "");
+  fold(strength ?? "")
+    .replace(/(\d),(?=\d{3}(?!\d))/g, "$1")
+    .replace(/(\d),(?=\d)/g, "$1.")
+    .replace(/[\s,]+/g, "");
 
 /**
  * Whether the group has this medicine among its current ones: `here` by the same name and strength (or where
@@ -70,7 +76,7 @@ export const acceptListed = (key: ListedField, value: string) =>
     : value.slice(0, LONGEST[key] ?? Infinity);
 
 /**
- * What a list's row is saved as. Its type stays unset, and its schedule is the one its directions plainly say,
+ * What a list's row is saved as. Its type is the one a new medication starts on (Prescription), and its schedule is the one its directions plainly say,
  * else unknown. `stopped`: the page says it isn't taken now, so it is saved as stopped, for a reason and since
  * a day nobody read, and with no schedule to follow.
  */
@@ -79,7 +85,7 @@ export const listedMedicationInput = (scan: ScannedMedication, stopped: boolean)
   strength: scan.strength,
   form: scan.form,
   directions: scan.directions,
-  type: null,
+  type: "prescription",
   schedule: (!stopped && scan.schedule) || { type: "unknown" },
   ...(stopped && { status: "discontinued" as const, stopReason: "other" as const }),
 });

@@ -74,8 +74,9 @@ export function reviewRows<Key extends string>(
 
 /**
  * The rows after a value is typed into one. What is typed wins and settles its field; `accept` gives it as it is
- * kept (cut to its limit), or nothing. An edit ticks no row: only what it makes unfit (no name now, in the group
- * now, a twin now) loses its tick.
+ * kept (cut to its limit), or nothing. The edited row is ticked when nothing stands against it any more (a name,
+ * not in the group, no twin, not stopped): an edit is the person's look at it. What it makes unfit (no name now,
+ * in the group now, a twin now) loses its tick.
  */
 export function editRow<Key extends string>(
   rows: readonly ReviewRow<Key>[],
@@ -97,7 +98,9 @@ export function editRow<Key extends string>(
   return edited.map((row, i) => {
     const here = row.id === id ? rules.isHere(row.values) : row.here;
     const worse = (here && !row.here) || (twice[i]! && !row.twice);
-    return { ...row, here, twice: twice[i]!, ticked: row.ticked && named(row, rules) && !worse };
+    // The row just set right is ticked: its name is there now, or what was in doubt has been looked at.
+    const settled = row.id === id && !row.unsure.length && row.doubt !== "stopped" && !here && !twice[i];
+    return { ...row, here, twice: twice[i]!, ticked: (row.ticked || settled) && named(row, rules) && !worse };
   });
 }
 

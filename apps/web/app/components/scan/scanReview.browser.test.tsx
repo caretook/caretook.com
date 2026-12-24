@@ -91,9 +91,8 @@ describe("the review of a scanned page", () => {
     await userEvent.tab();
     await page.getByRole("button", { name: "Edit large" }).click();
     await page.getByRole("button", { name: "Foxtrot" }).click();
-    // Named now, but ticked by nobody but the person.
-    await expect.poll(() => marks()[4]).toEqual(["unticked"]);
-    await page.getByRole("checkbox", { name: "Foxtrot, large" }).click();
+    // Named now, with nothing else against it: setting it right ticks it.
+    await expect.poll(() => marks()[4]).toEqual(["ticked"]);
     saveButton()?.click();
     await expect.poll(() => onSaved.mock.calls).toEqual([[3]]);
     expect(save.mock.calls[0]?.[0].map((one) => one.values)).toEqual([

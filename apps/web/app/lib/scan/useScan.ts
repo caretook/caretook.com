@@ -5,6 +5,7 @@ import type { OneReader, ScanFound, ScanMatch, ScreenReader } from "./scanFound"
 
 import { cutParts, FILL_FIRST, pastedText, scanLinesText, whatIsIt } from "@caretook/data/domain";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { optionalChunk } from "~/lib/app-shell/optionalChunk";
 import { prepareFile } from "~/lib/documents/documentFile";
 import { readPdf, readPicture } from "~/lib/native/textCapture";
 import { liveReading, READ_EVERY_MS } from "./liveReading";
@@ -19,7 +20,13 @@ import { useCapture } from "./useCapture";
 const readWebPdf =
   import.meta.env.BUILD_TARGET === "native"
     ? null
-    : (file: Blob) => import("./webPdf").then((reader) => reader.readWebPdf(file));
+    : (file: Blob) =>
+        // A chunk the page does without: offline before its first use, or after a release, it can't be had,
+        // and the page stays as it is, with what was typed on it (no reload for it).
+        optionalChunk(() => import("./webPdf")).then(
+          (reader) => reader.readWebPdf(file),
+          (): { failed: "noReader" } => ({ failed: "noReader" }),
+        );
 
 /** The quicker, rougher live reading. */
 const LIVE_FAST = false;
@@ -30,6 +37,8 @@ type FileNote =
   | { kind: "noWords" | "unreadable" | "nothing" }
   /** A PDF whose pages are pictures, where only a PDF's own text can be read (the website). */
   | { kind: "picturePdf" }
+  /** The website's PDF reader couldn't be fetched: the text can still be pasted. */
+  | { kind: "noReader" }
   | { kind: "pages"; read: number; pages: number }
   | { kind: "refused"; refusal: FileRefusal };
 /** What the screen says: how far it is, or what went wrong. */
@@ -235,8 +244,8 @@ export function useScan<Kind extends string>({
     setPhase("readingFile");
     const mine = turn.current;
     type Read = { text: StillText; photo: boolean };
-    const read: Read | FileNote = await prepareFile(picked).then(
-      async (prepared): Promise<Read | FileNote> => {
+    const read: Read | FileNote = await prepareFile(picked)
+      .then(async (prepared): Promise<Read | FileNote> => {
         if ("refusal" in prepared) return { kind: "refused", refusal: prepared.refusal };
         const pdf = prepared.mime === "application/pdf";
         if (!canCapture) {
@@ -244,15 +253,16 @@ export function useScan<Kind extends string>({
           if (!pdf || !readWebPdf) return { kind: "refused", refusal: "notAllowedType" };
           const read = await readWebPdf(new Blob([prepared.bytes], { type: prepared.mime }));
           if ("text" in read) return { text: read.text, photo: false };
+          if (read.failed === "noReader") return { kind: "noReader" };
           return { kind: read.failed === "picture" ? "picturePdf" : "unreadable" };
         }
         const still = await (pdf ? readPdf : readPicture)(
           new Blob([prepared.bytes], { type: prepared.mime }),
         );
         return "text" in still ? { text: still.text, photo: !pdf } : { kind: "unreadable" };
-      },
-      () => ({ kind: "unreadable" }),
-    );
+      })
+      // Whatever fails on the way, the screen says so and stays as it is.
+      .catch((): FileNote => ({ kind: "unreadable" }));
     if (mine !== turn.current) return;
     if (!("text" in read)) {
       setPhase("file");

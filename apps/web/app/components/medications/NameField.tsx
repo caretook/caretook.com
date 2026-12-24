@@ -5,7 +5,8 @@ import type { MedicationNameRow } from "~/lib/medications/medications.sync";
 import { useMemo, useState } from "react";
 import { medications, scan } from "@caretook/data/i18n";
 import { MEDICATION_LIMITS } from "@caretook/data/schema";
-import { Button, Field } from "~/components/ui";
+import { NamePicks } from "~/components/scan";
+import { Field } from "~/components/ui";
 import { ComboBox } from "~/components/ui/combobox";
 import { allergyMatches, allergyWarning } from "~/lib/medications/allergies";
 import { useGroup } from "~/lib/app-shell/group";
@@ -77,22 +78,13 @@ export function NameField({
         )}
       </Field>
       {read && !name.trim() && (
-        <div className="space-y-2 pb-1" data-name-read="">
-          <p className="text-sm">
-            {said(read.nearest.length ? "label.nameRead" : "label.nameReadOnly", { text: read.text })}
-          </p>
-          {read.nearest.length > 0 && (
-            <ul aria-label={said("label.picks")} className="flex flex-wrap gap-2">
-              {read.nearest.map((near) => (
-                <li key={near}>
-                  <Button size="sm" onClick={() => setName(near)}>
-                    {near}
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+        <NamePicks
+          className="space-y-2 pb-1"
+          said={said(read.nearest.length ? "label.nameRead" : "label.nameReadOnly", { text: read.text })}
+          label={said("label.picks")}
+          names={read.nearest}
+          onPick={setName}
+        />
       )}
     </>
   );

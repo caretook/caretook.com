@@ -8,6 +8,7 @@ import {
   isMedicationHere,
   listedMedicationInput,
   sameMedication,
+  strengthKey,
 } from "./scannedMedications";
 
 const CURRENT = [
@@ -74,12 +75,17 @@ describe("a list's rows", () => {
 });
 
 describe("listedMedicationInput", () => {
-  it("saves a row with no type and the schedule its directions gave, or unknown", () => {
+  it("tells a decimal comma from a thousands one", () => {
+    expect(strengthKey("2,5 mg")).toBe(strengthKey("2.5 mg"));
+    expect(strengthKey("2,5 mg")).not.toBe(strengthKey("25 mg"));
+    expect(strengthKey("1,000 mcg")).toBe(strengthKey("1000 mcg"));
+  });
+  it("saves a row as a new medication starts (a prescription), with the schedule its directions gave, or unknown", () => {
     expect(medicationContentZSchema.parse(listedMedicationInput(scanned(), false))).toMatchObject({
       name: "Warfarin",
       strength: "5 mg",
       form: "tablet",
-      type: null,
+      type: "prescription",
       status: "current",
       schedule: { type: "scheduled" },
     });

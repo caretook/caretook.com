@@ -8,6 +8,7 @@ import { useId, useRef, useState } from "react";
 import { Badge, Button, CheckField, ConfirmDialog, Field, Message } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { canTick, editRow, isTouched, reviewRows, tickedRows, tickRow } from "~/lib/scan/reviewRows";
+import { NamePicks } from "./NamePicks";
 import { ScanDialog } from "./ScanDialog";
 
 /** One of a row's fields, as the review shows it to fix. */
@@ -287,20 +288,7 @@ function ReviewItem<Key extends string>({
                   }
                 </Field>
                 {field.key === rules.name && picks && (
-                  <div className="space-y-2" data-name-read="">
-                    <p className="text-sm">{picks.said}</p>
-                    {picks.names.length > 0 && (
-                      <ul aria-label={picks.label} className="flex flex-wrap gap-2">
-                        {picks.names.map((near) => (
-                          <li key={near}>
-                            <Button size="sm" onClick={() => onEdit(field.key, near)}>
-                              {near}
-                            </Button>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
+                  <NamePicks {...picks} onPick={(near) => onEdit(field.key, near)} />
                 )}
               </div>
             ))}

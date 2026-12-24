@@ -37,7 +37,7 @@ describe("reviewRows", () => {
     expect(rows.at(-1)?.twice).toBe(true);
   });
 
-  it("keeps what is typed, cut by the caller, settles its field, and ticks nothing by itself", () => {
+  it("keeps what is typed, cut by the caller, settles its field, and ticks the row it set right", () => {
     const opened = reviewRows(
       [row("Metformin", undefined, { reading: { values: { name: "Metformin" }, unsure: ["strength"] } })],
       RULES,
@@ -46,11 +46,14 @@ describe("reviewRows", () => {
     expect(rows[0]).toMatchObject({
       values: { strength: "500 mg" },
       unsure: [],
-      ticked: false,
+      ticked: true,
       edited: true,
     });
-    expect(ticks(tickRow(rows, 0, RULES))).toEqual([true]);
-    expect(tickedRows(tickRow(rows, 0, RULES)).map((one) => one.values.name)).toEqual(["Metformin"]);
+    expect(tickedRows(rows).map((one) => one.values.name)).toEqual(["Metformin"]);
+    // A name typed into a row that had none ticks it; a stopped row is never ticked by an edit.
+    const nameless = reviewRows([row(null, "5 mg"), row("Warfarin", "5 mg", { doubt: "stopped" })], RULES);
+    expect(ticks(editRow(nameless, 0, "name", "Metformin", RULES))).toEqual([true, false]);
+    expect(ticks(editRow(nameless, 1, "strength", "2 mg", RULES))).toEqual([false, false]);
   });
 
   it("unticks a row an edit leaves without a name, in the group, or a twin, and never ticks a nameless one", () => {

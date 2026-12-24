@@ -36,6 +36,7 @@ export const scan = defineNamespace("scan", {
       "Copy the list from your portal, an email or a document and paste it here, or use the PDF your portal gave you. It is read in your browser: nothing is sent or saved until you save.",
     pdf: "Use a PDF",
     picturePdf: "This PDF is a picture. Paste the text instead.",
+    noReader: "Couldn't open the PDF just now. Check your connection and try again, or paste the text.",
     open: "Paste text",
     title: "Paste a list",
     how: "Copy the list from your portal, an email or a document, then paste it here. Nothing is sent or saved until you save.",
