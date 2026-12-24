@@ -120,6 +120,34 @@ export const tickRow = <Key extends string>(
 
 export const canTick = named;
 
+/** "Tick all" is there from this many rows to tick: with fewer, the taps are fewer than the reading. */
+export const TICK_ALL_FROM = 5;
+
+/** A row "Tick all" ticks: named, with nothing unsure or in doubt, not in the group and not a twin. */
+const clear = <Key extends string>(row: ReviewRow<Key>, rules: ReviewRules<Key>) =>
+  named(row, rules) && !row.unsure.length && !row.doubt && !row.here && !row.twice;
+
+/**
+ * What "Tick all" would do: the `ids` of the rows it ticks (every clear one not ticked yet), and `look`, how
+ * many unticked rows it leaves for the person's own look. Null where it would tick too few to be worth a button.
+ */
+export function tickAllOf<Key extends string>(
+  rows: readonly ReviewRow<Key>[],
+  rules: ReviewRules<Key>,
+): { ids: number[]; look: number } | null {
+  const open = rows.filter((row) => !row.ticked);
+  const ids = open.filter((row) => clear(row, rules)).map((row) => row.id);
+  return ids.length < TICK_ALL_FROM ? null : { ids, look: open.length - ids.length };
+}
+
+/** These rows ticked (even one the person unticked), or with `on` false unticked again. No other row changes. */
+export const tickRows = <Key extends string>(
+  rows: readonly ReviewRow<Key>[],
+  ids: readonly number[],
+  on: boolean,
+): ReviewRow<Key>[] =>
+  rows.map((row) => (ids.includes(row.id) ? { ...row, ticked: on, unticked: undefined } : row));
+
 /** The rows to save. */
 export const tickedRows = <Key extends string>(rows: readonly ReviewRow<Key>[]) =>
   rows.filter((row) => row.ticked);

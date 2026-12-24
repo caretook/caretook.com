@@ -254,4 +254,42 @@ describe("the review of a scanned page", () => {
         { name: "Golf", size: "huge" },
       ]);
   });
+
+  test("Tick all, under the last row, ticks every row with nothing against it, says what it leaves, and is undone in one tap", async () => {
+    const names = ["Golf", "Hotel", "India", "Juliett", "Kilo", "Lima"];
+    const { save } = await open(undefined, [
+      ...names.map((name) => row(name, "small")),
+      row("Charlie", "small", { doubt: "stopped" }),
+      row("Delta", "small"),
+    ]);
+    const states = () =>
+      [...document.querySelectorAll("[data-scan-row]")].map((one) => one.getAttribute("data-scan-row"));
+    // A page whose rows open ticked has nothing to tick: no button.
+    expect(document.querySelector("[data-scan-tick-all]")).toBeNull();
+    for (const name of names)
+      await userEvent.click(page.getByRole("checkbox", { name: `Add ${name}, small` }));
+    const all = await found(() => document.querySelector<HTMLElement>("[data-scan-tick-all]"));
+    // The last thing in the list's scroll, and not the primary.
+    expect(all.closest("ul")?.lastElementChild?.contains(all)).toBe(true);
+    expect(all.className).not.toContain("btn-primary");
+    expect(all.textContent).toBe("Tick all 6 · 2 need a look");
+    await userEvent.click(page.elementLocator(all));
+    await expect.poll(states).toEqual([...names.map(() => "ticked"), "unticked", "unticked"]);
+    await expect.element(page.getByRole("button", { name: "Add 6 things" })).toBeVisible();
+    await userEvent.click(page.getByRole("button", { name: "Untick all" }));
+    await expect.poll(states).toEqual(names.map(() => "unticked").concat(["unticked", "unticked"]));
+    await userEvent.click(page.getByRole("button", { name: "Tick all 6 · 2 need a look" }));
+    await userEvent.click(page.getByRole("button", { name: "Add 6 things" }));
+    await expect.poll(() => save.mock.calls[0]?.[0].map((one) => one.values.name)).toEqual(names);
+  });
+
+  test("with fewer than five rows to tick there is no Tick all", async () => {
+    await open(
+      undefined,
+      ["Golf", "Hotel", "India", "Juliett"].map((name) => row(name, "small")),
+    );
+    for (const name of ["Golf", "Hotel", "India", "Juliett"])
+      await userEvent.click(page.getByRole("checkbox", { name: `Add ${name}, small` }));
+    expect(document.querySelector("[data-scan-tick-all]")).toBeNull();
+  });
 });
