@@ -1,3 +1,4 @@
+import type { RecentAction } from "~/lib/app-shell/recentActions";
 import type { ContactField, ContactKind, ScanRow } from "@caretook/data/domain";
 import type { ContactHere } from "~/lib/providers/scannedContacts";
 import type { ReviewRules } from "~/lib/scan/reviewRows";
@@ -37,6 +38,7 @@ export function ContactsReview({
   listed,
   providers,
   onSaved,
+  onAdded,
   onCancel,
 }: {
   listed: ListedContacts;
@@ -44,6 +46,8 @@ export function ContactsReview({
   providers: readonly ContactHere[];
   /** The ticked rows were added: how many. */
   onSaved: (count: number) => void;
+  /** The place shows the save's Undo itself (Jot's line): it is handed the action, and there is no toast. */
+  onAdded?: (action: RecentAction) => void;
   onCancel: () => void;
 }) {
   const t = useText(providerParts);
@@ -91,6 +95,7 @@ export function ContactsReview({
           groupId,
           rows.map((row) => contactDraft({ values: row.values, unsure: [] })),
           providers,
+          onAdded,
         );
         return saved.ok ? { ok: true } : { failed: saved.error, row: saved.row };
       }}

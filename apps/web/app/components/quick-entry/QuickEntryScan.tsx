@@ -1,5 +1,6 @@
 import type { ScanKind, ScannedMedication } from "@caretook/data/domain";
 import type { ListedMedications } from "~/components/medications/MedicationListReview";
+import type { RecentAction } from "~/lib/app-shell/recentActions";
 import type { ListedContacts } from "~/components/providers/ContactsReview";
 import type { PassRow } from "~/lib/medications/passRows.sync";
 import type { ProviderRow } from "~/lib/providers/providers.sync";
@@ -45,7 +46,7 @@ type Checking =
  * Jot's scan: the scan's screen with every reader (a medicine's label, a medication list, a page of contacts),
  * then what it found as one card under the box, read the likeliest way, with the other readings and "Make it a
  * note" a tap away. A list or a page of contacts is checked in the shared review and saved there together, with
- * one Undo (`onSaved`); a label opens the Add medication sheet filled in, where it is saved or not. Text that is
+ * one Undo, shown by Jot in a line of its own and not as a toast (`onSaved`); a label opens the Add medication sheet filled in, where it is saved or not. Text that is
  * none of them goes straight to the box as a note's words (`onNote`). Nothing is saved here, and what was
  * scanned is held in this component only. A removed card leaves "Scan removed · Undo" in its place for about
  * 20 s, the scan held here until then; the line is this component's own (not a toast, which a modal sheet
@@ -53,14 +54,23 @@ type Checking =
  * button is tapped.
  */
 export default function QuickEntryScan({
+  inline = false,
+  startCamera = false,
+  onFound,
   onNote,
   onSaved,
   onClose,
 }: {
+  /** In the sheet: the paste-or-upload step stands in full-screen Jot, under the box, and not as a modal. */
+  inline?: boolean;
+  /** It opens on the camera (a phone that scans). */
+  startCamera?: boolean;
+  /** It read something: it is a card from now on. */
+  onFound: () => void;
   /** The scan's words, to keep as a note: the box takes them. */
   onNote: (words: string) => void;
-  /** A list's medications or a page's contacts were added. */
-  onSaved: () => void;
+  /** A list's medications or a page's contacts were added: the action, whose Undo Jot shows in a line of its own. */
+  onSaved: (action: RecentAction) => void;
   /** Cancelled, removed or handed on: the scan is over. */
   onClose: () => void;
 }) {
@@ -129,7 +139,13 @@ export default function QuickEntryScan({
           loading: t("medication.loading"),
         }}
         loading={loading}
-        onDone={(next) => (next.readings.length ? setFound(next) : onNote(next.text))}
+        inline={inline}
+        startCamera={startCamera}
+        onDone={(next) => {
+          if (!next.readings.length) return onNote(next.text);
+          setFound(next);
+          onFound();
+        }}
         onCancel={onClose}
       />
     );
@@ -256,7 +272,8 @@ export default function QuickEntryScan({
           listed={checking.listed}
           readers={readers}
           passes={passes}
-          onSaved={onSaved}
+          onSaved={() => undefined}
+          onAdded={onSaved}
           onCancel={() => setChecking(null)}
         />
       )}
@@ -264,7 +281,8 @@ export default function QuickEntryScan({
         <ContactsReview
           listed={checking.listed}
           providers={checking.providers}
-          onSaved={onSaved}
+          onSaved={() => undefined}
+          onAdded={onSaved}
           onCancel={() => setChecking(null)}
         />
       )}

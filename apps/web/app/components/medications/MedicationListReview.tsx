@@ -1,3 +1,4 @@
+import type { RecentAction } from "~/lib/app-shell/recentActions";
 import type { ListedField, ScanRow } from "@caretook/data/domain";
 import type { MedicationForm } from "@caretook/data/schema";
 import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
@@ -55,6 +56,7 @@ export function MedicationListReview({
   readers,
   passes,
   onSaved,
+  onAdded,
   onCancel,
 }: {
   listed: ListedMedications;
@@ -62,6 +64,8 @@ export function MedicationListReview({
   passes: readonly LocalPass[];
   /** The ticked rows were added: how many. */
   onSaved: (count: number) => void;
+  /** The place shows the save's Undo itself (Jot's line): it is handed the action, and there is no toast. */
+  onAdded?: (action: RecentAction) => void;
   onCancel: () => void;
 }) {
   const t = useText(medications);
@@ -126,6 +130,7 @@ export function MedicationListReview({
           getSync(),
           groupId,
           rows.map((row) => listedMedicationInput(draftOf(row.values), row.doubt === "stopped")),
+          onAdded,
         );
         return saved.ok ? { ok: true } : { failed: saved.error, row: saved.row };
       }}

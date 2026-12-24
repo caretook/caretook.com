@@ -1,9 +1,10 @@
+import type { RecentAction } from "~/lib/app-shell/recentActions";
 import type { UnitChoices } from "@caretook/data/schema";
 import type { RefObject } from "react";
 import type { QuickEntryAsk } from "./QuickEntryTips";
 import type { QuickEntryReads } from "./useQuickEntryReads";
 
-import { lazy, Suspense, useId, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useId, useMemo, useRef, useState } from "react";
 import { common, jot } from "@caretook/data/i18n";
 import { PassUndoStatus } from "~/components/medications";
 import { useCanScan } from "~/components/scan";
@@ -27,6 +28,8 @@ import { JOT, quickEntryExamples } from "./quickEntryCopy";
 import { quickEntryRules } from "./quickEntryText";
 
 /** The scan's screen, its card and the reviews, with their rules: only once it's opened. */
+import { QuickEntryAdded } from "./QuickEntryAdded";
+
 const QuickEntryScan = lazy(() => import("./QuickEntryScan"));
 
 /** The box's look: the timeline's (`md`), or easy mode's large one (`lg`, its label and a dictation hint shown). */
@@ -83,6 +86,12 @@ type QuickEntryBoxProps = {
   hintShown?: boolean;
   /** The dictation hint as a line under the field (easy mode's box, where it can dictate), so the tips don't. */
   dictationLine?: boolean;
+  /** The sheet's: which opening this is. What scans added shows for one opening. */
+  sitting?: number;
+  /** The sheet's: Jot is used for more than quick typing (a scan, a card, an added line), so it is a full screen. */
+  onFull?: (full: boolean) => void;
+  /** The sheet's: full-screen Jot's Done. */
+  onDone?: () => void;
 };
 
 /** The box reading the device itself (the timeline's, easy mode's). */
@@ -101,6 +110,9 @@ function QuickEntryForm({
   ask: sheetAsk,
   hintShown = size === "lg",
   dictationLine = false,
+  sitting = 0,
+  onFull,
+  onDone,
   reads,
 }: QuickEntryBoxProps & { reads: QuickEntryReads }) {
   const ownField = useRef<HTMLTextAreaElement>(null);
@@ -119,9 +131,24 @@ function QuickEntryForm({
   const suggest = !plain && empty && (due.length > 0 || usual.length > 0 || recent.length > 0);
   // Each scan has its card under the box until it is saved, opened, made a note or removed. The button is always
   // there: someone setting up scans ten things in a row, and one more scan loses no waiting card nor typed words.
+  // `reader` is the scan still reading (the step, the camera); once it finds something it is a card in `scans`
+  // and a new one reads.
   const [scans, setScans] = useState<readonly number[]>([]);
-  const nextScan = useRef(0);
+  const [reader, setReader] = useState({ id: 0, camera: false });
+  const nextScan = useRef(1);
+  const again = (camera = false) => setReader({ id: nextScan.current++, camera });
   const endScan = (id: number) => setScans((all) => all.filter((one) => one !== id));
+  // What scans added in this sitting, newest first, each with its Undo: Jot stays open through them all.
+  const [added, setAdded] = useState<readonly RecentAction[]>([]);
+  /** Scan was pressed: in a page's box the step is open (a modal); in the sheet Jot is full from then on. */
+  const [pressed, setPressed] = useState(false);
+  const [sat, setSat] = useState(sitting);
+  if (sat !== sitting) {
+    setSat(sitting);
+    setPressed(false);
+    setAdded([]);
+  }
+  const section = useRef<HTMLElement>(null);
   const canScan = useCanScan();
   const { canWrite } = useGroup();
   // Jot's Scan button is the list scan's, and shows nowhere while that is switched off.
@@ -133,6 +160,9 @@ function QuickEntryForm({
   const ask = sheetAsk ?? ownAsk;
   const asked = ask.asked && !plain;
   const inSheet = !!sheetAsk;
+  // In the sheet, used for more than quick typing: full screen, the step standing in it under the box.
+  const full = inSheet && (pressed || scans.length > 0 || added.length > 0);
+  useEffect(() => onFull?.(full), [onFull, full]);
   // The plain box never shows the tips, nor counts a focus toward them.
   const tips = useQuickEntryTips(field, asked, !plain && count === 0 && !q.command && !showNames, inSheet);
   const dictation = t("box.dictationHint");
@@ -195,6 +225,7 @@ function QuickEntryForm({
   );
   return (
     <section
+      ref={section}
       aria-labelledby="quick-entry-heading"
       className={`space-y-2 ${inSheet ? "pt-2" : ""}`}
       data-quick-entry
@@ -254,7 +285,11 @@ function QuickEntryForm({
                   <QuickEntryScanButton
                     size={size}
                     beside={suggest}
-                    onClick={() => setScans((all) => [...all, nextScan.current++])}
+                    onClick={() => {
+                      setPressed(true);
+                      // On a phone that scans, Scan in the sheet is the camera at once; the step is under the box.
+                      if (inSheet && canScan) again(true);
+                    }}
                   />
                 )}
                 {suggest && (
@@ -342,26 +377,53 @@ function QuickEntryForm({
         {toSave && flowTips}
       </form>
       {/* Outside the form: Enter in its review's fields saves no line. */}
-      {scans.map((id) => (
+      {[...(pressed || full ? [reader.id] : []), ...scans].map((id) => (
         <Suspense key={id}>
           <QuickEntryScan
+            inline={inSheet}
+            startCamera={id === reader.id && reader.camera}
+            onFound={() => {
+              setScans((all) => [id, ...all]);
+              again();
+              if (!inSheet) setPressed(false);
+            }}
             onNote={(words) => {
-              endScan(id);
+              if (id === reader.id) again();
+              else endScan(id);
+              if (!inSheet) setPressed(false);
               q.takeNote(words);
               requestAnimationFrame(() => field.current?.focus());
             }}
-            onSaved={() => {
+            onSaved={(action) => {
               endScan(id);
-              // A line typed while the scan's card waited, or another scan's card, is still to save: Jot stays
-              // open for it.
-              if (!q.text.trim() && scans.length === 1) onSaved?.();
+              // Jot stays open for the next scan, the focus on Scan: what was added is a line under the box.
+              setAdded((all) => [action, ...all]);
+              requestAnimationFrame(() =>
+                section.current?.querySelector<HTMLElement>("[data-scan-button]")?.focus(),
+              );
             }}
-            onClose={() => endScan(id)}
+            onClose={() => {
+              if (id !== reader.id) return endScan(id);
+              again();
+              setPressed(false);
+            }}
           />
         </Suspense>
       ))}
+      <QuickEntryAdded
+        added={added}
+        onUndone={(id) => setAdded((all) => all.filter((one) => one.id !== id))}
+      />
       <PassUndoStatus groupId={groupId} place={QUICK_ENTRY_UNDO} className="empty:hidden" />
       <Message data-quick-status="">{q.status || q.refusal || cardError || q.passError}</Message>
+      {full && onDone && (
+        // As `FormFooter`: at the right, in a thumb's reach. With X, the only way out of full-screen Jot.
+        <div className="flex justify-end">
+          <Button size={size} data-quick-done="" onClick={onDone}>
+            {c("actions.done")}
+          </Button>
+        </div>
+      )}
       <p aria-live="polite" className="sr-only" data-quick-announce>
         {q.announcement}
       </p>

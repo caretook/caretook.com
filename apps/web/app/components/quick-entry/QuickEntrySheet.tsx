@@ -93,9 +93,17 @@ function ReadySheet({ shown, field }: { shown: boolean; field: RefObject<HTMLTex
   const tips = jotMode(useLanguage()) === "parse";
   // It opens with the tips shut, whatever they were as it closed.
   const [was, setWas] = useState(shown);
+  // Each opening is one sitting: what scans added in it shows until it closes.
+  const [sitting, setSitting] = useState(0);
+  // Used for more than quick typing (a scan, a paste, a card, an added line), Jot is a full screen with no
+  // outside to tap: a slip must not close it mid-way through ten scans. It stays full until closed.
+  const [full, setFull] = useState(false);
   if (was !== shown) {
     setWas(shown);
-    if (shown) ask.reset();
+    if (shown) {
+      ask.reset();
+      setSitting((n) => n + 1);
+    }
   }
   return (
     <Sheet
@@ -103,8 +111,9 @@ function ReadySheet({ shown, field }: { shown: boolean; field: RefObject<HTMLTex
       onOpenChange={(next) => !next && closeQuickEntry()}
       title={JOT}
       titleButton={group.canLog && tips && <QuickEntryTitleButton ask={ask} />}
-      placement="center"
-      inset="narrow"
+      placement={full ? "full" : "center"}
+      outsideCloses={!full}
+      inset={full ? undefined : "narrow"}
     >
       <QuickEntryBox
         groupId={group.id}
@@ -113,6 +122,9 @@ function ReadySheet({ shown, field }: { shown: boolean; field: RefObject<HTMLTex
         reads={reads}
         onSaved={closeQuickEntry}
         ask={ask}
+        sitting={sitting}
+        onFull={setFull}
+        onDone={closeQuickEntry}
       />
     </Sheet>
   );

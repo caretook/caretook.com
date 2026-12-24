@@ -36,6 +36,13 @@ type Props<Kind extends string> = {
   takesWords?: boolean;
   /** What the readers read with is still on its way: a still, or pasted text, waits for it, and the screen says so. */
   loading?: boolean;
+  /**
+   * The paste-or-upload step stands in the page it is on (full-screen Jot's), as content and not a modal: it has
+   * no Cancel, and Cancel on the camera's screen comes back to it. `onCancel` is never called.
+   */
+  inline?: boolean;
+  /** With `inline`, on a phone that scans: it opens on the camera, not the step. */
+  startCamera?: boolean;
   onDone: (found: ScanFound<Kind>) => void;
   onCancel: () => void;
 };
@@ -66,13 +73,15 @@ function Screen<Kind extends string>({
   takesWords,
   loading,
   canCapture,
+  inline = false,
+  startCamera = false,
   onDone,
-  onCancel,
+  onCancel: leave,
 }: Props<Kind> & { canCapture: boolean }) {
   const t = useText(scanText);
   // Android's notice is about its reader, which pasted text never meets.
   const [noticeDue, setNoticeDue] = useState(() => canCapture && readerNoticeDue());
-  const [pasting, setPasting] = useState(!canCapture);
+  const [pasting, setPasting] = useState(inline ? !(canCapture && startCamera) : !canCapture);
   const scan = useScan({
     readers,
     ready: !noticeDue && !pasting,
@@ -82,6 +91,13 @@ function Screen<Kind extends string>({
     onDone,
   });
   const { windowRef, running, live, hasCamera, busy, lines, shown, reading, note, readFile } = scan;
+  // Inline, the step is what Cancel comes back to.
+  const onCancel = inline
+    ? () => {
+        setPasting(true);
+        scan.startOver();
+      }
+    : leave;
   const file = useRef<HTMLInputElement>(null);
   const photo = useRef<HTMLInputElement>(null);
   const titleId = useId();
@@ -149,7 +165,7 @@ function Screen<Kind extends string>({
     )
   );
 
-  if (noticeDue)
+  if (noticeDue && !(inline && pasting))
     return (
       <ScanDialog titleId={titleId} behind data-scan-screen="" onCancel={onCancel}>
         <ReaderNotice titleId={titleId} onStart={() => setNoticeDue(false)} onCancel={onCancel} />
@@ -159,66 +175,71 @@ function Screen<Kind extends string>({
   if (pasting) {
     // A label's fields show once its words are read: then Done hands them over.
     const sorted = !!shown && scan.canFinish;
+    const step = (
+      <PasteSheet
+        inline={inline}
+        titleId={titleId}
+        title={words.sheet}
+        files={
+          scan.pdfOnly
+            ? { accept: "application/pdf", pdfOnly: true }
+            : canCapture
+              ? { accept: FILE_ACCEPT, pdfOnly: false }
+              : null
+        }
+        privacy={t(scan.pdfOnly ? "paste.privacyBrowser" : "paste.privacy")}
+        busy={busy}
+        // At rest the area says that reading starts by itself.
+        status={
+          note.kind === "waiting" || note.kind === "starting" || note.kind === "looking" ? null : status
+        }
+        foot={
+          <>
+            {canCapture &&
+              (hasCamera ? (
+                <Button
+                  disabled={busy}
+                  onClick={() => {
+                    setPasting(false);
+                    scan.startOver();
+                  }}
+                >
+                  {t("camera")}
+                </Button>
+              ) : (
+                <>
+                  <input
+                    ref={photo}
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    hidden
+                    data-scan-photo=""
+                    onChange={(e) => picked(e.target)}
+                  />
+                  <Button icon={Camera} disabled={busy} onClick={() => photo.current?.click()}>
+                    {t("photo")}
+                  </Button>
+                </>
+              ))}
+            {!inline && <Button onClick={onCancel}>{t("cancel")}</Button>}
+            {sorted && done}
+          </>
+        }
+        onText={(text) => void scan.readPasted(text)}
+        onFile={(one) => {
+          // Where there is a camera or a photo to go back to; the website's whole screen is this sheet.
+          setPasting(!canCapture);
+          void readFile(one);
+        }}
+      >
+        {sorted && read}
+      </PasteSheet>
+    );
+    if (inline) return <div data-scan-screen="paste">{step}</div>;
     return (
       <ScanDialog titleId={titleId} modal data-scan-screen="paste" onCancel={onCancel}>
-        <PasteSheet
-          titleId={titleId}
-          title={words.sheet}
-          files={
-            scan.pdfOnly
-              ? { accept: "application/pdf", pdfOnly: true }
-              : canCapture
-                ? { accept: FILE_ACCEPT, pdfOnly: false }
-                : null
-          }
-          privacy={t(scan.pdfOnly ? "paste.privacyBrowser" : "paste.privacy")}
-          busy={busy}
-          // At rest the area says that reading starts by itself.
-          status={
-            note.kind === "waiting" || note.kind === "starting" || note.kind === "looking" ? null : status
-          }
-          foot={
-            <>
-              {canCapture &&
-                (hasCamera ? (
-                  <Button
-                    disabled={busy}
-                    onClick={() => {
-                      setPasting(false);
-                      scan.startOver();
-                    }}
-                  >
-                    {t("camera")}
-                  </Button>
-                ) : (
-                  <>
-                    <input
-                      ref={photo}
-                      type="file"
-                      accept="image/*"
-                      capture="environment"
-                      hidden
-                      data-scan-photo=""
-                      onChange={(e) => picked(e.target)}
-                    />
-                    <Button icon={Camera} disabled={busy} onClick={() => photo.current?.click()}>
-                      {t("photo")}
-                    </Button>
-                  </>
-                ))}
-              <Button onClick={onCancel}>{t("cancel")}</Button>
-              {sorted && done}
-            </>
-          }
-          onText={(text) => void scan.readPasted(text)}
-          onFile={(one) => {
-            // Where there is a camera or a photo to go back to; the website's whole screen is this sheet.
-            setPasting(!canCapture);
-            void readFile(one);
-          }}
-        >
-          {sorted && read}
-        </PasteSheet>
+        {step}
       </ScanDialog>
     );
   }

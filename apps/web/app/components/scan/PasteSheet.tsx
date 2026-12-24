@@ -20,6 +20,7 @@ export type PasteFiles = { accept: string; pdfOnly: boolean } | null;
 export function PasteSheet({
   titleId,
   title,
+  inline = false,
   files,
   privacy,
   busy,
@@ -32,6 +33,8 @@ export function PasteSheet({
   titleId: string;
   /** Named for its place ("Add from a lab report"). */
   title: string;
+  /** It stands in a page as content (full-screen Jot), not in a modal: it takes no focus as it shows. */
+  inline?: boolean;
   files: PasteFiles;
   /** The line that says where the words go, word for word as its place has it. */
   privacy: string;
@@ -48,6 +51,7 @@ export function PasteSheet({
 }) {
   const t = useText(scanText);
   const heading = useRef<HTMLHeadingElement>(null);
+  const sheet = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const input = useRef<HTMLInputElement>(null);
   /** The box holds words: it has grown, and "Read it" is there. */
@@ -58,12 +62,16 @@ export function PasteSheet({
 
   // The title takes the focus as the sheet opens, never the box: a phone's keyboard stays down.
   useEffect(() => {
+    if (inline) return;
     const frame = requestAnimationFrame(() => heading.current?.focus());
     return () => cancelAnimationFrame(frame);
-  }, []);
+  }, [inline]);
 
   const pasted = useEffectEvent((e: ClipboardEvent) => {
     if (busy) return;
+    // A paste into another box (Jot's own, beside an inline step) is that box's.
+    const into = e.target instanceof Element ? e.target : null;
+    if (into && !sheet.current?.contains(into) && into.closest("input, textarea, [contenteditable]")) return;
     // Words pasted among words being mended by hand go where the cursor is, and are read on "Read it".
     if (e.target === box.current && box.current?.value.trim()) return;
     const file = e.clipboardData?.files[0];
@@ -93,11 +101,17 @@ export function PasteSheet({
   const drops = !!files && !busy;
 
   return (
-    <div className="space-y-3 p-4 sm:p-6" data-scan-sheet="">
+    <div ref={sheet} className={inline ? "space-y-3" : "space-y-3 p-4 sm:p-6"} data-scan-sheet="">
       <div className="space-y-3">
-        <h2 ref={heading} id={titleId} tabIndex={-1} className="text-lg font-semibold outline-none">
-          {title}
-        </h2>
+        {inline ? (
+          <h3 id={titleId} className="font-semibold">
+            {title}
+          </h3>
+        ) : (
+          <h2 ref={heading} id={titleId} tabIndex={-1} className="text-lg font-semibold outline-none">
+            {title}
+          </h2>
+        )}
         <div
           className={`rounded-box flex flex-col items-center gap-3 border-2 border-dashed px-4 py-6 text-center ${
             over ? "border-primary bg-base-200" : "border-base-300"

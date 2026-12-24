@@ -1,4 +1,5 @@
 import type { ScannedContact } from "@caretook/data/domain";
+import type { RecentAction } from "../app-shell/recentActions";
 import type { SyncDb } from "../sync";
 import type { ProvidersWriteResult } from "./providers.sync";
 import type { ContactHere } from "./scannedContacts";
@@ -19,15 +20,19 @@ export async function addScannedContacts(
   groupId: string,
   chosen: readonly ScannedContact[],
   here: readonly ContactHere[],
+  /** The screen shows the Undo itself (Jot's line), so there is no toast. */
+  shown?: (action: RecentAction) => void,
 ): Promise<ProvidersWriteResult> {
   const result = await addScannedProviders(db, groupId, planScannedContacts(chosen, here));
   if (!result.ok) return result;
   const { ids } = result;
-  recordAction({
+  const action = recordAction({
     groupId,
+    quiet: !!shown,
     label: textOf(scan)("contacts.added", { count: chosen.length }),
     toastData: { "data-contacts-scanned": String(chosen.length) },
     undo: () => removeProviders(db, { ids }),
   });
+  shown?.(action);
   return result;
 }
