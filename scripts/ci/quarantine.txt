@@ -48,3 +48,4 @@ packages/ui/src/TabNav.browser.test.tsx	TabNav TabNav's underline runs along the
 packages/api/src/admin/waitlistAdmin.int.test.ts	admin.waitlist.invite writes the invite in the language of the page they joined from, English with none	B-3432
 apps/web/app/lib/documents/uploadOutbox.browser.test.tsx	the outbox a database closed as a drain reads whether its note is sent: nothing said, the file kept, the next sign-in's drain runs (B-2167)	B-3454
 apps/web/app/components/quick-entry/quickEntryUsage.browser.test.tsx	Jot's usage events closing the sheet empty tracks nothing; a go-to line tracks jot.command and nothing else	B-3465
+apps/web/app/components/quick-entry/quickEntryUsage.browser.test.tsx	Jot's usage events a save whose write throws, then Jot closed with the line still typed, is one jot.abandoned	B-3607
