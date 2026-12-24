@@ -318,6 +318,28 @@ describe("Scan report, on the website", () => {
     expect(mine?.at).toBe(before?.at);
   });
 
+  test("a stored entry, the undated row closed with Done instead of a tick: the dated row is still a report of its own", async () => {
+    const entry = fx.labResults({ title: "Panel", details: pgJson({ results: [SODIUM] }) });
+    const device = await renderWithDevice({ route: ROUTE, url: path(entry.id), fixtures: [entry] });
+    await userEvent.click(scanButton());
+    await pickPdf(
+      madeUpPdf([
+        sheet(["Collected: 03/04/2026"], HEAD, ["Chloride", "101", "mmol/L", "98 - 107"]),
+        sheet(HEAD, ["Potassium", "4.1", "mmol/L", "3.5 - 5.1"]),
+      ]),
+    );
+    await expect.poll(ticks).toEqual(["ticked", "unticked"]);
+    await opened(1);
+    await userEvent.click(page.elementLocator(await found(() => document.querySelector("[data-scan-done]"))));
+    await expect.poll(ticks).toEqual(["ticked", "ticked"]);
+    await userEvent.click(save(2));
+    await expect
+      .poll(async () =>
+        (await reports(device)).map((report) => report.results?.map(({ name }) => name)).sort(),
+      )
+      .toEqual([["Chloride"], ["Sodium", "Potassium"]]);
+  });
+
   test("an entry with values: the scan adds after them, a test it holds comes unticked, and its date stays", async () => {
     const entry = fx.labResults({ title: "Panel", details: pgJson({ results: [SODIUM] }) });
     const device = await renderWithDevice({ route: ROUTE, url: path(entry.id), fixtures: [entry] });

@@ -879,6 +879,23 @@ describe("a row ticks only on what is proved", () => {
     ]);
   });
 
+  it("a sign the legend says was sent to an outside lab is a note, never an abnormal flag; outside the range is one", () => {
+    const flags = (legend: string) =>
+      placed(
+        "Collected: 12/01/2026",
+        TABLE,
+        "Sodium | 140 ^ | mmol/L | 135 - 145",
+        "Chloride | 101 | mmol/L | 98 - 107",
+        legend,
+      ).map((row) => [row.name, row.flag ?? null, row.doubt]);
+    expect(flags("^ sent to an outside lab")).toEqual([
+      ["Sodium", null, null],
+      ["Chloride", null, null],
+    ]);
+    expect(flags("^ outside the reference range")[0]).toEqual(["Sodium", "abnormal", null]);
+    expect(flags("^ fuera del rango de referencia")[0]).toEqual(["Sodium", "abnormal", null]);
+  });
+
   it("a comma on a page of points is for a look, and a point on a page of commas", () => {
     expect(
       pasted(

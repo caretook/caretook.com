@@ -220,7 +220,7 @@ export function planLabSave({
   ticked: readonly { values: Values; unsure?: readonly LabKey[] }[];
   /** The day of every row the page gave that has one, ticked or not. */
   days: readonly string[];
-  /** The page has a row with no day, in doubt by it, ticked or not: beside a dated row it is another date's. */
+  /** The page gave a row with no day, in doubt by it as read (looked at since or not): beside a dated row it is another date's. */
   undated?: boolean;
   entry: { isNew: boolean; results: readonly LabResult[]; /** A stored entry's own day. */ day?: string };
   marks: NumberMarks;

@@ -237,7 +237,8 @@ export default function LabReportScan({
         const plan = planLabSave({
           ticked: rows,
           days: all.flatMap(({ values }) => (values.day ? [values.day] : [])),
-          undated: all.some(({ values, unsure }) => !values.day && unsure.includes("day")),
+          // As the page was read: a look (Done) clears a row's doubt, never what the page is.
+          undated: undated > 0,
           entry: {
             isNew: live.isNew,
             results,

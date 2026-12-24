@@ -275,7 +275,11 @@ const SIGN = String.raw`(?:[*!↑↓\^#†‡§~+]{1,2}|>>|<<)`;
 const MEANS: readonly (readonly [Flag, RegExp])[] = [
   ["high", /\b(?:high|above|over|alto|alta|elevado|elevada|encima|superior|mayor)\b/],
   ["low", /\b(?:low|below|under|bajo|baja|debajo|inferior|menor)\b/],
-  ["abnormal", /\b(?:abnormal|anormal|alterado|alterada|out of|outside|fuera del?)\b/],
+  // "Outside" alone says nothing of the value: "sent to an outside lab" is a note.
+  [
+    "abnormal",
+    /\b(?:abnormal|anormal|alterado|alterada|(?:out of|outside)(?: (?:the|of|normal|reference|expected))* (?:range|ranges|limits?|interval|normal|reference)|fuera del? (?:rango|intervalo|limites?|referencia|lo normal|los valores))\b/,
+  ],
 ];
 /**
  * The marks the page being read explains itself, each with what it says it means: a flag, or `note` for
