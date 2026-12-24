@@ -1,6 +1,7 @@
 import { type ComponentType, useEffect, useState } from "react";
 import { Button } from "~/components/ui";
 import { captureAbility } from "~/lib/native/textCapture";
+import { ModelTry } from "./modelTryScreen";
 import { Record } from "./record";
 import { countRecordings, forgetPulled } from "./recordFiles";
 
@@ -10,7 +11,7 @@ import { countRecordings, forgetPulled } from "./recordFiles";
  * holds.
  */
 export function Start({ Check }: { Check: ComponentType }) {
-  const [mode, setMode] = useState<"choose" | "check" | "record">("choose");
+  const [mode, setMode] = useState<"choose" | "check" | "record" | "model">("choose");
   const [kept, setKept] = useState<{ here: number; cleared: number } | null>(null);
 
   useEffect(() => {
@@ -32,6 +33,7 @@ export function Start({ Check }: { Check: ComponentType }) {
 
   if (mode === "check") return <Check />;
   if (mode === "record") return <Record onBack={() => setMode("choose")} />;
+  if (mode === "model") return <ModelTry onBack={() => setMode("choose")} />;
   return (
     <main className="flex h-dvh flex-col gap-4 bg-base-100 p-6 text-lg">
       <h1 className="text-xl font-semibold">Label check</h1>
@@ -40,6 +42,7 @@ export function Start({ Check }: { Check: ComponentType }) {
         Record a bottle
       </Button>
       <Button onClick={() => setMode("check")}>Check the made-up labels</Button>
+      <Button onClick={() => setMode("model")}>Try the phone's own model</Button>
       {kept && (
         <p role="status" className="text-sm">
           {kept.here} {kept.here === 1 ? "recording" : "recordings"} on this phone.

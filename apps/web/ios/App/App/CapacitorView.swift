@@ -18,6 +18,9 @@ class CaretookViewController: CAPBridgeViewController {
         super.capacitorDidLoad()
         bridge?.registerPluginInstance(PasskeySession())
         bridge?.registerPluginInstance(textCapture)
+        #if LABEL_CHECK
+        bridge?.registerPluginInstance(ModelPicker())
+        #endif
         webView?.allowsBackForwardNavigationGestures = true
     }
 }

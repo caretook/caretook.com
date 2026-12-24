@@ -5,7 +5,11 @@
 
 import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+import { COMMITTED_FOLDER } from "./checkRecordings.mjs";
 import { connectedPhone, installCheck, runQuiet } from "./device.mjs";
+import { pull } from "./pullRecordings.mjs";
+import { recordingsDir } from "./recordingsDir.mjs";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 /** Where scripts/build/native.mjs leaves the check app. */
@@ -28,6 +32,14 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       stdio: "inherit",
     });
     if (built.status !== 0) process.exit(built.status ?? 1);
+    // First whatever was recorded since the last pull, unread: an install must never be what loses one.
+    const kept = await pull(runQuiet, recordingsDir(), join(ROOT, COMMITTED_FOLDER));
+    if (kept.unreadable)
+      throw new Error(
+        `${kept.unreadable} recordings on the phone didn't copy whole: not installing over them`,
+      );
+    if (kept.onPhone)
+      console.log(`Fetched first: ${kept.written + kept.printed} new, ${kept.already} here already.`);
     installCheck(runQuiet, phone, APP);
     console.log(`Label check ${env.VITE_SCAN_BUILD} is on the phone.`);
   } catch (error) {
