@@ -14,11 +14,19 @@ import {
   isNameLine,
   isOtherField,
   readLabel,
-  startsDirections,
+  startsDirections as labelStartsDirections,
   strengthIn,
 } from "./medicationRules";
 import { linesAsRead, pageEntries, pageRows } from "./pageRows";
 import { FILL_FIRST, scanTokens } from "./scanText";
+
+/**
+ * A list's line opens directions as a label's does, and with a verb a label rarely prints, before an amount:
+ * "Mix 1 packet in water once daily", "Swallow 1 capsule", "Mezcle 1 sobre".
+ */
+const LIST_VERB =
+  /^\W*(?:mix|stir|swallow|rub|sprinkle|rinse|mezcle|mezclar|trague|tragar|frote)\s+(?:\d|one|two|an?|un[ao]?|the contents)\b/i;
+const startsDirections = (line: string) => labelStartsDirections(line) || LIST_VERB.test(line);
 
 // A printed or pasted medication list cut into one block a medicine, each read
 // by the label's own rules. A list is checked less closely than one label, so
