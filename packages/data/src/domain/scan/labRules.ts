@@ -1791,6 +1791,14 @@ function leftOver(
 }
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+/**
+ * A name with something of its row in it: a bracket of numbers alone (a range: "Sodium (133 - 146)"), a
+ * flag's letters in brackets ("ESR [HH]"), or a sign after it ("Platelets #"). A test's own name may hold a
+ * number or a bracket of words ("Vitamin B12", "Vitamina D (25-OH)").
+ */
+const NAME_HOLDS =
+  /[([][\s\d.,<>≤≥=–—%-]*\d[\s\d.,<>≤≥=–—%-]*[)\]]|[([](?:H{1,2}|L{1,2}|A|[*!↑↓^#†‡§+]{1,2})[)\]]|[*!↑↓^#†‡§]+$/;
+
 /** A line of at most this many words beside a block may be a part of it that nothing took. */
 const STRAY_WORDS = 8;
 /** And of at most this many when only a label's word, a flag's or a bare number shows it. */
@@ -2071,6 +2079,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       ...(mixed ? ["day" as const] : []),
       ...(unexplained ? ["flag" as const] : []),
       ...(/[,(/-]$/.test(title) ||
+      NAME_HOLDS.test(title) ||
       nearKnown(title) ||
       title.split(/\s+/).some((word) => {
         const bare = word.replace(/^[([]|[)\],]$/g, "");

@@ -55,10 +55,10 @@ describe("a number a device could read another way", () => {
       numbers(
         "Collected: 2026-01-09",
         ENGLISH,
-        "Platelets\t132.000\t/uL\t150.000 - 400.000",
+        "Platelets\t232.000\t/uL\t150.000 - 400.000",
         "Urea\t40\tmg/dL\t16,5 - 48,5",
       )[0],
-    ).toEqual(["132.000", "132000", "150000", "400000", []]);
+    ).toEqual(["232.000", "232000", "150000", "400000", []]);
     expect(
       numbers(
         "Collected: 2026-01-09",
