@@ -500,9 +500,9 @@ const saysChange = (line: string) =>
   WARY.test(line) || STATE_WORD.test(line) || CHANGED.test(line) || STRUCK.test(line) || CROSS.test(line);
 const A_DATE = "\\d{1,4}[./-]\\d{1,2}(?:[./-]\\d{1,4})?";
 const DATE_RANGE = new RegExp(`${A_DATE}\\s*(?:[-–—]|to|through|thru|until|a|al|hasta)\\s*${A_DATE}`, "i");
-/** A line struck through, as text keeps it: "~~Warfarin 5 mg~~", "(crossed out)". */
+/** A line struck through, as text keeps it: "~~Warfarin 5 mg~~", "(crossed out)", a stroke's end read as "1 daily~". */
 const STRUCK =
-  /~~|(?<![\p{L}\d])(?:crossed (?:out|off)|struck(?: out| through)?|strikethrough|tachad[oa]s?)(?![\p{L}\d])/iu;
+  /~~|~[ \t]*(?=\n|$)|(?<![\p{L}\d])(?:crossed (?:out|off)|struck(?: out| through)?|strikethrough|tachad[oa]s?)(?![\p{L}\d])/iu;
 /** A mark that is no letter, number or punctuation and no sign of a brand or a degree: it may say anything. */
 const ODD_MARK = /[^\P{So}®™©°]/gu;
 /**
@@ -646,7 +646,8 @@ const leftOver = (
           .map(
             (one, at) =>
               (at && /^\p{N}/u.test(one) && /^\p{N}/u.test(strength[at - 1]!) ? "\\W+" : at ? "\\W*" : "") +
-              one.replace(/[^\p{L}\p{N}\s]/gu, "\\$&"),
+              // "100 unidades/mL" is the "100 units/mL" the strength has.
+              (one === "units" ? "(?:units?|unidad(?:es)?)" : one.replace(/[^\p{L}\p{N}\s]/gu, "\\$&")),
           )
           .join("")}(?![\\p{L}\\p{N}])`,
         "giu",
@@ -770,7 +771,7 @@ const RNG = /(?<=\d\s?)rng\b/gi;
 const ONE = /(?<![\p{L}\d])[lI](?=[\dOo]{1,3}\s*(?:mg|mcg|ml|g|meq)\b)/giu;
 /** The word a form puts before the medicine's name. */
 const NAME_LABEL =
-  /^\W*(?:(?:(?:medication|medicine|drug|generic|med) name|name|medication|medicine|drug|rx|prescription|product|item|medicamento|receta|nombre(?: del medicamento)?)\s*:|(?:script|rx|prescription|item|med|medication|medicine)\s*#?\s*\d{1,2}\s*:|what\s*\?|rx\s*#\s*\d+\s+|(?:product|item|medication|medicine)\s+[–—-]\s|(?:drug|med name|medication|medicine|item|product)\s{2,}(?=\S))\s*/i;
+  /^\W*(?:(?:(?:medication|medicine|drug|generic|med) name|name|medication|medicine|drug|rx|prescription|product|item|medicamento|receta|nombre(?: del medicamento)?)\s*:|(?:script|rx|prescription|item|med|medication|medicine)\s*#?\s*\d{1,2}\s*:|what\s*\?|rx\s*#\s*\d+\s+|rx\s+\d{5,}\s+(?=[a-z])|(?:product|item|medication|medicine)\s+[–—-]\s|(?:drug|med name|medication|medicine|item|product)\s{2,}(?=\S))\s*/i;
 /** The word a form puts before the strength, which is no medicine's name. */
 const STRENGTH_LABEL = /^\W*(?:strength|concentraci[oó]n|potencia)\s*:\s*/i;
 /** Every word a form may put before a value on a line that holds several: "Medicine: X Dose: 10 mg When: …". */
@@ -901,7 +902,7 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
       return other ?? word;
     });
     const brandless = plain
-      .replace(/\s*\(([^()]*)\)/g, (all: string, inside: string, at: number) => {
+      .replace(/\s*[([]([^()[\]]*)[)\]]/g, (all: string, inside: string, at: number) => {
         const brands = inside.split(/[,;/]|\bor\b|\by\b/).map((one) => one.trim());
         const known = brands.every(
           (one) => one && (lists.matchName(one) !== null || lists.matchName(one.split(/\s+/)[0]!) !== null),
@@ -1330,6 +1331,12 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
         // "… 2 tablets twice daily. Do not crush.": said after the directions on the medicine's own line.
         cautions.push(supplied[2]!.trim());
         whole = supplied[1]!;
+      }
+      // "… 10MG TAB QTY 30": how many were sent, at the end of the medicine's own line.
+      const sent = /\s+(?:qty|quantity|cantidad)\s*[:.]?\s*\d+\s*$/i.exec(whole);
+      if (sent && strengthIn(whole.slice(0, sent.index)) !== null) {
+        ignored.push(sent[0].trim());
+        whole = whole.slice(0, sent.index);
       }
       const lone = rows.some((row) => row.cells.length === 1 && row.cells[0] === line);
       if (kind === "unread" || UNREAD_LABEL.test(whole) || SUPPLY.test(whole)) {
@@ -2592,7 +2599,7 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
     // "lisinopril (Zestril) 10 mg": a name written large in brackets between the name and its strength is its
     // brand, where it may say no state.
     const brand =
-      /^\W*\p{L}[\p{L}-]*(?:\s\p{L}[\p{L}-]*)?\s*\((\p{L}[\p{L}-]{2,24}(?:\s\p{Lu}[\p{L}-]*)?)\)\s*\d/u.exec(
+      /^\W*\p{L}[\p{L}-]*(?:\s\p{L}[\p{L}-]*)?\s*[([](\p{L}[\p{L}-]{2,24}(?:\s\p{Lu}[\p{L}-]*)?)[)\]]\s*\d/u.exec(
         printed,
       )?.[1];
     // In small letters ("Jardiance (empagliflozin) 10 mg") only a listed medicine's name is one.
@@ -2716,6 +2723,38 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
       doubt: "unsure",
       ...((!row.doubt || row.byField) && { byField: true as const }),
     };
+  }
+  // A medicine the page speaks of in two places, where either is in doubt, says it is stopped, or gives no
+  // strength ("Warfarin: not again until after the surgery" under a table that lists it): what one place says
+  // may be meant of the other, so no row of that medicine is sure, and each shows the other's printed words.
+  // Two strengths of one medicine, each a row whole and in no doubt of its own, are two rows.
+  const places = new Map<string, number[]>();
+  for (const [at, row] of found.entries()) {
+    const name = foldSearchText(row.reading.values.name ?? "");
+    if (name) places.set(name, [...(places.get(name) ?? []), at]);
+  }
+  for (const ats of places.values()) {
+    if (ats.length < 2) continue;
+    const rows = ats.map((at) => found[at]!);
+    const strengthOf = (row: ScanRow<ListedField>) => tokens(row.reading.values.strength ?? "").join("");
+    // A row whole that the page calls stopped, beside another strength still taken, is a dose that changed.
+    const clash = rows.some(
+      (row) =>
+        row.doubt === "unsure" ||
+        !row.reading.values.strength ||
+        (row.doubt === "stopped" &&
+          rows.some((other) => other.doubt !== "stopped" && strengthOf(other) === strengthOf(row))),
+    );
+    if (!clash) continue;
+    for (const [i, at] of ats.entries()) {
+      const { byField: _, ...rest } = rows[i]!;
+      const others = rows.filter((_, other) => other !== i).map((row) => row.source);
+      found[at] = {
+        ...rest,
+        source: [rest.source, ...others].join("\n"),
+        ...(rest.doubt !== "stopped" && { doubt: "unsure" as const }),
+      };
+    }
   }
   // Unread lines with no word of stopping or changing are an aside: for the person to wave off, word for word.
   /** The first printed line of every row: a medicine's own. */

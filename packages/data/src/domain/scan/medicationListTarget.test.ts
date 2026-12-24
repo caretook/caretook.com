@@ -135,6 +135,91 @@ describe("medicationListTarget", () => {
     expect(under("she is off these now")).toEqual(["unsure", "unsure"]);
   });
 
+  it("leaves no row of a medicine sure when the page speaks of it twice and one place is in doubt or gives no strength", () => {
+    const read = (...lines: string[]) =>
+      rowsOf(typed(...lines)).map(({ reading, doubt, source }) => [
+        reading.values.name,
+        doubt ?? null,
+        source,
+      ]);
+    const TABLE = [
+      "Medicine\tStrength\tHow taken",
+      "Lisinopril\t10 mg\t1 tablet daily",
+      "Warfarin\t5 mg\t1 tablet every evening",
+      "Metformin\t500 mg\t1 tablet twice daily",
+    ];
+    const paused = read(...TABLE, "Warfarin: not again until after the surgery on 3/4");
+    expect(paused.map(([name, doubt]) => [name, doubt])).toEqual([
+      ["Lisinopril", null],
+      ["Warfarin", "unsure"],
+      ["Metformin", null],
+      ["Warfarin", "unsure"],
+    ]);
+    // Each shows what the other place says, beside its own line.
+    expect(paused[1]![2]).toContain("not again until after the surgery");
+    expect(paused[3]![2]).toContain("1 tablet every evening");
+    // A second mention with no strength is doubt enough, however plain it reads.
+    expect(read(...TABLE, "Warfarin - 1 tablet daily").map(([, doubt]) => doubt)).toEqual([
+      null,
+      "unsure",
+      null,
+      "unsure",
+    ]);
+    // A dose that changed: the old strength stopped, the new one a row whole, stays as read.
+    expect(
+      read(
+        "Medicine\tStrength\tHow taken\tStatus",
+        "Warfarin\t3 mg\t1 tablet every evening\tActive",
+        "Warfarin\t5 mg\t1 tablet every evening\tDiscontinued",
+        "Metformin\t500 mg\t1 tablet twice daily\tActive",
+      ).map(([, doubt]) => doubt),
+    ).toEqual([null, "stopped", null]);
+    // Two strengths of one medicine, each a row whole, are two rows.
+    expect(read(...TABLE, "Warfarin\t2 mg\t1 tablet on Sundays").map(([, doubt]) => doubt)).toEqual([
+      null,
+      null,
+      null,
+      null,
+    ]);
+  });
+
+  it("reads a receipt's lines, a unit in Spanish and a brand in square brackets; a stroke's end is a strike", () => {
+    const read = (...lines: string[]) =>
+      rowsOf(typed(...lines)).map(({ reading, doubt }) => [
+        reading.values.name ?? reading.values.nameRead,
+        reading.values.strength,
+        doubt ?? null,
+      ]);
+    expect(read("RX 4410231 LISINOPRIL 10MG TAB QTY 30", "RX 4410232 METFORMIN 500MG TAB QTY 60")).toEqual([
+      ["Lisinopril", "10 mg", null],
+      ["Metformin", "500 mg", null],
+    ]);
+    expect(
+      read(
+        "Insulina glargina 100 unidades/mL - 10 unidades por la noche",
+        "Metformin 500 mg - 1 tableta con cada comida",
+      ),
+    ).toEqual([
+      ["Insulina glargina", "100 units/mL", null],
+      ["Metformin", "500 mg", null],
+    ]);
+    expect(
+      read("Lisinopril [Zestril] 10 mg - 1 tablet daily", "Metformin [Glucophage] 500 mg - 1 tablet daily"),
+    ).toEqual([
+      ["Lisinopril", "10 mg", null],
+      ["Metformin", "500 mg", null],
+    ]);
+    // A word of state in the brand's place is no brand.
+    expect(
+      read("Lisinopril [Zestril] 10 mg - 1 tablet daily", "Metformin [Stopped] 500 mg - 1 tablet daily").map(
+        ([, , doubt]) => doubt,
+      ),
+    ).not.toContain(null);
+    expect(read("Lisinopril 10 mg 1 daily~", "Metformin 500 mg 1 daily").map(([, , doubt]) => doubt)).toEqual(
+      ["unsure", "page"],
+    );
+  });
+
   it("fills what stands after a medicine's colon as how it is taken, and for a look where it opens as no rule knows", () => {
     const read = (...lines: string[]) =>
       rowsOf(typed(...lines)).map(({ reading, doubt }) => [
