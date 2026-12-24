@@ -1,0 +1,477 @@
+{
+  "english": {
+    "taughtMedicines": [
+      "Metformin",
+      "Lisinopril",
+      "Acetaminophen",
+      "Tylenol",
+      "Atorvastatin",
+      "Lipitor",
+      "Furosemide",
+      "Lasix",
+      "Donepezil",
+      "Lactulose",
+      "Latanoprost"
+    ],
+    "taughtOthers": [
+      "Dr. Sandra Lee",
+      "Dr. Elena Alvarez",
+      "Riverside Dialysis",
+      "Sam Rivera",
+      "Jo Okafor",
+      "Nina Patel"
+    ],
+    "controls": ["Amlodipine", "Gabapentin"],
+    "lines": [
+      {
+        "line": 1,
+        "text": "Gave metformin at eight.",
+        "medicines": ["Metformin"],
+        "providers": [],
+        "controls": []
+      },
+      {
+        "line": 2,
+        "text": "Mom took her metformin with breakfast.",
+        "medicines": ["Metformin"],
+        "providers": [],
+        "controls": []
+      },
+      {
+        "line": 3,
+        "text": "Gave lisinopril ten milligrams at 8:15 a.m.",
+        "medicines": ["Lisinopril"],
+        "providers": [],
+        "controls": []
+      },
+      {
+        "line": 4,
+        "text": "Mom refused the lactulose.",
+        "medicines": ["Lactulose"],
+        "providers": [],
+        "controls": []
+      },
+      {
+        "line": 5,
+        "text": "Fifteen milliliters of lactulose after dinner.",
+        "medicines": ["Lactulose"],
+        "providers": [],
+        "controls": []
+      },
+      {
+        "line": 6,
+        "text": "Gave two Tylenol for knee pain.",
+        "medicines": ["Tylenol"],
+        "providers": [],
+        "controls": []
+      },
+      {
+        "line": 7,
+        "text": "Acetaminophen five hundred milligrams, two tablets at noon.",
+        "medicines": ["Acetaminophen"],
+        "providers": [],
+        "controls": []
+      },
+      {
+        "line": 8,
+        "text": "Skipped the atorvastatin last night.",
+        "medicines": ["Atorvastatin"],
+        "providers": [],
+        "controls": []
+      },
+      {
+        "line": 9,
+        "text": "Gave Lipitor at bedtime.",
+        "medicines": ["Lipitor"],
+        "providers": [],
+        "controls": []
+      },
+      {
+        "line": 10,
+        "text": "Furosemide forty milligrams this morning.",
+        "medicines": ["Furosemide"],
+        "providers": [],
+        "controls": []
+      },
+      {
+        "line": 11,
+        "text": "Gave Lasix, ankles are swollen.",
+        "medicines": ["Lasix"],
+        "providers": [],
+        "controls": []
+      },
+      {
+        "line": 12,
+        "text": "Donepezil at nine p.m.",
+        "medicines": ["Donepezil"],
+        "providers": [],
+        "controls": []
+      },
+      {
+        "line": 13,
+        "text": "One drop of latanoprost in each eye.",
+        "medicines": ["Latanoprost"],
+        "providers": [],
+        "controls": []
+      },
+      {
+        "line": 14,
+        "text": "Administered one tablet of lisinopril.",
+        "medicines": ["Lisinopril"],
+        "providers": [],
+        "controls": []
+      },
+      {
+        "line": 15,
+        "text": "Gave metformin and lisinopril at eight, skipped the Lasix.",
+        "medicines": ["Metformin", "Lisinopril", "Lasix"],
+        "providers": [],
+        "controls": []
+      },
+      {
+        "line": 16,
+        "text": "Gave evening meds.",
+        "medicines": [],
+        "providers": [],
+        "controls": []
+      },
+      {
+        "line": 17,
+        "text": "Blood pressure 130 over 85, heart rate 72.",
+        "medicines": [],
+        "providers": [],
+        "controls": []
+      },
+      {
+        "line": 18,
+        "text": "Pain four, left knee.",
+        "medicines": [],
+        "providers": [],
+        "controls": []
+      },
+      {
+        "line": 19,
+        "text": "To-do, call the pharmacy about the lactulose refill.",
+        "medicines": ["Lactulose"],
+        "providers": [],
+        "controls": []
+      },
+      {
+        "line": 20,
+        "text": "Doctor Lee Friday at 2 p.m.",
+        "medicines": [],
+        "providers": ["Doctor Lee"],
+        "controls": []
+      },
+      {
+        "line": 21,
+        "text": "Doctor Alvarez said to stop the furosemide.",
+        "medicines": ["Furosemide"],
+        "providers": ["Doctor Alvarez"],
+        "controls": []
+      },
+      {
+        "line": 22,
+        "text": "Riverside Dialysis moved Tuesday to ten.",
+        "medicines": [],
+        "providers": ["Riverside Dialysis"],
+        "controls": []
+      },
+      {
+        "line": 23,
+        "text": "Gave amlodipine at eight.",
+        "medicines": [],
+        "providers": [],
+        "controls": ["Amlodipine"]
+      },
+      {
+        "line": 24,
+        "text": "Gabapentin at bedtime.",
+        "medicines": [],
+        "providers": [],
+        "controls": ["Gabapentin"]
+      }
+    ]
+  },
+  "spanish": {
+    "taughtMedicines": [
+      "Metformina",
+      "Lisinopril",
+      "Acetaminofén",
+      "Tylenol",
+      "Atorvastatina",
+      "Lipitor",
+      "Furosemida",
+      "Lasix",
+      "Donepezilo",
+      "Lactulosa",
+      "Latanoprost"
+    ],
+    "taughtOthers": [
+      "Dr. Sandra Lee",
+      "Dr. Elena Alvarez",
+      "Riverside Dialysis",
+      "Sam Rivera",
+      "Jo Okafor",
+      "Nina Patel"
+    ],
+    "controls": ["Amlodipino", "Gabapentina"],
+    "lines": [
+      {
+        "line": 1,
+        "text": "Le di la metformina a las ocho.",
+        "medicines": ["Metformina"],
+        "providers": [],
+        "controls": []
+      },
+      {
+        "line": 2,
+        "text": "Mamá tomó la metformina con el desayuno.",
+        "medicines": ["Metformina"],
+        "providers": [],
+        "controls": []
+      },
+      {
+        "line": 3,
+        "text": "Le di lisinopril de diez miligramos.",
+        "medicines": ["Lisinopril"],
+        "providers": [],
+        "controls": []
+      },
+      {
+        "line": 4,
+        "text": "Mamá no quiso la lactulosa.",
+        "medicines": ["Lactulosa"],
+        "providers": [],
+        "controls": []
+      },
+      {
+        "line": 5,
+        "text": "Quince mililitros de lactulosa después de la cena.",
+        "medicines": ["Lactulosa"],
+        "providers": [],
+        "controls": []
+      },
+      {
+        "line": 6,
+        "text": "Le di dos Tylenol para el dolor de rodilla.",
+        "medicines": ["Tylenol"],
+        "providers": [],
+        "controls": []
+      },
+      {
+        "line": 7,
+        "text": "Acetaminofén de quinientos miligramos al mediodía.",
+        "medicines": ["Acetaminofén"],
+        "providers": [],
+        "controls": []
+      },
+      {
+        "line": 8,
+        "text": "No tomó la atorvastatina anoche.",
+        "medicines": ["Atorvastatina"],
+        "providers": [],
+        "controls": []
+      },
+      {
+        "line": 9,
+        "text": "Furosemida de cuarenta miligramos esta mañana.",
+        "medicines": ["Furosemida"],
+        "providers": [],
+        "controls": []
+      },
+      {
+        "line": 10,
+        "text": "Donepezilo a las nueve de la noche.",
+        "medicines": ["Donepezilo"],
+        "providers": [],
+        "controls": []
+      },
+      {
+        "line": 11,
+        "text": "Una gota de latanoprost en cada ojo.",
+        "medicines": ["Latanoprost"],
+        "providers": [],
+        "controls": []
+      },
+      {
+        "line": 12,
+        "text": "Presión 130 sobre 85, pulso 72.",
+        "medicines": [],
+        "providers": [],
+        "controls": []
+      },
+      {
+        "line": 13,
+        "text": "La doctora Alvarez dijo que suspendiera la furosemida.",
+        "medicines": ["Furosemida"],
+        "providers": ["doctora Alvarez"],
+        "controls": []
+      },
+      {
+        "line": 14,
+        "text": "Le di amlodipino a las ocho.",
+        "medicines": [],
+        "providers": [],
+        "controls": ["Amlodipino"]
+      }
+    ]
+  },
+  "noisyLines": [2, 3, 5, 8, 10, 13, 15, 19],
+  "visit": [
+    {
+      "speaker": "Caretaker (Sam)",
+      "text": "Before we start: I'm recording this visit on my phone so I can remember it. Is that all right with everyone?"
+    },
+    {
+      "speaker": "Doctor (Dr. Lee)",
+      "text": "That's fine with me."
+    },
+    {
+      "speaker": "Patient (Rosa)",
+      "text": "Yes, go ahead."
+    },
+    {
+      "speaker": "Doctor (Dr. Lee)",
+      "text": "Good. So, Rosa, how have the last three months been?"
+    },
+    {
+      "speaker": "Patient (Rosa)",
+      "text": "Tired. And my ankles puff up by the evening."
+    },
+    {
+      "speaker": "Caretaker (Sam)",
+      "text": "The swelling is worse since about two weeks ago. Her shoes don't fit by dinner time."
+    },
+    {
+      "speaker": "Doctor (Dr. Lee)",
+      "text": "Are you taking the furosemide every morning?"
+    },
+    {
+      "speaker": "Patient (Rosa)",
+      "text": "Most mornings."
+    },
+    {
+      "speaker": "Caretaker (Sam)",
+      "text": "She skipped it maybe three times last week, because it makes her get up so often."
+    },
+    {
+      "speaker": "Doctor (Dr. Lee)",
+      "text": "I understand. Let's keep the furosemide at forty milligrams, but take it right at breakfast, not later, so it wears off before bed. Any dizziness when you stand up?"
+    },
+    {
+      "speaker": "Patient (Rosa)",
+      "text": "A little, in the morning."
+    },
+    {
+      "speaker": "Doctor (Dr. Lee)",
+      "text": "Your blood pressure today is 118 over 70, which is on the low side for you. I'd like to cut the lisinopril from ten milligrams to five milligrams, once a day. You can split the tablets you have until the new prescription is ready."
+    },
+    {
+      "speaker": "Caretaker (Sam)",
+      "text": "So lisinopril goes down to five. Starting tomorrow?"
+    },
+    {
+      "speaker": "Doctor (Dr. Lee)",
+      "text": "Starting tomorrow morning. And please check her blood pressure at home each morning for two weeks and write it down. If the top number goes over 150, call the office."
+    },
+    {
+      "speaker": "Caretaker (Sam)",
+      "text": "Over 150, call. Got it."
+    },
+    {
+      "speaker": "Doctor (Dr. Lee)",
+      "text": "The blood sugar numbers look good. Her A1c is 6.8, down from 7.4. Keep the metformin just as it is, five hundred milligrams with breakfast."
+    },
+    {
+      "speaker": "Patient (Rosa)",
+      "text": "The metformin upsets my stomach sometimes."
+    },
+    {
+      "speaker": "Doctor (Dr. Lee)",
+      "text": "Taking it in the middle of the meal, not before, usually helps. If it keeps bothering you, tell me and we can try the extended release kind."
+    },
+    {
+      "speaker": "Caretaker (Sam)",
+      "text": "What about the constipation? We've been giving the lactulose, fifteen milliliters after dinner."
+    },
+    {
+      "speaker": "Doctor (Dr. Lee)",
+      "text": "Is it working?"
+    },
+    {
+      "speaker": "Patient (Rosa)",
+      "text": "Not really."
+    },
+    {
+      "speaker": "Doctor (Dr. Lee)",
+      "text": "You can go up to thirty milliliters of lactulose once a day. If there's no change in a week, let me know."
+    },
+    {
+      "speaker": "Caretaker (Sam)",
+      "text": "And she's still taking Tylenol for her knee, two tablets, usually twice a day."
+    },
+    {
+      "speaker": "Doctor (Dr. Lee)",
+      "text": "That's fine. No more than six of the five hundred milligram tablets in a day. And no ibuprofen, please, not with her kidneys."
+    },
+    {
+      "speaker": "Caretaker (Sam)",
+      "text": "No ibuprofen. Okay."
+    },
+    {
+      "speaker": "Doctor (Dr. Lee)",
+      "text": "I'm not changing the atorvastatin or the donepezil. How is her memory, day to day?"
+    },
+    {
+      "speaker": "Caretaker (Sam)",
+      "text": "About the same. She asked twice yesterday what day it was, but she knew all the grandchildren on Sunday."
+    },
+    {
+      "speaker": "Doctor (Dr. Lee)",
+      "text": "That sounds stable. I'd like some blood work before I see you again: a kidney panel and potassium, in about two weeks. You don't need to fast. The lab downstairs takes walk-ins until four."
+    },
+    {
+      "speaker": "Caretaker (Sam)",
+      "text": "Kidney panel and potassium, two weeks, no fasting."
+    },
+    {
+      "speaker": "Doctor (Dr. Lee)",
+      "text": "And I'd like her eyes checked. When did she last see Dr. Alvarez?"
+    },
+    {
+      "speaker": "Caretaker (Sam)",
+      "text": "Last spring, I think. She's still using the latanoprost drops, one drop in each eye at night."
+    },
+    {
+      "speaker": "Doctor (Dr. Lee)",
+      "text": "Then please make an appointment with Dr. Alvarez in the next couple of months. I'll see Rosa back here in six weeks. Thursday the fourth of February, at ten thirty, if that works."
+    },
+    {
+      "speaker": "Caretaker (Sam)",
+      "text": "Thursday, February fourth, ten thirty. That works."
+    },
+    {
+      "speaker": "Patient (Rosa)",
+      "text": "Do I still go to dialysis the same days?"
+    },
+    {
+      "speaker": "Doctor (Dr. Lee)",
+      "text": "Yes, nothing changes at Riverside Dialysis. Tuesday, Thursday, Saturday."
+    },
+    {
+      "speaker": "Doctor (Dr. Lee)",
+      "text": "Any other questions?"
+    },
+    {
+      "speaker": "Caretaker (Sam)",
+      "text": "Just to say it back: furosemide stays at forty but at breakfast, lisinopril down to five, lactulose up to thirty, blood pressure every morning, labs in two weeks, eye appointment, and back here February fourth."
+    },
+    {
+      "speaker": "Doctor (Dr. Lee)",
+      "text": "Exactly right."
+    }
+  ],
+  "visitProviders": ["Dr. Alvarez", "Riverside Dialysis"],
+  "visitControls": ["Ibuprofen"]
+}

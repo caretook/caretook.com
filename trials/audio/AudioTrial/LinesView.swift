@@ -1,0 +1,298 @@
+import SwiftUI
+
+/// Who reads what, then the phone hears it all.
+struct LinesView: View {
+    @Environment(Store.self) private var store
+    @State private var reader = 1
+    @State private var progress: (done: Int, of: Int)?
+
+    var body: some View {
+        List {
+            Section {
+                Picker("Reader", selection: $reader) { ForEach(1 ... 3, id: \.self) { Text("Reader \($0)").tag($0) } }
+                    .pickerStyle(.segmented)
+                ForEach(Round.allCases, id: \.self) { round in
+                    NavigationLink {
+                        RoundView(reader: reader, round: round)
+                    } label: {
+                        row(round.title, done: store.script.lines(of: round).count - store.unread(reader, round).count, round)
+                    }
+                    if store.isRead(reader, round) {
+                        NavigationLink {
+                            KeyboardRoundView(reader: reader, round: round)
+                        } label: {
+                            row("Same lines, keyboard's microphone", done: typed(round), round)
+                        }
+                    }
+                }
+            } footer: {
+                Text("Only for readers who agreed to be recorded. The recordings are deleted at the end. Any round can be skipped.")
+            }
+            Section {
+                if let progress {
+                    ProgressView(value: Double(progress.done), total: Double(max(1, progress.of))) {
+                        Text("Hearing \(progress.done) of \(progress.of). Keep the app open.")
+                    }
+                } else if !waiting.isEmpty {
+                    BigButton(title: "Hear the recordings") { Task { await hear(waiting) } }
+                } else if !failed.isEmpty {
+                    Button("Try the \(failed.count) that failed again") { Task { await hear(failed) } }
+                } else {
+                    Text(store.results.takes.isEmpty ? "Nothing recorded yet." : "Everything recorded has been heard.")
+                }
+            } header: {
+                Text("Then")
+            }
+            CountsView()
+        }
+        .navigationTitle("Jot lines")
+        .navigationBarBackButtonHidden(progress != nil)
+        .disabled(progress != nil)
+        .awake(progress != nil)
+    }
+
+    private func row(_ title: String, done: Int, _ round: Round) -> some View {
+        let all = store.script.lines(of: round).count
+        return HStack {
+            Text(title)
+            Spacer()
+            if done == all { Image(systemName: "checkmark").foregroundStyle(.green) } else { Text("\(done) of \(all)").foregroundStyle(.secondary) }
+        }
+    }
+
+    private func typed(_ round: Round) -> Int {
+        store.results.rows.filter { $0.reader == reader && $0.round == round && $0.way == .keyboard }.count
+    }
+
+    private typealias Listen = (take: Take, way: Way)
+
+    private var pairs: [Listen] {
+        store.results.takes.filter { Recorder.exists(Recorder.file($0)) }.flatMap { take in Way.hearing.map { (take, $0) } }
+    }
+    private var waiting: [Listen] { pairs.filter { store.row($0.take, $0.way) == nil } }
+    /// Ways this phone doesn't offer stay as they are.
+    private var failed: [Listen] {
+        pairs.filter {
+            let failure = store.row($0.take, $0.way)?.failure
+            return failure != nil && failure != "notOffered" && failure != "languageNotOffered"
+        }
+    }
+
+    private func hear(_ listens: [Listen]) async {
+        progress = (0, listens.count)
+        // One language at a time: switching makes the phone load another.
+        for (take, way) in listens.sorted(by: { ($0.take.round == .spanish ? 1 : 0) < ($1.take.round == .spanish ? 1 : 0) }) {
+            let language = take.round.language
+            let heard = await Listener.listen(
+                file: Recorder.file(take), language: language, way: way, names: store.script[language].taught
+            )
+            store.set(way, for: take, heard: heard.text, failure: heard.failure, milliseconds: heard.milliseconds)
+            progress?.done += 1
+        }
+        progress = nil
+    }
+}
+
+/// One line at a time, one button.
+struct RoundView: View {
+    @Environment(Store.self) private var store
+    @Environment(Recorder.self) private var recorder
+    let reader: Int
+    let round: Round
+    /// A line being read over, though it's recorded.
+    @State private var over: ScriptLine?
+    @State private var last: ScriptLine?
+    @State private var problem: String?
+
+    var body: some View {
+        VStack(spacing: 24) {
+            if let line = over ?? store.unread(reader, round).first {
+                Text("Reader \(reader), line \(line.line)").foregroundStyle(.secondary)
+                if round == .noise { Text("With the TV or tap running").foregroundStyle(.secondary) }
+                Spacer()
+                Text(line.text)
+                    .font(.system(size: 38, weight: .semibold))
+                    .multilineTextAlignment(.center)
+                    .minimumScaleFactor(0.6)
+                Label("Recording, read it now", systemImage: "waveform")
+                    .foregroundStyle(.red)
+                    .opacity(recorder.line == nil ? 0 : 1)
+                Spacer()
+                if let problem { Text(problem).foregroundStyle(.red) }
+                if recorder.line == nil {
+                    BigButton(title: "Record") { start(line) }
+                } else {
+                    BigButton(title: "Next", tint: .green) { finish(line) }
+                }
+                Button("Again") { again(line) }
+                    .font(.title3)
+                    .frame(minHeight: 44)
+                    .disabled(recorder.line == nil && last == nil)
+            } else {
+                Spacer()
+                Image(systemName: "checkmark.circle.fill").font(.system(size: 60)).foregroundStyle(.green)
+                Text("That round is done.").font(.title.bold())
+                Text("Next, the same lines once more with the keyboard's microphone.").multilineTextAlignment(.center)
+                NavigationLink("Go to the keyboard's round") { KeyboardRoundView(reader: reader, round: round) }
+                    .buttonStyle(.borderedProminent)
+                if let last { Button("Read line \(last.line) again") { over = last } }
+                Spacer()
+            }
+        }
+        .padding()
+        .navigationTitle(round.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .awake(true)
+        .onAppear { open() }
+        .onDisappear {
+            recorder.cancelLine()
+            recorder.close()
+        }
+    }
+
+    private func open() {
+        do { try recorder.open() } catch { problem = "The microphone isn't ready: \(failureKind(error))" }
+    }
+
+    private func start(_ line: ScriptLine) {
+        problem = nil
+        do { try recorder.startLine(Take(reader: reader, round: round, line: line.line)) } catch {
+            problem = "Couldn't record: \(failureKind(error))"
+        }
+    }
+
+    private func finish(_ line: ScriptLine) {
+        do {
+            store.add(try recorder.finishLine())
+            last = line
+            over = nil
+        } catch {
+            problem = "That one wasn't kept. Please read it again. (\(failureKind(error)))"
+        }
+    }
+
+    /// While recording, starts the line over; before it, goes back to the one just read.
+    private func again(_ line: ScriptLine) {
+        if recorder.line != nil { start(line) } else { over = last }
+    }
+}
+
+/// The same lines into a text box, by the keyboard's own microphone.
+struct KeyboardRoundView: View {
+    @Environment(Store.self) private var store
+    let reader: Int
+    let round: Round
+    @State private var text = ""
+    @State private var saving = false
+    /// Makes a new box for each line and each try, so late words can't fall into the next.
+    @State private var box = 0
+    @FocusState private var focused: Bool
+
+    private var line: ScriptLine? {
+        store.script.lines(of: round).first { store.row(take($0), .keyboard) == nil }
+    }
+
+    private func take(_ line: ScriptLine) -> Take { Take(reader: reader, round: round, line: line.line) }
+
+    var body: some View {
+        VStack(spacing: 16) {
+            if let line {
+                Text("Reader \(reader), line \(line.line)").foregroundStyle(.secondary)
+                Text(line.text).font(.title.bold()).multilineTextAlignment(.center).minimumScaleFactor(0.6)
+                TextField("Tap the keyboard's microphone and read", text: $text, axis: .vertical)
+                    .id(box)
+                    .textFieldStyle(.roundedBorder)
+                    .font(.title3)
+                    .focused($focused)
+                if round == .spanish { Text("Switch to the Spanish keyboard first.").foregroundStyle(.secondary) }
+                BigButton(title: saving ? "Saving…" : text.isEmpty ? "Nothing came out" : "Next", tint: text.isEmpty ? .gray : .green) {
+                    Task { await save(line) }
+                }
+                .disabled(saving)
+                Button("Again") { clear() }.font(.title3).frame(minHeight: 44).disabled(saving)
+                Spacer()
+            } else {
+                Spacer()
+                Image(systemName: "checkmark.circle.fill").font(.system(size: 60)).foregroundStyle(.green)
+                Text("The keyboard's round is done.").font(.title.bold())
+                Spacer()
+            }
+        }
+        .padding()
+        .navigationTitle(round.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .awake(true)
+        .onAppear { focused = line != nil }
+    }
+
+    private func save(_ line: ScriptLine) async {
+        saving = true
+        // Leaving the box ends dictation; its last words can come a moment later.
+        focused = false
+        try? await Task.sleep(for: .milliseconds(800))
+        store.set(.keyboard, for: take(line), heard: text, failure: nil, milliseconds: nil)
+        clear()
+        saving = false
+    }
+
+    private func clear() {
+        text = ""
+        box += 1
+        Task {
+            try? await Task.sleep(for: .milliseconds(100))
+            focused = true
+        }
+    }
+}
+
+/// Names right of names said, per round and way, and whether the mark is met.
+struct CountsView: View {
+    @Environment(Store.self) private var store
+
+    var body: some View {
+        ForEach(Round.allCases, id: \.self) { round in
+            let rows = store.results.rows.filter { $0.round == round }
+            if !rows.isEmpty {
+                Section {
+                    Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
+                        GridRow {
+                            Text("Way")
+                            Text("Right")
+                            Text("False")
+                            Text("Swapped")
+                        }
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        ForEach(Way.allCases, id: \.self) { way in
+                            let counts = rows.filter { $0.way == way }.map(\.count)
+                            if !counts.isEmpty {
+                                GridRow {
+                                    Text(way.title)
+                                    Text("\(counts.map(\.medicinesHeard.count).reduce(0, +)) of \(counts.map(\.medicinesSaid.count).reduce(0, +))")
+                                    Text("\(counts.map(\.falseMedicines.count).reduce(0, +))")
+                                    Text("\(counts.map(\.swaps.count).reduce(0, +))")
+                                }
+                            }
+                        }
+                    }
+                    if round == .quiet { verdict }
+                } header: {
+                    Text(round.title)
+                } footer: {
+                    Text("Medicine names right of those said; ordinary words turned into a medicine; one medicine heard as another.")
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private var verdict: some View {
+        let marks = Way.taught.map { mark($0, takes: store.results.takes, rows: store.results.rows, script: store.script) }
+        if let way = store.openWith {
+            Label("Pass, with \(way.title.lowercased()). The visit is open.", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+        } else if marks.allSatisfy({ $0.complete && !$0.readers.isEmpty }) {
+            Label("Stop: the taught names missed the mark.", systemImage: "xmark.octagon.fill").foregroundStyle(.red)
+        } else {
+            Text("No verdict until a reader's 24 lines are all read and heard.").foregroundStyle(.secondary)
+        }
+    }
+}

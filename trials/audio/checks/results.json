@@ -1,0 +1,171 @@
+{
+  "rows": [
+    {
+      "reader": 1,
+      "round": "quiet",
+      "line": 1,
+      "way": "hints",
+      "heard": "Gave metformin at eight",
+      "milliseconds": 900,
+      "count": {
+        "medicinesSaid": ["Metformin"],
+        "medicinesHeard": ["Metformin"],
+        "providersSaid": [],
+        "providersHeard": [],
+        "controlsSaid": [],
+        "controlsHeard": [],
+        "falseMedicines": [],
+        "swaps": []
+      }
+    },
+    {
+      "reader": 1,
+      "round": "quiet",
+      "line": 1,
+      "way": "plain",
+      "heard": "Gave met for men at eight.",
+      "milliseconds": 900,
+      "count": {
+        "medicinesSaid": ["Metformin"],
+        "medicinesHeard": [],
+        "providersSaid": [],
+        "providersHeard": [],
+        "controlsSaid": [],
+        "controlsHeard": [],
+        "falseMedicines": [],
+        "swaps": []
+      }
+    },
+    {
+      "reader": 1,
+      "round": "quiet",
+      "line": 1,
+      "way": "model",
+      "heard": "Gave metformin at 8.",
+      "milliseconds": 900,
+      "count": {
+        "medicinesSaid": ["Metformin"],
+        "medicinesHeard": ["Metformin"],
+        "providersSaid": [],
+        "providersHeard": [],
+        "controlsSaid": [],
+        "controlsHeard": [],
+        "falseMedicines": [],
+        "swaps": []
+      }
+    },
+    {
+      "reader": 1,
+      "round": "quiet",
+      "line": 3,
+      "way": "hints",
+      "heard": "Gave lisinopril 10 mg at 8:15 a.m.",
+      "milliseconds": 900,
+      "count": {
+        "medicinesSaid": ["Lisinopril"],
+        "medicinesHeard": ["Lisinopril"],
+        "providersSaid": [],
+        "providersHeard": [],
+        "controlsSaid": [],
+        "controlsHeard": [],
+        "falseMedicines": [],
+        "swaps": []
+      }
+    },
+    {
+      "reader": 1,
+      "round": "quiet",
+      "line": 20,
+      "way": "hints",
+      "heard": "Dr. Lee Friday at 2 PM.",
+      "milliseconds": 900,
+      "count": {
+        "medicinesSaid": [],
+        "medicinesHeard": [],
+        "providersSaid": ["Doctor Lee"],
+        "providersHeard": ["Doctor Lee"],
+        "controlsSaid": [],
+        "controlsHeard": [],
+        "falseMedicines": [],
+        "swaps": []
+      }
+    },
+    {
+      "reader": 1,
+      "round": "quiet",
+      "line": 16,
+      "way": "hints",
+      "heard": "Gave evening Lasix.",
+      "milliseconds": 900,
+      "count": {
+        "medicinesSaid": [],
+        "medicinesHeard": [],
+        "providersSaid": [],
+        "providersHeard": [],
+        "controlsSaid": [],
+        "controlsHeard": [],
+        "falseMedicines": ["Lasix"],
+        "swaps": []
+      }
+    },
+    {
+      "reader": 1,
+      "round": "quiet",
+      "line": 23,
+      "way": "hints",
+      "heard": "Gave metformin at eight.",
+      "milliseconds": 900,
+      "count": {
+        "medicinesSaid": [],
+        "medicinesHeard": [],
+        "providersSaid": [],
+        "providersHeard": [],
+        "controlsSaid": ["Amlodipine"],
+        "controlsHeard": [],
+        "falseMedicines": [],
+        "swaps": [
+          {
+            "said": "Amlodipine",
+            "heard": "Metformin"
+          }
+        ]
+      }
+    },
+    {
+      "reader": 1,
+      "round": "quiet",
+      "line": 2,
+      "way": "model",
+      "milliseconds": 900,
+      "count": {
+        "medicinesSaid": ["Metformin"],
+        "medicinesHeard": [],
+        "providersSaid": [],
+        "providersHeard": [],
+        "controlsSaid": [],
+        "controlsHeard": [],
+        "falseMedicines": [],
+        "swaps": []
+      },
+      "failure": "timedOut"
+    },
+    {
+      "reader": 1,
+      "round": "spanish",
+      "line": 1,
+      "way": "hints",
+      "heard": "Le di la metformina a las ocho.",
+      "milliseconds": 900,
+      "count": {
+        "medicinesSaid": ["Metformina"],
+        "medicinesHeard": ["Metformina"],
+        "providersSaid": [],
+        "providersHeard": [],
+        "controlsSaid": [],
+        "controlsHeard": [],
+        "falseMedicines": [],
+        "swaps": []
+      }
+    }
+  ]
+}

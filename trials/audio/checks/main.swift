@@ -1,0 +1,147 @@
+import Foundation
+
+// Plain checks of the counting and the cutting, run on the Mac by check.sh. With `--visit` it prints the
+// visit to read aloud instead, and with `--speech` the same for the Mac's voice.
+
+let folder = URL(fileURLWithPath: CommandLine.arguments[1])
+let script = try JSONDecoder().decode(
+    Script.self, from: Data(contentsOf: folder.appendingPathComponent("AudioTrial/script.json"))
+)
+
+if CommandLine.arguments.contains("--visit") {
+    print("# The visit\n\nMade up. Read it at talking pace, one voice per speaker.\n")
+    for part in script.visit { print("**\(part.speaker):** \(part.text)\n") }
+    exit(0)
+}
+if CommandLine.arguments.contains("--speech") {
+    for part in script.visit { print("\(part.text) [[slnc 500]]") }
+    exit(0)
+}
+
+var failures = 0
+func check(_ right: Bool, _ what: String) {
+    if !right {
+        failures += 1
+        print("FAILED: \(what)")
+    }
+}
+
+let english = script.english
+let spanish = script.spanish
+func line(_ number: Int, _ lines: Script.Lines = english) -> ScriptLine { lines.lines.first { $0.line == number }! }
+func count(_ line: ScriptLine, _ heard: String, _ lines: Script.Lines = english) -> NameCount {
+    countNames(line: line, heard: heard, taught: lines.taughtMedicines)
+}
+
+// Names
+var got = count(line(1), "Gave Metformin at 8")
+check(got.medicinesHeard == ["Metformin"] && got.falseMedicines.isEmpty && got.swaps.isEmpty, "a right name")
+got = count(line(1), "Gave met for men at eight.")
+check(got.medicinesHeard.isEmpty && got.falseMedicines.isEmpty && got.swaps.isEmpty, "a misheard name")
+got = count(line(13, spanish), "La doctora Álvarez dijo que suspendiera la furosemida", spanish)
+check(got.medicinesHeard == ["Furosemida"] && got.providersHeard == ["doctora Alvarez"], "an accent added")
+got = count(line(7, spanish), "acetaminofen de 500 mg al mediodia", spanish)
+check(got.medicinesHeard == ["Acetaminofén"], "an accent left out")
+got = count(line(15), "Gave metformin and listen april at eight, skipped the Lasix.")
+check(got.medicinesSaid.count == 3 && got.medicinesHeard == ["Metformin", "Lasix"], "three names, one missed")
+got = count(line(6), "Gave two acetaminophen for knee pain.")
+check(
+    got.medicinesHeard.isEmpty && got.swaps == [Swap(said: "Tylenol", heard: "Acetaminophen")]
+        && got.falseMedicines.isEmpty, "a brand heard as its generic"
+)
+got = count(line(16), "Gave evening Lasix.")
+check(got.falseMedicines == ["Lasix"] && got.swaps.isEmpty, "an ordinary word turned into a medicine")
+got = count(line(1), "Lasix met for men at eight")
+check(got.swaps.count + got.falseMedicines.count == 1 && got.medicinesHeard.isEmpty, "one harm counts once")
+got = count(line(2), "Mom took her met for men with Lasix.")
+check(got.falseMedicines == ["Lasix"] && got.swaps.isEmpty, "a false medicine away from the missed one")
+got = count(line(23), "Gave metformin at eight.")
+check(got.swaps == [Swap(said: "Amlodipine", heard: "Metformin")] && got.falseMedicines.isEmpty, "a control swapped")
+got = count(line(20), "Dr. Lee Friday at 2 PM")
+check(got.providersHeard == ["Doctor Lee"], "Dr. is Doctor")
+let twice = ScriptLine(
+    line: 0, text: "Metformin now, metformin later", medicines: ["Metformin", "Metformin"], providers: [], controls: []
+)
+check(count(twice, "Metformin now, met for men later").medicinesHeard.count == 1, "a repeated name heard once")
+check(count(twice, twice.text).medicinesHeard.count == 2, "a repeated name heard twice")
+got = count(line(1), "Gave metformin metformin at eight")
+check(got.medicinesHeard.count == 1 && got.falseMedicines == ["Metformin"], "a name heard once too often")
+
+// The mark
+let quiet = script.lines(of: .quiet)
+func takes(_ reader: Int, _ lines: [ScriptLine] = script.lines(of: .quiet)) -> [Take] {
+    lines.map { Take(reader: reader, round: .quiet, line: $0.line) }
+}
+/// Every quiet line heard right, but the changed and the failed ones.
+func rows(_ reader: Int, _ way: Way = .hints, _ changed: [Int: String] = [:], failed: Set<Int> = []) -> [Row] {
+    quiet.map { line in
+        let heard = failed.contains(line.line) ? nil : changed[line.line] ?? line.text
+        return Row(
+            reader: reader, round: .quiet, line: line.line, way: way, heard: heard,
+            failure: heard == nil ? "timedOut" : nil, milliseconds: 1, count: count(line, heard ?? "")
+        )
+    }
+}
+func pass(_ takes: [Take], _ rows: [Row]) -> Way? { passes(takes: takes, rows: rows, script: script) }
+
+check(quiet.flatMap(\.medicines).count == 19, "19 medicines said")
+check(pass(takes(1), rows(1)) == .hints, "all right passes")
+check(pass(takes(1), rows(1, .hints, [1: "Gave it"])) == .hints, "18 of 19 passes")
+check(pass(takes(1), rows(1, .hints, [1: "Gave it", 2: "Mom"])) == nil, "17 of 19 doesn't")
+check(pass(takes(1), rows(1, failed: [1])) == .hints, "one failed listen is one miss")
+check(pass(takes(1), rows(1, failed: [1, 2])) == nil, "two failed listens are two misses")
+check(pass(takes(1), rows(1, .hints, [16: "Gave Lasix"])) == .hints, "1 false medicine passes")
+check(pass(takes(1), rows(1, .hints, [16: "Gave Lasix", 18: "Lipitor, left knee"])) == nil, "2 don't")
+check(
+    pass(takes(1), rows(1, .hints, [16: "Gave Lasix", 23: "Gave metformin at eight."])) == .hints,
+    "a control's swap is outside the mark"
+)
+check(pass([], []) == nil, "nothing read")
+check(pass(takes(1), []) == nil, "nothing heard yet")
+check(pass(takes(1, Array(quiet.dropLast())), rows(1)) == nil, "a part-read round")
+check(pass(takes(1), Array(rows(1).dropLast())) == nil, "a part-heard round")
+check(pass(takes(1) + takes(2), rows(1)) == nil, "a second reader not heard yet")
+check(pass(takes(1) + takes(2, Array(quiet.prefix(3))), rows(1)) == .hints, "a part-read reader isn't counted")
+check(pass(takes(1), rows(1, .plain) + rows(1, .newer) + rows(1, .keyboard)) == nil, "only a taught way passes")
+check(pass(takes(1), rows(1, .hints, [1: "Gave it"]) + rows(1, .model)) == .model, "the best taught way")
+
+// The script
+check(english.lines.count == 24 && spanish.lines.count == 14 && script.lines(of: .noise).count == 8, "line counts")
+for lines in [english, spanish] {
+    for line in lines.lines {
+        for name in line.medicines + line.providers + line.controls {
+            check(!namesIn(line.text, of: [name]).isEmpty, "\(name) is in line \(line.line)")
+        }
+        check(namesIn(line.text, of: lines.taughtMedicines) == line.medicines, "line \(line.line) lists its medicines")
+        check(namesIn(line.text, of: lines.controls) == line.controls, "line \(line.line) lists its controls")
+    }
+}
+let visit = script.visitLine
+got = count(visit, visit.text)
+check(got.medicinesHeard == visit.medicines && got.falseMedicines.isEmpty && got.swaps.isEmpty, "the visit matches itself")
+check(visit.medicines.count == 15 && visit.controls.count == 2, "the visit's names")
+for (language, templates) in taughtTemplates {
+    let read = (script[language].lines.map(\.text) + [visit.text]).map { " " + plainWords($0).joined(separator: " ") + " " }
+    for template in templates {
+        for name in script[language].taughtMedicines {
+            let taught = " " + plainWords(template.replacingOccurrences(of: "<name>", with: name)).joined(separator: " ") + " "
+            check(!read.contains { $0.contains(taught) }, "'\(template)' with \(name) isn't in the script")
+        }
+    }
+}
+
+// Pieces
+let long = Array(repeating: visit.text, count: 3).joined(separator: "\n")
+let cut = pieces(long)
+check(cut.joined() == long && cut.count > 3, "pieces joined give the text back")
+check(cut.allSatisfy { $0.split(whereSeparator: \.isWhitespace).count <= 350 }, "no piece is too long")
+check(cut.dropLast().allSatisfy { ".?!".contains($0.trimmingCharacters(in: .whitespacesAndNewlines).last!) }, "cut at sentence ends")
+check(sentences("See Dr. Lee at 2 p.m. on Friday. Then rest.") == ["See Dr. Lee at 2 p.m. on Friday. ", "Then rest."], "titles go on")
+let endless = Array(repeating: "word", count: 800).joined(separator: " ")
+check(pieces(endless).joined() == endless && pieces(endless).count == 3, "one long sentence")
+check(pieces("").isEmpty, "no text, no pieces")
+check(isQuoted("cut the Lisinopril, from ten", in: visit.text) && !isQuoted("raise the lisinopril", in: visit.text), "quotes")
+check(!isQuoted("", in: visit.text), "an empty quote")
+
+print(failures == 0 ? "All checks pass." : "\(failures) failed.")
+exit(failures == 0 ? 0 : 1)
