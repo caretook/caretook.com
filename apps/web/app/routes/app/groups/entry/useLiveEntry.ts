@@ -117,9 +117,9 @@ export type LiveEntry = {
   commitPlace: (place: string | null) => Promise<boolean>;
   /**
    * A report's values, the whole list (none clears them): a draft is saved first. Resolves to
-   * whether they were saved.
+   * whether they were saved. `undo: false`: the caller records the save's Undo itself.
    */
-  commitResults: (results: LabResult[]) => Promise<boolean>;
+  commitResults: (results: LabResult[], options?: { undo?: boolean }) => Promise<boolean>;
   /** Cancels a stored event, with an optional reason (it stays, marked Cancelled). */
   cancel: (reason: string) => void;
   /** Undoes a cancel. */
@@ -600,14 +600,18 @@ export function useLiveEntry(data: EntryPageData, groupId: string, text = ""): L
    * while the toast is up; a This and later change, and an entry made on this page, offer none.
    * Resolves to whether this entry's own write was saved (never, for any other answer to the scope).
    */
-  const scoped = (change: SeriesEditChange, patch: Parameters<typeof updateEntry>[2]): Promise<boolean> => {
+  const scoped = (
+    change: SeriesEditChange,
+    patch: Parameters<typeof updateEntry>[2],
+    { undo = true }: { undo?: boolean } = {},
+  ): Promise<boolean> => {
     const was = live;
     const only = async () => {
       const db = getSync();
       const res = await updateEntry(db, draft.id, patch, { detach: true });
       // A new entry made on this page says only "Event saved" (or "Note saved"): no edit Undo.
       // The write stands even if its Undo can't be read back (the database closed, as at sign-out).
-      if (res.ok && was && !isNew) await recordFieldEdit(was, patch).catch(() => undefined);
+      if (res.ok && was && !isNew && undo) await recordFieldEdit(was, patch).catch(() => undefined);
       return res;
     };
     const write = () =>
@@ -714,11 +718,11 @@ export function useLiveEntry(data: EntryPageData, groupId: string, text = ""): L
     return scoped({ action: "edit", place: next }, { place: next });
   };
 
-  const commitResults = async (results: LabResult[]) => {
+  const commitResults = async (results: LabResult[], options?: { undo?: boolean }) => {
     // A draft's first save has no values in it: they're written to its entry once it's stored.
     if (isNew && !(await save())) return false;
     const details = results.length ? { results } : null;
-    return scoped({ action: "edit" }, { details });
+    return scoped({ action: "edit" }, { details }, options);
   };
 
   const cancel = (reason: string) => void cancelEvent(getSync(), draft.id, reason).then(reportWrite);

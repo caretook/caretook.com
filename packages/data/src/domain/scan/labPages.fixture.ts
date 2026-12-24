@@ -1,8 +1,6 @@
 import type { LabKey } from "./labRules";
 import type { ScanLine } from "./scanText";
 
-import { at, typed } from "./pages.fixture";
-
 // Made-up lab reports: no real person, lab, portal, doctor or value. Each is the lines a PDF, a phone or a paste
 // would give, with the rows that are right. The rules were written against these; `labHeldout.fixture.ts` holds
 // the pages they were never fitted to. No index exports this, so the app never carries it.
@@ -27,7 +25,14 @@ export type LabFixturePage = {
   rows: readonly LabFixtureRow[];
 };
 
-export { at, typed };
+// As `pages.fixture.ts` has them, written out so that a script can load this file by itself.
+/** A line printed at a place on a made-up page: 10 wide a letter, rows 24 apart, 18 high. */
+export const at = (x: number, y: number, text: string): ScanLine => ({
+  text,
+  box: { x, y: y * 24, width: text.length * 10, height: 18 },
+});
+/** Lines as pasted: no places, a tab between a table's cells. */
+export const typed = (...lines: string[]): ScanLine[] => lines.map((text) => ({ text }));
 
 const pasted = (text: string) => typed(...text.trim().split("\n"));
 /** Cells parted by "|", each at its column's place; an empty line skips a row. */

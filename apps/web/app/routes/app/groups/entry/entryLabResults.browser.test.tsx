@@ -42,6 +42,8 @@ describe("a report's values", () => {
       expect(lines(SECTION())).toEqual(LINES);
       expect(SECTION()?.querySelector("[data-section-toggle]")?.getAttribute("aria-expanded")).toBe("true");
       await expect.poll(() => lines(PRINT())).toEqual(LINES);
+      // Only who may change the values may scan a report into them.
+      await expect.poll(() => !!document.querySelector("main [data-scan-button]")).toBe(role === "caretaker");
     },
   );
 

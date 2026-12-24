@@ -105,6 +105,22 @@ export const scan = defineNamespace("scan", {
     added_one: "{{count}} contact added",
     added_other: "{{count}} contacts added",
   },
+  // A lab report, from a Lab results entry: its values are checked row by row, then saved to the entry.
+  labs: {
+    button: "Scan report",
+    paste: "Paste a report",
+    pastePdf: "Paste a report or use a PDF",
+    title: "Scan a lab report",
+    how: "Take a photo of the report, or use the PDF or a screenshot from your portal.",
+    nothing: "Nothing here looks like a lab result.",
+    found: "Results found",
+    save_one: "Save {{count}}",
+    save_other: "Save {{count}}",
+    range: "Range {{range}}",
+    added_one: "{{count}} result added",
+    added_other: "{{count}} results added",
+    tooMany: "One entry holds at most 100 results. Untick some, then scan again into another entry.",
+  },
   // Jot's scan: whatever was scanned shows as one card, read the likeliest way, before anything is saved.
   jot: {
     title: "Scan",

@@ -1,0 +1,147 @@
+import type { LabResult } from "@caretook/data/schema";
+import type { Device } from "../../../../../test/device";
+
+import { common } from "@caretook/data/i18n";
+import { LAB_PAGES } from "@caretook/data/scan-lab-pages";
+import { afterEach, describe, expect, test } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { clearToasts } from "~/components/ui";
+import { clearRecentActions } from "~/lib/app-shell/recentActions";
+import { renderWithDevice } from "../../../../../test/device";
+import { fx, pgJson, TEST_GROUP, TEST_TIME_ZONE } from "../../../../../test/fixtures";
+import { found, waitUntil } from "../../../../../test/found";
+import { madeUpLabPdf } from "../../../../../test/madeUpLabPdf";
+import * as entryRoute from "./route";
+
+// A lab report scanned into a Lab results entry on the website: the PDF or the pasted text, the review, the
+// save and its one Undo. What each page reads as is the rules' own tests' (packages/data/src/domain/scan).
+// Every report is made up.
+
+const ROUTE = { path: "/app/groups/:groupId/entries/:entryId", module: entryRoute };
+const path = (id: string) => `/app/groups/${TEST_GROUP.id}/entries/${id}`;
+const NEW = `${path("new")}?kind=labResults`;
+
+/** Six values, collected 2026-12-03: Sodium first, flagged low. */
+const TABLE = "L01TablePdf";
+const PASTED = LAB_PAGES.find((one) => one.id === "L02TablePasted")!
+  .lines.map((line) => line.text)
+  .join("\n");
+const SODIUM: LabResult = { name: "Sodium", value: 140, unit: "mmol/L" };
+
+const SECTION = () => document.querySelector<HTMLElement>('main header [data-region="lab-results"]');
+const shown = () => [...(SECTION()?.querySelectorAll("li") ?? [])].map((li) => li.textContent);
+const scanButton = () => page.getByRole("button", { name: "Paste a report or use a PDF", exact: true });
+const rows = () => [...document.querySelectorAll<HTMLElement>("[data-scan-review] [data-scan-row]")];
+const ticks = () => rows().map((row) => row.getAttribute("data-scan-row"));
+const save = (count: number) => page.getByRole("button", { name: `Save ${count}`, exact: true });
+
+const pickPdf = async (pdf: Blob) => {
+  const input = await found(() => document.querySelector<HTMLInputElement>("[data-scan-file]"));
+  const files = new DataTransfer();
+  files.items.add(new File([pdf], "report.pdf", { type: "application/pdf" }));
+  input.files = files.files;
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+};
+const paste = async (text: string) => {
+  const box = await found(() => document.querySelector<HTMLTextAreaElement>("[data-scan-paste]"));
+  await userEvent.fill(page.elementLocator(box), text);
+  await userEvent.click(page.getByRole("button", { name: "Sort it" }));
+};
+/** The group's Lab results entries as stored: their values, day and whether all day. */
+const reports = async (device: Device) =>
+  (
+    await device.query<{ details: string | null; occurred_at: string; all_day: number | null }>(
+      "SELECT details, occurred_at, all_day FROM timeline_entry WHERE kind = 'labResults' AND deleted_at IS NULL",
+      [],
+    )
+  ).map((row) => ({
+    results: row.details ? (JSON.parse(row.details) as { results: LabResult[] }).results : null,
+    at: row.occurred_at,
+    allDay: !!row.all_day,
+  }));
+
+afterEach(() => {
+  clearRecentActions();
+  clearToasts();
+});
+
+describe("Scan report, on the website", () => {
+  test("a new entry: the PDF's rows are checked, one fixed in place, saved with the report's day, and one Undo takes them back", async () => {
+    const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
+    await userEvent.click(scanButton());
+    await pickPdf(madeUpLabPdf(TABLE));
+    await expect.poll(ticks).toEqual(Array.from({ length: 6 }, () => "ticked"));
+    expect(rows()[0]?.querySelector("[data-scan-source]")?.textContent).toContain(
+      "Sodium 131 L mmol/L 135 - 145",
+    );
+    // Nothing is stored before Save, not even the draft.
+    expect(await reports(device)).toEqual([]);
+
+    await userEvent.click(page.getByRole("button", { name: "Edit Sodium", exact: true }));
+    const result = await found(() =>
+      rows()[0]?.querySelector<HTMLInputElement>("[data-scan-row-fields] input:not([maxlength='120'])"),
+    );
+    await userEvent.fill(page.elementLocator(result), "132");
+    await userEvent.tab();
+    await userEvent.click(save(6));
+
+    await expect.poll(async () => (await reports(device))[0]?.results?.length).toBe(6);
+    const [report] = await reports(device);
+    expect(report?.results?.[0]).toEqual({
+      name: "Sodium",
+      value: 132,
+      unit: "mmol/L",
+      low: 135,
+      high: 145,
+      flag: "low",
+    });
+    expect(report?.allDay).toBe(true);
+    const day = new Date(report?.at ?? 0).toLocaleDateString("en-CA", { timeZone: TEST_TIME_ZONE });
+    expect(day).toBe("2026-12-03");
+    await expect.poll(() => shown().length).toBe(6);
+
+    const undo = page.getByRole("button", { name: common.text.kit.undo, exact: true });
+    expect(undo.all()).toHaveLength(1);
+    await userEvent.click(undo);
+    // The entry stays, with the values it had before: none.
+    await expect.poll(async () => (await reports(device)).map((one) => one.results)).toEqual([null]);
+  });
+
+  test("pasted text gives its rows too, and Cancel saves nothing: no entry is made for the draft", async () => {
+    const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
+    await userEvent.click(scanButton());
+    await paste(PASTED);
+    await expect.poll(ticks).toEqual(Array.from({ length: 5 }, () => "ticked"));
+    await userEvent.click(page.getByRole("button", { name: "Cancel", exact: true }));
+    await waitUntil(() => !document.querySelector("[data-scan-review]"), "the review to close");
+    await device.settle();
+    expect(await reports(device)).toEqual([]);
+  });
+
+  test("an entry with values: the scan adds after them, a test it holds comes unticked, and its date stays", async () => {
+    const entry = fx.labResults({ title: "Panel", details: pgJson({ results: [SODIUM] }) });
+    const device = await renderWithDevice({ route: ROUTE, url: path(entry.id), fixtures: [entry] });
+    const [before] = await reports(device);
+    await userEvent.click(scanButton());
+    await pickPdf(madeUpLabPdf(TABLE));
+    await expect.poll(ticks).toEqual(["unticked", "ticked", "ticked", "ticked", "ticked", "ticked"]);
+    expect(rows()[0]?.querySelector('[data-scan-badge="here"]')).not.toBeNull();
+    await userEvent.click(save(5));
+    await expect.poll(async () => (await reports(device))[0]?.results?.length).toBe(6);
+    const [after] = await reports(device);
+    expect(after?.results?.slice(0, 2)).toMatchObject([SODIUM, { name: "Potassium", value: 4.1 }]);
+    expect(after?.at).toBe(before?.at);
+  });
+
+  test("a number the form would refuse comes unticked, and ticked as it is stops the save on its row", async () => {
+    const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
+    await userEvent.click(scanButton());
+    await paste("Test\tResult\tUnits\nPlatelets\t1,200\t10^3/uL\nSodium\t139\tmmol/L");
+    await expect.poll(ticks).toEqual(["unticked", "ticked"]);
+    const unsure = await found(() => rows()[0]);
+    await userEvent.click(page.elementLocator(unsure).getByRole("checkbox"));
+    await userEvent.click(save(2));
+    await expect.poll(() => rows()[0]?.textContent).toContain("without a thousands separator");
+    expect(await reports(device)).toEqual([]);
+  });
+});
