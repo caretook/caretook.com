@@ -26,6 +26,7 @@ import {
   unlinked,
 } from "~/lib/medications/labelCheck";
 import { isMedicationHere, sameMedication } from "~/lib/medications/scannedMedications";
+import { useAllergyWarning } from "~/lib/medications/useAllergyWarning";
 import { getSync } from "~/lib/sync";
 
 type Review = ComponentProps<typeof ScanReview<CheckField>>;
@@ -66,6 +67,7 @@ export function MedicationLabelCheck({
   const said = useText(scan);
   const words = useWords();
   const { id: groupId } = useGroup();
+  const allergyTo = useAllergyWarning();
   const found = useMemo(() => [labelRow(scanned, source)], [scanned, source]);
   const scheduleOf = (values: ReviewRow<CheckField>["values"]) =>
     readers.listTarget.toDraft({ values: { directions: values.directions }, unsure: [] }).schedule;
@@ -142,6 +144,7 @@ export function MedicationLabelCheck({
             ? said("list.schedule", { schedule: scheduleText(schedule, passes, null, words) })
             : null;
         },
+        warn: ({ name }) => allergyTo(name),
         picks: ({ values }) => {
           const read = namePicks(scanned, values);
           return (

@@ -71,6 +71,8 @@ export type ReviewWords<Key extends string> = {
   picks?: (row: ReviewRow<Key>) => { said: string; label: string; names: readonly string[] } | null;
   /** Under a row: what saving it will do beyond its fields. */
   note?: (row: ReviewRow<Key>) => string | null;
+  /** A warning on a row as its values stand, right under its name (an allergy it matches). It blocks nothing. */
+  warn?: (values: Partial<Record<Key, string>>) => string | null;
 };
 
 /** What a save answers: done, or why not, and for which of the rows it was given. */
@@ -429,6 +431,7 @@ function ReviewItem<Key extends string>({
       : []),
   ];
   const note = words.note?.(row);
+  const warning = words.warn?.(row.values);
   const shown = fields.filter((field) => field.shows?.(row.values) ?? true);
   const labelOf = (field: ReviewField<Key>) =>
     typeof field.label === "string" ? field.label : field.label(row.values);
@@ -567,6 +570,12 @@ function ReviewItem<Key extends string>({
         <Pencil aria-hidden="true" className="text-muted mt-1 size-3.5 shrink-0" />
       </button>
     ));
+  // Said as it comes, also over a name just typed or picked.
+  const warned = (
+    <Message tone="warning" data-scan-warning="">
+      {warning}
+    </Message>
+  );
   return (
     <li className="flex items-start gap-2 py-3" data-scan-row={row.ticked ? "ticked" : "unticked"}>
       {/* The tick is its own target, apart from the values: a tap on a name edits it and ticks nothing. */}
@@ -596,6 +605,7 @@ function ReviewItem<Key extends string>({
             </h3>
           )}
           {nameFirst && nameLine}
+          {nameFirst && warned}
           {first.map(line)}
           {folded.length > 0 && one && (
             <details data-scan-also="" onToggle={(e) => setUnfolded(e.currentTarget.open)}>
@@ -612,6 +622,7 @@ function ReviewItem<Key extends string>({
             </h3>
           )}
           {!nameFirst && nameLine}
+          {!nameFirst && warned}
           {check.map(line)}
           {/* Under the values, where the labels start: pressed, the empty boxes stand in its place. */}
           {empty.length > 0 && !adding && (

@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { clearFlagOverrides, setFlagOverride } from "~/lib/app-shell/flags";
 import { renderWithDevice } from "../../../../../test/device";
+import { allergy } from "../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../test/found";
 import { pasteText } from "../../../../../test/pasteText";
 import { capture, onPhone } from "../../../../../test/standInCapture";
@@ -162,6 +163,22 @@ describe("Scan label", () => {
     // The one action, with its Undo, which takes it back.
     await userEvent.click(page.getByRole("button", { name: "Undo" }));
     await expect.poll(() => added(device, before)).toEqual([]);
+  });
+
+  test("a scanned medicine the recipient is allergic to is warned of over its check, until its name says another", async () => {
+    await open({ fixtures: [world(), allergy({ substance: "Lisinopril", severity: "severe" })] });
+    await check();
+    const warning = () => document.querySelector("[data-scan-warning]")?.textContent;
+    await expect.poll(warning).toContain("Lisinopril (severe)");
+    await userEvent.click(await found(() => value("name")));
+    const box = await found(() =>
+      document.querySelector<HTMLInputElement>("[data-scan-review] [data-scan-row] input[maxlength]"),
+    );
+    await userEvent.fill(box, "Metformin");
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(warning).toBe("");
+    // It warns and blocks nothing.
+    await expect.element(inCheck("Add medication")).toBeEnabled();
   });
 
   test("a label that says no refills are left shows the nought, and saves it", async () => {
@@ -450,7 +467,7 @@ const live = (device: Awaited<ReturnType<typeof open>>) =>
 
 describe("a whole list", () => {
   test("is checked row by row, saved together, and taken back by one Undo", async () => {
-    const device = await open();
+    const device = await open({ fixtures: [world(), allergy({ substance: "Aspirin" })] });
     const entries = () => device.query("SELECT id FROM timeline_entry WHERE deleted_at IS NULL", []);
     const before = (await entries()).length;
     await userEvent.click(scanButton());
@@ -464,6 +481,12 @@ describe("a whole list", () => {
       ["unticked", "stopped"],
     ]);
     expect(await live(device)).toEqual([]);
+    // The one row that matches an allergy on file says so.
+    await expect
+      .poll(
+        () => [...document.querySelectorAll("[data-scan-warning]")].filter((one) => one.textContent).length,
+      )
+      .toBe(1);
 
     await userEvent.click(page.getByRole("checkbox", { name: /^Add Aspirin 81 mg/ }));
     await userEvent.click(page.getByRole("checkbox", { name: /^Add Warfarin 5 mg/ }));
