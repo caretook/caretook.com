@@ -72,9 +72,7 @@ describe("Paste a list, on the website", () => {
     expect(document.querySelector<HTMLInputElement>("[data-scan-file]")?.accept).toBe("application/pdf");
     await paste(TABLE);
     // Lisinopril 10 mg is in the group; the page says Warfarin was stopped.
-    // A list's rows open unticked, every one: the person ticks what they have looked at.
-    await expect.poll(reviewRows).toEqual(["unticked", "unticked", "unticked"]);
-    await userEvent.click(await found(() => page.getByRole("checkbox", { name: /^Aspirin 81 mg/ }).query()));
+    await expect.poll(reviewRows).toEqual(["unticked", "ticked", "unticked"]);
     expect(await aspirin()).toHaveLength(0);
     expect(kept()).not.toMatch(/aspirin|warfarin/i);
 
@@ -129,7 +127,7 @@ describe("Paste a list, on the website", () => {
       ]),
     );
     // Lisinopril 10 mg is in the group.
-    await expect.poll(reviewRows).toEqual(["unticked", "unticked"]);
+    await expect.poll(reviewRows).toEqual(["unticked", "ticked"]);
   });
 
   test("Add contact: a pasted care team is checked and saved together", async () => {

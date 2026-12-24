@@ -75,7 +75,6 @@ export function MedicationListReview({
     name: "name",
     isHere: (values) => isMedicationHere(values, listed.current),
     same: sameMedication,
-    opensUnticked: true,
   };
   return (
     <ScanReview
