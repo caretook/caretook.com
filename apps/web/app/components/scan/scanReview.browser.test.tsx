@@ -114,6 +114,20 @@ describe("the review of a scanned page", () => {
     expect(marks().slice(0, 2)).toEqual([["ticked"], ["ticked"]]);
   });
 
+  test("Escape leaves nothing while a save is on its way", async () => {
+    const save = vi.fn<(rows: readonly ReviewRow<Key>[]) => Promise<ReviewSaved>>();
+    const { onSaved, onCancel } = await open(save);
+    let done: (saved: ReviewSaved) => void = () => {};
+    save.mockReturnValue(new Promise((resolve) => (done = resolve)));
+    saveButton()?.click();
+    await expect.poll(() => save.mock.calls.length).toBe(1);
+    await userEvent.keyboard("{Escape}");
+    expect(onCancel).not.toHaveBeenCalled();
+    done({ ok: true });
+    await expect.poll(() => onSaved.mock.calls.length).toBe(1);
+    expect(onCancel).not.toHaveBeenCalled();
+  });
+
   test("Cancel leaves at once when nothing was touched, and asks first when something was", async () => {
     const { onCancel } = await open();
     await page.getByRole("checkbox", { name: "Alpha, small" }).click();

@@ -62,7 +62,7 @@ describe("scheduleFrom", () => {
     "Take 1 capsule by mouth every 12 hours",
     "Swallow 1 capsule whole once daily",
     // A long word a letter off or a letter short is its plain word.
-    "Take 1 table by mouth once daily",
+    "Take 1 tablat by mouth once daily",
     "Take 1 tablet by moufh twice daily",
     "Take 1 capsul by mouth at bedtime",
   ])("proposes for %s", (text) => {

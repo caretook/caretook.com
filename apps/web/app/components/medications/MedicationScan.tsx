@@ -6,6 +6,7 @@ import { common, scan } from "@caretook/data/i18n";
 import { useState } from "react";
 import { ScanScreen } from "~/components/scan";
 import { toast } from "~/components/ui";
+import { useFlag } from "~/lib/app-shell/flags";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { useDrugNamesLoading } from "~/lib/medications/drugNames";
@@ -33,6 +34,9 @@ export default function MedicationScan({
   const shared = useText(common);
   const { id: groupId } = useGroup();
   const readers = useMedicationReaders(passes);
+  // Each kind is read only where its feature is on.
+  const labelScan = useFlag("labelScan");
+  const listScan = useFlag("listScan");
   // A list is never sorted by the short list of names alone while the long one is on its way.
   const loading = useDrugNamesLoading();
   const [listed, setListed] = useState<ListedMedications | null>(null);
@@ -40,7 +44,7 @@ export default function MedicationScan({
   if (!listed)
     return (
       <ScanScreen
-        readers={[readers.label, readers.list]}
+        readers={[...(labelScan ? [readers.label] : []), ...(listScan ? [readers.list] : [])]}
         words={{
           title: said("medication.title"),
           how: said("medication.how"),

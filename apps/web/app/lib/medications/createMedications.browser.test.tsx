@@ -4,7 +4,9 @@ import { describe, expect, test } from "vitest";
 import { openDevice } from "../../../test/device";
 import { GROUP, world } from "../../routes/app/groups/medications/medicationWorld";
 import { entriesQuery, readRows } from "../timeline/timeline.sync";
-import { createMedications, medicationsQuery, removeMedications } from "./medications.sync";
+import { medicationList } from "./medicationList";
+import { createMedications, medicationsQuery, removeMedications, toMedications } from "./medications.sync";
+import { listedMedicationInput } from "./scannedMedications";
 
 // A scanned list's write on the test device: every medication or none, in one
 // local transaction with each "started" entry after its medication, and an Undo
@@ -47,6 +49,34 @@ describe("createMedications", () => {
     expect(ops.map((one) => `${one.table}:${one.id}`)).toEqual(
       result.medications.flatMap((id, i) => [`medication:${id}`, `timeline_entry:${result.entries[i]}`]),
     );
+  });
+
+  test("a list's medicine, saved with no type, shows in the list while no type is chosen", async () => {
+    const { db } = await device();
+    const scanned = {
+      name: "Zentrafol",
+      nameRead: null,
+      strength: "20 mg",
+      form: null,
+      directions: "1 at bedtime",
+      quantity: null,
+      refillsLeft: null,
+      rxNumber: null,
+      lastFilledOn: null,
+      type: null,
+      schedule: null,
+      prescriberName: null,
+      pharmacyName: null,
+    };
+    const result = await createMedications(db, GROUP, [listedMedicationInput(scanned, false)]);
+    if (!result.ok) throw new Error(result.error);
+    const saved = toMedications(await readRows<MedicationRow>(db, medicationsQuery(GROUP)));
+    expect(saved.find((one) => one.name === "Zentrafol")?.type).toBeNull();
+    const shown = (types: readonly ("prescription" | "otc")[]) =>
+      medicationList(saved, { q: "", status: null, types, tags: [] }).current.map((one) => one.name);
+    expect(shown([])).toContain("Zentrafol");
+    // With a type chosen it is among none of them: it has none until its form is first edited.
+    expect(shown(["prescription", "otc"])).not.toContain("Zentrafol");
   });
 
   test("adds none when one row is refused, and says which", async () => {

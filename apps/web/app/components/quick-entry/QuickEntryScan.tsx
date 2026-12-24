@@ -17,6 +17,7 @@ import { ContactsReview, listedContacts } from "~/components/providers/ContactsR
 import { ScanScreen } from "~/components/scan";
 import { Badge, Button, ChipGroup, IconButton, IconChip, Message } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { useFlag } from "~/lib/app-shell/flags";
 import { useGroup } from "~/lib/app-shell/group";
 import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { keepUnits } from "~/lib/core/keepUnits";
@@ -71,6 +72,8 @@ export default function QuickEntryScan({
   const passRows = useLiveQuery<PassRow>(query.sql, query.params, NOT_YET);
   const passes = useMemo(() => toPasses(passRows), [passRows]);
   const readers = useMedicationReaders(passes);
+  // A label is read here only where the label scan is on.
+  const labelScan = useFlag("labelScan");
   const loading = useDrugNamesLoading();
   const [found, setFound] = useState<ScanFound<ScanKind> | null>(null);
   const [shown, setShown] = useState(0);
@@ -116,7 +119,7 @@ export default function QuickEntryScan({
     if (passRows === NOT_YET) return null;
     return (
       <ScanScreen
-        readers={[readers.label, readers.list, contactReader]}
+        readers={[...(labelScan ? [readers.label] : []), readers.list, contactReader]}
         takesWords
         words={{
           title: t("jot.title"),

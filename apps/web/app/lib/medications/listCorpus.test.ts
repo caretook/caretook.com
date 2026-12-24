@@ -31,14 +31,6 @@ const SHORT: Record<string, number> = {
   DischargeStopWords: 15,
   H02VisitSummary: 19,
   H10Insulin: 19,
-  // A form's word taken for a verb beside directions with none ("nasal spray", "1 spray in one nostril").
-  F10EmergencyRx: 15,
-  // A letter's sentences: "I have stopped her …", "I have started … 12.5 mg daily" give no row.
-  F11SpecialistLetter: 16,
-  // Names no list has and no strength beside them, and a name ending in digits ("CoQ10") before its directions.
-  F15SupplementsShots: 31,
-  // A word cut in two by the line's end ("DAI" / "LY").
-  F20FaultsPasted: 23,
 };
 
 describe("the medication list corpus, read with the app's names", () => {

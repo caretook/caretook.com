@@ -30,6 +30,15 @@ export const FLAGS = {
     description: "Scan a lab report into a Lab results entry's values (Scan report on the entry)",
     production: false,
   },
+  labelScan: {
+    description: "Scan one medicine's label into the Add medication form (off until directions read right)",
+    production: false,
+  },
+  listScan: {
+    description:
+      "Scan, paste or open a whole medication list or care team page, and Jot's Scan button (off until a missed row shows)",
+    production: false,
+  },
 } satisfies Record<string, FlagSpec>;
 export type FlagName = keyof typeof FLAGS;
 
