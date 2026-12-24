@@ -39,6 +39,11 @@ type Props<Kind extends string> = {
   pastes?: boolean;
   /** What the readers read with is still on its way: a still, or pasted text, waits for it, and the screen says so. */
   loading?: boolean;
+  /**
+   * The place takes one scan after another (Jot): beside Done stands "Done, scan another", which hands the scan
+   * over here and starts the next with the camera still on. `waiting`: how many it holds, said on the screen.
+   */
+  another?: { waiting: number; onDone: (found: ScanFound<Kind>) => void };
   onDone: (found: ScanFound<Kind>) => void;
   onCancel: () => void;
 };
@@ -70,6 +75,7 @@ function Screen<Kind extends string>({
   pastes = true,
   loading,
   canCapture,
+  another,
   onDone,
   onCancel,
 }: Props<Kind> & { canCapture: boolean }) {
@@ -84,6 +90,7 @@ function Screen<Kind extends string>({
     canCapture,
     loading,
     onDone,
+    onAnother: another?.onDone,
   });
   const { windowRef, running, live, hasCamera, busy, lines, shown, reading, note, readFile } = scan;
   const file = useRef<HTMLInputElement>(null);
@@ -122,6 +129,52 @@ function Screen<Kind extends string>({
     <Button variant="primary" disabled={busy || !scan.canFinish} onClick={() => void scan.finish()}>
       {t("done")}
     </Button>
+  );
+  // Where one scan follows another, both ways on wait, greyed in place, until something is read. Done alone
+  // is open whenever something waits: it goes back to it.
+  const has = scan.taken || (scan.canFinish && (!live || note.kind === "read"));
+  const startOver = hasCamera && (
+    <Button disabled={note.kind === "sorting"} onClick={scan.startOver}>
+      {live ? t("startOver") : t("camera")}
+    </Button>
+  );
+  const twoEnds = another && (
+    <span data-scan-another="" className="flex w-full justify-end gap-2">
+      <Button className={WAY} onClick={onCancel}>
+        {t("cancel")}
+      </Button>
+      <Button
+        className={WAY}
+        disabled={busy || !has}
+        data-scan-again=""
+        onClick={() => void scan.finish(true)}
+      >
+        {t("another.done")}
+      </Button>
+      <Button
+        variant="primary"
+        disabled={busy || !(has || another.waiting > 0)}
+        onClick={() => (has ? void scan.finish() : onCancel())}
+      >
+        {t("done")}
+      </Button>
+    </span>
+  );
+  // How many wait where the scans go, as that place counts them: in the picture's corner, or over the title.
+  const waiting = !!another?.waiting && (
+    <p
+      className="bg-base-100 flex w-fit items-center gap-2 rounded-full py-1 ps-1 pe-3 text-sm font-medium shadow"
+      data-scan-waiting={another.waiting}
+      role="status"
+    >
+      <span
+        aria-hidden="true"
+        className="bg-warning text-warning-content grid size-6 place-items-center rounded-full text-xs font-semibold"
+      >
+        {another.waiting > 9 ? "9+" : another.waiting}
+      </span>
+      {t("another.waiting", { count: another.waiting })}
+    </p>
   );
   /** The phone's own camera, for a still of a whole page. */
   const photoInput = (
@@ -245,6 +298,9 @@ function Screen<Kind extends string>({
                 {import.meta.env.VITE_SCAN_BUILD}
               </span>
             )}
+            {waiting && (
+              <div className="absolute top-[max(0.5rem,env(safe-area-inset-top))] left-2">{waiting}</div>
+            )}
             {/* It said to stop, and has: the picture is held and dimmed, and one quiet button reads on. */}
             {scan.resting && <div data-scan-resting="" className="bg-neutral/40 absolute inset-0" />}
             {/* One thing said in one place: over the page's question, no word at the foot. */}
@@ -262,7 +318,10 @@ function Screen<Kind extends string>({
                     {t("page.keep")}
                   </Button>
                 )}
-                <ScanBand how={words.how} cue={(note.kind === "read" && note.cue) || null} />
+                <ScanBand
+                  how={scan.next ? t("another.next") : words.how}
+                  cue={(note.kind === "read" && note.cue) || null}
+                />
               </div>
             )}
             {scan.asksPhoto && (
@@ -279,11 +338,16 @@ function Screen<Kind extends string>({
         )}
         <div className="bg-base-100 flex min-h-0 grow flex-col">
           <div className="min-h-0 grow space-y-2 overflow-y-auto px-4 pt-[max(0.5rem,env(safe-area-inset-top))]">
-            <h2 id={titleId} className="text-lg font-semibold">
-              {words.title}
-            </h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 id={titleId} className="text-lg font-semibold">
+                {words.title}
+              </h2>
+              {/* By the list it empties, once there is something to empty; the way back to the camera always. */}
+              {another && (!live || note.kind === "read") && startOver}
+            </div>
+            {!hasCamera && waiting}
             {!hasCamera && <p>{words.how}</p>}
-            {status}
+            {scan.taken ? <p data-scan-taken="">{t("another.taken")}</p> : status}
             {read}
             {/* Where the list still scrolls, a value cut at its foot never looks like an empty one. */}
             <div aria-hidden="true" className="from-base-100 sticky bottom-0 h-3 bg-linear-to-t" />
@@ -320,26 +384,24 @@ function Screen<Kind extends string>({
                 </Button>
               )}
             </span>
-            <span className="flex w-full justify-end gap-2">
-              {hasCamera && (
-                <Button disabled={note.kind === "sorting"} onClick={scan.startOver}>
-                  {live ? t("startOver") : t("camera")}
-                </Button>
-              )}
-              <Button onClick={onCancel}>{t("cancel")}</Button>
-              {photoFirst ? (
-                <Button
-                  variant="primary"
-                  icon={Camera}
-                  disabled={busy}
-                  onClick={() => photo.current?.click()}
-                >
-                  {t("photo")}
-                </Button>
-              ) : (
-                done
-              )}
-            </span>
+            {twoEnds ?? (
+              <span className="flex w-full justify-end gap-2">
+                {startOver}
+                <Button onClick={onCancel}>{t("cancel")}</Button>
+                {photoFirst ? (
+                  <Button
+                    variant="primary"
+                    icon={Camera}
+                    disabled={busy}
+                    onClick={() => photo.current?.click()}
+                  >
+                    {t("photo")}
+                  </Button>
+                ) : (
+                  done
+                )}
+              </span>
+            )}
           </div>
         </div>
       </div>

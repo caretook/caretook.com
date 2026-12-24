@@ -629,6 +629,24 @@ describe("medicationTarget's barcodes and draft", () => {
     expect(values).toEqual({});
   });
 
+  // A barcode still held from another bottle named the one in view (B-3671): the words say whose label it is.
+  it("never names the label by a barcode whose product the printed name contradicts", () => {
+    const other = { ...box, name: "Metformin", strength: "500 mg" };
+    const reading = target({ "1": other }).read({
+      lines: linesOf("LISINOPRIL 10 MG TABLET", "TAKE 1 TABLET DAILY"),
+      barcodes: codes("1"),
+    });
+    expect(reading.values.name).toBeUndefined();
+    expect(reading.values.strength).toBeUndefined();
+    expect(reading.unsure).toEqual(expect.arrayContaining(["name", "strength"]));
+    expect(reading.values.directions).toBe("TAKE 1 TABLET DAILY");
+    // The same product under its own printed name fills as before, a longer printed name too.
+    for (const printed of ["METFORMIN 500 MG TABLET", "METFORMIN HCL 500 MG TABLET"])
+      expect(
+        target({ "1": other }).read({ lines: linesOf(printed), barcodes: codes("1") }).values,
+      ).toMatchObject({ name: "Metformin", strength: "500 mg" });
+  });
+
   it("turns a reading into the form's values", () => {
     const [label] = SCAN_LABELS;
     const draft = target().toDraft(target().read({ lines: label!.lines, barcodes: [] }));

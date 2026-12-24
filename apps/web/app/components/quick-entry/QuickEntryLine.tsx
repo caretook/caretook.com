@@ -277,10 +277,7 @@ export function QuickEntryLine({
             data-quick-keep-pdf=""
             onChange={(e) => tickPdf(line.id, e.target.checked)}
           />
-          <span>
-            {t("jot.keepPdf")}
-            <span className="text-muted block">{t("jot.keepPdfHelp")}</span>
-          </span>
+          <span>{t("jot.keepPdf")}</span>
         </label>
       )}
       {line.found && (

@@ -380,7 +380,8 @@ export default function QuickEntryLines({
       </p>
       {camera && passRows !== NOT_YET && (
         <ScanScreen
-          key={camera.id}
+          // One screen for the scans made one after another: the camera stays on between them.
+          key="camera"
           readers={all}
           takesWords
           pastes={false}
@@ -392,6 +393,14 @@ export default function QuickEntryLines({
             loading: t("medication.loading"),
           }}
           loading={loading}
+          another={{
+            waiting: checkable.length,
+            onDone: (found) => {
+              // The next one's line first: the camera's screen never finds itself without one.
+              startScan(group.id, userId);
+              keepScan(camera.id, found);
+            },
+          }}
           onDone={(found) => {
             keepScan(camera.id, found);
             onBack();

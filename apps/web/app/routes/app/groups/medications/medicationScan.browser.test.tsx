@@ -151,9 +151,14 @@ describe("Scan label", () => {
     await expect.poll(printed).toContain("LISINOPRIL 10 MG TABLET");
     expect(printed()).not.toContain("SAMPLEWOOD");
     expect(printed()).not.toContain("TAKE 1 TABLET");
-    document.querySelector<HTMLElement>('[data-scan-box="directions"]')!.focus();
+    const directions = document.querySelector<HTMLElement>('[data-scan-box="directions"]')!;
+    directions.focus();
     await expect.poll(printed).toContain("ONCE DAILY IN THE MORNING");
     expect(printed()).not.toContain("LISINOPRIL");
+    // Its row is two lines where the strength's was one: the taller line takes the focus from nobody.
+    for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
+    expect(document.activeElement).toBe(directions);
+    expect(printed()).toContain("ONCE DAILY IN THE MORNING");
     box.focus();
     await userEvent.fill(box, "20 mg");
     await expect.poll(printed).toContain("LISINOPRIL 10 MG TABLET");

@@ -115,7 +115,7 @@ const fieldsFor = (
   },
   { key: "quantity", hint: "The quantity dispensed, the number only", accept: asCount },
   { key: "refillsLeft", hint: "The refills left, the number only", accept: asCount, prove: saysRefills },
-  { key: "rxNumber", hint: "The prescription (Rx) number", accept: asRxNumber },
+  { key: "rxNumber", hint: "The prescription (Rx) number", accept: asRxNumber, tells: true },
   {
     key: "lastFilledOn",
     hint: "The date it was filled, as printed",
@@ -191,7 +191,23 @@ export function medicationTarget({
         }),
       );
       const product = [...products.values()][0];
-      if (products.size === 1 && product) {
+      // The words name another medicine than the one code's product: a code held from the bottle before, or one
+      // of two things in view (B-3671). The printed name is the label's own, so the product fills nothing.
+      const named = (name: string | undefined) => new Set(scanTokens(name ?? ""));
+      const [printed, coded] = [named(values.name), named(product?.name)];
+      const within = (few: Set<string>, many: Set<string>) => [...few].every((word) => many.has(word));
+      const another =
+        products.size === 1 &&
+        printed.size > 0 &&
+        coded.size > 0 &&
+        !within(printed, coded) &&
+        !within(coded, printed);
+      if (another)
+        for (const key of ["name", "strength", "form"] as const) {
+          delete values[key];
+          unsure.add(key);
+        }
+      else if (products.size === 1 && product) {
         for (const key of ["name", "strength", "form", "type"] as const) {
           const value = product[key];
           if (value) {

@@ -62,6 +62,8 @@ export type ReviewOne<Key extends string> = {
   here: (values: Partial<Record<Key, string>>, here: "here" | "other") => string;
   /** Under an open box whose value is in doubt: what to compare it with. */
   doubt: string;
+  /** Over the printed row a value in hand was read from: what it was read off ("From the label:"). */
+  from?: string;
   more?: { label: string; onPress: (row: ReviewRow<Key>) => void };
 };
 
@@ -1166,8 +1168,13 @@ function OpenRow<Key extends string>({
     // No further than needed: the whole row where it fits, so its name stays in sight, then the box in hand.
     root.current?.scrollIntoView({ block: "nearest" });
     box.scrollIntoView({ block: "nearest" });
-    // Once the pinned line is measured the box's margin is known: it is cleared again then.
-  }, [id, focus, pinned]);
+  }, [id, focus]);
+  // Once the pinned line is measured the box's margin is known: the box in hand, whichever it is now, is
+  // cleared again then, and keeps the focus the person gave it.
+  useEffect(() => {
+    const box = document.activeElement;
+    if (box instanceof HTMLElement && root.current?.contains(box)) box.scrollIntoView({ block: "nearest" });
+  }, [pinned]);
   // As the keyboard comes up, the box in hand stays in the room left over it.
   useEffect(() => {
     const view = window.visualViewport;
@@ -1208,10 +1215,11 @@ function OpenRow<Key extends string>({
         <div ref={strip} className="bg-base-100 sticky top-0 z-10 -mx-4" data-scan-source="">
           <div className="bg-warning/20 px-4 py-2 text-sm">
             <p className="text-muted">
-              {t("review.source")}
+              {one?.from ?? t("review.source")}
               {tag ? ` ${tag}` : ""}
             </p>
-            <p className="whitespace-pre-line">{printed}</p>
+            {/* One record's line keeps two rows' height: the boxes under it don't jump as the box in hand changes. */}
+            <p className={`whitespace-pre-line ${one ? "min-h-[2lh]" : ""}`}>{printed}</p>
           </div>
         </div>
       )}

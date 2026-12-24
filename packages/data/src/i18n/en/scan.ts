@@ -18,6 +18,15 @@ export const scan = defineNamespace("scan", {
   isRead: "read",
   inDoubt: "read, but not sure",
   done: "Done",
+  // Where one scan follows another (Jot): beside Done, over the camera once the last one is handed on, and
+  // how many wait.
+  another: {
+    done: "Done, scan another",
+    next: "Kept. Show the next one.",
+    taken: "Page read.",
+    waiting_one: "{{count}} to check",
+    waiting_other: "{{count}} to check",
+  },
   startOver: "Start over",
   cancel: "Cancel",
   file: "Photo or PDF",
@@ -130,6 +139,7 @@ export const scan = defineNamespace("scan", {
     more: "More details",
     also: "Also read: {{fields}}",
     doubt: "Not read surely. Compare it with the label.",
+    from: "From the label:",
     noContact: "Not linked to a contact yet: {{names}}. More details can do that.",
   },
   // A medicine's label or a whole medication list, from Add medication.
@@ -274,8 +284,7 @@ export const scan = defineNamespace("scan", {
     // On a note just added: read its words for something else.
     readNoteAs: "Read as…",
     // The PDF a line was read from, kept only when ticked.
-    keepPdf: "Keep the PDF with it",
-    keepPdfHelp: "It goes in the entry's Files. Your group's settings say who sees new files.",
+    keepPdf: "Keep the PDF",
     pdfKept: "PDF kept in Files",
     pdfNotKept: "The PDF couldn't be kept",
     addNote: "Add note",

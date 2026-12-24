@@ -124,6 +124,21 @@ const scanPhoto = async (lines: readonly { text: string }[]) => {
   input.files = files.files;
   input.dispatchEvent(new Event("change", { bubbles: true }));
 };
+/** A button of the scan's own screen: full Jot has a Done of its own under it. */
+const inScan = (name: string) =>
+  page
+    .elementLocator(document.querySelector("[data-scan-screen]")!)
+    .getByRole("button", { name, exact: true });
+/** A photo of a page, read, and Done: back in Jot with its line. */
+const scanPage = async (lines: readonly { text: string }[]) => {
+  await scanPhoto(lines);
+  await found(() => document.querySelector("[data-scan-taken]"));
+  await userEvent.click(inScan("Done"));
+};
+const read = () => document.querySelectorAll('[data-scan-field="read"]').length;
+const fieldSays = (label: string) =>
+  [...document.querySelectorAll("[data-scan-field]")].find((one) => one.textContent.startsWith(label))
+    ?.textContent ?? "";
 /** Everything the browser keeps beyond memory, and the page's history state. */
 const kept = () => JSON.stringify([{ ...localStorage }, { ...sessionStorage }, history.state]);
 
@@ -304,7 +319,7 @@ describe("Jot's lines", () => {
 
   test("a photo of a page is a line, and Read as reads the same photo again", async () => {
     await open();
-    await scanPhoto(TEAM);
+    await scanPage(TEAM);
     await expect.poll(lines).toEqual(["contacts"]);
     expect(says()).toEqual(["Contacts", "2 contacts"]);
     await readAs("Medications");
@@ -401,5 +416,67 @@ describe("Jot's lines", () => {
     await expect.poll(() => capture.starts).toBe(0);
     expect(scanButton().query()).toBeNull();
     expect(document.querySelector("[data-quick-file]")).toBeNull();
+  });
+});
+
+describe("one scan after another", () => {
+  const OTHER = SCAN_LABELS.find((one) => one.id === "B")!;
+
+  test("Done, scan another keeps the bottle as a line and starts clean: the same bottle isn't read again, the next one is", async () => {
+    await open();
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    await expect.poll(() => (capture.show(LABEL), read())).toBe(9);
+    const starts = capture.starts;
+    await userEvent.click(inScan("Done, scan another"));
+    // It waits in Jot, the camera's screen stays, and the camera was never stopped.
+    await expect.poll(lines).toEqual(["medicationLabel"]);
+    expect(document.querySelector("[data-scan-waiting]")?.getAttribute("data-scan-waiting")).toBe("1");
+    expect(capture.running).toBe(true);
+    expect(capture.starts).toBe(starts);
+    expect(read()).toBe(0);
+    // The same bottle, still in view or seen again: nothing of it is read.
+    capture.show(LABEL);
+    capture.show({ lines: LABEL.lines.slice(2) });
+    for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
+    expect(read()).toBe(0);
+    expect(document.querySelector("[data-scan-band]")?.textContent).toContain("Kept.");
+    // Another side of it, with words not seen before, still says its own prescription number.
+    await expect
+      .poll(() => {
+        capture.show({
+          lines: [
+            { text: "Rx# 6104427" },
+            { text: "KEEP OUT OF REACH OF CHILDREN" },
+            { text: "STORE AT ROOM TEMPERATURE" },
+          ],
+        });
+        return document.querySelector("[data-scan-band]")?.textContent.includes("Kept.") && read() === 0;
+      })
+      .toBe(true);
+    // The next bottle reads, with nothing of the last one in it.
+    await expect.poll(() => (capture.show(OTHER), read())).toBeGreaterThan(5);
+    expect(fieldSays("Name")).toContain("Metformin");
+    expect(fieldSays("Rx number")).not.toContain("6104427");
+    await userEvent.click(inScan("Done"));
+    await expect.poll(lines).toEqual(["medicationLabel", "medicationLabel"]);
+    expect(document.querySelector("[data-scan-screen]")).toBeNull();
+    expect(says(0)[0]).toContain("Metformin");
+    expect(says(1)[0]).toContain("Lisinopril");
+  });
+
+  test("a page from a photo waits for the choice; scan another keeps it and the screen stays for the next", async () => {
+    await open();
+    await scanPhoto(TABLE.lines);
+    await found(() => document.querySelector("[data-scan-taken]"));
+    expect(lines()).toEqual([]);
+    await userEvent.click(inScan("Done, scan another"));
+    await expect.poll(lines).toEqual(["medicationList"]);
+    expect(document.querySelector("[data-scan-screen]")).not.toBeNull();
+    expect(document.querySelector("[data-scan-taken]")).toBeNull();
+    // Cancel ends the camera and loses nothing that waits.
+    await userEvent.click(inScan("Cancel"));
+    await waitUntil(() => !document.querySelector("[data-scan-screen]"), "the scan to close");
+    expect(lines()).toEqual(["medicationList"]);
   });
 });

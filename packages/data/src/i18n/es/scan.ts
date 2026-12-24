@@ -19,6 +19,14 @@ export default {
     isRead: "leído",
     inDoubt: "leído, pero con dudas",
     done: "Listo",
+    another: {
+      done: "Listo, otro más",
+      next: "Guardado. Muestra el siguiente.",
+      taken: "Página leída.",
+      waiting_one: "{{count}} por revisar",
+      waiting_many: "{{count}} por revisar",
+      waiting_other: "{{count}} por revisar",
+    },
     startOver: "Empezar de nuevo",
     cancel: "Cancelar",
     file: "Foto o PDF",
@@ -123,6 +131,7 @@ export default {
       more: "Más detalles",
       also: "También se leyó: {{fields}}",
       doubt: "No se leyó con certeza. Compáralo con la etiqueta.",
+      from: "De la etiqueta:",
       noContact: "Aún sin vincular a un contacto: {{names}}. Puedes hacerlo en Más detalles.",
     },
     medication: {
@@ -280,8 +289,6 @@ export default {
       },
       readNoteAs: "Leer como…",
       keepPdf: "Conservar el PDF",
-      keepPdfHelp:
-        "Va en los Archivos de la entrada. Los ajustes de tu grupo dicen quién ve los archivos nuevos.",
       pdfKept: "PDF guardado en Archivos",
       pdfNotKept: "No se pudo conservar el PDF",
       addNote: "Agregar nota",
