@@ -30,7 +30,8 @@ type TextField = keyof typeof TEXT_FIELDS;
 /** A picker's choice: a contact there is, or a new one's name, written only on Save. */
 export type SuggestedProvider = { id: string | null; newName: string };
 
-type Filled<Value> = { value: Value; scan: number };
+/** `doubt`: read, but maybe not right (the scan's own doubt): marked with a "?", never as sure. */
+type Filled<Value> = { value: Value; scan: number; doubt?: boolean };
 /** By field: what a scan put there, and which scan (a field starts afresh with each). */
 export type ScanFill = { [Key in TextField]?: Filled<string> } & {
   /** The name as read when it wasn't sure. */
@@ -116,7 +117,7 @@ export function fillFromScan({
     const asRead = read.length > (LONGEST.name ?? Infinity) || readsNoName(read) ? "" : read;
     const value = textOf(scan, key) || asRead;
     if (!value && !is) continue;
-    fill[key] = { value, scan: turn };
+    fill[key] = { value, scan: turn, ...(value && scan.doubt?.includes(key) && { doubt: true }) };
     filled.add(key);
   }
   // The picks stand while the box holds what was read (or nothing): not beside a name the person typed.
@@ -144,5 +145,5 @@ export function fillFromScan({
 }
 
 /** Whether a scan read anything a form can take. */
-export const readAnything = (scan: ScannedMedication) =>
+export const readAnything = ({ doubt: _, ...scan }: ScannedMedication) =>
   Object.values(scan).some((value) => value !== null && value !== "");

@@ -6,7 +6,7 @@
 export const DIRECTIONS_WORDS: ReadonlySet<string> = new Set(
   // How much, of what
   (
-    "a an one two three four five six eight ten twelve half whole tablet tablets tab tabs pill pills capsule " +
+    "a an one two three four five six seven eight nine ten twelve half whole months tablet tablets tab tabs pill pills capsule " +
     "capsules cap caps puff puffs drop drops spray sprays patch patches dose doses unit units ml mls mg mcg " +
     "teaspoon teaspoonful teaspoons teaspoonfuls tablespoon tablespoonful tablespoons cream ointment gel lotion " +
     "liquid solution suspension inhaler inhalation injection suppository lozenge packet scoop amount thin layer " +
@@ -20,13 +20,13 @@ export const DIRECTIONS_WORDS: ReadonlySet<string> = new Set(
     "nostrils each both left right side arm leg back lungs vein muscle rectally vaginally topically " +
     "subcutaneously upper lower thigh abdomen stomach scalp face feet " +
     // When
-    "once twice time times daily day days every other morning mornings noon afternoon evening evenings night " +
+    "once twice time times daily day days every everyday everynight other morning mornings noon afternoon evening evenings night " +
     "nightly bedtime hour hours hrs minute minutes week weeks weekly month monthly before after with without " +
     "between during at for until then now while when if as needed more than no most maximum max up least first " +
     "second next last same same about am pm per monday tuesday wednesday thursday friday saturday sunday " +
     "food meal meals breakfast lunch dinner supper snack empty eating sleep " +
     // What for
-    "pain mild moderate severe fever nausea vomiting cough wheezing shortness of breath blood pressure sugar " +
+    "pain scale mild moderate severe fever nausea vomiting cough wheezing shortness of breath blood pressure sugar " +
     "cholesterol heart anxiety allergies allergy itching rash swelling infection inflammation constipation " +
     "diarrhea dizziness headache spasms cramps sleep thyroid acid reflux diabetes depression seizures nerve " +
     "relief symptoms gone finished all is are and or this that it your you from directed instructed doctor's " +

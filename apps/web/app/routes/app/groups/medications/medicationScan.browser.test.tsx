@@ -136,6 +136,28 @@ describe("Scan label", () => {
     await expect.poll(async () => (await saved(device, "Hydrochlorothiazide")).length).toBe(1);
   });
 
+  // The user, 2026-12-24: "We should flag when we aren't certain not show a green check."
+  test("directions read from rows cut at their start fill as read with a ? in the scan and on the form", async () => {
+    await open();
+    const lines = label("A").lines.map((line) => ({
+      ...line,
+      text: line.text.replace("TAKE 1 TABLET BY MOUTH", "AKE 1 TABLET BY MOUTH"),
+    }));
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    await expect
+      .poll(() => (capture.show({ lines }), document.querySelector('[data-scan-field="doubt"]')?.textContent))
+      .toContain("read, but not sure");
+    await userEvent.click(page.getByRole("button", { name: "Done" }));
+    await waitUntil(() => !document.querySelector("[data-scan-screen]"), "the scan closed");
+    expect(field("directions")?.value).toBe("AKE 1 TABLET BY MOUTH ONCE DAILY IN THE MORNING");
+    const mark = field("directions")?.closest("[data-scanned]");
+    expect(mark?.getAttribute("data-scanned")).toBe("doubt");
+    expect(mark?.textContent).toContain("Not sure: check it");
+    // The name was read whole: its own mark, no doubt.
+    expect(field("name")?.closest("[data-scanned]")?.getAttribute("data-scanned")).toBe("scanned");
+  });
+
   test("a name read right that no list holds is kept as read, and Save takes it", async () => {
     const device = await open();
     const lines = label("A").lines.map((line) => ({
@@ -158,6 +180,21 @@ describe("Scan label", () => {
     await scan(8, { lines: named("HCL") });
     expect(field("name")?.value).toBe("");
     expect(FORM()?.querySelector("[data-name-read]")?.textContent).toContain("HCL");
+  });
+
+  test("a time added by its button stays when the label is scanned again", async () => {
+    await open();
+    const lines = label("A").lines.map((line) => ({
+      ...line,
+      text: line.text.replace("ONCE DAILY IN THE MORNING", "TWICE DAILY"),
+    }));
+    await scan(9, { lines });
+    // The button sends no input event: the tap itself is the person's change to the schedule.
+    await userEvent.click(page.getByRole("button", { name: "Add a time" }));
+    const added = page.getByRole("button", { name: "Remove time 1" });
+    await expect.element(added).toBeInTheDocument();
+    await scan(9, { lines });
+    await expect.element(added).toBeInTheDocument();
   });
 
   test("a box's barcode fills the name, strength, form and type", async () => {

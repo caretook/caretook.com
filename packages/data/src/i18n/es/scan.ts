@@ -16,6 +16,7 @@ export default {
     enough: "Ya hay suficiente",
     notReadYet: "sin leer todavía",
     isRead: "leído",
+    inDoubt: "leído, pero con dudas",
     done: "Listo",
     startOver: "Empezar de nuevo",
     cancel: "Cancelar",
@@ -52,7 +53,7 @@ export default {
       hint: "Revisa que hayas copiado todo.",
     },
     settings: "Abrir la configuración",
-    mark: { scanned: "Escaneado: revísalo", proposed: "Propuesto: revísalo" },
+    mark: { scanned: "Escaneado: revísalo", proposed: "Propuesto: revísalo", doubt: "Con dudas: revísalo" },
     notice: {
       title: "Tu teléfono lee la página.",
       body: "La imagen y las palabras se quedan en este teléfono hasta que guardes. La lectura la hace el lector de Google, que le envía a Google datos de uso, como el modelo de tu teléfono y la velocidad de lectura. Nunca la imagen ni las palabras.",

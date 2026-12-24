@@ -3,7 +3,7 @@ import type { PickableProvider } from "../providers/providerPicker";
 import type { ScanFill } from "./scanFill";
 
 import { describe, expect, it } from "vitest";
-import { fillFromScan, suggestProvider } from "./scanFill";
+import { fillFromScan, readAnything, suggestProvider } from "./scanFill";
 
 const NOTHING: ScannedMedication = {
   name: "",
@@ -20,6 +20,12 @@ const NOTHING: ScannedMedication = {
   prescriberName: null,
   pharmacyName: null,
 };
+
+it("a scan that read nothing is no reading, whatever lists it carries", () => {
+  expect(readAnything(NOTHING)).toBe(false);
+  expect(readAnything({ ...NOTHING, doubt: [] })).toBe(false);
+  expect(readAnything({ ...NOTHING, strength: "10 mg", doubt: ["strength"] })).toBe(true);
+});
 const contact = (
   id: string,
   name: string,
@@ -63,6 +69,12 @@ describe("fillFromScan", () => {
     expect(next.name).toEqual({ value: "Lisinopril", scan: 1 });
     expect(next.strength).toBeUndefined();
     expect(next.refillsLeft?.value).toBe("0");
+  });
+
+  it("marks what the scan had in doubt, and nothing else", () => {
+    const next = fill({ name: "Lisinopril", directions: "ake 1 tablet by", doubt: ["directions"] });
+    expect(next.directions).toEqual({ value: "ake 1 tablet by", scan: 1, doubt: true });
+    expect(next.name).toEqual({ value: "Lisinopril", scan: 1 });
   });
 
   it("puts a second label in the first one's place, and keeps what was corrected since", () => {

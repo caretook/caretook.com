@@ -181,6 +181,17 @@ export function MedicationForm({
   const [fill, setFill] = useState<ScanFill>(opened);
   const [scans, setScans] = useState(wasHanded ? 1 : 0);
   const touched = useRef({ type: false, schedule: false });
+  // A time added or removed by its button sends no input event: a tap on a button in the schedule is the
+  // person's change too, or the next scan would put its own schedule back.
+  const scheduleBox = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = scheduleBox.current;
+    const tapped = (event: Event) => {
+      if (event.target instanceof Element && event.target.closest("button")) touched.current.schedule = true;
+    };
+    box?.addEventListener("click", tapped);
+    return () => box?.removeEventListener("click", tapped);
+  }, []);
   /** The form holds something of the person's: typed, picked, or filled by a label's scan. */
   const edited = useRef(!!draft || wasHanded);
   // A list's rows are saved by the scan itself. The form, which they never touched, closes only when empty.
@@ -212,7 +223,8 @@ export function MedicationForm({
     if (scans) formRef.current?.dispatchEvent(new Event("input", { bubbles: true }));
   }, [scans]);
   const keyOf = (field: { scan: number } | undefined) => field?.scan ?? 0;
-  const markOf = (field: { value: string } | undefined) => (field?.value ? "scanned" : null);
+  const markOf = (field: { value: string; doubt?: boolean } | undefined) =>
+    field?.value ? (field.doubt ? "doubt" : "scanned") : null;
   const pickerMark = (role: "prescriber" | "pharmacy") =>
     fill[role]?.value.id || fill[role]?.value.newName ? "scanned" : null;
 
@@ -329,7 +341,7 @@ export function MedicationForm({
         />
       </div>
 
-      <div onInput={() => (touched.current.schedule = true)}>
+      <div ref={scheduleBox} onInput={() => (touched.current.schedule = true)}>
         <ScannedMark
           key={`schedule-${keyOf(fill.schedule)}`}
           mark={fill.schedule?.proposed ? "proposed" : null}
