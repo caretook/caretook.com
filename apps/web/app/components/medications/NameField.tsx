@@ -85,7 +85,14 @@ export function NameField({
             <ul aria-label={said("label.picks")} className="flex flex-wrap gap-2">
               {read.nearest.map((near) => (
                 <li key={near}>
-                  <Button size="sm" onClick={() => setName(near)}>
+                  {/* A suggestion is a pill, as the entry's are (`PeriodSuggestionChip`). */}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    shape="pill"
+                    className="bg-primary/10 text-primary-ink"
+                    onClick={() => setName(near)}
+                  >
                     {near}
                   </Button>
                 </li>
