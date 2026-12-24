@@ -1,0 +1,57 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { passes, report } from "./pullDisplayTry.mjs";
+
+const root = new URL("../../", import.meta.url);
+const read = (path) => readFileSync(new URL(path, root), "utf8");
+const files = ["DisplayTry.swift", "DisplayArms.swift"].map((name) => read(`apps/web/ios/App/App/${name}`));
+
+describe("the display try", () => {
+  it("is compiled into the label check's build alone", () => {
+    for (const swift of files) {
+      expect(swift.trimStart().startsWith("#if LABEL_CHECK\n")).toBe(true);
+      expect(swift.trimEnd().endsWith("#endif")).toBe(true);
+      expect(swift.match(/^#(if|endif)\b/gm)).toHaveLength(2);
+    }
+    const host = read("apps/web/ios/App/App/CapacitorView.swift");
+    expect(host).toMatch(/#if LABEL_CHECK\n\s*bridge\?\.registerPluginInstance\(DisplayTry\(\)\)\n\s*#endif/);
+    expect(host.match(/DisplayTry/g)).toHaveLength(1);
+  });
+
+  it("has ids of its own in the Xcode project: a shared one makes the project unreadable", () => {
+    const project = read("apps/web/ios/App/App.xcodeproj/project.pbxproj");
+    const defined = [...project.matchAll(/^\t\t([0-9A-F]{24}) \/\* .* \*\/ = \{/gm)].map((m) => m[1]);
+    expect(defined.length).toBeGreaterThan(20);
+    expect(defined.filter((id, i) => defined.indexOf(id) !== i)).toEqual([]);
+  });
+
+  it("sends nothing, never logs, and writes one thing: a counted photo with its note, into the app's own folder", () => {
+    for (const swift of files) {
+      expect(swift).not.toMatch(/\bprint\(|NSLog|os_log|Logger\(|URLSession|http/);
+      expect(swift).not.toMatch(
+        /UIImageWriteToSavedPhotosAlbum|PHPhotoLibrary|UserDefaults|documentDirectory/,
+      );
+      expect(swift).not.toMatch(/localizedDescription|"\\\(error\)"/);
+    }
+    const [plugin, arms] = files;
+    expect(arms).not.toMatch(/\.write\(|FileManager/);
+    // Every write goes into the one folder the phone has confirmed stays out of its backups, read back.
+    expect(plugin.match(/\.write\(/g)).toHaveLength(plugin.match(/\.write\(\s*to: folder\./g).length);
+    expect(plugin).toContain("guard let folder = Self.guarded(name) else");
+    expect(plugin).toContain("resourceValues(forKeys: [.isExcludedFromBackupKey])");
+    expect(plugin).toContain("for: .applicationSupportDirectory");
+  });
+
+  it("prints counts, and marks a way that meets the bar on a real device only", () => {
+    const tally = { allRight: 5, someMissing: 1, wrongNumber: 0, nothing: 0, failed: 0 };
+    expect(passes(tally, 6, true)).toBe(true);
+    expect(passes(tally, 6, false)).toBe(false);
+    expect(passes({ ...tally, allRight: 4, wrongNumber: 1 }, 6, true)).toBe(false);
+    expect(passes({ ...tally, allRight: 5, someMissing: 0 }, 5, true)).toBe(false);
+    // Whether the phone confirmed the photos stay out of its backups is said, a no in capitals.
+    const counted = { build: "abc", snaps: { "cuff real": 6 }, tallies: { "cuff real": { still: tally } } };
+    expect(report({ ...counted, photosOutOfBackups: false })).toMatch(/backups, as the phone says: NO$/m);
+    expect(report({ ...counted, photosOutOfBackups: true })).toMatch(/backups, as the phone says: yes$/m);
+    expect(report(counted)).not.toMatch(/backups/);
+  });
+});
