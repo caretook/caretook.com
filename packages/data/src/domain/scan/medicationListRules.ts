@@ -321,8 +321,9 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
     let directions: string | undefined;
     if (told.length && !told.some(({ text }) => startsDirections(text))) {
       const whole = told.map(({ text }) => text).join(" ");
-      if (asDirections(whole) && !directionsEnd(whole, isName)) directions = whole;
-      else unsure = true;
+      const sure = asDirections(whole) && !directionsEnd(whole, isName);
+      if (sure || FILL_FIRST) directions = whole;
+      if (!sure) unsure = true;
     } else kept.push(...told);
 
     // A parted line has no place of its own, so its block goes by the order of its lines alone.

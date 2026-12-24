@@ -5,6 +5,7 @@ import type { Reading, ScanRow } from "./target";
 import { ROLE_WORDS, SPECIALTY_WORDS, SPECIALTY_WORDS_ES } from "../providers/specialtyWords";
 import { foldSearchText } from "../search/search";
 import { pageEntries, pageRows } from "./pageRows";
+import { FILL_FIRST } from "./scanText";
 
 // A printed or pasted care team page, staff page, discharge sheet or business
 // card cut into one block a contact. An entry opens at a person the page shows
@@ -565,7 +566,8 @@ export function contactRows(text: Pick<ScanText, "lines">): ScanRow<ContactField
       if (closed) return;
       // A second address, apart from the first, may be the next contact's.
       if (address.length && !addressOpen) unsure = true;
-      else address.push(line.trim());
+      // Filling first, it is shown with the first, the row in doubt: nothing read is left out.
+      if (FILL_FIRST || !address.length || addressOpen) address.push(line.trim());
       addressOpen = true;
       if (reachedAt < 0) reachedAt = at;
     };
@@ -574,8 +576,10 @@ export function contactRows(text: Pick<ScanText, "lines">): ScanRow<ContactField
       const plain = said.trim().replace(/[\s,;:–—-]+$/, "");
       if (!plain) return;
       // Under a line of its own with a phone or an address, it may be a heading over the next contact.
-      if (reachedAt > 0 && at > reachedAt) unsure = true;
-      else if (!values.specialty) values.specialty = plain;
+      if (reachedAt > 0 && at > reachedAt) {
+        unsure = true;
+        if (FILL_FIRST && !values.specialty) values.specialty = plain;
+      } else if (!values.specialty) values.specialty = plain;
       else if (fold(values.specialty) === fold(plain)) return;
       // A role and a specialty, one right under the other, are both theirs.
       else if (saidAt === step - 1) values.specialty = `${values.specialty}, ${plain}`;
@@ -589,7 +593,9 @@ export function contactRows(text: Pick<ScanText, "lines">): ScanRow<ContactField
     };
     const left = (said: string) => {
       unsure = true;
-      if (maybeName(said) || personOf(said)) closed = true;
+      // What follows may be that other person's: given to nobody, but when filling first, where the row is in
+      // doubt and shows all it read.
+      if (!FILL_FIRST && (maybeName(said) || personOf(said))) closed = true;
     };
 
     /** One line, or one part of the first line, by what it says. */

@@ -108,17 +108,26 @@ describe("a contact's lines", () => {
     ]);
   });
 
-  it("gives nobody what stands under a line that may be another name", () => {
+  it("shows what stands under a line that may be another name, and doubts the row", () => {
     const [row] = one("Mira Lark, MD", "Cardiology", "Robin Example", "555-555-0150", "9 Sample Rd");
     expect(row).toEqual({
-      values: { kind: "clinician", name: "Mira Lark, MD", specialty: "Cardiology" },
+      values: {
+        kind: "clinician",
+        name: "Mira Lark, MD",
+        specialty: "Cardiology",
+        phone: "555-555-0150",
+        address: "9 Sample Rd",
+      },
       doubt: "unsure",
     });
   });
 
-  it("doubts a specialty that stands under a phone: it may head the next contact", () => {
+  it("shows a specialty that stands under a phone, in doubt: it may head the next contact", () => {
     expect(one("Mira Lark, MD", "555-555-0101", "Cardiology", "Dev Okafor, NP", "555-555-0142")).toEqual([
-      { values: { kind: "clinician", name: "Mira Lark, MD", phone: "555-555-0101" }, doubt: "unsure" },
+      {
+        values: { kind: "clinician", name: "Mira Lark, MD", phone: "555-555-0101", specialty: "Cardiology" },
+        doubt: "unsure",
+      },
       { values: { kind: "clinician", name: "Dev Okafor, NP", phone: "555-555-0142" }, doubt: null },
     ]);
   });
