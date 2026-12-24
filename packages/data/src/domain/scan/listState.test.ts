@@ -212,8 +212,16 @@ describe("a page with a line or a word no row took", () => {
 
   it("hands back why the page has no sure row, with the line that did it: a state said, before a line unread", () => {
     // The line stands under the first medicine, whose row has that doubt of its own; the other row has the page's.
+    // With no word of stopping or changing it is an aside, for the person to wave off; with one, or where it
+    // names a medicine, it is unread and stays.
     expect(whyOf(ROWS[0]!, ROWS[1]!, "Ask about the little white ones", ROWS[2]!, ROWS[3]!)).toEqual([
-      "unread: Ask about the little white ones",
+      "aside: Ask about the little white ones",
+    ]);
+    expect(whyOf(ROWS[0]!, ROWS[1]!, "The little white ones he gave up", ROWS[2]!, ROWS[3]!)).toEqual([
+      "unread: The little white ones he gave up",
+    ]);
+    expect(whyOf(...ROWS, "Please leave the Lisinopril out from here on")).toEqual([
+      "unread: Please leave the Lisinopril out from here on",
     ]);
     // A state said is what the page is told of, whatever else was left unread on it.
     expect(
