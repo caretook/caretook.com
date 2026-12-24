@@ -1105,6 +1105,124 @@ describe("a test's history under its name", () => {
     ]);
   });
 
+  it("reads a range in brackets on its own line, a comment among the lines, and a day with no result that ends nothing", () => {
+    expect(
+      read(
+        "Lipase",
+        "(Ref 10-60 U/L)",
+        "2026-11-03  72 U/L  HIGH",
+        "Comment: repeat in a month",
+        "2026-08-12  41 U/L",
+        "Potassium 3.5-5.1 mmol/L",
+        "2026-11-01: 5.4 H",
+        "2026-08-01: see note",
+        "2026-05-01: 4.2",
+      ),
+    ).toEqual([
+      "Lipase | 72 | U/L | 10-60 | high | 2026-11-03 | past",
+      "Lipase | 41 | U/L | 10-60 |  | 2026-08-12 | past",
+      "Potassium | 5.4 | mmol/L | 3.5-5.1 | high | 2026-11-01 | past",
+      "Potassium | 4.2 | mmol/L | 3.5-5.1 |  | 2026-05-01 | past",
+    ]);
+  });
+
+  it("reads a cell a line: the day, its value under it and a flag's mark under that, each with its own day", () => {
+    expect(
+      read(
+        "Ferritin",
+        "Reference interval: 30 - 400 ng/mL",
+        "Collected",
+        "Result",
+        "Flag",
+        "2026-10-05",
+        "22",
+        "L",
+        "2026-06-01",
+        "45",
+      ),
+    ).toEqual([
+      "Ferritin | 22 | ng/mL | 30-400 | low | 2026-10-05 | past",
+      "Ferritin | 45 | ng/mL | 30-400 |  | 2026-06-01 | past",
+    ]);
+    // Under a table, a heading that names its test starts that test's history.
+    expect(
+      read(
+        "Test\tResult\tUnits",
+        "Sodium\t139\tmmol/L",
+        "Past values for Sodium",
+        "2026-09-02",
+        "138 mmol/L",
+        "2026-06-17",
+        "141 mmol/L",
+      ),
+    ).toEqual([
+      "Sodium | 139 | mmol/L |  |  |  | ",
+      "Sodium | 138 | mmol/L |  |  | 2026-09-02 | past",
+      "Sodium | 141 | mmol/L |  |  | 2026-06-17 | past",
+    ]);
+  });
+
+  it("reads the value before its day joined by a word or a dash, a flag's word after either, and a range in the name's own words", () => {
+    expect(
+      read(
+        "Magnesium (normal 1.7 to 2.2 mg/dL)",
+        "- 1.5 on 28/11/2026",
+        "Fósforo (normal 2,5 a 4,5 mg/dL)",
+        "- 5,2 el 30/09/2026 (alto)",
+        "Ferritin",
+        "30 - 400 ng/mL",
+        "455 ng/mL (H) — 2026-11-01",
+        "LDL cholesterol, goal less than 100 mg/dL",
+        "2026-11-01 121",
+        "Zinc ug/dL",
+        "2026-11-01 64",
+      ),
+    ).toEqual([
+      "Magnesium | 1.5 | mg/dL | 1.7-2.2 |  | 2026-11-28 | past",
+      "Fósforo | 5,2 | mg/dL | 2,5-4,5 | high | 2026-09-30 | past",
+      "Ferritin | 455 | ng/mL | 30-400 | high | 2026-11-01 | past",
+      "LDL cholesterol | 121 | mg/dL | less than 100 |  | 2026-11-01 | past",
+      "Zinc | 64 | ug/dL |  |  | 2026-11-01 | past",
+    ]);
+  });
+
+  it("names the test by the line over its range: never a range's short label, a heading in any words, two languages or a note", () => {
+    expect(
+      read(
+        "Hemoglobin A1c / Hemoglobina A1c",
+        "Goal / Meta: <7 %",
+        "Earlier results / Resultados anteriores",
+        "2026-11-02 — 7.4 % High / Alto",
+        "Vitamin D",
+        "30 - 100 ng/mL",
+        "Lecturas de antes",
+        "2026-10-10 24 L",
+        "Ácido úrico",
+        "VR: 3,5 - 7,5 mg/dL",
+        "2026-10-12 8,1",
+        "INR",
+        "goal 2.0-3.0",
+        "2026-11-01 2.4",
+        "TSH",
+        "0.4 - 4.5 mIU/L",
+        "2026-11-01 5.2 H",
+        "dose changed after this one",
+        "2026-08-01 3.1",
+        "Free T4",
+        "0.8 - 1.8 ng/dL",
+        "2026-11-01 1.1",
+      ),
+    ).toEqual([
+      "Hemoglobin A1c / Hemoglobina A1c | 7.4 | % | <7 | high | 2026-11-02 | past",
+      "Vitamin D | 24 | ng/mL | 30-100 | low | 2026-10-10 | past",
+      "Ácido úrico | 8,1 | mg/dL | 3,5-7,5 |  | 2026-10-12 | past",
+      "INR | 2.4 |  | 2.0-3.0 |  | 2026-11-01 | past",
+      "TSH | 5.2 | mIU/L | 0.4-4.5 | high | 2026-11-01 | past",
+      "TSH | 3.1 | mIU/L | 0.4-4.5 |  | 2026-08-01 | past",
+      "Free T4 | 1.1 | ng/dL | 0.8-1.8 |  | 2026-11-01 | past",
+    ]);
+  });
+
   it("names no row by a date: under a table, a history's heading starts the history reader", () => {
     const rows = read(
       "Collected: 2026-12-01",

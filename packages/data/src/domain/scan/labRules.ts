@@ -653,6 +653,8 @@ type Loose = {
   apart?: readonly string[];
   /** Values in doubt by name. */
   fields?: readonly LabKey[];
+  /** The page's row a history's line starts at. */
+  startsAt?: number;
 };
 
 /** A value in words, as reports print one. */
@@ -1327,22 +1329,39 @@ function acrossRow(row: PageRow, table: Across): TableRead[] | null {
 
 const TIME = String.raw`(?:[ ,]+(?:at |a las )?\d{1,2}:\d{2}(?::\d{2})?(?: ?[ap]\.?m\.?)?)?`;
 const DATE_THEN_VALUE = new RegExp(`^(${DATE})${TIME}\\s*[:,;|-]?\\s+(\\S.*)$`);
+/** The value first; a flag's word may stand after the day, in brackets or not: "5,2 el 30/09/2026 (alto)". */
 const VALUE_THEN_DATE = new RegExp(
-  `^(\\S.*?)\\s*[,;|-]?\\s+(?:(?:on|at|from|el|del|de)\\s+)?(${DATE})${TIME}$`,
+  `^(\\S.*?)\\s*[,;|-]?\\s+(?:(?:on|at|from|el|del|de)\\s+)?(${DATE})${TIME}(?:\\s+(\\(?[a-z]{1,12}\\)?))?$`,
 );
+const DATE_ALONE = new RegExp(`^(${DATE})${TIME}$`);
+/** A range in a name's line, as a history prints one: "to" in Spanish too, and a bound in words. */
+const RANGE_IN_NAME = new RegExp(
+  String.raw`[([]?\s*(?:(${NUMBER})\s*(?:-|–|—|to|a|hasta)\s*(${NUMBER})|((?:[<>≤≥]\s?=?|less than|greater than|up to|under|over|menor (?:de|que|a)|mayor (?:de|que|a)|menos de|mas de)\s?${NUMBER}))\s*[)\]]?`,
+  "i",
+);
+/**
+ * A label before a range on a line of its own, in any words: with a colon a few words in one language or two
+ * ("VR:", "Goal / Meta:"), without one a single word ("goal 2.0-3.0").
+ */
+const RANGE_UNDER = /^(?:[\p{L}.'/ ]{1,30}:\s*|[\p{L}.']{1,12}\s+)(?=\S)/u;
+/** A history's heading that names its test: "Past values for Sodium". */
+const HISTORY_FOR =
+  /^(?:(?:previous|prior|past|earlier|older|historical|all) (?:results?|values?|readings?|tests?)|(?:results?|values?) history|history|historial|(?:resultados|valores) (?:anteriores|previos|pasados)) (?:for|of|de|del|para)\s+(\S.*)$/i;
+/** One flag said in two languages: "High / Alto". */
+const TWO_TONGUES = /([\p{L}]{2,12})\s*\/\s*([\p{L}]{2,12})/gu;
 /** Words that name a range, where a name ends and its range starts on one line: "Ferritin Ref:", "Potassium (Normal". */
 const RANGE_NAMED =
-  /[\s,;:([-]+(?:(?:normal|reference|ref|expected|standard|rango|intervalo|valores?)\.?\s+(?:de\s+)?)?(?:range|ranges|interval|reference|referencia|ref|normal|normales|expected|rango|intervalo)\.?\s*:?\s*[([]?\s*$/i;
+  /[\s,;:([-]+(?:(?:normal|reference|ref|expected|standard|rango|intervalo|valores?)\.?\s+(?:de\s+)?)?(?:range|ranges|interval|reference|referencia|ref|normal|normales|expected|rango|intervalo|goal|target|meta|objetivo)\.?\s*:?\s*[([]?\s*$/i;
 /** The words over a history's lines: nobody's. */
 const HISTORY_HEAD =
   /^(?:date|fecha|collected|when)(?: and time)? (?:value|result|results|valor|resultado)(?: units?| unidades)?$/;
 
 /** Words left of a range that only say whose range it is: no test's name. */
 const RANGE_WORDS =
-  /^(?:(?:normal|reference|ref|expected|standard|healthy|optimal|adult|typical|usual|lab|the|your|is|valor|valores|rango|intervalo|limites|de|del|la|el|su|es)\b[\s.:]*)*$/i;
+  /^(?:(?:normal|reference|ref|expected|standard|healthy|optimal|adult|typical|usual|lab|the|your|is|valor|valores|rango|intervalo|limites|de|del|la|el|su|es|goal|target|meta|objetivo|range|vr|rv|ri|rr|nr|vn)\b[\s.:/]*)*$/i;
 /** One word of those, alone on its line. */
 const HISTORY_WORD =
-  /^(?:date|fecha|collected|when|value|values|result|results|valor|valores|resultado|resultados)$/;
+  /^(?:date|fecha|collected|when|value|values|result|results|valor|valores|resultado|resultados|flags?|units?|bandera|unidades)$/;
 
 /**
  * A test's earlier values listed under its name, from the row that names it: the name, with its range beside it
@@ -1350,7 +1369,10 @@ const HISTORY_WORD =
  * are the test's, so every line's. Null when no such line stands under the name.
  */
 function historyRows(rows: readonly PageRow[], at: number, spanish: boolean, title = false): Loose[] | null {
-  const first = rows[at]!.text.trim().replace(/\s+/g, " ");
+  const said = rows[at]!.text.trim().replace(/\s+/g, " ");
+  // A heading that names its test is the test's line: "Past values for Sodium".
+  const headed = HISTORY_FOR.exec(fold(said));
+  const first = headed ? said.slice(said.length - headed[1]!.length) : said;
   // A range alone on its line is no test's name.
   if (RANGE_ALONE.test(fold(first))) return null;
   let name: string;
@@ -1358,7 +1380,7 @@ function historyRows(rows: readonly PageRow[], at: number, spanish: boolean, tit
   let unit: string | undefined;
   // The name with its range beside it: "Hemoglobin A1c (4.0 - 5.6 %)". Two numbers with no bracket are a range
   // only low end first: "CA 19-9" is a name.
-  const beside = RANGE_IN_LINE.exec(first);
+  const beside = RANGE_IN_NAME.exec(fold(first));
   // A bracket opened before the range's own words closes after it: nobody's.
   const tail = beside?.index ? first.slice(beside.index).trim() : "";
   const rest = /^[^([]*[)\]]$/.test(tail) ? tail.slice(0, -1).trim() : tail;
@@ -1370,47 +1392,79 @@ function historyRows(rows: readonly PageRow[], at: number, spanish: boolean, tit
       beside?.[1] === undefined ||
       Number(beside[1].replace(",", ".")) < Number(beside[2]!.replace(",", ".")));
   if (isRange && RANGE_WORDS.test(before)) return null;
+  // A name that ends in its unit, with no range: "Zinc ug/dL".
+  const ended = isRange ? null : partUnit(first, true);
   if (isRange && isBlockName(before, spanish)) {
     name = before;
     range = besideRange;
+  } else if (ended?.lab && isBlockName(ended.name, spanish)) {
+    name = nameEnd(ended.name.replace(/,$/, ""));
+    unit = ended.unit;
   } else if (isBlockName(first, spanish)) name = nameEnd(first);
   else return null;
   // A line over a test's name is the page's title, not the test: the next row starts the history.
-  if (!title && rows[at + 1] && historyRows(rows, at + 1, spanish, true)) return null;
+  if (!title && !headed && rows[at + 1] && historyRows(rows, at + 1, spanish, true)) return null;
   const gas = isGas(name);
   const found: Loose[] = [];
+  /** A history's line as it is read: no bullet, one kind of dash, a flag said once. */
+  const lineAt = (k: number) =>
+    fold(rows[k]?.text ?? "")
+      .replace(/\s+/g, " ")
+      .replace(/^[-•*·]\s+/, "")
+      .replace(/\s[–—]\s/g, " - ")
+      .replace(TWO_TONGUES, (both, one: string, other: string) => {
+        const flag = labFlagOf(one, false) ?? labFlagOf(one, true);
+        return flag && flag === (labFlagOf(other, true) ?? labFlagOf(other, false)) ? one : both;
+      });
+  const isDated = (k: number) => {
+    const line = lineAt(k).toLowerCase();
+    return DATE_THEN_VALUE.test(line) || VALUE_THEN_DATE.test(line) || DATE_ALONE.test(line);
+  };
   let k = at + 1;
   for (; k < rows.length && k <= at + BLOCK_LINES; k++) {
-    const line = fold(rows[k]!.text);
+    // A range in brackets on a line of its own is the range all the same.
+    const line = fold(rows[k]!.text).replace(/^[([]\s*(.*?)\s*[)\]]$/, "$1");
     const ranged = range.low !== undefined || !!range.rangeText;
     // A heading over the lines, in one row or stacked ("Past results", "Date", "Result"): nobody's.
     const head = foldHead(line);
     if (HISTORY_HEAD.test(head) || isHistoryHeading(line) || HISTORY_WORD.test(head)) continue;
+    const under = RANGE_UNDER.exec(line);
     if (!ranged && RANGE_ALONE.test(line)) range = rangeOf(line);
     else if (!ranged && RANGE_LABEL.test(line) && afterRangeLabel(line))
       range = rangeOf(afterRangeLabel(line));
+    else if (!ranged && under && RANGE_ALONE.test(line.slice(under[0].length)))
+      range = rangeOf(line.slice(under[0].length));
     else if (!unit && UNIT_ALONE.test(line)) unit = rows[k]!.text.trim();
+    // Under the range, words with no number over the dated lines are their heading, in any language.
+    else if (ranged && !/\d/.test(line) && isDated(k + 1)) continue;
     else break;
   }
   const ranged = range.low !== undefined || !!range.rangeText;
   for (; k < rows.length; k++) {
-    // A list's bullet before a line is nobody's.
-    const text = fold(rows[k]!.text)
-      .replace(/\s+/g, " ")
-      .replace(/^[-•*·]\s+/, "");
+    const text = lineAt(k);
     const said = text.toLowerCase();
-    // A comment between two lines is nobody's, and ends nothing.
+    // A comment between two lines is nobody's, and ends nothing; so is a note in words that names no test.
     if (found.length && /^(?:comments?|notes?|notas?|comentarios?|observaciones)\s*:/.test(said)) continue;
-    const [before, after] = [DATE_THEN_VALUE.exec(said), VALUE_THEN_DATE.exec(said)];
-    const date = before?.[1] ?? after?.[2];
+    if (found.length && !/\d/.test(said) && !isBlockName(rows[k]!.text, spanish) && isDated(k + 1)) continue;
+    // A day alone on its line has its value under it, and a flag's mark under that.
+    const alone = DATE_ALONE.exec(said);
+    const under = alone && !isDated(k + 1) ? lineAt(k + 1) : "";
+    const mark = under && MARK.test(lineAt(k + 2)) && !isDated(k + 2) ? lineAt(k + 2) : "";
+    const [before, after] = alone ? [null, null] : [DATE_THEN_VALUE.exec(said), VALUE_THEN_DATE.exec(said)];
+    const date = alone?.[1] ?? before?.[1] ?? after?.[2];
     // The value as printed, its letters' case kept: cut from the line where the date's match says.
-    const printed = before
-      ? text.slice(text.length - before[2]!.length)
-      : after
-        ? text.slice(0, after[1]!.length)
-        : "";
+    const printed = alone
+      ? `${under} ${mark}`.trim()
+      : before
+        ? text.slice(text.length - before[2]!.length)
+        : after
+          ? `${text.slice(0, after[1]!.length)} ${after[3] ?? ""}`.trim()
+          : "";
+    // A day whose test has no result yet ("see note") gives nothing, and ends nothing.
+    if (date && found.length && NO_RESULT.test(printed)) continue;
     const read = date ? tailOf(printed, spanish, gas) : null;
     if (!date || !read) break;
+    const lines = alone ? (mark ? 3 : 2) : 1;
     const { over, proof, mended: _, ...values } = read;
     const day = labDay(date, spanish);
     const own = values.low !== undefined || !!values.rangeText;
@@ -1428,10 +1482,12 @@ function historyRows(rows: readonly PageRow[], at: number, spanish: boolean, tit
       proof: (proof || ranged) && !over,
       strong: ranged && !over,
       half: !!theirs && PER_VOLUME.test(theirs),
-      source: `${rows[at]!.text}\n${rows[k]!.text}`,
-      rows: 1,
+      source: [rows[at]!.text, ...rows.slice(k, k + lines).map((row) => row.text)].join("\n"),
+      rows: lines,
       day,
+      startsAt: k,
     });
+    k += lines - 1;
   }
   return found.length ? found : null;
 }
@@ -1751,6 +1807,8 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       [table, across, last] = [null, null, null];
       continue;
     }
+    // One that names its test ends the table too, and starts that test's history.
+    if ((table || across) && HISTORY_FOR.test(fold(row.text))) [table, across, last] = [null, null, null];
     const heads = acrossOf(row);
     if (heads && (!heads.unknown || isAcross(heads, rows[at + 1]))) {
       [across, table, last] = [heads, null, null];
@@ -1823,11 +1881,9 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     const history = labels.has(foldHead(row.text)) ? null : historyRows(rows, at, spanish);
     if (history) {
       // Each line is a row where its date stands; the name's row and the range's are all of theirs.
-      const lines = rows
-        .slice(at)
-        .findIndex((_, i) => i > 0 && history[0]!.source.endsWith(`\n${rows[at + i]!.text}`));
-      history.forEach((one, i) => loose.push({ row: one, at: at + lines + i }));
-      at += lines + history.length - 1;
+      history.forEach((one) => loose.push({ row: one, at: one.startsAt ?? at }));
+      const end = history.at(-1)!;
+      at = (end.startsAt ?? at) + end.rows - 1;
       continue;
     }
     const line = shapeRow(row, spanish, labels);
