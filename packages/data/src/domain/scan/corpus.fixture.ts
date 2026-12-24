@@ -1549,4 +1549,77 @@ Warfarin Tablet 5 MG Give 1 tablet by mouth one time a day
       row("Warfarin", "5 mg", "Give 1 tablet by mouth one time a day", "stopped"),
     ],
   },
+  // Words of state the rules read wrongly or not at all (a second independent read, 2026-12-24). Which line a
+  // lone state belongs to, a heading or a column nobody wrote down, an end hidden in a slot: on such a page no
+  // row is sure (`listState.test.ts`), whatever each row is read as.
+  {
+    id: "CardsLoneStop",
+    paper: "pharmacy",
+    lines: pasted(`
+Lisinopril 10 mg tablet
+Take 1 tablet daily
+Discontinued
+Metformin 500 mg tablet
+Take 1 tablet twice daily
+Atorvastatin 40 mg tablet
+Take 1 tablet at bedtime
+`),
+    rows: [
+      row("Lisinopril", "10 mg", "Take 1 tablet daily", "stopped"),
+      row("Metformin", "500 mg", "Take 1 tablet twice daily"),
+      row("Atorvastatin", "40 mg", "Take 1 tablet at bedtime"),
+    ],
+  },
+  {
+    id: "NoteStateHeadings",
+    paper: "note",
+    lines: pasted(`
+Medications on hold
+Warfarin 5 mg tablet take 1 tablet daily
+Finished medications
+Sertraline 50 mg tablet take 1 tablet daily
+Current medications
+Lisinopril 10 mg tablet take 1 tablet daily
+`),
+    rows: [
+      row("Warfarin", "5 mg", "take 1 tablet daily", "stopped"),
+      row("Sertraline", "50 mg", "take 1 tablet daily", "stopped"),
+      row("Lisinopril", "10 mg", "take 1 tablet daily"),
+    ],
+  },
+  {
+    id: "TableHoldColumn",
+    paper: "portal",
+    lines: pasted(`
+Medication\tStrength\tDirections\tOn hold
+Warfarin\t5 mg\tTake 1 tablet daily\tYes
+Lisinopril\t10 mg\tTake 1 tablet daily\tNo
+Metformin\t500 mg\tTake 1 tablet twice daily\tNo
+`),
+    rows: [
+      row("Warfarin", "5 mg", "Take 1 tablet daily", "stopped"),
+      row("Lisinopril", "10 mg", "Take 1 tablet daily"),
+      row("Metformin", "500 mg", "Take 1 tablet twice daily"),
+    ],
+  },
+  {
+    id: "CardsEndInSlot",
+    paper: "pharmacy",
+    lines: pasted(`
+Sertraline 50 mg tablet
+Take 1 tablet daily
+Started: 1/5/2026-3/4/2026
+Metformin 500 mg tablet
+Take 1 tablet twice daily
+Prescribed by: Dr. Lark COMPLETED
+Lisinopril 10 mg tablet
+Take 1 tablet daily
+Prescribed by: Dr. Lark
+`),
+    rows: [
+      row("Sertraline", "50 mg", "Take 1 tablet daily", "stopped"),
+      row("Metformin", "500 mg", "Take 1 tablet twice daily", "stopped"),
+      row("Lisinopril", "10 mg", "Take 1 tablet daily"),
+    ],
+  },
 ];

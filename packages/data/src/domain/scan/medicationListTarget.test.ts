@@ -59,7 +59,7 @@ describe("medicationListTarget", () => {
     // The word may have been said of the line over it.
     expect(
       doubts("Lisinopril 10 mg tablet", "Metformin 500 mg tablet", "Discontinued", "Amlodipine 5 mg tablet"),
-    ).toEqual(["Lisinopril: sure", "Metformin: unsure", "Amlodipine: stopped"]);
+    ).toEqual(["Lisinopril: page", "Metformin: unsure", "Amlodipine: stopped"]);
     // A time before the medicine that a verb's directions can't take in.
     expect(
       doubts("Bedtime: sertraline 50 mg take 2 tablets", "Lisinopril 10 mg take 1 tablet daily"),
@@ -87,7 +87,7 @@ describe("medicationListTarget", () => {
       "Metformin: unsure",
       "Sertraline: unsure",
       "Atorvastatin: unsure",
-      "Amlodipine: sure",
+      "Amlodipine: page",
     ]);
     // A table of the person's own making: a state in a column no header word names, among other answers.
     expect(
@@ -99,7 +99,7 @@ describe("medicationListTarget", () => {
       ),
       // "ok" there is a word no value took: the rows it stands in are left for the person to tick.
     ).toEqual(["Lisinopril: unsure", "Metformin: unsure", "Warfarin: stopped"]);
-    // A Stopped column: a day or a yes stops it, and "still taking" doesn't.
+    // A Stopped column: a day or a yes stops it, and "still taking" doesn't; a page with such a column has no sure row.
     expect(
       doubts(
         "Medication\tStrength\tDirections\tStopped",
@@ -107,7 +107,7 @@ describe("medicationListTarget", () => {
         "Warfarin\t5 mg\tTake 1 tablet daily\tYes",
         "Metformin\t500 mg\tTake 1 tablet twice daily\tnot stopped",
       ),
-    ).toEqual(["Lisinopril: sure", "Warfarin: stopped", "Metformin: sure"]);
+    ).toEqual(["Lisinopril: page", "Warfarin: stopped", "Metformin: page"]);
     // A sentence at a line's start that says a listed medicine is taken again is a row in doubt.
     expect(
       doubts(
@@ -128,7 +128,7 @@ describe("medicationListTarget", () => {
         "Take 1 tablet daily, paused while away",
       ),
       // The line that names no medicine is a row of its own too, in doubt with its words shown.
-    ).toEqual(["Lisinopril: sure", "Metoprolol: unsure", "undefined: unsure", "Furosemide: unsure"]);
+    ).toEqual(["Lisinopril: page", "Metoprolol: unsure", "undefined: unsure", "Furosemide: unsure"]);
   });
 
   it("lets no words beside a medicine pass unread: after a brand, in a slot set apart, said twice, or a mark", () => {
@@ -144,7 +144,7 @@ describe("medicationListTarget", () => {
         "Amlodipine 5 mg tablet, also known as Norvasc",
         "Take 1 tablet daily",
       ),
-    ).toEqual(["Lisinopril: unsure", "Metformin: unsure", "Amlodipine: sure"]);
+    ).toEqual(["Lisinopril: unsure", "Metformin: unsure", "Amlodipine: page"]);
     // A token is counted: a second dose in the notes isn't excused by the strength, nor a bare day by a count.
     expect(
       doubts(
@@ -157,7 +157,7 @@ describe("medicationListTarget", () => {
     // A mark is a token.
     expect(doubts("Warfarin / 5 mg / 1 daily / ✗", "Lisinopril / 10 mg / 1 daily")).toEqual([
       "Warfarin: unsure",
-      "Lisinopril: sure",
+      "Lisinopril: page",
     ]);
     // A slot set apart holds its own words and no more: what follows is read for a state, and left over.
     expect(
@@ -183,7 +183,7 @@ describe("medicationListTarget", () => {
       "Lisinopril: unsure",
       "Metformin: stopped",
       "Amlodipine: stopped",
-      "Sertraline: sure",
+      "Sertraline: page",
     ]);
   });
 
@@ -326,7 +326,7 @@ describe("medicationListTarget", () => {
       "Losartan 50 mg tablet (ended up doubled)",
     ])
       expect(
-        pasted(said).map((row) => row.replace(" unsure", "")),
+        pasted(said).map((row) => row.replace(/ (?:unsure|page)$/, "")),
         said,
       ).toEqual(["Losartan 50 mg"]);
     expect(brief(typed("Losartan 50 mg tablet take until completed"))).toEqual([
@@ -349,11 +349,11 @@ describe("medicationListTarget", () => {
   it("takes a stop line that ends in a colon as the heading of what follows, never of the one above", () => {
     for (const heading of ["Stopped:", "Stop taking:"])
       expect(pasted("Losartan 50 mg tablet", heading, "Warfarin 5 mg tablet"), heading).toEqual([
-        "Losartan 50 mg",
+        "Losartan 50 mg page",
         "Warfarin 5 mg stopped",
       ]);
     expect(pasted("Losartan 50 mg tablet", "Stop taking: Zyxoprane 5 mg tablet")).toEqual([
-      "Losartan 50 mg",
+      "Losartan 50 mg page",
       "? Zyxoprane 5 mg stopped",
     ]);
   });

@@ -17,7 +17,14 @@ const scores = scorePages(CORPUS, {
  * every point. `CORPUS_TABLE=1` prints the table. These pages are read with the fixtures' short
  * list of names; `listCorpus.test.ts` (apps/web) reads them, and the pages that were held out, with the app's.
  */
-const SHORT: Record<string, number> = {};
+const SHORT: Record<string, number> = {
+  // Read as current under a heading of state nobody wrote down ("Medications on hold", "Finished medications").
+  NoteStateHeadings: 10,
+  // An "On hold" column's yes and no are read the wrong way round.
+  TableHoldColumn: 9,
+  // An end hidden in a slot ("Started: 1/5/2026-3/4/2026", "Prescribed by: Dr. Lark COMPLETED") isn't read as one.
+  CardsEndInSlot: 10,
+};
 
 describe("the medication list corpus", () => {
   if (process.env.CORPUS_TABLE === "1") process.stderr.write(`\n${scoreTable(scores, true)}\n`);

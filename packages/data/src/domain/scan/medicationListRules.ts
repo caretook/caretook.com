@@ -286,6 +286,30 @@ const statusOf = (text: string, asked = false): "stopped" | "active" | null => {
  */
 const WARY =
   /(?<![\p{L}\d])(?:stop\p{L}*|discontinu\p{L}*|d\/c\p{L}*|dc'?e?d|inactiv\p{L}*|paus\p{L}*|hold\p{L}*|held|finish\p{L}*|quit|off|no longer|not tak\p{L}*|do(?:n['’]?t| not) (?:take|use|give)|chang\p{L}*|suspend\p{L}*|descontinu\p{L}*|interrump\p{L}*|dej\p{L}* de|ya no|cambi\p{L}*|only (?:if|when)|ended|expired|taper\p{L}*|wean\p{L}*)(?![\p{L}\d])/iu;
+/**
+ * A page that speaks of state anywhere (a medicine stopped, held, finished, changed or replaced, a past or old
+ * list, a status, two days with a dash between) may mean it of any row, in a way no rule here reads: which
+ * line a lone "Discontinued" belongs to is the printer's secret. On such a page no row is sure. Wider than
+ * `WARY` on purpose, and judged over the whole page: `pageSaysState`.
+ */
+const PAGE_STATE =
+  /(?<![\p{L}\d])(?:stop\p{L}*|discontinu\p{L}*|d\/c\p{L}*|dc(?:'?e?d)?|inactiv\p{L}*|paus\p{L}*|hold\p{L}*|held|finish\p{L}*|complet\p{L}*|replaced|changed|switched|suspend\p{L}*|quit|no longer|not tak(?:ing|en)|past|old|previous\p{L}*|former\p{L}*|ended|ends|end(?= ?(?:date|on\b|:))|expired|status|descontinu\p{L}*|interrump\p{L}*|dej\p{L}* de|ya no|cambiad[oa]s?|cambi[oó]|reemplazad[oa]s?|sustituid[oa]s?|anterior\p{L}*|pasad[oa]s?|termin\p{L}*|estado|en pausa|en espera)(?![\p{L}\d])/iu;
+const A_DATE = "\\d{1,4}[./-]\\d{1,2}(?:[./-]\\d{1,4})?";
+const DATE_RANGE = new RegExp(`${A_DATE}\\s*(?:[-–—]|to|through|thru|until|a|al|hasta)\\s*${A_DATE}`, "i");
+/** A cross printed beside a medicine: it may strike it out. */
+const CROSS = /[✗✘✕✖❌☒]/u;
+/** "Do not take these medications": a short line that orders it, where a longer one is a caution in the directions. */
+const DO_NOT = /(?<![\p{L}\d])(?:do(?:n['’]?t| not) (?:take|use|give)|no tom(?:e|ar))(?![\p{L}\d])/iu;
+/**
+ * Whether a printed row speaks of state: by a word, a cross, two days as a range, or as a table's top with a
+ * column for it.
+ */
+const saysState = (row: PageRow, header: Header | null) =>
+  PAGE_STATE.test(row.text) ||
+  CROSS.test(row.text) ||
+  DATE_RANGE.test(row.text) ||
+  (DO_NOT.test(row.text) && words(row.text).length <= 6) ||
+  !!header?.some(({ kind }) => kind === "status" || kind === "stopped");
 /** Whether a Stopped or End column, or such a label, holds an answer: anything but nothing or a no. */
 const isAnswer = (text: string) =>
   /[\p{L}\d]/u.test(text) &&
@@ -1197,6 +1221,8 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
   };
 
   const found: ScanRow<ListedField>[] = [];
+  /** The page each of `found` stands on. */
+  const foundOn: number[] = [];
   let part: Part = "medicines";
   let header: Header | null = null;
   /** A lone "Discontinued" may be the heading of what follows as much as the state of what it stands under. */
@@ -1400,6 +1426,8 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
     );
   });
   const tableOf = (row: PageRow): Header | null => headerOf(row) ?? guessed.get(row) ?? null;
+  /** The page of a PDF a printed row is on; a photo or pasted text is one page. */
+  const pageOf = (row: PageRow | undefined) => row?.cells[0]?.page ?? 0;
   /** A listed name and nothing else: no strength, no form, no directions. */
   const bareName = (row: PageRow | undefined) => {
     const said = clean(row?.text ?? "");
@@ -1627,6 +1655,7 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
     const bareNumber = !values.strength && /^\W*\d/.test(values.directions ?? "");
     // But for what the list itself set apart: a reason's column, an answer of no under "Stopped".
     const printed = block.ignored.reduce((text, apart) => text.replace(apart, " "), source);
+    foundOn.push(pageOf(one.entry[0]));
     found.push({
       reading: block.reading,
       source,
@@ -1649,6 +1678,10 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
           }),
     });
   }
+  // A page that speaks of state anywhere leaves none of its rows sure.
+  const stated = new Set(rows.filter((row) => saysState(row, tableOf(row))).map(pageOf));
+  for (const [at, row] of found.entries())
+    if (!row.doubt && stated.has(foundOn[at]!)) found[at] = { ...row, doubt: "page" };
   // What a sentence said: stopped marks that medicine's row; either makes a row of its own, in doubt, where
   // the page lists the medicine nowhere else.
   for (const [row, aside] of asides) {

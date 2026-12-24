@@ -59,7 +59,7 @@ export function scorePage(page: CorpusPage, read: readonly ScanRow<ListedField>[
     const got = points(row, found!);
     const wrong = Object.entries(got).flatMap(([key, ok]) => (ok ? [] : [key]));
     right += 4 - wrong.length;
-    if (!wrong.length && found!.doubt !== "unsure") sure++;
+    if (!wrong.length && found!.doubt !== "unsure" && found!.doubt !== "page") sure++;
     if (wrong.length)
       misses.push(
         `wrong ${wrong.join(",")}: want ${JSON.stringify(row)} got ${JSON.stringify(found!.reading.values)} ${found!.doubt ?? ""}`,

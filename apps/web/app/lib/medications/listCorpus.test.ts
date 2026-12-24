@@ -31,6 +31,10 @@ const SHORT: Record<string, number> = {
   DischargeStopWords: 15,
   H02VisitSummary: 19,
   H10Insulin: 19,
+  // A state the rules read wrongly or not at all (`corpus.test.ts` says which); no row of these pages is sure.
+  NoteStateHeadings: 10,
+  TableHoldColumn: 9,
+  CardsEndInSlot: 10,
 };
 
 describe("the medication list corpus, read with the app's names", () => {
