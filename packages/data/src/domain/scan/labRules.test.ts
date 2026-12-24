@@ -325,10 +325,10 @@ describe("a value never shortened, a label never a name", () => {
   });
 
   it("takes a unit or a flag printed against its number off it", () => {
-    expect(read("Sodium 131L mmol/L 135-145", "Glucose 126mg/dL 70-99", "Hematocrit 34% 36-46")).toEqual([
+    expect(read("Sodium 131L mmol/L 135-145", "Glucose 96mg/dL 70-99", "Hematocrit 40% 36-46")).toEqual([
       { name: "Sodium", result: "131", unit: "mmol/L", low: "135", high: "145", flag: "low" },
-      { name: "Glucose", result: "126", unit: "mg/dL", low: "70", high: "99" },
-      { name: "Hematocrit", result: "34", unit: "%", low: "36", high: "46" },
+      { name: "Glucose", result: "96", unit: "mg/dL", low: "70", high: "99" },
+      { name: "Hematocrit", result: "40", unit: "%", low: "36", high: "46" },
     ]);
   });
 
@@ -336,7 +336,7 @@ describe("a value never shortened, a label never a name", () => {
     expect(
       read(
         "Component: Sodium",
-        "Latest: 133 mmol/L",
+        "Latest: 139 mmol/L",
         "Previous: 138 mmol/L",
         "Normal: 135 - 145 mmol/L",
         "Potassium",
@@ -347,7 +347,7 @@ describe("a value never shortened, a label never a name", () => {
         "3.5 - 5.1 mmol/L",
       ),
     ).toEqual([
-      { name: "Sodium", result: "133", unit: "mmol/L", low: "135", high: "145" },
+      { name: "Sodium", result: "139", unit: "mmol/L", low: "135", high: "145" },
       { name: "Potassium", result: "4.1", unit: "mmol/L", low: "3.5", high: "5.1" },
     ]);
   });
@@ -620,7 +620,13 @@ describe("a table with a date a column", () => {
       ["Sodium", "139", "2026-09-02", "unsure"],
     ]);
     // A heading known for the names leaves them sure; one date is no such table.
-    expect(read("Measure\t2026-12-01\t2026-09-02", "Glucose\t142\t151", "Sodium\t140 mmol/L\t139")).toEqual([
+    expect(
+      read(
+        "Measure\t2026-12-01\t2026-09-02",
+        "Glucose\t142 mg/dL\t151 mg/dL",
+        "Sodium\t140 mmol/L\t139 mmol/L",
+      ),
+    ).toEqual([
       ["Glucose", "142", "2026-12-01", null],
       ["Glucose", "151", "2026-09-02", null],
       ["Sodium", "140", "2026-12-01", null],
@@ -674,7 +680,7 @@ describe("a table with a date a column", () => {
     const rows = rowsOf(
       typed(
         "Test\tResult\tUnits\tTarget",
-        "LDL cholesterol\t112\tmg/dL\t<100",
+        "LDL cholesterol\t92\tmg/dL\t<100",
         "Sodium\t140\tmmol/L\t135 - 145",
       ),
     );
@@ -1057,14 +1063,14 @@ describe("a test's history under its name", () => {
     expect(
       read(
         "Glucosa",
-        "101 mg/dL",
+        "95 mg/dL",
         "Rango: 70 - 99",
         "Resultados anteriores",
         "Sodio",
         "140 mmol/L",
         "Rango: 135 - 145",
       ),
-    ).toEqual(["Glucosa | 101 | mg/dL | 70-99 |  |  | ", "Sodio | 140 | mmol/L | 135-145 |  |  | "]);
+    ).toEqual(["Glucosa | 95 | mg/dL | 70-99 |  |  | ", "Sodio | 140 | mmol/L | 135-145 |  |  | "]);
   });
 
   it("names no test after a title over it, a range's label or a bracket, and takes a unit after a comma", () => {

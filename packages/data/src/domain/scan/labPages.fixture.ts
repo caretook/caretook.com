@@ -165,9 +165,9 @@ eGFR\t58\t>=60\tmL/min/1.73m2\tFinal
     rows: [
       v("Albumin", "4.2", "g/dL", "3.5 - 5.0"),
       v("Bilirubin, Total", "0.6", "mg/dL", "0.1 - 1.2"),
-      v("ALT", "61", "U/L", "7 - 56"),
+      { ...v("ALT", "61", "U/L", "7 - 56"), doubt: "unsure" },
       v("AST", "33", "U/L", "10 - 40"),
-      v("eGFR", "58", "mL/min/1.73m2", ">=60"),
+      { ...v("eGFR", "58", "mL/min/1.73m2", ">=60"), doubt: "unsure" },
     ],
   },
   {
@@ -267,11 +267,11 @@ Hemoglobina | 13.8 | g/dL | 12.0 - 16.0
     ),
     rows: on(
       "2026-04-03",
-      v("Glucosa", "112", "mg/dL", "70 - 99"),
+      { ...v("Glucosa", "112", "mg/dL", "70 - 99"), doubt: "unsure" },
       v("Colesterol total", "185", "mg/dL", "<200"),
       v("Creatinina", "1.0", "mg/dL", "0.6 - 1.2"),
       v("Hemoglobina", "13.8", "g/dL", "12.0 - 16.0"),
-      v("Ácido úrico", "7.9", "mg/dL", "2.4 - 6.0"),
+      { ...v("Ácido úrico", "7.9", "mg/dL", "2.4 - 6.0"), doubt: "unsure" },
     ),
   },
   {
@@ -701,7 +701,7 @@ Lymphocytes (absolute) | 1.4 | | 10^3/uL | 1.0 - 4.8
     rows: on(
       "2026-04-22",
       v("Sodium", "139", "mmol/L", "135 - 145"),
-      v("Chloride", "109", "mmol/L", "98 - 107"),
+      { ...v("Chloride", "109", "mmol/L", "98 - 107"), doubt: "unsure" },
       v("ALT", "22", "U/L", "7 - 56"),
       v("Neutrophils %", "71", "%", "40 - 70", "high"),
       v("Neutrophils (absolute)", "5.1", "10^3/uL", "1.8 - 7.7"),
