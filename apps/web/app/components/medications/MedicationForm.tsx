@@ -79,6 +79,9 @@ function TextField({
   );
 }
 
+/** All a form would post, as one text to compare. */
+const postedText = (form: HTMLFormElement | null) => JSON.stringify(form ? [...new FormData(form)] : []);
+
 /** The issue paths shown on the Details and Refills tabs (the rest are on Essentials). */
 const DETAILS_PATHS: readonly string[] = [FIELD.form, FIELD.directions, FIELD.reason, FIELD.startedOn];
 const REFILLS_PATHS: readonly string[] = [
@@ -178,7 +181,8 @@ export function MedicationForm({
   );
 
   // A field a scan fills starts afresh with its value (its key is the scan's number); the rest stay as they are.
-  const [scanning, setScanning] = useState(false);
+  // `toForm`: the form held something of the person's as the scan opened, so a label fills it with no check.
+  const [scanning, setScanning] = useState<false | { toForm: boolean }>(false);
   const [fill, setFill] = useState<ScanFill>(opened);
   const [scans, setScans] = useState(wasHanded ? 1 : 0);
   const touched = useRef({ type: false, schedule: false });
@@ -195,10 +199,16 @@ export function MedicationForm({
   }, []);
   /** The form holds something of the person's: typed, picked, or filled by a label's scan. */
   const edited = useRef(!!draft || wasHanded);
+  /** What the form would post as it opened: a contact, a condition or a tag picked by tap sends no input event. */
+  const start = useRef<string | null>(null);
+  useEffect(() => {
+    start.current = postedText(formRef.current);
+  }, []);
+  const holdsEdits = () => edited.current || postedText(formRef.current) !== start.current;
   // A list's rows are saved by the scan itself. The form, which they never touched, closes only when empty.
   const listScanned = () => {
     setScanning(false);
-    if (!edited.current) onScanned?.();
+    if (!holdsEdits()) onScanned?.();
   };
   const scanned = (read: ScannedMedication) => {
     setScanning(false);
@@ -521,7 +531,7 @@ export function MedicationForm({
           pdf={scanWords("paste.buttonPdf")}
           scans={labelScan || listScan}
           pastes={listScan}
-          onClick={() => setScanning(true)}
+          onClick={() => setScanning({ toForm: holdsEdits() })}
         >
           {scanWords("medication.button")}
         </ScanButton>
@@ -608,6 +618,8 @@ export function MedicationForm({
         <Suspense>
           <MedicationScan
             passes={passes}
+            providers={providers}
+            toForm={scanning.toForm}
             onDone={scanned}
             onScanned={listScanned}
             onCancel={() => setScanning(false)}

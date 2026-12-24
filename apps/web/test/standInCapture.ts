@@ -33,9 +33,17 @@ export const capture = {
   asked: [] as SortField[][],
   sort: (): Promise<Sorted> => Promise.resolve({ failed: "unavailable" }),
   settingsOpened: 0,
+  buzzes: 0,
   reset: () => {
     listeners.clear();
-    Object.assign(capture, { can: true, refuses: null, running: false, starts: 0, settingsOpened: 0 });
+    Object.assign(capture, {
+      can: true,
+      refuses: null,
+      running: false,
+      starts: 0,
+      settingsOpened: 0,
+      buzzes: 0,
+    });
     Object.assign(capture, {
       windows: [],
       read: [],
@@ -87,6 +95,7 @@ const PLUGIN = {
   place: ({ window }: { window: ScanBox }) => Promise.resolve(void capture.windows.push(window)),
   stop: () => Promise.resolve(void (capture.running = false)),
   openSettings: () => Promise.resolve(void capture.settingsOpened++),
+  buzz: () => Promise.resolve(void capture.buzzes++),
   readPicture: () => {
     capture.read.push("picture");
     return Promise.resolve(capture.still);

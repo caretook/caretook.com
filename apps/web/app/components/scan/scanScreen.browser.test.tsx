@@ -286,8 +286,26 @@ describe("the cue to turn it on", () => {
     await expect.poll(drafts).toEqual([[{ rx: "6104427" }]]);
   });
 
-  // The line stands over the field rows: a cue that wrapped would push them down in the middle of a scan.
-  test("keeps the status line to one line on a narrow phone, in Spanish too", async () => {
+  // The person's eyes are on the bottle: each word to stop turning buzzes, and once.
+  test("enough buzzes, and goes back to turn when a needed value comes in doubt", async () => {
+    let doubt: string[] = [];
+    await open("ios", {
+      ...NEEDS,
+      read: () => ({ values: { rx: "6104427", count: "30" }, unsure: [], doubt }) as never,
+    });
+    await expect.poll(() => capture.running).toBe(true);
+    capture.show(LABEL);
+    await expect.poll(cue, SLOW).toBe("enough");
+    expect(capture.buzzes).toBe(1);
+    doubt = ["rx"];
+    await expect.poll(cue).toBe("turn");
+    doubt = [];
+    await expect.poll(cue, SLOW).toBe("enough");
+    expect(capture.buzzes).toBe(2);
+  });
+
+  // The band stands in the camera's picture: a cue that made it taller or shorter would jump under the eye.
+  test("keeps the band's height on a narrow phone, in Spanish too", async () => {
     await page.viewport(360, 740);
     await applyLanguage("es");
     onTestFinished(async () => {
@@ -295,8 +313,7 @@ describe("the cue to turn it on", () => {
     });
     await open("ios", NEEDS);
     await expect.poll(() => capture.running).toBe(true);
-    const tall = () =>
-      document.querySelector("[data-scan-cue]")?.parentElement?.getBoundingClientRect().height;
+    const tall = () => document.querySelector("[data-scan-band]")?.getBoundingClientRect().height;
     capture.show(NUMBER_ONLY);
     await expect.poll(() => ticked().length).toBe(1);
     const before = tall();
@@ -321,7 +338,7 @@ describe("the cue to turn it on", () => {
     pick(await photo());
     await expect.poll(() => ticked().length).toBe(2);
     expect(capture.running).toBe(false);
-    expect(cue()).toBe("");
+    expect(cue()).toBeUndefined();
   });
 });
 
@@ -366,15 +383,42 @@ describe("a photo or a PDF", () => {
 });
 
 describe("a whole page", () => {
+  const card = () => document.querySelector<HTMLElement>("[data-scan-page]");
+  const inCard = (name: string) => page.elementLocator(card()!).getByRole("button", { name, exact: true });
+
   test("seen by the camera asks for a photo, and hands over no rows and no record", async () => {
     const { onDone } = await open("ios", TARGET, [labelReader(), rowsReader]);
     await expect.poll(() => capture.running).toBe(true);
     capture.show(PAGE);
-    await expect.element(page.getByText(/^This looks like a whole page/)).toBeVisible();
-    // Done has gone: a label's reading of a page would mix its rows.
-    expect(button("Done").query()).toBeNull();
-    await expect.element(button("Take a photo")).toBeVisible();
+    await expect.poll(card).not.toBeNull();
+    // It is the way on: it has the focus, nothing else is said over the picture, and Done waits in its place.
+    await expect.element(inCard("Take a photo")).toHaveFocus();
+    expect(document.querySelector("[data-scan-band]")).toBeNull();
+    expect(document.querySelector("[data-scan-line]")).toBeNull();
+    await expect.element(button("Done")).toBeDisabled();
     expect(onDone).not.toHaveBeenCalled();
+  });
+
+  test("Keep scanning goes on with what came into view meanwhile, and isn't asked again", async () => {
+    let reads = 0;
+    const target = {
+      ...TARGET,
+      read: (text: Parameters<typeof TARGET.read>[0]) => (reads++, TARGET.read(text)),
+    };
+    const { drafts } = await open("ios", target, [labelReader(target), rowsReader]);
+    await expect.poll(() => capture.running).toBe(true);
+    capture.show(PAGE);
+    await expect.poll(card).not.toBeNull();
+    // The camera says only what changed: once, while the question stands, and never again.
+    capture.show({ lines: [...PAGE.lines, { text: "QTY: 30" }] });
+    await inCard("Keep scanning").click();
+    await expect.poll(ticked).toContain("Count: read30");
+    // It still looks like a page, and is read often enough to be weighed again.
+    const before = reads;
+    await expect.poll(() => reads).toBeGreaterThan(before + 4);
+    expect(card()).toBeNull();
+    await button("Done").click();
+    await expect.poll(drafts).toEqual([[{ rx: "6104427", count: "30" }]]);
   });
 
   test("with nothing else to read starts no camera, and takes a photo or a file", async () => {

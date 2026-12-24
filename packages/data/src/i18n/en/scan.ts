@@ -22,7 +22,12 @@ export const scan = defineNamespace("scan", {
   cancel: "Cancel",
   file: "Photo or PDF",
   photo: "Take a photo",
-  page: "This looks like a whole page. Take a photo of it, so every row is read.",
+  // Over the live camera when it sees a whole page, with `photo` as the way on.
+  page: {
+    title: "This looks like a whole page",
+    line: "A photo reads a page better than the live scan.",
+    keep: "Keep scanning",
+  },
   camera: "Use the camera",
   firstPages: "Read the first {{read}} of {{pages}} pages.",
   noWords: "No words found in that file. Try a sharper photo.",
@@ -77,6 +82,9 @@ export const scan = defineNamespace("scan", {
     twice: "Twice on this page",
     stopped: "Stopped",
     check: "Check this",
+    // The two sections of a review, each with its count: what was read clearly, then what has a question.
+    looksRight: "Looks right? ({{n}})",
+    checkThese: "Check these ({{n}})",
     toCheck_one: "{{count}} to check",
     toCheck_other: "{{count}} to check",
     noName: "Needs a name",
@@ -102,6 +110,18 @@ export const scan = defineNamespace("scan", {
     leave: "Leave",
     stay: "Keep checking",
     refused: "Couldn't save, so nothing was added. Try again.",
+  },
+  // One scanned label's quick check, in place of the form: compare, fix with a tap, add.
+  check: {
+    title: "Check this medication",
+    line: "Compare with the label, then add.",
+    here: "{{name}} is already in your medications. Adding it makes a second one.",
+    hereOther: "{{name}} is already in your medications at another strength. Adding it makes a second one.",
+    add: "Add medication",
+    more: "More details",
+    also: "Also read: {{fields}}",
+    source: "From the label:",
+    noContact: "Not linked to a contact yet: {{names}}. More details can do that.",
   },
   // A medicine's label or a whole medication list, from Add medication.
   medication: {
