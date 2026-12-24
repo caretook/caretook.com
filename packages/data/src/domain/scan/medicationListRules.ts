@@ -229,7 +229,7 @@ const TELLS =
   /(?<![\p{L}])(?:he|she|they|it|this|that|these|those|one|ones|off|since|instead|was|were|no|not|now|then|start\p{L}*|stop\p{L}*|hold|held|chang\p{L}*|new|old|last|next|gave|given|gone|dropped|quit|skip\p{L}*|bottom|top|above|below|first|second|third|fourth|fifth|sixth|\d+(?:st|nd|rd|th)|#\s*\d+|number \d+|entry|entries|row|rows|line|lines|item|items|none|nothing|everything|both|rest|others?|ignor\p{L}*|disregard\p{L}*|except\p{L}*|omit\p{L}*|remov\p{L}*|delet\p{L}*|cross\p{L}*|scratch\p{L}*|forget|forgot\p{L}*|primer[oa]?|segund[oa]|tercer[oa]?|cuart[oa]|quint[oa]|[uú]ltim[oa]|fila|l[ií]nea|rengl[oó]n|ningun[oa]?|nada|salvo|olvid\p{L}*|tach\p{L}*|borr\p{L}*|elimin\p{L}*|[eé]l|ella|ellos|esto|eso|ya|desde|fue|era|nuev[oa]|viej[oa]|dej[oó]|suspend\p{L}*|cambi\p{L}*)(?![\p{L}])/iu;
 /** The words of `TELLS` that say something was done to a medicine, apart from those that only point at one. */
 const CHANGED =
-  /(?<![\p{L}])(?:off|since|instead|was|were|no|not|start\p{L}*|stop\p{L}*|hold|held|chang\p{L}*|new|old|gave|given|gone|dropped|quit|skip\p{L}*|none|nothing|ignor\p{L}*|disregard\p{L}*|except\p{L}*|omit\p{L}*|remov\p{L}*|delet\p{L}*|cross\p{L}*|scratch\p{L}*|forget|forgot\p{L}*|ya|desde|fue|era|nuev[oa]|viej[oa]|dej[oó]|suspend\p{L}*|cambi\p{L}*|ningun[oa]?|nada|salvo|olvid\p{L}*|tach\p{L}*|borr\p{L}*|elimin\p{L}*)(?![\p{L}])/iu;
+  /(?<![\p{L}])(?:off|since|instead|in place of|replac\p{L}*|swap\p{L}*|switch\p{L}*|en lugar de|en vez de|was|were|no|not|start\p{L}*|stop\p{L}*|hold|held|chang\p{L}*|new|old|gave|given|gone|dropped|quit|skip\p{L}*|none|nothing|ignor\p{L}*|disregard\p{L}*|except\p{L}*|omit\p{L}*|remov\p{L}*|delet\p{L}*|cross\p{L}*|scratch\p{L}*|forget|forgot\p{L}*|ya|desde|fue|era|nuev[oa]|viej[oa]|dej[oó]|suspend\p{L}*|cambi\p{L}*|ningun[oa]?|nada|salvo|olvid\p{L}*|tach\p{L}*|borr\p{L}*|elimin\p{L}*)(?![\p{L}])/iu;
 /** A measured result, not a strength: "95 mg/dL", "4.1 mEq/L". */
 const MEASURED =
   /\d\s*(?:mg|g|mcg|ng|pg|meq|mmol|iu|u|units?)\s*\/\s*d?l\b|\bmmol\b|\d\s*\/\s*[uµ]l\b|\bmm\s*hg\b/i;
@@ -2519,7 +2519,10 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
     !firm.has(page) &&
     why.lines.length > 0 &&
     // A sentence that names a medicine ("Please leave the Lisinopril out") speaks of it, whatever its words.
-    !why.lines.some((line) => saysChange(line) || (strengthIn(line) === null && words(line).some(listed)))
+    // So does a medicine's line that names another ("… (in place of the losartan)").
+    !why.lines.some(
+      (line) => saysChange(line) || words(line).filter(listed).length > (strengthIn(line) === null ? 0 : 1),
+    )
       ? { ...why, kind: "aside" }
       : why;
   // A page that speaks of state leaves none of its rows sure: there, no doubt is all in a row's own values.
