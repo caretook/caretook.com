@@ -4,9 +4,9 @@ import type { LiveEntry } from "./useLiveEntry";
 import { dayStart } from "@caretook/data/domain";
 import { scan } from "@caretook/data/i18n";
 import { isLabResultsDetails } from "@caretook/data/schema";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { LabReportReview } from "~/components/entry/LabReportReview";
-import { ScanScreen } from "~/components/scan";
+import { ScanDialog, ScanScreen } from "~/components/scan";
 import { recordAction } from "~/lib/app-shell/recentActions";
 import { removeEntries } from "~/lib/assistant/quickEntry.sync";
 import { useText } from "~/lib/i18n/useText";
@@ -44,6 +44,18 @@ export default function LabReportScan({
   }));
   const { results } = into;
   const [listed, setListed] = useState<ListedLabs | null>(null);
+  // The page is read, what the group has not yet: the review's rows are ticked once, as it opens, so it waits.
+  const [waiting, setWaiting] = useState(false);
+  const waitId = useId();
+
+  if (waiting && !listed)
+    return (
+      <ScanDialog titleId={waitId} modal data-lab-history-wait="" onCancel={onDone}>
+        <p id={waitId} className="p-6" role="status">
+          {said("labs.checking")}
+        </p>
+      </ScanDialog>
+    );
 
   if (!listed)
     return (
@@ -58,12 +70,15 @@ export default function LabReportScan({
         onDone={({ readings, pages }) => {
           const first = readings[0];
           if (first?.rows !== "many") return onDone();
-          void labsHere(getSync(), groupId, entry.id)
-            .catch((error: unknown) => {
+          setWaiting(true);
+          void labsHere(getSync(), groupId, entry.id).then(
+            (onDays) => setListed({ found: first.found, pages, onDays }),
+            (error: unknown) => {
+              // The review opens all the same, and says nothing was checked against what is here.
               console.error("Couldn't read the group's lab results for a scan", error);
-              return new Set<string>();
-            })
-            .then((onDays) => setListed({ found: first.found, pages, onDays }));
+              setListed({ found: first.found, pages, onDays: new Set(), unchecked: true });
+            },
+          );
         }}
         onCancel={onDone}
       />

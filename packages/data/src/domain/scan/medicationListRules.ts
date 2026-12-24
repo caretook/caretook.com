@@ -532,7 +532,10 @@ type Block = {
   ignored: readonly string[];
   /** How many of its rows stand over that word. */
   aloneAfter: number;
+  /** A doubt about the row as a whole: whose a line is, or words nothing took. */
   unsure: boolean;
+  /** The values a doubt is all about, each as read. */
+  unsureOf: readonly ListedField[];
 };
 
 const LISTED: readonly ListedField[] = ["name", "nameRead", "strength", "form", "directions"];
@@ -540,6 +543,12 @@ const LISTED: readonly ListedField[] = ["name", "nameRead", "strength", "form", 
 /** "5-325 mg", "20/12.5 mg": two medicines' strengths, not one's in a volume ("250 mg/5 mL"). */
 const isOfTwo = (strength: string) =>
   /\d[^\d/-]*[-/]\s*\d/.test(strength) && !/\/\s*\d*\s*m?l\b/i.test(strength);
+
+/** A reading with these of its values named as the ones in doubt. */
+const named = (reading: Reading<ListedField>, keys: Iterable<ListedField>): Reading<ListedField> => ({
+  ...reading,
+  unsure: [...new Set([...reading.unsure, ...keys])],
+});
 
 /** A list's page as read: its rows, and the printed lines that tell of a medicine and that no row took. */
 export type ListedPage = { rows: ScanRow<ListedField>[]; unread: string[] };
@@ -557,15 +566,17 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
     if (out.fixed) mended.add(out.text);
     return out.text;
   };
-  const cleaned = (line: string): { text: string; fixed: boolean } => {
-    // A letter of a listed name read as a digit ("Am1odipine", "CITAL0PRAM"): the name the list has, in doubt.
-    const fixed = line.replace(/(?<![\p{L}\d])\p{L}+[015]\p{L}[\p{L}015]*(?![\p{L}\d])/gu, (word) => {
+  // A letter of a listed name read as a digit ("Am1odipine", "CITAL0PRAM"): the name the list has, in doubt.
+  const respelled = (line: string) =>
+    line.replace(/(?<![\p{L}\d])\p{L}+[015]\p{L}[\p{L}015]*(?![\p{L}\d])/gu, (word) => {
       for (const one of ["l", "i"]) {
         const tried = word.replace(/0/g, "o").replace(/1/g, one).replace(/5/g, "s");
         if (lists.matchName(tried) !== null) return tried;
       }
       return word;
     });
+  const cleaned = (line: string): { text: string; fixed: boolean } => {
+    const fixed = respelled(line);
     const led = fixed.replace(LEAD, "").replace(NAME_LABEL, "").replace(STRENGTH_LABEL, "");
     const timed = TIME_LEAD.exec(led);
     const spelled = timed && !startsDirections(led.slice(timed[0].length)) ? led.slice(timed[0].length) : led;
@@ -844,6 +855,10 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
     /** Whether anything but a word alone on its line said stopped. */
     let stoppedElse = false;
     let unsure = rows.some((row) => row.unsure);
+    /** The values a doubt is all about: each is filled as read, and named for the person's look. */
+    const doubted = new Set<ListedField>();
+    /** What a misread digit or unit was mended to: the value that holds one is the one in doubt. */
+    const swapped = new Set<string>();
     const said = (state: "stopped" | "active" | null, lone: boolean) => {
       if (!state) return false;
       // Stopped wins: "Active" on one line never clears "Discontinued" on another.
@@ -927,7 +942,7 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
       const lead = TIME_LEAD.exec(whole.replace(LEAD, ""));
       if (lead && text && whole.endsWith(text.slice(-8)))
         timeLeads.push({ text: lead[1]!, line, proven: true });
-      if (mended.has(text)) unsure = true;
+      if (mended.has(text)) doubted.add("name");
       // A state set off at the line's end by a gap, as a list with a Status column pastes: "…   EXPIRED".
       const atEnd = /\s{2,}(\p{L}+)\s*$/u.exec(text);
       if (atEnd && strengthIn(text) !== null && said(statusOf(atEnd[1]!, true), false))
@@ -969,8 +984,9 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
       if (!text) continue;
       const digits = text.replace(ONE, "1").replace(NOUGHT, "0").replace(RNG, "mg");
       if (digits !== text) {
+        const before = new Set(scanTokens(text));
+        for (const token of scanTokens(digits)) if (!before.has(token)) swapped.add(token);
         text = digits;
-        unsure = true;
       }
       // A line under the medicine that opens with how much ("1 tablet twice a day") is how it is taken, and
       // so is the line such directions wrap onto. Where a verb's directions came first it is their next line.
@@ -1033,7 +1049,7 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
     const hasStrength = kept.some(({ text }) => strengthIn(text) !== null);
     if (!hasStrength && doses.some(({ text }) => strengthIn(text) !== null)) {
       kept.push(...doses);
-      unsure = true;
+      doubted.add("strength");
     }
 
     // Directions on the medicine's own line start where its name, strength and form end.
@@ -1154,14 +1170,14 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
     // Before how much ("Breakfast: X 500 mg 2 tablets") it stands first; beside a verb's directions it can't be
     // put in, and the row is in doubt.
     if (timeLeads.length && !kept.some(({ text }) => hasDirections(text))) told.unshift(...timeLeads);
-    else if (timeLeads.length) unsure = true;
+    else if (timeLeads.length) doubted.add("directions");
     // What a column or a label says are directions needs no verb to be read as such, if nothing else ran in.
     let directions: string | undefined;
     if (told.length && !told.some(({ text }) => startsDirections(text))) {
       const whole = told.map(({ text }) => text).join(timed ? ", " : " ");
       const sure = (asDirections(whole) && !directionsEnd(whole, isName)) || isPlain(whole);
       if (sure || FILL_FIRST) directions = whole;
-      if (!sure) unsure = true;
+      if (!sure) doubted.add("directions");
     } else kept.push(...told);
 
     // A parted line has no place of its own, so its block goes by the order of its lines alone.
@@ -1183,11 +1199,11 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
     if (shapedHead && !values.name) {
       values.nameRead = shapedHead;
       unsureOf.delete("name");
-      unsure = true;
+      doubted.add("name");
     }
     if (bare && !values.strength && !unsureOf.has("strength")) {
       values.strength = bare;
-      unsure = true;
+      doubted.add("strength");
     }
     // By the hour, the day or the gram: the whole of it, where the label's rules stop at the unit or give none.
     const per = STRENGTH_PER.exec(kept[0]?.text ?? "");
@@ -1195,7 +1211,7 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
     // "Tablet 40 mg" under a name no list has: the form is no name.
     if (values.nameRead && words(values.nameRead).every((word) => !!formOf(word))) delete values.nameRead;
     if (directions && !values.directions && !unsureOf.has("directions")) values.directions = directions;
-    else if (directions) unsure = true;
+    else if (directions) doubted.add("directions");
 
     // "… daily 90 90": numbers in a row after the directions are how many were sent and for how long.
     if (values.directions) values.directions = values.directions.replace(/(?:\s+\d{1,3}){2,}\s*$/, "");
@@ -1222,11 +1238,11 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
     if (twice && !FILL_FIRST) {
       delete values.strength;
       unsureOf.add("strength");
-    }
+    } else if (twice && values.strength) doubted.add("strength");
     // Two listed names with one strength: a combination says each part's, so this may be a brand beside its
     // generic, which is no name at all.
     const parts = (values.name ?? "").split(/[-/\s]+/).filter((word) => lists.matchName(word) !== null);
-    if (parts.length > 1 && values.strength && !isOfTwo(values.strength)) unsure = true;
+    if (parts.length > 1 && values.strength && !isOfTwo(values.strength)) doubted.add("name");
     // Two sets of directions in one block are maybe two medicines'.
     if (lines.filter(({ text }) => startsDirections(text)).length > 1) unsure = true;
 
@@ -1251,8 +1267,17 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
     );
     // A name with nothing beside it may be one a page only mentions.
     const nothingBeside = !values.strength && !values.directions;
+    // A mended digit or unit is its value's doubt; one that went into no value is the row's.
+    if (swapped.size) {
+      const holds = (["name", "strength", "directions"] as const).filter((key) =>
+        scanTokens(values[key] ?? "").some((token) => swapped.has(token)),
+      );
+      if (holds.length) for (const key of holds) doubted.add(key);
+      else unsure = true;
+    }
     return {
       reading: { values, unsure: [...unsureOf] },
+      unsureOf: [...doubted],
       status,
       statusAlone,
       statusRead,
@@ -1786,8 +1811,17 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
     // Such words on a line that names no listed medicine ("dose changed 12/01") may be said of the one above;
     // one that ends in a colon heads what follows.
     const above = found.at(-1);
-    if (above && !above.doubt && !stopped && !values.name && WARY.test(source) && !/:\s*$/.test(source))
+    if (
+      above &&
+      above.doubt !== "stopped" &&
+      !stopped &&
+      !values.name &&
+      WARY.test(source) &&
+      !/:\s*$/.test(source)
+    ) {
       above.doubt = "unsure";
+      delete above.byField;
+    }
     // A short last line of the entry that says so ("Discontinued Orders") may head what follows.
     const last = one.entry.length > 1 ? one.entry.at(-1)!.text : "";
     const wasBelow = doubtBelow;
@@ -1797,37 +1831,43 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
     // With no strength, a number that opens the directions may be the strength ("25-100 TAB").
     const bareNumber = !values.strength && /^\W*\d/.test(values.directions ?? "");
     // But for what the list itself set apart: a reason's column, an answer of no under "Stopped".
-    const printed = block.ignored.reduce((text, apart) => text.replace(apart, " "), source);
+    // What was mended into a value is that value's doubt, and no word left over.
+    const printed = block.ignored
+      .reduce((text, apart) => text.replace(apart, " "), source)
+      .split("\n")
+      .map((line) => respelled(line).replace(ONE, "1").replace(NOUGHT, "0").replace(RNG, "mg"))
+      .join("\n");
     // A mark beside a medicine that went into no value, a slot's or a cell's too, is unread: after a bullet's.
     const marks = one.entry.flatMap((row) =>
       row.cells.flatMap((cell) => cell.text.replace(LEAD, "").match(ODD_MARK) ?? []),
     );
     const marked = marks.some((mark) => !Object.values(values).some((value) => value?.includes(mark)));
     foundOn.push(on);
+    // What leaves the row as a whole in doubt, whatever its values.
+    const whole =
+      block.unsure ||
+      marked ||
+      // A state on its own lines that no rule read is its own doubt.
+      states.length > 0 ||
+      halved ||
+      part === "allergies" ||
+      // The line over a stop word that heads what follows may be the one it was said of.
+      (heads && block.aloneOnly) ||
+      wasBelow ||
+      loneTime ||
+      WARY.test(printed) ||
+      // A second name of the same medicine (its brand in brackets) is no word left over.
+      leftOver(printed, values).some((token) => !values.name || lists.matchName(token) !== values.name);
+    const doubted = new Set(block.unsureOf);
+    if (oddClause(values.directions ?? "") || bareNumber) doubted.add("directions");
+    const inDoubt = !stopped && (whole || doubted.size > 0);
     found.push({
-      reading: block.reading,
+      // Which values a row's doubt is about is said only of a row in doubt for them.
+      reading: inDoubt ? named(block.reading, doubted) : block.reading,
       source,
-      ...(stopped
-        ? { doubt: "stopped" as const }
-        : // The line over a stop word that heads what follows may be the one it was said of: in doubt.
-          (block.unsure ||
-            marked ||
-            oddClause(values.directions ?? "") ||
-            // A state on its own lines that no rule read is its own doubt.
-            states.length > 0 ||
-            halved ||
-            part === "allergies" ||
-            (heads && block.aloneOnly) ||
-            wasBelow ||
-            loneTime ||
-            bareNumber ||
-            WARY.test(printed) ||
-            // A second name of the same medicine (its brand in brackets) is no word left over.
-            leftOver(printed, values).some(
-              (token) => !values.name || lists.matchName(token) !== values.name,
-            )) && {
-            doubt: "unsure" as const,
-          }),
+      ...(stopped && { doubt: "stopped" as const }),
+      ...(inDoubt && { doubt: "unsure" as const }),
+      ...(inDoubt && !whole && { byField: true as const }),
     });
   }
   for (const page of paired) if (unpaired.has(page)) untied.add(page);
@@ -1837,11 +1877,25 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
   for (const [at, row] of found.entries()) {
     const { directions } = row.reading.values;
     const open = /(?<![\p{L}])(?:and|with|or|y|con|o)\W*$/iu.test(directions ?? "");
-    if (!row.doubt && (directions ? open : told.has(foundOn[at]!))) found[at] = { ...row, doubt: "unsure" };
+    if (row.doubt === "stopped" || !(directions ? open : told.has(foundOn[at]!))) continue;
+    // The doubt is the directions': typed or seen to be right, the row is as read, if nothing else was against it.
+    const { byField: _, ...rest } = row;
+    found[at] = {
+      ...rest,
+      reading: named(row.reading, ["directions"]),
+      doubt: "unsure",
+      ...((!row.doubt || row.byField) && { byField: true as const }),
+    };
   }
-  // A page that speaks of state leaves none of its rows sure.
-  for (const [at, row] of found.entries())
-    if (!row.doubt && untied.has(foundOn[at]!)) found[at] = { ...row, doubt: "page" };
+  // A page that speaks of state leaves none of its rows sure: there, no doubt is all in a row's own values.
+  for (const [at, row] of found.entries()) {
+    if (!untied.has(foundOn[at]!)) continue;
+    if (!row.doubt) found[at] = { ...row, doubt: "page" };
+    else if (row.byField) {
+      const { byField: _, ...rest } = row;
+      found[at] = rest;
+    }
+  }
   // What a sentence said: stopped marks that medicine's row; either makes a row of its own, in doubt, where
   // the page lists the medicine nowhere else.
   for (const [row, aside] of asides) {
@@ -1859,7 +1913,11 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
         source: row.text,
         doubt: stopped ? "stopped" : "unsure",
       });
-    if (stopped) for (const one of same) found[found.indexOf(one)] = { ...one, doubt: "stopped" };
+    if (stopped)
+      for (const one of same) {
+        const { byField: _, ...rest } = one;
+        found[found.indexOf(one)] = { ...rest, doubt: "stopped" };
+      }
   }
   return { rows: found, unread };
 }

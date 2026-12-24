@@ -1,11 +1,12 @@
 import type { ScanRow } from "@caretook/data/domain";
 import type { ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
-import type { ReviewSaved } from "./ScanReview";
+import type { ReviewDay, ReviewSaved } from "./ScanReview";
 
 import { describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
 import { reviewRows, tickRows } from "~/lib/scan/reviewRows";
+import { postedDay, typeDay } from "../../../test/dayField";
 import { found } from "../../../test/found";
 import { ScanReview } from "./ScanReview";
 
@@ -32,10 +33,13 @@ const RULES: ReviewRules<Key> = {
 };
 
 const open = async (
-  save = vi.fn<(rows: readonly ReviewRow<Key>[]) => Promise<ReviewSaved>>(),
+  save = vi.fn<
+    (rows: readonly ReviewRow<Key>[], left?: number, all?: unknown, day?: string) => Promise<ReviewSaved>
+  >(),
   found: readonly ScanRow<Key>[] = FOUND,
   longSize = false,
   kept?: readonly ReviewRow<Key>[],
+  day?: ReviewDay,
 ) => {
   save.mockResolvedValue({ ok: true });
   const onSaved = vi.fn();
@@ -56,6 +60,7 @@ const open = async (
       }}
       accept={(key, value) => (key === "name" ? value.slice(0, 10) : value)}
       kept={kept}
+      day={day}
       save={save}
       onSaved={onSaved}
       onCancel={onCancel}
@@ -84,8 +89,12 @@ describe("the review of a scanned page", () => {
       ["unticked", "noName"],
       ["unticked", "check"],
     ]);
-    const sources = rows().map((one) => one.querySelector("[data-scan-source]")?.textContent ?? "");
-    expect(sources.map((said, i) => said.includes(FOUND[i]?.source ?? "?"))).not.toContain(false);
+    // What was printed shows at rest only under "look closer": a ticked row keeps it for the tap that opens it.
+    const sources = rows().map((one) => one.querySelector("[data-scan-source]")?.textContent ?? null);
+    expect(sources.slice(0, 2)).toEqual([null, null]);
+    expect(sources.slice(2).map((said, i) => !!said?.includes(FOUND[i + 2]?.source ?? "?"))).not.toContain(
+      false,
+    );
     // A row with no name can't be ticked; the others can, by hand.
     await expect.element(page.getByRole("checkbox").nth(4)).toBeDisabled();
     expect(saveButton()?.textContent).toContain("2");
@@ -337,7 +346,10 @@ describe("the review of a scanned page", () => {
     ]);
     const names = () =>
       rows().map(
-        (one) => /(\S+) \w+ as printed/.exec(one.querySelector("[data-scan-source]")?.textContent ?? "")?.[1],
+        (one) =>
+          /(\S+) \w+ as printed/.exec(one.querySelector("[data-scan-source]")?.textContent ?? "")?.[1] ??
+          // A ticked row shows no printed line at rest: it is known by its tick's name.
+          /^Add (\w+)/.exec(one.querySelector("input[type=checkbox]")?.getAttribute("aria-label") ?? "")?.[1],
       );
     expect(names()).toEqual(["Alpha", "Bravo", "Charlie", "Delta", "???", "Echo"]);
     // Unticked by hand, a row stays under the first heading; the heading counts what is ticked.
@@ -485,5 +497,32 @@ describe("the review of a scanned page", () => {
     expect(rows()[1]?.querySelector("[data-scan-said='size']")).not.toBeNull();
     await userEvent.keyboard("huge{Enter}");
     await expect.poll(() => marks()[1]).toEqual(["ticked", "checked"]);
+  });
+});
+
+describe("a day for the whole page", () => {
+  test("with none yet, Add waits until a day is picked, and the day reaches the save", async () => {
+    const { save } = await open(undefined, FOUND, false, undefined, { label: "Day of these", value: null });
+    await expect.poll(() => saveButton()?.disabled).toBe(true);
+    await typeDay("scan-day", "2026-03-04");
+    await expect.poll(() => saveButton()?.disabled).toBe(false);
+    await userEvent.click(page.elementLocator(await found(saveButton)));
+    await expect.poll(() => save.mock.calls[0]?.[3]).toBe("2026-03-04");
+  });
+
+  test("with a day to open on, it is shown, Add doesn't wait, and it reaches the save unless changed", async () => {
+    const { save } = await open(undefined, FOUND, false, undefined, {
+      label: "Day of these",
+      value: "2026-01-09",
+    });
+    await expect.poll(() => postedDay("scan-day")).toBe("2026-01-09");
+    expect(saveButton()?.disabled).toBe(false);
+    await userEvent.click(page.elementLocator(await found(saveButton)));
+    await expect.poll(() => save.mock.calls[0]?.[3]).toBe("2026-01-09");
+  });
+
+  test("a review given no day asks for none", async () => {
+    await open();
+    expect(document.querySelector("[data-scan-day]")).toBeNull();
   });
 });

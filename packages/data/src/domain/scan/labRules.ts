@@ -1,6 +1,6 @@
 import type { Heads, PageColumn } from "./pageColumns";
 import type { PagePlace, PageRow } from "./pageRows";
-import type { ScanText } from "./scanText";
+import type { ScanLine, ScanText } from "./scanText";
 import type { ScanRow } from "./target";
 
 import { LAB_TEXT_LIMITS as LAB_VALUE_LIMITS } from "./labLimits";
@@ -113,7 +113,7 @@ const DATE_NAMES: readonly { spanish: boolean; names: string }[][] = [
     {
       spanish: false,
       names:
-        "(?:date |date and time |specimen |sample )?(?:collected|collection|drawn|taken)(?: date| time| on| at| date time| date and time)*|date of (?:collection|service|test|exam|specimen)|(?:collection|specimen|sample|test|service|draw|exam) date(?: time)?",
+        "(?:date |date and time |specimen |sample )?(?:collected|collection|drawn|taken)(?: date| time| on| at| date time| date and time)*|date of (?:collection|service|test|exam|specimen)|(?:collection|specimen|sample|test|service|draw|exam) date(?: time)?|coll|colld|cltd|clct",
     },
     {
       spanish: true,
@@ -125,7 +125,7 @@ const DATE_NAMES: readonly { spanish: boolean; names: string }[][] = [
     {
       spanish: false,
       names:
-        "(?:date )?(?:reported|resulted|released|finalized)(?: date| on| at)*|(?:report|result|results) date|date of report",
+        "(?:date )?(?:reported|resulted|released|finalized)(?: date| on| at)*|(?:report|result|results) date|date of report|rept|rptd|rprt",
     },
     {
       spanish: true,
@@ -229,7 +229,7 @@ const FLAGS: readonly (readonly ["high" | "low" | "abnormal" | "none", RegExp])[
   ],
   [
     "abnormal",
-    /^(?:a|aa|abn|abnormal|anormal|\*|\*\*|!|!!|c|crit|critical|critico|out of range|fuera de rango)$/,
+    /^(?:a|aa|abn|abnormal|anormal|alterado|alterada|\*|\*\*|!|!!|c|crit|critical|critico|out of range|fuera de rango)$/,
   ],
   ["none", /^(?:n|normal|in range|within range|wnl|dentro de rango|ok)$/],
 ];
@@ -248,8 +248,30 @@ export function labFlagOf(text: string, spanish = false): "high" | "low" | "abno
     .replace(/\s+/g, " ")
     .trim();
   if (EMPTY.test(said)) return "none";
+  // What the page's own legend says a mark means comes first ("H = Abnormal").
+  const own = pageLegend?.get(said);
+  if (own) return own;
   if (spanish && (said === "a" || said === "b")) return said === "a" ? "high" : "low";
   return FLAGS.find(([, pattern]) => pattern.test(said))?.[0];
+}
+
+type Flag = "high" | "low" | "abnormal";
+/** The marks the page being read explains itself, each with what it says it means. Set as `pageOrder` is. */
+let pageLegend: ReadonlyMap<string, Flag> | undefined;
+const LEGEND =
+  /(?:^|[\s,;:(])([a-z*!↑↓]{1,2})\s?[=:]\s?([a-z ]+?)(?=\s*(?:[,;.)]|$|\s[a-z*!↑↓]{1,2}\s?[=:]))/g;
+/** A page's legend of flags: a line with no number that says what a mark of one or two letters means. */
+function legendOf(rows: readonly PageRow[]): ReadonlyMap<string, Flag> | undefined {
+  const legend = new Map<string, Flag>();
+  for (const row of rows) {
+    const line = row.text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ");
+    if (/\d/.test(line)) continue;
+    for (const [, mark, meaning] of line.matchAll(LEGEND)) {
+      const flag = FLAGS.find(([, pattern]) => pattern.test(meaning!.trim()))?.[0];
+      if (flag && flag !== "none") legend.set(mark!, flag);
+    }
+  }
+  return legend.size ? legend : undefined;
 }
 
 /** A mark a report prints straight after a value: capital letters or stars only, so that no word is taken for one. */
@@ -520,7 +542,15 @@ type TableRead = {
   shown?: boolean;
   /** Cells the table itself sets apart from this value: an earlier result's. */
   apart?: readonly string[];
+  /** Values in doubt by name: a name the reader gave in pieces. */
+  fields?: readonly LabKey[];
+  /** A joined name as its pieces were printed, so that nothing of them counts as unread. */
+  pieces?: string;
 };
+
+/** A test's name in one word, as a reader may split it ("Hemo globin"): only these are joined again. */
+const KNOWN_TEST =
+  /^(?:hemoglobin|hematocrit|platelets?|neutrophils|lymphocytes|monocytes|eosinophils|basophils|sodium|potassium|chloride|bicarbonate|creatinine|glucose|calcium|magnesium|phosphorus|phosphate|albumin|globulin|bilirubin|cholesterol|triglycerides|ferritin|transferrin|fibrinogen|troponin|thyroxine|testosterone|cortisol|hemoglobina|hematocrito|plaquetas|neutrofilos|linfocitos|monocitos|eosinofilos|basofilos|sodio|potasio|cloro|creatinina|glucosa|calcio|magnesio|fosforo|albumina|globulina|bilirrubina|colesterol|trigliceridos|ferritina)$/;
 
 /**
  * A lab test that has no unit by its nature, by its name: a ratio, an index, pH. Its name shows a lab's table
@@ -562,7 +592,11 @@ function tableRow(row: PageRow, { columns, spanish, days, unnamed }: Table): Tab
       .flatMap(([column, texts]) => (column.kind === kind ? texts : []))
       .join(" ")
       .trim();
-  const name = said("name");
+  // A name the reader gave in pieces: joined when that is a test's own name, else as read and for a look.
+  const pieces = [...cells].flatMap(([column, texts]) => (column.kind === "name" ? texts : []));
+  const joined = pieces.length > 1 && KNOWN_TEST.test(foldHead(pieces.join(""))) ? pieces.join("") : null;
+  const split = pieces.length > 1 && !joined;
+  const name = joined ?? said("name");
   const range = rangeOf(said("range"));
   const flagged = said("flag");
   const dated = [...days].flatMap(([column, day]) => {
@@ -627,6 +661,8 @@ function tableRow(row: PageRow, { columns, spanish, days, unnamed }: Table): Tab
         ...(one.day !== undefined && { day: one.day }),
         shown,
         apart,
+        ...(split && { fields: ["name" as const] }),
+        ...(joined && { pieces: pieces.join(" ") }),
       },
     ];
   });
@@ -1520,8 +1556,22 @@ const UNIT_WORD =
 /** A unit a row may be sure of: each word a lab's by its shape or by name. */
 const isSureUnit = (unit: string) =>
   unit.length <= 20 &&
+  // A unit that ends on its stroke was cut ("mmol/").
+  !/[/^]$/.test(unit) &&
   unit.split(/\s+/).length <= 2 &&
   unit.split(/\s+/).every((word) => UNIT_ALONE.test(word) || UNIT_WORD.test(word));
+/** A plain number as printed, or NaN. */
+const plain = (said: string | undefined) => (/^\d+(?:\.\d+)?$/.test(said?.trim() ?? "") ? Number(said) : NaN);
+/**
+ * A value beyond twice its printed range's top, or under half its bottom, with no flag printed: a lab flags
+ * such a value, so it more likely lost its point ("87" for 8.7) than was left unflagged. A real extreme then
+ * costs one look.
+ */
+const farOut = ({ result, low, high, flag }: Values) => {
+  const [value, from, to] = [plain(result), plain(low), plain(high)];
+  if (flag || Number.isNaN(value)) return false;
+  return (to > 0 && value > to * 2) || (from > 0 && value < from / 2);
+};
 /** A range in words a row may be sure of: one bound, or a result's word ("<200", "Negative"). */
 const SURE_RANGE = new RegExp(
   `^(?:(?:[<>≤≥]\\s?=?|less than|greater than|up to|under|over|below|above|menor (?:de|que|a)|mayor (?:de|que|a)|menos de|m[aá]s de|hasta)\\s?${NUMBER}|${NUMBER}\\s?(?:or (?:less|more|below|above|lower|higher)|o (?:menos|m[aá]s))|[<>≤≥]\\s?=?\\s?\\d+:\\d+)$`,
@@ -1635,12 +1685,48 @@ const LOOSE_PROOF = 2;
  * order is certain.
  */
 export function readLabReport(text: ScanText): ScanRow<LabKey>[] {
+  return byLanguage(text.lines).flatMap((lines) => readOne({ ...text, lines }));
+}
+
+/**
+ * A file's pages, parted where its language changes: an English report and a Spanish one in one file are read
+ * each by itself, so that neither's language or dates say how the other's dates are read. A page is Spanish by
+ * a Spanish table's header (else by a Spanish word that labels a value), English by any other lab table's; a
+ * page that shows neither goes on with the pages before it. One language, or one page: the file whole.
+ */
+function byLanguage(lines: ScanText["lines"]): ScanText["lines"][] {
+  const pages = new Map<number, ScanLine[]>();
+  for (const line of lines) pages.set(line.page ?? 0, [...(pages.get(line.page ?? 0) ?? []), line]);
+  if (pages.size < 2) return [lines];
+  const runs: { spanish: boolean | null; lines: ScanLine[] }[] = [];
+  for (const [, page] of [...pages.entries()].sort(([a], [b]) => a - b)) {
+    const rows = pageRows({ lines: page });
+    const tables = rows.flatMap((row) => tableOf(row) ?? []);
+    const spanish = tables.some((table) => table.spanish)
+      ? true
+      : tables.length
+        ? false
+        : rows.some((row) => SPANISH_LINE.test(foldHead(row.text)))
+          ? true
+          : null;
+    const run = runs.at(-1);
+    if (run && (spanish === null || run.spanish === null || spanish === run.spanish)) {
+      run.lines.push(...page);
+      run.spanish ??= spanish;
+    } else runs.push({ spanish, lines: [...page] });
+  }
+  return runs.length > 1 ? runs.map((run) => run.lines) : [lines];
+}
+
+function readOne(text: ScanText): ScanRow<LabKey>[] {
   const rows = pageRows(text);
   pageOrder = orderOf(rows);
+  pageLegend = legendOf(rows);
   try {
     return readRows(rows);
   } finally {
     pageOrder = undefined;
+    pageLegend = undefined;
   }
 }
 
@@ -1650,6 +1736,14 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
   const looseSpanish = rows.some((row) => SPANISH_LINE.test(foldHead(row.text)));
   // A date's name that heads a column of dates names no day for the page.
   const dates = datesIn(rows, pageSpanish ?? looseSpanish).filter((date) => !acrossOf(rows[date.row]!));
+  /** A line of stamps: two dates or more side by side, in no table and none of them another matter's. */
+  const stamped = rows.some(
+    (row) =>
+      (foldLine(row.text).match(new RegExp(DATE, "g")) ?? []).length > 1 &&
+      !tableOf(row) &&
+      !acrossOf(row) &&
+      !NOT_THE_DAY.test(foldLine(row.text)),
+  );
   /** Whether the row under a header is its table's: read on a copy, so that nothing is taken twice. */
   const isAcross = (heads: Across, under: PageRow | undefined) =>
     !!under &&
@@ -1672,12 +1766,21 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     const page = pageOf(at);
     const before = dates.filter((date) => pageOf(date.row) < page);
     const own = dates.filter((date) => pageOf(date.row) === page);
-    const near = own.length ? page : before.length ? pageOf(before.at(-1)!.row) : pageOf(dates[0]?.row ?? 0);
+    // The nearest by where it stands: the dates come by kind, not in the page's order.
+    const pagesOf = (some: readonly Dated[]) => some.map((date) => pageOf(date.row));
+    const near = own.length
+      ? page
+      : before.length
+        ? Math.max(...pagesOf(before))
+        : Math.min(...pagesOf(dates));
     const named = own.length ? own : dates.filter((date) => pageOf(date.row) === near);
     const rank = Math.min(...named.map((date) => date.rank));
     const surest = named.filter((date) => date.rank === rank);
     const chosen = surest.filter((date) => date.row <= at).at(-1) ?? surest[0];
-    if (!chosen) return { day: null };
+    // Dates stand side by side on a line and nothing names the day among them: for a look.
+    if (!chosen) return stamped ? { day: null, mixed: true } : { day: null };
+    // The page names its day and the day can't be told: for a look, never for sure on another day's guess.
+    if (!chosen.day) return { day: null, mixed: true };
     const under = named
       .filter(
         (date) =>
@@ -1791,7 +1894,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
         ? ["name" as const]
         : []),
       ...(["low", "high"] as const).filter((bound) => grouped(values[bound])),
-      ...((values.result && !isSureResult(values.result.trim())) || grouped(values.result)
+      ...((values.result && !isSureResult(values.result.trim())) || grouped(values.result) || farOut(values)
         ? ["result" as const]
         : []),
       ...(values.unit && !isSureUnit(values.unit) && !(isGas(values.name) && /^mmhg$/i.test(values.unit))
@@ -1890,7 +1993,11 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
             at,
             one.day,
             { table: from, shown: !!one.shown },
-            { beside: besideOf(read, one), apart: one.apart ?? [] },
+            {
+              beside: [...besideOf(read, one), ...(one.pieces ? [{ name: one.pieces }] : [])],
+              apart: one.apart ?? [],
+              ...(one.fields && { fields: one.fields }),
+            },
           ),
         );
         together(found.length - before, unread.some(Boolean));
@@ -2032,6 +2139,21 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       from?.days.size && !found.some((row) => row.table === from && row.shown) ? [from] : [],
     ),
   );
+  // A unit cut short of one the page's other rows print whole ("x10E3/u" among "x10E3/uL") is in doubt.
+  const units = new Map<string, number>();
+  for (const { reading } of found)
+    if (reading.values.unit) units.set(reading.values.unit, (units.get(reading.values.unit) ?? 0) + 1);
+  for (const row of found) {
+    const unit = row.reading.values.unit;
+    const whole =
+      unit &&
+      [...units].some(
+        ([other, count]) => other !== unit && other.startsWith(unit) && count > 1 && count > units.get(unit)!,
+      );
+    if (!whole || row.reading.unsure.includes("unit")) continue;
+    row.reading = { ...row.reading, unsure: [...row.reading.unsure, "unit"] };
+    if (!row.doubt) [row.doubt, row.byField] = ["unsure", true];
+  }
   return found
     .filter((row) => !row.table || !logs.has(row.table))
     .sort((a, b) => a.at - b.at)

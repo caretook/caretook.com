@@ -8,6 +8,7 @@ import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { forgetDeviceFiles, waiting } from "~/lib/documents/deviceFiles";
 import { dropWaitingScans } from "~/lib/scan/waitingScans";
 import { LIST, MEDICATION_ROUTES, world } from "~/routes/app/groups/medications/medicationWorld";
+import { postedDay, typeDay } from "../../../test/dayField";
 import { renderWithDevice } from "../../../test/device";
 import { TEST_USER } from "../../../test/fixtures";
 import { found, waitUntil } from "../../../test/found";
@@ -101,6 +102,28 @@ describe("a lab report in Jot", () => {
     await userEvent.click(inLine("Undo"));
     await expect.poll(lines).toEqual(["labResults"]);
     expect(await entries("labResults")).toHaveLength(before);
+  });
+
+  test("a report with no date is never saved on a day nobody chose: Add waits for the day, and the entry takes it", async () => {
+    const { entries } = await open();
+    const before = (await entries("labResults")).length;
+    await paste(
+      "Test\tResult\tUnits\tReference Range\nSodium\t139\tmmol/L\t135 - 145\nPotassium\t4.1\tmmol/L\t3.5 - 5.1",
+    );
+    await expect.poll(lines).toEqual(["labResults"]);
+    await userEvent.click(inLine("Check"));
+    const add = await inReview(/^Add \d+ results$/);
+    expect((await found(review)).querySelector("[data-scan-lead]")?.textContent).toContain("pick the day");
+    // No day yet, not even today's.
+    expect(postedDay("scan-day") ?? "").toBe("");
+    await expect.element(add).toBeDisabled();
+    await typeDay("scan-day", "2026-03-04");
+    await expect.poll(() => postedDay("scan-day")).toBe("2026-03-04");
+    await userEvent.click(add);
+    await expect.poll(lines).toEqual(["added"]);
+    const saved = await entries("labResults");
+    expect(saved).toHaveLength(before + 1);
+    expect(saved.filter(({ occurred_at }) => occurred_at.startsWith("2026-03-04"))).toHaveLength(1);
   });
 
   test("a page of several dates is an entry a date, and one Undo takes them all", async () => {

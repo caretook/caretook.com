@@ -7,7 +7,7 @@ The label scan ([scan](scan.md)) grown to whole pages: a medication list, a page
 ## Two shapes of target
 
 - **One record** (`ScanTarget`): a label. The camera can follow it, and its fields show as they are read.
-- **A page's rows** (`ScanListTarget`, `target.ts`): `readRows(text)` gives a `ScanRow` for each entry (a reading, the printed lines it came from, `doubt`: `stopped` for a medicine the page says was stopped, `unsure` when rows ran together). From a still or pasted text only, never the live camera. Built: `medicationListTarget`, `contactsTarget`, `labTarget`.
+- **A page's rows** (`ScanListTarget`, `target.ts`): `readRows(text)` gives a `ScanRow` for each entry (a reading, the printed lines it came from, `doubt`: `stopped` for a medicine the page says was stopped, `unsure` when rows ran together; `reading.unsure` names the values it is about, `byField` when all in them). From a still or pasted text only, never the live camera. Built: `medicationListTarget`, `contactsTarget`, `labTarget`.
 - **`pageRows`** puts a page in the order it is read: lines made level, tied into rows and columns, the left column first; `pageEntries` parts the entries. Pasted lines have no places: a row each, a tab between cells.
 
 ## The medication list rules
@@ -26,7 +26,7 @@ The label scan ([scan](scan.md)) grown to whole pages: a medication list, a page
 
 ## The review
 
-`ScanReview` shows a page's rows (`lib/scan/reviewRows.ts`): a tick, its values to change, printed lines, what is in doubt. Unticked from the start: a row the group has (`here`), a second row for the same entry, a stopped medicine. A list's page opens with no row ticked (doubt `page`, no badge) where it speaks of state (`saysState`; not a status column read whole), has an unknown heading between medicines, or directions lines of unproved order. So do lines no row took (`unread`). Save writes the ticked rows and one Undo takes them back (`MedicationListReview`, `ContactsReview`). It takes back only what nobody changed or used since (`removeMedications`, `removeProviders`; the server judges again by the upload's flag), and says what stays. A stopped row that is ticked is saved as stopped. Values are edited in place; "Tick all" (`tickAllOf`) ticks clear rows. `compact`: the short row. `warn`: an allergy on file, under the name (`useAllergyWarning`).
+`ScanReview` shows a page's rows (`lib/scan/reviewRows.ts`): ticked or not, its doubts. Printed lines show only under "look closer" and over an open row. Unticked at first: a row the group has (`here`), an entry's second row, a stopped medicine. A list's page opens with no row ticked (doubt `page`, no badge) where it speaks of state (`saysState`; not a status column read whole), has an unknown heading between medicines, or directions lines of unproved order. So do lines no row took (`unread`). Save writes the ticked rows, with one Undo (`MedicationListReview`, `ContactsReview`) that takes back only what nobody changed or used since (`removeMedications`, `removeProviders`; the server judges again by the upload's flag). A ticked stopped row is saved stopped. "Tick all" (`tickAllOf`) ticks clear rows. `compact`: the short row. `warn`: an allergy on file (`useAllergyWarning`).
 
 ## Paste and the website
 

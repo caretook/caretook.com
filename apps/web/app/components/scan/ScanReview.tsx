@@ -8,6 +8,7 @@ import { CheckCheck, CircleQuestionMark, Plus } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Badge, Button, Chevron, ConfirmDialog, Field, Message } from "~/components/ui";
+import { DayField, InlineCalendars } from "~/components/ui/date";
 import { useText } from "~/lib/i18n/useText";
 import {
   asksLook,
@@ -130,6 +131,12 @@ export type ReviewGroups<Key extends string> = {
   count: (count: number) => string;
 };
 
+/**
+ * A day for the whole page, asked once under the review's title: `value` is the day it opens with ("YYYY-MM-DD",
+ * an entry's own), or null for none yet, and then Save waits until one is picked. The day in hand reaches `save`.
+ */
+export type ReviewDay = { label: string; value: string | null };
+
 /** What a save answers: done, or why not, and for which of the rows it was given. */
 export type ReviewSaved = { ok: true } | { failed: string; row?: number };
 
@@ -157,6 +164,7 @@ export function ScanReview<Key extends string>({
   groups,
   step,
   kept,
+  day,
   keep,
   save,
   onSaved,
@@ -178,14 +186,18 @@ export function ScanReview<Key extends string>({
   step?: { at: number; of: number };
   /** The rows as an earlier look at this page left them: it opens with these. */
   kept?: readonly ReviewRow<Key>[];
+  /** The day the page's rows are saved on, where the page itself names none: said once, and picked there. */
+  day?: ReviewDay;
   /** Left unsaved: the rows as they stand, for the caller to hold. */
   keep?: (rows: readonly ReviewRow<Key>[]) => void;
   /** `left`: the rows in doubt that stay unticked, so what is said after can say they weren't added. */
   /** `all`: every row of the page as it stands, the unticked too, for what a save needs to know of the page. */
+  /** `day`: the day picked for the page (`ReviewDay`), where one is asked for. */
   save: (
     rows: readonly ReviewRow<Key>[],
     left: number,
     all: readonly ReviewRow<Key>[],
+    day?: string,
   ) => Promise<ReviewSaved>;
   onSaved: (count: number) => void;
   /** On to the next check, this one left as it stands. */
@@ -201,6 +213,8 @@ export function ScanReview<Key extends string>({
   const [open, setOpen] = useState<Open<Key> | null>(null);
   const openNow = useRef(open);
   const [refused, setRefused] = useState<{ message: string; row?: number } | null>(null);
+  /** The page's day as picked: the one it opened with, until another is finished. */
+  const [picked, setPicked] = useState(day?.value ?? "");
   const [saving, setSaving] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const out = useRef(false);
@@ -322,9 +336,11 @@ export function ScanReview<Key extends string>({
     out.current = true;
     setSaving(true);
     setRefused(null);
-    const saved = await save(chosen, unsettled(latest.current), latest.current).catch((): ReviewSaved => ({
-      failed: t("review.refused"),
-    }));
+    const saved = await save(chosen, unsettled(latest.current), latest.current, picked || undefined).catch(
+      (): ReviewSaved => ({
+        failed: t("review.refused"),
+      }),
+    );
     out.current = false;
     setSaving(false);
     if ("ok" in saved) {
@@ -335,7 +351,8 @@ export function ScanReview<Key extends string>({
     setRefused({ message: saved.failed, row: saved.row === undefined ? undefined : chosen[saved.row]?.id });
   };
 
-  const item = (row: ReviewRow<Key>, tag: string | null = null) => {
+  /** `look`: the row stands under "look closer", where its printed line shows without a tap. */
+  const item = (row: ReviewRow<Key>, tag: string | null = null, look = false) => {
     const error = refused?.row === row.id ? refused.message : undefined;
     if (open?.id === row.id)
       return (
@@ -366,6 +383,7 @@ export function ScanReview<Key extends string>({
         one={one}
         onPick={(near) => setRows((now) => editRow(now, row.id, rules.name, near, rules, accept))}
         tag={tag}
+        look={look}
         error={error}
         onOpen={(key) => openRow(row.id, key)}
         onSettle={(key) => setRows((now) => settleRow(now, row.id, key, rules))}
@@ -406,6 +424,19 @@ export function ScanReview<Key extends string>({
               }}
             />
           )}
+          {day && (
+            <div data-scan-day={picked}>
+              <InlineCalendars>
+                <DayField
+                  label={day.label}
+                  name="scan-day"
+                  defaultValue={day.value}
+                  required
+                  onChange={setPicked}
+                />
+              </InlineCalendars>
+            </div>
+          )}
         </div>
         <div className="min-h-0 grow overflow-y-auto px-4">
           {one && <ul>{rows.map((row) => item(row))}</ul>}
@@ -438,7 +469,7 @@ export function ScanReview<Key extends string>({
                 </p>
               )}
               <ul className="divide-base-300 divide-y">
-                {plain.map((row) => item(row, tagOf(row)))}
+                {plain.map((row) => item(row, tagOf(row), true))}
                 {/* The last thing under the rows it takes: reaching it means having passed every one of them.
                     It never takes a row with a doubt of its own. */}
                 <TickAll
@@ -455,7 +486,7 @@ export function ScanReview<Key extends string>({
                     return taken;
                   }}
                 />
-                {doubted.map((row) => item(row, tagOf(row)))}
+                {doubted.map((row) => item(row, tagOf(row), true))}
               </ul>
             </section>
           )}
@@ -506,7 +537,8 @@ export function ScanReview<Key extends string>({
             )}
             <Button
               variant="primary"
-              disabled={!chosen.length && !allHere}
+              // A page with no day of its own is added once its day is picked.
+              disabled={(!chosen.length && !allHere) || (chosen.length > 0 && !!day && !picked)}
               busy={saving}
               data-scan-save=""
               onClick={() => (chosen.length ? void submit() : cancel())}
@@ -602,6 +634,8 @@ type ItemProps<Key extends string> = {
   error?: string;
   /** The heading a row stands away from (its date), said on the row. */
   tag: string | null;
+  /** Under "look closer": the printed line shows at rest. A ticked row keeps it for the tap that opens it. */
+  look?: boolean;
   /** A tap on a line: the row opens, the cursor in that field's box. */
   onOpen: (key: Key) => void;
   onTick: () => void;
@@ -687,6 +721,7 @@ function ReviewItem<Key extends string>({
   one,
   error,
   tag,
+  look,
   onOpen,
   onPick,
   onTick,
@@ -854,8 +889,9 @@ function ReviewItem<Key extends string>({
             {note}
           </p>
         )}
-        {/* One record's printed lines are never shown: a label prints the patient's name and more. */}
-        {!one && (
+        {/* What was printed shows only where there is something to check: a ticked row keeps it for the tap
+            that opens it. One record's printed lines are never shown here: a label prints the patient's name. */}
+        {look && !one && (
           <p className="text-muted text-sm" data-scan-source="">
             <span>{t("review.source")}</span> <span className="whitespace-pre-line">{row.source}</span>
           </p>
@@ -879,6 +915,7 @@ function CompactItem<Key extends string>({
   compact,
   error,
   tag,
+  look,
   onOpen,
   onSettle,
   onEdit,
@@ -896,7 +933,6 @@ function CompactItem<Key extends string>({
   // The first value in doubt is the one asked about; answered, the next is.
   const asked = shown.find(doubted);
   const ask = asked ? words.ask?.(asked.key, row.values) : null;
-  const inDoubt = !tickable || row.unsure.length > 0 || row.doubt === "unsure";
   const note = words.note?.(row);
   const beside = compact.beside(row.values);
   const mark = compact.mark?.(row.values) ?? "";
@@ -1046,7 +1082,7 @@ function CompactItem<Key extends string>({
           </p>
         )}
         {/* A row that reads clearly keeps its printed line for the tap that opens it. */}
-        {inDoubt && (
+        {look && (
           <p className="text-muted pb-2 text-sm" data-scan-source="">
             <span>{t("review.source")}</span> <span className="whitespace-pre-line">{row.source}</span>
           </p>

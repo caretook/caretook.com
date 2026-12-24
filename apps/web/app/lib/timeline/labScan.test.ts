@@ -53,6 +53,22 @@ describe("planLabSave", () => {
     });
   });
 
+  it("a page with no day goes on the day picked for it, on a new entry only; a page's own day wins", () => {
+    const { day: _, ...undated } = SODIUM;
+    const save = (values: typeof undated | typeof SODIUM, isNew: boolean) =>
+      planLabSave({
+        ticked: [{ values }],
+        days: "day" in values ? [values.day] : [],
+        picked: "2026-03-04",
+        entry: { isNew, results: isNew ? [] : [{ name: "CRP", text: "<5" }] },
+        marks,
+        words,
+      });
+    expect(save(undated, true)).toMatchObject({ day: "2026-03-04" });
+    expect(save(undated, false)).not.toHaveProperty("day");
+    expect(save(SODIUM, true)).toMatchObject({ day: "2026-12-03" });
+  });
+
   it("adds after a stored entry's values, which stay exactly as stored, and moves no date", () => {
     const got = plan([SODIUM], { isNew: false, results: [STORED] });
     expect(got).toMatchObject({ added: 1 });

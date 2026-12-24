@@ -28,6 +28,8 @@ export type ListedLabs = {
   found: readonly ScanRow[];
   pages?: { read: number; pages: number };
   onDays: ReadonlySet<string>;
+  /** What the group has couldn't be read: the review says nothing was checked against it. */
+  unchecked?: boolean;
 };
 /** The entry the results go into: a new one, or a stored one with its own day and values. */
 export type LabsInto = { isNew: boolean; results: readonly LabResult[]; day: string };
@@ -35,7 +37,9 @@ export type LabsInto = { isNew: boolean; results: readonly LabResult[]; day: str
 /**
  * What a scanned lab report held, checked row by row before anything is saved: on a Lab results entry (Scan
  * report), and from a line of Jot's, whose results make a new entry (`into` left out). A page with several dates
- * is a report a date. `save` writes what the ticked rows come to; this only reads and plans.
+ * is a report a date. A page that gave no day is never saved on one nobody chose: its day is asked once (the
+ * shared review's `day`), opening on a new entry's own day, and on none from Jot, where Add waits for it. `save`
+ * writes what the ticked rows come to; this only reads and plans.
  */
 export function LabReportReview({
   listed,
@@ -77,21 +81,29 @@ export function LabReportReview({
   const several = days.length > 1;
   const doubtedDays = new Set(
     found.flatMap(({ reading }) =>
-      reading.unsure.includes("day") && reading.values.day ? [reading.values.day] : [],
+      // With no day read, the doubt is on the date the page names and nobody could tell.
+      reading.unsure.includes("day") ? [reading.values.day ?? ""] : [],
     ),
   );
+  // A page that gave no day is saved on a day said once for the page. A new entry's opens on the entry's own;
+  // a stored entry keeps its date, so there it is words only; Jot's has none until the person picks it.
+  const pickDay = !days.length && isNew && !results.length;
+  const unreadDay = found.some(({ reading }) => reading.unsure.includes("day"));
   const dayWord = (day: string) => formatDate(`${day}T00:00:00Z`, "monthDayYear", "UTC");
   const entryDay = into?.day ?? today;
   // Where the results go is said before anything is ticked: the day they are saved under, or an entry a date.
-  const lead = found.every(({ reading }) => isLabHere(reading.values, results, onDays))
+  const where = found.every(({ reading }) => isLabHere(reading.values, results, onDays))
     ? said("labs.leadHere", { count })
     : several
       ? said("labs.leadDates", { count, dates: days.length })
-      : !into
-        ? said(days[0] ? "labs.leadNew" : "labs.leadNewNoDay", { count, day: dayWord(days[0] ?? today) })
-        : days[0] && isNew && !results.length
-          ? said("labs.leadDay", { count, day: dayWord(days[0]) })
-          : said(days[0] ? "labs.leadEntryDay" : "labs.leadNoDay", { count, day: dayWord(entryDay) });
+      : pickDay
+        ? said(unreadDay ? "labs.leadDayUnread" : "labs.leadPickDay", { count })
+        : !into
+          ? said("labs.leadNew", { count, day: dayWord(days[0] ?? today) })
+          : days[0] && isNew && !results.length
+            ? said("labs.leadDay", { count, day: dayWord(days[0]) })
+            : said(days[0] ? "labs.leadEntryDay" : "labs.leadNoDay", { count, day: dayWord(entryDay) });
+  const lead = listed.unchecked ? `${said("labs.unchecked")} ${where}` : where;
   const range = ({ low, high, rangeText }: Partial<Record<LabKey, string>>) =>
     rangeText
       ? flags("lab.rangeWords", { range: rangeText })
@@ -121,7 +133,7 @@ export function LabReportReview({
       groups={{
         of: ({ day }) => day ?? "",
         // A date that may be another report's carries the "?" its rows are unticked for.
-        title: (day) => (day ? `${dayWord(day)}${doubtedDays.has(day) ? " ?" : ""}` : said("labs.noDay")),
+        title: (day) => `${day ? dayWord(day) : said("labs.noDay")}${doubtedDays.has(day) ? " ?" : ""}`,
         count: (count) => said("labs.count", { count }),
       }}
       words={{
@@ -152,9 +164,12 @@ export function LabReportReview({
         },
         hereMore: (count) => said("labs.here", { count }),
       }}
-      save={async (rows, left, all) => {
+      day={pickDay ? { label: said("labs.dayLabel"), value: into ? entryDay : null } : undefined}
+      save={async (rows, left, all, picked) => {
         const plan = planLabSave({
           ticked: rows,
+          // The entry's own day picked again moves nothing: it keeps its time.
+          ...(picked && !(into && picked === entryDay) && { picked }),
           days: all.flatMap(({ values }) => (values.day ? [values.day] : [])),
           entry: { isNew, results, ...(into && { day: into.day }) },
           marks,
