@@ -81,6 +81,8 @@ describe("reading the kept display photos again", () => {
     });
     expect(rolesOf("cuff", { rows: ["1?0", "80", "72"] })).toEqual({ notSure: "unclear" });
     expect(rolesOf("cuff", { failed: "read" })).toEqual({ notSure: "failed" });
+    // The printed words couldn't be read: that is a failure, not "no mark there".
+    expect(rolesOf("oximeter", { rows: ["97", "64"] }, { failed: "read" })).toEqual({ notSure: "failed" });
     // Side by side on one row, or one over the other; a pulse over 100 says itself.
     expect(rolesOf("oximeter", { rows: ["97 64"] })).toEqual({ notSure: "unmarked" });
     expect(rolesOf("oximeter", { rows: ["112", "96"] })).toEqual({ values: { spo2: 96, pulse: 112 } });

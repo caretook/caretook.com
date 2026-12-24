@@ -270,11 +270,13 @@ export function check(cwd, argv, dir = recordingsPlace()) {
       );
   else if (mode === "--range") {
     base = arg.split("..")[0];
+    const now = addedLines(
+      git(cwd, ["diff", "--no-ext-diff", "--no-color", "-U0", arg]),
+      passedRecording(cwd, arg.split("..").pop() || "HEAD"),
+    );
     lines = [
-      ...addedLines(
-        git(cwd, ["diff", "--no-ext-diff", "--no-color", "-U0", arg]),
-        passedRecording(cwd, arg.split("..").pop() || "HEAD"),
-      ),
+      ...now,
+      ...passedLines(cwd, arg, now),
       ...git(cwd, ["log", "--format=%B", arg])
         .split("\n")
         .flatMap((text, i) =>
@@ -293,6 +295,40 @@ export function check(cwd, argv, dir = recordingsPlace()) {
     ...found,
     hash: lineHash(found.file, lines.find((one) => one.file === found.file && one.line === found.line).text),
   }));
+}
+
+/** How a commit of the range says where its patch starts in `git log`'s lines: no patch line starts so. */
+const COMMIT_MARK = "\x01commit ";
+
+/**
+ * The lines the range's commits added one by one and its two ends don't show: a line put in by one commit and
+ * taken out by a later one is still published with the branch. Each is named by its commit. A merge is read by
+ * what its own hand changed (git's remerge diff), never by all its other side brought. `now`: the lines the two
+ * ends do show, which are named there and not again.
+ */
+function passedLines(cwd, range, now) {
+  const seen = new Set(now.map(({ file, text }) => `${file}\0${text}`));
+  const log = git(cwd, [
+    "log",
+    "--no-ext-diff",
+    "--no-color",
+    "-U0",
+    "-p",
+    "--remerge-diff",
+    `--format=${COMMIT_MARK}%H`,
+    range,
+  ]);
+  const lines = [];
+  for (const part of log.split(COMMIT_MARK).slice(1)) {
+    const commit = part.slice(0, part.indexOf("\n"));
+    for (const { file, line, text } of addedLines(part, passedRecording(cwd, commit))) {
+      const key = `${file}\0${text}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      lines.push({ file: `${file} at ${commit.slice(0, 9)}`, line, text });
+    }
+  }
+  return lines;
 }
 
 /** Where the looks are written down: beside the recordings, for their owner only, never in the repo. */
@@ -392,6 +428,14 @@ export function photoLeaks(cwd, argv, dir = recordingsPlace()) {
   for (let i = 0; i + 1 < parts.length; i += 2) {
     const blob = parts[i].split(" ")[3];
     if (kept.has(blob)) found.push(parts[i + 1]);
+  }
+  if (mode !== "--range") return found;
+  // And each commit on the way: a photo put in and taken out again is still published with the branch.
+  const each = git(cwd, ["log", "--raw", "--no-abbrev", "--no-renames", "-m", "--format=", arg]);
+  for (const row of each.split("\n")) {
+    if (!row.startsWith(":")) continue;
+    const [facts, path] = row.split("\t");
+    if (kept.has(facts.split(" ")[3]) && !found.includes(path)) found.push(path);
   }
   return found;
 }

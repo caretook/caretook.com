@@ -1,4 +1,7 @@
 import { isNativeApp } from "~/lib/native/platform";
+import type { DISPLAY_PHOTO_KIND } from "./displayTryNames";
+
+import { DISPLAY_TRY_KIND, PHOTOS_FOLDER, RESULT_FILE, RESULT_FOLDER } from "./displayTryNames";
 
 // The display try's counting, and the label check's own plugin for it (ios/App/App/DisplayTry.swift), compiled
 // into that build alone: one photo of a device's screen, taken on the phone's own camera screen and read several
@@ -38,7 +41,7 @@ export type ArmTally = Record<Outcome, number>;
 
 /** What the phone keeps for the Mac to fetch (scripts/scan-check/pullDisplayTry.mjs): counts and fixed words. */
 export type DisplayTryResult = {
-  kind: "caretook-display-try";
+  kind: typeof DISPLAY_TRY_KIND;
   build: string;
   /** Snaps judged, by "<device> <real|picture>", and each arm's outcomes among them. */
   snaps: Record<string, number>;
@@ -47,12 +50,14 @@ export type DisplayTryResult = {
   failed: Record<string, number>;
   /** Counted photos kept on the phone for the Mac. */
   keptPhotos?: number;
+  /** Whether the phone says the photos' folder is kept out of its backups, as last asked. */
+  photosOutOfBackups?: boolean;
   /** Photos taken, judged or not, by who gave them. */
   stills?: Record<string, number>;
 };
 
 export const emptyResult = (build: string): DisplayTryResult => ({
-  kind: "caretook-display-try",
+  kind: DISPLAY_TRY_KIND,
   build,
   snaps: {},
   tallies: {},
@@ -107,7 +112,9 @@ type DisplayTryPlugin = {
   keep(options: {
     id: string;
     note: KeptPhoto;
+    folder: string;
   }): Promise<{ ok: true; original: boolean } | { failed: string }>;
+  guard(options: { folder: string }): Promise<{ excluded: boolean } | { failed: string }>;
   drop(): Promise<void>;
 };
 
@@ -156,7 +163,7 @@ export async function readWay(way: Arm): Promise<ArmRead> {
 
 /** What is kept beside a counted photo: which device it was, and what the person said of each way. Nothing read. */
 export type KeptPhoto = {
-  kind: "caretook-display-photo";
+  kind: typeof DISPLAY_PHOTO_KIND;
   id: string;
   build: string;
   device: Device;
@@ -177,9 +184,22 @@ export const outcomesOf = (
  */
 export async function keepPhoto(note: KeptPhoto): Promise<boolean> {
   try {
-    return "ok" in (await (await load()).DisplayTry.keep({ id: note.id, note }));
+    return "ok" in (await (await load()).DisplayTry.keep({ id: note.id, note, folder: PHOTOS_FOLDER }));
   } catch {
     return false;
+  }
+}
+
+/**
+ * Whether the phone says the photos' folder is kept out of its backups: asked for, then read back. Null where
+ * there is no plugin to ask.
+ */
+export async function photosOutOfBackups(): Promise<boolean | null> {
+  try {
+    const answer = await (await load()).DisplayTry.guard({ folder: PHOTOS_FOLDER });
+    return "excluded" in answer ? answer.excluded : false;
+  } catch {
+    return null;
   }
 }
 
@@ -192,24 +212,35 @@ export async function dropStill(): Promise<void> {
   }
 }
 
-export const RESULT_FOLDER = "display-try";
-export const RESULT_FILE = "result.json";
-
-/** What this build has counted so far on this phone, or a fresh count. */
-export async function kept(build: string): Promise<DisplayTryResult> {
+/**
+ * What this build has counted so far on this phone, or a fresh count. `setAside`: a file of counts was there and
+ * couldn't be read; it was moved aside under another name, never written over, for the person to be told.
+ */
+export async function kept(build: string): Promise<{ result: DisplayTryResult; setAside: boolean }> {
   const { Directory, Encoding, Filesystem } = await import("@capacitor/filesystem");
+  const directory = Directory.Cache;
+  const fresh = { result: emptyResult(build), setAside: false };
+  // No folder or no file yet is a fresh count; any failure past that is said.
+  const { files: caches } = await Filesystem.readdir({ path: "", directory });
+  if (!caches.some(({ name }) => name === RESULT_FOLDER)) return fresh;
+  const { files } = await Filesystem.readdir({ path: RESULT_FOLDER, directory });
+  if (!files.some(({ name }) => name === RESULT_FILE)) return fresh;
+  const path = `${RESULT_FOLDER}/${RESULT_FILE}`;
   try {
-    const { data } = await Filesystem.readFile({
-      path: `${RESULT_FOLDER}/${RESULT_FILE}`,
-      directory: Directory.Cache,
-      encoding: Encoding.UTF8,
-    });
+    const { data } = await Filesystem.readFile({ path, directory, encoding: Encoding.UTF8 });
     const result = JSON.parse(typeof data === "string" ? data : "") as DisplayTryResult;
-    if (result.kind === "caretook-display-try" && result.build === build) return result;
+    if (result.kind !== DISPLAY_TRY_KIND) throw new Error("not a display try's counts");
+    // Another build's counts stay another build's: this one starts its own.
+    return result.build === build ? { result, setAside: false } : fresh;
   } catch {
-    // None yet.
+    await Filesystem.rename({
+      from: path,
+      to: `${RESULT_FOLDER}/unreadable-${Date.now()}.json`,
+      directory,
+      toDirectory: directory,
+    });
+    return { ...fresh, setAside: true };
   }
-  return emptyResult(build);
 }
 
 export async function keep(result: DisplayTryResult): Promise<void> {

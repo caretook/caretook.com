@@ -32,6 +32,8 @@ export const WAYS = ["still", "raw", "thickDark", "thickLight", "contrast", "two
 /** The numbers a person read off the photos, by photo id: beside the photos, never in the repo. */
 export const TRUTH_FILE = "truth.json";
 const isNumber = (text) => /^\d+(\.\d+)?$/.test(text);
+/** Whether a way itself says a row of its reading is unclear: its own mark, or a shape it couldn't name. */
+const unclear = (read) => read.unsure?.some(Boolean) || read.rows.some((row) => row.includes("?"));
 
 /** Every number in a way's rows, as text. A point is kept; anything else parts two numbers. */
 export const numbersIn = (rows) => rows.flatMap((row) => row.match(/\d+(?:\.\d+)?/g) ?? []);
@@ -54,7 +56,7 @@ const without = (from, taken) => {
  */
 export function judge(read, truth) {
   if (!read || "failed" in read) return "failed";
-  if (read.unsure?.some(Boolean) || read.rows.some((row) => row.includes("?"))) return "notSure";
+  if (unclear(read)) return "notSure";
   // What is ignored goes number by number: a clock's colon parts two.
   const numbers = without(numbersIn(read.rows), numbersIn(truth.ignore ?? []));
   if (numbers.length === 0) return "nothing";
@@ -103,7 +105,9 @@ function nearest(mark, words, boxes) {
  */
 export function rolesOf(device, read, words = []) {
   if (!read || "failed" in read) return { notSure: "failed" };
-  if (read.unsure?.some(Boolean) || read.rows.some((row) => row.includes("?"))) return { notSure: "unclear" };
+  // The printed words couldn't be read at all: no mark seen is not no mark there.
+  if (!Array.isArray(words)) return { notSure: "failed" };
+  if (unclear(read)) return { notSure: "unclear" };
   // Top to bottom, and left to right along a row; each number's box, where the row's place is known.
   const texts = [];
   const centres = [];
@@ -121,7 +125,7 @@ export function rolesOf(device, read, words = []) {
         });
     }
   }
-  if (!texts.every((text) => /^\d+(\.\d+)?$/.test(text))) return { notSure: "unclear" };
+  if (!texts.every(isNumber)) return { notSure: "unclear" };
   const numbers = texts.map(Number);
   const whole = texts.every((text) => !text.includes("."));
   const placed = centres.length === numbers.length;
@@ -347,11 +351,13 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         buildReader(),
         files.filter((file) => existsSync(file)),
       );
-      const photos = kept.map((id, at) => ({
+      const byFile = new Map(read.map((one) => [one.file, one]));
+      const photos = kept.map((id) => ({
         id,
         group: groupOf(dir, id),
-        ways: read[at]?.ways,
-        words: read[at]?.words,
+        // By the file the reader names, never by its place in the list: a dropped line must not shift the rest.
+        ways: byFile.get(`${id}${ending}`)?.ways,
+        words: byFile.get(`${id}${ending}`)?.words,
       }));
       const truth = readTruth(dir);
       if (flag("--show")) console.log(shown(photos, truth));

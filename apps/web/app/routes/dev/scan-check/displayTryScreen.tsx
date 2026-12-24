@@ -13,6 +13,7 @@ import {
   emptyResult,
   keep,
   keepPhoto,
+  photosOutOfBackups,
   kept,
   outcomesOf,
   ownOutcome,
@@ -25,6 +26,7 @@ import {
   withSnap,
   withStill,
 } from "./displayTry";
+import { DISPLAY_PHOTO_KIND } from "./displayTryNames";
 
 const BUILD: string = import.meta.env.VITE_SCAN_BUILD ?? "unknown";
 
@@ -47,16 +49,38 @@ export function DisplayTry({ onBack }: { onBack: () => void }) {
   const turn = useRef(0);
   const counts = useRef(result);
 
+  /** The counts on this phone couldn't be read at all: nothing is written over them. */
+  const [broken, setBroken] = useState(false);
   const save = (next: DisplayTryResult) => {
     counts.current = next;
     setResult(next);
+    if (broken) return;
     void keep(next).catch(() => setSaid("Couldn't save the counts on this phone."));
   };
+  /** While a counted photo is being kept: a second tap must not keep it twice. */
+  const counting = useRef(false);
+  const [busy, setBusy] = useState(false);
   useEffect(() => {
-    void kept(BUILD).then((before) => {
-      counts.current = before;
-      setResult(before);
-    });
+    void (async () => {
+      try {
+        const before = await kept(BUILD);
+        const excluded = await photosOutOfBackups();
+        const next = excluded === null ? before.result : { ...before.result, photosOutOfBackups: excluded };
+        counts.current = next;
+        setResult(next);
+        if (excluded !== null)
+          void keep(next).catch(() => setSaid("Couldn't save the counts on this phone."));
+        if (before.setAside)
+          setSaid(
+            "The earlier counts on this phone couldn't be read. They were set aside, and a new count starts.",
+          );
+        else if (excluded === false)
+          setSaid("The phone didn't confirm that kept photos stay out of its backups: none will be kept.");
+      } catch {
+        setSaid("Couldn't read the counts on this phone: nothing is counted until that works.");
+        setBroken(true);
+      }
+    })();
     return () => {
       turn.current += 1;
       void dropStill();
@@ -96,9 +120,20 @@ export function DisplayTry({ onBack }: { onBack: () => void }) {
 
   /** The judged photo is counted and kept, then forgotten here. */
   async function count(reads: Record<Arm, ArmRead>) {
+    if (counting.current) return;
+    counting.current = true;
+    setBusy(true);
+    try {
+      await countOnce(reads);
+    } finally {
+      counting.current = false;
+      setBusy(false);
+    }
+  }
+  async function countOnce(reads: Record<Arm, ArmRead>) {
     const counted = withSnap(counts.current, device, real, reads, judged);
     const note = {
-      kind: "caretook-display-photo" as const,
+      kind: DISPLAY_PHOTO_KIND,
       id: crypto.randomUUID(),
       build: BUILD,
       device,
@@ -161,7 +196,11 @@ export function DisplayTry({ onBack }: { onBack: () => void }) {
             </section>
           );
         })}
-        <Button variant="primary" disabled={!ready} onClick={() => void count(reads as Record<Arm, ArmRead>)}>
+        <Button
+          variant="primary"
+          disabled={!ready || busy}
+          onClick={() => void count(reads as Record<Arm, ArmRead>)}
+        >
           {ready ? "Count it, next photo" : all ? "Tap one for each" : "Reading…"}
         </Button>
         <Button onClick={() => leave()}>Throw this one away</Button>

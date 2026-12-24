@@ -37,17 +37,17 @@ describe("the recordings folder", () => {
   it("is refused when git can't say whether the place is in a checkout: only 'not a repository' means no", () => {
     const repo = join(root, "unsure");
     execFileSync("git", ["init", "-q", repo]);
-    const before = process.env.GIT_TEST_ASSUME_DIFFERENT_OWNER;
-    process.env.GIT_TEST_ASSUME_DIFFERENT_OWNER = "1";
+    // No git to ask (a machine's settings can't answer this one for it): the question stays open.
+    const before = process.env.PATH;
+    process.env.PATH = join(root, "no-tools");
     try {
       expect(() => recordingsDir({ [RECORDINGS_ENV]: join(repo, "kept") })).toThrow(/couldn't tell/);
       expect(existsSync(join(repo, "kept"))).toBe(false);
-      // Outside every repository git still says so plainly.
-      expect(recordingsDir({ [RECORDINGS_ENV]: join(root, "plain") })).toBe(join(root, "plain"));
     } finally {
-      if (before === undefined) delete process.env.GIT_TEST_ASSUME_DIFFERENT_OWNER;
-      else process.env.GIT_TEST_ASSUME_DIFFERENT_OWNER = before;
+      process.env.PATH = before;
     }
+    // Outside every repository git says so plainly.
+    expect(recordingsDir({ [RECORDINGS_ENV]: join(root, "plain") })).toBe(join(root, "plain"));
   });
 
   it("leaves no half-written recording under a recording's name", () => {

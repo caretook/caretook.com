@@ -4,6 +4,7 @@ import type { ArmRead, DisplayTryResult, KeptPhoto, PhotoTaken } from "./display
 import { beforeEach, expect, test, vi } from "vitest";
 import { page } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import { DISPLAY_TRY_KIND } from "./displayTryNames";
 import { DisplayTry } from "./displayTryScreen";
 
 const phone = {
@@ -19,7 +20,11 @@ vi.mock("./displayTry", async (original) => ({
   dropStill: () => Promise.resolve(),
   keepPhoto: (note: KeptPhoto) => Promise.resolve(phone.photos.push(structuredClone(note)) > 0),
   kept: (build: string) =>
-    Promise.resolve({ kind: "caretook-display-try", build, snaps: {}, tallies: {}, failed: {} }),
+    Promise.resolve({
+      result: { kind: DISPLAY_TRY_KIND, build, snaps: {}, tallies: {}, failed: {} },
+      setAside: false,
+    }),
+  photosOutOfBackups: () => Promise.resolve(null),
   keep: (result: DisplayTryResult) => Promise.resolve(void phone.kept.push(structuredClone(result))),
 }));
 

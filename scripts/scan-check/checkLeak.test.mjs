@@ -223,6 +223,22 @@ describe("the guard in a repo", () => {
     expect(sifted(cwd, ["--staged"], dir).refused).toHaveLength(0);
   });
 
+  it("reads every commit of a range: a line put in and taken out again is still published with the branch", () => {
+    const cwd = repo();
+    const dir = folder();
+    const commit = (subject) => git(cwd, "commit", "-q", "--no-verify", "-m", subject);
+    stage(cwd, "list.test.ts", 'row("Zorvellin");\n');
+    commit("test: a row");
+    stage(cwd, "list.test.ts", 'row("Plainwort");\n');
+    commit("test: another row");
+    // The two ends show nothing of it; the first commit's own patch does.
+    const found = check(cwd, ["--range", "HEAD~2..HEAD"], dir);
+    expect(
+      found.map(({ file, line, count }) => [file.replace(/ at [0-9a-f]{9}$/, " at a commit"), line, count]),
+    ).toEqual([["list.test.ts at a commit", 1, 1]]);
+    expect(check(cwd, ["--range", "HEAD~1..HEAD"], dir)).toEqual([]);
+  });
+
   it("ties a look at a commit message to the line as it is, in a message alone or in a range", () => {
     const cwd = repo();
     const dir = folder();

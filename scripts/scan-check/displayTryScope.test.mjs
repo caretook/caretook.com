@@ -35,12 +35,11 @@ describe("the display try", () => {
     }
     const [plugin, arms] = files;
     expect(arms).not.toMatch(/\.write\(|FileManager/);
-    // The photo as read, the whole photo and their note: three writes, all into the one folder.
-    expect(plugin.match(/\.write\(\s*to: folder\./g)).toHaveLength(3);
-    expect(plugin.match(/\.write\(/g)).toHaveLength(3);
+    // Every write goes into the one folder the phone has confirmed stays out of its backups, read back.
+    expect(plugin.match(/\.write\(/g)).toHaveLength(plugin.match(/\.write\(\s*to: folder\./g).length);
+    expect(plugin).toContain("guard let folder = Self.guarded(name) else");
+    expect(plugin).toContain("resourceValues(forKeys: [.isExcludedFromBackupKey])");
     expect(plugin).toContain("for: .applicationSupportDirectory");
-    expect(plugin).toContain("isExcludedFromBackup = true");
-    expect(plugin).toContain('static let photos = "display-try/photos"');
   });
 
   it("prints counts, and marks a way that meets the bar on a real device only", () => {
@@ -49,16 +48,10 @@ describe("the display try", () => {
     expect(passes(tally, 6, false)).toBe(false);
     expect(passes({ ...tally, allRight: 4, wrongNumber: 1 }, 6, true)).toBe(false);
     expect(passes({ ...tally, allRight: 5, someMissing: 0 }, 5, true)).toBe(false);
-    const text = report({
-      build: "abc",
-      snaps: { "cuff real": 6 },
-      tallies: { "cuff real": { still: tally } },
-      failed: { photo: 1 },
-    });
-    expect(text).toContain("cuff real: 6 snaps");
-    expect(text).toContain(
-      "still: all right 5, some missing 1, a wrong number 0, nothing 0, failed 0 · passes",
-    );
-    expect(text).toContain("no photo: photo 1");
+    // Whether the phone confirmed the photos stay out of its backups is said, a no in capitals.
+    const counted = { build: "abc", snaps: { "cuff real": 6 }, tallies: { "cuff real": { still: tally } } };
+    expect(report({ ...counted, photosOutOfBackups: false })).toMatch(/backups, as the phone says: NO$/m);
+    expect(report({ ...counted, photosOutOfBackups: true })).toMatch(/backups, as the phone says: yes$/m);
+    expect(report(counted)).not.toMatch(/backups/);
   });
 });

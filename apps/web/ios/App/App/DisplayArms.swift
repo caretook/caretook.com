@@ -33,7 +33,8 @@ enum DisplayArms {
         return (drawn, size)
     }
 
-    /// One way's rows of a sized picture, top to bottom, or `failed` with the kind.
+    /// One way's rows of a sized picture, top to bottom, each with its place (shares of the picture, from its top
+    /// left), or `failed` with the kind.
     static func read(_ picture: CGImage, way: String) -> [String: Any] {
         let plain = CIImage(cgImage: picture)
         let image: CGImage
@@ -53,23 +54,30 @@ enum DisplayArms {
             return ["failed": "way"]
         }
         do {
-            return ["rows": try rows(of: image, corrected: way == "still")]
+            let found = try rows(of: image, corrected: way == "still")
+            return ["rows": found.map(\.text), "places": found.map(\.place)]
         } catch {
             return ["failed": "read"]
         }
     }
 
-    private static func rows(of image: CGImage, corrected: Bool) throws -> [String] {
+    static func rows(of image: CGImage, corrected: Bool) throws -> [(text: String, place: [String: Double])] {
         let text = VNRecognizeTextRequest()
         text.recognitionLevel = .accurate
         text.recognitionLanguages = ["en-US"]
         text.usesLanguageCorrection = corrected
         try VNImageRequestHandler(cgImage: image, orientation: .up).perform([text])
         return (text.results ?? [])
-            .compactMap { line in line.topCandidates(1).first.map { (line.boundingBox.midY, $0.string) } }
+            .compactMap { line in line.topCandidates(1).first.map { (line.boundingBox, $0.string) } }
             // Vision counts up from the picture's foot.
-            .sorted { $0.0 > $1.0 }
-            .map(\.1)
+            .sorted { $0.0.midY > $1.0.midY }
+            .map { box, text in
+                let place: [String: Double] = [
+                    "left": Double(box.minX), "top": 1 - Double(box.maxY), "wide": Double(box.width),
+                    "high": Double(box.height)
+                ]
+                return (text: text, place: place)
+            }
     }
 }
 #endif

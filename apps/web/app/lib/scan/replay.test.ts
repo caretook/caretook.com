@@ -146,7 +146,8 @@ describe("a replay", () => {
 const field = (verdict: FieldResult["verdict"], unsure = false): FieldResult => ({
   verdict,
   unsure,
-  filledAt: null,
+  // A verdict of a value came with one; an empty field's has no time.
+  filledAt: verdict === "empty" || verdict === "missed" ? null : 1000,
   firstAt: null,
 });
 const result = (name: string, fields: Record<string, FieldResult>, values = {}): Replayed => ({
@@ -170,10 +171,12 @@ describe("the gate", () => {
       form: field("empty"),
       quantity: field("missed"),
       rxNumber: field("filled"),
+      // A printed label with no prescriber, rightly left empty: right, and not filled.
+      prescriberName: { ...field("right"), filledAt: null },
     };
     expect(gatePassed([result("a.json", fields)])).toBe(true);
     expect(countFields(Object.values(fields))).toMatchObject({
-      fields: 5,
+      fields: 6,
       filled: 3,
       wrongMarked: 1,
       wrongUnmarked: 0,

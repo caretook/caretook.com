@@ -183,7 +183,8 @@ export function countFields(fields: readonly FieldResult[]): Counts {
   const firsts = fields.flatMap(({ firstAt }) => (firstAt === null ? [] : [firstAt]));
   return {
     fields: fields.length,
-    filled: count(({ verdict }) => verdict !== "empty" && verdict !== "missed"),
+    // By whether the replay gave a value, never by the verdict: a field rightly left empty is right, and empty.
+    filled: count(({ filledAt }) => filledAt !== null),
     right: count(({ verdict }) => verdict === "right"),
     wrongUnmarked: count(unmarked),
     wrongMarked: count((field) => field.verdict === "wrong" && field.unsure),
