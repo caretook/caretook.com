@@ -350,9 +350,14 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
           directions: "Take 1 capsule by mouth at bedtime",
         },
       },
-      // "1O" is no number: the strength isn't read, so the row is in doubt. What was read is filled all the same.
+      // "1O" is a nought read as the letter: filled as "10 mg", and the row in doubt for the person to look at.
       {
-        values: { name: "Lisinopril", form: "tablet", directions: "Take 1 tablet by mouth daily" },
+        values: {
+          name: "Lisinopril",
+          strength: "10 mg",
+          form: "tablet",
+          directions: "Take 1 tablet by mouth daily",
+        },
         doubt: "unsure",
       },
       {
@@ -568,7 +573,8 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
       { values: { name: "Aspirin", strength: "81 mg", form: "tablet", directions: "Take 1 tablet daily" } },
     ],
   },
-  // How much is taken, not the tablet's strength: read, and left for the person to tick.
+  // How much is taken, not the tablet's strength: read, and left for the person to tick. How often is a part
+  // of how it is taken.
   {
     id: "DoseTable",
     kind: "medicationList",
@@ -584,8 +590,8 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
       at(370, 2, "Twice daily"),
     ],
     rows: [
-      { values: { name: "Lisinopril", strength: "10 mg" }, doubt: "unsure" },
-      { values: { name: "Metformin", strength: "500 mg", form: "tablet" } },
+      { values: { name: "Lisinopril", strength: "10 mg", directions: "Daily" }, doubt: "unsure" },
+      { values: { name: "Metformin", strength: "500 mg", form: "tablet", directions: "Twice daily" } },
     ],
   },
 ];

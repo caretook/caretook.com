@@ -695,4 +695,100 @@ Hydrochlorothiazide 25 mg tableta
       row("Hydrochlorothiazide", "25 mg", "", "stopped"),
     ],
   },
+  {
+    id: "PortalDoseFrequency",
+    paper: "portal",
+    lines: pasted(`
+Medications
+Lisinopril 10 mg tablet
+Dose: 1 tablet
+Frequency: once daily
+Route: oral
+Metformin 500 mg tablet
+Dose: 1 tablet
+Frequency: twice daily with meals
+Route: oral
+Furosemide 20 mg tablet
+Dose: 2 tablets
+Frequency: every morning
+Route: oral
+`),
+    rows: [
+      row("Lisinopril", "10 mg", "1 tablet once daily"),
+      row("Metformin", "500 mg", "1 tablet twice daily with meals"),
+      row("Furosemide", "20 mg", "2 tablets every morning"),
+    ],
+  },
+  {
+    id: "PortalFrequencyTable",
+    paper: "portal",
+    lines: pasted(`
+Medication\tStrength\tDose\tFrequency\tRoute
+Amlodipine\t5 mg\t1 tablet\tdaily\tPO
+Sertraline\t50 mg\t1 tablet\tevery morning\tPO
+Gabapentin\t300 mg\t1 capsule\tthree times daily\tPO
+`),
+    rows: [
+      row("Amlodipine", "5 mg", "1 tablet daily"),
+      row("Sertraline", "50 mg", "1 tablet every morning"),
+      row("Gabapentin", "300 mg", "1 capsule three times daily"),
+    ],
+  },
+  {
+    id: "NoteDashes",
+    paper: "note",
+    lines: pasted(`
+Dad's meds
+Lisinopril - 10 mg - once daily
+Metformin - 500 mg - twice a day
+Atorvastatin - 40 mg - at bedtime
+Aspirin - 81 mg - daily
+`),
+    rows: [
+      row("Lisinopril", "10 mg", "once daily"),
+      row("Metformin", "500 mg", "twice a day"),
+      row("Atorvastatin", "40 mg", "at bedtime"),
+      row("Aspirin", "81 mg", "daily"),
+    ],
+  },
+  {
+    id: "NoteShort",
+    paper: "note",
+    lines: pasted(`
+Lisinopril 10 mg daily
+Metformin 500 mg BID
+Atorvastatin 40 mg nightly
+Gabapentin 300 mg tablet: take 1 three times a day
+Omeprazole 20 mg (1 capsule before breakfast)
+Sertraline 50 mg 1 tablet daily
+`),
+    rows: [
+      row("Lisinopril", "10 mg", "daily"),
+      row("Metformin", "500 mg", "BID"),
+      row("Atorvastatin", "40 mg", "nightly"),
+      row("Gabapentin", "300 mg", "take 1 three times a day"),
+      row("Omeprazole", "20 mg", "1 capsule before breakfast"),
+      row("Sertraline", "50 mg", "1 tablet daily"),
+    ],
+  },
+  {
+    id: "DoctorHeld",
+    paper: "doctor",
+    lines: pasted(`
+Medication list
+Amlodipine 5 mg tablet - 1 tablet daily
+Warfarin 5 mg tablet - D/C 3/2/2026
+Losartan 50 mg tablet - 1 tablet daily
+Hydrochlorothiazide 25 mg tablet - d/c'd, low sodium
+Supplements
+Aspirin 81 mg tablet - 1 tablet daily
+`),
+    rows: [
+      row("Amlodipine", "5 mg", "1 tablet daily"),
+      row("Warfarin", "5 mg", "", "stopped"),
+      row("Losartan", "50 mg", "1 tablet daily"),
+      row("Hydrochlorothiazide", "25 mg", "", "stopped"),
+      row("Aspirin", "81 mg", "1 tablet daily"),
+    ],
+  },
 ];
