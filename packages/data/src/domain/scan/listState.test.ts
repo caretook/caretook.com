@@ -170,6 +170,10 @@ describe("a page with a line or a word no row took", () => {
     ["a state after a doctor's name", "Next visit 3/4 Dr. Sato Gone"],
     ["a state in a provider's place", "Next visit 3/4 Provider: Dropped Third"],
     ["a state after an initial", "Next visit 3/4 W. Dropped"],
+    ["a slip's last line that goes on", "Keep this slip for your records, the bottom one he binned"],
+    ["whom to call about a row", "Call the nurse, the second went 555-555-0142"],
+    ["a sentence with a number at its end", "Call the nurse about what went 555-555-0142"],
+    ["a signing that goes on", "Electronically signed 12/19/2026 after he binned the bottom one"],
     // In small letters, joined to the directions over it or not.
     ["a foot in small letters", "printed on 3/4 - the bottom one he gave up"],
     ["a line that goes on", "and the bottom one he gave up"],
@@ -196,6 +200,11 @@ describe("a page with a line or a word no row took", () => {
     ["a follow-up and its provider", "F/U 6 wks. Provider: L. Sample, NP"],
     ["a portal's button", "Request refill"],
     ["a receipt's thanks", "THANK YOU"],
+    ["a slip's last line", "Keep this slip for your records."],
+    ["when it was signed", "Electronically signed 12/19/2026 16:22"],
+    ["whom to call", "Questions? Call a pharmacist 24/7 at (555) 555-0142"],
+    ["a nurse line", "Nurse line (555) 555-0142"],
+    ["a ward that printed it", "Printed by: nursing station B        Initials: ____"],
   ])("keeps the page's ticks past a foot that is only %s", (_, line) => {
     expect(sureOn(...ROWS, line)).toHaveLength(2);
   });

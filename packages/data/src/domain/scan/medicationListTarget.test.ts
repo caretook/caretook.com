@@ -354,6 +354,22 @@ describe("medicationListTarget", () => {
     ).toEqual(["Amlodipine | shortness of breath | unsure | name | by field", "Metformin | - | sure |  | "]);
   });
 
+  it("takes a listed name in brackets after the name as its other name, and any other word there as doubt", () => {
+    expect(
+      rowsOf(
+        typed(
+          "Zestril (lisinopril) 10 mg tablet",
+          "Instructions: Take 1 tablet by mouth every morning.",
+          "Prescribed by: Tessa Example, PA-C",
+          "Glucophage (dropped) 500 mg tablet",
+          "Instructions: Take 1 tablet by mouth twice daily.",
+        ),
+      ).map(({ reading: { values }, doubt }) =>
+        [values.name ?? values.nameRead, doubt ?? "sure"].join(" | "),
+      ),
+    ).toEqual(["Zestril | sure", "Glucophage (dropped) | unsure"]);
+  });
+
   it("keeps the days of the week a medicine is taken on in its directions", () => {
     expect(
       rowsOf(
