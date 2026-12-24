@@ -1,0 +1,59 @@
+import type { KnowsWord, ScanText } from "./scanText";
+
+/** One thing a target looks for. */
+export type ScanField<Key extends string = string> = {
+  key: Key;
+  /** What it is, for a phone's model: English, whatever the screen's language. */
+  hint: string;
+  /** A model's answer as a reading has it, or null for one that can't be this field's. */
+  accept?: (value: string) => string | null;
+  /** Whether the text read holds the value; left out, its own words must be there (`isInText`). */
+  prove?: (value: string, text: string) => boolean;
+  /** Read for the draft, not shown or asked of a model. */
+  quiet?: true;
+  /** Shown, but never asked of a model: only the rules can tell it well enough. */
+  rulesOnly?: true;
+  /** The quiet field to show, unticked, while this one isn't sure. */
+  unsureShows?: Key;
+};
+
+/** Each field's value, or nothing; `unsure`: seen with more than one value, so it has none. */
+export type Reading<Key extends string = string> = {
+  values: Partial<Record<Key, string>>;
+  unsure: readonly Key[];
+  /** The fields a phone's model filled, held to less than what the rules read. */
+  found?: readonly Key[];
+};
+
+/**
+ * What a scan looks for, as data: the camera, the screen and the checks know no
+ * target. What reading it needs beyond the text (lists, the time) is given when
+ * the target is made. This one answers with one draft: a label.
+ */
+export type ScanTarget<Key extends string = string, Draft = unknown> = {
+  fields: readonly ScanField<Key>[];
+  rows: "one";
+  read(text: ScanText): Reading<Key>;
+  /** Whether rows of this print start, or end, with the word whole: where they do, the edge of view cut nothing (`cutEnds`). */
+  knowsWord?: KnowsWord;
+  toDraft(reading: Reading<Key>): Draft;
+};
+
+/**
+ * One of a page's entries. `source`: the printed lines it came from, as printed. `doubt`: why it can't be taken
+ * as read though each value may be right: the page says it is `stopped`, or what belongs to it is `unsure`
+ * (words nothing took, lines that ran together, a name with nothing beside it).
+ */
+export type ScanRow<Key extends string = string> = {
+  reading: Reading<Key>;
+  source: string;
+  doubt?: "stopped" | "unsure";
+};
+
+/** What a scan looks for on a whole page, as data: a draft for each entry, from a still or pasted text only. */
+export type ScanListTarget<Key extends string = string, Draft = unknown> = {
+  fields: readonly ScanField<Key>[];
+  rows: "many";
+  readRows(text: ScanText): readonly ScanRow<Key>[];
+  toDraft(reading: Reading<Key>): Draft;
+};

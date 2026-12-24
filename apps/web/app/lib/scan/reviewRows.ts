@@ -1,0 +1,130 @@
+import type { ScanRow } from "@caretook/data/domain";
+
+// The rows of a scanned page as the review holds them: which start ticked, what
+// an edit changes, which are saved. Pure: it knows no medication and no contact.
+
+/** Whether the group has this entry: `here` as it is, `other` under the same name with something else said. */
+export type Here = false | "here" | "other";
+
+export type ReviewRow<Key extends string = string> = {
+  id: number;
+  values: Partial<Record<Key, string>>;
+  /** Fields read but not settled, still to be typed. */
+  unsure: readonly Key[];
+  /** The printed lines it came from. */
+  source: string;
+  doubt: "stopped" | "unsure" | null;
+  here: Here;
+  /** An earlier row on the page is the same entry. */
+  twice: boolean;
+  ticked: boolean;
+  /** The person changed a value. */
+  edited: boolean;
+  /** The person took its tick off: no edit puts it back. */
+  unticked?: boolean;
+};
+
+/** What a kind of row says of itself. */
+export type ReviewRules<Key extends string> = {
+  /** The field no row is saved without. */
+  name: Key;
+  isHere: (values: Partial<Record<Key, string>>) => Here;
+  /** What two rows of one entry share; empty for a row that is nobody's twin. */
+  same: (values: Partial<Record<Key, string>>) => string;
+};
+
+const named = <Key extends string>(row: Pick<ReviewRow<Key>, "values">, { name }: ReviewRules<Key>) =>
+  !!row.values[name]?.trim();
+
+/** Each row's twin mark: every one after the first of an entry. */
+const twins = <Key extends string>(rows: readonly ReviewRow<Key>[], rules: ReviewRules<Key>) => {
+  const seen = new Set<string>();
+  return rows.map((row) => {
+    const key = rules.same(row.values);
+    const twice = key !== "" && seen.has(key);
+    seen.add(key);
+    return twice;
+  });
+};
+
+/**
+ * The rows as the review opens. One starts ticked only when it has its name, nothing in it is unsure or in
+ * doubt, and it is neither in the group already nor a second time on the page.
+ */
+export function reviewRows<Key extends string>(
+  found: readonly ScanRow<Key>[],
+  rules: ReviewRules<Key>,
+): ReviewRow<Key>[] {
+  const rows = found.map(({ reading, source, doubt }, id): ReviewRow<Key> => ({
+    id,
+    values: { ...reading.values },
+    unsure: reading.unsure,
+    source,
+    doubt: doubt ?? null,
+    here: rules.isHere(reading.values),
+    twice: false,
+    ticked: false,
+    edited: false,
+  }));
+  const twice = twins(rows, rules);
+  return rows.map((row, i) => ({
+    ...row,
+    twice: twice[i]!,
+    ticked: named(row, rules) && !row.unsure.length && !row.doubt && !row.here && !twice[i],
+  }));
+}
+
+/**
+ * The rows after a value is typed into one. What is typed wins and settles its field; `accept` gives it as it is
+ * kept (cut to its limit), or nothing. The edited row is ticked when nothing stands against it any more (a name,
+ * not in the group, no twin, not stopped): an edit is the person's look at it. What it makes unfit (no name now,
+ * in the group now, a twin now) loses its tick, and a row the person unticked stays so.
+ */
+export function editRow<Key extends string>(
+  rows: readonly ReviewRow<Key>[],
+  id: number,
+  key: Key,
+  typed: string,
+  rules: ReviewRules<Key>,
+  accept: (key: Key, value: string) => string = (_, value) => value,
+): ReviewRow<Key>[] {
+  const value = accept(key, typed.trim()).trim();
+  const edited = rows.map((row) => {
+    if (row.id !== id) return row;
+    const values = { ...row.values };
+    if (value) values[key] = value;
+    else delete values[key];
+    return { ...row, values, unsure: row.unsure.filter((one) => one !== key), edited: true };
+  });
+  const twice = twins(edited, rules);
+  return edited.map((row, i) => {
+    const here = row.id === id ? rules.isHere(row.values) : row.here;
+    const worse = (here && !row.here) || (twice[i]! && !row.twice);
+    // The row just set right is ticked: its name is there now, or what was in doubt has been looked at.
+    const settled =
+      row.id === id && !row.unticked && !row.unsure.length && row.doubt !== "stopped" && !here && !twice[i];
+    return { ...row, here, twice: twice[i]!, ticked: (row.ticked || settled) && named(row, rules) && !worse };
+  });
+}
+
+/** The rows with one's tick turned. A row without its name can't be ticked. */
+export const tickRow = <Key extends string>(
+  rows: readonly ReviewRow<Key>[],
+  id: number,
+  rules: ReviewRules<Key>,
+): ReviewRow<Key>[] =>
+  rows.map((row) =>
+    row.id === id ? { ...row, ticked: !row.ticked && named(row, rules), unticked: row.ticked } : row,
+  );
+
+export const canTick = named;
+
+/** The rows to save. */
+export const tickedRows = <Key extends string>(rows: readonly ReviewRow<Key>[]) =>
+  rows.filter((row) => row.ticked);
+
+/** Whether the person did anything a Cancel would lose. */
+export const isTouched = <Key extends string>(
+  rows: readonly ReviewRow<Key>[],
+  opened: readonly ReviewRow<Key>[],
+) => rows.some((row, i) => row.edited || row.ticked !== opened[i]?.ticked);

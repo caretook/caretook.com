@@ -1,0 +1,200 @@
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { renderWithDevice } from "../../../../../test/device";
+import { fx, TEST_GROUP } from "../../../../../test/fixtures";
+import { found, waitUntil } from "../../../../../test/found";
+import { capture, onPhone } from "../../../../../test/standInCapture";
+import * as setupLayout from "../setup/layout/route";
+import * as setupContacts from "../setup/providers/route";
+import { ADD_PROVIDER, directory, fill, FORM, PROVIDER_ROUTES, PROVIDERS_URL, SHEET } from "./providerWorld";
+
+vi.mock("@capacitor/core", () => import("../../../../../test/standInCapture"));
+vi.mock("@capacitor/app", () => ({
+  App: { addListener: () => Promise.resolve({ remove: () => Promise.resolve() }) },
+}));
+vi.mock("capacitor-secure-storage-plugin", () => ({
+  SecureStoragePlugin: {
+    get: () => Promise.reject(new Error("Item with given key does not exist")),
+    keys: () => Promise.resolve({ value: [] }),
+  },
+}));
+// The phone's SQLite: the browser's, which has the same class.
+vi.mock("@powersync/capacitor", async () => ({
+  PowerSyncDatabase: (await import("@powersync/web")).PowerSyncDatabase,
+}));
+
+// Scan on Add contact: a made-up care team page, from a photo, is checked row by
+// row, saved together with the place two of its people share, and taken back by
+// one Undo. What each page says is the rules' own test's
+// (packages/data/src/domain/scan/contactsTarget.test.ts).
+
+/** One who is here already, one at a place that is here, two at a place that isn't. */
+const PAGE = [
+  "Elena Alvarez, MD",
+  "Cardiology",
+  "555-555-0101",
+  "",
+  "Dev Okafor, NP",
+  "Cardiology",
+  "Mercy General Hospital",
+  "555-555-0142",
+  "",
+  "Ines Sample, DO",
+  "Neurology",
+  "Cedar Example Clinic",
+  "555-555-0102",
+  "",
+  "Robin Placeholder, PA-C",
+  "Cedar Example Clinic",
+  "555-555-0103",
+].map((text) => ({ text }));
+
+const scanButton = () => page.getByRole("button", { name: "Scan", exact: true });
+const pickPhoto = async () => {
+  capture.still = { lines: PAGE, barcodes: [], pages: 1, pagesRead: 1 };
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 40;
+  canvas.getContext("2d")!.fillRect(0, 0, 40, 40);
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+  const files = new DataTransfer();
+  files.items.add(new File([blob!], "photo.png", { type: "image/png" }));
+  const input = await found(() => document.querySelector<HTMLInputElement>("[data-scan-photo]"));
+  input.files = files.files;
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+};
+const reviewRows = () =>
+  [...document.querySelectorAll("[data-scan-review] [data-scan-row]")].map((row) => [
+    row.getAttribute("data-scan-row"),
+    ...[...row.querySelectorAll("[data-scan-badge]")].map((badge) => badge.getAttribute("data-scan-badge")),
+  ]);
+const ADDED = ["Cedar Example Clinic", "Dev Okafor, NP", "Ines Sample, DO", "Robin Placeholder, PA-C"];
+type Device = Awaited<ReturnType<typeof renderWithDevice>>;
+const added = (device: Device) =>
+  device
+    .query<{ name: string }>(
+      `SELECT name FROM provider WHERE deleted_at IS NULL AND name IN (${ADDED.map(() => "?").join(", ")}) ORDER BY name`,
+      ADDED,
+    )
+    .then((rows) => rows.map((row) => row.name));
+/** Who works where, among what the scan added. */
+const worksAt = (device: Device) =>
+  device
+    .query<{ who: string; place: string }>(
+      `SELECT p.name AS who, w.name AS place FROM provider_place l
+       JOIN provider p ON p.id = l.provider_id JOIN provider w ON w.id = l.place_id
+       WHERE p.name IN (${ADDED.map(() => "?").join(", ")}) ORDER BY p.name`,
+      ADDED,
+    )
+    .then((rows) => rows.map((row) => `${row.who} at ${row.place}`));
+
+const openAdd = async () => {
+  onPhone();
+  const device = await renderWithDevice({
+    route: PROVIDER_ROUTES,
+    url: PROVIDERS_URL,
+    fixtures: directory(),
+  });
+  await userEvent.click(await found(ADD_PROVIDER));
+  await waitUntil(() => !!FORM(), "the add sheet");
+  return device;
+};
+
+beforeEach(() => capture.reset());
+
+describe("Scan on Add contact", () => {
+  test("a page's contacts are checked, saved with the place they share, and taken back by one Undo", async () => {
+    const device = await openAdd();
+    await userEvent.click(scanButton());
+    // A page is read from a still: no camera starts.
+    expect(capture.starts).toBe(0);
+    await pickPhoto();
+    await expect.poll(reviewRows).toEqual([["unticked", "here"], ["ticked"], ["ticked"], ["ticked"]]);
+    expect(await added(device)).toEqual([]);
+
+    await userEvent.click(page.getByRole("button", { name: /^Add 3 / }));
+    await expect.poll(() => added(device)).toEqual(ADDED);
+    expect(await worksAt(device)).toEqual([
+      "Dev Okafor, NP at Mercy General Hospital",
+      "Ines Sample, DO at Cedar Example Clinic",
+      "Robin Placeholder, PA-C at Cedar Example Clinic",
+    ]);
+    // Nothing of the person's was in the form, so the sheet has gone to the list.
+    await expect.poll(() => !SHEET() && device.location()).toBe(PROVIDERS_URL);
+
+    const toast = await found(() => document.querySelector<HTMLElement>("[data-contacts-scanned]"));
+    expect(toast.textContent).toContain("3 contacts added");
+    await userEvent.click(page.elementLocator(toast).getByRole("button", { name: "Undo" }));
+    await expect.poll(() => added(device)).toEqual([]);
+    // The hospital was here before the scan.
+    expect(
+      await device.query(
+        "SELECT id FROM provider WHERE name = 'Mercy General Hospital' AND deleted_at IS NULL",
+        [],
+      ),
+    ).toHaveLength(1);
+  });
+
+  test("a row fixed in place is saved as fixed, and a form with something typed stays open", async () => {
+    const device = await openAdd();
+    await fill("name", "Someone typed");
+    await userEvent.click(scanButton());
+    await pickPhoto();
+    await userEvent.click(
+      await found(() => page.getByRole("button", { name: "Edit Dev Okafor, NP" }).query()),
+    );
+    const review = page.elementLocator(document.querySelector<HTMLElement>("[data-scan-review]")!);
+    await review.getByRole("textbox", { name: "Phone" }).fill("555-555-0199");
+    await userEvent.tab();
+    await userEvent.click(page.getByRole("checkbox", { name: /^Ines Sample/ }));
+    await userEvent.click(page.getByRole("checkbox", { name: /^Robin Placeholder/ }));
+    await userEvent.click(page.getByRole("button", { name: /^Add 1 / }));
+    await expect
+      .poll(() => device.query("SELECT phones FROM provider WHERE name = 'Dev Okafor, NP'", []))
+      .toEqual([{ phones: JSON.stringify([{ label: "", number: "555-555-0199" }]) }]);
+    await waitUntil(() => !document.querySelector("[data-scan-review]"), "the review closed");
+    expect(FORM()?.querySelector<HTMLInputElement>('[name="name"]')?.value).toBe("Someone typed");
+  });
+
+  test("isn't there when editing", async () => {
+    onPhone();
+    const DEE = fx.provider({ name: "Dee Marsh", type: "person" });
+    await renderWithDevice({
+      route: PROVIDER_ROUTES,
+      url: `${PROVIDERS_URL}/${DEE.id}/edit`,
+      fixtures: [directory(), DEE],
+    });
+    await waitUntil(() => !!FORM(), "the edit sheet");
+    expect(scanButton().query()).toBeNull();
+  });
+
+  test("isn't on a phone too old for it", async () => {
+    capture.can = false;
+    await openAdd();
+    expect(scanButton().query()).toBeNull();
+  });
+});
+
+test("a scanned page is added above setup's contact form", async () => {
+  onPhone();
+  capture.reset();
+  await renderWithDevice({
+    route: [
+      {
+        path: "/app/groups/:groupId/setup",
+        module: setupLayout,
+        children: [{ path: "/app/groups/:groupId/setup/contacts", module: setupContacts }],
+      },
+    ],
+    url: `/app/groups/${TEST_GROUP.id}/setup/contacts`,
+    role: "owner",
+  });
+  const listed = () =>
+    [...document.querySelectorAll("[data-setup-added] li")].map((one) => one.textContent ?? "").join(" | ");
+  await userEvent.click(await found(() => scanButton().query()));
+  await pickPhoto();
+  // A new group has none of them: all four are ticked.
+  await userEvent.click(await found(() => page.getByRole("button", { name: /^Add 4 / }).query()));
+  await expect.poll(listed).toContain("Cedar Example Clinic");
+  for (const name of ["Elena Alvarez, MD", "Dev Okafor, NP", "Mercy General Hospital"])
+    expect(listed()).toContain(name);
+});

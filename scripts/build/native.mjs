@@ -4,7 +4,12 @@
 //
 //   node scripts/build/native.mjs <ios|android> [--server dev|staging|production] [--port <n>]
 //   node scripts/build/native.mjs <ios|android> --release --server staging|production
+//   node scripts/build/native.mjs <ios|android> --label-check
 //   (pnpm native:ios, pnpm native:android)
+//
+// --label-check makes the scan's own check (routes/dev/scan-check) as an app of
+// its own beside Caretook, to install by cable: iOS a signed Debug build,
+// Android a debug APK. Never a release.
 //
 // --release makes a test-track or store build after the sync: iOS archives and
 // uploads to App Store Connect (Xcode's signed-in account, automatic signing);
@@ -26,7 +31,7 @@
 // instance's URL, which the repo doesn't hold). Steps: ops/native-apps.md.
 
 import { spawnSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { copyFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 export const PLATFORMS = ["ios", "android"];
@@ -55,9 +60,9 @@ const seenFrom = (url, host) => {
 };
 
 /**
- * Read the command line: the platform, `--server` (dev by default), `--port`
- * and `--release`. Throws a usage message on anything else, and on a release
- * that doesn't name a deployed server.
+ * Read the command line: the platform, `--server` (dev by default), `--port`,
+ * `--release` and `--label-check`. Throws a usage message on anything else, on a
+ * release that doesn't name a deployed server, and on one of the label check.
  */
 export function parseArgs(argv) {
   const [platform, ...rest] = argv;
@@ -70,6 +75,10 @@ export function parseArgs(argv) {
       options.release = true;
       continue;
     }
+    if (flag === "--label-check") {
+      options.labelCheck = true;
+      continue;
+    }
     const value = rest[++i];
     if (flag === "--server" && SERVERS.includes(value)) {
       options.server = value;
@@ -77,6 +86,7 @@ export function parseArgs(argv) {
     } else if (flag === "--port" && /^\d+$/.test(value ?? "")) options.port = Number(value);
     else throw new Error(`unknown or incomplete option: ${flag}${value ? ` ${value}` : ""}`);
   }
+  if (options.release && options.labelCheck) throw new Error("--label-check is never a release");
   if (options.release && (!named || options.server === "dev"))
     throw new Error("--release needs --server staging or --server production");
   return options;
@@ -127,15 +137,34 @@ export function releaseSteps({ platform, number, web, env, hasGoogleServices }) 
   return [["./gradlew", ["bundleRelease", `-PcaretookVersionCode=${number}`], `${web}android`]];
 }
 
+/** The label check's own app id, so it installs beside Caretook. */
+export const LABEL_CHECK_ID = "com.caretook.app.scancheck";
+
+/** The command that builds the label check's app after the sync, as `releaseSteps`' are. */
+export const labelCheckStep = (platform, web) =>
+  platform === "ios"
+    ? [
+        "xcodebuild",
+        ["-project", "ios/App/App.xcodeproj", "-scheme", "App", "-configuration", "Debug",
+          "-destination", "generic/platform=iOS", "-derivedDataPath", "build/label-check",
+          "-allowProvisioningUpdates", "-quiet", "build", `APP_ID=${LABEL_CHECK_ID}`,
+          "APP_ENTITLEMENTS=App/ScanCheck.entitlements", "APP_DISPLAY_NAME=Label check"],
+        web,
+      ]
+    : ["./gradlew", ["assembleDebug", `-PcaretookLabelCheck=${LABEL_CHECK_ID}`], `${web}android`];
+
 /**
  * The build's environment for `server` on `platform`, over `env` (the
  * caller's). Throws when staging or production has no `VITE_POWERSYNC_URL`.
  */
-export function nativeEnv({ platform, server, port, release }, env = process.env) {
+export function nativeEnv({ platform, server, port, release, labelCheck }, env = process.env) {
   // NATIVE_SERVER: for capacitor.config.ts (`cap sync` reads it), which lets only a dev build call plain http.
   const build = { ...env, BUILD_TARGET: "native", NATIVE_SERVER: server };
   // Only a release says production (below): a stray one would send Xcode's tokens to the wrong host.
   delete build.VITE_APNS_ENVIRONMENT;
+  // Asked for by name each time: a stray one would put the check in the app.
+  delete build.LABEL_CHECK;
+  if (labelCheck) build.LABEL_CHECK = "1";
   if (server === "dev") {
     const host = DEV_HOSTS[platform];
     delete build.APP_ENV;
@@ -180,7 +209,15 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   console.log(`native ${options.platform}: API ${env.VITE_API_ORIGIN}, APP_ENV ${env.APP_ENV ?? "(unset)"}`);
   const web = fileURLToPath(new URL("../../apps/web/", import.meta.url));
   run("pnpm", ["exec", "react-router", "build"], { cwd: web, env });
+  // The apps' own data, which the web build never carries (scripts/data/buildBarcodes.mjs).
+  copyFileSync(`${web}native-data/barcodes.bin`, `${web}build/native/client/barcodes.bin`);
   run("pnpm", ["exec", "cap", "sync", options.platform], { cwd: web, env });
+  const studioJava = "/Applications/Android Studio.app/Contents/jbr/Contents/Home";
+  const toolEnv = { ...env, JAVA_HOME: env.JAVA_HOME || studioJava };
+  if (options.labelCheck) {
+    const [command, args, cwd] = labelCheckStep(options.platform, web);
+    run(command, args, { cwd, env: toolEnv });
+  }
   if (options.release) {
     const number = buildNumber();
     let steps;
@@ -196,8 +233,6 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       console.error(error.message);
       process.exit(64);
     }
-    const studioJava = "/Applications/Android Studio.app/Contents/jbr/Contents/Home";
-    const toolEnv = { ...env, JAVA_HOME: env.JAVA_HOME || studioJava };
     for (const [command, args, cwd] of steps) run(command, args, { cwd, env: toolEnv });
     console.log(`native ${options.platform}: release build ${number} (${options.server})`);
   }

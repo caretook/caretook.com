@@ -1,0 +1,348 @@
+import type { ScanListTarget, ScanTarget } from "@caretook/data/domain";
+import type { ScanFound, ScreenReader } from "~/lib/scan/scanFound";
+
+import { SCAN_LABELS } from "@caretook/data/scan-labels";
+import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { render } from "vitest-browser-react";
+import { capture, onPhone, textOf } from "../../../test/standInCapture";
+import { ScanScreen } from "./ScanScreen";
+
+vi.mock("@capacitor/core", () => import("../../../test/standInCapture"));
+
+// The scan's screen with a made-up target of two fields (it knows no form), and
+// a stand-in camera (`capture`).
+
+const LABEL = SCAN_LABELS[0]!;
+type Key = "rx" | "count";
+const TARGET: ScanTarget<Key, Partial<Record<Key, string>>> = {
+  fields: [
+    { key: "rx", hint: "The number after Rx" },
+    { key: "count", hint: "The number after QTY" },
+  ],
+  rows: "one",
+  read({ lines }) {
+    const said = lines.map((line) => line.text).join("\n");
+    const values: Partial<Record<Key, string>> = {};
+    const [rx, count] = [/Rx# (\d+)/.exec(said)?.[1], /QTY: (\d+)/.exec(said)?.[1]];
+    if (rx) values.rx = rx;
+    if (count) values.count = count;
+    return { values, unsure: [] };
+  },
+  toDraft: ({ values }) => values,
+};
+
+/** A made-up page of rows: every line that starts with "Row" is one; two make a page. */
+const ROWS: ScanListTarget<"word", string> = {
+  fields: [{ key: "word", hint: "" }],
+  rows: "many",
+  readRows: ({ lines }) =>
+    lines
+      .filter((line) => line.text.startsWith("Row"))
+      .map((line) => ({ reading: { values: { word: line.text }, unsure: [] }, source: line.text })),
+  toDraft: ({ values }) => values.word ?? "",
+};
+const LABEL_WORDS = { label: (key: Key) => (key === "rx" ? "Number" : "Count") };
+const labelReader = (target = TARGET): ScreenReader<"label" | "rows"> => ({
+  kind: "label",
+  target,
+  weigh: (text) => Object.keys(target.read(text).values).length,
+  words: LABEL_WORDS,
+});
+const rowsReader: ScreenReader<"label" | "rows"> = {
+  kind: "rows",
+  target: ROWS,
+  weigh: (text) => (ROWS.readRows(text).length > 1 ? 10 : 0),
+};
+const PAGE = { lines: [{ text: "Row one" }, { text: "Row two" }, { text: "Rx# 6104427" }] };
+
+const open = async (
+  platform: "ios" | "android" = "ios",
+  target = TARGET,
+  readers: readonly ScreenReader<"label" | "rows">[] = [labelReader(target)],
+  takesWords = false,
+) => {
+  onPhone(platform);
+  const onDone = vi.fn<(found: ScanFound<"label" | "rows">) => void>();
+  const onCancel = vi.fn();
+  await render(
+    <ScanScreen
+      readers={readers}
+      words={{ title: "Scan it", how: "Hold it still.", nothing: "Nothing to read here." }}
+      takesWords={takesWords}
+      onDone={onDone}
+      onCancel={onCancel}
+    />,
+  );
+  /** What each hand-over held: its readings, without the words. */
+  const handed = () => onDone.mock.calls.map(([found]) => found.readings);
+  const drafts = () =>
+    handed().map((readings) => readings.map((one) => (one.rows === "one" ? one.draft : one.found.length)));
+  return { onDone, onCancel, handed, drafts };
+};
+const ticked = () => [...document.querySelectorAll('[data-scan-field="read"]')].map((row) => row.textContent);
+const alert = () => document.querySelector('[role="alert"]')?.textContent;
+const button = (name: string) => page.getByRole("button", { name });
+const pick = (file: File) => {
+  const input = document.querySelector<HTMLInputElement>("[data-scan-file]")!;
+  const files = new DataTransfer();
+  files.items.add(file);
+  input.files = files.files;
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+};
+const photo = async () => {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 40;
+  canvas.getContext("2d")!.fillRect(0, 0, 40, 40);
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+  return new File([blob!], "photo.png", { type: "image/png" });
+};
+const pdf = () => new File(["%PDF-1.4\n%%EOF"], "sheet.pdf", { type: "application/pdf" });
+const forgetNotice = () => localStorage.removeItem("caretook.readerNotice");
+beforeEach(() => {
+  capture.reset();
+  forgetNotice();
+  onTestFinished(forgetNotice);
+});
+
+describe("the camera", () => {
+  test("shows its fields and its line at once, ticks what it reads, and Done hands over only that", async () => {
+    const { drafts } = await open();
+    await expect.element(page.getByText("Hold it still.")).toBeVisible();
+    await expect.element(page.getByText("Number")).toBeVisible();
+    expect(ticked()).toEqual([]);
+    await expect.element(page.getByRole("status")).toHaveTextContent("Looking for words…");
+
+    capture.show({ lines: LABEL.lines.filter((line) => !line.text.startsWith("QTY")) });
+    await expect.poll(ticked).toEqual(["Number: read6104427"]);
+    expect(document.querySelectorAll("[data-scan-line]").length).toBe(LABEL.lines.length - 1);
+    await expect.element(page.getByRole("status")).toHaveTextContent("1 field read");
+    await button("Done").click();
+    await expect.poll(drafts).toEqual([[{ rx: "6104427" }]]);
+    // The phone's model was asked only for what was still empty.
+    expect(capture.asked.flat().map((field) => field.key)).toEqual(["count"]);
+  });
+
+  // The camera shows behind the page where it is told at its start: told before the screen is open, it has no
+  // place, and the first scan after the app starts showed nothing (the user, 2026-12-23).
+  test("starts where the screen shows it, never before the screen is open", async () => {
+    await open();
+    await expect.poll(() => capture.running).toBe(true);
+    const shown = document.querySelector("[data-scan-screen] > div > div")!.getBoundingClientRect();
+    expect(shown.height).toBeGreaterThan(100);
+    expect(capture.windows[0]).toEqual({ x: shown.x, y: shown.y, width: shown.width, height: shown.height });
+  });
+
+  test("Start over forgets, and Cancel hands over nothing", async () => {
+    const { onDone, onCancel } = await open();
+    await expect.poll(() => capture.running).toBe(true);
+    capture.show(LABEL);
+    await expect.poll(() => ticked().length).toBe(2);
+    capture.show();
+    await button("Start over").click();
+    await expect.poll(ticked).toEqual([]);
+    await button("Cancel").click();
+    expect(onCancel).toHaveBeenCalledOnce();
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  test("leaving the app ends it and forgets what was read", async () => {
+    await open();
+    await expect.poll(() => capture.running).toBe(true);
+    capture.show(LABEL);
+    await expect.poll(() => ticked().length).toBe(2);
+    capture.end("left");
+    await expect.element(page.getByText(/^The scan stopped when you left the app/)).toBeVisible();
+    expect(ticked()).toEqual([]);
+    await button("Start over").click();
+    await expect.poll(() => capture.starts).toBe(2);
+  });
+
+  test("a refused camera says so, with the way to the phone's settings", async () => {
+    capture.refuses = "cameraDenied";
+    await open();
+    await expect.poll(alert).toContain("Caretook can't use the camera.");
+    await button("Open settings").click();
+    expect(capture.settingsOpened).toBe(1);
+  });
+
+  test("Done while the readings differ keeps the field's first value: the model isn't asked for it", async () => {
+    let reads = 0;
+    const { drafts } = await open("ios", {
+      ...TARGET,
+      read: () => ({ values: { rx: reads++ % 2 ? "6104427" : "6104421" }, unsure: [] }),
+    });
+    capture.sort = () => Promise.resolve({ values: { rx: "6104427", count: "30" } });
+    await expect.poll(() => capture.running).toBe(true);
+    capture.show(LABEL);
+    await expect.poll(() => reads).toBeGreaterThan(2);
+    await button("Done").click();
+    await expect.poll(drafts).toEqual([[{ count: "30", rx: "6104421" }]]);
+    expect(capture.asked.flat().map(({ key }) => key)).toEqual(["count"]);
+  });
+
+  test("ten read fields fit without scrolling on a short phone, and the camera keeps room for a label", async () => {
+    await page.viewport(375, 667);
+    onPhone("ios");
+    const keys = Array.from({ length: 10 }, (_, i) => `f${i}`);
+    const values = Object.fromEntries(
+      keys.map((key) => [key, "Take 1 tablet by mouth twice daily with food"]),
+    );
+    await render(
+      <ScanScreen
+        readers={[
+          {
+            kind: "label",
+            target: {
+              fields: keys.map((key) => ({ key, hint: "" })),
+              rows: "one",
+              read: () => ({ values, unsure: [] }),
+              toDraft: () => ({}),
+            },
+            weigh: () => 1,
+            words: { label: (key: string) => key },
+          },
+        ]}
+        words={{ title: "Scan it", how: "Hold it still.", nothing: "Nothing to read here." }}
+        onDone={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+    await expect.poll(() => capture.running).toBe(true);
+    capture.show(LABEL);
+    await expect.poll(() => ticked().length).toBe(10);
+    const list = document.querySelector("[data-scan-fields]")!.parentElement!;
+    expect(list.scrollHeight).toBeLessThanOrEqual(list.clientHeight);
+    const camera = document.querySelector("[data-scan-line]")!.parentElement!;
+    expect(camera.clientHeight).toBeGreaterThanOrEqual(200);
+  });
+
+  test("a slow model leaves the rest as read, and Escape cancels only the scan", async () => {
+    const { drafts, onCancel } = await open();
+    await expect.poll(() => capture.running).toBe(true);
+    capture.show({ lines: LABEL.lines.slice(0, 4) });
+    await expect.poll(() => ticked().length).toBe(1);
+    let late = (_: { failed: string }) => {};
+    capture.sort = () => new Promise((resolve) => (late = resolve));
+    await button("Done").click();
+    await expect.element(page.getByRole("status")).toHaveTextContent("Filling in the form…");
+    late({ failed: "timeout" });
+    await expect.poll(drafts).toEqual([[{ rx: "6104427" }]]);
+    await userEvent.keyboard("{Escape}");
+    expect(onCancel).toHaveBeenCalledOnce();
+  });
+});
+
+describe("a photo or a PDF", () => {
+  test("fills the same fields as the camera", async () => {
+    const { drafts } = await open();
+    capture.still = { ...textOf(LABEL), pages: 1, pagesRead: 1 };
+    pick(await photo());
+    await expect.poll(() => ticked().length).toBe(2);
+    expect(capture.read).toEqual(["picture"]);
+    // The camera rests meanwhile.
+    expect(capture.running).toBe(false);
+    await button("Done").click();
+    await expect.poll(drafts).toEqual([[{ rx: "6104427", count: "30" }]]);
+  });
+
+  test("a file of a whole page is handed over as rows at once, its other readings with it", async () => {
+    const { onDone, drafts } = await open("ios", TARGET, [labelReader(), rowsReader]);
+    capture.still = { ...textOf(PAGE), pages: 6, pagesRead: 5 };
+    pick(pdf());
+    await expect.poll(drafts).toEqual([[2, { rx: "6104427" }]]);
+    expect(onDone.mock.calls[0]?.[0]).toMatchObject({
+      text: "Row one\nRow two\nRx# 6104427",
+      pages: { read: 5, pages: 6 },
+    });
+  });
+
+  test("a file nothing here reads says so", async () => {
+    const { onDone } = await open("ios", TARGET, [labelReader(), rowsReader]);
+    capture.still = { ...textOf({ lines: [{ text: "Just some words" }] }), pages: 1, pagesRead: 1 };
+    pick(await photo());
+    await expect.poll(alert).toContain("Nothing to read here.");
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  test("a file nothing here reads is handed over as words where those are wanted", async () => {
+    const words = await open("ios", TARGET, [labelReader(), rowsReader], true);
+    capture.still = { ...textOf({ lines: [{ text: "Just some words" }] }), pages: 1, pagesRead: 1 };
+    pick(await photo());
+    await expect.poll(() => words.onDone.mock.calls).toEqual([[{ text: "Just some words", readings: [] }]]);
+  });
+});
+
+describe("a whole page", () => {
+  test("seen by the camera asks for a photo, and hands over no rows and no record", async () => {
+    const { onDone } = await open("ios", TARGET, [labelReader(), rowsReader]);
+    await expect.poll(() => capture.running).toBe(true);
+    capture.show(PAGE);
+    await expect.element(page.getByText(/^This looks like a whole page/)).toBeVisible();
+    // Done has gone: a label's reading of a page would mix its rows.
+    expect(button("Done").query()).toBeNull();
+    await expect.element(button("Take a photo")).toBeVisible();
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  test("with nothing else to read starts no camera, and takes a photo or a file", async () => {
+    const { drafts } = await open("ios", TARGET, [rowsReader]);
+    await expect.element(page.getByText("Hold it still.")).toBeVisible();
+    expect(capture.starts).toBe(0);
+    expect(button("Done").query()).toBeNull();
+    expect(button("Use the camera").query()).toBeNull();
+    expect(document.querySelector("[data-scan-photo]")?.getAttribute("capture")).toBe("environment");
+    capture.still = { ...textOf(PAGE), pages: 1, pagesRead: 1 };
+    pick(await photo());
+    await expect.poll(drafts).toEqual([[2]]);
+  });
+
+  test("is forgotten when the app is left while a file's record shows", async () => {
+    await open("ios", TARGET, [labelReader(), rowsReader]);
+    capture.still = { ...textOf(LABEL), pages: 1, pagesRead: 1 };
+    pick(await photo());
+    await expect.poll(() => ticked().length).toBe(2);
+    Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+    onTestFinished(() => void Reflect.deleteProperty(document, "visibilityState"));
+    document.dispatchEvent(new Event("visibilitychange"));
+    await expect.element(page.getByText(/^The scan stopped when you left the app/)).toBeVisible();
+    expect(ticked()).toEqual([]);
+  });
+
+  test("says how much of a long PDF it read, and what it couldn't", async () => {
+    await open();
+    capture.still = { ...textOf(LABEL), pages: 6, pagesRead: 5 };
+    pick(pdf());
+    await expect.element(page.getByRole("status")).toHaveTextContent("Read the first 5 of 6 pages.");
+    expect(ticked().length).toBe(2);
+
+    capture.still = { ...textOf(), pages: 1, pagesRead: 1 };
+    pick(pdf());
+    await expect.poll(alert).toContain("No words found in that file.");
+    expect(ticked()).toEqual([]);
+
+    pick(new File(["hello"], "notes.txt", { type: "text/plain" }));
+    await expect.poll(alert).toContain("Only photos");
+    await button("Use the camera").click();
+    await expect.poll(() => capture.running).toBe(true);
+  });
+});
+
+describe("what Google's reader sends", () => {
+  test("is told once on Android, before anything starts", async () => {
+    await open("android");
+    await expect.element(page.getByRole("heading", { name: "Your phone reads the page." })).toBeVisible();
+    expect(capture.starts).toBe(0);
+    await button("Start scanning").click();
+    await expect.poll(() => capture.starts).toBe(1);
+
+    await open("android");
+    await expect.poll(() => capture.starts).toBe(2);
+  });
+
+  test("isn't on an iPhone, whose reader is its own", async () => {
+    await open();
+    await expect.poll(() => capture.starts).toBe(1);
+    expect(document.body.textContent).not.toContain("Google");
+  });
+});

@@ -10,3 +10,4 @@ export const setupMenuStep = () => import("./SetupMenuStep").then((m) => m.Setup
 export const groupMenuPeriod = () => import("./GroupMenuPeriod").then((m) => m.GroupMenuPeriod);
 export const reportSender = () => import("./ReportSender").then((m) => m.ReportSender);
 export const usageRecorder = () => import("./UsageRecorder").then((m) => m.UsageRecorder);
+export const drugNameLoader = () => import("./DrugNameLoader").then((m) => m.DrugNameLoader);

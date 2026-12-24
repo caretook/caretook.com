@@ -3,10 +3,12 @@ import type { RefObject } from "react";
 import type { QuickEntryAsk } from "./QuickEntryTips";
 import type { QuickEntryReads } from "./useQuickEntryReads";
 
-import { useId, useMemo, useRef } from "react";
+import { lazy, Suspense, useId, useMemo, useRef, useState } from "react";
 import { common, jot } from "@caretook/data/i18n";
 import { PassUndoStatus } from "~/components/medications";
+import { useCanScan } from "~/components/scan";
 import { Button, Field, Message } from "~/components/ui";
+import { useGroup } from "~/lib/app-shell/group";
 import { useCanDictate } from "~/lib/assistant/canDictate";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
@@ -14,6 +16,7 @@ import { QuickEntryCard } from "./QuickEntryCard";
 import { QuickEntryCommandCard } from "./QuickEntryCommandCard";
 import { QuickEntryCompletions, useCompletionsOverlay } from "./QuickEntryCompletions";
 import { QuickEntryHelpButton, QuickEntryHelpRow } from "./QuickEntryHelpRow";
+import { QuickEntryScanButton, SCAN_AND_SUGGEST_ROOM } from "./QuickEntryScanButton";
 import { QuickEntrySuggestButton, SUGGEST_ROOM } from "./QuickEntrySuggestButton";
 import { QuickEntryTips, useQuickEntryAsk, useQuickEntryTips } from "./QuickEntryTips";
 import { QUICK_ENTRY_UNDO, useQuickEntry } from "./useQuickEntry";
@@ -21,6 +24,9 @@ import { useQuickEntryReads } from "./useQuickEntryReads";
 import { useQuickEntrySuggestions } from "./useQuickEntrySuggestions";
 import { JOT, quickEntryExamples } from "./quickEntryCopy";
 import { quickEntryRules } from "./quickEntryText";
+
+/** The scan's screen, its card and the reviews, with their rules: only once it's opened. */
+const QuickEntryScan = lazy(() => import("./QuickEntryScan"));
 
 /** The box's look: the timeline's (`md`), or easy mode's large one (`lg`, its label and a dictation hint shown). */
 export type QuickEntrySize = "md" | "lg";
@@ -40,6 +46,9 @@ const TEXTAREA_CLASS: Record<QuickEntrySize, string> = {
  * except a due pass's chip, which is Given all in one tap (with the same
  * Undo). On a user's first few
  * focuses a tips panel floats under the empty box (`QuickEntryTips`).
+ * The empty box of someone who may add medications and contacts has a Scan button (on the website, where
+ * nothing scans, a paste button): what it reads shows as one card under the box (`QuickEntryScan`), or goes
+ * into the box as a note's words.
  * The timeline leaves it out for viewers; in the quick entry sheet a
  * reader's line shows no cards and no Save, only why (`refusal`).
  * In a language its parser doesn't read (`jotMode`), it's a plain note box:
@@ -107,6 +116,12 @@ function QuickEntryForm({
   const empty = !q.text.trim();
   const due = passChips ? q.dueNow : [];
   const suggest = !plain && empty && (due.length > 0 || usual.length > 0 || recent.length > 0);
+  // One scan at a time: while its card waits under the box there is no second button.
+  const [scanning, setScanning] = useState(false);
+  const canScan = useCanScan();
+  const { canWrite } = useGroup();
+  const scan = empty && canWrite && canScan !== null && !scanning;
+  const room = scan && suggest ? SCAN_AND_SUGGEST_ROOM[size] : scan || suggest ? SUGGEST_ROOM[size] : "";
   const showNames = !plain && !empty && completions.length > 0 && names.open;
   const ownAsk = useQuickEntryAsk(field);
   const ask = sheetAsk ?? ownAsk;
@@ -117,9 +132,11 @@ function QuickEntryForm({
   const dictation = t("box.dictationHint");
   const canDictate = useCanDictate();
   const hint = canDictate && !hintShown && !dictationLine ? dictation : undefined;
-  const plainHelp = plain
-    ? [t("plainBox.help"), size === "lg" ? dictation : undefined].filter(Boolean).join(" ")
-    : undefined;
+  const plainHelp = q.scanNote
+    ? [t("scanNote.help"), q.scanNote.cut ? t("scanNote.cut") : undefined].filter(Boolean).join(" ")
+    : plain
+      ? [t("plainBox.help"), size === "lg" ? dictation : undefined].filter(Boolean).join(" ")
+      : undefined;
   const cardError = plain ? q.errors.values().next().value : undefined;
   const examples = useMemo(
     () => quickEntryExamples({ providers: q.providers, medications: q.medications }),
@@ -211,7 +228,7 @@ function QuickEntryForm({
                   {...tips.field}
                   name="quickEntry"
                   rows={1}
-                  className={`${control.className ?? ""} field-sizing-content max-h-48 resize-none ${TEXTAREA_CLASS[size]} ${suggest ? SUGGEST_ROOM[size] : ""}`}
+                  className={`${control.className ?? ""} field-sizing-content max-h-48 resize-none ${TEXTAREA_CLASS[size]} ${room}`}
                   placeholder={plain ? t("plainBox.placeholder") : t("box.placeholder")}
                   autoComplete="off"
                   enterKeyHint="done"
@@ -227,6 +244,9 @@ function QuickEntryForm({
                     }
                   }}
                 />
+                {scan && (
+                  <QuickEntryScanButton size={size} beside={suggest} onClick={() => setScanning(true)} />
+                )}
                 {suggest && (
                   <QuickEntrySuggestButton
                     size={size}
@@ -311,6 +331,23 @@ function QuickEntryForm({
         )}
         {toSave && flowTips}
       </form>
+      {/* Outside the form: Enter in its review's fields saves no line. */}
+      {scanning && (
+        <Suspense>
+          <QuickEntryScan
+            onNote={(words) => {
+              setScanning(false);
+              q.takeNote(words);
+              requestAnimationFrame(() => field.current?.focus());
+            }}
+            onSaved={() => {
+              setScanning(false);
+              onSaved?.();
+            }}
+            onClose={() => setScanning(false)}
+          />
+        </Suspense>
+      )}
       <PassUndoStatus groupId={groupId} place={QUICK_ENTRY_UNDO} className="empty:hidden" />
       <Message data-quick-status="">{q.status || q.refusal || cardError || q.passError}</Message>
       <p aria-live="polite" className="sr-only" data-quick-announce>

@@ -35,7 +35,7 @@ import { RERUN_CONFIGS, RERUN_PACKAGES } from "./scripts/project/rerun-triggers.
 //   project:unit    the ones `pnpm test` keeps: the check manifest's and areas'
 //                   guards, the sync matrix (quick-guards keeps it and rolesSql
 //                   in projects every quick check runs), Caretook's CI jobs, the
-//                   deploy, the build and the local lint rules
+//                   deploy, the build, the data lists and the local lint rules
 //   project:tooling the rest (the hooks, the check's body, the doc budget, …),
 //                   run by `pnpm test:tooling`, not `pnpm test`
 //   tooling:browser  project/browser-run.test.mjs (Caretook's browser check runner)
@@ -390,7 +390,13 @@ export default defineConfig({
           name: "project:unit",
           ...unit,
           root: "./scripts",
-          include: [...PROJECT_UNIT, "deploy/**/*.test.mjs", "build/**/*.test.mjs", "eslint/**/*.test.mjs"],
+          include: [
+            ...PROJECT_UNIT,
+            "deploy/**/*.test.mjs",
+            "build/**/*.test.mjs",
+            "data/**/*.test.mjs",
+            "eslint/**/*.test.mjs",
+          ],
           testTimeout: 20_000,
         },
       },
