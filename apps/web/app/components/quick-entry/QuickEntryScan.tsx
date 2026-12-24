@@ -6,10 +6,10 @@ import type { ProviderRow } from "~/lib/providers/providers.sync";
 import type { ContactHere } from "~/lib/providers/scannedContacts";
 import type { ScanFound, ScanMatch } from "~/lib/scan/scanFound";
 
-import { scan } from "@caretook/data/i18n";
+import { common, scan } from "@caretook/data/i18n";
 import { medicationTitle } from "@caretook/data/schema";
 import { ScanText, X } from "lucide-react";
-import { useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { listedMedications, MedicationListReview } from "~/components/medications/MedicationListReview";
 import { useMedicationReaders } from "~/components/medications/useMedicationReaders";
@@ -30,6 +30,9 @@ import { handScan } from "~/lib/scan/scanHandover";
 import { getSync, useLiveQuery } from "~/lib/sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 
+/** How long a removed card can be brought back, as the other Undos. */
+const UNDO_MS = 20_000;
+
 /** Until the device has answered. */
 const NOT_YET: PassRow[] = [];
 
@@ -43,7 +46,10 @@ type Checking =
  * note" a tap away. A list or a page of contacts is checked in the shared review and saved there together, with
  * one Undo (`onSaved`); a label opens the Add medication sheet filled in, where it is saved or not. Text that is
  * none of them goes straight to the box as a note's words (`onNote`). Nothing is saved here, and what was
- * scanned is held in this component only. Loaded only when the Scan button is tapped.
+ * scanned is held in this component only. A removed card leaves "Scan removed · Undo" in its place for about
+ * 20 s, the scan held here until then; the line is this component's own (not a toast, which a modal sheet
+ * keeps out of reach, nor `PassUndoStatus`, which undoes doses), in that line's look. Loaded only when the Scan
+ * button is tapped.
  */
 export default function QuickEntryScan({
   onNote,
@@ -70,7 +76,21 @@ export default function QuickEntryScan({
   const [shown, setShown] = useState(0);
   const [checking, setChecking] = useState<Checking | null>(null);
   const [opening, setOpening] = useState(false);
+  const [removed, setRemoved] = useState(false);
   const headingId = useId();
+  const c = useText(common);
+
+  // A removed card's time is up: the scan goes, as at Cancel. The box draws again at every key, with a new
+  // `onClose` each time, which must not start the time over.
+  const close = useRef(onClose);
+  useEffect(() => {
+    close.current = onClose;
+  });
+  useEffect(() => {
+    if (!removed) return;
+    const timer = setTimeout(() => close.current(), UNDO_MS);
+    return () => clearTimeout(timer);
+  }, [removed]);
 
   if (!found) {
     if (passRows === NOT_YET) return null;
@@ -90,6 +110,21 @@ export default function QuickEntryScan({
       />
     );
   }
+
+  if (removed)
+    return (
+      <div role="status" aria-live="polite">
+        <p
+          className="rounded-box bg-info/10 flex items-center justify-between gap-3 px-3 py-2 text-sm"
+          data-quick-scan-removed=""
+        >
+          <span>{t("jot.removed")}</span>
+          <Button variant="ghost" size="sm" onClick={() => setRemoved(false)}>
+            {c("kit.undo")}
+          </Button>
+        </p>
+      </div>
+    );
 
   const reading = found.readings[shown] ?? found.readings[0]!;
   const draft = reading.rows === "one" ? (reading.draft as ScannedMedication) : null;
@@ -148,7 +183,7 @@ export default function QuickEntryScan({
             </p>
             <p className="text-muted text-sm">{t(draft ? "jot.opens" : "jot.unsaved")}</p>
           </div>
-          <IconButton label={t("jot.remove")} icon={X} onPress={onClose} />
+          <IconButton label={t("jot.remove")} icon={X} onPress={() => setRemoved(true)} />
         </div>
         <div className="mt-2 flex flex-wrap items-center gap-2">
           <ChipGroup

@@ -128,6 +128,7 @@ export const scan = defineNamespace("scan", {
     },
     note: "Make it a note",
     remove: "Remove the scan",
+    removed: "Scan removed",
   },
   label: {
     nameRead: "Read as “{{text}}”. Is it one of these?",

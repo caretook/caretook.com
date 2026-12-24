@@ -167,6 +167,20 @@ describe("Jot's scan", () => {
     expect(card()).toBeNull();
   });
 
+  test("a removed card comes back on Undo, as it was, with no second scan", async () => {
+    await open();
+    await scanPhoto(TEAM);
+    await expect.poll(cardSays).toEqual(["contacts", "2 contacts found"]);
+    await userEvent.click(inCard("Remove the scan"));
+    await expect.poll(card).toBeNull();
+    const line = await found(() => document.querySelector<HTMLElement>("[data-quick-scan-removed]"));
+    expect(line.textContent).toContain("Scan removed");
+    await userEvent.click(page.elementLocator(line).getByRole("button", { name: "Undo" }));
+    await expect.poll(cardSays).toEqual(["contacts", "2 contacts found"]);
+    expect(document.querySelector("[data-quick-scan-removed]")).toBeNull();
+    expect(kept()).not.toMatch(/placeholder/i);
+  });
+
   test("plain words become one note that can be changed, and no recent line", async () => {
     const device = await open();
     const kinds = async () =>

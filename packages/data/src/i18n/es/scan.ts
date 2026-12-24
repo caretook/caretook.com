@@ -138,6 +138,7 @@ export default {
       },
       note: "Convertirlo en nota",
       remove: "Quitar el escaneo",
+      removed: "Escaneo quitado",
     },
     label: {
       nameRead: "Se leyó “{{text}}”. ¿Es uno de estos?",
