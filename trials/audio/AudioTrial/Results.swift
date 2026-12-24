@@ -131,7 +131,10 @@ final class Store {
             results = Results()
         }
         results.system = Phone.system
-        if let route = results.route { Route.chosen = route }
+        // A route saved by an earlier build that marks nothing finished gives way to the long preset.
+        if let route = results.route, route.finishes { Route.chosen = route } else if results.route != nil {
+            results.route = .longBuffers
+        }
         save()
     }
 

@@ -5,12 +5,27 @@ struct LinesView: View {
     @Environment(Store.self) private var store
     @State private var reader = 1
     @State private var progress: (done: Int, of: Int)?
+    /// Off, a recording is deleted as soon as every way has heard it.
+    @AppStorage("keepRecordings") private var keep = false
 
     var body: some View {
         List {
             Section {
                 Picker("Reader", selection: $reader) { ForEach(1 ... 3, id: \.self) { Text("Reader \($0)").tag($0) } }
                     .pickerStyle(.segmented)
+                if !store.isRead(reader, .quiet) {
+                    NavigationLink {
+                        RoundView(reader: reader, round: .quiet)
+                    } label: {
+                        Text("Read the lines").font(.title2.bold()).frame(maxWidth: .infinity, minHeight: 56)
+                    }
+                    .listRowBackground(Color.accentColor)
+                    .foregroundStyle(.white)
+                }
+            } footer: {
+                Text("24 short made-up lines, one at a time, in a quiet room: about 3 minutes. Then the phone hears them every way by itself.")
+            }
+            Section {
                 ForEach(Round.allCases, id: \.self) { round in
                     NavigationLink {
                         RoundView(reader: reader, round: round)
@@ -26,7 +41,7 @@ struct LinesView: View {
                     }
                 }
             } footer: {
-                Text("Only for readers who agreed to be recorded. The recordings are deleted at the end. Any round can be skipped.")
+Text("Only for readers who agreed to be recorded. Any round can be skipped, and the keyboard's is only if you like.")
             }
             Section {
                 if let progress {
@@ -40,8 +55,13 @@ struct LinesView: View {
                 } else {
                     Text(store.results.takes.isEmpty ? "Nothing recorded yet." : "Everything recorded has been heard.")
                 }
+                Toggle("Keep the recordings until Finish", isOn: $keep)
             } header: {
                 Text("Then")
+            } footer: {
+                Text(keep
+                    ? "Recordings stay on this phone until you delete them under Finish."
+                    : "Each recording is deleted as soon as every way has heard it. Left on this phone: \(Recorder.count).")
             }
             CountsView()
         }
@@ -49,6 +69,8 @@ struct LinesView: View {
         .navigationBarBackButtonHidden(progress != nil)
         .disabled(progress != nil)
         .awake(progress != nil)
+        // Back from a round, the phone hears what's new by itself.
+        .onAppear { if progress == nil, !waiting.isEmpty { Task { await hear(waiting) } } }
     }
 
     private func row(_ title: String, done: Int, _ round: Round) -> some View {
@@ -89,7 +111,21 @@ struct LinesView: View {
             store.set(way, for: take, heard: heard.text, failure: heard.failure, milliseconds: heard.milliseconds)
             progress?.done += 1
         }
+        if !keep { deleteHeard() }
         progress = nil
+    }
+
+    /// Deletes each recording every way has heard. One that failed, or that dictation gave no words for, is kept
+    /// to be heard again.
+    private func deleteHeard() {
+        for take in store.results.takes where Recorder.exists(Recorder.file(take)) {
+            let heard = Way.hearing.allSatisfy { way in
+                guard let row = store.row(take, way) else { return false }
+                if let failure = row.failure { return failure == "notOffered" || failure == "languageNotOffered" }
+                return !(row.heard ?? "").isEmpty
+            }
+            if heard { try? FileManager.default.removeItem(at: Recorder.file(take)) }
+        }
     }
 }
 
@@ -97,6 +133,7 @@ struct LinesView: View {
 struct RoundView: View {
     @Environment(Store.self) private var store
     @Environment(Recorder.self) private var recorder
+    @Environment(\.dismiss) private var dismiss
     let reader: Int
     let round: Round
     /// A line being read over, though it's recorded.
@@ -132,10 +169,13 @@ struct RoundView: View {
                 Spacer()
                 Image(systemName: "checkmark.circle.fill").font(.system(size: 60)).foregroundStyle(.green)
                 Text("That round is done.").font(.title.bold())
-                Text("Next, the same lines once more with the keyboard's microphone.").multilineTextAlignment(.center)
-                NavigationLink("Go to the keyboard's round") { KeyboardRoundView(reader: reader, round: round) }
-                    .buttonStyle(.borderedProminent)
-                if let last { Button("Read line \(last.line) again") { over = last } }
+                Text("Go back, and the phone hears them every way by itself.").multilineTextAlignment(.center)
+                BigButton(title: "Done") { dismiss() }
+                if let last { Button("Read line \(last.line) again") { over = last }.frame(minHeight: 44) }
+                NavigationLink("If you like: the same lines to the keyboard's microphone") {
+                    KeyboardRoundView(reader: reader, round: round)
+                }
+                .frame(minHeight: 44)
                 Spacer()
             }
         }

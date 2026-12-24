@@ -32,8 +32,14 @@ enum Route: String, Codable, CaseIterable, Sendable {
         }
     }
 
+    /// Whether the route marks its text finished. The short preset never did on the first phone.
+    var finishes: Bool { [.longBuffers, .longFile, .progressive, .old].contains(self) }
+
+    /// Tried in this order when choosing: the long preset marks its text finished and heard as well as any.
+    static let preferred: [Route] = allCases.filter(\.finishes) + allCases.filter { !$0.finishes }
+
     /// The route every dictation listen takes; the self-check sets it.
-    nonisolated(unsafe) static var chosen: Route = .asBuilt
+    nonisolated(unsafe) static var chosen: Route = .longBuffers
 }
 
 /// Counts what a listen gives back, so a silent one can be told from another.

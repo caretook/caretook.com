@@ -186,8 +186,9 @@ struct CheckView: View {
             if heardAll { hearing.append(route) }
         }
         guard choose else { return }
-        store.results.route = hearing.first
-        Route.chosen = hearing.first ?? .asBuilt
+        let best = Route.preferred.first(where: hearing.contains)
+        store.results.route = best
+        Route.chosen = best ?? .longBuffers
         add(
             "A route to dictation", !hearing.isEmpty,
             hearing.isEmpty ? "none heard: the taught ways can't run" : "using: \(Route.chosen.title). Heard by: \(hearing.map(\.title).joined(separator: "; "))"

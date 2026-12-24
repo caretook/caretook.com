@@ -27,6 +27,13 @@ struct HomeView: View {
                 }
             }
             .navigationTitle("Audio trial")
+            #if targetEnvironment(simulator)
+            // Only in the simulator, where nobody can tap: `-show lines` or `-show round` opens that screen to be looked at.
+            .navigationDestination(isPresented: .constant(UserDefaults.standard.string(forKey: "show") == "lines")) { LinesView() }
+            .navigationDestination(isPresented: .constant(UserDefaults.standard.string(forKey: "show") == "round")) {
+                RoundView(reader: 1, round: .quiet)
+            }
+            #endif
         }
     }
 
