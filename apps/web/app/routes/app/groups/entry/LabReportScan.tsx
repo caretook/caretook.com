@@ -78,7 +78,12 @@ export default function LabReportScan({
     return (
       <ScanScreen
         readers={[labReader]}
-        words={{ title: said("labs.title"), how: said("labs.how"), nothing: said("labs.nothing") }}
+        words={{
+          title: said("labs.title"),
+          sheet: said("labs.sheet"),
+          how: said("labs.how"),
+          nothing: said("labs.nothing"),
+        }}
         onDone={({ readings, pages }) => {
           const first = readings[0];
           if (first?.rows !== "many") return onDone();

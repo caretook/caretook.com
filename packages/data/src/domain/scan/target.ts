@@ -15,6 +15,8 @@ export type ScanField<Key extends string = string> = {
   rulesOnly?: true;
   /** The quiet field to show, unticked, while this one isn't sure. */
   unsureShows?: Key;
+  /** The form most needs it: a scan has enough to hand off once every such field has a value (`hasEnough`). */
+  needed?: true;
 };
 
 /** Each field's value, or nothing; `unsure`: seen with more than one value, so it has none. */
@@ -23,6 +25,10 @@ export type Reading<Key extends string = string> = {
   unsure: readonly Key[];
   /** The fields a phone's model filled, held to less than what the rules read. */
   found?: readonly Key[];
+  /** The fields filled as read, but maybe not right. */
+  doubt?: readonly Key[];
+  /** Those of `doubt` whose doubt is a row cut at its start or end: what turning it into view cures. */
+  cut?: readonly Key[];
 };
 
 /**

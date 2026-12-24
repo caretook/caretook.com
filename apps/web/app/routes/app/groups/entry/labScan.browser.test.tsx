@@ -9,6 +9,7 @@ import { page, userEvent } from "vitest/browser";
 import { clearToasts } from "~/components/ui";
 import { clearRecentActions } from "~/lib/app-shell/recentActions";
 import { renderWithDevice } from "../../../../../test/device";
+import { pasteText } from "../../../../../test/pasteText";
 import { fx, pgJson, TEST_GROUP, TEST_TIME_ZONE } from "../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../test/found";
 import { madeUpLabPdf, madeUpLongLabPdf } from "../../../../../test/madeUpLabPdf";
@@ -61,11 +62,7 @@ const pickPdf = async (pdf: Blob) => {
   input.files = files.files;
   input.dispatchEvent(new Event("change", { bubbles: true }));
 };
-const paste = async (text: string) => {
-  const box = await found(() => document.querySelector<HTMLTextAreaElement>("[data-scan-paste]"));
-  await userEvent.fill(page.elementLocator(box), text);
-  await userEvent.click(page.getByRole("button", { name: "Sort it" }));
-};
+const paste = (text: string) => pasteText(text);
 /** The group's Lab results entries as stored: their values, day and whether all day. */
 const reports = async (device: Device) =>
   (

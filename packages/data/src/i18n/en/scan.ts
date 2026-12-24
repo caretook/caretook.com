@@ -9,6 +9,9 @@ export const scan = defineNamespace("scan", {
   read_other: "{{count}} fields read",
   readingFile: "Reading the file…",
   sorting: "Filling in the form…",
+  // Said once in a live scan while a field the form most needs is still empty, and when none is.
+  turnMore: "Turn it a little more",
+  enough: "Enough to fill the form",
   notReadYet: "not read yet",
   isRead: "read",
   done: "Done",
@@ -31,18 +34,23 @@ export const scan = defineNamespace("scan", {
   paste: {
     button: "Paste a list",
     buttonPdf: "Paste a list or use a PDF",
-    titlePdf: "Paste a list or use a PDF",
-    howPdf:
-      "Copy the list from your portal, an email or a document and paste it here, or use the PDF your portal gave you. It is read in your browser: nothing is sent or saved until you save.",
-    pdf: "Use a PDF",
+    open: "Paste text",
+    // The sheet: what its drop area says where a PDF can be dropped (the website), a file chosen (a phone that scans) or neither.
+    dropPdf: "Paste it, or drop a PDF here",
+    orPdf: "Paste it, or choose a PDF",
+    orFile: "Paste it, or choose a file",
+    only: "Paste it here",
+    starts: "Reading starts by itself.",
+    choose: "Choose a file",
+    choosePdf: "Choose a PDF",
+    here: "Paste here",
+    read: "Read it",
+    // Where the words go: the privacy page's promise in short, word for word.
+    privacyBrowser: "It is read in your browser: nothing is sent or saved until you save.",
+    privacy: "Nothing is sent or saved until you save.",
     picturePdf: "This PDF is a picture. Paste the text instead.",
     noReader: "Couldn't open the PDF just now. Check your connection and try again, or paste the text.",
-    open: "Paste text",
-    title: "Paste a list",
-    how: "Copy the list from your portal, an email or a document, then paste it here. Nothing is sent or saved until you save.",
-    label: "The text",
-    sort: "Sort it",
-    hint: "Check that you copied the whole list.",
+    hint: "Check that you copied all of it.",
   },
   mark: { scanned: "Scanned: check it", proposed: "Proposed: check it" },
   notice: {
@@ -79,6 +87,7 @@ export const scan = defineNamespace("scan", {
   medication: {
     button: "Scan",
     title: "Scan a label or a list",
+    sheet: "Add from a list or a label",
     how: "For a label: a plain background, and turn the bottle slowly. For a whole list: take a photo of the page.",
     nothing: "Nothing here looks like a medication.",
     loading: "Getting the medicine names…",
@@ -97,6 +106,7 @@ export const scan = defineNamespace("scan", {
   contact: {
     button: "Scan",
     title: "Scan a page of contacts",
+    sheet: "Add from a page of contacts",
     how: "Take a photo of a care team page, a staff list, a discharge sheet or a card, or use one you have.",
     nothing: "Nothing here looks like a contact.",
   },
@@ -113,6 +123,7 @@ export const scan = defineNamespace("scan", {
     paste: "Paste a report",
     pastePdf: "Paste a report or use a PDF",
     title: "Scan a lab report",
+    sheet: "Add from a lab report",
     how: "Take a photo of the report, or use the PDF or a screenshot from your portal.",
     nothing: "Nothing here looks like a lab result.",
     found: "Results found",
@@ -133,6 +144,7 @@ export const scan = defineNamespace("scan", {
   // Jot's scan: whatever was scanned shows as one card, read the likeliest way, before anything is saved.
   jot: {
     title: "Scan",
+    sheet: "Add from a list, a label or a page",
     how: "A medicine label, a medication list or a care team page. For a label, turn the bottle slowly. For a page, take a photo.",
     nothing: "No words found there.",
     kind: { medicationLabel: "Medicine label", medicationList: "Medication list", contacts: "Contacts" },

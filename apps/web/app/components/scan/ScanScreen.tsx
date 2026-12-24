@@ -5,10 +5,11 @@ import type { ScanNote } from "~/lib/scan/useScan";
 import { profilePages, scan as scanText } from "@caretook/data/i18n";
 import { Camera, Check, Circle, ClipboardPaste, FileUp } from "lucide-react";
 import { useId, useRef, useState } from "react";
-import { Button, Field, Message } from "~/components/ui";
+import { Button, Message } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { openPhoneSettings } from "~/lib/native/textCapture";
 import { useScan } from "~/lib/scan/useScan";
+import { PasteSheet } from "./PasteSheet";
 import { ReaderNotice, readerNoticeDue } from "./ReaderNotice";
 import { useCanScan } from "./ScanButton";
 import { ScanDialog } from "./ScanDialog";
@@ -19,6 +20,8 @@ const FILE_ACCEPT = "image/jpeg,image/png,image/webp,image/heic,application/pdf"
 /** The words a caller gives its scan. */
 export type ScanWords = {
   title: string;
+  /** The title of the sheet text is pasted or a file chosen on, named for its place ("Add from a lab report"). */
+  sheet: string;
   /** One line: how to hold what is scanned, or what to take a photo of. */
   how: string;
   /** What to say of a photo, a file or pasted text in which no reader found its kind. */
@@ -45,8 +48,8 @@ type Props<Kind extends string> = {
  * reader of one record there is no camera at all. Nothing is saved here, and it knows no form.
  *
  * Text can be pasted in place of any of them ("Paste text"), and where the phone or the browser can't scan
- * that is the whole screen: a box to paste into and "Sort it". It reads what is in the box, never the
- * clipboard, and nothing of it is sent or kept.
+ * that is the whole screen (`PasteSheet`): pasted text or a chosen file is read at once. It reads what was
+ * pasted or typed, never the clipboard, and nothing of it is sent or kept.
  *
  * While the camera runs, everything but this screen is hidden (app.css), and the camera shows behind it.
  * `takesWords`: text no reader finds its kind in is handed over too, as words.
@@ -70,7 +73,6 @@ function Screen<Kind extends string>({
   // Android's notice is about its reader, which pasted text never meets.
   const [noticeDue, setNoticeDue] = useState(() => canCapture && readerNoticeDue());
   const [pasting, setPasting] = useState(!canCapture);
-  const [pasted, setPasted] = useState(false);
   const scan = useScan({
     readers,
     ready: !noticeDue && !pasting,
@@ -82,7 +84,6 @@ function Screen<Kind extends string>({
   const { windowRef, running, live, hasCamera, busy, lines, shown, reading, note, readFile } = scan;
   const file = useRef<HTMLInputElement>(null);
   const photo = useRef<HTMLInputElement>(null);
-  const box = useRef<HTMLTextAreaElement>(null);
   const titleId = useId();
   const fields = shown?.target.fields.filter((field) => !field.quiet) ?? [];
   const picked = (input: HTMLInputElement) => {
@@ -155,51 +156,30 @@ function Screen<Kind extends string>({
     );
 
   if (pasting) {
-    const sort = () => {
-      const text = box.current?.value ?? "";
-      if (text.trim()) void scan.readPasted(text);
-    };
-    // A label's fields show once its words are sorted: then Done hands them over, and Sort it reads the box again.
+    // A label's fields show once its words are read: then Done hands them over.
     const sorted = !!shown && scan.canFinish;
     return (
       <ScanDialog titleId={titleId} data-scan-screen="paste" onCancel={onCancel}>
-        <div className="mx-auto flex h-full max-w-2xl flex-col">
-          <div className="min-h-0 grow space-y-2 overflow-y-auto px-4 pt-[max(1rem,env(safe-area-inset-top))]">
-            <h2 id={titleId} className="text-lg font-semibold">
-              {canCapture ? words.title : t(scan.pdfOnly ? "paste.titlePdf" : "paste.title")}
-            </h2>
-            <p>{t(scan.pdfOnly ? "paste.howPdf" : "paste.how")}</p>
-            <Field label={t("paste.label")} kind="textarea">
-              {(control) => (
-                <textarea
-                  {...control}
-                  ref={box}
-                  rows={8}
-                  // The box is the screen: it takes the height down to the buttons, until a label's fields need it.
-                  className={`${control.className ?? ""} ${sorted ? "" : "h-[max(11rem,calc(100dvh-24rem))]"}`}
-                  autoComplete="off"
-                  spellCheck={false}
-                  data-scan-paste=""
-                  onInput={(e) => setPasted(!!e.currentTarget.value.trim())}
-                />
-              )}
-            </Field>
-            {status}
-            {sorted && read}
-          </div>
-          <div className="flex flex-wrap items-center justify-end gap-2 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
-            {inputs}
-            {scan.pdfOnly && (
-              <Button icon={FileUp} disabled={busy} onClick={() => file.current?.click()}>
-                {t("paste.pdf")}
-              </Button>
-            )}
-            {canCapture && (
-              <>
-                <Button icon={FileUp} disabled={busy} onClick={() => file.current?.click()}>
-                  {t("file")}
-                </Button>
-                {hasCamera ? (
+        <PasteSheet
+          titleId={titleId}
+          title={words.sheet}
+          files={
+            scan.pdfOnly
+              ? { accept: "application/pdf", pdfOnly: true }
+              : canCapture
+                ? { accept: FILE_ACCEPT, pdfOnly: false }
+                : null
+          }
+          privacy={t(scan.pdfOnly ? "paste.privacyBrowser" : "paste.privacy")}
+          busy={busy}
+          // At rest the area says that reading starts by itself.
+          status={
+            note.kind === "waiting" || note.kind === "starting" || note.kind === "looking" ? null : status
+          }
+          foot={
+            <>
+              {canCapture &&
+                (hasCamera ? (
                   <Button
                     disabled={busy}
                     onClick={() => {
@@ -210,26 +190,34 @@ function Screen<Kind extends string>({
                     {t("camera")}
                   </Button>
                 ) : (
-                  <Button icon={Camera} disabled={busy} onClick={() => photo.current?.click()}>
-                    {t("photo")}
-                  </Button>
-                )}
-              </>
-            )}
-            <span className="flex w-full justify-end gap-2">
+                  <>
+                    <input
+                      ref={photo}
+                      type="file"
+                      accept="image/*"
+                      capture="environment"
+                      hidden
+                      data-scan-photo=""
+                      onChange={(e) => picked(e.target)}
+                    />
+                    <Button icon={Camera} disabled={busy} onClick={() => photo.current?.click()}>
+                      {t("photo")}
+                    </Button>
+                  </>
+                ))}
               <Button onClick={onCancel}>{t("cancel")}</Button>
-              <Button
-                variant={sorted ? undefined : "primary"}
-                disabled={busy || !pasted}
-                data-scan-sort=""
-                onClick={sort}
-              >
-                {t("paste.sort")}
-              </Button>
               {sorted && done}
-            </span>
-          </div>
-        </div>
+            </>
+          }
+          onText={(text) => void scan.readPasted(text)}
+          onFile={(one) => {
+            // Where there is a camera or a photo to go back to; the website's whole screen is this sheet.
+            setPasting(!canCapture);
+            void readFile(one);
+          }}
+        >
+          {sorted && read}
+        </PasteSheet>
       </ScanDialog>
     );
   }
@@ -401,15 +389,28 @@ function ScanStatus({ note, words, pasted }: { note: ScanNote; words: ScanWords;
     );
   if (note.kind === "page") return <Message tone="info">{t("page")}</Message>;
   if (note.kind === "waiting") return null;
+  if (note.kind === "read")
+    return (
+      <p className="text-muted text-sm">
+        <span role="status">{t("read", { count: note.count })}</span>
+        {/* Said once as it comes, apart from the count, which changes with every field. */}
+        <span aria-live="polite" data-scan-cue={note.cue ?? ""} className="text-base-content font-medium">
+          {note.cue && " · "}
+          {/* The tick the field rows have: enough is the same green. */}
+          {note.cue === "enough" && (
+            <Check aria-hidden="true" className="text-success mr-1 inline size-4 align-text-bottom" />
+          )}
+          {note.cue && t(note.cue === "turn" ? "turnMore" : "enough")}
+        </span>
+      </p>
+    );
   return (
     <p role="status" className="text-muted text-sm">
       {note.kind === "pages"
         ? t("firstPages", { read: note.read, pages: note.pages })
-        : note.kind === "read"
-          ? t("read", { count: note.count })
-          : note.kind === "loading"
-            ? (words.loading ?? t("sorting"))
-            : t(note.kind)}
+        : note.kind === "loading"
+          ? (words.loading ?? t("sorting"))
+          : t(note.kind)}
     </p>
   );
 }

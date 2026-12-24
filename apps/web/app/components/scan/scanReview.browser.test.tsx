@@ -5,6 +5,7 @@ import type { ReviewSaved } from "./ScanReview";
 import { describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import { found } from "../../../test/found";
 import { ScanReview } from "./ScanReview";
 
 // The review with made-up rows of two fields: it knows no medication and no contact.
@@ -32,6 +33,7 @@ const RULES: ReviewRules<Key> = {
 const open = async (
   save = vi.fn<(rows: readonly ReviewRow<Key>[]) => Promise<ReviewSaved>>(),
   found: readonly ScanRow<Key>[] = FOUND,
+  longSize = false,
 ) => {
   save.mockResolvedValue({ ok: true });
   const onSaved = vi.fn();
@@ -41,7 +43,7 @@ const open = async (
       found={found}
       fields={[
         { key: "name", label: "Name", maxLength: 10 },
-        { key: "size", label: "Size" },
+        { key: "size", label: "Size", long: longSize },
       ]}
       rules={RULES}
       words={{
@@ -102,7 +104,12 @@ describe("the review of a scanned page", () => {
     await expect
       .element(inRow(4).getByRole("textbox", { name: "Name" }))
       .toHaveAttribute("placeholder", "Name");
-    await inRow(4).getByRole("button", { name: "Foxtrot" }).click();
+    // Part of a name typed, then a pick tapped: the pick is the name, and the tap isn't lost to the box closing.
+    await inRow(4).getByRole("textbox", { name: "Name" }).fill("Fox");
+    await page
+      .elementLocator(rows()[4] as HTMLElement)
+      .getByRole("button", { name: "Foxtrot" })
+      .click();
     // Named now, with nothing else against it: setting it right ticks it.
     await expect.poll(() => marks()[4]).toEqual(["ticked"]);
     saveButton()?.click();
@@ -149,6 +156,15 @@ describe("the review of a scanned page", () => {
     expect(onCancel).toHaveBeenCalledOnce();
   });
 
+  test("Cancel asks first when the only change is still in an open box", async () => {
+    const { onCancel } = await open();
+    await inRow(0).getByRole("button", { name: "Edit Size, small" }).click();
+    await inRow(0).getByRole("textbox", { name: "Size" }).fill("tiny");
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await expect.element(page.getByRole("button", { name: "Leave" })).toBeVisible();
+    expect(onCancel).not.toHaveBeenCalled();
+  });
+
   test("a tap on a name edits it and ticks nothing, and Escape puts it back without leaving the review", async () => {
     const { onCancel } = await open();
     await inRow(2).getByRole("button", { name: "Edit Name, Charlie" }).click();
@@ -160,6 +176,55 @@ describe("the review of a scanned page", () => {
     // Nothing was changed, so Cancel has nothing to ask about.
     await page.getByRole("button", { name: "Cancel" }).click();
     expect(onCancel).toHaveBeenCalledOnce();
+  });
+
+  test("a tap under an open box lands where it was aimed: the box closes only once the press is over", async () => {
+    const save = vi.fn<(rows: readonly ReviewRow<Key>[]) => Promise<ReviewSaved>>();
+    await open(save, FOUND, true);
+    // A tall box, which is a line again once left: what is under it would move up by a line.
+    await inRow(0).getByRole("button", { name: "Edit Size, small" }).click();
+    await inRow(0).getByRole("textbox", { name: "Size" }).fill("tiny");
+    await inRow(1).getByRole("button", { name: "Edit Name, Bravo" }).click();
+    await expect.element(inRow(1).getByRole("textbox", { name: "Name" })).toHaveFocus();
+    await expect.element(inRow(0).getByRole("button", { name: "Edit Size, tiny" })).toBeVisible();
+    // Save with a box still open keeps what it holds.
+    await inRow(1).getByRole("textbox", { name: "Name" }).fill("Bravado");
+    saveButton()?.click();
+    await expect
+      .poll(() => save.mock.calls[0]?.[0].map((one) => one.values))
+      .toEqual([
+        { name: "Alpha", size: "tiny" },
+        { name: "Bravado", size: "large" },
+      ]);
+  });
+
+  test("a finger's tap under an open box lands too: the box is left only after the finger has lifted", async () => {
+    await open(undefined, FOUND, true);
+    await inRow(0).getByRole("button", { name: "Edit Size, small" }).click();
+    const box = await found(() => rows()[0]?.querySelector("textarea"));
+    await page.elementLocator(box).fill("tiny");
+    const under = await found(() => rows()[1]);
+    const before = under.getBoundingClientRect().top;
+    // A touch screen's order: the pointer goes down and up, and only then the box is left and the click comes.
+    const aimed = await found(() => under.querySelector<HTMLElement>('[data-scan-value="name"]'));
+    aimed.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch" }));
+    aimed.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerType: "touch" }));
+    box.blur();
+    // React has had its turn: nothing has moved under the finger, though the box was left.
+    await Promise.resolve();
+    expect([under.getBoundingClientRect().top, box.isConnected]).toEqual([before, true]);
+    aimed.click();
+    const name = await found(() => under.querySelector<HTMLInputElement>("input:not([type=checkbox])"));
+    await expect.element(page.elementLocator(name)).toHaveFocus();
+    await expect.element(inRow(0).getByRole("button", { name: "Edit Size, tiny" })).toBeVisible();
+    // A press that makes no click settles by itself after a moment.
+    await userEvent.keyboard("{Escape}");
+    await inRow(0).getByRole("button", { name: "Edit Size, tiny" }).click();
+    const again = await found(() => rows()[0]?.querySelector("textarea"));
+    aimed.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch" }));
+    again.blur();
+    expect(again.isConnected).toBe(true);
+    await expect.poll(() => again.isConnected).toBe(false);
   });
 
   test("a row's fields with no value open together, and only a row that has one offers it", async () => {

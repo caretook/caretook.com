@@ -8,6 +8,7 @@ import { page, userEvent } from "vitest/browser";
 import { clearFlagOverrides, setFlagOverride } from "~/lib/app-shell/flags";
 import { renderWithDevice } from "../../../../../test/device";
 import { found, waitUntil } from "../../../../../test/found";
+import { pasteText } from "../../../../../test/pasteText";
 import { capture, onPhone } from "../../../../../test/standInCapture";
 import {
   dialogButton,
@@ -306,9 +307,12 @@ describe("a whole list", () => {
     await expect.poll(() => capture.running).toBe(true);
     await userEvent.click(page.getByRole("button", { name: "Paste text" }));
     await expect.poll(() => capture.running).toBe(false);
+    // The phone's own Paste on the sheet's one line: read at once. The phone keeps its promise's words.
     const box = await found(() => document.querySelector<HTMLTextAreaElement>("[data-scan-paste]"));
-    await userEvent.fill(page.elementLocator(box), TABLE.lines.map((line) => line.text).join("\n"));
-    await userEvent.click(page.getByRole("button", { name: "Sort it" }));
+    expect(document.querySelector("[data-scan-privacy]")?.textContent).toBe(
+      "Nothing is sent or saved until you save.",
+    );
+    await pasteText(TABLE.lines.map((line) => line.text).join("\n"), box);
     await expect.poll(reviewRows).toEqual([["unticked", "here"], ["ticked"], ["unticked", "stopped"]]);
   });
 
