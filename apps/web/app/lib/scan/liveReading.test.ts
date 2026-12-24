@@ -4,7 +4,9 @@ import { describe, expect, it } from "vitest";
 import { liveReading, READ_EVERY_MS } from "./liveReading";
 
 const NAMES = drugNames(["Lisinopril"]);
+// The careful way, as each reading here is (`liveReading(…, false)`).
 const target = medicationTarget({
+  fillFirst: false,
   matchName: (text) => matchDrug(text, NAMES),
   nearestNames: (text) => nearestDrugs(text, NAMES),
   lookUpBarcode: () => null,

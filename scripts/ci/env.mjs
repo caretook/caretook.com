@@ -59,6 +59,7 @@ export const BUILD_UNSET = {
   BUILD_SUPPORT_LINK: "vite.config.ts defines it, from SUPPORT_PAYMENT_LINK",
   BUILD_TARGET: "set by `build:native` itself",
   LABEL_CHECK: "set by `native.mjs --label-check` itself, for the label scan's own check",
+  VITE_SCAN_BUILD: "only a trial build of the label scan says which commit it is",
   GITHUB_SHA: "GitHub sets it itself",
   VERCEL_GIT_COMMIT_SHA: "Vercel sets it itself, on the deploy",
   VERCEL: "Vercel's preset is for the deploy; CI keeps the plain build",
