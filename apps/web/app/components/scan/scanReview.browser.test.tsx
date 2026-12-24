@@ -99,6 +99,9 @@ describe("the review of a scanned page", () => {
     await userEvent.keyboard("{Enter}");
     await expect.element(inRow(1).getByRole("button", { name: "Edit Size, medium" })).toBeVisible();
     // A row with no name has its name's box open already, the names to pick under it.
+    await expect
+      .element(inRow(4).getByRole("textbox", { name: "Name" }))
+      .toHaveAttribute("placeholder", "Name");
     await inRow(4).getByRole("button", { name: "Foxtrot" }).click();
     // Named now, with nothing else against it: setting it right ticks it.
     await expect.poll(() => marks()[4]).toEqual(["ticked"]);
@@ -152,6 +155,12 @@ describe("the review of a scanned page", () => {
       { reading: { values: { name: "Golf" }, unsure: [] }, source: "Golf" },
     ]);
     expect(rows().map((one) => !!one.querySelector("[data-scan-add-detail]"))).toEqual([false, true]);
+    // Pressed, the empty box stands in the button's place, with the cursor; left empty, the button is back.
+    await inRow(1).getByRole("button", { name: "Add a detail" }).click();
+    await expect.element(inRow(1).getByRole("textbox", { name: "Size" })).toHaveFocus();
+    expect(rows()[1]?.querySelector("[data-scan-add-detail]")).toBeNull();
+    await userEvent.tab();
+    await expect.element(inRow(1).getByRole("button", { name: "Add a detail" })).toBeVisible();
     await inRow(1).getByRole("button", { name: "Add a detail" }).click();
     await inRow(1).getByRole("textbox", { name: "Size" }).fill("huge");
     await userEvent.tab();

@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import type { Here, ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
 
 import { scan as scanText } from "@caretook/data/i18n";
-import { Pencil, PencilLine } from "lucide-react";
+import { Pencil, Plus } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { Badge, Button, ConfirmDialog, Field, Message } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
@@ -48,7 +48,7 @@ export type ReviewSaved = { ok: true } | { failed: string; row?: number };
 /**
  * What a scanned page held, a row an entry, before anything is saved: a tick, each value read on a line of its
  * own, the printed lines it came from, and why a row isn't ticked. A tap on a value edits it right there, one
- * at a time; a row's fields with no value open together ("Add a detail"). Save hands the ticked rows to
+ * at a time; a row's fields with no value open together ("Add a detail", under its values). Save hands the ticked rows to
  * `save`, all or none; a refusal keeps every row as it stands. It knows no medication and no contact: `rules`
  * and `words` say what a row is.
  */
@@ -226,10 +226,11 @@ function ReviewItem<Key extends string>({
   const rest = shown.filter((field) => field.key !== rules.name);
   const empty = rest.filter((field) => !row.values[field.key]);
   /** A field's box: one being typed over closes as it is left; an empty one stays for the next. */
-  const box = (field: ReviewField<Key>, typing: boolean) => (
+  const box = (field: ReviewField<Key>, typing: boolean, named = false) => (
     <ValueBox
       field={field}
       label={labelOf(field)}
+      placeholder={named ? labelOf(field) : undefined}
       value={row.values[field.key] ?? ""}
       typing={typing}
       onKeep={(value) => onEdit(field.key, value)}
@@ -250,77 +251,86 @@ function ReviewItem<Key extends string>({
         />
       </label>
       <div className="min-w-0 grow space-y-2">
-        <div className="flex items-start gap-2">
-          <div className="min-w-0 grow">
-            {named &&
-              // A row with no name is set right without a tap: its name is a box already.
-              (editing === named.key || !tickable ? (
-                <div className="space-y-2">
-                  {box(named, tickable)}
-                  {picks && <NamePicks {...picks} onPick={(near) => onEdit(named.key, near)} />}
+        {/* The value lines stand one on the other, each as tall as a touch needs and no taller. */}
+        <div>
+          {named &&
+            // A row with no name is set right without a tap: its name is a box already.
+            (editing === named.key || !tickable ? (
+              <div className="space-y-2 pb-2">
+                {box(named, tickable, true)}
+                {picks && <NamePicks {...picks} onPick={(near) => onEdit(named.key, near)} />}
+              </div>
+            ) : (
+              <button
+                type="button"
+                className={TAP}
+                aria-label={t("review.editValue", { label: labelOf(named), value: saidOf(named) })}
+                data-scan-value={named.key}
+                onClick={() => onEditing(named.key)}
+              >
+                <span className="min-w-0 grow font-medium wrap-anywhere">{saidOf(named)}</span>
+                <Pencil aria-hidden="true" className="text-muted mt-1 size-3.5 shrink-0" />
+              </button>
+            ))}
+          {rest
+            .filter((field) => row.values[field.key] || adding)
+            .map((field) => {
+              const under = words.under?.(field.key, row.values);
+              const blank = !row.values[field.key];
+              return (
+                <div key={field.key} data-scan-row-field={field.key}>
+                  {editing === field.key || blank ? (
+                    <div
+                      className={`${LINE} items-start py-1`}
+                      data-scan-blank={blank ? "" : undefined}
+                      // The empty boxes close together, once the last of them is left.
+                      onBlur={(e) => {
+                        const next = e.relatedTarget instanceof Element ? e.relatedTarget : null;
+                        if (blank && !next?.closest("[data-scan-blank]")) onAdding(false);
+                      }}
+                    >
+                      <span aria-hidden="true" className="text-muted pt-2.5 text-sm wrap-anywhere">
+                        {labelOf(field)}
+                      </span>
+                      {box(field, editing === field.key || field === empty[0])}
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      className={TAP}
+                      aria-label={t("review.editValue", { label: labelOf(field), value: saidOf(field) })}
+                      data-scan-value={field.key}
+                      onClick={() => onEditing(field.key)}
+                    >
+                      <span className={`${LINE} min-w-0 grow items-start`}>
+                        <span className="text-muted text-sm wrap-anywhere">{labelOf(field)}</span>
+                        <span className="wrap-anywhere whitespace-pre-line">{saidOf(field)}</span>
+                      </span>
+                      <Pencil aria-hidden="true" className="text-muted mt-1 size-3.5 shrink-0" />
+                    </button>
+                  )}
+                  {under && (
+                    <p className={`${LINE} text-muted pb-1 text-sm`} data-scan-under="">
+                      <span className="col-start-2">{under}</span>
+                    </p>
+                  )}
                 </div>
-              ) : (
-                <button
-                  type="button"
-                  className={TAP}
-                  aria-label={t("review.editValue", { label: labelOf(named), value: saidOf(named) })}
-                  data-scan-value={named.key}
-                  onClick={() => onEditing(named.key)}
-                >
-                  <span className="min-w-0 grow font-medium wrap-anywhere">{saidOf(named)}</span>
-                  <Pencil aria-hidden="true" className="text-muted mt-1 size-3.5 shrink-0" />
-                </button>
-              ))}
-          </div>
-          {empty.length > 0 && (
+              );
+            })}
+          {/* Under the values, where the labels start: pressed, the empty boxes stand in its place. */}
+          {empty.length > 0 && !adding && (
             <Button
+              variant="ghost"
               size="sm"
-              icon={PencilLine}
-              expanded={adding}
+              icon={Plus}
+              className="-ms-2"
               data-scan-add-detail=""
-              onClick={() => onAdding(!adding)}
+              onClick={() => onAdding(true)}
             >
               {t("review.addDetail")}
             </Button>
           )}
         </div>
-        {rest
-          .filter((field) => row.values[field.key] || adding)
-          .map((field) => {
-            const under = words.under?.(field.key, row.values);
-            const open = editing === field.key || !row.values[field.key];
-            return (
-              <div key={field.key} data-scan-row-field={field.key}>
-                {open ? (
-                  <div className={`${LINE} items-start`}>
-                    <span aria-hidden="true" className="text-muted pt-2.5 text-sm wrap-anywhere">
-                      {labelOf(field)}
-                    </span>
-                    {box(field, editing === field.key)}
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    className={TAP}
-                    aria-label={t("review.editValue", { label: labelOf(field), value: saidOf(field) })}
-                    data-scan-value={field.key}
-                    onClick={() => onEditing(field.key)}
-                  >
-                    <span className={`${LINE} min-w-0 grow items-start`}>
-                      <span className="text-muted text-sm wrap-anywhere">{labelOf(field)}</span>
-                      <span className="wrap-anywhere whitespace-pre-line">{saidOf(field)}</span>
-                    </span>
-                    <Pencil aria-hidden="true" className="text-muted mt-1 size-3.5 shrink-0" />
-                  </button>
-                )}
-                {under && (
-                  <p className={`${LINE} text-muted text-sm`} data-scan-under="">
-                    <span className="col-start-2">{under}</span>
-                  </p>
-                )}
-              </div>
-            );
-          })}
         {badges.length > 0 && (
           <p className="flex flex-wrap gap-1.5">
             {badges.map(({ id, tone, text }) => (
@@ -351,6 +361,7 @@ function ReviewItem<Key extends string>({
 function ValueBox<Key extends string>({
   field,
   label,
+  placeholder,
   value,
   typing,
   onKeep,
@@ -358,6 +369,8 @@ function ValueBox<Key extends string>({
 }: {
   field: ReviewField<Key>;
   label: string;
+  /** Said in an empty box that has no label beside it. */
+  placeholder?: string;
   value: string;
   typing: boolean;
   onKeep: (value: string) => void;
@@ -415,6 +428,7 @@ function ValueBox<Key extends string>({
             autoFocus={typing}
             rows={2}
             maxLength={field.maxLength}
+            placeholder={placeholder}
             defaultValue={value}
             onBlur={(e) => leave(e.target.value)}
             onKeyDown={keys}
@@ -426,6 +440,7 @@ function ValueBox<Key extends string>({
             // eslint-disable-next-line jsx-a11y/no-autofocus -- the person tapped this value to change it
             autoFocus={typing}
             maxLength={field.maxLength}
+            placeholder={placeholder}
             defaultValue={value}
             onBlur={(e) => leave(e.target.value)}
             onKeyDown={keys}
