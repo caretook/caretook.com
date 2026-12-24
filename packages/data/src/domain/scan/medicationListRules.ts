@@ -424,10 +424,16 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
       (asStrength(others[at]!) !== null || words(others[at]!).every((word) => isNamePart(word)))
     )
       head += ` ${others[at++]!}`;
-    const told = others
-      .slice(at)
-      .filter((field) => BARE_COUNT.test(field) || opensVerbless(field) || startsDirections(field));
-    return told.length ? `${head} - ${told.join(" ")}` : head;
+    // A field that says a state ("stopped", "on hold") goes last, where a state is read; an order ("hold if
+    // pulse below 60") is a part of how it is taken.
+    const rest = others.slice(at);
+    const states = rest.filter((field) => statusOf(field, true) === "stopped");
+    const told = rest.filter(
+      (field) =>
+        !states.includes(field) &&
+        (BARE_COUNT.test(field) || opensVerbless(field) || startsDirections(field) || ORDER.test(field)),
+    );
+    return [head, ...(told.length ? [told.join(" ")] : []), ...states].join(" - ");
   };
 
   /** A line no listed name opens, that reads as a medicine's all the same: words, then a strength or a form. */
@@ -671,7 +677,9 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
       const lone = rows.some((row) => row.cells.length === 1 && row.cells[0] === line);
       if (kind === "unread" || UNREAD_LABEL.test(whole) || SUPPLY.test(whole)) continue;
       if (kind === "stopped") {
-        if (/\d/.test(whole)) said("stopped", false);
+        // Anything there but a no ("Yes", "in October", a day) says it was.
+        if (/[\p{L}\d]/u.test(whole) && !/^\W*(?:no|n|none|n\/a|na|active|current)\W*$/i.test(whole))
+          said("stopped", false);
         continue;
       }
       if (kind === "status") {
@@ -918,7 +926,10 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
       kept[0] = { ...kept[0], text: kept[0].text.replace(SITE, "") };
 
     // A time that stood before the medicine is how it is taken where nothing else says how.
-    if (!told.length && !kept.some(({ text }) => startsDirections(text))) told.push(...timeLeads);
+    // Before how much ("Breakfast: X 500 mg 2 tablets") it stands first; beside a verb's directions it can't be
+    // put in, and the row is in doubt.
+    if (timeLeads.length && !kept.some(({ text }) => hasDirections(text))) told.unshift(...timeLeads);
+    else if (timeLeads.length) unsure = true;
     // What a column or a label says are directions needs no verb to be read as such, if nothing else ran in.
     let directions: string | undefined;
     if (told.length && !told.some(({ text }) => startsDirections(text))) {
@@ -1069,25 +1080,42 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
   };
   // An app's export: a line of column names with commas between, and under it lines parted the same way. Each
   // is read as a table's row.
-  const cellsOf = (line: string) =>
-    (line.match(/("(?:[^"]|"")*"|[^,]*)(?:,|$)/g) ?? []).slice(0, -1).map((cell) =>
-      cell
-        .replace(/,$/, "")
-        .trim()
-        .replace(/^"(.*)"$/, "$1")
-        .replace(/""/g, '"'),
-    );
-  const commaHead = (line: ScanLine) => {
-    if (line.box || line.text.includes("\t")) return 0;
-    const cells = cellsOf(line.text);
-    const kinds = cells.map((cell) => HEADS.find(([, pattern]) => pattern.test(words(cell).join(" ")))?.[0]);
-    const known = kinds.filter(Boolean).length;
-    return cells.length >= 3 && kinds.includes("name") && known * 2 >= cells.length ? cells.length : 0;
+  const cellsOf = (line: string) => {
+    const cells: string[] = [];
+    let cell = "";
+    let quoted = false;
+    for (let i = 0; i < line.length; i++) {
+      const letter = line[i]!;
+      if (quoted && letter === '"' && line[i + 1] === '"') cell += line[++i];
+      else if (letter === '"' && (quoted || !cell.trim())) quoted = !quoted;
+      else if (letter === "," && !quoted) {
+        cells.push(cell.trim());
+        cell = "";
+      } else cell += letter;
+    }
+    return [...cells, cell.trim()];
   };
-  let columns = 0;
+  const kindsOf = (cells: readonly string[]) =>
+    cells.map((cell) => HEADS.find(([, pattern]) => pattern.test(words(cell).join(" ")))?.[0]);
+  const commaHead = (line: ScanLine) => {
+    if (line.box || line.text.includes("\t")) return null;
+    const kinds = kindsOf(cellsOf(line.text));
+    const known = kinds.filter(Boolean).length;
+    return kinds.length >= 3 && kinds.includes("name") && known * 2 >= kinds.length ? kinds : null;
+  };
+  // The header's columns hold to the page's end or the next line with no comma. A line with a cell short has
+  // an empty one at its end; one with cells over has a comma in its directions, which are put together again.
+  let columns: ReturnType<typeof kindsOf> | null = null;
   const tabbed = text.lines.map((line): ScanLine => {
-    columns = commaHead(line) || (cellsOf(line.text).length === columns && !line.box ? columns : 0);
-    return columns ? { ...line, text: cellsOf(line.text).join("\t") } : line;
+    const head = commaHead(line);
+    if (head) columns = head;
+    else if (line.box || !line.text.includes(",")) columns = null;
+    if (!columns) return line;
+    const cells = cellsOf(line.text);
+    const over = cells.length - columns.length;
+    const how = columns.indexOf("directions");
+    if (over > 0 && how >= 0) cells.splice(how, over + 1, cells.slice(how, how + over + 1).join(", "));
+    return { ...line, text: cells.join("\t") };
   });
   // "Medicine: Lisinopril Dose: 10 mg When: every morning": a form's fields on one line are a line each, the
   // medicine's first.
@@ -1191,6 +1219,7 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
     const strengths = count((text) => strengthIn(text) !== null && words(text).length <= 3);
     const hows = count((text) => BARE_COUNT.test(text) || opensVerbless(text) || startsDirections(text));
     const filled = count((text) => /[\p{L}\d]/u.test(text));
+    const states = count((text) => statusOf(text, true) !== null);
     const name = names.findIndex((n) => n >= 2 && n * 5 >= under.length * 3);
     if (name < 0) return;
     const strength = strengths.findIndex((n, i) => i !== name && n * 2 >= under.length);
@@ -1202,6 +1231,8 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
         if (i === name) return { ...head, kind: "name" as const };
         if (i === strength) return { ...head, kind: "strength" as const };
         if (known) return { ...head, kind: known };
+        // A column that mostly answers whether it is still taken ("yes", "stopped") is the state's.
+        if (filled[i]! > 0 && states[i]! * 2 > filled[i]!) return { ...head, kind: "status" as const };
         const told = filled[i]! > 0 && hows[i]! * 2 > filled[i]!;
         return told ? { ...head, kind: "directions" as const, over: row.cells[i]!.text.trim() } : head;
       }),
@@ -1274,6 +1305,9 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
     const stop = STOP_OF.exec(said);
     const told = stop ?? START_OF.exec(said);
     if (!told || opens(said) || startsUnknown(clean(said))) continue;
+    // A line of directions that names another medicine ("Take 1 daily while taking aspirin") is its own
+    // medicine's; and what is taken is said of someone ("she takes …"), never at a line's start.
+    if (startsDirections(said) || opensVerbless(said) || (!stop && told.index === 0)) continue;
     const after = said.slice(told.index + told[0].length);
     const named = words(after).slice(0, 2);
     const two = lists.matchName(named.join(" "));
@@ -1417,7 +1451,10 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
       source: one.entry.map((row) => row.text).join("\n"),
       ...(stopped
         ? { doubt: "stopped" as const }
-        : (block.unsure || halved || part === "allergies") && { doubt: "unsure" as const }),
+        : // The line over a stop word that heads what follows may be the one it was said of: in doubt.
+          (block.unsure || halved || part === "allergies" || (heads && block.aloneOnly)) && {
+            doubt: "unsure" as const,
+          }),
     });
   }
   // What a sentence said: stopped marks that medicine's row; either makes a row of its own, in doubt, where

@@ -53,6 +53,19 @@ describe("medicationListTarget", () => {
     ]);
   });
 
+  it("leaves in doubt the line over a stop word that heads what follows, and whatever lost words to no field", () => {
+    const doubts = (...lines: string[]) =>
+      rowsOf(typed(...lines)).map(({ reading, doubt }) => `${reading.values.name}: ${doubt ?? "sure"}`);
+    // The word may have been said of the line over it.
+    expect(
+      doubts("Lisinopril 10 mg tablet", "Metformin 500 mg tablet", "Discontinued", "Amlodipine 5 mg tablet"),
+    ).toEqual(["Lisinopril: sure", "Metformin: unsure", "Amlodipine: stopped"]);
+    // A time before the medicine that a verb's directions can't take in.
+    expect(
+      doubts("Bedtime: sertraline 50 mg take 2 tablets", "Lisinopril 10 mg take 1 tablet daily"),
+    ).toEqual(["Sertraline: unsure", "Lisinopril: sure"]);
+  });
+
   it("reads the person the page is about into no field", () => {
     const page = MEDICATION_PAGES.find(({ id }) => id === "PharmacyTable")!;
     expect(page.lines.map((line) => line.text).join(" ")).toContain("SAMPLEWOOD");
