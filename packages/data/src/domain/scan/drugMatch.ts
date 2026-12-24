@@ -58,6 +58,36 @@ export function drugNames(entries: readonly string[]): DrugNames {
   return { byFirst, all, generic: genericOf };
 }
 
+/** A salt's or a release's word as Spanish writes it, and "LP" (liberación prolongada). */
+const MORE_SUFFIXES = new Set(
+  "sodico sodica potasico potasica calcico calcica clorhidrato succinato tartrato besilato maleato sulfato fosfato citrato acetato lp".split(
+    " ",
+  ),
+);
+/**
+ * A name as "is it one medicine" compares it: without the words after its first that say which salt it is or
+ * how it is released ("Sertraline HCl", "Diltiazem ER", "Alendronate sodium"). A medicine that is itself a
+ * salt or an element ("Potassium chloride", "Calcium carbonate", "Sodium bicarbonate") keeps its whole name,
+ * and a combination written as one word ("lisinopril-HCTZ") is never its part. The name shown keeps them.
+ */
+export function medicineKey(name: string, genericOf: (name: string) => string | null): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  const suffix = (word: string) => {
+    const folded = foldSearchText(word).replace(/[^\p{L}\p{N}]/gu, "");
+    return SALTS.has(folded) || RELEASES.has(folded) || MORE_SUFFIXES.has(folded);
+  };
+  const whole = foldSearchText(genericOf(name) ?? name);
+  if (parts.length < 2 || suffix(parts[0]!)) return whole;
+  let end = parts.length;
+  while (end > 1 && suffix(parts[end - 1]!)) end--;
+  // "extended release", written out.
+  const phrase = foldSearchText(parts.slice(end - 2, end).join(" "));
+  if (end > 2 && RELEASE_PHRASES.some((one) => one.join(" ") === phrase)) end -= 2;
+  if (end === parts.length) return whole;
+  const cut = parts.slice(0, end).join(" ");
+  return foldSearchText(genericOf(cut) ?? cut);
+}
+
 /** The medicine a listed name is one of: the first name of its entry ("Coumadin" is "Warfarin"), or null. */
 export const genericOfDrug = (name: string, names: DrugNames): string | null =>
   names.generic.get(words(name).join(" ")) ?? null;

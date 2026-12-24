@@ -1,4 +1,4 @@
-import { genericOfDrug, matchDrug } from "@caretook/data/domain";
+import { genericOfDrug, matchDrug, medicineKey } from "@caretook/data/domain";
 import { describe, expect, it } from "vitest";
 import { nameLists } from "./drugNames";
 import { MEDICATION_NAMES } from "./medicationNameList";
@@ -21,6 +21,34 @@ describe("the short list's brands", () => {
         genericOfDrug(generic, names) !== generic,
     );
     expect(missed).toEqual([]);
+  });
+
+  it("is one medicine with its generic under any salt or release suffix, and a salt keeps its whole name", () => {
+    const key = (name: string) => medicineKey(name, (one) => genericOfDrug(one, names));
+    const SUFFIXES = [
+      "sodium",
+      "potassium",
+      "HCl",
+      "hydrochloride",
+      "succinate",
+      "tartrate",
+      "besylate",
+      "calcium",
+    ];
+    const RELEASES = ["ER", "XR", "SR", "CR", "LA", "DR", "EC", "XL", "LP", "extended release"];
+    // A generic of one plain word; one that is itself a salt, an element or two words stands as written.
+    const plain = pairs.filter(([, generic]) => !/\s|-/.test(generic));
+    expect(plain.length).toBeGreaterThan(80);
+    const missed = plain.flatMap(([brand, generic]) =>
+      [...SUFFIXES, ...RELEASES]
+        .map((suffix) => `${generic} ${suffix}`)
+        .filter((name) => key(name) !== key(brand)),
+    );
+    expect(missed).toEqual([]);
+    expect(key("Sertralina clorhidrato")).toBe("sertralina");
+    for (const whole of ["Potassium chloride", "Calcium carbonate", "Sodium bicarbonate", "Magnesium oxide"])
+      expect(key(whole), whole).toBe(whole.toLowerCase());
+    expect(key("Lisinopril-HCTZ")).not.toBe(key("Lisinopril"));
   });
 
   it("names no generic for a name only the long list has", () => {

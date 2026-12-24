@@ -355,11 +355,39 @@ describe("medicationListTarget", () => {
         "Lisinopril 10 mg tablet",
         "Take 1 tablet daily",
         "Polyethylene glycol 17 g packet",
-        "Mix 1 packet in water once daily",
+        "Stir 1 packet in water once daily",
       ),
     );
     expect(rows.map((row) => row.doubt ?? null)).not.toContain(null);
     expect(rows.map((row) => row.why?.kind)).not.toContain("aside");
+    // By its shape, whatever verb opens it: how often, when, or an amount.
+    for (const line of [
+      "Shake 1 packet in water once daily",
+      "Stir into water once daily",
+      "Revolver cada 8 horas",
+    ]) {
+      const under = rowsOf(
+        typed("Lisinopril 10 mg tablet", "Take 1 tablet daily", "Metformin 500 mg tablet", line),
+      );
+      expect(
+        under.map((row) => row.why?.kind),
+        line,
+      ).not.toContain("aside");
+      expect(
+        under.map((row) => row.doubt ?? null),
+        line,
+      ).not.toContain(null);
+    }
+    // A salt or a release word on the generic's row: still the brand's medicine.
+    expect(
+      rowsOf(
+        typed(
+          "Lisinopril 10 mg - 1 tablet daily",
+          "Metformin ER 500 mg - 1 tablet daily",
+          "Glucophage 850 mg - 1 tablet at night",
+        ),
+      ).map((row) => row.doubt ?? null),
+    ).toEqual([null, "unsure", "unsure"]);
   });
 
   it("reads a receipt's lines, a unit in Spanish and a brand in square brackets; a stroke's end is a strike", () => {

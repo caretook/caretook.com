@@ -5,7 +5,7 @@ import type { Reading, ScanRow } from "./target";
 
 import { foldSearchText } from "../search/search";
 import { DIRECTIONS_WORDS } from "./directionsWords";
-import { isRelease, isSaltOrSpelledRelease } from "./drugMatch";
+import { isRelease, isSaltOrSpelledRelease, medicineKey } from "./drugMatch";
 import {
   asDirections,
   asStrength,
@@ -190,6 +190,9 @@ const namesSomething = (line: string) => {
   }
   return false;
 };
+/** How often, at what hour of the day's round, or how many to take: a medicine's line by its shape. */
+const OFTEN =
+  /(?<![\p{L}])(?:(?:once|twice|\d+\s*(?:times|x|veces)|una vez|dos veces)\s+(?:a|per|each|every|al|por)?\s*(?:day|daily|week|weekly|d[ií]a|semana)|once daily|twice daily|daily|nightly|every\s+(?:\d+|other|morning|evening|night)\s*(?:hours?|hrs?|days?|weeks?)?|at bedtime|al d[ií]a|cada\s+\d+|al acostarse|\d+\s+(?:packets?|sobres?|scoops?|puffs?|sprays?|units?|unidades|ml|teaspoons?|tsp|cucharadas?))(?![\p{L}])/iu;
 /** A label that opens a page's remarks and says nothing itself. */
 const NOTES_LABEL =
   /^\W*(?:(?:other|additional|general|otras)\s+)?(?:notes?|notas?|comments?|comentarios?|reminders?|recordatorios?)\W*$/i;
@@ -2839,6 +2842,9 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
           // An aside is what is proved innocent. A word written large inside the line may name a medicine no
           // list has ("the little pink Norbexil has served its purpose"), and a line that speaks of a bottle
           // speaks of one.
+          // How often, when, or an amount to take: by its shape a medicine's line, whatever verb opens it
+          // ("Shake 1 packet in water once daily", "Stir into water once daily").
+          OFTEN.test(line) ||
           namesSomething(line) ||
           /(?<![\p{L}])(?:bottles?|frascos?|botellas?|envases?)(?![\p{L}])/iu.test(line)),
     )
@@ -2863,7 +2869,7 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
   // A row whole that the page calls stopped, beside another strength still taken, is a dose that changed.
   const medicineOf = (row: ScanRow<ListedField>) => {
     const read = row.reading.values.name ?? "";
-    return foldSearchText((read && lists.genericOf(read)) || read);
+    return read ? medicineKey(read, lists.genericOf) : "";
   };
   const saidOf = (row: ScanRow<ListedField>) =>
     (["strength", "directions"] as const)
