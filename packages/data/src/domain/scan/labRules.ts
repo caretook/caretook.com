@@ -373,12 +373,26 @@ const tableOf = (row: PageRow): Table | null => {
 /** What stands where a test's name would but is none: the patient's block, the lab's, a footer, a comment. */
 const NOT_A_TEST =
   /^(?:page|pagina|pag) \d|\b(?:patient|paciente|dob|date of birth|fecha de nacimiento|born|address|direccion|domicilio|phone|telefono|tel|fax|physician|doctor|dr|dra|medico|provider|ordering|ordered by|solicitante|collected|received|reported|printed|impreso|specimen|accession|director|clia|mrn|account|report status|laboratory|laboratorio|comments?|notes?|notas?|comentarios?|observaciones|interpretation|disclaimer|signature|firma|end of report|fin del informe|continued|continua|www|http|https)\b/;
+/**
+ * What a body or a device on it measures, with no sample taken: a vital sign, a scale's or a watch's number.
+ * These stand on visit summaries, scale exports and pressure logs in a lab value's shape (a name, a number,
+ * often a range), so only their names tell them apart. They belong to a Vitals entry, never to a lab report.
+ */
+const BODY_MEASURE =
+  /^(?:(?:blood pressure|bp|systolic|diastolic|sistolica|diastolica|presion(?: arterial)?|tension(?: arterial)?|pulse|pulso|heart rate|resting heart rate|frecuencia cardiaca|ritmo cardiaco|respiratory rate|respiration|respirations|breathing rate|frecuencia respiratoria|temperature|temp|temperatura|weight|body weight|peso|height|estatura|talla|altura|bmi|body mass index|imc|indice de masa corporal|body fat|grasa corporal|visceral fat|grasa visceral|body water|agua corporal|muscle mass|masa muscular|bone mass|masa osea|lean mass|waist|cintura|oxygen saturation|o2 saturation|o2 sat|spo2|sp o2|pulse ox|pulse oximetry|saturacion(?: de oxigeno)?|steps|pasos|sleep|sueno|calories|calorias|distance|distancia|pain|pain score|dolor)(?: (?:rate|score|level|reading|percentage|percent|pct|systolic|diastolic|sys|dia))?)$/;
+
 /** A name this long in words is a sentence. */
 const SENTENCE = 9;
 
 const isTest = (name: string) => {
   const said = foldHead(name);
-  return !!said && !NOT_A_TEST.test(said) && said.split(" ").length < SENTENCE && !/\p{L}:\s+\S/u.test(name);
+  return (
+    !!said &&
+    !NOT_A_TEST.test(said) &&
+    !BODY_MEASURE.test(said) &&
+    said.split(" ").length < SENTENCE &&
+    !/\p{L}:\s+\S/u.test(name)
+  );
 };
 
 type TableRead = { values: Values; unsure: boolean; day?: string | null };

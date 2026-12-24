@@ -409,6 +409,45 @@ describe("pages that look like a report and are none", () => {
     );
   });
 
+  it("reads no body measure off a scale's export, a pressure log or a visit summary, whatever its unit or range", () => {
+    expect(
+      names(
+        "Body composition",
+        "Weight 164.2 lb",
+        "BMI 26.4 (18.5 - 24.9) H",
+        "Body fat 31.2 % (21 - 33)",
+        "Muscle mass 41.0 % (24 - 30) H",
+        "Body water 49.8 % (45 - 60)",
+      ),
+    ).toEqual([]);
+    expect(
+      names(
+        "Blood pressure log",
+        "Systolic 128 mmHg (90 - 120) H",
+        "Diastolic 82 mmHg (60 - 80) H",
+        "Pulse 72",
+      ),
+    ).toEqual([]);
+    expect(
+      names(
+        "Visit summary",
+        "Oxygen saturation",
+        "97 %",
+        "Normal: 95 - 100 %",
+        "Respiratory rate",
+        "16",
+        "Normal: 12 - 20",
+        "Sodium",
+        "140 mmol/L",
+        "Normal: 135 - 145 mmol/L",
+      ),
+    ).toEqual(["Sodium"]);
+    // In a table too, and in Spanish.
+    expect(names("Test\tResult\tUnits", "BMI\t26.4\tkg/m2", "Glucose\t101\tmg/dL", "Peso\t74\tkg")).toEqual([
+      "Glucose",
+    ]);
+  });
+
   it("drops a body's measure even beside lab values", () => {
     expect(
       names(
