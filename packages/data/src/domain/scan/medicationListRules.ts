@@ -148,7 +148,7 @@ const THANKS =
   /^\W*(?:thank you(?: for your (?:business|order|visit))?|keep this (?:slip|receipt|copy|page|list) for your records|(?:muchas )?gracias(?: por su (?:compra|visita))?|guarde (?:este|esta) (?:recibo|copia|hoja|lista) para sus registros)\W*$/i;
 /** How a page's foot opens: who printed it and when, when the next visit is. */
 const FOOT_LEAD =
-  /^\W*(?:(?:date )?printed(?: by| on)?|(?:electronically |digitally )?signed(?: by| on)?|generated(?: by| on)?|(?:last )?(?:updated|reviewed)(?: by| on)?|as of|next (?:visit|appointment|appt)|follow[- ]?up|f\/u)\b[\s:]*/i;
+  /^\W*(?:(?:date )?printed(?: by| on)?|(?:electronically |digitally )?signed(?: by| on)?|(?:sealed|packed|filled|checked|verified|prepared|dispensed) (?:by|on)|generated(?: by| on)?|(?:last )?(?:updated|reviewed)(?: by| on)?|as of|next (?:visit|appointment|appt)|follow[- ]?up|f\/u)\b[\s:]*/i;
 /** The words a foot, a phone number's line or an address may hold beside names, days and numbers. */
 const FOOT_WORDS = new Set(
   (

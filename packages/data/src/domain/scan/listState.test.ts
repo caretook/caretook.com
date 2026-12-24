@@ -202,6 +202,7 @@ describe("a page with a line or a word no row took", () => {
     ["a receipt's thanks", "THANK YOU"],
     ["a slip's last line", "Keep this slip for your records."],
     ["when it was signed", "Electronically signed 12/19/2026 16:22"],
+    ["who sealed the parcel", "Sealed by: station 4"],
     ["whom to call", "Questions? Call a pharmacist 24/7 at (555) 555-0142"],
     ["a nurse line", "Nurse line (555) 555-0142"],
     ["a ward that printed it", "Printed by: nursing station B        Initials: ____"],
