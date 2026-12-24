@@ -2,7 +2,7 @@ import type { FixturePage } from "./pages.fixture";
 import type { ScanLine } from "./scanText";
 
 import { describe, expect, it } from "vitest";
-import { drugNames, matchDrug, nearDrug, nearestDrugs } from "./drugMatch";
+import { drugNames, genericOfDrug, matchDrug, nearDrug, nearestDrugs } from "./drugMatch";
 import { medicationListTarget } from "./medicationListTarget";
 import { at, MEDICATION_PAGES, OTHER_PAGES, PAGE_DRUGS, typed } from "./pages.fixture";
 import { level, scanTokens } from "./scanText";
@@ -12,6 +12,7 @@ const target = medicationListTarget({
   matchName: (text) => matchDrug(text, NAMES),
   nearestNames: (text) => nearestDrugs(text, NAMES),
   nearName: (text) => nearDrug(text, NAMES),
+  genericOf: (name) => genericOfDrug(name, NAMES),
   passes: [],
   now: () => new Date("2026-12-23T18:00:00Z"),
 });
@@ -158,6 +159,18 @@ describe("medicationListTarget", () => {
     // Each shows what the other place says, beside its own line.
     expect(paused[1]![2]).toContain("not again until after the surgery");
     expect(paused[3]![2]).toContain("1 tablet every evening");
+    // A brand and its generic are one medicine.
+    expect(
+      read(...TABLE, "Coumadin: not again until after the surgery on 3/4").map(([name, doubt]) => [
+        name,
+        doubt,
+      ]),
+    ).toEqual([
+      ["Lisinopril", null],
+      ["Warfarin", "unsure"],
+      ["Metformin", null],
+      ["Coumadin", "unsure"],
+    ]);
     // A second mention with no strength is doubt enough, however plain it reads.
     expect(read(...TABLE, "Warfarin - 1 tablet daily").map(([, doubt]) => doubt)).toEqual([
       null,

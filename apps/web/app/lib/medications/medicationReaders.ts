@@ -5,6 +5,7 @@ import {
   matchDrug,
   medicationListTarget,
   medicationTarget,
+  genericOfDrug,
   nearDrug,
   nearestDrugs,
   weighLabel,
@@ -39,9 +40,10 @@ export function medicationReaders({
     nearestNames: (text: string) => nearestDrugs(text, names),
     nearName: (text: string) => nearDrug(text, names),
   };
+  const genericOf = (name: string) => genericOfDrug(name, names);
   const now = () => new Date();
   const labelTarget = medicationTarget({ ...lists, lookUpBarcode, passes, now });
-  const listTarget = medicationListTarget({ ...lists, passes, now });
+  const listTarget = medicationListTarget({ ...lists, genericOf, passes, now });
   return {
     label: {
       kind: "medicationLabel",

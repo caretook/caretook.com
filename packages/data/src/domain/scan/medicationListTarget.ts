@@ -1,6 +1,6 @@
 import type { MedicationForm } from "../../db/schema/medications/medication";
 import type { SchedulePass } from "./directionsSchedule";
-import type { ListedField } from "./medicationListRules";
+import type { ListedField, ListLists } from "./medicationListRules";
 import type { LabelLists } from "./medicationRules";
 import type { ScannedMedication } from "./medicationTarget";
 import type { ScanField, ScanListTarget, ScanRow } from "./target";
@@ -57,9 +57,10 @@ export function medicationListTarget({
   matchName,
   nearestNames,
   nearName,
+  genericOf,
   passes,
   now,
-}: LabelLists & {
+}: ListLists & {
   /** The group's med times, for the proposed schedule. */
   passes: readonly SchedulePass[];
   now: () => Date;
@@ -71,7 +72,7 @@ export function medicationListTarget({
   return {
     fields: fieldsFor(matchName),
     rows: "many",
-    readRows: (text) => medicationRows(text, { matchName, nearestNames, nearName }, today()),
+    readRows: (text) => medicationRows(text, { matchName, nearestNames, nearName, genericOf }, today()),
     toDraft({ values }) {
       const { name, nameRead, directions } = values;
       return {

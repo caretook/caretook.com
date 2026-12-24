@@ -856,7 +856,10 @@ const named = (reading: Reading<ListedField>, keys: Iterable<ListedField>): Read
 /** A list's page as read: its rows, and the printed lines that tell of a medicine and that no row took. */
 export type ListedPage = { rows: ScanRow<ListedField>[]; unread: string[] };
 
-export const medicationRows = (text: ScanText, lists: LabelLists, today: string): ScanRow<ListedField>[] =>
+/** The lists a page's rules read by. `genericOf`: the medicine a listed name is one of, a brand's generic. */
+export type ListLists = LabelLists & { genericOf?: (name: string) => string | null };
+
+export const medicationRows = (text: ScanText, lists: ListLists, today: string): ScanRow<ListedField>[] =>
   medicationPage(text, lists, today).rows.map((row) =>
     // A name no list has, read off a picture: a misread letter looks the same as a name that is only unlisted.
     // From typed text it is as printed.
@@ -865,7 +868,7 @@ export const medicationRows = (text: ScanText, lists: LabelLists, today: string)
       : row,
   );
 
-export function medicationPage(text: ScanText, lists: LabelLists, today: string): ListedPage {
+export function medicationPage(text: ScanText, lists: ListLists, today: string): ListedPage {
   const isName = isNameLine(lists.matchName);
   const listed = (word: string) => lists.matchName(word) !== null;
   const pageNote = (said: string) => isPageNote(said, listed);
@@ -2730,7 +2733,9 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
   // Two strengths of one medicine, each a row whole and in no doubt of its own, are two rows.
   const places = new Map<string, number[]>();
   for (const [at, row] of found.entries()) {
-    const name = foldSearchText(row.reading.values.name ?? "");
+    const read = row.reading.values.name ?? "";
+    // A brand and its generic are one medicine ("Coumadin" under a table that lists warfarin).
+    const name = foldSearchText((read && lists.genericOf?.(read)) || read);
     if (name) places.set(name, [...(places.get(name) ?? []), at]);
   }
   for (const ats of places.values()) {
