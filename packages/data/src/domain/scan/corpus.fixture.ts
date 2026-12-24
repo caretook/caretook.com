@@ -917,4 +917,284 @@ Furosemide\t20 mg\tone in the morning\twhite
       row("Furosemide", "20 mg", "one in the morning"),
     ],
   },
+  // The kinds a reviewer's third unseen set found short (2026-12-24), a page of each shape.
+  {
+    id: "TableRouteFrequency",
+    paper: "doctor",
+    lines: printed(
+      [0, 200, 300, 420, 720],
+      `
+Medication | Dose | Route | Frequency | Reason
+Lisinopril | 10 mg | Oral | Once daily | Blood pressure
+Metformin | 500 mg | Oral | Twice daily with meals | Diabetes
+Albuterol | 90 mcg | Inhaled | Every 4 hours as needed | Wheezing
+Furosemide | 20 mg | Oral | Every morning | Swelling
+`,
+    ),
+    rows: [
+      row("Lisinopril", "10 mg", "Once daily"),
+      row("Metformin", "500 mg", "Twice daily with meals"),
+      row("Albuterol", "90 mcg", "Every 4 hours as needed"),
+      row("Furosemide", "20 mg", "Every morning"),
+    ],
+  },
+  {
+    id: "TableShortHeads",
+    paper: "doctor",
+    lines: pasted(`
+Drug\tStrength\tRte\tFreq\tIndication\tMD
+Amlodipine\t5 mg\tPO\tDaily\tHTN\tLark
+Gabapentin\t300 mg\tPO\tTID\tneuropathy\tOkafor
+Atorvastatin\t40 mg\tPO\tQHS\tcholesterol\tLark
+Warfarin\t5 mg\tPO\tDaily at 5 PM\tAFib\tOkafor
+`),
+    rows: [
+      row("Amlodipine", "5 mg", "Daily"),
+      row("Gabapentin", "300 mg", "TID"),
+      row("Atorvastatin", "40 mg", "QHS"),
+      row("Warfarin", "5 mg", "Daily at 5 PM"),
+    ],
+  },
+  {
+    id: "NoteSlashes",
+    paper: "note",
+    lines: pasted(`
+Med list Dec 2026
+Lisinopril / 10 mg / by mouth / once a day / blood pressure
+Metoprolol / 25 mg / 1 tablet / twice a day
+Sertraline / 50 mg / 1 in the morning / mood
+Omeprazole 20 mg / 1 capsule / before breakfast
+Levothyroxine 75 mcg / 1 / every morning on an empty stomach
+`),
+    rows: [
+      row("Lisinopril", "10 mg", "once a day||by mouth once a day"),
+      row("Metoprolol", "25 mg", "1 tablet twice a day"),
+      row("Sertraline", "50 mg", "1 in the morning"),
+      row("Omeprazole", "20 mg", "1 capsule before breakfast"),
+      row("Levothyroxine", "75 mcg", "1 every morning on an empty stomach"),
+    ],
+  },
+  {
+    id: "DischargeBeforeSurgery",
+    paper: "discharge",
+    lines: pasted(`
+Your medications
+Lisinopril 10 mg tablet - take 1 daily
+Metformin 500 mg tablet - take 1 twice daily
+Stop these medications 7 days before surgery
+Aspirin 81 mg tablet - take 1 daily
+Warfarin 5 mg tablet - take 1 every evening
+Keep taking
+Amlodipine 5 mg tablet - take 1 daily
+Omeprazole 20 mg capsule - take 1 before breakfast
+`),
+    rows: [
+      row("Lisinopril", "10 mg", "take 1 daily"),
+      row("Metformin", "500 mg", "take 1 twice daily"),
+      row("Aspirin", "81 mg", "take 1 daily", "stopped"),
+      row("Warfarin", "5 mg", "take 1 every evening", "stopped"),
+      row("Amlodipine", "5 mg", "take 1 daily"),
+      row("Omeprazole", "20 mg", "take 1 before breakfast"),
+    ],
+  },
+  {
+    id: "NoteNoLongerTaking",
+    paper: "note",
+    lines: pasted(`
+Dad's medicines
+Lisinopril 10 mg daily
+Metformin 500 mg twice a day
+Amlodipine 5 mg daily
+No longer taking
+Warfarin 5 mg
+Gabapentin 300 mg
+`),
+    rows: [
+      row("Lisinopril", "10 mg", "daily"),
+      row("Metformin", "500 mg", "twice a day"),
+      row("Amlodipine", "5 mg", "daily"),
+      row("Warfarin", "5 mg", "", "stopped"),
+      row("Gabapentin", "300 mg", "", "stopped"),
+    ],
+  },
+  {
+    id: "NoteStoppedSentence",
+    paper: "note",
+    lines: pasted(`
+Mom's pills as of December
+Lisinopril 10 mg every morning
+Gabapentin 300 mg at night
+Sertraline 50 mg every morning
+Stopped the gabapentin in October
+Furosemide 20 mg every morning
+Atorvastatin 40 mg at bedtime
+Dr. Lark stopped the furosemide last week
+`),
+    rows: [
+      row("Lisinopril", "10 mg", "every morning"),
+      row("Gabapentin", "300 mg", "at night", "stopped"),
+      row("Sertraline", "50 mg", "every morning"),
+      row("Furosemide", "20 mg", "every morning", "stopped"),
+      row("Atorvastatin", "40 mg", "at bedtime"),
+    ],
+  },
+  {
+    id: "NoteNoCounts",
+    paper: "note",
+    lines: pasted(`
+What Mom takes
+Lisinopril 10 mg in the morning
+Fish oil with dinner
+Metformin 500 mg twice a day
+Zentrafol at bedtime
+Atorvastatin 40 mg at bedtime
+Joint Ease after lunch
+Remind her to drink water
+`),
+    rows: [
+      row("Lisinopril", "10 mg", "in the morning"),
+      row("?Fish oil|Fish oil", "", "with dinner"),
+      row("Metformin", "500 mg", "twice a day"),
+      row("?Zentrafol", "", "at bedtime"),
+      row("Atorvastatin", "40 mg", "at bedtime"),
+      row("?Joint Ease", "", "after lunch"),
+    ],
+  },
+  {
+    id: "NoteTextThread",
+    paper: "note",
+    lines: pasted(`
+Dana
+ok here is what dad takes now
+metformin 500 mg with breakfast and dinner
+lisinopril 10 mg in the morning
+Alex
+what about the supplements
+Dana
+zentrafol at night
+fish oil with lunch
+aspirin 81 mg in the morning
+Alex
+thanks!!
+`),
+    rows: [
+      row("Metformin", "500 mg", "with breakfast and dinner"),
+      row("Lisinopril", "10 mg", "in the morning"),
+      row("?zentrafol", "", "at night"),
+      row("?fish oil|Fish oil", "", "with lunch"),
+      row("Aspirin", "81 mg", "in the morning"),
+    ],
+  },
+  {
+    id: "PharmacyHyphenWrapped",
+    paper: "pharmacy",
+    lines: pasted(`
+Medication profile
+Hydrochloro-
+thiazide 25 mg tablet
+Take 1 tablet by mouth every morning
+Levothy-
+roxine 75 mcg tablet
+Take 1 tablet by mouth every morning before breakfast
+Potassium chlo-
+ride 10 mEq tablet
+Take 1 tablet by mouth daily
+Atorvastatin 40 mg tablet
+Take 1 tablet by mouth at bed-
+time
+`),
+    rows: [
+      row("Hydrochlorothiazide", "25 mg", "Take 1 tablet by mouth every morning"),
+      row("Levothyroxine", "75 mcg", "Take 1 tablet by mouth every morning before breakfast"),
+      row("Potassium chloride", "10 mEq", "Take 1 tablet by mouth daily"),
+      row("Atorvastatin", "40 mg", "Take 1 tablet by mouth at bedtime||Take 1 tablet by mouth at bed- time"),
+    ],
+  },
+  {
+    id: "TableNarrowNames",
+    paper: "pharmacy",
+    lines: printed(
+      [0, 160, 260],
+      `
+Medication | Strength | Directions
+Hydrochloro- | 25 mg | Take 1 tablet every morning
+thiazide | |
+Metoprolol | 50 mg | Take 1 tablet twice daily
+Levothyrox- | 75 mcg | Take 1 tablet every morning
+ine | |
+Gabapentin | 300 mg | Take 1 capsule at bedtime
+`,
+    ),
+    rows: [
+      row("Hydrochlorothiazide", "25 mg", "Take 1 tablet every morning"),
+      row("Metoprolol", "50 mg", "Take 1 tablet twice daily"),
+      row("Levothyroxine", "75 mcg", "Take 1 tablet every morning"),
+      row("Gabapentin", "300 mg", "Take 1 capsule at bedtime"),
+    ],
+  },
+  {
+    id: "SpanishNames",
+    paper: "spanish",
+    lines: pasted(`
+Medicamentos de mi mamá
+Aspirina 81 mg - 1 al día
+Levotiroxina 75 mcg - 1 en ayunas
+Paracetamol 500 mg - 1 cada 8 horas si hay dolor
+Metformina 850 mg - 1 con el desayuno - DEJAR de tomar
+Losartán 50 mg - 1 cada mañana
+`),
+    rows: [
+      row("Aspirin", "81 mg", "1 al día"),
+      row("Levothyroxine", "75 mcg", "1 en ayunas"),
+      row("?Paracetamol", "500 mg", "1 cada 8 horas si hay dolor"),
+      row("Metformin", "850 mg", "1 con el desayuno", "stopped"),
+      row("Losartán|Losartan", "50 mg", "1 cada mañana"),
+    ],
+  },
+  {
+    id: "NoteRoutesAndHolds",
+    paper: "doctor",
+    lines: pasted(`
+Medication list
+Metformin 500 mg PO BID
+Gabapentin 300 mg PO QID
+Zentramab 40 mg SubQ every 2 weeks
+Furosemide 40 mg IV twice daily
+Warfarin 5 mg daily - ON HOLD
+Lisinopril 10 mg daily - HOLD
+Losartan 50 mg daily (on hold until seen by Dr. Lark)
+Amlodipine 5 mg ON HOLD
+`),
+    rows: [
+      row("Metformin", "500 mg", "PO BID"),
+      row("Gabapentin", "300 mg", "PO QID"),
+      row("?Zentramab", "40 mg", "SubQ every 2 weeks"),
+      row("Furosemide", "40 mg", "IV twice daily"),
+      row("Warfarin", "5 mg", "daily", "stopped"),
+      row("Lisinopril", "10 mg", "daily", "stopped"),
+      row("Losartan", "50 mg", "daily", "stopped"),
+      row("Amlodipine", "5 mg", "", "stopped"),
+    ],
+  },
+  {
+    id: "NoteBareNumbers",
+    paper: "note",
+    lines: pasted(`
+moms meds
+warfarin 5 twice a day
+metformin 500 with breakfast
+atorvastatin 40 at bedtime
+aspirin 81 daily
+omeprazole 20 mg 1 before breakfast
+acetaminophen 2 at night if needed
+`),
+    rows: [
+      row("Warfarin", "5", "twice a day"),
+      row("Metformin", "500", "with breakfast"),
+      row("Atorvastatin", "40", "at bedtime"),
+      row("Aspirin", "81", "daily"),
+      row("Omeprazole", "20 mg", "1 before breakfast"),
+      row("Acetaminophen", "", "2 at night if needed"),
+    ],
+  },
 ];
