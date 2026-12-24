@@ -120,9 +120,7 @@ describe("Scan label", () => {
     await check();
 
     await expect.element(page.getByRole("heading", { name: "Check this medication" })).toBeVisible();
-    expect(document.querySelector("[data-scan-review-line]")?.textContent).toBe(
-      "Compare with the label, then add.",
-    );
+    expect(document.querySelector("[data-scan-lead]")?.textContent).toBe("Compare with the label, then add.");
     // One record: nothing to tick, and no headings where nothing is asked.
     expect(document.querySelector('[data-scan-review] input[type="checkbox"]')).toBeNull();
     expect(document.querySelector("[data-scan-section]")).toBeNull();

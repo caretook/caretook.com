@@ -26,6 +26,10 @@ export const FLAGS = {
     description: "Record usage counts (pages opened, Jot's funnel) for the /admin Usage page",
     production: false,
   },
+  labScan: {
+    description: "Scan a lab report into a Lab results entry's values (Scan report on the entry)",
+    production: false,
+  },
   labelScan: {
     description: "Scan one medicine's label into the Add medication form (off until directions read right)",
     production: false,

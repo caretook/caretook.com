@@ -10,7 +10,7 @@ import workerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 // no font, image decoder or colour table, and it fetches none: nothing leaves the page, and nothing is kept.
 
 /** The first pages that are read, as the apps read. */
-export const WEB_PDF_PAGES = 5;
+export const WEB_PDF_PAGES = 20;
 
 /** What a PDF gave: its text, or why none. `picture`: its pages are pictures, with no text of their own. */
 export type WebPdf = { text: StillText } | { failed: "picture" | "unreadable" };

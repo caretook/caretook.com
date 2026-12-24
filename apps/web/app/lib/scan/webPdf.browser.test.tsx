@@ -67,11 +67,13 @@ test("a PDF with no text of its own is a picture, and a broken one is unreadable
   expect(await readWebPdf(new Blob(["%PDF-1.4 not really"]))).toEqual({ failed: "unreadable" });
 });
 
-test("a sixth page isn't read", async () => {
+test("a long PDF is read to its twentieth page, and says how many it has", async () => {
   const read = await readWebPdf(
-    madeUpPdf(Array.from({ length: 6 }, (_, i) => [{ x: 0, top: 0, text: `Made-up page ${i + 1}` }])),
+    madeUpPdf(Array.from({ length: 25 }, (_, i) => [{ x: 0, top: 0, text: `Made-up page ${i + 1}` }])),
   );
   if (!("text" in read)) throw new Error(`not read: ${read.failed}`);
-  expect(read.text).toMatchObject({ pages: 6, pagesRead: 5 });
-  expect(read.text.lines.map((line) => line.text)).toEqual([1, 2, 3, 4, 5].map((n) => `Made-up page ${n}`));
+  expect(read.text).toMatchObject({ pages: 25, pagesRead: 20 });
+  expect(read.text.lines.map((line) => line.text)).toEqual(
+    Array.from({ length: 20 }, (_, i) => `Made-up page ${i + 1}`),
+  );
 });
