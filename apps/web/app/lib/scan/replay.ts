@@ -51,6 +51,8 @@ export const withMarks = (recording: ScanRecording, marks: Marks | undefined): S
 export type ReplayResult = {
   reading: Reading;
   fields: Record<string, FieldResult>;
+  /** The first value each field showed: the person saw it before the one it ended with. */
+  shownFirst: Record<string, string>;
 };
 
 const said = (text: string) => scanTokens(text).join(" ");
@@ -84,6 +86,7 @@ export function replay<Key extends string>(
   ].sort((a, b) => a.at - b.at || a.order - b.order);
   const last: Record<string, { value: string; since: number }> = {};
   const first: Record<string, number> = {};
+  const shownFirst: Record<string, string> = {};
   for (const { at, frame } of moments) {
     if (frame) {
       live.see(frame.text, at);
@@ -93,6 +96,7 @@ export function replay<Key extends string>(
     for (const [key, value] of Object.entries(values)) {
       if (!value) continue;
       first[key] ??= at;
+      shownFirst[key] ??= value;
       if (last[key]?.value !== value) last[key] = { value, since: at };
     }
   }
@@ -110,7 +114,7 @@ export function replay<Key extends string>(
       return [key, { verdict, unsure: reading.unsure.includes(key), filledAt, firstAt }];
     }),
   );
-  return { reading, fields };
+  return { reading, fields, shownFirst };
 }
 
 /** One recording's result, by its file name. `values`: what was read, only for a report that may show it. */
@@ -118,6 +122,7 @@ export type Replayed = {
   name: string;
   fields: Record<string, FieldResult>;
   values?: Record<string, string | undefined>;
+  shownFirst?: Record<string, string>;
 };
 
 /** A run as it is kept to compare with a later one: verdicts, marks and times, never a value. */
@@ -247,9 +252,12 @@ export function replayReport(
   if (wrong.length) lines.push("", "wrong or changed:", ...wrong);
   if (show) {
     lines.push("", "values (SCAN_REPLAY_SHOW):");
-    for (const { name, fields, values } of results)
-      for (const key of Object.keys(fields))
+    for (const { name, fields, values, shownFirst } of results)
+      for (const key of Object.keys(fields)) {
         lines.push(`${name}: ${key} = ${JSON.stringify(values?.[key] ?? null)}`);
+        if (shownFirst?.[key] && shownFirst[key] !== values?.[key])
+          lines.push(`${name}: ${key} at first = ${JSON.stringify(shownFirst[key])}`);
+      }
   }
   if (against) {
     const before = results.flatMap(({ name }) =>

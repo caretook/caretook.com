@@ -37,8 +37,8 @@ describe("the recordings on this Mac", () => {
       // Saved before the reader had said anything: nothing to replay.
       if (!recording.frames.length) return;
       const label = (recording.code && printLabel(recording.code)) || undefined;
-      const { fields, reading } = replay(recording, checkTarget(recording.day), label);
-      results.push({ name, fields, values: reading.values });
+      const { fields, reading, shownFirst } = replay(recording, checkTarget(recording.day), label);
+      results.push({ name, fields, values: reading.values, shownFirst });
     });
 
   it("the report", () => {
