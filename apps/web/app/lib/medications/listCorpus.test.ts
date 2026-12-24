@@ -31,6 +31,16 @@ const SHORT: Record<string, number> = {
   DischargeStopWords: 15,
   H02VisitSummary: 19,
   H10Insulin: 19,
+  // A state the rules read wrongly or not at all (`corpus.test.ts` says which); no row of these pages is sure.
+  NoteStateHeadings: 10,
+  TableHoldColumn: 9,
+  CardsEndInSlot: 10,
+  // A hold heading nobody wrote down, under a medicine: read of the line over it, and its page unticked.
+  NoteHoldHeading: 13,
+  // A reason beside the directions that reads as more of them: its row is left in doubt.
+  TableReasonBeside: 15,
+  // Sections under headings in words no list has: the stopped ones are not read as stopped, and no row is sure.
+  NoteOwnWordSections: 13,
 };
 
 describe("the medication list corpus, read with the app's names", () => {
@@ -42,6 +52,14 @@ describe("the medication list corpus, read with the app's names", () => {
       expect(score.right).toBeGreaterThanOrEqual(SHORT[id] ?? score.of);
     },
   );
+
+  it("reads no medicine a page says was stopped with no doubt: none would open ticked as current", () => {
+    expect(scores.flatMap((score) => score.stoppedSure.map((name) => `${score.id}: ${name}`))).toEqual([]);
+  });
+
+  it("reads no row wrong and in no doubt: none would open ticked with a wrong value", () => {
+    expect(scores.flatMap((score) => score.wrongSure.map((name) => `${score.id}: ${name}`))).toEqual([]);
+  });
 
   it("names in its list of short pages only pages that are short", () => {
     const short = Object.fromEntries(

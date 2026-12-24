@@ -1,5 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import type { FocusEvent, MouseEvent, RefObject } from "react";
+import type { KitWords } from "./kit";
 
 import { CircleAlert } from "lucide-react";
 import { useEffect, useLayoutEffect } from "react";
@@ -100,14 +101,18 @@ export type TabParts = {
 
 /**
  * The tab's accessible name when it shows more than its label ("List, 12",
- * "Details, filled in, has an error"), else undefined (the label names it).
+ * "Details, filled in, has an error"), the markers in the kit's `words`, else
+ * undefined (the label names it).
  */
-export function tabName({ label, count, hasContent, check, error }: TabParts) {
+export function tabName(
+  { label, count, hasContent, check, error }: TabParts,
+  words: Pick<KitWords, "tabFilled" | "tabCheck" | "tabError">,
+) {
   const extras = [
     count === undefined ? undefined : String(count),
-    hasContent ? "filled in" : undefined,
-    hasContent && check ? "check it" : undefined,
-    error ? "has an error" : undefined,
+    hasContent ? words.tabFilled : undefined,
+    hasContent && check ? words.tabCheck : undefined,
+    error ? words.tabError : undefined,
   ].filter((part) => part !== undefined);
   return extras.length ? [label, ...extras].join(", ") : undefined;
 }

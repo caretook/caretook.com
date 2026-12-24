@@ -140,6 +140,8 @@ export default {
       how: "Toma una foto de la página del equipo de atención, de una lista del personal, de una hoja de alta o de una tarjeta, o usa una que ya tengas.",
       nothing: "Nada aquí parece un contacto.",
     },
+    // An Undo of a scan's add that left some of it.
+    undoKept: "Algunos se cambiaron o se usaron desde entonces, así que se quedan.",
     contacts: {
       title: "Contactos encontrados",
       add_one: "Agregar {{count}} contacto",
