@@ -49,3 +49,4 @@ packages/api/src/admin/waitlistAdmin.int.test.ts	admin.waitlist.invite writes th
 apps/web/app/lib/documents/uploadOutbox.browser.test.tsx	the outbox a database closed as a drain reads whether its note is sent: nothing said, the file kept, the next sign-in's drain runs (B-2167)	B-3454
 apps/web/app/components/quick-entry/quickEntryUsage.browser.test.tsx	Jot's usage events closing the sheet empty tracks nothing; a go-to line tracks jot.command and nothing else	B-3465
 apps/web/app/components/quick-entry/quickEntryUsage.browser.test.tsx	Jot's usage events a save whose write throws, then Jot closed with the line still typed, is one jot.abandoned	B-3607
+apps/web/app/components/quick-entry/quickEntryUsage.browser.test.tsx	Jot's usage events a refused save tracks nothing; closing the sheet after it is one jot.abandoned	B-3612
