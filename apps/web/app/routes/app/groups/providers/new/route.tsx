@@ -71,6 +71,8 @@ export default function NewProviderSheet({ loaderData }: Route.ComponentProps) {
         draft={draft}
         providers={providers}
         onDone={opened}
+        // A scanned page's contacts are in the list underneath: the sheet goes.
+        onScanned={close}
         onCancel={close}
       />
     </Sheet>

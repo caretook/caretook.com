@@ -117,7 +117,7 @@ export function fillFromScan({
     const asRead = read.length > (LONGEST.name ?? Infinity) || readsNoName(read) ? "" : read;
     const value = textOf(scan, key) || asRead;
     if (!value && !is) continue;
-    fill[key] = { value, scan: turn, ...(value && scan.doubt.includes(key) && { doubt: true }) };
+    fill[key] = { value, scan: turn, ...(value && scan.doubt?.includes(key) && { doubt: true }) };
     filled.add(key);
   }
   // The picks stand while the box holds what was read (or nothing): not beside a name the person typed.

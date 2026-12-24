@@ -110,7 +110,9 @@ describe("the link to the cheat sheet", () => {
     const tips = await found(panel);
     const own = page.elementLocator(tips).getByRole("link", { name: LINK_NAME });
     await expect.element(own).toBeVisible();
-    // The X comes first, then the link, then the examples; focus on any is still in the box.
+    // After the box's own button, the X comes first, then the link, then the examples; focus on any is still in the box.
+    await userEvent.tab();
+    expect(document.activeElement?.hasAttribute("data-scan-button")).toBe(true);
     await userEvent.tab();
     expect(document.activeElement).toBe(tips.querySelector("button"));
     await userEvent.tab();

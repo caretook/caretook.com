@@ -12,12 +12,17 @@ export {
   rowsApart,
   withIds,
 } from "./gatherLines";
+export { type ListedField } from "./medicationListRules";
+export { medicationListTarget, weighList } from "./medicationListTarget";
 export {
   medicationTarget,
   type ScannedField,
   type ScannedMedication,
   type ScannedProduct,
+  weighLabel,
 } from "./medicationTarget";
+export { type PageRow, pageRows } from "./pageRows";
+export { PASTED_MAX, pastedText } from "./pastedText";
 export { directionsInDoubt, printedDay } from "./medicationRules";
 export { fieldsToAsk, keepRead } from "./provenance";
 export {
@@ -44,4 +49,13 @@ export {
   type Settled,
   settledReading,
 } from "./settle";
-export type { Reading, ScanField, ScanTarget } from "./target";
+export type { Reading, ScanField, ScanListTarget, ScanRow, ScanTarget } from "./target";
+export { type ScanKind, type ScanReader, whatIsIt } from "./whatIsIt";
+export { bareContactName, type ContactField, type ContactKind, placeKindOf } from "./contactRules";
+export {
+  contactsTarget,
+  isContactKind,
+  isPlaceContact,
+  type ScannedContact,
+  weighContacts,
+} from "./contactsTarget";
