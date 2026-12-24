@@ -51,6 +51,9 @@ it("carries a table that reads as one", () => {
   expect(
     lines.filter((line) => !/^\d{8,9}\t[^\t]+\t[^\t]*\t[a-z]+\t(?:prescription|otc)$/.test(line)),
   ).toEqual([]);
+  // The apps carry it whole and no build budget weighs it (`scripts/build/native.mjs` copies it in): a rebuild
+  // that doubles it must fail here.
+  expect(packed.length).toBeLessThan(2_000_000);
 });
 
 it("says so when the table doesn't load, fills nothing, and asks again the next time", async () => {
