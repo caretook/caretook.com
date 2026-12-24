@@ -20,6 +20,10 @@ export type PageScore = {
   of: number;
   sure: number;
   rows: number;
+  /** The rows the page says were stopped that were read with no doubt of any kind: they would open ticked as current. */
+  stoppedSure: string[];
+  /** Rows read wrong in some value and in no doubt: they would open ticked, wrong. */
+  wrongSure: string[];
   /** What is wrong, a line a row: for the person changing a rule. */
   misses: string[];
 };
@@ -47,6 +51,8 @@ export function scorePage(page: CorpusPage, read: readonly ScanRow<ListedField>[
   const misses: string[] = [];
   let right = 0;
   let sure = 0;
+  const stoppedSure: string[] = [];
+  const wrongSure: string[] = [];
   for (const row of page.rows) {
     const at = left.findIndex(({ reading: { values } }) =>
       names(row).some((one) => said(one) === said(values.name) || said(one) === said(values.nameRead)),
@@ -57,9 +63,11 @@ export function scorePage(page: CorpusPage, read: readonly ScanRow<ListedField>[
     }
     const [found] = left.splice(at, 1);
     const got = points(row, found!);
+    if (row.stopped && !found!.doubt) stoppedSure.push(row.name);
     const wrong = Object.entries(got).flatMap(([key, ok]) => (ok ? [] : [key]));
     right += 4 - wrong.length;
-    if (!wrong.length && found!.doubt !== "unsure") sure++;
+    if (wrong.length && !found!.doubt) wrongSure.push(`${row.name} (${wrong.join(",")})`);
+    if (!wrong.length && found!.doubt !== "unsure" && found!.doubt !== "page") sure++;
     if (wrong.length)
       misses.push(
         `wrong ${wrong.join(",")}: want ${JSON.stringify(row)} got ${JSON.stringify(found!.reading.values)} ${found!.doubt ?? ""}`,
@@ -72,6 +80,8 @@ export function scorePage(page: CorpusPage, read: readonly ScanRow<ListedField>[
     of: 4 * (page.rows.length + left.length),
     sure,
     rows: page.rows.length,
+    stoppedSure,
+    wrongSure,
     misses,
   };
 }

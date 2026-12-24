@@ -24,7 +24,13 @@ import {
 import { contactDiffers, SHARED_FIELDS } from "../domain/profiles/profileVisibility";
 import { isError, newError } from "../errors";
 import { SYSTEM_USER } from "../constants";
-import { careGroupMemberModel, careGroupModel, connectorImportUseModel, providerModel } from "../models";
+import {
+  careGroupMemberModel,
+  careGroupModel,
+  connectorImportUseModel,
+  providerModel,
+  providerPlaceModel,
+} from "../models";
 import { hasGroupRole, rejectError, WRITERS } from "../permissions";
 import { refuseContactEdit } from "./contactAccess";
 import { setContactRank } from "./emergencyContactService";
@@ -459,13 +465,29 @@ export const remove = (ctx: ServiceContext, id: string) =>
  * Whether the live provider `id` was changed, or anything live names it, since
  * it was made: an Undo of making it then leaves it. Its row is locked until
  * `ctx.tx` ends, so a new link to it waits. One gone, or the actor can't see: false.
+ * `withPlaces`: the places the member who made it gave it came with it (a page
+ * of contacts added at once), so they are no change.
  */
-export const isUsedSinceAdded = (ctx: ServiceContext & { tx: Tx }, id: string) =>
+export const isUsedSinceAdded = (
+  ctx: ServiceContext & { tx: Tx },
+  id: string,
+  { withPlaces = false }: { withPlaces?: boolean } = {},
+) =>
   withTransaction(async (tx) => {
     const row = await providerModel.getById(id, { ...ctx, tx });
     if (isError(row)) return row;
     if (!row) return false;
-    const uses = await connectorImportUseModel.useOf(row.groupId, "provider", [row.id], [row.createdAt], tx);
+    const times = [row.createdAt];
+    if (withPlaces) {
+      const places = await providerPlaceModel.list({
+        authUser: SYSTEM_USER,
+        tx,
+        filter: { groupId: { type: "eq", value: row.groupId }, providerId: { type: "eq", value: id } },
+      });
+      if (isError(places)) return places;
+      for (const link of places.data) if (link.createdBy === row.createdBy) times.push(link.updatedAt);
+    }
+    const uses = await connectorImportUseModel.useOf(row.groupId, "provider", [row.id], times, tx);
     if (isError(uses)) return uses;
     const use = uses.get(row.id);
     return use === "changed" || use === "neededBy";

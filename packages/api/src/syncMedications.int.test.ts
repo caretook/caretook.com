@@ -5,6 +5,7 @@ import {
   dueDoses,
   getDb,
   medicationChangeId,
+  MEDICATION_UNDO_ADD_METADATA,
   medicationModel,
   medicationPassService,
   medicationService,
@@ -799,6 +800,40 @@ describe("sync.upload: doses and medication notes", () => {
       subject: "medication",
       medicationId: id,
     });
+  });
+});
+
+// One device adds a list of medications and undoes it: what the group did with one meanwhile, it hasn't synced.
+describe("sync.upload: an Undo of adding medications", () => {
+  it.each(["nothing", "an edit"])("after another writer made %s", async (since) => {
+    const owner = await createUser("owner");
+    const other = await createUser("other");
+    const { group, recipient } = await createGroup(owner, [{ user: other.user, role: "caretaker" }]);
+    const own = clientFor(owner.ctx.authUser);
+    const id = randomUUID();
+    const started = changeRow(group.id, recipient.id, id, SAVED_AT, { change: "started" });
+    const made = [
+      { op: "PUT" as const, table: "medication", id, data: medicationRow(group.id, recipient.id) },
+      started,
+    ];
+    expect(await outcomes(own, made)).toEqual(["applied", "applied"]);
+    if (since === "an edit") {
+      const edit = { directions: "With food", updated_at: EDITED_AT };
+      expect(
+        await outcomes(clientFor(other.ctx.authUser), [{ op: "PATCH", table: "medication", id, data: edit }]),
+      ).toEqual(["applied"]);
+    }
+
+    const gone = { deleted_at: EDITED_AT, updated_at: EDITED_AT };
+    const undo = [
+      { op: "PATCH" as const, table: "timeline_entry", id: started.id, data: gone },
+      { op: "PATCH" as const, table: "medication", id, data: { ...gone, name: "" } },
+    ].map((op) => ({ ...op, metadata: MEDICATION_UNDO_ADD_METADATA }));
+    expect(await outcomes(own, undo)).toEqual(["applied", "applied"]);
+    const kept = since !== "nothing";
+    expect(!!ok(await medicationService.getById(owner.ctx, id))).toBe(kept);
+    // Its "started" entry goes or stays with it.
+    expect(!!ok(await timelineEntryService.getById(owner.ctx, started.id))).toBe(kept);
   });
 });
 

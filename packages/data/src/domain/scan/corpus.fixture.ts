@@ -1549,4 +1549,185 @@ Warfarin Tablet 5 MG Give 1 tablet by mouth one time a day
       row("Warfarin", "5 mg", "Give 1 tablet by mouth one time a day", "stopped"),
     ],
   },
+  // Words of state the rules read wrongly or not at all (a second independent read, 2026-12-24). Which line a
+  // lone state belongs to, a heading or a column nobody wrote down, an end hidden in a slot: on such a page no
+  // row is sure (`listState.test.ts`), whatever each row is read as.
+  {
+    id: "CardsLoneStop",
+    paper: "pharmacy",
+    lines: pasted(`
+Lisinopril 10 mg tablet
+Take 1 tablet daily
+Discontinued
+Metformin 500 mg tablet
+Take 1 tablet twice daily
+Atorvastatin 40 mg tablet
+Take 1 tablet at bedtime
+`),
+    rows: [
+      row("Lisinopril", "10 mg", "Take 1 tablet daily", "stopped"),
+      row("Metformin", "500 mg", "Take 1 tablet twice daily"),
+      row("Atorvastatin", "40 mg", "Take 1 tablet at bedtime"),
+    ],
+  },
+  {
+    id: "NoteStateHeadings",
+    paper: "note",
+    lines: pasted(`
+Medications on hold
+Warfarin 5 mg tablet take 1 tablet daily
+Finished medications
+Sertraline 50 mg tablet take 1 tablet daily
+Current medications
+Lisinopril 10 mg tablet take 1 tablet daily
+`),
+    rows: [
+      row("Warfarin", "5 mg", "take 1 tablet daily", "stopped"),
+      row("Sertraline", "50 mg", "take 1 tablet daily", "stopped"),
+      row("Lisinopril", "10 mg", "take 1 tablet daily"),
+    ],
+  },
+  {
+    id: "TableHoldColumn",
+    paper: "portal",
+    lines: pasted(`
+Medication\tStrength\tDirections\tOn hold
+Warfarin\t5 mg\tTake 1 tablet daily\tYes
+Lisinopril\t10 mg\tTake 1 tablet daily\tNo
+Metformin\t500 mg\tTake 1 tablet twice daily\tNo
+`),
+    rows: [
+      row("Warfarin", "5 mg", "Take 1 tablet daily", "stopped"),
+      row("Lisinopril", "10 mg", "Take 1 tablet daily"),
+      row("Metformin", "500 mg", "Take 1 tablet twice daily"),
+    ],
+  },
+  {
+    id: "CardsEndInSlot",
+    paper: "pharmacy",
+    lines: pasted(`
+Sertraline 50 mg tablet
+Take 1 tablet daily
+Started: 1/5/2026-3/4/2026
+Metformin 500 mg tablet
+Take 1 tablet twice daily
+Prescribed by: Dr. Lark COMPLETED
+Lisinopril 10 mg tablet
+Take 1 tablet daily
+Prescribed by: Dr. Lark
+`),
+    rows: [
+      row("Sertraline", "50 mg", "Take 1 tablet daily", "stopped"),
+      row("Metformin", "500 mg", "Take 1 tablet twice daily", "stopped"),
+      row("Lisinopril", "10 mg", "Take 1 tablet daily"),
+    ],
+  },
+  // A heading of state nobody wrote down, straight under a medicine's line (the supervisor's seventh unseen
+  // set, 2026-12-24): it is no line of the medicine over it.
+  {
+    id: "NoteHoldHeading",
+    paper: "discharge",
+    lines: pasted(`
+Keep taking:
+Lisinopril 10 mg tablet take 1 tablet daily
+Metformin 500 mg tablet take 1 tablet twice daily
+On hold until your surgeon says to restart:
+Warfarin 5 mg tablet take 1 tablet daily
+Aspirin 81 mg tablet take 1 tablet daily
+`),
+    rows: [
+      row("Lisinopril", "10 mg", "take 1 tablet daily"),
+      row("Metformin", "500 mg", "take 1 tablet twice daily"),
+      row("Warfarin", "5 mg", "take 1 tablet daily", "stopped"),
+      row("Aspirin", "81 mg", "take 1 tablet daily", "stopped"),
+    ],
+  },
+  // A pharmacy's line pairs, "Rx:" over "Sig:" (the supervisor's eighth unseen set, 2026-12-24): each medicine
+  // got the one before's directions.
+  {
+    id: "NoteRxSig",
+    paper: "pharmacy",
+    lines: pasted(`
+Rx: Lisinopril 10 mg tablet
+Sig: Take 1 tablet daily
+Rx: Metformin 500 mg tablet
+Sig: Take 1 tablet twice daily with meals
+Rx: Sertraline 50 mg tablet
+Sig: Take 1 tablet every morning
+Rx: Gabapentin 300 mg capsule
+Sig: Take 1 capsule at bedtime
+`),
+    rows: [
+      row("Lisinopril", "10 mg", "Take 1 tablet daily"),
+      row("Metformin", "500 mg", "Take 1 tablet twice daily with meals"),
+      row("Sertraline", "50 mg", "Take 1 tablet every morning"),
+      row("Gabapentin", "300 mg", "Take 1 capsule at bedtime"),
+    ],
+  },
+  // A reason's column close beside the directions (the supervisor's sixth unseen set): where a row's
+  // directions reach under "Reason", the two print as one run of words, and a reason that reads as directions
+  // goes into them.
+  {
+    id: "TableReasonBeside",
+    paper: "doctor",
+    lines: printed(
+      [0, 170, 250, 450, 610, 720, 790],
+      `
+Medication | Strength | Directions | Reason | Prescriber | Qty | Refills
+Warfarin | 5 mg | Take 1 tablet every evening | Atrial fibrillation | Dr. Lark | 30 | 2
+Furosemide | 20 mg | Take 1 tablet twice daily | Swelling | Dr. Okafor | 60 | 0
+Losartan | 50 mg | Take 1 tablet daily | Blood pressure | Dr. Okafor | 90 | 1
+Sertraline | 50 mg | Take 1 tablet at bedtime | Sleep and appetite | Dr. Lark | 30 | 3
+`,
+    ),
+    rows: [
+      row("Warfarin", "5 mg", "Take 1 tablet every evening"),
+      row("Furosemide", "20 mg", "Take 1 tablet twice daily"),
+      row("Losartan", "50 mg", "Take 1 tablet daily"),
+      row("Sertraline", "50 mg", "Take 1 tablet at bedtime"),
+    ],
+  },
+  // Sections under headings in words no list has (the supervisor's ninth unseen set, 2026-12-24), and a tail
+  // of the directions that says a state in words no list has.
+  {
+    id: "NoteOwnWordSections",
+    paper: "note",
+    lines: pasted(`
+~ Using these ~
+Lisinopril 10 mg 1 daily
+Metformin 500 mg 1 twice a day
+~ Not using anymore ~
+Warfarin 5 mg 1 daily
+Sertraline 50 mg 1 every morning, ran out and not renewing
+`),
+    rows: [
+      row("Lisinopril", "10 mg", "1 daily"),
+      row("Metformin", "500 mg", "1 twice a day"),
+      row("Warfarin", "5 mg", "1 daily", "stopped"),
+      row("Sertraline", "50 mg", "1 every morning", "stopped"),
+    ],
+  },
+  // A clinic's short words after "Sig:" (the supervisor's eighth unseen set): the line began an entry of its
+  // own with no name, and was dropped unseen under a ticked row.
+  {
+    id: "NoteRxSigShort",
+    paper: "doctor",
+    lines: pasted(`
+Example Neurology Associates
+Rx: gabapentin 300 mg cap
+Sig: 1 cap PO TID
+Rx: sertraline 50 mg tab
+Sig: 1 tab PO daily
+Rx: furosemide 20 mg tab
+Sig: 1 tab PO BID
+Rx: losartan 50 mg tab
+Sig: 1 tab PO qHS
+`),
+    rows: [
+      row("Gabapentin", "300 mg", "1 cap PO TID"),
+      row("Sertraline", "50 mg", "1 tab PO daily"),
+      row("Furosemide", "20 mg", "1 tab PO BID"),
+      row("Losartan", "50 mg", "1 tab PO qHS"),
+    ],
+  },
 ];

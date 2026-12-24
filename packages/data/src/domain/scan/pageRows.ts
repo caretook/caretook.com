@@ -288,6 +288,8 @@ export function pageEntries(
   rows: readonly PageRow[],
   starts: (row: PageRow) => boolean,
   alone: (row: PageRow) => boolean = () => false,
+  /** A row that ends what stands over it (a page's foot): what follows joins no entry above. */
+  closes: (row: PageRow) => boolean = () => false,
 ): PagePart[] {
   const parts: PagePart[] = [];
   const tall = median(rows.map((one) => height(one.place))) || 1;
@@ -318,9 +320,11 @@ export function pageEntries(
     const below = !next || !cut ? between.length : cut[1]! - off + 1;
     const first = next?.places[0];
     const mine: PageRow[] = [];
+    let closed = false;
     between.forEach((one, i) => {
+      closed ||= closes(one);
       if (alone(one)) parts.push({ other: one });
-      else if (i < above) entry!.push(one);
+      else if (i < above && !closed) entry!.push(one);
       else if (i >= below && first && one.place.left >= first.right - tall / 4) mine.push(one);
       else parts.push({ other: one });
     });
