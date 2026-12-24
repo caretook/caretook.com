@@ -19,6 +19,16 @@ export type LabPageScore = {
   /** Rows wholly right and not said to be unsure. */
   sure: number;
   rows: number;
+  /** Rows read with no mark of doubt, the invented ones too: what a person would save without a look. */
+  unmarked: number;
+  /** Of those, the rows with something wrong: the fault that matters, for nothing asks for a look. */
+  wrongUnmarked: number;
+  /** Of those, the rows whose value is another's or none: a value on the wrong test's row. */
+  wrongValueUnmarked: number;
+  /** Rows read from no test: a comment, the patient's block, a table of categories. */
+  invented: number;
+  /** Rows the page has that were not read. */
+  missed: number;
   /** What is wrong, a line a row: for the person changing a rule. */
   misses: string[];
 };
@@ -37,7 +47,8 @@ const POINTS: Record<string, readonly LabKey[]> = {
 export function scoreLabPage(page: LabFixturePage, read: readonly ScanRow<LabKey>[]): LabPageScore {
   const left = [...read];
   const misses: string[] = [];
-  let [right, sure] = [0, 0];
+  let [right, sure, wrongUnmarked, wrongValueUnmarked, missed] = [0, 0, 0, 0, 0];
+  const unmarked = read.filter((row) => row.doubt !== "unsure").length;
   const take = (row: LabFixtureRow, same: (values: Partial<Record<LabKey, string>>) => boolean) => {
     const at = left.findIndex(({ reading }) => same(reading.values));
     return at < 0 ? undefined : left.splice(at, 1)[0];
@@ -51,6 +62,7 @@ export function scoreLabPage(page: LabFixturePage, read: readonly ScanRow<LabKey
       ) ?? take(row, (values) => said(values.name) === said(row.values.name));
     if (!found) {
       misses.push(`missed ${JSON.stringify(row.values)}`);
+      missed++;
       continue;
     }
     const wrong = Object.entries(POINTS).flatMap(([point, keys]) =>
@@ -58,18 +70,33 @@ export function scoreLabPage(page: LabFixturePage, read: readonly ScanRow<LabKey
     );
     right += 6 - wrong.length;
     if (!wrong.length && found.doubt !== "unsure") sure++;
+    if (wrong.length && found.doubt !== "unsure") {
+      wrongUnmarked++;
+      if (wrong.includes("result")) wrongValueUnmarked++;
+    }
     if (wrong.length)
       misses.push(
         `wrong ${wrong.join(",")}: want ${JSON.stringify(row.values)} got ${JSON.stringify(found.reading.values)}`,
       );
   }
-  for (const extra of left) misses.push(`invented ${JSON.stringify(extra.reading.values)}`);
+  for (const extra of left) {
+    misses.push(`invented ${JSON.stringify(extra.reading.values)}`);
+    if (extra.doubt !== "unsure") {
+      wrongUnmarked++;
+      wrongValueUnmarked++;
+    }
+  }
   return {
     id: page.id,
     right,
     of: 6 * (page.rows.length + left.length),
     sure,
     rows: page.rows.length,
+    unmarked,
+    wrongUnmarked,
+    wrongValueUnmarked,
+    invented: left.length,
+    missed,
     misses,
   };
 }
@@ -78,9 +105,18 @@ export function scoreLabPage(page: LabFixturePage, read: readonly ScanRow<LabKey
 export const scoreLabPages = (pages: readonly LabFixturePage[]): LabPageScore[] =>
   pages.map((page) => scoreLabPage(page, readLabReport({ lines: level(page.lines), barcodes: [] })));
 
-/** A set's points as one line: "fitted 412/420 (98%), sure rows 66/70". */
+/**
+ * A set's points as one line: "fitted 412/420 (98%), rows read 68/70, sure and right 66 of 67 unmarked, wrong
+ * without a mark 1 (0 a value on the wrong row), invented 0".
+ */
 export const labTotals = (name: string, scores: readonly LabPageScore[]) => {
   const sum = (pick: (one: LabPageScore) => number) => scores.reduce((all, one) => all + pick(one), 0);
   const [right, of] = [sum((one) => one.right), sum((one) => one.of)];
-  return `${name} ${right}/${of} (${Math.round((100 * right) / of)}%), sure rows ${sum((one) => one.sure)}/${sum((one) => one.rows)}`;
+  const rows = sum((one) => one.rows);
+  return (
+    `${name} ${right}/${of} (${Math.round((100 * right) / of)}%), rows read ${rows - sum((one) => one.missed)}/${rows}, ` +
+    `sure and right ${sum((one) => one.sure)} of ${sum((one) => one.unmarked)} unmarked, ` +
+    `wrong without a mark ${sum((one) => one.wrongUnmarked)} (${sum((one) => one.wrongValueUnmarked)} a value on the wrong row), ` +
+    `invented ${sum((one) => one.invented)}`
+  );
 };

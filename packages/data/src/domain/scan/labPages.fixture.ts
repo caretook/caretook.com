@@ -34,6 +34,11 @@ export const at = (x: number, y: number, text: string): ScanLine => ({
 /** Lines as pasted: no places, a tab between a table's cells. */
 export const typed = (...lines: string[]): ScanLine[] => lines.map((text) => ({ text }));
 
+/** A value in a portal's large type: taller than a line, at the same place. */
+const big = (x: number, y: number, text: string): ScanLine => ({
+  text,
+  box: { x, y: y * 24, width: text.length * 18, height: 34 },
+});
 const pasted = (text: string) => typed(...text.trim().split("\n"));
 /** Cells parted by "|", each at its column's place; an empty line skips a row. */
 const printed = (columns: readonly number[], text: string): ScanLine[] =>
@@ -45,7 +50,7 @@ const printed = (columns: readonly number[], text: string): ScanLine[] =>
     );
 /** A right row: its range as printed ("135 - 145" is low and high), its flag as the reading has it. */
 const v = (name: string, result: string, unit = "", range = "", flag = ""): LabFixtureRow => {
-  const two = /^(-?[\d.]+)\s*-\s*(-?[\d.]+)$/.exec(range);
+  const two = /^(-?[\d.,]+)\s*-\s*(-?[\d.,]+)$/.exec(range);
   return {
     values: {
       name,
@@ -362,5 +367,167 @@ Iron\t62\tug/dL\t50 - 170
 Transferrin\t250\tmg/dL\t200 - 360
 `),
     rows: [v("Iron", "62", "ug/dL", "50 - 170"), v("Transferrin", "250", "mg/dL", "200 - 360")],
+  },
+  {
+    id: "L13StackedPasted",
+    layout: "a portal's page pasted: each test a block of lines, its value and range under their own words",
+    lines: pasted(`
+Test results
+Basic metabolic panel
+Collected on Dec 9, 2026 8:10 AM
+Ordered by Dr. R. Placeholder
+Sodium
+Your value
+138 mmol/L
+Standard range
+135 - 145 mmol/L
+Potassium
+Your value
+5.6 mmol/L
+Standard range
+3.5 - 5.1 mmol/L
+High
+Glucose
+Your value
+91 mg/dL
+Standard range
+70 - 99 mg/dL
+eGFR
+Your value
+>60 mL/min/1.73m2
+Standard range
+>=60 mL/min/1.73m2
+Calcium
+Your value
+8.1 mg/dL
+Standard range
+8.6 - 10.2 mg/dL
+Low
+`),
+    rows: on(
+      "2026-12-09",
+      v("Sodium", "138", "mmol/L", "135 - 145"),
+      v("Potassium", "5.6", "mmol/L", "3.5 - 5.1", "high"),
+      v("Glucose", "91", "mg/dL", "70 - 99"),
+      v("eGFR", ">60", "mL/min/1.73m2", ">=60 mL/min/1.73m2"),
+      v("Calcium", "8.1", "mg/dL", "8.6 - 10.2", "low"),
+    ),
+  },
+  {
+    id: "L14StackedBarsPasted",
+    layout: "a portal's blocks with the range on one line, a word for the flag and a bar's leftover numbers",
+    lines: pasted(`
+Northgate Example Health
+Lipid panel
+Date collected: 11/20/2026
+Total cholesterol
+212 mg/dL
+Normal range: <200 mg/dL
+Out of range
+HDL cholesterol
+48 mg/dL
+Normal range: 40 - 60 mg/dL
+In range
+40
+60
+Triglycerides
+171 mg/dL
+Reference range: 0 - 149 mg/dL
+High
+0
+149
+171
+LDL calculated
+130 mg/dL
+Normal range: 0 - 99 mg/dL
+High
+Hepatitis C antibody
+Nonreactive
+Normal range: Nonreactive
+This result was reviewed by your care team.
+`),
+    rows: on(
+      "2026-11-20",
+      v("Total cholesterol", "212", "mg/dL", "<200 mg/dL", "abnormal"),
+      v("HDL cholesterol", "48", "mg/dL", "40 - 60"),
+      v("Triglycerides", "171", "mg/dL", "0 - 149", "high"),
+      v("LDL calculated", "130", "mg/dL", "0 - 99", "high"),
+      v("Hepatitis C antibody", "Nonreactive", "", "Nonreactive"),
+    ),
+  },
+  {
+    id: "L15StackedPdf",
+    layout: "a portal's page saved as a PDF: the value in large type on its own line, the unit under it",
+    lines: [
+      at(40, 0, "Northgate Example Health"),
+      at(40, 1, "Thyroid and iron studies"),
+      at(40, 2, "Collected: 10/06/2026 9:15 AM"),
+      at(300, 2, "Resulted: 10/07/2026"),
+      at(40, 4, "TSH"),
+      big(40, 5, "6.8"),
+      at(300, 5, "High"),
+      at(40, 7, "mIU/L"),
+      at(40, 8, "Normal range: 0.4 - 4.5 mIU/L"),
+      at(40, 10, "Free T4"),
+      big(40, 11, "1.1"),
+      at(40, 13, "ng/dL"),
+      at(40, 14, "Normal range: 0.8 - 1.8 ng/dL"),
+      at(40, 16, "Ferritin"),
+      big(40, 17, "9"),
+      at(300, 17, "Low"),
+      at(40, 19, "ng/mL"),
+      at(40, 20, "Normal range: 15 - 150 ng/mL"),
+      at(40, 22, "Iron saturation"),
+      big(40, 23, "12"),
+      at(300, 23, "Low"),
+      at(40, 25, "%"),
+      at(40, 26, "Normal range: 20 - 50 %"),
+      at(40, 30, "Page 1 of 1"),
+    ],
+    rows: on(
+      "2026-10-06",
+      v("TSH", "6.8", "mIU/L", "0.4 - 4.5", "high"),
+      v("Free T4", "1.1", "ng/dL", "0.8 - 1.8"),
+      v("Ferritin", "9", "ng/mL", "15 - 150", "low"),
+      v("Iron saturation", "12", "%", "20 - 50", "low"),
+    ),
+  },
+  {
+    id: "L16StackedSpanishPasted",
+    layout: "a portal's blocks in Spanish, decimal commas",
+    lines: pasted(`
+Resultados de laboratorio
+Fecha de toma: 05/03/2026
+Glucosa
+Su resultado
+112 mg/dL
+Valores de referencia
+70 - 99 mg/dL
+Alto
+Creatinina
+Su resultado
+0,9 mg/dL
+Valores de referencia
+0,6 - 1,2 mg/dL
+Hemoglobina
+Su resultado
+11,4 g/dL
+Valores de referencia
+12,0 - 16,0 g/dL
+Bajo
+Colesterol total
+Su resultado
+231 mg/dL
+Valores de referencia
+<200 mg/dL
+Fuera de rango
+`),
+    rows: on(
+      "2026-03-05",
+      v("Glucosa", "112", "mg/dL", "70 - 99", "high"),
+      v("Creatinina", "0,9", "mg/dL", "0,6 - 1,2"),
+      v("Hemoglobina", "11,4", "g/dL", "12,0 - 16,0", "low"),
+      v("Colesterol total", "231", "mg/dL", "<200 mg/dL", "abnormal"),
+    ),
   },
 ];

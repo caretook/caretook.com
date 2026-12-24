@@ -108,6 +108,101 @@ describe("readLabReport", () => {
   });
 });
 
+describe("a portal's stacked page", () => {
+  const values = (...lines: string[]) => rowsOf(typed(...lines)).map((row) => row.reading.values);
+
+  it("reads a test's block: its name, the value and the range under their own words, a word for the flag", () => {
+    const rows = rowsOf(
+      typed(
+        "Potassium",
+        "Your value",
+        "5.6 mmol/L",
+        "Standard range",
+        "3.5 - 5.1 mmol/L",
+        "High",
+        "Sodium",
+        "Your value",
+        "138 mmol/L",
+        "Standard range",
+        "135 - 145 mmol/L",
+      ),
+    );
+    expect(rows.map((row) => row.reading.values)).toEqual([
+      { name: "Potassium", result: "5.6", unit: "mmol/L", low: "3.5", high: "5.1", flag: "high" },
+      { name: "Sodium", result: "138", unit: "mmol/L", low: "135", high: "145" },
+    ]);
+    expect(rows.every((row) => !row.doubt)).toBe(true);
+    // The printed lines the row came from, for the review to show.
+    expect(rows[0]!.source).toBe("Potassium\nYour value\n5.6 mmol/L\nStandard range\n3.5 - 5.1 mmol/L\nHigh");
+  });
+
+  it("takes a bar's leftover numbers for nothing, and a range in words as its words", () => {
+    expect(
+      values(
+        "HDL cholesterol",
+        "48 mg/dL",
+        "Normal range: 40 - 60 mg/dL",
+        "In range",
+        "40",
+        "60",
+        "Total cholesterol",
+        "212 mg/dL",
+        "Normal range: <200 mg/dL",
+        "Out of range",
+      ),
+    ).toEqual([
+      { name: "HDL cholesterol", result: "48", unit: "mg/dL", low: "40", high: "60" },
+      { name: "Total cholesterol", result: "212", unit: "mg/dL", rangeText: "<200 mg/dL", flag: "abnormal" },
+    ]);
+  });
+
+  it("reads the unit on its own line under the value, and a name that ends in a number", () => {
+    expect(
+      values(
+        "Free T4",
+        "1.1",
+        "ng/dL",
+        "Normal range: 0.8 - 1.8 ng/dL",
+        "TSH",
+        "6.8",
+        "mIU/L",
+        "Normal range: 0.4 - 4.5",
+      ),
+    ).toEqual([
+      { name: "Free T4", result: "1.1", unit: "ng/dL", low: "0.8", high: "1.8" },
+      { name: "TSH", result: "6.8", unit: "mIU/L", low: "0.4", high: "4.5" },
+    ]);
+  });
+
+  it("reads one block alone when its words name the value or the range, and nothing from bare words over numbers", () => {
+    expect(values("Hemoglobin A1c", "Your value", "6.9 %", "Standard range", "4.0 - 5.6 %")).toEqual([
+      { name: "Hemoglobin A1c", result: "6.9", unit: "%", low: "4.0", high: "5.6" },
+    ]);
+    expect(values("Room", "12", "Floor", "3", "Visitors", "2")).toEqual([]);
+    expect(values("Sodium 138")).toEqual([]);
+  });
+
+  it("says a block with a name and a value but no range is unsure, beside ones that have theirs", () => {
+    const rows = rowsOf(
+      typed(
+        "Sodium",
+        "138 mmol/L",
+        "Normal range: 135 - 145",
+        "Urine color",
+        "Yellow",
+        "Potassium",
+        "4.1 mmol/L",
+        "Normal range: 3.5 - 5.1",
+      ),
+    );
+    expect(rows.map((row) => [row.reading.values.name, row.reading.values.result, row.doubt])).toEqual([
+      ["Sodium", "138", undefined],
+      ["Urine color", "Yellow", "unsure"],
+      ["Potassium", "4.1", undefined],
+    ]);
+  });
+});
+
 describe("what a page is", () => {
   const names = drugNames(PAGE_DRUGS);
   const list = medicationListTarget({
