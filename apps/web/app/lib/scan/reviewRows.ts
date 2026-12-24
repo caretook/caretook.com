@@ -126,6 +126,23 @@ export function settleRow<Key extends string>(
 }
 
 /**
+ * The rows after one thing said for the whole page settles a field in every row (the page's day): each row in
+ * doubt by that field loses that doubt, and is ticked when nothing is left against it, unless the person took
+ * its tick off. No row counts as edited: nobody looked at it.
+ */
+export function settleAll<Key extends string>(
+  rows: readonly ReviewRow<Key>[],
+  key: Key,
+  rules: ReviewRules<Key>,
+): ReviewRow<Key>[] {
+  return rows.map((row) => {
+    if (!row.unsure.includes(key)) return row;
+    const now = { ...row, ...answered(row, key) };
+    return { ...now, ticked: now.ticked || (clear(now, rules) && !now.unticked) };
+  });
+}
+
+/**
  * The rows after a value is typed into one. What is typed wins and settles its field; `accept` gives it as it is
  * kept (cut to its limit), or nothing. The edited row is ticked when nothing stands against it any more (a name,
  * not in the group, no twin, not stopped): an edit is the person's look at it. What it makes unfit (no name now,

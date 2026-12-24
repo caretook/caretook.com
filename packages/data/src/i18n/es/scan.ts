@@ -198,12 +198,12 @@ export default {
       ask: "Se leyó «{{value}}». ¿Es correcto?",
       askLikely: "Se leyó «{{value}}». ¿Es {{likely}}?",
       askRead: "Se leyó «{{value}}».",
-      leadPickDay_one: "La página no tiene fecha: elige el día de este resultado.",
-      leadPickDay_many: "La página no tiene fecha: elige el día de estos resultados.",
-      leadPickDay_other: "La página no tiene fecha: elige el día de estos resultados.",
-      leadDayUnread_one: "No se pudo leer la fecha de la página: elige el día de este resultado.",
-      leadDayUnread_many: "No se pudo leer la fecha de la página: elige el día de estos resultados.",
-      leadDayUnread_other: "No se pudo leer la fecha de la página: elige el día de estos resultados.",
+      leadPickDay_one:
+        "La página no dice con claridad cuándo se tomó la muestra. Elige el día de este resultado.",
+      leadPickDay_many:
+        "La página no dice con claridad cuándo se tomó la muestra. Elige el día de estos resultados.",
+      leadPickDay_other:
+        "La página no dice con claridad cuándo se tomó la muestra. Elige el día de estos resultados.",
       dayLabel: "Día de estos resultados",
       checking: "Comprobando qué resultados ya están aquí…",
       unchecked:

@@ -199,10 +199,10 @@ export const scan = defineNamespace("scan", {
     ask: "Read as “{{value}}”. Is that right?",
     askLikely: "Read as “{{value}}”. Is it {{likely}}?",
     askRead: "Read as “{{value}}”.",
-    leadPickDay_one: "No date on the page: pick the day this goes on.",
-    leadPickDay_other: "No date on the page: pick the day these go on.",
-    leadDayUnread_one: "The page's date couldn't be read: pick the day this goes on.",
-    leadDayUnread_other: "The page's date couldn't be read: pick the day these go on.",
+    leadPickDay_one:
+      "The page doesn't say clearly when the sample was taken. Pick the day this result is from.",
+    leadPickDay_other:
+      "The page doesn't say clearly when the sample was taken. Pick the day these results are from.",
     dayLabel: "Day of these results",
     checking: "Checking which results are already here…",
     unchecked: "Couldn't check which results are already here: look for ones you have before you add them.",

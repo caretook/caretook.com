@@ -113,12 +113,12 @@ const DATE_NAMES: readonly { spanish: boolean; names: string }[][] = [
     {
       spanish: false,
       names:
-        "(?:date |date and time |specimen |sample )?(?:collected|collection|drawn|taken)(?: date| time| on| at| date time| date and time)*|date of (?:collection|service|test|exam|specimen)|(?:collection|specimen|sample|test|service|draw|exam) date(?: time)?|coll|colld|cltd|clct",
+        "(?:date |date and time |specimen |sample )?(?:collected|collection|drawn|taken)(?: date| time| on| at| date time| date and time)*|date of (?:collection|service|test|exam|specimen)|(?:collection|specimen|sample|test|service|draw|exam) date(?: time)?|coll(?:d|\\.)?(?: ?(?:dt|date))?|cltd|clct",
     },
     {
       spanish: true,
       names:
-        "fecha (?:y hora )?de (?:la )?(?:toma|recoleccion|extraccion|muestra|obtencion|examen|estudio|analisis|coleccion|recogida)(?: de (?:la )?muestra)?|toma de (?:la )?muestra|recolectad[oa](?: el)?|fecha de la prueba",
+        "fecha (?:y hora )?de (?:la )?(?:toma|recoleccion|extraccion|muestra|obtencion|examen|estudio|analisis|coleccion|recogida)(?: de (?:la )?muestra)?|toma de (?:la )?muestra|recolectad[oa](?: el)?|fecha de la prueba|f\\.? ?(?:de )?(?:extr|extraccion|toma|muestra)",
     },
   ],
   [
@@ -239,7 +239,10 @@ const FLAGS: readonly (readonly ["high" | "low" | "abnormal" | "none", RegExp])[
  * for a mark that says the value is in range, and nothing for words that are no flag. A Spanish page's "A" and
  * "B" are alto and bajo.
  */
-export function labFlagOf(text: string, spanish = false): "high" | "low" | "abnormal" | "none" | undefined {
+export function labFlagOf(
+  text: string,
+  spanish = false,
+): "high" | "low" | "abnormal" | "none" | "unknown" | undefined {
   const said = text
     .normalize("NFD")
     .replace(/\p{M}/gu, "")
@@ -250,19 +253,43 @@ export function labFlagOf(text: string, spanish = false): "high" | "low" | "abno
   if (EMPTY.test(said)) return "none";
   // What the page's own legend says a mark means comes first ("H = Abnormal").
   const own = pageLegend?.get(said);
-  if (own) return own;
+  // A mark the legend gives another meaning ("* sent to an outside lab") is no flag.
+  if (own) return own === "note" ? "none" : own;
+  // A mark of signs nobody explains means something, and nothing says what: kept, in doubt, never guessed.
+  if (UNEXPLAINED.test(said)) return "unknown";
   if (spanish && (said === "a" || said === "b")) return said === "a" ? "high" : "low";
   return FLAGS.find(([, pattern]) => pattern.test(said))?.[0];
 }
 
 type Flag = "high" | "low" | "abnormal";
-/** The marks the page being read explains itself, each with what it says it means. Set as `pageOrder` is. */
-let pageLegend: ReadonlyMap<string, Flag> | undefined;
+/** A mark made of signs that has no meaning of its own: only a page's legend says what it is. */
+const SIGNS = String.raw`(?:[\^#†‡§~+]{1,2}|>>|<<)`;
+const UNEXPLAINED = new RegExp(`^${SIGNS}$`);
+/** Every mark made of signs, the star and the arrows too. */
+const SIGN = String.raw`(?:[*!↑↓\^#†‡§~+]{1,2}|>>|<<)`;
+/** What a legend's words say a sign means, where they aren't a flag's own word. */
+const MEANS: readonly (readonly [Flag, RegExp])[] = [
+  ["high", /\b(?:high|above|over|alto|alta|elevado|elevada|encima|superior|mayor)\b/],
+  ["low", /\b(?:low|below|under|bajo|baja|debajo|inferior|menor)\b/],
+  ["abnormal", /\b(?:abnormal|anormal|alterado|alterada|out of|outside|fuera del?)\b/],
+];
+/**
+ * The marks the page being read explains itself, each with what it says it means: a flag, or `note` for
+ * anything else ("sent to an outside lab"). Set as `pageOrder` is.
+ */
+let pageLegend: ReadonlyMap<string, Flag | "note"> | undefined;
 const LEGEND =
   /(?:^|[\s,;:(])([a-z*!↑↓]{1,2})\s?[=:]\s?([a-z ]+?)(?=\s*(?:[,;.)]|$|\s[a-z*!↑↓]{1,2}\s?[=:]))/g;
-/** A page's legend of flags: a line with no number that says what a mark of one or two letters means. */
-function legendOf(rows: readonly PageRow[]): ReadonlyMap<string, Flag> | undefined {
-  const legend = new Map<string, Flag>();
+const SIGN_LEGEND = new RegExp(
+  `(?:^|[\\s,;(])(${SIGN})\\s?[=:]?\\s?([a-z][a-z ]*?)(?=\\s*(?:[,;.)]|$|\\s${SIGN}(?:\\s|$)))`,
+  "g",
+);
+/**
+ * A page's legend of flags: a line with no number that says what a mark means, a letter or two with "=" or
+ * ":" after it ("H = High"), or a sign with its words after it ("* sent out", ">> above the interval").
+ */
+function legendOf(rows: readonly PageRow[]): ReadonlyMap<string, Flag | "note"> | undefined {
+  const legend = new Map<string, Flag | "note">();
   for (const row of rows) {
     const line = row.text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ");
     if (/\d/.test(line)) continue;
@@ -270,13 +297,23 @@ function legendOf(rows: readonly PageRow[]): ReadonlyMap<string, Flag> | undefin
       const flag = FLAGS.find(([, pattern]) => pattern.test(meaning!.trim()))?.[0];
       if (flag && flag !== "none") legend.set(mark!, flag);
     }
+    // A sign's legend starts its line with the sign: a row with a sign in a cell explains nothing.
+    if (!new RegExp(`^\\s*${SIGN}[\\s=:]`).test(line)) continue;
+    for (const [, mark, meaning] of line.matchAll(SIGN_LEGEND)) {
+      const words = meaning!.trim();
+      const flag = FLAGS.find(([, pattern]) => pattern.test(words))?.[0];
+      legend.set(
+        mark!,
+        flag && flag !== "none" ? flag : (MEANS.find(([, pattern]) => pattern.test(words))?.[0] ?? "note"),
+      );
+    }
   }
   return legend.size ? legend : undefined;
 }
 
 /** A mark a report prints straight after a value: capital letters or stars only, so that no word is taken for one. */
 const MARK =
-  /^\(?(?:H{1,2}|L{1,2}|A|\*{1,2}|↑{1,2}|↓{1,2}|High|Low|Abnormal|HIGH|LOW|ABNORMAL|Alto|Bajo|ALTO|BAJO)\)?$/;
+  /^\(?(?:H{1,2}|L{1,2}|A|\*{1,2}|↑{1,2}|↓{1,2}|[\^#†‡§~+]{1,2}|>>|<<|High|Low|Abnormal|HIGH|LOW|ABNORMAL|Alto|Bajo|ALTO|BAJO)\)?$/;
 
 /** A flag's whole word after a value, in any case: never a unit. */
 const FLAG_WORD =
@@ -290,7 +327,7 @@ type ResultRead = { result: string; flag?: string; unit?: string; over?: true; m
 /** A unit printed against its number with no space: "140mg/dL", "12%". */
 const GLUED_UNIT = /^(?:%|[\p{L}µ]+\/[\p{L}µ\d.^]+(?:\/[\p{L}\d.]+)?|[\p{L}µ]{1,2}[lLgG])$/u;
 /** A flag's mark printed against its number: "5.6H", "131*", "5.6(H)". */
-const GLUED_MARK = /^\(?(?:\*{1,2}|H{1,2}|L{1,2}|A)\)?$/;
+const GLUED_MARK = /^\(?(?:\*{1,2}|H{1,2}|L{1,2}|A|[\^#†‡§]{1,2})\)?$/;
 /** A number with a letter that looks like a digit in it or against it: "1O4", "4.O", "l2". */
 const LOOKALIKE = /^[<>≤≥]?(?=[\dOoIl|.,]*\d)(?=[\d.,]*[OoIl|])[\dOoIl|][\dOoIl|.,]*$/;
 
@@ -556,6 +593,25 @@ const KNOWN_TEST =
  * A lab test that has no unit by its nature, by its name: a ratio, an index, pH. Its name shows a lab's table
  * where no unit can.
  */
+const KNOWN_NAMES = KNOWN_TEST.source.slice("^(?:".length, -")$".length).split("|");
+/** One letter off: a letter changed, lost or added. */
+const oneOff = (a: string, b: string) => {
+  if (a === b || Math.abs(a.length - b.length) > 1) return false;
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+  let i = 0;
+  while (i < short.length && short[i] === long[i]) i++;
+  return short.length === long.length
+    ? short.slice(i + 1) === long.slice(i + 1)
+    : short.slice(i) === long.slice(i + 1);
+};
+/** A one-word name one letter off a known test's and no known test itself ("Potasium"): a letter read wrong. */
+const nearKnown = (name: string) => {
+  const word = foldHead(name);
+  return (
+    /^[a-z]{5,}$/.test(word) && !KNOWN_TEST.test(word) && KNOWN_NAMES.some((known) => oneOff(word, known))
+  );
+};
+
 const UNITLESS_TEST =
   /\b(?:inr|international normalized ratio|ph|specific gravity|gravedad especifica|densidad|ratio|index|indice|razon|relacion|cociente)\b/;
 const isUnitless = (name: string | undefined) => !!name && UNITLESS_TEST.test(foldHead(name));
@@ -1558,19 +1614,30 @@ const isSureUnit = (unit: string) =>
   unit.length <= 20 &&
   // A unit that ends on its stroke was cut ("mmol/").
   !/[/^]$/.test(unit) &&
+  // A capital I or a bar where a unit has its L ("ng/mI") is a letter read wrong.
+  !/[a-zµ]I$|\|/.test(unit) &&
   unit.split(/\s+/).length <= 2 &&
   unit.split(/\s+/).every((word) => UNIT_ALONE.test(word) || UNIT_WORD.test(word));
-/** A plain number as printed, or NaN. */
-const plain = (said: string | undefined) => (/^\d+(?:\.\d+)?$/.test(said?.trim() ?? "") ? Number(said) : NaN);
+/** A number as printed, its decimal mark a point or a comma, or NaN: "36,0" is 36, and "1,234" may be either. */
+const plain = (said: string | undefined) => {
+  const text = said?.trim() ?? "";
+  if (/^\d+(?:\.\d+)?$/.test(text)) return Number(text);
+  return /^\d+,\d{1,2}$/.test(text) || /^\d+,\d{4,}$/.test(text) ? Number(text.replace(",", ".")) : NaN;
+};
+/** How many times outside its range a flagged value is before it is doubted all the same. */
+const FAR_FLAGGED = 5;
 /**
- * A value beyond twice its printed range's top, or under half its bottom, with no flag printed: a lab flags
- * such a value, so it more likely lost its point ("87" for 8.7) than was left unflagged. A real extreme then
- * costs one look.
+ * A value far outside its printed range: more likely one that lost its point ("87" for 8.7, "354" for 35,4)
+ * than a true one, so a real extreme costs one look. Unflagged, beyond twice the top or under half the bottom:
+ * a lab flags such a value. Flagged, five times: a flag says it is out of range, not that it is that far out.
+ * And a flag that says the other side than the value stands on.
  */
 const farOut = ({ result, low, high, flag }: Values) => {
   const [value, from, to] = [plain(result), plain(low), plain(high)];
-  if (flag || Number.isNaN(value)) return false;
-  return (to > 0 && value > to * 2) || (from > 0 && value < from / 2);
+  if (Number.isNaN(value)) return false;
+  if ((flag === "low" && value > to) || (flag === "high" && value < from)) return true;
+  const times = flag ? FAR_FLAGGED : 2;
+  return (to > 0 && value > to * times) || (from > 0 && value < from / times);
 };
 /** A range in words a row may be sure of: one bound, or a result's word ("<200", "Negative"). */
 const SURE_RANGE = new RegExp(
@@ -1735,15 +1802,9 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
   const pageSpanish = tables.some((table) => table?.spanish) ? true : tables.some(Boolean) ? false : null;
   const looseSpanish = rows.some((row) => SPANISH_LINE.test(foldHead(row.text)));
   // A date's name that heads a column of dates names no day for the page.
+  // A day is proved only by a label for when the sample was taken, beside its date: a reported date, a bare
+  // "Date" and a heading's date are somebody's guess at it, and a guess ticks no row.
   const dates = datesIn(rows, pageSpanish ?? looseSpanish).filter((date) => !acrossOf(rows[date.row]!));
-  /** A line of stamps: two dates or more side by side, in no table and none of them another matter's. */
-  const stamped = rows.some(
-    (row) =>
-      (foldLine(row.text).match(new RegExp(DATE, "g")) ?? []).length > 1 &&
-      !tableOf(row) &&
-      !acrossOf(row) &&
-      !NOT_THE_DAY.test(foldLine(row.text)),
-  );
   /** Whether the row under a header is its table's: read on a copy, so that nothing is taken twice. */
   const isAcross = (heads: Across, under: PageRow | undefined) =>
     !!under &&
@@ -1756,11 +1817,12 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       under.cells.some((cell) => isShapedUnit(cell.text.trim() || "-")));
   const pageOf = (at: number) => rows[at]?.cells[0]?.page ?? 0;
   /**
-   * A row's day: a date holds for its own page and its own report. Of the dates its page names, the surest
-   * kind, the nearest of those at or over the row (else the first); a page that names none takes the nearest
-   * page's before it. `mixed`: another report may have begun, and nothing tells the two apart: a less sure
-   * date of another day stands under rows already read (the nearer one is given), or the page's own date is
-   * less sure than an earlier page's of another day. For a look then, never for sure.
+   * A row's day: a date holds for its own page and its own report, and only a date named as when the sample
+   * was taken proves one. Of those its page names, the nearest at or over the row (else the first); a page
+   * that names no date goes on from the nearest page that names any. `mixed`: no day is proved, so the row is
+   * for a look by its day and the person says the day once for the page: the page names no such date, or one
+   * whose order can't be told, or another date of another day stands under rows already read (another
+   * report may have begun there, and nothing tells the two apart).
    */
   const dayAt = (at: number): { day: string | null; mixed?: true } => {
     const page = pageOf(at);
@@ -1774,30 +1836,19 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
         ? Math.max(...pagesOf(before))
         : Math.min(...pagesOf(dates));
     const named = own.length ? own : dates.filter((date) => pageOf(date.row) === near);
-    const rank = Math.min(...named.map((date) => date.rank));
-    const surest = named.filter((date) => date.rank === rank);
-    const chosen = surest.filter((date) => date.row <= at).at(-1) ?? surest[0];
-    // Dates stand side by side on a line and nothing names the day among them: for a look.
-    if (!chosen) return stamped ? { day: null, mixed: true } : { day: null };
-    // The page names its day and the day can't be told: for a look, never for sure on another day's guess.
-    if (!chosen.day) return { day: null, mixed: true };
-    const under = named
-      .filter(
-        (date) =>
-          date.rank > rank &&
-          !!date.day &&
-          date.day !== chosen.day &&
-          date.row > chosen.row &&
-          date.row <= at &&
-          found.some((row) => row.at > chosen.row && row.at < date.row),
-      )
-      .at(-1);
-    if (under) return { day: under.day, mixed: true };
-    // A page that goes on from another shares its doubt.
-    const earlier = dates.some(
-      (date) => pageOf(date.row) < near && date.rank < rank && !!date.day && date.day !== chosen.day,
+    const proved = named.filter((date) => date.rank === 0);
+    const chosen = proved.filter((date) => date.row <= at).at(-1) ?? proved[0];
+    if (!chosen?.day) return { day: null, mixed: true };
+    const under = named.some(
+      (date) =>
+        date.rank > 0 &&
+        !!date.day &&
+        date.day !== chosen.day &&
+        date.row > chosen.row &&
+        date.row <= at &&
+        found.some((row) => row.at > chosen.row && row.at < date.row),
     );
-    return { day: chosen.day, ...(earlier && { mixed: true as const }) };
+    return under ? { day: null, mixed: true } : { day: chosen.day };
   };
   const labels = labelsOf(rows);
   /** The values of the other rows a line gave, each with its day. */
@@ -1854,10 +1905,19 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     const named: Values = parted?.lab ? { ...printed, name: parted.name, unit: parted.unit } : printed;
     // One bound with its unit after it ("<30 mg/g"): the unit is the row's, said once, when it has no other.
     const bound = named.rangeText ? ONE_BOUND.exec(named.rangeText) : null;
-    const values: Values =
+    const bounded: Values =
       bound && UNIT_ALONE.test(bound[2]!) && (!named.unit || named.unit === bound[2])
         ? { ...named, rangeText: bound[1]!, unit: bound[2]! }
         : named;
+    // A mark nobody explains is no flag to save: the row keeps it in its line, in doubt by its flag.
+    const unexplained = bounded.flag === "unknown";
+    // A sign after a name that the legend gives another meaning ("Potassium *": sent out) is no part of it.
+    const noted = new RegExp(`^(.*\\S)\\s*(${SIGN})$`).exec(bounded.name ?? "");
+    const values: Values = {
+      ...bounded,
+      ...(noted && pageLegend?.get(noted[2]!) === "note" && { name: noted[1]! }),
+    };
+    if (unexplained) delete values.flag;
     // A block's own date line stands under its name; a date column's day is its values' own.
     const paged = column === undefined ? dayAt(last) : { day: column };
     const said = paged.day;
@@ -1866,7 +1926,8 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     const day = own ?? said;
     // A day that may be another report's is in doubt by name: the review marks its date.
     const mixed = !own && !!paged.mixed;
-    unsure ||= !!own || mixed;
+    // The day's doubt is named (`fields`), so that saying the day settles it and nothing else of the row.
+    unsure ||= !!own;
     const long =
       (values.name?.length ?? 0) > LAB_VALUE_LIMITS.name ||
       (values.result?.length ?? 0) > LAB_VALUE_LIMITS.text ||
@@ -1886,7 +1947,9 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     const fields: LabKey[] = [
       ...(more.fields ?? []),
       ...(mixed ? ["day" as const] : []),
+      ...(unexplained ? ["flag" as const] : []),
       ...(/[,(/-]$/.test(title) ||
+      nearKnown(title) ||
       title.split(/\s+/).some((word) => {
         const bare = word.replace(/^[([]|[)\],]$/g, "");
         return word === "(%)" || PER_VOLUME.test(bare);
@@ -1928,7 +1991,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       ...(!more.past && !unsure && !long && !left.length && fields.length > 0 && { byField: true as const }),
       ...(from && { table: from.table, shown: from.shown || !!parted?.lab }),
     });
-    return left.length > 0 || fields.length > 0;
+    return left.length > 0 || fields.some((key) => key !== "day");
   };
   let table: Table | null = null;
   let across: Across | null = null;
@@ -2139,21 +2202,48 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       from?.days.size && !found.some((row) => row.table === from && row.shown) ? [from] : [],
     ),
   );
-  // A unit cut short of one the page's other rows print whole ("x10E3/u" among "x10E3/uL") is in doubt.
+  const doubt = (row: (typeof found)[number], key: LabKey) => {
+    if (row.reading.unsure.includes(key)) return;
+    row.reading = { ...row.reading, unsure: [...row.reading.unsure, key] };
+    if (!row.doubt) [row.doubt, row.byField] = ["unsure", true];
+  };
+  // A unit cut short of one the page's other rows print whole ("x10E3/u" among "x10E3/uL"), or the same but
+  // for a letter easily read wrong ("ng/mI" among "ng/mL"), is in doubt.
+  const alike = (unit: string) =>
+    unit
+      .replace(/[Il1|]/g, "l")
+      .replace(/[O0]/g, "o")
+      .toLowerCase();
   const units = new Map<string, number>();
   for (const { reading } of found)
     if (reading.values.unit) units.set(reading.values.unit, (units.get(reading.values.unit) ?? 0) + 1);
   for (const row of found) {
     const unit = row.reading.values.unit;
-    const whole =
-      unit &&
-      [...units].some(
-        ([other, count]) => other !== unit && other.startsWith(unit) && count > 1 && count > units.get(unit)!,
-      );
-    if (!whole || row.reading.unsure.includes("unit")) continue;
-    row.reading = { ...row.reading, unsure: [...row.reading.unsure, "unit"] };
-    if (!row.doubt) [row.doubt, row.byField] = ["unsure", true];
+    if (!unit) continue;
+    const mine = units.get(unit)!;
+    const whole = [...units].some(
+      ([other, count]) =>
+        other !== unit &&
+        ((other.startsWith(unit) && count > 1 && count > mine) ||
+          (alike(other) === alike(unit) && other.toLowerCase() !== unit.toLowerCase() && count >= mine)),
+    );
+    if (whole) doubt(row, "unit");
   }
+  // A decimal comma on a page of points, or a point on a page of commas, is a mark read wrong or a number of
+  // another kind: in doubt. A page's own way is what most of its numbers show, three to one or better.
+  const marked = (said: string | undefined, mark: string) =>
+    new RegExp(`^[<>≤≥]?\\s?\\d+\\${mark}\\d{1,2}$`).test(said?.trim() ?? "");
+  const NUMBERS = ["result", "low", "high"] as const;
+  const count = (mark: string) =>
+    found.reduce(
+      (sum, { reading }) => sum + NUMBERS.filter((key) => marked(reading.values[key], mark)).length,
+      0,
+    );
+  const [points, commas] = [count("."), count(",")];
+  const odd = points >= 3 * commas && commas ? "," : commas >= 3 * points && points ? "." : null;
+  if (odd)
+    for (const row of found)
+      for (const key of NUMBERS) if (marked(row.reading.values[key], odd)) doubt(row, key);
   return found
     .filter((row) => !row.table || !logs.has(row.table))
     .sort((a, b) => a.at - b.at)

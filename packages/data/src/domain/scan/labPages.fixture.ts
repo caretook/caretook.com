@@ -63,6 +63,11 @@ const v = (name: string, result: string, unit = "", range = "", flag = ""): LabF
 };
 const on = (day: string, ...rows: LabFixtureRow[]): LabFixtureRow[] =>
   rows.map((row) => ({ ...row, values: { ...row.values, day } }));
+/**
+ * Rows under a date the page prints that proves no day: a reported date, a heading's. The day stays unread,
+ * and the person says it once for the page.
+ */
+const unproved = (_printed: string, ...rows: LabFixtureRow[]): LabFixtureRow[] => rows;
 
 export const LAB_PAGES: readonly LabFixturePage[] = [
   {
@@ -184,7 +189,7 @@ C-reactive protein | <5 | | mg/L | <10
 Ferritin | >100 | | ng/mL | 20 - 250
 `,
     ),
-    rows: on(
+    rows: unproved(
       "2026-12-04",
       v("Color", "Yellow", "", "Yellow"),
       v("Glucose, urine", "Negative", "", "Negative"),
@@ -893,7 +898,7 @@ TSH ...................... 3.1 mIU/L (0.4-4.5)
 Free T4 .................. 1.2 ng/dL (0.8-1.8)
 `),
     rows: [
-      ...on(
+      ...unproved(
         "2026-06-17",
         v("Total cholesterol", "188", "mg/dL", "<200"),
         v("HDL cholesterol", "39", "mg/dL", "40-60", "low"),
@@ -901,7 +906,7 @@ Free T4 .................. 1.2 ng/dL (0.8-1.8)
         v("LDL, calculated", "107", "mg/dL", "0-99", "high"),
         { ...v("Non-HDL cholesterol", "149", "mg/dL"), doubt: "unsure" as const },
       ),
-      ...on("2026-06-20", v("TSH", "3.1", "mIU/L", "0.4-4.5"), v("Free T4", "1.2", "ng/dL", "0.8-1.8")),
+      ...unproved("2026-06-20", v("TSH", "3.1", "mIU/L", "0.4-4.5"), v("Free T4", "1.2", "ng/dL", "0.8-1.8")),
     ],
   },
   {
