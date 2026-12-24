@@ -153,7 +153,7 @@ describe("medicationListTarget", () => {
         "Lisinopril\t10 mg\tTake 1 tablet daily\t1/5",
         "Metformin\t500 mg\tTake 1 tablet daily\t",
       ),
-    ).toEqual(["Warfarin: unsure", "Lisinopril: unsure", "Metformin: sure"]);
+    ).toEqual(["Warfarin: unsure", "Lisinopril: unsure", "Metformin: page"]);
     // A mark is a token.
     expect(doubts("Warfarin / 5 mg / 1 daily / ✗", "Lisinopril / 10 mg / 1 daily")).toEqual([
       "Warfarin: unsure",
@@ -270,6 +270,128 @@ describe("medicationListTarget", () => {
       [values.name ?? `? ${values.nameRead}`, values.strength, doubt].filter(Boolean).join(" "),
     );
 
+  it("names the value a row's doubt is about, and says when the doubt is all in it", () => {
+    const of = (...lines: string[]) =>
+      rowsOf(typed(...lines)).map(({ reading, doubt, byField }) =>
+        [reading.values.name, doubt, reading.unsure.join("+"), byField && "by field"]
+          .filter(Boolean)
+          .join(" "),
+      );
+    const after = ["Take 1 tablet daily", "Metformin 500 mg tablet", "Take 1 tablet daily"];
+    // A misread digit mended into the strength, or a letter into the name: that value's doubt alone.
+    expect(of("Lisinopril 1O mg tablet", ...after)).toEqual([
+      "Lisinopril unsure strength by field",
+      "Metformin",
+    ]);
+    expect(of("L1sinopril 10 mg tablet", ...after)).toEqual(["Lisinopril unsure name by field", "Metformin"]);
+    // Directions that break off are the directions' doubt.
+    expect(of("Lisinopril 10 mg tablet", "Take 1 tablet daily with water and", ...after.slice(1))).toEqual([
+      "Lisinopril unsure directions by field",
+      "Metformin",
+    ]);
+    // A word no value took is no value's doubt, and the page then leaves no row sure.
+    expect(of("Lisinopril 10 mg tablet", "Take 1 tablet daily", "hypertension", ...after.slice(1))).toEqual([
+      "Lisinopril unsure",
+      "Metformin page",
+    ]);
+    // Where the page itself is in doubt, a row's doubt is never all in its values: the value is still named.
+    expect(of("Lisinopril 10 mg tablet", "Metformin 500 mg tablet", "Take 1 tablet daily")).toEqual([
+      "Lisinopril unsure directions",
+      "Metformin page",
+    ]);
+  });
+
+  it("keeps what a medicine is for out of its directions, in a value of its own", () => {
+    const of = (...lines: string[]) =>
+      rowsOf(typed(...lines)).map(({ reading: { values, unsure }, doubt, byField }) =>
+        [values.directions, values.reason, doubt, unsure.join("+"), byField && "by field"]
+          .filter(Boolean)
+          .join(" | "),
+      );
+    // Under its own label on a line under its medicine, the page proves what it is. After "for" where a mark
+    // sets it off it is in any words still: for the person's look, and that look settles the row.
+    expect(
+      of(
+        "Lisinopril 10 mg tablet",
+        "Take 1 tablet daily",
+        "Indication: hypertension",
+        "Metformin 500 mg tablet: Take 1 tablet twice daily with meals, for diabetes",
+        "Losartan 50 mg tablet - Take 1 tablet daily (para la presión)",
+      ),
+    ).toEqual([
+      "Take 1 tablet daily | hypertension",
+      "Take 1 tablet twice daily with meals | diabetes | unsure | reason | by field",
+      "Take 1 tablet daily | la presión | unsure | reason | by field",
+    ]);
+    // Set off with no word for what it is, before the directions or after: out of them, and the row in doubt.
+    expect(
+      of(
+        "Lisinopril 10 mg tablet daily - high blood pressure",
+        "Metformin 500 mg - diabetes - 1 tablet twice daily",
+        "Sertraline 50 mg tablet 1 daily mood",
+      ),
+    ).toEqual([
+      "daily | high blood pressure | unsure | reason",
+      "1 tablet twice daily | diabetes | unsure | reason",
+      "1 daily | mood | unsure | reason",
+    ]);
+    // What goes on with how it is taken stays: a need, a limit, a number said again, a sentence's own "for".
+    expect(
+      of(
+        "Lisinopril 10 mg tablet - 1 daily, as needed for swelling",
+        "Metformin 500 mg tablet - Take 1 tablet 2 (two) times a day for diabetes",
+        "Sertraline 50 mg tablet mornings only",
+      ),
+    ).toEqual([
+      "1 daily, as needed for swelling",
+      "Take 1 tablet 2 (two) times a day for diabetes",
+      "mornings only | unsure | directions | by field",
+    ]);
+    // Words that may say a state are no reason: they stay where they were, and the row is never sure.
+    expect(
+      of("Lisinopril 10 mg tablet daily - stopped for cough", "Metformin 500 mg tablet daily")[0],
+    ).toMatch(/stopped|unsure|page/);
+  });
+
+  it("reads a Reason column as what the medicine is for, but not beside a column for when it was stopped", () => {
+    const table = (...rows: string[][]) =>
+      rowsOf(
+        rows.flatMap((cells, y) => cells.flatMap((cell, x) => (cell ? [at(x * 260, y, cell)] : []))),
+      ).map(({ reading: { values }, doubt }) => [values.directions, values.reason ?? "-", doubt].join(" | "));
+    expect(
+      table(
+        ["Medication", "Directions", "Indication"],
+        ["Lisinopril 10 mg tablet", "Take 1 tablet daily", "Hypertension"],
+        ["Metformin 500 mg tablet", "Take 1 tablet twice daily", "Type 2 diabetes"],
+      ),
+    ).toEqual(["Take 1 tablet daily | Hypertension | ", "Take 1 tablet twice daily | Type 2 diabetes | "]);
+    // A cell there that may say a state is no reason: it goes into no value, and its row is never sure.
+    expect(
+      table(
+        ["Medication", "Directions", "Indication"],
+        ["Lisinopril 10 mg tablet", "Take 1 tablet daily", "BP too low, doctor took her off"],
+        ["Metformin 500 mg tablet", "Take 1 tablet twice daily", "Diabetes"],
+      )[0],
+    ).toMatch(/ \| - \| (?:unsure|stopped)$/);
+    expect(
+      table(
+        ["Medication", "Directions", "Reason", "Stopped"],
+        ["Lisinopril 10 mg tablet", "Take 1 tablet daily", "cough", "3/4/2026"],
+        ["Metformin 500 mg tablet", "Take 1 tablet twice daily", "", ""],
+      ),
+      // The column's day is its row's: the row with none is as read.
+    ).toEqual(["Take 1 tablet daily | - | stopped", "Take 1 tablet twice daily | - | "]);
+  });
+
+  it("names a row's doubted values only where the row is in doubt: a name alone unticks nothing", () => {
+    for (const page of MEDICATION_PAGES)
+      for (const { reading, doubt, byField } of rowsOf(page.lines)) {
+        const filled = reading.unsure.filter((key) => reading.values[key]);
+        if (filled.length) expect(doubt, page.id).toBe("unsure");
+        if (byField) expect([doubt, reading.unsure.length > 0], page.id).toEqual(["unsure", true]);
+      }
+  });
+
   it("reads two medicines on one line as two, and a combination as one", () => {
     expect(pasted("Lisinopril 10 mg tablet, Metformin 500 mg tablet", "Losartan 50 mg tablet")).toEqual([
       "Lisinopril 10 mg",
@@ -356,5 +478,94 @@ describe("medicationListTarget", () => {
       "Losartan 50 mg page",
       "? Zyxoprane 5 mg stopped",
     ]);
+  });
+
+  it("ticks a name no list has from typed text, and leaves it for a look when read off a picture", () => {
+    const lines = level(
+      typed("Zorvexa 10 mg tablet", "Take 1 tablet daily", "Lisinopril 10 mg tablet", "Take 1 tablet daily"),
+    );
+    const read = (seen?: true) =>
+      target
+        .readRows({ lines, barcodes: [], ...(seen && { seen }) })
+        .map(({ reading, doubt, byField }) => [
+          reading.values.name ?? reading.values.nameRead,
+          doubt ?? "sure",
+          reading.unsure.join(),
+          !!byField,
+        ]);
+    expect(read()).toEqual([
+      ["Zorvexa", "sure", "", false],
+      ["Lisinopril", "sure", "", false],
+    ]);
+    expect(read(true)).toEqual([
+      ["Zorvexa", "unsure", "name", true],
+      ["Lisinopril", "sure", "", false],
+    ]);
+  });
+
+  it("takes what a medicine is for out of the directions when it is said before them, and never ticks it in", () => {
+    const read = (...lines: string[]) =>
+      rowsOf(typed(...lines)).map(({ reading: { values, unsure }, doubt, byField }) =>
+        [
+          values.directions,
+          values.reason ?? "-",
+          doubt ?? "sure",
+          unsure.join(),
+          byField ? "by field" : "",
+        ].join(" | "),
+      );
+    expect(
+      read("Lisinopril 10 mg for blood pressure, one in the morning", "Metformin 500 mg one twice a day"),
+    ).toEqual([
+      "one in the morning | blood pressure | unsure | reason | by field",
+      "one twice a day | - | sure |  | ",
+    ]);
+    // At the end it stays as printed; "for 5 days" is how long, not what for.
+    expect(read("Lisinopril 10 mg one at bedtime for blood pressure")[0]).toMatch(
+      /^one at bedtime for blood pressure \| - \|/,
+    );
+    expect(read("Metformin 500 mg for 5 days, one twice a day")[0]).toMatch(/ \| - \| /);
+  });
+
+  it("keeps how a medicine is taken in its directions, whatever a comma sets off", () => {
+    const directions = (line: string) => rowsOf(typed(line))[0]?.reading.values;
+    expect(directions("Metformin 500 mg tablet - Take 1 tablet daily, swallow whole")).toMatchObject({
+      directions: "Take 1 tablet daily, swallow whole",
+    });
+    expect(
+      directions("Metformin 500 mg tablet - Take 1 tablet daily, do not crush or chew")?.reason,
+    ).toBeUndefined();
+  });
+
+  it("takes a dose for the strength with no doubt only where one whole one is taken, or no amount is said", () => {
+    const doubts = (how: string) =>
+      rowsOf(typed("Medication\tDose\tDirections", `Warfarin\t2.5 mg\t${how}`)).map(
+        ({ reading, doubt }) => `${reading.values.strength} ${doubt ?? "sure"} ${reading.unsure.join()}`,
+      );
+    expect(doubts("Take one tablet daily")).toEqual(["2.5 mg sure "]);
+    expect(doubts("daily")).toEqual(["2.5 mg sure "]);
+    for (const how of [
+      "Take a half tablet daily",
+      "Take one quarter tablet daily",
+      "Take 1 1/2 tablets daily",
+      "2 at night",
+      "Take 1 tablet in the morning and 2 at night",
+      "Take 1 tablet daily for 5 days then 2 daily",
+    ])
+      expect(doubts(how), how).toEqual(["2.5 mg unsure strength"]);
+  });
+
+  it("keeps a medicine's own words out of its reason, and a mended digit in doubt whatever else the line holds", () => {
+    const [row] = rowsOf(typed("Metformin 500 mg (extended release) - Take 1 tablet daily"));
+    expect(row?.reading.values.reason).toBeUndefined();
+    const [mended] = rowsOf(typed("Lisinopril 1O mg tablet - Take 1 tablet daily for 10 days"));
+    expect([mended?.reading.values.strength, mended?.doubt]).toEqual(["10 mg", "unsure"]);
+  });
+
+  it("keeps a warning with a phone number in it beside its medicine", () => {
+    const rows = rowsOf(
+      typed("Warfarin 5 mg tablet", "Take 1 tablet daily", "Call 555-555-0142 if unusual bleeding occurs"),
+    );
+    expect(rows[0]?.source).toContain("Call 555-555-0142 if unusual bleeding occurs");
   });
 });

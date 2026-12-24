@@ -105,6 +105,117 @@ describe("a page that speaks of state", () => {
   });
 });
 
+// The rule turned round (B-3561): a page keeps its ticks only when every line is taken whole by a row or is of a
+// harmless kind. A line or a word that no row took may say anything of any row, in words no list will close.
+describe("a page with a line or a word no row took", () => {
+  const ROWS = [
+    "Lisinopril 10 mg tablet",
+    "Take 1 tablet daily",
+    "Metformin 500 mg tablet",
+    "Take 1 tablet daily",
+  ];
+  const whyOf = (...lines: string[]) =>
+    target
+      .readRows({ lines: level(typed(...lines)), barcodes: [] })
+      .flatMap(({ doubt, why }) =>
+        doubt === "page" && why ? [`${why.kind}: ${why.lines.join(" | ")}`] : [],
+      );
+
+  it.each([
+    ["a sentence in words no list has, between medicines", "The top one she gave up in March"],
+    ["a note after the last medicine", "Ask about the little white ones"],
+    ["words beside a medicine that went into no value", "Lisinopril 10 mg tablet (in place of the losartan)"],
+  ])("leaves no row of the page sure for %s", (_, line) => {
+    const [name, directions, ...rest] = ROWS;
+    const page = line.startsWith("Lisinopril")
+      ? [line, directions!, ...rest]
+      : [name!, directions!, line, ...rest];
+    expect(sureOn(...page)).toEqual([]);
+    expect(sureOn(...ROWS)).toHaveLength(2);
+  });
+
+  it.each([
+    ["a title over the first medicine", ["My mother's medicines, winter", ...ROWS]],
+    ["a heading the rules know", ["Current medications", ...ROWS]],
+    ["a page number", [...ROWS, "Page 1 of 2"]],
+    ["a phone number", [...ROWS, "Pharmacy 555-555-0142"]],
+    ["an address", [...ROWS, "100 Example St", "Springfield, EX 00000"]],
+    ["a time of day that heads its rows", ["Morning", ...ROWS]],
+    [
+      "a form's word or a number that went into no value",
+      [ROWS[0]!, ROWS[1]!, "Metformin 500 mg oral tablet", ROWS[3]!],
+    ],
+  ])("keeps the page's ticks past %s", (_, lines) => {
+    expect(sureOn(...lines)).toContain("Lisinopril");
+  });
+
+  // A harmless kind is harmless whole: words about another row beside a foot, a number or an address untick.
+  it.each([
+    ["a foot's day", "Printed on 3/4 - the bottom one he gave up"],
+    ["who printed it", "Printed by Sam, the next one he gave up"],
+    ["a receipt's thanks", "Thank you for taking the bottom one away"],
+    ["a phone number", "555-555-0142 says the bottom one he gave up"],
+    ["an address", "12 Example St, where he gave up the bottom one"],
+    ["the next visit", "Next visit 3/4, the bottom one he gave up"],
+    ["a line all in capitals", "CALL 555-555-0142 HE GAVE UP THE BOTTOM ONE"],
+    // Words written large are no names where no name belongs, and a medicine's name never is one.
+    ["a medicine named after the day", "Next visit 3/4 Metformin Gone"],
+    ["capitals after the day", "Next Visit 3/4 No More Metformin"],
+    ["an order after the day", "Next visit 3/4 Skip Metformin"],
+    ["a medicine after who printed it", "Printed by Sam, Metformin Gone"],
+    ["a medicine after the day it was printed", "Printed by Sam Sample 12/20/2026 Metformin Gone"],
+    ["capitals after a day", "Printed on 3/4 Bottom One Dropped"],
+    ["a medicine beside a phone number", "Dr. Sato 555-555-0142 Metformin Gone"],
+    // In small letters, joined to the directions over it or not.
+    ["a foot in small letters", "printed on 3/4 - the bottom one he gave up"],
+    ["a line that goes on", "and the bottom one he gave up"],
+    ["a line that goes on with", "with the bottom one given up"],
+  ])("leaves no row of the page sure for other words beside %s", (_, line) => {
+    expect(sureOn(...ROWS, line)).toEqual([]);
+    expect(sureOn(ROWS[0]!, ROWS[1]!, line, ROWS[2]!, ROWS[3]!)).toEqual([]);
+  });
+
+  it("leaves no row sure under a first line that tells a story or names a medicine, short as a title is", () => {
+    expect(sureOn("The bottom one he gave up in March", ...ROWS)).toEqual([]);
+    expect(sureOn("Metformin is finished with", ...ROWS)).toEqual([]);
+    expect(sureOn("My mother's medicines, winter", ...ROWS)).toHaveLength(2);
+  });
+
+  it.each([
+    ["who printed it and when", "Printed by R. Sample 12/20/2026   Initials: ____"],
+    ["a doctor and a phone number", "Dr. Tessa Example 555-555-0142"],
+    ["a town, its state and code", "Springfield, EX 00000"],
+    ["the next visit's day", "Next visit 01/12/2027"],
+    ["a follow-up and its provider", "F/U 6 wks. Provider: L. Sample, NP"],
+    ["a portal's button", "Request refill"],
+    ["a receipt's thanks", "THANK YOU"],
+  ])("keeps the page's ticks past a foot that is only %s", (_, line) => {
+    expect(sureOn(...ROWS, line)).toHaveLength(2);
+  });
+
+  it("hands back why the page has no sure row, with the line that did it: a state said, before a line unread", () => {
+    // The line stands under the first medicine, whose row has that doubt of its own; the other row has the page's.
+    expect(whyOf(ROWS[0]!, ROWS[1]!, "Ask about the little white ones", ROWS[2]!, ROWS[3]!)).toEqual([
+      "unread: Ask about the little white ones",
+    ]);
+    // A state said is what the page is told of, whatever else was left unread on it.
+    expect(
+      whyOf(
+        "Medicine cabinet, checked by Sam",
+        ...ROWS,
+        "Ask about the little white ones",
+        "Discontinued medications",
+        "Warfarin 5 mg tablet",
+        "Take 1 tablet daily",
+      ),
+    ).toEqual(["state: Discontinued medications"]);
+    // A row with a doubt of its own says that, and nothing of the page.
+    expect(whyOf("Lisinopril 10 mg tablet (in place of the losartan)", ...ROWS.slice(1))).toEqual([
+      "unread: Lisinopril 10 mg tablet (in place of the losartan)",
+    ]);
+  });
+});
+
 // Directions on a line of their own may be the medicine's over them or the one's under them. Only a page where
 // every medicine has such a line, and none is left over, proves which.
 describe("a page of line pairs", () => {
@@ -152,8 +263,8 @@ describe("a line no row took", () => {
     expect(unread("Take 1 tablet daily", "Lisinopril 10 mg tablet", "Take 1 tablet twice daily")).toEqual([
       "Take 1 tablet daily",
     ]);
-    expect(unread("Item: Lisinopril 10 mg tablet", "Sig: Take 1 tablet daily")).toEqual([
-      "Item: Lisinopril 10 mg tablet",
+    expect(unread("Supply: Lisinopril 10 mg tablet", "Sig: Take 1 tablet daily")).toEqual([
+      "Supply: Lisinopril 10 mg tablet",
       "Sig: Take 1 tablet daily",
     ]);
   });

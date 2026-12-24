@@ -92,6 +92,13 @@ describe("listedMedicationInput", () => {
     });
     expect(listedMedicationInput(scanned({ schedule: null }), false).schedule).toEqual({ type: "unknown" });
   });
+  it("saves what the page says it is for as the medication's reason, and none where it says none", () => {
+    expect(
+      medicationContentZSchema.parse(listedMedicationInput(scanned({ reason: "Blood pressure" }), false)),
+    ).toMatchObject({ reason: "Blood pressure" });
+    expect(medicationContentZSchema.parse(listedMedicationInput(scanned(), false)).reason ?? null).toBeNull();
+    expect(acceptListed("reason", "x".repeat(400))).toHaveLength(300);
+  });
   it("saves a row the page calls stopped as stopped, with no schedule to follow", () => {
     expect(medicationContentZSchema.parse(listedMedicationInput(scanned(), true))).toMatchObject({
       status: "discontinued",

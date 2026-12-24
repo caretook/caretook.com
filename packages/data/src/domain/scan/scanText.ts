@@ -45,7 +45,12 @@ export type CutEnds = { cutLeft?: true; cutRight?: true };
 export type ScanBarcode = { value: string; kind: string };
 
 /** What any source gives (the live camera, a photo, a PDF): lines top to bottom, and barcodes. */
-export type ScanText = { lines: readonly ScanLine[]; barcodes: readonly ScanBarcode[] };
+export type ScanText = {
+  lines: readonly ScanLine[];
+  barcodes: readonly ScanBarcode[];
+  /** Read off a picture, where a letter may be another: not a PDF's own text, nor what a person pasted. */
+  seen?: true;
+};
 
 /**
  * Words, a number apart from its letters, so "10MG" and "10 mg" are the same. A number keeps the marks in it:

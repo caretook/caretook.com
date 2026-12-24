@@ -20,6 +20,8 @@ const target = medicationListTarget({
 const UNREAD = ["zqxvkt", "Zqxvkt", "ZQXVKT", "▲", "completed"];
 
 const NAME_SLOT = /\b(?:prescrib|ordered by|doctor|dr\b|physician|provider|pharmacy)/i;
+/** A pasted table's last column, where its head says it holds a person's name. */
+const NAME_COLUMN = /\t(?:md|dr|doctor|prescriber|provider|physician|pharmacy)\s*$/i;
 
 // Unknown means unsure: a word nobody understands, put at the end of any printed line of any page, may go
 // into a value (where the person sees it) or leave its row in doubt. It never leaves a row sure without it:
@@ -34,6 +36,9 @@ describe("a word no rule understands", () => {
         page.lines.forEach((line, at) => {
           // After a person's name a word with a capital is a part of the name, for all anyone can tell.
           if (/^\p{Lu}/u.test(word) && NAME_SLOT.test(line.text)) return;
+          // So it is at the end of a pasted table's row whose last column is a person's.
+          const named = page.lines.some((one) => NAME_COLUMN.test(one.text)) && line.text.includes("\t");
+          if (/^\p{Lu}/u.test(word) && named) return;
           const lines = page.lines.map((one, i) =>
             i === at ? { ...one, text: `${one.text} ${word}` } : one,
           );

@@ -29,6 +29,7 @@ const fieldsFor = (matchName: LabelLists["matchName"]): readonly ScanField<Liste
     accept: asDirections,
     prove: saysDirections(matchName),
   },
+  { key: "reason", hint: "What it is taken for, such as blood pressure", rulesOnly: true },
   { key: "nameRead", hint: "The medicine's name as read", quiet: true },
 ];
 
@@ -45,7 +46,8 @@ export const weighList = (rows: readonly ScanRow<ListedField>[]) => {
 
 /**
  * A printed or pasted medication list as a scan's target: a medication a row. A row reads only what every list
- * prints (name, strength, form, directions); the rest is on the medication's own page.
+ * prints (name, strength, form, directions, and what it is for where the page says); the rest is on the
+ * medication's own page.
  */
 export function medicationListTarget({
   matchName,
@@ -74,6 +76,7 @@ export function medicationListTarget({
         strength: values.strength ?? null,
         form: (values.form as MedicationForm | undefined) ?? null,
         directions: directions ?? null,
+        reason: values.reason ?? null,
         quantity: null,
         refillsLeft: null,
         rxNumber: null,

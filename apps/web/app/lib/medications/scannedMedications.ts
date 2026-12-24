@@ -51,6 +51,7 @@ const LONGEST: Partial<Record<ListedField, number>> = {
   name: MEDICATION_LIMITS.name,
   strength: MEDICATION_LIMITS.strength,
   directions: MEDICATION_LIMITS.directions,
+  reason: MEDICATION_LIMITS.reason,
 };
 
 /**
@@ -87,6 +88,7 @@ export const listedMedicationInput = (scan: ScannedMedication, stopped: boolean)
   strength: scan.strength,
   form: scan.form,
   directions: scan.directions,
+  ...(scan.reason && { reason: scan.reason }),
   type: null,
   schedule: (!stopped && scan.schedule) || { type: "unknown" },
   ...(stopped && { status: "discontinued" as const, stopReason: "other" as const }),

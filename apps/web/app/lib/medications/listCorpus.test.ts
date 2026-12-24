@@ -40,7 +40,10 @@ const SHORT: Record<string, number> = {
   // A reason beside the directions that reads as more of them: its row is left in doubt.
   TableReasonBeside: 15,
   // Sections under headings in words no list has: the stopped ones are not read as stopped, and no row is sure.
-  NoteOwnWordSections: 13,
+  NoteOwnWordSections: 14,
+  // A state in words no list has, said of another row: the stopped ones are not read as stopped, a note that
+  // names another medicine reads as directions, and no row of the page is sure.
+  NoteUnknownWordsElsewhere: 13,
 };
 
 describe("the medication list corpus, read with the app's names", () => {

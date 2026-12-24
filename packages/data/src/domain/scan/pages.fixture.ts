@@ -8,7 +8,7 @@ import type { ScanKind } from "./whatIsIt";
 export type FixtureRow = {
   /** What's right, as a reading has it. A field left out isn't read, or isn't on the page. */
   values: Record<string, string>;
-  /** Fields seen but not settled: empty, and marked. */
+  /** Fields not settled: empty and marked, or filled and the ones the row's doubt is about. */
   unsure?: readonly string[];
   doubt?: "stopped" | "unsure" | "page";
 };
@@ -172,8 +172,7 @@ const PORTAL_ROWS: readonly FixtureRow[] = [
       form: "tablet",
       directions: "Take 1 tablet by mouth twice daily with breakfast and supper.",
     },
-    // "(GLUCOPHAGE)" is on no list here, so it is a word that went into no value.
-    doubt: "unsure",
+    // "(GLUCOPHAGE)", between the name and its strength, is its brand.
   },
   {
     values: {
@@ -231,7 +230,11 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
         },
       },
       // No directions where the page's other rows have them: a line may be lost.
-      { values: { name: "Aspirin", strength: "81 mg", form: "tablet" }, doubt: "unsure" },
+      {
+        values: { name: "Aspirin", strength: "81 mg", form: "tablet" },
+        unsure: ["directions"],
+        doubt: "unsure",
+      },
       {
         values: {
           name: "Warfarin",
@@ -366,6 +369,7 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
           form: "tablet",
           directions: "Take 1 tablet by mouth daily",
         },
+        unsure: ["strength"],
         doubt: "unsure",
       },
       {
@@ -387,7 +391,7 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
         },
         doubt: "unsure",
       },
-      { values: { name: "Metformin" }, doubt: "unsure" },
+      { values: { name: "Metformin" }, unsure: ["directions"], doubt: "unsure" },
       // Cut off by the page's edge: what was read is filled, for the person to finish.
       {
         values: {
@@ -491,7 +495,7 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
           directions: "take 1 tablet every 6 hours as needed for pain",
         },
       },
-      { values: { name: "Aspirin", strength: "81 mg" }, doubt: "unsure" },
+      { values: { name: "Aspirin", strength: "81 mg" }, unsure: ["directions"], doubt: "unsure" },
     ],
   },
   // Two lists side by side, their rows level: nothing of one belongs to the other.
@@ -572,9 +576,9 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
           strength: "10 mg",
           form: "tablet",
           directions: "Take 1 tablet by mouth every morning",
+          reason: "Blood pressure",
         },
-        // What it is for went into no value: every row of this page is left for the person to tick.
-        doubt: "unsure",
+        // What it is for stands whole under a column the list names for it: read into its own value, in no doubt.
       },
       {
         values: {
@@ -582,12 +586,17 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
           strength: "300 mg",
           form: "capsule",
           directions: "Take 1 capsule by mouth three times daily with food",
+          reason: "Nerve pain",
         },
-        doubt: "unsure",
       },
       {
-        values: { name: "Aspirin", strength: "81 mg", form: "tablet", directions: "Take 1 tablet daily" },
-        doubt: "unsure",
+        values: {
+          name: "Aspirin",
+          strength: "81 mg",
+          form: "tablet",
+          directions: "Take 1 tablet daily",
+          reason: "Heart",
+        },
       },
     ],
   },
@@ -608,7 +617,8 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
       at(370, 2, "Twice daily"),
     ],
     rows: [
-      { values: { name: "Lisinopril", strength: "10 mg", directions: "Daily" }, doubt: "unsure" },
+      // A Dose column's cell is how much is taken: with no count beside it, all the page says of how much.
+      { values: { name: "Lisinopril", strength: "10 mg", directions: "Daily" } },
       // "1000 mg" went into no value.
       {
         values: { name: "Metformin", strength: "500 mg", form: "tablet", directions: "Twice daily" },

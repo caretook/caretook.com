@@ -267,7 +267,12 @@ export function useScan<Kind extends string>({
   ): Promise<ScanMatch<Kind>[]> =>
     Promise.all(
       matches.map(async (reader): Promise<ScanMatch<Kind>> => {
-        if (!isOne(reader)) return { kind: reader.kind, rows: "many", found: reader.target.readRows(whole) };
+        if (!isOne(reader))
+          return {
+            kind: reader.kind,
+            rows: "many",
+            found: reader.target.readRows(photo ? { ...whole, seen: true } : whole),
+          };
         const text = forOne(reader, whole, photo);
         const sorted = await sortScan(reader.target, text, reader.target.read(text));
         return { kind: reader.kind, rows: "one", draft: reader.target.toDraft(sorted) };
