@@ -77,6 +77,8 @@ describe("the easy roles' Reminders page", () => {
     await userEvent.click(page.getByRole("menuitem", { name: "Reminders" }));
     await expect.poll(device.location).toBe(REMINDERS);
     await expect.element(heading()).toBeVisible();
+    // Said once: the card under the page's title has no heading of its own.
+    expect(page.getByRole("heading", { name: "Reminders" }).elements()).toHaveLength(1);
     // No feed, Google Calendar or details.
     expect(sections()).toEqual(["reminders"]);
 

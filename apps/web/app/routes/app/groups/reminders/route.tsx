@@ -41,10 +41,11 @@ export default function Reminders({ loaderData }: Route.ComponentProps) {
     <Page>
       <BackLink to={appUrls.timeline(groupId)} label={page("back.timeline")} className="min-h-11" />
       <SettingsPage
+        id="reminders"
         title={t("calendar.reminders.title")}
         offlineNotice={online ? undefined : group("calendar.offline")}
       >
-        <RemindersCard groupId={groupId} userId={userId} settings={settings} online={online} />
+        <RemindersCard groupId={groupId} userId={userId} settings={settings} online={online} alone />
       </SettingsPage>
     </Page>
   );
