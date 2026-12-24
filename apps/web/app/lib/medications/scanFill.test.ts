@@ -148,3 +148,8 @@ it("suggests no contact of the wrong kind, a removed one, or one of two alike", 
   const twins = [contact("1", "Ana Sample", "clinician"), contact("2", "Dr. Ana Sample", "clinician")];
   expect(suggestProvider(twins, "prescriber", "Ana Sample")).toEqual({ id: null, newName: "" });
 });
+
+it("no refills left is a reading: a 0 fills the form's field", () => {
+  expect(readAnything({ ...NOTHING, refillsLeft: 0 })).toBe(true);
+  expect(fill({ refillsLeft: 0 }).refillsLeft).toMatchObject({ value: "0" });
+});

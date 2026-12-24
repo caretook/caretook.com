@@ -155,11 +155,11 @@ describe("Scan label", () => {
     const mark = field("directions")?.closest("[data-scanned]");
     expect(mark?.getAttribute("data-scanned")).toBe("doubt");
     expect(mark?.textContent).toContain("Not sure: check it");
-    // The name was read whole: no doubt, and no mark of its own either. The form says once what a scan filled,
-    // and calls none of it confirmed.
+    // The name was read whole: no doubt, and the mark every scanned field carries, which calls nothing confirmed.
     const name = field("name")?.closest("[data-scanned]");
     expect(name?.getAttribute("data-scanned")).toBe("scanned");
-    expect(name?.textContent).not.toMatch(/check it/i);
+    expect(name?.textContent).toContain("Scanned: check it");
+    expect(name?.textContent).not.toContain("Not sure");
     const line = document.querySelector("[data-scan-filled]");
     expect(line?.textContent).toContain("Filled from your scan: compare with the label.");
     expect(line?.querySelector(".sr-only")?.textContent).toMatch(/^Filled \d+ fields from your scan/);

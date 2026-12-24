@@ -8,10 +8,10 @@ import { useText } from "~/lib/i18n/useText";
 
 /**
  * A form's field that a scan filled (`scanned`), filled without being sure (`doubt`, a "?"), or proposes
- * (`proposed`). A doubt and a proposal show their mark until the person changes the field: under it, which may be
- * half a phone wide, and beside a proposed group's heading. A scanned field shows none of its own: the form says
- * once that it was filled from a scan, to compare with the label (no field is called confirmed). Without `mark`,
- * just the field. `onChanged`: the person changed it.
+ * (`proposed`), with its mark until the person changes the field: under it, which may be half a phone wide, and
+ * beside a proposed group's heading. A scanned field's mark says to check it, never that it is right: on a form
+ * partly typed, or on another tab, it is what tells a scanned value from a typed one. Without `mark`, just the
+ * field. `onChanged`: the person changed it.
  */
 export function ScannedMark({
   mark,
@@ -40,6 +40,11 @@ export function ScannedMark({
         </Badge>
       )}
       {children}
+      {!changed && mark === "scanned" && (
+        <Badge tone="info" className="mt-1">
+          {t("mark.scanned")}
+        </Badge>
+      )}
       {!changed && mark === "doubt" && (
         <Badge tone="warning" className="mt-1 gap-1">
           <CircleQuestionMark aria-hidden="true" className="size-3.5" />

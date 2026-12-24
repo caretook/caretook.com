@@ -48,7 +48,7 @@ export default {
       hint: "Revisa que hayas copiado toda la lista.",
     },
     settings: "Abrir la configuración",
-    mark: { proposed: "Propuesto: revísalo", doubt: "Con dudas: revísalo" },
+    mark: { scanned: "Escaneado: revísalo", proposed: "Propuesto: revísalo", doubt: "Con dudas: revísalo" },
     // The form after a label's scan, once: no field is called confirmed.
     filled: {
       line: "Rellenado con tu escaneo: compáralo con la etiqueta.",

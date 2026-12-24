@@ -4,7 +4,7 @@ import type { ListedContacts } from "~/components/providers/ContactsReview";
 import type { PassRow } from "~/lib/medications/passRows.sync";
 import type { ProviderRow } from "~/lib/providers/providers.sync";
 import type { ContactHere } from "~/lib/providers/scannedContacts";
-import type { ScanFound, ScanMatch } from "~/lib/scan/scanFound";
+import type { ScanMatch } from "~/lib/scan/scanFound";
 
 import { common, scan } from "@caretook/data/i18n";
 import { medicationTitle } from "@caretook/data/schema";
@@ -28,6 +28,7 @@ import { passesQuery, toPasses } from "~/lib/medications/passRows.sync";
 import { contactReader } from "~/lib/providers/contactReader";
 import { providersQuery, toProviders } from "~/lib/providers/providers.sync";
 import { handScan } from "~/lib/scan/scanHandover";
+import { keepScan, useWaitingScan } from "~/lib/scan/waitingScans";
 import { getSync, useLiveQuery } from "~/lib/sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 
@@ -47,16 +48,19 @@ type Checking =
  * note" a tap away. A list or a page of contacts is checked in the shared review and saved there together, with
  * one Undo (`onSaved`); a label opens the Add medication sheet filled in, where it is saved or not. Text that is
  * none of them goes straight to the box as a note's words (`onNote`). Nothing is saved here, and what was
- * scanned is held in this component only. A removed card leaves "Scan removed · Undo" in its place for about
+ * scanned is held in memory only (`waitingScans`, by `id`), so a card outlives Jot's closing. A removed card leaves "Scan removed · Undo" in its place for about
  * 20 s, the scan held here until then; the line is this component's own (not a toast, which a modal sheet
  * keeps out of reach, nor `PassUndoStatus`, which undoes doses), in that line's look. Loaded only when the Scan
  * button is tapped.
  */
 export default function QuickEntryScan({
+  id,
   onNote,
   onSaved,
   onClose,
 }: {
+  /** Which of Jot's waiting scans this is (`waitingScans`): what it read is held there, not here. */
+  id: number;
   /** The scan's words, to keep as a note: the box takes them. */
   onNote: (words: string) => void;
   /** A list's medications or a page's contacts were added. */
@@ -75,7 +79,7 @@ export default function QuickEntryScan({
   // A label is read here only where the label scan is on.
   const labelScan = useFlag("labelScan");
   const loading = useDrugNamesLoading();
-  const [found, setFound] = useState<ScanFound<ScanKind> | null>(null);
+  const found = useWaitingScan(id)?.found ?? null;
   const [shown, setShown] = useState(0);
   const [checking, setChecking] = useState<Checking | null>(null);
   const [opening, setOpening] = useState(false);
@@ -128,7 +132,7 @@ export default function QuickEntryScan({
           loading: t("medication.loading"),
         }}
         loading={loading}
-        onDone={(next) => (next.readings.length ? setFound(next) : onNote(next.text))}
+        onDone={(next) => (next.readings.length ? keepScan(id, next) : onNote(next.text))}
         onCancel={onClose}
       />
     );

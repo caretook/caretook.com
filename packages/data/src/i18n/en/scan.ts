@@ -45,7 +45,7 @@ export const scan = defineNamespace("scan", {
     sort: "Sort it",
     hint: "Check that you copied the whole list.",
   },
-  mark: { proposed: "Proposed: check it", doubt: "Not sure: check it" },
+  mark: { scanned: "Scanned: check it", proposed: "Proposed: check it", doubt: "Not sure: check it" },
   // The form after a label's scan, once: no field is called confirmed.
   filled: {
     line: "Filled from your scan: compare with the label.",

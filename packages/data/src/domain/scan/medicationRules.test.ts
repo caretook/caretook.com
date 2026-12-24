@@ -917,6 +917,66 @@ describe("medicationTarget's rules, filling first", () => {
           sized("QTY: 30", 170, 20),
         ).doubt,
       ).toEqual(["directions"]);
+      // A sticker's own "take" row lower down is no row of theirs: the row right under them is still looked at.
+      for (const sticker of ["TAKE WITH FOOD", "Take with food or milk", "TAKE WITH PLENTY OF WATER"])
+        for (const under of ["AND BED", "A WE", "7 DA", "LY"])
+          expect(
+            boxed(
+              sized("LISINOPRIL 10 MG TABLET", 70, 20),
+              sized("TAKE 1 TABLET BY MOUTH DAILY", 100, 20),
+              sized(under, 126, 20),
+              sized("QTY: 30", 160, 20),
+              sized(sticker, 230, 12),
+            ).doubt,
+            `${under} over ${sticker}`,
+          ).toEqual(["directions"]);
+      expect(
+        boxed(
+          sized("LISINOPRIL 10 MG TABLET", 70, 20),
+          sized("TAKE 1 TABLET BY MOUTH DAILY", 100, 20),
+          sized("QTY: 30", 160, 20),
+          sized("TAKE WITH FOOD", 230, 12),
+        ).doubt,
+      ).toBeUndefined();
+      // A note in small print is their last row: the reach under it is by their own print, not the note's.
+      for (const under of ["AND DINNE", "VENING", "WITH MEA"])
+        for (const [note, cut] of [
+          [130, 150],
+          [124, 145],
+          [126, 156],
+        ] as const)
+          expect(
+            boxed(
+              sized("TAKE 1 TABLET EVERY MORNING", 100, 20),
+              sized("with a full glass of water", note, 10),
+              sized(under, cut, 20),
+              sized("QTY: 30", cut + 30, 20),
+            ).doubt,
+            `${under} at ${cut}`,
+          ).toEqual(["directions"]);
+      // No refills left is a count read, and a printed 0 is often read as the letter O.
+      const refillsOf = (row: string) =>
+        target({}, true).read({
+          lines: linesOf("LISINOPRIL 10 MG TABLET", "TAKE 1 TABLET BY MOUTH DAILY", "QTY: 30", row),
+          barcodes: [],
+        }).values.refillsLeft;
+      for (const none of [
+        "Refills: 0",
+        "Refills: O",
+        "No refills",
+        "REFILL: O Refills",
+        "REFILL. O Refills",
+        "O REFILLS",
+        "REFILLS: O BEFORE 01/02/2027",
+      ])
+        expect(refillsOf(none), none).toBe("0");
+      for (const other of ["RESURTIDOS O REPETICIONES", "CALL DR O REFILLS", "REFILLS: ON FILE"])
+        expect(refillsOf(other), other).toBeUndefined();
+      expect(
+        target({}, true).toDraft(
+          target({}, true).read({ lines: linesOf("LISINOPRIL 10 MG", "Refills: O"), barcodes: [] }),
+        ).refillsLeft,
+      ).toBe(0);
       // An address's number is no strength, and one after a word that is no name is in doubt.
       const strengthOf = (...texts: string[]) => {
         const { values, doubt } = target({}, true).read({ lines: linesOf(...texts), barcodes: [] });
@@ -933,6 +993,21 @@ describe("medicationTarget's rules, filling first", () => {
       expect(strengthOf("Maple Example Pharmacy", "Anytown 27 g", "EXAMPLOL 5 MG", "QTY: 30")[1]).toBe(true);
       expect(strengthOf("ANYTOWN 27 G", "EXAMPLOL 5 MG TABLET", "QTY: 30")[1]).toBe(true);
       expect(strengthOf("EXAMPLOL HCL", "ANYTOWN 27 G", "QTY: 30")).toEqual(["27 g", true]);
+      // The other row may be the name whatever form or cut number stands beside its word, in either order.
+      for (const row of [
+        "EXAMPLOL TABLET",
+        "EXAMPLOL TABLETS",
+        "EXAMPLOL 5 M",
+        "EXAMPLOL ER",
+        "EXAMPLOL 5",
+      ]) {
+        expect(strengthOf(row, "ANYTOWN 27 G", "QTY: 30"), row).toEqual(["27 g", true]);
+        expect(strengthOf("ANYTOWN 27 G", row, "QTY: 30"), row).toEqual(["27 g", true]);
+      }
+      // "LA" alone before it is a state's as well as a release's.
+      expect(strengthOf("LISINOPRIL", "Anytown", "LA 27g", "QTY: 30")).toEqual(["27 g", true]);
+      expect(strengthOf("LISINOPRIL", "LA 27 G", "QTY: 30")[1]).toBe(true);
+      expect(strengthOf("EXAMPLOL LA 27 MG", "QTY: 30")).toEqual(["27 mg", false]);
       // The town after the number, a medicine no list knows, and no medicine's row at all.
       expect(strengthOf("LISINOPRIL", "27 G Anytown", "QTY: 30")).toEqual(["27 g", true]);
       expect(strengthOf("EXAMPLOL", "ANYTOWN 27 G", "QTY: 30")).toEqual(["27 g", true]);

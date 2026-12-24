@@ -7,6 +7,7 @@ import { page, userEvent } from "vitest/browser";
 import { closeQuickEntry, openQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { clearUndo } from "~/lib/medications/passUndo";
 import { heldScan } from "~/lib/scan/scanHandover";
+import { dropWaitingScans } from "~/lib/scan/waitingScans";
 import { FORM, field, LIST, MEDICATION_ROUTES, world } from "~/routes/app/groups/medications/medicationWorld";
 import { renderWithDevice } from "../../../test/device";
 import { TEST_GROUP } from "../../../test/fixtures";
@@ -97,6 +98,7 @@ beforeEach(() => capture.reset());
 afterEach(() => {
   clearUndo();
   closeQuickEntry();
+  dropWaitingScans();
 });
 
 describe("Jot's scan", () => {
@@ -169,6 +171,32 @@ describe("Jot's scan", () => {
     await expect.poll(() => card()?.dataset.quickScan).toBe(other);
     await userEvent.click(inCard(as[first]));
     await expect.poll(() => card()?.dataset.quickScan).toBe(first);
+  });
+
+  test("opening one label keeps the other scans' cards: Jot shows them when it opens again", async () => {
+    await open();
+    const cards = () =>
+      [...document.querySelectorAll<HTMLElement>("[data-quick-scan]")].map((one) => one.dataset.quickScan);
+    await scanPhoto(TABLE.lines);
+    await expect.poll(cards).toEqual(["medicationList"]);
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    await expect
+      .poll(() => (capture.show(LABEL), document.querySelectorAll('[data-scan-field="read"]').length))
+      .toBe(9);
+    await userEvent.click(page.getByRole("button", { name: "Done" }));
+    await expect.poll(cards).toEqual(["medicationList", "medicationLabel"]);
+    const label = await found(() =>
+      document.querySelector<HTMLElement>('[data-quick-scan="medicationLabel"]'),
+    );
+    await userEvent.click(page.elementLocator(label).getByRole("button", { name: "Open", exact: true }));
+    // Jot closed for the Add medication sheet, which has the label.
+    await expect.poll(() => field("name")?.value).toBe("Lisinopril");
+    await expect.poll(cards).toEqual([]);
+    // The list still waits, and the label that was opened does not.
+    openQuickEntry();
+    await expect.element(sheet()).toBeVisible();
+    await expect.poll(cards).toEqual(["medicationList"]);
   });
 
   test("Scan is always there: a second scan keeps the first's card, and words in the box", async () => {
