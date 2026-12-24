@@ -218,19 +218,19 @@ describe("Scan report, on the website", () => {
     expect(await reports(device)).toEqual([]);
   });
 
-  test("a page with no date says so once and asks the day there, opening on the entry's own; the day picked is the entry's", async () => {
+  test("a page that proves no day: no row ticks and Add waits until the day is picked, once for the page; then the clean rows tick and the entry is on that day", async () => {
     const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
     await userEvent.click(scanButton());
     await paste(
-      "Test\tResult\tUnits\tReference Range\nSodium\t139\tmmol/L\t135 - 145\nPotassium\t4.1\tmmol/L\t3.5 - 5.1",
+      "Reported: 03/09/2026\nTest\tResult\tUnits\tReference Range\nSodium\t139\tmmol/L\t135 - 145\nPotassium\t4.1\tmmol/L\t3.5 - 5.1",
     );
-    await expect.poll(ticks).toEqual(["ticked", "ticked"]);
+    await expect.poll(ticks).toEqual(["unticked", "unticked"]);
     expect(document.querySelector("[data-scan-lead]")?.textContent).toContain(
-      "No date on the page: pick the day these go on.",
+      "Pick the day these results are from.",
     );
-    await expect.poll(() => postedDay("scan-day")?.length).toBe(10);
+    expect(postedDay("scan-day")).toBe("");
     await typeDay("scan-day", "2026-03-04");
-    await expect.poll(() => postedDay("scan-day")).toBe("2026-03-04");
+    await expect.poll(ticks).toEqual(["ticked", "ticked"]);
     await userEvent.click(save(2));
     await expect.poll(async () => (await reports(device))[0]?.results?.length).toBe(2);
     const [report] = await reports(device);
@@ -261,7 +261,7 @@ describe("Scan report, on the website", () => {
   test("a number the form would refuse comes unticked, and ticked as it is stops the save on its row", async () => {
     const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
     await userEvent.click(scanButton());
-    await paste("Test\tResult\tUnits\nPlatelets\t1,200\t10^3/uL\nSodium\t139\tmmol/L");
+    await paste("Collected: 12/03/2026\nTest\tResult\tUnits\nPlatelets\t1,200\t10^3/uL\nSodium\t139\tmmol/L");
     // What opens ticked stands first; the row to look closer at is under it.
     await expect.poll(ticks).toEqual(["ticked", "unticked"]);
     const unsure = await found(() => rows()[1]);
@@ -282,7 +282,7 @@ describe("Scan report, on the website", () => {
     const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
     await userEvent.click(scanButton());
     await paste(
-      "Prueba\tResultado\tUnidades\tValores de referencia\nPlaquetas\t250.000\t/uL\t150.000 - 400.000",
+      "Fecha de toma: 03/12/2026\nPrueba\tResultado\tUnidades\tValores de referencia\nPlaquetas\t250.000\t/uL\t150.000 - 400.000",
     );
     await expect.poll(ticks).toEqual(["unticked"]);
     const asked = await found(() => rows()[0]?.querySelector<HTMLElement>("[data-scan-ask]"));
@@ -329,7 +329,7 @@ describe("Scan report, on the website", () => {
   test("a row in doubt left unticked is counted at the foot, and what is said after saving says it wasn't added, once", async () => {
     const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
     await userEvent.click(scanButton());
-    await paste("Test\tResult\tUnits\nPlatelets\t1,200\t10^3/uL\nSodium\t139\tmmol/L");
+    await paste("Collected: 12/03/2026\nTest\tResult\tUnits\nPlatelets\t1,200\t10^3/uL\nSodium\t139\tmmol/L");
     await expect.poll(ticks).toEqual(["ticked", "unticked"]);
     expect(document.querySelector("[data-scan-to-check]")?.getAttribute("data-scan-to-check")).toBe("1");
     await userEvent.click(save(1));
@@ -346,7 +346,7 @@ describe("a list of past results under a table", () => {
     await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
     await userEvent.click(scanButton());
     await paste(
-      "Test\tResult\tUnits\nSodium\t139\tmmol/L\nPast values for Sodium\n2026-09-02\n138 mmol/L\n2026-06-17\n141 mmol/L",
+      "Collected: 12/03/2026\nTest\tResult\tUnits\nSodium\t139\tmmol/L\nPast values for Sodium\n2026-09-02\n138 mmol/L\n2026-06-17\n141 mmol/L",
     );
     await expect.poll(ticks).toEqual(["ticked", "unticked", "unticked"]);
     const closer = await found(() => document.querySelector("[data-scan-part='unticked']"));
@@ -364,7 +364,7 @@ describe("a value read but not surely", () => {
     await userEvent.click(scanButton());
     // A range in words nobody knows: it may be right.
     await paste(
-      "Test\tResult\tUnits\tReference range\nSodium\t139\tmmol/L\t135 - 145\nFerritin\t88\tng/mL\tsee the note",
+      "Collected: 12/03/2026\nTest\tResult\tUnits\tReference range\nSodium\t139\tmmol/L\t135 - 145\nFerritin\t88\tng/mL\tsee the note",
     );
     await expect.poll(ticks).toEqual(["ticked", "unticked"]);
     const asked = await found(() => rows()[1]?.querySelector<HTMLElement>("[data-scan-ask='rangeText']"));

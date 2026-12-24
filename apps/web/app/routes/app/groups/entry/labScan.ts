@@ -189,6 +189,22 @@ export type LabSavePlan =
   | { failed: string; row?: number };
 
 /**
+ * The rows of a page no day was proved for, where the day is already said: a stored entry keeps its date, so
+ * its rows go on it. The day's doubt is dropped, and a row with no other doubt is in none.
+ */
+export const onSaidDay = (found: readonly ScanRow<LabKey>[]): ScanRow<LabKey>[] =>
+  found.map(({ doubt, byField, ...row }) => {
+    const unsure = row.reading.unsure.filter((key) => key !== "day");
+    const only = doubt === "unsure" && byField && !unsure.length;
+    return {
+      ...row,
+      reading: { ...row.reading, unsure },
+      ...(doubt && !only && { doubt }),
+      ...(byField && !only && { byField }),
+    };
+  });
+
+/**
  * A save of the ticked rows, planned: each read through the by-hand form's reader and held to the values' own
  * rules; or the first row the form would refuse, with its message.
  *

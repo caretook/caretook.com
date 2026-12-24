@@ -39,7 +39,7 @@ const open = async (
   found: readonly ScanRow<Key>[] = FOUND,
   longSize = false,
   kept?: readonly ReviewRow<Key>[],
-  day?: ReviewDay,
+  day?: ReviewDay<Key>,
 ) => {
   save.mockResolvedValue({ ok: true });
   const onSaved = vi.fn();
@@ -519,6 +519,21 @@ describe("a day for the whole page", () => {
     expect(saveButton()?.disabled).toBe(false);
     await userEvent.click(page.elementLocator(await found(saveButton)));
     await expect.poll(() => save.mock.calls[0]?.[3]).toBe("2026-01-09");
+  });
+
+  test("a picked day settles its field in every row: one with nothing else against it ticks, the others stay", async () => {
+    const inDoubt = (name: string, byField: boolean): ScanRow<Key> => ({
+      reading: { values: { name, size: "1" }, unsure: ["size"] },
+      source: `${name} 1 as printed`,
+      doubt: "unsure",
+      ...(byField && { byField }),
+    });
+    const found = [inDoubt("Hotel", true), inDoubt("India", false)];
+    await open(undefined, found, false, undefined, { label: "Day of these", value: null, settles: "size" });
+    const ticks = () => rows().map((one) => one.getAttribute("data-scan-row"));
+    await expect.poll(ticks).toEqual(["unticked", "unticked"]);
+    await typeDay("scan-day", "2026-03-04");
+    await expect.poll(ticks).toEqual(["ticked", "unticked"]);
   });
 
   test("a review given no day asks for none", async () => {

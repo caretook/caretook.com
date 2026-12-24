@@ -7,7 +7,8 @@ import { CORPUS } from "./corpus.fixture";
 import { drugNames, matchDrug, nearDrug, nearestDrugs } from "./drugMatch";
 import { FRESH } from "./fresh.fixture";
 import { LAB_PAGES } from "./labPages.fixture";
-import { labDay, readLabReport } from "./labRules";
+import { labDay, readLabReport as readAsIs } from "./labRules";
+import { dayAside } from "./labScore";
 import { weighLabs } from "./labTarget";
 import { medicationListTarget, weighList } from "./medicationListTarget";
 import {
@@ -20,6 +21,10 @@ import {
   typed,
 } from "./pages.fixture";
 import { level } from "./scanText";
+
+// Read with the day's proof set aside (`dayAside`): these pages are about what a row holds. Whether a day is
+// proved is asked of `readAsIs`.
+const readLabReport = (text: Parameters<typeof readAsIs>[0]) => dayAside(readAsIs(text));
 
 /** As the phone or the PDF reader hands a page over: turned level. */
 const rowsOf = (lines: readonly ScanLine[]) => readLabReport({ lines: level(lines), barcodes: [] });
@@ -70,7 +75,8 @@ describe("readLabReport", () => {
     const bare = rowsOf(typed("Date: 04/05/2026", "Sodium\t131")).concat(
       rowsOf(typed("Fecha: 04/05/2026", "Test\tResult", "Sodium\t131")),
     );
-    expect(bare.map(({ reading }) => reading.values.day)).toEqual(["2026-05-04"]);
+    // A bare "Date" names no day either: whose date it is, nothing says.
+    expect(bare.map(({ reading }) => reading.values.day)).toEqual([undefined]);
   });
 
   it("reads nothing of the patient, the lab, the doctor or the page's foot", () => {
@@ -721,15 +727,15 @@ describe("lines with no header row", () => {
     ]);
   });
 
-  it("takes a heading that ends in a date for the day of the rows under it, whatever word leads it", () => {
+  it("takes no heading's date for the day of the rows under it: only a date named as the sample's proves one", () => {
     const days = (...lines: string[]) => rowsOf(typed(...lines)).map((row) => row.reading.values.day);
     const two = ["Sodium 140 mmol/L 135-145", "Potassium 4.1 mmol/L 3.5-5.1"];
-    expect(days("Results from 06/17/2026", ...two)).toEqual(["2026-06-17", "2026-06-17"]);
+    expect(days("Results from 06/17/2026", ...two)).toEqual([undefined, undefined]);
     expect(days("Lipids 06/17/2026", two[0]!, "Thyroid June 20, 2026", two[1]!)).toEqual([
-      "2026-06-17",
-      "2026-06-20",
+      undefined,
+      undefined,
     ]);
-    // A date the page names as the sample's is surer than a heading's.
+    // A date the page names as the sample's is the day.
     expect(days("Visit 06/17/2026", "Collected: 06/15/2026", ...two)).toEqual(["2026-06-15", "2026-06-15"]);
     // Never the birth date, when it was printed, or a date alone on its line.
     expect(days("Avery Samplewood, born 03/14/1948", "Printed 07/02/2026", "07/03/2026", ...two)).toEqual([

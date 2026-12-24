@@ -27,6 +27,7 @@ import {
   labsOnDays,
   numberPicks,
   numberReadings,
+  onSaidDay,
   planLabSave,
   unreadNumbers,
 } from "./labScan";
@@ -138,10 +139,9 @@ export default function LabReportScan({
       reading.unsure.includes("day") ? [reading.values.day ?? ""] : [],
     ),
   );
-  // A page that gave no day is saved on a day said once for the page: a new entry's is picked there, opening
-  // on the entry's own; a stored entry keeps its date, so there it is words only.
+  // No day was proved for the page (`readLabReport`): it is said once for the page. A new entry's is picked in
+  // the review, and its rows tick then; a stored entry keeps its date, so there the rows go on it as they are.
   const pickDay = !days.length && live.isNew && !results.length;
-  const unreadDay = listed.found.some(({ reading }) => reading.unsure.includes("day"));
   const dayWord = (day: string) => formatDate(`${day}T00:00:00Z`, "monthDayYear", "UTC");
   const entryDay = dayKeyIn(entry.occurredAt, entry.timeZone);
   // Where the results go is said before anything is ticked: the day they are saved under, or an entry a date.
@@ -154,7 +154,7 @@ export default function LabReportScan({
         : days[0]
           ? said("labs.leadEntryDay", { count, day: dayWord(entryDay) })
           : pickDay
-            ? said(unreadDay ? "labs.leadDayUnread" : "labs.leadPickDay", { count })
+            ? said("labs.leadPickDay", { count })
             : said("labs.leadNoDay", { count, day: dayWord(entryDay) });
   const lead = unchecked ? `${said("labs.unchecked")} ${where}` : where;
   const range = ({ low, high, rangeText }: Partial<Record<LabKey, string>>) =>
@@ -169,7 +169,7 @@ export default function LabReportScan({
             : null;
   return (
     <ScanReview
-      found={listed.found}
+      found={pickDay || days.length ? listed.found : onSaidDay(listed.found)}
       pages={listed.pages}
       rules={rules}
       fields={labReviewFields((field) => t(`labResults.${field}`), flagWord)}
@@ -216,7 +216,7 @@ export default function LabReportScan({
         },
         hereMore: (count) => said("labs.here", { count }),
       }}
-      day={pickDay ? { label: said("labs.dayLabel"), value: entryDay } : undefined}
+      day={pickDay ? { label: said("labs.dayLabel"), value: null, settles: "day" } : undefined}
       save={async (rows, left, all, picked) => {
         const plan = planLabSave({
           ticked: rows,

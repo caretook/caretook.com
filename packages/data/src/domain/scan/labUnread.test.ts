@@ -1,8 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { at, LAB_PAGES } from "./labPages.fixture";
-import { readLabReport } from "./labRules";
+import { readLabReport as readAsIs } from "./labRules";
+import { dayAside } from "./labScore";
 import { typed } from "./pages.fixture";
 import { level } from "./scanText";
+
+// Read with the day's proof set aside (`dayAside`): these pages are about what a row holds. Whether a day is
+// proved is asked of `readAsIs`.
+const readLabReport = (text: Parameters<typeof readAsIs>[0]) => dayAside(readAsIs(text));
 
 // A row opens ticked only when nothing on its printed lines was left unread, and each value is one by its
 // shape. These are the pages a ticked row once came out wrong on: every row a person would save without a look
@@ -328,9 +333,9 @@ describe("a row is sure only when nothing on its lines went unread", () => {
     ]);
   });
 
-  it("a date holds for its own page: a second page's report takes its own date, for a look", () => {
+  it("a date holds for its own page: a second page that names only another kind of date proves none, for a look", () => {
     const head = "Test | Result | Units | Reference Range";
-    const rows = readLabReport({
+    const rows = readAsIs({
       // Turned level, as the PDF reader hands pages over: each wholly under the one before.
       lines: level([
         ...sheet(
@@ -363,11 +368,11 @@ describe("a row is sure only when nothing on its lines went unread", () => {
       ["Sodium 139 mmol/L 135-145 2026-12-03", null, []],
       ["Calcium 9.4 mg/dL 8.6-10.2 2026-12-03", null, []],
       // Whether page 2 is the same report, reported a day later, or another: nothing says.
-      ["Potassium 4.1 mmol/L 3.5-5.1 2026-12-04", "unsure", ["day"]],
-      ["Glucose 92 mg/dL 70-99 2026-12-04", "unsure", ["day"]],
+      ["Potassium 4.1 mmol/L 3.5-5.1", "unsure", ["day"]],
+      ["Glucose 92 mg/dL 70-99", "unsure", ["day"]],
       // A page with no date goes on from the page before it.
-      ["Chloride 101 mmol/L 98-107 2026-12-04", "unsure", ["day"]],
-      ["Albumin 4.2 g/dL 3.5-5.0 2026-12-04", "unsure", ["day"]],
+      ["Chloride 101 mmol/L 98-107", "unsure", ["day"]],
+      ["Albumin 4.2 g/dL 3.5-5.0", "unsure", ["day"]],
     ]);
   });
 
@@ -382,7 +387,8 @@ describe("a row is sure only when nothing on its lines went unread", () => {
       barcodes: [],
     });
     expect(rows.map((row) => [row.reading.values.name, row.reading.values.day])).toEqual([
-      ["Cholesterol", "2026-12-01"],
+      // A heading's date proves no day.
+      ["Cholesterol", undefined],
       ["Sodium", "2026-12-02"],
       ["Chloride", "2026-12-02"],
     ]);
@@ -417,12 +423,15 @@ describe("a row is sure only when nothing on its lines went unread", () => {
   });
 
   const HEAD = "Test\tResult\tFlag\tUnits\tReference Range";
-  const read = (...lines: string[]) =>
-    readLabReport({ lines: typed(...lines), barcodes: [] }).map((row) => ({
+  const readWith = (reader: typeof readAsIs, lines: string[]) =>
+    reader({ lines: typed(...lines), barcodes: [] }).map((row) => ({
       ...row.reading.values,
       doubt: row.doubt ?? null,
       unsure: row.reading.unsure,
     }));
+  const read = (...lines: string[]) => readWith(readLabReport, lines);
+  /** With the day's own doubt kept. */
+  const readDay = (...lines: string[]) => readWith(readAsIs, lines);
 
   it("collected, received and reported on one line: the collected date by its own label", () => {
     expect(
@@ -436,7 +445,7 @@ describe("a row is sure only when nothing on its lines went unread", () => {
 
   it("a named date whose order can't be told gives no day, and then no row ticks: the date is for a look", () => {
     // The page's own dates show both orders, so 03/04 is March or April.
-    const rows = read(
+    const rows = readDay(
       "Collected: 03/04/2026",
       "Printed 25/12/2026",
       "Faxed 12/26/2026",
@@ -445,8 +454,10 @@ describe("a row is sure only when nothing on its lines went unread", () => {
     );
     expect(rows).toMatchObject([{ name: "Sodium", doubt: "unsure", unsure: ["day"] }]);
     expect(rows[0]).not.toHaveProperty("day");
-    // A page that names no date at all is as before: its rows tick, and go on the entry's own day.
-    expect(read(HEAD, "Sodium\t139\t\tmmol/L\t135 - 145")).toMatchObject([{ name: "Sodium", doubt: null }]);
+    // A page that names no date at all proves none either.
+    expect(readDay(HEAD, "Sodium\t139\t\tmmol/L\t135 - 145")).toMatchObject([
+      { name: "Sodium", doubt: "unsure", unsure: ["day"] },
+    ]);
   });
 
   it("a fax's three stamps on one line, short forms with no colon: the collected stamp's date is the day", () => {
@@ -464,7 +475,7 @@ describe("a row is sure only when nothing on its lines went unread", () => {
   });
 
   it("several dates on a line that nothing names: no day, and no row ticks", () => {
-    const rows = read(
+    const rows = readDay(
       "QZXA 2026-12-01 0815    QZXB 2026-12-01 1002    QZXC 2026-12-02",
       "SODIUM ............ 131mmol/L [135-145] L",
       "POTASSIUM ......... 4.1mmol/L [3.5-5.1]",
@@ -555,8 +566,11 @@ describe("a row is sure only when nothing on its lines went unread", () => {
         // Its point back, it would still be over its range: a doubt all the same.
         "Neutrophils\t87\t\tx10E3/uL\t1.5 - 7.8",
         "Sodium\t139\t\tmmol/\t135 - 145",
-        // Flagged, the page itself says it is out of range; and a value a little outside is the page's own.
-        "Glucose\t1100\tH\tmg/dL\t70 - 99",
+        // Flagged, the page itself says it is out of range: only far further out is it doubted, or when the
+        // flag says the other side. A value a little outside is the page's own.
+        "Glucose\t310\tH\tmg/dL\t70 - 99",
+        "Triglycerides\t1100\tH\tmg/dL\t40 - 150",
+        "Ferritin\t450\tL\tng/mL\t30 - 400",
         "Chloride\t110\t\tmmol/L\t98 - 107",
       ).map((row) => [row.name, row.doubt, row.unsure]),
     ).toEqual([
@@ -565,37 +579,36 @@ describe("a row is sure only when nothing on its lines went unread", () => {
       ["Neutrophils", "unsure", ["result"]],
       ["Sodium", "unsure", ["unit"]],
       ["Glucose", null, []],
+      ["Triglycerides", "unsure", ["result"]],
+      ["Ferritin", "unsure", ["result"]],
       ["Chloride", null, []],
     ]);
   });
 
-  it("a report's own two dates stay sure, and a less sure date under rows already read is for a look", () => {
+  it("a report's own two dates stay sure, and another date of another day under rows already read proves no day", () => {
+    const days = (...lines: string[]) =>
+      readAsIs({ lines: typed(...lines), barcodes: [] }).map((row) => [
+        row.reading.values.name,
+        row.reading.values.day ?? null,
+        row.doubt ?? null,
+        row.reading.unsure,
+      ]);
+    const TABLE = "Test\tResult\tUnits\tReference Range";
     expect(
-      sure(
+      days(
         "Collected: December 3, 2026",
         "Reported: December 4, 2026",
-        "Test\tResult\tUnits\tReference Range",
+        TABLE,
         "Sodium\t139\tmmol/L\t135 - 145",
         "Printed for the family",
         "Report date: December 9, 2026",
-        "Test\tResult\tUnits\tReference Range",
+        TABLE,
         "Potassium\t4.1\tmmol/L\t3.5 - 5.1",
       ),
-    ).toEqual(["Sodium 139 mmol/L 135-145 2026-12-03"]);
-    const rows = readLabReport({
-      lines: typed(
-        "Collected: December 3, 2026",
-        "Test\tResult\tUnits\tReference Range",
-        "Sodium\t139\tmmol/L\t135 - 145",
-        "Report date: December 9, 2026",
-        "Test\tResult\tUnits\tReference Range",
-        "Potassium\t4.1\tmmol/L\t3.5 - 5.1",
-      ),
-      barcodes: [],
-    });
-    expect(rows.map((row) => [row.reading.values.day, row.doubt ?? null, row.reading.unsure])).toEqual([
-      ["2026-12-03", null, []],
-      ["2026-12-09", "unsure", ["day"]],
+    ).toEqual([
+      ["Sodium", "2026-12-03", null, []],
+      // Another report may have begun under the first: nothing tells the two apart.
+      ["Potassium", null, "unsure", ["day"]],
     ]);
   });
 
@@ -636,4 +649,186 @@ describe("a row is sure only when nothing on its lines went unread", () => {
       expect(bad).toEqual([]);
     },
   );
+});
+
+// A row ticks only on what is proved: its day by a label for when the sample was taken, its flag by a mark
+// whose meaning is known, its value and unit by fitting the page they stand on.
+describe("a row ticks only on what is proved", () => {
+  const read = (lines: Parameters<typeof readAsIs>[0]["lines"]) =>
+    readAsIs({ lines, barcodes: [] }).map((row) => ({
+      ...row.reading.values,
+      doubt: row.doubt ?? null,
+      unsure: row.reading.unsure,
+    }));
+  const pasted = (...lines: string[]) => read(typed(...lines));
+  const placed = (...lines: string[]) => read(level(sheet(0, ...lines)));
+  const TABLE = "Test|Result|Units|Reference Range";
+  const HEAD = "Test\tResult\tFlag\tUnits\tReference Range";
+  const days = (rows: ReturnType<typeof read>) =>
+    rows.map((row) => [row.name, row.day ?? null, row.doubt, row.unsure]);
+
+  it("a bare old date beside a person's name is never the day; unlabelled dates prove none, so no row ticks", () => {
+    expect(
+      days(
+        placed(
+          "MADEUP, PAT | 03.02.1950",
+          "01 Dec 2026 08:15 | 01 Dec 2026 10:02 | 02 Dec 2026",
+          TABLE,
+          "Sodium | 139 | mmol/L | 135 - 145",
+          "Potassium | 4.1 | mmol/L | 3.5 - 5.1",
+        ),
+      ),
+    ).toEqual([
+      ["Sodium", null, "unsure", ["day"]],
+      ["Potassium", null, "unsure", ["day"]],
+    ]);
+  });
+
+  it("a Spanish list: the born date is never the day, the extraction stamp's is", () => {
+    const rows = pasted(
+      "Laboratorio Inventado",
+      "MADEUP, PAT · Nacido: 03/02/1950",
+      "F. extr.: 01/12/2026 · F. inf.: 02/12/2026",
+      "Sodio: 139 mmol/L (135 - 145)",
+      "Potasio *: 5,9 mmol/L (3,5 - 5,1) >>",
+      "Calcio: 8,1 mg/dL (8,6 - 10,2) <<",
+      "* Enviado a laboratorio externo",
+      ">> por encima del intervalo, << por debajo del intervalo",
+    );
+    expect(rows.map((row) => [row.name, row.result, row.flag ?? null, row.day ?? null])).toEqual([
+      ["Sodio", "139", null, "2026-12-01"],
+      ["Potasio", "5,9", "high", "2026-12-01"],
+      ["Calcio", "8,1", "low", "2026-12-01"],
+    ]);
+  });
+
+  it("a born date with no other date on the page: no day, and no row ticks", () => {
+    expect(
+      days(
+        pasted(
+          "MADEUP, PAT · Nacido: 03/02/1950",
+          "Sodio: 139 mmol/L (135 - 145)",
+          "Potasio: 4,1 mmol/L (3,5 - 5,1)",
+        ),
+      ),
+    ).toEqual([
+      ["Sodio", null, "unsure", ["day"]],
+      ["Potasio", null, "unsure", ["day"]],
+    ]);
+  });
+
+  it("short labels with stops on a photo: the collected one's date is the day, never the birth date's", () => {
+    const rows = placed(
+      "Coll. Dt 01-Dec-26 | Rpt Dt 02-Dec-26 | DOB 03-Feb-50",
+      TABLE,
+      "Sodium | 149 ^ | mmol/L | 135 - 145",
+      "Calcium | 8.1 * | mg/dL | 8.6 - 10.2",
+      "Chloride | 101 | mmol/L | 98 - 107",
+      "^ = High   * = Low",
+    );
+    expect(rows.map((row) => [row.name, row.result, row.flag ?? null, row.day ?? null, row.doubt])).toEqual([
+      ["Sodium", "149", "high", "2026-12-01", null],
+      ["Calcium", "8.1", "low", "2026-12-01", null],
+      ["Chloride", "101", null, "2026-12-01", null],
+    ]);
+  });
+
+  it("a label the reader doesn't know beside the dates: no day, and no row ticks", () => {
+    expect(
+      days(
+        placed(
+          "Qzx. Dt 01-Dec-26 | Rpt Dt 02-Dec-26 | DOB 03-Feb-50",
+          TABLE,
+          "Sodium | 139 | mmol/L | 135 - 145",
+        ),
+      ),
+    ).toEqual([["Sodium", null, "unsure", ["day"]]]);
+  });
+
+  it("only a reported date, a bare Date, or no date at all: no day is proved, and no row ticks", () => {
+    for (const top of ["Reported: 12/02/2026", "Date: 12/02/2026", "Results"])
+      expect(days(pasted(top, HEAD, "Sodium\t139\t\tmmol/L\t135 - 145"))).toEqual([
+        ["Sodium", null, "unsure", ["day"]],
+      ]);
+  });
+
+  it("a mark nobody explains is kept in doubt on the flag, never dropped and never guessed", () => {
+    const rows = placed(
+      "Collected: 12/01/2026",
+      TABLE,
+      "Sodium | 149 # | mmol/L | 135 - 145",
+      "Chloride | 101 | mmol/L | 98 - 107",
+    );
+    expect(rows.map((row) => [row.name, row.result, row.doubt, row.unsure])).toEqual([
+      ["Sodium", "149", "unsure", ["flag"]],
+      ["Chloride", "101", null, []],
+    ]);
+  });
+
+  it("a comma on a page of points is for a look, and a point on a page of commas", () => {
+    expect(
+      pasted(
+        "Collected: 12/01/2026",
+        HEAD,
+        "Sodium\t139.2\t\tmmol/L\t135.0 - 145.0",
+        "Creatinine\t1,08\t\tmg/dL\t0.60 - 1.20",
+        "Calcium\t9.4\t\tmg/dL\t8.6 - 10.2",
+      ).map((row) => [row.name, row.doubt, row.unsure]),
+    ).toEqual([
+      ["Sodium", null, []],
+      ["Creatinine", "unsure", ["result"]],
+      ["Calcium", null, []],
+    ]);
+    expect(
+      pasted(
+        "Fecha de toma: 01/12/2026",
+        "Prueba\tResultado\tUnidades\tValores de referencia",
+        "Sodio\t139,2\tmmol/L\t135,0 - 145,0",
+        "Creatinina\t1.08\tmg/dL\t0,60 - 1,20",
+        "Calcio\t9,4\tmg/dL\t8,6 - 10,2",
+      ).map((row) => [row.name, row.doubt, row.unsure]),
+    ).toEqual([
+      ["Sodio", null, []],
+      ["Creatinina", "unsure", ["result"]],
+      ["Calcio", null, []],
+    ]);
+  });
+
+  it("flagged or not, a value far outside its range is for a look, a comma range's too", () => {
+    expect(
+      pasted(
+        "Fecha de toma: 01/12/2026",
+        "Prueba\tResultado\tIndicador\tUnidades\tValores de referencia",
+        "Hematocrito\t354\tB\t%\t36,0 - 46,0",
+        "Sodio\t139\t\tmmol/L\t135 - 145",
+        "Potasio\t5,9\tA\tmmol/L\t3,5 - 5,1",
+      ).map((row) => [row.name, row.doubt, row.unsure]),
+    ).toEqual([
+      ["Hematocrito", "unsure", ["result"]],
+      ["Sodio", null, []],
+      ["Potasio", null, []],
+    ]);
+  });
+
+  it("a unit one letter off the unit other rows print, and a name one letter off a known test, are for a look", () => {
+    expect(
+      pasted(
+        "Collected: 12/01/2026",
+        HEAD,
+        "Ferritin\t88\t\tng/mL\t30 - 400",
+        "Troponin\t0.01\t\tng/mI\t0.00 - 0.04",
+        "Vitamin B12\t410\t\tpg/mL\t200 - 900",
+        "Folate\t9.1\t\tng/mL\t3.0 - 20.0",
+        "Potasium\t4.1\t\tmmol/L\t3.5 - 5.1",
+        "Sodium\t139\t\tmmol/L\t135 - 145",
+      ).map((row) => [row.name, row.doubt, row.unsure]),
+    ).toEqual([
+      ["Ferritin", null, []],
+      ["Troponin", "unsure", ["unit"]],
+      ["Vitamin B12", null, []],
+      ["Folate", null, []],
+      ["Potasium", "unsure", ["name"]],
+      ["Sodium", null, []],
+    ]);
+  });
 });

@@ -17,6 +17,7 @@ import {
   isTouched,
   lookOrder,
   reviewRows,
+  settleAll,
   settleRow,
   tickAllOf,
   tickedRows,
@@ -109,7 +110,12 @@ export type ReviewGroups<Key extends string> = {
  * A day for the whole page, asked once under the review's title: `value` is the day it opens with ("YYYY-MM-DD",
  * an entry's own), or null for none yet, and then Save waits until one is picked. The day in hand reaches `save`.
  */
-export type ReviewDay = { label: string; value: string | null };
+export type ReviewDay<Key extends string = string> = {
+  label: string;
+  value: string | null;
+  /** The field whose doubt a picked day settles in every row: a row with nothing else against it ticks then. */
+  settles?: Key;
+};
 
 /** What a save answers: done, or why not, and for which of the rows it was given. */
 export type ReviewSaved = { ok: true } | { failed: string; row?: number };
@@ -157,7 +163,7 @@ export function ScanReview<Key extends string>({
   /** The rows as an earlier look at this page left them: it opens with these. */
   kept?: readonly ReviewRow<Key>[];
   /** The day the page's rows are saved on, where the page itself names none: said once, and picked there. */
-  day?: ReviewDay;
+  day?: ReviewDay<Key>;
   /** Left unsaved: the rows as they stand, for the caller to hold. */
   keep?: (rows: readonly ReviewRow<Key>[]) => void;
   /** `left`: the rows in doubt that stay unticked, so what is said after can say they weren't added. */
@@ -377,7 +383,11 @@ export function ScanReview<Key extends string>({
                   name="scan-day"
                   defaultValue={day.value}
                   required
-                  onChange={setPicked}
+                  onChange={(next) => {
+                    setPicked(next);
+                    const key = day.settles;
+                    if (next && key) setRows((now) => settleAll(now, key, rules));
+                  }}
                 />
               </InlineCalendars>
             </div>
