@@ -212,14 +212,14 @@ type Kind =
 const HEADS: readonly [Kind, RegExp][] = [
   [
     "name",
-    /^(?:medications?|medicines?|drugs?|(?:medication |medicine |drug |generic )?names?|generic|item|description|medicamentos?|nombre)$/,
+    /^(?:medications?|medicines?|meds?|drugs?|(?:medication |medicine |med |drug |generic )?names?|generic|item|product|description|medicamentos?|nombre)$/,
   ],
-  ["strength", /^(?:strength|concentracion|potencia)$/],
+  ["strength", /^(?:strength|str|strgth|concentracion|potencia)$/],
   ["dose", /^(?:dose|dosage|dosis|amount|how much|cuanto)$/],
   ["form", /^(?:form|forma|presentacion)$/],
   [
     "directions",
-    /^(?:directions?|instructions?|sig|how to take(?: it)?|how to use(?: it)?|how taken|how i take it|frequency|freq|how often|when|when (?:she|he|i|they|to) takes? it|when taken|indicaciones|instrucciones|como tomar(?:lo)?|frecuencia|horario)$/,
+    /^(?:(?:label |patient )?(?:directions?|instructions?)|sig|how to take(?: it)?|how to use(?: it)?|how taken|how i take it|frequency|freq|how often|when|when (?:she|he|i|they|to) takes? it|when taken|indicaciones|instrucciones|como tomar(?:lo)?|frecuencia|horario)$/,
   ],
   [
     "status",
@@ -255,11 +255,12 @@ const BARE_COUNT = /^\W*(?:\d+(?:[.,/]\d+)?|½|one|two|three|half|una?|dos|media
 const headerOf = (row: PageRow): Header | null => {
   if (row.cells.length < 2) return null;
   const header = row.cells.map((cell, i) => {
-    const said = words(cell.text).join(" ");
+    // "med_name": a sheet's own way of writing two words.
+    const said = words(cell.text.replace(/_/g, " ")).join(" ");
     const kind = HEADS.find(([, pattern]) => pattern.test(said))?.[0];
     if (!kind && TIME_HEAD.test(said))
       return { place: row.places[i]!, kind: "directions" as const, time: cell.text.trim() };
-    return { place: row.places[i]!, kind };
+    return { place: row.places[i]!, kind, schedule: said === "schedule" };
   });
   // A column nobody knows ("Initials", "Last reviewed") is one that isn't read, where the row is a header
   // without it: the medicine's column, or two that are read, and most of its cells known.
@@ -271,10 +272,15 @@ const headerOf = (row: PageRow): Header | null => {
       (known.length * 2 >= header.length && (read.length > 1 || read[0]!.kind === "name")));
   // Beside a column for when it was stopped, a reason may be why it was: its words may say anything.
   const ended = header.some(({ kind }) => kind === "stopped");
+  // With no column for how it is taken, its schedule is that.
+  const untold = !header.some(({ kind }) => kind === "directions");
   return isHeader
     ? header.map((cell) => ({
         ...cell,
-        kind: (cell.kind === "reason" && ended ? undefined : cell.kind) ?? "unknown",
+        kind:
+          untold && "schedule" in cell && cell.schedule
+            ? ("directions" as const)
+            : ((cell.kind === "reason" && ended ? undefined : cell.kind) ?? "unknown"),
       }))
     : null;
 };
@@ -629,7 +635,13 @@ const named = (reading: Reading<ListedField>, keys: Iterable<ListedField>): Read
 export type ListedPage = { rows: ScanRow<ListedField>[]; unread: string[] };
 
 export const medicationRows = (text: ScanText, lists: LabelLists, today: string): ScanRow<ListedField>[] =>
-  medicationPage(text, lists, today).rows;
+  medicationPage(text, lists, today).rows.map((row) =>
+    // A name no list has, read off a picture: a misread letter looks the same as a name that is only unlisted.
+    // From typed text it is as printed.
+    text.seen && !row.doubt && !row.reading.values.name && row.reading.values.nameRead
+      ? { ...row, reading: named(row.reading, ["name"]), doubt: "unsure" as const, byField: true as const }
+      : row,
+  );
 
 export function medicationPage(text: ScanText, lists: LabelLists, today: string): ListedPage {
   const isName = isNameLine(lists.matchName);
@@ -2099,8 +2111,9 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
     const marked = marks.some((mark) => !Object.values(values).some((value) => value?.includes(mark)));
     foundOn.push(on);
     // A second name of the same medicine (its brand in brackets) is no word left over.
+    // Nor is a word that says what kind its form is ("eye drops", "chewable tablet", "17 g packet").
     const over = leftOver(printed, values, block.excused).filter(
-      (token) => !values.name || lists.matchName(token) !== values.name,
+      (token) => !FORM_SAID.has(token) && (!values.name || lists.matchName(token) !== values.name),
     );
     const stray = block.stray || marked || over.length > 0;
     // What leaves the row as a whole in doubt, whatever its values.

@@ -1941,4 +1941,41 @@ how to take - one with supper
       row("Amlodipine", "5 mg", "one with supper"),
     ],
   },
+  // A pharmacy's tables under heads the rules didn't know: "Str", "Days", "Rx no.", "Label instructions".
+  {
+    id: "PharmacyProfileShortHeads",
+    paper: "pharmacy",
+    lines: printed(
+      [0, 360, 470, 860],
+      `
+Drug name | Str | Directions | Days
+LISINOPRIL | 10 MG | TAKE 1 TABLET DAILY | 30
+METFORMIN | 500 MG | TAKE 1 TABLET TWICE DAILY | 90
+ATORVASTATIN | 20 MG | TAKE 1 TABLET AT BEDTIME | 90
+`,
+    ),
+    rows: [
+      row("Lisinopril", "10 mg", "TAKE 1 TABLET DAILY"),
+      row("Metformin", "500 mg", "TAKE 1 TABLET TWICE DAILY"),
+      row("Atorvastatin", "20 mg", "TAKE 1 TABLET AT BEDTIME"),
+    ],
+  },
+  {
+    id: "PharmacySlipLabelInstructions",
+    paper: "pharmacy",
+    lines: printed(
+      [0, 120, 520],
+      `
+Rx no. | Item | Label instructions
+771201 | Amlodipine 5 mg tablet | Take one tablet every evening
+771202 | Sertraline 50 mg tablet | Take one tablet each morning
+771203 | Warfarin 5 mg tablet | Take one tablet daily with water
+`,
+    ),
+    rows: [
+      row("Amlodipine", "5 mg", "Take one tablet every evening"),
+      row("Sertraline", "50 mg", "Take one tablet each morning"),
+      row("Warfarin", "5 mg", "Take one tablet daily with water"),
+    ],
+  },
 ];

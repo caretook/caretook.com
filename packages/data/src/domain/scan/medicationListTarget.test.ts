@@ -478,4 +478,27 @@ describe("medicationListTarget", () => {
       "? Zyxoprane 5 mg stopped",
     ]);
   });
+
+  it("ticks a name no list has from typed text, and leaves it for a look when read off a picture", () => {
+    const lines = level(
+      typed("Zorvexa 10 mg tablet", "Take 1 tablet daily", "Lisinopril 10 mg tablet", "Take 1 tablet daily"),
+    );
+    const read = (seen?: true) =>
+      target
+        .readRows({ lines, barcodes: [], ...(seen && { seen }) })
+        .map(({ reading, doubt, byField }) => [
+          reading.values.name ?? reading.values.nameRead,
+          doubt ?? "sure",
+          reading.unsure.join(),
+          !!byField,
+        ]);
+    expect(read()).toEqual([
+      ["Zorvexa", "sure", "", false],
+      ["Lisinopril", "sure", "", false],
+    ]);
+    expect(read(true)).toEqual([
+      ["Zorvexa", "unsure", "name", true],
+      ["Lisinopril", "sure", "", false],
+    ]);
+  });
 });
