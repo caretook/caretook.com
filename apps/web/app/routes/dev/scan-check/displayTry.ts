@@ -104,7 +104,10 @@ export const withFailure = (result: DisplayTryResult, why: string): DisplayTryRe
 type DisplayTryPlugin = {
   take(): Promise<PhotoTaken>;
   read(options: { way: Arm }): Promise<ArmRead>;
-  keep(options: { id: string }): Promise<{ ok: true } | { failed: string }>;
+  keep(options: {
+    id: string;
+    note: KeptPhoto;
+  }): Promise<{ ok: true; original: boolean } | { failed: string }>;
   drop(): Promise<void>;
 };
 
@@ -151,8 +154,6 @@ export async function readWay(way: Arm): Promise<ArmRead> {
   }
 }
 
-export const PHOTO_FOLDER = "display-try/photos";
-
 /** What is kept beside a counted photo: which device it was, and what the person said of each way. Nothing read. */
 export type KeptPhoto = {
   kind: "caretook-display-photo";
@@ -170,20 +171,13 @@ export const outcomesOf = (
 ): Partial<Record<Arm, Outcome>> =>
   Object.fromEntries(ARMS.flatMap((arm) => [[arm, ownOutcome(reads[arm]) ?? judged[arm]]]));
 
-/** Keeps the counted photo on the phone, with its note, for the Mac to fetch. Says whether it was kept. */
+/**
+ * Keeps the counted photo on the phone (as it was read, and the whole photo it was cut from) with its note, for
+ * the Mac to fetch. Says whether it was kept.
+ */
 export async function keepPhoto(note: KeptPhoto): Promise<boolean> {
   try {
-    const kept = await (await load()).DisplayTry.keep({ id: note.id });
-    if (!("ok" in kept)) return false;
-    const { Directory, Encoding, Filesystem } = await import("@capacitor/filesystem");
-    await Filesystem.writeFile({
-      path: `${PHOTO_FOLDER}/${note.id}.json`,
-      data: JSON.stringify(note),
-      directory: Directory.Cache,
-      encoding: Encoding.UTF8,
-      recursive: true,
-    });
-    return true;
+    return "ok" in (await (await load()).DisplayTry.keep({ id: note.id, note }));
   } catch {
     return false;
   }

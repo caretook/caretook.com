@@ -25,7 +25,7 @@ describe("the display try", () => {
     expect(defined.filter((id, i) => defined.indexOf(id) !== i)).toEqual([]);
   });
 
-  it("sends nothing, never logs, and writes one thing: a counted photo, into the app's own cache", () => {
+  it("sends nothing, never logs, and writes one thing: a counted photo with its note, into the app's own folder", () => {
     for (const swift of files) {
       expect(swift).not.toMatch(/\bprint\(|NSLog|os_log|Logger\(|URLSession|http/);
       expect(swift).not.toMatch(
@@ -35,8 +35,11 @@ describe("the display try", () => {
     }
     const [plugin, arms] = files;
     expect(arms).not.toMatch(/\.write\(|FileManager/);
-    expect(plugin.match(/\.write\(/g)).toHaveLength(1);
-    expect(plugin).toContain("for: .cachesDirectory");
+    // The photo as read, the whole photo and their note: three writes, all into the one folder.
+    expect(plugin.match(/\.write\(\s*to: folder\./g)).toHaveLength(3);
+    expect(plugin.match(/\.write\(/g)).toHaveLength(3);
+    expect(plugin).toContain("for: .applicationSupportDirectory");
+    expect(plugin).toContain("isExcludedFromBackup = true");
     expect(plugin).toContain('static let photos = "display-try/photos"');
   });
 

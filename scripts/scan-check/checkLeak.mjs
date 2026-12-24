@@ -13,7 +13,14 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { allowed, COMMITTED_FOLDER, isRecording } from "./checkRecordings.mjs";
-import { isRecordingName, recordingsPlace, UNREADABLE_FOLDER, unreadableNames } from "./recordingsDir.mjs";
+import {
+  DISPLAY_PHOTOS_FOLDER,
+  isRecordingName,
+  photoNames,
+  recordingsPlace,
+  UNREADABLE_FOLDER,
+  unreadableNames,
+} from "./recordingsDir.mjs";
 
 /** The system's word list: a plain word in it is nobody's. Names stand there with a capital and stay refused. */
 const WORD_LIST = "/usr/share/dict/words";
@@ -276,6 +283,38 @@ export function check(cwd, argv, dir = recordingsPlace()) {
   return leaks(lines, recorded, (token) => has && inRepo(cwd, base, token), wordList());
 }
 
+/**
+ * The files a commit or a range adds or changes that are, byte for byte, a display photo or its note kept on this
+ * Mac (`DISPLAY_PHOTOS_FOLDER`): a picture has no words for `check` to find. A copy saved again in another form
+ * is not seen: the photos stay in their folder.
+ */
+export function photoLeaks(cwd, argv, dir = recordingsPlace()) {
+  const names = photoNames(dir);
+  const [mode, arg] = argv;
+  if (!names.length || mode === "--message") return [];
+  const folder = join(dir, DISPLAY_PHOTOS_FOLDER);
+  const kept = new Set(
+    git(cwd, ["hash-object", "--", ...names.map((name) => join(folder, name))])
+      .split("\n")
+      .filter(Boolean),
+  );
+  const raw = git(cwd, [
+    "diff",
+    "--raw",
+    "--no-abbrev",
+    "--no-renames",
+    "-z",
+    ...(mode === "--staged" ? ["--cached"] : [arg]),
+  ]);
+  const parts = raw.split("\0");
+  const found = [];
+  for (let i = 0; i + 1 < parts.length; i += 2) {
+    const blob = parts[i].split(" ")[3];
+    if (kept.has(blob)) found.push(parts[i + 1]);
+  }
+  return found;
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   let found;
   try {
@@ -288,6 +327,16 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     console.error(
       `caretook hooks: refused: ${file}:${line} holds ${count} word${count === 1 ? "" : "s"} or number${count === 1 ? "" : "s"} that a scan recording on this Mac says`,
     );
+  let photos;
+  try {
+    photos = photoLeaks(process.cwd(), process.argv.slice(2));
+  } catch (error) {
+    console.error(String(error.message ?? error));
+    process.exit(64);
+  }
+  for (const file of photos)
+    console.error(`caretook hooks: refused: ${file} is a display photo, or its note, kept on this Mac`);
+  if (photos.length) process.exit(1);
   if (found.length) {
     console.error(
       "  Nothing from a real label goes into a commit: write made-up text there (docs/domain/scan-recordings.md).",

@@ -9,6 +9,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   renameSync,
   rmSync,
   writeFileSync,
@@ -135,6 +136,34 @@ export function clearStale(dir) {
     }
   }
   return gone;
+}
+
+/** Where the display try's kept photos and their notes are, inside the folder: fetched from the phone, never committed. */
+export const DISPLAY_PHOTOS_FOLDER = "display-photos";
+/** A display photo as it was read, the whole photo it was cut from, or their note. */
+export const isPhotoName = (name) => /^[0-9a-f-]{36}(\.original)?\.(jpg|json)$/.test(name);
+
+/** The display photos and notes in the folder, by file name; none when there is no such folder. */
+export const photoNames = (dir) =>
+  existsSync(join(dir, DISPLAY_PHOTOS_FOLDER))
+    ? readdirSync(join(dir, DISPLAY_PHOTOS_FOLDER)).filter(isPhotoName).sort()
+    : [];
+
+/** Keeps one fetched display photo or note, byte for byte, for its owner only; whole or not at all. */
+export function keepPhoto(dir, name, from) {
+  if (!isPhotoName(name)) throw new Error("not a display photo's file name");
+  const folder = join(dir, DISPLAY_PHOTOS_FOLDER);
+  mkdirSync(folder, { recursive: true, mode: 0o700 });
+  chmodSync(folder, 0o700);
+  const part = join(folder, `.${name}${PART}`);
+  try {
+    writeFileSync(part, readFileSync(from), { mode: 0o600 });
+    chmodSync(part, 0o600);
+    renameSync(part, join(folder, name));
+  } catch (error) {
+    rmSync(part, { force: true });
+    throw error;
+  }
 }
 
 /**

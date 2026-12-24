@@ -1,16 +1,27 @@
 #!/usr/bin/env node
 // Fetches the counts of the display try from the label check (routes/dev/scan-check/displayTryScreen.tsx) and
-// prints them: numbers and fixed words, which is all the phone keeps of it. It deletes nothing.
+// prints them, numbers and fixed words; and copies the photos the person counted, with their notes, into the
+// private folder beside the recordings (docs/domain/scan-recordings.md): kept there to be read again, never
+// committed. It deletes nothing, here or on the phone.
 //
 //   pnpm scan:display-try
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { connectedPhone, copyFromPhone, runQuiet } from "./device.mjs";
-import { recordingsDir, withTempDir } from "./recordingsDir.mjs";
+import { connectedPhone, copyFromPhone, filesOnPhone, runQuiet } from "./device.mjs";
+import {
+  DISPLAY_PHOTOS_FOLDER,
+  isPhotoName,
+  keepPhoto,
+  photoNames,
+  recordingsDir,
+  withTempDir,
+} from "./recordingsDir.mjs";
 
 const PHONE_FILE = "Library/Caches/display-try/result.json";
+/** Not the cache, which the phone may empty: the app's own support folder, kept out of its backups. */
+const PHONE_PHOTOS = "Library/Application Support/display-try/photos";
 
 /** The bar set before any result: a real device, at least 6 snaps, all right on 8 in 10, a wrong number on at most 1 in 10. */
 export const passes = (tally, snaps, real) =>
@@ -35,6 +46,21 @@ export function report(result) {
   return lines.join("\n");
 }
 
+/** Copies the kept photos and notes the folder doesn't have yet. Says how many the phone has, and how many came. */
+export function fetchPhotos(run, phone, dir, temp) {
+  const there = (filesOnPhone(run, phone, PHONE_PHOTOS) ?? []).filter(isPhotoName);
+  const here = new Set(photoNames(dir));
+  let fetched = 0;
+  for (const name of there) {
+    if (here.has(name)) continue;
+    const file = join(temp, name);
+    copyFromPhone(run, phone, `${PHONE_PHOTOS}/${name}`, file);
+    keepPhoto(dir, name, file);
+    fetched += 1;
+  }
+  return { onPhone: there.filter((name) => name.endsWith(".json")).length, fetched };
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   try {
     const phone = connectedPhone(runQuiet);
@@ -48,6 +74,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       const result = JSON.parse(readFileSync(file, "utf8"));
       if (result.kind !== "caretook-display-try") throw new Error("That file isn't a display try's counts.");
       console.log(report(result));
+      const dir = recordingsDir();
+      const photos = fetchPhotos(runQuiet, phone, dir, temp);
+      console.log(
+        `photos kept on the phone: ${photos.onPhone}; files new here: ${photos.fetched} (${join(dir, DISPLAY_PHOTOS_FOLDER)})`,
+      );
     });
   } catch (error) {
     console.error(error.message);
