@@ -95,6 +95,7 @@ export function MedicationListReview({
           long: true,
           maxLength: MEDICATION_LIMITS.directions,
         },
+        { key: "reason", label: t("form.reason"), maxLength: MEDICATION_LIMITS.reason },
       ]}
       accept={acceptListed}
       words={{
@@ -108,6 +109,7 @@ export function MedicationListReview({
             [
               values.form && formWords(values.form),
               values.directions,
+              values.reason && said("list.reason", { reason: values.reason }),
               // Proposed from the directions: said, so it is checked with them.
               schedule && said("list.schedule", { schedule: scheduleText(schedule, passes, null, words) }),
             ]

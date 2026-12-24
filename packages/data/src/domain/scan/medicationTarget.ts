@@ -44,6 +44,8 @@ export type ScannedMedication = {
   strength: string | null;
   form: MedicationForm | null;
   directions: string | null;
+  /** What it is taken for: only a list says it. */
+  reason?: string | null;
   quantity: string | null;
   refillsLeft: number | null;
   rxNumber: string | null;

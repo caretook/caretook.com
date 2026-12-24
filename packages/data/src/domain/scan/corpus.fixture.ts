@@ -1730,4 +1730,107 @@ Sig: 1 tab PO qHS
       row("Losartan", "50 mg", "1 tab PO qHS"),
     ],
   },
+  // What a medicine is for, beside how it is taken (the user on their own list, 2026-12-24: "some things that
+  // were 'conditions' came back as 'directions'"). Set off by a mark, in brackets, in a cell, under a label or
+  // between the strength and the directions: never a part of the directions.
+  {
+    id: "NoteReasonSetOff",
+    paper: "note",
+    lines: pasted(`
+Mom's medicines
+Lisinopril 10 mg tablet daily - high blood pressure
+Metformin 500 mg tablet twice daily - diabetes
+Atorvastatin 20 mg tablet at bedtime (cholesterol)
+Sertraline 50 mg tablet, 1 every morning, mood
+Furosemide 20 mg tablet 1 daily swelling
+`),
+    rows: [
+      row("Lisinopril", "10 mg", "daily"),
+      row("Metformin", "500 mg", "twice daily"),
+      row("Atorvastatin", "20 mg", "at bedtime"),
+      row("Sertraline", "50 mg", "1 every morning"),
+      row("Furosemide", "20 mg", "1 daily"),
+    ],
+  },
+  {
+    id: "NoteReasonBetween",
+    paper: "note",
+    lines: pasted(`
+Lisinopril 10 mg - hypertension - 1 tablet daily
+Metformin 500 mg - diabetes - 1 tablet twice daily
+Gabapentin 300 mg - nerve pain - 1 capsule three times daily
+`),
+    rows: [
+      row("Lisinopril", "10 mg", "1 tablet daily"),
+      row("Metformin", "500 mg", "1 tablet twice daily"),
+      row("Gabapentin", "300 mg", "1 capsule three times daily"),
+    ],
+  },
+  {
+    id: "PastedCellsReason",
+    paper: "portal",
+    lines: pasted(`
+Lisinopril 10 mg\tDaily\tHypertension
+Metformin 500 mg\tTwice daily\tDiabetes
+Sertraline 50 mg\tAt bedtime\tDepression
+`),
+    rows: [
+      row("Lisinopril", "10 mg", "Daily"),
+      row("Metformin", "500 mg", "Twice daily"),
+      row("Sertraline", "50 mg", "At bedtime"),
+    ],
+  },
+  {
+    id: "CardsIndication",
+    paper: "doctor",
+    lines: pasted(`
+Lisinopril 10 mg tablet
+Sig: 1 tab PO daily
+Indication: HTN
+Metformin 500 mg tablet
+Sig: 1 tab PO BID
+Indication: DM2
+Losartan 50 mg tablet
+Take 1 tablet daily
+For: blood pressure
+`),
+    rows: [
+      row("Lisinopril", "10 mg", "1 tab PO daily"),
+      row("Metformin", "500 mg", "1 tab PO BID"),
+      row("Losartan", "50 mg", "Take 1 tablet daily"),
+    ],
+  },
+  {
+    id: "PortalIndicationSentence",
+    paper: "portal",
+    lines: pasted(`
+Current medications
+Lisinopril 10 mg tablet: Take 1 tablet by mouth daily. Indication: hypertension
+Metformin 500 mg tablet: Take 1 tablet by mouth twice daily with meals, for diabetes
+Atorvastatin 20 mg tablet: Take 1 tablet by mouth at bedtime (for cholesterol)
+`),
+    rows: [
+      row("Lisinopril", "10 mg", "Take 1 tablet by mouth daily"),
+      row("Metformin", "500 mg", "Take 1 tablet by mouth twice daily with meals"),
+      row("Atorvastatin", "20 mg", "Take 1 tablet by mouth at bedtime"),
+    ],
+  },
+  {
+    id: "TableConditionColumn",
+    paper: "portal",
+    lines: printed(
+      [0, 200, 300, 620],
+      `
+Medication | Dose | Frequency | Condition
+Lisinopril | 10 mg | Daily | Hypertension
+Metformin | 500 mg | Twice daily | Type 2 diabetes
+Warfarin | 5 mg | Every evening | Atrial fibrillation
+`,
+    ),
+    rows: [
+      row("Lisinopril", "10 mg", "Daily"),
+      row("Metformin", "500 mg", "Twice daily"),
+      row("Warfarin", "5 mg", "Every evening"),
+    ],
+  },
 ];

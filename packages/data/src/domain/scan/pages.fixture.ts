@@ -577,8 +577,10 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
           strength: "10 mg",
           form: "tablet",
           directions: "Take 1 tablet by mouth every morning",
+          reason: "Blood pressure",
         },
-        // What it is for went into no value: every row of this page is left for the person to tick.
+        unsure: ["reason"],
+        // What it is for is read into its own value, in any words: so it is the one thing for the person's look.
         doubt: "unsure",
       },
       {
@@ -587,11 +589,20 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
           strength: "300 mg",
           form: "capsule",
           directions: "Take 1 capsule by mouth three times daily with food",
+          reason: "Nerve pain",
         },
+        unsure: ["reason"],
         doubt: "unsure",
       },
       {
-        values: { name: "Aspirin", strength: "81 mg", form: "tablet", directions: "Take 1 tablet daily" },
+        values: {
+          name: "Aspirin",
+          strength: "81 mg",
+          form: "tablet",
+          directions: "Take 1 tablet daily",
+          reason: "Heart",
+        },
+        unsure: ["reason"],
         doubt: "unsure",
       },
     ],

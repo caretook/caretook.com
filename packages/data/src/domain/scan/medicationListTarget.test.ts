@@ -301,6 +301,82 @@ describe("medicationListTarget", () => {
     ]);
   });
 
+  it("keeps what a medicine is for out of its directions, in a value of its own", () => {
+    const of = (...lines: string[]) =>
+      rowsOf(typed(...lines)).map(({ reading: { values, unsure }, doubt, byField }) =>
+        [values.directions, values.reason, doubt, unsure.join("+"), byField && "by field"]
+          .filter(Boolean)
+          .join(" | "),
+      );
+    // Under its own label, or after "for" where a mark sets it off: the page says what it is. It is in any
+    // words, so it is for the person's look, and that look settles the row.
+    expect(
+      of(
+        "Lisinopril 10 mg tablet",
+        "Take 1 tablet daily",
+        "Indication: hypertension",
+        "Metformin 500 mg tablet: Take 1 tablet twice daily with meals, for diabetes",
+        "Losartan 50 mg tablet - Take 1 tablet daily (para la presión)",
+      ),
+    ).toEqual([
+      "Take 1 tablet daily | hypertension | unsure | reason | by field",
+      "Take 1 tablet twice daily with meals | diabetes | unsure | reason | by field",
+      "Take 1 tablet daily | la presión | unsure | reason | by field",
+    ]);
+    // Set off with no word for what it is, before the directions or after: out of them, and the row in doubt.
+    expect(
+      of(
+        "Lisinopril 10 mg tablet daily - high blood pressure",
+        "Metformin 500 mg - diabetes - 1 tablet twice daily",
+        "Sertraline 50 mg tablet 1 daily mood",
+      ),
+    ).toEqual([
+      "daily | high blood pressure | unsure | reason",
+      "1 tablet twice daily | diabetes | unsure | reason",
+      "1 daily | mood | unsure | reason",
+    ]);
+    // What goes on with how it is taken stays: a need, a limit, a number said again, a sentence's own "for".
+    expect(
+      of(
+        "Lisinopril 10 mg tablet - 1 daily, as needed for swelling",
+        "Metformin 500 mg tablet - Take 1 tablet 2 (two) times a day for diabetes",
+        "Sertraline 50 mg tablet mornings only",
+      ),
+    ).toEqual([
+      "1 daily, as needed for swelling",
+      "Take 1 tablet 2 (two) times a day for diabetes",
+      "mornings only | unsure | directions | by field",
+    ]);
+    // Words that may say a state are no reason: they stay where they were, and the row is never sure.
+    expect(
+      of("Lisinopril 10 mg tablet daily - stopped for cough", "Metformin 500 mg tablet daily")[0],
+    ).toMatch(/stopped|unsure|page/);
+  });
+
+  it("reads a Reason column as what the medicine is for, but not beside a column for when it was stopped", () => {
+    const table = (...rows: string[][]) =>
+      rowsOf(
+        rows.flatMap((cells, y) => cells.flatMap((cell, x) => (cell ? [at(x * 260, y, cell)] : []))),
+      ).map(({ reading: { values }, doubt }) => [values.directions, values.reason ?? "-", doubt].join(" | "));
+    expect(
+      table(
+        ["Medication", "Directions", "Indication"],
+        ["Lisinopril 10 mg tablet", "Take 1 tablet daily", "Hypertension"],
+        ["Metformin 500 mg tablet", "Take 1 tablet twice daily", "Type 2 diabetes"],
+      ),
+    ).toEqual([
+      "Take 1 tablet daily | Hypertension | unsure",
+      "Take 1 tablet twice daily | Type 2 diabetes | unsure",
+    ]);
+    expect(
+      table(
+        ["Medication", "Directions", "Reason", "Stopped"],
+        ["Lisinopril 10 mg tablet", "Take 1 tablet daily", "cough", "3/4/2026"],
+        ["Metformin 500 mg tablet", "Take 1 tablet twice daily", "", ""],
+      ),
+    ).toEqual(["Take 1 tablet daily | - | stopped", "Take 1 tablet twice daily | - | page"]);
+  });
+
   it("names a row's doubted values only where the row is in doubt: a name alone unticks nothing", () => {
     for (const page of MEDICATION_PAGES)
       for (const { reading, doubt, byField } of rowsOf(page.lines)) {
