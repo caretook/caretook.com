@@ -3,7 +3,7 @@
 // text and barcodes out (and a seam for a phone's own model to sort them). It knows
 // nothing of what is read for. Screens call this, never the plugin.
 //
-// Nothing here logs: an answer can be a label's text. A failure is its kind.
+// Nothing here logs what was read: an answer can be a label's text. A failure is its kind.
 
 import type { ScanBarcode, ScanBox, ScanLine, ScanText } from "@caretook/data/domain";
 

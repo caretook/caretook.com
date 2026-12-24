@@ -25,7 +25,7 @@ import {
   namePicks,
   unlinked,
 } from "~/lib/medications/labelCheck";
-import { isMedicationHere } from "~/lib/medications/scannedMedications";
+import { isMedicationHere, sameMedication } from "~/lib/medications/scannedMedications";
 import { getSync } from "~/lib/sync";
 
 type Review = ComponentProps<typeof ScanReview<CheckField>>;
@@ -88,7 +88,16 @@ export function MedicationLabelCheck({
         here: ({ name = "", strength }, here) =>
           here === "other"
             ? said("check.hereOther", { name })
-            : said("check.here", { name: medicationTitle({ name, strength }) }),
+            : said("check.here", {
+                // The strength is said only where the group's own entry says it too.
+                name: current.some(
+                  (one) =>
+                    sameMedication({ name: one.name, strength: one.strength ?? "" }) ===
+                    sameMedication({ name, strength }),
+                )
+                  ? medicationTitle({ name, strength })
+                  : name,
+              }),
         source: said("check.source"),
         more: { label: said("check.more"), onPress: (row) => onMore(checked(row)) },
       }}
