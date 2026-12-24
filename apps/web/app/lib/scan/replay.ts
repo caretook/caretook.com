@@ -1,0 +1,281 @@
+import type { Reading, ScanTarget } from "@caretook/data/domain";
+import type { FixtureLabel } from "@caretook/data/scan-labels";
+import type { ScanRecording } from "./recording";
+
+import { scanTokens } from "@caretook/data/domain";
+import { liveReading } from "./liveReading";
+import { scoreField } from "./scoreScan";
+
+// A recording run again through the reading as it is at this commit: the frames and the reads the phone had, in
+// the order and at the times it had them. Pure: no clock, no file.
+
+/**
+ * A field after a replay. Of a printed label, against the label's own fields: `right`, `empty` or `wrong`. Of any
+ * other, against what the person said of the phone's reading:
+ * - a value they left as right: `right` while it reads the same, `empty` when nothing is read, else `wrong`;
+ * - a value they marked wrong: `wrong` while it reads the same, `empty` when nothing is read, else `changed`: a
+ *   different value isn't a right one until they look;
+ * - an empty field they marked as on the label: `missed` while empty, else `filled`;
+ * - an empty field: `empty` while empty, else `filled`.
+ */
+export type ReplayVerdict = "right" | "wrong" | "empty" | "changed" | "missed" | "filled";
+
+export type FieldResult = {
+  verdict: ReplayVerdict;
+  /** The replayed reading marked the field as one to check. */
+  unsure: boolean;
+  /** The first read at which the field held the value it ended with, in milliseconds from the first frame. */
+  filledAt: number | null;
+  /** The first read at which the field held any value: earlier than `filledAt` when the value changed after. */
+  firstAt: number | null;
+};
+
+/** A later judgement of a recording's fields, kept beside the recordings and apart from what the person said. */
+export type Marks = Record<string, "wrong" | "missing">;
+
+/** The recording as judged: a mark of `wrong` on a value read, of `missing` on a field left empty. */
+export const withMarks = (recording: ScanRecording, marks: Marks | undefined): ScanRecording =>
+  !marks || !recording.states
+    ? recording
+    : {
+        ...recording,
+        states: Object.fromEntries(
+          Object.entries(recording.states).map(([key, state]) => {
+            const mark = marks[key];
+            const fits = mark === "wrong" ? state === "right" : mark === "missing" && state === "empty";
+            return [key, fits && mark ? mark : state];
+          }),
+        ),
+      };
+
+export type ReplayResult = {
+  reading: Reading;
+  fields: Record<string, FieldResult>;
+  /** The first value each field showed: the person saw it before the one it ended with. */
+  shownFirst: Record<string, string>;
+};
+
+const said = (text: string) => scanTokens(text).join(" ");
+
+function verdictOf(
+  state: string | undefined,
+  recorded: string | undefined,
+  value: string | undefined,
+): ReplayVerdict {
+  const same = !!value && !!recorded && said(value) === said(recorded);
+  if (state === "right") return same ? "right" : value ? "wrong" : "empty";
+  // A value marked wrong may be off by a mark alone: only the very same text is still that wrong value.
+  if (state === "wrong") return value && value === recorded ? "wrong" : value ? "changed" : "empty";
+  if (state === "missing") return value ? "filled" : "missed";
+  return value ? "filled" : "empty";
+}
+
+/**
+ * Runs a recording through the reading. With `label` (a printed label's, by the recording's code) the fields are
+ * scored against it; without, against the recording's own states.
+ */
+export function replay<Key extends string>(
+  recording: ScanRecording,
+  target: Pick<ScanTarget<Key>, "read" | "knowsWord" | "fields">,
+  label?: Pick<FixtureLabel, "fields">,
+): ReplayResult {
+  const live = liveReading<Key>(target.knowsWord);
+  const moments = [
+    ...recording.frames.map((frame, i) => ({ at: frame.at, frame, order: i })),
+    ...recording.reads.map((at, i) => ({ at, frame: null, order: recording.frames.length + i })),
+    // A frame and a read at one moment: the frame was there to be read.
+  ].sort((a, b) => a.at - b.at || a.order - b.order);
+  const last: Record<string, { value: string; since: number }> = {};
+  const first: Record<string, number> = {};
+  const shownFirst: Record<string, string> = {};
+  for (const { at, frame } of moments) {
+    if (frame) {
+      live.see(frame.text, at);
+      continue;
+    }
+    const { values } = live.read(target, at) as Reading;
+    for (const [key, value] of Object.entries(values)) {
+      if (!value) continue;
+      first[key] ??= at;
+      shownFirst[key] ??= value;
+      if (last[key]?.value !== value) last[key] = { value, since: at };
+    }
+  }
+  const reading = live.final() as Reading;
+  const shown = target.fields.filter((field) => !field.quiet).map((field) => field.key as string);
+  const keys = label ? shown : Object.keys(recording.states ?? {});
+  const fields = Object.fromEntries(
+    keys.map((key): [string, FieldResult] => {
+      const value = reading.values[key];
+      const verdict = label
+        ? scoreField(label.fields[key as keyof FixtureLabel["fields"]], value)
+        : verdictOf(recording.states?.[key], recording.reading?.values[key], value);
+      const filledAt = value && last[key]?.value === value ? last[key].since : null;
+      const firstAt = value ? (first[key] ?? null) : null;
+      return [key, { verdict, unsure: reading.unsure.includes(key), filledAt, firstAt }];
+    }),
+  );
+  return { reading, fields, shownFirst };
+}
+
+/** One recording's result, by its file name. `values`: what was read, only for a report that may show it. */
+export type Replayed = {
+  name: string;
+  fields: Record<string, FieldResult>;
+  values?: Record<string, string | undefined>;
+  shownFirst?: Record<string, string>;
+};
+
+/** A run as it is kept to compare with a later one: verdicts, marks and times, never a value. */
+export type SavedRun = { recordings: Record<string, Record<string, FieldResult>> };
+export const savedRun = (results: readonly Replayed[]): SavedRun => ({
+  recordings: Object.fromEntries(
+    results.map(({ name, fields }) => [
+      name,
+      Object.fromEntries(
+        Object.entries(fields).map(([key, { verdict, unsure, filledAt, firstAt }]) => [
+          key,
+          { verdict, unsure, filledAt, firstAt },
+        ]),
+      ),
+    ]),
+  ),
+});
+
+/**
+ * The fields that read worse than a kept run of the same recording: one that was right and isn't, one that was
+ * empty and is wrong, and one the kept run doesn't have.
+ */
+export const worseFields = (
+  before: Record<string, ReplayVerdict> | undefined,
+  now: Record<string, FieldResult>,
+) =>
+  Object.entries(now).flatMap(([key, { verdict }]) => {
+    const was = before?.[key];
+    const worse =
+      !was || (was === "right" && verdict !== "right") || (was === "empty" && verdict === "wrong");
+    return worse ? [`${key}: ${was ?? "no baseline"} -> ${verdict}`] : [];
+  });
+
+/** A wrong value the reading itself didn't mark as one to check: the kind that fails the gate. */
+const unmarked = ({ verdict, unsure }: FieldResult) => verdict === "wrong" && !unsure;
+
+export type Counts = {
+  fields: number;
+  /** Fields that ended with a value, whatever it is. */
+  filled: number;
+  right: number;
+  wrongUnmarked: number;
+  wrongMarked: number;
+  empty: number;
+  missed: number;
+  newlyFilled: number;
+  changed: number;
+  /** When the last field that ended with a value got it, in milliseconds; null when none did. */
+  lastFilledAt: number | null;
+  /** When the last such field first held any value. */
+  lastFirstAt: number | null;
+};
+
+export function countFields(fields: readonly FieldResult[]): Counts {
+  const count = (test: (field: FieldResult) => boolean) => fields.filter(test).length;
+  const times = fields.flatMap(({ filledAt }) => (filledAt === null ? [] : [filledAt]));
+  const firsts = fields.flatMap(({ firstAt }) => (firstAt === null ? [] : [firstAt]));
+  return {
+    fields: fields.length,
+    // By whether the replay gave a value, never by the verdict: a field rightly left empty is right, and empty.
+    filled: count(({ filledAt }) => filledAt !== null),
+    right: count(({ verdict }) => verdict === "right"),
+    wrongUnmarked: count(unmarked),
+    wrongMarked: count((field) => field.verdict === "wrong" && field.unsure),
+    empty: count(({ verdict }) => verdict === "empty"),
+    missed: count(({ verdict }) => verdict === "missed"),
+    newlyFilled: count(({ verdict }) => verdict === "filled"),
+    changed: count(({ verdict }) => verdict === "changed"),
+    lastFilledAt: times.length ? Math.max(...times) : null,
+    lastFirstAt: firsts.length ? Math.max(...firsts) : null,
+  };
+}
+
+/** The gate as the card first read: no wrong value left unmarked, and no changed one nobody has looked at. */
+export const gatePassed = (results: readonly Pick<Replayed, "fields">[]) =>
+  results.every(({ fields }) =>
+    Object.values(fields).every((field) => !unmarked(field) && field.verdict !== "changed"),
+  );
+
+const CELL: Record<ReplayVerdict, string> = {
+  right: "right",
+  wrong: "WRONG",
+  empty: "-",
+  changed: "CHANGED",
+  missed: "missed",
+  filled: "filled",
+};
+const cell = (field: FieldResult | undefined) =>
+  !field ? "" : field.verdict === "wrong" && field.unsure ? "wrong?" : CELL[field.verdict];
+const seconds = (ms: number | null) => (ms === null ? "-" : `${(ms / 1000).toFixed(1)}s`);
+const countsLine = (counts: Counts) =>
+  `filled ${counts.filled}/${counts.fields} (${counts.fields ? Math.round((100 * counts.filled) / counts.fields) : 0}%), last at ${seconds(counts.lastFilledAt)} (a first value by ${seconds(counts.lastFirstAt)}); ` +
+  `right ${counts.right}, WRONG ${counts.wrongUnmarked}, wrong but marked ${counts.wrongMarked}, empty ${counts.empty}, ` +
+  `missed ${counts.missed}, filled ${counts.newlyFilled}, changed ${counts.changed}`;
+const all = (recordings: readonly Record<string, FieldResult>[]) =>
+  countFields(recordings.flatMap((fields) => Object.values(fields)));
+
+/**
+ * The results as a table: a line a recording, a column a field, then the counts a recording and in all. Values
+ * only when `show`. With `against` (an earlier run of the same recordings), both runs' counts and every field
+ * whose verdict differs.
+ */
+export function replayReport(
+  results: readonly Replayed[],
+  { show = false, against }: { show?: boolean; against?: SavedRun } = {},
+): string {
+  const keys = [...new Set(results.flatMap(({ fields }) => Object.keys(fields)))];
+  const rows = [
+    ["recording", ...keys],
+    ...results.map(({ name, fields }) => [name, ...keys.map((key) => cell(fields[key]))]),
+  ];
+  const widths = rows[0]!.map((_, i) => Math.max(...rows.map((row) => row[i]!.length)));
+  const lines = rows.map((row) =>
+    row
+      .map((text, i) => text.padEnd(widths[i]!))
+      .join("  ")
+      .trimEnd(),
+  );
+  lines.push("");
+  for (const { name, fields } of results)
+    lines.push(`${name}: ${countsLine(countFields(Object.values(fields)))}`);
+  lines.push(`in all (${results.length}): ${countsLine(all(results.map(({ fields }) => fields)))}`);
+  const wrong = results.flatMap(({ name, fields }) =>
+    Object.entries(fields).flatMap(([key, field]) =>
+      field.verdict === "wrong" || field.verdict === "changed" ? [`${name}: ${key} ${cell(field)}`] : [],
+    ),
+  );
+  if (wrong.length) lines.push("", "wrong or changed:", ...wrong);
+  if (show) {
+    lines.push("", "values (SCAN_REPLAY_SHOW):");
+    for (const { name, fields, values, shownFirst } of results)
+      for (const key of Object.keys(fields)) {
+        lines.push(`${name}: ${key} = ${JSON.stringify(values?.[key] ?? null)}`);
+        if (shownFirst?.[key] && shownFirst[key] !== values?.[key])
+          lines.push(`${name}: ${key} at first = ${JSON.stringify(shownFirst[key])}`);
+      }
+  }
+  if (against) {
+    const before = results.flatMap(({ name }) =>
+      against.recordings[name] ? [against.recordings[name]] : [],
+    );
+    const shared = results.filter(({ name }) => against.recordings[name]);
+    lines.push("", `against the earlier run (${shared.length} recordings in both):`);
+    lines.push(
+      `earlier: ${countsLine(all(before))}`,
+      `now:     ${countsLine(all(shared.map(({ fields }) => fields)))}`,
+    );
+    for (const { name, fields } of shared)
+      for (const [key, field] of Object.entries(fields)) {
+        const was = against.recordings[name]?.[key];
+        if (was && cell(was) !== cell(field)) lines.push(`${name}: ${key} ${cell(was)} -> ${cell(field)}`);
+      }
+  }
+  return lines.join("\n");
+}
