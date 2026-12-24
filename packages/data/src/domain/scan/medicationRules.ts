@@ -93,6 +93,15 @@ const SENTENCE = /\b(?:your|call|ask|this|the|contact|if|su|llame|pregunte)\b/i;
 const OTHER_LINE =
   /\b(?:qty|quantity|refills?|rx|prescription|filled|fill date|date|discard|exp|expires|mfg|mfr|manufacturer|lot|ndc|drs?|dra|md|np|caution|warning|may cause|do not|patient|generic for|substituted for|cantidad|receta|repeticiones|resurtidos?|fecha|m[eé]dico|paciente|precauci[oó]n|puede causar|no tome)\b/i;
 
+/**
+ * A sentence that holds a dose ("DO NOT TAKE IF PULSE IS BELOW 60") is the directions' own, unlike a warning
+ * ("DO NOT DRIVE"): where directions look for another field's words, its "do not" isn't one.
+ */
+const HOLDS = /\b(?:do not|don'?t) (?:take|use|give)\b/gi;
+const HOLDS_FIRST = /^\W*(?:do not|don'?t) (?:take|use|give)\b/i;
+const unheld = (text: string) => text.replace(HOLDS, (hold) => " ".repeat(hold.length));
+const isOther = (text: string) => OTHER_LINE.test(unheld(text));
+
 const words = (text: string) => foldSearchText(text).match(/[\p{L}\p{N}]+/gu) ?? [];
 
 /** A word that names who prescribed or filled it, or is a misreading of one. */
@@ -342,7 +351,7 @@ const isDrugLine = (line: string) => {
 export const directionsEnd = (line: string, isName: (line: string) => boolean): boolean => {
   const said = words(line);
   // A number alone is another field's, its word not read.
-  if (!/\p{L}/u.test(line) || OTHER_LINE.test(line) || PHONE.test(line) || HAS_DATE.test(line)) return true;
+  if (!/\p{L}/u.test(line) || isOther(line) || PHONE.test(line) || HAS_DATE.test(line)) return true;
   if (said.some(namesPeople) || isDrugLine(line)) return true;
   const plain = said.filter((word) => /^\d+$/.test(word) || DIRECTIONS_WORDS.has(word)).length;
   return plain * 2 <= said.length || isName(line);
@@ -360,7 +369,7 @@ const endsInDrug = (line: string) =>
 
 /** Directions that ran into no other field. */
 export const asDirections = (value: string) =>
-  OTHER_LINE.test(value) ||
+  isOther(value) ||
   PHONE.test(value) ||
   HAS_DATE.test(value) ||
   words(value).some(namesPeople) ||
@@ -401,6 +410,7 @@ const directionsIn = (lines: readonly ScanLine[], isName: (line: string) => bool
   let torn = false;
   lines.forEach((start, i) => {
     if (used.has(start) || !VERB.test(start.text) || NOT_A_DOSE.test(start.text)) return;
+    if (HOLDS_FIRST.test(start.text)) return;
     // The first line is held to the same rule, or "TAKE" before a garbled name would open directions.
     if (directionsEnd(start.text, isName)) return;
     const found = [start];
@@ -456,14 +466,14 @@ const directionsStart = (text: string) => {
 
 /** Where another field's words start in a line, or -1: a camera ran two rows together. */
 const otherStarts = (text: string) => {
-  const found = [OTHER_LINE, PHONE, HAS_DATE].flatMap((pattern) => pattern.exec(text)?.index ?? []);
+  const found = [OTHER_LINE, PHONE, HAS_DATE].flatMap((pattern) => pattern.exec(unheld(text))?.index ?? []);
   return found.length ? Math.min(...found) : -1;
 };
 
 /** Another field, a medicine's or a person's line: directions end there, whatever comes after. */
 const stopsDirections = (text: string, isName: (line: string) => boolean) =>
   !/\p{L}/u.test(text) ||
-  OTHER_LINE.test(text) ||
+  isOther(text) ||
   PHONE.test(text) ||
   HAS_DATE.test(text) ||
   words(text).some(namesPeople) ||
@@ -515,7 +525,8 @@ const bestDirections = (lines: readonly ScanLine[], isName: (line: string) => bo
   byPrint.forEach(({ start, i }) => {
     if (used.has(start)) return;
     const verbAt = directionsStart(start.text);
-    if (verbAt < 0 || NOT_A_DOSE.test(start.text.slice(verbAt))) return;
+    // A hold sentence goes on directions, and never starts them.
+    if (verbAt < 0 || NOT_A_DOSE.test(start.text.slice(verbAt)) || HOLDS_FIRST.test(start.text)) return;
     // Plain words before the verb are the directions' own: "ON AN EMPTY STOMACH, TAKE 1 TABLET".
     const within = verbAt > 0 && !directionsEnd(start.text.slice(0, verbAt), isName) ? 0 : verbAt;
     const first = headOf(start.text.slice(within), isName);
