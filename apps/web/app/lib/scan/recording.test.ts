@@ -57,7 +57,7 @@ describe("a recorder", () => {
   });
 
   it("takes its code from a printed code of ours and from nothing else", () => {
-    const code = `${PRINT_CODE_PREFIX}Hyphen`;
+    const code = `${PRINT_CODE_PREFIX}09`;
     const plain = recorder({ day: "2026-12-23", fields: FIELDS });
     plain.see(
       seen(
@@ -96,7 +96,7 @@ describe("a recorder", () => {
 describe("parseRecording", () => {
   const good = () => {
     const one = recorder({ day: "2026-12-23", fields: FIELDS });
-    one.see(seen([row("QTY: 30")], [{ kind: "code128", value: `${PRINT_CODE_PREFIX}A` }]), START);
+    one.see(seen([row("QTY: 30")], [{ kind: "code128", value: `${PRINT_CODE_PREFIX}01` }]), START);
     one.readAt(START + 200);
     return one.finish({ values: { quantity: "30" }, unsure: [] }, []);
   };

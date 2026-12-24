@@ -47,11 +47,11 @@ test("records a scan with a mark, then another of a printed label", async () => 
 
   await button("Record another").click();
   await expect.poll(() => capture.running).toBe(true);
-  capture.show(SCAN_LABELS[0], { kind: "code128", value: "CTK-A" });
+  capture.show(SCAN_LABELS[0], { kind: "code128", value: "CTK-01" });
   await expect.element(button("Save")).toBeVisible();
   await button("Save").click();
   await expect.element(page.getByText(/Saved\. 2 on this phone/)).toBeVisible();
-  expect(saved[1]?.code).toBe("CTK-A");
+  expect(saved[1]?.code).toBe("CTK-01");
   await button("Back").click();
   await expect.element(page.getByText("2 recordings on this phone.")).toBeVisible();
 });
