@@ -461,7 +461,12 @@ function ReviewItem<Key extends string>({
                       <span aria-hidden="true" className="text-muted pt-2.5 text-sm wrap-anywhere">
                         {labelOf(field)}
                       </span>
-                      {box(field, editing === field.key || field.key === adding?.[0])}
+                      {box(
+                        field,
+                        // The cursor goes to the first empty box as they open, and never back to it once it
+                        // holds a value: the next box tapped keeps it.
+                        editing === field.key || (field.key === adding?.[0] && !row.values[field.key]),
+                      )}
                     </div>
                   ) : (
                     <button

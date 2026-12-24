@@ -332,4 +332,37 @@ describe("the review of a scanned page", () => {
     await render(<ScanReview {...props} kept={kept[0]} />);
     await expect.poll(() => rows()[0]?.getAttribute("data-scan-row")).toBe("unticked");
   });
+
+  test("under Add a detail, words typed in a second box stay there: the cursor never jumps back to the first", async () => {
+    type Wide = Key | "note";
+    const save = vi.fn<(rows: readonly ReviewRow<Wide>[]) => Promise<ReviewSaved>>();
+    save.mockResolvedValue({ ok: true });
+    await render(
+      <ScanReview<Wide>
+        found={[{ reading: { values: { name: "Alpha" }, unsure: [] }, source: "Alpha as printed" }]}
+        fields={[
+          { key: "name", label: "Name" },
+          { key: "size", label: "Size" },
+          { key: "note", label: "Note" },
+        ]}
+        rules={{ name: "name", isHere: () => false, same: ({ name }) => name ?? "" }}
+        words={{
+          title: "What the page held",
+          add: (count) => `Add ${count} things`,
+          summary: ({ name }) => name ?? "",
+        }}
+        save={save}
+        onSaved={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+    await userEvent.click(page.getByRole("button", { name: "Add a detail" }));
+    await userEvent.keyboard("small");
+    await userEvent.click(page.getByRole("textbox", { name: "Note" }));
+    await userEvent.keyboard("kept dry");
+    await userEvent.click(page.getByRole("button", { name: "Add 1 things" }));
+    await expect
+      .poll(() => save.mock.calls[0]?.[0][0]?.values)
+      .toEqual({ name: "Alpha", size: "small", note: "kept dry" });
+  });
 });
