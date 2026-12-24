@@ -933,7 +933,7 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
      * page says so itself (a column, a label, "for …"); else it is only words that say nothing of how it is
      * taken, and the row is for the person's look. False for one that may say a state or more of the medicine.
      */
-    const takeReason = (piece: string, sure: boolean) => {
+    const takeReason = (piece: string, sure: boolean, proved = false) => {
       const value = piece.trim().replace(/^[\s,;:.–—-]+|[\s,;:.–—-]+$/g, "");
       if (
         !(sure ? /\p{L}{2}/u : /\p{L}{3}/u).test(value) ||
@@ -946,9 +946,10 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
         return false;
       if (reasons.length && foldSearchText(reasons[0]!) !== foldSearchText(value)) doubted.add("reason");
       reasons.push(value);
-      // What it is for may be said in any words, so no rule can know them: it is always for the person's look.
-      // Where the page says itself that this is the reason, that look settles the row.
-      doubted.add("reason");
+      // What it is for may be said in any words, so no rule can know them: it is for the person's look, and
+      // where the page says itself that this is the reason ("Indication: …"), that look settles the row. Only a
+      // cell that went whole into it, under a column the list names for it, is proved and in no doubt.
+      if (!proved) doubted.add("reason");
       if (!sure) unsure = true;
       return true;
     };
@@ -1028,7 +1029,7 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
       if (kind === "reason" || (forWhat && !DIRECTIONS_LABEL.test(whole))) {
         const told = forWhat ? whole.slice(forWhat[0].length) : whole;
         if (statusOf(told, true) === "stopped") said("stopped", false);
-        else if (takeReason(told, true) && forWhat) excused.push(forWhat[0]);
+        else if (takeReason(told, true, kind === "reason" && !forWhat) && forWhat) excused.push(forWhat[0]);
         continue;
       }
       const aside = ASIDE_LABEL.exec(whole);

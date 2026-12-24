@@ -579,9 +579,7 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
           directions: "Take 1 tablet by mouth every morning",
           reason: "Blood pressure",
         },
-        unsure: ["reason"],
-        // What it is for is read into its own value, in any words: so it is the one thing for the person's look.
-        doubt: "unsure",
+        // What it is for stands whole under a column the list names for it: read into its own value, in no doubt.
       },
       {
         values: {
@@ -591,8 +589,6 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
           directions: "Take 1 capsule by mouth three times daily with food",
           reason: "Nerve pain",
         },
-        unsure: ["reason"],
-        doubt: "unsure",
       },
       {
         values: {
@@ -602,8 +598,6 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
           directions: "Take 1 tablet daily",
           reason: "Heart",
         },
-        unsure: ["reason"],
-        doubt: "unsure",
       },
     ],
   },

@@ -364,10 +364,15 @@ describe("medicationListTarget", () => {
         ["Lisinopril 10 mg tablet", "Take 1 tablet daily", "Hypertension"],
         ["Metformin 500 mg tablet", "Take 1 tablet twice daily", "Type 2 diabetes"],
       ),
-    ).toEqual([
-      "Take 1 tablet daily | Hypertension | unsure",
-      "Take 1 tablet twice daily | Type 2 diabetes | unsure",
-    ]);
+    ).toEqual(["Take 1 tablet daily | Hypertension | ", "Take 1 tablet twice daily | Type 2 diabetes | "]);
+    // A cell there that may say a state is no reason: it goes into no value, and its row is never sure.
+    expect(
+      table(
+        ["Medication", "Directions", "Indication"],
+        ["Lisinopril 10 mg tablet", "Take 1 tablet daily", "BP too low, doctor took her off"],
+        ["Metformin 500 mg tablet", "Take 1 tablet twice daily", "Diabetes"],
+      )[0],
+    ).toMatch(/ \| - \| (?:unsure|stopped)$/);
     expect(
       table(
         ["Medication", "Directions", "Reason", "Stopped"],
