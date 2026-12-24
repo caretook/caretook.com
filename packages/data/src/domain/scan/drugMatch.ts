@@ -134,11 +134,11 @@ export function nearDrug(text: string, names: DrugNames): string | null {
 /**
  * Whether what was read is no name of its own: only a salt's or a release's word, or the end of one, with the
  * medicine's own out of view ("HCL", "NATE ER"), or the brand a label notes beside the name ("for TOPROL XL").
- * A whole name never reads so, so a box left empty for it loses no right name.
+ * A medicine named only by salt words ("calcium carbonate") is on the list, so it matches before this is asked.
  */
 export function readsNoName(text: string): boolean {
   const said = words(text);
-  if (said.includes("for")) return true;
+  if (said.some((word) => word === "for")) return true;
   const ends = (word: string) => word.length >= 3 && [...SALTS].some((salt) => salt.endsWith(word));
   const isPart = (word: string) => SALTS.has(word) || RELEASES.has(word) || ends(word);
   // A letter or two before it is the end of the name the edge of view cut ("E HCL").
