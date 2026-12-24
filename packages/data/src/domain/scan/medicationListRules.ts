@@ -310,6 +310,8 @@ const DATE_RANGE = new RegExp(`${A_DATE}\\s*(?:[-–—]|to|through|thru|until|a
 /** A line struck through, as text keeps it: "~~Warfarin 5 mg~~", "(crossed out)". */
 const STRUCK =
   /~~|(?<![\p{L}\d])(?:crossed (?:out|off)|struck(?: out| through)?|strikethrough|tachad[oa]s?)(?![\p{L}\d])/iu;
+/** A mark that is no letter, number or punctuation and no sign of a brand or a degree: it may say anything. */
+const ODD_MARK = /[^\P{So}®™©°]/gu;
 /** A cross printed beside a medicine: it may strike it out, or any other. */
 const CROSS = /[✗✘✕✖❌☒]/u;
 /** "Do not take these medications": a short line that orders it, where a longer one is a caution in the directions. */
@@ -1716,6 +1718,11 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
     const bareNumber = !values.strength && /^\W*\d/.test(values.directions ?? "");
     // But for what the list itself set apart: a reason's column, an answer of no under "Stopped".
     const printed = block.ignored.reduce((text, apart) => text.replace(apart, " "), source);
+    // A mark beside a medicine that went into no value, a slot's or a cell's too, is unread: after a bullet's.
+    const marks = one.entry.flatMap((row) =>
+      row.cells.flatMap((cell) => cell.text.replace(LEAD, "").match(ODD_MARK) ?? []),
+    );
+    const marked = marks.some((mark) => !Object.values(values).some((value) => value?.includes(mark)));
     foundOn.push(on);
     found.push({
       reading: block.reading,
@@ -1724,6 +1731,7 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
         ? { doubt: "stopped" as const }
         : // The line over a stop word that heads what follows may be the one it was said of: in doubt.
           (block.unsure ||
+            marked ||
             // A state on its own lines that no rule read is its own doubt.
             states.length > 0 ||
             halved ||

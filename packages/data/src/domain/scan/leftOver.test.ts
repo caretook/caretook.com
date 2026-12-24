@@ -13,29 +13,35 @@ const target = medicationListTarget({
   passes: [],
   now: () => new Date("2026-12-23T18:00:00Z"),
 });
-/** A word no list holds and no rule knows. */
-const NONSENSE = "zqxvkt";
+/**
+ * Words no list holds and no rule knows, as a page may print them: small, with a capital as a name has, all
+ * capitals as a stamp has, a mark that is no letter, and a word of state the rules have no place for there.
+ */
+const UNREAD = ["zqxvkt", "Zqxvkt", "ZQXVKT", "▲", "completed"];
+
+const NAME_SLOT = /\b(?:prescrib|ordered by|doctor|dr\b|physician|provider|pharmacy)/i;
 
 // Unknown means unsure: a word nobody understands, put at the end of any printed line of any page, may go
 // into a value (where the person sees it) or leave its row in doubt. It never leaves a row sure without it:
 // not in a prescriber's cell, a quantity's line or after a start date either.
 describe("a word no rule understands", () => {
-  const sure: string[] = [];
-  for (const page of CORPUS)
-    page.lines.forEach((line, at) => {
-      const lines = page.lines.map((one, i) =>
-        i === at ? { ...one, text: `${one.text} ${NONSENSE}` } : one,
-      );
-      for (const { reading, source, doubt } of target.readRows({ lines, barcodes: [] })) {
-        if (!foldSearchText(source ?? "").includes(NONSENSE) || doubt) continue;
-        const took = Object.values(reading.values).some((value) =>
-          foldSearchText(value ?? "").includes(NONSENSE),
-        );
-        if (!took && reading.values.name) sure.push(`${line.text} -> ${reading.values.name}`);
-      }
-    });
-
-  it("leaves no row sure, on any line of any page of the corpus", () => {
+  it.each(UNREAD)("leaves no row sure as %s, on any line of any page of the corpus", (word) => {
+    const sure: string[] = [];
+    for (const page of CORPUS)
+      page.lines.forEach((line, at) => {
+        // After a person's name a word with a capital is a part of the name, for all anyone can tell.
+        if (/^\p{Lu}/u.test(word) && NAME_SLOT.test(line.text)) return;
+        const lines = page.lines.map((one, i) => (i === at ? { ...one, text: `${one.text} ${word}` } : one));
+        for (const { reading, source, doubt } of target.readRows({ lines, barcodes: [] })) {
+          if (!foldSearchText(source ?? "").includes(foldSearchText(word)) || doubt) continue;
+          const took = Object.values(reading.values).some((value) =>
+            foldSearchText(value ?? "").includes(foldSearchText(word)),
+          );
+          // A word of state is no part of how a medicine is taken: in a value it is still unread.
+          if ((!took || word === "completed") && reading.values.name)
+            sure.push(`${page.id}: ${line.text} -> ${reading.values.name}`);
+        }
+      });
     expect(sure).toEqual([]);
   });
 });
