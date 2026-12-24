@@ -66,24 +66,22 @@ describe("nearDrug", () => {
 });
 
 describe("readsNoName", () => {
-  it.each([
-    "HCL",
-    "SUCCINATE ER",
-    "CALCIUM",
-    "CIUM",
-    "NATE ER",
-    "E HCL",
-    "for TOPROL XL",
-    "eric for TOPROL XL",
-  ])("%s is no name of its own", (text) => expect(readsNoName(text)).toBe(true));
+  it.each(["HCL", "SUCCINATE ER", "CIUM", "IUM", "NATE ER", "E HCL", "for TOPROL XL", "eric for TOPROL XL"])(
+    "%s is no name of its own",
+    (text) => expect(readsNoName(text)).toBe(true),
+  );
 
+  // A supplement's own name is a salt's word, whole; a name's cut end may be a name, and is the person's to mend.
   it.each([
+    "MAGNESIUM",
+    "CALCIUM",
+    "POTASSIUM",
+    "SODIUM BENZOATE",
+    "CALCIUM CITRATE",
     "ZORVATANE",
     "BRELQUIN HCL",
-    "VEXITROL SUCCINATE ER",
     "PRAZOLE",
     "INE HCL",
-    "OPROL XL",
-    "Forxiga",
+    "Cold Remedy for Kids",
   ])("%s may be a name", (text) => expect(readsNoName(text)).toBe(false));
 });

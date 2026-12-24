@@ -37,6 +37,13 @@ describe("scheduleFrom", () => {
     "Take 1 tablet every 4-6 hours as needed",
     // Words in parentheses still count: only a number said again is dropped.
     "Take 1 tablet every 8 hours (PRN)",
+    // A condition or a course by doses is more than the form's schedule holds.
+    "Take 1 tablet once daily if blood pressure is over 140",
+    "Take 1 tablet every 8 hours as required for pain",
+    "Take 1 tablet every 8 hours for 6 doses",
+    // Any word that isn't a plain one may limit the schedule.
+    "Take 1 tablet daily, hold for heart rate under 60",
+    "Take 1 tablet twice daily, skip Sundays",
     "Take 1 tablet twice daily (max 4)",
     "Take 1 tablet twice weekly",
     "Take 1 tablet every other day",

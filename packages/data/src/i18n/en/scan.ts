@@ -36,6 +36,7 @@ export const scan = defineNamespace("scan", {
     title: "Scan label",
     how: "Use a plain background with no other words in view. Turn a bottle slowly, or lay the flat printed copy down.",
     nameRead: "Read as “{{text}}”. Is it one of these?",
+    nameReadOnly: "Read as “{{text}}”. Type the name if that's not right.",
     picks: "Nearest medicine names",
   },
 });

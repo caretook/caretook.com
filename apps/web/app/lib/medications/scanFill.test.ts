@@ -89,8 +89,8 @@ describe("fillFromScan", () => {
     expect(typed.nameRead).toBeNull();
   });
 
-  it.each(["HCL", "SUCCINATE ER", "for TOPROL XL"])("shows %s as read and leaves the box empty", (text) => {
-    const nameRead = { text, nearest: [] };
+  it("leaves the box empty for what is no name of its own, for the form to show as read", () => {
+    const nameRead = { text: "SUCCINATE ER", nearest: [] };
     expect(fill({ nameRead }).name).toBeUndefined();
     expect(fill({ nameRead }).nameRead).toEqual(nameRead);
   });

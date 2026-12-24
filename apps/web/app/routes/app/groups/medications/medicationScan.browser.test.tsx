@@ -147,6 +147,17 @@ describe("Scan label", () => {
     await expect.poll(async () => (await saved(device, "QWERTYZOL")).length).toBe(1);
   });
 
+  test("a supplement named by a salt's word fills as read; a salt's word alone leaves the box empty and is shown", async () => {
+    await open();
+    const named = (name: string) =>
+      label("A").lines.map((line) => ({ ...line, text: line.text.replace("LISINOPRIL", name) }));
+    await scan(8, { lines: named("MAGNESIUM") });
+    expect(field("name")?.value).toBe("MAGNESIUM");
+    await scan(8, { lines: named("HCL") });
+    expect(field("name")?.value).toBe("");
+    expect(FORM()?.querySelector("[data-name-read]")?.textContent).toContain("HCL");
+  });
+
   test("a box's barcode fills the name, strength, form and type", async () => {
     await open();
     const table = new Blob(["# made up\n55555444\tExampril ER\t25 mg\ttablet\totc\n"]);

@@ -76,26 +76,31 @@ export function NameField({
           </div>
         )}
       </Field>
-      {/* The box holds what was read: the nearest names stand under it until one is picked or another is typed. */}
-      {read && read.nearest.length > 0 && (!name.trim() || name.trim() === read.text) && (
+      {/* The box holds what was read: the nearest names stand under it until one is picked or another is typed.
+          An empty box always says what was read, picks or none. */}
+      {read && (read.nearest.length > 0 ? !name.trim() || name.trim() === read.text : !name.trim()) && (
         <div className="space-y-2 pb-1" data-name-read="">
-          <p className="text-sm">{said("label.nameRead", { text: read.text })}</p>
-          <ul aria-label={said("label.picks")} className="flex flex-wrap gap-2">
-            {read.nearest.map((near) => (
-              <li key={near}>
-                {/* A suggestion is a pill, as the entry's are (`PeriodSuggestionChip`). */}
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  shape="pill"
-                  className="bg-primary/10 text-primary-ink"
-                  onClick={() => setName(near)}
-                >
-                  {near}
-                </Button>
-              </li>
-            ))}
-          </ul>
+          <p className="text-sm">
+            {said(read.nearest.length ? "label.nameRead" : "label.nameReadOnly", { text: read.text })}
+          </p>
+          {read.nearest.length > 0 && (
+            <ul aria-label={said("label.picks")} className="flex flex-wrap gap-2">
+              {read.nearest.map((near) => (
+                <li key={near}>
+                  {/* A suggestion is a pill, as the entry's are (`PeriodSuggestionChip`). */}
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    shape="pill"
+                    className="bg-primary/10 text-primary-ink"
+                    onClick={() => setName(near)}
+                  >
+                    {near}
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
     </>

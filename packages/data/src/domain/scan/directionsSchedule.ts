@@ -58,9 +58,30 @@ const SAID_AGAIN = new RegExp(`\\(\\s*(?:\\d+|${Object.keys(NUMBERS).join("|")})
 const EVERY = new RegExp(`\\bevery ${HOURS} (?:hours?|hrs?)\\b`);
 const AS_NEEDED = /\b(?:as|if|when) needed\b/;
 
-/** Any other word about how often, when or for how long: then these aren't plain directions. */
+/**
+ * Any other word about how often, when, for how long or on what condition ("if", "for 6 doses"): then these
+ * aren't plain directions.
+ */
 const OTHER_TIME =
-  /\b(?:every|each|daily|days?|weeks?|weekly|months?|monthly|hours?|hrs?|hourly|minutes?|times?|once|twice|thrice|then|until|alternat\w*|other|mornings?|noon|afternoons?|evenings?|nights?|nightly|bedtime|midnight|meals?|breakfast|lunch|dinner|supper|max\w*|exceed|more than|no more|[ap]\.?m|needed|needs|awake|waking|wakes?|asleep|sleep\w*|increas\w*|decreas\w*|reduc\w*|taper\w*|directed|instructed|prn|bid|tid|qid|qd|qhs|q\d+h?|(?:mon|tues|wednes|thurs|fri|satur|sun)days?)\b|\d+x\b/;
+  /\b(?:if|unless|while|when|whenever|required?|doses?|every|each|daily|days?|weeks?|weekly|months?|monthly|hours?|hrs?|hourly|minutes?|times?|once|twice|thrice|then|until|alternat\w*|other|mornings?|noon|afternoons?|evenings?|nights?|nightly|bedtime|midnight|meals?|breakfast|lunch|dinner|supper|max\w*|exceed|more than|no more|[ap]\.?m|needed|needs|awake|waking|wakes?|asleep|sleep\w*|increas\w*|decreas\w*|reduc\w*|taper\w*|directed|instructed|prn|bid|tid|qid|qd|qhs|q\d+h?|(?:mon|tues|wednes|thurs|fri|satur|sun)days?)\b|\d+x\b/;
+
+/**
+ * The plain words of directions: what to do, how much of what, by which way, with what. A schedule is proposed
+ * only when every word the schedule's own words leave is one of these, a number, or what it is for at the end
+ * ("for pain"): any other word may limit the schedule in a way the form can't hold.
+ */
+const PLAIN =
+  /^(?:\d+(?:[./]\d+)?|take|use|apply|inhale|instill|place|give|chew|swallow|dissolve|inject|insert|spray|put|tablets?|tabs?|capsules?|caps?|caplets?|softgels?|pills?|puffs?|drops?|sprays?|patch|patches|units?|ml|milliliters?|teaspoons?|teaspoonfuls?|tsp|tablespoons?|tbsp|mg|mcg|lozenges?|by|mouth|orally|oral|po|under|the|tongue|into|in|to|on|both|left|right|eyes?|ears?|nostrils?|nose|skin|affected|areas?|topically|with|without|food|water|milk|a|an|full|glass|of|and|whole|empty|stomach|one|two|three|four|half)$/;
+const FOR_WHAT = /\bfor(?: [a-z]+){1,4}$/;
+/** Whether words are left that say more than the plain ones. */
+const saysMore = (rest: string) =>
+  OTHER_TIME.test(rest) ||
+  (
+    rest
+      .trim()
+      .replace(FOR_WHAT, "")
+      .match(/[a-z0-9]+(?:[./][0-9]+)?/g) ?? []
+  ).some((word) => !PLAIN.test(word));
 
 const minutesOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
 /** A med time this near a usual time is the group's own for it. */
@@ -103,22 +124,17 @@ export function scheduleFrom(
   const every = EVERY.exec(text);
   if (every) {
     const hours = NUMBERS[every[1]!] ?? Number(every[1]);
-    if (hours < 1 || hours > 24 || OTHER_TIME.test(without(AS_NEEDED, without(EVERY)))) return null;
+    if (hours < 1 || hours > 24 || saysMore(without(AS_NEEDED, without(EVERY)))) return null;
     return needed
       ? { type: "asNeeded", minMinutes: hours * 60 }
       : { type: "interval", everyMinutes: hours * 60, from: "due", startsAt: now.toISOString() };
   }
-  if (needed) return OTHER_TIME.test(without(AS_NEEDED)) ? null : { type: "asNeeded" };
+  if (needed) return saysMore(without(AS_NEEDED)) ? null : { type: "asNeeded" };
 
   const rule = RULES.find(({ say }) => say.test(text));
-  if (rule) return OTHER_TIME.test(without(rule.say)) ? null : slotsFor(rule.times, passes);
+  if (rule) return saysMore(without(rule.say)) ? null : slotsFor(rule.times, passes);
   const rest = without(DAILY);
-  if (
-    DAILY.test(text) &&
-    ONE_A_DAY.test(rest) &&
-    !/\b[2-9]\b|\b\d{2,}\b/.test(rest) &&
-    !OTHER_TIME.test(rest)
-  )
+  if (DAILY.test(text) && ONE_A_DAY.test(rest) && !/\b[2-9]\b|\b\d{2,}\b/.test(rest) && !saysMore(rest))
     return slotsFor([MORNING], passes);
   return null;
 }

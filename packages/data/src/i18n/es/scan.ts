@@ -40,6 +40,7 @@ export default {
       title: "Escanear etiqueta",
       how: "Usa un fondo liso, sin otras palabras a la vista. Gira el frasco despacio, o pon la copia impresa sobre una superficie plana.",
       nameRead: "Se leyó “{{text}}”. ¿Es uno de estos?",
+      nameReadOnly: "Se leyó “{{text}}”. Escribe el nombre si no es correcto.",
       picks: "Nombres de medicamentos más parecidos",
     },
   },

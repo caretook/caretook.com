@@ -111,7 +111,7 @@ export function fillFromScan({
     // Empty, or still the last scan's.
     if (is && is !== before[key]?.value) continue;
     // A name on no list, and none clearly nearest: filled as read, with the nearest offered under it. Not what
-    // is only a salt's or a release's word or the brand noted beside the name: that is shown, the box left empty.
+    // is no name of its own (`readsNoName`): the box is left empty, and `NameField` shows what was read under it.
     const read = key === "name" ? (scan.nameRead?.text ?? "") : "";
     const asRead = read.length > (LONGEST.name ?? Infinity) || readsNoName(read) ? "" : read;
     const value = textOf(scan, key) || asRead;
