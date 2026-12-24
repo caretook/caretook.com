@@ -269,7 +269,7 @@ describe("a whole list", () => {
     await expect.poll(reviewRows).toEqual([["unticked", "here"], ["ticked"], ["unticked", "stopped"]]);
     expect(await live(device)).toEqual([]);
 
-    await userEvent.click(page.getByRole("checkbox", { name: /^Warfarin 5 mg/ }));
+    await userEvent.click(page.getByRole("checkbox", { name: /^Add Warfarin 5 mg/ }));
     await userEvent.click(page.getByRole("button", { name: /^Add 2 / }));
     await expect
       .poll(() => live(device))

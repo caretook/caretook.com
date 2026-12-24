@@ -140,13 +140,14 @@ describe("Scan on Add contact", () => {
     await userEvent.click(scanButton());
     await pickPhoto();
     await userEvent.click(
-      await found(() => page.getByRole("button", { name: "Edit Dev Okafor, NP" }).query()),
+      // One tap on the value itself.
+      await found(() => page.getByRole("button", { name: /^Edit Phone, .*0142/ }).query()),
     );
     const review = page.elementLocator(document.querySelector<HTMLElement>("[data-scan-review]")!);
     await review.getByRole("textbox", { name: "Phone" }).fill("555-555-0199");
     await userEvent.tab();
-    await userEvent.click(page.getByRole("checkbox", { name: /^Ines Sample/ }));
-    await userEvent.click(page.getByRole("checkbox", { name: /^Robin Placeholder/ }));
+    await userEvent.click(page.getByRole("checkbox", { name: /^Add Ines Sample/ }));
+    await userEvent.click(page.getByRole("checkbox", { name: /^Add Robin Placeholder/ }));
     await userEvent.click(page.getByRole("button", { name: /^Add 1 / }));
     await expect
       .poll(() => device.query("SELECT phones FROM provider WHERE name = 'Dev Okafor, NP'", []))
