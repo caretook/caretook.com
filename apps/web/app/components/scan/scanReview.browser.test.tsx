@@ -29,13 +29,16 @@ const RULES: ReviewRules<Key> = {
   same: ({ name }) => name ?? "",
 };
 
-const open = async (save = vi.fn<(rows: readonly ReviewRow<Key>[]) => Promise<ReviewSaved>>()) => {
+const open = async (
+  save = vi.fn<(rows: readonly ReviewRow<Key>[]) => Promise<ReviewSaved>>(),
+  found: readonly ScanRow<Key>[] = FOUND,
+) => {
   save.mockResolvedValue({ ok: true });
   const onSaved = vi.fn();
   const onCancel = vi.fn();
   await render(
     <ScanReview
-      found={FOUND}
+      found={found}
       fields={[
         { key: "name", label: "Name", maxLength: 10 },
         { key: "size", label: "Size" },
@@ -61,6 +64,8 @@ const marks = () =>
     one.getAttribute("data-scan-row"),
     ...[...one.querySelectorAll("[data-scan-badge]")].map((badge) => badge.getAttribute("data-scan-badge")),
   ]);
+/** One row, to look in: two rows can hold the same value, and a row with no name has its name's box open. */
+const inRow = (at: number) => page.elementLocator(rows()[at] as HTMLElement);
 const saveButton = () => document.querySelector<HTMLButtonElement>("[data-scan-save]");
 
 describe("the review of a scanned page", () => {
@@ -79,18 +84,22 @@ describe("the review of a scanned page", () => {
     // A row with no name can't be ticked; the others can, by hand.
     await expect.element(page.getByRole("checkbox").nth(4)).toBeDisabled();
     expect(saveButton()?.textContent).toContain("2");
-    await page.getByRole("checkbox", { name: "Charlie, small" }).click();
+    await page.getByRole("checkbox", { name: "Add Charlie, small" }).click();
     await expect.poll(() => saveButton()?.textContent).toContain("3");
   });
 
   test("saves a row as fixed in place, a picked name included, and only the ticked ones", async () => {
     const { save, onSaved } = await open();
-    await page.getByRole("button", { name: "Edit Bravo, large" }).click();
-    await page.getByRole("textbox", { name: "Name" }).fill("Bravo the second of its name");
-    await page.getByRole("textbox", { name: "Size" }).fill("medium");
-    await userEvent.tab();
-    await page.getByRole("button", { name: "Edit large" }).click();
-    await page.getByRole("button", { name: "Foxtrot" }).click();
+    // One tap on a value, type, leave: no row to open first.
+    await inRow(1).getByRole("button", { name: "Edit Name, Bravo" }).click();
+    await expect.element(inRow(1).getByRole("textbox", { name: "Name" })).toHaveFocus();
+    await inRow(1).getByRole("textbox", { name: "Name" }).fill("Bravo the second of its name");
+    await inRow(1).getByRole("button", { name: "Edit Size, large" }).click();
+    await inRow(1).getByRole("textbox", { name: "Size" }).fill("medium");
+    await userEvent.keyboard("{Enter}");
+    await expect.element(inRow(1).getByRole("button", { name: "Edit Size, medium" })).toBeVisible();
+    // A row with no name has its name's box open already, the names to pick under it.
+    await inRow(4).getByRole("button", { name: "Foxtrot" }).click();
     // Named now, with nothing else against it: setting it right ticks it.
     await expect.poll(() => marks()[4]).toEqual(["ticked"]);
     saveButton()?.click();
@@ -130,10 +139,45 @@ describe("the review of a scanned page", () => {
 
   test("Cancel leaves at once when nothing was touched, and asks first when something was", async () => {
     const { onCancel } = await open();
-    await page.getByRole("checkbox", { name: "Alpha, small" }).click();
+    await page.getByRole("checkbox", { name: "Add Alpha, small" }).click();
     await page.getByRole("button", { name: "Cancel" }).click();
     expect(onCancel).not.toHaveBeenCalled();
     await page.getByRole("button", { name: "Leave" }).click();
     expect(onCancel).toHaveBeenCalledOnce();
+  });
+
+  test("a tap on a name edits it and ticks nothing, and Escape puts it back without leaving the review", async () => {
+    const { onCancel } = await open();
+    await inRow(2).getByRole("button", { name: "Edit Name, Charlie" }).click();
+    await inRow(2).getByRole("textbox", { name: "Name" }).fill("Charles");
+    await userEvent.keyboard("{Escape}");
+    await expect.element(inRow(2).getByRole("button", { name: "Edit Name, Charlie" })).toBeVisible();
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(marks()[2]).toEqual(["unticked", "stopped"]);
+    // Nothing was changed, so Cancel has nothing to ask about.
+    await page.getByRole("button", { name: "Cancel" }).click();
+    expect(onCancel).toHaveBeenCalledOnce();
+  });
+
+  test("a row's fields with no value open together, and only a row that has one offers it", async () => {
+    const save = vi.fn<(rows: readonly ReviewRow<Key>[]) => Promise<ReviewSaved>>();
+    await open(save, [
+      row("Alpha", "small"),
+      { reading: { values: { name: "Golf" }, unsure: [] }, source: "Golf" },
+    ]);
+    expect(rows().map((one) => !!one.querySelector("[data-scan-add-detail]"))).toEqual([false, true]);
+    await inRow(1).getByRole("button", { name: "Add a detail" }).click();
+    await inRow(1).getByRole("textbox", { name: "Size" }).fill("huge");
+    await userEvent.tab();
+    // Filled and left, it is a value like the others, and the row has nothing left to add.
+    await expect.element(inRow(1).getByRole("button", { name: "Edit Size, huge" })).toBeVisible();
+    expect(rows()[1]?.querySelector("[data-scan-add-detail]")).toBeNull();
+    saveButton()?.click();
+    await expect
+      .poll(() => save.mock.calls[0]?.[0].map((one) => one.values))
+      .toEqual([
+        { name: "Alpha", size: "small" },
+        { name: "Golf", size: "huge" },
+      ]);
   });
 });
