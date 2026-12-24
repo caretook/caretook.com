@@ -78,7 +78,7 @@ Read `wordsFoundPercent` and `fields` (right, wrong, empty). A wrong field matte
 The check app's **Record** keeps what the iPhone's reader gives while a bottle is scanned, text only, to run again through the reading at any commit ([scan](../docs/domain/scan-recordings.md)). iPhone only.
 
 1. `pnpm scan:install` builds the label check and puts it on the iPhone in reach (on its cable, or paired and on the same network). The first screen says its build.
-2. On the phone: **Label check**, **Record a bottle**. Turn the bottle as you would to read it; the fields fill in below. End with **All right**, or tap each wrong value and each empty field the label does have, then **Save with these marked**. **Stop the camera** first to mark with the bottle put down. It stops by itself at 60 seconds.
+2. On the phone: **Label check**, **Record a bottle**. Turn the bottle as you would to read it; the fields fill in below. Before you save, tap each value that is wrong and each empty field the label does have; then **Save**. **Stop the camera** first to mark with the bottle put down. It stops by itself at 60 seconds.
 3. `pnpm scan:pull` moves the recordings to `~/.caretook/scan-recordings` (yours only, outside every checkout; `CARETOOK_SCAN_RECORDINGS` names another place). Then open Label check once: that clears the phone's copies, which a cable can't delete.
 4. `pnpm scan:replay` prints each field of each recording: right, empty, WRONG, changed, missed or filled, and the share filled. `--show` adds the values; `--save <name>` at one commit and `--against <name>` at another compare the two.
 5. `pnpm scan:pull --forget` deletes every recording there; `--forget <file>` one.

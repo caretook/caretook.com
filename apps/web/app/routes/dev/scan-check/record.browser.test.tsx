@@ -30,14 +30,14 @@ test("records a scan with a mark, then another of a printed label", async () => 
   await button("Record a bottle").click();
   await expect.poll(() => capture.running).toBe(true);
   // Before the reader has said anything there is nothing to save.
-  await expect.element(button("All right")).toBeDisabled();
+  await expect.element(button("Save")).toBeDisabled();
   capture.show(SCAN_LABELS[0]);
   await expect.element(button(/Name: Lisinopril/)).toBeVisible();
-  await expect.element(button("All right")).toBeVisible();
+  await expect.element(button("Save")).toBeEnabled();
   await button(/Strength: 10 mg/).click();
   await button(/Prescriber name: nothing/).click();
   await button("Stop the camera").click();
-  await button("Save with these 2 marked").click();
+  await button("Save").click();
   await expect.element(page.getByText(/Saved\. 1 on this phone/)).toBeVisible();
   const [first] = saved;
   expect(first?.states).toMatchObject({ name: "right", strength: "wrong", prescriberName: "missing" });

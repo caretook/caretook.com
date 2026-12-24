@@ -140,11 +140,11 @@ function OneRecording({ onAgain, onBack }: { onAgain: () => void; onBack: () => 
                 : "Turn the bottle as you would to read it. Text only is kept: no picture."}{" "}
               {coded
                 ? "A printed label: its code says what is right."
-                : "Tap a value that is wrong, or an empty field the label does have."}
+                : "Before you save, tap anything below that is wrong, and any empty field the label does have."}
             </p>
             <div className="flex flex-wrap gap-2">
               <Button variant="primary" disabled={!open || !begun} onClick={() => void save()}>
-                {coded ? "Save" : marks.length ? `Save with these ${marks.length} marked` : "All right"}
+                Save
               </Button>
               {step === "scanning" && <Button onClick={() => setStep("stopped")}>Stop the camera</Button>}
               <Button onClick={onAgain}>Discard</Button>

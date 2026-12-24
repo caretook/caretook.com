@@ -28,6 +28,8 @@ describe("the recordings on this Mac", () => {
       const parsed = parseRecording(readFileSync(join(dir, name), "utf8"));
       if ("error" in parsed) throw new Error(`${name} is no recording: ${parsed.error}`);
       const { recording } = parsed;
+      // Saved before the reader had said anything: nothing to replay.
+      if (!recording.frames.length) return;
       const label = (recording.code && printLabel(recording.code)) || undefined;
       const { fields, reading } = replay(recording, checkTarget(recording.day), label);
       results.push({ name, fields, values: reading.values });
