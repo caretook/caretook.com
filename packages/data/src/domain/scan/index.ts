@@ -29,6 +29,7 @@ export {
   level,
   type ScanBarcode,
   type ScanBox,
+  type ScanCandidate,
   type ScanLine,
   scanLinesText,
   type ScanText,

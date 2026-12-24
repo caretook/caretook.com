@@ -7,7 +7,8 @@ export type ScanBox = { x: number; y: number; width: number; height: number };
  * One printed line as read. `id`: the reader's own, the same while it follows the line. `tilt`: how far it leans,
  * in radians, clockwise; its box is then its own width and height round its middle, not yet turned level. `page`:
  * which page of a PDF it is on, from 0. `part`: a piece of a row: its rest was seen but couldn't be joined to it,
- * or the edge of view cut it each time it was seen.
+ * or the edge of view cut it each time it was seen. `confidence`: how sure the reader was, 0 to 1, and `others` what
+ * else it weighed: both kept for a recording to be scored by later, and read by no rule.
  */
 export type ScanLine = {
   text: string;
@@ -16,7 +17,15 @@ export type ScanLine = {
   tilt?: number;
   page?: number;
   part?: true;
+  confidence?: number;
+  others?: readonly ScanCandidate[];
 };
+
+/**
+ * A reading the reader weighed after the one it gave, less sure. `item`: the reader weighs several rows as one, and
+ * this one's words couldn't be dealt out over them, so it is all of them, on the first.
+ */
+export type ScanCandidate = { text: string; confidence: number; item?: true };
 
 /**
  * Fill first (the user, 2026-12-23): this is a tool for entering data, and a slip is the person's to correct on the

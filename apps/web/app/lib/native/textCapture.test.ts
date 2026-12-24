@@ -92,6 +92,22 @@ describe("text capture", () => {
     expect(listening()).toBe(0);
   });
 
+  it("passes on which reader read, and how sure it was of a line with what else it weighed", async () => {
+    const reader = {
+      system: "27.1",
+      phone: "iPhone17,1",
+      level: "accurate",
+      frame: { width: 390, height: 400 },
+    };
+    plugin.start.mockResolvedValueOnce({ ok: true, reader } as { ok: true });
+    const { onText, started } = begin();
+    expect(await started).toEqual({ ok: true, reader });
+    const line = { text: "QTY: 30", confidence: 0.5, others: [{ text: "QTY: 80", confidence: 0.3 }] };
+    emit("text", { lines: [line], barcodes: [] });
+    expect(onText).toHaveBeenCalledExactlyOnceWith({ lines: [line], barcodes: [] });
+    await capture.stopCapture();
+  });
+
   it("leaves nothing running when stopped before the start has finished", async () => {
     let finish: (answer: { ok: true }) => void = () => undefined;
     plugin.start.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
