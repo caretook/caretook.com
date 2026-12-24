@@ -8,6 +8,7 @@ import { page, userEvent } from "vitest/browser";
 import { clearFlagOverrides, setFlagOverride } from "~/lib/app-shell/flags";
 import { renderWithDevice } from "../../../../../test/device";
 import { found, waitUntil } from "../../../../../test/found";
+import { pasteText } from "../../../../../test/pasteText";
 import { capture, onPhone } from "../../../../../test/standInCapture";
 import {
   dialogButton,
@@ -324,7 +325,7 @@ describe("a whole list", () => {
     await expect.poll(reviewRows).toEqual([["unticked", "here"], ["ticked"], ["unticked", "stopped"]]);
     expect(await live(device)).toEqual([]);
 
-    await userEvent.click(page.getByRole("checkbox", { name: /^Warfarin 5 mg/ }));
+    await userEvent.click(page.getByRole("checkbox", { name: /^Add Warfarin 5 mg/ }));
     await userEvent.click(page.getByRole("button", { name: /^Add 2 / }));
     await expect
       .poll(() => live(device))
@@ -361,9 +362,9 @@ describe("a whole list", () => {
     await expect.poll(() => capture.running).toBe(true);
     await userEvent.click(page.getByRole("button", { name: "Paste text" }));
     await expect.poll(() => capture.running).toBe(false);
+    // The phone's own Paste on the sheet's one line: read at once.
     const box = await found(() => document.querySelector<HTMLTextAreaElement>("[data-scan-paste]"));
-    await userEvent.fill(page.elementLocator(box), TABLE.lines.map((line) => line.text).join("\n"));
-    await userEvent.click(page.getByRole("button", { name: "Sort it" }));
+    await pasteText(TABLE.lines.map((line) => line.text).join("\n"), box);
     await expect.poll(reviewRows).toEqual([["unticked", "here"], ["ticked"], ["unticked", "stopped"]]);
   });
 

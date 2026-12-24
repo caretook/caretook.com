@@ -2,7 +2,7 @@ import type { ScanRow } from "@caretook/data/domain";
 import type { ReviewRules } from "./reviewRows";
 
 import { describe, expect, it } from "vitest";
-import { editRow, reviewRows, tickedRows, tickRow } from "./reviewRows";
+import { editRow, reviewRows, tickAllOf, tickedRows, tickRow, tickRows } from "./reviewRows";
 
 type Key = "name" | "strength";
 const row = (name: string | null, strength?: string, more: Partial<ScanRow<Key>> = {}): ScanRow<Key> => ({
@@ -80,5 +80,54 @@ describe("reviewRows", () => {
     const opened = reviewRows([row("Lisinopril", "10 mg"), row("Losartan", "50 mg")], RULES);
     const unticked = tickRow(opened, 0, RULES);
     expect(ticks(editRow(unticked, 0, "strength", "20 mg", RULES))).toEqual([false, true]);
+  });
+});
+
+describe("Tick all", () => {
+  const PAGE = [
+    row("Lisinopril", "10 mg"),
+    row("Losartan", "50 mg"),
+    row("Warfarin", "5 mg", { doubt: "stopped" }),
+    row("Metformin", "500 mg", { reading: { values: { name: "Metformin" }, unsure: ["strength"] } }),
+    row("Atorvastatin", "20 mg"),
+    row(null, "5 mg"),
+    row("Aspirin", "81 mg"),
+    row("Sertraline", "50 mg"),
+    row("Omeprazole", "20 mg"),
+  ];
+  const blank = (page = PAGE) => reviewRows(page, RULES).map((one) => ({ ...one, ticked: false }));
+
+  it("ticks every clear row, leaves out the unsure, the stopped, the nameless and what is here, and says how many", () => {
+    const rows = blank();
+    const all = tickAllOf(rows, RULES);
+    expect(all).toEqual({ ids: [0, 1, 4, 7, 8], look: 4 });
+    const done = tickRows(rows, all!.ids, true);
+    expect(ticks(done)).toEqual([true, true, false, false, true, false, false, true, true]);
+    // Nothing more to tick; and unticking them leaves a row ticked by hand as it is.
+    expect(tickAllOf(done, RULES)).toBeNull();
+    // Unticked together, they are unticked as by hand: an edit ticks none of them back.
+    const off = tickRows(done, all!.ids, false);
+    expect(off[0]).toMatchObject({ ticked: false, unticked: true });
+    expect(editRow(off, 0, "strength", "20 mg", RULES)[0]?.ticked).toBe(false);
+    const byHand = tickRow(done, 2, RULES);
+    expect(ticks(tickRows(byHand, all!.ids, false))).toEqual([
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+    ]);
+  });
+
+  it("ticks a row the person unticked, and is not there for fewer than five rows to tick", () => {
+    const rows = tickRow(tickRow(blank(), 0, RULES), 0, RULES);
+    expect(rows[0]).toMatchObject({ ticked: false, unticked: true });
+    expect(tickAllOf(rows, RULES)?.ids).toContain(0);
+    expect(tickAllOf(tickRow(blank(), 0, RULES), RULES)).toBeNull();
+    expect(tickAllOf(blank(PAGE.slice(0, 6)), RULES)).toBeNull();
   });
 });
