@@ -81,6 +81,14 @@ describe("reading the kept display photos again", () => {
     });
     expect(rolesOf("cuff", { rows: ["1?0", "80", "72"] })).toEqual({ notSure: "unclear" });
     expect(rolesOf("cuff", { failed: "read" })).toEqual({ notSure: "failed" });
+    // A text reader gives the printed words among its rows: a mark is no reading, and a number may carry its unit.
+    expect(rolesOf("thermometer", { rows: ["Oral", "36.8°C"] })).toEqual({ values: { temperature: 36.8 } });
+    expect(rolesOf("scale", { rows: ["104.2 lb"] })).toEqual({ values: { weight: 104.2 } });
+    expect(rolesOf("cuff", { rows: ["SYS", "120", "DIA mmHg", "80", "72"] })).toEqual({
+      values: { sys: 120, dia: 80, pulse: 72 },
+    });
+    expect(rolesOf("cuff", { rows: ["12O", "80", "72"] })).toEqual({ notSure: "unclear" });
+    expect(rolesOf("cuff", { rows: ["10:42", "120", "80", "72"] })).toEqual({ notSure: "unclear" });
     // The printed words couldn't be read: that is a failure, not "no mark there".
     expect(rolesOf("oximeter", { rows: ["97", "64"] }, { failed: "read" })).toEqual({ notSure: "failed" });
     // Side by side on one row, or one over the other; a pulse over 100 says itself.

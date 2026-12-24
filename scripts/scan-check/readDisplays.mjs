@@ -32,6 +32,8 @@ export const WAYS = ["still", "raw", "thickDark", "thickLight", "contrast", "two
 /** The numbers a person read off the photos, by photo id: beside the photos, never in the repo. */
 export const TRUTH_FILE = "truth.json";
 const isNumber = (text) => /^\d+(\.\d+)?$/.test(text);
+/** A unit printed right after a number, as a text reader gives the two in one. */
+const UNIT = /(°?[CF]|%|lbs?|kg|mmHg|bpm)$/i;
 /** Whether a way itself says a row of its reading is unclear: its own mark, or a shape it couldn't name. */
 const unclear = (read) => read.unsure?.some(Boolean) || read.rows.some((row) => row.includes("?"));
 
@@ -108,13 +110,18 @@ export function rolesOf(device, read, words = []) {
   // The printed words couldn't be read at all: no mark seen is not no mark there.
   if (!Array.isArray(words)) return { notSure: "failed" };
   if (unclear(read)) return { notSure: "unclear" };
-  // Top to bottom, and left to right along a row; each number's box, where the row's place is known.
+  // Top to bottom, and left to right along a row; each number's box, where the row's place is known. A text
+  // reader gives the printed words too: a word with no digit is a mark, not a reading, and a number may carry
+  // its unit. Digits mixed with anything else are a reading it couldn't make out.
   const texts = [];
   const centres = [];
   for (const [at, row] of read.rows.entries()) {
     const inRow = row.split(" ").filter(Boolean);
     const place = read.places?.[at];
-    for (const [nth, text] of inRow.entries()) {
+    for (const [nth, said] of inRow.entries()) {
+      if (!/\d/.test(said)) continue;
+      const text = said.replace(UNIT, "");
+      if (!isNumber(text)) return { notSure: "unclear" };
       texts.push(text);
       if (place)
         centres.push({
@@ -125,7 +132,6 @@ export function rolesOf(device, read, words = []) {
         });
     }
   }
-  if (!texts.every(isNumber)) return { notSure: "unclear" };
   const numbers = texts.map(Number);
   const whole = texts.every((text) => !text.includes("."));
   const placed = centres.length === numbers.length;
