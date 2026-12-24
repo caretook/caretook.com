@@ -4,7 +4,10 @@ import type { ScanReader } from "./whatIsIt";
 import { describe, expect, it } from "vitest";
 import { contactsTarget, weighContacts } from "./contactsTarget";
 import { drugNames, matchDrug, nearestDrugs } from "./drugMatch";
+import { LAB_HELDOUT } from "./labHeldout.fixture";
+import { LAB_PAGES } from "./labPages.fixture";
 import { SCAN_LABELS } from "./labels.fixture";
+import { labTarget, weighLabs } from "./labTarget";
 import { medicationListTarget, weighList } from "./medicationListTarget";
 import { medicationTarget, weighLabel } from "./medicationTarget";
 import { CONTACT_PAGES, MEDICATION_PAGES, OTHER_PAGES, PAGE_DRUGS, typed } from "./pages.fixture";
@@ -29,6 +32,7 @@ const READERS: readonly ScanReader[] = [
   },
   { kind: "medicationList", target: list, weigh: (text) => weighList(list.readRows(text)) },
   { kind: "contacts", target: contacts, weigh: (text) => weighContacts(contacts.readRows(text)) },
+  { kind: "labResults", target: labTarget, weigh: (text) => weighLabs(labTarget.readRows(text)) },
 ];
 const textOf = (lines: readonly ScanLine[]): ScanText => ({ lines: level(lines), barcodes: [] });
 const kinds = (lines: readonly ScanLine[]) => whatIsIt(textOf(lines), READERS).map((reader) => reader.kind);
@@ -53,9 +57,21 @@ describe("whatIsIt", () => {
     (_, page) => expect(kinds(page.lines)).toEqual(["contacts"]),
   );
 
-  it.each(OTHER_PAGES.map((page) => [page.id, page] as const))("takes page %s for nothing", (_, page) => {
-    expect(kinds(page.lines)).toEqual([]);
+  it.each([...LAB_PAGES, ...LAB_HELDOUT].map((page) => [page.id, page] as const))(
+    "takes report %s for lab results first",
+    (_, page) => expect(kinds(page.lines)[0]).toBe("labResults"),
+  );
+
+  it("takes a page of results among the others for lab results", () => {
+    expect(kinds(OTHER_PAGES.find((page) => page.id === "Results")!.lines)).toEqual(["labResults"]);
   });
+
+  it.each(OTHER_PAGES.filter(({ id }) => id !== "Results").map((page) => [page.id, page] as const))(
+    "takes page %s for nothing",
+    (_, page) => {
+      expect(kinds(page.lines)).toEqual([]);
+    },
+  );
 
   it("takes one medicine's line for a label, and a box's brand over its generic too", () => {
     expect(kinds(typed("Lisinopril 10 mg tablet", "Take 1 tablet by mouth daily"))).toEqual([

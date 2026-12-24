@@ -51,7 +51,7 @@ export function ContactsReview({
   /** The ticked rows were added: how many. */
   onSaved: (count: number) => void;
   onCancel: () => void;
-} & Pick<ComponentProps<typeof ScanReview<ContactField>>, "step" | "kept" | "keep" | "onSkip">) {
+} & Pick<ComponentProps<typeof ScanReview<ContactField>>, "step" | "kept" | "keep" | "onSkip" | "readAs">) {
   const t = useText(providerParts);
   const said = useText(scan);
   const words = useWords();

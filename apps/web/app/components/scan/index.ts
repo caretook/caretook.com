@@ -1,4 +1,5 @@
 export { NamePicks } from "./NamePicks";
+export { ReadAsMenu, type ReadAsChoice } from "./ReadAsMenu";
 export { ReaderNotice, readerNoticeDue } from "./ReaderNotice";
 export { ScanButton, useCanScan } from "./ScanButton";
 export { ScannedMark } from "./ScannedMark";

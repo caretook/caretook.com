@@ -1,3 +1,4 @@
+import type { ReadAsChoice } from "./ReadAsMenu";
 import type { ScanRow } from "@caretook/data/domain";
 import type { ReactNode } from "react";
 import type { Here, ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
@@ -24,6 +25,7 @@ import {
   weighAgain,
 } from "~/lib/scan/reviewRows";
 import { NamePicks } from "./NamePicks";
+import { ReadAsMenu } from "./ReadAsMenu";
 import { ScanDialog } from "./ScanDialog";
 
 /** One of a row's fields, as the review shows it to fix. */
@@ -151,6 +153,7 @@ export function ScanReview<Key extends string>({
   onSaved,
   onSkip,
   onCancel,
+  readAs,
 }: {
   found: readonly ScanRow<Key>[];
   fields: readonly ReviewField<Key>[];
@@ -174,6 +177,8 @@ export function ScanReview<Key extends string>({
   /** On to the next check, this one left as it stands. */
   onSkip?: () => void;
   onCancel: () => void;
+  /** The other ways to read this page, under the title: this review is left as it stands, and the caller opens that one. */
+  readAs?: ReadAsChoice;
 }) {
   const t = useText(scanText);
   const [opened] = useState(() => (kept ? weighAgain(kept, rules) : reviewRows(found, rules)));
@@ -374,6 +379,18 @@ export function ScanReview<Key extends string>({
             {one?.line ?? words.lead ?? t("review.found", { count: rows.length })}
             {pages && ` ${t("firstPages", pages)}`}
           </p>
+          {readAs && (
+            <ReadAsMenu
+              {...readAs}
+              disabled={saving}
+              onChange={(as) => {
+                if (out.current || as === readAs.as) return;
+                flushSync(close);
+                keep?.(latest.current);
+                readAs.onChange(as);
+              }}
+            />
+          )}
         </div>
         <div className="min-h-0 grow overflow-y-auto px-4">
           {one && <ul>{rows.map((row) => item(row))}</ul>}

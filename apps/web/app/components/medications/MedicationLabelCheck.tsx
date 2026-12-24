@@ -65,7 +65,7 @@ export function MedicationLabelCheck({
   /** On to the full form, with the label as the check leaves it. */
   onMore: (checked: ScannedMedication) => void;
   onCancel: () => void;
-} & Pick<Review, "step" | "kept" | "keep" | "onSkip">) {
+} & Pick<Review, "step" | "kept" | "keep" | "onSkip" | "readAs">) {
   const t = useText(medications);
   const said = useText(scan);
   const words = useWords();

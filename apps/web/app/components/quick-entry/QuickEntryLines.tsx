@@ -1,4 +1,5 @@
 import type { ScanKind, ScannedMedication } from "@caretook/data/domain";
+import type { ListedLabs } from "~/components/entry/LabReportReview";
 import type { ListedMedications } from "~/components/medications/MedicationListReview";
 import type { ListedContacts } from "~/components/providers/ContactsReview";
 import type { PassRow } from "~/lib/medications/passRows.sync";
@@ -10,6 +11,7 @@ import type { Given, ReadAs, WaitingScan } from "~/lib/scan/waitingScans";
 import { common, scan } from "@caretook/data/i18n";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
+import { LabReportReview } from "~/components/entry/LabReportReview";
 import { MedicationLabelCheck } from "~/components/medications/MedicationLabelCheck";
 import { listedMedications, MedicationListReview } from "~/components/medications/MedicationListReview";
 import { useMedicationReaders } from "~/components/medications/useMedicationReaders";
@@ -23,6 +25,8 @@ import { recordAction } from "~/lib/app-shell/recentActions";
 import { noteWords, plainParts } from "~/lib/assistant/jotMode";
 import { removeEntries, runActions } from "~/lib/assistant/quickEntry.sync";
 import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
+import { localTimeZone } from "~/lib/core/format";
+import { keepPdf, pdfSaid } from "~/lib/documents/keepPdf";
 import { useText } from "~/lib/i18n/useText";
 import { useDrugNamesLoading } from "~/lib/medications/drugNames";
 import { MEDICATION_SHEET_STATE } from "~/lib/medications/medicationSheets";
@@ -37,11 +41,17 @@ import {
   keepScan,
   leaveForForm,
   markAdded,
+  pdfToKeep,
   readScanAs,
   refuseScan,
+  startScan,
 } from "~/lib/scan/waitingScans";
 import { getSync, useLiveQuery } from "~/lib/sync";
+import { addScannedLabs } from "~/lib/timeline/addScannedLabs";
+import { labsHere } from "~/lib/timeline/labReports.sync";
+import { labReader } from "~/lib/timeline/labScan";
 import { readRows } from "~/lib/timeline/timeline.sync";
+import { dayKeyIn } from "~/lib/timeline/timelineDays";
 import { QuickEntryLine, toCheck, useLineWords } from "./QuickEntryLine";
 
 /** Until the device has answered. */
@@ -58,6 +68,7 @@ type Checking = { id: number } & (
     }
   | { kind: "medicationList"; listed: ListedMedications }
   | { kind: "contacts"; listed: ListedContacts; providers: LocalProvider[] }
+  | { kind: "labResults"; listed: ListedLabs; timeZone: string; today: string }
 );
 /** Several checked in a row ("Check 3"): which lines, and which one is up. */
 type Walk = { ids: readonly number[]; at: number };
@@ -65,7 +76,7 @@ type Walk = { ids: readonly number[]; at: number };
 /**
  * Jot's lines: everything pasted, picked or scanned into it, the newest right under the box, each until it is
  * saved or removed (`waitingScans`). Each is read here, on the device, by every reader (a medicine's label, a
- * medication list, a page of contacts) and shown the likeliest way, a note when no reader knows it; "Read as"
+ * medication list, a page of contacts, a lab report) and shown the likeliest way, a note when no reader knows it; "Read as"
  * reads the same text another way. Check opens the kind's shared review over Jot, never by itself, and comes back
  * to it; a note is saved as it stands, in one tap. With two or more to check one button walks them. "More
  * details" on a label opens the Add medication form in Jot's place, and Jot is back when that closes. Loaded only
@@ -85,6 +96,7 @@ export default function QuickEntryLines({
   const t = useText(scan);
   const c = useText(common);
   const group = useGroup();
+  const { userId } = group;
   const navigate = useNavigate();
   const headingId = useId();
   const noticeId = useId();
@@ -96,16 +108,26 @@ export default function QuickEntryLines({
   const readers = useMedicationReaders(passes);
   // A label is read here only where the label scan is on.
   const labelScan = useFlag("labelScan");
+  const labScan = useFlag("labScan");
   const all = useMemo<ScreenReader<ScanKind>[]>(
-    () => [...(labelScan ? [readers.label] : []), readers.list, contactReader],
-    [labelScan, readers],
+    () => [
+      ...(labelScan ? [readers.label] : []),
+      readers.list,
+      contactReader,
+      ...(labScan ? [labReader] : []),
+    ],
+    [labelScan, labScan, readers],
   );
   const ways: ReadAs[] = [
     "note",
     "medicationList",
     ...(labelScan ? (["medicationLabel"] as const) : []),
     "contacts",
+    ...(labScan ? (["labResults"] as const) : []),
   ];
+  /** The ways a line can be read, in words. A saved note's is a note already. */
+  const waysOf = (line: WaitingScan) =>
+    ways.filter((as) => as !== "note" || !line.saved).map((as) => ({ id: as, label: t(`jot.as.${as}`) }));
   const loading = useDrugNamesLoading();
   const canScan = useCanScan();
   const lines = [...oldestFirst].reverse();
@@ -176,19 +198,20 @@ export default function QuickEntryLines({
     }
   };
 
-  const readAs = (line: WaitingScan, as: ReadAs) => {
+  /** The line read another way: the same words or file, by that one reader; nothing is pasted or picked twice. */
+  const readAs = async (line: WaitingScan, as: ReadAs): Promise<WaitingScan | undefined> => {
     const found = line.found;
-    if (as === "note" || !found || found.readings.some(({ kind }) => kind === as)) {
+    const reader = all.find(({ kind }) => kind === as);
+    if (as === "note" || !found || !reader || found.readings.some(({ kind }) => kind === as)) {
       setFailed(null);
       return readScanAs(line.id, as);
     }
-    const reader = all.find(({ kind }) => kind === as);
-    if (!reader) return;
-    // The same words or file, by that one reader: nothing is pasted or picked twice.
-    void work(line.id, async () => {
+    let read: WaitingScan | undefined;
+    await work(line.id, async () => {
       const [one] = await readingsOf(found.still ?? pastedStill(found.text), [reader]);
-      readScanAs(line.id, as, one);
+      read = readScanAs(line.id, as, one);
     });
+    return read;
   };
 
   const addNote = (line: WaitingScan) =>
@@ -199,11 +222,20 @@ export default function QuickEntryLines({
       const actions = plainParts(text, new Date()).flatMap((part) => part.readings[0]!.actions);
       const saved = await runActions(getSync(), group.id, actions);
       if (!saved.ok) return saved.issues[0]?.message ?? saved.error;
+      const pdf = pdfToKeep(line);
+      const file =
+        pdf &&
+        saved.ids[0] &&
+        (await keepPdf(getSync(), { groupId: group.id, entryId: saved.ids[0], file: pdf }));
       const action = recordAction({
         groupId: group.id,
-        label: t("jot.noteAdded"),
+        label: [t("jot.noteAdded"), ...pdfSaid(file || undefined)].join(" · "),
         quiet: !last,
-        undo: () => removeEntries(getSync(), saved.ids),
+        undo: async () => {
+          const removed = await removeEntries(getSync(), saved.ids);
+          if (removed.ok && file) await file.drop();
+          return removed;
+        },
       });
       if (last) {
         endScan(line.id);
@@ -239,7 +271,16 @@ export default function QuickEntryLines({
           listed: listedContacts(match.found, pages),
           providers: await contacts(),
         });
-      else
+      else if (match.kind === "labResults") {
+        const timeZone = localTimeZone();
+        setChecking({
+          id: line.id,
+          kind: "labResults",
+          listed: { found: match.found, pages, onDays: await labsHere(getSync(), group.id) },
+          timeZone,
+          today: dayKeyIn(new Date().toISOString(), timeZone),
+        });
+      } else
         setChecking({
           id: line.id,
           kind: "medicationList",
@@ -262,6 +303,14 @@ export default function QuickEntryLines({
     void check(line, { ...walk, at });
   };
 
+  /** Read another way from inside its check: that way's check takes this one's place, or, with none, Jot is back. */
+  const readOver = async (line: WaitingScan, as: ReadAs) => {
+    setChecking(null);
+    const read = await readAs(line, as);
+    if (read && toCheck(read)) return void check(read, walk);
+    leave();
+  };
+
   const more = async (id: number, scanned: ScannedMedication) => {
     handScan(scanned, id);
     leaveForForm();
@@ -281,6 +330,11 @@ export default function QuickEntryLines({
     onSaved: next,
     onSkip: walk && walk.at + 1 < walk.ids.length ? next : undefined,
     onCancel: leave,
+    readAs: {
+      as: inCheck.as,
+      ways: waysOf(inCheck),
+      onChange: (as: string) => void readOver(inCheck, as as ReadAs),
+    },
   };
   /** The rows this kind's check was left with: kept by its own kind, so they are that kind's. */
   const kept = <Key extends string>() =>
@@ -309,13 +363,16 @@ export default function QuickEntryLines({
             <QuickEntryLine
               key={line.id}
               line={line}
-              ways={ways}
+              ways={waysOf(line)}
               busy={busy === line.id}
               primary={checkable.length < 2}
               failed={failed?.id === line.id ? failed.why : undefined}
-              onReadAs={(as) => readAs(line, as)}
+              onReadAs={(as) => void readAs(line, as)}
               onCheck={() => void check(line, null)}
               onAddNote={() => addNote(line)}
+              onReadNote={() =>
+                startScan(group.id, userId, { text: line.found?.text ?? "" }, { saved: true })
+              }
             />
           ))}
         </ul>
@@ -378,6 +435,24 @@ export default function QuickEntryLines({
           listed={checking.listed}
           readers={readers}
           passes={passes}
+        />
+      )}
+      {review && checking.kind === "labResults" && (
+        <LabReportReview
+          {...review}
+          key={review.key}
+          kept={kept()}
+          listed={checking.listed}
+          today={checking.today}
+          save={(plan, left) =>
+            addScannedLabs(getSync(), group.id, plan, {
+              timeZone: checking.timeZone,
+              today: checking.today,
+              left,
+              pdf: pdfToKeep(inCheck),
+              shown: review.shown,
+            })
+          }
         />
       )}
       {review && checking.kind === "contacts" && (

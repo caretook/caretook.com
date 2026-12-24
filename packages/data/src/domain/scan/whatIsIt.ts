@@ -2,7 +2,7 @@ import type { ScanText } from "./scanText";
 import type { ScanListTarget, ScanTarget } from "./target";
 
 /** What a scan can tell a page to be. */
-export type ScanKind = "medicationLabel" | "medicationList" | "contacts";
+export type ScanKind = "medicationLabel" | "medicationList" | "contacts" | "labResults";
 
 /**
  * One way to read a text: what it reads it as, its target, and how much of what tells that kind is proven in the

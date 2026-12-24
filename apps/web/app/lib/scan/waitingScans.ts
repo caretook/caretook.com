@@ -28,6 +28,12 @@ export type WaitingScan = {
   userId: string;
   /** Pasted or picked, and not read yet. */
   given?: Given;
+  /** Its words are a saved note's: the note stays as it is, so it is no note to add, and what is found is added. */
+  saved?: true;
+  /** The PDF it was read from, a file the person picked. In memory only, unless they tick `keepPdf`. */
+  pdf?: File;
+  /** The person ticked to keep the PDF with the entry made of it. Unticked until they do. */
+  keepPdf?: boolean;
   /** Why a file gave no words. */
   refused?: StillRefusal;
   found: ScanFound<ScanKind> | null;
@@ -58,22 +64,39 @@ const subscribe = (listener: () => void) => {
 const all = () => scans;
 
 /** A new line of this person's for the group: what was `given`, or a camera screen about to open; its id. */
-export function startScan(groupId: string, userId: string, given?: Given) {
+export function startScan(groupId: string, userId: string, given?: Given, { saved }: { saved?: true } = {}) {
   const id = next++;
-  set([...scans, { id, groupId, userId, found: null, as: "note", ...(given && { given }) }]);
+  set([
+    ...scans,
+    { id, groupId, userId, found: null, as: "note", ...(given && { given }), ...(saved && { saved }) },
+  ]);
   return id;
 }
 
-/** What it read, shown the likeliest way; a text no reader knows is a note. */
+/** What it read, shown the likeliest way; a text no reader knows is a note (a saved note's, a list with nothing in it). */
 export const keepScan = (id: number, found: ScanFound<ScanKind>) =>
-  change(id, ({ given: _, ...one }) => ({ ...one, found, as: found.readings[0]?.kind ?? "note" }));
+  change(id, ({ given, ...one }) => ({
+    ...one,
+    found,
+    as: found.readings[0]?.kind ?? (one.saved ? "medicationList" : "note"),
+    // Only a file that was picked, and a PDF: never a picture.
+    ...(given && "file" in given && given.file instanceof File && isPdf(found) && { pdf: given.file }),
+  }));
+/** Read from a PDF's pages: a file whose text isn't a picture's. */
+const isPdf = ({ still }: ScanFound<ScanKind>) => !!still && !still.photo;
+/** Whether the entry made of a line can keep its PDF: a note or lab results have Files; medicines and contacts don't. */
+export const canKeepPdf = ({ pdf, as }: WaitingScan) => !!pdf && (as === "note" || as === "labResults");
+/** The person's tick to keep the PDF, or not. */
+export const tickPdf = (id: number, keepPdf: boolean) => change(id, (one) => ({ ...one, keepPdf }));
+/** The PDF to keep with what a line's save made: none unless it was ticked. */
+export const pdfToKeep = (line: WaitingScan) => (line.keepPdf && canKeepPdf(line) ? line.pdf : undefined);
 
 /** A file that gave no words. */
 export const refuseScan = (id: number, refused: StillRefusal) =>
   change(id, ({ given: _, ...one }) => ({ ...one, refused }));
 
-/** Shown another way, with that way's reading when it was only now read so. */
-export const readScanAs = (id: number, as: ReadAs, reading?: ScanMatch<ScanKind>) =>
+/** Shown another way, with that way's reading when it was only now read so. The line as it is then. */
+export const readScanAs = (id: number, as: ReadAs, reading?: ScanMatch<ScanKind>) => {
   change(id, (one) => ({
     ...one,
     as,
@@ -85,6 +108,8 @@ export const readScanAs = (id: number, as: ReadAs, reading?: ScanMatch<ScanKind>
           }
         : one.found,
   }));
+  return scans.find((one) => one.id === id);
+};
 
 /** A check was left: its rows as they stand, for the next look. */
 export const keepRows = (id: number, kind: ScanKind, rows: KeptRows) =>
@@ -108,13 +133,15 @@ export const leaveForForm = () => {
   away = true;
 };
 
+/** A saved note read again in which nothing was found: there is nothing to add, or to lose. */
+const isSpent = ({ saved, found }: WaitingScan) => !!saved && !!found && !found.readings.length;
 /**
  * Jot closed: what it added goes, unless it only left for the form. What was removed goes for good, and a camera
  * screen that was up doesn't open by itself again.
  */
 export const endSitting = () => {
   const stays = (one: WaitingScan) =>
-    !one.removed && (one.added ? away : !!(one.given ?? one.refused ?? one.found));
+    !one.removed && !isSpent(one) && (one.added ? away : !!(one.given ?? one.refused ?? one.found));
   if (!scans.every(stays)) set(scans.filter(stays));
   away = false;
 };
@@ -143,8 +170,10 @@ export function useWaitingScans(groupId: string, userId: string) {
 
 /** Waiting lines are what a person still has to check or add: not one added, removed, refused or still in the camera. */
 const waiting = (groupId: string) =>
-  scans.filter((one) => one.groupId === groupId && !one.added && !one.removed && (one.given ?? one.found))
-    .length;
+  scans.filter(
+    (one) =>
+      one.groupId === groupId && !one.added && !one.removed && !isSpent(one) && (one.given ?? one.found),
+  ).length;
 const none = () => 0;
 /** How many lines wait in Jot for the group, for its button. */
 export const useWaitingCount = (groupId: string) =>

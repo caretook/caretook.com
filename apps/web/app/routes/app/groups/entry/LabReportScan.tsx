@@ -1,36 +1,20 @@
-import type { LabKey, ScanRow } from "@caretook/data/domain";
-import type { LabFlag } from "@caretook/data/schema";
-import type { ReviewRules } from "~/lib/scan/reviewRows";
+import type { LabsInto, ListedLabs } from "~/components/entry/LabReportReview";
 import type { LiveEntry } from "./useLiveEntry";
 
 import { dayStart } from "@caretook/data/domain";
-import { common, entrySections, scan, vitalText } from "@caretook/data/i18n";
-import { isLabResultsDetails, LAB_FLAGS, labTestKey } from "@caretook/data/schema";
-import { useEffect, useState } from "react";
-import { ScanReview, ScanScreen } from "~/components/scan";
+import { scan } from "@caretook/data/i18n";
+import { isLabResultsDetails } from "@caretook/data/schema";
+import { useState } from "react";
+import { LabReportReview } from "~/components/entry/LabReportReview";
+import { ScanScreen } from "~/components/scan";
 import { recordAction } from "~/lib/app-shell/recentActions";
 import { removeEntries } from "~/lib/assistant/quickEntry.sync";
-import { formatDate } from "~/lib/core/format";
 import { useText } from "~/lib/i18n/useText";
-import { useWords } from "~/lib/i18n/useWords";
 import { getSync } from "~/lib/sync";
-import { datedLabResults, loadLabHistoryRows } from "~/lib/timeline/labHistory.sync";
-import { addLabReports } from "~/lib/timeline/labReports.sync";
+import { addLabReports, labsAddedText, labsHere } from "~/lib/timeline/labReports.sync";
+import { labReader } from "~/lib/timeline/labScan";
 import { updateEntry } from "~/lib/timeline/timeline.sync";
 import { dayKeyIn } from "~/lib/timeline/timelineDays";
-import { numberMarks } from "./labResultsForm";
-import {
-  checkLabRows,
-  isLabHere,
-  labReader,
-  labReviewFields,
-  labsOnDays,
-  likelyNumber,
-  planLabSave,
-  unreadNumbers,
-} from "./labScan";
-
-type Listed = { found: ScanRow<LabKey>[]; pages?: { read: number; pages: number } };
 
 /**
  * The scan of a lab report into this entry's values: a PDF or pasted text on the website, a photo too in the
@@ -51,37 +35,15 @@ export default function LabReportScan({
   onDone: () => void;
 }) {
   const said = useText(scan);
-  const t = useText(entrySections);
-  const kit = useText(common);
-  const flags = useText(vitalText);
-  const { locale } = useWords();
-  const [marks] = useState(() => numberMarks(locale));
-  const [listed, setListed] = useState<Listed | null>(null);
   const { entry } = live;
-  // As the review opened: what it calls "already here" doesn't change under the person.
-  const [results] = useState(() => (isLabResultsDetails(entry.details) ? entry.details.results : []));
-  const flagWord = (flag: LabFlag) => flags(`lab.${flag}`);
-  // The group's values by test and day, as the scan opened: a report scanned twice must not double the history.
-  const [onDays, setOnDays] = useState<ReadonlySet<string>>(() => new Set());
-  useEffect(() => {
-    let live = true;
-    void loadLabHistoryRows(getSync(), groupId).then((rows) => {
-      if (!live) return;
-      setOnDays(
-        labsOnDays(
-          datedLabResults(rows)
-            .filter(({ entryId }) => entryId !== entry.id)
-            .map(({ result, occurredAt, timeZone }) => ({
-              name: result.name,
-              day: dayKeyIn(occurredAt, timeZone),
-            })),
-        ),
-      );
-    });
-    return () => {
-      live = false;
-    };
-  }, [groupId, entry.id]);
+  // As the scan opened: what it calls "already here" doesn't change under the person.
+  const [into] = useState<LabsInto>(() => ({
+    isNew: live.isNew,
+    results: isLabResultsDetails(entry.details) ? entry.details.results : [],
+    day: dayKeyIn(entry.occurredAt, entry.timeZone),
+  }));
+  const { results } = into;
+  const [listed, setListed] = useState<ListedLabs | null>(null);
 
   if (!listed)
     return (
@@ -96,102 +58,23 @@ export default function LabReportScan({
         onDone={({ readings, pages }) => {
           const first = readings[0];
           if (first?.rows !== "many") return onDone();
-          setListed({ found: checkLabRows(first.found, marks), pages });
+          void labsHere(getSync(), groupId, entry.id)
+            .catch((error: unknown) => {
+              console.error("Couldn't read the group's lab results for a scan", error);
+              return new Set<string>();
+            })
+            .then((onDays) => setListed({ found: first.found, pages, onDays }));
         }}
         onCancel={onDone}
       />
     );
 
-  const rules: ReviewRules<LabKey> = {
-    name: "name",
-    isHere: (values) => (isLabHere(values, results, onDays) ? "here" : false),
-    same: ({ name, day }) => (name?.trim() ? `${labTestKey(name)}\n${day ?? ""}` : ""),
-  };
-  const count = listed.found.length;
-  const days = [...new Set(listed.found.flatMap(({ reading }) => reading.values.day ?? []))];
-  const several = days.length > 1;
-  const dayWord = (day: string) => formatDate(`${day}T00:00:00Z`, "monthDayYear", "UTC");
-  const entryDay = dayKeyIn(entry.occurredAt, entry.timeZone);
-  // Where the results go is said before anything is ticked: the day they are saved under, or an entry a date.
-  const lead = listed.found.every(({ reading }) => isLabHere(reading.values, results, onDays))
-    ? said("labs.leadHere", { count })
-    : several
-      ? said("labs.leadDates", { count, dates: days.length })
-      : days[0] && live.isNew && !results.length
-        ? said("labs.leadDay", { count, day: dayWord(days[0]) })
-        : said(days[0] ? "labs.leadEntryDay" : "labs.leadNoDay", { count, day: dayWord(entryDay) });
-  const range = ({ low, high, rangeText }: Partial<Record<LabKey, string>>) =>
-    rangeText
-      ? flags("lab.rangeWords", { range: rangeText })
-      : low && high
-        ? flags("lab.range", { low, high })
-        : low
-          ? flags("lab.rangeFrom", { low })
-          : high
-            ? flags("lab.rangeUpTo", { high })
-            : null;
   return (
-    <ScanReview
-      found={listed.found}
-      pages={listed.pages}
-      rules={rules}
-      fields={labReviewFields((field) => t(`labResults.${field}`), flagWord)}
-      // A result a line, as the entry shows one: the value and its unit at the right, the range under the name.
-      compact={{
-        value: "result",
-        beside: ({ unit }) => unit ?? "",
-        mark: ({ flag }) =>
-          (LAB_FLAGS as readonly string[]).includes(flag ?? "") ? flagWord(flag as LabFlag) : "",
-        under: range,
-      }}
-      // A page with several dates is shown as it will be saved: an entry a date, the newest first.
-      groups={{
-        of: ({ day }) => day ?? "",
-        title: (day) => (day ? dayWord(day) : said("labs.noDay")),
-        count: (count) => said("labs.count", { count }),
-      }}
-      words={{
-        title: said("labs.found"),
-        lead,
-        // Earlier results a page lists are for a look, whatever their values: said once over them.
-        reason: said("labs.leadPast"),
-        add: (count) => said("labs.save", { count }),
-        summary: ({ name }) => name ?? "",
-        // A value in doubt may be right as read. A number the entry's own form would refuse can't be kept as it
-        // is: the likely one is offered, and with none it can only be retyped.
-        ask: (key, values) => {
-          const value = values[key];
-          if (!value) return null;
-          if (!unreadNumbers(values, marks).includes(key))
-            return { said: said("labs.ask", { value }), yes: said("labs.yes", { value }) };
-          const likely = likelyNumber(value, marks);
-          return likely
-            ? {
-                said: said("labs.askLikely", { value, likely }),
-                yes: said("labs.yes", { value: likely }),
-                value: likely,
-              }
-            : { said: said("labs.askRead", { value }) };
-        },
-        hereMore: (count) => said("labs.here", { count }),
-      }}
-      save={async (rows, left) => {
-        const plan = planLabSave({
-          ticked: rows,
-          entry: {
-            isNew: live.isNew,
-            results,
-            ...(entry.occurredAt && { day: dayKeyIn(entry.occurredAt, entry.timeZone) }),
-          },
-          marks,
-          words: {
-            thousands: t("labResults.thousands"),
-            notNumber: t("labResults.notNumber"),
-            generic: kit("errors.generic"),
-            tooMany: said("labs.tooMany"),
-          },
-        });
-        if ("failed" in plan) return plan;
+    <LabReportReview
+      listed={listed}
+      into={into}
+      today={into.day}
+      save={async (plan, left) => {
         if (plan.day)
           live.changeSchedule({
             occurredAt: new Date(dayStart(plan.day, entry.timeZone)).toISOString(),
@@ -207,7 +90,7 @@ export default function LabReportScan({
           updateEntry(
             getSync(),
             entry.id,
-            { details: results.length ? { results } : null },
+            { details: results.length ? { results: [...results] } : null },
             { detach: true },
           );
         if (reports.length) {
@@ -221,13 +104,7 @@ export default function LabReportScan({
         const entries = reports.length + (plan.mineAdded ? 1 : 0);
         recordAction({
           groupId,
-          // A row in doubt that was left unticked is said: it isn't dropped without a word.
-          label: [
-            reports.length
-              ? said("labs.addedAcross", { count: entries, values: plan.added })
-              : said("labs.added", { count: plan.added }),
-            ...(left ? [said("labs.notAdded", { count: left })] : []),
-          ].join(" · "),
+          label: labsAddedText({ added: plan.added, reports: reports.length ? entries : undefined, left }),
           toastData: { "data-labs-scanned": String(plan.added), "data-lab-reports": String(entries) },
           undo: async () => {
             const removed = reports.length

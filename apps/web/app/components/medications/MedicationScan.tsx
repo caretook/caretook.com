@@ -1,7 +1,7 @@
 import type { ScannedMedication } from "@caretook/data/domain";
 import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
 import type { PickableProvider } from "~/lib/medications/medicationProviders";
-import type { MedicationRow } from "~/lib/medications/medications.sync";
+import type { ScanFound, ScanMatch, ScreenReader } from "~/lib/scan/scanFound";
 import type { ListedMedications } from "./MedicationListReview";
 
 import { common, scan } from "@caretook/data/i18n";
@@ -12,13 +12,13 @@ import { useFlag } from "~/lib/app-shell/flags";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { useDrugNamesLoading } from "~/lib/medications/drugNames";
-import { medicationsQuery } from "~/lib/medications/medications.sync";
 import { readAnything } from "~/lib/medications/scanFill";
-import { getSync } from "~/lib/sync";
-import { readRows } from "~/lib/timeline/timeline.sync";
+import { pastedStill, readingsOf } from "~/lib/scan/readStill";
 import { MedicationLabelCheck } from "./MedicationLabelCheck";
 import { listedMedications, MedicationListReview } from "./MedicationListReview";
 import { useMedicationReaders } from "./useMedicationReaders";
+
+type MedicinesKind = "medicationLabel" | "medicationList";
 
 /**
  * The scan of a medicine's label or box, or of a whole medication list, for the Add medication form. A label
@@ -52,8 +52,11 @@ export default function MedicationScan({
   const listScan = useFlag("listScan");
   // A list is never sorted by the short list of names alone while the long one is on its way.
   const loading = useDrugNamesLoading();
-  const [listed, setListed] = useState<ListedMedications | null>(null);
+  const [listed, setListed] = useState<{ found: ScanFound<MedicinesKind>; listed: ListedMedications } | null>(
+    null,
+  );
   const [label, setLabel] = useState<{
+    found: ScanFound<MedicinesKind>;
     scanned: ScannedMedication;
     source: string;
     current: { name: string; strength: string | null }[];
@@ -65,23 +68,67 @@ export default function MedicationScan({
     onCancel();
   };
 
-  if (label)
+  const all: ScreenReader<MedicinesKind>[] = [
+    ...(labelScan ? [readers.label] : []),
+    ...(listScan ? [readers.list] : []),
+  ];
+  /** Opens what was found as this reading: a label's check, or a list's. */
+  const show = async (found: ScanFound<MedicinesKind>, reading: ScanMatch<MedicinesKind>) => {
+    try {
+      if (reading.rows === "many") {
+        // What the group has now, read before the rows are weighed against it.
+        const now = await listedMedications(groupId, reading.found, found.pages);
+        setLabel(null);
+        return setListed({ found, listed: now });
+      }
+      const scanned = reading.draft as ScannedMedication;
+      // Nothing read, or a form with the person's own words in it: the form takes it, as it always did.
+      if (toForm || !readAnything(scanned)) return onDone(scanned);
+      // What the group has now, for "Already here".
+      const { current } = await listedMedications(groupId, []);
+      setListed(null);
+      setLabel({ found, scanned, source: found.text, current });
+    } catch (error) {
+      failed(error);
+    }
+  };
+  /** Under a review's title, where both readings are on: the same page as a list, or as one label. */
+  const readAs = (found: ScanFound<MedicinesKind>, as: MedicinesKind) =>
+    all.length > 1
+      ? {
+          as,
+          ways: all.map(({ kind }) => ({ id: kind, label: said(`jot.as.${kind}`) })),
+          onChange: (to: string) => {
+            const reader = all.find(({ kind }) => kind === to);
+            if (!reader) return;
+            void readingsOf(found.still ?? pastedStill(found.text), [reader]).then(
+              ([reading]) => reading && show(found, reading),
+              failed,
+            );
+          },
+        }
+      : undefined;
+
+  if (label) {
+    const { found, ...check } = label;
     return (
       <MedicationLabelCheck
-        {...label}
+        {...check}
         providers={providers}
         readers={readers}
         passes={passes}
+        readAs={readAs(found, "medicationLabel")}
         onSaved={() => onScanned(1)}
         onMore={onDone}
         onCancel={onCancel}
       />
     );
+  }
 
   if (!listed)
     return (
       <ScanScreen
-        readers={[...(labelScan ? [readers.label] : []), ...(listScan ? [readers.list] : [])]}
+        readers={all}
         words={{
           title: said("medication.title"),
           sheet: said("medication.sheet"),
@@ -90,29 +137,10 @@ export default function MedicationScan({
           loading: said("medication.loading"),
         }}
         loading={loading}
-        onDone={({ readings, pages, text }) => {
-          const first = readings[0];
-          if (first?.rows === "one") {
-            const scanned = first.draft as ScannedMedication;
-            // Nothing read, or a form with the person's own words in it: the form takes it, as it always did.
-            if (toForm || !readAnything(scanned)) return onDone(scanned);
-            // What the group has now, for "Already here".
-            return void readRows<MedicationRow>(
-              getSync(),
-              medicationsQuery(groupId, { status: "current" }),
-            ).then(
-              (rows) =>
-                setLabel({
-                  scanned,
-                  source: text,
-                  current: rows.flatMap(({ name, strength }) => (name ? [{ name, strength }] : [])),
-                }),
-              failed,
-            );
-          }
-          if (!first) return onCancel();
-          // What the group has now, read before the rows are weighed against it.
-          void listedMedications(groupId, first.found, pages).then(setListed, failed);
+        onDone={(found) => {
+          const first = found.readings[0];
+          if (first) void show(found, first);
+          else onCancel();
         }}
         onCancel={onCancel}
       />
@@ -120,7 +148,8 @@ export default function MedicationScan({
 
   return (
     <MedicationListReview
-      listed={listed}
+      listed={listed.listed}
+      readAs={readAs(listed.found, "medicationList")}
       readers={readers}
       passes={passes}
       onSaved={onScanned}

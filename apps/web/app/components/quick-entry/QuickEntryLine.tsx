@@ -1,6 +1,7 @@
 import type { ScannedMedication } from "@caretook/data/domain";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
+import type { ReadAsChoice } from "~/components/scan";
 import type { ScanMatch } from "~/lib/scan/scanFound";
 import type { ReadAs, WaitingScan } from "~/lib/scan/waitingScans";
 
@@ -8,8 +9,8 @@ import { common, scan } from "@caretook/data/i18n";
 import { medicationTitle } from "@caretook/data/schema";
 import { Contact, PillBottle, X } from "lucide-react";
 import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
-import { ScanStatus } from "~/components/scan";
-import { Button, Chevron, IconButton, IconChip, Menu, Message } from "~/components/ui";
+import { ReadAsMenu, ScanStatus } from "~/components/scan";
+import { Button, IconButton, IconChip, Message } from "~/components/ui";
 import {
   recentActions,
   recentActionsSnapshot,
@@ -17,10 +18,13 @@ import {
   undoAction,
 } from "~/lib/app-shell/recentActions";
 import { noteWords } from "~/lib/assistant/jotMode";
+import { formatDate } from "~/lib/core/format";
 import { keepUnits } from "~/lib/core/keepUnits";
 import { useText } from "~/lib/i18n/useText";
+import { onDemo } from "~/lib/marketing/noindex";
 import { readAnything } from "~/lib/medications/scanFill";
-import { endScan, markAdded, removeScan } from "~/lib/scan/waitingScans";
+import { canKeepPdf, endScan, markAdded, removeScan, tickPdf } from "~/lib/scan/waitingScans";
+import { isMaybeLabs } from "~/lib/timeline/labScan";
 import { KIND_META } from "~/lib/timeline/entryDisplay";
 
 /** How long a removed line can be brought back, as the other Undos. */
@@ -30,6 +34,7 @@ const ICONS: Record<ReadAs, { icon: LucideIcon; accent?: "teal" | "indigo" }> = 
   medicationLabel: { icon: PillBottle, accent: "teal" },
   medicationList: { icon: PillBottle, accent: "teal" },
   contacts: { icon: Contact, accent: "indigo" },
+  labResults: { icon: KIND_META.labResults.Icon },
   note: { icon: KIND_META.note.Icon },
 };
 
@@ -42,6 +47,10 @@ export const toCheck = (line: WaitingScan): ScanMatch | null => {
   const reading = line.found?.readings.find(({ kind }) => kind === line.as);
   return reading && holds(reading) ? reading : null;
 };
+
+/** Shown as lab results it may not be: neither of its ways on is the main one. */
+const isMaybe = (line: WaitingScan, reading: ScanMatch | null) =>
+  line.as === "labResults" && reading?.rows === "many" && isMaybeLabs(reading.found);
 
 /** What a line is, in two pieces: its title, and what is under it. */
 export function useLineWords() {
@@ -60,7 +69,23 @@ export function useLineWords() {
       }
       if (as === "note") return { title: t("jot.kind.note"), under: words };
       const reading = toCheck({ ...line, added: undefined, removed: undefined });
-      if (!reading) return { title: t(`jot.none.${as}`), under: `${t("jot.still")} ${words}` };
+      if (!reading)
+        return {
+          title: t(`jot.none.${as}`),
+          under: `${t(line.saved ? "jot.stillNote" : "jot.still")} ${words}`,
+        };
+      if (reading.rows === "many" && as === "labResults") {
+        const days = [...new Set(reading.found.flatMap(({ reading: { values } }) => values.day ?? []))];
+        const count = t("labs.count", { count: reading.found.length });
+        const when =
+          days.length > 1
+            ? t("jot.dates", { count: days.length })
+            : days[0] && formatDate(`${days[0]}T00:00:00Z`, "monthDayYear", "UTC");
+        return {
+          title: t(isMaybe(line, reading) ? "jot.maybeLabs" : "jot.kind.labResults"),
+          under: when ? `${count} · ${when}` : count,
+        };
+      }
       if (reading.rows === "many")
         return {
           title: t(`jot.kind.${as}`),
@@ -91,10 +116,11 @@ export function QuickEntryLine({
   onReadAs,
   onCheck,
   onAddNote,
+  onReadNote,
 }: {
   line: WaitingScan;
   /** What it can be read as. */
-  ways: readonly ReadAs[];
+  ways: ReadAsChoice["ways"];
   busy: boolean;
   /** Its action is the main one: not where one button checks them all. */
   primary: boolean;
@@ -102,6 +128,8 @@ export function QuickEntryLine({
   onReadAs: (as: ReadAs) => void;
   onCheck: () => void;
   onAddNote: () => void;
+  /** A note it added, read for something else in it. */
+  onReadNote: () => void;
 }) {
   const t = useText(scan);
   const c = useText(common);
@@ -164,19 +192,32 @@ export function QuickEntryLine({
           <span id={id} className="min-w-0 break-words">
             {keepUnits(line.removed ? t("jot.removed", { name: title }) : (line.added?.label ?? ""))}
           </span>
-          {(line.removed || canUndo || undoing) && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="shrink-0"
-              aria-describedby={id}
-              busy={undoing}
-              data-quick-undo=""
-              onClick={() => (line.removed ? removeScan(line.id, false) : void undo())}
-            >
-              {c("kit.undo")}
-            </Button>
-          )}
+          <span className="flex shrink-0 items-center gap-1">
+            {line.added && line.as === "note" && (
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-describedby={id}
+                data-quick-read-note=""
+                onClick={onReadNote}
+              >
+                {t("jot.readNoteAs")}
+              </Button>
+            )}
+            {(line.removed || canUndo || undoing) && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="shrink-0"
+                aria-describedby={id}
+                busy={undoing}
+                data-quick-undo=""
+                onClick={() => (line.removed ? removeScan(line.id, false) : void undo())}
+              >
+                {c("kit.undo")}
+              </Button>
+            )}
+          </span>
         </p>
         <Message tone="error">{undoFailed}</Message>
       </li>
@@ -226,42 +267,38 @@ export function QuickEntryLine({
           onPress={() => (line.refused ? endScan(line.id) : removeScan(line.id, true))}
         />
       </div>
+      {canKeepPdf(line) && !onDemo() && (
+        <label className="mt-2 flex min-h-11 cursor-pointer items-center gap-3 text-sm">
+          <input
+            type="checkbox"
+            className="checkbox checkbox-sm"
+            checked={!!line.keepPdf}
+            disabled={busy}
+            data-quick-keep-pdf=""
+            onChange={(e) => tickPdf(line.id, e.target.checked)}
+          />
+          <span>
+            {t("jot.keepPdf")}
+            <span className="text-muted block">{t("jot.keepPdfHelp")}</span>
+          </span>
+        </label>
+      )}
       {line.found && (
         <div className="mt-2 flex items-center justify-between gap-2">
-          <Menu
-            size="sm"
-            placement="bottom start"
-            width="md"
-            // The kind is cut short before the action leaves this row.
-            className="min-w-0 shrink"
-            isDisabled={busy}
-            menuLabel={t("jot.readAs")}
-            data-quick-read-as=""
-            items={[
-              {
-                type: "section",
-                id: "ways",
-                ariaLabel: t("jot.readAs"),
-                selection: { selected: line.as, onChange: (as) => onReadAs(as as ReadAs) },
-                items: ways.map((as) => ({ id: as, label: t(`jot.as.${as}`) })),
-              },
-            ]}
-          >
-            <span className="text-muted shrink-0 font-normal">{t("jot.readAs")}</span>
-            <span className="truncate">{t(`jot.as.${line.as}`)}</span>
-            <Chevron open={false} closed="down" />
-          </Menu>
-          <Button
-            // Nothing of that kind found: keeping the text is a way out, not the thing to do.
-            variant={primary && (reading || note) ? "primary" : undefined}
-            size="sm"
-            className="shrink-0"
-            busy={busy}
-            data-quick-line-go=""
-            onClick={reading ? onCheck : onAddNote}
-          >
-            {t(reading ? "jot.check" : note ? "jot.addNote" : "jot.addAsNote")}
-          </Button>
+          <ReadAsMenu as={line.as} ways={ways} disabled={busy} onChange={(as) => onReadAs(as as ReadAs)} />
+          {(reading || !line.saved) && (
+            <Button
+              // Nothing of that kind found, or it may be no lab report: one way out of two, not the thing to do.
+              variant={primary && (note || (reading && !isMaybe(line, reading))) ? "primary" : undefined}
+              size="sm"
+              className="shrink-0"
+              busy={busy}
+              data-quick-line-go=""
+              onClick={reading ? onCheck : onAddNote}
+            >
+              {t(reading ? "jot.check" : note ? "jot.addNote" : "jot.addAsNote")}
+            </Button>
+          )}
         </div>
       )}
       <Message tone="error">{failed}</Message>

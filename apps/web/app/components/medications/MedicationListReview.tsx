@@ -69,7 +69,7 @@ export function MedicationListReview({
   /** The ticked rows were added: how many. */
   onSaved: (count: number) => void;
   onCancel: () => void;
-} & Pick<ComponentProps<typeof ScanReview<ListedField>>, "step" | "kept" | "keep" | "onSkip">) {
+} & Pick<ComponentProps<typeof ScanReview<ListedField>>, "step" | "kept" | "keep" | "onSkip" | "readAs">) {
   const t = useText(medications);
   const said = useText(scan);
   const words = useWords();

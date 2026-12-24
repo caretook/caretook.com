@@ -158,7 +158,9 @@ function QuickEntryForm({
   const takeBack = () => {
     // Nothing given is lost: pasted words go into the box, as they would with no reader; a file is still the
     // person's to pick again.
-    const words = lines.flatMap(({ given }) => (given && "text" in given ? [given.text.trim()] : []));
+    const words = lines.flatMap(({ given, saved }) =>
+      given && "text" in given && !saved ? [given.text.trim()] : [],
+    );
     lines.forEach(({ id }) => endScan(id));
     if (words.length) q.setText([q.text.trim(), ...words].filter(Boolean).join("\n"));
     setPartFailed(true);
