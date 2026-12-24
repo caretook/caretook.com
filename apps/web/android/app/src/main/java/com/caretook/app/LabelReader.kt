@@ -11,6 +11,7 @@ import android.os.HandlerThread
 import android.os.ParcelFileDescriptor
 import android.os.ProxyFileDescriptorCallback
 import android.os.storage.StorageManager
+import android.util.Log
 import com.google.android.gms.tasks.Tasks
 import com.google.mlkit.common.MlKit
 import com.google.mlkit.vision.barcode.BarcodeScanner
@@ -84,7 +85,10 @@ class LabelReader(private val context: Context) : Closeable {
             .flatMap { it.lines }
             .mapNotNull(::placeOf)
             .sortedBy { it.box.exactCenterY() }
-        val found = runCatching { Tasks.await(seen) }.getOrDefault(emptyList())
+        val found = runCatching { Tasks.await(seen) }
+            // Said, never what was read: without it a box's barcode would fill nothing with no trace.
+            .onFailure { Log.w("LabelReader", "barcodes couldn't be looked for: ${it.javaClass.simpleName}") }
+            .getOrDefault(emptyList())
             .mapNotNull { code -> code.rawValue?.let { codeOf(it, code.format) } }
         return ReadPage(lines, found)
     }

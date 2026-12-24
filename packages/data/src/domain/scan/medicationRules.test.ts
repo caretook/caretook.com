@@ -460,6 +460,79 @@ describe("medicationTarget's rules", () => {
     expect(read("TAKE 1 TABLET DAILY", "QTY: 3", "TAKE 2 TABLETS DAILY").unsure).toEqual(["directions"]);
   });
 
+  it("keeps a sentence that holds a dose in the directions, and proposes no schedule", () => {
+    const drafted = (...texts: string[]) => {
+      const reading = target({}, true).read({ lines: linesOf(...texts), barcodes: [] });
+      return { ...reading.values, schedule: target({}, true).toDraft(reading).schedule };
+    };
+    // On the next line, on the same line, and with another verb.
+    expect(drafted("TAKE 1 TABLET ONCE DAILY", "DO NOT TAKE IF PULSE IS BELOW 60", "QTY: 30")).toMatchObject({
+      directions: "TAKE 1 TABLET ONCE DAILY DO NOT TAKE IF PULSE IS BELOW 60",
+      schedule: null,
+    });
+    expect(drafted("Take 1 tablet once daily. Do not take if pulse is below 60", "QTY: 30")).toMatchObject({
+      directions: "Take 1 tablet once daily. Do not take if pulse is below 60",
+      schedule: null,
+    });
+    expect(drafted("USE 1 PATCH DAILY", "DON'T USE ON THE FACE", "REFILLS: 1").directions).toBe(
+      "USE 1 PATCH DAILY DON'T USE ON THE FACE",
+    );
+    // "Hold" and Spanish say the same.
+    for (const hold of [
+      "HOLD IF PULSE IS BELOW 60",
+      "HOLD IF SYSTOLIC BP IS UNDER 100",
+      "HOLD WHEN PULSE IS BELOW 60",
+      "HOLD UNLESS PULSE IS ABOVE 60",
+      "HOLD UNTIL PULSE IS ABOVE 60",
+    ]) {
+      expect(drafted("TAKE 1 TABLET ONCE DAILY", hold, "QTY: 30")).toMatchObject({
+        directions: `TAKE 1 TABLET ONCE DAILY ${hold}`,
+        schedule: null,
+      });
+      expect(drafted(`TAKE 1 TABLET ONCE DAILY ${hold}`, "QTY: 30")).toMatchObject({
+        directions: `TAKE 1 TABLET ONCE DAILY ${hold}`,
+        schedule: null,
+      });
+    }
+    for (const hold of ["NO TOME SI EL PULSO ES MENOR DE 60", "NO USE SI EL PULSO ES MENOR DE 60"]) {
+      expect(drafted("TOME 1 TABLETA AL DIA", hold, "Cantidad: 30").directions).toBe(
+        `TOME 1 TABLETA AL DIA ${hold}`,
+      );
+      expect(drafted(`TOME 1 TABLETA AL DIA ${hold}`, "Cantidad: 30").directions).toBe(
+        `TOME 1 TABLETA AL DIA ${hold}`,
+      );
+    }
+    expect(drafted("TOME 1 TABLETA AL DIA", "NO CONDUZCA", "Cantidad: 30").directions).toBe(
+      "TOME 1 TABLETA AL DIA",
+    );
+    expect(drafted("TOME 1 TABLETA AL DIA", "NO TRITURE", "Cantidad: 30").directions).toBe(
+      "TOME 1 TABLETA AL DIA",
+    );
+    // A discard line is another field's, as before: the directions end, and their schedule stands.
+    expect(drafted("TAKE 1 TABLET ONCE DAILY", "DO NOT USE AFTER 12/2027", "QTY: 30")).toMatchObject({
+      directions: "TAKE 1 TABLET ONCE DAILY",
+      schedule: { type: "scheduled" },
+    });
+    expect(drafted("TAKE 1 TABLET ONCE DAILY DO NOT USE AFTER 12/2027", "QTY: 30").directions).toBe(
+      "TAKE 1 TABLET ONCE DAILY",
+    );
+    // A warning is no part of them, as before, and a hold sentence alone starts none.
+    expect(
+      drafted("TAKE 1 TABLET ONCE DAILY", "DO NOT DRIVE UNTIL YOU KNOW HOW THIS AFFECTS YOU"),
+    ).toMatchObject({
+      directions: "TAKE 1 TABLET ONCE DAILY",
+      schedule: { type: "scheduled" },
+    });
+    expect(drafted("TAKE 1 TABLET ONCE DAILY", "DO NOT CRUSH OR CHEW").directions).toBe(
+      "TAKE 1 TABLET ONCE DAILY",
+    );
+    expect(drafted("DO NOT TAKE MORE THAN 2 TABLETS A DAY", "QTY: 30").directions).toBeUndefined();
+    // The careful way never ticks the directions without their hold sentence.
+    expect(read("TAKE 1 TABLET ONCE DAILY", "DO NOT TAKE IF PULSE IS BELOW 60").values.directions).not.toBe(
+      "TAKE 1 TABLET ONCE DAILY",
+    );
+  });
+
   it("reads no name from a warning", () => {
     expect(read("DO NOT TAKE WITH ASPIRIN", "ASK YOUR DOCTOR ABOUT TYLENOL").values).toEqual({});
   });

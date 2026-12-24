@@ -55,6 +55,10 @@ export function barcodeTable(text: string): (barcode: ScanBarcode) => ScannedPro
   };
 }
 
+/** What failed, never what was read: an error's name and, for our own, its words. */
+export const errorKind = (error: unknown) =>
+  error instanceof Error ? `${error.name}: ${error.message}` : "unknown error";
+
 type LookUp = ReturnType<typeof barcodeTable>;
 let table: LookUp | undefined;
 let asked: Promise<void> | undefined;
@@ -68,7 +72,12 @@ export function loadBarcodes(): Promise<void> {
         await new Response(answer.body.pipeThrough(new DecompressionStream("gzip"))).text(),
       );
     })
-    .catch(() => {
+    .catch((error: unknown) => {
+      // Said, not dropped: without the table a box's barcode fills nothing, and nothing else would tell.
+      console.warn(
+        "Barcodes: the table didn't load; a barcode fills nothing until it does",
+        errorKind(error),
+      );
       asked = undefined;
     });
   return asked;

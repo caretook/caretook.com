@@ -1,6 +1,8 @@
 import type { MedicationSchedule } from "../../db/schema/medications/medication";
 import type { PassTiming } from "../../db/schema/medications/medicationPass";
 
+import { lettersApart } from "./gatherLines";
+
 /** A group's med time, as far as a proposal needs it. */
 export type SchedulePass = { id: string; time: string; timing: PassTiming; deletedAt?: string | null };
 
@@ -36,6 +38,10 @@ const RULES: readonly Rule[] = [
     times: [MORNING, EVENING],
   },
   {
+    say: new RegExp(`\\b(?:every|each) morning and (?:(?:every|each) )?(?:evening|night)\\b`),
+    times: [MORNING, EVENING],
+  },
+  {
     say: new RegExp(
       `\\b${ONCE}(?:at (?:bedtime|night)|(?:every|each) night(?: at bedtime)?|nightly(?: at bedtime)?)\\b`,
     ),
@@ -54,12 +60,59 @@ const RULES: readonly Rule[] = [
 /** "Take 1 tablet daily": once, but "take 3 tablets daily" may be spread over the day. */
 const DAILY = new RegExp(`\\b${PER_DAY}${MEALS}`);
 const ONE_A_DAY = /\b(?:1|one|1\/2|half|a|an)\b/;
+const SAID_AGAIN = new RegExp(`\\(\\s*(?:\\d+|${Object.keys(NUMBERS).join("|")})\\s*\\)`, "g");
 const EVERY = new RegExp(`\\bevery ${HOURS} (?:hours?|hrs?)\\b`);
 const AS_NEEDED = /\b(?:as|if|when) needed\b/;
 
-/** Any other word about how often, when or for how long: then these aren't plain directions. */
+/**
+ * Any other word about how often, when, for how long or on what condition ("if", "for 6 doses"): then these
+ * aren't plain directions.
+ */
 const OTHER_TIME =
-  /\b(?:every|each|daily|days?|weeks?|weekly|months?|monthly|hours?|hrs?|hourly|minutes?|times?|once|twice|thrice|then|until|alternat\w*|other|mornings?|noon|afternoons?|evenings?|nights?|nightly|bedtime|midnight|meals?|breakfast|lunch|dinner|supper|max\w*|exceed|more than|no more|[ap]\.?m|needed|needs|increas\w*|decreas\w*|reduc\w*|taper\w*|directed|instructed|prn|bid|tid|qid|qd|qhs|q\d+h?|(?:mon|tues|wednes|thurs|fri|satur|sun)days?)\b|\d+x\b/;
+  /\b(?:if|unless|while|when|whenever|required?|doses?|every|each|daily|days?|weeks?|weekly|months?|monthly|hours?|hrs?|hourly|minutes?|times?|once|twice|thrice|then|until|alternat\w*|other|mornings?|noon|afternoons?|evenings?|nights?|nightly|bedtime|midnight|meals?|breakfast|lunch|dinner|supper|max\w*|exceed|more than|no more|[ap]\.?m|needed|needs|awake|waking|wakes?|asleep|sleep\w*|increas\w*|decreas\w*|reduc\w*|taper\w*|directed|instructed|prn|bid|tid|qid|qd|qhs|q\d+h?|(?:mon|tues|wednes|thurs|fri|satur|sun)days?)\b|\d+x\b/;
+
+/**
+ * The plain words of directions: what to do, how much of what, by which way, with what. A schedule is proposed
+ * only when every word the schedule's own words leave is one of these, a number, or what it is for at the end
+ * ("for pain"): any other word may limit the schedule in a way the form can't hold.
+ */
+const PLAIN: ReadonlySet<string> = new Set(
+  (
+    "take use apply inhale instill place give chew swallow dissolve inject insert spray put drink mix " +
+    "tablet tablets tab tabs capsule capsules cap caps caplet caplets softgel softgels pill pills puff puffs drop " +
+    "drops sprays patch patches unit units ml mls milliliter milliliters teaspoon teaspoons teaspoonful " +
+    "teaspoonfuls tsp tablespoon tablespoons tablespoonful tbsp mg mcg lozenge lozenges packet contents scoop " +
+    "film strip thin layer small amount " +
+    "by mouth orally oral po under the tongue into in to on both left right each eye eyes ear ears nostril " +
+    "nostrils nose skin scalp face affected area areas topically nasal " +
+    "with without food water milk juice a an full glass of and whole empty stomach one two three four half"
+  ).split(" "),
+);
+const NUMBER = /^\d+(?:[./]\d+)?$/;
+const FOR_WHAT = /\bfor(?: [a-z]+){1,4}$/;
+/** Words that limit a schedule, or count: a word as near to one of these is never taken for a plain one. */
+const LIMITS =
+  "not until before after above below over unless while awake asleep sleep needed night nights month months week weeks other every hours times twice thrice daily weekly then three eight seven eleven twelve".split(
+    " ",
+  );
+/**
+ * A long word read a letter off, or cut a letter short by the edge of view ("TABLE"), is the one plain word
+ * that near: for the proposal only, the directions stay as read.
+ */
+const isNearlyPlain = (word: string) =>
+  word.length >= 5 &&
+  !/\d/.test(word) &&
+  !LIMITS.some((limit) => lettersApart(word, limit, 1) <= 1) &&
+  [...PLAIN].filter((plain) => plain.length >= 5 && lettersApart(word, plain, 1) <= 1).length === 1;
+/** Whether words are left that say more than the plain ones. A word that limits (`OTHER_TIME`) is never taken for one. */
+const saysMore = (rest: string) =>
+  OTHER_TIME.test(rest) ||
+  (
+    rest
+      .trim()
+      .replace(FOR_WHAT, "")
+      .match(/[a-z0-9]+(?:[./][0-9]+)?/g) ?? []
+  ).some((word) => !PLAIN.has(word) && !NUMBER.test(word) && !isNearlyPlain(word));
 
 const minutesOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
 /** A med time this near a usual time is the group's own for it. */
@@ -91,8 +144,11 @@ export function scheduleFrom(
 ): MedicationSchedule | null {
   const text = directions
     .toLowerCase()
-    // "every 8 (eight) hours", "2 (two) times a day".
-    .replace(/\(\s*(?:\d+|[a-z]+)\s*\)/g, " ")
+    // "every 8 (eight) hours", "2 (two) times a day": only a number said again, never another word ("(PRN)").
+    .replace(SAID_AGAIN, " ")
+    // One word on many labels, and a phrase that limits nothing.
+    .replace(/\bevery(day|night|morning|evening)\b/g, "every $1")
+    .replace(/\bwith or without (?:food|meals)\b/g, " ")
     .replace(/[.;:]+(?=\s|$)/g, " ")
     .replace(/\s+/g, " ")
     .trim();
@@ -102,22 +158,17 @@ export function scheduleFrom(
   const every = EVERY.exec(text);
   if (every) {
     const hours = NUMBERS[every[1]!] ?? Number(every[1]);
-    if (hours < 1 || hours > 24 || OTHER_TIME.test(without(AS_NEEDED, without(EVERY)))) return null;
+    if (hours < 1 || hours > 24 || saysMore(without(AS_NEEDED, without(EVERY)))) return null;
     return needed
       ? { type: "asNeeded", minMinutes: hours * 60 }
       : { type: "interval", everyMinutes: hours * 60, from: "due", startsAt: now.toISOString() };
   }
-  if (needed) return OTHER_TIME.test(without(AS_NEEDED)) ? null : { type: "asNeeded" };
+  if (needed) return saysMore(without(AS_NEEDED)) ? null : { type: "asNeeded" };
 
   const rule = RULES.find(({ say }) => say.test(text));
-  if (rule) return OTHER_TIME.test(without(rule.say)) ? null : slotsFor(rule.times, passes);
+  if (rule) return saysMore(without(rule.say)) ? null : slotsFor(rule.times, passes);
   const rest = without(DAILY);
-  if (
-    DAILY.test(text) &&
-    ONE_A_DAY.test(rest) &&
-    !/\b[2-9]\b|\b\d{2,}\b/.test(rest) &&
-    !OTHER_TIME.test(rest)
-  )
+  if (DAILY.test(text) && ONE_A_DAY.test(rest) && !/\b[2-9]\b|\b\d{2,}\b/.test(rest) && !saysMore(rest))
     return slotsFor([MORNING], passes);
   return null;
 }

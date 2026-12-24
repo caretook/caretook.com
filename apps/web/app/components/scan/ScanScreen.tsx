@@ -144,13 +144,16 @@ export function ScanScreen<Key extends string, Draft>({
                   if (picked) void readFile(picked);
                 }}
               />
-              <Button icon={FileUp} disabled={busy} onClick={() => file.current?.click()}>
-                {t("file")}
-              </Button>
-              <Button disabled={note.kind === "sorting"} onClick={startOver}>
-                {live ? t("startOver") : t("camera")}
-              </Button>
+              {/* The ways in, on a row of their own: one row at a phone's width, so a short phone's ten fields fit. */}
+              <span data-scan-ways="" className="flex w-full flex-wrap justify-end gap-2">
+                <Button icon={FileUp} disabled={busy} onClick={() => file.current?.click()}>
+                  {t("file")}
+                </Button>
+              </span>
               <span className="flex w-full justify-end gap-2">
+                <Button disabled={note.kind === "sorting"} onClick={startOver}>
+                  {live ? t("startOver") : t("camera")}
+                </Button>
                 <Button onClick={onCancel}>{t("cancel")}</Button>
                 <Button variant="primary" disabled={busy} onClick={() => void finish()}>
                   {t("done")}

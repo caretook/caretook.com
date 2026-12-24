@@ -131,6 +131,17 @@ describe("the camera", () => {
     expect(capture.settingsOpened).toBe(1);
   });
 
+  test("Start over asks for the camera again after it failed to start", async () => {
+    capture.refuses = "cameraDenied";
+    await open();
+    await expect.poll(alert).toContain("Caretook can't use the camera.");
+    // Allowed in the phone's settings meanwhile.
+    capture.refuses = null;
+    await button("Start over").click();
+    await expect.poll(() => capture.running).toBe(true);
+    expect(capture.starts).toBe(2);
+  });
+
   test("Done while the readings differ keeps the field's first value: the model isn't asked for it", async () => {
     let reads = 0;
     const { onDone } = await open("ios", {

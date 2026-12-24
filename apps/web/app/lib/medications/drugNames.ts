@@ -39,7 +39,12 @@ export function loadDrugNames(): Promise<void> {
       lists = nameLists(listedNames(await answer.text()));
       for (const tell of listeners) tell();
     })
-    .catch(() => {
+    .catch((error: unknown) => {
+      // Said, not dropped: the short list stands in, and a scanned name may then be unknown.
+      console.warn(
+        "Medicine names: the long list didn't load; the short one stands in",
+        error instanceof Error ? `${error.name}: ${error.message}` : "unknown error",
+      );
       asked = undefined;
     });
   return asked;

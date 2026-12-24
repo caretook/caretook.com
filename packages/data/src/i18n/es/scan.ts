@@ -17,7 +17,7 @@ export default {
     done: "Listo",
     startOver: "Empezar de nuevo",
     cancel: "Cancelar",
-    file: "Usar una foto o un PDF",
+    file: "Foto o PDF",
     camera: "Usar la cámara",
     firstPages: "Se leyeron las primeras {{read}} de {{pages}} páginas.",
     noWords: "No se encontraron palabras en ese archivo. Prueba con una foto más nítida.",

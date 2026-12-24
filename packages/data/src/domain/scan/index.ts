@@ -1,6 +1,6 @@
 // Reading printed text into a draft: what a scan looks for (a target), the lines
 // it gathers and how sure it is. Pure: no camera, no list, no screen.
-export { type DrugNames, drugNames, matchDrug, nearDrug, nearestDrugs } from "./drugMatch";
+export { type DrugNames, drugNames, matchDrug, nearDrug, nearestDrugs, readsNoName } from "./drugMatch";
 export {
   type Gathered,
   gatheredLines,

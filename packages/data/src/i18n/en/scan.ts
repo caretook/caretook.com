@@ -14,7 +14,7 @@ export const scan = defineNamespace("scan", {
   done: "Done",
   startOver: "Start over",
   cancel: "Cancel",
-  file: "Use a photo or PDF",
+  file: "Photo or PDF",
   camera: "Use the camera",
   firstPages: "Read the first {{read}} of {{pages}} pages.",
   noWords: "No words found in that file. Try a sharper photo.",
