@@ -243,6 +243,8 @@ describe("medicationListTarget", () => {
     expect(doubts(...ROWS, "Dr. Nobody 555-555-0142 said to stop the top one")).not.toContain(null);
     expect(doubts(...ROWS, "Questions about your medicines? Call us at 555-555-0142")).toEqual([null, null]);
     expect(doubts(...ROWS, "Questions about the stopped one? Call us at 555-555-0142")).not.toContain(null);
+    expect(doubts(...ROWS, "For questions call 555-555-0142")).toEqual([null, null]);
+    expect(doubts(...ROWS, "Si tiene preguntas, llame al 555-555-0142")).toEqual([null, null]);
     // A foot that says when the next visit is and with whom.
     expect(doubts(...ROWS, "Next appointment: March 4 at 2 pm with Dr. Sato (555) 555-0142")).toEqual([
       null,

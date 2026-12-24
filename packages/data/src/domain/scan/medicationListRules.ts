@@ -256,7 +256,7 @@ const reachOnly = (text: string, isMedicine: (word: string) => boolean) =>
  * number. Any other sentence with a number in it may speak of a row ("Call the nurse, the second went …").
  */
 const CALL_AT =
-  /^\W*(?:¿?(?:questions|preguntas|dudas)(?:\s+\p{L}+){0,5}\s*\?\s*)?(?:please\s+|por favor\s+)?(?:call|phone|llame|llamar)(?:\s+\p{L}+){0,4}\s+(?:at|on|al?)\s*:?\s*\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}\W*$/iu;
+  /^\W*(?:¿?(?:for\s+|si tiene\s+)?(?:questions|preguntas|dudas)(?:\s+\p{L}+){0,5}\s*[?,:]?\s*)?(?:please\s+|por favor\s+)?(?:call|phone|llame|llamar)(?:(?:\s+\p{L}+){0,4}\s+(?:at|on|al?))?\s*:?\s*\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}\W*$/iu;
 const callsOnly = (text: string, isMedicine: (word: string) => boolean) =>
   CALL_AT.test(text) &&
   !(text.match(/\p{L}+/gu) ?? []).some(isMedicine) &&
