@@ -22,7 +22,7 @@ export default {
     another: {
       done: "Listo, otro más",
       next: "Guardado. Muestra el siguiente.",
-      scanIt: "Escanéalo",
+      scanIt: "Escanear este",
       taken: "Leída. Toca Listo para revisarla.",
       retake: "Tomarla otra vez",
       how: "Un frasco: gíralo despacio. Una página: ponla plana y toma una foto.",
