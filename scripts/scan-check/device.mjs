@@ -1,4 +1,4 @@
-// The plugged-in iPhone, for the label check (ops/native-apps.md): find it, install the check app, and copy files
+// The iPhone in reach, for the label check (ops/native-apps.md): find it, install the check app, and copy files
 // from and to the app's own container. All through `xcrun devicectl`, which gives its answers only in the file
 // `--json-output` names, and can copy a file but not delete one.
 //
@@ -40,22 +40,26 @@ const container = (phone) => [
   LABEL_CHECK_ID,
 ];
 
-/** The one iPhone on a cable. None, or several, is an error that names them. */
+/**
+ * The one iPhone in reach: the one on a cable, else the one this Mac reaches over the network (a phone paired
+ * once stays in reach when unplugged). None, or several of a kind, is an error that names them.
+ */
 export function connectedPhone(run) {
   const result = ask(run, ["list", "devices"]);
   if (!result) throw new Error("xcrun devicectl failed: is Xcode installed?");
-  const phones = (result.devices ?? [])
-    .filter(
-      ({ hardwareProperties: hardware, connectionProperties: connection }) =>
-        hardware?.platform === "iOS" &&
-        connection?.transportType === "wired" &&
-        connection?.tunnelState !== "unavailable",
-    )
-    .map((device) => ({ id: device.identifier, name: device.deviceProperties?.name ?? device.identifier }));
+  const inReach = (result.devices ?? []).filter(
+    ({ hardwareProperties: hardware, connectionProperties: connection }) =>
+      hardware?.platform === "iOS" && ["connected", "disconnected"].includes(connection?.tunnelState),
+  );
+  const wired = inReach.filter(({ connectionProperties }) => connectionProperties.transportType === "wired");
+  const phones = (wired.length ? wired : inReach).map((device) => ({
+    id: device.identifier,
+    name: device.deviceProperties?.name ?? device.identifier,
+  }));
   if (phones.length === 1) return phones[0];
-  if (!phones.length) throw new Error("no iPhone on a cable: plug it in, unlock it and trust this Mac");
+  if (!phones.length) throw new Error("no iPhone in reach: plug it in, unlock it and trust this Mac");
   throw new Error(
-    `more than one iPhone on a cable (${phones.map(({ name }) => name).join(", ")}): unplug all but one`,
+    `more than one iPhone in reach (${phones.map(({ name }) => name).join(", ")}): plug in the one meant, alone`,
   );
 }
 

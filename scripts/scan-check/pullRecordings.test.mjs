@@ -82,16 +82,22 @@ beforeEach(() => {
 });
 
 describe("the pull", () => {
-  it("needs one phone on a cable", async () => {
+  it("needs one phone in reach: the one on a cable, else the one over the network", async () => {
     await expect(pull(phone({}, { devices: [] }))).rejects.toThrow(/no iPhone/);
     const other = { ...IPHONE, identifier: "PHONE-2", deviceProperties: { name: "Lee's iPhone" } };
     await expect(pull(phone({}, { devices: [IPHONE, other] }))).rejects.toThrow(/more than one.*Avery.*Lee/);
-    // One on Wi-Fi only is not on a cable.
-    const far = {
-      ...IPHONE,
+    const away = {
+      ...other,
+      connectionProperties: { transportType: "localNetwork", tunnelState: "unavailable" },
+    };
+    await expect(pull(phone({}, { devices: [away] }))).rejects.toThrow(/no iPhone/);
+    const near = {
+      ...other,
       connectionProperties: { transportType: "localNetwork", tunnelState: "connected" },
     };
-    await expect(pull(phone({}, { devices: [far] }))).rejects.toThrow(/no iPhone/);
+    await pull(phone({}, { devices: [near] }));
+    // A cable says which is meant.
+    await pull(phone({}, { devices: [IPHONE, near] }));
   });
 
   it("writes each recording for its owner only and tells the phone which it has, saying no word of them", async () => {
