@@ -70,7 +70,8 @@ export function ScanReview<Key extends string>({
   /** A typed value as it is kept: cut to its field's limit. */
   accept?: (key: Key, value: string) => string;
   pages?: { read: number; pages: number };
-  save: (rows: readonly ReviewRow<Key>[]) => Promise<ReviewSaved>;
+  /** `left`: the rows in doubt that stay unticked, so what is said after can say they weren't added. */
+  save: (rows: readonly ReviewRow<Key>[], left: number) => Promise<ReviewSaved>;
   onSaved: (count: number) => void;
   onCancel: () => void;
 }) {
@@ -86,6 +87,15 @@ export function ScanReview<Key extends string>({
   const out = useRef(false);
   const titleId = useId();
   const chosen = tickedRows(rows);
+  // Rows nobody settled: in doubt or with no name, unticked, and not here already.
+  const toCheck = rows.filter(
+    (row) =>
+      !row.ticked &&
+      !row.unticked &&
+      !row.here &&
+      !row.twice &&
+      (!row.values[rules.name] || row.unsure.length > 0 || row.doubt === "unsure"),
+  ).length;
 
   // Never while a save is on its way: Escape and the phone's Back reach this too, and the write would finish.
   const cancel = () => {
@@ -98,7 +108,7 @@ export function ScanReview<Key extends string>({
     out.current = true;
     setSaving(true);
     setRefused(null);
-    const saved = await save(chosen).catch((): ReviewSaved => ({ failed: t("review.refused") }));
+    const saved = await save(chosen, toCheck).catch((): ReviewSaved => ({ failed: t("review.refused") }));
     out.current = false;
     setSaving(false);
     if ("ok" in saved) return onSaved(chosen.length);
@@ -137,7 +147,12 @@ export function ScanReview<Key extends string>({
         </ul>
         <div className="space-y-2 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
           <Message tone="error">{refused && refused.row === undefined ? refused.message : ""}</Message>
-          <div className="flex justify-end gap-2">
+          <div className="flex items-center justify-end gap-2">
+            {toCheck > 0 && (
+              <p className="text-warning-content me-auto text-sm" data-scan-to-check={toCheck}>
+                {t("review.toCheck", { count: toCheck })}
+              </p>
+            )}
             <Button disabled={saving} onClick={cancel}>
               {t("cancel")}
             </Button>

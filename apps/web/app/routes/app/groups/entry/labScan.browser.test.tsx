@@ -51,7 +51,8 @@ const shown = () => [...(SECTION()?.querySelectorAll("li") ?? [])].map((li) => l
 const scanButton = () => page.getByRole("button", { name: "Paste a report or use a PDF", exact: true });
 const rows = () => [...document.querySelectorAll<HTMLElement>("[data-scan-review] [data-scan-row]")];
 const ticks = () => rows().map((row) => row.getAttribute("data-scan-row"));
-const save = (count: number) => page.getByRole("button", { name: `Save ${count}`, exact: true });
+const save = (count: number) =>
+  page.getByRole("button", { name: `Add ${count} result${count === 1 ? "" : "s"}`, exact: true });
 
 const pickPdf = async (pdf: Blob) => {
   const input = await found(() => document.querySelector<HTMLInputElement>("[data-scan-file]"));
@@ -211,6 +212,20 @@ describe("Scan report, on the website", () => {
     await userEvent.click(save(2));
     await expect.poll(() => rows()[0]?.textContent).toContain("without a thousands separator");
     expect(await reports(device)).toEqual([]);
+  });
+
+  test("a row in doubt left unticked is counted at the foot, and what is said after saving says it wasn't added, once", async () => {
+    const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
+    await userEvent.click(scanButton());
+    await paste("Test\tResult\tUnits\nPlatelets\t1,200\t10^3/uL\nSodium\t139\tmmol/L");
+    await expect.poll(ticks).toEqual(["unticked", "ticked"]);
+    expect(document.querySelector("[data-scan-to-check]")?.getAttribute("data-scan-to-check")).toBe("1");
+    await userEvent.click(save(1));
+    await expect.poll(async () => (await reports(device))[0]?.results?.length).toBe(1);
+    const said = await found(() => document.querySelector("[data-labs-scanned]"));
+    expect(said.textContent).toContain("1 not added");
+    // The draft's own "saved" isn't said beside it.
+    expect(document.querySelectorAll('[role="alertdialog"]')).toHaveLength(1);
   });
 });
 

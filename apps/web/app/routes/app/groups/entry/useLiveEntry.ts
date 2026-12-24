@@ -119,7 +119,7 @@ export type LiveEntry = {
    * A report's values, the whole list (none clears them): a draft is saved first. Resolves to
    * whether they were saved. `undo: false`: the caller records the save's Undo itself.
    */
-  commitResults: (results: LabResult[], options?: { undo?: boolean }) => Promise<boolean>;
+  commitResults: (results: LabResult[], options?: { undo?: boolean; quiet?: boolean }) => Promise<boolean>;
   /** Cancels a stored event, with an optional reason (it stays, marked Cancelled). */
   cancel: (reason: string) => void;
   /** Undoes a cancel. */
@@ -373,8 +373,11 @@ export function useLiveEntry(data: EntryPageData, groupId: string, text = ""): L
    * the wording says nothing of syncing; the queue outlives the URL replace,
    * and the toast never takes focus from the field being typed in.
    */
+  /** The caller's own toast says what was saved: the draft's first save says nothing. */
+  const quiet = useRef(false);
   const savedDraft = useCallback(() => {
-    toast({ message: t(`saved.${wordsKind(draft.kind)}`) });
+    // A save that says what it added itself (a scan's) says it once.
+    if (!quiet.current) toast({ message: t(`saved.${wordsKind(draft.kind)}`) });
     // Left while it was being saved: the URL is another page's now.
     renaming.current = true;
     rename();
@@ -718,9 +721,12 @@ export function useLiveEntry(data: EntryPageData, groupId: string, text = ""): L
     return scoped({ action: "edit", place: next }, { place: next });
   };
 
-  const commitResults = async (results: LabResult[], options?: { undo?: boolean }) => {
+  const commitResults = async (results: LabResult[], options?: { undo?: boolean; quiet?: boolean }) => {
     // A draft's first save has no values in it: they're written to its entry once it's stored.
-    if (isNew && !(await save())) return false;
+    quiet.current = !!options?.quiet;
+    const stored = !isNew || (await save());
+    quiet.current = false;
+    if (!stored) return false;
     const details = results.length ? { results } : null;
     return scoped({ action: "edit" }, { details }, options);
   };

@@ -111,7 +111,7 @@ export default function LabReportScan({
         note: ({ values: { day } }) =>
           several && day ? formatDate(`${day}T00:00:00Z`, "monthDayYear", "UTC") : null,
       }}
-      save={async (rows) => {
+      save={async (rows, left) => {
         const plan = planLabSave({
           ticked: rows,
           entry: {
@@ -135,7 +135,7 @@ export default function LabReportScan({
             allDay: true,
           });
         // The save's one Undo is recorded here: the field save's own would be a second line.
-        if (plan.mineAdded && !(await live.commitResults(plan.mine, { undo: false })))
+        if (plan.mineAdded && !(await live.commitResults(plan.mine, { undo: false, quiet: true })))
           return { failed: said("review.refused") };
         // Each other date on the page is a report of its own.
         const reports = plan.others.map((report) => ({ ...report, id: crypto.randomUUID() }));
@@ -156,9 +156,13 @@ export default function LabReportScan({
         const entries = reports.length + (plan.mineAdded ? 1 : 0);
         recordAction({
           groupId,
-          label: reports.length
-            ? said("labs.addedAcross", { count: entries, values: plan.added })
-            : said("labs.added", { count: plan.added }),
+          // A row in doubt that was left unticked is said: it isn't dropped without a word.
+          label: [
+            reports.length
+              ? said("labs.addedAcross", { count: entries, values: plan.added })
+              : said("labs.added", { count: plan.added }),
+            ...(left ? [said("labs.notAdded", { count: left })] : []),
+          ].join(" · "),
           toastData: { "data-labs-scanned": String(plan.added), "data-lab-reports": String(entries) },
           undo: async () => {
             const removed = reports.length
