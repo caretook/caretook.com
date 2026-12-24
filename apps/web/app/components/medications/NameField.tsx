@@ -38,7 +38,7 @@ export function NameField({
 }: {
   defaultValue: string;
   names: readonly MedicationNameRow[];
-  /** A scan read this and wasn't sure: said, with the nearest names to pick, while the field is empty. */
+  /** A scan read this and no listed name is clearly it: the box holds it, the nearest names are picks under it. */
   read?: ScannedMedication["nameRead"];
   error?: string;
 }) {
@@ -77,7 +77,9 @@ export function NameField({
           </div>
         )}
       </Field>
-      {read && !name.trim() && (
+      {/* The box holds what was read: the nearest names stand under it until one is picked or another is typed.
+          An empty box always says what was read, picks or none. */}
+      {read && (read.nearest.length > 0 ? !name.trim() || name.trim() === read.text : !name.trim()) && (
         <NamePicks
           className="space-y-2 pb-1"
           said={said(read.nearest.length ? "label.nameRead" : "label.nameReadOnly", { text: read.text })}

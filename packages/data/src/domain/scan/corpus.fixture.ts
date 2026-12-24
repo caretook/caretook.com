@@ -791,4 +791,35 @@ Aspirin 81 mg tablet - 1 tablet daily
       row("Aspirin", "81 mg", "1 tablet daily"),
     ],
   },
+  {
+    id: "DischargeHoldOrders",
+    paper: "discharge",
+    lines: pasted(`
+Medications to continue
+Metformin 500 mg tablet
+Take 1 tablet twice daily with meals
+Hold morning dose the day of surgery
+Albuterol 90 mcg inhaler
+Inhale 2 puffs every 4 hours as needed
+Hold 2 puffs in the mouth for 10 seconds
+Warfarin 5 mg tablet
+On hold until your next blood test
+Lisinopril 10 mg tablet
+Held - low blood pressure
+`),
+    rows: [
+      row(
+        "Metformin",
+        "500 mg",
+        "Take 1 tablet twice daily with meals Hold morning dose the day of surgery||Take 1 tablet twice daily with meals",
+      ),
+      row(
+        "Albuterol",
+        "90 mcg",
+        "Inhale 2 puffs every 4 hours as needed Hold 2 puffs in the mouth for 10 seconds||Inhale 2 puffs every 4 hours as needed",
+      ),
+      row("Warfarin", "5 mg", "", "stopped"),
+      row("Lisinopril", "10 mg", "", "stopped"),
+    ],
+  },
 ];

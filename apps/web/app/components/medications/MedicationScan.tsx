@@ -2,9 +2,10 @@ import type { ScannedMedication } from "@caretook/data/domain";
 import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
 import type { ListedMedications } from "./MedicationListReview";
 
-import { scan } from "@caretook/data/i18n";
+import { common, scan } from "@caretook/data/i18n";
 import { useState } from "react";
 import { ScanScreen } from "~/components/scan";
+import { toast } from "~/components/ui";
 import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
 import { useDrugNamesLoading } from "~/lib/medications/drugNames";
@@ -29,6 +30,7 @@ export default function MedicationScan({
   onCancel: () => void;
 }) {
   const said = useText(scan);
+  const shared = useText(common);
   const { id: groupId } = useGroup();
   const readers = useMedicationReaders(passes);
   // A list is never sorted by the short list of names alone while the long one is on its way.
@@ -51,8 +53,12 @@ export default function MedicationScan({
           if (first?.rows === "one") return onDone(first.draft as ScannedMedication);
           if (!first) return onCancel();
           // What the group has now, read before the rows are weighed against it.
-          // The device couldn't say what the group has: the scan ends, and nothing is added.
-          void listedMedications(groupId, first.found, pages).then(setListed, onCancel);
+          // The device couldn't say what the group has: the scan ends, nothing is added, and that is said.
+          void listedMedications(groupId, first.found, pages).then(setListed, (error: unknown) => {
+            console.error("Couldn't read the group's medications for a scanned list", error);
+            toast({ message: shared("errors.generic") });
+            onCancel();
+          });
         }}
         onCancel={onCancel}
       />

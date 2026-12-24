@@ -26,7 +26,14 @@ export function NamePicks({
         <ul aria-label={label} className="flex flex-wrap gap-2">
           {names.map((near) => (
             <li key={near}>
-              <Button size="sm" onClick={() => onPick(near)}>
+              {/* A suggestion is a pill, as the entry's are (`PeriodSuggestionChip`). */}
+              <Button
+                variant="ghost"
+                size="sm"
+                shape="pill"
+                className="bg-primary/10 text-primary-ink"
+                onClick={() => onPick(near)}
+              >
                 {near}
               </Button>
             </li>

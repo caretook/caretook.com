@@ -100,9 +100,10 @@ export function editRow<Key extends string>(
   return edited.map((row, i) => {
     const here = row.id === id ? rules.isHere(row.values) : row.here;
     const worse = (here && !row.here) || (twice[i]! && !row.twice);
-    // The row just set right is ticked: its name is there now, or what was in doubt has been looked at.
-    const settled =
-      row.id === id && !row.unticked && !row.unsure.length && row.doubt !== "stopped" && !here && !twice[i];
+    // The row just set right is ticked, where nothing is left against it: its name is there now, or the field
+    // in doubt has been typed. A row the page itself leaves in doubt (or calls stopped) ticks for nobody: an
+    // edit to one field says nothing of the others.
+    const settled = row.id === id && !row.unticked && !row.unsure.length && !row.doubt && !here && !twice[i];
     return { ...row, here, twice: twice[i]!, ticked: (row.ticked || settled) && named(row, rules) && !worse };
   });
 }

@@ -9,6 +9,7 @@ import android.graphics.RectF
 import android.net.Uri
 import android.provider.Settings
 import android.util.Base64
+import android.util.Log
 import android.util.Size
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -51,6 +52,9 @@ class TextCapturePlugin : Plugin() {
 
     // The main thread's: a scan's camera, and the number that a start still on its way checks it is still wanted by.
     private var turn = 0
+
+    /** Frames in a row the reader threw on, counted on the worker. */
+    private var misses = 0
     private var camera: ProcessCameraProvider? = null
     private var preview: PreviewView? = null
     private var window = RectF()
@@ -150,8 +154,13 @@ class TextCapturePlugin : Plugin() {
         val image = frame.image ?: return
         val turned = frame.imageInfo.rotationDegrees
         val page = try {
-            theReader().read(InputImage.fromMediaImage(image, turned))
-        } catch (_: Exception) {
+            theReader().read(InputImage.fromMediaImage(image, turned)).also { misses = 0 }
+        } catch (e: Exception) {
+            // One frame may fail; a reader that fails every time must not leave the screen looking for ever.
+            if (++misses == MOST_MISSES) {
+                Log.w(TAG, "the reader failed on $MOST_MISSES frames in a row: ${e.javaClass.simpleName}")
+                activity.runOnUiThread { if (mine == turn) ended("failed") }
+            }
             return
         }
         val seen = upright(frame.cropRect, frame.width, frame.height, turned)
@@ -209,6 +218,7 @@ class TextCapturePlugin : Plugin() {
     /** Ends a scan, one still starting too. */
     private fun close() {
         turn++
+        misses = 0
         camera?.unbindAll()
         camera = null
         val view = preview ?: return
@@ -307,5 +317,9 @@ class TextCapturePlugin : Plugin() {
     private companion object {
         /** A label or a printout is short. */
         const val MOST_PAGES = 5
+
+        /** About a second of frames: the reader isn't coming back. */
+        const val MOST_MISSES = 10
+        const val TAG = "TextCapture"
     }
 }

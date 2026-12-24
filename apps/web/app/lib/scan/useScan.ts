@@ -101,6 +101,7 @@ export function useScan<Kind extends string>({
    */
   const held = useRef<{ text: StillText; photo: boolean } | null>(null);
   const [holding, setHolding] = useState(false);
+  const [starts, setStarts] = useState(0);
   /** Rises when what is under way no longer counts. */
   const turn = useRef(0);
 
@@ -121,6 +122,7 @@ export function useScan<Kind extends string>({
 
   const { windowRef, state } = useCapture({
     on: ready && phase === "live" && !stopped && !!followed,
+    again: starts,
     fast: LIVE_FAST,
     onText: (text) => {
       live.current.see(text, performance.now());
@@ -334,6 +336,8 @@ export function useScan<Kind extends string>({
       forget();
       setStopped(null);
       setPhase(followed ? "live" : "file");
+      // A camera that failed to start never ended, so nothing above changed: ask again all the same.
+      if (typeof state === "object") setStarts((n) => n + 1);
     },
   };
 }

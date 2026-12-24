@@ -15,7 +15,7 @@ import { listedMedications, MedicationListReview } from "~/components/medication
 import { useMedicationReaders } from "~/components/medications/useMedicationReaders";
 import { ContactsReview, listedContacts } from "~/components/providers/ContactsReview";
 import { ScanScreen } from "~/components/scan";
-import { Badge, Button, ChipGroup, IconButton, IconChip } from "~/components/ui";
+import { Badge, Button, ChipGroup, IconButton, IconChip, Message } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { useGroup } from "~/lib/app-shell/group";
 import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
@@ -76,6 +76,8 @@ export default function QuickEntryScan({
   const [shown, setShown] = useState(0);
   const [checking, setChecking] = useState<Checking | null>(null);
   const [opening, setOpening] = useState(false);
+  /** The device couldn't say what the group has, so the review didn't open. */
+  const [failed, setFailed] = useState(false);
   const [removed, setRemoved] = useState(false);
   const headingId = useId();
   const c = useText(common);
@@ -167,6 +169,7 @@ export default function QuickEntryScan({
   /** The page's rows go to their review, weighed against what the group has at this moment. */
   const check = async (match: ScanMatch<ScanKind> & { rows: "many" }) => {
     setOpening(true);
+    setFailed(false);
     try {
       if (match.kind === "contacts") {
         const rows = await readRows<ProviderRow>(getSync(), providersQuery(group.id));
@@ -180,8 +183,10 @@ export default function QuickEntryScan({
           kind: "medicationList",
           listed: await listedMedications(group.id, match.found, found.pages),
         });
-    } catch {
-      // The device couldn't say what the group has: the card stays, to try again.
+    } catch (error) {
+      // The device couldn't say what the group has: the card stays, says so, and can be tried again.
+      console.error("Couldn't read what the group has for a scanned page", error);
+      setFailed(true);
     } finally {
       setOpening(false);
     }
@@ -240,6 +245,7 @@ export default function QuickEntryScan({
             {t(draft ? "jot.open" : "jot.check")}
           </Button>
         </div>
+        {failed && <Message tone="error">{c("errors.generic")}</Message>}
       </div>
       {checking?.kind === "medicationList" && (
         <MedicationListReview

@@ -199,7 +199,8 @@ export function MedicationForm({
     });
     setFill(next);
     setScans(turn);
-    if (next.type) setType(next.type.value);
+    // The fill keeps an earlier scan's type: never over the person's own choice.
+    if (next.type && !touched.current.type) setType(next.type.value);
   };
   // The sheet counts a value that lands well after a tap as a sync's, and closing it would then ask nothing: an
   // input event says these are the person's.

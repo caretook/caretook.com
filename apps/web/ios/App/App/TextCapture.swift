@@ -397,7 +397,12 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         let picture = VNImageRequestHandler(cgImage: image, orientation: way)
         try picture.perform([text])
         // Apart: a phone that can't look for barcodes (a simulator can't) still reads the words.
-        try? picture.perform([codes])
+        do {
+            try picture.perform([codes])
+        } catch {
+            // Said, never what was read: without it a box's barcode would fill nothing with no trace.
+            NSLog("TextCapture: barcodes couldn't be looked for: %@", String(describing: type(of: error)))
+        }
 
         let upright = [.up, .down, .upMirrored, .downMirrored].contains(way)
         let width = CGFloat(upright ? image.width : image.height)

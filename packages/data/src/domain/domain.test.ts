@@ -332,6 +332,7 @@ const DOMAIN_EXPORTS = [
   "readReminderKey",
   "readRole",
   "readableRecipientGroups",
+  "readsNoName",
   "recentEditors",
   "relationshipOf",
   "reminderKey",

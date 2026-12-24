@@ -19,11 +19,14 @@ const boxOf = (element: Element): ScanBox => {
  */
 export function useCapture({
   on,
+  again = 0,
   fast,
   onText,
   onEnded,
 }: {
   on: boolean;
+  /** Rises to start the camera again: one that failed to start is still `on`, so nothing else would ask twice. */
+  again?: number;
   fast?: boolean;
   onText: (text: ScanText) => void;
   onEnded?: (why: CaptureFailure) => void;
@@ -71,7 +74,7 @@ export function useCapture({
       delete root.dataset.cameraBehind;
       void stopCapture();
     };
-  }, [on, fast]);
+  }, [on, again, fast]);
 
   return { windowRef, state: on ? state : "off", reader: on ? reader : undefined };
 }
