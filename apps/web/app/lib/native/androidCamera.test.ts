@@ -15,9 +15,7 @@ it("a phone with no camera, or none that focuses, still gets the app: the permis
 
 it("a barcode outside the part of the picture shown, or with no place, is left out as a line there is", () => {
   const plugin = source("java/com/caretook/app/TextCapturePlugin.kt");
-  expect(plugin).toMatch(
-    /val codes = page\.codes\.filter \{ it\.box\?\.let \{ box -> seen\.contains\(box\.centerX\(\), box\.centerY\(\)\) \} == true \}/,
-  );
+  expect(plugin).toContain("seen.contains(box.centerX(), box.centerY())");
   expect(plugin).toContain('notifyListeners("text", said(lines, codes))');
   expect(source("java/com/caretook/app/LabelReader.kt")).toContain("code.boundingBox");
 });

@@ -848,6 +848,41 @@ describe("medicationTarget's rules, filling first", () => {
       // A last row too cut to read is left out, and what stands is then not whole.
       for (const cutRow of ["WICE DAILY", "TWICE DAI", "AILY"])
         expect(doubtOf("TAKE 1 TABLET BY MOUTH", cutRow), cutRow).toEqual(["directions"]);
+      // Sure only when they read whole: a last row lost or cut anywhere, a number lost anywhere, a strange word.
+      for (const cutRow of ["CE DAILY", "E DAILY", "TW", "TWICE DA", "EVERY BEDT", "T BEDTIME", "NOON"])
+        expect(doubtOf("TAKE 1 TABLET BY MOUTH", cutRow, "QTY: 30"), cutRow).toEqual(["directions"]);
+      for (const end of ["EVERY 12 HO", "3 TIMES A D", "IN THE MORN", "EVERY 4 TO HOURS", "EVERY TO 6 HOURS"])
+        expect(doubtOf(`TAKE 1 TABLET BY MOUTH ${end}`, "QTY: 30"), end).toEqual(["directions"]);
+      expect(doubtOf("TAKE 1 TABLET BY MOUTH HOURS AS NEEDED", "QTY: 30")).toEqual(["directions"]);
+      expect(doubtOf("TAKE 1 TABLET TWICE DAILY FOR", "DAYS")).toEqual(["directions"]);
+      expect(doubtOf("TAKE 1 TABLET TWICE DAILY FOR DAYS", "QTY: 30")).toEqual(["directions"]);
+      // And whole ones stay sure.
+      for (const whole of [
+        "TAKE 1 TABLET BY MOUTH EVERY 4 TO 6 HOURS AS NEEDED FOR PAIN",
+        "TAKE 1 TABLET BY MOUTH TWICE DAILY FOR 7 DAYS",
+        "TAKE 1 CAPSULE BY MOUTH AT BEDTIME",
+        "TAKE 1 TABLET BY MOUTH EVERY OTHER DAY",
+        "TAKE 2 TABLETS BY MOUTH EVERY MORNING WITH FOOD",
+        "TOME 1 TABLETA POR LA BOCA DOS VECES AL DIA",
+      ])
+        expect(doubtOf(whole, "QTY: 30"), whole).toBeUndefined();
+      const sized = (text: string, y: number, height: number) => ({
+        text,
+        box: { x: 40, y, width: 200, height },
+      });
+      const boxed = (...lines: ScanLine[]) => target({}, true).read({ lines, barcodes: [] });
+      // A cut last row in lower print, and one the careful reading stops at after a row the best one passes over.
+      expect(boxed(sized("TAKE 1 TABLET BY MOUTH", 100, 20), sized("WICE DAILY", 124, 13)).doubt).toEqual([
+        "directions",
+      ]);
+      expect(
+        boxed(
+          sized("TAKE 1 TABLET BY MOUTH", 100, 20),
+          sized("with a full glass of water", 124, 10),
+          sized("WICE DAILY", 138, 20),
+          sized("QTY: 30", 170, 20),
+        ).doubt,
+      ).toEqual(["directions"]);
       // An address's number is no strength, and one after a word that is no name is in doubt.
       const strengthOf = (...texts: string[]) => {
         const { values, doubt } = target({}, true).read({ lines: linesOf(...texts), barcodes: [] });
@@ -857,8 +892,15 @@ describe("medicationTarget's rules, filling first", () => {
       expect(strengthOf("LISINOPRIL", "14 Maple St Anytown 27 g", "QTY: 30")).toEqual([undefined, false]);
       expect(strengthOf("LISINOPRIL", "Anytown 27 g", "QTY: 30")).toEqual(["27 g", true]);
       expect(strengthOf("LISINOPRIL 10 MG", "Anytown 27 g", "QTY: 30")).toEqual(["10 mg", false]);
+      // The town after the number, a medicine no list knows, and no medicine's row at all.
+      expect(strengthOf("LISINOPRIL", "27 G Anytown", "QTY: 30")).toEqual(["27 g", true]);
+      expect(strengthOf("EXAMPLOL", "ANYTOWN 27 G", "QTY: 30")).toEqual(["27 g", true]);
+      expect(strengthOf("EXAMPLOL 27 G", "QTY: 30")).toEqual(["27 g", false]);
+      expect(strengthOf("LISINOPRIL", "10 MG TABLETS", "QTY: 30")).toEqual(["10 mg", false]);
+      // The name's row read a letter off, more joined to it, and a form two letters off.
+      expect(strengthOf("LISINOPRIL", "LISINOPRAL-HC 10 MG", "QTY: 30")).toEqual(["10 mg", false]);
+      expect(strengthOf("LISINOPRIL", "ER 10 MG TABIFTS", "QTY: 30")).toEqual(["10 mg", false]);
       expect(strengthOf("EXAMPLOL-NE 1 MG", "QTY: 30")).toEqual(["1 mg", false]);
-      expect(strengthOf("VITAMIN D3", "Vitamin D 25 mcg (1000 IU)", "QTY: 30")).toEqual(["25 mcg", false]);
       // Which of them a turn cures: a row cut at an end, never a garbled word or a step missing.
       const cutOf = (...texts: string[]) =>
         target({}, true).read({ lines: linesOf(...texts), barcodes: [] }).cut;

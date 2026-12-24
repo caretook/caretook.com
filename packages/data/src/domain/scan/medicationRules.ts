@@ -541,53 +541,78 @@ const saysAgain = (a: string, b: string) => {
 };
 
 const PLAIN = [...DIRECTIONS_WORDS];
-/** A word that is no plain one, but a plain one less a letter or two at an end: the edge of view cut it. */
-const cutShort = (word: string) =>
-  /^\p{L}{3,}$/u.test(word) &&
-  !DIRECTIONS_WORDS.has(word) &&
-  PLAIN.some((plain) => {
-    const longer = plain.length - word.length;
-    return longer >= 1 && longer <= 2 && (plain.startsWith(word) || plain.endsWith(word));
-  });
-/** A word that is no plain one, but a plain one cut short or read a letter off. */
-const looksCut = (word: string) =>
-  cutShort(word) ||
-  (/^\p{L}{4,}$/u.test(word) &&
-    !DIRECTIONS_WORDS.has(word) &&
-    PLAIN.some((plain) => plain.length >= 5 && lettersApart(word, plain, 1) <= 1));
 /** A number that ends a range ends the directions too: "FOR 5 - 7". */
 const ENDS_IN_RANGE = /\d\s*(?:-|to|a)\s*\d+\W*$/i;
 /** Directions that begin in their middle: the step before was not read. */
 const MID_START = /^\W*(?:then|and|or|luego|despues)\b/i;
-/**
- * Whether directions filled as read may not be right, so they are marked for the person and not shown as sure:
- * they begin in their middle or end needing more, say no dose, or hold a word that looks cut.
- */
-/** Whether that doubt is of a cut row, which a turn cures: an end that needs more, or a word cut short. */
 /** Words that count: without one before them, "TIMES A DAY" lost its number. */
 const COUNTS = new Set(
-  "one two three four five six seven eight nine ten few several una uno dos tres cuatro cinco seis varias".split(
+  "one two three four five six seven eight nine ten twelve few several una uno dos tres cuatro cinco seis ocho doce varias".split(
     " ",
   ),
 );
-/** A number the directions lost: "EVERY HOURS", "BY MOUTH TIMES A DAY". */
+const counts = (word: string) => /^\d+$/.test(word) || COUNTS.has(word);
+const SPANS = /^(?:hours|hrs|minutes|days|weeks|months|horas|minutos|dias|semanas|meses)$/;
+/** What may follow "every" with no number: "EVERY DAY", "EVERY OTHER DAY", "EVERY MORNING". */
+const EVERY = new Set(
+  "day night morning evening afternoon other week month hour bedtime meal time dia noche manana tarde semana mes hora comida".split(
+    " ",
+  ),
+);
+/** A number the directions lost: "EVERY HOURS", "EVERY 4 TO HOURS", "FOR DAYS", "BY MOUTH TIMES A DAY". */
 const lostNumber = (text: string) => {
   const all = words(text);
   return all.some((word, i) => {
-    const before = all[i - 1] ?? "";
-    if (/^(?:hours|hrs|minutes|days|weeks|months|horas|dias|semanas|meses)$/.test(word))
-      return before === "every" || before === "cada";
-    return /^(?:times|veces)$/.test(word) && !/^\d+$/.test(before) && !COUNTS.has(before);
+    const [before = "", after = ""] = [all[i - 1], all[i + 1]];
+    if (SPANS.test(word) || /^(?:times|veces)$/.test(word)) return !counts(before);
+    if (word === "every" || word === "cada") return !counts(after) && !EVERY.has(after);
+    // A range lost an end: "4 TO HOURS", "EVERY TO 6".
+    return (
+      (word === "to" || word === "or") &&
+      counts(before) !== counts(after) &&
+      (counts(before) || SPANS.test(all[i + 2] ?? ""))
+    );
   });
 };
+/**
+ * How often, or when: directions that never say it lost the row that does. A time of day counts after the word that
+ * takes one ("AT BEDTIME"), never alone: a label's grid of times prints them bare.
+ */
+const SAYS_WHEN =
+  /\b(?:daily|once|twice|nightly|weekly|monthly|hourly|every|each|times|needed|directed|instructed|diari\w*|cada|veces|necesari\w*|indicad\w*)\b|\b(?:at|in|the|before|after|with|until|by|al|la|el|por|antes|despues|con)\s+(?:bedtime|morning|evening|afternoon|night|noon|breakfast|lunch|dinner|supper|meals?|food|acostarse|manana|tarde|noche|desayuno|almuerzo|cena|comidas?)\b/i;
+/** A word that is no plain one: a number's letters aside, directions are plain words. */
+const strange = (word: string) =>
+  /\p{L}/u.test(word) && !/^\d+(?:st|nd|rd|th|x)?$/.test(word) && !DIRECTIONS_WORDS.has(word);
+/** A strange word that is a plain one's start or end: the edge of view cut it ("MORN", "WICE", "HO"). */
+const cutShort = (word: string) =>
+  word.length >= 2 &&
+  strange(word) &&
+  PLAIN.some((plain) => plain.length > word.length && (plain.startsWith(word) || plain.endsWith(word)));
+/** One that lost a letter or two only: sign enough, in a row passed over, that it was a row of theirs. */
+const cutByLittle = (word: string) =>
+  word.length >= 3 &&
+  cutShort(word) &&
+  PLAIN.some(
+    (plain) =>
+      plain.length - word.length <= 2 &&
+      plain.length > word.length &&
+      (plain.startsWith(word) || plain.endsWith(word)),
+  );
+/** Whether that doubt is of a cut row, which a turn cures: an end that needs more, or a word cut short. */
 const directionsCut = (text: string) =>
   (needsMore(text) && !ENDS_IN_RANGE.test(text)) || words(text).some(cutShort);
+/**
+ * Whether directions filled as read may not be right, so they are marked for the person and not shown as sure.
+ * Sure only when they read whole: from their first step, to an end that needs no more, a dose, how often or when,
+ * every number in its place, and no word that isn't a plain one. Anything else is in doubt, whatever the fault.
+ */
 export const directionsInDoubt = (text: string) =>
   MID_START.test(text) ||
   (needsMore(text) && !ENDS_IN_RANGE.test(text)) ||
   !SAYS_DOSE.test(text) ||
+  !SAYS_WHEN.test(foldSearchText(text)) ||
   lostNumber(text) ||
-  words(text).some(looksCut);
+  words(text).some(strange);
 
 /**
  * Fill first: the directions as far as they can be read, whatever is in doubt. From a verb, at a row's start or
@@ -672,7 +697,8 @@ const bestDirections = (lines: readonly ScanLine[], isName: (line: string) => bo
       if (more === "stop" && small) continue;
       if (more === "stop") break;
       // A row in their print with a word cut at an end ("WICE DAILY") is theirs, unread: they stand in doubt.
-      if (more === "skip" && !small && words(line.text).some(cutShort)) doubt = true;
+      if (more === "skip" && (!small || lower(line, last)) && words(line.text).some(cutByLittle))
+        doubt = true;
       if (more === "skip") continue;
       found.push(line);
       pieces.push({ line, text: more.text });
@@ -1308,23 +1334,39 @@ export function readLabel(
     ...[...names.refused, ...names.unknown].map((text) => nearName?.(once(text)) ?? undefined),
     ...nearly,
   ]);
-  // Sure of a strength: on the name's row or a medicine's own. One after some other word is sure only when the
-  // label's name was read nowhere: with a name on another row, that word is no name ("Anytown 27 g").
-  const wordFirst = (line: string) => {
-    const found = strengthIn(line);
-    if (!found || found === "open") return false;
-    const before = line.slice(0, found.at);
-    return /\p{L}{3}/u.test(before) && !words(before).every(isNamePart);
-  };
+  // Sure of a strength only by a sign that its row is the medicine's: the name's row, a word of the name before
+  // it, a release alone before it ("ER 25 MG"), or nothing with it but a form, maybe a letter off ("25 MG TABLFT").
+  // Any other row's may be another number ("Anytown 27 g", "27 G Anytown"): filled, and in doubt.
+  // With no listed name, the row the name was read from is the medicine's, and that name shows as read, not sure:
+  // unless another row is one unknown word alone, which may be the name as well ("EXAMPLOL" over "ANYTOWN 27 G").
+  const read: readonly string[] = words(
+    [...names.refused, ...names.unknown].find((one) => /\p{L}{3}/u.test(one)) ?? "",
+  );
+  const alone = rest
+    .filter((line) => /^\W*\p{L}{5,}\W*$/u.test(line))
+    .flatMap(words)
+    .filter((word) => !DIRECTIONS_WORDS.has(word) && !formOf(word) && !read.includes(word));
+  const readName: readonly string[] = anyName ? words(anyName) : alone.length ? [] : read;
+  const nearForm = (word: string) =>
+    !!formOf(word) ||
+    (word.length >= 4 &&
+      Object.keys(FORM_WORDS).some(
+        (form) => form.length >= 5 && lettersApart(word, form, 2) <= (word.length >= 6 ? 2 : 1),
+      ));
+  // A word of the name, or one read a letter or two off it.
+  const ofName = (word: string) =>
+    word.length >= 3 &&
+    (readName.includes(word) ||
+      (word.length >= 5 && readName.some((part) => part.length >= 5 && lettersApart(word, part, 2) <= 2)));
   const sureOf = (line: string) => {
     if (rank(line) === 2 || !!matchName(lead(line))) return true;
-    if (!isDrugLine(line) && !named(line)) return false;
-    // The name's own word before it is the name's row, whatever more it says: "… D 25 mcg (1000 IU)".
-    const nameWords: readonly string[] = words(anyName ?? "");
+    const found = strengthIn(line);
+    if (!found || found === "open") return false;
+    const [before, after] = [words(line.slice(0, found.at)), words(line.slice(found.end))];
+    if (before.some(ofName)) return true;
+    const release = before.every((word) => isNamePart(word) || (before.length === 1 && word.length <= 2));
     return (
-      !wordFirst(line) ||
-      !anyName ||
-      words(lead(line)).some((word) => word.length >= 3 && nameWords.includes(word))
+      release && after.every((word) => nearForm(word) || isNamePart(word)) && before.length + after.length > 0
     );
   };
   const fromDrugRow = rest
