@@ -2000,4 +2000,64 @@ Sertraline | 100 mg | 2 at bedtime | 07/19/2026 |
       row("Sertraline", "100 mg", "2 at bedtime"),
     ],
   },
+  // What a blind set found (meds11, B-3559). What a medicine is for, said before how it is taken, is no part
+  // of how: such rows had opened ticked with it in their directions.
+  {
+    id: "NoteForBeforeDirections",
+    paper: "note",
+    lines: pasted(`
+Lisinopril 10 mg for blood pressure, one in the morning
+Metformin 500 mg for sugar, one twice a day
+Sertraline 50 mg for mood, one at bedtime
+Atorvastatin 20 mg (cholesterol) - one at night
+`),
+    rows: [
+      row("Lisinopril", "10 mg", "one in the morning"),
+      row("Metformin", "500 mg", "one twice a day"),
+      row("Sertraline", "50 mg", "one at bedtime"),
+      row("Atorvastatin", "20 mg", "one at night"),
+    ],
+  },
+  // A portal's printout with each brand in brackets, a prescriber under each medicine and a foot.
+  {
+    id: "PortalBrandInBrackets",
+    paper: "portal",
+    lines: pasted(`
+lisinopril (Zestril) 10 mg tablet
+Instructions: Take 1 tablet by mouth daily
+Prescribed by: Dr. Tessa Example
+metformin (Glucophage) 500 mg tablet
+Instructions: Take 1 tablet by mouth twice daily
+Prescribed by: Dr. Tessa Example
+sertraline (Zoloft) 50 mg tablet
+Instructions: Take 1 tablet by mouth at bedtime
+Prescribed by: Rana Sample, NP
+Printed by R. Sample 12/20/2026   Initials: ____
+Next visit 01/12/2027
+`),
+    rows: [
+      row("Lisinopril", "10 mg", "Take 1 tablet by mouth daily"),
+      row("Metformin", "500 mg", "Take 1 tablet by mouth twice daily"),
+      row("Sertraline", "50 mg", "Take 1 tablet by mouth at bedtime"),
+    ],
+  },
+  // A Dose beside a Route and a Frequency, and no count anywhere: the dose is all the page says of how much.
+  {
+    id: "TableDoseRouteFrequency",
+    paper: "doctor",
+    lines: printed(
+      [0, 240, 340, 420],
+      `
+Medication | Dose | Route | Frequency
+Lisinopril | 10 mg | PO | daily
+Metformin | 500 mg | PO | twice daily
+Sertraline | 50 mg | PO | at bedtime
+`,
+    ),
+    rows: [
+      row("Lisinopril", "10 mg", "daily"),
+      row("Metformin", "500 mg", "twice daily"),
+      row("Sertraline", "50 mg", "at bedtime"),
+    ],
+  },
 ];

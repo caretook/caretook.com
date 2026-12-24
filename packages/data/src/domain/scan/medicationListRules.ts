@@ -43,7 +43,8 @@ const MARK = /\s+(?:[-–—:=]|[-=]+>|\.(?:\s?\.){2,})\s+|[,;]\s+/g;
 /** The same marks where they say nothing: the signs of them are no words left over. */
 const MARK_SIGN = /(?<=\s)(?:=|[-=]+>)(?=\s)/g;
 /** How many were sent, after a hash ("#30"): a pharmacy's count, and nothing of how it is taken. */
-const SENT = /(?<=\s)#\s?\d{1,3}(?![\d.,/])/g;
+const SENT =
+  /(?<=\s)#\s?\d{1,3}(?![\d.,/])|(?<![\p{L}])(?:no|\d{1,2}) refills?(?: remaining| left)?(?![\p{L}])|(?<![\p{L}])refills?(?: remaining| left)?\s*:?\s*\d{1,2}(?![\d/.])/giu;
 /** The brand a list gives after the name: it isn't another medicine. */
 const KNOWN_AS =
   /[\s,;(–—-]*\b(?:commonly known as|also known as|also called|known as|a\.?k\.?a\.?|brand names?|conocid[oa] como|nombre comercial|marca)\b\s*:?.*$/i;
@@ -141,7 +142,7 @@ const FORM_SAID = new Set(
 const REACH =
   /\(?\b\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}\b|^\W*\d{1,6}\s+\p{L}[\p{L}\s.]*\b(?:st|street|ave|avenue|rd|road|blvd|boulevard|dr|drive|ln|lane|way|ct|court|hwy|highway|suite|ste|calle|avenida)\b\.?|\b\p{Lu}{2}\s+\d{5}(?:-\d{4})?\s*$/iu;
 const PAGE_NOTE =
-  /^\W*(?:(?:page|p[aá]gina|pg\.?)\s*\d+(?:\s*(?:of|de|\/)\s*\d+)?|thank you(?: for [\p{L} ]{1,40})?|(?:muchas )?gracias(?: por [\p{L} ]{1,40})?|request (?:a )?refills?)\W*$/iu;
+  /^\W*(?:(?:page|p[aá]gina|pg\.?)\s*\d+(?:\s*(?:of|de|\/)\s*\d+)?|thank you(?: for [\p{L} ]{1,40})?|(?:muchas )?gracias(?: por [\p{L} ]{1,40})?|request (?:a )?refills?|printed (?:by|on)\b[^\n]{0,60}|(?:next (?:visit|appointment|appt)|follow[- ]?up|f\/u)\b(?:\s+(?:in|on|at))?[^\p{L}]{0,24}(?:(?:am|pm|days?|wks?|weeks?|months?|mos?)\b[^\p{L}]{0,4})?(?:provider\s*:)?)[^\p{L}\p{N}]*$/iu;
 /** A measured result, not a strength: "95 mg/dL", "4.1 mEq/L". */
 const MEASURED =
   /\d\s*(?:mg|g|mcg|ng|pg|meq|mmol|iu|u|units?)\s*\/\s*d?l\b|\bmmol\b|\d\s*\/\s*[uµ]l\b|\bmm\s*hg\b/i;
@@ -236,7 +237,7 @@ const HEADS: readonly [Kind, RegExp][] = [
   // Beside a medicine, and no part of how it is taken: who ordered it, where and when it was filled, how many.
   [
     "unread",
-    /^(?:brand(?: names?)?|route|rte|via|prescriber|prescribed by|doctor|dr|md|provider|physician|ordered by|pharmacy|date filled|filled|last filled|last fill|fill date|start(?:ed)?(?: date)?|qty|quantity|days?(?: supply)?|supply|refills?(?: left)?|rx|rx (?:number|no)|medico|farmacia|cantidad|marca)$/,
+    /^(?:brand(?: names?)?|line|ln|no|num|number|route|rte|via|prescriber|prescribed by|doctor|dr|md|provider|physician|ordered by|pharmacy|date filled|filled|last filled|last fill|fill date|start(?:ed)?(?: date)?|qty|quantity|days?(?: supply)?|supply|refills?(?: left)?|rx|rx (?:number|no)|medico|farmacia|cantidad|marca)$/,
   ],
   // What the medicine is taken for: no part of how it is taken.
   [
@@ -249,7 +250,7 @@ const HEADS: readonly [Kind, RegExp][] = [
 
 /** A time of day at a column's top: under it stands how much is taken then. */
 const TIME_HEAD =
-  /^(?:\d{1,2}(?: \d{2})? ?(?:am|pm)|am|pm|morning|noon|midday|afternoon|evening|night|bedtime|breakfast|lunch|dinner|supper|manana|mediodia|tarde|noche)$/;
+  /^(?:\d{1,2}(?: \d{2})? ?(?:am|pm)|am|pm|bed|morning|noon|midday|afternoon|evening|night|bedtime|breakfast|lunch|dinner|supper|manana|mediodia|tarde|noche)$/;
 type Header = readonly { place: PagePlace; kind: Kind; time?: string; over?: string }[];
 /** How much and nothing more, as a grid's cell says it: "1", "½", "two". */
 const BARE_COUNT = /^\W*(?:\d+(?:[.,/]\d+)?|½|one|two|three|half|una?|dos|media)\W*$/iu;
@@ -926,7 +927,8 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
         headingOf(row) === null &&
         (!!opens(first) || startsUnknown(clean(row.text.replace(STOP_LEAD, "")))));
     open = begins && !goesOn && ENDS_OPEN.test(first);
-    return begins && !goesOn;
+    // A page's foot (its number, who printed it, the next visit's day) is no medicine.
+    return begins && !goesOn && !PAGE_NOTE.test(row.text);
   };
   const alone = (row: PageRow) =>
     tableOf(row) !== null ||
@@ -1036,7 +1038,8 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
           (!label &&
             (/^[^:]{1,25}:/.test(piece) ||
               words(piece).some((word) => !!formOf(word) || ROUTES.has(word)))) ||
-          !takeReason(rest, !!label);
+          // A piece in brackets of its own is set apart by the page: no words lost among the directions.
+          !takeReason(rest, !!label || (mark.includes("(") && !!parts[i + 1]?.startsWith(")")));
         if (stays) {
           out += mark + piece;
           continue;
@@ -1439,9 +1442,20 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
       )
         values.directions = values.directions.slice(0, last.index + last[0].length).trim();
     }
+    // "for memory, one at bedtime": what it is for, said before how it is taken, is no part of how. At the
+    // end ("one at bedtime for sleep") it stays as printed.
+    const led = /^(for|para)\s+([^,;:()–—]{2,60}?)\s*[,;:–—]\s*(\S.*)$/iu.exec(values.directions ?? "");
+    if (led && !holdsHow(led[2]!) && (startsDirections(led[3]!) || opensVerbless(led[3]!))) {
+      if (takeReason(led[2]!, true)) {
+        values.directions = led[3]!.trim();
+        excused.push(led[1]!);
+      } else doubted.add("directions");
+    }
     if (reasons.length) values.reason = reasons[0]!;
     // But where one is taken at a time ("0.5 mg", "1 twice daily"), the dose is the strength of that one.
-    if (doseRead && !ONE_TAKEN.test(values.directions ?? "")) doubted.add("strength");
+    // Where the page says no count at all ("10 mg", "PO", "daily"), the dose is all it says of how much.
+    const counted = COUNT.test((values.directions ?? "").replace(/^\W*(?:take|tomar?|tome|give)\s+/i, ""));
+    if (doseRead && counted && !ONE_TAKEN.test(values.directions ?? "")) doubted.add("strength");
     // The name as printed, when the rules found none: for the person to read and type.
     const top = kept[0]?.text ?? "";
     if (!values.name && !unsureOf.has("name") && !values.nameRead) {
@@ -1977,6 +1991,7 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
       if (
         !table &&
         headingOf(one.other) === null &&
+        !PAGE_NOTE.test(one.other.text) &&
         !asides.has(one.other) &&
         !outside.has(one.other) &&
         part !== "other" &&
@@ -2124,7 +2139,14 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
     foundOn.push(on);
     // A second name of the same medicine (its brand in brackets) is no word left over.
     // Nor is a word that says what kind its form is ("eye drops", "chewable tablet", "17 g packet").
-    const over = leftOver(printed, values, block.excused).filter(
+    // "lisinopril (Zestril) 10 mg": a name written large in brackets between the name and its strength is its
+    // brand, where it may say no state.
+    const brand =
+      /^\W*\p{L}[\p{L}-]*(?:\s\p{L}[\p{L}-]*)?\s*\((\p{Lu}[\p{L}-]{2,24}(?:\s\p{Lu}[\p{L}-]*)?)\)\s*\d/u.exec(
+        printed,
+      )?.[1];
+    const branded = brand && values.name && !WARY.test(brand) && !saysState(brand) ? tokens(brand) : [];
+    const over = leftOver(printed, values, [...block.excused, ...branded]).filter(
       (token) => !FORM_SAID.has(token) && (!values.name || lists.matchName(token) !== values.name),
     );
     const stray = block.stray || marked || over.length > 0;

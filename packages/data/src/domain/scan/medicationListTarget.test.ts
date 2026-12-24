@@ -502,4 +502,28 @@ describe("medicationListTarget", () => {
       ["Lisinopril", "sure", "", false],
     ]);
   });
+
+  it("takes what a medicine is for out of the directions when it is said before them, and never ticks it in", () => {
+    const read = (...lines: string[]) =>
+      rowsOf(typed(...lines)).map(({ reading: { values, unsure }, doubt, byField }) =>
+        [
+          values.directions,
+          values.reason ?? "-",
+          doubt ?? "sure",
+          unsure.join(),
+          byField ? "by field" : "",
+        ].join(" | "),
+      );
+    expect(
+      read("Lisinopril 10 mg for blood pressure, one in the morning", "Metformin 500 mg one twice a day"),
+    ).toEqual([
+      "one in the morning | blood pressure | unsure | reason | by field",
+      "one twice a day | - | sure |  | ",
+    ]);
+    // At the end it stays as printed; "for 5 days" is how long, not what for.
+    expect(read("Lisinopril 10 mg one at bedtime for blood pressure")[0]).toMatch(
+      /^one at bedtime for blood pressure \| - \|/,
+    );
+    expect(read("Metformin 500 mg for 5 days, one twice a day")[0]).toMatch(/ \| - \| /);
+  });
 });

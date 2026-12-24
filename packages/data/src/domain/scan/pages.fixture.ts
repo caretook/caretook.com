@@ -172,8 +172,7 @@ const PORTAL_ROWS: readonly FixtureRow[] = [
       form: "tablet",
       directions: "Take 1 tablet by mouth twice daily with breakfast and supper.",
     },
-    // "(GLUCOPHAGE)" is on no list here, so it is a word that went into no value.
-    doubt: "unsure",
+    // "(GLUCOPHAGE)", between the name and its strength, is its brand.
   },
   {
     values: {
@@ -618,12 +617,8 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
       at(370, 2, "Twice daily"),
     ],
     rows: [
-      // A Dose column's cell is how much is taken: the strength only as far as the list gives no other.
-      {
-        values: { name: "Lisinopril", strength: "10 mg", directions: "Daily" },
-        unsure: ["strength"],
-        doubt: "unsure",
-      },
+      // A Dose column's cell is how much is taken: with no count beside it, all the page says of how much.
+      { values: { name: "Lisinopril", strength: "10 mg", directions: "Daily" } },
       // "1000 mg" went into no value.
       {
         values: { name: "Metformin", strength: "500 mg", form: "tablet", directions: "Twice daily" },
