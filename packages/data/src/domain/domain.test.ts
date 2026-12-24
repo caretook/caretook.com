@@ -279,6 +279,7 @@ const DOMAIN_EXPORTS = [
   "keptSummariesMetadata",
   "keptSummariesZSchema",
   "labDay",
+  "labDaySaid",
   "labTarget",
   "legalCheckboxText",
   "level",

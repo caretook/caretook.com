@@ -31,6 +31,7 @@ import {
 import { NamePicks } from "./NamePicks";
 import { ReadAsMenu } from "./ReadAsMenu";
 import { ReviewAside } from "./ReviewAside";
+import { LINE, saidIn, TAP } from "./reviewParts";
 import { ScanDialog } from "./ScanDialog";
 
 /** One of a row's fields, as the review shows it to fix. */
@@ -228,6 +229,16 @@ export function ScanReview<Key extends string>({
   const [picked, setPicked] = useState(day?.value ?? "");
   /** The page's aside as the person waved it off, for its Undo. */
   const [waved, setWaved] = useState<Waved | null>(null);
+  /** The rows the page's day is said for: those in doubt by it as the review opened. */
+  const [dayRows] = useState(
+    () =>
+      new Set(
+        opened.filter((row) => !!day?.settles && row.unsure.includes(day.settles)).map((row) => row.id),
+      ),
+  );
+  /** A row whose one doubt is the day asked once over the rows: nothing in the row itself is to check. */
+  const dayOnly = (row: ReviewRow<Key>) =>
+    !!day?.settles && !!row.byField && row.unsure.length === 1 && row.unsure[0] === day.settles;
   const [saving, setSaving] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const out = useRef(false);
@@ -397,6 +408,7 @@ export function ScanReview<Key extends string>({
         onPick={(near) => setRows((now) => editRow(now, row.id, rules.name, near, rules, accept))}
         tag={tag}
         look={look}
+        aside={dayOnly(row)}
         error={error}
         onOpen={(key) => openRow(row.id, key)}
         onSettle={(key) => setRows((now) => settleRow(now, row.id, key, rules))}
@@ -448,7 +460,7 @@ export function ScanReview<Key extends string>({
                   onChange={(next) => {
                     setPicked(next);
                     const key = day.settles;
-                    if (next && key) setRows((now) => settleAll(now, key, rules));
+                    if (next && key) setRows((now) => settleAll(now, dayRows, key, next, rules));
                   }}
                 />
               </InlineCalendars>
@@ -537,8 +549,14 @@ export function ScanReview<Key extends string>({
         </div>
         <div className="space-y-2 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
           <Message tone="error">{refused && refused.row === undefined ? refused.message : ""}</Message>
+          {/* The day comes first: said on a line of its own, where the eye goes for the button. */}
+          {day && !picked && (
+            <p className="text-muted text-end text-sm" data-scan-pick-day="">
+              {t("review.pickDay")}
+            </p>
+          )}
           <div className="flex flex-wrap items-center justify-end gap-2">
-            {toCheck > 0 && (
+            {toCheck > 0 && !(day && !picked) && (
               <Badge tone="warning" className="me-auto" data-scan-to-check={String(toCheck)}>
                 {t("review.toCheck", { count: toCheck })}
               </Badge>
@@ -573,8 +591,11 @@ export function ScanReview<Key extends string>({
             )}
             <Button
               variant="primary"
-              // A page with no day of its own is added once its day is picked.
-              disabled={(!chosen.length && !allHere) || (chosen.length > 0 && !!day && !picked)}
+              // A page with no day of its own is added once its day is picked; rows that have theirs don't wait.
+              disabled={
+                (!chosen.length && !allHere) ||
+                (!!day && !picked && chosen.some(({ id }) => !day.settles || dayRows.has(id)))
+              }
               busy={saving}
               data-scan-save=""
               onClick={() => (chosen.length ? void submit() : cancel())}
@@ -646,12 +667,6 @@ function TickAll<Key extends string>({
 const HERE_BADGE = (here: Here, t: (key: "review.here") => string, other?: string) =>
   here === "other" && other ? other : t("review.here");
 
-/** A label's column and its value's: one width down a row, so the values line up. */
-const LINE = "grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-2";
-/** A value as a line to tap: the whole line is the button. */
-const TAP =
-  "rounded-field motion-colors hover:bg-base-200 active:bg-base-300 -mx-2 flex min-h-11 w-[calc(100%+1rem)] items-start gap-2 px-2 py-2.5 text-start";
-
 /** The one row open as boxes. */
 type Open<Key extends string> = {
   id: number;
@@ -672,6 +687,8 @@ type ItemProps<Key extends string> = {
   tag: string | null;
   /** Under "look closer": the printed line shows at rest. A ticked row keeps it for the tap that opens it. */
   look?: boolean;
+  /** Its one doubt is asked once for the page (the day): the row carries no badge for it. */
+  aside?: boolean;
   /** A tap on a line: the row opens, the cursor in that field's box. */
   onOpen: (key: Key) => void;
   onTick: () => void;
@@ -683,12 +700,6 @@ type ItemProps<Key extends string> = {
   onPick: (name: string) => void;
   /** An answer picked for a value in doubt: it is set, as typed. */
   onEdit: (key: Key, value: string) => void;
-};
-
-/** A field's value as it is said: a choice by its label. */
-const saidIn = <Key extends string>(field: ReviewField<Key>, values: Partial<Record<Key, string>>) => {
-  const value = values[field.key] ?? "";
-  return field.options?.find((option) => option.value === value)?.label ?? field.say?.(value) ?? value;
 };
 
 /** The mark of a value read but not surely: on the value itself, never a tick's green. */
@@ -711,6 +722,8 @@ function badgesOf<Key extends string>(
   pointed: boolean,
   /** One record: that it is here already is said over its name. */
   alone: boolean,
+  /** Its one doubt is asked once for the page (the day): no badge sends the eye to the row. */
+  aside: boolean,
   words: ReviewWords<Key>,
   t: (
     key:
@@ -730,7 +743,7 @@ function badgesOf<Key extends string>(
   if (!tickable) badges.push({ id: "noName", tone: "warning", text: t("review.noName") });
   // Where a "?" stands on a value, it says what to check: the badge is for a doubt with no value to point at,
   // and it goes once the person ticks the row.
-  if (tickable && row.doubt === "unsure" && !pointed && !row.ticked)
+  if (tickable && row.doubt === "unsure" && !pointed && !row.ticked && !aside)
     badges.push({ id: "check", tone: "warning", text: t("review.checkRow") });
   if (row.checked) badges.push({ id: "checked", tone: "neutral", text: t("review.checked") });
   return badges;
@@ -758,6 +771,7 @@ function ReviewItem<Key extends string>({
   error,
   tag,
   look,
+  aside,
   onOpen,
   onPick,
   onTick,
@@ -914,7 +928,7 @@ function ReviewItem<Key extends string>({
             shown.map(line)
           )}
         </div>
-        <Badges badges={badgesOf(row, tickable, shown.some(doubted), !!one, words, t)} />
+        <Badges badges={badgesOf(row, tickable, shown.some(doubted), !!one, !!aside, words, t)} />
         {tag && (
           <p className="text-muted text-sm" data-scan-tag="">
             {tag}
@@ -952,6 +966,7 @@ function CompactItem<Key extends string>({
   error,
   tag,
   look,
+  aside,
   onOpen,
   onSettle,
   onEdit,
@@ -1110,7 +1125,7 @@ function CompactItem<Key extends string>({
           </div>
         )}
         <div className="empty:hidden pb-2">
-          <Badges badges={badgesOf(row, tickable, !!asked, false, words, t)} />
+          <Badges badges={badgesOf(row, tickable, !!asked, false, !!aside, words, t)} />
         </div>
         {note && (
           <p className="pb-1 text-sm" data-scan-note="">

@@ -1,3 +1,4 @@
+import type { LabKey } from "@caretook/data/domain";
 import type { LabResult } from "@caretook/data/schema";
 
 import { describe, expect, it } from "vitest";
@@ -13,6 +14,7 @@ const words = {
   generic: "generic",
   tooMany: "too many",
   twoWays: "two ways",
+  noDay: "no day",
 };
 const SODIUM = {
   name: "Sodium",
@@ -53,20 +55,57 @@ describe("planLabSave", () => {
     });
   });
 
-  it("a page with no day goes on the day picked for it, on a new entry only; a page's own day wins", () => {
+  it("a page whose day was said in the review saves as a page that named it: its rows carry the day by then", () => {
+    const said = { ...SODIUM, day: "2026-03-04" };
+    expect(plan([said], { isNew: true, results: [] })).toMatchObject({ day: "2026-03-04" });
+    expect(plan([said], { isNew: false, results: [STORED] })).not.toHaveProperty("day");
+  });
+
+  it("refuses a ticked row whose day nobody proved or said, on its row: it is never saved on a guess at the day", () => {
     const { day: _, ...undated } = SODIUM;
-    const save = (values: typeof undated | typeof SODIUM, isNew: boolean) =>
+    const save = (unsure: readonly LabKey[], entry = { isNew: true, results: [] as LabResult[] }) =>
       planLabSave({
-        ticked: [{ values }],
-        days: "day" in values ? [values.day] : [],
-        picked: "2026-03-04",
-        entry: { isNew, results: isNew ? [] : [{ name: "CRP", text: "<5" }] },
+        ticked: [{ values: CRP }, { values: undated, unsure }],
+        days: [CRP.day],
+        entry,
         marks,
         words,
       });
-    expect(save(undated, true)).toMatchObject({ day: "2026-03-04" });
-    expect(save(undated, false)).not.toHaveProperty("day");
-    expect(save(SODIUM, true)).toMatchObject({ day: "2026-12-03" });
+    expect(save(["day"])).toEqual({ failed: "no day", row: 1 });
+    // A page with no date on a stored entry had its day said (`labDaySaid`): no doubt is left on it.
+    expect(save([])).toMatchObject({ added: 2 });
+    // A stored entry has its own day: a row ticked there with its day unproved goes on it, and no date moves.
+    const stored = save(["day"], { isNew: false, results: [STORED] });
+    expect(stored).toMatchObject({ mineAdded: 2, added: 2, others: [] });
+    expect(stored).not.toHaveProperty("day");
+  });
+
+  it("dated rows beside rows nobody could date are another date's: a stored entry of another day takes none of them", () => {
+    // An older date's column beside a Result column with no day proved: the older values open ticked.
+    const older = { ...SODIUM, day: "2026-01-05" };
+    const { day: _, ...current } = SODIUM;
+    const entry = { isNew: false, results: [STORED], day: "2026-03-09" };
+    const save = (ticked: { values: Record<string, string>; unsure?: LabKey[] }[]) =>
+      planLabSave({ ticked, days: [older.day], undated: true, entry, marks, words });
+    // Saved as it opened: January's value is a report of its own, never this entry's.
+    expect(save([{ values: older }])).toMatchObject({
+      mine: [STORED],
+      mineAdded: 0,
+      others: [{ day: "2026-01-05", results: [{ name: "Sodium", value: 131 }] }],
+    });
+    // The undated one ticked too: it is the entry's, and January's still its own.
+    expect(save([{ values: older }, { values: current, unsure: ["day"] }])).toMatchObject({
+      mineAdded: 1,
+      added: 2,
+      others: [{ day: "2026-01-05" }],
+    });
+    // With every row dated, one date still goes whole into a stored entry of another day.
+    expect(
+      planLabSave({ ticked: [{ values: older }], days: [older.day], entry, marks, words }),
+    ).toMatchObject({
+      mineAdded: 1,
+      others: [],
+    });
   });
 
   it("adds after a stored entry's values, which stay exactly as stored, and moves no date", () => {

@@ -15,6 +15,7 @@ import { pasteText } from "../../../../../test/pasteText";
 import { fx, pgJson, TEST_GROUP, TEST_TIME_ZONE } from "../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../test/found";
 import { madeUpLabPdf, madeUpLongLabPdf } from "../../../../../test/madeUpLabPdf";
+import { madeUpPdf } from "../../../../../test/madeUpPdf";
 import { capture, onPhone } from "../../../../../test/standInCapture";
 import * as entryRoute from "./route";
 
@@ -86,6 +87,10 @@ const pickPdf = async (pdf: Blob) => {
   input.dispatchEvent(new Event("change", { bubbles: true }));
 };
 const paste = (text: string) => pasteText(text);
+/** A made-up PDF page: each line's cells at their columns' places. */
+const sheet = (...lines: string[][]) =>
+  lines.flatMap((cells, row) => cells.map((text, k) => ({ x: [0, 200, 300, 400][k]!, top: 24 * row, text })));
+const HEAD = ["Test", "Result", "Units", "Reference Range"];
 /** The group's Lab results entries as stored: their values, day and whether all day. */
 const reports = async (device: Device) =>
   (
@@ -147,8 +152,13 @@ describe("Scan report, on the website", () => {
     const undo = page.getByRole("button", { name: common.text.kit.undo, exact: true });
     expect(undo.all()).toHaveLength(1);
     await userEvent.click(undo);
-    // The entry stays, with the values it had before: none.
+    // The entry stays, with the values it had before: none. And when it was before: not the report's day.
     await expect.poll(async () => (await reports(device)).map((one) => one.results)).toEqual([null]);
+    await expect.poll(async () => (await reports(device))[0]?.allDay).toBe(false);
+    const [back] = await reports(device);
+    expect(new Date(back?.at ?? 0).toLocaleDateString("en-CA", { timeZone: TEST_TIME_ZONE })).not.toBe(
+      "2026-12-03",
+    );
   });
 
   test("a page with three dates: a new entry takes the newest, each other date is an entry of its own, a second scan finds them all here, and one Undo removes what the save made", async () => {
@@ -225,9 +235,7 @@ describe("Scan report, on the website", () => {
       "Reported: 03/09/2026\nTest\tResult\tUnits\tReference Range\nSodium\t139\tmmol/L\t135 - 145\nPotassium\t4.1\tmmol/L\t3.5 - 5.1",
     );
     await expect.poll(ticks).toEqual(["unticked", "unticked"]);
-    expect(document.querySelector("[data-scan-lead]")?.textContent).toContain(
-      "Pick the day these results are from.",
-    );
+    await found(() => document.querySelector("[data-scan-pick-day]"));
     expect(postedDay("scan-day")).toBe("");
     await typeDay("scan-day", "2026-03-04");
     await expect.poll(ticks).toEqual(["ticked", "ticked"]);
@@ -238,6 +246,76 @@ describe("Scan report, on the website", () => {
       "2026-03-04",
     );
     expect(report?.allDay).toBe(true);
+  });
+
+  test("a page that proves no day, scanned when the group has one of its values on the day picked: that row is here, and only the other ticks", async () => {
+    // Another entry of the group holds Sodium on the day that will be picked.
+    const other = fx.labResults({
+      occurredAt: "2026-03-04T20:00:00.000Z",
+      details: pgJson({ results: [{ name: "Sodium", value: 139, unit: "mmol/L" }] }),
+    });
+    await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [other] });
+    await userEvent.click(scanButton());
+    await paste(
+      "Reported: 03/09/2026\nTest\tResult\tUnits\tReference Range\nSodium\t139\tmmol/L\t135 - 145\nPotassium\t4.1\tmmol/L\t3.5 - 5.1",
+    );
+    await expect.poll(ticks).toEqual(["unticked", "unticked"]);
+    await found(() => document.querySelector("[data-scan-pick-day]"));
+    await typeDay("scan-day", "2026-03-04");
+    await expect.poll(() => ticks().filter((tick) => tick === "ticked")).toHaveLength(1);
+    expect(document.querySelector('[data-scan-row="ticked"]')?.textContent).toContain("Potassium");
+    expect(document.querySelector('[data-scan-badge="here"]')).not.toBeNull();
+    await expect.element(save(1)).toBeEnabled();
+  });
+
+  test("a dated page, then a page with no date that nothing ties to it: the dated row is added without a wait, and the other once its day is picked", async () => {
+    const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
+    await userEvent.click(scanButton());
+    await pickPdf(
+      madeUpPdf([
+        sheet(["Collected: 03/04/2026"], HEAD, ["Sodium", "139", "mmol/L", "135 - 145"]),
+        sheet(HEAD, ["Potassium", "4.1", "mmol/L", "3.5 - 5.1"]),
+      ]),
+    );
+    await expect.poll(ticks).toEqual(["ticked", "unticked"]);
+    // The dated row doesn't wait for the other page's day.
+    await expect.element(save(1)).toBeEnabled();
+    await typeDay("scan-day", "2026-03-11");
+    await expect.poll(ticks).toEqual(["ticked", "ticked"]);
+    await userEvent.click(save(2));
+    // Two days: an entry each, each with its own value.
+    await expect
+      .poll(async () =>
+        (await reports(device)).map((report) => report.results?.map(({ name }) => name)).sort(),
+      )
+      .toEqual([["Potassium"], ["Sodium"]]);
+  });
+
+  test("a stored entry and a page with no date beside a dated one: the undated row opens unticked with no day to pick and ticked goes on the entry, the dated one a report of its own", async () => {
+    const entry = fx.labResults({ title: "Panel", details: pgJson({ results: [SODIUM] }) });
+    const device = await renderWithDevice({ route: ROUTE, url: path(entry.id), fixtures: [entry] });
+    await userEvent.click(scanButton());
+    await pickPdf(
+      madeUpPdf([
+        sheet(["Collected: 03/04/2026"], HEAD, ["Chloride", "101", "mmol/L", "98 - 107"]),
+        sheet(HEAD, ["Potassium", "4.1", "mmol/L", "3.5 - 5.1"]),
+      ]),
+    );
+    // The undated page's row opens unticked, its day in doubt; nothing asks for a day.
+    await expect.poll(ticks).toEqual(["ticked", "unticked"]);
+    expect(document.querySelector("[data-scan-day]")).toBeNull();
+    // The person's tick says it is this entry's; the dated page is a report of its own day, and no date moves.
+    const [before] = await reports(device);
+    const undated = await found(() => rows()[1]);
+    await userEvent.click(page.elementLocator(undated).getByRole("checkbox"));
+    await userEvent.click(save(2));
+    await expect
+      .poll(async () =>
+        (await reports(device)).map((report) => report.results?.map(({ name }) => name)).sort(),
+      )
+      .toEqual([["Chloride"], ["Sodium", "Potassium"]]);
+    const mine = (await reports(device)).find((report) => report.results?.length === 2);
+    expect(mine?.at).toBe(before?.at);
   });
 
   test("an entry with values: the scan adds after them, a test it holds comes unticked, and its date stays", async () => {

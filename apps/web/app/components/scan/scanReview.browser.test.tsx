@@ -57,6 +57,7 @@ const open = async (
         add: (count) => `Add ${count} things`,
         summary: ({ name, size }) => [name, size].filter(Boolean).join(", "),
         picks: () => ({ said: "Read as Foxtrott", label: "Names", names: ["Foxtrot"] }),
+        warn: ({ name }) => (name === "Zulu" ? "Zulu is on the made-up list" : null),
       }}
       accept={(key, value) => (key === "name" ? value.slice(0, 10) : value)}
       kept={kept}
@@ -536,8 +537,39 @@ describe("a day for the whole page", () => {
     await expect.poll(ticks).toEqual(["ticked", "unticked"]);
   });
 
-  test("a review given no day asks for none", async () => {
-    await open();
-    expect(document.querySelector("[data-scan-day]")).toBeNull();
+  test("a row whose one doubt is the day carries no badge for it, and the foot says to pick the day first, until it is picked", async () => {
+    const dayOnly: ScanRow<Key> = {
+      reading: { values: { name: "Hotel", size: "1" }, unsure: ["size"] },
+      source: "Hotel 1 as printed",
+      doubt: "unsure",
+      byField: true,
+    };
+    await open(undefined, [dayOnly], false, undefined, {
+      label: "Day of these",
+      value: null,
+      settles: "size",
+    });
+    await found(() => document.querySelector("[data-scan-pick-day]"));
+    expect(document.querySelector('[data-scan-badge="check"]')).toBeNull();
+    expect(document.querySelector("[data-scan-to-check]")).toBeNull();
+    await typeDay("scan-day", "2026-03-04");
+    await expect.poll(() => document.querySelector("[data-scan-pick-day]")).toBeNull();
+    // The rows it is said for carry it: a save sees the day in each.
+    await expect.poll(() => rows()[0]?.getAttribute("data-scan-row")).toBe("ticked");
   });
+});
+
+test("a warning on a row's name shows under it at rest and under its box while the row is open, as the name is typed", async () => {
+  await open(undefined, [row("Zulu", "small"), row("Alpha", "small")]);
+  await expect
+    .poll(() => rows()[0]?.querySelector("[data-scan-warning]")?.textContent ?? "")
+    .toContain("Zulu");
+  expect(rows()[1]?.querySelector("[data-scan-warning]")?.textContent ?? "").toBe("");
+  // A tap on the name opens the row with the name's words selected: typing replaces them.
+  await inRow(1).getByRole("button", { name: "Edit Name, Alpha" }).click();
+  await expect.element(inRow(1).getByRole("textbox", { name: "Name" })).toHaveFocus();
+  await userEvent.keyboard("Zulu");
+  await expect
+    .poll(() => rows()[1]?.querySelector("[data-scan-warning]")?.textContent ?? "")
+    .toContain("Zulu");
 });

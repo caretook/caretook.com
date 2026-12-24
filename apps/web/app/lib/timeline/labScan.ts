@@ -139,7 +139,10 @@ export const numberPicks = (
 
 /** The numbers of a ticked row still in doubt that may each be two: nothing picks one but the person. */
 const undecided = (values: Values, unsure: readonly LabKey[], marks: NumberMarks) =>
-  NUMBERS.some((key) => unsure.includes(key) && numberReadings(values[key] ?? "", marks).length > 1);
+  NUMBERS.some((key) => unsure.includes(key) && isTwoWays(key, values, marks));
+/** A value that may be two numbers: a doubt on it is settled by a pick, never by a look (`ReviewRules.holds`). */
+export const isTwoWays = (key: LabKey, values: Values, marks: NumberMarks) =>
+  (NUMBERS as readonly LabKey[]).includes(key) && numberReadings(values[key] ?? "", marks).length > 1;
 
 /**
  * The scanned rows as the review takes them: one whose number the by-hand form would refuse ("1,200", where the
@@ -193,22 +196,6 @@ export type LabSavePlan =
   | { failed: string; row?: number };
 
 /**
- * The rows of a page no day was proved for, where the day is already said: a stored entry keeps its date, so
- * its rows go on it. The day's doubt is dropped, and a row with no other doubt is in none.
- */
-export const onSaidDay = (found: readonly ScanRow<LabKey>[]): ScanRow<LabKey>[] =>
-  found.map(({ doubt, byField, ...row }) => {
-    const unsure = row.reading.unsure.filter((key) => key !== "day");
-    const only = doubt === "unsure" && byField && !unsure.length;
-    return {
-      ...row,
-      reading: { ...row.reading, unsure },
-      ...(doubt && !only && { doubt }),
-      ...(byField && !only && { byField }),
-    };
-  });
-
-/**
  * A save of the ticked rows, planned: each read through the by-hand form's reader and held to the values' own
  * rules; or the first row the form would refuse, with its message.
  *
@@ -219,15 +206,16 @@ export const onSaidDay = (found: readonly ScanRow<LabKey>[]): ScanRow<LabKey>[] 
  *
  * Whether the page has several dates is the page's (`days`: every row's, ticked or not), not the ticked rows':
  * with one date left ticked it is still a report a date, and a stored entry of another day takes none of it.
+ * Rows no day was proved for beside dated ones (`undated`) count as a date of their own.
  *
- * A page that gave no day at all goes on the day picked for it in the review (`picked`), on a new entry.
+ * A page no day was proved for has its day said in the review: its rows carry it by then (`settleAll`).
  *
  * A ticked row with a number still in doubt that may be two numbers stops the save: the person picks.
  */
 export function planLabSave({
   ticked,
   days: found,
-  picked,
+  undated,
   entry,
   marks,
   words,
@@ -236,21 +224,31 @@ export function planLabSave({
   ticked: readonly { values: Values; unsure?: readonly LabKey[] }[];
   /** The day of every row the page gave that has one, ticked or not. */
   days: readonly string[];
-  /** The day picked in the review for a page that gave none: a new entry takes it. */
-  picked?: string;
+  /** The page has a row with no day, in doubt by it, ticked or not: beside a dated row it is another date's. */
+  undated?: boolean;
   entry: { isNew: boolean; results: readonly LabResult[]; /** A stored entry's own day. */ day?: string };
   marks: NumberMarks;
   words: ReadMessages & {
     /** More values than one report holds. */ tooMany: string;
     /** A number still in doubt that may be two. */ twoWays: string;
+    /** A row with no day proved or said. */ noDay: string;
   };
 }): LabSavePlan {
   // A number that may be two ("250.000") is never saved as either on a tick alone: it is picked first.
   const open = ticked.findIndex(({ values, unsure }) => undecided(values, unsure ?? [], marks));
   if (open >= 0) return { failed: words.twoWays, row: open };
-  const days = [...new Set(ticked.flatMap(({ values }) => (values.day ? [values.day] : [])))].sort();
   const fresh = entry.isNew && !entry.results.length;
-  const several = new Set([...found, ...days]).size > 1;
+  // Nor is a row whose day nobody proved or said saved on a guess at it, where the day is the scan's to give:
+  // a stored entry has its own, and a row ticked there goes on it.
+  const noDay = fresh
+    ? ticked.findIndex(({ values, unsure }) => !values.day && !!unsure?.includes("day"))
+    : -1;
+  if (noDay >= 0) return { failed: words.noDay, row: noDay };
+  const days = [...new Set(ticked.flatMap(({ values }) => (values.day ? [values.day] : [])))].sort();
+  // Rows nobody could date beside dated ones are no part of that date's report: a stored entry of another
+  // day takes no dated row then, as with two dates (an older date's column beside an undated Result column).
+  const dates = new Set([...found, ...days]).size;
+  const several = dates > 1 || (dates === 1 && !!undated);
   const mineDay = !several
     ? days[0]
     : fresh
@@ -289,7 +287,7 @@ export function planLabSave({
     if ("failed" in report) return report;
     others.push({ day, results: report.results });
   }
-  const day = fresh ? (mineDay ?? (several ? undefined : picked)) : undefined;
+  const day = fresh ? (mineDay ?? undefined) : undefined;
   return {
     mine: mine.results,
     mineAdded: mineRows.length,
