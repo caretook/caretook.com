@@ -637,6 +637,24 @@ describe("a table with a date a column", () => {
     expect(rows.map((row) => row.reading.values.flag)).toEqual(["high", undefined]);
   });
 
+  it("takes a unit in brackets after a test's name for the row's unit, and a medicine's or a body's for no lab value", () => {
+    const rows = rowsOf(
+      typed(
+        "Test\t2026-12-01\t2026-09-02",
+        "Iron (ug/dL)\t85\t92",
+        "Insulin (units)\t12\t10",
+        "Weight (lb)\t164\t166",
+        "Potassium (H)\t5.4\t4.4",
+      ),
+    ).map(({ reading: { values } }) => [values.name, values.result, values.unit, values.day].join(" | "));
+    expect(rows).toEqual([
+      "Iron | 85 | ug/dL | 2026-12-01",
+      "Iron | 92 | ug/dL | 2026-09-02",
+      "Potassium (H) | 5.4 |  | 2026-12-01",
+      "Potassium (H) | 4.4 |  | 2026-09-02",
+    ]);
+  });
+
   it("never takes the earlier result's column for this report's value", () => {
     expect(
       read(
@@ -853,6 +871,21 @@ describe("a table with its dates down the side", () => {
     expect(read("Date\tExamplol\tSampletine", "2026-12-01\t10 mg\t20 mg")).toEqual([]);
   });
 
+  it("reads nothing off a diary with a body's measure or a medicine's amount in a column, beside a lab's or not", () => {
+    expect(
+      read(
+        "Date\tGlucose (mg/dL)\tInsulin (units)\tWeight (lb)",
+        "2026-12-01\t104\t12\t164",
+        "2026-12-02\t98\t10\t165",
+      ),
+    ).toEqual([]);
+    expect(read("Date\tWeight\tGlucose (mg/dL)\tKetones (mmol/L)", "2026-12-01\t164\t104\t0.4")).toEqual([]);
+    expect(read("Date\tpCO2 (mmHg)\tpO2 (mmHg)", "2026-12-01\t41\t88")).toEqual([
+      "pCO2 | 41 | mmHg | 2026-12-01 | ",
+      "pO2 | 88 | mmHg | 2026-12-01 | ",
+    ]);
+  });
+
   it("skips a column that is no test, and ends at the first row with no date", () => {
     expect(
       read(
@@ -927,6 +960,46 @@ describe("a test's history under its name", () => {
         "2026-09-02 20 mg",
       ),
     ).toEqual([]);
+  });
+
+  it("takes a heading over the lines for nobody's name, in one row or stacked, in English or Spanish", () => {
+    expect(
+      read(
+        "Hemoglobin A1c",
+        "Normal range: 4.0 - 5.6 %",
+        "Trend",
+        "2026-12-01  7.1 H",
+        "2026-09-02  7.6 H",
+        "Ferritin",
+        "30 - 400 ng/mL",
+        "Past Results",
+        "Date",
+        "Result",
+        "2026-12-01 88",
+        "Glucosa",
+        "70 - 99 mg/dL",
+        "Resultados anteriores",
+        "3 de abril de 2026 101 Alto",
+      ),
+    ).toEqual([
+      "Hemoglobin A1c | 7.1 | % | 4.0-5.6 | high | 2026-12-01 | ",
+      "Hemoglobin A1c | 7.6 | % | 4.0-5.6 | high | 2026-09-02 | ",
+      "Ferritin | 88 | ng/mL | 30-400 |  | 2026-12-01 | ",
+      "Glucosa | 101 | mg/dL | 70-99 | high | 2026-04-03 | ",
+    ]);
+    // A heading with no name over it names nothing, and under a stacked test's value it is no label of one.
+    expect(read("History", "2026-12-01 7.1 %", "2026-09-02 7.6 %")).toEqual([]);
+    expect(
+      read(
+        "Glucosa",
+        "101 mg/dL",
+        "Rango: 70 - 99",
+        "Resultados anteriores",
+        "Sodio",
+        "140 mmol/L",
+        "Rango: 135 - 145",
+      ),
+    ).toEqual(["Glucosa | 101 | mg/dL | 70-99 |  |  | ", "Sodio | 140 | mmol/L | 135-145 |  |  | "]);
   });
 
   it("leaves a stacked test with its date under its value as it was", () => {
