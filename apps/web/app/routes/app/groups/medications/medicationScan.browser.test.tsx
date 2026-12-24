@@ -355,7 +355,9 @@ describe("a whole list", () => {
     await userEvent.click(scanButton());
     capture.still = { lines: [...TABLE.lines], barcodes: [], pages: 1, pagesRead: 1 };
     await pickPhoto();
-    await userEvent.click(await found(() => page.getByRole("checkbox", { name: /^Aspirin 81 mg/ }).query()));
+    await userEvent.click(
+      await found(() => page.getByRole("checkbox", { name: /^Add Aspirin 81 mg/ }).query()),
+    );
     await userEvent.click(await found(() => page.getByRole("button", { name: /^Add 1 / }).query()));
     await expect.poll(async () => (await live(device)).length).toBe(1);
     await waitUntil(() => !document.querySelector("[data-scan-review]"), "the review closed");
