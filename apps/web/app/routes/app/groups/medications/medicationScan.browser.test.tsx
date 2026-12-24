@@ -121,7 +121,9 @@ describe("Scan label", () => {
         .replace("LISINOPRIL", "HYDRXCHLXRXTHIAZIDE")
         .replace("ONCE DAILY IN THE MORNING", "AS DIRECTED"),
     }));
-    await scan(8, { lines });
+    // With no listed name, no row is known to be the medicine's: its strength is filled, in doubt.
+    await scan(7, { lines });
+    expect(field("strength")?.closest("[data-scanned]")?.getAttribute("data-scanned")).toBe("doubt");
     expect(field("name")?.value).toBe("HYDRXCHLXRXTHIAZIDE");
     expect(marked()).toContain("name");
     const offered = () => FORM()?.querySelector("[data-name-read]");
@@ -153,8 +155,24 @@ describe("Scan label", () => {
     const mark = field("directions")?.closest("[data-scanned]");
     expect(mark?.getAttribute("data-scanned")).toBe("doubt");
     expect(mark?.textContent).toContain("Not sure: check it");
-    // The name was read whole: its own mark, no doubt.
-    expect(field("name")?.closest("[data-scanned]")?.getAttribute("data-scanned")).toBe("scanned");
+    // The name was read whole: no doubt, and no mark of its own either. The form says once what a scan filled,
+    // and calls none of it confirmed.
+    const name = field("name")?.closest("[data-scanned]");
+    expect(name?.getAttribute("data-scanned")).toBe("scanned");
+    expect(name?.textContent).not.toMatch(/check it/i);
+    const line = document.querySelector("[data-scan-filled]");
+    expect(line?.textContent).toContain("Filled from your scan: compare with the label.");
+    expect(line?.querySelector(".sr-only")?.textContent).toMatch(/^Filled \d+ fields from your scan/);
+    // The tab that holds the doubt says so, until the person has changed that field.
+    expect(formTabMarker("Details")).toBe("check");
+    expect(formTabMarker("Refills")).toBe("content");
+    expect(formTabMarker("Essentials")).toBeNull();
+    await showFormTab("Details");
+    await userEvent.fill(
+      page.elementLocator(await found(() => field("directions"))),
+      "Take 1 tablet by mouth once daily",
+    );
+    await expect.poll(() => formTabMarker("Details")).toBe("content");
   });
 
   test("a name read right that no list holds is kept as read, and Save takes it", async () => {
@@ -163,7 +181,7 @@ describe("Scan label", () => {
       ...line,
       text: line.text.replace("LISINOPRIL", "QWERTYZOL"),
     }));
-    await scan(8, { lines });
+    await scan(7, { lines });
     expect(field("name")?.value).toBe("QWERTYZOL");
     expect(FORM()?.querySelector("[data-name-read]")).toBeNull();
     await userEvent.click(submit());
