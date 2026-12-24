@@ -2,12 +2,13 @@ import type { ScanKind } from "@caretook/data/domain";
 import type { ScanFound } from "./scanFound";
 
 import { useEffect, useMemo, useSyncExternalStore } from "react";
+import { onForget } from "~/lib/auth/onForget";
 
 // Jot's scans that wait under its box: each one's card until it is saved, opened, made a note or removed. Held
 // here, not in the box, because the box goes when Jot closes (opening one label closes it for the Add medication
 // sheet) and the other cards must still be there when Jot opens again. In memory only, as `scanHandover`: never
-// in history state or storage. Each is its person's: nobody else on the device is shown one, and another person's
-// Jot drops them (`useWaitingScans`). The sign-out's own wipe is the platform's, which may not reach here.
+// in history state or storage, and dropped at sign-out with the rest a person leaves on a device (`onForget`). Each
+// is its person's besides: nobody else on the device is shown one.
 
 /** One scan of Jot's. `found`: what it read, none while its screen is still up. */
 export type WaitingScan = { id: number; groupId: string; userId: string; found: ScanFound<ScanKind> | null };
@@ -49,6 +50,8 @@ export const endUnread = () => {
 export const dropWaitingScans = () => {
   if (scans.length) set([]);
 };
+
+onForget(dropWaitingScans);
 
 /** Someone else's scans go: the person here now is `userId`. */
 const dropOthers = (userId: string) => {

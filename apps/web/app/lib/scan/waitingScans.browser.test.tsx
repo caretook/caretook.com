@@ -3,6 +3,7 @@ import type { ScanFound } from "./scanFound";
 
 import { afterEach, expect, it } from "vitest";
 import { renderHook } from "vitest-browser-react";
+import { forgetUserData } from "~/lib/auth/forgetUserData";
 import { dropWaitingScans, endScan, endUnread, keepScan, startScan, useWaitingScans } from "./waitingScans";
 
 const FOUND = { text: "EXAMPLOL 5 MG", readings: [] } as unknown as ScanFound<ScanKind>;
@@ -56,4 +57,15 @@ it("drops a scan that read nothing when its screen went", async () => {
   await expect.poll(() => ids(hook)).toEqual([read]);
   dropWaitingScans();
   await expect.poll(() => ids(hook)).toEqual([]);
+});
+
+it("is emptied at sign-out, by the forget list: the same person back finds Jot empty", async () => {
+  const hook = await renderHook(() => useWaitingScans("ours", "ana"));
+  keepScan(startScan("ours", "ana"), FOUND);
+  await expect.poll(() => ids(hook)).toHaveLength(1);
+  void forgetUserData();
+  await expect.poll(() => ids(hook)).toEqual([]);
+  await hook.unmount();
+  const back = await renderHook(() => useWaitingScans("ours", "ana"));
+  expect(ids(back)).toEqual([]);
 });
