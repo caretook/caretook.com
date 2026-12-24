@@ -156,6 +156,8 @@ export default {
       count_many: "{{count}} resultados",
       count_other: "{{count}} resultados",
       ask: "Se leyó «{{value}}». ¿Es correcto?",
+      askLikely: "Se leyó «{{value}}». ¿Es {{likely}}?",
+      askRead: "Se leyó «{{value}}».",
       yes: "Sí, {{value}}",
       here_one: "{{count}} ya está aquí",
       here_many: "{{count}} ya están aquí",

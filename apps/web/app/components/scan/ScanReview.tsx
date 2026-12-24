@@ -55,9 +55,12 @@ export type ReviewWords<Key extends string> = {
   lead?: string;
   /**
    * What a value in doubt is asked (`ReviewCompact`): what was read, and with `yes` the answer that takes it as
-   * it stands. Without `yes` it can only be set right.
+   * it stands, or as `value` where what was read can't be kept as it is. Without `yes` it can only be set right.
    */
-  ask?: (key: Key, values: Partial<Record<Key, string>>) => { said: string; yes?: string } | null;
+  ask?: (
+    key: Key,
+    values: Partial<Record<Key, string>>,
+  ) => { said: string; yes?: string; value?: string } | null;
   /** With it, the rows the group has already are folded into this one line at the list's foot. */
   hereMore?: (count: number) => string;
 };
@@ -72,8 +75,10 @@ export type ReviewWords<Key extends string> = {
 export type ReviewCompact<Key extends string> = {
   /** The value at the right. */
   value: Key;
-  /** What stands beside the value as read: its unit, its flag's word. */
+  /** What stands beside the value as read: its unit. */
   beside: (values: Partial<Record<Key, string>>) => string;
+  /** The word a reader looks for after it, in the value's weight: its flag's. */
+  mark?: (values: Partial<Record<Key, string>>) => string;
   /** The row's other values in one line under the name ("Range 135 to 145"). */
   under: (values: Partial<Record<Key, string>>) => string | null;
 };
@@ -260,9 +265,8 @@ export function ScanReview<Key extends string>({
                 <TickAll
                   rows={section.rows}
                   rules={rules}
-                  // Under a heading the rows are few, and a page of past results is taken a heading at a time.
+                  // Under a heading the rows are few.
                   from={sections.length > 1 ? groups?.tickFrom : undefined}
-                  past={sections.length > 1}
                   disabled={saving}
                   onTick={(ids, on) => {
                     flushSync(press.settle);
@@ -329,19 +333,17 @@ function TickAll<Key extends string>({
   rows,
   rules,
   from,
-  past,
   disabled,
   onTick,
 }: {
   rows: readonly ReviewRow<Key>[];
   rules: ReviewRules<Key>;
   from?: number;
-  past: boolean;
   disabled: boolean;
   onTick: (ids: readonly number[], on: boolean) => void;
 }) {
   const t = useText(scanText);
-  const all = tickAllOf(rows, rules, { from, past });
+  const all = tickAllOf(rows, rules, from);
   const [tickedAll, setTickedAll] = useState<readonly number[] | null>(null);
   const undo = tickedAll?.every((id) => rows.find((row) => row.id === id)?.ticked) ? tickedAll : null;
   if (!undo && !all) return null;
@@ -645,6 +647,7 @@ function CompactItem<Key extends string>({
   ];
   const note = words.note?.(row);
   const beside = compact.beside(row.values);
+  const mark = compact.mark?.(row.values) ?? "";
   const under = compact.under(row.values);
   const box = (field: ReviewField<Key>, typing: boolean, named = false) => (
     <ValueBox
@@ -724,7 +727,7 @@ function CompactItem<Key extends string>({
                 </span>
               </button>
             ))}
-          {beside && (
+          {(beside || mark) && (
             <button
               type="button"
               className={`${WORD} -me-1.5 max-w-[40%] shrink-0`}
@@ -732,7 +735,10 @@ function CompactItem<Key extends string>({
               data-scan-beside=""
               onClick={() => onOpen(!open)}
             >
-              <span className="min-w-0 wrap-anywhere">{beside}</span>
+              <span className="min-w-0 wrap-anywhere">
+                {beside}
+                {mark && <span className={`font-semibold ${beside ? "ms-2" : ""}`}>{mark}</span>}
+              </span>
             </button>
           )}
         </div>
@@ -768,7 +774,12 @@ function CompactItem<Key extends string>({
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1 pb-2 text-sm" data-scan-ask={asked.key}>
             <span>{ask.said}</span>
             {ask.yes && (
-              <Button size="sm" variant="outlined" data-scan-yes="" onClick={() => onSettle(asked.key)}>
+              <Button
+                size="sm"
+                variant="outlined"
+                data-scan-yes=""
+                onClick={() => (ask.value === undefined ? onSettle(asked.key) : onEdit(asked.key, ask.value))}
+              >
                 {ask.yes}
               </Button>
             )}

@@ -62,6 +62,15 @@ export const unreadNumbers = (values: Values, marks: NumberMarks): LabKey[] => [
 ];
 
 /**
+ * The number a refused one most likely is: what it reads as without the marks that part thousands ("1,200" as
+ * "1200"). Null where that reads as no number either. Never taken unasked: the review offers it as an answer.
+ */
+export const likelyNumber = (printed: string, marks: NumberMarks): string | null => {
+  const plain = printed.trim().split(marks.thousands).join("");
+  return plain !== printed.trim() && readTyped(plain, marks).is === "number" ? plain : null;
+};
+
+/**
  * The scanned rows as the review takes them: one whose number the by-hand form would refuse ("1,200", where the
  * comma may part thousands) is unsure in that value, shown as printed for the person to retype.
  */

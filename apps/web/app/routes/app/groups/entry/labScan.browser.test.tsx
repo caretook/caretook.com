@@ -227,9 +227,8 @@ describe("Scan report, on the website", () => {
     await paste("Test\tResult\tUnits\nPlatelets\t1,200\t10^3/uL\nSodium\t139\tmmol/L");
     await expect.poll(ticks).toEqual(["unticked", "ticked"]);
     const unsure = await found(() => rows()[0]);
-    // The value in doubt is asked about where it stands, and this one can only be retyped.
-    expect(unsure.querySelector("[data-scan-ask='result'] [data-scan-yes]")).toBeNull();
-    expect(unsure.querySelector("[data-scan-ask='result'] [data-scan-fix]")).not.toBeNull();
+    // The value in doubt is asked about where it stands, with the number it most likely is.
+    expect(unsure.querySelector("[data-scan-ask='result'] [data-scan-yes]")?.textContent).toBe("Yes, 1200");
     await userEvent.click(page.elementLocator(unsure).getByRole("checkbox"));
     await userEvent.click(save(2));
     await expect.poll(() => rows()[0]?.textContent).toContain("without a thousands separator");

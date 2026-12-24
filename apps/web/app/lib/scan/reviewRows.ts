@@ -151,15 +151,11 @@ export const canTick = named;
 export const TICK_ALL_FROM = 5;
 
 /**
- * A row "Tick all" ticks: named, with nothing unsure or in doubt, not in the group and not a twin. With `past`,
- * a row the page lists as a past result is one too: its page is for a look, and the take-all is that look's end.
+ * A row "Tick all" ticks: named, with nothing unsure or in doubt (a row from a list of past results is in doubt:
+ * those are ticked one by one), not in the group and not a twin.
  */
-const clear = <Key extends string>(row: ReviewRow<Key>, rules: ReviewRules<Key>, past: boolean) =>
-  named(row, rules) &&
-  !row.unsure.length &&
-  (!row.doubt || (past && row.doubt === "past")) &&
-  !row.here &&
-  !row.twice;
+const clear = <Key extends string>(row: ReviewRow<Key>, rules: ReviewRules<Key>) =>
+  named(row, rules) && !row.unsure.length && !row.doubt && !row.here && !row.twice;
 
 /**
  * What "Tick all" would do for these rows (a page's, or one heading's): the `ids` of the rows it ticks (every
@@ -169,10 +165,10 @@ const clear = <Key extends string>(row: ReviewRow<Key>, rules: ReviewRules<Key>,
 export function tickAllOf<Key extends string>(
   rows: readonly ReviewRow<Key>[],
   rules: ReviewRules<Key>,
-  { from = TICK_ALL_FROM, past = false }: { from?: number; past?: boolean } = {},
+  from = TICK_ALL_FROM,
 ): { ids: number[]; look: number } | null {
   const open = rows.filter((row) => !row.ticked);
-  const ids = open.filter((row) => clear(row, rules, past)).map((row) => row.id);
+  const ids = open.filter((row) => clear(row, rules)).map((row) => row.id);
   return ids.length < from ? null : { ids, look: open.length - ids.length };
 }
 

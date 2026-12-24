@@ -2,7 +2,7 @@ import type { LabResult } from "@caretook/data/schema";
 
 import { describe, expect, it } from "vitest";
 import { numberMarks } from "./labResultsForm";
-import { checkLabRows, isLabHere, labsOnDays, planLabSave } from "./labScan";
+import { checkLabRows, isLabHere, labsOnDays, likelyNumber, planLabSave } from "./labScan";
 
 // A scanned report planned into an entry's values. Every value is made up.
 
@@ -155,6 +155,14 @@ describe("checkLabRows", () => {
     // The doubt names its value, and is all its own: retyped, the row is as read.
     expect(checked[1]).toMatchObject({ reading: { unsure: ["result"] }, byField: true });
     expect(checked[1]?.reading.values.result).toBe("1,200");
+  });
+});
+
+describe("likelyNumber", () => {
+  it("is the refused number without its thousands marks, and nothing where that is no number", () => {
+    expect(likelyNumber("1,200", marks)).toBe("1200");
+    expect(likelyNumber("1,234,567.5", marks)).toBe("1234567.5");
+    expect(likelyNumber("1.2.3", marks)).toBeNull();
   });
 });
 

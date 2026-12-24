@@ -28,6 +28,8 @@ The label scan ([scan](scan.md)) grown to whole pages: a medication list, a page
 
 `ScanReview` (`components/scan/`) shows a page's rows (`lib/scan/reviewRows.ts`): each ticked or not, its values to change, its printed lines, and what is in doubt. Unticked from the start: a row the group has (`here`), a second row for the same entry, a stopped medicine. Save writes the ticked rows together and one Undo takes them back together (`MedicationListReview`, `ContactsReview`: the two a caller renders, with `listedMedications` and `listedContacts`). A stopped row that is ticked is saved as stopped.
 
+Its row has two forms: a value a line, and for rows that are a name and a number a short one (`compact`: a "?" on a value in doubt, headings).
+
 ## Paste and the website
 
 - **Where nothing scans** (the website, a phone too old) the one `ScanButton` says "Paste a list" (`paste`; on the website `pdf`, "Paste a list or use a PDF"), and the screen is the paste view: one sheet (`PasteSheet`), titled by its place (`ScanWords.sheet`), where a paste anywhere or in its one-line box, a dropped PDF or a chosen file is read at once; only text typed by hand grows the box and gets "Read it". On a phone that scans, "Paste text" opens the same sheet. `useCanScan` is null until the phone answers, and the button shows nothing until then.
@@ -39,7 +41,7 @@ The label scan ([scan](scan.md)) grown to whole pages: a medication list, a page
 
 - **Add medication** (`MedicationScan`): a label fills the form; a list goes to the review. A list's medicine is saved with no type (a list says none; its form asks once, at its first edit).
 - **Add contact** (`ContactScan`) and both setup steps: a page of contacts goes to the review. A new place's kind comes from its name. A practice printed over its one person, as a business card has it, is that person's place and one row; over several people, or with a phone or address of its own, it is a row (`cards.fixture.ts`, scored by `cards.test.ts`).
-- **A Lab results entry** (`LabReportScan`, flag `labScan`): a report's values go to the review ([lab results](lab-results.md)). Its reader stands alone there: `ScanKind` and Jot don't know it. Its rules read by columns (`pageColumns.ts`: `columnsOf` finds a header row from a table of heading patterns, `columnAt` names the column a cell stands in); the two older rule files keep their own header readers. A row's page-wide fact (the report's day) rides on each row as a field.
+- **A Lab results entry** (`LabReportScan`, flag `labScan`): a report's values go to the review ([lab results](lab-results.md)). Its reader stands alone there: `ScanKind` and Jot don't know it. Its rules read by columns (`pageColumns.ts`); the two older rule files keep their own header readers. The report's day rides on each row as a field.
 - **Jot** (`QuickEntryScan`, lazy): its button shows while the box is empty. What was scanned becomes one card: a label opens Add medication with the fields filled (`scanHandover.ts`, in memory, dropped when the app is left), a list or contacts open their review, and "Make it a note" puts the words in the box as a plain note (`noteWords`). Remove leaves its own Undo line for 20 s (a toast can't be reached from the modal sheet), the scan in memory until then.
 
 ## A new kind

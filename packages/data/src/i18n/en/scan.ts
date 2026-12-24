@@ -150,6 +150,8 @@ export const scan = defineNamespace("scan", {
     count_one: "{{count}} result",
     count_other: "{{count}} results",
     ask: "Read as “{{value}}”. Is that right?",
+    askLikely: "Read as “{{value}}”. Is it {{likely}}?",
+    askRead: "Read as “{{value}}”.",
     yes: "Yes, {{value}}",
     here_one: "{{count}} is already here",
     here_other: "{{count}} are already here",

@@ -25,6 +25,7 @@ import {
   labReader,
   labReviewFields,
   labsOnDays,
+  likelyNumber,
   planLabSave,
   unreadNumbers,
 } from "./labScan";
@@ -140,10 +141,9 @@ export default function LabReportScan({
       // A result a line, as the entry shows one: the value and its unit at the right, the range under the name.
       compact={{
         value: "result",
-        beside: ({ unit, flag }) =>
-          [unit, (LAB_FLAGS as readonly string[]).includes(flag ?? "") ? flagWord(flag as LabFlag) : ""]
-            .filter(Boolean)
-            .join(" "),
+        beside: ({ unit }) => unit ?? "",
+        mark: ({ flag }) =>
+          (LAB_FLAGS as readonly string[]).includes(flag ?? "") ? flagWord(flag as LabFlag) : "",
         under: range,
       }}
       // A page with several dates is shown as it will be saved: an entry a date, the newest first.
@@ -158,16 +158,22 @@ export default function LabReportScan({
         lead,
         add: (count) => said("labs.save", { count }),
         summary: ({ name }) => name ?? "",
-        // A number the entry's own form would refuse can only be retyped; any other doubt may be right as read.
-        ask: (key, values) =>
-          unreadNumbers(values, marks).includes(key)
-            ? { said: t(key === "result" ? "labResults.thousands" : "labResults.notNumber") }
-            : values[key]
-              ? {
-                  said: said("labs.ask", { value: values[key] }),
-                  yes: said("labs.yes", { value: values[key] }),
-                }
-              : null,
+        // A value in doubt may be right as read. A number the entry's own form would refuse can't be kept as it
+        // is: the likely one is offered, and with none it can only be retyped.
+        ask: (key, values) => {
+          const value = values[key];
+          if (!value) return null;
+          if (!unreadNumbers(values, marks).includes(key))
+            return { said: said("labs.ask", { value }), yes: said("labs.yes", { value }) };
+          const likely = likelyNumber(value, marks);
+          return likely
+            ? {
+                said: said("labs.askLikely", { value, likely }),
+                yes: said("labs.yes", { value: likely }),
+                value: likely,
+              }
+            : { said: said("labs.askRead", { value }) };
+        },
         hereMore: (count) => said("labs.here", { count }),
       }}
       save={async (rows, left) => {
