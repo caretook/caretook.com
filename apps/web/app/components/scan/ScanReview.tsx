@@ -1086,15 +1086,20 @@ function OpenRow<Key extends string>({
   const strip = useRef<HTMLDivElement>(null);
   /** The pinned line's height: a box in hand is scrolled clear of it, never left under it. */
   const [pinned, setPinned] = useState(0);
+  /** The box in hand: one record shows only the printed row its value was read from, and none for a value with none. */
+  const [inHand, setInHand] = useState(held.focus);
+  const printed = one ? row.from?.[inHand] : row.source;
+  const pins = printed !== undefined;
   useLayoutEffect(() => {
     const line = strip.current;
-    if (!line) return;
+    if (!line) return setPinned(0);
     const measure = () => setPinned(line.offsetHeight);
     measure();
     const watch = new ResizeObserver(measure);
     watch.observe(line);
     return () => watch.disconnect();
-  }, []);
+    // The line comes and goes with the box in hand.
+  }, [pins]);
   const room = { scrollMarginTop: pinned + 8, scrollMarginBottom: 8 };
   const values: Partial<Record<Key, string>> = { ...row.values, ...held.draft };
   const shown = fields.filter((field) => field.shows?.(values) ?? true);
@@ -1153,18 +1158,24 @@ function OpenRow<Key extends string>({
       data-scan-open=""
     >
       {/* Opaque: what scrolls under it is hidden, never read through it. */}
-      {!one && (
+      {pins && (
         <div ref={strip} className="bg-base-100 sticky top-0 z-10 -mx-4" data-scan-source="">
           <div className="bg-warning/20 px-4 py-2 text-sm">
             <p className="text-muted">
               {t("review.source")}
               {tag ? ` ${tag}` : ""}
             </p>
-            <p className="whitespace-pre-line">{row.source}</p>
+            <p className="whitespace-pre-line">{printed}</p>
           </div>
         </div>
       )}
-      <div className="space-y-2 pt-3">
+      <div
+        className="space-y-2 pt-3"
+        onFocus={(e) => {
+          const key = (e.target as HTMLElement).dataset.scanBox as Key | undefined;
+          if (key) setInHand(key);
+        }}
+      >
         {shown.map((field, at) => {
           const key = field.key;
           const value = values[key] ?? "";

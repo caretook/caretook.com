@@ -48,7 +48,8 @@ export type ScanTarget<Key extends string = string, Draft = unknown> = {
   read(text: ScanText): Reading<Key>;
   /** Whether rows of this print start, or end, with the word whole: where they do, the edge of view cut nothing (`cutEnds`). */
   knowsWord?: KnowsWord;
-  toDraft(reading: Reading<Key>): Draft;
+  /** `text`: what the reading was read from, where the draft says which printed row each value came from. */
+  toDraft(reading: Reading<Key>, text?: ScanText): Draft;
 };
 
 /**
@@ -65,6 +66,11 @@ export type ScanRow<Key extends string = string> = {
   doubt?: "stopped" | "unsure" | "page" | "past";
   /** The `unsure` doubt is all in the values `reading.unsure` names: those answered, the row is as read. */
   byField?: true;
+  /**
+   * One record's printed row(s) by value, where its `source` is never shown whole: only the row the value in
+   * hand was read from is. A value with none has no row to show.
+   */
+  from?: Partial<Record<Key, string>>;
 };
 
 /** What a scan looks for on a whole page, as data: a draft for each entry, from a still or pasted text only. */

@@ -13,6 +13,8 @@ export type ReviewRow<Key extends string = string> = {
   unsure: readonly Key[];
   /** The printed lines it came from. */
   source: string;
+  /** One record's printed row(s) by value (`ScanRow.from`). */
+  from?: Partial<Record<Key, string>>;
   doubt: "stopped" | "unsure" | "page" | "past" | null;
   /** Its `unsure` doubt is all in the fields `unsure` names: it goes with the last of them. */
   byField?: boolean;
@@ -66,11 +68,12 @@ export function reviewRows<Key extends string>(
   found: readonly ScanRow<Key>[],
   rules: ReviewRules<Key>,
 ): ReviewRow<Key>[] {
-  const rows = found.map(({ reading, source, doubt, byField }, id): ReviewRow<Key> => ({
+  const rows = found.map(({ reading, source, doubt, byField, from }, id): ReviewRow<Key> => ({
     id,
     values: { ...reading.values },
     unsure: reading.unsure,
     source,
+    ...(from && { from }),
     doubt: doubt ?? null,
     ...(byField && { byField }),
     here: rules.isHere(reading.values),

@@ -38,7 +38,7 @@ Reads a medicine's label with the phone, in the iPhone and Android apps only, fo
 
 ## The quick check, and the form
 
-A label scanned into a form nobody has touched opens `MedicationLabelCheck`: the shared `ScanReview` with one record (`one`), what was read clearly first, then what has a "?". It never shows the label's printed lines (the patient's name). "More details" opens the form with it. A touched form is filled as below.
+A label scanned into a form nobody has touched opens `MedicationLabelCheck`: the shared `ScanReview` with one record (`one`), what was read clearly first, then what has a "?". It shows a printed line only for a value in hand (`labelLines`). "More details" opens the form with it. A touched form is filled as below.
 
 `MedicationForm` has **Scan** when adding (where nothing scans, it pastes). `fillFromScan` (`lib/medications/scanFill.ts`) fills only what's empty; a second scan replaces the first one's untouched values, so two labels never mix. A field it fills starts afresh by its key; the rest keep what was typed. A value too long is left out, never cut. The prescriber and pharmacy are the group's contact of that name, else a new one, written on Save.
 

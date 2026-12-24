@@ -55,6 +55,66 @@ describe("medicationTarget's rules", () => {
     expect(keepRead(target(), printed, text)).toEqual(printed);
   });
 
+  const fromOf = (fillFirst: boolean, lines: ScanLine[], barcodes: ScanBarcode[] = [], products = {}) => {
+    const text = { lines, barcodes };
+    return target(products, fillFirst).toDraft(target(products, fillFirst).read(text), text).from ?? {};
+  };
+
+  it.each([true, false])("says which printed row each value was read from (fill first: %s)", (fillFirst) => {
+    const [a, b] = SCAN_LABELS;
+    expect(fromOf(fillFirst, [...a!.lines])).toEqual({
+      name: ["LISINOPRIL 10 MG TABLET"],
+      strength: ["LISINOPRIL 10 MG TABLET"],
+      form: ["LISINOPRIL 10 MG TABLET"],
+      directions: ["TAKE 1 TABLET BY MOUTH", "ONCE DAILY IN THE MORNING"],
+      quantity: ["QTY: 30"],
+      refillsLeft: ["REFILLS: 2"],
+      rxNumber: ["Rx# 6104427"],
+      lastFilledOn: ["DATE FILLED: 12/04/2026"],
+      pharmacyName: ["MAPLE EXAMPLE PHARMACY"],
+    });
+    expect(fromOf(fillFirst, [...b!.lines])).toMatchObject({
+      name: ["METFORMIN HCL 500 MG TAB"],
+      prescriberName: ["Prescriber: DR. R. PLACEHOLDER"],
+      refillsLeft: ["Refills: 5 before 11/18/2027"],
+    });
+  });
+
+  it.each(SCAN_LABELS.map((label) => [label.id, label] as const))(
+    "shows no row of label %s that fed no value, and each shown row is the label's own",
+    (_, label) => {
+      const from = fromOf(true, [...label.lines]);
+      const shown = Object.values(from).flat();
+      const printed = label.lines.map((line) => line.text);
+      // A row a narrow label wrapped is shown as one, so each shown row is made of printed ones.
+      for (const row of shown)
+        expect(printed.some((line) => row.includes(line) || line.includes(row))).toBe(true);
+      // The directions, where the label has them, always have their rows.
+      if (label.fields.directions && !label.empty.includes("directions"))
+        expect(from.directions).toBeDefined();
+    },
+  );
+
+  it("keeps the patient's row, a number alone under its word, and a barcode's values right", () => {
+    const from = fromOf(
+      true,
+      linesOf("SAMPLEWOOD, AVERY", "LISINOPRIL 10 MG TABLET", "REFILLS", "3", "QTY: 30"),
+    );
+    expect(Object.values(from).flat()).not.toContain("SAMPLEWOOD, AVERY");
+    expect(from.refillsLeft).toEqual(["REFILLS", "3"]);
+    expect(fromOf(true, linesOf("NO REFILLS", "QTY: 30")).refillsLeft).toEqual(["NO REFILLS"]);
+    // A name only read has its row under the name; a barcode's product was read from no row.
+    expect(fromOf(true, linesOf("EXAMPLOL 5 MG TABLET")).name).toEqual(["EXAMPLOL 5 MG TABLET"]);
+    const boxed = fromOf(true, linesOf("QTY: 30"), [{ kind: "upc", value: "1" }], {
+      "1": { name: "Aspirin", strength: "81 mg", form: "tablet", type: "otc" },
+    });
+    expect(boxed).toEqual({ quantity: ["QTY: 30"] });
+    // A value three rows give has none: which it was can't be said.
+    expect(
+      fromOf(true, linesOf("QTY: 30", "QTY: 30 ", "QTY:  30", "LISINOPRIL 10 MG")).quantity,
+    ).toBeUndefined();
+  });
+
   it("never takes the brand a generic stands for as the name, on its line or the next", () => {
     expect(read("GENERIC FOR LIPITOR", "ATORVASTATIN 20 MG TABLET").values.name).toBe("Atorvastatin");
     expect(read("GENERIC FOR", "LIPITOR 20 MG", "ATORVASTATIN 20 MG TABLET").values.name).toBe(

@@ -16,6 +16,7 @@ import {
   asRxNumber,
   asStrength,
   knowsLabelWord,
+  labelLines,
   printedDay,
   readLabel,
   saysForm,
@@ -56,6 +57,11 @@ export type ScannedMedication = {
   pharmacyName: string | null;
   /** The fields filled as read that may not be right: marked with a "?" for the person to check. */
   doubt?: readonly ScannedField[];
+  /**
+   * The printed row(s) each value was read from, for the check to show beside the one in hand: the name's under
+   * `name` whether it is listed or only read. A value no row plainly gives (a barcode's) has none.
+   */
+  from?: Partial<Record<ScannedField, readonly string[]>>;
 };
 
 /**
@@ -205,8 +211,17 @@ export function medicationTarget({
       cut = cut.filter((key) => doubt.includes(key));
       return { values, unsure: [...unsure], ...(doubt.length && { doubt }), ...(cut.length && { cut }) };
     },
-    toDraft({ values, found, doubt }) {
+    toDraft({ values, found, doubt }, text) {
       const { name, nameRead, directions } = values;
+      const { nameRead: readFrom, ...rows } = text
+        ? labelLines(text.lines, { matchName, nearestNames, nearName }, today(), values, fillFirst)
+        : {};
+      const from: Partial<Record<ScannedField, readonly string[]>> = {
+        ...rows,
+        ...(!name && readFrom && { name: readFrom }),
+      };
+      // What a phone's model found is held to less than a row's own reading: no row is claimed for it.
+      for (const key of found ?? []) delete from[key];
       return {
         name: name ?? "",
         nameRead: !name && nameRead ? { text: nameRead, nearest: nearestNames(nameRead) } : null,
@@ -226,6 +241,7 @@ export function medicationTarget({
         ...(doubt?.some((key) => values[key] !== undefined) && {
           doubt: doubt.filter((key) => values[key] !== undefined),
         }),
+        ...(Object.keys(from).length > 0 && { from }),
       };
     },
   };

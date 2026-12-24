@@ -1193,12 +1193,17 @@ const isPlaceRow = (line: string, isName: (line: string) => boolean) => {
   return strange.length >= 2;
 };
 
-export function readLabel(
-  seen: readonly ScanLine[],
-  { matchName, nearestNames, nearName }: LabelLists,
-  today: string,
-  fillFirst: boolean = FILL_FIRST,
-): Record<LabelField, Answer> {
+/** A word joined twice is said once. */
+const once = (text: string) =>
+  text
+    .split(/\s+/)
+    .filter((word, i, all) => word.toLowerCase() !== all[i - 1]?.toLowerCase())
+    .join(" ");
+/** A medicine's row that lost its unit to the edge of view ("LISINOPRIL 10 M") still starts with its name. */
+const lead = (line: string) => once(/^[^\d]*/.exec(line.replace(NAME_LABEL, ""))![0].trim());
+
+/** The label's rows as the reader takes them (`printed`: each before another name was taken out), and its directions. */
+const labelRows = (seen: readonly ScanLine[], matchName: LabelLists["matchName"], fillFirst: boolean) => {
   const label = unwrapped(seen, matchName);
   const texts = withoutOtherNames(label.map((line) => line.text));
   const lines = label.map((line, i) => ({ ...line, text: texts[i]! }));
@@ -1208,6 +1213,138 @@ export function readLabel(
   // The careful reading stops before a row another field's words run into; the best one takes that row's start too.
   const directions =
     !sure.answer.value || (best.answer.value ?? "").length > sure.answer.value.length ? best : sure;
+  return { lines, printed: label.map((line) => line.text), isName, best, directions };
+};
+
+/** The most rows one value is shown as read from, its directions aside: with more, which it was can't be said. */
+const MOST_ROWS = 2;
+
+/**
+ * The printed rows each value was read from, for the person to compare it with: only rows that give that very
+ * value to that field's own reader, so a row that fed nothing (the patient's name) is in none. A value no row
+ * gives now (a barcode's, one read before the label was turned), or that more than two give, has none.
+ */
+export function labelLines(
+  seen: readonly ScanLine[],
+  { matchName, nearName }: LabelLists,
+  today: string,
+  values: Partial<Record<LabelField, string>>,
+  fillFirst: boolean = FILL_FIRST,
+): Partial<Record<LabelField, readonly string[]>> {
+  const { lines, printed, isName, directions } = labelRows(seen, matchName, fillFirst);
+  const restAt = lines.flatMap((line, i) => (directions.lines.has(line) ? [] : [i]));
+  const rest = restAt.map((i) => lines[i]!.text);
+  /** The rows whose own reading is the value. */
+  const said = (found: readonly (string | undefined)[], value: string) =>
+    found.flatMap((one, i) => (one === value ? [i] : []));
+  /** As `beside` reads: the row with the word, and the row under it when the value stands alone there. */
+  const besideAt = (pattern: RegExp, value: string) =>
+    said(beside(rest, pattern), value).flatMap((i) => (pattern.exec(rest[i]!)?.[1] ? [i] : [i, i + 1]));
+  const first = (...ways: (() => readonly number[])[]) => {
+    for (const way of ways) {
+      const rows = way();
+      if (rows.length) return rows;
+    }
+    return [];
+  };
+  const holds = (line: string, value: string) =>
+    ` ${words(line).join(" ")} `.includes(` ${words(value).join(" ")} `) && words(value).length > 0;
+  const named = (value: string) =>
+    rest.flatMap((line, i) =>
+      holds(line, value) || matchName(lead(line)) === value || nearName?.(lead(line)) === value ? [i] : [],
+    );
+  const pairs = (pair: (a: string, b: string) => string | undefined, value: string) =>
+    rest.flatMap((line, i) =>
+      rest[i + 1] !== undefined && pair(line, rest[i + 1]!) === value ? [i, i + 1] : [],
+    );
+  const readers: { [Key in LabelField]?: (value: string) => readonly number[] } = {
+    name: named,
+    nameRead: named,
+    strength: (value) =>
+      rest.flatMap((line, i) => {
+        const found = isPlaceRow(line, isName) ? null : strengthIn(line);
+        return found && found !== "open" && found.text === value ? [i] : [];
+      }),
+    form: (value) => {
+      const rows = said(rest.map(formIn), value);
+      // The medicine's own row before a warning that names a form too.
+      const own = rows.filter((i) => isName(rest[i]!) || !!strengthIn(rest[i]!));
+      return own.length ? own : rows;
+    },
+    quantity: (value) =>
+      first(
+        () => besideAt(QUANTITY, value),
+        () =>
+          said(
+            rest.map((line) => QUANTITY_OF.exec(line)?.[1]),
+            value,
+          ),
+      ),
+    refillsLeft: (value) => {
+      const inRow = rest.map((line) => {
+        const count = refillsSaid(line);
+        return count && (/^\d/.test(count) ? String(Number(count)) : "0");
+      });
+      return first(
+        () => said(inRow, value),
+        () => besideAt(REFILLS_ALONE, value).filter((i) => inRow[i] === undefined),
+      );
+    },
+    rxNumber: (value) =>
+      first(
+        () => besideAt(RX, value),
+        () =>
+          said(
+            rest.map((line) => RX_MISREAD.exec(line)?.[1]),
+            value,
+          ),
+      ),
+    lastFilledOn: (value) => {
+      const dates = fillDateIn(rest, today);
+      return first(
+        () => dates.found.flatMap((found, i) => (found === value ? [dates.rows[i]!] : [])),
+        () =>
+          rest.flatMap((line, i) => (line.includes(value) && !NOT_FILLED.test(line) ? [i] : [])).slice(0, 1),
+      );
+    },
+    prescriberName: (value) =>
+      first(
+        () => pairs((a, b) => wrappedPrescriber([a, b]), value),
+        () => said(prescribersIn(rest), value),
+        () =>
+          said(
+            rest.map((line) => shortPrescribers([line])[0]),
+            value,
+          ),
+      ),
+    pharmacyName: (value) =>
+      first(
+        () => said(pharmaciesIn(rest), value),
+        () => pairs((a, b) => wrappedPharmacy([a, b]), value),
+      ),
+  };
+  const from: Partial<Record<LabelField, readonly string[]>> = {};
+  for (const [key, value] of Object.entries(values) as [LabelField, string][]) {
+    if (!value) continue;
+    if (key === "directions") {
+      const rows = lines.flatMap((line, i) => (directions.lines.has(line) ? [printed[i]!] : []));
+      if (directions.answer.value === value && rows.length) from[key] = rows;
+      continue;
+    }
+    const at = [...(readers[key]?.(value) ?? [])].sort((a, b) => a - b);
+    const shown = [...new Set(at.map((i) => printed[restAt[i]!] ?? ""))].filter((row) => row.trim());
+    if (shown.length && shown.length <= MOST_ROWS) from[key] = shown;
+  }
+  return from;
+}
+
+export function readLabel(
+  seen: readonly ScanLine[],
+  { matchName, nearestNames, nearName }: LabelLists,
+  today: string,
+  fillFirst: boolean = FILL_FIRST,
+): Record<LabelField, Answer> {
+  const { lines, isName, best, directions } = labelRows(seen, matchName, fillFirst);
   // The careful reading of the same words knows no doubt: the best one's stands.
   const told = best.answer.value === directions.answer.value ? best.answer : directions.answer;
   // Sure of their end only by what stands after it: a row among theirs or under their last, in their print, that is
@@ -1363,14 +1500,6 @@ export function readLabel(
     )?.[0];
   };
   const fillDates = fillDateIn(rest, today);
-  // A name held back for a doubt about its row is still that name; a word joined twice is said once.
-  const once = (text: string) =>
-    text
-      .split(/\s+/)
-      .filter((word, i, all) => word.toLowerCase() !== all[i - 1]?.toLowerCase())
-      .join(" ");
-  // A medicine's row that lost its unit to the edge of view ("LISINOPRIL 10 M") still starts with its name.
-  const lead = (line: string) => once(/^[^\d]*/.exec(line.replace(NAME_LABEL, ""))![0].trim());
   // The strength on the name's row first, then one on a row that says only a medicine, then any other; within
   // each, the row seen longest. Never one from a place's row.
   const heldFor = (text: string) =>

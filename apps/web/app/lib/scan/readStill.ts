@@ -95,7 +95,7 @@ export const readingsOf = <Kind extends string>(
         return { kind: reader.kind, rows: "many", found: reader.target.readRows(still.text) };
       const text = forOne(reader, still);
       const sorted = await sortScan(reader.target, text, reader.target.read(text));
-      return { kind: reader.kind, rows: "one", draft: reader.target.toDraft(sorted) };
+      return { kind: reader.kind, rows: "one", draft: reader.target.toDraft(sorted, text) };
     }),
   );
 

@@ -271,7 +271,7 @@ export function useScan<Kind extends string>({
     if (mine !== turn.current) return;
     hand({
       text: scanLinesText(text),
-      readings: [{ kind: shown.kind, rows: "one", draft: shown.target.toDraft(sorted) }],
+      readings: [{ kind: shown.kind, rows: "one", draft: shown.target.toDraft(sorted, text) }],
     });
   };
 

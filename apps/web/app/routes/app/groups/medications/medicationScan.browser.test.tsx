@@ -146,7 +146,17 @@ describe("Scan label", () => {
     const box = await found(() =>
       document.querySelector<HTMLInputElement>('[data-scan-row-field="strength"] input'),
     );
+    // Only the row the value in hand was read from shows, never the patient's; it follows the box in hand.
+    const printed = () => document.querySelector("[data-scan-source]")?.textContent ?? "";
+    await expect.poll(printed).toContain("LISINOPRIL 10 MG TABLET");
+    expect(printed()).not.toContain("SAMPLEWOOD");
+    expect(printed()).not.toContain("TAKE 1 TABLET");
+    document.querySelector<HTMLElement>('[data-scan-box="directions"]')!.focus();
+    await expect.poll(printed).toContain("ONCE DAILY IN THE MORNING");
+    expect(printed()).not.toContain("LISINOPRIL");
+    box.focus();
     await userEvent.fill(box, "20 mg");
+    await expect.poll(printed).toContain("LISINOPRIL 10 MG TABLET");
     await userEvent.click(inCheck("Add medication"));
     await waitUntil(() => !document.querySelector("[data-scan-more]"), "the check closed");
 
