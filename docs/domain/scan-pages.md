@@ -36,7 +36,7 @@ The label scan ([scan](scan.md)) grown to whole pages: a medication list, a page
 
 ## Where it is
 
-- **Add medication** (`MedicationScan`): a label fills the form; a list goes to the review.
+- **Add medication** (`MedicationScan`): a label fills the form; a list goes to the review. A list's medicine is saved with no type (a list says none; its form asks once, at its first edit).
 - **Add contact** (`ContactScan`) and both setup steps: a page of contacts goes to the review. A new place's kind comes from its name. A practice printed over its one person, as a business card has it, is that person's place and one row; over several people, or with a phone or address of its own, it is a row (`cards.fixture.ts`, scored by `cards.test.ts`).
 - **Jot** (`QuickEntryScan`, lazy): its button shows while the box is empty. What was scanned becomes one card: a label opens Add medication with the fields filled (`scanHandover.ts`, in memory, dropped when the app is left), a list or contacts open their review, and "Make it a note" puts the words in the box as a plain note (`noteWords`). Remove leaves its own Undo line for 20 s (a toast can't be reached from the modal sheet), the scan in memory until then.
 

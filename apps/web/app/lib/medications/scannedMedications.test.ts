@@ -81,12 +81,12 @@ describe("listedMedicationInput", () => {
     expect(strengthKey("1,000 mcg")).toBe(strengthKey("1000 mcg"));
     expect(strengthKey("0,125 mg")).toBe(strengthKey("0.125 mg"));
   });
-  it("saves a row as a new medication starts (a prescription), with the schedule its directions gave, or unknown", () => {
+  it("saves a row with no type, since a list says none, and the schedule its directions gave, or unknown", () => {
     expect(medicationContentZSchema.parse(listedMedicationInput(scanned(), false))).toMatchObject({
       name: "Warfarin",
       strength: "5 mg",
       form: "tablet",
-      type: "prescription",
+      type: null,
       status: "current",
       schedule: { type: "scheduled" },
     });

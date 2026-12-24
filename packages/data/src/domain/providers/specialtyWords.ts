@@ -69,7 +69,6 @@ export const SPECIALTY_WORDS: readonly string[] = [
   "therapist",
   "urology",
   "urologist",
-  " ",
 ];
 
 /** More of them, and the roles a care team page prints under a name. */

@@ -77,7 +77,8 @@ export const acceptListed = (key: ListedField, value: string) =>
     : value.slice(0, LONGEST[key] ?? Infinity);
 
 /**
- * What a list's row is saved as. Its type is the one a new medication starts on (Prescription), and its schedule is the one its directions plainly say,
+ * What a list's row is saved as. It has no type: a list says none, and none is claimed (its form asks for one
+ * the first time it is edited). Its schedule is the one its directions plainly say,
  * else unknown. `stopped`: the page says it isn't taken now, so it is saved as stopped, for a reason and since
  * a day nobody read, and with no schedule to follow.
  */
@@ -86,7 +87,7 @@ export const listedMedicationInput = (scan: ScannedMedication, stopped: boolean)
   strength: scan.strength,
   form: scan.form,
   directions: scan.directions,
-  type: "prescription",
+  type: null,
   schedule: (!stopped && scan.schedule) || { type: "unknown" },
   ...(stopped && { status: "discontinued" as const, stopReason: "other" as const }),
 });

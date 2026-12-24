@@ -54,6 +54,9 @@ describe("reviewRows", () => {
     const nameless = reviewRows([row(null, "5 mg"), row("Warfarin", "5 mg", { doubt: "stopped" })], RULES);
     expect(ticks(editRow(nameless, 0, "name", "Metformin", RULES))).toEqual([true, false]);
     expect(ticks(editRow(nameless, 1, "strength", "2 mg", RULES))).toEqual([false, false]);
+    // A row the page leaves in doubt stays unticked when one of its fields is edited: the others are unseen.
+    const doubted = reviewRows([row("Losartan", "50 mg", { doubt: "unsure" })], RULES);
+    expect(ticks(editRow(doubted, 0, "directions", "Take 1 tablet daily", RULES))).toEqual([false]);
   });
 
   it("unticks a row an edit leaves without a name, in the group, or a twin, and never ticks a nameless one", () => {
