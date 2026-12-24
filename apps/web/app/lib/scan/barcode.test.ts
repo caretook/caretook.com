@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { gunzipSync } from "node:zlib";
-import { describe, expect, it } from "vitest";
-import { barcodeTable, drugCode } from "./barcode";
+import { describe, expect, it, vi } from "vitest";
+import { barcodeTable, drugCode, loadBarcodes, lookUpBarcode } from "./barcode";
 
 const TABLE = `# made up
 12345678\tExampril\t10 mg\ttablet\tprescription
@@ -52,4 +52,18 @@ it("carries a table that reads as one", () => {
     lines.filter((line) => !/^\d{8,9}\t[^\t]+\t[^\t]*\t[a-z]+\t(?:prescription|otc)$/.test(line)),
   ).toEqual([]);
   expect(packed.length).toBeLessThan(2_000_000);
+});
+
+it("says so when the table doesn't load, fills nothing, and asks again the next time", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  const ask = vi.fn(() => Promise.reject(new TypeError("Load failed")));
+  vi.stubGlobal("fetch", ask);
+  await loadBarcodes();
+  expect(warn).toHaveBeenCalledOnce();
+  expect(String(warn.mock.calls[0]?.[1])).toContain("TypeError");
+  expect(lookUpBarcode({ kind: "ean13", value: box("12345678") })).toBeNull();
+  await loadBarcodes();
+  expect(ask).toHaveBeenCalledTimes(2);
+  vi.unstubAllGlobals();
+  warn.mockRestore();
 });

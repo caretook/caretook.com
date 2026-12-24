@@ -80,10 +80,19 @@ describe("fillFromScan", () => {
     expect(fill({ refillsLeft: 1000 }).refillsLeft).toBeUndefined();
   });
 
-  it("offers an unsure name only while there's none", () => {
-    const nameRead = { text: "LISINOPRII", nearest: ["Lisinopril"] };
+  it("fills a name on no list as read, its nearest offered; never beside a name the person typed", () => {
+    const nameRead = { text: "LISINOPRXXX", nearest: ["Lisinopril"] };
+    expect(fill({ nameRead }).name?.value).toBe("LISINOPRXXX");
     expect(fill({ nameRead }).nameRead).toEqual(nameRead);
-    expect(fill({ nameRead }, { name: "Lisinopril" }).nameRead).toBeNull();
+    const typed = fill({ nameRead }, { name: "Lisinopril" });
+    expect(typed.name).toBeUndefined();
+    expect(typed.nameRead).toBeNull();
+  });
+
+  it("leaves the box empty for what is no name of its own, for the form to show as read", () => {
+    const nameRead = { text: "SUCCINATE ER", nearest: [] };
+    expect(fill({ nameRead }).name).toBeUndefined();
+    expect(fill({ nameRead }).nameRead).toEqual(nameRead);
   });
 
   it("proposes the schedule of the directions it read, else unknown; never over the person's", () => {

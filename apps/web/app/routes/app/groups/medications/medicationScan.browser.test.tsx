@@ -10,7 +10,6 @@ import { found, waitUntil } from "../../../../../test/found";
 import { capture, onPhone } from "../../../../../test/standInCapture";
 import {
   dialogButton,
-  errorOf,
   field,
   FORM,
   formTabMarker,
@@ -112,8 +111,8 @@ describe("Scan label", () => {
     expect(await pharmacies()).toHaveLength(1);
   });
 
-  // Three letters off: too far to fill by itself (one or two would, `nearDrug`), near enough to offer.
-  test("a name read too far off stays empty with what was read and the nearest to pick; other words leave the schedule unknown", async () => {
+  // Three letters off: too far for one listed name to be clearly it (one or two would be, `nearDrug`).
+  test("a name on no list fills as read with the nearest to pick, and saves as it stands; other words leave the schedule unknown", async () => {
     const device = await open();
     const lines = label("A").lines.map((line) => ({
       ...line,
@@ -122,16 +121,41 @@ describe("Scan label", () => {
         .replace("ONCE DAILY IN THE MORNING", "AS DIRECTED"),
     }));
     await scan(8, { lines });
-    expect(field("name")?.value).toBe("");
+    expect(field("name")?.value).toBe("HYDRXCHLXRXTHIAZIDE");
+    expect(marked()).toContain("name");
     const offered = () => FORM()?.querySelector("[data-name-read]");
-    expect(offered()?.textContent).toContain("HYDRXCHLXRXTHIAZIDE");
+    expect(offered()?.textContent).toContain("Hydrochlorothiazide");
     expect(scheduleIs()).toBe("unknown");
-    await userEvent.click(submit());
-    await expect.poll(() => errorOf("name")).toBeTruthy();
-    expect(await saved(device, "")).toHaveLength(0);
+    // One tap takes a pick, and the picks go.
     await userEvent.click(page.getByRole("button", { name: "Hydrochlorothiazide", exact: true }));
     expect(field("name")?.value).toBe("Hydrochlorothiazide");
     await expect.poll(offered).toBeNull();
+    await userEvent.click(submit());
+    await expect.poll(async () => (await saved(device, "Hydrochlorothiazide")).length).toBe(1);
+  });
+
+  test("a name read right that no list holds is kept as read, and Save takes it", async () => {
+    const device = await open();
+    const lines = label("A").lines.map((line) => ({
+      ...line,
+      text: line.text.replace("LISINOPRIL", "QWERTYZOL"),
+    }));
+    await scan(8, { lines });
+    expect(field("name")?.value).toBe("QWERTYZOL");
+    expect(FORM()?.querySelector("[data-name-read]")).toBeNull();
+    await userEvent.click(submit());
+    await expect.poll(async () => (await saved(device, "QWERTYZOL")).length).toBe(1);
+  });
+
+  test("a supplement named by a salt's word fills as read; a salt's word alone leaves the box empty and is shown", async () => {
+    await open();
+    const named = (name: string) =>
+      label("A").lines.map((line) => ({ ...line, text: line.text.replace("LISINOPRIL", name) }));
+    await scan(8, { lines: named("MAGNESIUM") });
+    expect(field("name")?.value).toBe("MAGNESIUM");
+    await scan(8, { lines: named("HCL") });
+    expect(field("name")?.value).toBe("");
+    expect(FORM()?.querySelector("[data-name-read]")?.textContent).toContain("HCL");
   });
 
   test("a box's barcode fills the name, strength, form and type", async () => {
@@ -160,6 +184,14 @@ describe("Scan label", () => {
     expect(field("name")?.value).toBe("Lisinopril (mine)");
     expect(field("strength")?.value).toBe("500 mg");
     expect(field("rxNumber")?.value).toBe(label("B").fields.rxNumber);
+  });
+
+  test("a type the person chose stays through a second scan", async () => {
+    await open();
+    await scan(10, withLines("A", "DR. MIRA LARK"));
+    await userEvent.click(page.getByRole("radio", { name: "Supplement" }));
+    await scan(10, label("B"));
+    expect(document.querySelector<HTMLInputElement>('input[name="type"]:checked')?.value).toBe("supplement");
   });
 
   test("closing asks, even long after Done", async () => {
