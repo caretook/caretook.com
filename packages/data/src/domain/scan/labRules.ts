@@ -1660,11 +1660,41 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     // And the row itself, or the header, must show a lab's table.
     (new RegExp(`^${DATE}`).test(foldLine(under.text)) ||
       under.cells.some((cell) => isShapedUnit(cell.text.trim() || "-")));
-  /** The surest date named at or over a row, the nearest of those; else the surest on the page. */
-  const dayAt = (at: number) => {
-    const rank = Math.min(...dates.map((date) => date.rank));
-    const surest = dates.filter((date) => date.rank === rank);
-    return (surest.filter((date) => date.row <= at).at(-1) ?? surest[0])?.day ?? null;
+  const pageOf = (at: number) => rows[at]?.cells[0]?.page ?? 0;
+  /**
+   * A row's day: a date holds for its own page and its own report. Of the dates its page names, the surest
+   * kind, the nearest of those at or over the row (else the first); a page that names none takes the nearest
+   * page's before it. `mixed`: another report may have begun, and nothing tells the two apart: a less sure
+   * date of another day stands under rows already read (the nearer one is given), or the page's own date is
+   * less sure than an earlier page's of another day. For a look then, never for sure.
+   */
+  const dayAt = (at: number): { day: string | null; mixed?: true } => {
+    const page = pageOf(at);
+    const before = dates.filter((date) => pageOf(date.row) < page);
+    const own = dates.filter((date) => pageOf(date.row) === page);
+    const near = own.length ? page : before.length ? pageOf(before.at(-1)!.row) : pageOf(dates[0]?.row ?? 0);
+    const named = own.length ? own : dates.filter((date) => pageOf(date.row) === near);
+    const rank = Math.min(...named.map((date) => date.rank));
+    const surest = named.filter((date) => date.rank === rank);
+    const chosen = surest.filter((date) => date.row <= at).at(-1) ?? surest[0];
+    if (!chosen) return { day: null };
+    const under = named
+      .filter(
+        (date) =>
+          date.rank > rank &&
+          !!date.day &&
+          date.day !== chosen.day &&
+          date.row > chosen.row &&
+          date.row <= at &&
+          found.some((row) => row.at > chosen.row && row.at < date.row),
+      )
+      .at(-1);
+    if (under) return { day: under.day, mixed: true };
+    // A page that goes on from another shares its doubt.
+    const earlier = dates.some(
+      (date) => pageOf(date.row) < near && date.rank < rank && !!date.day && date.day !== chosen.day,
+    );
+    return { day: chosen.day, ...(earlier && { mixed: true as const }) };
   };
   const labels = labelsOf(rows);
   /** The values of the other rows a line gave, each with its day. */
@@ -1726,11 +1756,14 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
         ? { ...named, rangeText: bound[1]!, unit: bound[2]! }
         : named;
     // A block's own date line stands under its name; a date column's day is its values' own.
-    const said = column === undefined ? dayAt(last) : column;
+    const paged = column === undefined ? dayAt(last) : { day: column };
+    const said = paged.day;
     const alone = last > at ? bare.filter((one) => one.at <= last).at(-1) : undefined;
     const own = alone && (alone.at > at || !said) ? alone.day : null;
     const day = own ?? said;
-    unsure ||= !!own;
+    // A day that may be another report's is in doubt by name: the review marks its date.
+    const mixed = !own && !!paged.mixed;
+    unsure ||= !!own || mixed;
     const long =
       (values.name?.length ?? 0) > LAB_VALUE_LIMITS.name ||
       (values.result?.length ?? 0) > LAB_VALUE_LIMITS.text ||
@@ -1738,14 +1771,18 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       (values.rangeText?.length ?? 0) > LAB_VALUE_LIMITS.rangeText;
     // A value that isn't one by its shape is in doubt by name: the unit, the range in words, the result.
     // On a Spanish page "250.000" is 250 thousand, where the app's own marks would read 250: for a look.
+    // And on any other page "1,234" is 1234, where an app set to a decimal comma would read 1.234.
     const grouped = (said: string | undefined) =>
       !!said &&
       (/^[<>≤≥]?\s?\d{1,3}(?:\.\d{3}){2,}$/.test(said) ||
-        (!!(pageSpanish ?? looseSpanish) && /^[<>≤≥]?\s?[1-9]\d{0,2}\.\d{3}$/.test(said)));
+        ((pageSpanish ?? looseSpanish)
+          ? /^[<>≤≥]?\s?[1-9]\d{0,2}\.\d{3}$/.test(said)
+          : /^[<>≤≥]?\s?[1-9]\d{0,2},\d{3}$/.test(said)));
     // A name that ends on a comma or an open bracket isn't title, and one with a unit in it took too much.
     const title = (values.name ?? "").trim();
     const fields: LabKey[] = [
       ...(more.fields ?? []),
+      ...(mixed ? ["day" as const] : []),
       ...(/[,(/-]$/.test(title) ||
       title.split(/\s+/).some((word) => {
         const bare = word.replace(/^[([]|[)\],]$/g, "");
