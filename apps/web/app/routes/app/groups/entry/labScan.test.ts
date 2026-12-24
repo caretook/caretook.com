@@ -1,3 +1,4 @@
+import type { LabKey } from "@caretook/data/domain";
 import type { LabResult } from "@caretook/data/schema";
 
 import { describe, expect, it } from "vitest";
@@ -13,6 +14,7 @@ const words = {
   generic: "generic",
   tooMany: "too many",
   twoWays: "two ways",
+  noDay: "no day",
 };
 const SODIUM = {
   name: "Sodium",
@@ -53,20 +55,25 @@ describe("planLabSave", () => {
     });
   });
 
-  it("a page with no day goes on the day picked for it, on a new entry only; a page's own day wins", () => {
+  it("a page whose day was said in the review saves as a page that named it: its rows carry the day by then", () => {
+    const said = { ...SODIUM, day: "2026-03-04" };
+    expect(plan([said], { isNew: true, results: [] })).toMatchObject({ day: "2026-03-04" });
+    expect(plan([said], { isNew: false, results: [STORED] })).not.toHaveProperty("day");
+  });
+
+  it("refuses a ticked row whose day nobody proved or said, on its row: it is never saved on a guess at the day", () => {
     const { day: _, ...undated } = SODIUM;
-    const save = (values: typeof undated | typeof SODIUM, isNew: boolean) =>
+    const save = (unsure: readonly LabKey[]) =>
       planLabSave({
-        ticked: [{ values }],
-        days: "day" in values ? [values.day] : [],
-        picked: "2026-03-04",
-        entry: { isNew, results: isNew ? [] : [{ name: "CRP", text: "<5" }] },
+        ticked: [{ values: CRP }, { values: undated, unsure }],
+        days: [CRP.day],
+        entry: { isNew: true, results: [] },
         marks,
         words,
       });
-    expect(save(undated, true)).toMatchObject({ day: "2026-03-04" });
-    expect(save(undated, false)).not.toHaveProperty("day");
-    expect(save(SODIUM, true)).toMatchObject({ day: "2026-12-03" });
+    expect(save(["day"])).toEqual({ failed: "no day", row: 1 });
+    // A page with no date on a stored entry had its day said (`labDaySaid`): no doubt is left on it.
+    expect(save([])).toMatchObject({ added: 2 });
   });
 
   it("adds after a stored entry's values, which stay exactly as stored, and moves no date", () => {

@@ -2,7 +2,7 @@ import type { LabFixturePage, LabFixtureRow } from "./labPages.fixture";
 import type { LabKey } from "./labRules";
 import type { ScanRow } from "./target";
 
-import { readLabReport } from "./labRules";
+import { labDaySaid, readLabReport } from "./labRules";
 import { level } from "./scanText";
 
 export { LAB_HELDOUT } from "./labHeldout.fixture";
@@ -118,17 +118,7 @@ export function scoreLabPage(page: LabFixturePage, read: readonly ScanRow<LabKey
  * says the day once for the page, and it ticks then) stands as it will once the day is said. So that a page's
  * rows are judged by what was read of them; whether the day is proved has tests of its own.
  */
-export const dayAside = (rows: readonly ScanRow<LabKey>[]): ScanRow<LabKey>[] =>
-  rows.map(({ doubt, byField, ...row }) => {
-    const unsure = row.reading.unsure.filter((key) => key !== "day" || !!row.reading.values.day);
-    const only = doubt === "unsure" && byField && !unsure.length;
-    return {
-      ...row,
-      reading: { ...row.reading, unsure },
-      ...(doubt && !only && { doubt }),
-      ...(byField && !only && { byField }),
-    };
-  });
+export const dayAside = (rows: readonly ScanRow<LabKey>[]): ScanRow<LabKey>[] => labDaySaid(rows);
 
 /** Every page of a set read as a phone or a PDF hands it over, and scored. */
 export const scoreLabPages = (pages: readonly LabFixturePage[]): LabPageScore[] =>

@@ -3,7 +3,7 @@ import type { LabFlag } from "@caretook/data/schema";
 import type { ReviewRules } from "~/lib/scan/reviewRows";
 import type { LiveEntry } from "./useLiveEntry";
 
-import { dayStart } from "@caretook/data/domain";
+import { dayStart, labDaySaid } from "@caretook/data/domain";
 import { common, entrySections, scan, vitalText } from "@caretook/data/i18n";
 import { isLabResultsDetails, LAB_FLAGS, labTestKey } from "@caretook/data/schema";
 import { useEffect, useId, useState } from "react";
@@ -27,7 +27,7 @@ import {
   labsOnDays,
   numberPicks,
   numberReadings,
-  onSaidDay,
+  isTwoWays,
   planLabSave,
   unreadNumbers,
 } from "./labScan";
@@ -128,6 +128,8 @@ export default function LabReportScan({
   const rules: ReviewRules<LabKey> = {
     name: "name",
     isHere: (values) => (isLabHere(values, results, onDays) ? "here" : false),
+    // A number that reads two ways is settled by a pick, a day nobody proved by saying it: never by a look.
+    holds: (key, values) => isTwoWays(key, values, marks) || (key === "day" && !values.day),
     same: ({ name, day }) => (name?.trim() ? `${labTestKey(name)}\n${day ?? ""}` : ""),
   };
   const count = listed.found.length;
@@ -169,7 +171,7 @@ export default function LabReportScan({
             : null;
   return (
     <ScanReview
-      found={pickDay || days.length ? listed.found : onSaidDay(listed.found)}
+      found={pickDay || days.length ? listed.found : labDaySaid(listed.found, entryDay)}
       pages={listed.pages}
       rules={rules}
       fields={labReviewFields((field) => t(`labResults.${field}`), flagWord)}
@@ -217,11 +219,9 @@ export default function LabReportScan({
         hereMore: (count) => said("labs.here", { count }),
       }}
       day={pickDay ? { label: said("labs.dayLabel"), value: null, settles: "day" } : undefined}
-      save={async (rows, left, all, picked) => {
+      save={async (rows, left, all) => {
         const plan = planLabSave({
           ticked: rows,
-          // The entry's own day picked again moves nothing: it keeps its time.
-          ...(picked && picked !== entryDay && { picked }),
           days: all.flatMap(({ values }) => (values.day ? [values.day] : [])),
           entry: {
             isNew: live.isNew,
@@ -235,9 +235,12 @@ export default function LabReportScan({
             generic: kit("errors.generic"),
             tooMany: said("labs.tooMany"),
             twoWays: said("labs.twoWays"),
+            noDay: said("labs.noDayYet"),
           },
         });
         if ("failed" in plan) return plan;
+        // When the entry was, before the report's day moved it: an Undo and a refused save put it back.
+        const before = { occurredAt: entry.occurredAt, endsAt: entry.endsAt ?? null, allDay: !!entry.allDay };
         if (plan.day)
           live.changeSchedule({
             occurredAt: new Date(dayStart(plan.day, entry.timeZone)).toISOString(),
@@ -245,15 +248,20 @@ export default function LabReportScan({
             allDay: true,
           });
         // The save's one Undo is recorded here: the field save's own would be a second line.
-        if (plan.mineAdded && !(await live.commitResults(plan.mine, { undo: false, quiet: true })))
+        if (plan.mineAdded && !(await live.commitResults(plan.mine, { undo: false, quiet: true }))) {
+          if (plan.day) live.changeSchedule(before);
           return { failed: said("review.refused") };
+        }
         // Each other date on the page is a report of its own.
         const reports = plan.others.map((report) => ({ ...report, id: crypto.randomUUID() }));
         const putBack = () =>
           updateEntry(
             getSync(),
             entry.id,
-            { details: results.length ? { results } : null },
+            {
+              details: results.length ? { results } : null,
+              ...(plan.day && { occurredAt: before.occurredAt, allDay: before.allDay }),
+            },
             { detach: true },
           );
         if (reports.length) {

@@ -205,6 +205,10 @@ function datesIn(rows: readonly PageRow[], pageSpanish: boolean | null): Dated[]
   return found;
 }
 
+/** A report's own number after its label ("Accession: A-1234", "Orden 5567"): the same on each of its pages. */
+const REPORT_ID =
+  /\b(?:accession|report|order|requisition|specimen|sample|lab|folio|orden|informe|solicitud|muestra|peticion)(?: (?:no|num|number|numero|id|n))?\.? ?([a-z0-9][a-z0-9-]{3,})\b/g;
+
 const NOT_THE_DAY =
   /\b(?:birth|dob|born|nacimiento|nac|printed|print|impreso|impresion|page|pagina|fax|sent|enviado|received|recibido|expires|vence|ordered|solicitado|age|edad|since|desde|next|proxima|proximo|due|appointment|cita|last|previous|prior|anterior|ultima|ultimo|policy|revised|revision|version|effective|medicare|updated|issued|valid|renewal|scheduled|follow|copyright|form)\b/;
 
@@ -278,6 +282,8 @@ const MEANS: readonly (readonly [Flag, RegExp])[] = [
  * anything else ("sent to an outside lab"). Set as `pageOrder` is.
  */
 let pageLegend: ReadonlyMap<string, Flag | "note"> | undefined;
+/** Each page's own legend, by its number: `pageLegend` is the one of the row being read. */
+let legends: ReadonlyMap<number, ReadonlyMap<string, Flag | "note"> | undefined> | undefined;
 const LEGEND =
   /(?:^|[\s,;:(])([a-z*!↑↓]{1,2})\s?[=:]\s?([a-z ]+?)(?=\s*(?:[,;.)]|$|\s[a-z*!↑↓]{1,2}\s?[=:]))/g;
 const SIGN_LEGEND = new RegExp(
@@ -1788,14 +1794,40 @@ function byLanguage(lines: ScanText["lines"]): ScanText["lines"][] {
 function readOne(text: ScanText): ScanRow<LabKey>[] {
   const rows = pageRows(text);
   pageOrder = orderOf(rows);
-  pageLegend = legendOf(rows);
+  // A legend explains its own page's marks: another report in the file may mean something else by the same one.
+  const pages = new Map<number, PageRow[]>();
+  for (const row of rows) {
+    const page = row.cells[0]?.page ?? 0;
+    pages.set(page, [...(pages.get(page) ?? []), row]);
+  }
+  legends = new Map([...pages].map(([page, own]) => [page, legendOf(own)]));
   try {
     return readRows(rows);
   } finally {
     pageOrder = undefined;
     pageLegend = undefined;
+    legends = undefined;
   }
 }
+
+/**
+ * The rows of a page no day was proved for, once the day is said (`day`: an entry's own, which its rows go on)
+ * or set aside (none: for judging what was read of the rows themselves). The day's doubt is dropped, and a row
+ * with no other doubt is in none.
+ */
+export const labDaySaid = (rows: readonly ScanRow<LabKey>[], day?: string): ScanRow<LabKey>[] =>
+  rows.map(({ doubt, byField, ...row }) => {
+    if (!row.reading.unsure.includes("day"))
+      return { ...row, ...(doubt && { doubt }), ...(byField && { byField }) };
+    const unsure = row.reading.unsure.filter((key) => key !== "day");
+    const only = doubt === "unsure" && byField && !unsure.length;
+    return {
+      ...row,
+      reading: { values: { ...row.reading.values, ...(day && { day }) }, unsure },
+      ...(doubt && !only && { doubt }),
+      ...(byField && !only && { byField }),
+    };
+  });
 
 function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
   const tables = rows.map(tableOf);
@@ -1816,6 +1848,27 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     (new RegExp(`^${DATE}`).test(foldLine(under.text)) ||
       under.cells.some((cell) => isShapedUnit(cell.text.trim() || "-")));
   const pageOf = (at: number) => rows[at]?.cells[0]?.page ?? 0;
+  /** What ties a page to its report: its place in a count of pages ("Page 2 of 3"), and the report's numbers. */
+  const tiesOf = (page: number) => {
+    const ties = { at: 0, of: 0, ids: new Set<string>() };
+    rows.forEach((row, at) => {
+      if (pageOf(at) !== page) return;
+      const line = foldLine(row.text);
+      const counted = /\b(?:page|pagina|pag|hoja)\.? ?(\d{1,3}) (?:of|de|\/) ?(\d{1,3})\b/.exec(line);
+      if (counted) [ties.at, ties.of] = [Number(counted[1]), Number(counted[2])];
+      for (const [, id] of line.matchAll(REPORT_ID)) if (/\d/.test(id!)) ties.ids.add(id!);
+    });
+    return ties;
+  };
+  /** Whether two pages are one report's: both in one count of pages, or both with the same report number. */
+  const sameReport = (page: number, other: number) => {
+    if (page === other) return true;
+    const [mine, theirs] = [tiesOf(page), tiesOf(other)];
+    if ([...mine.ids].some((id) => theirs.ids.has(id))) return true;
+    // Another number where each page has one says another report, whatever the pages' count.
+    if (mine.ids.size && theirs.ids.size) return false;
+    return mine.of > 1 && mine.of === theirs.of && mine.at !== theirs.at;
+  };
   /**
    * A row's day: a date holds for its own page and its own report, and only a date named as when the sample
    * was taken proves one. Of those its page names, the nearest at or over the row (else the first); a page
@@ -1835,6 +1888,8 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       : before.length
         ? Math.max(...pagesOf(before))
         : Math.min(...pagesOf(dates));
+    // A page with no date of its own goes on from another only when it proves it is the same report.
+    if (!own.length && !sameReport(page, near)) return { day: null, mixed: true };
     const named = own.length ? own : dates.filter((date) => pageOf(date.row) === near);
     const proved = named.filter((date) => date.rank === 0);
     const chosen = proved.filter((date) => date.row <= at).at(-1) ?? proved[0];
@@ -1999,6 +2054,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
   let last: { at: number; row: PageRow; count: number } | null = null;
   for (let at = 0; at < rows.length; at++) {
     const row = rows[at]!;
+    pageLegend = legends?.get(pageOf(at));
     if (tables[at]) {
       table = tables[at]!;
       across = null;
@@ -2256,11 +2312,13 @@ const SPANISH_LINE = /\b(?:valor|resultado|rango|referencia|fecha|paciente|labor
  * Whether a row under a table's row is the rest of that row's name: it stands in the name's column alone, and
  * reads as words going on (a small letter, a bracket or a number first), where a panel's heading starts anew.
  */
+/** A name ends with its page: the next page's first line is its own (another lab's name, a heading). */
+const onePage = (row: PageRow, above: PageRow) => (row.cells[0]?.page ?? 0) === (above.cells[0]?.page ?? 0);
 const PANEL =
   /\b(?:panel|profile|perfil|count|differential|diferencial|chemistry|quimica|hematology|hematologia|urinalysis|uroanalisis|lipids?|lipidos|metabolic|thyroid|tiroides|studies|screen|serology|coagulation|electrolytes|electrolitos|hemograma|biometria)\b/;
 /** Whether a row under a table's row may be the end of its name though it starts anew: no heading by its look. */
 function mayGoOn(row: PageRow, above: PageRow, { columns }: Table) {
-  if (row.cells.length !== 1) return false;
+  if (row.cells.length !== 1 || !onePage(row, above)) return false;
   const at = columnAt(columns, row.places[0]!);
   const text = row.text.trim();
   const tall = above.place.bottom - above.place.top || 1;
@@ -2279,7 +2337,7 @@ function mayGoOn(row: PageRow, above: PageRow, { columns }: Table) {
 }
 
 function goesOn(row: PageRow, above: PageRow, { columns }: Table) {
-  if (row.cells.length !== 1) return false;
+  if (row.cells.length !== 1 || !onePage(row, above)) return false;
   const at = columnAt(columns, row.places[0]!);
   const text = row.text.trim();
   const tall = above.place.bottom - above.place.top || 1;

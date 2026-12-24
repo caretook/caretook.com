@@ -65,6 +65,14 @@ describe("the lab report sets", () => {
     },
   );
 
+  it("reads no row wrong without a mark of doubt, on any page of either set", () => {
+    // The fault that matters: a wrong row nothing asks a look at is saved as it stands.
+    const wrong = [...fitted, ...heldout]
+      .filter((score) => score.wrongUnmarked > 0)
+      .map((score) => [score.id, score.wrongUnmarked]);
+    expect(wrong).toEqual([]);
+  });
+
   it("names in its list of short pages only pages that are short", () => {
     const short = Object.fromEntries(
       [...fitted, ...heldout]

@@ -25,6 +25,7 @@ import {
   tickRows,
 } from "~/lib/scan/reviewRows";
 import { NamePicks } from "./NamePicks";
+import { LINE, saidIn, TAP } from "./reviewParts";
 import { ScanDialog } from "./ScanDialog";
 import { ScanReviewOne } from "./ScanReviewOne";
 
@@ -227,6 +228,13 @@ function PageReview<Key extends string>({
   const [refused, setRefused] = useState<{ message: string; row?: number } | null>(null);
   /** The page's day as picked: the one it opened with, until another is finished. */
   const [picked, setPicked] = useState(day?.value ?? "");
+  /** The rows the page's day is said for: those in doubt by it as the review opened. */
+  const dayRows = useRef(
+    new Set(opened.filter((row) => !!day?.settles && row.unsure.includes(day.settles)).map((row) => row.id)),
+  );
+  /** A row whose one doubt is the day asked once over the rows: nothing in the row itself is to check. */
+  const dayOnly = (row: ReviewRow<Key>) =>
+    !!day?.settles && !!row.byField && row.unsure.length === 1 && row.unsure[0] === day.settles;
   const [saving, setSaving] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const out = useRef(false);
@@ -385,6 +393,7 @@ function PageReview<Key extends string>({
         compact={compact!}
         tag={tag}
         look={look}
+        aside={dayOnly(row)}
         error={error}
         onOpen={(key) => openRow(row.id, key)}
         onSettle={(key) => setRows((now) => settleRow(now, row.id, key, rules))}
@@ -424,7 +433,7 @@ function PageReview<Key extends string>({
                   onChange={(next) => {
                     setPicked(next);
                     const key = day.settles;
-                    if (next && key) setRows((now) => settleAll(now, key, rules));
+                    if (next && key) setRows((now) => settleAll(now, dayRows.current, key, next, rules));
                   }}
                 />
               </InlineCalendars>
@@ -493,8 +502,14 @@ function PageReview<Key extends string>({
         </div>
         <div className="space-y-2 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
           <Message tone="error">{refused && refused.row === undefined ? refused.message : ""}</Message>
+          {/* The day comes first: said on a line of its own, where the eye goes for the button. */}
+          {day && !picked && (
+            <p className="text-muted text-end text-sm" data-scan-pick-day="">
+              {t("review.pickDay")}
+            </p>
+          )}
           <div className="flex flex-wrap items-center justify-end gap-2">
-            {toCheck > 0 && (
+            {toCheck > 0 && !(day && !picked) && (
               <Badge tone="warning" className="me-auto" data-scan-to-check={String(toCheck)}>
                 {t("review.toCheck", { count: toCheck })}
               </Badge>
@@ -585,12 +600,6 @@ function TickAll<Key extends string>({
 const HERE_BADGE = (here: Here, t: (key: "review.here") => string, other?: string) =>
   here === "other" && other ? other : t("review.here");
 
-/** A label's column and its value's: one width down a row, so the values line up. */
-const LINE = "grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-2";
-/** A value as a line to tap: the whole line is the button. */
-const TAP =
-  "rounded-field motion-colors hover:bg-base-200 active:bg-base-300 -mx-2 flex min-h-11 w-[calc(100%+1rem)] items-start gap-2 px-2 py-2.5 text-start";
-
 /** The one row open as boxes. */
 type Open<Key extends string> = {
   id: number;
@@ -611,6 +620,8 @@ type ItemProps<Key extends string> = {
   tag: string | null;
   /** Under "look closer": the printed line shows at rest. A ticked row keeps it for the tap that opens it. */
   look?: boolean;
+  /** Its one doubt is asked once for the page (the day): the row carries no badge for it. */
+  aside?: boolean;
   /** A tap on a line: the row opens, the cursor in that field's box. */
   onOpen: (key: Key) => void;
   onTick: () => void;
@@ -619,12 +630,6 @@ type ItemProps<Key extends string> = {
   onSettle: (key: Key) => void;
   /** An answer picked for a value in doubt: it is set, as typed. */
   onEdit: (key: Key, value: string) => void;
-};
-
-/** A field's value as it is said: a choice by its label. */
-const saidIn = <Key extends string>(field: ReviewField<Key>, values: Partial<Record<Key, string>>) => {
-  const value = values[field.key] ?? "";
-  return field.options?.find((option) => option.value === value)?.label ?? value;
 };
 
 /** The mark of a value read but not surely: on the value itself, never a tick's green. */
@@ -645,6 +650,8 @@ function badgesOf<Key extends string>(
   row: ReviewRow<Key>,
   tickable: boolean,
   pointed: boolean,
+  /** Its one doubt is asked once for the page (the day): no badge sends the eye to the row. */
+  aside: boolean,
   words: ReviewWords<Key>,
   t: (
     key:
@@ -663,7 +670,7 @@ function badgesOf<Key extends string>(
   if (!tickable) badges.push({ id: "noName", tone: "warning", text: t("review.noName") });
   // Where a "?" stands on a value, it says what to check: the badge is for a doubt with no value to point at,
   // and it goes once the person ticks the row.
-  if (tickable && row.doubt === "unsure" && !pointed && !row.ticked)
+  if (tickable && row.doubt === "unsure" && !pointed && !row.ticked && !aside)
     badges.push({ id: "check", tone: "warning", text: t("review.checkRow") });
   if (row.checked) badges.push({ id: "checked", tone: "neutral", text: t("review.checked") });
   return badges;
@@ -690,6 +697,7 @@ function ReviewItem<Key extends string>({
   error,
   tag,
   look,
+  aside,
   onOpen,
   onTick,
 }: ItemProps<Key>) {
@@ -778,7 +786,7 @@ function ReviewItem<Key extends string>({
             );
           })}
         </div>
-        <Badges badges={badgesOf(row, tickable, shown.some(doubted), words, t)} />
+        <Badges badges={badgesOf(row, tickable, shown.some(doubted), !!aside, words, t)} />
         {tag && (
           <p className="text-muted text-sm" data-scan-tag="">
             {tag}
@@ -816,6 +824,7 @@ function CompactItem<Key extends string>({
   error,
   tag,
   look,
+  aside,
   onOpen,
   onSettle,
   onEdit,
@@ -974,7 +983,7 @@ function CompactItem<Key extends string>({
           </div>
         )}
         <div className="empty:hidden pb-2">
-          <Badges badges={badgesOf(row, tickable, !!asked, words, t)} />
+          <Badges badges={badgesOf(row, tickable, !!asked, !!aside, words, t)} />
         </div>
         {note && (
           <p className="pb-1 text-sm" data-scan-note="">
@@ -1174,6 +1183,12 @@ function OpenRow<Key extends string>({
                   </p>
                 )}
                 {picks && <NamePicks {...picks} onPick={(near) => onDraft(key, near)} />}
+                {/* A warning on the row as its name stands in the box (an allergy it matches). */}
+                {key === rules.name && words.warn?.({ ...row.values, [key]: value }) && (
+                  <Message tone="warning" data-scan-warning="">
+                    {words.warn({ ...row.values, [key]: value })}
+                  </Message>
+                )}
                 {under && (
                   <p className="text-muted text-sm" data-scan-under="">
                     {under}

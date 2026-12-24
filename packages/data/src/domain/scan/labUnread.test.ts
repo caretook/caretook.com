@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { at, LAB_PAGES } from "./labPages.fixture";
-import { readLabReport as readAsIs } from "./labRules";
+import { labDaySaid, readLabReport as readAsIs } from "./labRules";
 import { dayAside } from "./labScore";
 import { typed } from "./pages.fixture";
 import { level } from "./scanText";
@@ -750,6 +750,120 @@ describe("a row ticks only on what is proved", () => {
       expect(days(pasted(top, HEAD, "Sodium\t139\t\tmmol/L\t135 - 145"))).toEqual([
         ["Sodium", null, "unsure", ["day"]],
       ]);
+  });
+
+  it("two reports in one file: a page's own collected date is its rows' day, and a page with none takes the page before's only when it proves it is the same report", () => {
+    const table = (name: string) => [TABLE, `${name} | 139 | mmol/L | 135 - 145`];
+    const days = (...pages: string[][]) =>
+      read(level(pages.flatMap((lines, at) => sheet(at, ...lines)))).map((row) => [
+        row.name,
+        row.day ?? null,
+        row.doubt,
+      ]);
+    // Its own date, whatever the page before says.
+    expect(
+      days(["Collected: 25/03/2026", ...table("Sodium")], ["Collected: 04/03/2026", ...table("Potassium")]),
+    ).toEqual([
+      ["Sodium", "2026-03-25", null],
+      ["Potassium", "2026-03-04", null],
+    ]);
+    // No date and nothing that ties it to the page before: another report, for all the page says.
+    expect(days(["Collected: 25/03/2026", ...table("Sodium")], table("Potassium"))).toEqual([
+      ["Sodium", "2026-03-25", null],
+      ["Potassium", null, "unsure"],
+    ]);
+    // "Page 2 of 2" after "Page 1 of 2", or the same report number: the same report goes on.
+    expect(
+      days(
+        ["Collected: 25/03/2026", ...table("Sodium"), "Page 1 of 2"],
+        [...table("Potassium"), "Page 2 of 2"],
+      ),
+    ).toEqual([
+      ["Sodium", "2026-03-25", null],
+      ["Potassium", "2026-03-25", null],
+    ]);
+    expect(
+      days(
+        ["Accession: MADEUP-0001", "Collected: 25/03/2026", ...table("Sodium")],
+        ["Accession: MADEUP-0001", ...table("Potassium")],
+      ),
+    ).toEqual([
+      ["Sodium", "2026-03-25", null],
+      ["Potassium", "2026-03-25", null],
+    ]);
+    // Another report's number: not the same report.
+    expect(
+      days(
+        ["Accession: MADEUP-0001", "Collected: 25/03/2026", ...table("Sodium")],
+        ["Accession: MADEUP-0002", ...table("Potassium")],
+      ),
+    ).toEqual([
+      ["Sodium", "2026-03-25", null],
+      ["Potassium", null, "unsure"],
+    ]);
+  });
+
+  it("a PDF's own lines (words and a page number, no places): each page keeps its own collected date, and an undated page takes none", () => {
+    const paged = (...pages: string[][]) =>
+      read(level(pages.flatMap((lines, page) => lines.map((text) => ({ text, page }))))).map((row) => [
+        row.name,
+        row.day ?? null,
+        row.doubt,
+      ]);
+    const HEAD = "Test\tResult\tUnits\tReference range";
+    const first = ["Collected: 25/03/2026", HEAD, "Sodium\t140\tmmol/L\t136 - 145"];
+    const glucose = "Glucose\t101\tmg/dL\t70 - 99";
+    for (const date of ["04/03/2026", "2026-03-04"])
+      expect(paged(first, ["Other Example Lab", `Collected: ${date}`, HEAD, glucose])).toEqual([
+        ["Sodium", "2026-03-25", null],
+        ["Glucose", "2026-03-04", null],
+      ]);
+    expect(paged(first, ["Harbor Example Clinic", "Patient: Ada Quill", HEAD, glucose])).toEqual([
+      ["Sodium", "2026-03-25", null],
+      ["Glucose", null, "unsure"],
+    ]);
+  });
+
+  it("a legend explains its own page's marks, never another report's in the same file", () => {
+    const page = (at: number, ...more: string[]) =>
+      sheet(
+        at,
+        "Collected: 12/01/2026",
+        TABLE,
+        "Sodium | 149 | H | 135 - 145".replace(" | H |", " H | mmol/L |"),
+        ...more,
+      );
+    const rows = read(level([...page(0, "H = Abnormal"), ...page(1)]));
+    expect(rows.map((row) => [row.name, row.flag])).toEqual([
+      ["Sodium", "abnormal"],
+      ["Sodium", "high"],
+    ]);
+  });
+
+  it("a day said for the rows no day was proved for: each takes it and loses that doubt, and no other", () => {
+    const found = readAsIs({
+      lines: typed(
+        "Reported: 12/02/2026",
+        HEAD,
+        "Sodium\t139\t\tmmol/L\t135 - 145",
+        "Potassium\t41\t\tmmol/L\t3.5 - 5.1",
+      ),
+      barcodes: [],
+    });
+    const rows = (said: typeof found) =>
+      said.map((row) => [row.reading.values.day ?? null, row.doubt ?? null, row.reading.unsure]);
+    expect(rows(found)).toEqual([
+      [null, "unsure", ["day"]],
+      [null, "unsure", ["day", "result"]],
+    ]);
+    expect(rows(labDaySaid(found, "2026-03-04"))).toEqual([
+      ["2026-03-04", null, []],
+      ["2026-03-04", "unsure", ["result"]],
+    ]);
+    expect(rows(labDaySaid(found))).toEqual([
+      [null, null, []],
+      [null, "unsure", ["result"]],
+    ]);
   });
 
   it("a mark nobody explains is kept in doubt on the flag, never dropped and never guessed", () => {
