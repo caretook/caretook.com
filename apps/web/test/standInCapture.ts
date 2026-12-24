@@ -1,4 +1,3 @@
-import type { FixtureLabel } from "@caretook/data/scan-labels";
 import type { ScanBarcode, ScanBox, ScanText } from "@caretook/data/domain";
 import { onTestFinished, vi } from "vitest";
 import type { CaptureFailure, Sorted, SortField } from "~/lib/native/textCapture";

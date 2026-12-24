@@ -143,7 +143,15 @@ const A_DAY = /^\W*(?:\d{1,4}[./-]\d{1,2}(?:[./-]\d{1,4})?|\p{L}{3,10}\.?\s+\d{1
 
 /** What a list says beside a medicine that no field here takes, by the word before it. */
 const UNREAD_LABEL =
-  /^\W*(?:reason|indication|purpose|used for|for|treats|notes?|comments?|condition|diagnosis|route|start(?:ed)?(?: date| on)?|end(?:ed)?(?: date| on)?|last (?:filled|taken|dose)|ordered(?: by| on)?|prescribed(?: by| on)?|written|authorized by|pharmacy|motivo|para|notas?|v[ií]a|inicio|recetado por)\s*:/i;
+  /^\W*(?:route|start(?:ed)?(?: date| on)?|last filled|ordered(?: by| on)?|prescribed(?: by| on)?|written|authorized by|pharmacy|v[ií]a|inicio|recetado por)\s*:/i;
+/**
+ * A label whose words may say anything of the medicine ("Notes: stopped 3/4", "Comments: hold before scan"):
+ * they go into no value, are read for a state, and are left over.
+ */
+const ASIDE_LABEL =
+  /^\W*(?:reason|indication|purpose|used for|for|treats|notes?|comments?|condition|diagnosis|last (?:taken|dose)|motivo|para|notas?)\s*:\s*/i;
+/** "Ended: 3/4/2026", "End date: last spring": anything after it but a no says the medicine was stopped. */
+const END_LABEL = /^\W*(?:end(?:ed)?(?: date| on)?|stop(?:ped)?(?: date| on)?|fin)\s*:\s*/i;
 /** A pharmacy's small print under a medicine: how many were sent and what is left, never how it is taken. */
 const SUPPLY =
   /\bdays?[- ]supply\b|^\W*(?:refills?|qty|quantity|copay|co-pay|rx\s*(?:#|no\b|number)|dispensed|suministro|surtidos?|cantidad)(?![\p{L}])/iu;
@@ -163,7 +171,8 @@ const LABEL_WORDS = new Set(
 /** A line that ends before its name does: "HYDROCODONE-". */
 const ENDS_OPEN = /[-/+&]\s*$/;
 
-type Kind = "name" | "strength" | "dose" | "form" | "directions" | "status" | "stopped" | "unread";
+type Kind =
+  "name" | "strength" | "dose" | "form" | "directions" | "status" | "stopped" | "unread" | "unknown";
 const HEADS: readonly [Kind, RegExp][] = [
   [
     "name",
@@ -183,11 +192,17 @@ const HEADS: readonly [Kind, RegExp][] = [
   // A day in this column says the medicine was stopped then.
   [
     "stopped",
-    /^(?:stop date|end date|date stopped|stopped(?: on)?|discontinued(?: on)?|fecha de suspension)$/,
+    /^(?:stop date|end date|end|ended|date stopped|stopped(?: on)?|discontinued(?: on)?|fecha de suspension)$/,
   ],
+  // Beside a medicine, and no part of how it is taken: who ordered it, where and when it was filled, how many.
   [
     "unread",
-    /^(?:brand(?: names?)?|route|rte|via|times?|schedule|prescriber|prescribed by|doctor|dr|md|provider|physician|ordered by|pharmacy|dates?|date filled|filled|last filled|last fill|fill date|start(?:ed)?(?: date)?|end|qty|quantity|days?(?: supply)?|supply|refills?(?: left)?|rx|rx (?:number|no)|reason|purpose|used for|what it(?: i)?s for|what for|for|indication|notes?|comments?|medico|farmacia|fecha|cantidad|motivo|notas|para que es|marca)$/,
+    /^(?:brand(?: names?)?|route|rte|via|prescriber|prescribed by|doctor|dr|md|provider|physician|ordered by|pharmacy|date filled|filled|last filled|last fill|fill date|start(?:ed)?(?: date)?|qty|quantity|days?(?: supply)?|supply|refills?(?: left)?|rx|rx (?:number|no)|medico|farmacia|cantidad|marca)$/,
+  ],
+  // A column whose words may say anything of the medicine: they go into no value, and are left over.
+  [
+    "unknown",
+    /^(?:times?|schedule|dates?|reason|purpose|used for|what it(?: i)?s for|what for|for|indication|notes?|comments?|fecha|motivo|notas|para que es)$/,
   ],
 ];
 
@@ -211,12 +226,12 @@ const headerOf = (row: PageRow): Header | null => {
   // A column nobody knows ("Initials", "Last reviewed") is one that isn't read, where the row is a header
   // without it: the medicine's column, or two that are read, and most of its cells known.
   const known = header.filter(({ kind }) => kind);
-  const read = known.filter(({ kind }) => kind !== "unread");
+  const read = known.filter(({ kind }) => kind !== "unread" && kind !== "unknown");
   const isHeader =
     read.length > 0 &&
     (known.length === header.length ||
       (known.length * 2 >= header.length && (read.length > 1 || read[0]!.kind === "name")));
-  return isHeader ? header.map((cell) => ({ ...cell, kind: cell.kind ?? "unread" })) : null;
+  return isHeader ? header.map((cell) => ({ ...cell, kind: cell.kind ?? "unknown" })) : null;
 };
 
 /** The column a line stands in: the one name it stands under, else the nearest; none under two. */
@@ -258,6 +273,38 @@ const statusOf = (text: string, asked = false): "stopped" | "active" | null => {
     if (stop && ONLY_A_DAY.test(said.slice(stop[0].length))) return "stopped";
   }
   return IS_ACTIVE.test(said) ? "active" : null;
+};
+
+/**
+ * Words that may say a medicine isn't taken as the rest of its line says: stopped, paused, held, finished,
+ * changed, or taken only on a condition. A row whose printed lines hold one, and that no rule called stopped,
+ * is never sure: the person reads the line.
+ */
+const WARY =
+  /(?<![\p{L}\d])(?:stop\p{L}*|discontinu\p{L}*|d\/c\p{L}*|dc'?e?d|inactiv\p{L}*|paus\p{L}*|hold\p{L}*|held|finish\p{L}*|quit|off|no longer|not tak\p{L}*|do(?:n['’]?t| not) (?:take|use|give)|chang\p{L}*|suspend\p{L}*|descontinu\p{L}*|interrump\p{L}*|dej\p{L}* de|ya no|cambi\p{L}*|only (?:if|when)|ended|expired|taper\p{L}*|wean\p{L}*)(?![\p{L}\d])/iu;
+/** Whether a Stopped or End column, or such a label, holds an answer: anything but nothing or a no. */
+const isAnswer = (text: string) =>
+  /[\p{L}\d]/u.test(text) &&
+  !/^\W*(?:no|n|none|n\/a|na|active|current|(?:still )?taking|not stopped|ongoing)\W*$/i.test(text);
+/**
+ * The few tokens a list prints beside a medicine that are harmless left over: a form's word, the labels a
+ * form or a card puts before a value, a plain yes to whether it is taken. So is a brand after "known as". Kept short on purpose: anything not here that went into no value
+ * leaves its row unsure. Unknown means unsure, never the other way round.
+ */
+const HARMLESS = new Set(
+  (
+    "tablet tablets tab tabs capsule capsules cap caps rx medication medicine drug name strength dose dosage " +
+    "directions instructions sig status medicamento nombre dosis active current yes activo"
+  ).split(" "),
+);
+const tokens = (text: string) => foldSearchText(text).match(/\p{L}+|\d+/gu) ?? [];
+/** The tokens of a row's printed lines that went into none of its values and aren't harmless. */
+const leftOver = (source: string, values: Readonly<Record<string, string | undefined>>) => {
+  const took = new Set(Object.values(values).flatMap((value) => tokens(value ?? "")));
+  return source
+    .split("\n")
+    .flatMap((line) => tokens(line.replace(LEAD, "").replace(KNOWN_AS, "")))
+    .filter((token) => !took.has(token) && !HARMLESS.has(token) && !formOf(token));
 };
 
 /** A word that names no direction: a medicine's, a person's, a garbled one. */
@@ -345,6 +392,8 @@ type Block = {
   statusAlone: boolean;
   /** Nothing else said so. */
   aloneOnly: boolean;
+  /** What the list itself set apart as no part of how the medicine is taken. */
+  ignored: readonly string[];
   /** How many of its rows stand over that word. */
   aloneAfter: number;
   unsure: boolean;
@@ -433,7 +482,10 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
         !states.includes(field) &&
         (BARE_COUNT.test(field) || opensVerbless(field) || startsDirections(field) || ORDER.test(field)),
     );
-    return [head, ...(told.length ? [told.join(" ")] : []), ...states].join(" - ");
+    // "discontinued 3/4", "stopped in March": the word alone, which a line's end is read for.
+    return [head, ...(told.length ? [told.join(" ")] : []), ...(states.length ? ["stopped"] : [])].join(
+      " - ",
+    );
   };
 
   /** A line no listed name opens, that reads as a medicine's all the same: words, then a strength or a form. */
@@ -662,6 +714,8 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
     const timeLeads: Kept[] = [];
     /** The line before, as printed: one that ends wanting its next ("Do not") is gone on with, whatever follows. */
     let before = "";
+    /** What a column or a label the list names as not a medicine's says: a reason, a prescriber. */
+    const ignored: string[] = [];
     /** Where the line before went. */
     let wrote: "kept" | "told" | null = null;
     /** Whether the directions are a grid's cells, each under its time. */
@@ -675,11 +729,27 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
       const kind = header ? kindAt(place, header) : undefined;
       const whole = line.text.trim();
       const lone = rows.some((row) => row.cells.length === 1 && row.cells[0] === line);
-      if (kind === "unread" || UNREAD_LABEL.test(whole) || SUPPLY.test(whole)) continue;
+      if (kind === "unread" || UNREAD_LABEL.test(whole) || SUPPLY.test(whole)) {
+        ignored.push(whole);
+        continue;
+      }
+      // A column no header word names: a state there is still the medicine's, and its other words are checked
+      // as left over.
+      const aside = ASIDE_LABEL.exec(whole);
+      if (kind === "unknown" || aside) {
+        if (statusOf(aside ? whole.slice(aside[0].length) : whole, true) === "stopped")
+          said("stopped", false);
+        continue;
+      }
+      const endLabel = END_LABEL.exec(whole);
+      if (endLabel) {
+        if (isAnswer(whole.slice(endLabel[0].length))) said("stopped", false);
+        continue;
+      }
       if (kind === "stopped") {
         // Anything there but a no ("Yes", "in October", a day) says it was.
-        if (/[\p{L}\d]/u.test(whole) && !/^\W*(?:no|n|none|n\/a|na|active|current)\W*$/i.test(whole))
-          said("stopped", false);
+        if (isAnswer(whole)) said("stopped", false);
+        else if (/[\p{L}\d]/u.test(whole)) ignored.push(whole);
         continue;
       }
       if (kind === "status") {
@@ -1031,6 +1101,7 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
       status,
       statusAlone,
       aloneOnly: statusAlone && !stoppedElse,
+      ignored,
       // The rows over the word alone: one is a list's line, more are a card.
       aloneAfter: rows.findIndex((row) => row.cells.length === 1 && BARE_STOPPED.test(row.text)),
       unsure: unsure || left || nothingBeside,
@@ -1201,7 +1272,7 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
       row.cells.some((cell) => /\d{2}|:/.test(cell.text) || words(cell.text).length > 4 || isName(cell.text))
     )
       return;
-    const draft: Header = row.cells.map((cell, i) => ({ place: row.places[i]!, kind: "unread" as const }));
+    const draft: Header = row.cells.map((cell, i) => ({ place: row.places[i]!, kind: "unknown" as const }));
     const under: PageRow[] = [];
     for (const below of rows.slice(at + 1, at + 40)) {
       if (below.cells.length < 2) break;
@@ -1306,8 +1377,8 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
     const told = stop ?? START_OF.exec(said);
     if (!told || opens(said) || startsUnknown(clean(said))) continue;
     // A line of directions that names another medicine ("Take 1 daily while taking aspirin") is its own
-    // medicine's; and what is taken is said of someone ("she takes …"), never at a line's start.
-    if (startsDirections(said) || opensVerbless(said) || (!stop && told.index === 0)) continue;
+    // medicine's.
+    if (startsDirections(said) || opensVerbless(said)) continue;
     const after = said.slice(told.index + told[0].length);
     const named = words(after).slice(0, 2);
     const two = lists.matchName(named.join(" "));
@@ -1349,7 +1420,7 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
       const kinds = row.cells.map((cell, i) =>
         /[\p{L}\d]/u.test(cell.text) ? kindAt(row.places[i]!, header!) : undefined,
       );
-      const told = kinds.some((kind) => kind && kind !== "name" && kind !== "unread");
+      const told = kinds.some((kind) => kind && kind !== "name" && kind !== "unread" && kind !== "unknown");
       const at = kinds.indexOf("name");
       if (told && at >= 0 && /\p{L}{3}/u.test(row.cells[at]!.text) && !startsDirections(row.cells[at]!.text))
         tabled.add(row);
@@ -1446,13 +1517,29 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
       !!values.strength && isOfTwo(values.strength) && !/[-/]| and | y /i.test(values.name ?? "-");
     const halved = halfAbove && ofTwo;
     halfAbove = !values.strength && !values.directions;
+    const source = one.entry.map((row) => row.text).join("\n");
+    // Such words on a line that names no listed medicine ("dose changed 12/01") may be said of the one above;
+    // one that ends in a colon heads what follows.
+    const above = found.at(-1);
+    if (above && !above.doubt && !stopped && !values.name && WARY.test(source) && !/:\s*$/.test(source))
+      above.doubt = "unsure";
+    // But for what the list itself set apart: a reason's column, an answer of no under "Stopped".
+    const printed = block.ignored.reduce((text, apart) => text.replace(apart, " "), source);
     found.push({
       reading: block.reading,
-      source: one.entry.map((row) => row.text).join("\n"),
+      source,
       ...(stopped
         ? { doubt: "stopped" as const }
         : // The line over a stop word that heads what follows may be the one it was said of: in doubt.
-          (block.unsure || halved || part === "allergies" || (heads && block.aloneOnly)) && {
+          (block.unsure ||
+            halved ||
+            part === "allergies" ||
+            (heads && block.aloneOnly) ||
+            WARY.test(printed) ||
+            // A second name of the same medicine (its brand in brackets) is no word left over.
+            leftOver(printed, values).some(
+              (token) => !values.name || lists.matchName(token) !== values.name,
+            )) && {
             doubt: "unsure" as const,
           }),
     });

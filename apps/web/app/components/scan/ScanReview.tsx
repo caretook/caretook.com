@@ -93,7 +93,9 @@ export function ScanReview<Key extends string>({
   }, [rows]);
   const press = usePressEnd();
 
+  // Never while a save is on its way: Escape and the phone's Back reach this too, and the write would finish.
   const cancel = () => {
+    if (out.current) return;
     // What a box still open holds counts as touched: it is kept first, and then asked about.
     flushSync(press.settle);
     if (isTouched(latest.current, opened)) setLeaving(true);

@@ -172,6 +172,8 @@ const PORTAL_ROWS: readonly FixtureRow[] = [
       form: "tablet",
       directions: "Take 1 tablet by mouth twice daily with breakfast and supper.",
     },
+    // "(GLUCOPHAGE)" is on no list here, so it is a word that went into no value.
+    doubt: "unsure",
   },
   {
     values: {
@@ -377,6 +379,7 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
           form: "tablet",
           directions: "Take 1 tablet by mouth every evening",
         },
+        doubt: "unsure",
       },
       { values: { name: "Metformin" }, doubt: "unsure" },
       // Cut off by the page's edge: what was read is filled, for the person to finish.
@@ -561,6 +564,8 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
           form: "tablet",
           directions: "Take 1 tablet by mouth every morning",
         },
+        // What it is for went into no value: every row of this page is left for the person to tick.
+        doubt: "unsure",
       },
       {
         values: {
@@ -569,8 +574,12 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
           form: "capsule",
           directions: "Take 1 capsule by mouth three times daily with food",
         },
+        doubt: "unsure",
       },
-      { values: { name: "Aspirin", strength: "81 mg", form: "tablet", directions: "Take 1 tablet daily" } },
+      {
+        values: { name: "Aspirin", strength: "81 mg", form: "tablet", directions: "Take 1 tablet daily" },
+        doubt: "unsure",
+      },
     ],
   },
   // How much is taken, not the tablet's strength: read, and left for the person to tick. How often is a part
@@ -591,7 +600,11 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
     ],
     rows: [
       { values: { name: "Lisinopril", strength: "10 mg", directions: "Daily" }, doubt: "unsure" },
-      { values: { name: "Metformin", strength: "500 mg", form: "tablet", directions: "Twice daily" } },
+      // "1000 mg" went into no value.
+      {
+        values: { name: "Metformin", strength: "500 mg", form: "tablet", directions: "Twice daily" },
+        doubt: "unsure",
+      },
     ],
   },
 ];
