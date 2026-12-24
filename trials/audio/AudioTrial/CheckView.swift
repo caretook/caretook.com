@@ -216,6 +216,9 @@ struct CheckView: View {
         doing = "Trying your voice: newer transcriber"
         let heard = await Listener.listen(file: file, language: .english, way: .newer, names: [])
         add("your voice, newer transcriber", !(heard.text ?? "").isEmpty, Self.say(heard))
+        if let text = heard.text, !text.isEmpty {
+            add("your voice, \(Way.mended.title.lowercased())", true, mendNames(text, names: store.script.english.taughtMedicines))
+        }
     }
 
     private func tryRecording() async {

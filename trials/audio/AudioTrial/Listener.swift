@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreMedia
 import Speech
 
 /// What one listen gave: the text, or how it failed.
@@ -41,24 +42,32 @@ final class Tally: @unchecked Sendable {
     private var results = 0
     private var finals = 0
     private var finalText = ""
-    private var lastText = ""
     private var notes: [String] = []
+    /// Text not marked finished, by the stretch of sound it is for. Dictation's short preset marks nothing finished.
+    private var unfinished: [(range: CMTimeRange, text: String)] = []
 
-    func result(_ text: String, final: Bool) {
+    func result(_ text: String, final: Bool, range: CMTimeRange = .invalid) {
         lock.withLock {
             results += 1
-            lastText = text
             if final {
                 finals += 1
                 finalText += text
+                unfinished = []
+            } else {
+                // A later text for the same stretch replaces the earlier; without a stretch it replaces them all.
+                unfinished.removeAll {
+                    !range.isValid || !$0.range.isValid || $0.range.start == range.start
+                        || !CMTimeRangeGetIntersection($0.range, otherRange: range).isEmpty
+                }
+                unfinished.append((range, text))
             }
         }
     }
 
     func note(_ what: String) { lock.withLock { notes.append(what) } }
 
-    /// The finished text; when nothing was marked finished, the last text that came.
-    var text: String { lock.withLock { finalText.isEmpty ? lastText : finalText } }
+    /// The finished text, then what came after it and was never marked finished.
+    var text: String { lock.withLock { finalText + unfinished.map(\.text).joined() } }
 
     var detail: String {
         lock.withLock { (["results \(results)", "finals \(finals)"] + notes).joined(separator: ", ") }
@@ -90,7 +99,7 @@ enum Listener {
             let transcriber = SpeechTranscriber(locale: locale, preset: .transcription)
             return (transcriber, {
                 for try await result in transcriber.results {
-                    tally.result(String(result.text.characters), final: result.isFinal)
+                    tally.result(String(result.text.characters), final: result.isFinal, range: result.range)
                 }
             })
         }
@@ -107,7 +116,7 @@ enum Listener {
         )
         return (transcriber, {
             for try await result in transcriber.results {
-                tally.result(String(result.text.characters), final: result.isFinal)
+                tally.result(String(result.text.characters), final: result.isFinal, range: result.range)
             }
         })
     }
