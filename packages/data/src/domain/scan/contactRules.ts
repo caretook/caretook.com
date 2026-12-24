@@ -41,6 +41,12 @@ const ANY_PHONE = new RegExp(String.raw`(?<![\d/])\+?\(?\d[\d().\s-]{5,20}\d(?![
 const FAX_BEFORE = /(?:^|[^\p{L}])(?:fax|facsimile|telefax|f)\s*(?:no|num|number|#)?\s*[.:#)]*\s*$/iu;
 /** The same said after it: "555-0199 (fax)". */
 const FAX_AFTER = /^\s*[([-]?\s*(?:fax|facsimile|telefax)\b/i;
+const FAX_BRACKETED = /^\s*[([]\s*(?:fax|facsimile|telefax)\b[^)\]]*[)\]]/i;
+/** The words before a number that call it a phone. */
+const SAYS_PHONE =
+  /(?<![\p{L}])(?:tel|telephone|phone|ph|office|main|direct|cell|mobile|tel[eé]fono)\s*(?:no|num|number|#)?\s*[.:#)]*\s*$/iu;
+/** The word alone on its line: the number under it is the fax. */
+const FAX_ALONE = /^\W*(?:fax|facsimile|telefax)(?:\s*(?:no|num|number|#))?\W*$/i;
 /** The words a phone number stands among, that say nothing else. */
 const PHONE_WORDS = set(
   "phone ph tel telephone office main direct mobile cell cellular fax facsimile telefax f p t o m c w h call " +
@@ -63,12 +69,15 @@ function phonesIn(text: string, labelled = false): Phone[] {
     });
   const usual = found(USUAL_PHONE);
   const all = usual.length || !labelled ? usual : found(ANY_PHONE);
-  return all.map((phone, i) => ({
-    ...phone,
-    fax:
-      FAX_BEFORE.test(text.slice(i ? all[i - 1]!.end : 0, phone.at)) ||
-      FAX_AFTER.test(text.slice(phone.end, all[i + 1]?.at)),
-  }));
+  return all.map((phone, i) => {
+    const lead = text.slice(i ? all[i - 1]!.end : 0, phone.at);
+    const tail = text.slice(phone.end, all[i + 1]?.at);
+    // Between two numbers the word is one's only: the first's in brackets ("… (fax) …"), else the second's,
+    // where it leads up to it ("Tel: … Fax: …").
+    const before = FAX_BEFORE.test(lead) && !(i > 0 && FAX_BRACKETED.test(lead));
+    const after = FAX_AFTER.test(tail) && (!all[i + 1] || FAX_BRACKETED.test(tail) || !FAX_BEFORE.test(tail));
+    return { ...phone, fax: before || after };
+  });
 }
 
 /** A text without the phones found in it. */
@@ -485,10 +494,15 @@ export function contactRows(text: Pick<ScanText, "lines">): ScanRow<ContactField
   {
     let header: Header | null = null;
     let patient = false;
+    /** The line before was the word "Fax" alone: a number under it is nobody's phone. */
+    let underFax = false;
     for (const row of rows) {
       const table = headerOf(row);
       const heading = !table && headingOf(row);
-      if (table || heading) {
+      const faxed = underFax && row.cells.length === 1 && /^[\d\s().+x-]+$/i.test(row.text);
+      underFax = row.cells.length === 1 && FAX_ALONE.test(row.text);
+      if (faxed) dropped.add(row);
+      else if (table || heading) {
         header = table;
         patient = false;
         dropped.add(row);
@@ -563,6 +577,8 @@ export function contactRows(text: Pick<ScanText, "lines">): ScanRow<ContactField
     let saidAt = -2;
     const address: string[] = [];
     let addressOpen = false;
+    /** The line before was the word "Fax" alone. */
+    let faxNext = false;
 
     const phone = (number: string, at: number) => {
       if (closed) return;
@@ -611,6 +627,10 @@ export function contactRows(text: Pick<ScanText, "lines">): ScanRow<ContactField
     const take = (said: string, at: number, column?: Column) => {
       let line = said.trim();
       if (!line || column === "unread" || column === "fax") return;
+      // "Fax:" over its number: the number is nobody's phone.
+      const underFax = faxNext;
+      faxNext = !column && FAX_ALONE.test(line);
+      if (faxNext || (underFax && !column && /^[\d\s().+x-]+$/i.test(line))) return;
       step++;
       const wasOpen = addressOpen;
       addressOpen = false;
@@ -634,7 +654,15 @@ export function contactRows(text: Pick<ScanText, "lines">): ScanRow<ContactField
           closed = true;
           return;
         }
-        if (FAX_LABEL.test(label.label) || UNREAD_LABEL.test(label.label)) return;
+        if (FAX_LABEL.test(label.label)) {
+          // "Fax: … Tel: …": a number after it that its own word calls a phone is one.
+          const all = phonesIn(line, true);
+          for (const [i, found] of all.entries())
+            if (i > 0 && !found.fax && SAYS_PHONE.test(line.slice(all[i - 1]!.end, found.at)))
+              phone(found.number, at);
+          return;
+        }
+        if (UNREAD_LABEL.test(label.label)) return;
         if (SPECIALTY_LABEL.test(label.label)) return specialty(label.rest, at);
         if (ADDRESS_LABEL.test(label.label)) {
           if (!label.rest) return;
