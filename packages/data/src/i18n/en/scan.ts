@@ -61,8 +61,8 @@ export const scan = defineNamespace("scan", {
   },
   // The list of what a scanned page held, checked before anything is saved.
   review: {
-    found_one: "{{count}} found. Tick what you want to add.",
-    found_other: "{{count}} found. Tick what you want to add.",
+    found_one: "{{count}} found. Compare it with the page, then tick it to add it.",
+    found_other: "{{count}} found. Compare each with the page, then tick what to add.",
     save: "Add",
     here: "Already here",
     twice: "Twice on this page",
