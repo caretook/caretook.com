@@ -43,7 +43,7 @@ export const withMarks = (recording: ScanRecording, marks: Marks | undefined): S
           Object.entries(recording.states).map(([key, state]) => {
             const mark = marks[key];
             const fits = mark === "wrong" ? state === "right" : mark === "missing" && state === "empty";
-            return [key, fits ? mark : state];
+            return [key, fits && mark ? mark : state];
           }),
         ),
       };
