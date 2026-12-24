@@ -43,23 +43,35 @@ const POINTS: Record<string, readonly LabKey[]> = {
   day: ["day"],
 };
 
-/** One page's read rows against its right ones, matched by name and value in the page's order. */
+/**
+ * How a read row is paired with a right one, the strictest way first, each way over the whole page before the
+ * next: a test printed under several dates is paired by its day, so a value under the wrong date is a wrong
+ * value there, never a right value with a wrong day.
+ */
+const PAIRS: readonly (readonly LabKey[])[] = [
+  ["name", "result", "day"],
+  ["name", "day"],
+  ["name", "result"],
+  ["name"],
+];
+
+/** One page's read rows against its right ones, paired by test and day in the page's order. */
 export function scoreLabPage(page: LabFixturePage, read: readonly ScanRow<LabKey>[]): LabPageScore {
   const left = [...read];
   const misses: string[] = [];
   let [right, sure, wrongUnmarked, wrongValueUnmarked, missed] = [0, 0, 0, 0, 0];
   const unmarked = read.filter((row) => row.doubt !== "unsure").length;
-  const take = (row: LabFixtureRow, same: (values: Partial<Record<LabKey, string>>) => boolean) => {
-    const at = left.findIndex(({ reading }) => same(reading.values));
-    return at < 0 ? undefined : left.splice(at, 1)[0];
-  };
+  const paired = new Map<LabFixtureRow, ScanRow<LabKey>>();
+  for (const keys of PAIRS)
+    for (const row of page.rows) {
+      if (paired.has(row)) continue;
+      const at = left.findIndex(({ reading }) =>
+        keys.every((key) => said(reading.values[key]) === said(row.values[key])),
+      );
+      if (at >= 0) paired.set(row, left.splice(at, 1)[0]!);
+    }
   for (const row of page.rows) {
-    const found =
-      take(
-        row,
-        (values) =>
-          said(values.name) === said(row.values.name) && said(values.result) === said(row.values.result),
-      ) ?? take(row, (values) => said(values.name) === said(row.values.name));
+    const found = paired.get(row);
     if (!found) {
       misses.push(`missed ${JSON.stringify(row.values)}`);
       missed++;

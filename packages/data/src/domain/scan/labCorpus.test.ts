@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LAB_HELDOUT, LAB_PAGES, labTotals, scoreLabPages } from "./labScore";
+import { LAB_HELDOUT, LAB_PAGES, labTotals, scoreLabPage, scoreLabPages } from "./labScore";
 
 const fitted = scoreLabPages(LAB_PAGES);
 const heldout = scoreLabPages(LAB_HELDOUT);
@@ -11,6 +11,34 @@ const heldout = scoreLabPages(LAB_HELDOUT);
  * both sets' totals, and each fitted page's misses.
  */
 const SHORT: Record<string, number> = { LH08SpanishPasted: 45 };
+
+describe("the scorer", () => {
+  const row = (name: string, result: string, day: string) => ({ values: { name, result, day }, source: "" });
+  const page = {
+    id: "TwoDates",
+    layout: "a test under two dates",
+    lines: [],
+    rows: [row("Sodium", "140", "2026-12-01"), row("Sodium", "138", "2026-09-02")],
+  };
+  const read = (rows: ReturnType<typeof row>[]) =>
+    rows.map(({ values, source }) => ({ reading: { values, unsure: [] }, source }));
+
+  it("pairs a test printed under two dates by its day, whatever the order read", () => {
+    const score = scoreLabPage(page, read([...page.rows].reverse()));
+    expect([score.right, score.of, score.wrongValueUnmarked]).toEqual([12, 12, 0]);
+  });
+
+  it("counts a value under the wrong date as a value on the wrong row", () => {
+    const swapped = read([row("Sodium", "138", "2026-12-01"), row("Sodium", "140", "2026-09-02")]);
+    const score = scoreLabPage(page, swapped);
+    expect([score.right, score.wrongValueUnmarked, score.missed]).toEqual([10, 2, 0]);
+  });
+
+  it("pairs a row read with no day by its value, and takes the day's point", () => {
+    const score = scoreLabPage(page, read([row("Sodium", "138", ""), row("Sodium", "140", "")]));
+    expect([score.right, score.wrongValueUnmarked]).toEqual([10, 0]);
+  });
+});
 
 describe("the lab report sets", () => {
   if (process.env.LAB_TABLE) {
