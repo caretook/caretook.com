@@ -21,7 +21,6 @@ export default {
       },
       reminders: {
         title: "Recordatorios",
-        page: "Tus recordatorios",
         explained: "Recordatorios de este grupo, por correo o como notificaciones en tus dispositivos.",
         todosNote:
           "Las tareas que te asignan te lo recuerdan la mañana en que vencen, o 1 h antes de la hora de vencimiento.",
