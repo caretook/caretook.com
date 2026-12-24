@@ -293,12 +293,14 @@ const digitsOfTruth = (known) => known.numbers.join("").replace(/\D/g, "");
  * The plain list's counts, per group and answer by answer: `digits` (the bare list right and whole, or not),
  * then what the cutting made of it: one cut and right, ONE CUT AND WRONG, several, none; `unit` where the truth
  * names one and a cut gave one; and `photos`: every answer of a photo one cut, agreeing and right, or wrong.
+ * `runsOf` says where a photo's answers are: the phone's model's by default, or any other reader's, each
+ * `{text}` (its digits as it gave them, a number a line or not), so one scorer serves whatever reads.
  */
-export function scoreList(photos, truth) {
+export function scoreList(photos, truth, runsOf = (photo) => photo.model?.listRuns) {
   const groups = {};
   for (const photo of photos) {
     const known = truth[photo.id];
-    const runs = photo.model?.listRuns;
+    const runs = runsOf(photo);
     if (!known || !Array.isArray(runs) || runs.length === 0) continue;
     const device = photo.group.split(" ")[0];
     const group = (groups[photo.group] ??= {
@@ -336,9 +338,9 @@ export function scoreList(photos, truth) {
 }
 
 /** The plain list's lines: the bare list first, then the dangerous count. */
-export function reportList(groups) {
+export function reportList(groups, reader = "the plain list") {
   const names = Object.keys(groups).sort();
-  if (names.length === 0) return "the plain list: no answers fetched yet";
+  if (names.length === 0) return `${reader}: no answers yet`;
   const sum = (pick) => names.reduce((total, name) => total + pick(groups[name]), 0);
   const line = (group) =>
     `the bare list right and whole ${group.digits.right} of ${group.answers}; cut: one and right ${group.cut.right}, ` +
@@ -360,7 +362,7 @@ export function reportList(groups) {
     ),
   };
   return [
-    `the plain list, our rules naming the numbers, ${sum((group) => group.photos)} photos: ${line(all)}`,
+    `${reader}, our rules naming the numbers, ${sum((group) => group.photos)} photos: ${line(all)}`,
     ...names.map((name) => `  ${name}: ${line(groups[name])}`),
   ].join("\n");
 }

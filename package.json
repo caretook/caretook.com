@@ -67,7 +67,8 @@
     "docs:budget": "node scripts/project/doc-budget.mjs warn",
     "scan:model-try": "node scripts/scan-check/pullModelTry.mjs",
     "scan:display-try": "node scripts/scan-check/pullDisplayTry.mjs",
-    "scan:read-displays": "node scripts/scan-check/readDisplays.mjs"
+    "scan:read-displays": "node scripts/scan-check/readDisplays.mjs",
+    "scan:display-sets": "node scripts/scan-check/displaySets.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
