@@ -26,6 +26,7 @@ import {
   withSnap,
   withStill,
 } from "./displayTry";
+import { AskPhoto } from "./askPhoto";
 import { DisplayModelLook } from "./displayModelLook";
 import { DISPLAY_PHOTO_KIND } from "./displayTryNames";
 
@@ -212,6 +213,7 @@ export function DisplayTry({ onBack }: { onBack: () => void }) {
   return (
     <main className="flex h-dvh flex-col gap-3 overflow-y-auto bg-base-100 p-4">
       <h1 className="text-xl font-semibold">Try a device's display</h1>
+      <AskPhoto />
       <DisplayModelLook />
       <p className="text-sm">
         Take one photo of the device's screen with the phone's camera. After the photo, move and scale it so

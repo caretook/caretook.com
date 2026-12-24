@@ -17,11 +17,24 @@ class DisplayModel: CAPPlugin, CAPBridgedPlugin {
     let identifier = "DisplayModel"
     let jsName = "DisplayModel"
     let pluginMethods: [CAPPluginMethod] = [
-        CAPPluginMethod(name: "readKept", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "readKept", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "askPhoto", returnType: CAPPluginReturnPromise)
     ]
 
     private static func isId(_ id: String) -> Bool {
         id.range(of: "^[0-9a-f-]{36}$", options: .regularExpression) != nil
+    }
+
+    /// Asks the model the page's `question` about the page's `picture` (a JPEG, base64), and answers `text` and
+    /// `seconds`, or `failed`. Nothing is written: the photo lives only in the page, and goes when it closes.
+    @objc func askPhoto(_ call: CAPPluginCall) {
+        guard #available(iOS 27, *) else { return call.resolve(["failed": "unavailable"]) }
+        guard let question = call.getString("question"), !question.isEmpty, question.count <= 500,
+            let sent = call.getString("picture"), let data = Data(base64Encoded: sent),
+            let source = CGImageSourceCreateWithData(data as CFData, nil),
+            let picture = CGImageSourceCreateImageAtIndex(source, 0, nil)
+        else { return call.resolve(["failed": "photo"]) }
+        Task { @MainActor in call.resolve(await Eyes.ask(picture, question, as: Eyes.looker)) }
     }
 
     /// Asks the model about every kept photo in the page's `folder`, `runs` times each, with the fixed form of
@@ -56,6 +69,13 @@ class DisplayModel: CAPPlugin, CAPBridgedPlugin {
                     let picture = CGImageSourceCreateImageAtIndex(source, 0, nil)
                 else { continue }
                 photos += 1
+                // First, with no hint of what it is: which kind of device?
+                var kinds: [[String: Any]] = []
+                for _ in 0..<runs {
+                    let one = await Eyes.ask(picture, Eyes.whichKind, as: Eyes.looker)
+                    if one["text"] != nil { answers += 1 } else { failures += 1 }
+                    kinds.append(one)
+                }
                 var said: [[String: Any]] = []
                 for _ in 0..<runs {
                     let one = await Eyes.ask(picture, form)
@@ -63,7 +83,8 @@ class DisplayModel: CAPPlugin, CAPBridgedPlugin {
                     said.append(one)
                 }
                 let record: [String: Any] = [
-                    "kind": "caretook-display-model", "device": device, "system": version, "runs": said
+                    "kind": "caretook-display-model", "device": device, "system": version, "runs": said,
+                    "kindRuns": kinds
                 ]
                 let file = folder.appendingPathComponent("\(id).model.json")
                 if let data = try? JSONSerialization.data(withJSONObject: record),
@@ -110,13 +131,20 @@ private enum Eyes {
             + "Ignore a clock, a date or a memory number."
     }
 
-    static func ask(_ picture: CGImage, _ question: String) async -> [String: Any] {
+    static let reader = "You read the digits on the screen of a home health device from a photo of it."
+    static let looker = "You answer a question about a photo, briefly, from what the photo shows."
+    static let whichKind =
+        "Which kind of device is in this photo? Answer with exactly one of these and nothing else: "
+        + "cuff, oximeter, thermometer, scale, glucose meter, other, can't tell. "
+        + "(cuff means a blood pressure monitor; oximeter a fingertip pulse oximeter.)"
+
+    static func ask(_ picture: CGImage, _ question: String, as role: String = reader) async -> [String: Any] {
         guard isAvailable else { return ["failed": "unavailable"] }
         let started = ContinuousClock.now
         let asking = Task { () throws -> String in
             let session = LanguageModelSession(
                 model: SystemLanguageModel.default,
-                instructions: "You read the digits on the screen of a home health device from a photo of it.")
+                instructions: role)
             let response = try await session.respond {
                 question
                 Attachment(picture)

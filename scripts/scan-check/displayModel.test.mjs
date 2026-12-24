@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { parseAnswer, reportModel, scoreModel, sureOf } from "./displayModel.mjs";
+import { kindOf, parseAnswer, reportModel, scoreModel, sureOf } from "./displayModel.mjs";
 
 const runs = (...texts) => texts.map((text) => (text === null ? { failed: "timeout" } : { text }));
 
@@ -51,7 +51,33 @@ test("the counts put a wrong and sure reading first", () => {
     wrong: 1,
     notSure: { disagree: 1 },
     single: { right: 5, wrong: 4, none: 0 },
+    kind: { right: 0, wrong: 0, notSure: 0, unasked: 3 },
   });
   expect(reportModel(groups).split("\n")[0]).toContain("WRONG AND SURE 1");
   expect(reportModel({})).toContain("no answers");
+});
+
+test("the kind of device is sure only when every answer names the same one of the list", () => {
+  expect(kindOf(runs("cuff", "Cuff.", " cuff "))).toEqual({ kind: "cuff" });
+  expect(kindOf(runs("cuff", "scale", "cuff"))).toEqual({ notSure: "disagree" });
+  expect(kindOf(runs("a blood pressure monitor", "cuff", "cuff"))).toEqual({ notSure: "form" });
+  expect(kindOf(runs("can't tell", "can't tell", "can't tell"))).toEqual({ notSure: "cantTell" });
+  expect(kindOf(runs("cuff", null, "cuff"))).toEqual({ notSure: "form" });
+  const good = "WEIGHT=70.5 UNIT=kg";
+  const photo = (id, ...kinds) => ({
+    id,
+    group: "scale real",
+    model: { runs: runs(good, good, good), kindRuns: runs(...kinds) },
+  });
+  const known = { numbers: ["70.5"] };
+  const groups = scoreModel(
+    [
+      photo("a", "scale", "scale", "scale"),
+      photo("b", "cuff", "cuff", "cuff"),
+      photo("c", "scale", "other", "scale"),
+    ],
+    { a: known, b: known, c: known },
+  );
+  expect(groups["scale real"].kind).toEqual({ right: 1, wrong: 1, notSure: 1, unasked: 0 });
+  expect(reportModel(groups)).toContain("with no hint: right 1, wrong and sure 1, not sure 1");
 });

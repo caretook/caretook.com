@@ -68,6 +68,21 @@ export function sureOf(device, runs) {
   return form.plausible(read[0]) ? { values: read[0] } : { notSure: "implausible" };
 }
 
+const KINDS = ["cuff", "oximeter", "thermometer", "scale", "glucose meter", "other", "can't tell"];
+
+/** The kind of device the runs name with no hint: sure only when every answer is one of the list and all agree. */
+export function kindOf(runs) {
+  if (!Array.isArray(runs) || runs.length < 2) return { notSure: "runs" };
+  const said = runs.map((run) =>
+    typeof run?.text === "string"
+      ? run.text.trim().toLowerCase().replace(/\.$/, "").replace("\u2019", "'")
+      : null,
+  );
+  if (said.some((one) => !KINDS.includes(one))) return { notSure: "form" };
+  if (said.some((one) => one !== said[0])) return { notSure: "disagree" };
+  return said[0] === "can't tell" ? { notSure: "cantTell" } : { kind: said[0] };
+}
+
 const same = (values, truth) =>
   values.length === truth.numbers.length && values.every((value, at) => value === Number(truth.numbers[at]));
 
@@ -87,7 +102,10 @@ export function scoreModel(photos, truth) {
       wrong: 0,
       notSure: {},
       single: { right: 0, wrong: 0, none: 0 },
+      kind: { right: 0, wrong: 0, notSure: 0, unasked: 0 },
     });
+    const named = photo.model.kindRuns ? kindOf(photo.model.kindRuns) : undefined;
+    group.kind[!named ? "unasked" : !named.kind ? "notSure" : named.kind === device ? "right" : "wrong"] += 1;
     group.photos += 1;
     const sure = sureOf(device, photo.model.runs);
     if (sure.values) group[same(sure.values, known) ? "right" : "wrong"] += 1;
@@ -122,6 +140,11 @@ export function reportModel(groups) {
         `${why ? ` (${why})` : ""}; each answer alone: right ${group.single.right}, wrong ${group.single.wrong}, ` +
         `none or not the form ${group.single.none}`,
     );
+    if (group.kind.unasked < group.photos)
+      lines.push(
+        `    which kind of device, with no hint: right ${group.kind.right}, wrong and sure ${group.kind.wrong}, ` +
+          `not sure ${group.kind.notSure}`,
+      );
   }
   return lines.join("\n");
 }
