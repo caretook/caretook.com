@@ -3,13 +3,21 @@
 // range can be checked before a branch is pushed:
 //
 //   node scripts/scan-check/checkLeak.mjs --staged | --message <file> | --range <base>..<tip>
+//   node scripts/scan-check/checkLeak.mjs <one of those> --looked <file:line> --by <who>
 //
 // A word of four letters or more, or a number of three digits or more, that a recording holds fails an added
 // line unless the repo already had it, a word list has it or it is a label's own word. It names the file, the
 // line and how many, never the word. Without a recordings folder, as in CI, there is nothing to compare.
+//
+// A made-up line can say a common word that a label says too. The rule is not loosened for that (one medicine's
+// name alone is the leak): someone who did not write the line opens it, and `--looked` writes down that they
+// did, in the recordings folder and never the repo (which line matched says something about a label). The entry
+// holds a hash of the line as it is, so a changed line is refused anew, and the guard then says the place as a
+// note. Whoever checks a branch can't pass that branch's own lines.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { chmodSync, existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { allowed, COMMITTED_FOLDER, isRecording } from "./checkRecordings.mjs";
@@ -280,7 +288,80 @@ export function check(cwd, argv, dir = recordingsPlace()) {
   } catch {
     has = false;
   }
-  return leaks(lines, recorded, (token) => has && inRepo(cwd, base, token), wordList());
+  // Each place with the hash of its line as it is: what a look is tied to.
+  return leaks(lines, recorded, (token) => has && inRepo(cwd, base, token), wordList()).map((found) => ({
+    ...found,
+    hash: lineHash(found.file, lines.find((one) => one.file === found.file && one.line === found.line).text),
+  }));
+}
+
+/** Where the looks are written down: beside the recordings, for their owner only, never in the repo. */
+export const LOOKED_FILE = "looked.json";
+
+/** A place's line as it is, and where: a line moved to another file, or changed by a letter, is another line. */
+export const lineHash = (file, text) =>
+  createHash("sha256")
+    .update(/^(the|a) commit message/.test(file) ? "a commit message" : file)
+    .update("\0")
+    .update(text)
+    .digest("hex");
+
+/** The looks written down, by line hash; none when nobody has looked. */
+export function looks(dir) {
+  const file = join(dir, LOOKED_FILE);
+  return existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
+}
+
+/** The branch being checked: whoever works on it wrote its lines. */
+const branchOf = (cwd) => {
+  try {
+    return git(cwd, ["rev-parse", "--abbrev-ref", "HEAD"]).trim();
+  } catch {
+    return "";
+  }
+};
+
+/**
+ * What the guard found, in two: the places it refuses, and those someone else looked at and found a coincidence
+ * (`noted`, each with who and when). A look by the branch being checked counts for nothing there.
+ */
+export function sifted(cwd, argv, dir = recordingsPlace()) {
+  const found = check(cwd, argv, dir);
+  if (!found.length) return { refused: [], noted: [] };
+  const looked = looks(dir);
+  const mine = branchOf(cwd);
+  const passes = ({ hash }) => looked[hash] && looked[hash].by !== mine;
+  return {
+    refused: found.filter((one) => !passes(one)),
+    noted: found.filter(passes).map((one) => ({ ...one, by: looked[one.hash].by, on: looked[one.hash].on })),
+  };
+}
+
+/**
+ * Writes down that `by` opened the refused place `place` ("<file>:<line>", as the guard prints it) and found a
+ * coincidence. Refuses a place the guard doesn't name, and a look by the branch that is checked out: whoever
+ * wrote a line is not the one to pass it.
+ */
+export function look(
+  cwd,
+  argv,
+  place,
+  by,
+  dir = recordingsPlace(),
+  today = new Date().toISOString().slice(0, 10),
+) {
+  if (!by?.trim()) throw new Error("say who looked: --by <who>");
+  if (by === branchOf(cwd))
+    throw new Error("whoever wrote a line is not the one to pass it: another session looks");
+  const one = check(cwd, argv, dir).find(({ file, line }) => `${file}:${line}` === place);
+  if (!one)
+    throw new Error("the guard refuses no such place there: give it as the guard prints it, <file>:<line>");
+  const file = join(dir, LOOKED_FILE);
+  const all = { ...looks(dir), [one.hash]: { by, on: today } };
+  writeFileSync(`${file}.part`, `${JSON.stringify(all, null, 2)}\n`, { mode: 0o600 });
+  chmodSync(`${file}.part`, 0o600);
+  renameSync(`${file}.part`, file);
+  return one;
 }
 
 /**
@@ -316,9 +397,27 @@ export function photoLeaks(cwd, argv, dir = recordingsPlace()) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const args = process.argv.slice(2);
+  const at = args.indexOf("--looked");
+  if (at >= 0) {
+    try {
+      const by = args.includes("--by") ? args[args.indexOf("--by") + 1] : "";
+      look(process.cwd(), args.slice(0, at), args[at + 1], by);
+      console.log("written down: the guard will say that place as a note, until its line changes");
+      process.exit(0);
+    } catch (error) {
+      console.error(String(error.message ?? error));
+      process.exit(64);
+    }
+  }
   let found;
   try {
-    found = check(process.cwd(), process.argv.slice(2));
+    const { refused, noted } = sifted(process.cwd(), args);
+    found = refused;
+    for (const { file, line, by, on } of noted)
+      console.error(
+        `caretook hooks: noted: ${file}:${line} says a word a recording says too; ${by} looked on ${on}: a coincidence`,
+      );
   } catch (error) {
     console.error(String(error.message ?? error));
     process.exit(64);
@@ -339,7 +438,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (photos.length) process.exit(1);
   if (found.length) {
     console.error(
-      "  Nothing from a real label goes into a commit: write made-up text there (docs/domain/scan-recordings.md).",
+      "  Nothing from a real label goes into a commit: write made-up text there (docs/domain/scan-recordings.md).\n" +
+        "  A made-up line that only happens to say a label's word: another session opens it, then --looked <file:line> --by <who>.",
     );
     process.exit(1);
   }

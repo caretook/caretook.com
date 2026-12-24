@@ -1,9 +1,20 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { addedLines, check, inRepo, leaks, recordedTokens, tokens } from "./checkLeak.mjs";
+import {
+  addedLines,
+  check,
+  inRepo,
+  leaks,
+  lineHash,
+  look,
+  LOOKED_FILE,
+  recordedTokens,
+  sifted,
+  tokens,
+} from "./checkLeak.mjs";
 import { COMMITTED_FOLDER } from "./checkRecordings.mjs";
 import { printedRecording } from "./testRecordings.mjs";
 
@@ -164,6 +175,75 @@ describe("the guard in a repo", () => {
     expect(() => inRepo(cwd, "no-such-commit", "drivers")).toThrow(
       /^git grep failed \(exit \d+\) while asking what the repo had at no-such-commit$/,
     );
+  });
+
+  it("lets by a place someone else looked at, as a note, until its line changes; never the branch's own look", () => {
+    const cwd = repo();
+    const dir = folder();
+    git(cwd, "checkout", "-q", "-b", "prd/made-up");
+    stage(cwd, "list.fixture.ts", 'row("Zorvellin", "one a day"),\nrow("Plainwort", "two a day"),\n');
+    const place = "list.fixture.ts:1";
+    expect(sifted(cwd, ["--staged"], dir).refused.map(({ file, line }) => `${file}:${line}`)).toEqual([
+      place,
+    ]);
+    // Who looked is said, the place is one the guard names, and the branch that wrote it can't pass it.
+    expect(() => look(cwd, ["--staged"], place, "", dir)).toThrow("say who looked");
+    expect(() => look(cwd, ["--staged"], place, "prd/made-up", dir)).toThrow("not the one to pass it");
+    expect(() => look(cwd, ["--staged"], "list.fixture.ts:2", "coordinator", dir)).toThrow("no such place");
+    look(cwd, ["--staged"], place, "coordinator", dir, "2031-03-14");
+    expect(sifted(cwd, ["--staged"], dir)).toMatchObject({
+      refused: [],
+      noted: [{ file: "list.fixture.ts", line: 1, by: "coordinator", on: "2031-03-14" }],
+    });
+    // Written beside the recordings, for their owner only: a hash, who and when, and no word of the line.
+    const kept = readFileSync(join(dir, LOOKED_FILE), "utf8");
+    expect(statSync(join(dir, LOOKED_FILE)).mode & 0o777).toBe(0o600);
+    expect(Object.keys(JSON.parse(kept))).toEqual([
+      lineHash("list.fixture.ts", 'row("Zorvellin", "one a day"),'),
+    ]);
+    expect(kept.toLowerCase()).not.toContain("zorvellin");
+    // The same line in another file, and the line changed by a word, are refused anew.
+    stage(cwd, "other.fixture.ts", 'row("Zorvellin", "one a day"),\n');
+    expect(sifted(cwd, ["--staged"], dir).refused.map(({ file }) => file)).toEqual(["other.fixture.ts"]);
+    stage(cwd, "other.fixture.ts", "nothing here\n");
+    stage(cwd, "list.fixture.ts", 'row("Zorvellin", "one a day at Quillfeather"),\n');
+    expect(sifted(cwd, ["--staged"], dir)).toMatchObject({
+      refused: [{ file: "list.fixture.ts", count: 2 }],
+      noted: [],
+    });
+    // A look written by this branch's own name, by whatever hand, counts for nothing here, and counts elsewhere.
+    stage(cwd, "list.fixture.ts", 'row("Zorvellin", "one a day"),\n');
+    const hash = lineHash("list.fixture.ts", 'row("Zorvellin", "one a day"),');
+    writeFileSync(
+      join(dir, LOOKED_FILE),
+      JSON.stringify({ [hash]: { by: "prd/made-up", on: "2031-03-14" } }),
+    );
+    expect(sifted(cwd, ["--staged"], dir).refused).toHaveLength(1);
+    git(cwd, "checkout", "-q", "-b", "prd/another");
+    expect(sifted(cwd, ["--staged"], dir).refused).toHaveLength(0);
+  });
+
+  it("ties a look at a commit message to the line as it is, in a message alone or in a range", () => {
+    const cwd = repo();
+    const dir = folder();
+    const message = join(dir, "message.txt");
+    writeFileSync(
+      message,
+      "fix: the list reads Zorvellin\n\nCo-Authored-By: Someone <someone@example.com>\n",
+    );
+    expect(sifted(cwd, ["--message", message], dir).refused).toHaveLength(1);
+    look(cwd, ["--message", message], "the commit message:1", "coordinator", dir, "2031-03-14");
+    expect(sifted(cwd, ["--message", message], dir)).toMatchObject({
+      refused: [],
+      noted: [{ by: "coordinator" }],
+    });
+    writeFileSync(join(cwd, "more.md"), "more\n");
+    git(cwd, "add", ".");
+    git(cwd, "commit", "-q", "--no-verify", "-F", message);
+    expect(sifted(cwd, ["--range", "HEAD~1..HEAD"], dir)).toMatchObject({
+      refused: [],
+      noted: [{ by: "coordinator" }],
+    });
   });
 
   it("guards a note or a cut-off file in the committed recordings' folder; only a recording that passed is let by", () => {
