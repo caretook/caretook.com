@@ -474,7 +474,7 @@ const ODD_MARK = /[^\P{So}®™©°]/gu;
  * say anything, a state in words no list will ever close.
  */
 const HOW_WORD =
-  /\d|(?<![\p{L}])(?:tab\p{L}*|cap\p{L}*|pill\p{L}*|puff\p{L}*|drop\p{L}*|spray\p{L}*|patch\p{L}*|units?|dose\p{L}*|one|two|three|half|once|twice|daily|day|days|night\p{L}*|bed\p{L}*|morning\p{L}*|evening\p{L}*|noon|afternoon|hours?|hrs?|weekly|weeks?|monthly|months?|am|pm|qd|bid|tid|qid|qhs|qam|qpm|prn|po|needed|every|each|with|without|before|after|at|by mouth|orally|food|meals?|breakfast|lunch|dinner|supper|water|milk|stomach|eye\p{L}*|ear\p{L}*|skin|nostril\p{L}*|apply|inject\p{L}*|inhal\p{L}*|swallow\p{L}*|whole|crush\p{L}*|chew\p{L}*|split\p{L}*|dissolv\p{L}*|shake|rins\p{L}*|mix\p{L}*|drink\p{L}*|upright|sparingly|avoid\p{L}*|alcohol|grapefruit|empty|tragar|enter[oa]s?|mastic\p{L}*|tritur\p{L}*|take|use|for|if|when|until gone|d[ií]as?|diari\p{L}*|noche\p{L}*|ma[ñn]ana\p{L}*|tarde\p{L}*|veces|vez|cada|con|sin|antes|despu[eé]s|comida\p{L}*|desayuno|cena|almuerzo|agua|boca|necesari\p{L}*|para|si|tomar?|usar?)(?![\p{L}])/iu;
+  /\d|(?<![\p{L}])(?:tab\p{L}*|cap\p{L}*|pill\p{L}*|puff\p{L}*|drop\p{L}*|spray\p{L}*|patch\p{L}*|units?|dose\p{L}*|one|two|three|half|once|twice|daily|day|days|night\p{L}*|bed\p{L}*|morning\p{L}*|evening\p{L}*|noon|afternoon|hours?|hrs?|weekly|weeks?|monthly|months?|am|pm|qd|bid|tid|qid|qhs|qam|qpm|prn|po|needed|every|each|with|without|before|after|at|by mouth|orally|food|meals?|breakfast|lunch|dinner|supper|water|milk|stomach|eye\p{L}*|ear\p{L}*|skin|nostril\p{L}*|apply|inject\p{L}*|inhal\p{L}*|swallow\p{L}*|whole|crush\p{L}*|chew\p{L}*|split\p{L}*|dissolv\p{L}*|shake|rins\p{L}*|mix\p{L}*|drink\p{L}*|upright|sparingly|avoid\p{L}*|alcohol|grapefruit|empty|tragar|enter[oa]s?|mastic\p{L}*|tritur\p{L}*|take|use|for|if|when|until gone|d[ií]as?|horas?|semanas?|semanal\p{L}*|mes|meses|mediod[ií]a|dormir|acostarse|ayunas|levantarse|despertar|gotas?|comprimid\p{L}*|c[aá]psula\p{L}*|pastilla\p{L}*|sobres?|diari\p{L}*|noche\p{L}*|ma[ñn]ana\p{L}*|tarde\p{L}*|veces|vez|cada|con|sin|antes|despu[eé]s|comida\p{L}*|desayuno|cena|almuerzo|agua|boca|necesari\p{L}*|para|si|tomar?|usar?)(?![\p{L}])/iu;
 /** As `HOW_WORD`, but for the words that may as well open what it is taken for: "for", "para". */
 const HOW_STRICT = new RegExp(HOW_WORD.source.replace("|for|", "|").replace("|para|", "|"), "giu");
 const holdsHow = (text: string) => text.search(HOW_STRICT) >= 0;
@@ -1627,6 +1627,12 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
       if (key === "directions" && formOnly) continue;
       else if (label[key].unsure) unsureOf.add(key);
       else if (label[key].value) values[key] = label[key].value;
+    // "Clonazepam 0.5 mg: 1 tableta en la noche": a small word of the directions is no "LA" after the name.
+    if (
+      / LA$/.test(values.name ?? "") &&
+      !kept.some(({ text }) => /\bLA\b/.test(text) || /\p{L}\s+la\s+\d/iu.test(text))
+    )
+      values.name = values.name!.slice(0, -3);
     // A line that is a medicine by its shape among medicines: its words are its name, as read, in doubt.
     const shapedHead = rows.some((row) => shaped.has(row)) ? kept[0]?.text.trim() : undefined;
     if (shapedHead && !values.name) {

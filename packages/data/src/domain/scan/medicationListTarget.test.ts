@@ -478,6 +478,21 @@ describe("medicationListTarget", () => {
       expect(read(lines)).toEqual(rows);
     });
 
+    it("reads Spanish hours as how it is taken, and no LA after the name from a small word", () => {
+      expect(
+        read(
+          typed(
+            "Lisinopril 10 mg: 1 tableta en la noche.",
+            "Medicamento: Losartan 50 mg",
+            "Indicaciones: una tableta cada 12 horas",
+          ),
+        ),
+      ).toEqual([
+        "Lisinopril | 10 mg | 1 tableta en la noche. | sure",
+        "Losartan | 50 mg | una tableta cada 12 horas | sure",
+      ]);
+    });
+
     it("ticks no row whose label holds a stop in place of how it is taken", () => {
       const sure = (...lines: string[]) =>
         read(typed(...lines))
