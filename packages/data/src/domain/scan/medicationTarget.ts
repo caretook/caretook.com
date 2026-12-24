@@ -144,13 +144,15 @@ export function medicationTarget({
       const values: Reading<ScannedField>["values"] = {};
       const unsure = new Set<ScannedField>();
       const doubt: ScannedField[] = [];
+      const cut: ScannedField[] = [];
       for (const [key, answer] of Object.entries(
         readLabel(lines, { matchName, nearestNames, nearName }, today(), fillFirst),
-      ) as [LabelField, { value?: string; unsure?: true; doubt?: true }][])
+      ) as [LabelField, { value?: string; unsure?: true; doubt?: true; cut?: true }][])
         if (answer.unsure) unsure.add(key);
         else if (answer.value) {
           values[key] = answer.value;
           if (answer.doubt) doubt.push(key);
+          if (answer.doubt && answer.cut) cut.push(key);
         }
       if (values.rxNumber) values.type = "prescription";
 
@@ -177,7 +179,7 @@ export function medicationTarget({
           delete values[key];
           unsure.add(key);
         }
-      return { values, unsure: [...unsure], ...(doubt.length && { doubt }) };
+      return { values, unsure: [...unsure], ...(doubt.length && { doubt }), ...(cut.length && { cut }) };
     },
     toDraft({ values, found, doubt }) {
       const { name, nameRead, directions } = values;

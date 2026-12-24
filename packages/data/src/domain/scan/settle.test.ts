@@ -143,11 +143,12 @@ describe("fill", () => {
     const said = (value: string, doubt = false) => ({
       values: { directions: value },
       unsure: [],
-      ...(doubt && { doubt: ["directions" as const] }),
+      ...(doubt && { doubt: ["directions" as const], cut: ["directions" as const] }),
     });
     const after = (...readings: ReturnType<typeof said>[]) =>
       filledReading(readings.reduce<Filled<"directions">>((state, reading) => fill(state, reading), {}));
     expect(after(said("TAKE 1 TABLET TWO TIMES A", true)).doubt).toEqual(["directions"]);
+    expect(after(said("TAKE 1 TABLET TWO TIMES A", true)).cut).toEqual(["directions"]);
     expect(
       after(said("TAKE 1 TABLET TWO TIMES A", true), said("TAKE 1 TABLET TWO TIMES A DAY")).doubt,
     ).toBeUndefined();

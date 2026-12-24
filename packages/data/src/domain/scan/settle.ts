@@ -108,6 +108,8 @@ export type Filled<Key extends string = string> = Partial<
       last?: { value: string; times: number };
       /** The last reading that said this value had it in doubt. */
       doubt?: boolean;
+      /** And that doubt was of a cut row. */
+      cut?: boolean;
     }
   >
 >;
@@ -133,7 +135,8 @@ export function fill<Key extends string>(state: Filled<Key>, reading: Reading<Ke
     const stands = !field || grows || more ? value : field.value;
     // The doubt is the value's own: what the last reading to say it thought of it.
     const doubt = stands === value ? !!reading.doubt?.includes(key) : field?.doubt;
-    next[key] = { value: stands, said, last, ...(doubt && { doubt }) };
+    const cut = doubt && (stands === value ? !!reading.cut?.includes(key) : field?.cut);
+    next[key] = { value: stands, said, last, ...(doubt && { doubt }), ...(cut && { cut }) };
   }
   return next;
 }
@@ -142,11 +145,16 @@ export function fill<Key extends string>(state: Filled<Key>, reading: Reading<Ke
 export function filledReading<Key extends string>(state: Filled<Key>): Reading<Key> {
   const values: Partial<Record<Key, string>> = {};
   const doubt: Key[] = [];
-  for (const [key, field] of Object.entries(state) as [Key, { value: string; doubt?: boolean }][]) {
+  const cut: Key[] = [];
+  for (const [key, field] of Object.entries(state) as [
+    Key,
+    { value: string; doubt?: boolean; cut?: boolean },
+  ][]) {
     values[key] = field.value;
     if (field.doubt) doubt.push(key);
+    if (field.doubt && field.cut) cut.push(key);
   }
-  return { values, unsure: [], ...(doubt.length && { doubt }) };
+  return { values, unsure: [], ...(doubt.length && { doubt }), ...(cut.length && { cut }) };
 }
 
 /** The ticked fields, and those that can't be told. */

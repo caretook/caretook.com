@@ -26,6 +26,11 @@ export type Reading<Key extends string = string> = {
    * every reading, a live view's too.
    */
   doubt?: readonly Key[];
+  /**
+   * Those of `doubt`, never another, whose doubt is a row cut at its start or end: turning the label cures it.
+   * The rest (a garbled word, a step missing) are the person's to correct.
+   */
+  cut?: readonly Key[];
   /** The fields a phone's model filled, held to less than what the rules read. */
   found?: readonly Key[];
 };

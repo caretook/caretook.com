@@ -837,6 +837,15 @@ describe("medicationTarget's rules, filling first", () => {
       expect(doubtOf("TAKE 2 CAPSULES BY MOUTH EVER", "HOURS AS NEEDED")).toEqual(["directions"]);
       expect(doubtOf("THEN TAKE 1 CAPSULE AT BEDTIME", "QTY: 30")).toEqual(["directions"]);
       expect(doubtOf("TAKE 1 TABLET BY MOUTH ONCE DAILY FOR BLOOD PRESSURE", "QTY: 30")).toBeUndefined();
+      // Which of them a turn cures: a row cut at an end, never a garbled word or a step missing.
+      const cutOf = (...texts: string[]) =>
+        target({}, true).read({ lines: linesOf(...texts), barcodes: [] }).cut;
+      expect(cutOf("TAKE 1 TABLET BY MOUTH TWO TIMES A", "QTY: 30")).toEqual(["directions"]);
+      expect(cutOf("AKE 1 TABLET BY MOUTH", "ONCE DAILY")).toEqual(["directions"]);
+      expect(cutOf("TAKE 1 TABLET BY MOUT TWICE DAILY", "QTY: 30")).toEqual(["directions"]);
+      expect(cutOf("THEN TAKE 1 CAPSULE AT BEDTIME", "QTY: 30")).toBeUndefined();
+      expect(cutOf("TAKE 1 TABLAT BY MOUTH TWICE DAILY", "QTY: 30")).toBeUndefined();
+      expect(doubtOf("TAKE 1 TABLAT BY MOUTH TWICE DAILY", "QTY: 30")).toEqual(["directions"]);
       expect(doubtOf("TAKE 1 TABLET BY MOUTH EVERY 6 HOURS AS NEEDED FOR PAIN")).toBeUndefined();
       expect(doubtOf("TAKE 1 TABLET EVERY 6 HOURS AS NEEDED FOR PAIN ON A SCALE OF 5 - 8")).toBeUndefined();
       // The release a wrapped name ends with stands before its strength: the medicine's own row, no doubt.

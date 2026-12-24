@@ -15,7 +15,8 @@ import { FILL_FIRST, isNumber, scanTokens } from "./scanText";
 
 /** One field's answer: a value, nothing, or `unsure` when the label gives more than one. */
 /** `doubt`: filled as read, but maybe not right: a row cut at its start, a word cut short, an end that needs more. */
-type Answer = { value?: string; unsure?: true; doubt?: true };
+/** `cut`: the doubt is a row cut at its start or end, which turning the label cures. */
+type Answer = { value?: string; unsure?: true; doubt?: true; cut?: true };
 
 /** The one value among those found; two different ones can't be told apart. */
 const only = (found: readonly (string | undefined)[]): Answer => {
@@ -529,15 +530,20 @@ const saysAgain = (a: string, b: string) => {
 };
 
 const PLAIN = [...DIRECTIONS_WORDS];
-/** A word that is no plain one, but a plain one cut by a letter or two at an end, or read a letter off. */
-const looksCut = (word: string) =>
+/** A word that is no plain one, but a plain one less a letter or two at an end: the edge of view cut it. */
+const cutShort = (word: string) =>
   /^\p{L}{3,}$/u.test(word) &&
   !DIRECTIONS_WORDS.has(word) &&
   PLAIN.some((plain) => {
     const longer = plain.length - word.length;
-    if (longer >= 1 && longer <= 2) return plain.startsWith(word) || plain.endsWith(word);
-    return word.length >= 4 && plain.length >= 5 && lettersApart(word, plain, 1) <= 1;
+    return longer >= 1 && longer <= 2 && (plain.startsWith(word) || plain.endsWith(word));
   });
+/** A word that is no plain one, but a plain one cut short or read a letter off. */
+const looksCut = (word: string) =>
+  cutShort(word) ||
+  (/^\p{L}{4,}$/u.test(word) &&
+    !DIRECTIONS_WORDS.has(word) &&
+    PLAIN.some((plain) => plain.length >= 5 && lettersApart(word, plain, 1) <= 1));
 /** A number that ends a range ends the directions too: "FOR 5 - 7". */
 const ENDS_IN_RANGE = /\d\s*(?:-|to|a)\s*\d+\W*$/i;
 /** Directions that begin in their middle: the step before was not read. */
@@ -546,6 +552,9 @@ const MID_START = /^\W*(?:then|and|or|luego|despues)\b/i;
  * Whether directions filled as read may not be right, so they are marked for the person and not shown as sure:
  * they begin in their middle or end needing more, say no dose, or hold a word that looks cut.
  */
+/** Whether that doubt is of a cut row, which a turn cures: an end that needs more, or a word cut short. */
+const directionsCut = (text: string) =>
+  (needsMore(text) && !ENDS_IN_RANGE.test(text)) || words(text).some(cutShort);
 export const directionsInDoubt = (text: string) =>
   MID_START.test(text) ||
   (needsMore(text) && !ENDS_IN_RANGE.test(text)) ||
@@ -660,6 +669,8 @@ const bestDirections = (lines: readonly ScanLine[], isName: (line: string) => bo
     answer: {
       value: longest.text,
       ...((longest.doubt || directionsInDoubt(longest.text)) && { doubt: true as const }),
+      // A run's own doubt is of its rows' starts.
+      ...((longest.doubt || directionsCut(longest.text)) && { cut: true as const }),
     },
     lines: used,
   };
@@ -1292,7 +1303,8 @@ export function readLabel(
         (key === "directions" && !!value && (!!directions.answer.doubt || directionsInDoubt(value))) ||
         // A strength from a row that is neither the name's nor a medicine's own may be another number.
         (key === "strength" && !!value && !fromDrugRow.includes(value));
-      return [key, { value, ...(doubt && { doubt: true as const }) }];
+      const cut = key === "directions" && !!value && (!!directions.answer.cut || directionsCut(value));
+      return [key, { value, ...(doubt && { doubt: true as const }), ...(cut && { cut: true as const }) }];
     }),
   ) as Record<LabelField, Answer>;
 }
