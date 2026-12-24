@@ -357,7 +357,7 @@ describe("medicationListTarget", () => {
           .join(" | "),
       );
     // Under its own label on a line under its medicine, the page proves what it is. After "for" where a mark
-    // sets it off it is in any words still: for the person's look, and that look settles the row.
+    // sets it off, a few plain words are read as printed and cost no look.
     expect(
       of(
         "Lisinopril 10 mg tablet",
@@ -368,8 +368,23 @@ describe("medicationListTarget", () => {
       ),
     ).toEqual([
       "Take 1 tablet daily | hypertension",
-      "Take 1 tablet twice daily with meals | diabetes | unsure | reason | by field",
-      "Take 1 tablet daily | la presión | unsure | reason | by field",
+      "Take 1 tablet twice daily with meals | diabetes",
+      "Take 1 tablet daily | la presión",
+    ]);
+    // A reason the page names that is no plain one by its shape is for the person's look, and one that may say a
+    // state is no reason: a number, a sentence, a word that tells a story.
+    expect(
+      of(
+        "Lisinopril 10 mg tablet - Take 1 tablet daily, for shortness of breath",
+        "Metformin 500 mg tablet - Take 1 tablet daily (for now)",
+        "Losartan 50 mg tablet - Take 1 tablet daily, for type 2 diabetes",
+        "Sertraline 50 mg tablet - Take 1 tablet daily (for paused)",
+      ),
+    ).toEqual([
+      "Take 1 tablet daily | shortness of breath | unsure | reason",
+      "Take 1 tablet daily | now | unsure | reason",
+      "Take 1 tablet daily, for type 2 diabetes | page",
+      "Take 1 tablet daily - for paused | unsure",
     ]);
     // Set off with no word for what it is, before the directions or after: out of them, and the row in doubt.
     expect(
@@ -551,7 +566,7 @@ describe("medicationListTarget", () => {
     ]);
   });
 
-  it("takes what a medicine is for out of the directions when it is said before them, and never ticks it in", () => {
+  it("takes what a medicine is for out of the directions when it is said before them", () => {
     const read = (...lines: string[]) =>
       rowsOf(typed(...lines)).map(({ reading: { values, unsure }, doubt, byField }) =>
         [
@@ -564,10 +579,7 @@ describe("medicationListTarget", () => {
       );
     expect(
       read("Lisinopril 10 mg for blood pressure, one in the morning", "Metformin 500 mg one twice a day"),
-    ).toEqual([
-      "one in the morning | blood pressure | unsure | reason | by field",
-      "one twice a day | - | sure |  | ",
-    ]);
+    ).toEqual(["one in the morning | blood pressure | sure |  | ", "one twice a day | - | sure |  | "]);
     // At the end it stays as printed; "for 5 days" is how long, not what for.
     expect(read("Lisinopril 10 mg one at bedtime for blood pressure")[0]).toMatch(
       /^one at bedtime for blood pressure \| - \|/,

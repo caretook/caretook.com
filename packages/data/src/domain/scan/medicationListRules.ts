@@ -469,6 +469,28 @@ const ONLY_WEEKDAYS = new RegExp(
 );
 /** Days of the week and nothing else ("Monday-Friday", "Mon, Wed and Fri"): when it is taken, never what for. */
 const isWeekdays = (text: string) => A_WEEKDAY.test(text) && ONLY_WEEKDAYS.test(text);
+/** Small words that make a few words into a sentence about something: where, when, whose, in place of what. */
+const JOINS =
+  /(?<![\p{L}])(?:in|of|on|at|to|from|until|before|after|by|as|if|when|en|de|del|hasta|antes|despu[eé]s|por|si|cuando)(?![\p{L}])/iu;
+/**
+ * What a medicine is for, plain by its shape: one to four words ("high blood pressure", "la presión"), with no
+ * number or day, no word of state, none that tells a story and none of how it is taken. Anything else may say
+ * more than a reason, and is for the person's look.
+ */
+const isPlainReason = (value: string) => {
+  const said = words(value);
+  return (
+    said.length >= 1 &&
+    said.length <= 4 &&
+    !/\d/.test(value) &&
+    !TELLS.test(value) &&
+    !WARY.test(value) &&
+    !STATE_WORD.test(value) &&
+    !JOINS.test(value) &&
+    !holdsHow(value) &&
+    !A_WEEKDAY.test(value)
+  );
+};
 /** Whether a word of how a medicine is taken stands in it: a number alone ("DM2", "type 2") is none. */
 const saysHow = (text: string) => holdsHow(text.replace(/\d/g, " "));
 const NUMBER_WORD =
@@ -1078,7 +1100,7 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
      * page says so itself (a column, a label, "for …"); else it is only words that say nothing of how it is
      * taken, and the row is for the person's look. False for one that may say a state or more of the medicine.
      */
-    const takeReason = (piece: string, sure: boolean, proved = false) => {
+    const takeReason = (piece: string, sure: boolean, proved = false, named = false) => {
       const value = piece.trim().replace(/^[\s,;:.–—-]+|[\s,;:.–—-]+$/g, "");
       if (
         !(sure ? /\p{L}{2}/u : /\p{L}{3}/u).test(value) ||
@@ -1094,7 +1116,8 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
       // What it is for may be said in any words, so no rule can know them: it is for the person's look, and
       // where the page says itself that this is the reason ("Indication: …"), that look settles the row. Only a
       // cell that went whole into it, under a column the list names for it, is proved and in no doubt.
-      if (!proved) doubted.add("reason");
+      // But one the page names itself and that is plain by its shape is read as printed, and costs no look.
+      if (!proved && !(named && isPlainReason(value))) doubted.add("reason");
       if (!sure) loose = true;
       return true;
     };
@@ -1136,7 +1159,12 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
           // "(extended release)", "tablet, extended release": the medicine's own words, and no reason.
           words(rest).every((word) => isRelease(word) || isSalt(word) || !!formOf(word)) ||
           // A piece in brackets of its own is set apart by the page: no words lost among the directions.
-          !takeReason(rest, !!label || (mark.includes("(") && !!parts[i + 1]?.startsWith(")")));
+          !takeReason(
+            rest,
+            !!label || (mark.includes("(") && !!parts[i + 1]?.startsWith(")")),
+            false,
+            !!label,
+          );
         if (stays) {
           out += mark + piece;
           continue;
@@ -1199,7 +1227,7 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
         // Proved: a cell under a column named for it, or its own label on a line of its own under the medicine
         // with nothing of how it is taken after it ("Use: pain at night" is for the person's look).
         else if (
-          takeReason(told, true, forWhat ? lone && kept.length > 0 && !saysHow(told) : true) &&
+          takeReason(told, true, forWhat ? lone && kept.length > 0 && !saysHow(told) : true, !!forWhat) &&
           forWhat
         )
           excused.push(forWhat[0]);
@@ -1585,7 +1613,7 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
     // end ("one at bedtime for sleep") it stays as printed.
     const led = /^(for|para)\s+([^,;:()–—]{2,60}?)\s*[,;:–—]\s*(\S.*)$/iu.exec(values.directions ?? "");
     if (led && !holdsHow(led[2]!) && (startsDirections(led[3]!) || opensVerbless(led[3]!))) {
-      if (takeReason(led[2]!, true)) {
+      if (takeReason(led[2]!, true, false, true)) {
         values.directions = led[3]!.trim();
         excused.push(led[1]!);
       } else doubted.add("directions");
