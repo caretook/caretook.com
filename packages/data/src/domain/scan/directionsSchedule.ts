@@ -1,6 +1,8 @@
 import type { MedicationSchedule } from "../../db/schema/medications/medication";
 import type { PassTiming } from "../../db/schema/medications/medicationPass";
 
+import { lettersApart } from "./gatherLines";
+
 /** A group's med time, as far as a proposal needs it. */
 export type SchedulePass = { id: string; time: string; timing: PassTiming; deletedAt?: string | null };
 
@@ -33,6 +35,10 @@ const RULES: readonly Rule[] = [
     say: new RegExp(
       `\\b(?:twice|two times|2 times|2x) ${PER_DAY}(?:,? (?:with breakfast and (?:supper|dinner)|(?:in the )?morning and (?:in the )?evening)|${MEALS})`,
     ),
+    times: [MORNING, EVENING],
+  },
+  {
+    say: new RegExp(`\\b(?:every|each) morning and (?:(?:every|each) )?(?:evening|night)\\b`),
     times: [MORNING, EVENING],
   },
   {
@@ -70,10 +76,35 @@ const OTHER_TIME =
  * only when every word the schedule's own words leave is one of these, a number, or what it is for at the end
  * ("for pain"): any other word may limit the schedule in a way the form can't hold.
  */
-const PLAIN =
-  /^(?:\d+(?:[./]\d+)?|take|use|apply|inhale|instill|place|give|chew|swallow|dissolve|inject|insert|spray|put|tablets?|tabs?|capsules?|caps?|caplets?|softgels?|pills?|puffs?|drops?|sprays?|patch|patches|units?|ml|milliliters?|teaspoons?|teaspoonfuls?|tsp|tablespoons?|tbsp|mg|mcg|lozenges?|by|mouth|orally|oral|po|under|the|tongue|into|in|to|on|both|left|right|eyes?|ears?|nostrils?|nose|skin|affected|areas?|topically|with|without|food|water|milk|a|an|full|glass|of|and|whole|empty|stomach|one|two|three|four|half)$/;
+const PLAIN: ReadonlySet<string> = new Set(
+  (
+    "take use apply inhale instill place give chew swallow dissolve inject insert spray put drink mix " +
+    "tablet tablets tab tabs capsule capsules cap caps caplet caplets softgel softgels pill pills puff puffs drop " +
+    "drops sprays patch patches unit units ml mls milliliter milliliters teaspoon teaspoons teaspoonful " +
+    "teaspoonfuls tsp tablespoon tablespoons tablespoonful tbsp mg mcg lozenge lozenges packet contents scoop " +
+    "film strip thin layer small amount " +
+    "by mouth orally oral po under the tongue into in to on both left right each eye eyes ear ears nostril " +
+    "nostrils nose skin scalp face affected area areas topically nasal " +
+    "with without food water milk juice a an full glass of and whole empty stomach one two three four half"
+  ).split(" "),
+);
+const NUMBER = /^\d+(?:[./]\d+)?$/;
 const FOR_WHAT = /\bfor(?: [a-z]+){1,4}$/;
-/** Whether words are left that say more than the plain ones. */
+/** Words that limit a schedule, or count: a word as near to one of these is never taken for a plain one. */
+const LIMITS =
+  "not until before after above below over unless while awake asleep sleep needed night nights month months week weeks other every hours times twice thrice daily weekly then three eight seven eleven twelve".split(
+    " ",
+  );
+/**
+ * A long word read a letter off, or cut a letter short by the edge of view ("TABLE"), is the one plain word
+ * that near: for the proposal only, the directions stay as read.
+ */
+const isNearlyPlain = (word: string) =>
+  word.length >= 5 &&
+  !/\d/.test(word) &&
+  !LIMITS.some((limit) => lettersApart(word, limit, 1) <= 1) &&
+  [...PLAIN].filter((plain) => plain.length >= 5 && lettersApart(word, plain, 1) <= 1).length === 1;
+/** Whether words are left that say more than the plain ones. A word that limits (`OTHER_TIME`) is never taken for one. */
 const saysMore = (rest: string) =>
   OTHER_TIME.test(rest) ||
   (
@@ -81,7 +112,7 @@ const saysMore = (rest: string) =>
       .trim()
       .replace(FOR_WHAT, "")
       .match(/[a-z0-9]+(?:[./][0-9]+)?/g) ?? []
-  ).some((word) => !PLAIN.test(word));
+  ).some((word) => !PLAIN.has(word) && !NUMBER.test(word) && !isNearlyPlain(word));
 
 const minutesOf = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
 /** A med time this near a usual time is the group's own for it. */
@@ -115,6 +146,9 @@ export function scheduleFrom(
     .toLowerCase()
     // "every 8 (eight) hours", "2 (two) times a day": only a number said again, never another word ("(PRN)").
     .replace(SAID_AGAIN, " ")
+    // One word on many labels, and a phrase that limits nothing.
+    .replace(/\bevery(day|night|morning|evening)\b/g, "every $1")
+    .replace(/\bwith or without (?:food|meals)\b/g, " ")
     .replace(/[.;:]+(?=\s|$)/g, " ")
     .replace(/\s+/g, " ")
     .trim();
