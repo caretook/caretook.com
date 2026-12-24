@@ -89,6 +89,7 @@ const readAs = async (kind: string, at = 0) => {
 const paste = async (rows: readonly { text: string }[]) =>
   pasteText(rows.map(({ text }) => text).join("\n"), await found(() => box().query()));
 const review = () => document.querySelector("[data-scan-review]");
+const aspirinTick = () => page.getByRole("checkbox", { name: /^Add Aspirin 81 mg/ });
 const inReview = (name: string | RegExp) =>
   page.getByRole("button", { name, exact: typeof name === "string" });
 /** A label held before the camera until its fields are read, then Done. */
@@ -150,6 +151,8 @@ describe("Jot's lines", () => {
     expect(kept()).not.toMatch(/aspirin/i);
 
     await userEvent.click(inLine("Check"));
+    // It has no directions where the others have them, so it opens unticked.
+    await userEvent.click(await found(() => aspirinTick().query()));
     await userEvent.click(await found(() => inReview(/^Add 1 /).query()));
     await expect.poll(lines).toEqual(["added"]);
     expect(await aspirin()).toHaveLength(1);
@@ -251,15 +254,13 @@ describe("Jot's lines", () => {
     await expect.poll(lines).toEqual(["medicationList"]);
     const ticked = () => document.querySelectorAll('[data-scan-row="ticked"]').length;
     await userEvent.click(inLine("Check"));
+    await userEvent.click(await found(() => aspirinTick().query()));
     await expect.poll(ticked).toBe(1);
-    const tick = await found(() => document.querySelector<HTMLElement>('[data-scan-row="ticked"] input'));
-    await userEvent.click(tick);
-    await expect.poll(ticked).toBe(0);
     await userEvent.click(inReview("Cancel"));
     await waitUntil(() => !review(), "back in Jot");
     await userEvent.click(inLine("Check"));
     await waitUntil(() => !!review(), "the check again");
-    expect(ticked()).toBe(0);
+    expect(ticked()).toBe(1);
   });
 
   test("words no reader knows are a note's line, one tap from saved, and Read as tries another way", async () => {

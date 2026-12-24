@@ -10,7 +10,7 @@ export type FixtureRow = {
   values: Record<string, string>;
   /** Fields seen but not settled: empty, and marked. */
   unsure?: readonly string[];
-  doubt?: "stopped" | "unsure";
+  doubt?: "stopped" | "unsure" | "page";
 };
 export type FixturePage = {
   id: string;
@@ -230,7 +230,8 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
           directions: "Take 1 tablet by mouth daily",
         },
       },
-      { values: { name: "Aspirin", strength: "81 mg", form: "tablet" } },
+      // No directions where the page's other rows have them: a line may be lost.
+      { values: { name: "Aspirin", strength: "81 mg", form: "tablet" }, doubt: "unsure" },
       {
         values: {
           name: "Warfarin",
@@ -274,6 +275,7 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
           form: "tablet",
           directions: "Take 1 tablet by mouth every evening",
         },
+        doubt: "page",
       },
       {
         values: {
@@ -282,6 +284,7 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
           form: "tablet",
           directions: "Take 1 tablet by mouth once daily",
         },
+        doubt: "page",
       },
       {
         values: {
@@ -335,6 +338,7 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
       at(0, 13, "Atorvastatin 40 mg tablet"),
       at(20, 14, "Take 1 tablet by mouth every"),
     ],
+    // One medicine has no line of directions, so whose each such line is goes unproved: no row is sure.
     rows: [
       {
         values: {
@@ -343,6 +347,7 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
           form: "tablet",
           directions: "Take 1 tablet by mouth daily",
         },
+        doubt: "page",
       },
       {
         values: {
@@ -351,6 +356,7 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
           form: "capsule",
           directions: "Take 1 capsule by mouth at bedtime",
         },
+        doubt: "page",
       },
       // "1O" is a nought read as the letter: filled as "10 mg", and the row in doubt for the person to look at.
       {
@@ -390,6 +396,7 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
           form: "tablet",
           directions: "Take 1 tablet by mouth every",
         },
+        doubt: "page",
       },
     ],
   },
@@ -417,6 +424,7 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
           form: "capsule",
           directions: "Tome 1 capsula por via oral una vez al dia antes del desayuno",
         },
+        doubt: "page",
       },
       {
         values: {
@@ -425,6 +433,7 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
           form: "tablet",
           directions: "Tome 1 tableta dos veces al dia con las comidas",
         },
+        doubt: "page",
       },
       {
         values: {
@@ -482,7 +491,7 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
           directions: "take 1 tablet every 6 hours as needed for pain",
         },
       },
-      { values: { name: "Aspirin", strength: "81 mg" } },
+      { values: { name: "Aspirin", strength: "81 mg" }, doubt: "unsure" },
     ],
   },
   // Two lists side by side, their rows level: nothing of one belongs to the other.

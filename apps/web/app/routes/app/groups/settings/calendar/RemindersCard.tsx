@@ -111,7 +111,7 @@ export function RemindersCard({
           </p>
         </>
       )}
-      <CalendarSaveLine status={status} />
+      {settings && <CalendarSaveLine status={status} />}
     </SettingsCard>
   );
 }

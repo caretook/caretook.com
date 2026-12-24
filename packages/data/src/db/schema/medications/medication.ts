@@ -614,6 +614,16 @@ export const MEDICATION_CHANGES = ["started", "changed", "stopped", "resumed"] a
  * moves it on the server (`medicationService.update`), so the upload drops it.
  */
 export const STARTED_MOVE_METADATA = "medication:startedMove";
+
+/**
+ * The upload's flag on an Undo of adding several medications at once (the
+ * device's `_metadata` on each delete, and on the delete of each one's
+ * "started" entry): a medication someone has changed or used since it was
+ * added stays, with its entry. The device can't know: it may not have synced
+ * that yet. The medication's own delete takes its entry on the server, so
+ * the upload drops the entry's.
+ */
+export const MEDICATION_UNDO_ADD_METADATA = "medication:undoAdd";
 export type MedicationChangeType = (typeof MEDICATION_CHANGES)[number];
 
 export const MEDICATION_STOP_STATUSES = [

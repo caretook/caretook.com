@@ -77,7 +77,12 @@ export default function CalendarSettingsPage({ loaderData }: Route.ComponentProp
   const demo = onDemo();
 
   return (
-    <SettingsPage title={own("calendar.title")} offlineNotice={online ? undefined : t("calendar.offline")}>
+    <SettingsPage
+      title={own("calendar.title")}
+      offline={!online}
+      // With nothing on the device each card says it needs a connection, and there is no change to keep.
+      offlineNotice={online || !settings ? undefined : t("calendar.offline")}
+    >
       <RemindersCard {...card} />
       {/* Keyed by user: one's new feed link is never shown to another. */}
       {!demo && <FeedCard key={`feed-${userId}`} {...card} />}

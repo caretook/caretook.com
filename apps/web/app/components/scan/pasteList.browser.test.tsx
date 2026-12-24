@@ -83,7 +83,11 @@ describe("Paste a list, on the website", () => {
     await expect.poll(() => document.activeElement?.tagName).toBe("H2");
     await paste(TABLE);
     // Lisinopril 10 mg is in the group; the page says Warfarin was stopped.
-    await expect.poll(reviewRows).toEqual(["ticked", "unticked", "unticked"]);
+    // Aspirin has no directions where the others have them, so it opens unticked: the person ticks it.
+    await expect.poll(reviewRows).toEqual(["unticked", "unticked", "unticked"]);
+    await userEvent.click(
+      await found(() => page.getByRole("checkbox", { name: /^Add Aspirin 81 mg/ }).query()),
+    );
     expect(await aspirin()).toHaveLength(0);
     expect(kept()).not.toMatch(/aspirin|warfarin/i);
 
@@ -127,7 +131,7 @@ describe("Paste a list, on the website", () => {
     expect(document.querySelector("[data-scan-fields]")).toBeNull();
     await userEvent.fill(page.elementLocator(box), TABLE);
     await userEvent.click(page.getByRole("button", { name: "Read it" }));
-    await expect.poll(reviewRows).toEqual(["ticked", "unticked", "unticked"]);
+    await expect.poll(reviewRows).toEqual(["unticked", "unticked", "unticked"]);
   });
 
   test("Add medication: on a touch screen, which takes no drop, the sheet asks for none", async () => {

@@ -119,9 +119,7 @@ describe("Scan label", () => {
     await check();
 
     await expect.element(page.getByRole("heading", { name: "Check this medication" })).toBeVisible();
-    expect(document.querySelector("[data-scan-lead]")?.textContent).toBe(
-      "Compare with the label, then add.",
-    );
+    expect(document.querySelector("[data-scan-lead]")?.textContent).toBe("Compare with the label, then add.");
     // One record: nothing to tick, and no headings where nothing is asked.
     expect(document.querySelector('[data-scan-review] input[type="checkbox"]')).toBeNull();
     expect(document.querySelector("[data-scan-section]")).toBeNull();
@@ -457,9 +455,15 @@ describe("a whole list", () => {
     capture.still = { lines: [...TABLE.lines], barcodes: [], pages: 1, pagesRead: 1 };
     await pickPhoto();
     // Lisinopril 10 mg is in the group; the page says Warfarin was stopped.
-    await expect.poll(reviewRows).toEqual([["ticked"], ["unticked", "here"], ["unticked", "stopped"]]);
+    // Aspirin has no directions where the others have them, so it opens unticked.
+    await expect.poll(reviewRows).toEqual([
+      ["unticked", "here"],
+      ["unticked", "check"],
+      ["unticked", "stopped"],
+    ]);
     expect(await live(device)).toEqual([]);
 
+    await userEvent.click(page.getByRole("checkbox", { name: /^Add Aspirin 81 mg/ }));
     await userEvent.click(page.getByRole("checkbox", { name: /^Add Warfarin 5 mg/ }));
     await userEvent.click(page.getByRole("button", { name: /^Add 2 / }));
     await expect
@@ -484,6 +488,9 @@ describe("a whole list", () => {
     await userEvent.click(scanButton());
     capture.still = { lines: [...TABLE.lines], barcodes: [], pages: 1, pagesRead: 1 };
     await pickPhoto();
+    await userEvent.click(
+      await found(() => page.getByRole("checkbox", { name: /^Add Aspirin 81 mg/ }).query()),
+    );
     await userEvent.click(await found(() => page.getByRole("button", { name: /^Add 1 / }).query()));
     await expect.poll(async () => (await live(device)).length).toBe(1);
     await waitUntil(() => !document.querySelector("[data-scan-review]"), "the review closed");
@@ -500,7 +507,11 @@ describe("a whole list", () => {
     // The phone's own Paste on the sheet's one line: read at once.
     const box = await found(() => document.querySelector<HTMLTextAreaElement>("[data-scan-paste]"));
     await pasteText(TABLE.lines.map((line) => line.text).join("\n"), box);
-    await expect.poll(reviewRows).toEqual([["ticked"], ["unticked", "here"], ["unticked", "stopped"]]);
+    await expect.poll(reviewRows).toEqual([
+      ["unticked", "here"],
+      ["unticked", "check"],
+      ["unticked", "stopped"],
+    ]);
   });
 
   test("seen by the camera is asked for as a photo, and fills nothing", async () => {

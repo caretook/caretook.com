@@ -25,13 +25,13 @@ export async function addScannedContacts(
 ): Promise<ProvidersWriteResult> {
   const result = await addScannedProviders(db, groupId, planScannedContacts(chosen, here));
   if (!result.ok) return result;
-  const { ids } = result;
+  const { ids, links } = result;
   const action = recordAction({
     groupId,
     quiet: !!shown,
     label: textOf(scan)("contacts.added", { count: chosen.length }),
     toastData: { "data-contacts-scanned": String(chosen.length) },
-    undo: () => removeProviders(db, { ids }),
+    undo: () => removeProviders(db, { ids, links }),
   });
   shown?.(action);
   return result;

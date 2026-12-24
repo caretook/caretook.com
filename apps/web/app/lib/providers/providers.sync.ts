@@ -32,13 +32,18 @@ import {
   PROVIDER_STATUSES,
   PROVIDER_TYPES,
   providerContentZSchema,
+  providerPlaceId,
   providerUpdateZSchema,
 } from "@caretook/data/schema";
-import { MEMBER_CONTACT_METADATA, scrubbedColumns } from "@caretook/data/domain";
+import {
+  MEMBER_CONTACT_METADATA,
+  PROVIDER_UNDO_ADD_MANY_METADATA,
+  scrubbedColumns,
+} from "@caretook/data/domain";
 import { isGroupRoleName, type GroupRoleName } from "@caretook/data/permissions";
 import type { SQL } from "drizzle-orm";
 import { and, eq, getTableColumns, sql } from "drizzle-orm";
-import { members as memberText } from "@caretook/data/i18n";
+import { members as memberText, scan as scanText } from "@caretook/data/i18n";
 import { invalid, refuse } from "../core/api";
 import { textOf } from "../i18n/text";
 import { changedColumns } from "../core/changedColumns";
@@ -500,6 +505,28 @@ const SCRUBBED_PROVIDER = Object.entries(scrubbedColumns("provider"))
   );
 
 /**
+ * What a provider's row has when nothing is written, tagged or filed on it and nothing live names it: a
+ * condition for `removeProvider`'s `onlyIf`. `ownPlaces`: links to the places they are at that came with
+ * them, so don't count.
+ */
+export const unusedProvider = (
+  ownPlaces: readonly string[] = [],
+) => sql`NOT EXISTS (SELECT 1 FROM note_document WHERE id = provider.id)
+  AND NOT EXISTS (SELECT 1 FROM record_tag WHERE provider_id = provider.id)
+  AND NOT EXISTS (SELECT 1 FROM recipient_document WHERE provider_id = provider.id)
+  AND NOT EXISTS (SELECT 1 FROM provider_place WHERE provider_id = provider.id
+    AND id NOT IN (SELECT value FROM json_each(${JSON.stringify(ownPlaces)})))
+  AND NOT EXISTS (SELECT 1 FROM timeline_entry_provider WHERE provider_id = provider.id)
+  AND NOT EXISTS (SELECT 1 FROM timeline_entry_member WHERE contact_id = provider.id)
+  AND NOT EXISTS (SELECT 1 FROM appointment_series_role WHERE contact_id = provider.id)
+  AND NOT EXISTS (SELECT 1 FROM todo WHERE deleted_at IS NULL AND provider.id IN (contact_id, provider_id))
+  AND NOT EXISTS (SELECT 1 FROM medication WHERE deleted_at IS NULL AND prescriber_id = provider.id)
+  AND NOT EXISTS (SELECT 1 FROM care_period WHERE deleted_at IS NULL AND place_provider_id = provider.id)
+  AND NOT EXISTS (SELECT 1 FROM condition_manager WHERE provider_id = provider.id)
+  AND NOT EXISTS (SELECT 1 FROM recipient_condition WHERE deleted_at IS NULL AND diagnosed_by_id = provider.id)
+  AND NOT EXISTS (SELECT 1 FROM appointment_series WHERE deleted_at IS NULL AND instr(provider_ids, provider.id))`;
+
+/**
  * Soft delete, so the deletion syncs and linked entries keep their link.
  * This device's copy is scrubbed as the server's trigger scrubs it, and what
  * that clears is returned (`kept`) for `restoreProvider`. A place that live
@@ -866,8 +893,11 @@ export const importProviders = async (
   return { ok: true, results: plan.results };
 };
 
-/** What `addScannedProviders` added, for its Undo (`removeProviders`): people first, the places they are at last. */
-export type AddedProviders = { ids: string[] };
+/**
+ * What `addScannedProviders` added, for its Undo (`removeProviders`): people first, the places they are at
+ * last, and the links it made between them.
+ */
+export type AddedProviders = { ids: string[]; links: string[] };
 /** `row`: which of the chosen contacts was refused. */
 export type ProvidersWriteResult = ({ ok: true } & AddedProviders) | (Refusal & { row?: number });
 
@@ -897,21 +927,32 @@ export const addScannedProviders = async (
     });
   const places = new Set(plan.rows.filter((row) => isPlaceType(row.content.type)).map((row) => row.id));
   const ids = plan.rows.map((row) => row.id);
-  return { ok: true, ids: [...ids.filter((id) => !places.has(id)), ...ids.filter((id) => places.has(id))] };
+  return {
+    ok: true,
+    ids: [...ids.filter((id) => !places.has(id)), ...ids.filter((id) => places.has(id))],
+    links: plan.links.map(({ providerId, placeId }) => providerPlaceId(providerId, placeId)),
+  };
 };
 
 /**
  * Undo `addScannedProviders`: each contact deleted as `removeProvider` deletes one, in the order given (the
- * people before the places they are at, which can't go while someone is there). One that can't go any more
- * (someone else was put at a place since) stays, and the first such refusal is the answer.
+ * people before the places they are at, which can't go while someone is there). Only one nobody has changed
+ * or used since goes, judged by the delete itself, for an edit or a use may sync in until then; the server
+ * judges again at the upload, by what this device hasn't synced. One that stays is said.
  */
-export const removeProviders = async (db: SyncDb, { ids }: AddedProviders): Promise<ActionResult> => {
-  let refused: Refusal | null = null;
+export const removeProviders = async (db: SyncDb, { ids, links }: AddedProviders): Promise<ActionResult> => {
+  // Its row was written once: an edit moves `updated_at`, here or as the server stamps it.
+  const onlyIf = sql`updated_at = created_at AND ${unusedProvider(links)}`;
   for (const id of ids) {
-    const removed = await removeProvider(db, id);
-    if (!removed.ok) refused ??= removed;
+    const removed = await removeProvider(db, id, { onlyIf, metadata: PROVIDER_UNDO_ADD_MANY_METADATA });
+    // Any other refusal is a place a kept person is at: said below, for the person is why.
+    if (!removed.ok && removed.error === (forbidden as Refusal).error) return removed;
   }
-  return refused ?? { ok: true };
+  const left = await db.powersync.getAll<DeviceRow<typeof providers, "id">>(
+    "SELECT id FROM provider WHERE deleted_at IS NULL AND id IN (SELECT value FROM json_each(?)) ORDER BY id",
+    [JSON.stringify(ids)],
+  );
+  return left.length ? refuse(textOf(scanText)("undoKept")) : { ok: true };
 };
 
 // ---------------------------------------------------------------------------
