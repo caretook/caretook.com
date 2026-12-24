@@ -20,7 +20,7 @@ const scores = scorePages(CORPUS, {
 const SHORT: Record<string, number> = {};
 
 describe("the medication list corpus", () => {
-  if (process.env.CORPUS_TABLE) process.stderr.write(`\n${scoreTable(scores, true)}\n`);
+  if (process.env.CORPUS_TABLE === "1") process.stderr.write(`\n${scoreTable(scores, true)}\n`);
 
   it("has pages of every kind of paper, none twice", () => {
     expect(new Set(CORPUS.map((page) => page.id)).size).toBe(CORPUS.length);

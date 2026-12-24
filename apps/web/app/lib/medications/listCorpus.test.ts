@@ -30,7 +30,7 @@ const SHORT: Record<string, number> = {
 };
 
 describe("the medication list corpus, read with the app's names", () => {
-  if (process.env.CORPUS_TABLE) process.stderr.write(`\n${scoreTable(scores, true)}\n`);
+  if (process.env.CORPUS_TABLE === "1") process.stderr.write(`\n${scoreTable(scores, true)}\n`);
 
   it.each(scores.map((score) => [score.id, score] as const))(
     "reads page %s no worse than before",
