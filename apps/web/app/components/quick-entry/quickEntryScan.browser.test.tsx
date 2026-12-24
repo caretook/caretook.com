@@ -480,3 +480,64 @@ describe("one scan after another", () => {
     expect(lines()).toEqual(["medicationList"]);
   });
 });
+
+// The user, 2026-12-24: what it is looking at comes before any checkmarks, and the box says what to show it.
+describe("a label or a page", () => {
+  const half = (is: "label" | "page") =>
+    document.querySelector<HTMLInputElement>(`input[name="scan-kind"][value="${is}"]`)!;
+  const lit = () => (half("label").checked ? "label" : half("page").checked ? "page" : null);
+  const fields = () => document.querySelectorAll("[data-scan-field]").length;
+  const start = async () => {
+    await open();
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    await found(() => document.querySelector("[data-scan-ways-said]"));
+  };
+
+  test("opens with what to show it and no field; a bottle lights its half and shows the fields", async () => {
+    await start();
+    expect(lit()).toBeNull();
+    expect(fields()).toBe(0);
+    await expect.element(inScan("Done")).toBeDisabled();
+    await expect.poll(() => (capture.show(LABEL), lit())).toBe("label");
+    expect(fields()).toBeGreaterThan(5);
+    expect(document.querySelector("[data-scan-ways-said]")).toBeNull();
+    // It never goes dark again by itself: the bottle turned away leaves the fields.
+    capture.show();
+    for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
+    expect(lit()).toBe("label");
+  });
+
+  test("a page seen lights its half over the steps, and one tap on the other half is the way back, clean", async () => {
+    await start();
+    await expect.poll(() => (capture.show(TABLE), lit())).toBe("page");
+    await found(() => document.querySelector("[data-scan-page]"));
+    expect(document.querySelector("[data-scan-steps]")).not.toBeNull();
+    expect(fields()).toBe(0);
+    half("label").click();
+    await waitUntil(() => !document.querySelector("[data-scan-page]"), "the card to go");
+    expect(lit()).toBe("label");
+    // Nothing of the page is in the label's reading, and the page isn't asked about again.
+    expect(read()).toBe(0);
+    capture.show(TABLE);
+    for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
+    expect(document.querySelector("[data-scan-page]")).toBeNull();
+  });
+
+  test("Page by hand shows the steps with no card and reads nothing; Start over forgets the choice", async () => {
+    await start();
+    await expect.poll(() => (capture.show(LABEL), read())).toBe(9);
+    half("page").click();
+    await found(() => document.querySelector("[data-scan-steps]"));
+    expect(document.querySelector("[data-scan-page]")).toBeNull();
+    capture.show(LABEL);
+    for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
+    expect(fields()).toBe(0);
+    await expect.element(inScan("Done, scan another")).toBeDisabled();
+    half("label").click();
+    await expect.poll(() => (capture.show(LABEL), read())).toBe(9);
+    await userEvent.click(inScan("Start over"));
+    await found(() => document.querySelector("[data-scan-ways-said]"));
+    expect(lit()).toBeNull();
+  });
+});

@@ -32,6 +32,22 @@ export const scan = defineNamespace("scan", {
   file: "Photo or PDF",
   photo: "Take a photo",
   // Over the live camera when it sees a whole page, with `photo` as the way on.
+  // The camera's switch, and what its box says before anything is read.
+  kind: {
+    name: "What it is",
+    label: "Bottle label",
+    page: "Page",
+    show: "Show it a label or a page",
+    bottle: "Turn the bottle slowly",
+    flat: "Hold it flat, then take a photo",
+    labelTitle: "A bottle or box",
+    labelHow: "Plain background. Turn it slowly: it reads as you turn.",
+    pageTitle: "A list, lab report or contacts",
+    pageHow: "Lay the page flat. Take a photo of all of it.",
+    step1: "Lay it flat, in good light",
+    step2: "Fit the whole page in the picture",
+    step3: "Take a photo",
+  },
   page: {
     title: "This looks like a whole page",
     line: "A photo reads a page better than the live scan.",

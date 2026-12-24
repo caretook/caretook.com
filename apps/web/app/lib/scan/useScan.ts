@@ -32,6 +32,10 @@ const NO_PAUSE = { since: 0, stood: 0, missed: null };
 
 /** With next to nothing in view for this long, the last thing scanned has gone: what comes next is new. */
 const CLEAR_MS = 1500;
+/** This many of a label's fields read say it is a label. */
+const LABEL_FIELDS = 2;
+/** What the camera may be shown: a label it follows, or a page a photo reads. */
+export type ScanKind = "label" | "page";
 /** Fewer words than this in view say nothing of what it is. */
 const FEW_WORDS = 4;
 /** A word long enough to tell one label from another. */
@@ -96,6 +100,12 @@ export function useScan<Kind extends string>({
    * person is asked, and nothing is read meanwhile; `kept`: they went on scanning, and aren't asked again in this scan.
    */
   const [page, setPage] = useState<"asked" | "kept" | null>(null);
+  /**
+   * Where the camera may see a label or a page: which it is. Nobody knows at first, and no field shows until
+   * one is known. The scan says by itself; a person's own say (`byHand`) holds until Start over or the next scan.
+   */
+  const sorts = !!followed && readers.some((reader) => !isOne(reader));
+  const [kind, setKind] = useState<{ is: ScanKind; byHand: boolean } | null>(null);
   /**
    * While that question stands, the scan's own clock does too (`stood`, so far), or what was in view would count
    * as seen all that time; and the camera, which says only what changed, has its last word kept (`missed`).
@@ -211,6 +221,8 @@ export function useScan<Kind extends string>({
 
   const tick = useEffectEvent(() => {
     if (!followed || page === "asked" || resting) return;
+    // A page by the person's own say: the camera reads nothing of it, a photo does.
+    if (sorts && kind?.is === "page" && kind.byHand) return;
     const at = now();
     const next = live.current.read(followed.target, at);
     // Another side of the last thing scanned says which record it is, as that one did: it isn't a new one.
@@ -234,9 +246,14 @@ export function useScan<Kind extends string>({
       void holdCapture(true);
       return;
     }
-    if (page || ticks.current++ % WEIGH_EVERY) return;
+    // Two of its fields read: a label, surely enough to show them. It never goes dark again by itself.
+    if (sorts && !kind && Object.keys(next.values).length >= LABEL_FIELDS)
+      setKind({ is: "label", byHand: false });
+    if (page || kind?.byHand || ticks.current++ % WEIGH_EVERY) return;
     const most = whatIsIt(live.current.text(), readers)[0];
-    if (!most || isOne(most)) return;
+    if (!most) return;
+    if (isOne(most)) return void (sorts && !kind && setKind({ is: "label", byHand: false }));
+    if (sorts) setKind({ is: "page", byHand: false });
     setPage("asked");
     pause.current = { ...pause.current, since: performance.now(), missed: null };
   });
@@ -271,6 +288,8 @@ export function useScan<Kind extends string>({
   ) => {
     forget();
     setStaying(false);
+    // The last kind stays lit for the next one, which may turn it.
+    setKind((was) => was && { is: was.is, byHand: false });
     if (!again || !onAnother) return onDone(found);
     last.current = {
       words: new Set(wordsOf(again.seen)),
@@ -305,6 +324,7 @@ export function useScan<Kind extends string>({
       // Where one scan follows another, the person says which of the two ways on it is.
       if (!onAnother) return hand(found);
       setPhase("file");
+      if (sorts) setKind({ is: "page", byHand: false });
       return setTaken(found);
     }
     file.current = { text, matches, photo };
@@ -433,6 +453,7 @@ export function useScan<Kind extends string>({
       const { since, stood, missed } = pause.current;
       pause.current = { since: 0, stood: stood + performance.now() - since, missed: null };
       setPage("kept");
+      if (sorts) setKind({ is: "label", byHand: true });
       if (!missed) return;
       live.current.see(missed, now());
       setLines(missed.lines);
@@ -452,8 +473,20 @@ export function useScan<Kind extends string>({
     readFile,
     readPasted,
     finish,
+    /** Which it is, where the camera may see either: null while nobody knows; undefined where only one can be. */
+    kind: sorts ? (kind?.is ?? null) : undefined,
+    /** The person says which it is: the one tap that mends a wrong guess. */
+    choose: (is: ScanKind) => {
+      if (is === kind?.is) return;
+      // What was gathered as the other kind is no part of this one: it starts clean, the camera left on.
+      const asked = page === "asked";
+      forget();
+      setKind({ is, byHand: true });
+      if (is === "label" && asked) setPage("kept");
+    },
     startOver: () => {
       forget();
+      setKind(null);
       setStopped(null);
       setPhase(followed ? "live" : "file");
       // A camera that failed to start never ended, so nothing above changed: ask again all the same.

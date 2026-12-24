@@ -3,9 +3,18 @@ import type { FieldWords, ScanFound, ScreenReader } from "~/lib/scan/scanFound";
 import type { ScanNote } from "~/lib/scan/useScan";
 
 import { profilePages, scan as scanText } from "@caretook/data/i18n";
-import { Camera, Check, Circle, CircleQuestionMark, ClipboardPaste, FileUp } from "lucide-react";
+import {
+  Camera,
+  Check,
+  Circle,
+  CircleQuestionMark,
+  ClipboardPaste,
+  FileText,
+  FileUp,
+  PillBottle,
+} from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
-import { Button, Message } from "~/components/ui";
+import { Button, ChoiceGroup, Message } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { openPhoneSettings } from "~/lib/native/textCapture";
 import { FILE_ACCEPT } from "~/lib/scan/readStill";
@@ -132,7 +141,48 @@ function Screen<Kind extends string>({
   );
   // Where one scan follows another, both ways on wait, greyed in place, until something is read. Done alone
   // is open whenever something waits: it goes back to it.
-  const has = scan.taken || (scan.canFinish && (!live || note.kind === "read"));
+  const has =
+    scan.taken || (scan.canFinish && (!live || (note.kind === "read" && (scan.kind ?? "label") === "label")));
+  // Where the camera may see a label or a page (`scan.kind` is told): one switch says which, and the box under
+  // it holds what to do until one is known, so no field shows before there is a label to read them from.
+  const sorts = live && scan.kind !== undefined;
+  const kindId = useId();
+  const how = !sorts
+    ? words.how
+    : t(scan.kind === "page" ? "kind.flat" : scan.kind ? "kind.bottle" : "kind.show");
+  const ways = (
+    <ul className="bg-base-200 space-y-3 rounded-lg p-3" data-scan-ways-said="">
+      {(
+        [
+          [PillBottle, t("kind.labelTitle"), t("kind.labelHow")],
+          [FileText, t("kind.pageTitle"), t("kind.pageHow")],
+        ] as const
+      ).map(([Icon, title, line]) => (
+        <li key={title} className="flex gap-3">
+          <Icon aria-hidden="true" className="text-primary mt-0.5 size-6 shrink-0" />
+          <span>
+            <span className="block font-medium">{title}</span>
+            <span className="text-muted block text-sm">{line}</span>
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+  const steps = (
+    <ol className="bg-base-200 space-y-3 rounded-lg p-3" data-scan-steps="">
+      {[t("kind.step1"), t("kind.step2"), t("kind.step3")].map((step, at) => (
+        <li key={step} className="flex items-center gap-3">
+          <span
+            aria-hidden="true"
+            className="bg-primary text-primary-content grid size-6 shrink-0 place-items-center rounded-full text-xs font-semibold"
+          >
+            {at + 1}
+          </span>
+          {step}
+        </li>
+      ))}
+    </ol>
+  );
   const startOver = hasCamera && (
     <Button disabled={note.kind === "sorting"} onClick={scan.startOver}>
       {live ? t("startOver") : t("camera")}
@@ -319,7 +369,7 @@ function Screen<Kind extends string>({
                   </Button>
                 )}
                 <ScanBand
-                  how={scan.next ? t("another.next") : words.how}
+                  how={scan.next ? t("another.next") : how}
                   cue={(note.kind === "read" && note.cue) || null}
                 />
               </div>
@@ -338,17 +388,53 @@ function Screen<Kind extends string>({
         )}
         <div className="bg-base-100 flex min-h-0 grow flex-col">
           <div className="min-h-0 grow space-y-2 overflow-y-auto px-4 pt-[max(0.5rem,env(safe-area-inset-top))]">
-            <div className="flex items-center justify-between gap-2">
+            {/* The switch's row says what the title did, and a short phone's ten fields need its room. */}
+            <div className={sorts ? "sr-only" : "flex items-center justify-between gap-2"}>
               <h2 id={titleId} className="text-lg font-semibold">
                 {words.title}
               </h2>
               {/* By the list it empties, once there is something to empty; the way back to the camera always. */}
-              {another && (!live || note.kind === "read") && startOver}
+              {another && !sorts && (!live || note.kind === "read") && startOver}
             </div>
+            {sorts && (
+              <div className="flex min-h-10 items-center justify-between gap-2">
+                <span id={kindId} className="sr-only">
+                  {t("kind.name")}
+                </span>
+                <ChoiceGroup
+                  name="scan-kind"
+                  labelledBy={kindId}
+                  options={[
+                    { value: "label", label: t("kind.label") },
+                    { value: "page", label: t("kind.page") },
+                  ]}
+                  value={scan.kind ?? null}
+                  onChange={scan.choose}
+                />
+                {another && note.kind === "read" && scan.kind === "label" && startOver}
+              </div>
+            )}
             {!hasCamera && waiting}
             {!hasCamera && <p>{words.how}</p>}
-            {scan.taken ? <p data-scan-taken="">{t("another.taken")}</p> : status}
-            {read}
+            {/* One size whatever it holds: nothing under it moves as the kind is found. */}
+            <div className={sorts ? "min-h-52 space-y-2" : "space-y-2"}>
+              {scan.taken ? (
+                <p data-scan-taken="">{t("another.taken")}</p>
+              ) : sorts && scan.kind !== "label" ? (
+                note.kind === "read" || note.kind === "looking" ? null : (
+                  status
+                )
+              ) : (
+                status
+              )}
+              {scan.taken
+                ? null
+                : !sorts || scan.kind === "label"
+                  ? read
+                  : scan.kind === "page"
+                    ? steps
+                    : ways}
+            </div>
             {/* Where the list still scrolls, a value cut at its foot never looks like an empty one. */}
             <div aria-hidden="true" className="from-base-100 sticky bottom-0 h-3 bg-linear-to-t" />
           </div>
@@ -360,7 +446,7 @@ function Screen<Kind extends string>({
                 <Button
                   ref={photoButton}
                   icon={Camera}
-                  className={WAY}
+                  className={`${WAY} ${sorts && scan.kind === "page" ? "border-primary border-2" : ""}`}
                   disabled={busy}
                   onClick={() => photo.current?.click()}
                 >
