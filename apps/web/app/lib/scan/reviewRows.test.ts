@@ -37,6 +37,14 @@ describe("reviewRows", () => {
     expect(rows.at(-1)?.twice).toBe(true);
   });
 
+  it("ticks no row where the kind's rows open unticked; a tick or an edit of the person's still does", () => {
+    const rules = { ...RULES, opensUnticked: true };
+    const rows = reviewRows([row("Lisinopril", "10 mg"), row("Losartan", "50 mg")], rules);
+    expect(ticks(rows)).toEqual([false, false]);
+    expect(ticks(tickRow(rows, 0, rules))).toEqual([true, false]);
+    expect(ticks(editRow(rows, 1, "strength", "25 mg", rules))).toEqual([false, true]);
+  });
+
   it("keeps what is typed, cut by the caller, settles its field, and ticks the row it set right", () => {
     const opened = reviewRows(
       [row("Metformin", undefined, { reading: { values: { name: "Metformin" }, unsure: ["strength"] } })],

@@ -31,6 +31,12 @@ export type ReviewRules<Key extends string> = {
   isHere: (values: Partial<Record<Key, string>>) => Here;
   /** What two rows of one entry share; empty for a row that is nobody's twin. */
   same: (values: Partial<Record<Key, string>>) => string;
+  /**
+   * No row opens ticked: the person ticks each one they have looked at. A medication list's, until its rules
+   * can be trusted to say which rows were read whole (2026-12-24: every review found a new way a row opened
+   * ticked with words beside the medicine unread). An edit still ticks its row, being the person's look at it.
+   */
+  opensUnticked?: boolean;
 };
 
 const named = <Key extends string>(row: Pick<ReviewRow<Key>, "values">, { name }: ReviewRules<Key>) =>
@@ -70,7 +76,8 @@ export function reviewRows<Key extends string>(
   return rows.map((row, i) => ({
     ...row,
     twice: twice[i]!,
-    ticked: named(row, rules) && !row.unsure.length && !row.doubt && !row.here && !twice[i],
+    ticked:
+      !rules.opensUnticked && named(row, rules) && !row.unsure.length && !row.doubt && !row.here && !twice[i],
   }));
 }
 
