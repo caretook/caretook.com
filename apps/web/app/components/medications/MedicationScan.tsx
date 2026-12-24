@@ -47,6 +47,7 @@ export default function MedicationScan({
         readers={[...(labelScan ? [readers.label] : []), ...(listScan ? [readers.list] : [])]}
         words={{
           title: said("medication.title"),
+          sheet: said("medication.sheet"),
           how: said("medication.how"),
           nothing: said("medication.nothing"),
           loading: said("medication.loading"),

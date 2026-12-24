@@ -66,7 +66,9 @@ test("a scanned list is added above setup's form, and Undo takes it away", async
   input.dispatchEvent(new Event("change", { bubbles: true }));
 
   // A new group has none of them. Aspirin has no directions where the others have them: it is ticked by hand.
-  await userEvent.click(await found(() => page.getByRole("checkbox", { name: /^Aspirin 81 mg/ }).query()));
+  await userEvent.click(
+    await found(() => page.getByRole("checkbox", { name: /^Add Aspirin 81 mg/ }).query()),
+  );
   await userEvent.click(await found(() => page.getByRole("button", { name: /^Add 2 / }).query()));
   await expect.poll(added).toContain("Lisinopril");
   expect(added()).toContain("Aspirin");

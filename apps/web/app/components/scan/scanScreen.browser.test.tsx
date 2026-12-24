@@ -5,6 +5,7 @@ import { SCAN_LABELS } from "@caretook/data/scan-labels";
 import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import { applyLanguage } from "../../lib/i18n/language";
 import { capture, onPhone, textOf } from "../../../test/standInCapture";
 import { ScanScreen } from "./ScanScreen";
 
@@ -68,7 +69,12 @@ const open = async (
   await render(
     <ScanScreen
       readers={readers}
-      words={{ title: "Scan it", how: "Hold it still.", nothing: "Nothing to read here." }}
+      words={{
+        title: "Scan it",
+        sheet: "Add it from text",
+        how: "Hold it still.",
+        nothing: "Nothing to read here.",
+      }}
       takesWords={takesWords}
       onDone={onDone}
       onCancel={onCancel}
@@ -214,7 +220,12 @@ describe("the camera", () => {
             words: { label: (key: string) => key },
           },
         ]}
-        words={{ title: "Scan it", how: "Hold it still.", nothing: "Nothing to read here." }}
+        words={{
+          title: "Scan it",
+          sheet: "Add it from text",
+          how: "Hold it still.",
+          nothing: "Nothing to read here.",
+        }}
         onDone={vi.fn()}
         onCancel={vi.fn()}
       />,
@@ -241,6 +252,76 @@ describe("the camera", () => {
     await expect.poll(drafts).toEqual([[{ rx: "6104427" }]]);
     await userEvent.keyboard("{Escape}");
     expect(onCancel).toHaveBeenCalledOnce();
+  });
+});
+
+describe("the cue to turn it on", () => {
+  /** The made-up label, the form needing both its fields. */
+  const NEEDS: typeof TARGET = {
+    ...TARGET,
+    fields: TARGET.fields.map((field) => ({ ...field, needed: true as const })),
+  };
+  const cue = () => document.querySelector("[data-scan-cue]")?.getAttribute("data-scan-cue");
+  const NUMBER_ONLY = { lines: LABEL.lines.filter((line) => !line.text.startsWith("QTY")) };
+  const SLOW = { timeout: 6000 };
+
+  test("comes while a needed field stays empty, never holds Done back, and gives way to enough", async () => {
+    const { drafts } = await open("ios", NEEDS);
+    await expect.poll(() => capture.running).toBe(true);
+    capture.show(NUMBER_ONLY);
+    await expect.poll(() => ticked().length).toBe(1);
+    expect(cue()).toBe("");
+    await expect.poll(cue, SLOW).toBe("turn");
+    await expect.element(button("Done")).toBeEnabled();
+
+    capture.show(LABEL);
+    await expect.poll(cue, SLOW).toBe("enough");
+
+    // A new scan may say it again.
+    await button("Start over").click();
+    await expect.poll(ticked).toEqual([]);
+    capture.show(NUMBER_ONLY);
+    await expect.poll(cue, SLOW).toBe("turn");
+    await button("Done").click();
+    await expect.poll(drafts).toEqual([[{ rx: "6104427" }]]);
+  });
+
+  // The line stands over the field rows: a cue that wrapped would push them down in the middle of a scan.
+  test("keeps the status line to one line on a narrow phone, in Spanish too", async () => {
+    await page.viewport(360, 740);
+    await applyLanguage("es");
+    onTestFinished(async () => {
+      await applyLanguage("en");
+    });
+    await open("ios", NEEDS);
+    await expect.poll(() => capture.running).toBe(true);
+    const tall = () =>
+      document.querySelector("[data-scan-cue]")?.parentElement?.getBoundingClientRect().height;
+    capture.show(NUMBER_ONLY);
+    await expect.poll(() => ticked().length).toBe(1);
+    const before = tall();
+    await expect.poll(cue, SLOW).toBe("turn");
+    expect(tall()).toBe(before);
+    capture.show(LABEL);
+    await expect.poll(cue, SLOW).toBe("enough");
+    expect(tall()).toBe(before);
+  });
+
+  test("is not for a target that needs no field", async () => {
+    await open();
+    await expect.poll(() => capture.running).toBe(true);
+    capture.show(LABEL);
+    await expect.poll(() => ticked().length).toBe(2);
+    expect(cue()).toBe("");
+  });
+
+  test("is not for a photo of a label, whose other side no turning shows", async () => {
+    await open("ios", NEEDS);
+    capture.still = { ...textOf(LABEL), pages: 1, pagesRead: 1 };
+    pick(await photo());
+    await expect.poll(() => ticked().length).toBe(2);
+    expect(capture.running).toBe(false);
+    expect(cue()).toBe("");
   });
 });
 

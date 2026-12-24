@@ -1,6 +1,6 @@
 import { SCAN_LABELS } from "@caretook/data/scan-labels";
 import { MEDICATION_PAGES } from "@caretook/data/scan-pages";
-import { afterEach, describe, expect, onTestFinished, test } from "vitest";
+import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { clearFlagOverrides, setFlagOverride } from "~/lib/app-shell/flags";
 import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
@@ -14,9 +14,10 @@ import { renderWithDevice } from "../../../test/device";
 import { TEST_GROUP } from "../../../test/fixtures";
 import { found, waitUntil } from "../../../test/found";
 import { madeUpPdf } from "../../../test/madeUpPdf";
+import { pasteText } from "../../../test/pasteText";
 
-// "Paste a list" on the website, which can't scan: the one button in every place Scan is in the apps, and the
-// same sorting. Nothing pasted is kept or written before its own Save. What each page says is the rules' own
+// "Paste a list" on the website, which can't scan: the one button in every place Scan is in the apps, the one
+// sheet it opens (paste, drop or choose a PDF, read at once) and the same sorting. Nothing pasted is kept or written before its own Save. What each page says is the rules' own
 // tests' (packages/data/src/domain/scan).
 
 /** A portal's table as copied: a tab between cells. */
@@ -36,12 +37,10 @@ const TEAM = [
 ].join("\n");
 
 const pasteButton = () => page.getByRole("button", { name: "Paste a list or use a PDF", exact: true });
-/** Puts the text in the paste box, as a paste does, and sorts it. */
-const paste = async (text: string) => {
-  const box = await found(() => document.querySelector<HTMLTextAreaElement>("[data-scan-paste]"));
-  await userEvent.fill(page.elementLocator(box), text);
-  await userEvent.click(page.getByRole("button", { name: "Sort it" }));
-};
+/** A paste on the sheet: it is read at once, with no button after it. */
+const paste = pasteText;
+const sheet = () => document.querySelector<HTMLElement>("[data-scan-sheet]");
+const pdfOf = (pdf: Blob) => new File([pdf], "list.pdf", { type: "application/pdf" });
 const reviewRows = () =>
   [...document.querySelectorAll("[data-scan-review] [data-scan-row]")].map((row) =>
     row.getAttribute("data-scan-row"),
@@ -66,15 +65,29 @@ describe("Paste a list, on the website", () => {
     const aspirin = () =>
       device.query("SELECT id FROM medication WHERE name = 'Aspirin' AND deleted_at IS NULL", []);
     await userEvent.click(pasteButton());
-    // The website has no camera, no photo and no notice: the box, and a PDF.
-    await waitUntil(() => !!document.querySelector('[data-scan-screen="paste"]'), "the paste view");
+    // The website has no camera, no photo and no notice: the sheet, named for its place, and a PDF.
+    await waitUntil(() => !!sheet(), "the sheet");
     expect(document.querySelector("[data-scan-photo]")).toBeNull();
     expect(document.querySelector<HTMLInputElement>("[data-scan-file]")?.accept).toBe("application/pdf");
+    await expect.element(page.getByRole("heading", { name: "Add from a list or a label" })).toBeVisible();
+    await expect.element(page.getByRole("button", { name: "Choose a PDF" })).toBeVisible();
+    // The promise of where the words go is there, and nothing to press after a paste.
+    expect(document.querySelector("[data-scan-privacy]")).not.toBeNull();
+    expect(document.querySelector("[data-scan-read]")).toBeNull();
+    expect(document.querySelector("[data-scan-said] [role=alert]")).toBeNull();
+    // A modal the size of what it holds, never the whole screen.
+    const step = await found(() => document.querySelector<HTMLElement>("dialog[data-scan-modal]"));
+    expect(step.getBoundingClientRect().height).toBeLessThan(window.innerHeight * 0.8);
+    expect(step.getBoundingClientRect().width).toBeLessThan(window.innerWidth);
+    // The title has the focus, not the box: a phone's keyboard stays down.
+    await expect.poll(() => document.activeElement?.tagName).toBe("H2");
     await paste(TABLE);
     // Lisinopril 10 mg is in the group; the page says Warfarin was stopped.
     // Aspirin has no directions where the others have them, so it opens unticked: the person ticks it.
     await expect.poll(reviewRows).toEqual(["unticked", "unticked", "unticked"]);
-    await userEvent.click(await found(() => page.getByRole("checkbox", { name: /^Aspirin 81 mg/ }).query()));
+    await userEvent.click(
+      await found(() => page.getByRole("checkbox", { name: /^Add Aspirin 81 mg/ }).query()),
+    );
     expect(await aspirin()).toHaveLength(0);
     expect(kept()).not.toMatch(/aspirin|warfarin/i);
 
@@ -98,6 +111,78 @@ describe("Paste a list, on the website", () => {
     expect(FORM()?.querySelector('[data-scanned] [name="name"]')).not.toBeNull();
   });
 
+  test("Add medication: text typed by hand grows the box and is read on Read it, and words pasted among it wait", async () => {
+    const { LIST, MEDICATION_ROUTES, world } = medicationWorld;
+    await renderWithDevice({
+      route: MEDICATION_ROUTES,
+      url: `${LIST}/new`,
+      role: "caretaker",
+      fixtures: [world()],
+    });
+    await userEvent.click(pasteButton());
+    const box = await found(() => document.querySelector<HTMLTextAreaElement>("[data-scan-paste]"));
+    expect(box.rows).toBe(1);
+    await userEvent.fill(page.elementLocator(box), "Lisinopril 10 mg tablet");
+    await expect.poll(() => box.rows).toBeGreaterThan(1);
+    // Pasted where words are being mended, more words are only more words.
+    await pasteText("Aspirin 81 mg tablet", box);
+    expect(document.querySelector("[data-scan-review]")).toBeNull();
+    expect(document.querySelector("[data-scan-fields]")).toBeNull();
+    await userEvent.fill(page.elementLocator(box), TABLE);
+    await userEvent.click(page.getByRole("button", { name: "Read it" }));
+    await expect.poll(reviewRows).toEqual(["unticked", "unticked", "unticked"]);
+  });
+
+  test("Add medication: on a touch screen, which takes no drop, the sheet asks for none", async () => {
+    const { LIST, MEDICATION_ROUTES, world } = medicationWorld;
+    const real = window.matchMedia.bind(window);
+    const media = vi
+      .spyOn(window, "matchMedia")
+      .mockImplementation((query) =>
+        query === "(pointer: coarse)" ? ({ matches: true } as MediaQueryList) : real(query),
+      );
+    onTestFinished(() => media.mockRestore());
+    await renderWithDevice({
+      route: MEDICATION_ROUTES,
+      url: `${LIST}/new`,
+      role: "caretaker",
+      fixtures: [world()],
+    });
+    await userEvent.click(pasteButton());
+    const area = await found(() => document.querySelector<HTMLElement>("[data-scan-drop]"));
+    expect(area.textContent).toContain("Paste it, or choose a PDF");
+    expect(area.textContent).not.toContain("drop");
+  });
+
+  test("Add medication: a PDF dropped on the sheet is read at once", async () => {
+    const { LIST, MEDICATION_ROUTES, world } = medicationWorld;
+    await renderWithDevice({
+      route: MEDICATION_ROUTES,
+      url: `${LIST}/new`,
+      role: "caretaker",
+      fixtures: [world()],
+    });
+    await userEvent.click(pasteButton());
+    const area = await found(() => document.querySelector<HTMLElement>("[data-scan-drop]"));
+    const files = new DataTransfer();
+    files.items.add(
+      pdfOf(
+        madeUpPdf([
+          [
+            { x: 0, top: 0, text: "Lisinopril 10 mg tablet" },
+            { x: 0, top: 24, text: "Take 1 tablet by mouth daily" },
+            { x: 0, top: 48, text: "Aspirin 81 mg tablet" },
+            { x: 0, top: 72, text: "Take 1 tablet by mouth daily" },
+          ],
+        ]),
+      ),
+    );
+    area.dispatchEvent(new DragEvent("dragover", { dataTransfer: files, bubbles: true, cancelable: true }));
+    await expect.poll(() => area.dataset.scanDrop).toBe("over");
+    area.dispatchEvent(new DragEvent("drop", { dataTransfer: files, bubbles: true, cancelable: true }));
+    await expect.poll(reviewRows).toEqual(["unticked", "ticked"]);
+  });
+
   test("Add medication: a PDF with text of its own gives the same review, and a picture is refused in words", async () => {
     const { LIST, MEDICATION_ROUTES, world } = medicationWorld;
     await renderWithDevice({
@@ -110,13 +195,14 @@ describe("Paste a list, on the website", () => {
     const pick = async (pdf: Blob) => {
       const input = await found(() => document.querySelector<HTMLInputElement>("[data-scan-file]"));
       const files = new DataTransfer();
-      files.items.add(new File([pdf], "list.pdf", { type: "application/pdf" }));
+      files.items.add(pdfOf(pdf));
       input.files = files.files;
       input.dispatchEvent(new Event("change", { bubbles: true }));
     };
     await pick(madeUpPdf([[]]));
+    // Said in the area, in the place of "Reading starts by itself.", so nothing under it moves.
     await expect
-      .poll(() => document.querySelector("[data-scan-screen] [role=alert]")?.textContent)
+      .poll(() => document.querySelector("[data-scan-said] [role=alert]")?.textContent)
       .toContain("This PDF is a picture");
     await pick(
       madeUpPdf([
@@ -160,7 +246,7 @@ describe("Paste a list, on the website", () => {
   test.for([
     ["medications", setupMedications, "[data-medication-form]"],
     ["contacts", setupContacts, "[data-provider-form]"],
-  ] as const)("setup's %s step has the button, and it opens the paste box", async ([step, module, form]) => {
+  ] as const)("setup's %s step has the button, and it opens the sheet", async ([step, module, form]) => {
     const path = step === "medications" ? "medications" : "providers";
     await renderWithDevice({
       route: [
@@ -238,6 +324,18 @@ describe("Paste a list, on the website", () => {
     await userEvent.click(
       page.getByRole("button", { name: "Paste a list, a label or a page, or use a PDF" }),
     );
+    // The step stands in the place of Jot's card: one modal, never one over another.
+    const card = await found(() => document.querySelector<HTMLElement>('[data-sheet="panel"]'));
+    await waitUntil(() => !!document.querySelector("dialog[data-scan-modal][open]"), "the step");
+    expect(getComputedStyle(card).visibility).toBe("hidden");
+    await userEvent.click(page.getByRole("button", { name: "Cancel" }));
+    await expect.poll(() => getComputedStyle(card).visibility).toBe("visible");
+    // The first step is gone before the second opens: a paste lands on the one that is listening.
+    await waitUntil(() => !sheet(), "the first step gone");
+    await userEvent.click(
+      page.getByRole("button", { name: "Paste a list, a label or a page, or use a PDF" }),
+    );
+    await waitUntil(() => !!document.querySelector("dialog[data-scan-modal][open]"), "the step again");
     await paste(TEAM);
     await expect
       .poll(() => document.querySelector<HTMLElement>("[data-quick-scan]")?.dataset.quickScan)

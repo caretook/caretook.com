@@ -139,6 +139,7 @@ export default function QuickEntryScan({
         takesWords
         words={{
           title: t("jot.title"),
+          sheet: t("jot.sheet"),
           how: t("jot.how"),
           nothing: t("jot.nothing"),
           loading: t("medication.loading"),
