@@ -6,8 +6,8 @@ import type { LiveEntry } from "./useLiveEntry";
 import { dayStart } from "@caretook/data/domain";
 import { common, entrySections, scan, vitalText } from "@caretook/data/i18n";
 import { isLabResultsDetails, LAB_FLAGS, labTestKey } from "@caretook/data/schema";
-import { useEffect, useState } from "react";
-import { ScanReview, ScanScreen } from "~/components/scan";
+import { useEffect, useId, useState } from "react";
+import { ScanDialog, ScanReview, ScanScreen } from "~/components/scan";
 import { recordAction } from "~/lib/app-shell/recentActions";
 import { removeEntries } from "~/lib/assistant/quickEntry.sync";
 import { formatDate } from "~/lib/core/format";
@@ -27,6 +27,7 @@ import {
   labsOnDays,
   numberPicks,
   numberReadings,
+  onSaidDay,
   planLabSave,
   unreadNumbers,
 } from "./labScan";
@@ -63,22 +64,34 @@ export default function LabReportScan({
   const [results] = useState(() => (isLabResultsDetails(entry.details) ? entry.details.results : []));
   const flagWord = (flag: LabFlag) => flags(`lab.${flag}`);
   // The group's values by test and day, as the scan opened: a report scanned twice must not double the history.
-  const [onDays, setOnDays] = useState<ReadonlySet<string>>(() => new Set());
+  // Null until they are read: the review waits for them, since its rows are ticked once, as it opens.
+  const [onDays, setOnDays] = useState<ReadonlySet<string> | null>(null);
+  /** The read failed: the review opens all the same, and says nothing was checked against what is here. */
+  const [unchecked, setUnchecked] = useState(false);
+  const waitId = useId();
   useEffect(() => {
     let live = true;
-    void loadLabHistoryRows(getSync(), groupId).then((rows) => {
-      if (!live) return;
-      setOnDays(
-        labsOnDays(
-          datedLabResults(rows)
-            .filter(({ entryId }) => entryId !== entry.id)
-            .map(({ result, occurredAt, timeZone }) => ({
-              name: result.name,
-              day: dayKeyIn(occurredAt, timeZone),
-            })),
-        ),
-      );
-    });
+    void loadLabHistoryRows(getSync(), groupId).then(
+      (rows) => {
+        if (!live) return;
+        setOnDays(
+          labsOnDays(
+            datedLabResults(rows)
+              .filter(({ entryId }) => entryId !== entry.id)
+              .map(({ result, occurredAt, timeZone }) => ({
+                name: result.name,
+                day: dayKeyIn(occurredAt, timeZone),
+              })),
+          ),
+        );
+      },
+      (error: unknown) => {
+        if (!live) return;
+        console.error("lab scan: the group's lab history wasn't read", error);
+        setUnchecked(true);
+        setOnDays(new Set());
+      },
+    );
     return () => {
       live = false;
     };
@@ -103,6 +116,15 @@ export default function LabReportScan({
       />
     );
 
+  if (!onDays)
+    return (
+      <ScanDialog titleId={waitId} modal data-lab-history-wait="" onCancel={onDone}>
+        <p id={waitId} className="p-6" role="status">
+          {said("labs.checking")}
+        </p>
+      </ScanDialog>
+    );
+
   const rules: ReviewRules<LabKey> = {
     name: "name",
     isHere: (values) => (isLabHere(values, results, onDays) ? "here" : false),
@@ -113,21 +135,28 @@ export default function LabReportScan({
   const several = days.length > 1;
   const doubtedDays = new Set(
     listed.found.flatMap(({ reading }) =>
-      reading.unsure.includes("day") && reading.values.day ? [reading.values.day] : [],
+      // With no day read, the doubt is on the date the page names and nobody could tell.
+      reading.unsure.includes("day") ? [reading.values.day ?? ""] : [],
     ),
   );
+  // No day was proved for the page (`readLabReport`): it is said once for the page. A new entry's is picked in
+  // the review, and its rows tick then; a stored entry keeps its date, so there the rows go on it as they are.
+  const pickDay = !days.length && live.isNew && !results.length;
   const dayWord = (day: string) => formatDate(`${day}T00:00:00Z`, "monthDayYear", "UTC");
   const entryDay = dayKeyIn(entry.occurredAt, entry.timeZone);
   // Where the results go is said before anything is ticked: the day they are saved under, or an entry a date.
-  const lead = listed.found.every(({ reading }) => isLabHere(reading.values, results, onDays))
+  const where = listed.found.every(({ reading }) => isLabHere(reading.values, results, onDays))
     ? said("labs.leadHere", { count })
-    : listed.found.every(({ doubt }) => doubt === "past")
-      ? said("labs.leadPast")
-      : several
-        ? said("labs.leadDates", { count, dates: days.length })
-        : days[0] && live.isNew && !results.length
-          ? said("labs.leadDay", { count, day: dayWord(days[0]) })
-          : said(days[0] ? "labs.leadEntryDay" : "labs.leadNoDay", { count, day: dayWord(entryDay) });
+    : several
+      ? said("labs.leadDates", { count, dates: days.length })
+      : days[0] && live.isNew && !results.length
+        ? said("labs.leadDay", { count, day: dayWord(days[0]) })
+        : days[0]
+          ? said("labs.leadEntryDay", { count, day: dayWord(entryDay) })
+          : pickDay
+            ? said("labs.leadPickDay", { count })
+            : said("labs.leadNoDay", { count, day: dayWord(entryDay) });
+  const lead = unchecked ? `${said("labs.unchecked")} ${where}` : where;
   const range = ({ low, high, rangeText }: Partial<Record<LabKey, string>>) =>
     rangeText
       ? flags("lab.rangeWords", { range: rangeText })
@@ -140,7 +169,7 @@ export default function LabReportScan({
             : null;
   return (
     <ScanReview
-      found={listed.found}
+      found={pickDay || days.length ? listed.found : onSaidDay(listed.found)}
       pages={listed.pages}
       rules={rules}
       fields={labReviewFields((field) => t(`labResults.${field}`), flagWord)}
@@ -156,13 +185,14 @@ export default function LabReportScan({
       groups={{
         of: ({ day }) => day ?? "",
         // A date that may be another report's carries the "?" its rows are unticked for.
-        title: (day) => (day ? `${dayWord(day)}${doubtedDays.has(day) ? " ?" : ""}` : said("labs.noDay")),
+        title: (day) => `${day ? dayWord(day) : said("labs.noDay")}${doubtedDays.has(day) ? " ?" : ""}`,
         count: (count) => said("labs.count", { count }),
-        tickFrom: 3,
       }}
       words={{
         title: said("labs.found"),
         lead,
+        // Earlier results a page lists are for a look, whatever their values: said once over them.
+        reason: said("labs.leadPast"),
         add: (count) => said("labs.save", { count }),
         summary: ({ name }) => name ?? "",
         // A value in doubt may be right as read. A number that may be two (a mark that is a decimal's or parts
@@ -186,9 +216,12 @@ export default function LabReportScan({
         },
         hereMore: (count) => said("labs.here", { count }),
       }}
-      save={async (rows, left, all) => {
+      day={pickDay ? { label: said("labs.dayLabel"), value: null, settles: "day" } : undefined}
+      save={async (rows, left, all, picked) => {
         const plan = planLabSave({
           ticked: rows,
+          // The entry's own day picked again moves nothing: it keeps its time.
+          ...(picked && picked !== entryDay && { picked }),
           days: all.flatMap(({ values }) => (values.day ? [values.day] : [])),
           entry: {
             isNew: live.isNew,

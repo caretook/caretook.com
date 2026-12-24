@@ -108,7 +108,7 @@ describe("Scan on Add contact", () => {
     // A page is read from a still: no camera starts.
     expect(capture.starts).toBe(0);
     await pickPhoto();
-    await expect.poll(reviewRows).toEqual([["unticked", "here"], ["ticked"], ["ticked"], ["ticked"]]);
+    await expect.poll(reviewRows).toEqual([["ticked"], ["ticked"], ["ticked"], ["unticked", "here"]]);
     expect(await added(device)).toEqual([]);
 
     await userEvent.click(page.getByRole("button", { name: /^Add 3 / }));

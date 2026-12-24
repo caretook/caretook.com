@@ -2,7 +2,18 @@ import type { ScanRow } from "@caretook/data/domain";
 import type { ReviewRules } from "./reviewRows";
 
 import { describe, expect, it } from "vitest";
-import { editRow, reviewRows, settleRow, tickAllOf, tickedRows, tickRow, tickRows } from "./reviewRows";
+import {
+  asksLook,
+  doneRow,
+  editRow,
+  lookOrder,
+  reviewRows,
+  settleRow,
+  tickAllOf,
+  tickedRows,
+  tickRow,
+  tickRows,
+} from "./reviewRows";
 
 type Key = "name" | "strength";
 const row = (name: string | null, strength?: string, more: Partial<ScanRow<Key>> = {}): ScanRow<Key> => ({
@@ -169,5 +180,59 @@ describe("a value in doubt, answered", () => {
       ids: [0],
       look: 0,
     });
+  });
+});
+
+describe("the order of looking", () => {
+  it("is what opens ticked, then what opens unticked: first the rows with no doubt of their own, then the others", () => {
+    const opened = reviewRows(
+      [
+        row(null, "25 mg"),
+        row("Lisinopril", "10 mg"),
+        row("Sodium", "139", { doubt: "past" }),
+        row("Warfarin", "5 mg", { doubt: "stopped" }),
+        row("Losartan", "50 mg"),
+        row("Aspirin", "81 mg"),
+        row("Potassium", "4.1", { doubt: "past" }),
+        row("Lisinopril", "10 mg"),
+      ],
+      RULES,
+    );
+    // A row from a list of past results, and one unticked at an earlier look, have nothing of their own against them.
+    expect(lookOrder(tickRows(opened, [4], false), RULES)).toEqual({
+      ticked: [1],
+      plain: [2, 4, 6],
+      doubted: [0, 3, 5, 7],
+    });
+  });
+});
+
+describe("Done on an opened row", () => {
+  const opened = () =>
+    reviewRows(
+      [
+        row("Losartan", "50 mg", { doubt: "unsure" }),
+        row("Warfarin", "5 mg", { doubt: "stopped" }),
+        row("Aspirin", "81 mg"),
+        row(null, "25 mg"),
+        row("Sodium", "139", { doubt: "past" }),
+      ],
+      RULES,
+    );
+
+  it("settles what was doubted in the reading, says it was checked, and ticks a named row not in the group", () => {
+    const rows = opened();
+    expect(rows.map((one) => asksLook(one, RULES))).toEqual([true, false, false, true, false]);
+    expect(doneRow(rows, 0, RULES)[0]).toMatchObject({ ticked: true, doubt: null, checked: true });
+    expect(asksLook(doneRow(rows, 0, RULES)[0]!, RULES)).toBe(false);
+    // What the page says of a row stays, and it is ticked as the person's own choice.
+    expect(doneRow(rows, 1, RULES)[1]).toMatchObject({ ticked: true, doubt: "stopped" });
+    expect(doneRow(rows, 4, RULES)[4]).toMatchObject({ ticked: true, doubt: "past" });
+  });
+
+  it("ticks neither a row the group already has nor one with no name", () => {
+    const rows = opened();
+    expect(doneRow(rows, 2, RULES)[2]).toMatchObject({ ticked: false, here: "here", checked: true });
+    expect(doneRow(rows, 3, RULES)[3]).toMatchObject({ ticked: false });
   });
 });

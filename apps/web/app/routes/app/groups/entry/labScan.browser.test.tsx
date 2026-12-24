@@ -1,4 +1,5 @@
 import type { LabResult } from "@caretook/data/schema";
+import type * as LabHistory from "~/lib/timeline/labHistory.sync";
 import type { Device } from "../../../../../test/device";
 
 import { common } from "@caretook/data/i18n";
@@ -8,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { clearToasts } from "~/components/ui";
 import { clearRecentActions } from "~/lib/app-shell/recentActions";
+import { postedDay, typeDay } from "../../../../../test/dayField";
 import { renderWithDevice } from "../../../../../test/device";
 import { pasteText } from "../../../../../test/pasteText";
 import { fx, pgJson, TEST_GROUP, TEST_TIME_ZONE } from "../../../../../test/fixtures";
@@ -31,6 +33,20 @@ vi.mock("capacitor-secure-storage-plugin", () => ({
 vi.mock("@powersync/capacitor", async () => ({
   PowerSyncDatabase: (await import("@powersync/web")).PowerSyncDatabase,
 }));
+
+// The read of the group's lab history, held back or made to fail by a test (made up: the device's own never is).
+const history = vi.hoisted(() => ({ hold: null as Promise<void> | null, fail: false }));
+vi.mock("~/lib/timeline/labHistory.sync", async (original) => {
+  const real = await original<typeof LabHistory>();
+  return {
+    ...real,
+    loadLabHistoryRows: async (...args: Parameters<typeof real.loadLabHistoryRows>) => {
+      await history.hold;
+      if (history.fail) throw new Error("made up");
+      return real.loadLabHistoryRows(...args);
+    },
+  };
+});
 
 // A lab report scanned into a Lab results entry on the website: the PDF or the pasted text, the review, the
 // save and its one Undo. What each page reads as is the rules' own tests' (packages/data/src/domain/scan).
@@ -83,14 +99,18 @@ const reports = async (device: Device) =>
     allDay: !!row.all_day,
   }));
 
-beforeEach(() => capture.reset());
+beforeEach(() => {
+  capture.reset();
+  history.hold = null;
+  history.fail = false;
+});
 afterEach(() => {
   clearRecentActions();
   clearToasts();
 });
 
 describe("Scan report, on the website", () => {
-  test("a new entry: the PDF's rows are checked, one fixed in place, saved with the report's day, and one Undo takes them back", async () => {
+  test("a new entry: the PDF's rows are checked, one fixed in its opened row, saved with the report's day, and one Undo takes them back", async () => {
     const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
     await userEvent.click(scanButton());
     await pickPdf(madeUpLabPdf(TABLE));
@@ -101,17 +121,12 @@ describe("Scan report, on the website", () => {
     // Nothing is stored before Save, not even the draft.
     expect(await reports(device)).toEqual([]);
 
-    // A tap on the value edits it right there.
-    await userEvent.click(
-      page.elementLocator(
-        await found(() => rows()[0]?.querySelector<HTMLElement>("[data-scan-value='result']")),
-      ),
-    );
-    const result = await found(() =>
-      rows()[0]?.querySelector<HTMLInputElement>("[data-scan-row-field='result'] input"),
-    );
+    // The row is open, every value a box: the result is set right there, and Done closes it.
+    const result = await found(() => rows()[0]?.querySelector<HTMLInputElement>("[data-scan-box='result']"));
     await userEvent.fill(page.elementLocator(result), "132");
-    await userEvent.tab();
+    await userEvent.click(
+      page.elementLocator(rows()[0] as HTMLElement).getByRole("button", { name: "Done" }),
+    );
     await userEvent.click(save(6));
 
     await expect.poll(async () => (await reports(device))[0]?.results?.length).toBe(6);
@@ -203,6 +218,28 @@ describe("Scan report, on the website", () => {
     expect(await reports(device)).toEqual([]);
   });
 
+  test("a page that proves no day: no row ticks and Add waits until the day is picked, once for the page; then the clean rows tick and the entry is on that day", async () => {
+    const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
+    await userEvent.click(scanButton());
+    await paste(
+      "Reported: 03/09/2026\nTest\tResult\tUnits\tReference Range\nSodium\t139\tmmol/L\t135 - 145\nPotassium\t4.1\tmmol/L\t3.5 - 5.1",
+    );
+    await expect.poll(ticks).toEqual(["unticked", "unticked"]);
+    expect(document.querySelector("[data-scan-lead]")?.textContent).toContain(
+      "Pick the day these results are from.",
+    );
+    expect(postedDay("scan-day")).toBe("");
+    await typeDay("scan-day", "2026-03-04");
+    await expect.poll(ticks).toEqual(["ticked", "ticked"]);
+    await userEvent.click(save(2));
+    await expect.poll(async () => (await reports(device))[0]?.results?.length).toBe(2);
+    const [report] = await reports(device);
+    expect(new Date(report?.at ?? 0).toLocaleDateString("en-CA", { timeZone: TEST_TIME_ZONE })).toBe(
+      "2026-03-04",
+    );
+    expect(report?.allDay).toBe(true);
+  });
+
   test("an entry with values: the scan adds after them, a test it holds comes unticked, and its date stays", async () => {
     const entry = fx.labResults({ title: "Panel", details: pgJson({ results: [SODIUM] }) });
     const device = await renderWithDevice({ route: ROUTE, url: path(entry.id), fixtures: [entry] });
@@ -224,9 +261,10 @@ describe("Scan report, on the website", () => {
   test("a number the form would refuse comes unticked, and ticked as it is stops the save on its row", async () => {
     const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
     await userEvent.click(scanButton());
-    await paste("Test\tResult\tUnits\nPlatelets\t1,200\t10^3/uL\nSodium\t139\tmmol/L");
-    await expect.poll(ticks).toEqual(["unticked", "ticked"]);
-    const unsure = await found(() => rows()[0]);
+    await paste("Collected: 12/03/2026\nTest\tResult\tUnits\nPlatelets\t1,200\t10^3/uL\nSodium\t139\tmmol/L");
+    // What opens ticked stands first; the row to look closer at is under it.
+    await expect.poll(ticks).toEqual(["ticked", "unticked"]);
+    const unsure = await found(() => rows()[1]);
     // The value in doubt is asked about where it stands: it may be two numbers, and neither is a plain yes.
     const asked = unsure.querySelector("[data-scan-ask='result']");
     expect([...(asked?.querySelectorAll("[data-scan-pick]") ?? [])].map((one) => one.textContent)).toEqual([
@@ -236,7 +274,7 @@ describe("Scan report, on the website", () => {
     expect(asked?.querySelector("[data-scan-yes]")).toBeNull();
     await userEvent.click(page.elementLocator(unsure).getByRole("checkbox"));
     await userEvent.click(save(2));
-    await expect.poll(() => rows()[0]?.textContent).toContain("Pick which number this is first");
+    await expect.poll(() => rows()[1]?.textContent).toContain("Pick which number this is first");
     expect(await reports(device)).toEqual([]);
   });
 
@@ -244,7 +282,7 @@ describe("Scan report, on the website", () => {
     const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
     await userEvent.click(scanButton());
     await paste(
-      "Prueba\tResultado\tUnidades\tValores de referencia\nPlaquetas\t250.000\t/uL\t150.000 - 400.000",
+      "Fecha de toma: 03/12/2026\nPrueba\tResultado\tUnidades\tValores de referencia\nPlaquetas\t250.000\t/uL\t150.000 - 400.000",
     );
     await expect.poll(ticks).toEqual(["unticked"]);
     const asked = await found(() => rows()[0]?.querySelector<HTMLElement>("[data-scan-ask]"));
@@ -259,11 +297,40 @@ describe("Scan report, on the website", () => {
       .toEqual({ name: "Plaquetas", value: 250000, unit: "/uL", low: 150000, high: 400000 });
   });
 
+  test("the review waits for the group's history: a value the group has opens unticked however slow the read, and a read that fails is said", async () => {
+    // Another entry of the group holds Hemoglobin on the pasted report's day.
+    const other = fx.labResults({
+      occurredAt: "2026-11-18T20:00:00.000Z",
+      details: pgJson({ results: [{ name: "Hemoglobin", value: 11.2, unit: "g/dL" }] }),
+    });
+    let release = () => {};
+    history.hold = new Promise<void>((done) => (release = done));
+    await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [other] });
+    await userEvent.click(scanButton());
+    await paste(PASTED);
+    // The page is read, the history not yet: no row is shown ticked on a guess.
+    await found(() => document.querySelector("[data-lab-history-wait]"));
+    expect(rows()).toEqual([]);
+    release();
+    await expect.poll(() => rows().length).toBe(5);
+    expect(ticks().filter((tick) => tick === "ticked")).toHaveLength(4);
+    expect(document.querySelector("[data-scan-here] [data-scan-row]")?.textContent).toContain("Hemoglobin");
+    await userEvent.click(page.getByRole("button", { name: common.text.kit.cancel, exact: true }));
+
+    // The read fails: the review opens, and says that nothing was checked against what is here.
+    history.hold = null;
+    history.fail = true;
+    await userEvent.click(scanButton());
+    await paste(PASTED);
+    await expect.poll(() => rows().length).toBe(5);
+    expect(document.querySelector("[data-scan-lead]")?.textContent).toContain("Couldn't check");
+  });
+
   test("a row in doubt left unticked is counted at the foot, and what is said after saving says it wasn't added, once", async () => {
     const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
     await userEvent.click(scanButton());
-    await paste("Test\tResult\tUnits\nPlatelets\t1,200\t10^3/uL\nSodium\t139\tmmol/L");
-    await expect.poll(ticks).toEqual(["unticked", "ticked"]);
+    await paste("Collected: 12/03/2026\nTest\tResult\tUnits\nPlatelets\t1,200\t10^3/uL\nSodium\t139\tmmol/L");
+    await expect.poll(ticks).toEqual(["ticked", "unticked"]);
     expect(document.querySelector("[data-scan-to-check]")?.getAttribute("data-scan-to-check")).toBe("1");
     await userEvent.click(save(1));
     await expect.poll(async () => (await reports(device))[0]?.results?.length).toBe(1);
@@ -274,13 +341,30 @@ describe("Scan report, on the website", () => {
   });
 });
 
+describe("a list of past results under a table", () => {
+  test("stands under the ticked rows, unticked for a reason said once, each row with its day, and no Tick all", async () => {
+    await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
+    await userEvent.click(scanButton());
+    await paste(
+      "Collected: 12/03/2026\nTest\tResult\tUnits\nSodium\t139\tmmol/L\nPast values for Sodium\n2026-09-02\n138 mmol/L\n2026-06-17\n141 mmol/L",
+    );
+    await expect.poll(ticks).toEqual(["ticked", "unticked", "unticked"]);
+    const closer = await found(() => document.querySelector("[data-scan-part='unticked']"));
+    expect(closer.querySelectorAll("[data-scan-row]")).toHaveLength(2);
+    expect(closer.querySelector("[data-scan-reason]")).not.toBeNull();
+    // Away from its date's heading, a row says its day.
+    expect(closer.querySelectorAll("[data-scan-row] [data-scan-tag]")).toHaveLength(2);
+    expect(document.querySelector("[data-scan-tick-all]")).toBeNull();
+  });
+});
+
 describe("a value read but not surely", () => {
   test("is asked about where it stands: Yes takes it as read and ticks the row, and the count at the foot goes", async () => {
     const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
     await userEvent.click(scanButton());
     // A range in words nobody knows: it may be right.
     await paste(
-      "Test\tResult\tUnits\tReference range\nSodium\t139\tmmol/L\t135 - 145\nFerritin\t88\tng/mL\tsee the note",
+      "Collected: 12/03/2026\nTest\tResult\tUnits\tReference range\nSodium\t139\tmmol/L\t135 - 145\nFerritin\t88\tng/mL\tsee the note",
     );
     await expect.poll(ticks).toEqual(["ticked", "unticked"]);
     const asked = await found(() => rows()[1]?.querySelector<HTMLElement>("[data-scan-ask='rangeText']"));
