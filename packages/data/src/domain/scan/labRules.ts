@@ -516,6 +516,8 @@ type Loose = {
   half?: boolean;
   source: string;
   rows: number;
+  /** The day its own line prints (a history's line), null for one whose order can't be told; else the page's. */
+  day?: string | null;
 };
 
 /** A value in words, as reports print one. */
@@ -1115,6 +1117,93 @@ function acrossRow(row: PageRow, table: Across): TableRead[] | null {
   });
 }
 
+// ---------------------------------------------------------------------------
+// A test's history: its name, its range, then a line a date
+// ---------------------------------------------------------------------------
+
+const TIME = String.raw`(?:[ ,]+(?:at |a las )?\d{1,2}:\d{2}(?::\d{2})?(?: ?[ap]\.?m\.?)?)?`;
+const DATE_THEN_VALUE = new RegExp(`^(${DATE})${TIME}\\s*[:,;|-]?\\s+(\\S.*)$`);
+const VALUE_THEN_DATE = new RegExp(`^(\\S.*?)\\s*[,;|-]?\\s+(${DATE})${TIME}$`);
+/** The words over a history's lines: nobody's. */
+const HISTORY_HEAD =
+  /^(?:date|fecha|collected|when)(?: and time)? (?:value|result|results|valor|resultado)(?: units?| unidades)?$/;
+
+/**
+ * A test's earlier values listed under its name, from the row that names it: the name, with its range beside it
+ * or on the next line, then lines of a date and a value. A row each, with its line's day; the range and the unit
+ * are the test's, so every line's. Null when no such line stands under the name.
+ */
+function historyRows(rows: readonly PageRow[], at: number, spanish: boolean): Loose[] | null {
+  const first = rows[at]!.text.trim().replace(/\s+/g, " ");
+  let name: string;
+  let range: ReturnType<typeof rangeOf> = {};
+  let unit: string | undefined;
+  // The name with its range beside it: "Hemoglobin A1c (4.0 - 5.6 %)". Two numbers with no bracket are a range
+  // only low end first: "CA 19-9" is a name.
+  const beside = RANGE_IN_LINE.exec(first);
+  const rest = beside?.index ? first.slice(beside.index).trim() : "";
+  const besideRange = rest ? rangeOf(rest) : {};
+  const isRange =
+    (besideRange.low !== undefined || !!besideRange.rangeText) &&
+    (/^[([]/.test(rest) ||
+      beside?.[1] === undefined ||
+      Number(beside[1].replace(",", ".")) < Number(beside[2]!.replace(",", ".")));
+  if (isRange && isBlockName(nameEnd(first.slice(0, beside!.index)), spanish)) {
+    name = nameEnd(first.slice(0, beside!.index));
+    range = besideRange;
+  } else if (isBlockName(first, spanish)) name = nameEnd(first);
+  else return null;
+  const gas = isGas(name);
+  const found: Loose[] = [];
+  let k = at + 1;
+  for (; k < rows.length && k <= at + VALUE_WITHIN && !found.length; k++) {
+    const line = fold(rows[k]!.text);
+    const ranged = range.low !== undefined || !!range.rangeText;
+    if (HISTORY_HEAD.test(foldHead(line))) continue;
+    if (!ranged && RANGE_ALONE.test(line)) range = rangeOf(line);
+    else if (!ranged && RANGE_LABEL.test(line) && line.replace(RANGE_LABEL, "").trim())
+      range = rangeOf(line.replace(RANGE_LABEL, ""));
+    else if (!unit && UNIT_ALONE.test(line)) unit = rows[k]!.text.trim();
+    else break;
+  }
+  const ranged = range.low !== undefined || !!range.rangeText;
+  for (; k < rows.length; k++) {
+    const text = fold(rows[k]!.text).replace(/\s+/g, " ");
+    const said = text.toLowerCase();
+    const [before, after] = [DATE_THEN_VALUE.exec(said), VALUE_THEN_DATE.exec(said)];
+    const date = before?.[1] ?? after?.[2];
+    // The value as printed, its letters' case kept: cut from the line where the date's match says.
+    const printed = before
+      ? text.slice(text.length - before[2]!.length)
+      : after
+        ? text.slice(0, after[1]!.length)
+        : "";
+    const tail = date ? tailOf(printed, spanish, gas) : null;
+    if (!date || !tail) break;
+    const { over, proof, mended, ...values } = tail;
+    const day = labDay(date, spanish);
+    const own = values.low !== undefined || !!values.rangeText;
+    const theirs = values.unit ?? unit ?? range.unit;
+    found.push({
+      values: {
+        name,
+        ...values,
+        ...(theirs && { unit: theirs }),
+        ...(!own && range.low !== undefined && { low: range.low, high: range.high }),
+        ...(!own && range.rangeText && { rangeText: range.rangeText }),
+      },
+      unsure: over || mended || !!rows[k]!.unsure || day === null,
+      proof: (proof || ranged) && !over,
+      strong: ranged && !over,
+      half: !!theirs && PER_VOLUME.test(theirs),
+      source: `${rows[at]!.text}\n${rows[k]!.text}`,
+      rows: 1,
+      day,
+    });
+  }
+  return found.length ? found : null;
+}
+
 /** Whether a row is a line with a test and its value on it. */
 const isLooseLine = (row: PageRow, spanish: boolean) => !!shapeRow(row, spanish);
 
@@ -1141,7 +1230,7 @@ export function readLabReport(text: ScanText): ScanRow<LabKey>[] {
     return (surest.filter((date) => date.row <= at).at(-1) ?? surest[0])?.day ?? null;
   };
   const found: (ScanRow<LabKey> & { at: number })[] = [];
-  const loose: { row: Loose; at: number }[] = [];
+  const loose: { row: Loose; at: number; last?: number }[] = [];
   // A date alone on its line, that no line over it says is a birth or a printing: a stacked block's day when
   // it stands inside the block, or over it with no surer date on the page. For a look, since nothing names it.
   const bare = rows.flatMap((row, at) => {
@@ -1221,6 +1310,16 @@ export function readLabReport(text: ScanText): ScanRow<LabKey>[] {
       continue;
     }
     const spanish = pageSpanish ?? looseSpanish;
+    const history = labels.has(foldHead(row.text)) ? null : historyRows(rows, at, spanish);
+    if (history) {
+      // Each line is a row where its date stands; the name's row and the range's are all of theirs.
+      const lines = rows
+        .slice(at)
+        .findIndex((_, i) => i > 0 && history[0]!.source.endsWith(`\n${rows[at + i]!.text}`));
+      history.forEach((one, i) => loose.push({ row: one, at: at + lines + i }));
+      at += lines + history.length - 1;
+      continue;
+    }
     const line = shapeRow(row, spanish, labels);
     const one = blockRow(rows, at, spanish, line, labels) ?? line;
     if (!one) continue;
@@ -1238,7 +1337,7 @@ export function readLabReport(text: ScanText): ScanRow<LabKey>[] {
       const beside = [loose[i - 1], loose[i + 1]].some((near) => near?.row.proof);
       const plain = !row.proof && !row.values.unit;
       if (plain && !beside) return;
-      push(at, row.values, row.source, row.unsure || !row.proof, at + row.rows - 1);
+      push(at, row.values, row.source, row.unsure || !row.proof, at + row.rows - 1, row.day);
     });
   return found.sort((a, b) => a.at - b.at).map(({ at: _, ...row }) => row);
 }

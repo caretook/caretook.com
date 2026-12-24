@@ -869,3 +869,69 @@ describe("a table with its dates down the side", () => {
     ]);
   });
 });
+
+describe("a test's history under its name", () => {
+  const read = (...lines: string[]) =>
+    rowsOf(typed(...lines)).map(({ reading: { values }, doubt }) =>
+      [
+        values.name,
+        values.result,
+        values.unit,
+        values.low ? `${values.low}-${values.high}` : values.rangeText,
+        values.flag,
+        values.day,
+        doubt ?? null,
+      ].join(" | "),
+    );
+
+  it("gives a row for each line of a date and a value, with the test's range and each line's day", () => {
+    expect(
+      read(
+        "Hemoglobin A1c",
+        "Normal range: 4.0 - 5.6 %",
+        "2026-12-01  7.1 H",
+        "2026-09-02  7.6 H",
+        "LDL cholesterol (<100 mg/dL)",
+        "Dec 1, 2026 112 mg/dL",
+        "Mar 3, 2026 148 mg/dL",
+      ),
+    ).toEqual([
+      "Hemoglobin A1c | 7.1 | % | 4.0-5.6 | high | 2026-12-01 | ",
+      "Hemoglobin A1c | 7.6 | % | 4.0-5.6 | high | 2026-09-02 | ",
+      "LDL cholesterol | 112 | mg/dL | <100 mg/dL |  | 2026-12-01 | ",
+      "LDL cholesterol | 148 | mg/dL | <100 mg/dL |  | 2026-03-03 | ",
+    ]);
+  });
+
+  it("reads the value before its date too, a range alone on its line, and never the range's low end as a value", () => {
+    expect(
+      read("Potassium", "3.5 - 5.1", "mmol/L", "Date Value", "4.4 12/01/2026", "5.3 H 09/02/2026"),
+    ).toEqual([
+      "Potassium | 4.4 | mmol/L | 3.5-5.1 |  | 2026-12-01 | ",
+      "Potassium | 5.3 | mmol/L | 3.5-5.1 | high | 2026-09-02 | ",
+    ]);
+  });
+
+  it("gives a line whose date's order can't be told no day, for a look, and a body's measure or a medicine nothing", () => {
+    expect(read("Sodium", "135 - 145 mmol/L", "13/13/2026 140", "2026-09-02 139")).toEqual([
+      "Sodium | 140 | mmol/L | 135-145 |  |  | unsure",
+      "Sodium | 139 | mmol/L | 135-145 |  | 2026-09-02 | ",
+    ]);
+    expect(
+      read(
+        "Weight",
+        "2026-12-01 164 lb",
+        "2026-09-02 166 lb",
+        "Examplol",
+        "2026-12-01 10 mg",
+        "2026-09-02 20 mg",
+      ),
+    ).toEqual([]);
+  });
+
+  it("leaves a stacked test with its date under its value as it was", () => {
+    expect(read("Sodium", "140 mmol/L", "Normal range: 135 - 145 mmol/L", "Collected: 2026-12-01")).toEqual([
+      "Sodium | 140 | mmol/L | 135-145 |  | 2026-12-01 | ",
+    ]);
+  });
+});
