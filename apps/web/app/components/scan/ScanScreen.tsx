@@ -86,13 +86,16 @@ function Screen<Kind extends string>({
   const photo = useRef<HTMLInputElement>(null);
   const titleId = useId();
   const fields = shown?.target.fields.filter((field) => !field.quiet) ?? [];
+  /** A file to read, however it came (chosen, dropped, pasted). */
+  const take = (one: Blob) => {
+    // Where there is a camera or a photo to go back to; the website's whole screen is the paste step.
+    setPasting(!canCapture);
+    void readFile(one);
+  };
   const picked = (input: HTMLInputElement) => {
     const one = input.files?.[0];
     input.value = "";
-    if (!one) return;
-    // Where there is a camera or a photo to go back to; the website's whole screen is the paste view.
-    setPasting(!canCapture);
-    void readFile(one);
+    if (one) take(one);
   };
   // A page is read from a photo: then that is the way on, and Done has nothing to hand over.
   const photoFirst = !hasCamera || note.kind === "page";
@@ -114,38 +117,31 @@ function Screen<Kind extends string>({
       {t("done")}
     </Button>
   );
-  /** The file buttons' inputs, and the phone's own camera for a still of a whole page; on the website, a PDF's. */
-  const inputs = scan.pdfOnly ? (
+  /** The phone's own camera, for a still of a whole page. */
+  const photoInput = (
     <input
-      ref={file}
+      ref={photo}
       type="file"
-      accept="application/pdf"
+      accept="image/*"
+      capture="environment"
       hidden
-      data-scan-file=""
+      data-scan-photo=""
       onChange={(e) => picked(e.target)}
     />
-  ) : (
-    canCapture && (
-      <>
-        <input
-          ref={file}
-          type="file"
-          accept={FILE_ACCEPT}
-          hidden
-          data-scan-file=""
-          onChange={(e) => picked(e.target)}
-        />
-        <input
-          ref={photo}
-          type="file"
-          accept="image/*"
-          capture="environment"
-          hidden
-          data-scan-photo=""
-          onChange={(e) => picked(e.target)}
-        />
-      </>
-    )
+  );
+  /** The camera screen's file inputs (the paste step has its own file input; the website has only that step). */
+  const inputs = canCapture && (
+    <>
+      <input
+        ref={file}
+        type="file"
+        accept={FILE_ACCEPT}
+        hidden
+        data-scan-file=""
+        onChange={(e) => picked(e.target)}
+      />
+      {photoInput}
+    </>
   );
 
   if (noticeDue)
@@ -191,15 +187,7 @@ function Screen<Kind extends string>({
                   </Button>
                 ) : (
                   <>
-                    <input
-                      ref={photo}
-                      type="file"
-                      accept="image/*"
-                      capture="environment"
-                      hidden
-                      data-scan-photo=""
-                      onChange={(e) => picked(e.target)}
-                    />
+                    {photoInput}
                     <Button icon={Camera} disabled={busy} onClick={() => photo.current?.click()}>
                       {t("photo")}
                     </Button>
@@ -210,11 +198,7 @@ function Screen<Kind extends string>({
             </>
           }
           onText={(text) => void scan.readPasted(text)}
-          onFile={(one) => {
-            // Where there is a camera or a photo to go back to; the website's whole screen is this sheet.
-            setPasting(!canCapture);
-            void readFile(one);
-          }}
+          onFile={take}
         >
           {sorted && read}
         </PasteSheet>

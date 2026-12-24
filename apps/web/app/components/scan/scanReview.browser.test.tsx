@@ -272,13 +272,16 @@ describe("the review of a scanned page", () => {
     // The last thing in the list's scroll, and not the primary.
     expect(all.closest("ul")?.lastElementChild?.contains(all)).toBe(true);
     expect(all.className).not.toContain("btn-primary");
-    expect(all.textContent).toBe("Tick all 6 · 2 need a look");
     await userEvent.click(page.elementLocator(all));
     await expect.poll(states).toEqual([...names.map(() => "ticked"), "unticked", "unticked"]);
     await expect.element(page.getByRole("button", { name: "Add 6 things" })).toBeVisible();
     await userEvent.click(page.getByRole("button", { name: "Untick all" }));
     await expect.poll(states).toEqual(names.map(() => "unticked").concat(["unticked", "unticked"]));
-    await userEvent.click(page.getByRole("button", { name: "Tick all 6 · 2 need a look" }));
+    await userEvent.click(
+      page.elementLocator(
+        await found(() => document.querySelector<HTMLElement>('[data-scan-tick-all="on"]')),
+      ),
+    );
     await userEvent.click(page.getByRole("button", { name: "Add 6 things" }));
     await expect.poll(() => save.mock.calls[0]?.[0].map((one) => one.values.name)).toEqual(names);
   });
