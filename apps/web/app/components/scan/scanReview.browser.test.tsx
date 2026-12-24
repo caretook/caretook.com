@@ -84,8 +84,12 @@ describe("the review of a scanned page", () => {
       ["unticked", "noName"],
       ["unticked", "check"],
     ]);
-    const sources = rows().map((one) => one.querySelector("[data-scan-source]")?.textContent ?? "");
-    expect(sources.map((said, i) => said.includes(FOUND[i]?.source ?? "?"))).not.toContain(false);
+    // What was printed shows at rest only under "look closer": a ticked row keeps it for the tap that opens it.
+    const sources = rows().map((one) => one.querySelector("[data-scan-source]")?.textContent ?? null);
+    expect(sources.slice(0, 2)).toEqual([null, null]);
+    expect(sources.slice(2).map((said, i) => !!said?.includes(FOUND[i + 2]?.source ?? "?"))).not.toContain(
+      false,
+    );
     // A row with no name can't be ticked; the others can, by hand.
     await expect.element(page.getByRole("checkbox").nth(4)).toBeDisabled();
     expect(saveButton()?.textContent).toContain("2");
@@ -337,7 +341,10 @@ describe("the review of a scanned page", () => {
     ]);
     const names = () =>
       rows().map(
-        (one) => /(\S+) \w+ as printed/.exec(one.querySelector("[data-scan-source]")?.textContent ?? "")?.[1],
+        (one) =>
+          /(\S+) \w+ as printed/.exec(one.querySelector("[data-scan-source]")?.textContent ?? "")?.[1] ??
+          // A ticked row shows no printed line at rest: it is known by its tick's name.
+          /^Add (\w+)/.exec(one.querySelector("input[type=checkbox]")?.getAttribute("aria-label") ?? "")?.[1],
       );
     expect(names()).toEqual(["Alpha", "Bravo", "Charlie", "Delta", "???", "Echo"]);
     // Unticked by hand, a row stays under the first heading; the heading counts what is ticked.

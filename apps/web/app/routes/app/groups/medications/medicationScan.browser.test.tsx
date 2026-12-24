@@ -325,7 +325,8 @@ describe("a whole list", () => {
     // Aspirin has no directions where the others have them, so it opens unticked.
     await expect.poll(reviewRows).toEqual([
       ["unticked", "here"],
-      ["unticked", "check"],
+      // Its doubt is named: the mark stands where the directions would, so no "Check this row".
+      ["unticked"],
       ["unticked", "stopped"],
     ]);
     expect(await live(device)).toEqual([]);
@@ -376,7 +377,8 @@ describe("a whole list", () => {
     await pasteText(TABLE.lines.map((line) => line.text).join("\n"), box);
     await expect.poll(reviewRows).toEqual([
       ["unticked", "here"],
-      ["unticked", "check"],
+      // Its doubt is named: the mark stands where the directions would, so no "Check this row".
+      ["unticked"],
       ["unticked", "stopped"],
     ]);
   });

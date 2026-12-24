@@ -295,7 +295,8 @@ export function ScanReview<Key extends string>({
     setRefused({ message: saved.failed, row: saved.row === undefined ? undefined : chosen[saved.row]?.id });
   };
 
-  const item = (row: ReviewRow<Key>, tag: string | null = null) => {
+  /** `look`: the row stands under "look closer", where its printed line shows without a tap. */
+  const item = (row: ReviewRow<Key>, tag: string | null = null, look = false) => {
     const error = refused?.row === row.id ? refused.message : undefined;
     if (open?.id === row.id)
       return (
@@ -323,6 +324,7 @@ export function ScanReview<Key extends string>({
         words={words}
         compact={compact!}
         tag={tag}
+        look={look}
         error={error}
         onOpen={(key) => openRow(row.id, key)}
         onSettle={(key) => setRows((now) => settleRow(now, row.id, key, rules))}
@@ -382,7 +384,7 @@ export function ScanReview<Key extends string>({
                 </p>
               )}
               <ul className="divide-base-300 divide-y">
-                {plain.map((row) => item(row, tagOf(row)))}
+                {plain.map((row) => item(row, tagOf(row), true))}
                 {/* The last thing under the rows it takes: reaching it means having passed every one of them.
                     It never takes a row with a doubt of its own. */}
                 <TickAll
@@ -399,7 +401,7 @@ export function ScanReview<Key extends string>({
                     return taken;
                   }}
                 />
-                {doubted.map((row) => item(row, tagOf(row)))}
+                {doubted.map((row) => item(row, tagOf(row), true))}
               </ul>
             </section>
           )}
@@ -529,6 +531,8 @@ type ItemProps<Key extends string> = {
   error?: string;
   /** The heading a row stands away from (its date), said on the row. */
   tag: string | null;
+  /** Under "look closer": the printed line shows at rest. A ticked row keeps it for the tap that opens it. */
+  look?: boolean;
   /** A tap on a line: the row opens, the cursor in that field's box. */
   onOpen: (key: Key) => void;
   onTick: () => void;
@@ -607,6 +611,7 @@ function ReviewItem<Key extends string>({
   words,
   error,
   tag,
+  look,
   onOpen,
   onTick,
 }: ItemProps<Key>) {
@@ -699,9 +704,13 @@ function ReviewItem<Key extends string>({
             {note}
           </p>
         )}
-        <p className="text-muted text-sm" data-scan-source="">
-          <span>{t("review.source")}</span> <span className="whitespace-pre-line">{row.source}</span>
-        </p>
+        {/* What was printed shows only where there is something to check: a ticked row keeps it for the tap
+            that opens it. */}
+        {look && (
+          <p className="text-muted text-sm" data-scan-source="">
+            <span>{t("review.source")}</span> <span className="whitespace-pre-line">{row.source}</span>
+          </p>
+        )}
         <Message tone="error">{error ?? ""}</Message>
       </div>
     </li>
@@ -721,6 +730,7 @@ function CompactItem<Key extends string>({
   compact,
   error,
   tag,
+  look,
   onOpen,
   onSettle,
   onEdit,
@@ -738,7 +748,6 @@ function CompactItem<Key extends string>({
   // The first value in doubt is the one asked about; answered, the next is.
   const asked = shown.find(doubted);
   const ask = asked ? words.ask?.(asked.key, row.values) : null;
-  const inDoubt = !tickable || row.unsure.length > 0 || row.doubt === "unsure";
   const note = words.note?.(row);
   const beside = compact.beside(row.values);
   const mark = compact.mark?.(row.values) ?? "";
@@ -888,7 +897,7 @@ function CompactItem<Key extends string>({
           </p>
         )}
         {/* A row that reads clearly keeps its printed line for the tap that opens it. */}
-        {inDoubt && (
+        {look && (
           <p className="text-muted pb-2 text-sm" data-scan-source="">
             <span>{t("review.source")}</span> <span className="whitespace-pre-line">{row.source}</span>
           </p>
