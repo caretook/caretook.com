@@ -199,6 +199,21 @@ describe("Jot's scan", () => {
     await expect.poll(cards).toEqual(["medicationList"]);
   });
 
+  test("a removed card stays removed when Jot closes inside its Undo's time", async () => {
+    await open();
+    await scanPhoto(TABLE.lines);
+    await expect.poll(() => card()?.dataset.quickScan).toBe("medicationList");
+    await userEvent.click(inCard("Remove the scan"));
+    await found(() => document.querySelector<HTMLElement>("[data-quick-scan-removed]"));
+    closeQuickEntry();
+    await waitUntil(() => !document.querySelector("[data-quick-scan-removed]"));
+    openQuickEntry();
+    await expect.element(sheet()).toBeVisible();
+    await expect.element(scanButton()).toBeVisible();
+    expect(card()).toBeNull();
+    expect(document.querySelector("[data-quick-scan-removed]")).toBeNull();
+  });
+
   test("Scan is always there: a second scan keeps the first's card, and words in the box", async () => {
     await open();
     const cards = () =>

@@ -938,6 +938,41 @@ describe("medicationTarget's rules, filling first", () => {
           sized("TAKE WITH FOOD", 230, 12),
         ).doubt,
       ).toBeUndefined();
+      // The label printed twice: the row under the first print is still looked at.
+      expect(
+        boxed(
+          sized("TAKE 1 TABLET BY MOUTH DAILY", 100, 20),
+          sized("AND BED", 126, 20),
+          sized("QTY: 30", 165, 20),
+          sized("TAKE 1 TABLET BY MOUTH DAILY", 230, 12),
+        ).doubt,
+      ).toEqual(["directions"]);
+      // A note the directions pass over, between them and a cut row, takes its own height of the way.
+      for (const note of ["may cause drowsiness", "Rx only", "Keep out of reach"])
+        expect(
+          boxed(
+            sized("TAKE 1 TABLET BY MOUTH DAILY", 100, 20),
+            sized(note, 124, 10),
+            sized("AND BED", 140, 20),
+            sized("QTY: 30", 170, 20),
+          ).doubt,
+          note,
+        ).toEqual(["directions"]);
+      // A whole row of theirs left out, and another field's short row that is none of theirs.
+      for (const under of ["X7 DAYS", "EXCEPT SUNDAYS"])
+        expect(doubtOf("TAKE 1 TABLET BY MOUTH TWICE DAILY", under, "QTY: 30"), under).toEqual([
+          "directions",
+        ]);
+      for (const other of ["REF: 2", "NO REF", "30 EA", "30 CT"])
+        expect(
+          boxed(
+            sized("LISINOPRIL 10 MG TABLET", 70, 20),
+            sized("TAKE 1 TABLET BY MOUTH DAILY", 100, 20),
+            sized(other, 126, 20),
+            sized("TAKE WITH FOOD", 230, 12),
+          ).doubt,
+          other,
+        ).toBeUndefined();
       // A note in small print is their last row: the reach under it is by their own print, not the note's.
       for (const under of ["AND DINNE", "VENING", "WITH MEA"])
         for (const [note, cut] of [
@@ -968,10 +1003,21 @@ describe("medicationTarget's rules, filling first", () => {
         "REFILL. O Refills",
         "O REFILLS",
         "REFILLS: O BEFORE 01/02/2027",
+        "REFILLS LEFT: O",
+        "REFILLS REMAINING: O",
       ])
         expect(refillsOf(none), none).toBe("0");
-      for (const other of ["RESURTIDOS O REPETICIONES", "CALL DR O REFILLS", "REFILLS: ON FILE"])
+      for (const other of [
+        "RESURTIDOS O REPETICIONES",
+        "CALL DR O REFILLS",
+        "REFILLS: ON FILE",
+        "REFILLS: O. SAMPLE MD",
+      ])
         expect(refillsOf(other), other).toBeUndefined();
+      // A count on the row wins over a letter O after the word.
+      expect(refillsOf("REFILLS O 3")).toBe("3");
+      expect(refillsOf("2 REFILLS O MENOS")).toBe("2");
+      expect(refillsOf("3 REFILLS O. SAMPLE MD")).toBe("3");
       expect(
         target({}, true).toDraft(
           target({}, true).read({ lines: linesOf("LISINOPRIL 10 MG", "Refills: O"), barcodes: [] }),
@@ -1000,10 +1046,17 @@ describe("medicationTarget's rules, filling first", () => {
         "EXAMPLOL 5 M",
         "EXAMPLOL ER",
         "EXAMPLOL 5",
+        "EXAMPLOL-HCTZ",
+        "EXAMPLOL PLUS",
+        "EXAMPLOL TABLET USP",
+        "EXAMPLOL ORAL TABLET",
+        "EXAMPLOL NASAL SPRAY",
       ]) {
         expect(strengthOf(row, "ANYTOWN 27 G", "QTY: 30"), row).toEqual(["27 g", true]);
         expect(strengthOf("ANYTOWN 27 G", row, "QTY: 30"), row).toEqual(["27 g", true]);
       }
+      // What the pill looks like is no name: the medicine's own row stays sure beside it.
+      expect(strengthOf("EXAMPLOL 5 MG TABLET", "ROUND WHITE TABLET", "QTY: 30")).toEqual(["5 mg", false]);
       // "LA" alone before it is a state's as well as a release's.
       expect(strengthOf("LISINOPRIL", "Anytown", "LA 27g", "QTY: 30")).toEqual(["27 g", true]);
       expect(strengthOf("LISINOPRIL", "LA 27 G", "QTY: 30")[1]).toBe(true);

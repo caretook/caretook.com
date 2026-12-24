@@ -64,13 +64,18 @@ const REFILL_WORD = "(?:refills?|repeticiones|resurtidos?|rellenos)";
 // A printed 0 is often read as the letter O: a zero when it stands alone right at the refill word ("REFILL: O",
 // "O REFILLS" with no word before it), beside the English word only: Spanish's "o" is a word.
 const REFILLS_AFTER = new RegExp(
-  `\\b${REFILL_WORD}\\b(?:(?!\\b(?:by|before|until|after|expires?|of|antes|hasta)\\b)[^\\d])*?(\\d{1,2}|none|zero|no\\b(?=\\W*$)|ninguna|ninguno|(?<=refills?\\W{0,3})o\\b(?!\\s+(?:repeticiones|resurtidos?|rellenos)))(?!\\s*of\\b)(?![\\d/-])`,
+  `\\b${REFILL_WORD}\\b(?:(?!\\b(?:by|before|until|after|expires?|of|antes|hasta)\\b)[^\\d])*?(\\d{1,2}|none|zero|no\\b(?=\\W*$)|ninguna|ninguno|(?<=refills?\\W{0,3}(?:(?:left|remaining)\\W{0,3})?)o\\b(?!\\W*\\d|\\.\\s*[a-z]|\\s+(?:repeticiones|resurtidos?|rellenos|menos|m[aá]s)))(?!\\s*of\\b)(?![\\d/-])`,
   "i",
 );
 const REFILLS_BEFORE = new RegExp(
   `(?<![\\d/-])\\b(\\d{1,2}|no|zero|sin|(?<![a-z\\u00c0-\\u024f]\\W*)o(?=\\s+refills?\\b))\\s+(?:more\\s+)?${REFILL_WORD}\\b`,
   "i",
 );
+/** The count a row says of refills, as printed. A number before the word wins over a letter O after it. */
+const refillsSaid = (line: string) => {
+  const [after, before] = [REFILLS_AFTER.exec(line)?.[1], REFILLS_BEFORE.exec(line)?.[1]];
+  return after && /^o$/i.test(after) && before && /^\d/.test(before) ? before : (after ?? before);
+};
 const REFILLS_ALONE = new RegExp(`\\b${REFILL_WORD}\\b\\W*$()`, "i");
 
 const MONTHS = "jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec";
@@ -259,7 +264,7 @@ export const saysForm = (form: string, text: string) => words(text).some((word) 
 /** Whether the text says how many refills are left, in digits or as none. */
 export const saysRefills = (value: string, text: string) =>
   text.split("\n").some((line, i, lines) => {
-    const said = (REFILLS_AFTER.exec(line) ?? REFILLS_BEFORE.exec(line))?.[1];
+    const said = refillsSaid(line);
     if (said) return Number(value) === (/^\d/.test(said) ? Number(said) : 0);
     // Its own word may not be one of ours ("FILLS LEFT: 2"), but the number must stand with it.
     return (
@@ -425,13 +430,16 @@ export const saysDirections =
     });
   };
 
-/** `lines`: every run's rows, which no other field may take. `own`: the rows of the run that is the answer. */
-type Directions = { answer: Answer; lines: ReadonlySet<ScanLine>; own: readonly ScanLine[] };
+/**
+ * `lines`: every run's rows, which no other field may take. `own`: the rows of the run that is the answer, and of
+ * each other run that says the same (a label printed twice).
+ */
+type Directions = { answer: Answer; lines: ReadonlySet<ScanLine>; own: readonly (readonly ScanLine[])[] };
 
 const directionsIn = (lines: readonly ScanLine[], isName: (line: string) => boolean): Directions => {
   const used = new Set<ScanLine>();
   const runs: string[] = [];
-  const rowsOf = new Map<string, readonly ScanLine[]>();
+  const rowsOf: { run: string; rows: readonly ScanLine[] }[] = [];
   const cut = new Set<string>();
   let ranIn = false;
   let torn = false;
@@ -458,7 +466,7 @@ const directionsIn = (lines: readonly ScanLine[], isName: (line: string) => bool
       .join(" ")
       .replace(DIRECTIONS_LABEL, "");
     runs.push(run);
-    rowsOf.set(run, found);
+    rowsOf.push({ run, rows: found });
     if (goesOn || needsMore(run)) cut.add(run);
   });
   const doses = runs.filter((run) => SAYS_DOSE.test(run));
@@ -467,7 +475,7 @@ const directionsIn = (lines: readonly ScanLine[], isName: (line: string) => bool
   const said = (run: string) => scanTokens(run).join(" ");
   const longest = from.reduce((a, b) => (said(b).length > said(a).length ? b : a), "");
   const one = from.every((run) => ` ${said(longest)} `.includes(` ${said(run)} `));
-  const own = rowsOf.get(longest) ?? [];
+  const own = rowsOf.filter((one) => one.run === longest).map((one) => one.rows);
   if (!one || ranIn) return { answer: { unsure: true }, lines: used, own };
   // Not all in view yet: nothing to tick, and nothing said against what comes.
   return { answer: { value: torn || cut.has(longest) ? undefined : longest || undefined }, lines: used, own };
@@ -533,6 +541,8 @@ const headOf = (text: string, isName: (line: string) => boolean) => {
 
 /** The times a label prints as a grid to tick: no part of the directions when alone on a row. */
 const TIME_GRID = /^\W*(?:morning|midday|noon|evening|bedtime)\W*$/i;
+/** Another field's row in a label's short words, which are pieces of plain ones too: "REF: 2", "NO REF", "30 EA". */
+const SHORT_FIELD = /^\W*(?:(?:no\s+)?ref\b.*|\d+\s*(?:ea|ct|pc|pcs|un)\b\W*)$/i;
 const plainWords = (text: string) =>
   words(text).filter((word) => /^\d+$/.test(word) || DIRECTIONS_WORDS.has(word)).length;
 const letters = (text: string) => words(text).join("");
@@ -753,7 +763,7 @@ const bestDirections = (lines: readonly ScanLine[], isName: (line: string) => bo
       ...((longest.doubt || directionsCut(longest.text)) && { cut: true as const }),
     },
     lines: used,
-    own: longest.rows,
+    own: runs.filter((one) => one.text === longest.text).map((one) => one.rows),
   };
 };
 
@@ -776,7 +786,7 @@ const beside = (lines: readonly string[], pattern: RegExp) =>
 
 const refillsIn = (lines: readonly string[]) => {
   const said = lines.map((line) => {
-    const count = (REFILLS_AFTER.exec(line) ?? REFILLS_BEFORE.exec(line))?.[1];
+    const count = refillsSaid(line);
     return count && (/^\d/.test(count) ? String(Number(count)) : "0");
   });
   const alone = beside(lines, REFILLS_ALONE);
@@ -1204,9 +1214,9 @@ export function readLabel(
   const told = best.answer.value === directions.answer.value ? best.answer : directions.answer;
   // Sure of their end only by what stands after it: a row among theirs or under their last, in their print, that is
   // no other field's and went unread, may be the rest of them ("AND BED", "A WE"), whichever reading stopped at it.
-  const unread = ((): readonly ScanLine[] => {
+  const unread = directions.own.flatMap((own): readonly ScanLine[] => {
     // Their own rows only: a sticker's "TAKE WITH FOOD" lower down is a run too, and no row of these.
-    const theirs = lines.filter((line) => directions.own.includes(line));
+    const theirs = lines.filter((line) => own.includes(line));
     const [first, last] = [theirs[0], theirs.at(-1)];
     if (!first || !last) return [];
     // Their print is their tallest row's: the last may be a note in small print, with a cut row still under it.
@@ -1214,22 +1224,42 @@ export function readLabel(
     const said = directions.answer.value ?? "";
     return lines.filter((line, at) => {
       if (directions.lines.has(line) || stopsDirections(line.text, isName)) return false;
-      if (saysAgain(said, line.text)) return false;
-      // Theirs by its words: each a plain one, a number, or a piece of a plain one ("A WE", "AND BED").
-      if (!words(line.text).every((word) => !strange(word) || pieceOfPlain(word))) return false;
+      if (saysAgain(said, line.text) || SHORT_FIELD.test(line.text)) return false;
+      // Theirs by its words: each a plain one or its plural, a number ("X7"), a piece of a plain one ("A WE").
+      const theirWord = (word: string) =>
+        !strange(word) ||
+        pieceOfPlain(word) ||
+        /^x\d+$/.test(word) ||
+        // A word that limits them, which no schedule may be proposed past: the row is theirs all the more.
+        /^(?:except|excluding|unless|skip|omit|excepto|salvo)$/.test(word) ||
+        (word.endsWith("s") && DIRECTIONS_WORDS.has(word.slice(0, -1)));
+      if (!words(line.text).every(theirWord)) return false;
       if (!first.box || !last.box || !line.box)
         return at > lines.indexOf(first) && at <= lines.indexOf(last) + 1;
+      const [under, edge] = [last.box, line.box];
+      // A note in small print that was passed over between them takes its own height of the way.
+      const between = lines
+        .filter(
+          (note) =>
+            !!note.box &&
+            note !== line &&
+            !own.includes(note) &&
+            note.box.height < 0.75 * print &&
+            note.box.y > under.y &&
+            note.box.y < edge.y,
+        )
+        .reduce((sum, note) => sum + note.box!.height, 0);
       // Right under their last row, from its left edge, in their print: a time grid's word or a stray piece of
       // another row stands elsewhere.
       return (
         !TIME_GRID.test(line.text) &&
-        line.box.height >= 0.6 * print &&
-        line.box.y > last.box.y &&
-        line.box.y - last.box.y <= 1.8 * print &&
-        Math.abs(line.box.x - last.box.x) <= 1.5 * print
+        edge.height >= 0.6 * print &&
+        edge.y > under.y &&
+        edge.y - under.y - between <= 1.8 * print &&
+        Math.abs(edge.x - under.x) <= 1.5 * print
       );
     });
-  })();
+  });
   const rest = lines.filter((line) => !directions.lines.has(line)).map((line) => line.text);
 
   // Parts of a row the camera didn't join, or two readings of one.
@@ -1397,26 +1427,26 @@ export function readLabel(
   const read: readonly string[] = words(
     [...names.refused, ...names.unknown].find((one) => /\p{L}{3}/u.test(one)) ?? "",
   );
-  // A row that may be the name instead: a word of five letters or more that is no plain one, no form, no part of
-  // a name and not the name read, whatever form, release or cut number stands beside it ("EXAMPLOL TABLET",
-  // "EXAMPLOL 5 M"), and no plain word with it.
-  const unknown = (word: string) =>
+  // A row that may be the name instead: it starts with a word of five letters or more that is no plain one, no
+  // form, no part of a name and not the name read, whatever stands after it ("EXAMPLOL TABLET USP", "EXAMPLOL-HCTZ",
+  // "EXAMPLOL 5 M"). Never another field's row, a place's, or what the pill looks like.
+  const unknown = (word: string | undefined) =>
+    !!word &&
     /^\p{L}{5,}$/u.test(word) &&
     !DIRECTIONS_WORDS.has(word) &&
     !formOf(word) &&
     !isNamePart(word) &&
     !read.includes(word);
-  const rival = rest.some((line) => {
-    const said = words(line);
-    return (
-      said.length <= 4 &&
+  const rival = rest.some(
+    (line) =>
+      words(line).length <= 4 &&
       !isOther(line) &&
       !PHONE.test(line) &&
       !HAS_DATE.test(line) &&
-      said.some(unknown) &&
-      said.every((word) => unknown(word) || !/^\p{L}{3,}$/u.test(word) || !!formOf(word) || isNamePart(word))
-    );
-  });
+      !DESCRIBES.test(line) &&
+      !isPlaceRow(line, isName) &&
+      unknown(words(line)[0]),
+  );
   const strengths = new Set(
     rest
       .filter((line) => !isPlaceRow(line, isName))

@@ -28,7 +28,7 @@ import { passesQuery, toPasses } from "~/lib/medications/passRows.sync";
 import { contactReader } from "~/lib/providers/contactReader";
 import { providersQuery, toProviders } from "~/lib/providers/providers.sync";
 import { handScan } from "~/lib/scan/scanHandover";
-import { keepScan, useWaitingScan } from "~/lib/scan/waitingScans";
+import { endScan, keepScan, useWaitingScan } from "~/lib/scan/waitingScans";
 import { getSync, useLiveQuery } from "~/lib/sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 
@@ -118,6 +118,18 @@ export default function QuickEntryScan({
     was.current = removed;
   }, [removed]);
   const removedId = useId();
+  // A removed card is gone for good once nothing shows its Undo: Jot closed, or another label opened, inside
+  // its time, must not bring it back as a card (the scan waits outside this component, `waitingScans`).
+  const gone = useRef(false);
+  useEffect(() => {
+    gone.current = removed;
+  }, [removed]);
+  useEffect(
+    () => () => {
+      if (gone.current) endScan(id);
+    },
+    [id],
+  );
 
   if (!found) {
     if (passRows === NOT_YET) return null;
