@@ -424,6 +424,60 @@ describe("pages that look like a report and are none", () => {
   });
 });
 
+describe("a table with a date a column", () => {
+  const read = (...lines: string[]) =>
+    rowsOf(typed(...lines)).map((row) => [
+      row.reading.values.name,
+      row.reading.values.result,
+      row.reading.values.day,
+      row.doubt ?? null,
+    ]);
+
+  it("gives a row for each test and date that has a value, each with its column's day", () => {
+    expect(
+      read(
+        "Test\t12/01/2026\t09/02/2026\t06/03/2026\tUnits",
+        "Glucose\t142\t151\t\tmg/dL",
+        "Creatinine\t1.1\t-\t1.0\tmg/dL",
+      ),
+    ).toEqual([
+      ["Glucose", "142", "2026-12-01", null],
+      ["Glucose", "151", "2026-09-02", null],
+      ["Creatinine", "1.1", "2026-12-01", null],
+      ["Creatinine", "1.0", "2026-06-03", null],
+    ]);
+  });
+
+  it("reads a column's date day first on a Spanish page, and gives no day, for a look, when its order can't be told", () => {
+    expect(read("Prueba\t03/04/2026\t15/01/2026\tUnidades", "Glucosa\t101\t96\tmg/dL")).toEqual([
+      ["Glucosa", "101", "2026-04-03", null],
+      ["Glucosa", "96", "2026-01-15", null],
+    ]);
+    expect(read("Test\t31/12/2026\t13/13/2026\tUnits", "Glucose\t101\t96\tmg/dL")).toEqual([
+      ["Glucose", "101", "2026-12-31", null],
+      ["Glucose", "96", undefined, "unsure"],
+    ]);
+  });
+
+  it("takes a mark in the cell for that date's flag, and a flag's column for no date's", () => {
+    const rows = rowsOf(
+      typed("Test\t12/01/2026\t09/02/2026\tFlag\tUnits", "Potassium\t5.3 H\t4.6\tH\tmmol/L"),
+    );
+    expect(rows.map((row) => row.reading.values.flag)).toEqual(["high", undefined]);
+  });
+
+  it("never takes the earlier result's column for this report's value", () => {
+    expect(
+      read(
+        "Collected: 10/19/2026",
+        "Test\tResult\tPrevious Result\tUnits",
+        "Sodium\t133\t139\tmmol/L",
+        "Magnesium\t\t1.9\tmg/dL",
+      ),
+    ).toEqual([["Sodium", "133", "2026-10-19", null]]);
+  });
+});
+
 describe("lines with no header row", () => {
   const values = (...lines: string[]) => rowsOf(typed(...lines)).map((row) => row.reading.values);
 

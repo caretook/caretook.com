@@ -313,7 +313,11 @@ function rangeOf(text: string): Pick<Values, "low" | "high" | "rangeText" | "uni
 // Tables
 // ---------------------------------------------------------------------------
 
-type Column = "name" | "result" | "flag" | "unit" | "range";
+type Column = "name" | "result" | "flag" | "unit" | "range" | "date" | "previous";
+
+/** A column's heading that is a date, folded: the day its values were taken ("12 01 2026", "dec 1 2026"). */
+const DATE_HEAD =
+  /^(?:\d{1,2} \d{1,2} (?:\d{4}|\d{2})|\d{4} \d{1,2} \d{1,2}|\d{1,2} (?:de )?[a-z]{3,10}(?: de)? \d{4}|[a-z]{3,10} \d{1,2} \d{4})$/;
 
 const HEADS: Heads<Column> = [
   [
@@ -328,6 +332,11 @@ const HEADS: Heads<Column> = [
     "flag",
     /^(?:flags?|abn|abnormal|abnormal flag|indicator|alert|h l|out of range|bandera|indicador|alerta|fuera de rango)$/,
   ],
+  ["date", DATE_HEAD],
+  [
+    "previous",
+    /^(?:(?:previous|prior|last|earlier)(?: (?:result|results|value|values))?|(?:resultado |valor )?(?:anterior|previo))$/,
+  ],
   ["unit", /^(?:units?|uom|units? of measure|unidad|unidades|unidad de medida|uds)$/],
   [
     "range",
@@ -337,14 +346,28 @@ const HEADS: Heads<Column> = [
 const SPANISH_HEAD =
   /\b(?:prueba|pruebas|examen|examenes|analisis|estudio|parametro|determinacion|analito|componente|nombre|descripcion|resultado|resultados|valor|valores|unidad|unidades|uds|referencia|rango|intervalo|bandera|indicador|alerta)\b/;
 
-/** A table of values has the test's name and its value. */
-const isLabTable = (kinds: readonly Column[]) => kinds.includes("name") && kinds.includes("result");
+/** A table of values has the test's name and its value, under "Result" or under a date a column. */
+const isLabTable = (kinds: readonly Column[]) =>
+  kinds.includes("name") && (kinds.includes("result") || kinds.includes("date"));
 
-type Table = { columns: PageColumn<Column>[]; spanish: boolean };
+type Table = {
+  columns: PageColumn<Column>[];
+  spanish: boolean;
+  /** The day each date column's heading says, when its order is certain. */
+  days: Map<PageColumn<Column>, string | null>;
+};
 
 const tableOf = (row: PageRow): Table | null => {
   const columns = columnsOf(row, HEADS, isLabTable);
-  return columns && { columns, spanish: columns.some(({ head }) => SPANISH_HEAD.test(head)) };
+  if (!columns) return null;
+  // A word that is no month under a date's shape is no date: "test 1 2026" is a heading nobody knows.
+  const spanish = columns.some(({ head }) => SPANISH_HEAD.test(head));
+  const days = new Map(
+    columns
+      .filter(({ kind }) => kind === "date")
+      .map((column) => [column, labDay(column.head.replace(/^(\d+) (\d+) (\d+)$/, "$1/$2/$3"), spanish)]),
+  );
+  return { columns, spanish, days };
 };
 
 /** What stands where a test's name would but is none: the patient's block, the lab's, a footer, a comment. */
@@ -358,46 +381,74 @@ const isTest = (name: string) => {
   return !!said && !NOT_A_TEST.test(said) && said.split(" ").length < SENTENCE && !/\p{L}:\s+\S/u.test(name);
 };
 
+type TableRead = { values: Values; unsure: boolean; day?: string | null };
+
 /**
- * A table's row read by its columns, or null for a row that holds no value: a panel's heading, a comment, the
- * page's foot. A cell under a heading nobody knows is read into nothing.
+ * A table's row read by its columns: one value, or one for each date column that holds one; none for a row that
+ * holds no value (a panel's heading, a comment, the page's foot). A cell under a heading nobody knows, or under
+ * "Previous result", is read into nothing.
  */
-function tableRow(row: PageRow, { columns, spanish }: Table): { values: Values; unsure: boolean } | null {
-  const cells = new Map<Column, string[]>();
+function tableRow(row: PageRow, { columns, spanish, days }: Table): TableRead[] {
+  const cells = new Map<PageColumn<Column>, string[]>();
   let unsure = !!row.unsure;
   row.cells.forEach((cell, i) => {
     const at = columnAt(columns, row.places[i]!);
-    if (!at?.column.kind) return;
-    cells.set(at.column.kind, [...(cells.get(at.column.kind) ?? []), cell.text.trim()]);
+    if (!at?.column.kind || at.column.kind === "previous") return;
+    cells.set(at.column, [...(cells.get(at.column) ?? []), cell.text.trim()]);
     // A long name runs on under the next heading; any other cell under two may be either's.
     if (at.across && at.column.kind !== "name") unsure = true;
   });
-  const said = (kind: Column) => (cells.get(kind) ?? []).join(" ").trim();
-  const [name, printed] = [said("name"), said("result")];
-  if (!printed || EMPTY.test(printed)) return null;
-  if (
-    name ? !isTest(name) : !new RegExp(`^${COMPARED}\\b`).test(printed) || NOT_A_TEST.test(foldHead(row.text))
-  )
-    return null;
-  const result = resultOf(printed, spanish);
+  const said = (kind: Column) =>
+    [...cells]
+      .flatMap(([column, texts]) => (column.kind === kind ? texts : []))
+      .join(" ")
+      .trim();
+  const name = said("name");
   const range = rangeOf(said("range"));
   const flagged = said("flag");
-  const flag = flagged ? labFlagOf(flagged, spanish) : (result.flag ?? "none");
-  const unit = said("unit") && !EMPTY.test(said("unit")) ? said("unit") : (result.unit ?? range.unit);
-  const values: Values = {
-    ...(name && { name }),
-    result: result.result,
-    ...(unit && { unit }),
-    ...(range.low !== undefined && { low: range.low, high: range.high }),
-    ...(range.rangeText && { rangeText: range.rangeText }),
-    ...(flag && flag !== "none" && { flag }),
-  };
-  const long =
-    name.length > LAB_VALUE_LIMITS.name ||
-    result.result.length > LAB_VALUE_LIMITS.text ||
-    (unit?.length ?? 0) > LAB_VALUE_LIMITS.unit ||
-    (range.rangeText?.length ?? 0) > LAB_VALUE_LIMITS.rangeText;
-  return { values, unsure: unsure || !name || !flag || !!result.over || !!result.mended || long };
+  const dated = [...days].flatMap(([column, day]) => {
+    const printed = (cells.get(column) ?? []).join(" ").trim();
+    return printed && !EMPTY.test(printed) ? [{ printed, day }] : [];
+  });
+  const printed: { printed: string; day?: string | null }[] = days.size
+    ? dated
+    : said("result") && !EMPTY.test(said("result"))
+      ? [{ printed: said("result") }]
+      : [];
+  return printed.flatMap((one) => {
+    if (
+      name
+        ? !isTest(name)
+        : !new RegExp(`^${COMPARED}\\b`).test(one.printed) || NOT_A_TEST.test(foldHead(row.text))
+    )
+      return [];
+    const result = resultOf(one.printed, spanish);
+    // A flag's column beside several dates is none of theirs for certain: only a mark in the cell is taken.
+    const flag = flagged && dated.length < 2 ? labFlagOf(flagged, spanish) : (result.flag ?? "none");
+    const unit = said("unit") && !EMPTY.test(said("unit")) ? said("unit") : (result.unit ?? range.unit);
+    const values: Values = {
+      ...(name && { name }),
+      result: result.result,
+      ...(unit && { unit }),
+      ...(range.low !== undefined && { low: range.low, high: range.high }),
+      ...(range.rangeText && { rangeText: range.rangeText }),
+      ...(flag && flag !== "none" && { flag }),
+    };
+    const long =
+      name.length > LAB_VALUE_LIMITS.name ||
+      result.result.length > LAB_VALUE_LIMITS.text ||
+      (unit?.length ?? 0) > LAB_VALUE_LIMITS.unit ||
+      (range.rangeText?.length ?? 0) > LAB_VALUE_LIMITS.rangeText;
+    // A date column whose day can't be told gives its value no day: for a look.
+    const undated = one.day === null;
+    return [
+      {
+        values,
+        unsure: unsure || !name || !flag || !!result.over || !!result.mended || long || undated,
+        ...(one.day !== undefined && { day: one.day }),
+      },
+    ];
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -898,9 +949,16 @@ export function readLabReport(text: ScanText): ScanRow<LabKey>[] {
     const day = date && !NOT_THE_DAY.test(over) ? labDay(date[1]!, pageSpanish ?? looseSpanish) : null;
     return day ? [{ at, day }] : [];
   });
-  const push = (at: number, values: Values, source: string, unsure: boolean, last = at) => {
-    // A block's own date line stands under its name.
-    const named = dayAt(last);
+  const push = (
+    at: number,
+    values: Values,
+    source: string,
+    unsure: boolean,
+    last = at,
+    column?: string | null,
+  ) => {
+    // A block's own date line stands under its name; a date column's day is its values' own.
+    const named = column === undefined ? dayAt(last) : column;
     const alone = last > at ? bare.filter((one) => one.at <= last).at(-1) : undefined;
     const own = alone && (alone.at > at || !named) ? alone.day : null;
     const day = own ?? named;
@@ -920,7 +978,7 @@ export function readLabReport(text: ScanText): ScanRow<LabKey>[] {
   const labels = labelsOf(rows);
   let table: Table | null = null;
   /** The table row last read, for a name that goes on under it. */
-  let last: { at: number; row: PageRow } | null = null;
+  let last: { at: number; row: PageRow; count: number } | null = null;
   for (let at = 0; at < rows.length; at++) {
     const row = rows[at]!;
     if (tables[at]) {
@@ -930,15 +988,16 @@ export function readLabReport(text: ScanText): ScanRow<LabKey>[] {
     }
     if (table) {
       const read = tableRow(row, table);
-      if (read) {
-        push(at, read.values, row.text, read.unsure);
-        last = { at, row };
+      if (read.length) {
+        for (const one of read) push(at, one.values, row.text, one.unsure, at, one.day);
+        last = { at, row, count: read.length };
       } else if (last && last.at === at - 1 && goesOn(row, last.row, table)) {
-        // A long name wrapped under its row: the rest of it.
-        const above = found.at(-1)!;
-        above.reading.values.name = `${above.reading.values.name ?? ""} ${row.text.trim()}`.trim();
-        above.source += `\n${row.text}`;
-        if ((above.reading.values.name?.length ?? 0) > LAB_VALUE_LIMITS.name) above.doubt = "unsure";
+        // A long name wrapped under its row: the rest of it, for each value the row gave.
+        for (const above of found.slice(-last.count)) {
+          above.reading.values.name = `${above.reading.values.name ?? ""} ${row.text.trim()}`.trim();
+          above.source += `\n${row.text}`;
+          if ((above.reading.values.name?.length ?? 0) > LAB_VALUE_LIMITS.name) above.doubt = "unsure";
+        }
         last = null;
       } else last = null;
       continue;

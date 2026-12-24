@@ -1003,4 +1003,67 @@ HDL cholesterol
       ),
     ].map((row) => ({ ...row, doubt: "unsure" as const })),
   },
+  {
+    id: "L32DatesPdf",
+    layout: "a table with a date a column, newest first, a test missing on one date",
+    lines: printed(
+      [0, 200, 300, 400, 500, 600],
+      `
+Cumulative results
+Test | 12/01/2026 | 09/02/2026 | 06/03/2026 | Units | Reference Range
+Hemoglobin A1c | 7.1 | 7.6 | 8.2 | % | 4.0 - 5.6
+Glucose | 142 H | 151 H | | mg/dL | 70 - 99
+Creatinine | 1.1 | | 1.0 | mg/dL | 0.6 - 1.2
+Potassium | 4.4 | 4.6 | 5.3 H | mmol/L | 3.5 - 5.1
+`,
+    ),
+    rows: [
+      ...on("2026-12-01", v("Hemoglobin A1c", "7.1", "%", "4.0 - 5.6")),
+      ...on("2026-09-02", v("Hemoglobin A1c", "7.6", "%", "4.0 - 5.6")),
+      ...on("2026-06-03", v("Hemoglobin A1c", "8.2", "%", "4.0 - 5.6")),
+      ...on("2026-12-01", v("Glucose", "142", "mg/dL", "70 - 99", "high")),
+      ...on("2026-09-02", v("Glucose", "151", "mg/dL", "70 - 99", "high")),
+      ...on("2026-12-01", v("Creatinine", "1.1", "mg/dL", "0.6 - 1.2")),
+      ...on("2026-06-03", v("Creatinine", "1.0", "mg/dL", "0.6 - 1.2")),
+      ...on("2026-12-01", v("Potassium", "4.4", "mmol/L", "3.5 - 5.1")),
+      ...on("2026-09-02", v("Potassium", "4.6", "mmol/L", "3.5 - 5.1")),
+      ...on("2026-06-03", v("Potassium", "5.3", "mmol/L", "3.5 - 5.1", "high")),
+    ],
+  },
+  {
+    id: "L33DatesPasted",
+    layout: "dates in columns pasted with tabs, months in words, newest last, dashes for a test not done",
+    lines: pasted(`
+Trend
+Component\tMar 3, 2026\tJul 14, 2026\tNov 20, 2026\tStandard Range
+TSH\t5.9\t4.8\t3.2\t0.4 - 4.5 mIU/L
+Free T4\t-\t1.0\t1.2\t0.8 - 1.8 ng/dL
+LDL cholesterol\t148\t\t112\t<100 mg/dL
+`),
+    rows: [
+      ...on("2026-03-03", v("TSH", "5.9", "mIU/L", "0.4 - 4.5")),
+      ...on("2026-07-14", v("TSH", "4.8", "mIU/L", "0.4 - 4.5")),
+      ...on("2026-11-20", v("TSH", "3.2", "mIU/L", "0.4 - 4.5")),
+      ...on("2026-07-14", v("Free T4", "1.0", "ng/dL", "0.8 - 1.8")),
+      ...on("2026-11-20", v("Free T4", "1.2", "ng/dL", "0.8 - 1.8")),
+      ...on("2026-03-03", v("LDL cholesterol", "148", "", "<100 mg/dL")),
+      ...on("2026-11-20", v("LDL cholesterol", "112", "", "<100 mg/dL")),
+    ],
+  },
+  {
+    id: "L34PreviousPasted",
+    layout: "a column of the earlier result beside this one: never this report's value",
+    lines: pasted(`
+Collected: 10/19/2026
+Test\tResult\tPrevious Result\tUnits\tReference Range
+Sodium\t133 L\t139\tmmol/L\t135 - 145
+Potassium\t4.2\t5.4 H\tmmol/L\t3.5 - 5.1
+Magnesium\t\t1.9\tmg/dL\t1.7 - 2.2
+`),
+    rows: on(
+      "2026-10-19",
+      v("Sodium", "133", "mmol/L", "135 - 145", "low"),
+      v("Potassium", "4.2", "mmol/L", "3.5 - 5.1"),
+    ),
+  },
 ];
