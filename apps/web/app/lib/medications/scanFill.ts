@@ -145,5 +145,5 @@ export function fillFromScan({
 }
 
 /** Whether a scan read anything a form can take. */
-export const readAnything = (scan: ScannedMedication) =>
+export const readAnything = ({ doubt: _, ...scan }: ScannedMedication) =>
   Object.values(scan).some((value) => value !== null && value !== "");

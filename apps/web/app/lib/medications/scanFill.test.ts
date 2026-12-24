@@ -3,7 +3,7 @@ import type { PickableProvider } from "../providers/providerPicker";
 import type { ScanFill } from "./scanFill";
 
 import { describe, expect, it } from "vitest";
-import { fillFromScan, suggestProvider } from "./scanFill";
+import { fillFromScan, readAnything, suggestProvider } from "./scanFill";
 
 const NOTHING: ScannedMedication = {
   name: "",
@@ -19,8 +19,13 @@ const NOTHING: ScannedMedication = {
   schedule: null,
   prescriberName: null,
   pharmacyName: null,
-  doubt: [],
 };
+
+it("a scan that read nothing is no reading, whatever lists it carries", () => {
+  expect(readAnything(NOTHING)).toBe(false);
+  expect(readAnything({ ...NOTHING, doubt: [] })).toBe(false);
+  expect(readAnything({ ...NOTHING, strength: "10 mg", doubt: ["strength"] })).toBe(true);
+});
 const contact = (
   id: string,
   name: string,

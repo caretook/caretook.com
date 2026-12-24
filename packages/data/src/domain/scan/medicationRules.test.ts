@@ -837,6 +837,28 @@ describe("medicationTarget's rules, filling first", () => {
       expect(doubtOf("TAKE 2 CAPSULES BY MOUTH EVER", "HOURS AS NEEDED")).toEqual(["directions"]);
       expect(doubtOf("THEN TAKE 1 CAPSULE AT BEDTIME", "QTY: 30")).toEqual(["directions"]);
       expect(doubtOf("TAKE 1 TABLET BY MOUTH ONCE DAILY FOR BLOOD PRESSURE", "QTY: 30")).toBeUndefined();
+      // A number lost with no word cut: "every N hours" without its N, "N times" without it.
+      expect(doubtOf("TAKE 2 CAPSULES BY MOUTH EVERY", "HOURS AS NEEDED")).toEqual(["directions"]);
+      expect(doubtOf("TAKE 2 CAPSULES BY MOUTH EVERY HOURS", "QTY: 30")).toEqual(["directions"]);
+      expect(doubtOf("TAKE 1 TABLET BY MOUTH", "TIMES A DAY")).toEqual(["directions"]);
+      expect(doubtOf("TAKE 1 TABLET BY MOUTH 3 TIMES A DAY", "QTY: 30")).toBeUndefined();
+      expect(doubtOf("TAKE 1 TABLET BY MOUTH TWO TIMES A DAY", "QTY: 30")).toBeUndefined();
+      expect(doubtOf("TAKE 1 TABLET BY MOUTH EVERY DAY", "QTY: 30")).toBeUndefined();
+      expect(doubtOf("TAKE 1 TABLET BY MOUTH EVERY 6 HOURS", "QTY: 30")).toBeUndefined();
+      // A last row too cut to read is left out, and what stands is then not whole.
+      for (const cutRow of ["WICE DAILY", "TWICE DAI", "AILY"])
+        expect(doubtOf("TAKE 1 TABLET BY MOUTH", cutRow), cutRow).toEqual(["directions"]);
+      // An address's number is no strength, and one after a word that is no name is in doubt.
+      const strengthOf = (...texts: string[]) => {
+        const { values, doubt } = target({}, true).read({ lines: linesOf(...texts), barcodes: [] });
+        return [values.strength, doubt?.includes("strength") ?? false];
+      };
+      expect(strengthOf("LISINOPRIL", "Anytown NC 27g", "QTY: 30")).toEqual([undefined, false]);
+      expect(strengthOf("LISINOPRIL", "14 Maple St Anytown 27 g", "QTY: 30")).toEqual([undefined, false]);
+      expect(strengthOf("LISINOPRIL", "Anytown 27 g", "QTY: 30")).toEqual(["27 g", true]);
+      expect(strengthOf("LISINOPRIL 10 MG", "Anytown 27 g", "QTY: 30")).toEqual(["10 mg", false]);
+      expect(strengthOf("EXAMPLOL-NE 1 MG", "QTY: 30")).toEqual(["1 mg", false]);
+      expect(strengthOf("VITAMIN D3", "Vitamin D 25 mcg (1000 IU)", "QTY: 30")).toEqual(["25 mcg", false]);
       // Which of them a turn cures: a row cut at an end, never a garbled word or a step missing.
       const cutOf = (...texts: string[]) =>
         target({}, true).read({ lines: linesOf(...texts), barcodes: [] }).cut;

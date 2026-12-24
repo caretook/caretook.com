@@ -160,8 +160,8 @@ export function medicationTarget({
     read({ lines, barcodes }: ScanText): Reading<ScannedField> {
       const values: Reading<ScannedField>["values"] = {};
       const unsure = new Set<ScannedField>();
-      const doubt: ScannedField[] = [];
-      const cut: ScannedField[] = [];
+      let doubt: ScannedField[] = [];
+      let cut: ScannedField[] = [];
       for (const [key, answer] of Object.entries(
         readLabel(lines, { matchName, nearestNames, nearName }, today(), fillFirst),
       ) as [LabelField, { value?: string; unsure?: true; doubt?: true; cut?: true }][])
@@ -190,12 +190,16 @@ export function medicationTarget({
         }
         delete values.nameRead;
         unsure.delete("nameRead");
+        // A barcode's value is sure, whatever the words' was.
+        doubt = doubt.filter((key) => !product[key as "strength"]);
       } else if (products.size > 1)
         // Two boxes in view: the words are of both as well.
         for (const key of ["name", "strength", "form"] as const) {
           delete values[key];
           unsure.add(key);
         }
+      doubt = doubt.filter((key) => values[key] !== undefined);
+      cut = cut.filter((key) => doubt.includes(key));
       return { values, unsure: [...unsure], ...(doubt.length && { doubt }), ...(cut.length && { cut }) };
     },
     toDraft({ values, found, doubt }) {
@@ -216,7 +220,9 @@ export function medicationTarget({
           directions && !found?.includes("directions") ? scheduleFrom(directions, passes, now()) : null,
         prescriberName: nameCase(values.prescriberName),
         pharmacyName: nameCase(values.pharmacyName),
-        doubt: (doubt ?? []).filter((key) => values[key] !== undefined),
+        ...(doubt?.some((key) => values[key] !== undefined) && {
+          doubt: doubt.filter((key) => values[key] !== undefined),
+        }),
       };
     },
   };
