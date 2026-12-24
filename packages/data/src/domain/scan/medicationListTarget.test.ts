@@ -144,21 +144,14 @@ describe("medicationListTarget", () => {
     // Directions may end so too: they stop nothing.
     expect(pasted("Losartan 50 mg tablet", "Take 1 daily until stopped")).toEqual(["Losartan 50 mg"]);
   });
-  it("keeps a salt or a brand wrapped under its name with that medicine, never a medicine of its own", () => {
-    for (const under of [
-      "Hydrochloride",
-      "Succinate",
-      "Tartrate",
-      "Besylate",
-      "Potassium",
-      "Clorhidrato",
-      "Brandix",
-    ])
+  it("keeps a salt wrapped under its name with that medicine, and gives a name over its own strength its own row", () => {
+    for (const under of ["Hydrochloride", "Succinate", "Tartrate", "Besylate", "Potassium", "Clorhidrato"])
       expect(
         pasted("Metformin", under, "500 mg tablet", "Take 1 tablet daily").map((row) => row.split(" ")[0]),
       ).toEqual(["Metformin"]);
-    expect(pasted("Metformin", "Hydrochloride", "500 mg tablet", "Take 1 tablet daily")).toEqual([
-      "Metformin hydrochloride 500 mg",
+    expect(pasted("Lisinopril", "Zorvatrx", "40 mg tablet", "Take 1 tablet daily")).toEqual([
+      "Lisinopril unsure",
+      "? Zorvatrx 40 mg",
     ]);
     // A name no list has, with a digit misread into it or a form before its strength, is still its own row.
     expect(
@@ -193,15 +186,13 @@ describe("medicationListTarget", () => {
     );
   });
 
-  it("reads two medicines on one line with no comma between them as two, in doubt without a form", () => {
+  it("reads two medicines on one line with no comma between them as two, where the first says its form", () => {
     expect(pasted("Lisinopril 10 mg tablet Metformin 500 mg tablet")).toEqual([
       "Lisinopril 10 mg",
       "Metformin 500 mg",
     ]);
-    expect(pasted("Lisinopril 10 mg Metformin 500 mg")).toEqual([
-      "Lisinopril 10 mg unsure",
-      "Metformin 500 mg unsure",
-    ]);
+    // With no form of its own the first is half of a combination: one row, in doubt.
+    expect(pasted("Losartan 50 mg Hydrochlorothiazide 12.5 mg tablet")).toHaveLength(1);
   });
 
   it("takes a stop line that ends in a colon as the heading of what follows, never of the one above", () => {

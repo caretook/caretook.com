@@ -86,9 +86,10 @@ export default function QuickEntryScan({
   useEffect(() => {
     close.current = onClose;
   });
-  // The time waits while the line holds the focus: a line that went from under a finger or a screen reader
-  // would take the focus with it.
+  // The time waits while the person holds the line: one who moved to it would lose their place if it went.
+  // The focus this component puts on Undo itself holds nothing, or the line would never go.
   const [held, setHeld] = useState(false);
+  const placed = useRef(false);
   useEffect(() => {
     if (!removed || held) return;
     const timer = setTimeout(() => close.current(), UNDO_MS);
@@ -100,8 +101,11 @@ export default function QuickEntryScan({
   const cardBox = useRef<HTMLDivElement>(null);
   const was = useRef(false);
   useEffect(() => {
-    if (removed) line.current?.querySelector("button")?.focus();
-    else if (was.current) cardBox.current?.querySelector<HTMLElement>("[data-quick-scan-go]")?.focus();
+    if (removed) {
+      placed.current = true;
+      line.current?.querySelector("button")?.focus();
+      placed.current = false;
+    } else if (was.current) cardBox.current?.querySelector<HTMLElement>("[data-quick-scan-go]")?.focus();
     was.current = removed;
   }, [removed]);
   const removedId = useId();
@@ -132,7 +136,7 @@ export default function QuickEntryScan({
           ref={line}
           className="rounded-box bg-info/10 flex items-center justify-between gap-3 px-3 py-2 text-sm"
           data-quick-scan-removed=""
-          onFocus={() => setHeld(true)}
+          onFocus={() => setHeld(!placed.current)}
           onBlur={() => setHeld(false)}
         >
           <span id={removedId}>{t("jot.removed")}</span>

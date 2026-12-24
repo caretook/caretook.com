@@ -10,6 +10,12 @@ The label scan ([scan](scan.md)) grown to whole pages: a medication list, a page
 - **A page's rows** (`ScanListTarget`, `target.ts`): `readRows(text)` gives a `ScanRow` for each entry (a reading, the printed lines it came from, `doubt`: `stopped` for a medicine the page says was stopped, `unsure` when rows ran together). From a still or pasted text only, never the live camera. Built: `medicationListTarget`, `contactsTarget`.
 - **`pageRows`** puts a page in the order it is read: lines made level, tied into rows and columns, the left column first; `pageEntries` parts the entries. Pasted lines have no places: a row each, a tab between cells.
 
+## The medication list rules
+
+- **Judged by a corpus** (`corpus.fixture.ts`, `corpusScore.ts`, `corpus.test.ts`): made-up pages of the kinds people have (a portal's table or cards, a discharge list, a pharmacy printout, a note, Spanish, a doctor's list), each with its right rows, a point for each row's name, strength, directions and stopped. A rule change must raise the score with no page down (`SHORT` holds what is short; `CORPUS_TABLE=1` prints the table). A fault found is a new page first, not a new phrase rule.
+- **Stopped** only where the page says it as the medicine's state: under a heading, in a status column or after "Status:", on a line of its own that starts with a plain stop word, straight after the name, strength and form, or in brackets. Elsewhere the words are directions, never cut, and the medicine is current. A stop field every entry has says nothing where it is empty.
+- **A line under a medicine** with no strength of its own stays on it as words (a salt, a brand); a name over its own strength line is its own row, listed or not. Two medicines on one line part only where the first says its form: without one it is a combination.
+
 ## Readers and weighing
 
 - A screen is given **readers** (`ScanReader`, `whatIsIt.ts`; on screen `OneReader` and `ManyReader`, `lib/scan/scanFound.ts`): a kind, its target and `weigh(text)`, how surely the page is its kind. `whatIsIt` orders them; the surest is shown, and the others are offered as chips ("It's a label"). Nothing is guessed across kinds: a page no reader takes says so.
