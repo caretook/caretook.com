@@ -159,7 +159,7 @@ describe("a page with a line or a word no row took", () => {
 
   it.each([
     ["a sentence in words no list has, between medicines", "The top one she gave up in March"],
-    ["a note after the last medicine", "Ask about the little white ones"],
+    ["a note after the last medicine", "Bring this page to every visit, please"],
     ["words beside a medicine that went into no value", "Lisinopril 10 mg tablet (in place of the losartan)"],
   ])("leaves no row of the page sure for %s", (_, line) => {
     const [name, directions, ...rest] = ROWS;
@@ -251,9 +251,9 @@ describe("a page with a line or a word no row took", () => {
     // With no word of stopping or changing it is an aside, for the person to wave off; with one, or where it
     // names a medicine, it is unread and stays.
     // The row it stands under waits on it as the other does, with no doubt of its own.
-    expect(whyOf(ROWS[0]!, ROWS[1]!, "Ask about the little white ones", ROWS[2]!, ROWS[3]!)).toEqual([
-      "aside: Ask about the little white ones",
-      "aside: Ask about the little white ones",
+    expect(whyOf(ROWS[0]!, ROWS[1]!, "Bring this page to every visit, please", ROWS[2]!, ROWS[3]!)).toEqual([
+      "aside: Bring this page to every visit, please",
+      "aside: Bring this page to every visit, please",
     ]);
     // Not where the line gave the row a value, or holds a word of change: that row's doubt is its own.
     expect(
@@ -279,6 +279,15 @@ describe("a page with a line or a word no row took", () => {
       "XXXX Warfarin 5 mg - 1 each morning XXXX",
     ])
       expect(whyOf(...ROWS, told)[0]).toMatch(/^(?:unread|state): /);
+    // Nor is one that points at a medicine without its name, or speaks of giving, taking or resting one.
+    for (const told of [
+      "Vamos a darle un descanso a la del colesterol por unas semanas",
+      "Ask the doctor about the little white ones",
+      "Her heart pill is in the kitchen drawer now",
+      "We are giving the morning one a rest for a while",
+      "Qty 90   Refills 3   Dr. A. Nobody",
+    ])
+      expect(whyOf(...ROWS, told)[0]).toMatch(/^(?:unread|state): /);
     // A remark under the last medicine is one, short as it is.
     expect(whyOf(...ROWS, "Love you, Mum")[0]).toBe("aside: Love you, Mum");
     expect(whyOf(...ROWS, "Please leave the Lisinopril out from here on")).toEqual([
@@ -289,7 +298,7 @@ describe("a page with a line or a word no row took", () => {
       whyOf(
         "Medicine cabinet, checked by Sam",
         ...ROWS,
-        "Ask about the little white ones",
+        "Bring this page to every visit, please",
         "Discontinued medications",
         "Warfarin 5 mg tablet",
         "Take 1 tablet daily",

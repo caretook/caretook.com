@@ -13,7 +13,7 @@ import { ScanReview } from "./ScanReview";
 // change nothing. Which lines are an aside is the rules' own tests' (packages/data/src/domain/scan).
 
 type Key = "name" | "size";
-const LINES = ["Ask about the little white ones", "Keep  out of the sun"];
+const LINES = ["Bring this page to every visit", "Keep  out of the sun"];
 const row = (name: string, more: Partial<ScanRow<Key>> = {}): ScanRow<Key> => ({
   reading: { values: { name, size: "small" }, unsure: [] },
   source: `${name} small as printed`,

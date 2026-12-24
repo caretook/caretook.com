@@ -6,7 +6,7 @@ import { asideLines, unwaveAside, waveAside } from "./asideRows";
 import { editRow, reviewRows, tickRow } from "./reviewRows";
 
 type Key = "name" | "size";
-const ASIDE = { kind: "aside", lines: ["Ask about the little white ones"] } as const;
+const ASIDE = { kind: "aside", lines: ["Bring this page to every visit"] } as const;
 const row = (name: string, more: Partial<ScanRow<Key>> = {}): ScanRow<Key> => ({
   reading: { values: { name, size: "small" }, unsure: [] },
   source: `${name} as printed`,
@@ -29,7 +29,7 @@ const ticked = (rows: readonly { ticked: boolean }[]) => rows.map((one) => one.t
 test("an aside's rows open unticked, and its lines are said once, word for word", () => {
   const rows = reviewRows(FOUND, RULES);
   expect(ticked(rows)).toEqual([false, false, false, false, false]);
-  expect(asideLines(FOUND, rows)).toEqual(["Ask about the little white ones"]);
+  expect(asideLines(FOUND, rows)).toEqual(["Bring this page to every visit"]);
 });
 
 test("waved off, the rows with nothing else against them tick: never a stopped one, one in doubt, one here", () => {
@@ -71,5 +71,5 @@ test("undone, the rows wait on the aside again, and only the rows the tap ticked
   expect(ticked(undone)).toEqual([false, false, false, false, true]);
   expect(undone.map((one) => one.doubt)).toEqual(["page", "stopped", "unsure", "page", "page"]);
   expect(undone[3]?.values.size).toBe("large");
-  expect(asideLines(FOUND, undone)).toEqual(["Ask about the little white ones"]);
+  expect(asideLines(FOUND, undone)).toEqual(["Bring this page to every visit"]);
 });

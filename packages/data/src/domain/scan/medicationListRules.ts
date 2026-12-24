@@ -464,6 +464,16 @@ const WARY =
  */
 const STATE_WORD =
   /(?<![\p{L}\d])(?:stop\p{L}*|discontinu\p{L}*|d\/c\p{L}*|dc(?:'?e?d)?|inactiv\p{L}*|paus\p{L}*|hold\p{L}*|held|finish\p{L}*|complet\p{L}*|replaced|changed|switched|suspend\p{L}*|quit|no longer|not tak(?:ing|en)|past|old|previous\p{L}*|former\p{L}*|ended|ends|end(?= ?(?:date|on\b|:))|expired|status|descontinu\p{L}*|interrump\p{L}*|dej\p{L}* de|ya no|cambiad[oa]s?|cambi[oó]|reemplazad[oa]s?|sustituid[oa]s?|anterior\p{L}*|pasad[oa]s?|termin\p{L}*|estado|en pausa|en espera)(?![\p{L}\d])/iu;
+/**
+ * A line that points at a medicine without its name, or speaks of giving, taking or resting one: "the one for
+ * cholesterol", "la del colesterol", "the blue ones", "her heart pill", "vamos a darle un descanso". What such a
+ * line says of the rows no list of words closes, so it is never waved off.
+ */
+const POINTS =
+  /(?<![\p{L}])(?:the (?:\p{L}+ ){0,2}ones?|that one|this one|those|these|(?:el|la|los|las) (?:del?|que|otr[oa]s?|mism[oa]s?)|es[eao]s?|aquel\p{L}*|pills?|tablets?|tabs?|capsules?|caps|meds?|medicines?|medications?|drugs?|doses?|drops|inhalers?|patch(?:es)?|shots?|injections?|insulin|vitamins?|supplements?|prescriptions?|scripts?|pastillas?|p[ií]ldoras?|tabletas?|c[aá]psulas?|comprimidos?|medicamentos?|medicinas?|dosis|gotas|inhalador\p{L}*|parches?|inyecci\p{L}+|insulina|vitaminas?|recetas?|remedios?|giv\p{L}*|gave|tak(?:e|es|ing|en)|took|rest\p{L}*|break|paus\p{L}*|skip\p{L}*|miss\p{L}*|d[aá]r\p{L}*|dando|d[aáe]le|tom[aáeoó]\p{L}*|descans\p{L}*|salt[aáeoó]\p{L}*|olvid\p{L}*)(?![\p{L}])/iu;
+/** What a pharmacy prints under a medicine: how many, how many refills, its number. */
+const SUPPLY_WORD =
+  /(?<![\p{L}])(?:qty|quantity|refills?|rx|days? supply|cantidad|resurtidos?|surtid\p{L}*)(?![\p{L}])/iu;
 /** A line set off as a heading is: in brackets or between marks, numbered, or ending in a colon. */
 const HEADING_SHAPE = /^\s*(?:[[(~*=#_<-]|\d+[.)]\s)|[\])~*=#_>:-]\s*$/u;
 /** Whether a line holds a word of stopping or changing: one that may say a medicine isn't taken as its row says. */
@@ -2632,12 +2642,16 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
     };
   }
   // Unread lines with no word of stopping or changing are an aside: for the person to wave off, word for word.
+  /** The first printed line of every row: a medicine's own. */
+  const firstLines = new Set(found.map((row) => row.source.split("\n")[0]!.trim()));
   const whyOf = (why: PageDoubt, page: number): PageDoubt =>
     why.kind === "unread" &&
     !firm.has(page) &&
     why.lines.length > 0 &&
-    // A sentence that names a medicine ("Please leave the Lisinopril out") speaks of it, whatever its words.
-    // So does a medicine's line that names another ("… (in place of the losartan)").
+    // A line that names a medicine or says a strength speaks of one, whatever its words, and a medicine's own
+    // line is never one that "changes nothing". So does a line that points at a medicine without its name ("the
+    // one for cholesterol", "la del colesterol", "the blue ones", "her heart pill") or speaks of giving, taking
+    // or resting; and what a pharmacy prints under a medicine ("Qty 90  Refills 3") is its own, no remark.
     // And a line set off as a heading is ("[ Back on the shelf ]", "2. ON THE GO"), or a short one with a
     // medicine under it ("Heart"), may head rows: what a heading says of its rows no list of words will ever
     // close.
@@ -2646,7 +2660,13 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
         HEADING_SHAPE.test(line) ||
         (overEntry.has(line) && words(line).length <= 5) ||
         saysChange(line) ||
-        words(line).filter(listed).length > (strengthIn(line) === null ? 0 : 1),
+        POINTS.test(line) ||
+        SUPPLY_WORD.test(line) ||
+        // How some medicine is taken, lost from its row ("Mix 1 packet in water once daily").
+        startsDirections(line) ||
+        strengthIn(line) !== null ||
+        words(line).some(listed) ||
+        firstLines.has(line),
     )
       ? { ...why, kind: "aside" }
       : why;
