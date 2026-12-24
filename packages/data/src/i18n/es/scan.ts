@@ -23,7 +23,7 @@ export default {
       done: "Listo, otro más",
       next: "Guardado. Muestra el siguiente.",
       scanIt: "Escanear este",
-      taken: "Leída. Toca Listo para revisarla.",
+      taken: "Leído. Toca Listo para revisarlo.",
       retake: "Tomarla otra vez",
       how: "Una etiqueta: plana es mejor. Una lista o informe: toma una foto.",
       more_one: "y {{count}} más",
