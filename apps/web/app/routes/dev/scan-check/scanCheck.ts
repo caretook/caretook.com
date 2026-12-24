@@ -9,6 +9,7 @@ import {
   keepRead,
   matchDrug,
   medicationTarget,
+  nearDrug,
   nearestDrugs,
   scanLinesText,
   scanTokens,
@@ -29,6 +30,7 @@ export const checkTarget = (day?: string) =>
   medicationTarget({
     matchName: (text) => matchDrug(text, NAMES),
     nearestNames: (text) => nearestDrugs(text, NAMES),
+    nearName: (text) => nearDrug(text, NAMES),
     lookUpBarcode: () => null,
     passes: [],
     now: () => (day ? new Date(`${day}T12:00:00`) : new Date()),

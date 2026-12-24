@@ -96,6 +96,30 @@ export function matchDrug(text: string, names: DrugNames): string | null {
   return listed ? out.join("") : null;
 }
 
+/**
+ * Fill first: the one listed medicine a misread name clearly is, as `matchDrug` writes it, or null. Only one word of
+ * it may be off, by a letter (two when it has eight or more), and only when no other listed name is as near as
+ * that: a wrong medicine spelled right is harder to notice than a right one misspelled, so with two near ones what
+ * was read is shown. A short word is too near too many.
+ */
+export function nearDrug(text: string, names: DrugNames): string | null {
+  const said = words(text);
+  const own = said.filter((word) => !SALTS.has(word) && !RELEASES.has(word) && !names.byFirst.has(word));
+  const [word] = own;
+  if (own.length !== 1 || !word || word.length < 5) return null;
+  const slips = word.length >= 8 ? 2 : 1;
+  // A digit is a letter misread ("METF0RMIN"); more of them is a number.
+  if ((word.match(/\d/g) ?? []).length > slips) return null;
+  const near = new Set<string>();
+  for (const { folded } of names.all) {
+    if (folded.includes(" ") || lettersApart(word, folded, slips) > slips) continue;
+    near.add(folded);
+    if (near.size > 1) return null;
+  }
+  const [name] = near;
+  return name ? matchDrug(said.map((one) => (one === word ? name : one)).join(" "), names) : null;
+}
+
 /** Up to `limit` listed names nearest to what was read, the nearest first: to offer, never to fill in. */
 export function nearestDrugs(text: string, names: DrugNames, limit = 5): string[] {
   const said = words(text).filter((word) => !SALTS.has(word) && !RELEASES.has(word));
