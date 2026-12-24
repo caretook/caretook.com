@@ -361,6 +361,8 @@ const STOPPED = {
 } as const;
 
 /** How the scan is doing, said as it changes; what went wrong, with a way on. */
+const CUE_WORDS = { turn: "turnMore", enough: "enough", check: "checkDoubt" } as const;
+
 function ScanStatus({ note, words, pasted }: { note: ScanNote; words: ScanWords; pasted: boolean }) {
   const t = useText(scanText);
   const docs = useText(profilePages);
@@ -400,7 +402,7 @@ function ScanStatus({ note, words, pasted }: { note: ScanNote; words: ScanWords;
           {note.cue === "enough" && (
             <Check aria-hidden="true" className="text-success mr-1 inline size-4 align-text-bottom" />
           )}
-          {note.cue && t(note.cue === "turn" ? "turnMore" : "enough")}
+          {note.cue && t(CUE_WORDS[note.cue])}
         </span>
       </p>
     );
