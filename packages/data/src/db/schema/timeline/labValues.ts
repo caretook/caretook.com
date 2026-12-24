@@ -2,6 +2,7 @@ import type { TimelineEntryDetails } from "./timelineEntry";
 
 import { z } from "zod";
 import { foldText } from "../../../domain/core/foldText";
+import { LAB_TEXT_LIMITS } from "../../../domain/scan/labLimits";
 
 // The values on a lab report (kind "labResults"), beside the entry's text: one
 // entry is one report. Client-safe: the same definitions drive the form, the
@@ -13,11 +14,8 @@ import { foldText } from "../../../domain/core/foldText";
 export const LAB_VALUE_LIMITS = {
   /** Results on one report. */
   results: 100,
-  // Characters.
-  name: 120,
-  text: 200,
-  unit: 40,
-  rangeText: 100,
+  // Characters: name 120, text 200, unit 40, rangeText 100.
+  ...LAB_TEXT_LIMITS,
 } as const;
 
 /** The flags a report prints beside a value. */

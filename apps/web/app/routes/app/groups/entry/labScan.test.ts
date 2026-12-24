@@ -1,0 +1,270 @@
+import type { LabResult } from "@caretook/data/schema";
+
+import { describe, expect, it } from "vitest";
+import { numberMarks } from "./labResultsForm";
+import { checkLabRows, isLabHere, labsOnDays, numberPicks, numberReadings, planLabSave } from "./labScan";
+
+// A scanned report planned into an entry's values. Every value is made up.
+
+const marks = numberMarks("en-US");
+const words = {
+  thousands: "no thousands",
+  notNumber: "not a number",
+  generic: "generic",
+  tooMany: "too many",
+  twoWays: "two ways",
+};
+const SODIUM = {
+  name: "Sodium",
+  result: "131",
+  unit: "mmol/L",
+  low: "135",
+  high: "145",
+  flag: "low",
+  day: "2026-12-03",
+};
+const CRP = { name: "CRP", result: "<5", unit: "mg/L", rangeText: "<10", day: "2026-12-03" };
+const STORED: LabResult = { name: "Glucose", value: 92, unit: "mg/dL", low: 70, high: 99 };
+const plan = (
+  ticked: Record<string, string>[],
+  entry: { isNew: boolean; results: LabResult[]; day?: string },
+  /** The page's rows, where fewer are ticked. */
+  found: Record<string, string>[] = ticked,
+) =>
+  planLabSave({
+    ticked: ticked.map((values) => ({ values })),
+    days: found.flatMap(({ day }) => (day ? [day] : [])),
+    entry,
+    marks,
+    words,
+  });
+
+describe("planLabSave", () => {
+  it("reads the rows as the by-hand form would, and a new entry takes the report's day", () => {
+    expect(plan([SODIUM, CRP], { isNew: true, results: [] })).toEqual({
+      mine: [
+        { name: "Sodium", value: 131, unit: "mmol/L", low: 135, high: 145, flag: "low" },
+        { name: "CRP", text: "<5", unit: "mg/L", rangeText: "<10" },
+      ],
+      mineAdded: 2,
+      added: 2,
+      day: "2026-12-03",
+      others: [],
+    });
+  });
+
+  it("adds after a stored entry's values, which stay exactly as stored, and moves no date", () => {
+    const got = plan([SODIUM], { isNew: false, results: [STORED] });
+    expect(got).toMatchObject({ added: 1 });
+    expect("mine" in got && got.mine[0]).toBe(STORED);
+    expect(got).not.toHaveProperty("day");
+  });
+
+  it("never saves a number still in doubt that may be two: a tick alone picks neither", () => {
+    const platelets = { name: "Plaquetas", result: "250.000", unit: "/uL", low: "150.000", high: "400.000" };
+    const save = (values: Record<string, string>, unsure: ("result" | "low" | "high")[]) =>
+      planLabSave({
+        ticked: [{ values: SODIUM }, { values, unsure }],
+        days: [],
+        entry: { isNew: true, results: [] },
+        marks,
+        words,
+      });
+    expect(save(platelets, ["low", "high", "result"])).toEqual({ failed: "two ways", row: 1 });
+    expect(save({ ...platelets, result: "250000" }, ["low", "high"])).toEqual({ failed: "two ways", row: 1 });
+    // Picked, it is saved as picked.
+    const picked = save({ ...platelets, result: "250000", low: "150000", high: "400000" }, []);
+    expect("mine" in picked && picked.mine[1]).toMatchObject({ value: 250000, low: 150000, high: 400000 });
+    // And a value nobody doubts is the page's own: an English page's 1.020 is 1.02.
+    const gravity = save({ name: "Specific gravity", result: "1.020" }, []);
+    expect("mine" in gravity && gravity.mine[1]).toMatchObject({ value: 1.02 });
+  });
+
+  it("stops at a number the form would refuse, on its row, with the form's message", () => {
+    expect(plan([CRP, { ...SODIUM, result: "1,200" }], { isNew: true, results: [] })).toEqual({
+      failed: "no thousands",
+      row: 1,
+    });
+    expect(plan([{ ...SODIUM, low: "about 135" }], { isNew: true, results: [] })).toEqual({
+      failed: "not a number",
+      row: 0,
+    });
+  });
+
+  it("refuses a test twice, in the scan or against the entry's own, on the later row", () => {
+    expect(plan([SODIUM, { ...SODIUM, result: "133" }], { isNew: true, results: [] })).toMatchObject({
+      row: 1,
+    });
+    expect(
+      plan([CRP, { name: "glucose", result: "101" }], { isNew: false, results: [STORED] }),
+    ).toMatchObject({
+      row: 1,
+    });
+  });
+
+  it("refuses more than a report holds", () => {
+    const many = Array.from({ length: 100 }, (_, i) => ({ name: `Test ${i}`, result: "1" }));
+    expect(plan(many, { isNew: true, results: [] })).toMatchObject({ added: 100 });
+    expect(plan(many, { isNew: false, results: [STORED] })).toEqual({ failed: "too many" });
+  });
+});
+
+describe("planLabSave, a page with several dates", () => {
+  const A1C = (day: string, result: string) => ({ name: "Hemoglobin A1c", result, unit: "%", day });
+  const page = [
+    A1C("2026-12-01", "7.1"),
+    A1C("2026-09-02", "7.6"),
+    A1C("2026-06-03", "8.2"),
+    { name: "Glucose", result: "142", day: "2026-12-01" },
+    { name: "Glucose", result: "151", day: "2026-09-02" },
+  ];
+  const a1c = (value: number) => ({ name: "Hemoglobin A1c", value, unit: "%" });
+
+  it("gives a new entry the newest date and makes a report of every other, oldest first", () => {
+    expect(plan(page, { isNew: true, results: [] })).toEqual({
+      mine: [a1c(7.1), { name: "Glucose", value: 142 }],
+      mineAdded: 2,
+      added: 5,
+      day: "2026-12-01",
+      others: [
+        { day: "2026-06-03", results: [a1c(8.2)] },
+        { day: "2026-09-02", results: [a1c(7.6), { name: "Glucose", value: 151 }] },
+      ],
+    });
+  });
+
+  it("gives a stored entry the column of its own day, and moves no date", () => {
+    // The entry holds Glucose already: in the review that day's Glucose comes unticked, "already here".
+    const got = plan(page.slice(0, 4), { isNew: false, results: [STORED], day: "2026-09-02" });
+    expect(got).toMatchObject({ mineAdded: 1, added: 4 });
+    expect("mine" in got && got.mine).toEqual([STORED, a1c(7.6)]);
+    expect("others" in got && got.others.map(({ day }) => day)).toEqual(["2026-06-03", "2026-12-01"]);
+    expect(got).not.toHaveProperty("day");
+  });
+
+  it("leaves a stored entry of another day as it is, every date a report of its own", () => {
+    const got = plan(page, { isNew: false, results: [STORED], day: "2026-01-15" });
+    expect(got).toMatchObject({ mine: [STORED], mineAdded: 0, added: 5 });
+    expect("others" in got && got.others).toHaveLength(3);
+  });
+
+  it("keeps a report a date when only one of the page's dates is still ticked: a stored entry of another day takes none of it", () => {
+    const june = [page[2]!];
+    const got = plan(june, { isNew: false, results: [STORED], day: "2026-01-15" }, page);
+    expect(got).toMatchObject({ mine: [STORED], mineAdded: 0, added: 1 });
+    expect("others" in got && got.others).toEqual([{ day: "2026-06-03", results: [a1c(8.2)] }]);
+    // Its own day's column is still its own.
+    const own = plan(june, { isNew: false, results: [STORED], day: "2026-06-03" }, page);
+    expect(own).toMatchObject({ mine: [STORED, a1c(8.2)], mineAdded: 1, others: [] });
+    // A new entry takes the one date left, as its day.
+    expect(plan(june, { isNew: true, results: [] }, page)).toMatchObject({
+      mine: [a1c(8.2)],
+      day: "2026-06-03",
+      others: [],
+    });
+  });
+
+  it("puts a one-date report whole into a stored entry of another day", () => {
+    const got = plan([SODIUM, CRP], { isNew: false, results: [STORED], day: "2026-01-15" });
+    expect(got).toMatchObject({ mineAdded: 2, added: 2, others: [] });
+    expect(got).not.toHaveProperty("day");
+  });
+
+  it("keeps a row with no day with the entry in hand", () => {
+    const got = plan([...page, { name: "Ferritin", result: "88" }], { isNew: true, results: [] });
+    expect("mine" in got && got.mine.map(({ name }) => name)).toEqual([
+      "Hemoglobin A1c",
+      "Glucose",
+      "Ferritin",
+    ]);
+  });
+
+  it("stops on the row another date's report would refuse, and at more than one date holds", () => {
+    expect(plan([...page, A1C("2026-06-03", "8.4")], { isNew: true, results: [] })).toMatchObject({ row: 5 });
+    const many = Array.from({ length: 101 }, (_, i) => ({
+      name: `Test ${i}`,
+      result: "1",
+      day: "2026-06-03",
+    }));
+    expect(plan([A1C("2026-12-01", "7.1"), ...many], { isNew: true, results: [] })).toEqual({
+      failed: "too many",
+      row: 1,
+    });
+  });
+});
+
+describe("checkLabRows", () => {
+  it("makes a row whose number can't be told unsure, and leaves it as printed", () => {
+    const row = (values: Record<string, string>) => ({ reading: { values, unsure: [] }, source: "" });
+    const checked = checkLabRows([row(SODIUM), row({ ...SODIUM, result: "1,200" }), row(CRP)], marks);
+    expect(checked.map(({ doubt }) => doubt ?? null)).toEqual([null, "unsure", null]);
+    // The doubt names its value, and is all its own: retyped, the row is as read.
+    expect(checked[1]).toMatchObject({ reading: { unsure: ["result"] }, byField: true });
+    expect(checked[1]?.reading.values.result).toBe("1,200");
+  });
+});
+
+describe("numberReadings", () => {
+  const spain = numberMarks("es-ES");
+  it("a mark with three digits after it is two numbers, the smaller first, whatever the app's own marks", () => {
+    expect(numberReadings("250.000", marks)).toEqual([
+      { value: "250", label: "250" },
+      { value: "250000", label: "250,000" },
+    ]);
+    expect(numberReadings("1,234", marks)).toEqual([
+      { value: "1.234", label: "1.234" },
+      { value: "1234", label: "1,234" },
+    ]);
+    // Each as its own form reads it for sure: a decimal comma, and no marks.
+    expect(numberReadings("1.234", spain)).toEqual([
+      { value: "1,234", label: "1,234" },
+      { value: "1234", label: "1.234" },
+    ]);
+  });
+  it("a mark that can only be a decimal's is the one number, never the digits run together", () => {
+    expect(numberReadings("0,125", marks)).toEqual([{ value: "0.125", label: "0.125" }]);
+    expect(numberReadings("4,5", marks)).toEqual([{ value: "4.5", label: "4.5" }]);
+    expect(numberReadings("1234,567", marks)).toEqual([{ value: "1234.567", label: "1234.567" }]);
+  });
+  it("marks that can only part thousands give the one number, and what is no number gives nothing", () => {
+    expect(numberReadings("1,234,567.5", marks)).toEqual([{ value: "1234567.5", label: "1234567.5" }]);
+    expect(numberReadings("1.234.567", marks)).toEqual([{ value: "1234567", label: "1,234,567" }]);
+    expect(numberReadings("-1.234.567", marks)[0]?.value).toBe("-1234567");
+    for (const none of ["1.2.3", "139", "<5", "Negative", "1,23,456", "1.234,5.6"])
+      expect(numberReadings(none, marks)).toEqual([]);
+  });
+});
+
+describe("numberPicks", () => {
+  it("offers both numbers, and the range's numbers follow the pick", () => {
+    const values = { name: "Plaquetas", result: "250.000", low: "150.000", high: "400.000" };
+    expect(numberPicks("result", values, marks)).toEqual([
+      { label: "250", values: { result: "250", low: "150", high: "400" } },
+      { label: "250,000", values: { result: "250000", low: "150000", high: "400000" } },
+    ]);
+    // A number that is one, or written with the other mark, is left as it is.
+    expect(numberPicks("result", { result: "1,234", low: "0.500", high: "4.5" }, marks)).toEqual([
+      { label: "1.234", values: { result: "1.234" } },
+      { label: "1,234", values: { result: "1234" } },
+    ]);
+  });
+  it("has nothing to pick for a number that is one, or for words", () => {
+    expect(numberPicks("result", { result: "0,125" }, marks)).toEqual([]);
+    expect(numberPicks("result", { result: "139" }, marks)).toEqual([]);
+    expect(numberPicks("rangeText", { rangeText: "1.234" }, marks)).toEqual([]);
+  });
+});
+
+describe("isLabHere", () => {
+  it("knows a test the entry holds by its key, not its letters' case", () => {
+    expect(isLabHere({ name: " glucose " }, [STORED])).toBe(true);
+    expect(isLabHere({ name: "Glucose, urine" }, [STORED])).toBe(false);
+  });
+
+  it("knows a value the group has for that test on that day, in any entry", () => {
+    const onDays = labsOnDays([{ name: "Sodium", day: "2026-12-03" }]);
+    expect(isLabHere({ name: "sodium", day: "2026-12-03" }, [], onDays)).toBe(true);
+    expect(isLabHere({ name: "Sodium", day: "2026-12-04" }, [], onDays)).toBe(false);
+    expect(isLabHere({ name: "Sodium" }, [], onDays)).toBe(false);
+  });
+});
