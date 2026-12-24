@@ -3,7 +3,7 @@ import type { PagePlace, PageRow } from "./pageRows";
 import type { ScanText } from "./scanText";
 import type { ScanRow } from "./target";
 
-import { LAB_VALUE_LIMITS } from "../../db/schema/timeline/labValues";
+import { LAB_TEXT_LIMITS as LAB_VALUE_LIMITS } from "./labLimits";
 import { printedDay } from "./medicationRules";
 import { columnAt, columnsOf, foldHead } from "./pageColumns";
 import { pageRows } from "./pageRows";
