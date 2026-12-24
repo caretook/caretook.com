@@ -44,6 +44,8 @@ export function ciEnv(
     VITEST_SCRATCH: "0",
     // Off: the scan corpus prints its score table only when asked (corpus.test.ts).
     CORPUS_TABLE: "0",
+    // Off: the lab report sets print their totals only when asked (labCorpus.test.ts).
+    LAB_TABLE: "0",
     UV_THREADPOOL_SIZE: "8",
     APP_URL: "http://localhost:5173",
     BETTER_AUTH_URL: "http://localhost:5173",

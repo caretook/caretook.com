@@ -41,7 +41,7 @@ describe("the scorer", () => {
 });
 
 describe("the lab report sets", () => {
-  if (process.env.LAB_TABLE) {
+  if (process.env.LAB_TABLE === "1") {
     const lines = [...fitted, ...heldout].map(
       (one) => `${one.id.padEnd(28)} ${one.right}/${one.of} sure ${one.sure}/${one.rows}`,
     );
