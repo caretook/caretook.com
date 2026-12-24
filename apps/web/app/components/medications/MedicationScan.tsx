@@ -1,76 +1,79 @@
-import type { ScannedField, ScannedMedication } from "@caretook/data/domain";
-import type { MedicationForm } from "@caretook/data/schema";
+import type { ScannedMedication } from "@caretook/data/domain";
 import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
+import type { ListedMedications } from "./MedicationListReview";
 
-import { labelWords, medications, scan } from "@caretook/data/i18n";
-import { medicationForm } from "@caretook/data/labels/medications";
-import { matchDrug, medicationTarget, nearDrug, nearestDrugs, printedDay } from "@caretook/data/domain";
-import { useEffect, useMemo } from "react";
+import { common, scan } from "@caretook/data/i18n";
+import { useState } from "react";
 import { ScanScreen } from "~/components/scan";
-import { formatDate } from "~/lib/core/format";
+import { toast } from "~/components/ui";
+import { useFlag } from "~/lib/app-shell/flags";
+import { useGroup } from "~/lib/app-shell/group";
 import { useText } from "~/lib/i18n/useText";
-import { useWords } from "~/lib/i18n/useWords";
-import { loadDrugNames, useDrugNames } from "~/lib/medications/drugNames";
-import { loadBarcodes, lookUpBarcode } from "~/lib/scan/barcode";
+import { useDrugNamesLoading } from "~/lib/medications/drugNames";
+import { listedMedications, MedicationListReview } from "./MedicationListReview";
+import { useMedicationReaders } from "./useMedicationReaders";
 
-/** The scan of a medicine's label or box, for the Add medication form. Loaded only when it opens. */
+/**
+ * The scan of a medicine's label or box, or of a whole medication list, for the Add medication form. A label
+ * hands its reading to the form (`onDone`); a list is checked row by row here, saved, and then `onScanned`.
+ * Loaded only when it opens.
+ */
 export default function MedicationScan({
   passes,
   onDone,
+  onScanned,
   onCancel,
 }: {
   passes: readonly LocalPass[];
   onDone: (scanned: ScannedMedication) => void;
+  /** A list's medications were added: how many. */
+  onScanned: (count: number) => void;
   onCancel: () => void;
 }) {
-  const t = useText(medications);
   const said = useText(scan);
-  const words = useWords();
-  const { names } = useDrugNames();
-  useEffect(() => {
-    void loadDrugNames();
-    void loadBarcodes();
-  }, []);
-  const target = useMemo(
-    () =>
-      medicationTarget({
-        matchName: (text) => matchDrug(text, names),
-        nearestNames: (text) => nearestDrugs(text, names),
-        nearName: (text) => nearDrug(text, names),
-        lookUpBarcode,
-        passes,
-        now: () => new Date(),
-      }),
-    [names, passes],
-  );
-  const labels: Record<Exclude<ScannedField, "nameRead">, string> = {
-    name: t("form.name"),
-    strength: t("form.strength"),
-    form: t("form.form"),
-    directions: t("form.directions"),
-    quantity: t("form.quantity"),
-    refillsLeft: t("form.refillsLeft"),
-    rxNumber: t("form.rxNumber"),
-    lastFilledOn: t("form.lastFilled"),
-    prescriberName: t("providers.prescriber.title"),
-    pharmacyName: t("providers.pharmacy.title"),
-    type: t("form.type"),
-  };
+  const shared = useText(common);
+  const { id: groupId } = useGroup();
+  const readers = useMedicationReaders(passes);
+  // Each kind is read only where its feature is on.
+  const labelScan = useFlag("labelScan");
+  const listScan = useFlag("listScan");
+  // A list is never sorted by the short list of names alone while the long one is on its way.
+  const loading = useDrugNamesLoading();
+  const [listed, setListed] = useState<ListedMedications | null>(null);
+
+  if (!listed)
+    return (
+      <ScanScreen
+        readers={[...(labelScan ? [readers.label] : []), ...(listScan ? [readers.list] : [])]}
+        words={{
+          title: said("medication.title"),
+          how: said("medication.how"),
+          nothing: said("medication.nothing"),
+          loading: said("medication.loading"),
+        }}
+        loading={loading}
+        onDone={({ readings, pages }) => {
+          const first = readings[0];
+          if (first?.rows === "one") return onDone(first.draft as ScannedMedication);
+          if (!first) return onCancel();
+          // What the group has now, read before the rows are weighed against it.
+          // The device couldn't say what the group has: the scan ends, nothing is added, and that is said.
+          void listedMedications(groupId, first.found, pages).then(setListed, (error: unknown) => {
+            console.error("Couldn't read the group's medications for a scanned list", error);
+            toast({ message: shared("errors.generic") });
+            onCancel();
+          });
+        }}
+        onCancel={onCancel}
+      />
+    );
+
   return (
-    <ScanScreen
-      target={target}
-      words={{
-        title: said("label.title"),
-        how: said("label.how"),
-        label: (key) => (key === "nameRead" ? labels.name : labels[key]),
-        value: (key, value) => {
-          if (key === "form") return labelWords({ medicationForm }, value as MedicationForm, words);
-          // "12/04/2026" is another day to a reader who puts the day first.
-          const day = key === "lastFilledOn" && printedDay(value);
-          return day ? formatDate(`${day}T00:00:00.000Z`, "monthDayYear", "UTC") : value;
-        },
-      }}
-      onDone={onDone}
+    <MedicationListReview
+      listed={listed}
+      readers={readers}
+      passes={passes}
+      onSaved={onScanned}
       onCancel={onCancel}
     />
   );

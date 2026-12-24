@@ -1,0 +1,42 @@
+import type { ScanKind, ScanListTarget, ScanReader, ScanRow, ScanTarget } from "@caretook/data/domain";
+
+// What a scan's screen is given to read with, and what it hands back. Every
+// reader has its own fields and draft, so both are loose here: whoever made a
+// reader knows what its kind's draft is.
+
+/** How a one-record reader's fields are said on the scan's screen. */
+export type FieldWords<Key extends string = string> = {
+  /** A field's label. Quiet fields show nowhere. */
+  label(key: Key): string;
+  /** How a value is said, when not as read. */
+  value?(key: Key, value: string): string;
+};
+
+/** A reader of one record (a label): the camera can follow it, and its fields show as they are read. */
+export type OneReader<Kind extends string = ScanKind> = Omit<ScanReader<Kind>, "target"> & {
+  target: ScanTarget<string, unknown>;
+  words: FieldWords;
+};
+/** A reader of a whole page's rows: from a still or pasted text only. */
+export type ManyReader<Kind extends string = ScanKind> = Omit<ScanReader<Kind>, "target"> & {
+  target: ScanListTarget<string, unknown>;
+};
+export type ScreenReader<Kind extends string = ScanKind> = OneReader<Kind> | ManyReader<Kind>;
+
+export const isOne = <Kind extends string>(reader: ScreenReader<Kind>): reader is OneReader<Kind> =>
+  reader.target.rows === "one";
+
+/** One reading of what was scanned: a record's draft, or a page's rows. */
+export type ScanMatch<Kind extends string = ScanKind> =
+  { kind: Kind; rows: "one"; draft: unknown } | { kind: Kind; rows: "many"; found: readonly ScanRow[] };
+
+/**
+ * What a scan found: every reading the text bears, the surest first, and the words themselves. None when no
+ * reader found its kind. In memory only: whoever takes it drops it when done.
+ */
+export type ScanFound<Kind extends string = ScanKind> = {
+  text: string;
+  readings: ScanMatch<Kind>[];
+  /** A PDF longer than was read. */
+  pages?: { read: number; pages: number };
+};

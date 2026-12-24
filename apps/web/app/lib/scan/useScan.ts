@@ -1,68 +1,127 @@
-import type { Reading, ScanLine, ScanTarget, ScanText } from "@caretook/data/domain";
+import type { Reading, ScanLine, ScanText } from "@caretook/data/domain";
 import type { FileRefusal } from "~/lib/documents/documentFile";
 import type { CaptureFailure, StillText } from "~/lib/native/textCapture";
+import type { OneReader, ScanFound, ScanMatch, ScreenReader } from "./scanFound";
 
-import { cutParts, FILL_FIRST } from "@caretook/data/domain";
+import { cutParts, FILL_FIRST, pastedText, scanLinesText, whatIsIt } from "@caretook/data/domain";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { optionalChunk } from "~/lib/app-shell/optionalChunk";
 import { prepareFile } from "~/lib/documents/documentFile";
 import { readPdf, readPicture } from "~/lib/native/textCapture";
 import { liveReading, READ_EVERY_MS } from "./liveReading";
+import { isOne } from "./scanFound";
 import { sortScan } from "./sortScan";
 import { useCapture } from "./useCapture";
 
+/**
+ * The website's PDF reader, with its package: asked for when a PDF is picked, never before, and not in the
+ * apps' build at all (the build folds the target, and drops the import).
+ */
+const readWebPdf =
+  import.meta.env.BUILD_TARGET === "native"
+    ? null
+    : (file: Blob) =>
+        // A chunk the page does without: offline before its first use, or after a release, it can't be had,
+        // and the page stays as it is, with what was typed on it (no reload for it).
+        optionalChunk(() => import("./webPdf")).then(
+          (reader) => reader.readWebPdf(file),
+          (): { failed: "noReader" } => ({ failed: "noReader" }),
+        );
+
 /** The quicker, rougher live reading. */
 const LIVE_FAST = false;
+/** Every so many readings, the camera's text is weighed for what it is. */
+const WEIGH_EVERY = 3;
 
 type FileNote =
-  | { kind: "noWords" | "unreadable" }
+  | { kind: "noWords" | "unreadable" | "nothing" }
+  /** A PDF whose pages are pictures, where only a PDF's own text can be read (the website). */
+  | { kind: "picturePdf" }
+  /** The website's PDF reader couldn't be fetched: the text can still be pasted. */
+  | { kind: "noReader" }
   | { kind: "pages"; read: number; pages: number }
   | { kind: "refused"; refusal: FileRefusal };
 /** What the screen says: how far it is, or what went wrong. */
 export type ScanNote =
   | FileNote
-  | { kind: "starting" | "looking" | "readingFile" | "sorting" }
+  | { kind: "starting" | "looking" | "readingFile" | "sorting" | "waiting" }
+  /** A still is held until what the readers read with is here. */
+  | { kind: "loading" }
+  /** The camera sees a whole page: a photo reads it, the moving camera doesn't. */
+  | { kind: "page" }
   | { kind: "read"; count: number }
   | { kind: "stopped"; why: CaptureFailure };
 
 type Phase = "live" | "readingFile" | "file" | "sorting";
+type Words = Reading<string>;
+const NOTHING: Words = { values: {}, unsure: [] };
 
 /**
- * One scan: the camera, or a photo or PDF in its place, read for `target` until
- * `finish`. The text is in memory only, and goes when the scan ends, starts
- * over or the app is left. `ready`: whether the camera may start.
+ * One scan: the camera, or a photo or PDF in its place, read by `readers` until `finish`. The camera follows the
+ * first reader of one record, if there is one; a page of rows is read from a still only, and handed over as soon
+ * as it is read. The text is in memory only, and goes when the scan ends, starts over or the app is left.
+ * `ready`: whether the camera may start. `takesWords`: text that no reader finds its kind in is handed over
+ * too, as words alone. `canCapture`: the phone can scan; where it can't (the website), there is no camera and
+ * no file, only pasted text, and leaving the page clears nothing, as in any form there. `loading`: what the
+ * readers read with (the long list of medicine names) is still on its way: a still waits for it, unread.
  */
-export function useScan<Key extends string, Draft>({
-  target,
+export function useScan<Kind extends string>({
+  readers,
   ready,
+  takesWords = false,
+  canCapture = true,
+  loading = false,
   onDone,
 }: {
-  target: ScanTarget<Key, Draft>;
+  readers: readonly ScreenReader<Kind>[];
   ready: boolean;
-  onDone: (draft: Draft) => void;
+  takesWords?: boolean;
+  canCapture?: boolean;
+  loading?: boolean;
+  onDone: (found: ScanFound<Kind>) => void;
 }) {
-  const [nothing] = useState<Reading<Key>>({ values: {}, unsure: [] });
-  const [phase, setPhase] = useState<Phase>("live");
-  const [reading, setReading] = useState(nothing);
+  const followed = (canCapture && readers.find(isOne)) || null;
+  const [phase, setPhase] = useState<Phase>(followed ? "live" : "file");
+  /** The reader whose fields show: the camera's, or the one a file's text is most. */
+  const [shown, setShown] = useState<OneReader<Kind> | null>(followed);
+  const [reading, setReading] = useState(NOTHING);
   const [lines, setLines] = useState<readonly ScanLine[]>([]);
   const [fileNote, setFileNote] = useState<FileNote | null>(null);
   const [stopped, setStopped] = useState<CaptureFailure | null>(null);
+  const [seesPage, setSeesPage] = useState(false);
+  /** A file's record shows, for Done to hand over. */
+  const [hasFile, setHasFile] = useState(false);
+  const live = useRef(liveReading<string>(followed?.target.knowsWord));
+  const file = useRef<{ text: StillText; matches: ScreenReader<Kind>[]; photo: boolean } | null>(null);
+  const ticks = useRef(0);
+  /**
+   * A still's text on its way to the readers. It goes through a render, never straight from the call that read
+   * the file: that call began before the readers it would use were the ones there are now, and it waits here
+   * while `loading`.
+   */
+  const held = useRef<{ text: StillText; photo: boolean } | null>(null);
+  const [holding, setHolding] = useState(false);
   const [starts, setStarts] = useState(0);
-  const live = useRef(liveReading<Key>(target.knowsWord));
-  const fileText = useRef<ScanText | null>(null);
   /** Rises when what is under way no longer counts. */
   const turn = useRef(0);
 
   const forget = () => {
     turn.current++;
-    live.current = liveReading<Key>(target.knowsWord);
-    fileText.current = null;
-    setReading(nothing);
+    live.current = liveReading<string>(followed?.target.knowsWord);
+    file.current = null;
+    held.current = null;
+    setHolding(false);
+    ticks.current = 0;
+    setReading(NOTHING);
     setLines([]);
     setFileNote(null);
+    setSeesPage(false);
+    setHasFile(false);
+    setShown(followed);
   };
 
   const { windowRef, state } = useCapture({
-    on: ready && phase === "live" && !stopped,
+    on: ready && phase === "live" && !stopped && !!followed,
     again: starts,
     fast: LIVE_FAST,
     onText: (text) => {
@@ -77,8 +136,12 @@ export function useScan<Key extends string, Draft>({
   const failed = stopped ?? (typeof state === "object" ? state.failed : null);
 
   const tick = useEffectEvent(() => {
-    const next = live.current.read(target, performance.now());
+    if (!followed) return;
+    const next = live.current.read(followed.target, performance.now());
     setReading((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next));
+    if (ticks.current++ % WEIGH_EVERY) return;
+    const most = whatIsIt(live.current.text(), readers)[0];
+    setSeesPage(!!most && !isOne(most));
   });
   useEffect(() => {
     if (state !== "running") return;
@@ -88,9 +151,10 @@ export function useScan<Key extends string, Draft>({
 
   // The live camera ends by itself; a file's text and a pass under way have only this.
   const leave = useEffectEvent(() => {
-    if (phase === "live") return;
+    if (!canCapture) return;
+    if (phase === "live" || (phase === "file" && !hasFile && !fileNote)) return;
     forget();
-    setPhase("live");
+    setPhase(followed ? "live" : "file");
     setStopped("left");
   });
   useEffect(() => {
@@ -100,58 +164,152 @@ export function useScan<Key extends string, Draft>({
   }, []);
   useEffect(() => () => void turn.current++, []);
 
-  const readFile = async (file: Blob) => {
+  /**
+   * What a reader of one record gets of a still. A photo of a bottle shows a side of its label: rows cut there
+   * are parts. A page's rows, a PDF's and pasted ones are whole, and so is everything when filling first.
+   */
+  const forOne = (reader: OneReader<Kind>, text: ScanText, photo: boolean): ScanText =>
+    photo && !FILL_FIRST ? { ...text, lines: cutParts(text.lines, reader.target.knowsWord) } : text;
+
+  /** Every reading of a still's text, the surest first; a record's fields by the phone's model where it has one. */
+  const readingsOf = async (
+    whole: ScanText,
+    matches: readonly ScreenReader<Kind>[],
+    photo: boolean,
+  ): Promise<ScanMatch<Kind>[]> =>
+    Promise.all(
+      matches.map(async (reader): Promise<ScanMatch<Kind>> => {
+        if (!isOne(reader)) return { kind: reader.kind, rows: "many", found: reader.target.readRows(whole) };
+        const text = forOne(reader, whole, photo);
+        const sorted = await sortScan(reader.target, text, reader.target.read(text));
+        return { kind: reader.kind, rows: "one", draft: reader.target.toDraft(sorted) };
+      }),
+    );
+
+  const hand = (found: ScanFound<Kind>) => {
+    forget();
+    onDone(found);
+  };
+
+  /**
+   * A still's text, from a photo, a PDF or a paste: weighed, then shown as a record or handed over as rows.
+   * `photo`: it is a picture's, whose edge may have cut a label's rows.
+   */
+  const readText = async (text: StillText, photo = false) => {
+    const mine = turn.current;
+    setPhase("file");
+    if (!text.lines.length && !text.barcodes.length) return setFileNote({ kind: "noWords" });
+    const matches = whatIsIt(text, readers);
+    const pages = text.pagesRead < text.pages ? { read: text.pagesRead, pages: text.pages } : undefined;
+    const most = matches[0];
+    if (!most && !takesWords) return setFileNote({ kind: "nothing" });
+    if (!most || !isOne(most)) {
+      setPhase("sorting");
+      const readings = await readingsOf(text, matches, photo);
+      if (mine !== turn.current) return;
+      return hand({ text: scanLinesText(text), readings, ...(pages && { pages }) });
+    }
+    file.current = { text, matches, photo };
+    setHasFile(true);
+    setShown(most);
+    setReading(most.target.read(forOne(most, text, photo)));
+    if (pages) setFileNote({ kind: "pages", ...pages });
+  };
+
+  /** Hands a still's text to the readers there are once nothing they read with is on its way. */
+  const park = (text: StillText, photo = false) => {
+    held.current = { text, photo };
+    setPhase("file");
+    setHolding(true);
+  };
+  const resume = useEffectEvent(() => {
+    const waiting = held.current;
+    held.current = null;
+    setHolding(false);
+    if (waiting) void readText(waiting.text, waiting.photo);
+  });
+  useEffect(() => {
+    // After this render is done with: what it reads then sets the screen's state.
+    if (holding && !loading) void Promise.resolve().then(resume);
+  }, [holding, loading]);
+
+  /** Pasted text, read as a still is. Nothing here reads the clipboard: the words are what the person put in the box. */
+  const readPasted = (pasted: string) => {
+    forget();
+    setStopped(null);
+    park({ ...pastedText(pasted), pages: 1, pagesRead: 1 });
+  };
+
+  const readFile = async (picked: Blob) => {
     forget();
     setStopped(null);
     setPhase("readingFile");
     const mine = turn.current;
-    const read: { text: StillText } | FileNote = await prepareFile(file).then(
-      async (prepared): Promise<{ text: StillText } | FileNote> => {
+    type Read = { text: StillText; photo: boolean };
+    const read: Read | FileNote = await prepareFile(picked)
+      .then(async (prepared): Promise<Read | FileNote> => {
         if ("refusal" in prepared) return { kind: "refused", refusal: prepared.refusal };
         const pdf = prepared.mime === "application/pdf";
+        if (!canCapture) {
+          // The website reads a PDF's own text, and no picture.
+          if (!pdf || !readWebPdf) return { kind: "refused", refusal: "notAllowedType" };
+          const read = await readWebPdf(new Blob([prepared.bytes], { type: prepared.mime }));
+          if ("text" in read) return { text: read.text, photo: false };
+          if (read.failed === "noReader") return { kind: "noReader" };
+          return { kind: read.failed === "picture" ? "picturePdf" : "unreadable" };
+        }
         const still = await (pdf ? readPdf : readPicture)(
           new Blob([prepared.bytes], { type: prepared.mime }),
         );
-        if (!("text" in still)) return { kind: "unreadable" };
-        // A photo of a bottle shows a side of its label: rows cut there are parts. A PDF's page is whole.
-        // Not when filling first (`FILL_FIRST`): nothing is held back there.
-        const whole = pdf || FILL_FIRST;
-        const lines = whole ? still.text.lines : cutParts(still.text.lines, target.knowsWord);
-        return { text: { ...still.text, lines } };
-      },
-      () => ({ kind: "unreadable" }),
-    );
+        return "text" in still ? { text: still.text, photo: !pdf } : { kind: "unreadable" };
+      })
+      // Whatever fails on the way, the screen says so and stays as it is.
+      .catch((): FileNote => ({ kind: "unreadable" }));
     if (mine !== turn.current) return;
-    setPhase("file");
-    if (!("text" in read)) return setFileNote(read);
-    const { text } = read;
-    if (!text.lines.length && !text.barcodes.length) return setFileNote({ kind: "noWords" });
-    fileText.current = text;
-    setReading(target.read(text));
-    if (text.pagesRead < text.pages) setFileNote({ kind: "pages", read: text.pagesRead, pages: text.pages });
+    if (!("text" in read)) {
+      setPhase("file");
+      return setFileNote(read);
+    }
+    park(read.text, read.photo);
   };
 
+  /** Done: the record read so far. The moving camera never gives a page's rows. */
   const finish = async () => {
-    const text = fileText.current ?? live.current.text();
-    const ending = fileText.current ? reading : live.current.final();
+    if (!shown) return;
     setPhase("sorting");
     const mine = turn.current;
-    const sorted = await sortScan(target, text, ending);
+    if (file.current) {
+      const { text, matches, photo } = file.current;
+      const readings = await readingsOf(text, matches, photo);
+      if (mine === turn.current) hand({ text: scanLinesText(text), readings });
+      return;
+    }
+    const text = live.current.text();
+    const sorted = await sortScan(shown.target, text, live.current.final());
     if (mine !== turn.current) return;
-    forget();
-    onDone(target.toDraft(sorted));
+    hand({
+      text: scanLinesText(text),
+      readings: [{ kind: shown.kind, rows: "one", draft: shown.target.toDraft(sorted) }],
+    });
   };
 
-  const count = target.fields.filter(({ key, quiet }) => !quiet && reading.values[key] !== undefined).length;
+  const fields = shown?.target.fields ?? [];
+  const count = fields.filter(({ key, quiet }) => !quiet && reading.values[key] !== undefined).length;
   const note: ScanNote =
     phase === "readingFile" || phase === "sorting"
       ? { kind: phase }
-      : failed
-        ? { kind: "stopped", why: failed }
-        : (fileNote ??
-          (count
-            ? { kind: "read", count }
-            : { kind: phase === "live" && state !== "running" ? "starting" : "looking" }));
+      : holding
+        ? { kind: loading ? "loading" : "readingFile" }
+        : failed
+          ? { kind: "stopped", why: failed }
+          : (fileNote ??
+            (phase === "live" && seesPage
+              ? { kind: "page" }
+              : count
+                ? { kind: "read", count }
+                : !followed
+                  ? { kind: "waiting" }
+                  : { kind: phase === "live" && state !== "running" ? "starting" : "looking" }));
 
   return {
     windowRef,
@@ -159,16 +317,25 @@ export function useScan<Key extends string, Draft>({
     running: phase === "live" && state === "running",
     /** The camera is the way in now, not a file. */
     live: phase === "live",
-    busy: phase === "readingFile" || phase === "sorting",
+    /** Whether there is a camera to go back to. */
+    hasCamera: !!followed,
+    /** Where nothing can scan, a PDF's own text can still be read: on the website, not in an old phone's app. */
+    pdfOnly: !canCapture && !!readWebPdf,
+    busy: phase === "readingFile" || phase === "sorting" || holding,
     lines,
+    /** The reader whose fields show, with what it read. */
+    shown,
     reading,
+    /** Whether Done has a record to hand over: not while the camera sees a whole page. */
+    canFinish: !!shown && (phase === "file" ? hasFile : phase === "live" && !seesPage),
     note,
     readFile,
+    readPasted,
     finish,
     startOver: () => {
       forget();
       setStopped(null);
-      setPhase("live");
+      setPhase(followed ? "live" : "file");
       // A camera that failed to start never ended, so nothing above changed: ask again all the same.
       if (typeof state === "object") setStarts((n) => n + 1);
     },

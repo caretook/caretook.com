@@ -23,7 +23,7 @@ import { recentLineFor, recordLine } from "~/lib/assistant/recentLines";
 import { getSync } from "~/lib/sync";
 import { inNewTab, runCommand } from "~/lib/assistant/runCommand";
 import { runActions } from "~/lib/assistant/quickEntry.sync";
-import { jotMode, plainParts } from "~/lib/assistant/jotMode";
+import { jotMode, noteWords, plainParts } from "~/lib/assistant/jotMode";
 import {
   buildCards,
   canSaveCards,
@@ -97,8 +97,11 @@ export function useQuickEntry({
   const passLog = usePassLog(groupId);
   const t = useText(jot);
   const words = useWords();
+  // A scan's words made a note (`takeNote`): until the box is emptied they are read as one note too, never
+  // as a line. `cut`: they were more than a note holds.
+  const [scanNote, setScanNote] = useState<{ cut: boolean } | null>(null);
   // In a language the parser doesn't read, the line is saved as one note, as typed (`jotMode`).
-  const plain = jotMode(useLanguage()) === "plain";
+  const plain = jotMode(useLanguage()) === "plain" || !!scanNote;
   const [text, setTextState] = useState("");
   const [chosen, setChosen] = useState<ReadonlyMap<string, number>>(new Map());
   const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
@@ -245,8 +248,10 @@ export function useQuickEntry({
   const setText = useCallback(
     (value: string) => {
       const line = typing.current;
-      if (!value.trim()) line.startedAt = null;
-      else line.startedAt ??= Date.now();
+      if (!value.trim()) {
+        line.startedAt = null;
+        setScanNote(null);
+      } else line.startedAt ??= Date.now();
       line.handedOn = false;
       line.plain = plain;
       setTextState(value);
@@ -273,8 +278,22 @@ export function useQuickEntry({
     void passLog.givenAll(pass, { place: QUICK_ENTRY_UNDO });
   };
 
+  /**
+   * A scan's words, to keep as a note: they join what is typed, on their own lines, and the box reads it all as
+   * one note until it is emptied. They can be changed there; Save writes the note. Nothing is saved here.
+   */
+  const takeNote = (scanned: string) => {
+    const typed = text.trim();
+    const { words, cut } = noteWords(typed ? `${typed}\n${scanned.trim()}` : scanned);
+    if (!words) return;
+    setText(words);
+    typing.current.plain = true;
+    setScanNote({ cut });
+  };
+
   const reset = () => {
     typing.current.startedAt = null;
+    setScanNote(null);
     setTextState("");
     setChosen(new Map());
     setRemoved(new Set());
@@ -505,6 +524,8 @@ export function useQuickEntry({
 
   return {
     plain,
+    scanNote,
+    takeNote,
     text,
     setText,
     cards,

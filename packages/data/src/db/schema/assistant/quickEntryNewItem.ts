@@ -11,6 +11,7 @@ import {
   type Word,
   wordsIn,
 } from "../../../domain/medications/medicationWords";
+import { SPECIALTY_WORDS } from "../../../domain/providers/specialtyWords";
 import { foldSearchText } from "../../../domain/search/search";
 import { openingNewItem, vocabularyWord } from "../../../domain/assistant/quickEntryVocabulary";
 import { quickEntryKind } from "../../../i18n/en/labels/assistant";
@@ -82,74 +83,7 @@ const readMedication = (words: readonly Word[]): NewMedicationDraft => {
 // ---------------------------------------------------------------------------
 
 /** Specialties typed after a name ("Dr Kim cardiology"), one or two words. */
-const SPECIALTIES = [
-  "allergy",
-  "allergist",
-  "audiology",
-  "audiologist",
-  "cardiology",
-  "cardiologist",
-  "dentist",
-  "dental",
-  "dermatology",
-  "dermatologist",
-  "endocrinology",
-  "endocrinologist",
-  "ent",
-  "family medicine",
-  "family practice",
-  "gastroenterology",
-  "gastroenterologist",
-  "geriatrics",
-  "geriatrician",
-  "gi",
-  "gynecology",
-  "gynecologist",
-  "hematology",
-  "hematologist",
-  "home health",
-  "hospice",
-  "internal medicine",
-  "nephrology",
-  "nephrologist",
-  "neurology",
-  "neurologist",
-  "nutritionist",
-  "dietitian",
-  "obgyn",
-  "occupational therapy",
-  "occupational therapist",
-  "oncology",
-  "oncologist",
-  "ophthalmology",
-  "ophthalmologist",
-  "optometrist",
-  "orthopedics",
-  "orthopedic",
-  "pediatrics",
-  "pediatrician",
-  "physical therapy",
-  "physical therapist",
-  "podiatry",
-  "podiatrist",
-  "primary care",
-  "psychiatry",
-  "psychiatrist",
-  "psychology",
-  "psychologist",
-  "pulmonology",
-  "pulmonologist",
-  "radiology",
-  "rheumatology",
-  "rheumatologist",
-  "speech therapy",
-  "speech therapist",
-  "surgeon",
-  "surgery",
-  "therapist",
-  "urology",
-  "urologist",
-].map((phrase) => phrase.split(" "));
+const SPECIALTIES = SPECIALTY_WORDS.map((phrase) => phrase.split(" "));
 
 /** Words in a name that make it a place, not a person. */
 const PRACTICE_WORDS = new Set([

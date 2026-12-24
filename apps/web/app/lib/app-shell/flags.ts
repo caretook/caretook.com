@@ -26,6 +26,15 @@ export const FLAGS = {
     description: "Record usage counts (pages opened, Jot's funnel) for the /admin Usage page",
     production: false,
   },
+  labelScan: {
+    description: "Scan one medicine's label into the Add medication form (off until directions read right)",
+    production: false,
+  },
+  listScan: {
+    description:
+      "Scan, paste or open a whole medication list or care team page, and Jot's Scan button (off until a missed row shows)",
+    production: false,
+  },
 } satisfies Record<string, FlagSpec>;
 export type FlagName = keyof typeof FLAGS;
 
