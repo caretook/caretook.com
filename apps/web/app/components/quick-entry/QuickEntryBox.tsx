@@ -8,6 +8,7 @@ import { common, jot } from "@caretook/data/i18n";
 import { PassUndoStatus } from "~/components/medications";
 import { useCanScan } from "~/components/scan";
 import { Button, Field, Message } from "~/components/ui";
+import { useFlag } from "~/lib/app-shell/flags";
 import { useGroup } from "~/lib/app-shell/group";
 import { useCanDictate } from "~/lib/assistant/canDictate";
 import { useText } from "~/lib/i18n/useText";
@@ -120,7 +121,9 @@ function QuickEntryForm({
   const [scanning, setScanning] = useState(false);
   const canScan = useCanScan();
   const { canWrite } = useGroup();
-  const scan = empty && canWrite && canScan !== null && !scanning;
+  // Jot's Scan button is the list scan's, and shows nowhere while that is switched off.
+  const listScan = useFlag("listScan");
+  const scan = empty && canWrite && canScan !== null && !scanning && listScan;
   const room = scan && suggest ? SCAN_AND_SUGGEST_ROOM[size] : scan || suggest ? SUGGEST_ROOM[size] : "";
   const showNames = !plain && !empty && completions.length > 0 && names.open;
   const ownAsk = useQuickEntryAsk(field);

@@ -5,6 +5,7 @@ import { SCAN_LABELS } from "@caretook/data/scan-labels";
 import { MEDICATION_PAGES } from "@caretook/data/scan-pages";
 import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { clearFlagOverrides, setFlagOverride } from "~/lib/app-shell/flags";
 import { renderWithDevice } from "../../../../../test/device";
 import { found, waitUntil } from "../../../../../test/found";
 import { capture, onPhone } from "../../../../../test/standInCapture";
@@ -208,6 +209,18 @@ describe("Scan label", () => {
     await userEvent.keyboard("{Escape}");
     await userEvent.click(await found(() => dialogButton("Discard"), { message: "Discard changes?" }));
     await expect.poll(() => !SHEET() && device.location()).toBe(LIST);
+  });
+
+  test("shows its button while either scan is switched on, and none with both off", async () => {
+    onTestFinished(clearFlagOverrides);
+    await open();
+    await expect.element(scanButton()).toBeVisible();
+    setFlagOverride("listScan", false);
+    await expect.element(scanButton()).toBeVisible();
+    setFlagOverride("labelScan", false);
+    await expect.poll(() => document.querySelectorAll("[data-scan-button]").length).toBe(0);
+    setFlagOverride("listScan", true);
+    await expect.element(scanButton()).toBeVisible();
   });
 
   test("a phone too old for it gets the paste button in its place", async () => {

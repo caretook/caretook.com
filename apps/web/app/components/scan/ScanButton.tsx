@@ -33,6 +33,8 @@ export function ScanButton({
   compact = false,
   size = "sm",
   className,
+  scans = true,
+  pastes = true,
   onClick,
 }: {
   children: string;
@@ -44,10 +46,13 @@ export function ScanButton({
   /** The compact button's size. */
   size?: "sm" | "md";
   className?: string;
+  /** Whether a scan is offered here, and pasted text: a way that is switched off (a feature flag) shows no button. */
+  scans?: boolean;
+  pastes?: boolean;
   onClick: () => void;
 }) {
   const can = useCanScan();
-  if (can === null) return null;
+  if (can === null || !(can ? scans : pastes)) return null;
   const icon = can ? ScanText : ClipboardPaste;
   const label = can ? children : isNativeApp() ? paste : pdf;
   const way = can ? "scan" : "paste";

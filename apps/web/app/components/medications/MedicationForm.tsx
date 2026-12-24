@@ -28,6 +28,7 @@ import {
 } from "~/components/ui";
 import { HeldTags } from "~/components/tags";
 import { DayField } from "~/components/ui/date";
+import { useFlag } from "~/lib/app-shell/flags";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { CONDITION_IDS_PATH } from "~/lib/profiles/medicationConditions.sync";
@@ -144,6 +145,9 @@ export function MedicationForm({
 }) {
   const t = useText(medications);
   const scanWords = useText(scanText);
+  // Unready until each is switched on for production: a label's scan, and a whole list's (pasting is the list's).
+  const labelScan = useFlag("labelScan");
+  const listScan = useFlag("listScan");
   const words = useWords();
   const fetcher = useFetcher<ActionResult | CreateResult>();
   const { submitOnce } = useSaveOnce(fetcher.state, fetcher.data);
@@ -481,6 +485,8 @@ export function MedicationForm({
         <ScanButton
           paste={scanWords("paste.button")}
           pdf={scanWords("paste.buttonPdf")}
+          scans={labelScan || listScan}
+          pastes={listScan}
           onClick={() => setScanning(true)}
         >
           {scanWords("medication.button")}
