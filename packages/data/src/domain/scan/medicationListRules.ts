@@ -134,7 +134,11 @@ const STOP_LEAD = new RegExp(
   "iu",
 );
 /** "Suspendidos", "Discontinued medications": said of several, so of what follows, never of the one above. */
-const STOPPED_MANY = /^\W*(?:suspendid[oa]s|descontinuad[oa]s|interrumpid[oa]s|inactiv[oa]s)\W*$/i;
+const STOPPED_MANY = new RegExp(
+  // Or a stop word before one word for several things ("Discontinued Orders", "Stopped items").
+  `^\\W*(?:suspendid[oa]s|descontinuad[oa]s|interrumpid[oa]s|inactiv[oa]s|(?:${STOPPED_PLAINLY})\\s+(?!this\\b)\\p{L}{3,}s)\\W*$`,
+  "iu",
+);
 /** "Stopped:", "Stop taking:" with nothing after. */
 const STOP_HEAD = new RegExp(`^\\W*(?:${STOPPED}|discontinue|stop|suspender|deje de tomar)\\s*:\\s*$`, "i");
 /** The same before its value: a field every entry has. */
@@ -294,17 +298,94 @@ const isAnswer = (text: string) =>
 const HARMLESS = new Set(
   (
     "tablet tablets tab tabs capsule capsules cap caps rx medication medicine drug name strength dose dosage " +
-    "directions instructions sig status medicamento nombre dosis active current yes activo"
+    "directions instructions sig status medicamento nombre dosis active current yes activo md do np pa rn dr"
   ).split(" "),
 );
-const tokens = (text: string) => foldSearchText(text).match(/\p{L}+|\d+/gu) ?? [];
-/** The tokens of a row's printed lines that went into none of its values and aren't harmless. */
+/** A token is a word, a number, or a mark that isn't punctuation ("✗", "+"): each may say something. */
+const tokens = (text: string) => foldSearchText(text).match(/\p{L}+|\p{N}+|\p{S}/gu) ?? [];
+/** "known as Zestril": the words that say a brand follows, and the one word that is the brand. No more. */
+const BRAND_SAID =
+  /\b(?:commonly known as|also known as|also called|known as|a\.?k\.?a\.?|brand names?|conocid[oa] como|nombre comercial|marca)\b\s*:?\s*[\p{L}\p{N}'’]+/giu;
+/**
+ * The tokens of a row's printed lines that went into none of its values and aren't harmless. Counted, never
+ * only looked up: "take 5 daily" in a notes column isn't excused by a strength of 5 mg.
+ */
 const leftOver = (source: string, values: Readonly<Record<string, string | undefined>>) => {
-  const took = new Set(Object.values(values).flatMap((value) => tokens(value ?? "")));
+  const took = new Map<string, number>();
+  for (const [key, value] of Object.entries(values))
+    if (key !== "strength")
+      for (const token of tokens(value ?? "")) took.set(token, (took.get(token) ?? 0) + 1);
+  // The strength said again in whole ("10 mg" in the name's cell and in its own) is the strength still.
+  const strength = tokens(values.strength ?? "");
+  const again = strength.length
+    ? new RegExp(
+        `(?<![\\p{L}\\p{N}])${strength
+          .map(
+            (one, at) =>
+              (at && /^\p{N}/u.test(one) && /^\p{N}/u.test(strength[at - 1]!) ? "\\W+" : at ? "\\W*" : "") +
+              one.replace(/\W/g, "\\$&"),
+          )
+          .join("")}(?![\\p{L}\\p{N}])`,
+        "giu",
+      )
+    : null;
   return source
     .split("\n")
-    .flatMap((line) => tokens(line.replace(LEAD, "").replace(KNOWN_AS, "")))
-    .filter((token) => !took.has(token) && !HARMLESS.has(token) && !formOf(token));
+    .flatMap((line) => {
+      const said = line.replace(LEAD, "").replace(BRAND_SAID, " ");
+      return tokens(again ? foldSearchText(said).replace(again, " ") : said);
+    })
+    .filter((token) => {
+      if (HARMLESS.has(token) || formOf(token)) return false;
+      const left = took.get(token) ?? 0;
+      took.set(token, left - 1);
+      return left <= 0;
+    });
+};
+/** The words a slot for a number or a day may hold beside it: "Qty 30", "30 day supply", "Refills: 2 left". */
+const SLOT_WORDS = new Set(
+  (
+    "rx qty quantity refill refills left remaining day days supply copay co pay dispensed filled last fill start " +
+    "started date on no number of written ordered suministro surtidos surtido cantidad inicio"
+  ).split(" "),
+);
+const ROUTES = new Set(
+  (
+    "po oral orally by mouth subcutaneous subcutaneo subq sq sc intramuscular im intravenous iv topical top " +
+    "inhaled inhalation inh nasal ophthalmic otic rectal pr vaginal sublingual sl eye ear skin via boca"
+  ).split(" "),
+);
+/**
+ * Of a line or cell the list sets apart (who prescribed it, how many, when it was filled): the part that is
+ * the slot's own, and what follows it. The slot ends at a mark that sets words off (" - ", ", ", ";", "("), at
+ * another label ("End:"), and, where it holds a number, at the first word a count or a day doesn't need.
+ * What follows is no part of the slot: it is read for a state, and left over.
+ */
+const apartOf = (text: string): { apart: string; tail: string } => {
+  const label = /^[^:]*:/.exec(text)?.[0].length ?? 0;
+  let end = text.length;
+  const cut = /\s[-–—]+\s|[,;(]|\s(?=\p{L}[\p{L} ]{1,20}:)/u.exec(text.slice(label));
+  if (cut) end = label + cut.index;
+  if (/\d/.test(text.slice(0, end))) {
+    for (const word of text.slice(0, end).matchAll(/\p{L}+/gu))
+      if (word.index >= label && !SLOT_WORDS.has(foldSearchText(word[0]))) {
+        end = Math.min(end, word.index);
+        break;
+      }
+  } else {
+    // With no number it holds a route's own words ("PO", "by mouth"), or a name of four words at most.
+    const held = [...text.slice(label, end).matchAll(/\p{L}+/gu)];
+    const route = held.length > 0 && ROUTES.has(foldSearchText(held[0]![0]));
+    // A name's words are written large ("Dr. Mira Lark"); the first that isn't ends it.
+    const over = route
+      ? held.find((word) => !ROUTES.has(foldSearchText(word[0])))
+      : (held.find((word) => !/^\p{Lu}/u.test(word[0])) ?? held[4]);
+    if (over) end = Math.min(end, label + over.index);
+  }
+  // "Lark, M": a name's initial after its comma is the name's.
+  const initial = /^,\s*\p{Lu}\.?\s*$/u.exec(text.slice(end));
+  if (initial) end = text.length;
+  return { apart: text.slice(0, end), tail: text.slice(end).replace(/^[\s,;(–—-]+/, "") };
 };
 
 /** A word that names no direction: a medicine's, a person's, a garbled one. */
@@ -730,7 +811,14 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
       const whole = line.text.trim();
       const lone = rows.some((row) => row.cells.length === 1 && row.cells[0] === line);
       if (kind === "unread" || UNREAD_LABEL.test(whole) || SUPPLY.test(whole)) {
-        ignored.push(whole);
+        // Only the slot's own words are set apart: "Prescribed by: Dr. Lark - stopped 3/4" still says stopped.
+        const { apart, tail } = apartOf(whole);
+        ignored.push(apart);
+        // A name can't be told from any other word written large: one that may say stopped leaves doubt.
+        if (WARY.test(apart)) unsure = true;
+        const end = END_LABEL.exec(tail);
+        if (end ? isAnswer(tail.slice(end[0].length)) : statusOf(tail, true) === "stopped")
+          said("stopped", false);
         continue;
       }
       // A column no header word names: a state there is still the medicine's, and its other words are checked
@@ -1113,6 +1201,8 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
   let header: Header | null = null;
   /** A lone "Discontinued" may be the heading of what follows as much as the state of what it stands under. */
   let stoppedBelow = false;
+  /** A line over these rows said something of them that no rule read: none of them is sure. */
+  let doubtBelow = false;
   /** The entry before was a name and nothing else: maybe the first half of the next one's. */
   let halfAbove = false;
   // "Lisinopril 10 mg tablet, Metformin 500 mg tablet": two medicines on one line are two lines. A combination
@@ -1493,8 +1583,12 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
         part = heading;
         header = table;
         stoppedBelow = false;
+        doubtBelow = false;
       } else if (statusOf(one.other.text) === "stopped" || STOP_HEAD.test(one.other.text))
         stoppedBelow = true;
+      // A line that is no medicine's and says stopped, held or changed in a way no rule read is said of what
+      // stands under it too, to the next heading.
+      else if (WARY.test(one.other.text)) doubtBelow = true;
       continue;
     }
     if (part === "other") continue;
@@ -1523,6 +1617,14 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
     const above = found.at(-1);
     if (above && !above.doubt && !stopped && !values.name && WARY.test(source) && !/:\s*$/.test(source))
       above.doubt = "unsure";
+    // A short last line of the entry that says so ("Discontinued Orders") may head what follows.
+    const last = one.entry.length > 1 ? one.entry.at(-1)!.text : "";
+    const wasBelow = doubtBelow;
+    if (!stopped && WARY.test(last) && words(last).length <= 4 && !startsDirections(last)) doubtBelow = true;
+    // A time of day alone on a line of the entry ("8:00 AM" between medicines) may be the next one's.
+    const loneTime = one.entry.some((row) => TIME_HEAD.test(words(row.text).join(" ")));
+    // With no strength, a number that opens the directions may be the strength ("25-100 TAB").
+    const bareNumber = !values.strength && /^\W*\d/.test(values.directions ?? "");
     // But for what the list itself set apart: a reason's column, an answer of no under "Stopped".
     const printed = block.ignored.reduce((text, apart) => text.replace(apart, " "), source);
     found.push({
@@ -1535,6 +1637,9 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
             halved ||
             part === "allergies" ||
             (heads && block.aloneOnly) ||
+            wasBelow ||
+            loneTime ||
+            bareNumber ||
             WARY.test(printed) ||
             // A second name of the same medicine (its brand in brackets) is no word left over.
             leftOver(printed, values).some(
