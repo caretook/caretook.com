@@ -265,7 +265,7 @@ describe("the cue to turn it on", () => {
     await expect.element(button("Done")).toBeEnabled();
 
     capture.show(LABEL);
-    await expect.poll(cue).toBe("enough");
+    await expect.poll(cue, SLOW).toBe("enough");
 
     // A new scan may say it again.
     await button("Start over").click();
@@ -293,7 +293,7 @@ describe("the cue to turn it on", () => {
     await expect.poll(cue, SLOW).toBe("turn");
     expect(tall()).toBe(before);
     capture.show(LABEL);
-    await expect.poll(cue).toBe("enough");
+    await expect.poll(cue, SLOW).toBe("enough");
     expect(tall()).toBe(before);
   });
 

@@ -265,6 +265,17 @@ describe("where the rows start", () => {
     expect(seen(target.knowsWord, 3, 0, 5)).toBe(true);
   });
 
+  it("is not seen in a glimpse of two rows, though both start with words the label knows", () => {
+    const reading = liveReading(target.knowsWord);
+    const lines = ["TAKE 1 TABLET BY MOUTH", "QTY: 30"].map((text, i) => ({
+      id: `r${i}`,
+      text,
+      box: { x: 10, y: 20 * i, width: 10 * text.length, height: 18 },
+    }));
+    reading.see({ lines, barcodes: [] }, 0);
+    expect(reading.startsSeen()).toBe(false);
+  });
+
   it("is taken as seen by a target that can't tell where rows start", () => {
     expect(seen(undefined, 3)).toBe(true);
   });

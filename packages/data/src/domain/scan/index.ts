@@ -1,6 +1,14 @@
 // Reading printed text into a draft: what a scan looks for (a target), the lines
 // it gathers and how sure it is. Pure: no camera, no list, no screen.
-export { cueFor, hasEnough, type ScanCue, TURN_AFTER_MS } from "./enough";
+export {
+  type CueState,
+  cueFor,
+  ENOUGH_AFTER_MS,
+  ENOUGH_STEADY_MS,
+  hasEnough,
+  type ScanCue,
+  TURN_AFTER_MS,
+} from "./enough";
 export { type DrugNames, drugNames, matchDrug, nearDrug, nearestDrugs, readsNoName } from "./drugMatch";
 export {
   type Gathered,
@@ -40,6 +48,7 @@ export {
   scanLinesText,
   type ScanText,
   scanTokens,
+  startsShown,
 } from "./scanText";
 export {
   fill,

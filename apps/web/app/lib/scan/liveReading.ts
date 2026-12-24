@@ -24,6 +24,7 @@ import {
   rowsApart,
   settle,
   settledReading,
+  startsShown,
   withIds,
 } from "@caretook/data/domain";
 
@@ -38,7 +39,7 @@ export type LiveReading<Key extends string> = {
   /** All the label's lines and barcodes so far. */
   text(): ScanText;
   /**
-   * Whether some view so far showed the rows from where they are printed (`cutEnds`). Until one does, every row
+   * Whether some view so far showed the rows from where they are printed (`startsShown`). Until one does, every row
    * may have lost its start to the edge of view, and what was read from them with it. A target that can't tell
    * where rows start (no `knowsWord`) is taken to have seen them.
    */
@@ -72,9 +73,8 @@ export function liveReading<Key extends string>(
       const placed = level(seen.lines).flatMap((line) => (line.box ? [{ ...line, box: line.box }] : []));
       // Rows are followed here, not by the reader: Android's follows nothing, and one item of an iPhone's can be
       // the whole label, then its other side.
-      const ends = cutEnds(placed, knowsWord);
-      startsSeen ||= ends.some((row) => !row.text.includes("\n")) && !ends.some((row) => row.cutLeft);
-      numbered = withIds(numbered, (fillFirst ? placed : ends).flatMap(rowsApart));
+      startsSeen ||= startsShown(placed, knowsWord);
+      numbered = withIds(numbered, (fillFirst ? placed : cutEnds(placed, knowsWord)).flatMap(rowsApart));
       gathered = gatherLines(gathered, numbered.lines, at);
       for (const code of seen.barcodes) barcodes.set(`${code.kind} ${code.value}`, code);
     },

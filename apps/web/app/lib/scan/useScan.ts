@@ -55,6 +55,13 @@ export type ScanNote =
   | { kind: "read"; count: number; cue?: ScanCue }
   | { kind: "stopped"; why: CaptureFailure };
 
+/**
+ * What a scan remembers for its cue: when its first field was read, when it said to turn it on (once a scan),
+ * and the needed fields' values with the moment they last changed.
+ */
+type Cued = { firstRead: number | null; turn: number | null; needed: string; neededSince: number };
+const NOT_CUED: Cued = { firstRead: null, turn: null, needed: "", neededSince: 0 };
+
 type Phase = "live" | "readingFile" | "file" | "sorting";
 type Words = Reading<string>;
 const NOTHING: Words = { values: {}, unsure: [] };
@@ -98,8 +105,8 @@ export function useScan<Kind extends string>({
   const file = useRef<{ text: StillText; matches: ScreenReader<Kind>[]; photo: boolean } | null>(null);
   const ticks = useRef(0);
   const [cue, setCue] = useState<ScanCue | null>(null);
-  /** When this scan read its first field, and when it said to turn it on: once a scan. */
-  const cued = useRef<{ firstRead: number | null; turn: number | null }>({ firstRead: null, turn: null });
+
+  const cued = useRef<Cued>(NOT_CUED);
   /**
    * A still's text on its way to the readers. It goes through a render, never straight from the call that read
    * the file: that call began before the readers it would use were the ones there are now, and it waits here
@@ -118,7 +125,7 @@ export function useScan<Kind extends string>({
     held.current = null;
     setHolding(false);
     ticks.current = 0;
-    cued.current = { firstRead: null, turn: null };
+    cued.current = NOT_CUED;
     setCue(null);
     setReading(NOTHING);
     setLines([]);
@@ -149,16 +156,24 @@ export function useScan<Kind extends string>({
     setReading((now) => (JSON.stringify(now) === JSON.stringify(next) ? now : next));
     const at = performance.now();
     const { fields } = followed.target;
-    const times = cued.current;
-    if (fields.some(({ key, quiet }) => !quiet && next.values[key] !== undefined)) times.firstRead ??= at;
-    const due = cueFor(
-      fields,
-      next,
-      times.firstRead === null ? null : at - times.firstRead,
-      times.turn !== null,
-      live.current.startsSeen(),
-    );
+    const needed = JSON.stringify(fields.map(({ key, needed }) => needed && next.values[key]));
+    const was = cued.current;
+    const times: Cued = {
+      firstRead:
+        was.firstRead ??
+        (fields.some(({ key, quiet }) => !quiet && next.values[key] !== undefined) ? at : null),
+      turn: was.turn,
+      needed,
+      neededSince: needed === was.needed ? was.neededSince : at,
+    };
+    const due = cueFor(fields, next, {
+      sinceFirstReadMs: times.firstRead === null ? null : at - times.firstRead,
+      shownTurn: times.turn !== null,
+      startsSeen: live.current.startsSeen(),
+      steadyMs: at - times.neededSince,
+    });
     if (due === "turn") times.turn = at;
+    cued.current = times;
     // The cue to turn stays a while, then goes quiet for the rest of the scan.
     setCue(due ?? (times.turn !== null && at - times.turn < TURN_SHOWS_MS ? "turn" : null));
     if (ticks.current++ % WEIGH_EVERY) return;
