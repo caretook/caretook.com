@@ -253,6 +253,7 @@ const ROUTE = new Set(
     " ",
   ),
 );
+const AFTER_SITE = /\b(?:eye|ear|nasal|oral|topical|ophthalmic|otic|rectal|vaginal|sublingual)\s*$/i;
 const SITE = /\b(?:eye|ear|nasal|oral|topical|ophthalmic|otic|rectal|vaginal|sublingual)\s+(?=\p{L})/giu;
 /** A strength by the hour, the day or the gram, which a label never prints: "12 mcg/hr", "100,000 units/g". */
 const STRENGTH_PER =
@@ -389,6 +390,7 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
   /** "Tylenol PM 1 at night if needed": a listed name with no strength, then how much and when. */
   const countAfterName = (text: string) => {
     if (strengthIn(text) !== null) return null;
+    if (shapedText.has(text)) return countSplit(text);
     for (const { index } of text.matchAll(/\s(?=[\p{L}\d])/gu)) {
       const head = text.slice(0, index);
       const rest = text.slice(index + 1);
@@ -397,6 +399,29 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
     }
     return null;
   };
+  /** Words, then how much and when, whatever the words are: the last place a count starts what is left. */
+  const countSplit = (text: string) => {
+    if (strengthIn(text) !== null || startsDirections(text)) return null;
+    const cuts = [...text.matchAll(/\s(?=[\p{L}\d])/gu)].reverse();
+    for (const { index } of cuts) {
+      const head = text.slice(0, index);
+      const rest = text.slice(index + 1);
+      if (!COUNT.test(rest) || words(rest).length < 2 || !opensVerbless(rest)) continue;
+      // A name's words: no label ("For fever:"), no number standing alone, no page note, no state.
+      const named =
+        words(head).length <= 6 &&
+        /^\p{L}{3}/u.test(head) &&
+        !/[:;]|(?<![\p{L}\d])\d+(?![\p{L}\d+])/u.test(head) &&
+        !/^(?:for|para|page|pagina|pg|on|en|held|hold|until|hasta)\b/i.test(head) &&
+        statusOf(head) === null &&
+        !isOtherField(head);
+      const taken = words(rest).some((word) => !!formOf(word)) || isPlain(rest);
+      return named && taken ? { head, rest } : null;
+    }
+    return null;
+  };
+  /** The lines that are medicines by their place among medicines (`shaped`), as cleaned. */
+  const shapedText = new Set<string>();
   const opens = (line: string) => {
     const said = clean(line);
     if (countAfterName(said)) return "medicine" as const;
@@ -406,6 +431,7 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
   // Under a table's header, a row with something in the medicine's column and in another that is read is a
   // medicine, whatever its name: "B complex with vitamin C | | 1 tablet daily".
   const tabled = new Set<PageRow>();
+  const shaped = new Set<PageRow>();
   let open = false;
   const starts = (row: PageRow) => {
     // "HYDROCODONE-" over "ACETAMINOPHEN 5-325 MG" is one name on two lines.
@@ -416,6 +442,7 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
     const begins =
       unknownAt.has(row) ||
       tabled.has(row) ||
+      shaped.has(row) ||
       (!measured &&
         !brandAt.has(row) &&
         headingOf(row) === null &&
@@ -539,7 +566,20 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
         told.push({ text: time ? `${time} ${how}` : how, line, proven: true });
         wrote = "told";
         continue;
-      } else kept.push({ text, line });
+      } else {
+        // A word cut by the line's end ("DAI" / "LY") goes on with the directions over it, as read.
+        const over = kept.at(-1);
+        const cut =
+          !!over &&
+          kept.length > 1 &&
+          hasDirections(over.text) &&
+          !/[.;:]\s*$/.test(over.text) &&
+          /^\p{L}{1,4}\.?$/u.test(text) &&
+          !isName(text) &&
+          !formOf(text);
+        if (cut) kept[kept.length - 1] = { ...over, text: `${over.text} ${text}` };
+        else kept.push({ text, line });
+      }
       wrote = "kept";
     }
 
@@ -579,7 +619,10 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
       const strength = strengthIn(text);
       const marked = afterMark(text);
       const medicine =
-        isName(text) || !!marked || !!countAfterName(text) || (strength && isGarbled(words(text)[0] ?? ""));
+        isName(text) ||
+        !!marked ||
+        !!countAfterName(text) ||
+        (strength && (isGarbled(words(text)[0] ?? "") || startsUnknown(text)));
       if (startsDirections(text) || !medicine) continue;
       let done = false;
       if (marked) {
@@ -595,6 +638,8 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
         const at = from + index;
         const rest = text.slice(at).replace(/^[\s,;:|–—-]+/, "");
         // "nasal spray": a form's own word is no start of directions.
+        // After where it goes ("nasal spray", "eye drops") the word is the form, whatever else it may be.
+        if (AFTER_SITE.test(text.slice(0, at))) continue;
         if (!startsDirections(rest) || words(rest).every((word) => isNamePart(word))) continue;
         const head = text.slice(0, at).replace(/[\s,;:|–—-]+$/, "");
         kept.splice(i, 1, { text: head, line }, { text: rest, line });
@@ -671,17 +716,27 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
     const label = readLabel(lines, lists, today);
     const values: Reading<ListedField>["values"] = {};
     const unsureOf = new Set<ListedField>();
+    // A form's word read as a verb ("nasal spray") is no directions beside what a label or a column says.
+    const formOnly =
+      !!directions &&
+      !!label.directions.value &&
+      words(label.directions.value).every((word) => isNamePart(word));
     for (const key of LISTED)
-      if (label[key].unsure) unsureOf.add(key);
+      if (key === "directions" && formOnly) continue;
+      else if (label[key].unsure) unsureOf.add(key);
       else if (label[key].value) values[key] = label[key].value;
+    // A line that is a medicine by its shape among medicines: its words are its name, as read, in doubt.
+    const shapedHead = rows.some((row) => shaped.has(row)) ? kept[0]?.text.trim() : undefined;
+    if (shapedHead && !values.name) {
+      values.nameRead = shapedHead;
+      unsureOf.delete("name");
+      unsure = true;
+    }
     // By the hour, the day or the gram: the whole of it, where the label's rules stop at the unit or give none.
     const per = STRENGTH_PER.exec(kept[0]?.text ?? "");
     if (per && !unsureOf.has("strength")) values.strength = per[0];
     // "Tablet 40 mg" under a name no list has: the form is no name.
     if (values.nameRead && words(values.nameRead).every((word) => !!formOf(word))) delete values.nameRead;
-    // A form's word read as a verb ("nasal spray") is no directions beside what a label or a column says.
-    if (directions && values.directions && words(values.directions).every((word) => isNamePart(word)))
-      delete values.directions;
     if (directions && !values.directions && !unsureOf.has("directions")) values.directions = directions;
     else if (directions) unsure = true;
 
@@ -879,6 +934,33 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
       if (told && at >= 0 && /\p{L}{3}/u.test(row.cells[at]!.text) && !startsDirections(row.cells[at]!.text))
         tabled.add(row);
     }
+  }
+  // Where a run of one-line entries is mostly medicines, a line of the same shape among them is one too, though
+  // no list has its name and it says no strength: "Joint Support Complex 2 tablets daily". Filled as read, in
+  // doubt. A missing row is typed whole and nobody sees it is missing; a doubtful one is unticked.
+  {
+    const plainly = (row: PageRow) =>
+      row.cells.length === 1 &&
+      headingOf(row) === null &&
+      (!!opens(row.text) || startsUnknown(clean(row.text.replace(STOP_LEAD, ""))));
+    const like = (row: PageRow) =>
+      row.cells.length === 1 && headingOf(row) === null && !!countSplit(clean(row.text));
+    let run: PageRow[] = [];
+    const close = () => {
+      const medicines = run.filter(plainly);
+      const others = run.filter((row) => !plainly(row));
+      if (medicines.length >= 2 && medicines.length >= others.length) {
+        for (const row of others) shaped.add(row);
+        // One that opens by a form's word too ("… 2 tablets daily") is parted the same way.
+        for (const row of run) if (like(row)) shapedText.add(clean(row.text));
+      }
+      run = [];
+    };
+    for (const row of rows) {
+      if (plainly(row) || like(row)) run.push(row);
+      else close();
+    }
+    close();
   }
   let listless = false;
   for (const row of rows) {

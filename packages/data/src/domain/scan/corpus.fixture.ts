@@ -822,4 +822,67 @@ Held - low blood pressure
       row("Lisinopril", "10 mg", "", "stopped"),
     ],
   },
+  {
+    id: "NoteNoStrengths",
+    paper: "note",
+    lines: pasted(`
+Mom's daily pills
+Lisinopril 10 mg 1 in the morning
+Joint Support Complex 2 tablets daily
+Metformin 500 mg 2 with supper
+Probiotic Daily Blend 1 capsule with breakfast
+Atorvastatin 40 mg 1 at bedtime
+Call Dr. Example before the refill runs out
+`),
+    rows: [
+      row("Lisinopril", "10 mg", "1 in the morning"),
+      row("?Joint Support Complex", "", "2 tablets daily"),
+      row("Metformin", "500 mg", "2 with supper"),
+      row("?Probiotic Daily Blend", "", "1 capsule with breakfast"),
+      row("Atorvastatin", "40 mg", "1 at bedtime"),
+    ],
+  },
+  {
+    id: "NoteNotAllMedicines",
+    paper: "note",
+    lines: pasted(`
+Things for the visit
+Lisinopril 10 mg 1 in the morning
+Bring 2 forms of ID
+Metformin 500 mg 2 with supper
+Blood pressure log 2 weeks
+Parking pass 1 day
+`),
+    rows: [row("Lisinopril", "10 mg", "1 in the morning"), row("Metformin", "500 mg", "2 with supper")],
+  },
+  {
+    id: "PharmacyWrappedWords",
+    paper: "pharmacy",
+    lines: pasted(`
+Your medicines
+Amlodipine 5 mg tablet
+Take 1 tablet by mouth every morn
+ing
+Zyxoprane 25 mg with lunch
+Sertraline 50 mg tablet
+Take 1 tablet by mouth daily with breakf
+ast
+Gabapentin 300 mg capsule
+Take 1 capsule three times daily
+`),
+    rows: [
+      row(
+        "Amlodipine",
+        "5 mg",
+        "Take 1 tablet by mouth every morn ing||Take 1 tablet by mouth every morning",
+      ),
+      row("?Zyxoprane", "25 mg", "with lunch"),
+      row(
+        "Sertraline",
+        "50 mg",
+        "Take 1 tablet by mouth daily with breakf ast||Take 1 tablet by mouth daily with breakfast",
+      ),
+      row("Gabapentin", "300 mg", "Take 1 capsule three times daily"),
+    ],
+  },
 ];
