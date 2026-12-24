@@ -91,6 +91,27 @@ export const tickPdf = (id: number, keepPdf: boolean) => change(id, (one) => ({ 
 /** The PDF to keep with what a line's save made: none unless it was ticked. */
 export const pdfToKeep = (line: WaitingScan) => (line.keepPdf && canKeepPdf(line) ? line.pdf : undefined);
 
+/** Two pages of one thing as one scan: the words of both, and each kind's rows together. Read again, it is from its words. */
+const joined = (was: ScanFound<ScanKind>, more: ScanFound<ScanKind>): ScanFound<ScanKind> => {
+  const pages = was.pages ?? more.pages;
+  return {
+    text: `${was.text}\n${more.text}`,
+    readings: was.readings.map((reading) => {
+      const other = more.readings.find(({ kind }) => kind === reading.kind);
+      return reading.rows === "many" && other?.rows === "many"
+        ? { ...reading, found: [...reading.found, ...other.found] }
+        : reading;
+    }),
+    ...(pages && { pages }),
+  };
+};
+/** Another page of what a line holds (a report's second page): the line grows, and stays one. */
+export const growScan = (id: number, more: ScanFound<ScanKind>) =>
+  change(id, (one) => (one.found ? { ...one, found: joined(one.found, more), kept: undefined } : one));
+
+/** Every line as it stands now, for a handler that can't wait for a render. */
+export const scansNow = () => scans;
+
 /** A file that gave no words. */
 export const refuseScan = (id: number, refused: StillRefusal) =>
   change(id, ({ given: _, ...one }) => ({ ...one, refused }));

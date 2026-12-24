@@ -1,4 +1,6 @@
 import type { LabsInto, ListedLabs } from "~/components/entry/LabReportReview";
+import type { ScanKind } from "@caretook/data/domain";
+import type { ScanFound } from "~/lib/scan/scanFound";
 import type { LiveEntry } from "./useLiveEntry";
 
 import { dayStart } from "@caretook/data/domain";
@@ -6,6 +8,7 @@ import { scan } from "@caretook/data/i18n";
 import { isLabResultsDetails } from "@caretook/data/schema";
 import { useId, useState } from "react";
 import { LabReportReview } from "~/components/entry/LabReportReview";
+import { useScanDoor } from "~/components/quick-entry/useScanDoor";
 import { ScanDialog, ScanScreen } from "~/components/scan";
 import { recordAction } from "~/lib/app-shell/recentActions";
 import { removeEntries } from "~/lib/assistant/quickEntry.sync";
@@ -22,7 +25,9 @@ import { dayKeyIn } from "~/lib/timeline/timelineDays";
  * values the entry has, and a new entry takes the report's day. A page with several dates is a report a date:
  * the entry in hand takes one, and each other date becomes a Lab results entry of its own. One Undo puts the
  * values back as they were and removes the entries made; the entry in hand stays. Nothing is saved before Save.
- * Loaded only when it opens.
+ * One page can follow another ("Done, scan another", `useScanDoor`): a page with no other day than the report's
+ * grows the one report, which still goes into this entry; a report of another day is a second one, and then
+ * they wait in Jot, which opens over the entry and makes each its own. Loaded only when it opens.
  */
 export default function LabReportScan({
   live,
@@ -47,6 +52,27 @@ export default function LabReportScan({
   // The page is read, what the group has not yet: the review's rows are ticked once, as it opens, so it waits.
   const [waiting, setWaiting] = useState(false);
   const waitId = useId();
+  const door = useScanDoor<"labResults">({
+    // More of the same report: no day on the page that the report so far doesn't have (a second page has none).
+    grows: (report, page) => {
+      const has = new Set(daysOf(report));
+      return daysOf(page).every((day) => has.has(day));
+    },
+    onOne: ({ readings, pages }) => {
+      const first = readings[0];
+      if (first?.rows !== "many") return onDone();
+      setWaiting(true);
+      void labsHere(getSync(), groupId, entry.id).then(
+        (onDays) => setListed({ found: first.found, pages, onDays }),
+        (error: unknown) => {
+          // The review opens all the same, and says nothing was checked against what is here.
+          console.error("Couldn't read the group's lab results for a scan", error);
+          setListed({ found: first.found, pages, onDays: new Set(), unchecked: true });
+        },
+      );
+    },
+    onMany: onDone,
+  });
 
   if (waiting && !listed)
     return (
@@ -67,19 +93,8 @@ export default function LabReportScan({
           how: said("labs.how"),
           nothing: said("labs.nothing"),
         }}
-        onDone={({ readings, pages }) => {
-          const first = readings[0];
-          if (first?.rows !== "many") return onDone();
-          setWaiting(true);
-          void labsHere(getSync(), groupId, entry.id).then(
-            (onDays) => setListed({ found: first.found, pages, onDays }),
-            (error: unknown) => {
-              // The review opens all the same, and says nothing was checked against what is here.
-              console.error("Couldn't read the group's lab results for a scan", error);
-              setListed({ found: first.found, pages, onDays: new Set(), unchecked: true });
-            },
-          );
-        }}
+        another={door.another}
+        onDone={door.done}
         onCancel={onDone}
       />
     );
@@ -139,3 +154,11 @@ export default function LabReportScan({
     />
   );
 }
+
+/** The days a scan's lab rows carry. */
+const daysOf = (found: ScanFound<ScanKind>) =>
+  found.readings.flatMap((reading) =>
+    reading.kind === "labResults" && reading.rows === "many"
+      ? reading.found.flatMap((row) => row.reading.values.day ?? [])
+      : [],
+  );

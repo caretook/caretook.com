@@ -288,7 +288,8 @@ function Screen<Kind extends string>({
           {t("another.more", { count: kept.length - few.length })}
         </button>
       )}
-      <p className="text-muted border-base-300 border-t px-2 pt-2 text-sm">{t("another.how")}</p>
+      {/* How to hold the next one is said only where the camera reads: a door for pages alone has no bottle. */}
+      {sorts && <p className="text-muted border-base-300 border-t px-2 pt-2 text-sm">{t("another.how")}</p>}
     </div>
   );
   // Once something is seen the list folds to one line, in a place kept for it so nothing moves.
@@ -402,7 +403,12 @@ function Screen<Kind extends string>({
               {sorted && done}
             </>
           }
-          onText={(text) => void scan.readPasted(text)}
+          onText={(text) => {
+            // Where one scan follows another a pasted page is kept as it is read: the screen that says so is the
+            // scanner's, not this step.
+            if (another) setPasting(false);
+            void scan.readPasted(text);
+          }}
           onFile={(one) => {
             setShot(false);
             take(one);
@@ -551,9 +557,12 @@ function Screen<Kind extends string>({
                   ? kept.length
                     ? keptList
                     : ways
-                  : !sorts || scan.kind === "label"
-                    ? read
-                    : steps}
+                  : // With no camera to tell a kind, what was scanned is listed between scans all the same.
+                    !sorts && between && kept.length
+                    ? keptList
+                    : !sorts || scan.kind === "label"
+                      ? read
+                      : steps}
             </div>
             {/* Where the list still scrolls, a value cut at its foot never looks like an empty one. */}
             <div aria-hidden="true" className="from-base-100 sticky bottom-0 h-3 bg-linear-to-t" />
@@ -563,7 +572,7 @@ function Screen<Kind extends string>({
             {fold}
             {/* The ways in, together: a photo, a file, pasted text. One row at a phone's width, so a short phone's ten fields fit. */}
             <span data-scan-ways="" className="flex w-full flex-wrap justify-end gap-2">
-              {!photoFirst && (
+              {(!photoFirst || another) && (
                 <Button
                   ref={photoButton}
                   icon={Camera}
