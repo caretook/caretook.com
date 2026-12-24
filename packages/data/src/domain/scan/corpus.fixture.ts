@@ -885,4 +885,36 @@ Take 1 capsule three times daily
       row("Gabapentin", "300 mg", "Take 1 capsule three times daily"),
     ],
   },
+  {
+    id: "CaregiverOwnTable",
+    paper: "note",
+    lines: pasted(`
+Pill\tSize\tBreakfast\tWith dinner\tWho gives it\tLast bought
+Lisinopril\t10 mg\t1\t\tme\tNov
+Metformin\t500 mg\t1\t1\tme\tNov
+Atorvastatin\t40 mg\t\t1\tAlex\tOct
+Sertraline\t50 mg\t1\t\tme\tDec
+`),
+    rows: [
+      row("Lisinopril", "10 mg", "Breakfast 1"),
+      row("Metformin", "500 mg", "Breakfast 1, With dinner 1"),
+      row("Atorvastatin", "40 mg", "With dinner 1"),
+      row("Sertraline", "50 mg", "Breakfast 1"),
+    ],
+  },
+  {
+    id: "CaregiverNoHeaderWords",
+    paper: "note",
+    lines: pasted(`
+What\tHow strong\tHer routine\tBottle color
+Amlodipine\t5 mg\tone after breakfast\twhite
+Gabapentin\t300 mg\tone at night, two if pain is bad\torange
+Furosemide\t20 mg\tone in the morning\twhite
+`),
+    rows: [
+      row("Amlodipine", "5 mg", "one after breakfast"),
+      row("Gabapentin", "300 mg", "one at night, two if pain is bad"),
+      row("Furosemide", "20 mg", "one in the morning"),
+    ],
+  },
 ];

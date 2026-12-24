@@ -159,7 +159,9 @@ const HEADS: readonly [Kind, RegExp][] = [
 /** A time of day at a column's top: under it stands how much is taken then. */
 const TIME_HEAD =
   /^(?:\d{1,2}(?: \d{2})? ?(?:am|pm)|am|pm|morning|noon|midday|afternoon|evening|night|bedtime|breakfast|lunch|dinner|supper|manana|mediodia|tarde|noche)$/;
-type Header = readonly { place: PagePlace; kind: Kind; time?: string }[];
+type Header = readonly { place: PagePlace; kind: Kind; time?: string; over?: string }[];
+/** How much and nothing more, as a grid's cell says it: "1", "½", "two". */
+const BARE_COUNT = /^\W*(?:\d+(?:[.,/]\d+)?|½|one|two|three|half|una?|dos|media)\W*$/iu;
 
 /** A table's top row: every cell a column's name, one of them the medicine's or what is said of it. */
 const headerOf = (row: PageRow): Header | null => {
@@ -451,7 +453,7 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
     return begins && !goesOn;
   };
   const alone = (row: PageRow) =>
-    headerOf(row) !== null ||
+    tableOf(row) !== null ||
     headingOf(row) !== null ||
     PAGE_NOTE.test(row.text) ||
     STOPPED_MANY.test(row.text) ||
@@ -561,7 +563,9 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
       ) {
         const how = amount.replace(DIRECTIONS_LABEL, "").replace(OFTEN_LABEL, "");
         // Under a time of day ("9 AM", "Bedtime") the cell says how much: both are told, time first.
-        const time = header ? headAt(place, header)?.time : undefined;
+        const head = header ? headAt(place, header) : undefined;
+        // Under a column of the person's own naming ("With dinner"), a bare count needs the column's words too.
+        const time = head?.time ?? (head?.over && BARE_COUNT.test(how) ? head.over : undefined);
         if (time) timed = true;
         told.push({ text: time ? `${time} ${how}` : how, line, proven: true });
         wrote = "told";
@@ -868,6 +872,51 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
     });
   });
   const rows = pageRows({ lines: parted }, opens);
+  // A table of the person's own making: its top row's words are nobody's, and still it is a header where one
+  // column under it is mostly medicines. That column is the name's, one mostly strengths the strength's, and a
+  // column mostly saying how much or when is how it is taken; the rest aren't read.
+  const guessed = new Map<PageRow, Header>();
+  rows.forEach((row, at) => {
+    if (row.cells.length < 3 || headerOf(row) || headingOf(row) !== null) return;
+    if (
+      row.cells.some((cell) => /\d{2}|:/.test(cell.text) || words(cell.text).length > 4 || isName(cell.text))
+    )
+      return;
+    const draft: Header = row.cells.map((cell, i) => ({ place: row.places[i]!, kind: "unread" as const }));
+    const under: PageRow[] = [];
+    for (const below of rows.slice(at + 1, at + 40)) {
+      if (below.cells.length < 2) break;
+      under.push(below);
+    }
+    if (under.length < 2) return;
+    const count = (is: (text: string) => boolean) =>
+      draft.map(
+        (head) =>
+          under.filter((below) =>
+            below.cells.some((cell, i) => headAt(below.places[i]!, draft) === head && is(cell.text)),
+          ).length,
+      );
+    const names = count((text) => isName(text) && strengthIn(text) === null);
+    const strengths = count((text) => strengthIn(text) !== null && words(text).length <= 3);
+    const hows = count((text) => BARE_COUNT.test(text) || opensVerbless(text) || startsDirections(text));
+    const filled = count((text) => /[\p{L}\d]/u.test(text));
+    const name = names.findIndex((n) => n >= 2 && n * 5 >= under.length * 3);
+    if (name < 0) return;
+    const strength = strengths.findIndex((n, i) => i !== name && n * 2 >= under.length);
+    guessed.set(
+      row,
+      draft.map((head, i) => {
+        const said = words(row.cells[i]!.text).join(" ");
+        const known = HEADS.find(([, pattern]) => pattern.test(said))?.[0];
+        if (i === name) return { ...head, kind: "name" as const };
+        if (i === strength) return { ...head, kind: "strength" as const };
+        if (known) return { ...head, kind: known };
+        const told = filled[i]! > 0 && hows[i]! * 2 > filled[i]!;
+        return told ? { ...head, kind: "directions" as const, over: row.cells[i]!.text.trim() } : head;
+      }),
+    );
+  });
+  const tableOf = (row: PageRow): Header | null => headerOf(row) ?? guessed.get(row) ?? null;
   /** A listed name and nothing else: no strength, no form, no directions. */
   const bareName = (row: PageRow | undefined) => {
     const said = clean(row?.text ?? "");
@@ -920,7 +969,7 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
   {
     let header: Header | null = null;
     for (const row of rows) {
-      const table = headerOf(row);
+      const table = tableOf(row);
       if (table || headingOf(row) !== null) {
         header = table;
         continue;
@@ -964,13 +1013,13 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
   }
   let listless = false;
   for (const row of rows) {
-    const heading = headerOf(row) ? "medicines" : headingOf(row);
+    const heading = tableOf(row) ? "medicines" : headingOf(row);
     if (heading) listless = heading === "other";
     else if (listless) outside.add(row);
   }
   for (const one of pageEntries(rows, starts, alone)) {
     if ("other" in one) {
-      const table = headerOf(one.other);
+      const table = tableOf(one.other);
       const heading = table ? "medicines" : headingOf(one.other);
       if (heading) {
         part = heading;
