@@ -207,6 +207,13 @@ const DECIMALS = {
   glucose: { "mg/dL": [0, 0], "mmol/L": [1, 1] },
 };
 
+/**
+ * A line's decimal comma as a point ("5,6 mmol/L"): only where the line has one comma, straight between two
+ * digits, with one digit after it. A comma between numbers or digits ("96, 55"; "1, 2, 7") stays a separator.
+ */
+export const decimalComma = (line) =>
+  (line.match(/,/g) ?? []).length === 1 ? line.replace(/(\d),(\d)(?!\d)/, "$1.$2") : line;
+
 const CLOCK = /\d\s*:\s*\d|\d\s*[-/]\s*\d/;
 
 /**
@@ -217,6 +224,9 @@ const CLOCK = /\d\s*:\s*\d|\d\s*[-/]\s*\d/;
 export function listOf(text) {
   if (typeof text !== "string") return null;
   const parts = text
+    .split(/\n+/)
+    .map(decimalComma)
+    .join("\n")
     .split(/[\n,;]+/)
     .filter((part) => !CLOCK.test(part))
     .map((part) => part.replace(/[^0-9.]/g, ""));

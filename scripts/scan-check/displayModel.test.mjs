@@ -121,6 +121,10 @@ test("a plain list is cut into the kind's numbers only when one cut is plausible
   expect(readList("glucose", "7.8")).toEqual({ read: [7.8], unit: "mmol/L", by: "rows" });
   expect(readList("glucose", "10:42\n12-24\n104")).toEqual({ read: [104], unit: "mg/dL", by: "cut" });
   expect(readList("glucose", "HI")).toEqual({ none: true });
+  // A decimal comma is the reading's point, never a break between two numbers.
+  expect(readList("glucose", "5,6")).toEqual({ read: [5.6], unit: "mmol/L", by: "rows" });
+  expect(readList("oximeter", "97, 64")).toEqual({ read: [97, 64], by: "cut" });
+  expect(readList("thermometer", "9, 8, 6")).toEqual({ read: [98.6], unit: "F", by: "cut" });
   expect(readList("glucose", "12")).toEqual({ none: true });
   expect(parseAnswer("glucose", "GLUCOSE=104 UNIT=mg/dL")).toEqual([104]);
 });

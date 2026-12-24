@@ -55,6 +55,16 @@ test("with no label the kind's shape fits, and what stands is kept", () => {
   expect(nameAnswer("scale", "1\n0\n4\n.\n2").values).toEqual({ weight: 104.2 });
   expect(nameAnswer("scale", "1042")).toEqual({ values: {}, several: ["weight"] });
   expect(nameAnswer("glucose", "12").values).toEqual({});
+  // A decimal comma is a point; a comma between numbers is not.
+  expect(nameAnswer("glucose", "5,6 mmol/L")).toEqual({
+    values: { glucose: 5.6 },
+    several: [],
+    unit: "mmol/L",
+  });
+  expect(nameAnswer("scale", "70,5 kg").values).toEqual({ weight: 70.5 });
+  // Named by order alone, and said so: a screen with its pulse in the middle would be named wrong here.
+  expect(nameAnswer("cuff", "120\n72\n80").byOrder).toEqual(["sys", "dia", "pulse"]);
+  expect(nameAnswer("cuff", "120 SYS\n80\n72").byOrder).toEqual(["dia", "pulse"]);
   expect(nameAnswer("clock", "10").values).toEqual({});
 });
 
@@ -101,7 +111,7 @@ test("the counts tell a partly read photo from a wrong one", () => {
   );
   expect(groups["cuff real"]).toEqual({
     photos: 6,
-    numbers: { right: 14, wrong: 2, doubted: 1, person: 1 },
+    numbers: { right: 14, wrong: 2, doubted: 1, person: 1, byOrder: 5, byOrderWrong: 0 },
     photo: { whole: 2, partly: 2, anyWrong: 2, nothing: 0 },
     unit: { right: 0, wrong: 0 },
   });

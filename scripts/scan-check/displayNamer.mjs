@@ -7,7 +7,7 @@
 // number that differs between the asks is doubted, never guessed. Nothing named here is saved unseen: every
 // number is shown beside its photo for a look. Counts only.
 
-import { cutsOf, FORMS, RANGES } from "./displayModel.mjs";
+import { cutsOf, decimalComma, FORMS, RANGES } from "./displayModel.mjs";
 
 /** Each kind's numbers in screen order, by the names the ranges go by. */
 export const SHAPES = {
@@ -43,7 +43,8 @@ const UNITS = { thermometer: ["F", "C"], scale: ["lb", "kg"], glucose: ["mg/dL",
 export function rowsOf(answer) {
   if (typeof answer !== "string") return [];
   const rows = [];
-  for (const line of answer.split(/\n+/)) {
+  for (const written of answer.split(/\n+/)) {
+    const line = decimalComma(written);
     const words = line.replace(/[0-9.,\s]+/g, " ").trim();
     // A point on a line of its own is kept: a model that gives a digit a line gives the point one too.
     const alone = /^\s*\.\s*$/.test(line);
@@ -95,6 +96,14 @@ export function nameAnswer(device, answer) {
     const value = labelled.length === 1 ? whole(labelled[0].digits) : NaN;
     if (inside(value, RANGES[device][name])) values[name] = value;
   }
+  const labelled = Object.keys(values);
+  // Which numbers no label named: by their order alone, counted apart (a screen with its pulse in the middle
+  // would be named wrong and look certain).
+  const done = () => ({
+    values,
+    several: [],
+    byOrder: Object.keys(values).filter((name) => !labelled.includes(name)),
+  });
   if (device === "cuff" && values.sys <= values.dia) return { values: {}, several: [] };
   // The numbers no label named, in screen order, from the rows no label claimed.
   const open = names.filter((name) => values[name] === undefined);
@@ -108,7 +117,7 @@ export function nameAnswer(device, answer) {
       if (!inside(value, RANGES[device][name]) || (device === "cuff" && held.sys <= held.dia)) break;
       values[name] = value;
     }
-    return { values, several: [] };
+    return done();
   }
   // A digit a line: the digits are cut. All the open names when exactly one cut fits; else as many from the top
   // as fit one way alone, but never one number alone from the top (a digit dropped would shift into it unseen).
@@ -122,11 +131,11 @@ export function nameAnswer(device, answer) {
     if (ways.size === 1) {
       const [parts] = ways.values();
       wanted.forEach((name, at) => (values[name] = parts[at]));
-      return { values, several: [] };
+      return done();
     }
-    if (ways.size > 1) return { values, several: wanted };
+    if (ways.size > 1) return { values, several: wanted, byOrder: [] };
   }
-  return { values, several: [] };
+  return done();
 }
 
 function nameOne(device, name, rows) {
@@ -165,7 +174,10 @@ export function namePhoto(device, answers) {
   for (const name of names) {
     const said = read.map((one) => one.values[name]);
     if (read.length > 0 && said.every((value) => value !== undefined && value === said[0]))
-      result.values[name] = { value: said[0] };
+      result.values[name] = {
+        value: said[0],
+        ...(read.some((one) => one.byOrder?.includes(name)) ? { byOrder: true } : {}),
+      };
     else if (said.some((value) => value !== undefined)) result.values[name] = { doubt: true };
     else if (read.some((one) => one.several.includes(name))) result.values[name] = { several: true };
     else result.values[name] = { empty: true };
@@ -182,7 +194,7 @@ export const answersOf = (model) =>
 /**
  * The counts, per group: per number the display shows, `right` (offered and right), `wrong` (OFFERED AND WRONG:
  * a wrong number, or one where the display shows none), `doubted`, `person` (several fits, or nothing: left to
- * the person); per photo `whole` (every number offered and right), `partly` (some right, none wrong: less to
+ * the person), `byOrder` (offered with no label, by the rows' order or a cut alone) and `byOrderWrong`; per photo `whole` (every number offered and right), `partly` (some right, none wrong: less to
  * type already), `anyWrong`, `nothing`; and `unit` where the truth names one and the namer said one.
  */
 export function scoreNamed(photos, truth, answers = (photo) => answersOf(photo.model)) {
@@ -194,7 +206,7 @@ export function scoreNamed(photos, truth, answers = (photo) => answersOf(photo.m
     if (!known || said.length === 0 || !SHAPES[device]) continue;
     const group = (groups[photo.group] ??= {
       photos: 0,
-      numbers: { right: 0, wrong: 0, doubted: 0, person: 0 },
+      numbers: { right: 0, wrong: 0, doubted: 0, person: 0, byOrder: 0, byOrderWrong: 0 },
       photo: { whole: 0, partly: 0, anyWrong: 0, nothing: 0 },
       unit: { right: 0, wrong: 0 },
     });
@@ -205,6 +217,8 @@ export function scoreNamed(photos, truth, answers = (photo) => answersOf(photo.m
       const shown = known.numbers[at] === undefined ? undefined : Number(known.numbers[at]);
       const one = named.values[name];
       if (one.value !== undefined) {
+        if (one.byOrder) group.numbers.byOrder += 1;
+        if (one.byOrder && one.value !== shown) group.numbers.byOrderWrong += 1;
         if (one.value === shown) right += 1;
         else wrong += 1;
       } else if (shown !== undefined) group.numbers[one.doubt ? "doubted" : "person"] += 1;
@@ -224,13 +238,14 @@ export function reportNamed(groups, reader = "labels first, then the kind's shap
   if (names.length === 0) return `${reader}: no answers yet`;
   const line = (group) =>
     `numbers offered and right ${group.numbers.right}, OFFERED AND WRONG ${group.numbers.wrong}, doubted ${group.numbers.doubted}, ` +
-    `left to the person ${group.numbers.person}; photos whole and right ${group.photo.whole}, partly right and none wrong ` +
+    `left to the person ${group.numbers.person} (named by order alone, no label: ${group.numbers.byOrder}, of them wrong ` +
+    `${group.numbers.byOrderWrong}); photos whole and right ${group.photo.whole}, partly right and none wrong ` +
     `${group.photo.partly}, ANY WRONG ${group.photo.anyWrong}, nothing ${group.photo.nothing}` +
     `${group.unit.right + group.unit.wrong ? `; unit right ${group.unit.right}, wrong ${group.unit.wrong}` : ""}`;
   const add = (pick) => names.reduce((sum, name) => sum + pick(groups[name]), 0);
   const all = { numbers: {}, photo: {}, unit: {} };
   for (const [part, keys] of [
-    ["numbers", ["right", "wrong", "doubted", "person"]],
+    ["numbers", ["right", "wrong", "doubted", "person", "byOrder", "byOrderWrong"]],
     ["photo", ["whole", "partly", "anyWrong", "nothing"]],
     ["unit", ["right", "wrong"]],
   ])
