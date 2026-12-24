@@ -22,6 +22,13 @@ describe("enough to hand off", () => {
     expect(hasEnough(FIELDS, ALL)).toBe(true);
   });
 
+  it("is not so while a needed field's value is in doubt, and the cue is then to turn", () => {
+    const doubted = { ...ALL, doubt: ["strength"] as const };
+    expect(hasEnough(FIELDS, doubted)).toBe(false);
+    expect(hasEnough(FIELDS, { ...ALL, doubt: ["quantity"] })).toBe(true);
+    expect(cueFor(FIELDS, doubted, at(TURN_AFTER_MS))).toBe("turn");
+  });
+
   it("is never so for a target that needs no field, which gets no cue either", () => {
     expect(hasEnough(NONE_NEEDED, ALL)).toBe(false);
     expect(cueFor(NONE_NEEDED, ALL, at(TURN_AFTER_MS * 2))).toBeNull();

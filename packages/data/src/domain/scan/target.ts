@@ -25,6 +25,8 @@ export type Reading<Key extends string = string> = {
   unsure: readonly Key[];
   /** The fields a phone's model filled, held to less than what the rules read. */
   found?: readonly Key[];
+  /** The fields filled as read, but maybe not right. */
+  doubt?: readonly Key[];
 };
 
 /**

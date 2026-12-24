@@ -6,13 +6,19 @@ export const TURN_AFTER_MS = 3000;
 /** What a live scan says of how far it is: turn it a little more, or there is enough for the form. */
 export type ScanCue = "turn" | "enough";
 
-/** Whether every field the form most needs has a value. A target that marks none never has enough. */
+/**
+ * Whether every field the form most needs has a value the reading doesn't doubt. A target that marks none
+ * never has enough.
+ */
 export function hasEnough<Key extends string>(
   fields: readonly ScanField<Key>[],
   reading: Reading<Key>,
 ): boolean {
   const needed = fields.filter((field) => field.needed);
-  return needed.length > 0 && needed.every(({ key }) => reading.values[key] !== undefined);
+  return (
+    needed.length > 0 &&
+    needed.every(({ key }) => reading.values[key] !== undefined && !reading.doubt?.includes(key))
+  );
 }
 
 /** How long after the first field is read a scan may first say it has enough: a glance is never enough. */
