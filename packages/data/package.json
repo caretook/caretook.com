@@ -20,6 +20,7 @@
     "./scan-labels": "./src/domain/scan/labels.fixture.ts",
     "./scan-pages": "./src/domain/scan/pages.fixture.ts",
     "./scan-lab-pages": "./src/domain/scan/labPages.fixture.ts",
+    "./scan-print-labels": "./src/domain/scan/printLabels.fixture.ts",
     "./series": "./src/db/schema/appointments/series.ts",
     "./noteDocumentKinds": "./src/db/schema/live-notes/noteDocumentKinds.ts"
   },

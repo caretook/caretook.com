@@ -36,6 +36,7 @@ import { isError, newError } from "../errors";
 import {
   careGroupModel,
   careRecipientModel,
+  connectorImportUseModel,
   medicationModel,
   medicationPassModel,
   providerModel,
@@ -464,6 +465,45 @@ export const remove = (ctx: ServiceContext, id: string) =>
     const visible = await medicationModel.getById(id, { ...ctx, tx });
     if (isError(visible)) return visible;
     return visible ? rejectError(ctx.authUser) : notFound();
+  }, ctx);
+
+/**
+ * Undo of adding several medications at once (a device's flagged delete):
+ * the medication goes, and its "started" entry with it, unless either was
+ * changed or anything live names one since the add; then both stay
+ * (`"kept"`), for the device may not have synced that yet. The add's one
+ * transaction wrote the entry at the time the medication's `updated_at`
+ * still holds while nothing has changed it. Null when it is gone already or
+ * the actor can't see it: `remove` says which.
+ */
+export const undoAdd = (ctx: ServiceContext, id: string) =>
+  withTransaction(async (tx) => {
+    const seen = await medicationModel.getById(id, { ...ctx, tx });
+    if (isError(seen)) return seen;
+    if (!seen) return null;
+    // Before the row's lock: a dose being written now is then seen to need it.
+    const locked = await medicationModel.lockForDoses(seen.groupId, "exclusive", tx);
+    if (isError(locked)) return locked;
+    const started = await timelineEntryModel.medicationStarted(id, tx);
+    if (isError(started)) return started;
+    const times = started.map((entry) => entry.createdAt);
+    const entryIds = started.map((entry) => entry.id);
+    const use = await connectorImportUseModel.useOf(seen.groupId, "medication", [id], times, tx);
+    if (isError(use)) return use;
+    // Work on the entry since (a tag, a note) keeps both.
+    const entryUse = await connectorImportUseModel.useOf(seen.groupId, "note", entryIds, times, tx);
+    if (isError(entryUse)) return entryUse;
+    if (use.get(id) !== "free" || entryIds.some((entry) => entryUse.get(entry) !== "free"))
+      return "kept" as const;
+    const removed = await remove({ ...ctx, tx }, id);
+    if (isError(removed)) return removed;
+    const entries = await removeAll(
+      timelineEntryModel,
+      { authUser: SYSTEM_USER, tx },
+      seen.groupId,
+      entryIds,
+    );
+    return isError(entries) ? entries : ("removed" as const);
   }, ctx);
 
 /** `remove` for many of a group's medications at once, in one statement: all of them or none. */

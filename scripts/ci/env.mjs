@@ -42,6 +42,10 @@ export function ciEnv(
     CARETOOK_UNIT_WORKERS: "3",
     // Off: CI never defines the scratch test projects (vitest.config.ts).
     VITEST_SCRATCH: "0",
+    // Off: CI replays no scan recording kept on someone's Mac (only `pnpm scan:replay` names their folder), and
+    // never rewrites the committed ones' baseline (docs/domain/scan-recordings.md).
+    SCAN_RECORDINGS_DIR: "",
+    SCAN_REPLAY_ACCEPT: "0",
     // Off: the scan corpus prints its score table only when asked (corpus.test.ts).
     CORPUS_TABLE: "0",
     // Off: the lab report sets print their totals only when asked (labCorpus.test.ts).

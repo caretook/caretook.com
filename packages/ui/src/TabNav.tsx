@@ -2,6 +2,7 @@ import type { LucideIcon } from "lucide-react";
 
 import { useRef } from "react";
 import { useLocation, useNavigation } from "react-router";
+import { useKitText } from "./kitWords";
 import { PrefetchLink } from "./prefetch";
 import { TAB_BAR, TabContent, pressWithoutFocus, tabClass, tabName, useTabBar } from "./tabLook";
 
@@ -61,6 +62,7 @@ export function TabNav({
   tabs: readonly TabNavTab[];
   className?: string;
 }) {
+  const words = useKitText();
   const { pathname } = useLocation();
   const target = useNavigation().location?.pathname ?? pathname;
   const current = tabs.findIndex((tab) => claims(tab, target));
@@ -75,7 +77,7 @@ export function TabNav({
           to={tab.to}
           replace={tab.replace}
           aria-current={index === current ? "page" : undefined}
-          aria-label={tabName(tab)}
+          aria-label={tabName(tab, words)}
           className={tabClass(index === current)}
           onMouseDown={pressWithoutFocus}
         >

@@ -17,6 +17,7 @@ import {
   ENTRY_MEMBER_FILL_METADATA,
   ENTRY_MEMBER_UNDO_FILL_METADATA,
   MEMBER_CONTACT_METADATA,
+  PROVIDER_UNDO_ADD_MANY_METADATA,
   PROVIDER_UNDO_ADD_METADATA,
 } from "@caretook/data/domain";
 import { randomUUID } from "node:crypto";
@@ -189,6 +190,39 @@ describe("sync.upload: provider", () => {
       expect(await outcomes(own, undo)).toEqual(["applied", "applied"]);
       const left = ok(await providerService.getById(owner.ctx, dee));
       expect(left?.name ?? null).toBe(since === "nothing" ? null : "Dee Marsh");
+    },
+  );
+
+  // One device adds a page of contacts, a person at a new place, and undoes it: the link it made
+  // itself is part of the add, and another writer's edit, which it hasn't synced, keeps what it touches.
+  it.each(["nothing", "an edit"])(
+    "an Undo of adding a person at a new place, after another writer made %s",
+    async (since) => {
+      const owner = await createUser("owner");
+      const other = await createUser("other");
+      const { group } = await createGroup(owner, [{ user: other.user, role: "caretaker" }]);
+      const own = clientFor(owner.ctx.authUser);
+      const [dee, clinic] = [randomUUID(), randomUUID()];
+      const made = [
+        putOp("provider", clinic, providerRow(group.id, { type: "practice", name: "Harbor Clinic" })),
+        putOp("provider", dee, providerRow(group.id, { name: "Dee Marsh" })),
+        placeOp(group.id, dee, clinic),
+      ];
+      expect(await outcomes(own, made)).toEqual(Array(3).fill("applied"));
+      if (since === "an edit")
+        await outcomes(clientFor(other.ctx.authUser), [patchOp("provider", dee, { specialty: "Neurology" })]);
+
+      const gone = { name: "", deleted_at: "2026-11-17T21:00:00.000000Z" };
+      const undo = [dee, clinic].map((id) => ({
+        ...patchOp("provider", id, gone),
+        metadata: PROVIDER_UNDO_ADD_MANY_METADATA,
+      }));
+      // The place a kept person is at is refused as any place in use is.
+      expect((await outcomes(own, undo))[0]).toBe("applied");
+      const left = async (id: string) => ok(await providerService.getById(owner.ctx, id))?.name ?? null;
+      expect([await left(dee), await left(clinic)]).toEqual(
+        since === "nothing" ? [null, null] : ["Dee Marsh", "Harbor Clinic"],
+      );
     },
   );
 

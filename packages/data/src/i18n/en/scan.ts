@@ -16,6 +16,7 @@ export const scan = defineNamespace("scan", {
   checkDoubt: "Read all it can. Tap Done, then check the ?",
   notReadYet: "not read yet",
   isRead: "read",
+  inDoubt: "read, but not sure",
   done: "Done",
   startOver: "Start over",
   cancel: "Cancel",
@@ -54,7 +55,13 @@ export const scan = defineNamespace("scan", {
     noReader: "Couldn't open the PDF just now. Check your connection and try again, or paste the text.",
     hint: "Check that you copied all of it.",
   },
-  mark: { scanned: "Scanned: check it", proposed: "Proposed: check it" },
+  mark: { scanned: "Scanned: check it", proposed: "Proposed: check it", doubt: "Not sure: check it" },
+  // The form after a label's scan, once: no field is called confirmed.
+  filled: {
+    line: "Filled from your scan: compare with the label.",
+    heard_one: "Filled {{count}} field from your scan: compare with the label.",
+    heard_other: "Filled {{count}} fields from your scan: compare with the label.",
+  },
   notice: {
     title: "Your phone reads the page.",
     body: "The picture and the words stay on this phone until you save. Google's reader does the reading, and it sends Google usage numbers, such as your phone's model and how fast it ran. Never the picture or the words.",
@@ -132,6 +139,8 @@ export const scan = defineNamespace("scan", {
     how: "Take a photo of a care team page, a staff list, a discharge sheet or a card, or use one you have.",
     nothing: "Nothing here looks like a contact.",
   },
+  // An Undo of a scan's add that left some of it.
+  undoKept: "Some were changed or used since, so they stay.",
   contacts: {
     title: "Contacts found",
     add_one: "Add {{count}} contact",
@@ -166,6 +175,8 @@ export const scan = defineNamespace("scan", {
     ask: "Read as “{{value}}”. Is that right?",
     askLikely: "Read as “{{value}}”. Is it {{likely}}?",
     askRead: "Read as “{{value}}”.",
+    askWhich: "Read as “{{value}}”. Which number is it?",
+    twoWays: "Pick which number this is first.",
     yes: "Yes, {{value}}",
     here_one: "{{count}} is already here",
     here_other: "{{count}} are already here",

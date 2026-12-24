@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { LAB_PAGES } from "./labPages.fixture";
+import { at, LAB_PAGES } from "./labPages.fixture";
 import { readLabReport } from "./labRules";
 import { typed } from "./pages.fixture";
+import { level } from "./scanText";
 
 // A row opens ticked only when nothing on its printed lines was left unread, and each value is one by its
 // shape. These are the pages a ticked row once came out wrong on: every row a person would save without a look
@@ -321,11 +322,101 @@ describe("a row is sure only when nothing on its lines went unread", () => {
     ]);
   });
 
-  it("a made-up word in any place of any fitted page never leaves a row ticked that the page doesn't have", () => {
-    const key = (v: Values, name = v.name) =>
-      [name, v.result, v.unit, v.low, v.high, v.rangeText, v.flag].map((one) => one ?? "").join("|");
-    const bad: string[] = [];
-    for (const page of LAB_PAGES) {
+  it("a date holds for its own page: a second page's report takes its own date, for a look", () => {
+    // As a PDF gives them: each cell at its column's place, each line on its page.
+    const sheet = (page: number, ...lines: string[]) =>
+      lines.flatMap((line, y) =>
+        line.split("|").map((cell, x) => ({ ...at([0, 260, 360, 460][x]!, y, cell.trim()), page })),
+      );
+    const head = "Test | Result | Units | Reference Range";
+    const rows = readLabReport({
+      // Turned level, as the PDF reader hands pages over: each wholly under the one before.
+      lines: level([
+        ...sheet(
+          0,
+          "Collected: December 3, 2026",
+          head,
+          "Sodium | 139 | mmol/L | 135 - 145",
+          "Calcium | 9.4 | mg/dL | 8.6 - 10.2",
+          "Page 1 of 3",
+        ),
+        ...sheet(
+          1,
+          "Report date: December 4, 2026",
+          head,
+          "Potassium | 4.1 | mmol/L | 3.5 - 5.1",
+          "Glucose | 92 | mg/dL | 70 - 99",
+          "Page 2 of 3",
+        ),
+        ...sheet(
+          2,
+          head,
+          "Chloride | 101 | mmol/L | 98 - 107",
+          "Albumin | 4.2 | g/dL | 3.5 - 5.0",
+          "Page 3 of 3",
+        ),
+      ]),
+      barcodes: [],
+    });
+    expect(rows.map((row) => [said(row.reading.values), row.doubt ?? null, row.reading.unsure])).toEqual([
+      ["Sodium 139 mmol/L 135-145 2026-12-03", null, []],
+      ["Calcium 9.4 mg/dL 8.6-10.2 2026-12-03", null, []],
+      // Whether page 2 is the same report, reported a day later, or another: nothing says.
+      ["Potassium 4.1 mmol/L 3.5-5.1 2026-12-04", "unsure", ["day"]],
+      ["Glucose 92 mg/dL 70-99 2026-12-04", "unsure", ["day"]],
+      // A page with no date goes on from the page before it.
+      ["Chloride 101 mmol/L 98-107 2026-12-04", "unsure", ["day"]],
+      ["Albumin 4.2 g/dL 3.5-5.0 2026-12-04", "unsure", ["day"]],
+    ]);
+  });
+
+  it("a report's own two dates stay sure, and a less sure date under rows already read is for a look", () => {
+    expect(
+      sure(
+        "Collected: December 3, 2026",
+        "Reported: December 4, 2026",
+        "Test\tResult\tUnits\tReference Range",
+        "Sodium\t139\tmmol/L\t135 - 145",
+        "Printed for the family",
+        "Report date: December 9, 2026",
+        "Test\tResult\tUnits\tReference Range",
+        "Potassium\t4.1\tmmol/L\t3.5 - 5.1",
+      ),
+    ).toEqual(["Sodium 139 mmol/L 135-145 2026-12-03"]);
+    const rows = readLabReport({
+      lines: typed(
+        "Collected: December 3, 2026",
+        "Test\tResult\tUnits\tReference Range",
+        "Sodium\t139\tmmol/L\t135 - 145",
+        "Report date: December 9, 2026",
+        "Test\tResult\tUnits\tReference Range",
+        "Potassium\t4.1\tmmol/L\t3.5 - 5.1",
+      ),
+      barcodes: [],
+    });
+    expect(rows.map((row) => [row.reading.values.day, row.doubt ?? null, row.reading.unsure])).toEqual([
+      ["2026-12-03", null, []],
+      ["2026-12-09", "unsure", ["day"]],
+    ]);
+  });
+
+  it("a page's 1,234 that isn't Spanish is for a look: an app set to a decimal comma would read 1.234", () => {
+    const rows = readLabReport({
+      lines: typed("Test\tResult\tUnits\tReference Range", "Platelets\t1,234\t/uL\t1,000 - 4,000"),
+      barcodes: [],
+    });
+    expect(rows.map((row) => [row.doubt, row.byField, row.reading.unsure])).toEqual([
+      ["unsure", true, ["low", "high", "result"]],
+    ]);
+  });
+
+  // A test a page: all of them in one ran past a slow machine's five seconds.
+  it.each(LAB_PAGES.map((page) => [page.id, page] as const))(
+    "a made-up word in any place of the fitted page %s never leaves a row ticked that the page doesn't have",
+    (_, page) => {
+      const key = (v: Values, name = v.name) =>
+        [name, v.result, v.unit, v.low, v.high, v.rangeText, v.flag].map((one) => one ?? "").join("|");
+      const bad: string[] = [];
       const read = (lines: typeof page.lines) => readLabReport({ lines, barcodes: [] });
       const has = new Set(read(page.lines).map((row) => key(row.reading.values)));
       page.lines.forEach((line, at) => {
@@ -343,7 +434,7 @@ describe("a row is sure only when nothing on its lines went unread", () => {
           }
         }
       });
-    }
-    expect(bad).toEqual([]);
-  });
+      expect(bad).toEqual([]);
+    },
+  );
 });

@@ -101,4 +101,20 @@ describe("removeProviders", () => {
     expect((await removeProviders(db, result)).ok).toBe(true);
     expect((await live(db)).map((one) => one.id).sort()).toEqual(before);
   });
+
+  test("leaves a contact another caregiver has edited since, and the place they are at, and says so", async () => {
+    const { db } = await device();
+    const before = (await live(db)).map((one) => one.id);
+    const result = await addScannedProviders(db, GROUP, await planFor(db, PAGE));
+    if (!result.ok) throw new Error(result.error);
+    const ines = (await live(db)).find((one) => one.name === "Ines Sample, DO")!;
+    // What a sync brings in between the add and the Undo.
+    await db.powersync.execute(
+      "UPDATE provider SET specialty = 'Neurology', updated_at = '2026-12-01T10:00:00.000000Z' WHERE id = ?",
+      [ines.id],
+    );
+    expect((await removeProviders(db, result)).ok).toBe(false);
+    const left = (await live(db)).filter((one) => !before.includes(one.id)).map((one) => one.name);
+    expect(left.sort()).toEqual(["Cedar Example Clinic", "Ines Sample, DO"]);
+  });
 });

@@ -85,4 +85,7 @@
     <!-- Scan label. A phone without a camera still gets the app. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+    <!-- The permission implies these two, and Google Play then asks for them: say they aren't needed either. -->
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
 </manifest>

@@ -228,10 +228,10 @@ describe("Calendar & reminders", () => {
     expect(server.settings.detailsConsentAt).toBeNull();
   });
 
-  test("offline with nothing on the device: it needs a connection", async () => {
+  test("offline with nothing on the device: the card says it needs a connection, not the page too", async () => {
     await open({});
-    await expect.element(page.getByCss("main [data-needs-connection]")).toBeVisible();
     await expect.element(page.getByCss("main [data-details-unknown]")).toBeVisible();
+    expect(document.querySelector("main [data-needs-connection]")).toBeNull();
     expect(document.querySelector("[data-details-consent]")).toBeNull();
   });
 

@@ -17,6 +17,7 @@ export default {
     checkDoubt: "Leyó todo lo que pudo. Toca Listo y revisa el ?",
     notReadYet: "sin leer todavía",
     isRead: "leído",
+    inDoubt: "leído, pero con dudas",
     done: "Listo",
     startOver: "Empezar de nuevo",
     cancel: "Cancelar",
@@ -53,7 +54,14 @@ export default {
       hint: "Revisa que hayas copiado todo.",
     },
     settings: "Abrir la configuración",
-    mark: { scanned: "Escaneado: revísalo", proposed: "Propuesto: revísalo" },
+    mark: { scanned: "Escaneado: revísalo", proposed: "Propuesto: revísalo", doubt: "Con dudas: revísalo" },
+    // The form after a label's scan, once: no field is called confirmed.
+    filled: {
+      line: "Rellenado con tu escaneo: compáralo con la etiqueta.",
+      heard_one: "Se rellenó {{count}} campo con tu escaneo: compáralo con la etiqueta.",
+      heard_many: "Se rellenaron {{count}} campos con tu escaneo: compáralos con la etiqueta.",
+      heard_other: "Se rellenaron {{count}} campos con tu escaneo: compáralos con la etiqueta.",
+    },
     notice: {
       title: "Tu teléfono lee la página.",
       body: "La imagen y las palabras se quedan en este teléfono hasta que guardes. La lectura la hace el lector de Google, que le envía a Google datos de uso, como el modelo de tu teléfono y la velocidad de lectura. Nunca la imagen ni las palabras.",
@@ -127,6 +135,8 @@ export default {
       how: "Toma una foto de la página del equipo de atención, de una lista del personal, de una hoja de alta o de una tarjeta, o usa una que ya tengas.",
       nothing: "Nada aquí parece un contacto.",
     },
+    // An Undo of a scan's add that left some of it.
+    undoKept: "Algunos se cambiaron o se usaron desde entonces, así que se quedan.",
     contacts: {
       title: "Contactos encontrados",
       add_one: "Agregar {{count}} contacto",
@@ -167,6 +177,8 @@ export default {
       ask: "Se leyó «{{value}}». ¿Es correcto?",
       askLikely: "Se leyó «{{value}}». ¿Es {{likely}}?",
       askRead: "Se leyó «{{value}}».",
+      askWhich: "Se leyó «{{value}}». ¿Qué número es?",
+      twoWays: "Primero elige qué número es.",
       yes: "Sí, {{value}}",
       here_one: "{{count}} ya está aquí",
       here_many: "{{count}} ya están aquí",

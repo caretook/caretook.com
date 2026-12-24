@@ -59,11 +59,18 @@ export type ReviewWords<Key extends string> = {
   /**
    * What a value in doubt is asked (`ReviewCompact`): what was read, and with `yes` the answer that takes it as
    * it stands, or as `value` where what was read can't be kept as it is. Without `yes` it can only be set right.
+   * `picks`: what was read may be one of several (a number whose mark may be a decimal's or part thousands):
+   * an answer each, which sets the values it names, in place of a yes.
    */
   ask?: (
     key: Key,
     values: Partial<Record<Key, string>>,
-  ) => { said: string; yes?: string; value?: string } | null;
+  ) => {
+    said: string;
+    yes?: string;
+    value?: string;
+    picks?: readonly { label: string; values: Partial<Record<Key, string>> }[];
+  } | null;
   /** Why rows with no doubt of their own open unticked, said once over them ("From a list of past results…"). */
   reason?: string;
   /** With it, the rows the group has already are folded into this one line at the list's foot. */
@@ -144,7 +151,12 @@ export function ScanReview<Key extends string>({
   /** Left unsaved: the rows as they stand, for the caller to hold. */
   keep?: (rows: readonly ReviewRow<Key>[]) => void;
   /** `left`: the rows in doubt that stay unticked, so what is said after can say they weren't added. */
-  save: (rows: readonly ReviewRow<Key>[], left: number) => Promise<ReviewSaved>;
+  /** `all`: every row of the page as it stands, the unticked too, for what a save needs to know of the page. */
+  save: (
+    rows: readonly ReviewRow<Key>[],
+    left: number,
+    all: readonly ReviewRow<Key>[],
+  ) => Promise<ReviewSaved>;
   onSaved: (count: number) => void;
   /** On to the next check, this one left as it stands. */
   onSkip?: () => void;
@@ -274,7 +286,7 @@ export function ScanReview<Key extends string>({
     out.current = true;
     setSaving(true);
     setRefused(null);
-    const saved = await save(chosen, unsettled(latest.current)).catch((): ReviewSaved => ({
+    const saved = await save(chosen, unsettled(latest.current), latest.current).catch((): ReviewSaved => ({
       failed: t("review.refused"),
     }));
     out.current = false;
@@ -314,6 +326,7 @@ export function ScanReview<Key extends string>({
         error={error}
         onOpen={(key) => openRow(row.id, key)}
         onSettle={(key) => setRows((now) => settleRow(now, row.id, key, rules))}
+        onEdit={(key, value) => setRows((now) => editRow(now, row.id, key, value, rules, accept))}
         onTick={() => {
           flushSync(close);
           setRows((now) => tickRow(now, row.id, rules));
@@ -377,8 +390,13 @@ export function ScanReview<Key extends string>({
                   rules={rules}
                   disabled={saving}
                   onTick={(ids, on) => {
+                    // The open row keeps its boxes first. The button was drawn before that: of the rows it
+                    // named, only those still clear are ticked (one left nameless, or now a twin, is not).
                     flushSync(close);
-                    setRows((now) => tickRows(now, ids, on));
+                    const named = latest.current.filter((row) => ids.includes(row.id));
+                    const taken = on ? (tickAllOf(named, rules, 1)?.ids ?? []) : ids;
+                    setRows((now) => tickRows(now, taken, on));
+                    return taken;
                   }}
                 />
                 {doubted.map((row) => item(row, tagOf(row)))}
@@ -452,7 +470,8 @@ function TickAll<Key extends string>({
   rows: readonly ReviewRow<Key>[];
   rules: ReviewRules<Key>;
   disabled: boolean;
-  onTick: (ids: readonly number[], on: boolean) => void;
+  /** Ticks or unticks these rows, and gives back the ones it did: fewer, where a box still open changed one. */
+  onTick: (ids: readonly number[], on: boolean) => readonly number[];
 }) {
   const t = useText(scanText);
   const all = tickAllOf(rows, rules);
@@ -468,8 +487,8 @@ function TickAll<Key extends string>({
         data-scan-tick-all={undo ? "off" : "on"}
         onClick={() => {
           const ids = undo ?? all?.ids ?? [];
-          onTick(ids, !undo);
-          setTickedAll(undo ? null : ids);
+          const taken = onTick(ids, !undo);
+          setTickedAll(undo ? null : taken);
         }}
       >
         {undo
@@ -516,6 +535,8 @@ type ItemProps<Key extends string> = {
   /** The short form's: what it shows, and a value in doubt taken as read. */
   compact: ReviewCompact<Key>;
   onSettle: (key: Key) => void;
+  /** An answer picked for a value in doubt: it is set, as typed. */
+  onEdit: (key: Key, value: string) => void;
 };
 
 /** A field's value as it is said: a choice by its label. */
@@ -702,6 +723,7 @@ function CompactItem<Key extends string>({
   tag,
   onOpen,
   onSettle,
+  onEdit,
   onTick,
 }: ItemProps<Key>) {
   const t = useText(scanText);
@@ -825,8 +847,29 @@ function CompactItem<Key extends string>({
             <p>{ask.said}</p>
             {/* The answers start on a line of their own, whatever the question's length. */}
             <p className="flex flex-wrap gap-2">
-              {ask.yes && (
-                <Button size="sm" variant="outlined" data-scan-yes="" onClick={() => onSettle(asked.key)}>
+              {ask.picks?.map((pick) => (
+                <Button
+                  key={pick.label}
+                  size="sm"
+                  variant="outlined"
+                  data-scan-pick=""
+                  onClick={() => {
+                    for (const [key, value] of Object.entries(pick.values) as [Key, string][])
+                      onEdit(key, value);
+                  }}
+                >
+                  {pick.label}
+                </Button>
+              ))}
+              {ask.yes && !ask.picks?.length && (
+                <Button
+                  size="sm"
+                  variant="outlined"
+                  data-scan-yes=""
+                  onClick={() =>
+                    ask.value === undefined ? onSettle(asked.key) : onEdit(asked.key, ask.value)
+                  }
+                >
                   {ask.yes}
                 </Button>
               )}

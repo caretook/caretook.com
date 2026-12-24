@@ -3,10 +3,11 @@ import type { RefObject } from "react";
 import type { QuickEntryAsk } from "./QuickEntryTips";
 import type { QuickEntryReads } from "./useQuickEntryReads";
 
-import { lazy, Suspense, useId, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useId, useMemo, useRef } from "react";
 import { common, jot } from "@caretook/data/i18n";
 import { PassUndoStatus } from "~/components/medications";
 import { useCanScan } from "~/components/scan";
+import { endScan, endUnread, startScan, useWaitingScans } from "~/lib/scan/waitingScans";
 import { Button, Field, Message } from "~/components/ui";
 import { useFlag } from "~/lib/app-shell/flags";
 import { useGroup } from "~/lib/app-shell/group";
@@ -117,13 +118,17 @@ function QuickEntryForm({
   const empty = !q.text.trim();
   const due = passChips ? q.dueNow : [];
   const suggest = !plain && empty && (due.length > 0 || usual.length > 0 || recent.length > 0);
-  // One scan at a time: while its card waits under the box there is no second button.
-  const [scanning, setScanning] = useState(false);
+  // Each scan has its card under the box until it is saved, opened, made a note or removed. The button is always
+  // there: someone setting up scans ten things in a row, and one more scan loses no waiting card nor typed words.
+  // They wait in memory outside this box (`waitingScans`): opening one label closes Jot, and the others are
+  // here when it opens again. A scan whose screen was still up when the box went is over.
+  const { canWrite, userId } = useGroup();
+  const scans = useWaitingScans(groupId, userId);
+  useEffect(() => endUnread, []);
   const canScan = useCanScan();
-  const { canWrite } = useGroup();
   // Jot's Scan button is the list scan's, and shows nowhere while that is switched off.
   const listScan = useFlag("listScan");
-  const scan = empty && canWrite && canScan !== null && !scanning && listScan;
+  const scan = canWrite && canScan !== null && listScan;
   const room = scan && suggest ? SCAN_AND_SUGGEST_ROOM[size] : scan || suggest ? SUGGEST_ROOM[size] : "";
   const showNames = !plain && !empty && completions.length > 0 && names.open;
   const ownAsk = useQuickEntryAsk(field);
@@ -248,7 +253,11 @@ function QuickEntryForm({
                   }}
                 />
                 {scan && (
-                  <QuickEntryScanButton size={size} beside={suggest} onClick={() => setScanning(true)} />
+                  <QuickEntryScanButton
+                    size={size}
+                    beside={suggest}
+                    onClick={() => startScan(groupId, userId)}
+                  />
                 )}
                 {suggest && (
                   <QuickEntrySuggestButton
@@ -335,23 +344,25 @@ function QuickEntryForm({
         {toSave && flowTips}
       </form>
       {/* Outside the form: Enter in its review's fields saves no line. */}
-      {scanning && (
-        <Suspense>
+      {scans.map(({ id }) => (
+        <Suspense key={id}>
           <QuickEntryScan
+            id={id}
             onNote={(words) => {
-              setScanning(false);
+              endScan(id);
               q.takeNote(words);
               requestAnimationFrame(() => field.current?.focus());
             }}
             onSaved={() => {
-              setScanning(false);
-              // A line typed while the scan's card waited is still to save: Jot stays open for it.
-              if (!q.text.trim()) onSaved?.();
+              endScan(id);
+              // A line typed while the scan's card waited, or another scan's card, is still to save: Jot stays
+              // open for it.
+              if (!q.text.trim() && scans.length === 1) onSaved?.();
             }}
-            onClose={() => setScanning(false)}
+            onClose={() => endScan(id)}
           />
         </Suspense>
-      )}
+      ))}
       <PassUndoStatus groupId={groupId} place={QUICK_ENTRY_UNDO} className="empty:hidden" />
       <Message data-quick-status="">{q.status || q.refusal || cardError || q.passError}</Message>
       <p aria-live="polite" className="sr-only" data-quick-announce>

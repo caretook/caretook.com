@@ -14,7 +14,9 @@ import { FILL_FIRST, isNumber, scanTokens } from "./scanText";
 // unsure: nothing here corrects or guesses.
 
 /** One field's answer: a value, nothing, or `unsure` when the label gives more than one. */
-type Answer = { value?: string; unsure?: true };
+/** `doubt`: filled as read, but maybe not right: a row cut at its start, a word cut short, an end that needs more. */
+/** `cut`: the doubt is a row cut at its start or end, which turning the label cures. */
+type Answer = { value?: string; unsure?: true; doubt?: true; cut?: true };
 
 /** The one value among those found; two different ones can't be told apart. */
 const only = (found: readonly (string | undefined)[]): Answer => {
@@ -59,14 +61,19 @@ const RX = new RegExp(`${RX_LABEL}([a-z]?\\d[\\d-]{3,}\\d)?(?![\\d/])`, "i");
 const PHONE = /(?<!\d)(?:\(?\d{3}\)?[\s.-]*)?\d{3}[-.\s]\d{4}(?!\d)/;
 const PHONE_ONLY = /^(?:\d{3}-)?\d{3}-\d{4}$/;
 const REFILL_WORD = "(?:refills?|repeticiones|resurtidos?|rellenos)";
+// A printed 0 is often read as the letter O: a zero when it stands alone right at the refill word ("REFILL: O",
+// "O REFILLS" with no word before it), beside the English word only, and after it only at the row's end or before
+// a word a count takes ("O Refills", "O BEFORE"): Spanish's "o" is a word, and a name may start with one.
 const REFILLS_AFTER = new RegExp(
-  `\\b${REFILL_WORD}\\b(?:(?!\\b(?:by|before|until|after|expires?|of|antes|hasta)\\b)[^\\d])*?(\\d{1,2}|none|zero|no\\b(?=\\W*$)|ninguna|ninguno)(?!\\s*of\\b)(?![\\d/-])`,
+  `\\b${REFILL_WORD}\\b(?:(?!\\b(?:by|before|until|after|expires?|of|antes|hasta)\\b)[^\\d])*?(\\d{1,2}|none|zero|no\\b(?=\\W*$)|ninguna|ninguno|(?<=refills?\\W{0,3}(?:(?:left|remaining)\\W{0,3})?)o\\b(?=\\W*$|\\s+(?:refills?|left|remaining|times?|before|by|until|after)\\b))(?!\\s*of\\b)(?![\\d/-])`,
   "i",
 );
 const REFILLS_BEFORE = new RegExp(
-  `(?<![\\d/-])\\b(\\d{1,2}|no|zero|sin)\\s+(?:more\\s+)?${REFILL_WORD}\\b`,
+  `(?<![\\d/-])\\b(\\d{1,2}|no|zero|sin|(?<![a-z\\u00c0-\\u024f]\\W*)o(?=\\s+refills?\\b))\\s+(?:more\\s+)?${REFILL_WORD}\\b`,
   "i",
 );
+/** The count a row says of refills, as printed. */
+const refillsSaid = (line: string) => (REFILLS_AFTER.exec(line) ?? REFILLS_BEFORE.exec(line))?.[1];
 const REFILLS_ALONE = new RegExp(`\\b${REFILL_WORD}\\b\\W*$()`, "i");
 
 const MONTHS = "jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec";
@@ -255,7 +262,7 @@ export const saysForm = (form: string, text: string) => words(text).some((word) 
 /** Whether the text says how many refills are left, in digits or as none. */
 export const saysRefills = (value: string, text: string) =>
   text.split("\n").some((line, i, lines) => {
-    const said = (REFILLS_AFTER.exec(line) ?? REFILLS_BEFORE.exec(line))?.[1];
+    const said = refillsSaid(line);
     if (said) return Number(value) === (/^\d/.test(said) ? Number(said) : 0);
     // Its own word may not be one of ours ("FILLS LEFT: 2"), but the number must stand with it.
     return (
@@ -283,6 +290,7 @@ const inColumn = (start: ScanLine, line: ScanLine) => {
 const NEEDS_MORE = new Set(
   (
     "a an the for every each by with without and or to at in into on of as from before after until during per " +
+    "other then than except if when while but times twice once veces luego si cuando " +
     "un una el la los las al por cada con sin y o de del en para durante hasta antes segun"
   ).split(" "),
 );
@@ -344,7 +352,13 @@ const isStrange = (word: string | undefined) =>
  */
 const isDrugLine = (line: string) => {
   const strength = strengthIn(line);
-  if (!strength || !isStrange(words(line)[0])) return false;
+  if (!strength) return false;
+  // The row under a name that wrapped starts with the strength: "10 MG TABLET". "5 ML" alone may be a dose.
+  if (strength !== "open" && !/\p{L}/u.test(line.slice(0, strength.at))) {
+    const after = words(line.slice(strength.end));
+    return after.length > 0 && after.every((word) => formOf(word) || isRelease(word));
+  }
+  if (!isStrange(words(line)[0])) return false;
   return (
     strength === "open" || words(line.slice(strength.end)).every((word) => formOf(word) || isRelease(word))
   );
@@ -414,11 +428,16 @@ export const saysDirections =
     });
   };
 
-type Directions = { answer: Answer; lines: ReadonlySet<ScanLine> };
+/**
+ * `lines`: every run's rows, which no other field may take. `own`: the rows of the run that is the answer, and of
+ * each other run that says the same (a label printed twice).
+ */
+type Directions = { answer: Answer; lines: ReadonlySet<ScanLine>; own: readonly (readonly ScanLine[])[] };
 
 const directionsIn = (lines: readonly ScanLine[], isName: (line: string) => boolean): Directions => {
   const used = new Set<ScanLine>();
   const runs: string[] = [];
+  const rowsOf: { run: string; rows: readonly ScanLine[] }[] = [];
   const cut = new Set<string>();
   let ranIn = false;
   let torn = false;
@@ -445,6 +464,7 @@ const directionsIn = (lines: readonly ScanLine[], isName: (line: string) => bool
       .join(" ")
       .replace(DIRECTIONS_LABEL, "");
     runs.push(run);
+    rowsOf.push({ run, rows: found });
     if (goesOn || needsMore(run)) cut.add(run);
   });
   const doses = runs.filter((run) => SAYS_DOSE.test(run));
@@ -453,20 +473,32 @@ const directionsIn = (lines: readonly ScanLine[], isName: (line: string) => bool
   const said = (run: string) => scanTokens(run).join(" ");
   const longest = from.reduce((a, b) => (said(b).length > said(a).length ? b : a), "");
   const one = from.every((run) => ` ${said(longest)} `.includes(` ${said(run)} `));
-  if (!one || ranIn) return { answer: { unsure: true }, lines: used };
+  const own = rowsOf.filter((one) => one.run === longest).map((one) => one.rows);
+  if (!one || ranIn) return { answer: { unsure: true }, lines: used, own };
   // Not all in view yet: nothing to tick, and nothing said against what comes.
-  return { answer: { value: torn || cut.has(longest) ? undefined : longest || undefined }, lines: used };
+  return { answer: { value: torn || cut.has(longest) ? undefined : longest || undefined }, lines: used, own };
 };
 
 const DOSE_NEXT = /^(?:\d|one|two|three|half|un|una|dos|tres|media)/i;
+/** What a dose is counted in: with a number before it, a row says how much to take. */
+const DOSE_OF =
+  /^(?:tab(?:let)?s?|cap(?:sule)?s?|pills?|puffs?|drops?|sprays?|patch(?:es)?|mls?|units?|teaspoon\w*|tablespoon\w*|tabletas?|capsulas?|pastillas?|comprimidos?|gotas?)$/;
 /**
  * Where a line's directions start, or -1: at its verb, there or after other words, or at a verb the camera misread
  * by a letter or the edge of view cut ("T4KE 1", "AKE 1"), when a dose follows it.
  */
 const directionsStart = (text: string) => {
   if (VERB.test(text)) return 0;
-  const [first = "", next = ""] = text.trim().split(/\s+/);
+  const [first = "", next = "", third = ""] = text.trim().split(/\s+/);
   const said = first.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+  // A verb the edge of view cut and the camera misread beyond telling ("AVE 1 TABLET BY"): a short word that
+  // names no other field, then how many of what. Filled as read, and in doubt.
+  const lost =
+    /^\p{L}{2,4}$/u.test(said) &&
+    !ROW_WORDS.has(said) &&
+    DOSE_NEXT.test(next) &&
+    DOSE_OF.test(foldSearchText(third).replace(/[^\p{L}]/gu, ""));
+  if (lost) return 0;
   const near =
     said.length >= 2 &&
     DOSE_NEXT.test(next) &&
@@ -507,6 +539,8 @@ const headOf = (text: string, isName: (line: string) => boolean) => {
 
 /** The times a label prints as a grid to tick: no part of the directions when alone on a row. */
 const TIME_GRID = /^\W*(?:morning|midday|noon|evening|bedtime)\W*$/i;
+/** Another field's row in a label's short words, which are pieces of plain ones too: "REF: 2", "NO REF", "30 EA". */
+const SHORT_FIELD = /^\W*(?:(?:no\s+)?ref\b.*|\d+\s*(?:ea|ct|pc|pcs|un)\b\W*)$/i;
 const plainWords = (text: string) =>
   words(text).filter((word) => /^\d+$/.test(word) || DIRECTIONS_WORDS.has(word)).length;
 const letters = (text: string) => words(text).join("");
@@ -521,6 +555,92 @@ const saysAgain = (a: string, b: string) => {
   return false;
 };
 
+const PLAIN = [...DIRECTIONS_WORDS];
+/** A number that ends a range ends the directions too: "FOR 5 - 7". */
+const ENDS_IN_RANGE = /\d\s*(?:-|to|a)\s*\d+\W*$/i;
+/** Directions that begin in their middle: the step before was not read. */
+const MID_START = /^\W*(?:then|and|or|luego|despues)\b/i;
+/** Words that count: without one before them, "TIMES A DAY" lost its number. */
+const COUNTS = new Set(
+  "one two three four five six seven eight nine ten twelve few several una uno dos tres cuatro cinco seis ocho doce varias".split(
+    " ",
+  ),
+);
+const counts = (word: string) => /^\d+$/.test(word) || COUNTS.has(word);
+const SPANS = /^(?:hours|hrs|minutes|days|weeks|months|horas|minutos|dias|semanas|meses)$/;
+/** What may follow "every" with no number: "EVERY DAY", "EVERY OTHER DAY", "EVERY MORNING". */
+const EVERY = new Set(
+  "day night morning evening afternoon other week month hour bedtime meal time am pm monday tuesday wednesday thursday friday saturday sunday dia noche manana tarde semana mes hora comida".split(
+    " ",
+  ),
+);
+/** What is counted out: with no count before it after the verb or a joining word, the dose lost its number. */
+const COUNTED =
+  /^(?:tablets?|tabs?|capsules?|caps?|pills?|puffs?|drops?|sprays?|mls?|units?|teaspoons?|teaspoonfuls?|tablespoons?|tablespoonfuls?|tabletas?|capsulas?|pastillas?|gotas?|inhalaciones|unidades)$/;
+const BEFORE_COUNT = new RegExp(`^(?:${VERBS}|and|or|then|to|y|o|luego|a)$`);
+/**
+ * A number the directions lost: "EVERY HOURS", "EVERY 4 TO HOURS", "FOR DAYS", "BY MOUTH TIMES A DAY", "TAKE TABLETS
+ * BY MOUTH", "TAKE TO 2 TABLETS".
+ */
+const lostNumber = (text: string) => {
+  const all = words(text);
+  return all.some((word, i) => {
+    const [before = "", after = ""] = [all[i - 1], all[i + 1]];
+    if (SPANS.test(word)) return !counts(before) && !/^(?:los|las|few|several|many|all|todos)$/.test(before);
+    if (/^(?:times|veces)$/.test(word)) return !counts(before);
+    if (COUNTED.test(word)) return i === 0 || (BEFORE_COUNT.test(before) && !(before === "a" && i > 1));
+    if (word === "every" || word === "cada") return !counts(after) && !EVERY.has(after);
+    // A range lost an end: "4 TO HOURS", "EVERY TO 6", "TAKE TO 2".
+    if (word !== "to" && word !== "or") return false;
+    if (counts(before) === counts(after)) return false;
+    return counts(before)
+      ? SPANS.test(after) || COUNTED.test(after) || !after
+      : BEFORE_COUNT.test(before) || before === "every" || SPANS.test(all[i + 2] ?? "");
+  });
+};
+/**
+ * How often, or when: directions that never say it lost the row that does. A time of day counts after the word that
+ * takes one ("AT BEDTIME"), never alone: a label's grid of times prints them bare.
+ */
+const SAYS_WHEN =
+  /\b(?:daily|once|twice|nightly|weekly|monthly|hourly|every|each|times|needed|directed|instructed|diari\w*|cada|veces|necesari\w*|indicad\w*)\b|\b(?:at|in|the|before|after|with|until|by|al|la|el|por|antes|despues|con)\s+(?:bedtime|morning|evening|afternoon|night|noon|breakfast|lunch|dinner|supper|meals?|food|acostarse|manana|tarde|noche|desayuno|almuerzo|cena|comidas?)\b/i;
+/** A word that is no plain one: a number's letters aside, directions are plain words. */
+const strange = (word: string) =>
+  /\p{L}/u.test(word) && !/^\d+(?:st|nd|rd|th|x)?$/.test(word) && !DIRECTIONS_WORDS.has(word);
+/** A strange word that is a plain one's start or end: the edge of view cut it ("MORN", "WICE", "HO"). */
+const cutShort = (word: string) =>
+  word.length >= 2 &&
+  strange(word) &&
+  PLAIN.some((plain) => plain.length > word.length && (plain.startsWith(word) || plain.endsWith(word)));
+/** Any start or end of a plain word, a letter alone too. */
+const pieceOfPlain = (word: string) =>
+  PLAIN.some((plain) => plain.length > word.length && (plain.startsWith(word) || plain.endsWith(word)));
+/** One that lost a letter or two only: sign enough, in a row passed over, that it was a row of theirs. */
+const cutByLittle = (word: string) =>
+  word.length >= 3 &&
+  cutShort(word) &&
+  PLAIN.some(
+    (plain) =>
+      plain.length - word.length <= 2 &&
+      plain.length > word.length &&
+      (plain.startsWith(word) || plain.endsWith(word)),
+  );
+/** Whether that doubt is of a cut row, which a turn cures: an end that needs more, or a word cut short. */
+const directionsCut = (text: string) =>
+  (needsMore(text) && !ENDS_IN_RANGE.test(text)) || words(text).some(cutShort);
+/**
+ * Whether directions filled as read may not be right, so they are marked for the person and not shown as sure.
+ * Sure only when they read whole: from their first step, to an end that needs no more, a dose, how often or when,
+ * every number in its place, and no word that isn't a plain one. Anything else is in doubt, whatever the fault.
+ */
+export const directionsInDoubt = (text: string) =>
+  MID_START.test(text) ||
+  (needsMore(text) && !ENDS_IN_RANGE.test(text)) ||
+  !SAYS_DOSE.test(text) ||
+  !SAYS_WHEN.test(foldSearchText(text)) ||
+  lostNumber(text) ||
+  words(text).some(strange);
+
 /**
  * Fill first: the directions as far as they can be read, whatever is in doubt. From a verb, at a row's start or
  * after other words, down to another field's row. A label prints them large, with small print beside and between
@@ -531,7 +651,7 @@ const saysAgain = (a: string, b: string) => {
  */
 const bestDirections = (lines: readonly ScanLine[], isName: (line: string) => boolean): Directions => {
   const used = new Set<ScanLine>();
-  const runs: { text: string; height: number }[] = [];
+  const runs: { text: string; height: number; doubt: boolean; rows: readonly ScanLine[] }[] = [];
   // The largest print first: small print's "Take this with water" must not take a row of the directions.
   const byPrint = lines
     .map((start, i) => ({ start, i }))
@@ -549,11 +669,27 @@ const bestDirections = (lines: readonly ScanLine[], isName: (line: string) => bo
     const run = () => pieces.map((piece) => piece.text).join(" ");
     const found = [start];
     const big = (line: ScanLine) => !start.box || !line.box || line.box.height >= 0.75 * start.box.height;
+    // A short last row, or one cut at its start, has a lower box than the rows over it ("day" under "… TWO TIMES
+    // A"): theirs when it starts where the row over it does. Small print is smaller still, and starts elsewhere.
+    const lower = (line: ScanLine, last: ScanLine) =>
+      !!start.box &&
+      !!line.box &&
+      !!last.box &&
+      line.box.height >= 0.6 * start.box.height &&
+      Math.abs(line.box.x - last.box.x) <= 1.5 * start.box.height;
+    // The verb's row cut at its start, or a row under it that starts with no plain word: read from a cut view.
+    let doubt = !VERB.test(start.text.slice(within)) && directionsStart(start.text.slice(within)) === 0;
     const rest = first.whole ? lines.slice(i + 1) : [];
     for (const [k, line] of rest.entries()) {
       const last = pieces.at(-1)!.line;
       // Under the start, or the rest of a row whose start is: the camera saw the row in two pieces.
-      if (!(inColumn(start, line) || inRow(last, line)) || !big(line)) continue;
+      if (!(inColumn(start, line) || inRow(last, line))) continue;
+      const small = !big(line);
+      // Such a row says only plain words after its first, which the edge may have cut: small print drifts under too.
+      const plainOn = words(line.text)
+        .slice(1)
+        .every((word) => /^\d+$/.test(word) || DIRECTIONS_WORDS.has(word));
+      if (small && !(lower(line, last) && /\p{L}/u.test(line.text) && plainOn)) continue;
       // Rows stand a little over their height apart; a turning bottle drifts them, so further when more must come.
       const reach = needsMore(run()) ? 3 : 1.8;
       if (last.box && line.box && line.box.y - last.box.y > reach * last.box.height) break;
@@ -584,24 +720,49 @@ const bestDirections = (lines: readonly ScanLine[], isName: (line: string) => bo
       const number =
         !/\p{L}/u.test(line.text) && needsMore(run()) && !!after && !directionsEnd(after.text, isName);
       const more = number ? { text: line.text.trim(), whole: true } : headOf(line.text, isName);
+      // Another field's row in smaller print stands beside the directions, not under them: passed over.
+      if (more === "stop" && small) continue;
       if (more === "stop") break;
+      // A row in their print with a word cut at an end ("WICE DAILY") is theirs, unread: they stand in doubt.
+      if (more === "skip" && (!small || lower(line, last)) && words(line.text).some(cutByLittle))
+        doubt = true;
       if (more === "skip") continue;
       found.push(line);
       pieces.push({ line, text: more.text });
       if (!more.whole) break;
     }
+    // By the rows as they stand at the end: one read twice has its better reading by now.
+    doubt ||= pieces.slice(1).some((piece) => {
+      const [head = ""] = words(piece.text);
+      return /^\p{L}+$/u.test(head) && !DIRECTIONS_WORDS.has(head);
+    });
     for (const line of found) used.add(line);
-    runs.push({ text: run(), height: start.box?.height ?? 0 });
+    runs.push({
+      text: run(),
+      height: start.box?.height ?? 0,
+      doubt,
+      rows: pieces.map((piece) => piece.line),
+    });
   });
   const tallest = Math.max(0, ...runs.map((one) => one.height));
-  const large = runs.filter((one) => one.height >= 0.8 * tallest).map((one) => one.text);
-  const doses = large.filter((text) => SAYS_DOSE.test(text));
+  const large = runs.filter((one) => one.height >= 0.8 * tallest);
+  const doses = large.filter((one) => SAYS_DOSE.test(one.text));
   const said = (text: string) => scanTokens(text).join(" ");
-  const longest = (doses.length ? doses : large).reduce(
-    (a, b) => (said(b).length > said(a).length ? b : a),
-    "",
+  const longest = (doses.length ? doses : large).reduce<(typeof runs)[number] | undefined>(
+    (a, b) => (a && said(b.text).length <= said(a.text).length ? a : b),
+    undefined,
   );
-  return { answer: { value: longest || undefined }, lines: used };
+  if (!longest?.text) return { answer: {}, lines: used, own: [] };
+  return {
+    answer: {
+      value: longest.text,
+      ...((longest.doubt || directionsInDoubt(longest.text)) && { doubt: true as const }),
+      // A run's own doubt is of its rows' starts.
+      ...((longest.doubt || directionsCut(longest.text)) && { cut: true as const }),
+    },
+    lines: used,
+    own: runs.filter((one) => one.text === longest.text).map((one) => one.rows),
+  };
 };
 
 // ---------------------------------------------------------------------------
@@ -623,7 +784,7 @@ const beside = (lines: readonly string[], pattern: RegExp) =>
 
 const refillsIn = (lines: readonly string[]) => {
   const said = lines.map((line) => {
-    const count = (REFILLS_AFTER.exec(line) ?? REFILLS_BEFORE.exec(line))?.[1];
+    const count = refillsSaid(line);
     return count && (/^\d/.test(count) ? String(Number(count)) : "0");
   });
   const alone = beside(lines, REFILLS_ALONE);
@@ -975,11 +1136,61 @@ const unwrapped = (lines: readonly ScanLine[], matchName: LabelLists["matchName"
     // Not under a part: the edge of view may have cut that number short.
     else if (below && !above?.part && /(?:^|\s)\d+(?:[.,]\d+)?$/.test(over) && UNIT_FIRST.test(under))
       text = `${over} ${under}`;
-    if (!above || text === undefined) rows.push(line);
-    else
+    if (above && text !== undefined) {
       rows[rows.length - 1] = { ...above, text, ...((above.part || line.part) && { part: true as const }) };
+      continue;
+    }
+    // A turning bottle scatters other rows between the two: the unit's row goes to the nearest row over it, in its
+    // column and its print, that ends with a number ("LISINOPRIL 10" … "MG TABLET").
+    const at =
+      UNIT_FIRST.test(under) && line.box ? rows.map((row) => endsOver(row, line)).lastIndexOf(true) : -1;
+    const row = rows[at];
+    if (row) rows[at] = { ...row, text: `${row.text.trim()} ${under}` };
+    else rows.push(line);
   }
   return rows;
+};
+
+/** Whether `row` ends with a number and stands just over `line`, in its column and about its print, whole. */
+const endsOver = (row: ScanLine, line: ScanLine) =>
+  !!row.box &&
+  !!line.box &&
+  !row.part &&
+  /\p{L}.*\s\d+(?:[.,]\d+)?$/u.test(row.text.trim()) &&
+  line.box.y > row.box.y + row.box.height / 2 &&
+  line.box.y - row.box.y < 2.5 * row.box.height &&
+  inColumn(row, line) &&
+  Math.min(row.box.height, line.box.height) >= 0.6 * Math.max(row.box.height, line.box.height);
+
+/** A place's row, not a medicine's: a phone, a state and its ZIP, or two words after a strength that say nothing of one. */
+/**
+ * A town and its state before a number ("Anytown NC 27…"), but a state's letters that are a release's ("LA"), and
+ * never letters a hyphen joins to a name.
+ */
+const STATE_CODES =
+  "AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY DC".split(
+    " ",
+  );
+const STATES = new Set(STATE_CODES.map((code) => code.toLowerCase()));
+const STATE_ROW = new RegExp(`\\p{L}{3,},?\\s+(?:${STATE_CODES.join("|")})\\s+\\d`, "u");
+/** A street's row: a number, a name, a street's word. */
+const STREET_ROW =
+  /^\W*\d+\s+\p{L}[\p{L}\s.]*\b(?:st|street|ave|avenue|rd|road|blvd|boulevard|drive|hwy|highway|suite|ste|ln|lane|pkwy|parkway|plaza|calle|avenida)\b/iu;
+const isPlaceRow = (line: string, isName: (line: string) => boolean) => {
+  if (isName(line)) return false;
+  if (
+    PHONE.test(line) ||
+    /\b\p{Lu}{2}\W+\d{5}\b/u.test(line) ||
+    STATE_ROW.test(line) ||
+    STREET_ROW.test(line)
+  )
+    return true;
+  const strength = strengthIn(line);
+  if (!strength || strength === "open" || /\p{L}/u.test(line.slice(0, strength.at))) return false;
+  const strange = words(line.slice(strength.end)).filter(
+    (word) => /^\p{L}+$/u.test(word) && !formOf(word) && !isNamePart(word) && !DIRECTIONS_WORDS.has(word),
+  );
+  return strange.length >= 2;
 };
 
 export function readLabel(
@@ -997,6 +1208,56 @@ export function readLabel(
   // The careful reading stops before a row another field's words run into; the best one takes that row's start too.
   const directions =
     !sure.answer.value || (best.answer.value ?? "").length > sure.answer.value.length ? best : sure;
+  // The careful reading of the same words knows no doubt: the best one's stands.
+  const told = best.answer.value === directions.answer.value ? best.answer : directions.answer;
+  // Sure of their end only by what stands after it: a row among theirs or under their last, in their print, that is
+  // no other field's and went unread, may be the rest of them ("AND BED", "A WE"), whichever reading stopped at it.
+  const unread = directions.own.flatMap((own): readonly ScanLine[] => {
+    // Their own rows only: a sticker's "TAKE WITH FOOD" lower down is a run too, and no row of these.
+    const theirs = lines.filter((line) => own.includes(line));
+    const [first, last] = [theirs[0], theirs.at(-1)];
+    if (!first || !last) return [];
+    // Their print is their tallest row's: the last may be a note in small print, with a cut row still under it.
+    const print = Math.max(0, ...theirs.map((line) => line.box?.height ?? 0));
+    const said = directions.answer.value ?? "";
+    return lines.filter((line, at) => {
+      if (directions.lines.has(line) || stopsDirections(line.text, isName)) return false;
+      if (saysAgain(said, line.text) || SHORT_FIELD.test(line.text)) return false;
+      // Theirs by its words: each a plain one or its plural, a number ("X7"), a piece of a plain one ("A WE").
+      const theirWord = (word: string) =>
+        !strange(word) ||
+        pieceOfPlain(word) ||
+        /^x\d+$/.test(word) ||
+        // A word that limits them, which no schedule may be proposed past: the row is theirs all the more.
+        /^(?:except|excluding|unless|skip|omit|excepto|salvo)$/.test(word) ||
+        (word.endsWith("s") && DIRECTIONS_WORDS.has(word.slice(0, -1)));
+      if (!words(line.text).every(theirWord)) return false;
+      if (!first.box || !last.box || !line.box)
+        return at > lines.indexOf(first) && at <= lines.indexOf(last) + 1;
+      const [under, edge] = [last.box, line.box];
+      // A note in small print that was passed over between them takes its own height of the way.
+      const between = lines
+        .filter(
+          (note) =>
+            !!note.box &&
+            note !== line &&
+            !own.includes(note) &&
+            note.box.height < 0.75 * print &&
+            note.box.y > under.y &&
+            note.box.y < edge.y,
+        )
+        .reduce((sum, note) => sum + note.box!.height, 0);
+      // Right under their last row, from its left edge, in their print: a time grid's word or a stray piece of
+      // another row stands elsewhere.
+      return (
+        !TIME_GRID.test(line.text) &&
+        edge.height >= 0.6 * print &&
+        edge.y > under.y &&
+        edge.y - under.y - between <= 1.8 * print &&
+        Math.abs(edge.x - under.x) <= 1.5 * print
+      );
+    });
+  });
   const rest = lines.filter((line) => !directions.lines.has(line)).map((line) => line.text);
 
   // Parts of a row the camera didn't join, or two readings of one.
@@ -1020,8 +1281,10 @@ export function readLabel(
     // Two readings in one place can't be told; a part whose row may still come whole is only not yet read.
     const lost = stacked.has(line) ? "open" : "cut";
     const strength = read && read !== "open" && read.at === 0 && torn.has(line) ? lost : read;
-    // "OMEPRAZOLE DR 20 MG" is no doctor's line.
-    return strength && (isName(line) || !OTHER_LINE.test(line)) ? [{ line, strength }] : [];
+    // "OMEPRAZOLE DR 20 MG" is no doctor's line. An address misread into a number and a unit is no strength.
+    return strength && (isName(line) || !OTHER_LINE.test(line)) && !isPlaceRow(line, isName)
+      ? [{ line, strength }]
+      : [];
   });
   // Another part of a strength's row may say its number another way, with no unit to be read by.
   const drugRows = lines.filter((line) => drugs.some((drug) => drug.line === line.text));
@@ -1100,9 +1363,6 @@ export function readLabel(
     )?.[0];
   };
   const fillDates = fillDateIn(rest, today);
-  const anyStrength = [...drugs.map(({ line }) => line), ...rest.filter((line) => !OTHER_LINE.test(line))]
-    .map(strengthIn)
-    .flatMap((found) => (found && found !== "open" ? [found.text] : []));
   // A name held back for a doubt about its row is still that name; a word joined twice is said once.
   const once = (text: string) =>
     text
@@ -1111,6 +1371,27 @@ export function readLabel(
       .join(" ");
   // A medicine's row that lost its unit to the edge of view ("LISINOPRIL 10 M") still starts with its name.
   const lead = (line: string) => once(/^[^\d]*/.exec(line.replace(NAME_LABEL, ""))![0].trim());
+  // The strength on the name's row first, then one on a row that says only a medicine, then any other; within
+  // each, the row seen longest. Never one from a place's row.
+  const heldFor = (text: string) =>
+    Math.max(0, ...restLines.map((line) => (line.text === text ? (line.held ?? 0) : 0)));
+  const named = (line: string) => {
+    const found = strengthIn(line);
+    if (!found || found === "open") return false;
+    // A name before it, or the release a wrapped name ends with: "ER 25 MG".
+    const before = words(line.slice(0, found.at));
+    if (/\p{L}{3}/u.test(line.slice(0, found.at)) || (before.length > 0 && before.every(isNamePart)))
+      return true;
+    // A strength with a word at most on each side is a medicine's row misread ("FR 25 MG TABLFT"), no sentence.
+    return before.length <= 1 && words(line.slice(found.end)).length === 1;
+  };
+  const rank = (line: string) =>
+    isName(line) || nearName?.(lead(line)) ? 2 : isDrugLine(line) || named(line) ? 1 : 0;
+  const anyStrength = [...drugs.map(({ line }) => line), ...rest.filter((line) => !OTHER_LINE.test(line))]
+    .filter((line, i, all) => all.indexOf(line) === i && !isPlaceRow(line, isName))
+    .sort((a, b) => rank(b) - rank(a) || heldFor(b) - heldFor(a))
+    .map(strengthIn)
+    .flatMap((found) => (found && found !== "open" ? [found.text] : []));
   const nameRows = restLines.filter((line) => !OTHER_LINE.test(line.text) && !DESCRIBES.test(line.text));
   const leading = nameRows.map((line) => matchName(lead(line.text)) ?? undefined);
   // A name's row cut by the edge of view or read a letter off, the longest seen first: the name shows before its
@@ -1136,6 +1417,70 @@ export function readLabel(
     ...[...names.refused, ...names.unknown].map((text) => nearName?.(once(text)) ?? undefined),
     ...nearly,
   ]);
+  // Sure of a strength only by a sign that its row is the medicine's: the name's row, a word of the name before
+  // it, a release alone before it ("ER 25 MG"), or nothing with it but a form, maybe a letter off ("25 MG TABLFT").
+  // Any other row's may be another number ("Anytown 27 g", "27 G Anytown"): filled, and in doubt.
+  // With no listed name, the row the name was read from is the medicine's, and that name shows as read, not sure:
+  // unless another row may be the name as well ("EXAMPLOL HCL" over "ANYTOWN 27 G"), or the label's strengths differ.
+  const read: readonly string[] = words(
+    [...names.refused, ...names.unknown].find((one) => /\p{L}{3}/u.test(one)) ?? "",
+  );
+  // A row that may be the name instead: it starts with a word of five letters or more that is no plain one, no
+  // form, no part of a name and not the name read, whatever stands after it ("EXAMPLOL TABLET USP", "EXAMPLOL-HCTZ",
+  // "EXAMPLOL 5 M"). Never another field's row, a place's, or what the pill looks like.
+  const unknown = (word: string | undefined) =>
+    !!word &&
+    /^\p{L}{5,}$/u.test(word) &&
+    !DIRECTIONS_WORDS.has(word) &&
+    !formOf(word) &&
+    !isNamePart(word) &&
+    !read.includes(word);
+  const rival = rest.some(
+    (line) =>
+      words(line).length <= 4 &&
+      !isOther(line) &&
+      !PHONE.test(line) &&
+      !HAS_DATE.test(line) &&
+      !DESCRIBES.test(line) &&
+      !isPlaceRow(line, isName) &&
+      unknown(words(line)[0]),
+  );
+  const strengths = new Set(
+    rest
+      .filter((line) => !isPlaceRow(line, isName))
+      .map(strengthIn)
+      .flatMap((found) => (found && found !== "open" ? [found.text] : [])),
+  );
+  const readName: readonly string[] = anyName ? words(anyName) : rival || strengths.size > 1 ? [] : read;
+  const nearForm = (word: string) =>
+    !!formOf(word) ||
+    (word.length >= 4 &&
+      Object.keys(FORM_WORDS).some(
+        (form) => form.length >= 5 && lettersApart(word, form, 2) <= (word.length >= 6 ? 2 : 1),
+      ));
+  // A word of the name, or one read a letter or two off it.
+  const ofName = (word: string) =>
+    word.length >= 3 &&
+    (readName.includes(word) ||
+      (word.length >= 5 && readName.some((part) => part.length >= 5 && lettersApart(word, part, 2) <= 2)));
+  const sureOf = (line: string) => {
+    if (rank(line) === 2 || !!matchName(lead(line))) return true;
+    const found = strengthIn(line);
+    if (!found || found === "open") return false;
+    const [before, after] = [words(line.slice(0, found.at)), words(line.slice(found.end))];
+    if (before.some(ofName)) return true;
+    // A release alone before it, or two letters read off one beside a form ("FR 25 MG TABLFT"), never a state's.
+    const off = before.length === 1 && before[0].length === 2 && after.length > 0 && !STATES.has(before[0]);
+    // "LA" alone is Louisiana's as well as a release's: never sure by it.
+    const release = (before.every(isNamePart) && !(before.length === 1 && before[0] === "la")) || off;
+    return (
+      release && after.every((word) => nearForm(word) || isNamePart(word)) && before.length + after.length > 0
+    );
+  };
+  const fromDrugRow = rest
+    .filter((line) => !isPlaceRow(line, isName) && sureOf(line))
+    .map(strengthIn)
+    .flatMap((found) => (found && found !== "open" ? [found.text] : []));
   const found: Record<LabelField, string | undefined> = {
     name: anyName,
     nameRead: anyName
@@ -1170,7 +1515,19 @@ export function readLabel(
       const [small, large] = [printOf(careful.name.value ?? ""), Math.max(0, ...listed.map(printOf))];
       if (key === "name" && small > 0 && large > small)
         return [key, { value: listed.find((name) => printOf(name) === large) }];
-      return [key, { value: careful[key].value ?? found[key] }];
+      const value = careful[key].value ?? found[key];
+      // Filled as read, and marked: a wrong direction must not stand as sure.
+      const doubt =
+        (key === "directions" &&
+          !!value &&
+          (!!told.doubt || unread.length > 0 || directionsInDoubt(value))) ||
+        // A strength from a row that is neither the name's nor a medicine's own may be another number.
+        (key === "strength" && !!value && !fromDrugRow.includes(value));
+      const cut =
+        key === "directions" &&
+        !!value &&
+        (!!told.cut || unread.some((line) => words(line.text).some(cutShort)) || directionsCut(value));
+      return [key, { value, ...(doubt && { doubt: true as const }), ...(cut && { cut: true as const }) }];
     }),
   ) as Record<LabelField, Answer>;
 }

@@ -13,7 +13,7 @@ export type ReviewRow<Key extends string = string> = {
   unsure: readonly Key[];
   /** The printed lines it came from. */
   source: string;
-  doubt: "stopped" | "unsure" | "past" | null;
+  doubt: "stopped" | "unsure" | "page" | "past" | null;
   /** Its `unsure` doubt is all in the fields `unsure` names: it goes with the last of them. */
   byField?: boolean;
   here: Here;
