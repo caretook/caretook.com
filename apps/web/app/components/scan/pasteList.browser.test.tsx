@@ -1,6 +1,6 @@
 import { SCAN_LABELS } from "@caretook/data/scan-labels";
 import { MEDICATION_PAGES } from "@caretook/data/scan-pages";
-import { afterEach, describe, expect, onTestFinished, test } from "vitest";
+import { afterEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { clearFlagOverrides, setFlagOverride } from "~/lib/app-shell/flags";
 import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
@@ -76,6 +76,7 @@ describe("Paste a list, on the website", () => {
       "It is read in your browser: nothing is sent or saved until you save.",
     );
     expect(document.querySelector("[data-scan-read]")).toBeNull();
+    expect(document.querySelector("[data-scan-said]")?.textContent).toBe("Reading starts by itself.");
     // The title has the focus, not the box: a phone's keyboard stays down.
     await expect.poll(() => document.activeElement?.tagName).toBe("H2");
     await paste(TABLE);
@@ -126,6 +127,27 @@ describe("Paste a list, on the website", () => {
     await expect.poll(reviewRows).toEqual(["unticked", "ticked", "unticked"]);
   });
 
+  test("Add medication: on a touch screen, which takes no drop, the sheet asks for none", async () => {
+    const { LIST, MEDICATION_ROUTES, world } = medicationWorld;
+    const real = window.matchMedia.bind(window);
+    const media = vi
+      .spyOn(window, "matchMedia")
+      .mockImplementation((query) =>
+        query === "(pointer: coarse)" ? ({ matches: true } as MediaQueryList) : real(query),
+      );
+    onTestFinished(() => media.mockRestore());
+    await renderWithDevice({
+      route: MEDICATION_ROUTES,
+      url: `${LIST}/new`,
+      role: "caretaker",
+      fixtures: [world()],
+    });
+    await userEvent.click(pasteButton());
+    const area = await found(() => document.querySelector<HTMLElement>("[data-scan-drop]"));
+    expect(area.textContent).toContain("Paste it, or choose a PDF");
+    expect(area.textContent).not.toContain("drop");
+  });
+
   test("Add medication: a PDF dropped on the sheet is read at once", async () => {
     const { LIST, MEDICATION_ROUTES, world } = medicationWorld;
     await renderWithDevice({
@@ -172,8 +194,9 @@ describe("Paste a list, on the website", () => {
       input.dispatchEvent(new Event("change", { bubbles: true }));
     };
     await pick(madeUpPdf([[]]));
+    // Said in the area, in the place of "Reading starts by itself.", so nothing under it moves.
     await expect
-      .poll(() => document.querySelector("[data-scan-screen] [role=alert]")?.textContent)
+      .poll(() => document.querySelector("[data-scan-said] [role=alert]")?.textContent)
       .toContain("This PDF is a picture");
     await pick(
       madeUpPdf([

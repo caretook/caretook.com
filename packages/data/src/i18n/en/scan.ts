@@ -37,6 +37,7 @@ export const scan = defineNamespace("scan", {
     open: "Paste text",
     // The sheet: what its drop area says where a PDF can be dropped (the website), a file chosen (a phone that scans) or neither.
     dropPdf: "Paste it, or drop a PDF here",
+    orPdf: "Paste it, or choose a PDF",
     orFile: "Paste it, or choose a file",
     only: "Paste it here",
     starts: "Reading starts by itself.",

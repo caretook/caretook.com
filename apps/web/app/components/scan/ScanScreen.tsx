@@ -172,7 +172,10 @@ function Screen<Kind extends string>({
           }
           privacy={t(scan.pdfOnly ? "paste.privacyBrowser" : "paste.privacy")}
           busy={busy}
-          status={status}
+          // At rest the area says that reading starts by itself.
+          status={
+            note.kind === "waiting" || note.kind === "starting" || note.kind === "looking" ? null : status
+          }
           foot={
             <>
               {canCapture &&

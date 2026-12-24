@@ -36,7 +36,7 @@ export function PasteSheet({
   privacy: string;
   /** A reading is under way: nothing more is taken until it ends. */
   busy: boolean;
-  /** How the reading is doing, and what went wrong. */
+  /** How the reading is doing, and what went wrong: said in the area, where the eye is. Null at rest. */
   status: ReactNode;
   /** What was read and still shows here (a label's fields). */
   children?: ReactNode;
@@ -52,6 +52,8 @@ export function PasteSheet({
   /** The box holds words: it has grown, and "Read it" is there. */
   const [typed, setTyped] = useState(false);
   const [over, setOver] = useState(false);
+  // A finger drops nothing: only where there is a mouse does the area ask for a drop.
+  const [touch] = useState(() => window.matchMedia("(pointer: coarse)").matches);
 
   // The title takes the focus as the sheet opens, never the box: a phone's keyboard stays down.
   useEffect(() => {
@@ -116,9 +118,20 @@ export function PasteSheet({
         >
           <ClipboardPaste aria-hidden="true" className="text-primary size-6" />
           <p className="font-medium">
-            {t(!files ? "paste.only" : files.pdfOnly ? "paste.dropPdf" : "paste.orFile")}
+            {t(
+              !files
+                ? "paste.only"
+                : !files.pdfOnly
+                  ? "paste.orFile"
+                  : touch
+                    ? "paste.orPdf"
+                    : "paste.dropPdf",
+            )}
           </p>
-          <p className="text-muted text-sm">{t("paste.starts")}</p>
+          {/* One place for both, so nothing under it moves when the reading starts or fails. */}
+          <div className="w-full text-sm" data-scan-said="">
+            {status ?? <p className="text-muted">{t("paste.starts")}</p>}
+          </div>
           {files && (
             <>
               <input
@@ -172,7 +185,6 @@ export function PasteSheet({
         <p className="text-muted text-sm" data-scan-privacy="">
           {privacy}
         </p>
-        {status}
         {children}
       </div>
       <div className="flex flex-wrap items-center justify-end gap-2 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">

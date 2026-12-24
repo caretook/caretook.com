@@ -37,6 +37,7 @@ export default {
       buttonPdf: "Pegar una lista o usar un PDF",
       open: "Pegar texto",
       dropPdf: "Pégalo, o suelta un PDF aquí",
+      orPdf: "Pégalo, o elige un PDF",
       orFile: "Pégalo, o elige un archivo",
       only: "Pégalo aquí",
       starts: "La lectura empieza sola.",
