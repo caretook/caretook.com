@@ -88,6 +88,7 @@ const fieldsFor = (
     key: "name",
     hint: "The medicine's name as printed, with its salt and release letters, without its strength or form. Not the brand after 'generic for'.",
     unsureShows: "nameRead",
+    needed: true,
     // A model would name the known part of a longer name, or a medicine a warning names.
     rulesOnly: true,
   },
@@ -96,6 +97,7 @@ const fieldsFor = (
     hint: "The strength with its unit, such as 20 mg",
     accept: asStrength,
     prove: saysStrength,
+    needed: true,
   },
   { key: "form", hint: "The form, such as tablet, capsule or cream", accept: asForm, prove: saysForm },
   {
@@ -103,6 +105,7 @@ const fieldsFor = (
     hint: "The full directions for taking or using it, word for word, and nothing after them",
     accept: asDirections,
     prove: saysDirections(matchName),
+    needed: true,
   },
   { key: "quantity", hint: "The quantity dispensed, the number only", accept: asCount },
   { key: "refillsLeft", hint: "The refills left, the number only", accept: asCount, prove: saysRefills },

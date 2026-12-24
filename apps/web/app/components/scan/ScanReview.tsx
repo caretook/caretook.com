@@ -3,11 +3,21 @@ import type { ReactNode } from "react";
 import type { Here, ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
 
 import { scan as scanText } from "@caretook/data/i18n";
-import { Pencil } from "lucide-react";
-import { useId, useRef, useState } from "react";
-import { Badge, Button, CheckField, ConfirmDialog, Field, Message } from "~/components/ui";
+import { CheckCheck, Pencil, Plus } from "lucide-react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { Badge, Button, ConfirmDialog, Field, Message } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
-import { canTick, editRow, isTouched, reviewRows, tickedRows, tickRow } from "~/lib/scan/reviewRows";
+import {
+  canTick,
+  editRow,
+  isTouched,
+  reviewRows,
+  tickAllOf,
+  tickedRows,
+  tickRow,
+  tickRows,
+} from "~/lib/scan/reviewRows";
 import { NamePicks } from "./NamePicks";
 import { ScanDialog } from "./ScanDialog";
 
@@ -30,10 +40,10 @@ export type ReviewWords<Key extends string> = {
   title: string;
   /** The button, for this many ticked rows: it says what it adds ("Add 2 contacts"). */
   add: (count: number) => string;
-  /** A row's first line: what it is. */
+  /** What a row is, in a line: its tick is named by it ("Add Lisinopril 10 mg"). */
   summary: (values: Partial<Record<Key, string>>) => string;
-  /** Its second line, when it has more to say. */
-  detail?: (values: Partial<Record<Key, string>>) => string | null;
+  /** A line under one of a row's values: what follows from it, said so it is checked with it. */
+  under?: (key: Key, values: Partial<Record<Key, string>>) => string | null;
   /** The badge on a row the group has under the same name, with something else said. */
   hereOther?: string;
   /** Under a row's name field while it is empty: what was read, and names to pick from. */
@@ -46,10 +56,15 @@ export type ReviewWords<Key extends string> = {
 export type ReviewSaved = { ok: true } | { failed: string; row?: number };
 
 /**
- * What a scanned page held, a row an entry, before anything is saved: a tick, what was read, the printed lines
- * it came from, and why a row isn't ticked. A row opens in place to its fields. Save hands the ticked rows to
+ * What a scanned page held, a row an entry, before anything is saved: a tick, each value read on a line of its
+ * own, the printed lines it came from, and why a row isn't ticked. A tap on a value edits it right there, one
+ * at a time; a row's fields with no value open together ("Add a detail", under its values). Save hands the ticked rows to
  * `save`, all or none; a refusal keeps every row as it stands. It knows no medication and no contact: `rules`
  * and `words` say what a row is.
+ *
+ * One of several checks walked in a row (Jot's "Check 3"): `step` says which in the title ("1 of 3"), `onSkip`
+ * gives a Skip beside Cancel, and `keep` takes the rows as they stand when it is left unsaved (Cancel, Skip),
+ * to open with again as `kept`; nothing is lost then, so leaving asks nothing.
  */
 export function ScanReview<Key extends string>({
   found,
@@ -58,8 +73,12 @@ export function ScanReview<Key extends string>({
   words,
   accept,
   pages,
+  step,
+  kept,
+  keep,
   save,
   onSaved,
+  onSkip,
   onCancel,
 }: {
   found: readonly ScanRow<Key>[];
@@ -69,28 +88,62 @@ export function ScanReview<Key extends string>({
   /** A typed value as it is kept: cut to its field's limit. */
   accept?: (key: Key, value: string) => string;
   pages?: { read: number; pages: number };
+  step?: { at: number; of: number };
+  /** The rows as an earlier look at this page left them: it opens with these. */
+  kept?: readonly ReviewRow<Key>[];
+  /** Left unsaved: the rows as they stand, for the caller to hold. */
+  keep?: (rows: readonly ReviewRow<Key>[]) => void;
   save: (rows: readonly ReviewRow<Key>[]) => Promise<ReviewSaved>;
   onSaved: (count: number) => void;
+  /** On to the next check, this one left as it stands. */
+  onSkip?: () => void;
   onCancel: () => void;
 }) {
   const t = useText(scanText);
-  const [opened] = useState(() => reviewRows(found, rules));
+  const [opened] = useState(() => (kept ? [...kept] : reviewRows(found, rules)));
   const [rows, setRows] = useState(opened);
-  const [open, setOpen] = useState<number | null>(null);
+  /** The one value being typed over, and the row whose empty fields are open, with which they were. */
+  const [editing, setEditing] = useState<{ row: number; key: Key } | null>(null);
+  const [adding, setAdding] = useState<{ row: number; keys: readonly Key[] } | null>(null);
   const [refused, setRefused] = useState<{ message: string; row?: number } | null>(null);
   const [saving, setSaving] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const out = useRef(false);
   const titleId = useId();
   const chosen = tickedRows(rows);
+  const all = tickAllOf(rows, rules);
+  /** The rows "Tick all" just ticked: "Untick all" takes those back, while they all still are. */
+  const [tickedAll, setTickedAll] = useState<readonly number[] | null>(null);
+  const undo = tickedAll?.every((id) => rows.find((row) => row.id === id)?.ticked) ? tickedAll : null;
+  const latest = useRef(rows);
+  useLayoutEffect(() => {
+    latest.current = rows;
+  }, [rows]);
+  const press = usePressEnd();
 
   // Never while a save is on its way: Escape and the phone's Back reach this too, and the write would finish.
   const cancel = () => {
     if (out.current) return;
-    if (isTouched(rows, opened)) setLeaving(true);
+    // What a box still open holds counts as touched: it is kept first, and then asked about.
+    flushSync(press.settle);
+    // Kept by the caller, nothing is lost by leaving: no question.
+    if (keep) {
+      keep(latest.current);
+      return onCancel();
+    }
+    if (isTouched(latest.current, opened)) setLeaving(true);
     else onCancel();
   };
+  const skip = () => {
+    if (out.current) return;
+    flushSync(press.settle);
+    keep?.(latest.current);
+    onSkip?.();
+  };
   const submit = async () => {
+    // A box still open keeps what it holds first, and at once.
+    flushSync(press.settle);
+    const chosen = tickedRows(latest.current);
     if (out.current || !chosen.length) return;
     out.current = true;
     setSaving(true);
@@ -108,6 +161,11 @@ export function ScanReview<Key extends string>({
         <div className="space-y-1 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-2">
           <h2 id={titleId} className="text-lg font-semibold">
             {words.title}
+            {step && (
+              <span className="text-muted ms-2 text-sm font-normal" data-scan-step="">
+                {t("review.step", step)}
+              </span>
+            )}
           </h2>
           <p className="text-muted text-sm">
             {t("review.found", { count: rows.length })}
@@ -122,13 +180,51 @@ export function ScanReview<Key extends string>({
               fields={fields}
               rules={rules}
               words={words}
-              open={open === row.id}
+              editing={editing?.row === row.id ? editing.key : null}
+              adding={adding?.row === row.id ? adding.keys : null}
+              afterPress={press.after}
               error={refused?.row === row.id ? refused.message : undefined}
-              onOpen={(yes) => setOpen(yes ? row.id : null)}
+              onEditing={(key) => setEditing({ row: row.id, key })}
+              onClosed={(key) => setEditing((now) => (now?.row === row.id && now.key === key ? null : now))}
+              onAdding={(keys) =>
+                setAdding((now) => (keys ? { row: row.id, keys } : now?.row === row.id ? null : now))
+              }
               onTick={() => setRows((now) => tickRow(now, row.id, rules))}
-              onEdit={(key, value) => setRows((now) => editRow(now, row.id, key, value, rules, accept))}
+              onEdit={(key, value, was) =>
+                setRows((now) =>
+                  // What a box kept as it was left gives way to a value set since (a picked name).
+                  was !== undefined && (now.find((one) => one.id === row.id)?.values[key] ?? "") !== was
+                    ? now
+                    : editRow(now, row.id, key, value, rules, accept),
+                )
+              }
             />
           ))}
+          {/* The last thing in the list, under the last row: reaching it means having passed every row. Plain, the
+              one primary is Add; a long page of right rows is one tap, not one each. */}
+          {(undo ?? all) && (
+            <li className="py-3">
+              <Button
+                icon={CheckCheck}
+                disabled={saving}
+                className="w-full"
+                data-scan-tick-all={undo ? "off" : "on"}
+                onClick={() => {
+                  flushSync(press.settle);
+                  const ids = undo ?? tickAllOf(latest.current, rules)?.ids ?? [];
+                  setRows((now) => tickRows(now, ids, !undo));
+                  setTickedAll(undo ? null : ids);
+                }}
+              >
+                {undo
+                  ? t("review.untickAll")
+                  : all &&
+                    `${t("review.tickAll", { n: all.ids.length })}${
+                      all.look ? ` · ${t("review.needLook", { count: all.look })}` : ""
+                    }`}
+              </Button>
+            </li>
+          )}
         </ul>
         <div className="space-y-2 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
           <Message tone="error">{refused && refused.row === undefined ? refused.message : ""}</Message>
@@ -136,6 +232,11 @@ export function ScanReview<Key extends string>({
             <Button disabled={saving} onClick={cancel}>
               {t("cancel")}
             </Button>
+            {onSkip && (
+              <Button disabled={saving} data-scan-skip="" onClick={skip}>
+                {t("review.skip")}
+              </Button>
+            )}
             <Button
               variant="primary"
               disabled={!chosen.length}
@@ -164,14 +265,84 @@ export function ScanReview<Key extends string>({
 const HERE_BADGE = (here: Here, t: (key: "review.here") => string, other?: string) =>
   here === "other" && other ? other : t("review.here");
 
+/** A label's column and its value's: one width down a row, so the values line up. */
+const LINE = "grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-2";
+/** A value as a line to tap: the whole line is the button, the pencil its sign. */
+const TAP =
+  "rounded-field motion-colors hover:bg-base-200 active:bg-base-300 -mx-2 flex min-h-11 w-[calc(100%+1rem)] items-start gap-2 px-2 py-2.5 text-start";
+
+/** How long a box left by a press waits for that press's click before it settles anyway. */
+const PRESS_LIMIT_MS = 500;
+
+/**
+ * Holds what leaving a box changes until the press that left it is over. A box that kept its value or closed
+ * the moment it was left would move what is under the finger before the click is aimed, and the tap would land
+ * on nothing, or on something else. A mouse leaves the box at its press and a finger only after it has lifted,
+ * so neither is waited for: `after` runs at the click, once what was clicked has heard of it, or after a moment
+ * when the press makes none. A box left by a key settles at once. `settle` does it now: it leaves the box in
+ * hand, for a phone that leaves none when a button is tapped.
+ */
+function usePressEnd(): { after: (run: () => void) => void; settle: () => void } {
+  const [held] = useState(() => {
+    const waiting: (() => void)[] = [];
+    let byKey = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const flush = () => {
+      clearTimeout(timer);
+      timer = undefined;
+      for (const run of waiting.splice(0)) run();
+    };
+    const leave = (clicked?: EventTarget | null) => {
+      const box = document.activeElement;
+      if (
+        box instanceof HTMLElement &&
+        box.closest("[data-scan-row] :is(input:not([type=checkbox]), textarea, select)")
+      ) {
+        if (!(clicked instanceof Node && box.contains(clicked))) box.blur();
+      }
+    };
+    return {
+      key: () => (byKey = true),
+      press: () => (byKey = false),
+      /** Before what was clicked hears of it, the box in hand is left; after it has, what that left is done. */
+      leave: (e: MouseEvent) => leave(e.target),
+      settle: () => (leave(), flush()),
+      after: (run: () => void) => {
+        if (byKey) return run();
+        waiting.push(run);
+        timer ??= setTimeout(flush, PRESS_LIMIT_MS);
+      },
+      flush,
+    };
+  });
+  useEffect(() => {
+    window.addEventListener("keydown", held.key, true);
+    window.addEventListener("pointerdown", held.press, true);
+    window.addEventListener("click", held.leave, true);
+    window.addEventListener("click", held.flush);
+    return () => {
+      window.removeEventListener("keydown", held.key, true);
+      window.removeEventListener("pointerdown", held.press, true);
+      window.removeEventListener("click", held.leave, true);
+      window.removeEventListener("click", held.flush);
+      held.flush();
+    };
+  }, [held]);
+  return held;
+}
+
 function ReviewItem<Key extends string>({
   row,
   fields,
   rules,
   words,
-  open,
+  editing,
+  adding,
+  afterPress,
   error,
-  onOpen,
+  onEditing,
+  onClosed,
+  onAdding,
   onTick,
   onEdit,
 }: {
@@ -179,11 +350,19 @@ function ReviewItem<Key extends string>({
   fields: readonly ReviewField<Key>[];
   rules: ReviewRules<Key>;
   words: ReviewWords<Key>;
-  open: boolean;
+  /** The field whose value is open as a box. */
+  editing: Key | null;
+  /** The fields that had no value, open as boxes until the last of them is left. */
+  adding: readonly Key[] | null;
+  afterPress: (run: () => void) => void;
   error?: string;
-  onOpen: (open: boolean) => void;
+  onEditing: (key: Key) => void;
+  /** A value's box was left: it closes, unless another has opened since. */
+  onClosed: (key: Key) => void;
+  onAdding: (keys: readonly Key[] | null) => void;
   onTick: () => void;
-  onEdit: (key: Key, value: string) => void;
+  /** `was`: the value a left box started from; its keeping counts only while the row still holds that. */
+  onEdit: (key: Key, value: string, was?: string) => void;
 }) {
   const t = useText(scanText);
   const name = words.summary(row.values);
@@ -203,105 +382,259 @@ function ReviewItem<Key extends string>({
       : []),
   ];
   const note = words.note?.(row);
+  const shown = fields.filter((field) => field.shows?.(row.values) ?? true);
+  const labelOf = (field: ReviewField<Key>) =>
+    typeof field.label === "string" ? field.label : field.label(row.values);
+  const saidOf = (field: ReviewField<Key>) => {
+    const value = row.values[field.key] ?? "";
+    return field.options?.find((option) => option.value === value)?.label ?? value;
+  };
+  const named = shown.find((field) => field.key === rules.name);
+  const rest = shown.filter((field) => field.key !== rules.name);
+  const empty = rest.filter((field) => !row.values[field.key]);
+  /** A field's box: one being typed over closes as it is left; an empty one stays for the next. */
+  const box = (field: ReviewField<Key>, typing: boolean, named = false) => (
+    <ValueBox
+      field={field}
+      label={labelOf(field)}
+      placeholder={named ? labelOf(field) : undefined}
+      value={row.values[field.key] ?? ""}
+      typing={typing}
+      onKeep={(value, was) => onEdit(field.key, value, was)}
+      after={afterPress}
+      onClose={() => typing && onClosed(field.key)}
+    />
+  );
   return (
-    <li className="space-y-2 py-3" data-scan-row={row.ticked ? "ticked" : "unticked"}>
-      <div className="flex items-start gap-2">
-        <CheckField
-          className="min-w-0 grow"
-          label={<span className="font-medium wrap-anywhere">{name || t("review.unnamed")}</span>}
-          help={words.detail?.(row.values) ?? undefined}
+    <li className="flex items-start gap-2 py-3" data-scan-row={row.ticked ? "ticked" : "unticked"}>
+      {/* The tick is its own target, apart from the values: a tap on a name edits it and ticks nothing. */}
+      <label className="-ms-2.5 -mt-0.5 grid size-11 shrink-0 place-items-center">
+        <input
+          type="checkbox"
+          className="checkbox"
+          aria-label={t("review.tick", { name: name || t("review.unnamed") })}
           checked={row.ticked}
           disabled={!tickable}
           onChange={onTick}
         />
-        <Button
-          size="sm"
-          icon={Pencil}
-          expanded={open}
-          aria-label={name ? t("review.editNamed", { name }) : t("review.edit")}
-          onClick={() => onOpen(!open)}
-        >
-          {open ? t("review.editDone") : t("review.edit")}
-        </Button>
-      </div>
-      {badges.length > 0 && (
-        <p className="flex flex-wrap gap-1.5 ps-9">
-          {badges.map(({ id, tone, text }) => (
-            <Badge key={id} tone={tone} data-scan-badge={id}>
-              {text}
-            </Badge>
-          ))}
-        </p>
-      )}
-      {note && (
-        <p className="ps-9 text-sm" data-scan-note="">
-          {note}
-        </p>
-      )}
-      <p className="text-muted ps-9 text-sm" data-scan-source="">
-        <span>{t("review.source")}</span> <span className="whitespace-pre-line">{row.source}</span>
-      </p>
-      {open && (
-        <div className="space-y-3 ps-9" data-scan-row-fields="">
-          {fields
-            .filter((field) => field.shows?.(row.values) ?? true)
-            .map((field) => (
-              <div key={field.key} className="space-y-2">
-                <Field
-                  label={typeof field.label === "string" ? field.label : field.label(row.values)}
-                  kind={field.options ? "select" : field.long ? "textarea" : "input"}
-                >
-                  {(control) =>
-                    field.options ? (
-                      <select
-                        {...control}
-                        value={row.values[field.key] ?? ""}
-                        onChange={(e) => onEdit(field.key, e.target.value)}
-                      >
-                        <option value="" />
-                        {field.options.map(({ value, label }) => (
-                          <option key={value} value={value}>
-                            {label}
-                          </option>
-                        ))}
-                      </select>
-                    ) : field.long ? (
-                      <textarea
-                        {...control}
-                        // A new value from outside (a picked name) starts the box afresh; typing commits on leaving it.
-                        key={row.values[field.key] ?? ""}
-                        rows={2}
-                        maxLength={field.maxLength}
-                        defaultValue={row.values[field.key] ?? ""}
-                        onBlur={(e) =>
-                          e.target.value.trim() !== (row.values[field.key] ?? "") &&
-                          onEdit(field.key, e.target.value)
-                        }
-                      />
-                    ) : (
-                      <input
-                        {...control}
-                        key={row.values[field.key] ?? ""}
-                        maxLength={field.maxLength}
-                        defaultValue={row.values[field.key] ?? ""}
-                        onBlur={(e) =>
-                          e.target.value.trim() !== (row.values[field.key] ?? "") &&
-                          onEdit(field.key, e.target.value)
-                        }
-                      />
-                    )
-                  }
-                </Field>
-                {field.key === rules.name && picks && (
-                  <NamePicks {...picks} onPick={(near) => onEdit(field.key, near)} />
-                )}
+      </label>
+      <div className="min-w-0 grow space-y-2">
+        {/* The value lines stand one on the other, each as tall as a touch needs and no taller. */}
+        <div>
+          {named &&
+            // A row with no name is set right without a tap: its name is a box already.
+            (editing === named.key || !tickable ? (
+              <div className="space-y-2 pb-2">
+                {box(named, tickable, true)}
+                {picks && <NamePicks {...picks} onPick={(near) => onEdit(named.key, near)} />}
               </div>
+            ) : (
+              <button
+                type="button"
+                className={TAP}
+                aria-label={t("review.editValue", { label: labelOf(named), value: saidOf(named) })}
+                data-scan-value={named.key}
+                onClick={() => onEditing(named.key)}
+              >
+                <span className="min-w-0 grow font-medium wrap-anywhere">{saidOf(named)}</span>
+                <Pencil aria-hidden="true" className="text-muted mt-1 size-3.5 shrink-0" />
+              </button>
             ))}
+          {rest
+            .filter((field) => row.values[field.key] || adding?.includes(field.key))
+            .map((field) => {
+              const under = words.under?.(field.key, row.values);
+              // Filled, a box opened empty stays a box until they close together: nothing moves under a tap.
+              const blank = !!adding?.includes(field.key);
+              return (
+                <div key={field.key} data-scan-row-field={field.key}>
+                  {editing === field.key || blank ? (
+                    <div
+                      className={`${LINE} items-start py-1`}
+                      data-scan-blank={blank ? "" : undefined}
+                      // The empty boxes close together, once the last of them is left.
+                      onBlur={(e) => {
+                        const next = e.relatedTarget instanceof Element ? e.relatedTarget : null;
+                        if (blank && !next?.closest("[data-scan-blank]")) afterPress(() => onAdding(null));
+                      }}
+                    >
+                      <span aria-hidden="true" className="text-muted pt-2.5 text-sm wrap-anywhere">
+                        {labelOf(field)}
+                      </span>
+                      {box(
+                        field,
+                        // The cursor goes to the first empty box as they open, and never back to it once it
+                        // holds a value: the next box tapped keeps it.
+                        editing === field.key || (field.key === adding?.[0] && !row.values[field.key]),
+                      )}
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      className={TAP}
+                      aria-label={t("review.editValue", { label: labelOf(field), value: saidOf(field) })}
+                      data-scan-value={field.key}
+                      onClick={() => onEditing(field.key)}
+                    >
+                      <span className={`${LINE} min-w-0 grow items-start`}>
+                        <span className="text-muted text-sm wrap-anywhere">{labelOf(field)}</span>
+                        <span className="wrap-anywhere whitespace-pre-line">{saidOf(field)}</span>
+                      </span>
+                      <Pencil aria-hidden="true" className="text-muted mt-1 size-3.5 shrink-0" />
+                    </button>
+                  )}
+                  {under && (
+                    <p className={`${LINE} text-muted pb-1 text-sm`} data-scan-under="">
+                      <span className="col-start-2">{under}</span>
+                    </p>
+                  )}
+                </div>
+              );
+            })}
+          {/* Under the values, where the labels start: pressed, the empty boxes stand in its place. */}
+          {empty.length > 0 && !adding && (
+            <Button
+              variant="ghost"
+              size="sm"
+              icon={Plus}
+              className="-ms-2"
+              data-scan-add-detail=""
+              onClick={() => onAdding(empty.map((field) => field.key))}
+            >
+              {t("review.addDetail")}
+            </Button>
+          )}
         </div>
-      )}
-      <Message tone="error" className="ps-9">
-        {error ?? ""}
-      </Message>
+        {badges.length > 0 && (
+          <p className="flex flex-wrap gap-1.5">
+            {badges.map(({ id, tone, text }) => (
+              <Badge key={id} tone={tone} data-scan-badge={id}>
+                {text}
+              </Badge>
+            ))}
+          </p>
+        )}
+        {note && (
+          <p className="text-sm" data-scan-note="">
+            {note}
+          </p>
+        )}
+        <p className="text-muted text-sm" data-scan-source="">
+          <span>{t("review.source")}</span> <span className="whitespace-pre-line">{row.source}</span>
+        </p>
+        <Message tone="error">{error ?? ""}</Message>
+      </div>
     </li>
+  );
+}
+
+/**
+ * One value's box, where the value stood. Leaving it keeps what it holds, and so does Enter in a box of one
+ * line; Escape puts back what was there. `typing`: it was opened by a tap, so it takes the cursor.
+ */
+function ValueBox<Key extends string>({
+  field,
+  label,
+  placeholder,
+  value,
+  typing,
+  after,
+  onKeep,
+  onClose,
+}: {
+  field: ReviewField<Key>;
+  label: string;
+  /** Said in an empty box that has no label beside it. */
+  placeholder?: string;
+  value: string;
+  typing: boolean;
+  /** Runs what leaving changes once the press that left the box is over (`usePressEnd`). */
+  after: (run: () => void) => void;
+  onKeep: (value: string, was?: string) => void;
+  onClose: () => void;
+}) {
+  const dropped = useRef(false);
+  const now = useRef({ value, onKeep, onClose });
+  useEffect(() => {
+    now.current = { value, onKeep, onClose };
+  });
+  /** Leaving keeps and closes once the press that left it is over. */
+  const leave = (typed: string) => {
+    const keeps = !dropped.current && typed.trim() !== value;
+    dropped.current = false;
+    after(() => {
+      if (keeps) now.current.onKeep(typed, value);
+      now.current.onClose();
+    });
+  };
+  const keys = (e: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
+    const box = e.currentTarget;
+    if (e.key === "Enter" && !field.long && !field.options) box.blur();
+    // In a box nobody opened, with nothing typed, Escape is the review's.
+    if (e.key !== "Escape" || (!typing && box.value.trim() === value)) return;
+    // The key is this box's: the review under it stays open, and the box says again what it said.
+    e.preventDefault();
+    e.stopPropagation();
+    dropped.current = true;
+    box.value = value;
+    box.blur();
+  };
+  return (
+    <Field
+      label={label}
+      labelHidden
+      kind={field.options ? "select" : field.long ? "textarea" : "input"}
+      className="min-w-0"
+    >
+      {(control) =>
+        field.options ? (
+          <select
+            {...control}
+            // eslint-disable-next-line jsx-a11y/no-autofocus -- the person tapped this value to change it
+            autoFocus={typing}
+            value={value}
+            onChange={(e) => {
+              onKeep(e.target.value);
+              after(onClose);
+            }}
+            onBlur={() => after(onClose)}
+            onKeyDown={keys}
+          >
+            <option value="" />
+            {field.options.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        ) : field.long ? (
+          <textarea
+            {...control}
+            // A new value from outside (a picked name) starts the box afresh; typing is kept on leaving it.
+            key={value}
+            // eslint-disable-next-line jsx-a11y/no-autofocus -- the person tapped this value to change it
+            autoFocus={typing}
+            rows={2}
+            maxLength={field.maxLength}
+            placeholder={placeholder}
+            defaultValue={value}
+            onBlur={(e) => leave(e.target.value)}
+            onKeyDown={keys}
+          />
+        ) : (
+          <input
+            {...control}
+            key={value}
+            // eslint-disable-next-line jsx-a11y/no-autofocus -- the person tapped this value to change it
+            autoFocus={typing}
+            maxLength={field.maxLength}
+            placeholder={placeholder}
+            defaultValue={value}
+            onBlur={(e) => leave(e.target.value)}
+            onKeyDown={keys}
+          />
+        )
+      }
+    </Field>
   );
 }

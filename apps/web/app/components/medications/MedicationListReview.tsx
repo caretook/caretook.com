@@ -103,19 +103,12 @@ export function MedicationListReview({
         add: (count) => said("list.add", { count }),
         hereOther: said("list.otherStrength"),
         summary: ({ name, strength }) => (name ? medicationTitle({ name, strength }) : (strength ?? "")),
-        detail: (values) => {
-          const { schedule } = draftOf(values);
-          return (
-            [
-              values.form && formWords(values.form),
-              values.directions,
-              values.reason && said("list.reason", { reason: values.reason }),
-              // Proposed from the directions: said, so it is checked with them.
-              schedule && said("list.schedule", { schedule: scheduleText(schedule, passes, null, words) }),
-            ]
-              .filter(Boolean)
-              .join(" · ") || null
-          );
+        // Proposed from the directions: said under them, so it is checked with them.
+        under: (key, values) => {
+          const schedule = key === "directions" ? draftOf(values).schedule : null;
+          return schedule
+            ? said("list.schedule", { schedule: scheduleText(schedule, passes, null, words) })
+            : null;
         },
         picks: ({ values: { nameRead } }) =>
           nameRead

@@ -15,6 +15,8 @@ export type ScanField<Key extends string = string> = {
   rulesOnly?: true;
   /** The quiet field to show, unticked, while this one isn't sure. */
   unsureShows?: Key;
+  /** The form most needs it: a scan has enough to hand off once every such field has a value (`hasEnough`). */
+  needed?: true;
 };
 
 /**
