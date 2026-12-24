@@ -104,27 +104,43 @@ describe("a lab report in Jot", () => {
     expect(await entries("labResults")).toHaveLength(before);
   });
 
-  test("a report with no date is never saved on a day nobody chose: Add waits for the day, and the entry takes it", async () => {
-    const { entries } = await open();
-    const before = (await entries("labResults")).length;
-    await paste(
-      "Test\tResult\tUnits\tReference Range\nSodium\t139\tmmol/L\t135 - 145\nPotassium\t4.1\tmmol/L\t3.5 - 5.1",
-    );
-    await expect.poll(lines).toEqual(["labResults"]);
-    await userEvent.click(inLine("Check"));
-    const add = await inReview(/^Add \d+ results$/);
-    expect((await found(review)).querySelector("[data-scan-lead]")?.textContent).toContain("pick the day");
-    // No day yet, not even today's.
-    expect(postedDay("scan-day") ?? "").toBe("");
-    await expect.element(add).toBeDisabled();
-    await typeDay("scan-day", "2026-03-04");
-    await expect.poll(() => postedDay("scan-day")).toBe("2026-03-04");
-    await userEvent.click(add);
-    await expect.poll(lines).toEqual(["added"]);
-    const saved = await entries("labResults");
-    expect(saved).toHaveLength(before + 1);
-    expect(saved.filter(({ occurred_at }) => occurred_at.startsWith("2026-03-04"))).toHaveLength(1);
-  });
+  const TABLE =
+    "Test\tResult\tUnits\tReference Range\nSodium\t139\tmmol/L\t135 - 145\nPotassium\t4.1\tmmol/L\t3.5 - 5.1";
+  const ticks = () =>
+    [...(review()?.querySelectorAll<HTMLElement>("[data-scan-row]") ?? [])].map((row) => row.dataset.scanRow);
+
+  test.each([
+    ["no date", TABLE],
+    // A birth date is nobody's day of results.
+    ["only a birth date", `Patient: Avery Samplewood\nDOB: 03/14/1948\n${TABLE}`],
+  ])(
+    "a report with %s is never saved on a day nobody chose: nothing ticks and Add waits until the day is picked",
+    async (_, text) => {
+      const { entries } = await open();
+      const before = (await entries("labResults")).length;
+      await paste(text);
+      await expect.poll(lines).toEqual(["labResults"]);
+      await userEvent.click(inLine("Check"));
+      await expect.poll(ticks).toEqual(["unticked", "unticked"]);
+      // No day yet, not even today's, and nothing to add.
+      expect(postedDay("scan-day") ?? "").toBe("");
+      expect(
+        [...(review()?.querySelectorAll<HTMLButtonElement>("button") ?? [])].filter(
+          (one) => /^Add/.test(one.textContent) && !one.disabled,
+        ),
+      ).toEqual([]);
+      await typeDay("scan-day", "2026-03-04");
+      await expect.poll(() => postedDay("scan-day")).toBe("2026-03-04");
+      // The day was each row's only doubt: picked, they tick.
+      await expect.poll(ticks).toEqual(["ticked", "ticked"]);
+      await userEvent.click(await inReview(/^Add 2 results$/));
+      await expect.poll(lines).toEqual(["added"]);
+      const saved = await entries("labResults");
+      expect(saved).toHaveLength(before + 1);
+      expect(saved.filter(({ occurred_at }) => occurred_at.startsWith("2026-03-04"))).toHaveLength(1);
+      expect(saved.some(({ occurred_at }) => occurred_at.startsWith("1948"))).toBe(false);
+    },
+  );
 
   test("a page of several dates is an entry a date, and one Undo takes them all", async () => {
     const { entries } = await open();
