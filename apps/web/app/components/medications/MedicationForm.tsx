@@ -178,7 +178,8 @@ export function MedicationForm({
   );
 
   // A field a scan fills starts afresh with its value (its key is the scan's number); the rest stay as they are.
-  const [scanning, setScanning] = useState(false);
+  // `toForm`: the form held something of the person's as the scan opened, so a label fills it with no check.
+  const [scanning, setScanning] = useState<false | { toForm: boolean }>(false);
   const [fill, setFill] = useState<ScanFill>(opened);
   const [scans, setScans] = useState(wasHanded ? 1 : 0);
   const touched = useRef({ type: false, schedule: false });
@@ -521,7 +522,7 @@ export function MedicationForm({
           pdf={scanWords("paste.buttonPdf")}
           scans={labelScan || listScan}
           pastes={listScan}
-          onClick={() => setScanning(true)}
+          onClick={() => setScanning({ toForm: edited.current })}
         >
           {scanWords("medication.button")}
         </ScanButton>
@@ -608,6 +609,8 @@ export function MedicationForm({
         <Suspense>
           <MedicationScan
             passes={passes}
+            providers={providers}
+            toForm={scanning.toForm}
             onDone={scanned}
             onScanned={listScanned}
             onCancel={() => setScanning(false)}

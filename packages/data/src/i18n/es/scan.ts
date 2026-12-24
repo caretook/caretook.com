@@ -77,6 +77,8 @@ export default {
       twice: "Dos veces en esta página",
       stopped: "Suspendido",
       check: "Revísalo",
+      looksRight: "¿Se ve bien? ({{n}})",
+      checkThese: "Revisa estos ({{n}})",
       noName: "Le falta el nombre",
       source: "De la página:",
       tick: "Agregar {{name}}",
@@ -95,6 +97,16 @@ export default {
       leave: "Salir",
       stay: "Seguir revisando",
       refused: "No se pudo guardar, así que no se agregó nada. Inténtalo de nuevo.",
+    },
+    check: {
+      title: "Revisa este medicamento",
+      line: "Compáralo con la etiqueta y agrégalo.",
+      add: "Agregar medicamento",
+      more: "Más detalles",
+      also: "También se leyó: {{fields}}",
+      source: "De la etiqueta:",
+      noContact:
+        "No está en tus contactos, así que no se vincula aquí: {{names}}. En Más detalles puedes agregarlo.",
     },
     medication: {
       button: "Escanear",

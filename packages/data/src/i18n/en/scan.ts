@@ -77,6 +77,9 @@ export const scan = defineNamespace("scan", {
     twice: "Twice on this page",
     stopped: "Stopped",
     check: "Check this",
+    // The two sections of a review, each with its count: what was read clearly, then what has a question.
+    looksRight: "Looks right? ({{n}})",
+    checkThese: "Check these ({{n}})",
     noName: "Needs a name",
     source: "From the page:",
     // A row's tick, and a value as a line to tap, for a screen reader: "Add Lisinopril 10 mg", "Edit strength, 10 mg".
@@ -97,6 +100,16 @@ export const scan = defineNamespace("scan", {
     leave: "Leave",
     stay: "Keep checking",
     refused: "Couldn't save, so nothing was added. Try again.",
+  },
+  // One scanned label's quick check, in place of the form: compare, fix with a tap, add.
+  check: {
+    title: "Check this medication",
+    line: "Compare with the label, then add.",
+    add: "Add medication",
+    more: "More details",
+    also: "Also read: {{fields}}",
+    source: "From the label:",
+    noContact: "Not in your contacts, so not linked here: {{names}}. More details can add it.",
   },
   // A medicine's label or a whole medication list, from Add medication.
   medication: {
