@@ -55,6 +55,7 @@ export { todoPages } from "./en/todoPages";
 export { groupSettings } from "./en/groupSettings";
 export { setup } from "./en/setup";
 export { connections } from "./en/connections";
+export { scan } from "./en/scan";
 export { groupPages } from "./en/groupPages";
 export { accountSettings } from "./en/accountSettings";
 export { visitPrepSheet } from "./en/visitPrepSheet";

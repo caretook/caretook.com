@@ -1,0 +1,61 @@
+// Reading printed text into a draft: what a scan looks for (a target), the lines
+// it gathers and how sure it is. Pure: no camera, no list, no screen.
+export { type DrugNames, drugNames, matchDrug, nearDrug, nearestDrugs, readsNoName } from "./drugMatch";
+export {
+  type Gathered,
+  gatheredLines,
+  gatherLines,
+  NOTHING_GATHERED,
+  NOTHING_NUMBERED,
+  type Numbered,
+  type SeenLine,
+  rowsApart,
+  withIds,
+} from "./gatherLines";
+export { type ListedField } from "./medicationListRules";
+export { medicationListTarget, weighList } from "./medicationListTarget";
+export {
+  medicationTarget,
+  type ScannedField,
+  type ScannedMedication,
+  type ScannedProduct,
+  weighLabel,
+} from "./medicationTarget";
+export { type PageRow, pageRows } from "./pageRows";
+export { PASTED_MAX, pastedText } from "./pastedText";
+export { printedDay } from "./medicationRules";
+export { fieldsToAsk, keepRead } from "./provenance";
+export {
+  type CutEnds,
+  cutEnds,
+  cutParts,
+  FILL_FIRST,
+  type KnowsWord,
+  level,
+  type ScanBarcode,
+  type ScanBox,
+  type ScanCandidate,
+  type ScanLine,
+  scanLinesText,
+  type ScanText,
+  scanTokens,
+} from "./scanText";
+export {
+  fill,
+  type Filled,
+  filledReading,
+  finalReading,
+  settle,
+  type Settled,
+  settledReading,
+} from "./settle";
+export type { Reading, ScanField, ScanListTarget, ScanRow, ScanTarget } from "./target";
+export { type ScanKind, type ScanReader, whatIsIt } from "./whatIsIt";
+export { bareContactName, type ContactField, type ContactKind, placeKindOf } from "./contactRules";
+export {
+  contactsTarget,
+  isContactKind,
+  isPlaceContact,
+  type ScannedContact,
+  weighContacts,
+} from "./contactsTarget";

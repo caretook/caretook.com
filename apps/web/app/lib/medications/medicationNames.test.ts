@@ -1,7 +1,9 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { listedNames, nameLists } from "./drugNames";
 import { MEDICATION_NAMES } from "./medicationNameList";
 import { MEDICATION_SUGGESTION_LIMIT, medicationNameSuggestions } from "./medicationNames";
-import { foldSearchText } from "@caretook/data/domain";
+import { foldSearchText, matchDrug } from "@caretook/data/domain";
 
 const names = (...list: string[]) => list.map((name) => ({ name }));
 
@@ -92,5 +94,31 @@ describe("medicationNameSuggestions", () => {
     expect(new Set(generics.map(foldSearchText)).size).toBe(generics.length);
     const brands = MEDICATION_NAMES.map((n) => /\(([^)]*)\)$/.exec(n)?.[1]?.split(", ") ?? []);
     expect(brands.filter((b) => b.length > 2)).toEqual([]);
+  });
+});
+
+describe("the long list", () => {
+  const file = readFileSync(new URL("./data/drugNames.txt", import.meta.url), "utf8");
+
+  it("comes after the short one, which keeps its own entries", () => {
+    const { suggested, names: matched } = nameLists(["Lisinopril", "Tylenol", "Lixisenatide"]);
+    expect(medicationNameSuggestions("li", [], { names: suggested }).slice(-2)).toEqual([
+      "Lithium (Lithobid)",
+      "Lixisenatide",
+    ]);
+    expect(suggested.filter((name) => /lisinopril|tylenol/i.test(name))).toEqual([
+      "Acetaminophen (Tylenol)",
+      "Lisinopril (Zestril, Prinivil)",
+    ]);
+    expect(matchDrug("TYLENOL", matched)).toBe("Tylenol");
+  });
+
+  it("holds a name a line, none of them an everyday word of a label", () => {
+    const long = listedNames(file);
+    expect(long.length).toBeGreaterThan(3000);
+    expect(long.filter((name) => name !== name.trim() || name.length > 40)).toEqual([]);
+    const lists = nameLists(long);
+    for (const word of ["Water", "Tablet", "Take", "Daily", "Pharmacy", "Refills", "Sodium", "Food"])
+      expect(matchDrug(word, lists.names), word).toBeNull();
   });
 });

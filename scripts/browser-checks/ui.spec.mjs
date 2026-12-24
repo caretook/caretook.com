@@ -3,7 +3,8 @@
 // width in dark and one at a desktop's in light: the user menu opens on a dark
 // or light surface, the add sheet is full screen at 420 and centred at 1280 on
 // the theme's surface, and nothing (React Aria's styles included) breaks the
-// CSP or throws.
+// CSP or throws. And the website's PDF reader, whose package starts a worker
+// of its own: it reads a PDF under the same CSP.
 //
 // Behaviour is in component tests, which run the same screens in Chromium
 // against the test device: every menu, sheet, popover, confirm, chip group,
@@ -12,7 +13,15 @@
 // components/ui/primitives.browser.test.tsx), and account and group settings
 // (routes/app/settings/settings.browser.test.tsx,
 // routes/app/groups/settings/groupSettings.browser.test.tsx).
-import { DEV_FAMILY_TIMELINE, addButton, addToTimeline, expect, signIn, test } from "./fixtures.mjs";
+import {
+  DEV_FAMILY,
+  DEV_FAMILY_TIMELINE,
+  addButton,
+  addToTimeline,
+  expect,
+  signIn,
+  test,
+} from "./fixtures.mjs";
 
 /** Lightness (0–1) of the first opaque background at or above `el`: oklch or oklab (a mixed one) from the theme, or rgb. */
 const lightness = (el) => {
@@ -103,3 +112,49 @@ for (const [width, scheme, tag] of [
     });
   });
 }
+
+/** A made-up one-page PDF of typed lines, as the reader's own tests make them (apps/web/test/madeUpPdf.ts). */
+const madeUpPdf = (lines) => {
+  const drawn = lines.map((line, i) => `BT /F1 12 Tf 40 ${700 - 24 * i} Td (${line}) Tj ET`).join("\n");
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [4 0 R] /Count 1 >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 5 0 R >>",
+    `<< /Length ${drawn.length} >>\nstream\n${drawn}\nendstream`,
+  ];
+  let file = "%PDF-1.4\n";
+  const starts = objects.map((object, i) => {
+    const at = file.length;
+    file += `${i + 1} 0 obj\n${object}\nendobj\n`;
+    return at;
+  });
+  const xref = file.length;
+  file += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  file += starts.map((at) => `${String(at).padStart(10, "0")} 00000 n \n`).join("");
+  file += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return Buffer.from(file, "latin1");
+};
+
+test("a PDF is read in the browser, under the CSP", async ({ device }) => {
+  const { page, errors } = await device("pdf", { viewport: { width: 1280, height: 900 } });
+  await signIn(page, "member@example.com");
+  await page.goto(`/app/groups/${DEV_FAMILY}/medications/list/new`);
+  const open = page.locator('[data-scan-button="paste"]');
+  await expect(open).toBeVisible({ timeout: 45_000 });
+  await open.click();
+  await page.locator("[data-scan-file]").setInputFiles({
+    name: "made-up-list.pdf",
+    mimeType: "application/pdf",
+    buffer: madeUpPdf([
+      "Lisinopril 10 mg tablet",
+      "Take 1 tablet by mouth daily",
+      "Metformin 500 mg tablet",
+      "Take 1 tablet by mouth twice daily",
+    ]),
+  });
+  // The rows are its two medicines: read by the package's worker, a file of ours.
+  await expect(page.locator("[data-scan-review] [data-scan-row]")).toHaveCount(2, { timeout: 30_000 });
+  // A CSP violation fails the test by itself (fixtures.mjs).
+  expect(errors.filter((e) => e.includes("exception]"))).toEqual([]);
+});

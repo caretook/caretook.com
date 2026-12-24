@@ -3,7 +3,7 @@ import type { CreateResult } from "~/lib/core/api";
 import type { RecipientRow } from "~/lib/medications/medications.sync";
 
 import { medicationPages } from "@caretook/data/i18n";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { redirect, useLocation, useNavigate } from "react-router";
 import { Sheet } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
@@ -12,6 +12,7 @@ import { getGroup } from "~/lib/app-shell/group";
 import { medicationPageState } from "~/lib/medications/medicationOrigin";
 import { newMedicationGuard, sheetTab } from "~/lib/medications/medicationSheets";
 import { sessionContext } from "~/lib/auth/session";
+import { dropScan, heldScan } from "~/lib/scan/scanHandover";
 import { saveHeldTags } from "~/lib/tags/saveHeldTags";
 import { useText } from "~/lib/i18n/useText";
 import { useZoneNote } from "~/lib/profiles/useZoneNote";
@@ -82,6 +83,9 @@ export default function NewMedicationSheet({ loaderData, params }: Route.Compone
   const { groupId } = params;
   // Opened from quick entry ("new med lisinopril 10 mg"): the form starts filled in.
   const [draft] = useState(() => medicationDraftFrom(location.state as unknown));
+  // Opened from a label scanned in Jot: the form starts from it, and it is held nowhere once the form is up.
+  const [handed] = useState(heldScan);
+  useEffect(dropScan, []);
   // The page replaces the sheet's entry; its Back link names the tab underneath, with its search.
   const opened = useCallback(
     (id?: string) => {
@@ -110,8 +114,11 @@ export default function NewMedicationSheet({ loaderData, params }: Route.Compone
         conditions={conditions}
         zoneNote={zoneNote}
         draft={draft}
+        handed={handed}
         today={today}
         onDone={opened}
+        // A scanned list is in the tab underneath: the sheet goes.
+        onScanned={() => close()}
         onCancel={() => close()}
       />
     </Sheet>

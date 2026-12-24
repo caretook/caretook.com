@@ -866,6 +866,54 @@ export const importProviders = async (
   return { ok: true, results: plan.results };
 };
 
+/** What `addScannedProviders` added, for its Undo (`removeProviders`): people first, the places they are at last. */
+export type AddedProviders = { ids: string[] };
+/** `row`: which of the chosen contacts was refused. */
+export type ProvidersWriteResult = ({ ok: true } & AddedProviders) | (Refusal & { row?: number });
+
+/**
+ * Add a scanned page's contacts (`planScannedContacts`'s rows and place links), all or none, in one local
+ * transaction: the rows first, places before the people at them, then the links, as an import writes its own.
+ * One bad row refuses them all, naming it. Only writers may.
+ */
+export const addScannedProviders = async (
+  db: SyncDb,
+  groupId: string,
+  plan: ImportPlan,
+): Promise<ProvidersWriteResult> => {
+  if (!(await canWrite(db, groupId))) return forbidden as Refusal;
+  for (const { content, sourceId } of plan.rows) {
+    const parsed = providerContentZSchema.safeParse(content);
+    if (!parsed.success)
+      return { ...invalid(PROVIDER_INVALID, parsed.error), ...(sourceId && { row: Number(sourceId) }) };
+  }
+  const by = linkedNow(db, groupId);
+  const rows = importRows(db, groupId, plan, by.now);
+  if ("ok" in rows) return rows;
+  if (rows.length)
+    await db.drizzle.transaction(async (tx) => {
+      for (const row of rows) await tx.insert(providers).values(row);
+      await addPlaceLinks(tx, by, plan.links);
+    });
+  const places = new Set(plan.rows.filter((row) => isPlaceType(row.content.type)).map((row) => row.id));
+  const ids = plan.rows.map((row) => row.id);
+  return { ok: true, ids: [...ids.filter((id) => !places.has(id)), ...ids.filter((id) => places.has(id))] };
+};
+
+/**
+ * Undo `addScannedProviders`: each contact deleted as `removeProvider` deletes one, in the order given (the
+ * people before the places they are at, which can't go while someone is there). One that can't go any more
+ * (someone else was put at a place since) stays, and the first such refusal is the answer.
+ */
+export const removeProviders = async (db: SyncDb, { ids }: AddedProviders): Promise<ActionResult> => {
+  let refused: Refusal | null = null;
+  for (const id of ids) {
+    const removed = await removeProvider(db, id);
+    if (!removed.ok) refused ??= removed;
+  }
+  return refused ?? { ok: true };
+};
+
 // ---------------------------------------------------------------------------
 // The timeline's "with …" line
 // ---------------------------------------------------------------------------

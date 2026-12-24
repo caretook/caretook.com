@@ -1,0 +1,733 @@
+import type { PagePlace, PageRow } from "./pageRows";
+import type { ScanText } from "./scanText";
+import type { Reading, ScanRow } from "./target";
+
+import { ROLE_WORDS, SPECIALTY_WORDS, SPECIALTY_WORDS_ES } from "../providers/specialtyWords";
+import { foldSearchText } from "../search/search";
+import { pageEntries, pageRows } from "./pageRows";
+import { FILL_FIRST } from "./scanText";
+
+// A printed or pasted care team page, staff page, discharge sheet or business
+// card cut into one block a contact. An entry opens at a person the page shows
+// to be one (a title, a credential, a role beside the name) or at a place's
+// name; what stands under it is its own until something shows otherwise. A
+// phone, address or specialty is taken only where it is plainly the entry's:
+// whatever a block holds that no field took leaves the whole row in doubt, and
+// what follows a line that may be someone else's name is taken by nobody. The
+// patient's own lines and every fax number are read into nothing.
+
+/** What a page says of a contact. `kind`: what the words show it to be (a `ContactKind`). */
+export type ContactField = "name" | "specialty" | "phone" | "address" | "placeName" | "kind";
+/** A person the page shows to be a clinician, or just a person; a place by what it is, or just a place. */
+export type ContactKind = "clinician" | "person" | "practice" | "pharmacy" | "lab" | "place";
+
+const fold = (text: string) => foldSearchText(text);
+const words = (text: string) => fold(text).match(/[\p{L}\p{N}]+/gu) ?? [];
+const set = (list: string) => new Set(list.split(" "));
+
+// ---------------------------------------------------------------------------
+// Phones
+// ---------------------------------------------------------------------------
+
+const EXTENSION = String.raw`(?:[,;]?\s*(?:x|ext|extension)\b\.?\s*#?\s*(\d{1,6}))?`;
+/** A number as North America writes one: seven or ten digits in their groups, a 1 before them at most. */
+const USUAL_PHONE = new RegExp(
+  String.raw`(?<![\d/.-])(?:\+?1[\s.-]?)?(?:\(\d{3}\)\s?|\d{3}[\s.-])?\d{3}[\s.-]\d{4}(?![\d/])` + EXTENSION,
+  "gi",
+);
+/** Any run of digit groups: read as a phone only where a label or a column says that is what it is. */
+const ANY_PHONE = new RegExp(String.raw`(?<![\d/])\+?\(?\d[\d().\s-]{5,20}\d(?![\d/])` + EXTENSION, "gi");
+/** The words before a number that make it a fax. */
+const FAX_BEFORE = /(?:^|[^\p{L}])(?:fax|facsimile|telefax|f)\s*(?:no|num|number|#)?\s*[.:#)]*\s*$/iu;
+/** The same said after it: "555-0199 (fax)". */
+const FAX_AFTER = /^\s*[([-]?\s*(?:fax|facsimile|telefax)\b/i;
+/** The words a phone number stands among, that say nothing else. */
+const PHONE_WORDS = set(
+  "phone ph tel telephone office main direct mobile cell cellular fax facsimile telefax f p t o m c w h call " +
+    "appointments appointment appts scheduling number num no line front desk after hours toll free work or and " +
+    "telefono tel oficina celular movil numero y o citas",
+);
+
+type Phone = { number: string; fax: boolean; at: number; end: number };
+
+/** The phone numbers in a text, each as printed, and whether the words before it call it a fax. */
+function phonesIn(text: string, labelled = false): Phone[] {
+  const found = (pattern: RegExp) =>
+    [...text.matchAll(pattern)].flatMap((match): Omit<Phone, "fax">[] => {
+      const extension = match[1];
+      const digits = (extension ? match[0].slice(0, match[0].search(/[,;]?\s*(?:x|ext)/i)) : match[0]).trim();
+      const count = digits.replace(/\D/g, "").length;
+      if (count < 7 || count > 13) return [];
+      const number = extension ? `${digits} x${extension}` : digits;
+      return [{ number, at: match.index, end: match.index + match[0].length }];
+    });
+  const usual = found(USUAL_PHONE);
+  const all = usual.length || !labelled ? usual : found(ANY_PHONE);
+  return all.map((phone, i) => ({
+    ...phone,
+    fax:
+      FAX_BEFORE.test(text.slice(i ? all[i - 1]!.end : 0, phone.at)) ||
+      FAX_AFTER.test(text.slice(phone.end, all[i + 1]?.at)),
+  }));
+}
+
+/** A text without the phones found in it. */
+const withoutPhones = (text: string, phones: readonly Phone[]) =>
+  phones
+    .reduceRight((rest, { at, end }) => `${rest.slice(0, at)} ${rest.slice(end)}`, text)
+    .replace(/\s+/g, " ")
+    .trim();
+
+/** Nothing is left but the words a number stands among ("Phone:", "Fax", "Office"). */
+const onlyPhoneWords = (text: string) => words(text).every((word) => PHONE_WORDS.has(word));
+
+// ---------------------------------------------------------------------------
+// Addresses
+// ---------------------------------------------------------------------------
+
+const STREET_WORD =
+  /\b(?:st|street|ave|avenue|blvd|boulevard|rd|road|dr|drive|ln|lane|way|ct|court|pl|place|pkwy|parkway|hwy|highway|cir|circle|ter|terrace|sq|square|trl|trail|loop|plaza|pike|row|calle|avenida|av|carretera|paseo|camino)\b/;
+const UNIT_WORD = String.raw`(?:suite|ste|unit|apt|apartment|floor|fl|room|rm|bldg|building|piso|oficina|local|depto|int)`;
+const UNIT = new RegExp(
+  String.raw`^(?:(?:${UNIT_WORD})\b\.?\s*#?\s*[\p{L}\p{N}-]{1,6}|#\s*[\p{L}\p{N}-]{1,6}|\d{1,3}(?:st|nd|rd|th)\s+floor)(?:\s*,\s*(?:${UNIT_WORD})\b\.?\s*#?\s*[\p{L}\p{N}-]{1,6})?$`,
+  "u",
+);
+
+/** A street's line: a number and a street, a box at the post office, or a street and its number as Spanish puts them. */
+const isStreet = (text: string) => {
+  const said = fold(text).trim();
+  return (
+    (/^\d{1,6}[a-z]?\s+\p{L}/u.test(said) && STREET_WORD.test(said)) ||
+    /^p\.?\s*o\.?\s*box\s*\d/.test(said) ||
+    /^(?:calle|avenida|av\.?|carretera|paseo|camino)\s+\p{L}.*\d/u.test(said)
+  );
+};
+const isUnit = (text: string) => UNIT.test(fold(text).trim());
+/** A town with its state and postcode. */
+const isCity = (text: string) =>
+  /^\p{L}[\p{L} .'’-]*,?\s+\p{Lu}{2}\.?,?\s+\d{5}(?:-\d{4})?$/u.test(text.trim()) ||
+  /^(?:c\.?\s*p\.?\s*)?\d{5}\s+\p{L}[\p{L} .,'’-]*$/iu.test(text.trim());
+/** A town and its state with no postcode: an address's line only right under one. */
+const isCityBare = (text: string) => /^\p{L}[\p{L} .'’-]*,\s*\p{Lu}{2}\.?$/u.test(text.trim());
+
+// ---------------------------------------------------------------------------
+// Labels, headings and the patient
+// ---------------------------------------------------------------------------
+
+type Labelled = { label: string; printed: string; rest: string };
+/** "Phone: 555-0100": what stands before a colon, folded, and what stands after. */
+const labelOf = (text: string): Labelled | null => {
+  const match = /^\s*(\p{L}[\p{L} .'’/#-]{0,40}?)\s*[:：]\s*(.*)$/u.exec(text);
+  if (!match) return null;
+  return { label: words(match[1]!).join(" "), printed: match[1]!.trim(), rest: match[2]!.trim() };
+};
+
+const PATIENT_LABEL =
+  /^(?:patient|patient name|patient id|patient address|name|legal name|preferred name|dob|d o b|date of birth|birth date|birthdate|birthday|born|age|sex|gender|pronouns|mrn|medical record|medical record number|medical record no|record number|record no|chart|chart number|account|account number|acct|guarantor|subscriber|member|member id|insurance|insured|policy|policy number|group number|ssn|social security|emergency contact|emergency contacts|next of kin|responsible party|home address|home phone|paciente|nombre|nombre del paciente|fecha de nacimiento|nacimiento|edad|sexo|expediente|numero de expediente|contacto de emergencia|seguro|poliza|domicilio del paciente)$/;
+/** The same said with no colon: "DOB 03/14/1948", "Patient AVERY SAMPLEWOOD", "MRN 0012345". */
+const PATIENT_START =
+  /^(?:patient|paciente|dob|d\.o\.b\.?|mrn|date of birth|fecha de nacimiento|emergency contacts?|contacto de emergencia|next of kin|guarantor|subscriber)(?![\p{L}])/u;
+
+/** A cell that tells of the patient, or of someone of theirs who is no part of the care team. */
+const isPatient = (text: string) => {
+  const labelled = labelOf(text);
+  return (labelled && PATIENT_LABEL.test(labelled.label)) || PATIENT_START.test(fold(text).trim());
+};
+
+const PHONE_LABEL =
+  /^(?:(?:office |main |direct |work |mobile |cell |business |contact |appointment |appointments |scheduling )?(?:phone|ph|tel|telephone|telefono|number|phone number|line)|office|main|direct|mobile|cell|celular|movil|oficina|p|t|o|m|c|call|appointments|scheduling|citas|after hours)$/;
+const FAX_LABEL = /^(?:fax|facsimile|telefax|f|fax number|fax no)$/;
+const ADDRESS_LABEL =
+  /^(?:address|office address|mailing address|street address|direccion|domicilio|ubicacion)$/;
+const SPECIALTY_LABEL =
+  /^(?:specialty|speciality|specialties|role|title|department|dept|service|type|relationship|especialidad|rol|cargo|departamento|servicio)$/;
+const PLACE_LABEL =
+  /^(?:practice|clinic|facility|organization|office name|group|works at|location|site|hospital|clinica|consultorio|lugar|centro)$/;
+const PERSON_LABEL =
+  /^(?:provider|doctor|physician|clinician|contact|care team member|team member|attending|referring|referred by|referring provider|ordering provider|medico|medica|doctora|proveedor)$/;
+const PHARMACY_LABEL = /^(?:(?:preferred |my |your )?(?:pharmacy|farmacia))$/;
+const LAB_LABEL = /^(?:(?:preferred |my |your )?(?:lab|laboratory|laboratorio))$/;
+/** Said under a contact, and no field of ours: left out, and no cause for doubt. */
+const UNREAD_LABEL =
+  /^(?:e ?mail|correo|correo electronico|website|web|web site|url|hours|office hours|horario|npi|license|lic|last visit|next visit|last seen|next appointment|since|languages?|idiomas?|accepting new patients|notes?|portal|gender|sex)$/;
+const UNREAD =
+  /@|\bwww\.|\bhttps?:|\.(?:com|org|net|example|edu|gov)\b|^(?:mon|tue|wed|thu|fri|sat|sun|lun|mar|mie|jue|vie|sab|dom)[a-z]*\b.*\d|^\d{1,2}(?::\d{2})?\s*(?:am|pm)\b|^npi\b|^accepting new patients|^(?:open|closed|abierto|cerrado)\b|^(?:send (?:a )?message|message|schedule(?: an?)? appointment|view (?:profile|details)|get directions|directions|map|remove|edit)$/;
+
+const HEADS: readonly [Column, RegExp][] = [
+  [
+    "name",
+    /^(?:name|provider|provider name|providers|doctor|physician|clinician|contact|contact name|care team member|team member|care team|who|nombre|medico|proveedor|contacto)$/,
+  ],
+  [
+    "specialty",
+    /^(?:specialty|speciality|role|title|department|dept|service|type|relationship|especialidad|rol|cargo|departamento|servicio)$/,
+  ],
+  [
+    "phone",
+    /^(?:phone|telephone|tel|phone number|office phone|contact number|number|phone no|telefono|numero)$/,
+  ],
+  ["fax", /^(?:fax|fax number|fax no)$/],
+  ["address", /^(?:address|office address|direccion|domicilio)$/],
+  [
+    "place",
+    /^(?:practice|clinic|facility|organization|office|group|location|site|hospital|clinica|consultorio|lugar)$/,
+  ],
+  [
+    "unread",
+    /^(?:e ?mail|correo|website|web|hours|horario|npi|last visit|next visit|last seen|date|dates|since|notes?|comments?|status|reason|for|fecha|notas|estado|motivo)$/,
+  ],
+];
+type Column = "name" | "specialty" | "phone" | "fax" | "address" | "place" | "unread";
+type Header = readonly { place: PagePlace; kind: Column }[];
+
+/** A table's top row: every cell a column's name, one of them the contact's. */
+const headerOf = (row: PageRow): Header | null => {
+  if (row.cells.length < 2) return null;
+  const header = row.cells.map((cell, i) => {
+    const said = words(cell.text).join(" ");
+    return { place: row.places[i]!, kind: HEADS.find(([, pattern]) => pattern.test(said))?.[0] };
+  });
+  const known = header.every(({ kind }) => kind) && header.some(({ kind }) => kind === "name");
+  return known ? (header as Header) : null;
+};
+
+/** The column a line stands in: the one name it stands under, else the nearest; none under two. */
+const columnAt = (place: PagePlace, header: Header): Column | undefined => {
+  const apart = ({ place: head }: Header[number]) =>
+    Math.max(head.left, place.left) - Math.min(head.right, place.right);
+  const under = header.filter((head) => apart(head) < 0);
+  if (under.length > 1) return undefined;
+  return (under[0] ?? [...header].sort((a, b) => apart(a) - apart(b) || a.place.left - b.place.left)[0])
+    ?.kind;
+};
+
+const HEADING =
+  /^(?:(?:my |your |the |our |preferred |primary |other )?(?:care team|health ?care team|treatment team|providers|doctors|physicians|specialists|contacts|clinicians|pharmacy|pharmacies|labs?|laboratory|laboratories|clinics?|hospitals?|staff|team|medical team|nursing staff)|important (?:contacts|numbers|phone numbers)|(?:follow up|followup)(?: contacts| appointments| with)?|who to call|contact information|contact info|other providers|equipo de atencion|equipo medico|proveedores|medicos|contactos|farmacia|farmacias|laboratorio|personal)$/;
+
+// ---------------------------------------------------------------------------
+// Specialties, places and people
+// ---------------------------------------------------------------------------
+
+const SPECIALTIES = [...SPECIALTY_WORDS, ...ROLE_WORDS, ...SPECIALTY_WORDS_ES].map((phrase) =>
+  phrase.split(" "),
+);
+/** Every word of a specialty or a role, for telling one from a name. */
+const SPECIALTY_PARTS = new Set(SPECIALTIES.flat());
+const SPECIALTY_LEAD = /^(?:department|dept|division|section|servicio|departamento)\s+(?:of|de)\s+/;
+
+/** A specialty or a role: a few words with a known one among them, and nothing a sentence has. */
+const isSpecialty = (text: string) => {
+  const said = words(fold(text).trim().replace(SPECIALTY_LEAD, ""));
+  if (!said.length || said.length > 6 || /\d/.test(text) || text.length > 60) return false;
+  return SPECIALTIES.some((phrase) => said.some((_, i) => phrase.every((word, k) => said[i + k] === word)));
+};
+
+const PHARMACY_WORD = set("pharmacy pharmacies drugstore drug drugs apothecary farmacia botica");
+const LAB_WORD = set("lab labs laboratory laboratories laboratorio laboratorios");
+const PRACTICE_WORD = set(
+  "clinic clinics clinica hospital hospitals medical health healthcare dialysis imaging associates center centre " +
+    "centro practice physicians partners group hospice rehab rehabilitation dental dentistry orthodontics optical " +
+    "eyecare vision consultorio sanatorio surgical urgent",
+);
+/** A place that isn't a practice by its words: where care is given, or who arranges it. */
+const OTHER_PLACE_WORD = set(
+  "services agency program institute foundation home living residence lodge manor",
+);
+const isPlaceWord = (word: string) =>
+  PHARMACY_WORD.has(word) || LAB_WORD.has(word) || PRACTICE_WORD.has(word) || OTHER_PLACE_WORD.has(word);
+/** Words a place's name never holds: with one, the line tells of something else. */
+const NOT_A_NAME = set(
+  "results result record records summary history information info instructions medications medicines medication " +
+    "list report reports visit visits appointment appointments team number numbers plan plans insurance portal " +
+    "my your our preferred questions question hours phone fax address please call bring see note notes page date dates " +
+    "discharge admission follow followup up after before next last today tomorrow",
+);
+const SMALL = set("of and the at for in on de del la las los y e el a &");
+const isCapital = (word: string) => /^[\p{Lu}\p{N}]/u.test(word);
+
+type Place = { name: string; kind: "practice" | "pharmacy" | "lab" | "place" };
+
+/** A place's name: a few capital words, one of them a kind of place and one of them its own. */
+function placeOf(text: string): Place | null {
+  const plain = text.trim().replace(/[\s,;:–—-]+$/, "");
+  const printed = plain.split(/\s+/).filter(Boolean);
+  const said = words(plain);
+  if (said.length < 2 || said.length > 8 || plain.length > 80) return null;
+  if (isStreet(plain) || isCity(plain) || /^\d/.test(plain)) return null;
+  if (!printed.every((word) => isCapital(word) || SMALL.has(fold(word)))) return null;
+  if (said.some((word) => NOT_A_NAME.has(word)) || !said.some(isPlaceWord)) return null;
+  // "Mental Health", "Urgent Care", "Medical Center": what a place does, with no name of its own.
+  const own = said.some((word) => !isPlaceWord(word) && !SPECIALTY_PARTS.has(word) && !SMALL.has(word));
+  if (!own) return null;
+  const kind = said.some((word) => PHARMACY_WORD.has(word))
+    ? "pharmacy"
+    : said.some((word) => LAB_WORD.has(word))
+      ? "lab"
+      : said.some((word) => PRACTICE_WORD.has(word))
+        ? "practice"
+        : "place";
+  return { name: plain, kind };
+}
+
+/** What kind of place a name says it is; a place of no set kind when its words don't say. */
+export const placeKindOf = (name: string): Place["kind"] => placeOf(name)?.kind ?? "place";
+
+const TITLE = /^(?:dr|dra|doctor|doctora)\b\.?\s*/i;
+/** The letters after a clinician's name, without their dots, hyphens and slashes. */
+const CREDENTIAL = set(
+  "md do np fnp fnpc fnpbc anp agnp agnpc acnp aprn arnp cnp pa pac rn lpn lvn bsn msn dnp cns pt dpt ot otr otrl " +
+    "slp cccslp dds dmd dpm od pharmd rph phd psyd lcsw lmsw licsw msw lmft lpc lpcc lmhc rd rdn ldn cnm crna dc " +
+    "mbbs facc facp facs faap mph cde cdces rrt cma medica medico enfermera enfermero",
+);
+/** Printed in capitals, but for the few that aren't: "Do" is a name, "DO" a degree. */
+const isCredential = (word: string) => {
+  const letters = fold(word).replace(/[^a-z]/g, "");
+  return (
+    CREDENTIAL.has(letters) &&
+    (!/\p{Ll}/u.test(word) || /^(?:pharmd|phd|psyd|medic[ao]|enfermer[ao])$/.test(letters))
+  );
+};
+const NAME_PARTICLE = set("de del la las los van von der den da di du bin al el y st");
+const NAME_WORD = /^\p{Lu}(?:[\p{L}'’-]*\p{L})?\.?$/u;
+/** Words printed with a capital that are no part of anyone's name. */
+const NOT_A_PERSON = set(
+  "phone fax tel telephone address office email care team patient provider doctor name clinic hospital pharmacy " +
+    "medical center health primary specialty department suite street avenue road drive floor room building " +
+    "monday tuesday wednesday thursday friday saturday sunday january february march july september october " +
+    "november december morning evening daily take tablet capsule refills refill",
+);
+/** Where one thing on a line ends and the next begins. */
+const PARTS = /\s*[,;|()·•]\s*|\s+[-–—]\s+/u;
+
+type Person = {
+  /** As printed, with a title and the letters after it. */
+  name: string;
+  /** A title or a credential says this is a clinician. */
+  proven: boolean;
+  /** What else stands on the line. */
+  rest: string[];
+};
+
+/** A person's name at the start of a text, and what follows it; null when it doesn't start with one. */
+function personOf(text: string): Person | null {
+  const plain = text.trim();
+  const parts: { text: string; end: number }[] = [];
+  let from = 0;
+  for (const cut of plain.matchAll(new RegExp(PARTS, "gu"))) {
+    parts.push({ text: plain.slice(from, cut.index), end: cut.index });
+    from = cut.index + cut[0].length;
+  }
+  parts.push({ text: plain.slice(from), end: plain.length });
+
+  const head = parts[0]!.text.trim();
+  const titled = TITLE.test(head);
+  const tokens = head.replace(TITLE, "").split(/\s+/).filter(Boolean);
+  let credentialed = false;
+  while (tokens.length > 1 && isCredential(tokens.at(-1)!)) {
+    tokens.pop();
+    credentialed = true;
+  }
+  const named = (list: readonly string[], least: number) =>
+    list.length >= least &&
+    list.length <= 5 &&
+    list.every((word) => NAME_WORD.test(word) || NAME_PARTICLE.has(fold(word))) &&
+    list.some((word) => /\p{L}{2}/u.test(word)) &&
+    NAME_WORD.test(list[0]!) &&
+    !list.some((word) => {
+      const said = fold(word).replace(/[^\p{L}]/gu, "");
+      return NOT_A_PERSON.has(said) || isPlaceWord(said) || SPECIALTY_PARTS.has(said);
+    });
+  if (!named(tokens, titled ? 1 : 2) && !(named(tokens, 1) && parts.length > 1)) return null;
+
+  // What follows: the rest of a name said family name first, then the letters after it.
+  let taken = 1;
+  const next = parts[1]?.text.trim().split(/\s+/).filter(Boolean) ?? [];
+  if (!titled && !credentialed && tokens.length <= 2 && next.length) {
+    const given = [...next];
+    let letters = false;
+    while (given.length > 1 && isCredential(given.at(-1)!)) {
+      given.pop();
+      letters = true;
+    }
+    const lettersNext = (parts[2]?.text.trim().split(/\s+/).filter(Boolean) ?? []).some(isCredential);
+    if (named(given, 1) && given.length <= 2 && !given.every(isCredential) && (letters || lettersNext)) {
+      taken = 2;
+      credentialed ||= letters;
+    }
+  }
+  if (!named(tokens, titled || taken === 2 ? 1 : 2)) return null;
+  while (taken < parts.length) {
+    const letters = parts[taken]!.text.trim().split(/\s+/).filter(Boolean);
+    if (!letters.length || !letters.every(isCredential)) break;
+    credentialed = true;
+    taken++;
+  }
+  const name = plain.slice(0, parts[taken - 1]!.end).trim();
+  const rest = parts
+    .slice(taken)
+    .map((part) => part.text.trim())
+    .filter(Boolean);
+  return { name, proven: titled || credentialed, rest };
+}
+
+/** A person's name without its title and the letters after it, folded: "Dr. Mira Lark, MD" is "mira lark". */
+export const bareContactName = (name: string) => {
+  const person = personOf(name);
+  const plain = (person?.name ?? name).replace(TITLE, "");
+  const kept = plain
+    .split(new RegExp(PARTS, "u"))
+    .flatMap((part) => part.split(/\s+/))
+    .filter((word) => word && !isCredential(word));
+  return fold(kept.join(" "))
+    .replace(/[^\p{L}\p{N} ]/gu, "")
+    .replace(/\s+/g, " ")
+    .trim();
+};
+
+/** Capital words and nothing else: maybe a name the rules here can't prove. */
+const maybeName = (text: string) => {
+  const printed = text.trim().split(/\s+/);
+  return (
+    printed.length <= 5 &&
+    !/\d/.test(text) &&
+    printed.every((word) => NAME_WORD.test(word.replace(/,$/, "")) || NAME_PARTICLE.has(fold(word)))
+  );
+};
+
+// ---------------------------------------------------------------------------
+// An entry's first line
+// ---------------------------------------------------------------------------
+
+type Start = {
+  kind: ContactKind;
+  name: string;
+  /** A role said as the line's label ("PCP: Mira Lark, MD"). */
+  role?: string;
+  /** What else stands on the line, after the name. */
+  rest: string[];
+  phones: Phone[];
+};
+
+/**
+ * What a line opens: a person a title or a credential proves, or a role beside the name does (`beside`: the
+ * rest of its row says one); or a place. Null when it opens nothing.
+ */
+function startOf(text: string, beside = false): Start | null {
+  if (isPatient(text)) return null;
+  let said = text.trim();
+  let role: string | undefined;
+  let labelled: "pharmacy" | "lab" | "place" | undefined;
+  const label = labelOf(said);
+  if (label) {
+    if (PHARMACY_LABEL.test(label.label)) labelled = "pharmacy";
+    else if (LAB_LABEL.test(label.label)) labelled = "lab";
+    else if (PLACE_LABEL.test(label.label)) labelled = "place";
+    else if (isSpecialty(label.printed)) role = label.printed;
+    else if (!PERSON_LABEL.test(label.label)) return null;
+    said = label.rest;
+  }
+  const phones = phonesIn(said).filter((phone) => !phone.fax);
+  said = withoutPhones(said, phonesIn(said)).replace(/[\s,;:–—-]+$/, "");
+  if (!said || isStreet(said) || isCity(said) || isUnit(said)) return null;
+
+  if (!labelled) {
+    const person = personOf(said);
+    const told = !!role || beside || !!person?.rest.some(isSpecialty);
+    if (person && (person.proven || told))
+      return {
+        kind: person.proven ? "clinician" : "person",
+        name: person.name,
+        ...(role && { role }),
+        rest: person.rest,
+        phones,
+      };
+  }
+  const place = placeOf(said);
+  if (place && !role)
+    return { ...place, kind: labelled && labelled !== "place" ? labelled : place.kind, rest: [], phones };
+  // "Pharmacy: Maple Example": the label says what the name doesn't.
+  if (labelled && labelled !== "place" && maybeName(said) && words(said).length >= 2)
+    return { kind: labelled, name: said, rest: [], phones };
+  return null;
+}
+
+const isPlaceKind = (kind: ContactKind) => kind !== "clinician" && kind !== "person";
+
+// ---------------------------------------------------------------------------
+// A page's contacts
+// ---------------------------------------------------------------------------
+
+const digitsOf = (phone: string) => phone.replace(/\D/g, "");
+
+export function contactRows(text: Pick<ScanText, "lines">): ScanRow<ContactField>[] {
+  const rows = pageRows(text, (line) => (startOf(line) ? "contact" : false));
+  const lettered = (row: PageRow) => row.cells.find((cell) => /\p{L}/u.test(cell.text));
+  /** What a row opens, by its first cell and what stands beside it. */
+  const opening = (row: PageRow, header: Header | null) => {
+    const first = lettered(row);
+    if (!first) return null;
+    const beside = row.cells.some((cell, i) => {
+      if (cell === first) return false;
+      const column = header && columnAt(row.places[i]!, header);
+      return column ? column === "specialty" && /\p{L}/u.test(cell.text) : isSpecialty(cell.text);
+    });
+    return startOf(first.text, beside);
+  };
+  const headingOf = (row: PageRow) => {
+    if (row.cells.length !== 1 || /\d/.test(row.text)) return false;
+    const said = words(row.text).join(" ");
+    return HEADING.test(said) || (/[:：]\s*$/.test(row.text) && words(row.text).length <= 6);
+  };
+
+  // What is nobody's here: a table's top row, a heading, and the patient's lines, down to the next entry.
+  const dropped = new Set<PageRow>();
+  const headerFor = new Map<PageRow, Header | null>();
+  {
+    let header: Header | null = null;
+    let patient = false;
+    for (const row of rows) {
+      const table = headerOf(row);
+      const heading = !table && headingOf(row);
+      if (table || heading) {
+        header = table;
+        patient = false;
+        dropped.add(row);
+      } else if (row.cells.some((cell) => isPatient(cell.text))) {
+        patient = true;
+        dropped.add(row);
+      } else if (patient && !opening(row, header)) dropped.add(row);
+      else patient = false;
+      headerFor.set(row, header);
+    }
+  }
+
+  // A place's name right under a person, before any phone or address of theirs, is where they work.
+  type Open = {
+    person: boolean;
+    /** They have a place already, or a phone or an address has been reached. */
+    placed: boolean;
+    reached: boolean;
+    /** The row above is a street's: a town under it is no person. */
+    street: boolean;
+    last: PageRow;
+  };
+  let open: Open | null = null;
+  const starts = (row: PageRow) => {
+    if (dropped.has(row)) {
+      open = null;
+      return false;
+    }
+    const before = open;
+    const tall = row.place.bottom - row.place.top || 1;
+    const under =
+      !!before && row.place.top >= before.last.place.top && row.place.top - before.last.place.bottom <= tall;
+    const town =
+      under && before.street && row.cells.every((cell) => isCity(cell.text) || isCityBare(cell.text));
+    const header = headerFor.get(row) ?? null;
+    const start = town ? null : opening(row, header);
+    // In a table every name stands in its own column: none is another's place.
+    const theirs = !header && before?.person && !before.reached && under;
+    // A pharmacy or a lab is nobody's workplace on such a page: it is a contact of its own.
+    const works = start?.kind !== "pharmacy" && start?.kind !== "lab";
+    if (start && isPlaceKind(start.kind) && theirs && works) {
+      open = { ...before, placed: true, street: false, last: row };
+      return false;
+    }
+    const street = row.cells.some((cell) => isStreet(cell.text) || isUnit(cell.text));
+    const reached =
+      street || row.cells.some((cell) => phonesIn(cell.text, true).length > 0 || isCity(cell.text));
+    if (start) {
+      open = { person: !isPlaceKind(start.kind), placed: false, reached, street, last: row };
+      return true;
+    }
+    if (before) open = { ...before, reached: before.reached || reached, street, last: row };
+    return false;
+  };
+
+  const read = (entry: readonly PageRow[], header: Header | null): ScanRow<ContactField> | null => {
+    const top = entry[0]!;
+    const first = lettered(top)!;
+    const start = opening(top, header)!;
+    const person = !isPlaceKind(start.kind);
+    const values: Reading<ContactField>["values"] = { name: start.name, kind: start.kind };
+    let unsure = entry.some((row) => row.unsure);
+    /** A line that may be someone else's name: what follows it is taken by nobody. */
+    let closed = false;
+    /** The row a phone or an address first stood in. */
+    let reachedAt = -1;
+    /** Which line is being taken, and which gave the specialty last. */
+    let step = 0;
+    let saidAt = -2;
+    const address: string[] = [];
+    let addressOpen = false;
+
+    const phone = (number: string, at: number) => {
+      if (closed) return;
+      if (!values.phone) values.phone = number;
+      else if (digitsOf(values.phone) !== digitsOf(number)) unsure = true;
+      if (reachedAt < 0) reachedAt = at;
+    };
+    const street = (line: string, at: number) => {
+      if (closed) return;
+      // A second address, apart from the first, may be the next contact's.
+      if (address.length && !addressOpen) unsure = true;
+      // Filling first, it is shown with the first, the row in doubt: nothing read is left out.
+      if (FILL_FIRST || !address.length || addressOpen) address.push(line.trim());
+      addressOpen = true;
+      if (reachedAt < 0) reachedAt = at;
+    };
+    const specialty = (said: string, at: number) => {
+      if (closed) return;
+      const plain = said.trim().replace(/[\s,;:–—-]+$/, "");
+      if (!plain) return;
+      // Under a line of its own with a phone or an address, it may be a heading over the next contact.
+      if (reachedAt > 0 && at > reachedAt) {
+        unsure = true;
+        if (FILL_FIRST && !values.specialty) values.specialty = plain;
+      } else if (!values.specialty) values.specialty = plain;
+      else if (fold(values.specialty) === fold(plain)) return;
+      // A role and a specialty, one right under the other, are both theirs.
+      else if (saidAt === step - 1) values.specialty = `${values.specialty}, ${plain}`;
+      else unsure = true;
+      saidAt = step;
+    };
+    const worksAt = (name: string) => {
+      if (closed) return;
+      if (!person || (values.placeName && fold(values.placeName) !== fold(name))) unsure = true;
+      else values.placeName = name;
+    };
+    const left = (said: string) => {
+      unsure = true;
+      // What follows may be that other person's: given to nobody, but when filling first, where the row is in
+      // doubt and shows all it read.
+      if (!FILL_FIRST && (maybeName(said) || personOf(said))) closed = true;
+    };
+
+    /** One line, or one part of the first line, by what it says. */
+    const take = (said: string, at: number, column?: Column) => {
+      let line = said.trim();
+      if (!line || column === "unread" || column === "fax") return;
+      step++;
+      const wasOpen = addressOpen;
+      addressOpen = false;
+      if (column === "phone") {
+        for (const found of phonesIn(line, true)) if (!found.fax) phone(found.number, at);
+        return;
+      }
+      if (column === "specialty") return specialty(line, at);
+      if (column === "address") {
+        // One column, one address, whatever stands between its lines.
+        addressOpen = true;
+        return street(line, at);
+      }
+      if (column === "place") return person ? worksAt(placeOf(line)?.name ?? line) : undefined;
+      if (column === "name") return left(line);
+
+      const label = labelOf(line);
+      let labelledPhone = false;
+      if (label) {
+        if (PATIENT_LABEL.test(label.label)) {
+          closed = true;
+          return;
+        }
+        if (FAX_LABEL.test(label.label) || UNREAD_LABEL.test(label.label)) return;
+        if (SPECIALTY_LABEL.test(label.label)) return specialty(label.rest, at);
+        if (ADDRESS_LABEL.test(label.label)) {
+          if (!label.rest) return;
+          addressOpen = wasOpen;
+          return street(label.rest, at);
+        }
+        if (PLACE_LABEL.test(label.label)) {
+          if (!label.rest) return;
+          return isStreet(label.rest) ? street(label.rest, at) : person ? worksAt(label.rest) : left(line);
+        }
+        if (PHONE_LABEL.test(label.label)) {
+          labelledPhone = true;
+          line = label.rest;
+          if (!line) return;
+        } else if (!PERSON_LABEL.test(label.label) && !isSpecialty(label.printed)) return left(line);
+      }
+
+      const phones = phonesIn(line, labelledPhone || /^[\d\s().+x-]+$/i.test(line));
+      if (phones.length) {
+        for (const found of phones) if (!found.fax) phone(found.number, at);
+        line = withoutPhones(line, phones);
+        if (onlyPhoneWords(line)) return;
+      } else if (labelledPhone) return left(said);
+      if (UNREAD.test(fold(line))) return;
+      if (isStreet(line) || isCity(line) || (wasOpen && (isUnit(line) || isCityBare(line)))) {
+        addressOpen = wasOpen;
+        return street(line, at);
+      }
+      if (onlyPhoneWords(line)) return;
+      const place = placeOf(line);
+      if (place) return worksAt(place.name);
+      if (isSpecialty(line)) return specialty(line, at);
+      left(line);
+    };
+
+    if (start.role) {
+      values.specialty = start.role;
+      saidAt = 0;
+    }
+    for (const found of start.phones) phone(found.number, 0);
+    for (const part of start.rest) take(part, 0);
+    // Row by row, as printed: what follows a doubtful line is the lines under it, whichever column they are in.
+    const down = [...entry].sort((a, b) => a.place.top - b.place.top);
+    down.forEach((row, at) =>
+      row.cells.forEach((line, i) => {
+        if (line !== first) take(line.text, at, header ? columnAt(row.places[i]!, header) : undefined);
+      }),
+    );
+    if (address.length) values.address = address.join("\n");
+
+    // A name with nothing beside it may be one a page only mentions.
+    const bare = !values.phone && !values.address && !values.specialty && !values.placeName;
+    return {
+      reading: { values, unsure: [] },
+      source: entry.map((row) => row.text).join("\n"),
+      ...((unsure || bare) && { doubt: "unsure" as const }),
+    };
+  };
+
+  /** Each entry's row, in the page's order; null where the lines between two entries are nobody's. */
+  const found: (ScanRow<ContactField> & { listed: boolean })[] = [];
+  const order: ((typeof found)[number] | null)[] = [];
+  for (const part of pageEntries(rows, starts, (row) => dropped.has(row))) {
+    const header = "other" in part ? null : (headerFor.get(part.entry[0]!) ?? null);
+    const row = "other" in part ? null : read(part.entry, header);
+    order.push(row && { ...row, listed: !!header });
+  }
+  // A card prints the practice over its one person: a place with nothing but its name, right over a person
+  // who has no place, is where they work, and one row. Over several people it heads them, and stays a row.
+  const isPerson = (row?: (typeof order)[number]) =>
+    !!row && !isPlaceKind(row.reading.values.kind as ContactKind);
+  for (let i = 0; i < order.length; i++) {
+    const place = order[i];
+    const under = order[i + 1];
+    if (!place) continue;
+    const { name, kind, ...more } = place.reading.values;
+    const heads =
+      (kind === "practice" || kind === "place") &&
+      Object.keys(more).length === 0 &&
+      !place.listed &&
+      !!under &&
+      !under.listed &&
+      isPerson(under) &&
+      !under.reading.values.placeName &&
+      !isPerson(order[i + 2]);
+    if (!heads) {
+      found.push(place);
+      continue;
+    }
+    const { listed: _, ...person } = under;
+    found.push({
+      ...person,
+      listed: false,
+      reading: { ...person.reading, values: { ...person.reading.values, placeName: name } },
+      source: `${place.source}\n${person.source}`,
+    });
+    i++;
+  }
+  return found.map(({ listed: _, ...row }) => row);
+}

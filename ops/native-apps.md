@@ -62,6 +62,17 @@ After a staging release that changes it, with a new test build on each phone: si
 - **iPhone:** in Xcode, the App target → Signing & Capabilities → Team: the Caretook team (hand-off a). Plug in the phone, trust the Mac, turn on Developer Mode (Settings → Privacy & Security), pick it in Xcode's device menu and run. A development build signs with the team's development certificate; Associated Domains (universal links) need the team's App ID, not a free personal team.
 - **Android:** turn on Developer options and USB debugging, plug in, accept the Mac's key, pick the phone in Android Studio and run. A debug build signs with `~/.android/debug.keystore`.
 
+## The label check
+
+How well a phone reads a medicine label ([scan](../docs/domain/scan.md)): an app of its own beside Caretook, never in a store. It scores itself on made-up labels and keeps only numbers. Run it for a new iOS or Android version, or a new kind of phone.
+
+1. `node scripts/scan-check/makeLabels.mjs` writes a page of labels that take turns, four flat, two sliding sideways and two swapping front for back, as a turned bottle does; open it full screen (add `?print` to print them once at a real label's size).
+2. `node scripts/build/native.mjs ios --label-check` (or `android`), then install it: `xcrun devicectl device install app --device <id> apps/web/build/label-check/Build/Products/Debug-iphoneos/App.app`, or `adb install apps/web/android/app/build/outputs/apk/debug/app-debug.apk` (or send a tester that file).
+3. On the phone: **Label check**, Start, point it so a label fills the top half, and hold it there about a minute, until it says Done.
+4. The numbers: **Share the numbers**, or by cable from an iPhone, `xcrun devicectl device copy from --device <id> --domain-type appDataContainer --domain-identifier com.caretook.app.scancheck --source Library/Caches/scan-check.json --destination <file>`.
+
+Read `wordsFoundPercent` and `fields` (right, wrong, empty). A wrong field matters most. Below 95% of the words, try once with the printed page before blaming the reader.
+
 ## Hand-off a: before wave 1's sign-in checks
 
 1. **Android Studio:** update to the current release (Settings → Check for updates, or a fresh download from developer.android.com). Then SDK Manager: Android SDK Platform 37, and in SDK Tools the Command-line Tools (latest) and Emulator. Device Manager: create a Pixel with a current system image.
@@ -104,6 +115,15 @@ Each key is shown or downloaded once: keep it in the password manager, never in 
 | `FCM_SERVICE_ACCOUNT` | the service account JSON, base64: `base64 -i <file>.json \| tr -d '\n'` |
 
 Push reaches staging once wave 2 lands and staging deploys with these set; until then they're unused.
+
+## The scan in the stores' forms
+
+The scan ([scan](../docs/domain/scan.md)) is in both apps, so before the first upload with it:
+
+- **No Android release with the scan, a test track's included, before the privacy page that names Google's reader is live** (`/privacy`, dated 2026-12-25 or later).
+- **Play Console → App content → Data safety**, for Google's text reader ([its list](https://developers.google.com/ml-kit/android-data-disclosure), read again before answering): _Device or other IDs_ and _App info and performance_ (diagnostics, other performance data), collected, sent to Google, encrypted in transit, not optional, for analytics. Pictures and health data: nothing more than the app's own answers, since the reader sends neither.
+- **Play Console → the camera permission:** if asked, it reads a medicine label, a list or another page to fill in the form; the picture isn't kept or sent. The camera isn't required (`uses-feature`, `required="false"`), so phones without one can install.
+- **App Store Connect → App Privacy:** the scan adds nothing: nothing it reads leaves the phone but what the person saves. The camera's reason is `NSCameraUsageDescription`, English and Spanish.
 
 ## Test tracks: TestFlight and Play internal testing
 
