@@ -50,6 +50,7 @@ export const weighList = (rows: readonly ScanRow<ListedField>[]) => {
 export function medicationListTarget({
   matchName,
   nearestNames,
+  nearName,
   passes,
   now,
 }: LabelLists & {
@@ -64,7 +65,7 @@ export function medicationListTarget({
   return {
     fields: fieldsFor(matchName),
     rows: "many",
-    readRows: (text) => medicationRows(text, { matchName, nearestNames }, today()),
+    readRows: (text) => medicationRows(text, { matchName, nearestNames, nearName }, today()),
     toDraft({ values }) {
       const { name, nameRead, directions } = values;
       return {

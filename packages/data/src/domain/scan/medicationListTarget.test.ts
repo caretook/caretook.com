@@ -2,7 +2,7 @@ import type { FixturePage } from "./pages.fixture";
 import type { ScanLine } from "./scanText";
 
 import { describe, expect, it } from "vitest";
-import { drugNames, matchDrug, nearestDrugs } from "./drugMatch";
+import { drugNames, matchDrug, nearDrug, nearestDrugs } from "./drugMatch";
 import { medicationListTarget } from "./medicationListTarget";
 import { at, MEDICATION_PAGES, OTHER_PAGES, PAGE_DRUGS, typed } from "./pages.fixture";
 import { level, scanTokens } from "./scanText";
@@ -11,6 +11,7 @@ const NAMES = drugNames(PAGE_DRUGS);
 const target = medicationListTarget({
   matchName: (text) => matchDrug(text, NAMES),
   nearestNames: (text) => nearestDrugs(text, NAMES),
+  nearName: (text) => nearDrug(text, NAMES),
   passes: [],
   now: () => new Date("2026-12-23T18:00:00Z"),
 });
@@ -35,6 +36,21 @@ const asRight = ({ rows }: FixturePage) =>
 describe("medicationListTarget", () => {
   it.each(MEDICATION_PAGES.map((page) => [page.id, page] as const))("reads page %s", (_, page) => {
     expect(asRead(page.lines)).toEqual(asRight(page));
+  });
+
+  it("fills a row's name read a letter off with the one listed medicine that near, as a label's is", () => {
+    const rows = rowsOf(
+      typed(
+        "Lisinoprii 10 mg tablet",
+        "Take 1 tablet by mouth daily",
+        "Zyxoprane 5 mg tablet",
+        "Take 1 tablet daily",
+      ),
+    );
+    expect(rows.map(({ reading }) => [reading.values.name, reading.values.nameRead])).toEqual([
+      ["Lisinopril", undefined],
+      [undefined, "Zyxoprane"],
+    ]);
   });
 
   it("reads the person the page is about into no field", () => {

@@ -32,20 +32,15 @@ export function medicationReaders({
   listTarget: ScanListTarget<ListedField, ScannedMedication>;
   nearestNames: (text: string) => string[];
 } {
+  // One rule for a label and a list's row: a name read a letter or two off is the one listed medicine that
+  // near (`nearDrug`), else what was read is shown with the nearest names to pick.
   const lists = {
     matchName: (text: string) => matchDrug(text, names),
     nearestNames: (text: string) => nearestDrugs(text, names),
+    nearName: (text: string) => nearDrug(text, names),
   };
   const now = () => new Date();
-  // A label's name read a letter or two off is the one listed medicine that near; a list's row keeps what was
-  // read, with the nearest names to pick, since nobody looks at a row among many as hard as at one form.
-  const labelTarget = medicationTarget({
-    ...lists,
-    nearName: (text) => nearDrug(text, names),
-    lookUpBarcode,
-    passes,
-    now,
-  });
+  const labelTarget = medicationTarget({ ...lists, lookUpBarcode, passes, now });
   const listTarget = medicationListTarget({ ...lists, passes, now });
   return {
     label: {

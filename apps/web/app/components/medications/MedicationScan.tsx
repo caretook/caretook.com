@@ -51,7 +51,8 @@ export default function MedicationScan({
           if (first?.rows === "one") return onDone(first.draft as ScannedMedication);
           if (!first) return onCancel();
           // What the group has now, read before the rows are weighed against it.
-          void listedMedications(groupId, first.found, pages).then(setListed);
+          // The device couldn't say what the group has: the scan ends, and nothing is added.
+          void listedMedications(groupId, first.found, pages).then(setListed, onCancel);
         }}
         onCancel={onCancel}
       />
