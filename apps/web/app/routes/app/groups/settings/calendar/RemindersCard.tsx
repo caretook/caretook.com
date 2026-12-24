@@ -22,8 +22,15 @@ import { useCalendarSave } from "./useCalendarSave";
  * the device's, so it covers every group, and shown only where the device
  * can. A browser that never can says so once a dose ping is on, as those come
  * no other way.
+ * `alone`: the page's only card, under a page title that already says
+ * Reminders (the easy roles' page), so it has no heading of its own.
  */
-export function RemindersCard({ groupId, userId, settings }: CalendarCardProps) {
+export function RemindersCard({
+  groupId,
+  userId,
+  settings,
+  alone = false,
+}: CalendarCardProps & { alone?: boolean }) {
   const t = useText(connections);
   const words = useWords();
   const { status, save } = useCalendarSave(userId, groupId);
@@ -35,7 +42,7 @@ export function RemindersCard({ groupId, userId, settings }: CalendarCardProps) 
   const anyOn = dosesOn || !!settings?.remindersOn;
 
   return (
-    <SettingsCard id="reminders" title={t("calendar.reminders.title")}>
+    <SettingsCard id="reminders" title={alone ? undefined : t("calendar.reminders.title")}>
       <p className="text-muted text-sm">{t("calendar.reminders.explained")}</p>
       {!settings ? (
         <p className="text-sm" data-reminders-unknown="">
