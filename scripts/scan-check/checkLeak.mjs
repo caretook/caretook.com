@@ -1,0 +1,196 @@
+// The second guard on real labels: nothing a recording on this Mac says goes into a commit by way of a test, a
+// note or a commit message (docs/domain/scan-recordings.md). The pre-commit and commit-msg hooks run it, and a
+// range can be checked before a branch is pushed:
+//
+//   node scripts/scan-check/checkLeak.mjs --staged | --message <file> | --range <base>..<tip>
+//
+// A word of four letters or more, or a number of three digits or more, that a recording holds fails an added
+// line unless the repo already had it, a word list has it or it is a label's own word. It names the file, the
+// line and how many, never the word. Without a recordings folder, as in CI, there is nothing to compare.
+
+import { execFileSync } from "node:child_process";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { COMMITTED_FOLDER } from "./checkRecordings.mjs";
+import { isRecordingName, RECORDINGS_ENV } from "./recordingsDir.mjs";
+
+/** The system's word list: a plain word in it is nobody's. Names stand there with a capital and stay refused. */
+const WORD_LIST = "/usr/share/dict/words";
+
+/** What a label prints that a word list may lack. */
+const LABEL_WORDS = [
+  "refill",
+  "refills",
+  "tablet",
+  "tablets",
+  "capsule",
+  "capsules",
+  "pharmacy",
+  "qty",
+  "prscbr",
+];
+
+/** The words and numbers of a text, in small letters. A number keeps the marks inside it: a date, a phone number. */
+export const tokens = (text) =>
+  new Set(
+    (text.match(/[A-Za-z]{4,}|\d[\d/\-().]{2,}\d|\d{3,}/g) ?? [])
+      // A number with marks in it needs four digits: "12/0" is a piece of anything.
+      .filter((token) => /^[A-Za-z\d]+$/.test(token) || token.replace(/\D/g, "").length >= 4)
+      .map((token) => token.toLowerCase()),
+  );
+
+/** A word as a word list has it: the list holds "tape", not "taped". */
+const plain = (word) => [
+  word,
+  ...["s", "es", "d", "ed", "ing", "ly"].flatMap((end) =>
+    word.endsWith(end) ? [word.slice(0, -end.length)] : [],
+  ),
+];
+
+const texts = (value, into) => {
+  if (typeof value === "string") into.push(value);
+  else if (Array.isArray(value)) for (const one of value) texts(one, into);
+  else if (value && typeof value === "object") for (const one of Object.values(value)) texts(one, into);
+  return into;
+};
+
+/** Everything the recordings in a folder say: each row, each other reading, each barcode, each value. */
+export function recordedTokens(dir) {
+  const all = new Set();
+  if (!dir || !existsSync(dir)) return all;
+  for (const name of readdirSync(dir).filter(isRecordingName)) {
+    let recording;
+    try {
+      recording = JSON.parse(readFileSync(join(dir, name), "utf8"));
+    } catch {
+      continue;
+    }
+    // Not its header or its states: a build id and a field's name are ours.
+    for (const text of texts([recording.frames, recording.reading], []))
+      for (const token of tokens(text)) all.add(token);
+  }
+  return all;
+}
+
+const git = (cwd, args) =>
+  execFileSync("git", args, {
+    cwd,
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"],
+    maxBuffer: 1 << 28,
+  });
+
+/** The added lines of a diff, each with its file and line number. */
+export function addedLines(diff) {
+  const lines = [];
+  let file = "";
+  let at = 0;
+  for (const line of diff.split("\n")) {
+    if (line.startsWith("+++ ")) file = line.slice(6);
+    else if (line.startsWith("@@")) at = Number(/\+(\d+)/.exec(line)?.[1] ?? 1) - 1;
+    else if (line.startsWith("+")) {
+      at += 1;
+      // A recording of a printed made-up label has its own, stricter check (checkRecordings.mjs).
+      if (!file.startsWith(COMMITTED_FOLDER)) lines.push({ file, line: at, text: line.slice(1) });
+    }
+  }
+  return lines;
+}
+
+/** Whether the repo held a token at `base` already: then it is ours, whatever a label says. */
+function inRepo(cwd, base, token) {
+  try {
+    git(cwd, ["grep", "-q", "-i", "-I", "-F", "-e", token, base]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * The lines that hold something only a recording says, as `{file, line, count}`. `known(token)` says whether the
+ * repo had it before.
+ */
+export function leaks(lines, recorded, known, words = new Set()) {
+  const asked = new Map();
+  const ours = (token) => {
+    if (LABEL_WORDS.includes(token) || plain(token).some((word) => words.has(word))) return true;
+    if (!asked.has(token)) asked.set(token, known(token));
+    return asked.get(token);
+  };
+  return lines.flatMap(({ file, line, text }) => {
+    const count = [...tokens(text)].filter((token) => recorded.has(token) && !ours(token)).length;
+    return count ? [{ file, line, count }] : [];
+  });
+}
+
+const wordList = () => {
+  try {
+    // Only an entry written small: a name has its capital.
+    return new Set(
+      readFileSync(WORD_LIST, "utf8")
+        .split("\n")
+        .filter((word) => word === word.toLowerCase()),
+    );
+  } catch {
+    return new Set();
+  }
+};
+
+/** The folder, never made here: a Mac without one has no recordings to guard. */
+export const rawFolder = (env = process.env, home = homedir()) =>
+  resolve(env[RECORDINGS_ENV]?.trim() || join(home, ".caretook", "scan-recordings"));
+
+export function check(cwd, argv, dir = rawFolder()) {
+  const recorded = recordedTokens(dir);
+  if (!recorded.size) return [];
+  const [mode, arg] = argv;
+  let lines;
+  let base = "HEAD";
+  if (mode === "--staged")
+    lines = addedLines(git(cwd, ["diff", "--cached", "--no-ext-diff", "--no-color", "-U0"]));
+  else if (mode === "--message")
+    lines = readFileSync(arg, "utf8")
+      .split("\n")
+      .flatMap((text, i) =>
+        text.startsWith("#") ? [] : [{ file: "the commit message", line: i + 1, text }],
+      );
+  else if (mode === "--range") {
+    base = arg.split("..")[0];
+    lines = [
+      ...addedLines(git(cwd, ["diff", "--no-ext-diff", "--no-color", "-U0", arg])),
+      ...git(cwd, ["log", "--format=%H %B", arg])
+        .split("\n")
+        .map((text, i) => ({ file: "a commit message in the range", line: i + 1, text })),
+    ];
+  } else throw new Error("usage: checkLeak.mjs --staged | --message <file> | --range <base>..<tip>");
+  let has = true;
+  try {
+    git(cwd, ["rev-parse", "--verify", "-q", base]);
+  } catch {
+    has = false;
+  }
+  return leaks(lines, recorded, (token) => has && inRepo(cwd, base, token), wordList());
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  let found;
+  try {
+    found = check(process.cwd(), process.argv.slice(2));
+  } catch (error) {
+    console.error(String(error.message ?? error));
+    process.exit(64);
+  }
+  for (const { file, line, count } of found)
+    console.error(
+      `caretook hooks: refused: ${file}:${line} holds ${count} word${count === 1 ? "" : "s"} or number${count === 1 ? "" : "s"} that a scan recording on this Mac says`,
+    );
+  if (found.length) {
+    console.error(
+      "  Nothing from a real label goes into a commit: write made-up text there (docs/domain/scan-recordings.md).",
+    );
+    process.exit(1);
+  }
+}

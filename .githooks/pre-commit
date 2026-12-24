@@ -4,6 +4,8 @@ source "$(dirname "$0")/protect.sh"
 # No scan recording goes into a commit, on any branch and with no override: one can hold a real label's words
 # (docs/domain/scan.md).
 node "$(dirname "$0")/../scripts/scan-check/checkRecordings.mjs" --staged || exit 1
+# Nor a word of a recording kept on this Mac, by way of a test or a note.
+node "$(dirname "$0")/../scripts/scan-check/checkLeak.mjs" --staged || exit 1
 branch=$(current_branch)
 if [[ $branch =~ $PROTECTED_RE ]]; then
   overridden "commit on $branch" || refuse "a commit on $branch"

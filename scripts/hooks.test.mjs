@@ -7,7 +7,12 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { printedRecording } from "./scan-check/testRecordings.mjs";
 
 const HOOKS = new URL("../.githooks", import.meta.url).pathname;
-const baseEnv = { ...process.env, CARETOOK_ALLOW_PROTECTED: "" };
+// No recordings folder: the hooks compare a commit with the real ones on a Mac that has them.
+const baseEnv = {
+  ...process.env,
+  CARETOOK_SCAN_RECORDINGS: join(tmpdir(), "no-scan-recordings-here"),
+  CARETOOK_ALLOW_PROTECTED: "",
+};
 const ok = (cwd, args, env = baseEnv) =>
   execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8", env, stdio: "pipe" }).trim();
 const refused = (cwd, args) => {
