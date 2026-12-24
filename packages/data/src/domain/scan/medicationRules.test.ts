@@ -838,6 +838,18 @@ describe("medicationTarget's rules, filling first", () => {
       expect(doubtOf("THEN TAKE 1 CAPSULE AT BEDTIME", "QTY: 30")).toEqual(["directions"]);
       expect(doubtOf("TAKE 1 TABLET BY MOUTH ONCE DAILY FOR BLOOD PRESSURE", "QTY: 30")).toBeUndefined();
       expect(doubtOf("TAKE 1 TABLET BY MOUTH EVERY 6 HOURS AS NEEDED FOR PAIN")).toBeUndefined();
+      expect(doubtOf("TAKE 1 TABLET EVERY 6 HOURS AS NEEDED FOR PAIN ON A SCALE OF 5 - 8")).toBeUndefined();
+      // The release a wrapped name ends with stands before its strength: the medicine's own row, no doubt.
+      const wrapped = target({}, true).read({
+        lines: linesOf("METOPROLOL SUCCINATE", "ER 25 MG", "QTY: 30"),
+        barcodes: [],
+      });
+      expect(wrapped.values.strength).toBe("25 mg");
+      expect(wrapped.doubt).toBeUndefined();
+      // The only row with a strength, its other words misread: still a medicine's row.
+      expect(
+        target({}, true).read({ lines: linesOf("FR 25 MG TABLFT", "QTY: 30"), barcodes: [] }).doubt,
+      ).toBeUndefined();
     });
 
     it("takes the strength of the name's row, its unit wrapped under it, never one from an address row", () => {

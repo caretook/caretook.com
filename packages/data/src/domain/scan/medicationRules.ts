@@ -637,10 +637,13 @@ const bestDirections = (lines: readonly ScanLine[], isName: (line: string) => bo
       if (more === "skip") continue;
       found.push(line);
       pieces.push({ line, text: more.text });
-      const [head = ""] = words(more.text);
-      doubt ||= /^\p{L}+$/u.test(head) && !DIRECTIONS_WORDS.has(head);
       if (!more.whole) break;
     }
+    // By the rows as they stand at the end: one read twice has its better reading by now.
+    doubt ||= pieces.slice(1).some((piece) => {
+      const [head = ""] = words(piece.text);
+      return /^\p{L}+$/u.test(head) && !DIRECTIONS_WORDS.has(head);
+    });
     for (const line of found) used.add(line);
     runs.push({ text: run(), height: start.box?.height ?? 0, doubt });
   });
@@ -1205,7 +1208,13 @@ export function readLabel(
     Math.max(0, ...restLines.map((line) => (line.text === text ? (line.held ?? 0) : 0)));
   const named = (line: string) => {
     const found = strengthIn(line);
-    return !!found && found !== "open" && /\p{L}{3}/u.test(line.slice(0, found.at));
+    if (!found || found === "open") return false;
+    // A name before it, or the release a wrapped name ends with: "ER 25 MG".
+    const before = words(line.slice(0, found.at));
+    if (/\p{L}{3}/u.test(line.slice(0, found.at)) || (before.length > 0 && before.every(isNamePart)))
+      return true;
+    // A strength with a word at most on each side is a medicine's row misread ("FR 25 MG TABLFT"), no sentence.
+    return before.length <= 1 && words(line.slice(found.end)).length === 1;
   };
   const rank = (line: string) =>
     isName(line) || nearName?.(lead(line)) ? 2 : isDrugLine(line) || named(line) ? 1 : 0;
