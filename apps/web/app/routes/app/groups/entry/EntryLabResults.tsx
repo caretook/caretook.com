@@ -9,6 +9,7 @@ import { LabResultItem } from "~/components/entry";
 import { ScanButton } from "~/components/scan";
 import { Button, useLostFocus } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { useFlag } from "~/lib/app-shell/flags";
 import { useText } from "~/lib/i18n/useText";
 import { EntrySection } from "./EntrySection";
 
@@ -41,6 +42,8 @@ export function EntryLabResults({
   const scanWords = useText(scan);
   const [editing, setEditing] = useState(false);
   const [scanning, setScanning] = useState(false);
+  // Unready until it has been tried: off in production (docs/domain/feature-flags.md).
+  const scanOn = useFlag("labScan");
   if (editing && !canEditFields) setEditing(false);
   if (scanning && !canEditFields) setScanning(false);
   const results = isLabResultsDetails(entry.details) ? entry.details.results : NO_RESULTS;
@@ -92,7 +95,7 @@ export function EntryLabResults({
             </Button>
           )}
         </EntrySection>
-        {canEditFields && (
+        {canEditFields && scanOn && (
           <ScanButton
             className="mt-2"
             paste={scanWords("labs.paste")}
