@@ -4,7 +4,7 @@ import { MEDICATION_NAMES } from "./medicationNameList";
 // Name suggestions for the medication name field (`NameField`): names the
 // group has used before (any status, most recently saved first, as
 // `medicationNamesQuery` reads them), so a restart is quick and spelled the
-// same, then the curated list. Through the shared matcher (`suggestNames`).
+// same, then the curated list, then the long one's (`useDrugNames`). Through the shared matcher (`suggestNames`).
 // Pure: web:unit tests it.
 
 /** How many names are suggested at most. */

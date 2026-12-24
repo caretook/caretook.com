@@ -14,6 +14,7 @@ export * from "./live-notes";
 export * from "./marketing";
 export * from "./medications";
 export * from "./profiles";
+export * from "./scan";
 export * from "./search";
 export * from "./sync";
 export * from "./timeline";

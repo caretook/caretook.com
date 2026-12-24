@@ -9,6 +9,8 @@ const config: CapacitorConfig = {
   appId: "com.caretook.app",
   appName: "Caretook",
   webDir: "build/native/client",
+  // Capacitor would print each plugin answer to the phone's log, a scanned label's text too.
+  loggingBehavior: "none",
   ios: {
     scheme: "capacitor",
     // The edge swipes through history are set on the WebView (ios/App/App/CapacitorView.swift).

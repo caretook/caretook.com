@@ -1,0 +1,172 @@
+import { foldSearchText } from "../search/search";
+import { lettersApart } from "./gatherLines";
+
+// Whether printed words are a known medicine's name. Exact or nothing: two salts
+// or releases of one drug aren't the same medicine, and a letter's difference can
+// be another drug, so a near name is only ever offered.
+
+/** Salts, as printed. */
+const SALTS = new Set(
+  (
+    "acetate anhydrous benzoate besylate bitartrate bromide calcium carbonate chloride citrate decanoate " +
+    "dihydrate dipropionate disodium fumarate furoate gluconate hbr hcl hydrobromide hydrochloride lactate " +
+    "magnesium maleate medoxomil mesylate monohydrate nitrate oxalate pamoate phosphate potassium propionate " +
+    "sodium succ succinate sulfate tart tartrate tosylate trihydrate valerate xinafoate"
+  ).split(" "),
+);
+/** Releases and the like: how the medicine comes out, part of which medicine it is. */
+const RELEASES = new Set("cd cr dr ec er hfa ir la odt sa sr xl xr xt".split(" "));
+const RELEASE_PHRASES = [
+  ["extended", "release"],
+  ["delayed", "release"],
+  ["immediate", "release"],
+];
+const SPELLED: Record<string, string> = { hcl: "HCl", hbr: "HBr" };
+
+const words = (text: string) => foldSearchText(text).match(/[\p{L}\p{N}]+/gu) ?? [];
+
+export type DrugNames = {
+  /** By a name's first word: each name's words and how it is written, the longest first. */
+  byFirst: ReadonlyMap<string, readonly { words: readonly string[]; name: string }[]>;
+  /** Each name folded, with the entry a pick fills in. */
+  all: readonly { folded: string; name: string }[];
+};
+
+/** The names ready to match. An entry may hold brands ("Acetaminophen (Tylenol, Panadol)"): each is a name. */
+export function drugNames(entries: readonly string[]): DrugNames {
+  const byFirst = new Map<string, { words: string[]; name: string }[]>();
+  const all: { folded: string; name: string }[] = [];
+  const seen = new Set<string>();
+  for (const entry of entries) {
+    const [generic = "", brands] = entry.split(/\s*[()]/);
+    for (const name of [generic, ...(brands?.split(/,\s*/) ?? [])]) {
+      const parts = words(name);
+      const folded = parts.join(" ");
+      if (!folded || seen.has(folded)) continue;
+      seen.add(folded);
+      all.push({ folded, name });
+      const first = byFirst.get(parts[0]!);
+      if (first) first.push({ words: parts, name });
+      else byFirst.set(parts[0]!, [{ words: parts, name }]);
+    }
+  }
+  for (const names of byFirst.values()) names.sort((a, b) => b.words.length - a.words.length);
+  return { byFirst, all };
+}
+
+/** Whether a word names a release ("ER"), which belongs to the name wherever it's printed. */
+export const isRelease = (word: string) => RELEASES.has(foldSearchText(word));
+
+/** Whether a word says which salt it is, or is one of a release written out: a name without it is cut short. */
+export const isSaltOrSpelledRelease = (word: string) => {
+  const folded = foldSearchText(word);
+  return SALTS.has(folded) || RELEASE_PHRASES.some((phrase) => phrase.includes(folded));
+};
+
+/**
+ * The name printed, when every word of it is a listed name's, a salt's or a
+ * release's ("METOPROLOL SUCCINATE ER" → "Metoprolol succinate ER"; two listed
+ * names together are a combination). Null when any word isn't: never corrected.
+ */
+export function matchDrug(text: string, names: DrugNames): string | null {
+  const said = words(text);
+  // The marks between words are kept ("Lisinopril-hydrochlorothiazide").
+  const marks = foldSearchText(text).match(/[^\p{L}\p{N}]+(?=[\p{L}\p{N}])/gu) ?? [];
+  const lead = /^[\p{L}\p{N}]/u.test(foldSearchText(text)) ? 0 : 1;
+  const out: string[] = [];
+  let listed = 0;
+  for (let i = 0; i < said.length;) {
+    const name = names.byFirst.get(said[i]!)?.find((n) => n.words.every((w, k) => said[i + k] === w));
+    const phrase = RELEASE_PHRASES.find((p) => p.every((w, k) => said[i + k] === w));
+    let shown: string;
+    let used = 1;
+    // A salt's word can be a listed name too ("potassium"): it is one only where a name may start.
+    if (listed && SALTS.has(said[i]!)) shown = SPELLED[said[i]!] ?? said[i]!;
+    else if (name) {
+      shown = listed ? name.name.charAt(0).toLowerCase() + name.name.slice(1) : name.name;
+      used = name.words.length;
+      listed++;
+    } else if (listed && phrase) [shown, used] = [phrase.join("-"), phrase.length];
+    else if (listed && RELEASES.has(said[i]!)) shown = said[i]!.toUpperCase();
+    else return null;
+    const mark = i === 0 ? "" : (marks[i - 1 + lead] ?? " ").trim();
+    out.push(i === 0 ? shown : (/^[-/]$/.test(mark) ? mark : " ") + shown);
+    i += used;
+  }
+  return listed ? out.join("") : null;
+}
+
+/**
+ * Fill first: the one listed medicine a misread name clearly is, as `matchDrug` writes it, or null. Only one word of
+ * it may be off, by a letter (two when it has eight or more), and only when no other listed name is as near as
+ * that: a wrong medicine spelled right is harder to notice than a right one misspelled, so with two near ones what
+ * was read is shown. A short word is too near too many. A name cut short is the one listed name that starts so,
+ * so the name shows before its row is read whole.
+ */
+export function nearDrug(text: string, names: DrugNames): string | null {
+  const said = words(text);
+  const own = said.filter((word) => !SALTS.has(word) && !RELEASES.has(word) && !names.byFirst.has(word));
+  const [word] = own;
+  if (own.length !== 1 || !word || word.length < 5) return null;
+  const slips = word.length >= 8 ? 2 : 1;
+  // A digit is a letter misread ("METF0RMIN"); more of them is a number.
+  if ((word.match(/\d/g) ?? []).length > slips) return null;
+  const near = new Set<string>();
+  for (const { folded } of names.all) {
+    if (folded.includes(" ") || lettersApart(word, folded, slips) > slips) continue;
+    near.add(folded);
+    if (near.size > 1) return null;
+  }
+  // A name the edge of view cut ("LISINOP"): the one listed name that starts so, a letter off when long.
+  if (!near.size && word.length >= 6 && !/\d/.test(word)) {
+    const off = word.length >= 8 ? 1 : 0;
+    for (const { folded } of names.all) {
+      if (folded.includes(" ") || folded.length <= word.length) continue;
+      if (lettersApart(word, folded.slice(0, word.length), off) > off) continue;
+      near.add(folded);
+      if (near.size > 1) return null;
+    }
+  }
+  const [name] = near;
+  return name ? matchDrug(said.map((one) => (one === word ? name : one)).join(" "), names) : null;
+}
+
+/** Salt words sold as a product by themselves ("MAGNESIUM 250 MG"): whole, one may be the name. */
+const NAMES_ALONE = new Set(["calcium", "magnesium", "potassium", "sodium"]);
+
+/**
+ * Whether what was read is no name of its own: only release words ("ER"), salt words never a name alone ("HCL",
+ * "SUCCINATE"), the cut end of a salt word ("CIUM", "NATE") and scraps of a letter or two, the medicine's own
+ * name out of view; or the brand a label notes beside the name ("for TOPROL XL"). A whole word a product is
+ * sold under ("CALCIUM") may be the name.
+ */
+export function readsNoName(text: string): boolean {
+  const said = words(text);
+  // "Generic for", whole or cut ("eric for"): the word starts what was read, or follows a piece of the one before.
+  if (said.slice(0, 2).some((word) => word === "for")) return true;
+  const isPart = (word: string) =>
+    !NAMES_ALONE.has(word) &&
+    (SALTS.has(word) ||
+      RELEASES.has(word) ||
+      (word.length >= 3 && [...SALTS].some((salt) => salt !== word && salt.endsWith(word))));
+  // A letter or two before it is the end of the name the edge of view cut ("E HCL").
+  return said.some(isPart) && said.every((word) => isPart(word) || word.length <= 2);
+}
+
+/** Up to `limit` listed names nearest to what was read, the nearest first: to offer, never to fill in. */
+export function nearestDrugs(text: string, names: DrugNames, limit = 5): string[] {
+  const said = words(text).filter((word) => !SALTS.has(word) && !RELEASES.has(word));
+  const whole = said.join(" ");
+  if (whole.length < 3) return [];
+  const slips = Math.max(1, Math.floor(whole.length / 4));
+  const scored: { name: string; far: number }[] = [];
+  for (const { folded, name } of names.all) {
+    // A name among words that aren't one ("TYLENOL EXTRA STRENGTH") is as near as can be.
+    const far = ` ${whole} `.includes(` ${folded} `) ? 0 : lettersApart(whole, folded, slips);
+    if (far <= slips) scored.push({ name, far });
+  }
+  return scored
+    .sort((a, b) => a.far - b.far || a.name.length - b.name.length || a.name.localeCompare(b.name))
+    .slice(0, limit)
+    .map(({ name }) => name);
+}
