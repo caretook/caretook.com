@@ -26,7 +26,7 @@ const readHeld = (seam: string) => {
     text,
     box: { x: 10, y: 20 * from, width: 10 * text.length, height: 20 * tall },
   }));
-  const reading = liveReading(target.knowsWord);
+  const reading = liveReading(target.knowsWord, false);
   reading.see({ lines, barcodes: [] }, 0);
   for (let i = 1; i <= 10; i++) reading.read(target, i * READ_EVERY_MS);
   return reading.final();
@@ -57,7 +57,7 @@ describe("a bottle turned", () => {
   type Moment = { id: string; rows: string[]; from?: number }[];
   /** Each moment held for its milliseconds, then nothing in view, then Done. */
   const turn = (...moments: [Moment, number][]) => {
-    const reading = liveReading(target.knowsWord);
+    const reading = liveReading(target.knowsWord, false);
     let at = 0;
     const hold = (items: Moment, ms: number) => {
       const lines = items.map(({ id, rows: held, from = 0 }) => ({
@@ -110,7 +110,7 @@ describe("a bottle turned", () => {
   });
 
   it("joins every row as it slides past sideways, some words in view at a time", () => {
-    const reading = liveReading(target.knowsWord);
+    const reading = liveReading(target.knowsWord, false);
     const wide = Math.max(...rows.map((row) => row.length));
     const seen = Math.round(wide * 0.6);
     let at = 0;
@@ -143,7 +143,7 @@ describe("a bottle turned", () => {
 describe("a label held still with a side of it out of view", () => {
   /** Every row from its `from`th letter to its `to`th, as a bottle's side or the camera's frame cuts them. */
   const held = (from: number, to: number) => {
-    const reading = liveReading(target.knowsWord);
+    const reading = liveReading(target.knowsWord, false);
     const lines = LABEL.lines.flatMap(({ text }, i) => {
       const seen = text.slice(from, to).trim();
       const at = text.indexOf(seen, from);
@@ -179,7 +179,7 @@ describe("a label held still with a side of it out of view", () => {
 describe("a misread number", () => {
   /** The label's rows shown in turn, tilted by some degrees, each for its milliseconds; then Done. */
   const show = (...moments: [rows: string[], ms: number, degrees?: number][]) => {
-    const reading = liveReading(target.knowsWord);
+    const reading = liveReading(target.knowsWord, false);
     let at = 0;
     for (const [rows, ms, degrees = 0] of moments) {
       const tilt = (degrees * Math.PI) / 180;

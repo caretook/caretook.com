@@ -121,7 +121,7 @@ describe("the camera", () => {
     expect(capture.settingsOpened).toBe(1);
   });
 
-  test("Done before the readings agree leaves the field empty: the model isn't asked for it", async () => {
+  test("Done while the readings differ keeps the field's first value: the model isn't asked for it", async () => {
     let reads = 0;
     const { onDone } = await open("ios", {
       ...TARGET,
@@ -132,7 +132,7 @@ describe("the camera", () => {
     capture.show(LABEL);
     await expect.poll(() => reads).toBeGreaterThan(2);
     await button("Done").click();
-    await expect.poll(() => onDone.mock.calls).toEqual([[{ count: "30" }]]);
+    await expect.poll(() => onDone.mock.calls).toEqual([[{ count: "30", rx: "6104421" }]]);
     expect(capture.asked.flat().map(({ key }) => key)).toEqual(["count"]);
   });
 
