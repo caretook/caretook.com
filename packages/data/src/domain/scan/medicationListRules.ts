@@ -65,9 +65,10 @@ const PLAINLY = new RegExp(`^(?:${STOPPED_PLAINLY})$`, "i");
 /** The first stop word in a line, with a mark before it or none. */
 const A_STOP = new RegExp(`[\\s,;:–—-]+(?:${STOPPED})(?![\\p{L}\\p{N}])`, "iu");
 const BARE_STOPPED = new RegExp(`^\\W*(?:${STOPPED})\\W*$`, "i");
-/** Kept from being taken for now, said at a line's start: no order for when to hold a dose ("hold if …"). */
-const ON_HOLD =
-  /^\W*(?:(?:on|en) hold|held|holding|hold|en pausa|en espera)(?![\p{L}\p{N}])(?!\s+(?:if|for|when|unless|until\s+\d|si|cuando)\b)/iu;
+/** Kept from being taken for now, said at a line's start. "Hold" alone is an order for a dose ("Hold morning
+ * dose the day of surgery"), and a state only in a cell that asks for one. */
+const ON_HOLD = /^\W*(?:(?:on|en) hold|held|en pausa|en espera)(?![\p{L}\p{N}])/iu;
+const HOLD_CELL = /^\W*(?:hold|holding)\W*$/i;
 const IS_ACTIVE =
   /^\W*(?:active|current|taking|ongoing|continue|new|start|change[ds]?|yes|y|activ[oa]|actual|continuar|nuevo|si|sí)\W*$/i;
 /** In a column that asks what to do, the bare order. */
@@ -209,7 +210,7 @@ const headingOf = (row: PageRow): Part | null => {
  */
 const statusOf = (text: string, asked = false): "stopped" | "active" | null => {
   const said = text.replace(STATUS_LABEL, "");
-  if (ON_HOLD.test(said)) return "stopped";
+  if (ON_HOLD.test(said) || (asked && HOLD_CELL.test(said))) return "stopped";
   if (asked || STATUS_LABEL.test(text)) {
     if (STARTS_STOPPED.test(said) || SAYS_STOP.test(said)) return "stopped";
   } else if (STARTS_PLAINLY.test(said)) return "stopped";
