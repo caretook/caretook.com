@@ -1194,6 +1194,20 @@ describe("a row against itself", () => {
     ]);
   });
 
+  it("a value under a date's column whose date can't be read has no day and is in doubt by it, so a day said reaches it (B-3681)", () => {
+    const rows = readAsIs({
+      lines: typed(
+        "Test\t12/01/2026\t02/31/2026\tUnits\tReference Range",
+        "Sodium\t139\t140\tmmol/L\t135 - 145",
+      ),
+      barcodes: [],
+    }).map((row) => [row.reading.values.result, row.reading.values.day ?? null, row.reading.unsure]);
+    expect(rows).toEqual([
+      ["139", "2026-12-01", []],
+      ["140", null, ["day"]],
+    ]);
+  });
+
   it("on a sheet of two dates a flag stays with its own cell's value", () => {
     const rows = readAsIs({
       lines: typed(

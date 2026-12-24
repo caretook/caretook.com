@@ -2010,7 +2010,9 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     };
     if (unexplained) delete values.flag;
     // A block's own date line stands under its name; a date column's day is its values' own.
-    const paged = column === undefined ? dayAt(last) : { day: column };
+    // A date's column or line whose date can't be read gives no day: in doubt by it, as a page that proves none.
+    const paged =
+      column === undefined ? dayAt(last) : { day: column, ...(column === null && { mixed: true as const }) };
     const said = paged.day;
     const alone = last > at ? bare.filter((one) => one.at <= last).at(-1) : undefined;
     const own = alone && (alone.at > at || !said) ? alone.day : null;
