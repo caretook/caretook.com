@@ -549,7 +549,23 @@ describe("medicationListTarget", () => {
       "Take one quarter tablet daily",
       "Take 1 1/2 tablets daily",
       "2 at night",
+      "Take 1 tablet in the morning and 2 at night",
+      "Take 1 tablet daily for 5 days then 2 daily",
     ])
       expect(doubts(how), how).toEqual(["2.5 mg unsure strength"]);
+  });
+
+  it("keeps a medicine's own words out of its reason, and a mended digit in doubt whatever else the line holds", () => {
+    const [row] = rowsOf(typed("Metformin 500 mg (extended release) - Take 1 tablet daily"));
+    expect(row?.reading.values.reason).toBeUndefined();
+    const [mended] = rowsOf(typed("Lisinopril 1O mg tablet - Take 1 tablet daily for 10 days"));
+    expect([mended?.reading.values.strength, mended?.doubt]).toEqual(["10 mg", "unsure"]);
+  });
+
+  it("keeps a warning with a phone number in it beside its medicine", () => {
+    const rows = rowsOf(
+      typed("Warfarin 5 mg tablet", "Take 1 tablet daily", "Call 555-555-0142 if unusual bleeding occurs"),
+    );
+    expect(rows[0]?.source).toContain("Call 555-555-0142 if unusual bleeding occurs");
   });
 });

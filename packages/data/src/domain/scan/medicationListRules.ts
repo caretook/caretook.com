@@ -156,23 +156,65 @@ const FOOT_WORDS = new Set(
     "lane way ct court hwy highway suite ste calle avenida"
   ).split(" "),
 );
+const CREDENTIAL = new Set("md do np pa rn dnp aprn pharmd rph c".split(" "));
+/** A word a person's name follows: "Printed by …", "Dr. …", "Provider: …". */
+const NAME_OPENER = new Set("by dr provider".split(" "));
+const STREET = new Set(
+  "st street ave avenue rd road blvd boulevard dr drive ln lane way ct court hwy highway calle avenida".split(
+    " ",
+  ),
+);
 /**
- * Nothing but such words, numbers and up to four names written large: any other word may be said of a row
- * ("Printed on 3/4 - the bottom one he gave up"), and a line all in capitals has no names to tell from words.
+ * Nothing but such words, numbers, and names where a name belongs: one or two written large straight after "by",
+ * "Dr." or an initial, a street's before its "St", a town's before its state and code. Never a medicine's.
+ * Any other word may be said of a row ("Printed on 3/4 - the bottom one he gave up", "Next visit 3/4 Warfarin
+ * Gone"), and a line all in capitals has no names to tell from words.
  */
-const onlyNamesAndDays = (text: string) => {
-  const names = (text.match(/\p{L}+/gu) ?? []).filter((word) => !FOOT_WORDS.has(word.toLowerCase()));
+const onlyNamesAndDays = (text: string, isMedicine: (word: string) => boolean) => {
   const lower = /\p{Ll}/u.test(text);
-  return names.length <= 4 && names.every((word) => lower && /^\p{Lu}/u.test(word));
+  const parts = [...text.matchAll(/\p{L}+|\d+|[^\p{L}\d\s]/gu)].map(([part]) => part);
+  /** How many names may still follow the opener. */
+  let slot = 0;
+  for (const [i, part] of parts.entries()) {
+    if (!/\p{L}/u.test(part)) {
+      // A number or a mark that sets words off ends the place a name stood in; a full stop or a colon doesn't.
+      if (!/^[.:'’]$/.test(part)) slot = 0;
+      continue;
+    }
+    const word = part.toLowerCase();
+    if (isMedicine(part)) return false;
+    if (NAME_OPENER.has(word)) slot = 2;
+    if (FOOT_WORDS.has(word) || CREDENTIAL.has(word)) continue;
+    if (/^\p{Lu}$/u.test(part)) {
+      slot = Math.max(slot, 1);
+      continue;
+    }
+    if (!lower || !/^\p{Lu}/u.test(part)) return false;
+    const [next, after, last] = [parts[i + 1] ?? "", parts[i + 2] ?? "", parts[i + 3] ?? ""];
+    // "EX 00000"; "Example St"; "Springfield, EX 00000".
+    if (/^\p{Lu}{2}$/u.test(part) && /^\d{5}$/.test(next)) continue;
+    if (STREET.has(next.toLowerCase())) continue;
+    if (next === "," && /^\p{Lu}{2}$/u.test(after) && /^\d{5}$/.test(last)) continue;
+    if (slot === 0) return false;
+    slot--;
+  }
+  return true;
 };
 /** A line that is the page's and no medicine's, whole: its number, a portal's button, a receipt's thanks, a foot. */
-const isPageNote = (text: string) => {
+const isPageNote = (text: string, isMedicine: (word: string) => boolean) => {
   if (PAGE_NUMBER.test(text) || REQUEST.test(text) || THANKS.test(text)) return true;
   const lead = FOOT_LEAD.exec(text);
-  return !!lead && onlyNamesAndDays(text.slice(lead[0].length));
+  return !!lead && onlyNamesAndDays(text.slice(lead[0].length), isMedicine);
 };
 /** A line that says how to reach someone and nothing else. */
-const reachOnly = (text: string) => REACH.test(text) && onlyNamesAndDays(text);
+const reachOnly = (text: string, isMedicine: (word: string) => boolean) =>
+  REACH.test(text) && onlyNamesAndDays(text, isMedicine);
+/**
+ * A word that tells a story of a medicine, or stands for one: where it was, what became of it, which one. A
+ * title or a wrapped line that holds one may say anything of any row ("The bottom one he gave up in March").
+ */
+const TELLS =
+  /(?<![\p{L}])(?:he|she|they|it|this|that|these|those|one|ones|off|since|instead|was|were|no|not|now|then|start\p{L}*|stop\p{L}*|hold|held|chang\p{L}*|new|old|last|next|gave|given|gone|dropped|quit|skip\p{L}*|bottom|top|above|below|[eé]l|ella|ellos|esto|eso|ya|desde|fue|era|nuev[oa]|viej[oa]|dej[oó]|suspend\p{L}*|cambi\p{L}*)(?![\p{L}])/iu;
 /** A measured result, not a strength: "95 mg/dL", "4.1 mEq/L". */
 const MEASURED =
   /\d\s*(?:mg|g|mcg|ng|pg|meq|mmol|iu|u|units?)\s*\/\s*d?l\b|\bmmol\b|\d\s*\/\s*[uµ]l\b|\bmm\s*hg\b/i;
@@ -213,7 +255,7 @@ const SUPPLY =
   /\bdays?[- ]supply\b|^\W*(?:refills?|qty|quantity|copay|co-pay|rx\s*(?:#|no\b|number)|dispensed|suministro|surtidos?|cantidad)(?![\p{L}])/iu;
 /** Directions that open with one whole one taken at a time: "1 twice daily", "Take one tablet at night". */
 const ONE_TAKEN =
-  /^\W*(?:(?:take|give|tomar?|tome)\s+)?(?:1|one|una?)\s+(?:tab\p{L}*|cap\p{L}*|pill\p{L}*|comprimid\p{L}*|pastill\p{L}*|c[aá]psula\p{L}*|daily|once|twice|every|each|at|in|with|by|po|qd|bid|tid|qid|qhs|qam|qpm|a day|al|cada|por|con|en)(?![\p{L}])(?!.*(?:½|¼|\bhalf\b|\bquarter\b|\band a\b|\bmedi[ao]\b))/iu;
+  /^\W*(?:(?:take|give|tomar?|tome)\s+)?(?:1|one|una?)\s+(?:tab\p{L}*|cap\p{L}*|pill\p{L}*|comprimid\p{L}*|pastill\p{L}*|c[aá]psula\p{L}*|daily|once|twice|every|each|at|in|with|by|po|qd|bid|tid|qid|qhs|qam|qpm|a day|al|cada|por|con|en)(?![\p{L}])(?!.*(?:½|¼|\bhalf\b|\bquarter\b|\band a\b|\bmedi[ao]\b))(?!.*(?:,|;|\b(?:and|then|or|y|luego|o)\b).*(?:\d|\b(?:two|three|four|dos|tres)\b))/iu;
 /** Any amount said in directions: a number, a fraction, a number in words. */
 const AMOUNT =
   /\d|½|¼|(?<![\p{L}])(?:half|quarter|third|one|two|three|four|five|six|media|medio|mitad|una?|dos|tres|cuatro)(?![\p{L}])/iu;
@@ -682,6 +724,8 @@ export const medicationRows = (text: ScanText, lists: LabelLists, today: string)
 
 export function medicationPage(text: ScanText, lists: LabelLists, today: string): ListedPage {
   const isName = isNameLine(lists.matchName);
+  const listed = (word: string) => lists.matchName(word) !== null;
+  const pageNote = (said: string) => isPageNote(said, listed);
   /** The lines `clean` mended a misread name in. */
   const mended = new Set<string>();
   /** A line without its bullet, and without the brands a list gives beside the name. */
@@ -961,15 +1005,15 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
         (!!opens(first) || startsUnknown(clean(row.text.replace(STOP_LEAD, "")))));
     open = begins && !goesOn && ENDS_OPEN.test(first);
     // A page's foot (its number, who printed it, the next visit's day) is no medicine.
-    return begins && !goesOn && !isPageNote(row.text);
+    return begins && !goesOn && !pageNote(row.text);
   };
   const alone = (row: PageRow) =>
     tableOf(row) !== null ||
     headingOf(row) !== null ||
-    isPageNote(row.text) ||
+    pageNote(row.text) ||
     // How to reach someone is no line of the medicine over it.
     (row.cells.length === 1 &&
-      REACH.test(row.text) &&
+      reachOnly(row.text, listed) &&
       strengthIn(row.text) === null &&
       !startsDirections(row.text)) ||
     STOPPED_MANY.test(row.text) ||
@@ -1071,6 +1115,8 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
           (!label &&
             (/^[^:]{1,25}:/.test(piece) ||
               words(piece).some((word) => !!formOf(word) || ROUTES.has(word)))) ||
+          // "(extended release)", "tablet, extended release": the medicine's own words, and no reason.
+          words(rest).every((word) => isRelease(word) || isSalt(word) || !!formOf(word)) ||
           // A piece in brackets of its own is set apart by the page: no words lost among the directions.
           !takeReason(rest, !!label || (mark.includes("(") && !!parts[i + 1]?.startsWith(")")));
         if (stays) {
@@ -1206,8 +1252,10 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
       if (!text) continue;
       const digits = text.replace(ONE, "1").replace(NOUGHT, "0").replace(RNG, "mg");
       if (digits !== text) {
-        const before = new Set(scanTokens(text));
-        for (const token of scanTokens(digits)) if (!before.has(token)) swapped.add(token);
+        // Each word that was mended, whether or not its token stands elsewhere on the line ("1O mg … for 10 days").
+        const [was, now] = [text.split(/\s+/), digits.split(/\s+/)];
+        for (const [i, word] of now.entries())
+          if (word !== was[i]) for (const token of scanTokens(word)) swapped.add(token);
         text = digits;
       }
       text = withoutReasons(text);
@@ -1276,18 +1324,17 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
         if (cut) kept[kept.length - 1] = { ...over, text: `${over.text} ${text}` };
         else {
           // A line of its own under directions goes on with them only where it reads as their next line: it
-          // opens small, the line over it ends open ("… twice daily with"), or it is plain words of how. Another
-          // ("Printed on 3/4 - the bottom one he gave up") may say anything of any row.
+          // opens them again, is plain words of how, or the line over it ends open ("… twice daily with") and
+          // it tells no story. Another ("printed on 3/4 - the bottom one he gave up") may say anything of any row.
           if (
             lone &&
             !!over &&
             kept.some((one) => hasDirections(one.text)) &&
-            /^\W*\p{Lu}/u.test(text) &&
-            !WANTS_NEXT.test(over.text) &&
+            strengthIn(text) === null &&
             !startsDirections(text) &&
             !COUNT.test(text) &&
             !isPlain(text) &&
-            strengthIn(text) === null
+            !(WANTS_NEXT.test(over.text) && !TELLS.test(text))
           )
             loose = true;
           kept.push({ text, line });
@@ -1993,7 +2040,7 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
     else if (listless) outside.add(row);
   }
   const bareStops = rows.filter((row) => row.cells.length === 1 && BARE_STOPPED.test(row.text)).length;
-  const entries = pageEntries(rows, starts, alone, (row) => isPageNote(row.text));
+  const entries = pageEntries(rows, starts, alone, (row) => pageNote(row.text));
   /** Whether a medicine comes next, before any heading. */
   const entryFollows = (at: number) => {
     for (const next of entries.slice(at + 1)) {
@@ -2027,7 +2074,7 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
         !table &&
         one.other.cells.length === 1 &&
         headingOf(one.other) === null &&
-        !isPageNote(one.other.text) &&
+        !pageNote(one.other.text) &&
         !asides.has(one.other) &&
         !outside.has(one.other) &&
         /\p{L}{3}/u.test(one.other.text) &&
@@ -2042,7 +2089,7 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
       if (
         !table &&
         headingOf(one.other) === null &&
-        !isPageNote(one.other.text) &&
+        !pageNote(one.other.text) &&
         !asides.has(one.other) &&
         !outside.has(one.other) &&
         part !== "other" &&
@@ -2063,16 +2110,21 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
         const harmless =
           !!table ||
           headingOf(one.other) !== null ||
-          isPageNote(said) ||
+          pageNote(said) ||
           asides.has(one.other) ||
           outside.has(one.other) ||
           part === "other" ||
           part === "allergies" ||
           !/\p{L}{2}/u.test(said) ||
           TIME_HEAD.test(words(said).join(" ")) ||
-          reachOnly(said) ||
+          reachOnly(said, listed) ||
           // A short title over the page's first medicine.
-          (!foundOn.includes(pageOf(one.other)) && words(said).length <= 12 && !WARY.test(said));
+          // It tells no story and stands for no medicine ("The bottom one he gave up in March").
+          (!foundOn.includes(pageOf(one.other)) &&
+            words(said).length <= 12 &&
+            !WARY.test(said) &&
+            !TELLS.test(said) &&
+            !words(said).some(listed));
         if (!harmless) untie(pageOf(one.other), "unread", said);
       }
       if (asides.has(one.other)) continue;

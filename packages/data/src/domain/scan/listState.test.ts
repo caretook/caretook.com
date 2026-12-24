@@ -158,13 +158,33 @@ describe("a page with a line or a word no row took", () => {
     ["an address", "12 Example St, where he gave up the bottom one"],
     ["the next visit", "Next visit 3/4, the bottom one he gave up"],
     ["a line all in capitals", "CALL 555-555-0142 HE GAVE UP THE BOTTOM ONE"],
+    // Words written large are no names where no name belongs, and a medicine's name never is one.
+    ["a medicine named after the day", "Next visit 3/4 Metformin Gone"],
+    ["capitals after the day", "Next Visit 3/4 No More Metformin"],
+    ["an order after the day", "Next visit 3/4 Skip Metformin"],
+    ["a medicine after who printed it", "Printed by Sam, Metformin Gone"],
+    ["a medicine after the day it was printed", "Printed by Sam Sample 12/20/2026 Metformin Gone"],
+    ["capitals after a day", "Printed on 3/4 Bottom One Dropped"],
+    ["a medicine beside a phone number", "Dr. Sato 555-555-0142 Metformin Gone"],
+    // In small letters, joined to the directions over it or not.
+    ["a foot in small letters", "printed on 3/4 - the bottom one he gave up"],
+    ["a line that goes on", "and the bottom one he gave up"],
+    ["a line that goes on with", "with the bottom one given up"],
   ])("leaves no row of the page sure for other words beside %s", (_, line) => {
     expect(sureOn(...ROWS, line)).toEqual([]);
     expect(sureOn(ROWS[0]!, ROWS[1]!, line, ROWS[2]!, ROWS[3]!)).toEqual([]);
   });
 
+  it("leaves no row sure under a first line that tells a story or names a medicine, short as a title is", () => {
+    expect(sureOn("The bottom one he gave up in March", ...ROWS)).toEqual([]);
+    expect(sureOn("Metformin is finished with", ...ROWS)).toEqual([]);
+    expect(sureOn("My mother's medicines, winter", ...ROWS)).toHaveLength(2);
+  });
+
   it.each([
     ["who printed it and when", "Printed by R. Sample 12/20/2026   Initials: ____"],
+    ["a doctor and a phone number", "Dr. Tessa Example 555-555-0142"],
+    ["a town, its state and code", "Springfield, EX 00000"],
     ["the next visit's day", "Next visit 01/12/2027"],
     ["a follow-up and its provider", "F/U 6 wks. Provider: L. Sample, NP"],
     ["a portal's button", "Request refill"],
