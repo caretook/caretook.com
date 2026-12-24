@@ -87,9 +87,12 @@ const HOLD_END = /(?:^|\s)(?:(?:on|en) hold|held|en pausa|en espera)\W*$/iu;
  * her amiodarone". It is said of that one, wherever the line stands, and never of the entry it stands under.
  */
 const STOP_OF = new RegExp(
-  `(?:^|[\\s,;(])(?:${STOPPED_PLAINLY})\\s+(?:(?:the|her|his|their|my|el|la|su)\\s+)?(?=\\p{L})`,
+  `(?:^|[\\s,;(])(?:${STOPPED_PLAINLY}|quit(?: taking)?)\\s+(?:(?:the|her|his|their|my|el|la|su)\\s+)?(?=\\p{L})`,
   "iu",
 );
+/** The same of one that is taken: "I have started spironolactone 12.5 mg daily", "she takes the metformin". */
+const START_OF =
+  /(?:^|[\s,;(])(?:started|starting|added|adding|began|begun|takes|taking|uses|using|is on|now on|prescribed)\s+(?:(?:her|him|them|me)\s+)?(?:on\s+)?(?:(?:the|a|an|her|his|their|my)\s+)?(?=\p{L})/iu;
 const DENIED = /(?:\b(?:not|never|no)|n['’]t)\s*$/i;
 /** A short line that says what follows is still taken: "Keep taking", "Continue these". */
 const GOES_ON_HEADING =
@@ -482,6 +485,17 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
     }
     return shapedText.has(text) ? (countSplit(text) ?? howSplit(text)) : null;
   };
+  /** A listed name, then when it is taken, with no count and no strength: "Tylenol PM if she can't sleep". */
+  const whenAfterName = (text: string) => {
+    for (const { index } of text.matchAll(/\s(?=\p{L})/gu)) {
+      const head = text.slice(0, index);
+      const rest = text.slice(index + 1);
+      const said = words(rest);
+      if (said.length < 2 || !STARTERS.has(said[0]!) || lists.matchName(head) === null) continue;
+      return said.some((word) => lists.matchName(word) !== null) ? null : { head, rest };
+    }
+    return null;
+  };
   /** Words, then how much and when, whatever the words are: the last place a count starts what is left. */
   const countSplit = (text: string) => {
     if (strengthIn(text) !== null || startsDirections(text)) return null;
@@ -532,7 +546,7 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
   const shapedText = new Set<string>();
   const opens = (line: string) => {
     const said = clean(line);
-    if (countAfterName(said)) return "medicine" as const;
+    if (countAfterName(said) || whenAfterName(said)) return "medicine" as const;
     const marked = isName(said) ? null : afterMark(said);
     return (isName(said) || (!!marked && isName(marked.head.replace(SITE, "")))) && ("medicine" as const);
   };
@@ -752,6 +766,7 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
         isName(text) ||
         !!marked ||
         !!countAfterName(text) ||
+        !!whenAfterName(text) ||
         (strength && (isGarbled(words(text)[0] ?? "") || startsUnknown(text)));
       if (startsDirections(text) || !medicine) continue;
       let done = false;
@@ -784,6 +799,13 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
           kept.splice(i, 1, { text: counted.head, line });
           told.push({ text: counted.rest, line, proven: true });
           bare = counted.strength;
+          parted = true;
+        }
+        // "tylenol if her knee hurts": a listed name, then only when. Its words are how it is taken, in doubt.
+        const when = counted ? null : whenAfterName(text);
+        if (when) {
+          kept.splice(i, 1, { text: when.head, line });
+          told.push({ text: when.rest, line, proven: true });
           parted = true;
         }
         continue;
@@ -1128,16 +1150,51 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
       return bareName(row) && !!opens(above) && strengthIn(above) !== null && !strengthFirst(rows[i + 1]);
     }),
   );
-  // A sentence that names what was stopped is said of that medicine, and is no line of the entry over it.
-  const asides = new Map<PageRow, string>();
-  for (const row of rows) {
+  // A sentence that names a listed medicine, on a page that lists medicines, is said of that one and is no line
+  // of the entry over it: what was stopped, or what is taken, with the strength and the how or when it says
+  // right after the name. On a page that is no list (a visit's summary, a letter of prose) a sentence is a
+  // mention, and stays unread; a word no list has is never a medicine by a sentence.
+  type Aside = { name: string; stopped: boolean; strength?: string; directions?: string };
+  /** Null: a sentence that says it of no medicine ("We are not starting warfarin yet"), and is nobody's line. */
+  const asides = new Map<PageRow, Aside | null>();
+  const listing =
+    rows.filter((row) => {
+      const first = clean(row.cells.find((cell) => /\p{L}/u.test(cell.text))?.text ?? "");
+      return (
+        !!opens(first) && (strengthIn(row.text) !== null || !!afterMark(first) || !!countAfterName(first))
+      );
+    }).length >= 2;
+  for (const row of listing ? rows : []) {
     const said = row.cells.length === 1 ? row.text.replace(LEAD, "") : "";
     const stop = STOP_OF.exec(said);
-    if (!stop || DENIED.test(said.slice(0, stop.index)) || opens(said) || startsUnknown(clean(said)))
+    const told = stop ?? START_OF.exec(said);
+    if (!told || opens(said) || startsUnknown(clean(said))) continue;
+    const after = said.slice(told.index + told[0].length);
+    const named = words(after).slice(0, 2);
+    const two = lists.matchName(named.join(" "));
+    const name = two ?? lists.matchName(named[0] ?? "");
+    if (!name) continue;
+    if (DENIED.test(said.slice(0, told.index))) {
+      asides.set(row, null);
       continue;
-    const named = words(said.slice(stop.index + stop[0].length)).slice(0, 2);
-    const name = lists.matchName(named.join(" ")) ?? lists.matchName(named[0] ?? "");
-    if (name) asides.set(row, name);
+    }
+    if (stop) {
+      asides.set(row, { name, stopped: true });
+      continue;
+    }
+    const tail = after
+      .replace(new RegExp(`^\\P{L}*(?:\\p{L}+\\P{L}+){${two ? 1 : 0}}\\p{L}+`, "u"), "")
+      .replace(/[\s.]+$/, "");
+    const strength = strengthIn(tail);
+    const dosed =
+      strength && strength !== "open" && !/\p{L}/u.test(tail.slice(0, strength.at)) ? strength : null;
+    const how = tail.slice(dosed ? dosed.end : 0).replace(/^[\s,;:–—-]+/, "");
+    asides.set(row, {
+      name,
+      stopped: false,
+      ...(dosed && { strength: dosed.text }),
+      ...((opensVerbless(how) || startsDirections(how)) && { directions: how }),
+    });
   }
   // Under the heading of a part that lists no medications, every row is that part's.
   const outside = new Set<PageRow>();
@@ -1258,14 +1315,24 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
         : (block.unsure || halved || part === "allergies") && { doubt: "unsure" as const }),
     });
   }
-  // What a sentence said was stopped: its row, or a row of its own where the page lists it nowhere else.
-  for (const [row, name] of asides) {
+  // What a sentence said: stopped marks that medicine's row; either makes a row of its own, in doubt, where
+  // the page lists the medicine nowhere else.
+  for (const [row, aside] of asides) {
+    if (!aside) continue;
+    const { name, stopped, strength, directions } = aside;
     const same = found.filter(
       ({ reading }) => foldSearchText(reading.values.name ?? "") === foldSearchText(name),
     );
     if (!same.length)
-      found.push({ reading: { values: { name }, unsure: [] }, source: row.text, doubt: "stopped" });
-    for (const one of same) found[found.indexOf(one)] = { ...one, doubt: "stopped" };
+      found.push({
+        reading: {
+          values: { name, ...(strength && { strength }), ...(directions && { directions }) },
+          unsure: [],
+        },
+        source: row.text,
+        doubt: stopped ? "stopped" : "unsure",
+      });
+    if (stopped) for (const one of same) found[found.indexOf(one)] = { ...one, doubt: "stopped" };
   }
   return found;
 }

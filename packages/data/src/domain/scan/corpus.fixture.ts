@@ -1197,4 +1197,24 @@ acetaminophen 2 at night if needed
       row("Acetaminophen", "", "2 at night if needed"),
     ],
   },
+  {
+    id: "NoteSentences",
+    paper: "note",
+    lines: pasted(`
+Mom's medicines
+Lisinopril 10 mg every morning
+Metformin 500 mg twice a day
+tylenol if her knee hurts
+I have started furosemide 20 mg daily
+she quit the atorvastatin in May
+We are not starting warfarin yet
+`),
+    rows: [
+      row("Lisinopril", "10 mg", "every morning"),
+      row("Metformin", "500 mg", "twice a day"),
+      row("Tylenol|Acetaminophen", "", "if her knee hurts"),
+      row("Furosemide", "20 mg", "daily"),
+      row("Atorvastatin", "", "", "stopped"),
+    ],
+  },
 ];

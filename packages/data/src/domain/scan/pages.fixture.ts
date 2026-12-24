@@ -626,6 +626,20 @@ export const OTHER_PAGES: readonly FixturePage[] = [
     ],
     rows: [],
   },
+  {
+    // Sentences that name medicines, on a page that lists none: a row would be made of a mention.
+    id: "VisitNote",
+    kind: "none",
+    lines: typed(
+      "Visit summary for Tuesday",
+      "She has started lisinopril and feels less dizzy.",
+      "Dr. Lark stopped the warfarin after the fall.",
+      "We talked about tylenol if her knee hurts.",
+      "Care plan: keep the blood pressure log, walk daily.",
+      "Next appointment in six weeks.",
+    ),
+    rows: [],
+  },
 ];
 
 // ---------------------------------------------------------------------------
