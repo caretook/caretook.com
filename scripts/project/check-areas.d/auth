@@ -7,6 +7,7 @@ apps/web/app/lib/auth/session.ts         sign-in first-sync session-end
 apps/web/app/lib/auth/sessionRules.ts    sign-in session-end
 # The forget list, run at sign-out and when a different user opens the local database (B-317).
 apps/web/app/lib/auth/forgetUserData.ts  session-end sign-in
+apps/web/app/lib/auth/onForget.ts        session-end sign-in
 apps/web/app/lib/core/redirect.ts        sign-in session-end
 # QR codes (component tests: the access code print page, two-factor setup).
 apps/web/app/lib/core/qrSvg.ts           -

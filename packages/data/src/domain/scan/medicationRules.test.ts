@@ -2,6 +2,7 @@ import type { ScannedField, ScannedProduct } from "./medicationTarget";
 import type { ScanBarcode, ScanLine } from "./scanText";
 
 import { describe, expect, it } from "vitest";
+import { DIRECTIONS_WORDS } from "./directionsWords";
 import { drugNames, matchDrug, nearDrug, nearestDrugs } from "./drugMatch";
 import { SCAN_LABELS } from "./labels.fixture";
 import { medicationTarget } from "./medicationTarget";
@@ -778,6 +779,380 @@ describe("medicationTarget's rules, filling first", () => {
       rxNumber: "6104427",
       lastFilledOn: "12/04/26",
       quantity: "30",
+    });
+  });
+
+  // B-3485, each wholly made up, in the layouts real bottles gave.
+  describe("directions on a turned bottle", () => {
+    const at = (text: string, x: number, y: number, width: number, height: number): ScanLine => ({
+      text,
+      box: { x, y, width, height },
+    });
+    const reading = (...lines: ScanLine[]) => target({}, true).read({ lines, barcodes: [] });
+
+    it("keeps a short last row, whose box is lower than the rows over it, past another field's rows between", () => {
+      const { values, doubt } = reading(
+        at("Take 1 tablet by", 90, 180, 130, 24),
+        at("QTY: 30/90", 160, 195, 60, 10),
+        at("mouth two times a", 92, 200, 140, 20),
+        at("REFILL: 2 Refills", 170, 207, 70, 11),
+        at("day", 100, 218, 28, 16),
+        at("PRSCBR: R. Placeholder", 150, 228, 70, 10),
+      );
+      expect(values.directions).toBe("Take 1 tablet by mouth two times a day");
+      expect(doubt).toBeUndefined();
+    });
+
+    it("fills a row cut at its start as read, with the row over it, and puts the directions in doubt", () => {
+      const { values, doubt } = reading(
+        at("Take 1 tablet by mouth", 134, 139, 112, 21),
+        at("RX: 6104427", 178, 144, 61, 12),
+        at("ghtly with food", 114, 158, 113, 15),
+      );
+      expect(values.directions).toBe("Take 1 tablet by mouth ghtly with food");
+      expect(doubt).toEqual(["directions"]);
+    });
+
+    it("never takes the medicine's own row for directions when every row starts mid-word", () => {
+      const { values, doubt } = reading(
+        at("LISINOPRIL", 118, 219, 120, 16),
+        at("10 MG TABLET", 99, 237, 70, 18),
+        at("Imprinted with L 10", 136, 256, 91, 11),
+        at("ave 1 tablet by", 84, 275, 132, 21),
+        at("outh twice daily", 121, 295, 98, 20),
+      );
+      expect(values.directions).toBe("ave 1 tablet by outh twice daily");
+      expect(doubt).toEqual(["directions"]);
+      expect(values).toMatchObject({ name: "Lisinopril", strength: "10 mg", form: "tablet" });
+      // A piece of the verb's row alone, over the medicine's.
+      expect(
+        reading(at("Take", 99, 215, 40, 18), at("10 MG TABLET", 99, 237, 70, 18)).values.directions,
+      ).toBe("Take");
+    });
+
+    it("puts directions in doubt that end needing more, hold a cut word, or begin at their second step", () => {
+      const doubtOf = (...texts: string[]) =>
+        target({}, true).read({ lines: linesOf(...texts), barcodes: [] }).doubt;
+      expect(doubtOf("TAKE 1 TABLET BY MOUTH TWO TIMES A", "QTY: 30")).toEqual(["directions"]);
+      expect(doubtOf("TAKE 1 TABLET BY MOUT TWICE DAILY", "QTY: 30")).toEqual(["directions"]);
+      expect(doubtOf("TAKE 2 CAPSULES BY MOUTH EVER", "HOURS AS NEEDED")).toEqual(["directions"]);
+      expect(doubtOf("THEN TAKE 1 CAPSULE AT BEDTIME", "QTY: 30")).toEqual(["directions"]);
+      expect(doubtOf("TAKE 1 TABLET BY MOUTH ONCE DAILY FOR BLOOD PRESSURE", "QTY: 30")).toBeUndefined();
+      // A number lost with no word cut: "every N hours" without its N, "N times" without it.
+      expect(doubtOf("TAKE 2 CAPSULES BY MOUTH EVERY", "HOURS AS NEEDED")).toEqual(["directions"]);
+      expect(doubtOf("TAKE 2 CAPSULES BY MOUTH EVERY HOURS", "QTY: 30")).toEqual(["directions"]);
+      expect(doubtOf("TAKE 1 TABLET BY MOUTH", "TIMES A DAY")).toEqual(["directions"]);
+      expect(doubtOf("TAKE 1 TABLET BY MOUTH 3 TIMES A DAY", "QTY: 30")).toBeUndefined();
+      expect(doubtOf("TAKE 1 TABLET BY MOUTH TWO TIMES A DAY", "QTY: 30")).toBeUndefined();
+      expect(doubtOf("TAKE 1 TABLET BY MOUTH EVERY DAY", "QTY: 30")).toBeUndefined();
+      expect(doubtOf("TAKE 1 TABLET BY MOUTH EVERY 6 HOURS", "QTY: 30")).toBeUndefined();
+      // A last row too cut to read is left out, and what stands is then not whole.
+      for (const cutRow of ["WICE DAILY", "TWICE DAI", "AILY"])
+        expect(doubtOf("TAKE 1 TABLET BY MOUTH", cutRow), cutRow).toEqual(["directions"]);
+      // Sure only when they read whole: a last row lost or cut anywhere, a number lost anywhere, a strange word.
+      for (const cutRow of ["CE DAILY", "E DAILY", "TW", "TWICE DA", "EVERY BEDT", "T BEDTIME", "NOON"])
+        expect(doubtOf("TAKE 1 TABLET BY MOUTH", cutRow, "QTY: 30"), cutRow).toEqual(["directions"]);
+      for (const end of ["EVERY 12 HO", "3 TIMES A D", "IN THE MORN", "EVERY 4 TO HOURS", "EVERY TO 6 HOURS"])
+        expect(doubtOf(`TAKE 1 TABLET BY MOUTH ${end}`, "QTY: 30"), end).toEqual(["directions"]);
+      expect(doubtOf("TAKE 1 TABLET BY MOUTH HOURS AS NEEDED", "QTY: 30")).toEqual(["directions"]);
+      expect(doubtOf("TAKE 1 TABLET TWICE DAILY FOR", "DAYS")).toEqual(["directions"]);
+      expect(doubtOf("TAKE 1 TABLET TWICE DAILY FOR DAYS", "QTY: 30")).toEqual(["directions"]);
+      // A counted form with no count, a range with one end, and ends that need more.
+      for (const lost of [
+        "TAKE TABLETS BY MOUTH TWICE DAILY",
+        "TAKE TABLET BY MOUTH DAILY",
+        "GIVE ML BY MOUTH TWICE DAILY",
+        "TAKE 1 TABLET EVERY MORNING AND TABLETS AT BEDTIME",
+        "TAKE TO 2 TABLETS BY MOUTH DAILY",
+        "TAKE 1 TABLET BY MOUTH EVERY OTHER",
+        "TAKE 2 TABLETS BY MOUTH DAILY FOR 3 DAYS THEN",
+        "TAKE 1 TABLET EVERY 6 HOURS NO MORE THAN",
+        "TAKE 1 TABLET BY MOUTH 3 TIMES",
+        "TAKE 1 TABLET BY MOUTH TWICE",
+      ])
+        expect(doubtOf(lost, "QTY: 30"), lost).toEqual(["directions"]);
+      expect(doubtOf("TAKE", "TABLETS BY MOUTH TWICE DAILY", "QTY: 30")).toEqual(["directions"]);
+      // Any row under them that is no other field's went unread: the end is not sure.
+      for (const under of ["A D", "A WE", "LY", "7 DA", "AND BED", "VENING", "WITH MEA", "EXCEPT SUNDA"])
+        expect(doubtOf("TAKE 1 TABLET BY MOUTH TWICE DAILY", under, "QTY: 30"), under).toEqual([
+          "directions",
+        ]);
+      // And whole ones stay sure.
+      for (const whole of [
+        "TAKE 1 TABLET BY MOUTH EVERY 4 TO 6 HOURS AS NEEDED FOR PAIN",
+        "TAKE 1 TABLET BY MOUTH TWICE DAILY FOR 7 DAYS",
+        "TAKE 1 CAPSULE BY MOUTH AT BEDTIME",
+        "TAKE 1 TABLET BY MOUTH EVERY OTHER DAY",
+        "TAKE 2 TABLETS BY MOUTH EVERY MORNING WITH FOOD",
+        "TOME 1 TABLETA POR LA BOCA DOS VECES AL DIA",
+        "TAKE 1 TABLET BY MOUTH EVERY MONDAY",
+        "TAKE 1 TABLET BY MOUTH EVERY AM",
+        "TAKE 1 TABLET BY MOUTH DAILY WITH PLENTY OF WATER",
+        "APPLY TO AFFECTED AREA TWICE DAILY",
+        "TAKE 1 TO 2 TABLETS BY MOUTH EVERY 6 HOURS AS NEEDED",
+      ])
+        expect(doubtOf(whole, "QTY: 30"), whole).toBeUndefined();
+      const sized = (text: string, y: number, height: number) => ({
+        text,
+        box: { x: 40, y, width: 200, height },
+      });
+      const boxed = (...lines: ScanLine[]) => target({}, true).read({ lines, barcodes: [] });
+      // A cut last row in lower print, and one the careful reading stops at after a row the best one passes over.
+      expect(boxed(sized("TAKE 1 TABLET BY MOUTH", 100, 20), sized("WICE DAILY", 124, 13)).doubt).toEqual([
+        "directions",
+      ]);
+      expect(
+        boxed(
+          sized("TAKE 1 TABLET BY MOUTH", 100, 20),
+          sized("with a full glass of water", 124, 10),
+          sized("WICE DAILY", 138, 20),
+          sized("QTY: 30", 170, 20),
+        ).doubt,
+      ).toEqual(["directions"]);
+      expect(
+        boxed(
+          sized("TAKE 1 TABLET EVERY MORNING", 100, 20),
+          sized("with a full glass of water", 124, 10),
+          sized("AND BED", 138, 20),
+          sized("QTY: 30", 170, 20),
+        ).doubt,
+      ).toEqual(["directions"]);
+      // A sticker's own "take" row lower down is no row of theirs: the row right under them is still looked at.
+      for (const sticker of ["TAKE WITH FOOD", "Take with food or milk", "TAKE WITH PLENTY OF WATER"])
+        for (const under of ["AND BED", "A WE", "7 DA", "LY"])
+          expect(
+            boxed(
+              sized("LISINOPRIL 10 MG TABLET", 70, 20),
+              sized("TAKE 1 TABLET BY MOUTH DAILY", 100, 20),
+              sized(under, 126, 20),
+              sized("QTY: 30", 160, 20),
+              sized(sticker, 230, 12),
+            ).doubt,
+            `${under} over ${sticker}`,
+          ).toEqual(["directions"]);
+      expect(
+        boxed(
+          sized("LISINOPRIL 10 MG TABLET", 70, 20),
+          sized("TAKE 1 TABLET BY MOUTH DAILY", 100, 20),
+          sized("QTY: 30", 160, 20),
+          sized("TAKE WITH FOOD", 230, 12),
+        ).doubt,
+      ).toBeUndefined();
+      // The label printed twice: the row under the first print is still looked at.
+      expect(
+        boxed(
+          sized("TAKE 1 TABLET BY MOUTH DAILY", 100, 20),
+          sized("AND BED", 126, 20),
+          sized("QTY: 30", 165, 20),
+          sized("TAKE 1 TABLET BY MOUTH DAILY", 230, 12),
+        ).doubt,
+      ).toEqual(["directions"]);
+      // A note the directions pass over, between them and a cut row, takes its own height of the way.
+      for (const note of ["may cause drowsiness", "Rx only", "Keep out of reach"])
+        expect(
+          boxed(
+            sized("TAKE 1 TABLET BY MOUTH DAILY", 100, 20),
+            sized(note, 124, 10),
+            sized("AND BED", 140, 20),
+            sized("QTY: 30", 170, 20),
+          ).doubt,
+          note,
+        ).toEqual(["directions"]);
+      // A whole row of theirs left out, and another field's short row that is none of theirs.
+      for (const under of ["X7 DAYS", "EXCEPT SUNDAYS"])
+        expect(doubtOf("TAKE 1 TABLET BY MOUTH TWICE DAILY", under, "QTY: 30"), under).toEqual([
+          "directions",
+        ]);
+      for (const other of ["REF: 2", "NO REF", "30 EA", "30 CT"])
+        expect(
+          boxed(
+            sized("LISINOPRIL 10 MG TABLET", 70, 20),
+            sized("TAKE 1 TABLET BY MOUTH DAILY", 100, 20),
+            sized(other, 126, 20),
+            sized("TAKE WITH FOOD", 230, 12),
+          ).doubt,
+          other,
+        ).toBeUndefined();
+      // A note in small print is their last row: the reach under it is by their own print, not the note's.
+      for (const under of ["AND DINNE", "VENING", "WITH MEA"])
+        for (const [note, cut] of [
+          [130, 150],
+          [124, 145],
+          [126, 156],
+        ] as const)
+          expect(
+            boxed(
+              sized("TAKE 1 TABLET EVERY MORNING", 100, 20),
+              sized("with a full glass of water", note, 10),
+              sized(under, cut, 20),
+              sized("QTY: 30", cut + 30, 20),
+            ).doubt,
+            `${under} at ${cut}`,
+          ).toEqual(["directions"]);
+      // No refills left is a count read, and a printed 0 is often read as the letter O.
+      const refillsOf = (row: string) =>
+        target({}, true).read({
+          lines: linesOf("LISINOPRIL 10 MG TABLET", "TAKE 1 TABLET BY MOUTH DAILY", "QTY: 30", row),
+          barcodes: [],
+        }).values.refillsLeft;
+      for (const none of [
+        "Refills: 0",
+        "Refills: O",
+        "No refills",
+        "REFILL: O Refills",
+        "REFILL. O Refills",
+        "O REFILLS",
+        "REFILLS: O BEFORE 01/02/2027",
+        "REFILLS LEFT: O",
+        "REFILLS REMAINING: O",
+      ])
+        expect(refillsOf(none), none).toBe("0");
+      for (const other of [
+        "RESURTIDOS O REPETICIONES",
+        "CALL DR O REFILLS",
+        "REFILLS: ON FILE",
+        "REFILLS: O. SAMPLE MD",
+        "REFILLS: O'BRIEN PHARMACY",
+        "REFILL O PREGUNTAS LLAME",
+        "Refills - o llame a su farmacia",
+      ])
+        expect(refillsOf(other), other).toBeUndefined();
+      // A count on the row wins over a letter O after the word.
+      expect(refillsOf("QTY: 30 REFILLS: O")).toBe("0");
+      expect(refillsOf("REFILLS O 3")).toBe("3");
+      expect(refillsOf("2 REFILLS O MENOS")).toBe("2");
+      expect(refillsOf("3 REFILLS O. SAMPLE MD")).toBe("3");
+      expect(
+        target({}, true).toDraft(
+          target({}, true).read({ lines: linesOf("LISINOPRIL 10 MG", "Refills: O"), barcodes: [] }),
+        ).refillsLeft,
+      ).toBe(0);
+      // An address's number is no strength, and one after a word that is no name is in doubt.
+      const strengthOf = (...texts: string[]) => {
+        const { values, doubt } = target({}, true).read({ lines: linesOf(...texts), barcodes: [] });
+        return [values.strength, doubt?.includes("strength") ?? false];
+      };
+      expect(strengthOf("LISINOPRIL", "Anytown NC 27g", "QTY: 30")).toEqual([undefined, false]);
+      expect(strengthOf("LISINOPRIL", "14 Maple St Anytown 27 g", "QTY: 30")).toEqual([undefined, false]);
+      expect(strengthOf("LISINOPRIL", "Anytown 27 g", "QTY: 30")).toEqual(["27 g", true]);
+      expect(strengthOf("LISINOPRIL 10 MG", "Anytown 27 g", "QTY: 30")).toEqual(["10 mg", false]);
+      expect(strengthOf("VITAMIN D3", "Vitamin D 25 mcg (1000 IU)", "QTY: 30")).toEqual(["25 mcg", false]);
+      // A state's letters alone before it, and a medicine no list knows beside a place's number.
+      expect(strengthOf("LISINOPRIL", "NC 27 G", "QTY: 30")).toEqual(["27 g", true]);
+      expect(strengthOf("LISINOPRIL", "Anytown", "NC 27g", "QTY: 30")).toEqual(["27 g", true]);
+      expect(strengthOf("Maple Example Pharmacy", "Anytown 27 g", "EXAMPLOL 5 MG", "QTY: 30")[1]).toBe(true);
+      expect(strengthOf("ANYTOWN 27 G", "EXAMPLOL 5 MG TABLET", "QTY: 30")[1]).toBe(true);
+      expect(strengthOf("EXAMPLOL HCL", "ANYTOWN 27 G", "QTY: 30")).toEqual(["27 g", true]);
+      // The other row may be the name whatever form or cut number stands beside its word, in either order.
+      for (const row of [
+        "EXAMPLOL TABLET",
+        "EXAMPLOL TABLETS",
+        "EXAMPLOL 5 M",
+        "EXAMPLOL ER",
+        "EXAMPLOL 5",
+        "EXAMPLOL-HCTZ",
+        "EXAMPLOL PLUS",
+        "EXAMPLOL TABLET USP",
+        "EXAMPLOL ORAL TABLET",
+        "EXAMPLOL NASAL SPRAY",
+      ]) {
+        expect(strengthOf(row, "ANYTOWN 27 G", "QTY: 30"), row).toEqual(["27 g", true]);
+        expect(strengthOf("ANYTOWN 27 G", row, "QTY: 30"), row).toEqual(["27 g", true]);
+      }
+      // What the pill looks like is no name: the medicine's own row stays sure beside it.
+      expect(strengthOf("EXAMPLOL 5 MG TABLET", "ROUND WHITE TABLET", "QTY: 30")).toEqual(["5 mg", false]);
+      // "LA" alone before it is a state's as well as a release's.
+      expect(strengthOf("LISINOPRIL", "Anytown", "LA 27g", "QTY: 30")).toEqual(["27 g", true]);
+      expect(strengthOf("LISINOPRIL", "LA 27 G", "QTY: 30")[1]).toBe(true);
+      expect(strengthOf("EXAMPLOL LA 27 MG", "QTY: 30")).toEqual(["27 mg", false]);
+      // The town after the number, a medicine no list knows, and no medicine's row at all.
+      expect(strengthOf("LISINOPRIL", "27 G Anytown", "QTY: 30")).toEqual(["27 g", true]);
+      expect(strengthOf("EXAMPLOL", "ANYTOWN 27 G", "QTY: 30")).toEqual(["27 g", true]);
+      expect(strengthOf("EXAMPLOL 27 G", "QTY: 30")).toEqual(["27 g", false]);
+      expect(strengthOf("LISINOPRIL", "10 MG TABLETS", "QTY: 30")).toEqual(["10 mg", false]);
+      // The name's row read a letter off, more joined to it, and a form two letters off.
+      expect(strengthOf("LISINOPRIL", "LISINOPRAL-HC 10 MG", "QTY: 30")).toEqual(["10 mg", false]);
+      expect(strengthOf("LISINOPRIL", "ER 10 MG TABIFTS", "QTY: 30")).toEqual(["10 mg", false]);
+      expect(strengthOf("EXAMPLOL-NE 1 MG", "QTY: 30")).toEqual(["1 mg", false]);
+      // Which of them a turn cures: a row cut at an end, never a garbled word or a step missing.
+      const cutOf = (...texts: string[]) =>
+        target({}, true).read({ lines: linesOf(...texts), barcodes: [] }).cut;
+      expect(cutOf("TAKE 1 TABLET BY MOUTH TWO TIMES A", "QTY: 30")).toEqual(["directions"]);
+      expect(cutOf("AKE 1 TABLET BY MOUTH", "ONCE DAILY")).toEqual(["directions"]);
+      expect(cutOf("TAKE 1 TABLET BY MOUT TWICE DAILY", "QTY: 30")).toEqual(["directions"]);
+      expect(cutOf("THEN TAKE 1 CAPSULE AT BEDTIME", "QTY: 30")).toBeUndefined();
+      expect(cutOf("TAKE 1 TABLAT BY MOUTH TWICE DAILY", "QTY: 30")).toBeUndefined();
+      expect(doubtOf("TAKE 1 TABLAT BY MOUTH TWICE DAILY", "QTY: 30")).toEqual(["directions"]);
+      expect(doubtOf("TAKE 1 TABLET BY MOUTH EVERY 6 HOURS AS NEEDED FOR PAIN")).toBeUndefined();
+      expect(doubtOf("TAKE 1 TABLET EVERY 6 HOURS AS NEEDED FOR PAIN ON A SCALE OF 5 - 8")).toBeUndefined();
+      // The release a wrapped name ends with stands before its strength: the medicine's own row, no doubt.
+      const wrapped = target({}, true).read({
+        lines: linesOf("METOPROLOL SUCCINATE", "ER 25 MG", "QTY: 30"),
+        barcodes: [],
+      });
+      expect(wrapped.values.strength).toBe("25 mg");
+      expect(wrapped.doubt).toBeUndefined();
+      // The only row with a strength, its other words misread: still a medicine's row.
+      expect(
+        target({}, true).read({ lines: linesOf("FR 25 MG TABLFT", "QTY: 30"), barcodes: [] }).doubt,
+      ).toBeUndefined();
+    });
+
+    // What the rules can see, in every place of every label: a strange word or row, and a row cut inside a word.
+    // What no rule on the words can see is not tried here: an edge that takes exactly a word ("BY MOUTH" read "BY")
+    // or a digit, and a row never seen, leave a value that reads whole. The form never calls a scanned value
+    // confirmed: each is the person's to compare with the label.
+    it("leaves no direction or strength changed by a strange word, a strange row or a word cut short unmarked", () => {
+      const readOf = (texts: readonly string[]) =>
+        target({}, true).read({ lines: linesOf(...texts), barcodes: [] });
+      const unmarked: string[] = [];
+      for (const label of SCAN_LABELS) {
+        const rows = label.lines.map((line) => line.text);
+        const whole = readOf(rows).values;
+        const tried = new Map<string, string[]>();
+        rows.forEach((row, at) => {
+          const put = (how: string, ...rowsNow: string[]) =>
+            tried.set(`${label.id} row ${at} ${how}`, [
+              ...rows.slice(0, at),
+              ...rowsNow,
+              ...rows.slice(at + 1),
+            ]);
+          put("a strange row before", "ZORBLAT", row);
+          put("a strange row after", row, "ZORBLAT");
+          const said = row.split(" ");
+          said.forEach((word, i) => {
+            put(`a strange word at ${i}`, [...said.slice(0, i), "ZORBLAT", ...said.slice(i)].join(" "));
+            // A plain word of five letters or more, less one or two at an end.
+            if (!/^[A-Za-z]{5,}$/.test(word)) return;
+            // But a piece that is a plain word itself ("TIME" of "TIMES"): that no rule can see either.
+            for (const piece of [word.slice(1), word.slice(2), word.slice(0, -1), word.slice(0, -2)])
+              if (!DIRECTIONS_WORDS.has(piece.toLowerCase()))
+                put(`"${piece}" for word ${i}`, [...said.slice(0, i), piece, ...said.slice(i + 1)].join(" "));
+          });
+        });
+        for (const [how, texts] of tried) {
+          const { values, doubt } = readOf(texts);
+          for (const key of ["directions", "strength"] as const) {
+            const now = values[key];
+            if (now === undefined || doubt?.includes(key)) continue;
+            if (scanTokens(now).join(" ") !== scanTokens(whole[key] ?? "").join(" "))
+              unmarked.push(`${how}: ${key} "${now}"`);
+          }
+        }
+      }
+      expect(unmarked).toEqual([]);
+    });
+
+    it("takes the strength of the name's row, its unit wrapped under it, never one from an address row", () => {
+      const { values } = reading(
+        { ...at("14g Anytown NC 27g", 143, 170, 83, 8), held: 6000 },
+        at("LISINOPRIL 10", 110, 192, 128, 19),
+        at("Maple Example Pharmacy", 140, 193, 89, 14),
+        at("Anytown NC", 162, 203, 49, 9),
+        at("MG TABLET", 132, 206, 107, 16),
+        at("TEL: 555-0142", 162, 213, 124, 22),
+      );
+      expect(values).toMatchObject({ name: "Lisinopril", strength: "10 mg", form: "tablet" });
     });
   });
 

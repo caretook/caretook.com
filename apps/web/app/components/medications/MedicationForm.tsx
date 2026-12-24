@@ -23,6 +23,7 @@ import {
   FormFooter,
   FormTabs,
   Message,
+  Notice,
   revealField,
   unfinishedDay,
 } from "~/components/ui";
@@ -181,6 +182,17 @@ export function MedicationForm({
   const [fill, setFill] = useState<ScanFill>(opened);
   const [scans, setScans] = useState(wasHanded ? 1 : 0);
   const touched = useRef({ type: false, schedule: false });
+  // A time added or removed by its button sends no input event: a tap on a button in the schedule is the
+  // person's change too, or the next scan would put its own schedule back.
+  const scheduleBox = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = scheduleBox.current;
+    const tapped = (event: Event) => {
+      if (event.target instanceof Element && event.target.closest("button")) touched.current.schedule = true;
+    };
+    box?.addEventListener("click", tapped);
+    return () => box?.removeEventListener("click", tapped);
+  }, []);
   /** The form holds something of the person's: typed, picked, or filled by a label's scan. */
   const edited = useRef(!!draft || wasHanded);
   // A list's rows are saved by the scan itself. The form, which they never touched, closes only when empty.
@@ -212,9 +224,23 @@ export function MedicationForm({
     if (scans) formRef.current?.dispatchEvent(new Event("input", { bubbles: true }));
   }, [scans]);
   const keyOf = (field: { scan: number } | undefined) => field?.scan ?? 0;
-  const markOf = (field: { value: string } | undefined) => (field?.value ? "scanned" : null);
+  const markOf = (field: { value: string; doubt?: boolean } | undefined) =>
+    field?.value ? (field.doubt ? "doubt" : "scanned") : null;
+  // A doubt the person has looked at (they changed the field) no longer colours its tab.
+  const [seen, setSeen] = useState<readonly string[]>([]);
+  const inDoubt = (key: "strength" | "directions") =>
+    !!fill[key]?.value && !!fill[key].doubt && !seen.includes(`${key}-${keyOf(fill[key])}`);
+  const sawDoubt = (key: "strength" | "directions") => () =>
+    setSeen((all) => [...all, `${key}-${keyOf(fill[key])}`]);
   const pickerMark = (role: "prescriber" | "pharmacy") =>
     fill[role]?.value.id || fill[role]?.value.newName ? "scanned" : null;
+  /** How many fields the scans filled, for the one line that says so. */
+  const filledCount = Object.entries(fill).filter(([key, field]) => {
+    if (key === "nameRead" || !field || !("value" in field)) return false;
+    const value: unknown = field.value;
+    if (typeof value === "string") return !!value;
+    return key === "prescriber" || key === "pharmacy" ? !!pickerMark(key) : !!value;
+  }).length;
 
   // A save goes to `onDone`; a refusal moves focus to the first field it's about.
   const handled = useRef<ActionResult | CreateResult | undefined>(undefined);
@@ -308,7 +334,11 @@ export function MedicationForm({
 
       {/* Side by side on phones too. */}
       <div className="grid grid-cols-2 gap-x-3" data-strength-dose>
-        <ScannedMark key={`strength-${keyOf(fill.strength)}`} mark={markOf(fill.strength)}>
+        <ScannedMark
+          key={`strength-${keyOf(fill.strength)}`}
+          mark={markOf(fill.strength)}
+          onChanged={sawDoubt("strength")}
+        >
           <TextField
             label={t("form.strength")}
             name={FIELD.strength}
@@ -329,7 +359,7 @@ export function MedicationForm({
         />
       </div>
 
-      <div onInput={() => (touched.current.schedule = true)}>
+      <div ref={scheduleBox} onInput={() => (touched.current.schedule = true)}>
         <ScannedMark
           key={`schedule-${keyOf(fill.schedule)}`}
           mark={fill.schedule?.proposed ? "proposed" : null}
@@ -392,7 +422,11 @@ export function MedicationForm({
         </Field>
       </ScannedMark>
 
-      <ScannedMark key={`directions-${keyOf(fill.directions)}`} mark={markOf(fill.directions)}>
+      <ScannedMark
+        key={`directions-${keyOf(fill.directions)}`}
+        mark={markOf(fill.directions)}
+        onChanged={sawDoubt("directions")}
+      >
         <Field label={t("form.directions")} error={issueFor(issues, "directions")} kind="textarea">
           {(control) => (
             <textarea
@@ -492,6 +526,13 @@ export function MedicationForm({
           {scanWords("medication.button")}
         </ScanButton>
       )}
+      {/* Once for the form, in place of a mark under each field: nothing a scan filled is called confirmed. */}
+      {scans > 0 && filledCount > 0 && (
+        <Notice key={scans} className="mt-2" data-scan-filled="">
+          <span className="sr-only">{scanWords("filled.heard", { count: filledCount })}</span>
+          <span aria-hidden="true">{scanWords("filled.line")}</span>
+        </Notice>
+      )}
       <fetcher.Form
         method="post"
         ref={formRef}
@@ -523,12 +564,19 @@ export function MedicationForm({
             label={t("form.sections")}
             defaultTab={startAt === "refills" ? "refills" : undefined}
             tabs={[
-              { id: "essentials", label: t("form.essentials"), panel: essentialFields },
+              {
+                id: "essentials",
+                label: t("form.essentials"),
+                panel: essentialFields,
+                hasContent: inDoubt("strength"),
+                check: true,
+              },
               {
                 id: "details",
                 label: t("form.details"),
                 panel: details,
                 hasContent: detailsSaved,
+                check: inDoubt("directions"),
                 error: hasIssue(DETAILS_PATHS),
               },
               {

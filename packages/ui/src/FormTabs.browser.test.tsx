@@ -130,6 +130,24 @@ describe("FormTabs", () => {
     await expect.element(tab("Details")).toHaveAccessibleName("Details, filled in, has an error");
   });
 
+  test("a tab's content marker says a field on it wants checking, in the warning's tint", async () => {
+    await renderInRouter(
+      <FormTabs
+        label="Medication sections"
+        tabs={[
+          { id: "a", label: "Essentials", panel: <p>one</p> },
+          { id: "b", label: "Details", hasContent: true, check: true, panel: <p>two</p> },
+          // No content, nothing to check.
+          { id: "c", label: "Refills", check: true, panel: <p>three</p> },
+        ]}
+      />,
+      { url: "/m/new" },
+    );
+    await expect.element(tab("Details")).toHaveAccessibleName("Details, filled in, check it");
+    expect(tab("Details").element().querySelector('[data-tab-marker="check"]')).not.toBeNull();
+    expect(tab("Refills").element().querySelector("[data-tab-marker]")).toBeNull();
+  });
+
   test("an invalid field on a hidden panel switches to its tab, focuses it and marks the tab", async () => {
     await renderInRouter(<MedicationTabs />, { url: "/m/new" });
     await expect.element(tab("Essentials")).toHaveAttribute("aria-selected", "true");

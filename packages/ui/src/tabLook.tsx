@@ -92,6 +92,8 @@ export type TabParts = {
   count?: number;
   /** Form tabs: a dot saying the tab's fields hold something (read as "filled in"). */
   hasContent?: boolean;
+  /** Form tabs: that dot in the warning's tint, for a field on the tab that wants checking (read as "check it"). */
+  check?: boolean;
   /** Form tabs: an alert icon saying a field on the tab has an error (read as "has an error"). */
   error?: boolean;
 };
@@ -100,10 +102,11 @@ export type TabParts = {
  * The tab's accessible name when it shows more than its label ("List, 12",
  * "Details, filled in, has an error"), else undefined (the label names it).
  */
-export function tabName({ label, count, hasContent, error }: TabParts) {
+export function tabName({ label, count, hasContent, check, error }: TabParts) {
   const extras = [
     count === undefined ? undefined : String(count),
     hasContent ? "filled in" : undefined,
+    hasContent && check ? "check it" : undefined,
     error ? "has an error" : undefined,
   ].filter((part) => part !== undefined);
   return extras.length ? [label, ...extras].join(", ") : undefined;
@@ -115,6 +118,7 @@ export function TabContent({
   icon: Icon,
   count,
   hasContent,
+  check,
   error,
   current,
 }: TabParts & { current: boolean }) {
@@ -131,8 +135,8 @@ export function TabContent({
       {hasContent && !error && (
         <span
           aria-hidden="true"
-          data-tab-marker="content"
-          className="size-1.5 shrink-0 rounded-full bg-current"
+          data-tab-marker={check ? "check" : "content"}
+          className={`shrink-0 rounded-full ${check ? "bg-warning size-2" : "size-1.5 bg-current"}`}
         />
       )}
       {error && (

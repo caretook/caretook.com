@@ -11,6 +11,7 @@ export const scan = defineNamespace("scan", {
   sorting: "Filling in the form…",
   notReadYet: "not read yet",
   isRead: "read",
+  inDoubt: "read, but not sure",
   done: "Done",
   startOver: "Start over",
   cancel: "Cancel",
@@ -44,7 +45,13 @@ export const scan = defineNamespace("scan", {
     sort: "Sort it",
     hint: "Check that you copied the whole list.",
   },
-  mark: { scanned: "Scanned: check it", proposed: "Proposed: check it" },
+  mark: { scanned: "Scanned: check it", proposed: "Proposed: check it", doubt: "Not sure: check it" },
+  // The form after a label's scan, once: no field is called confirmed.
+  filled: {
+    line: "Filled from your scan: compare with the label.",
+    heard_one: "Filled {{count}} field from your scan: compare with the label.",
+    heard_other: "Filled {{count}} fields from your scan: compare with the label.",
+  },
   notice: {
     title: "Your phone reads the page.",
     body: "The picture and the words stay on this phone until you save. Google's reader does the reading, and it sends Google usage numbers, such as your phone's model and how fast it ran. Never the picture or the words.",

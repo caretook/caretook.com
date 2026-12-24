@@ -2,6 +2,7 @@ import type { DrugNames } from "@caretook/data/domain";
 
 import { drugNames } from "@caretook/data/domain";
 import { useSyncExternalStore } from "react";
+import { errorKind } from "~/lib/scan/barcode";
 import url from "./data/drugNames.txt?url";
 import { MEDICATION_NAMES } from "./medicationNameList";
 
@@ -63,10 +64,7 @@ export function loadDrugNames(): Promise<void> {
     })
     .catch((error: unknown) => {
       // Said, not dropped: the short list stands in, and a scanned name may then be unknown.
-      console.warn(
-        "Medicine names: the long list didn't load; the short one stands in",
-        error instanceof Error ? `${error.name}: ${error.message}` : "unknown error",
-      );
+      console.warn("Medicine names: the long list didn't load; the short one stands in", errorKind(error));
       asked = undefined;
     })
     .finally(() => {
