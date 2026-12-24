@@ -6,6 +6,12 @@ import { scheduleFrom } from "./directionsSchedule";
 const NOW = new Date("2026-12-23T18:00:00.000Z");
 const from = (text: string, passes: SchedulePass[] = []) => scheduleFrom(text, passes, NOW);
 const at = (...times: string[]) => ({ type: "scheduled", slots: times.map((time) => ({ time })) });
+const every = (everyMinutes: number) => ({
+  type: "interval",
+  everyMinutes,
+  from: "due",
+  startsAt: NOW.toISOString(),
+});
 
 describe("scheduleFrom", () => {
   it.each([
@@ -29,44 +35,44 @@ describe("scheduleFrom", () => {
     expect(from(text)).toEqual(schedule);
   });
 
-  // Plain directions as labels write them: each proposes.
+  // Plain directions as labels write them: each proposes, and what.
   it.each([
-    "Take 1 tablet by mouth once daily",
-    "Take 1 tablet by mouth twice daily",
-    "Take 1 capsule by mouth three times daily",
-    "Take 1 tablet by mouth at bedtime",
-    "Take 1 tablet every 8 hours",
-    "Take 1 tablet by mouth as needed",
-    "Take 1 tablet by mouth everyday at bedtime",
-    "Take 1 tablet by mouth everyday in the morning",
-    "Take 1 tablet by mouth everynight",
-    "Take 1 tablet by mouth each day",
-    "Take one tablet by mouth every day",
-    "Take 1 capsule orally once a day",
-    "Take 1 tab po twice daily",
-    "Take 1 cap by mouth nightly",
-    "Take 1 tablet every morning and evening",
-    "Take 1 tablet by mouth daily with or without food",
-    "Take 1 tablet by mouth daily with a full glass of water",
-    "Take 1 tablet by mouth once daily for blood pressure",
-    "Take 1 capsule by mouth twice daily with food",
-    "Take 1 tablet by mouth every 6 hours as needed for pain",
-    "Instill 1 drop into both eyes twice daily",
-    "Apply a thin layer to affected area twice daily",
-    "Take 1 tablet by mouth daily with breakfast",
-    "Take 1 tablet under the tongue as needed for chest pain",
-    "Take 1 tablet by mouth once daily on an empty stomach",
-    "Chew 1 tablet by mouth daily",
-    "Place 1 patch on skin daily",
-    "Inhale 2 puffs every 4 hours as needed",
-    "Take 1 capsule by mouth every 12 hours",
-    "Swallow 1 capsule whole once daily",
+    ["Take 1 tablet by mouth once daily", at("08:00")],
+    ["Take 1 tablet by mouth twice daily", at("08:00", "20:00")],
+    ["Take 1 capsule by mouth three times daily", at("08:00", "14:00", "20:00")],
+    ["Take 1 tablet by mouth at bedtime", at("21:00")],
+    ["Take 1 tablet every 8 hours", every(480)],
+    ["Take 1 tablet by mouth as needed", { type: "asNeeded" }],
+    ["Take 1 tablet by mouth everyday at bedtime", at("21:00")],
+    ["Take 1 tablet by mouth everyday in the morning", at("08:00")],
+    ["Take 1 tablet by mouth everynight", at("21:00")],
+    ["Take 1 tablet by mouth each day", at("08:00")],
+    ["Take one tablet by mouth every day", at("08:00")],
+    ["Take 1 capsule orally once a day", at("08:00")],
+    ["Take 1 tab po twice daily", at("08:00", "20:00")],
+    ["Take 1 cap by mouth nightly", at("21:00")],
+    ["Take 1 tablet every morning and evening", at("08:00", "20:00")],
+    ["Take 1 tablet by mouth daily with or without food", at("08:00")],
+    ["Take 1 tablet by mouth daily with a full glass of water", at("08:00")],
+    ["Take 1 tablet by mouth once daily for blood pressure", at("08:00")],
+    ["Take 1 capsule by mouth twice daily with food", at("08:00", "20:00")],
+    ["Take 1 tablet by mouth every 6 hours as needed for pain", { type: "asNeeded", minMinutes: 360 }],
+    ["Instill 1 drop into both eyes twice daily", at("08:00", "20:00")],
+    ["Apply a thin layer to affected area twice daily", at("08:00", "20:00")],
+    ["Take 1 tablet by mouth daily with breakfast", at("08:00")],
+    ["Take 1 tablet under the tongue as needed for chest pain", { type: "asNeeded" }],
+    ["Take 1 tablet by mouth once daily on an empty stomach", at("08:00")],
+    ["Chew 1 tablet by mouth daily", at("08:00")],
+    ["Place 1 patch on skin daily", at("08:00")],
+    ["Inhale 2 puffs every 4 hours as needed", { type: "asNeeded", minMinutes: 240 }],
+    ["Take 1 capsule by mouth every 12 hours", every(720)],
+    ["Swallow 1 capsule whole once daily", at("08:00")],
     // A long word a letter off or a letter short is its plain word.
-    "Take 1 table by mouth once daily",
-    "Take 1 tablet by moufh twice daily",
-    "Take 1 capsul by mouth at bedtime",
-  ])("proposes for %s", (text) => {
-    expect(from(text)).not.toBeNull();
+    ["Take 1 table by mouth once daily", at("08:00")],
+    ["Take 1 tablet by moufh twice daily", at("08:00", "20:00")],
+    ["Take 1 capsul by mouth at bedtime", at("21:00")],
+  ])("proposes for %s", (text, schedule) => {
+    expect(from(text)).toEqual(schedule);
   });
 
   // A word that limits, or isn't plain, even one read a letter off: none proposes.

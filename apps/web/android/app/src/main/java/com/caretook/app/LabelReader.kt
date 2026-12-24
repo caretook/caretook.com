@@ -45,8 +45,8 @@ private fun placeOf(line: Text.Line): ReadLine? {
     return ReadLine(line.text, box, atan2((at[1].y - at[0].y).toDouble(), (at[1].x - at[0].x).toDouble()))
 }
 
-/** A barcode's digits and its kind, named as the iPhone names it. */
-class ReadCode(val value: String, val kind: String)
+/** A barcode's digits and its kind, named as the iPhone names it, and where in the picture it is (null: unknown). */
+class ReadCode(val value: String, val kind: String, val box: Rect? = null)
 
 /** What a picture says, its lines top to bottom. */
 class ReadPage(val lines: List<ReadLine>, val codes: List<ReadCode>)
@@ -89,7 +89,7 @@ class LabelReader(private val context: Context) : Closeable {
             // Said, never what was read: without it a box's barcode would fill nothing with no trace.
             .onFailure { Log.w("LabelReader", "barcodes couldn't be looked for: ${it.javaClass.simpleName}") }
             .getOrDefault(emptyList())
-            .mapNotNull { code -> code.rawValue?.let { codeOf(it, code.format) } }
+            .mapNotNull { code -> code.rawValue?.let { codeOf(it, code.format, code.boundingBox) } }
         return ReadPage(lines, found)
     }
 
@@ -180,15 +180,15 @@ class LabelReader(private val context: Context) : Closeable {
             started = true
         }
 
-        private fun codeOf(value: String, format: Int): ReadCode = when (format) {
+        private fun codeOf(value: String, format: Int, box: Rect?): ReadCode = when (format) {
             // As the iPhone says it: the longer kind, a zero before.
-            Barcode.FORMAT_UPC_A -> ReadCode("0$value", "ean13")
-            Barcode.FORMAT_EAN_13 -> ReadCode(value, "ean13")
-            Barcode.FORMAT_EAN_8 -> ReadCode(value, "ean8")
-            Barcode.FORMAT_UPC_E -> ReadCode(value, "upce")
-            Barcode.FORMAT_DATA_MATRIX -> ReadCode(value, "dataMatrix")
-            Barcode.FORMAT_CODE_128 -> ReadCode(value, "code128")
-            else -> ReadCode(value, "other")
+            Barcode.FORMAT_UPC_A -> ReadCode("0$value", "ean13", box)
+            Barcode.FORMAT_EAN_13 -> ReadCode(value, "ean13", box)
+            Barcode.FORMAT_EAN_8 -> ReadCode(value, "ean8", box)
+            Barcode.FORMAT_UPC_E -> ReadCode(value, "upce", box)
+            Barcode.FORMAT_DATA_MATRIX -> ReadCode(value, "dataMatrix", box)
+            Barcode.FORMAT_CODE_128 -> ReadCode(value, "code128", box)
+            else -> ReadCode(value, "other", box)
         }
     }
 }

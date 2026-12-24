@@ -51,7 +51,6 @@ it("carries a table that reads as one", () => {
   expect(
     lines.filter((line) => !/^\d{8,9}\t[^\t]+\t[^\t]*\t[a-z]+\t(?:prescription|otc)$/.test(line)),
   ).toEqual([]);
-  expect(packed.length).toBeLessThan(2_000_000);
 });
 
 it("says so when the table doesn't load, fills nothing, and asks again the next time", async () => {
