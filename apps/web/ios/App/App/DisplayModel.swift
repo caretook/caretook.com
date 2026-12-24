@@ -88,7 +88,7 @@ class DisplayModel: CAPPlugin, CAPBridgedPlugin {
                 ]
                 let file = folder.appendingPathComponent("\(id).model.json")
                 if let data = try? JSONSerialization.data(withJSONObject: record),
-                    (try? data.write(to: file, options: [.atomic, .completeFileProtection])) != nil {
+                    (try? data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])) != nil {
                     continue
                 }
                 unwritten += 1

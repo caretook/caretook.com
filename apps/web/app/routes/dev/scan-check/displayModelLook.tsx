@@ -45,7 +45,7 @@ export function DisplayModelLook() {
           `Done in ${Math.round(done.seconds)} s: ${done.photos} photos, ${done.answers} answers, ` +
             `${done.failures} without an answer` +
             (done.unwritten ? `, ${done.unwritten} photos whose answers couldn't be kept` : "") +
-            ". Plug the phone into your Mac; the answers are scored there.",
+            ". The answers are scored on your Mac.",
         );
     } catch {
       setSaid("This build can't ask the phone's model (it needs the build made on GitHub).");
