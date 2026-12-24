@@ -283,6 +283,147 @@ describe("a block by the shape of its lines", () => {
   });
 });
 
+describe("a value never shortened, a label never a name", () => {
+  const read = (...lines: string[]) =>
+    rowsOf(typed(...lines)).map((row) => ({ ...row.reading.values, ...(row.doubt && { doubt: row.doubt }) }));
+
+  it("reads a number with a letter that looks like a digit as the digits it stands for, for a look", () => {
+    expect(read("Test\tResult\tUnits", "Glucose\t1O4\tmg/dL", "Potassium\t4.O\tmmol/L")).toEqual([
+      { name: "Glucose", result: "104", unit: "mg/dL", doubt: "unsure" },
+      { name: "Potassium", result: "4.0", unit: "mmol/L", doubt: "unsure" },
+    ]);
+    expect(read("Glucose 1O4 mg/dL 70-99", "Sodium 14O mmol/L 135-145")).toEqual([
+      { name: "Glucose", result: "104", unit: "mg/dL", low: "70", high: "99", doubt: "unsure" },
+      { name: "Sodium", result: "140", unit: "mmol/L", low: "135", high: "145", doubt: "unsure" },
+    ]);
+  });
+
+  it("keeps a number that runs on into anything else whole, as printed, for a look", () => {
+    expect(read("Test\tResult\tUnits", "Cells\t15-20\t/hpf", "Titer\t1:160\t")).toEqual([
+      { name: "Cells", result: "15-20", unit: "/hpf", doubt: "unsure" },
+      { name: "Titer", result: "1:160" },
+    ]);
+  });
+
+  it("takes a unit or a flag printed against its number off it", () => {
+    expect(read("Sodium 131L mmol/L 135-145", "Glucose 126mg/dL 70-99", "Hematocrit 34% 36-46")).toEqual([
+      { name: "Sodium", result: "131", unit: "mmol/L", low: "135", high: "145", flag: "low" },
+      { name: "Glucose", result: "126", unit: "mg/dL", low: "70", high: "99" },
+      { name: "Hematocrit", result: "34", unit: "%", low: "36", high: "46" },
+    ]);
+  });
+
+  it("takes a field's label for what it names: the test, its newest value, never an earlier one", () => {
+    expect(
+      read(
+        "Component: Sodium",
+        "Latest: 133 mmol/L",
+        "Previous: 138 mmol/L",
+        "Normal: 135 - 145 mmol/L",
+        "Potassium",
+        "Latest",
+        "4.1 mmol/L",
+        "Previous",
+        "4.4 mmol/L",
+        "3.5 - 5.1 mmol/L",
+      ),
+    ).toEqual([
+      { name: "Sodium", result: "133", unit: "mmol/L", low: "135", high: "145" },
+      { name: "Potassium", result: "4.1", unit: "mmol/L", low: "3.5", high: "5.1" },
+    ]);
+  });
+
+  it("takes a label the page repeats for a label, whatever its words", () => {
+    const rows = read(
+      "Sodium",
+      "Measured: 133 mmol/L",
+      "Usual: 135 - 145 mmol/L",
+      "Potassium",
+      "Measured: 4.1 mmol/L",
+      "Usual: 3.5 - 5.1 mmol/L",
+    );
+    expect(rows.map((row) => [row.name, row.result, row.low])).toEqual([
+      ["Sodium", "133", "135"],
+      ["Potassium", "4.1", "3.5"],
+    ]);
+  });
+
+  it("names no row after a date's words, an address, a phone line or a sentence", () => {
+    const rows = read(
+      "Dec 21",
+      "15 dic 2026",
+      "12 Sample Lane, Faketown",
+      "Call 555-0100 if you have questions",
+      "Your result is 2 days old",
+      "Sodium 140 mmol/L 135-145",
+      "Potassium 4.1 mmol/L 3.5-5.1",
+    );
+    expect(rows.map((row) => row.name)).toEqual(["Sodium", "Potassium"]);
+  });
+
+  it("reads a range that stands over its value, and keeps a value in words it doesn't know, for a look", () => {
+    expect(
+      read("Ferritin", "15 - 150 ng/mL", "9 ng/mL", "Low", "Urine colour", "Pale straw", "Normal: Yellow"),
+    ).toEqual([
+      { name: "Ferritin", result: "9", unit: "ng/mL", low: "15", high: "150", flag: "low" },
+      { name: "Urine colour", result: "Pale straw", rangeText: "Yellow", doubt: "unsure" },
+    ]);
+  });
+});
+
+describe("pages that look like a report and are none", () => {
+  const names = (...lines: string[]) => rowsOf(typed(...lines)).map((row) => row.reading.values.name);
+
+  it("reads nothing from a card of vitals with no ranges, nor a fitness summary, nor a room card", () => {
+    expect(
+      names(
+        "Vitals",
+        "Blood pressure",
+        "128/82 mmHg",
+        "Heart rate",
+        "72 bpm",
+        "Temperature",
+        "98.6 °F",
+        "Weight",
+        "164 lb",
+        "BMI",
+        "26.4",
+      ),
+    ).toEqual([]);
+    expect(
+      names(
+        "This week",
+        "Steps",
+        "8,412",
+        "Goal: 10,000",
+        "Resting heart rate",
+        "58 bpm",
+        "Sleep",
+        "6 h 40 min",
+        "Distance 5.2 km",
+        "Calories 2,140 kcal",
+      ),
+    ).toEqual([]);
+    expect(names("Room", "12", "Floor", "3", "Visiting hours", "9 - 5", "Nurse station 555-0100")).toEqual(
+      [],
+    );
+  });
+
+  it("drops a body's measure even beside lab values", () => {
+    expect(
+      names(
+        "Heart rate",
+        "72 bpm",
+        "60 - 100 bpm",
+        "Sodium",
+        "140 mmol/L",
+        "135 - 145 mmol/L",
+        "Weight 164 lb",
+      ),
+    ).toEqual(["Sodium"]);
+  });
+});
+
 describe("lines with no header row", () => {
   const values = (...lines: string[]) => rowsOf(typed(...lines)).map((row) => row.reading.values);
 

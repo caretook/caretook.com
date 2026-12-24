@@ -900,4 +900,107 @@ Free T4 .................. 1.2 ng/dL (0.8-1.8)
       ...on("2026-06-20", v("TSH", "3.1", "mIU/L", "0.4-4.5"), v("Free T4", "1.2", "ng/dL", "0.8-1.8")),
     ],
   },
+  {
+    id: "L29FieldLabelsPasted",
+    layout: "each test a card of fields, a label and a colon before each; an earlier value beside the newest",
+    lines: pasted(`
+Health record: tests
+Component: Sodium
+Latest: 133 mmol/L
+Previous: 138 mmol/L
+Normal: 135 - 145 mmol/L
+Status: Low
+Component: Potassium
+Latest: 4.O mmol/L
+Previous: 4.4 mmol/L
+Normal: 3.5 - 5.1 mmol/L
+Component: Glucose
+Latest: 1O4 mg/dL
+Previous: 98 mg/dL
+Normal: 70 - 99 mg/dL
+Status: High
+Component: Chloride
+Latest: 101 mmol/L
+Previous: 100 mmol/L
+Normal: 98 - 107 mmol/L
+`),
+    rows: [
+      v("Sodium", "133", "mmol/L", "135 - 145", "low"),
+      { ...v("Potassium", "4.0", "mmol/L", "3.5 - 5.1"), doubt: "unsure" },
+      { ...v("Glucose", "104", "mg/dL", "70 - 99", "high"), doubt: "unsure" },
+      v("Chloride", "101", "mmol/L", "98 - 107"),
+    ],
+  },
+  {
+    id: "L30NoisePasted",
+    layout:
+      "blocks among lines that are no test: a short date, an address, sentences; a range over its value",
+    lines: pasted(`
+Dec 21
+Northgate Example Clinic
+12 Sample Lane, Faketown
+Call 555-0100 if you have questions
+Your doctor has reviewed these results.
+Ferritin
+15 - 150 ng/mL
+9 ng/mL
+Low
+Vitamin B12
+200 - 900 pg/mL
+512 pg/mL
+Next visit
+Jan 8
+Transferrin saturation
+Latest
+14 %
+20 - 50 %
+Low
+Urine sediment
+15-20 por campo
+0 - 5
+`),
+    rows: [
+      v("Ferritin", "9", "ng/mL", "15 - 150", "low"),
+      v("Vitamin B12", "512", "pg/mL", "200 - 900"),
+      v("Transferrin saturation", "14", "%", "20 - 50", "low"),
+      { ...v("Urine sediment", "15-20 por campo", "", "0 - 5"), doubt: "unsure" },
+    ],
+  },
+  {
+    id: "L31BareDatesPasted",
+    layout:
+      "blocks each with a date alone on a line, inside the block or over it; a birth date that is nobody's",
+    lines: pasted(`
+Avery Samplewood
+Date of birth
+03/14/1948
+Hemoglobin A1c
+11/02/2026
+7.4 %
+4.0 - 5.6 %
+High
+Hemoglobin A1c
+08/04/2026
+7.9 %
+4.0 - 5.6 %
+High
+May 6, 2026
+LDL cholesterol
+121 mg/dL
+0 - 99 mg/dL
+High
+HDL cholesterol
+44 mg/dL
+40 - 60 mg/dL
+`),
+    rows: [
+      ...on("2026-11-02", v("Hemoglobin A1c", "7.4", "%", "4.0 - 5.6", "high")),
+      ...on("2026-08-04", v("Hemoglobin A1c", "7.9", "%", "4.0 - 5.6", "high")),
+      ...on(
+        "2026-05-06",
+        v("LDL cholesterol", "121", "mg/dL", "0 - 99", "high"),
+        v("HDL cholesterol", "44", "mg/dL", "40 - 60"),
+      ),
+    ].map((row) => ({ ...row, doubt: "unsure" as const })),
+  },
 ];
