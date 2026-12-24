@@ -431,7 +431,11 @@ describe("one scan after another", () => {
     await userEvent.click(inScan("Done, scan another"));
     // It waits in Jot, the camera's screen stays, and the camera was never stopped.
     await expect.poll(lines).toEqual(["medicationLabel"]);
-    expect(document.querySelector("[data-scan-waiting]")?.getAttribute("data-scan-waiting")).toBe("1");
+    // The box is the default one again, neither half lit, and lists it as Jot's line says it.
+    const keptRows = () => [...document.querySelectorAll("[data-scan-kept]")].map((one) => one.textContent);
+    expect(keptRows()).toEqual(["Lisinopril 10 mgMedicine label"]);
+    expect(document.querySelector('input[name="scan-kind"]:checked')).toBeNull();
+    expect(document.querySelector("[data-scan-band]")?.textContent).toContain("Label kept.");
     expect(capture.running).toBe(true);
     expect(capture.starts).toBe(starts);
     expect(read()).toBe(0);
@@ -440,7 +444,7 @@ describe("one scan after another", () => {
     capture.show({ lines: LABEL.lines.slice(2) });
     for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
     expect(read()).toBe(0);
-    expect(document.querySelector("[data-scan-band]")?.textContent).toContain("Kept.");
+    expect(document.querySelector("[data-scan-band]")?.textContent).toContain("kept.");
     // Another side of it, with words not seen before, still says its own prescription number.
     await expect
       .poll(() => {
@@ -451,7 +455,7 @@ describe("one scan after another", () => {
             { text: "STORE AT ROOM TEMPERATURE" },
           ],
         });
-        return document.querySelector("[data-scan-band]")?.textContent.includes("Kept.") && read() === 0;
+        return document.querySelector("[data-scan-band]")?.textContent.includes("kept.") && read() === 0;
       })
       .toBe(true);
     // The next bottle reads, with nothing of the last one in it.
@@ -530,19 +534,51 @@ describe("one scan after another", () => {
     expect(read()).toBe(9);
   });
 
-  test("a page from a photo waits for the choice; scan another keeps it and the screen stays for the next", async () => {
+  // The user, 2026-12-24: a lab report's photo "took me back to the scanner with no indication that the lab
+  // report draft had been saved".
+  test("a page's photo is kept at once and the scanner stops on it, saying what it read", async () => {
+    await open();
+    await scanPhoto(TABLE.lines);
+    const taken = await found(() => document.querySelector("[data-scan-taken]"));
+    // Kept already, and said: what it is and how much, with the way to say it was something else.
+    expect(lines()).toEqual(["medicationList"]);
+    expect(taken.textContent).toContain("medications");
+    expect(taken.querySelector("[data-quick-read-as]")).not.toBeNull();
+    expect(document.querySelector("[data-scan-band]")?.textContent).toContain("Tap Done");
+    // It never starts again by itself.
+    expect(capture.held).toBe(true);
+    capture.show(LABEL);
+    for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
+    expect(read()).toBe(0);
+    await userEvent.click(inScan("Done, scan another"));
+    await waitUntil(() => !document.querySelector("[data-scan-taken]"), "the next scan");
+    expect(capture.held).toBe(false);
+    expect(document.querySelectorAll("[data-scan-kept]").length).toBe(1);
+    expect(lines()).toEqual(["medicationList"]);
+    // With something kept and nothing in hand, Done is the way out.
+    await userEvent.click(inScan("Done"));
+    await waitUntil(() => !document.querySelector("[data-scan-screen]"), "the scan to close");
+    expect(lines()).toEqual(["medicationList"]);
+  });
+
+  test("Take it again drops the page just read and waits for a photo", async () => {
     await open();
     await scanPhoto(TABLE.lines);
     await found(() => document.querySelector("[data-scan-taken]"));
+    await userEvent.click(inScan("Take it again"));
+    await found(() => document.querySelector("[data-scan-steps]"));
     expect(lines()).toEqual([]);
-    await userEvent.click(inScan("Done, scan another"));
-    await expect.poll(lines).toEqual(["medicationList"]);
-    expect(document.querySelector("[data-scan-screen]")).not.toBeNull();
-    expect(document.querySelector("[data-scan-taken]")).toBeNull();
-    // Cancel ends the camera and loses nothing that waits.
-    await userEvent.click(inScan("Cancel"));
-    await waitUntil(() => !document.querySelector("[data-scan-screen]"), "the scan to close");
-    expect(lines()).toEqual(["medicationList"]);
+    expect(document.querySelectorAll("[data-scan-kept]").length).toBe(0);
+  });
+
+  test("a kept line opens its check from the scanner, and closing it is the scanner again", async () => {
+    await keepFirst();
+    await userEvent.click(page.elementLocator(await found(() => document.querySelector("[data-scan-kept]"))));
+    await found(review);
+    expect(document.querySelector("[data-scan-screen]")).toBeNull();
+    await userEvent.click(inReview("Cancel"));
+    await found(() => document.querySelector("[data-scan-screen]"));
+    expect(document.querySelectorAll("[data-scan-kept]").length).toBe(1);
   });
 });
 

@@ -52,7 +52,8 @@ import { labsHere } from "~/lib/timeline/labReports.sync";
 import { labReader } from "~/lib/timeline/labScan";
 import { readRows } from "~/lib/timeline/timeline.sync";
 import { dayKeyIn } from "~/lib/timeline/timelineDays";
-import { QuickEntryLine, toCheck, useLineWords } from "./QuickEntryLine";
+import { ReadAsMenu } from "~/components/scan/ReadAsMenu";
+import { lineIcon, QuickEntryLine, toCheck, useLineWords } from "./QuickEntryLine";
 
 /** Until the device has answered. */
 const NOT_YET: PassRow[] = [];
@@ -133,6 +134,7 @@ export default function QuickEntryLines({
   const camera = lines.find((one) => !one.given && !one.found && !one.refused);
   const shown = lines.filter((one) => one !== camera);
   const checkable = shown.filter((one) => toCheck(one));
+  const newest = shown[0];
 
   const [checking, setChecking] = useState<Checking | null>(null);
   const [walk, setWalk] = useState<Walk | null>(null);
@@ -378,7 +380,8 @@ export default function QuickEntryLines({
       <p role="status" className="sr-only" data-quick-lines-said="">
         {said}
       </p>
-      {camera && passRows !== NOT_YET && (
+      {/* A line's check opened from the scanner takes its place; closed, the scanner is back. */}
+      {camera && !checking && passRows !== NOT_YET && (
         <ScanScreen
           // One screen for the scans made one after another: the camera stays on between them.
           key="camera"
@@ -394,7 +397,30 @@ export default function QuickEntryLines({
           }}
           loading={loading}
           another={{
-            waiting: checkable.length,
+            // Jot's own waiting lines, made compact: the same words, the same icon, one tap to the same check.
+            kept: shown
+              .filter((one) => one.found && !one.added && !one.removed)
+              .map((one) => ({
+                id: one.id,
+                icon: lineIcon(one.as, "sm"),
+                name: words(one).title,
+                under: words(one).under,
+                says: t(`another.kept.${one.as}`),
+                onOpen: () => void check(one, null),
+              })),
+            onAll: () => {
+              endScan(camera.id);
+              onBack();
+            },
+            readAs: newest?.found && (
+              <ReadAsMenu
+                as={newest.as}
+                ways={waysOf(newest)}
+                disabled={busy === newest.id}
+                onChange={(as) => void readAs(newest, as as ReadAs)}
+              />
+            ),
+            onRetake: () => newest && endScan(newest.id),
             onDone: (found) => {
               // The next one's line first: the camera's screen never finds itself without one.
               startScan(group.id, userId);

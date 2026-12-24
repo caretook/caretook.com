@@ -13,8 +13,9 @@ import {
   FileUp,
   PillBottle,
 } from "lucide-react";
+import type { ReactNode } from "react";
 import { useEffect, useId, useRef, useState } from "react";
-import { Button, ChoiceGroup, Message } from "~/components/ui";
+import { Button, Chevron, ChoiceGroup, Message } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { openPhoneSettings } from "~/lib/native/textCapture";
 import { FILE_ACCEPT } from "~/lib/scan/readStill";
@@ -26,6 +27,35 @@ import { ScanDialog } from "./ScanDialog";
 
 /** The ways in stand in one row at 360 px, with less at their sides: a second row would hide the last fields. */
 const WAY = "px-3";
+
+/** One thing scanned and kept where the scans go, as that place's own waiting line says it. */
+export type ScanKept = {
+  id: string | number;
+  /** The kind's round icon, as the place draws it. */
+  icon: ReactNode;
+  name: string;
+  /** Its kind or count, muted after the name ("Medicine label", "8 results"). */
+  under: string;
+  /** What the band says once it is kept ("Label kept. Show the next one."). */
+  says: string;
+  /** Opens its check; the way back is the scanner. */
+  onOpen: () => void;
+};
+/**
+ * A place that takes one scan after another (Jot). "Done, scan another" hands the scan over (`onDone`) and
+ * starts the next with the camera still on; a page's photo is handed over as soon as it is read.
+ */
+export type ScanAnother<Kind extends string> = {
+  /** What it holds, newest first: the scanner's box lists them between scans. */
+  kept: readonly ScanKept[];
+  onDone: (found: ScanFound<Kind>) => void;
+  /** Opens the place's own list of them. */
+  onAll: () => void;
+  /** Under a page just read from a photo: the place's control for a wrong kind ("Read as"). */
+  readAs?: ReactNode;
+  /** The photo is taken again: the newest one kept is dropped. */
+  onRetake: () => void;
+};
 
 /** The words a caller gives its scan. */
 export type ScanWords = {
@@ -52,7 +82,7 @@ type Props<Kind extends string> = {
    * The place takes one scan after another (Jot): beside Done stands "Done, scan another", which hands the scan
    * over here and starts the next with the camera still on. `waiting`: how many it holds, said on the screen.
    */
-  another?: { waiting: number; onDone: (found: ScanFound<Kind>) => void };
+  another?: ScanAnother<Kind>;
   onDone: (found: ScanFound<Kind>) => void;
   onCancel: () => void;
 };
@@ -141,8 +171,9 @@ function Screen<Kind extends string>({
   );
   // Where one scan follows another, both ways on wait, greyed in place, until something is read. Done alone
   // is open whenever something waits: it goes back to it.
+  // A page's photo is kept already: nothing of it is in hand.
   const has =
-    scan.taken || (scan.canFinish && (!live || (note.kind === "read" && (scan.kind ?? "label") === "label")));
+    !scan.taken && scan.canFinish && (!live || (note.kind === "read" && (scan.kind ?? "label") === "label"));
   // Where the camera may see a label or a page (`scan.kind` is told): one switch says which, and the box under
   // it holds what to do until one is known, so no field shows before there is a label to read them from.
   const sorts = live && scan.kind !== undefined;
@@ -188,14 +219,18 @@ function Screen<Kind extends string>({
       {live ? t("startOver") : t("camera")}
     </Button>
   );
+  const kept = another?.kept ?? [];
+  // Between scans nobody knows what comes: the box is the default one, with what was scanned in it.
+  const between = !scan.taken && (sorts ? scan.kind === null : !live && !has);
   const twoEnds = another && (
     <span data-scan-another="" className="flex w-full justify-end gap-2">
-      <Button className={WAY} onClick={onCancel}>
+      {/* With something kept and nothing in hand there is nothing to cancel: Done is the way out, its place kept. */}
+      <Button className={`${WAY} ${between && kept.length ? "invisible" : ""}`} onClick={onCancel}>
         {t("cancel")}
       </Button>
       <Button
         className={WAY}
-        disabled={busy || !has}
+        disabled={busy || !(has || scan.taken)}
         data-scan-again=""
         onClick={() => void scan.finish(true)}
       >
@@ -203,28 +238,76 @@ function Screen<Kind extends string>({
       </Button>
       <Button
         variant="primary"
-        disabled={busy || !(has || another.waiting > 0)}
-        onClick={() => (has ? void scan.finish() : onCancel())}
+        disabled={busy || !(has || kept.length > 0)}
+        onClick={() => (has ? void scan.finish() : another.onAll())}
       >
         {t("done")}
       </Button>
     </span>
   );
-  // How many wait where the scans go, as that place counts them: in the picture's corner, or over the title.
-  const waiting = !!another?.waiting && (
-    <p
-      className="bg-base-100 flex w-fit items-center gap-2 rounded-full py-1 ps-1 pe-3 text-sm font-medium shadow"
-      data-scan-waiting={another.waiting}
-      role="status"
-    >
-      <span
-        aria-hidden="true"
-        className="bg-warning text-warning-content grid size-6 place-items-center rounded-full text-xs font-semibold"
+  const keptRow = (one: ScanKept, fresh: boolean) => (
+    <li key={one.id}>
+      <button
+        type="button"
+        className={`motion-colors flex min-h-10 w-full items-center gap-2 rounded-lg px-2 text-start ${fresh ? "bg-success/10" : ""}`}
+        data-scan-kept=""
+        onClick={one.onOpen}
       >
-        {another.waiting > 9 ? "9+" : another.waiting}
-      </span>
-      {t("another.waiting", { count: another.waiting })}
-    </p>
+        {one.icon}
+        {/* The name is never cut for its kind: the kind gives way first, then the name's own end. */}
+        <span className="max-w-[80%] shrink-0 truncate font-medium">{one.name}</span>
+        <span className="text-muted min-w-0 grow truncate text-sm">{one.under}</span>
+        <Chevron open={false} closed="right" />
+      </button>
+    </li>
+  );
+  // Three fit beside a short phone's foot; with more, two and the way to the rest.
+  const few = kept.length > 3 ? kept.slice(0, 2) : kept;
+  const keptList = (
+    <div className="bg-base-200 space-y-1 rounded-lg p-2" data-scan-kept-list="">
+      <ul className="space-y-1">{few.map((one, at) => keptRow(one, at === 0 && scan.next))}</ul>
+      {kept.length > few.length && (
+        <button
+          type="button"
+          className="text-primary min-h-10 px-2 text-sm font-medium"
+          data-scan-kept-more=""
+          onClick={another?.onAll}
+        >
+          {t("another.more", { count: kept.length - few.length })}
+        </button>
+      )}
+      <p className="text-muted border-base-300 border-t px-2 pt-2 text-sm">{t("another.how")}</p>
+    </div>
+  );
+  // Once something is seen the list folds to one line, in a place kept for it so nothing moves.
+  const fold = another && (
+    <div className="flex min-h-10 w-full items-center">
+      {!between && !scan.taken && kept.length > 0 && (
+        <button
+          type="button"
+          className="flex min-h-10 w-full items-center gap-2 text-start font-medium"
+          data-scan-kept-fold={kept.length}
+          onClick={() => (has ? void scan.finish() : another.onAll())}
+        >
+          {kept[0]!.icon}
+          <span className="grow">{t("another.scanned", { count: kept.length })}</span>
+          <Chevron open={false} closed="right" />
+        </button>
+      )}
+    </div>
+  );
+  // A page's photo, read and kept: what it was and how much of it, and the way to say it was something else.
+  const takenBox = kept[0] && (
+    <div className="bg-base-200 space-y-3 rounded-lg p-3" data-scan-taken="">
+      <div className="flex items-center gap-3">
+        {kept[0].icon}
+        <span>
+          <span className="block font-medium">{kept[0].name}</span>
+          <span className="text-muted block text-sm">{kept[0].under}</span>
+        </span>
+      </div>
+      {another?.readAs}
+    </div>
   );
   /** The phone's own camera, for a still of a whole page. */
   const photoInput = (
@@ -322,7 +405,8 @@ function Screen<Kind extends string>({
         {hasCamera && (
           <div
             ref={windowRef}
-            className={`relative flex h-[clamp(12.5rem,100dvh-26.5rem-env(safe-area-inset-bottom),50dvh)] shrink-0 items-end landscape:h-full landscape:w-1/2 ${running ? "" : "bg-neutral"}`}
+            // The picture gives the fold line's row its room, so a short phone's ten fields still fit under it.
+            className={`relative flex ${another ? "h-[clamp(10rem,100dvh-29.5rem-env(safe-area-inset-bottom),50dvh)]" : "h-[clamp(12.5rem,100dvh-26.5rem-env(safe-area-inset-bottom),50dvh)]"} shrink-0 items-end landscape:h-full landscape:w-1/2 ${running ? "" : "bg-neutral"}`}
           >
             {running &&
               !scan.asksPhoto &&
@@ -348,9 +432,6 @@ function Screen<Kind extends string>({
                 {import.meta.env.VITE_SCAN_BUILD}
               </span>
             )}
-            {waiting && (
-              <div className="absolute top-[max(0.5rem,env(safe-area-inset-top))] left-2">{waiting}</div>
-            )}
             {/* It said to stop, and has: the picture is held and dimmed, and one quiet button reads on. */}
             {scan.resting && <div data-scan-resting="" className="bg-neutral/40 absolute inset-0" />}
             {/* One thing said in one place: over the page's question, no word at the foot. */}
@@ -360,12 +441,16 @@ function Screen<Kind extends string>({
                   <Button
                     variant="ghost"
                     className="bg-base-100"
+                    data-scan-on=""
                     onClick={() => {
-                      scan.readOn();
+                      if (scan.taken) {
+                        another?.onRetake();
+                        scan.retake();
+                      } else scan.readOn();
                       photoButton.current?.focus();
                     }}
                   >
-                    {t("page.keep")}
+                    {t(scan.taken ? "another.retake" : "page.keep")}
                   </Button>
                 )}
                 {/* Never a dead end: what it takes for the last one is read on the person's word. */}
@@ -374,10 +459,22 @@ function Screen<Kind extends string>({
                     {t("another.scanIt")}
                   </Button>
                 )}
-                <ScanBand
-                  how={scan.next ? t("another.next") : how}
-                  cue={(note.kind === "read" && note.cue) || null}
-                />
+                {scan.taken ? (
+                  <p
+                    data-scan-band=""
+                    data-scan-cue="taken"
+                    role="status"
+                    className={`flex w-full items-center gap-2 px-4 py-2 text-base ${CUES.enough.weight} ${CUES.enough.band}`}
+                  >
+                    <Check aria-hidden="true" className="size-5 shrink-0" />
+                    {t("another.taken")}
+                  </p>
+                ) : (
+                  <ScanBand
+                    how={between && kept[0] ? kept[0].says : scan.next ? t("another.next") : how}
+                    cue={(note.kind === "read" && note.cue) || null}
+                  />
+                )}
               </div>
             )}
             {scan.asksPhoto && (
@@ -420,32 +517,32 @@ function Screen<Kind extends string>({
                 {another && note.kind === "read" && scan.kind === "label" && startOver}
               </div>
             )}
-            {!hasCamera && waiting}
             {!hasCamera && <p>{words.how}</p>}
             {/* One size whatever it holds: nothing under it moves as the kind is found. */}
             <div className={sorts ? "min-h-52 space-y-2" : "space-y-2"}>
-              {scan.taken ? (
-                <p data-scan-taken="">{t("another.taken")}</p>
-              ) : sorts && scan.kind !== "label" ? (
-                note.kind === "read" || note.kind === "looking" ? null : (
-                  status
-                )
-              ) : (
-                status
-              )}
               {scan.taken
                 ? null
-                : !sorts || scan.kind === "label"
-                  ? read
-                  : scan.kind === "page"
-                    ? steps
-                    : ways}
+                : sorts && scan.kind !== "label"
+                  ? note.kind === "read" || note.kind === "looking"
+                    ? null
+                    : status
+                  : status}
+              {scan.taken
+                ? takenBox
+                : sorts && scan.kind === null
+                  ? kept.length
+                    ? keptList
+                    : ways
+                  : !sorts || scan.kind === "label"
+                    ? read
+                    : steps}
             </div>
             {/* Where the list still scrolls, a value cut at its foot never looks like an empty one. */}
             <div aria-hidden="true" className="from-base-100 sticky bottom-0 h-3 bg-linear-to-t" />
           </div>
           <div className="flex flex-wrap items-center justify-end gap-2 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
             {inputs}
+            {fold}
             {/* The ways in, together: a photo, a file, pasted text. One row at a phone's width, so a short phone's ten fields fit. */}
             <span data-scan-ways="" className="flex w-full flex-wrap justify-end gap-2">
               {!photoFirst && (

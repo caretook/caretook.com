@@ -154,7 +154,7 @@ export function useScan<Kind extends string>({
   /** "Done, scan another" is on its way: the camera stays on while the scan is handed over. */
   const [staying, setStaying] = useState(false);
   /** A page read from a still, waiting for Done or "Done, scan another". */
-  const [taken, setTaken] = useState<ScanFound<Kind> | null>(null);
+  const [taken, setTaken] = useState(false);
 
   const forget = () => {
     turn.current++;
@@ -173,7 +173,7 @@ export function useScan<Kind extends string>({
     setResting(false);
     pause.current = NO_PAUSE;
     setHasFile(false);
-    setTaken(null);
+    setTaken(false);
     setShown(followed);
   };
 
@@ -297,8 +297,8 @@ export function useScan<Kind extends string>({
   ) => {
     forget();
     setStaying(false);
-    // The last kind stays lit for the next one, which may turn it.
-    setKind((was) => was && { is: was.is, byHand: false });
+    // Between scans nobody knows what comes: neither kind is lit.
+    setKind(null);
     if (!again || !onAnother) return onDone(found);
     // A record with nothing that tells it apart (a page's rows) holds nothing back.
     const tellable = followed?.target.fields.some(
@@ -330,11 +330,16 @@ export function useScan<Kind extends string>({
       const readings = await readingsOf({ text, photo }, matches);
       if (mine !== turn.current) return;
       const found = { text: scanLinesText(text), readings, still: { text, photo }, ...(pages && { pages }) };
-      // Where one scan follows another, the person says which of the two ways on it is.
       if (!onAnother) return hand(found);
-      setPhase("file");
-      if (sorts) setKind({ is: "page", byHand: false });
-      return setTaken(found);
+      // Where one scan follows another it is kept at once, and the scan stops on it: it never starts again by
+      // itself, and the screen says what was read until the person says which way on.
+      hand(found, { seen: text, record: {} });
+      setKind(sorts ? { is: "page", byHand: false } : null);
+      setTaken(true);
+      if (!followed) return;
+      setResting(true);
+      pause.current = { ...pause.current, since: performance.now(), missed: null };
+      return void holdCapture(true);
     }
     file.current = { text, matches, photo };
     setHasFile(true);
@@ -382,16 +387,22 @@ export function useScan<Kind extends string>({
     park(read.text, read.photo);
   };
 
+  /** On from a page's photo that was read: the camera runs again, for a page (`is`) or for whatever comes. */
+  const onward = (is: ScanKind | null) => {
+    setTaken(false);
+    setKind(is && sorts ? { is, byHand: true } : null);
+    if (resting) void holdCapture(false);
+    setResting(false);
+    pause.current = NO_PAUSE;
+  };
+
   /**
    * Done: the record read so far, or the page a still gave. The moving camera never gives a page's rows.
    * `again`: "Done, scan another".
    */
   const finish = async (again = false) => {
-    if (taken)
-      return hand(
-        taken,
-        again ? { seen: taken.still?.text ?? { lines: [], barcodes: [] }, record: {} } : undefined,
-      );
+    // A page's photo is kept already: the next one starts, the box the default one again.
+    if (taken) return void (again && onward(null));
     if (!shown) return;
     setStaying(again && phase === "live");
     setPhase("sorting");
@@ -450,9 +461,11 @@ export function useScan<Kind extends string>({
     shown,
     reading,
     /** Whether Done has a record to hand over: not while the person is asked about a page. */
-    canFinish: !!taken || (!!shown && (phase === "file" ? hasFile : phase === "live" && page !== "asked")),
+    canFinish: taken || (!!shown && (phase === "file" ? hasFile : phase === "live" && page !== "asked")),
     /** A page a still gave, read and waiting for Done or "Done, scan another". */
-    taken: !!taken,
+    taken,
+    /** The photo again: what it gave is the caller's to drop, and the camera waits for a page. */
+    retake: () => onward("page"),
     /** The last thing scanned is still all the camera sees: it waits for the next one. */
     next: phase === "live" && state === "running" && next,
     /** The camera sees a whole page, and the person is asked whether to take a photo of it. */

@@ -38,6 +38,11 @@ const ICONS: Record<ReadAs, { icon: LucideIcon; accent?: "teal" | "indigo" }> = 
   note: { icon: KIND_META.note.Icon },
 };
 
+/** A line's round icon, by what it is read as: on the line, and on its compact form in the scanner's box. */
+export const lineIcon = (as: ReadAs, size: "sm" | "md" = "md") => (
+  <IconChip icon={ICONS[as].icon} accent={ICONS[as].accent} size={size} />
+);
+
 const holds = (reading: ScanMatch) =>
   reading.rows === "many" ? reading.found.length > 0 : readAnything(reading.draft as ScannedMedication);
 
@@ -225,7 +230,6 @@ export function QuickEntryLine({
 
   const reading = toCheck(line);
   const note = line.as === "note";
-  const { icon, accent } = ICONS[line.as];
   const pages = line.found?.pages;
   const more: ReactNode[] = [
     pages && t("firstPages", { read: pages.read, pages: pages.pages }),
@@ -239,7 +243,7 @@ export function QuickEntryLine({
       aria-labelledby={id}
     >
       <div className="flex items-start gap-2">
-        <IconChip icon={icon} accent={accent} />
+        {lineIcon(line.as)}
         <div className="min-w-0 flex-1">
           {line.refused ? (
             <div id={id}>
