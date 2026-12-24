@@ -93,7 +93,7 @@ describe("reviewRows", () => {
     const left = [{ ...losartan!, ticked: false }, metformin!];
     const since = {
       ...RULES,
-      isHere: ({ name }: { name?: string }) => (name === "Metformin" ? "here" : false) as "here" | false,
+      isHere: ({ name }: { name?: string }) => (name === "Metformin" ? "here" : false),
     };
     const again = weighAgain(left, since);
     expect(again.map((one) => [one.ticked, one.here])).toEqual([
