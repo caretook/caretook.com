@@ -30,6 +30,8 @@ export type ListedMedications = {
   found: ScanRow<ListedField>[];
   current: Current[];
   pages?: { read: number; pages: number };
+  /** Printed lines that tell of a medicine and went into no row. */
+  unread?: readonly string[];
 };
 
 /** A scanned list's rows, fitted to their fields, with the group's current medications read as they are now. */
@@ -37,12 +39,14 @@ export const listedMedications = async (
   groupId: string,
   found: readonly ScanRow[],
   pages?: ListedMedications["pages"],
+  unread?: readonly string[],
 ): Promise<ListedMedications> => {
   const rows = await readRows<MedicationRow>(getSync(), medicationsQuery(groupId, { status: "current" }));
   return {
     found: fitListed(found as ScanRow<ListedField>[]),
     current: rows.flatMap(({ name, strength }) => (name ? [{ name, strength }] : [])),
     pages,
+    unread,
   };
 };
 
@@ -79,6 +83,7 @@ export function MedicationListReview({
   return (
     <ScanReview
       found={listed.found}
+      unread={listed.unread}
       pages={listed.pages}
       rules={rules}
       fields={[

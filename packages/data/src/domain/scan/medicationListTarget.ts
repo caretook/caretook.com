@@ -6,7 +6,7 @@ import type { ScannedMedication } from "./medicationTarget";
 import type { ScanField, ScanListTarget, ScanRow } from "./target";
 
 import { scheduleFrom } from "./directionsSchedule";
-import { medicationRows } from "./medicationListRules";
+import { medicationPage, medicationRows } from "./medicationListRules";
 import { asDirections, asForm, asStrength, saysDirections, saysForm, saysStrength } from "./medicationRules";
 
 const fieldsFor = (matchName: LabelLists["matchName"]): readonly ScanField<ListedField>[] => [
@@ -66,6 +66,7 @@ export function medicationListTarget({
     fields: fieldsFor(matchName),
     rows: "many",
     readRows: (text) => medicationRows(text, { matchName, nearestNames, nearName }, today()),
+    unread: (text) => medicationPage(text, { matchName, nearestNames, nearName }, today()).unread,
     toDraft({ values }) {
       const { name, nameRead, directions } = values;
       return {

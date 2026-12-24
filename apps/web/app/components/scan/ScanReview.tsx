@@ -53,6 +53,7 @@ export type ReviewSaved = { ok: true } | { failed: string; row?: number };
  */
 export function ScanReview<Key extends string>({
   found,
+  unread = [],
   fields,
   rules,
   words,
@@ -63,6 +64,8 @@ export function ScanReview<Key extends string>({
   onCancel,
 }: {
   found: readonly ScanRow<Key>[];
+  /** Printed lines that went into no row: said once over the rows, so none is dropped unseen. */
+  unread?: readonly string[];
   fields: readonly ReviewField<Key>[];
   rules: ReviewRules<Key>;
   words: ReviewWords<Key>;
@@ -114,6 +117,16 @@ export function ScanReview<Key extends string>({
             {pages && ` ${t("firstPages", pages)}`}
           </p>
         </div>
+        {unread.length > 0 && (
+          <div className="text-muted px-4 pb-2 text-sm" data-scan-unread="">
+            <p>{t("review.unread", { count: unread.length })}</p>
+            <ul className="mt-1 max-h-24 list-inside list-disc overflow-y-auto">
+              {unread.map((line, at) => (
+                <li key={at}>{line}</li>
+              ))}
+            </ul>
+          </div>
+        )}
         <ul className="divide-base-300 min-h-0 grow divide-y overflow-y-auto px-4">
           {rows.map((row) => (
             <ReviewItem

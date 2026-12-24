@@ -1687,4 +1687,24 @@ Sertraline | 50 mg | Take 1 tablet at bedtime | Sleep and appetite | Dr. Lark | 
       row("Sertraline", "50 mg", "Take 1 tablet at bedtime"),
     ],
   },
+  // Sections under headings in words no list has (the supervisor's ninth unseen set, 2026-12-24), and a tail
+  // of the directions that says a state in words no list has.
+  {
+    id: "NoteOwnWordSections",
+    paper: "note",
+    lines: pasted(`
+~ Using these ~
+Lisinopril 10 mg 1 daily
+Metformin 500 mg 1 twice a day
+~ Not using anymore ~
+Warfarin 5 mg 1 daily
+Sertraline 50 mg 1 every morning, ran out and not renewing
+`),
+    rows: [
+      row("Lisinopril", "10 mg", "1 daily"),
+      row("Metformin", "500 mg", "1 twice a day"),
+      row("Warfarin", "5 mg", "1 daily", "stopped"),
+      row("Sertraline", "50 mg", "1 every morning", "stopped"),
+    ],
+  },
 ];

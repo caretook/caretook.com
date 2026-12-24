@@ -55,6 +55,8 @@ export const scan = defineNamespace("scan", {
   review: {
     found_one: "{{count}} found. Tick what you want to add.",
     found_other: "{{count}} found. Tick what you want to add.",
+    unread_one: "This line wasn't read into any row:",
+    unread_other: "These lines weren't read into any row:",
     save: "Add",
     here: "Already here",
     twice: "Twice on this page",

@@ -51,6 +51,8 @@ describe("a page that speaks of state", () => {
     ["what replaced it", "REPLACED BY LOSARTAN 50 MG DAILY"],
     ["a sentence about the rows over it", "The first of these was stopped in March"],
     ["a line struck through", "~~Warfarin 5 mg tablet~~"],
+    ["a section's heading in words no list has", "~ Not using anymore ~"],
+    ["another such heading", "Ones the doctor took away"],
   ])("leaves no row of the page sure for %s", (_, line) => {
     expect(sureOn(NAME, DIRECTIONS, line, ...REST)).toEqual([]);
     // The same page without the line: both rows are sure.
@@ -70,6 +72,19 @@ describe("a page that speaks of state", () => {
     // A word of state anywhere else on the page, and the column ties nothing.
     expect(sureOn(...table, `${last}Active`, "Old list, updated in March")).toEqual([]);
   });
+
+  it.each(["ran out and not renewing", "came off in June", "doctor took him off"])(
+    "leaves a row unsure whose directions end in a clause that says no way of taking: %s",
+    (tail) => {
+      expect(sureOn(`${NAME} take 1 tablet daily, ${tail}`, ...REST)).not.toContain("Lisinopril");
+    },
+  );
+  it.each(["with food", "at bedtime", "as needed for pain", "2 in the morning", "con comida"])(
+    "keeps a row sure whose directions go on after a comma: %s",
+    (tail) => {
+      expect(sureOn(`${NAME} take 1 tablet daily, ${tail}`, ...REST)).toEqual(["Lisinopril", "Metformin"]);
+    },
+  );
 
   it("keeps a caution that names no state from unticking the page", () => {
     expect(
@@ -113,5 +128,26 @@ describe("a page of line pairs", () => {
     ],
   ])("calls no row sure with %s", (_, lines) => {
     expect(read(lines).filter((row) => row.endsWith(" sure"))).toEqual([]);
+  });
+});
+
+// A printed line that tells of a medicine and went into no row is handed back, to be shown over the rows.
+describe("a line no row took", () => {
+  const unread = (...lines: string[]) => target.unread!({ lines: typed(...lines), barcodes: [] });
+  it("is handed back: directions over the first medicine, a medicine under a label no rule knows", () => {
+    expect(unread("Take 1 tablet daily", "Lisinopril 10 mg tablet", "Take 1 tablet twice daily")).toEqual([
+      "Take 1 tablet daily",
+    ]);
+    expect(unread("Item: Lisinopril 10 mg tablet", "Sig: Take 1 tablet daily")).toEqual([
+      "Item: Lisinopril 10 mg tablet",
+      "Sig: Take 1 tablet daily",
+    ]);
+  });
+  it("is none on a page read whole, its headings and page numbers left out", () => {
+    expect(unread("Medications", "Lisinopril 10 mg tablet", "Take 1 tablet daily", "Page 1 of 1")).toEqual(
+      [],
+    );
+    for (const page of [...CORPUS, ...FRESH, ...HELDOUT])
+      expect(target.unread!({ lines: page.lines, barcodes: [] }), page.id).toEqual([]);
   });
 });

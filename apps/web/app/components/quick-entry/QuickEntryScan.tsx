@@ -184,7 +184,7 @@ export default function QuickEntryScan({
       } else
         setChecking({
           kind: "medicationList",
-          listed: await listedMedications(group.id, match.found, found.pages),
+          listed: await listedMedications(group.id, match.found, found.pages, match.unread),
         });
     } catch (error) {
       // The device couldn't say what the group has: the card stays, says so, and can be tried again.

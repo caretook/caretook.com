@@ -57,5 +57,7 @@ export type ScanListTarget<Key extends string = string, Draft = unknown> = {
   fields: readonly ScanField<Key>[];
   rows: "many";
   readRows(text: ScanText): readonly ScanRow<Key>[];
+  /** The printed lines that tell of an entry and went into no row: said once over the rows, never dropped unseen. */
+  unread?(text: ScanText): readonly string[];
   toDraft(reading: Reading<Key>): Draft;
 };
