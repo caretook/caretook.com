@@ -31,8 +31,6 @@ const SHORT: Record<string, number> = {
   DischargeStopWords: 15,
   H02VisitSummary: 19,
   H10Insulin: 19,
-  // A letter's sentences: "I have stopped her …", "I have started … 12.5 mg daily" give no row.
-  F11SpecialistLetter: 16,
 };
 
 describe("the medication list corpus, read with the app's names", () => {
