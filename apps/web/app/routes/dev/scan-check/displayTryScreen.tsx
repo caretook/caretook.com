@@ -26,6 +26,7 @@ import {
   withSnap,
   withStill,
 } from "./displayTry";
+import { DisplayModelLook } from "./displayModelLook";
 import { DISPLAY_PHOTO_KIND } from "./displayTryNames";
 
 const BUILD: string = import.meta.env.VITE_SCAN_BUILD ?? "unknown";
@@ -250,6 +251,7 @@ export function DisplayTry({ onBack }: { onBack: () => void }) {
         {step === "camera" ? "The camera is open…" : "Take a photo"}
       </Button>
       {step === "camera" && <Button onClick={() => leave()}>Start over</Button>}
+      <DisplayModelLook />
       <Button onClick={onBack}>Back</Button>
     </main>
   );

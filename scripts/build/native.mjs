@@ -141,17 +141,23 @@ export function releaseSteps({ platform, number, web, env, hasGoogleServices }) 
 export const LABEL_CHECK_ID = "com.caretook.app.scancheck";
 
 /** The command that builds the label check's app after the sync, as `releaseSteps`' are. */
-export const labelCheckStep = (platform, web) =>
+export const labelCheckStep = (platform, web, unsigned = false) =>
   platform === "ios"
     ? [
         "xcodebuild",
         ["-project", "ios/App/App.xcodeproj", "-scheme", "App", "-configuration", "Debug",
           "-destination", "generic/platform=iOS", "-derivedDataPath", "build/label-check",
-          "-allowProvisioningUpdates", "-quiet", "build", `APP_ID=${LABEL_CHECK_ID}`,
+          // GitHub's build has no certificate and makes no signature: this Mac signs what it built
+          // (.github/workflows/label-check-build.yml). It alone has the iOS 27 kit, so it alone compiles the
+          // image call of the phone's own model (IMAGE_MODEL, DisplayModel.swift).
+          ...(unsigned
+            ? ["CODE_SIGNING_ALLOWED=NO", "CODE_SIGNING_REQUIRED=NO", "CODE_SIGN_IDENTITY="]
+            : ["-allowProvisioningUpdates"]),
+          "-quiet", "build", `APP_ID=${LABEL_CHECK_ID}`,
           "APP_ENTITLEMENTS=App/ScanCheck.entitlements", "APP_DISPLAY_NAME=Label check",
           // Only this build compiles what is fenced by LABEL_CHECK (ModelPicker.swift): the app's own setting, as
           // one of Xcode's on the command line would reach the packages too.
-          "APP_SWIFT_CONDITIONS=LABEL_CHECK"],
+          `APP_SWIFT_CONDITIONS=${unsigned ? "LABEL_CHECK IMAGE_MODEL" : "LABEL_CHECK"}`],
         web,
       ]
     : ["./gradlew", ["assembleDebug", `-PcaretookLabelCheck=${LABEL_CHECK_ID}`], `${web}android`];
@@ -218,7 +224,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const studioJava = "/Applications/Android Studio.app/Contents/jbr/Contents/Home";
   const toolEnv = { ...env, JAVA_HOME: env.JAVA_HOME || studioJava };
   if (options.labelCheck) {
-    const [command, args, cwd] = labelCheckStep(options.platform, web);
+    const [command, args, cwd] = labelCheckStep(options.platform, web, env.LABEL_CHECK_UNSIGNED === "1");
     run(command, args, { cwd, env: toolEnv });
   }
   if (options.release) {

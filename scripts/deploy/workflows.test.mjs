@@ -58,6 +58,7 @@ describe("the deploy workflows", () => {
       ".github/workflows/db-access.yml",
       ".github/workflows/deploy.yml",
       ".github/workflows/first-account.yml",
+      ".github/workflows/label-check-build.yml",
       ".github/workflows/reset-staging.yml",
       ".github/workflows/rotate-jwks.yml",
       ".github/workflows/seed-staging.yml",
@@ -104,12 +105,12 @@ describe("the deploy workflows", () => {
     for (const ref of ["staging", "dev", "prd/demo-site-3"]) expect(runGuard(ref).status).toBe(1);
   });
 
-  it.each(WORKFLOWS.filter((p) => !/\/(deploy|ci|codeql|chromium-image|watch)\.yml$/.test(p)))(
-    "%s runs only by hand",
-    (path) => {
-      expect(Object.keys(parseYaml(read(path)).on)).toEqual(["workflow_dispatch"]);
-    },
-  );
+  // The label check's build also runs on a push to its one try branch (scripts/scan-check/labelCheckBuild.test.mjs).
+  it.each(
+    WORKFLOWS.filter((p) => !/\/(deploy|ci|codeql|chromium-image|watch|label-check-build)\.yml$/.test(p)),
+  )("%s runs only by hand", (path) => {
+    expect(Object.keys(parseYaml(read(path)).on)).toEqual(["workflow_dispatch"]);
+  });
 
   it("builds the Chromium image by hand or on a CI push that changes what goes into it", () => {
     const text = read(".github/workflows/chromium-image.yml");
