@@ -134,7 +134,8 @@ export default function LabReportScan({
   const several = days.length > 1;
   const doubtedDays = new Set(
     listed.found.flatMap(({ reading }) =>
-      reading.unsure.includes("day") && reading.values.day ? [reading.values.day] : [],
+      // With no day read, the doubt is on the date the page names and nobody could tell.
+      reading.unsure.includes("day") ? [reading.values.day ?? ""] : [],
     ),
   );
   const dayWord = (day: string) => formatDate(`${day}T00:00:00Z`, "monthDayYear", "UTC");
@@ -176,7 +177,7 @@ export default function LabReportScan({
       groups={{
         of: ({ day }) => day ?? "",
         // A date that may be another report's carries the "?" its rows are unticked for.
-        title: (day) => (day ? `${dayWord(day)}${doubtedDays.has(day) ? " ?" : ""}` : said("labs.noDay")),
+        title: (day) => `${day ? dayWord(day) : said("labs.noDay")}${doubtedDays.has(day) ? " ?" : ""}`,
         count: (count) => said("labs.count", { count }),
       }}
       words={{

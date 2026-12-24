@@ -416,6 +416,99 @@ describe("a row is sure only when nothing on its lines went unread", () => {
     ]);
   });
 
+  const HEAD = "Test\tResult\tFlag\tUnits\tReference Range";
+  const read = (...lines: string[]) =>
+    readLabReport({ lines: typed(...lines), barcodes: [] }).map((row) => ({
+      ...row.reading.values,
+      doubt: row.doubt ?? null,
+      unsure: row.reading.unsure,
+    }));
+
+  it("collected, received and reported on one line: the collected date by its own label", () => {
+    expect(
+      read(
+        "Collected: 12/01/2026 08:15 Received: 12/01/2026 10:02 Reported: 12/02/2026 14:30",
+        HEAD,
+        "Sodium\t139\t\tmmol/L\t135 - 145",
+      ),
+    ).toMatchObject([{ name: "Sodium", day: "2026-12-01", doubt: null }]);
+  });
+
+  it("a named date whose order can't be told gives no day, and then no row ticks: the date is for a look", () => {
+    // The page's own dates show both orders, so 03/04 is March or April.
+    const rows = read(
+      "Collected: 03/04/2026",
+      "Printed 25/12/2026",
+      "Faxed 12/26/2026",
+      HEAD,
+      "Sodium\t139\t\tmmol/L\t135 - 145",
+    );
+    expect(rows).toMatchObject([{ name: "Sodium", doubt: "unsure", unsure: ["day"] }]);
+    expect(rows[0]).not.toHaveProperty("day");
+    // A page that names no date at all is as before: its rows tick, and go on the entry's own day.
+    expect(read(HEAD, "Sodium\t139\t\tmmol/L\t135 - 145")).toMatchObject([{ name: "Sodium", doubt: null }]);
+  });
+
+  it("a flag's letter means what the page's own legend says", () => {
+    expect(
+      read(HEAD, "Sodium\t131\tH\tmmol/L\t135 - 145", "Potassium\t4.1\t\tmmol/L\t3.5 - 5.1", "H = Abnormal"),
+    ).toMatchObject([{ name: "Sodium", flag: "abnormal" }, { name: "Potassium" }]);
+    // A Spanish page's A is alto, unless the page says otherwise.
+    const spanish = "Prueba\tResultado\tIndicador\tUnidades\tValores de referencia";
+    expect(read(spanish, "Sodio\t150\tA\tmmol/L\t135 - 145")).toMatchObject([{ flag: "high" }]);
+    expect(
+      read(spanish, "Sodio\t150\tA\tmmol/L\t135 - 145", "Indicadores: A = Anormal, C = Crítico"),
+    ).toMatchObject([{ flag: "abnormal" }]);
+    expect(read(HEAD, "Sodium\t131\tL\tmmol/L\t135 - 145", "L = Low, H = High")).toMatchObject([
+      { flag: "low" },
+    ]);
+  });
+
+  it("a name the reader gave in two pieces is joined when that is a test's name, and is for a look when not", () => {
+    const rows = readLabReport({
+      lines: level([
+        ...sheet(0, "Test | Result | Units | Reference Range", "Sodium | 139 | mmol/L | 135 - 145"),
+        // Two pieces in the name's column, as a reader splits a word.
+        at(0, 2, "Hemo"),
+        at(60, 2, "globin"),
+        at(260, 2, "13.9"),
+        at(360, 2, "g/dL"),
+        at(460, 2, "12.0 - 15.5"),
+        at(0, 3, "Zeta"),
+        at(60, 3, "quin"),
+        at(260, 3, "4.1"),
+        at(360, 3, "mg/dL"),
+        at(460, 3, "3.5 - 5.1"),
+      ]),
+      barcodes: [],
+    });
+    expect(rows.map((row) => [row.reading.values.name, row.doubt ?? null, row.reading.unsure])).toEqual([
+      ["Sodium", null, []],
+      ["Hemoglobin", null, []],
+      ["Zeta quin", "unsure", ["name"]],
+    ]);
+  });
+
+  it("a value far outside its printed range that a point one place off would put inside it, with no flag printed, is for a look, and so is a cut unit", () => {
+    expect(
+      read(
+        HEAD,
+        "Potassium\t41\t\tmmol/L\t3.5 - 5.1",
+        "Calcium\t0.94\t\tmg/dL\t8.6 - 10.2",
+        "Sodium\t139\t\tmmol/\t135 - 145",
+        // Flagged, the page itself says it is out of range; and a value a little outside is the page's own.
+        "Glucose\t1100\tH\tmg/dL\t70 - 99",
+        "Chloride\t110\t\tmmol/L\t98 - 107",
+      ).map((row) => [row.name, row.doubt, row.unsure]),
+    ).toEqual([
+      ["Potassium", "unsure", ["result"]],
+      ["Calcium", "unsure", ["result"]],
+      ["Sodium", "unsure", ["unit"]],
+      ["Glucose", null, []],
+      ["Chloride", null, []],
+    ]);
+  });
+
   it("a report's own two dates stay sure, and a less sure date under rows already read is for a look", () => {
     expect(
       sure(
