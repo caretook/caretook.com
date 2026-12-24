@@ -49,4 +49,4 @@ Reads a medicine's label with the phone, in the iPhone and Android apps only, an
 
 ## The phone's own check
 
-A build of its own (`--label-check`) scores the reading of the made-up labels, some turning like a bottle, for a new system version or phone: [native apps](../../ops/native-apps.md).
+Its own build (`--label-check`) scores the reading of the made-up labels for a new system or phone ([native apps](../../ops/native-apps.md)), and records real scans: [recordings](scan-recordings.md).
