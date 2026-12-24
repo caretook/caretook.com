@@ -31,7 +31,8 @@ describe("the recordings on this Mac", () => {
   const results: Replayed[] = [];
   const skipped: string[] = [];
   for (const name of names.sort())
-    it(name, () => {
+    // A long scan replays every frame and read: far past a unit test's few seconds, and no fault.
+    it(name, { timeout: 120_000 }, () => {
       const parsed = parseRecording(readFileSync(join(dir, name), "utf8"));
       if ("error" in parsed) throw new Error(`${name} is no recording: ${parsed.error}`);
       const recording = withMarks(parsed.recording, marks[name]);
