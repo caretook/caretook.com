@@ -17,3 +17,17 @@ export const labPdfPages = ({ lines }: Pick<LabFixturePage, "lines">): Placed[][
 /** The made-up report of this id as a PDF. */
 export const madeUpLabPdf = (id = "L10WholeReportPdf"): Blob =>
   madeUpPdf(labPdfPages(LAB_PAGES.find((page) => page.id === id)!));
+
+/**
+ * A made-up report of this many pages, each a table of its own with one test no other page has ("Analyte 12"
+ * on page 12): for the page limit.
+ */
+export const madeUpLongLabPdf = (pages: number): Blob =>
+  madeUpPdf(
+    Array.from({ length: pages }, (_, i) =>
+      [
+        ["Test", "Result", "Units", "Reference Range"],
+        [`Analyte ${i + 1}`, String(10 + i), "mg/dL", "5 - 40"],
+      ].flatMap((cells, row) => cells.map((text, k) => ({ x: [0, 200, 300, 400][k]!, top: 24 * row, text }))),
+    ),
+  );

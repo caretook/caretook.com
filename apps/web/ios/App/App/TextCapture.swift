@@ -305,7 +305,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     }
 
     /// A long PDF isn't a label: its first pages only.
-    private static let pageLimit = 5
+    private static let pageLimit = 20
     /// A drawn page's longer side, in pixels: small print stays readable.
     private static let pageSize: CGFloat = 2600
 

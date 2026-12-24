@@ -11,7 +11,7 @@ import { clearRecentActions } from "~/lib/app-shell/recentActions";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, pgJson, TEST_GROUP, TEST_TIME_ZONE } from "../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../test/found";
-import { madeUpLabPdf } from "../../../../../test/madeUpLabPdf";
+import { madeUpLabPdf, madeUpLongLabPdf } from "../../../../../test/madeUpLabPdf";
 import { capture, onPhone } from "../../../../../test/standInCapture";
 import * as entryRoute from "./route";
 
@@ -206,6 +206,24 @@ describe("Scan report, on the website", () => {
     await userEvent.click(save(2));
     await expect.poll(() => rows()[0]?.textContent).toContain("without a thousands separator");
     expect(await reports(device)).toEqual([]);
+  });
+});
+
+describe("a long report", () => {
+  test("of 12 pages gives rows from its last page, and one of 25 is read to page 20 and says so", async () => {
+    await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
+    const lines = () => rows().map((row) => row.querySelector("[data-scan-source]")?.textContent);
+    await userEvent.click(scanButton());
+    await pickPdf(madeUpLongLabPdf(12));
+    await expect.poll(() => rows().length).toBe(12);
+    expect(lines().at(-1)).toContain("Analyte 12 21 mg/dL");
+    await userEvent.click(page.getByRole("button", { name: common.text.kit.cancel, exact: true }));
+
+    await userEvent.click(scanButton());
+    await pickPdf(madeUpLongLabPdf(25));
+    await expect.poll(() => rows().length).toBe(20);
+    expect(lines().at(-1)).toContain("Analyte 20 29 mg/dL");
+    expect(document.querySelector("[data-scan-review]")?.textContent).toContain("of 25 pages");
   });
 });
 
