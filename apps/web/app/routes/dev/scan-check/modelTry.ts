@@ -15,10 +15,16 @@ export type Field =
   | "refillsLeft";
 
 /** One question to the model, with the answer that is right. */
-export type Ask = { id: string; rows: readonly string[]; field: Field } & (
+export type Ask = {
+  id: string;
+  rows: readonly string[];
+  field: Field;
+  /** A medication list's question, counted apart from a label's. */
+  list?: boolean;
+} & (
   | { job: "pick"; a: string; b: string; right: "A" | "B" | "neither" }
   /** `right` 0: the rows don't hold it. */
-  | { job: "find"; right: number }
+  | { job: "find"; right: number; /** The row of the item the field is asked of, on a list. */ item?: number }
   | { job: "join"; start: number; right: readonly number[] }
 );
 
@@ -92,7 +98,7 @@ const TASK: Record<Job, string> = {
 export function request(ask: Ask, wording: Wording): string {
   const name = (wording === "plain" ? PLAIN_NAMES : NEUTRAL_NAMES)[ask.field];
   return [
-    `Field: ${name}`,
+    `Field: ${name}${ask.job === "find" && ask.item ? ` for the item in line ${ask.item}` : ""}`,
     ...(ask.job === "pick" ? [`A: ${ask.a}`, `B: ${ask.b}`] : []),
     ...(ask.job === "join" ? [`Starts at line: ${ask.start}`] : []),
     "Lines:",

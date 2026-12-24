@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MODEL_CASES } from "./modelCases.fixture";
+import { LIST_CASES, MODEL_CASES } from "./modelCases.fixture";
 import {
   emptyTally,
   instruction,
@@ -133,30 +133,74 @@ describe("an answer", () => {
   });
 });
 
+describe("the lists' questions", () => {
+  it("ask for one medicine's instructions a row holds and two that have none, on eight pages", () => {
+    expect(LIST_CASES).toHaveLength(24);
+    expect(LIST_CASES.filter(isControl)).toHaveLength(16);
+    for (const ask of LIST_CASES) {
+      if (ask.job !== "find") throw new Error("a list asks to find");
+      expect(ask.item, ask.id).toBeGreaterThan(0);
+      expect(ask.right, ask.id).not.toBe(ask.item);
+      if (ask.right) expect(ask.right, ask.id).toBeGreaterThan(ask.item!);
+      expect(request(ask, "clerical"), ask.id).toContain(
+        `Field: instructions for the item in line ${ask.item}\n`,
+      );
+    }
+  });
+});
+
 describe("a run", () => {
-  it("asks every question in every wording and keeps counts and fixed words only", async () => {
-    const { runTry } = await import("./modelTryScreen");
+  it("asks the labels in every wording, then the lists, and keeps counts and fixed words only", async () => {
+    const { ROUNDS, runTry, TOTAL } = await import("./modelTryScreen");
+    expect(TOTAL).toBe(MODEL_CASES.length * WORDINGS.length + LIST_CASES.length * 2);
     const said: string[] = [];
-    const result = await runTry({ model: true, system: "27.0.0" }, (ask, wording) => {
-      said.push(`${wording} ${ask.id}`);
-      // A stand-in that answers right in one wording and is refused in another.
-      if (wording === "plain") return Promise.resolve({ answer: { failed: "guardrail" }, ms: 10 });
-      const answer =
-        ask.job === "pick"
-          ? { choice: ask.right }
-          : ask.job === "find"
-            ? { row: ask.right }
-            : { rows: [...ask.right] };
-      return Promise.resolve({ answer, ms: 1500 });
-    });
-    expect(said).toHaveLength(MODEL_CASES.length * WORDINGS.length);
+    const steps: number[] = [];
+    const answerRight = (ask: (typeof MODEL_CASES)[number]) =>
+      ask.job === "pick"
+        ? { choice: ask.right }
+        : ask.job === "find"
+          ? { row: ask.right }
+          : { rows: [...ask.right] };
+    const result = await runTry(
+      { model: true, system: "27.0.0" },
+      (ask, wording) => {
+        said.push(`${wording} ${ask.id}`);
+        // A stand-in that answers right in one wording and is refused in another.
+        if (wording === "plain") return Promise.resolve({ answer: { failed: "guardrail" }, ms: 10 });
+        return Promise.resolve({ answer: answerRight(ask), ms: 1500 });
+      },
+      (_, asked) => void steps.push(asked),
+    );
+    expect(said).toHaveLength(TOTAL);
+    expect(steps.at(-1)).toBe(TOTAL);
+    // Every label is asked before the first list.
+    expect(said.findIndex((one) => one.includes(" list-"))).toBe(MODEL_CASES.length * WORDINGS.length);
     expect(result.done).toBe(true);
-    expect(Object.values(result.outcomes.plain).every((outcome) => outcome === "guardrail")).toBe(true);
-    expect(Object.values(result.outcomes.clerical).every((outcome) => outcome === "right")).toBe(true);
+    expect(Object.values(result.outcomes.plain!).every((outcome) => outcome === "guardrail")).toBe(true);
     expect(passes(result.tallies["clerical find"]!)).toBe(true);
     expect(passes(result.tallies["plain find"]!)).toBe(false);
+    expect(result.tallies["clerical list"]).toMatchObject({ asked: 24, right: 8, controlNone: 16 });
+    expect(result.tallies["clerical find"]!.asked).toBe(
+      MODEL_CASES.filter((ask) => ask.job === "find").length,
+    );
     // Nothing of a row or a value is kept.
     const kept = JSON.stringify(result);
-    for (const ask of MODEL_CASES) for (const row of ask.rows) expect(kept, ask.id).not.toContain(row);
+    for (const ask of [...MODEL_CASES, ...LIST_CASES])
+      for (const row of ask.rows) if (row.length > 3) expect(kept, ask.id).not.toContain(row);
+    // A slow phone: the lists are asked once, and their second wording is left out.
+    let clock = 0;
+    const slow = await runTry(
+      { model: true, system: "27.0.0" },
+      (ask) => {
+        clock += 3000;
+        return Promise.resolve({ answer: answerRight(ask), ms: 3000 });
+      },
+      undefined,
+      ROUNDS,
+      () => clock,
+    );
+    expect(slow.tallies["clerical list"]?.asked).toBe(24);
+    expect(slow.tallies["plain list"]).toBeUndefined();
+    expect(slow.done).toBe(true);
   });
 });

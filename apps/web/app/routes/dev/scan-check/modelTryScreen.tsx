@@ -2,7 +2,7 @@ import type { Ask, Answer, Tally, Wording } from "./modelTry";
 
 import { useRef, useState } from "react";
 import { Button } from "~/components/ui";
-import { MODEL_CASES } from "./modelCases.fixture";
+import { LIST_CASES, MODEL_CASES } from "./modelCases.fixture";
 import { askModel, pickerAbility } from "./modelPicker";
 import { emptyTally, instruction, judge, passes, request, tallied, tallyLine, WORDINGS } from "./modelTry";
 
@@ -15,7 +15,7 @@ export type ModelTryResult = {
   done: boolean;
   tallies: Record<string, Tally>;
   /** Each question's outcome by its id, a wording each: right, wrong, or why it wasn't answered. */
-  outcomes: Record<Wording, Record<string, string>>;
+  outcomes: Partial<Record<Wording, Record<string, string>>>;
 };
 
 export const RESULT_FOLDER = "model-try";
@@ -35,12 +35,26 @@ async function keep(result: ModelTryResult) {
 type Asker = (ask: Ask, wording: Wording) => Promise<{ answer: Answer; ms: number }>;
 const onPhone: Asker = (ask, wording) => askModel(ask.job, instruction(wording), request(ask, wording));
 
-/** Every question in every wording, one after another, each in a session of its own. */
+/** The labels in every wording, then the lists in the two that differ most. */
+export const ROUNDS: readonly { wording: Wording; cases: readonly Ask[] }[] = [
+  ...WORDINGS.map((wording) => ({ wording, cases: MODEL_CASES })),
+  { wording: "clerical", cases: LIST_CASES },
+  { wording: "plain", cases: LIST_CASES },
+];
+export const TOTAL = ROUNDS.reduce((sum, { cases }) => sum + cases.length, 0);
+/** The whole run is to stay near five minutes: past this a round of the lists isn't begun. */
+const LAST_ROUND_BY_MS = 200_000;
+
+/**
+ * One question after another, each in a session of its own: the labels first, then the lists, counted apart.
+ * `onStep` hears each count as it comes, so a run stopped halfway has answered what it got to.
+ */
 export async function runTry(
   ability: { model: boolean; system: string },
   asker: Asker = onPhone,
-  onStep: (result: ModelTryResult, asked: number) => void = () => {},
-  cases: readonly Ask[] = MODEL_CASES,
+  onStep: (result: ModelTryResult, asked: number) => void | Promise<void> = () => {},
+  rounds: typeof ROUNDS = ROUNDS,
+  now: () => number = () => performance.now(),
 ): Promise<ModelTryResult> {
   const result: ModelTryResult = {
     kind: "caretook-model-try",
@@ -48,17 +62,21 @@ export async function runTry(
     ...ability,
     done: false,
     tallies: {},
-    outcomes: { plain: {}, clerical: {}, example: {} },
+    outcomes: {},
   };
+  const from = now();
   let asked = 0;
-  for (const wording of WORDINGS)
+  for (const { wording, cases } of rounds) {
+    const lists = cases.some((ask) => ask.list);
+    if (lists && result.tallies[`clerical list`] && now() - from > LAST_ROUND_BY_MS) break;
     for (const ask of cases) {
       const { answer, ms } = await asker(ask, wording);
-      const key = `${wording} ${ask.job}`;
+      const key = `${wording} ${ask.list ? "list" : ask.job}`;
       result.tallies[key] = tallied(result.tallies[key] ?? emptyTally(), ask, answer, ms);
-      result.outcomes[wording][ask.id] = "failed" in answer ? answer.failed : judge(ask, answer);
-      onStep(result, (asked += 1));
+      (result.outcomes[wording] ??= {})[ask.id] = "failed" in answer ? answer.failed : judge(ask, answer);
+      await onStep(result, (asked += 1));
     }
+  }
   result.done = true;
   return result;
 }
@@ -69,7 +87,7 @@ export function ModelTry({ onBack }: { onBack: () => void }) {
   const [asked, setAsked] = useState(0);
   const [lines, setLines] = useState<string[]>([]);
   const running = useRef(false);
-  const total = MODEL_CASES.length * WORDINGS.length;
+  const total = TOTAL;
 
   const show = (result: ModelTryResult) =>
     setLines(
@@ -91,9 +109,12 @@ export function ModelTry({ onBack }: { onBack: () => void }) {
     setState("running");
     // The screen stays on for the minutes this takes, where the phone lets a page ask.
     const awake = await navigator.wakeLock?.request("screen").catch(() => null);
-    const result = await runTry(ability, undefined, (soFar, count) => {
+    const result = await runTry(ability, undefined, async (soFar, count) => {
       setAsked(count);
-      if (count % 6 === 0) show(soFar);
+      if (count % 6) return;
+      show(soFar);
+      // Kept as it goes: a run stopped halfway has still answered what it got to.
+      await keep(soFar).catch(() => {});
     });
     await keep(result).catch(() => {});
     await awake?.release().catch(() => {});
@@ -106,8 +127,8 @@ export function ModelTry({ onBack }: { onBack: () => void }) {
     <main className="flex h-dvh flex-col gap-4 overflow-y-auto bg-base-100 p-6">
       <h1 className="text-xl font-semibold">The phone's own model</h1>
       <p className="text-sm">
-        {total} questions about made-up labels. The model only picks a row or a letter; nothing leaves the
-        phone. It takes some minutes: leave the phone on this screen.
+        {total} questions about made-up labels and lists. The model only picks a row or a letter; nothing
+        leaves the phone. It takes some minutes: leave the phone on this screen.
       </p>
       {state === "idle" && (
         <Button variant="primary" onClick={() => void run()}>
