@@ -98,9 +98,23 @@ describe("Scan label", () => {
     await found(() => document.querySelector("[data-scan-more]"));
   };
   const value = (key: string) => document.querySelector<HTMLElement>(`[data-scan-value="${key}"]`);
+  /** A button of the check: the sheet under it has an Add medication and a Cancel of its own. */
+  const inCheck = (name: string) =>
+    page
+      .elementLocator(document.querySelector("[data-scan-review]")!)
+      .getByRole("button", { name, exact: true });
+  /** What the check added: the group already has one Lisinopril. */
+  const added = async (
+    device: Awaited<ReturnType<typeof open>>,
+    before: readonly Record<string, unknown>[],
+  ) =>
+    (await saved(device, "Lisinopril")).filter(
+      (one) => !one.deleted_at && !before.some((old) => old.id === one.id),
+    );
 
   test("a label scanned into an empty form is checked on one screen and added from it, with its Undo", async () => {
     const device = await open();
+    const before = await saved(device, "Lisinopril");
     await check();
 
     await expect.element(page.getByRole("heading", { name: "Check this medication" })).toBeVisible();
@@ -122,7 +136,7 @@ describe("Scan label", () => {
     expect((also as HTMLDetailsElement).open).toBe(false);
     expect(document.querySelector("[data-scan-source]")?.textContent).toContain("From the label:");
     expect(document.querySelector("[data-scan-source]")?.textContent).toContain("LISINOPRIL");
-    expect(await saved(device, "Lisinopril")).toHaveLength(0);
+    expect(await added(device, before)).toEqual([]);
 
     // A value is fixed with a tap, where it stands.
     await userEvent.click(value("strength")!);
@@ -130,10 +144,10 @@ describe("Scan label", () => {
       document.querySelector<HTMLInputElement>('[data-scan-row-field="strength"] input'),
     );
     await userEvent.fill(box, "20 mg");
-    await userEvent.click(page.getByRole("button", { name: "Add medication" }));
+    await userEvent.click(inCheck("Add medication"));
     await waitUntil(() => !document.querySelector("[data-scan-more]"), "the check closed");
 
-    const [row] = await saved(device, "Lisinopril");
+    const [row] = await added(device, before);
     expect(row).toMatchObject({
       strength: "20 mg",
       form: "tablet",
@@ -143,13 +157,12 @@ describe("Scan label", () => {
     });
     // The one action, with its Undo, which takes it back.
     await userEvent.click(page.getByRole("button", { name: "Undo" }));
-    await expect
-      .poll(async () => (await saved(device, "Lisinopril")).filter((one) => !one.deleted_at))
-      .toHaveLength(0);
+    await expect.poll(() => added(device, before)).toEqual([]);
   });
 
   test("a label that says no refills are left shows the nought, and saves it", async () => {
     const device = await open();
+    const before = await saved(device, "Lisinopril");
     const lines = label("A").lines.map((line) => ({
       ...line,
       text: line.text.replace(/REFILLS?:? *2/i, "REFILLS: 0"),
@@ -160,18 +173,19 @@ describe("Scan label", () => {
     await userEvent.click(page.getByRole("button", { name: "Done" }));
     await found(() => document.querySelector("[data-scan-more]"));
     expect(value("refillsLeft")?.textContent).toBe("Refills left0");
-    await userEvent.click(page.getByRole("button", { name: "Add medication" }));
+    await userEvent.click(inCheck("Add medication"));
     await waitUntil(() => !document.querySelector("[data-scan-more]"), "the check closed");
-    expect((await saved(device, "Lisinopril"))[0]).toMatchObject({ refills_left: 0 });
+    expect((await added(device, before))[0]).toMatchObject({ refills_left: 0 });
   });
 
   test("Cancel on the check adds nothing and leaves the form as it was", async () => {
     const device = await open();
+    const before = await saved(device, "Lisinopril");
     await check();
-    await userEvent.click(page.getByRole("button", { name: "Cancel" }));
+    await userEvent.click(inCheck("Cancel"));
     await waitUntil(() => !document.querySelector("[data-scan-more]"), "the check closed");
     expect(field("name")?.value).toBe("");
-    expect(await saved(device, "Lisinopril")).toHaveLength(0);
+    expect(await added(device, before)).toEqual([]);
   });
 
   test("fills and marks the fields, writes nothing until Save, and keeps what was typed", async () => {
