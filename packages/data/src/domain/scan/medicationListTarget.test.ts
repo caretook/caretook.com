@@ -66,6 +66,70 @@ describe("medicationListTarget", () => {
     ).toEqual(["Sertraline: unsure", "Lisinopril: sure"]);
   });
 
+  it("never calls sure a row whose line says stopped, held, changed or a condition no rule read", () => {
+    const doubts = (...lines: string[]) =>
+      rowsOf(typed(...lines)).map(({ reading, doubt }) => `${reading.values.name}: ${doubt ?? "sure"}`);
+    // The code review's variants (2026-12-24), a state or an instruction between slashes.
+    expect(
+      doubts(
+        "Warfarin / 5 mg / 1 tablet daily / discontinued 3/4",
+        "Lisinopril / 10 mg / 1 daily / stopped in March",
+        "Metoprolol / 25 mg / 1 twice a day / only if pulse over 60",
+        "Metformin / 500 mg / 1 twice a day / do not take before scan",
+        "Sertraline / 50 mg / 1 daily / finished",
+        "Atorvastatin / 40 mg / 1 at bedtime / off for now",
+        "Amlodipine / 5 mg / 1 daily",
+      ),
+    ).toEqual([
+      "Warfarin: stopped",
+      "Lisinopril: stopped",
+      "Metoprolol: unsure",
+      "Metformin: unsure",
+      "Sertraline: unsure",
+      "Atorvastatin: unsure",
+      "Amlodipine: sure",
+    ]);
+    // A table of the person's own making: a state in a column no header word names, among other answers.
+    expect(
+      doubts(
+        "Pill\tSize\tBreakfast\tNow",
+        "Lisinopril\t10 mg\t1\tok",
+        "Metformin\t500 mg\t1\tok",
+        "Warfarin\t5 mg\t1\tstopped",
+      ),
+    ).toEqual(["Lisinopril: sure", "Metformin: sure", "Warfarin: stopped"]);
+    // A Stopped column: a day or a yes stops it, and "still taking" doesn't.
+    expect(
+      doubts(
+        "Medication\tStrength\tDirections\tStopped",
+        "Lisinopril\t10 mg\tTake 1 tablet daily\tstill taking",
+        "Warfarin\t5 mg\tTake 1 tablet daily\tYes",
+        "Metformin\t500 mg\tTake 1 tablet twice daily\tnot stopped",
+      ),
+    ).toEqual(["Lisinopril: sure", "Warfarin: stopped", "Metformin: sure"]);
+    // A sentence at a line's start that says a listed medicine is taken again is a row in doubt.
+    expect(
+      doubts(
+        "Lisinopril 10 mg tablet daily",
+        "Metformin 500 mg tablet twice daily",
+        "Taking the aspirin again",
+      ),
+    ).toEqual(["Lisinopril: sure", "Metformin: sure", "Aspirin: unsure"]);
+    // Words anywhere in a row's lines.
+    expect(
+      doubts(
+        "Lisinopril 10 mg tablet",
+        "Take 1 tablet daily",
+        "Metoprolol 25 mg tablet",
+        "Take 1 tablet twice daily",
+        "dose changed 12/01",
+        "Furosemide 20 mg tablet",
+        "Take 1 tablet daily, paused while away",
+      ),
+      // The line that names no medicine is a row of its own too, in doubt with its words shown.
+    ).toEqual(["Lisinopril: sure", "Metoprolol: unsure", "undefined: unsure", "Furosemide: unsure"]);
+  });
+
   it("reads the person the page is about into no field", () => {
     const page = MEDICATION_PAGES.find(({ id }) => id === "PharmacyTable")!;
     expect(page.lines.map((line) => line.text).join(" ")).toContain("SAMPLEWOOD");
@@ -154,8 +218,8 @@ describe("medicationListTarget", () => {
       "Losartan 50 mg stopped",
       "Metformin 500 mg stopped",
     ]);
-    // Directions may end so too: they stop nothing.
-    expect(pasted("Losartan 50 mg tablet", "Take 1 daily until stopped")).toEqual(["Losartan 50 mg"]);
+    // Directions may end so too: they stop nothing, and the row is left for the person to read.
+    expect(pasted("Losartan 50 mg tablet", "Take 1 daily until stopped")).toEqual(["Losartan 50 mg unsure"]);
   });
   it("keeps a salt wrapped under its name with that medicine, and gives a name over its own strength its own row", () => {
     for (const under of ["Hydrochloride", "Succinate", "Tartrate", "Besylate", "Potassium", "Clorhidrato"])

@@ -84,7 +84,12 @@ export function ScanReview<Key extends string>({
   const titleId = useId();
   const chosen = tickedRows(rows);
 
-  const cancel = () => (isTouched(rows, opened) ? setLeaving(true) : onCancel());
+  // Never while a save is on its way: Escape and the phone's Back reach this too, and the write would finish.
+  const cancel = () => {
+    if (out.current) return;
+    if (isTouched(rows, opened)) setLeaving(true);
+    else onCancel();
+  };
   const submit = async () => {
     if (out.current || !chosen.length) return;
     out.current = true;

@@ -108,6 +108,10 @@ describe("the tips panel", () => {
     await open();
     await press();
     await expect.element(hideButton()).toBeVisible();
+    // The empty box's Scan button is inside its border, and so the next stop: the panel stays through it.
+    await userEvent.tab();
+    expect(document.activeElement?.hasAttribute("data-scan-button")).toBe(true);
+    expect(panel()).not.toBeNull();
     await userEvent.tab();
     expect(document.activeElement).toBe(hideButton().element());
     expect(panel()).not.toBeNull();

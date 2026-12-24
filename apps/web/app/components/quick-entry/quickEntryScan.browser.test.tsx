@@ -123,6 +123,21 @@ describe("Jot's scan", () => {
     expect((await medications()).length).toBe(before);
   });
 
+  test("a line typed while the scan's card waits keeps Jot open when the list is saved", async () => {
+    const device = await open();
+    await scanPhoto(TABLE.lines);
+    await expect.poll(cardSays).toEqual(["medicationList", "3 medications found"]);
+    const box = await found(() => sheet().element().querySelector("textarea"));
+    await userEvent.fill(page.elementLocator(box), "walked to the park");
+    await userEvent.click(inCard("Check and save"));
+    await userEvent.click(await found(() => page.getByRole("button", { name: /^Add 1 / }).query()));
+    await expect
+      .poll(async () => (await device.query("SELECT id FROM medication WHERE name = 'Aspirin'", [])).length)
+      .toBe(1);
+    await waitUntil(() => !document.querySelector("[data-scan-review]"), "the review closed");
+    expect(sheet().element().querySelector("textarea")?.value).toBe("walked to the park");
+  });
+
   test("a medication list is checked and saved from Jot, with one Undo", async () => {
     const device = await open();
     const aspirin = () =>

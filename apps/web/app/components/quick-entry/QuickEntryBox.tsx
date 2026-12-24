@@ -345,7 +345,8 @@ function QuickEntryForm({
             }}
             onSaved={() => {
               setScanning(false);
-              onSaved?.();
+              // A line typed while the scan's card waited is still to save: Jot stays open for it.
+              if (!q.text.trim()) onSaved?.();
             }}
             onClose={() => setScanning(false)}
           />
