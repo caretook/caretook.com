@@ -96,6 +96,9 @@ test("at a phone's width, in Spanish too, the block is as tall after the tap as 
   await userEvent.click(page.getByRole("button", { name: "No cambia estos medicamentos" }));
   await expect.poll(() => aside.dataset.scanAside).toBe("waved");
   expect(aside.getBoundingClientRect().height).toBe(asked);
+  // Undo takes a finger as the button it stands for did.
+  const undo = await found(() => document.querySelector<HTMLElement>("[data-scan-aside-undo]"));
+  expect(undo.getBoundingClientRect().height).toBeGreaterThanOrEqual(40);
 });
 
 test("a page told of a state, or one with nothing unread, shows no aside", async () => {

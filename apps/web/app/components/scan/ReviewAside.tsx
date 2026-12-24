@@ -50,7 +50,8 @@ export function ReviewAside({
           <Button
             size="sm"
             variant="ghost"
-            className="-me-2 shrink-0 px-2"
+            // As tall to the finger as the button it stands for, in the same line.
+            className="-my-1 -me-2 min-h-10 shrink-0 px-2"
             disabled={disabled}
             data-scan-aside-undo=""
             onClick={onUndo}
