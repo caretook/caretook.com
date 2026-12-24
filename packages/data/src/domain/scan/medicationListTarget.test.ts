@@ -58,6 +58,33 @@ describe("medicationListTarget", () => {
     ]);
   });
 
+  it("takes a listed name as Spanish ends it for that name, with no doubt: the ending is no misreading", () => {
+    expect(
+      rowsOf(
+        typed(
+          "Metformina 500 mg - 1 tableta con cada comida",
+          "Atorvastatina 40 mg - 1 tableta por la noche",
+          "Levotiroxina 50 mcg - 1 tableta en ayunas",
+          "Amlodipino 10 mg - 1 tableta al día",
+        ),
+      ).map(({ reading, doubt }) => [reading.values.name, doubt ?? null]),
+    ).toEqual([
+      ["Metformin", null],
+      ["Atorvastatin", null],
+      ["Levothyroxine", null],
+      ["Amlodipine", null],
+    ]);
+    // A letter off that no language's ending explains is still the name's doubt.
+    expect(
+      rowsOf(
+        typed("Metfornin 500 mg - 1 tablet with each meal", "Atorvastatin 40 mg - 1 tablet at night"),
+      ).map(({ reading, doubt }) => [reading.values.name, reading.unsure, doubt ?? null]),
+    ).toEqual([
+      ["Metformin", ["name"], "unsure"],
+      ["Atorvastatin", [], null],
+    ]);
+  });
+
   it("fills a row's name read a letter off with the one listed medicine that near, as a label's is", () => {
     const rows = rowsOf(
       typed(

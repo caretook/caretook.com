@@ -89,7 +89,9 @@ test("an aside is shown once, as printed, and no row of its page is ticked until
 test("at a phone's width, in Spanish too, the block is as tall after the tap as before it", async () => {
   await page.viewport(360, 760);
   await applyLanguage("es");
-  onTestFinished(() => applyLanguage("en"));
+  onTestFinished(async () => {
+    await applyLanguage("en");
+  });
   await open([row("Alpha", ASIDE), row("Bravo", ASIDE)]);
   const aside = await found(() => document.querySelector<HTMLElement>("[data-scan-aside]"));
   const asked = aside.getBoundingClientRect().height;

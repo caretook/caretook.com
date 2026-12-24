@@ -828,6 +828,8 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
   const isName = isNameLine(lists.matchName);
   const listed = (word: string) => lists.matchName(word) !== null;
   const pageNote = (said: string) => isPageNote(said, listed);
+  /** The words printed as another language spells a listed name. */
+  const otherSpelled = new Set<string>();
   /** The lines `clean` mended a misread name in. */
   const mended = new Set<string>();
   /** A line without its bullet, and without the brands a list gives beside the name. */
@@ -850,12 +852,14 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
     const led = fixed.replace(LEAD, "").replace(NAME_LABEL, "").replace(STRENGTH_LABEL, "");
     const timed = TIME_LEAD.exec(led);
     const spelled = timed && !startsDirections(led.slice(timed[0].length)) ? led.slice(timed[0].length) : led;
-    // A listed name as another language ends it ("Aspirina", "Levotiroxina"): the name the list has, in doubt.
-    const plain = spelled.replace(/^\p{L}{6,}(?![\p{L}\d])/u, (word) =>
-      lists.matchName(word) === null && !DIRECTIONS_WORDS.has(foldSearchText(word))
-        ? (otherSpelling(word) ?? word)
-        : word,
-    );
+    // A listed name as another language ends it ("Aspirina", "Levotiroxina"): the name the list has. No
+    // misreading: the ending is that language's own, and the word as printed is no word left over.
+    const plain = spelled.replace(/^\p{L}{6,}(?![\p{L}\d])/u, (word) => {
+      if (lists.matchName(word) !== null || DIRECTIONS_WORDS.has(foldSearchText(word))) return word;
+      const other = otherSpelling(word);
+      if (other) otherSpelled.add(foldSearchText(word));
+      return other ?? word;
+    });
     const brandless = plain
       .replace(/\s*\(([^()]*)\)/g, (all: string, inside: string, at: number) => {
         const brands = inside.split(/[,;/]|\bor\b|\by\b/).map((one) => one.trim());
@@ -866,7 +870,7 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
       })
       .replace(KNOWN_AS, "")
       .trim();
-    return { text: unslashed(brandless), fixed: fixed !== line || plain !== spelled };
+    return { text: unslashed(brandless), fixed: fixed !== line };
   };
   const otherSpelling = (word: string) => {
     const ends = [word.replace(/[ao]$/i, ""), word.replace(/[ao]$/i, "e"), `${word}e`];
@@ -2505,7 +2509,9 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
         ? tokens(brand)
         : [];
     const over = leftOver(printed, values, [...block.excused, ...branded]).filter(
-      (token) => !FORM_SAID.has(token) && (!values.name || lists.matchName(token) !== values.name),
+      (token) =>
+        !FORM_SAID.has(token) &&
+        (!values.name || (lists.matchName(token) !== values.name && !otherSpelled.has(token))),
     );
     const stray = block.stray || marked || over.length > 0;
     // What leaves the row as a whole in doubt, whatever its values.
