@@ -25,7 +25,14 @@ import {
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { SETS, SETS_FOLDER } from "../../apps/web/app/routes/dev/scan-check/displayTryNames.ts";
-import { connectedPhone, copyFromPhone, copyToPhone, filesOnPhone, runQuiet } from "./device.mjs";
+import {
+  connectedPhone,
+  copyFromPhone,
+  copyToPhone,
+  filesOnPhone,
+  folderOnPhone,
+  runQuiet,
+} from "./device.mjs";
 import { MODEL_KIND, reportList, reportModel, scoreList, scoreModel } from "./displayModel.mjs";
 import { listAnswers, reportNamed, scoreNamed } from "./displayNamer.mjs";
 import { isModelName, isPhotoName, recordingsDir, withTempDir } from "./recordingsDir.mjs";
@@ -40,6 +47,8 @@ export function setFolder(dir, set) {
   return join(dir, DISPLAY_SETS_FOLDER, set);
 }
 
+/** The app's own user on the phone: who must own a set's folder. */
+const APP_OWNER = 501;
 const phoneFolder = (set) => `Library/Application Support/${SETS_FOLDER}/${set}`;
 const namesIn = (folder) => (existsSync(folder) ? readdirSync(folder).filter(isPhotoName).sort() : []);
 
@@ -51,21 +60,34 @@ export function sendSet(run, phone, dir, set) {
   const whole = mine.filter(
     (name) => ids.includes(name.slice(0, 36)) && mine.includes(`${name.slice(0, 36)}.json`),
   );
-  // Before the first send the phone has no such folder, and may not answer for its parent either: then every
-  // file goes, and one already there is only written again, byte for byte.
-  let there = new Set();
+  // Only into a folder the APP made and guards: a folder this copy made would be root's on the phone, and the
+  // app could neither keep it out of the backups nor write its answers there.
+  let made = null;
   try {
-    there = new Set(filesOnPhone(run, phone, phoneFolder(set)) ?? []);
+    made = folderOnPhone(run, phone, phoneFolder(set));
   } catch {
-    // as none
+    // The phone lists nothing for a parent that isn't there either: as no folder.
   }
+  if (!made || made.owner !== APP_OWNER || !made.excluded)
+    throw new Error(
+      `${set}: nothing sent. The set's folder on the phone ${
+        !made
+          ? "isn't there yet"
+          : made.owner !== APP_OWNER
+            ? "isn't the app's own"
+            : "isn't marked to stay out of the backups"
+      }: open Label check's display try once (the app makes and guards the folder), then send again.`,
+    );
+  const there = new Set(filesOnPhone(run, phone, phoneFolder(set)) ?? []);
   let sent = 0;
   for (const name of whole) {
     if (there.has(name)) continue;
     copyToPhone(run, phone, join(folder, name), `${phoneFolder(set)}/${name}`);
     sent += 1;
   }
-  return { pictures: whole.length / 2, sent };
+  // By the phone's own list, never by a tap: what the folder holds now.
+  const now = filesOnPhone(run, phone, phoneFolder(set)) ?? [];
+  return { pictures: whole.length / 2, sent, onPhone: whole.filter((name) => now.includes(name)).length };
 }
 
 /** Fetches the phone's answers for a set, each time again. Says how many came. */
@@ -154,8 +176,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     if (mode === "--score" && more === "--reader") console.log(reportReader(dir, set, reader));
     else if (mode === "--score") console.log(reportSet(dir, set));
     else if (mode === "--send") {
-      const { pictures, sent } = sendSet(runQuiet, connectedPhone(runQuiet), dir, set);
-      console.log(`${set}: ${pictures} pictures here, ${sent} files sent to the phone`);
+      const { pictures, sent, onPhone } = sendSet(runQuiet, connectedPhone(runQuiet), dir, set);
+      console.log(
+        `${set}: ${pictures} pictures here, ${sent} files sent, ${onPhone} of ${pictures * 2} files on the phone by its own list`,
+      );
     } else if (mode === "--fetch") {
       const phone = connectedPhone(runQuiet);
       await withTempDir(dir, (temp) => {

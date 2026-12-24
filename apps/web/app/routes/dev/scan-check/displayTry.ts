@@ -1,7 +1,14 @@
 import { isNativeApp } from "~/lib/native/platform";
 import type { DISPLAY_PHOTO_KIND } from "./displayTryNames";
 
-import { DISPLAY_TRY_KIND, PHOTOS_FOLDER, RESULT_FILE, RESULT_FOLDER } from "./displayTryNames";
+import {
+  DISPLAY_TRY_KIND,
+  PHOTOS_FOLDER,
+  RESULT_FILE,
+  RESULT_FOLDER,
+  SETS,
+  SETS_FOLDER,
+} from "./displayTryNames";
 
 // The display try's counting, and the label check's own plugin for it (ios/App/App/DisplayTry.swift), compiled
 // into that build alone: one photo of a device's screen, taken on the phone's own camera screen and read several
@@ -197,7 +204,11 @@ export async function keepPhoto(note: KeptPhoto): Promise<boolean> {
  */
 export async function photosOutOfBackups(): Promise<boolean | null> {
   try {
-    const answer = await (await load()).DisplayTry.guard({ folder: PHOTOS_FOLDER });
+    const plugin = (await load()).DisplayTry;
+    const answer = await plugin.guard({ folder: PHOTOS_FOLDER });
+    // The picture sets' folders too, made here by the app so that they are its own (displayTryNames.ts). Their
+    // answer isn't the photos': a set that couldn't be guarded says so when it is read.
+    for (const set of SETS) await plugin.guard({ folder: `${SETS_FOLDER}/${set}` }).catch(() => undefined);
     return "excluded" in answer ? answer.excluded : false;
   } catch {
     return null;

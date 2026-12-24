@@ -25,9 +25,12 @@ const temp = () => {
   made.push(dir);
   return dir;
 };
-const SETS_ON_PHONE = "Library/Application Support/display-try/sets";
+const SETS_ON_PHONE = "Library/Application Support/display-try/picture-sets";
 
-function phoneWith(files = {}) {
+const GUARDED = { "com.apple.metadata:com_apple_backup_excludeItem": "com.apple.MobileBackup" };
+
+/** `folders`: each folder's owner and marks as the phone's list gives them; the app's own and guarded if unsaid. */
+function phoneWith(files = {}, folders = {}) {
   const held = { ...files };
   const value = (args, flag) => args[args.indexOf(flag) + 1];
   const run = (_command, args) => {
@@ -40,7 +43,11 @@ function phoneWith(files = {}) {
         const [name, ...deeper] = path.slice(folder.length + 1).split("/");
         names.set(name, deeper.length > 0);
       }
-      const listed = [...names].map(([name, isDirectory]) => ({ name, resources: { isDirectory } }));
+      const listed = [...names].map(([name, isDirectory]) => ({
+        name,
+        resources: { isDirectory },
+        metadata: folders[`${folder}/${name}`] ?? { ownerUid: 501, extendedAttributes: GUARDED },
+      }));
       writeFileSync(out, JSON.stringify({ result: { files: listed } }));
       return { status: 0 };
     }
@@ -73,13 +80,26 @@ test("sending copies what the phone lacks, a picture only with its note", () => 
   const folder = aSet(dir);
   writeFileSync(join(folder, "0b0e1f0a-1111-4222-8333-444455556666.jpg"), Buffer.from([9]));
   const phone = phoneWith({ [`${SETS_ON_PHONE}/tuning/${A}.jpg`]: Buffer.from([1, 2, 3]) });
-  expect(sendSet(phone.run, { id: "p" }, dir, "tuning")).toEqual({ pictures: 2, sent: 3 });
+  expect(sendSet(phone.run, { id: "p" }, dir, "tuning")).toEqual({ pictures: 2, sent: 3, onPhone: 4 });
   expect(Object.keys(phone.held).sort()).toEqual(
     [`${A}.jpg`, `${A}.json`, `${B}.jpg`, `${B}.json`].map((name) => `${SETS_ON_PHONE}/tuning/${name}`),
   );
   expect(sendSet(phone.run, { id: "p" }, dir, "tuning").sent).toBe(0);
-  // No folder on the phone yet: everything goes.
-  expect(sendSet(phoneWith().run, { id: "p" }, dir, "tuning").sent).toBe(4);
+  expect(sendSet(phone.run, { id: "p" }, dir, "tuning").onPhone).toBe(4);
+});
+
+test("nothing is sent unless the app made the set's folder and guards it", () => {
+  const dir = temp();
+  aSet(dir);
+  const one = { [`${SETS_ON_PHONE}/tuning/${A}.jpg`]: Buffer.from([1, 2, 3]) };
+  // No folder yet; a folder the Mac's copy made (root's); the app's own but not kept out of the backups.
+  const none = phoneWith();
+  expect(() => sendSet(none.run, { id: "p" }, dir, "tuning")).toThrow("isn't there yet");
+  const roots = phoneWith(one, { [`${SETS_ON_PHONE}/tuning`]: { ownerUid: 0, extendedAttributes: {} } });
+  expect(() => sendSet(roots.run, { id: "p" }, dir, "tuning")).toThrow("isn't the app's own");
+  const open = phoneWith(one, { [`${SETS_ON_PHONE}/tuning`]: { ownerUid: 501, extendedAttributes: {} } });
+  expect(() => sendSet(open.run, { id: "p" }, dir, "tuning")).toThrow("stay out of the backups");
+  for (const phone of [none, roots, open]) expect(Object.keys(phone.held).length).toBeLessThanOrEqual(1);
 });
 
 test("the answers are fetched and scored, and another reader's digits by the same cuts", () => {
