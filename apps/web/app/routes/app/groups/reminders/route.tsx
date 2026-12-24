@@ -43,7 +43,9 @@ export default function Reminders({ loaderData }: Route.ComponentProps) {
       <SettingsPage
         id="reminders"
         title={t("calendar.reminders.title")}
-        offlineNotice={online ? undefined : group("calendar.offline")}
+        offline={!online}
+        // With nothing on the device the card says it needs a connection, and there is no change to keep.
+        offlineNotice={online || !settings ? undefined : group("calendar.offline")}
       >
         <RemindersCard groupId={groupId} userId={userId} settings={settings} online={online} alone />
       </SettingsPage>

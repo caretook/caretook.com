@@ -96,11 +96,20 @@ describe("the easy roles' Reminders page", () => {
     await waitUntil(isEasy, "the easy view again");
   });
 
-  test("offline with nothing on the device, it says it needs a connection", async () => {
-    await open("easy_helper", REMINDERS);
+  test("offline with nothing on the device, only the card says it needs a connection; back online it loads", async () => {
+    const server = calendarServer("easy_helper");
+    const get = server.api["calendars.settings.get"]!;
+    server.api["calendars.settings.get"] = () => {
+      throw new TypeError("Failed to fetch");
+    };
+    await open("easy_helper", REMINDERS, server.api);
     await expect.element(heading()).toBeVisible();
-    await found(() => document.querySelector("main [data-needs-connection]"));
     await found(() => document.querySelector("main [data-reminders-unknown]"));
+    expect(document.querySelector("main [data-needs-connection]")).toBeNull();
+
+    server.api["calendars.settings.get"] = get;
+    window.dispatchEvent(new Event("online"));
+    await expect.element(page.getByRole("switch", { name: "When doses are due" })).toBeVisible();
   });
 
   test("an easy role typing the settings page's address comes here", async () => {
