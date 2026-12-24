@@ -3,7 +3,7 @@ import type { FileRefusal } from "~/lib/documents/documentFile";
 import type { CaptureFailure, StillText } from "~/lib/native/textCapture";
 import type { OneReader, ScanFound, ScanMatch, ScreenReader } from "./scanFound";
 
-import { cutParts, pastedText, scanLinesText, whatIsIt } from "@caretook/data/domain";
+import { cutParts, FILL_FIRST, pastedText, scanLinesText, whatIsIt } from "@caretook/data/domain";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { prepareFile } from "~/lib/documents/documentFile";
 import { readPdf, readPicture } from "~/lib/native/textCapture";
@@ -155,10 +155,10 @@ export function useScan<Kind extends string>({
 
   /**
    * What a reader of one record gets of a still. A photo of a bottle shows a side of its label: rows cut there
-   * are parts. A page's rows, a PDF's and pasted ones are whole.
+   * are parts. A page's rows, a PDF's and pasted ones are whole, and so is everything when filling first.
    */
   const forOne = (reader: OneReader<Kind>, text: ScanText, photo: boolean): ScanText =>
-    photo ? { ...text, lines: cutParts(text.lines, reader.target.knowsWord) } : text;
+    photo && !FILL_FIRST ? { ...text, lines: cutParts(text.lines, reader.target.knowsWord) } : text;
 
   /** Every reading of a still's text, the surest first; a record's fields by the phone's model where it has one. */
   const readingsOf = async (

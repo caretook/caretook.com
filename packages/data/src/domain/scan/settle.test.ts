@@ -1,7 +1,7 @@
-import type { Settled } from "./settle";
+import type { Filled, Settled } from "./settle";
 
 import { describe, expect, it } from "vitest";
-import { finalReading, settle, settledReading } from "./settle";
+import { fill, filledReading, finalReading, settle, settledReading } from "./settle";
 
 /** The state after each reading, 300 ms apart; null is a reading that saw two values. */
 const after = (...rx: (string | null | undefined)[]) => {
@@ -94,5 +94,42 @@ describe("settle", () => {
       { values: { rx: "TAKE 1 DAILY" }, unsure: [] },
     ])
       expect(finalReading(settle(state, reading, 1200))).toEqual({ values: {}, unsure: ["rx"] });
+  });
+});
+
+describe("fill", () => {
+  const reads = (...values: (string | undefined)[]) => {
+    let state: Filled<"directions"> = {};
+    for (const value of values)
+      state = fill(
+        state,
+        value === undefined
+          ? { values: {}, unsure: ["directions"] }
+          : { values: { directions: value }, unsure: [] },
+      );
+    return filledReading(state);
+  };
+
+  it("fills at the first reading, and names nothing unsure", () => {
+    expect(reads("TAKE 1 TABLET")).toEqual({ values: { directions: "TAKE 1 TABLET" }, unsure: [] });
+  });
+
+  it("is never emptied: a reading that is unsure, or lacks the field, leaves what it showed", () => {
+    expect(reads("TAKE 1 TABLET DAILY", undefined, undefined).values.directions).toBe("TAKE 1 TABLET DAILY");
+  });
+
+  it("grows to a reading that says the same and more, and never shrinks back to a part of it", () => {
+    expect(reads("TAKE 1 TABLET", "TAKE 1 TABLET BY MOUTH DAILY").values.directions).toBe(
+      "TAKE 1 TABLET BY MOUTH DAILY",
+    );
+    expect(
+      reads("TAKE 1 TABLET BY MOUTH DAILY", "TAKE 1 TABLET", "TAKE 1 TABLET", "TAKE 1 TABLET").values
+        .directions,
+    ).toBe("TAKE 1 TABLET BY MOUTH DAILY");
+  });
+
+  it("changes to another value only once more readings have said it", () => {
+    expect(reads("TAKE 7 TABLET", "TAKE 1 TABLET").values.directions).toBe("TAKE 7 TABLET");
+    expect(reads("TAKE 7 TABLET", "TAKE 1 TABLET", "TAKE 1 TABLET").values.directions).toBe("TAKE 1 TABLET");
   });
 });

@@ -2,7 +2,7 @@
 
 The label scan ([scan](scan.md)) grown to whole pages: a medication list, a page of contacts, pasted text and, on the website, a PDF. ✅ Built: Add medication, Add contact, both setup steps and Jot. Lab results would be a new kind. Never read into a field: the patient's name, birth date or address. Handwriting isn't read.
 
-**The label's rule holds: a value that isn't sure stays empty.** And a list never changes a medication the group has: a row the group has is unticked.
+**Fill first** (`FILL_FIRST`, the user, 2026-12-23): this is a tool for entering data, so what is read fills its field and doubt blanks nothing; the person sees every row before Save. A row that can't be made sense of comes unticked (`doubt`), never dropped. And a list never changes a medication the group has: a row the group has is unticked.
 
 ## Two shapes of target
 
@@ -18,7 +18,7 @@ The label scan ([scan](scan.md)) grown to whole pages: a medication list, a page
 
 ## The review
 
-`ScanReview` (`components/scan/`) shows a page's rows (`lib/scan/reviewRows.ts`): each ticked or not, its values to change, its printed lines, and what is in doubt. Unticked from the start: a row the group has (`here`), a second row for the same entry, a stopped medicine. A row with a field unsure can't be saved until it is typed or unticked. Save writes the ticked rows together and one Undo takes them back together (`MedicationListReview`, `ContactsReview`: the two a caller renders, with `listedMedications` and `listedContacts`). A stopped row that is ticked is saved as stopped.
+`ScanReview` (`components/scan/`) shows a page's rows (`lib/scan/reviewRows.ts`): each ticked or not, its values to change, its printed lines, and what is in doubt. Unticked from the start: a row the group has (`here`), a second row for the same entry, a stopped medicine. Save writes the ticked rows together and one Undo takes them back together (`MedicationListReview`, `ContactsReview`: the two a caller renders, with `listedMedications` and `listedContacts`). A stopped row that is ticked is saved as stopped.
 
 ## Paste and the website
 

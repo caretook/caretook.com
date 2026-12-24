@@ -123,6 +123,16 @@ describe("the camera", () => {
     expect(capture.asked.flat().map((field) => field.key)).toEqual(["count"]);
   });
 
+  // The camera shows behind the page where it is told at its start: told before the screen is open, it has no
+  // place, and the first scan after the app starts showed nothing (the user, 2026-12-23).
+  test("starts where the screen shows it, never before the screen is open", async () => {
+    await open();
+    await expect.poll(() => capture.running).toBe(true);
+    const shown = document.querySelector("[data-scan-screen] > div > div")!.getBoundingClientRect();
+    expect(shown.height).toBeGreaterThan(100);
+    expect(capture.windows[0]).toEqual({ x: shown.x, y: shown.y, width: shown.width, height: shown.height });
+  });
+
   test("Start over forgets, and Cancel hands over nothing", async () => {
     const { onDone, onCancel } = await open();
     await expect.poll(() => capture.running).toBe(true);
@@ -156,7 +166,7 @@ describe("the camera", () => {
     expect(capture.settingsOpened).toBe(1);
   });
 
-  test("Done before the readings agree leaves the field empty: the model isn't asked for it", async () => {
+  test("Done while the readings differ keeps the field's first value: the model isn't asked for it", async () => {
     let reads = 0;
     const { drafts } = await open("ios", {
       ...TARGET,
@@ -167,7 +177,7 @@ describe("the camera", () => {
     capture.show(LABEL);
     await expect.poll(() => reads).toBeGreaterThan(2);
     await button("Done").click();
-    await expect.poll(drafts).toEqual([[{ count: "30" }]]);
+    await expect.poll(drafts).toEqual([[{ count: "30", rx: "6104421" }]]);
     expect(capture.asked.flat().map(({ key }) => key)).toEqual(["count"]);
   });
 

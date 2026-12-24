@@ -41,7 +41,8 @@ class CaptureHostController: UIViewController {
         scanner.view.frame = view.convert(window, from: page)
     }
 
-    func show(_ scanner: DataScannerViewController, in window: CGRect) {
+    /// Shows the camera where `place` last said.
+    func show(_ scanner: DataScannerViewController) {
         removeScanner()
         self.scanner = scanner
         addChild(scanner)

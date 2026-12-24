@@ -37,7 +37,10 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
 
     @objc func available(_ call: CAPPluginCall) {
         Task { @MainActor in
-            call.resolve(["camera": DataScannerViewController.isSupported, "model": false])
+            var answer = Self.phone()
+            answer["camera"] = DataScannerViewController.isSupported
+            answer["model"] = false
+            call.resolve(answer)
         }
     }
 
@@ -54,6 +57,8 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             guard DataScannerViewController.isSupported, let host = self.host else {
                 return call.resolve(["failed": "unsupported"])
             }
+            // Before anything is waited for: a `place` that comes meanwhile is the newer word, and stays.
+            host.place(in: window)
             guard await AVCaptureDevice.requestAccess(for: .video) else {
                 let restricted = AVCaptureDevice.authorizationStatus(for: .video) == .restricted
                 return call.resolve(["failed": restricted ? "cameraRestricted" : "cameraDenied"])
@@ -73,7 +78,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
                 isHighlightingEnabled: false
             )
             scanner.delegate = self
-            host.show(scanner, in: window)
+            host.show(scanner)
             do {
                 try scanner.startScanning()
             } catch {
@@ -87,7 +92,12 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
                     return call.resolve(["failed": Self.kind(of: error)])
                 }
             }
-            call.resolve(["ok": true])
+            // For a recording's header: nothing of what is read.
+            var reader = Self.phone()
+            reader["level"] = quality == .fast ? "fast" : "accurate"
+            reader["frame"] = ["width": scanner.view.bounds.width, "height": scanner.view.bounds.height]
+            reader["scale"] = scanner.view.window?.screen.scale ?? UIScreen.main.scale
+            call.resolve(["ok": true, "reader": reader])
         }
     }
 
@@ -155,7 +165,8 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
                     item.bounds.topLeft, item.bounds.topRight, item.bounds.bottomRight, item.bounds.bottomLeft
                 ].map { page.convert($0, from: scanner.view) }
                 let rows = rows(of: text)
-                for (i, row) in (rows ?? [Row(text: text.transcript)]).enumerated() {
+                let weighed = text.observation.topCandidates(Self.weighed)
+                for (i, row) in Self.scored(rows ?? [Row(text: text.transcript)], by: weighed).enumerated() {
                     var line = row.place(in: corners)
                     line["id"] = "\(item.id.uuidString)/\(i)"
                     #if DEBUG
@@ -178,6 +189,9 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     private struct Row {
         var text: String
         var left: CGFloat = 0, right: CGFloat = 1, top: CGFloat = 0, bottom: CGFloat = 1
+        /// How sure the reader was, 0 to 1, and the readings it weighed after this one (`scored`).
+        var confidence: Double?
+        var others: [[String: Any]] = []
 
         /// Its middle, its own width and height, and its lean, in the item whose `corners` go clockwise from the
         /// top left. The page turns the label level: an upright box round a leaning row would reach its neighbors.
@@ -192,8 +206,44 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             let width: CGFloat = hypot(across.dx, across.dy) * (right - left)
             let height: CGFloat = hypot(down.dx, down.dy) * (bottom - top)
             let box = CGRect(x: x - width / 2, y: y - height / 2, width: width, height: height)
-            return ["text": text, "box": TextCapture.box(box), "tilt": Double(atan2(across.dy, across.dx))]
+            var line: [String: Any] = [
+                "text": text, "box": TextCapture.box(box), "tilt": Double(atan2(across.dy, across.dx))
+            ]
+            if let confidence { line["confidence"] = confidence }
+            if !others.isEmpty { line["others"] = others }
+            return line
         }
+    }
+
+    /// How many readings of an item are asked for: the one given, and the two the reader weighed after it.
+    private static let weighed = 3
+
+    /// The rows with how sure the reader was of them, and its second and third readings: kept for a recording to
+    /// be scored by later, and read by no rule. The reader weighs an item whole, so each row carries its item's
+    /// confidence; another reading is parted over the rows by their word counts when it has as many words, and
+    /// otherwise stands whole on the first row, marked `item`. Asked for each time an item is sent, not kept with
+    /// its rows: the reader may grow surer of words it already said.
+    private static func scored(_ rows: [Row], by read: [VNRecognizedText]) -> [Row] {
+        guard let first = read.first, !rows.isEmpty else { return rows }
+        var rows = rows
+        let counts = rows.map { $0.text.split(whereSeparator: \.isWhitespace).count }
+        for i in rows.indices { rows[i].confidence = Double(first.confidence) }
+        for other in read.dropFirst() {
+            let words = other.string.split(whereSeparator: \.isWhitespace)
+            if rows.count == 1 {
+                rows[0].others.append(["text": other.string, "confidence": Double(other.confidence)])
+            } else if words.count == counts.reduce(0, +) {
+                var from = 0
+                for (i, count) in counts.enumerated() {
+                    let text = words[from..<from + count].joined(separator: " ")
+                    rows[i].others.append(["text": text, "confidence": Double(other.confidence)])
+                    from += count
+                }
+            } else {
+                rows[0].others.append(["text": other.string, "confidence": Double(other.confidence), "item": true])
+            }
+        }
+        return rows
     }
 
     @MainActor private func rows(of item: RecognizedItem.Text) -> [Row]? {
@@ -355,12 +405,14 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         var read = Page(bottom: top + height)
         var found: [(middle: CGFloat, line: [String: Any])] = []
         for line in text.results ?? [] {
-            guard let said = line.topCandidates(1).first?.string else { continue }
+            let weighed = line.topCandidates(Self.weighed)
+            guard let said = weighed.first?.string else { continue }
             // Vision counts up from the picture's foot, in parts of it.
             let corners = [line.topLeft, line.topRight, line.bottomRight, line.bottomLeft].map {
                 CGPoint(x: $0.x * width, y: top + (1 - $0.y) * height)
             }
-            found.append(((corners[0].y + corners[2].y) / 2, Row(text: said).place(in: corners)))
+            let row = scored([Row(text: said)], by: weighed)[0]
+            found.append(((corners[0].y + corners[2].y) / 2, row.place(in: corners)))
         }
         read.lines = found.sorted { $0.middle < $1.middle }.map(\.line)
         for code in codes.results ?? [] {
@@ -382,6 +434,14 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         .ean13: "ean13", .ean8: "ean8", .upce: "upce", .dataMatrix: "dataMatrix", .code128: "code128",
         .gs1DataBar: "gs1DataBar", .gs1DataBarLimited: "gs1DataBar", .gs1DataBarExpanded: "gs1DataBar"
     ]
+
+    /// Which phone this is and its system, for a recording's header: "iPhone17,1", "27.1".
+    @MainActor private static func phone() -> [String: Any] {
+        var names = utsname()
+        uname(&names)
+        let model = withUnsafeBytes(of: &names.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+        return ["system": UIDevice.current.systemVersion, "phone": model]
+    }
 
     /// English, and Spanish where the phone reads it.
     private static func languages(_ offered: [String]) -> [String] {

@@ -24,7 +24,7 @@ import {
   saysRefills,
   saysStrength,
 } from "./medicationRules";
-import { scanTokens } from "./scanText";
+import { FILL_FIRST, scanTokens } from "./scanText";
 
 export type ScannedField = LabelField | "type";
 
@@ -65,7 +65,8 @@ export type ScannedMedication = {
 export const weighLabel = ({ values, unsure }: Reading<ScannedField>, listed: number) => {
   if (listed >= 2) return 0;
   const told = (["strength", "rxNumber", "refillsLeft", "quantity", "directions"] as const).filter(
-    (key) => values[key] !== undefined,
+    // A number per litre or decilitre is a lab's result, which a results page prints beside a name.
+    (key) => values[key] !== undefined && !(key === "strength" && /\/\s*d?l$/i.test(values[key])),
   ).length;
   // A name seen two ways (a box's brand over its generic) still says a medicine is named.
   const named = values.name !== undefined || unsure.includes("name");
@@ -134,12 +135,15 @@ export function medicationTarget({
   lookUpBarcode,
   passes,
   now,
+  fillFirst = FILL_FIRST,
 }: LabelLists & {
   /** The one product a barcode names, or null: for none, or more than one. */
   lookUpBarcode: (barcode: ScanBarcode) => ScannedProduct | null;
   /** The group's med times, for the proposed schedule. */
   passes: readonly SchedulePass[];
   now: () => Date;
+  /** What is read fills its field whatever is in doubt (`FILL_FIRST`); `false` is the careful way. */
+  fillFirst?: boolean;
 }): ScanTarget<ScannedField, ScannedMedication> {
   // Today where the phone is: a fill date can't be later.
   const today = () => {
@@ -153,10 +157,9 @@ export function medicationTarget({
     read({ lines, barcodes }: ScanText): Reading<ScannedField> {
       const values: Reading<ScannedField>["values"] = {};
       const unsure = new Set<ScannedField>();
-      for (const [key, answer] of Object.entries(readLabel(lines, { matchName, nearestNames }, today())) as [
-        LabelField,
-        { value?: string; unsure?: true },
-      ][])
+      for (const [key, answer] of Object.entries(
+        readLabel(lines, { matchName, nearestNames }, today(), fillFirst),
+      ) as [LabelField, { value?: string; unsure?: true }][])
         if (answer.unsure) unsure.add(key);
         else if (answer.value) values[key] = answer.value;
       if (values.rxNumber) values.type = "prescription";

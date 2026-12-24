@@ -98,6 +98,35 @@ export function finalReading<Key extends string>(state: Settled<Key>): Reading<K
   return { values, unsure: (Object.keys(state) as Key[]).filter((key) => values[key] === undefined) };
 }
 
+/** What each field showed, and how many readings said each value. */
+export type Filled<Key extends string = string> = Partial<
+  Record<Key, { value: string; said: Record<string, number> }>
+>;
+
+/**
+ * Fill first: a field takes the first value read and is never emptied. It changes only to a reading that says
+ * the same and more (a row seen whole after a part of it), or to one that more readings have said.
+ */
+export function fill<Key extends string>(state: Filled<Key>, reading: Reading<Key>): Filled<Key> {
+  const next = { ...state };
+  for (const [key, value] of Object.entries(reading.values) as [Key, string][]) {
+    const field = next[key];
+    const said = { ...field?.said, [value]: (field?.said[value] ?? 0) + 1 };
+    const grows = field && !same(value, field.value) && growsFrom(value, field.value);
+    const shrinks = field && growsFrom(field.value, value);
+    const more = field && !shrinks && said[value]! > (said[field.value] ?? 0);
+    next[key] = { value: !field || grows || more ? value : field.value, said };
+  }
+  return next;
+}
+
+/** The filled fields as a reading: none is unsure. */
+export function filledReading<Key extends string>(state: Filled<Key>): Reading<Key> {
+  const values: Partial<Record<Key, string>> = {};
+  for (const [key, field] of Object.entries(state) as [Key, { value: string }][]) values[key] = field.value;
+  return { values, unsure: [] };
+}
+
 /** The ticked fields, and those that can't be told. */
 export function settledReading<Key extends string>(state: Settled<Key>): Reading<Key> {
   const values: Partial<Record<Key, string>> = {};

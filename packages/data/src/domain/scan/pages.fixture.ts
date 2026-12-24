@@ -310,7 +310,8 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
       },
     ],
   },
-  // A name no list has, a strength misread, a line that is nobody's, and a strength said two ways.
+  // A name no list has, a strength misread, a line that is nobody's, and a strength said two ways. Filling
+  // first, what was read shows; a row comes in doubt (unticked) only where it can't be made sense of.
   {
     id: "Unsure",
     kind: "medicationList",
@@ -349,9 +350,9 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
           directions: "Take 1 capsule by mouth at bedtime",
         },
       },
-      // "1O" is no number: the strength isn't read, and with it the line isn't known to be this medicine's.
+      // "1O" is no number: the strength isn't read, so the row is in doubt. What was read is filled all the same.
       {
-        values: { nameRead: "Lisinopril", form: "tablet", directions: "Take 1 tablet by mouth daily" },
+        values: { name: "Lisinopril", form: "tablet", directions: "Take 1 tablet by mouth daily" },
         doubt: "unsure",
       },
       {
@@ -363,14 +364,25 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
         },
         doubt: "unsure",
       },
+      // A strength said two ways: the first is filled, for the person to see before saving.
       {
-        values: { name: "Amlodipine", form: "tablet", directions: "Take 1 tablet by mouth every evening" },
-        unsure: ["strength"],
-        doubt: "unsure",
+        values: {
+          name: "Amlodipine",
+          strength: "2.5 mg",
+          form: "tablet",
+          directions: "Take 1 tablet by mouth every evening",
+        },
       },
       { values: { name: "Metformin" }, doubt: "unsure" },
-      // Cut off by the page's edge: directions that need another word are no directions.
-      { values: { name: "Atorvastatin", strength: "40 mg", form: "tablet" }, doubt: "unsure" },
+      // Cut off by the page's edge: what was read is filled, for the person to finish.
+      {
+        values: {
+          name: "Atorvastatin",
+          strength: "40 mg",
+          form: "tablet",
+          directions: "Take 1 tablet by mouth every",
+        },
+      },
     ],
   },
   {

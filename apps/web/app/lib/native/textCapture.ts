@@ -25,6 +25,18 @@ export type CaptureFailure =
 /** A photo's or a PDF's text. `pages`: how many a PDF has, `pagesRead` how many were read. */
 export type StillText = ScanText & { pages: number; pagesRead: number };
 
+/**
+ * Which reader read, for a recording's header: the phone's system and model, the reading's level, and the camera's
+ * window in points with how many pixels a point is. Nothing of what was read. An older app's gives none.
+ */
+export type CaptureReader = {
+  system?: string;
+  phone?: string;
+  level?: "fast" | "accurate";
+  frame?: { width: number; height: number };
+  scale?: number;
+};
+
 /** What a phone's model is asked for. */
 export type SortField = { key: string; hint: string };
 export type Sorted = { values: Record<string, string> } | { failed: string };
@@ -33,8 +45,8 @@ type Failed = { failed: string };
 type Seen = { lines: ScanLine[]; barcodes: ScanBarcode[] };
 type Handle = { remove(): Promise<void> };
 type TextCapturePlugin = {
-  available(): Promise<{ camera: boolean; model: boolean }>;
-  start(options: { window: ScanBox; fast: boolean }): Promise<{ ok: true } | Failed>;
+  available(): Promise<{ camera: boolean; model: boolean } & CaptureReader>;
+  start(options: { window: ScanBox; fast: boolean }): Promise<{ ok: true; reader?: CaptureReader } | Failed>;
   place(options: { window: ScanBox }): Promise<void>;
   stop(): Promise<void>;
   readPicture(options: { data: string; fast: boolean }): Promise<Seen | Failed>;
@@ -69,7 +81,7 @@ const failureOf = (why: string): CaptureFailure =>
  * What this phone can do: read live with its camera, and sort text with a model
  * of its own. Neither on the web, or on a phone too old for its reader.
  */
-export async function captureAbility(): Promise<{ camera: boolean; model: boolean }> {
+export async function captureAbility(): Promise<{ camera: boolean; model: boolean } & CaptureReader> {
   if (!isNativeApp()) return { camera: false, model: false };
   try {
     return await (await loadCapture()).TextCapture.available();
@@ -94,7 +106,7 @@ const dropListeners = () => {
  * Start the live camera behind the page, in `window` (the page's points; the
  * page must be see-through there). Answers once it runs, or with why not.
  * `onText`: everything in view, at most ten times a second. `onEnded`: it
- * stopped by itself; not after `stopCapture`.
+ * stopped by itself; not after `stopCapture`. `reader`: which reader it is, where the app says.
  */
 export async function startCapture({
   window,
@@ -107,7 +119,7 @@ export async function startCapture({
   fast?: boolean;
   onText: (text: ScanText) => void;
   onEnded: (why: CaptureFailure) => void;
-}): Promise<{ ok: true } | { failed: CaptureFailure }> {
+}): Promise<{ ok: true; reader?: CaptureReader } | { failed: CaptureFailure }> {
   if (!isNativeApp()) return { failed: "unsupported" };
   const mine = ++turn;
   const live = () => mine === turn;
@@ -130,7 +142,7 @@ export async function startCapture({
     listeners = added;
     const answer = await TextCapture.start({ window, fast });
     if (!live()) return { failed: "stopped" };
-    if ("ok" in answer) return { ok: true };
+    if ("ok" in answer) return { ok: true, ...(answer.reader && { reader: answer.reader }) };
     turn++;
     dropListeners();
     return { failed: failureOf(answer.failed) };

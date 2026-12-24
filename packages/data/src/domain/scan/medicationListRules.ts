@@ -18,7 +18,7 @@ import {
   strengthIn,
 } from "./medicationRules";
 import { linesAsRead, pageEntries, pageRows } from "./pageRows";
-import { scanTokens } from "./scanText";
+import { FILL_FIRST, scanTokens } from "./scanText";
 
 // A printed or pasted medication list cut into one block a medicine, each read
 // by the label's own rules. A list is checked less closely than one label, so
@@ -334,12 +334,13 @@ export function medicationRows(text: ScanText, lists: LabelLists, today: string)
       if (/\p{L}{3}/u.test(printed)) values.nameRead = printed;
     }
 
-    // A second strength on a medicine's line: which one it is can't be told.
+    // A second strength on a medicine's line: which one it is can't be told. Filling first, the first shows,
+    // as it does when the second stands in a cell of its own.
     const twice = lines.some(({ text }) => {
       const first = startsDirections(text) ? null : strengthIn(text);
       return !!first && first !== "open" && strengthIn(text.slice(first.end)) !== null;
     });
-    if (twice) {
+    if (twice && !FILL_FIRST) {
       delete values.strength;
       unsureOf.add("strength");
     }

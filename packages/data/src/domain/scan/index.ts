@@ -29,16 +29,26 @@ export {
   type CutEnds,
   cutEnds,
   cutParts,
+  FILL_FIRST,
   type KnowsWord,
   level,
   type ScanBarcode,
   type ScanBox,
+  type ScanCandidate,
   type ScanLine,
   scanLinesText,
   type ScanText,
   scanTokens,
 } from "./scanText";
-export { finalReading, settle, type Settled, settledReading } from "./settle";
+export {
+  fill,
+  type Filled,
+  filledReading,
+  finalReading,
+  settle,
+  type Settled,
+  settledReading,
+} from "./settle";
 export type { Reading, ScanField, ScanListTarget, ScanRow, ScanTarget } from "./target";
 export { type ScanKind, type ScanReader, whatIsIt } from "./whatIsIt";
 export { bareContactName, type ContactField, type ContactKind, placeKindOf } from "./contactRules";

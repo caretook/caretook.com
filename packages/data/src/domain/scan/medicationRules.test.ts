@@ -25,8 +25,9 @@ const NAMES = drugNames([
   "Sertraline (Zoloft)",
 ]);
 
-const target = (products: Record<string, ScannedProduct> = {}) =>
+const target = (products: Record<string, ScannedProduct> = {}, fillFirst = false) =>
   medicationTarget({
+    fillFirst,
     matchName: (text) => matchDrug(text, NAMES),
     nearestNames: (text) => nearestDrugs(text, NAMES),
     lookUpBarcode: ({ value }: ScanBarcode) => products[value] ?? null,
@@ -515,5 +516,96 @@ describe("medicationTarget's barcodes and draft", () => {
       directions: values.directions,
       schedule: null,
     });
+  });
+});
+
+// Fill first (the user, 2026-12-23): where the careful reading holds a field back, the rules give their best.
+describe("medicationTarget's rules, filling first", () => {
+  const fill = (...lines: (string | ScanLine)[]) =>
+    target({}, true).read({
+      lines: lines.map((line) => (typeof line === "string" ? { text: line } : line)),
+      barcodes: [],
+    }).values;
+  const row = (text: string, y: number): ScanLine => ({
+    text,
+    box: { x: 10, y, width: 9 * text.length, height: 20 },
+  });
+
+  it.each(SCAN_LABELS.filter((label) => !label.hard).map((label) => [label.id, label] as const))(
+    "reads label %s as the careful way does",
+    (_, label) => {
+      const { values } = target({}, true).read({ lines: label.lines, barcodes: [] });
+      // And more: what the careful way leaves empty for doubt (the first of two prescription numbers).
+      expect(wordsOf(values)).toMatchObject(wordsOf(label.fields));
+    },
+  );
+
+  it("gives directions the camera read twice in one place, as it first read them", () => {
+    const values = fill(
+      row("LISINOPRIL 10 MG TABLET", 0),
+      row("TAKE 1 TABLET BY MOUTH", 30),
+      row("TAKF 1 TABLET BY MOUTH", 31),
+      row("ONCE DAILY", 60),
+      row("QTY: 30", 90),
+    );
+    expect(values.directions).toBe("TAKE 1 TABLET BY MOUTH ONCE DAILY");
+    expect(values).toMatchObject({ name: "Lisinopril", strength: "10 mg", quantity: "30" });
+  });
+
+  it("goes on along a row the camera saw in two pieces", () => {
+    const piece = (text: string, x: number, y: number): ScanLine => ({
+      text,
+      box: { x, y, width: 9 * text.length, height: 20 },
+    });
+    const values = fill(
+      piece("TAKE 1", 10, 0),
+      piece("TABLET BY MOUTH", 80, 0),
+      piece("ONCE DAILY", 10, 30),
+      piece("IN THE MORNING", 120, 30),
+      piece("QTY: 30", 10, 60),
+    );
+    expect(values.directions).toBe("TAKE 1 TABLET BY MOUTH ONCE DAILY IN THE MORNING");
+  });
+
+  it("gives directions that aren't whole, and stops them where another field's words run in", () => {
+    expect(fill("TAKE 1 TABLET DAILY FOR", "QTY: 30").directions).toBe("TAKE 1 TABLET DAILY FOR");
+    expect(fill("TAKE 1 TABLET BY MOUTH", "ONCE DAILY QTY: 30 REFILLS: 2").directions).toBe(
+      "TAKE 1 TABLET BY MOUTH ONCE DAILY",
+    );
+    expect(fill("ON AN EMPTY STOMACH, TAKE 1 TABLET", "EVERY MORNING").directions).toBe(
+      "ON AN EMPTY STOMACH, TAKE 1 TABLET EVERY MORNING",
+    );
+    expect(fill("RX# 6104427 TAKE 1 TABLET BY MOUTH", "ONCE DAILY").directions).toBe(
+      "TAKE 1 TABLET BY MOUTH ONCE DAILY",
+    );
+  });
+
+  it("starts directions at a verb misread by a letter or cut by the edge, when a dose follows", () => {
+    expect(fill("T4KE 1 TABLET BY MOUTH", "ONCE DAILY").directions).toBe("T4KE 1 TABLET BY MOUTH ONCE DAILY");
+    expect(fill("AKE 1 TABLET BY MOUTH", "ONCE DAILY").directions).toBe("AKE 1 TABLET BY MOUTH ONCE DAILY");
+    expect(fill("LAKE VIEW PHARMACY", "MAKE SURE TO EAT").directions).toBeUndefined();
+  });
+
+  it("takes the first of two numbers, and a medicine's name from a row that lost its unit", () => {
+    expect(fill("RX# 4420917", "SERTRALINE 50 MG TABLET", "RX# 8812064").rxNumber).toBe("4420917");
+    expect(fill("LISINOPRIL 10 M", "TABLET")).toMatchObject({ name: "Lisinopril", form: "tablet" });
+  });
+
+  it("never takes what the pill looks like for its name", () => {
+    const values = fill("TABLET Imprinted with L 10 MG", "ROUND WHITE 5 MG", "QTY: 30");
+    expect(values.name).toBeUndefined();
+    expect(values.nameRead).toBeUndefined();
+  });
+
+  it("reads a prescriber and a pharmacy a narrow label wrapped over two rows", () => {
+    expect(fill("Prescriber: DR. R.", "PLACEHOLDER", "QTY: 30").prescriberName).toBe("DR. R. PLACEHOLDER");
+    expect(fill("PRESCRIBED BY:", "LANE EXAMPLESON, MD").prescriberName).toBe("LANE EXAMPLESON, MD");
+    expect(fill("MAPLE EXAMPLE", "PHARMACY", "QTY: 30").pharmacyName).toBe("MAPLE EXAMPLE PHARMACY");
+    expect(fill("Birch Pretend", "Drugs 555-0167").pharmacyName).toBe("Birch Pretend Drugs");
+  });
+
+  it("takes a date with no name for the fill date, but none named as another or still to come", () => {
+    expect(fill("12/04/2026", "QTY: 30").lastFilledOn).toBe("12/04/2026");
+    expect(fill("DISCARD AFTER 12/04/2026", "EXP 11/01/2026", "06/01/2027").lastFilledOn).toBeUndefined();
   });
 });
