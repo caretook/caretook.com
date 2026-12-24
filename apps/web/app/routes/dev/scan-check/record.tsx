@@ -3,8 +3,9 @@ import type { Reading, ScannedField, ScanText } from "@caretook/data/domain";
 import { useEffect, useRef, useState } from "react";
 import { ReaderNotice, readerNoticeDue } from "~/components/scan";
 import { Button } from "~/components/ui";
+import { captureAbility } from "~/lib/native/textCapture";
 import { liveReading, READ_EVERY_MS } from "~/lib/scan/liveReading";
-import { recorder } from "~/lib/scan/recording";
+import { recorder, type RecordingHeader } from "~/lib/scan/recording";
 import { useCapture } from "~/lib/scan/useCapture";
 import { countRecordings, saveRecording } from "./recordFiles";
 import { TARGET } from "./scanCheck";
@@ -41,7 +42,7 @@ function OneRecording({ onAgain, onBack }: { onAgain: () => void; onBack: () => 
   const [marks, setMarks] = useState<readonly ScannedField[]>([]);
   const [coded, setCoded] = useState(false);
   const [scan] = useState(() => {
-    const header: { appCommit?: string; userAgent: string; frame?: { width: number; height: number } } = {
+    const header: RecordingHeader & { userAgent: string } = {
       appCommit: import.meta.env.VITE_SCAN_BUILD,
       userAgent: navigator.userAgent,
     };
@@ -64,6 +65,13 @@ function OneRecording({ onAgain, onBack }: { onAgain: () => void; onBack: () => 
     },
     onEnded: (why) => setStep({ failed: why }),
   });
+
+  // Which reader read (the phone's system and model), for the recording's header.
+  useEffect(() => {
+    void captureAbility().then(({ camera: _camera, model: _model, ...reader }) => {
+      scan.header.reader = reader;
+    });
+  }, [scan]);
 
   useEffect(() => {
     if (state !== "running") return;
