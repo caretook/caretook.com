@@ -200,11 +200,14 @@ export type LabSavePlan =
  * Whether the page has several dates is the page's (`days`: every row's, ticked or not), not the ticked rows':
  * with one date left ticked it is still a report a date, and a stored entry of another day takes none of it.
  *
+ * A page that gave no day at all goes on the day picked for it in the review (`picked`), on a new entry.
+ *
  * A ticked row with a number still in doubt that may be two numbers stops the save: the person picks.
  */
 export function planLabSave({
   ticked,
   days: found,
+  picked,
   entry,
   marks,
   words,
@@ -213,6 +216,8 @@ export function planLabSave({
   ticked: readonly { values: Values; unsure?: readonly LabKey[] }[];
   /** The day of every row the page gave that has one, ticked or not. */
   days: readonly string[];
+  /** The day picked in the review for a page that gave none: a new entry takes it. */
+  picked?: string;
   entry: { isNew: boolean; results: readonly LabResult[]; /** A stored entry's own day. */ day?: string };
   marks: NumberMarks;
   words: ReadMessages & {
@@ -264,7 +269,7 @@ export function planLabSave({
     if ("failed" in report) return report;
     others.push({ day, results: report.results });
   }
-  const day = fresh ? (mineDay ?? undefined) : undefined;
+  const day = fresh ? (mineDay ?? (several ? undefined : picked)) : undefined;
   return {
     mine: mine.results,
     mineAdded: mineRows.length,

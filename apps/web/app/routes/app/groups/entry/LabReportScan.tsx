@@ -138,6 +138,10 @@ export default function LabReportScan({
       reading.unsure.includes("day") ? [reading.values.day ?? ""] : [],
     ),
   );
+  // A page that gave no day is saved on a day said once for the page: a new entry's is picked there, opening
+  // on the entry's own; a stored entry keeps its date, so there it is words only.
+  const pickDay = !days.length && live.isNew && !results.length;
+  const unreadDay = listed.found.some(({ reading }) => reading.unsure.includes("day"));
   const dayWord = (day: string) => formatDate(`${day}T00:00:00Z`, "monthDayYear", "UTC");
   const entryDay = dayKeyIn(entry.occurredAt, entry.timeZone);
   // Where the results go is said before anything is ticked: the day they are saved under, or an entry a date.
@@ -147,7 +151,11 @@ export default function LabReportScan({
       ? said("labs.leadDates", { count, dates: days.length })
       : days[0] && live.isNew && !results.length
         ? said("labs.leadDay", { count, day: dayWord(days[0]) })
-        : said(days[0] ? "labs.leadEntryDay" : "labs.leadNoDay", { count, day: dayWord(entryDay) });
+        : days[0]
+          ? said("labs.leadEntryDay", { count, day: dayWord(entryDay) })
+          : pickDay
+            ? said(unreadDay ? "labs.leadDayUnread" : "labs.leadPickDay", { count })
+            : said("labs.leadNoDay", { count, day: dayWord(entryDay) });
   const lead = unchecked ? `${said("labs.unchecked")} ${where}` : where;
   const range = ({ low, high, rangeText }: Partial<Record<LabKey, string>>) =>
     rangeText
@@ -208,9 +216,12 @@ export default function LabReportScan({
         },
         hereMore: (count) => said("labs.here", { count }),
       }}
-      save={async (rows, left, all) => {
+      day={pickDay ? { label: said("labs.dayLabel"), value: entryDay } : undefined}
+      save={async (rows, left, all, picked) => {
         const plan = planLabSave({
           ticked: rows,
+          // The entry's own day picked again moves nothing: it keeps its time.
+          ...(picked && picked !== entryDay && { picked }),
           days: all.flatMap(({ values }) => (values.day ? [values.day] : [])),
           entry: {
             isNew: live.isNew,

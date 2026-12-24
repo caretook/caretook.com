@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { clearToasts } from "~/components/ui";
 import { clearRecentActions } from "~/lib/app-shell/recentActions";
+import { postedDay, typeDay } from "../../../../../test/dayField";
 import { renderWithDevice } from "../../../../../test/device";
 import { pasteText } from "../../../../../test/pasteText";
 import { fx, pgJson, TEST_GROUP, TEST_TIME_ZONE } from "../../../../../test/fixtures";
@@ -215,6 +216,28 @@ describe("Scan report, on the website", () => {
     await waitUntil(() => !document.querySelector("[data-scan-review]"), "the review to close");
     await device.settle();
     expect(await reports(device)).toEqual([]);
+  });
+
+  test("a page with no date says so once and asks the day there, opening on the entry's own; the day picked is the entry's", async () => {
+    const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
+    await userEvent.click(scanButton());
+    await paste(
+      "Test\tResult\tUnits\tReference Range\nSodium\t139\tmmol/L\t135 - 145\nPotassium\t4.1\tmmol/L\t3.5 - 5.1",
+    );
+    await expect.poll(ticks).toEqual(["ticked", "ticked"]);
+    expect(document.querySelector("[data-scan-lead]")?.textContent).toContain(
+      "No date on the page: pick the day these go on.",
+    );
+    await expect.poll(() => postedDay("scan-day")?.length).toBe(10);
+    await typeDay("scan-day", "2026-03-04");
+    await expect.poll(() => postedDay("scan-day")).toBe("2026-03-04");
+    await userEvent.click(save(2));
+    await expect.poll(async () => (await reports(device))[0]?.results?.length).toBe(2);
+    const [report] = await reports(device);
+    expect(new Date(report?.at ?? 0).toLocaleDateString("en-CA", { timeZone: TEST_TIME_ZONE })).toBe(
+      "2026-03-04",
+    );
+    expect(report?.allDay).toBe(true);
   });
 
   test("an entry with values: the scan adds after them, a test it holds comes unticked, and its date stays", async () => {

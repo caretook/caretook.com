@@ -7,6 +7,7 @@ import { CheckCheck, CircleQuestionMark, Plus } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Badge, Button, ConfirmDialog, Field, Message } from "~/components/ui";
+import { DayField, InlineCalendars } from "~/components/ui/date";
 import { useText } from "~/lib/i18n/useText";
 import {
   asksLook,
@@ -104,6 +105,12 @@ export type ReviewGroups<Key extends string> = {
   count: (count: number) => string;
 };
 
+/**
+ * A day for the whole page, asked once under the review's title: `value` is the day it opens with ("YYYY-MM-DD",
+ * an entry's own), or null for none yet, and then Save waits until one is picked. The day in hand reaches `save`.
+ */
+export type ReviewDay = { label: string; value: string | null };
+
 /** What a save answers: done, or why not, and for which of the rows it was given. */
 export type ReviewSaved = { ok: true } | { failed: string; row?: number };
 
@@ -130,6 +137,7 @@ export function ScanReview<Key extends string>({
   groups,
   step,
   kept,
+  day,
   keep,
   save,
   onSaved,
@@ -148,14 +156,18 @@ export function ScanReview<Key extends string>({
   step?: { at: number; of: number };
   /** The rows as an earlier look at this page left them: it opens with these. */
   kept?: readonly ReviewRow<Key>[];
+  /** The day the page's rows are saved on, where the page itself names none: said once, and picked there. */
+  day?: ReviewDay;
   /** Left unsaved: the rows as they stand, for the caller to hold. */
   keep?: (rows: readonly ReviewRow<Key>[]) => void;
   /** `left`: the rows in doubt that stay unticked, so what is said after can say they weren't added. */
   /** `all`: every row of the page as it stands, the unticked too, for what a save needs to know of the page. */
+  /** `day`: the day picked for the page (`ReviewDay`), where one is asked for. */
   save: (
     rows: readonly ReviewRow<Key>[],
     left: number,
     all: readonly ReviewRow<Key>[],
+    day?: string,
   ) => Promise<ReviewSaved>;
   onSaved: (count: number) => void;
   /** On to the next check, this one left as it stands. */
@@ -169,6 +181,8 @@ export function ScanReview<Key extends string>({
   const [open, setOpen] = useState<Open<Key> | null>(null);
   const openNow = useRef(open);
   const [refused, setRefused] = useState<{ message: string; row?: number } | null>(null);
+  /** The page's day as picked: the one it opened with, until another is finished. */
+  const [picked, setPicked] = useState(day?.value ?? "");
   const [saving, setSaving] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const out = useRef(false);
@@ -286,9 +300,11 @@ export function ScanReview<Key extends string>({
     out.current = true;
     setSaving(true);
     setRefused(null);
-    const saved = await save(chosen, unsettled(latest.current), latest.current).catch((): ReviewSaved => ({
-      failed: t("review.refused"),
-    }));
+    const saved = await save(chosen, unsettled(latest.current), latest.current, picked || undefined).catch(
+      (): ReviewSaved => ({
+        failed: t("review.refused"),
+      }),
+    );
     out.current = false;
     setSaving(false);
     if ("ok" in saved) return onSaved(chosen.length);
@@ -353,6 +369,19 @@ export function ScanReview<Key extends string>({
             {words.lead ?? t("review.found", { count: rows.length })}
             {pages && ` ${t("firstPages", pages)}`}
           </p>
+          {day && (
+            <div data-scan-day={picked}>
+              <InlineCalendars>
+                <DayField
+                  label={day.label}
+                  name="scan-day"
+                  defaultValue={day.value}
+                  required
+                  onChange={setPicked}
+                />
+              </InlineCalendars>
+            </div>
+          )}
         </div>
         <div className="min-h-0 grow overflow-y-auto px-4">
           {sure.length > 0 && unticked.length > 0 && (
@@ -435,7 +464,8 @@ export function ScanReview<Key extends string>({
             )}
             <Button
               variant="primary"
-              disabled={!chosen.length && !allHere}
+              // A page with no day of its own is added once its day is picked.
+              disabled={(!chosen.length && !allHere) || (chosen.length > 0 && !!day && !picked)}
               busy={saving}
               data-scan-save=""
               onClick={() => (chosen.length ? void submit() : cancel())}
