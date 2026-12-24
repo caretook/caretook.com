@@ -906,6 +906,8 @@ function OpenRow<Key extends string>({
     box.focus({ preventScroll: true });
     if (box instanceof HTMLInputElement) box.select();
     else if (box instanceof HTMLTextAreaElement) box.setSelectionRange(box.value.length, box.value.length);
+    // No further than needed: the whole row where it fits, so its name stays in sight, then the box in hand.
+    root.current?.scrollIntoView({ block: "nearest" });
     box.scrollIntoView({ block: "nearest" });
     // Once the pinned line is measured the box's margin is known: it is cleared again then.
   }, [id, focus, pinned]);
