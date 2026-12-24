@@ -229,7 +229,7 @@ const TELLS =
   /(?<![\p{L}])(?:he|she|they|it|this|that|these|those|one|ones|off|since|instead|was|were|no|not|now|then|start\p{L}*|stop\p{L}*|hold|held|chang\p{L}*|new|old|last|next|gave|given|gone|dropped|quit|skip\p{L}*|bottom|top|above|below|first|second|third|fourth|fifth|sixth|\d+(?:st|nd|rd|th)|#\s*\d+|number \d+|entry|entries|row|rows|line|lines|item|items|none|nothing|everything|both|rest|others?|ignor\p{L}*|disregard\p{L}*|except\p{L}*|omit\p{L}*|remov\p{L}*|delet\p{L}*|cross\p{L}*|scratch\p{L}*|forget|forgot\p{L}*|primer[oa]?|segund[oa]|tercer[oa]?|cuart[oa]|quint[oa]|[uú]ltim[oa]|fila|l[ií]nea|rengl[oó]n|ningun[oa]?|nada|salvo|olvid\p{L}*|tach\p{L}*|borr\p{L}*|elimin\p{L}*|[eé]l|ella|ellos|esto|eso|ya|desde|fue|era|nuev[oa]|viej[oa]|dej[oó]|suspend\p{L}*|cambi\p{L}*)(?![\p{L}])/iu;
 /** The words of `TELLS` that say something was done to a medicine, apart from those that only point at one. */
 const CHANGED =
-  /(?<![\p{L}])(?:off|since|instead|in place of|replac\p{L}*|swap\p{L}*|switch\p{L}*|en lugar de|en vez de|was|were|no|not|start\p{L}*|stop\p{L}*|hold|held|chang\p{L}*|new|old|gave|given|gone|dropped|quit|skip\p{L}*|none|nothing|ignor\p{L}*|disregard\p{L}*|except\p{L}*|omit\p{L}*|remov\p{L}*|delet\p{L}*|cross\p{L}*|scratch\p{L}*|forget|forgot\p{L}*|ya|desde|fue|era|nuev[oa]|viej[oa]|dej[oó]|suspend\p{L}*|cambi\p{L}*|ningun[oa]?|nada|salvo|olvid\p{L}*|tach\p{L}*|borr\p{L}*|elimin\p{L}*)(?![\p{L}])/iu;
+  /(?<![\p{L}])(?:off|since|instead|in place of|replac\p{L}*|swap\p{L}*|switch\p{L}*|en lugar de|en vez de|was|were|no|not|start\p{L}*|stop\p{L}*|hold|held|chang\p{L}*|new|old|gave|given|gone|dropped|quit|skip\p{L}*|none|nothing|x{3,}|ceas\p{L}*|supersed\p{L}*|withdr[ae]w\p{L}*|terminat\p{L}*|cancel\p{L}*|retir\p{L}*|abandon\p{L}*|shel(?:f|ved)|g[ai]ven? up|any ?more|never|rather than|lower\p{L}*|rais\p{L}*|increas\p{L}*|decreas\p{L}*|reduc\p{L}*|doubl\p{L}*|halv\p{L}*|cut|used to|leave|left|termin[oó]\p{L}*|ces[oó]\p{L}*|aument\p{L}*|baj[oó]\p{L}*|subi[oó]\p{L}*|nunca|quit\p{L}*|ignor\p{L}*|disregard\p{L}*|except\p{L}*|omit\p{L}*|remov\p{L}*|delet\p{L}*|cross\p{L}*|scratch\p{L}*|forget|forgot\p{L}*|ya|desde|fue|era|nuev[oa]|viej[oa]|dej[oó]|suspend\p{L}*|cambi\p{L}*|ningun[oa]?|nada|salvo|olvid\p{L}*|tach\p{L}*|borr\p{L}*|elimin\p{L}*)(?![\p{L}])/iu;
 /** A measured result, not a strength: "95 mg/dL", "4.1 mEq/L". */
 const MEASURED =
   /\d\s*(?:mg|g|mcg|ng|pg|meq|mmol|iu|u|units?)\s*\/\s*d?l\b|\bmmol\b|\d\s*\/\s*[uµ]l\b|\bmm\s*hg\b/i;
@@ -464,6 +464,8 @@ const WARY =
  */
 const STATE_WORD =
   /(?<![\p{L}\d])(?:stop\p{L}*|discontinu\p{L}*|d\/c\p{L}*|dc(?:'?e?d)?|inactiv\p{L}*|paus\p{L}*|hold\p{L}*|held|finish\p{L}*|complet\p{L}*|replaced|changed|switched|suspend\p{L}*|quit|no longer|not tak(?:ing|en)|past|old|previous\p{L}*|former\p{L}*|ended|ends|end(?= ?(?:date|on\b|:))|expired|status|descontinu\p{L}*|interrump\p{L}*|dej\p{L}* de|ya no|cambiad[oa]s?|cambi[oó]|reemplazad[oa]s?|sustituid[oa]s?|anterior\p{L}*|pasad[oa]s?|termin\p{L}*|estado|en pausa|en espera)(?![\p{L}\d])/iu;
+/** A line set off as a heading is: in brackets or between marks, numbered, or ending in a colon. */
+const HEADING_SHAPE = /^\s*(?:[[(~*=#_<-]|\d+[.)]\s)|[\])~*=#_>:-]\s*$/u;
 /** Whether a line holds a word of stopping or changing: one that may say a medicine isn't taken as its row says. */
 const saysChange = (line: string) =>
   WARY.test(line) || STATE_WORD.test(line) || CHANGED.test(line) || STRUCK.test(line) || CROSS.test(line);
@@ -1830,6 +1832,8 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
   const untied = new Map<number, PageDoubt>();
   /** The pages whose unread lines are never an aside, whatever their words. */
   const firm = new Set<number>();
+  /** The lines with a medicine somewhere under them on their page: each may head it. */
+  const overEntry = new Set<string>();
   /** No row of this page is sure, and why: the line that says a state, or the one no row took. */
   const untie = (page: number, kind: PageDoubt["kind"], ...lines: string[]) => {
     const now = untied.get(page);
@@ -2250,6 +2254,14 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
   }
   const bareStops = rows.filter((row) => row.cells.length === 1 && BARE_STOPPED.test(row.text)).length;
   const entries = pageEntries(rows, starts, alone, (row) => pageNote(row.text));
+  {
+    const under = new Set<number>();
+    for (const row of [...rows].reverse()) {
+      if (under.has(pageOf(row)))
+        for (const text of [row.text, ...row.cells.map((cell) => cell.text)]) overEntry.add(text.trim());
+      if (starts(row)) under.add(pageOf(row));
+    }
+  }
   /** Whether a medicine comes next, before any heading. */
   const entryFollows = (at: number) => {
     for (const next of entries.slice(at + 1)) {
@@ -2571,8 +2583,15 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
     why.lines.length > 0 &&
     // A sentence that names a medicine ("Please leave the Lisinopril out") speaks of it, whatever its words.
     // So does a medicine's line that names another ("… (in place of the losartan)").
+    // And a line set off as a heading is ("[ Back on the shelf ]", "2. ON THE GO"), or a short one with a
+    // medicine under it ("Heart"), may head rows: what a heading says of its rows no list of words will ever
+    // close.
     !why.lines.some(
-      (line) => saysChange(line) || words(line).filter(listed).length > (strengthIn(line) === null ? 0 : 1),
+      (line) =>
+        HEADING_SHAPE.test(line) ||
+        (overEntry.has(line) && words(line).length <= 5) ||
+        saysChange(line) ||
+        words(line).filter(listed).length > (strengthIn(line) === null ? 0 : 1),
     )
       ? { ...why, kind: "aside" }
       : why;

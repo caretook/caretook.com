@@ -256,6 +256,18 @@ describe("a page with a line or a word no row took", () => {
     expect(whyOf(ROWS[0]!, ROWS[1]!, "The little white ones he gave up", ROWS[2]!, ROWS[3]!)).toEqual([
       "unread: The little white ones he gave up",
     ]);
+    // A line set off as a heading is, or a short one with a medicine under it, may head rows: never an aside.
+    for (const heading of ["[ Kept in the hall cupboard ]", "2. ON THE GO", "Heart", "Para los huesos"])
+      expect(whyOf(ROWS[0]!, ROWS[1]!, heading, ROWS[2]!, ROWS[3]!)[0]).toMatch(/^(?:unread|state): /);
+    // Nor is one in words of change no rule reads as a state, or struck through with letters.
+    for (const told of [
+      "Therapy ceased owing to recurrent infection last spring",
+      "The doctor said to cut it in half from here",
+      "XXXX Warfarin 5 mg - 1 each morning XXXX",
+    ])
+      expect(whyOf(...ROWS, told)[0]).toMatch(/^(?:unread|state): /);
+    // A remark under the last medicine is one, short as it is.
+    expect(whyOf(...ROWS, "Love you, Mum")[0]).toBe("aside: Love you, Mum");
     expect(whyOf(...ROWS, "Please leave the Lisinopril out from here on")).toEqual([
       "unread: Please leave the Lisinopril out from here on",
     ]);
