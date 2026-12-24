@@ -615,6 +615,99 @@ describe("medicationTarget's rules, filling first", () => {
     expect(fill("Birch Pretend", "Drugs 555-0167").pharmacyName).toBe("Birch Pretend Drugs");
   });
 
+  // Wholly made up, in the layout a turning bottle gives: directions in large print over three rows, small print
+  // beside and between them, rows read twice, a time grid, the prescriber under a short word, a part fill's count.
+  it("reads a turned bottle's scattered rows: large directions among small print, and its short words", () => {
+    const at = (text: string, x: number, y: number, width: number, height: number): ScanLine => ({
+      text,
+      box: { x, y, width, height },
+    });
+    const values = fill(
+      at("* Maple Example Pharmacy.", 40, 10, 200, 14),
+      at("LISINOPRIL 10", 40, 40, 200, 20),
+      at("MG TABLET", 40, 62, 150, 20),
+      at("RY 6104427", 40, 90, 120, 12),
+      at("QTY: 45/90", 40, 105, 80, 10),
+      at("- Take with a meal", 300, 105, 90, 8),
+      at("REFILL: 2 by 3/01/27", 40, 118, 120, 10),
+      at("PRZCBR: R. Placeholder", 40, 131, 110, 8),
+      at("PRSCBR: R. Placeholder", 41, 132, 110, 8),
+      at("PRSCDR R Placeholder", 40, 131, 110, 8),
+      at("Tske 1 tablet by", 40, 150, 180, 20),
+      at("Take 1 tablet by", 40, 150, 180, 20),
+      at("ake 1 tabl", 120, 152, 90, 16),
+      at("and a full glass", 300, 152, 80, 8),
+      at("FILLED 12/04/26", 40, 163, 90, 8),
+      at("XG TABLET", 10, 164, 90, 16),
+      at("NOON", 300, 166, 30, 8),
+      at("mouth two times a", 40, 174, 200, 20),
+      at("Shake well. Do", 300, 178, 70, 8),
+      at("NOON", 40, 198, 60, 18),
+      at("day", 150, 228, 30, 18),
+      at("XO TABLET by mouth", 20, 270, 150, 18),
+      at("This is a GREEN", 40, 300, 70, 8),
+      at("inprinted with 5G on it", 40, 310, 90, 8),
+    );
+    expect(values).toMatchObject({
+      name: "Lisinopril",
+      strength: "10 mg",
+      form: "tablet",
+      directions: "Take 1 tablet by mouth two times a day",
+      quantity: "45",
+      refillsLeft: "2",
+      rxNumber: "6104427",
+      lastFilledOn: "12/04/26",
+      prescriberName: "R. Placeholder",
+      pharmacyName: "Maple Example Pharmacy",
+    });
+    expect(values.nameRead).toBeUndefined();
+  });
+
+  it("takes the name in the larger print over a brand noted in small print", () => {
+    const at = (text: string, y: number, height: number): ScanLine => ({
+      text,
+      box: { x: 40, y, width: 200, height },
+    });
+    expect(fill(at("Common brand(s): Zestril", 10, 7), at("LISINOPRIL 10 MG TABLET", 40, 18)).name).toBe(
+      "Lisinopril",
+    );
+    // Its name wrapped, a word of it read on both rows.
+    expect(fill(at("METOPROLOL ER", 32, 12), at("ER 25 MG", 44, 11), at("Lopressor", 60, 5)).name).toBe(
+      "Metoprolol ER",
+    );
+  });
+
+  it("shows the name from a row the edge cut or read a letter off, before the row is read whole", () => {
+    expect(fill("LISINOPR", "QTY: 30").name).toBe("Lisinopril");
+    expect(fill("LISINOPRIC", "QTY: 30").name).toBe("Lisinopril");
+    // The row read whole then stands, salt and release kept.
+    expect(fill("METOPRO", "METOPROLOL SUCCINATE ER 25 MG TABLET").name).toBe("Metoprolol succinate ER");
+    // Never from a sentence, nor from a piece too short to be one name.
+    expect(fill("LISIN", "QTY: 30").name).toBeUndefined();
+    expect(fill("Keep lisinop away from heat and light", "QTY: 30").name).toBeUndefined();
+  });
+
+  it("takes, of two readings of a row, the one a live scan saw longer, wherever each sits", () => {
+    const seen = (text: string, held: number): ScanLine => ({ text, held });
+    const values = fill(
+      seen("LISINOPRIL 10 MG TABLET", 4000),
+      seen("L 8 REFILLS", 300),
+      seen("REFILL: 2 REFILLS", 5200),
+      seen("RX 6104421", 400),
+      seen("RX 6104427", 3600),
+      seen("DATE FILLED 12/09/26", 500),
+      seen("DATE FILLED 12/04/26", 4100),
+      seen("QTY: 80", 200),
+      seen("QTY: 30", 2900),
+    );
+    expect(values).toMatchObject({
+      refillsLeft: "2",
+      rxNumber: "6104427",
+      lastFilledOn: "12/04/26",
+      quantity: "30",
+    });
+  });
+
   it("takes a date with no name for the fill date, but none named as another or still to come", () => {
     expect(fill("12/04/2026", "QTY: 30").lastFilledOn).toBe("12/04/2026");
     expect(fill("DISCARD AFTER 12/04/2026", "EXP 11/01/2026", "06/01/2027").lastFilledOn).toBeUndefined();
