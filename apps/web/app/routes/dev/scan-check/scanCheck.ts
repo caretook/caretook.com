@@ -24,13 +24,16 @@ import { drawLabel, jpegPdf, textPdf } from "./labelFiles";
 // and what its own model adds. Numbers only.
 
 const NAMES = drugNames(MEDICATION_NAMES);
-export const TARGET = medicationTarget({
-  matchName: (text) => matchDrug(text, NAMES),
-  nearestNames: (text) => nearestDrugs(text, NAMES),
-  lookUpBarcode: () => null,
-  passes: [],
-  now: () => new Date(),
-});
+/** The check's target: today's, or as of a recording's day ("YYYY-MM-DD"), which a fill date is read against. */
+export const checkTarget = (day?: string) =>
+  medicationTarget({
+    matchName: (text) => matchDrug(text, NAMES),
+    nearestNames: (text) => nearestDrugs(text, NAMES),
+    lookUpBarcode: () => null,
+    passes: [],
+    now: () => (day ? new Date(`${day}T12:00:00`) : new Date()),
+  });
+export const TARGET = checkTarget();
 const SHOWN = TARGET.fields.filter((field) => !field.quiet).map((field) => field.key);
 
 type FieldScores = Partial<Record<ScannedField, Verdict>>;
