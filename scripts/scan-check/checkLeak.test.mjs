@@ -93,6 +93,20 @@ describe("an added line", () => {
     ]);
     // A garbled word with a digit in it is one whole thing.
     expect(leaks([{ file: "a", line: 1, text: "QU1LL" }], new Set(["qu1ll"]), () => false)).toHaveLength(1);
+    // The same for a hyphen, an apostrophe, a dot or an accent inside a word: whole, and never in pieces too
+    // short to count.
+    for (const [said, added] of [
+      ["Vel-Qu", "vel-qu"],
+      ["O'Vex", "o'vex"],
+      ["zq.vx", "ZQ.VX"],
+      ["Zoé-Li", "Zoe-Li"],
+      ["ZORÉN", "zoren"],
+      ["Z0RN", "z0rn"],
+    ])
+      expect(
+        leaks([{ file: "a", line: 1, text: `x ${added} y` }], tokens(said), () => false),
+        said,
+      ).toHaveLength(1);
     const label = [{ file: "a", line: 1, text: "REFILLS 2 CAPSULE pharmacy" }];
     expect(leaks(label, new Set(["refills", "capsule", "pharmacy"]), () => false)).toEqual([]);
   });

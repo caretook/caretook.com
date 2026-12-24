@@ -33,16 +33,33 @@ const LABEL_WORDS = [
 ];
 
 /** The words and numbers of a text, in small letters. A number keeps the marks inside it: a date, a phone number. */
-const written = (text) =>
-  [
-    ...(text.match(/[A-Za-z]{4,}|\d[\d/\-().]{2,}\d|\d{3,}/g) ?? []),
-    // Letters and digits run together, as a reader garbles a word: neither of the above sees it whole.
-    ...(text.match(/[A-Za-z\d]{4,}/g) ?? []).filter((token) => /[A-Za-z]/.test(token) && /\d/.test(token)),
-  ]
-    // A number with marks in it needs four digits: "12/0" is a piece of anything.
-    .filter((token) => /^[A-Za-z\d]+$/.test(token) || token.replace(/\D/g, "").length >= 4);
+/** A mark that stands inside a word or a number without ending it. */
+const INSIDE = /[-'’./]/u;
+const plainLetters = (text) => text.normalize("NFD").replace(/\p{M}/gu, "");
 
-export const tokens = (text) => new Set(written(text).map((token) => token.toLowerCase()));
+/** Whether a piece is long enough to be somebody's: four letters, three digits, or four of the two mixed. */
+function counts(piece) {
+  const bare = piece.replace(/[^\p{L}\p{N}]/gu, "");
+  if (/^\p{N}+$/u.test(bare)) return bare.length >= (bare === piece ? 3 : 4);
+  return bare.length >= 4;
+}
+
+/**
+ * What a text holds, each thing as written: a word or number whole, with the hyphen, apostrophe, dot or slash
+ * inside it; each part between those; and each run of letters or of digits. A reader swaps a letter for a digit
+ * and an accent for none, so a word is one thing whatever stands in it.
+ */
+const written = (text) =>
+  (text.match(/[\p{L}\p{N}]+(?:[-'’./][\p{L}\p{N}]+)*/gu) ?? [])
+    .flatMap((whole) => {
+      const parts = whole.split(INSIDE);
+      return [whole, ...parts, ...parts.flatMap((part) => part.match(/\p{L}+|\p{N}+/gu) ?? [])];
+    })
+    .filter(counts);
+
+const small = (token) => [token.toLowerCase(), plainLetters(token).toLowerCase()];
+
+export const tokens = (text) => new Set(written(text).flatMap(small));
 
 /**
  * The same for an added line, where four letters count only as a label or a name writes them, capitalized or all
@@ -51,8 +68,8 @@ export const tokens = (text) => new Set(written(text).map((token) => token.toLow
 const addedTokens = (text) =>
   new Set(
     written(text)
-      .filter((token) => token.length > 4 || /\d/.test(token) || /^[A-Z][a-z]+$|^[A-Z]+$/.test(token))
-      .map((token) => token.toLowerCase()),
+      .filter((token) => !/^[A-Za-z]{4}$/.test(token) || /^[A-Z][a-z]+$|^[A-Z]+$/.test(token))
+      .flatMap(small),
   );
 
 /** The lines every commit of ours ends with: no label wrote them. */
