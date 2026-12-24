@@ -115,7 +115,8 @@ export function settleRow<Key extends string>(
  * The rows after one thing said for the whole page gives a field its value in the rows it is said for (the
  * page's day, for the rows `ids` names): each takes the value, loses that field's doubt, and is weighed again
  * as a row whose value was typed (in the group now? a twin now?). One with nothing left against it is ticked,
- * unless the person took its tick off; one that is in the group or a twin on that day loses its tick. Said
+ * unless the person took its tick off; one that is in the group or a twin on that day loses its tick, and so
+ * does a row it isn't said for that is now the twin of one it is (B-3683). Said
  * again with another value, the same rows take that. No row counts as edited: nobody looked at it.
  */
 export function settleAll<Key extends string>(
@@ -132,7 +133,8 @@ export function settleAll<Key extends string>(
   });
   const twice = twins(said, rules);
   return said.map((row, i) => {
-    if (!ids.has(row.id)) return row;
+    // A row it isn't said for stays as it is, but for one that is a twin now: a row over it took its day.
+    if (!ids.has(row.id)) return twice[i]! && !row.twice ? { ...row, twice: true, ticked: false } : row;
     const now = { ...row, twice: twice[i]! };
     return {
       ...now,

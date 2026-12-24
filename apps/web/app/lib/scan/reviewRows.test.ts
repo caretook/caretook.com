@@ -289,6 +289,31 @@ describe("one thing said for the whole page", () => {
   });
 });
 
+describe("a value said for some rows", () => {
+  it("makes a row it isn't said for a twin, when a row over it now holds the same: it loses its tick", () => {
+    const opened = reviewRows(
+      [
+        {
+          reading: { values: { name: "Losartan" }, unsure: ["strength"] },
+          source: "Losartan",
+          doubt: "unsure",
+          byField: true,
+        },
+        row("Metformin", "10 mg"),
+        row("Losartan", "81 mg"),
+      ],
+      RULES,
+    );
+    expect(ticks(opened)).toEqual([false, true, true]);
+    const said = settleAll(opened, new Set([0]), "strength", "81 mg", RULES);
+    expect(said.map((one) => [one.ticked, one.twice])).toEqual([
+      [true, false],
+      [true, false],
+      [false, true],
+    ]);
+  });
+});
+
 describe("a doubt only an answer settles", () => {
   it("outlives Done: the row keeps it and stays unticked until the value is answered", () => {
     const rules: ReviewRules<Key> = {
