@@ -8,13 +8,23 @@
 //   pnpm scan:read-displays --show               also each photo's rows, each way (to this terminal alone)
 //   pnpm scan:read-displays --original           the whole photos, not the ones cut on the phone
 //   pnpm scan:read-displays --truth <id> 120 80 72 [--ignore 10:42]
+//   pnpm scan:read-displays --model   (only what the phone's own model said, scored)
+//   pnpm scan:read-displays --cuts    (made-up readings: how often the cutting catches a slipped digit)
 //                                                what the photo shows (and what on it doesn't count)
 //
 // A way of our own that read segment digits by their shape was tried and did not reach the bar on real photos
 // (commit 64875dedc has it, with its drawn displays); a later way is added to the reader and to WAYS, and is
 // scored here on the photos already kept.
 
-import { readModel, reportModel, scoreModel } from "./displayModel.mjs";
+import {
+  cutCheck,
+  readModel,
+  reportCutCheck,
+  reportList,
+  reportModel,
+  scoreList,
+  scoreModel,
+} from "./displayModel.mjs";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -348,6 +358,16 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         throw new Error("usage: --truth <id> <numbers> [--ignore <what doesn't count>]");
       setTruth(recordingsDir(), id, numbers, cut < 0 ? [] : said.slice(cut + 1));
       console.log("said");
+    } else if (flag("--cuts")) {
+      // No photo is read: how often the cutting of a plain digit list catches a slip, on made-up readings.
+      console.log(reportCutCheck(cutCheck()));
+    } else if (flag("--model")) {
+      // Only what the phone's own model said, scored: the Mac's own reader isn't run.
+      const dir = recordingsDir();
+      const truth = readTruth(dir);
+      const photos = photoIds(dir).map((id) => ({ id, group: groupOf(dir, id), model: readModel(dir, id) }));
+      console.log(reportModel(scoreModel(photos, truth)));
+      console.log(reportList(scoreList(photos, truth)));
     } else {
       const dir = recordingsDir();
       const ids = photoIds(dir);
@@ -372,6 +392,14 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       console.log(
         reportModel(
           scoreModel(
+            photos.map((photo) => ({ ...photo, model: readModel(dir, photo.id) })),
+            truth,
+          ),
+        ),
+      );
+      console.log(
+        reportList(
+          scoreList(
             photos.map((photo) => ({ ...photo, model: readModel(dir, photo.id) })),
             truth,
           ),

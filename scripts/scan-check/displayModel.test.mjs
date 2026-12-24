@@ -1,5 +1,18 @@
 import { expect, test } from "vitest";
-import { kindOf, parseAnswer, reportModel, scoreModel, sureOf } from "./displayModel.mjs";
+import {
+  cutCheck,
+  cutsOf,
+  kindOf,
+  parseAnswer,
+  readList,
+  reportCutCheck,
+  reportList,
+  reportModel,
+  scoreList,
+  scoreModel,
+  slips,
+  sureOf,
+} from "./displayModel.mjs";
 
 const runs = (...texts) => texts.map((text) => (text === null ? { failed: "timeout" } : { text }));
 
@@ -80,4 +93,65 @@ test("the kind of device is sure only when every answer names the same one of th
   );
   expect(groups["scale real"].kind).toEqual({ right: 1, wrong: 1, notSure: 1, unasked: 0 });
   expect(reportModel(groups)).toContain("with no hint: right 1, wrong and sure 1, not sure 1");
+});
+
+test("a plain list is cut into the kind's numbers only when one cut is plausible", () => {
+  // Rows, single digits or a space inside a number: the digits in order decide.
+  expect(readList("cuff", "120\n80\n72")).toEqual({ read: [120, 80, 72], by: "cut" });
+  expect(readList("cuff", "1, 2, 0, 8, 0, 7, 2")).toEqual({ read: [120, 80, 72], by: "cut" });
+  expect(readList("cuff", "12 0\n80\n72")).toEqual({ read: [120, 80, 72], by: "cut" });
+  expect(readList("thermometer", "3, 6, 8")).toEqual({ read: [36.8], unit: "C", by: "cut" });
+  expect(readList("thermometer", "986")).toEqual({ read: [98.6], unit: "F", by: "cut" });
+  expect(readList("oximeter", "97\n64")).toEqual({ read: [97, 64], by: "cut" });
+  // A clock's line is left out; a digit short, a memory number among them, or nothing: the person settles it.
+  expect(readList("cuff", "10:42\n120\n80\n72")).toEqual({ read: [120, 80, 72], by: "cut" });
+  expect(readList("cuff", "12\n80\n72")).toEqual({ none: true });
+  expect(readList("cuff", "120\n80\n01\n72")).toEqual({ none: true });
+  expect(readList("cuff", "I can't read it")).toEqual({ none: true });
+  expect(readList("cuff", null)).toEqual({ none: true });
+  // Any weight is plausible, so only the point as it came breaks the tie; without it, several.
+  expect(readList("scale", "1042")).toEqual({ several: 2 });
+  expect(readList("scale", "104.2")).toEqual({ read: [104.2], by: "rows" });
+  expect(cutsOf("cuff", "1208072")).toHaveLength(1);
+});
+
+test("the plain list's counts put a single wrong cut apart", () => {
+  const photo = (id, ...texts) => ({ id, group: "cuff real", model: { listRuns: runs(...texts) } });
+  const known = { numbers: ["120", "80", "72"] };
+  const good = "120\n80\n72";
+  const groups = scoreList(
+    [
+      photo("a", good, "1 2 0 8 0 7 2", good),
+      photo("b", "128\n80\n72", "128\n80\n72", "128\n80\n72"),
+      photo("c", good, "12\n80\n72", null),
+      { id: "d", group: "cuff real", model: { runs: [] } },
+    ],
+    { a: known, b: known, c: known, d: known },
+  );
+  expect(groups["cuff real"]).toEqual({
+    photos: 3,
+    answers: 8,
+    failed: 1,
+    digits: { right: 4, wrong: 4 },
+    cut: { right: 4, wrong: 3, several: 0, none: 1, byRows: 0 },
+    unit: { right: 0, wrong: 0 },
+    sure: { right: 1, wrong: 1, notSure: 1 },
+  });
+  expect(reportList(groups)).toContain("ONE CUT AND WRONG 3");
+  expect(reportList({})).toContain("no answers");
+  const warm = scoreList([{ id: "t", group: "thermometer real", model: { listRuns: runs("98.6", "986") } }], {
+    t: { numbers: ["98.6"], unit: "F" },
+  });
+  expect(warm["thermometer real"].unit).toEqual({ right: 2, wrong: 0 });
+});
+
+test("a slipped digit is mostly caught on a cuff, and the made-up readings read clean", () => {
+  expect(slips("120").sort()).toEqual(["10", "102", "1120", "12", "1200", "1220", "20", "210"].sort());
+  const kinds = cutCheck();
+  for (const device of ["cuff", "oximeter", "thermometer"])
+    expect(kinds[device].clean).toBe(kinds[device].readings);
+  expect(kinds.cuff.caught).toBeGreaterThan(kinds.cuff.missed * 3);
+  // A scale's digits alone never give one cut: the point as it came, or the person, settles it.
+  expect(kinds.scale.clean).toBe(0);
+  expect(reportCutCheck(kinds)).toContain("MISSED");
 });
