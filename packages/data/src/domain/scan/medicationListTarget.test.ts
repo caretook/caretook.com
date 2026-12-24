@@ -97,7 +97,8 @@ describe("medicationListTarget", () => {
         "Metformin\t500 mg\t1\tok",
         "Warfarin\t5 mg\t1\tstopped",
       ),
-    ).toEqual(["Lisinopril: sure", "Metformin: sure", "Warfarin: stopped"]);
+      // "ok" there is a word no value took: the rows it stands in are left for the person to tick.
+    ).toEqual(["Lisinopril: unsure", "Metformin: unsure", "Warfarin: stopped"]);
     // A Stopped column: a day or a yes stops it, and "still taking" doesn't.
     expect(
       doubts(
