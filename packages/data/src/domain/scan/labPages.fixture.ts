@@ -1,0 +1,361 @@
+import type { LabKey } from "./labRules";
+import type { ScanLine } from "./scanText";
+
+import { at, typed } from "./pages.fixture";
+
+// Made-up lab reports: no real person, lab, portal, doctor or value. Each is the lines a PDF, a phone or a paste
+// would give, with the rows that are right. The rules were written against these; `labHeldout.fixture.ts` holds
+// the pages they were never fitted to. No index exports this, so the app never carries it.
+
+/**
+ * One value that is right, as a reading has it, each field as printed: `name`, `result` ("131", "<5",
+ * "Negative"), `unit`; a range printed as two numbers is `low` and `high` ("135", "145"), any other is
+ * `rangeText` as printed ("<200", "Negative"); `flag` is `low`, `high` or `abnormal` only where one is printed;
+ * `day` is the report's day (2026-12-03) where the page says one whose order is certain. A field left out isn't
+ * on the page.
+ */
+export type LabFixtureRow = {
+  values: Partial<Record<LabKey, string>>;
+  /** A row the page itself makes unsure: cells that don't line up, words nothing takes. */
+  doubt?: "unsure";
+};
+export type LabFixturePage = {
+  id: string;
+  /** What kind of paper or screen it is shaped like, in a few words. */
+  layout: string;
+  lines: readonly ScanLine[];
+  rows: readonly LabFixtureRow[];
+};
+
+export { at, typed };
+
+const pasted = (text: string) => typed(...text.trim().split("\n"));
+/** Cells parted by "|", each at its column's place; an empty line skips a row. */
+const printed = (columns: readonly number[], text: string): ScanLine[] =>
+  text
+    .trim()
+    .split("\n")
+    .flatMap((line, y) =>
+      line.split("|").flatMap((cell, i) => (cell.trim() ? [at(columns[i] ?? 0, y, cell.trim())] : [])),
+    );
+/** A right row: its range as printed ("135 - 145" is low and high), its flag as the reading has it. */
+const v = (name: string, result: string, unit = "", range = "", flag = ""): LabFixtureRow => {
+  const two = /^(-?[\d.]+)\s*-\s*(-?[\d.]+)$/.exec(range);
+  return {
+    values: {
+      name,
+      result,
+      ...(unit && { unit }),
+      ...(two ? { low: two[1]!, high: two[2]! } : range && { rangeText: range }),
+      ...(flag && { flag }),
+    },
+  };
+};
+const on = (day: string, ...rows: LabFixtureRow[]): LabFixtureRow[] =>
+  rows.map((row) => ({ ...row, values: { ...row.values, day } }));
+
+export const LAB_PAGES: readonly LabFixturePage[] = [
+  {
+    id: "L01TablePdf",
+    layout: "a table as a PDF gives it",
+    lines: printed(
+      [0, 260, 360, 420, 540],
+      `
+MAPLE EXAMPLE LABORATORY
+Patient: AVERY SAMPLEWOOD | | | | DOB: 03/14/1948
+Collected: 12/03/2026 07:55 | | | | Reported: 12/04/2026
+
+Test | Result | Flag | Units | Reference Range
+Sodium | 131 | L | mmol/L | 135 - 145
+Potassium | 4.1 | | mmol/L | 3.5 - 5.1
+Chloride | 101 | | mmol/L | 98 - 107
+Glucose | 126 | H | mg/dL | 70 - 99
+Creatinine | 0.9 | | mg/dL | 0.6 - 1.2
+Calcium | 9.4 | | mg/dL | 8.6 - 10.2
+`,
+    ),
+    rows: on(
+      "2026-12-03",
+      v("Sodium", "131", "mmol/L", "135 - 145", "low"),
+      v("Potassium", "4.1", "mmol/L", "3.5 - 5.1"),
+      v("Chloride", "101", "mmol/L", "98 - 107"),
+      v("Glucose", "126", "mg/dL", "70 - 99", "high"),
+      v("Creatinine", "0.9", "mg/dL", "0.6 - 1.2"),
+      v("Calcium", "9.4", "mg/dL", "8.6 - 10.2"),
+    ),
+  },
+  {
+    id: "L02TablePasted",
+    layout: "a table pasted from a portal, tabs between cells",
+    lines: pasted(`
+Lab results
+Date collected: 2026-11-18
+Test\tResult\tFlag\tUnits\tReference Range
+Hemoglobin\t11.2\tL\tg/dL\t12.0 - 15.5
+Hematocrit\t34.1\tL\t%\t36.0 - 46.0
+WBC\t6.8\t\t10^3/uL\t4.0 - 11.0
+Platelets\t412\tH\t10^3/uL\t150 - 400
+MCV\t88\t\tfL\t80 - 100
+`),
+    rows: on(
+      "2026-11-18",
+      v("Hemoglobin", "11.2", "g/dL", "12.0 - 15.5", "low"),
+      v("Hematocrit", "34.1", "%", "36.0 - 46.0", "low"),
+      v("WBC", "6.8", "10^3/uL", "4.0 - 11.0"),
+      v("Platelets", "412", "10^3/uL", "150 - 400", "high"),
+      v("MCV", "88", "fL", "80 - 100"),
+    ),
+  },
+  {
+    id: "L03OtherOrderPdf",
+    layout: "columns in another order, a column nobody knows, panel headings",
+    lines: printed(
+      [0, 240, 400, 480, 580, 660],
+      `
+Collected: 03-Dec-2026
+
+Component | Reference Range | Result | Units | Flag | Lab
+LIPID PANEL
+Cholesterol, Total | <200 | 228 | mg/dL | H | EX1
+HDL Cholesterol | >40 | 52 | mg/dL | | EX1
+LDL Cholesterol | <100 | 151 | mg/dL | H | EX1
+Triglycerides | <150 | 124 | mg/dL | | EX1
+THYROID
+TSH | 0.40 - 4.50 | 5.80 | mIU/L | H | EX2
+Free T4 | 0.8 - 1.8 | 1.1 | ng/dL | | EX2
+`,
+    ),
+    rows: on(
+      "2026-12-03",
+      v("Cholesterol, Total", "228", "mg/dL", "<200", "high"),
+      v("HDL Cholesterol", "52", "mg/dL", ">40"),
+      v("LDL Cholesterol", "151", "mg/dL", "<100", "high"),
+      v("Triglycerides", "124", "mg/dL", "<150"),
+      v("TSH", "5.80", "mIU/L", "0.40 - 4.50", "high"),
+      v("Free T4", "1.1", "ng/dL", "0.8 - 1.8"),
+    ),
+  },
+  {
+    id: "L04OtherOrderPasted",
+    layout: "pasted, another order, a status column, a panel heading",
+    lines: pasted(`
+Name\tYour Value\tStandard Range\tUnits\tStatus
+Comprehensive panel
+Albumin\t4.2\t3.5 - 5.0\tg/dL\tFinal
+Bilirubin, Total\t0.6\t0.1 - 1.2\tmg/dL\tFinal
+ALT\t61\t7 - 56\tU/L\tFinal
+AST\t33\t10 - 40\tU/L\tFinal
+eGFR\t58\t>=60\tmL/min/1.73m2\tFinal
+`),
+    rows: [
+      v("Albumin", "4.2", "g/dL", "3.5 - 5.0"),
+      v("Bilirubin, Total", "0.6", "mg/dL", "0.1 - 1.2"),
+      v("ALT", "61", "U/L", "7 - 56"),
+      v("AST", "33", "U/L", "10 - 40"),
+      v("eGFR", "58", "mL/min/1.73m2", ">=60"),
+    ],
+  },
+  {
+    id: "L05WordsPdf",
+    layout: "values in words and with a bound",
+    lines: printed(
+      [0, 260, 400, 460, 560],
+      `
+URINALYSIS
+Reported: December 4, 2026
+
+Test | Result | Flag | Units | Reference Range
+Color | Yellow | | | Yellow
+Glucose, urine | Negative | | | Negative
+Protein, urine | Trace | A | | Negative
+Nitrite | Positive | * | | Negative
+Specific gravity | 1.020 | | | 1.005 - 1.030
+C-reactive protein | <5 | | mg/L | <10
+Ferritin | >100 | | ng/mL | 20 - 250
+`,
+    ),
+    rows: on(
+      "2026-12-04",
+      v("Color", "Yellow", "", "Yellow"),
+      v("Glucose, urine", "Negative", "", "Negative"),
+      v("Protein, urine", "Trace", "", "Negative", "abnormal"),
+      v("Nitrite", "Positive", "", "Negative", "abnormal"),
+      v("Specific gravity", "1.020", "", "1.005 - 1.030"),
+      v("C-reactive protein", "<5", "mg/L", "<10"),
+      v("Ferritin", ">100", "ng/mL", "20 - 250"),
+    ),
+  },
+  {
+    id: "L06FlagsPasted",
+    layout: "every way a flag is printed",
+    lines: pasted(`
+Collected 11/20/2026
+Test\tResult\tFlag\tUnits\tRange
+Sodium\t128\tLL\tmmol/L\t135-145
+Potassium\t6.3\tHH\tmmol/L\t3.5-5.1
+BUN\t31\tHigh\tmg/dL\t7-25
+Magnesium\t1.4\tLow\tmg/dL\t1.7-2.4
+Phosphorus\t3.1\tNormal\tmg/dL\t2.5-4.5
+Lactate\t2.9\t*\tmmol/L\t0.5-2.2
+Troponin\t0.09\tA\tng/mL\t<0.04
+Bicarbonate\t24\tN\tmmol/L\t22-29
+`),
+    rows: on(
+      "2026-11-20",
+      v("Sodium", "128", "mmol/L", "135-145", "low"),
+      v("Potassium", "6.3", "mmol/L", "3.5-5.1", "high"),
+      v("BUN", "31", "mg/dL", "7-25", "high"),
+      v("Magnesium", "1.4", "mg/dL", "1.7-2.4", "low"),
+      v("Phosphorus", "3.1", "mg/dL", "2.5-4.5"),
+      v("Lactate", "2.9", "mmol/L", "0.5-2.2", "abnormal"),
+      v("Troponin", "0.09", "ng/mL", "<0.04", "abnormal"),
+      v("Bicarbonate", "24", "mmol/L", "22-29"),
+    ),
+  },
+  {
+    id: "L07FlagBesideValuePdf",
+    layout: "no flag or unit column: both printed in the result's cell",
+    lines: printed(
+      [0, 280, 460],
+      `
+Test | Result | Reference
+Hemoglobin A1c | 7.4 H % | 4.0 - 5.6
+Vitamin D, 25-OH | 22 L ng/mL | 30 - 100
+Vitamin B12 | 480 pg/mL | 200 - 900
+Hepatitis C antibody | Non-reactive | Non-reactive
+`,
+    ),
+    rows: [
+      v("Hemoglobin A1c", "7.4", "%", "4.0 - 5.6", "high"),
+      v("Vitamin D, 25-OH", "22", "ng/mL", "30 - 100", "low"),
+      v("Vitamin B12", "480", "pg/mL", "200 - 900"),
+      v("Hepatitis C antibody", "Non-reactive", "", "Non-reactive"),
+    ],
+  },
+  {
+    id: "L08SpanishPdf",
+    layout: "a Spanish table, the date day first",
+    lines: printed(
+      [0, 260, 380, 500],
+      `
+LABORATORIO EJEMPLO DEL ARCE
+Paciente: AVERY SAMPLEWOOD | | Fecha de nacimiento: 14/03/1948
+Fecha de toma: 03/04/2026
+
+Prueba | Resultado | Unidades | Valores de referencia
+Glucosa | 112 | mg/dL | 70 - 99
+Colesterol total | 185 | mg/dL | <200
+Creatinina | 1.0 | mg/dL | 0.6 - 1.2
+Hemoglobina | 13.8 | g/dL | 12.0 - 16.0
+Ácido úrico | 7.9 | mg/dL | 2.4 - 6.0
+`,
+    ),
+    rows: on(
+      "2026-04-03",
+      v("Glucosa", "112", "mg/dL", "70 - 99"),
+      v("Colesterol total", "185", "mg/dL", "<200"),
+      v("Creatinina", "1.0", "mg/dL", "0.6 - 1.2"),
+      v("Hemoglobina", "13.8", "g/dL", "12.0 - 16.0"),
+      v("Ácido úrico", "7.9", "mg/dL", "2.4 - 6.0"),
+    ),
+  },
+  {
+    id: "L09SpanishPasted",
+    layout: "a Spanish table pasted, a named month, flags in words",
+    lines: pasted(`
+Fecha de toma de muestra: 3 de diciembre de 2026
+Examen\tResultado\tIndicador\tUnidades\tRango de referencia
+Sodio\t133\tBajo\tmmol/L\t135 - 145
+Potasio\t4.4\t\tmmol/L\t3.5 - 5.1
+Triglicéridos\t210\tAlto\tmg/dL\t<150
+Sangre oculta\tNegativo\t\t\tNegativo
+`),
+    rows: on(
+      "2026-12-03",
+      v("Sodio", "133", "mmol/L", "135 - 145", "low"),
+      v("Potasio", "4.4", "mmol/L", "3.5 - 5.1"),
+      v("Triglicéridos", "210", "mg/dL", "<150", "high"),
+      v("Sangre oculta", "Negativo", "", "Negativo"),
+    ),
+  },
+  {
+    id: "L10WholeReportPdf",
+    layout: "a whole report: the patient's block, the table, a footer",
+    lines: printed(
+      [0, 250, 340, 400, 500],
+      `
+NORTHGATE EXAMPLE LABORATORY
+100 Placeholder Road, Faketown | | | | Phone: 555-555-0100
+Patient: AVERY SAMPLEWOOD | | | Sex: F
+DOB: 03/14/1948 | | | Patient ID: 00123456
+Ordering physician: Dr. R. Placeholder | | | Accession: EX-204
+Date collected | | Date received | | Date reported
+2026-12-01 | | 2026-12-01 | | 2026-12-02
+
+Test | Result | Flag | Units | Reference range
+Sodium | 139 | | mmol/L | 135 - 145
+Potassium | 3.2 | L | mmol/L | 3.5 - 5.1
+Carbon dioxide | 26 | | mmol/L | 22 - 29
+Urea nitrogen | 18 | | mg/dL | 7 - 25
+Glucose | 94 | | mg/dL | 70 - 99
+
+Comment: Sample was received in good condition.
+This report is made up and is for testing only. Results should be read by your own doctor.
+Laboratory director: Dr. L. Exampleson | | | | Page 1 of 1
+`,
+    ),
+    rows: on(
+      "2026-12-01",
+      v("Sodium", "139", "mmol/L", "135 - 145"),
+      v("Potassium", "3.2", "mmol/L", "3.5 - 5.1", "low"),
+      v("Carbon dioxide", "26", "mmol/L", "22 - 29"),
+      v("Urea nitrogen", "18", "mg/dL", "7 - 25"),
+      v("Glucose", "94", "mg/dL", "70 - 99"),
+    ),
+  },
+  {
+    id: "L11TwoPagesPdf",
+    layout: "a table that goes on over a second page, its header again",
+    lines: [
+      ...printed(
+        [0, 260, 360, 460],
+        `
+Collection Date: 12/15/2026
+Test Name | Result | Units | Reference Interval
+WBC | 7.2 | 10^3/uL | 4.0 - 11.0
+RBC | 4.6 | 10^6/uL | 4.2 - 5.4
+Hemoglobin | 13.9 | g/dL | 12.0 - 15.5
+Page 1 of 2
+`,
+      ).map((line) => ({ ...line, page: 0 })),
+      ...printed(
+        [0, 260, 360, 460],
+        `
+Test Name | Result | Units | Reference Interval
+Neutrophils | 61 | % | 40 - 70
+Lymphocytes | 29 | % | 20 - 45
+Page 2 of 2
+`,
+      ).map((line) => ({ ...line, page: 1 })),
+    ],
+    rows: on(
+      "2026-12-15",
+      v("WBC", "7.2", "10^3/uL", "4.0 - 11.0"),
+      v("RBC", "4.6", "10^6/uL", "4.2 - 5.4"),
+      v("Hemoglobin", "13.9", "g/dL", "12.0 - 15.5"),
+      v("Neutrophils", "61", "%", "40 - 70"),
+      v("Lymphocytes", "29", "%", "20 - 45"),
+    ),
+  },
+  {
+    id: "L12UnsureDatePasted",
+    layout: "a date nothing names, and a bare one whose order no heading tells",
+    lines: pasted(`
+04/05/2026
+Analyte\tValue\tUnits\tNormal range
+Iron\t62\tug/dL\t50 - 170
+Transferrin\t250\tmg/dL\t200 - 360
+`),
+    rows: [v("Iron", "62", "ug/dL", "50 - 170"), v("Transferrin", "250", "mg/dL", "200 - 360")],
+  },
+];
