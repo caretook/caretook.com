@@ -3,6 +3,7 @@ import type { MedicationSchedule, MedicationType } from "@caretook/data/schema";
 import type { PickableProvider } from "../providers/providerPicker";
 import type { ProviderRole } from "./medicationProviders";
 
+import { readsNoName } from "@caretook/data/domain";
 import { MEDICATION_LIMITS } from "@caretook/data/schema";
 import { formString } from "../core/form";
 import { fold } from "../providers/providerDirectory";
@@ -109,9 +110,10 @@ export function fillFromScan({
     const is = now(TEXT_FIELDS[key]);
     // Empty, or still the last scan's.
     if (is && is !== before[key]?.value) continue;
-    // A name on no list, and none clearly nearest: filled as read, with the nearest offered under it.
+    // A name on no list, and none clearly nearest: filled as read, with the nearest offered under it. Not what
+    // is only a salt's or a release's word or the brand noted beside the name: that is shown, the box left empty.
     const read = key === "name" ? (scan.nameRead?.text ?? "") : "";
-    const asRead = read.length > (LONGEST.name ?? Infinity) ? "" : read;
+    const asRead = read.length > (LONGEST.name ?? Infinity) || readsNoName(read) ? "" : read;
     const value = textOf(scan, key) || asRead;
     if (!value && !is) continue;
     fill[key] = { value, scan: turn };

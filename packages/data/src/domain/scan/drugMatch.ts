@@ -131,6 +131,20 @@ export function nearDrug(text: string, names: DrugNames): string | null {
   return name ? matchDrug(said.map((one) => (one === word ? name : one)).join(" "), names) : null;
 }
 
+/**
+ * Whether what was read is no name of its own: only a salt's or a release's word, or the end of one, with the
+ * medicine's own out of view ("HCL", "NATE ER"), or the brand a label notes beside the name ("for TOPROL XL").
+ * A whole name never reads so, so a box left empty for it loses no right name.
+ */
+export function readsNoName(text: string): boolean {
+  const said = words(text);
+  if (said.includes("for")) return true;
+  const ends = (word: string) => word.length >= 3 && [...SALTS].some((salt) => salt.endsWith(word));
+  const isPart = (word: string) => SALTS.has(word) || RELEASES.has(word) || ends(word);
+  // A letter or two before it is the end of the name the edge of view cut ("E HCL").
+  return said.some(isPart) && said.every((word) => isPart(word) || word.length <= 2);
+}
+
 /** Up to `limit` listed names nearest to what was read, the nearest first: to offer, never to fill in. */
 export function nearestDrugs(text: string, names: DrugNames, limit = 5): string[] {
   const said = words(text).filter((word) => !SALTS.has(word) && !RELEASES.has(word));

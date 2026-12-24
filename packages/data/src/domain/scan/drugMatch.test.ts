@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { drugNames, matchDrug, nearDrug, nearestDrugs } from "./drugMatch";
+import { drugNames, matchDrug, nearDrug, nearestDrugs, readsNoName } from "./drugMatch";
 
 const NAMES = drugNames([
   "Hydralazine",
@@ -63,4 +63,27 @@ describe("nearDrug", () => {
     expect(near("LISINOPRII FORTF")).toBeNull();
     expect(near("LISXXOPRXX")).toBeNull();
   });
+});
+
+describe("readsNoName", () => {
+  it.each([
+    "HCL",
+    "SUCCINATE ER",
+    "CALCIUM",
+    "CIUM",
+    "NATE ER",
+    "E HCL",
+    "for TOPROL XL",
+    "eric for TOPROL XL",
+  ])("%s is no name of its own", (text) => expect(readsNoName(text)).toBe(true));
+
+  it.each([
+    "ZORVATANE",
+    "BRELQUIN HCL",
+    "VEXITROL SUCCINATE ER",
+    "PRAZOLE",
+    "INE HCL",
+    "OPROL XL",
+    "Forxiga",
+  ])("%s may be a name", (text) => expect(readsNoName(text)).toBe(false));
 });

@@ -54,6 +54,7 @@ const RULES: readonly Rule[] = [
 /** "Take 1 tablet daily": once, but "take 3 tablets daily" may be spread over the day. */
 const DAILY = new RegExp(`\\b${PER_DAY}${MEALS}`);
 const ONE_A_DAY = /\b(?:1|one|1\/2|half|a|an)\b/;
+const SAID_AGAIN = new RegExp(`\\(\\s*(?:\\d+|${Object.keys(NUMBERS).join("|")})\\s*\\)`, "g");
 const EVERY = new RegExp(`\\bevery ${HOURS} (?:hours?|hrs?)\\b`);
 const AS_NEEDED = /\b(?:as|if|when) needed\b/;
 
@@ -91,8 +92,8 @@ export function scheduleFrom(
 ): MedicationSchedule | null {
   const text = directions
     .toLowerCase()
-    // "every 8 (eight) hours", "2 (two) times a day".
-    .replace(/\(\s*(?:\d+|[a-z]+)\s*\)/g, " ")
+    // "every 8 (eight) hours", "2 (two) times a day": only a number said again, never another word ("(PRN)").
+    .replace(SAID_AGAIN, " ")
     .replace(/[.;:]+(?=\s|$)/g, " ")
     .replace(/\s+/g, " ")
     .trim();

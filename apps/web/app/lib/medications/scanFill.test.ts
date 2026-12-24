@@ -89,6 +89,12 @@ describe("fillFromScan", () => {
     expect(typed.nameRead).toBeNull();
   });
 
+  it.each(["HCL", "SUCCINATE ER", "for TOPROL XL"])("shows %s as read and leaves the box empty", (text) => {
+    const nameRead = { text, nearest: [] };
+    expect(fill({ nameRead }).name).toBeUndefined();
+    expect(fill({ nameRead }).nameRead).toEqual(nameRead);
+  });
+
   it("proposes the schedule of the directions it read, else unknown; never over the person's", () => {
     const schedule = { type: "asNeeded" as const };
     expect(fill({ directions: "TAKE 1 AS NEEDED", schedule }).schedule).toMatchObject({
