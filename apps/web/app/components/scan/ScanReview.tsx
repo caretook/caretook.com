@@ -649,7 +649,11 @@ function ReviewItem<Key extends string>({
                           </span>
                         </span>
                       ) : (
-                        <AddMark text={t("review.add")} />
+                        // A value the page should have had and didn't give is in doubt too: the mark says so.
+                        <span className="flex min-w-0 items-center gap-1">
+                          {doubted(field) && <Doubt />}
+                          <AddMark text={t("review.add")} />
+                        </span>
                       )}
                     </span>
                   )}

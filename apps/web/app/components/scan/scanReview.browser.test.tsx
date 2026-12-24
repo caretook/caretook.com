@@ -428,4 +428,27 @@ describe("the review of a scanned page", () => {
     await userEvent.keyboard("{Enter}");
     await expect.element(page.getByRole("button", { name: "Edit Size, LARGE" })).toBeVisible();
   });
+
+  test("a row whose doubt is all in one value marks that value, opens with the cursor in it, and is asked nothing else", async () => {
+    await open(undefined, [
+      row("Alpha", "small"),
+      {
+        reading: { values: { name: "Golf" }, unsure: ["size"] },
+        source: "Golf as printed",
+        doubt: "unsure",
+        byField: true,
+      },
+    ]);
+    // The "?" stands where the value would be; the row has no badge of its own to guess from.
+    expect(marks()[1]).toEqual(["unticked"]);
+    expect(rows()[1]?.querySelector("[data-scan-add='size'] svg.text-warning")).not.toBeNull();
+    // Done on the row above it under "look closer" is not needed: a tap opens it on the value in doubt.
+    await inRow(1).getByRole("button", { name: "Edit Name, Golf" }).click();
+    await userEvent.keyboard("{Escape}");
+    await inRow(1).getByRole("button", { name: "Add Size" }).click();
+    await expect.element(inRow(1).getByRole("textbox", { name: "Size" })).toHaveFocus();
+    expect(rows()[1]?.querySelector("[data-scan-said='size']")).not.toBeNull();
+    await userEvent.keyboard("huge{Enter}");
+    await expect.poll(() => marks()[1]).toEqual(["ticked", "checked"]);
+  });
 });
