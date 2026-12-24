@@ -19,6 +19,8 @@ export type ScanField<Key extends string = string> = {
   needed?: true;
   /** Says which record it is (a prescription's number): the next scan that reads the same value is the same one. */
   tells?: true;
+  /** Marks one record off from another (a medicine's name, its strength): a scan that reads another value is another one. */
+  marks?: true;
 };
 
 /**

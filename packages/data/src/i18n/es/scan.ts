@@ -22,6 +22,7 @@ export default {
     another: {
       done: "Listo, otro más",
       next: "Guardado. Muestra el siguiente.",
+      scanIt: "Escanéalo",
       taken: "Página leída.",
       waiting_one: "{{count}} por revisar",
       waiting_many: "{{count}} por revisar",

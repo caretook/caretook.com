@@ -23,6 +23,7 @@ export const scan = defineNamespace("scan", {
   another: {
     done: "Done, scan another",
     next: "Kept. Show the next one.",
+    scanIt: "Scan it",
     taken: "Page read.",
     waiting_one: "{{count}} to check",
     waiting_other: "{{count}} to check",

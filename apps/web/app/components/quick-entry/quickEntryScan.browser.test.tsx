@@ -465,6 +465,53 @@ describe("one scan after another", () => {
     expect(says(1)[0]).toContain("Lisinopril");
   });
 
+  // The user, on the phone, 2026-12-24: "done, scan another doesn't work. it clears the data but doesn't start
+  // the next scan correctly". Two bottles of one pharmacy share most of their words.
+  const sibling = (drug: string, rx: string) => ({
+    lines: LABEL.lines.map((line) =>
+      line.text.startsWith("LISINOPRIL")
+        ? { ...line, text: drug }
+        : line.text.startsWith("Rx#")
+          ? { ...line, text: `Rx# ${rx}` }
+          : line,
+    ),
+  });
+  const keepFirst = async () => {
+    await open();
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    await expect.poll(() => (capture.show(LABEL), read())).toBe(9);
+    await userEvent.click(inScan("Done, scan another"));
+    await expect.poll(lines).toEqual(["medicationLabel"]);
+  };
+
+  test.each([
+    [
+      "another medicine from the same pharmacy, for the same person, taken the same way",
+      "METFORMIN 500 MG TABLET",
+      "Metformin",
+    ],
+    ["the same medicine at another strength", "LISINOPRIL 20 MG TABLET", "Lisinopril"],
+  ])("the next bottle reads though most of its words were on the last: %s", async (_, drug, name) => {
+    await keepFirst();
+    const next = sibling(drug, "6104555");
+    await expect.poll(() => (capture.show(next), read())).toBe(9);
+    expect(fieldSays("Name")).toContain(name);
+    expect(fieldSays("Strength")).toContain(drug.includes("20") ? "20 mg" : "500 mg");
+    expect(fieldSays("Rx number")).toContain("6104555");
+    await userEvent.click(inScan("Done"));
+    await expect.poll(lines).toEqual(["medicationLabel", "medicationLabel"]);
+  });
+
+  test("a bottle it takes for the last one is never a dead end: Scan it reads it", async () => {
+    await keepFirst();
+    capture.show(LABEL);
+    for (let frame = 0; frame < 3; frame++) await new Promise(requestAnimationFrame);
+    expect(read()).toBe(0);
+    await userEvent.click(inScan("Scan it"));
+    await expect.poll(() => (capture.show(LABEL), read())).toBe(9);
+  });
+
   test("a page from a photo waits for the choice; scan another keeps it and the screen stays for the next", async () => {
     await open();
     await scanPhoto(TABLE.lines);
