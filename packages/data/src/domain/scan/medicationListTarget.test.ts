@@ -301,6 +301,38 @@ describe("medicationListTarget", () => {
     ]);
   });
 
+  it("reads directions after a label that may name the reason as directions, never as a proved reason", () => {
+    const of = (...lines: string[]) =>
+      rowsOf(typed(...lines)).map(({ reading: { values }, doubt }) =>
+        [values.directions ?? "-", values.reason ?? "-", doubt ?? "sure"].join(" | "),
+      );
+    expect(
+      of(
+        "Lisinopril 10 mg tablet",
+        "Use: Take 1 tablet daily",
+        "Metformin 500 mg tablet",
+        "Uso: Tomar 1 tableta al día",
+        "Losartan 50 mg tablet",
+        "Take: 1 tablet daily",
+        "Sertraline 50 mg tablet - Use: Take 1 tablet daily",
+      ),
+    ).toEqual([
+      "Take 1 tablet daily | - | sure",
+      "Tomar 1 tableta al día | - | sure",
+      "1 tablet daily | - | sure",
+      "Take 1 tablet daily | - | sure",
+    ]);
+    // What it is for under the same label is the reason still; with a word of how in it, for the person's look.
+    expect(
+      of(
+        "Lisinopril 10 mg tablet",
+        "Use: high blood pressure",
+        "Metformin 500 mg tablet",
+        "Use: pain at night",
+      ),
+    ).toEqual(["- | high blood pressure | sure", "- | pain at night | unsure"]);
+  });
+
   it("keeps what a medicine is for out of its directions, in a value of its own", () => {
     const of = (...lines: string[]) =>
       rowsOf(typed(...lines)).map(({ reading: { values, unsure }, doubt, byField }) =>
