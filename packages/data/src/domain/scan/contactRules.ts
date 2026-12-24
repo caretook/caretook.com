@@ -550,7 +550,10 @@ export function contactRows(text: Pick<ScanText, "lines">): ScanRow<ContactField
     const start = opening(top, header)!;
     const person = !isPlaceKind(start.kind);
     const values: Reading<ContactField>["values"] = { name: start.name, kind: start.kind };
+    /** A doubt about the row as a whole: whose a line is, or what it says. */
     let unsure = entry.some((row) => row.unsure);
+    /** The values a doubt is all about: a second one read, or one that may be the next contact's. */
+    const unsureOf = new Set<ContactField>();
     /** A line that may be someone else's name: what follows it is taken by nobody. */
     let closed = false;
     /** The row a phone or an address first stood in. */
@@ -564,13 +567,13 @@ export function contactRows(text: Pick<ScanText, "lines">): ScanRow<ContactField
     const phone = (number: string, at: number) => {
       if (closed) return;
       if (!values.phone) values.phone = number;
-      else if (digitsOf(values.phone) !== digitsOf(number)) unsure = true;
+      else if (digitsOf(values.phone) !== digitsOf(number)) unsureOf.add("phone");
       if (reachedAt < 0) reachedAt = at;
     };
     const street = (line: string, at: number) => {
       if (closed) return;
       // A second address, apart from the first, may be the next contact's.
-      if (address.length && !addressOpen) unsure = true;
+      if (address.length && !addressOpen) unsureOf.add("address");
       // Filling first, it is shown with the first, the row in doubt: nothing read is left out.
       if (FILL_FIRST || !address.length || addressOpen) address.push(line.trim());
       addressOpen = true;
@@ -582,18 +585,19 @@ export function contactRows(text: Pick<ScanText, "lines">): ScanRow<ContactField
       if (!plain) return;
       // Under a line of its own with a phone or an address, it may be a heading over the next contact.
       if (reachedAt > 0 && at > reachedAt) {
-        unsure = true;
+        unsureOf.add("specialty");
         if (FILL_FIRST && !values.specialty) values.specialty = plain;
       } else if (!values.specialty) values.specialty = plain;
       else if (fold(values.specialty) === fold(plain)) return;
       // A role and a specialty, one right under the other, are both theirs.
       else if (saidAt === step - 1) values.specialty = `${values.specialty}, ${plain}`;
-      else unsure = true;
+      else unsureOf.add("specialty");
       saidAt = step;
     };
     const worksAt = (name: string) => {
       if (closed) return;
-      if (!person || (values.placeName && fold(values.placeName) !== fold(name))) unsure = true;
+      if (!person) unsure = true;
+      else if (values.placeName && fold(values.placeName) !== fold(name)) unsureOf.add("placeName");
       else values.placeName = name;
     };
     const left = (said: string) => {
@@ -683,10 +687,13 @@ export function contactRows(text: Pick<ScanText, "lines">): ScanRow<ContactField
 
     // A name with nothing beside it may be one a page only mentions.
     const bare = !values.phone && !values.address && !values.specialty && !values.placeName;
+    const whole = unsure || bare;
     return {
-      reading: { values, unsure: [] },
+      // The values in doubt are named, and their row is in doubt with them.
+      reading: { values, unsure: [...unsureOf] },
       source: entry.map((row) => row.text).join("\n"),
-      ...((unsure || bare) && { doubt: "unsure" as const }),
+      ...((whole || unsureOf.size > 0) && { doubt: "unsure" as const }),
+      ...(!whole && unsureOf.size > 0 && { byField: true as const }),
     };
   };
 

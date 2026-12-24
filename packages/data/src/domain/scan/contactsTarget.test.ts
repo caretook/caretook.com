@@ -143,6 +143,25 @@ describe("a contact's lines", () => {
     ]);
   });
 
+  it("names the value a row's doubt is about, and says when the doubt is all in it", () => {
+    const of = (...lines: string[]) =>
+      rowsOf(typed(...lines)).map(({ reading, doubt, byField }) => [doubt, reading.unsure, byField]);
+    // A second phone, a specialty under a phone: the value is the doubt, and seeing to it settles the row.
+    expect(of("Dr. Lark", "555-555-0100", "555-555-0105")).toEqual([["unsure", ["phone"], true]]);
+    expect(of("Mira Lark, MD", "555-555-0101", "Cardiology", "Dev Okafor, NP", "555-555-0142")).toEqual([
+      ["unsure", ["specialty"], true],
+      [undefined, [], undefined],
+    ]);
+    // A line that may be another name is no value's doubt: the row's.
+    expect(of("Mira Lark, MD", "Cardiology", "Robin Example", "555-555-0150")).toEqual([
+      ["unsure", [], undefined],
+    ]);
+    // Both: the value is named, and the row stays in doubt after it.
+    expect(of("Mira Lark, MD", "555-555-0101", "555-555-0105", "Robin Example")).toEqual([
+      ["unsure", ["phone"], undefined],
+    ]);
+  });
+
   it("shows what stands under a line that may be another name, and doubts the row", () => {
     const [row] = one("Mira Lark, MD", "Cardiology", "Robin Example", "555-555-0150", "9 Sample Rd");
     expect(row).toEqual({

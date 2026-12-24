@@ -19,7 +19,10 @@ export type ScanField<Key extends string = string> = {
   needed?: true;
 };
 
-/** Each field's value, or nothing; `unsure`: seen with more than one value, so it has none. */
+/**
+ * Each field's value, or nothing. `unsure`: the fields not settled. A label's has no value (seen with more than
+ * one); a page row's may have one, the value its row's doubt is about (`ScanRow.byField`).
+ */
 export type Reading<Key extends string = string> = {
   values: Partial<Record<Key, string>>;
   unsure: readonly Key[];

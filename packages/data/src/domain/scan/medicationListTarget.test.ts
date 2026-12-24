@@ -270,6 +270,46 @@ describe("medicationListTarget", () => {
       [values.name ?? `? ${values.nameRead}`, values.strength, doubt].filter(Boolean).join(" "),
     );
 
+  it("names the value a row's doubt is about, and says when the doubt is all in it", () => {
+    const of = (...lines: string[]) =>
+      rowsOf(typed(...lines)).map(({ reading, doubt, byField }) =>
+        [reading.values.name, doubt, reading.unsure.join("+"), byField && "by field"]
+          .filter(Boolean)
+          .join(" "),
+      );
+    const after = ["Take 1 tablet daily", "Metformin 500 mg tablet", "Take 1 tablet daily"];
+    // A misread digit mended into the strength, or a letter into the name: that value's doubt alone.
+    expect(of("Lisinopril 1O mg tablet", ...after)).toEqual([
+      "Lisinopril unsure strength by field",
+      "Metformin",
+    ]);
+    expect(of("L1sinopril 10 mg tablet", ...after)).toEqual(["Lisinopril unsure name by field", "Metformin"]);
+    // Directions that break off are the directions' doubt.
+    expect(of("Lisinopril 10 mg tablet", "Take 1 tablet daily with water and", ...after.slice(1))).toEqual([
+      "Lisinopril unsure directions by field",
+      "Metformin",
+    ]);
+    // A word no value took is no value's doubt, and the page then leaves no row sure.
+    expect(of("Lisinopril 10 mg tablet", "Take 1 tablet daily", "hypertension", ...after.slice(1))).toEqual([
+      "Lisinopril unsure",
+      "Metformin page",
+    ]);
+    // Where the page itself is in doubt, a row's doubt is never all in its values: the value is still named.
+    expect(of("Lisinopril 10 mg tablet", "Metformin 500 mg tablet", "Take 1 tablet daily")).toEqual([
+      "Lisinopril unsure directions",
+      "Metformin page",
+    ]);
+  });
+
+  it("names a row's doubted values only where the row is in doubt: a name alone unticks nothing", () => {
+    for (const page of MEDICATION_PAGES)
+      for (const { reading, doubt, byField } of rowsOf(page.lines)) {
+        const filled = reading.unsure.filter((key) => reading.values[key]);
+        if (filled.length) expect(doubt, page.id).toBe("unsure");
+        if (byField) expect([doubt, reading.unsure.length > 0], page.id).toEqual(["unsure", true]);
+      }
+  });
+
   it("reads two medicines on one line as two, and a combination as one", () => {
     expect(pasted("Lisinopril 10 mg tablet, Metformin 500 mg tablet", "Losartan 50 mg tablet")).toEqual([
       "Lisinopril 10 mg",
