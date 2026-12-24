@@ -14,7 +14,7 @@ export default {
       placeholder: "Anota lo que pasó…",
       label: "¿Qué pasó?",
       dictationHint: "Toca el micrófono del teclado para decirlo en voz alta en lugar de escribirlo.",
-      scan: "Escanear una etiqueta, una lista o una página",
+      scan: "Escanear una etiqueta, una lista o un informe",
       pdf: "PDF",
       scanPlaceholder: "Escribe, pega o escanea…",
       pastePlaceholder: "Escribe o pega…",
