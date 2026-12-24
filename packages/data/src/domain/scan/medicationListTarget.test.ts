@@ -88,6 +88,15 @@ describe("medicationListTarget", () => {
       ["Penicillin", "500 mg", null],
       ["Aspirin", "100 IU", null],
     ]);
+    // The word the page printed is kept beside the listed name, and beside no name printed as listed.
+    expect(
+      rowsOf(
+        typed("Metformina 500 mg - 1 tableta cada mañana", "Lisinopril 10 mg - 1 tableta cada mañana"),
+      ).map(({ reading }) => [reading.values.name, reading.values.nameRead]),
+    ).toEqual([
+      ["Metformin", "Metformina"],
+      ["Lisinopril", undefined],
+    ]);
     // A letter off that no language's ending explains is still the name's doubt.
     expect(
       rowsOf(

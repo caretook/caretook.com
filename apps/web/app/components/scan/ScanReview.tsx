@@ -722,6 +722,11 @@ function ReviewItem<Key extends string>({
       >
         <span className="min-w-0 grow">
           <span className="block font-medium wrap-anywhere">{saidOf(named)}</span>
+          {words.under?.(named.key, row.values) && (
+            <span className="text-muted block text-sm wrap-anywhere" data-scan-under="">
+              {words.under(named.key, row.values)}
+            </span>
+          )}
           {doubtMark(named)}
         </span>
         <Pencil aria-hidden="true" className="text-muted mt-1 size-3.5 shrink-0" />

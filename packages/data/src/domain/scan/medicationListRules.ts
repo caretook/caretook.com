@@ -25,7 +25,10 @@ import { FILL_FIRST, scanTokens } from "./scanText";
 // whatever a block holds that no field took, or that may be its neighbour's,
 // leaves the whole row in doubt: fewer rows sure, never a wrong one.
 
-/** What a list's row says of a medicine. `nameRead`: the name as printed, when it isn't a listed one. */
+/**
+ * What a list's row says of a medicine. `nameRead`: the name as printed, when it isn't a listed one, or beside
+ * the listed `name` it stands for where the page spells that as another language does ("Metformina").
+ */
 export type ListedField =
   /** `reason`: what it is taken for, where the page says so beside it. */
   Extract<LabelField, "name" | "nameRead" | "strength" | "form" | "directions"> | "reason";
@@ -849,8 +852,8 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
   const isName = isNameLine(lists.matchName);
   const listed = (word: string) => lists.matchName(word) !== null;
   const pageNote = (said: string) => isPageNote(said, listed);
-  /** The words printed as another language spells a listed name. */
-  const otherSpelled = new Set<string>();
+  /** The words printed as another language spells a listed name, each as printed with the name it stands for. */
+  const otherSpelled = new Map<string, { printed: string; listed: string }>();
   /** The lines `clean` mended a misread name in. */
   const mended = new Set<string>();
   /** A line without its bullet, and without the brands a list gives beside the name. */
@@ -878,7 +881,7 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
     const plain = spelled.replace(/^\p{L}{6,}(?![\p{L}\d])/u, (word) => {
       if (lists.matchName(word) !== null || DIRECTIONS_WORDS.has(foldSearchText(word))) return word;
       const other = otherSpelling(word);
-      if (other) otherSpelled.add(foldSearchText(word));
+      if (other) otherSpelled.set(foldSearchText(word), { printed: word, listed: other });
       return other ?? word;
     });
     const brandless = plain
@@ -2615,9 +2618,19 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
           held.map((row) => row.text.trim()),
         );
     }
+    // The word the page prints where the listed name stands for another language's spelling of it: kept
+    // beside the name, to be shown with it. The name is the listed one and in no doubt for it.
+    const spelled = values.name
+      ? tokens(source)
+          .map((token) => otherSpelled.get(token))
+          .find((other) => other && foldSearchText(values.name!).startsWith(foldSearchText(other.listed)))
+      : undefined;
+    const reading = spelled
+      ? { ...block.reading, values: { ...block.reading.values, nameRead: spelled.printed } }
+      : block.reading;
     found.push({
       // Which values a row's doubt is about is said only of a row in doubt for them.
-      reading: inDoubt ? named(block.reading, doubted) : block.reading,
+      reading: inDoubt ? named(reading, doubted) : reading,
       source,
       ...(stopped && { doubt: "stopped" as const }),
       ...(inDoubt && { doubt: "unsure" as const }),
