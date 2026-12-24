@@ -4,6 +4,7 @@
 import { execFileSync } from "node:child_process";
 import {
   chmodSync,
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -75,11 +76,65 @@ export const rawNames = (dir) => readdirSync(dir).filter(isRecordingName).sort()
 export function writeRaw(dir, name, text) {
   if (!isRecordingName(name)) throw new Error("not a recording's file name");
   const path = join(dir, name);
-  const part = join(dir, `.${name}.part`);
-  writeFileSync(part, text, { mode: 0o600 });
-  chmodSync(part, 0o600);
-  renameSync(part, path);
+  const part = join(dir, `.${name}${PART}`);
+  try {
+    writeFileSync(part, text, { mode: 0o600 });
+    chmodSync(part, 0o600);
+    renameSync(part, path);
+  } catch (error) {
+    // Half a recording is still a real label's words: it doesn't stay.
+    rmSync(part, { force: true });
+    throw error;
+  }
   return path;
+}
+
+/** How a file on its way into the folder ends, until it is whole. */
+const PART = ".part";
+/** Where a file from the phone that can't be read as a recording is kept, as it is: the phone keeps its own. */
+export const UNREADABLE_FOLDER = "unreadable";
+
+/** The files kept because they couldn't be read as recordings, by name. */
+export const unreadableNames = (dir) =>
+  existsSync(join(dir, UNREADABLE_FOLDER))
+    ? readdirSync(join(dir, UNREADABLE_FOLDER)).filter(isRecordingName).sort()
+    : [];
+
+/**
+ * Keeps a file the phone gave that is no recording, byte for byte and for its owner only, so that nothing which
+ * happens to the phone's copy can lose it. Never under a recording's place: nothing replays or trusts it.
+ */
+export function keepUnreadable(dir, name, from) {
+  if (!isRecordingName(name)) throw new Error("not a recording's file name");
+  const folder = join(dir, UNREADABLE_FOLDER);
+  mkdirSync(folder, { recursive: true, mode: 0o700 });
+  chmodSync(folder, 0o700);
+  const part = join(folder, `.${name}${PART}`);
+  try {
+    copyFileSync(from, part);
+    chmodSync(part, 0o600);
+    renameSync(part, join(folder, name));
+  } catch (error) {
+    rmSync(part, { force: true });
+    throw error;
+  }
+}
+
+/**
+ * Removes what a pull that was killed left behind: its folder for files on their way and any half-written file.
+ * Each can hold a real label's words. Answers how many went.
+ */
+export function clearStale(dir) {
+  let gone = 0;
+  for (const folder of [dir, join(dir, UNREADABLE_FOLDER)]) {
+    if (!existsSync(folder)) continue;
+    for (const name of readdirSync(folder)) {
+      if (!(name.startsWith(".pull-") || (name.startsWith(".") && name.endsWith(PART)))) continue;
+      rmSync(join(folder, name), { recursive: true, force: true });
+      gone++;
+    }
+  }
+  return gone;
 }
 
 /**

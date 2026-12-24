@@ -13,7 +13,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { allowed, COMMITTED_FOLDER, isRecording } from "./checkRecordings.mjs";
-import { isRecordingName, recordingsPlace } from "./recordingsDir.mjs";
+import { isRecordingName, recordingsPlace, UNREADABLE_FOLDER, unreadableNames } from "./recordingsDir.mjs";
 
 /** The system's word list: a plain word in it is nobody's. Names stand there with a capital and stay refused. */
 const WORD_LIST = "/usr/share/dict/words";
@@ -123,6 +123,9 @@ export function recordedTokens(dir) {
     for (const text of texts({ frames: recording.frames, reading: recording.reading }, []))
       for (const token of tokens(text)) all.add(token);
   }
+  // A file the pull kept because it couldn't be read: every word in it is guarded, as written.
+  for (const name of unreadableNames(dir))
+    for (const token of tokens(readFileSync(join(dir, UNREADABLE_FOLDER, name), "utf8"))) all.add(token);
   return all;
 }
 
@@ -158,14 +161,24 @@ export function addedLines(diff, exempt = () => false) {
  * Inside a longer word it is another word ("rivers" is not in "drivers").
  */
 export function inRepo(cwd, base, token) {
+  let lines;
   try {
-    git(cwd, ["grep", "-q", "-i", "-I", "-w", "-F", "-e", token, base]);
-    return true;
+    lines = git(cwd, ["grep", "-h", "-i", "-I", "-F", "-e", token, base]);
   } catch (error) {
     // git grep's own "not found"; anything else is a failure, and no answer.
     if (error.status === 1) return false;
-    throw error;
+    // Its own message, since git's holds the command and so the word.
+    // eslint-disable-next-line preserve-caught-error -- the caught error's text says the word this must never say
+    throw new Error(
+      `git grep failed (exit ${error.status ?? "none"}) while asking what the repo had at ${base}`,
+    );
   }
+  // A word's ends are judged here: git takes an accented letter for a word's end.
+  const whole = new RegExp(
+    `(?<![\\p{L}\\p{N}])${token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`,
+    "iu",
+  );
+  return lines.split("\n").some((line) => whole.test(line));
 }
 
 /**

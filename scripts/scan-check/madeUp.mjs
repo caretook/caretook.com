@@ -127,28 +127,28 @@ function plainShape(recording) {
   if (!Object.entries(reader).every(([key, value]) => (key === "frame" ? numbers(value) : plain(value))))
     return false;
   return recording.frames.every(
-    ({ text }) =>
-      text.barcodes.every((code) => only(code, ["kind", "value"])) &&
-      text.lines.every(
-        (row) =>
-          only(row, ROW_KEYS) &&
-          (row.box === undefined || numbers(row.box)) &&
-          ["tilt", "page", "confidence"].every(
-            (key) => row[key] === undefined || typeof row[key] === "number",
-          ) &&
-          (row.id === undefined || plain(row.id)) &&
-          (row.others === undefined ||
-            (Array.isArray(row.others) &&
-              row.others.every(
-                (other) =>
-                  only(other, OTHER_KEYS) &&
-                  typeof other.text === "string" &&
-                  typeof other.confidence === "number" &&
-                  (other.item === undefined || other.item === true),
-              ))),
-      ),
+    (frame) => only(frame, ["at", "text"]) && only(frame.text, ["lines", "barcodes"]) && plainText(frame),
   );
 }
+
+const plainText = ({ text }) =>
+  text.barcodes.every((code) => only(code, ["kind", "value"])) &&
+  text.lines.every(
+    (row) =>
+      only(row, ROW_KEYS) &&
+      (row.box === undefined || numbers(row.box)) &&
+      ["tilt", "page", "confidence"].every((key) => row[key] === undefined || typeof row[key] === "number") &&
+      (row.id === undefined || plain(row.id)) &&
+      (row.others === undefined ||
+        (Array.isArray(row.others) &&
+          row.others.every(
+            (other) =>
+              only(other, OTHER_KEYS) &&
+              typeof other.text === "string" &&
+              typeof other.confidence === "number" &&
+              (other.item === undefined || other.item === true),
+          ))),
+  );
 
 /**
  * Whether a recording (one `parseRecording` took) holds a printed label of ours and nothing else: its code names

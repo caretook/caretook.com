@@ -24,7 +24,17 @@ import {
   runQuiet,
 } from "./device.mjs";
 import { committedForm, madeUp } from "./madeUp.mjs";
-import { isRecordingName, rawNames, recordingsDir, withTempDir, writeRaw } from "./recordingsDir.mjs";
+import {
+  clearStale,
+  isRecordingName,
+  keepUnreadable,
+  rawNames,
+  recordingsDir,
+  UNREADABLE_FOLDER,
+  unreadableNames,
+  withTempDir,
+  writeRaw,
+} from "./recordingsDir.mjs";
 
 /** The recordings' folder in the check app's container (recordFiles.ts), and the list the app reads there. */
 const PHONE_FOLDER = "Library/Caches/scan-recordings";
@@ -47,7 +57,8 @@ function committedPath(folder, id, text) {
 /**
  * Fetches every recording the phone has. One of a printed made-up label and nothing else (`madeUp`) goes, in its
  * committed form, to `committed` (the repo's folder), and nothing of it to `dir`; every other goes to `dir` whole.
- * Answers the counts.
+ * One that can't be read as a recording is copied as it is to the folder's `unreadable`, named in `unread`, and
+ * left on the phone: never named to it, so the phone never deletes what nobody could read. Answers the counts.
  */
 export async function pull(run, dir, committed) {
   const phone = connectedPhone(run);
@@ -55,7 +66,9 @@ export async function pull(run, dir, committed) {
   const onPhone = checkOnPhone(run, phone)
     ? (filesOnPhone(run, phone, PHONE_FOLDER) ?? []).filter(isRecordingName)
     : [];
-  const counts = { onPhone: onPhone.length, written: 0, printed: 0, already: 0, unreadable: 0 };
+  const counts = { onPhone: onPhone.length, written: 0, printed: 0, already: 0, unreadable: 0, unread: [] };
+  // What a pull that was killed left: each piece can hold a label's words.
+  clearStale(dir);
   if (!onPhone.length) return counts;
   await withTempDir(dir, (temp) => {
     const here = [];
@@ -64,7 +77,9 @@ export async function pull(run, dir, committed) {
       const text = readFileSync(join(temp, name), "utf8");
       const parsed = parseRecording(text);
       if ("error" in parsed) {
+        keepUnreadable(dir, name, join(temp, name));
         counts.unreadable++;
+        counts.unread.push(name);
         continue;
       }
       const form = committedForm(parsed.recording);
@@ -91,12 +106,25 @@ export async function pull(run, dir, committed) {
 
 /** Deletes one recording here, or all of them and the runs kept of them. Answers how many went. */
 export function forget(dir, name) {
-  if (name !== undefined && !rawNames(dir).includes(name)) throw new Error("no such recording here");
-  const going = name === undefined ? rawNames(dir) : [name];
+  const unread = unreadableNames(dir);
+  if (name !== undefined && !rawNames(dir).includes(name) && !unread.includes(name))
+    throw new Error("no such recording here");
+  const going = name === undefined ? rawNames(dir) : rawNames(dir).filter((one) => one === name);
+  const goingUnread = name === undefined ? unread : unread.filter((one) => one === name);
   for (const one of going) rmSync(join(dir, one));
-  if (name === undefined) rmSync(join(dir, RUNS_FOLDER), { recursive: true, force: true });
-  return going.length;
+  for (const one of goingUnread) rmSync(join(dir, UNREADABLE_FOLDER, one));
+  if (name === undefined) {
+    rmSync(join(dir, RUNS_FOLDER), { recursive: true, force: true });
+    rmSync(join(dir, UNREADABLE_FOLDER), { recursive: true, force: true });
+    // And what a killed pull left half-done.
+    clearStale(dir);
+  }
+  return going.length + goingUnread.length;
 }
+
+/** What a pull says of the files it couldn't read: where each is now, by name, never a word of one. */
+export const unreadLine = (dir, unread) =>
+  `${unread.length} on the phone couldn't be read as a recording: ${unread.join(", ")}. Each stays on the phone, and a copy as it is lies in ${join(dir, UNREADABLE_FOLDER)}.`;
 
 const many = (count) => `${count} recording${count === 1 ? "" : "s"}`;
 
@@ -112,7 +140,7 @@ export async function main(
     return;
   }
   if (argv.length) throw new Error("usage: scan:pull [--forget [<file>]]");
-  const { onPhone, written, printed, already, unreadable } = await pull(run, dir, committed);
+  const { onPhone, written, printed, already, unread } = await pull(run, dir, committed);
   if (!onPhone) {
     say("No recordings on the phone (or Label check isn't on it: pnpm scan:install).");
     return;
@@ -122,7 +150,7 @@ export async function main(
     say(
       `${many(printed)} of printed made-up labels went to ${committed}: pnpm scan:accept, then commit them.`,
     );
-  if (unreadable) say(`${unreadable} on the phone couldn't be read as a recording and stayed there.`);
+  if (unread.length) say(unreadLine(dir, unread));
   say(`${rawNames(dir).length} here in all. Now open Label check on the phone once: that clears its copies.`);
 }
 

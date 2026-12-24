@@ -29,13 +29,14 @@ describe("the recordings on this Mac", () => {
     return;
   }
   const results: Replayed[] = [];
+  const skipped: string[] = [];
   for (const name of names.sort())
     it(name, () => {
       const parsed = parseRecording(readFileSync(join(dir, name), "utf8"));
       if ("error" in parsed) throw new Error(`${name} is no recording: ${parsed.error}`);
       const recording = withMarks(parsed.recording, marks[name]);
       // Saved before the reader had said anything: nothing to replay.
-      if (!recording.frames.length) return;
+      if (!recording.frames.length) return void skipped.push(name);
       const label = (recording.code && printLabel(recording.code)) || undefined;
       const { fields, reading, shownFirst } = replay(recording, checkTarget(recording.day), label);
       results.push({ name, fields, values: reading.values, shownFirst });
@@ -47,6 +48,9 @@ describe("the recordings on this Mac", () => {
       ? (JSON.parse(readFileSync(runFile(SCAN_REPLAY_AGAINST), "utf8")) as SavedRun)
       : undefined;
     process.stdout.write(`\n${replayReport(results, { show: SCAN_REPLAY_SHOW === "1", against })}\n\n`);
+    // Said, so that a recording missing from the table is never a silent one.
+    if (skipped.length)
+      process.stdout.write(`skipped, saved before the reader had said anything: ${skipped.join(", ")}\n\n`);
     if (SCAN_REPLAY_SAVE) {
       mkdirSync(join(dir, "runs"), { recursive: true, mode: 0o700 });
       writeFileSync(runFile(SCAN_REPLAY_SAVE), JSON.stringify(savedRun(results)), { mode: 0o600 });

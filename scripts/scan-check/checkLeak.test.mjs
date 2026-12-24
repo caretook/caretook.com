@@ -56,6 +56,13 @@ describe("the words a recording says", () => {
     }
   });
 
+  it("are every word of a file the pull kept because it couldn't be read", () => {
+    const dir = folder();
+    mkdirSync(join(dir, "unreadable"));
+    writeFileSync(join(dir, "unreadable", NAME), '{"frames":[{"text":{"lines":[{"text":"VELMORIC 40');
+    expect(recordedTokens(dir).has("velmoric")).toBe(true);
+  });
+
   it("leave out a word of three letters and a number of two digits", () => {
     expect([...tokens("Take 1 tab by 12 at 7/19/31 or 12/0, 100 mg")].sort()).toEqual([
       "100",
@@ -132,7 +139,7 @@ describe("the guard in a repo", () => {
   const repo = () => {
     const cwd = mkdtempSync(join(tmpdir(), "leak-repo-"));
     git(cwd, "init", "-q");
-    writeFileSync(join(cwd, "notes.md"), "The quillfeathers and drivers of Riverside, 177120045.\n");
+    writeFileSync(join(cwd, "notes.md"), "The quillfeathers and drivers of Riverside, 177120045. Zorén.\n");
     git(cwd, "add", ".");
     git(cwd, "commit", "-q", "--no-verify", "-m", "chore: start");
     return cwd;
@@ -150,7 +157,13 @@ describe("the guard in a repo", () => {
     expect(inRepo(cwd, "HEAD", "rivers")).toBe(false);
     expect(inRepo(cwd, "HEAD", "quillfeather")).toBe(false);
     expect(inRepo(cwd, "HEAD", "77120045")).toBe(false);
-    expect(() => inRepo(cwd, "no-such-commit", "drivers")).toThrow();
+    // An accented letter is a letter: a piece of "Zorén" is no word the repo had.
+    expect(inRepo(cwd, "HEAD", "zorén")).toBe(true);
+    expect(inRepo(cwd, "HEAD", "zor")).toBe(false);
+    // A failure is an error, and never says the word it was asking about.
+    expect(() => inRepo(cwd, "no-such-commit", "drivers")).toThrow(
+      /^git grep failed \(exit \d+\) while asking what the repo had at no-such-commit$/,
+    );
   });
 
   it("guards a note or a cut-off file in the committed recordings' folder; only a recording that passed is let by", () => {

@@ -2,11 +2,13 @@
 import {
   cpSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -125,10 +127,16 @@ describe("the pull", () => {
       "pulled.json": "[]",
     });
     await pull(device);
-    expect(kept()).toEqual([ONE]);
+    expect(kept()).toEqual([ONE, "unreadable"]);
     expect(readFileSync(join(dir, ONE), "utf8")).toBe(recording("SAMPLEWOOD, AVERY"));
     expect(JSON.parse(device.sent["Library/Caches/scan-recordings/pulled.json"])).toEqual([ONE]);
-    expect(said.join("\n")).toMatch(/Fetched 1 recording .*\n1 on the phone couldn't be read/);
+    expect(said.join("\n")).toMatch(
+      /Fetched 1 recording .*\n1 on the phone couldn't be read as a recording: /,
+    );
+    // Named, kept here as it is, and never named to the phone: the phone keeps its own.
+    expect(said.join("\n")).toContain(BROKEN);
+    expect(readdirSync(join(dir, "unreadable"))).toEqual([BROKEN]);
+    expect(statSync(join(dir, "unreadable", BROKEN)).mode & 0o777).toBe(0o600);
     expect(said.join("\n")).not.toMatch(/SAMPLEWOOD|AVERY|MOCKFORD/);
   });
 
@@ -214,5 +222,22 @@ describe("--forget", () => {
     // Only recordings go: what else someone put there stays.
     expect(kept()).toEqual(["notes.txt"]);
     expect(existsSync(dir)).toBe(true);
+  });
+
+  it("takes with it what a killed pull left and what couldn't be read, each a label's words", async () => {
+    await pull(phone({ [ONE]: recording("SAMPLEWOOD, AVERY"), [BROKEN]: "{ not a recording" }));
+    mkdirSync(join(dir, ".pull-abc123"));
+    writeFileSync(join(dir, ".pull-abc123", TWO), recording("NOTREAL, LEE"));
+    writeFileSync(join(dir, `.${TWO}.part`), recording("NOTREAL, LEE").slice(0, 30));
+    await pull(phone({}), ["--forget"]);
+    expect(said.at(-1)).toMatch(/Deleted 2 recordings/);
+    expect(kept()).toEqual([]);
+  });
+
+  it("a later pull clears a killed one's leftovers too", async () => {
+    mkdirSync(join(dir, ".pull-abc123"));
+    writeFileSync(join(dir, `.${TWO}.part`), "{");
+    await pull(phone({}));
+    expect(kept()).toEqual([]);
   });
 });

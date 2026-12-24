@@ -104,6 +104,17 @@ describe("a recording of a printed label", () => {
   });
 });
 
+describe("a frame's own properties", () => {
+  it("are only its time and its text, and a text's only its rows and barcodes", () => {
+    const base = printed();
+    expect(madeUp(base)).toEqual({ ok: true });
+    const [first, ...rest] = base.frames;
+    expect(madeUp({ ...base, frames: [{ ...first, more: "SAMPLEWOOD" }, ...rest] }).ok).toBe(false);
+    const noted = { ...first, text: { ...first.text, note: "SAMPLEWOOD" } };
+    expect(madeUp({ ...base, frames: [noted, ...rest] }).ok).toBe(false);
+  });
+});
+
 describe("the committed form", () => {
   it("drops what the phone read, the marks, the browser's name and what isn't a row's own, and then passes", () => {
     const rows = [
