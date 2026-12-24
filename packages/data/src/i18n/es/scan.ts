@@ -135,6 +135,8 @@ export default {
       addedAcross_one: "{{values}} resultados agregados, en {{count}} informe",
       addedAcross_many: "{{values}} resultados agregados, en {{count}} informes",
       addedAcross_other: "{{values}} resultados agregados, en {{count}} informes",
+      keptSome:
+        "No se pudo guardar todo, y puede que algunos resultados se hayan agregado. Revisa la línea de tiempo antes de intentarlo otra vez.",
       tooMany:
         "Una entrada admite hasta 100 resultados. Desmarca algunos y escanea de nuevo en otra entrada.",
     },

@@ -149,8 +149,9 @@ export default function LabReportScan({
         if (reports.length) {
           const added = await addLabReports(getSync(), { groupId, timeZone: entry.timeZone, reports });
           if (!added.ok) {
-            if (plan.mineAdded) await putBack();
-            return { failed: said("review.refused") };
+            // Nobody is told that nothing was added while something stays.
+            const back = plan.mineAdded ? await putBack() : { ok: true };
+            return { failed: said("kept" in added || !back.ok ? "labs.keptSome" : "review.refused") };
           }
         }
         const entries = reports.length + (plan.mineAdded ? 1 : 0);

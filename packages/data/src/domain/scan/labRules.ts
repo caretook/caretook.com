@@ -1112,7 +1112,7 @@ function blockRow(
     } else if (
       result &&
       new RegExp(`^${NUMBER}$`).test(line) &&
-      [(result).result, values.low, values.high].includes(line)
+      [result.result, values.low, values.high].includes(line)
     ) {
       // A bar's leftover number says again the value or an end of its range; any other number is nobody's,
       // and ends the block.

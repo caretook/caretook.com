@@ -12,33 +12,42 @@ import { updateEntry } from "./timeline.sync";
 /** A report to add: the entry's id (made by the caller, who may undo it), its day and its values. */
 export type LabReport = { id: string; day: string; results: readonly LabResult[] };
 
+/** A refusal after which some of the reports stay written: the removal of what was written was refused too. */
+export type LabReportsKept = Extract<ActionResult, { ok: false }> & { kept: readonly string[] };
+
 /**
  * Add each report as a Lab results entry, all day on its day, written as the entry's own page writes one.
- * All or none: when one is refused, those written are removed and the refusal is returned.
+ * All or none: when one is refused, or its write throws, those written are removed and the refusal is returned.
+ * Where that removal is refused too, the refusal names the entries that stay (`kept`), so nobody is told that
+ * nothing was added.
  */
 export const addLabReports = async (
   db: SyncDb,
   { groupId, timeZone, reports }: { groupId: string; timeZone: string; reports: readonly LabReport[] },
-): Promise<ActionResult> => {
+  refusal: Extract<ActionResult, { ok: false }> = { ok: false, error: "", issues: [] },
+): Promise<ActionResult | LabReportsKept> => {
   const written: string[] = [];
-  for (const { id, day, results } of reports) {
-    let saved = await materializeLiveEntry(db, {
-      id,
-      groupId,
-      kind: "labResults",
-      title: null,
-      occurredAt: new Date(dayStart(day, timeZone)).toISOString(),
-      timeZone,
-      allDay: true,
-    });
-    if (saved.ok) {
-      written.push(id);
-      saved = await updateEntry(db, id, { details: { results: [...results] } }, { detach: true });
+  const write = async (): Promise<ActionResult> => {
+    for (const { id, day, results } of reports) {
+      let saved = await materializeLiveEntry(db, {
+        id,
+        groupId,
+        kind: "labResults",
+        title: null,
+        occurredAt: new Date(dayStart(day, timeZone)).toISOString(),
+        timeZone,
+        allDay: true,
+      });
+      if (saved.ok) {
+        written.push(id);
+        saved = await updateEntry(db, id, { details: { results: [...results] } }, { detach: true });
+      }
+      if (!saved.ok) return saved;
     }
-    if (!saved.ok) {
-      if (written.length) await removeEntries(db, written);
-      return saved;
-    }
-  }
-  return { ok: true };
+    return { ok: true };
+  };
+  const saved = await write().catch((): ActionResult => refusal);
+  if (saved.ok || !written.length) return saved;
+  const removed = await removeEntries(db, written).catch((): ActionResult => refusal);
+  return removed.ok ? saved : { ...saved, kept: written };
 };
