@@ -1853,4 +1853,92 @@ The bottom one he gave up in March
       row("Warfarin", "5 mg", "1 every evening", "stopped"),
     ],
   },
+  // Ordinary shapes that lost their ticks to words that say nothing of how a medicine is taken (B-3559): a
+  // count after a hash, a slot after a slot, a portal's button, a receipt's closing line, and the marks and
+  // labels other than a dash and "Sig" that set a medicine off from its directions.
+  {
+    id: "PharmacyReceiptCounts",
+    paper: "pharmacy",
+    lines: pasted(`
+LISINOPRIL 10MG   #30
+1 TAB EVERY MORNING
+METFORMIN 500MG   #60
+1 TAB TWICE DAILY
+SERTRALINE 50MG   #30
+1 TAB AT BEDTIME
+THANK YOU
+`),
+    rows: [
+      row("Lisinopril", "10 mg", "1 TAB EVERY MORNING"),
+      row("Metformin", "500 mg", "1 TAB TWICE DAILY"),
+      row("Sertraline", "50 mg", "1 TAB AT BEDTIME"),
+    ],
+  },
+  {
+    id: "PharmacyStackTwoSlots",
+    paper: "pharmacy",
+    lines: pasted(`
+AMLODIPINE 5 MG TAB
+TAKE ONE TABLET DAILY
+QTY 90   PRESCRIBER: T. EXAMPLE MD
+ATORVASTATIN 20 MG TAB
+TAKE ONE TABLET EVERY EVENING
+QTY 90   PRESCRIBER: R. SAMPLE NP
+`),
+    rows: [
+      row("Amlodipine", "5 mg", "TAKE ONE TABLET DAILY"),
+      row("Atorvastatin", "20 mg", "TAKE ONE TABLET EVERY EVENING"),
+    ],
+  },
+  {
+    id: "PortalCardsButton",
+    paper: "portal",
+    lines: pasted(`
+Lisinopril 10 mg tablet
+1 tablet daily
+Ordering provider: Dr. Tessa Example
+Request refill
+Metformin 500 mg tablet
+1 tablet twice daily
+Ordering provider: Rana Sample, NP
+Request refill
+`),
+    rows: [row("Lisinopril", "10 mg", "1 tablet daily"), row("Metformin", "500 mg", "1 tablet twice daily")],
+  },
+  {
+    id: "NoteEqualsAndArrows",
+    paper: "note",
+    lines: pasted(`
+Lisinopril 10 mg = 1 tab daily
+Metformin 500 mg = 1 tab twice a day
+Sertraline 50 mg ---> 1 tablet at night
+Amlodipine 5 mg -> 1 tablet in the morning
+`),
+    rows: [
+      row("Lisinopril", "10 mg", "1 tab daily"),
+      row("Metformin", "500 mg", "1 tab twice a day"),
+      row("Sertraline", "50 mg", "1 tablet at night"),
+      row("Amlodipine", "5 mg", "1 tablet in the morning"),
+    ],
+  },
+  {
+    id: "FormProductLabels",
+    paper: "portal",
+    lines: pasted(`
+Product: Lisinopril 10 mg tablet
+Patient directions: one tablet each morning
+Product: Metformin 500 mg tablet
+Patient directions: one tablet twice a day
+item - sertraline 50 mg
+how to take - one in the morning
+item - amlodipine 5 mg
+how to take - one with supper
+`),
+    rows: [
+      row("Lisinopril", "10 mg", "one tablet each morning"),
+      row("Metformin", "500 mg", "one tablet twice a day"),
+      row("Sertraline", "50 mg", "one in the morning"),
+      row("Amlodipine", "5 mg", "one with supper"),
+    ],
+  },
 ];

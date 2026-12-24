@@ -38,6 +38,12 @@ const words = (text: string) => foldSearchText(text).match(/[\p{L}\p{N}]+/gu) ??
 
 /** A bullet, a box to tick or a number before an entry. */
 const LEAD = /^\s*(?:[•·▪◦●○■□☐☑✓✔*>–—-]+|\(?\d{1,2}[.)])\s+/u;
+/** What sets a medicine off from how it is taken: a dash, a colon, an equals sign, an arrow, a row of dots. */
+const MARK = /\s+(?:[-–—:=]|[-=]+>|\.(?:\s?\.){2,})\s+|[,;]\s+/g;
+/** The same marks where they say nothing: the signs of them are no words left over. */
+const MARK_SIGN = /(?<=\s)(?:=|[-=]+>)(?=\s)/g;
+/** How many were sent, after a hash ("#30"): a pharmacy's count, and nothing of how it is taken. */
+const SENT = /(?<=\s)#\s?\d{1,3}(?![\d.,/])/g;
 /** The brand a list gives after the name: it isn't another medicine. */
 const KNOWN_AS =
   /[\s,;(–—-]*\b(?:commonly known as|also known as|also called|known as|a\.?k\.?a\.?|brand names?|conocid[oa] como|nombre comercial|marca)\b\s*:?.*$/i;
@@ -127,14 +133,15 @@ const OTHER_PART = new RegExp(
 const UNIT_WORD = /^(?:mg|mcg|g|kg|ml|l|meq|units?|iu|u|hr|hrs?|mm|cm)$/i;
 /** Words beside a form that say what kind it is: no value's, and nothing of another row. */
 const FORM_SAID = new Set(
-  "oral eye ear nasal pen pens nebulizer nebuliser concentrate chewable suppository suppositories solution suspension elixir syrup vial vials ointment gel lotion powder injection inhaler spray drops patch".split(
+  "oral eye ear nasal pen pens nebulizer nebuliser concentrate chewable suppository suppositories solution suspension elixir syrup vial vials ointment gel lotion powder injection inhaler spray drops patch packet packets sachet sachets syringe syringes".split(
     " ",
   ),
 );
 /** A phone number or an address: how to reach someone, and nothing of a medicine. */
 const REACH =
   /\(?\b\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}\b|^\W*\d{1,6}\s+\p{L}[\p{L}\s.]*\b(?:st|street|ave|avenue|rd|road|blvd|boulevard|dr|drive|ln|lane|way|ct|court|hwy|highway|suite|ste|calle|avenida)\b\.?|\b\p{Lu}{2}\s+\d{5}(?:-\d{4})?\s*$/iu;
-const PAGE_NOTE = /^\W*(?:page|p[aá]gina|pg\.?)\s*\d+(?:\s*(?:of|de|\/)\s*\d+)?\W*$/i;
+const PAGE_NOTE =
+  /^\W*(?:(?:page|p[aá]gina|pg\.?)\s*\d+(?:\s*(?:of|de|\/)\s*\d+)?|thank you(?: for [\p{L} ]{1,40})?|(?:muchas )?gracias(?: por [\p{L} ]{1,40})?|request (?:a )?refills?)\W*$/iu;
 /** A measured result, not a strength: "95 mg/dL", "4.1 mEq/L". */
 const MEASURED =
   /\d\s*(?:mg|g|mcg|ng|pg|meq|mmol|iu|u|units?)\s*\/\s*d?l\b|\bmmol\b|\d\s*\/\s*[uµ]l\b|\bmm\s*hg\b/i;
@@ -159,7 +166,7 @@ const A_DAY = /^\W*(?:\d{1,4}[./-]\d{1,2}(?:[./-]\d{1,4})?|\p{L}{3,10}\.?\s+\d{1
 
 /** What a list says beside a medicine that no field here takes, by the word before it. */
 const UNREAD_LABEL =
-  /^\W*(?:route|start(?:ed)?(?: date| on)?|last filled|ordered(?: by| on)?|prescribed(?: by| on)?|written|authorized by|pharmacy|v[ií]a|inicio|recetado por)\s*:/i;
+  /^\W*(?:route|start(?:ed)?(?: date| on)?|last filled|ordered(?: by| on)?|prescribed(?: by| on)?|prescriber|(?:ordering |prescribing )?(?:provider|doctor|physician)|written|authorized by|pharmacy|v[ií]a|inicio|recetado por)\s*:/i;
 /**
  * A label whose words may say anything of the medicine ("Notes: stopped 3/4", "Comments: hold before scan"):
  * they go into no value, are read for a state, and are left over.
@@ -172,12 +179,14 @@ const REASON_LABEL =
 const END_LABEL = /^\W*(?:end(?:ed)?(?: date| on)?|stop(?:ped)?(?: date| on)?|fin)\s*:\s*/i;
 /** A pharmacy's small print under a medicine: how many were sent and what is left, never how it is taken. */
 const SUPPLY =
-  /\bdays?[- ]supply\b|^\W*(?:refills?|qty|quantity|copay|co-pay|rx\s*(?:#|no\b|number)|dispensed|suministro|surtidos?|cantidad)(?![\p{L}])/iu;
+  /\bdays?[- ]supply\b|^\W*(?:refills?|qty|quantity|copay|co-pay|rx\s*(?:#|no\b|number)|dispensed|suministro|surtidos?|cantidad)(?![\p{L}])|^\W*request (?:a )?refills?\W*$/iu;
+/** A button a portal prints under each medicine. */
+const REQUEST = /^\W*request (?:a )?refills?\W*$/i;
 /** How often, said under its own word: a part of how it is taken. */
 const OFTEN_LABEL = /^\W*(?:frequency|how often|when|schedule|frecuencia|horario)\s*[:–—-]\s*/i;
 const DOSE_LABEL = /^\W*(?:dose|dosage|dosis)\s*[:–—-]\s*/i;
 const DIRECTIONS_LABEL =
-  /^\W*(?:directions?|instructions?|sig|how to take(?: it)?|how to use(?: it)?|indicaciones|instrucciones|c[oó]mo tomar(?:lo)?)\s*[:–—-]\s*/i;
+  /^\W*(?:(?:patient )?directions?|instructions?|sig|how to take(?: it)?|how to use(?: it)?|indicaciones|instrucciones|c[oó]mo tomar(?:lo)?|toma)\s*[:–—-]\s*/i;
 /** Words a list prints round a value, which are no part of one. */
 const LABEL_WORDS = new Set(
   (
@@ -463,8 +472,10 @@ const ROUTES = new Set(
  * What follows is no part of the slot: it is read for a state, and left over.
  */
 const apartOf = (text: string): { apart: string; tail: string } => {
-  const label = /^[^:]*:/.exec(text)?.[0].length ?? 0;
+  // A label is words: "QTY 90   PRESCRIBER:" is a slot and then another's label.
+  const label = /^[^:\d]*:/.exec(text)?.[0].length ?? 0;
   let end = text.length;
+  if (REQUEST.test(text)) return { apart: text, tail: "" };
   const cut = /\s[-–—]+\s|[,;(]|\s(?=\p{L}[\p{L} ]{1,20}:)/u.exec(text.slice(label));
   if (cut) end = label + cut.index;
   if (/\d/.test(text.slice(0, end))) {
@@ -541,7 +552,7 @@ const RNG = /(?<=\d\s?)rng\b/gi;
 const ONE = /(?<![\p{L}\d])[lI](?=[\dOo]{1,3}\s*(?:mg|mcg|ml|g|meq)\b)/giu;
 /** The word a form puts before the medicine's name. */
 const NAME_LABEL =
-  /^\W*(?:(?:medication|medicine|drug|generic) name|name|medication|medicine|drug|rx|prescription|medicamento|receta|nombre(?: del medicamento)?)\s*:\s*/i;
+  /^\W*(?:(?:(?:medication|medicine|drug|generic|med) name|name|medication|medicine|drug|rx|prescription|product|item|medicamento|receta|nombre(?: del medicamento)?)\s*:|(?:product|item|medication|medicine)\s+[–—-]\s)\s*/i;
 /** The word a form puts before the strength, which is no medicine's name. */
 const STRENGTH_LABEL = /^\W*(?:strength|concentraci[oó]n|potencia)\s*:\s*/i;
 /** Every word a form may put before a value on a line that holds several: "Medicine: X Dose: 10 mg When: …". */
@@ -776,7 +787,7 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
     return isUnlisted(head) && said ? { head, rest } : null;
   };
   const afterMark = (text: string) => {
-    for (const mark of text.matchAll(/\s+[-–—:]\s+|[,;]\s+/g)) {
+    for (const mark of text.matchAll(MARK)) {
       const head = text.slice(0, mark.index);
       const rest = text.slice(mark.index + mark[0].length).trim();
       if (!rest || !(isHead(head) || (shapedText.has(text) && isUnlisted(head)))) continue;
@@ -1037,8 +1048,15 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
       const lone = rows.some((row) => row.cells.length === 1 && row.cells[0] === line);
       if (kind === "unread" || UNREAD_LABEL.test(whole) || SUPPLY.test(whole)) {
         // Only the slot's own words are set apart: "Prescribed by: Dr. Lark - stopped 3/4" still says stopped.
-        const { apart, tail } = apartOf(whole);
+        let { apart, tail } = apartOf(whole);
         ignored.push(apart);
+        // "QTY 90   PRESCRIBER: T. LARK MD": a slot after a slot is set apart as the first was.
+        while (tail && (UNREAD_LABEL.test(tail) || SUPPLY.test(tail))) {
+          const next = apartOf(tail);
+          if (!next.apart || next.tail.length >= tail.length) break;
+          ({ apart, tail } = next);
+          ignored.push(apart);
+        }
         // A name can't be told from any other word written large: one that may say stopped leaves doubt.
         if (WARY.test(apart)) unsure = true;
         const end = END_LABEL.exec(tail);
@@ -2062,7 +2080,17 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
     const printed = block.ignored
       .reduce((text, apart) => text.replace(apart, " "), source)
       .split("\n")
-      .map((line) => respelled(line).replace(ONE, "1").replace(NOUGHT, "0").replace(RNG, "mg"))
+      .map((line) =>
+        respelled(line)
+          .replace(ONE, "1")
+          .replace(NOUGHT, "0")
+          .replace(RNG, "mg")
+          // A value's own label is no word left over.
+          .replace(NAME_LABEL, " ")
+          .replace(DIRECTIONS_LABEL, " ")
+          .replace(MARK_SIGN, " ")
+          .replace(SENT, " "),
+      )
       .join("\n");
     // A mark beside a medicine that went into no value, a slot's or a cell's too, is unread: after a bullet's.
     const marks = one.entry.flatMap((row) =>

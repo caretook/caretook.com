@@ -219,8 +219,8 @@ describe("a line no row took", () => {
     expect(unread("Take 1 tablet daily", "Lisinopril 10 mg tablet", "Take 1 tablet twice daily")).toEqual([
       "Take 1 tablet daily",
     ]);
-    expect(unread("Item: Lisinopril 10 mg tablet", "Sig: Take 1 tablet daily")).toEqual([
-      "Item: Lisinopril 10 mg tablet",
+    expect(unread("Supply: Lisinopril 10 mg tablet", "Sig: Take 1 tablet daily")).toEqual([
+      "Supply: Lisinopril 10 mg tablet",
       "Sig: Take 1 tablet daily",
     ]);
   });
