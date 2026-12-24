@@ -166,6 +166,10 @@ describe("a page with a line or a word no row took", () => {
     ["a medicine after the day it was printed", "Printed by Sam Sample 12/20/2026 Metformin Gone"],
     ["capitals after a day", "Printed on 3/4 Bottom One Dropped"],
     ["a medicine beside a phone number", "Dr. Sato 555-555-0142 Metformin Gone"],
+    // A word that may say a state is no name, even where a name belongs.
+    ["a state after a doctor's name", "Next visit 3/4 Dr. Sato Gone"],
+    ["a state in a provider's place", "Next visit 3/4 Provider: Dropped Third"],
+    ["a state after an initial", "Next visit 3/4 W. Dropped"],
     // In small letters, joined to the directions over it or not.
     ["a foot in small letters", "printed on 3/4 - the bottom one he gave up"],
     ["a line that goes on", "and the bottom one he gave up"],
@@ -178,11 +182,14 @@ describe("a page with a line or a word no row took", () => {
   it("leaves no row sure under a first line that tells a story or names a medicine, short as a title is", () => {
     expect(sureOn("The bottom one he gave up in March", ...ROWS)).toEqual([]);
     expect(sureOn("Metformin is finished with", ...ROWS)).toEqual([]);
+    // It points at a row by its place or number, in words that say no state themselves.
+    expect(sureOn("Ignore the third entry", ...ROWS)).toEqual([]);
     expect(sureOn("My mother's medicines, winter", ...ROWS)).toHaveLength(2);
   });
 
   it.each([
     ["who printed it and when", "Printed by R. Sample 12/20/2026   Initials: ____"],
+    ["who printed it, by a full name", "Printed by Sam Sample 12/20/2026"],
     ["a doctor and a phone number", "Dr. Tessa Example 555-555-0142"],
     ["a town, its state and code", "Springfield, EX 00000"],
     ["the next visit's day", "Next visit 01/12/2027"],

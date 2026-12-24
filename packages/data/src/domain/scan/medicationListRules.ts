@@ -170,11 +170,11 @@ const STREET = new Set(
  * Any other word may be said of a row ("Printed on 3/4 - the bottom one he gave up", "Next visit 3/4 Warfarin
  * Gone"), and a line all in capitals has no names to tell from words.
  */
-const onlyNamesAndDays = (text: string, isMedicine: (word: string) => boolean) => {
+const onlyNamesAndDays = (text: string, isMedicine: (word: string) => boolean, opened = 0) => {
   const lower = /\p{Ll}/u.test(text);
   const parts = [...text.matchAll(/\p{L}+|\d+|[^\p{L}\d\s]/gu)].map(([part]) => part);
   /** How many names may still follow the opener. */
-  let slot = 0;
+  let slot = opened;
   for (const [i, part] of parts.entries()) {
     if (!/\p{L}/u.test(part)) {
       // A number or a mark that sets words off ends the place a name stood in; a full stop or a colon doesn't.
@@ -182,7 +182,8 @@ const onlyNamesAndDays = (text: string, isMedicine: (word: string) => boolean) =
       continue;
     }
     const word = part.toLowerCase();
-    if (isMedicine(part)) return false;
+    // A word that may say a state is no name, wherever it is written large ("Dr. Sato Gone", "W. Dropped").
+    if (isMedicine(part) || TELLS.test(part) || WARY.test(part) || STATE_WORD.test(part)) return false;
     if (NAME_OPENER.has(word)) slot = 2;
     if (FOOT_WORDS.has(word) || CREDENTIAL.has(word)) continue;
     if (/^\p{Lu}$/u.test(part)) {
@@ -204,17 +205,21 @@ const onlyNamesAndDays = (text: string, isMedicine: (word: string) => boolean) =
 const isPageNote = (text: string, isMedicine: (word: string) => boolean) => {
   if (PAGE_NUMBER.test(text) || REQUEST.test(text) || THANKS.test(text)) return true;
   const lead = FOOT_LEAD.exec(text);
-  return !!lead && onlyNamesAndDays(text.slice(lead[0].length), isMedicine);
+  // "Printed by Sam Sample 12/20/2026": the lead's own "by" opens the place of a name.
+  return (
+    !!lead && onlyNamesAndDays(text.slice(lead[0].length), isMedicine, /\bby\W*$/i.test(lead[0]) ? 2 : 0)
+  );
 };
 /** A line that says how to reach someone and nothing else. */
 const reachOnly = (text: string, isMedicine: (word: string) => boolean) =>
   REACH.test(text) && onlyNamesAndDays(text, isMedicine);
 /**
  * A word that tells a story of a medicine, or stands for one: where it was, what became of it, which one. A
- * title or a wrapped line that holds one may say anything of any row ("The bottom one he gave up in March").
+ * title or a wrapped line that holds one may say anything of any row ("The bottom one he gave up in March",
+ * "Ignore the third entry").
  */
 const TELLS =
-  /(?<![\p{L}])(?:he|she|they|it|this|that|these|those|one|ones|off|since|instead|was|were|no|not|now|then|start\p{L}*|stop\p{L}*|hold|held|chang\p{L}*|new|old|last|next|gave|given|gone|dropped|quit|skip\p{L}*|bottom|top|above|below|[eé]l|ella|ellos|esto|eso|ya|desde|fue|era|nuev[oa]|viej[oa]|dej[oó]|suspend\p{L}*|cambi\p{L}*)(?![\p{L}])/iu;
+  /(?<![\p{L}])(?:he|she|they|it|this|that|these|those|one|ones|off|since|instead|was|were|no|not|now|then|start\p{L}*|stop\p{L}*|hold|held|chang\p{L}*|new|old|last|next|gave|given|gone|dropped|quit|skip\p{L}*|bottom|top|above|below|first|second|third|fourth|fifth|sixth|\d+(?:st|nd|rd|th)|#\s*\d+|number \d+|entry|entries|row|rows|line|lines|item|items|none|nothing|everything|both|rest|others?|ignor\p{L}*|disregard\p{L}*|except\p{L}*|omit\p{L}*|remov\p{L}*|delet\p{L}*|cross\p{L}*|scratch\p{L}*|forget|forgot\p{L}*|primer[oa]?|segund[oa]|tercer[oa]?|cuart[oa]|quint[oa]|[uú]ltim[oa]|fila|l[ií]nea|rengl[oó]n|ningun[oa]?|nada|salvo|olvid\p{L}*|tach\p{L}*|borr\p{L}*|elimin\p{L}*|[eé]l|ella|ellos|esto|eso|ya|desde|fue|era|nuev[oa]|viej[oa]|dej[oó]|suspend\p{L}*|cambi\p{L}*)(?![\p{L}])/iu;
 /** A measured result, not a strength: "95 mg/dL", "4.1 mEq/L". */
 const MEASURED =
   /\d\s*(?:mg|g|mcg|ng|pg|meq|mmol|iu|u|units?)\s*\/\s*d?l\b|\bmmol\b|\d\s*\/\s*[uµ]l\b|\bmm\s*hg\b/i;
