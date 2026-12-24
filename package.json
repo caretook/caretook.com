@@ -66,7 +66,8 @@
     "deploy:smoke": "node scripts/deploy/smoke.mjs",
     "docs:budget": "node scripts/project/doc-budget.mjs warn",
     "scan:model-try": "node scripts/scan-check/pullModelTry.mjs",
-    "scan:display-try": "node scripts/scan-check/pullDisplayTry.mjs"
+    "scan:display-try": "node scripts/scan-check/pullDisplayTry.mjs",
+    "scan:read-displays": "node scripts/scan-check/readDisplays.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

@@ -87,6 +87,8 @@ The check app's **Record** keeps what the iPhone's reader gives while a bottle i
 
 A measure in the check app, not a feature: **Try a device's display** opens the phone's camera for one photo of a thermometer's, cuff's, oximeter's or scale's screen (move and scale it to the screen, then Use Photo), reads it several ways and shows each; a tap says All right, Some missing or A wrong number. What was read is never written. A photo you count is kept on the phone, whole and as cut, until `pnpm scan:display-try` copies it to `~/.caretook/scan-recordings/display-photos` (never committed); the same command prints the counts by device and way (it marks a way that meets the bar: a real device, 6 photos or more, all right on 8 in 10, a wrong number on at most 1 in 10).
 
+`pnpm scan:read-displays` reads every photo kept there again on this Mac, each of the phone's ways and each way only the Mac has yet (more contrast, two tones, a seven-segment reader of our own), and counts each way against the numbers the photo shows: `--show` prints what each way read, `--truth <id> 120 80 72` says a photo's numbers (`--ignore 10:42` what on it doesn't count), `--original` reads the whole photos, and `--made-up` tries the ways on drawn displays with no photo at all. The numbers are kept beside the photos. A new way goes in `scripts/scan-check/displayReader/main.swift` and is tried at once, with no new sitting.
+
 ## Hand-off a: before wave 1's sign-in checks
 
 1. **Android Studio:** update to the current release (Settings → Check for updates, or a fresh download from developer.android.com). Then SDK Manager: Android SDK Platform 37, and in SDK Tools the Command-line Tools (latest) and Emulator. Device Manager: create a Pixel with a current system image.
