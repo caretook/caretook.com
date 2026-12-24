@@ -11,9 +11,12 @@ export const scan = defineNamespace("scan", {
   sorting: "Filling in the form…",
   // Said once in a live scan while a field the form most needs is still empty, and when none is.
   turnMore: "Turn it a little more",
-  enough: "Enough to fill the form",
+  enough: "Enough read. Tap Done.",
+  // Every needed value is read and one still has a "?": turning more has not helped.
+  checkDoubt: "Read all it can. Tap Done, then check the ?",
   notReadYet: "not read yet",
   isRead: "read",
+  inDoubt: "read, but not sure",
   done: "Done",
   startOver: "Start over",
   cancel: "Cancel",
@@ -52,7 +55,13 @@ export const scan = defineNamespace("scan", {
     noReader: "Couldn't open the PDF just now. Check your connection and try again, or paste the text.",
     hint: "Check that you copied all of it.",
   },
-  mark: { scanned: "Scanned: check it", proposed: "Proposed: check it" },
+  mark: { scanned: "Scanned: check it", proposed: "Proposed: check it", doubt: "Not sure: check it" },
+  // The form after a label's scan, once: no field is called confirmed.
+  filled: {
+    line: "Filled from your scan: compare with the label.",
+    heard_one: "Filled {{count}} field from your scan: compare with the label.",
+    heard_other: "Filled {{count}} fields from your scan: compare with the label.",
+  },
   notice: {
     title: "Your phone reads the page.",
     body: "The picture and the words stay on this phone until you save. Google's reader does the reading, and it sends Google usage numbers, such as your phone's model and how fast it ran. Never the picture or the words.",
@@ -85,6 +94,9 @@ export const scan = defineNamespace("scan", {
     needLook_one: "{{count}} needs a look",
     needLook_other: "{{count}} need a look",
     unnamed: "No name read",
+    // One of several checks walked in a row: which one, in its title, and the way on without adding.
+    step: "{{at}} of {{of}}",
+    skip: "Skip",
     leaveTitle: "Leave without saving?",
     leaveMessage: "Nothing from this scan will be added.",
     leave: "Leave",
@@ -118,6 +130,8 @@ export const scan = defineNamespace("scan", {
     how: "Take a photo of a care team page, a staff list, a discharge sheet or a card, or use one you have.",
     nothing: "Nothing here looks like a contact.",
   },
+  // An Undo of a scan's add that left some of it.
+  undoKept: "Some were changed or used since, so they stay.",
   contacts: {
     title: "Contacts found",
     add_one: "Add {{count}} contact",

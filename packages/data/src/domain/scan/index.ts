@@ -3,6 +3,7 @@
 export {
   type CueState,
   cueFor,
+  CHECK_AFTER_MS,
   ENOUGH_AFTER_MS,
   ENOUGH_STEADY_MS,
   hasEnough,
@@ -34,7 +35,7 @@ export {
 } from "./medicationTarget";
 export { type PageRow, pageRows } from "./pageRows";
 export { PASTED_MAX, pastedText } from "./pastedText";
-export { printedDay } from "./medicationRules";
+export { directionsInDoubt, printedDay } from "./medicationRules";
 export { fieldsToAsk, keepRead } from "./provenance";
 export {
   type CutEnds,

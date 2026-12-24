@@ -26,6 +26,9 @@ export const KIT_WORDS: KitWords = {
   dayUnfinished: "Finish the date, or clear it.",
   previousMonth: "Previous month",
   nextMonth: "Next month",
+  tabFilled: "filled in",
+  tabCheck: "check it",
+  tabError: "has an error",
 };
 
 /** The kit's words, the app's where it gave them. */

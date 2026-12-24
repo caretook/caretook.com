@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
 
 import { renderInRouter } from "../test/render";
-import { FormTabs, revealField } from "./index";
+import { FormTabs, KitProvider, revealField } from "./index";
 
 // FormTabs: the page tabs' look as a tablist whose panels switch in place.
 // The look itself (bar, sections, fill, contrast) is TabNav's, tested in
@@ -128,6 +128,44 @@ describe("FormTabs", () => {
     await expect.element(tab("Details")).toHaveAttribute("aria-selected", "true");
     await expect.element(page.getByRole("textbox", { name: "Directions" })).toHaveFocus();
     await expect.element(tab("Details")).toHaveAccessibleName("Details, filled in, has an error");
+  });
+
+  test("the markers are read in the app's words", async () => {
+    const useSpanish = () => ({
+      words: { tabFilled: "con datos", tabCheck: "revísalo", tabError: "tiene un error" },
+    });
+    await renderInRouter(
+      <KitProvider useSettings={useSpanish}>
+        <FormTabs
+          label="Medication sections"
+          tabs={[
+            { id: "a", label: "Esencial", panel: <p>uno</p> },
+            { id: "b", label: "Detalles", hasContent: true, check: true, error: true, panel: <p>dos</p> },
+          ]}
+        />
+      </KitProvider>,
+    );
+    await expect
+      .element(tab("Detalles"))
+      .toHaveAccessibleName("Detalles, con datos, revísalo, tiene un error");
+  });
+
+  test("a tab's content marker says a field on it wants checking, in the warning's tint", async () => {
+    await renderInRouter(
+      <FormTabs
+        label="Medication sections"
+        tabs={[
+          { id: "a", label: "Essentials", panel: <p>one</p> },
+          { id: "b", label: "Details", hasContent: true, check: true, panel: <p>two</p> },
+          // No content, nothing to check.
+          { id: "c", label: "Refills", check: true, panel: <p>three</p> },
+        ]}
+      />,
+      { url: "/m/new" },
+    );
+    await expect.element(tab("Details")).toHaveAccessibleName("Details, filled in, check it");
+    expect(tab("Details").element().querySelector('[data-tab-marker="check"]')).not.toBeNull();
+    expect(tab("Refills").element().querySelector("[data-tab-marker]")).toBeNull();
   });
 
   test("an invalid field on a hidden panel switches to its tab, focuses it and marks the tab", async () => {

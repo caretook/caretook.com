@@ -7,6 +7,7 @@ import { page, userEvent } from "vitest/browser";
 import { closeQuickEntry, openQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { clearUndo } from "~/lib/medications/passUndo";
 import { heldScan } from "~/lib/scan/scanHandover";
+import { dropWaitingScans } from "~/lib/scan/waitingScans";
 import { FORM, field, LIST, MEDICATION_ROUTES, world } from "~/routes/app/groups/medications/medicationWorld";
 import { renderWithDevice } from "../../../test/device";
 import { TEST_GROUP } from "../../../test/fixtures";
@@ -97,6 +98,7 @@ beforeEach(() => capture.reset());
 afterEach(() => {
   clearUndo();
   closeQuickEntry();
+  dropWaitingScans();
 });
 
 describe("Jot's scan", () => {
@@ -130,6 +132,9 @@ describe("Jot's scan", () => {
     const box = await found(() => sheet().element().querySelector("textarea"));
     await userEvent.fill(page.elementLocator(box), "walked to the park");
     await userEvent.click(inCard("Check and save"));
+    await userEvent.click(
+      await found(() => page.getByRole("checkbox", { name: /^Add Aspirin 81 mg/ }).query()),
+    );
     await userEvent.click(await found(() => page.getByRole("button", { name: /^Add 1 / }).query()));
     await expect
       .poll(async () => (await device.query("SELECT id FROM medication WHERE name = 'Aspirin'", [])).length)
@@ -147,6 +152,9 @@ describe("Jot's scan", () => {
     expect(await aspirin()).toHaveLength(0);
 
     await userEvent.click(inCard("Check and save"));
+    await userEvent.click(
+      await found(() => page.getByRole("checkbox", { name: /^Add Aspirin 81 mg/ }).query()),
+    );
     await userEvent.click(await found(() => page.getByRole("button", { name: /^Add 1 / }).query()));
     await expect.poll(async () => (await aspirin()).length).toBe(1);
     await waitUntil(() => !document.querySelector("[role=dialog]"), "Jot closed");
@@ -169,6 +177,75 @@ describe("Jot's scan", () => {
     await expect.poll(() => card()?.dataset.quickScan).toBe(other);
     await userEvent.click(inCard(as[first]));
     await expect.poll(() => card()?.dataset.quickScan).toBe(first);
+  });
+
+  test("opening one label keeps the other scans' cards: Jot shows them when it opens again", async () => {
+    await open();
+    const cards = () =>
+      [...document.querySelectorAll<HTMLElement>("[data-quick-scan]")].map((one) => one.dataset.quickScan);
+    await scanPhoto(TABLE.lines);
+    await expect.poll(cards).toEqual(["medicationList"]);
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    await expect
+      .poll(() => (capture.show(LABEL), document.querySelectorAll('[data-scan-field="read"]').length))
+      .toBe(9);
+    await userEvent.click(page.getByRole("button", { name: "Done" }));
+    await expect.poll(cards).toEqual(["medicationList", "medicationLabel"]);
+    const label = await found(() =>
+      document.querySelector<HTMLElement>('[data-quick-scan="medicationLabel"]'),
+    );
+    await userEvent.click(page.elementLocator(label).getByRole("button", { name: "Open", exact: true }));
+    // Jot closed for the Add medication sheet, which has the label.
+    await expect.poll(() => field("name")?.value).toBe("Lisinopril");
+    await expect.poll(cards).toEqual([]);
+    // The list still waits, and the label that was opened does not.
+    openQuickEntry();
+    await expect.element(sheet()).toBeVisible();
+    await expect.poll(cards).toEqual(["medicationList"]);
+  });
+
+  test("a removed card stays removed when Jot closes inside its Undo's time", async () => {
+    await open();
+    await scanPhoto(TABLE.lines);
+    await expect.poll(() => card()?.dataset.quickScan).toBe("medicationList");
+    await userEvent.click(inCard("Remove the scan"));
+    await found(() => document.querySelector<HTMLElement>("[data-quick-scan-removed]"));
+    closeQuickEntry();
+    await waitUntil(() => !document.querySelector("[data-quick-scan-removed]"));
+    openQuickEntry();
+    await expect.element(sheet()).toBeVisible();
+    await expect.element(scanButton()).toBeVisible();
+    expect(card()).toBeNull();
+    expect(document.querySelector("[data-quick-scan-removed]")).toBeNull();
+  });
+
+  test("Scan is always there: a second scan keeps the first's card, and words in the box", async () => {
+    await open();
+    const cards = () =>
+      [...document.querySelectorAll<HTMLElement>("[data-quick-scan]")].map((one) => one.dataset.quickScan);
+    await scanPhoto(TABLE.lines);
+    await expect.poll(cards).toEqual(["medicationList"]);
+    // With a card waiting, one more thing is scanned.
+    await expect.element(scanButton()).toBeVisible();
+    await scanPhoto(TEAM);
+    await expect.poll(cards).toEqual(["medicationList", "contacts"]);
+    // The first made a note: its words are in the box, the other card waits, and Scan is still there.
+    await userEvent.click(inCard("Make it a note"));
+    await expect.poll(() => (box().element() as HTMLTextAreaElement).value).toContain("Aspirin");
+    expect(cards()).toEqual(["contacts"]);
+    await expect.element(scanButton()).toBeVisible();
+    // And a third, made a note at once, is added to the words there.
+    await scanPhoto(TEAM);
+    await expect.poll(cards).toEqual(["contacts", "contacts"]);
+    const second = await found(() => document.querySelectorAll<HTMLElement>("[data-quick-scan]")[1]);
+    await userEvent.click(
+      page.elementLocator(second).getByRole("button", { name: "Make it a note", exact: true }),
+    );
+    await expect
+      .poll(() => (box().element() as HTMLTextAreaElement).value)
+      .toMatch(/Aspirin[\s\S]*Robin Placeholder/);
+    expect(cards()).toEqual(["contacts"]);
   });
 
   test("a care team page is its own card, and Make it a note puts its words in the box", async () => {

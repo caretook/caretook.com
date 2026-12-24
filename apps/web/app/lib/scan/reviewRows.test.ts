@@ -105,6 +105,10 @@ describe("Tick all", () => {
     expect(ticks(done)).toEqual([true, true, false, false, true, false, false, true, true]);
     // Nothing more to tick; and unticking them leaves a row ticked by hand as it is.
     expect(tickAllOf(done, RULES)).toBeNull();
+    // Unticked together, they are unticked as by hand: an edit ticks none of them back.
+    const off = tickRows(done, all!.ids, false);
+    expect(off[0]).toMatchObject({ ticked: false, unticked: true });
+    expect(editRow(off, 0, "strength", "20 mg", RULES)[0]?.ticked).toBe(false);
     const byHand = tickRow(done, 2, RULES);
     expect(ticks(tickRows(byHand, all!.ids, false))).toEqual([
       false,

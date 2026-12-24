@@ -4,9 +4,15 @@ import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync, mkdirSy
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { printedRecording } from "./scan-check/testRecordings.mjs";
 
 const HOOKS = new URL("../.githooks", import.meta.url).pathname;
-const baseEnv = { ...process.env, CARETOOK_ALLOW_PROTECTED: "" };
+// No recordings folder: the hooks compare a commit with the real ones on a Mac that has them.
+const baseEnv = {
+  ...process.env,
+  CARETOOK_SCAN_RECORDINGS: join(tmpdir(), "no-scan-recordings-here"),
+  CARETOOK_ALLOW_PROTECTED: "",
+};
 const ok = (cwd, args, env = baseEnv) =>
   execFileSync("git", ["-C", cwd, ...args], { encoding: "utf8", env, stdio: "pipe" }).trim();
 const refused = (cwd, args) => {
@@ -127,6 +133,26 @@ describe("dev", () => {
     ok(repo, ["add", "work.txt"]);
     ok(repo, ["commit", "-q", "--no-edit"]);
     expect(ok(repo, ["log", "-1", "--format=%p"]).split(" ")).toHaveLength(2);
+  });
+});
+
+describe("a scan recording", () => {
+  it("is refused from a commit, on dev too and with the override", () => {
+    ok(repo, ["switch", "-q", "dev"]);
+    const recording = JSON.stringify({ kind: "caretook-scan-recording", version: 1, frames: [], reads: [] });
+    writeFileSync(join(repo, "scan.json"), recording);
+    ok(repo, ["add", "scan.json"]);
+    expect(refused(repo, ["commit", "-q", "-m", "test: a recording"])).toMatch(
+      /refused: scan\.json is a scan recording/,
+    );
+    expect(() => ok(repo, ["commit", "-q", "-m", "test: a recording"], allow)).toThrow(/scan recording/);
+    ok(repo, ["rm", "-q", "-f", "--cached", "scan.json"]);
+    rmSync(join(repo, "scan.json"));
+  });
+
+  it("goes into a commit when it is of a printed made-up label, in the recordings' folder", () => {
+    mkdirSync(join(repo, "apps/web/test/scan-recordings"), { recursive: true });
+    commitFile("apps/web/test/scan-recordings/Hyphen-1.json", JSON.stringify(printedRecording()));
   });
 });
 

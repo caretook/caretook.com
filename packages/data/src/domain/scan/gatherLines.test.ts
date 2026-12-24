@@ -28,6 +28,33 @@ const watch = (...moments: [lines: SeenLine[], ms: number][]) => {
 };
 
 describe("gatherLines", () => {
+  it("filling first, makes one row of two readings each cut at one end, its number kept", () => {
+    const filled = (...moments: [lines: SeenLine[], ms: number][]) => {
+      let at = 0;
+      let state = NOTHING_GATHERED;
+      for (const [lines, ms] of moments) {
+        state = gatherLines(state, lines, at);
+        at += ms;
+      }
+      return gatheredLines(gatherLines(state, [], at), true).map(({ text }) => text);
+    };
+    const under = line("q", "QTY: 30", 60);
+    for (const id of ["a", "b"])
+      expect(
+        filled(
+          [[line("a", "TAKE 2 CAPSULES BY MOUTH EVER", 0), under], 900],
+          [[line(id, "XS 2 CAPSULES BY MOUTH EVERY 8", 2), under], 800],
+        ),
+      ).toEqual(["TAKE 2 CAPSULES BY MOUTH EVERY 8", "QTY: 30"]);
+    // Two doses are two rows still.
+    expect(
+      filled(
+        [[line("a", "TAKE ONE TABLET BY MOUTH DAILY", 0), under], 900],
+        [[line("b", "TAKE TWO TABLETS BY MOUTH DAILY", 2), under], 800],
+      ),
+    ).toHaveLength(3);
+  });
+
   it("keeps the steady reading over a flicker, whichever came last", () => {
     expect(
       watch([[line("a", "QTY: 30", 0)], 900], [[line("a", "QTY: 80", 0)], 100], [[line("b", "Q7Y", 90)], 50]),

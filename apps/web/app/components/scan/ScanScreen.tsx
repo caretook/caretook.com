@@ -3,7 +3,7 @@ import type { FieldWords, ScanFound, ScreenReader } from "~/lib/scan/scanFound";
 import type { ScanNote } from "~/lib/scan/useScan";
 
 import { profilePages, scan as scanText } from "@caretook/data/i18n";
-import { Camera, Check, Circle, ClipboardPaste, FileUp } from "lucide-react";
+import { Camera, Check, Circle, CircleQuestionMark, ClipboardPaste, FileUp } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { Button, Message } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
@@ -86,13 +86,16 @@ function Screen<Kind extends string>({
   const photo = useRef<HTMLInputElement>(null);
   const titleId = useId();
   const fields = shown?.target.fields.filter((field) => !field.quiet) ?? [];
+  /** A file to read, however it came (chosen, dropped, pasted). */
+  const take = (one: Blob) => {
+    // Where there is a camera or a photo to go back to; the website's whole screen is the paste step.
+    setPasting(!canCapture);
+    void readFile(one);
+  };
   const picked = (input: HTMLInputElement) => {
     const one = input.files?.[0];
     input.value = "";
-    if (!one) return;
-    // Where there is a camera or a photo to go back to; the website's whole screen is the paste view.
-    setPasting(!canCapture);
-    void readFile(one);
+    if (one) take(one);
   };
   // A page is read from a photo: then that is the way on, and Done has nothing to hand over.
   const photoFirst = !hasCamera || note.kind === "page";
@@ -103,6 +106,7 @@ function Screen<Kind extends string>({
           key={key}
           label={shown.words.label(key)}
           value={valueOf(reading, key, shown.words as FieldWords)}
+          doubt={reading.doubt?.includes(key)}
           unsure={unsureShows && reading.values[unsureShows]}
         />
       ))}
@@ -114,38 +118,31 @@ function Screen<Kind extends string>({
       {t("done")}
     </Button>
   );
-  /** The file buttons' inputs, and the phone's own camera for a still of a whole page; on the website, a PDF's. */
-  const inputs = scan.pdfOnly ? (
+  /** The phone's own camera, for a still of a whole page. */
+  const photoInput = (
     <input
-      ref={file}
+      ref={photo}
       type="file"
-      accept="application/pdf"
+      accept="image/*"
+      capture="environment"
       hidden
-      data-scan-file=""
+      data-scan-photo=""
       onChange={(e) => picked(e.target)}
     />
-  ) : (
-    canCapture && (
-      <>
-        <input
-          ref={file}
-          type="file"
-          accept={FILE_ACCEPT}
-          hidden
-          data-scan-file=""
-          onChange={(e) => picked(e.target)}
-        />
-        <input
-          ref={photo}
-          type="file"
-          accept="image/*"
-          capture="environment"
-          hidden
-          data-scan-photo=""
-          onChange={(e) => picked(e.target)}
-        />
-      </>
-    )
+  );
+  /** The camera screen's file inputs (the paste step has its own file input; the website has only that step). */
+  const inputs = canCapture && (
+    <>
+      <input
+        ref={file}
+        type="file"
+        accept={FILE_ACCEPT}
+        hidden
+        data-scan-file=""
+        onChange={(e) => picked(e.target)}
+      />
+      {photoInput}
+    </>
   );
 
   if (noticeDue)
@@ -191,15 +188,7 @@ function Screen<Kind extends string>({
                   </Button>
                 ) : (
                   <>
-                    <input
-                      ref={photo}
-                      type="file"
-                      accept="image/*"
-                      capture="environment"
-                      hidden
-                      data-scan-photo=""
-                      onChange={(e) => picked(e.target)}
-                    />
+                    {photoInput}
                     <Button icon={Camera} disabled={busy} onClick={() => photo.current?.click()}>
                       {t("photo")}
                     </Button>
@@ -210,11 +199,7 @@ function Screen<Kind extends string>({
             </>
           }
           onText={(text) => void scan.readPasted(text)}
-          onFile={(one) => {
-            // Where there is a camera or a photo to go back to; the website's whole screen is this sheet.
-            setPasting(!canCapture);
-            void readFile(one);
-          }}
+          onFile={take}
         >
           {sorted && read}
         </PasteSheet>
@@ -329,20 +314,37 @@ const valueOf = (reading: Reading, key: string, words: FieldWords) => {
   return value === undefined ? undefined : (words.value?.(key, value) ?? value);
 };
 
-/** One field: ticked with its value, or waiting. What was read but isn't sure shows without a tick. */
-function ScanFieldRow({ label, value, unsure }: { label: string; value?: string; unsure?: string }) {
+/**
+ * One field: ticked with its value, or waiting. What was read but isn't sure shows without a tick, and a value
+ * the reading has in doubt shows with a "?", never the green tick.
+ */
+function ScanFieldRow({
+  label,
+  value,
+  unsure,
+  doubt,
+}: {
+  label: string;
+  value?: string;
+  unsure?: string;
+  doubt?: boolean;
+}) {
   const t = useText(scanText);
   const ticked = value !== undefined;
-  const Icon = ticked ? Check : Circle;
+  const asked = ticked && !!doubt;
+  const Icon = asked ? CircleQuestionMark : ticked ? Check : Circle;
   return (
-    <li className="flex min-w-0 gap-2 text-sm" data-scan-field={ticked ? "read" : "waiting"}>
+    <li
+      className="flex min-w-0 gap-2 text-sm"
+      data-scan-field={asked ? "doubt" : ticked ? "read" : "waiting"}
+    >
       <Icon
         aria-hidden="true"
-        className={`mt-0.5 size-4 shrink-0 ${ticked ? "text-success" : "text-muted"}`}
+        className={`mt-0.5 size-4 shrink-0 ${asked ? "text-warning" : ticked ? "text-success" : "text-muted"}`}
       />
       <span className="min-w-0">
         <span className={ticked ? "font-medium" : "text-muted"}>{label}</span>
-        <span className="sr-only">: {t(ticked ? "isRead" : "notReadYet")}</span>
+        <span className="sr-only">: {t(asked ? "inDoubt" : ticked ? "isRead" : "notReadYet")}</span>
         {(value ?? unsure) && (
           <span className={`block truncate ${ticked ? "" : "text-muted italic"}`}>{value ?? unsure}</span>
         )}
@@ -361,6 +363,8 @@ const STOPPED = {
 } as const;
 
 /** How the scan is doing, said as it changes; what went wrong, with a way on. */
+const CUE_WORDS = { turn: "turnMore", enough: "enough", check: "checkDoubt" } as const;
+
 function ScanStatus({ note, words, pasted }: { note: ScanNote; words: ScanWords; pasted: boolean }) {
   const t = useText(scanText);
   const docs = useText(profilePages);
@@ -400,7 +404,7 @@ function ScanStatus({ note, words, pasted }: { note: ScanNote; words: ScanWords;
           {note.cue === "enough" && (
             <Check aria-hidden="true" className="text-success mr-1 inline size-4 align-text-bottom" />
           )}
-          {note.cue && t(note.cue === "turn" ? "turnMore" : "enough")}
+          {note.cue && t(CUE_WORDS[note.cue])}
         </span>
       </p>
     );

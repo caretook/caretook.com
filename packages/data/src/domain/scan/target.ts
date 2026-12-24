@@ -23,12 +23,18 @@ export type ScanField<Key extends string = string> = {
 export type Reading<Key extends string = string> = {
   values: Partial<Record<Key, string>>;
   unsure: readonly Key[];
+  /**
+   * The fields filled as read that may not be right: each has a value, shown with a "?" and never as sure. Set at
+   * every reading, a live view's too.
+   */
+  doubt?: readonly Key[];
+  /**
+   * Those of `doubt`, never another, whose doubt is a row cut at its start or end: turning the label cures it.
+   * The rest (a garbled word, a step missing) are the person's to correct.
+   */
+  cut?: readonly Key[];
   /** The fields a phone's model filled, held to less than what the rules read. */
   found?: readonly Key[];
-  /** The fields filled as read, but maybe not right. */
-  doubt?: readonly Key[];
-  /** Those of `doubt` whose doubt is a row cut at its start or end: what turning it into view cures. */
-  cut?: readonly Key[];
 };
 
 /**
@@ -48,13 +54,15 @@ export type ScanTarget<Key extends string = string, Draft = unknown> = {
 /**
  * One of a page's entries. `source`: the printed lines it came from, as printed. `doubt`: why it can't be taken
  * as read though each value may be right: the page says it is `stopped`, or what belongs to it is `unsure`
- * (words nothing took, lines that ran together, a name with nothing beside it).
+ * (words nothing took, lines that ran together, a name with nothing beside it), or its `page` speaks of state
+ * somewhere (a medicine stopped, held or changed) in a way that may be meant of any row: such a row is as sure
+ * as it reads, and still not taken unseen.
  */
 export type ScanRow<Key extends string = string> = {
   reading: Reading<Key>;
   source: string;
   /** `past`: the page lists it as an earlier result, so it is for a look whatever its values. */
-  doubt?: "stopped" | "unsure" | "past";
+  doubt?: "stopped" | "unsure" | "page" | "past";
   /** The `unsure` doubt is all in the values `reading.unsure` names: those answered, the row is as read. */
   byField?: true;
 };

@@ -104,6 +104,10 @@ export type ReviewSaved = { ok: true } | { failed: string; row?: number };
  * at a time; a row's fields with no value open together ("Add a detail", under its values). Save hands the ticked rows to
  * `save`, all or none; a refusal keeps every row as it stands. It knows no medication and no contact: `rules`
  * and `words` say what a row is.
+ *
+ * One of several checks walked in a row (Jot's "Check 3"): `step` says which in the title ("1 of 3"), `onSkip`
+ * gives a Skip beside Cancel, and `keep` takes the rows as they stand when it is left unsaved (Cancel, Skip),
+ * to open with again as `kept`; nothing is lost then, so leaving asks nothing.
  */
 export function ScanReview<Key extends string>({
   found,
@@ -114,8 +118,12 @@ export function ScanReview<Key extends string>({
   pages,
   compact,
   groups,
+  step,
+  kept,
+  keep,
   save,
   onSaved,
+  onSkip,
   onCancel,
 }: {
   found: readonly ScanRow<Key>[];
@@ -127,13 +135,20 @@ export function ScanReview<Key extends string>({
   pages?: { read: number; pages: number };
   compact?: ReviewCompact<Key>;
   groups?: ReviewGroups<Key>;
+  step?: { at: number; of: number };
+  /** The rows as an earlier look at this page left them: it opens with these. */
+  kept?: readonly ReviewRow<Key>[];
+  /** Left unsaved: the rows as they stand, for the caller to hold. */
+  keep?: (rows: readonly ReviewRow<Key>[]) => void;
   /** `left`: the rows in doubt that stay unticked, so what is said after can say they weren't added. */
   save: (rows: readonly ReviewRow<Key>[], left: number) => Promise<ReviewSaved>;
   onSaved: (count: number) => void;
+  /** On to the next check, this one left as it stands. */
+  onSkip?: () => void;
   onCancel: () => void;
 }) {
   const t = useText(scanText);
-  const [opened] = useState(() => reviewRows(found, rules));
+  const [opened] = useState(() => (kept ? [...kept] : reviewRows(found, rules)));
   const [rows, setRows] = useState(opened);
   /** The one value being typed over, and the row whose empty fields are open, with which they were. */
   const [editing, setEditing] = useState<{ row: number; key: Key } | null>(null);
@@ -183,8 +198,19 @@ export function ScanReview<Key extends string>({
     if (out.current) return;
     // What a box still open holds counts as touched: it is kept first, and then asked about.
     flushSync(press.settle);
+    // Kept by the caller, nothing is lost by leaving: no question.
+    if (keep) {
+      keep(latest.current);
+      return onCancel();
+    }
     if (isTouched(latest.current, opened)) setLeaving(true);
     else onCancel();
+  };
+  const skip = () => {
+    if (out.current) return;
+    flushSync(press.settle);
+    keep?.(latest.current);
+    onSkip?.();
   };
   const submit = async () => {
     // A box still open keeps what it holds first, and at once.
@@ -244,6 +270,11 @@ export function ScanReview<Key extends string>({
         <div className="space-y-1 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-2">
           <h2 id={titleId} className="text-lg font-semibold">
             {words.title}
+            {step && (
+              <span className="text-muted ms-2 text-sm font-normal" data-scan-step="">
+                {t("review.step", step)}
+              </span>
+            )}
           </h2>
           <p className="text-muted text-sm" data-scan-lead="">
             {words.lead ?? t("review.found", { count: rows.length })}
@@ -297,6 +328,11 @@ export function ScanReview<Key extends string>({
             {!(allHere && !chosen.length) && (
               <Button disabled={saving} onClick={cancel}>
                 {t("cancel")}
+              </Button>
+            )}
+            {onSkip && (
+              <Button disabled={saving} data-scan-skip="" onClick={skip}>
+                {t("review.skip")}
               </Button>
             )}
             <Button
@@ -863,7 +899,12 @@ function RowLines<Key extends string>({
                   <span aria-hidden="true" className="text-muted pt-2.5 text-sm wrap-anywhere">
                     {labelOf(field)}
                   </span>
-                  {box(field, editing === field.key || field.key === adding?.[0])}
+                  {box(
+                    field,
+                    // The cursor goes to the first empty box as they open, and never back to it once it holds a
+                    // value: the next box tapped keeps it.
+                    editing === field.key || (field.key === adding?.[0] && !row.values[field.key]),
+                  )}
                 </div>
               ) : (
                 <button

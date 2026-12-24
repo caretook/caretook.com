@@ -13,7 +13,7 @@ export type ReviewRow<Key extends string = string> = {
   unsure: readonly Key[];
   /** The printed lines it came from. */
   source: string;
-  doubt: "stopped" | "unsure" | "past" | null;
+  doubt: "stopped" | "unsure" | "page" | "past" | null;
   /** Its `unsure` doubt is all in the fields `unsure` names: it goes with the last of them. */
   byField?: boolean;
   here: Here;
@@ -50,6 +50,13 @@ const twins = <Key extends string>(rows: readonly ReviewRow<Key>[], rules: Revie
 };
 
 /**
+ * A row with nothing against it: named, nothing unsure or in doubt, not in the group and not a twin. The one
+ * rule for a row that opens ticked and for one "Tick all" ticks.
+ */
+const clear = <Key extends string>(row: ReviewRow<Key>, rules: ReviewRules<Key>) =>
+  named(row, rules) && !row.unsure.length && !row.doubt && !row.here && !row.twice;
+
+/**
  * The rows as the review opens. One starts ticked only when it has its name, nothing in it is unsure or in
  * doubt, and it is neither in the group already nor a second time on the page.
  */
@@ -70,11 +77,10 @@ export function reviewRows<Key extends string>(
     edited: false,
   }));
   const twice = twins(rows, rules);
-  return rows.map((row, i) => ({
-    ...row,
-    twice: twice[i]!,
-    ticked: named(row, rules) && !row.unsure.length && !row.doubt && !row.here && !twice[i],
-  }));
+  return rows.map((row, i) => {
+    const marked = { ...row, twice: twice[i]! };
+    return { ...marked, ticked: clear(marked, rules) };
+  });
 }
 
 /** A row's doubts once one field's is answered: a doubt that was all in its named fields goes with the last. */
@@ -151,13 +157,6 @@ export const canTick = named;
 export const TICK_ALL_FROM = 5;
 
 /**
- * A row "Tick all" ticks: named, with nothing unsure or in doubt (a row from a list of past results is in doubt:
- * those are ticked one by one), not in the group and not a twin.
- */
-const clear = <Key extends string>(row: ReviewRow<Key>, rules: ReviewRules<Key>) =>
-  named(row, rules) && !row.unsure.length && !row.doubt && !row.here && !row.twice;
-
-/**
  * What "Tick all" would do for these rows (a page's, or one heading's): the `ids` of the rows it ticks (every
  * clear one not ticked yet), and `look`, how many unticked rows it leaves for the person's own look. Null where
  * it would tick fewer than `from`: too few to be worth a button.
@@ -172,13 +171,16 @@ export function tickAllOf<Key extends string>(
   return ids.length < from ? null : { ids, look: open.length - ids.length };
 }
 
-/** These rows ticked (even one the person unticked), or with `on` false unticked again. No other row changes. */
+/**
+ * These rows ticked (even one the person unticked), or with `on` false unticked again, as by the person's own
+ * hand: no edit ticks them back. No other row changes.
+ */
 export const tickRows = <Key extends string>(
   rows: readonly ReviewRow<Key>[],
   ids: readonly number[],
   on: boolean,
 ): ReviewRow<Key>[] =>
-  rows.map((row) => (ids.includes(row.id) ? { ...row, ticked: on, unticked: undefined } : row));
+  rows.map((row) => (ids.includes(row.id) ? { ...row, ticked: on, unticked: on ? undefined : true } : row));
 
 /** The rows to save. */
 export const tickedRows = <Key extends string>(rows: readonly ReviewRow<Key>[]) =>

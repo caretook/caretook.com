@@ -139,6 +139,26 @@ describe("fill", () => {
     ).toBe("TAKE 7 TABLET");
   });
 
+  it("keeps a doubt with the value it was said of, and drops it when a sure reading says it or more", () => {
+    const said = (value: string, doubt = false) => ({
+      values: { directions: value },
+      unsure: [],
+      ...(doubt && { doubt: ["directions" as const], cut: ["directions" as const] }),
+    });
+    const after = (...readings: ReturnType<typeof said>[]) =>
+      filledReading(readings.reduce<Filled<"directions">>((state, reading) => fill(state, reading), {}));
+    expect(after(said("TAKE 1 TABLET TWO TIMES A", true)).doubt).toEqual(["directions"]);
+    expect(after(said("TAKE 1 TABLET TWO TIMES A", true)).cut).toEqual(["directions"]);
+    expect(
+      after(said("TAKE 1 TABLET TWO TIMES A", true), said("TAKE 1 TABLET TWO TIMES A DAY")).doubt,
+    ).toBeUndefined();
+    // A shorter reading in doubt says nothing of the whole one that stands.
+    expect(after(said("TAKE 1 TABLET DAILY"), said("TAKE 1", true))).toEqual({
+      values: { directions: "TAKE 1 TABLET DAILY" },
+      unsure: [],
+    });
+  });
+
   it("changes to another value only once more readings have said it", () => {
     expect(reads("TAKE 7 TABLET", "TAKE 1 TABLET").values.directions).toBe("TAKE 7 TABLET");
     expect(reads("TAKE 7 TABLET", "TAKE 1 TABLET", "TAKE 1 TABLET").values.directions).toBe("TAKE 1 TABLET");
