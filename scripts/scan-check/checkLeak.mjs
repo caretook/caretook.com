@@ -33,13 +33,26 @@ const LABEL_WORDS = [
 ];
 
 /** The words and numbers of a text, in small letters. A number keeps the marks inside it: a date, a phone number. */
-export const tokens = (text) =>
+const written = (text) =>
+  (text.match(/[A-Za-z]{4,}|\d[\d/\-().]{2,}\d|\d{3,}/g) ?? [])
+    // A number with marks in it needs four digits: "12/0" is a piece of anything.
+    .filter((token) => /^[A-Za-z\d]+$/.test(token) || token.replace(/\D/g, "").length >= 4);
+
+export const tokens = (text) => new Set(written(text).map((token) => token.toLowerCase()));
+
+/**
+ * The same for an added line, where four letters count only as a label or a name writes them, capitalized or all
+ * capitals: `perY` in code is a variable that some garbled reading happens to spell.
+ */
+const addedTokens = (text) =>
   new Set(
-    (text.match(/[A-Za-z]{4,}|\d[\d/\-().]{2,}\d|\d{3,}/g) ?? [])
-      // A number with marks in it needs four digits: "12/0" is a piece of anything.
-      .filter((token) => /^[A-Za-z\d]+$/.test(token) || token.replace(/\D/g, "").length >= 4)
+    written(text)
+      .filter((token) => token.length > 4 || /\d/.test(token) || /^[A-Z][a-z]+$|^[A-Z]+$/.test(token))
       .map((token) => token.toLowerCase()),
   );
+
+/** The lines every commit of ours ends with: no label wrote them. */
+const TRAILER = /^(Co-Authored-By|Claude-Session):/i;
 
 /** A word as a word list has it: the list holds "tape", not "taped". */
 const plain = (word) => [
@@ -121,7 +134,7 @@ export function leaks(lines, recorded, known, words = new Set()) {
     return asked.get(token);
   };
   return lines.flatMap(({ file, line, text }) => {
-    const count = [...tokens(text)].filter((token) => recorded.has(token) && !ours(token)).length;
+    const count = [...addedTokens(text)].filter((token) => recorded.has(token) && !ours(token)).length;
     return count ? [{ file, line, count }] : [];
   });
 }
@@ -155,15 +168,17 @@ export function check(cwd, argv, dir = rawFolder()) {
     lines = readFileSync(arg, "utf8")
       .split("\n")
       .flatMap((text, i) =>
-        text.startsWith("#") ? [] : [{ file: "the commit message", line: i + 1, text }],
+        text.startsWith("#") || TRAILER.test(text) ? [] : [{ file: "the commit message", line: i + 1, text }],
       );
   else if (mode === "--range") {
     base = arg.split("..")[0];
     lines = [
       ...addedLines(git(cwd, ["diff", "--no-ext-diff", "--no-color", "-U0", arg])),
-      ...git(cwd, ["log", "--format=%H %B", arg])
+      ...git(cwd, ["log", "--format=%B", arg])
         .split("\n")
-        .map((text, i) => ({ file: "a commit message in the range", line: i + 1, text })),
+        .flatMap((text, i) =>
+          TRAILER.test(text) ? [] : [{ file: "a commit message in the range", line: i + 1, text }],
+        ),
     ];
   } else throw new Error("usage: checkLeak.mjs --staged | --message <file> | --range <base>..<tip>");
   let has = true;

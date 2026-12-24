@@ -85,6 +85,12 @@ describe("an added line", () => {
     // A word list holds "tape", not "taped"; and "12/0" is no number worth guarding.
     const taped = [{ file: "a", line: 1, text: "taped 12/0" }];
     expect(leaks(taped, new Set(["taped", "12/0"]), () => false, new Set(["tape"]))).toEqual([]);
+    // Four letters count only as a name or a label writes them.
+    const short = (text) =>
+      leaks([{ file: "a", line: 1, text }], new Set(["pery", "wren"]), () => false).length;
+    expect([short("const perY = 1; pery"), short("Wren"), short("WREN"), short("wren")]).toEqual([
+      0, 1, 1, 0,
+    ]);
     const label = [{ file: "a", line: 1, text: "REFILLS 2 CAPSULE pharmacy" }];
     expect(leaks(label, new Set(["refills", "capsule", "pharmacy"]), () => false)).toEqual([]);
   });
