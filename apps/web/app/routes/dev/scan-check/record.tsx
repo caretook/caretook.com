@@ -3,7 +3,6 @@ import type { Reading, ScannedField, ScanText } from "@caretook/data/domain";
 import { useEffect, useRef, useState } from "react";
 import { ReaderNotice, readerNoticeDue } from "~/components/scan";
 import { Button } from "~/components/ui";
-import { captureAbility } from "~/lib/native/textCapture";
 import { liveReading, READ_EVERY_MS } from "~/lib/scan/liveReading";
 import { recorder, type RecordingHeader } from "~/lib/scan/recording";
 import { useCapture } from "~/lib/scan/useCapture";
@@ -34,6 +33,18 @@ const today = () => {
   return new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
 };
 
+const newScan = () => {
+  const header: RecordingHeader = {
+    appCommit: import.meta.env.VITE_SCAN_BUILD,
+    userAgent: navigator.userAgent,
+  };
+  return {
+    header,
+    keeper: recorder({ day: today(), fields: FIELDS, header }),
+    live: liveReading<ScannedField>(TARGET.knowsWord),
+  };
+};
+
 type Step = "scanning" | "stopped" | "saving" | { saved: number } | { failed: string };
 
 function OneRecording({ onAgain, onBack }: { onAgain: () => void; onBack: () => void }) {
@@ -41,55 +52,43 @@ function OneRecording({ onAgain, onBack }: { onAgain: () => void; onBack: () => 
   const [reading, setReading] = useState(NOTHING);
   const [marks, setMarks] = useState<readonly ScannedField[]>([]);
   const [coded, setCoded] = useState(false);
-  const [scan] = useState(() => {
-    const header: RecordingHeader & { userAgent: string } = {
-      appCommit: import.meta.env.VITE_SCAN_BUILD,
-      userAgent: navigator.userAgent,
-    };
-    return {
-      header,
-      keeper: recorder({ day: today(), fields: FIELDS, header }),
-      live: liveReading<ScannedField>(TARGET.knowsWord),
-    };
-  });
+  // One scan's recorder and reading, made when first needed and touched only as the reader speaks, never drawn.
+  const held = useRef<ReturnType<typeof newScan>>(null);
+  const scan = () => (held.current ??= newScan());
   // What the rows show: the reading Done would hand over, as of the last read. It is the one kept.
   const shown = useRef(NOTHING);
 
-  const { windowRef, state } = useCapture({
+  const { windowRef, state, reader } = useCapture({
     on: step === "scanning",
     onText: (text: ScanText) => {
-      const window = windowRef.current?.getBoundingClientRect();
-      if (window) scan.header.frame ??= { width: window.width, height: window.height };
-      scan.live.see(text, scan.keeper.see(text, now()));
-      if (scan.keeper.code()) setCoded(true);
+      scan().live.see(text, scan().keeper.see(text, now()));
+      if (scan().keeper.code()) setCoded(true);
     },
     onEnded: (why) => setStep({ failed: why }),
   });
 
-  // Which reader read (the phone's system and model), for the recording's header.
+  // Which reader read (the phone's system and model, its level, the camera's window), for the recording's header.
   useEffect(() => {
-    void captureAbility().then(({ camera: _camera, model: _model, ...reader }) => {
-      scan.header.reader = reader;
-    });
-  }, [scan]);
+    if (reader) scan().header.reader = reader;
+  }, [reader]);
 
   useEffect(() => {
     if (state !== "running") return;
     const timer = setInterval(() => {
-      const at = scan.keeper.readAt(now());
+      const at = scan().keeper.readAt(now());
       if (at === null) return;
-      scan.live.read(TARGET, at);
-      shown.current = scan.live.final();
+      scan().live.read(TARGET, at);
+      shown.current = scan().live.final();
       setReading(shown.current);
       if (at >= LIMIT_MS) setStep("stopped");
     }, READ_EVERY_MS);
     return () => clearInterval(timer);
-  }, [state, scan]);
+  }, [state]);
 
   const save = async () => {
     setStep("saving");
     try {
-      await saveRecording(scan.keeper.finish(shown.current, coded ? [] : marks));
+      await saveRecording(scan().keeper.finish(shown.current, coded ? [] : marks));
       setStep({ saved: await countRecordings() });
     } catch {
       setStep({ failed: "it could not be saved" });

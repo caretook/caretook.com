@@ -17,8 +17,8 @@ export type RecordingHeader = {
   /** The commit the check app was built from. */
   appCommit?: string;
   userAgent?: string;
-  /** The camera's window on the page, in the page's points. */
-  frame?: { width: number; height: number };
+  /** Which reader read, as the app says it (`CaptureReader`): the system, the phone, the camera's window. */
+  reader?: object;
   [more: string]: unknown;
 };
 
