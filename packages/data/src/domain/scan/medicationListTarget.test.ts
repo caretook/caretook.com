@@ -77,6 +77,77 @@ describe("medicationListTarget", () => {
     expect(page("Dr. A. Nobody", "Dr. Lark stopped it")).not.toContain(null);
   });
 
+  it("takes a line about the supply for the page's own, and one about handling for the end of the directions", () => {
+    const read = (...lines: string[]) =>
+      rowsOf(typed(...lines)).map(({ reading, doubt }) => [reading.values.directions, doubt ?? null]);
+    expect(
+      read(
+        "Lisinopril 10 mg - 1 tablet daily",
+        "No refills",
+        "Bottle expires 06/2027",
+        "Metformin 500 mg - 1 tablet with each meal. Sin resurtidos.",
+        "Exp 06/2027",
+      ),
+    ).toEqual([
+      ["1 tablet daily", null],
+      ["1 tablet with each meal.", null],
+    ]);
+    expect(
+      read(
+        "Lisinopril 10 mg tablet",
+        "Take 1 tablet daily",
+        "Do not crush or chew",
+        "Metformin 500 mg - 1 tableta con cada comida",
+        "No triturar",
+      ),
+    ).toEqual([
+      ["Take 1 tablet daily Do not crush or chew", null],
+      ["1 tableta con cada comida No triturar", null],
+    ]);
+    // A line that says more than that is still unread.
+    expect(
+      read(
+        "Lisinopril 10 mg - 1 tablet daily",
+        "No refills until she sees him",
+        "Metformin 500 mg - 1 daily",
+      ),
+    ).not.toContainEqual(["1 tablet daily", null]);
+  });
+
+  it("fills what stands after a medicine's colon as how it is taken, and for a look where it opens as no rule knows", () => {
+    const read = (...lines: string[]) =>
+      rowsOf(typed(...lines)).map(({ reading, doubt }) => [
+        reading.values.name ?? reading.values.nameRead,
+        reading.values.directions,
+        doubt ?? null,
+      ]);
+    // Words no list of directions has don't blank them.
+    expect(
+      read(
+        "Lisinopril 10 mg: 1 tablet daily until the bottle is empty",
+        "Metformin 500 mg: 1 tablet at night",
+      ),
+    ).toEqual([
+      ["Lisinopril", "1 tablet daily until the bottle is empty", null],
+      ["Metformin", "1 tablet at night", null],
+    ]);
+    // Told in a sentence, it is filled as read and never sure: it may say the medicine was given up.
+    expect(
+      read("Warfarin 5 mg - she gave up taking 1 tablet daily", "Metformin 500 mg: 1 tablet at night"),
+    ).toEqual([
+      ["Warfarin", "she gave up taking 1 tablet daily", "unsure"],
+      ["Metformin", "1 tablet at night", null],
+    ]);
+    // A warning after the directions hides no medicine, whatever its name; nor does a joining word in a name.
+    expect(
+      read(
+        "Zorbitrate 0.5 mg: 1 tablet at night. Do not drive after it.",
+        "Carbonato de calcio 500 mg - 1 tableta con la comida",
+        "Metformin 500 mg: 1 tablet at night",
+      ).map(([name]) => name),
+    ).toEqual(["Zorbitrate", "Carbonato de calcio", "Metformin"]);
+  });
+
   it("takes a listed name as Spanish ends it for that name, with no doubt: the ending is no misreading", () => {
     expect(
       rowsOf(

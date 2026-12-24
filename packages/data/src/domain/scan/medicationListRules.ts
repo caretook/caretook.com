@@ -42,7 +42,7 @@ const words = (text: string) => foldSearchText(text).match(/[\p{L}\p{N}]+/gu) ??
 /** A bullet, a box to tick or a number before an entry. */
 const LEAD = /^\s*(?:[•·▪◦●○■□☐☑✓✔*>–—-]+|\(?(?:\d{1,2}|[a-z])[.)])\s+/u;
 /** What sets a medicine off from how it is taken: a dash, a colon, an equals sign, an arrow, a row of dots. */
-const MARK = /\s+(?:[-–—:=]|[-=]+>|\.(?:\s?\.){2,})\s+|[,;]\s+/g;
+const MARK = /\s+(?:[-–—:=]|[-=]+>|\.(?:\s?\.){2,})\s+|[,;:]\s+/g;
 /** The same marks where they say nothing: the signs of them are no words left over. */
 const MARK_SIGN = /(?<=\s)(?:=|[-=]+>)(?=\s)/g;
 /** How many were sent, after a hash ("#30"): a pharmacy's count, and nothing of how it is taken. */
@@ -211,9 +211,22 @@ const onlyNamesAndDays = (text: string, isMedicine: (word: string) => boolean, o
   }
   return true;
 };
+/** A line that says only how a tablet is not to be handled, or that it is swallowed whole. */
+const HANDLED = "crush|chew|split|break|open|cut|triturar|masticar|partir|romper|abrir|cortar";
+const CAUTION = new RegExp(
+  `^\\W*(?:(?:do not|don['’]?t|never|no)\\s+(?:${HANDLED})(?:\\s+(?:or|o|ni)\\s+(?:${HANDLED}))?|swallow whole|tragar? enter[ao]s?)\\W*$`,
+  "i",
+);
+/**
+ * A line that says only that no refills are left, or when the bottle runs out of date: the pharmacy's word about
+ * the supply, and nothing of how or whether the medicine is taken.
+ */
+const SUPPLY_ONLY =
+  /^\W*(?:(?:no|sin|zero|0)\s+(?:refills?|resurtidos?)(?:\s+(?:left|remaining|restantes))?|(?:bottle\s+|frasco\s+)?(?:exp(?:ires|iry|iration)?\.?(?:\s+date)?|vence|caduca|caducidad|vencimiento)\s*:?\s*(?:on\s+|el\s+)?\d{1,2}[/-]\d{2,4}(?:[/-]\d{2,4})?)\W*$/i;
 /** A line that is the page's and no medicine's, whole: its number, a portal's button, a receipt's thanks, a foot. */
 const isPageNote = (text: string, isMedicine: (word: string) => boolean) => {
   if (PAGE_NUMBER.test(text) || REQUEST.test(text) || THANKS.test(text) || MONEY.test(text)) return true;
+  if (SUPPLY_ONLY.test(text)) return true;
   const lead = FOOT_LEAD.exec(text);
   // "Printed by Sam Sample 12/20/2026": the lead's own "by" opens the place of a name.
   return (
@@ -966,7 +979,13 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
       !!lead[0] &&
       (isGarbled(lead[0]) || /^\p{L}{2,}\d{1,2}$/u.test(lead[0])) &&
       lead.every(
-        (word) => word.length === 1 || isGarbled(word) || isNamePart(word) || /^\p{L}+\d{1,2}$/u.test(word),
+        (word, i) =>
+          word.length === 1 ||
+          isGarbled(word) ||
+          isNamePart(word) ||
+          /^\p{L}+\d{1,2}$/u.test(word) ||
+          // "Carbonato de calcio 500 mg", "Milk of magnesia 400 mg": a joining word inside a name with a strength.
+          (!!strength && i > 0 && i < lead.length - 1 && /^(?:de|del|of)$/.test(word)),
       ) &&
       !lead.slice(1).some((word) => lists.matchName(word) !== null);
     // "Dad's pill schedule": a title that names whose it is, with no strength, is no medicine.
@@ -976,7 +995,9 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
       lead.length >= 1 &&
       lead.length <= 4 &&
       (listed || unlisted) &&
-      !isOtherField(line) &&
+      // What is said after the strength ("… at night. Do not drive.") is said of the medicine: only its name
+      // and strength must be no other field's.
+      !isOtherField(strength && strength !== "open" ? line.slice(0, strength.end) : line) &&
       !startsDirections(line)
     );
   };
@@ -1031,6 +1052,10 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
       if (words(rest).length >= 2 && isPlain(rest) && !/\d{1,2}\/\d{1,2}/.test(rest))
         return { head, rest, says: "verbless" as const };
       const stopped = SAYS_STOPPED.test(rest) && !/\b(?:not|never|no)\b/i.test(rest);
+      // "0.4 mg: deje disolver 1 tableta bajo la lengua": words of how it is taken that open as no rule knows
+      // are still what the page says of it. Filled as read and for a look: they may tell anything.
+      if (FILL_FIRST && !stopped && holdsHow(rest) && !WARY.test(rest) && !saysState(rest))
+        return { head, rest, says: "verbless" as const, asRead: true };
       return stopped ? { head, rest, says: "stopped" as const } : null;
     }
     return null;
@@ -1281,6 +1306,8 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
       }
       return (text.slice(0, from) + out).replace(/\s{2,}/g, " ").trim();
     };
+    /** Lines that say only how the medicine is handled: they end the directions, as read. */
+    const cautions: string[] = [];
     /** Where the line before went. */
     let wrote: "kept" | "told" | null = null;
     /** Whether the directions are a grid's cells, each under its time. */
@@ -1294,6 +1321,12 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
       const kind = header ? kindAt(place, header) : undefined;
       if (header && runsInto(place, header)) unsure = true;
       let whole = line.text.trim();
+      // "… 1 al día. Sin resurtidos.": the pharmacy's word about the supply, as a sentence after the rest.
+      const supplied = /^(.*[.;])\s+([^.;]+?)\.?\s*$/.exec(whole);
+      if (supplied && SUPPLY_ONLY.test(supplied[2]!)) {
+        ignored.push(supplied[2]!);
+        whole = supplied[1]!;
+      }
       const lone = rows.some((row) => row.cells.length === 1 && row.cells[0] === line);
       if (kind === "unread" || UNREAD_LABEL.test(whole) || SUPPLY.test(whole)) {
         // Only the slot's own words are set apart: "Prescribed by: Dr. Lark - stopped 3/4" still says stopped.
@@ -1458,6 +1491,11 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
       }
       text = withoutReasons(text);
       if (!text) continue;
+      // "Do not crush", "No triturar", "Swallow whole" on a line of its own under the medicine: how it is taken.
+      if (kept.length > 0 && CAUTION.test(text)) {
+        cautions.push(text.trim());
+        continue;
+      }
       // A cell beside the medicine on its own printed line, under no column's name ("X 10 mg | Daily |
       // Hypertension"): one that is nothing but plain words of how it is taken is that. Another may be what it
       // is for, who ordered it or anything else: it goes into no value, and is left over.
@@ -1591,6 +1629,7 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
         kept.splice(i, 1, { text: marked.head, line });
         if (marked.says === "verb") kept.splice(i + 1, 0, { text: marked.rest, line });
         if (marked.says === "verbless") told.push({ text: marked.rest, line, proven: true });
+        if ("asRead" in marked) doubted.add("directions");
         parted = done = true;
       }
       if (done) continue;
@@ -1805,6 +1844,12 @@ export function medicationPage(text: ScanText, lists: LabelLists, today: string)
     // Two sets of directions in one block are maybe two medicines'.
     if (lines.filter(({ text }) => startsDirections(text)).length > 1) unsure = true;
 
+    if (cautions.length && values.directions) values.directions += ` ${cautions.join(" ")}`;
+    else if (cautions.length && !unsureOf.has("directions")) {
+      // With nothing else of how it is taken, the caution is all the page says: as read, and for a look.
+      values.directions = cautions.join(" ");
+      doubted.add("directions");
+    }
     // Words no field took: another medicine's line, or a part of this one that was misread.
     // A microgram however it is printed ("µg", "ug") is the "mcg" the strength has.
     const micro = /mcg/.test(values.strength ?? "")
