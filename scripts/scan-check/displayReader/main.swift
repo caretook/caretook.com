@@ -161,7 +161,7 @@ enum Segments {
     /// whether any stroke of it was unclear.
     struct Row {
         var text: String
-        var top: Double, left: Double, high: Double
+        var top: Double, left: Double, high: Double, wide: Double
         var unsure: Bool
     }
 
@@ -383,7 +383,8 @@ enum Segments {
                 out.append(
                     Row(
                         text: bestText, top: Double(top) / Double(height), left: Double(lo) / Double(width),
-                        high: Double(high) / Double(height), unsure: bestUnsure))
+                        high: Double(high) / Double(height), wide: Double(hi - lo + 1) / Double(width),
+                        unsure: bestUnsure))
                 worth += bestWorth
             }
         }
@@ -573,6 +574,22 @@ enum MacWays {
     static let names = ["contrast", "twoTone", "segments"]
     private static let context = CIContext()
 
+    /// The printed words on and round the glass, each with where it stands (shares of the picture, from its top
+    /// left): the phone's text reader is good at print, and a printed mark says which number is which.
+    static func words(_ picture: CGImage) -> [[String: Any]] {
+        let text = VNRecognizeTextRequest()
+        text.recognitionLevel = .accurate
+        text.recognitionLanguages = ["en-US"]
+        text.usesLanguageCorrection = false
+        guard (try? VNImageRequestHandler(cgImage: picture, orientation: .up).perform([text])) != nil else { return [] }
+        return (text.results ?? []).compactMap { line in
+            guard let said = line.topCandidates(1).first else { return nil }
+            let box = line.boundingBox
+            // Vision counts up from the picture's foot.
+            return ["text": said.string, "left": box.minX, "top": 1 - box.maxY, "wide": box.width, "high": box.height]
+        }
+    }
+
     static func read(_ picture: CGImage, way: String) -> [String: Any] {
         switch way {
         case "segments":
@@ -583,7 +600,7 @@ enum MacWays {
             return [
                 "rows": rows.map(\.text),
                 "unsure": rows.map(\.unsure),
-                "places": rows.map { ["top": $0.top, "left": $0.left, "high": $0.high] },
+                "places": rows.map { ["top": $0.top, "left": $0.left, "high": $0.high, "wide": $0.wide] },
                 "small": all.count - rows.count,
             ]
         case "contrast", "twoTone":
@@ -816,7 +833,7 @@ case "read":
         var ways: [String: Any] = [:]
         for way in DisplayArms.names { ways[way] = DisplayArms.read(sized.picture, way: way) }
         for way in MacWays.names { ways[way] = MacWays.read(sized.picture, way: way) }
-        say(["file": name, "ways": ways])
+        say(["file": name, "ways": ways, "words": MacWays.words(sized.picture)])
     }
 case "draw":
     guard arguments.count == 3, let data = arguments[2].data(using: .utf8),

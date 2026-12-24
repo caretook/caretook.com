@@ -10,6 +10,7 @@
 //   pnpm scan:read-displays --truth <id> 120 80 72 [--ignore 10:42]
 //                                                what the photo shows (and what on it doesn't count)
 //   pnpm scan:read-displays --made-up            drawn displays of made-up numbers, to try a way with no photo
+//   pnpm scan:read-displays --held-out           the drawn displays kept aside, which no rule was shaped on
 
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -73,32 +74,87 @@ const noTally = () => ({ allRight: 0, someMissing: 0, wrongNumber: 0, nothing: 0
 
 const within = (value, least, most) => value >= least && value <= most;
 
+/** The printed marks that name a number, as a text reader gives them. */
+const MARKS = {
+  sys: /\bsys/i,
+  dia: /\bdia/i,
+  spo2: /sp\s*[o0]\s*2|%/i,
+  pulse: /\bpr\b|bpm|\bpul|♥/i,
+};
+
 /**
- * Which number is which, for the way that says where its rows stand (`segments`): by the device's own layout and
- * by what a body can show, never by a printed word. Answers `{values}`, or `{notSure: why}`: an unclear row, a
- * count that isn't the device's, or numbers no person has. A cuff: three whole numbers, the upper pressure over
- * the lower over the pulse. An oximeter: two, the oxygen first (above or left) and at most 100. A thermometer
- * and a scale: one.
+ * Which of the numbers a printed mark names; none when no word is that mark. A mark stands beside its number or
+ * over or under it: the number whose height, or whose width, the mark's middle falls within, the nearest of
+ * those; else the nearest of all.
  */
-export function rolesOf(device, read) {
+function nearest(mark, words, boxes) {
+  const word = words.find(({ text }) => MARKS[mark].test(text));
+  if (!word) return undefined;
+  const x = word.left + word.wide / 2;
+  const y = word.top + word.high / 2;
+  const far = boxes.map((box) =>
+    Math.hypot(Math.max(box.left - x, 0, x - box.right), Math.max(box.top - y, 0, y - box.foot)),
+  );
+  const level = boxes.map((box) => (y >= box.top && y <= box.foot) || (x >= box.left && x <= box.right));
+  const among = level.some(Boolean) ? far.map((distance, at) => (level[at] ? distance : Infinity)) : far;
+  return among.indexOf(Math.min(...among));
+}
+
+/**
+ * Which number is which, for the way that says where its rows stand (`segments`): by the device's own layout, by
+ * what a body can show, and by the words printed beside the numbers (`words`, each with its place). Answers
+ * `{values}`, or `{notSure: why}`: an unclear row, a count that isn't the device's, numbers no person has, or
+ * nothing to tell two numbers apart. A cuff: three whole numbers, the upper pressure over the lower over the
+ * pulse; a printed SYS or DIA beside another number than its own unsettles it. An oximeter: two; a pulse over 100
+ * says itself, and otherwise only a printed mark does (a pulse shown as oxygen would frighten someone): with no
+ * mark it isn't sure. A thermometer and a scale: one.
+ */
+export function rolesOf(device, read, words = []) {
   if (!read || "failed" in read) return { notSure: "failed" };
   if (read.unsure?.some(Boolean) || read.rows.some((row) => row.includes("?"))) return { notSure: "unclear" };
-  // Top to bottom, and left to right along a row.
-  const texts = read.rows.flatMap((row) => row.split(" ").filter(Boolean));
+  // Top to bottom, and left to right along a row; each number's box, where the row's place is known.
+  const texts = [];
+  const centres = [];
+  for (const [at, row] of read.rows.entries()) {
+    const inRow = row.split(" ").filter(Boolean);
+    const place = read.places?.[at];
+    for (const [nth, text] of inRow.entries()) {
+      texts.push(text);
+      if (place)
+        centres.push({
+          left: place.left + (place.wide * nth) / inRow.length,
+          right: place.left + (place.wide * (nth + 1)) / inRow.length,
+          top: place.top,
+          foot: place.top + place.high,
+        });
+    }
+  }
   if (!texts.every((text) => /^\d+(\.\d+)?$/.test(text))) return { notSure: "unclear" };
   const numbers = texts.map(Number);
   const whole = texts.every((text) => !text.includes("."));
+  const placed = centres.length === numbers.length;
   if (device === "cuff") {
     if (numbers.length !== 3 || !whole) return { notSure: "count" };
     const [sys, dia, pulse] = numbers;
-    return sys > dia && within(sys, 60, 260) && within(dia, 30, 160) && within(pulse, 30, 220)
-      ? { values: { sys, dia, pulse } }
-      : { notSure: "implausible" };
+    if (!(sys > dia && within(sys, 60, 260) && within(dia, 30, 160) && within(pulse, 30, 220)))
+      return { notSure: "implausible" };
+    if (placed && [nearest("sys", words, centres) ?? 0, nearest("dia", words, centres) ?? 1].join() !== "0,1")
+      return { notSure: "marks" };
+    return { values: { sys, dia, pulse } };
   }
   if (device === "oximeter") {
     if (numbers.length !== 2 || !whole) return { notSure: "count" };
-    // A pulse can be over 100, the oxygen never: then the order on the glass doesn't matter.
-    const [spo2, pulse] = numbers[0] > 100 && numbers[1] <= 100 ? [numbers[1], numbers[0]] : numbers;
+    let first = 0;
+    if (numbers[0] > 100 && numbers[1] <= 100) first = 1;
+    else if (numbers[0] <= 100 && numbers[1] <= 100) {
+      // Either could be the oxygen: only a printed mark says.
+      const oxygen = placed ? nearest("spo2", words, centres) : undefined;
+      const beat = placed ? nearest("pulse", words, centres) : undefined;
+      if ((oxygen === undefined && beat === undefined) || oxygen === beat) return { notSure: "unmarked" };
+      first = oxygen ?? 1 - beat;
+    }
+    const spo2 = numbers[first];
+    const pulse = numbers[1 - first];
     return within(spo2, 50, 100) && within(pulse, 25, 250)
       ? { values: { spo2, pulse } }
       : { notSure: "implausible" };
@@ -118,8 +174,8 @@ export function rolesOf(device, read) {
 }
 
 /** Whether the rule named each number as the person did, who says them in the device's order (`rolesOf`). */
-export function judgeRoles(device, read, truth) {
-  const named = rolesOf(device, read);
+export function judgeRoles(device, read, truth, words) {
+  const named = rolesOf(device, read, words);
   if ("notSure" in named) return "notSure";
   const values = Object.values(named.values);
   return values.length === truth.numbers.length &&
@@ -141,6 +197,8 @@ export function score(photos, truth) {
       judged: 0,
       tallies: {},
       roles: { right: 0, wrong: 0, notSure: 0 },
+      unmarked: 0,
+      clock: 0,
     });
     group.photos += 1;
     const known = truth[photo.id];
@@ -150,7 +208,14 @@ export function score(photos, truth) {
     }
     group.judged += 1;
     for (const way of WAYS) (group.tallies[way] ??= noTally())[judge(photo.ways?.[way], known)] += 1;
-    group.roles[judgeRoles(photo.group.split(" ")[0], photo.ways?.segments, known)] += 1;
+    const device = photo.group.split(" ")[0];
+    const segments = photo.ways?.segments;
+    group.roles[judgeRoles(device, segments, known, photo.words)] += 1;
+    // The two to watch: two numbers nothing printed tells apart, and a clock or date taken for a reading.
+    if (rolesOf(device, segments, photo.words).notSure === "unmarked") group.unmarked += 1;
+    const aside = numbersIn(known.ignore ?? []).map(Number);
+    if (segments?.rows && numbersIn(segments.rows).some((number) => aside.includes(Number(number))))
+      group.clock += 1;
   }
   return { groups, unjudged };
 }
@@ -170,7 +235,9 @@ export function report({ groups, unjudged }) {
       );
     if (group.judged)
       lines.push(
-        `  which number is which (segments): right ${group.roles.right}, wrong ${group.roles.wrong}, not sure ${group.roles.notSure}`,
+        `  which number is which (segments): right ${group.roles.right}, wrong ${group.roles.wrong}, not sure ${group.roles.notSure}` +
+          ` (of them, no printed mark to tell two numbers apart: ${group.unmarked})`,
+        `  a clock or date read as a reading (segments): ${group.clock}`,
       );
   }
   if (lines.length === 0) lines.push("no photo here yet: pnpm scan:display-try fetches them");
@@ -309,21 +376,75 @@ export const MADE_UP = [
   { id: "thermometer-dim", group: "thermometer made-up", rows: ["38.2"], dim: [1, 6, 0.75], unclear: true },
 ];
 
-/** Draws the made-up displays into `folder` and reads them: the photos and their truth, as a run takes them. */
-export function madeUpRun(tool, folder) {
-  for (const { id, group: _group, ignore: _ignore, unclear: _unclear, ...account } of MADE_UP)
+/**
+ * Made-up displays kept aside: the reader's rules were never tried or changed against these, so their score is
+ * the one to quote. Whoever changes a rule because of one moves it to `MADE_UP` and draws another here.
+ */
+export const HELD_OUT = [
+  { id: "aside-cuff-1", group: "cuff made-up", lean: 0.12, rows: ["147", "93", "88"], bezel: true, tilt: -5 },
+  {
+    id: "aside-cuff-2",
+    group: "cuff made-up",
+    dark: false,
+    rows: ["106", "64", "59"],
+    sizes: [1, 1, 0.6],
+    words: ["SYS", "DIA", "PUL"],
+    clock: "07:15",
+    ignore: ["07:15"],
+  },
+  { id: "aside-cuff-3", group: "cuff made-up", rows: ["113", "75", "90"], uneven: 0.45, ghost: 0.1, tilt: 2 },
+  {
+    id: "aside-thermometer-1",
+    group: "thermometer made-up",
+    lean: 0.14,
+    rows: ["99.4"],
+    faint: 0.45,
+    uneven: 0.3,
+  },
+  {
+    id: "aside-thermometer-2",
+    group: "thermometer made-up",
+    dark: false,
+    rows: ["35.9"],
+    bezel: true,
+    tilt: 7,
+  },
+  {
+    id: "aside-oximeter-1",
+    group: "oximeter made-up",
+    dark: false,
+    lean: 0.1,
+    rows: ["94", "103"],
+    bezel: true,
+  },
+  { id: "aside-scale-1", group: "scale made-up", rows: ["72.6"], bezel: true, faint: 0.35, tilt: -3 },
+  {
+    id: "aside-scale-2",
+    group: "scale made-up",
+    lean: 0.06,
+    rows: ["157.0"],
+    glare: [0.3, 0.45, 0.07],
+    unclear: true,
+  },
+];
+
+/** Draws made-up displays into `folder` and reads them: the photos and their truth, as a run takes them. */
+export function madeUpRun(tool, folder, set = MADE_UP) {
+  for (const { id, group: _group, ignore: _ignore, unclear: _unclear, ...account } of set)
     execFileSync(tool, ["draw", join(folder, `${id}.png`), JSON.stringify(account)]);
   const read = readPhotos(
     tool,
-    MADE_UP.map((made) => join(folder, `${made.id}.png`)),
+    set.map((made) => join(folder, `${made.id}.png`)),
   );
   return {
-    photos: MADE_UP.map((made, at) => ({ id: made.id, group: made.group, ways: read[at].ways })),
+    photos: set.map((made, at) => ({
+      id: made.id,
+      group: made.group,
+      ways: read[at].ways,
+      words: read[at].words,
+    })),
     truth: Object.fromEntries(
-      MADE_UP.map((made) => [
-        made.id,
-        { numbers: made.rows, ...(made.ignore ? { ignore: made.ignore } : {}) },
-      ]),
+      set.map((made) => [made.id, { numbers: made.rows, ...(made.ignore ? { ignore: made.ignore } : {}) }]),
     ),
   };
 }
@@ -357,11 +478,11 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         throw new Error("usage: --truth <id> <numbers> [--ignore <what doesn't count>]");
       setTruth(recordingsDir(), id, numbers, cut < 0 ? [] : said.slice(cut + 1));
       console.log("said");
-    } else if (flag("--made-up")) {
+    } else if (flag("--made-up") || flag("--held-out")) {
       const keep = args[args.indexOf("--keep") + 1];
       const folder = flag("--keep") ? keep : mkdtempSync(join(tmpdir(), "made-up-displays-"));
       try {
-        const run = madeUpRun(buildReader(), folder);
+        const run = madeUpRun(buildReader(), folder, flag("--held-out") ? HELD_OUT : MADE_UP);
         if (flag("--show")) console.log(shown(run.photos, run.truth));
         console.log(report(score(run.photos, run.truth)));
       } finally {
@@ -377,7 +498,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         buildReader(),
         files.filter((file) => existsSync(file)),
       );
-      const photos = kept.map((id, at) => ({ id, group: groupOf(dir, id), ways: read[at]?.ways }));
+      const photos = kept.map((id, at) => ({
+        id,
+        group: groupOf(dir, id),
+        ways: read[at]?.ways,
+        words: read[at]?.words,
+      }));
       const truth = readTruth(dir);
       if (flag("--show")) console.log(shown(photos, truth));
       console.log(report(score(photos, truth)));

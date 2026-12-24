@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   buildReader,
+  HELD_OUT,
   judge,
   judgeRoles,
   MADE_UP,
@@ -83,7 +84,7 @@ describe("reading the kept display photos again", () => {
     expect(rolesOf("cuff", { rows: ["1?0", "80", "72"] })).toEqual({ notSure: "unclear" });
     expect(rolesOf("cuff", { failed: "read" })).toEqual({ notSure: "failed" });
     // Side by side on one row, or one over the other; a pulse over 100 says itself.
-    expect(rolesOf("oximeter", { rows: ["97 64"] })).toEqual({ values: { spo2: 97, pulse: 64 } });
+    expect(rolesOf("oximeter", { rows: ["97 64"] })).toEqual({ notSure: "unmarked" });
     expect(rolesOf("oximeter", { rows: ["112", "96"] })).toEqual({ values: { spo2: 96, pulse: 112 } });
     expect(rolesOf("oximeter", { rows: ["97"] })).toEqual({ notSure: "count" });
     expect(rolesOf("thermometer", { rows: ["36.8"] })).toEqual({ values: { temperature: 36.8 } });
@@ -91,6 +92,40 @@ describe("reading the kept display photos again", () => {
     expect(rolesOf("thermometer", { rows: ["368"] })).toEqual({ notSure: "implausible" });
     expect(rolesOf("scale", { rows: ["104.2"] })).toEqual({ values: { weight: 104.2 } });
     expect(rolesOf("scale", { rows: ["104.2", "12"] })).toEqual({ notSure: "count" });
+    // Both could be the oxygen: only a printed mark beside one says, wherever it stands on the glass.
+    const two = {
+      rows: ["72", "97"],
+      places: [
+        { top: 0.1, left: 0.3, high: 0.3, wide: 0.3 },
+        { top: 0.55, left: 0.3, high: 0.3, wide: 0.3 },
+      ],
+    };
+    const mark = (text, top) => ({ text, left: 0.05, top, wide: 0.15, high: 0.06 });
+    expect(rolesOf("oximeter", two)).toEqual({ notSure: "unmarked" });
+    expect(rolesOf("oximeter", two, [mark("mmHg", 0.2)])).toEqual({ notSure: "unmarked" });
+    expect(rolesOf("oximeter", two, [mark("%SpO2", 0.65)])).toEqual({ values: { spo2: 97, pulse: 72 } });
+    expect(rolesOf("oximeter", two, [mark("PR bpm", 0.2)])).toEqual({ values: { spo2: 97, pulse: 72 } });
+    expect(rolesOf("oximeter", two, [mark("%SpO2", 0.2), mark("PRbpm", 0.65)])).toEqual({
+      values: { spo2: 72, pulse: 97 },
+    });
+    expect(rolesOf("oximeter", two, [mark("%SpO2", 0.2), mark("bpm", 0.25)])).toEqual({
+      notSure: "unmarked",
+    });
+    const side = { rows: ["98 64"], places: [{ top: 0.3, left: 0.1, high: 0.4, wide: 0.8 }] };
+    expect(rolesOf("oximeter", side, [{ text: "SpO2", left: 0.6, top: 0.8, wide: 0.2, high: 0.05 }])).toEqual(
+      {
+        values: { spo2: 64, pulse: 98 },
+      },
+    );
+    // A cuff's printed SYS or DIA beside another number than its own unsettles the order.
+    const three = {
+      rows: ["120", "80", "72"],
+      places: [0.05, 0.37, 0.7].map((top) => ({ top, left: 0.4, high: 0.25, wide: 0.4 })),
+    };
+    expect(rolesOf("cuff", three, [mark("SYS", 0.15), mark("DIA mmHg", 0.45)])).toEqual({
+      values: { sys: 120, dia: 80, pulse: 72 },
+    });
+    expect(rolesOf("cuff", three, [mark("DIA", 0.15)])).toEqual({ notSure: "marks" });
     expect(judgeRoles("cuff", { rows: ["120", "80", "72"] }, { numbers: ["120", "80", "72"] })).toBe("right");
     expect(judgeRoles("cuff", { rows: ["120", "80", "72"] }, { numbers: ["120", "80", "70"] })).toBe("wrong");
     expect(judgeRoles("cuff", { rows: ["120", "80"] }, { numbers: ["120", "80", "72"] })).toBe("notSure");
@@ -156,6 +191,34 @@ describe("reading the kept display photos again", () => {
     expect(() => setTruth(withPhotos(ID, OTHER), "0f8f", ["1"])).toThrow("several");
   });
 
+  it("keeps a drawn set aside that no test holds the reader to: its score is found, never fitted", () => {
+    const shaped = new Set(MADE_UP.map(({ id }) => id));
+    expect(HELD_OUT.length).toBeGreaterThanOrEqual(8);
+    for (const made of HELD_OUT) {
+      expect(shaped.has(made.id)).toBe(false);
+      expect(MADE_UP.some((other) => other.rows.join() === made.rows.join())).toBe(false);
+    }
+  });
+
+  it("counts apart two numbers nothing printed tells apart, and a clock taken for a reading", () => {
+    const places = [0.1, 0.55].map((top) => ({ top, left: 0.3, high: 0.3, wide: 0.3 }));
+    const photos = [
+      { id: "a", group: "oximeter real", ways: { segments: { rows: ["97", "72"], places } }, words: [] },
+      { id: "b", group: "oximeter real", ways: { segments: { rows: ["1042", "97", "112"] } }, words: [] },
+    ];
+    const counted = score(photos, {
+      a: { numbers: ["97", "72"] },
+      b: { numbers: ["97", "112"], ignore: ["1042"] },
+    });
+    expect(counted.groups["oximeter real"].unmarked).toBe(1);
+    // The clock's digits stood among the rows it read: it would have been offered as a reading.
+    expect(counted.groups["oximeter real"].clock).toBe(1);
+    expect(counted.groups["oximeter real"].tallies.segments.allRight).toBe(2);
+    const text = report(counted);
+    expect(text).toContain("no printed mark to tell two numbers apart: 1");
+    expect(text).toContain("a clock or date read as a reading (segments): 1");
+  });
+
   it("says no numbers were said when nobody has", () => {
     expect(readTruth(withPhotos(ID))).toEqual({});
   });
@@ -183,12 +246,12 @@ describe.skipIf(process.platform !== "darwin")(
             expect([photo.id, ["allRight", "notSure"].includes(outcome)]).toEqual([photo.id, true]);
           else {
             expect([photo.id, outcome]).toEqual([photo.id, "allRight"]);
-            // Every digit in a row is no device's reading.
-            if (photo.group.startsWith("digits")) continue;
-            expect([
-              photo.id,
-              judgeRoles(photo.group.split(" ")[0], photo.ways.segments, run.truth[photo.id]),
-            ]).toEqual([photo.id, "right"]);
+            const device = photo.group.split(" ")[0];
+            const roles = judgeRoles(device, photo.ways.segments, run.truth[photo.id], photo.words);
+            // Every digit in a row is no device's reading; and an oximeter's two numbers, both under 100 and
+            // with no printed mark beside them, are never told apart by their order.
+            const want = device === "digits" || device === "oximeter" ? "notSure" : "right";
+            expect([photo.id, roles]).toEqual([photo.id, want]);
           }
         }
         expect(Object.values(outcomes)).not.toContain("wrongNumber");
