@@ -34,7 +34,7 @@ In [scan-list-rules](scan-list-rules.md): unknown means unsure, the corpus that 
 ## Where it is
 
 - **Add medication** (`MedicationScan`): a label fills the form; a list goes to the review. A list's medicine is saved with no type (its form asks at its first edit).
-- **Add contact** (`ContactScan`) and both setup steps: a page of contacts goes to the review. A new place's kind comes from its name. A practice printed over its one person is that person's place and one row; over several people, or with a phone or address of its own, it is a row (`cards.fixture.ts`, scored by `cards.test.ts`).
+- **Add contact** (`ContactScan`) and both setup steps: a page of contacts goes to the review. A new place's kind comes from its name. A practice printed over its one person is that person's place and one row; over several people, or with a phone or address of its own, it is a row (`cards.fixture.ts`, scored by `cards.test.ts`). No phone is lost in silence (`contactRules.ts`): a label over its number is read, and a number no row took leaves the nearest contact for a look, its line shown; a fax is never a phone.
 - **A Lab results entry** (`LabReportScan`, flag `labScan`): a report's values go to the review ([lab results](lab-results.md)); `ScanKind` and Jot don't know its reader (`pageColumns.ts`).
 - **Jot** (`QuickEntryScan`, lazy): its button is always there (B-3518). Each scan becomes one card under the box: a label opens Add medication with the fields filled (`scanHandover.ts`, in memory, dropped when the app is left), a list or contacts open their review, and "Make it a note" puts the words in the box as a plain note (`noteWords`). Remove leaves its own Undo line for 20 s (a toast can't be reached from the modal sheet), the scan in memory until then.
 
