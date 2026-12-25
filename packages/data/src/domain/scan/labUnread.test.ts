@@ -2569,3 +2569,81 @@ describe("what a reader set to break the new rules found", () => {
     ]);
   });
 });
+
+describe("a date that reads two ways rides on its rows as printed, for the review to ask by", () => {
+  const asked = (...lines: string[]) =>
+    readAsIs({ lines: typed(...lines), barcodes: [] }).map((row) => [
+      row.reading.values.name,
+      row.reading.values.day,
+      row.reading.values.dayAsked,
+    ]);
+  const HEADS = "Prueba\tResultado\tUnidades\tValores de referencia";
+
+  it("the page's one date of taking: no day, the date as printed", () => {
+    expect(asked("Fecha de toma: 03/04/2026", HEADS, "Sodio\t139\tmmol/L\t135 - 145")).toEqual([
+      ["Sodio", undefined, "03/04/2026"],
+    ]);
+    // Printed again on the row's own line, it is the same question.
+    expect(
+      asked("Fecha de toma: 03/04/2026", `${HEADS}\tFecha`, "Sodio\t139\tmmol/L\t135 - 145\t03/04/2026"),
+    ).toEqual([["Sodio", undefined, "03/04/2026"]]);
+  });
+
+  it("two dates of taking: each row its own date, as it reads month first and as printed", () => {
+    expect(
+      asked(
+        "Fecha de toma: 03/04/2026",
+        HEADS,
+        "Sodio\t139\tmmol/L\t135 - 145",
+        "Fecha de toma: 05.06.26",
+        HEADS,
+        "Glucosa\t92\tmg/dL\t70 - 99",
+      ),
+    ).toEqual([
+      ["Sodio", "2026-03-04", "03/04/2026"],
+      ["Glucosa", "2026-05-06", "05.06.26"],
+    ]);
+  });
+
+  it("a row's own date beside a date that can't be U.S.", () => {
+    expect(
+      asked(
+        "Printed 25/12/2026",
+        "Test\tResult\tUnits\tReference Range\tDate",
+        "Sodium\t139\tmmol/L\t135 - 145\t03/04/2026",
+      ),
+    ).toEqual([["Sodium", "2026-03-04", "03/04/2026"]]);
+  });
+
+  it("date columns in no time order either way: each value its column's head", () => {
+    expect(
+      asked(
+        "Test\t05/01/2026\t01/05/2026\t03/02/2026\tUnits\tReference Range",
+        "Albumin\t4.0\t4.1\t4.2\tg/dL\t3.5-5.0",
+      ),
+    ).toEqual([
+      ["Albumin", "2026-05-01", "05/01/2026"],
+      ["Albumin", "2026-01-05", "01/05/2026"],
+      ["Albumin", "2026-03-02", "03/02/2026"],
+    ]);
+  });
+
+  it("a day that is sure, and a day in doubt for another reason, carry none", () => {
+    expect(
+      asked(
+        "Collected: 03/04/2026",
+        "Test\tResult\tUnits\tReference Range",
+        "Sodium\t139\tmmol/L\t135 - 145",
+      ),
+    ).toEqual([["Sodium", "2026-03-04", undefined]]);
+    // Two days of taking that each read one way: either could claim a row, and no order is in question.
+    expect(
+      asked(
+        "Collected: 2026-03-04",
+        "Collected: 2026-03-09",
+        "Test\tResult\tUnits\tReference Range",
+        "Sodium\t139\tmmol/L\t135 - 145",
+      ).map(([, , printed]) => printed),
+    ).toEqual([undefined]);
+  });
+});

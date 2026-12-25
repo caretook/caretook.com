@@ -19,6 +19,9 @@ import { pageRows } from "./pageRows";
  * `resultIs`, `lowIs`, `highIs`: the number a printed value is by the page's own decimal mark, after the
  * printed words and a line break ("312,000\n312000"), for a number a device's own marks could read another
  * way. It holds while the value stands as printed; a retyped value is read as typed.
+ *
+ * `dayAsked`: the date as printed ("03/04/2026") of a row whose day is in doubt because that date reads two
+ * ways and nothing says which: the review asks which day it is, once for the date. It is no field of a result.
  */
 export type LabKey =
   | "name"
@@ -29,6 +32,7 @@ export type LabKey =
   | "rangeText"
   | "flag"
   | "day"
+  | "dayAsked"
   | "resultIs"
   | "lowIs"
   | "highIs";
@@ -201,13 +205,21 @@ const foldLine = (text: string) =>
     .replace(/[^\p{L}\p{N}\-/.,]+/gu, " ")
     .trim();
 
-/** `us`: the day its date says read month first, where it reads two ways and so gives no `day`. */
-type Dated = { rank: number; day: string | null; row: number; us?: string | null };
+/**
+ * `us`: the day its date says read month first, where it reads two ways and so gives no `day`; `printed`: that
+ * date as it stands on the page.
+ */
+type Dated = { rank: number; day: string | null; row: number; us?: string | null; printed?: string };
+
+/** A date all in digits as it stands at the start of `text` ("03/04/2026"): the form that may read two ways. */
+const digitsOf = (text: string) => whole(DIGITS).exec(text.trim())?.[0];
 
 /** A named date as the page prints it, wherever its name stands: its day, else what it says month first. */
 const datedAs = (rank: number, row: number, printed: string, order: DateOrder): Dated => {
   const day = labDay(printed, foreignDates, order);
-  return { rank, row, day, ...(!day && { us: labDay(printed, false) }) };
+  const us = day ? null : labDay(printed, false);
+  const asked = us ? digitsOf(printed) : undefined;
+  return { rank, row, day, ...(!day && { us }), ...(asked && { printed: asked }) };
 };
 /** A date as a row's line prints one: no part of a number ("0.60-1.20" holds none). */
 const PRINTED_DATE = () => new RegExp(`(?<![\\d.,])${DATE}(?![.,]?\\d)`, "g");
@@ -216,12 +228,14 @@ const PRINTED_DATE = () => new RegExp(`(?<![\\d.,])${DATE}(?![.,]?\\d)`, "g");
  * two that differ.
  */
 const ownUs = (source: string, order: DateOrder) => {
-  const days = new Set(
-    [...foldLine(source).matchAll(PRINTED_DATE())].flatMap(([printed]) =>
-      labDay(printed, foreignDates, order) === null ? (labDay(printed, false) ?? []) : [],
-    ),
+  const days = new Map(
+    [...foldLine(source).matchAll(PRINTED_DATE())].flatMap(([printed]) => {
+      const us = labDay(printed, foreignDates, order) === null ? labDay(printed, false) : null;
+      return us ? [[us, digitsOf(printed)] as const] : [];
+    }),
   );
-  return days.size === 1 ? [...days][0]! : null;
+  const [one] = [...days];
+  return days.size === 1 && one ? { day: one[0], printed: one[1] } : null;
 };
 
 /**
@@ -611,9 +625,9 @@ type Table = {
   unnamed?: boolean;
   /**
    * The days of its date columns that read two ways where nothing says which: each keeps its day as read, in
-   * doubt. A column whose head reads one way ("4 Mar 2026") is sure beside them.
+   * doubt. A column whose head reads one way ("4 Mar 2026") is sure beside them. Each with its head as printed.
    */
-  asksDays?: ReadonlySet<string>;
+  asksDays?: ReadonlyMap<string, string>;
   /** The day the page names for its column of earlier results ("Previous results of 18 Mar 2026"). */
   previousDay?: string;
 };
@@ -711,10 +725,13 @@ const tableOf = (row: PageRow): Table | null => {
   );
   const asksDays =
     twoWay && !order && !foreign
-      ? new Set(
-          dated.flatMap(([column, head]) =>
-            labDay(head, false, "us") !== labDay(head, false, "dmy") ? (days.get(column) ?? []) : [],
-          ),
+      ? new Map(
+          dated.flatMap(([column, head]) => {
+            const day = days.get(column);
+            return day && labDay(head, false, "us") !== labDay(head, false, "dmy")
+              ? [[day, digitsOf(head) ?? head] as const]
+              : [];
+          }),
         )
       : null;
   return { columns, spanish, days, ...(unnamed && { unnamed }), ...(asksDays?.size && { asksDays }) };
@@ -2418,7 +2435,9 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
         goesOnFrom.set(page, goesOnFrom.get(pages[i - 1]!) ?? pages[i - 1]!);
     });
   }
-  const dayAt = (at: number): { day: string | null; mixed?: true; asked?: string | null; unread?: true } => {
+  const dayAt = (
+    at: number,
+  ): { day: string | null; mixed?: true; asked?: string | null; askedAs?: string; unread?: true } => {
     const page = pageOf(at);
     const proved = dates.filter((date) => date.rank === 0 && pageOf(date.row) === page);
     // A page that goes on from another and prints no date of its own (a birth's aside) has that
@@ -2437,7 +2456,8 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     // Two dates of taking that each read two ways are two reports all the same: each keeps its own, as it
     // reads month first, in doubt. With no day at all, one pick for the page would put both on one day.
     const apart = proved.some((date) => !date.day && !!date.us && date.us !== chosen?.us);
-    if (chosen && !chosen.day && chosen.us && apart) return { day: chosen.us, mixed: true };
+    if (chosen && !chosen.day && chosen.us && apart)
+      return { day: chosen.us, mixed: true, ...(chosen.printed && { askedAs: chosen.printed }) };
     // `unread`: the page names a date of taking that can't be read for sure. `asked`: it reads two ways, and
     // is asked once for the page.
     if (!chosen?.day)
@@ -2446,6 +2466,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
         mixed: true,
         ...(chosen && { unread: true as const }),
         ...(chosen?.us && { asked: chosen.us }),
+        ...(chosen?.us && chosen.printed && { askedAs: chosen.printed }),
       };
     // A page that names two days of taking: either could claim a row, wherever each stands (a card's date
     // may stand under its result as well as over it).
@@ -2532,6 +2553,8 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       past?: boolean;
       /** Values in doubt by name already: a name that may run over two lines. */
       fields?: readonly LabKey[];
+      /** Its date column's head as printed, where that head reads two ways and nothing says which. */
+      askedAs?: string;
     } = {},
   ) => {
     // The legend of the row's own page for as long as the row is made, whoever makes it and when (a headerless
@@ -2585,7 +2608,15 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     // One that prints the page's own asked date again waits for that one pick with the rest.
     const printedOwn =
       !own && !said && !unreadOwn && column === undefined ? ownUs(source, orderOf(rows[at])) : null;
-    const printedDay = printedOwn && printedOwn !== paged.asked ? printedOwn : null;
+    const printedDay = printedOwn && printedOwn.day !== paged.asked ? printedOwn.day : null;
+    // The date in doubt as it is printed, where the doubt is which way it reads: the review asks by it.
+    const askedAs = unreadOwn
+      ? undefined
+      : printedDay
+        ? printedOwn?.printed
+        : !own && column === undefined
+          ? paged.askedAs
+          : more.askedAs;
     const day = unreadOwn ? null : (own ?? said ?? printedDay);
     // A day that may be another report's is in doubt by name: the review marks its date.
     const mixed = (!own && !!paged.mixed) || !!printedDay || unreadOwn;
@@ -2651,7 +2682,10 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     found.push({
       at,
       last,
-      reading: { values: dated, unsure: fields },
+      reading: {
+        values: askedAs && fields.includes("day") ? { ...dated, dayAsked: askedAs } : dated,
+        unsure: fields,
+      },
       source: worded ? `${source}\n${under.text}` : source,
       ...(more.past
         ? { doubt: "past" as const }
@@ -2777,6 +2811,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
               beside: [...besideOf(read, one), ...(one.pieces ? [{ name: one.pieces }] : [])],
               apart: one.apart ?? [],
               ...(one.past && { past: true }),
+              ...(asksDay(from, one) && { askedAs: from.asksDays!.get(one.day!)! }),
               ...((one.fields || asksDay(from, one) || (away && !!one.day)) && {
                 fields: [
                   ...(one.fields ?? []),
