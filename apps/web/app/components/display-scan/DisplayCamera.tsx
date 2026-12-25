@@ -5,11 +5,10 @@ import { vital } from "@caretook/data/labels/vitals";
 import { Camera } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import { ScanDialog } from "~/components/scan/ScanDialog";
-import { ScanStatus } from "~/components/scan/ScanScreen";
-import { Button, ChipGroup } from "~/components/ui";
+import { Button, ChipGroup, Message } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
-import { takePhoto } from "~/lib/native/textCapture";
+import { openPhoneSettings, takePhoto } from "~/lib/native/textCapture";
 import { cutToOutline } from "~/lib/scan/displayPicture";
 import { useCapture } from "~/lib/scan/useCapture";
 
@@ -23,14 +22,15 @@ const VITAL_OF = {
 
 /**
  * The outline's shape for each kind of device, in parts of the camera's picture: round the device's face, so
- * its screen comes to about half the picture. A thermometer's is round its screen and a little of its body: the
- * tip passes out between the corners. With no kind known, a plain one.
+ * its screen comes to about half the picture. A thermometer's and a scale's are round the screen and a little
+ * of the body, which passes out between the corners: a scale's screen is a small part of a large face, and
+ * filling the outline with the whole scale would leave its digits small. With no kind known, a plain one.
  */
 const SHAPES: Record<DisplayKind | "any", { width: number; height: number }> = {
   cuff: { width: 0.62, height: 0.9 },
   oximeter: { width: 0.8, height: 0.56 },
   thermometer: { width: 0.84, height: 0.38 },
-  scale: { width: 0.8, height: 0.5 },
+  scale: { width: 0.8, height: 0.38 },
   any: { width: 0.62, height: 0.6 },
 };
 
@@ -48,8 +48,9 @@ const CORNERS = [
  * one tap on a chip says which reading it is and the corners take that device's shape; untapped, the reader is
  * left to tell. `missed`: the last photo wasn't read, said in the band, with one line on what reads better.
  *
- * Where the live camera can't run (refused, or it stopped), Take a photo opens the phone's own camera and the
- * photo is handed on whole. Nothing here is kept: the photo lives in memory with whoever is handed it.
+ * Where the live camera stopped or gave no photo, Take a photo opens the phone's own camera and the photo is
+ * handed on whole. Where the phone refuses the app its camera there is no photo to take, and it says so with the
+ * way to the phone's settings. Nothing here is kept: the photo lives in memory with whoever is handed it.
  */
 export function DisplayCamera({
   known,
@@ -79,6 +80,8 @@ export function DisplayCamera({
   const own = useRef<HTMLInputElement>(null);
   const running = state === "running";
   const stopped = typeof state === "object";
+  /** The phone keeps the camera from the app: its own camera screen would open on nothing. */
+  const refused = stopped && (state.failed === "cameraDenied" || state.failed === "cameraRestricted");
   const shape = SHAPES[kind ?? "any"];
   const name = (one: DisplayKind) => labelWords({ vital }, VITAL_OF[one], words);
 
@@ -128,9 +131,9 @@ export function DisplayCamera({
             <p
               role="status"
               data-scan-band=""
-              className="bg-neutral/80 text-neutral-content w-full px-4 py-2 text-sm"
+              className={`bg-neutral/80 text-neutral-content w-full px-4 py-2 ${missed ? "text-base font-semibold" : "text-sm"}`}
             >
-              {missed ? t("display.notRead") : t("display.fill")}
+              {missed ? t("display.notRead") : t(kind === "scale" ? "display.fillScreen" : "display.fill")}
             </p>
           )}
         </div>
@@ -153,7 +156,22 @@ export function DisplayCamera({
               />
             )}
             {stopped && (
-              <ScanStatus note={{ kind: "stopped", why: state.failed }} words={NO_WORDS} pasted={false} />
+              <div className="space-y-2">
+                <Message tone="error">
+                  {t(
+                    state.failed === "cameraDenied"
+                      ? "display.denied"
+                      : state.failed === "cameraRestricted"
+                        ? "display.restricted"
+                        : "display.stopped",
+                  )}
+                </Message>
+                {state.failed === "cameraDenied" && (
+                  <Button size="sm" onClick={() => void openPhoneSettings()}>
+                    {t("settings")}
+                  </Button>
+                )}
+              </div>
             )}
             {noPhoto && <p role="status">{t("display.noPhoto")}</p>}
           </div>
@@ -176,7 +194,7 @@ export function DisplayCamera({
             <Button
               variant="primary"
               icon={Camera}
-              disabled={taking || state === "starting"}
+              disabled={taking || refused || state === "starting"}
               onClick={() => void take()}
             >
               {t("photo")}
@@ -187,5 +205,3 @@ export function DisplayCamera({
     </ScanDialog>
   );
 }
-
-const NO_WORDS = { nothing: "" };

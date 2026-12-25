@@ -82,13 +82,22 @@ test("a photo that wasn't read is said, with what reads better", async () => {
   await expect.element(page.getByText("Closer and straight on reads better.")).toBeVisible();
 });
 
-test("a camera that is refused is no dead end: the phone's own camera's photo is handed on whole", async () => {
+test("a camera the phone refuses the app says so, with the way to its settings, and offers no photo", async () => {
   onPhone();
   capture.refuses = "cameraDenied";
-  const onPhoto = vi.fn<(picture: Blob, kind: DisplayKind | undefined) => void>();
-  await render(<DisplayCamera known="scale" kinds={KINDS} onPhoto={onPhoto} onCancel={() => {}} />);
+  await render(<DisplayCamera known="scale" kinds={KINDS} onPhoto={() => {}} onCancel={() => {}} />);
   await expect.element(button("Open settings")).toBeVisible();
   expect(outline()).toBeNull();
+  // The phone's own camera screen is refused with it: nothing is offered that would open on nothing.
+  await expect.element(button("Take a photo")).toBeDisabled();
+});
+
+test("a camera that stopped is no dead end: the phone's own camera's photo is handed on whole", async () => {
+  onPhone();
+  capture.refuses = "failed";
+  const onPhoto = vi.fn<(picture: Blob, kind: DisplayKind | undefined) => void>();
+  await render(<DisplayCamera known="scale" kinds={KINDS} onPhoto={onPhoto} onCancel={() => {}} />);
+  await expect.element(page.getByRole("alert")).toBeVisible();
   const own = document.querySelector<HTMLInputElement>("[data-display-own]")!;
   const opened = vi.spyOn(own, "click").mockImplementation(() => {});
   await button("Take a photo").click();

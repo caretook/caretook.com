@@ -348,10 +348,16 @@ export const scan = defineNamespace("scan", {
   display: {
     title: "Scan a reading",
     fill: "Fill the outline with the device, straight on",
+    // A scale's outline is round its screen, not the whole scale.
+    fillScreen: "Fill the outline with the screen, straight on",
     notRead: "Not read",
     better: "Closer and straight on reads better.",
     which: "Which reading?",
     noPhoto: "Couldn't take the photo. Try again.",
+    // The live camera can't run here. Only a camera that stopped leaves the phone's own camera to open.
+    denied: "Caretook can't use the camera. Turn it on in your phone's settings.",
+    restricted: "This phone doesn't allow the camera.",
+    stopped: "The camera stopped. Take a photo opens your phone's camera.",
   },
   label: {
     nameRead: "Read as “{{text}}”. Is it one of these?",
