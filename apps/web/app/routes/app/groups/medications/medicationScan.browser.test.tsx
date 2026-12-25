@@ -355,9 +355,11 @@ describe("Scan label", () => {
       ...line,
       text: line.text
         .replace("LISINOPRIL", "HYDRXCHLXRXTHIAZIDE")
+        .replace("10 MG TABLET", "10 MG")
         .replace("ONCE DAILY IN THE MORNING", "AS DIRECTED"),
     }));
-    // With no listed name, no row is known to be the medicine's: its strength is filled, in doubt.
+    // With no listed name, no row is known to be the medicine's: a strength with no form after it is filled, in
+    // doubt (with one it is the medicine's, B-3721).
     await scan(7, { lines });
     expect(field("strength")?.closest("[data-scanned]")?.getAttribute("data-scanned")).toBe("doubt");
     expect(field("name")?.value).toBe("HYDRXCHLXRXTHIAZIDE");
@@ -426,7 +428,7 @@ describe("Scan label", () => {
       ...line,
       text: line.text.replace("LISINOPRIL", "QWERTYZOL"),
     }));
-    await scan(7, { lines });
+    await scan(8, { lines });
     expect(field("name")?.value).toBe("QWERTYZOL");
     expect(FORM()?.querySelector("[data-name-read]")).toBeNull();
     await userEvent.click(submit());

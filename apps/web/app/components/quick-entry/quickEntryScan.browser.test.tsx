@@ -4,13 +4,15 @@ import { SCAN_LABELS } from "@caretook/data/scan-labels";
 import { MEDICATION_PAGES, OTHER_PAGES } from "@caretook/data/scan-pages";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { draftState } from "~/lib/assistant/quickEntryDraft";
 import { closeQuickEntry, openQuickEntry } from "~/lib/assistant/quickEntryOpen";
+import { MEDICATION_SHEET_STATE } from "~/lib/medications/medicationSheets";
 import { clearUndo } from "~/lib/medications/passUndo";
 import { heldScan } from "~/lib/scan/scanHandover";
 import { dropWaitingScans } from "~/lib/scan/waitingScans";
 import { FORM, field, LIST, MEDICATION_ROUTES, world } from "~/routes/app/groups/medications/medicationWorld";
 import { renderWithDevice } from "../../../test/device";
-import { TEST_GROUP } from "../../../test/fixtures";
+import { TEST_GROUP, TEST_USER } from "../../../test/fixtures";
 import { found, waitUntil } from "../../../test/found";
 import { pasteText } from "../../../test/pasteText";
 import { PROBE } from "../../../test/probe";
@@ -93,12 +95,12 @@ const aspirinTick = () => page.getByRole("checkbox", { name: /^Add Aspirin 81 mg
 const inReview = (name: string | RegExp) =>
   page.getByRole("button", { name, exact: typeof name === "string" });
 /** A label held before the camera until its fields are read, then Done. */
-const scanLabel = async () => {
+const scanLabel = async (label: Parameters<typeof capture.show>[0] = LABEL, fields = 9) => {
   await userEvent.click(scanButton());
   await expect.poll(() => capture.running).toBe(true);
   await expect
-    .poll(() => (capture.show(LABEL), document.querySelectorAll('[data-scan-field="read"]').length))
-    .toBe(9);
+    .poll(() => (capture.show(label), document.querySelectorAll('[data-scan-field="read"]').length))
+    .toBe(fields);
   // Jot's full screen has a Done of its own under the scan's.
   await userEvent.click(
     page
@@ -208,6 +210,36 @@ describe("Jot's lines", () => {
     await paste(WORDS.lines);
     await expect.poll(lines).toEqual(["note", "note"]);
     await expect.poll(() => all()[0]?.querySelector("[data-quick-offer]")).toBeNull();
+  });
+
+  test("a line whose note is still being written stays at work while another line's starts, and takes no second press", async () => {
+    const device = await open();
+    const notes = async () =>
+      (await device.query("SELECT id FROM timeline_entry WHERE kind = 'note' AND deleted_at IS NULL", []))
+        .length;
+    const before = await notes();
+    await paste(WORDS.lines);
+    await paste([{ text: "A second made-up thought" }, { text: "on two rows of its own" }]);
+    await expect.poll(lines).toEqual(["note", "note"]);
+    // Both notes' writes are held: two lines at work at once (B-3728).
+    const { drizzle } = device.db;
+    const real = drizzle.transaction.bind(drizzle);
+    let release = () => {};
+    const held = new Promise<void>((done) => (release = done));
+    vi.spyOn(drizzle, "transaction").mockImplementation(async (run, config) => {
+      await held;
+      return real(run, config);
+    });
+    const add = (at: number) => inLine("Add note", at).element() as HTMLButtonElement;
+    const [first, second] = [add(0), add(1)];
+    first.click();
+    await expect.poll(() => first.disabled).toBe(true);
+    second.click();
+    await expect.poll(() => second.disabled).toBe(true);
+    // The first is still at work: its button hasn't come back for a second press.
+    expect(first.disabled).toBe(true);
+    release();
+    await expect.poll(notes).toBe(before + 2);
   });
 
   test("the medicines a note names, ticked and then cancelled, wait on their line as they were left", async () => {
@@ -345,6 +377,51 @@ describe("Jot's lines", () => {
     await userEvent.click(await found(() => document.querySelector("[data-scan-more]")));
     await expect.poll(() => field("name")?.value).toBe("Lisinopril");
     expect(heldScan()).toBeNull();
+    // The form took the place of the one that was open, in history too: Cancel leaves it, to Jot (B-3729).
+    await userEvent.click(
+      page.elementLocator(await found(FORM)).getByRole("button", { name: "Cancel", exact: true }),
+    );
+    await expect.poll(FORM).toBeNull();
+    await expect.poll(lines).toEqual(["medicationLabel"]);
+  });
+
+  // The open form may itself have come from Jot, with a typed medicine's draft in its history entry: none of that
+  // medicine fills what the label lacks (Codex, on wave 5).
+  test("More details over a form Jot opened with another medicine's draft takes nothing of that draft", async () => {
+    onPhone();
+    await renderWithDevice({
+      route: MEDICATION_ROUTES,
+      url: `${LIST}/new`,
+      state: {
+        ...MEDICATION_SHEET_STATE,
+        ...draftState({
+          kind: "medication",
+          name: "Aspirin",
+          strength: "81 mg",
+          form: null,
+          directions: null,
+        }),
+        // The draft is its writer's: the person this device signs in.
+        quickEntryDraftOwner: TEST_USER.id,
+      },
+      frame: true,
+      role: "caretaker",
+      fixtures: [world()],
+    });
+    await found(FORM);
+    await expect.poll(() => field("strength")?.value).toBe("81 mg");
+    openQuickEntry();
+    await expect.element(sheet()).toBeVisible();
+    // The label as printed, but for its strength.
+    await scanLabel(
+      { lines: LABEL.lines.map((line) => ({ ...line, text: line.text.replace(" 10 MG", "") })) },
+      8,
+    );
+    await expect.poll(lines).toEqual(["medicationLabel"]);
+    await userEvent.click(inLine("Check"));
+    await userEvent.click(await found(() => document.querySelector("[data-scan-more]")));
+    await expect.poll(() => field("name")?.value).toBe("Lisinopril");
+    expect(field("strength")?.value).toBe("");
   });
 
   test("the form left unsaved keeps the label's line", async () => {

@@ -1,0 +1,149 @@
+import type { QuickEntryContext } from "../../db/schema/assistant/quickEntry";
+
+import { describe, expect, test } from "vitest";
+import { heardDoubts, MOST_OFFERED } from "./heardDoubts";
+import { parseQuickEntry } from "../../db/schema/assistant/quickEntry";
+
+// What a heard line is doubted for. The group and every line are made up.
+// The clock is fixed late in the evening in America/Los_Angeles, so a time
+// said in a line has passed.
+
+const MET = "11111111-1111-4111-8111-111111111111";
+const LIS = "22222222-2222-4222-8222-222222222222";
+const DON = "33333333-3333-4333-8333-333333333333";
+const FUR = "44444444-4444-4444-8444-444444444444";
+const LEE = "55555555-5555-4555-8555-555555555555";
+const LAS = "66666666-6666-4666-8666-666666666666";
+const LIP = "77777777-7777-4777-8777-777777777777";
+const EVENING = "88888888-8888-4888-8888-888888888888";
+
+const context = (over: Partial<QuickEntryContext> = {}): QuickEntryContext => ({
+  now: new Date("2026-11-20T06:30:00Z"),
+  timeZone: "America/Los_Angeles",
+  units: { temperature: "f", weight: "lb", glucose: "mg/dL", volume: "mL", energy: "kcal" },
+  medications: [
+    { id: MET, name: "Metformin", strength: "500 mg", dose: "1 tablet" },
+    { id: LIS, name: "Lisinopril", strength: "10 mg", dose: "1 tablet" },
+    { id: DON, name: "Donepezil", strength: "5 mg", dose: "1 tablet" },
+    { id: FUR, name: "Furosemide", strength: "40 mg", dose: "1 tablet" },
+  ],
+  providers: [{ id: LEE, name: "Dr. Sandra Lee", type: "clinician" }],
+  passes: [{ id: EVENING, name: "Evening meds", time: "20:00", open: 2 }],
+  ...over,
+});
+
+const doubts = (line: string, over?: Partial<QuickEntryContext>) => {
+  const group = context(over);
+  return heardDoubts(line, parseQuickEntry(line, group).parts, group);
+};
+const brands = {
+  medications: [
+    { id: LAS, name: "Lasix", strength: "40 mg", dose: "1 tablet" },
+    { id: LIP, name: "Lipitor", strength: "20 mg", dose: "1 tablet" },
+  ],
+};
+
+describe("another medicine", () => {
+  test("a name a few letters off is asked about, with its place in the text", () => {
+    const line = "Gave metforman at 8";
+    expect(doubts(line)).toEqual([
+      { kind: "otherMedicine", heard: "metforman", start: 5, end: 14, names: ["Metformin"] },
+    ]);
+  });
+
+  test.each([
+    ["Took her met for men", "met for men", "Metformin"],
+    ["Don't puzzle at 9 PM", "Don't puzzle", "Donepezil"],
+  ])("ordinary words that sound like a medicine are asked about: %s", (line, heard, name) => {
+    const [doubt, ...rest] = doubts(line);
+    expect(doubt).toMatchObject({ kind: "otherMedicine", heard, names: [name] });
+    expect(line.slice((doubt as { start: number }).start, (doubt as { end: number }).end)).toBe(heard);
+    expect(rest).toEqual([]);
+  });
+
+  test("a short name is asked about only when the sounds match whole", () => {
+    expect(doubts("she likes it better", brands)).toEqual([]);
+    expect(doubts("gave her lay six this morning", brands)).toMatchObject([
+      { kind: "otherMedicine", heard: "lay six", names: ["Lasix"] },
+    ]);
+  });
+
+  test("a line that names a group medicine asks about no other by a sound that is only close", () => {
+    expect(doubts("Gave metformin and don't puzzle")).toEqual([]);
+  });
+
+  test("a name already in the line is not asked about again", () => {
+    expect(doubts("Gave lisinopril's evening dose, met for men too")).toMatchObject([
+      { kind: "otherMedicine", names: ["Metformin"] },
+    ]);
+    expect(doubts("Gave metformin, met for men")).toEqual([]);
+  });
+
+  test("small words alone are never a medicine misheard", () => {
+    expect(doubts("He became lightheaded when he stood up from the recliner")).toEqual([]);
+  });
+
+  test("a symptom line asks nothing", () => {
+    expect(doubts("headache 6")).toEqual([]);
+    expect(doubts("She felt dizzy after lunch")).toEqual([]);
+  });
+
+  test("a look-alike medicine is asked about, with the group's medicine that starts alike", () => {
+    expect(doubts("Gave Lispro at 8")).toEqual([
+      { kind: "otherMedicine", heard: "Lispro", start: 5, end: 11, names: ["Lisinopril"] },
+    ]);
+    // With nothing alike in the group, the group's medicines are offered for the dose instead.
+    expect(doubts("Gave Lispro at 8", brands)).toMatchObject([
+      { kind: "otherMedicine", heard: "Lispro", names: [] },
+      { kind: "noMedicine", names: ["Lasix", "Lipitor"] },
+    ]);
+  });
+});
+
+describe("a dose with no medicine", () => {
+  test("offers the group's medicines", () => {
+    // The medicine whose strength was said comes first.
+    expect(doubts("Gave 10 mg at 8")).toEqual([
+      { kind: "noMedicine", at: 15, names: ["Lisinopril", "Metformin", "Donepezil", "Furosemide"] },
+    ]);
+    // The name goes into the dose's own line, not a later entry's.
+    expect(doubts("Gave 500 mg at 8 \ntodo: buy groceries")).toMatchObject([{ kind: "noMedicine", at: 16 }]);
+    // A few are offered at most.
+    const many = Array.from({ length: MOST_OFFERED + 2 }, (_, i) => ({
+      id: `${i}9999999-9999-4999-8999-999999999999`,
+      name: `Medicine${i}`,
+    }));
+    expect(doubts("Gave 2 tablets", { medications: many })).toMatchObject([
+      { kind: "noMedicine", names: many.slice(0, MOST_OFFERED).map((one) => one.name) },
+    ]);
+  });
+
+  test.each(["Gave metformin 500 mg at 8", "Gave evening meds"])(
+    "asks nothing of a read dose: %s",
+    (line) => {
+      expect(doubts(line)).toEqual([]);
+    },
+  );
+
+  test("is not asked beside a question that already names a medicine", () => {
+    expect(doubts("Gave metforman 500 mg").map((doubt) => doubt.kind)).toEqual(["otherMedicine"]);
+  });
+});
+
+describe("a cut-off ending", () => {
+  test("a line ending on a word that can't end it is marked", () => {
+    expect(doubts("Gave metformin at")).toEqual([{ kind: "cutOff" }]);
+  });
+
+  test("a line ending on a time is not", () => {
+    expect(doubts("Gave metformin at 8")).toEqual([]);
+  });
+});
+
+test.each([
+  "Gave lisinopril 10 mg at 8:15",
+  "Called Dr. Lee about the refill",
+  "Quiet morning, read the paper",
+])("a right line gives no doubt: %s", (line) => {
+  expect(doubts(line)).toEqual([]);
+});

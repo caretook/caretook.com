@@ -148,8 +148,13 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             // What was in view before the hold is no part of what comes: it starts as a scan does, and says at
             // once that nothing is in view yet, so the page is never left waiting on a change.
             self.forget()
+            // A scanner already gone can't start: that is told as a failure too, not left unsaid.
+            guard let scanner = self.scanner else {
+                self.ended("failed")
+                return call.resolve()
+            }
             do {
-                try self.scanner?.startScanning()
+                try scanner.startScanning()
                 self.send()
             } catch {
                 self.host?.removeScanner()

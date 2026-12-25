@@ -42,4 +42,6 @@ export type ScanFound<Kind extends string = ScanKind> = {
   still?: Still;
   /** A PDF longer than was read. */
   pages?: { read: number; pages: number };
+  /** The PDF it was read from, when one was picked on the scan's screen: in memory only, to keep with what is saved if the person ticks it. Never a picture. */
+  file?: File;
 };
