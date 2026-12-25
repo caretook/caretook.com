@@ -17,17 +17,49 @@ export const startChunk = (load: () => Promise<unknown>, when = () => true) => {
   if (typeof window !== "undefined" && when()) load().catch(() => {});
 };
 
-/** A lazy part, while `on` and once it has loaded. If its chunk can't load, the page goes on without it. */
-export function LayoutChunk<P extends object>({ on, load, props }: { on: boolean; load: Load<P>; props: P }) {
+/** How long after a failed load a `needed` part is asked for again. */
+const RETRY_MS = 60_000;
+
+/**
+ * A lazy part, while `on` and once it has loaded. If its chunk can't load, the page goes on without it;
+ * a `needed` one (it does work nobody would miss on the screen) is logged, and asked for again each
+ * minute and as the device comes online.
+ */
+export function LayoutChunk<P extends object>({
+  on,
+  load,
+  props,
+  needed = false,
+}: {
+  on: boolean;
+  load: Load<P>;
+  props: P;
+  needed?: boolean;
+}) {
   const [View, setView] = useState<ComponentType<P> | null>(null);
   useEffect(() => {
     if (!on) return;
     let live = true;
-    load().then(
-      (loaded) => live && setView(() => loaded),
-      () => {},
-    );
-    return () => void (live = false);
-  }, [on, load]);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const ask = () => {
+      clearTimeout(timer);
+      window.removeEventListener("online", ask);
+      load().then(
+        (loaded) => live && setView(() => loaded),
+        (error: unknown) => {
+          if (!needed || !live) return;
+          console.warn("A part of the frame didn't load; it's asked for again", error);
+          timer = setTimeout(ask, RETRY_MS);
+          window.addEventListener("online", ask);
+        },
+      );
+    };
+    ask();
+    return () => {
+      live = false;
+      clearTimeout(timer);
+      window.removeEventListener("online", ask);
+    };
+  }, [on, load, needed]);
   return on && View ? <View {...props} /> : null;
 }

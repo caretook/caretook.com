@@ -1,6 +1,6 @@
 import type { GroupContext } from "~/lib/app-shell/groupContext";
 import type { LocalDocument } from "~/lib/documents/documents.sync";
-import type { WaitingEntry } from "~/lib/documents/uploadOutbox";
+import type { WaitingEntry } from "~/lib/documents/waitingFiles";
 import type { PreviewState } from "./blobUrl";
 
 import { ENTRY_FILE_KIND, NOTE_FILE_KIND, documentVisibleTo } from "@caretook/data/domain";

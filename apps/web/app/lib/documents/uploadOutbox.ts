@@ -1,10 +1,10 @@
 import type { FileOwner } from "@caretook/data/domain";
 import type { SyncDb } from "../sync/index";
-import type { DocumentTarget } from "./addDocument";
 import type { WaitingFile } from "./deviceFiles";
+import type { WaitingEntry } from "./waitingFiles";
 
 import { fileOwnerKey } from "@caretook/data/domain";
-import { useMemo, useSyncExternalStore } from "react";
+import { useMemo } from "react";
 import { asksToWait, oneAtATime, refusalCode, refuses } from "../core/outboxRules";
 import { rpc } from "../core/rpc";
 import { syncUserId } from "../sync/index";
@@ -15,7 +15,6 @@ import {
   markConfirmed,
   markRefused,
   markStoreForbidden,
-  onWaitingChange,
   restoreWaiting,
   settle,
   settleConfirmed,
@@ -26,6 +25,7 @@ import {
 import { open, PREVIEW_AAD, wrapFileKey } from "./documentFile";
 import { documentOnDevice, ownerOnItsWay } from "./documents.sync";
 import { groupKeyFor } from "./groupKey";
+import { useAllWaiting } from "./waitingFiles";
 import { isNetworkError } from "../sync/networkError";
 
 // The outbox: files added offline (`addDocument`'s `whenOffline: "wait"`), or
@@ -52,20 +52,6 @@ import { isNetworkError } from "../sync/networkError";
 // other entry and saying nothing; the file it was on is neither refused nor
 // settled, so it waits (or stays confirmed) for the next sign-in's drain. Logs name the document id and the error
 // object, never a key or byte.
-
-/** A waiting file as screens show it: no bytes, no key. */
-export type WaitingEntry = {
-  id: string;
-  groupId: string;
-  target: DocumentTarget;
-  name: string;
-  mime: WaitingFile["mime"];
-  addedAt: number;
-  /** The refusal code (`documentService:groupFull`, say, or `storeRefused` from the store), once refused. */
-  refused?: string;
-  /** Uploaded, its row not on the device yet: it shows, but no longer counts as waiting. */
-  confirmed?: true;
-};
 
 /** Where screens list waiting files: the profile's documents, or the Files of one entry or record. */
 export type WaitingTarget = "profile" | FileOwner;
@@ -282,68 +268,6 @@ export const drainOutbox = (db: SyncDb, userId: string): Promise<boolean> => {
   return drain;
 };
 
-// The open user's waiting files, for screens: read on first use and after each change.
-type Snapshot = { userId: string | null; entries: readonly WaitingEntry[] };
-const NONE: readonly WaitingEntry[] = [];
-let snapshot: Snapshot = { userId: null, entries: NONE };
-const readers = new Set<() => void>();
-let loads = 0;
-
-const toEntry = ({
-  id,
-  groupId,
-  target,
-  name,
-  mime,
-  addedAt,
-  refused,
-  confirmed,
-}: WaitingFile): WaitingEntry => ({
-  id,
-  groupId,
-  target,
-  name,
-  mime,
-  addedAt,
-  ...(refused ? { refused } : {}),
-  ...(confirmed ? { confirmed: true as const } : {}),
-});
-
-const refresh = async () => {
-  const userId = syncUserId();
-  const load = ++loads;
-  const entries = userId ? (await waiting(userId)).map(toEntry) : NONE;
-  if (load !== loads) return;
-  snapshot = { userId, entries };
-  for (const reader of readers) reader();
-};
-
-const loadFailed = (error: unknown) => console.warn("Outbox: couldn't read the waiting files", error);
-
-let unwatch: (() => void) | null = null;
-
-const subscribe = (reader: () => void) => {
-  readers.add(reader);
-  unwatch ??= onWaitingChange(() => void refresh().catch(loadFailed));
-  if (snapshot.userId !== syncUserId()) refresh().catch(loadFailed);
-  return () => {
-    readers.delete(reader);
-    if (readers.size === 0) {
-      unwatch?.();
-      unwatch = null;
-      // A read still under way would land after this and stand for the next reader's.
-      loads += 1;
-      snapshot = { userId: null, entries: NONE };
-    }
-  };
-};
-
-const entriesNow = () =>
-  snapshot.userId !== null && snapshot.userId === syncUserId() ? snapshot.entries : NONE;
-
-/** The open user's waiting files, oldest first, live. */
-const useAllWaiting = () => useSyncExternalStore(subscribe, entriesNow, () => NONE);
-
 /** The open user's files waiting to upload to `groupId` at `target` (refused ones too), oldest first, live. */
 export const useWaiting = (groupId: string, target: WaitingTarget) => {
   const all = useAllWaiting();
@@ -353,12 +277,6 @@ export const useWaiting = (groupId: string, target: WaitingTarget) => {
     [all, groupId, key],
   );
 };
-
-/**
- * How many files wait to upload for the open user, live (refused ones too:
- * sign-out deletes them all the same; not confirmed ones, already uploaded).
- */
-export const useWaitingCount = () => useAllWaiting().filter((entry) => !entry.confirmed).length;
 
 /**
  * Remove the open user's waiting file `id` (refused, say): resolves to what
