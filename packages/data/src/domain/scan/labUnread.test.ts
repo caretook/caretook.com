@@ -3300,6 +3300,18 @@ describe("what a second reader set to break the ordinary-report rules found", ()
     expect([read.length, read.at(-1)![0]]).toEqual([602, "Glucose 95 mg/dL 70-99"]);
   });
 
+  it("when the sample was taken is no test, though it stands as a row of the table", () => {
+    expect(
+      rows(
+        D,
+        H,
+        "Collection time\t8:15\t\t\t",
+        "Hora de toma\t8:15\t\t\t",
+        "Glucose\t95\t\t70-99\tmg/dL",
+      ).map(([row]) => row),
+    ).toEqual(["Glucose 95 mg/dL 70-99"]);
+  });
+
   it("a range under its row is sure only while every row of the table has its own", () => {
     const head = [D, "Test\tResult", "Reference Range"];
     // All paired: sure.

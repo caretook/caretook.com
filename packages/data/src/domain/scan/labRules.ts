@@ -735,7 +735,7 @@ const tableOf = (row: PageRow): Table | null => {
 
 /** What stands where a test's name would but is none: the patient's block, the lab's, a footer, a comment. */
 const NOT_A_TEST =
-  /^(?:page|pagina|pag) \d|\b(?:patient|paciente|dob|date of birth|fecha de nacimiento|born|address|direccion|domicilio|phone|telefono|tel|fax|physician|doctor|dr|dra|medico|provider|ordering|ordered by|solicitante|collected|received|reported|printed|impreso|specimen|accession|director|clia|mrn|account|report status|laboratory|laboratorio|comments?|notes?|notas?|comentarios?|observaciones|interpretation|disclaimer|signature|firma|end of report|fin del informe|continued|continua|www|http|https)\b/;
+  /^(?:page|pagina|pag) \d|\b(?:patient|paciente|dob|date of birth|fecha de nacimiento|born|address|direccion|domicilio|phone|telefono|tel|fax|physician|doctor|dr|dra|medico|provider|ordering|ordered by|solicitante|collected|collection (?:time|date)|draw (?:time|date)|hora de (?:toma|recoleccion)|received|reported|printed|impreso|specimen|accession|director|clia|mrn|account|report status|laboratory|laboratorio|comments?|notes?|notas?|comentarios?|observaciones|interpretation|disclaimer|signature|firma|end of report|fin del informe|continued|continua|www|http|https)\b/;
 /**
  * What a body or a device on it measures, with no sample taken: a vital sign, a scale's or a watch's number.
  * These stand on visit summaries, scale exports and pressure logs in a lab value's shape (a name, a number,
