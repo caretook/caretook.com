@@ -113,7 +113,8 @@ const CREDENTIAL = /,?\s*\b(?:M\.?D|D\.?O|N\.?P|[A-Z]{1,4}NP|APRN|PA-C|DDS|DMD|D
 const HEADING = /^\W*\p{L}[\p{L}.]*\s*:\s*/u;
 /** A shop's own word, from the one list (`PHARMACY_WORDS`): never the person behind its counter. */
 const SHOP_WORD = PHARMACY_WORDS.filter((word) => word !== "pharmacist").join("|");
-const PHARMACY = new RegExp(`\\b(?:${SHOP_WORD})\\b`, "i");
+// A mail pharmacy's name says no such word: "… SCRIPTS BY MAIL", "… SCRIPTS" ending its row after its own name.
+const PHARMACY = new RegExp(`\\b(?:${SHOP_WORD})\\b|\\p{L}\\s+scripts(?:\\s+by\\s+mail)?\\W*$`, "iu");
 /** "The" opening a shop's own name, which ends in its word ("THE BRASS EXAMPLE APOTHECARY"): no sentence's. */
 const NAMED_THE = new RegExp(`^\\W*the\\s+(?=(?:[\\p{L}'’&.-]+\\s+){1,4}(?:${SHOP_WORD})\\W*$)`, "iu");
 /** Words of a sentence, so the line isn't a name: "CALL YOUR PHARMACY FOR REFILLS". */
@@ -200,7 +201,7 @@ const UNIT_FIRST = new RegExp(`^(?:${WHOLE_UNITS.join("|")})(?![\\p{L}\\p{N}])`,
 const AMOUNT_UNIT = `${AMOUNT}\\s*(?:${UNIT})?`;
 /** "10 mg", "5-325 MG", "250 MG/5 ML": whole, for a part of one is another strength. */
 const STRENGTH = new RegExp(
-  `(?<![\\p{L}\\p{N}.,/-])${AMOUNT_UNIT}(?:\\s*[-/]\\s*(?:${AMOUNT}\\s*(?:hrs?|hours?)|${AMOUNT_UNIT}|ml|l|g|hrs?|hour)(?![\\p{L}\\p{N}]))*(?![\\p{L}\\p{N}])`,
+  `(?<![\\p{L}\\p{N}.,/-])${AMOUNT_UNIT}(?:\\s*[-/]\\s*(?:${AMOUNT}\\s*(?:hrs?|hours?)|${AMOUNT_UNIT}|ml|l|g|hrs?|hour|day)(?![\\p{L}\\p{N}]))*(?![\\p{L}\\p{N}])`,
   "giu",
 );
 const HAS_UNIT = new RegExp(`(?:${UNIT})`, "iu");
@@ -256,19 +257,24 @@ const SPANISH_FORMS: Record<string, MedicationForm> = {
   parche: "patch",
   parches: "patch",
   inhalador: "inhaler",
+  inhalacion: "inhaler",
+  atomizador: "spray",
   gotas: "drops",
   crema: "cream",
+  unguento: "ointment",
+  pomada: "ointment",
+  polvo: "powder",
 };
 /** What a label says a form by that a person typing wouldn't: "100 UNITS/ML PEN". */
 const LABEL_FORMS: Record<string, MedicationForm> = {
-  // No form of its own in the app yet, and never a cream, a liquid or an inhaler: "other".
-  ointment: "other",
-  pomada: "other",
+  // No form of its own in the app, and never a cream or a liquid: "other".
   suppository: "other",
   suppositories: "other",
-  spray: "other",
-  sprays: "other",
-  powder: "other",
+  // A pharmacy's short words for an ointment and a powder.
+  sprays: "spray",
+  oint: "ointment",
+  pwd: "powder",
+  pwdr: "powder",
   inhalation: "inhaler",
   // A pharmacy's short words for a liquid.
   soln: "liquid",
@@ -304,7 +310,7 @@ const FILLED_CAPSULE =
  */
 const givenBy = (word: string) => {
   const form = formOf(word);
-  return form === "drops" || form === "injection" || form === "inhaler" || /^sprays?$/.test(word);
+  return form === "drops" || form === "injection" || form === "inhaler" || form === "spray";
 };
 /** By mouth: a liquid stays one beside the syringe it is measured with. */
 const BY_MOUTH = /^(?:oral|orally|mouth|boca)$/;
@@ -314,14 +320,15 @@ const BY_MOUTH = /^(?:oral|orally|mouth|boca)$/;
  * - a capsule named by its filling is a capsule (`FILLED_CAPSULE`); "GEL" alone is a cream, "GELS" alone none;
  * - a liquid's word gives way to how it is given (`givenBy`): drops, an injection, an inhaler, a spray; not
  *   where the row says by mouth, and never to a tablet, a capsule, a powder or a cream;
- * - what has no form of its own gives way to the inhaler beside it: "INHALATION POWDER" is an inhaler.
+ * - a powder or a spray breathed in is an inhaler: "INHALATION POWDER", "INHALATION SPRAY".
  */
 const formIn = (text: string) => {
   const said = words(foldSearchText(text).replace(FILLED_CAPSULE, " capsule "));
   const forms = new Set(said.flatMap((word) => formOf(word) ?? []));
   if (forms.has("liquid") && said.some(givenBy) && !said.some((word) => BY_MOUTH.test(word)))
     forms.delete("liquid");
-  if (forms.has("inhaler")) forms.delete("other");
+  if (forms.has("inhaler"))
+    for (const carried of ["powder", "spray", "other"] as const) forms.delete(carried);
   return forms.size === 1 ? [...forms][0] : undefined;
 };
 
@@ -698,8 +705,8 @@ const BEFORE_COUNT = new RegExp(`^(?:${VERBS}|and|or|then|to|y|o|luego|a)$`);
 const SHORT_COUNTS = [...COUNTS].filter((count) => count.length === 3);
 const NEAR_A_COUNT = new Set(
   (
-    "ode ole ore owe tho too tow toe sit sip sin sir sis sex sax fix mix nix tea tan tin ton tee den hen men pen " +
-    "yen zen ken new dew sew pew mew yew fee fed fen fez des dot dog doc doe don los nos vos tos das uso uva"
+    "ode ole ore owe tho too sit sip sir sis sex sax fix nix tea tan tin ton tee den hen men yen zen ken new dew " +
+    "sew pew mew yew fee fed fen fez des dot dog doc doe don nos vos das uso usa uva ano"
   ).split(" "),
 );
 /** A three-letter word that is no plain one and no count, and stands a letter from a counting word: "TWP", "OME". */
@@ -1138,7 +1145,8 @@ const saidTwice = (name: string) => words(name).some((word, i, all) => word === 
 
 const prescribersIn = (lines: readonly string[]) =>
   lines.map((line) => {
-    const said = PRESCRIBER.exec(line)?.[1];
+    // A heading the reader doesn't know still stands before a doctor's title: "PRSCBR: DR. A. PLACEHOLDER".
+    const said = (PRESCRIBER.exec(line) ?? PRESCRIBER.exec(line.replace(HEADING, "")))?.[1];
     const name = nameUpTo(said ?? (CREDENTIAL.test(line) ? line.replace(HEADING, "") : ""));
     // A label's word misread is no part of a name.
     const isName = words(name).length >= 2 && words(name).length <= 6 && !words(name).some(namesPeople);

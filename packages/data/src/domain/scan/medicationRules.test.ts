@@ -1048,7 +1048,7 @@ describe("medicationTarget's rules, filling first", () => {
 
   it("reads a powder that is inhaled as an inhaler", () => {
     expect(fill("EXAMPLOL 62.5-25 MCG INHALATION POWDER").form).toBe("inhaler");
-    expect(fill("EXAMPLOL 17 G POWDER").form).toBe("other");
+    expect(fill("EXAMPLOL 17 G POWDER").form).toBe("powder");
   });
 
   it("never calls a spray a liquid for the word beside it", () => {
@@ -1172,8 +1172,8 @@ describe("medicationTarget's rules, filling first", () => {
 
     expect(fill("INSULIN EXAMPLE 100 UNITS/ML PEN").form).toBe("injection");
     // An ointment is no cream, and the app has no form for it, a spray or a powder yet.
-    expect(fill("MUPIROCIN 2 % OINTMENT").form).toBe("other");
-    expect(fill("FLUTICASONE 50 MCG NASAL SPRAY").form).toBe("other");
+    expect(fill("MUPIROCIN 2 % OINTMENT").form).toBe("ointment");
+    expect(fill("FLUTICASONE 50 MCG NASAL SPRAY").form).toBe("spray");
     expect(fill("ESTRADIOL 0.05 MG/24 HR PATCH")).toMatchObject({ strength: "0.05 mg/24 hr", form: "patch" });
   });
 
@@ -1801,7 +1801,7 @@ describe("medicationTarget's rules, filling first: what reads whole is not asked
     // A whole four-letter word a letter from a plain one is itself: no camera takes those letters for each other.
     for (const word of "FOOT COLD SORE CALF BONE MOOD MOLE SIZE TAPE DIET CALM FEAR".split(" "))
       expect(directionsInDoubt(`APPLY TO THE AREA TWICE DAILY FOR ${word}`), word).toBe(false);
-    // A whole three-letter word is none, a letter from a counting word or not, where no count stands (B-3750).
+    // A whole three-letter word a letter from a counting word is itself (B-3750): the rule knows them by one list.
     for (const word of "DOG FED DOT FIX SIT TOO".split(" "))
       expect(directionsInDoubt(`APPLY TO THE AREA TWICE DAILY FOR ${word}`), word).toBe(false);
     // Nor a whole word right after the verb.
@@ -1827,6 +1827,7 @@ describe("medicationTarget's rules, filling first: what reads whole is not asked
       "TAKE 1 TABLET BY MOUTH DAILY WHEN FED",
       "TAKE 1 TABLET BY MOUTH DAILY WITH A FEW SIPS OF WATER",
       "TAKE 1 TABLET DAILY USE NEW PATCH WEEKLY",
+      "TOME 1 TABLETA POR BOCA CADA DIA DURANTE 1 AÑO",
     ])
       expect(directionsInDoubt(text), text).toBe(false);
     // Where a range ends with no unit said, and where the hour stands.
@@ -1893,6 +1894,29 @@ describe("medicationTarget's rules, filling first: what reads whole is not asked
       ["SAMPLEWOOD, AVERY", "CREAM 0.1%", "APPLY TO THE AFFECTED AREA TWICE DAILY"],
     ])
       expect(filled(...rows).values.nameRead, rows.join(" / ")).toBeUndefined();
+  });
+
+  it("reads the small misses of usual labels (B-3794)", () => {
+    const rest = ["TAKE 1 TABLET BY MOUTH DAILY", "QTY: 30", "RX# 1234567"];
+    // A patch's strength by the day; a salt's short word before the release's letters, which are no doctor's.
+    expect(filled("LISINOPRIL 0.05 MG/DAY PATCH", ...rest).values.strength).toBe("0.05 mg/day");
+    expect(filled("LISINOPRIL SOD DR 40MG TAB", ...rest).values).toMatchObject({
+      name: "Lisinopril sod DR",
+      strength: "40 mg",
+    });
+    // A heading the reader doesn't know before a doctor's title; a sentence with one names nobody.
+    expect(filled("LISINOPRIL 10 MG TABLET", "PRSCBR: DR. INES SAMPLE", ...rest).values.prescriberName).toBe(
+      "DR. INES SAMPLE",
+    );
+    expect(
+      filled("LISINOPRIL 10 MG TABLET", "NOTE: DR SAMPLE APPROVED THIS REFILL", ...rest).values
+        .prescriberName,
+    ).toBeUndefined();
+    // A mail pharmacy's name, which says no "pharmacy"; the word elsewhere names no shop.
+    for (const shop of ["PRETEND SCRIPTS BY MAIL", "PRETEND SCRIPTS"])
+      expect(filled(shop, "LISINOPRIL 10 MG TABLET", ...rest).values.pharmacyName, shop).toBe(shop);
+    for (const row of ["SCRIPTS FILLED: 3", "TRANSFER YOUR SCRIPTS", "ASK ABOUT TRANSFERRING SCRIPTS"])
+      expect(filled(row, "LISINOPRIL 10 MG TABLET", ...rest).values.pharmacyName, row).toBeUndefined();
   });
 
   it("reads a concentration that ends its row with 'sterile' as the strength", () => {
@@ -2051,16 +2075,25 @@ describe("the form a label's words say, each beside its neighbours", () => {
     ["INHALATION SPRAY", "inhaler", "inhaler"],
     ["INHALER", "inhaler", "inhaler"],
     ["INHALATION CAPSULES", null, null],
-    ["NASAL SPRAY", "other", "other"],
-    ["NASAL SPRAY SUSPENSION", "other", null],
-    ["NASAL SOLN SPRAY", "other", "other"],
-    ["SPRAY", "other", "other"],
-    ["POWDER", "other", "other"],
+    // Ointment, spray and powder are forms of their own (B-3692); before, each was "other".
+    ["NASAL SPRAY", "spray", "other"],
+    ["NASAL SPRAY SUSPENSION", "spray", null],
+    ["NASAL SOLN SPRAY", "spray", "other"],
+    ["SPRAY", "spray", "other"],
+    ["TOPICAL SPRAY", "spray", "other"],
+    ["POWDER", "powder", "other"],
+    ["TOPICAL PWD", "powder", null],
+    ["POLVO", "powder", null],
+    ["ATOMIZADOR NASAL", "spray", null],
+    ["POLVO PARA INHALACIÓN", "inhaler", null],
     ["POWDER FOR ORAL SUSPENSION", null, null],
     ["POWDER FOR SUSPENSION", null, null],
     ["CREAM", "cream", "cream"],
     ["TOPICAL CREAM", "cream", "cream"],
-    ["OINTMENT", "other", "other"],
+    ["OINTMENT", "ointment", "other"],
+    ["OINT", "ointment", null],
+    ["UNGÜENTO", "ointment", null],
+    ["POMADA", "ointment", "other"],
     ["CREAM OINTMENT", null, null],
     ["SUPPOSITORY", "other", "other"],
     ["PATCH", "patch", "patch"],

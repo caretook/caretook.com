@@ -42,6 +42,9 @@ export const MEDICATION_FORMS = [
   "inhaler",
   "drops",
   "cream",
+  "ointment",
+  "spray",
+  "powder",
   "other",
 ] as const;
 export type MedicationForm = (typeof MEDICATION_FORMS)[number];
