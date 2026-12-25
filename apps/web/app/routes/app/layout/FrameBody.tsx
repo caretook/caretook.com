@@ -159,7 +159,7 @@ export const FrameServices = memo(function FrameServices({ userId }: { userId: s
       <LayoutChunk on load={loadStuckNotice} props={{}} />
       <LayoutChunk on load={loadReportSender} props={{ userId }} />
       <LayoutChunk on load={loadUsageRecorder} props={{ userId }} />
-      <LayoutChunk on load={loadKeptFilesRunner} props={{ userId }} />
+      <LayoutChunk needed on load={loadKeptFilesRunner} props={{ userId }} />
       <LayoutChunk on load={loadDrugNameLoader} props={{}} />
       <PullToRefresh />
       <ToastRegion />

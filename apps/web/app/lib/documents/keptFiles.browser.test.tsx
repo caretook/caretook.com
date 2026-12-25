@@ -9,10 +9,20 @@ import {
   sealDocument,
   tinyPdf,
 } from "~/routes/app/groups/profile/documentsWorld";
+import { page } from "vitest/browser";
+import { render } from "vitest-browser-react";
+import { installTestDatabase } from "~/lib/sync";
 import { renderWithDevice } from "../../../test/device";
 import { newId, TEST_USER } from "../../../test/fixtures";
 import { forgetDeviceFiles, keptIds, openKept } from "./deviceFiles";
-import { runKeptFiles, setKept, useKept, useKeptIds, type KeptFilesRun } from "./keptFiles";
+import {
+  runKeptFiles,
+  setKept,
+  useKept,
+  useKeptFilesRunner,
+  useKeptIds,
+  type KeptFilesRun,
+} from "./keptFiles";
 
 // The kept files' runner over the stand-in server and store: what's wanted
 // (a default kind, or on the keep list) is fetched and kept while online, one
@@ -240,4 +250,14 @@ describe("kept files", () => {
       }
     },
   );
+});
+
+test("the runner's code arriving once the database is let go (a sign-out) starts nothing", async () => {
+  await installTestDatabase(null);
+  function Late() {
+    useKeptFilesRunner(TEST_USER.id);
+    return <p>Still here</p>;
+  }
+  await render(<Late />);
+  await expect.element(page.getByText("Still here")).toBeVisible();
 });
