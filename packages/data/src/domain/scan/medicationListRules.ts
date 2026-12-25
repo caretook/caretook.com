@@ -768,6 +768,19 @@ const HEADING_SHAPE = /^\s*(?:[[(~*=#_<-]|\d+[.)]\s)|[\])~*=#_>:-]\s*$/u;
 const saysChange = (line: string) =>
   WARY.test(line) || STATE_WORD.test(line) || CHANGED.test(line) || STRUCK.test(line) || CROSS.test(line);
 const A_DATE = "\\d{1,4}[./-]\\d{1,2}(?:[./-]\\d{1,4})?";
+/**
+ * How the sentences open that a clinic or a pharmacy prints on every list, whoever it is for: a closed list.
+ * "Keep all medicines out of reach of children.", "Please bring this list to every visit.", "Follow up with
+ * your doctor in 7 to 10 days."
+ */
+const EVERY_LIST =
+  /^\W*(?:keep (?:all |these |your )?(?:medicines|medications|drugs) (?:out of (?:the )?reach|away from)|(?:please )?bring this (?:list|sheet|page|card|form)|follow up with your (?:doctor|provider|physician|nurse|clinic)|return to the emergency (?:department|room)|(?:questions|preguntas)\s*[?:]\s*(?:ask|call|pregunte|llame)|thank you for (?:choosing|visiting|trusting)|mantenga (?:todos )?(?:los |sus )?medicamentos fuera del alcance|(?:por favor )?traiga esta (?:lista|hoja)|gracias por (?:elegir|visitar|confiar))(?![\p{L}])/iu;
+/** Such a sentence, where it names no medicine and tells of no change ("Please bring this list; the first is stopped"). */
+const printedOnEvery = (text: string, isMedicine: (word: string) => boolean) =>
+  EVERY_LIST.test(text) &&
+  !words(text).some(isMedicine) &&
+  !saysChange(text) &&
+  !TELLS.test(text.replace(EVERY_LIST, ""));
 /** The words a page's title is made of: a closed list. A title with any other word in it is a line like any other. */
 const TITLE_WORDS = new Set(
   (
@@ -3726,7 +3739,10 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
     const above = new Set(text.lines.slice(0, Math.max(top, 0)).map((line) => line.text.trim()));
     const tops = shown.map((line) => (above.has(line.trim()) ? pageTop(line, listed) : null));
     const people = new Set(tops.flatMap((one) => one?.people ?? []));
-    const unknown = shown.filter((line, at) => !placeOnly(line, listed) && !(tops[at] && people.size <= 1));
+    const unknown = shown.filter(
+      (line, at) =>
+        !placeOnly(line, listed) && !(tops[at] && people.size <= 1) && !printedOnEvery(line, listed),
+    );
     if (unknown.length) return unknown;
     untied.clear();
     return null;

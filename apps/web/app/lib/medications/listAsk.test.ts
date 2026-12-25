@@ -400,3 +400,37 @@ describe("a page's top, known by its form", () => {
     expect(read(asking, page).some(({ doubt }) => doubt)).toBe(true);
   });
 });
+
+describe("a sentence printed on every list", () => {
+  const LIST = ["Metformin 500 mg - 1 tablet twice daily", "Lisinopril 10 mg - 1 tablet daily"];
+
+  // Known by its opening, from a closed list: it says nothing of this list's rows.
+  it.each([
+    "Keep all medicines out of reach of children.",
+    "Please bring this list to every appointment.",
+    "Bring this sheet and all your pill bottles to each visit.",
+    "Follow up with your doctor in 7 to 10 days.",
+    "Return to the emergency department if you have a fever.",
+    "Questions? Ask your pharmacist.",
+    "Thank you for choosing Example Pharmacy.",
+    "Mantenga todos los medicamentos fuera del alcance de los niños.",
+  ])("asks nothing of %j over a list", (line) => {
+    for (const page of [
+      [line, ...LIST],
+      ["Medication List", line, ...LIST],
+    ])
+      expect(question(page)).toBeNull();
+  });
+
+  // The same opening with a medicine named or a change told is a line like any other; so is any other sentence.
+  it.each([
+    "Please bring this list; the first one was stopped",
+    "Keep all medicines out of reach, and she no longer takes the metformin",
+    "Follow up with your doctor about stopping the lisinopril",
+    "Bring this sheet, the old one is wrong",
+    "Please keep giving the first two only",
+    "Return to the emergency department, hold the water pill until then",
+  ])("still holds the list for %j", (line) => {
+    expect(read(asking, [line, ...LIST]).every(({ doubt }) => doubt)).toBe(true);
+  });
+});
