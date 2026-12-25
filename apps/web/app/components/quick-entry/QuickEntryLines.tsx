@@ -468,7 +468,7 @@ export default function QuickEntryLines({
                   loading: t("medication.loading"),
                 }}
                 loading={loading}
-                device={displayKinds.length > 0 ? door : undefined}
+                device={displayKinds.length > 0 ? { ...door, kinds: displayKinds } : undefined}
                 another={{
                   // Jot's own waiting lines, made compact: the same words, the same icon, one tap to the same check.
                   kept: shown
