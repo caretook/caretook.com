@@ -2632,7 +2632,9 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
         }
         last = null;
       } else last = null;
-      continue;
+      // On a later page than the header's, a line the columns don't read may be a row with no header of its
+      // own: it is read by its shape, never dropped unsaid.
+      if (read.length || pageOf(at) === tablePage) continue;
     }
     const spanish = pageSpanish ?? looseSpanish;
     const history = labels.has(foldHead(row.text)) ? null : historyRows(rows, at, spanish);

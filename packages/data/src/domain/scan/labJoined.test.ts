@@ -168,10 +168,7 @@ describe("a page's dates are its own", () => {
     [...made, ...corpus].map((page) => [page.id, mayBeDayFirst({ lines: [...page.lines], barcodes: [] })]),
   );
   let compared = 0;
-  /**
-   * Rows a page has alone and not beside the other: no matter of dates, and counted. Nearly all are a page with
-   * no header behind one with a table, whose lines are then nobody's rows (B-3726).
-   */
+  /** Rows a page has alone and not beside the other: no matter of dates, and counted. */
   let gone = 0;
   const key = (row: { name?: string; result?: string }) => `${row.name}|${row.result}`;
   /**

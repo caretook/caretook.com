@@ -2121,3 +2121,44 @@ describe("a page's edge parts what stands on either side of it", () => {
     expect(read(B, A).map(([name]) => name)).toEqual(["Albumin*", "Calcium", "Potassium"]);
   });
 });
+
+describe("a page with no header behind a page with a table (B-3726)", () => {
+  const read = (...pages: string[][]) =>
+    readAsIs({
+      lines: pages.flatMap((lines, page) => typed(...lines).map((line) => ({ ...line, page }))),
+      barcodes: [],
+    }).map((row) => [row.reading.values.name, row.reading.values.result, !!row.doubt]);
+  const TABLE = [
+    "Collected: 2026-03-04",
+    "Test\tResult\tUnits\tReference Range",
+    "Albumin\t4.1\tg/dL\t3.5-5.0",
+    "Bilirubin\t0.8\tmg/dL\t0.2-1.2",
+  ];
+  const LINES = [
+    "Sodium 140 mmol/L (135-145)",
+    "Potassium 4.2 mmol/L (3.5-5.1)",
+    "Glucose 104 mg/dL (70-99) H",
+  ];
+
+  it("keeps its rows, for a look, as it has them alone", () => {
+    const alone = read(LINES);
+    expect(alone).toEqual([
+      ["Sodium", "140", true],
+      ["Potassium", "4.2", true],
+      ["Glucose", "104", true],
+    ]);
+    expect(read(TABLE, LINES).slice(2)).toEqual(alone);
+    expect(read(LINES, TABLE).slice(0, 3)).toEqual(alone);
+  });
+
+  it("still reads by the table's columns the rows that fit them, and by its shape a line that doesn't", () => {
+    expect(read(TABLE, ["Chloride\t101\tmmol/L\t98-107", ...LINES]).map(([name]) => name)).toEqual([
+      "Albumin",
+      "Bilirubin",
+      "Chloride",
+      "Sodium",
+      "Potassium",
+      "Glucose",
+    ]);
+  });
+});
