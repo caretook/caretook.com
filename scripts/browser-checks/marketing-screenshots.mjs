@@ -48,6 +48,12 @@
 // little else (todos and events moved weeks out of view, two Med times added),
 // is taken on a device signed in after that, and puts every row back as it was.
 //
+// The easy- pictures are pairs (marketing-pair.mjs): what someone starts with,
+// drawn, above what Caretook makes of it, captured here from a narrower phone
+// (PAIRS). A bottle, a list and a report go in by the website's own way,
+// pasted, and the real review reads them; nothing there is saved. Jot's line
+// is saved, for the timeline to show, and its entries soft-deleted after.
+//
 // For the live pictures it writes one note, a routine checkup (caretaker@
 // typing in it, for the Live now banner), and one event, a family lunch
 // (caretaker@ and member@ typing in it, for the editor), then soft-deletes
@@ -70,8 +76,10 @@ import {
   languageSuffix,
   pictureFile,
   pictureFrames,
+  standInNames,
   webpSize,
 } from "../project/screenshots-upload.mjs";
+import { CUFF, JOT_SAID, LAB_TEXT, LABEL_TEXT, LIST, pairPage } from "./marketing-pair.mjs";
 import { captureUnderCap } from "./capture-under-cap.mjs";
 import { BASE, DEV_FAMILY as GROUP, PASSWORD as PW, psql, randomIp, signIn, waitFor } from "./fixtures.mjs";
 
@@ -113,6 +121,11 @@ const ALL = [
   "quick-entry",
   "easy-mode",
   "offline",
+  "easy-jot",
+  "easy-reading",
+  "easy-bottle",
+  "easy-list",
+  "easy-lab",
 ];
 const SHOTS =
   process.env.SHOTS?.split(",")
@@ -208,9 +221,13 @@ if (shotHour < 9 || shotHour >= 13) {
 const FRAMES = {
   phone: { ...SCREENSHOT_FRAMES.phone, scale: 2, mobile: true },
   desktop: { ...SCREENSHOT_FRAMES.desktop, scale: 1, mobile: false },
+  pair: { ...SCREENSHOT_FRAMES.pair, scale: 2, mobile: true },
 };
+// The phone a pair's result is captured on: narrow, so its words are large in the pair.
+const RESULT_PHONE = { width: 340, height: 900, scale: 3, mobile: true };
 // Each picture's frame, from site/screenshots.ts (read as text: plain Node can't load it).
 const FRAME_OF = pictureFrames(readFileSync(SCREENSHOTS_FILE, "utf8"));
+const STAND_INS = standInNames(readFileSync(SCREENSHOTS_FILE, "utf8"));
 // WebP quality: a file over the uploader's cap is taken again a step lower, down to the floor.
 const QUALITY = 78;
 const QUALITY_STEP = 6;
@@ -239,8 +256,7 @@ let lang = "en";
  * client IP for the sign-in limits, and the pass's locale and language cookie.
  * A device can shoot other pictures with the same frame.
  */
-async function openDevice(browser, name) {
-  const frame = FRAMES[FRAME_OF[name]];
+async function openDevice(browser, name, frame = FRAMES[FRAME_OF[name]]) {
   const context = await browser.newContext({
     baseURL: BASE,
     viewport: { width: frame.width, height: frame.height },
@@ -711,6 +727,121 @@ function fan(sheets) {
   </style></head><body>${drawn.join("")}</body></html>`;
 }
 
+// --- The pairs -------------------------------------------------------------
+
+/** member@'s entries in the group that still stand. */
+const memberEntries = () =>
+  idsOf(`SELECT id FROM timeline_entry WHERE ${LIVE} AND created_by = '${memberId}'`);
+/** Puts `text` in the scan's paste sheet, opened by the page's one scan button, and waits for its review. */
+async function pasted(page, text) {
+  await page.locator('[data-scan-button="paste"]').click({ timeout: 45_000 });
+  const box = page.locator("[data-scan-paste]");
+  await box.waitFor({ timeout: 10_000 });
+  await box.fill(text);
+  await page.locator("[data-scan-read]").click();
+  await page.locator("[data-scan-review] [data-scan-row]").first().waitFor({ timeout: 30_000 });
+}
+const REVIEW = "[data-scan-review] h2";
+const addMedication = `/app/groups/${GROUP}/medications/list/new`;
+
+// Each pair's result: how the app gets there, and the element the capture starts at.
+const PAIRS = {
+  "easy-jot": {
+    from: "main h2, main h1",
+    async open(page) {
+      await page.goto(timeline);
+      await waitFor(page, rowsShown, { timeout: 45_000 });
+      const before = new Set(memberEntries());
+      await page.locator("[data-tab-bar-jot]").click();
+      const box = page.locator('[data-quick-entry] textarea[name="quickEntry"]');
+      await box.waitFor({ timeout: 10_000 });
+      await box.fill(JOT_SAID);
+      const cards = LANGUAGES[lang].jotCards ? 2 : 0;
+      if (cards)
+        await waitFor(page, (n) => document.querySelectorAll("[data-quick-card]").length === n, {
+          arg: cards,
+          timeout: 10_000,
+        });
+      await page.locator('[data-quick-entry] button[type="submit"]').first().click();
+      for (let tries = 0; memberEntries().filter((id) => !before.has(id)).length < (cards || 1); tries++) {
+        if (tries === 60) throw new Error("easy-jot: what Jot saved never reached the server");
+        await sleep(500);
+      }
+      await page.goto(timeline);
+      await page.locator("main ol > li", { hasText: "mailbox" }).first().waitFor({ timeout: 30_000 });
+      // Only the timeline itself: its title, the day and the entries.
+      await page.addStyleTag({
+        content: `${TODAY}, [data-timeline-filters], [data-day-header] button, main header button, main header a { display: none !important; }`,
+      });
+    },
+  },
+  // No check screen for a cuff's photo yet: the vitals form with the numbers in it.
+  "easy-reading": {
+    from: '[data-sheet] h2, dialog h2, [role="dialog"] h2',
+    async open(page) {
+      await page.goto(`/app/groups/${GROUP}/timeline/new/vital?type=bloodPressure`);
+      const value = (index, key) => page.locator(`input[name="vital.${index}.${key}"]:not([type="hidden"])`);
+      await value(0, "systolic").waitFor({ timeout: 45_000 });
+      await value(0, "systolic").fill(String(CUFF.systolic));
+      await value(0, "diastolic").fill(String(CUFF.diastolic));
+      await page.getByRole("button", { name: /^(Add another reading|Agregar otra)/ }).click();
+      await page.getByRole("menuitem", { name: /^(Heart rate|Frecuencia card)/ }).click();
+      await page.locator('input[name^="vital.1."]:not([type="hidden"])').first().fill(String(CUFF.pulse));
+    },
+  },
+  "easy-bottle": {
+    from: REVIEW,
+    open: async (page) => {
+      await page.goto(addMedication);
+      await pasted(page, LABEL_TEXT);
+    },
+  },
+  "easy-list": {
+    from: REVIEW,
+    open: async (page) => {
+      await page.goto(addMedication);
+      await pasted(page, LIST.join("\n"));
+    },
+  },
+  "easy-lab": {
+    from: REVIEW,
+    open: async (page) => {
+      await page.goto(`/app/groups/${GROUP}/entries/new?kind=labResults`);
+      await pasted(page, LAB_TEXT);
+    },
+  },
+};
+
+/** A pair in both themes: the app's own screen from `from` down, under its source. */
+async function shootPair(browser, name) {
+  const { from, open } = PAIRS[name];
+  const phone = await openDevice(browser, name, RESULT_PHONE);
+  await signIn(phone, "member@example.com", PW, { home: true });
+  await open(phone);
+  const pair = await openDevice(browser, name);
+  for (const theme of ["light", "dark"]) {
+    await scheme(phone, theme);
+    await phone.evaluate(() => document.activeElement?.blur?.());
+    await sleep(800);
+    const top = await phone.locator(from).first().boundingBox();
+    const png = await phone.screenshot({
+      clip: { x: 0, y: Math.max(0, top.y - 10), width: RESULT_PHONE.width, height: 300 },
+    });
+    await scheme(pair, theme);
+    await pair.setContent(
+      pairPage(name, {
+        result: `data:image/png;base64,${png.toString("base64")}`,
+        language: lang,
+        standIn: STAND_INS.includes(name),
+      }),
+    );
+    await pair.evaluate(() => Promise.all([...document.images].map((img) => img.decode())));
+    await shoot(pair, name, theme, { connected: false });
+  }
+  await phone.context().close();
+  await pair.context().close();
+}
+
 const browser = await chromium.launch();
 let noteId = null;
 let eventId = null;
@@ -845,6 +976,20 @@ try {
         await shoot(d, "booklet", theme, { connected: false });
       }
       await d.context().close();
+    }
+
+    // The pairs, each on devices of its own.
+    for (const name of Object.keys(PAIRS)) {
+      if (!wanted(name)) continue;
+      const before = new Set(memberEntries());
+      if (name === "easy-jot") setSummaries(true);
+      try {
+        await shootPair(browser, name);
+      } finally {
+        if (name === "easy-jot") setSummaries(false);
+        for (const id of memberEntries().filter((id) => !before.has(id)))
+          psql(`UPDATE timeline_entry SET deleted_at = now() WHERE id = '${id}'`);
+      }
     }
 
     // 2. Easy mode: the timeline as the easy helper (an easy role is always easy).

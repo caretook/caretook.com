@@ -14,7 +14,7 @@ export const CUFF = { systolic: 128, diastolic: 76, pulse: 68 };
 
 /** The pharmacy label's rows, top to bottom: a medicine Grandma Edie doesn't take yet. */
 export const LABEL = {
-  pharmacy: "Parkside Pharmacy",
+  pharmacy: "Cornerstone Pharmacy",
   patient: "EDITH ASHGROVE",
   medicine: "OMEPRAZOLE 20 MG CAPSULES",
   directions: "Take 1 capsule by mouth every morning",
@@ -33,6 +33,10 @@ export const LAB = {
     ["Hemoglobin", "13.1", "g/dL", "12.0-15.5"],
   ],
 };
+
+/** The label and the report as pasted: the rows each picture prints. */
+export const LABEL_TEXT = Object.values(LABEL).join("\n");
+export const LAB_TEXT = [LAB.collected, ...LAB.rows.map((row) => row.join("\t"))].join("\n");
 
 /** The words on the page itself, per language. */
 const WORDS = {
