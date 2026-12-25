@@ -265,6 +265,8 @@ export function ScanReview<Key extends string>({
   const [picked, setPicked] = useState(day?.value ?? "");
   /** The offered day once tapped: the field shows it from then on. */
   const [offered, setOffered] = useState(false);
+  /** How often the offer was tapped or taken back: the field is shown anew each time, never while typed in. */
+  const [turns, setTurns] = useState(0);
   const pickDay = (next: string) => {
     setPicked(next);
     const key = day?.settles;
@@ -366,9 +368,12 @@ export function ScanReview<Key extends string>({
   const keys = groups
     ? [...new Set(rows.filter((row) => !folds(row)).map((row) => groups.of(row.values)))]
     : [];
+  // Headings stand where the review opened with more than one: rows that take a heading's value later (the
+  // page's day, picked) count under it, and nothing jumps.
+  const [split] = useState(() => keys.length > 1);
   // What opens ticked stands as it will be saved: under its headings, the greatest key first.
   const sections =
-    groups && keys.length > 1
+    groups && split
       ? keys
           .sort()
           .reverse()
@@ -599,10 +604,10 @@ export function ScanReview<Key extends string>({
               <InlineCalendars>
                 <DayField
                   // Shown anew once the offered day is tapped: the field then holds that day.
-                  key={offered ? "offered" : "typed"}
+                  key={turns}
                   label={day.label}
                   name="scan-day"
-                  defaultValue={offered && day.offer ? day.offer.value : day.value}
+                  defaultValue={offered && day.offer ? day.offer.value : turns ? null : day.value}
                   required
                   onChange={pickDay}
                 />
@@ -615,8 +620,21 @@ export function ScanReview<Key extends string>({
                       size="sm"
                       disabled={saving}
                       pressed={picked === day.offer.value}
-                      data-scan-pick-day={day.offer.value}
+                      data-scan-offer-day={day.offer.value}
                       onClick={() => {
+                        // Pressed again, it takes the day back, as a chip does: its rows are as they opened.
+                        setTurns((now) => now + 1);
+                        if (picked === day.offer!.value) {
+                          setOffered(false);
+                          setPicked("");
+                          setRows((now) =>
+                            weighAgain(
+                              now.map((row) => (dayRows.has(row.id) ? (opened[row.id] ?? row) : row)),
+                              rules,
+                            ),
+                          );
+                          return;
+                        }
                         setOffered(true);
                         pickDay(day.offer!.value);
                       }}
@@ -633,15 +651,20 @@ export function ScanReview<Key extends string>({
           {one && <ul>{rows.map((row) => item(row))}</ul>}
           {sure.length > 0 && unticked.length > 0 && (
             <h3 className="pt-2 pb-1 font-semibold" data-scan-part="ticked">
-              {t("review.ticked", { count: sure.filter((row) => row.ticked).length })}
+              {t("review.ticked", { count: [...sure, ...unticked].filter((row) => row.ticked).length })}
             </h3>
           )}
           {sections.map((section) => (
-            <section key={section.key} data-scan-group={groups && keys.length > 1 ? section.key : undefined}>
-              {groups && keys.length > 1 && (
+            <section key={section.key} data-scan-group={groups && split ? section.key : undefined}>
+              {groups && split && (
                 <h4 className="bg-base-200 -mx-4 flex items-baseline justify-between gap-2 px-4 py-2 font-semibold">
                   {groups.title(section.key)}
-                  <span className="text-muted text-sm font-normal">{groups.count(section.rows.length)}</span>
+                  <span className="text-muted text-sm font-normal">
+                    {groups.count(
+                      rows.filter((row) => !folds(row) && row.ticked && groups.of(row.values) === section.key)
+                        .length || section.rows.length,
+                    )}
+                  </span>
                 </h4>
               )}
               <ul className="divide-base-300 divide-y">{section.rows.map((row) => item(row))}</ul>
@@ -649,11 +672,14 @@ export function ScanReview<Key extends string>({
           ))}
           {unticked.length > 0 && (
             <section data-scan-part="unticked">
-              <h3
-                className={`pb-1 font-semibold ${sure.length ? "border-base-300 mt-2 border-t pt-4" : "pt-2"}`}
-              >
-                {t("review.unticked", { count: unticked.filter((row) => !row.ticked).length })}
-              </h3>
+              {/* With none left unticked the title goes; the rows stay where they stand. */}
+              {(unticked.some((row) => !row.ticked) || !sure.length) && (
+                <h3
+                  className={`pb-1 font-semibold ${sure.length ? "border-base-300 mt-2 border-t pt-4" : "pt-2"}`}
+                >
+                  {t("review.unticked", { count: unticked.filter((row) => !row.ticked).length })}
+                </h3>
+              )}
               {by &&
                 groups &&
                 dated.map((group) => {

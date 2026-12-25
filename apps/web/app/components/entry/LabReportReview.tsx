@@ -143,7 +143,8 @@ export function LabReportReview({
   const answered = (rows: readonly { values: Partial<Record<LabKey, string>> }[]) => {
     const now = [...new Set(rows.flatMap(({ values }) => values.day ?? []))];
     const [day] = now;
-    if (onEntry || !asked.size || pickDay || !day || rows.some(({ values }) => !values.day)) return lead;
+    // So once the page's one day is picked for the rows that had none.
+    if (onEntry || (!asked.size && !pickDay) || !day || rows.some(({ values }) => !values.day)) return lead;
     const line =
       now.length > 1
         ? said("labs.leadDates", { count, dates: now.length })

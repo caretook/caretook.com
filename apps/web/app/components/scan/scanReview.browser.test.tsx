@@ -552,9 +552,14 @@ describe("a day for the whole page", () => {
     });
     const ticks = () => rows().map((one) => one.getAttribute("data-scan-row"));
     await expect.poll(ticks).toEqual(["unticked", "unticked"]);
-    document.querySelector<HTMLElement>("[data-scan-pick-day]")!.click();
+    const offer = () => document.querySelector<HTMLElement>("[data-scan-offer-day]")!;
+    offer().click();
     await expect.poll(ticks).toEqual(["ticked", "ticked"]);
     await expect.poll(() => postedDay("scan-day")).toBe("2026-03-04");
+    // Pressed again, the day is taken back and its rows wait for it as they opened.
+    offer().click();
+    await expect.poll(ticks).toEqual(["unticked", "unticked"]);
+    await expect.poll(() => postedDay("scan-day")).toBe("");
   });
 
   test("a picked day never writes over one the page gave: a row with its day read, in doubt, keeps it and waits for a look", async () => {
