@@ -428,7 +428,7 @@ const HEADS: readonly [Kind, RegExp][] = [
   ["form", /^(?:form|forma|presentacion)$/],
   [
     "directions",
-    /^(?:(?:label |patient )?(?:directions?|instructions?)|sig|what to (?:give|take)|how to take(?: it)?|how to use(?: it)?|how taken|how i take it|frequency|freq|how often|when|when (?:she|he|i|they|to) takes? it|when taken|indicaciones|instrucciones|como tomar(?:lo)?|frecuencia|horario)$/,
+    /^(?:(?:label |patient )?(?:directions?|instructions?)|sig|what to (?:give|take)|how to take(?: it)?|how to use(?: it)?|how taken|how i (?:take|use) it|how (?:many|much)(?: to take)?|take|takes|frequency|freq|how often|when|when (?:she|he|i|they|to) takes? it|when taken|indicaciones|instrucciones|como tomar(?:lo)?|frecuencia|horario)$/,
   ],
   [
     "status",
@@ -449,12 +449,14 @@ const HEADS: readonly [Kind, RegExp][] = [
   // What the medicine is taken for: no part of how it is taken.
   [
     "reason",
-    /^(?:reason(?: for (?:taking|use))?|purpose|used for|use|what it(?: i)?s for|what for|for|treats|indications?|conditions?|diagnosis|motivo|indicacion|para que es)$/,
+    /^(?:reason(?: for (?:taking|use))?|why(?: (?:i|she|he|they) (?:use|take)s? it)?|why (?:its|it is) taken|purpose|used for|use|what it(?: i)?s for|what for|for|treats|indications?|conditions?|diagnosis|motivo|indicacion|para que es)$/,
   ],
   // A column whose words may say anything of the medicine: they go into no value, and are left over.
   ["unknown", /^(?:times?|schedule|dates?|notes?|comments?|fecha|notas)$/],
 ];
 
+/** A column's name for how a medicine is taken. */
+const HOW_HEAD = HEADS.find(([kind]) => kind === "directions")![1];
 /** A time of day at a column's top: under it stands how much is taken then. */
 const TIME_HEAD =
   /^(?:\d{1,2}(?: \d{2})? ?(?:am|pm|a m|p m)|[012]?\d \d{2}|[012]\d{3}|am|pm|a m|p m|day|daytime|nighttime|bed|morning|noon|midday|afternoon|evening|night|bedtime|breakfast|lunch|dinner|supper|manana|mediodia|tarde|noche)$/;
@@ -474,8 +476,14 @@ const headerOf = (row: PageRow): Header | null => {
     const said = saidOf(cell);
     // "Time | Medicine | What to give": the time before the medicine is when it is taken. After it, it may be
     // a chart's hours to initial, which the directions already say.
+    // "Dose/Directions", "Dose / Route / Frequency": a head of several names, one of them how it is taken.
+    const parts = cell.text.split(/\s*[/|&]\s*|\s+and\s+/i).map((part) => words(part).join(" "));
+    const several =
+      parts.length > 1 &&
+      parts.every((part) => /^(?:dose|dosage|route|strength)$/.test(part) || HOW_HEAD.test(part)) &&
+      parts.some((part) => HOW_HEAD.test(part));
     const kind =
-      /^(?:times?|hora)$/.test(said) && i < nameAt
+      (/^(?:times?|hora)$/.test(said) && i < nameAt) || several
         ? ("directions" as const)
         : HEADS.find(([, pattern]) => pattern.test(said))?.[0];
     if (!kind && TIME_HEAD.test(said))
