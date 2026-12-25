@@ -13,17 +13,23 @@ const SALTS = new Set(
     "magnesium maleate medoxomil mesylate monohydrate nitrate oxalate pamoate phosphate potassium propionate " +
     "sodium succ succinate sulfate tart tartrate tosylate trihydrate valerate xinafoate " +
     // Of two words ("Dabigatran etexilate mesylate"), and "Clopidogrel bisulfate".
-    "etexilate bisulfate hyclate"
+    "etexilate bisulfate hyclate cl"
   ).split(" "),
 );
 /** Releases and the like: how the medicine comes out, part of which medicine it is. */
 const RELEASES = new Set("cd cr dr ec er hfa ir la odt sa sr xl xr xt".split(" "));
+/** What a pen or an inhaler is called, after the medicine's name: no part of which medicine it is. */
+export const DEVICES = new Set(
+  "solostar kwikpen flexpen flextouch penfill ellipta respimat handihaler diskus pressair inhub flexhaler twisthaler".split(
+    " ",
+  ),
+);
 const RELEASE_PHRASES = [
   ["extended", "release"],
   ["delayed", "release"],
   ["immediate", "release"],
 ];
-const SPELLED: Record<string, string> = { hcl: "HCl", hbr: "HBr" };
+const SPELLED: Record<string, string> = { hcl: "HCl", hbr: "HBr", cl: "chloride" };
 
 const words = (text: string) => foldSearchText(text).match(/[\p{L}\p{N}]+/gu) ?? [];
 
@@ -167,7 +173,10 @@ export function matchDrug(text: string, names: DrugNames): string | null {
       listed++;
     } else if (listed && phrase) [shown, used] = [phrase.join("-"), phrase.length];
     else if (listed && RELEASES.has(said[i]!)) shown = said[i]!.toUpperCase();
-    else return null;
+    else if (listed && DEVICES.has(said[i]!)) {
+      i++;
+      continue;
+    } else return null;
     const mark = i === 0 ? "" : (marks[i - 1 + lead] ?? " ").trim();
     out.push(i === 0 ? shown : (/^[-/]$/.test(mark) ? mark : " ") + shown);
     i += used;

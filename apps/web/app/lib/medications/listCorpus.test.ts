@@ -243,4 +243,113 @@ describe("ordinary lines, read with the app's names", () => {
   ])("never takes directions that go on in words no rule knows as read: %s", (_, line) => {
     expect(read(OTHERS[0]!, line, OTHERS[1]!)[1]).toMatch(/unsure$/);
   });
+
+  // A sentence that names a listed medicine says something of it, whatever its words: that row waits.
+  it.each([
+    ["moves when it is taken", "These days he takes the aspirin with his supper, not first thing."],
+    ["says it is not started", "We are not starting the aspirin yet."],
+  ])("leaves the medicine's own row for a look where a sentence %s", (_, sentence) => {
+    const rows = read(...OTHERS, "Lisinopril 10 mg 1 tablet daily", sentence);
+    expect(rows.find((row) => row.startsWith("Aspirin"))).toMatch(/unsure$/);
+    expect(rows.filter((row) => /\| sure$/.test(row)).map((row) => row.split(" | ")[0])).not.toContain(
+      "Aspirin",
+    );
+  });
+
+  // What someone buys off the shelf, on a line shaped as the others: a row of its own that never ticks, and
+  // that holds no other row.
+  it.each([
+    ["a name with its colon", "Refresh Tears: 1 drop in each eye as needed", "(Refresh Tears)"],
+    ["a few words that end in as needed", "icy hot patch for shoulder prn", "(icy hot)"],
+  ])("makes a row in doubt of %s, and its page keeps its ticks", (_, line, name) => {
+    const rows = read(OTHERS[0]!, line, OTHERS[1]!, "Lisinopril 10 mg 1 tablet daily");
+    expect(rows.filter((row) => /\| sure$/.test(row)).map((row) => row.split(" | ")[0])).toEqual([
+      "Aspirin",
+      "Metformin",
+      "Lisinopril",
+    ]);
+    expect(rows.find((row) => row.startsWith(name))).toMatch(/unsure$/);
+  });
+
+  it.each([
+    ["a field's label", "Started: 1 week ago"],
+    ["a number to call", "Call me: 555-0142"],
+  ])("makes no medicine of %s", (_, line) => {
+    expect(read(...OTHERS, line).some((row) => row.startsWith("(Started") || row.startsWith("(Call"))).toBe(
+      false,
+    );
+  });
+
+  it("reads times of day that head parts of a page as when the rows under them are taken", () => {
+    expect(
+      read(
+        "BREAKFAST",
+        "Aspirin 81 mg - one tablet",
+        "Metformin 500 mg - one tablet",
+        "BEDTIME",
+        "Melatonin 5 mg - one gummy",
+        "Lisinopril 10 mg - one tablet",
+      ),
+    ).toEqual([
+      "Aspirin | 81 mg | one tablet Breakfast | sure",
+      "Metformin | 500 mg | one tablet Breakfast | sure",
+      "Melatonin | 5 mg | one gummy Bedtime | sure",
+      "Lisinopril | 10 mg | one tablet Bedtime | sure",
+    ]);
+  });
+
+  it.each([
+    [
+      "a pharmacy's numbered lines",
+      "Rx 1  Lisinopril 10 mg  one tablet daily",
+      "Lisinopril | 10 mg | one tablet daily | sure",
+    ],
+    [
+      "two dashes for a mark",
+      "* Lisinopril 10 mg -- 1 at bedtime",
+      "Lisinopril | 10 mg | 1 at bedtime | sure",
+    ],
+    [
+      "capitals with how many were sent",
+      "LISINOPRIL 10 MG TAB QTY 60 TAKE 1 TABLET EVERY 12 HOURS",
+      "Lisinopril | 10 mg | TAKE 1 TABLET EVERY 12 HOURS | sure",
+    ],
+    [
+      "a count by x",
+      "timolol 0.5% 1 drop each eye 2x a day",
+      "Timolol | 0.5% | 1 drop each eye 2x a day | sure",
+    ],
+    [
+      "a pen's name after the medicine's",
+      "Lantus SoloStar 100 units/mL 18 units at bedtime",
+      "Lantus | 100 units/mL | 18 units at bedtime | sure",
+    ],
+    [
+      "an inhaler's name after the medicine's",
+      "Spiriva Respimat 2.5 mcg 2 puffs once daily",
+      "Spiriva | 2.5 mcg | 2 puffs once daily | sure",
+    ],
+  ])("reads %s", (_, line, row) => {
+    expect(read(OTHERS[0]!, line, OTHERS[1]!)).toEqual([others[0], row, others[1]]);
+  });
+
+  it("takes a column's name alone on its line for a heading, a cell to a line", () => {
+    expect(
+      read(
+        "Medication",
+        "Dose",
+        "How to take",
+        "Aspirin",
+        "81 mg",
+        "1 tablet daily",
+        "Metformin",
+        "500 mg",
+        "1 tablet twice daily",
+      ),
+    ).toEqual(others);
+  });
+
+  it("holds no page for a title with a shop's number or a day of the month", () => {
+    expect(read("ALDERWOOD RX #114", "Med sync list - pick up on the 5th", ...OTHERS)).toEqual(others);
+  });
 });
