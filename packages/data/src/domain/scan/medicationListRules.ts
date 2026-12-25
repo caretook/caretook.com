@@ -2230,12 +2230,6 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
   const owners = new Map<string, string>();
   /** The lines with a medicine somewhere under them: each may head it. */
   const overEntry = new Set<string>();
-  /**
-   * The lines no row took that stand over their page's first medicine and are of no graver kind, and those that
-   * stand among or under its medicines.
-   */
-  const titles = new Set<string>();
-  const amid = new Set<string>();
   /** No row of this page is sure, and why: the line that says a state, or the one no row took. */
   const untie = (page: number, kind: PageDoubt["kind"], ...lines: string[]) => {
     const now = untied.get(page);
@@ -2727,19 +2721,27 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
    * medicine and the rest of its directions). The line after such a cut may go on with the medicine over it.
    */
   let stands: "entry" | "cut" | null = null;
+  /** The page the part in hand was opened on. */
+  let partPage = 0;
   for (const [at, one] of entries.entries()) {
     if ("other" in one) {
-      // The next page's own top (its title again, its columns' names, another note) stands between the cut and
-      // the line that may go on.
+      // The next page's own top (its title again, its columns' names, another note) is not what was cut off;
+      // any other line is, until the next medicine opens: a clinic's name may stand on every page's top.
       const pageTop =
         pageNote(one.other.text) ||
         headingOf(one.other) !== null ||
         !!tableOf(one.other) ||
         typedTops.has(one.other) ||
         columnName(one.other.text) ||
-        isPlainHeading(one.other.text.replace(LEAD, ""));
+        isPlainHeading(one.other.text.replace(LEAD, "")) ||
+        // A letterhead's number, a rule.
+        reachOnly(one.other.text, listed) ||
+        !/\p{L}{2}|\d/u.test(one.other.text);
       const cut = stands === "cut" && !pageTop;
-      stands = (stands && pageNote(one.other.text)) || (stands === "cut" && pageTop) ? "cut" : null;
+      // A part that lists no medicines ends with its page: the next page's first line is no allergy for
+      // standing after one ("Sam Example" over another person's list).
+      const inPart = part === "medicines" || partPage === pageOf(one.other) ? part : null;
+      if (stands === "entry") stands = pageNote(one.other.text) ? "cut" : null;
       if (timeHeads.has(one.other)) {
         headTime = one.other.text.trim();
       } else if (tableOf(one.other) || headingOf(one.other) !== null) headTime = null;
@@ -2830,40 +2832,45 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
           ) ||
           saysChange(said) ||
           POINTS.test(said);
-        if (part === "allergies" || kind === "allergies") allergic.push({ page: pageOf(one.other), said });
+        if (inPart === "allergies" || kind === "allergies") allergic.push({ page: pageOf(one.other), said });
         const harmless =
-          !!table ||
-          // A heading that names medicines is harmless only where it says no more than that; one of another
-          // part only where it speaks of no medicine on its own line ("History: came off the atorvastatin").
-          (kind === "medicines" && isPlainHeading(said.replace(LEAD, ""))) ||
-          (kind === "allergies" && !saysChange(said) && !POINTS.test(said)) ||
-          (kind !== null && kind !== "medicines" && kind !== "allergies" && !speaks) ||
-          pageNote(said) ||
-          (asides.has(one.other) && !loud.has(one.other)) ||
-          ((outside.has(one.other) || part === "other") &&
-            kind === null &&
-            !asides.has(one.other) &&
-            !speaks) ||
-          // What someone is allergic to is no row's, unless it says a change or a strength ("Warfarin now 2.5 mg").
-          (part === "allergies" && !saysChange(said) && !POINTS.test(said) && strengthIn(said) === null) ||
-          // A rule or a mark; a number alone may be an hour ("9a", "20").
-          (!/\p{L}{2}/u.test(said) && !/\d/.test(said)) ||
-          // A time of day is harmless where it heads its rows and they wait on it; alone it says when, unread.
-          timeHeads.has(one.other) ||
-          columnName(said) ||
-          reachOnly(said, listed) ||
-          // A short title over the page's first medicine.
-          // It tells no story and stands for no medicine ("The bottom one he gave up in March").
-          (!foundOn.includes(pageOf(one.other)) &&
-            words(said).length <= 12 &&
-            !WARY.test(said) &&
-            // A shop's number ("RX #114") and a day of the month ("on the 5th") point at no row.
-            !TELLS.test(
-              said.replace(/#\s*\d{3,}/g, " ").replace(/\bon the \d{1,2}(?:st|nd|rd|th)\b/gi, " "),
-            ) &&
-            !words(said).some(listed) &&
-            // And every word of it is a title's own: "Throw away" over a list says what no rule reads.
-            isPlainHeading(said.replace(LEAD, "")));
+          // What a page's note cut off from the medicine over it is of no harmless kind, under whatever part.
+          !cut &&
+          (!!table ||
+            // A heading that names medicines is harmless only where it says no more than that; one of another
+            // part only where it speaks of no medicine on its own line ("History: came off the atorvastatin").
+            (kind === "medicines" && isPlainHeading(said.replace(LEAD, ""))) ||
+            (kind === "allergies" && !saysChange(said) && !POINTS.test(said)) ||
+            (kind !== null && kind !== "medicines" && kind !== "allergies" && !speaks) ||
+            pageNote(said) ||
+            (asides.has(one.other) && !loud.has(one.other)) ||
+            ((outside.has(one.other) || inPart === "other") &&
+              kind === null &&
+              !asides.has(one.other) &&
+              !speaks) ||
+            // What someone is allergic to is no row's, unless it says a change or a strength ("Warfarin now 2.5 mg").
+            (inPart === "allergies" &&
+              !saysChange(said) &&
+              !POINTS.test(said) &&
+              strengthIn(said) === null) ||
+            // A rule or a mark; a number alone may be an hour ("9a", "20").
+            (!/\p{L}{2}/u.test(said) && !/\d/.test(said)) ||
+            // A time of day is harmless where it heads its rows and they wait on it; alone it says when, unread.
+            timeHeads.has(one.other) ||
+            columnName(said) ||
+            reachOnly(said, listed) ||
+            // A short title over the page's first medicine.
+            // It tells no story and stands for no medicine ("The bottom one he gave up in March").
+            (!foundOn.includes(pageOf(one.other)) &&
+              words(said).length <= 12 &&
+              !WARY.test(said) &&
+              // A shop's number ("RX #114") and a day of the month ("on the 5th") point at no row.
+              !TELLS.test(
+                said.replace(/#\s*\d{3,}/g, " ").replace(/\bon the \d{1,2}(?:st|nd|rd|th)\b/gi, " "),
+              ) &&
+              !words(said).some(listed) &&
+              // And every word of it is a title's own: "Throw away" over a list says what no rule reads.
+              isPlainHeading(said.replace(LEAD, ""))));
         // A heading or a title only: a page's foot says "your" of no list ("Keep this for your records").
         if (
           harmless &&
@@ -2884,19 +2891,18 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
             kind !== null ||
             loud.has(one.other) ||
             outside.has(one.other) ||
-            part === "other" ||
+            inPart === "other" ||
             // What a page's note cut off from the medicine over it is no remark to wave off.
             cut
           )
             firm.add(pageOf(one.other));
-          else if (!foundOn.includes(pageOf(one.other))) titles.add(said.trim());
-          if (foundOn.includes(pageOf(one.other))) amid.add(said.trim());
         }
       }
       if (asides.has(one.other)) continue;
       const heading = table ? "medicines" : headingOf(one.other);
       if (heading) {
         part = heading;
+        partPage = pageOf(one.other);
         header = table;
         stoppedBelow = false;
         doubtBelow = false;
@@ -3215,34 +3221,8 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
   const firstLines = new Set(found.map((row) => row.source.split("\n")[0]!.trim()));
   // Once a page, not once a row: weighing a line asks the whole list of names (`nearName`).
   const whys = new Map<number, PageDoubt>();
-  // "Tick all" is the person's own tap, with the lines that hold the page in sight over it. It may take the rows
-  // a page holds only where every such line is a title nobody knows: one over the page's first medicine that
-  // names no medicine, says no strength, points at no row and holds no word of stopping or changing. Two
-  // people's lists, an order unproved, a line among or under the medicines: each asks which row is meant, and
-  // every row is looked at.
-  const title = (line: string) =>
-    titles.has(line) &&
-    !amid.has(line) &&
-    !saysChange(line) &&
-    !saysState(line) &&
-    !TELLS.test(line) &&
-    strengthIn(line) === null &&
-    !words(line).some(
-      (word) => (lists.matchName(word) ?? otherSpelling(word) ?? lists.nearName?.(word) ?? null) !== null,
-    );
   const whyOf = (why: PageDoubt, page: number): PageDoubt => {
-    if (!whys.has(page)) {
-      const one = weighed(why, page);
-      const all =
-        one.kind === "unread" &&
-        !one.order &&
-        // A list said to be someone's, beside a title nobody knows, may be two people's ("Rosa Example" over
-        // some rows, "Dad's medications" over the rest).
-        owners.size === 0 &&
-        one.lines.length > 0 &&
-        one.lines.every(title);
-      whys.set(page, all ? { ...one, all: true } : one);
-    }
+    if (!whys.has(page)) whys.set(page, weighed(why, page));
     return whys.get(page)!;
   };
   const weighed = (why: PageDoubt, page: number): PageDoubt =>
@@ -3384,12 +3364,6 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
       ...(worse?.doubt && { doubt: worse.doubt }),
       ...(worse?.why ? { why: worse.why } : { ...keptWhy(first), ...keptWhy(row) }),
     };
-    // Printed in two places, the one row is a title's to hold only where each place's hold is.
-    const merged = found[twin];
-    if (merged.why?.all && [first, row].some((one) => one.why && !one.why.all)) {
-      const { all: _, ...why } = merged.why;
-      found[twin] = { ...merged, why };
-    }
     found.splice(at, 1);
   }
   // Directions that hold another medicine's name, or go on in a sentence that opens as no direction does

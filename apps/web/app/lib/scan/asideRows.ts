@@ -1,7 +1,7 @@
 import type { ScanRow } from "@caretook/data/domain";
 import type { ReviewRow, ReviewRules } from "./reviewRows";
 
-import { clearIds } from "./reviewRows";
+import { tickAllOf } from "./reviewRows";
 
 // A page's aside: lines no row took, none of which says a medicine was stopped or changed (`ScanRow.why`). The
 // review shows them once, word for word, and the person may say they change nothing. Until then no row of the
@@ -60,7 +60,7 @@ export function waveAside<Key extends string>(
   if (!waited.size) return { rows: [...rows], waved: null };
   const cleared = rows.map((row) => (waited.has(row.id) ? { ...row, doubt: null } : row));
   const free = cleared.filter((row) => waited.has(row.id) && !row.unticked);
-  const ticked = clearIds(free, rules);
+  const ticked = tickAllOf(free, rules, 1)?.ids ?? [];
   return {
     // The tap's ticks are the app's, for what the tap answered: an Undo takes them back.
     rows: cleared.map((row) =>

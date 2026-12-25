@@ -55,15 +55,13 @@ const reasonsOf = (row: Row): string[] => {
   const reasons = row.reading.unsure.map((key) => `value:${key}`);
   if (row.doubt === "unsure" && !(row.byField && row.reading.unsure.length)) reasons.push("lines");
   if (row.doubt === "stopped" || row.doubt === "past") reasons.push(row.doubt);
-  // A page held by a title alone (`why.all`) is held by less than another: "Tick all" may take its rows.
-  if (row.why)
-    reasons.push(row.why.kind === "aside" && !row.why.order ? "aside" : row.why.all ? "title" : "page");
+  if (row.why) reasons.push(row.why.kind === "aside" && !row.why.order ? "aside" : "page");
   return reasons;
 };
 /**
  * Whether a row holds every reason another did. A stronger one of its kind stands for a weaker: no tap frees a
- * page's hold, and no look at one row does, so it stands for an aside's, for a title's and for a row's lines; a
- * title's hold, which "Tick all" may take, stands for an aside's only; lines in doubt are the whole row's, so
+ * page's hold, and no look at one row does, so it stands for an aside's and for a row's lines (until "Tick all"
+ * takes rows a page holds: then a row's own lines must stay its own); lines in doubt are the whole row's, so
  * they stand for one value's.
  */
 const holdsAll = (now: Row, before: Row, parted = false) => {
@@ -72,19 +70,16 @@ const holdsAll = (now: Row, before: Row, parted = false) => {
     (reason) =>
       mine.includes(reason) ||
       (reason === "lines" && parted) ||
-      ((reason === "aside" || reason === "lines" || reason === "title") && mine.includes("page")) ||
-      (reason === "aside" && mine.includes("title")) ||
+      ((reason === "aside" || reason === "lines") && mine.includes("page")) ||
       (reason.startsWith("value:") && (mine.includes("lines") || mine.includes("stopped"))) ||
       (reason === "lines" && mine.includes("stopped")),
   );
 };
-/** The least act that ticks a row: none, a value typed, a tap on the aside, "Tick all", the person's own look. */
+/** The least act that ticks a row: none, a value typed, a tap on the aside, the person's own look. */
 const weightOf = (row: Row) =>
   Math.max(
     0,
-    ...reasonsOf(row).map((reason) =>
-      reason.startsWith("value:") ? 1 : reason === "aside" ? 2 : reason === "title" ? 3 : 4,
-    ),
+    ...reasonsOf(row).map((reason) => (reason.startsWith("value:") ? 1 : reason === "aside" ? 2 : 3)),
   );
 const weighsAsMuch = (now: Row, before: Row) => weightOf(now) >= weightOf(before);
 const keyOf = ({ reading: { values } }: Row) =>
@@ -214,7 +209,6 @@ const ONCE: Record<string, ScanLine[]> = {
   "directions that run on for a while": typed(M, L, "for 2 weeks then call the office", A),
   "words after the directions": typed(M, "Lisinopril 10 mg - 1 tablet daily - not hers"),
   "another medicine's line no row took": typed(M, "Amlodipino", A),
-  "a title nobody knows": typed("Zorvex Kelliwick Planner", M, L, A, "Glipizide 5 mg - 1 tablet daily"),
   "a form's word nothing took": typed("Furosemide 40 mg blister - 1 tablet daily", A),
   "a word between a name and its strength": typed("Warfarin swapped 5 mg - 1 tablet daily", M),
   "a short line over a medicine": typed(M, "Weekend box", A),

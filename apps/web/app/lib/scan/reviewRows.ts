@@ -20,8 +20,6 @@ export type ReviewRow<Key extends string = string> = {
   byField?: boolean;
   /** Its page is held too, beside a doubt of its own (`ScanRow.why`): answering its own doubt frees it of that only. */
   under?: true;
-  /** All that holds its page is a title nobody knows (`ScanRow.why.all`): "Tick all" may take the row. */
-  loose?: true;
   here: Here;
   /** An earlier row on the page is the same entry. */
   twice: boolean;
@@ -82,22 +80,11 @@ export const holdsOf = <Key extends string>(row: ReviewRow<Key>, rules: ReviewRu
 ];
 
 /**
- * A row with nothing against it: no reason left that holds it. The one rule for every tick the app gives: a
- * row that opens ticked, one an answer ticks, one the aside's tap ticks.
+ * A row with nothing against it: no reason left that holds it. The one rule for a row that opens ticked, for
+ * one an answer ticks, and for one "Tick all" ticks.
  */
 const clear = <Key extends string>(row: ReviewRow<Key>, rules: ReviewRules<Key>) =>
   !holdsOf(row, rules).length;
-
-/**
- * A row "Tick all" may take: nothing against it, or only its page's hold where that is `loose`. The tap is the
- * person's own, made with the title that holds the page in sight; the app itself ticks only what is `clear`.
- */
-const takable = <Key extends string>(row: ReviewRow<Key>, rules: ReviewRules<Key>) =>
-  holdsOf(row, rules).every((hold) => hold === "page" && row.loose);
-
-/** The rows not ticked yet that the app itself may tick: those with nothing against them. */
-export const clearIds = <Key extends string>(rows: readonly ReviewRow<Key>[], rules: ReviewRules<Key>) =>
-  rows.filter((row) => !row.ticked && clear(row, rules)).map((row) => row.id);
 
 /** A row as an act leaves it: a tick the app took away was nobody's own any more. */
 const settledAs = <Key extends string>(row: ReviewRow<Key>): ReviewRow<Key> =>
@@ -120,7 +107,6 @@ export function reviewRows<Key extends string>(
     doubt: doubt ?? null,
     ...(byField && { byField }),
     ...(why && doubt && doubt !== "page" && { under: true as const }),
-    ...(why?.all && { loose: true as const }),
     here: rules.isHere(reading.values),
     twice: false,
     ticked: false,
@@ -314,7 +300,7 @@ export const TICK_ALL_FROM = 5;
 
 /**
  * What "Tick all" would do for these rows (a page's, or one heading's): the `ids` of the rows it ticks (every
- * one not ticked yet with nothing against it but, at most, a `loose` hold of its page's), and `look`, how many unticked rows it leaves for the person's own look. Null where
+ * clear one not ticked yet), and `look`, how many unticked rows it leaves for the person's own look. Null where
  * it would tick fewer than `from`: too few to be worth a button.
  */
 export function tickAllOf<Key extends string>(
@@ -323,7 +309,7 @@ export function tickAllOf<Key extends string>(
   from = TICK_ALL_FROM,
 ): { ids: number[]; look: number } | null {
   const open = rows.filter((row) => !row.ticked);
-  const ids = open.filter((row) => takable(row, rules)).map((row) => row.id);
+  const ids = open.filter((row) => clear(row, rules)).map((row) => row.id);
   return ids.length < from ? null : { ids, look: open.length - ids.length };
 }
 
