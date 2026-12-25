@@ -404,13 +404,61 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             guard let text = line.string?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else {
                 continue
             }
-            // A PDF counts up from its foot.
-            let at = line.bounds(for: page)
-            let box = CGRect(
-                x: at.minX - bounds.minX, y: top + bounds.maxY - at.maxY, width: at.width, height: at.height)
-            read.lines.append(["text": text, "box": Self.box(box)])
+            // A table's row comes as one line: its cells are told apart by where their letters stand. Where
+            // that gives other words than the line's own, the line stays whole.
+            var parts = cells(of: line, on: page)
+            let bare = { (said: String) in said.filter { !$0.isWhitespace } }
+            if bare(parts.map(\.text).joined()) != bare(text) { parts = [(text, line.bounds(for: page))] }
+            for (said, at) in parts {
+                // A PDF counts up from its foot.
+                let box = CGRect(
+                    x: at.minX - bounds.minX, y: top + bounds.maxY - at.maxY, width: at.width, height: at.height)
+                read.lines.append(["text": said, "box": Self.box(box)])
+            }
         }
         return read
+    }
+
+    /// Letters further apart than this, in the line's own heights, are two cells: as the website's reader
+    /// parts a PDF's line (`CELL_GAP`, webPdf.ts), so both give the readers one shape.
+    private static let cellGap: CGFloat = 0.8
+
+    /// A line's cells, each with its place on the page: its words, parted at every wide gap.
+    private static func cells(of line: PDFSelection, on page: PDFPage) -> [(text: String, at: CGRect)] {
+        guard let whole = page.string as NSString? else { return [] }
+        let tall = max(line.bounds(for: page).height, 1)
+        var found: [(text: String, at: CGRect)] = []
+        var text = ""
+        var box = CGRect.null
+        var last = CGRect.null
+        func close() {
+            let said = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !said.isEmpty, !box.isNull { found.append((said, box)) }
+            text = ""
+            box = .null
+        }
+        for index in 0..<line.numberOfTextRanges(on: page) {
+            let range = line.range(at: index, on: page)
+            guard range.location != NSNotFound, NSMaxRange(range) <= whole.length else { return [] }
+            for at in range.location..<NSMaxRange(range) {
+                let letter = whole.substring(with: NSRange(location: at, length: 1))
+                if letter.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    if !text.isEmpty { text += " " }
+                    continue
+                }
+                // The page's string counts line ends that `characterBounds(at:)` doesn't: a selection of the
+                // one letter is placed by the string's own count.
+                guard let one = page.selection(for: NSRange(location: at, length: 1)) else { continue }
+                let place = one.bounds(for: page)
+                if place.isEmpty { continue }
+                if !last.isNull, place.minX - last.maxX > cellGap * tall || place.minX < last.minX - tall { close() }
+                text += letter
+                box = box.union(place)
+                last = place
+            }
+        }
+        close()
+        return found
     }
 
     private static func draw(_ page: PDFPage) -> CGImage? {
