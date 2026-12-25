@@ -73,6 +73,7 @@ const open = async (
         title: "Scan it",
         sheet: "Add it from text",
         how: "Hold it still.",
+        howStill: "Take a photo of it.",
         nothing: "Nothing to read here.",
       }}
       takesWords={takesWords}
@@ -277,6 +278,25 @@ describe("the cue to turn it on", () => {
     onTestFinished(() => clock.mockRestore());
   });
   const later = () => ((ahead += 1000), cue());
+
+  test("words in view that nothing places bring the kinds to pick from, and a tap wins", async () => {
+    await open("ios", TARGET, [labelReader(), rowsReader]);
+    await expect.poll(() => capture.running).toBe(true);
+    const kinds = () => document.querySelector("[data-scan-kinds]");
+    // Words, and nothing of a label or a page among them.
+    capture.show({ lines: [{ text: "Some other words standing here" }] });
+    for (let frame = 0; frame < 5; frame++) await new Promise(requestAnimationFrame);
+    expect(kinds()).toBeNull();
+    await expect.poll(() => ((ahead += 1000), kinds())).not.toBeNull();
+    // Neither is ticked: nobody knows.
+    expect(document.querySelector('input[name="scan-kind"]:checked')).toBeNull();
+    document.querySelector<HTMLInputElement>('input[name="scan-kind"][value="label"]')!.click();
+    await expect.poll(() => document.querySelector("[data-scan-kind]")?.textContent).toBe("Label");
+    expect(kinds()).toBeNull();
+    // Its fields show, and what comes into view is read into them.
+    capture.show({ lines: [{ text: "Some other words standing here" }, { text: "Rx# 6104427" }] });
+    await expect.poll(ticked).toEqual(["Number: read6104427"]);
+  });
 
   test("comes while a needed field stays empty, never holds Done back, and gives way to enough", async () => {
     const { drafts } = await open("ios", NEEDS);
@@ -547,36 +567,50 @@ describe("a photo or a PDF", () => {
 });
 
 describe("a whole page", () => {
-  const card = () => document.querySelector<HTMLElement>("[data-scan-page]");
+  const outline = () => document.querySelector("[data-scan-outline]")?.getAttribute("data-scan-outline");
+  const named = () => document.querySelector("[data-scan-kind]")?.textContent;
+  const band = () => document.querySelector("[data-scan-band] p:not(.invisible)")?.textContent;
 
-  test("the label's outline is there from the first moment of a scan that sorts, and goes once a page is seen", async () => {
-    const outline = () => document.querySelector("[data-scan-outline]");
+  test("a scan that sorts opens on the small outline and one line, with no kind asked", async () => {
     await open("ios", TARGET, [labelReader(), rowsReader]);
     await expect.poll(() => capture.running).toBe(true);
-    await expect.poll(outline).not.toBeNull();
-    capture.show(PAGE);
-    await expect.poll(card).not.toBeNull();
-    expect(outline()).toBeNull();
+    await expect.poll(outline).toBe("small");
+    expect(band()).toBe("Hold it back to fit the outline");
+    expect(document.querySelector("[data-scan-for]")?.textContent).toBe("A label, a list or report.");
+    expect(named()).toBeUndefined();
+    expect(document.querySelector("[data-scan-kinds]")).toBeNull();
+    // Until a label is in hand a photo is the way on: the one primary.
+    await expect.element(button("Take a photo")).toHaveClass("btn-primary");
+    await expect.element(button("Done")).not.toHaveClass("btn-primary");
+
+    // A label's words turn the lower half into the label scan's; the outline does not move.
+    capture.show(LABEL);
+    await expect.poll(named).toBe("Label");
+    await expect.poll(() => ticked().length).toBe(2);
+    expect(outline()).toBe("small");
+    await expect.element(button("Done")).toHaveClass("btn-primary");
+    await expect.element(button("Take a photo")).not.toHaveClass("btn-primary");
   });
-  const inCard = (name: string) => page.elementLocator(card()!).getByRole("button", { name, exact: true });
+
+  test("seen by the camera makes the outline glide out and asks for a photo, and hands over nothing", async () => {
+    const { onDone } = await open("ios", TARGET, [labelReader(), rowsReader]);
+    await expect.poll(() => capture.running).toBe(true);
+    capture.show(PAGE);
+    await expect.poll(outline).toBe("page");
+    // One thing changes what to do: the line in the picture. Its name is said, and nothing covers the camera.
+    expect(band()).toBe("Fill the outline, then take a photo");
+    expect(named()).toBe("List or report");
+    expect(document.querySelector("[data-scan-kind-said]")?.textContent).toBe("List or report");
+    expect(document.querySelector("[data-scan-line]")).toBeNull();
+    await expect.element(button("Take a photo")).toHaveClass("btn-primary");
+    await expect.element(button("Done")).toBeDisabled();
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
   const inFoot = (name: string) =>
     page
       .elementLocator(document.querySelector<HTMLElement>("[data-scan-ways]")!)
       .getByRole("button", { name, exact: true });
-
-  test("seen by the camera asks for a photo, and hands over no rows and no record", async () => {
-    const { onDone } = await open("ios", TARGET, [labelReader(), rowsReader]);
-    await expect.poll(() => capture.running).toBe(true);
-    capture.show(PAGE);
-    await expect.poll(card).not.toBeNull();
-    // It is the way on: it has the focus, nothing else is said over the picture, and Done waits in its place.
-    expect(document.activeElement).toBe(card());
-    expect(inCard("Take a photo").query()).toBeNull();
-    expect(document.querySelector("[data-scan-band]")).toBeNull();
-    expect(document.querySelector("[data-scan-line]")).toBeNull();
-    await expect.element(button("Done")).toBeDisabled();
-    expect(onDone).not.toHaveBeenCalled();
-  });
 
   /** The stand-in camera's still, as the phone hands it over. */
   const still = async () => {
@@ -594,7 +628,7 @@ describe("a whole page", () => {
     const { drafts } = await open("ios", TARGET, [labelReader(), rowsReader]);
     await expect.poll(() => capture.running).toBe(true);
     capture.show(PAGE);
-    await expect.poll(card).not.toBeNull();
+    await expect.poll(outline).toBe("page");
     capture.photo = await still();
     capture.still = { ...textOf(PAGE), pages: 1, pagesRead: 1 };
     const opened = ownCamera();
@@ -605,12 +639,12 @@ describe("a whole page", () => {
     expect(opened).not.toHaveBeenCalled();
   });
 
-  /** The page card up over a running camera that can give a whole photo; the foot's Take a photo. */
+  /** A page seen by a running camera that can give a whole photo; the foot's Take a photo. */
   const ready = async () => {
     const opened = await open("ios", TARGET, [labelReader(), rowsReader]);
     await expect.poll(() => capture.running).toBe(true);
     capture.show(PAGE);
-    await expect.poll(card).not.toBeNull();
+    await expect.poll(outline).toBe("page");
     capture.photo = await still();
     capture.still = { ...textOf(PAGE), pages: 1, pagesRead: 1 };
     const take = () =>
@@ -619,16 +653,6 @@ describe("a whole page", () => {
         .getByRole("button", { name: "Take a photo" });
     return { ...opened, take };
   };
-
-  test("Keep scanning in the page card is a full tap target: the card's inner width, 44 px tall at least", async () => {
-    await ready();
-    const keep = inCard("Keep scanning").element().getBoundingClientRect();
-    const box = card()!;
-    const style = getComputedStyle(box);
-    const inner = box.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-    expect(Math.round(keep.width)).toBe(Math.round(inner));
-    expect(keep.height).toBeGreaterThanOrEqual(44);
-  });
 
   test("while the still is on its way Take a photo waits: a second tap takes no second one", async () => {
     let come = () => {};
@@ -681,7 +705,7 @@ describe("a whole page", () => {
     await open("ios", TARGET, [labelReader(), rowsReader]);
     await expect.poll(() => capture.running).toBe(true);
     capture.show(PAGE);
-    await expect.poll(card).not.toBeNull();
+    await expect.poll(outline).toBe("page");
     capture.photo = await still();
     capture.photoSize = { width: 1920, height: 1440 };
     const opened = ownCamera();
@@ -694,7 +718,7 @@ describe("a whole page", () => {
     expect(capture.photos).toBe(1);
   });
 
-  test("Keep scanning goes on with what came into view meanwhile, and isn't asked again", async () => {
+  test("Change, then Label, goes on with what came into view meanwhile, and the page isn't seen again", async () => {
     let reads = 0;
     const target = {
       ...TARGET,
@@ -703,22 +727,34 @@ describe("a whole page", () => {
     const { drafts } = await open("ios", target, [labelReader(target), rowsReader]);
     await expect.poll(() => capture.running).toBe(true);
     capture.show(PAGE);
-    await expect.poll(card).not.toBeNull();
-    // The camera says only what changed: once, while the question stands, and never again.
+    await expect.poll(named).toBe("List or report");
+    // The camera says only what changed: once, while a page is what it shows, and never again.
     capture.show({ lines: [...PAGE.lines, { text: "QTY: 30" }] });
-    await inCard("Keep scanning").click();
+    await button("Change").click();
+    // The kinds stand where the name was, the one shown ticked and in the focus.
+    const kind = (is: string) =>
+      document.querySelector<HTMLInputElement>(`input[name="scan-kind"][value="${is}"]`)!;
+    await expect.poll(() => kind("page")?.checked).toBe(true);
+    expect(document.activeElement).toBe(kind("page"));
+    kind("label").click();
+    // A tap wins and stays: the name is back, the way to change it again in the focus.
+    await expect.poll(named).toBe("Label");
+    await expect.element(button("Change")).toHaveFocus();
     await expect.poll(ticked).toContain("Count: read30");
+    expect(outline()).toBe("small");
     // It still looks like a page, and is read often enough to be weighed again.
     const before = reads;
     await expect.poll(() => reads).toBeGreaterThan(before + 4);
-    expect(card()).toBeNull();
+    expect(named()).toBe("Label");
     await button("Done").click();
     await expect.poll(drafts).toEqual([[{ rx: "6104427", count: "30" }]]);
   });
 
   test("with nothing else to read starts no camera, and takes a photo or a file", async () => {
     const { drafts } = await open("ios", TARGET, [rowsReader]);
-    await expect.element(page.getByText("Hold it still.")).toBeVisible();
+    // The line is the one for a photo: how to hold a thing to the camera would name an outline that isn't there.
+    await expect.element(page.getByText("Take a photo of it.")).toBeVisible();
+    expect(page.getByText("Hold it still.").query()).toBeNull();
     expect(capture.starts).toBe(0);
     expect(button("Done").query()).toBeNull();
     expect(button("Use the camera").query()).toBeNull();

@@ -53,20 +53,15 @@ export const scan = defineNamespace("scan", {
     name: "What it is",
     label: "Label",
     page: "List or report",
-    show: "Show it a label, a list or a report",
-    bottle: "Hold it flat, or turn the bottle slowly",
-    flat: "Take a photo of all of it",
-    labelTitle: "A medicine label",
-    labelHow: "Lay it flat if you can. Or turn the bottle slowly.",
-    pageTitle: "A list, lab report or contacts",
-    pageHow: "Take a photo of all of it, or pick a screenshot or PDF.",
-    step1: "Fit all of it in the picture",
-    step2: "Keep it sharp, no glare",
-    step3: "Take a photo",
+    // The one line over the small outline, whatever is shown; and the line once a page is seen.
+    show: "Hold it back to fit the outline",
+    flat: "Fill the outline, then take a photo",
+    // Under the picture as it opens: what the camera is for. No kind is asked.
+    forWhat: "A label, a list or report.",
+    // Beside the kind's name: shows the kinds to pick from.
+    change: "Change",
   },
   page: {
-    title: "This looks like a list or report",
-    line: "A photo reads it better than the live scan.",
     keep: "Keep scanning",
   },
   camera: "Use the camera",
@@ -209,6 +204,8 @@ export const scan = defineNamespace("scan", {
     sheet: "Add from a list or a label",
     // Held close enough to read it oneself, a label blurs: back, so the whole of it shows (the outline).
     how: "Hold it back to fit the outline. You don't need to read it.",
+    // Where no label is followed by the camera (only lists are read here): a photo is the way, with no outline to fit.
+    howStill: "Take a photo of a medication list, or pick one you have.",
     nothing: "Nothing here looks like a medication.",
     loading: "Getting the medicine names…",
   },
