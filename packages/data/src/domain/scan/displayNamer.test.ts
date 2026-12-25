@@ -113,11 +113,37 @@ describe("one answer's numbers", () => {
     });
   });
 
-  it("drops a line holding a question mark, and the rows after it move up", () => {
-    // Pinned as it is: the pulse moves up into the bottom pressure's place when it fits there.
-    expect(nameAnswer("cuff", "120\n?\n72").values).toEqual({ systolic: 120, diastolic: 72 });
+  it("keeps the place of a line holding a question mark, and names nothing from it on", () => {
+    // The pulse never moves up into the bottom pressure's place (B-3817).
+    expect(nameAnswer("cuff", "120\n?\n72").values).toEqual({ systolic: 120 });
+    expect(nameAnswer("cuff", "?\n120\n80").values).toEqual({});
+    expect(nameAnswer("cuff", "120\n80\n?").values).toEqual({ systolic: 120, diastolic: 80 });
+    expect(nameAnswer("cuff", "12?\n80\n72").values).toEqual({});
     expect(nameAnswer("oximeter", "?\n64").values).toEqual({});
     expect(nameAnswer("oximeter", "97\n?").values).toEqual({ spo2: 97 });
+    // A digit a line: only the digits above the mark are cut.
+    expect(nameAnswer("cuff", "1\n2\n0\n?\n7\n2").values).toEqual({});
+    expect(nameAnswer("cuff", "1\n2\n0\n8\n0\n?").values).toEqual({ systolic: 120, diastolic: 80 });
+    // A word beside a number still names it, whatever stands unread between.
+    expect(nameAnswer("cuff", "SYS 120\nDIA ?\nPUL 72").values).toEqual({ systolic: 120, heartRate: 72 });
+    // One number a digit a line with a digit unread is no number.
+    expect(nameAnswer("thermometer", "9\n8\n?\n6").values).toEqual({});
+    expect(nameAnswer("scale", "1\n7\n?").values).toEqual({});
+    expect(nameAnswer("scale", "?\n172.4 lb").values).toEqual({ weight: 172.4 });
+    // Beside one number read whole, an unread line is another number: the one read stands.
+    expect(nameAnswer("thermometer", "98.6\n?").values).toEqual({ temperature: 98.6 });
+    // Above it, the unread line may be the number's own head: nothing is named.
+    expect(nameAnswer("scale", "?\n72.4").values).toEqual({});
+    // A unit beside an unread number is not the neighbour's.
+    expect(nameAnswer("scale", "70.5\n? lb")).toEqual({ values: { weight: 70.5 }, several: [] });
+  });
+
+  it("gives no bottom pressure as sure when every answer left it unread", () => {
+    const one = "120\n?\n72";
+    expect(nameDisplay("cuff", [one, one, one])).toEqual({
+      values: { systolic: 120 },
+      look: ["diastolic", "heartRate"],
+    });
   });
 });
 

@@ -1,4 +1,4 @@
-import type { DisplaySetsPlugin, SetDone } from "./displaySetRun";
+import type { DisplaySetsPlugin, SetDone, SheetAsker } from "./displaySetRun";
 
 import { useEffect, useRef, useState } from "react";
 import { Button } from "~/components/ui";
@@ -7,12 +7,14 @@ import { askPicture, displayModel, dropPicture, holdPicture } from "~/lib/native
 import {
   DISPLAY_SET_NAMES,
   DISPLAY_SETS,
+  SHEET_SET,
+  SHEET_TEXT_BUTTON,
   TEXT_SET_NAMES,
   TEXT_SETS,
   TEXT_SETS_BUTTON,
 } from "./displaySetNames";
 import { isNativeApp } from "~/lib/native/platform";
-import { doneLine, makeFolders, readSet, readTextSet } from "./displaySetRun";
+import { doneLine, makeFolders, readSet, readSheetSet, readTextSet, unmadeLine } from "./displaySetRun";
 
 // A measure, in the label check alone: the app's own reader (the plugin every build has, asked as the app asks
 // it) reads each picture of a set, a button a set, and what it said is written beside the pictures for the Mac
@@ -25,13 +27,16 @@ type StillPlugin = {
   readPicture(options: { data: string; fast: boolean }): Promise<Record<string, unknown>>;
 };
 /** Once, and in an object, never bare: the plugin is a proxy whose `then` never answers. */
-let plugin: Promise<{ DisplaySets: DisplaySetsPlugin; TextCapture: StillPlugin }> | undefined;
+let plugin:
+  | Promise<{ DisplaySets: DisplaySetsPlugin; TextCapture: StillPlugin; SheetRead: Pick<SheetAsker, "ask"> }>
+  | undefined;
 const load = () =>
   (plugin ??= import("@capacitor/core").then(({ registerPlugin }) => ({
     DisplaySets: registerPlugin<DisplaySetsPlugin>("DisplaySets"),
     // The app's own reader's plugin, by its name (lib/native/textCapture.ts keeps its own handle to it): the
     // answer is wanted as the phone gives it, before the app levels its lines.
     TextCapture: registerPlugin<StillPlugin>("TextCapture"),
+    SheetRead: registerPlugin<Pick<SheetAsker, "ask">>("SheetRead"),
   })));
 
 const bytesOf = (base64: string) => Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
@@ -50,16 +55,21 @@ async function readStill(base64: string) {
 const readFull = async (base64: string) =>
   (await load()).TextCapture.readPicture({ data: base64, fast: false });
 
-/** At the label check's start: every set's folder made and guarded, so the Mac can send before any tap. */
-export async function makeSetFolders() {
-  if (!isNativeApp()) return;
+/**
+ * At the label check's start: every set's folder made and guarded, so the Mac can send before any tap. Answers a
+ * line to show when a folder could not be made or guarded (the Mac's send would refuse it), else nothing.
+ */
+export async function makeSetFolders(): Promise<string | null> {
+  if (!isNativeApp()) return null;
   try {
-    await makeFolders(
+    const unmade = await makeFolders(
       (await load()).DisplaySets,
-      [...Object.values(DISPLAY_SETS), ...Object.values(TEXT_SETS)].map((set) => set.phone),
+      [...Object.values(DISPLAY_SETS), ...Object.values(TEXT_SETS), SHEET_SET].map((set) => set.phone),
     );
+    return unmade ? unmadeLine(unmade) : null;
   } catch {
     // A build without the plugin: the buttons say so.
+    return null;
   }
 }
 
@@ -104,7 +114,8 @@ export function DisplaySetRead() {
     };
   }, []);
 
-  async function read(folder: string | null) {
+  /** `folder`: a display set's; null for every set of made-up pages; `sheets` for the sheets, by the model or as text. */
+  async function read(folder: string | null, sheets?: "model" | "text") {
     if (reading.current) return setSaid("A read is still finishing its picture. Try again in a moment.");
     reading.current = true;
     setBusy(true);
@@ -113,20 +124,25 @@ export function DisplaySetRead() {
       const now = () => performance.now() / 1000;
       const hooks = { say: setSaid, left: () => left.current };
       let done: SetDone | undefined;
-      if (folder === null) {
-        // Every set of pages, one after another, their counts added up.
-        const turns = TEXT_SET_NAMES.flatMap((set) => [
-          { set, way: "text" as const, read: readStill },
-          { set, way: "full.text" as const, read: readFull },
+      if (sheets === "model") {
+        const here = await displayModel();
+        if (!here.model) return setSaid(NO_MODEL[here.why] ?? "The phone's own model isn't on this phone.");
+        const { DisplaySets, SheetRead } = await load();
+        done = await readSheetSet(
+          DisplaySets,
+          { ask: (options) => SheetRead.ask(options), now },
+          SHEET_SET.phone,
+          hooks,
+        );
+      } else if (folder === null || sheets === "text") {
+        // Every set of pages (or the sheets), one after another, their counts added up.
+        const folders = sheets ? [SHEET_SET.phone] : TEXT_SET_NAMES.map((set) => TEXT_SETS[set].phone);
+        const turns = folders.flatMap((phone) => [
+          { phone, way: "text" as const, read: readStill },
+          { phone, way: "full.text" as const, read: readFull },
         ]);
-        for (const { set, way, read } of turns) {
-          const one = await readTextSet(
-            (await load()).DisplaySets,
-            { read, now },
-            TEXT_SETS[set].phone,
-            hooks,
-            way,
-          );
+        for (const { phone, way, read } of turns) {
+          const one = await readTextSet((await load()).DisplaySets, { read, now }, phone, hooks, way);
           if ("failed" in one) {
             done = one;
             break;
@@ -168,6 +184,15 @@ export function DisplaySetRead() {
       <div className="flex flex-wrap gap-2">
         <Button disabled={busy} onClick={() => void read(null)}>
           {TEXT_SETS_BUTTON}
+        </Button>
+      </div>
+      <h2 className="text-sm font-semibold">Read printed sheets filled in by hand</h2>
+      <div className="flex flex-wrap gap-2">
+        <Button disabled={busy} onClick={() => void read(SHEET_SET.phone, "model")}>
+          {SHEET_SET.button}
+        </Button>
+        <Button disabled={busy} onClick={() => void read(SHEET_SET.phone, "text")}>
+          {SHEET_TEXT_BUTTON}
         </Button>
       </div>
       {said && <p role="status">{said}</p>}

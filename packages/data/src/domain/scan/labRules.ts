@@ -5,7 +5,7 @@ import type { ScanRow } from "./target";
 
 import { LAB_TEXT_LIMITS as LAB_VALUE_LIMITS } from "./labLimits";
 import { holdsTestWord, isKnownTest, isWhollyTest } from "./labTests";
-import { unitMisfits } from "./labUnits";
+import { unitMisfits, unitTest } from "./labUnits";
 import { printedDay } from "./medicationRules";
 import { columnAt, columnsOf, foldHead } from "./pageColumns";
 import { pageRows } from "./pageRows";
@@ -1422,7 +1422,8 @@ const explains = (row: PageRow) =>
 /** A name that ends on a footnote's sign: a dagger, a star or a raised digit, against it or a space away. */
 const FOOT_SIGN = /^(.*[\p{L}0-9)\]])\s*((?:[†‡§*]|[⁰¹²³⁴⁵⁶⁷⁸⁹]+)(?:[,\s]?(?:[†‡§*]|[⁰¹²³⁴⁵⁶⁷⁸⁹]+)){0,2})$/u;
 /** A range that is a bound to be over: what is measured there is an amount, never "None". */
-const OVER_BOUND = /^(?:>|≥|=>|over|above|greater than|more than|at least|mayor|mas de|sobre)/i;
+const OVER_BOUND =
+  /^(?:>|≥|=>|over|above|greater than|more than|at least|mayor|mas de|sobre)|\d\s*(?:\+|(?:or|and|o|y) (?:more|higher|greater|above|over|up|mas|mayor|superior))$/i;
 /** A heading of a table that is no lab's: of medicines, vitals, shots, allergies. */
 const NOT_LAB_HEAD =
   /^(?:medications?|medicines?|drugs?|dose|dosage|strength|route|frequency|sig|directions|instructions|refills?|quantity|qty|prescriber|pharmacy|vaccines?|immunizations?|vitals?(?: signs?)?|readings?|allerg(?:y|ies|ens?)|reactions?|severity|procedures?|diagnos[ie]s|problems?|conditions?|medicamentos?|dosis|via|frecuencia|vacunas?|alergias?)$/;
@@ -2575,10 +2576,11 @@ const LOOSE_PROOF = 2;
 
 /**
  * Whether a line is one short run of marks with four upright strokes together, as a rule read for letters is:
- * "1111", "MEllll". Never a line of several words: one printed up a page's margin may say how its dates are
+ * "1111", "MEllll". Never a number with its decimal mark ("1.1111"), nor a line of several words: one printed up a page's margin may say how its dates are
  * written, or hold its day.
  */
-const strokes = (text: string) => /^\S{4,8}$/.test(text.trim()) && /[1Il|]{4}/.test(text);
+const strokes = (text: string) =>
+  /^\S{4,8}$/.test(text.trim()) && /[1Il|]{4}/.test(text) && !/^[<>≤≥]?\d+[.,]\d+$/.test(text.trim());
 
 /**
  * The lines that lie as their page does. One the reader says stands on end, a quarter turn from the rest of
@@ -3651,8 +3653,15 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
   /** Whether a range stands alone, in numbers or words or after a label, before the first row from `at` on. */
   const rangeOver = (at: number, from: Table) => {
     for (let k = at; k < rows.length && pageOf(k) === pageOf(at) && !tables[k]; k++) {
-      if (tableRow(rows[k]!, from).some(({ values }) => !!values.name)) return false;
       const line = fold(rows[k]!.text);
+      // A range in words after whose it is ("Adult: Negative"): no row of a test, though it reads like one.
+      if (
+        rows[k]!.cells.length === 1 &&
+        /^[^:\d]+:\s*\S/.test(line) &&
+        isResultWords(line.replace(/^[^:]+:\s*/, ""))
+      )
+        return true;
+      if (tableRow(rows[k]!, from).some(({ values }) => !!values.name)) return false;
       if (
         rows[k]!.cells.length === 1 &&
         (RANGE_ALONE.test(line) ||
@@ -4472,7 +4481,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
   for (const page of new Set(misfits.map((row) => pageOf(row.at)))) {
     const tests = new Set(
       misfits.flatMap((row) =>
-        pageOf(row.at) === page && row.doubt !== "past" ? [fold(row.reading.values.name ?? "")] : [],
+        pageOf(row.at) === page && row.doubt !== "past" ? [unitTest(row.reading.values.name ?? "")] : [],
       ),
     );
     if (tests.size < 2) continue;

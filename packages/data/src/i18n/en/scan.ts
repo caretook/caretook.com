@@ -12,6 +12,9 @@ export const scan = defineNamespace("scan", {
   // Said once in a live scan while a field the form most needs is still empty, and when none is.
   turnMore: "Turn it a little more",
   enough: "Enough read. Tap Done.",
+  notAll: "Not all read yet. Turn it slowly.",
+  // The picture shows no words: held too close, a phone's camera can't focus.
+  farther: "Back a little",
   // Every needed value is read and one still has a "?": turning more has not helped.
   checkDoubt: "Read all it can. Tap Done, then check the ?",
   notReadYet: "not read yet",
@@ -179,7 +182,8 @@ export const scan = defineNamespace("scan", {
     button: "Scan",
     title: "Scan a label or a list",
     sheet: "Add from a list or a label",
-    how: "A label: flat is best, or turn the bottle slowly. A list or report: take a photo.",
+    // Held close enough to read it oneself, a label blurs: back, so the whole of it shows (the outline).
+    how: "Hold it back to fit the outline. You don't need to read it.",
     nothing: "Nothing here looks like a medication.",
     loading: "Getting the medicine names…",
   },

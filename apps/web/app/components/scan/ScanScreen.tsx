@@ -165,8 +165,7 @@ function Screen<Kind extends string>({
   const photoFirst = !hasCamera;
   // While the camera still reads and hasn't said to stop, a value in doubt is only not settled yet: the "?" means
   // "we looked, and aren't sure", so it comes once the looking is over (the user's "a little too careful").
-  const settling =
-    live && running && !(note.kind === "read" && (note.cue === "check" || note.cue === "enough"));
+  const settling = live && running && !(note.kind === "read" && !!note.cue && note.cue !== "turn");
   const read = shown && (
     <ul className="grid grid-cols-2 gap-x-4 gap-y-1" data-scan-fields="">
       {fields.map(({ key, unsureShows }) => (
@@ -453,6 +452,9 @@ function Screen<Kind extends string>({
             // The picture gives the fold line's row its room, so a short phone's ten fields still fit under it.
             className={`relative flex ${another ? "h-[clamp(10rem,100dvh-29.5rem-env(safe-area-inset-bottom),50dvh)]" : "h-[clamp(12.5rem,100dvh-26.5rem-env(safe-area-inset-bottom),50dvh)]"} shrink-0 items-end landscape:h-full landscape:w-1/2 ${running ? "" : "bg-neutral"}`}
           >
+            {running && !scan.asksPhoto && !scan.resting && !scan.taken && scan.kind !== "page" && (
+              <LabelOutline />
+            )}
             {running &&
               !scan.asksPhoto &&
               !scan.resting &&
@@ -717,6 +719,42 @@ const STOPPED = {
   failed: "failed",
 } as const;
 
+/** The corners of the camera's outline, as the device camera's guide draws them. */
+const CORNERS = [
+  "top-0 left-0 rounded-tl-2xl border-t-[3px] border-l-[3px]",
+  "top-0 right-0 rounded-tr-2xl border-t-[3px] border-r-[3px]",
+  "bottom-0 left-0 rounded-bl-2xl border-b-[3px] border-l-[3px]",
+  "right-0 bottom-0 rounded-br-2xl border-r-[3px] border-b-[3px]",
+];
+
+/**
+ * Where to hold a label in the live picture: a small outline, so that filling it means holding the bottle back,
+ * where the phone's camera can focus and the whole label shows (the user: "our outline should make that clear.
+ * The bottle should be pretty small"). On the user's own scans the label's words stood about a third of the
+ * picture's width where the fields came out right, and over half of it where none did. It teaches a distance and
+ * cuts nothing: what stands outside it is read all the same. It stays while the scan reads, since people drift
+ * close again once a guide goes. Where a scan sorts what it sees (Jot), it is there from the first moment too
+ * (the user: "start with the \"bottle\" image as the default"), and goes only once a page is seen. The look is
+ * the device camera's guide's: white corners, the outside dimmed.
+ */
+function LabelOutline() {
+  return (
+    <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+      <div
+        data-scan-outline=""
+        className="absolute top-[42%] left-1/2 h-1/2 w-2/5 -translate-x-1/2 -translate-y-1/2 rounded-2xl shadow-[0_0_0_100vmax_rgb(0_0_0/0.33)]"
+      >
+        {CORNERS.map((corner) => (
+          <span
+            key={corner}
+            className={`absolute size-8 border-white drop-shadow-[0_0_2px_rgb(0_0_0/0.6)] ${corner}`}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** The band's faces for a cue: only to stop turning has a colour and an icon. */
 const CUES = {
   turn: { words: "turnMore", band: "bg-neutral/80 text-neutral-content", icon: null, weight: "font-medium" },
@@ -732,8 +770,17 @@ const CUES = {
     icon: Check,
     weight: "font-semibold",
   },
+  // Stopped with something still to read: nothing is doubted, so no "?" and no amber (app-ux-review, m531).
+  missing: {
+    words: "notAll",
+    band: "bg-neutral/80 text-neutral-content",
+    icon: null,
+    weight: "font-semibold",
+  },
+  // No words in the picture for a while: said as the cue to turn is.
+  far: { words: "farther", band: "bg-neutral/80 text-neutral-content", icon: null, weight: "font-semibold" },
 } as const;
-const CUE_KEYS = ["turn", "check", "enough"] as const;
+const CUE_KEYS = ["turn", "check", "enough", "missing", "far"] as const;
 
 /**
  * The band at the foot of the camera's picture, where the eye is: how to hold what is scanned, or what the scan
