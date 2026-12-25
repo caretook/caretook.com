@@ -37,6 +37,11 @@ export type ReviewCards<Key extends string> = {
     onPick: (row: number, id: string) => void;
   };
   remove: { label: (row: ReviewRow<Key>) => string; onPress: (row: number) => void };
+  /**
+   * A card was just taken out: said over the cards with its Undo, in the check itself (a toast would lie under
+   * it, out of reach). The caller says when it has gone.
+   */
+  removed?: { said: string; undo: string; onUndo: () => void } | null;
   /** Beside Cancel: back for one more photo, the check left as it stands. */
   another: { label: string; onPress: () => void };
   /** At the title's right: the day. */
@@ -140,6 +145,26 @@ export function CardItem<Key extends string>({
               const open = key in typing || !value;
               const unit = cards.unit?.(key, row);
               const said = refused[key];
+              // A choice among a few (a weight's unit): chips, the one that stands pressed.
+              if (field.options)
+                return (
+                  <div key={key} className="py-1" data-scan-row-field={key}>
+                    <ChipGroup
+                      label={labelOf(field)}
+                      actions={field.options.map((option) => ({
+                        id: option.value,
+                        label: option.label,
+                        pressed: value === option.value,
+                        onPress: () => onEdit(key, option.value),
+                      }))}
+                    />
+                    {doubt && (
+                      <p className="text-warning-ink pb-1 text-sm" data-scan-why={key}>
+                        {cards.why(key, row)}
+                      </p>
+                    )}
+                  </div>
+                );
               return (
                 <div key={key} className="py-1" data-scan-row-field={key}>
                   <div className="flex min-h-11 items-center gap-2">

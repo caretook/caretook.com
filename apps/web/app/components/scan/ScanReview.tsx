@@ -345,7 +345,8 @@ export function ScanReview<Key extends string>({
   const [rows, setRows] = useState(opened);
   // Cards fill in while the check is open: a row that came since, or was still being read, takes what `found`
   // holds now, unless the person has typed in it. Weighed as it is drawn, never after.
-  const [weighed, setWeighed] = useState(found);
+  // Opened again with the rows an earlier look left (back from one more photo), `found` may hold more than they do.
+  const [weighed, setWeighed] = useState(cards && kept ? null : found);
   if (cards && found !== weighed) {
     setWeighed(found);
     const fresh = reviewRows(found, rules);
@@ -833,6 +834,14 @@ export function ScanReview<Key extends string>({
             }}
           />
           {one && <ul>{rows.map((row) => item(row))}</ul>}
+          {cards?.removed && (
+            <p role="status" className="flex items-center gap-3 pb-2 text-sm" data-scan-card-removed="">
+              <span className="min-w-0 grow">{cards.removed.said}</span>
+              <Button size="sm" disabled={saving} onClick={cards.removed.onUndo}>
+                {cards.removed.undo}
+              </Button>
+            </p>
+          )}
           {cards && (
             <ul className="space-y-3 pb-2" data-scan-cards="">
               {rows

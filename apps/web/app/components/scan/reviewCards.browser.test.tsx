@@ -11,7 +11,7 @@ import { ScanReview } from "./ScanReview";
 // The check drawn as cards, with made-up rows of two kinds: it knows no vital and no device. A row says its
 // kind in a value of its own (`kind`), which no line shows; "" is a row not read yet, "?" one with no kind.
 
-type Key = "kind" | "top" | "low" | "level";
+type Key = "kind" | "top" | "low" | "level" | "unit";
 const row = (values: Partial<Record<Key, string>>, unsure: Key[] = []): ScanRow<Key> => ({
   reading: { values, unsure },
   source: "",
@@ -36,6 +36,15 @@ const FIELDS = [
     input: "number" as const,
     shows: (v: Partial<Record<Key, string>>) => v.kind === "one",
   },
+  {
+    key: "unit" as const,
+    label: "Unit",
+    options: [
+      { value: "a", label: "Unit A" },
+      { value: "b", label: "Unit B" },
+    ],
+    shows: (v: Partial<Record<Key, string>>) => v.kind === "weighed",
+  },
 ];
 
 const open = async (found: readonly ScanRow<Key>[]) => {
@@ -56,7 +65,12 @@ const open = async (found: readonly ScanRow<Key>[]) => {
     why: (key) => `Not read: ${key}`,
     refuse: (key, value, values) =>
       key === "low" && Number(value) >= Number(values.top) ? "Low must be under Top." : null,
-    ready: (values) => (values.kind === "pair" ? !!values.top && !!values.low : !!values.level),
+    ready: (values) =>
+      values.kind === "pair"
+        ? !!values.top && !!values.low
+        : values.kind === "weighed"
+          ? !!values.unit
+          : !!values.level,
     ask: { label: "Which thing?", choices: [{ id: "pair", label: "A pair" }], onPick: picked },
     remove: { label: (one) => `Remove ${one.id}`, onPress: (id) => void removed.add(id) },
     another: { label: "Take another", onPress: another },
@@ -183,4 +197,16 @@ test("a card with no kind asks which, a bin takes a card out, and Take another l
   await expect.poll(() => save.mock.calls.length).toBe(1);
   const [[rows]] = save.mock.calls as [[readonly ReviewRow<Key>[]]];
   expect(rows.map((one) => one.id)).toEqual([1]);
+});
+
+test("a value that is a choice among a few is picked by a chip, and Save waits for it", async () => {
+  const { save } = await open([row({ kind: "weighed" }, ["unit"])]);
+  await expect.element(button("Save")).toBeDisabled();
+  expect(card(0).querySelector('[data-scan-why="unit"]')).not.toBeNull();
+  await button("Unit B").click();
+  await expect.element(button("Unit B")).toHaveAttribute("aria-pressed", "true");
+  await button("Save").click();
+  await expect.poll(() => save.mock.calls.length).toBe(1);
+  const [[rows]] = save.mock.calls as [[readonly ReviewRow<Key>[]]];
+  expect(rows[0]?.values).toEqual({ kind: "weighed", unit: "b" });
 });

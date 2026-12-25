@@ -10,16 +10,9 @@ import { Button, ChipGroup, Message } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { buzz, openPhoneSettings, takeStill } from "~/lib/native/textCapture";
+import { VITAL_OF } from "~/lib/scan/displayCheck";
 import { cutToOutline } from "~/lib/scan/displayPicture";
 import { useCapture } from "~/lib/scan/useCapture";
-
-/** Each kind of device by the vital it reads: the names a person knows from the vitals form. */
-const VITAL_OF = {
-  cuff: "bloodPressure",
-  oximeter: "spo2",
-  thermometer: "temperature",
-  scale: "weight",
-} as const satisfies Record<DisplayKind, keyof typeof vital>;
 
 /**
  * The outline's shape for each kind of device, in parts of the camera's picture: round the device's face, so
@@ -242,7 +235,7 @@ export function DisplayCamera({
             <Button onClick={onCancel}>{t("cancel")}</Button>
             {onDone && (
               <Button data-display-done="" onClick={onDone}>
-                {t("done")}
+                {t("display.check")}
               </Button>
             )}
             <Button
