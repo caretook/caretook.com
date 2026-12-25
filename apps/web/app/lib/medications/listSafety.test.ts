@@ -766,6 +766,137 @@ describe("a hold that a later pass must not lose", () => {
     expect(rows.map((row) => row.doubt)).toEqual([undefined, undefined, undefined, undefined, undefined]);
   });
 
+  // A page's end between a medicine and the rest of its directions, with every foot and every top of the next
+  // page met so far, and some made up: the rest is joined to its medicine, or left the medicine's own doubt, or
+  // it holds the page; and it is shown. It is never waved off, harmless or gone.
+  describe("what a page's end cut off from a medicine", () => {
+    // With a clinic's name nobody knows on every page's top, and without.
+    const HEADS = [
+      ["Allergies: Penicillin", "Medication List"],
+      ["Zorvex Clinic", "Allergies: Penicillin", "Medication List"],
+    ];
+    const FEET = [
+      [],
+      ["Page 1 of 2"],
+      ["Questions? Call 555-555-0142", "Page 1 of 2"],
+      ["Page 1 of 2", "Printed 12/20/2026"],
+      ["Page 1 of 2", "Phone: 555-555-0142"],
+      ["----------", "Page 1"],
+    ];
+    const TOPS = [
+      [],
+      ["Medication List"],
+      ["Zorvex Clinic"],
+      ["Zorvex Clinic", "Allergies: Penicillin", "Medication List"],
+      ["Allergies: Penicillin"],
+      ["Phone: 555-555-0142"],
+      ["Page 2 of 2", "Medication List"],
+      ["Name  Strength  Directions"],
+      ["Current Medications"],
+      ["Date: 12/20/2026", "Questions? Call 555-555-0142"],
+    ];
+    const RESTS = ["for 7 days", "for 2 weeks then call the office", "until Friday", "with food"];
+    const AFTER = [[], LIST.slice(3)];
+    const cases = HEADS.flatMap((head) =>
+      FEET.flatMap((foot) =>
+        TOPS.flatMap((top) =>
+          RESTS.flatMap((rest) => AFTER.map((after) => ({ head, foot, top, rest, after }))),
+        ),
+      ),
+    );
+    it.each(
+      cases.map(
+        (one) =>
+          [[one.head[0], ...one.foot, "||", ...one.top, one.rest, ...one.after].join(" / "), one] as const,
+      ),
+    )("%s", (_, { head, foot, top, rest, after }) => {
+      const rows = target.readRows({
+        lines: [
+          ...[
+            ...head,
+            "Metformin 500 mg - 1 tablet twice daily",
+            "Prednisone 10 mg tablet",
+            "Take 1 tablet by mouth daily",
+            ...foot,
+          ].map((text) => ({ text, page: 0 })),
+          ...[...top, rest, ...after].map((text) => ({ text, page: 1 })),
+        ],
+        barcodes: [],
+      });
+      const prednisone = rows.find((row) => row.reading.values.name === "Prednisone");
+      expect(prednisone).toBeDefined();
+      if (prednisone?.reading.values.directions?.includes(rest)) return;
+      // The medicine itself is never sure, and no tap on an aside makes it so; with no doubt of its own, its
+      // whole page is held.
+      expect(prednisone?.doubt).toBeTruthy();
+      expect(waitsOnAside(prednisone!)).toBe(false);
+      if (prednisone?.doubt === "page") {
+        expect(rows.filter((row) => !row.doubt)).toEqual([]);
+        expect(rows.filter(waitsOnAside)).toEqual([]);
+      }
+      expect(rows.flatMap((row) => [...(row.why?.lines ?? []), ...row.source.split("\n")])).toContain(rest);
+    });
+
+    // And what it costs: a list with nothing cut off opens ticked under the same feet and tops.
+    it.each(
+      FEET.flatMap((foot) =>
+        TOPS.filter(
+          (top) =>
+            top[0] !== "Zorvex Clinic" &&
+            top[0] !== "Allergies: Penicillin" &&
+            // With no foot, a date or a line of columns' names straight under a medicine is taken for its own
+            // line, and held: so it was before the cut was known.
+            (foot.length > 0 || (top[0] !== "Date: 12/20/2026" && top[0] !== "Name  Strength  Directions")),
+        ).map((top) => [[...foot, "||", ...top].join(" / "), foot, top] as const),
+      ),
+    )("ticks a whole list over %s", (_, foot, top) => {
+      const rows = target.readRows({
+        lines: [
+          ...[...HEADS[0]!, ...LIST.slice(0, 3), ...foot].map((text) => ({ text, page: 0 })),
+          ...[...top, ...LIST.slice(3)].map((text) => ({ text, page: 1 })),
+        ],
+        barcodes: [],
+      });
+      expect(rows.map((row) => [row.reading.values.name, row.doubt, row.why?.lines])).toEqual(
+        ["Metformin", "Prednisone", "Atorvastatin", "Lisinopril", "Glipizide"].map((name) => [
+          name,
+          undefined,
+          undefined,
+        ]),
+      );
+    });
+
+    it.each([["Appointments", "January 5 at 10:00"], ["Conditions: Diabetes"], ["Allergies: Penicillin"]])(
+      "holds another person's list on the next page after a page that ends in %s",
+      (...end) => {
+        const rows = target.readRows({
+          lines: [
+            ...["Medication List", ...LIST.slice(0, 3), ...end, "Page 1 of 1"].map((text) => ({
+              text,
+              page: 0,
+            })),
+            ...["Sam Example", "Current Medications", ...LIST.slice(3)].map((text) => ({ text, page: 1 })),
+          ],
+          barcodes: [],
+        });
+        expect(rows.length).toBe(5);
+        expect(rows.filter((row) => !row.doubt)).toEqual([]);
+        expect(rows.flatMap((row) => row.why?.lines ?? [])).toContain("Sam Example");
+      },
+    );
+
+    it("ticks a list whose next page opens with its allergies", () => {
+      const rows = target.readRows({
+        lines: [
+          ...["Medication List", ...LIST.slice(0, 3), "Page 1 of 2"].map((text) => ({ text, page: 0 })),
+          ...["Allergies", "Penicillin", "Sulfa", "Page 2 of 2"].map((text) => ({ text, page: 1 })),
+        ],
+        barcodes: [],
+      });
+      expect(rows.map((row) => row.doubt)).toEqual([undefined, undefined, undefined]);
+    });
+  });
+
   it("ticks a list that only goes on over a page's foot", () => {
     expect(
       sure(

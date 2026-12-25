@@ -2720,28 +2720,49 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
    * Where the page stands: under a medicine, or under a page's note that cut one off ("Page 1 of 2" between a
    * medicine and the rest of its directions). The line after such a cut may go on with the medicine over it.
    */
-  let stands: "entry" | "cut" | null = null;
+  let stands: { page: number; cut: boolean } | null = null;
+  const met = new Set<string>();
   /** The page the part in hand was opened on. */
   let partPage = 0;
   for (const [at, one] of entries.entries()) {
     if ("other" in one) {
-      // The next page's own top (its title again, its columns' names, another note) is not what was cut off;
-      // any other line is, until the next medicine opens: a clinic's name may stand on every page's top.
-      const pageTop =
-        pageNote(one.other.text) ||
-        headingOf(one.other) !== null ||
+      // After a medicine, a page's end (its note, or the next page's first line) may have cut the medicine from
+      // the rest of its lines. From there to the next medicine only what is PROVED a page's own is let by: a
+      // note, a number to call, a rule, a table's top, its columns' names, a plain heading over medicines, a
+      // heading that says something on its own line ("Allergies: Penicillin"), and any line the pages have
+      // held before (a clinic's name on every top). A bare heading new to the pages opens another part, and the
+      // medicine's block is over. Any other line may be what was cut off.
+      const lineText = one.other.text;
+      const known = foldSearchText(lineText.trim());
+      const again = met.has(known);
+      met.add(known);
+      const note = pageNote(lineText);
+      const kindHere = headingOf(one.other);
+      // A heading alone on its line, in letters only: "Allergies", "Appointments:".
+      const bare = kindHere !== null && /^[\p{L}\s]+:?\s*$/u.test(lineText);
+      const own =
+        note ||
+        again ||
         !!tableOf(one.other) ||
         typedTops.has(one.other) ||
-        columnName(one.other.text) ||
-        isPlainHeading(one.other.text.replace(LEAD, "")) ||
-        // A letterhead's number, a rule.
-        reachOnly(one.other.text, listed) ||
-        !/\p{L}{2}|\d/u.test(one.other.text);
-      const cut = stands === "cut" && !pageTop;
+        columnName(lineText) ||
+        reachOnly(lineText, listed) ||
+        !/\p{L}{2}|\d/u.test(lineText) ||
+        // A date alone, with or without its label.
+        /^\s*(?:(?:date|fecha)\s*:?\s*)?\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4}\s*$/iu.test(lineText) ||
+        (kindHere === "medicines" && bare) ||
+        (kindHere !== null && !bare);
+      let cut = false;
+      if (stands) {
+        if (note || pageOf(one.other) !== stands.page) stands = { page: stands.page, cut: true };
+        if (!own) {
+          if (bare || !stands.cut) stands = null;
+          else cut = true;
+        }
+      }
       // A part that lists no medicines ends with its page: the next page's first line is no allergy for
       // standing after one ("Sam Example" over another person's list).
       const inPart = part === "medicines" || partPage === pageOf(one.other) ? part : null;
-      if (stands === "entry") stands = pageNote(one.other.text) ? "cut" : null;
       if (timeHeads.has(one.other)) {
         headTime = one.other.text.trim();
       } else if (tableOf(one.other) || headingOf(one.other) !== null) headTime = null;
@@ -2844,7 +2865,7 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
             (kind !== null && kind !== "medicines" && kind !== "allergies" && !speaks) ||
             pageNote(said) ||
             (asides.has(one.other) && !loud.has(one.other)) ||
-            ((outside.has(one.other) || inPart === "other") &&
+            (((outside.has(one.other) && partPage === pageOf(one.other)) || inPart === "other") &&
               kind === null &&
               !asides.has(one.other) &&
               !speaks) ||
@@ -2913,7 +2934,7 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
       else if (WARY.test(one.other.text)) doubtBelow = true;
       continue;
     }
-    stands = "entry";
+    stands = { page: pageOf(one.entry[one.entry.length - 1]), cut: false };
     const on = pageOf(one.entry[0]);
     const states = one.entry.filter((row) => saysState(beside(row, header)));
     if (states.length) untie(on, "state", ...states.map((row) => row.text));
