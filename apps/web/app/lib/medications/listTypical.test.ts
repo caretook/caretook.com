@@ -139,4 +139,44 @@ describe.each(TARGETS)("with %s", (_, target) => {
       expect(sure("TAKE 1 TABLET BY MOUTH TWICE DAILY BEFORE MEALS", 450)).not.toContain("Glipizide");
     });
   });
+
+  describe("a pharmacy's receipt: a number, the medicine, its directions and what was paid, again and again", () => {
+    const entry = (number: string, name: string, directions: string, paid: string) => [
+      `Rx# ${number}`,
+      name,
+      directions,
+      paid,
+    ];
+    const PAGE = [
+      "EXAMPLE DRUG",
+      "PICKUP RECEIPT 12/09/2026",
+      ...entry(
+        "5530410",
+        "TRAZODONE 50 MG TABLET",
+        "TAKE 1 TABLET BY MOUTH AT BEDTIME",
+        "QTY: 30 REFILLS: 2 COPAY: $4.10",
+      ),
+      ...entry(
+        "5530412",
+        "NAPROXEN 500 MG TABLET",
+        "TAKE 1 TABLET BY MOUTH TWICE DAILY WITH FOOD",
+        "QTY: 60 REFILLS: 0 COPAY: $2.25",
+      ),
+    ];
+
+    it("takes its dated top line for no medicine", () => {
+      expect(read(target, PAGE).map(({ reading }) => reading.values.name ?? reading.values.nameRead)).toEqual(
+        ["Trazodone", "Naproxen"],
+      );
+    });
+
+    it("still takes a line shaped as the medicines around it for one, in doubt", () => {
+      const page = [
+        "Trazodone 50 mg 1 tablet at bedtime",
+        "Joint Support Complex 2 tablets daily",
+        "Naproxen 500 mg 1 tablet twice daily",
+      ];
+      expect(rows(target, page)[1]).toMatch(/^\? Joint Support Complex/);
+    });
+  });
 });

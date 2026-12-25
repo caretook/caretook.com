@@ -2844,6 +2844,8 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
       row.cells.length === 1 &&
       headingOf(row) === null &&
       !asides.has(row) &&
+      // A line whose first number is a whole date says when, not how many ("PICKUP RECEIPT 12/18/2026").
+      !/^\D*\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}(?!\d)/.test(row.text) &&
       (!!countSplit(clean(row.text)) || !!howSplit(clean(row.text)) || !!markSplit(clean(row.text)));
     const mark = (run: readonly PageRow[], most: (medicines: number, others: number) => boolean) => {
       const medicines = run.filter(plainly);
