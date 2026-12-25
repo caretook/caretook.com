@@ -133,6 +133,22 @@ export default {
       aside_many: "Estas líneas de la página no se leyeron:",
       aside_other: "Estas líneas de la página no se leyeron:",
       asideNone: "No cambia estos medicamentos",
+      askAlso: "También dice:",
+      ask_one:
+        "Esta línea no es parte de un medicamento. ¿Indica que un medicamento se suspendió o se cambió?",
+      ask_many:
+        "Estas líneas no son parte de un medicamento. ¿Alguna indica que un medicamento se suspendió o se cambió?",
+      ask_other:
+        "Estas líneas no son parte de un medicamento. ¿Alguna indica que un medicamento se suspendió o se cambió?",
+      askNo: "No, marcar los medicamentos",
+      askOne: "Iré uno por uno",
+      askHeld_one:
+        "Esta línea puede indicar que un medicamento se suspendió o se cambió. Marca los que aún se toman.",
+      askHeld_many:
+        "Estas líneas pueden indicar que un medicamento se suspendió o se cambió. Marca los que aún se toman.",
+      askHeld_other:
+        "Estas líneas pueden indicar que un medicamento se suspendió o se cambió. Marca los que aún se toman.",
+      askMark: "Puede indicar que un medicamento se suspendió o se cambió",
       heldState_one:
         "Esta línea puede decir que un medicamento se suspendió o cambió. Marca los que aún se toman:",
       heldState_many:

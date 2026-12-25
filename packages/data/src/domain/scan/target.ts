@@ -92,12 +92,16 @@ export type ScanRow<Key extends string = string> = {
    * and that is of no harmless kind, or lines of directions whose `order` among the medicines isn't proved (none
    * to show). An `aside` is unread lines none of which holds a word of stopping or changing: shown word for word,
    * the person may say they change nothing, and its rows are then as sure as they read.
+   * An `ask` (a try, `ListLists.ask`) is one question for the whole list: the unread lines no row holds, and
+   * whether any of them stops or changes a medicine.
    */
   why?: {
-    kind: "state" | "unread" | "aside" | "order";
+    kind: "state" | "unread" | "aside" | "order" | "ask";
     lines: readonly string[];
     /** The order of directions isn't proved either, on a page held for lines too. */
     order?: true;
+    /** With `ListLists.ask`, on a page it doesn't ask of: the lines in which the rules see a stop or a change. */
+    changes?: readonly string[];
   };
 };
 

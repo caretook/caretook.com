@@ -106,3 +106,60 @@ export const unwaveAside = <Key extends string>(
         }
       : row,
   );
+
+/** The one question a list (`why.kind` `ask`): the lines to show, and the rows a "No" speaks for. */
+export type Ask = { lines: readonly string[]; ids: readonly number[] };
+
+/** The list's one question, where its reader asks one; `ids` is empty where no row waits on it alone. */
+export const askOf = <Key extends string>(found: readonly ScanRow<Key>[]): Ask | null => {
+  const asked = found.flatMap((row, id) => (row.why?.kind === "ask" ? [{ row, id }] : []));
+  if (!asked.length) return null;
+  return {
+    lines: [...new Set(asked.flatMap(({ row }) => row.why!.lines))],
+    ids: asked.filter(({ row }) => row.doubt === "page").map(({ id }) => id),
+  };
+};
+
+/** Whether the person has said No, read off the rows (so it comes back with rows kept from an earlier look). */
+export const askedNo = <Key extends string>(rows: readonly ReviewRow<Key>[], ask: Ask): boolean => {
+  const mine = rows.filter((row) => ask.ids.includes(row.id));
+  return mine.length > 0 && mine.every((row) => row.doubt !== "page");
+};
+
+/**
+ * The rows after the person answers the list's question. No (no line stops or changes a medicine): the rows
+ * that waited on it are as sure as they read, and ticked where nothing else stands against them (a row the
+ * person unticked stays so). Anything else (one by one, or the answer taken back): they wait again, and keep
+ * no tick but the person's own.
+ */
+export function answerAsk<Key extends string>(
+  rows: readonly ReviewRow<Key>[],
+  rules: ReviewRules<Key>,
+  ask: Ask,
+  answer: "no" | "one" | null,
+): ReviewRow<Key>[] {
+  const mine = (row: ReviewRow<Key>) => ask.ids.includes(row.id);
+  const waiting = rows.map((row): ReviewRow<Key> => {
+    if (!mine(row)) return row;
+    const held = { ...row, doubt: "page" as const };
+    return row.ticked && row.own ? held : { ...held, ticked: false };
+  });
+  if (answer !== "no") return waiting;
+  const cleared = waiting.map((row) => (mine(row) ? { ...row, doubt: null } : row));
+  const free = cleared.filter((row) => mine(row) && !row.ticked && !row.unticked);
+  const ticked = tickAllOf(free, rules, 1)?.ids ?? [];
+  return cleared.map((row) => (ticked.includes(row.id) ? { ...row, ticked: true } : row));
+}
+
+/**
+ * A page the reader would ask of but holds itself, for it sees a stop or a change (`why.changes`): every held
+ * line as printed, each once, and which of them tripped it. Null on any other page.
+ */
+export const seenChange = <Key extends string>(
+  found: readonly ScanRow<Key>[],
+): { lines: string[]; changes: ReadonlySet<string> } | null => {
+  const whys = found.flatMap((row) => (row.why && row.why.kind !== "order" ? [row.why] : []));
+  const changes = new Set(whys.flatMap((why) => why.changes ?? []));
+  if (!changes.size) return null;
+  return { lines: [...new Set(whys.flatMap((why) => why.lines))], changes };
+};

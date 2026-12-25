@@ -134,6 +134,17 @@ export const scan = defineNamespace("scan", {
     aside_one: "This line on the page wasn't read:",
     aside_other: "These lines on the page weren't read:",
     asideNone: "Doesn't change these medications",
+    // One question for the whole list (the `listAsk` try): the lines nothing read, each as printed, then the
+    // question and two chips alike. Where the rules see a stop or a change themselves, no question: `askHeld`.
+    askAlso: "It also says:",
+    ask_one: "This line isn't part of a medication. Does it mean a medication was stopped or changed?",
+    ask_other:
+      "These lines aren't part of a medication. Do any of them mean a medication was stopped or changed?",
+    askNo: "No, tick the medications",
+    askOne: "I'll go one by one",
+    askHeld_one: "This line may mean a medication was stopped or changed. Tick the ones still taken.",
+    askHeld_other: "These lines may mean a medication was stopped or changed. Tick the ones still taken.",
+    askMark: "May mean a medication was stopped or changed",
     // Lines that hold the rows unticked and that no tap waves off, shown the same way: the person ticks what is right.
     heldState_one: "This line may say a medication was stopped or changed. Tick the ones still taken:",
     heldState_other: "These lines may say a medication was stopped or changed. Tick the ones still taken:",

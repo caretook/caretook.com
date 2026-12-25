@@ -59,6 +59,7 @@ export function medicationListTarget({
   nearestNames,
   nearName,
   genericOf,
+  ask,
   passes,
   now,
 }: ListLists & {
@@ -73,7 +74,8 @@ export function medicationListTarget({
   return {
     fields: fieldsFor(matchName),
     rows: "many",
-    readRows: (text) => medicationRows(text, { matchName, nearestNames, nearName, genericOf }, today()),
+    readRows: (text) =>
+      medicationRows(text, { matchName, nearestNames, nearName, genericOf, ...(ask && { ask }) }, today()),
     // A message or a visit summary: the listed medicines its sentences name, when there are two or more.
     readMentions: ({ lines }) => {
       const named = new Map<string, string>();
