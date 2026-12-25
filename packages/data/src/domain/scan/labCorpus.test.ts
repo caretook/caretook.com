@@ -10,7 +10,16 @@ const heldout = scoreLabPages(LAB_HELDOUT);
  * point. The held-out pages are never fitted to: no rule is changed to pass one by name. `LAB_TABLE=1` prints
  * both sets' totals, and each fitted page's misses.
  */
-const SHORT: Record<string, number> = { LH08SpanishPasted: 45 };
+const SHORT: Record<string, number> = { LH07SpanishPdf: 45, LH08SpanishPasted: 45 };
+
+/**
+ * Rows read wrong with no mark of doubt, by a ruling and by their day alone. A date all in digits is read in
+ * U.S. form, the month first, whatever the report's language (the user's word, 2026-12-24: U.S. first, and a
+ * Spanish speaker here reads U.S. reports). The held-out page LH07 is a Spanish report that writes the day
+ * first with no date that shows it ("Fecha de toma: 03/11/2026", meant as November 3): its nine rows take
+ * March 11. The page is never edited to hide that; nothing but a day may stand here.
+ */
+const RULED_DAY: Record<string, number> = { LH07SpanishPdf: 9 };
 
 describe("the scorer", () => {
   const row = (name: string, result: string, day: string) => ({ values: { name, result, day }, source: "" });
@@ -67,10 +76,16 @@ describe("the lab report sets", () => {
 
   it("reads no row wrong without a mark of doubt, on any page of either set", () => {
     // The fault that matters: a wrong row nothing asks a look at is saved as it stands.
-    const wrong = [...fitted, ...heldout]
-      .filter((score) => score.wrongUnmarked > 0)
-      .map((score) => [score.id, score.wrongUnmarked]);
-    expect(wrong).toEqual([]);
+    const wrong = [...fitted, ...heldout].filter((score) => score.wrongUnmarked > 0);
+    expect(Object.fromEntries(wrong.map((score) => [score.id, score.wrongUnmarked]))).toEqual(RULED_DAY);
+    // And what the ruling lets through is a day, never a value, a name, a unit, a range or a flag.
+    for (const score of wrong) {
+      expect(score.wrongValueUnmarked, score.id).toBe(0);
+      expect(
+        score.misses.filter((miss) => !miss.startsWith("wrong day:")),
+        score.id,
+      ).toEqual([]);
+    }
   });
 
   it("names in its list of short pages only pages that are short", () => {

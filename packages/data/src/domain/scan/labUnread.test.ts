@@ -121,10 +121,13 @@ describe("a row is sure only when nothing on its lines went unread", () => {
     ).toEqual(["Sodium 140 mmol/L 135-145 2026-12-01", "Potassium 4.1 mmol/L 3.5-5.1 2026-12-01"]);
   });
 
-  it("a page whose own dates show the day comes first is read day first throughout", () => {
+  it("beside a date that can't be U.S., a date that reads two ways is nobody's guess: its row asks", () => {
     expect(sure("Test\t25/11/2026\t03/12/2026\tUnits\tRange", "Sodium\t140\t138\tmmol/L\t135-145")).toEqual([
       "Sodium 140 mmol/L 135-145 2026-11-25",
-      "Sodium 138 mmol/L 135-145 2026-12-03",
+    ]);
+    expect(sure("Test\t11/25/2026\t03/12/2026\tUnits\tRange", "Sodium\t140\t138\tmmol/L\t135-145")).toEqual([
+      "Sodium 140 mmol/L 135-145 2026-11-25",
+      "Sodium 138 mmol/L 135-145 2026-03-12",
     ]);
   });
 
@@ -713,9 +716,10 @@ describe("a row ticks only on what is proved", () => {
       ">> por encima del intervalo, << por debajo del intervalo",
     );
     expect(rows.map((row) => [row.name, row.result, row.flag ?? null, row.day ?? null])).toEqual([
-      ["Sodio", "139", null, "2026-12-01"],
-      ["Potasio", "5,9", "high", "2026-12-01"],
-      ["Calcio", "8,1", "low", "2026-12-01"],
+      // In U.S. form, the month first, on a Spanish page too.
+      ["Sodio", "139", null, "2026-01-12"],
+      ["Potasio", "5,9", "high", "2026-01-12"],
+      ["Calcio", "8,1", "low", "2026-01-12"],
     ]);
   });
 
@@ -780,13 +784,13 @@ describe("a row ticks only on what is proved", () => {
       ]);
     // Its own date, whatever the page before says.
     expect(
-      days(["Collected: 25/03/2026", ...table("Sodium")], ["Collected: 04/03/2026", ...table("Potassium")]),
+      days(["Collected: 03/25/2026", ...table("Sodium")], ["Collected: 03/04/2026", ...table("Potassium")]),
     ).toEqual([
       ["Sodium", "2026-03-25", null],
       ["Potassium", "2026-03-04", null],
     ]);
     // No date and nothing that ties it to the page before: another report, for all the page says.
-    expect(days(["Collected: 25/03/2026", ...table("Sodium")], table("Potassium"))).toEqual([
+    expect(days(["Collected: 03/25/2026", ...table("Sodium")], table("Potassium"))).toEqual([
       ["Sodium", "2026-03-25", null],
       ["Potassium", null, "unsure"],
     ]);
@@ -829,9 +833,9 @@ describe("a row ticks only on what is proved", () => {
         row.doubt,
       ]);
     const HEAD = "Test\tResult\tUnits\tReference range";
-    const first = ["Collected: 25/03/2026", HEAD, "Sodium\t140\tmmol/L\t136 - 145"];
+    const first = ["Collected: 03/25/2026", HEAD, "Sodium\t140\tmmol/L\t136 - 145"];
     const glucose = "Glucose\t101\tmg/dL\t70 - 99";
-    for (const date of ["04/03/2026", "2026-03-04"])
+    for (const date of ["03/04/2026", "2026-03-04"])
       expect(paged(first, ["Other Example Lab", `Collected: ${date}`, HEAD, glucose])).toEqual([
         ["Sodium", "2026-03-25", null],
         ["Glucose", "2026-03-04", null],
@@ -943,6 +947,20 @@ describe("a row ticks only on what is proved", () => {
     expect(
       days("Reported: 2026-01-05", HEADS, NA, "Collected: 2026-03-01", HEADS, K).map((row) => row[2]),
     ).toEqual([true, false]);
+    // A second table under a date of another day, named for anything but the taking: it may be a second
+    // report dated only by when it was received or reported, so its rows ask.
+    for (const second of ["Received: 2026-03-01", "Fecha de recepción: 01/03/2026", "Reported: 2026-03-01"])
+      expect(
+        days("Collected: 2026-01-05", HEADS, NA, second, HEADS, K).map((row) => row[2]),
+        second,
+      ).toEqual([false, true]);
+    // Received the day it was taken, or beside the collected date over the rows: the same report.
+    expect(
+      days("Collected: 2026-01-05", HEADS, NA, "Received: 2026-01-05", HEADS, K).map((row) => row[2]),
+    ).toEqual([false, false]);
+    expect(
+      days("Collected: 2026-01-05 Received: 2026-01-06", HEADS, NA, HEADS, K).map((row) => row[2]),
+    ).toEqual([false, false]);
     // With no row under it, a date under the rows is theirs.
     expect(days(HEADS, NA, K, "Collected: 2026-03-01").map((row) => row[2])).toEqual([false, false]);
     // Two dates of that kind, of different days, and no row between them.

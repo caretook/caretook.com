@@ -249,7 +249,7 @@ Hepatitis C antibody | Non-reactive | Non-reactive
   },
   {
     id: "L08SpanishPdf",
-    layout: "a Spanish table, the date day first",
+    layout: "a Spanish table, the date day first beside a birth date that shows it",
     lines: printed(
       [0, 260, 380, 500],
       `
@@ -265,8 +265,8 @@ Hemoglobina | 13.8 | g/dL | 12.0 - 16.0
 Ácido úrico | 7.9 | mg/dL | 2.4 - 6.0
 `,
     ),
-    rows: on(
-      "2026-04-03",
+    rows: unproved(
+      "03/04/2026 beside a birth date no U.S. date can be",
       v("Glucosa", "112", "mg/dL", "70 - 99"),
       v("Colesterol total", "185", "mg/dL", "<200"),
       v("Creatinina", "1.0", "mg/dL", "0.6 - 1.2"),
@@ -528,7 +528,7 @@ Valores de referencia
 Fuera de rango
 `),
     rows: on(
-      "2026-03-05",
+      "2026-05-03",
       v("Glucosa", "112", "mg/dL", "70 - 99", "high"),
       // A decimal comma is no U.S. number: for a look.
       { ...v("Creatinina", "0,9", "mg/dL", "0,6 - 1,2"), doubt: "unsure" as const },
@@ -609,7 +609,7 @@ Hemoglobina 11,4 g/dL (12,0 - 16,0) Bajo
 Colesterol total 185 mg/dL (<200)
 `),
     rows: on(
-      "2026-09-07",
+      "2026-07-09",
       v("Glucosa", "112", "mg/dL", "70 - 99", "high"),
       // A decimal comma is no U.S. number: for a look.
       { ...v("Creatinina", "0,9", "mg/dL", "0,6 - 1,2"), doubt: "unsure" as const },
@@ -876,8 +876,8 @@ Sodio
 139 mmol/L
 Intervalo normal: 135 - 145 mmol/L
 `),
-    rows: on(
-      "2026-02-12",
+    rows: unproved(
+      "12/02/2026 beside a reported date no U.S. date can be",
       // A decimal comma is no U.S. number: for a look.
       { ...v("Hemoglobina glicosilada", "6,8", "%", "4,0 - 5,6", "high"), doubt: "unsure" as const },
       // A decimal comma is no U.S. number: for a look.
@@ -1134,7 +1134,13 @@ Fecha\tGlucosa\tColesterol total\tTrigliceridos
         v("Colesterol total", "212", "mg/dL"),
         v("Trigliceridos", "180", "mg/dL"),
       ),
-      ...on("2026-04-03", v("Glucosa", "98", "mg/dL"), v("Trigliceridos", "165", "mg/dL")),
+      // Beside 14/10, a date no U.S. date can be, 03/04 may be April 3 or March 4: its rows are for a look.
+      ...unproved("03/04/2026", v("Glucosa", "98", "mg/dL"), v("Trigliceridos", "165", "mg/dL")).map(
+        (row) => ({
+          ...row,
+          doubt: "unsure" as const,
+        }),
+      ),
     ],
   },
 ];

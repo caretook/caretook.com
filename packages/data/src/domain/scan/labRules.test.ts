@@ -50,15 +50,19 @@ describe("labDay", () => {
     ["03-Dec-266", null, null],
     ["December 3, 2026", null, "2026-12-03"],
     ["3 de diciembre de 2026", null, "2026-12-03"],
+    // In U.S. form, the month first, whatever the page's language.
     ["03/04/2026", false, "2026-03-04"],
-    ["03/04/2026", true, "2026-04-03"],
+    ["04/04/2026", true, "2026-04-04"],
+    // One that can't be U.S. is read by what fits; beside any such, one that reads two ways asks.
     ["25/04/2026", false, "2026-04-25"],
+    ["25/04/2026", true, "2026-04-25"],
     ["04/25/2026", true, "2026-04-25"],
-    ["03/04/2026", null, null],
+    ["03/04/2026", true, null],
+    ["13/13/2026", false, null],
     ["02/30/2026", false, null],
     ["Sodium 131", false, null],
-  ] as const)("reads %s (Spanish page: %s) as %s", (text, spanish, day) => {
-    expect(labDay(text, spanish)).toBe(day);
+  ] as const)("reads %s (a date that can't be U.S. was scanned: %s) as %s", (text, foreign, day) => {
+    expect(labDay(text, foreign ?? false)).toBe(day);
   });
 });
 
@@ -67,8 +71,24 @@ describe("readLabReport", () => {
     expect(asRead(one.lines)).toEqual(asRight(one));
   });
 
-  it("reads a Spanish page's date day first", () => {
-    expect(rowsOf(page("L08SpanishPdf").lines)[0]?.reading.values.day).toBe("2026-04-03");
+  it("reads a date month first whatever the page's language, and asks where another date can't be U.S.", () => {
+    const fecha = (...over: string[]) =>
+      readAsIs({
+        lines: typed(...over, "Examen\tResultado\tUnidades", "Glucosa\t101\tmg/dL"),
+        barcodes: [],
+      }).map(({ reading }) => [reading.values.day, reading.unsure.join()]);
+    expect(fecha("Fecha de toma: 03/04/2026")).toEqual([["2026-03-04", ""]]);
+    expect(fecha("Fecha de toma: 25/04/2026")).toEqual([["2026-04-25", ""]]);
+    // The birth date shows the page writes the day first: 03/04 may be April 3, so the day is asked.
+    for (const born of ["14/03/1948", "14-03-48", "14.03.1948"])
+      expect(fecha(`Fecha de nacimiento: ${born}`, "Fecha de toma: 03/04/2026")).toEqual([
+        [undefined, "day"],
+      ]);
+    // A decimal with three parts is no date, and a date month first proves nothing against U.S. form.
+    expect(fecha("Version 14.03.2", "Printed: 03/14/2026", "Fecha de toma: 03/04/2026")).toEqual([
+      ["2026-03-04", ""],
+    ]);
+    expect(rowsOf(page("L08SpanishPdf").lines)[0]?.reading.values.day).toBeUndefined();
   });
 
   it("gives no day when a date's order can't be told or nothing names it", () => {
@@ -638,9 +658,13 @@ describe("a table with a date a column", () => {
     expect(read("Item\t2026-12-01\tUnits", "Glucose\t142\tmg/dL")).toEqual([]);
   });
 
-  it("reads a column's date day first on a Spanish page, and gives no day, for a look, when its order can't be told", () => {
+  it("reads a column's date month first on a Spanish page too, and gives no day, for a look, beside a column that can't be U.S.", () => {
+    expect(read("Prueba\t03/04/2026\t01/15/2026\tUnidades", "Glucosa\t101\t96\tmg/dL")).toEqual([
+      ["Glucosa", "101", "2026-03-04", null],
+      ["Glucosa", "96", "2026-01-15", null],
+    ]);
     expect(read("Prueba\t03/04/2026\t15/01/2026\tUnidades", "Glucosa\t101\t96\tmg/dL")).toEqual([
-      ["Glucosa", "101", "2026-04-03", null],
+      ["Glucosa", "101", undefined, "unsure"],
       ["Glucosa", "96", "2026-01-15", null],
     ]);
     expect(read("Test\t31/12/2026\t13/13/2026\tUnits", "Glucose\t101\t96\tmg/dL")).toEqual([
@@ -868,7 +892,7 @@ describe("a table with its dates down the side", () => {
     ]);
   });
 
-  it("takes a row of units and a row of ranges under the header, and reads a Spanish page's dates day first", () => {
+  it("takes a row of units and a row of ranges under the header, and reads a Spanish page's dates month first", () => {
     const rows = rowsOf(
       typed(
         "Fecha\tGlucosa\tCreatinina",
@@ -879,10 +903,10 @@ describe("a table with its dates down the side", () => {
       ),
     ).map(({ reading, doubt }) => [...Object.values(reading.values), doubt ?? null].join(" | "));
     expect(rows).toEqual([
-      "Glucosa | 101 | mg/dL | 70 | 99 | 2026-04-03 | ",
-      "Creatinina | 1.0 | mg/dL | 0.6 | 1.2 | 2026-04-03 | ",
-      "Glucosa | 96 | mg/dL | 70 | 99 | 2026-02-05 | ",
-      "Creatinina | 0.9 | mg/dL | 0.6 | 1.2 | 2026-02-05 | ",
+      "Glucosa | 101 | mg/dL | 70 | 99 | 2026-03-04 | ",
+      "Creatinina | 1.0 | mg/dL | 0.6 | 1.2 | 2026-03-04 | ",
+      "Glucosa | 96 | mg/dL | 70 | 99 | 2026-05-02 | ",
+      "Creatinina | 0.9 | mg/dL | 0.6 | 1.2 | 2026-05-02 | ",
     ]);
   });
 
@@ -927,8 +951,8 @@ describe("a table with its dates down the side", () => {
     ).toEqual([
       "Sodium | 140 | mmol/L | 2026-12-03 | ",
       "Potassium | 4.1 | mmol/L | 2026-12-03 | ",
-      "Sodium | 138 | mmol/L |  | unsure",
-      "Potassium | 4.4 | mmol/L |  | unsure",
+      "Sodium | 138 | mmol/L | 2026-03-04 | ",
+      "Potassium | 4.4 | mmol/L | 2026-03-04 | ",
     ]);
     expect(read("Draw day\tSodium\tPotassium", "3 Dec 26\t140\t4.1")).toEqual([]);
     expect(read("Draw day\tSodium\tPotassium", "\tmmol/L\tmmol/L", "3 Dec 26\t140\t4.1")).toEqual([
@@ -1110,7 +1134,7 @@ describe("a test's history under its name", () => {
       ),
     ).toEqual([
       "C-reactive protein | 0.6 | mg/dL | less than 1.0 |  | 2026-12-01 | past",
-      "Glucosa | 101 | mg/dL | 70-99 |  | 2026-04-03 | past",
+      "Glucosa | 101 | mg/dL | 70-99 |  | 2026-03-04 | past",
       "Albumin/creatinine ratio | 12 | mg/g | <30 |  | 2026-12-01 | past",
     ]);
   });
