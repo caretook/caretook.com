@@ -1,0 +1,82 @@
+// The sets of display pictures the label check reads with the app's own reader, in one place for the phone's
+// screen (displaySetRead.tsx) and the Mac's script (scripts/scan-check/displaySets.mjs): a name changed here
+// changes in both. Nothing is imported here, so Node can read it.
+
+/**
+ * A set: its folder on the phone (in the app's support folder, a folder the APP makes and keeps out of the
+ * phone's backups), its folder on the Mac (in the private recordings folder, never committed), its button, and
+ * whether the Mac sends its pictures over (`own` is the photos the person took and counted on the phone).
+ */
+export type DisplaySet = { phone: string; mac: string; button: string; sent: boolean };
+
+export const DISPLAY_SETS = {
+  "held-out": {
+    phone: "display-try/picture-sets/held-out",
+    mac: "display-sets/held-out",
+    button: "Read the held-out set",
+    sent: true,
+  },
+  tuning: {
+    phone: "display-try/picture-sets/tuning",
+    mac: "display-sets/tuning",
+    button: "Read the tuning set",
+    sent: true,
+  },
+  unseen: {
+    phone: "display-try/picture-sets/unseen",
+    mac: "display-sets/unseen",
+    button: "Read the unseen set",
+    sent: true,
+  },
+  own: { phone: "display-try/photos", mac: "display-photos", button: "Read my kept photos", sent: false },
+} as const satisfies Record<string, DisplaySet>;
+
+/**
+ * Sets of made-up pages (drawn lab reports, labels, lists; never a real one), read by the app's still reader
+ * the way a photo from the camera roll is. Their pictures are `<name>.jpg` or `<name>.png`, a plain name.
+ */
+export const TEXT_SETS = {
+  "typical-labs": {
+    phone: "display-try/text-sets/typical-labs",
+    mac: "page-sets/typical1-labs",
+    button: "",
+    sent: true,
+  },
+  "typical-meds": {
+    phone: "display-try/text-sets/typical-meds",
+    mac: "page-sets/typical1-meds",
+    button: "",
+    sent: true,
+  },
+  "typical-labels": {
+    phone: "display-try/text-sets/typical-labels",
+    mac: "page-sets/typical1-labels",
+    button: "",
+    sent: true,
+  },
+  "lab-photos-large": {
+    phone: "display-try/text-sets/lab-photos-large",
+    mac: "text-sets/lab-photos/large",
+    button: "",
+    sent: true,
+  },
+} as const satisfies Record<string, DisplaySet>;
+/** One button reads them all, and the Mac sends and fetches them all under this one name. */
+export const TEXT_SETS_ALL = "pages" as const;
+export const TEXT_SETS_BUTTON = "Read the made-up pages as text";
+export type TextSetName = keyof typeof TEXT_SETS;
+export const TEXT_SET_NAMES = Object.keys(TEXT_SETS) as TextSetName[];
+/** What a file of the still reader's answer says it is, and which read made it. */
+export const TEXT_ANSWERS_KIND = "caretook-still-text" as const;
+export const TEXT_ANSWERS_ASKS = "read-picture-1" as const;
+
+export type DisplaySetName = keyof typeof DISPLAY_SETS;
+export const DISPLAY_SET_NAMES = Object.keys(DISPLAY_SETS) as DisplaySetName[];
+
+/** What a file of the model's answers says it is. */
+export const DISPLAY_ANSWERS_KIND = "caretook-display-model" as const;
+/**
+ * Which asks an answers file holds: the app's own reader's (two kind asks, three list asks). Answers under
+ * another mark (an earlier try's) are asked again.
+ */
+export const DISPLAY_ANSWERS_ASKS = "display-photo-1" as const;
