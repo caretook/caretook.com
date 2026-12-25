@@ -162,6 +162,15 @@ describe("a contact's lines", () => {
     ]);
   });
 
+  it.each([
+    ["alone on its line", ["No longer her doctor"]],
+    ["under a Notes label", ["Notes:", "No longer her doctor"]],
+    ["after a Notes label", ["Notes: No longer her doctor"]],
+  ])("doubts a contact for a note nobody read, %s", (_, note) => {
+    const [row] = one("Dr. Mira Lark, MD", "Cardiology", "(555) 555-0142", ...note);
+    expect(row?.doubt).toBe("unsure");
+  });
+
   it("shows what stands under a line that may be another name, and doubts the row", () => {
     const [row] = one("Mira Lark, MD", "Cardiology", "Robin Example", "555-555-0150", "9 Sample Rd");
     expect(row).toEqual({

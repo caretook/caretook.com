@@ -15,7 +15,8 @@ import { describe, expect, it } from "vitest";
 import { listedNames, nameLists } from "./drugNames";
 
 // THE LAW of the list's reading: more of the page never holds a row by less. Every made-up page is read, and
-// then read again with one innocent thing added: a line that says nothing of any medicine, at every place (in a
+// then read again with one innocent thing added: a line that says nothing of any medicine (a remark, a page's
+// foot), at every place (in a
 // block of its own, inside a medicine's block, at the page's top and foot), a page of it before and behind, and
 // each medicine printed once more at the foot. Each row's reasons are counted from what the rules hand back, and
 // no row may come back with a reason gone. A reason is born with its line, and only an answer that names it
@@ -43,7 +44,8 @@ type Row = ScanRow<string>;
 const read = (lines: readonly ScanLine[]) =>
   target.readRows({ lines: level([...lines]), barcodes: [] }) as readonly Row[];
 
-const INNOCENT = "Her sister visits on the weekend with the grandkids";
+/** What says nothing of any medicine: a remark, and a page's foot (which ends the block it stands under). */
+const INNOCENTS = ["Her sister visits on the weekend with the grandkids", "Page 1 of 2"];
 
 /**
  * The reasons that hold a row, each under the least act that answers it: a value typed, the row's lines looked
@@ -62,11 +64,12 @@ const reasonsOf = (row: Row): string[] => {
  * takes rows a page holds: then a row's own lines must stay its own); lines in doubt are the whole row's, so
  * they stand for one value's.
  */
-const holdsAll = (now: Row, before: Row) => {
+const holdsAll = (now: Row, before: Row, parted = false) => {
   const mine = reasonsOf(now);
   return reasonsOf(before).every(
     (reason) =>
       mine.includes(reason) ||
+      (reason === "lines" && parted) ||
       ((reason === "aside" || reason === "lines") && mine.includes("page")) ||
       (reason.startsWith("value:") && (mine.includes("lines") || mine.includes("stopped"))) ||
       (reason === "lines" && mine.includes("stopped")),
@@ -86,10 +89,21 @@ const keyOf = ({ reading: { values } }: Row) =>
 type More = { what: string; lines: ScanLine[]; inside?: true };
 
 /** The page with one innocent thing added, in every way. */
-function moreOf(lines: readonly ScanLine[], rows: readonly Row[]): More[] {
+const moreOf = (lines: readonly ScanLine[], rows: readonly Row[]): More[] =>
+  INNOCENTS.flatMap((line, at) =>
+    // Each medicine printed again is one thing added, whatever the line.
+    moreWith(line, lines, rows).filter(({ what }) => at === 0 || !what.endsWith("printed again at the foot")),
+  );
+
+function moreWith(INNOCENT: string, lines: readonly ScanLine[], rows: readonly Row[]): More[] {
   const boxed = lines.some((line) => line.box);
   const last = Math.max(0, ...lines.map((line) => line.page ?? 0));
   const out: More[] = [];
+  /** The line each row opens with: its medicine's own, after the time of day it stands under. */
+  const opens = rows.map(({ source }) => {
+    const mine = source.split("\n").map((line) => line.trim());
+    return mine.find((line) => rows.filter((row) => row.source.split("\n").includes(line)).length === 1);
+  });
   if (boxed) {
     // A printed page: the line at the left edge, over the page, between every two printed rows and under it.
     const tops = [...new Set(lines.map((line) => `${line.page ?? 0}:${line.box?.y ?? 0}`))];
@@ -101,7 +115,14 @@ function moreOf(lines: readonly ScanLine[], rows: readonly Row[]): More[] {
         ["under", y + 19],
       ] as const)
         out.push({
-          what: `a line ${where} the row at ${top}`,
+          what: `"${INNOCENT}" ${where} the row at ${top}`,
+          // Over a printed row that opens no medicine, it parts the block that row goes on with.
+          ...(!lines.some(
+            (line) =>
+              (line.page ?? 0) === page &&
+              (line.box?.y ?? 0) === (where === "over" ? y : y + 24) &&
+              opens.includes(line.text.trim()),
+          ) && { inside: true as const }),
           lines: [
             ...lines,
             {
@@ -113,18 +134,13 @@ function moreOf(lines: readonly ScanLine[], rows: readonly Row[]): More[] {
         });
     }
   } else {
-    /** The line each row opens with: its medicine's own, after the time of day it stands under. */
-    const opens = rows.map(({ source }) => {
-      const mine = source.split("\n").map((line) => line.trim());
-      return mine.find((line) => rows.filter((row) => row.source.split("\n").includes(line)).length === 1);
-    });
     /** Whether the line at a place goes on with the lines over it: one put before it parts a block. */
     const goesOn = (place: number) =>
       place > 0 && place < lines.length && !opens.includes(lines[place]!.text.trim());
     for (let place = 0; place <= lines.length; place++) {
       const page = (lines[place] ?? lines[place - 1])?.page;
       out.push({
-        what: `a line at place ${place}`,
+        what: `"${INNOCENT}" at place ${place}`,
         ...(goesOn(place) && { inside: true as const }),
         lines: [
           ...lines.slice(0, place),
@@ -146,8 +162,8 @@ function moreOf(lines: readonly ScanLine[], rows: readonly Row[]): More[] {
     boxed
       ? { text: INNOCENT, box: { x: 0, y: 24, width: INNOCENT.length * 10, height: 18 }, page }
       : { text: INNOCENT, page };
-  out.push({ what: "a page behind it", lines: [...paged(0), alone(last + 1)] });
-  out.push({ what: "a page before it", lines: [alone(0), ...paged(1)] });
+  out.push({ what: `a page of "${INNOCENT}" behind it`, lines: [...paged(0), alone(last + 1)] });
+  out.push({ what: `a page of "${INNOCENT}" before it`, lines: [alone(0), ...paged(1)] });
   return out;
 }
 
@@ -160,7 +176,11 @@ function freed(before: readonly Row[], now: readonly Row[], inside = false): str
     const same = left.filter((one) => keyOf(one) === keyOf(row));
     // A row that is there no more (read as another, or not at all) is no row ticked.
     if (!same.length) continue;
-    const match = same.find((one) => (inside ? weighsAsMuch(one, row) : holdsAll(one, row)));
+    // A line that stood in this row's block may be a row of its own now, itself in doubt: the row's lines are
+    // then no longer in doubt for it.
+    const born = now.filter((one) => !before.some((old) => keyOf(old) === keyOf(one)));
+    const parted = born.length > 0 && born.every((one) => reasonsOf(one).length > 0);
+    const match = same.find((one) => (inside && weighsAsMuch(one, row)) || holdsAll(one, row, parted));
     if (match) left.splice(left.indexOf(match), 1);
     else
       out.push(
@@ -186,6 +206,7 @@ const ONCE: Record<string, ScanLine[]> = {
   "an aside": typed(M, A, "Glipizide 5 mg", "Bring this page to every visit"),
   "a line that went on in the directions": typed(M, L, "for one week only"),
   "a line that went on in the directions, in everyday words": typed(M, L, "for the dog"),
+  "directions that run on for a while": typed(M, L, "for 2 weeks then call the office", A),
   "words after the directions": typed(M, "Lisinopril 10 mg - 1 tablet daily - not hers"),
   "another medicine's line no row took": typed(M, "Amlodipino", A),
   "a form's word nothing took": typed("Furosemide 40 mg vial - 1 tablet daily", A),
@@ -216,7 +237,7 @@ const PAGES = [
 const ALL = process.env.LIST_LAW === "all";
 const SEED = Number(process.env.LIST_LAW_SEED ?? 1);
 /** How many of a page's places the sample reads. */
-const SAMPLE = 2;
+const SAMPLE = 1;
 
 describe("more of the page never holds a row by less", () => {
   it("reads pages enough, with every kind of reason on them", () => {

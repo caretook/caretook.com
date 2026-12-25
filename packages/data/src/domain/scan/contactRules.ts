@@ -158,7 +158,7 @@ const PHARMACY_LABEL = /^(?:(?:preferred |my |your )?(?:pharmacy|farmacia))$/;
 const LAB_LABEL = /^(?:(?:preferred |my |your )?(?:lab|laboratory|laboratorio))$/;
 /** Said under a contact, and no field of ours: left out, and no cause for doubt. */
 const UNREAD_LABEL =
-  /^(?:e ?mail|correo|correo electronico|website|web|web site|url|hours|office hours|horario|npi|license|lic|last visit|next visit|last seen|next appointment|since|languages?|idiomas?|accepting new patients|notes?|portal|gender|sex)$/;
+  /^(?:e ?mail|correo|correo electronico|website|web|web site|url|hours|office hours|horario|npi|license|lic|last visit|next visit|last seen|next appointment|since|languages?|idiomas?|accepting new patients|portal|gender|sex)$/;
 const UNREAD =
   /@|\bwww\.|\bhttps?:|\.(?:com|org|net|example|edu|gov)\b|^(?:mon|tue|wed|thu|fri|sat|sun|lun|mar|mie|jue|vie|sab|dom)[a-z]*\b.*\d|^\d{1,2}(?::\d{2})?\s*(?:am|pm)\b|^npi\b|^accepting new patients|^(?:open|closed|abierto|cerrado)\b|^(?:send (?:a )?message|message|schedule(?: an?)? appointment|view (?:profile|details)|get directions|directions|map|remove|edit)$/;
 

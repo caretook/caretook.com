@@ -2714,8 +2714,15 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
   };
   /** The time of day that heads the part of the page a row is in, as printed: shown with the row, never a value. */
   let headTime: string | null = null;
+  /**
+   * Where the page stands: under a medicine, or under a page's note that cut one off ("Page 1 of 2" between a
+   * medicine and the rest of its directions). The line after such a cut may go on with the medicine over it.
+   */
+  let stands: "entry" | "cut" | null = null;
   for (const [at, one] of entries.entries()) {
     if ("other" in one) {
+      const cut = stands === "cut";
+      stands = stands && pageNote(one.other.text) ? "cut" : null;
       if (timeHeads.has(one.other)) {
         headTime = one.other.text.trim();
       } else if (tableOf(one.other) || headingOf(one.other) !== null) headTime = null;
@@ -2860,7 +2867,9 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
             kind !== null ||
             loud.has(one.other) ||
             outside.has(one.other) ||
-            part === "other"
+            part === "other" ||
+            // What a page's note cut off from the medicine over it is no remark to wave off.
+            cut
           )
             firm.add(pageOf(one.other));
         }
@@ -2879,6 +2888,7 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
       else if (WARY.test(one.other.text)) doubtBelow = true;
       continue;
     }
+    stands = "entry";
     const on = pageOf(one.entry[0]);
     const states = one.entry.filter((row) => saysState(beside(row, header)));
     if (states.length) untie(on, "state", ...states.map((row) => row.text));

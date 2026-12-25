@@ -655,6 +655,36 @@ describe("a hold that a later pass must not lose", () => {
     },
   );
 
+  it.each([
+    ["Page 1 of 2", "for 2 weeks then call the office"],
+    ["Page 1 of 2", "for 7 days"],
+    ["Printed 12/20/2026", "until she sees the heart doctor again"],
+    ["Thank you", "for one week only"],
+  ])("holds what a page's foot (%s) cut off from the medicine over it (%s)", (foot, rest) => {
+    const rows = rowsOf(
+      "Metformin 500 mg - 1 tablet twice daily",
+      "Prednisone 10 mg tablet Take 1 tablet daily",
+      foot,
+      rest,
+      "Atorvastatin 20 mg - 1 tablet at bedtime",
+    );
+    // No row opens ticked, none waits on a tap, and the cut-off line is shown.
+    for (const row of rows) expect(row.doubt).toBeTruthy();
+    expect(rows.filter(waitsOnAside)).toEqual([]);
+    expect(rows.flatMap((row) => row.why?.lines ?? [])).toContain(rest);
+  });
+
+  it("ticks a list that only goes on over a page's foot", () => {
+    expect(
+      sure(
+        "Metformin 500 mg - 1 tablet twice daily",
+        "Prednisone 10 mg tablet Take 1 tablet daily",
+        "Page 1 of 2",
+        "Atorvastatin 20 mg - 1 tablet at bedtime",
+      ),
+    ).toEqual(["Metformin", "Prednisone", "Atorvastatin"]);
+  });
+
   it("keeps a value in doubt on a medicine printed twice, whichever page says it first", () => {
     const first = ["Lisinopril 10 mg", "Metformin 500 mg"];
     const second = [
