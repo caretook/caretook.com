@@ -10,6 +10,10 @@
 // within RELOAD_GUARD_MS, native, no session storage), `stuckDatabase` says so
 // instead, for a notice with Reload.
 //
+// A page that waits for a reload anyway (`window.reloadOnReturn`: code of the
+// frame that wouldn't load) gets it here too, as it's shown again, online and
+// with nothing open or typed; at most once in CODE_GUARD_MS.
+//
 // `./client` re-exports it, so it loads with the database, not in the frame's chunks.
 import { claimReload, type ReloadEnv } from "../app-shell/staleChunk";
 import { stuckDatabase } from "./stuckDatabase";
@@ -20,6 +24,10 @@ export const ANSWER_WITHIN_MS = 8_000;
 export const RELOAD_GUARD_MS = 5 * 60_000;
 /** The marker: when this tab last reloaded for a stuck database. */
 const RELOAD_KEY = "caretook:resume-reload";
+/** The least time between two reloads for missing code: a build that is really broken stays as it is for long. */
+export const CODE_GUARD_MS = 60 * 60_000;
+/** The marker: when this tab last reloaded for missing code. */
+const CODE_KEY = "caretook:code-reload";
 
 /** The parts of `Document` the check watches (a parameter, so tests pass a fake). */
 export type ResumePage = Pick<Document, "visibilityState" | "addEventListener" | "removeEventListener">;
@@ -99,6 +107,8 @@ type ResumeOptions = Pick<ReloadEnv, "build" | "storage"> & {
   reload: () => void;
   now?: () => number;
   busy?: () => boolean;
+  /** Whether the page waits for a reload to get code that wouldn't load. */
+  codeMissing?: () => boolean;
 };
 
 /**
@@ -115,6 +125,7 @@ export const watchResume = ({
   reload,
   now = () => Date.now(),
   busy,
+  codeMissing = () => !!window.reloadOnReturn && navigator.onLine,
 }: ResumeOptions): (() => void) => {
   const { picked, stop: stopPicked } = watchPicked();
   const isBusy = busy ?? (() => openOrTyped(picked));
@@ -157,7 +168,10 @@ export const watchResume = ({
 
   const onVisibility = () => {
     drop?.();
-    if (page.visibilityState === "visible") check();
+    if (page.visibilityState !== "visible") return;
+    if (codeMissing() && !isBusy() && claimReload({ build, storage, now: now() }, CODE_KEY, CODE_GUARD_MS))
+      reload();
+    else check();
   };
   page.addEventListener("visibilitychange", onVisibility);
   return () => {
