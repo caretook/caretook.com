@@ -249,3 +249,79 @@ describe("pageEntries", () => {
     ]);
   });
 });
+
+describe("each page of a file by its own lean", () => {
+  /** A page held at an angle, as the camera gives it: not yet levelled. */
+  const held = (lines: readonly ScanLine[], turn: number): ScanLine[] =>
+    lines.map((line) => {
+      const { x, y, width, height } = line.box!;
+      const [cx, cy] = [x + width / 2 - 300, y + height / 2 - 150];
+      const [cos, sin] = [Math.cos(turn), Math.sin(turn)];
+      return {
+        text: line.text,
+        tilt: turn,
+        box: {
+          x: 300 + cx * cos - cy * sin - width / 2,
+          y: 150 + cy * cos + cx * sin - height / 2,
+          width,
+          height,
+        },
+      };
+    });
+  /** A pharmacy label's lines, and a page of labels far from their values: a row off is another's value. */
+  const LABEL = [
+    at(0, 0, "MAPLE EXAMPLE PHARMACY"),
+    at(0, 1, "Alpha 10 mg tablets"),
+    at(0, 2, "Take one tablet each morning"),
+    at(0, 3, "Qty 30"),
+    at(540, 3, "Refills 2"),
+    at(0, 4, "Rx 0000000"),
+    at(540, 4, "Filled 03/04/2026"),
+  ];
+  const FAR = [
+    at(0, 0, "Reported"),
+    at(540, 0, "2026-03-06"),
+    at(0, 1, "Collected"),
+    at(540, 1, "2026-03-04"),
+    at(0, 2, "Received"),
+    at(540, 2, "2026-03-05"),
+    at(0, 3, "Bravo 500 mg one with breakfast"),
+  ];
+  const LIST = Array.from({ length: 9 }, (_, i) => at(0, i, `Delta ${i + 1} mg one each evening with food`));
+  const PAGES = { table: TABLE, label: LABEL, far: FAR, list: LIST };
+  const on = (lines: readonly ScanLine[], page: number) => lines.map((line) => ({ ...line, page }));
+  const rowsOn = (lines: readonly ScanLine[], page: number) =>
+    texts(pageRows({ lines: level(lines) }, opens).filter((row) => (row.cells[0]!.page ?? 0) === page));
+
+  it("reads a page the same beside a page held another way, before it or behind it", () => {
+    const wrong: string[] = [];
+    for (const [a, A] of Object.entries(PAGES))
+      for (const [b, B] of Object.entries(PAGES))
+        for (const own of [0, 0.03, -0.03])
+          for (const other of [-0.06, -0.035, -0.03, 0, 0.03, 0.035, 0.06]) {
+            const alone = rowsOn(on(held(A, own), 0), 0);
+            const behind = rowsOn([...on(held(A, own), 0), ...on(held(B, other), 1)], 0);
+            const before = rowsOn([...on(held(B, other), 0), ...on(held(A, own), 1)], 1);
+            if (JSON.stringify(behind) !== JSON.stringify(alone))
+              wrong.push(`${a} ${own} then ${b} ${other}`);
+            if (JSON.stringify(before) !== JSON.stringify(alone))
+              wrong.push(`${b} ${other} then ${a} ${own}`);
+          }
+    expect(wrong).toEqual([]);
+  });
+
+  it("reads each of them right alone, held level or not", () => {
+    for (const own of [0, 0.03, -0.03]) {
+      expect(rowsOn(on(held(TABLE, own), 0), 0), `${own}`).toEqual(TABLE_ROWS);
+      expect(rowsOn(on(held(FAR, own), 0), 0).slice(0, 3), `${own}`).toEqual([
+        "Reported 2026-03-06",
+        "Collected 2026-03-04",
+        "Received 2026-03-05",
+      ]);
+      expect(rowsOn(on(held(LABEL, own), 0), 0).slice(3), `${own}`).toEqual([
+        "Qty 30 Refills 2",
+        "Rx 0000000 Filled 03/04/2026",
+      ]);
+    }
+  });
+});
