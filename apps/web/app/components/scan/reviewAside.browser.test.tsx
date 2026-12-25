@@ -103,11 +103,36 @@ test("at a phone's width, in Spanish too, the block is as tall after the tap as 
   expect(undo.getBoundingClientRect().height).toBeGreaterThanOrEqual(40);
 });
 
-test("a page told of a state, or one with nothing unread, shows no aside", async () => {
+test("lines that say a state, and lines nothing read, are shown over the rows with no tap to wave them off", async () => {
   await open([
     row("Alpha", { doubt: "page", why: { kind: "state", lines: ["Stopped in March"] } }),
-    row("Bravo"),
+    row("Bravo", { doubt: "page", why: { kind: "state", lines: ["Stopped in March"] } }),
+    row("Charlie", {
+      doubt: "page",
+      why: { kind: "unread", lines: ["The little white ones", "he gave  up"] },
+    }),
   ]);
-  await expect.poll(ticks).toEqual(["unticked", "ticked"]);
+  await expect.poll(ticks).toEqual(["unticked", "unticked", "unticked"]);
+  const held = (kind: string) =>
+    found(() => document.querySelector<HTMLElement>(`[data-scan-held="${kind}"]`));
+  const state = await held("state");
+  // Once, though two rows carry it, and word for word.
+  expect([...state.querySelectorAll("li")].map((line) => line.textContent)).toEqual(["Stopped in March"]);
+  expect(state.textContent).toContain("This line may say a medicine was stopped or changed.");
+  const unread = await held("unread");
+  expect([...unread.querySelectorAll("li")].map((line) => line.textContent)).toEqual([
+    "The little white ones",
+    "he gave  up",
+  ]);
+  expect(unread.textContent).toContain("These lines weren't read");
+  // Nothing waves them off: the person ticks what is right.
   expect(document.querySelector("[data-scan-aside]")).toBeNull();
+  expect(state.querySelector("button")).toBeNull();
+  expect(unread.querySelector("button")).toBeNull();
+});
+
+test("a page with nothing unread shows no block over its rows", async () => {
+  await open([row("Alpha"), row("Bravo")]);
+  await expect.poll(ticks).toEqual(["ticked", "ticked"]);
+  expect(document.querySelector("[data-scan-aside], [data-scan-held]")).toBeNull();
 });

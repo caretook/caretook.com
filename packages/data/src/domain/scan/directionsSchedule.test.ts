@@ -54,6 +54,10 @@ describe("scheduleFrom", () => {
     ["Take 1 tablet every morning and evening", at("08:00", "20:00")],
     ["Take 1 tablet by mouth daily with or without food", at("08:00")],
     ["Take 1 tablet daily Do not crush or chew", at("08:00")],
+    // The caution words are the list reader's own (`HANDLING_CAUTION`): whatever it appends is read past here.
+    ["Take 1 tablet daily Never crush", at("08:00")],
+    ["Take 1 tablet daily No triturar", at("08:00")],
+    ["Take 1 tablet daily Swallow whole", at("08:00")],
     ["Take 1 tablet by mouth daily with a full glass of water", at("08:00")],
     ["Take 1 tablet by mouth once daily for blood pressure", at("08:00")],
     ["Take 1 capsule by mouth twice daily with food", at("08:00", "20:00")],

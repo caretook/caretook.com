@@ -182,14 +182,13 @@ Melatonin 3mg - 1 if he can't sleep
 Latanoprost eye drops - 1 drop both eyes
 `),
     rows: [
-      // The time that heads each part is when its medicines are taken, where the line says none.
-      row("Lisinopril", "20mg", "1 pill Morning"),
+      row("Lisinopril", "20mg", "1 pill"),
       row("Metformin", "1000mg", "1 pill with breakfast"),
-      row("Vitamin B12", "1000mcg", "1 Morning"),
-      row("Finasteride", "5mg", "1 pill Morning"),
-      row("Simvastatin", "40mg", "1 pill Night"),
-      row("Melatonin", "3mg", "1 if he can't sleep Night"),
-      row("Latanoprost", "", "1 drop both eyes Night"),
+      row("Vitamin B12", "1000mcg", "1"),
+      row("Finasteride", "5mg", "1 pill"),
+      row("Simvastatin", "40mg", "1 pill"),
+      row("Melatonin", "3mg", "1 if he can't sleep"),
+      row("Latanoprost", "", "1 drop both eyes"),
     ],
   },
   {

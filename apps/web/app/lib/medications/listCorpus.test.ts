@@ -284,21 +284,29 @@ describe("ordinary lines, read with the app's names", () => {
     );
   });
 
-  it("reads times of day that head parts of a page as when the rows under them are taken", () => {
+  // The directions stay as printed; the time a row stands under is shown with its line, so it is never lost unseen.
+  it("shows the time of day that heads a part of a page with each row under it, and holds no row for it", () => {
+    const lines = [
+      "BREAKFAST",
+      "Aspirin 81 mg - one tablet",
+      "Metformin 500 mg - one tablet",
+      "BEDTIME",
+      "Melatonin 5 mg - one gummy",
+      "Lisinopril 10 mg - one tablet",
+    ];
+    expect(read(...lines)).toEqual([
+      "Aspirin | 81 mg | one tablet | sure",
+      "Metformin | 500 mg | one tablet | sure",
+      "Melatonin | 5 mg | one gummy | sure",
+      "Lisinopril | 10 mg | one tablet | sure",
+    ]);
     expect(
-      read(
-        "BREAKFAST",
-        "Aspirin 81 mg - one tablet",
-        "Metformin 500 mg - one tablet",
-        "BEDTIME",
-        "Melatonin 5 mg - one gummy",
-        "Lisinopril 10 mg - one tablet",
-      ),
+      target.readRows({ lines: lines.map((text) => ({ text })), barcodes: [] }).map(({ source }) => source),
     ).toEqual([
-      "Aspirin | 81 mg | one tablet Breakfast | sure",
-      "Metformin | 500 mg | one tablet Breakfast | sure",
-      "Melatonin | 5 mg | one gummy Bedtime | sure",
-      "Lisinopril | 10 mg | one tablet Bedtime | sure",
+      "BREAKFAST\nAspirin 81 mg - one tablet",
+      "BREAKFAST\nMetformin 500 mg - one tablet",
+      "BEDTIME\nMelatonin 5 mg - one gummy",
+      "BEDTIME\nLisinopril 10 mg - one tablet",
     ]);
   });
 

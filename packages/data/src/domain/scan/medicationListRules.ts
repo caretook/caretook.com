@@ -4,7 +4,7 @@ import type { ScanLine, ScanText } from "./scanText";
 import type { Reading, ScanRow } from "./target";
 
 import { foldSearchText } from "../search/search";
-import { DIRECTIONS_WORDS } from "./directionsWords";
+import { DIRECTIONS_WORDS, HANDLING_CAUTION } from "./directionsWords";
 import { DEVICES, isRelease, isSaltOrSpelledRelease, medicineKey } from "./drugMatch";
 import {
   asDirections,
@@ -268,11 +268,7 @@ const onlyNamesAndDays = (text: string, isMedicine: (word: string) => boolean, o
   return true;
 };
 /** A line that says only how a tablet is not to be handled, or that it is swallowed whole. */
-const HANDLED = "crush|chew|split|break|open|cut|triturar|masticar|partir|romper|abrir|cortar";
-const CAUTION = new RegExp(
-  `^\\W*(?:(?:do not|don['’]?t|never|no)\\s+(?:${HANDLED})(?:\\s+(?:or|o|ni)\\s+(?:${HANDLED}))?|swallow whole|tragar? enter[ao]s?)\\W*$`,
-  "i",
-);
+const CAUTION = new RegExp(`^\\W*(?:${HANDLING_CAUTION})\\W*$`, "i");
 /**
  * A line that says only that no refills are left, or when the bottle runs out of date: the pharmacy's word about
  * the supply, and nothing of how or whether the medicine is taken.
@@ -2616,17 +2612,12 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
     }
     return false;
   };
+  /** The time of day that heads the part of the page a row is in, as printed: shown with the row, never a value. */
   let headTime: string | null = null;
-  const TIME_SAID =
-    /(?<![\p{L}\d])(?:am|pm|morning|noon|midday|afternoon|evening|night|bedtime|breakfast|lunch|dinner|supper)(?![\p{L}\d])/iu;
   for (const [at, one] of entries.entries()) {
     if ("other" in one) {
       if (timeHeads.has(one.other)) {
-        const time = one.other.text
-          .replace(LEAD, "")
-          .replace(/[\s:]+$/, "")
-          .trim();
-        headTime = time === time.toUpperCase() ? time[0]! + time.slice(1).toLowerCase() : time;
+        headTime = one.other.text.trim();
       } else if (tableOf(one.other) || headingOf(one.other) !== null) headTime = null;
       // A typed table's top line names its columns: no state said, no medicine, and a new part of the page.
       const typedTop = typedTops.get(one.other);
@@ -2768,9 +2759,6 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
     if (part === "other") continue;
     const block = read(one.entry, header);
     const { values } = block.reading;
-    // Under a time of day that heads its part, the time is when: said after how much, as a table's cell is.
-    if (headTime && values.directions && !TIME_SAID.test(values.directions))
-      values.directions = `${values.directions} ${headTime}`;
     // A status column ties each state to its row only where every cell of it was read.
     if (header?.some(({ kind }) => kind === "status") && (!block.statusRead || block.statusUnread))
       untie(on, "state", one.entry.map((row) => row.text).join(" "));
@@ -2973,7 +2961,8 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
     found.push({
       // Which values a row's doubt is about is said only of a row in doubt for them.
       reading: inDoubt ? named(reading, doubted) : reading,
-      source,
+      // The time of day a row stands under is shown with its line: the directions stay as printed.
+      source: headTime ? `${headTime}\n${source}` : source,
       ...(stopped && { doubt: "stopped" as const }),
       ...(inDoubt && { doubt: "unsure" as const }),
       ...(inDoubt && !whole && { byField: true as const }),
@@ -2999,7 +2988,13 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
   // Unread lines with no word of stopping or changing are an aside: for the person to wave off, word for word.
   /** The first printed line of every row: a medicine's own. */
   const firstLines = new Set(found.map((row) => row.source.split("\n")[0]!.trim()));
-  const whyOf = (why: PageDoubt, page: number): PageDoubt =>
+  // Once a page, not once a row: weighing a line asks the whole list of names (`nearName`).
+  const whys = new Map<number, PageDoubt>();
+  const whyOf = (why: PageDoubt, page: number): PageDoubt => {
+    if (!whys.has(page)) whys.set(page, weighed(why, page));
+    return whys.get(page)!;
+  };
+  const weighed = (why: PageDoubt, page: number): PageDoubt =>
     why.kind === "unread" &&
     !firm.has(page) &&
     why.lines.length > 0 &&
@@ -3064,6 +3059,19 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
     (["strength", "directions"] as const)
       .map((key) => tokens(row.reading.values[key] ?? "").join(" "))
       .join("|");
+  // Which make of the medicine a row is: its form, and every salt's or release's word on its lines ("Metformin
+  // ER" is not "Metformin", a capsule not a tablet). Rows that differ here are two rows, and neither is sure.
+  const makeOf = (row: ScanRow<ListedField>) =>
+    [
+      tokens(row.reading.values.form ?? "").join(" "),
+      ...new Set(
+        tokens(row.source)
+          .map((token) => foldSearchText(token))
+          .filter((token) => isRelease(token) || isSaltOrSpelledRelease(token)),
+      ),
+    ]
+      .sort()
+      .join("|");
   for (let at = found.length - 1; at > 0; at--) {
     const row = found[at]!;
     const twin = found.findIndex(
@@ -3072,6 +3080,7 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
         !!medicineOf(row) &&
         medicineOf(one) === medicineOf(row) &&
         saidOf(one) === saidOf(row) &&
+        makeOf(one) === makeOf(row) &&
         one.doubt !== "stopped" &&
         row.doubt !== "stopped",
     );

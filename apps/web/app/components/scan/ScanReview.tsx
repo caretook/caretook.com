@@ -9,7 +9,7 @@ import { flushSync } from "react-dom";
 import { Badge, Button, Chevron, ConfirmDialog, Field, Message } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import type { Waved } from "~/lib/scan/asideRows";
-import { asideLines, unwaveAside, waveAside } from "~/lib/scan/asideRows";
+import { asideLines, heldLines, unwaveAside, waveAside } from "~/lib/scan/asideRows";
 import {
   canTick,
   editRow,
@@ -22,7 +22,7 @@ import {
   tickRows,
 } from "~/lib/scan/reviewRows";
 import { NamePicks } from "./NamePicks";
-import { ReviewAside } from "./ReviewAside";
+import { ReviewAside, ReviewHeld } from "./ReviewAside";
 import { ScanDialog } from "./ScanDialog";
 
 /** One of a row's fields, as the review shows it to fix. */
@@ -332,6 +332,8 @@ export function ScanReview<Key extends string>({
           </p>
         </div>
         <div className="min-h-0 grow overflow-y-auto px-4">
+          {!one && <ReviewHeld kind="state" lines={heldLines(found, "state")} />}
+          {!one && <ReviewHeld kind="unread" lines={heldLines(found, "unread")} />}
           {!one && (
             <ReviewAside
               lines={waved?.lines ?? asideLines(found, rows)}

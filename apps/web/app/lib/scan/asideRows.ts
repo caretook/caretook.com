@@ -17,6 +17,18 @@ export const asideLines = <Key extends string>(
   rows: readonly ReviewRow<Key>[],
 ): string[] => [...new Set(rows.flatMap((row) => (waits(found, row) ? found[row.id]!.why!.lines : [])))];
 
+/**
+ * The lines that hold a page's rows unticked and that no tap waves off, as printed, each once: those that may
+ * say a medicine was stopped or changed (`state`), and those nothing read (`unread`). What unticks a page is
+ * always shown over its rows.
+ */
+export const heldLines = <Key extends string>(
+  found: readonly ScanRow<Key>[],
+  kind: "state" | "unread",
+): string[] => [
+  ...new Set(found.flatMap((row) => (row.doubt === "page" && row.why?.kind === kind ? row.why.lines : []))),
+];
+
 /** What one tap waved off: the rows that waited on the aside, those of them the tap ticked, and its lines. */
 export type Waved = { ids: readonly number[]; ticked: readonly number[]; lines: readonly string[] };
 

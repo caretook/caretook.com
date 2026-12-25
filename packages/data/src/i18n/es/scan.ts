@@ -93,6 +93,18 @@ export default {
       aside_many: "Estas líneas de la página no se leyeron:",
       aside_other: "Estas líneas de la página no se leyeron:",
       asideNone: "No cambia estos medicamentos",
+      heldState_one:
+        "Esta línea puede decir que un medicamento se suspendió o cambió. Marca los que aún se toman:",
+      heldState_many:
+        "Estas líneas pueden decir que un medicamento se suspendió o cambió. Marca los que aún se toman:",
+      heldState_other:
+        "Estas líneas pueden decir que un medicamento se suspendió o cambió. Marca los que aún se toman:",
+      heldUnread_one:
+        "Esta línea no se leyó, y puede tratar de cualquiera de estos. Marca los que estén bien:",
+      heldUnread_many:
+        "Estas líneas no se leyeron, y pueden tratar de cualquiera de estos. Marca los que estén bien:",
+      heldUnread_other:
+        "Estas líneas no se leyeron, y pueden tratar de cualquiera de estos. Marca los que estén bien:",
       tick: "Agregar {{name}}",
       editValue: "Editar {{label}}, {{value}}",
       addDetail: "Agregar un dato",

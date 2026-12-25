@@ -95,6 +95,12 @@ export const scan = defineNamespace("scan", {
     aside_one: "This line on the page wasn't read:",
     aside_other: "These lines on the page weren't read:",
     asideNone: "Doesn't change these medications",
+    // Lines that hold the rows unticked and that no tap waves off, shown the same way: the person ticks what is right.
+    heldState_one: "This line may say a medicine was stopped or changed. Tick the ones still taken:",
+    heldState_other: "These lines may say a medicine was stopped or changed. Tick the ones still taken:",
+    heldUnread_one: "This line wasn't read, and may be about any of these. Tick the ones that are right:",
+    heldUnread_other:
+      "These lines weren't read, and may be about any of these. Tick the ones that are right:",
     // A row's tick, and a value as a line to tap, for a screen reader: "Add Lisinopril 10 mg", "Edit strength, 10 mg".
     tick: "Add {{name}}",
     editValue: "Edit {{label}}, {{value}}",

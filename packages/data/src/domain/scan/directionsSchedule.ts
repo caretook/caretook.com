@@ -1,7 +1,11 @@
 import type { MedicationSchedule } from "../../db/schema/medications/medication";
 import type { PassTiming } from "../../db/schema/medications/medicationPass";
 
+import { HANDLING_CAUTION } from "./directionsWords";
 import { lettersApart } from "./gatherLines";
+
+/** A caution about handling, anywhere in directions already in small letters. */
+const CAUTION_SAID = new RegExp(`(?<![\\p{L}\\d])(?:${HANDLING_CAUTION})(?![\\p{L}\\d])`, "gu");
 
 /** A group's med time, as far as a proposal needs it. */
 export type SchedulePass = { id: string; time: string; timing: PassTiming; deletedAt?: string | null };
@@ -149,11 +153,8 @@ export function scheduleFrom(
     // One word on many labels, and a phrase that limits nothing.
     .replace(/\bevery(day|night|morning|evening)\b/g, "every $1")
     .replace(/\bwith or without (?:food|meals)\b/g, " ")
-    // How a tablet is handled limits no time: "do not crush or chew".
-    .replace(
-      /\b(?:do not|don't) (?:crush|chew|split|break|open|cut)(?: or (?:crush|chew|split|break|open|cut))?\b/g,
-      " ",
-    )
+    // How a tablet is handled limits no time: "do not crush or chew", "never crush", "no triturar".
+    .replace(CAUTION_SAID, " ")
     .replace(/[.;:]+(?=\s|$)/g, " ")
     .replace(/\s+/g, " ")
     .trim();

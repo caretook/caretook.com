@@ -209,6 +209,18 @@ describe("medicationListTarget", () => {
       ["Warfarin", null],
       ["Metformin", null],
     ]);
+    // Alike in strength and directions, but another release or another form: two rows, and neither is sure.
+    for (const other of [
+      "Metformin ER 500 mg - 1 tablet twice daily",
+      "Metformin 500 mg capsule - 1 tablet twice daily",
+    ])
+      expect(
+        read(
+          "Lisinopril 10 mg - 1 tablet daily",
+          "Metformin 500 mg tablet - 1 tablet twice daily",
+          other,
+        ).map(([, doubt]) => doubt),
+      ).toEqual([null, "unsure", "unsure"]);
   });
 
   it("leaves every row unticked, with no tap to wave it off, where a line holds a name no row pairs with", () => {
