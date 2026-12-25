@@ -10,9 +10,10 @@ import { cutToOutline } from "~/lib/scan/displayPicture";
 import { useCapture } from "~/lib/scan/useCapture";
 
 /**
- * One small outline for every device, whatever opened the camera, the phone held back: the device's body is in
- * view, by which the phone's model names it, and the cut from the whole photo still holds the device large. No
- * outline by kind: a person snaps a cuff, an oximeter and a thermometer one after another without saying which.
+ * One small outline for every device, whatever opened the camera, to fill with the device's SCREEN: measured on
+ * the user's photos, a screen that fills most of the cut is read right, and one that is a third of it is left
+ * empty however many pixels it has. No outline by kind: a person snaps a cuff, an oximeter and a thermometer one
+ * after another without saying which.
  */
 const FAR = { width: 0.46, height: 0.42 };
 /** How long "Got it" stands in the band after a photo, in milliseconds: long enough to read, gone before the next. */

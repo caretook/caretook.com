@@ -184,7 +184,7 @@ test("opened for one reading, the form opens the same camera: no device is told,
   await open(BOTH, "new/vital?type=temperature");
   await button("Scan a reading").click();
   await expect.element(button("Take a photo")).toBeEnabled();
-  await expect.element(page.getByText("Hold it back to fit the outline")).toBeVisible();
+  await expect.element(page.getByText("Fill the outline with the device's screen")).toBeVisible();
   expect(document.querySelectorAll("[data-scan-screen] [aria-pressed]")).toHaveLength(0);
   await snap();
   expect(phone.reads[0]?.options.known).toBeUndefined();
