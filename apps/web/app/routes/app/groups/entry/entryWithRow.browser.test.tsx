@@ -91,12 +91,13 @@ const REMOVE = (name: string) => () =>
 beforeEach(clearToasts);
 
 describe("Manage people, in the page's ⋯ menu", () => {
-  for (const { what, url, want } of [
-    { what: "an upcoming event", url: entryUrl(UPCOMING.id), want: [sections.assigned, sheet.needs.title] },
-    { what: "a cancelled event", url: entryUrl(CANCELLED.id), want: [] },
-  ])
-    test(`${what}: it opens the sheet (${want.length || "no"} tabs), and Close returns focus to the ⋯`, async () => {
-      const device = await open(url, { fixtures: ENTRIES });
+  test("an upcoming event: it opens the sheet (2 tabs), and Close returns focus to the ⋯; cancelled, it opens with no tabs", async () => {
+    const device = await open(entryUrl(UPCOMING.id), { fixtures: ENTRIES });
+    for (const want of [[sections.assigned, sheet.needs.title], []]) {
+      if (!want.length) {
+        await device.sync({ ...UPCOMING, row: { ...UPCOMING.row, cancelled_at: at() } });
+        await device.settle();
+      }
       await addLink();
       expect(WITH()?.querySelector("input, [data-add-provider-link]") ?? null).toBeNull();
       await openSheet();
@@ -105,23 +106,27 @@ describe("Manage people, in the page's ⋯ menu", () => {
       await closeSheet();
       await focusedOn(ADD_LINK);
       expect(await device.queued()).toEqual([]);
-    });
+    }
+  });
 
-  for (const role of ["viewer", "easy_helper"] as const)
-    test(`${role}: the chips, and no Manage people`, async () => {
-      await open(entryUrl(VISIT.id), {
-        role,
-        fixtures: [ENTRIES, fx.link(VISIT.id, PATEL.id), fx.link(VISIT.id, CORNERSTONE.id)],
-      });
-      await waitUntil(() => chips().length === 2, "the chips");
-      expect(chips().every((c) => !c.remove && !!c.href === (role === "viewer"))).toBe(true);
-      expect(await offersManageCaretakers()).toBe(false);
-    });
+  const linked = () => [fx.link(VISIT.id, PATEL.id), fx.link(VISIT.id, CORNERSTONE.id)];
+  const chipsAndNoButton = async (role: "viewer" | "easy_helper") => {
+    await waitUntil(() => chips().length === 2, "the chips");
+    expect(chips().every((c) => !c.remove && !!c.href === (role === "viewer"))).toBe(true);
+    expect(await offersManageCaretakers()).toBe(false);
+  };
 
-  test("a viewer of an entry with nobody: no row", async () => {
-    await open(entryUrl(VISIT.id), { role: "viewer" });
+  test("viewer: no row with nobody; linked, the chips, and no Manage people", async () => {
+    const device = await open(entryUrl(VISIT.id), { role: "viewer" });
     await waitUntil(() => !!NOTES());
     expect(WITH()?.textContent ?? "").toBe("");
+    await device.sync(linked());
+    await chipsAndNoButton("viewer");
+  });
+
+  test("easy_helper: the chips, and no Manage people", async () => {
+    await open(entryUrl(VISIT.id), { role: "easy_helper", fixtures: [ENTRIES, linked()] });
+    await chipsAndNoButton("easy_helper");
   });
 
   test("an Undo refused once the sheet is closed says so above the sections, until it opens again", async () => {
@@ -325,13 +330,15 @@ describe("suggestions", () => {
     };
   };
 
-  test("a title naming a clinician suggests them first; at 420 the chips stay on one scrolling row, at 1280 every one shows, wrapping (B-72)", async () => {
+  test("a title naming a clinician suggests them first; at 420 the chips stay on one scrolling row, at 1280 every one shows, wrapping (B-72); one tap saves the event with its title and links the clinician, and the suggestions go once linked", async () => {
     // Recent links to five others, so there are more chips than fit a phone's row.
     const CALL = fx.note({ occurredAt: hoursAgo(2), text: "Checked in" });
     const recent = [WESTSIDE, CORNERSTONE, MARIA, ALVAREZ, MERCY].map((p) =>
       fx.link(CALL.id, p.id, { createdAt: hoursAgo(2) }),
     );
-    await draft("event", "Dr. Patel follow-up", { fixtures: [directory(), VISIT, CALL, recent] });
+    const device = await draft("event", "Dr. Patel follow-up", {
+      fixtures: [directory(), VISIT, CALL, recent],
+    });
     await waitUntil(() => suggested()[0] === "Dr. Samuel Patel", "Dr. Patel first");
     expect(suggested().length).toBe(5);
     const phone = layout();
@@ -340,10 +347,9 @@ describe("suggestions", () => {
     await page.viewport(1280, 900);
     await waitUntil(() => layout().wrap === "wrap", "wrapping at 1280");
     expect(layout()).toMatchObject({ chips: phone.chips, overflowX: "visible", clipped: false });
-  });
 
-  test("one tap after the title saves the event with its title and links the clinician; the suggestions go once linked", async () => {
-    const device = await draft("event", "Dr. Patel follow-up");
+    // One tap saves and links.
+    await page.viewport(420, 900);
     await waitUntil(() => !!suggestion("Dr. Samuel Patel"), "the suggestion");
     await openSection("with");
     await userEvent.click(await found(() => suggestion("Dr. Samuel Patel")));

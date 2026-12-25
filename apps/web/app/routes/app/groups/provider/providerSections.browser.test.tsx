@@ -135,7 +135,7 @@ describe("the people at a place", () => {
     await expect.poll(names).toEqual(["Dr. Iris Moss", "Dr. Noor Vance", "Dr. Una Wells", "Dr. Ada Birch"]);
   });
 
-  test("Add puts someone saved here too, keeping where else they work; Undo takes only this place back", async () => {
+  test("Add puts someone saved here too, keeping where else they work; Undo takes only this place back; a typed name is saved as a new person here, in one go, and its Undo deletes them", async () => {
     const device = await open(LARKSPUR.id);
     await waitUntil(() => listed().length === 3, "the people here");
     await search("maria");
@@ -145,11 +145,8 @@ describe("the people at a place", () => {
     await undo();
     await expect.poll(names).not.toContain("Maria Reyes");
     expect(await placesOf(device, MARIA.id)).toEqual([MERCY.id]);
-  });
 
-  test("a typed name is saved as a new person here, in one go; Undo deletes them", async () => {
-    const device = await open(LARKSPUR.id);
-    await waitUntil(() => listed().length === 3, "the people here");
+    // A typed name is saved as a new person here, in one go.
     await search("Rosa Lind");
     await userEvent.click(page.getByRole("option", { name: /Rosa Lind/ }));
     await expect.poll(names).toContain("Rosa Lind");

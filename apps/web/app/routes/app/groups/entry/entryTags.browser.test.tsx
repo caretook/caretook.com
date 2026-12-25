@@ -111,7 +111,7 @@ describe("tags on the entry page", () => {
     expect((await device.queued()).some((w) => w.type === "record_tag" && w.op === "DELETE")).toBe(true);
   });
 
-  test("no tags: None and Add tag; the picker stays open as the first goes on and the last comes off, then focus is on the section", async () => {
+  test("no tags: None and Add tag; the picker stays open as the first goes on and the last comes off, then focus is on the section; the last tag off again, by the picker or its chip's ×, leaves focus on the empty section's Add tag", async () => {
     const BARE = fx.note({ text: "Nothing on it" });
     const device = await openEntry("caretaker", [BARE, URGENT, KNEE], BARE.id);
     await found(() => document.querySelector('[data-region="tags"]'));
@@ -138,19 +138,16 @@ describe("tags on the entry page", () => {
     await expect.poll(chips).toBe("Knee");
     expect(await linksOf(device, BARE.id)).toEqual(["Knee"]);
     await expect.poll(() => document.activeElement === sectionToggle("tags")).toBe(true);
-  });
 
-  test("the last tag off, by the picker or its chip's ×, leaves focus on the empty section's Add tag", async () => {
-    const device = await openEntry("caretaker", [KNEE, recordTag(KNEE.id, SAMS.id), SAMS], SAMS.id);
     const onAddTag = () =>
       !sectionToggle("tags") &&
       !!document.activeElement?.closest('[data-region="tags"]') &&
       (document.activeElement.getAttribute("aria-label") ?? document.activeElement.textContent?.trim()) ===
         "Add tag";
-
+    // The last tag off, by the picker or its chip's ×.
     await openSection("tags");
     await userEvent.click(page.getByRole("button", { name: "Add tag" }));
-    await found(() => document.querySelector("[data-tag-picker]"));
+    await found(picker);
     await userEvent.click(page.getByRole("checkbox", { name: "Knee" }));
     await device.settle();
     await userEvent.click(page.getByRole("button", { name: "Done", exact: true }));
@@ -163,14 +160,6 @@ describe("tags on the entry page", () => {
     await openSection("tags");
     await userEvent.click(page.getByRole("button", { name: "Remove tag Knee" }));
     await expect.poll(onAddTag).toBe(true);
-  });
-
-  test("a viewer sees no Tags section on an entry with none", async () => {
-    const BARE = fx.note({ text: "Nothing on it" });
-    const device = await openEntry("viewer", [BARE, URGENT], BARE.id);
-    await found(MENU);
-    await device.settle();
-    expect(document.querySelector('[data-region="tags"]')).toBeNull();
   });
 
   test("on a narrow phone a long time and long tag names never push the page sideways, closed or open", async () => {
@@ -215,16 +204,15 @@ describe("tags on the entry page", () => {
     expect(added?.color).toBe(free);
   });
 
-  test("a chip carries its tag's color, and a tag with no color is the neutral chip; a viewer sees the chips and no buttons, and ⋯ has no Manage tags", async () => {
+  test("a viewer sees no Tags section on an entry with none; once tagged, a chip carries its tag's color, and a tag with no color is the neutral chip; a viewer sees the chips and no buttons, and ⋯ has no Manage tags", async () => {
     const [color] = TAG_COLORS;
     const painted = tag("Knee", { color });
-    await openEntry("viewer", [
-      VISIT,
-      URGENT,
-      painted,
-      recordTag(URGENT.id, VISIT.id),
-      recordTag(KNEE.id, VISIT.id),
-    ]);
+    const device = await openEntry("viewer", [VISIT, URGENT, painted]);
+    await found(MENU);
+    await device.settle();
+    expect(document.querySelector('[data-region="tags"]')).toBeNull();
+
+    await device.sync([recordTag(URGENT.id, VISIT.id), recordTag(KNEE.id, VISIT.id)]);
     await expect.poll(chips).toBe("Knee,Urgent");
     const chip = (id: string) =>
       document.querySelector<HTMLElement>(
