@@ -3880,3 +3880,63 @@ describe("a PDF's table keeps its header and its names' second lines", () => {
     ).toEqual(["Sodium 139 mmol/L 136-145"]);
   });
 });
+
+describe("a report that parts its results in two columns, in range and out of it", () => {
+  const page = (...lines: [string, number, number][]) =>
+    readAsIs({
+      lines: lines.map(([text, x, y]) => ({ text, box: { x, y, width: text.length * 5, height: 9 } })),
+      barcodes: [],
+    }).map((row) => `${row.doubt ? "? " : ""}${said(row.reading.values)}`);
+  const head = (y: number): [string, number, number][] => [
+    ["Test Name", 39, y],
+    ["In Range", 244, y],
+    ["Out Of Range", 325, y],
+    ["Reference Range", 406, y],
+    ["Lab", 536, y],
+  ];
+
+  it("reads the value from whichever of the two it stands in, its unit from the range's cell, and no site's code", () => {
+    expect(
+      page(
+        ["COLLECTED: 06/09/2026", 222, 102],
+        ...head(142),
+        ["CHOLESTEROL, TOTAL", 44, 175],
+        ["188", 244, 175],
+        ["<200 mg/dL", 406, 175],
+        ["KV", 536, 175],
+        ["HDL CHOLESTEROL", 44, 187],
+        ["38 L", 325, 187],
+        ["> OR = 40 mg/dL", 406, 187],
+        ["KV", 536, 187],
+        ["GLUCOSE", 44, 200],
+        ["134 H", 325, 200],
+        ["65-99 mg/dL", 406, 200],
+        ["KV", 536, 200],
+      ),
+    ).toEqual([
+      "CHOLESTEROL, TOTAL 188 mg/dL <200 2026-06-09",
+      "HDL CHOLESTEROL 38 mg/dL > OR = 40 low 2026-06-09",
+      "GLUCOSE 134 mg/dL 65-99 high 2026-06-09",
+    ]);
+  });
+
+  it("a remark's 'may' far from its line's number is no date that could claim the rows under it", () => {
+    expect(
+      page(
+        ["COLLECTED: 06/09/2026", 222, 102],
+        ...head(142),
+        ["GLUCOSE", 44, 175],
+        ["134 H", 325, 175],
+        ["65-99 mg/dL", 406, 175],
+        [
+          "A glucose value >125 mg/dL indicates that they may have diabetes and this should be confirmed.",
+          55,
+          188,
+        ],
+        ["CREATININE", 44, 201],
+        ["1.19", 244, 201],
+        ["0.70-1.28 mg/dL", 406, 201],
+      ),
+    ).toEqual(["GLUCOSE 134 mg/dL 65-99 high 2026-06-09", "CREATININE 1.19 mg/dL 0.70-1.28 2026-06-09"]);
+  });
+});

@@ -745,7 +745,44 @@ function columnOrder(heads: readonly string[]): { order: "us" | "dmy" | null; by
 const isDatesTable = (kinds: readonly Column[]) =>
   !kinds.includes("name") && !kinds.includes("result") && kinds.filter((kind) => kind === "date").length >= 2;
 
-const tableOf = (row: PageRow): Table | null => {
+/**
+ * A header that parts the result in two columns, "In Range" beside "Out Of Range": the value stands in one of
+ * them, and which one says only what its flag says again. The two are one column of results, as wide as both.
+ */
+const oneResult = (row: PageRow): PageRow => {
+  const heads = row.cells.map((cell) => foldHead(cell.text));
+  const at = heads.findIndex(
+    (head, i) => IN_RANGE_HEAD.test(head) && OUT_OF_RANGE_HEAD.test(heads[i + 1] ?? ""),
+  );
+  const flipped = heads.findIndex(
+    (head, i) => OUT_OF_RANGE_HEAD.test(head) && IN_RANGE_HEAD.test(heads[i + 1] ?? ""),
+  );
+  const first = at >= 0 ? at : flipped;
+  if (first < 0 || !row.places[first] || !row.places[first + 1]) return row;
+  const [left, right] = [row.places[first], row.places[first + 1]!];
+  const place = {
+    top: Math.min(left.top, right.top),
+    bottom: Math.max(left.bottom, right.bottom),
+    left: left.left,
+    right: right.right,
+  };
+  const cells = [
+    ...row.cells.slice(0, first),
+    { ...row.cells[first]!, text: "Result" },
+    ...row.cells.slice(first + 2),
+  ];
+  return {
+    ...row,
+    cells,
+    text: cells.map((cell) => cell.text).join(" "),
+    places: [...row.places.slice(0, first), place, ...row.places.slice(first + 2)],
+  };
+};
+const IN_RANGE_HEAD = /^(?:in range|within range|normal|dentro de rango)$/;
+const OUT_OF_RANGE_HEAD = /^(?:out of range|abnormal|outside range|fuera de rango)$/;
+
+const tableOf = (printed: PageRow): Table | null => {
+  const row = oneResult(printed);
   let columns = columnsOf(row, HEADS, isLabTable);
   let unnamed = false;
   if (!columns) {
@@ -955,7 +992,7 @@ function partSite(printed: string): { unit: string; site?: string } {
 const isRangeText = (text: string) =>
   rangeOf(text).low !== undefined ||
   new RegExp(
-    `^(?:[<>≤≥]\\s?=?|less than|greater than|up to|under|over)\\s?${NUMBER}(?:\\s+\\S+)?$`,
+    `^(?:[<>]\\s?or\\s?=|[<>≤≥]\\s?=?|less than|greater than|up to|under|over)\\s?${NUMBER}(?:\\s+\\S+)?$`,
     "i",
   ).test(text.trim()) ||
   isResultWords(text);
@@ -2233,9 +2270,9 @@ function historyRows(rows: readonly PageRow[], at: number, spanish: boolean, tit
 /** Whether a row is a line with a test and its value on it. */
 const isLooseLine = (row: PageRow, spanish: boolean) => !!shapeRow(row, spanish);
 
-/** A range of one bound, then one word: "<30 mg/g". */
+/** A range of one bound, then its unit, with the few words a report prints after it: "<30 mg/g", "<100 mg/dL (calc)". */
 const ONE_BOUND = new RegExp(
-  `^((?:[<>≤≥]\\s?=?|less than|greater than|up to|under|over|menor (?:de|que|a)|mayor (?:de|que|a)|menos de|m[aá]s de|hasta)\\s?${NUMBER})\\s+(\\S+)$`,
+  `^((?:[<>]\\s?or\\s?=|[<>≤≥]\\s?=?|less than|greater than|up to|under|over|menor (?:de|que|a)|mayor (?:de|que|a)|menos de|m[aá]s de|hasta)\\s?${NUMBER})\\s+(\\S+(?: \\S+){0,3})$`,
   "i",
 );
 
@@ -2300,7 +2337,7 @@ const unflagged = ({ result, low, high, flag }: Values) => {
 };
 /** A range in words a row may be sure of: one bound, or a result's word ("<200", "Negative"). */
 const SURE_RANGE = new RegExp(
-  `^(?:(?:[<>≤≥]\\s?=?|less than|greater than|up to|under|over|below|above|menor (?:de|que|a)|mayor (?:de|que|a)|menos de|m[aá]s de|hasta)\\s?${NUMBER}|${NUMBER}\\s?(?:or (?:less|more|below|above|lower|higher)|o (?:menos|m[aá]s))|[<>≤≥]\\s?=?\\s?\\d+:\\d+)$`,
+  `^(?:(?:[<>]\\s?or\\s?=|[<>≤≥]\\s?=?|less than|greater than|up to|under|over|below|above|menor (?:de|que|a)|mayor (?:de|que|a)|menos de|m[aá]s de|hasta)\\s?${NUMBER}|${NUMBER}\\s?(?:or (?:less|more|below|above|lower|higher)|o (?:menos|m[aá]s))|[<>≤≥]\\s?=?\\s?\\d+:\\d+)$`,
   "i",
 );
 const isWhole = (pattern: RegExp, text: string) => pattern.exec(text)?.[0].length === text.length;
@@ -2758,7 +2795,12 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       labDay(date[0], foreignDates, orderOf(rows[at])),
     );
     // A month's name beside a number in a form nobody reads ("January 9", "09JAN2026") is a date all the same.
-    const named = new RegExp(`(?:^|[^\\p{L}])(?:${MONTH_NAME})(?!\\p{L})`, "u");
+    // Right beside it: a remark's "may" far from its line's number is a word ("a value >125 mg/dL indicates
+    // that they may have").
+    const named = new RegExp(
+      `\\d[^\\p{L}\\p{N}]{0,3}(?:de |of )?(?:${MONTH_NAME})(?!\\p{L})|(?:^|[^\\p{L}])(?:${MONTH_NAME})[^\\p{L}\\p{N}]{0,3}(?:de |del |of )?\\d`,
+      "u",
+    );
     return days.length ||
       !/\d/.test(line) ||
       !named.test(line.replace(/(\d)(?=\p{L})|(\p{L})(?=\d)/gu, "$1$2 "))
@@ -2972,7 +3014,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     // One bound with its unit after it ("<30 mg/g"): the unit is the row's, said once, when it has no other.
     const bound = named.rangeText ? ONE_BOUND.exec(named.rangeText) : null;
     const bounded: Values =
-      bound && UNIT_ALONE.test(bound[2]!) && (!named.unit || named.unit === bound[2])
+      bound && UNIT_ALONE.test(bound[2]!.split(" ")[0]!) && (!named.unit || named.unit === bound[2])
         ? { ...named, rangeText: bound[1]!, unit: bound[2]! }
         : named;
     // A mark nobody explains is no flag to save: the row keeps it in its line, in doubt by its flag.
