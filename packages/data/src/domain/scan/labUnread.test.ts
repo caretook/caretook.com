@@ -1403,6 +1403,41 @@ describe("a row ticks only on what is proved", () => {
         "Chloride 101 mmol/L 98-107",
       ).map((row) => row[0]),
     ).toEqual(["Sodium", "Potassium", "Chloride"]);
+    // Only a lab's table ends so. A pasted page's menu is over no table, and neither is a lone word among
+    // lines with no header: what follows is read as before.
+    expect(
+      names(
+        "Home",
+        "Test Results",
+        "Medications",
+        "Appointments",
+        "Glucose",
+        "104 mg/dL",
+        "Normal range: 70 - 99 mg/dL",
+        "High",
+      ).map((row) => row[0]),
+    ).toEqual(["Glucose"]);
+    expect(
+      names("Sodium 139 mmol/L 135-145", "Follow-up", "Potassium 4.1 mmol/L 3.5-5.1").map((row) => row[0]),
+    ).toEqual(["Sodium", "Potassium"]);
+    // And a new page reads again.
+    expect(
+      readAsIs({
+        lines: [
+          ...typed("Collected: 03/04/2026", HEADS, NA, "Plan", "Return in three months").map((line) => ({
+            ...line,
+            page: 1,
+          })),
+          ...typed("Collected: 03/04/2026", "Potassium 4.1 mmol/L 3.5-5.1", "Chloride 101 mmol/L 98-107").map(
+            (line) => ({
+              ...line,
+              page: 2,
+            }),
+          ),
+        ],
+        barcodes: [],
+      }).map((row) => row.reading.values.name),
+    ).toEqual(["Sodium", "Potassium", "Chloride"]);
     // A test on every metabolic panel, in a table, alone on a line and in a card.
     expect(names(HEADS, NA, "A/G Ratio\t1.8\t\t1.2 - 2.2")).toEqual([
       ["Sodium", true],

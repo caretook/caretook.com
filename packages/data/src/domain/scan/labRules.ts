@@ -2287,7 +2287,10 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     // A visit summary's other sections are no results: off at their heading, on again at a results heading.
     const heading =
       row.cells.length === 1 && !/\d/.test(row.text) ? foldHead(row.text.replace(/[:\s]+$/, "")) : "";
-    if (heading && OTHER_SECTION.test(heading)) {
+    // Only a lab's table ends so: lines with no header over them are each judged by their own shape, and a
+    // pasted page's menu ("Medications") is over no table. A new page starts on again.
+    if (off && at > 0 && pageOf(at) !== pageOf(at - 1)) off = false;
+    if (heading && OTHER_SECTION.test(heading) && (table || across || off)) {
       [table, across, last, off] = [null, null, null, true];
       continue;
     }
