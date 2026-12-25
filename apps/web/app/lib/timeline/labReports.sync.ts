@@ -3,8 +3,13 @@ import type { ActionResult } from "../core/api";
 import type { SyncDb } from "../sync/index";
 
 import { dayStart } from "@caretook/data/domain";
+import { scan } from "@caretook/data/i18n";
 import { removeEntries } from "../assistant/quickEntry.sync";
+import { textOf } from "../i18n/text";
 import { materializeLiveEntry } from "../live-notes/liveEntry.sync";
+import { datedLabResults, loadLabHistoryRows } from "./labHistory.sync";
+import { labsOnDays } from "./labScan";
+import { dayKeyIn } from "./timelineDays";
 import { updateEntry } from "./timeline.sync";
 
 // Lab reports written whole, a Lab results entry each: a scanned page with several dates is a report a date.
@@ -50,4 +55,40 @@ export const addLabReports = async (
   if (saved.ok || !written.length) return saved;
   const removed = await removeEntries(db, written).catch((): ActionResult => refusal);
   return removed.ok ? saved : { ...saved, kept: written };
+};
+
+/**
+ * The group's values as "already here" asks for them, each test on each day it has one, as a scan's review opens:
+ * a report scanned twice must not double the history. `except`: the entry in hand, whose own values are its own.
+ */
+export const labsHere = async (db: SyncDb, groupId: string, except?: string) =>
+  labsOnDays(
+    datedLabResults(await loadLabHistoryRows(db, groupId))
+      .filter(({ entryId }) => entryId !== except)
+      .map(({ result, occurredAt, timeZone }) => ({
+        name: result.name,
+        day: dayKeyIn(occurredAt, timeZone),
+      })),
+  );
+
+/**
+ * What a save of scanned results did, for its Undo: "12 results added", across how many reports where a page had
+ * several dates, and the rows in doubt left unticked, which aren't dropped without a word.
+ */
+export const labsAddedText = ({
+  added,
+  reports,
+  left,
+}: {
+  added: number;
+  reports?: number;
+  left: number;
+}) => {
+  const said = textOf(scan);
+  return [
+    reports
+      ? said("labs.addedAcross", { count: reports, values: added })
+      : said("labs.added", { count: added }),
+    ...(left ? [said("labs.notAdded", { count: left })] : []),
+  ].join(" · ");
 };

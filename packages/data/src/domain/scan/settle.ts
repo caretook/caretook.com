@@ -51,6 +51,16 @@ const growsFrom = (whole: string, part: string) => {
   return at === words.length && !beside(words.at(-1), between[0]);
 };
 
+/**
+ * A number the edge of view cut at its end: "4" of "45", "6320-01" of "6320-018847". The longer one is the number,
+ * though `growsFrom` takes no number for a part of another: this is for a field that is one number and no more.
+ */
+const beginsNumber = (whole: string, part: string) =>
+  /^\d[\d-]*$/.test(part) &&
+  /^\d[\d-]*(?:[.,]\d+)?$/.test(whole) &&
+  whole.length > part.length &&
+  whole.startsWith(part);
+
 const steady = (field: Settling): Settling => {
   if (field.unsure || !field.seen) return field;
   const { value: next } = field.seen;
@@ -106,37 +116,99 @@ export type Filled<Key extends string = string> = Partial<
       value: string;
       said: Record<string, number>;
       last?: { value: string; times: number };
-      /** The last reading that said this value had it in doubt. */
+      /** The value is in doubt: by the last reading that said it, or by `rival`. */
       doubt?: boolean;
       /** And that doubt was of a cut row. */
       cut?: boolean;
+      /** Readings in a row that said this value with no doubt. */
+      clean?: number;
+      /** It stood clean (`FILL_STANDS_AFTER` such readings): a worse look at it later takes nothing from it. */
+      sure?: boolean;
+      /** It took the place of a value that stood clean, which fewer readings have said than said that one. */
+      rival?: boolean;
     }
   >
 >;
 
 /** Readings in a row that change a field: each already weighs every row by how long it was seen. */
 const FILL_CHANGES_AFTER = 3;
+/** Readings in a row, with no doubt, after which a value has stood clean. */
+const FILL_STANDS_AFTER = 3;
+
+/** Whether another value has been said by as many readings as the one that stands. */
+const rivalled = (said: Record<string, number>, stands: string) =>
+  Object.entries(said).some(([other, n]) => other !== stands && n >= said[stands]!);
 
 /**
  * Fill first: a field takes the first value read and is never emptied. It changes only to a reading that says
  * the same and more (a row seen whole after a part of it), to one that more readings have said, or to one that
- * three readings in a row have: a first misreading doesn't hold on for as long as it stood.
+ * three readings in a row have: a first misreading doesn't hold on for as long as it stood. A number that the one
+ * standing begins is that number seen whole (`beginsNumber`), and its cut never takes its place again.
+ *
+ * A value that stood clean keeps that. A later reading that says it again in doubt (a worse or partial look at
+ * the same rows) doesn't doubt it, and doubted readings of another value, three in a row or reading as more of
+ * it, don't take its place until more readings have said them.
+ * Only another value read clean does: three in a row take its place with a "?" (two values each read clean: a
+ * second bottle in view, or a misreading that stood), until more readings have said the new one than said the
+ * old.
  */
 export function fill<Key extends string>(state: Filled<Key>, reading: Reading<Key>): Filled<Key> {
   const next = { ...state };
   for (const [key, value] of Object.entries(reading.values) as [Key, string][]) {
     const field = next[key];
+    const doubted = !!reading.doubt?.includes(key);
     const said = { ...field?.said, [value]: (field?.said[value] ?? 0) + 1 };
-    const grows = field && !same(value, field.value) && growsFrom(value, field.value);
-    const shrinks = field && growsFrom(field.value, value);
+    // A doubted reading takes nothing from a value that stood clean, though it reads as more of it: on a real
+    // bottle a worse look, taken for more, put a "?" on a prescriber read clean for seven seconds.
+    const grows =
+      field &&
+      !(field.sure && doubted) &&
+      !same(value, field.value) &&
+      (growsFrom(value, field.value) || beginsNumber(value, field.value));
+    const shrinks = field && (growsFrom(field.value, value) || beginsNumber(field.value, value));
     const last = { value, times: field?.last?.value === value ? field.last.times + 1 : 1 };
-    const more =
-      field && !shrinks && (said[value]! > (said[field.value] ?? 0) || last.times >= FILL_CHANGES_AFTER);
+    const saidMore = !!field && said[value]! > (said[field.value] ?? 0);
+    const inARow = last.times >= FILL_CHANGES_AFTER && !(field?.sure && doubted);
+    // A guess (a shop no row calls a pharmacy) never takes the place of a value that stands with no doubt on it,
+    // however often it is said: on a real bottle a warning's row misread did, once the pharmacy's row left view.
+    const guessed = doubted && !!field && !field.doubt && !!reading.guessed?.includes(key);
+    const more = field && !shrinks && !guessed && (saidMore || inARow);
     const stands = !field || grows || more ? value : field.value;
-    // The doubt is the value's own: what the last reading to say it thought of it.
-    const doubt = stands === value ? !!reading.doubt?.includes(key) : field?.doubt;
-    const cut = doubt && (stands === value ? !!reading.cut?.includes(key) : field?.cut);
-    next[key] = { value: stands, said, last, ...(doubt && { doubt }), ...(cut && { cut }) };
+    if (field && stands === field.value) {
+      // The value stands. Said again, its doubt is this reading's, unless it has stood clean.
+      const says = value === stands;
+      const clean = says ? (doubted ? 0 : (field.clean ?? 0) + 1) : (field.clean ?? 0);
+      const sure = field.sure || clean >= FILL_STANDS_AFTER;
+      const rival = !!field.rival && rivalled(said, stands);
+      const doubt = rival || (sure ? false : says ? doubted : !!field.doubt);
+      const cut = doubt && !rival && (says ? !!reading.cut?.includes(key) : !!field.cut);
+      next[key] = {
+        value: stands,
+        said,
+        last,
+        ...(doubt && { doubt }),
+        ...(cut && { cut }),
+        ...(clean && { clean }),
+        ...(sure && { sure }),
+        ...(rival && { rival }),
+      };
+      continue;
+    }
+    // A new value stands. Over one that stood clean, and not as more of it, it is one of two clean readings.
+    // More of it (a row seen whole after a part) is taken as it is: marking that too cost a real bottle its
+    // "enough" over a name that was right.
+    const rival = !!field && (field.rival || (!!field.sure && !grows && !saidMore)) && rivalled(said, stands);
+    const doubt = rival || doubted;
+    const cut = doubted && !!reading.cut?.includes(key);
+    next[key] = {
+      value: stands,
+      said,
+      last,
+      ...(doubt && { doubt }),
+      ...(cut && { cut }),
+      ...(!doubted && { clean: 1 }),
+      ...(rival && { rival }),
+    };
   }
   return next;
 }

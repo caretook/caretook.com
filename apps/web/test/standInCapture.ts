@@ -34,6 +34,8 @@ export const capture = {
   sort: (): Promise<Sorted> => Promise.resolve({ failed: "unavailable" }),
   settingsOpened: 0,
   buzzes: 0,
+  /** The camera's picture is held still, reading nothing. */
+  held: false,
   reset: () => {
     listeners.clear();
     Object.assign(capture, {
@@ -43,6 +45,7 @@ export const capture = {
       starts: 0,
       settingsOpened: 0,
       buzzes: 0,
+      held: false,
     });
     Object.assign(capture, {
       windows: [],
@@ -94,6 +97,8 @@ const PLUGIN = {
   },
   place: ({ window }: { window: ScanBox }) => Promise.resolve(void capture.windows.push(window)),
   stop: () => Promise.resolve(void (capture.running = false)),
+  hold: () => Promise.resolve(void (capture.held = true)),
+  resume: () => Promise.resolve(void (capture.held = false)),
   openSettings: () => Promise.resolve(void capture.settingsOpened++),
   buzz: () => Promise.resolve(void capture.buzzes++),
   readPicture: () => {

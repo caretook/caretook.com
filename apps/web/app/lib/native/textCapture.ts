@@ -50,6 +50,8 @@ type TextCapturePlugin = {
   start(options: { window: ScanBox; fast: boolean }): Promise<{ ok: true; reader?: CaptureReader } | Failed>;
   place(options: { window: ScanBox }): Promise<void>;
   stop(): Promise<void>;
+  hold(): Promise<void>;
+  resume(): Promise<void>;
   readPicture(options: { data: string; fast: boolean }): Promise<Seen | Failed>;
   readPdf(options: {
     data: string;
@@ -167,6 +169,20 @@ export async function buzz(): Promise<void> {
   } catch (error) {
     // An app from before it could, say. The screen says the same as the buzz.
     console.warn("The phone didn't buzz", errorKind(error));
+  }
+}
+
+/**
+ * Hold the camera's picture still, reading nothing, or let it run again. An app from before it could does
+ * neither: the page stops listening all the same.
+ */
+export async function holdCapture(held: boolean): Promise<void> {
+  if (!isNativeApp()) return;
+  try {
+    const { TextCapture } = await loadCapture();
+    await (held ? TextCapture.hold() : TextCapture.resume());
+  } catch (error) {
+    console.warn("The camera's picture wasn't held", errorKind(error));
   }
 }
 

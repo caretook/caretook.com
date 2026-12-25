@@ -13,6 +13,8 @@ export type ReviewRow<Key extends string = string> = {
   unsure: readonly Key[];
   /** The printed lines it came from. */
   source: string;
+  /** One record's printed row(s) by value (`ScanRow.from`). */
+  from?: Partial<Record<Key, string>>;
   doubt: "stopped" | "unsure" | "page" | "past" | null;
   /** Its `unsure` doubt is all in the fields `unsure` names: it goes with the last of them. */
   byField?: boolean;
@@ -68,11 +70,12 @@ export function reviewRows<Key extends string>(
   found: readonly ScanRow<Key>[],
   rules: ReviewRules<Key>,
 ): ReviewRow<Key>[] {
-  const rows = found.map(({ reading, source, doubt, byField }, id): ReviewRow<Key> => ({
+  const rows = found.map(({ reading, source, doubt, byField, from }, id): ReviewRow<Key> => ({
     id,
     values: { ...reading.values },
     unsure: reading.unsure,
     source,
+    ...(from && { from }),
     doubt: doubt ?? null,
     ...(byField && { byField }),
     here: rules.isHere(reading.values),
@@ -86,6 +89,19 @@ export function reviewRows<Key extends string>(
     return { ...marked, ticked: clear(marked, rules) };
   });
 }
+
+/**
+ * Rows kept from an earlier look, weighed again: one the group has got since (another scan of the same thing)
+ * says so and loses its tick; one it no longer has (an Undo) only stops saying so.
+ */
+export const weighAgain = <Key extends string>(
+  kept: readonly ReviewRow<Key>[],
+  rules: ReviewRules<Key>,
+): ReviewRow<Key>[] =>
+  kept.map((row) => {
+    const here = rules.isHere(row.values);
+    return here === row.here ? row : { ...row, here, ticked: row.ticked && !here };
+  });
 
 /** A row's doubts once one field's is answered: a doubt that was all in its named fields goes with the last. */
 const answered = <Key extends string>(row: ReviewRow<Key>, key: Key) => {

@@ -1,4 +1,4 @@
-import type { ScanText } from "@caretook/data/domain";
+import type { ScanTarget, ScanText } from "@caretook/data/domain";
 import type { FieldResult, Replayed } from "./replay";
 import type { FieldState, ScanRecording } from "./recording";
 
@@ -7,7 +7,7 @@ import { SCAN_LABELS } from "@caretook/data/scan-labels";
 import { describe, expect, it } from "vitest";
 import { liveReading, READ_EVERY_MS } from "./liveReading";
 import { recorder } from "./recording";
-import { countFields, gatePassed, replay, replayReport, savedRun, withMarks } from "./replay";
+import { countFields, gatePassed, replay, replayBand, replayReport, savedRun, withMarks } from "./replay";
 import { scoreField } from "./scoreScan";
 
 const NAMES = drugNames(["Lisinopril"]);
@@ -220,5 +220,63 @@ describe("the report", () => {
     expect(report).toContain("a.json: strength WRONG -> right");
     expect(report).not.toMatch(/b\.json: \w+ .* -> /);
     expect(report).toContain("2 recordings in both");
+  });
+});
+
+describe("a replay past the word to stop", () => {
+  type Key = "rx" | "count";
+  /** A made-up label of two rows; a row that says BLUR is a worse look, which puts the count in doubt. */
+  const TWO: Pick<ScanTarget<Key>, "read" | "fields"> = {
+    fields: [
+      { key: "rx", hint: "", needed: true },
+      { key: "count", hint: "", needed: true },
+    ],
+    read: ({ lines }) => {
+      const values: Partial<Record<Key, string>> = {};
+      for (const { text } of lines) {
+        if (text.startsWith("RX ")) values.rx = text.slice(3);
+        if (text.startsWith("QTY ")) values.count = text.slice(4);
+      }
+      const blurred = lines.some(({ text }) => text === "BLUR");
+      return { values, unsure: [], ...(blurred && values.count && { doubt: ["count" as const] }) };
+    },
+  };
+  const view = (...texts: string[]): ScanText => ({
+    lines: texts.map((text, i) => ({
+      id: `r${i}`,
+      text,
+      box: { x: 10, y: 20 * i, width: 10 * text.length, height: 20 },
+    })),
+    barcodes: [],
+  });
+  /** A scan of `views`, each in view for three seconds, read as the screen reads. */
+  const recordingOf = (...views: ScanText[]): ScanRecording => {
+    const keeper = recorder({ day: "2026-12-24", fields: ["rx", "count"] });
+    let clock = 1000;
+    for (const one of views) {
+      keeper.see(one, clock);
+      for (let i = 0; i < 15; i++) keeper.readAt((clock += READ_EVERY_MS));
+    }
+    return keeper.finish({ values: {}, unsure: [] }, []);
+  };
+
+  it("says when all stood clean and when the scan said to stop", () => {
+    const { greenAt, band } = replayBand(recordingOf(view("RX 6104427", "QTY 30")), TWO);
+    expect(greenAt).not.toBeNull();
+    expect(band?.cue).toBe("enough");
+    expect(band!.at).toBeGreaterThanOrEqual(greenAt!);
+  });
+
+  // The made-up twin of a real bottle: scanned on past "enough", a right value had another row's words joined on.
+  it("names a field that scanning on past the word to stop would have changed", () => {
+    const on = recordingOf(view("RX 6104427", "QTY 30"), view("RX 6104427", "QTY 30 NO REFILLS"));
+    expect(replayBand(on, TWO).changedAfter).toEqual(["count"]);
+    expect(replayBand(recordingOf(view("RX 6104427", "QTY 30")), TWO).changedAfter).toEqual([]);
+  });
+
+  // And of the other: all green, scanned on, and right values came in doubt.
+  it("drops no value that stood clean when a worse look at it follows", () => {
+    const worse = recordingOf(view("RX 6104427", "QTY 30"), view("RX 6104427", "QTY 30", "BLUR"));
+    expect(replayBand(worse, TWO).dropped).toEqual([]);
   });
 });

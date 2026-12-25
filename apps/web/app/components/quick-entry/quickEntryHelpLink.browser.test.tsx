@@ -112,7 +112,7 @@ describe("the link to the cheat sheet", () => {
     await expect.element(own).toBeVisible();
     // After the box's own button, the X comes first, then the link, then the examples; focus on any is still in the box.
     await userEvent.tab();
-    expect(document.activeElement?.hasAttribute("data-scan-button")).toBe(true);
+    expect(document.activeElement?.hasAttribute("data-quick-file")).toBe(true);
     await userEvent.tab();
     expect(document.activeElement).toBe(tips.querySelector("button"));
     await userEvent.tab();

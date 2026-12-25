@@ -3,6 +3,8 @@ import type { GroupRole } from "../../../../../test/fixtures";
 import { entries, entryMembers } from "@caretook/data/i18n";
 import { describe, expect, test } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
+import { dropWaitingScans } from "~/lib/scan/waitingScans";
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, hoursAgo } from "../../../../../test/fixtures";
 import { found, waitUntil } from "../../../../../test/found";
@@ -17,8 +19,14 @@ const { menu } = entries.text;
 const VISIT = fx.event({ title: "Knee follow-up", occurredAt: hoursAgo(-24) });
 const NOTE = fx.note({ text: "Slept through", occurredAt: hoursAgo(3) });
 
-const open = (id: string, role: GroupRole = "caretaker") =>
-  renderWithDevice({ route: PROVIDER_ROUTES, url: entryUrl(id), role, fixtures: [directory(), VISIT, NOTE] });
+const open = (id: string, role: GroupRole = "caretaker", frame = false) =>
+  renderWithDevice({
+    route: PROVIDER_ROUTES,
+    url: entryUrl(id),
+    role,
+    frame,
+    fixtures: [directory(), VISIT, NOTE],
+  });
 
 /** What the page's own buttons would say to do what the menu's Manage items or Prepare does. */
 const MANAGE: readonly string[] = [menu.manageProviders, menu.manageCaretakers];
@@ -70,6 +78,19 @@ describe("the entry page's ⋯ menu", () => {
     expect(now).not.toContain(menu.prepare);
   });
 
+  test("a note's Read as opens Jot on its words; the note stays as it is", async () => {
+    // Jot is the app frame's.
+    const device = await open(NOTE.id, "caretaker", true);
+    const stored = () => device.query("SELECT * FROM timeline_entry WHERE id = ?", [NOTE.id]);
+    const before = await stored();
+    await choose(menu.readAs);
+    await found(() => document.querySelector("[data-quick-line]"));
+    expect(await stored()).toEqual(before);
+    expect(await device.queued()).toEqual([]);
+    dropWaitingScans();
+    closeQuickEntry();
+  });
+
   test("a viewer of an upcoming event: neither, inline or in the ⋯", async () => {
     const device = await open(VISIT.id, "viewer");
     await addLink();
@@ -78,5 +99,10 @@ describe("the entry page's ⋯ menu", () => {
     const now = await menuItems();
     expect(managing(now)).toEqual([]);
     expect(now).not.toContain(menu.prepare);
+  });
+
+  test("a viewer of a note has no Read as", async () => {
+    await open(NOTE.id, "viewer", true);
+    expect(await menuItems()).not.toContain(menu.readAs);
   });
 });

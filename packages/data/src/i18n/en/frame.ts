@@ -131,6 +131,9 @@ export const frame = defineNamespace("frame", {
   },
   /** Help pressed with no connection. */
   helpOffline: "Help needs a connection. Try again when you're back online.",
+  /** The Jot button with lines waiting in it, unsaved. */
+  jotWaiting_one: "Jot, {{count}} waiting",
+  jotWaiting_other: "Jot, {{count}} waiting",
   undoFailed: "Couldn't undo that. Try again.",
   /** An edit's Undo toast, for every kind of record. */
   saved: "Saved: {{name}}",
