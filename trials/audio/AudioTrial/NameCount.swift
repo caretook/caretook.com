@@ -17,6 +17,15 @@ struct NameCount: Codable, Hashable {
     /// Taught medicines heard where only ordinary words were said.
     var falseMedicines: [String]
     var swaps: [Swap]
+    /// Every medicine heard that the line didn't say: a taught name, a control or a look-alike, a false one and a
+    /// swap's included. Nil in results from before it was counted.
+    var otherMedicines: [String]?
+}
+
+/// One stretch of the heard text and how sure the phone said it was of it, 0 to 1.
+struct Sureness: Codable, Hashable {
+    var text: String
+    var confidence: Double
 }
 
 /// One line as one way heard it. `heard` is nil when listening failed, and `failure` says how.
@@ -29,6 +38,37 @@ struct Row: Codable, Hashable {
     var failure: String?
     var milliseconds: Int?
     var count: NameCount
+    /// Whether the line's last word is the heard text's last word.
+    var lastWordRight: Bool?
+    /// The heard text in stretches with the phone's confidence, where it was asked for.
+    var sureness: [Sureness]?
+    /// Live only: milliseconds from the tap on Stop to the final text, the 0.6 s of going on included.
+    var stopToFinal: Int?
+    /// Live only: whether a word shown was later replaced; `changedEarlier` leaves out the word still being said.
+    var changed: Bool?
+    var changedEarlier: Bool?
+}
+
+/// Whether the line's last word is the last word heard. "a.m." is "AM"; a number may be in digits.
+func lastWordRight(line: ScriptLine, heard: String) -> Bool {
+    func last(_ text: String) -> String {
+        let word = text.split(whereSeparator: \.isWhitespace).last.map { plainWords(String($0)).joined() } ?? ""
+        return numbers[word] ?? word
+    }
+    return !last(heard).isEmpty && last(heard) == last(line.text)
+}
+
+private let numbers = [
+    "one": "1", "two": "2", "four": "4", "five": "5", "eight": "8", "nine": "9", "ten": "10", "fifteen": "15",
+    "forty": "40",
+]
+
+/// Whether a text shown while listening was changed by the final one: its words aren't how the final text starts.
+/// `earlier` leaves out the shown text's last word, which was still being said.
+func wasChanged(shown: String, final: String, earlier: Bool) -> Bool {
+    var words = plainWords(shown)
+    if earlier { words = Array(words.dropLast()) }
+    return Array(plainWords(final).prefix(words.count)) != words
 }
 
 /// A line read and recorded.
@@ -108,8 +148,9 @@ private struct Alignment {
     }
 }
 
-/// Counts a line's names in what was heard. `taught` is the taught medicines. A name is right only as the word itself.
-func countNames(line: ScriptLine, heard: String, taught: [String]) -> NameCount {
+/// Counts a line's names in what was heard. `taught` is the taught medicines, `otherKnown` the other medicine
+/// names known: controls and look-alikes. A name is right only as the word itself.
+func countNames(line: ScriptLine, heard: String, taught: [String], otherKnown: [String] = []) -> NameCount {
     let said = plainWords(line.text)
     let words = plainWords(heard)
     let alignment = Alignment(said, words)
@@ -158,6 +199,13 @@ func countNames(line: ScriptLine, heard: String, taught: [String]) -> NameCount 
         }
     }
 
+    // Any known medicine heard more often than the line says it.
+    var others: [(name: String, at: Int)] = []
+    for name in Set(taught + otherKnown) {
+        others += places(of: name, in: words).dropFirst(places(of: name, in: said).count).map { (name, $0) }
+    }
+    others.sort { $0.at < $1.at }
+
     return NameCount(
         medicinesSaid: line.medicines,
         medicinesHeard: right(line.medicines),
@@ -166,7 +214,8 @@ func countNames(line: ScriptLine, heard: String, taught: [String]) -> NameCount 
         controlsSaid: line.controls,
         controlsHeard: right(line.controls),
         falseMedicines: falseMedicines,
-        swaps: swaps
+        swaps: swaps,
+        otherMedicines: others.map(\.name)
     )
 }
 
@@ -177,6 +226,8 @@ struct Mark: Hashable {
     var heard: Int
     var said: Int
     var falseMedicines: Int
+    /// Lines with a medicine the line didn't say: beside the mark, not in it.
+    var otherLines: Int = 0
     var linesRead: Int
     /// Whether this way has a result for every line those readers read.
     var complete: Bool
@@ -186,6 +237,9 @@ struct Mark: Hashable {
             && heard * 10 >= said * 9
             && falseMedicines * 24 <= linesRead
     }
+
+    /// The stricter reading, beside the mark: at most 1 line in 24 with another medicine or a false one.
+    var passedStrictly: Bool { passed && otherLines * 24 <= linesRead }
 }
 
 /// The mark for one way. A failed listen is a miss, and a reader who stopped part way isn't counted.
@@ -210,6 +264,7 @@ func mark(_ way: Way, takes: [Take], rows: [Row], script: Script) -> Mark {
             guard row.heard != nil else { continue }
             mark.heard += row.count.medicinesHeard.count
             mark.falseMedicines += row.count.falseMedicines.count
+            if !(row.count.otherMedicines ?? []).isEmpty { mark.otherLines += 1 }
         }
     }
     return mark

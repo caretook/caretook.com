@@ -30,7 +30,7 @@ let english = script.english
 let spanish = script.spanish
 func line(_ number: Int, _ lines: Script.Lines = english) -> ScriptLine { lines.lines.first { $0.line == number }! }
 func count(_ line: ScriptLine, _ heard: String, _ lines: Script.Lines = english) -> NameCount {
-    countNames(line: line, heard: heard, taught: lines.taughtMedicines)
+    countNames(line: line, heard: heard, taught: lines.taughtMedicines, otherKnown: lines.otherKnown)
 }
 
 // Names
@@ -66,6 +66,32 @@ check(count(twice, "Metformin now, met for men later").medicinesHeard.count == 1
 check(count(twice, twice.text).medicinesHeard.count == 2, "a repeated name heard twice")
 got = count(line(1), "Gave metformin metformin at eight")
 check(got.medicinesHeard.count == 1 && got.falseMedicines == ["Metformin"], "a name heard once too often")
+
+// Another medicine
+got = count(line(3), "Gave Lispro 10 mg at 8:15 AM")
+check(got.otherMedicines == ["Lispro"] && got.falseMedicines.isEmpty && got.swaps.isEmpty, "a look-alike is another medicine")
+check(count(line(3), "Gave Lisinopril 10 mg at 8:15 AM").otherMedicines == [], "a right name isn't another medicine")
+check(count(line(14), "Administered one tablet of lisp").otherMedicines == [], "a cut name isn't another medicine")
+check(count(line(6), "Gave two acetaminophen for knee pain.").otherMedicines == ["Acetaminophen"], "a swap is one too")
+check(count(line(16), "Gave evening Lasix.").otherMedicines == ["Lasix"], "a false medicine is one too")
+check(count(line(1), "Gave gabapentin at eight").otherMedicines == ["Gabapentin"], "a control not said is one too")
+check(count(line(23), line(23).text).otherMedicines == [], "a control said isn't")
+check(count(line(13, spanish), "La doctora Álvarez dijo que suspendiera la torasemida", spanish).otherMedicines == ["Torasemida"], "a Spanish look-alike")
+
+// The last word
+check(lastWordRight(line: line(3), heard: "Gave Lisinopril 10 mg at 8:15 AM"), "a.m. is AM")
+check(lastWordRight(line: line(3), heard: "Gave Lisinopril 10 mg at 8:15 a.m.?"), "a.m. with a mark after")
+check(!lastWordRight(line: line(7), heard: "Acetaminophen 500 mg two tablets at"), "a lost last word")
+check(!lastWordRight(line: line(14), heard: "Administered one tablet of lisp"), "a cut last word")
+check(lastWordRight(line: line(15), heard: "gave metformin and lisinopril at 8 skipped the lasix"), "a last name")
+check(lastWordRight(line: line(22), heard: "Riverside dialysis moved Tuesday to 10"), "a number in digits")
+check(!lastWordRight(line: line(9), heard: ""), "nothing heard")
+
+// Words changed while listening
+check(!wasChanged(shown: "Gave met", final: "Gave metformin at eight", earlier: true), "a word still being said")
+check(wasChanged(shown: "Gave met", final: "Gave metformin at eight", earlier: false), "the same, counted strictly")
+check(wasChanged(shown: "Game at for", final: "Gave metformin at eight", earlier: true), "an earlier word replaced")
+check(!wasChanged(shown: "Gave Metformin", final: "Gave metformin at eight.", earlier: false), "only more words")
 
 // The mark
 let quiet = script.lines(of: .quiet)
@@ -104,9 +130,17 @@ check(pass(takes(1) + takes(2), rows(1)) == nil, "a second reader not heard yet"
 check(pass(takes(1) + takes(2, Array(quiet.prefix(3))), rows(1)) == .hints, "a part-read reader isn't counted")
 check(pass(takes(1), rows(1, .plain) + rows(1, .newer) + rows(1, .keyboard)) == nil, "only a taught way passes")
 check(pass(takes(1), rows(1, .hints, [1: "Gave it"]) + rows(1, .model)) == .model, "the best taught way")
+var marked = mark(.hints, takes: takes(1), rows: rows(1, .hints, [3: "Gave Lispro 10 mg at 8:15 AM", 6: "Gave two acetaminophen for knee pain."]), script: script)
+check(marked.otherLines == 2 && !marked.passedStrictly && marked.falseMedicines == 0, "other medicines are counted beside the mark")
+marked = mark(.hints, takes: takes(1), rows: rows(1, .hints, [6: "Gave two acetaminophen for knee pain."]), script: script)
+check(marked.passed && marked.passedStrictly, "one line with another medicine passes the stricter reading")
 
 // The script
 check(english.lines.count == 24 && spanish.lines.count == 14 && script.lines(of: .noise).count == 8, "line counts")
+check(script.lines(of: .tail).map(\.line) == [7, 9, 14, 3, 12, 15, 5, 8, 13, 19], "the short reading's lines, in order")
+check(script.lines(of: .tailNoise) == script.lines(of: .tail), "the same lines with noise")
+check(Way.hearing(.tail).allSatisfy { $0.hasHints && $0.asksConfidence } && Way.hearing(.quiet) == [.plain, .hints], "the ways heard")
+check(Way.first.allSatisfy { $0.endsAtTap && $0.silenceAfter == 0 }, "the first reading's ways end at the tap")
 for lines in [english, spanish] {
     for line in lines.lines {
         for name in line.medicines + line.providers + line.controls {
@@ -114,12 +148,20 @@ for lines in [english, spanish] {
         }
         check(namesIn(line.text, of: lines.taughtMedicines) == line.medicines, "line \(line.line) lists its medicines")
         check(namesIn(line.text, of: lines.controls) == line.controls, "line \(line.line) lists its controls")
+        check(namesIn(line.text, of: lines.lookAlikes).isEmpty, "line \(line.line) says no look-alike")
     }
+    let known = (lines.taughtMedicines + lines.controls).map { plainWords($0).joined(separator: " ") }
+    for name in lines.lookAlikes {
+        check(!known.contains(plainWords(name).joined(separator: " ")), "\(name) isn't taught or a control")
+        check(plainWords(name).count == 1, "\(name) is one word")
+    }
+    check(Set(lines.lookAlikes).count == lines.lookAlikes.count, "no look-alike twice")
 }
 let visit = script.visitLine
 got = count(visit, visit.text)
 check(got.medicinesHeard == visit.medicines && got.falseMedicines.isEmpty && got.swaps.isEmpty, "the visit matches itself")
 check(visit.medicines.count == 15 && visit.controls.count == 2, "the visit's names")
+check(namesIn(visit.text, of: english.lookAlikes).isEmpty, "the visit says no look-alike")
 for (language, templates) in taughtTemplates {
     let read = (script[language].lines.map(\.text) + [visit.text]).map { " " + plainWords($0).joined(separator: " ") + " " }
     for template in templates {
@@ -145,6 +187,17 @@ for lines in [english, spanish] {
 check(changed == 0, "no script line read right is changed by mending (\(changed) are)")
 check(mend(visit.text) == visit.text, "the visit read right isn't changed by mending")
 check(mend("Mom lasts longer on the basics, and the tile floor is slippery.") == "Mom lasts longer on the basics, and the tile floor is slippery.", "ordinary words stay")
+
+// Results from an earlier build, and from this one, are still read
+struct Saved: Decodable { var rows: [Row] }
+let rowsFile = CommandLine.arguments.count > 2 ? URL(fileURLWithPath: CommandLine.arguments[2]) : folder.appendingPathComponent("checks/results.json")
+if let saved = try? JSONDecoder().decode(Saved.self, from: Data(contentsOf: rowsFile)) {
+    check(!saved.rows.isEmpty, "the results file has rows")
+    check(saved.rows.contains { $0.count.otherMedicines == nil } || CommandLine.arguments.count > 2, "a row from before other medicines were counted")
+    if CommandLine.arguments.count > 2 { print("\(saved.rows.count) rows read from the file given.") }
+} else {
+    check(false, "the results file's rows can be read")
+}
 
 // Pieces
 let long = Array(repeating: visit.text, count: 3).joined(separator: "\n")

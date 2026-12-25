@@ -139,7 +139,7 @@ struct CheckView: View {
                 add(name, false, "clip missing")
                 continue
             }
-            for way in Way.hearing {
+            for way in Way.first {
                 doing = "Hearing a test clip: \(way.title)"
                 let heard = await Listener.listen(file: file, language: language, way: way, names: store.script[language].taught)
                 add("\(name), \(way.title.lowercased())", !(heard.text ?? "").isEmpty, Self.say(heard))
@@ -206,7 +206,7 @@ struct CheckView: View {
             return
         }
         do {
-            _ = try recorder.finishLine()
+            _ = try await recorder.finishLine(tail: 0)
             recorder.close()
         } catch {
             add("Your voice", false, failureKind(error))
@@ -232,7 +232,7 @@ struct CheckView: View {
         do {
             try recorder.startLine(take)
             try? await Task.sleep(for: .seconds(1))
-            let file = try AVAudioFile(forReading: Recorder.file(try recorder.finishLine()))
+            let file = try AVAudioFile(forReading: Recorder.file(try await recorder.finishLine(tail: 0).take))
             let seconds = Double(file.length) / file.processingFormat.sampleRate
             add("Recording", seconds > 0.5, "\(seconds.formatted(.number.precision(.fractionLength(1)))) s kept")
         } catch {

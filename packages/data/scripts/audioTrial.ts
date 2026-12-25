@@ -8,10 +8,11 @@ import { CAST_CONTEXT } from "./jot/phrases";
 import { entriesOf, scoreLine } from "./jot/score";
 
 // Reads the audio trial's results file and prints, per way of listening, the
-// names right and the lines Jot reads as it reads the typed line.
+// names right, any other medicine heard, last words, the lines Jot reads as it
+// reads the typed line, and how many wrong lines a few rules would call unsure.
 // Run: pnpm --filter @caretook/data exec tsx scripts/audioTrial.ts <absolute path>
 
-type Round = "quiet" | "noise" | "spanish";
+type Round = "quiet" | "noise" | "spanish" | "tail" | "tailNoise";
 type Row = {
   reader: number;
   round: Round;
@@ -30,11 +31,34 @@ type Row = {
     falseMedicines: string[];
     swaps: { said: string; heard: string }[];
   };
+  /** The heard text in stretches, with the phone's confidence in each. */
+  sureness?: { text: string; confidence: number }[];
+  stopToFinal?: number;
+  changed?: boolean;
+  changedEarlier?: boolean;
 };
-type Script = Record<"english" | "spanish", { lines: { line: number; text: string }[] }>;
+type Lines = {
+  taughtMedicines: string[];
+  controls: string[];
+  lookAlikes: string[];
+  lines: { line: number; text: string; medicines: string[] }[];
+};
+type Script = Record<"english" | "spanish", Lines>;
 
-const ROUNDS: readonly Round[] = ["quiet", "noise", "spanish"];
-const WAYS = ["keyboard", "plain", "hints", "model", "newer", "mended"];
+const ROUNDS: readonly Round[] = ["quiet", "noise", "spanish", "tail", "tailNoise"];
+const WAYS = [
+  "keyboard",
+  "plain",
+  "hints",
+  "model",
+  "newer",
+  "mended",
+  "cut",
+  "whole",
+  "cutSilence",
+  "wholeSilence",
+  "live",
+];
 
 /** A line without its final period, which a transcriber adds; "a.m." and "p.m." stay whole. */
 const withoutPeriod = (text: string) => {
@@ -79,8 +103,141 @@ if (!file || !path.isAbsolute(file)) {
 const { rows } = JSON.parse(readFileSync(file, "utf8")) as { rows: Row[] };
 const scriptFile = new URL("../../../trials/audio/AudioTrial/script.json", import.meta.url);
 const script = JSON.parse(readFileSync(fileURLToPath(scriptFile), "utf8")) as Script;
-const typedLine = ({ round, line }: Pick<Row, "round" | "line">) =>
-  script[round === "spanish" ? "spanish" : "english"].lines.find((l) => l.line === line)?.text ?? "";
+const linesOf = ({ round }: Pick<Row, "round">) => script[round === "spanish" ? "spanish" : "english"];
+const typedLine = (row: Pick<Row, "round" | "line">) =>
+  linesOf(row).lines.find((l) => l.line === row.line)?.text ?? "";
+
+// ---------------------------------------------------------------------------
+// Words and names, as the app's NameCount.swift counts them
+// ---------------------------------------------------------------------------
+
+/** A text's words, without case, accents or punctuation; "Dr." is written out. */
+const plainWords = (text: string) =>
+  text
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .split(/[^\p{L}\p{N}]+/u)
+    .filter(Boolean)
+    .map((word) => (word === "dr" ? "doctor" : word === "dra" ? "doctora" : word));
+
+/** How often a name is in a text's words. */
+const timesIn = (name: string, words: readonly string[]) => {
+  const wanted = plainWords(name);
+  let [found, at] = [0, 0];
+  while (at + wanted.length <= words.length) {
+    const here = wanted.every((word, i) => words[at + i] === word);
+    found += here ? 1 : 0;
+    at += here ? wanted.length : 1;
+  }
+  return found;
+};
+
+/** Every medicine heard that the line didn't say: a taught name, a control or a look-alike. */
+const otherMedicines = (row: Row) => {
+  const { taughtMedicines, controls, lookAlikes } = linesOf(row);
+  const [said, heard] = [plainWords(typedLine(row)), plainWords(row.heard ?? "")];
+  return [...new Set([...taughtMedicines, ...controls, ...lookAlikes])].filter(
+    (name) => timesIn(name, heard) > timesIn(name, said),
+  );
+};
+
+const NUMBERS: Partial<Record<string, string>> = {
+  one: "1",
+  two: "2",
+  four: "4",
+  five: "5",
+  eight: "8",
+  nine: "9",
+  ten: "10",
+  fifteen: "15",
+  forty: "40",
+};
+const lastWord = (text: string) => {
+  const word = plainWords(text.trim().split(/\s+/).at(-1) ?? "").join("");
+  return NUMBERS[word] ?? word;
+};
+/** Whether the line's last word is the last word heard. */
+const lastWordRight = (row: Row) =>
+  lastWord(row.heard ?? "") !== "" && lastWord(row.heard ?? "") === lastWord(typedLine(row));
+
+const namesMissed = ({ count }: Row) =>
+  (["medicines", "providers", "controls"] as const).some(
+    (kind) => count[`${kind}Heard`].length < count[`${kind}Said`].length,
+  );
+/** A line is wrong when a name is missing, another medicine is heard, or its last word is lost. */
+const isWrong = (row: Row) => namesMissed(row) || otherMedicines(row).length > 0 || !lastWordRight(row);
+
+// ---------------------------------------------------------------------------
+// Unsure by rule: what a microphone button could doubt without asking the phone
+// ---------------------------------------------------------------------------
+
+/** Letters a hearing mixes up: a change within a group costs half. As the app's Mend.swift. */
+const ALIKE = ["aeiouy", "cszx", "ckqg", "bp", "dt", "fv", "mn", "gj"];
+const cost = (a: string, b: string) =>
+  a === b ? 0 : ALIKE.some((group) => group.includes(a) && group.includes(b)) ? 0.5 : 1;
+const distance = (a: string, b: string) => {
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 0; i < a.length; i++) {
+    const next = [i + 1];
+    for (let j = 0; j < b.length; j++) {
+      next.push(
+        Math.min((row[j] ?? 0) + cost(a.charAt(i), b.charAt(j)), (row[j + 1] ?? 0) + 1, (next[j] ?? 0) + 1),
+      );
+    }
+    row = next;
+  }
+  return row[b.length] ?? 0;
+};
+
+/** How far off a stretch of one to three words may be from a medicine and still be taken for it, by its length. */
+const NEAR = 0.34;
+/** A group medicine that a word, or up to three in a row, is close to without being it. */
+const nearMedicine = (heard: string, medicines: readonly string[]) => {
+  const words = plainWords(heard);
+  const names = medicines.map((name) => plainWords(name).join(""));
+  for (let start = 0; start < words.length; start++) {
+    for (let length = 1; length <= 3 && start + length <= words.length; length++) {
+      const stretch = words.slice(start, start + length);
+      if (stretch.some((word) => names.includes(word))) continue;
+      const letters = stretch.join("");
+      if (letters.length < 5) continue;
+      const near = names.find((name) => distance(letters, name) / name.length <= NEAR);
+      if (near) return `${stretch.join(" ")} ~ ${near}`;
+    }
+  }
+  return undefined;
+};
+
+const DOSE_SHAPE =
+  /\b(gave|give|took|skipped|skip|refused|administered|tablets?|drops? of)\b|\b\d+\s*(mg|ml|milligrams?|milliliters?)\b/i;
+const CANT_END = new Set(["at", "of", "the", "and", "to", "a", "an", "with", "for", "in", "on"]);
+
+/** Why a heard line would be shown as unsure; empty when no rule doubts it. English only. */
+const unsure = (row: Row) => {
+  const heard = row.heard ?? "";
+  const { taughtMedicines, controls, lookAlikes } = linesOf(row);
+  const words = plainWords(heard);
+  const why: string[] = [];
+  let doses: boolean;
+  try {
+    // A dose of a group medicine, or a whole round given ("evening meds"), is read without doubt.
+    doses = read(heard).some(
+      (entry) => (entry.kind === "dose" || entry.kind === "medTime") && !entry.blocked,
+    );
+  } catch {
+    doses = false;
+  }
+  const medicine = taughtMedicines.some((name) => timesIn(name, words) > 0);
+  if (DOSE_SHAPE.test(heard) && !medicine && !doses) why.push("a dose with no medicine of the group");
+  const other = [...controls, ...lookAlikes].find((name) => timesIn(name, words) > 0);
+  const near = nearMedicine(heard, taughtMedicines);
+  if (other) why.push(`another medicine (${other})`);
+  else if (near) why.push(`close to a medicine (${near})`);
+  if (CANT_END.has(words.at(-1) ?? "")) why.push("ends on a word that can't end a line");
+  if (!words.length) why.push("nothing heard");
+  return why;
+};
 
 const unlike = script.english.lines.filter((l) => !readsAlike(l.text, l.text));
 if (unlike.length) {
@@ -88,6 +245,11 @@ if (unlike.length) {
   process.exit(1);
 }
 
+const middle = (some: readonly number[]) => {
+  const sorted = [...some].sort((a, b) => a - b);
+  const value = sorted[Math.floor(sorted.length / 2)];
+  return value === undefined ? "" : Number.isInteger(value) ? value : value.toFixed(2);
+};
 const total = (some: readonly Row[], key: keyof Row["count"]) =>
   some.reduce((sum, row) => sum + row.count[key].length, 0);
 const share = (some: readonly Row[], heard: keyof Row["count"], said: keyof Row["count"]) =>
@@ -113,11 +275,18 @@ for (const round of ROUNDS) {
           controls: share(some, "controlsHeard", "controlsSaid"),
           false: total(some, "falseMedicines"),
           swaps: total(some, "swaps"),
+          "other medicine, lines": some.filter((row) => otherMedicines(row).length).length,
+          "last word": `${some.filter(lastWordRight).length}/${some.length}`,
           failed: some.filter((row) => row.heard === undefined).length,
           ...(round !== "spanish" && {
             jot: `${some.filter((row) => readsAlike(row.heard ?? "", typedLine(row))).length}/${some.length}`,
           }),
           "middle ms": times[Math.floor(times.length / 2)] ?? "",
+          ...(way === "live" && {
+            "stop to text, middle ms": middle(some.flatMap((row) => row.stopToFinal ?? [])),
+            "a word changed": `${some.filter((row) => row.changed).length}/${some.length}`,
+            "an earlier word changed": `${some.filter((row) => row.changedEarlier).length}/${some.length}`,
+          }),
         };
       });
   });
@@ -126,13 +295,128 @@ for (const round of ROUNDS) {
   console.table(table);
 }
 
+console.log("\nThe mark, quiet room, per taught way and reader who read all 24 lines");
+for (const way of ["hints", "model"]) {
+  for (const reader of [...new Set(rows.map((row) => row.reader))].sort()) {
+    const some = rows.filter((row) => row.round === "quiet" && row.way === way && row.reader === reader);
+    if (some.length !== script.english.lines.length) continue;
+    const [heard, said] = [total(some, "medicinesHeard"), total(some, "medicinesSaid")];
+    const falseOnes = total(some, "falseMedicines");
+    const others = some.filter((row) => otherMedicines(row).length).length;
+    const carded = heard * 10 >= said * 9 && falseOnes * 24 <= some.length;
+    console.log(
+      `${way}, reader ${reader}: ${heard}/${said} names, ${falseOnes} ordinary words made a medicine: ` +
+        `${carded ? "met" : "missed"} as carded; ${others} of ${some.length} lines with another medicine: ` +
+        `${carded && others * 24 <= some.length ? "met" : "missed"} by the stricter reading`,
+    );
+  }
+}
+
+console.log("\nAnother medicine heard: a taught name, a control or a look-alike the line didn't say");
+for (const row of rows) {
+  const others = otherMedicines(row);
+  if (others.length)
+    console.log(
+      `${row.round} ${row.way}, reader ${row.reader}, line ${row.line}: ${others.join(", ")}: ` +
+        `"${typedLine(row)}" -> "${row.heard ?? ""}"`,
+    );
+}
+
+console.log("\nHeard words the line didn't say, per way (numbers and units written alike)");
+const UNITS: Partial<Record<string, string>> = { milligrams: "mg", milliliters: "ml", milligram: "mg" };
+const alike = (text: string) =>
+  plainWords(text.replace(/\b([ap])\.m\./gi, "$1m")).map((word) => NUMBERS[word] ?? UNITS[word] ?? word);
+for (const round of ROUNDS) {
+  for (const way of WAYS) {
+    const strange = new Map<string, number>();
+    for (const row of rows.filter((r) => r.round === round && r.way === way)) {
+      const said = new Set(alike(typedLine(row)));
+      for (const word of alike(row.heard ?? ""))
+        if (!said.has(word)) strange.set(word, (strange.get(word) ?? 0) + 1);
+    }
+    if (strange.size)
+      console.log(
+        `${round} ${way}: ${[...strange].map(([word, n]) => (n > 1 ? `${word} x${n}` : word)).join(", ")}`,
+      );
+  }
+}
+
+console.log(
+  "\nUnsure by rule (English): a line is wrong when a name is missing, another medicine is heard or its last word is lost",
+);
+const share2 = (some: readonly Row[], of: readonly Row[]) => `${some.length}/${of.length}`;
+const doubted = rows.filter((row) => row.round !== "spanish" && row.heard !== undefined);
+console.table(
+  ROUNDS.flatMap((round) =>
+    WAYS.flatMap((way) => {
+      const some = doubted.filter((row) => row.round === round && row.way === way);
+      if (!some.length) return [];
+      const [wrong, right] = [some.filter(isWrong), some.filter((row) => !isWrong(row))];
+      const differs = right.filter((row) => !readsAlike(row.heard ?? "", typedLine(row)));
+      const flagged = (few: readonly Row[]) => few.filter((row) => unsure(row).length);
+      return [
+        {
+          round,
+          way,
+          "wrong lines flagged": share2(flagged(wrong), wrong),
+          "right lines flagged": share2(flagged(right), right),
+          "right, Jot reads differently, flagged": share2(flagged(differs), differs),
+        },
+      ];
+    }),
+  ),
+);
+for (const row of doubted) {
+  const why = unsure(row);
+  if (!why.length && !isWrong(row)) continue;
+  console.log(
+    `${isWrong(row) ? "wrong" : "right"}, ${why.length ? `flagged (${why.join("; ")})` : "NOT flagged"}: ` +
+      `${row.round} ${row.way}, reader ${row.reader}, line ${row.line}: "${row.heard ?? ""}"`,
+  );
+}
+
+const withSureness = rows.filter((row) => row.sureness?.length);
+if (withSureness.length) {
+  console.log(
+    "\nConfidence, 0 to 1, per round and way: stretches with a right name against stretches in lines that lost a name",
+  );
+  for (const round of ROUNDS) {
+    for (const way of WAYS) {
+      const rightNames: number[] = [];
+      const wrongWords: number[] = [];
+      const rest: number[] = [];
+      for (const row of withSureness.filter((r) => r.round === round && r.way === way)) {
+        const said = new Set(alike(typedLine(row)));
+        const names = linesOf(row).lines.find((l) => l.line === row.line)?.medicines ?? [];
+        for (const { text, confidence } of row.sureness ?? []) {
+          const words = alike(text);
+          if (!words.length) continue;
+          if (names.some((name) => timesIn(name, plainWords(text)) > 0)) rightNames.push(confidence);
+          else if (namesMissed(row) && words.some((word) => !said.has(word))) wrongWords.push(confidence);
+          else rest.push(confidence);
+        }
+      }
+      if (!rightNames.length && !wrongWords.length && !rest.length) continue;
+      const line = (some: number[]) =>
+        some.length
+          ? `${some.length} (lowest ${Math.min(...some).toFixed(2)}, middle ${middle(some)}, highest ${Math.max(...some).toFixed(2)})`
+          : "none";
+      console.log(
+        `${round} ${way}: right names ${line(rightNames)}; unsaid words where a name was lost ${line(wrongWords)}; the rest ${line(rest)}`,
+      );
+    }
+  }
+  console.log("Stretches per line, to show how fine the phone's confidence is:");
+  for (const row of withSureness.slice(0, 6))
+    console.log(
+      `${row.round} ${row.way}, line ${row.line}: ${(row.sureness ?? []).map((s) => `"${s.text.trim()}" ${s.confidence.toFixed(2)}`).join(" | ")}`,
+    );
+}
+
 console.log("\nMisses and harms, said against heard");
 for (const row of rows) {
   const { count } = row;
-  const missed = (["medicines", "providers", "controls"] as const).some(
-    (kind) => count[`${kind}Heard`].length < count[`${kind}Said`].length,
-  );
-  if (!missed && !count.falseMedicines.length && !count.swaps.length) continue;
+  if (!namesMissed(row) && !count.falseMedicines.length && !count.swaps.length) continue;
   const harms = [
     ...count.falseMedicines.map((name) => `false: ${name}`),
     ...count.swaps.map((swap) => `${swap.said} heard as ${swap.heard}`),

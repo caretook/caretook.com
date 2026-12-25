@@ -124,11 +124,12 @@ struct VisitView: View {
         for way in [best, .newer] {
             working = "Writing the visit out: \(way.title.lowercased())"
             let heard = await Listener.listen(
-                file: Recorder.visitFile, language: .english, way: way, names: english.taught, setting: .room, limit: 900
+                file: Recorder.visitFile, language: .english, way: way, names: english.taught, setting: .room, limit: 900,
+                silenceAfter: way == .newer ? 0 : 0.5
             )
             var hearing = RoomHearing(
                 way: way, heard: heard.text, failure: heard.failure, milliseconds: heard.milliseconds,
-                count: countNames(line: line, heard: heard.text ?? "", taught: english.taughtMedicines)
+                count: countNames(line: line, heard: heard.text ?? "", taught: english.taughtMedicines, otherKnown: store.script.visitControls + english.lookAlikes)
             )
             // Saved before the model is asked, so a crash there loses no transcript.
             store.results.visitHeard.append(hearing)
@@ -141,7 +142,7 @@ struct VisitView: View {
                 let mended = mendNames(text, names: english.taughtMedicines)
                 store.results.visitHeard.append(RoomHearing(
                     way: .mended, heard: mended, failure: nil, milliseconds: heard.milliseconds,
-                    count: countNames(line: line, heard: mended, taught: english.taughtMedicines)
+                    count: countNames(line: line, heard: mended, taught: english.taughtMedicines, otherKnown: store.script.visitControls + english.lookAlikes)
                 ))
             }
         }
@@ -176,9 +177,10 @@ struct VisitView: View {
         let line = store.script.visitLine
         Task {
             let heard = await Listener.listen(
-                file: Recorder.visitFile, language: .english, way: way, names: english.taught, setting: .room, limit: 900
+                file: Recorder.visitFile, language: .english, way: way, names: english.taught, setting: .room, limit: 900,
+                silenceAfter: way == .newer ? 0 : 0.5
             )
-            let count = countNames(line: line, heard: heard.text ?? "", taught: english.taughtMedicines)
+            let count = countNames(line: line, heard: heard.text ?? "", taught: english.taughtMedicines, otherKnown: store.script.visitControls + english.lookAlikes)
             store.results.sideCheck?.outcome =
                 heard.failure == nil ? "finished" : heard.failure == "timedOut" ? "stalled" : "failed"
             store.results.sideCheck?.failure = heard.failure

@@ -33,6 +33,9 @@ struct HomeView: View {
             .navigationDestination(isPresented: .constant(UserDefaults.standard.string(forKey: "show") == "round")) {
                 RoundView(reader: 1, round: .quiet)
             }
+            .navigationDestination(isPresented: .constant(UserDefaults.standard.string(forKey: "show") == "live")) {
+                LiveRoundView(reader: 1)
+            }
             #endif
         }
     }
@@ -40,7 +43,7 @@ struct HomeView: View {
     private var visitShut: String? {
         if store.openWith != nil { return nil }
         let marks = Way.taught.map { mark($0, takes: store.results.takes, rows: store.results.rows, script: store.script) }
-        if marks.allSatisfy({ $0.complete && !$0.readers.isEmpty }) {
+        if marks.contains(where: { $0.complete && !$0.readers.isEmpty }) {
             return "Shut: the taught names didn't reach 9 of 10 right, or turned too many ordinary words into medicines."
         }
         return "Shut until a reader has read all 24 quiet English lines, and the phone has heard them well enough."

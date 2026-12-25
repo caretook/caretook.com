@@ -90,6 +90,8 @@ struct Results: Codable {
     /// The route to dictation the self-check found to hear; nil until it has.
     var route: Route?
     var takes: [Take] = []
+    /// Seconds into a line's recording at which Next was tapped, by the recording's file name: it goes on 0.6 s more.
+    var taps: [String: Double]?
     var rows: [Row] = []
     var visit: RecordingRun?
     var visitHeard: [RoomHearing] = []
@@ -131,11 +133,24 @@ final class Store {
             results = Results()
         }
         results.system = Phone.system
+        // Counted again by this build's rules, so rows from an earlier build gain what it didn't count.
+        results.rows = results.rows.map { row in
+            let lines = script[row.round.language]
+            guard let line = lines.lines.first(where: { $0.line == row.line }) else { return row }
+            var row = row
+            row.count = Self.count(line, row.heard ?? "", lines)
+            row.lastWordRight = lastWordRight(line: line, heard: row.heard ?? "")
+            return row
+        }
         // A route saved by an earlier build that marks nothing finished gives way to the long preset.
         if let route = results.route, route.finishes { Route.chosen = route } else if results.route != nil {
             results.route = .longBuffers
         }
         save()
+    }
+
+    nonisolated static func count(_ line: ScriptLine, _ heard: String, _ lines: Script.Lines) -> NameCount {
+        countNames(line: line, heard: heard, taught: lines.taughtMedicines, otherKnown: lines.otherKnown)
     }
 
     private func save() {
@@ -165,24 +180,37 @@ final class Store {
         results.rows.first { $0.reader == take.reader && $0.round == take.round && $0.line == take.line && $0.way == way }
     }
 
-    func add(_ take: Take) {
+    func add(_ take: Take, tapAt: Double? = nil) {
+        var taps = results.taps ?? [:]
+        taps[Recorder.file(take).lastPathComponent] = tapAt
+        results.taps = taps
         results.takes.removeAll { $0 == take }
         // What was heard of an earlier reading goes with it; the keyboard had its own.
         results.rows.removeAll {
             $0.reader == take.reader && $0.round == take.round && $0.line == take.line && $0.way != .keyboard
+                && $0.way != .live
         }
         results.takes.append(take)
         results.recordingsDeletedAt = nil
     }
 
-    func set(_ way: Way, for take: Take, heard: String?, failure: String?, milliseconds: Int?) {
+    /// Where Next was tapped in a line's recording; nil when it ended at the tap.
+    func tapAt(_ take: Take) -> Double? { results.taps?[Recorder.file(take).lastPathComponent] }
+
+    func set(
+        _ way: Way, for take: Take, heard: String?, failure: String?, milliseconds: Int?, sureness: [Sureness]? = nil,
+        stopToFinal: Int? = nil, shown: [String]? = nil
+    ) {
         let lines = script[take.round.language]
         guard let line = lines.lines.first(where: { $0.line == take.line }) else { return }
         var rows = results.rows
         rows.removeAll { $0.reader == take.reader && $0.round == take.round && $0.line == take.line && $0.way == way }
         rows.append(Row(
             reader: take.reader, round: take.round, line: take.line, way: way, heard: heard, failure: failure,
-            milliseconds: milliseconds, count: countNames(line: line, heard: heard ?? "", taught: lines.taughtMedicines)
+            milliseconds: milliseconds, count: Self.count(line, heard ?? "", lines),
+            lastWordRight: lastWordRight(line: line, heard: heard ?? ""), sureness: sureness, stopToFinal: stopToFinal,
+            changed: shown.map { $0.contains { wasChanged(shown: $0, final: heard ?? "", earlier: false) } },
+            changedEarlier: shown.map { $0.contains { wasChanged(shown: $0, final: heard ?? "", earlier: true) } }
         ))
         results.rows = rows
         // The mended way is the newer one's text mended, kept beside it.

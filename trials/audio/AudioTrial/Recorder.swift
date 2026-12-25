@@ -7,6 +7,8 @@ import UIKit
 final class Recorder {
     /// The line being recorded.
     private(set) var line: Take?
+    /// Whether a line was ended by the tap and is recording its last moment.
+    private(set) var ending = false
     /// The long recording's file while it runs.
     private(set) var running: URL?
     /// Seconds since the long recording started.
@@ -100,9 +102,18 @@ final class Recorder {
         line = take
     }
 
-    /// Ends the line and keeps it.
-    func finishLine() throws -> Take {
-        guard let take = line, let recorder else { throw Failure("notRecording") }
+    /// Ends the line and keeps it. The recording goes on for `tail` seconds after the tap, in case the last word
+    /// was still being said; `tapAt` is where in the recording the tap came.
+    func finishLine(tail: Double = 0.6) async throws -> (take: Take, tapAt: Double) {
+        guard let take = line, let recorder, !ending else { throw Failure("notRecording") }
+        let tapAt = recorder.currentTime
+        if tail > 0 {
+            ending = true
+            defer { ending = false }
+            try? await Task.sleep(for: .seconds(tail))
+            // Started over or left meanwhile.
+            guard self.recorder === recorder, line == take else { throw Failure("notRecording") }
+        }
         let whole = recorder.isRecording
         recorder.stop()
         self.recorder = nil
@@ -111,7 +122,7 @@ final class Recorder {
         let file = Self.file(take)
         try? FileManager.default.removeItem(at: file)
         try FileManager.default.moveItem(at: Self.draft, to: file)
-        return take
+        return (take, tapAt)
     }
 
     func cancelLine() {

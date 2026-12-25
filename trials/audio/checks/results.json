@@ -166,6 +166,147 @@
         "falseMedicines": [],
         "swaps": []
       }
+    },
+    {
+      "reader": 1,
+      "round": "tail",
+      "line": 9,
+      "way": "cut",
+      "heard": "Gave Lipitor at",
+      "milliseconds": 300,
+      "count": {
+        "medicinesSaid": ["Lipitor"],
+        "medicinesHeard": ["Lipitor"],
+        "providersSaid": [],
+        "providersHeard": [],
+        "controlsSaid": [],
+        "controlsHeard": [],
+        "falseMedicines": [],
+        "swaps": [],
+        "otherMedicines": []
+      },
+      "lastWordRight": false,
+      "sureness": [
+        {
+          "text": "Gave ",
+          "confidence": 0.9
+        },
+        {
+          "text": "Lipitor ",
+          "confidence": 0.8
+        },
+        {
+          "text": "at",
+          "confidence": 0.4
+        }
+      ]
+    },
+    {
+      "reader": 1,
+      "round": "tail",
+      "line": 9,
+      "way": "wholeSilence",
+      "heard": "Gave Lipitor at bedtime",
+      "milliseconds": 320,
+      "count": {
+        "medicinesSaid": ["Lipitor"],
+        "medicinesHeard": ["Lipitor"],
+        "providersSaid": [],
+        "providersHeard": [],
+        "controlsSaid": [],
+        "controlsHeard": [],
+        "falseMedicines": [],
+        "swaps": [],
+        "otherMedicines": []
+      },
+      "lastWordRight": true,
+      "sureness": [
+        {
+          "text": "Gave ",
+          "confidence": 0.9
+        },
+        {
+          "text": "Lipitor ",
+          "confidence": 0.85
+        },
+        {
+          "text": "at bedtime",
+          "confidence": 0.7
+        }
+      ]
+    },
+    {
+      "reader": 1,
+      "round": "tail",
+      "line": 14,
+      "way": "cut",
+      "heard": "Administered one tablet of lisp",
+      "milliseconds": 300,
+      "count": {
+        "medicinesSaid": ["Lisinopril"],
+        "medicinesHeard": [],
+        "providersSaid": [],
+        "providersHeard": [],
+        "controlsSaid": [],
+        "controlsHeard": [],
+        "falseMedicines": [],
+        "swaps": [],
+        "otherMedicines": []
+      },
+      "lastWordRight": false,
+      "sureness": [
+        {
+          "text": "Administered one tablet of ",
+          "confidence": 0.9
+        },
+        {
+          "text": "lisp",
+          "confidence": 0.3
+        }
+      ]
+    },
+    {
+      "reader": 1,
+      "round": "tail",
+      "line": 9,
+      "way": "live",
+      "heard": "Gave Lipitor at bedtime",
+      "milliseconds": 2100,
+      "count": {
+        "medicinesSaid": ["Lipitor"],
+        "medicinesHeard": ["Lipitor"],
+        "providersSaid": [],
+        "providersHeard": [],
+        "controlsSaid": [],
+        "controlsHeard": [],
+        "falseMedicines": [],
+        "swaps": [],
+        "otherMedicines": []
+      },
+      "lastWordRight": true,
+      "stopToFinal": 850,
+      "changed": true,
+      "changedEarlier": false
+    },
+    {
+      "reader": 1,
+      "round": "tailNoise",
+      "line": 3,
+      "way": "whole",
+      "heard": "Gave Lispro 10 mg at 8:15 AM",
+      "milliseconds": 400,
+      "count": {
+        "medicinesSaid": ["Lisinopril"],
+        "medicinesHeard": [],
+        "providersSaid": [],
+        "providersHeard": [],
+        "controlsSaid": [],
+        "controlsHeard": [],
+        "falseMedicines": [],
+        "swaps": [],
+        "otherMedicines": ["Lispro"]
+      },
+      "lastWordRight": true
     }
   ]
 }

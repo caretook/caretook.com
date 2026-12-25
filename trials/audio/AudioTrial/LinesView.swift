@@ -23,10 +23,25 @@ struct LinesView: View {
                     .foregroundStyle(.white)
                 }
             } footer: {
-                Text("24 short made-up lines, one at a time, in a quiet room: about 3 minutes. Then the phone hears them every way by itself.")
+                if !store.isRead(reader, .quiet) {
+                    Text("24 short made-up lines, one at a time, in a quiet room: about 3 minutes. Then the phone hears them every way by itself.")
+                }
             }
             Section {
-                ForEach(Round.allCases, id: \.self) { round in
+                step("1. Ten lines, recorded", done: store.isRead(reader, .tail), next: nextStep == 1) {
+                    RoundView(reader: reader, round: .tail)
+                }
+                step("2. The same ten, live", done: liveLeft == 0, next: nextStep == 2) { LiveRoundView(reader: reader) }
+                step("3. The same ten, with a TV or tap running", done: store.isRead(reader, .tailNoise), next: nextStep == 3) {
+                    RoundView(reader: reader, round: .tailNoise)
+                }
+            } header: {
+                Text("The short reading")
+            } footer: {
+                Text("Ten made-up lines, three times: about 2 minutes each. In the live one nothing is recorded, and the words show as you say them.\(reader == 1 ? " Reader 1's recordings of these lines stay on this phone until they have been copied to the Mac; then delete them under Finish." : "")")
+            }
+            Section {
+                ForEach(Round.first, id: \.self) { round in
                     NavigationLink {
                         RoundView(reader: reader, round: round)
                     } label: {
@@ -40,8 +55,10 @@ struct LinesView: View {
                         }
                     }
                 }
+            } header: {
+                Text("The first reading")
             } footer: {
-Text("Only for readers who agreed to be recorded. Any round can be skipped, and the keyboard's is only if you like.")
+                Text("Only for readers who agreed to be recorded. Any round can be skipped, and the keyboard's is only if you like.")
             }
             Section {
                 if let progress {
@@ -61,7 +78,7 @@ Text("Only for readers who agreed to be recorded. Any round can be skipped, and 
             } footer: {
                 Text(keep
                     ? "Recordings stay on this phone until you delete them under Finish."
-                    : "Each recording is deleted as soon as every way has heard it. Left on this phone: \(Recorder.count).")
+                    : "Each recording is deleted as soon as every way has heard it, but Reader 1's of the short reading, which stay until copied to the Mac. Left on this phone: \(Recorder.count).")
             }
             CountsView()
         }
@@ -82,6 +99,31 @@ Text("Only for readers who agreed to be recorded. Any round can be skipped, and 
         }
     }
 
+    /// The short reading's first step not yet done; 0 when the first reading isn't, or all are.
+    private var nextStep: Int {
+        guard store.isRead(reader, .quiet) else { return 0 }
+        if !store.isRead(reader, .tail) { return 1 }
+        if liveLeft > 0 { return 2 }
+        return store.isRead(reader, .tailNoise) ? 0 : 3
+    }
+
+    private var liveLeft: Int {
+        store.script.lines(of: .tail).filter { store.row(Take(reader: reader, round: .tail, line: $0.line), .live) == nil }.count
+    }
+
+    /// One step of the short reading; the next one to do stands out as the screen's big button.
+    private func step(_ title: String, done: Bool, next: Bool, @ViewBuilder to screen: @escaping () -> some View) -> some View {
+        NavigationLink(destination: LazyView(content: screen)) {
+            HStack {
+                Text(title).font(next ? .title3.bold() : .body).frame(minHeight: next ? 56 : 0)
+                Spacer()
+                if done { Image(systemName: "checkmark").foregroundStyle(next ? .white : .green) }
+            }
+        }
+        .listRowBackground(next ? Color.accentColor : nil)
+        .foregroundStyle(next ? .white : .primary)
+    }
+
     private func typed(_ round: Round) -> Int {
         store.results.rows.filter { $0.reader == reader && $0.round == round && $0.way == .keyboard }.count
     }
@@ -89,7 +131,9 @@ Text("Only for readers who agreed to be recorded. Any round can be skipped, and 
     private typealias Listen = (take: Take, way: Way)
 
     private var pairs: [Listen] {
-        store.results.takes.filter { Recorder.exists(Recorder.file($0)) }.flatMap { take in Way.hearing.map { (take, $0) } }
+        store.results.takes.filter { Recorder.exists(Recorder.file($0)) }.flatMap { take in
+            Way.hearing(take.round).map { (take, $0) }
+        }
     }
     private var waiting: [Listen] { pairs.filter { store.row($0.take, $0.way) == nil } }
     /// Ways this phone doesn't offer stay as they are.
@@ -106,9 +150,13 @@ Text("Only for readers who agreed to be recorded. Any round can be skipped, and 
         for (take, way) in listens.sorted(by: { ($0.take.round == .spanish ? 1 : 0) < ($1.take.round == .spanish ? 1 : 0) }) {
             let language = take.round.language
             let heard = await Listener.listen(
-                file: Recorder.file(take), language: language, way: way, names: store.script[language].taught
+                file: Recorder.file(take), language: language, way: way, names: store.script[language].taught,
+                upTo: way.endsAtTap ? store.tapAt(take) : nil, silenceAfter: way.silenceAfter, confidence: way.asksConfidence
             )
-            store.set(way, for: take, heard: heard.text, failure: heard.failure, milliseconds: heard.milliseconds)
+            store.set(
+                way, for: take, heard: heard.text, failure: heard.failure, milliseconds: heard.milliseconds,
+                sureness: heard.sureness
+            )
             progress?.done += 1
         }
         if !keep { deleteHeard() }
@@ -116,10 +164,11 @@ Text("Only for readers who agreed to be recorded. Any round can be skipped, and 
     }
 
     /// Deletes each recording every way has heard. One that failed, or that dictation gave no words for, is kept
-    /// to be heard again.
+    /// to be heard again. Reader 1's of the short reading stay, to be copied to the Mac and heard there again.
     private func deleteHeard() {
         for take in store.results.takes where Recorder.exists(Recorder.file(take)) {
-            let heard = Way.hearing.allSatisfy { way in
+            if take.round.isTail, take.reader == 1 { continue }
+            let heard = Way.hearing(take.round).allSatisfy { way in
                 guard let row = store.row(take, way) else { return false }
                 if let failure = row.failure { return failure == "notOffered" || failure == "languageNotOffered" }
                 return !(row.heard ?? "").isEmpty
@@ -145,7 +194,7 @@ struct RoundView: View {
         VStack(spacing: 24) {
             if let line = over ?? store.unread(reader, round).first {
                 Text("Reader \(reader), line \(line.line)").foregroundStyle(.secondary)
-                if round == .noise { Text("With the TV or tap running").foregroundStyle(.secondary) }
+                if round.isNoisy { Text("With the TV or tap running").foregroundStyle(.secondary) }
                 Spacer()
                 Text(line.text)
                     .font(.system(size: 38, weight: .semibold))
@@ -159,12 +208,12 @@ struct RoundView: View {
                 if recorder.line == nil {
                     BigButton(title: "Record") { start(line) }
                 } else {
-                    BigButton(title: "Next", tint: .green) { finish(line) }
+                    BigButton(title: "Next", tint: .green) { finish(line) }.disabled(recorder.ending)
                 }
                 Button("Again") { again(line) }
                     .font(.title3)
                     .frame(minHeight: 44)
-                    .disabled(recorder.line == nil && last == nil)
+                    .disabled((recorder.line == nil && last == nil) || recorder.ending)
             } else {
                 Spacer()
                 Image(systemName: "checkmark.circle.fill").font(.system(size: 60)).foregroundStyle(.green)
@@ -172,10 +221,12 @@ struct RoundView: View {
                 Text("Go back, and the phone hears them every way by itself.").multilineTextAlignment(.center)
                 BigButton(title: "Done") { dismiss() }
                 if let last { Button("Read line \(last.line) again") { over = last }.frame(minHeight: 44) }
-                NavigationLink("If you like: the same lines to the keyboard's microphone") {
-                    KeyboardRoundView(reader: reader, round: round)
+                if !round.isTail {
+                    NavigationLink("If you like: the same lines to the keyboard's microphone") {
+                        KeyboardRoundView(reader: reader, round: round)
+                    }
+                    .frame(minHeight: 44)
                 }
-                .frame(minHeight: 44)
                 Spacer()
             }
         }
@@ -201,19 +252,123 @@ struct RoundView: View {
         }
     }
 
+    /// The recording goes on a moment after the tap, then the next line shows.
     private func finish(_ line: ScriptLine) {
-        do {
-            store.add(try recorder.finishLine())
-            last = line
-            over = nil
-        } catch {
-            problem = "That one wasn't kept. Please read it again. (\(failureKind(error)))"
+        Task {
+            do {
+                let done = try await recorder.finishLine()
+                store.add(done.take, tapAt: done.tapAt)
+                last = line
+                over = nil
+            } catch {
+                problem = "That one wasn't kept. Please read it again. (\(failureKind(error)))"
+            }
         }
     }
 
     /// While recording, starts the line over; before it, goes back to the one just read.
     private func again(_ line: ScriptLine) {
         if recorder.line != nil { start(line) } else { over = last }
+    }
+}
+
+/// One line at a time into the microphone, heard as it is said. The same screen as a recorded round, with the
+/// words under the line as they come; nothing is recorded.
+struct LiveRoundView: View {
+    @Environment(Store.self) private var store
+    @Environment(Recorder.self) private var recorder
+    @Environment(\.dismiss) private var dismiss
+    let reader: Int
+    @State private var live = Live()
+    @State private var starting = false
+    @State private var over: ScriptLine?
+    @State private var last: ScriptLine?
+    @State private var problem: String?
+
+    private func take(_ line: ScriptLine) -> Take { Take(reader: reader, round: .tail, line: line.line) }
+    private var unread: [ScriptLine] { store.script.lines(of: .tail).filter { store.row(take($0), .live) == nil } }
+
+    var body: some View {
+        VStack(spacing: 24) {
+            if let line = over ?? unread.first {
+                Text("Reader \(reader), line \(line.line), live").foregroundStyle(.secondary)
+                Spacer()
+                Text(line.text)
+                    .font(.system(size: 38, weight: .semibold))
+                    .multilineTextAlignment(.center)
+                    .minimumScaleFactor(0.6)
+                Label(starting ? "Getting ready…" : "Listening, read it now", systemImage: "waveform")
+                    .foregroundStyle(starting ? Color.secondary : Color.red)
+                    .opacity(live.listening || starting ? 1 : 0)
+                Text(live.text.isEmpty ? " " : live.text).font(.title3).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Spacer()
+                if let problem { Text(problem).foregroundStyle(.red) }
+                if live.listening {
+                    BigButton(title: "Next", tint: .green) { finish(line) }.disabled(live.ending)
+                } else {
+                    BigButton(title: "Listen") { start() }.disabled(starting)
+                }
+                Button("Again") { again() }
+                    .font(.title3)
+                    .frame(minHeight: 44)
+                    .disabled((!live.listening && last == nil) || live.ending || starting)
+            } else {
+                Spacer()
+                Image(systemName: "checkmark.circle.fill").font(.system(size: 60)).foregroundStyle(.green)
+                Text("That round is done.").font(.title.bold())
+                BigButton(title: "Done") { dismiss() }
+                if let last { Button("Read line \(last.line) again") { over = last }.frame(minHeight: 44) }
+                Spacer()
+            }
+        }
+        .padding()
+        .navigationTitle("Ten lines, live")
+        .navigationBarTitleDisplayMode(.inline)
+        .awake(true)
+        .onAppear {
+            do { try recorder.open() } catch { problem = "The microphone isn't ready: \(failureKind(error))" }
+        }
+        .onDisappear {
+            live.cancel()
+            recorder.close()
+        }
+    }
+
+    private func start() {
+        problem = nil
+        starting = true
+        Task {
+            defer { starting = false }
+            do { try await live.start(language: .english, names: store.script.english.taught) } catch {
+                live.cancel()
+                problem = "Couldn't listen: \(failureKind(error))"
+            }
+        }
+    }
+
+    private func finish(_ line: ScriptLine) {
+        Task {
+            let heard = await live.stop()
+            store.set(
+                .live, for: take(line), heard: heard.text, failure: heard.failure, milliseconds: heard.milliseconds,
+                sureness: heard.sureness, stopToFinal: heard.stopToFinal, shown: heard.shown
+            )
+            if heard.failure != nil {
+                problem = "That one wasn't heard (\(heard.failure ?? "")). Tap Again to read it once more, or go on."
+            }
+            last = line
+            over = nil
+        }
+    }
+
+    /// While listening, starts the line over; before it, goes back to the one just read.
+    private func again() {
+        if live.listening {
+            live.cancel()
+            start()
+        } else {
+            over = last
+        }
     }
 }
 
@@ -297,9 +452,9 @@ struct CountsView: View {
                     Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
                         GridRow {
                             Text("Way")
-                            Text("Right")
-                            Text("False")
-                            Text("Swapped")
+                            Text("Names")
+                            Text("Other")
+                            Text("Last word")
                         }
                         .font(.caption)
                         .foregroundStyle(.secondary)
@@ -309,8 +464,8 @@ struct CountsView: View {
                                 GridRow {
                                     Text(way.title)
                                     Text("\(counts.map(\.medicinesHeard.count).reduce(0, +)) of \(counts.map(\.medicinesSaid.count).reduce(0, +))")
-                                    Text("\(counts.map(\.falseMedicines.count).reduce(0, +))")
-                                    Text("\(counts.map(\.swaps.count).reduce(0, +))")
+                                    Text("\(counts.map { ($0.otherMedicines ?? []).count }.reduce(0, +))")
+                                    Text("\(rows.filter { $0.way == way && $0.lastWordRight == true }.count) of \(counts.count)")
                                 }
                             }
                         }
@@ -319,7 +474,7 @@ struct CountsView: View {
                 } header: {
                     Text(round.title)
                 } footer: {
-                    Text("Medicine names right of those said; ordinary words turned into a medicine; one medicine heard as another.")
+                    Text("Medicine names right of those said; medicines heard that the line didn't say; lines whose last word was heard.")
                 }
             }
         }
@@ -329,7 +484,7 @@ struct CountsView: View {
         let marks = Way.taught.map { mark($0, takes: store.results.takes, rows: store.results.rows, script: store.script) }
         if let way = store.openWith {
             Label("Pass, with \(way.title.lowercased()). The visit is open.", systemImage: "checkmark.circle.fill").foregroundStyle(.green)
-        } else if marks.allSatisfy({ $0.complete && !$0.readers.isEmpty }) {
+        } else if marks.contains(where: { $0.complete && !$0.readers.isEmpty }) {
             Label("Stop: the taught names missed the mark.", systemImage: "xmark.octagon.fill").foregroundStyle(.red)
         } else {
             Text("No verdict until a reader's 24 lines are all read and heard.").foregroundStyle(.secondary)
