@@ -102,6 +102,23 @@ describe("the photos of devices taken one after another", () => {
     });
   });
 
+  it("keeps the kind a photo was read as when no number came, and never reads it as that again", async () => {
+    const { asked, read } = reader();
+    const queue = displayQueue({ read });
+    const told = queue.add(photo(), "cuff");
+    const untold = queue.add(photo());
+    asked[0]!.answer({ failed: true });
+    asked[1]!.answer({ kind: null, answers: [] });
+    await settled();
+    expect(queue.items()[0]).toMatchObject({ state: "missed", why: "failed", kind: "cuff" });
+    queue.as(told, "cuff");
+    expect(asked).toHaveLength(2);
+    queue.as(untold, "oximeter");
+    asked[2]!.fail();
+    await settled();
+    expect(queue.items()[1]).toMatchObject({ state: "missed", why: "failed", kind: "oximeter" });
+  });
+
   it("lets a photo go when it is removed, and all of them when cleared: a late answer finds nothing", async () => {
     const { asked, read } = reader();
     const queue = displayQueue({ read });

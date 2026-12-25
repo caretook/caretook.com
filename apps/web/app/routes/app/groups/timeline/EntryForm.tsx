@@ -18,7 +18,12 @@ import { useGroup } from "~/lib/app-shell/group";
 import { onDemo } from "~/lib/marketing/noindex";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
-import { useDisplayMissing } from "~/lib/scan/displayRead";
+import { DisplayScan } from "~/components/display-scan/DisplayScan";
+import { ScanButton } from "~/components/scan/ScanButton";
+import { VITAL_OF } from "~/lib/scan/displayCheck";
+import { useDisplayKinds, useDisplayMissing } from "~/lib/scan/displayRead";
+import { getSync } from "~/lib/sync";
+import { addScannedVitals } from "~/lib/timeline/addScannedVitals";
 import { FeelingFields } from "./FeelingFields";
 import { issueForIn } from "./formIssues";
 import { NewEntryFiles } from "./NewEntryFiles";
@@ -104,6 +109,11 @@ export function EntryForm({
   const issueFor = (...paths: string[]) => issueForIn(words, issues, ...paths);
   const scanWords = useText(scanText);
   const displayMissing = useDisplayMissing();
+  const displayKinds = useDisplayKinds();
+  // Opened for one reading (a tile), the form says which device: only that one is scanned, and only if it can be.
+  const displayKnown = displayKinds.find((one) => VITAL_OF[one] === initialVitalType);
+  const scansDisplay =
+    kind === "vital" && !entry && displayKinds.length > 0 && (!initialVitalType || !!displayKnown);
   // Editing fills the form from the entry; a draft fills a new one the same way.
   const filled = entry ?? draft ?? undefined;
   const { id: groupId } = useGroup();
@@ -154,6 +164,26 @@ export function EntryForm({
       {/* Where the scan of a device's screen would be, on an iPhone that can't run it: why, over the fields to type in. */}
       {kind === "vital" && !entry && displayMissing && (
         <NotOnThisPhone feature={scanWords("display.title")} why={displayMissing} />
+      )}
+      {/* Where the phone can: photos of the devices, checked beside their numbers, each saved as its own reading. */}
+      {scansDisplay && (
+        <DisplayScan
+          known={displayKnown}
+          kinds={displayKinds}
+          save={(readings) => addScannedVitals(getSync(), groupId, readings)}
+          onSaved={onDone}
+        >
+          {(open) => (
+            <ScanButton
+              paste={scanWords("display.title")}
+              pdf={scanWords("display.title")}
+              pastes={false}
+              onClick={open}
+            >
+              {scanWords("display.title")}
+            </ScanButton>
+          )}
+        </DisplayScan>
       )}
       {kind === "vital" && (
         <VitalReadingsFields

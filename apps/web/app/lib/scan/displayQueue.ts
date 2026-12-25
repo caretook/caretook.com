@@ -18,8 +18,11 @@ export type QueuedDisplay = {
   | { state: "reading" }
   /** Read: its kind, what the rules name, and the answers they came from (so another kind asks nothing). */
   | { state: "read"; kind: DisplayKind; named: DisplayNamed; answers: (string | null)[] }
-  /** Not read: the phone couldn't say which device (`kind`: the person can), or read no numbers (`failed`). */
-  | { state: "missed"; why: "kind" | "failed" }
+  /**
+   * Not read: the phone couldn't say which device (`kind`: the person can), or read no numbers (`failed`).
+   * `kind`: the device it was read as, where the place or the person said: its numbers are typed beside the photo.
+   */
+  | { state: "missed"; why: "kind" | "failed"; kind?: DisplayKind }
 );
 
 export type DisplayQueue = {
@@ -55,12 +58,13 @@ export function displayQueue({
     for (const watcher of watchers) watcher();
   };
   /** A reading's end, put on its photo if that is still here and still waits for this reading. */
-  const settle = (id: number, said: DisplayRead) =>
+  const settle = (id: number, said: DisplayRead, known?: DisplayKind) =>
     set(
       list.map((one): QueuedDisplay => {
         if (one.id !== id || one.state !== "reading") return one;
         const { picture, takenAt } = one;
-        if ("failed" in said) return { id, picture, takenAt, state: "missed", why: "failed" };
+        if ("failed" in said)
+          return { id, picture, takenAt, state: "missed", why: "failed", ...(known && { kind: known }) };
         if (said.kind === null) return { id, picture, takenAt, state: "missed", why: "kind" };
         return {
           id,
@@ -75,8 +79,8 @@ export function displayQueue({
     );
   const start = (id: number, picture: Blob, known?: DisplayKind) =>
     void read(picture, { ...(known && { known }), ...(kinds && { kinds }) }).then(
-      (said) => settle(id, said),
-      () => settle(id, { failed: true }),
+      (said) => settle(id, said, known),
+      () => settle(id, { failed: true }, known),
     );
   return {
     add(picture, known) {
@@ -95,6 +99,7 @@ export function displayQueue({
         const again = namedAs(one, kind);
         return set(list.map((item) => (item.id === id ? { ...one, kind, named: again.named } : item)));
       }
+      if (one.kind === kind) return;
       const { picture, takenAt } = one;
       set(list.map((item) => (item.id === id ? { id, picture, takenAt, state: "reading" } : item)));
       start(id, picture, kind);
