@@ -368,6 +368,9 @@ const A_DAY = /^\W*(?:\d{1,4}[./-]\d{1,2}(?:[./-]\d{1,4})?|\p{L}{3,10}\.?\s+\d{1
 /** What a list says beside a medicine that no field here takes, by the word before it. */
 const UNREAD_LABEL =
   /^\W*(?:route|start(?:ed)?(?: date| on)?|last filled|ordered(?: by| on)?|prescribed(?: by| on)?|prescriber|(?:ordering |prescribing )?(?:provider|doctor|physician)|written|authorized by|pharmacy|v[ií]a|inicio|recetado por)\s*:/i;
+/** Who ordered it, said with no colon, whole: the label, a name written large, a prescriber's letters. */
+const BY_LINE =
+  /^\W*(?:[Pp]rescribed|PRESCRIBED|[Oo]rdered|ORDERED) (?:by|BY)\s+(?:(?:Dr|DR)\.?\s+)?\p{Lu}[\p{L}.'’-]*(?:\s+\p{Lu}[\p{L}.'’-]*){0,2},?\s+(?:MD|DO|NP|PA|PA-C|DNP|APRN)\.?\s*$/u;
 /**
  * A label whose words may say anything of the medicine ("Notes: stopped 3/4", "Comments: hold before scan"):
  * they go into no value, are read for a state, and are left over.
@@ -1564,6 +1567,15 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
     begun ||= started;
     return started;
   };
+  /**
+   * "Prescribed by Ines Example, MD": a portal's line with no colon is the prescriber's slot where the whole of
+   * it is the label, a name written large and a prescriber's letters, no word of it a medicine's or one of
+   * state. No other words pass so ("Prescribed by mistake", "Prescribed by Dr. Example but never taken").
+   */
+  const byLine = (text: string) =>
+    BY_LINE.test(text) &&
+    ![TELLS, WARY, STATE_WORD].some((kind) => kind.test(text)) &&
+    !(text.match(/\p{L}{2,}/gu) ?? []).some((word) => lists.matchName(word) !== null);
   /** How to reach someone ("Nurse line (555) 555-0142"): no medicine, and no line of the one over it. */
   const reaches = (row: PageRow) =>
     row.cells.length === 1 &&
@@ -1745,6 +1757,11 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
       if (sent && strengthIn(whole.slice(0, sent.index)) !== null) {
         ignored.push(sent[0].trim());
         whole = whole.slice(0, sent.index);
+      }
+      // The prescriber's line with no colon is the slot with one: all of it is set apart.
+      if (byLine(whole)) {
+        ignored.push(whole.trim());
+        continue;
       }
       const lone = rows.some((row) => row.cells.length === 1 && row.cells[0] === line);
       // Words lost from a row are never sure: the way in is said, and no value took it.
@@ -3177,6 +3194,7 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
                 row.cells.length === 1 &&
                 /\p{L}{3}/u.test(row.text) &&
                 !/:\s*\S/.test(row.text) &&
+                !byLine(row.text) &&
                 !HOW_WORD.test(row.text) &&
                 !ofMedicine(row.text),
             )

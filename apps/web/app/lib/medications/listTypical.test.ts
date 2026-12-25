@@ -52,4 +52,35 @@ describe.each(TARGETS)("with %s", (_, target) => {
       ]);
     });
   });
+
+  describe("who prescribed it, on a line under each medicine with no colon", () => {
+    const A = ["losartan 50 mg tablet", "Take 1 tablet (50 mg) by mouth once daily."];
+    const B = ["rosuvastatin 10 mg tablet", "Take 1 tablet (10 mg) by mouth at bedtime."];
+    const BY = "Prescribed by Ines Example, MD";
+    const sure = (page: readonly string[]) => rows(target, page).filter((row) => !row.startsWith("? "));
+
+    it.each([
+      BY,
+      "Ordered by Ines Example NP",
+      "PRESCRIBED BY INES EXAMPLE MD",
+      "Prescribed by Dr. I. Example, MD.",
+    ])("is the prescriber's slot, whole: %s", (line) => {
+      expect(sure([...A, line, ...B, BY])).toHaveLength(2);
+    });
+
+    it.each([
+      "Prescribed by Dr. Example Stopped",
+      "Prescribed by Ines Example, MD - discontinued",
+      "Prescribed by Ines Example, MD take 2 now",
+      "Prescribed by Mistake",
+      "Prescribed by Dr Hold MD",
+      "Prescribed by Stopped Taking MD",
+      "Prescribed by Not Taking PA",
+      "Prescribed by Warfarin Instead MD",
+      "Prescribed by Ines Example",
+      "Prescribed by Ines Example, MD but never taken",
+    ])("lets no other words by: %s", (line) => {
+      expect(sure([...A, line, ...B, BY])).toEqual([]);
+    });
+  });
 });
