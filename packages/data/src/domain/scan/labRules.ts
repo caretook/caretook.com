@@ -2338,7 +2338,14 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     }
     return { day: chosen.day };
   };
-  const labels = labelsOf(rows);
+  // The labels each page repeats, for its own rows: another page's blocks may be another report's.
+  const pageLabels = new Map(
+    [...new Set(rows.map(pageOn))].map((page) => [
+      page,
+      labelsOf(rows.filter((row) => pageOn(row) === page)),
+    ]),
+  );
+  const labelsOn = (row: PageRow | undefined) => pageLabels.get(pageOn(row)) ?? NO_LABELS;
   /** Each page's footnotes, by page and letter: a line of one cell, a lone small letter, then its words. */
   const footnotes = new Map(
     rows.flatMap((row, at) => {
@@ -2367,8 +2374,8 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       foldLine(row.text),
     );
     const over = at > 0 && pageOf(at - 1) === pageOf(at) ? foldLine(rows[at - 1]!.text) : "";
-    const day = date && !NOT_THE_DAY.test(over) ? labDay(date[1]!, foreignDates, orderOf(row)) : null;
-    return day ? [{ at, day }] : [];
+    // One that can't be read for sure still stands there, with no day: no earlier date takes its place.
+    return date && !NOT_THE_DAY.test(over) ? [{ at, day: labDay(date[1]!, foreignDates, orderOf(row)) }] : [];
   });
   const push = (
     at: number,
@@ -2429,15 +2436,19 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     const alone =
       last > at ? bare.filter((one) => one.at <= last && pageOf(one.at) === pageOf(at)).at(-1) : undefined;
     // Over the block it is the day only with no named date on the page: one that can't be read still asks.
-    const own = alone && (alone.at > at || (!said && !paged.unread)) ? alone.day : null;
+    const mine = !!alone && (alone.at > at || (!said && !paged.unread));
+    const own = mine ? alone.day : null;
+    /** The block's own date can't be read for sure: its day is asked. */
+    const unreadOwn = mine && !own;
     // A row with no day whose own line prints a date that reads two ways keeps that date, read month first,
     // in doubt: rows that print different dates never wait for one pick together.
     // One that prints the page's own asked date again waits for that one pick with the rest.
-    const printedOwn = !own && !said && column === undefined ? ownUs(source, orderOf(rows[at])) : null;
+    const printedOwn =
+      !own && !said && !unreadOwn && column === undefined ? ownUs(source, orderOf(rows[at])) : null;
     const printedDay = printedOwn && printedOwn !== paged.asked ? printedOwn : null;
-    const day = own ?? said ?? printedDay;
+    const day = unreadOwn ? null : (own ?? said ?? printedDay);
     // A day that may be another report's is in doubt by name: the review marks its date.
-    const mixed = (!own && !!paged.mixed) || !!printedDay;
+    const mixed = (!own && !!paged.mixed) || !!printedDay || unreadOwn;
     // The day's doubt is named (`fields`), so that saying the day settles it and nothing else of the row.
     unsure ||= !!own;
     const long =
@@ -2487,7 +2498,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
           [...(more.apart ?? []), ...(lettered && footnote !== undefined ? [lettered[0]] : [])],
           pageSpanish ?? looseSpanish,
           // A stacked page's own labels stand in its blocks, never in a table's cells.
-          from ? NO_LABELS : labels,
+          from ? NO_LABELS : labelsOn(rows[at]),
           printedDay,
           orderOf(rows[at]),
         );
@@ -2637,6 +2648,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       if (read.length || pageOf(at) === tablePage) continue;
     }
     const spanish = pageSpanish ?? looseSpanish;
+    const labels = labelsOn(row);
     const history = labels.has(foldHead(row.text)) ? null : historyRows(rows, at, spanish);
     if (history) {
       // Each line is a row where its date stands; the name's row and the range's are all of theirs.
@@ -2813,7 +2825,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
         // Capitals alone are a heading's look, unless the page prints its names so or it is one short word
         // ("LDL" over "Cholesterol").
         (/\p{Ll}/u.test(text) || !/\p{Ll}/u.test(name) || /^\p{Lu}{2,4}$/u.test(text)) &&
-        !labels.has(head) &&
+        !labelsOn(one).has(head) &&
         !NOT_A_TEST.test(head) &&
         !OTHER_SECTION.test(foldHead(text.replace(/[:\s]+$/, ""))) &&
         !NOT_THE_DAY.test(foldLine(text)) &&

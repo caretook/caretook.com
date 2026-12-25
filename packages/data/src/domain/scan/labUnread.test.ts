@@ -2162,3 +2162,92 @@ describe("a page with no header behind a page with a table (B-3726)", () => {
     ]);
   });
 });
+
+describe("what a page takes from the whole file (B-3736)", () => {
+  const read = (...pages: string[][]) =>
+    readAsIs({
+      lines: pages.flatMap((lines, page) => typed(...lines).map((line) => ({ ...line, page }))),
+      barcodes: [],
+    }).map((row) => [
+      row.reading.values.name,
+      row.reading.values.result,
+      row.reading.values.day,
+      row.reading.unsure.includes("day"),
+    ]);
+  const DAY_FIRST = ["Collected: 25/03/2026", "Iron 88 ug/dL 60-170", "Zinc 80 ug/dL 60-120"];
+
+  it("a test stacked once on each of three pages is no label: its rows stay, and no other row's day changes", () => {
+    const A = [
+      "Collected: 2026-03-04",
+      "Sodium",
+      "140 mmol/L",
+      "Reference: 135-145",
+      "Reported: 2026-03-06",
+      "Albumin",
+      "4.1 g/dL",
+      "Reference: 3.5-5.0",
+    ];
+    const other = (day: string, value: string) => [
+      `Collected: ${day}`,
+      "Sodium",
+      `${value} mmol/L`,
+      "Reference: 135-145",
+    ];
+    const alone = read(A);
+    expect(alone).toEqual([
+      ["Sodium", "140", "2026-03-04", false],
+      ["Albumin", "4.1", undefined, true],
+    ]);
+    expect(read(other("2026-01-09", "141"), A, other("2026-02-09", "142"))).toEqual([
+      ["Sodium", "141", "2026-01-09", false],
+      ...alone,
+      ["Sodium", "142", "2026-02-09", false],
+    ]);
+  });
+
+  it("a field's label once on each page still ends a block on its own page", () => {
+    const A = [
+      "Collected: 2026-03-04",
+      "Albumin",
+      "4.1 g/dL",
+      "Reference: 3.5-5.0",
+      "Draw site: left arm",
+      "2026-02-02",
+      "Normal",
+    ];
+    const B = [
+      "Collected: 2026-01-09",
+      "Chloride",
+      "101 mmol/L",
+      "Reference: 98-107",
+      "Draw site: right arm",
+    ];
+    expect(read(A, B)[0]).toEqual(read(A)[0]);
+    expect(read(B, A)[1]).toEqual(read(A)[0]);
+  });
+
+  it("a block's own date that can't be read for sure asks: no earlier date takes its place", () => {
+    for (const A of [
+      ["Collected", "2026-03-04", "Calcium", "05/06/2026", "9.4 mg/dL", "Reference: 8.6-10.2"],
+      [
+        "2026-03-04",
+        "Albumin",
+        "4.1 g/dL",
+        "Reference: 3.5-5.0",
+        "05/06/2026",
+        "Calcium",
+        "9.4 mg/dL",
+        "Reference: 8.6-10.2",
+      ],
+    ]) {
+      expect(read(A).at(-1)).toEqual(["Calcium", "9.4", "2026-05-06", false]);
+      expect(read(A, DAY_FIRST).find(([name]) => name === "Calcium")).toEqual([
+        "Calcium",
+        "9.4",
+        undefined,
+        true,
+      ]);
+      expect(read(DAY_FIRST, A).at(-1)).toEqual(["Calcium", "9.4", undefined, true]);
+    }
+  });
+});
