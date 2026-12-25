@@ -20,7 +20,10 @@ const rows = (text: Parameters<typeof readLabReport>[0]) =>
 const sources = (text: Parameters<typeof readLabReport>[0]) => readLabReport(text).map((row) => row.source);
 
 describe("one test's history under two lines that could each be its name", () => {
-  it("a test the app knows over a line it doesn't: the test is the upper, the line under it shown, for a look", () => {
+  const lines = ["Expected: 15 - 150 ng/mL", "Jan 9, 2026 — 12 ng/mL  Low"];
+  const history = (...over: string[]) => pasted(...over, ...lines);
+
+  it("a test the app knows over a person's name: the test is the upper, sure, the name under it read into nothing", () => {
     const table = placed(
       "Ferritin",
       "Marlo Quist",
@@ -29,19 +32,9 @@ describe("one test's history under two lines that could each be its name", () =>
       "01/09/2026 | 12 ng/mL | L",
       "04/02/2026 | 40 ng/mL",
     );
-    expect(rows(table)).toEqual(["Ferritin | 12 | past name", "Ferritin | 40 | past name"]);
-    expect(sources(table)[0]).toBe("Ferritin\nMarlo Quist\n01/09/2026 12 ng/mL L");
-    expect(
-      rows(
-        pasted(
-          "Ferritin",
-          "Marlo Quist",
-          "Expected: 15 - 150 ng/mL",
-          "Jan 9, 2026 — 12 ng/mL  Low",
-          "Apr 2, 2026 — 40 ng/mL",
-        ),
-      ),
-    ).toEqual(["Ferritin | 12 | past name", "Ferritin | 40 | past name"]);
+    expect(rows(table)).toEqual(["Ferritin | 12 | past", "Ferritin | 40 | past"]);
+    expect(sources(table)[0]).toBe("Ferritin\n01/09/2026 12 ng/mL L");
+    expect(rows(history("Ferritin", "Marlo Quist"))).toEqual(["Ferritin | 12 | past"]);
     expect(
       rows(
         pasted(
@@ -53,46 +46,49 @@ describe("one test's history under two lines that could each be its name", () =>
           "04/02/2026 | 3.9",
         ),
       ),
-    ).toEqual(["TSH | 5.2 | past name", "TSH | 3.9 | past name"]);
-    // The name's end stands so too: nothing is dropped unseen.
-    expect(
-      sources(pasted("Hepatitis B Surface", "Antibody", "Expected: <10 mIU/mL", "Jan 9, 2026 — 4 mIU/mL")),
-    ).toEqual(["Hepatitis B Surface\nAntibody\nJan 9, 2026 — 4 mIU/mL"]);
+    ).toEqual(["TSH | 5.2 | past", "TSH | 3.9 | past"]);
+  });
+
+  it("a line under the test that holds a word of a test's name may be the name's end: shown, the name for a look", () => {
+    const ended = pasted("Hepatitis B Surface", "Antibody", "Expected: <10 mIU/mL", "Jan 9, 2026 — 4 mIU/mL");
+    expect(rows(ended)).toEqual(["Hepatitis B Surface | 4 | past name"]);
+    expect(sources(ended)).toEqual(["Hepatitis B Surface\nAntibody\nJan 9, 2026 — 4 mIU/mL"]);
+    // A person whose name is a test's word stands so too.
+    expect(rows(history("Ferritin", "Marlo Iron"))).toEqual(["Ferritin | 12 | past name"]);
+    expect(sources(history("Ferritin", "Marlo Iron"))).toEqual([
+      "Ferritin\nMarlo Iron\nJan 9, 2026 — 12 ng/mL  Low",
+    ]);
   });
 
   it("a title over the test: the test is the lower, as before, and sure of its name where the app knows it", () => {
-    for (const title of ["My results", "Marlo Quist", "Iron"])
-      expect(
-        rows(pasted(title, "Ferritin", "Expected: 15 - 150 ng/mL", "Jan 9, 2026 — 12 ng/mL  Low")),
-        title,
-      ).toEqual(["Ferritin | 12 | past"]);
+    for (const title of ["My results", "Marlo Quist", "Iron Studies"])
+      expect(rows(history(title, "Ferritin")), title).toEqual(["Ferritin | 12 | past"]);
+  });
+
+  it("two lines the app knows as tests: the lower, for a look, the upper shown", () => {
+    for (const title of ["Iron", "Marlo Iron"]) {
+      expect(rows(history(title, "Ferritin")), title).toEqual(["Ferritin | 12 | past name"]);
+      expect(sources(history(title, "Ferritin"))[0], title).toBe(
+        `${title}\nFerritin\nJan 9, 2026 — 12 ng/mL  Low`,
+      );
+    }
   });
 
   it("a name no list knows under a line that could be the name too is for a look, that line shown", () => {
-    const lines = ["Expected: 15 - 150 ng/mL", "Jan 9, 2026 — 12 ng/mL  Low"];
-    expect(rows(pasted("Northside Clinic", "Zonulin", ...lines))).toEqual(["Zonulin | 12 | past name"]);
-    expect(sources(pasted("Northside Clinic", "Zonulin", ...lines))).toEqual([
+    expect(rows(history("Northside Clinic", "Zonulin"))).toEqual(["Zonulin | 12 | past name"]);
+    expect(sources(history("Northside Clinic", "Zonulin"))).toEqual([
       "Northside Clinic\nZonulin\nJan 9, 2026 — 12 ng/mL  Low",
     ]);
     // Neither known: the lower still, and it says so.
-    expect(sources(pasted("Zonulin", "Marlo Quist", ...lines))).toEqual([
+    expect(rows(history("Zonulin", "Marlo Quist"))).toEqual(["Marlo Quist | 12 | past name"]);
+    expect(sources(history("Zonulin", "Marlo Quist"))).toEqual([
       "Zonulin\nMarlo Quist\nJan 9, 2026 — 12 ng/mL  Low",
     ]);
-    expect(rows(pasted("Zonulin", "Marlo Quist", ...lines))).toEqual(["Marlo Quist | 12 | past name"]);
   });
 
   it("a rare test alone in its place stays sure of its name, the second of two histories too", () => {
     expect(
-      rows(
-        pasted(
-          "Ferritin",
-          "Expected: 15 - 150 ng/mL",
-          "Jan 9, 2026 — 12 ng/mL  Low",
-          "Zonulin",
-          "Expected: 20 - 50 ng/mL",
-          "Jan 9, 2026 — 30 ng/mL",
-        ),
-      ),
+      rows(pasted("Ferritin", ...lines, "Zonulin", "Expected: 20 - 50 ng/mL", "Jan 9, 2026 — 30 ng/mL")),
     ).toEqual(["Ferritin | 12 | past", "Zonulin | 30 | past"]);
   });
 });

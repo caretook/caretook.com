@@ -4,7 +4,7 @@ import type { ScanLine, ScanText } from "./scanText";
 import type { ScanRow } from "./target";
 
 import { LAB_TEXT_LIMITS as LAB_VALUE_LIMITS } from "./labLimits";
-import { isKnownTest } from "./labTests";
+import { holdsTestWord, isKnownTest, isWhollyTest } from "./labTests";
 import { printedDay } from "./medicationRules";
 import { columnAt, columnsOf, foldHead } from "./pageColumns";
 import { pageRows } from "./pageRows";
@@ -1929,20 +1929,28 @@ function historyRows(rows: readonly PageRow[], at: number, spanish: boolean, tit
   const { name, headed } = named;
   let { range, unit } = named;
   // Two lines that could each be the test's name, one over the other: the upper is the page's title and the
-  // lower the test ("My results" over "Ferritin"), unless only the upper is a test this app knows: then the
-  // line under it is read into nothing (a person's name under the test's). It may be the name's end all the
-  // same ("Antibody" under "Hepatitis B Surface"): shown with the row, the name for a look.
+  // lower the test ("My results" over "Ferritin"), unless the upper is a test this app knows and the lower
+  // is none: then the line under it is read into nothing. A line with no word of any test's in it is a
+  // person's name, and says nothing; one with such a word may be the name's end ("Antibody" under "Hepatitis
+  // B Surface"), or a person whose name is a test's word: shown with the row, the name for a look.
   let passed: PageRow | null = null;
+  let doubted: PageRow | null = null;
   if (!title && !headed && rows[at + 1]) {
     const under = historyRows(rows, at + 1, spanish, true);
-    if (under && !(isKnownTest(name) && !isKnownTest(under[0]!.values.name ?? ""))) return null;
+    const theirs = under?.[0]!.values.name ?? "";
+    // Both known: the one that is a test's name whole, the lower where both are; nothing proves either.
+    const mine = isKnownTest(name) && (!isKnownTest(theirs) || (isWhollyTest(name) && !isWhollyTest(theirs)));
+    if (under && !mine) return null;
     if (under) passed = rows[at + 1]!;
+    if (under && holdsTestWord(theirs)) doubted = passed;
   }
-  // The other way round, a name no list knows under a line that could be the name too is for a look, with
-  // that line shown: nothing says which of the two the test is.
+  // The other way round, a name with a line over it that could be the name too is for a look, with that line
+  // shown, where no list knows the name, or knows both: nothing says which of the two the test is.
   const above = at > 0 && pageOn(rows[at - 1]) === pageOn(rows[at]) ? rows[at - 1]! : null;
+  const over = !headed && above?.cells.length === 1 ? historyNameOf(above, spanish) : null;
+  // A known test under a heading by its words ("Iron Studies" over "Ferritin") is sure of its name.
   const rival =
-    !headed && !!above && above.cells.length === 1 && !isKnownTest(name) && !!historyNameOf(above, spanish)
+    over && (!isKnownTest(name) || (isKnownTest(over.name) && !PANEL.test(foldHead(over.name))))
       ? above
       : null;
   const gas = isGas(name);
@@ -2026,13 +2034,13 @@ function historyRows(rows: readonly PageRow[], at: number, spanish: boolean, tit
       source: [
         ...(rival ? [rival.text] : []),
         rows[at]!.text,
-        ...(passed ? [passed.text] : []),
+        ...(doubted ? [doubted.text] : []),
         ...rows.slice(k, k + lines).map((row) => row.text),
       ].join("\n"),
       rows: lines,
       day,
       startsAt: k,
-      ...((rival || passed) && { fields: ["name" as const] }),
+      ...((rival || doubted) && { fields: ["name" as const] }),
     });
     k += lines - 1;
   }

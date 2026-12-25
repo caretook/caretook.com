@@ -57,3 +57,32 @@ export function isKnownTest(name: string): boolean {
   if (words.some((word) => /^(?:\p{L}|\d{1,2})$/u.test(word))) return false;
   return phrased || words.some((word) => WORD.test(word));
 }
+
+/** A word a test's name holds beside the test's own: what kind, of what, how measured. Never a test alone. */
+const PARTS = new RegExp(
+  `^(?:${[
+    "antibod(?:y|ies)|antigens?|surface|core|total|free|direct|indirect|conjugated|unconjugated|serum|plasma|urine|urinary|stool|fecal|whole|venous|arterial|capillary",
+    "ratio|index|count|level|levels|fasting|random|calculated|estimated|corrected|absolute|percent|percentage|hormone|binding|capacity|saturation|screen|quantitative|qualitative|quant|qual|panel|profile|reflex|ultrasensitive|sensitive|high|sensitivity",
+    "acid|acids|cells?|binding|globulin|stimulating|reactive|specific|non|and|with|by|of|to|per|rate|time|volume|mean|average|a|b|c|d|e|k|i|ii|iii",
+  ].join("|")})$`,
+);
+
+/** A word that only joins a name's words, or a letter or a numeral that numbers it. */
+const JOINS = /^(?:non|and|with|by|of|to|per|y|de|del|en|por|[a-z]|i{2,3}|iv)$/;
+
+/** Whether a line holds any word a listed test's name holds: a test's own word, or one that goes with it. */
+export function holdsTestWord(text: string): boolean {
+  const said = foldHead(text);
+  PHRASE.lastIndex = 0;
+  return PHRASE.test(said) || said.split(" ").some((word) => WORD.test(word) || PARTS.test(word));
+}
+
+/** Whether a name is a known test's with nothing in it but words a test's name holds, and numbers. */
+export function isWhollyTest(name: string): boolean {
+  if (!isKnownTest(name)) return false;
+  const rest = foldHead(name).replace(PHRASE, " ");
+  return rest
+    .split(" ")
+    .filter(Boolean)
+    .every((word) => WORD.test(word) || PARTS.test(word) || JOINS.test(word) || /^\d+$/.test(word));
+}
