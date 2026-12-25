@@ -2,11 +2,15 @@
 // thermometer's screen. The model is asked for a plain list, a number a line, three times; these rules say which number is
 // which: a word printed beside a number names it first; a memory number, a clock, a date or a row the photo cut
 // off is no reading; numbers with no word are named by the kind's screen order, each inside a human range; a row
-// of single digits is cut into numbers only when exactly one cut fits. A temperature needs a digit after its
-// point (a bare "102" may be 102.2 with a digit dropped); a point the answer left out is placed where the
-// number then lies in a fever thermometer's range, which says its unit too. A number is offered only when every
-// answer names it the same; anything else is left for the person, never guessed. Nothing named here is saved
-// unseen: each number is shown beside its photo first.
+// of single digits is cut into numbers only when exactly one cut fits. A point the answer left out of a
+// temperature is placed where the number then lies in a fever thermometer's range, which says its unit too
+// ("973" is 97.3); a temperature with no digit after its point ("102") may have dropped one, so it is given
+// but never as sure.
+//
+// The asks together: a number is given as sure only when every answer names it the same. One case is given
+// with a mark to look at it: a temperature every answer names the same with no decimal. Anything else is left
+// empty for the person, never guessed. Nothing named here is saved unseen: each number is shown beside its
+// photo first.
 //
 // A display is not a page: it has no text read, so it is no scan target and no reader (whatIsIt.ts).
 // This file imports nothing at run time, so the Mac's scorer (scripts/scan-check/displaySets.mjs) loads it as
@@ -54,7 +58,8 @@ type Whole = Exclude<DisplayField, "temperature">;
 type Label = Whole | DisplayUnit | "cutoff" | "memory" | "time";
 /** A line's digits, its number as written (a point kept) and what stands beside it. */
 type Row = { digits: string; text: string; label: Label | null };
-type Named = { values: Values; several: DisplayField[]; unit?: DisplayUnit };
+/** `unsure`: names whose value this one answer already doubts (a temperature with no decimal). */
+type Named = { values: Values; several: DisplayField[]; unit?: DisplayUnit; unsure?: DisplayField[] };
 
 const TIME = /\d\s*:\s*\d|\d\s*[-/]\s*\d/;
 const LABELS: readonly (readonly [Label, RegExp])[] = [
@@ -178,15 +183,24 @@ export function nameAnswer(kind: DisplayKind, text: string): Named {
   return { values, several: [] };
 }
 
-/** Every temperature the digits make with a point after one or two digits from the end, and its unit. */
-function temperatures(digits: string): { value: number; text: string; unit: DisplayUnit }[] {
+/** The unit whose range a temperature lies in. */
+const unitOf = (value: number): DisplayUnit | undefined =>
+  (["F", "C"] as const).find(
+    (unit) => value >= DISPLAY_TEMPERATURES[unit][0] && value <= DISPLAY_TEMPERATURES[unit][1],
+  );
+
+/** Every temperature the digits make with these many digits after the point, and its unit. */
+function temperatures(
+  digits: string,
+  decimals: readonly number[],
+): { value: number; text: string; unit: DisplayUnit }[] {
   const found: { value: number; text: string; unit: DisplayUnit }[] = [];
   for (const unit of ["F", "C"] as const)
-    for (const after of [1, 2]) {
+    for (const after of decimals) {
       if (after >= digits.length) continue;
       const head = digits.slice(0, digits.length - after);
       if (head.length > 1 && head.startsWith("0")) continue;
-      const text = `${head}.${digits.slice(-after)}`;
+      const text = after ? `${head}.${digits.slice(-after)}` : head;
       const value = Number(text);
       if (value >= DISPLAY_TEMPERATURES[unit][0] && value <= DISPLAY_TEMPERATURES[unit][1])
         found.push({ value, text, unit });
@@ -196,8 +210,9 @@ function temperatures(digits: string): { value: number; text: string; unit: Disp
 
 /**
  * A thermometer's one number: the row its unit names, else every row together (a model that gives a digit a
- * line gives one number). Never a number with no digit after its point; a unit read beside it that its range
- * does not agree with leaves it to the person.
+ * line gives one number). The point is placed where exactly one place fits a range. A number that only fits
+ * with no digit after its point may have dropped one: it is given as `unsure`. A unit read beside the number
+ * that its range does not agree with leaves it to the person.
  */
 function nameTemperature(rows: Row[]): Named {
   const said = rows.filter((row) => row.label === "F" || row.label === "C");
@@ -208,34 +223,40 @@ function nameTemperature(rows: Row[]): Named {
     .join("")
     .replace(/^\.+|\.+$/g, "");
   const label = said.length === 1 ? said[0]?.label : undefined;
-  const cuts = temperatures(text.replace(/\./g, "")).filter((cut) => !label || cut.unit === label);
+  const digits = text.replace(/\./g, "");
+  const agrees = (cut: { unit: DisplayUnit }) => !label || cut.unit === label;
+  const cuts = temperatures(digits, [1, 2]).filter(agrees);
   const written = cuts.filter((cut) => cut.text === text);
   const one = cuts.length === 1 ? cuts[0] : written.length === 1 ? written[0] : undefined;
-  if (!one) return { values: {}, several: cuts.length > 1 ? ["temperature"] : [] };
-  return { values: { temperature: one.value }, several: [], unit: one.unit };
+  if (one) return { values: { temperature: one.value }, several: [], unit: one.unit };
+  if (cuts.length > 1) return { values: {}, several: ["temperature"] };
+  const [bare, ...more] = temperatures(digits, [0]).filter(agrees);
+  if (!bare || more.length) return { values: {}, several: [] };
+  return { values: { temperature: bare.value }, several: [], unit: bare.unit, unsure: ["temperature"] };
 }
 
 /**
  * What the asks together come to. `answers` holds each ask's text, `null` for an ask that failed (it named
- * nothing). `values` holds a field only when every answer names it and all are equal; `look` lists the kind's
- * other fields, for the person to look at and fill. With no answer at all, every field is in `look`. A
- * temperature comes with its `unit`, as the screen shows it.
+ * nothing). `values` holds a field only when every answer names it and all are equal; `look` lists the fields
+ * for the person to look at: every field with no value, and a value an answer itself doubts (a temperature with
+ * no decimal), the one case where a field in `look` holds a value. With no answer at all, every field is in
+ * `look`. A temperature comes with its `unit`, as the screen shows it.
  */
 export function nameDisplay(
   kind: DisplayKind,
   answers: readonly (string | null)[],
 ): { values: Values; look: DisplayField[]; unit?: DisplayUnit } {
   const named = answers.map((answer) => (answer === null ? null : nameAnswer(kind, answer)));
-  const read = named.map((one) => one?.values ?? {});
   const values: Values = {};
   const look: DisplayField[] = [];
   for (const name of DISPLAY_FIELDS[kind]) {
-    const first = read[0]?.[name];
-    if (first !== undefined && read.every((one) => one[name] === first)) values[name] = first;
-    else look.push(name);
+    const first = named[0]?.values[name];
+    const agreed = first !== undefined && named.every((one) => one?.values[name] === first);
+    if (agreed) values[name] = first;
+    if (!agreed || named.some((one) => one?.unsure?.includes(name))) look.push(name);
   }
-  const unit = named[0]?.unit;
-  return values.temperature !== undefined && unit ? { values, look, unit } : { values, look };
+  const unit = values.temperature === undefined ? undefined : unitOf(values.temperature);
+  return unit ? { values, look, unit } : { values, look };
 }
 
 const KINDS: readonly DisplayKind[] = ["cuff", "oximeter", "thermometer"];

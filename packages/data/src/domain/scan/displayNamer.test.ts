@@ -194,10 +194,27 @@ describe("a thermometer", () => {
     expect(nameAnswer("thermometer", "3\n7\n1").values).toEqual({ temperature: 37.1 });
   });
 
-  it("leaves a number with no digit after its point to the person: a digit may have dropped", () => {
-    expect(nameAnswer("thermometer", "102").values).toEqual({});
-    expect(nameAnswer("thermometer", "98").values).toEqual({});
-    expect(nameAnswer("thermometer", "37").values).toEqual({});
+  it("gives a number with no digit after its point with a mark to look at: a digit may have dropped", () => {
+    expect(nameAnswer("thermometer", "102")).toEqual({
+      values: { temperature: 102 },
+      several: [],
+      unit: "F",
+      unsure: ["temperature"],
+    });
+    // Every answer the same, and still marked.
+    expect(nameDisplay("thermometer", ["37", "37", "37"])).toEqual({
+      values: { temperature: 37 },
+      look: ["temperature"],
+      unit: "C",
+    });
+    // A point placed in the one place that fits is sure.
+    expect(nameDisplay("thermometer", ["973", "973", "973"])).toEqual({
+      values: { temperature: 97.3 },
+      look: [],
+      unit: "F",
+    });
+    // Two of three is no value, with a decimal or without.
+    expect(nameDisplay("thermometer", ["98", "98", "99"])).toEqual({ values: {}, look: ["temperature"] });
   });
 
   it("leaves a number outside both ranges, or against the unit read beside it, to the person", () => {
