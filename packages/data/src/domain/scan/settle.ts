@@ -126,6 +126,8 @@ export type Filled<Key extends string = string> = Partial<
       sure?: boolean;
       /** It took the place of a value that stood clean, which fewer readings have said than said that one. */
       rival?: boolean;
+      /** The last reading that said it read it off the edge of view: a mark, which no rule here weighs. */
+      edge?: boolean;
     }
   >
 >;
@@ -156,7 +158,10 @@ export function fill<Key extends string>(state: Filled<Key>, reading: Reading<Ke
   const next = { ...state };
   for (const [key, value] of Object.entries(reading.values) as [Key, string][]) {
     const field = next[key];
-    const doubted = !!reading.doubt?.includes(key);
+    // A value off the edge of view and in no other doubt weighs as one read clean: the edge is marked beside.
+    const offEdge = !!reading.edge?.includes(key);
+    const doubted = !offEdge && !!reading.doubt?.includes(key);
+    const cutNow = !offEdge && !!reading.cut?.includes(key);
     const said = { ...field?.said, [value]: (field?.said[value] ?? 0) + 1 };
     // A doubted reading takes nothing from a value that stood clean, though it reads as more of it: on a real
     // bottle a worse look, taken for more, put a "?" on a prescriber read clean for seven seconds.
@@ -181,7 +186,9 @@ export function fill<Key extends string>(state: Filled<Key>, reading: Reading<Ke
       const sure = field.sure || clean >= FILL_STANDS_AFTER;
       const rival = !!field.rival && rivalled(said, stands);
       const doubt = rival || (sure ? false : says ? doubted : !!field.doubt);
-      const cut = doubt && !rival && (says ? !!reading.cut?.includes(key) : !!field.cut);
+      const cut = doubt && !rival && (says ? cutNow : !!field.cut);
+      // A worse look at it (a doubt of its own) says nothing of the edge: the mark stays as it was.
+      const edge = says && !doubted ? offEdge : !!field.edge;
       next[key] = {
         value: stands,
         said,
@@ -191,6 +198,7 @@ export function fill<Key extends string>(state: Filled<Key>, reading: Reading<Ke
         ...(clean && { clean }),
         ...(sure && { sure }),
         ...(rival && { rival }),
+        ...(edge && { edge }),
       };
       continue;
     }
@@ -199,7 +207,7 @@ export function fill<Key extends string>(state: Filled<Key>, reading: Reading<Ke
     // "enough" over a name that was right.
     const rival = !!field && (field.rival || (!!field.sure && !grows && !saidMore)) && rivalled(said, stands);
     const doubt = rival || doubted;
-    const cut = doubted && !!reading.cut?.includes(key);
+    const cut = doubted && cutNow;
     next[key] = {
       value: stands,
       said,
@@ -208,23 +216,45 @@ export function fill<Key extends string>(state: Filled<Key>, reading: Reading<Ke
       ...(cut && { cut }),
       ...(!doubted && { clean: 1 }),
       ...(rival && { rival }),
+      ...(offEdge && { edge: true }),
     };
   }
   return next;
 }
 
-/** The filled fields as a reading: none is unsure, and those in doubt say so. */
+/** Readings that must have said another value, and the share of the standing value's readings, for it to rival it. */
+export const RIVAL_READINGS = 3;
+export const RIVAL_SHARE = 1;
+
+/**
+ * Whether the value kept changing while the camera was held: another value, no part of the standing one and not
+ * grown into it, was said by enough readings to rival it. Holding on over a clean view clears it, as the standing
+ * value's readings outgrow the other's.
+ */
+const keptChanging = (said: Record<string, number>, stands: string) =>
+  Object.entries(said).some(
+    ([other, times]) =>
+      times >= RIVAL_READINGS &&
+      times >= RIVAL_SHARE * (said[stands] ?? 0) &&
+      !same(other, stands) &&
+      !growsFrom(stands, other) &&
+      !growsFrom(other, stands) &&
+      !beginsNumber(stands, other) &&
+      !beginsNumber(other, stands),
+  );
+
+/** The filled fields as a reading: none is unsure, and those in doubt say so, one read off the edge of view too. */
 export function filledReading<Key extends string>(state: Filled<Key>): Reading<Key> {
   const values: Partial<Record<Key, string>> = {};
   const doubt: Key[] = [];
   const cut: Key[] = [];
   for (const [key, field] of Object.entries(state) as [
     Key,
-    { value: string; doubt?: boolean; cut?: boolean },
+    { value: string; said: Record<string, number>; doubt?: boolean; cut?: boolean; edge?: boolean },
   ][]) {
     values[key] = field.value;
-    if (field.doubt) doubt.push(key);
-    if (field.doubt && field.cut) cut.push(key);
+    if (field.doubt || field.edge || keptChanging(field.said, field.value)) doubt.push(key);
+    if ((field.doubt && field.cut) || field.edge) cut.push(key);
   }
   return { values, unsure: [], ...(doubt.length && { doubt }), ...(cut.length && { cut }) };
 }

@@ -7,7 +7,9 @@ export type ScanBox = { x: number; y: number; width: number; height: number };
  * One printed line as read. `id`: the reader's own, the same while it follows the line. `tilt`: how far it leans,
  * in radians, clockwise; its box is then its own width and height round its middle, not yet turned level. `page`:
  * which page of a PDF it is on, from 0. `part`: a piece of a row: its rest was seen but couldn't be joined to it,
- * or the edge of view cut it each time it was seen. `confidence`: how sure the reader was, 0 to 1, and `others` what
+ * or the edge of view cut it each time it was seen. `edge`: the ends the edge of view cut each time the row was seen,
+ * when filling first: nothing is held back for it, and a value that stands at such an end is one to check.
+ * `confidence`: how sure the reader was, 0 to 1, and `others` what
  * else it weighed: both kept for a recording to be scored by later, and read by no rule.
  */
 export type ScanLine = {
@@ -17,6 +19,7 @@ export type ScanLine = {
   tilt?: number;
   page?: number;
   part?: true;
+  edge?: "left" | "right" | "both";
   confidence?: number;
   others?: readonly ScanCandidate[];
   /** How long a live scan saw this row say this, in milliseconds: of two readings, the one seen longer stands. */
@@ -178,6 +181,19 @@ export function cutEnds<Line extends ScanLine & { box: ScanBox }>(
     ...(atRight.has(line) && !(printedTo && endsWhole(line)) && { cutRight: true as const }),
   }));
 }
+
+/** Which ends were cut, as a line says it (`ScanLine.edge`), or nothing for none. */
+export const edgeOf = (left: boolean, right: boolean): Pick<ScanLine, "edge"> =>
+  left && right ? { edge: "both" } : left ? { edge: "left" } : right ? { edge: "right" } : {};
+
+/** A photo's lines when filling first: each says which of its ends the edge may have cut, and none is held back. */
+export const withEdges = (lines: readonly ScanLine[], knows?: KnowsWord): ScanLine[] => {
+  const placed = lines.flatMap((line) => (line.box ? [{ ...line, box: line.box }] : []));
+  const cut = new Map(
+    cutEnds(placed, knows).map((line, i) => [placed[i]!.box, edgeOf(!!line.cutLeft, !!line.cutRight)]),
+  );
+  return lines.map((line) => (line.box ? { ...line, ...cut.get(line.box) } : line));
+};
 
 /** A photo's lines, those the edge of the picture or a bottle's side may have cut marked as parts of their rows. */
 export const cutParts = (lines: readonly ScanLine[], knows?: KnowsWord): ScanLine[] => {

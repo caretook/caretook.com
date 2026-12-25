@@ -351,6 +351,43 @@ describe("a row the edge of view cut", () => {
   });
 });
 
+describe("filling first, a row the edge of view cut", () => {
+  const after = (...moments: [lines: SeenLine[], ms: number][]) => {
+    let at = 0;
+    let state = NOTHING_GATHERED;
+    for (const [lines, ms] of moments) {
+      state = gatherLines(state, lines, at);
+      at += ms;
+    }
+    return gatheredLines(gatherLines(state, [], at), true).map(({ text, edge, part }) =>
+      edge || part ? `${text} (${part ? "part" : edge})` : text,
+    );
+  };
+  const cut = (seen: SeenLine, ...sides: ("cutLeft" | "cutRight")[]): SeenLine => ({
+    ...seen,
+    ...Object.fromEntries(sides.map((side) => [side, true])),
+  });
+
+  it("says which end every view of it cut, and is never a part", () => {
+    expect(after([[cut(line("a", "RX 7741203", 0), "cutRight")], 900])).toEqual(["RX 7741203 (right)"]);
+    expect(after([[cut(line("a", "5 MG TABLET", 0), "cutLeft", "cutRight")], 900])).toEqual([
+      "5 MG TABLET (both)",
+    ]);
+  });
+
+  it("says none of an end one view showed whole", () => {
+    const row = line("a", "RX 7741203", 0);
+    expect(after([[cut(row, "cutRight")], 900], [[row], 400])).toEqual(["RX 7741203"]);
+  });
+
+  it("keeps a cut piece beside its row seen whole: what was read is never dropped", () => {
+    const above = line("c", "QTY: 30", -40);
+    const whole = line("a", "DATE FILLED: 12/04/2026", 0);
+    const piece = cut(line("b", "L: 12/04/2026", 0), "cutLeft");
+    expect(after([[above, whole], 900], [[above, piece], 400])).toHaveLength(3);
+  });
+});
+
 // labels1, 2026-12-24: a bottle swept past without a hold showed each row whole for one frame, then cut a letter
 // at a time; the cut that lasted longest stood for the row ("ISINOPRIL"), with no doubt on it.
 describe("filling first, a row turning out of view", () => {

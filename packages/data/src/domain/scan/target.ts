@@ -45,6 +45,12 @@ export type Reading<Key extends string = string> = {
    * stands with no doubt on it.
    */
   guessed?: readonly Key[];
+  /**
+   * Those of `doubt` and `cut` that are there only because the value was read off the edge of view: more of it
+   * may stand beyond, and a turn shows it. A still's reading shows them as any doubt. A live scan weighs its
+   * readings as if they had none (which value stands never depends on the edge) and carries the mark beside.
+   */
+  edge?: readonly Key[];
   /** The fields a phone's model filled, held to less than what the rules read. */
   found?: readonly Key[];
 };

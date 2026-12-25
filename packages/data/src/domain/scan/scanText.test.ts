@@ -1,7 +1,7 @@
 import type { ScanBox } from "./scanText";
 
 import { describe, expect, it } from "vitest";
-import { cutEnds, cutParts, level } from "./scanText";
+import { cutEnds, cutParts, level, withEdges } from "./scanText";
 
 /** A row as wide as its words, its middle turned by `degrees` about `about`. */
 const row = (text: string, x: number, y: number, degrees = 0, about = { x: 0, y: 0 }, page?: number) => {
@@ -122,6 +122,15 @@ describe("cutEnds", () => {
     expect(cutParts([...rows, row("5 MG", 80, 120), { text: "NO PLACE" }]).map(({ part }) => !!part)).toEqual(
       [true, true, true, false, false],
     );
+  });
+
+  it("filling first, says which ends of a photo's rows were cut, and makes none a part", () => {
+    const rows = ["AKE 1 TABLET BY MOUTH", "NCE DAILY", "ISINOPRIL 10 MG TABLET"].map((text, i) =>
+      row(text, 20, 26 * i),
+    );
+    const marked = withEdges([...rows, row("5 MG", 80, 120), { text: "NO PLACE" }]);
+    expect(marked.map(({ edge }) => edge)).toEqual(["both", "left", "both", undefined, undefined]);
+    expect(marked.some(({ part }) => part)).toBe(false);
   });
 
   it("takes the row that reaches furthest as whole only when it ends with a word it knows", () => {
