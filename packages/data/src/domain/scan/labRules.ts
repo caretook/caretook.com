@@ -26,10 +26,10 @@ import { pageRows } from "./pageRows";
  * for the date, and one answer goes for its page. It is no field of a result. A row whose day is in doubt for
  * another reason too (a second day of taking, a later page) carries none: an answer would prove no day.
  *
- * `dayOffer`: on a row with no day, the one date its page prints that nobody proved the day of taking
- * ("Visit date: 04/11/2026"), as a day (2026-04-11): the review offers it, one tap. "none" where the page
- * prints several such dates or one nobody can read: nothing is offered, another page's day neither. No field
- * of a result.
+ * `dayOffer`: on a row with no day, the one date its page prints that nobody proved the day of taking, as a
+ * day, a line break, then its words as printed ("2026-04-11\nVisit date: 04/11/2026"): the review offers the
+ * day, one tap, and quotes the words. "none" where the page prints several such dates or one nobody can read:
+ * nothing is offered, another page's day neither. No field of a result.
  */
 export type LabKey =
   | "name"
@@ -3874,14 +3874,20 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
         if (pageOf(k) !== page || found.some((one) => one.at <= k && k <= one.last)) return [];
         const line = foldLine(row.text);
         if (BIRTH.test(line)) return [];
-        return otherDays(k).filter((_, i) => {
-          // What stands before the line's first date says whose it is; a later date on the line counts.
-          const before = i ? "" : line.slice(0, line.search(new RegExp(DATE))).replace(/^.*\d/, "");
-          return !NOT_THE_DAY.test(before);
-        });
+        // As printed, for the review to quote: the cell that holds a date, else the line.
+        const printed =
+          row.cells.find((cell) => HAS_DATE.test(foldLine(cell.text)))?.text.trim() ?? row.text.trim();
+        return otherDays(k)
+          .filter((_, i) => {
+            // What stands before the line's first date says whose it is; a later date on the line counts.
+            const before = i ? "" : line.slice(0, line.search(new RegExp(DATE))).replace(/^.*\d/, "");
+            return !NOT_THE_DAY.test(before);
+          })
+          .map((day) => ({ day, printed }));
       });
-      const said = new Set(days);
-      const offer = !days.length ? undefined : said.size === 1 && days[0] ? days[0] : "none";
+      const said = new Set(days.map(({ day }) => day));
+      const one = said.size === 1 ? days[0]! : undefined;
+      const offer = !days.length ? undefined : one?.day ? `${one.day}\n${one.printed}` : "none";
       offers.set(page, offer);
       return offer;
     };

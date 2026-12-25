@@ -252,10 +252,12 @@ export function LabReportReview({
               // the pages with none are most often more of the same report, so that day is one tap away.
               ...(offered && {
                 offer: {
-                  // Beside dated results it is their day; with none, the page's own date.
-                  said: said(days.length ? "labs.askSameDay" : "labs.askPageDay"),
-                  label: formatDate(`${offered}T00:00:00Z`, "weekdayYear", "UTC"),
-                  value: offered,
+                  // The dated results' day, or a date of its own that the scan quotes as printed.
+                  said: offered.printed
+                    ? said("labs.askSaidDay", { value: offered.printed })
+                    : said("labs.askSameDay"),
+                  label: formatDate(`${offered.day}T00:00:00Z`, "weekdayYear", "UTC"),
+                  value: offered.day,
                 },
               }),
             }

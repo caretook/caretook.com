@@ -681,7 +681,11 @@ export function ScanReview<Key extends string>({
                 <h3
                   className={`pb-1 font-semibold ${sure.length ? "border-base-300 mt-2 border-t pt-4" : "pt-2"}`}
                 >
-                  {t("review.unticked", { count: unticked.filter((row) => !row.ticked).length })}
+                  {/* All of them ticked since (the page's day picked), with no ticked part over them: the
+                      title says what they are now. */}
+                  {unticked.some((row) => !row.ticked)
+                    ? t("review.unticked", { count: unticked.filter((row) => !row.ticked).length })
+                    : t("review.ticked", { count: unticked.length })}
                 </h3>
               )}
               {by &&

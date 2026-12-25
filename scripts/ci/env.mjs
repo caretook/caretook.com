@@ -50,6 +50,8 @@ export function ciEnv(
     CORPUS_TABLE: "0",
     // Off: the lab report sets print their totals only when asked (labCorpus.test.ts).
     LAB_TABLE: "0",
+    // A file the swap test writes its counts to; none in CI.
+    LAB_SWAP: "",
     UV_THREADPOOL_SIZE: "8",
     APP_URL: "http://localhost:5173",
     BETTER_AUTH_URL: "http://localhost:5173",

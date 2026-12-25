@@ -214,7 +214,15 @@ export const asksDay = ({ reading }: Pick<ScanRow<LabKey>, "reading">) =>
  * ("none") nothing is offered, a dated page's day neither: the page has dates of its own. Where the rows'
  * pages differ, nothing.
  */
-export function offeredDay(found: readonly ScanRow<LabKey>[], asking: boolean): string | undefined {
+export function offeredDay(
+  found: readonly ScanRow<LabKey>[],
+  asking: boolean,
+):
+  | {
+      day: string;
+      /** The page's own words for it, as printed, where it is the page's date. */ printed?: string;
+    }
+  | undefined {
   const days = [...new Set(found.flatMap(({ reading }) => reading.values.day ?? []))];
   const dayless = found.filter(({ reading }) => !reading.values.day && reading.unsure.includes("day"));
   const sureDay = ({ reading, doubt }: ScanRow<LabKey>) =>
@@ -229,8 +237,11 @@ export function offeredDay(found: readonly ScanRow<LabKey>[], asking: boolean): 
       : undefined;
   const own = new Set(dayless.map(({ reading }) => reading.values.dayOffer ?? ""));
   const printed = own.size > 1 ? "none" : ([...own][0] ?? "");
-  if (!printed) return beside;
-  return printed !== "none" && !asking && (!days.length || beside === printed) ? printed : undefined;
+  if (!printed) return beside ? { day: beside } : undefined;
+  const [day = "", words = ""] = printed.split("\n");
+  return printed !== "none" && !asking && (!days.length || beside === day)
+    ? { day, printed: words }
+    : undefined;
 }
 
 /**
