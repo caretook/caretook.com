@@ -259,7 +259,7 @@ function Screen<Kind extends string>({
       variant={photoLeads ? undefined : "primary"}
       disabled={busy || !scan.canFinish}
       // With nothing of a label read, Done is for the devices' photos that wait.
-      onClick={() => (devicesTaken && note.kind !== "read" ? device.onCheck() : void scan.finish())}
+      onClick={() => (devicesTaken && scan.kind !== "label" ? device.onCheck() : void scan.finish())}
     >
       {t("done")}
     </Button>
@@ -279,6 +279,12 @@ function Screen<Kind extends string>({
   const change = useRef<HTMLButtonElement>(null);
   /** Where the focus goes once "Change" has opened the kinds, or a pick has closed them: never lost with either. */
   const moved = useRef<"opened" | "picked" | null>(null);
+  // A tap wins and stays; the name is back, with the focus on the way to change it again.
+  const pick = (is: NonNullable<typeof scan.kind>) => {
+    moved.current = changing ? "picked" : null;
+    setChanging(false);
+    scan.choose(is);
+  };
   useEffect(() => {
     const to = moved.current;
     moved.current = null;
@@ -619,7 +625,18 @@ function Screen<Kind extends string>({
             {sorts && picking && (
               // The kinds stand alone on their line, in equal parts; Start over under them, where it always is.
               <div className="space-y-2">
-                <div ref={kinds} data-scan-kinds="">
+                {/* The radios inside are what is tapped or keyed (a key on one clicks it too): this only hears them. */}
+                {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}
+                <div
+                  ref={kinds}
+                  data-scan-kinds=""
+                  // A radio already picked says nothing when tapped again: the kind the scan found, tapped, is
+                  // the person's own from then on, and the row closes as it does for any other.
+                  onClick={(event) => {
+                    const tapped = event.target instanceof HTMLInputElement ? event.target.value : null;
+                    if (scan.kind && tapped === scan.kind) pick(scan.kind);
+                  }}
+                >
                   <span id={kindId} className="sr-only">
                     {t("kind.name")}
                   </span>
@@ -635,12 +652,7 @@ function Screen<Kind extends string>({
                       { value: "page" as const, label: t("kind.page") },
                     ]}
                     value={scan.kind ?? null}
-                    onChange={(is) => {
-                      // A tap wins and stays; the name is back, with the focus on the way to change it again.
-                      moved.current = changing ? "picked" : null;
-                      setChanging(false);
-                      scan.choose(is);
-                    }}
+                    onChange={pick}
                   />
                 </div>
                 {over && <div className="flex justify-end">{over}</div>}
