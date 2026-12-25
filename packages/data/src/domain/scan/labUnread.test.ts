@@ -3,6 +3,7 @@ import { at, LAB_PAGES } from "./labPages.fixture";
 import { labDaySaid, readLabReport as readAsIs } from "./labRules";
 import { dayAside } from "./labScore";
 import { typed } from "./pages.fixture";
+import { pastedText } from "./pastedText";
 import { level } from "./scanText";
 
 // Read with the day's proof set aside (`dayAside`): these pages are about what a row holds. Whether a day is
@@ -1280,11 +1281,13 @@ describe("a row ticks only on what is proved", () => {
       ["Glucose", "70", true],
       ["Sodium", "136", true],
     ]);
-    for (const bar of ["|----●------|", "▁▁▁▁▂▂▂▁▁", "[====|====]", "●"])
+    // A letter alone on a bar marks where the value stands: the bar's own.
+    for (const bar of ["|----●------|", "▁▁▁▁▂▂▂▁▁", "[====|====]", "●", "|----o------|"])
       expect(card(bar)[0], bar).toEqual(["Glucose", "70", true]);
-    // A bar with words or numbers of its own ends the card: the range under it is nobody's, so the row asks.
-    for (const bar of ["Below ●────────── Above", "60 ———●——— 110", "|----o------|"])
-      expect(card(bar)[0], bar).toEqual(["Glucose", null, false]);
+    // A bar with words or numbers of its own ends the card: the range under it is the one test's over it, for
+    // a look.
+    for (const bar of ["Below ●────────── Above", "60 ———●——— 110"])
+      expect(card(bar)[0], bar).toEqual(["Glucose", "70", false]);
   });
 
   it("what three reviewers found: two days stay each over its rows, stacked labels and odd years prove none, a flag's letter is no name or unit", () => {
@@ -1688,7 +1691,7 @@ describe("what the review of the landed rules found: a day or a name no row may 
   });
 
   it("a flag's mark after the name in a table's name cell leaves the name for a look", () => {
-    for (const marked of ["Glucose *", "Glucose H", "Glucose HIGH"]) {
+    for (const marked of ["Glucose H", "Glucose HIGH"]) {
       const rows = opened(
         "Collected: 03/04/2026",
         "Test\tResult\tUnits\tReference Range",
@@ -2117,8 +2120,22 @@ describe("a page's edge parts what stands on either side of it", () => {
   it("a row with no header is read by its own page's legend, whichever page was read last", () => {
     const A = ["Collected: 2026-03-04", "Potassium* 4.2 mmol/L 3.5-5.1", "* Sent to a reference laboratory"];
     const B = ["Collected: 2026-01-09", "Albumin* 4.1 g/dL 3.5-5.0", "Calcium 9.4 mg/dL 8.6-10.2"];
-    expect(read(A, B).map(([name]) => name)).toEqual(["Potassium", "Albumin*", "Calcium"]);
-    expect(read(B, A).map(([name]) => name)).toEqual(["Albumin*", "Calcium", "Potassium"]);
+    // The star is off the name on both pages; only where no legend says it is a note is the flag for a look.
+    const starred = (...pages: string[][]) =>
+      readAsIs({
+        lines: pages.flatMap((lines, page) => typed(...lines).map((line) => ({ ...line, page }))),
+        barcodes: [],
+      }).map((row) => [row.reading.values.name, row.reading.unsure.includes("flag")]);
+    expect(starred(A, B)).toEqual([
+      ["Potassium", false],
+      ["Albumin", true],
+      ["Calcium", false],
+    ]);
+    expect(starred(B, A)).toEqual([
+      ["Albumin", true],
+      ["Calcium", false],
+      ["Potassium", false],
+    ]);
   });
 });
 
@@ -2396,6 +2413,27 @@ describe("a word alone under a column that isn't the names' (B-3717)", () => {
   it("is one where the names stand", () => {
     expect(names(table("Medications", 0))).toEqual(["LDL Cholesterol"]);
   });
+
+  // A range set to the right of its column, or in its middle, wraps under where it ends, or under its middle.
+  it("is the cell's end too where it ends with the cell over it, or stands under its middle", () => {
+    const wide = (word: ReturnType<typeof at>, page?: number) =>
+      readAsIs({
+        lines: [
+          at(0, 0, "Collected: 2026-03-04"),
+          ...["Test", "Result", "Units", "Reference Range"].map((head, i) => at(i * 200, 1, head)),
+          ...["LDL Cholesterol", "131", "mg/dL", "<100 mg/dL"].map((cell, i) => at(i * 200, 2, cell)),
+          word,
+          ...["Sodium", "140", "mmol/L", "135-145"].map((cell, i) => at(i * 200, 4, cell)),
+        ].map((line, i) => (page === undefined ? line : { ...line, page: i < 9 ? 0 : page })),
+        barcodes: [],
+      }).map((row) => row.reading.values.name);
+    expect(wide(at(660, 3, "Goal"))).toEqual(["LDL Cholesterol", "Sodium"]);
+    expect(wide(at(630, 3, "Goal"))).toEqual(["LDL Cholesterol", "Sodium"]);
+    // Lined up with nothing, it is a heading.
+    expect(wide(at(520, 3, "Goal"))).toEqual(["LDL Cholesterol"]);
+    // Wrapped over the page's end, it is still the cell's.
+    expect(wide(at(600, 0, "Goal"), 1)).toEqual(["LDL Cholesterol", "Sodium"]);
+  });
 });
 
 describe("a range said in words on a result's own card", () => {
@@ -2569,6 +2607,194 @@ describe("what a reader set to break the new rules found", () => {
     ]);
   });
 });
+
+describe("a date that reads two ways rides on its rows as printed, for the review to ask by", () => {
+  const asked = (...lines: string[]) =>
+    readAsIs({ lines: typed(...lines), barcodes: [] }).map((row) => [
+      row.reading.values.name,
+      row.reading.values.day,
+      row.reading.values.dayAsked,
+    ]);
+  const HEADS = "Prueba\tResultado\tUnidades\tValores de referencia";
+  const US = "Test\tResult\tUnits\tReference Range";
+
+  it("the page's one date of taking: no day, the date as printed and its page", () => {
+    expect(asked("Fecha de toma: 03/04/2026", HEADS, "Sodio\t139\tmmol/L\t135 - 145")).toEqual([
+      ["Sodio", undefined, "03/04/2026\n0"],
+    ]);
+    // Printed again on the row's own line, it is the same question.
+    expect(
+      asked("Fecha de toma: 03/04/2026", `${HEADS}\tFecha`, "Sodio\t139\tmmol/L\t135 - 145\t03/04/2026"),
+    ).toEqual([["Sodio", undefined, "03/04/2026\n0"]]);
+  });
+
+  it("a date that reads two ways beside one that reads one way, on the guessed day: two days of taking, each row for a look, none asked", () => {
+    const state = (...lines: string[]) =>
+      readAsIs({ lines: typed(...lines), barcodes: [] }).map((row) => [
+        row.reading.values.name,
+        !!row.doubt,
+        row.reading.values.dayAsked,
+      ]);
+    const [glucosa, sodio] = ["Glucosa\t95\tmg/dL\t70-99", "Sodio\t139\tmmol/L\t135-145"];
+    const both = [
+      ["Glucosa", true, undefined],
+      ["Sodio", true, undefined],
+    ];
+    // Each date under its rows; then the same with the dates the other way about.
+    expect(
+      state(HEADS, glucosa, "Fecha de toma: 4 mar 2026", HEADS, sodio, "Fecha de toma: 03/04/2026"),
+    ).toEqual(both);
+    expect(
+      state(HEADS, glucosa, "Fecha de toma: 03/04/2026", HEADS, sodio, "Fecha de toma: 4 mar 2026"),
+    ).toEqual(both);
+    // A dated line between two tables: the second table's rows aren't the first date's to ask about, and
+    // never take its answer.
+    const visit = readAsIs({
+      lines: typed(
+        ...["Collected: 03/04/2026", US, "Glucose\t95\tmg/dL\t70-99", "Visit on 4 Mar 2026", US],
+        "Sodium\t139\tmmol/L\t135-145",
+      ),
+      barcodes: [],
+    })[1]!.reading.values;
+    expect([visit.name, visit.dayAsked, visit.day ?? "2026-03-04"]).toEqual([
+      "Sodium",
+      undefined,
+      "2026-03-04",
+    ]);
+  });
+
+  it("date columns in no time order either way: each value its column's head", () => {
+    expect(
+      asked(
+        "Test\t05/01/2026\t01/05/2026\t03/02/2026\tUnits\tReference Range",
+        "Albumin\t4.0\t4.1\t4.2\tg/dL\t3.5-5.0",
+      ),
+    ).toEqual([
+      ["Albumin", "2026-05-01", "05/01/2026\n0"],
+      ["Albumin", "2026-01-05", "01/05/2026\n0"],
+      ["Albumin", "2026-03-02", "03/02/2026\n0"],
+    ]);
+  });
+
+  // An answer to the order proves a day only where the order is all that is in doubt.
+  it("with anything else against the day, nothing is asked by it: the row keeps its doubt as it was", () => {
+    const none = (...lines: string[]) => asked(...lines).map(([, , printed]) => printed);
+    // Two dates of taking: either could claim a row.
+    expect(
+      none(
+        "Fecha de toma: 03/04/2026",
+        HEADS,
+        "Sodio\t139\tmmol/L\t135 - 145",
+        "Fecha de toma: 05.06.26",
+        HEADS,
+        "Glucosa\t92\tmg/dL\t70 - 99",
+      ),
+    ).toEqual([undefined, undefined]);
+    expect(
+      none(
+        "Nacimiento: 25/01/1950",
+        "Collected: 03/04/2026",
+        "Collected: 02/12/2026",
+        US,
+        "Sodium\t139\tmmol/L\t135 - 145",
+      ),
+    ).toEqual([undefined]);
+    expect(
+      none(
+        "Printed: 25/01/2026",
+        "Collected: 03/04/2026",
+        "Collected: 2026-02-12",
+        US,
+        "Sodium\t139\tmmol/L\t135 - 145",
+      ),
+    ).toEqual([undefined]);
+    // A date under rows already read, with another table under it.
+    expect(
+      none(
+        "Printed: 25/01/2026",
+        US,
+        "Sodium\t139\tmmol/L\t135 - 145",
+        "Collected: 03/04/2026",
+        US,
+        "Glucose\t92\tmg/dL\t70 - 99",
+      )[0],
+    ).toBeUndefined();
+    // A row's own date in some column: a printing's or a birth's as likely as the taking's.
+    for (const head of ["Date", "Printed", "Date of birth"])
+      expect(
+        none("Printed 25/12/2025", `${US}\t${head}`, "Sodium\t139\tmmol/L\t135 - 145\t03/04/2026"),
+        head,
+      ).toEqual([undefined]);
+    // A row that prints two dates of its own, neither the page's: the page's answer says nothing of them.
+    expect(
+      none(
+        "Printed: 25/01/2026",
+        "Collected: 03/04/2026",
+        `${US}\tCollected\tReported`,
+        "Sodium\t139\tmmol/L\t135 - 145\t05/06/2026\t07/06/2026",
+      ),
+    ).toEqual([undefined]);
+    // A date column whose day is another column's as read month first: an answer would move both.
+    expect(
+      none(
+        "Test\t05/01/2026\t01/05/2026\t2026-05-01\tUnits\tReference Range",
+        "Albumin\t4.0\t4.1\t-\tg/dL\t3.5-5.0",
+        "Sodium\t-\t-\t139\tmmol/L\t135-145",
+      ).filter((one, at) => at !== 1),
+    ).toEqual([undefined, undefined]);
+    // Date columns on a later page than their header's.
+    expect(
+      readAsIs({
+        lines: [
+          ...typed(
+            "Test\t05/01/2026\t01/05/2026\t03/02/2026\tUnits\tReference Range",
+            "Albumin\t4.0\t4.1\t4.2\tg/dL\t3.5-5.0",
+          ).map((line) => ({ ...line, page: 0 })),
+          ...typed("Sodium\t139\t140\t141\tmmol/L\t135-145").map((line) => ({ ...line, page: 1 })),
+        ],
+        barcodes: [],
+      })
+        .filter((row) => row.reading.values.name === "Sodium")
+        .map((row) => [row.reading.values.dayAsked, row.reading.unsure.includes("day")]),
+    ).toEqual([
+      [undefined, true],
+      [undefined, true],
+      [undefined, true],
+    ]);
+    // A day that is sure carries none.
+    expect(asked("Collected: 03/04/2026", US, "Sodium\t139\tmmol/L\t135 - 145")).toEqual([
+      ["Sodium", "2026-03-04", undefined],
+    ]);
+  });
+});
+
+describe("a later page's row under date columns", () => {
+  const read = (...rows: string[]) =>
+    readAsIs({
+      lines: [
+        ...typed(
+          "Test\tUnits\tReference Range\t2026-03-04\t2026-01-10",
+          "Free T4\tng/dL\t0.8-1.8\t1.1\t1.2",
+        ).map((line) => ({ ...line, page: 0 })),
+        ...typed(...rows).map((line) => ({ ...line, page: 1 })),
+      ],
+      barcodes: [],
+    })
+      .filter((row) => row.reading.values.name !== "Free T4")
+      .map(({ reading: { values } }) => [values.name, values.result, values.unit]);
+
+  it("a value printed as less or more than a number, with its flag, is a value: each column's is read", () => {
+    expect(read("TSH\tmIU/L\t0.4-4.0\t<0.01 L\t2.1")).toEqual([
+      ["TSH", "<0.01", "mIU/L"],
+      ["TSH", "2.1", "mIU/L"],
+    ]);
+    expect(read("eGFR\tmL/min\t>59\t>60\t58 L")).toEqual([
+      ["eGFR", ">60", "mL/min"],
+      ["eGFR", "58", "mL/min"],
+    ]);
+  });
+});
+
 describe("what the review of the page-by-page rules found", () => {
   it("a third page has the day of the page right before it, never the first page's past another day", () => {
     const page = (n: number, name: string, ...dated: string[]) => [
@@ -2632,5 +2858,980 @@ describe("what the review of the page-by-page rules found", () => {
       rangeText: "<1.0",
     });
     // That a range printed first is still read where none follows the value: the describe of that name, above.
+  });
+});
+
+// Blind set labs18's ordinary reports: rows that opened unticked with nothing in doubt, a unit lost from a
+// sentence, and ranges printed apart from their rows. Each page here is made up for its kind.
+describe("an ordinary report's rows open ticked where nothing is in doubt", () => {
+  const all = (text: Parameters<typeof readAsIs>[0]) =>
+    readLabReport(text).map(
+      (row) => `${row.doubt ? "? " : ""}${said({ ...row.reading.values, day: undefined })}`,
+    );
+  const pasted = (...lines: string[]) => all({ lines: typed(...lines), barcodes: [] });
+  /** Cells parted by "|", each at its column's place. */
+  const placed = (columns: readonly number[], ...lines: string[]) =>
+    all({
+      lines: lines.flatMap((line, y) =>
+        line.split("|").flatMap((cell, x) => (cell.trim() ? [at(columns[x]!, y, cell.trim())] : [])),
+      ),
+      barcodes: [],
+    });
+
+  it("a portal's cards under the report's status line: the status is the page's, and no part of a card", () => {
+    expect(
+      pasted(
+        "Lakeside Health Portal",
+        "Home  Messages  Test Results  Visits",
+        "Lipid Panel",
+        "Collection date: 3/4/2026",
+        "Status: Final",
+        "LDL Cholesterol",
+        "96 mg/dL",
+        "Standard range: <100 mg/dL",
+        "HDL Cholesterol",
+        "38 mg/dL L",
+        "Standard range: >40 mg/dL",
+        "Triglycerides",
+        "180 mg/dL H",
+        "Standard range: <150 mg/dL",
+      ),
+    ).toEqual([
+      "LDL Cholesterol 96 mg/dL <100",
+      "HDL Cholesterol 38 mg/dL >40 low",
+      "Triglycerides 180 mg/dL <150 high",
+    ]);
+  });
+
+  it("a label alone beside a run of cards still shows them out of step", () => {
+    expect(
+      pasted("Sodium", "140 mmol/L", "Range: 135-145", "Potassium", "4.1 mmol/L", "Range: 3.5-5.1", "Result"),
+    ).toEqual(["? Sodium 140 mmol/L 135-145", "? Potassium 4.1 mmol/L 3.5-5.1"]);
+  });
+
+  it("lines under a one-word panel's own header, and a note with a label's word under them", () => {
+    expect(
+      placed(
+        [0, 260, 400],
+        "Collected 03/04/2026 08:15",
+        "CBC|Result|Range",
+        "WBC|6.2 K/uL|4.0-11.0 K/uL",
+        "Hemoglobin|13.9 g/dL|12.0-15.5 g/dL",
+        "Hematocrit|41 %|36-46 %",
+      ),
+    ).toEqual(["WBC 6.2 K/uL 4.0-11.0", "Hemoglobin 13.9 g/dL 12.0-15.5", "Hematocrit 41 % 36-46"]);
+    expect(
+      placed(
+        [0, 200, 300, 420, 520],
+        "COLLECTED: 03/04/2026 08:15",
+        "TEST|IN RANGE|OUT OF RANGE|UNITS|REFERENCE RANGE",
+        "A/G RATIO|1.6|||1.0-2.5",
+        "SODIUM|140||mmol/L|135-145",
+        "POTASSIUM||5.6 H|mmol/L|3.5-5.1",
+        "",
+        "FASTING REFERENCE INTERVAL",
+      ),
+    ).toEqual([
+      "A/G RATIO 1.6 1.0-2.5",
+      "SODIUM 140 mmol/L 135-145", // The words right under the last row may be its name's end: that row alone is for a look, by its name.
+      "? POTASSIUM 5.6 mmol/L 3.5-5.1 high",
+    ]);
+  });
+
+  it("a card of a name over its value alone, right against a full card, is for a look and says so by its name", () => {
+    const cards = (name: string) =>
+      readAsIs({
+        lines: typed(
+          "Collection date: 3/4/2026",
+          "Sodium",
+          "140 mmol/L",
+          "Standard range: 135 - 145 mmol/L",
+          name,
+          "72 mL/min/1.73m2",
+          "Potassium",
+          "4.2 mmol/L",
+          "Standard range: 3.5 - 5.1 mmol/L",
+        ),
+        barcodes: [],
+      }).map((row) => [row.reading.values.name, row.doubt ? row.reading.unsure.join() || "row" : ""]);
+    // Nothing but where it stands shows the words over the value to be a test's name: a goal stands so too.
+    for (const name of ["eGFR", "Goal", "Last visit", "Average"])
+      expect(cards(name), name).toEqual([
+        ["Sodium", ""],
+        [name, "name"],
+        ["Potassium", ""],
+      ]);
+    expect(pasted("Collection date: 3/4/2026", "eGFR", "72 mL/min/1.73m2")).toEqual([]);
+  });
+
+  it("what a reader set to break these rules found", () => {
+    const D = "Collected: 03/04/2026";
+    // A flag in words over each card shows the cards out of step: none is sure.
+    expect(
+      pasted(
+        ...[D, "Out of range", "Glucose", "104 mg/dL", "70 - 99 mg/dL", "In range", "Sodium", "140 mmol/L"],
+        ...["135 - 145 mmol/L", "Out of range", "Potassium", "5.6 mmol/L", "3.5 - 5.1 mmol/L"],
+      ).filter((row) => !row.startsWith("? ")),
+    ).toEqual([]);
+    // So does a label with a value in words: each card would take the next one's.
+    expect(
+      pasted(
+        ...[D, "Result: Detected", "Influenza A", "Result: Not detected", "Influenza B"],
+        ...["Result: Not detected", "RSV"],
+      ).filter((row) => !row.startsWith("? ")),
+    ).toEqual([]);
+    expect(
+      pasted(
+        ...[D, "Reference: Yellow", "Urine Color", "Yellow", "Reference: Clear", "Urine Appearance", "Clear"],
+        ...["Reference: Negative", "Urine Protein", "Trace"],
+      ).filter((row) => !row.startsWith("? ")),
+    ).toEqual([]);
+    // A flag's word under a row is no range, whatever the header's second line says.
+    const flagged = pasted(
+      ...[D, "Test\tResult", "Reference Range", "Glucose\t104 mg/dL", "Abnormal", "70 - 99"],
+      ...["Sodium\t140 mmol/L", "135 - 145"],
+    );
+    expect(flagged.filter((row) => /Abnormal|Normal/.test(row) && !row.startsWith("? "))).toEqual([]);
+    // Glucose is left with no range of its own, so no range in the table is sure.
+    expect(flagged).toContain("? Sodium 140 mmol/L 135-145");
+    // Two ranges alone under one row: nothing says which is the row's.
+    expect(
+      pasted(
+        ...[D, "Test\tResult", "Reference Range", "Hemoglobin\t13.0 g/dL", "13.5 - 17.5", "12.0 - 15.5"],
+        ...["Sodium\t140 mmol/L", "135 - 145"],
+      ),
+    ).toEqual(expect.arrayContaining(["? Hemoglobin 13.0 g/dL 13.5-17.5", "? Sodium 140 mmol/L 135-145"]));
+    // Ranges printed over their rows, under such a heading: the heading says nothing, and each is for a look.
+    expect(
+      pasted(
+        ...[D, "Test\tResult", "Reference Interval", "8.0 - 10.5", "Calcium\t9.4 mg/dL", "6.0 - 8.3"],
+        ...["Total Protein\t7.0 g/dL", "3.5 - 5.0", "Albumin\t4.1 g/dL"],
+      ).filter((row) => /\d-\d/.test(row) && !row.startsWith("? ")),
+    ).toEqual([]);
+    // "High normal" says where in its range a value stands: no flag.
+    for (const line of [
+      "Potassium: 5.0 mmol/L High normal 3.5 - 5.1",
+      "Potassium 5.0 mmol/L High Normal Range 3.5 - 5.1",
+    ])
+      expect(pasted(D, line, "Sodium: 140 mmol/L (Normal range: 135 - 145 mmol/L)")[0], line).toMatch(/^\? /);
+    // A unit said again in other capitals is the same unit.
+    expect(
+      pasted(D, "Glucose: 104 mg/dl (Normal range: 70 - 99 mg/dL)", "Sodium 140 mmol/L (135-145)")[0],
+    ).toBe("Glucose 104 mg/dl 70-99");
+  });
+
+  it("a grade is a value whole, with a flag's mark after it or in its own column", () => {
+    expect(
+      placed(
+        [0, 200, 300, 380, 480],
+        "Collected: 03/04/2026",
+        "Test|Result|Flag|Units|Reference Range",
+        "Protein|1+|A||Negative",
+        "Glucose|Negative|||Negative",
+        "pH|6.0|||5.0-8.0",
+      ),
+    ).toEqual(["Protein 1+ Negative abnormal", "Glucose Negative Negative", "pH 6.0 5.0-8.0"]);
+    expect(
+      placed(
+        [0, 200, 320],
+        "Collected: 03/04/2026",
+        "Test|Result|Reference Range",
+        "Protein|1+|Negative",
+        "Blood|2+ A|Negative",
+        "Ketones|Trace|Negative",
+        "Bacteria|2+ few|None",
+      ),
+    ).toEqual([
+      "Protein 1+ Negative",
+      "Blood 2+ Negative abnormal",
+      "Ketones Trace Negative",
+      "? Bacteria 2+ few",
+    ]);
+  });
+
+  it("a sentence a test keeps its unit: the range's label and its bracket are nobody's", () => {
+    expect(
+      pasted(
+        "Your Results",
+        "Basic Panel",
+        "Collected on March 4, 2026",
+        "Sodium: 140 mmol/L (Normal range: 135 - 145 mmol/L)",
+        "Potassium: 5.6 mmol/L H (Normal range: 3.5 - 5.1 mmol/L)",
+        "Glucose: 104 mg/dL (Normal range: 70 - 99 mg/dL) H",
+        "eGFR: 72 mL/min/1.73m2 (Normal range: >60 mL/min/1.73m2)",
+        "Ferritin: 61 ng/mL (Reference: 30 - 400)",
+      ),
+    ).toEqual([
+      "Sodium 140 mmol/L 135-145",
+      "Potassium 5.6 mmol/L 3.5-5.1 high",
+      "Glucose 104 mg/dL 70-99 high",
+      "eGFR 72 mL/min/1.73m2 >60",
+      "Ferritin 61 ng/mL 30-400",
+    ]);
+    // Another unit beside the range is not the value's said again: the row is for a look.
+    expect(
+      pasted(
+        "Collected on March 4, 2026",
+        "Sodium: 140 mmol/L (Normal range: 135 - 145 mEq/L)",
+        "Potassium: 4.2 mmol/L (Normal range: 3.5 - 5.1 mmol/L)",
+      )[0],
+    ).toMatch(/^\? /);
+  });
+
+  it("a range alone on the line under its row is the row's, sure where the header's second line says so", () => {
+    const rows = [
+      "Sodium|140||mmol/L",
+      "|135-145",
+      "Potassium|5.6|H|mmol/L",
+      "|3.5-5.1",
+      "Nitrite|Negative",
+      "|Negative",
+    ];
+    expect(
+      placed(
+        [0, 200, 300, 380],
+        "Collected: 03/04/2026",
+        "Test Name|Result|Flag|Units",
+        "|Reference Interval",
+        ...rows,
+      ),
+    ).toEqual([
+      "Sodium 140 mmol/L 135-145",
+      "Potassium 5.6 mmol/L 3.5-5.1 high",
+      "Nitrite Negative Negative",
+    ]);
+    // With no heading to say whose it is, the range is joined and the row is for a look by it.
+    const unsaid = readAsIs({
+      lines: ["Collected: 03/04/2026", "Test Name|Result|Flag|Units", ...rows.slice(0, 4)].flatMap(
+        (line, y) =>
+          line
+            .split("|")
+            .flatMap((cell, x) => (cell.trim() ? [at([0, 200, 300, 380][x]!, y, cell.trim())] : [])),
+      ),
+      barcodes: [],
+    });
+    expect(unsaid.map((row) => [said(row.reading.values), row.reading.unsure, row.byField])).toEqual([
+      ["Sodium 140 mmol/L 135-145 2026-03-04", ["low"], true],
+      ["Potassium 5.6 mmol/L 3.5-5.1 high 2026-03-04", ["low"], true],
+    ]);
+    // A table with a column for the range reads nothing into it from the line under a row.
+    expect(
+      placed(
+        [0, 200, 300, 380],
+        "Collected: 03/04/2026",
+        "Test|Result|Units|Reference Range",
+        "Sodium|140|mmol/L",
+        "|135-145",
+      ),
+    ).not.toContain("Sodium 140 mmol/L 135-145");
+  });
+});
+
+describe("a footnote's sign at a name's end, a result in words, and lines pasted under a table", () => {
+  const rows = (...lines: string[]) =>
+    readAsIs({ lines: typed(...lines), barcodes: [] }).map((row) => [
+      said({ ...row.reading.values, day: undefined }),
+      row.doubt ? row.reading.unsure.join() || "row" : "",
+    ]);
+  const H = "Test\tResult\tUnits\tReference Range";
+
+  it("a dagger, a star and a raised digit are off the name; what the sign means is never guessed", () => {
+    expect(
+      rows(
+        "Collected: 03/04/2026",
+        H,
+        "Sodium†\t140\tmmol/L\t135-145",
+        "Chloride¹\t101\tmmol/L\t98-107",
+        "Calcium ‡\t9.4\tmg/dL\t8.6-10.2",
+        "Potassium*\t4.2\tmmol/L\t3.5-5.1",
+        "Glucose *\t104\tmg/dL\t70-99",
+        "† Performed at a reference laboratory",
+      ),
+    ).toEqual([
+      ["Sodium 140 mmol/L 135-145", ""],
+      ["Chloride 101 mmol/L 98-107", ""],
+      ["Calcium 9.4 mg/dL 8.6-10.2", ""],
+      // A star nothing explains may mark the value: the flag is for a look.
+      ["Potassium 4.2 mmol/L 3.5-5.1", "flag"],
+      ["Glucose 104 mg/dL 70-99", "flag"],
+    ]);
+    // A star the page says is a note is off the name and nothing more; one it says is a flag leaves the flag
+    // for a look, where the row shows none.
+    const starred = (legend: string, flag = "") =>
+      rows(
+        "Collected: 03/04/2026",
+        "Test\tResult\tFlag\tUnits",
+        `Potassium*\t5.6\t${flag}\tmmol/L`,
+        legend,
+      )[0];
+    expect(starred("* Sent to a reference laboratory")).toEqual(["Potassium 5.6 mmol/L", ""]);
+    expect(starred("* = Abnormal")).toEqual(["Potassium 5.6 mmol/L", "flag"]);
+    expect(starred("", "H")).toEqual(["Potassium 5.6 mmol/L high", ""]);
+    // A digit that is the name's own stays: nothing raised says it is a footnote's.
+    expect(rows("Collected: 03/04/2026", H, "Vitamin B12\t410\tpg/mL\t200-900")[0]).toEqual([
+      "Vitamin B12 410 pg/mL 200-900",
+      "",
+    ]);
+  });
+
+  it("what a sample looks like is a value whole in a table's result cell; other words are for a look", () => {
+    expect(
+      rows(
+        "Collected: 03/04/2026",
+        "Test\tResult\tReference Range",
+        "Color\tPale Yellow\tYellow",
+        "Clarity\tSlightly Cloudy\tClear",
+        "Bacteria\tFew\tNone seen",
+        "Mucus\tPresent\tAbsent",
+        "Crystals\tCalcium oxalate\tNone seen",
+      ),
+    ).toEqual([
+      ["Color Pale Yellow Yellow", ""],
+      ["Clarity Slightly Cloudy Clear", ""],
+      ["Bacteria Few None seen", ""],
+      ["Mucus Present Absent", ""],
+      ["Crystals Calcium oxalate None seen", "result"],
+    ]);
+    // No line is cut at such a word: "Red Blood Cells" is a name.
+    expect(
+      rows(
+        "Collected: 03/04/2026",
+        "Nucleated Red Blood Cells 0 /100 WBC 0-1",
+        "Albumin 4.1 g/dL 3.5-5.0",
+      )[0]![0],
+    ).toMatch(/^Nucleated Red Blood Cells 0 /);
+  });
+
+  it("lines pasted with no tabs under a tabbed table are rows by their own shape, for a look, not the end of a name", () => {
+    expect(
+      readAsIs(
+        pastedText(
+          [
+            "Collected: 03/04/2026",
+            "Page 1 of 2",
+            H,
+            "Ferritin\t61\tng/mL\t30-400",
+            "Transferrin\t250\tmg/dL\t200-360",
+            "Page 2 of 2",
+            "Haptoglobin 120 mg/dL (30-200)",
+            "Ceruloplasmin 28 mg/dL (20-35)",
+            "Fasting sample",
+          ].join("\n"),
+        ),
+      ).map((row) => [said({ ...row.reading.values, day: undefined }), !!row.doubt]),
+    ).toEqual([
+      ["Ferritin 61 ng/mL 30-400", false],
+      ["Transferrin 250 mg/dL 200-360", false],
+      // Nothing but its shape says such a line is a result (a goal or a cut-off stands so too): for a look.
+      ["Haptoglobin 120 mg/dL 30-200", true],
+      ["Ceruloplasmin 28 mg/dL 20-35", true],
+    ]);
+  });
+});
+
+describe("a page's own furniture is no row, and a header's wrapped cell still names its column", () => {
+  const rows = (text: Parameters<typeof readAsIs>[0]) =>
+    readAsIs(text).map((row) => `${row.doubt ? "? " : ""}${said({ ...row.reading.values, day: undefined })}`);
+  const placed = (columns: readonly number[], ...lines: string[]) =>
+    rows({
+      lines: lines.flatMap((line, y) =>
+        line.split("|").flatMap((cell, x) => (cell.trim() ? [at(columns[x]!, y, cell.trim())] : [])),
+      ),
+      barcodes: [],
+    });
+
+  it("a portal's title over a step of its path is no test with the path for its value", () => {
+    expect(
+      rows(
+        pastedText(
+          [
+            "Lakeside Health Portal",
+            "Results > Lipid Panel",
+            "Collection date: 3/4/2026",
+            "LDL Cholesterol",
+            "96 mg/dL",
+            "Standard range: <100 mg/dL",
+            "HDL Cholesterol",
+            "38 mg/dL L",
+            "Standard range: >40 mg/dL",
+          ].join("\n"),
+        ),
+      ),
+    ).toEqual(["LDL Cholesterol 96 mg/dL <100", "HDL Cholesterol 38 mg/dL >40 low"]);
+  });
+
+  it("two buttons side by side under a table are no row; a value in words there still is one", () => {
+    const table = ["Collected: 03/04/2026", "Test|Result|Units|Reference Range", "Sodium|140|mmol/L|135-145"];
+    expect(placed([0, 200, 300, 400], ...table, "Share|Download")).toEqual(["Sodium 140 mmol/L 135-145"]);
+    expect(placed([0, 200, 300, 400], ...table, "Organism|Proteus")).toEqual([
+      "Sodium 140 mmol/L 135-145",
+      "? Organism Proteus",
+    ]);
+  });
+
+  it("a header's last cell wrapped onto a second line names the range's column", () => {
+    const body = ["Sodium|140 mmol/L||135-145", "Potassium|5.6 mmol/L|H|3.5-5.1"];
+    expect(
+      placed(
+        [0, 200, 300, 380],
+        "Collected: 03/04/2026",
+        "Component|Value|Flag|Standard",
+        "|||Range",
+        ...body,
+      ),
+    ).toEqual(["Sodium 140 mmol/L 135-145", "Potassium 5.6 mmol/L 3.5-5.1 high"]);
+    // A word under a heading that is one already, or that ends no heading, is no part of the header.
+    expect(
+      placed(
+        [0, 200, 300, 380],
+        "Collected: 03/04/2026",
+        "Component|Value|Flag|Standard",
+        "|||Fasting",
+        ...body,
+      ),
+    ).not.toContain("Sodium 140 mmol/L 135-145");
+  });
+});
+
+describe("what a second reader set to break the ordinary-report rules found", () => {
+  const D = "Collected: 03/04/2026";
+  const H = "Test\tResult\tFlag\tReference Range\tUnits";
+  const rows = (...lines: string[]) =>
+    readAsIs(pastedText(lines.join("\n"))).map((row) => [
+      said({ ...row.reading.values, day: undefined }),
+      row.doubt ? row.reading.unsure.join() || "row" : "",
+    ]);
+  const ticked = (...lines: string[]) => rows(...lines).flatMap(([row, doubt]) => (doubt ? [] : [row]));
+
+  it("a note in a result's shape under a table ticks nothing: a goal, an earlier value, a cut-off with its flag", () => {
+    const table = [D, H, "Glucose\t98\t\t70-99\tmg/dL", "Sodium\t140\t\t135-145\tmmol/L"];
+    for (const line of [
+      "Previous glucose: 105 mg/dL (70-99)",
+      "Glucose >126 mg/dL High",
+      "Fasting glucose goal 100 mg/dL 70-130",
+      "Trimester 1 0.1-2.5 mIU/L",
+      "Suite 200 A",
+    ])
+      expect(ticked(...table, line), line).toEqual(["Glucose 98 mg/dL 70-99", "Sodium 140 mmol/L 135-145"]);
+    // A wrapped name's end with a number in it is still the name's, and the row for a look.
+    expect(rows(D, H, "Cancer Antigen\t45\tH\t30-40\tng/mL", "(CA) 125 High")).toEqual([
+      ["Cancer Antigen (CA) 125 High 45 ng/mL 30-40 high", "name"],
+    ]);
+  });
+
+  it('a row of words is no second table\'s header while rows of the table go on under it; "None" is a value', () => {
+    expect(
+      rows(
+        D,
+        H,
+        "pH\t6.0\t\t5.0-8.0\t",
+        "Platelet Estimate\tAdequate\t\tAdequate\t",
+        "Bacteria\tNone\t\tNone seen\t/HPF",
+        "RBC\t2\t\t0-3\t/HPF",
+      ).map(([row]) => row),
+    ).toEqual([
+      "pH 6.0 5.0-8.0",
+      "Platelet Estimate Adequate Adequate",
+      "Bacteria None /HPF None seen",
+      "RBC 2 /HPF 0-3",
+    ]);
+    // Another table's header still ends the lab's: nothing of a medicine list is read.
+    expect(
+      rows(D, H, "pH\t6.0\t\t5.0-8.0\t", "Medication\tDose\tFrequency", "Aspirin\t81 mg\tdaily").map(
+        ([row]) => row,
+      ),
+    ).toEqual(["pH 6.0 5.0-8.0"]);
+  });
+
+  it("a second table that is no lab's ends the lab's, though its rows hold numbers and units", () => {
+    const lab = [D, "Test\tResult\tUnits\tReference Range", "Glucose\t95\tmg/dL\t70-99"];
+    for (const other of [
+      ["Medication\tStrength\tUnits", "Insulin glargine\t100\tunits/mL\t", "Timolol eye drops\t0.5\t%\t"],
+      [
+        "Vital Sign\tReading\tUnit\tNormal Range",
+        "Pulse\t72\tbpm\t60-100",
+        "Oxygen Saturation\t98\t%\t95-100",
+      ],
+      ["Drug\tDose\tTherapeutic Range", "Vancomycin\t10 mg/mL\t10-20"],
+      ["Medication\tStrength\tRoute", "Insulin\t100\tunits/mL\t", "Metformin\t500\tmg\t10-20"],
+      ["Assay\tPrevious Value\tMeasure\tLimits", "TSH\t2.1\tuIU/mL\t0.4-4.5"],
+    ])
+      expect(ticked(...lab, ...other), other[0]).toEqual(["Glucose 95 mg/dL 70-99"]);
+  });
+
+  it("a line under a row that holds a name, a value and a range is a row of its own, for a look", () => {
+    expect(
+      rows(
+        D,
+        "Test\tResult\tReference Range",
+        "Creatinine\t1.0 mg/dL\t0.6-1.3",
+        "eGFR 75 mL/min/1.73m2 >59",
+        "pH 7.40 7.35-7.45",
+        "BUN\t14 mg/dL\t7-25",
+      ),
+    ).toEqual([
+      ["Creatinine 1.0 mg/dL 0.6-1.3", ""],
+      ["eGFR 75 mL/min/1.73m2 >59", "name"],
+      ["pH 7.40 7.35-7.45", "name"],
+      ["BUN 14 mg/dL 7-25", ""],
+    ]);
+  });
+
+  it('"None" against a range that starts over nought is no result', () => {
+    expect(
+      rows(D, H, "Vitamin D\tNone\t\t30-100\tng/mL", "RBC, Urine\tNone\t\t0-2\t/HPF").map(([row]) => row),
+    ).toEqual(["RBC, Urine None /HPF 0-2"]);
+  });
+
+  it("a range's label over a card with words nobody knows still shows the cards out of step", () => {
+    expect(
+      ticked(
+        ...[D, "Reference: Not established", "Vitamin B6", "20 ng/mL", "Reference: 30-100", "Vitamin D"],
+        ...["45 ng/mL", "Reference: 200-900", "Vitamin B12", "400 pg/mL"],
+      ),
+    ).toEqual([]);
+  });
+
+  it('"None" against a bound to be over, or no range, is no result; ">ULOQ" under a label is a row', () => {
+    expect(
+      rows(
+        D,
+        H,
+        "Vitamin D\tNone\t\t>30\tng/mL",
+        "Ferritin\tNone\t\t\tng/mL",
+        "Glucose\t95\t\t70-99\tmg/dL",
+      ).map(([row]) => row),
+    ).toEqual(["Glucose 95 mg/dL 70-99"]);
+    // A bound to be over said after its number is one too.
+    for (const bound of ["30 or more", "30 or higher", "30 o más"])
+      expect(
+        rows(D, H, `Vitamin D\tNone\t\t${bound}\tng/mL`, "Glucose\t95\t\t70-99\tmg/dL"),
+        bound,
+      ).toHaveLength(1);
+    expect(
+      rows(
+        D,
+        "Glucose",
+        "98 mg/dL",
+        "Reference: 70 - 99 mg/dL",
+        "Hepatitis C RNA",
+        "Result: >ULOQ",
+        "Reference range: Not detected",
+      ).map(([row]) => row),
+    ).toContain("Hepatitis C RNA >ULOQ Not detected");
+  });
+
+  it("what the reviews of these mends found", () => {
+    // A range printed "None" is a range in words: the row stays.
+    expect(
+      rows(D, H, "Bacteria\tNone\t\tNone\t/HPF", "Glucose\t95\t\t70-99\tmg/dL").map(([row]) =>
+        row!.slice(0, 4),
+      ),
+    ).toEqual(["Bact", "Gluc"]);
+    // A range from over nought with decimal commas.
+    expect(rows(D, H, "Glucosa\tNinguno\t\t3,9-5,5\tmmol/L", "Glucose\t95\t\t70-99\tmg/dL")).toHaveLength(1);
+    // A bound to be over in Spanish, with its accent.
+    expect(rows(D, H, "Vitamina D\tNinguno\t\tmás de 30\tng/mL", "Glucose\t95\t\t70-99\tmg/dL")).toHaveLength(
+      1,
+    );
+    // Results over their names, the first in words nobody knows: every card is out of step.
+    expect(
+      ticked(
+        D,
+        "Result: Borderline",
+        "Lyme Antibody",
+        "Result: Negative",
+        "HIV Antibody",
+        "Result: Negative",
+        "HCV Antibody",
+      ),
+    ).toEqual([]);
+    // The same with no colon after the label: the block reader takes "Result Borderline" for a value too.
+    expect(
+      ticked(
+        D,
+        "Result Borderline",
+        "Lyme Antibody",
+        "Result Negative",
+        "HIV Antibody",
+        "Result Negative",
+        "HCV Antibody",
+      ),
+    ).toEqual([]);
+    // A range's label with no colon before words nobody knows, over the first name: the ranges stand a card
+    // out of step, and nothing ticks with the next card's range.
+    expect(
+      ticked(
+        D,
+        "Reference Not established",
+        "Vitamin B6",
+        "20 ng/mL",
+        "Reference: 30-100",
+        "Vitamin D",
+        "45 ng/mL",
+        "Reference: 200-900",
+        "Vitamin B12",
+        "400 pg/mL",
+      ),
+    ).toEqual([]);
+    // A second range after a label under the first: nothing says which is the row's.
+    expect(
+      rows(
+        D,
+        "Test\tResult",
+        "Reference Range",
+        "Hemoglobin\t13.0 g/dL",
+        "13.5 - 17.5",
+        "Female: 12.0 - 15.5",
+      ).map(([, doubt]) => doubt !== ""),
+    ).toEqual([true]);
+    for (const second of [
+      "Female 12.0 - 15.5",
+      "Adult female 12.0 - 15.5",
+      "(Female) 12.0 - 15.5",
+      "Female 18+ 12.0 - 15.5",
+      "Women 18-49 12.0 - 15.5",
+      "Female, adult = 12.0 - 15.5",
+      "Female >12.0",
+      "Mujeres: 12.0 a 15.5",
+      "Mujeres menor de 15.5",
+      "Female: at least 12.0",
+      "Female: Negative",
+      "Children under 12 11.5 - 15.5",
+    ]) {
+      const read = rows(D, "Test\tResult", "Reference Range", "Hemoglobin\t13.0 g/dL", "13.5 - 17.5", second);
+      expect([read[0]![0]!.slice(0, 15), read[0]![1] !== ""], second).toEqual(["Hemoglobin 13.0", true]);
+    }
+    // The second range may stand further down the row's own block, under a line of words.
+    const further = rows(
+      ...[D, "Test\tResult", "Reference Range", "Hemoglobin\t13.0 g/dL", "13.5 - 17.5", "Adult males"],
+      ...["Female 12.0 - 15.5", "Sodium\t140 mmol/L", "135 - 145"],
+    );
+    expect(further.map(([row, doubt]) => [row!.split(" ")[0], doubt !== ""])[0]).toEqual([
+      "Hemoglobin",
+      true,
+    ]);
+    expect(further[1]![0]).toBe("Sodium 140 mmol/L 135-145");
+    // A range after whose it is, over the first row: the ranges stand over their rows, nobody's for sure.
+    expect(
+      ticked(
+        ...[D, "Test\tResult", "Reference Interval", "Adult: 8.0 - 10.5", "Calcium\t9.4 mg/dL", "6.0 - 8.3"],
+        "Total Protein\t7.0 g/dL",
+      ),
+    ).toEqual([]);
+    // The same in words: the range under the row is nobody's for sure either.
+    expect(
+      ticked(D, "Test\tResult", "Reference Range", "Adult: Negative", "HIV Antibody\tNegative", "Positive"),
+    ).toEqual([]);
+    for (const words of ["Adult: Negative/Trace", "Adult: Negative or Trace"])
+      expect(
+        ticked(D, "Test\tResult", "Reference Range", words, "Urine Protein\tNegative", "Positive"),
+        words,
+      ).toEqual([]);
+    // An arrow apart from its word, after a result's own label, is a value still.
+    expect(
+      rows(
+        D,
+        "Glucose",
+        "98 mg/dL",
+        "Reference: 70 - 99 mg/dL",
+        "Hepatitis C RNA",
+        "Result: > ULOQ",
+        "Reference range: Not detected",
+      ).some(([row]) => row!.startsWith("Hepatitis C RNA")),
+    ).toBe(true);
+  });
+
+  it("a long run of rows of words in a table is read once: every row is there, the last one too", () => {
+    const run = Array.from({ length: 600 }, () => "Organism\tProteus\tSpecies");
+    const read = rows(
+      D,
+      "Test\tResult\tUnits\tReference Range",
+      "Sodium\t140\tmmol/L\t135-145",
+      ...run,
+      "Glucose\t95\tmg/dL\t70-99",
+    );
+    expect([read.length, read.at(-1)![0]]).toEqual([602, "Glucose 95 mg/dL 70-99"]);
+  });
+
+  it("when the sample was taken is no test, though it stands as a row of the table", () => {
+    expect(
+      rows(
+        D,
+        H,
+        "Collection time\t8:15\t\t\t",
+        "Hora de toma\t8:15\t\t\t",
+        "Time Drawn\t09:15\t\t\t",
+        "Time of Last Dose\t08:30\t\t\t",
+        "Glucose\t95\t\t70-99\tmg/dL",
+      ).map(([row]) => row),
+    ).toEqual(["Glucose 95 mg/dL 70-99"]);
+  });
+
+  it("a range under its row is sure only while every row of the table has its own", () => {
+    const head = [D, "Test\tResult", "Reference Range"];
+    // All paired: sure.
+    expect(ticked(...head, "Glucose\t95 mg/dL", "70 - 99", "Sodium\t140 mmol/L", "135 - 145")).toHaveLength(
+      2,
+    );
+    for (const page of [
+      // A second range in two cells reads as a row with no range of its own.
+      ["Glucose\t95 mg/dL", "70 - 99", "Hemoglobin\t13.0 g/dL", "13.5 - 17.5", "Female\t12.0 - 15.5"],
+      // Ranges over their rows, the first row with none: each would take the next row's.
+      ["Average Glucose\t117 mg/dL", "70 - 99", "Glucose\t95 mg/dL", "98 - 107", "Chloride\t101 mmol/L"],
+      ["Color\tYellow", "Clarity\tClear", "5.0 - 8.0", "pH\t6.0", "0.2 - 1.0", "Urobilinogen\t0.2 mg/dL"],
+      // A second range on a line of two cells that gives no row, and one behind a page's foot.
+      ["Glucose\t92 mg/dL", "70 - 99", "Sed Rate\t24 mm/hr", "0 - 20", "> 50 years\t0 - 30", "CRP\t2.1 mg/L"],
+      ["Hemoglobin\t13.1 g/dL", "13.5 - 17.5", "Patient: Sample Person\tPage 2 of 2", "12.0 - 15.5"],
+    ])
+      expect(
+        rows(...head, ...page).filter(
+          ([row, doubt]) => /\d-\d|\d$/.test(row!) && / \d[\d.]*-\d[\d.]*$/.test(row!) && !doubt,
+        ),
+        page[0],
+      ).toEqual([]);
+  });
+
+  it("ranges over their rows are nobody's for sure, whatever stands between the heading and the first", () => {
+    expect(
+      ticked(
+        ...[D, "Test\tResult\tUnits", "Reference Interval", "Metabolic Panel", "70-99", "Glucose\t98\tmg/dL"],
+        ...["135-145", "Sodium\t140\tmmol/L", "3.5-5.1", "Potassium\t4.0\tmmol/L"],
+      ),
+    ).toEqual([]);
+    // With no heading at all, the last row may have lost its range to the row over it.
+    expect(
+      ticked(D, "Test\tResult\tUnits", "70-99", "Glucose\t98\tmg/dL", "135-145", "Sodium\t140\tmmol/L"),
+    ).toEqual([]);
+  });
+
+  it('a value under a label that opens on "<" and letters is still a row, for a look', () => {
+    expect(
+      rows(
+        ...[D, "Glucose", "98 mg/dL", "Reference: 70 - 99 mg/dL", "Hepatitis C RNA", "Result: <LLOQ"],
+        ...["Reference range: Not detected", "Sodium", "140 mmol/L", "Reference: 135 - 145 mmol/L"],
+      ).map(([row]) => row),
+    ).toContain("Hepatitis C RNA <LLOQ Not detected");
+  });
+
+  it("a raised digit after a letter or two is the name's own; signs together come off together", () => {
+    const names = rows(
+      D,
+      H,
+      "Complement C³\t100\t\t80-170\tmg/dL",
+      "Complement C⁴\t30\t\t15-45\tmg/dL",
+      "Vitamin B¹²\t400\t\t232-1245\tpg/mL",
+      "Chloride¹\t101\t\t98-107\tmmol/L",
+      "WBC¹\t6.1\t\t4.0-11.0\tK/uL",
+      "Calcium¹,²\t9.4\t\t8.6-10.2\tmg/dL",
+      "Glucose*†\t150\tH\t70-99\tmg/dL",
+    );
+    expect(names.map(([row, doubt]) => [row!.split(" ").slice(0, -3).join(" "), doubt])).toEqual([
+      ["Complement C³", "name"],
+      ["Complement C⁴", "name"],
+      ["Vitamin B¹²", "name"],
+      ["Chloride", ""],
+      ["WBC", ""],
+      ["Calcium", ""],
+      ["Glucose 150", ""],
+    ]);
+  });
+
+  it("a sign nothing explains on a value outside its own range, with no flag, leaves the flag for a look", () => {
+    expect(
+      rows(
+        D,
+        H,
+        "Potassium†\t5.9\t\t3.5-5.1\tmmol/L",
+        "Sodium†\t140\t\t135-145\tmmol/L",
+        "Values marked † are outside the reference range",
+      ),
+    ).toEqual([
+      ["Potassium 5.9 mmol/L 3.5-5.1", "flag"],
+      ["Sodium 140 mmol/L 135-145", ""],
+    ]);
+  });
+});
+
+describe("a range or a unit on a labelled line of its own under a table", () => {
+  const read = (...lines: string[]) =>
+    readAsIs(pastedText(["Collected: 03/04/2026", ...lines].join("\n"))).map((row) => [
+      row.reading.values.name,
+      row.doubt ? row.reading.unsure.join() || "row" : "",
+    ]);
+
+  it("leaves each row of that table with none of its own for a look: nothing says whose it is", () => {
+    expect(
+      read(
+        "Test\tResult",
+        "Glucose\t95 mg/dL",
+        "Reference range: 70 - 99",
+        "Sodium\t140 mmol/L",
+        "Reference range: 135 - 145",
+      ),
+    ).toEqual([
+      ["Glucose", "rangeText"],
+      ["Sodium", "rangeText"],
+    ]);
+    expect(read("Test\tResult", "Hemoglobin A1c\t6.1", "Units: %", "Reference range: 4.8 - 5.6")).toEqual([
+      ["Hemoglobin A1c", "unit,low"],
+    ]);
+  });
+
+  it("one test over dated columns, its unit and range on labelled lines under the table: each value takes them, for a look", () => {
+    const X = [0, 160, 260, 360, 460];
+    const placed = (...lines: string[]) =>
+      readAsIs({
+        barcodes: [],
+        lines: lines.flatMap((line, y) =>
+          line.split("|").flatMap((cell, i) => (cell.trim() ? [at(X[i]!, y, cell.trim())] : [])),
+        ),
+      }).map(({ doubt, reading: { values, unsure } }) =>
+        [
+          doubt ? unsure.join() : "ticked",
+          values.result,
+          values.unit,
+          values.rangeText ?? `${values.low}-${values.high}`,
+        ].join(" "),
+      );
+    expect(
+      placed(
+        ...[
+          "Maple Example Clinic | Sample Person",
+          "Lab history | Printed 01/05/2027",
+          "Summary | Compare | Download",
+        ],
+        ...[
+          "Test | 03/04/2025 | 09/10/2025 | 04/02/2026 | 01/03/2027",
+          "Ferritin | 410 H | 388 H | 301 H | 140",
+        ],
+        ...["Units: ng/mL", "Desired: <150"],
+      ),
+    ).toEqual(["410", "388", "301", "140"].map((value) => `unit,rangeText ${value} ng/mL <150`));
+    expect(
+      placed(
+        ...[
+          "9:41 | LTE",
+          "Maple Example Clinic | Sample Person",
+          "Visits | Test Results | Inbox",
+          "TSH trend",
+        ],
+        ...[
+          "Test | 01/05/26 | 02/09/26 | 03/16/26 | 04/20/26",
+          "TSH | 0.2 L | 1.9 | 5.3 H | 2.4",
+          "Goal: 0.4-4.5",
+        ],
+      ),
+      // With no unit anywhere, each asks its unit too.
+    ).toEqual(["0.2", "1.9", "5.3", "2.4"].map((value) => `unit,low ${value}  0.4-4.5`));
+  });
+
+  it("a line with a date, a phone or a page after its colon is no range", () => {
+    expect(
+      read(
+        "Test\tResult\tUnits\tReference Range",
+        "INR\t1.0\t\t",
+        "Phone: 555-0100",
+        "Page: 1-2",
+        "Reported: 03/09/2026",
+      ),
+    ).toEqual([["INR", ""]]);
+  });
+
+  it("asks nothing of a row with its own, or of a table with no such line", () => {
+    expect(
+      read(
+        "Test\tResult\tUnits\tReference Range",
+        "Glucose\t95\tmg/dL\t70-99",
+        "INR\t1.0\t\t",
+        "Reference range: 0.9 - 1.1",
+      ),
+    ).toEqual([
+      ["Glucose", ""],
+      ["INR", "rangeText"],
+    ]);
+    expect(read("Test\tResult\tUnits\tReference Range", "Glucose\t95\tmg/dL\t70-99", "INR\t1.0\t\t")).toEqual(
+      [
+        ["Glucose", ""],
+        ["INR", ""],
+      ],
+    );
+  });
+});
+
+describe("a day's name that proves no day on dev proves none here", () => {
+  const TABLE = "Test\tResult\tUnits\tReference Range\nGlucose\t95\tmg/dL\t70-99";
+  const read = (said: string) =>
+    readAsIs(pastedText(`${said}\n${TABLE}`)).map((row) => [
+      row.reading.values.day ?? "",
+      row.reading.values.dayOffer?.split("\n")[0] ?? "",
+      row.doubt ? "asked" : "ticked",
+    ]);
+
+  it("obtained, collect date and tomada never tick a day: the one date is offered, one tap", () => {
+    const NAMES = [
+      ["Obtained", "Date Obtained", "Date and Time Obtained", "Obtained on", "Specimen obtained"],
+      ["Sample obtained", "Collect Date", "Collect Date/Time"],
+    ].flat();
+    const WHAT = [
+      "",
+      "Consent",
+      "Consent:",
+      "Signature",
+      "Photo",
+      "History",
+      "Order",
+      "Complete Blood Count",
+    ];
+    for (const name of NAMES)
+      for (const what of WHAT)
+        for (const said of [
+          `${what} ${name}: 03/14/2026`.trim(),
+          `${what}\t${name}: 03/14/2026`.trim(),
+          `${what}\n${name}: 03/14/2026`.trim(),
+          `Visit date: 03/10/2026\n${what}\n${name}: 03/14/2026`,
+        ])
+          expect(
+            read(said).every(([day, , state]) => !day && state === "asked"),
+            said,
+          ).toBe(true);
+    for (const said of [
+      "Tomada el: 14/03/2026",
+      "Consentimiento\nTomada el: 14/03/2026",
+      "Firma tomada: 14/03/2026",
+    ])
+      expect(
+        read(said).every(([day, , state]) => !day && state === "asked"),
+        said,
+      ).toBe(true);
+    // Alone on its page the date is the offer.
+    for (const said of [
+      "Obtained: 03/14/2026",
+      "Date Obtained 03/14/2026 08:15 AM",
+      "Collect Date: 03/14/2026",
+    ])
+      expect(read(said), said).toEqual([["", "2026-03-14", "asked"]]);
+  });
+
+  it("when it was ordered or seen, or what was obtained, is no day of taking", () => {
+    for (const said of [
+      "Order Date: 03/14/2026",
+      "Visit Date: 03/14/2026",
+      "Date of Service: 03/14/2026",
+      "Consent obtained: 03/14/2026",
+      "Results obtained: 03/14/2026",
+      "Dosis tomada: 14/03/2026",
+    ])
+      expect(
+        read(said).every(([, , state]) => state === "asked"),
+        said,
+      ).toBe(true);
+    // The sample's own are still the day.
+    for (const said of [
+      "Sample taken: 03/14/2026",
+      "Date Taken: 03/14/2026",
+      "Sample date taken: 03/14/2026",
+    ])
+      expect(read(said), said).toEqual([["2026-03-14", "", "ticked"]]);
   });
 });

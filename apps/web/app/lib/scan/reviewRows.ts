@@ -45,7 +45,7 @@ const named = <Key extends string>(row: Pick<ReviewRow<Key>, "values">, { name }
   !!row.values[name]?.trim();
 
 /** Each row's twin mark: every one after the first of an entry. */
-const twins = <Key extends string>(rows: readonly ReviewRow<Key>[], rules: ReviewRules<Key>) => {
+export const twins = <Key extends string>(rows: readonly ReviewRow<Key>[], rules: ReviewRules<Key>) => {
   const seen = new Set<string>();
   return rows.map((row) => {
     const key = rules.same(row.values);
@@ -59,7 +59,7 @@ const twins = <Key extends string>(rows: readonly ReviewRow<Key>[], rules: Revie
  * A row with nothing against it: named, nothing unsure or in doubt, not in the group and not a twin. The one
  * rule for a row that opens ticked and for one "Tick all" ticks.
  */
-const clear = <Key extends string>(row: ReviewRow<Key>, rules: ReviewRules<Key>) =>
+export const clear = <Key extends string>(row: ReviewRow<Key>, rules: ReviewRules<Key>) =>
   named(row, rules) && !row.unsure.length && !row.doubt && !row.here && !row.twice;
 
 /**
