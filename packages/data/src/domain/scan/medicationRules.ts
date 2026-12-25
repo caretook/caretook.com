@@ -693,6 +693,15 @@ const EVERY = new Set(
 const COUNTED =
   /^(?:tablets?|tabs?|capsules?|caps?|pills?|puffs?|drops?|sprays?|mls?|units?|teaspoons?|teaspoonfuls?|tablespoons?|tablespoonfuls?|tabletas?|capsulas?|pastillas?|gotas?|inhalaciones|unidades)$/;
 const BEFORE_COUNT = new RegExp(`^(?:${VERBS}|and|or|then|to|y|o|luego|a)$`);
+const IS_VERB = new RegExp(`^(?:${VERBS})$`);
+/** The counting words of three letters, and whole words that stand a letter from one ("sip", "tea"). */
+const SHORT_COUNTS = [...COUNTS].filter((count) => count.length === 3);
+const NEAR_A_COUNT = new Set("sit sip sin tea tan tin ton toe too tow owe ore den des".split(" "));
+/** A three-letter word that is no plain one and stands a letter from a counting word: "TWP", "OME". */
+const nearCount = (word: string) =>
+  word.length === 3 &&
+  !DIRECTIONS_WORDS.has(word) &&
+  SHORT_COUNTS.some((count) => lettersApart(word, count, 1) <= 1);
 /**
  * A number the directions lost: "EVERY HOURS", "EVERY 4 TO HOURS", "FOR DAYS", "BY MOUTH TIMES A DAY", "TAKE TABLETS
  * BY MOUTH", "TAKE TO 2 TABLETS".
@@ -701,6 +710,12 @@ const lostNumber = (text: string) => {
   const all = words(text);
   return all.some((word, i) => {
     const [before = "", after = ""] = [all[i - 1], all[i + 1]];
+    // The count misread, told by where it stands (B-3750): before what is counted ("TWP TABLETS", "1 TO TWP
+    // TABLETS", "OME TIME"), or right after the verb with no unit said ("TAKE TWP BY MOUTH"), where a whole word
+    // is itself ("TAKE SIP OF WATER"). Anywhere else such a word is the label's own ("FOR DOG BITES").
+    if (nearCount(before) && (COUNTED.test(word) || /^(?:times?|veces|vez)$/.test(word))) return true;
+    if (i === 1 && IS_VERB.test(before) && nearCount(word) && !NEAR_A_COUNT.has(word) && after !== "of")
+      return true;
     if (SPANS.test(word)) return !counts(before) && !/^(?:los|las|few|several|many|all|todos)$/.test(before);
     if (/^(?:times|veces)$/.test(word)) return !counts(before);
     // "SPRAY 2 TIMES …" opens on the verb, not on what is counted.
@@ -757,9 +772,6 @@ const WHOLE_SHORT = new Set(
     " ",
   ),
 );
-/** The counting words of three letters, and whole words that stand a letter from one ("sit", "tea"). */
-const SHORT_COUNTS = [...COUNTS].filter((count) => count.length === 3);
-const NEAR_A_COUNT = new Set("sit sip sin tea tan tin ton toe too tow owe ore den des".split(" "));
 /**
  * A strange word that looks misread or cut, not merely unlisted: a piece of a plain word ("WICE"), one a letter off
  * a plain word ("TABLFT", "DAlLY"), a letter or two alone, letters with a digit among them. A whole word the list
@@ -772,10 +784,6 @@ const misread = (word: string) =>
   (word.length <= 2 ||
     /\d/.test(word) ||
     cutShort(word) ||
-    // A dose's own word with a letter changed ("TWP TABLETS"): of three-letter words only the counting ones.
-    (word.length === 3 &&
-      !NEAR_A_COUNT.has(word) &&
-      SHORT_COUNTS.some((count) => lettersApart(word, count, 1) <= 1)) ||
     // Of four letters: a plain word with one letter the camera took for another ("TAKF", "WITN"), or a longer one
     // that lost a letter ("DALY"). A whole word a letter from a plain one is itself ("FOOT", "food"; "COLD", "hold").
     (word.length === 4 &&

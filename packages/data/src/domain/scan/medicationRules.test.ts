@@ -925,6 +925,18 @@ describe("medicationTarget's rules, filling first", () => {
     });
     const read = (...lines: ScanLine[]) => target({}, true).read({ lines, barcodes: [] });
 
+    it("asks about them only where the row under opens on a word read wrong (B-3751)", () => {
+      const rows = (head: string) =>
+        read(at("TAKE 1 TABLET BY MOUTH AS NEEDED FOR", 0), at(head, 20), at("EXAMPLOL 10 MG TABLET", 70));
+      // A whole word the list doesn't hold is the label's own, a letter from a counting word or not.
+      for (const head of ["MIGRAINE", "TOE PAIN", "DOG BITES"]) {
+        expect(rows(head).values.directions, head).toBe(`TAKE 1 TABLET BY MOUTH AS NEEDED FOR ${head}`);
+        expect(rows(head).doubt ?? [], head).not.toContain("directions");
+      }
+      for (const head of ["MORNIMG SICKNESS", "WICE DAILY"])
+        expect(rows(head).doubt ?? [], head).toContain("directions");
+    });
+
     it("takes the row under a row that ends in a word needing more, whatever its words", () => {
       const reason = read(
         at("TAKE 1 TABLET BY MOUTH 3 TIMES A", 0),
@@ -1779,12 +1791,21 @@ describe("medicationTarget's rules, filling first: what reads whole is not asked
       // A counting word of three letters with one changed: the dose itself.
       "TAKE TWP TABLETS BY MOUTH DAILY",
       "TAKE OME TABLET BY MOUTH DAILY",
+      // The same in a range, before "time", and right after the verb with no unit said.
+      "TAKE 1 TO TWP TABLETS BY MOUTH DAILY",
+      "TAKE 1 TABLET BY MOUTH OME TIME A DAY",
+      "TAKE TWP BY MOUTH DAILY",
+      "TAKE TWP AT BEDTIME",
     ])
       expect(directionsInDoubt(text), text).toBe(true);
     // A whole four-letter word a letter from a plain one is itself: no camera takes those letters for each other.
     for (const word of "FOOT COLD SORE CALF BONE MOOD MOLE SIZE TAPE DIET CALM FEAR".split(" "))
       expect(directionsInDoubt(`APPLY TO THE AREA TWICE DAILY FOR ${word}`), word).toBe(false);
-    // A whole three-letter word is none.
+    // A whole three-letter word is none, a letter from a counting word or not, where no count stands (B-3750).
+    for (const word of "DOG FED DOT FIX SIT TOO".split(" "))
+      expect(directionsInDoubt(`APPLY TO THE AREA TWICE DAILY FOR ${word}`), word).toBe(false);
+    // Nor a whole word right after the verb.
+    expect(directionsInDoubt("TAKE SIP OF WATER WITH 1 TABLET DAILY")).toBe(false);
     expect(directionsInDoubt("APPLY TO THE LEG TWICE DAILY")).toBe(false);
     expect(directionsInDoubt("TAKE 1 TABLET BY MOUTH EVERY MORNING FOR HICCUPS")).toBe(false);
   });
