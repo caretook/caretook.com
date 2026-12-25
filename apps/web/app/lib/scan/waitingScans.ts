@@ -30,6 +30,8 @@ export type WaitingScan = {
   given?: Given;
   /** Its words are a saved note's: the note stays as it is, so it is no note to add, and what is found is added. */
   saved?: true;
+  /** The medicines a note's words name, asked for from that note's line (its id): read one way only. */
+  of?: number;
   /** The PDF it was read from, a file the person picked. In memory only, unless they tick `keepPdf`. */
   pdf?: File;
   /** The person ticked to keep the PDF with the entry made of it. Unticked until they do. */
@@ -72,6 +74,16 @@ export function startScan(groupId: string, userId: string, given?: Given, { save
     ...scans,
     { id, groupId, userId, found: null, as: "note", ...(given && { given }), ...(saved && { saved }) },
   ]);
+  return id;
+}
+
+/**
+ * A line of what a note's words name, beside the note's own (which stays a note to add): read already, and
+ * `saved`, since nothing of it is a note to add. Its id.
+ */
+export function startNamed(groupId: string, userId: string, found: ScanFound<ScanKind>, of: number) {
+  const id = next++;
+  set([...scans, { id, groupId, userId, found, as: found.readings[0]?.kind ?? "note", saved: true, of }]);
   return id;
 }
 

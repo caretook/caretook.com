@@ -73,6 +73,26 @@ export function medicationListTarget({
     fields: fieldsFor(matchName),
     rows: "many",
     readRows: (text) => medicationRows(text, { matchName, nearestNames, nearName, genericOf }, today()),
+    // A message or a visit summary: the listed medicines its sentences name, when there are two or more.
+    readMentions: ({ lines }) => {
+      const named = new Map<string, string>();
+      for (const { text } of lines) {
+        const said = text.split(/\s+/).map((word) => word.replace(/^[^\p{L}]+|[^\p{L}\p{N}]+$/gu, ""));
+        said.forEach((_, i) => {
+          // Two words before one: "potassium chloride" is no "potassium".
+          const name = [2, 1]
+            .map((count) => said.slice(i, i + count).join(" "))
+            .flatMap((words) => (words.length >= 4 ? (matchName(words) ?? []) : []))[0];
+          if (name && !named.has(name)) named.set(name, text);
+        });
+      }
+      if (named.size < 2) return [];
+      return [...named].map(([name, source]) => ({
+        reading: { values: { name }, unsure: [] },
+        source,
+        doubt: "unsure" as const,
+      }));
+    },
     toDraft({ values }) {
       const { name, nameRead, directions } = values;
       return {

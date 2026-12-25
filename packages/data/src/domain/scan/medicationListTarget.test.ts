@@ -684,6 +684,27 @@ describe("medicationListTarget", () => {
     expect(read).not.toMatch(/samplewood|1948|sample lane/i);
   });
 
+  // flow1 (2026-12-24): a message and a visit summary that named medicines offered no list.
+  it("gives the listed medicines a page only mentions, each a question, when it names two or more", () => {
+    const note = OTHER_PAGES.find(({ id }) => id === "VisitNote")!;
+    const mentions = target.readMentions!({ lines: note.lines, barcodes: [] });
+    expect(mentions.map(({ reading }) => reading.values)).toEqual([
+      { name: "Lisinopril" },
+      { name: "Warfarin" },
+      // As the page names it.
+      { name: "Tylenol" },
+    ]);
+    expect(mentions.every(({ doubt }) => doubt === "unsure")).toBe(true);
+    expect(mentions[1]!.source).toBe("Dr. Lark stopped the warfarin after the fall.");
+    // One medicine named is a mention, and words that name none are words.
+    expect(
+      target.readMentions!({ lines: typed("She takes lisinopril now.", "Walk daily."), barcodes: [] }),
+    ).toEqual([]);
+    expect(
+      target.readMentions!({ lines: OTHER_PAGES.find(({ id }) => id === "Words")!.lines, barcodes: [] }),
+    ).toEqual([]);
+  });
+
   it.each(OTHER_PAGES.map((page) => [page.id, page] as const))("reads nothing from page %s", (_, page) => {
     expect(asRead(page.lines)).toEqual([]);
   });

@@ -422,7 +422,9 @@ export function ScanReview<Key extends string>({
   };
 
   return (
-    <ScanDialog titleId={titleId} data-scan-review="" onCancel={cancel}>
+    // The focus opens on the check itself, which its title names: on "Read as", or on the list of rows where
+    // there is none, a ring said something was chosen.
+    <ScanDialog titleId={titleId} data-scan-review="" ownFocus onCancel={cancel}>
       <div className="mx-auto flex h-full max-w-2xl flex-col">
         <div className="space-y-1 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-2">
           <h2 id={titleId} className="text-lg font-semibold">
@@ -743,7 +745,8 @@ function badgesOf<Key extends string>(
   if (!tickable) badges.push({ id: "noName", tone: "warning", text: t("review.noName") });
   // Where a "?" stands on a value, it says what to check: the badge is for a doubt with no value to point at,
   // and it goes once the person ticks the row.
-  if (tickable && row.doubt === "unsure" && !pointed && !row.ticked && !aside)
+  // Nor on a row the group has already: there is nothing of it to add, and the count at the foot leaves it out.
+  if (tickable && row.doubt === "unsure" && !pointed && !row.ticked && !aside && !row.here)
     badges.push({ id: "check", tone: "warning", text: t("review.checkRow") });
   if (row.checked) badges.push({ id: "checked", tone: "neutral", text: t("review.checked") });
   return badges;

@@ -18,6 +18,7 @@ export const en: ScanWords = {
     "chew",
     "dissolve",
     "insert",
+    "unwrap",
     "spray",
     "swish",
     "drink",
@@ -48,7 +49,7 @@ export const en: ScanWords = {
   /** The word that may follow it ("brand name"). */
   brandName: ["name"],
   /** How many were filled. */
-  quantity: ["qty", "quantity", "qnty", "disp"],
+  quantity: ["qty", "quantity", "qnty", "disp", "amount", "amt"],
   /** A word that may follow it ("qty dispensed"). */
   quantityDone: ["dispensed", "filled"],
   /** The prescription number's word. */
@@ -56,7 +57,7 @@ export const en: ScanWords = {
   /** "Number", after it. */
   numberWord: ["number", "num", "no"],
   /** Refills. */
-  refill: ["refills?"],
+  refill: ["refills?", "rf"],
   /** Between the refill word and a number that is no count ("refill by 1/2"). */
   refillNot: ["by", "before", "until", "after", "expires?", "of"],
   /** No refills, in a word, after the refill word. */
@@ -100,7 +101,7 @@ export const en: ScanWords = {
   /** Who filled it, likewise. */
   pharmacyWords: ["pharmacy", "pharmacist", "drugs", "drugstore", "apothecary"],
   /** What a prescriber's line opens with. */
-  prescriberHead: ["prescriber", "prescribed\\s+by", "physician", "provider", "doctor"],
+  prescriberHead: ["prescriber", "prescribed\\s+by", "physician", "provider", "doctor", "ordered\\s+by"],
   /** A doctor's title before a name. */
   doctorTitle: ["dr"],
   /** A pharmacy's name holds one. */
@@ -215,6 +216,7 @@ export const en: ScanWords = {
     "times",
     "twice",
     "once",
+    "not",
   ],
   /** What a dose is counted in. */
   doseOf: [
@@ -427,6 +429,7 @@ export const en: ScanWords = {
     "place",
     "instill",
     "chew",
+    "crush",
     "dissolve",
     "insert",
     "spray",

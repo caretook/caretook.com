@@ -45,6 +45,8 @@ export type ScannedMedication = {
   pharmacyName: string | null;
   /** The fields filled as read that may not be right: marked with a "?" for the person to check. */
   doubt?: readonly ScannedField[];
+  /** The text shows too little to say it is a label (`maybeLabel`): a place that sorts what it is given asks. */
+  maybe?: true;
   /**
    * The printed row(s) each value was read from, for the check to show beside the one in hand: the name's under
    * `name` whether it is listed or only read. A value no row plainly gives (a barcode's) has none.
@@ -52,13 +54,41 @@ export type ScannedMedication = {
   from?: Partial<Record<ScannedField, readonly string[]>>;
 };
 
+/** What only a package prints: its facts box. */
+const PACKAGE = /\bdrug\s+facts\b|\bactive\s+ingredients?\b/i;
+const isPackage = ({ lines }: Pick<ScanText, "lines">) => lines.some((line) => PACKAGE.test(line.text));
+/** A patient's row, and the day to throw it out by: said by a label, though no field is read from them. */
+const LABEL_ROW = [
+  /^\W*(?:patient|paciente)\b/i,
+  /\b(?:discard|use\s+by|do\s+not\s+use\s+after|desechar)\b/i,
+];
+
+/**
+ * Whether a text shows too little to say it is a label: fewer than two of the things only a label has (its
+ * number, pharmacy, prescriber, quantity, refills, the patient's row, a discard date), and no package's facts.
+ * A medicine's name, strength and directions are in a note, a message and a shopping list too.
+ */
+export const maybeLabel = (values: Partial<Record<ScannedField, string>>, text: Pick<ScanText, "lines">) =>
+  !isPackage(text) &&
+  (["rxNumber", "pharmacyName", "prescriberName", "quantity", "refillsLeft"] as const).filter(
+    (key) => values[key] !== undefined,
+  ).length +
+    LABEL_ROW.filter((row) => text.lines.some((line) => row.test(line.text))).length <
+    2;
+
 /**
  * How much a text is one medicine's label: a medicine's name, and each of its strength, number, refills,
  * quantity and directions. A name alone is only a mention, and without a name it takes two of the others, for
  * one alone is in many a text. `listed`: how many medicines the text holds read as a list (`weighList`): with
  * two it is no label, whatever else it says.
  */
-export const weighLabel = ({ values, unsure }: Reading<ScannedField>, listed: number) => {
+export const weighLabel = (
+  { values, unsure }: Reading<ScannedField>,
+  listed: number,
+  text?: Pick<ScanText, "lines">,
+) => {
+  // A package's box is one medicine's, though it names every active ingredient: over any list read in it.
+  if (text && isPackage(text)) return listed + 2;
   if (listed >= 2) return 0;
   const told = (["strength", "rxNumber", "refillsLeft", "quantity", "directions"] as const).filter(
     // A number per litre or decilitre is a lab's result, which a results page prints beside a name.
@@ -179,14 +209,16 @@ export function medicationTarget({
       const unsure = new Set<ScannedField>();
       let doubt: ScannedField[] = [];
       let cut: ScannedField[] = [];
+      const guessed: ScannedField[] = [];
       for (const [key, answer] of Object.entries(
         rules.readLabel(lines, { matchName, nearestNames, nearName }, today(), fillFirst),
-      ) as [LabelField, { value?: string; unsure?: true; doubt?: true; cut?: true }][])
+      ) as [LabelField, { value?: string; unsure?: true; doubt?: true; cut?: true; guess?: true }][])
         if (answer.unsure) unsure.add(key);
         else if (answer.value) {
           values[key] = answer.value;
           if (answer.doubt) doubt.push(key);
           if (answer.doubt && answer.cut) cut.push(key);
+          if (answer.doubt && answer.guess) guessed.push(key);
         }
       if (values.rxNumber) values.type = "prescription";
 
@@ -233,7 +265,14 @@ export function medicationTarget({
         }
       doubt = doubt.filter((key) => values[key] !== undefined);
       cut = cut.filter((key) => doubt.includes(key));
-      return { values, unsure: [...unsure], ...(doubt.length && { doubt }), ...(cut.length && { cut }) };
+      const guesses = guessed.filter((key) => doubt.includes(key));
+      return {
+        values,
+        unsure: [...unsure],
+        ...(doubt.length && { doubt }),
+        ...(cut.length && { cut }),
+        ...(guesses.length && { guessed: guesses }),
+      };
     },
     toDraft({ values, found, doubt }, text) {
       const { name, nameRead, directions } = values;
@@ -266,6 +305,7 @@ export function medicationTarget({
           doubt: doubt.filter((key) => values[key] !== undefined),
         }),
         ...(Object.keys(from).length > 0 && { from }),
+        ...(text && maybeLabel(values, text) && { maybe: true as const }),
       };
     },
   };

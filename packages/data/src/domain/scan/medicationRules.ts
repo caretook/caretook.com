@@ -18,7 +18,7 @@ import { FILL_FIRST, isNumber, scanTokens } from "./scanText";
 /** One field's answer: a value, nothing, or `unsure` when the label gives more than one. */
 /** `doubt`: filled as read, but maybe not right: a row cut at its start, a word cut short, an end that needs more. */
 /** `cut`: the doubt is a row cut at its start or end, which turning the label cures. */
-type Answer = { value?: string; unsure?: true; doubt?: true; cut?: true };
+type Answer = { value?: string; unsure?: true; doubt?: true; cut?: true; guess?: true };
 
 /** The one value among those found; two different ones can't be told apart. */
 const only = (found: readonly (string | undefined)[]): Answer => {
@@ -91,9 +91,9 @@ const rulesOf = (W: ScanWords) => {
     "i",
   );
   const RX_LABEL = `(?:${anyOf(W.rx.map((word) => `\\b${word}`))})\\s*(?:${any(W.numberWord)})?[\\s.:#°º]*`;
-  const RX = new RegExp(`${RX_LABEL}([a-z]?\\d[\\d-]{3,}\\d)?(?![\\d/])`, "i");
+  const RX = new RegExp(`${RX_LABEL}([a-z]?\\d[\\d-]{2,}\\d)?(?![\\d/])`, "i");
   const PHONE = /(?<!\d)(?:\(?\d{3}\)?[\s.-]*)?\d{3}[-.\s]\d{4}(?!\d)/;
-  const PHONE_ONLY = /^(?:\d{3}-)?\d{3}-\d{4}$/;
+  const PHONE_ONLY = /^(?:1-)?(?:\d{3}-)?\d{3}-\d{4}$/;
   const REFILL_WORD = `(?:${any(W.refill)})`;
   // A printed 0 is often read as the letter O: a zero when it stands alone right at the refill word ("REFILL: O",
   // "O REFILLS" with no word before it), beside the English word only, and after it only at the row's end or before
@@ -122,11 +122,13 @@ const rulesOf = (W: ScanWords) => {
   const PRESCRIBER_WORDS = W.prescriberWords;
   const PHARMACY_WORDS = W.pharmacyWords;
   const PRESCRIBER = new RegExp(
-    `^\\W*(?:(?:${any(W.prescriberHead)})\\s*[:.-]?\\s*|(?=(?:${any(W.doctorTitle)})\\b))(.*)$`,
+    `^\\W*(?:(?:${any(W.prescriberHead)})\\s*[:.-]?\\s*|(?:m\\.?d\\.?|${any(W.doctorTitle)})\\s*:\\s*|(?=(?:${any(W.doctorTitle)})\\b))(.*)$`,
     "i",
   );
   /** In capitals: "Swallow whole. Do" names no D.O. */
-  const CREDENTIAL = /,?\s*\b(?:M\.?D|D\.?O|N\.?P)\b\.?\s*$/;
+  const CREDENTIAL = /,?\s*\b(?:M\.?D|D\.?O|N\.?P|[A-Z]{1,4}NP|APRN|PA-C|DDS|DMD|DPM|OD)\b\.?\s*$/;
+  /** A heading before a name, whatever its word: "PRSCBR: A. PLACEHOLDER, MD". Never part of the name. */
+  const HEADING = /^\W*\p{L}[\p{L}.]*\s*:\s*/u;
   const PHARMACY = new RegExp(`\\b(?:${any(W.pharmacy)})\\b`, "i");
   /** Words of a sentence, so the line isn't a name: "CALL YOUR PHARMACY FOR REFILLS". */
   const SENTENCE = new RegExp(`\\b(?:${any(W.sentence)})\\b`, "i");
@@ -206,7 +208,7 @@ const rulesOf = (W: ScanWords) => {
   const AMOUNT_UNIT = `${AMOUNT}\\s*(?:${UNIT})?`;
   /** "10 mg", "5-325 MG", "250 MG/5 ML": whole, for a part of one is another strength. */
   const STRENGTH = new RegExp(
-    `(?<![\\p{L}\\p{N}.,/-])${AMOUNT_UNIT}(?:\\s*[-/]\\s*(?:${AMOUNT_UNIT}|ml|l)(?![\\p{L}\\p{N}]))*(?![\\p{L}\\p{N}])`,
+    `(?<![\\p{L}\\p{N}.,/-])${AMOUNT_UNIT}(?:\\s*[-/]\\s*(?:${AMOUNT}\\s*(?:hrs?|hours?)|${AMOUNT_UNIT}|ml|l|g|hrs?|hour)(?![\\p{L}\\p{N}]))*(?![\\p{L}\\p{N}])`,
     "giu",
   );
   const HAS_UNIT = new RegExp(`(?:${UNIT})`, "iu");
@@ -255,10 +257,28 @@ const rulesOf = (W: ScanWords) => {
 
   /** A form's word the shared list has none for: each language's own. */
   const OWN_FORMS = W.forms;
+  /** What a label says a form by that a person typing wouldn't: "100 UNITS/ML PEN". */
+  const LABEL_FORMS: Record<string, MedicationForm> = {
+    // No form of its own in the app yet, and never a cream, a liquid or an inhaler: "other".
+    ointment: "other",
+    pomada: "other",
+    suppository: "other",
+    suppositories: "other",
+    spray: "other",
+    sprays: "other",
+    powder: "other",
+    pen: "injection",
+    pens: "injection",
+    syringe: "injection",
+    syringes: "injection",
+    vial: "injection",
+    vials: "injection",
+  };
 
   /** The form a printed word says ("TAB" is tablet). */
   const formOf = (word: string): MedicationForm | undefined => {
     const folded = foldSearchText(word);
+    if (Object.hasOwn(LABEL_FORMS, folded)) return LABEL_FORMS[folded];
     return Object.hasOwn(FORM_WORDS, folded)
       ? FORM_WORDS[folded]
       : Object.hasOwn(OWN_FORMS, folded)
@@ -318,6 +338,16 @@ const rulesOf = (W: ScanWords) => {
     !!b.box &&
     Math.abs(a.box.y + a.box.height / 2 - b.box.y - b.box.height / 2) <
       0.7 * Math.max(a.box.height, b.box.height);
+
+  /**
+   * Whether `b` is the rest of the row `a` starts: on its row, and starting where `a` ends, a word's gap or two on.
+   * A value far to the right on that row (a rail's "60" beside "… WITH FOOD AS") is another column's.
+   */
+  const restOf = (a: ScanLine, b: ScanLine) =>
+    inRow(a, b) &&
+    !!a.box &&
+    !!b.box &&
+    b.box.x - (a.box.x + a.box.width) <= 2 * Math.max(a.box.height, b.box.height);
 
   /** Whether two lines stand on top of each other, as no two printed ones can: parts of one the camera didn't join. */
   const onTop = (a: ScanLine, b: ScanLine) =>
@@ -500,13 +530,22 @@ const rulesOf = (W: ScanWords) => {
   /** What a dose is counted in: with a number before it, a row says how much to take. */
   const DOSE_OF = new RegExp(`^(?:${any(W.doseOf)})$`);
   /**
-   * Where a line's directions start, or -1: at its verb, there or after other words, or at a verb the camera misread
-   * by a letter or the edge of view cut ("T4KE 1", "AKE 1"), when a dose follows it.
+   * Where a line's directions start, or -1: at its verb, there or after other words, at a verb the camera misread
+   * by a letter or the edge of view cut ("T4KE 1", "AKE 1"), when a dose follows it, or at a dose with no verb.
    */
   const directionsStart = (text: string) => {
     if (VERB.test(text)) return 0;
     const [first = "", next = "", third = ""] = text.trim().split(/\s+/);
     const said = first.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+    // No verb at all, as a pharmacist writes them: how many of what, on a row that says when ("One tablet at
+    // bedtime"). A count of what the bottle holds ("30 TABLETS") says no when.
+    const dose = (word: string) => DOSE_OF.test(foldSearchText(word).replace(/[^\p{L}]/gu, ""));
+    if (
+      /^(?:\d{1,2}|one|two|three|half|una?|dos|tres|media)$/i.test(first) &&
+      dose(next) &&
+      SAYS_WHEN.test(foldSearchText(text))
+    )
+      return 0;
     // A verb the edge of view cut and the camera misread beyond telling ("AVE 1 TABLET BY"): a short word that
     // names no other field, then how many of what. Filled as read, and in doubt.
     const lost =
@@ -542,15 +581,29 @@ const rulesOf = (W: ScanWords) => {
     isDrugLine(text) ||
     isName(text);
 
+  /** "Do not" as a row's last words, after other words: what not to do stands on the row under. */
+  const ENDS_IN_NOT = /(?<=\p{L}.*)\b(?:do not|don'?t)\W*$/iu;
+  /**
+   * What it is for, begun in words that aren't plain ones and not yet ended: "… FOR SUSPECTED". The row under says
+   * the rest, in words as little known.
+   */
+  const reasonOpen = (text: string) => {
+    const reason = /\b(?:for|para)\s+((?:\p{L}+\s*){1,3})$/iu.exec(text)?.[1];
+    return !!reason && words(reason).some(strange);
+  };
   /**
    * A line's words before another field's, when they are plain ones. `stop`: another field's line. `skip`: words that
    * aren't plain, which a camera reads between two rows of directions (a part of another row, small print misread).
    */
-  const headOf = (text: string, isName: (line: string) => boolean) => {
-    const at = otherStarts(text);
+  const headOf = (text: string, isName: (line: string) => boolean, still = false) => {
+    // "… once daily. Do not" / "crush or chew.": the row's last words begin a sentence that goes on under it. On a
+    // still only (`isStill`).
+    const clear = still ? text.replace(ENDS_IN_NOT, (not) => " ".repeat(not.length)) : text;
+    const at = otherStarts(clear);
     const head = (at < 0 ? text : text.slice(0, at)).trim();
-    if (!head || stopsDirections(head, isName)) return "stop";
-    return directionsEnd(head, isName) ? "skip" : { text: head, whole: at < 0 };
+    const judged = (at < 0 ? clear : head).trim();
+    if (!head || stopsDirections(judged, isName)) return "stop";
+    return directionsEnd(judged, isName) ? "skip" : { text: head, whole: at < 0 };
   };
 
   /** The times a label prints as a grid to tick: no part of the directions when alone on a row. */
@@ -675,7 +728,11 @@ const rulesOf = (W: ScanWords) => {
       if (verbAt < 0 || NOT_A_DOSE.test(start.text.slice(verbAt)) || HOLDS_FIRST.test(start.text)) return;
       // Plain words before the verb are the directions' own: "ON AN EMPTY STOMACH, TAKE 1 TABLET".
       const within = verbAt > 0 && !directionsEnd(start.text.slice(0, verbAt), isName) ? 0 : verbAt;
-      const first = headOf(start.text.slice(within), isName);
+      // A photo, a file or pasted words: every row is there, whole. What a camera follows live shows rows cut and
+      // out of place for a while, and what was once taken for more of the directions stands (`fill`): on real
+      // bottles the rules for a still took a neighbour's piece for their last row.
+      const still = start.held === undefined;
+      const first = headOf(start.text.slice(within), isName, still);
       if (typeof first === "string") return;
       const pieces = [{ line: start, text: first.text.replace(DIRECTIONS_LABEL, "") }];
       const run = () => pieces.map((piece) => piece.text).join(" ");
@@ -695,7 +752,7 @@ const rulesOf = (W: ScanWords) => {
       for (const [k, line] of rest.entries()) {
         const last = pieces.at(-1)!.line;
         // Under the start, or the rest of a row whose start is: the camera saw the row in two pieces.
-        if (!(inColumn(start, line) || inRow(last, line))) continue;
+        if (!(inColumn(start, line) || restOf(last, line))) continue;
         const small = !big(line);
         // Such a row says only plain words after its first, which the edge may have cut: small print drifts under too.
         const plainOn = words(line.text)
@@ -731,10 +788,24 @@ const rulesOf = (W: ScanWords) => {
         const after = rest.slice(k + 1).find((next) => inColumn(start, next) && big(next));
         const number =
           !/\p{L}/u.test(line.text) && needsMore(run()) && !!after && !directionsEnd(after.text, isName);
-        const more = number ? { text: line.text.trim(), whole: true } : headOf(line.text, isName);
+        const more = number ? { text: line.text.trim(), whole: true } : headOf(line.text, isName, still);
         // Another field's row in smaller print stands beside the directions, not under them: passed over.
         if (more === "stop" && small) continue;
         if (more === "stop") break;
+        // Directions that cannot end where they stand ("… AS NEEDED FOR", "… every", "… Do not") go on in the row
+        // under, in their print, whatever its words: what it is for is said in any. They were in doubt already,
+        // and what is no plain word keeps them so. Never a heading's row ("Pres: …"), and on a still only.
+        // Never a row with plain rows of theirs still under it: that one is another row's piece, or small print
+        // misread, scattered among them by a turn.
+        const goesOn = !!after && typeof headOf(after.text, isName) !== "string";
+        const open = NEEDS_MORE.has(words(run()).at(-1) ?? "") || reasonOpen(run());
+        if (more === "skip" && still && !small && !goesOn && open && !HEADING.test(line.text)) {
+          const other = otherStarts(line.text);
+          found.push(line);
+          pieces.push({ line, text: (other < 0 ? line.text : line.text.slice(0, other)).trim() });
+          if (other >= 0) break;
+          continue;
+        }
         // A row in their print with a word cut at an end ("WICE DAILY") is theirs, unread: they stand in doubt.
         if (more === "skip" && (!small || lower(line, last)) && words(line.text).some(cutByLittle))
           doubt = true;
@@ -743,6 +814,9 @@ const rulesOf = (W: ScanWords) => {
         pieces.push({ line, text: more.text });
         if (!more.whole) break;
       }
+      // A "Do not" that nothing went on from is the start of a warning, as it always was: no part of them.
+      const end = pieces.at(-1)!;
+      end.text = end.text.replace(ENDS_IN_NOT, "").trim();
       // By the rows as they stand at the end: one read twice has its better reading by now.
       doubt ||= pieces.slice(1).some((piece) => {
         const [head = ""] = words(piece.text);
@@ -788,24 +862,75 @@ const rulesOf = (W: ScanWords) => {
   const EITHER_WAY = /^(0?[1-9]|1[0-2])[/.-](?!\1[/.-])(0?[1-9]|1[0-2])[/.-]\d/;
   /** A word only a label in another language than English prints: its dates may put the day first. */
   const SPANISH_LABEL = new RegExp(`\\b(?:${any(W.onlyHere)})\\b`, "i");
-  const beside = (lines: readonly string[], pattern: RegExp) =>
-    lines.map((line, i) => {
-      const match = pattern.exec(line);
-      if (!match) return;
-      if (match[1]) return match[1];
-      const next = lines[i + 1]?.trim();
-      return /\W*$/.exec(line.slice(match.index + match[0].length))?.index === 0 &&
-        /^\d[\d-]*$/.test(next ?? "")
-        ? next
-        : undefined;
+  type Row = Pick<ScanLine, "text" | "box" | "held">;
+  const rowOf = (line: string | Row): Row => (typeof line === "string" ? { text: line } : line);
+  /**
+   * Where the value of a heading alone on its row stands: the nearest row under it that starts where it does, in
+   * any print (a table's headings are small over their values, and so is a rail's down a label's side). Never the
+   * row that only comes next in reading order: that is the next column's heading, or the first value of the row
+   * under. Rows with no place (text that was pasted) are taken in their order.
+   */
+  const underAt = (rows: readonly Row[], i: number) => {
+    const box = rows[i]?.box;
+    if (!box) return rows[i + 1] && !rows[i + 1]!.box ? i + 1 : -1;
+    let [found, near] = [-1, Infinity];
+    rows.forEach((row, k) => {
+      if (!row.box || k === i) return;
+      const [print, down] = [Math.max(box.height, row.box.height), row.box.y - box.y];
+      if (down <= 0.4 * print || down >= 3 * print || Math.abs(row.box.x - box.x) > 2 * print) return;
+      if (down < near) [found, near] = [k, down];
     });
+    // A value under two rows of one line is the nearer one's. What a camera follows live (its rows say how long
+    // they were held) has each row where it stood when it was last seen whole, and a turn carries a heading that
+    // came into view late over the next column's value, its own maybe never read: there, a value two rows of the
+    // line could take is neither's. The one that took it while it stood alone over it keeps it (`fill`).
+    const value = rows[found]?.box;
+    if (!value) return found;
+    const live = rows[i]!.held !== undefined;
+    const off = Math.abs(box.x - value.x);
+    const other = rows.some((row, k) => {
+      if (k === i || k === found || !row.box) return false;
+      const print = Math.max(box.height, row.box.height);
+      if (Math.abs(row.box.y - box.y) >= 0.5 * print) return false;
+      const its = Math.abs(row.box.x - value.x);
+      // Live, "could take" is wide: the turn may have carried either row most of a column's width.
+      return live ? its <= 8 * Math.max(print, value.height) : its < off;
+    });
+    return other ? -1 : found;
+  };
+  /** What a value alone on its row may be, by its shape: a number of any length, a count, a count of refills. */
+  const NUMBER_ALONE = /^(\d[\d-]*)$/;
+  const COUNT_ALONE =
+    /^(\d{1,5}(?:[.,]\d+)?)(?:\s*(?:ml|g|gm|oz|ea|each|tabs?|caps?|tablets?|capsules?|units?))?$/i;
+  const REFILLS_SHAPE = /^(\d{1,2})$/;
+  const RX_ALONE = /^([a-z]?\d[\d-]{2,}\d)$/i;
+  /** A count is no number of six digits or more: that is a prescription's. */
+  const countShaped = (value: string | undefined) =>
+    value && /^\d{1,5}(?:[.,]\d+)?$/.test(value) ? value : undefined;
+  /** A prescription's number is no phone's. */
+  const rxShaped = (value: string | undefined) => (value && !PHONE_ONLY.test(value) ? value : undefined);
+  /** Each value beside a word, or alone under it (`underAt`) in the shape `fits`; with the rows it was read from. */
+  const besideRows = (lines: readonly (string | Row)[], pattern: RegExp, fits: RegExp = NUMBER_ALONE) => {
+    const rows = lines.map(rowOf);
+    return rows.map(({ text }, i) => {
+      const match = pattern.exec(text);
+      if (!match) return;
+      if (match[1]) return { value: match[1], at: [i] };
+      if (/\W*$/.exec(text.slice(match.index + match[0].length))?.index !== 0) return;
+      const under = underAt(rows, i);
+      const value = fits.exec(rows[under]?.text.trim() ?? "")?.[1];
+      return value ? { value, at: [i, under] } : undefined;
+    });
+  };
+  const beside = (lines: readonly (string | Row)[], pattern: RegExp, fits?: RegExp) =>
+    besideRows(lines, pattern, fits).map((found) => found?.value);
 
-  const refillsIn = (lines: readonly string[]) => {
-    const said = lines.map((line) => {
+  const refillsIn = (lines: readonly (string | Row)[]) => {
+    const said = lines.map(rowOf).map(({ text: line }) => {
       const count = refillsSaid(line);
       return count && (/^\d/.test(count) ? String(Number(count)) : "0");
     });
-    const alone = beside(lines, REFILLS_ALONE);
+    const alone = beside(lines, REFILLS_ALONE, REFILLS_SHAPE);
     return said.map((count, i) => count ?? alone[i]);
   };
 
@@ -872,7 +997,7 @@ const rulesOf = (W: ScanWords) => {
   const prescribersIn = (lines: readonly string[]) =>
     lines.map((line) => {
       const said = PRESCRIBER.exec(line)?.[1];
-      const name = nameUpTo(said ?? (CREDENTIAL.test(line) ? line : ""));
+      const name = nameUpTo(said ?? (CREDENTIAL.test(line) ? line.replace(HEADING, "") : ""));
       // A label's word misread is no part of a name.
       const isName = words(name).length >= 2 && words(name).length <= 6 && !words(name).some(namesPeople);
       return isName && !SENTENCE.test(line) && !saidTwice(name) ? name : undefined;
@@ -887,6 +1012,31 @@ const rulesOf = (W: ScanWords) => {
       return isName && !saidTwice(name) ? name : undefined;
     });
   const pharmacyIn = (lines: readonly string[]): Answer => only(pharmaciesIn(lines));
+
+  /**
+   * Fill first: a shop named by a word that says other things too ("MAPLE EXAMPLE DRUG", "… MARKET RX", "… Chemists
+   * & Gifts"). Its name only after another word, on a row of a few words with no number, colon or form: never a
+   * heading ("Drug Facts", "RX ONLY"), a sentence or a medicine's row.
+   */
+  const SHOP = /^[\p{L}\s.'’&-]*?[\p{L}'’]{3,}\s+(?:drug|rx|chemists?)(?![\p{L}\p{N}])[\p{L}\s.'’&-]*$/iu;
+  const isShop = (line: string) =>
+    SHOP.test(line) &&
+    !SENTENCE.test(line) &&
+    words(line).length >= 2 &&
+    words(line).length <= 6 &&
+    !words(line).some((word) => formOf(word));
+  const shopsIn = (lines: readonly string[], matchName: LabelLists["matchName"]) =>
+    lines.map((line) =>
+      isShop(line) && !words(line).some((word) => matchName(word) !== null)
+        ? line.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, "").trim()
+        : undefined,
+    );
+  /** Fill first: a count after its sign, alone on a row or ending a medicine's ("#30"): never a shop's "#227". */
+  const countSigned = (line: string) =>
+    (/^\W*#\s*(\d{1,3})(?=\s|$)/.exec(line) ??
+      (strengthIn(line) ? /\s#\s*(\d{1,3})\s*$/.exec(line) : null))?.[1];
+  /** Fill first: a prescription's number after "No." alone on its row, where no row says "Rx". */
+  const NUMBERED = /^\W*no\b[.:]?\s*(\d{4,9})\s*$/i;
 
   /** Fill first: a prescription's number after its word misread ("R× 6104427"), and the count of a part fill ("QTY: 60/180"). */
   const RX_MISREAD = /^\W*r\S?\W*(\d{6,8})(?![\d/-])/i;
@@ -908,24 +1058,49 @@ const rulesOf = (W: ScanWords) => {
     !words(line).some((word) => formOf(word) || DIRECTIONS_WORDS.has(word));
 
   /**
+   * The row a narrow label wrapped this one onto (`way` 1), or off (-1): the nearest under it, or over it, that
+   * starts where it does, in its print. Never a row that only comes next in reading order: one beside it, another
+   * column's, small print. Rows with no place (text that was pasted) are taken in their order.
+   */
+  const wrapAt = (rows: readonly Row[], i: number, way: 1 | -1) => {
+    const box = rows[i]?.box;
+    if (!box) return rows[i + way] && !rows[i + way]!.box ? i + way : -1;
+    let [found, near] = [-1, Infinity];
+    rows.forEach((row, k) => {
+      if (!row.box || k === i) return;
+      const [print, down] = [Math.max(box.height, row.box.height), way * (row.box.y - box.y)];
+      const same = Math.min(box.height, row.box.height) >= 0.8 * print;
+      if (!same || down <= 0.5 * print || down >= 2.5 * print || Math.abs(row.box.x - box.x) > 1.5 * print)
+        return;
+      if (down < near) [found, near] = [k, down];
+    });
+    return found;
+  };
+
+  /**
    * Fill first: a prescriber or a pharmacy a narrow label wrapped over two rows. "Prescriber: DR. R." over
    * "PLACEHOLDER", "PRESCRIBED BY:" over the name; "MAPLE EXAMPLE" over "PHARMACY", or over "DRUGS 555-0142".
+   * Each with the two rows it was read from.
    */
-  const wrappedPrescriber = (lines: readonly string[]) =>
-    lines.flatMap((line, i) => {
+  const wrappedPrescribers = (rows: readonly Row[]) =>
+    rows.flatMap(({ text: line }, i) => {
       const said = PRESCRIBER.exec(line)?.[1];
-      const under = lines[i + 1];
+      const at = wrapAt(rows, i, 1);
+      const under = rows[at]?.text;
       if (said === undefined || SENTENCE.test(line) || !isNameRow(under) || words(under).some(namesPeople))
         return [];
       const name = nameUpTo(`${said} ${under}`);
-      return words(name).length >= 2 && words(name).length <= 6 ? [name] : [];
-    })[0];
-  const wrappedPharmacy = (lines: readonly string[]) =>
-    lines.flatMap((line, i) => {
-      const over = lines[i - 1];
+      return words(name).length >= 2 && words(name).length <= 6 ? [{ value: name, at: [i, at] }] : [];
+    });
+  const wrappedPharmacies = (rows: readonly Row[]) =>
+    rows.flatMap(({ text: line }, i) => {
+      const at = wrapAt(rows, i, -1);
+      const over = rows[at]?.text;
       if (!PHARMACY.test(line) || SENTENCE.test(line) || words(nameUpTo(line)).length > 1) return [];
-      return isNameRow(over) && PHARMACY.test(nameUpTo(line)) ? [`${over.trim()} ${nameUpTo(line)}`] : [];
-    })[0];
+      return isNameRow(over) && PHARMACY.test(nameUpTo(line))
+        ? [{ value: `${over.trim()} ${nameUpTo(line)}`, at: [at, i] }]
+        : [];
+    });
 
   // ---------------------------------------------------------------------------
   // The name
@@ -1091,7 +1266,8 @@ const rulesOf = (W: ScanWords) => {
     /^[a-z]?\d[\d-]{3,}\d$/i.test(value) && !PHONE_ONLY.test(value) ? value : null;
 
   /** A pharmacy says it is one. */
-  const asPharmacy = (value: string) => (PHARMACY.test(value) && !SENTENCE.test(value) ? value : null);
+  const asPharmacy = (value: string) =>
+    (PHARMACY.test(value) && !SENTENCE.test(value)) || isShop(value) ? value : null;
 
   /** Whether a line that names a prescriber holds the name: a patient's own line doesn't. */
   const saysPrescriber = (value: string, text: string) =>
@@ -1235,8 +1411,9 @@ const rulesOf = (W: ScanWords) => {
     const said = (found: readonly (string | undefined)[], value: string) =>
       found.flatMap((one, i) => (one === value ? [i] : []));
     /** As `beside` reads: the row with the word, and the row under it when the value stands alone there. */
-    const besideAt = (pattern: RegExp, value: string) =>
-      said(beside(rest, pattern), value).flatMap((i) => (pattern.exec(rest[i]!)?.[1] ? [i] : [i, i + 1]));
+    const restRows = restAt.map((i) => lines[i]!);
+    const besideAt = (pattern: RegExp, value: string, fits?: RegExp) =>
+      besideRows(restRows, pattern, fits).flatMap((found) => (found?.value === value ? found.at : []));
     const first = (...ways: (() => readonly number[])[]) => {
       for (const way of ways) {
         const rows = way();
@@ -1250,10 +1427,8 @@ const rulesOf = (W: ScanWords) => {
       rest.flatMap((line, i) =>
         holds(line, value) || matchName(lead(line)) === value || nearName?.(lead(line)) === value ? [i] : [],
       );
-    const pairs = (pair: (a: string, b: string) => string | undefined, value: string) =>
-      rest.flatMap((line, i) =>
-        rest[i + 1] !== undefined && pair(line, rest[i + 1]!) === value ? [i, i + 1] : [],
-      );
+    const pairs = (found: readonly { value: string; at: readonly number[] }[], value: string) =>
+      found.find((one) => one.value === value)?.at ?? [];
     const readers: { [Key in LabelField]?: (value: string) => readonly number[] } = {
       name: named,
       nameRead: named,
@@ -1270,12 +1445,13 @@ const rulesOf = (W: ScanWords) => {
       },
       quantity: (value) =>
         first(
-          () => besideAt(QUANTITY, value),
+          () => besideAt(QUANTITY, value, COUNT_ALONE),
           () =>
             said(
               rest.map((line) => QUANTITY_OF.exec(line)?.[1]),
               value,
             ),
+          () => said(rest.map(countSigned), value),
         ),
       refillsLeft: (value) => {
         const inRow = rest.map((line) => {
@@ -1284,15 +1460,20 @@ const rulesOf = (W: ScanWords) => {
         });
         return first(
           () => said(inRow, value),
-          () => besideAt(REFILLS_ALONE, value).filter((i) => inRow[i] === undefined),
+          () => besideAt(REFILLS_ALONE, value, REFILLS_SHAPE).filter((i) => inRow[i] === undefined),
         );
       },
       rxNumber: (value) =>
         first(
-          () => besideAt(RX, value),
+          () => besideAt(RX, value, RX_ALONE),
           () =>
             said(
               rest.map((line) => RX_MISREAD.exec(line)?.[1]),
+              value,
+            ),
+          () =>
+            said(
+              rest.map((line) => NUMBERED.exec(line)?.[1]),
               value,
             ),
         ),
@@ -1308,7 +1489,7 @@ const rulesOf = (W: ScanWords) => {
       },
       prescriberName: (value) =>
         first(
-          () => pairs((a, b) => wrappedPrescriber([a, b]), value),
+          () => pairs(wrappedPrescribers(restRows), value),
           () => said(prescribersIn(rest), value),
           () =>
             said(
@@ -1319,7 +1500,8 @@ const rulesOf = (W: ScanWords) => {
       pharmacyName: (value) =>
         first(
           () => said(pharmaciesIn(rest), value),
-          () => pairs((a, b) => wrappedPharmacy([a, b]), value),
+          () => pairs(wrappedPharmacies(restRows), value),
+          () => said(shopsIn(rest, matchName), value),
         ),
     };
     const from: Partial<Record<LabelField, readonly string[]>> = {};
@@ -1394,7 +1576,8 @@ const rulesOf = (W: ScanWords) => {
         );
       });
     });
-    const rest = lines.filter((line) => !directions.lines.has(line)).map((line) => line.text);
+    const restLines = lines.filter((line) => !directions.lines.has(line));
+    const rest = restLines.map((line) => line.text);
 
     // Parts of a row the camera didn't join, or two readings of one.
     const torn = new Set(lines.filter((line) => isTorn(line, lines)).map((line) => line.text));
@@ -1457,7 +1640,7 @@ const rulesOf = (W: ScanWords) => {
     const asRead = names.refused.length ? names.refused : name.value || name.unsure ? [] : names.unknown;
     const drugLines = [...drugs.map(({ line }) => line), ...rest.filter((line) => isName(line))];
     const forms = drugLines.map(formIn);
-    const quantities = beside(rest, QUANTITY);
+    const quantities = beside(restLines, QUANTITY, COUNT_ALONE).map(countShaped);
     const careful: Record<LabelField, Answer> = {
       name,
       nameRead: only(asRead.filter((text) => /\p{L}{3}/u.test(text))),
@@ -1477,8 +1660,8 @@ const rulesOf = (W: ScanWords) => {
       directions: directions.answer,
       // A comma in it is a thousand's or a decimal's, by the country: never ticked.
       quantity: quantities.some((value) => value?.includes(",")) ? { unsure: true } : uncut(quantities),
-      refillsLeft: uncut(refillsIn(rest)),
-      rxNumber: uncut(beside(rest, RX).map((value) => (value && PHONE_ONLY.test(value) ? undefined : value))),
+      refillsLeft: uncut(refillsIn(restLines)),
+      rxNumber: uncut(beside(restLines, RX, RX_ALONE).map(rxShaped)),
       lastFilledOn: unlessTorn((some) => fillDateIn(some, today).answer),
       prescriberName: unlessTorn(prescriberIn),
       pharmacyName: unlessTorn(pharmacyIn),
@@ -1491,7 +1674,6 @@ const rulesOf = (W: ScanWords) => {
      * Of the values the rows give, the one seen longest, the first among equals: a row misread for a moment gives way
      * at once to the clean reading of it, and a late misreading never displaces a value seen all along.
      */
-    const restLines = lines.filter((line) => !directions.lines.has(line));
     const longest = (found: readonly (string | undefined)[], rows?: readonly number[]) => {
       const seenFor = new Map<string, number>();
       found.forEach((value, i) => {
@@ -1616,6 +1798,13 @@ const rulesOf = (W: ScanWords) => {
       .map(strengthIn)
       .flatMap((found) => (found && found !== "open" ? [found.text] : []));
     const namedDate = longest(fillDates.found, fillDates.rows);
+    // The dates no word names as another's, none to come: one alone is the fill date, of several it asks which.
+    const unnamedDays = new Set(
+      rest
+        .filter((line) => !NOT_FILLED.test(line))
+        .flatMap((line) => [...line.matchAll(DATE)].map((match) => printedDay(match[0])))
+        .filter((day) => day && day <= today),
+    );
     // Read whole off the label, not taken from a name a letter or two off.
     const wholeNames = new Set([
       ...names.known,
@@ -1630,15 +1819,22 @@ const rulesOf = (W: ScanWords) => {
       strength: anyStrength[0],
       form: first(forms) ?? first(rest.map(formIn)) ?? formIn(directions.answer.value ?? ""),
       directions: directions.answer.value,
-      quantity: wholeCount(longest(quantities)) ?? longest(rest.map((line) => QUANTITY_OF.exec(line)?.[1])),
-      refillsLeft: longest(refillsIn(rest)),
+      quantity:
+        wholeCount(longest(quantities)) ??
+        longest(rest.map((line) => QUANTITY_OF.exec(line)?.[1])) ??
+        longest(rest.map(countSigned)),
+      refillsLeft: longest(refillsIn(restLines)),
       rxNumber:
-        longest(beside(rest, RX).map((value) => (value && PHONE_ONLY.test(value) ? undefined : value))) ??
-        longest(rest.map((line) => RX_MISREAD.exec(line)?.[1])),
+        longest(beside(restLines, RX, RX_ALONE).map(rxShaped)) ??
+        longest(rest.map((line) => RX_MISREAD.exec(line)?.[1])) ??
+        longest(rest.map((line) => NUMBERED.exec(line)?.[1])),
       lastFilledOn: namedDate ?? anyDateIn(rest, today),
       prescriberName:
         longest(prescribersIn(rest)) ?? longest(rest.map((line) => shortPrescribers([line])[0])),
-      pharmacyName: longest(pharmaciesIn(rest)) ?? wrappedPharmacy(rest),
+      pharmacyName:
+        longest(pharmaciesIn(rest)) ??
+        wrappedPharmacies(restLines)[0]?.value ??
+        longest(shopsIn(rest, matchName)),
     };
     return Object.fromEntries(
       (Object.keys(careful) as LabelField[]).map((key) => {
@@ -1653,7 +1849,10 @@ const rulesOf = (W: ScanWords) => {
           ];
         // A prescriber's row that goes on under itself is more of the name than the row alone.
         if (key === "prescriberName")
-          return [key, { value: wrappedPrescriber(rest) ?? careful[key].value ?? found[key] }];
+          return [
+            key,
+            { value: wrappedPrescribers(restLines)[0]?.value ?? careful[key].value ?? found[key] },
+          ];
         // A brand noted in small print never stands over the name in the label's large print.
         const [small, large] = [printOf(careful.name.value ?? ""), Math.max(0, ...listed.map(printOf))];
         if (key === "name" && small > 0 && large > small)
@@ -1672,15 +1871,26 @@ const rulesOf = (W: ScanWords) => {
           (key === "quantity" &&
             !!value &&
             (quantities.some((one) => one?.includes(",")) || new Set(quantities.filter(Boolean)).size > 1)) ||
+          // A shop no row calls a pharmacy: a warning's row misread says "drug" after a word too.
+          (key === "pharmacyName" && !!value && !PHARMACY.test(value)) ||
           (key === "lastFilledOn" &&
             !!value &&
-            ((!careful.lastFilledOn.value && !namedDate) ||
+            ((!careful.lastFilledOn.value && !namedDate && unnamedDays.size > 1) ||
               (EITHER_WAY.test(value) && rest.some((line) => SPANISH_LABEL.test(line)))));
         const cut =
           key === "directions" &&
           !!value &&
           (!!told.cut || unread.some((line) => words(line.text).some(cutShort)) || directionsCut(value));
-        return [key, { value, ...(doubt && { doubt: true as const }), ...(cut && { cut: true as const }) }];
+        const guess = key === "pharmacyName" && !!value && !PHARMACY.test(value);
+        return [
+          key,
+          {
+            value,
+            ...(doubt && { doubt: true as const }),
+            ...(cut && { cut: true as const }),
+            ...(guess && { guess: true as const }),
+          },
+        ];
       }),
     ) as Record<LabelField, Answer>;
   }

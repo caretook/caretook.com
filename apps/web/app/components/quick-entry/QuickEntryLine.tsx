@@ -53,9 +53,18 @@ export const toCheck = (line: WaitingScan): ScanMatch | null => {
   return reading && holds(reading) ? reading : null;
 };
 
-/** Shown as lab results it may not be: neither of its ways on is the main one. */
-const isMaybe = (line: WaitingScan, reading: ScanMatch | null) =>
-  line.as === "labResults" && reading?.rows === "many" && isMaybeLabs(reading.found);
+/**
+ * Shown as lab results, or as a medicine's label, it may not be (too few results; fewer than two things only a
+ * label has, or from the live camera a name alone, B-3669): neither of its ways on is the main one.
+ */
+const isMaybe = (line: WaitingScan, reading: ScanMatch | null) => {
+  if (line.as === "labResults") return reading?.rows === "many" && isMaybeLabs(reading.found);
+  if (line.as !== "medicationLabel" || reading?.rows !== "one") return false;
+  const { maybe, name, nameRead, strength, directions } = reading.draft as ScannedMedication;
+  // A photo, a file or pasted words: by what only a label has. What the camera followed live was held up to it
+  // as a label, and so may a note be: a label when, beside a name, it read a strength or directions.
+  return line.found?.still ? !!maybe : !((name || nameRead) && (strength || directions));
+};
 
 /** What a line is, in two pieces: its title, and what is under it. */
 export function useLineWords() {
@@ -98,9 +107,8 @@ export function useLineWords() {
         };
       const { name, strength, nameRead } = reading.draft as ScannedMedication;
       const said = name ? medicationTitle({ name, strength }) : nameRead?.text;
-      return said
-        ? { title: said, under: t(`jot.kind.${as}`) }
-        : { title: t(`jot.kind.${as}`), under: words };
+      const kind = t(isMaybe(line, reading) ? "jot.maybeLabel" : `jot.kind.${as}`);
+      return said ? { title: said, under: kind } : { title: kind, under: words };
     },
     [t],
   );
@@ -122,6 +130,8 @@ export function QuickEntryLine({
   onCheck,
   onAddNote,
   onReadNote,
+  named = 0,
+  onList,
 }: {
   line: WaitingScan;
   /** What it can be read as. */
@@ -135,6 +145,9 @@ export function QuickEntryLine({
   onAddNote: () => void;
   /** A note it added, read for something else in it. */
   onReadNote: () => void;
+  /** How many listed medicines a note names, when two or more: it offers them as a list, each a question. */
+  named?: number;
+  onList?: () => void;
 }) {
   const t = useText(scan);
   const c = useText(common);
@@ -240,6 +253,7 @@ export function QuickEntryLine({
       ref={box}
       className="rounded-box bg-base-100 border-base-300 border p-3"
       data-quick-line={line.refused ? "refused" : line.found ? line.as : "reading"}
+      data-quick-maybe={reading && isMaybe(line, reading) ? "" : undefined}
       aria-labelledby={id}
     >
       <div className="flex items-start gap-2">
@@ -284,9 +298,22 @@ export function QuickEntryLine({
           <span>{t("jot.keepPdf")}</span>
         </label>
       )}
+      {line.found && note && !line.saved && named >= 2 && (
+        <div className="mt-2 flex items-center justify-between gap-2" data-quick-named="">
+          <p className="text-muted text-sm">{t("jot.named", { count: named })}</p>
+          <Button size="sm" className="shrink-0" disabled={busy} data-quick-offer="" onClick={onList}>
+            {t("jot.checkNamed")}
+          </Button>
+        </div>
+      )}
       {line.found && (
-        <div className="mt-2 flex items-center justify-between gap-2">
-          <ReadAsMenu as={line.as} ways={ways} disabled={busy} onChange={(as) => onReadAs(as as ReadAs)} />
+        <div
+          className={`mt-2 flex items-center gap-2 ${line.of === undefined ? "justify-between" : "justify-end"}`}
+        >
+          {/* The medicines a note names were asked for as that: no other way to read them is offered. */}
+          {line.of === undefined && (
+            <ReadAsMenu as={line.as} ways={ways} disabled={busy} onChange={(as) => onReadAs(as as ReadAs)} />
+          )}
           {(reading || !line.saved) && (
             <Button
               // Nothing of that kind found, or it may be no lab report: one way out of two, not the thing to do.

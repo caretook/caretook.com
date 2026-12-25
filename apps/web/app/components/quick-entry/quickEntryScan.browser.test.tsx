@@ -150,6 +150,76 @@ afterEach(() => {
 });
 
 describe("Jot's lines", () => {
+  // flow1 (2026-12-24): a note that names a medicine was shown as a label, sure.
+  test("asks of a text that names a medicine and shows too little of a label, and is sure of one that shows more", async () => {
+    await open();
+    await paste([{ text: "Aspirin 81 mg tablet" }, { text: "Take 1 tablet daily" }]);
+    await expect.poll(lines).toEqual(["medicationLabel"]);
+    await expect.poll(() => all()[0]?.dataset.quickMaybe).toBe("");
+    await paste([
+      { text: "Aspirin 81 mg tablet" },
+      { text: "Take 1 tablet daily" },
+      { text: "QTY: 30" },
+      { text: "RX# 4420917" },
+    ]);
+    await expect.poll(lines).toEqual(["medicationLabel", "medicationLabel"]);
+    await expect.poll(() => all()[0]?.dataset.quickMaybe).toBeUndefined();
+  });
+
+  test("a live scan that read a name and neither a strength nor directions only may be a label; a whole one is one", async () => {
+    await open();
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    await expect
+      .poll(() => (capture.show({ lines: [{ text: "ASPIRIN" }, { text: "QTY: 30" }] }), read()))
+      .toBeGreaterThan(0);
+    await userEvent.click(inScan("Done"));
+    await expect.poll(lines).toEqual(["medicationLabel"]);
+    await expect.poll(() => all()[0]?.dataset.quickMaybe).toBe("");
+    await scanLabel();
+    await expect.poll(lines).toEqual(["medicationLabel", "medicationLabel"]);
+    await expect.poll(() => all()[0]?.dataset.quickMaybe).toBeUndefined();
+  });
+
+  // flow1 (2026-12-24): a message and a visit summary that named medicines were notes with no way to their list.
+  test("a note that names two or more listed medicines offers them as a list in one tap, none ticked", async () => {
+    await open();
+    await paste(OTHER_PAGES.find((one) => one.id === "VisitNote")!.lines);
+    await expect.poll(lines).toEqual(["note"]);
+    const offer = await found(() => document.querySelector<HTMLElement>("[data-quick-offer]"));
+    await userEvent.click(page.elementLocator(offer));
+    await found(review);
+    await expect.poll(() => document.querySelectorAll("[data-scan-row]").length).toBe(3);
+    expect(
+      document.querySelectorAll<HTMLInputElement>('[data-scan-row] input[type="checkbox"]:checked'),
+    ).toHaveLength(0);
+    // Its own line stays the note, to add as one: the medicines are a line of their own while they are checked,
+    // and Cancel leaves the note as it was, the offer with it.
+    await expect.poll(lines).toEqual(["medicationList", "note"]);
+    // Asked for as medicines, it offers no other way to read it, in its check or on its line.
+    const check = page.elementLocator(await found(review));
+    expect(check.getByRole("button", { name: /^Read as/ }).elements()).toHaveLength(0);
+    expect(all()[0]?.querySelector("[data-read-as], [aria-haspopup]")).toBeNull();
+    await userEvent.click(inReview("Cancel"));
+    await expect.poll(lines).toEqual(["note"]);
+    await expect.element(inLine("Add note")).toBeVisible();
+    await expect.poll(() => !!all()[0]?.querySelector("[data-quick-offer]")).toBe(true);
+    // Words that name no medicine offer nothing.
+    await paste(WORDS.lines);
+    await expect.poll(lines).toEqual(["note", "note"]);
+    await expect.poll(() => all()[0]?.querySelector("[data-quick-offer]")).toBeNull();
+  });
+
+  test("a photo that only may be a label is kept as its line at once, never shown as a label read for sure", async () => {
+    await open();
+    await scanPhoto([{ text: "Aspirin 81 mg tablet" }, { text: "Take 1 tablet daily" }]);
+    await found(() => document.querySelector("[data-scan-taken]"));
+    expect(document.querySelectorAll('[data-scan-field="read"]')).toHaveLength(0);
+    await userEvent.click(inScan("Done"));
+    await expect.poll(lines).toEqual(["medicationLabel"]);
+    await expect.poll(() => all()[0]?.dataset.quickMaybe).toBe("");
+  });
+
   test("a pasted list is a line and leaves the box as it was; Check saves it there, with Undo on the line", async () => {
     const device = await open();
     const aspirin = () =>

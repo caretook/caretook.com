@@ -128,6 +128,21 @@ describe("fill", () => {
     ).toBe("TAKE 1 TABLET BY MOUTH DAILY");
   });
 
+  it("takes a number that the one standing begins, at once, and never goes back to its cut", () => {
+    const counts = (...values: string[]) =>
+      filledReading(
+        values.reduce<Filled<"quantity">>(
+          (state, value) => fill(state, { values: { quantity: value }, unsure: [] }),
+          {},
+        ),
+      );
+    // The edge of view cut "45" for as long as the sweep took to reach it.
+    expect(counts("4", "4", "4", "4", "4", "45")).toEqual({ values: { quantity: "45" }, unsure: [] });
+    expect(counts("45", "4", "4", "4", "4").values.quantity).toBe("45");
+    // Another number is another value, by the rule for any.
+    expect(counts("45", "45", "60").values.quantity).toBe("45");
+  });
+
   it("changes to a value three readings in a row have said, however long the first stood", () => {
     const first = Array.from({ length: 9 }, () => "TAKE 7 TABLET");
     expect(reads(...first, "TAKE 1 TABLET", "TAKE 1 TABLET").values.directions).toBe("TAKE 7 TABLET");
@@ -190,6 +205,17 @@ describe("fill", () => {
         unsure: [],
         doubt: ["directions"],
         cut: ["directions"],
+      });
+    });
+
+    it("never gives way to a guess, however often it is said, though it stood for one reading only", () => {
+      const guess = { ...said("SOME GARBLED DRUG ROW", true), guessed: ["directions" as const] };
+      const filled = [said("TAKE 1 TABLET DAILY"), ...Array.from({ length: 9 }, () => guess)];
+      expect(after(...filled).values.directions).toBe("TAKE 1 TABLET DAILY");
+      // With nothing standing, the guess fills, in doubt.
+      expect(after(guess)).toMatchObject({
+        values: { directions: "SOME GARBLED DRUG ROW" },
+        doubt: ["directions"],
       });
     });
 

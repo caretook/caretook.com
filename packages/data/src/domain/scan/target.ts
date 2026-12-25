@@ -40,6 +40,11 @@ export type Reading<Key extends string = string> = {
    * The rest (a garbled word, a step missing) are the person's to correct.
    */
   cut?: readonly Key[];
+  /**
+   * Those of `doubt` that are a guess (a shop no row calls a pharmacy): one never takes the place of a value that
+   * stands with no doubt on it.
+   */
+  guessed?: readonly Key[];
   /** The fields a phone's model filled, held to less than what the rules read. */
   found?: readonly Key[];
 };
@@ -93,5 +98,10 @@ export type ScanListTarget<Key extends string = string, Draft = unknown> = {
   fields: readonly ScanField<Key>[];
   rows: "many";
   readRows(text: ScanText): readonly ScanRow<Key>[];
+  /**
+   * What a text that lists nothing still names, a row each and each a question (never ticked unseen): for a
+   * place that offers this reading of a text no reader took. None when it names too little to offer.
+   */
+  readMentions?(text: ScanText): readonly ScanRow<Key>[];
   toDraft(reading: Reading<Key>): Draft;
 };

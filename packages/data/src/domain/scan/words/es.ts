@@ -344,6 +344,5 @@ export const es: ScanWords = {
     inhalador: "inhaler",
     gotas: "drops",
     crema: "cream",
-    pomada: "cream",
   },
 };
