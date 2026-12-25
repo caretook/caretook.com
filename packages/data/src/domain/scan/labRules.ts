@@ -1907,6 +1907,9 @@ function isWordValue(rows: readonly PageRow[], at: number, spanish: boolean) {
   const [line, next] = [fold(rows[at]!.text), rows[at + 1] && fold(rows[at + 1]!.text)];
   if (!next || line.length > 40 || line.split(/\s+/).length > 6 || /:/.test(line)) return false;
   if (HAS_DATE.test(foldLine(line)) || RANGE_LABEL.test(line) || VALUE_LABEL.test(line)) return false;
+  // A line that holds a test and its value by its own shape is no value of the heading over it ("Thyroid"
+  // over "TSH 0.02 mIU/L Low").
+  if (isLooseLine(rows[at]!, spanish)) return false;
   return (
     RANGE_ALONE.test(next) ||
     (RANGE_LABEL.test(next) && next.replace(RANGE_LABEL, "").trim() !== "") ||
@@ -2844,8 +2847,66 @@ function offSiteCodes(rows: readonly PageRow[]): PageRow[] {
   return out;
 }
 
+/**
+ * A row in which two lines stand one over the other at the same edge: a value in large type beside a name and
+ * the labelled line under it is level with both, and ties them into one row ("Magnesium" over "Normal value:
+ * 1.6 - 2.6 mg/dL", "2.0 mg/dL" beside the two). Lines one over the other are never one row's cells: where the
+ * lower ones are each a label with what it names, every line is a row of its own again. What stands beside
+ * them is the card's own and goes on the name's row; a labelled cell there goes to the line it stands beside
+ * most.
+ */
+function partStacked(rows: readonly PageRow[]): PageRow[] {
+  const tall = (place: PagePlace) => place.bottom - place.top;
+  return rows.flatMap((row) => {
+    if (row.cells.length < 3 || row.places.some((place) => tall(place) <= 0)) return [row];
+    const at = row.places.map((_, i) => i);
+    const first = row.places[0]!;
+    // The lines of the first column: each starts where the first does, and stands clear under the one before.
+    const stack = at
+      .filter((i) => Math.abs(row.places[i]!.left - first.left) < tall(first) / 2)
+      .sort((a, b) => row.places[a]!.top - row.places[b]!.top);
+    if (stack.length < 2 || stack.length === row.cells.length) return [row];
+    const clear = stack.every(
+      (i, k) => k === 0 || row.places[i]!.top >= row.places[stack[k - 1]!]!.bottom - tall(row.places[i]!) / 4,
+    );
+    if (!clear || !stack.slice(1).every((i) => fieldOf(row.cells[i]!.text)?.rest)) return [row];
+    const parts = new Map<number, number[]>(stack.map((i) => [i, [i]]));
+    for (const i of at) {
+      if (parts.has(i)) continue;
+      const place = row.places[i]!;
+      const share = (k: number) => {
+        const line = row.places[k]!;
+        return (Math.min(place.bottom, line.bottom) - Math.max(place.top, line.top)) / tall(line);
+      };
+      // What stands beside the lines and is no labelled line itself is the card's own: its value, its chip,
+      // on the name's row wherever in the card's height they are set.
+      const nearest = fieldOf(row.cells[i]!.text)?.rest
+        ? stack.reduce((best, k) => (share(k) > share(best) + 0.05 ? k : best))
+        : stack[0]!;
+      parts.get(nearest)!.push(i);
+    }
+    return stack.map((start): PageRow => {
+      const own = parts.get(start)!.sort((a, b) => row.places[a]!.left - row.places[b]!.left);
+      const places = own.map((i) => row.places[i]!);
+      const cells = own.map((i) => row.cells[i]!);
+      return {
+        cells,
+        places,
+        text: cells.map((cell) => cell.text.trim()).join(" "),
+        place: {
+          top: Math.min(...places.map((place) => place.top)),
+          bottom: Math.max(...places.map((place) => place.bottom)),
+          left: Math.min(...places.map((place) => place.left)),
+          right: Math.max(...places.map((place) => place.right)),
+        },
+        ...(row.unsure && { unsure: true as const }),
+      };
+    });
+  });
+}
+
 function readOne(text: ScanText, notUs: boolean): ScanRow<LabKey>[] {
-  const rows = offSiteCodes(joinHeads(pageRows(text)));
+  const rows = offSiteCodes(joinHeads(partStacked(pageRows(text, undefined, !text.seen))));
   // A placed table's header is a row of cells, each a line of its own to the scan.
   // Each page's said order, worked out once, before any date is read.
   saidOrders = saidByPage(text.lines);
@@ -4086,6 +4147,17 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       if (!one || spans.has(k) || tables[k] || headed.has(k) || one.cells.length !== 1) return null;
       if (over && ended.has(k)) return null;
       if (!onePage(one, rows[over ? row.at : row.last]!)) return null;
+      // On a printed page a heading has a heading's look: it starts left of the names under it and is set
+      // in larger type. Such a line is the start or the end of no name ("Diabetes Screening" over its cards).
+      const named = rows[row.at]!.places[0];
+      if (
+        printedPlaces &&
+        named &&
+        named.right - named.left >= 1 &&
+        one.place.left < named.left - (named.bottom - named.top) / 2 &&
+        one.place.bottom - one.place.top > (named.bottom - named.top) * 1.1
+      )
+        return null;
       const text = one.text.trim();
       const head = foldHead(text);
       const next = rows[k + 1]?.text.trim();
