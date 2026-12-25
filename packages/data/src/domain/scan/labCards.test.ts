@@ -570,3 +570,33 @@ describe("a flag on a line nobody read", () => {
     ).toEqual(["Magnesium |  | ticked", "Zinc |  | ticked"]);
   });
 });
+
+describe("a date nobody proved the day of taking is offered, never taken", () => {
+  const days = (...lines: string[]) =>
+    readLabReport(pasted(...lines, "Sodium 140 mmol/L 135-145", "Potassium 4.1 mmol/L 3.5-5.1")).map(
+      ({ reading: { values, unsure } }) =>
+        [values.day ?? "", values.dayOffer ?? "", unsure.includes("day") ? "asked" : "sure"].join(" | "),
+    )[0];
+
+  it("a visit's or a service's date alone on the page is the offer; the rows have no day", () => {
+    expect(days("Visit date: 04/11/2026 | Provider: Dr. Marlo Quist")).toBe(" | 2026-04-11 | asked");
+    expect(days("Date of Service: 10/02/2026")).toBe(" | 2026-10-02 | asked");
+    // A birth's date and a printing's count for nothing beside it.
+    expect(days("DOB: 03/14/1948", "Date of visit: 7/19/2026", "Printed: 07/30/2026")).toBe(
+      " | 2026-07-19 | asked",
+    );
+  });
+
+  it("two such dates on the page leave nothing to offer", () => {
+    expect(days("Visit date: 04/11/2026", "Seen: 04/15/2026")).toBe(" | none | asked");
+  });
+
+  it("a screening's date and a sample's are the day of taking", () => {
+    expect(days("Screening Date: 08/14/2026 | Fasting: Yes")).toBe("2026-08-14 |  | sure");
+    expect(days("Sample collected: March 3, 2026 | Report date: March 7, 2026")).toBe("2026-03-03 |  | sure");
+    // In a letter's sentence, under the letter's own date.
+    expect(days("May 7, 2026", "Here are the results of the blood work drawn on May 4, 2026.")).toBe(
+      "2026-05-04 |  | sure",
+    );
+  });
+});

@@ -266,6 +266,8 @@ export function ScanReview<Key extends string>({
   const [picked, setPicked] = useState(day?.value ?? "");
   /** The offered day once tapped: the field shows it from then on. */
   const [offered, setOffered] = useState(false);
+  /** The day in hand when the offer was tapped: taking the offer back gives it back. */
+  const [before, setBefore] = useState("");
   /** How often the offer was tapped or taken back: the field is shown anew each time, never while typed in. */
   const [turns, setTurns] = useState(0);
   const pickDay = (next: string) => {
@@ -608,7 +610,7 @@ export function ScanReview<Key extends string>({
                   key={turns}
                   label={day.label}
                   name="scan-day"
-                  defaultValue={offered && day.offer ? day.offer.value : turns ? null : day.value}
+                  defaultValue={offered && day.offer ? day.offer.value : turns ? before || null : day.value}
                   required
                   onChange={pickDay}
                 />
@@ -627,11 +629,16 @@ export function ScanReview<Key extends string>({
                         setTurns((now) => now + 1);
                         if (picked === day.offer!.value) {
                           setOffered(false);
-                          setPicked("");
                           const key = day.settles;
-                          if (key) setRows((now) => takeBackAll(now, dayRows, key, rules));
+                          // The day typed or kept before the offer is the page's again; with none, none is.
+                          if (before) pickDay(before);
+                          else {
+                            setPicked("");
+                            if (key) setRows((now) => takeBackAll(now, dayRows, key, rules));
+                          }
                           return;
                         }
+                        setBefore(picked);
                         setOffered(true);
                         pickDay(day.offer!.value);
                       }}

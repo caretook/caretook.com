@@ -1,4 +1,4 @@
-import type { LabKey } from "@caretook/data/domain";
+import type { LabKey, ScanRow } from "@caretook/data/domain";
 import type { LabResult } from "@caretook/data/schema";
 
 import { labTarget } from "@caretook/data/domain";
@@ -16,6 +16,7 @@ import {
   labsOnDays,
   numberPicks,
   numberReadings,
+  offeredDay,
   planLabSave,
 } from "./labScan";
 
@@ -619,5 +620,40 @@ describe("a date that reads two ways", () => {
     ).toMatchObject({
       added: 1,
     });
+  });
+});
+
+describe("offeredDay", () => {
+  const row = (
+    name: string,
+    values: Partial<Record<LabKey, string>> = {},
+    doubt?: "unsure" | "past",
+  ): ScanRow<LabKey> => ({
+    reading: { values: { name, result: "1", ...values }, unsure: values.day ? [] : ["day"] },
+    source: name,
+    ...(doubt && { doubt }),
+  });
+
+  it("offers the one date an undated page prints, where every undated row has the same", () => {
+    const found = [row("Sodium", { dayOffer: "2026-04-11" }), row("Potassium", { dayOffer: "2026-04-11" })];
+    expect(offeredDay(found, false)).toBe("2026-04-11");
+    // Two pages with a date each: nobody's to pick.
+    expect(offeredDay([found[0]!, row("Potassium", { dayOffer: "2026-04-12" })], false)).toBeUndefined();
+    expect(offeredDay([found[0]!, row("Potassium")], false)).toBeUndefined();
+  });
+
+  it("offers nothing where the undated rows' page prints several dates, a dated page's day neither", () => {
+    const found = [row("Sodium", { day: "2026-04-11" }), row("Potassium", { dayOffer: "none" })];
+    expect(offeredDay(found, false)).toBeUndefined();
+    // With no date of its own on the undated page, the dated rows' day is offered, as before.
+    expect(offeredDay([found[0]!, row("Potassium")], false)).toBe("2026-04-11");
+    // And never beside a date still asked about.
+    expect(offeredDay([found[0]!, row("Potassium")], true)).toBeUndefined();
+  });
+
+  it("offers a page's own date beside dated rows only where it is their day too", () => {
+    const dated = row("Sodium", { day: "2026-04-11" });
+    expect(offeredDay([dated, row("Potassium", { dayOffer: "2026-04-11" })], false)).toBe("2026-04-11");
+    expect(offeredDay([dated, row("Potassium", { dayOffer: "2026-04-12" })], false)).toBeUndefined();
   });
 });

@@ -206,6 +206,34 @@ export const asksDay = ({ reading }: Pick<ScanRow<LabKey>, "reading">) =>
   reading.unsure.includes("day") && !!dayReadings(reading.values.dayAsked);
 
 /**
+ * The one day to offer the rows with no day, one tap: every dated row's, where each is sure of it (none
+ * worked out, none a past result's or an earlier column's) and no date is still asked about (`asking`). Never
+ * where an undated row is a test a dated row has too: that is a second result of it, another day's for all
+ * the page says. Or the one date the undated rows' own page prints, that nobody proved the day of taking
+ * ("Visit date:", `dayOffer`): alone, or the same as the dated rows'. Where such a page prints several dates
+ * ("none") nothing is offered, a dated page's day neither: the page has dates of its own. Where the rows'
+ * pages differ, nothing.
+ */
+export function offeredDay(found: readonly ScanRow<LabKey>[], asking: boolean): string | undefined {
+  const days = [...new Set(found.flatMap(({ reading }) => reading.values.day ?? []))];
+  const dayless = found.filter(({ reading }) => !reading.values.day && reading.unsure.includes("day"));
+  const sureDay = ({ reading, doubt }: ScanRow<LabKey>) =>
+    !!reading.values.day && !reading.unsure.includes("day") && doubt !== "past";
+  const names = new Set(found.filter(sureDay).map(({ reading }) => labTestKey(reading.values.name ?? "")));
+  const beside =
+    days.length === 1 &&
+    !asking &&
+    found.every((row) => !row.reading.values.day || sureDay(row)) &&
+    dayless.every(({ reading }) => !names.has(labTestKey(reading.values.name ?? "")))
+      ? days[0]
+      : undefined;
+  const own = new Set(dayless.map(({ reading }) => reading.values.dayOffer ?? ""));
+  const printed = own.size > 1 ? "none" : ([...own][0] ?? "");
+  if (!printed) return beside;
+  return printed !== "none" && !asking && (!days.length || beside === printed) ? printed : undefined;
+}
+
+/**
  * The scanned rows as their days are asked about. A row that asks has no day until it is answered: the one
  * the reader kept, read month first, is nobody's to judge "already here" by, or to save. And a question that
  * needs no asking isn't put: a reading that falls after `latest` (the latest day it can be today, anywhere)

@@ -562,6 +562,30 @@ describe("a day for the whole page", () => {
     await expect.poll(() => postedDay("scan-day")).toBe("");
   });
 
+  test("the offered day taken back gives back the day typed before it, and its rows keep that day", async () => {
+    const waits = (name: string): ScanRow<Key> => ({
+      reading: { values: { name }, unsure: ["size"] },
+      source: `${name} as printed`,
+      doubt: "unsure",
+      byField: true,
+    });
+    await open(undefined, [waits("Hotel"), waits("India")], false, undefined, {
+      label: "Day of these",
+      value: null,
+      settles: "size",
+      offer: { said: "The same day as the rest?", label: "March 4", value: "2026-03-04" },
+    });
+    const ticks = () => rows().map((one) => one.getAttribute("data-scan-row"));
+    await typeDay("scan-day", "2026-03-09");
+    await expect.poll(ticks).toEqual(["ticked", "ticked"]);
+    const offer = () => document.querySelector<HTMLElement>("[data-scan-offer-day]")!;
+    offer().click();
+    await expect.poll(() => postedDay("scan-day")).toBe("2026-03-04");
+    offer().click();
+    await expect.poll(() => postedDay("scan-day")).toBe("2026-03-09");
+    await expect.poll(ticks).toEqual(["ticked", "ticked"]);
+  });
+
   test("a picked day never writes over one the page gave: a row with its day read, in doubt, keeps it and waits for a look", async () => {
     const row = (name: string, size?: string): ScanRow<Key> => ({
       reading: { values: { name, ...(size && { size }) }, unsure: ["size"] },

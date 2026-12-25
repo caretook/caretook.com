@@ -25,6 +25,11 @@ import { pageRows } from "./pageRows";
  * in doubt only because that date reads two ways and nothing says which: the review asks which day it is, once
  * for the date, and one answer goes for its page. It is no field of a result. A row whose day is in doubt for
  * another reason too (a second day of taking, a later page) carries none: an answer would prove no day.
+ *
+ * `dayOffer`: on a row with no day, the one date its page prints that nobody proved the day of taking
+ * ("Visit date: 04/11/2026"), as a day (2026-04-11): the review offers it, one tap. "none" where the page
+ * prints several such dates or one nobody can read: nothing is offered, another page's day neither. No field
+ * of a result.
  */
 export type LabKey =
   | "name"
@@ -36,6 +41,7 @@ export type LabKey =
   | "flag"
   | "day"
   | "dayAsked"
+  | "dayOffer"
   | "resultIs"
   | "lowIs"
   | "highIs";
@@ -189,7 +195,7 @@ const WEEKDAY = "(?:mon|tue|wed|thu|fri|sat|sun|lun|mar|mie|jue|vie|sab|dom)[a-z
 /** What names a date on a report, the surest first: when the sample was taken, when it was reported, a bare "Date". */
 const DATE_NAMES: readonly string[][] = [
   [
-    "(?:date |date and time |specimen |sample )?(?:collected|collection|drawn|taken|obtained)(?: date| time| on| at| date time| date and time| date/time)*|date of (?:collection|test|exam|specimen)|(?:collection|collect|specimen|sample|test|draw|exam) date(?:[ /](?:and )?time)?|coll(?:d|\\.)?(?: ?(?:dt|date))?|cltd|clct",
+    "(?:date |date and time |specimen |sample )?(?:collected|collection|drawn|taken|obtained)(?: date| time| on| at| date time| date and time| date/time)*|date of (?:collection|test|exam|specimen)|(?:collection|collect|specimen|sample|test|draw|exam|screening) date(?:[ /](?:and )?time)?|date of screening|coll(?:d|\\.)?(?: ?(?:dt|date))?|cltd|clct",
     "fecha (?:y hora )?de (?:la )?(?:toma|recoleccion|extraccion|muestra|obtencion|examen|estudio|analisis|coleccion|recogida)(?: de (?:la )?muestra)?|toma de (?:la )?muestra|recolectad[oa](?: el)?|tomad[oa](?: el)?|fecha de la prueba|f\\.? ?(?:de )?(?:extr|extraccion|toma|muestra)",
   ],
   [
@@ -300,7 +306,9 @@ function datesIn(rows: readonly PageRow[]): Dated[] {
             !before ||
             /(?:\d|\b[ap]m)$/.test(before) ||
             cells.some((_, k) => cells.slice(0, k).join(" ").trim() === before) ||
-            (dated > 0 && /:\s*$/.test(raw.slice(0, dated)));
+            (dated > 0 && /:\s*$/.test(raw.slice(0, dated))) ||
+            // "drawn on" right before its date says when the blood was taken, in a letter's sentence too.
+            (dated > 0 && /\bdrawn on\s*$/.test(raw.slice(0, dated)));
           // A month's name with a time right after it has no year: the hour is none ("4 Mar 08:15").
           const timed = new RegExp(`(?:${MONTH_NAME})\\.? \\d{1,2}:\\d{2}`).test(raw);
           if (rank > 0 || placed)
@@ -3853,6 +3861,36 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     if (over !== null && !row.source.includes(over)) row.source = `${over}\n${row.source}`;
     if (under !== null && !row.source.includes(under)) row.source += `\n${under}`;
     doubtName(row);
+  }
+  // A row with no day, on a page that prints dates nobody proved the day of taking: the page's one date is
+  // offered for it (`dayOffer`), and where the page prints several, or one nobody can read, nothing is ("none").
+  // A birth's date and one its own words give to something else (printed, received, due) are no offer and
+  // count for nothing.
+  {
+    const offers = new Map<number, string | undefined>();
+    const offerOn = (page: number) => {
+      if (offers.has(page)) return offers.get(page);
+      const days = rows.flatMap((row, k) => {
+        if (pageOf(k) !== page || found.some((one) => one.at <= k && k <= one.last)) return [];
+        const line = foldLine(row.text);
+        if (BIRTH.test(line)) return [];
+        return otherDays(k).filter((_, i) => {
+          // What stands before the line's first date says whose it is; a later date on the line counts.
+          const before = i ? "" : line.slice(0, line.search(new RegExp(DATE))).replace(/^.*\d/, "");
+          return !NOT_THE_DAY.test(before);
+        });
+      });
+      const said = new Set(days);
+      const offer = !days.length ? undefined : said.size === 1 && days[0] ? days[0] : "none";
+      offers.set(page, offer);
+      return offer;
+    };
+    for (const row of found) {
+      const { day, dayAsked } = row.reading.values;
+      if (day || dayAsked || row.doubt === "past" || !row.reading.unsure.includes("day")) continue;
+      const dayOffer = offerOn(pageOf(row.at));
+      if (dayOffer) row.reading = { ...row.reading, values: { ...row.reading.values, dayOffer } };
+    }
   }
   return found
     .filter((row) => !row.table || !logs.has(row.table))

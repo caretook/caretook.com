@@ -32,7 +32,7 @@ const asRead = (lines: readonly ScanLine[]) =>
   rowsOf(lines).map(({ reading, doubt }) => {
     // The number a value is in U.S. form is `labNumbers.test.ts`'s; a date asked about as printed is
     // `labUnread.test.ts`'s.
-    const { resultIs: _, lowIs: __, highIs: ___, dayAsked: ____, ...values } = reading.values;
+    const { resultIs: _, lowIs: __, highIs: ___, dayAsked: ____, dayOffer: _____, ...values } = reading.values;
     return { values, doubt: doubt ?? null };
   });
 const asRight = ({ rows }: LabFixturePage) =>
