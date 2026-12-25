@@ -314,14 +314,18 @@ export function DisplayScan({
                         </span>
                         {one.state === "reading" ? (
                           <span className="text-muted">{t("display.mark")}</span>
-                        ) : short ? (
-                          <span className="font-semibold tabular-nums">{short}</span>
                         ) : (
-                          <CircleQuestionMark
-                            aria-hidden="true"
-                            className="text-warning mx-auto size-4"
-                            data-display-doubt=""
-                          />
+                          // A number in doubt carries the mark before it; with no number, the mark alone.
+                          <span className="flex items-center justify-center gap-1">
+                            {(!short || (one.state === "read" && one.named.look.length > 0)) && (
+                              <CircleQuestionMark
+                                aria-hidden="true"
+                                className="text-warning-ink size-4 shrink-0"
+                                data-display-doubt=""
+                              />
+                            )}
+                            {short && <span className="font-semibold tabular-nums">{short}</span>}
+                          </span>
                         )}
                       </span>
                     );

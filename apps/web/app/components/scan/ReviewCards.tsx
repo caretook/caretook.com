@@ -103,6 +103,7 @@ export function CardItem<Key extends string>({
           variant="ghost"
           size="sm"
           icon={Trash2}
+          className="size-11"
           label={cards.remove.label(row)}
           disabled={disabled}
           data-scan-card-remove=""
@@ -114,7 +115,7 @@ export function CardItem<Key extends string>({
           <img
             src={picture.url}
             alt={picture.alt}
-            className="rounded-field size-28 shrink-0 object-cover max-[22rem]:size-23"
+            className="bg-neutral rounded-field size-28 shrink-0 object-contain max-[22rem]:size-23"
             data-scan-card-picture=""
           />
         )}
@@ -128,6 +129,7 @@ export function CardItem<Key extends string>({
           {state === "ask" && (
             <div className="py-1">
               <ChipGroup
+                wrap
                 label={cards.ask.label}
                 actions={cards.ask.choices.map(({ id, label }) => ({
                   id,
@@ -150,6 +152,7 @@ export function CardItem<Key extends string>({
                 return (
                   <div key={key} className="py-1" data-scan-row-field={key}>
                     <ChipGroup
+                      wrap
                       label={labelOf(field)}
                       actions={field.options.map((option) => ({
                         id: option.value,
@@ -159,7 +162,15 @@ export function CardItem<Key extends string>({
                       }))}
                     />
                     {doubt && (
-                      <p className="text-warning-ink pb-1 text-sm" data-scan-why={key}>
+                      <p
+                        className="text-warning-ink flex items-center gap-1.5 py-1 text-sm"
+                        data-scan-why={key}
+                      >
+                        <CircleQuestionMark
+                          aria-hidden="true"
+                          className="size-5 shrink-0"
+                          data-scan-doubt={key}
+                        />
                         {cards.why(key, row)}
                       </p>
                     )}
@@ -174,13 +185,13 @@ export function CardItem<Key extends string>({
                       {doubt && (
                         <CircleQuestionMark
                           aria-hidden="true"
-                          className="text-warning size-5 shrink-0"
+                          className="text-warning-ink size-5 shrink-0"
                           data-scan-doubt={key}
                         />
                       )}
                       {open ? (
                         <input
-                          className="input w-24 text-end text-[1.625rem] font-semibold tabular-nums"
+                          className={`input w-24 text-end text-[1.625rem] font-semibold tabular-nums ${said ? "input-error" : ""}`}
                           inputMode={field.input === "number" ? "decimal" : undefined}
                           aria-label={labelOf(field)}
                           aria-invalid={said ? true : undefined}
@@ -210,7 +221,7 @@ export function CardItem<Key extends string>({
                     </span>
                   </div>
                   {said ? (
-                    <p className="text-error pb-1 text-sm" role="alert" data-scan-refused={key}>
+                    <p className="text-error-ink pb-1 text-sm" role="alert" data-scan-refused={key}>
                       {said}
                     </p>
                   ) : (

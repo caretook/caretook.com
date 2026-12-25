@@ -147,7 +147,7 @@ test("it stays open for one device after another: one small outline, no chips, G
   await expect.element(button("Take a photo")).toBeEnabled();
   // No device is asked for: the phone's model names each from its photo.
   expect(document.querySelectorAll("[aria-pressed]")).toHaveLength(0);
-  await expect.element(page.getByText("Put the device in the outline, straight on")).toBeVisible();
+  await expect.element(page.getByText("Hold it back to fit the outline")).toBeVisible();
   expect(document.querySelector("[data-strip]")).not.toBeNull();
   const small = outline()!.getBoundingClientRect();
   const buzzes = capture.buzzes;
@@ -169,7 +169,7 @@ test("it stays open for one device after another: one small outline, no chips, G
   const after = outline()!.getBoundingClientRect();
   expect(after.width).toBe(small.width);
   // The words go back once it has been said.
-  await expect.element(page.getByText("Put the device in the outline, straight on")).toBeVisible();
+  await expect.element(page.getByText("Hold it back to fit the outline")).toBeVisible();
   await button("Done").click();
   expect(onDone).toHaveBeenCalledOnce();
 });
