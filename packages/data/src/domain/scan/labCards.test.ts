@@ -597,11 +597,7 @@ describe("a date nobody proved the day of taking is offered, never taken", () =>
     expect(days("Visit date: 04/11/2026", "Seen: 04/15/2026")).toBe(" | none | asked");
   });
 
-  it("a sample's date is the day of taking, behind another label's cell too", () => {
-    expect(days("Ordered by: Dr. Roe Sample | Acct: A12345 | Collected: 03/14/2026")).toBe(
-      "2026-03-14 |  | sure",
-    );
-    expect(days("Blood drawn on 03/14/2026")).toBe("2026-03-14 |  | sure");
+  it("a sample's date is the day of taking", () => {
     expect(days("Sample collected: March 3, 2026 | Report date: March 7, 2026")).toBe("2026-03-03 |  | sure");
   });
 
@@ -622,6 +618,17 @@ describe("a date nobody proved the day of taking is offered, never taken", () =>
     expect(days("Blood cultures drawn on 02/01/2026 were negative.")).toBe(
       " | 2026-02-01 <- Blood cultures drawn on 02/01/2026 were negative. | asked",
     );
+  });
+
+  it("words that may say another day's stand anywhere before the date's name on its line, and a draw's date in words is asked", () => {
+    for (const line of [
+      "Previous labs | Collected: 11/02/2025",
+      "Next labs | Draw date: 06/14/2026",
+      "Ordered by: Dr. Roe Sample | Acct: A12345 | Collected: 03/14/2026",
+      "Blood drawn on 03/14/2026",
+      "Blood cultures drawn on 02/01/2026",
+    ])
+      expect(days(line), line).toMatch(/^ \| .* \| asked$/);
   });
 
   it("a screening's date never proves the day, whatever was screened: alone on its page it is the offer", () => {

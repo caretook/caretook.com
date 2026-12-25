@@ -276,10 +276,7 @@ function datesIn(rows: readonly PageRow[]): Dated[] {
             : cells.map((cell) => new RegExp(`^(?:${pattern})[ :.-]*(${DATE})`).exec(cell)).find(Boolean);
         // "Next test date", "Last collected": the words before the name say it is another day's.
         // Only the words right before it: what stands before another label's date is that label's.
-        // Nor what stands in another cell: that is another label's ("Ordered by: Dr. Roe | Collected: ...").
-        const ownCell = rank < 2 ? cells.map((cell) => named.exec(cell)).find(Boolean) : null;
-        const whose = ownCell ?? inLine;
-        if (whose && NOT_THE_DAY.test(afterNumber(whose.input.slice(0, whose.index + 1)))) continue;
+        if (inLine && NOT_THE_DAY.test(afterNumber(inLine.input.slice(0, inLine.index + 1)))) continue;
         if (inLine) {
           // A word for the taking in small letters inside other words ("compared with specimen collected
           // 01/15/2026") names no day. One written as a label does, wherever it stands on its line: a
@@ -312,11 +309,7 @@ function datesIn(rows: readonly PageRow[]): Dated[] {
             // After a date, a time or a number alone; a digit that ends a word ("B12", "A1c") is a name's.
             /(?:(?:^|\s)[\d/:.,-]*\d|\b[ap]m)$/.test(before) ||
             cells.some((_, k) => cells.slice(0, k).join(" ").trim() === before) ||
-            (dated > 0 && /:\s*$/.test(raw.slice(0, dated))) ||
-            // "Blood drawn on 03/14/2026", the whole line: a label in a sentence's words, no sentence.
-            (dated > 0 &&
-              /^(?:\p{L}+ ){0,2}drawn on\s*$/u.test(raw.slice(0, dated)) &&
-              !/\p{L}/u.test(raw.slice(dated + inLine[1]!.length)));
+            (dated > 0 && /:\s*$/.test(raw.slice(0, dated)));
           // A month's name with a time right after it has no year: the hour is none ("4 Mar 08:15").
           const timed = new RegExp(`(?:${MONTH_NAME})\\.? \\d{1,2}:\\d{2}`).test(raw);
           if (rank > 0 || placed)
