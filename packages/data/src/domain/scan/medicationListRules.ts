@@ -416,6 +416,7 @@ type Kind =
   | "status"
   | "stopped"
   | "unread"
+  | "route"
   | "unknown";
 const HEADS: readonly [Kind, RegExp][] = [
   [
@@ -441,8 +442,10 @@ const HEADS: readonly [Kind, RegExp][] = [
   // Beside a medicine, and no part of how it is taken: who ordered it, where and when it was filled, how many.
   [
     "unread",
-    /^(?:brand(?: names?)?|line|ln|no|num|number|route|rte|via|prescriber|prescribed by|doctor|dr|md|provider|physician|ordered by|pharmacy|date filled|filled|last filled|last fill|fill date|start(?:ed)?(?: date)?|qty|quantity|days?(?: supply)?|supply|refills?(?: left)?|rx|rx (?:number|no)|medico|farmacia|cantidad|marca)$/,
+    /^(?:brand(?: names?)?|line|ln|no|num|number|prescriber|prescribed by|doctor|dr|md|provider|physician|ordered by|pharmacy|date filled|filled|last filled|last fill|fill date|start(?:ed)?(?: date)?|qty|quantity|days?(?: supply)?|supply|refills?(?: left)?|rx|rx (?:number|no)|medico|farmacia|cantidad|marca)$/,
   ],
+  // The way in ("By mouth", "PO"): a part of how it is taken that no value holds yet, so its row waits for a look.
+  ["route", /^(?:route|rte|via|v[ií]a|ruta)$/],
   // What the medicine is taken for: no part of how it is taken.
   [
     "reason",
@@ -482,7 +485,9 @@ const headerOf = (row: PageRow): Header | null => {
   // A column nobody knows ("Initials", "Last reviewed") is one that isn't read, where the row is a header
   // without it: the medicine's column, or two that are read, and most of its cells known.
   const known = header.filter(({ kind }) => kind);
-  const read = known.filter(({ kind }) => kind !== "unread" && kind !== "unknown" && kind !== "reason");
+  const read = known.filter(
+    ({ kind }) => kind !== "unread" && kind !== "route" && kind !== "unknown" && kind !== "reason",
+  );
   // A top that names only whether it is taken and what isn't read ("Active | Refills") is a screen's tabs.
   const tells = read.some(({ kind }) => kind !== "status" && kind !== "stopped");
   const isHeader =
@@ -523,7 +528,8 @@ const runsInto = (place: PagePlace, header: Header) => {
     (head) => Math.max(head.place.left, place.left) < Math.min(head.place.right, place.right),
   );
   return (
-    under.length > 1 && under.some(({ kind }) => kind === "unknown" || kind === "unread" || kind === "reason")
+    under.length > 1 &&
+    under.some(({ kind }) => kind === "unknown" || kind === "unread" || kind === "route" || kind === "reason")
   );
 };
 
@@ -1667,7 +1673,9 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
         whole = whole.slice(0, sent.index);
       }
       const lone = rows.some((row) => row.cells.length === 1 && row.cells[0] === line);
-      if (kind === "unread" || UNREAD_LABEL.test(whole) || SUPPLY.test(whole)) {
+      // Words lost from a row are never sure: the way in is said, and no value took it.
+      if (kind === "route" && /\p{L}/u.test(whole)) unsure = true;
+      if (kind === "unread" || kind === "route" || UNREAD_LABEL.test(whole) || SUPPLY.test(whole)) {
         // Only the slot's own words are set apart: "Prescribed by: Dr. Lark - stopped 3/4" still says stopped.
         let { apart, tail } = apartOf(whole);
         ignored.push(apart);
@@ -2697,7 +2705,9 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
       const kinds = row.cells.map((cell, i) =>
         /[\p{L}\d]/u.test(cell.text) ? kindAt(row.places[i]!, header!) : undefined,
       );
-      const told = kinds.some((kind) => kind && kind !== "name" && kind !== "unread" && kind !== "unknown");
+      const told = kinds.some(
+        (kind) => kind && kind !== "name" && kind !== "unread" && kind !== "route" && kind !== "unknown",
+      );
       const at = kinds.indexOf("name");
       if (told && at >= 0 && /\p{L}{3}/u.test(row.cells[at]!.text) && !startsDirections(row.cells[at]!.text))
         tabled.add(row);
@@ -3915,6 +3925,22 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
         doubt: "unsure",
       });
     }
+  }
+  // "Basaglar 20 units at bedtime": a few units with no "/mL" are a dose (an insulin's), never a strength. They
+  // start the directions, and the row waits for its strength as any other without one. Hundreds of units and
+  // more are what a tablet holds ("Vitamin D 1000 units"), and so are international units ("100 IU").
+  for (const [at, row] of found.entries()) {
+    const { strength, directions, ...rest } = row.reading.values;
+    const dose = strength && /^(\d{1,3}(?:\.\d)?)\s*(?:units?|unidad(?:es)?|u)$/i.exec(strength.trim());
+    if (!dose || Number(dose[1]) >= 200) continue;
+    found[at] = {
+      ...row,
+      reading: {
+        values: { ...rest, directions: [strength, directions].filter(Boolean).join(" ") },
+        unsure: [...new Set([...row.reading.unsure, "strength" as const])],
+      },
+      doubt: row.doubt && row.doubt !== "page" ? row.doubt : "unsure",
+    };
   }
   return {
     // Under a time of day the row's own directions give no time to propose ("daily" under BEDTIME): it waits.
