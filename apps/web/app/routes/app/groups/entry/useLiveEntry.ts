@@ -33,10 +33,12 @@ import {
   plannerReturnState,
   plannerReturnTo,
 } from "~/lib/appointments/plannerReturn";
+import { localTimeZone } from "~/lib/core/format";
 import { entryLabel } from "~/lib/timeline/entryLabels";
 import { entryOriginFrom, entryOriginState } from "~/lib/timeline/entryOrigin";
 import { entrySql, readEntryRows } from "~/lib/timeline/entryPage.sync";
 import { materializeLiveEntry, oneSaveAtATime } from "~/lib/live-notes/liveEntry.sync";
+import { JUMP_LINK_STATE } from "~/lib/timeline/timelineJump";
 import { linkProvider, unlinkProvider } from "~/lib/providers/providers.sync";
 import { canWrite as writesIn, forbidden, toTimelineEntry, updateEntry } from "~/lib/timeline/timeline.sync";
 import { canChangeEntry, canChangeEntryText, canLogEntry, noteHasContent } from "@caretook/data/domain";
@@ -794,24 +796,37 @@ export function useLiveEntry(data: EntryPageData, groupId: string, text = ""): L
     createdBy: live?.createdBy ?? null,
   };
 
-  /** The back link's target: a new event saved from the Planner by its time now, else where it was opened from. */
-  const backTo = (stored: boolean, now: Date) => {
+  /**
+   * The back link's target: a new event saved from the Planner by its time now, else where it was opened from.
+   * `gone`: it's deleted, so there is no day of its own to open the timeline at.
+   */
+  const backTo = (stored: boolean, now: Date, gone: boolean) => {
     if (returnTo) {
-      const { to, where } = plannerReturnTo(returnTo, { groupId, entry, stored, now });
-      return { label: t(`back.${where}`), to, where };
+      const viewerZone = localTimeZone();
+      const { to, where, jump } = plannerReturnTo(returnTo, {
+        groupId,
+        entry,
+        stored,
+        gone,
+        viewerZone,
+        now,
+      });
+      return { label: t(`back.${where}`), to, where, jump };
     }
     return origin
-      ? { label: origin.label, to: origin.from, where: origin.where }
-      : { label: t("back.timeline"), to: appUrls.timeline(groupId), where: "timeline" as const };
+      ? { label: origin.label, to: origin.from, where: origin.where, jump: false }
+      : { label: t("back.timeline"), to: appUrls.timeline(groupId), where: "timeline" as const, jump: false };
   };
-  const leave = () => {
-    const { to } = backTo(seen || saved.current || !isNew, new Date());
+  const leavePage = (gone: boolean) => {
+    const { to, jump } = backTo(seen || saved.current || !isNew, new Date(), gone);
     // Right after its opener in history: a step back, so the tab's scroll comes back.
     const idx: unknown = (window.history.state as { idx?: unknown } | null)?.idx;
     const opener = returnTo ?? origin;
     if (opener && backIsHistoryStep(opener, to, idx)) void navigate(-1);
-    else void navigate(to);
+    // The timeline scrolls to a jumped-to day itself.
+    else void navigate(to, jump ? { state: JUMP_LINK_STATE, preventScrollReset: true } : undefined);
   };
+  const leave = () => leavePage(deleted);
 
   const [removing, setRemoving] = useState(false);
   const leaveAfter = async (removal: Promise<boolean>) => {
@@ -821,7 +836,7 @@ export function useLiveEntry(data: EntryPageData, groupId: string, text = ""): L
       throw error;
     });
     // Still set while the page leaves: a step back in history starts a moment later.
-    if (gone) leave();
+    if (gone) leavePage(true);
     else setRemoving(false);
   };
 
@@ -843,7 +858,7 @@ export function useLiveEntry(data: EntryPageData, groupId: string, text = ""): L
     commitResults,
     cancel,
     uncancel,
-    back: backTo(!!live || !isNew, new Date()),
+    back: backTo(!!live || !isNew, new Date(), deleted),
     leave,
     leaveAfter,
     removing,

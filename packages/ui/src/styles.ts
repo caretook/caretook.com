@@ -1,7 +1,7 @@
 // Class strings the primitives share, so menus, popovers and sheets look alike.
 // Internal to ui/: callers never pass class strings.
 
-import { buttonClass, OUTLINED } from "./buttonClass";
+import { buttonClass, OUTLINED, TOGGLE_ON } from "./buttonClass";
 
 /** A floating surface: menus and popovers (exported for quick entry's matching names). */
 export const SURFACE = "rounded-box border-base-300 bg-base-100 border shadow-lg";
@@ -14,7 +14,7 @@ export const FIELD_WARNING = "text-warning-ink text-sm";
 
 /** A chip: a small rounded button or link; the current one is filled. */
 export const chipClass = (current: boolean) =>
-  `${buttonClass({ variant: current ? "secondary" : "ghost", size: "sm" })} rounded-full px-3 ${current ? "btn-neutral" : OUTLINED}`;
+  `${buttonClass({ variant: current ? "secondary" : "ghost", size: "sm" })} rounded-full px-3 ${current ? TOGGLE_ON : OUTLINED}`;
 
 /**
  * The list tools' one control shape: an outlined, icon-only circle (the

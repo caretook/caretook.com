@@ -19,8 +19,8 @@ const event = (from: number, to: number | null = null, allDay = false) => ({
 });
 const added: PlannerReturn = { from: `${UPCOMING}?author=u1`, added: true, idx: 3 };
 const opened: PlannerReturn = { from: `${UPCOMING}?kind=event`, added: false, idx: 3 };
-const back = (ret: PlannerReturn, entry: ReturnType<typeof event>, stored = true) =>
-  plannerReturnTo(ret, { groupId: GROUP, entry, stored, now: NOW });
+const back = (ret: PlannerReturn, entry: ReturnType<typeof event>, stored = true, gone = false) =>
+  plannerReturnTo(ret, { groupId: GROUP, entry, stored, gone, viewerZone: LA, now: NOW });
 
 describe("plannerReturnFrom", () => {
   it("reads what plannerReturnState wrote, merged with other state", () => {
@@ -46,15 +46,23 @@ describe("plannerReturnFrom", () => {
 });
 
 describe("plannerReturnTo", () => {
-  const planner = (to: string) => ({ to, where: "planner" });
+  const planner = (to: string) => ({ to, where: "planner", jump: false });
+  const timeline = { to: TIMELINE, where: "timeline", jump: false };
+  const timelineAt = (day: string) => ({ to: `${TIMELINE}?day=${day}`, where: "timeline", jump: true });
   it("sends a saved new event to Upcoming, or to the Timeline once its time is past", () => {
-    const timeline = { to: TIMELINE, where: "timeline" };
     expect(back(added, event(2 * HOUR))).toEqual(planner(UPCOMING));
     expect(back(added, event(-2 * HOUR))).toEqual(timeline);
     // In progress, and today's all-day, count as Upcoming.
     expect(back(added, event(-HOUR, HOUR))).toEqual(planner(UPCOMING));
     expect(back(added, event(-HOUR, null, true))).toEqual(planner(UPCOMING));
-    expect(back(added, event(-30 * HOUR, null, true))).toEqual(timeline);
+    expect(back(added, event(-30 * HOUR, null, true))).toEqual(timelineAt("2026-11-17"));
+  });
+
+  it("opens the Timeline at a past day's event, by the viewer's day, but not once it's deleted", () => {
+    // 11 hours back is 23:00 the evening before in Los Angeles, already the 18th in UTC.
+    expect(back(added, event(-11 * HOUR))).toEqual(timelineAt("2026-11-17"));
+    expect(back(added, event(-21 * 24 * HOUR))).toEqual(timelineAt("2026-10-28"));
+    expect(back(added, event(-21 * 24 * HOUR), true, true)).toEqual(timeline);
   });
 
   it("sends an unsaved draft back to the tab it came from, filters kept", () => {

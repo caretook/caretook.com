@@ -39,6 +39,18 @@ class Dictation: CAPPlugin, CAPBridgedPlugin {
     /// A take past its limit, heard or being heard: a stop that comes for it answers with what it gives.
     @MainActor private var atLimit: Task<(text: String, floor: Double)?, Never>?
 
+    /// The page's own loads, watched: a page that loads anew holds no take.
+    private var pageLoads: NSKeyValueObservation?
+
+    /// A page that died mid-take (its web content crashed, or it was reloaded) ran no cancel. The page that
+    /// loads after it knows of no take, so whatever take there is ends as it starts to load.
+    override public func load() {
+        pageLoads = bridge?.webView?.observe(\.isLoading, options: [.new]) { [weak self] _, change in
+            guard change.newValue == true else { return }
+            Task { @MainActor in self?.drop() }
+        }
+    }
+
     /// Whether this phone can listen: iOS 26 or later, with dictation in English.
     @objc func available(_ call: CAPPluginCall) {
         guard #available(iOS 26.0, *) else { return call.resolve(["able": false]) }
@@ -53,7 +65,7 @@ class Dictation: CAPPlugin, CAPBridgedPlugin {
     @objc func start(_ call: CAPPluginCall) {
         guard #available(iOS 26.0, *) else { return call.reject("unsupported", "unsupported") }
         let names = (call.getArray("names") ?? []).compactMap { $0 as? String }
-        let id = call.getString("take") ?? UUID().uuidString
+        guard let id = call.getString("take") else { return call.reject("failed", "failed") }
         Task { @MainActor in
             self.drop()
             let mine = self.turn
@@ -89,7 +101,7 @@ class Dictation: CAPPlugin, CAPBridgedPlugin {
         guard #available(iOS 26.0, *) else { return call.reject("unsupported", "unsupported") }
         let asked = call.getString("take")
         Task { @MainActor in
-            guard asked == nil || asked == self.takeId else { return call.reject("failed", "failed") }
+            guard let asked, asked == self.takeId else { return call.reject("failed", "failed") }
             if let atLimit = self.atLimit {
                 guard let heard = await atLimit.value else { return call.reject("failed", "failed") }
                 return call.resolve(["text": heard.text, "floor": heard.floor])
@@ -114,11 +126,11 @@ class Dictation: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    /// Ends a take with no answer; what was said is dropped. With `take`, only when that is the present take.
+    /// Ends a take with no answer; what was said is dropped. Only the present take, named by `take`.
     @objc func cancel(_ call: CAPPluginCall) {
         let asked = call.getString("take")
         Task { @MainActor in
-            if asked == nil || asked == self.takeId { self.drop() }
+            if let asked, asked == self.takeId { self.drop() }
             call.resolve()
         }
     }

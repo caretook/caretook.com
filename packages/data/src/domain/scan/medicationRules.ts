@@ -746,9 +746,25 @@ const misread = (word: string) =>
     (word.length === 3 &&
       !NEAR_A_COUNT.has(word) &&
       SHORT_COUNTS.some((count) => lettersApart(word, count, 1) <= 1)) ||
-    (word.length >= 4 &&
+    // Of four letters: a plain word with one letter the camera took for another ("TAKF", "WITN"), or a longer one
+    // that lost a letter ("DALY"). A whole word a letter from a plain one is itself ("FOOT", "food"; "COLD", "hold").
+    (word.length === 4 &&
+      PLAIN.some(
+        (plain) => oneTakenFor(word, plain) || (plain.length === 5 && lettersApart(word, plain, 1) <= 1),
+      )) ||
+    (word.length >= 5 &&
       // A long word a letter from a short plain one is another word ("TAKEN", "take").
-      PLAIN.some((plain) => plain.length >= Math.min(word.length, 5) && lettersApart(word, plain, 1) <= 1)));
+      PLAIN.some((plain) => plain.length >= 5 && lettersApart(word, plain, 1) <= 1)));
+/** Pairs of letters a camera takes for each other: "TABLFT", "DAlLY", "MORNIMG", "capsvle". */
+const TAKEN_FOR = new Set("ef il it lt ij od oq oc ce cg mn hn hb uv vy ao".split(" "));
+/** Whether `plain` is `word` with one letter the camera took for another: never a real word's own ("dairy", "daily"). */
+const oneTakenFor = (word: string, plain: string) => {
+  if (word.length !== plain.length) return false;
+  const off = [...word].flatMap((letter, i) =>
+    letter === plain[i] ? [] : [[letter, plain[i]!].sort().join("")],
+  );
+  return off.length === 1 && TAKEN_FOR.has(off[0]!);
+};
 /**
  * Whether directions filled as read may not be right, so they are marked for the person and not shown as sure.
  * Sure only when they read whole: from their first step, to an end that needs no more, a dose, how often or when
@@ -1216,6 +1232,14 @@ const housePharmacies = (rows: readonly Row[]) =>
 const DESCRIBES =
   /\b\w*[np]ted\s+with\b|\b(?:imprint(?:ed)?|round|oval|oblong|shaped?|colou?r(?:ed)?|scored|side\s*[12]|white|yellow|pink|blue|green|orange|peach|tan|brown|purple|gr[ae]y|redond[oa]|blanc[oa])\b/i;
 
+/**
+ * A maker's package says how much it holds ("NET WT 30 g", "Net Contents 8.5 g", "2.5 mL Sterile") and what each
+ * gram is made of ("Each gram contains 1 mg …"): rows that give no strength and no name. What each tablet, capsule
+ * or puff contains is the strength itself.
+ */
+const PACKAGE_HOLDS =
+  /\bnet\s+(?:wt|weight|contents?|vol(?:ume)?)\b|^\W*\d+(?:\.\d+)?\s*(?:g|ml|oz)\s+sterile\b|\beach\s+(?:gram|g)\b.*\bcontains?\b|\bcada\s+gramo\s+contiene\b/i;
+
 /** What a label puts before the medicine's name. */
 const NAME_LABEL = /^\W*(?:drug|medication|medicine|med|product|medicamento)(?:\s+name)?\s*:\s*/i;
 
@@ -1354,7 +1378,7 @@ const namesIn = (
     }
     // Read beside a strength but not known: shown as read. The line above may be a person's name, so it needs
     // to be near a medicine's.
-    if (strengthIn(line) && !OTHER_LINE.test(line) && !DESCRIBES.test(line)) {
+    if (strengthIn(line) && !OTHER_LINE.test(line) && !DESCRIBES.test(line) && !PACKAGE_HOLDS.test(line)) {
       const { text } = nameOn(line, matchName);
       const over = lines[i - 1] ?? "";
       const above = DESCRIBES.test(over) ? "" : nameOn(over, matchName).text;
@@ -1827,11 +1851,15 @@ export function readLabel(
   const rank = (line: string) =>
     isName(line) || nearName?.(lead(line)) ? 2 : isDrugLine(line) || named(line) ? 1 : 0;
   const anyStrength = [...drugs.map(({ line }) => line), ...rest.filter((line) => !OTHER_LINE.test(line))]
-    .filter((line, i, all) => all.indexOf(line) === i && !isPlaceRow(line, isName))
+    .filter(
+      (line, i, all) => all.indexOf(line) === i && !isPlaceRow(line, isName) && !PACKAGE_HOLDS.test(line),
+    )
     .sort((a, b) => rank(b) - rank(a) || heldFor(b) - heldFor(a))
     .map(strengthIn)
     .flatMap((found) => (found && found !== "open" ? [found.text] : []));
-  const nameRows = restLines.filter((line) => !OTHER_LINE.test(line.text) && !DESCRIBES.test(line.text));
+  const nameRows = restLines.filter(
+    (line) => !OTHER_LINE.test(line.text) && !DESCRIBES.test(line.text) && !PACKAGE_HOLDS.test(line.text),
+  );
   const leading = nameRows.map((line) => matchName(lead(line.text)) ?? undefined);
   // A name's row cut by the edge of view or read a letter off, the longest seen first: the name shows before its
   // row is read whole, and the whole row's name then stands.
@@ -1927,7 +1955,7 @@ export function readLabel(
     );
   };
   const fromDrugRow = rest
-    .filter((line) => !isPlaceRow(line, isName) && sureOf(line))
+    .filter((line) => !isPlaceRow(line, isName) && !PACKAGE_HOLDS.test(line) && sureOf(line))
     .map(strengthIn)
     .flatMap((found) => (found && found !== "open" ? [found.text] : []));
   const namedDate = longest(fillDates.found, fillDates.rows);

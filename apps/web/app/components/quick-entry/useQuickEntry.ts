@@ -129,9 +129,10 @@ export function useQuickEntry({
   const params = useParams();
   const page = useMemo(() => pageContextFor(params), [params]);
   // The reading and what it was read against, kept together for whoever asks more of the same line.
-  const { parts, context } = useMemo(() => {
+  const { parts, context, read } = useMemo(() => {
     const now = new Date();
-    if (plain) return { parts: partsForRole(plainParts(text, now), group.canWrite), context: null };
+    if (plain)
+      return { parts: partsForRole(plainParts(text, now), group.canWrite), context: null, read: null };
     // A typed time's med time counts what Save writes then, so its card refuses what Save would.
     const openAt = (passId: string, at: Date) => {
       const pass = passes.find((p) => p.id === passId);
@@ -149,7 +150,8 @@ export function useQuickEntry({
       symptoms,
       page,
     };
-    return { parts: partsForRole(parseQuickEntry(text, context).parts, group.canWrite), context };
+    const read = (line: string) => partsForRole(parseQuickEntry(line, context).parts, group.canWrite);
+    return { parts: read(text), context, read };
   }, [
     plain,
     text,
@@ -518,6 +520,8 @@ export function useQuickEntry({
     setText,
     parts,
     context,
+    /** The reading of one line by itself, as the box's own text is read. */
+    read,
     cards,
     command,
     preview,
