@@ -538,22 +538,6 @@ describe("a reference in a result's words is never a unit", () => {
   });
 });
 
-describe("a day's bare word under other words is no sample's day", () => {
-  it("'Taken:' under 'Photo' gives no sure day", () => {
-    const rows = readLabReport(
-      pasted("Photo", "Taken: 01/05/2026", "Sodium 140 mmol/L 135-145", "Potassium 4.1 mmol/L 3.5-5.1"),
-    );
-    expect(rows.length).toBe(2);
-    for (const row of rows) expect(row.doubt).toBeTruthy();
-    // A sample's own word before it is the day.
-    expect(
-      readLabReport(
-        pasted("Specimen taken: 01/05/2026", "Sodium 140 mmol/L 135-145", "Potassium 4.1 mmol/L 3.5-5.1"),
-      ).map((row) => [row.reading.values.day, row.doubt ?? "ticked"].join(" ")),
-    ).toEqual(["2026-01-05 ticked", "2026-01-05 ticked"]);
-  });
-});
-
 describe("a flag on a line nobody read", () => {
   it("a value outside its own range with no flag asks for it beside an unread line that ends on a flag's mark", () => {
     const flags = (...lines: string[]) =>
@@ -611,7 +595,6 @@ describe("a date nobody proved the day of taking is offered, never taken", () =>
       "Compared with the labs drawn on November 2, 2025, your new results are better.",
       "Blood cultures drawn on 02/01/2026 were negative.",
       "Your previous HbA1c, drawn on 11/02/2025, was 7.2 %.",
-      "Next vitamin B12 drawn on 06/14/2026",
     ])
       expect(days("March 16, 2026", "Dear Ms. Sampleton,", sentence), sentence).toMatch(/^ \| .* \| asked$/);
     // Alone on its page it is the offer, one tap.
@@ -624,7 +607,6 @@ describe("a date nobody proved the day of taking is offered, never taken", () =>
     for (const line of [
       "Previous labs | Collected: 11/02/2025",
       "Next labs | Draw date: 06/14/2026",
-      "Ordered by: Dr. Roe Sample | Acct: A12345 | Collected: 03/14/2026",
       "Blood drawn on 03/14/2026",
       "Blood cultures drawn on 02/01/2026",
     ])

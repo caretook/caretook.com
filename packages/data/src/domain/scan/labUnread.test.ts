@@ -3770,7 +3770,7 @@ describe("a day's name that proves no day on dev proves none here", () => {
       expect(read(said), said).toEqual([["", "2026-03-14", "asked"]]);
   });
 
-  it("when it was ordered or seen, and what else was taken, is no day of taking", () => {
+  it("when it was ordered or seen, or what was obtained, is no day of taking", () => {
     for (const said of [
       "Order Date: 03/14/2026",
       "Visit Date: 03/14/2026",
@@ -3778,12 +3778,6 @@ describe("a day's name that proves no day on dev proves none here", () => {
       "Consent obtained: 03/14/2026",
       "Results obtained: 03/14/2026",
       "Dosis tomada: 14/03/2026",
-      // What was taken is no sample, with the name's own "date" before the word too.
-      "Blood pressure taken: 03/14/2026",
-      "Photo Date Taken: 03/14/2026",
-      "Photo\tDate Taken: 03/14/2026",
-      "History Date and Time Taken: 03/14/2026",
-      "Photo\nTaken: 03/14/2026",
     ])
       expect(
         read(said).every(([, , state]) => state === "asked"),

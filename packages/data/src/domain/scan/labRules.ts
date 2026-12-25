@@ -276,7 +276,8 @@ function datesIn(rows: readonly PageRow[]): Dated[] {
             : cells.map((cell) => new RegExp(`^(?:${pattern})[ :.-]*(${DATE})`).exec(cell)).find(Boolean);
         // "Next test date", "Last collected": the words before the name say it is another day's.
         // Only the words right before it: what stands before another label's date is that label's.
-        if (inLine && NOT_THE_DAY.test(afterNumber(inLine.input.slice(0, inLine.index + 1)))) continue;
+        if (inLine && NOT_THE_DAY.test(inLine.input.slice(0, inLine.index + 1).replace(/^.*\d/, "")))
+          continue;
         if (inLine) {
           // A word for the taking in small letters inside other words ("compared with specimen collected
           // 01/15/2026") names no day. One written as a label does, wherever it stands on its line: a
@@ -284,18 +285,6 @@ function datesIn(rows: readonly PageRow[]): Dated[] {
           // starts its cell, follows a date or a number, or has a colon before its date.
           const starts = inLine.index + (/^\p{L}/u.test(inLine[0]) ? 0 : 1);
           const before = inLine.input.slice(0, starts).trim();
-          // "Taken" right after other words on its line says what was taken ("Blood pressure taken:", "Photo
-          // Date Taken:"): no day of a sample, unless the word before is the sample's own. So it does under a
-          // line of words alone, which the bare word may end ("Photo" over "Taken: ...").
-          const over = at > 0 && pageOn(rows[at - 1]) === pageOn(row) ? rows[at - 1]!.text.trim() : "";
-          const name = inLine[0].replace(/^[^\p{L}]+/u, "");
-          if (
-            (/^(?:date (?:and time )?)?taken/.test(name) &&
-              /\p{L}$/u.test(before) &&
-              !/^(?:specimen|sample)$/.test(before)) ||
-            (/^taken/.test(name) && !before && /^\p{L}[^\d:]*$/u.test(over) && over.split(" ").length <= 4)
-          )
-            continue;
           const raw = lower(row.text);
           const dated = raw.indexOf(inLine[1]!);
           const cased = row.text.normalize("NFD").replace(/\p{M}/gu, "").replace(/\s+/g, " ");
@@ -307,8 +296,7 @@ function datesIn(rows: readonly PageRow[]): Dated[] {
           const placed =
             label ||
             !before ||
-            // After a date, a time or a number alone; a digit that ends a word ("B12", "A1c") is a name's.
-            /(?:(?:^|\s)[\d/:.,-]*\d|\b[ap]m)$/.test(before) ||
+            /(?:\d|\b[ap]m)$/.test(before) ||
             cells.some((_, k) => cells.slice(0, k).join(" ").trim() === before) ||
             (dated > 0 && /:\s*$/.test(raw.slice(0, dated)));
           // A month's name with a time right after it has no year: the hour is none ("4 Mar 08:15").
