@@ -3633,6 +3633,8 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
     return shown;
   })();
   // A page that speaks of state leaves none of its rows sure: there, no doubt is all in a row's own values.
+  // A list that gives no directions at all (a pill organizer's sheet) is whole in its names and strengths.
+  const bare = found.every(({ reading }) => !reading.values.directions);
   for (const [at, row] of found.entries()) {
     if (!untied.has(foundOn[at]!)) continue;
     if (asked) {
@@ -3641,7 +3643,7 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
       const block = row.source.split("\n").map((line) => line.trim());
       const whole =
         !!strength &&
-        !!directions &&
+        (!!directions || bare) &&
         ![...untied.values()].some((why) =>
           why.lines.some((line) => !reasonAsked.has(line.trim()) && block.includes(line.trim())),
         );
