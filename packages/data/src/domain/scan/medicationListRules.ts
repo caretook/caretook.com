@@ -2138,7 +2138,8 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
     };
   };
 
-  const found: ScanRow<ListedField>[] = [];
+  /** `head`: the time of day a row stands under, as printed: joined to its `source` only as the rows leave. */
+  const found: (ScanRow<ListedField> & { head?: string })[] = [];
   /** The page each of `found` stands on. */
   const foundOn: number[] = [];
   /** The pages that speak of state outside a status column read whole, or whose order of lines is unproved: none of their rows is sure. */
@@ -2961,8 +2962,9 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
     found.push({
       // Which values a row's doubt is about is said only of a row in doubt for them.
       reading: inDoubt ? named(reading, doubted) : reading,
-      // The time of day a row stands under is shown with its line: the directions stay as printed.
-      source: headTime ? `${headTime}\n${source}` : source,
+      source,
+      // The time of day a row stands under: the directions stay as printed, and it is shown with the row's line.
+      ...(headTime && { head: headTime }),
       ...(stopped && { doubt: "stopped" as const }),
       ...(inDoubt && { doubt: "unsure" as const }),
       ...(inDoubt && !whole && { byField: true as const }),
@@ -3055,10 +3057,13 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
     const read = row.reading.values.name ?? "";
     return read ? medicineKey(read, lists.genericOf) : "";
   };
-  const saidOf = (row: ScanRow<ListedField>) =>
-    (["strength", "directions"] as const)
-      .map((key) => tokens(row.reading.values[key] ?? "").join(" "))
-      .join("|");
+  // The time of day a row stands under is part of what the page says of it: "1 tablet" under "AM" and again
+  // under "PM" are two things said, never one row.
+  const saidOf = (row: (typeof found)[number]) =>
+    [
+      ...(["strength", "directions"] as const).map((key) => tokens(row.reading.values[key] ?? "").join(" ")),
+      row.head ?? "",
+    ].join("|");
   // Which make of the medicine a row is: its form, and every salt's or release's word on its lines ("Metformin
   // ER" is not "Metformin", a capsule not a tablet). Rows that differ here are two rows, and neither is sure.
   const makeOf = (row: ScanRow<ListedField>) =>
@@ -3227,5 +3232,8 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
       ({ reading }) => foldSearchText(reading.values.name ?? "") === foldSearchText(name),
     ))
       found[found.indexOf(one)] = said(one, row.text, one.doubt === "stopped" ? "stopped" : "unsure");
-  return { rows: found, unread };
+  return {
+    rows: found.map(({ head, ...row }) => (head ? { ...row, source: `${head}\n${row.source}` } : row)),
+    unread,
+  };
 }

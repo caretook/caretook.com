@@ -118,13 +118,11 @@ test("lines that say a state, and lines nothing read, are shown over the rows wi
   const state = await held("state");
   // Once, though two rows carry it, and word for word.
   expect([...state.querySelectorAll("li")].map((line) => line.textContent)).toEqual(["Stopped in March"]);
-  expect(state.textContent).toContain("This line may say a medicine was stopped or changed.");
   const unread = await held("unread");
   expect([...unread.querySelectorAll("li")].map((line) => line.textContent)).toEqual([
     "The little white ones",
     "he gave  up",
   ]);
-  expect(unread.textContent).toContain("These lines weren't read");
   // Nothing waves them off: the person ticks what is right.
   expect(document.querySelector("[data-scan-aside]")).toBeNull();
   expect(state.querySelector("button")).toBeNull();

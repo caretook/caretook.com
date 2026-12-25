@@ -96,8 +96,8 @@ export const scan = defineNamespace("scan", {
     aside_other: "These lines on the page weren't read:",
     asideNone: "Doesn't change these medications",
     // Lines that hold the rows unticked and that no tap waves off, shown the same way: the person ticks what is right.
-    heldState_one: "This line may say a medicine was stopped or changed. Tick the ones still taken:",
-    heldState_other: "These lines may say a medicine was stopped or changed. Tick the ones still taken:",
+    heldState_one: "This line may say a medication was stopped or changed. Tick the ones still taken:",
+    heldState_other: "These lines may say a medication was stopped or changed. Tick the ones still taken:",
     heldUnread_one: "This line wasn't read, and may be about any of these. Tick the ones that are right:",
     heldUnread_other:
       "These lines weren't read, and may be about any of these. Tick the ones that are right:",

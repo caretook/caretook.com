@@ -310,6 +310,42 @@ describe("ordinary lines, read with the app's names", () => {
     ]);
   });
 
+  // What the time says is part of what the page says of a medicine: taken morning and night, it is two rows
+  // that differ, and both wait.
+  it("never makes one ticked row of a medicine listed under two times of day", () => {
+    expect(
+      read(
+        "AM",
+        "Metformin 500 mg 1 tablet",
+        "Lisinopril 10 mg 1 tablet",
+        "PM",
+        "Metformin 500 mg 1 tablet",
+        "Atorvastatin 20 mg 1 tablet",
+      ),
+    ).toEqual([
+      "Metformin | 500 mg | 1 tablet | unsure",
+      "Lisinopril | 10 mg | 1 tablet | sure",
+      "Metformin | 500 mg | 1 tablet | unsure",
+      "Atorvastatin | 20 mg | 1 tablet | sure",
+    ]);
+  });
+
+  it("offers no wave for an unread line under times of day that it would not offer without them", () => {
+    const rows = target.readRows({
+      lines: [
+        "MORNING",
+        "Lisinopril 10 mg - 1 tablet",
+        "Metformin 500 mg - 1 tablet",
+        "NIGHT",
+        "Simvastatin 40 mg - 1 tablet",
+        "Call the nurse about what went 555-555-0142",
+      ].map((text) => ({ text })),
+      barcodes: [],
+    });
+    expect(rows.map((row) => row.why?.kind)).not.toContain("aside");
+    expect(rows.filter((row) => !row.doubt)).toEqual([]);
+  });
+
   it.each([
     [
       "a pharmacy's numbered lines",
