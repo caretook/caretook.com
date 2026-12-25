@@ -12,7 +12,7 @@ import { canListen, listen } from "~/lib/native/dictation";
 
 type Box = Pick<
   ReturnType<typeof useQuickEntry>,
-  "plain" | "text" | "setText" | "parts" | "context" | "medications" | "providers"
+  "plain" | "text" | "setText" | "parts" | "context" | "read" | "medications" | "providers"
 >;
 
 /** Where a take is: nothing, the phone getting ready, listening, or the words being written after Stop. */
@@ -38,6 +38,8 @@ export function useQuickEntryMic(q: Box) {
   const [state, setState] = useState<MicState>("idle");
   const [preview, setPreview] = useState("");
   const [heard, setHeard] = useState(false);
+  /** What the box held before its first take: the heard words begin after it. */
+  const [typed, setTyped] = useState<string | null>(null);
   const [loud, setLoud] = useState(false);
   const [failure, setFailure] = useState<{ kind: ListenFailure; text: string } | null>(null);
   const [kept, setKept] = useState<{ text: string; keys: ReadonlySet<string> }>({
@@ -66,6 +68,7 @@ export function useQuickEntryMic(q: Box) {
   // The box emptied (cleared, or saved): what it holds next isn't heard words.
   if (heard && !q.text.trim()) {
     setHeard(false);
+    setTyped(null);
     setLoud(false);
   }
 
@@ -92,6 +95,7 @@ export function useQuickEntryMic(q: Box) {
     const before = box.current.text.trimEnd();
     box.current.setText(before ? `${before}\n${got.text}` : got.text);
     setHeard(true);
+    setTyped((was) => was ?? (before ? `${before}\n` : ""));
     setLoud(tooLoud(got.floor));
   }, []);
 
@@ -126,8 +130,13 @@ export function useQuickEntryMic(q: Box) {
   }, [state]);
 
   const all = useMemo(
-    () => (heard && q.context ? heardDoubts(q.text, q.parts, q.context) : []),
-    [heard, q.text, q.parts, q.context],
+    () =>
+      heard && q.context && q.read
+        ? // The typed part rewritten, the place is lost: the whole box is doubted, a question too many
+          // being the milder error than one withheld.
+          heardDoubts(q.text, q.read, q.context, typed && q.text.startsWith(typed) ? typed.length : 0)
+        : [],
+    [heard, typed, q.text, q.read, q.context],
   );
   const doubts = all.filter((doubt) => kept.text !== q.text || !kept.keys.has(doubtKey(doubt)));
 

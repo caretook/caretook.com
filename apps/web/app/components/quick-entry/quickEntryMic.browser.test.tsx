@@ -187,6 +187,10 @@ describe("Jot's microphone", () => {
     await userEvent.fill(box(), "Took her met for men");
     await waitUntil(() => cards().length > 0, "the typed line's card");
     expect(doubts()).toEqual([]);
+    // Nor once a take lands under them: only the heard line is asked about.
+    await say("Gave metforman at 9");
+    await expect.poll(doubts).toEqual(["otherMedicine"]);
+    expect(document.querySelector("[data-quick-doubt]")?.textContent).toContain("metforman");
   });
 
   test("a refusal says so and offers the phone's settings; a take the phone ends puts the button back; closing the box ends a take", async () => {

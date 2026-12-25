@@ -120,48 +120,34 @@ const soundsOf = (letters: string) => {
 type Found = { start: number; end: number; names: string[]; off: number; words: number };
 
 /**
- * The doubts about heard text. `parts` is the parser's reading of the same text with the same context.
- * Call it only for text that came from the microphone.
+ * The doubts about heard text. `read` is the parser's reading of a line with the same context. Call it only
+ * for text that came from the microphone: `from` is where the heard words begin, and no line before it is
+ * doubted.
  *
- * Each line is an entry of its own, and is doubted by itself: a medicine named in one line says nothing of
- * a dose in another. Only the last line can be cut off.
+ * Each line is an entry of its own, read and doubted by itself: a medicine named in one line says nothing of
+ * a dose in another. Any heard line may be cut off, each take ending one; it is said once.
  */
 export const heardDoubts = (
   text: string,
-  parts: readonly QuickEntryPart[],
+  read: (line: string) => readonly QuickEntryPart[],
   context: QuickEntryContext,
+  from = 0,
 ): HeardDoubt[] => {
-  const lines: { text: string; from: number; parts: QuickEntryPart[] }[] = [];
-  let from = 0;
+  const doubts: HeardDoubt[] = [];
+  let cutOff = false;
+  let at = 0;
   for (const line of text.split("\n")) {
-    lines.push({ text: line, from, parts: [] });
-    from += line.length + 1;
+    const start = at;
+    at += line.length + 1;
+    if (start < from || !line.trim()) continue;
+    for (const doubt of lineDoubts(line, read(line), context)) {
+      if (doubt.kind === "cutOff") cutOff = true;
+      else if (doubt.kind === "noMedicine") doubts.push({ ...doubt, at: doubt.at + start });
+      else doubts.push({ ...doubt, start: doubt.start + start, end: doubt.end + start });
+    }
   }
-  if (lines.length === 1) return lineDoubts(text, parts, context);
-  // Each part to its line, by where its own words stand in the text.
-  let read = 0;
-  for (const part of parts) {
-    const at = text.indexOf(part.text.trim(), read);
-    // A part whose words aren't in the text as they stand: the lines can't be told apart.
-    if (at < 0) return lineDoubts(text, parts, context);
-    read = at + part.text.trim().length;
-    lines
-      .filter((line) => line.from <= at)
-      .at(-1)!
-      .parts.push(part);
-  }
-  const last = lines.filter((line) => line.text.trim()).at(-1);
-  return lines.flatMap((line) =>
-    lineDoubts(line.text, line.parts, context).flatMap((doubt): HeardDoubt[] =>
-      doubt.kind === "cutOff"
-        ? line === last
-          ? [doubt]
-          : []
-        : doubt.kind === "noMedicine"
-          ? [{ ...doubt, at: doubt.at + line.from }]
-          : [{ ...doubt, start: doubt.start + line.from, end: doubt.end + line.from }],
-    ),
-  );
+  if (cutOff) doubts.push({ kind: "cutOff" });
+  return doubts;
 };
 
 const lineDoubts = (
