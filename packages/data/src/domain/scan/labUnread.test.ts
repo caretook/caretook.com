@@ -3307,6 +3307,8 @@ describe("what a second reader set to break the ordinary-report rules found", ()
         H,
         "Collection time\t8:15\t\t\t",
         "Hora de toma\t8:15\t\t\t",
+        "Time Drawn\t09:15\t\t\t",
+        "Time of Last Dose\t08:30\t\t\t",
         "Glucose\t95\t\t70-99\tmg/dL",
       ).map(([row]) => row),
     ).toEqual(["Glucose 95 mg/dL 70-99"]);
@@ -3324,6 +3326,9 @@ describe("what a second reader set to break the ordinary-report rules found", ()
       // Ranges over their rows, the first row with none: each would take the next row's.
       ["Average Glucose\t117 mg/dL", "70 - 99", "Glucose\t95 mg/dL", "98 - 107", "Chloride\t101 mmol/L"],
       ["Color\tYellow", "Clarity\tClear", "5.0 - 8.0", "pH\t6.0", "0.2 - 1.0", "Urobilinogen\t0.2 mg/dL"],
+      // A second range on a line of two cells that gives no row, and one behind a page's foot.
+      ["Glucose\t92 mg/dL", "70 - 99", "Sed Rate\t24 mm/hr", "0 - 20", "> 50 years\t0 - 30", "CRP\t2.1 mg/L"],
+      ["Hemoglobin\t13.1 g/dL", "13.5 - 17.5", "Patient: Sample Person\tPage 2 of 2", "12.0 - 15.5"],
     ])
       expect(
         rows(...head, ...page).filter(

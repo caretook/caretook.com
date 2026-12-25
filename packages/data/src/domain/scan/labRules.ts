@@ -735,7 +735,7 @@ const tableOf = (row: PageRow): Table | null => {
 
 /** What stands where a test's name would but is none: the patient's block, the lab's, a footer, a comment. */
 const NOT_A_TEST =
-  /^(?:page|pagina|pag) \d|\b(?:patient|paciente|dob|date of birth|fecha de nacimiento|born|address|direccion|domicilio|phone|telefono|tel|fax|physician|doctor|dr|dra|medico|provider|ordering|ordered by|solicitante|collected|collection (?:time|date)|draw (?:time|date)|hora de (?:toma|recoleccion)|received|reported|printed|impreso|specimen|accession|director|clia|mrn|account|report status|laboratory|laboratorio|comments?|notes?|notas?|comentarios?|observaciones|interpretation|disclaimer|signature|firma|end of report|fin del informe|continued|continua|www|http|https)\b/;
+  /^(?:page|pagina|pag) \d|\b(?:patient|paciente|dob|date of birth|fecha de nacimiento|born|address|direccion|domicilio|phone|telefono|tel|fax|physician|doctor|dr|dra|medico|provider|ordering|ordered by|solicitante|collected|collection (?:time|date)|draw (?:time|date)|time (?:drawn|collected)|(?:time of )?last dose(?: time)?|hora de (?:toma|recoleccion)|received|reported|printed|impreso|specimen|accession|director|clia|mrn|account|report status|laboratory|laboratorio|comments?|notes?|notas?|comentarios?|observaciones|interpretation|disclaimer|signature|firma|end of report|fin del informe|continued|continua|www|http|https)\b/;
 /**
  * What a body or a device on it measures, with no sample taken: a vital sign, a scale's or a watch's number.
  * These stand on visit summaries, scale exports and pressure logs in a lab value's shape (a name, a number,
@@ -2976,13 +2976,20 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       // Proved from the row outward: its block is the lines of one cell under it, down to the next row of
       // the table, and a second line there with a number or a label's colon may be a range too.
       let twice = false;
-      for (
-        let k = at + 2;
-        // Over a page's end too: the block may go on there.
-        !twice && k < rows.length && !tables[k] && rows[k]!.cells.length === 1;
-        k++
-      )
+      for (let k = at + 2; !twice && k < rows.length; k++) {
+        // Over a page's end too: the block may go on there, under the table's header printed again.
+        if (tables[k]) {
+          if (pageOf(k) === pageOf(at)) break;
+          const first =
+            rows[headed.has(k + 1) || RANGE_HEAD.test(foldHead(rows[k + 1]?.text ?? "")) ? k + 2 : k + 1];
+          twice = !!first && first.cells.length === 1 && (lone(first) || /\d|:/.test(first.text));
+          break;
+        }
+        // A line of more cells that gives the table no row is no row's end: a page's foot ("Patient: … |
+        // Page 2 of 2"), or a second range after whose it is ("> 50 years | 0 - 30").
+        if (rows[k]!.cells.length > 1 && tableRow(rows[k]!, from).length) break;
         twice = lone(rows[k]) || /\d|:/.test(rows[k]!.text);
+      }
       const under =
         fit && !from.columns.some(({ kind }) => kind === "range") && lone(next) && !lone(row)
           ? next
