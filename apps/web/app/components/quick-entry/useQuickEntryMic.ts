@@ -12,7 +12,7 @@ import { canListen, listen } from "~/lib/native/dictation";
 
 type Box = Pick<
   ReturnType<typeof useQuickEntry>,
-  "plain" | "text" | "setText" | "parts" | "context" | "read" | "medications" | "providers"
+  "plain" | "text" | "setText" | "context" | "read" | "medications" | "providers"
 >;
 
 /** Where a take is: nothing, the phone getting ready, listening, or the words being written after Stop. */
@@ -49,6 +49,8 @@ export function useQuickEntryMic(q: Box) {
   const take = useRef<Take | null>(null);
   /** Rises when a take is cancelled, so a start still waiting knows it is over. */
   const turn = useRef(0);
+  /** Gives up a start still waiting on the phone. */
+  const starting = useRef<AbortController | null>(null);
   const mounted = useRef(true);
   const box = useRef(q);
   useEffect(() => {
@@ -76,6 +78,7 @@ export function useQuickEntryMic(q: Box) {
     mounted.current = true;
     return () => {
       mounted.current = false;
+      starting.current?.abort();
       void take.current?.cancel();
       take.current = null;
     };
@@ -104,11 +107,14 @@ export function useQuickEntryMic(q: Box) {
       setFailure(null);
       setState("starting");
       const mine = turn.current;
+      const giveUp = (starting.current = new AbortController());
       const started = await listen({
         names: dictationHints(box.current.medications, box.current.providers),
         onPreview: (text) => mounted.current && setPreview(text),
         onEnded: land,
+        signal: giveUp.signal,
       });
+      if (starting.current === giveUp) starting.current = null;
       if (mine !== turn.current) return void ("failed" in started || started.cancel());
       if ("failed" in started) return land(started);
       if (!mounted.current) return void started.cancel();
@@ -123,6 +129,7 @@ export function useQuickEntryMic(q: Box) {
   const cancel = useCallback(() => {
     if (state === "idle" || state === "finishing") return;
     turn.current++;
+    starting.current?.abort();
     void take.current?.cancel();
     take.current = null;
     setState("idle");

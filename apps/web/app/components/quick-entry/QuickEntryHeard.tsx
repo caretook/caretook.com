@@ -95,7 +95,9 @@ export function QuickEntryHeard({ mic, size }: { mic: QuickEntryMic; size: Quick
           </Button>
         </div>
       ) : (
-        <Message tone="error">{failure ? t("heard.failed") : undefined}</Message>
+        <Message tone="error">
+          {failure === "unready" ? t("heard.unready") : failure ? t("heard.failed") : undefined}
+        </Message>
       )}
     </div>
   );
