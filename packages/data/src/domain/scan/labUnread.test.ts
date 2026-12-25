@@ -2647,3 +2647,69 @@ describe("a date that reads two ways rides on its rows as printed, for the revie
     ).toEqual([undefined]);
   });
 });
+
+describe("what the review of the page-by-page rules found", () => {
+  it("a third page has the day of the page right before it, never the first page's past another day", () => {
+    const page = (n: number, name: string, ...dated: string[]) => [
+      "Accession No: ZX-20041",
+      ...dated,
+      "Test\tResult\tUnits\tReference Range",
+      `${name}\t4.1\tg/dL\t3.5-5.0`,
+      `Page ${n} of 3`,
+    ];
+    const read = (...pages: string[][]) =>
+      readAsIs({
+        lines: pages.flatMap((lines, at) => typed(...lines).map((line) => ({ ...line, page: at }))),
+        barcodes: [],
+      }).map((row) => [row.reading.values.name, row.reading.values.day, row.reading.unsure.includes("day")]);
+    expect(
+      read(
+        page(1, "Sodium", "Collected: 03/14/2026"),
+        page(2, "Potassium", "Collected: 04/20/2026"),
+        page(3, "Albumin"),
+      ),
+    ).toEqual([
+      ["Sodium", "2026-03-14", false],
+      ["Potassium", "2026-04-20", false],
+      ["Albumin", "2026-04-20", false],
+    ]);
+    // With no day between them, the first page's still goes on to the third.
+    expect(
+      read(page(1, "Sodium", "Collected: 03/14/2026"), page(2, "Potassium"), page(3, "Albumin")).map(
+        ([, day]) => day,
+      ),
+    ).toEqual(["2026-03-14", "2026-03-14", "2026-03-14"]);
+  });
+
+  it("a heading set in the middle of the page ends the results: what stands under it is no lab value", () => {
+    const cells = (y: number, ...texts: string[]) => texts.map((text, i) => at(i * 200, y, text));
+    const names = (word: ReturnType<typeof at>) =>
+      readAsIs({
+        lines: [
+          at(0, 0, "Collected: 2026-03-04"),
+          ...cells(1, "Test", "Result", "Units", "Reference Range"),
+          ...cells(2, "Albumin", "4.1", "g/dL", "3.5-5.0"),
+          word,
+          ...cells(4, "Aspirin", "81", "mg"),
+          ...cells(5, "Amlodipine", "5", "mg"),
+        ],
+        barcodes: [],
+      }).map((row) => row.reading.values.name);
+    expect(names(at(290, 3, "Medications"))).toEqual(["Albumin"]);
+    expect(names(at(230, 3, "Medications"))).toEqual(["Albumin"]);
+  });
+
+  it("a bracket of numbers in a name stays the name's where a range stands after the value", () => {
+    const [row] = readAsIs({
+      lines: typed("Collected: 03/14/2026", "HIV (1-2) 0.04 S/CO <1.0", "Albumin 4.1 g/dL 3.5-5.0"),
+      barcodes: [],
+    });
+    expect(row?.reading.values).toMatchObject({
+      name: "HIV (1-2)",
+      result: "0.04",
+      unit: "S/CO",
+      rangeText: "<1.0",
+    });
+    // That a range printed first is still read where none follows the value: the describe of that name, above.
+  });
+});

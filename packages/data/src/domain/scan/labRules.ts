@@ -1172,7 +1172,8 @@ function shapeRow(row: PageRow, spanish: boolean, labels: ReadonlySet<string> = 
   // A range in brackets between the name and its value ("Glucose (70-99 mg/dL) 104 H") is the value's own.
   // Only where nothing else could be meant: no number stands in the name before the bracket ("WBC 6.2 (4.0-11.0)
   // 10^3/uL" has its value there), the bracket holds no age or hour ("(18-49 yrs)"), a number comes right after
-  // it ("HIV (1-2) Nonreactive" has the bracket in its name) and no second bracket follows (two tests a line).
+  // it ("HIV (1-2) Nonreactive" has the bracket in its name), no second bracket follows (two tests a line) and
+  // no range stands after the value already ("HIV (1-2) 0.04 S/CO <1.0": the bracket is the name's).
   const first = found ? null : RANGE_FIRST.exec(undotted(row.text));
   if (
     first &&
@@ -1182,7 +1183,8 @@ function shapeRow(row: PageRow, spanish: boolean, labels: ReadonlySet<string> = 
       .some((word) => /^[<>]?\d[\d.,]*$/.test(word)) &&
     !RANGE_OF_AGE.test(first[2]!) &&
     /^[<>]?\d/.test(first[3]!) &&
-    !/[([]/.test(first[3]!)
+    !/[([]/.test(first[3]!) &&
+    !/\s(?:[<>≤≥]\s?=?\s?\d|\d[\d.,]*\s*(?:-|–|—|to)\s*\d)/.test(first[3]!)
   )
     found = read(nameEnd(first[1]!), `${first[3]} ${first[2]}`);
   if (!found) {
@@ -2432,7 +2434,9 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
         now.of === before.of &&
         now.n === before.n + 1
       )
-        goesOnFrom.set(page, goesOnFrom.get(pages[i - 1]!) ?? pages[i - 1]!);
+        // The page right before it, never the report's first: a page between them may name another day, and
+        // then that day is this page's too (`dayAt` asks each page in turn).
+        goesOnFrom.set(page, pages[i - 1]!);
     });
   }
   const dayAt = (
@@ -2740,7 +2744,19 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     if (off && at > 0 && pageOf(at) !== pageOf(at - 1)) off = false;
     // In a table a heading stands where its names do: a word alone under another column is that cell's end
     // (a range wrapped to "Goal" under "<100").
-    const aside = !!table && !!heading && columnAt(table.columns, row.places[0]!)?.column.kind !== "name";
+    // Only as a cell's end shows itself: it starts where a cell of the row right over it starts, on the same
+    // page. A heading set in the middle of the page ("Medications" centered over the values) lines up with none.
+    const over = at > 0 && pageOf(at - 1) === pageOf(at) && !tables[at - 1] ? rows[at - 1]! : null;
+    const wide = row.places[0]
+      ? (row.places[0].right - row.places[0].left) / Math.max(row.text.trim().length, 1)
+      : 0;
+    const aside =
+      !!table &&
+      !!heading &&
+      columnAt(table.columns, row.places[0]!)?.column.kind !== "name" &&
+      !!over?.places.some(
+        (place, k) => k > 0 && Math.abs(place.left - row.places[0]!.left) <= Math.max(wide, 1),
+      );
     if (heading && !aside && OTHER_SECTION.test(heading) && (table || across || off)) {
       [table, across, last, off] = [null, null, null, true];
       continue;
