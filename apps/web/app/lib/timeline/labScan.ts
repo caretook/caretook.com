@@ -245,6 +245,28 @@ export function offeredDay(
 }
 
 /**
+ * No day still to come is a day a sample was taken, however the page names it ("Collected: 06/14/2027", a year
+ * misread): a row's day after `latest` is taken off and waits, unticked, for the person's; one offered for it
+ * (`dayOffer`) isn't offered.
+ */
+const notToCome = (row: ScanRow<LabKey>, latest: string): ScanRow<LabKey> => {
+  const { day, dayOffer, ...rest } = row.reading.values;
+  const late = !!day && day > latest && row.doubt !== "past";
+  const offered = !!dayOffer && dayOffer !== "none" && dayOffer.split("\n")[0]! > latest;
+  if (!late && !offered) return row;
+  const values = { ...rest, ...(day && !late && { day }), ...(dayOffer && !offered && { dayOffer }) };
+  const unsure =
+    late && !row.reading.unsure.includes("day")
+      ? [...row.reading.unsure, "day" as const]
+      : row.reading.unsure;
+  return {
+    ...row,
+    reading: { ...row.reading, values, unsure },
+    ...(late && !row.doubt && { doubt: "unsure" as const, byField: true as const }),
+  };
+};
+
+/**
  * The scanned rows as their days are asked about. A row that asks has no day until it is answered: the one
  * the reader kept, read month first, is nobody's to judge "already here" by, or to save. And a question that
  * needs no asking isn't put: a reading that falls after `latest` (the latest day it can be today, anywhere)
@@ -261,7 +283,7 @@ export const labDaysAsked = (rows: readonly ScanRow<LabKey>[], latest: string): 
     return fits.length === 1 ? fits[0]! : null;
   };
   return rows.map((row) => {
-    if (!asksDay(row)) return row;
+    if (!asksDay(row)) return notToCome(row, latest);
     const ways = dayReadings(row.reading.values.dayAsked)!;
     const way = order(ways.page);
     const { day: _, dayAsked, ...rest } = row.reading.values;

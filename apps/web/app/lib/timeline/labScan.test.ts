@@ -529,6 +529,29 @@ describe("a date that reads two ways", () => {
       expect(dayReadings(one), String(one)).toBeNull();
   });
 
+  it("no day still to come is a sample's: a row's day after the latest day is taken off and asked, and none is offered", () => {
+    const sure = (values: Record<string, string>, unsure: "day"[] = []) => ({
+      reading: { values: { name: "Sodium", result: "139", ...values }, unsure },
+      source: "Sodium 139",
+      ...(unsure.length && { doubt: "unsure" as const, byField: true as const }),
+    });
+    const [late, today, offered, kept] = labDaysAsked(
+      [
+        sure({ day: "2027-06-14" }),
+        sure({ day: "2026-12-25" }),
+        sure({ dayOffer: "2027-06-14\nNext visit 06/14/2027" }, ["day"]),
+        sure({ dayOffer: "2026-10-02\nDate of Service: 10/02/2026" }, ["day"]),
+      ],
+      "2026-12-25",
+    );
+    expect(late).toMatchObject({ reading: { values: { name: "Sodium" }, unsure: ["day"] }, doubt: "unsure" });
+    expect(late!.reading.values.day).toBeUndefined();
+    expect(today).toMatchObject({ reading: { values: { day: "2026-12-25" }, unsure: [] } });
+    expect(today!.doubt).toBeUndefined();
+    expect(offered!.reading.values.dayOffer).toBeUndefined();
+    expect(kept!.reading.values.dayOffer).toBe("2026-10-02\nDate of Service: 10/02/2026");
+  });
+
   it("a row that asks has no day until it is answered: the one read month first is nobody's to judge by", () => {
     expect(days(labDaysAsked([asked("03/04/2026", "2026-03-04")], "2026-12-25"))).toEqual([
       [undefined, true, "unsure"],

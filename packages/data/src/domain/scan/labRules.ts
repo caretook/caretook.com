@@ -190,12 +190,15 @@ const hasSpanishDate = (lines: readonly { text: string }[]) => {
   });
 };
 
+/** What stands after the last date, time or number alone on a line: a digit inside a word ("A1c") parts nothing. */
+const afterNumber = (text: string) => text.replace(/^.*(?<![\p{L}\d])[\d/:.,-]*\d(?!\p{L})/u, "");
+
 /** A day of the week before a date ("Wed Mar 4, 2026"). */
 const WEEKDAY = "(?:mon|tue|wed|thu|fri|sat|sun|lun|mar|mie|jue|vie|sab|dom)[a-z]*";
 /** What names a date on a report, the surest first: when the sample was taken, when it was reported, a bare "Date". */
 const DATE_NAMES: readonly string[][] = [
   [
-    "(?:date |date and time |specimen |sample )?(?:collected|collection|drawn|taken|obtained)(?: date| time| on| at| date time| date and time| date/time)*|date of (?:collection|test|exam|specimen)|(?:collection|collect|specimen|sample|test|draw|exam|screening) date(?:[ /](?:and )?time)?|date of screening|coll(?:d|\\.)?(?: ?(?:dt|date))?|cltd|clct",
+    "(?:(?:health|wellness|biometric|lab|laboratory) )?screening date|(?:date |date and time |specimen |sample )?(?:collected|collection|drawn|taken|obtained)(?: date| time| on| at| date time| date and time| date/time)*|date of (?:collection|test|exam|specimen)|(?:collection|collect|specimen|sample|test|draw|exam) date(?:[ /](?:and )?time)?|date of screening|coll(?:d|\\.)?(?: ?(?:dt|date))?|cltd|clct",
     "fecha (?:y hora )?de (?:la )?(?:toma|recoleccion|extraccion|muestra|obtencion|examen|estudio|analisis|coleccion|recogida)(?: de (?:la )?muestra)?|toma de (?:la )?muestra|recolectad[oa](?: el)?|tomad[oa](?: el)?|fecha de la prueba|f\\.? ?(?:de )?(?:extr|extraccion|toma|muestra)",
   ],
   [
@@ -273,8 +276,7 @@ function datesIn(rows: readonly PageRow[]): Dated[] {
             : cells.map((cell) => new RegExp(`^(?:${pattern})[ :.-]*(${DATE})`).exec(cell)).find(Boolean);
         // "Next test date", "Last collected": the words before the name say it is another day's.
         // Only the words right before it: what stands before another label's date is that label's.
-        if (inLine && NOT_THE_DAY.test(inLine.input.slice(0, inLine.index + 1).replace(/^.*\d/, "")))
-          continue;
+        if (inLine && NOT_THE_DAY.test(afterNumber(inLine.input.slice(0, inLine.index + 1)))) continue;
         if (inLine) {
           // A word for the taking in small letters inside other words ("compared with specimen collected
           // 01/15/2026") names no day. One written as a label does, wherever it stands on its line: a
@@ -290,9 +292,13 @@ function datesIn(rows: readonly PageRow[]): Dated[] {
           if (
             /^(?:obtained|taken|tomad[oa])/.test(inLine[0].replace(/^[^\p{L}]+/u, "")) &&
             (/\p{L}$/u.test(before) ||
-              (!before && /^\p{L}[\p{L} ]*$/u.test(over) && over.split(" ").length <= 4))
+              (!before && /^\p{L}[^\d:]*$/u.test(over) && over.split(" ").length <= 4))
           )
             continue;
+          // A screening's date is the sample's only where nothing says what was screened ("Depression
+          // screening date", "Mammogram screening date"): a health, wellness, biometric or lab screening is
+          // part of the name.
+          if (/screening date/.test(inLine[0]) && /\p{L}$/u.test(before)) continue;
           const raw = lower(row.text);
           const dated = raw.indexOf(inLine[1]!);
           const cased = row.text.normalize("NFD").replace(/\p{M}/gu, "").replace(/\s+/g, " ");
@@ -304,11 +310,10 @@ function datesIn(rows: readonly PageRow[]): Dated[] {
           const placed =
             label ||
             !before ||
-            /(?:\d|\b[ap]m)$/.test(before) ||
+            // After a date, a time or a number alone; a digit that ends a word ("B12", "A1c") is a name's.
+            /(?:(?:^|\s)[\d/:.,-]*\d|\b[ap]m)$/.test(before) ||
             cells.some((_, k) => cells.slice(0, k).join(" ").trim() === before) ||
-            (dated > 0 && /:\s*$/.test(raw.slice(0, dated))) ||
-            // "drawn on" right before its date says when the blood was taken, in a letter's sentence too.
-            (dated > 0 && /\bdrawn on\s*$/.test(raw.slice(0, dated)));
+            (dated > 0 && /:\s*$/.test(raw.slice(0, dated)));
           // A month's name with a time right after it has no year: the hour is none ("4 Mar 08:15").
           const timed = new RegExp(`(?:${MONTH_NAME})\\.? \\d{1,2}:\\d{2}`).test(raw);
           if (rank > 0 || placed)
@@ -3880,7 +3885,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
         return otherDays(k)
           .filter((_, i) => {
             // What stands before the line's first date says whose it is; a later date on the line counts.
-            const before = i ? "" : line.slice(0, line.search(new RegExp(DATE))).replace(/^.*\d/, "");
+            const before = i ? "" : afterNumber(line.slice(0, line.search(new RegExp(DATE))));
             return !NOT_THE_DAY.test(before);
           })
           .map((day) => ({ day, printed }));

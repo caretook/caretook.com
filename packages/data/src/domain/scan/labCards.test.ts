@@ -600,9 +600,36 @@ describe("a date nobody proved the day of taking is offered, never taken", () =>
   it("a screening's date and a sample's are the day of taking", () => {
     expect(days("Screening Date: 08/14/2026 | Fasting: Yes")).toBe("2026-08-14 |  | sure");
     expect(days("Sample collected: March 3, 2026 | Report date: March 7, 2026")).toBe("2026-03-03 |  | sure");
-    // In a letter's sentence, under the letter's own date.
+    expect(days("Biometric screening date: 08/14/2026")).toBe("2026-08-14 |  | sure");
+  });
+
+  it("a date inside a sentence never proves the day: it may be an earlier sample's, or one to come", () => {
+    // Under the letter's own date: two dates, so nothing is offered either.
     expect(days("May 7, 2026", "Here are the results of the blood work drawn on May 4, 2026.")).toBe(
-      "2026-05-04 |  | sure",
+      " | none | asked",
     );
+    for (const sentence of [
+      "Your A1c drawn on 11/02/2025 was 7.2 %. Here are your new results:",
+      "Compared with the labs drawn on November 2, 2025, your new results are better.",
+      "Blood cultures drawn on 02/01/2026 were negative.",
+      "Your previous HbA1c, drawn on 11/02/2025, was 7.2 %.",
+      "Next vitamin B12 drawn on 06/14/2026",
+    ])
+      expect(days("March 16, 2026", "Dear Ms. Sampleton,", sentence), sentence).toMatch(/^ \| .* \| asked$/);
+    // Alone on its page it is the offer, one tap.
+    expect(days("Blood cultures drawn on 02/01/2026 were negative.")).toBe(
+      " | 2026-02-01 <- Blood cultures drawn on 02/01/2026 were negative. | asked",
+    );
+  });
+
+  it("a screening's date is the sample's only where nothing else was screened", () => {
+    for (const what of ["Depression", "Mammogram", "Colonoscopy"])
+      expect(days("Visit date: 03/14/2026", `${what} screening date: 10/01/2025`), what).toMatch(
+        /^ \| .* \| asked$/,
+      );
+  });
+
+  it("what was obtained under a line of words is nobody's to guess, whatever marks the words carry", () => {
+    expect(days("Consent form (HIPAA)", "Obtained: 01/05/2026")).toMatch(/^ \| .* \| asked$/);
   });
 });
