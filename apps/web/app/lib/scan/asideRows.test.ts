@@ -228,6 +228,19 @@ test("an answer can be changed and taken back; a tick given by hand is the perso
   expect(headingAnswer(HEADED, back, FIRST)).toBeNull();
 });
 
+test("a row the person unticked after Yes stays so when Yes is given again", () => {
+  const yes = answerHeading(HEADED, reviewRows(HEADED, RULES), RULES, FIRST, "yes");
+  const unticked = tickRow(yes, 0, RULES);
+  const again = answerHeading(
+    HEADED,
+    answerHeading(HEADED, unticked, RULES, FIRST, null),
+    RULES,
+    FIRST,
+    "yes",
+  );
+  expect(ticked(again)).toEqual([false, false, true, false, false]);
+});
+
 test("rows all ticked by hand have answered their heading", () => {
   const rows = tickRow(tickRow(reviewRows(HEADED, RULES), 3, RULES), 4, RULES);
   expect(headingAnswer(HEADED, rows, SECOND)).toBe("yes");

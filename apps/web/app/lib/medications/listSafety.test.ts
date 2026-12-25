@@ -1642,6 +1642,48 @@ describe("a heading over rows, where headings are all that holds the list", () =
     ]);
   });
 
+  // A fresh reader's finds: each would have let a Yes tick a row under words the question did not show.
+  it.each([
+    [
+      "a medicine listed again under a second heading",
+      ["Cedar Hollow Hospital", B[0]!, A[0]!, "Tried and failed", B[0]!],
+    ],
+    [
+      "a remark about the rows above",
+      ["Cedar Hollow Hospital", ...A, "The two above are her sister's", B[0]!],
+    ],
+    [
+      "a remark about rows it points at",
+      ["Cedar Hollow Hospital", ...A, "Never picked up either of these", B[0]!],
+    ],
+    ["a sentence between medicines", ["Cedar Hollow Hospital", ...A, "She threw the first one out", B[0]!]],
+    ["a medicine no list has, by its name alone", ["Turmeric", ...A]],
+    ["such a name under a letterhead", ["Cedar Hollow Hospital", "Ashwagandha", ...A]],
+    ["a product by its form", ["Elderberry gummies", ...A]],
+    ["a product by its kind", ["Joint supplement", ...A]],
+    ["a pill by its nickname", ["Water pill", ...A]],
+    ["a plain heading that opens another part", ["MEDS FOR A MIGRAINE", B[0]!, "Dad's medications", A[0]!]],
+    ["a plain heading after a part that failed", ["Tried and failed", B[0]!, "Current medications", ...A]],
+  ])("asks nothing with %s, and shows every line that holds the rows", (_, lines) => {
+    const rows = rowsOf(...lines);
+    expect(rows.filter(({ why }) => why?.kind === "heading")).toEqual([]);
+    expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
+  });
+
+  it("asks nothing where a plain heading opens the next page's part", () => {
+    const rows = target.readRows({
+      lines: [
+        { text: "Tried and failed", page: 0 },
+        { text: B[0]!, page: 0 },
+        { text: "Current medications", page: 1 },
+        { text: A[1]!, page: 1 },
+      ],
+      barcodes: [],
+    });
+    expect(rows.filter(({ why }) => why?.kind === "heading")).toEqual([]);
+    expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
+  });
+
   // Where anything else holds the list, no question is asked: the lines show, and the person ticks what is right.
   it.each([
     [

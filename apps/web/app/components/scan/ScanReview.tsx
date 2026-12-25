@@ -444,12 +444,7 @@ export function ScanReview<Key extends string>({
         tagDoubt={!!tag && !!groups?.by && row.unsure.includes(groups.by)}
         look={look}
         aside={dayOnly(row)}
-        out={
-          !row.ticked &&
-          headings.some(
-            (heading) => heading.ids.includes(row.id) && headingAnswer(found, rows, heading) === "no",
-          )
-        }
+        out={!!row.out && !row.ticked}
         error={error}
         onOpen={(key) => openRow(row.id, key)}
         onSettle={(key) => setRows((now) => settleRow(now, row.id, key, rules))}
@@ -538,7 +533,12 @@ export function ScanReview<Key extends string>({
           {one && <ul>{rows.map((row) => item(row))}</ul>}
           {asked &&
             headings.map((heading) => (
-              <section key={heading.key} data-scan-headed="">
+              <section
+                key={heading.key}
+                // A rule over every question after the first, with more room than a row's: a group reads as one.
+                className="border-base-300 mt-3 border-t pt-1 first:mt-0 first:border-t-0 first:pt-0"
+                data-scan-headed=""
+              >
                 <ReviewHeading
                   lines={heading.lines}
                   answer={headingAnswer(found, rows, heading)}

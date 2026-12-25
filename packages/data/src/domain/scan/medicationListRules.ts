@@ -3406,9 +3406,18 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
   const headings = ((): string[][] | null => {
     const held = [...untied.entries()];
     if (!held.length || held.some(([page]) => barred.has(page))) return null;
+    // A product no list has may stand alone on a line by its name, its form or its kind ("Turmeric",
+    // "Elderberry gummies", "Water pill"): asked about as a heading, it would have no row and nobody would miss it.
+    const product = (line: string) =>
+      words(line).length < 2 ||
+      words(line).some((word) => FORM_SAID.has(word)) ||
+      /(?<![\p{L}])(?:pills?|tablets?|tabs?|capsules?|caps|softgels?|gumm(?:y|ies)|chews?|drops|inhalers?|patch(?:es)?|shots?|injections?|insulin|vitamins?|supplements?|cream|tea|oil|extract)(?![\p{L}])/iu.test(
+        line,
+      );
     const heads = (line: string) =>
       overEntry.has(line) &&
       words(line).length <= 12 &&
+      !product(line) &&
       !SUPPLY_SLOT.test(line) &&
       !startsDirections(line) &&
       strengthIn(line) === null &&
@@ -3433,10 +3442,27 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
       const first = row.source.split("\n")[0]!.trim();
       const here = rows.findIndex((one, i) => i > last && one.text.trim() === first);
       if (here < 0) return null;
-      const above = rows
-        .slice(last + 1, here)
-        .map((one) => one.text.trim())
-        .filter((text) => lines.has(text));
+      const gap = rows.slice(last + 1, here);
+      const above = gap.map((one) => one.text.trim()).filter((text) => lines.has(text));
+      if (over.length > 0) {
+        // A plain heading between medicines opens another part ("Current medications" after "Tried and failed"):
+        // the heading before it heads no row after it, and which rows are whose no question would say.
+        if (
+          gap.some(
+            (one) => !lines.has(one.text.trim()) && (isPlainHeading(one.text) || headingOf(one) !== null),
+          )
+        )
+          return null;
+        // Between medicines a line may speak of the rows above it ("The two above are her sister's"): only one
+        // shaped as a heading is asked about of the rows below, and none that points.
+        const shaped = (text: string) =>
+          (!/\p{Ll}/u.test(text) ||
+            /:\s*$/.test(text) ||
+            HEADING_SHAPE.test(text) ||
+            words(text).length <= 3) &&
+          !/(?<![\p{L}])(?:these|those|above|below|either|both|ones?)(?![\p{L}])/iu.test(text);
+        if (!above.every(shaped)) return null;
+      }
       if (above.length) current = [...new Set(above)];
       if (!current.length) return null;
       over.push(current);
@@ -3752,6 +3778,13 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
       ({ reading }) => !!reading.values.name && key(reading.values.name) === key(name),
     ))
       found[found.indexOf(one)] = said(one, row.text, one.doubt === "stopped" ? "stopped" : "unsure");
+  // A row folded into its twin since (a medicine listed again under another heading) took its heading with it:
+  // then no question says all that the page says, and the lines hold the rows as lines nothing read.
+  if (headings && found.filter((row) => row.why?.kind === "heading").length < headings.length) {
+    const lines = [...new Set(headings.flat())];
+    for (const [at, row] of found.entries())
+      if (row.why?.kind === "heading") found[at] = { ...row, why: { kind: "unread", lines } };
+  }
   return {
     // Under a time of day the row's own directions give no time to propose ("daily" under BEDTIME): it waits.
     rows: found.map(({ head, byField, last: _last, opens: _opens, ...row }) =>
