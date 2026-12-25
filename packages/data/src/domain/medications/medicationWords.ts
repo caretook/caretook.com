@@ -90,7 +90,6 @@ export const FORM_WORDS: Record<string, MedicationForm> = {
   gel: "cream",
   ointment: "ointment",
   spray: "spray",
-  sprays: "spray",
   powder: "powder",
 };
 

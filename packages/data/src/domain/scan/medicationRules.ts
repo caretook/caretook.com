@@ -270,6 +270,7 @@ const LABEL_FORMS: Record<string, MedicationForm> = {
   suppository: "other",
   suppositories: "other",
   // A pharmacy's short words for an ointment and a powder.
+  sprays: "spray",
   oint: "ointment",
   pwd: "powder",
   pwdr: "powder",
