@@ -1048,7 +1048,7 @@ describe("medicationTarget's rules, filling first", () => {
 
   it("reads a powder that is inhaled as an inhaler", () => {
     expect(fill("EXAMPLOL 62.5-25 MCG INHALATION POWDER").form).toBe("inhaler");
-    expect(fill("EXAMPLOL 17 G POWDER").form).toBe("other");
+    expect(fill("EXAMPLOL 17 G POWDER").form).toBe("powder");
   });
 
   it("never calls a spray a liquid for the word beside it", () => {
@@ -1172,8 +1172,8 @@ describe("medicationTarget's rules, filling first", () => {
 
     expect(fill("INSULIN EXAMPLE 100 UNITS/ML PEN").form).toBe("injection");
     // An ointment is no cream, and the app has no form for it, a spray or a powder yet.
-    expect(fill("MUPIROCIN 2 % OINTMENT").form).toBe("other");
-    expect(fill("FLUTICASONE 50 MCG NASAL SPRAY").form).toBe("other");
+    expect(fill("MUPIROCIN 2 % OINTMENT").form).toBe("ointment");
+    expect(fill("FLUTICASONE 50 MCG NASAL SPRAY").form).toBe("spray");
     expect(fill("ESTRADIOL 0.05 MG/24 HR PATCH")).toMatchObject({ strength: "0.05 mg/24 hr", form: "patch" });
   });
 
@@ -2020,16 +2020,23 @@ describe("the form a label's words say, each beside its neighbours", () => {
     ["INHALATION SPRAY", "inhaler", "inhaler"],
     ["INHALER", "inhaler", "inhaler"],
     ["INHALATION CAPSULES", null, null],
-    ["NASAL SPRAY", "other", "other"],
-    ["NASAL SPRAY SUSPENSION", "other", null],
-    ["NASAL SOLN SPRAY", "other", "other"],
-    ["SPRAY", "other", "other"],
-    ["POWDER", "other", "other"],
+    // Ointment, spray and powder are forms of their own (B-3692); before, each was "other".
+    ["NASAL SPRAY", "spray", "other"],
+    ["NASAL SPRAY SUSPENSION", "spray", null],
+    ["NASAL SOLN SPRAY", "spray", "other"],
+    ["SPRAY", "spray", "other"],
+    ["TOPICAL SPRAY", "spray", "other"],
+    ["POWDER", "powder", "other"],
+    ["TOPICAL PWD", "powder", null],
+    ["POLVO", "powder", null],
     ["POWDER FOR ORAL SUSPENSION", null, null],
     ["POWDER FOR SUSPENSION", null, null],
     ["CREAM", "cream", "cream"],
     ["TOPICAL CREAM", "cream", "cream"],
-    ["OINTMENT", "other", "other"],
+    ["OINTMENT", "ointment", "other"],
+    ["OINT", "ointment", null],
+    ["UNGÜENTO", "ointment", null],
+    ["POMADA", "ointment", "other"],
     ["CREAM OINTMENT", null, null],
     ["SUPPOSITORY", "other", "other"],
     ["PATCH", "patch", "patch"],
