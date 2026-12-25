@@ -423,7 +423,11 @@ const FLAG_LETTER = /^(?:h|hh|l|ll|a|aa|c|ch|cl)$/;
  * anything else ("sent to an outside lab"). Set for the length of one read.
  */
 let pageLegend: ReadonlyMap<string, Flag | "note"> | undefined;
-/** Each page's own legend, by its number: `pageLegend` is the one of the row being read. */
+/**
+ * Each page's own legend, by its number. `pageLegend` is the one of the row being read, and only while it is
+ * read: set at each row of the main reading, in `push` and in `byLegend`, each putting back what it found, and
+ * none between them. So no row is ever read by the legend of the page read last.
+ */
 let legends: ReadonlyMap<number, ReadonlyMap<string, Flag | "note"> | undefined> | undefined;
 const LEGEND =
   /(?:^|[\s,;:(])([a-z*!↑↓]{1,2})\s?[=:]\s?([a-z ]+?)(?=\s*(?:[,;.)]|$|\s[a-z*!↑↓]{1,2}\s?[=:]))/g;
@@ -2530,7 +2534,9 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       fields?: readonly LabKey[];
     } = {},
   ) => {
-    // The legend of the row's own page, whenever the row is made: a headerless row is made after the rest.
+    // The legend of the row's own page for as long as the row is made, whoever makes it and when (a headerless
+    // row is made after the rest): what was in hand before comes back after.
+    const outer = pageLegend;
     pageLegend = legends?.get(pageOf(at));
     // A unit printed in brackets after the name ("Iron (ug/dL)") is the row's unit, not the name's end. One
     // that is a medicine's or a body's shows the row to be no lab value, unless a range says it is one.
@@ -2654,7 +2660,18 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       ...(from && { table: from.table, shown: from.shown || !!parted?.lab }),
       ...(column !== undefined && { dated: true as const }),
     });
+    pageLegend = outer;
     return left.length > 0 || fields.some((key) => key !== "day");
+  };
+  /** A reading of row `at` by its own page's legend, with what was in hand before put back after. */
+  const byLegend = <Read>(at: number, read: () => Read): Read => {
+    const outer = pageLegend;
+    pageLegend = legends?.get(pageOf(at));
+    try {
+      return read();
+    } finally {
+      pageLegend = outer;
+    }
   };
   let table: Table | null = null;
   let across: Across | null = null;
@@ -2850,6 +2867,8 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     loose.push({ row: one, at, ...(table && { under: true as const }) });
     at += one.rows - 1;
   }
+  // No row is in hand now: no page's legend holds until one is read again (`push`, `byLegend`).
+  pageLegend = undefined;
   // Lines with no header are a report's only when enough of them show it, or one is a block with its own
   // words; then a plain "name value" line beside one is a value too, unsure. Under a table that gave values, a
   // test's history is the report's too, whatever its lines show.
@@ -2893,7 +2912,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
           (word) =>
             new RegExp(`^${COMPARED}$`).test(word) ||
             ((word.length > 1 || /[↑↓*!]/.test(word)) &&
-              labFlagOf(word, pageSpanish ?? looseSpanish) !== undefined),
+              byLegend(at, () => labFlagOf(word, pageSpanish ?? looseSpanish)) !== undefined),
         ))
     );
   };
@@ -2920,7 +2939,10 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     )
       continue;
     const said = over.text.trim();
-    if (!isBlockName(said, pageSpanish ?? looseSpanish) || !(/,$/.test(said) || /^[\p{Ll}\d]/u.test(name)))
+    if (
+      !byLegend(one.at - 1, () => isBlockName(said, pageSpanish ?? looseSpanish)) ||
+      !(/,$/.test(said) || /^[\p{Ll}\d]/u.test(name))
+    )
       continue;
     one.row = {
       ...one.row,
