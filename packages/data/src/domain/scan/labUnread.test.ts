@@ -2716,6 +2716,33 @@ describe("a date that reads two ways rides on its rows as printed, for the revie
   });
 });
 
+describe("a later page's row under date columns", () => {
+  const read = (...rows: string[]) =>
+    readAsIs({
+      lines: [
+        ...typed(
+          "Test\tUnits\tReference Range\t2026-03-04\t2026-01-10",
+          "Free T4\tng/dL\t0.8-1.8\t1.1\t1.2",
+        ).map((line) => ({ ...line, page: 0 })),
+        ...typed(...rows).map((line) => ({ ...line, page: 1 })),
+      ],
+      barcodes: [],
+    })
+      .filter((row) => row.reading.values.name !== "Free T4")
+      .map(({ reading: { values } }) => [values.name, values.result, values.unit]);
+
+  it("a value printed as less or more than a number, with its flag, is a value: each column's is read", () => {
+    expect(read("TSH\tmIU/L\t0.4-4.0\t<0.01 L\t2.1")).toEqual([
+      ["TSH", "<0.01", "mIU/L"],
+      ["TSH", "2.1", "mIU/L"],
+    ]);
+    expect(read("eGFR\tmL/min\t>59\t>60\t58 L")).toEqual([
+      ["eGFR", ">60", "mL/min"],
+      ["eGFR", "58", "mL/min"],
+    ]);
+  });
+});
+
 describe("what the review of the page-by-page rules found", () => {
   it("a third page has the day of the page right before it, never the first page's past another day", () => {
     const page = (n: number, name: string, ...dated: string[]) => [

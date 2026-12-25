@@ -2289,6 +2289,8 @@ const saidByPage = (lines: ScanText["lines"]): Map<number, DateOrder> => {
   return new Map([...pages].map(([page, own]) => [page, orderSaid(own)]));
 };
 
+/** A value printed as less or more than one number, with or without its flag's letter. */
+const BOUND_VALUE = /^[<>≤≥]\s?=?\s?\d[\d.,]*(?:\s+[A-Za-z*]{1,2})?$/;
 /**
  * Whether a row's cells are each what their column of a table holds: a number or a result's word under a
  * result's or a date's heading, no bare number under the units'. Asked of a row on a
@@ -2301,7 +2303,8 @@ const fits = (row: PageRow, { columns, days }: Table) =>
     const valued = at?.column.kind === "result" || (!!at && days.has(at.column));
     if (valued)
       return (
-        !RANGE_ALONE.test(fold(text)) &&
+        // Less or more than one number is a value as often as a range ("<0.01 L"); a range of two is none.
+        (BOUND_VALUE.test(text) || !RANGE_ALONE.test(fold(text))) &&
         (!!numberAt(text) ||
           RESULT_WORDS.test(text) ||
           QUALITATIVE.test(text) ||
