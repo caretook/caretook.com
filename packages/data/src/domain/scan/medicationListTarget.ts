@@ -35,12 +35,20 @@ const fieldsFor = (matchName: LabelLists["matchName"]): readonly ScanField<Liste
 
 /**
  * How much a text is a medication list: its rows that name a listed medicine and say a strength or how to take
- * it. One such row is a label, or a mention, unless the page says it is stopped.
+ * it. One such row is a label, or a mention, unless the page says it is stopped or printed it twice.
  */
 export const weighList = (rows: readonly ScanRow<ListedField>[]) => {
-  const proven = rows.filter(
-    ({ reading: { values } }) => values.name && (values.strength || values.directions),
-  ).length;
+  // A row two printed lines were made into stands for both: the page listed the medicine twice, as no label does.
+  const printed = ({ reading: { values }, source }: ScanRow<ListedField>) => {
+    const names = [values.nameRead, values.name].flatMap((name) => (name ? name.toLowerCase() : []));
+    return Math.max(
+      1,
+      source.split("\n").filter((line) => names.some((name) => line.toLowerCase().includes(name))).length,
+    );
+  };
+  const proven = rows
+    .filter(({ reading: { values } }) => values.name && (values.strength || values.directions))
+    .reduce((sum, row) => sum + printed(row), 0);
   if (proven >= 2) return proven;
   // One medicine the page says is stopped is a list of one: a label has no way to say stopped, and would add
   // it as taken now.

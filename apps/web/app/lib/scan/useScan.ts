@@ -1,4 +1,5 @@
 import type { Reading, ScanCue, ScanLine, ScanText } from "@caretook/data/domain";
+import { errorKind } from "./barcode";
 import type { FileRefusal } from "~/lib/documents/documentFile";
 import type { CaptureFailure, StillText } from "~/lib/native/textCapture";
 import type { OneReader, ScanFound, ScanMatch, ScreenReader } from "./scanFound";
@@ -399,7 +400,11 @@ export function useScan<Kind extends string>({
     const text = live.current.text();
     // The phone's model failing leaves what the rules read: that is the record as shown.
     const read = live.current.final();
-    const sorted = await sortScan(shown.target, text, read).catch(() => read);
+    const sorted = await sortScan(shown.target, text, read).catch((error: unknown) => {
+      // Said, not dropped: only a fault in the rules lands here, and nothing else would tell.
+      console.warn("Scan: sorting the record failed; what the rules read stands", errorKind(error));
+      return read;
+    });
     if (mine !== turn.current) return;
     hand({
       text: scanLinesText(text),

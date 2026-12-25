@@ -4,6 +4,7 @@ import {
   medicationListTarget,
   nearDrug,
   nearestDrugs,
+  weighList,
 } from "@caretook/data/domain";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -452,6 +453,12 @@ describe("a list of more than one page or person", () => {
     expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
   });
 
+  it('takes a foot\'s "your" for no second list', () => {
+    expect(sure("Your medications", ...KEPT, "Keep this page for your records")).toEqual(
+      sure("Medications", ...KEPT, "Keep this page for your records"),
+    );
+  });
+
   it("ticks nothing where one list is mine and the other is someone's", () => {
     expect(sure("My meds", ...KEPT, "Mom's meds", KEPT[0]!, "Warfarin 5 mg - 1 tablet daily")).toEqual([]);
   });
@@ -492,4 +499,17 @@ describe("a time or a day over rows that nothing else heads", () => {
       ).toEqual([]);
     },
   );
+});
+
+describe("which reader a text is for", () => {
+  it("is a list where the page printed one medicine twice, however its rows were made one", () => {
+    const text = ["Metformin 500 mg tablet", "Metformin 500 mg tablet", "Throw away both bottles"];
+    const rows = rowsOf(...text);
+    expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
+    expect(weighList(rows)).toBeGreaterThanOrEqual(2);
+  });
+
+  it("is no list for one medicine printed once", () => {
+    expect(weighList(rowsOf("Metformin 500 mg tablet", "Take 1 tablet twice daily"))).toBe(0);
+  });
 });

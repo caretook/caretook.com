@@ -158,15 +158,23 @@ const REACH =
 const TITLES = new Set(
   "dr dra doctor doctora nurse enfermera enfermero mr mrs ms miss sr sra srta aunt uncle tia tio".split(" "),
 );
-const CALENDAR = new Set(
-  (
-    "monday tuesday wednesday thursday friday saturday sunday january february march april may june july august " +
-    "september october november december lunes martes miercoles jueves viernes sabado domingo enero febrero marzo " +
-    "abril mayo junio julio agosto septiembre octubre noviembre diciembre i " +
-    // Who a note is from or for, as a family writes it.
-    "mum mom mama mami mother dad papa papi father grandma grandpa granny nana abuela abuelo"
+const WEEKDAY_WORDS =
+  "monday tuesday wednesday thursday friday saturday sunday lunes martes miercoles jueves viernes sabado domingo".split(
+    " ",
+  );
+/** Who a note is from or for, as a family writes it. */
+const FAMILY_WORDS =
+  "mum mom mama mami mother dad papa papi father grandma grandpa granny nana abuela abuelo".split(" ");
+/** A day of the week over rows says how often ("Sunday meds"). */
+const WEEKDAYS = new Set(WEEKDAY_WORDS);
+const CALENDAR = new Set([
+  ...WEEKDAY_WORDS,
+  ...(
+    "january february march april may june july august september october november december enero febrero marzo " +
+    "abril mayo junio julio agosto septiembre octubre noviembre diciembre i"
   ).split(" "),
-);
+  ...FAMILY_WORDS,
+]);
 /**
  * Whether a line holds a word written large that is no sentence's first, no day or month, and no person's name
  * after a title ("Dr. Amari", "nurse Ann Example"): it may be a medicine's name that no list has. A line all in
@@ -525,7 +533,7 @@ const HEADING_PLAIN = new Set(
  * "RETURN PHARMACY", "Before Surgery"): no shape of a name is told from a word of change.
  */
 const isPlainHeading = (text: string): boolean => {
-  // Parts set off by a mark are each judged alone ("Corner Pharmacy - 12 Main St - 555-555-0142").
+  // Parts set off by a mark are each judged alone ("Medications - March 2026").
   const set = text.split(/\s+[-–—|·]\s+/).filter((part) => part.trim());
   return set.length > 1 ? set.every(plainTitle) : plainTitle(text);
 };
@@ -548,14 +556,11 @@ const plainTitle = (text: string) => {
 /** How many times in a day or a week, said outright: twice on one row is two answers. */
 const TIMES_A_DAY =
   /(?<![\p{L}])(?:once|twice|\d+\s*(?:times|x|veces)|una vez|dos veces)\s+(?:(?:a|per|each|every|al|por)\s+)?(?:day|daily|week|weekly|d[ií]a|semana)(?![\p{L}])/giu;
-const WEEKDAYS = new Set(
-  "monday tuesday wednesday thursday friday saturday sunday lunes martes miercoles jueves viernes sabado domingo".split(
-    " ",
-  ),
-);
 /** A word for whose list it is. */
-const OWNER =
-  /(?<![\p{L}])(?:my|your|his|her|our|their|mi|mis|su|sus|mum|mom|mama|mami|mother|dad|papa|papi|father|grandma|grandpa|granny|nana|abuela|abuelo)(?:['’]?s)?(?![\p{L}])/iu;
+const OWNER = new RegExp(
+  `(?<![\\p{L}])(?:my|your|his|her|our|their|mi|mis|su|sus|${FAMILY_WORDS.join("|")})(?:['’]?s)?(?![\\p{L}])`,
+  "iu",
+);
 
 /** What a short line says the rows under it are, or null when it's no heading. */
 const headingOf = (row: PageRow): Part | null => {
@@ -1405,7 +1410,7 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
     // A line under a directions label is no medicine, whatever its shape ("Directions  2 puffs every morning").
     const labelled = row.cells.length === 1 && DIRECTIONS_LABEL.test(row.text);
     // Over the first medicine, a line with a phone number or an address that names no medicine and says no
-    // strength or form opens none ("Corner Pharmacy - 12 Main St - 555-555-0142"): it is the page's head.
+    // strength or form opens none ("Medications - March 2026"): it is the page's head.
     const reached =
       !begun &&
       row.cells.length === 1 &&
@@ -2827,7 +2832,16 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
             !words(said).some(listed) &&
             // And every word of it is a title's own: "Throw away" over a list says what no rule reads.
             isPlainHeading(said.replace(LEAD, "")));
-        if (harmless && kind !== "allergies" && kind !== "other" && OWNER.test(said)) owners.add(said.trim());
+        // A heading or a title only: a page's foot says "your" of no list ("Keep this for your records").
+        if (
+          harmless &&
+          kind !== "allergies" &&
+          kind !== "other" &&
+          OWNER.test(said) &&
+          !pageNote(said) &&
+          isPlainHeading(said.replace(LEAD, ""))
+        )
+          owners.add(said.trim());
         if (!harmless) {
           untie(pageOf(one.other), "unread", said);
           // A line that names a medicine and is no row's own speaks of that medicine: never an aside. Nor is a
@@ -3480,7 +3494,14 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
   return {
     // Under a time of day the row's own directions give no time to propose ("daily" under BEDTIME): it waits.
     rows: found.map(({ head, ...row }) =>
-      head ? { ...row, source: `${head}\n${row.source}`, doubt: row.doubt ?? ("unsure" as const) } : row,
+      head
+        ? {
+            ...row,
+            source: `${head}\n${row.source}`,
+            // The page's own hold is no less: one tap on its aside ticks no row that waits for its time.
+            doubt: row.doubt && row.doubt !== "page" ? row.doubt : ("unsure" as const),
+          }
+        : row,
     ),
     unread,
   };
