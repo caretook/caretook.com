@@ -3940,3 +3940,52 @@ describe("a report that parts its results in two columns, in range and out of it
     ).toEqual(["GLUCOSE 134 mg/dL 65-99 high 2026-06-09", "CREATININE 1.19 mg/dL 0.70-1.28 2026-06-09"]);
   });
 });
+
+describe("a header on two lines, and a laboratory's code after each name", () => {
+  const page = (...lines: [string, number, number][]) =>
+    readAsIs({
+      lines: lines.map(([text, x, y]) => ({ text, box: { x, y, width: text.length * 5, height: 8 } })),
+      barcodes: [],
+    }).map((row) => said({ ...row.reading.values, day: undefined }));
+  const report = (...foot: [string, number, number][]): [string, number, number][] => [
+    ["Date collected: 08/21/2026", 38, 93],
+    ["Current Result and", 217, 127],
+    ["Test", 38, 138],
+    ["Flag", 217, 138],
+    ["Units", 422, 138],
+    ["Reference Interval", 487, 138],
+    ["WBC 01", 38, 182],
+    ["11.3 High", 217, 182],
+    ["x10E3/uL", 422, 182],
+    ["3.4-10.8", 487, 182],
+    ["Glucose 02", 38, 206],
+    ["103 High", 217, 206],
+    ["mg/dL", 422, 206],
+    ["70-99", 487, 206],
+    ...foot,
+  ];
+
+  it("joins the first words of a heading standing over it, and takes off the codes the page's own list explains", () => {
+    expect(
+      page(
+        ...report(
+          ["01 NGTN Northgate Tennyson, 5 Cedar Commons, Tennyson, NC 27000", 38, 300],
+          ["02 NGBR Northgate Briarwood, 212 Assay Drive, Briarwood, NJ 07000", 38, 310],
+        ),
+      ),
+    ).toEqual(["WBC 11.3 x10E3/uL 3.4-10.8 high", "Glucose 103 mg/dL 70-99 high"]);
+  });
+
+  it("leaves a number after a name where no list explains it", () => {
+    expect(page(...report())).toEqual([
+      "WBC 01 11.3 x10E3/uL 3.4-10.8 high",
+      "Glucose 02 103 mg/dL 70-99 high",
+    ]);
+    // A list that explains one code only proves nothing of the other.
+    expect(
+      page(...report(["01 NGTN Northgate Tennyson, 5 Cedar Commons, Tennyson, NC 27000", 38, 300])).map(
+        (row) => row.slice(0, 10),
+      ),
+    ).toEqual(["WBC 01 11.", "Glucose 02"]);
+  });
+});

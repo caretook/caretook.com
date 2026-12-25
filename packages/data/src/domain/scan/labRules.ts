@@ -2719,8 +2719,107 @@ const RANGE_WORDS_LINE = new RegExp(
 );
 
 /** One report's rows. `notUs`: a date somewhere in what was scanned can't be U.S. */
+/**
+ * A header whose headings stand on two lines with their feet level: the first words of a long one stand alone on
+ * the line over it ("Current Result and" over "Test | Flag | Previous Result and Date"). Where the line under
+ * heads no lab's table as it stands and does once each cell over it is read with the cell under, the two are
+ * one header. Told by the headings alone: the upper line has no digit, fewer cells, and each stands over one.
+ */
+function joinHeads(rows: readonly PageRow[]): PageRow[] {
+  const out: PageRow[] = [];
+  for (let at = 0; at < rows.length; at++) {
+    const [over, under] = [rows[at]!, rows[at + 1]];
+    const tall = over.place.bottom - over.place.top || 1;
+    if (
+      under &&
+      onePage(over, under) &&
+      !/\d/.test(over.text) &&
+      over.cells.length < under.cells.length &&
+      under.place.top - over.place.bottom < tall &&
+      !tableOf(under) &&
+      !tableOf(over)
+    ) {
+      const onto = over.places.map((place) =>
+        under.places.findIndex(
+          (below) => Math.min(place.right, below.right) - Math.max(place.left, below.left) > 0,
+        ),
+      );
+      if (onto.every((k) => k >= 0) && new Set(onto).size === onto.length) {
+        const cells = under.cells.map((cell, k) => {
+          const i = onto.indexOf(k);
+          return i < 0 ? cell : { ...cell, text: `${over.cells[i]!.text.trim()} ${cell.text.trim()}` };
+        });
+        const places = under.places.map((place, k) => {
+          const i = onto.indexOf(k);
+          const up = i < 0 ? place : over.places[i]!;
+          return i < 0
+            ? place
+            : {
+                top: up.top,
+                bottom: place.bottom,
+                left: Math.min(up.left, place.left),
+                right: Math.max(up.right, place.right),
+              };
+        });
+        const joined: PageRow = {
+          ...under,
+          cells,
+          places,
+          text: cells.map((cell) => cell.text).join(" "),
+          place: { ...under.place, top: over.place.top },
+        };
+        if (tableOf(joined)) {
+          out.push(joined);
+          at++;
+          continue;
+        }
+      }
+    }
+    out.push(over);
+  }
+  return out;
+}
+
+/**
+ * A report that prints after each test's name the code of the laboratory that ran it ("WBC 01", "Glucose 02"),
+ * and lists the codes at the page's foot, each at the start of its own line before the laboratory's name and
+ * address ("01 NGTN Northgate Tennyson, 5 Cedar Commons"). The code is where the test was run: off the name,
+ * and the list's lines are nobody's value. Only where the page itself proves it: every code after a name is
+ * one the list explains, and two names or more carry one.
+ */
+function offSiteCodes(rows: readonly PageRow[]): PageRow[] {
+  const listed = (row: PageRow) => {
+    const said = /^(\d{2})\s+(\S.*)$/.exec(row.text.trim());
+    // Words, and many of them: a laboratory's name and where it stands. No row of numbers.
+    return said && (said[2]!.match(/\p{L}{2,}/gu)?.length ?? 0) >= 4 && !/\d\s*-\s*\d/.test(said[2]!)
+      ? said[1]!
+      : null;
+  };
+  // After a name, never after a label's colon ("Age: 56").
+  const ends = (row: PageRow) => /^([^:]*\p{L}[^:]*?)\s+(\d{2})$/u.exec(row.cells[0]?.text.trim() ?? "");
+  // The list may stand on the report's last page only: its codes hold for every page of the file.
+  const codes = new Set(rows.flatMap((row) => listed(row) ?? []));
+  if (!codes.size) return [...rows];
+  const out: PageRow[] = [];
+  for (const page of new Set(rows.map(pageOn))) {
+    const own = rows.filter((row) => pageOn(row) === page);
+    const coded = own.filter((row) => row.cells.length > 1 && ends(row) && !listed(row));
+    const proved = coded.length >= 2 && coded.every((row) => codes.has(ends(row)![2]!));
+    for (const row of own) {
+      const end = proved && !listed(row) ? ends(row) : null;
+      if (proved && listed(row)) continue;
+      if (!end || !codes.has(end[2]!)) out.push(row);
+      else {
+        const cells = [{ ...row.cells[0]!, text: end[1]! }, ...row.cells.slice(1)];
+        out.push({ ...row, cells, text: cells.map((cell) => cell.text).join(" ") });
+      }
+    }
+  }
+  return out;
+}
+
 function readOne(text: ScanText, notUs: boolean): ScanRow<LabKey>[] {
-  const rows = pageRows(text);
+  const rows = offSiteCodes(joinHeads(pageRows(text)));
   // A placed table's header is a row of cells, each a line of its own to the scan.
   // Each page's said order, worked out once, before any date is read.
   saidOrders = saidByPage(text.lines);
