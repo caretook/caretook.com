@@ -39,3 +39,19 @@ test("without its chunk the page goes on, and a part mounted again asks again", 
   await shown.rerender(at("second"));
   await expect.element(page.getByText("The part")).toBeVisible();
 });
+
+test("a needed part whose chunk failed is asked for again as the device comes online", async () => {
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    let fails = true;
+    const load = vi.fn(() => (fails ? Promise.reject(new Error("no chunk")) : Promise.resolve(Part)));
+    await render(<LayoutChunk needed on load={load} props={{ name: "The part" }} />);
+    await expect.poll(() => warn.mock.calls.length).toBe(1);
+    fails = false;
+    window.dispatchEvent(new Event("online"));
+    await expect.element(page.getByText("The part")).toBeVisible();
+    expect(load).toHaveBeenCalledTimes(2);
+  } finally {
+    warn.mockRestore();
+  }
+});
