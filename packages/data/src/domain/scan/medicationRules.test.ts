@@ -814,6 +814,100 @@ describe("medicationTarget's rules, filling first", () => {
     expect(fill("Kara Sample, APRN", "QTY: 30").prescriberName).toBe("Kara Sample, APRN");
   });
 
+  // labels2 (2026-12-24): a table of headings over their values put a number in the wrong field, or in none.
+  it("takes the value of a heading alone on its row from the row under it in its column, by its shape", () => {
+    const at = (text: string, x: number, y: number, height = 12): ScanLine => ({
+      text,
+      box: { x, y, width: 7 * text.length, height },
+    });
+    const table = [
+      at("LISINOPRIL 10 MG TABLET", 0, 0, 14),
+      at("RX NUMBER", 0, 40, 9),
+      at("FILLED", 180, 40, 9),
+      at("QTY", 340, 40, 9),
+      at("REFILLS", 460, 40, 9),
+      at("0318-662045", 0, 56),
+      at("01/13/2026", 180, 56),
+      at("90", 340, 56),
+      at("3", 460, 56),
+    ];
+    expect(fill(...table)).toMatchObject({ rxNumber: "0318-662045", quantity: "90", refillsLeft: "3" });
+    // Read in another order, as a turning bottle gives them, each value is still its own heading's.
+    expect(fill(...[...table].reverse())).toMatchObject({
+      rxNumber: "0318-662045",
+      quantity: "90",
+      refillsLeft: "3",
+    });
+    // A rail down the right: each heading over its value, a count with its unit.
+    const rail = fill(
+      at("TAKE ONE TABLET BY MOUTH", 0, 0, 14),
+      at("QTY", 460, 0, 9),
+      at("TWICE DAILY WITH FOOD AS", 0, 18, 14),
+      at("60 ML", 460, 18),
+      at("NEEDED FOR PAIN", 0, 36, 14),
+      at("REFILLS", 460, 36, 9),
+      at("LISINOPRIL 10 MG TABLET", 0, 54, 14),
+      at("1", 460, 54),
+    );
+    expect(rail).toMatchObject({
+      quantity: "60",
+      refillsLeft: "1",
+      directions: "TAKE ONE TABLET BY MOUTH TWICE DAILY WITH FOOD AS NEEDED FOR PAIN",
+    });
+  });
+
+  it("knows more of a label's own words (labels2)", () => {
+    expect(
+      fill("UNWRAP AND INSERT 1 SUPPOSITORY", "RECTALLY EVERY 6 HOURS AS NEEDED", "QTY: 12"),
+    ).toMatchObject({
+      directions: "UNWRAP AND INSERT 1 SUPPOSITORY RECTALLY EVERY 6 HOURS AS NEEDED",
+      form: "other",
+    });
+    expect(fill("DR: Ines Sample", "QTY: 30").prescriberName).toBe("Ines Sample");
+    expect(fill("Ordered by: Dr. Kwame Madeup", "QTY: 30").prescriberName).toBe("Dr. Kwame Madeup");
+    expect(fill("M. PRETEND, PMHNP", "QTY: 30").prescriberName).toBe("M. PRETEND, PMHNP");
+    expect(fill("NO: 15093", "LISINOPRIL 10 MG TABLET").rxNumber).toBe("15093");
+    expect(fill("Rx 9426", "LISINOPRIL 10 MG TABLET").rxNumber).toBe("9426");
+    expect(fill("QTY 28", "RF 1")).toMatchObject({ quantity: "28", refillsLeft: "1" });
+    expect(fill("Amount: 45 g", "LISINOPRIL 10 MG TABLET").quantity).toBe("45");
+    expect(fill("#9      2 refills      8-18-26")).toMatchObject({ quantity: "9", refillsLeft: "2" });
+    expect(fill("PRETENDER'S DRUG STORE", "QTY: 30").pharmacyName).toBe("PRETENDER'S DRUG STORE");
+    expect(fill("NYSTATIN 100,000 UNITS/G POWDER").strength).toBe("100,000 units/g");
+    expect(fill("NITROGLYCERIN 0.4 MG/HR PATCH").strength).toBe("0.4 mg/hr");
+  });
+
+  it("is sure of the label's only date, not to come, as its fill date; of one among several it still asks", () => {
+    const one = target({}, true).read({
+      lines: linesOf("LISINOPRIL 10 MG TABLET", "01/13/2026"),
+      barcodes: [],
+    });
+    expect(one.values.lastFilledOn).toBe("01/13/2026");
+    expect(one.doubt ?? []).not.toContain("lastFilledOn");
+    const two = target({}, true).read({
+      lines: linesOf("LISINOPRIL 10 MG TABLET", "01/13/2026", "11/02/2025"),
+      barcodes: [],
+    });
+    expect(two.doubt).toContain("lastFilledOn");
+    // A date named as another is none of them.
+    const named = target({}, true).read({
+      lines: linesOf("LISINOPRIL 10 MG TABLET", "01/13/2026", "DISCARD AFTER 12/13/2026"),
+      barcodes: [],
+    });
+    expect(named.doubt ?? []).not.toContain("lastFilledOn");
+  });
+
+  it("gives a number to no field its shape can't be", () => {
+    const at = (text: string, x: number, y: number): ScanLine => ({
+      text,
+      box: { x, y, width: 7 * text.length, height: 12 },
+    });
+    // A shop named "... RX" with its phone beside it; a heading with another's value under it.
+    expect(fill(at("SAMPLE HEALTH RX", 0, 0), at("1-855-555-0121", 400, 0)).rxNumber).toBeUndefined();
+    expect(fill(at("REFILLS", 0, 0), at("8127354", 0, 16)).refillsLeft).toBeUndefined();
+    expect(fill(at("QUANTITY", 0, 0), at("8127354", 0, 16)).quantity).toBeUndefined();
+    expect(fill("QTY: 8127354").quantity).toBeUndefined();
+  });
+
   it("knows the words a label says a shop, a count, a number and a form by", () => {
     expect(fill("MAPLE EXAMPLE DRUG", "QTY: 30").pharmacyName).toBe("MAPLE EXAMPLE DRUG");
     expect(fill("Birch Pretend Drug Co.", "QTY: 30").pharmacyName).toBe("Birch Pretend Drug Co");
@@ -1349,7 +1443,9 @@ describe("medicationTarget's rules, filling first: what is guessed is marked", (
   });
 
   it("marks a fill date that no word names, and one a Spanish label may say day first", () => {
-    expect(doubted(drug, "TAKE 1 TABLET DAILY", "11/02/2026")).toContain("lastFilledOn");
+    // Of two that no word names, which one it is must be asked; one alone is the fill date (m417).
+    expect(doubted(drug, "TAKE 1 TABLET DAILY", "11/02/2026", "10/02/2026")).toContain("lastFilledOn");
+    expect(doubted(drug, "TAKE 1 TABLET DAILY", "11/02/2026")).not.toContain("lastFilledOn");
     expect(
       doubted("LISINOPRIL 10 MG TABLETA", "TOME 1 TABLETA AL DIA", "Fecha de surtido: 04/03/2026"),
     ).toContain("lastFilledOn");

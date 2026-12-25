@@ -29,7 +29,7 @@ const only = (found: readonly (string | undefined)[]): Answer => {
 // ---------------------------------------------------------------------------
 
 const VERBS =
-  "take|use|apply|inhale|inject|give|place|instill|chew|dissolve|insert|spray|swish|drink|put|mix|sprinkle|" +
+  "take|use|apply|inhale|inject|give|place|instill|chew|dissolve|insert|unwrap|spray|swish|drink|put|mix|sprinkle|" +
   "swallow|rub|tome|tomar|usar|aplique|aplicar|inhalar|inyecte|ponga|coloque|mastique|disuelva|mezcle|mezclar|" +
   "espolvoree|roc[ií]e|instile|trague|beba|frote";
 const VERB = new RegExp(
@@ -56,12 +56,12 @@ const withoutOtherNames = (lines: readonly string[]) =>
   );
 
 const QUANTITY =
-  /\b(?:qty|quantity|qnty|disp|cantidad|cant)\b(?:\s+(?:dispensed|filled))?[\s.:#]*(\d+(?:[.,]\d+)?)?(?![\d/])/i;
+  /\b(?:qty|quantity|qnty|disp|amount|amt|cantidad|cant)\b(?:\s+(?:dispensed|filled))?[\s.:#]*(\d+(?:[.,]\d+)?)?(?![\d/])/i;
 const RX_LABEL = "(?:\\brx|\\bprescription|\\breceta)\\s*(?:number|num|no|nro|n[uú]mero)?[\\s.:#°º]*";
-const RX = new RegExp(`${RX_LABEL}([a-z]?\\d[\\d-]{3,}\\d)?(?![\\d/])`, "i");
+const RX = new RegExp(`${RX_LABEL}([a-z]?\\d[\\d-]{2,}\\d)?(?![\\d/])`, "i");
 const PHONE = /(?<!\d)(?:\(?\d{3}\)?[\s.-]*)?\d{3}[-.\s]\d{4}(?!\d)/;
-const PHONE_ONLY = /^(?:\d{3}-)?\d{3}-\d{4}$/;
-const REFILL_WORD = "(?:refills?|repeticiones|resurtidos?|rellenos)";
+const PHONE_ONLY = /^(?:1-)?(?:\d{3}-)?\d{3}-\d{4}$/;
+const REFILL_WORD = "(?:refills?|rf|repeticiones|resurtidos?|rellenos)";
 // A printed 0 is often read as the letter O: a zero when it stands alone right at the refill word ("REFILL: O",
 // "O REFILLS" with no word before it), beside the English word only, and after it only at the row's end or before
 // a word a count takes ("O Refills", "O BEFORE"): Spanish's "o" is a word, and a name may start with one.
@@ -90,9 +90,9 @@ const NOT_FILLED =
 const PRESCRIBER_WORDS = ["prescriber", "prescribed", "physician", "provider", "doctor", "prescriptor"];
 const PHARMACY_WORDS = ["pharmacy", "pharmacist", "drugs", "drugstore", "apothecary", "farmacia"];
 const PRESCRIBER =
-  /^\W*(?:(?:prescriber|prescribed\s+by|physician|provider|doctor|prescriptor|recetado\s+por|m[eé]dico)\s*[:.-]?\s*|m\.?d\.?\s*:\s*|(?=dra?\b))(.*)$/i;
+  /^\W*(?:(?:prescriber|prescribed\s+by|physician|provider|doctor|prescriptor|ordered\s+by|recetado\s+por|m[eé]dico)\s*[:.-]?\s*|(?:m\.?d\.?|dra?)\s*:\s*|(?=dra?\b))(.*)$/i;
 /** In capitals: "Swallow whole. Do" names no D.O. */
-const CREDENTIAL = /,?\s*\b(?:M\.?D|D\.?O|N\.?P|[AF]NP|APRN|ARNP|CRNP|DNP|CNP|PA-C|DDS|DMD|DPM)\b\.?\s*$/;
+const CREDENTIAL = /,?\s*\b(?:M\.?D|D\.?O|N\.?P|[A-Z]{1,4}NP|APRN|PA-C|DDS|DMD|DPM|OD)\b\.?\s*$/;
 /** A heading before a name, whatever its word: "PRSCBR: A. PLACEHOLDER, MD". Never part of the name. */
 const HEADING = /^\W*\p{L}[\p{L}.]*\s*:\s*/u;
 const PHARMACY = /\b(?:pharmacy|drugs|drugstore|apothecary|farmacia)\b/i;
@@ -180,7 +180,7 @@ const UNIT_FIRST = new RegExp(`^(?:${WHOLE_UNITS.join("|")})(?![\\p{L}\\p{N}])`,
 const AMOUNT_UNIT = `${AMOUNT}\\s*(?:${UNIT})?`;
 /** "10 mg", "5-325 MG", "250 MG/5 ML": whole, for a part of one is another strength. */
 const STRENGTH = new RegExp(
-  `(?<![\\p{L}\\p{N}.,/-])${AMOUNT_UNIT}(?:\\s*[-/]\\s*(?:${AMOUNT}\\s*(?:hrs?|hours?)|${AMOUNT_UNIT}|ml|l)(?![\\p{L}\\p{N}]))*(?![\\p{L}\\p{N}])`,
+  `(?<![\\p{L}\\p{N}.,/-])${AMOUNT_UNIT}(?:\\s*[-/]\\s*(?:${AMOUNT}\\s*(?:hrs?|hours?)|${AMOUNT_UNIT}|ml|l|g|hrs?|hour)(?![\\p{L}\\p{N}]))*(?![\\p{L}\\p{N}])`,
   "giu",
 );
 const HAS_UNIT = new RegExp(`(?:${UNIT})`, "iu");
@@ -244,6 +244,8 @@ const LABEL_FORMS: Record<string, MedicationForm> = {
   // No form of its own in the app yet, and never a cream, a liquid or an inhaler: "other".
   ointment: "other",
   pomada: "other",
+  suppository: "other",
+  suppositories: "other",
   spray: "other",
   sprays: "other",
   powder: "other",
@@ -323,6 +325,16 @@ const inRow = (a: ScanLine, b: ScanLine) =>
   !!b.box &&
   Math.abs(a.box.y + a.box.height / 2 - b.box.y - b.box.height / 2) <
     0.7 * Math.max(a.box.height, b.box.height);
+
+/**
+ * Whether `b` is the rest of the row `a` starts: on its row, and starting where `a` ends, a word's gap or two on.
+ * A value far to the right on that row (a rail's "60" beside "… WITH FOOD AS") is another column's.
+ */
+const restOf = (a: ScanLine, b: ScanLine) =>
+  inRow(a, b) &&
+  !!a.box &&
+  !!b.box &&
+  b.box.x - (a.box.x + a.box.width) <= 2 * Math.max(a.box.height, b.box.height);
 
 /** Whether two lines stand on top of each other, as no two printed ones can: parts of one the camera didn't join. */
 const onTop = (a: ScanLine, b: ScanLine) =>
@@ -710,7 +722,7 @@ const bestDirections = (lines: readonly ScanLine[], isName: (line: string) => bo
     for (const [k, line] of rest.entries()) {
       const last = pieces.at(-1)!.line;
       // Under the start, or the rest of a row whose start is: the camera saw the row in two pieces.
-      if (!(inColumn(start, line) || inRow(last, line))) continue;
+      if (!(inColumn(start, line) || restOf(last, line))) continue;
       const small = !big(line);
       // Such a row says only plain words after its first, which the edge may have cut: small print drifts under too.
       const plainOn = words(line.text)
@@ -804,24 +816,59 @@ const EITHER_WAY = /^(0?[1-9]|1[0-2])[/.-](?!\1[/.-])(0?[1-9]|1[0-2])[/.-]\d/;
 /** A word only a label in Spanish prints. */
 const SPANISH_LABEL =
   /\b(?:fecha|surtid[oa]|tome|tomar|cantidad|receta|tabletas?|c[aá]psulas?|resurtidos?)\b/i;
-const beside = (lines: readonly string[], pattern: RegExp) =>
-  lines.map((line, i) => {
-    const match = pattern.exec(line);
-    if (!match) return;
-    if (match[1]) return match[1];
-    const next = lines[i + 1]?.trim();
-    return /\W*$/.exec(line.slice(match.index + match[0].length))?.index === 0 &&
-      /^\d[\d-]*$/.test(next ?? "")
-      ? next
-      : undefined;
+type Row = Pick<ScanLine, "text" | "box">;
+const rowOf = (line: string | Row): Row => (typeof line === "string" ? { text: line } : line);
+/**
+ * Where the value of a heading alone on its row stands: the nearest row under it that starts where it does, in
+ * any print (a table's headings are small over their values, and so is a rail's down a label's side). Never the
+ * row that only comes next in reading order: that is the next column's heading, or the first value of the row
+ * under. Rows with no place (text that was pasted) are taken in their order.
+ */
+const underAt = (rows: readonly Row[], i: number) => {
+  const box = rows[i]?.box;
+  if (!box) return rows[i + 1] && !rows[i + 1]!.box ? i + 1 : -1;
+  let [found, near] = [-1, Infinity];
+  rows.forEach((row, k) => {
+    if (!row.box || k === i) return;
+    const [print, down] = [Math.max(box.height, row.box.height), row.box.y - box.y];
+    if (down <= 0.4 * print || down >= 3 * print || Math.abs(row.box.x - box.x) > 2 * print) return;
+    if (down < near) [found, near] = [k, down];
   });
+  return found;
+};
+/** What a value alone on its row may be, by its shape: a number of any length, a count, a count of refills. */
+const NUMBER_ALONE = /^(\d[\d-]*)$/;
+const COUNT_ALONE =
+  /^(\d{1,5}(?:[.,]\d+)?)(?:\s*(?:ml|g|gm|oz|ea|each|tabs?|caps?|tablets?|capsules?|units?))?$/i;
+const REFILLS_SHAPE = /^(\d{1,2})$/;
+const RX_ALONE = /^([a-z]?\d[\d-]{2,}\d)$/i;
+/** A count is no number of six digits or more: that is a prescription's. */
+const countShaped = (value: string | undefined) =>
+  value && /^\d{1,5}(?:[.,]\d+)?$/.test(value) ? value : undefined;
+/** A prescription's number is no phone's. */
+const rxShaped = (value: string | undefined) => (value && !PHONE_ONLY.test(value) ? value : undefined);
+/** Each value beside a word, or alone under it (`underAt`) in the shape `fits`; with the rows it was read from. */
+const besideRows = (lines: readonly (string | Row)[], pattern: RegExp, fits: RegExp = NUMBER_ALONE) => {
+  const rows = lines.map(rowOf);
+  return rows.map(({ text }, i) => {
+    const match = pattern.exec(text);
+    if (!match) return;
+    if (match[1]) return { value: match[1], at: [i] };
+    if (/\W*$/.exec(text.slice(match.index + match[0].length))?.index !== 0) return;
+    const under = underAt(rows, i);
+    const value = fits.exec(rows[under]?.text.trim() ?? "")?.[1];
+    return value ? { value, at: [i, under] } : undefined;
+  });
+};
+const beside = (lines: readonly (string | Row)[], pattern: RegExp, fits?: RegExp) =>
+  besideRows(lines, pattern, fits).map((found) => found?.value);
 
-const refillsIn = (lines: readonly string[]) => {
-  const said = lines.map((line) => {
+const refillsIn = (lines: readonly (string | Row)[]) => {
+  const said = lines.map(rowOf).map(({ text: line }) => {
     const count = refillsSaid(line);
     return count && (/^\d/.test(count) ? String(Number(count)) : "0");
   });
-  const alone = beside(lines, REFILLS_ALONE);
+  const alone = beside(lines, REFILLS_ALONE, REFILLS_SHAPE);
   return said.map((count, i) => count ?? alone[i]);
 };
 
@@ -908,7 +955,7 @@ const pharmacyIn = (lines: readonly string[]): Answer => only(pharmaciesIn(lines
  * & Gifts"). Its name only after another word, on a row of a few words with no number, colon or form: never a
  * heading ("Drug Facts", "RX ONLY"), a sentence or a medicine's row.
  */
-const SHOP = /^[\p{L}\s.'’&-]*?\p{L}{3,}\s+(?:drug|rx|chemists?)(?![\p{L}\p{N}])[\p{L}\s.'’&-]*$/iu;
+const SHOP = /^[\p{L}\s.'’&-]*?[\p{L}'’]{3,}\s+(?:drug|rx|chemists?)(?![\p{L}\p{N}])[\p{L}\s.'’&-]*$/iu;
 const isShop = (line: string) =>
   SHOP.test(line) &&
   !SENTENCE.test(line) &&
@@ -923,9 +970,10 @@ const shopsIn = (lines: readonly string[], matchName: LabelLists["matchName"]) =
   );
 /** Fill first: a count after its sign, alone on a row or ending a medicine's ("#30"): never a shop's "#227". */
 const countSigned = (line: string) =>
-  (/^\W*#\s*(\d{1,3})\s*$/.exec(line) ?? (strengthIn(line) ? /\s#\s*(\d{1,3})\s*$/.exec(line) : null))?.[1];
+  (/^\W*#\s*(\d{1,3})(?=\s|$)/.exec(line) ??
+    (strengthIn(line) ? /\s#\s*(\d{1,3})\s*$/.exec(line) : null))?.[1];
 /** Fill first: a prescription's number after "No." alone on its row, where no row says "Rx". */
-const NUMBERED = /^\W*no\b\.?\s*(\d{4,9})\s*$/i;
+const NUMBERED = /^\W*no\b[.:]?\s*(\d{4,9})\s*$/i;
 
 /** Fill first: a prescription's number after its word misread ("R× 6104427"), and the count of a part fill ("QTY: 60/180"). */
 const RX_MISREAD = /^\W*r\S?\W*(\d{6,8})(?![\d/-])/i;
@@ -946,7 +994,6 @@ const isNameRow = (line: string | undefined): line is string =>
   !VERB.test(line) &&
   !words(line).some((word) => formOf(word) || DIRECTIONS_WORDS.has(word));
 
-type Row = Pick<ScanLine, "text" | "box">;
 /**
  * The row a narrow label wrapped this one onto (`way` 1), or off (-1): the nearest under it, or over it, that
  * starts where it does, in its print. Never a row that only comes next in reading order: one beside it, another
@@ -1323,8 +1370,9 @@ export function labelLines(
   const said = (found: readonly (string | undefined)[], value: string) =>
     found.flatMap((one, i) => (one === value ? [i] : []));
   /** As `beside` reads: the row with the word, and the row under it when the value stands alone there. */
-  const besideAt = (pattern: RegExp, value: string) =>
-    said(beside(rest, pattern), value).flatMap((i) => (pattern.exec(rest[i]!)?.[1] ? [i] : [i, i + 1]));
+  const restRows = restAt.map((i) => lines[i]!);
+  const besideAt = (pattern: RegExp, value: string, fits?: RegExp) =>
+    besideRows(restRows, pattern, fits).flatMap((found) => (found?.value === value ? found.at : []));
   const first = (...ways: (() => readonly number[])[]) => {
     for (const way of ways) {
       const rows = way();
@@ -1338,7 +1386,6 @@ export function labelLines(
     rest.flatMap((line, i) =>
       holds(line, value) || matchName(lead(line)) === value || nearName?.(lead(line)) === value ? [i] : [],
     );
-  const restRows = restAt.map((i) => lines[i]!);
   const pairs = (found: readonly { value: string; at: readonly number[] }[], value: string) =>
     found.find((one) => one.value === value)?.at ?? [];
   const readers: { [Key in LabelField]?: (value: string) => readonly number[] } = {
@@ -1357,7 +1404,7 @@ export function labelLines(
     },
     quantity: (value) =>
       first(
-        () => besideAt(QUANTITY, value),
+        () => besideAt(QUANTITY, value, COUNT_ALONE),
         () =>
           said(
             rest.map((line) => QUANTITY_OF.exec(line)?.[1]),
@@ -1372,12 +1419,12 @@ export function labelLines(
       });
       return first(
         () => said(inRow, value),
-        () => besideAt(REFILLS_ALONE, value).filter((i) => inRow[i] === undefined),
+        () => besideAt(REFILLS_ALONE, value, REFILLS_SHAPE).filter((i) => inRow[i] === undefined),
       );
     },
     rxNumber: (value) =>
       first(
-        () => besideAt(RX, value),
+        () => besideAt(RX, value, RX_ALONE),
         () =>
           said(
             rest.map((line) => RX_MISREAD.exec(line)?.[1]),
@@ -1486,7 +1533,8 @@ export function readLabel(
       );
     });
   });
-  const rest = lines.filter((line) => !directions.lines.has(line)).map((line) => line.text);
+  const restLines = lines.filter((line) => !directions.lines.has(line));
+  const rest = restLines.map((line) => line.text);
 
   // Parts of a row the camera didn't join, or two readings of one.
   const torn = new Set(lines.filter((line) => isTorn(line, lines)).map((line) => line.text));
@@ -1547,7 +1595,7 @@ export function readLabel(
   const asRead = names.refused.length ? names.refused : name.value || name.unsure ? [] : names.unknown;
   const drugLines = [...drugs.map(({ line }) => line), ...rest.filter((line) => isName(line))];
   const forms = drugLines.map(formIn);
-  const quantities = beside(rest, QUANTITY);
+  const quantities = beside(restLines, QUANTITY, COUNT_ALONE).map(countShaped);
   const careful: Record<LabelField, Answer> = {
     name,
     nameRead: only(asRead.filter((text) => /\p{L}{3}/u.test(text))),
@@ -1567,8 +1615,8 @@ export function readLabel(
     directions: directions.answer,
     // A comma in it is a thousand's or a decimal's, by the country: never ticked.
     quantity: quantities.some((value) => value?.includes(",")) ? { unsure: true } : uncut(quantities),
-    refillsLeft: uncut(refillsIn(rest)),
-    rxNumber: uncut(beside(rest, RX).map((value) => (value && PHONE_ONLY.test(value) ? undefined : value))),
+    refillsLeft: uncut(refillsIn(restLines)),
+    rxNumber: uncut(beside(restLines, RX, RX_ALONE).map(rxShaped)),
     lastFilledOn: unlessTorn((some) => fillDateIn(some, today).answer),
     prescriberName: unlessTorn(prescriberIn),
     pharmacyName: unlessTorn(pharmacyIn),
@@ -1581,7 +1629,6 @@ export function readLabel(
    * Of the values the rows give, the one seen longest, the first among equals: a row misread for a moment gives way
    * at once to the clean reading of it, and a late misreading never displaces a value seen all along.
    */
-  const restLines = lines.filter((line) => !directions.lines.has(line));
   const longest = (found: readonly (string | undefined)[], rows?: readonly number[]) => {
     const seenFor = new Map<string, number>();
     found.forEach((value, i) => {
@@ -1704,6 +1751,13 @@ export function readLabel(
     .map(strengthIn)
     .flatMap((found) => (found && found !== "open" ? [found.text] : []));
   const namedDate = longest(fillDates.found, fillDates.rows);
+  // The dates no word names as another's, none to come: one alone is the fill date, of several it asks which.
+  const unnamedDays = new Set(
+    rest
+      .filter((line) => !NOT_FILLED.test(line))
+      .flatMap((line) => [...line.matchAll(DATE)].map((match) => printedDay(match[0])))
+      .filter((day) => day && day <= today),
+  );
   // Read whole off the label, not taken from a name a letter or two off.
   const wholeNames = new Set([
     ...names.known,
@@ -1722,9 +1776,9 @@ export function readLabel(
       wholeCount(longest(quantities)) ??
       longest(rest.map((line) => QUANTITY_OF.exec(line)?.[1])) ??
       longest(rest.map(countSigned)),
-    refillsLeft: longest(refillsIn(rest)),
+    refillsLeft: longest(refillsIn(restLines)),
     rxNumber:
-      longest(beside(rest, RX).map((value) => (value && PHONE_ONLY.test(value) ? undefined : value))) ??
+      longest(beside(restLines, RX, RX_ALONE).map(rxShaped)) ??
       longest(rest.map((line) => RX_MISREAD.exec(line)?.[1])) ??
       longest(rest.map((line) => NUMBERED.exec(line)?.[1])),
     lastFilledOn: namedDate ?? anyDateIn(rest, today),
@@ -1769,7 +1823,7 @@ export function readLabel(
         (key === "pharmacyName" && !!value && !PHARMACY.test(value)) ||
         (key === "lastFilledOn" &&
           !!value &&
-          ((!careful.lastFilledOn.value && !namedDate) ||
+          ((!careful.lastFilledOn.value && !namedDate && unnamedDays.size > 1) ||
             (EITHER_WAY.test(value) && rest.some((line) => SPANISH_LABEL.test(line)))));
       const cut =
         key === "directions" &&
