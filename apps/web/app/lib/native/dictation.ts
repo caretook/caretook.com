@@ -7,6 +7,9 @@
 
 import { isNativeApp, nativePlatform } from "./platform";
 
+/** Where a refused microphone is turned on: the app's page in the phone's settings, the scanner's way there. */
+export { openPhoneSettings } from "./textCapture";
+
 /** Why a take didn't start, or gave no words. */
 export type ListenFailure =
   /** The microphone, or the phone's speech, was refused. */

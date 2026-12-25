@@ -118,9 +118,45 @@ const PLUGIN = {
     return Promise.resolve({ remove: () => Promise.resolve(void listeners.get(event)?.delete(fn)) });
   },
 };
-/** As Capacitor's proxy does, it answers any property, `then` too: a promise resolved to it hangs. */
-export const registerPlugin = () =>
-  new Proxy(PLUGIN, {
-    get: (plugin, name: string) =>
-      name in plugin ? plugin[name as keyof typeof plugin] : () => new Promise(() => undefined),
+
+/**
+ * The phone's listener (Dictation) beside the reader: what a test controls and reads. A take hears `says`;
+ * `preview` and `end` are the phone's own words on the way and its ending a take by itself.
+ */
+export const dictation = {
+  can: true,
+  /** The kind a start is rejected with, or null. */
+  refuses: null as string | null,
+  /** The names each start was given. */
+  names: [] as string[][],
+  says: { text: "", floor: -44 },
+  cancelled: 0,
+  reset: () =>
+    Object.assign(dictation, {
+      can: true,
+      refuses: null,
+      names: [],
+      says: { text: "", floor: -44 },
+      cancelled: 0,
+    }),
+  preview: (text: string) => tell("preview", { text }),
+  end: (ended: { text: string; floor: number } | { why: string }) => tell("ended", ended),
+};
+const DICTATION = {
+  available: () => Promise.resolve({ able: dictation.can }),
+  start: ({ names }: { names: string[] }) => {
+    dictation.names.push(names);
+    return dictation.refuses
+      ? Promise.reject(Object.assign(new Error(dictation.refuses), { code: dictation.refuses }))
+      : Promise.resolve();
+  },
+  stop: () => Promise.resolve({ ...dictation.says }),
+  cancel: () => Promise.resolve(void dictation.cancelled++),
+  addListener: PLUGIN.addListener,
+};
+
+/** As Capacitor's proxy does, each answers any property, `then` too: a promise resolved to it hangs. */
+export const registerPlugin = (name?: string) =>
+  new Proxy<Record<string, unknown>>(name === "Dictation" ? DICTATION : PLUGIN, {
+    get: (plugin, method: string) => (method in plugin ? plugin[method] : () => new Promise(() => undefined)),
   });

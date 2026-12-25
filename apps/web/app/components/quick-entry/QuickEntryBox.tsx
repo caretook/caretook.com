@@ -20,12 +20,15 @@ import { useWords } from "~/lib/i18n/useWords";
 import { QuickEntryCard } from "./QuickEntryCard";
 import { QuickEntryCommandCard } from "./QuickEntryCommandCard";
 import { QuickEntryCompletions, useCompletionsOverlay } from "./QuickEntryCompletions";
+import { QuickEntryHeard } from "./QuickEntryHeard";
 import { QuickEntryHeld } from "./QuickEntryHeld";
 import { QuickEntryHelpButton, QuickEntryHelpRow } from "./QuickEntryHelpRow";
+import { QuickEntryMicButton } from "./QuickEntryMicButton";
 import { BUTTON_ROOM, QuickEntryScanButtons } from "./QuickEntryScanButton";
 import { QuickEntrySuggestButton } from "./QuickEntrySuggestButton";
 import { QuickEntryTips, useQuickEntryAsk, useQuickEntryTips } from "./QuickEntryTips";
 import { QUICK_ENTRY_UNDO, useQuickEntry } from "./useQuickEntry";
+import { useQuickEntryMic } from "./useQuickEntryMic";
 import { useQuickEntryReads } from "./useQuickEntryReads";
 import { useQuickEntrySuggestions } from "./useQuickEntrySuggestions";
 import { JOT, quickEntryExamples } from "./quickEntryCopy";
@@ -170,7 +173,9 @@ function QuickEntryForm({
       const ways = section.current?.querySelectorAll<HTMLElement>("[data-scan-button], [data-quick-file]");
       ways?.[ways.length - 1]?.focus();
     });
-  const room = BUTTON_ROOM[size][((accept ?? camera) ? 1 : 0) + (suggest ? 1 : 0)];
+  const mic = useQuickEntryMic(q);
+  const others = (((accept ?? camera) ? 1 : 0) + (suggest ? 1 : 0)) as 0 | 1 | 2;
+  const room = BUTTON_ROOM[size][others + (mic.able ? 1 : 0)];
   // An app's phone scans, all but an old one: said so before the phone has answered.
   const scans = canScan ?? isNativeApp();
   const placeholder = !takes ? "box.placeholder" : scans ? "box.scanPlaceholder" : "box.pastePlaceholder";
@@ -182,7 +187,8 @@ function QuickEntryForm({
   // The plain box never shows the tips, nor counts a focus toward them.
   const tips = useQuickEntryTips(field, asked, !plain && count === 0 && !q.command && !showNames, inSheet);
   const dictation = t("box.dictationHint");
-  const canDictate = useCanDictate();
+  // Where the box has its own microphone, the keyboard's isn't pointed at.
+  const canDictate = useCanDictate() && !mic.able;
   const hint = canDictate && !hintShown && !dictationLine ? dictation : undefined;
   const plainHelp = plain
     ? [t("plainBox.help"), size === "lg" ? dictation : undefined].filter(Boolean).join(" ")
@@ -266,7 +272,7 @@ function QuickEntryForm({
           label={t("box.label")}
           kind="textarea"
           labelHidden={size === "md"}
-          help={plainHelp ?? (size === "lg" ? dictation : undefined)}
+          help={plainHelp ?? (size === "lg" && !mic.able ? dictation : undefined)}
           // Its help is larger than a form's, for easy readers.
           className={`[&>p]:text-base ${size === "lg" ? "[&>label]:text-xl [&>label]:font-semibold" : ""}`}
         >
@@ -327,6 +333,9 @@ function QuickEntryForm({
                     }}
                   />
                 )}
+                {mic.able && (
+                  <QuickEntryMicButton size={size} beside={others} state={mic.state} onPress={mic.toggle} />
+                )}
                 {suggest && (
                   <QuickEntrySuggestButton
                     size={size}
@@ -364,6 +373,7 @@ function QuickEntryForm({
           {[plain ? undefined : quickEntryRules(examples, words), hint].filter(Boolean).join(" ")}
         </p>
         {!inSheet && <QuickEntryHelpRow line={dictationLine && canDictate ? dictation : undefined} />}
+        {mic.able && <QuickEntryHeard mic={mic} size={size} />}
         {!toSave && flowTips}
         {q.command && <QuickEntryCommandCard command={q.command} />}
         {count > 0 && !plain && (

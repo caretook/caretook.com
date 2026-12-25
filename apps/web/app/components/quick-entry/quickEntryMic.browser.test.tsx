@@ -1,0 +1,214 @@
+import type { DeviceOptions, DeviceRoute } from "../../../test/device";
+
+import { jot as jotText } from "@caretook/data/i18n";
+import { afterEach, describe, expect, test, vi } from "vitest";
+import { page, userEvent } from "vitest/browser";
+import { cleanup } from "vitest-browser-react";
+import { appUrls } from "~/lib/app-shell/appUrls";
+import { clearFlagOverrides, setFlagOverride } from "~/lib/app-shell/flags";
+import { applyLanguage } from "~/lib/i18n/language";
+import { renderWithDevice } from "../../../test/device";
+import { fx, TEST_GROUP } from "../../../test/fixtures";
+import { found, waitUntil } from "../../../test/found";
+import { capture, dictation as phone, onPhone } from "../../../test/standInCapture";
+import * as timeline from "../../routes/app/groups/timeline/timelineWithBox";
+
+// The box's own microphone, with the phone stood in for: where the button shows, a take from tap to the words
+// in the box, the questions about a heard line, and that nothing is saved by voice. Everything said is made up.
+
+vi.mock("@capacitor/core", () => import("../../../test/standInCapture"));
+vi.mock("@capacitor/app", () => ({
+  App: { addListener: () => Promise.resolve({ remove: () => Promise.resolve() }) },
+}));
+vi.mock("capacitor-secure-storage-plugin", () => ({
+  SecureStoragePlugin: {
+    get: () => Promise.reject(new Error("Item with given key does not exist")),
+    keys: () => Promise.resolve({ value: [] }),
+  },
+}));
+// The phone's SQLite: the browser's, which has the same class.
+vi.mock("@powersync/capacitor", async () => ({
+  PowerSyncDatabase: (await import("@powersync/web")).PowerSyncDatabase,
+}));
+
+/** A phone whose keyboard has a microphone: the hint about it would show. */
+const keyboardDictates = () => {
+  const media = window.matchMedia.bind(window);
+  vi.spyOn(window, "matchMedia").mockImplementation((query) =>
+    query === "(pointer: coarse)" ? ({ ...media(query), matches: true }) : media(query),
+  );
+  vi.spyOn(navigator, "userAgent", "get").mockReturnValue("iPhone");
+};
+
+const words = jotText.text.heard;
+const ROUTES: DeviceRoute[] = [{ path: "/app/groups/:groupId/timeline", id: "timeline", module: timeline }];
+const GROUP = [
+  fx.medication({ name: "Metformin" }),
+  fx.medication({ name: "Lisinopril" }),
+  fx.provider({ name: "Dr. Sandra Lee" }),
+];
+const open = (options: Partial<DeviceOptions> = {}) => {
+  onPhone();
+  keyboardDictates();
+  return renderWithDevice({
+    route: ROUTES,
+    url: appUrls.timeline(TEST_GROUP.id),
+    fixtures: GROUP,
+    ...options,
+  });
+};
+
+const box = () => page.getByRole("textbox", { name: jotText.text.box.label });
+const value = () => (box().query() as HTMLTextAreaElement | null)?.value;
+const speak = () => page.getByRole("button", { name: words.speak, exact: true });
+const stop = () => page.getByRole("button", { name: words.stop, exact: true });
+const button = (name: string) => page.getByRole("button", { name, exact: true });
+const doubts = () =>
+  [...document.querySelectorAll<HTMLElement>("[data-quick-doubt]")].map((d) => d.dataset.quickDoubt);
+const cards = () => [...document.querySelectorAll<HTMLElement>("[data-quick-card]")];
+const rules = () => document.querySelector("[data-quick-entry] p.sr-only")?.textContent ?? "";
+/** One take: tap, the phone hears `text`, tap Stop. */
+const say = async (text: string, floor = -44) => {
+  phone.says = { text, floor };
+  await userEvent.click(speak());
+  await userEvent.click(stop());
+  await expect.element(speak()).toBeVisible();
+};
+const clear = async () => {
+  await userEvent.click(button(jotText.text.box.clear));
+  await expect.poll(value).toBe("");
+};
+const ENTRIES = "SELECT id FROM timeline_entry";
+
+afterEach(async () => {
+  phone.reset();
+  capture.reset();
+  vi.restoreAllMocks();
+  clearFlagOverrides();
+  await applyLanguage("en");
+});
+
+describe("Jot's microphone", () => {
+  test("shows only on a phone that can listen, with the flag on, where Jot reads English", async () => {
+    phone.can = false;
+    await open();
+    await expect.element(box()).toBeVisible();
+    expect(speak().query()).toBeNull();
+    // Without it, the keyboard's microphone is pointed at.
+    expect(rules()).toContain(jotText.text.box.dictationHint);
+    await cleanup();
+
+    phone.can = true;
+    setFlagOverride("jotMic", false);
+    await open();
+    await expect.element(box()).toBeVisible();
+    expect(speak().query()).toBeNull();
+    await cleanup();
+    clearFlagOverrides();
+
+    await applyLanguage("es");
+    await open();
+    await found(() => document.querySelector("[data-quick-entry] textarea"));
+    expect(document.querySelector("[data-quick-mic]")).toBeNull();
+    await cleanup();
+    await applyLanguage("en");
+
+    await open();
+    await expect.element(speak()).toBeVisible();
+    expect(rules()).not.toContain(jotText.text.box.dictationHint);
+  });
+
+  test("a take: the words so far stay out of the box, Stop writes the take's own after what is typed, and only Save saves", async () => {
+    const device = await open();
+    await expect.element(speak()).toBeVisible();
+    await userEvent.fill(box(), "Walked to the park");
+    phone.says = { text: "Took her met for men", floor: -44 };
+    await userEvent.click(speak());
+    await expect.element(stop()).toBeVisible();
+    // The group's medicines as its list has them, then its providers.
+    expect(phone.names.at(-1)).toEqual(["Lisinopril", "Metformin", "Dr. Sandra"]);
+    phone.preview("Took her met for a");
+    const preview = await found(() => document.querySelector("[data-quick-heard-preview]"));
+    expect(preview.textContent).toBe("Took her met for a");
+    expect(value()).toBe("Walked to the park");
+    expect(cards()).toHaveLength(1);
+
+    await userEvent.click(stop());
+    await expect.poll(value).toBe("Walked to the park\nTook her met for men");
+    expect(document.querySelector("[data-quick-heard-preview]")).toBeNull();
+
+    // Words that sound like one of the group's medicines are asked about; the answer mends the line.
+    await expect.poll(doubts).toEqual(["otherMedicine"]);
+    await userEvent.click(button(words.yes.replace("{{name}}", "Metformin")));
+    await expect.poll(value).toBe("Walked to the park\nTook her Metformin");
+    await waitUntil(() => cards().some((card) => card.dataset.quickCard === "dose"), "the dose's card");
+    expect(cards().find((card) => card.dataset.quickCard === "dose")?.textContent).toContain("Metformin");
+    expect(doubts()).toEqual([]);
+    expect(await device.query(ENTRIES)).toEqual([]);
+
+    await userEvent.click(page.getByRole("button", { name: /^Save/ }));
+    await expect.poll(() => device.query(ENTRIES)).toHaveLength(2);
+    await expect.poll(value).toBe("");
+  });
+
+  test("a heard line's questions: a name a little off, a dose with no medicine, a loud room; typed words are never asked about", async () => {
+    await open();
+    await expect.element(speak()).toBeVisible();
+    await say("Gave metforman at 8");
+    await expect.poll(doubts).toEqual(["otherMedicine"]);
+    await userEvent.click(button(words.keep.replace("{{heard}}", "metforman")));
+    await expect.poll(doubts).toEqual([]);
+    expect(value()).toBe("Gave metforman at 8");
+    await clear();
+
+    await say("Gave 500 mg at 8", -20);
+    await expect.poll(doubts).toEqual(["noMedicine"]);
+    await expect.element(page.getByText(words.loud)).toBeVisible();
+    await userEvent.click(button("Lisinopril"));
+    await expect.poll(value).toBe("Gave 500 mg at 8 Lisinopril");
+    await expect.poll(doubts).toEqual([]);
+    await clear();
+    expect(page.getByText(words.loud).query()).toBeNull();
+
+    await userEvent.fill(box(), "Took her met for men");
+    await waitUntil(() => cards().length > 0, "the typed line's card");
+    expect(doubts()).toEqual([]);
+  });
+
+  test("a refusal says so and offers the phone's settings; a take the phone ends puts the button back; closing the box ends a take", async () => {
+    await open();
+    await expect.element(speak()).toBeVisible();
+    phone.refuses = "denied";
+    await userEvent.click(speak());
+    await expect.element(page.getByText(words.denied)).toBeVisible();
+    await userEvent.click(button(words.settings));
+    expect(capture.settingsOpened).toBe(1);
+    phone.refuses = null;
+
+    // The app was left mid-take: the box is as it was.
+    await userEvent.click(speak());
+    await expect.element(stop()).toBeVisible();
+    expect(page.getByText(words.denied).query()).toBeNull();
+    phone.end({ why: "left" });
+    await expect.element(speak()).toBeVisible();
+    expect(value()).toBe("");
+
+    // The phone's time limit: what was heard lands as after Stop.
+    await userEvent.click(speak());
+    await expect.element(stop()).toBeVisible();
+    phone.end({ text: "Gave metformin", floor: -44 });
+    await expect.poll(value).toBe("Gave metformin");
+    await expect.element(speak()).toBeVisible();
+
+    await userEvent.click(speak());
+    await expect.element(stop()).toBeVisible();
+    expect(phone.cancelled).toBe(0);
+    await cleanup();
+    expect(phone.cancelled).toBe(1);
+  });
+
+  test("an Easy helper, who may log and add nothing else, has the button", async () => {
+    await open({ role: "easy_helper" });
+    await expect.element(speak()).toBeVisible();
+  });
+});
