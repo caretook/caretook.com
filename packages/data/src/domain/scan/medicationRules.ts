@@ -270,6 +270,10 @@ const LABEL_FORMS: Record<string, MedicationForm> = {
   sprays: "other",
   powder: "other",
   inhalation: "inhaler",
+  // A pharmacy's short words for a liquid.
+  soln: "liquid",
+  susp: "liquid",
+  inj: "injection",
   pen: "injection",
   pens: "injection",
   syringe: "injection",
@@ -288,11 +292,37 @@ export const formOf = (word: string): MedicationForm | undefined => {
       ? SPANISH_FORMS[folded]
       : undefined;
 };
-/** The one form the words say; two ("LIQUID GELS") say none. */
+/**
+ * A capsule named by what fills it, read whole: "LIQUID GELS", "LIQUI-GELS", "SOFTGELS", "SOFT GEL", "GEL CAPS",
+ * "LIQUID FILLED CAPSULES". Word by word these say a liquid, a cream, or two forms.
+ */
+const FILLED_CAPSULE =
+  /\b(?:(?:liqui|liquid|soft)[\s-]*gels?|(?:liquid|soft|gel)[\s-]*(?:filled[\s-]*)?(?:capsules?|caps?))\b/g;
+/** How a medicine is given, which says its form over the liquid it is made as: "SOLUTION FOR INJECTION" is an injection. */
+const GIVEN_BY = new Set(
+  "drops gotas injection injections injectable inyeccion inj shot shots pen pens syringe syringes vial vials inhaler inhalers inhalation inhalador spray sprays".split(
+    " ",
+  ),
+);
+/** By mouth: a liquid stays one beside the syringe it is measured with. */
+const BY_MOUTH = /^(?:oral|orally|mouth|boca)$/;
+/**
+ * The one form the words say; two say none ("TABLET FOR ORAL SUSPENSION"). The table of what stands beside what
+ * (B-3785), each row a test in `medicationRules.test.ts`:
+ * - a capsule named by its filling is a capsule (`FILLED_CAPSULE`); "GEL" alone is a cream, "GELS" alone none;
+ * - a liquid's word gives way to how it is given (`GIVEN_BY`): drops, an injection, an inhaler, a spray; not
+ *   where the row says by mouth, and never to a tablet, a capsule, a powder or a cream;
+ * - what has no form of its own gives way to the inhaler beside it: "INHALATION POWDER" is an inhaler.
+ */
 const formIn = (text: string) => {
-  const forms = new Set(words(text).flatMap((word) => formOf(word) ?? []));
-  // What has no form of its own gives way to the inhaler beside it: "INHALATION POWDER" is an inhaler. To
-  // no other: "NASAL SPRAY SUSPENSION" is no liquid.
+  const said = words(foldSearchText(text).replace(FILLED_CAPSULE, " capsule "));
+  const forms = new Set(said.flatMap((word) => formOf(word) ?? []));
+  if (
+    forms.has("liquid") &&
+    said.some((word) => GIVEN_BY.has(word)) &&
+    !said.some((word) => BY_MOUTH.test(word))
+  )
+    forms.delete("liquid");
   if (forms.has("inhaler")) forms.delete("other");
   return forms.size === 1 ? [...forms][0] : undefined;
 };

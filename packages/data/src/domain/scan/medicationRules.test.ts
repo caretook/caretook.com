@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { DIRECTIONS_WORDS } from "./directionsWords";
 import { drugNames, matchDrug, nearDrug, nearestDrugs } from "./drugMatch";
 import { SCAN_LABELS } from "./labels.fixture";
-import { directionsInDoubt } from "./medicationRules";
+import { asForm, directionsInDoubt } from "./medicationRules";
 import { medicationTarget } from "./medicationTarget";
 import { keepRead } from "./provenance";
 import { cutParts, scanTokens } from "./scanText";
@@ -1910,5 +1910,113 @@ describe("medicationTarget's rules, filling first: what a small shop prints", ()
       filled("Take 1 tablet by mouth twice daily", "If you miss a dose, call your doctor", drug).values
         .directions,
     ).toBe("Take 1 tablet by mouth twice daily");
+  });
+});
+
+// B-3785's one table: what each form word says beside its neighbours. The last column is what the rules said before
+// the table (word by word, two forms saying none), kept beside each answer to show what it changed.
+describe("the form a label's words say, each beside its neighbours", () => {
+  it.each<[string, string | null, string | null]>([
+    ["GEL", "cream", "cream"],
+    ["TOPICAL GEL", "cream", "cream"],
+    ["GELS", null, null],
+    ["LIQUID GELS", "capsule", "liquid"],
+    ["LIQUID GEL", "capsule", null],
+    ["LIQUI-GELS", "capsule", null],
+    ["LIQUIGELS", "capsule", null],
+    ["SOFT GELS", "capsule", null],
+    ["SOFT GEL", "capsule", "cream"],
+    ["SOFTGELS", "capsule", null],
+    ["SOFTGEL", "capsule", null],
+    ["GEL CAPS", "capsule", null],
+    ["GELCAPS", "capsule", null],
+    ["SOFT GEL CAPSULES", "capsule", null],
+    ["LIQUID FILLED CAPSULES", "capsule", null],
+    ["LIQUID CAPSULES", "capsule", null],
+    ["SOFT CAPSULES", "capsule", "capsule"],
+    ["CAPSULE", "capsule", "capsule"],
+    ["CAPS", "capsule", "capsule"],
+    ["TABLET", "tablet", "tablet"],
+    ["CHEWABLE TABLET", "tablet", "tablet"],
+    ["TABLET FOR ORAL SUSPENSION", null, null],
+    ["ORAL SOLUTION", "liquid", "liquid"],
+    ["ORAL SUSPENSION", "liquid", "liquid"],
+    ["SOLN", "liquid", null],
+    ["SUSP", "liquid", null],
+    ["ORAL SOLN", "liquid", null],
+    ["SYRUP", "liquid", "liquid"],
+    ["LIQUID", "liquid", "liquid"],
+    ["SOLUTION", "liquid", "liquid"],
+    ["OPHTHALMIC SOLUTION", "liquid", "liquid"],
+    ["OPHTHALMIC SOLUTION (EYE DROPS)", "drops", null],
+    ["EYE DROPS", "drops", "drops"],
+    ["OPHTHALMIC SUSP DROPS", "drops", "drops"],
+    ["OTIC SUSPENSION DROPS", "drops", null],
+    ["DROPS", "drops", "drops"],
+    ["SOLUTION FOR INJECTION", "injection", null],
+    ["INJECTION SOLUTION", "injection", null],
+    ["INJ SOLN", "injection", null],
+    ["INJ", "injection", null],
+    ["NEB SOLN", "liquid", null],
+    ["SOLN PEN", "injection", "injection"],
+    ["SOLUTION PEN-INJECTOR", "injection", null],
+    ["PEN", "injection", "injection"],
+    ["PENS", "injection", "injection"],
+    ["SUSP SYRINGE", "injection", "injection"],
+    ["VIAL", "injection", "injection"],
+    ["ORAL SOLUTION SYRINGE", null, null],
+    ["ORAL SOLN USE ORAL SYRINGE", null, "injection"],
+    ["INHALATION POWDER", "inhaler", "inhaler"],
+    ["INHALATION SOLUTION", "inhaler", null],
+    ["INHALATION SOLN", "inhaler", "inhaler"],
+    ["INHALATION SUSPENSION", "inhaler", null],
+    ["INHALATION AEROSOL", "inhaler", "inhaler"],
+    ["INHALATION SPRAY", "inhaler", "inhaler"],
+    ["INHALER", "inhaler", "inhaler"],
+    ["INHALATION CAPSULES", null, null],
+    ["NASAL SPRAY", "other", "other"],
+    ["NASAL SPRAY SUSPENSION", "other", null],
+    ["NASAL SOLN SPRAY", "other", "other"],
+    ["SPRAY", "other", "other"],
+    ["POWDER", "other", "other"],
+    ["POWDER FOR ORAL SUSPENSION", null, null],
+    ["POWDER FOR SUSPENSION", null, null],
+    ["CREAM", "cream", "cream"],
+    ["TOPICAL CREAM", "cream", "cream"],
+    ["OINTMENT", "other", "other"],
+    ["CREAM OINTMENT", null, null],
+    ["SUPPOSITORY", "other", "other"],
+    ["PATCH", "patch", "patch"],
+    ["PATCHES", "patch", "patch"],
+    ["TOPICAL SOLUTION", "liquid", "liquid"],
+    ["TOPICAL SOLN", "liquid", null],
+    ["GEL PATCH", null, null],
+    ["CAPSULAS", "capsule", "capsule"],
+    ["SOLUCION ORAL", "liquid", "liquid"],
+    ["GOTAS", "drops", "drops"],
+    ["SOLUCION GOTAS", "drops", null],
+    ["TABLETAS", "tablet", "tablet"],
+    ["JARABE", "liquid", "liquid"],
+    ["INYECCION SOLUCION", "injection", null],
+  ])("%s says %s", (said, form) => {
+    expect(asForm(said)).toBe(form);
+  });
+
+  it("reads the form with the medicine's row, its name and strength as before", () => {
+    const filled = (...texts: string[]) => target({}, true).read({ lines: linesOf(...texts), barcodes: [] });
+    for (const [row, form] of [
+      ["LISINOPRIL 10 MG SOFT GELS", "capsule"],
+      ["LISINOPRIL 10 MG LIQUID GELS", "capsule"],
+      ["LISINOPRIL 100-10 MG/5 ML SOLN", "liquid"],
+      ["LISINOPRIL 250 MG/5 ML SUSP", "liquid"],
+    ] as const) {
+      const reading = filled(row, "TAKE 1 BY MOUTH ONCE DAILY", "QTY: 30");
+      expect(reading.values, row).toMatchObject({ name: "Lisinopril", form });
+      expect(reading.values.strength, row).toBeDefined();
+      expect(reading.doubt ?? [], row).not.toContain("name");
+    }
+    expect(filled("LISINOPRIL 0.5 %", "OPHTHALMIC SOLUTION (EYE DROPS)", "QTY: 5 ML").values.form).toBe(
+      "drops",
+    );
   });
 });
