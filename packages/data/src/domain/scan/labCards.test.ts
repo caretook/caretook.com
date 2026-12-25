@@ -597,10 +597,12 @@ describe("a date nobody proved the day of taking is offered, never taken", () =>
     expect(days("Visit date: 04/11/2026", "Seen: 04/15/2026")).toBe(" | none | asked");
   });
 
-  it("a screening's date and a sample's are the day of taking", () => {
-    expect(days("Screening Date: 08/14/2026 | Fasting: Yes")).toBe("2026-08-14 |  | sure");
+  it("a sample's date is the day of taking, behind another label's cell too", () => {
+    expect(days("Ordered by: Dr. Roe Sample | Acct: A12345 | Collected: 03/14/2026")).toBe(
+      "2026-03-14 |  | sure",
+    );
+    expect(days("Blood drawn on 03/14/2026")).toBe("2026-03-14 |  | sure");
     expect(days("Sample collected: March 3, 2026 | Report date: March 7, 2026")).toBe("2026-03-03 |  | sure");
-    expect(days("Biometric screening date: 08/14/2026")).toBe("2026-08-14 |  | sure");
   });
 
   it("a date inside a sentence never proves the day: it may be an earlier sample's, or one to come", () => {
@@ -622,10 +624,17 @@ describe("a date nobody proved the day of taking is offered, never taken", () =>
     );
   });
 
-  it("a screening's date is the sample's only where nothing else was screened", () => {
-    for (const what of ["Depression", "Mammogram", "Colonoscopy"])
-      expect(days("Visit date: 03/14/2026", `${what} screening date: 10/01/2025`), what).toMatch(
-        /^ \| .* \| asked$/,
+  it("a screening's date never proves the day, whatever was screened: alone on its page it is the offer", () => {
+    expect(days("Screening Date: 08/14/2026 | Fasting: Yes")).toBe(
+      " | 2026-08-14 <- Screening Date: 08/14/2026 | asked",
+    );
+    expect(days("Date of screening: 10/01/2025")).toBe(
+      " | 2025-10-01 <- Date of screening: 10/01/2025 | asked",
+    );
+    expect(days("Depression Screening (PHQ-2)", "Screening date: 10/01/2025")).toMatch(/^ \| .* \| asked$/);
+    for (const what of ["Depression", "Mammogram", "Colonoscopy", "Biometric"])
+      expect(days("Visit date: 03/14/2026", `${what} screening date: 10/01/2025`), what).toBe(
+        " | none | asked",
       );
   });
 
