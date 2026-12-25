@@ -109,13 +109,14 @@ export function DisplayCamera({
           ref={windowRef}
           className={`relative flex h-[clamp(12.5rem,100dvh-20rem-env(safe-area-inset-bottom),55dvh)] shrink-0 flex-col landscape:h-full landscape:w-1/2 ${running ? "" : "bg-neutral"}`}
         >
-          <div className="relative min-h-0 grow">
+          <div className="relative min-h-0 grow overflow-hidden">
             {running && (
               <div
                 ref={outline}
                 aria-hidden="true"
                 data-display-outline={kind ?? ""}
-                className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 motion-safe:transition-[width,height] motion-safe:duration-200"
+                // The picture outside the outline is dimmed, so white corners show on a pale device too; inside is clear.
+                className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-2xl shadow-[0_0_0_100vmax_rgb(0_0_0/0.33)] motion-safe:transition-[width,height] motion-safe:duration-200"
                 style={{ width: `${shape.width * 100}%`, height: `${shape.height * 100}%` }}
               >
                 {CORNERS.map((corner) => (
