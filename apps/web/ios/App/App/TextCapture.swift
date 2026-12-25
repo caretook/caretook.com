@@ -419,9 +419,10 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         return read
     }
 
-    /// Letters further apart than this, in the line's own heights, are two cells: as the website's reader
-    /// parts a PDF's line (`CELL_GAP`, webPdf.ts), so both give the readers one shape.
-    private static let cellGap: CGFloat = 0.8
+    /// Letters further apart than this, in the height of a letter's own box, are two cells. The website's
+    /// reader parts a PDF's line at 0.8 of its type's size (`CELL_GAP`, webPdf.ts); a letter's box here stands
+    /// about a fifth taller than the type, so this is the same gap, and both give the readers one shape.
+    private static let cellGap: CGFloat = 0.65
 
     /// A line's cells, each with its place on the page: its words, parted at every wide gap.
     private static func cells(of line: PDFSelection, on page: PDFPage) -> [(text: String, at: CGRect)] {
@@ -451,7 +452,9 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
                 guard let one = page.selection(for: NSRange(location: at, length: 1)) else { continue }
                 let place = one.bounds(for: page)
                 if place.isEmpty { continue }
-                if !last.isNull, place.minX - last.maxX > cellGap * tall || place.minX < last.minX - tall { close() }
+                if !last.isNull, place.minX - last.maxX > cellGap * last.height || place.minX < last.minX - tall {
+                    close()
+                }
                 text += letter
                 box = box.union(place)
                 last = place

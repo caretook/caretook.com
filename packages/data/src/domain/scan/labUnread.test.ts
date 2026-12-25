@@ -3989,3 +3989,61 @@ describe("a header on two lines, and a laboratory's code after each name", () =>
     ).toEqual(["WBC 01 11.", "Glucose 02"]);
   });
 });
+
+describe("dates under a row's values, and a table of what a value means", () => {
+  const page = (...lines: [string, number, number][]) =>
+    readAsIs({
+      lines: lines.map(([text, x, y]) => ({ text, box: { x, y, width: text.length * 5, height: 8 } })),
+      barcodes: [],
+    }).map((row) => `${row.doubt ? "? " : ""}${said(row.reading.values)}`);
+
+  it("a line of dates under the results and the earlier results is the row's days: no row, no table, no other day", () => {
+    expect(
+      page(
+        ["Collected: Oct 14, 2026", 35, 120],
+        ["Component", 39, 170],
+        ["Your value", 201, 170],
+        ["Previous value", 285, 170],
+        ["Units", 399, 170],
+        ["Standard range", 462, 170],
+        ["Thyroid Stimulating Hormone", 39, 192],
+        ["6.82 H", 201, 192],
+        ["9.45 H", 285, 192],
+        ["uIU/mL", 399, 192],
+        ["0.27 - 4.20", 462, 192],
+        ["(TSH)", 39, 203],
+        ["10/14/2026", 201, 206],
+        ["7/8/2026", 285, 206],
+        ["Thyroxine, Free", 39, 227],
+        ["1.02", 201, 227],
+        ["0.81 L", 285, 227],
+        ["ng/dL", 399, 227],
+        ["0.93 - 1.70", 462, 227],
+        ["10/14/2026", 201, 241],
+        ["7/8/2026", 285, 241],
+      ),
+    ).toEqual([
+      "? Thyroid Stimulating Hormone (TSH) 6.82 uIU/mL 0.27-4.20 high 2026-10-14",
+      "Thyroxine, Free 1.02 ng/dL 0.93-1.70 2026-10-14",
+    ]);
+  });
+
+  it("a small table under a row, headed by words, is no row of the lab's table though a heading holds a digit", () => {
+    expect(
+      page(
+        ["Collected: 06/09/2026", 222, 102],
+        ["Test Name", 39, 142],
+        ["Result", 244, 142],
+        ["Reference Range", 406, 142],
+        ["HEMOGLOBIN A1c", 44, 303],
+        ["6.8 H", 244, 303],
+        ["<5.7 %", 406, 303],
+        ["A1c", 69, 316],
+        ["(%)", 88, 316],
+        ["Interpretation", 139, 316],
+        ["5.7-6.4", 69, 334],
+        ["Increased risk of diabetes", 139, 334],
+      ),
+    ).toEqual(["HEMOGLOBIN A1c 6.8 % <5.7 high 2026-06-09"]);
+  });
+});
