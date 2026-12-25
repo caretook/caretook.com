@@ -57,8 +57,8 @@ describe("the swap test: a label only helps", () => {
       expect(totals.get(kind)?.pages ?? 0, kind).toBeGreaterThan(5);
   });
 
-  /** The most rows that change and still open ticked, a kind: to go down to nought, never up. */
-  const MOST: Record<SwapKind, number> = { words: 4, unknown: 0, columns: 0, reversed: 0 };
+  /** The most rows that change and still open ticked, a kind: nought. */
+  const MOST: Record<SwapKind, number> = { words: 0, unknown: 0, columns: 0, reversed: 0 };
   it("no more rows change and still open ticked than before", () => {
     for (const [kind, total] of totals)
       expect(total.changedTicked + total.inventedTicked, kind).toBeLessThanOrEqual(MOST[kind]);

@@ -553,3 +553,20 @@ describe("a day's bare word under other words is no sample's day", () => {
     ).toEqual(["2026-01-05 ticked", "2026-01-05 ticked"]);
   });
 });
+
+describe("a flag on a line nobody read", () => {
+  it("a value outside its own range with no flag asks for it beside an unread line that ends on a flag's mark", () => {
+    const flags = (...lines: string[]) =>
+      readLabReport(pasted("Collected: Jan 9, 2026", ...lines)).map(
+        ({ doubt, reading: { values, unsure } }) =>
+          [values.name, values.flag ?? "", doubt ? unsure.join() || "asked" : "ticked"].join(" | "),
+      );
+    expect(
+      flags("Magnesium", "1.5 mg/dL", "Range: 1.7 - 2.2", "Zorv: L", "Zinc", "80 ug/dL", "Range: 60 - 120"),
+    ).toEqual(["Magnesium |  | flag", "Zinc |  | ticked"]);
+    // With no such line the report prints no flags: nothing to ask.
+    expect(
+      flags("Magnesium", "1.5 mg/dL", "Range: 1.7 - 2.2", "Zinc", "80 ug/dL", "Range: 60 - 120"),
+    ).toEqual(["Magnesium |  | ticked", "Zinc |  | ticked"]);
+  });
+});

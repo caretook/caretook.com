@@ -2281,6 +2281,14 @@ const farOut = ({ result, low, high, flag }: Values) => {
   const times = flag ? FAR_FLAGGED : 2;
   return (to > 0 && value > to * times) || (from > 0 && value < from / times);
 };
+/**
+ * A value outside its own printed range with no flag read: a lab marks such a value, so the mark may stand
+ * where nobody looked (under a label nobody knows). The flag is for a look.
+ */
+const unflagged = ({ result, low, high, flag }: Values) => {
+  const [value, from, to] = [plain(result), plain(low), plain(high)];
+  return !flag && !Number.isNaN(value) && (value < from || value > to);
+};
 /** A range in words a row may be sure of: one bound, or a result's word ("<200", "Negative"). */
 const SURE_RANGE = new RegExp(
   `^(?:(?:[<>≤≥]\\s?=?|less than|greater than|up to|under|over|below|above|menor (?:de|que|a)|mayor (?:de|que|a)|menos de|m[aá]s de|hasta)\\s?${NUMBER}|${NUMBER}\\s?(?:or (?:less|more|below|above|lower|higher)|o (?:menos|m[aá]s))|[<>≤≥]\\s?=?\\s?\\d+:\\d+)$`,
@@ -3774,6 +3782,25 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
         (unread(row.at - 1, row.at, row.table) || unread(row.last + 1, row.last, row.table))
       )
         doubt(row, "rangeText");
+    // So with a flag: a value outside its own range with none read, beside a line nobody read that ends on a
+    // flag's mark or word ("Alert: L" under a label nobody knows), has its flag there.
+    const marked = (k: number, beside: number) => {
+      const line = rows[k];
+      if (!line || pageOf(k) !== pageOf(beside) || read.has(k) || tables[k] || headed.has(k)) return false;
+      const last =
+        line.text
+          .trim()
+          .split(/[\s:]+/)
+          .at(-1) ?? "";
+      return line.text.trim().split(/\s+/).length <= 4 && (MARK.test(last) || FLAG_WORD.test(last));
+    };
+    for (const row of found)
+      if (
+        row.doubt !== "past" &&
+        unflagged(row.reading.values) &&
+        (marked(row.at - 1, row.at) || marked(row.last + 1, row.last))
+      )
+        doubt(row, "flag");
   }
   // One rule for a name, whatever read the row (a table, a line by its shape, a stacked block) and whatever
   // the page's case: words alone on the line right over a row, or right under it, that no row took and no

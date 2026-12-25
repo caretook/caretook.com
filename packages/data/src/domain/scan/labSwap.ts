@@ -244,6 +244,8 @@ export type SwapCount = {
   askedAnew: number;
   changedAsked: number;
   lost: number;
+  /** Of `same`: rows asked before the swap and ticked after it, on no better ground. */
+  tickedAnew: number;
   /** Of `asked`: rows the same but for a day no longer given, and asked for. */
   dayAsked: number;
   changedTicked: number;
@@ -257,6 +259,7 @@ export const NO_SWAPS: SwapCount = {
   askedAnew: 0,
   changedAsked: 0,
   lost: 0,
+  tickedAnew: 0,
   dayAsked: 0,
   changedTicked: 0,
   invented: 0,
@@ -290,9 +293,10 @@ export function compareSwap(
       take((one) => one.reading.values.name === name && one.reading.values.result === result);
     if (!twin) count.lost++;
     else if (saidOf(twin) === saidOf(row)) {
-      if (!twin.doubt && !row.doubt) count.same++;
-      else if (!twin.doubt) count.same++;
-      else {
+      if (!twin.doubt) {
+        count.same++;
+        if (row.doubt) count.tickedAnew++;
+      } else {
         count.asked++;
         if (!row.doubt) count.askedAnew++;
       }
