@@ -25,11 +25,16 @@ export const asideLines = <Key extends string>(
 export const heldLines = <Key extends string>(
   found: readonly ScanRow<Key>[],
   kind: "state" | "unread",
-): string[] => [...new Set(found.flatMap((row) => (row.why?.kind === kind ? row.why.lines : [])))];
+): string[] => {
+  // An aside no row waits on (each has a doubt of its own) has no tap to show it by: its lines are unread ones.
+  const waited = found.some((row) => row.doubt === "page" && row.why?.kind === "aside");
+  const of = (row: ScanRow<Key>) => (row.why?.kind === "aside" && !waited ? "unread" : row.why?.kind);
+  return [...new Set(found.flatMap((row) => (row.why && of(row) === kind ? row.why.lines : [])))];
+};
 
 /** Whether rows are held because nobody can tell which directions go with which of them: there is no line to show. */
 export const heldForOrder = <Key extends string>(found: readonly ScanRow<Key>[]): boolean =>
-  found.some((row) => row.why?.kind === "order");
+  found.some((row) => row.why?.kind === "order" || row.why?.order);
 
 /** What one tap waved off: the rows that waited on the aside, those of them the tap ticked, and its lines. */
 export type Waved = { ids: readonly number[]; ticked: readonly number[]; lines: readonly string[] };

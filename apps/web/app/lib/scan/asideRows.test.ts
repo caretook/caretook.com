@@ -94,6 +94,14 @@ test("a held line is said for a row that came into a doubt of its own too, and s
   expect(heldLines(own, "state")).toEqual(["Stopped in March"]);
   const aside = [row("Alpha", { doubt: "unsure", why: ASIDE })];
   expect(asideLines(aside, reviewRows(aside, RULES))).toEqual([]);
+  // With no row to wave it off from, an aside's lines still show: as lines nobody read.
+  expect(heldLines(aside, "unread")).toEqual(ASIDE.lines);
+  const waited = [...aside, row("Bravo", { doubt: "page", why: ASIDE })];
+  expect(heldLines(waited, "unread")).toEqual([]);
+  expect(asideLines(waited, reviewRows(waited, RULES))).toEqual(ASIDE.lines);
+  expect(
+    heldForOrder([row("Alpha", { doubt: "page", why: { kind: "state", lines: ["x"], order: true } })]),
+  ).toBe(true);
 });
 
 test("rows held because the order of directions isn't proved are known as such, with no line to show", () => {

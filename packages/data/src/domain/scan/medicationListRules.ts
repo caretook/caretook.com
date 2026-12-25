@@ -54,9 +54,12 @@ const LEAD = /^\s*(?:[•·▪◦●○■□☐☑✓✔*>–—-]+|\(?(?:\d{1,
 const MARK = /\s+(?:--|[-–—:=]|[-=]+>|\.(?:\s?\.){2,})\s+|[,;:]\s+/g;
 /** The same marks where they say nothing: the signs of them are no words left over. */
 const MARK_SIGN = /(?<=\s)(?:=|[-=]+>)(?=\s)/g;
-/** How many were sent, after a hash ("#30"): a pharmacy's count, and nothing of how it is taken. */
+/**
+ * How many were sent, after a hash ("#30"): a pharmacy's count, and nothing of how it is taken. One digit is no
+ * such count: "Tylenol #3" is another medicine, "#2 tablets" a dose.
+ */
 const SENT =
-  /(?<=\s)#\s?\d{1,3}(?![\d.,/])|(?<![\p{L}])(?:no|\d{1,2}) refills?(?: remaining| left)?(?![\p{L}])|(?<![\p{L}])refills?(?: remaining| left)?\s*:?\s*\d{1,2}(?![\d/.])/giu;
+  /(?<=\s)#\s?\d{2,3}(?![\d.,/])|(?<![\p{L}])(?:no|\d{1,2}) refills?(?: remaining| left)?(?![\p{L}])|(?<![\p{L}])refills?(?: remaining| left)?\s*:?\s*\d{1,2}(?![\d/.])/giu;
 /** The brand a list gives after the name: it isn't another medicine. */
 const KNOWN_AS =
   /[\s,;(–—-]*\b(?:commonly known as|also known as|also called|known as|a\.?k\.?a\.?|brand names?|conocid[oa] como|nombre comercial|marca)\b\s*:?.*$/i;
@@ -509,71 +512,63 @@ const HEADING_PLAIN = new Set(
     "tablets vitamins supplements otc list lists listing sheet schedule chart record records summary profile " +
     "reconciliation regimen plan a an the of for and to at in on as by with my your his her their our this these " +
     "current currently active home daily regular routine scheduled outpatient taking takes take continue keep new " +
-    "start starting following all name names patient date dated updated printed today now am pm morning noon " +
-    "evening night bedtime weekly week taken calendar printout dob born birth nacimiento spring summer fall autumn winter page printed discharge visit after " +
-    "since before until needed prn portal prepared jan feb mar apr jun jul aug sep sept oct nov dec " +
+    "start starting following all name names patient date dated updated printed today now " +
+    "weekly week taken dob born birth nacimiento spring summer fall autumn winter page printed discharge visit " +
+    "needed prn portal prepared jan feb mar apr jun jul aug sep sept oct nov dec " +
     "medicamento medicamentos medicina medicinas receta recetas pastillas lista hoja registro resumen de del la el " +
     "los las y para en mi mis su sus actual actuales activo activos diario diarios casa tomando toma nombre " +
     "paciente fecha actualizado actualizada hoy"
   ).split(" "),
 );
 /**
- * Whether every word of a heading or title is one of those, a number, a day or month, whose it is ("Dad's",
- * "moms", "Dr. Sato", "Patient: R. Okonjo"), when ("after Thanksgiving"), or the name of the place it is from:
- * capitalised words that run up to a kind of place ("Maple Example Clinic"), and never a word of change.
+ * Whether every word of a heading or title is one of those, a number, a day or month, or a family word for whose
+ * it is ("Dad's", "moms"). Three shapes more, each the whole line and none with a word of change: a place's name
+ * ending in its kind ("MAPLE EXAMPLE PHARMACY"), a person after a label ("Patient: R. Okonjo", "Printed for Jo
+ * Sample"), and an address that opens with its number. Any other word, and the line may say anything.
  */
-const isPlainHeading = (text: string) => {
-  // Whose it is, after "for": a full name or one name, where the line is written as a sentence, in which a
-  // capital is a name's ("Pill calendar for S. Sample"), or says it was made for someone ("Printed for …"). In a
-  // line of capitals a capitalised word may be any word ("Pills for Safe Disposal").
-  const sentence =
-    /(?:^|\s)\p{Ll}{4,}/u.test(text.replace(/\b(?:for|para)\b.*$/iu, "")) ||
-    /\b(?:printed|prepared)\s+(?:for|para)\b/iu.test(text);
-  const unnamed = text.replace(
-    /\b(?:[Ff]or|[Pp]ara):?\s+(?:\p{Lu}[\p{L}'’]*\.?\s+){0,2}\p{Lu}[\p{L}'’]+(?![\p{L}'’])/gu,
-    (all: string) => (sentence && !saysChange(all) && !WARY.test(all) && !TELLS.test(all) ? " " : all),
-  );
-  // "5th", "2nd": a number's ending is no word.
-  const parts = [...unnamed.matchAll(/(?<![\p{L}\d])\p{L}[\p{L}'’]*/gu)].map(([part]) => part);
-  const from = (word: string) => isPlaceWord(word) || isSpecialtyWord(word);
-  // A shop by its number ("ALDERWOOD RX #114"), and an address by its number and street: names anywhere.
-  const loose =
-    /#\s*\d{3,}/.test(text) ||
-    (/(?:^|\s)\d+\s/.test(text) && parts.some((part) => STREET.has(part.toLowerCase())));
-  const known = (word: string) =>
-    HEADING_PLAIN.has(word) || CALENDAR.has(word) || CALENDAR.has(word.replace(/s$/, ""));
-  const calm = (part: string) => !saysChange(part) && !WARY.test(part) && !TELLS.test(part);
-  /** A capitalised word no list knows, which may be a name. */
-  const nameAt = (i: number) => {
-    const part = parts[i];
-    if (part === undefined || !/^\p{Lu}/u.test(part) || !calm(part)) return false;
-    const word = foldSearchText(part);
-    return !known(word) && !from(word) && !TITLES.has(word);
-  };
-  /** Whether the names from here run straight up to a kind of place. */
-  const placed = (i: number): boolean => {
-    let k = i;
-    while (nameAt(k)) k++;
-    return k > i && parts[k] !== undefined && from(foldSearchText(parts[k]!));
-  };
-  let names = 0;
-  for (const [i, part] of parts.entries()) {
-    const owner = /['’]s$/iu.test(part);
-    const word = foldSearchText(part.replace(/['’]s$/iu, ""));
-    const capital = /^\p{Lu}/u.test(part);
-    if (TITLES.has(word) || WHOSE.has(word)) names = 2;
-    else if (WHEN.has(word)) names = 1;
-    else if (known(word) || from(word)) names = 0;
-    // Whose list it is, or since when: a name after a title or a label, or one that owns what follows.
-    else if (capital && (names > 0 || owner)) names = Math.max(0, names - 1);
-    else if (nameAt(i) && (loose || placed(i))) names = 0;
-    else return false;
-  }
-  return true;
+const isPlainHeading = (text: string): boolean => {
+  // Parts set off by a mark are each judged alone ("Corner Pharmacy - 12 Main St - 555-555-0142").
+  const set = text.split(/\s+[-–—|·]\s+/).filter((part) => part.trim());
+  return set.length > 1 ? set.every(plainTitle) : plainTitle(text);
 };
-/** Labels a person's name follows. */
-const WHOSE = new Set("patient resident client member paciente residente".split(" "));
-const WHEN = new Set("after since before until".split(" "));
+const plainTitle = (text: string) => {
+  // "5th", "2nd": a number's ending is no word.
+  const wordsIn = (line: string) =>
+    [...line.matchAll(/(?<![\p{L}\d])\p{L}[\p{L}'’]*/gu)].map(([part]) => part);
+  const fold = (part: string) => foldSearchText(part.replace(/['’]s$/iu, ""));
+  const known = (part: string) => {
+    const word = fold(part);
+    return HEADING_PLAIN.has(word) || CALENDAR.has(word) || CALENDAR.has(word.replace(/s$/, ""));
+  };
+  const parts = wordsIn(text);
+  if (parts.every(known)) return true;
+  if (saysChange(text) || WARY.test(text) || TELLS.test(text)) return false;
+  const kind = (part: string) => !known(part) && (isPlaceWord(fold(part)) || isSpecialtyWord(fold(part)));
+  const name = (part: string) => /^\p{Lu}/u.test(part) && !known(part) && !kind(part);
+  // A place, and nothing else on the line.
+  if (
+    parts.length >= 2 &&
+    kind(parts.at(-1)!) &&
+    parts.some(name) &&
+    parts.every((part) => name(part) || kind(part))
+  )
+    return true;
+  // An address.
+  if (/^\W*\d+\s/.test(text) && parts.some((part) => STREET.has(part.toLowerCase())))
+    return parts.every((part) => name(part) || STREET.has(part.toLowerCase()));
+  // Whose it is, after a label; what follows the name is plain ("DOB: 03/14/1948").
+  const label =
+    /^\W*(?:(?:patient|resident|client|member|paciente|residente)\s*:|(?:printed|prepared)\s+for:?)\s*/i.exec(
+      text,
+    );
+  if (label) {
+    const rest = wordsIn(text.slice(label[0].length));
+    const named = rest.findIndex((part, i) => i >= 3 || !name(part));
+    const after = named < 0 ? [] : rest.slice(named);
+    return (named < 0 || named > 0) && after.every(known);
+  }
+  return false;
+};
 
 /** What a short line says the rows under it are, or null when it's no heading. */
 const headingOf = (row: PageRow): Part | null => {
@@ -2224,6 +2219,8 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
   const untied = new Map<number, PageDoubt>();
   /** The pages whose unread lines are never an aside, whatever their words. */
   const firm = new Set<number>();
+  /** The lines under allergies, each with its page: one that names a row's medicine speaks of that row. */
+  const allergic: { page: number; said: string }[] = [];
   /** The rows in doubt only for whole lines of theirs that no value took, with those lines. */
   const strayLines = new Map<number, string[]>();
   /** The lines with a medicine somewhere under them on their page: each may head it. */
@@ -2234,9 +2231,13 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
     // A state said is the graver: it is what the page is told of.
     const order = ["order", "aside", "unread", "state"] as const;
     const first = !now || order.indexOf(kind) > order.indexOf(now.kind);
-    const kept = first ? [] : now.lines;
-    const more = !now || kind === now.kind || first ? lines.map((line) => line.trim()).filter(Boolean) : [];
-    untied.set(page, { kind: first ? kind : now.kind, lines: [...new Set([...kept, ...more])] });
+    // Every line that holds the page is kept, whatever kind the page ends as: each is shown over its rows.
+    const all = [...(now?.lines ?? []), ...lines.map((line) => line.trim()).filter(Boolean)];
+    untied.set(page, {
+      kind: first ? kind : now.kind,
+      lines: [...new Set(all)],
+      ...((kind === "order" || now?.order || now?.kind === "order") && { order: true as const }),
+    });
   };
   /** A printed row's words but for what stands in a status column, which is read as that column's. */
   const beside = (row: PageRow, under: Header | null) =>
@@ -2803,6 +2804,7 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
           ) ||
           saysChange(said) ||
           POINTS.test(said);
+        if (part === "allergies" || kind === "allergies") allergic.push({ page: pageOf(one.other), said });
         const harmless =
           !!table ||
           // A heading that names medicines is harmless only where it says no more than that.
@@ -2813,7 +2815,8 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
             kind === null &&
             !asides.has(one.other) &&
             !speaks) ||
-          part === "allergies" ||
+          // What someone is allergic to is no row's, unless it says a change or a strength ("Warfarin now 2.5 mg").
+          (part === "allergies" && !saysChange(said) && !POINTS.test(said) && strengthIn(said) === null) ||
           !/\p{L}{2}/u.test(said) ||
           TIME_HEAD.test(words(said).join(" ")) ||
           columnName(said) ||
@@ -2890,6 +2893,7 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
     if (!kept) {
       const lost =
         part === "allergies" ? [] : one.entry.map((row) => row.text).filter((said) => /\p{L}{2}/u.test(said));
+      if (part === "allergies") for (const row of one.entry) allergic.push({ page: on, said: row.text });
       unread.push(...lost);
       if (lost.length) untie(on, "unread", ...lost);
       continue;
@@ -3062,6 +3066,24 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
       doubted.add("strength");
       doubted.add("directions");
     }
+    // Directions that say no, a change, an arrow or a day by its date may say the medicine isn't taken, or not
+    // so any more ("- NO", "avoid for now", "20 mg -> 40 mg", "until 6/1/2026"): the person's to read.
+    const how = (values.directions ?? "").replace(new RegExp(HANDLING_CAUTION, "gi"), " ");
+    if (
+      /(?<![\p{L}])(?:no|not|never|avoid\p{L}*|don['’]?t|now|sin|nunca|evit\p{L}*|ahora|ya)(?![\p{L}])|[-=]+>|→|\d{1,2}\/\d{1,2}\/\d{2,4}|(?<![\p{L}])(?:until|thru|through|hasta|last dose|ends?)\s+\d|(?<![\d.,])(?:19|20)\d{2}(?![\d.,])/iu.test(
+        how,
+      )
+    )
+      doubted.add("directions");
+    // A hash and one digit beside the medicine is part of its name or its dose, and went into no value.
+    if (/(?<=\s)#\s?\d(?![\d.,/])/.test(source)) doubted.add("name");
+    // Two strengths one after the other ("40 mg 20 mg"): one of them was struck, or the dose changed. A dose in
+    // another unit is no second strength ("100 units/mL - 10 units").
+    const unitOf = (text: string) => /^\s*\d[\d.,/]*\s*([\p{L}µ%/]+)/u.exec(text)?.[1]?.toLowerCase();
+    if (values.strength && unitOf(how) !== undefined && unitOf(how) === unitOf(values.strength)) {
+      doubted.add("strength");
+      doubted.add("directions");
+    }
     const inDoubt = !stopped && (whole || holdsListed || doubted.size > 0);
     // A row in doubt only for whole lines of its block that went into none of its values: where those lines
     // turn out to be its page's aside, the row waits on the aside as the others do, not on a doubt of its own.
@@ -3174,6 +3196,26 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
     )
       ? { ...why, kind: "aside" }
       : why;
+  // "Allergies: Lisinopril (cough)" beside a Lisinopril row: is it taken? The page's rows wait, the line shown.
+  for (const { page, said } of allergic) {
+    const named = words(said)
+      .map((word) => lists.matchName(word))
+      .filter((name) => name !== null)
+      .map((name) => key(name));
+    if (!found.some(({ reading }) => reading.values.name && named.includes(key(reading.values.name))))
+      continue;
+    untie(page, "unread", said);
+    firm.add(page);
+  }
+  // A page with no row of its own (a PDF's second page that holds only a note) speaks of the rows there are:
+  // what holds it holds every page with rows.
+  for (const [page, why] of [...untied]) {
+    if (foundOn.includes(page)) continue;
+    for (const other of new Set(foundOn)) {
+      untie(other, why.kind, ...why.lines);
+      if (firm.has(page)) firm.add(other);
+    }
+  }
   // A page that speaks of state leaves none of its rows sure: there, no doubt is all in a row's own values.
   for (const [at, row] of found.entries()) {
     if (!untied.has(foundOn[at]!)) continue;
@@ -3185,12 +3227,11 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
       // A row with a doubt of its own keeps it, and carries what holds its page too, so the line is shown over
       // the rows even where every one of them already waits. An aside is only ever waited on by a `page` row.
       const { byField: _, ...rest } = row;
-      found[at] = why.kind === "aside" ? (row.byField ? rest : row) : { ...rest, why };
+      found[at] = { ...rest, why };
     }
   }
-  /** What holds a row's page, kept where a later pass gives the row a doubt of its own: never an aside's tap. */
-  const keptWhy = (row: ScanRow<ListedField>) =>
-    row.why && row.why.kind !== "aside" ? { why: row.why } : {};
+  /** What holds a row's page, kept where a later pass gives the row a doubt of its own: its lines still show. */
+  const keptWhy = (row: ScanRow<ListedField>) => (row.why ? { why: row.why } : {});
   // One medicine on two rows (a brand and its generic are one, by the list's entry), neither called stopped.
   // Alike in strength and directions, the page says it twice and it is one row. Anything different, or either
   // in doubt, and what one place says may be meant of the other: no row of it is sure, each shows the other's
@@ -3404,7 +3445,10 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
     ))
       found[found.indexOf(one)] = said(one, row.text, one.doubt === "stopped" ? "stopped" : "unsure");
   return {
-    rows: found.map(({ head, ...row }) => (head ? { ...row, source: `${head}\n${row.source}` } : row)),
+    // Under a time of day the row's own directions give no time to propose ("daily" under BEDTIME): it waits.
+    rows: found.map(({ head, ...row }) =>
+      head ? { ...row, source: `${head}\n${row.source}`, doubt: row.doubt ?? ("unsure" as const) } : row,
+    ),
     unread,
   };
 }

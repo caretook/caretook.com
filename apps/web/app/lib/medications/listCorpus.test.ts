@@ -284,7 +284,7 @@ describe("ordinary lines, read with the app's names", () => {
   });
 
   // The directions stay as printed; the time a row stands under is shown with its line, so it is never lost unseen.
-  it("shows the time of day that heads a part of a page with each row under it, and holds no row for it", () => {
+  it("shows the time of day that heads a part of a page with each row under it, and each waits for its time", () => {
     const lines = [
       "BREAKFAST",
       "Aspirin 81 mg - one tablet",
@@ -294,10 +294,10 @@ describe("ordinary lines, read with the app's names", () => {
       "Lisinopril 10 mg - one tablet",
     ];
     expect(read(...lines)).toEqual([
-      "Aspirin | 81 mg | one tablet | sure",
-      "Metformin | 500 mg | one tablet | sure",
-      "Melatonin | 5 mg | one gummy | sure",
-      "Lisinopril | 10 mg | one tablet | sure",
+      "Aspirin | 81 mg | one tablet | unsure",
+      "Metformin | 500 mg | one tablet | unsure",
+      "Melatonin | 5 mg | one gummy | unsure",
+      "Lisinopril | 10 mg | one tablet | unsure",
     ]);
     expect(
       target.readRows({ lines: lines.map((text) => ({ text })), barcodes: [] }).map(({ source }) => source),
@@ -323,9 +323,9 @@ describe("ordinary lines, read with the app's names", () => {
       ),
     ).toEqual([
       "Metformin | 500 mg | 1 tablet | unsure",
-      "Lisinopril | 10 mg | 1 tablet | sure",
+      "Lisinopril | 10 mg | 1 tablet | unsure",
       "Metformin | 500 mg | 1 tablet | unsure",
-      "Atorvastatin | 20 mg | 1 tablet | sure",
+      "Atorvastatin | 20 mg | 1 tablet | unsure",
     ]);
   });
 
@@ -402,6 +402,6 @@ describe("ordinary lines, read with the app's names", () => {
   });
 
   it("holds no page for a title with a shop's number or a day of the month", () => {
-    expect(read("ALDERWOOD RX #114", "Med list - updated on the 5th", ...OTHERS)).toEqual(others);
+    expect(read("RX #114", "Med list - updated on the 5th", ...OTHERS)).toEqual(others);
   });
 });

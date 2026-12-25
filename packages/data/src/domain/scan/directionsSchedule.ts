@@ -146,6 +146,13 @@ export function scheduleFrom(
   passes: readonly SchedulePass[],
   now: Date,
 ): MedicationSchedule | null {
+  // "1-3 times daily", "2 to 3 times a day": how often is the person's to choose, and no time is proposed.
+  if (
+    /(?:\d|\b(?:one|two|three|una|dos|tres))\s*(?:[-–—]|to|or|a|o)\s*(?:\d+|two|three|four|dos|tres|cuatro)\s*(?:times|x\b|veces)/i.test(
+      directions,
+    )
+  )
+    return null;
   const text = directions
     .toLowerCase()
     // "every 8 (eight) hours", "2 (two) times a day": only a number said again, never another word ("(PRN)").

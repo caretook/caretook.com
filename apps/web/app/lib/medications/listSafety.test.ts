@@ -265,24 +265,19 @@ describe("a medicine by its usual short name", () => {
 });
 
 describe("a title that names a place or a person", () => {
-  // Where it is from, whose it is and when: none of it says anything of a row.
+  // A place's name, a person after a label and an address, each the whole line, say nothing of a row.
   it.each([
     "MAPLE EXAMPLE PHARMACY",
     "Example Rheumatology",
-    "Visit summary for Sam Sample",
-    "Printed for Jordan Testerly",
-    "Pill calendar for S. Sample",
-    "Prescription profile for AVERY SAMPLEWOOD",
     "Patient: R. Okonjo",
+    "Printed for Jordan Testerly",
     "12 Sample Lane, Faketown",
-    "ALDERWOOD RX #114",
-    "Grandpa's pills (updated after Thanksgiving)",
     "moms meds",
   ])("keeps the ticks under %j", (title) => {
     expect(sure(title, ...THREE)).toHaveLength(3);
   });
 
-  // A capital, a place's word or a name's place makes no word of change a name.
+  // A capital, a place's word or a name's place makes no word a name: unknown means the page waits.
   it.each([
     "Medications for Disposal",
     "MEDICATIONS FOR DISPOSAL",
@@ -296,7 +291,135 @@ describe("a title that names a place or a person", () => {
     "Not Taking - Sam Sample",
     "Medications - Safe Disposal",
     "Medications: Old Bottles",
+    "Prior Home Medications",
+    "PRIOR HOME MEDICATIONS",
+    "Pre-Admission Home Medications",
+    "Unused Drugs",
+    "Recalled Drugs",
+    "Leftover Home Meds",
+    "Failed Medical Prescriptions",
+    "Medications Refused Hospice",
+    "Medications Patient Refused",
+    "Meds Dr. Patel Cancelled",
+    "Meds Dr. Lee Lowered",
+    "Patient Declined Medications",
+    "Paciente Rechaza medicamentos",
+    "Medications before Surgery",
+    "Medications before discharge",
+    "Medications until today",
+    "Meds since Stroke",
+    "Meds Mom's Doctor Nixed",
+    "VOID RX #4410231",
+    "RETURNED TO STOCK RX #114",
+    "Discard Meds 12 Example St",
+    "Mom's meds for Disposal",
+    "Lista de medicamentos para Devolver",
   ])("ticks nothing under %j", (title) => {
     expect(sure(title, ...THREE)).toEqual([]);
+  });
+
+  it("ticks nothing under a heading that says more between the rows", () => {
+    expect(sure("Discharge Medications", ...KEPT, "Prior Home Medications", ...GONE)).toEqual([]);
+  });
+});
+
+describe("a row whose own words say it isn't taken so, or no longer", () => {
+  it.each([
+    "Atorvastatin 20 mg - 1 tablet at bedtime - NO",
+    "Atorvastatina 20 mg - 1 tableta al acostarse - NO TOMAR",
+    "Atorvastatina 20 mg - no usar",
+    "Ibuprofeno 600 mg - sin usar",
+    "Ibuprofen 600 mg - 1 tablet every 8 hours as needed - AVOID",
+    "Atorvastatin 20 mg - avoid for now",
+    "Ibuprofen 600 mg - not to use",
+    "Atorvastatin 20 mg - not at this time",
+    "Atorvastatin 20 mg -> 40 mg - 1 tablet at bedtime",
+    "Warfarin 5 mg -> 2.5 mg daily",
+    "Atorvastatin 40 mg 20 mg - 1 tablet at bedtime",
+    "Warfarin 5 mg - 1 tablet daily -> 1/2 tablet daily",
+    "Warfarin 5 mg - 1 tablet daily, now 1/2 tablet daily",
+    "Atorvastatin 20 mg - 1 tablet at bedtime until 6/1/2026",
+    "Atorvastatin 20 mg - 1 tablet at bedtime until 2024",
+    "Atorvastatina 20 mg - 1 tableta al acostarse hasta 1/6/2026",
+    "Tylenol #3 300-30 mg - 1 tablet every 6 hours as needed",
+    "Metformin 500 mg #2 tablets twice daily",
+    "Prednisone 10 mg #4 daily",
+  ])("%j is no sure row", (line) => {
+    const rows = rowsOf("Lisinopril 10 mg - 1 tablet daily", line, "Metformin 850 mg - 1 tablet twice daily");
+    expect(rows.find(({ source }) => source.includes(line))?.doubt).toBeTruthy();
+  });
+
+  it.each([
+    ["Allergies: NKDA", "Warfarin now 2.5 mg"],
+    ["Allergies: Warfarin (rash)"],
+    ["Allergic to warfarin"],
+  ])("a line under allergies that speaks of a row leaves it unticked: %j", (...under) => {
+    expect(sure(THREE[0]!, "Warfarin 5 mg - 1 tablet daily", THREE[2]!, ...under)).not.toContain("Warfarin");
+  });
+
+  it("an allergy to what no row holds keeps the ticks", () => {
+    expect(sure(...THREE, "Allergies: Penicillin (hives)")).toHaveLength(3);
+  });
+});
+
+describe("a medicine under two times of day", () => {
+  it.each([
+    ["Morning meds:", "Evening meds:"],
+    ["AM meds", "PM meds"],
+    ["Morning Medications", "Bedtime Medications"],
+    ["MORNING", "BEDTIME"],
+    ["Morning (8 am)", "Night (9 pm)"],
+  ])("under %j and %j is never one ticked row", (first, second) => {
+    const rows = rowsOf(
+      first,
+      "Carvedilol 12.5 mg 1 tablet",
+      "Lisinopril 10 mg 1 tablet",
+      second,
+      "Carvedilol 12.5 mg 1 tablet",
+      "Atorvastatin 40 mg 1 tablet",
+    );
+    expect(rows.filter(({ doubt, reading }) => !doubt && reading.values.name === "Carvedilol")).toEqual([]);
+  });
+
+  it("a row under a time of day waits: its own directions give no time to propose", () => {
+    expect(
+      sure(
+        "MORNING",
+        "Levothyroxine 50 mcg - take 1 tablet once daily",
+        "EVENING",
+        "Warfarin 5 mg - take 1 tablet once daily",
+        "BEDTIME",
+        "Simvastatin 20 mg - take 1 tablet every day",
+      ),
+    ).toEqual([]);
+  });
+});
+
+describe("every line that holds a list can be shown", () => {
+  const NOTE = "The bottom one he gave up in March";
+  const shown = (rows: ReturnType<typeof rowsOf>) => rows.flatMap((row) => row.why?.lines ?? []);
+
+  it("keeps each line of a page held for more than one", () => {
+    const LOST = "Mix 1 packet in water once daily";
+    const rows = rowsOf(...THREE, NOTE, LOST);
+    expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
+    expect(shown(rows)).toEqual(expect.arrayContaining([NOTE, LOST]));
+  });
+
+  it("holds the rows of a PDF's first page for a note alone on its second", () => {
+    const rows = target.readRows({
+      lines: [...THREE.map((text) => ({ text, page: 0 })), { text: NOTE, page: 1 }],
+      barcodes: [],
+    });
+    expect(rows).toHaveLength(3);
+    expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
+    expect(shown(rows)).toContain(NOTE);
+  });
+
+  it("keeps an aside's line on rows that each have a doubt of their own", () => {
+    const ASIDE = "Remember to bring the insurance card";
+    const rows = rowsOf("Lisinopril 10 mg", "Metformin 500 mg", ASIDE);
+    expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
+    expect(shown(rows)).toContain(ASIDE);
   });
 });

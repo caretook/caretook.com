@@ -245,7 +245,7 @@ describe("medicationListTarget", () => {
     const doubts = (...lines: string[]) => rowsOf(typed(...lines)).map((row) => row.doubt ?? null);
     const kinds = (...lines: string[]) => rowsOf(typed(...lines)).map((row) => row.why?.kind ?? null);
     // The title is the page's, not a part that lists visits.
-    expect(doubts("Visit summary for Sam Sample", ...ROWS)).toEqual([null, null]);
+    expect(doubts("Visit Summary", ...ROWS)).toEqual([null, null]);
     expect(doubts("Visits", "3/4 Dr. Ann Nobody", "Lisinopril 10 mg - 1 tablet daily")).toEqual([]);
     // How to reach someone, whatever its words, where they name, point at and change nothing.
     expect(doubts(...ROWS, "Questions? Call the discharge nurse at 555-555-0142")).toEqual([null, null]);
@@ -318,9 +318,9 @@ describe("medicationListTarget", () => {
       "The cat's food is in the hall cupboard",
     );
     expect(twice.map((row) => [row.reading.values.name, row.doubt, row.why?.kind])).toEqual([
-      ["Lisinopril", "unsure", undefined],
+      ["Lisinopril", "unsure", "aside"],
       ["Metformin", "page", "aside"],
-      ["Lisinopril", "unsure", undefined],
+      ["Lisinopril", "unsure", "aside"],
     ]);
   });
 
@@ -875,7 +875,7 @@ describe("medicationListTarget", () => {
       [
         "labels set off by a gap",
         typed(
-          "EXAMPLE CLINIC PRINTOUT",
+          "EXAMPLE CLINIC",
           "DRUG    Lisinopril 10 mg tablet",
           "USE     1 tablet every 12 hours",
           "DRUG    Metformin 500 mg tablet",
@@ -950,7 +950,7 @@ describe("medicationListTarget", () => {
       [
         "the day before each medicine",
         typed(
-          "Pill calendar for S. Sample",
+          "Patient: S. Sample",
           "Mondays: lisinopril 10 mg, six small tablets",
           "Daily: metformin 500 mg, one tablet with breakfast",
         ),

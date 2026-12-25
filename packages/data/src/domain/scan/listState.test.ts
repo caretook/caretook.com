@@ -300,7 +300,7 @@ describe("a page with a line or a word no row took", () => {
     expect(whyOf(...ROWS, "Please leave the Lisinopril out from here on")).toEqual([
       "unread: Please leave the Lisinopril out from here on",
     ]);
-    // A state said is what the page is told of, whatever else was left unread on it.
+    // A state said is what the page is told of, and every line that held it is kept to show.
     expect(
       whyOf(
         "Medicine cabinet, checked by Sam",
@@ -310,7 +310,9 @@ describe("a page with a line or a word no row took", () => {
         "Warfarin 5 mg tablet",
         "Take 1 tablet daily",
       ),
-    ).toEqual(["state: Discontinued medications"]);
+    ).toEqual([
+      "state: Medicine cabinet, checked by Sam | Bring this page to every visit, please | Discontinued medications",
+    ]);
     // A row with a doubt of its own says that, and nothing of the page.
     expect(whyOf("Lisinopril 10 mg tablet (in place of the losartan)", ...ROWS.slice(1))).toEqual([
       "unread: Lisinopril 10 mg tablet (in place of the losartan)",

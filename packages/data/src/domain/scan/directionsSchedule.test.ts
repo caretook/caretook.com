@@ -156,3 +156,15 @@ describe("scheduleFrom", () => {
     });
   });
 });
+
+describe("a range of times a day", () => {
+  it.each([
+    "1 tablet 1-3 times daily",
+    "1 tablet 2 to 3 times a day",
+    "1 capsule 1-2 times a day",
+    "1 tablet one to two times daily",
+    "1 tablet 1-3x daily",
+  ])("proposes no times for %j", (directions) => {
+    expect(scheduleFrom(directions, [], new Date("2026-12-23T18:00:00Z"))).toBeNull();
+  });
+});

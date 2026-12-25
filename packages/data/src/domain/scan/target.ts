@@ -76,7 +76,12 @@ export type ScanRow<Key extends string = string> = {
    * to show). An `aside` is unread lines none of which holds a word of stopping or changing: shown word for word,
    * the person may say they change nothing, and its rows are then as sure as they read.
    */
-  why?: { kind: "state" | "unread" | "aside" | "order"; lines: readonly string[] };
+  why?: {
+    kind: "state" | "unread" | "aside" | "order";
+    lines: readonly string[];
+    /** The order of directions isn't proved either, on a page held for lines too. */
+    order?: true;
+  };
 };
 
 /** What a scan looks for on a whole page, as data: a draft for each entry, from a still or pasted text only. */
