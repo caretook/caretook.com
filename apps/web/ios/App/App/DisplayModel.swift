@@ -1,6 +1,7 @@
 #if LABEL_CHECK && IMAGE_MODEL
 import Capacitor
 import CoreGraphics
+import CryptoKit
 import Foundation
 import FoundationModels
 import ImageIO
@@ -17,7 +18,9 @@ class DisplayModel: CAPPlugin, CAPBridgedPlugin {
     let identifier = "DisplayModel"
     let jsName = "DisplayModel"
     let pluginMethods: [CAPPluginMethod] = [
-        CAPPluginMethod(name: "readKept", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "awake", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "waiting", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "readOne", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "askPhoto", returnType: CAPPluginReturnPromise)
     ]
 
@@ -37,79 +40,80 @@ class DisplayModel: CAPPlugin, CAPBridgedPlugin {
         Task { @MainActor in call.resolve(await Eyes.ask(picture, question, as: Eyes.looker)) }
     }
 
-    /// Asks the model about every kept photo in the page's `folder`, `runs` times each, with the fixed form of
-    /// the photo's kind of device, and writes what it said, as it came, in `<id>.model.json` beside the photo:
-    /// the Mac fetches and scores them. The page gets counts only.
-    @objc func readKept(_ call: CAPPluginCall) {
-        // The same folder as the photos, confirmed out of the phone's backups before anything is written.
+    private static func runs(_ call: CAPPluginCall) -> Int { min(max(call.getInt("runs") ?? 3, 1), 5) }
+
+    /// Keeps the screen on while `on` (a long read: a phone that sleeps stops it), and lets it sleep again.
+    @objc func awake(_ call: CAPPluginCall) {
+        let on = call.getBool("on") ?? false
+        Task { @MainActor in
+            UIApplication.shared.isIdleTimerDisabled = on
+            call.resolve()
+        }
+    }
+
+    /// The kept photos in the page's `folder`: how many (`photos`), and the ids of those still to ask
+    /// (`waiting`). One already answered by the same questions with no broken answer is not asked again,
+    /// whichever build asked: a read goes on where it stopped.
+    @objc func waiting(_ call: CAPPluginCall) {
+        // The same folder as the photos, confirmed out of the phone's backups before anything is read.
         guard let name = call.getString("folder"), let folder = DisplayTry.guarded(name) else {
             return call.resolve(["failed": "backup"])
         }
         guard #available(iOS 27, *) else { return call.resolve(["failed": "unavailable"]) }
-        let runs = min(max(call.getInt("runs") ?? 3, 1), 5)
+        let runs = Self.runs(call)
+        Task { @MainActor in
+            guard Eyes.isAvailable else { return call.resolve(["failed": "unavailable"]) }
+            let all = Eyes.photos(in: folder)
+            let waiting = all.filter { !Eyes.answered($0, in: folder, runs: runs) }.map { $0.id }
+            call.resolve(["photos": all.count, "waiting": waiting])
+        }
+    }
+
+    /// Asks the model about the kept photo `id` in the page's `folder`, `runs` times each question, with the
+    /// fixed form of the photo's kind of device, and writes what it said, as it came, in `<id>.model.json`
+    /// beside the photo: the Mac fetches and scores them. The page gets counts only.
+    @objc func readOne(_ call: CAPPluginCall) {
+        guard let name = call.getString("folder"), let folder = DisplayTry.guarded(name) else {
+            return call.resolve(["failed": "backup"])
+        }
+        guard #available(iOS 27, *) else { return call.resolve(["failed": "unavailable"]) }
+        let id = call.getString("id") ?? ""
+        let runs = Self.runs(call)
         let system = ProcessInfo.processInfo.operatingSystemVersion
         let version = "\(system.majorVersion).\(system.minorVersion).\(system.patchVersion)"
         Task { @MainActor in
             guard Eyes.isAvailable else { return call.resolve(["failed": "unavailable"]) }
-            var photos = 0
-            var answers = 0
-            var failures = 0
-            var unwritten = 0
+            guard Self.isId(id), let photo = Eyes.photos(in: folder).first(where: { $0.id == id }),
+                let source = CGImageSourceCreateWithURL(
+                    folder.appendingPathComponent("\(id).jpg") as CFURL, nil),
+                let picture = CGImageSourceCreateImageAtIndex(source, 0, nil)
+            else { return call.resolve(["failed": "photo"]) }
             let began = Date()
-            let names = ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).sorted()
-            for name in names where name.hasSuffix(".json") && !name.hasSuffix(".model.json") {
-                let id = String(name.dropLast(5))
-                guard Self.isId(id),
-                    let noted = try? Data(contentsOf: folder.appendingPathComponent(name)),
-                    let note = try? JSONSerialization.jsonObject(with: noted) as? [String: Any],
-                    let device = note["device"] as? String,
-                    let form = Eyes.forms[device],
-                    let source = CGImageSourceCreateWithURL(
-                        folder.appendingPathComponent("\(id).jpg") as CFURL, nil),
-                    let picture = CGImageSourceCreateImageAtIndex(source, 0, nil)
-                else { continue }
-                photos += 1
-                // First, with no hint of what it is: which kind of device?
-                var kinds: [[String: Any]] = []
-                for _ in 0..<runs {
-                    let one = await Eyes.ask(picture, Eyes.whichKind, as: Eyes.looker)
-                    if one["text"] != nil { answers += 1 } else { failures += 1 }
-                    kinds.append(one)
-                }
-                var said: [[String: Any]] = []
-                for _ in 0..<runs {
-                    let one = await Eyes.ask(picture, form)
-                    if one["text"] != nil { answers += 1 } else { failures += 1 }
-                    said.append(one)
-                }
-                // Last, the plain list with no names asked: the Mac's own rules say which number is which, so
-                // they change without a new build (scripts/scan-check/displayModel.mjs).
-                var listed: [[String: Any]] = []
-                for _ in 0..<runs {
-                    let one = await Eyes.ask(picture, Eyes.plainList)
-                    if one["text"] != nil { answers += 1 } else { failures += 1 }
-                    listed.append(one)
-                }
-                // And each row with what is printed beside it, so a label names a number before any rule does.
-                var rows: [[String: Any]] = []
-                for _ in 0..<runs {
-                    let one = await Eyes.ask(picture, Eyes.labelledRows)
-                    if one["text"] != nil { answers += 1 } else { failures += 1 }
-                    rows.append(one)
-                }
-                let record: [String: Any] = [
-                    "kind": "caretook-display-model", "device": device, "system": version, "runs": said,
-                    "kindRuns": kinds, "listRuns": listed, "rowRuns": rows
-                ]
-                let file = folder.appendingPathComponent("\(id).model.json")
-                if let data = try? JSONSerialization.data(withJSONObject: record),
-                    (try? data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])) != nil {
-                    continue
-                }
-                unwritten += 1
+            // First, with no hint of what it is: which kind of device?
+            let kinds = await Eyes.several(runs, picture, Eyes.whichKind, as: Eyes.looker)
+            let said = await Eyes.several(runs, picture, photo.form, as: Eyes.reader)
+            // Then the plain list with no names asked: the Mac's own rules say which number is which, so
+            // they change without a new build (scripts/scan-check/displayModel.mjs).
+            let listed = await Eyes.several(runs, picture, Eyes.plainList, as: Eyes.reader)
+            // And each row with what is printed beside it, so a label names a number before any rule does.
+            let rows = await Eyes.several(runs, picture, Eyes.labelledRows, as: Eyes.reader)
+            let all = kinds + said + listed + rows
+            let record: [String: Any] = [
+                "kind": Eyes.fileKind, "device": photo.device, "system": version, "asks": Eyes.mark(photo.form),
+                "runs": said, "kindRuns": kinds, "listRuns": listed, "rowRuns": rows
+            ]
+            let file = folder.appendingPathComponent("\(id).model.json")
+            var written = false
+            if let data = try? JSONSerialization.data(withJSONObject: record) {
+                written = (try? data.write(
+                    to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])) != nil
             }
             call.resolve([
-                "photos": photos, "answers": answers, "failures": failures, "unwritten": unwritten,
+                "answers": all.filter { $0["text"] is String }.count,
+                "failures": all.filter { !($0["text"] is String) }.count,
+                // An answer that broke off (the phone locked, a time limit), not one the model refused.
+                "broken": all.filter { !Eyes.stands($0) }.count,
+                "unwritten": !written,
                 "seconds": Date().timeIntervalSince(began)
             ])
         }
@@ -121,6 +125,70 @@ class DisplayModel: CAPPlugin, CAPBridgedPlugin {
 private enum Eyes {
     /// One answer's time limit: a picture takes the model far longer than a line of text.
     private static let limit: Duration = .seconds(90)
+
+    static let fileKind = "caretook-display-model"
+
+    struct Photo {
+        let id: String
+        let device: String
+        let form: String
+    }
+
+    /// Every kept photo of the folder that has its note, a known kind of device and its picture, by name.
+    static func photos(in folder: URL) -> [Photo] {
+        let files = FileManager.default
+        let names = ((try? files.contentsOfDirectory(atPath: folder.path)) ?? []).sorted()
+        var found: [Photo] = []
+        for name in names where name.hasSuffix(".json") && !name.hasSuffix(".model.json") {
+            let id = String(name.dropLast(5))
+            guard id.range(of: "^[0-9a-f-]{36}$", options: .regularExpression) != nil,
+                let noted = try? Data(contentsOf: folder.appendingPathComponent(name)),
+                let note = try? JSONSerialization.jsonObject(with: noted) as? [String: Any],
+                let device = note["device"] as? String,
+                let form = forms[device],
+                files.fileExists(atPath: folder.appendingPathComponent("\(id).jpg").path)
+            else { continue }
+            found.append(Photo(id: id, device: device, form: form))
+        }
+        return found
+    }
+
+    /// A short mark of the questions a photo of this form is asked: answers under another mark are asked again.
+    static func mark(_ form: String) -> String {
+        let asked = [looker, whichKind, reader, form, plainList, labelledRows].joined(separator: "\n")
+        return String(SHA256.hash(data: Data(asked.utf8)).map { String(format: "%02x", $0) }.joined().prefix(16))
+    }
+
+    /// Whether an answer stands: the model's text, or its own refusal (asked again, it refuses again). Anything
+    /// else broke off, and its photo is read again.
+    static func stands(_ answer: [String: Any]) -> Bool {
+        if answer["text"] is String { return true }
+        return (answer["failed"] as? String)?.contains("sensitive or unsafe") == true
+    }
+
+    /// Whether the photo's answers are all there: every question `runs` times, each answer standing, by the
+    /// same questions (answers written before the mark was kept were asked these questions).
+    static func answered(_ photo: Photo, in folder: URL, runs: Int) -> Bool {
+        guard let data = try? Data(contentsOf: folder.appendingPathComponent("\(photo.id).model.json")),
+            let said = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+            said["kind"] as? String == fileKind
+        else { return false }
+        if let asks = said["asks"] as? String, asks != mark(photo.form) { return false }
+        for key in ["kindRuns", "runs", "listRuns", "rowRuns"] {
+            guard let got = said[key] as? [[String: Any]], got.count >= runs, got.allSatisfy({ stands($0) }) else {
+                return false
+            }
+        }
+        return true
+    }
+
+    static func several(_ runs: Int, _ picture: CGImage, _ question: String, as role: String) async
+        -> [[String: Any]]
+    {
+        var said: [[String: Any]] = []
+        for _ in 0..<runs { said.append(await ask(picture, question, as: role)) }
+        return said
+    }
 
     static var isAvailable: Bool {
         if case .available = SystemLanguageModel.default.availability { return true }

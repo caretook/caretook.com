@@ -2,6 +2,7 @@ import type { Ask, Answer, Tally, Wording } from "./modelTry";
 
 import { useRef, useState } from "react";
 import { Button } from "~/components/ui";
+import { keepAwake } from "./displayModelLook";
 import { LIST_CASES, MODEL_CASES } from "./modelCases.fixture";
 import { askModel, pickerAbility } from "./modelPicker";
 import { emptyTally, instruction, judge, passes, request, tallied, tallyLine, WORDINGS } from "./modelTry";
@@ -109,6 +110,7 @@ export function ModelTry({ onBack }: { onBack: () => void }) {
     setState("running");
     // The screen stays on for the minutes this takes, where the phone lets a page ask.
     const awake = await navigator.wakeLock?.request("screen").catch(() => null);
+    await keepAwake(true);
     const result = await runTry(ability, undefined, async (soFar, count) => {
       setAsked(count);
       if (count % 6) return;
@@ -118,6 +120,7 @@ export function ModelTry({ onBack }: { onBack: () => void }) {
     });
     await keep(result).catch(() => {});
     await awake?.release().catch(() => {});
+    await keepAwake(false);
     show(result);
     setState("done");
     running.current = false;
