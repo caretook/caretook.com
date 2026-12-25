@@ -539,16 +539,16 @@ describe("a reference in a result's words is never a unit", () => {
 });
 
 describe("a day's bare word under other words is no sample's day", () => {
-  it("'Obtained:' under 'Consent' gives no sure day", () => {
+  it("'Taken:' under 'Photo' gives no sure day", () => {
     const rows = readLabReport(
-      pasted("Consent", "Obtained: 01/05/2026", "Sodium 140 mmol/L 135-145", "Potassium 4.1 mmol/L 3.5-5.1"),
+      pasted("Photo", "Taken: 01/05/2026", "Sodium 140 mmol/L 135-145", "Potassium 4.1 mmol/L 3.5-5.1"),
     );
     expect(rows.length).toBe(2);
     for (const row of rows) expect(row.doubt).toBeTruthy();
     // A sample's own word before it is the day.
     expect(
       readLabReport(
-        pasted("Specimen obtained: 01/05/2026", "Sodium 140 mmol/L 135-145", "Potassium 4.1 mmol/L 3.5-5.1"),
+        pasted("Specimen taken: 01/05/2026", "Sodium 140 mmol/L 135-145", "Potassium 4.1 mmol/L 3.5-5.1"),
       ).map((row) => [row.reading.values.day, row.doubt ?? "ticked"].join(" ")),
     ).toEqual(["2026-01-05 ticked", "2026-01-05 ticked"]);
   });

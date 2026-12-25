@@ -198,8 +198,8 @@ const WEEKDAY = "(?:mon|tue|wed|thu|fri|sat|sun|lun|mar|mie|jue|vie|sab|dom)[a-z
 /** What names a date on a report, the surest first: when the sample was taken, when it was reported, a bare "Date". */
 const DATE_NAMES: readonly string[][] = [
   [
-    "(?:date |date and time |specimen |sample )?(?:collected|collection|drawn|taken|obtained)(?: date| time| on| at| date time| date and time| date/time)*|date of (?:collection|test|exam|specimen)|(?:collection|collect|specimen|sample|test|draw|exam) date(?:[ /](?:and )?time)?|coll(?:d|\\.)?(?: ?(?:dt|date))?|cltd|clct",
-    "fecha (?:y hora )?de (?:la )?(?:toma|recoleccion|extraccion|muestra|obtencion|examen|estudio|analisis|coleccion|recogida)(?: de (?:la )?muestra)?|toma de (?:la )?muestra|recolectad[oa](?: el)?|tomad[oa](?: el)?|fecha de la prueba|f\\.? ?(?:de )?(?:extr|extraccion|toma|muestra)",
+    "(?:date |date and time |specimen |sample )?(?:collected|collection|drawn|taken)(?: date| time| on| at| date time| date and time| date/time)*|date of (?:collection|test|exam|specimen)|(?:collection|specimen|sample|test|draw|exam) date(?:[ /](?:and )?time)?|coll(?:d|\\.)?(?: ?(?:dt|date))?|cltd|clct",
+    "fecha (?:y hora )?de (?:la )?(?:toma|recoleccion|extraccion|muestra|obtencion|examen|estudio|analisis|coleccion|recogida)(?: de (?:la )?muestra)?|toma de (?:la )?muestra|recolectad[oa](?: el)?|fecha de la prueba|f\\.? ?(?:de )?(?:extr|extraccion|toma|muestra)",
   ],
   [
     "(?:date )?(?:reported|resulted|released|finalized)(?: date| on| at)*|(?:report|result|results) date|date of report|rept|rptd|rprt",
@@ -284,23 +284,16 @@ function datesIn(rows: readonly PageRow[]): Dated[] {
           // starts its cell, follows a date or a number, or has a colon before its date.
           const starts = inLine.index + (/^\p{L}/u.test(inLine[0]) ? 0 : 1);
           const before = inLine.input.slice(0, starts).trim();
-          // "Obtained", "taken" and "tomada" right after other words in their cell say what was obtained or
-          // taken ("Consent obtained:", "Blood pressure taken:", "Dosis tomada:"): no day of a sample.
-          // So they do under a line of words alone, which they may end ("Consent" over "Obtained: ..."): what
-          // was obtained is nobody's to guess, and the day is asked.
+          // "Taken" right after other words on its line says what was taken ("Blood pressure taken:", "Photo
+          // Date Taken:"): no day of a sample, unless the word before is the sample's own. So it does under a
+          // line of words alone, which the bare word may end ("Photo" over "Taken: ...").
           const over = at > 0 && pageOn(rows[at - 1]) === pageOn(row) ? rows[at - 1]!.text.trim() : "";
-          // "Date" before the word is the name's own ("Consent Date Obtained:"): on its line what counts is what
-          // stands before the whole name, and a sample's own word there is the sample's ("Specimen date
-          // obtained:"). Under a line of words only the bare word may be that line's end.
           const name = inLine[0].replace(/^[^\p{L}]+/u, "");
           if (
-            (/^(?:date (?:and time )?)?(?:obtained|taken|tomad[oa])/.test(name) &&
+            (/^(?:date (?:and time )?)?taken/.test(name) &&
               /\p{L}$/u.test(before) &&
               !/^(?:specimen|sample)$/.test(before)) ||
-            (/^(?:obtained|taken|tomad[oa])/.test(name) &&
-              !before &&
-              /^\p{L}[^\d:]*$/u.test(over) &&
-              over.split(" ").length <= 4)
+            (/^taken/.test(name) && !before && /^\p{L}[^\d:]*$/u.test(over) && over.split(" ").length <= 4)
           )
             continue;
           const raw = lower(row.text);
