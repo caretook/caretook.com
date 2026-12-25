@@ -3653,3 +3653,30 @@ describe("a range or a unit on a labelled line of its own under a table", () => 
     );
   });
 });
+
+describe("more wordings of the day a sample was taken", () => {
+  it("each names the day of its rows, which open ticked", () => {
+    for (const said of [
+      "Obtained: 03/14/2026",
+      "Date Obtained 03/14/2026 08:15 AM",
+      "Collect Date: 03/14/2026",
+      "Tomada el: 14/03/2026",
+    ])
+      expect(
+        readAsIs(pastedText(`${said}\nTest\tResult\tUnits\tReference Range\nGlucose\t95\tmg/dL\t70-99`)).map(
+          (row) => [row.reading.values.day, row.doubt ?? ""],
+        ),
+        said,
+      ).toEqual([["2026-03-14", ""]]);
+  });
+
+  it("when it was ordered, seen or resulted is no day of taking", () => {
+    for (const said of ["Order Date: 03/14/2026", "Visit Date: 03/14/2026", "Date of Service: 03/14/2026"])
+      expect(
+        readAsIs(
+          pastedText(`${said}\nTest\tResult\tUnits\tReference Range\nGlucose\t95\tmg/dL\t70-99`),
+        ).every((row) => !!row.doubt),
+        said,
+      ).toBe(true);
+  });
+});

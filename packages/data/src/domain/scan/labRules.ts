@@ -188,8 +188,8 @@ const WEEKDAY = "(?:mon|tue|wed|thu|fri|sat|sun|lun|mar|mie|jue|vie|sab|dom)[a-z
 /** What names a date on a report, the surest first: when the sample was taken, when it was reported, a bare "Date". */
 const DATE_NAMES: readonly string[][] = [
   [
-    "(?:date |date and time |specimen |sample )?(?:collected|collection|drawn|taken)(?: date| time| on| at| date time| date and time| date/time)*|date of (?:collection|test|exam|specimen)|(?:collection|specimen|sample|test|draw|exam) date(?:[ /](?:and )?time)?|coll(?:d|\\.)?(?: ?(?:dt|date))?|cltd|clct",
-    "fecha (?:y hora )?de (?:la )?(?:toma|recoleccion|extraccion|muestra|obtencion|examen|estudio|analisis|coleccion|recogida)(?: de (?:la )?muestra)?|toma de (?:la )?muestra|recolectad[oa](?: el)?|fecha de la prueba|f\\.? ?(?:de )?(?:extr|extraccion|toma|muestra)",
+    "(?:date |date and time |specimen |sample )?(?:collected|collection|drawn|taken|obtained)(?: date| time| on| at| date time| date and time| date/time)*|date of (?:collection|test|exam|specimen)|(?:collection|collect|specimen|sample|test|draw|exam) date(?:[ /](?:and )?time)?|coll(?:d|\\.)?(?: ?(?:dt|date))?|cltd|clct",
+    "fecha (?:y hora )?de (?:la )?(?:toma|recoleccion|extraccion|muestra|obtencion|examen|estudio|analisis|coleccion|recogida)(?: de (?:la )?muestra)?|toma de (?:la )?muestra|recolectad[oa](?: el)?|tomad[oa](?: el)?|fecha de la prueba|f\\.? ?(?:de )?(?:extr|extraccion|toma|muestra)",
   ],
   [
     "(?:date )?(?:reported|resulted|released|finalized)(?: date| on| at)*|(?:report|result|results) date|date of report|rept|rptd|rprt",
