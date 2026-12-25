@@ -307,8 +307,13 @@ export function QuickEntryLine({
         </div>
       )}
       {line.found && (
-        <div className="mt-2 flex items-center justify-between gap-2">
-          <ReadAsMenu as={line.as} ways={ways} disabled={busy} onChange={(as) => onReadAs(as as ReadAs)} />
+        <div
+          className={`mt-2 flex items-center gap-2 ${line.of === undefined ? "justify-between" : "justify-end"}`}
+        >
+          {/* The medicines a note names were asked for as that: no other way to read them is offered. */}
+          {line.of === undefined && (
+            <ReadAsMenu as={line.as} ways={ways} disabled={busy} onChange={(as) => onReadAs(as as ReadAs)} />
+          )}
           {(reading || !line.saved) && (
             <Button
               // Nothing of that kind found, or it may be no lab report: one way out of two, not the thing to do.

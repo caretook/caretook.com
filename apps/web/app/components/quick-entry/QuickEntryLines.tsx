@@ -219,8 +219,7 @@ export default function QuickEntryLines({
     return { found, count: rows.length };
   };
   /** The line of a note's medicines, once asked for: the note's own line stays a note beside it. */
-  const namedLine = (line: WaitingScan) =>
-    lines.find((one) => one.saved && !one.removed && one.found?.text === line.found?.text && one !== line);
+  const namedLine = (line: WaitingScan) => lines.find((one) => one.of === line.id && !one.removed);
   /** That line's check, opened from the note's: cancelled, the line goes and the note offers it again. */
   const offered = useRef<number | null>(null);
   const checkNamed = (line: WaitingScan) => {
@@ -228,9 +227,12 @@ export default function QuickEntryLines({
     const found = namedIn(line)?.found;
     if (was) return void check(was, null);
     if (!found) return;
-    const id = startNamed(group.id, userId, found);
+    const id = startNamed(group.id, userId, found, line.id);
     offered.current = id;
-    void check({ id, groupId: group.id, userId, found, as: "medicationList", saved: true }, null);
+    void check(
+      { id, groupId: group.id, userId, found, as: "medicationList", saved: true, of: line.id },
+      null,
+    );
   };
 
   /** The line read another way: the same words or file, by that one reader; nothing is pasted or picked twice. */
@@ -389,11 +391,15 @@ export default function QuickEntryLines({
       offered.current = null;
       leave();
     },
-    readAs: {
-      as: inCheck.as,
-      ways: waysOf(inCheck),
-      onChange: (as: string) => void readOver(inCheck, as as ReadAs),
-    },
+    // Asked for by a note's "Check them", it is read that one way: as a note it would be the note beside it twice.
+    readAs:
+      inCheck.of !== undefined
+        ? undefined
+        : {
+            as: inCheck.as,
+            ways: waysOf(inCheck),
+            onChange: (as: string) => void readOver(inCheck, as as ReadAs),
+          },
   };
   /** The rows this kind's check was left with: kept by its own kind, so they are that kind's. */
   const kept = <Key extends string>() =>

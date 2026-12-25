@@ -196,6 +196,10 @@ describe("Jot's lines", () => {
     // Its own line stays the note, to add as one: the medicines are a line of their own while they are checked,
     // and Cancel leaves the note as it was, the offer with it.
     await expect.poll(lines).toEqual(["medicationList", "note"]);
+    // Asked for as medicines, it offers no other way to read it, in its check or on its line.
+    const check = page.elementLocator(await found(review));
+    expect(check.getByRole("button", { name: /^Read as/ }).elements()).toHaveLength(0);
+    expect(all()[0]?.querySelector("[data-read-as], [aria-haspopup]")).toBeNull();
     await userEvent.click(inReview("Cancel"));
     await expect.poll(lines).toEqual(["note"]);
     await expect.element(inLine("Add note")).toBeVisible();
