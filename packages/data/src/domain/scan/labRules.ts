@@ -3410,21 +3410,41 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       if (has(row)) doubt(row, row.reading.values.low !== undefined ? "low" : "rangeText");
   }
   // A range or a unit said on a labelled line of its own that no row took ("Reference range: 4.8 - 5.6",
-  // "Units: %" under a table) is some row's of the table over it, and nothing says whose: a row of that table
-  // with none of its own never ticks without it.
+  // "Desired: <150", "Goal: 0.4-4.5", "Units: ng/mL" under a table) is some row's over it, and nothing says
+  // whose: a row over it with none of its own never ticks without it. Known by what stands after the colon
+  // (a range's or a unit's shape), whatever the label's words; a date's, a phone's or a page's line is none.
   rows.forEach((line, k) => {
-    if (taken.has(k) || tables[k] || headed.has(k)) return;
-    const said = fold(line.text);
-    const ranged = /:/.test(said) && RANGE_LABEL.test(said) && afterRangeLabel(said) !== "";
-    const united = /^(?:units?|unidad(?:es)?)\s*:\s*\S/.test(said);
+    if (taken.has(k) || tables[k] || headed.has(k) || line.cells.length !== 1) return;
+    const said = /^([^:]{1,40}):\s*(\S.*)$/.exec(fold(line.text));
+    if (!said || HAS_DATE.test(foldLine(line.text)) || NOT_A_TEST.test(foldHead(said[1]!))) return;
+    // Nor is a page's or a phone's number.
+    if (/^(?:page|pagina|pag|ext|suite|room)\b/i.test(said[1]!.trim()) || /\d{3}-\d{4}/.test(said[2]!))
+      return;
+    const rest = said[2]!.trim();
+    const ranged =
+      RANGE_ALONE.test(rest) ||
+      (RANGE_LABEL.test(fold(line.text)) && afterRangeLabel(fold(line.text)) !== "");
+    const united = !ranged && rest.split(/\s+/).length === 1 && isShapedUnit(rest, false);
     if (!ranged && !united) return;
-    const over = found.filter((row) => !!row.table && row.at < k && pageOf(row.at) === pageOf(k)).at(-1);
+    const over = found.filter((row) => row.at < k && pageOf(row.at) === pageOf(k)).at(-1);
     if (!over) return;
-    for (const row of found) {
-      if (row.table !== over.table || row.doubt === "past") continue;
+    // Its table's rows; with no table (dates across, cards), every row over the line on its page.
+    const theirs = found.filter(
+      (row) =>
+        row.doubt !== "past" &&
+        (over.table ? row.table === over.table : row.at < k && pageOf(row.at) === pageOf(k) && !row.table),
+    );
+    // Where they are all one test's, the line is that test's: each takes it, still for a look.
+    const one = new Set(theirs.map((row) => fold(row.reading.values.name ?? ""))).size === 1;
+    const given = ranged
+      ? rangeOf(RANGE_ALONE.test(rest) ? rest : afterRangeLabel(fold(line.text)))
+      : { unit: rest };
+    for (const row of theirs) {
       const { low, high, rangeText, unit } = row.reading.values;
-      if (ranged && low === undefined && high === undefined && !rangeText) doubt(row, "rangeText");
-      if (united && !unit) doubt(row, "unit");
+      const bare = ranged ? low === undefined && high === undefined && !rangeText : !unit;
+      if (!bare) continue;
+      if (one) row.reading = { ...row.reading, values: { ...row.reading.values, ...given } };
+      doubt(row, ranged ? (one && given.low !== undefined ? "low" : "rangeText") : "unit");
     }
   });
   // Rows over the only date they could take, with rows read under it too: another report may begin at that

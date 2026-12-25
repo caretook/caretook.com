@@ -1283,9 +1283,10 @@ describe("a row ticks only on what is proved", () => {
     ]);
     for (const bar of ["|----●------|", "▁▁▁▁▂▂▂▁▁", "[====|====]", "●"])
       expect(card(bar)[0], bar).toEqual(["Glucose", "70", true]);
-    // A bar with words or numbers of its own ends the card: the range under it is nobody's, so the row asks.
+    // A bar with words or numbers of its own ends the card: the range under it is the one test's over it, for
+    // a look.
     for (const bar of ["Below ●────────── Above", "60 ———●——— 110", "|----o------|"])
-      expect(card(bar)[0], bar).toEqual(["Glucose", null, false]);
+      expect(card(bar)[0], bar).toEqual(["Glucose", "70", false]);
   });
 
   it("what three reviewers found: two days stay each over its rows, stacked labels and odd years prove none, a flag's letter is no name or unit", () => {
@@ -3629,8 +3630,67 @@ describe("a range or a unit on a labelled line of its own under a table", () => 
       ["Sodium", "rangeText"],
     ]);
     expect(read("Test\tResult", "Hemoglobin A1c\t6.1", "Units: %", "Reference range: 4.8 - 5.6")).toEqual([
-      ["Hemoglobin A1c", "rangeText"],
+      ["Hemoglobin A1c", "unit,low"],
     ]);
+  });
+
+  it("one test over dated columns, its unit and range on labelled lines under the table: each value takes them, for a look", () => {
+    const X = [0, 160, 260, 360, 460];
+    const placed = (...lines: string[]) =>
+      readAsIs({
+        barcodes: [],
+        lines: lines.flatMap((line, y) =>
+          line.split("|").flatMap((cell, i) => (cell.trim() ? [at(X[i]!, y, cell.trim())] : [])),
+        ),
+      }).map(({ doubt, reading: { values, unsure } }) =>
+        [
+          doubt ? unsure.join() : "ticked",
+          values.result,
+          values.unit,
+          values.rangeText ?? `${values.low}-${values.high}`,
+        ].join(" "),
+      );
+    expect(
+      placed(
+        ...[
+          "Maple Example Clinic | Sample Person",
+          "Lab history | Printed 01/05/2027",
+          "Summary | Compare | Download",
+        ],
+        ...[
+          "Test | 03/04/2025 | 09/10/2025 | 04/02/2026 | 01/03/2027",
+          "Ferritin | 410 H | 388 H | 301 H | 140",
+        ],
+        ...["Units: ng/mL", "Desired: <150"],
+      ),
+    ).toEqual(["410", "388", "301", "140"].map((value) => `unit,rangeText ${value} ng/mL <150`));
+    expect(
+      placed(
+        ...[
+          "9:41 | LTE",
+          "Maple Example Clinic | Sample Person",
+          "Visits | Test Results | Inbox",
+          "TSH trend",
+        ],
+        ...[
+          "Test | 01/05/26 | 02/09/26 | 03/16/26 | 04/20/26",
+          "TSH | 0.2 L | 1.9 | 5.3 H | 2.4",
+          "Goal: 0.4-4.5",
+        ],
+      ),
+    ).toEqual(["0.2", "1.9", "5.3", "2.4"].map((value) => `low ${value}  0.4-4.5`));
+  });
+
+  it("a line with a date, a phone or a page after its colon is no range", () => {
+    expect(
+      read(
+        "Test\tResult\tUnits\tReference Range",
+        "INR\t1.0\t\t",
+        "Phone: 555-0100",
+        "Page: 1-2",
+        "Reported: 03/09/2026",
+      ),
+    ).toEqual([["INR", ""]]);
   });
 
   it("asks nothing of a row with its own, or of a table with no such line", () => {
