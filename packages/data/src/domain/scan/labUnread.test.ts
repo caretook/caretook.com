@@ -1359,6 +1359,68 @@ describe("a row ticks only on what is proved", () => {
       expect(rows("Collected: 03/04/2026", HEADS, line)[0], line).toMatchObject({ ticked: false });
   });
 
+  it("a visit summary's other sections are no results, and a row with a number and a range is never dropped for its name's shape", () => {
+    const HEADS = "Test\tResult\tUnits\tReference Range";
+    const NA = "Sodium\t139\tmmol/L\t135 - 145";
+    const names = (...lines: string[]) =>
+      readAsIs({ lines: typed("Collected: 03/04/2026", ...lines), barcodes: [] }).map((row) => [
+        row.reading.values.name,
+        !row.doubt,
+      ]);
+    // Medicines, goals and vital signs under a lab's table: the table ends at their heading.
+    expect(
+      names(
+        HEADS,
+        NA,
+        "Current Medications",
+        "Medication\tDose",
+        "Vitamin D3\t2000 IU",
+        "Potassium chloride\t20 mEq",
+        "Goals",
+        "LDL Cholesterol\t70\tmg/dL",
+        "Vitals:",
+        "Oxygen saturation\t97 %",
+      ),
+    ).toEqual([["Sodium", true]]);
+    expect(
+      names(HEADS, NA, "Medicamentos actuales", "Potasio\t20 mEq", "Metas", "Colesterol LDL\t70\tmg/dL"),
+    ).toEqual([["Sodium", true]]);
+    // Results come again under a lab's own header, or a results heading.
+    expect(
+      names(HEADS, NA, "Plan", "Recheck\t3\tmonths", HEADS, "Potassium\t4.1\tmmol/L\t3.5 - 5.1"),
+    ).toEqual([
+      ["Sodium", true],
+      ["Potassium", true],
+    ]);
+    expect(
+      names(
+        HEADS,
+        NA,
+        "Instructions",
+        "Drink water",
+        "Lab Results",
+        "Potassium 4.1 mmol/L 3.5-5.1",
+        "Chloride 101 mmol/L 98-107",
+      ).map((row) => row[0]),
+    ).toEqual(["Sodium", "Potassium", "Chloride"]);
+    // A test on every metabolic panel, in a table, alone on a line and in a card.
+    expect(names(HEADS, NA, "A/G Ratio\t1.8\t\t1.2 - 2.2")).toEqual([
+      ["Sodium", true],
+      ["A/G Ratio", true],
+    ]);
+    expect(names("Sodium 139 mmol/L 135-145", "A/G Ratio 1.8 1.2-2.2").map((row) => row[0])).toEqual([
+      "Sodium",
+      "A/G Ratio",
+    ]);
+    // A name only its shape refuses, with a number and a range under a lab's header: shown, for a look.
+    expect(names(HEADS, NA, "mg/dL\t12\tmg/dL\t7 - 20")).toEqual([
+      ["Sodium", true],
+      ["mg/dL", false],
+    ]);
+    // What a page says of a person is still nobody's.
+    expect(names(HEADS, NA, "Patient age\t61\tyears\t18 - 99")).toEqual([["Sodium", true]]);
+  });
+
   it("a sign is a flag only by the legend's own flag words: a note's word of direction, a banner and a letter's other meaning make none, and the row asks", () => {
     const read = (mark: string, ...legend: string[]) =>
       readAsIs({

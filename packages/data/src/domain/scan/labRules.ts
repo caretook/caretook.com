@@ -626,8 +626,8 @@ const isTest = (name: string) => {
   return (
     !!said &&
     /^[\p{L}\p{N}(]/u.test(name.trim()) &&
-    // A unit is no name: "mL/min/1.73m2".
-    !PER_VOLUME.test(name.trim().split(/\s+/)[0]!) &&
+    // A unit is no name: "mL/min/1.73m2". "A/G" is albumin over globulin, a test on every metabolic panel.
+    (!PER_VOLUME.test(name.trim().split(/\s+/)[0]!) || /^a\/g\b/i.test(name.trim())) &&
     !NOT_A_TEST.test(said) &&
     !BODY_MEASURE.test(said) &&
     !isHistoryHeading(name) &&
@@ -751,9 +751,20 @@ function tableRow(row: PageRow, { columns, spanish, days, unnamed }: Table): Tab
   return printed.flatMap((one) => {
     // A test with no result yet is no value.
     if (NO_RESULT.test(one.printed)) return [];
+    // A name only its shape refuses, on a row with a number and a range under a lab's header, is no row to drop
+    // in silence: it is shown, for a look. What a page says of a person, a body or a history is still nobody's.
+    const refused =
+      !!name &&
+      !isTest(name) &&
+      new RegExp(`^${COMPARED}(?![\\d/:])`).test(one.printed) &&
+      range.low !== undefined &&
+      /\p{L}{2}/u.test(name) &&
+      ![NOT_A_TEST, BODY_MEASURE, HISTORY_PART].some((no) => no.test(foldHead(name))) &&
+      !isHistoryHeading(name) &&
+      !new RegExp(`^${DATE}`).test(foldLine(name));
     if (
       name
-        ? !isTest(name)
+        ? !isTest(name) && !refused
         : !new RegExp(`^${COMPARED}\\b`).test(one.printed) || NOT_A_TEST.test(foldHead(row.text))
     )
       return [];
@@ -793,6 +804,7 @@ function tableRow(row: PageRow, { columns, spanish, days, unnamed }: Table): Tab
         // A row that shows nothing of a lab's (no unit of its shape, no range, no flag) may be anything's.
         unsure:
           unsure ||
+          refused ||
           !name ||
           !flag ||
           !!result.over ||
@@ -2213,7 +2225,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       nearKnown(title) ||
       title.split(/\s+/).some((word) => {
         const bare = word.replace(/^[([]|[)\],]$/g, "");
-        return word === "(%)" || PER_VOLUME.test(bare);
+        return word === "(%)" || (PER_VOLUME.test(bare) && !/^a\/g$/i.test(bare));
       })
         ? ["name" as const]
         : []),
@@ -2260,6 +2272,8 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
   let last: { at: number; row: PageRow; count: number } | null = null;
   /** The row last taken as the end of the name over it. */
   let wrapped = -1;
+  /** Under a heading over what is no lab result (`OTHER_SECTION`): nothing is read. */
+  let off = false;
   for (let at = 0; at < rows.length; at++) {
     const row = rows[at]!;
     pageLegend = legends?.get(pageOf(at));
@@ -2267,8 +2281,18 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       table = tables[at]!;
       across = null;
       last = null;
+      off = false;
       continue;
     }
+    // A visit summary's other sections are no results: off at their heading, on again at a results heading.
+    const heading =
+      row.cells.length === 1 && !/\d/.test(row.text) ? foldHead(row.text.replace(/[:\s]+$/, "")) : "";
+    if (heading && OTHER_SECTION.test(heading)) {
+      [table, across, last, off] = [null, null, null, true];
+      continue;
+    }
+    if (off && heading && RESULTS_SECTION.test(heading)) off = false;
+    if (off) continue;
     // A heading over earlier values ends a table: what stands under it is a test's history, a line a date.
     if ((table || across) && isHistoryHeading(row.text)) {
       [table, across, last] = [null, null, null];
@@ -2534,6 +2558,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
         (/\p{Ll}/u.test(text) || !/\p{Ll}/u.test(name) || /^\p{Lu}{2,4}$/u.test(text)) &&
         !labels.has(head) &&
         !NOT_A_TEST.test(head) &&
+        !OTHER_SECTION.test(foldHead(text.replace(/[:\s]+$/, ""))) &&
         !NOT_THE_DAY.test(foldLine(text)) &&
         !isHistoryHeading(text) &&
         !HISTORY_FOR.test(fold(text)) &&
@@ -2570,6 +2595,15 @@ const SPANISH_LINE = /\b(?:valor|resultado|rango|referencia|fecha|paciente|labor
 const onePage = (row: PageRow, above: PageRow) => (row.cells[0]?.page ?? 0) === (above.cells[0]?.page ?? 0);
 const PANEL =
   /\b(?:panel|profile|perfil|count|differential|diferencial|chemistry|quimica|hematology|hematologia|urinalysis|uroanalisis|lipids?|lipidos|metabolic|thyroid|tiroides|studies|screen|serology|coagulation|electrolytes|electrolitos|hemograma|biometria|function|tests?|results?|basic|comprehensive|complete|general|hormones|vitamins|markers|funcion|pruebas|resultados|cbc|cmp|bmp|report|informe|laboratory|laboratorio|comments?|notes?|comentarios?|notas?)\b/;
+/**
+ * A heading over what is no lab result on a visit's summary: its medicines, goals, plan, vital signs. A table
+ * ends at it, and nothing under it is read until a results heading or a lab's own header comes again.
+ */
+const OTHER_SECTION =
+  /^(?:(?:your|current|active|home|new|tus|sus|mis) )*(?:medications?|medicines?|meds|medication list|prescriptions?|allergies|immunizations?|vaccines?|vitals?|vital signs|goals?|plan|care plan|plan of care|treatment plan|instructions|problems?|problem list|diagnos[ei]s|appointments?|upcoming appointments|follow[- ]up|medicamentos|medicinas|recetas|alergias|vacunas|inmunizaciones|signos vitales|metas|objetivos|plan de (?:cuidado|tratamiento)|instrucciones|problemas|lista de problemas|diagnosticos?|citas|proximas citas|seguimiento)(?: actuales| activos)?$/;
+/** A heading that results stand under again. */
+const RESULTS_SECTION =
+  /\b(?:results?|resultados?|labs?|laboratory|laboratorio|panel|profile|perfil|chemistry|quimica|hematology|hematologia|urinalysis|uroanalisis|cbc|cmp|bmp)\b/;
 /** Whether a row under a table's row may be the end of its name though it starts anew: no heading by its look. */
 function mayGoOn(row: PageRow, above: PageRow, { columns }: Table) {
   if (row.cells.length !== 1 || !onePage(row, above)) return false;
