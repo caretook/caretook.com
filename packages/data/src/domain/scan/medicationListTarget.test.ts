@@ -865,11 +865,7 @@ describe("medicationListTarget", () => {
     it.each([
       [
         "letters before each medicine",
-        typed(
-          "Medication list",
-          "a. Lisinopril 10 mg tab, 1 po qd",
-          "b. Metformin 500 mg tab, 1 po bid",
-        ),
+        typed("Medication list", "a. Lisinopril 10 mg tab, 1 po qd", "b. Metformin 500 mg tab, 1 po bid"),
         ["Lisinopril | 10 mg | 1 po qd | sure", "Metformin | 500 mg | 1 po bid | sure"],
       ],
       [
