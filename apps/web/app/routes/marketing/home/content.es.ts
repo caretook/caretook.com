@@ -29,7 +29,7 @@ export const homeContentEs = {
       descriptor: "Un diario de cuidado familiar, hecho por quienes ya lo han vivido.",
       link: ["hecho por", "quienes ya lo han vivido"],
     },
-    lead: "Cómo durmió, qué dijo el médico, qué medicamento cambió: anótalo una vez y todas las personas que ayudan pueden verlo. Nadie tiene que volver a contar la historia. Nada se pierde en el chat del grupo.",
+    lead: "Cómo durmió, qué dijo el médico, qué medicamento cambió: anótalo una vez y todas las personas que ayudan pueden verlo. Nadie tiene que volver a contar la historia.",
     note: PRICE_LINE_ES,
     primary: { label: "Pide unirte", href: waitlistPath("es") },
     secondary: { label: layoutContentEs.header.demo, href: MARKETING_LINKS.demo },
