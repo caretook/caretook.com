@@ -1653,6 +1653,34 @@ describe("what the review of the landed rules found: a day or a name no row may 
       ["Sodio", "2026-03-04", true, "day"],
       ["Glucosa", "2026-05-06", true, "day"],
     ]);
+    // The same with each label over its date (words alone under a row leave its name for a look too).
+    expect(
+      opened(
+        "Fecha de toma",
+        "03/04/2026",
+        "Prueba\tResultado\tUnidades\tValores de referencia",
+        "Sodio\t139\tmmol/L\t135 - 145",
+        "Fecha de toma",
+        "05/06/2026",
+        "Prueba\tResultado\tUnidades\tValores de referencia",
+        "Glucosa\t92\tmg/dL\t70 - 99",
+      ).map(([name, day, doubt]) => [name, day, doubt]),
+    ).toEqual([
+      ["Sodio", "2026-03-04", true],
+      ["Glucosa", "2026-05-06", true],
+    ]);
+    // And with each row's own date in a column, on a page that proves no day.
+    expect(
+      opened(
+        "Fecha de informe: 03/04/2026",
+        "Prueba\tResultado\tUnidades\tValores de referencia\tFecha",
+        "Sodio\t139\tmmol/L\t135 - 145\t03/04/2026",
+        "Glucosa\t92\tmg/dL\t70 - 99\t05/06/2026",
+      ),
+    ).toEqual([
+      ["Sodio", "2026-03-04", true, "day"],
+      ["Glucosa", "2026-05-06", true, "day"],
+    ]);
     // One such date alone is asked once for the page, as before.
     expect(
       opened(...["Fecha de toma: 03/04/2026", "Prueba\tResultado\tUnidades", "Sodio\t139\tmmol/L"]),

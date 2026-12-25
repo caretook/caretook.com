@@ -167,6 +167,26 @@ const foldLine = (text: string) =>
 /** `us`: the day its date says read month first, where it reads two ways and so gives no `day`. */
 type Dated = { rank: number; day: string | null; row: number; us?: string | null };
 
+/** A named date as the page prints it, wherever its name stands: its day, else what it says month first. */
+const datedAs = (rank: number, row: number, printed: string): Dated => {
+  const day = labDay(printed);
+  return { rank, row, day, ...(!day && { us: labDay(printed, false) }) };
+};
+/** A date as a row's line prints one: no part of a number ("0.60-1.20" holds none). */
+const PRINTED_DATE = () => new RegExp(`(?<![\\d.,])${DATE}(?![.,]?\\d)`, "g");
+/**
+ * The one day a row's own line prints in a date that reads two ways, read month first; null with none, or with
+ * two that differ.
+ */
+const ownUs = (source: string) => {
+  const days = new Set(
+    [...foldLine(source).matchAll(PRINTED_DATE())].flatMap(([printed]) =>
+      labDay(printed) === null ? (labDay(printed, false) ?? []) : [],
+    ),
+  );
+  return days.size === 1 ? [...days][0]! : null;
+};
+
 /**
  * The dates the page names as the report's, each with how sure its name is and the row it stands in: a name
  * with its date after it on the line, or over it in the row below. A date nothing names is nobody's: never the
@@ -212,10 +232,8 @@ function datesIn(rows: readonly PageRow[]): Dated[] {
             (dated > 0 && /:\s*$/.test(raw.slice(0, dated)));
           // A month's name with a time right after it has no year: the hour is none ("4 Mar 08:15").
           const timed = new RegExp(`(?:${MONTH_NAME})\\.? \\d{1,2}:\\d{2}`).test(raw);
-          if (rank > 0 || placed) {
-            const day = timed ? null : labDay(inLine[1]!);
-            found.push({ rank, row: at, day, ...(!day && !timed && { us: labDay(inLine[1]!, false) }) });
-          }
+          if (rank > 0 || placed)
+            found.push(timed ? { rank, row: at, day: null } : datedAs(rank, at, inLine[1]!));
           continue;
         }
         // In a row of names: its date is the cell under it. A table's header names a column, not the page's day.
@@ -241,7 +259,7 @@ function datesIn(rows: readonly PageRow[]): Dated[] {
           const date = under && new RegExp(`^${DATE}`).exec(foldLine(under.text));
           // A cell with two dates in it holds another label's too: nothing says which is this one's.
           const merged = under && [...foldLine(under.text).matchAll(new RegExp(DATE, "g"))].length > 1;
-          if (date && !merged) found.push({ rank, row: at, day: labDay(date[0]) });
+          if (date && !merged) found.push(datedAs(rank, at, date[0]));
         });
       }
     });
@@ -255,8 +273,7 @@ function datesIn(rows: readonly PageRow[]): Dated[] {
       `^\\p{L}[\\p{L} ,.:'-]*?[ :,-](${DATE})(?:[ ,]+(?:at )?\\d{1,2}:\\d{2}(?: ?[ap]m)?)?$`,
       "u",
     ).exec(line);
-    if (heading && !NOT_THE_DAY.test(line))
-      found.push({ rank: DATE_NAMES.length, row: at, day: labDay(heading[1]!) });
+    if (heading && !NOT_THE_DAY.test(line)) found.push(datedAs(DATE_NAMES.length, at, heading[1]!));
   });
   return found;
 }
@@ -1810,7 +1827,9 @@ function leftOver(
   text = text.replace(new RegExp(`(?<![\\d.,])${DATE}(?![.,]?\\d)${TIME}`, "g"), (printed) => {
     const said = labDay(foldLine(printed));
     // One that can't be read is no day anyone can call the row's own, once the row has a day.
-    return (said === null ? !sure : days.has(said)) ? " " : " another-date ";
+    // Unless it is the day the row was given from it (`ownUs`).
+    const mine = said === null ? !sure || days.has(labDay(foldLine(printed), false) ?? "") : days.has(said);
+    return mine ? " " : " another-date ";
   });
   for (const { name, rangeText, unit, result, low, high } of took) {
     for (const value of [name, rangeText]) text = without(text, value ?? "") ?? text;
@@ -2216,9 +2235,12 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     const said = paged.day;
     const alone = last > at ? bare.filter((one) => one.at <= last).at(-1) : undefined;
     const own = alone && (alone.at > at || !said) ? alone.day : null;
-    const day = own ?? said;
+    // A row with no day whose own line prints a date that reads two ways keeps that date, read month first,
+    // in doubt: rows that print different dates never wait for one pick together.
+    const printedDay = !own && !said && column === undefined ? ownUs(source) : null;
+    const day = own ?? said ?? printedDay;
     // A day that may be another report's is in doubt by name: the review marks its date.
-    const mixed = !own && !!paged.mixed;
+    const mixed = (!own && !!paged.mixed) || !!printedDay;
     // The day's doubt is named (`fields`), so that saying the day settles it and nothing else of the row.
     unsure ||= !!own;
     const long =
