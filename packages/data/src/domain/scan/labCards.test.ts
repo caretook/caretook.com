@@ -92,3 +92,90 @@ describe("one test's history under two lines that could each be its name", () =>
     ).toEqual(["Ferritin | 12 | past", "Zonulin | 30 | past"]);
   });
 });
+
+describe("each result with its own day on the line under it", () => {
+  const days = (text: Parameters<typeof readLabReport>[0]) =>
+    readLabReport(text).map(({ doubt, reading: { values, unsure } }) =>
+      [values.name, values.day, doubt ? unsure.join() : "ticked"].join(" | "),
+    );
+
+  it("a card's day under its range is that card's, never the next one's, and stays for a look", () => {
+    expect(
+      days(
+        pasted(
+          "Ferritin",
+          "12 ng/mL  Low",
+          "Range: 15-150",
+          "Collected on Jan 9, 2026",
+          "Vitamin B12",
+          "410 pg/mL",
+          "Range: 200-900",
+          "Collected on Feb 3, 2026",
+          "TSH",
+          "2.1 mIU/L",
+          "Range: 0.4-4.5",
+          "Collected on Mar 12, 2026",
+        ),
+      ),
+    ).toEqual(["Ferritin | 2026-01-09 | day", "Vitamin B12 | 2026-02-03 | day", "TSH | 2026-03-12 | day"]);
+  });
+
+  it("a table's row with its day on the line under it, and a line read by its shape", () => {
+    expect(
+      days(
+        placed(
+          "Test | Result | Flag | Units | Range",
+          "Ferritin | 12 | Low | ng/mL | 15-150",
+          "Collected: 01/09/2026 08:10",
+          "Vitamin B12 | 410 |  | pg/mL | 200-900",
+          "Collected: 02/03/2026 09:30",
+          "TSH | 2.1 |  | mIU/L | 0.4-4.5",
+          "Collected: 03/12/2026 07:45",
+        ),
+      ),
+    ).toEqual(["Ferritin | 2026-01-09 | day", "Vitamin B12 | 2026-02-03 | day", "TSH | 2026-03-12 | day"]);
+    expect(
+      days(
+        pasted(
+          "Sodium 131 mmol/L (135-145) L",
+          "Drawn 01/09/2026",
+          "Potassium 4.1 mmol/L (3.5-5.1)",
+          "Drawn 02/03/2026",
+          "Chloride 101 mmol/L (98-107)",
+          "Drawn 03/12/2026",
+        ),
+      ),
+    ).toEqual(["Sodium | 2026-01-09 | day", "Potassium | 2026-02-03 | day", "Chloride | 2026-03-12 | day"]);
+  });
+
+  it("days over their results are read as before: the day at or over a row", () => {
+    expect(
+      days(
+        pasted(
+          "Collected: Jan 9, 2026",
+          "Ferritin",
+          "12 ng/mL  Low",
+          "Range: 15-150",
+          "Collected: Feb 3, 2026",
+          "Vitamin B12",
+          "410 pg/mL",
+          "Range: 200-900",
+        ),
+      ),
+    ).toEqual(["Ferritin | 2026-01-09 | day", "Vitamin B12 | 2026-02-03 | day"]);
+    // One day for the page, over its cards: sure.
+    expect(
+      days(
+        pasted(
+          "Collected: Jan 9, 2026",
+          "Ferritin",
+          "12 ng/mL  Low",
+          "Range: 15-150",
+          "Vitamin B12",
+          "410 pg/mL",
+          "Range: 200-900",
+        ),
+      ),
+    ).toEqual(["Ferritin | 2026-01-09 | ticked", "Vitamin B12 | 2026-01-09 | ticked"]);
+  });
+});

@@ -2588,7 +2588,18 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       if (from?.day && !from.mixed) return { day: from.day };
     }
     const over = proved.filter((date) => date.row <= at);
-    const chosen = over.at(-1) ?? proved[0];
+    // Each result with its own day on the line under it: where a row stands over the page's first date of
+    // taking, a date right under a row is that row's, never the next one's. It stays in doubt as any day
+    // of a page that names two.
+    const starts = (k: number) => found.some((row) => row.at === k) || loose.some((one) => one.at === k);
+    const led =
+      proved.length > 1 &&
+      (at < proved[0]!.row ||
+        [...found.map((row) => row.at), ...loose.map((one) => one.at)].some(
+          (k) => k < proved[0]!.row && pageOf(k) === page,
+        ));
+    const under = led ? proved.find((date) => date.row === at + 1 && !starts(date.row)) : undefined;
+    const chosen = under ?? over.at(-1) ?? proved[0];
     // Two dates of taking that each read two ways are two reports all the same: each keeps its own, as it
     // reads month first, in doubt. With no day at all, one pick for the page would put both on one day.
     const apart = proved.some((date) => !date.day && !!date.us && date.us !== chosen?.us);
