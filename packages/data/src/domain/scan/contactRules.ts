@@ -256,6 +256,14 @@ const isCapital = (word: string) => /^[\p{Lu}\p{N}]/u.test(word);
 
 type Place = { name: string; kind: "practice" | "pharmacy" | "lab" | "place" };
 
+/** The kind of place the words name ("Pharmacy", "Clinic"), if any: a place's own name and a label's alike. */
+const kindNamed = (text: string): Place["kind"] | null => {
+  const said = words(text);
+  if (said.some((word) => PHARMACY_WORD.has(word))) return "pharmacy";
+  if (said.some((word) => LAB_WORD.has(word))) return "lab";
+  return said.some((word) => PRACTICE_WORD.has(word)) ? "practice" : null;
+};
+
 /** A place's name: a few capital words, one of them a kind of place and one of them its own. */
 function placeOf(text: string): Place | null {
   const plain = text.trim().replace(/[\s,;:–—-]+$/, "");
@@ -268,14 +276,7 @@ function placeOf(text: string): Place | null {
   // "Mental Health", "Urgent Care", "Medical Center": what a place does, with no name of its own.
   const own = said.some((word) => !isPlaceWord(word) && !SPECIALTY_PARTS.has(word) && !SMALL.has(word));
   if (!own) return null;
-  const kind = said.some((word) => PHARMACY_WORD.has(word))
-    ? "pharmacy"
-    : said.some((word) => LAB_WORD.has(word))
-      ? "lab"
-      : said.some((word) => PRACTICE_WORD.has(word))
-        ? "practice"
-        : "place";
-  return { name: plain, kind };
+  return { name: plain, kind: kindNamed(plain) ?? "place" };
 }
 
 /** What kind of place a name says it is; a place of no set kind when its words don't say. */
@@ -471,13 +472,6 @@ const digitsOf = (phone: string) => phone.replace(/\D/g, "");
 const dialled = (phone: string) => digitsOf(phone).replace(/^1(?=\d{10})/, "");
 /** Nothing but digits as a phone number has them. */
 const DIGITS_ALONE = /^[\d\s().+x-]+$/i;
-/** The kind of place a label's words name ("Pharmacy", "Clinic"), if any. */
-const kindNamed = (label: string): Place["kind"] | null => {
-  const said = words(label);
-  if (said.some((word) => PHARMACY_WORD.has(word))) return "pharmacy";
-  if (said.some((word) => LAB_WORD.has(word))) return "lab";
-  return said.some((word) => PRACTICE_WORD.has(word)) ? "practice" : null;
-};
 
 export function contactRows(text: Pick<ScanText, "lines">): ScanRow<ContactField>[] {
   const rows = pageRows(text, (line) => (startOf(line) ? "contact" : false));

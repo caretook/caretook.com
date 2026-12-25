@@ -18,7 +18,7 @@ import {
   strengthIn as strengthAlone,
 } from "./medicationRules";
 import { linesAsRead, pageEntries, pageRows } from "./pageRows";
-import { FILL_FIRST, scanTokens } from "./scanText";
+import { escaped, FILL_FIRST, scanTokens } from "./scanText";
 
 /**
  * A list's line opens directions as a label's does, and with a verb a label rarely prints, before an amount:
@@ -2567,9 +2567,7 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
       continue;
     }
     if (saysMore(`${said.slice(0, told.index)} ${beyond}`, name, false) || saysChange(beyond)) loud.add(row);
-    const tail = after
-      .replace(new RegExp(`^\\P{L}*(?:\\p{L}+\\P{L}+){${two ? 1 : 0}}\\p{L}+`, "u"), "")
-      .replace(/[\s.]+$/, "");
+    const tail = beyond.replace(/[\s.]+$/, "");
     const strength = strengthIn(tail);
     const dosed =
       strength && strength !== "open" && !/\p{L}/u.test(tail.slice(0, strength.at)) ? strength : null;
@@ -3082,7 +3080,7 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
     if (
       joined.some((part) =>
         // The printed line sets the dash off with spaces after what the strength opens with.
-        new RegExp(`${part.trim().replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}\\s+[-–—]\\s+\\d`).test(source),
+        new RegExp(`${escaped(part.trim())}\\s+[-–—]\\s+\\d`).test(source),
       )
     ) {
       doubted.add("strength");
@@ -3114,14 +3112,9 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
       (how.match(TIMES_A_DAY) ?? []).length > 1 ||
       // "(10 mg total)" says the strength again and is no second one.
       (unit !== undefined &&
-        [
-          ...how.matchAll(
-            new RegExp(
-              `(\\d[\\d.,]*)\\s*${unit.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}(?![\\p{L}/])`,
-              "giu",
-            ),
-          ),
-        ].some(([, amount]) => amount !== /\d[\d.,]*/.exec(values.strength ?? "")?.[0]))
+        [...how.matchAll(new RegExp(`(\\d[\\d.,]*)\\s*${escaped(unit)}(?![\\p{L}/])`, "giu"))].some(
+          ([, amount]) => amount !== /\d[\d.,]*/.exec(values.strength ?? "")?.[0],
+        ))
     )
       doubted.add("directions");
     const unitOf = (text: string) => /^\s*\d[\d.,/]*\s*([\p{L}µ%/]+)/u.exec(text)?.[1]?.toLowerCase();

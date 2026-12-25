@@ -2,9 +2,10 @@ import type { ScanRow } from "@caretook/data/domain";
 import type { ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
 import type { ReviewSaved } from "./ScanReview";
 
-import { expect, test, vi } from "vitest";
+import { expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
+import { applyLanguage } from "~/lib/i18n/language";
 import { found } from "../../../test/found";
 import { ScanReview } from "./ScanReview";
 
@@ -68,12 +69,14 @@ test("an aside is shown once, as printed, and no row of its page is ticked until
   expect([...aside.querySelectorAll("li")].map((line) => line.textContent)).toEqual(LINES);
   expect(ticks()).toEqual(["unticked", "unticked", "unticked", "unticked"]);
 
+  const asked = aside.getBoundingClientRect().height;
   await tap("data-scan-aside-none");
   // The rows with nothing else against them tick; the stopped one and the one in doubt wait as before.
   await expect.poll(ticks).toEqual(["ticked", "unticked", "ticked", "unticked"]);
-  // The lines stay in sight.
+  // The lines stay in sight, and the block is as tall as it was: nothing moved under the finger.
   expect(aside.dataset.scanAside).toBe("waved");
   expect([...aside.querySelectorAll("li")].map((line) => line.textContent)).toEqual(LINES);
+  expect(aside.getBoundingClientRect().height).toBe(asked);
 
   // Undo asks again, and unticks only what the tap ticked: a row ticked by hand since stays.
   await userEvent.click(page.getByRole("checkbox", { name: /^Add Bravo/ }));
@@ -88,6 +91,23 @@ test("an aside is shown once, as printed, and no row of its page is ticked until
   await expect
     .poll(() => save.mock.calls[0]?.[0].map((one) => one.values.name))
     .toEqual(["Alpha", "Charlie"]);
+});
+
+test("at a phone's width, in Spanish too, the block is as tall after the tap as before it", async () => {
+  await page.viewport(360, 760);
+  await applyLanguage("es");
+  onTestFinished(async () => {
+    await applyLanguage("en");
+  });
+  await open([row("Alpha", ASIDE), row("Bravo", ASIDE)]);
+  const aside = await found(() => document.querySelector<HTMLElement>("[data-scan-aside]"));
+  const asked = aside.getBoundingClientRect().height;
+  await tap("data-scan-aside-none");
+  await expect.poll(() => aside.dataset.scanAside).toBe("waved");
+  expect(aside.getBoundingClientRect().height).toBe(asked);
+  // Undo takes a finger as the button it stands for did.
+  const undo = await found(() => document.querySelector<HTMLElement>("[data-scan-aside-undo]"));
+  expect(undo.getBoundingClientRect().height).toBeGreaterThanOrEqual(40);
 });
 
 test("Undo leaves the tick of a row the person unticked and ticked again by hand since the tap", async () => {

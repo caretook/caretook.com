@@ -7,9 +7,16 @@ import { tickAllOf, tickRows } from "./reviewRows";
 // review shows them once, word for word, and the person may say they change nothing. Until then no row of the
 // page is ticked for them.
 
+/**
+ * Whether the page's aside is all that holds this row as read: a row also held because the order of the
+ * directions isn't proved (`why.order`) is no tap's to free.
+ */
+const wavable = <Key extends string>(row: ScanRow<Key> | undefined) =>
+  row?.doubt === "page" && row.why?.kind === "aside" && !row.why.order;
+
 /** Whether this row still waits on its page's aside. */
 const waits = <Key extends string>(found: readonly ScanRow<Key>[], row: ReviewRow<Key>) =>
-  row.doubt === "page" && found[row.id]?.why?.kind === "aside";
+  row.doubt === "page" && wavable(found[row.id]);
 
 /** The aside's lines as printed, each once, while a row still waits on them. */
 export const asideLines = <Key extends string>(
@@ -27,7 +34,7 @@ export const heldLines = <Key extends string>(
   kind: "state" | "unread",
 ): string[] => {
   // An aside no row waits on (each has a doubt of its own) has no tap to show it by: its lines are unread ones.
-  const waited = found.some((row) => row.doubt === "page" && row.why?.kind === "aside");
+  const waited = found.some(wavable);
   const of = (row: ScanRow<Key>) => (row.why?.kind === "aside" && !waited ? "unread" : row.why?.kind);
   return [...new Set(found.flatMap((row) => (row.why && of(row) === kind ? row.why.lines : [])))];
 };

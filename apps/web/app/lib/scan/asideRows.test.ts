@@ -121,3 +121,22 @@ test("an Undo keeps the tick of a row the person ticked or unticked by hand sinc
   expect(ticked(unwaveAside(rows, waved!))).toEqual([false, false, false, false, false]);
   expect(touchedSince(null, [0])).toBeNull();
 });
+
+test("an aside on a page whose order of directions isn't proved is nobody's to wave off: the order still holds", () => {
+  const both = { ...ASIDE, order: true } as const;
+  const held = [row("Alpha", { doubt: "page", why: both }), row("Echo", { doubt: "page", why: both })];
+  const opened = reviewRows(held, RULES);
+  // No tap is offered, the lines show as lines nobody read, and the order's own block still stands.
+  expect(asideLines(held, opened)).toEqual([]);
+  expect(heldLines(held, "unread")).toEqual(ASIDE.lines);
+  expect(heldForOrder(held)).toBe(true);
+  const { rows, waved } = waveAside(held, opened, RULES);
+  expect(waved).toBeNull();
+  expect(ticked(rows)).toEqual([false, false]);
+  expect(rows.map((one) => one.doubt)).toEqual(["page", "page"]);
+  // Beside rows that wait on the aside alone, only those are waved; the row held for its order waits on.
+  const mixed = [row("Alpha", { doubt: "page", why: both }), row("Echo", { doubt: "page", why: ASIDE })];
+  const after = waveAside(mixed, reviewRows(mixed, RULES), RULES).rows;
+  expect(ticked(after)).toEqual([false, true]);
+  expect(after.map((one) => one.doubt)).toEqual(["page", null]);
+});
