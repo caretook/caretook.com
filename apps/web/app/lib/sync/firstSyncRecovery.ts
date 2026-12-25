@@ -3,39 +3,81 @@
 // checkpoint's end) leaves "Syncing your care groups… 100%" up for good. So once
 // the download hasn't moved for a while, the sync is reconnected, and if that
 // doesn't finish it, the page reloads, as closing and reopening the app would.
+// It goes on trying for as long as the download stands still (B-3187).
 // Neither clears anything: the rows and the unsent changes stay in the file.
 
 /** How long the download may stand still before the sync is reconnected. */
 export const FIRST_SYNC_RECONNECT_AFTER_MS = 10_000;
-/** How long it may stand still before the page reloads. */
+/** How long it may stand still before the page reloads; as long again before each later try. */
 export const FIRST_SYNC_RELOAD_AFTER_MS = 30_000;
 /** The least time between two automatic reloads of a tab, so it can't reload in a loop. */
 export const FIRST_SYNC_RELOAD_GUARD_MS = 5 * 60_000;
 /** The marker: when this tab last reloaded for a stuck first sync. */
 export const FIRST_SYNC_RELOAD_KEY = "caretook:first-sync-reload";
 
+/** How long a reconnect may take before it counts as hung: longer than a sync token may (`TOKEN_ANSWER_MS`). */
+export const RECONNECT_HUNG_AFTER_MS = 18_000;
+
+/**
+ * The reconnects under way. PowerSync says "not connected" as soon as one
+ * begins, then waits for the old connection's work to end (a save, an upload,
+ * a token) before it makes the new one, and every later reconnect waits behind
+ * it. So one that never ends looks like having no connection, which only a new
+ * page gets out of (B-3187).
+ */
+export const followReconnects = (now = () => Date.now()) => {
+  let underWay = 0;
+  let since: number | null = null;
+  return {
+    follow: (reconnect: Promise<unknown>) => {
+      if (underWay++ === 0) since = now();
+      const ended = () => {
+        if (--underWay === 0) since = null;
+      };
+      reconnect.then(ended, ended);
+    },
+    /** When the one that has taken longest began (null: none is under way). */
+    since: () => since,
+    hung: () => since !== null && now() - since >= RECONNECT_HUNG_AFTER_MS,
+  };
+};
+
 export type FirstSyncActions = {
   /** Whether PowerSync has its connection. Without one it retries by itself, and a reload could land on an error page. */
   connected: () => boolean;
+  /** Whether a reconnect never ended (`followReconnects`): another one would wait behind it, so the page reloads. */
+  hung: () => boolean;
+  /** PowerSync's count of what has come (null: it gives none). Unlike the screen's, it can go back. */
+  downloaded: () => number | null;
   reconnect: () => void;
   /** Takes the one automatic reload the guard allows (on native too: Try again's reload is what clears it there, B-3186). */
   mayReload: () => boolean;
   reload: () => void;
 };
 
-/** Start the two steps; returns the stop. Started again each time the download moves. */
-export const recoverFirstSync = ({ connected, reconnect, mayReload, reload }: FirstSyncActions) => {
-  const first = setTimeout(reconnect, FIRST_SYNC_RECONNECT_AFTER_MS);
-  const second = setTimeout(() => {
-    if (connected() && mayReload()) reload();
-    else reconnect();
-  }, FIRST_SYNC_RELOAD_AFTER_MS);
-  return () => {
-    clearTimeout(first);
-    clearTimeout(second);
+const reloadHelps = ({ connected, hung }: FirstSyncActions) => connected() || hung();
+
+/** Start the steps, which go on until stopped; returns the stop. Started again each time the download moves. */
+export const recoverFirstSync = (actions: FirstSyncActions) => {
+  let timer: ReturnType<typeof setTimeout>;
+  let before: number | null = null;
+  const step = () => {
+    const downloaded = actions.downloaded();
+    // Downloading again what the screen already counted: a reconnect would only cut it short.
+    const isMoving = before !== null && downloaded !== null && downloaded > before;
+    before = downloaded;
+    timer = setTimeout(step, FIRST_SYNC_RELOAD_AFTER_MS);
+    if (isMoving) return;
+    if (reloadHelps(actions) && actions.mayReload()) actions.reload();
+    else actions.reconnect();
   };
+  timer = setTimeout(() => {
+    timer = setTimeout(step, FIRST_SYNC_RELOAD_AFTER_MS - FIRST_SYNC_RECONNECT_AFTER_MS);
+    actions.reconnect();
+  }, FIRST_SYNC_RECONNECT_AFTER_MS);
+  return () => clearTimeout(timer);
 };
 
 /** Try again: a reload, or with no connection only a reconnect. */
-export const retryFirstSync = ({ connected, reconnect, reload }: FirstSyncActions) =>
-  connected() ? reload() : reconnect();
+export const retryFirstSync = (actions: FirstSyncActions) =>
+  reloadHelps(actions) ? actions.reload() : actions.reconnect();
