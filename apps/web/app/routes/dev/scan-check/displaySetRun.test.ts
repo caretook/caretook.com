@@ -242,6 +242,34 @@ describe("reading the sheets with the phone's model", () => {
     expect(asked).toEqual(["sheet", "sheet"]);
   });
 
+  it("asks a cut the Mac made whole, by its note's own question, and never in strips", async () => {
+    const { plugin, kept } = phone(["cut-one"]);
+    const questions: (string | undefined)[] = [];
+    const done = await readSheetSet(
+      {
+        ...plugin,
+        picture: () =>
+          Promise.resolve({
+            data: "picture",
+            device: "",
+            note: { sheet: "cut", whole: true, ask: "What is here?" },
+          }),
+      },
+      {
+        ask: ({ question, top }) => {
+          questions.push(top === undefined ? question : undefined);
+          return Promise.resolve({ text: "made-up word", width: 9, height: 3 });
+        },
+        now: () => 0,
+      },
+      "folder",
+      hooks,
+    );
+    expect(done).toMatchObject({ pictures: 1, read: 1, failures: 0 });
+    expect(questions).toEqual(["What is here?", "What is here?", "What is here?"]);
+    expect((kept.get("cut-one") as SheetAnswers).strips).toEqual([]);
+  });
+
   it("keeps nothing and asks no strip when the model is away", async () => {
     const { plugin, kept } = phone(["sheet-one"]);
     let asks = 0;

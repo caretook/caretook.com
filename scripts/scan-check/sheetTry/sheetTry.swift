@@ -1,7 +1,8 @@
 // A try, on the Mac only (B-3813): can a photo of one of OUR printed sheets, filled in by hand, be placed by its
 // own printed grid, so that the app says where the ink is and counts the ticks, and only the ink is read?
 // Nothing here ships. It reads one photo (a private file, never committed) and writes, into a folder beside it:
-// a picture of what it found (lines, cells, boxes), a small picture of every cell that holds ink, and
+// a picture of what it found (lines, cells, boxes), a cut of every place that holds writing (`cuts/`, each with
+// the note the label check asks the phone's model by), and
 // `result.json` (the grid, which cells hold ink, each dose's mark, and the Mac's own text reader's words for
 // each inked cell). It prints counts only.
 //
@@ -338,6 +339,41 @@ var result: [String: Any] = [
 ]
 var marks: [(CGRect, String)] = []
 
+/// The one plain question a cut is asked with: no example answer, and never what we printed.
+let cutQuestion = "What is written by hand in this picture? Answer with only what is written. If you cannot read it, answer with a question mark."
+/// And a whole row's, cut with the table's printed heads above it.
+let rowQuestion = "This picture is one row of a table, with the table's printed column headings above it. For each column, what is written by hand in the row? Answer one line for each column: the heading, a colon, then only what is written there. Write nothing after the colon for an empty column, and a question mark for writing you cannot read."
+var cuts = 0
+/// Keeps one cut of ink for the phone's model to read (`cuts/<sheet>-<name>.png`, drawn larger, with its note);
+/// with `above`, that part of the photo is set over it (a table's heads over one of its rows).
+func keep(_ rect: CGRect, _ name: String, above: CGRect? = nil) {
+    guard let cut = picture.image.cropping(to: rect.integral) else { return }
+    let head = above.flatMap { picture.image.cropping(to: $0.integral) }
+    let wide = max(cut.width, head?.width ?? 0)
+    let high = cut.height + (head?.height ?? 0)
+    let grow = max(1, min(3, 1600 / max(wide, high)))
+    guard
+        let context = CGContext(
+            data: nil, width: wide * grow, height: high * grow, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+    else { return }
+    context.interpolationQuality = .high
+    context.setFillColor(CGColor(gray: 1, alpha: 1))
+    context.fill(CGRect(x: 0, y: 0, width: wide * grow, height: high * grow))
+    context.draw(cut, in: CGRect(x: 0, y: 0, width: cut.width * grow, height: cut.height * grow))
+    if let head {
+        context.draw(head, in: CGRect(x: 0, y: cut.height * grow, width: head.width * grow, height: head.height * grow))
+    }
+    guard let large = context.makeImage() else { return }
+    try? FileManager.default.createDirectory(atPath: "\(out)/cuts", withIntermediateDirectories: true)
+    save(large, "\(out)/cuts/\(sheet)-\(name).png")
+    let note: [String: Any] = ["sheet": head == nil ? "cut" : "row", "whole": true, "ask": head == nil ? cutQuestion : rowQuestion]
+    if let data = try? JSONSerialization.data(withJSONObject: note, options: [.sortedKeys]) {
+        try? data.write(to: URL(fileURLWithPath: "\(out)/cuts/\(sheet)-\(name).json"))
+    }
+    cuts += 1
+}
+
 /// A cell's inside, a little in from its rules.
 func inside(_ rect: CGRect, by inset: CGFloat = 5) -> CGRect { rect.insetBy(dx: inset, dy: inset) }
 
@@ -416,6 +452,7 @@ if sheet == "weekly" {
         let ink = picture.count(zone, 0.72)
         let initials = ink > 260
         let words = initials ? read(picture.image, zone.insetBy(dx: -6, dy: -4)) : []
+        if initials { keep(zone.insetBy(dx: -6, dy: -4), "r\(cell.row)-c\(cell.column)-initials") }
         // Initials beside no mark: someone was here, and a faint ring is easily missed. A person is asked.
         if mark.isEmpty, initials { mark = "?" }
         doses.append([
@@ -497,7 +534,10 @@ if sheet == "weekly" {
             "row": index, "printed": printed, "boxed": Int(boxed * 100), "tick": score, "beside": beside, "ticked": ticked, "unsure": unsure, "initialsInk": initialsInk,
             "initials": initials,
         ]
-        if initials { entry["initialsRead"] = read(picture.image, zone.insetBy(dx: -8, dy: -8)) }
+        if initials {
+            entry["initialsRead"] = read(picture.image, zone.insetBy(dx: -8, dy: -8))
+            keep(zone.insetBy(dx: -8, dy: -8), "r\(index)-initials")
+        }
         if !printed {
             // A row we printed empty: ink between the tick box and the initials is a todo someone wrote in.
             let words = CGRect(x: tick.maxX + size * 0.4, y: max(above.at(tick.maxX), above.at(zone.minX)) + 8, width: zone.minX - tick.maxX - size * 0.8, height: min(below.at(tick.maxX), below.at(zone.minX)) - max(above.at(tick.maxX), above.at(zone.minX)) - 16)
@@ -507,6 +547,7 @@ if sheet == "weekly" {
             if wordsInk > 300 {
                 let cut = CGRect(x: words.minX, y: words.minY - size * 0.5, width: words.width, height: words.height + size)
                 entry["read"] = read(picture.image, cut, grow: 2)
+                keep(cut, "r\(index)-words")
                 marks.append((cut, "ink"))
             }
         }
@@ -546,6 +587,7 @@ if sheet == "weekly" {
         // The printed line to write on is itself some dark pixels.
         let written = ink > 500
         fields[word] = ["ink": ink, "written": written, "read": written ? read(picture.image, zone, grow: 2) : []]
+        if written { keep(zone, word.lowercased()) }
         marks.append((zone, written ? "ink" : "empty"))
     }
     // The lines for notes: the rules under the label, each with what stands on it.
@@ -565,6 +607,7 @@ if sheet == "weekly" {
             let ink = picture.count(inkZone, 0.72)
             let written = ink > 600
             notes.append(["line": index, "ink": ink, "written": written, "read": written ? read(picture.image, zone, grow: 2) : []])
+            if written { keep(zone, "note-\(index)") }
             marks.append((zone, written ? "ink" : "empty"))
         }
     }
@@ -584,15 +627,24 @@ if sheet == "weekly" {
         var entry: [String: Any] = ["row": cell.row, "column": cell.column, "ink": ink, "written": has]
         if has {
             entry["read"] = read(picture.image, cell.rect.insetBy(dx: -4, dy: -4))
-            if let cut = picture.image.cropping(to: cell.rect.insetBy(dx: -4, dy: -4).integral) {
-                save(cut, "\(out)/cell-r\(cell.row)-c\(cell.column).png")
-            }
+            keep(cell.rect.insetBy(dx: -4, dy: -4), "r\(cell.row)-c\(cell.column)")
         }
         written.append(entry)
+    }
+    // And each row that holds writing, whole, under the heads: a single cell may be too little to read by.
+    func span(_ row: Int) -> CGRect? {
+        let all = grid.filter { $0.row == row }.map { $0.rect }
+        guard let first = all.first else { return nil }
+        return all.dropFirst().reduce(first) { $0.union($1) }.insetBy(dx: -4, dy: -4)
+    }
+    for row in Set(written.filter { $0["written"] as? Bool == true }.compactMap { $0["row"] as? Int }).sorted() {
+        if let one = span(row), let head = span(heads) { keep(one, "row-\(row)", above: head) }
     }
     result["cells"] = written
     print("cells with ink: \(written.filter { $0["written"] as? Bool == true }.count) of \(written.count)")
 }
+
+print("cuts kept for the phone: \(cuts)")
 
 // What was found, drawn over the photo.
 if let context = CGContext(

@@ -122,6 +122,20 @@ test("the sheets go over with their notes, never the truth, and the model's and 
   expect(readFileSync(join(folder, "hand-one.sheet.json"), "utf8")).toContain("caretook-sheet-model");
 });
 
+test("the cuts of a sheet go to their own folder with their notes, and their answers come back", () => {
+  const dir = temp();
+  const folder = setFolder(dir, "cuts");
+  expect(folder).toBe(join(dir, "sheet-sets", "cuts"));
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, "timeline-r3-c1.png"), Buffer.from([1]));
+  writeFileSync(join(folder, "timeline-r3-c1.json"), JSON.stringify({ sheet: "cut", whole: true, ask: "?" }));
+  const ON = "Library/Application Support/display-try/sheet-sets/cuts";
+  const phone = phoneWith({ [`${ON}/keep`]: Buffer.from([0]) });
+  expect(sendSet(phone.run, { id: "p" }, dir, "cuts")).toEqual({ pictures: 1, sent: 2, onPhone: 2 });
+  phone.held[`${ON}/timeline-r3-c1.sheet.json`] = Buffer.from("{}");
+  expect(fetchSet(phone.run, { id: "p" }, dir, "cuts", temp())).toEqual({ answers: 1 });
+});
+
 test("the live view's stills are fetched, and nothing is ever sent to their folder", () => {
   const dir = temp();
   const ON = "Library/Application Support/display-try/live-photos";

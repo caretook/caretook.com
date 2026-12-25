@@ -7,6 +7,8 @@ import { askPicture, displayModel, dropPicture, holdPicture } from "~/lib/native
 import {
   DISPLAY_SET_NAMES,
   DISPLAY_SETS,
+  CUT_SET,
+  CUT_TEXT_BUTTON,
   SHEET_SET,
   SHEET_TEXT_BUTTON,
   TEXT_SET_NAMES,
@@ -64,7 +66,9 @@ export async function makeSetFolders(): Promise<string | null> {
   try {
     const unmade = await makeFolders(
       (await load()).DisplaySets,
-      [...Object.values(DISPLAY_SETS), ...Object.values(TEXT_SETS), SHEET_SET].map((set) => set.phone),
+      [...Object.values(DISPLAY_SETS), ...Object.values(TEXT_SETS), SHEET_SET, CUT_SET].map(
+        (set) => set.phone,
+      ),
     );
     return unmade ? unmadeLine(unmade) : null;
   } catch {
@@ -114,7 +118,10 @@ export function DisplaySetRead() {
     };
   }, []);
 
-  /** `folder`: a display set's; null for every set of made-up pages; `sheets` for the sheets, by the model or as text. */
+  /**
+   * `folder`: a display set's; null for every set of made-up pages; with `sheets`, the sheets' folder or the
+   * cuts', read by the model or as text.
+   */
   async function read(folder: string | null, sheets?: "model" | "text") {
     if (reading.current) return setSaid("A read is still finishing its picture. Try again in a moment.");
     reading.current = true;
@@ -124,19 +131,19 @@ export function DisplaySetRead() {
       const now = () => performance.now() / 1000;
       const hooks = { say: setSaid, left: () => left.current };
       let done: SetDone | undefined;
-      if (sheets === "model") {
+      if (sheets === "model" && folder) {
         const here = await displayModel();
         if (!here.model) return setSaid(NO_MODEL[here.why] ?? "The phone's own model isn't on this phone.");
         const { DisplaySets, SheetRead } = await load();
         done = await readSheetSet(
           DisplaySets,
           { ask: (options) => SheetRead.ask(options), now },
-          SHEET_SET.phone,
+          folder,
           hooks,
         );
       } else if (folder === null || sheets === "text") {
         // Every set of pages (or the sheets), one after another, their counts added up.
-        const folders = sheets ? [SHEET_SET.phone] : TEXT_SET_NAMES.map((set) => TEXT_SETS[set].phone);
+        const folders = folder ? [folder] : TEXT_SET_NAMES.map((set) => TEXT_SETS[set].phone);
         const turns = folders.flatMap((phone) => [
           { phone, way: "text" as const, read: readStill },
           { phone, way: "full.text" as const, read: readFull },
@@ -193,6 +200,12 @@ export function DisplaySetRead() {
         </Button>
         <Button disabled={busy} onClick={() => void read(SHEET_SET.phone, "text")}>
           {SHEET_TEXT_BUTTON}
+        </Button>
+        <Button disabled={busy} onClick={() => void read(CUT_SET.phone, "model")}>
+          {CUT_SET.button}
+        </Button>
+        <Button disabled={busy} onClick={() => void read(CUT_SET.phone, "text")}>
+          {CUT_TEXT_BUTTON}
         </Button>
       </div>
       {said && <p role="status">{said}</p>}
