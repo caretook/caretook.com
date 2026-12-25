@@ -154,6 +154,16 @@ export function useScan<Kind extends string>({
   };
   /** What the camera last said is in view: it says only what changed. */
   const view = useRef<ScanText | null>(null);
+  /** The words this scan has seen, and whether one it hadn't came since the last reading: it is being turned. */
+  const words = useRef<{ seen: Set<string>; fresh: boolean }>({ seen: new Set(), fresh: false });
+  const see = (text: ScanText) => {
+    for (const word of wordsOf(text)) {
+      if (words.current.seen.has(word)) continue;
+      words.current.seen.add(word);
+      words.current.fresh = true;
+    }
+    live.current.see(text, now());
+  };
   const now = () => performance.now() - pause.current.stood;
   /** A file's record shows, for Done to hand over. */
   const [hasFile, setHasFile] = useState(false);
@@ -187,6 +197,7 @@ export function useScan<Kind extends string>({
   const forget = () => {
     turn.current++;
     live.current = liveReading<string>(followed?.target.knowsWord);
+    words.current = { seen: new Set(), fresh: false };
     file.current = null;
     pdf.current = null;
     held.current = null;
@@ -213,7 +224,8 @@ export function useScan<Kind extends string>({
     cued.current = NOT_CUED;
     setCue(null);
     setReading(NOTHING);
-    if (view.current) live.current.see(view.current, now());
+    words.current = { seen: new Set(), fresh: false };
+    if (view.current) see(view.current);
   };
   /** The same thing as the last scan is in view: nothing of it is read, and what comes next starts clean. */
   const sameAgain = () => {
@@ -261,7 +273,7 @@ export function useScan<Kind extends string>({
         }
       }
       if (page === "asked") return void (pause.current = { ...pause.current, missed: text });
-      live.current.see(text, now());
+      see(text);
       setLines(text.lines);
     },
     onEnded: (why) => {
@@ -296,11 +308,12 @@ export function useScan<Kind extends string>({
       }
     }
     setReading((was) => (JSON.stringify(was) === JSON.stringify(next) ? was : next));
-    const step = cueStep(followed.target.fields, next, cued.current, at);
+    const step = cueStep(followed.target.fields, next, cued.current, at, words.current.fresh);
+    words.current.fresh = false;
     cued.current = step.cued;
     if (step.stops) void buzz();
     setCue(step.shows);
-    if (step.shows === "enough" || step.shows === "check") {
+    if (step.shows && step.shows !== "turn") {
       // It stops here: a longer look only gives a worse reading the chance to unsettle a good one.
       rest(true);
       pause.current = { ...pause.current, since: performance.now(), missed: null };
@@ -554,7 +567,7 @@ export function useScan<Kind extends string>({
       setPage("kept");
       if (sorts) setKind({ is: "label", byHand: true });
       if (!missed) return;
-      live.current.see(missed, now());
+      see(missed);
       setLines(missed.lines);
     },
     /** The scan said to stop and reads no more, its picture held. */
