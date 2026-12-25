@@ -1971,3 +1971,47 @@ describe("a row's own date beside the page's (B-3718, B-3719)", () => {
     ]);
   });
 });
+
+describe("each date is read in its own page's order, whatever page was read last", () => {
+  const days = (...pages: string[][]) =>
+    readAsIs({
+      lines: pages.flatMap((lines, page) => typed(...lines).map((line) => ({ ...line, page }))),
+      barcodes: [],
+    }).map((row) => [row.reading.values.name, row.reading.values.day]);
+  const US = ["Dates MM/DD/YYYY", "Albumin", "03/04/2026", "4.1 g/dL", "Reference: 3.5-5.0"];
+  const DMY = ["Dates DD/MM/YYYY", "Calcium", "05/06/2026", "9.4 mg/dL", "Reference: 8.6-10.2"];
+
+  it("a date alone in a block is read as its page says, with a page of the other order behind or before", () => {
+    expect(days(US)).toEqual([["Albumin", "2026-03-04"]]);
+    expect(days(US, DMY)).toEqual([
+      ["Albumin", "2026-03-04"],
+      ["Calcium", "2026-06-05"],
+    ]);
+    expect(days(DMY, US)).toEqual([
+      ["Calcium", "2026-06-05"],
+      ["Albumin", "2026-03-04"],
+    ]);
+  });
+
+  it("a date alone on one page is never the day of a block on another", () => {
+    expect(days(["Sodium", "140 mmol/L", "Reference: 135-145"], ["2026-03-04", "Potassium"])[0]).toEqual([
+      "Sodium",
+      undefined,
+    ]);
+  });
+
+  it("beside date columns that ask their order, a column whose head reads one way is sure", () => {
+    const rows = readAsIs({
+      lines: typed(
+        "Test\tUnits\tReference\t02/03/2026\t4 Mar 2026\t2026-01-15",
+        "Chloride\tmmol/L\t98-107\t100\t101\t102",
+      ),
+      barcodes: [],
+    });
+    expect(rows.map((row) => [row.reading.values.day, row.reading.unsure.includes("day")])).toEqual([
+      ["2026-02-03", true],
+      ["2026-03-04", false],
+      ["2026-01-15", false],
+    ]);
+  });
+});
