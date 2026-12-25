@@ -12,10 +12,14 @@ import { Badge, Button, Chevron, ConfirmDialog, Field, Message } from "~/compone
 import { DayField, InlineCalendars } from "~/components/ui/date";
 import { useText } from "~/lib/i18n/useText";
 import {
+  answerAsk,
   answerHeading,
+  askedNo,
+  askOf,
   asideLines,
   headingAnswer,
   headingsOf,
+  seenChange,
   heldForOrder,
   heldLines,
   unwaveAside,
@@ -39,7 +43,7 @@ import {
   weighAgain,
 } from "~/lib/scan/reviewRows";
 import { NamePicks } from "./NamePicks";
-import { ReviewAside, ReviewHeading, ReviewHeld } from "./ReviewAside";
+import { ReviewAside, ReviewAsk, ReviewHeading, ReviewHeld, ReviewSeen } from "./ReviewAside";
 import { ReadAsMenu } from "./ReadAsMenu";
 import { LINE, saidIn, TAP } from "./reviewParts";
 import { ScanDialog } from "./ScanDialog";
@@ -277,8 +281,13 @@ export function ScanReview<Key extends string>({
   // A heading the page prints over rows is asked about once, before the first of its rows in the order of looking.
   const headings = one ? [] : headingsOf(found);
   const unanswered = headings.filter((heading) => headingAnswer(found, rows, heading) === null).length;
+  // The list's one question (a try): its answer is read off the rows, but for "one by one", which changes none.
+  const ask = one ? null : askOf(found);
+  const seen = one ? null : seenChange(found);
+  const [oneByOne, setOneByOne] = useState(false);
+  const askAnswer = !ask ? null : oneByOne ? "one" : askedNo(rows, ask) ? "no" : null;
   // The foot counts one a question, beside the rows that ask for a look.
-  const toCheck = one ? 0 : unsettled(rows) + unanswered;
+  const toCheck = one ? 0 : unsettled(rows) + unanswered + (ask?.ids.length && !askAnswer ? 1 : 0);
   // What the group had as the review opened stays folded: a row doesn't jump as it is typed in.
   const folds = (row: ReviewRow<Key>) => !!words.hereMore && !!opened[row.id]?.here;
   const folded = one ? [] : rows.filter(folds);
@@ -510,8 +519,28 @@ export function ScanReview<Key extends string>({
           )}
         </div>
         <div className="min-h-0 grow overflow-y-auto px-4">
-          <ReviewHeld kind="state" lines={heldLines(found, "state")} />
-          <ReviewHeld kind="unread" lines={heldLines(found, "unread")} />
+          {seen ? (
+            <ReviewSeen lines={seen.lines} changes={seen.changes} />
+          ) : (
+            <>
+              <ReviewHeld kind="state" lines={heldLines(found, "state")} />
+              <ReviewHeld kind="unread" lines={heldLines(found, "unread")} />
+            </>
+          )}
+          {ask && (
+            <ReviewAsk
+              lines={ask.lines}
+              rows={ask.ids.length}
+              answer={askAnswer}
+              disabled={saving}
+              onAnswer={(answer) => {
+                // The open row keeps its boxes first.
+                flushSync(close);
+                setOneByOne(answer === "one");
+                setRows(answerAsk(latest.current, rules, ask, answer));
+              }}
+            />
+          )}
           {heldForOrder(found) && <ReviewHeld kind="order" />}
           <ReviewAside
             lines={waved?.lines ?? asideLines(found, rows)}
@@ -574,11 +603,14 @@ export function ScanReview<Key extends string>({
           ))}
           {!asked && unticked.length > 0 && (
             <section data-scan-part="unticked">
-              <h3
-                className={`pb-1 font-semibold ${sure.length ? "border-base-300 mt-2 border-t pt-4" : "pt-2"}`}
-              >
-                {t("review.unticked", { count: unticked.filter((row) => !row.ticked).length })}
-              </h3>
+              {/* After a No to the list's question every row may stand ticked: a part of none has no title. */}
+              {!(askAnswer === "no" && unticked.every((row) => row.ticked)) && (
+                <h3
+                  className={`pb-1 font-semibold ${sure.length ? "border-base-300 mt-2 border-t pt-4" : "pt-2"}`}
+                >
+                  {t("review.unticked", { count: unticked.filter((row) => !row.ticked).length })}
+                </h3>
+              )}
               {plain.length > 0 && words.reason && (
                 <p className="text-muted pb-1 text-sm" data-scan-reason="">
                   {words.reason}

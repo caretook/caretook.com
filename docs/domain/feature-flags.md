@@ -19,6 +19,7 @@ Release flags hide unready work so a release to production can go out without it
 ## The flags now
 
 - **`labelScan`, `listScan`** ([scan](scan.md), B-3512): `labelScan` (a label into the form) until directions read right on most real bottles (B-3485), and `listScan` (a list or a page of contacts, by camera, photo, PDF or pasted text, and Jot's Scan button) until a missed medicine is made visible (B-3489); each also needs the user's word. `ScanButton` shows nothing where its way is off (`scans`, `pastes`), and the scan screens are handed only the readers that are on, so a label is not read through the list's flag nor a list through the label's.
+- **`listAsk`** ([scan](scan.md)): a try, for the user to choose by: one question for a scanned medication list (the lines nothing read, and whether any stops or changes a medication) in place of holding every row. Off in production; it goes, or replaces the heading question, on their word.
 
 ## Shipping it
 

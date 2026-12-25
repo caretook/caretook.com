@@ -1,5 +1,5 @@
 import { common, scan as scanText } from "@caretook/data/i18n";
-import { Check } from "lucide-react";
+import { Check, CircleQuestionMark } from "lucide-react";
 import { Button } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 
@@ -138,6 +138,108 @@ export function ReviewHeading({
         {chip("yes", t("review.headingYes"))}
         {chip("no", t("review.headingNo"))}
       </div>
+    </div>
+  );
+}
+
+/** The lines nothing read, each as printed in a row of its own with a quote's bar: never folded, never cut. */
+function Quoted({
+  lines,
+  marked,
+  muted,
+}: {
+  lines: readonly string[];
+  /** The lines in which the app sees a stop or a change. */
+  marked?: ReadonlySet<string>;
+  muted?: boolean;
+}) {
+  const t = useText(scanText);
+  return (
+    <>
+      <p className="text-muted text-xs">{t("review.askAlso")}</p>
+      <ul className={`space-y-2 text-sm wrap-anywhere ${muted ? "text-muted" : ""}`}>
+        {lines.map((line) => (
+          <li
+            key={line}
+            className="flex items-start gap-1.5 ps-3 whitespace-pre-wrap"
+            // A quote's bar: the kit's border colors read too faint beside text at this width.
+            style={{ borderInlineStart: "2px solid var(--color-base-300)" }}
+            data-scan-ask-line={marked?.has(line) ? "marked" : ""}
+          >
+            <span className="min-w-0 flex-1">{line}</span>
+            {marked?.has(line) && (
+              <CircleQuestionMark
+                role="img"
+                aria-label={t("review.askMark")}
+                className="text-warning mt-0.5 size-4 shrink-0"
+              />
+            )}
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+/**
+ * One question for the whole list (the `listAsk` try): the lines nothing read, word for word, and whether any
+ * of them stops or changes a medication. Two chips alike, neither chosen, as a heading's are; the chosen one
+ * stays pressed and pressing it again takes the answer back. After a No the lines mute and the rows tick where
+ * they stand. No warning's ground: most such lines are a letterhead. With no row waiting on it (`rows` 0) the
+ * lines are shown and nothing is asked.
+ */
+export function ReviewAsk({
+  lines,
+  rows,
+  answer,
+  disabled,
+  onAnswer,
+}: {
+  lines: readonly string[];
+  rows: number;
+  answer: "no" | "one" | null;
+  disabled?: boolean;
+  onAnswer: (answer: "no" | "one" | null) => void;
+}) {
+  const t = useText(scanText);
+  if (!lines.length) return null;
+  const chip = (mine: "no" | "one", label: string) => (
+    <Button
+      size="sm"
+      pressed={answer === mine}
+      disabled={disabled}
+      data-scan-ask-answer={mine}
+      onClick={() => onAnswer(answer === mine ? null : mine)}
+    >
+      {label}
+    </Button>
+  );
+  return (
+    <div className="border-base-300 space-y-3 border-b pt-3 pb-4" data-scan-ask={answer ?? "asked"}>
+      <Quoted lines={lines} muted={answer === "no"} />
+      {rows > 0 && (
+        <>
+          <p className="text-sm font-medium">{t("review.ask", { count: lines.length })}</p>
+          <div className="flex flex-wrap gap-2">
+            {chip("no", t("review.askNo"))}
+            {chip("one", t("review.askOne"))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The same list where the app sees a stop or a change itself: the lines in the same look, a mark at each line
+ * that tripped it, and no question; the person ticks what is still taken.
+ */
+export function ReviewSeen({ lines, changes }: { lines: readonly string[]; changes: ReadonlySet<string> }) {
+  const t = useText(scanText);
+  return (
+    <div className="border-base-300 space-y-3 border-b pt-3 pb-4" data-scan-ask="held">
+      <Quoted lines={lines} marked={changes} />
+      <p className="text-sm font-medium">{t("review.askHeld", { count: changes.size })}</p>
     </div>
   );
 }
