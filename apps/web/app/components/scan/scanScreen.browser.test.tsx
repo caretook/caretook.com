@@ -281,9 +281,13 @@ describe("the cue to turn it on", () => {
   test("comes while a needed field stays empty, never holds Done back, and gives way to enough", async () => {
     const { drafts } = await open("ios", NEEDS);
     await expect.poll(() => capture.running).toBe(true);
+    // The outline says how far to hold it, from the start and while it reads.
+    const outline = () => document.querySelector("[data-scan-outline]");
+    await expect.poll(outline).not.toBeNull();
     capture.show(NUMBER_ONLY);
     await expect.poll(() => ticked().length).toBe(1);
     expect(cue()).toBe("");
+    expect(outline()).not.toBeNull();
     // Nothing more comes: it says not all is read, and reads on with no tap (the user, a first bottle: "It jammed
     // up on first scan here").
     await expect.poll(later).toBe("missing");
@@ -301,6 +305,8 @@ describe("the cue to turn it on", () => {
     capture.show(LABEL);
     await expect.poll(later).toBe("enough");
     await expect.poll(() => capture.held).toBe(true);
+    // Stopped, the outline has gone: there is nothing left to aim.
+    expect(outline()).toBeNull();
 
     // A new scan may say it again.
     await button("Start over").click();
