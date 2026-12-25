@@ -1779,6 +1779,30 @@ describe("what a blind set found: the order a report's dates are written in, and
     ]);
   });
 
+  it("a head with the year first reads one way, and beside a date that can't be U.S. time order alone gives the days", () => {
+    expect(
+      opened(...TREND("2026-01-15", "02/03/2026", "03/04/2026")).map(([, , day, doubt]) => [day, doubt]),
+    ).toEqual([
+      ["2026-01-15", false],
+      ["2026-02-03", false],
+      ["2026-03-04", false],
+    ]);
+    // Month first by time order (day first they would run May, March, April), though the page prints 25/12.
+    expect(
+      opened("Printed 25/12/2026", ...TREND("01/05/2026", "02/03/2026", "03/04/2026")).map(
+        ([, , day, doubt]) => [day, doubt],
+      ),
+    ).toEqual([
+      ["2026-01-05", false],
+      ["2026-02-03", false],
+      ["2026-03-04", false],
+    ]);
+    // Two columns there prove nothing: no day.
+    expect(
+      opened("Printed 25/12/2026", ...TREND("01/05/2026", "02/03/2026")).map(([, , day]) => day),
+    ).toEqual([undefined, undefined]);
+  });
+
   it("three date columns that run in time order neither way keep each its day as read, in doubt", () => {
     expect(
       opened(...TREND("05/01/2026", "01/05/2026", "03/02/2026")).map(([, , day, doubt]) => [day, doubt]),

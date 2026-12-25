@@ -598,7 +598,8 @@ type Table = {
 
 /** A date all in digits as it reads in one order alone: null where that order can't be meant. */
 const strictDay = (head: string, order: "us" | "dmy") => {
-  const digits = /^(\d+)[-/.](\d+)[-/.]\d+$/.exec(head);
+  // A year first or a month's name reads one way whatever the order.
+  const digits = /^(\d{1,2})[-/.](\d{1,2})[-/.]\d+$/.exec(head);
   const month = digits ? Number(digits[order === "us" ? 1 : 2]) : 1;
   return month > 12 ? null : labDay(head, false, order);
 };
@@ -606,9 +607,9 @@ const strictDay = (head: string, order: "us" | "dmy") => {
  * The order a table's date columns are written in, where their heads read two ways and the page says none:
  * month first, as a U.S. report writes them, unless time speaks against it: three columns or more that run
  * in no time order month first (old to new or new to old). Then day first where they run in order so, else
- * null: nothing proves it.
+ * nothing proves it (null). `byTime`: the columns' own time order proves it, whatever else was scanned.
  */
-function columnOrder(heads: readonly string[]): "us" | "dmy" | null {
+function columnOrder(heads: readonly string[]): { order: "us" | "dmy" | null; byTime: boolean } {
   const runs = (order: "us" | "dmy") => {
     const days = heads.map((head) => strictDay(head, order));
     return (
@@ -616,8 +617,9 @@ function columnOrder(heads: readonly string[]): "us" | "dmy" | null {
       (days.every((day, i) => !i || day! > days[i - 1]!) || days.every((day, i) => !i || day! < days[i - 1]!))
     );
   };
-  if (heads.length < 3 || runs("us")) return "us";
-  return runs("dmy") ? "dmy" : null;
+  const [us, dmy] = [runs("us"), runs("dmy")];
+  if (heads.length < 3 || us) return { order: "us", byTime: heads.length >= 3 && us && !dmy };
+  return { order: dmy ? "dmy" : null, byTime: dmy };
 }
 
 /** Dates a column with no heading known for the tests' names: the first column, under a word nobody knows. */
@@ -661,7 +663,7 @@ const tableOf = (row: PageRow): Table | null => {
   // Where what was scanned shows another order may be meant, month first is nobody's to assume: only what
   // the page says or the columns' own time order proves. An unproved head gives no day there, as any date.
   const foreign = foreignDates || spanish;
-  const order = saidOrder ?? (foreign && proved === "us" ? null : proved);
+  const order = saidOrder ?? (proved && (!foreign || proved.byTime) ? proved.order : null);
   const asksDays = twoWay && !order && !foreign;
   const days = new Map(
     dated.map(([column, head]) => [column, order ? labDay(head, false, order) : labDay(head)]),
@@ -2200,9 +2202,13 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
    */
   const otherDays = (at: number) => {
     const line = foldLine(rows[at]!.text);
+    // Read as its own page says its dates, whichever row is in hand.
+    const inHand = saidOrder;
+    onPage(rows[at]);
     const days = [...line.matchAll(new RegExp(`(?<![\\d.,])${DATE}(?![.,]?\\d)`, "g"))].map((date) =>
       labDay(date[0]),
     );
+    saidOrder = inHand;
     // A month's name beside a number in a form nobody reads ("January 9", "09JAN2026") is a date all the same.
     const named = new RegExp(`(?:^|[^\\p{L}])(?:${MONTH_NAME})(?!\\p{L})`, "u");
     return days.length ||
