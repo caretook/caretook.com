@@ -71,6 +71,6 @@ export {
   type ScannedContact,
   weighContacts,
 } from "./contactsTarget";
-export { labDay, type LabKey, readLabReport } from "./labRules";
+export { labDay, labDaySaid, type LabKey, readLabReport } from "./labRules";
 export { labTarget, type ScannedLabValue, weighLabs } from "./labTarget";
 export { columnAt, columnsOf, type Heads, type PageColumn } from "./pageColumns";

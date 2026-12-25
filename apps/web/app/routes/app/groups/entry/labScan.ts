@@ -42,22 +42,51 @@ export const labReviewFields = (
 const isFlag = (flag: string | undefined): flag is LabFlag =>
   (LAB_FLAGS as readonly string[]).includes(flag ?? "");
 
-/** A row's values as the by-hand sheet's fields would hold them. */
-const draftOf = (values: Values): ResultDraft => ({
-  name: values.name ?? "",
-  result: values.result ?? "",
-  unit: values.unit ?? "",
-  low: values.low ?? "",
-  high: values.high ?? "",
-  rangeText: values.rangeText ?? "",
-  flag: isFlag(values.flag) ? values.flag : "",
-});
+const NUMBERS = ["result", "low", "high"] as const;
+type NumberKey = (typeof NUMBERS)[number];
+const isNumberKey = (key: LabKey): key is NumberKey => (NUMBERS as readonly string[]).includes(key);
+
+/**
+ * The number the reader understood a printed value to be, by the page's own decimal mark (`resultIs`), while
+ * the value still stands as printed: it is that number on every device. Null where the reader gave none, or
+ * the person typed over the value, which is then read as typed.
+ */
+export const understood = (values: Values, key: LabKey): number | null => {
+  if (!isNumberKey(key)) return null;
+  const [printed, number] = values[`${key}Is`]?.split("\n") ?? [];
+  return number && printed === values[key] ? Number(number) : null;
+};
+
+/**
+ * A row's values as the by-hand sheet's fields would hold them. A number the reader understood by the page's
+ * own marks is written as this device writes that number, so the form reads back the same one.
+ */
+const draftOf = (values: Values, marks: NumberMarks): ResultDraft => {
+  const number = (key: NumberKey) => {
+    const known = understood(values, key);
+    return known === null ? (values[key] ?? "") : numberText(known, marks);
+  };
+  return {
+    name: values.name ?? "",
+    result: number("result"),
+    unit: values.unit ?? "",
+    low: number("low"),
+    high: number("high"),
+    rangeText: values.rangeText ?? "",
+    flag: isFlag(values.flag) ? values.flag : "",
+  };
+};
 
 /** The numbers of a row that the by-hand form would refuse as typed. */
 export const unreadNumbers = (values: Values, marks: NumberMarks): LabKey[] => [
-  ...(readTyped(values.result ?? "", marks).is === "unclear" ? ["result" as const] : []),
+  ...(understood(values, "result") === null && readTyped(values.result ?? "", marks).is === "unclear"
+    ? ["result" as const]
+    : []),
   ...(["low", "high"] as const).filter(
-    (bound) => !!values[bound] && readTyped(values[bound], marks).is !== "number",
+    (bound) =>
+      !!values[bound] &&
+      understood(values, bound) === null &&
+      readTyped(values[bound], marks).is !== "number",
   ),
 ];
 
@@ -101,9 +130,6 @@ export const numberReadings = (printed: string, marks: NumberMarks): NumberReadi
   return parted(groups(front)) ? [decimal(groups(front).join(""), part)] : [];
 };
 
-const NUMBERS = ["result", "low", "high"] as const;
-const isNumberKey = (key: LabKey): key is (typeof NUMBERS)[number] =>
-  (NUMBERS as readonly string[]).includes(key);
 const markOf = (printed: string | undefined) => /[.,]/.exec(printed ?? "")?.[0];
 
 /**
@@ -116,14 +142,15 @@ export const numberPicks = (
   values: Values,
   marks: NumberMarks,
 ): { label: string; values: Values }[] => {
-  const asked = isNumberKey(key) ? numberReadings(values[key] ?? "", marks) : [];
+  const asked =
+    isNumberKey(key) && understood(values, key) === null ? numberReadings(values[key] ?? "", marks) : [];
   if (asked.length < 2) return [];
-  const others = NUMBERS.filter((one) => one !== key && markOf(values[one]) === markOf(values[key])).flatMap(
-    (one) => {
-      const readings = numberReadings(values[one] ?? "", marks);
-      return readings.length === 2 ? [{ key: one, readings }] : [];
-    },
-  );
+  const others = NUMBERS.filter(
+    (one) => one !== key && understood(values, one) === null && markOf(values[one]) === markOf(values[key]),
+  ).flatMap((one) => {
+    const readings = numberReadings(values[one] ?? "", marks);
+    return readings.length === 2 ? [{ key: one, readings }] : [];
+  });
   return asked.map(({ label, value }, which) => ({
     label,
     values: {
@@ -135,7 +162,10 @@ export const numberPicks = (
 
 /** The numbers of a ticked row still in doubt that may each be two: nothing picks one but the person. */
 const undecided = (values: Values, unsure: readonly LabKey[], marks: NumberMarks) =>
-  NUMBERS.some((key) => unsure.includes(key) && numberReadings(values[key] ?? "", marks).length > 1);
+  NUMBERS.some((key) => unsure.includes(key) && isTwoWays(key, values, marks));
+/** A value that may be two numbers: a doubt on it is settled by a pick, never by a look (`ReviewRules.holds`). */
+export const isTwoWays = (key: LabKey, values: Values, marks: NumberMarks) =>
+  isNumberKey(key) && understood(values, key) === null && numberReadings(values[key] ?? "", marks).length > 1;
 
 /**
  * The scanned rows as the review takes them: one whose number the by-hand form would refuse ("1,200", where the
@@ -199,12 +229,16 @@ export type LabSavePlan =
  *
  * Whether the page has several dates is the page's (`days`: every row's, ticked or not), not the ticked rows':
  * with one date left ticked it is still a report a date, and a stored entry of another day takes none of it.
+ * Rows no day was proved for beside dated ones (`undated`) count as a date of their own.
+ *
+ * A page no day was proved for has its day said in the review: its rows carry it by then (`settleAll`).
  *
  * A ticked row with a number still in doubt that may be two numbers stops the save: the person picks.
  */
 export function planLabSave({
   ticked,
   days: found,
+  undated,
   entry,
   marks,
   words,
@@ -213,19 +247,31 @@ export function planLabSave({
   ticked: readonly { values: Values; unsure?: readonly LabKey[] }[];
   /** The day of every row the page gave that has one, ticked or not. */
   days: readonly string[];
+  /** The page gave a row with no day, in doubt by it as read (looked at since or not): beside a dated row it is another date's. */
+  undated?: boolean;
   entry: { isNew: boolean; results: readonly LabResult[]; /** A stored entry's own day. */ day?: string };
   marks: NumberMarks;
   words: ReadMessages & {
     /** More values than one report holds. */ tooMany: string;
     /** A number still in doubt that may be two. */ twoWays: string;
+    /** A row with no day proved or said. */ noDay: string;
   };
 }): LabSavePlan {
   // A number that may be two ("250.000") is never saved as either on a tick alone: it is picked first.
   const open = ticked.findIndex(({ values, unsure }) => undecided(values, unsure ?? [], marks));
   if (open >= 0) return { failed: words.twoWays, row: open };
-  const days = [...new Set(ticked.flatMap(({ values }) => (values.day ? [values.day] : [])))].sort();
   const fresh = entry.isNew && !entry.results.length;
-  const several = new Set([...found, ...days]).size > 1;
+  // Nor is a row whose day nobody proved or said saved on a guess at it, where the day is the scan's to give:
+  // a stored entry has its own, and a row ticked there goes on it.
+  const noDay = fresh
+    ? ticked.findIndex(({ values, unsure }) => !values.day && !!unsure?.includes("day"))
+    : -1;
+  if (noDay >= 0) return { failed: words.noDay, row: noDay };
+  const days = [...new Set(ticked.flatMap(({ values }) => (values.day ? [values.day] : [])))].sort();
+  // Rows nobody could date beside dated ones are no part of that date's report: a stored entry of another
+  // day takes no dated row then, as with two dates (an older date's column beside an undated Result column).
+  const dates = new Set([...found, ...days]).size;
+  const several = dates > 1 || (dates === 1 && !!undated);
   const mineDay = !several
     ? days[0]
     : fresh
@@ -239,7 +285,7 @@ export function planLabSave({
     const stored = held.map((result, key) => resultBlock(key, result, marks));
     const scanned = rows.map((row, i): ResultBlock => ({
       ...resultBlock(stored.length + i, null, marks),
-      draft: draftOf(ticked[row]!.values),
+      draft: draftOf(ticked[row]!.values, marks),
     }));
     if (stored.length + scanned.length > LAB_VALUE_LIMITS.results)
       return { failed: words.tooMany, ...(several && { row: rows[0]! }) };

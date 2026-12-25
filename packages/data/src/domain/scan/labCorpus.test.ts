@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { readLabReport } from "./labRules";
 import { LAB_HELDOUT, LAB_PAGES, labTotals, scoreLabPage, scoreLabPages } from "./labScore";
+import { level } from "./scanText";
 
 const fitted = scoreLabPages(LAB_PAGES);
 const heldout = scoreLabPages(LAB_HELDOUT);
@@ -10,7 +12,22 @@ const heldout = scoreLabPages(LAB_HELDOUT);
  * point. The held-out pages are never fitted to: no rule is changed to pass one by name. `LAB_TABLE=1` prints
  * both sets' totals, and each fitted page's misses.
  */
-const SHORT: Record<string, number> = { LH08SpanishPasted: 45 };
+const SHORT: Record<string, number> = {
+  LH06FlagInResultPasted: 40,
+  LH07SpanishPdf: 45,
+  LH08SpanishPasted: 45,
+};
+
+/**
+ * Rows the scores count as wrong with no mark though each opens unticked, asking its day. Two held-out pages
+ * expect a day the rules never guess: LH06 the day of its one date, a reported one ("Reported: 08/21/2024";
+ * only a collected date proves a day), and LH07 the day its Spanish words mean ("Fecha de toma: 03/11/2026",
+ * November 3; a date that may be two days under a Spanish word is asked: the user's word, 2026-12-24, U.S.
+ * first, never a guess). The scores set the day's doubt aside (`dayAside`), so those rows stand there with no
+ * day and no mark, and each loses its day's point (`SHORT`). A held-out page is never edited to hide that;
+ * nothing but a day that was asked may stand here.
+ */
+const DAY_ASKED: Record<string, number> = { LH06FlagInResultPasted: 8, LH07SpanishPdf: 9 };
 
 describe("the scorer", () => {
   const row = (name: string, result: string, day: string) => ({ values: { name, result, day }, source: "" });
@@ -64,6 +81,25 @@ describe("the lab report sets", () => {
       expect(score.right).toBeGreaterThanOrEqual(SHORT[id] ?? score.of);
     },
   );
+
+  it("reads no row wrong without a mark of doubt, on any page of either set", () => {
+    // The fault that matters: a wrong row nothing asks a look at is saved as it stands.
+    const wrong = [...fitted, ...heldout].filter((score) => score.wrongUnmarked > 0);
+    expect(Object.fromEntries(wrong.map((score) => [score.id, score.wrongUnmarked]))).toEqual(DAY_ASKED);
+    // What stands there is a day that was asked: every such row opens in doubt by its day, with none read.
+    for (const score of wrong) {
+      expect(
+        score.misses.filter((miss) => !miss.startsWith("wrong day:")),
+        score.id,
+      ).toEqual([]);
+      const page = LAB_HELDOUT.find((one) => one.id === score.id)!;
+      const read = readLabReport({ lines: level(page.lines), barcodes: [] });
+      expect(
+        read.map((row) => [row.doubt, row.reading.unsure.includes("day"), row.reading.values.day]),
+        score.id,
+      ).toEqual(read.map(() => ["unsure", true, undefined]));
+    }
+  });
 
   it("names in its list of short pages only pages that are short", () => {
     const short = Object.fromEntries(

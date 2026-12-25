@@ -3,16 +3,21 @@ import type { ReactNode } from "react";
 import type { Here, ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
 
 import { scan as scanText } from "@caretook/data/i18n";
-import { CheckCheck, CircleQuestionMark, Pencil, Plus } from "lucide-react";
+import { CheckCheck, CircleQuestionMark, Plus } from "lucide-react";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
-import { Badge, Button, Chevron, ConfirmDialog, Field, Message } from "~/components/ui";
+import { Badge, Button, ConfirmDialog, Field, Message } from "~/components/ui";
+import { DayField, InlineCalendars } from "~/components/ui/date";
 import { useText } from "~/lib/i18n/useText";
 import {
+  asksLook,
   canTick,
+  doneRow,
   editRow,
   isTouched,
+  lookOrder,
   reviewRows,
+  settleAll,
   settleRow,
   tickAllOf,
   tickedRows,
@@ -20,7 +25,9 @@ import {
   tickRows,
 } from "~/lib/scan/reviewRows";
 import { NamePicks } from "./NamePicks";
+import { LINE, saidIn, TAP } from "./reviewParts";
 import { ScanDialog } from "./ScanDialog";
+import { ScanReviewOne } from "./ScanReviewOne";
 
 /** One of a row's fields, as the review shows it to fix. */
 export type ReviewField<Key extends string> = {
@@ -34,17 +41,18 @@ export type ReviewField<Key extends string> = {
   maxLength?: number;
   /** Whether a row with these values has this field at all. */
   shows?: (values: Partial<Record<Key, string>>) => boolean;
-  /** A day or a count: its box is the phone's own for one. */
+  /** A day or a count: its box is the phone's own for one. One record's check only (`ScanReviewOne`). */
   input?: "date" | "number";
-  /** How a value is said on its line, when not as it is kept (a day, in the reader's order). */
+  /** How a value is said on its line, when not as it is kept (a day, in the reader's order). One record's only. */
   say?: (value: string) => string;
-  /** With a value, it stands under one folded line with the others like it ("Also read: …"), not among the first. */
+  /** With a value, it stands under one folded line with the others like it ("Also read: …"). One record's only. */
   folded?: boolean;
 };
 
 /**
- * One record's quick check, in place of a page's rows: no tick (the button adds the one thing), `line` under the
- * title, the row's name picks while its name is typed, and `more` as a plain way on to the record's full form.
+ * One record's quick check, in place of a page's rows (`ScanReviewOne`): no tick (the button adds the one
+ * thing), `line` under the title, the row's name picks while its name is typed, and `more` as a plain way on to
+ * the record's full form.
  */
 export type ReviewOne<Key extends string> = {
   line: string;
@@ -91,16 +99,17 @@ export type ReviewWords<Key extends string> = {
     value?: string;
     picks?: readonly { label: string; values: Partial<Record<Key, string>> }[];
   } | null;
+  /** Why rows with no doubt of their own open unticked, said once over them ("From a list of past results…"). */
+  reason?: string;
   /** With it, the rows the group has already are folded into this one line at the list's foot. */
   hereMore?: (count: number) => string;
 };
 
 /**
  * The short form of a row, for rows that are a name and a number and come by the dozen: the tick, the name,
- * the value at the right as its record shows it, and one line under the name for the rest. A tap on the name or
- * the value opens its box in place; a tap on the rest opens the row's other values as the full form's lines.
- * The printed line shows only on a row in doubt or opened. A value in doubt carries a "?" and is asked about
- * (`ReviewWords.ask`).
+ * the value at the right as its record shows it, and one line under the name for the rest. A tap on any of them
+ * opens the row as the full form does. The printed line shows only on a row in doubt or opened. A value in
+ * doubt carries a "?" and is asked about (`ReviewWords.ask`).
  */
 export type ReviewCompact<Key extends string> = {
   /** The value at the right. */
@@ -120,9 +129,22 @@ export type ReviewCompact<Key extends string> = {
 export type ReviewGroups<Key extends string> = {
   of: (values: Partial<Record<Key, string>>) => string;
   title: (key: string) => string;
+  /** The field a group is of (a row's day): in doubt in a row, its mark stands on the row's own heading word. */
+  by?: Key;
   count: (count: number) => string;
-  /** A heading's "Tick all" is there from this many rows to tick. */
+  /** One record's check only: a heading's "Tick all" is there from this many rows to tick. */
   tickFrom?: number;
+};
+
+/**
+ * A day for the whole page, asked once under the review's title: `value` is the day it opens with ("YYYY-MM-DD",
+ * an entry's own), or null for none yet, and then Save waits until one is picked. The day in hand reaches `save`.
+ */
+export type ReviewDay<Key extends string = string> = {
+  label: string;
+  value: string | null;
+  /** The field whose doubt a picked day settles in every row: a row with nothing else against it ticks then. */
+  settles?: Key;
 };
 
 /** What a save answers: done, or why not, and for which of the rows it was given. */
@@ -130,27 +152,39 @@ export type ReviewSaved = { ok: true } | { failed: string; row?: number };
 
 /**
  * What a scanned page held, a row an entry, before anything is saved: a tick, each value read on a line of its
- * own, the printed lines it came from, and why a row isn't ticked. A tap on a value edits it right there, one
- * at a time; a row's fields with no value open together ("Add a detail", under its values). Save hands the ticked rows to
- * `save`, all or none; a refusal keeps every row as it stands. It knows no medication and no contact: `rules`
- * and `words` say what a row is.
+ * own in one order (a missing one says "+ Add" in its place), the printed lines it came from, and why a row
+ * isn't ticked. One tap on any line opens the whole row as boxes where its lines stood, the page's line pinned
+ * over them and the cursor in the box tapped; Enter goes box to box, and Done closes the row and ticks it. One
+ * row is open at a time. Save hands the ticked rows to `save`, all or none; a refusal keeps every row as it
+ * stands. It knows no medication and no contact: `rules` and `words` say what a row is.
  *
  * One of several checks walked in a row (Jot's "Check 3"): `step` says which in the title ("1 of 3"), `onSkip`
  * gives a Skip beside Cancel, and `keep` takes the rows as they stand when it is left unsaved (Cancel, Skip),
  * to open with again as `kept`; nothing is lost then, so leaving asks nothing.
  */
-export function ScanReview<Key extends string>({
+export function ScanReview<Key extends string>(
+  props: Parameters<typeof PageReview<Key>>[0] & {
+    /** The quick check of one record (`ReviewOne`): `found` is that one row. */
+    one?: ReviewOne<Key>;
+  },
+) {
+  // One record's check is a form of its own (`ScanReviewOne`): no tick, no sections, a value a box.
+  const { one, day: _, ...rest } = props;
+  return one ? <ScanReviewOne {...rest} one={one} /> : <PageReview {...props} />;
+}
+
+function PageReview<Key extends string>({
   found,
   fields,
   rules,
   words,
   accept,
   pages,
-  one,
   compact,
   groups,
   step,
   kept,
+  day,
   keep,
   save,
   onSaved,
@@ -164,21 +198,23 @@ export function ScanReview<Key extends string>({
   /** A typed value as it is kept: cut to its field's limit. */
   accept?: (key: Key, value: string) => string;
   pages?: { read: number; pages: number };
-  /** The quick check of one record (`ReviewOne`): `found` is that one row. */
-  one?: ReviewOne<Key>;
   compact?: ReviewCompact<Key>;
   groups?: ReviewGroups<Key>;
   step?: { at: number; of: number };
   /** The rows as an earlier look at this page left them: it opens with these. */
   kept?: readonly ReviewRow<Key>[];
+  /** The day the page's rows are saved on, where the page itself names none: said once, and picked there. */
+  day?: ReviewDay<Key>;
   /** Left unsaved: the rows as they stand, for the caller to hold. */
   keep?: (rows: readonly ReviewRow<Key>[]) => void;
   /** `left`: the rows in doubt that stay unticked, so what is said after can say they weren't added. */
   /** `all`: every row of the page as it stands, the unticked too, for what a save needs to know of the page. */
+  /** `day`: the day picked for the page (`ReviewDay`), where one is asked for. */
   save: (
     rows: readonly ReviewRow<Key>[],
     left: number,
     all: readonly ReviewRow<Key>[],
+    day?: string,
   ) => Promise<ReviewSaved>;
   onSaved: (count: number) => void;
   /** On to the next check, this one left as it stands. */
@@ -188,58 +224,122 @@ export function ScanReview<Key extends string>({
   const t = useText(scanText);
   const [opened] = useState(() => (kept ? [...kept] : reviewRows(found, rules)));
   const [rows, setRows] = useState(opened);
-  /** The one value being typed over, and the row whose empty fields are open, with which they were. */
-  const [editing, setEditing] = useState<{ row: number; key: Key } | null>(null);
-  const [adding, setAdding] = useState<{ row: number; keys: readonly Key[] } | null>(null);
-  /** The short row whose other values are open. */
-  const [detail, setDetail] = useState<number | null>(null);
+  /** The one row open as boxes: which box took the cursor, and what its boxes hold that the row doesn't yet. */
+  const [open, setOpen] = useState<Open<Key> | null>(null);
+  const openNow = useRef(open);
   const [refused, setRefused] = useState<{ message: string; row?: number } | null>(null);
+  /** The page's day as picked: the one it opened with, until another is finished. */
+  const [picked, setPicked] = useState(day?.value ?? "");
+  /**
+   * The rows the page's day is said for: those in doubt by it as the review opened, with none read. A day the
+   * page gave stays the row's, in doubt, for the person's own look: one pick never writes over it.
+   */
+  const [dayRows] = useState(
+    () =>
+      new Set(
+        opened
+          .filter((row) => !!day?.settles && row.unsure.includes(day.settles) && !row.values[day.settles])
+          .map((row) => row.id),
+      ),
+  );
+  /** A row whose one doubt is the day asked once over the rows: nothing in the row itself is to check. */
+  const dayOnly = (row: ReviewRow<Key>) =>
+    !!day?.settles && !!row.byField && row.unsure.length === 1 && row.unsure[0] === day.settles;
   const [saving, setSaving] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const out = useRef(false);
   const titleId = useId();
-  // One record is chosen by being there: its button adds it, once it has its name.
-  const chosenOf = (now: readonly ReviewRow<Key>[]) =>
-    one ? now.filter((row) => canTick(row, rules)) : tickedRows(now);
-  const chosen = chosenOf(rows);
-  // Rows nobody settled: a value or the name in doubt, or no name; unticked, and not here already. A row the
-  // page lists as a past result, or one the person unticked, is nobody's question.
-  const unsettled = (all: readonly ReviewRow<Key>[]) =>
-    all.filter(
-      (row) =>
-        !row.ticked &&
-        !row.unticked &&
-        !row.here &&
-        !row.twice &&
-        (!row.values[rules.name] || row.unsure.length > 0 || row.doubt === "unsure"),
-    ).length;
-  // One record is added as it stands, its doubts marked at its values: none is left behind.
-  const toCheck = one ? 0 : unsettled(rows);
+  const chosen = tickedRows(rows);
+  const unsettled = (all: readonly ReviewRow<Key>[]) => all.filter((row) => asksLook(row, rules)).length;
+  const toCheck = unsettled(rows);
   // What the group had as the review opened stays folded: a row doesn't jump as it is typed in.
   const folds = (row: ReviewRow<Key>) => !!words.hereMore && !!opened[row.id]?.here;
   const folded = rows.filter(folds);
   const allHere = rows.length > 0 && folded.length === rows.length;
+  // The order of looking is fixed as the review opens: what opens ticked first, then what opens unticked,
+  // those with no doubt of their own before those with one. An answered row stays where it is.
+  const [order] = useState(() => {
+    const shown = opened.filter((row) => !folds(row));
+    return lookOrder(shown, rules);
+  });
+  const byId = (ids: readonly number[]) => ids.flatMap((id) => rows.find((row) => row.id === id) ?? []);
+  const [sure, plain, doubted] = [byId(order.ticked), byId(order.plain), byId(order.doubted)];
   const keys = groups
     ? [...new Set(rows.filter((row) => !folds(row)).map((row) => groups.of(row.values)))]
     : [];
+  // What opens ticked stands as it will be saved: under its headings, the greatest key first.
   const sections =
     groups && keys.length > 1
       ? keys
           .sort()
           .reverse()
-          .map((key) => ({ key, rows: rows.filter((row) => !folds(row) && groups.of(row.values) === key) }))
-      : [{ key: "", rows: rows.filter((row) => !folds(row)) }];
+          .map((key) => ({ key, rows: sure.filter((row) => groups.of(row.values) === key) }))
+          .filter((section) => section.rows.length > 0)
+      : [{ key: "", rows: sure }];
+  const unticked = [...plain, ...doubted];
+  /** A row away from its heading says which it is under. */
+  const tagOf = (row: ReviewRow<Key>) =>
+    groups && keys.length > 1 ? groups.title(groups.of(row.values)) : null;
   const latest = useRef(rows);
   useLayoutEffect(() => {
     latest.current = rows;
   }, [rows]);
-  const press = usePressEnd();
+  /** The rows with an open row's boxes kept: each value that changed, as an edit. */
+  const withBoxes = (now: readonly ReviewRow<Key>[], held: Open<Key>) => {
+    const row = now.find((one) => one.id === held.id);
+    return fields.reduce<readonly ReviewRow<Key>[]>((next, { key }) => {
+      const typed = held.draft[key];
+      return typed === undefined || !row || typed.trim() === (row.values[key] ?? "")
+        ? next
+        : editRow(next, held.id, key, typed, rules, accept);
+    }, now) as ReviewRow<Key>[];
+  };
+  const hold = (next: Open<Key> | null) => {
+    openNow.current = next;
+    setOpen(next);
+  };
+  /** The open row closes, keeping what its boxes hold. */
+  const close = () => {
+    const held = openNow.current;
+    if (!held) return;
+    setRows((now) => withBoxes(now, held));
+    hold(null);
+  };
+  /** A tap on a row's line: that row opens, the cursor in the box tapped; another open one closes, kept. */
+  const openRow = (id: number, focus: Key) => {
+    const held = openNow.current;
+    if (held && held.id !== id) setRows((now) => withBoxes(now, held));
+    hold({ id, focus, draft: held?.id === id ? held.draft : {} });
+  };
+  /** Where a row's cursor goes as it opens by itself: its missing name, else its first value in doubt. */
+  const focusOf = (row: ReviewRow<Key>) =>
+    !canTick(row, rules)
+      ? rules.name
+      : (fields.find(({ key }) => row.unsure.includes(key))?.key ?? rules.name);
+  /**
+   * Done: the row closes with its boxes kept, as checked. Under "look closer" the next row still asking for a
+   * look opens by itself; among the ticked rows nothing does.
+   */
+  const done = () => {
+    const held = openNow.current;
+    if (!held) return;
+    const after = doneRow(withBoxes(latest.current, held), held.id, rules);
+    setRows(after);
+    const at = order.doubted.indexOf(held.id);
+    const next =
+      at < 0
+        ? undefined
+        : [...order.doubted.slice(at + 1), ...order.doubted.slice(0, at)]
+            .map((id) => after.find((row) => row.id === id))
+            .find((row) => row && asksLook(row, rules));
+    hold(next ? { id: next.id, focus: focusOf(next), draft: {} } : null);
+  };
 
   // Never while a save is on its way: Escape and the phone's Back reach this too, and the write would finish.
   const cancel = () => {
     if (out.current) return;
     // What a box still open holds counts as touched: it is kept first, and then asked about.
-    flushSync(press.settle);
+    flushSync(close);
     // Kept by the caller, nothing is lost by leaving: no question.
     if (keep) {
       keep(latest.current);
@@ -250,19 +350,19 @@ export function ScanReview<Key extends string>({
   };
   const skip = () => {
     if (out.current) return;
-    flushSync(press.settle);
+    flushSync(close);
     keep?.(latest.current);
     onSkip?.();
   };
   const submit = async () => {
     // A box still open keeps what it holds first, and at once.
-    flushSync(press.settle);
-    const chosen = chosenOf(latest.current);
+    flushSync(close);
+    const chosen = tickedRows(latest.current);
     if (out.current || !chosen.length) return;
     out.current = true;
     setSaving(true);
     setRefused(null);
-    const saved = await save(chosen, one ? 0 : unsettled(latest.current), latest.current).catch(
+    const saved = await save(chosen, unsettled(latest.current), latest.current, picked || undefined).catch(
       (): ReviewSaved => ({
         failed: t("review.refused"),
       }),
@@ -273,7 +373,25 @@ export function ScanReview<Key extends string>({
     setRefused({ message: saved.failed, row: saved.row === undefined ? undefined : chosen[saved.row]?.id });
   };
 
-  const item = (row: ReviewRow<Key>) => {
+  /** `look`: the row stands under "look closer", where its printed line shows without a tap. */
+  const item = (row: ReviewRow<Key>, tag: string | null = null, look = false) => {
+    const error = refused?.row === row.id ? refused.message : undefined;
+    if (open?.id === row.id)
+      return (
+        <OpenRow
+          key={row.id}
+          row={row}
+          fields={fields}
+          rules={rules}
+          words={words}
+          held={open}
+          tag={tag}
+          error={error}
+          onDraft={(key, value) => hold({ ...open, draft: { ...open.draft, [key]: value } })}
+          onDone={done}
+          onBack={() => hold(null)}
+        />
+      );
     const Item = compact ? CompactItem : ReviewItem;
     return (
       <Item
@@ -282,29 +400,19 @@ export function ScanReview<Key extends string>({
         fields={fields}
         rules={rules}
         words={words}
-        one={one}
         compact={compact!}
-        open={detail === row.id}
-        onOpen={(open) => setDetail((now) => (open ? row.id : now === row.id ? null : now))}
+        tag={tag}
+        tagDoubt={!!tag && !!groups?.by && row.unsure.includes(groups.by)}
+        look={look}
+        aside={dayOnly(row)}
+        error={error}
+        onOpen={(key) => openRow(row.id, key)}
         onSettle={(key) => setRows((now) => settleRow(now, row.id, key, rules))}
-        editing={editing?.row === row.id ? editing.key : null}
-        adding={adding?.row === row.id ? adding.keys : null}
-        afterPress={press.after}
-        error={refused?.row === row.id ? refused.message : undefined}
-        onEditing={(key) => setEditing({ row: row.id, key })}
-        onClosed={(key) => setEditing((now) => (now?.row === row.id && now.key === key ? null : now))}
-        onAdding={(keys) =>
-          setAdding((now) => (keys ? { row: row.id, keys } : now?.row === row.id ? null : now))
-        }
-        onTick={() => setRows((now) => tickRow(now, row.id, rules))}
-        onEdit={(key, value, was) =>
-          setRows((now) =>
-            // What a box kept as it was left gives way to a value set since (a picked name).
-            was !== undefined && (now.find((one) => one.id === row.id)?.values[key] ?? "") !== was
-              ? now
-              : editRow(now, row.id, key, value, rules, accept),
-          )
-        }
+        onEdit={(key, value) => setRows((now) => editRow(now, row.id, key, value, rules, accept))}
+        onTick={() => {
+          flushSync(close);
+          setRows((now) => tickRow(now, row.id, rules));
+        }}
       />
     );
   };
@@ -322,71 +430,97 @@ export function ScanReview<Key extends string>({
             )}
           </h2>
           <p className="text-muted text-sm" data-scan-lead="">
-            {one?.line ?? words.lead ?? t("review.found", { count: rows.length })}
+            {words.lead ?? t("review.found", { count: rows.length })}
             {pages && ` ${t("firstPages", pages)}`}
           </p>
+          {day && (
+            <div data-scan-day={picked}>
+              <InlineCalendars>
+                <DayField
+                  label={day.label}
+                  name="scan-day"
+                  defaultValue={day.value}
+                  required
+                  onChange={(next) => {
+                    setPicked(next);
+                    const key = day.settles;
+                    if (next && key) setRows((now) => settleAll(now, dayRows, key, next, rules));
+                  }}
+                />
+              </InlineCalendars>
+            </div>
+          )}
         </div>
         <div className="min-h-0 grow overflow-y-auto px-4">
+          {sure.length > 0 && unticked.length > 0 && (
+            <h3 className="pt-2 pb-1 font-semibold" data-scan-part="ticked">
+              {t("review.ticked", { count: sure.filter((row) => row.ticked).length })}
+            </h3>
+          )}
           {sections.map((section) => (
-            <section key={section.key} data-scan-group={sections.length > 1 ? section.key : undefined}>
-              {groups && sections.length > 1 && (
-                <h3 className="bg-base-200 -mx-4 flex items-baseline justify-between gap-2 px-4 py-2 font-semibold">
+            <section key={section.key} data-scan-group={groups && keys.length > 1 ? section.key : undefined}>
+              {groups && keys.length > 1 && (
+                <h4 className="bg-base-200 -mx-4 flex items-baseline justify-between gap-2 px-4 py-2 font-semibold">
                   {groups.title(section.key)}
                   <span className="text-muted text-sm font-normal">{groups.count(section.rows.length)}</span>
-                </h3>
+                </h4>
               )}
-              <ul className="divide-base-300 divide-y">
-                {section.rows.map(item)}
-                {/* The last thing under the rows it takes: reaching it means having passed every one of them. */}
-                {!one && (
-                  <TickAll
-                    rows={section.rows}
-                    rules={rules}
-                    // Under a heading the rows are few.
-                    from={sections.length > 1 ? groups?.tickFrom : undefined}
-                    disabled={saving}
-                    onTick={(ids, on) => {
-                      // The box in hand keeps its value first. The button was drawn before that: of the rows it
-                      // named, only those still clear are ticked (one left nameless, or now a twin, is not).
-                      flushSync(press.settle);
-                      const named = latest.current.filter((row) => ids.includes(row.id));
-                      const taken = on ? (tickAllOf(named, rules, 1)?.ids ?? []) : ids;
-                      setRows((now) => tickRows(now, taken, on));
-                      return taken;
-                    }}
-                  />
-                )}
-              </ul>
+              <ul className="divide-base-300 divide-y">{section.rows.map((row) => item(row))}</ul>
             </section>
           ))}
+          {unticked.length > 0 && (
+            <section data-scan-part="unticked">
+              <h3
+                className={`pb-1 font-semibold ${sure.length ? "border-base-300 mt-2 border-t pt-4" : "pt-2"}`}
+              >
+                {t("review.unticked", { count: unticked.filter((row) => !row.ticked).length })}
+              </h3>
+              {plain.length > 0 && words.reason && (
+                <p className="text-muted pb-1 text-sm" data-scan-reason="">
+                  {words.reason}
+                </p>
+              )}
+              <ul className="divide-base-300 divide-y">
+                {plain.map((row) => item(row, tagOf(row), true))}
+                {/* The last thing under the rows it takes: reaching it means having passed every one of them.
+                    It never takes a row with a doubt of its own. */}
+                <TickAll
+                  rows={plain}
+                  rules={rules}
+                  disabled={saving}
+                  onTick={(ids, on) => {
+                    // The open row keeps its boxes first. The button was drawn before that: of the rows it
+                    // named, only those still clear are ticked (one left nameless, or now a twin, is not).
+                    flushSync(close);
+                    const named = latest.current.filter((row) => ids.includes(row.id));
+                    const taken = on ? (tickAllOf(named, rules, 1)?.ids ?? []) : ids;
+                    setRows((now) => tickRows(now, taken, on));
+                    return taken;
+                  }}
+                />
+                {doubted.map((row) => item(row, tagOf(row), true))}
+              </ul>
+            </section>
+          )}
           {folded.length > 0 && words.hereMore && (
             <details className="border-base-300 border-t py-2" open={allHere || undefined} data-scan-here="">
               <summary className="text-muted min-h-11 cursor-pointer py-2.5 text-sm">
                 {words.hereMore(folded.length)}
               </summary>
-              <ul className="divide-base-300 divide-y">{folded.map(item)}</ul>
+              <ul className="divide-base-300 divide-y">{folded.map((row) => item(row))}</ul>
             </details>
           )}
         </div>
         <div className="space-y-2 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
           <Message tone="error">{refused && refused.row === undefined ? refused.message : ""}</Message>
+          {/* The day comes first: said on a line of its own, where the eye goes for the button. */}
+          {day && !picked && (
+            <p className="text-muted text-end text-sm" data-scan-pick-day="">
+              {t("review.pickDay")}
+            </p>
+          )}
           <div className="flex flex-wrap items-center justify-end gap-2">
-            {one?.more && (
-              <Button
-                variant="ghost"
-                disabled={saving}
-                className="me-auto"
-                data-scan-more=""
-                onClick={() => {
-                  flushSync(press.settle);
-                  const [row] = latest.current;
-                  if (row && !out.current) one.more?.onPress(row);
-                }}
-              >
-                {one.more.label}
-              </Button>
-            )}
-            {toCheck > 0 && (
+            {toCheck > 0 && !(day && !picked) && (
               <Badge tone="warning" className="me-auto" data-scan-to-check={String(toCheck)}>
                 {t("review.toCheck", { count: toCheck })}
               </Badge>
@@ -404,7 +538,11 @@ export function ScanReview<Key extends string>({
             )}
             <Button
               variant="primary"
-              disabled={!chosen.length && !allHere}
+              // A page with no day of its own is added once its day is picked; rows that have theirs don't wait.
+              disabled={
+                (!chosen.length && !allHere) ||
+                (!!day && !picked && chosen.some(({ id }) => !day.settles || dayRows.has(id)))
+              }
               busy={saving}
               data-scan-save=""
               onClick={() => (chosen.length ? void submit() : cancel())}
@@ -435,19 +573,17 @@ export function ScanReview<Key extends string>({
 function TickAll<Key extends string>({
   rows,
   rules,
-  from,
   disabled,
   onTick,
 }: {
   rows: readonly ReviewRow<Key>[];
   rules: ReviewRules<Key>;
-  from?: number;
   disabled: boolean;
   /** Ticks or unticks these rows, and gives back the ones it did: fewer, where a box still open changed one. */
   onTick: (ids: readonly number[], on: boolean) => readonly number[];
 }) {
   const t = useText(scanText);
-  const all = tickAllOf(rows, rules, from);
+  const all = tickAllOf(rows, rules);
   const [tickedAll, setTickedAll] = useState<readonly number[] | null>(null);
   const undo = tickedAll?.every((id) => rows.find((row) => row.id === id)?.ticked) ? tickedAll : null;
   if (!undo && !all) return null;
@@ -478,294 +614,201 @@ function TickAll<Key extends string>({
 const HERE_BADGE = (here: Here, t: (key: "review.here") => string, other?: string) =>
   here === "other" && other ? other : t("review.here");
 
-/** A label's column and its value's: one width down a row, so the values line up. */
-const LINE = "grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-2";
-/** A value as a line to tap: the whole line is the button, the pencil its sign. */
-const TAP =
-  "rounded-field motion-colors hover:bg-base-200 active:bg-base-300 -mx-2 flex min-h-11 w-[calc(100%+1rem)] items-start gap-2 px-2 py-2.5 text-start";
+/** The one row open as boxes. */
+type Open<Key extends string> = {
+  id: number;
+  /** The box that takes the cursor as it opens. */
+  focus: Key;
+  /** What each box holds, where it differs from the row. */
+  draft: Partial<Record<Key, string>>;
+};
 
-/** How long a box left by a press waits for that press's click before it settles anyway. */
-const PRESS_LIMIT_MS = 500;
-
-/**
- * Holds what leaving a box changes until the press that left it is over. A box that kept its value or closed
- * the moment it was left would move what is under the finger before the click is aimed, and the tap would land
- * on nothing, or on something else. A mouse leaves the box at its press and a finger only after it has lifted,
- * so neither is waited for: `after` runs at the click, once what was clicked has heard of it, or after a moment
- * when the press makes none. A box left by a key settles at once. `settle` does it now: it leaves the box in
- * hand, for a phone that leaves none when a button is tapped.
- */
-function usePressEnd(): { after: (run: () => void) => void; settle: () => void } {
-  const [held] = useState(() => {
-    const waiting: (() => void)[] = [];
-    let byKey = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const flush = () => {
-      clearTimeout(timer);
-      timer = undefined;
-      for (const run of waiting.splice(0)) run();
-    };
-    const leave = (clicked?: EventTarget | null) => {
-      const box = document.activeElement;
-      if (
-        box instanceof HTMLElement &&
-        box.closest("[data-scan-row] :is(input:not([type=checkbox]), textarea, select)")
-      ) {
-        if (!(clicked instanceof Node && box.contains(clicked))) box.blur();
-      }
-    };
-    return {
-      key: () => (byKey = true),
-      press: () => (byKey = false),
-      /** Before what was clicked hears of it, the box in hand is left; after it has, what that left is done. */
-      leave: (e: MouseEvent) => leave(e.target),
-      settle: () => (leave(), flush()),
-      after: (run: () => void) => {
-        if (byKey) return run();
-        waiting.push(run);
-        timer ??= setTimeout(flush, PRESS_LIMIT_MS);
-      },
-      flush,
-    };
-  });
-  useEffect(() => {
-    window.addEventListener("keydown", held.key, true);
-    window.addEventListener("pointerdown", held.press, true);
-    window.addEventListener("click", held.leave, true);
-    window.addEventListener("click", held.flush);
-    return () => {
-      window.removeEventListener("keydown", held.key, true);
-      window.removeEventListener("pointerdown", held.press, true);
-      window.removeEventListener("click", held.leave, true);
-      window.removeEventListener("click", held.flush);
-      held.flush();
-    };
-  }, [held]);
-  return held;
-}
-
-/** What either form of a row is given. */
+/** What either form of a row at rest is given. */
 type ItemProps<Key extends string> = {
   row: ReviewRow<Key>;
   fields: readonly ReviewField<Key>[];
   rules: ReviewRules<Key>;
   words: ReviewWords<Key>;
-  one?: ReviewOne<Key>;
-  /** The field whose value is open as a box. */
-  editing: Key | null;
-  /** The fields that had no value, open as boxes until the last of them is left. */
-  adding: readonly Key[] | null;
-  afterPress: (run: () => void) => void;
   error?: string;
-  onEditing: (key: Key) => void;
-  /** A value's box was left: it closes, unless another has opened since. */
-  onClosed: (key: Key) => void;
-  onAdding: (keys: readonly Key[] | null) => void;
+  /** The heading a row stands away from (its date), said on the row. */
+  tag: string | null;
+  /** That heading is the row's own value in doubt (its day): the mark stands on it, and says what to check. */
+  tagDoubt?: boolean;
+  /** Under "look closer": the printed line shows at rest. A ticked row keeps it for the tap that opens it. */
+  look?: boolean;
+  /** Its one doubt is asked once for the page (the day): the row carries no badge for it. */
+  aside?: boolean;
+  /** A tap on a line: the row opens, the cursor in that field's box. */
+  onOpen: (key: Key) => void;
   onTick: () => void;
-  /** `was`: the value a left box started from; its keeping counts only while the row still holds that. */
-  onEdit: (key: Key, value: string, was?: string) => void;
-  /** The short form's: what it shows, whether its other values are open, and a value in doubt taken as read. */
+  /** The short form's: what it shows, and a value in doubt taken as read. */
   compact: ReviewCompact<Key>;
-  open: boolean;
-  onOpen: (open: boolean) => void;
   onSettle: (key: Key) => void;
+  /** An answer picked for a value in doubt: it is set, as typed. */
+  onEdit: (key: Key, value: string) => void;
 };
 
+/** The mark of a value read but not surely: on the value itself, never a tick's green. */
+const Doubt = () => <CircleQuestionMark aria-hidden="true" className="text-warning size-4 shrink-0" />;
+
+/** In the place of a value the page didn't give: a tap adds it. */
+function AddMark({ text }: { text: string }) {
+  return (
+    <span className="text-primary-ink inline-flex items-center gap-1 font-medium">
+      <Plus aria-hidden="true" className="size-4 shrink-0" />
+      {text}
+    </span>
+  );
+}
+
+/** What a row says of itself under its values: why it isn't ticked, or that it was checked. */
+function badgesOf<Key extends string>(
+  row: ReviewRow<Key>,
+  tickable: boolean,
+  pointed: boolean,
+  /** Its one doubt is asked once for the page (the day): no badge sends the eye to the row. */
+  aside: boolean,
+  words: ReviewWords<Key>,
+  t: (
+    key:
+      | "review.here"
+      | "review.twice"
+      | "review.stopped"
+      | "review.noName"
+      | "review.checkRow"
+      | "review.checked",
+  ) => string,
+) {
+  const badges: { id: string; tone: "neutral" | "warning"; text: ReactNode }[] = [];
+  if (row.here) badges.push({ id: "here", tone: "neutral", text: HERE_BADGE(row.here, t, words.hereOther) });
+  if (row.twice) badges.push({ id: "twice", tone: "neutral", text: t("review.twice") });
+  if (row.doubt === "stopped") badges.push({ id: "stopped", tone: "neutral", text: t("review.stopped") });
+  if (!tickable) badges.push({ id: "noName", tone: "warning", text: t("review.noName") });
+  // Where a "?" stands on a value, it says what to check: the badge is for a doubt with no value to point at,
+  // and it goes once the person ticks the row.
+  if (tickable && row.doubt === "unsure" && !pointed && !row.ticked && !aside)
+    badges.push({ id: "check", tone: "warning", text: t("review.checkRow") });
+  if (row.checked) badges.push({ id: "checked", tone: "neutral", text: t("review.checked") });
+  return badges;
+}
+
+function Badges({ badges }: { badges: ReturnType<typeof badgesOf> }) {
+  return badges.length > 0 ? (
+    <p className="flex flex-wrap gap-1.5">
+      {badges.map(({ id, tone, text }) => (
+        <Badge key={id} tone={tone} data-scan-badge={id}>
+          {text}
+        </Badge>
+      ))}
+    </p>
+  ) : null;
+}
+
+/** A row at rest in the full form: every field on a line of its own, in the fields' order. */
 function ReviewItem<Key extends string>({
   row,
   fields,
   rules,
   words,
-  one,
-  editing,
-  adding,
-  afterPress,
   error,
-  onEditing,
-  onClosed,
-  onAdding,
+  tag,
+  tagDoubt,
+  look,
+  aside,
+  onOpen,
   onTick,
-  onEdit,
 }: ItemProps<Key>) {
   const t = useText(scanText);
   const name = words.summary(row.values);
   const tickable = canTick(row, rules);
-  // A page's row offers names only while it has none; one record's also while its name is typed over.
-  const picks = !tickable || one ? words.picks?.(row) : null;
-  const badges: { id: string; tone: "neutral" | "warning"; text: ReactNode }[] = [
-    ...(row.here && !one
-      ? [{ id: "here", tone: "neutral" as const, text: HERE_BADGE(row.here, t, words.hereOther) }]
-      : []),
-    ...(row.twice ? [{ id: "twice", tone: "neutral" as const, text: t("review.twice") }] : []),
-    ...(row.doubt === "stopped"
-      ? [{ id: "stopped", tone: "neutral" as const, text: t("review.stopped") }]
-      : []),
-    ...(!tickable ? [{ id: "noName", tone: "warning" as const, text: t("review.noName") }] : []),
-    // One record's doubts stand at their values, each with its "?".
-    ...(tickable && !one && (row.unsure.length || row.doubt === "unsure")
-      ? [{ id: "check", tone: "warning" as const, text: t("review.check") }]
-      : []),
-  ];
   const note = words.note?.(row);
   const warning = words.warn?.(row.values);
   const shown = fields.filter((field) => field.shows?.(row.values) ?? true);
   const labelOf = (field: ReviewField<Key>) =>
     typeof field.label === "string" ? field.label : field.label(row.values);
-  const saidOf = (field: ReviewField<Key>) => saidIn(field, row.values);
-  /** A value read but maybe not right: its "?", until it is typed over. */
-  const asked = (field: ReviewField<Key>) => !!row.values[field.key] && row.unsure.includes(field.key);
-  const doubtMark = (field: ReviewField<Key>) =>
-    asked(field) && (
-      // The one doubt mark, as a form's scanned field has it (`ScannedMark`).
-      <Badge tone="warning" className="mt-1 gap-1" data-scan-doubt={field.key}>
-        <CircleQuestionMark aria-hidden="true" className="size-3.5" />
-        {t("mark.doubt")}
-      </Badge>
-    );
-  const named = shown.find((field) => field.key === rules.name);
-  const rest = shown.filter((field) => field.key !== rules.name);
-  /** A field's box: one being typed over closes as it is left; an empty one stays for the next. */
-  const box = (field: ReviewField<Key>, typing: boolean, named = false) => (
-    <ValueBox
-      field={field}
-      label={labelOf(field)}
-      placeholder={named ? labelOf(field) : undefined}
-      value={row.values[field.key] ?? ""}
-      typing={typing}
-      onKeep={(value, was) => onEdit(field.key, value, was)}
-      after={afterPress}
-      onClose={() => typing && onClosed(field.key)}
-    />
-  );
-  const lined = (fields: readonly ReviewField<Key>[]) => (
-    <ValueLines
-      row={row}
-      fields={fields}
-      words={words}
-      editing={editing}
-      adding={adding}
-      afterPress={afterPress}
-      box={box}
-      mark={doubtMark}
-      onEditing={onEditing}
-      onAdding={onAdding}
-    />
-  );
-  const filled = rest.filter((field) => row.values[field.key] || adding?.includes(field.key));
-  // One record's values in two sections, sorted once as it opens: what was read clearly, then what to check
-  // (a value in doubt, a name on no list or not read). An answered value stays where it is: nothing moves
-  // under the thumb.
-  const [asks] = useState(
-    () =>
-      new Set<Key>(
-        one
-          ? [...row.unsure.filter((key) => row.values[key]), ...(!tickable || picks ? [rules.name] : [])]
-          : [],
-      ),
-  );
-  const [unfolded, setUnfolded] = useState(false);
-  const nameAsked = !tickable || !!picks || row.unsure.includes(rules.name);
-  // Folded: one record's lesser values that nothing asks of.
-  const tucked = (field: ReviewField<Key>) =>
-    !!one && !!field.folded && !asks.has(field.key) && !adding?.includes(field.key);
-  const lines = filled.filter((field) => !tucked(field));
-  const folded = filled.filter(tucked);
-  const [first, check] = [
-    lines.filter((field) => !asks.has(field.key)),
-    lines.filter((field) => asks.has(field.key)),
-  ];
-  const nameFirst = !!named && !asks.has(rules.name);
-  const right = first.length + folded.length + (nameFirst ? 1 : 0);
-  const checks = check.length + (named && !nameFirst ? 1 : 0);
-  const open = check.filter(asked).length + (named && !nameFirst && nameAsked ? 1 : 0);
-  const headed = !!one && right > 0 && checks > 0;
-  const nameLine =
-    named &&
-    // A row with no name is set right without a tap: its name is a box already.
-    // One record's name on no list is a box too, with the names to pick under it.
-    (editing === named.key || !tickable || (one && picks) ? (
-      <div className="space-y-2 pb-2">
-        {box(named, editing === named.key, true)}
-        {picks && <NamePicks {...picks} onPick={(near) => onEdit(named.key, near)} />}
-      </div>
-    ) : (
-      <button
-        type="button"
-        className={TAP}
-        aria-label={t("review.editValue", { label: labelOf(named), value: saidOf(named) })}
-        data-scan-value={named.key}
-        onClick={() => onEditing(named.key)}
-      >
-        <span className="min-w-0 grow">
-          <span className="block font-medium wrap-anywhere">{saidOf(named)}</span>
-          {doubtMark(named)}
-        </span>
-        <Pencil aria-hidden="true" className="text-muted mt-1 size-3.5 shrink-0" />
-      </button>
-    ));
-  // Said as it comes, also over a name just typed or picked.
-  const warned = (
-    <Message tone="warning" data-scan-warning="">
-      {warning}
-    </Message>
-  );
+  const doubted = (field: ReviewField<Key>) => row.unsure.includes(field.key);
   return (
     <li className="flex items-start gap-2 py-3" data-scan-row={row.ticked ? "ticked" : "unticked"}>
-      {/* The tick is its own target, apart from the values: a tap on a name edits it and ticks nothing. */}
-      {!one && (
-        <label className="-ms-2.5 -mt-0.5 grid size-11 shrink-0 place-items-center">
-          <input
-            type="checkbox"
-            className="checkbox"
-            aria-label={t("review.tick", { name: name || t("review.unnamed") })}
-            checked={row.ticked}
-            disabled={!tickable}
-            onChange={onTick}
-          />
-        </label>
-      )}
+      {/* The tick is its own target, apart from the values: a tap on a name opens the row and ticks nothing. */}
+      <label className="-ms-2.5 -mt-0.5 grid size-11 shrink-0 place-items-center">
+        <input
+          type="checkbox"
+          className="checkbox"
+          aria-label={t("review.tick", { name: name || t("review.unnamed") })}
+          checked={row.ticked}
+          disabled={!tickable}
+          onChange={onTick}
+        />
+      </label>
       <div className="min-w-0 grow space-y-2">
-        {one && row.here && (
-          <p className="text-sm" data-scan-here-line={row.here}>
-            {one.here(row.values, row.here)}
-          </p>
-        )}
         {/* The value lines stand one on the other, each as tall as a touch needs and no taller. */}
         <div>
-          {headed && (
-            <h3 className="pb-1 text-sm font-medium" data-scan-section="right">
-              {t("review.looksRight", { n: right })}
-            </h3>
-          )}
-          {nameFirst && nameLine}
-          {nameFirst && warned}
-          {lined(first)}
-          {folded.length > 0 && one && (
-            <details data-scan-also="" onToggle={(e) => setUnfolded(e.currentTarget.open)}>
-              <summary className="text-muted flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm [&::-webkit-details-marker]:hidden">
-                <span className="min-w-0 grow">{one.also(folded.map(labelOf).join(", "))}</span>
-                <Chevron open={unfolded} closed="down" />
-              </summary>
-              {lined(folded)}
-            </details>
-          )}
-          {headed && (
-            <h3 className="pt-3 pb-1 text-sm font-medium" data-scan-section="check">
-              {t("review.checkThese", { n: open })}
-            </h3>
-          )}
-          {!nameFirst && nameLine}
-          {!nameFirst && warned}
-          {lined(check)}
-          <AddDetail row={row} fields={rest} adding={adding} onAdding={onAdding} />
+          {shown.map((field) => {
+            const value = row.values[field.key];
+            const under = value ? words.under?.(field.key, row.values) : null;
+            const heads = field.key === rules.name && !!value;
+            return (
+              <div key={field.key} data-scan-row-field={field.key}>
+                <button
+                  type="button"
+                  className={TAP}
+                  aria-label={
+                    value
+                      ? `${t("review.editValue", { label: labelOf(field), value: saidIn(field, row.values) })}${
+                          doubted(field) ? `. ${t("review.inDoubt")}` : ""
+                        }`
+                      : t("review.addField", { label: labelOf(field) })
+                  }
+                  data-scan-value={value ? field.key : undefined}
+                  data-scan-add={value ? undefined : field.key}
+                  onClick={() => onOpen(field.key)}
+                >
+                  {heads ? (
+                    <span className="flex min-w-0 grow items-center gap-1 font-medium">
+                      {doubted(field) && <Doubt />}
+                      <span className="min-w-0 wrap-anywhere">{saidIn(field, row.values)}</span>
+                    </span>
+                  ) : (
+                    <span className={`${LINE} min-w-0 grow items-start`}>
+                      <span className="text-muted text-sm wrap-anywhere">{labelOf(field)}</span>
+                      {value ? (
+                        <span className="flex min-w-0 items-start gap-1">
+                          {doubted(field) && <Doubt />}
+                          <span className="min-w-0 wrap-anywhere whitespace-pre-line">
+                            {saidIn(field, row.values)}
+                          </span>
+                        </span>
+                      ) : (
+                        // A value the page should have had and didn't give is in doubt too: the mark says so.
+                        <span className="flex min-w-0 items-center gap-1">
+                          {doubted(field) && <Doubt />}
+                          <AddMark text={t("review.add")} />
+                        </span>
+                      )}
+                    </span>
+                  )}
+                </button>
+                {under && (
+                  <p className={`${LINE} text-muted pb-1 text-sm`} data-scan-under="">
+                    <span className="col-start-2">{under}</span>
+                  </p>
+                )}
+                {/* A warning on the row as it stands (an allergy it matches), right under its name. */}
+                {heads && warning && (
+                  <Message tone="warning" data-scan-warning="">
+                    {warning}
+                  </Message>
+                )}
+              </div>
+            );
+          })}
         </div>
-        {badges.length > 0 && (
-          <p className="flex flex-wrap gap-1.5">
-            {badges.map(({ id, tone, text }) => (
-              <Badge key={id} tone={tone} data-scan-badge={id}>
-                {text}
-              </Badge>
-            ))}
+        <Badges badges={badgesOf(row, tickable, shown.some(doubted) || !!tagDoubt, !!aside, words, t)} />
+        {tag && (
+          <p className="text-muted flex items-center gap-1 text-sm" data-scan-tag="">
+            {tagDoubt && <Doubt />}
+            {tag}
+            {tagDoubt && <span className="sr-only">{t("review.inDoubt")}</span>}
           </p>
         )}
         {note && (
@@ -773,10 +816,13 @@ function ReviewItem<Key extends string>({
             {note}
           </p>
         )}
-        <p className="text-muted text-sm" data-scan-source="">
-          <span>{one?.source ?? t("review.source")}</span>{" "}
-          <span className="whitespace-pre-line">{row.source}</span>
-        </p>
+        {/* What was printed shows only where there is something to check: a ticked row keeps it for the tap
+            that opens it. */}
+        {look && (
+          <p className="text-muted text-sm" data-scan-source="">
+            <span>{t("review.source")}</span> <span className="whitespace-pre-line">{row.source}</span>
+          </p>
+        )}
         <Message tone="error">{error ?? ""}</Message>
       </div>
     </li>
@@ -787,84 +833,48 @@ function ReviewItem<Key extends string>({
 const WORD =
   "rounded-field motion-colors hover:bg-base-200 active:bg-base-300 flex min-h-11 items-center gap-1 px-1.5 text-start";
 
-/** The mark of a value read but not surely: on the value itself, never a tick's green. */
-const Doubt = () => <CircleQuestionMark aria-hidden="true" className="text-warning size-4 shrink-0" />;
-
-/** The short form of a row (`ReviewCompact`). */
+/** A row at rest in the short form (`ReviewCompact`). */
 function CompactItem<Key extends string>({
   row,
   fields,
   rules,
   words,
   compact,
-  open,
-  editing,
-  adding,
-  afterPress,
   error,
+  tag,
+  tagDoubt,
+  look,
+  aside,
   onOpen,
   onSettle,
-  onEditing,
-  onClosed,
-  onAdding,
-  onTick,
   onEdit,
+  onTick,
 }: ItemProps<Key>) {
   const t = useText(scanText);
   const tickable = canTick(row, rules);
-  const picks = !tickable ? words.picks?.(row) : null;
   const shown = fields.filter((field) => field.shows?.(row.values) ?? true);
   const labelOf = (field: ReviewField<Key>) =>
     typeof field.label === "string" ? field.label : field.label(row.values);
   const named = shown.find((field) => field.key === rules.name);
   const valued = shown.find((field) => field.key === compact.value);
   const rest = shown.filter((field) => field.key !== rules.name && field.key !== compact.value);
-  const inRest = (key: Key | null | undefined) => rest.some((field) => field.key === key);
-  // The first value in doubt is the one asked about; answered, the next is.
-  const asked = shown.find((field) => row.unsure.includes(field.key));
-  const ask = asked ? words.ask?.(asked.key, row.values) : null;
   const doubted = (field: ReviewField<Key>) => row.unsure.includes(field.key);
-  const lines = open || inRest(editing) || !!adding;
-  const inDoubt = !tickable || row.unsure.length > 0 || row.doubt === "unsure";
-  const badges: { id: string; tone: "neutral" | "warning"; text: ReactNode }[] = [
-    ...(row.here
-      ? [{ id: "here", tone: "neutral" as const, text: HERE_BADGE(row.here, t, words.hereOther) }]
-      : []),
-    ...(row.twice ? [{ id: "twice", tone: "neutral" as const, text: t("review.twice") }] : []),
-    ...(row.doubt === "stopped"
-      ? [{ id: "stopped", tone: "neutral" as const, text: t("review.stopped") }]
-      : []),
-    ...(!tickable ? [{ id: "noName", tone: "warning" as const, text: t("review.noName") }] : []),
-    // Where a "?" stands on a value, it says what to check: the badge is for a doubt with no value to point at.
-    ...(tickable && row.doubt === "unsure" && !asked
-      ? [{ id: "check", tone: "warning" as const, text: t("review.check") }]
-      : []),
-  ];
+  // The first value in doubt is the one asked about; answered, the next is.
+  const asked = shown.find(doubted);
+  const ask = asked ? words.ask?.(asked.key, row.values) : null;
   const note = words.note?.(row);
   const beside = compact.beside(row.values);
   const mark = compact.mark?.(row.values) ?? "";
   const under = compact.under(row.values);
-  const box = (field: ReviewField<Key>, typing: boolean, named = false) => (
-    <ValueBox
-      field={field}
-      label={labelOf(field)}
-      placeholder={named ? labelOf(field) : undefined}
-      value={row.values[field.key] ?? ""}
-      typing={typing}
-      onKeep={(value, was) => onEdit(field.key, value, was)}
-      after={afterPress}
-      onClose={() => typing && onClosed(field.key)}
-    />
-  );
+  /** The rest opens on its first value in doubt, else its first. */
+  const restKey = (rest.find(doubted) ?? rest[0] ?? valued ?? named)?.key;
   /** A value's words for a screen reader: what a tap does, and that it is in doubt. */
   const called = (field: ReviewField<Key>) =>
-    `${t("review.editValue", { label: labelOf(field), value: saidIn(field, row.values) })}${
-      doubted(field) ? `. ${labelOf(field)}: ${t("review.inDoubt")}` : ""
-    }`;
-  const fix = (key: Key) => {
-    if (inRest(key)) onOpen(true);
-    onEditing(key);
-  };
+    row.values[field.key]
+      ? `${t("review.editValue", { label: labelOf(field), value: saidIn(field, row.values) })}${
+          doubted(field) ? `. ${labelOf(field)}: ${t("review.inDoubt")}` : ""
+        }`
+      : t("review.addField", { label: labelOf(field) });
   return (
     <li
       className="flex items-start gap-1 py-1"
@@ -884,51 +894,49 @@ function CompactItem<Key extends string>({
       <div className="min-w-0 grow">
         <div className="flex items-start gap-x-1">
           <div className="min-w-0 grow">
-            {named &&
-              (editing === named.key || !tickable ? (
-                <div className="space-y-2 py-1">
-                  {box(named, tickable, true)}
-                  {picks && <NamePicks {...picks} onPick={(near) => onEdit(named.key, near)} />}
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  className={`${WORD} -ms-1.5 max-w-full`}
-                  aria-label={called(named)}
-                  data-scan-value={named.key}
-                  onClick={() => onEditing(named.key)}
-                >
-                  {doubted(named) && <Doubt />}
-                  <span className="min-w-0 font-medium wrap-break-word">{saidIn(named, row.values)}</span>
-                </button>
-              ))}
-          </div>
-          {valued &&
-            (editing === valued.key || !row.values[valued.key] ? (
-              <div className="w-20 shrink-0 py-1" data-scan-row-field={valued.key}>
-                {box(valued, editing === valued.key, true)}
-              </div>
-            ) : (
+            {named && (
               <button
                 type="button"
-                className={`${WORD} max-w-[55%] shrink-0`}
-                aria-label={called(valued)}
-                data-scan-value={valued.key}
-                onClick={() => onEditing(valued.key)}
+                className={`${WORD} -ms-1.5 max-w-full`}
+                aria-label={called(named)}
+                data-scan-value={row.values[named.key] ? named.key : undefined}
+                data-scan-add={row.values[named.key] ? undefined : named.key}
+                onClick={() => onOpen(named.key)}
               >
-                {doubted(valued) && <Doubt />}
+                {doubted(named) && <Doubt />}
+                {row.values[named.key] ? (
+                  <span className="min-w-0 font-medium wrap-break-word">{saidIn(named, row.values)}</span>
+                ) : (
+                  <AddMark text={labelOf(named)} />
+                )}
+              </button>
+            )}
+          </div>
+          {valued && (
+            <button
+              type="button"
+              className={`${WORD} max-w-[55%] shrink-0`}
+              aria-label={called(valued)}
+              data-scan-value={row.values[valued.key] ? valued.key : undefined}
+              data-scan-add={row.values[valued.key] ? undefined : valued.key}
+              onClick={() => onOpen(valued.key)}
+            >
+              {doubted(valued) && <Doubt />}
+              {row.values[valued.key] ? (
                 <span className="min-w-0 text-lg font-semibold wrap-anywhere">
                   {saidIn(valued, row.values)}
                 </span>
-              </button>
-            ))}
-          {(beside || mark) && (
+              ) : (
+                <AddMark text={labelOf(valued)} />
+              )}
+            </button>
+          )}
+          {(beside || mark) && restKey && (
             <button
               type="button"
               className={`${WORD} -me-1.5 max-w-[40%] shrink-0`}
-              aria-expanded={lines}
               data-scan-beside=""
-              onClick={() => onOpen(!open)}
+              onClick={() => onOpen(restKey)}
             >
               <span className="min-w-0 wrap-anywhere">
                 {beside}
@@ -937,36 +945,29 @@ function CompactItem<Key extends string>({
             </button>
           )}
         </div>
-        {/* The rest in a line: a tap opens each of them on a line of its own, to fix. */}
-        {!lines && (
+        {/* The rest in a line, a row's day first where it stands away from its heading: a tap opens the row. With
+            nothing to say the line isn't there. */}
+        {(tag || under) && restKey && (
           <button
             type="button"
             className="text-muted hover:text-base-content motion-colors -mt-3 flex min-h-7 w-full items-center gap-1 text-start text-sm"
-            aria-expanded={false}
             data-scan-rest=""
-            onClick={() => onOpen(true)}
+            onClick={() => onOpen(restKey)}
           >
+            {/* The "?" stands right before what is in doubt: the row's day when that is, else what follows it. */}
+            {tagDoubt && <Doubt />}
+            {tag && (
+              <span className="shrink-0" data-scan-tag="">
+                {tag}
+                {tagDoubt && <span className="sr-only"> {t("review.inDoubt")}</span>}
+                {under ? " ·" : ""}
+              </span>
+            )}
             {rest.some(doubted) && <Doubt />}
-            <span className="min-w-0 wrap-anywhere">{under ?? t("review.addDetail")}</span>
+            {under && <span className="min-w-0 wrap-anywhere">{under}</span>}
           </button>
         )}
-        {lines && (
-          <div className="pb-1">
-            <ValueLines
-              row={row}
-              fields={rest}
-              words={words}
-              editing={editing}
-              adding={adding}
-              afterPress={afterPress}
-              box={box}
-              onEditing={onEditing}
-              onAdding={onAdding}
-            />
-            <AddDetail row={row} fields={rest} adding={adding} onAdding={onAdding} />
-          </div>
-        )}
-        {asked && ask && editing !== asked.key && (
+        {asked && ask && (
           <div className="space-y-1 pb-2 text-sm" data-scan-ask={asked.key}>
             <p>{ask.said}</p>
             {/* The answers start on a line of their own, whatever the question's length. */}
@@ -997,27 +998,22 @@ function CompactItem<Key extends string>({
                   {ask.yes}
                 </Button>
               )}
-              <Button size="sm" variant="outlined" data-scan-fix="" onClick={() => fix(asked.key)}>
+              <Button size="sm" variant="outlined" data-scan-fix="" onClick={() => onOpen(asked.key)}>
                 {t("review.fix")}
               </Button>
             </p>
           </div>
         )}
-        {badges.length > 0 && (
-          <p className="flex flex-wrap gap-1.5 pb-2">
-            {badges.map(({ id, tone, text }) => (
-              <Badge key={id} tone={tone} data-scan-badge={id}>
-                {text}
-              </Badge>
-            ))}
-          </p>
-        )}
+        <div className="empty:hidden pb-2">
+          <Badges badges={badgesOf(row, tickable, !!asked || !!tagDoubt, !!aside, words, t)} />
+        </div>
         {note && (
           <p className="pb-1 text-sm" data-scan-note="">
             {note}
           </p>
         )}
-        {(inDoubt || lines) && (
+        {/* A row that reads clearly keeps its printed line for the tap that opens it. */}
+        {look && (
           <p className="text-muted pb-2 text-sm" data-scan-source="">
             <span>{t("review.source")}</span> <span className="whitespace-pre-line">{row.source}</span>
           </p>
@@ -1028,229 +1024,214 @@ function CompactItem<Key extends string>({
   );
 }
 
-/** These of a row's values, one on a line: a tap opens a value's box where it stood. */
-function ValueLines<Key extends string>({
+/**
+ * The open row: every field a box where its line stood, the page's line pinned over them so the two are
+ * compared without scrolling. The cursor starts in the box tapped (a one-line box with its words selected, a
+ * long one at its end). Enter goes on to the next box and in the last is Done; Escape and "Put back" close it
+ * as it opened. Nothing is kept until it closes.
+ */
+function OpenRow<Key extends string>({
   row,
   fields,
+  rules,
   words,
-  editing,
-  adding,
-  afterPress,
-  box,
-  mark,
-  onEditing,
-  onAdding,
-}: Pick<
-  ItemProps<Key>,
-  "row" | "fields" | "words" | "editing" | "adding" | "afterPress" | "onEditing" | "onAdding"
-> & {
-  box: (field: ReviewField<Key>, typing: boolean) => ReactNode;
-  /** Under a value in doubt: its mark. */
-  mark?: (field: ReviewField<Key>) => ReactNode;
+  held,
+  tag,
+  error,
+  onDraft,
+  onDone,
+  onBack,
+}: Pick<ItemProps<Key>, "row" | "fields" | "rules" | "words" | "tag" | "error"> & {
+  held: Open<Key>;
+  onDraft: (key: Key, value: string) => void;
+  onDone: () => void;
+  onBack: () => void;
 }) {
   const t = useText(scanText);
+  const root = useRef<HTMLLIElement>(null);
+  const strip = useRef<HTMLDivElement>(null);
+  /** The pinned line's height: a box in hand is scrolled clear of it, never left under it. */
+  const [pinned, setPinned] = useState(0);
+  useLayoutEffect(() => {
+    const line = strip.current;
+    if (!line) return;
+    const measure = () => setPinned(line.offsetHeight);
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(line);
+    return () => watch.disconnect();
+  }, []);
+  const room = { scrollMarginTop: pinned + 8, scrollMarginBottom: 8 };
+  const values: Partial<Record<Key, string>> = { ...row.values, ...held.draft };
+  const shown = fields.filter((field) => field.shows?.(values) ?? true);
   const labelOf = (field: ReviewField<Key>) =>
-    typeof field.label === "string" ? field.label : field.label(row.values);
-  const saidOf = (field: ReviewField<Key>) => saidIn(field, row.values);
+    typeof field.label === "string" ? field.label : field.label(values);
+  const changed = fields.some(
+    ({ key }) => held.draft[key] !== undefined && held.draft[key].trim() !== (row.values[key] ?? ""),
+  );
+  const { id, focus } = held;
+  useEffect(() => {
+    const box =
+      root.current?.querySelector<HTMLElement>(`[data-scan-box="${focus}"]`) ??
+      root.current?.querySelector<HTMLElement>("[data-scan-box]");
+    if (!box) return;
+    box.focus({ preventScroll: true });
+    if (box instanceof HTMLInputElement) box.select();
+    else if (box instanceof HTMLTextAreaElement) box.setSelectionRange(box.value.length, box.value.length);
+    // No further than needed: the whole row where it fits, so its name stays in sight, then the box in hand.
+    root.current?.scrollIntoView({ block: "nearest" });
+    box.scrollIntoView({ block: "nearest" });
+    // Once the pinned line is measured the box's margin is known: it is cleared again then.
+  }, [id, focus, pinned]);
+  // As the keyboard comes up, the box in hand stays in the room left over it.
+  useEffect(() => {
+    const view = window.visualViewport;
+    if (!view) return;
+    const show = () => {
+      const box = document.activeElement;
+      if (box instanceof HTMLElement && root.current?.contains(box)) box.scrollIntoView({ block: "nearest" });
+    };
+    view.addEventListener("resize", show);
+    return () => view.removeEventListener("resize", show);
+  }, []);
+  const keys = (e: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
+    if (e.key === "Escape") {
+      // The key is this row's: the review under it stays open.
+      e.preventDefault();
+      e.stopPropagation();
+      return onBack();
+    }
+    // Enter goes on, in a long box too (Shift+Enter starts a new line there).
+    if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+    e.preventDefault();
+    const boxes = [...(root.current?.querySelectorAll<HTMLElement>("[data-scan-box]") ?? [])];
+    const next = boxes[boxes.indexOf(e.currentTarget) + 1];
+    if (!next) return onDone();
+    next.focus({ preventScroll: true });
+    if (next instanceof HTMLInputElement) next.select();
+    next.scrollIntoView({ block: "nearest" });
+  };
   return (
-    <>
-      {fields
-        .filter((field) => row.values[field.key] || adding?.includes(field.key))
-        .map((field) => {
-          const under = words.under?.(field.key, row.values);
-          // Filled, a box opened empty stays a box until they close together: nothing moves under a tap.
-          const blank = !!adding?.includes(field.key);
+    <li
+      ref={root}
+      className="bg-base-200 -mx-4 px-4 pb-3"
+      data-scan-row={row.ticked ? "ticked" : "unticked"}
+      data-scan-open=""
+    >
+      {/* Opaque: what scrolls under it is hidden, never read through it. */}
+      <div ref={strip} className="bg-base-100 sticky top-0 z-10 -mx-4" data-scan-source="">
+        <div className="bg-warning/20 px-4 py-2 text-sm">
+          <p className="text-muted">
+            {t("review.source")}
+            {tag ? ` ${tag}` : ""}
+          </p>
+          <p className="whitespace-pre-line">{row.source}</p>
+        </div>
+      </div>
+      <div className="space-y-2 pt-3">
+        {shown.map((field, at) => {
+          const key = field.key;
+          const value = values[key] ?? "";
+          const label = labelOf(field);
+          const said = row.unsure.includes(key)
+            ? (words.ask?.(key, row.values)?.said ?? t("review.unsureValue"))
+            : null;
+          const picks = key === rules.name && !canTick(row, rules) ? words.picks?.(row) : null;
+          const under = value ? words.under?.(key, values) : null;
+          const last = at === shown.length - 1;
           return (
-            <div key={field.key} data-scan-row-field={field.key}>
-              {editing === field.key || blank ? (
-                <div
-                  className={`${LINE} items-start py-1`}
-                  data-scan-blank={blank ? "" : undefined}
-                  // The empty boxes close together, once the last of them is left.
-                  onBlur={(e) => {
-                    const next = e.relatedTarget instanceof Element ? e.relatedTarget : null;
-                    if (blank && !next?.closest("[data-scan-blank]")) afterPress(() => onAdding(null));
-                  }}
+            <div key={key} className={`${LINE} items-start`} data-scan-row-field={key}>
+              <span aria-hidden="true" className="text-muted pt-2.5 text-sm wrap-anywhere">
+                {label}
+              </span>
+              <div className="min-w-0 space-y-1">
+                <Field
+                  label={label}
+                  labelHidden
+                  kind={field.options ? "select" : field.long ? "textarea" : "input"}
+                  className="min-w-0"
                 >
-                  <span aria-hidden="true" className="text-muted pt-2.5 text-sm wrap-anywhere">
-                    {labelOf(field)}
-                  </span>
-                  {box(
-                    field,
-                    // The cursor goes to the first empty box as they open, and never back to it once it holds a
-                    // value: the next box tapped keeps it.
-                    editing === field.key || (field.key === adding?.[0] && !row.values[field.key]),
-                  )}
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  className={TAP}
-                  aria-label={t("review.editValue", { label: labelOf(field), value: saidOf(field) })}
-                  data-scan-value={field.key}
-                  onClick={() => onEditing(field.key)}
-                >
-                  <span className={`${LINE} min-w-0 grow items-start`}>
-                    <span className="text-muted text-sm wrap-anywhere">{labelOf(field)}</span>
-                    <span className="min-w-0">
-                      <span className="block wrap-anywhere whitespace-pre-line">{saidOf(field)}</span>
-                      {mark?.(field)}
+                  {(control) =>
+                    field.options ? (
+                      <select
+                        {...control}
+                        data-scan-box={key}
+                        style={room}
+                        value={value}
+                        onChange={(e) => onDraft(key, e.target.value)}
+                        onKeyDown={keys}
+                      >
+                        <option value="" />
+                        {field.options.map((option) => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </select>
+                    ) : field.long ? (
+                      <textarea
+                        {...control}
+                        // As tall as its words, so the wrong part of a long value is in sight.
+                        className={`${control.className ?? ""} field-sizing-content resize-none`}
+                        data-scan-box={key}
+                        style={room}
+                        rows={1}
+                        maxLength={field.maxLength}
+                        enterKeyHint={last ? "done" : "next"}
+                        value={value}
+                        onChange={(e) => onDraft(key, e.target.value)}
+                        onKeyDown={keys}
+                      />
+                    ) : (
+                      <input
+                        {...control}
+                        data-scan-box={key}
+                        style={room}
+                        maxLength={field.maxLength}
+                        enterKeyHint={last ? "done" : "next"}
+                        value={value}
+                        onChange={(e) => onDraft(key, e.target.value)}
+                        onKeyDown={keys}
+                      />
+                    )
+                  }
+                </Field>
+                {said && (
+                  <p className="text-warning-ink flex items-start gap-1 text-sm" data-scan-said={key}>
+                    <span className="pt-0.5">
+                      <Doubt />
                     </span>
-                  </span>
-                  <Pencil aria-hidden="true" className="text-muted mt-1 size-3.5 shrink-0" />
-                </button>
-              )}
-              {under && (
-                <p className={`${LINE} text-muted pb-1 text-sm`} data-scan-under="">
-                  <span className="col-start-2">{under}</span>
-                </p>
-              )}
+                    {said}
+                  </p>
+                )}
+                {picks && <NamePicks {...picks} onPick={(near) => onDraft(key, near)} />}
+                {/* A warning on the row as its name stands in the box (an allergy it matches). */}
+                {key === rules.name && words.warn?.({ ...row.values, [key]: value }) && (
+                  <Message tone="warning" data-scan-warning="">
+                    {words.warn({ ...row.values, [key]: value })}
+                  </Message>
+                )}
+                {under && (
+                  <p className="text-muted text-sm" data-scan-under="">
+                    {under}
+                  </p>
+                )}
+              </div>
             </div>
           );
         })}
-    </>
-  );
-}
-
-/** Under the values, where the labels start: pressed, the boxes of the fields with no value stand in its place. */
-function AddDetail<Key extends string>({
-  row,
-  fields,
-  adding,
-  onAdding,
-}: Pick<ItemProps<Key>, "row" | "fields" | "adding" | "onAdding">) {
-  const t = useText(scanText);
-  const empty = fields.filter((field) => !row.values[field.key]);
-  if (!empty.length || adding) return null;
-  return (
-    <Button
-      variant="ghost"
-      size="sm"
-      icon={Plus}
-      className="-ms-2"
-      data-scan-add-detail=""
-      onClick={() => onAdding(empty.map((field) => field.key))}
-    >
-      {t("review.addDetail")}
-    </Button>
-  );
-}
-
-/** A field's value as it is said: a choice by its label. */
-const saidIn = <Key extends string>(field: ReviewField<Key>, values: Partial<Record<Key, string>>) => {
-  const value = values[field.key] ?? "";
-  return field.options?.find((option) => option.value === value)?.label ?? field.say?.(value) ?? value;
-};
-
-/**
- * One value's box, where the value stood. Leaving it keeps what it holds, and so does Enter in a box of one
- * line; Escape puts back what was there. `typing`: it was opened by a tap, so it takes the cursor.
- */
-function ValueBox<Key extends string>({
-  field,
-  label,
-  placeholder,
-  value,
-  typing,
-  after,
-  onKeep,
-  onClose,
-}: {
-  field: ReviewField<Key>;
-  label: string;
-  /** Said in an empty box that has no label beside it. */
-  placeholder?: string;
-  value: string;
-  typing: boolean;
-  /** Runs what leaving changes once the press that left the box is over (`usePressEnd`). */
-  after: (run: () => void) => void;
-  onKeep: (value: string, was?: string) => void;
-  onClose: () => void;
-}) {
-  const dropped = useRef(false);
-  const now = useRef({ value, onKeep, onClose });
-  useEffect(() => {
-    now.current = { value, onKeep, onClose };
-  });
-  /** Leaving keeps and closes once the press that left it is over. */
-  const leave = (typed: string) => {
-    const keeps = !dropped.current && typed.trim() !== value;
-    dropped.current = false;
-    after(() => {
-      if (keeps) now.current.onKeep(typed, value);
-      now.current.onClose();
-    });
-  };
-  const keys = (e: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => {
-    const box = e.currentTarget;
-    if (e.key === "Enter" && !field.long && !field.options) box.blur();
-    // In a box nobody opened, with nothing typed, Escape is the review's.
-    if (e.key !== "Escape" || (!typing && box.value.trim() === value)) return;
-    // The key is this box's: the review under it stays open, and the box says again what it said.
-    e.preventDefault();
-    e.stopPropagation();
-    dropped.current = true;
-    box.value = value;
-    box.blur();
-  };
-  return (
-    <Field
-      label={label}
-      labelHidden
-      kind={field.options ? "select" : field.long ? "textarea" : "input"}
-      className="min-w-0"
-    >
-      {(control) =>
-        field.options ? (
-          <select
-            {...control}
-            // eslint-disable-next-line jsx-a11y/no-autofocus -- the person tapped this value to change it
-            autoFocus={typing}
-            value={value}
-            onChange={(e) => {
-              onKeep(e.target.value);
-              after(onClose);
-            }}
-            onBlur={() => after(onClose)}
-            onKeyDown={keys}
-          >
-            <option value="" />
-            {field.options.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        ) : field.long ? (
-          <textarea
-            {...control}
-            // A new value from outside (a picked name) starts the box afresh; typing is kept on leaving it.
-            key={value}
-            // eslint-disable-next-line jsx-a11y/no-autofocus -- the person tapped this value to change it
-            autoFocus={typing}
-            rows={2}
-            maxLength={field.maxLength}
-            placeholder={placeholder}
-            defaultValue={value}
-            onBlur={(e) => leave(e.target.value)}
-            onKeyDown={keys}
-          />
-        ) : (
-          <input
-            {...control}
-            key={value}
-            type={field.input === "date" ? "date" : undefined}
-            inputMode={field.input === "number" ? "numeric" : undefined}
-            // eslint-disable-next-line jsx-a11y/no-autofocus -- the person tapped this value to change it
-            autoFocus={typing}
-            maxLength={field.maxLength}
-            placeholder={placeholder}
-            defaultValue={value}
-            onBlur={(e) => leave(e.target.value)}
-            onKeyDown={keys}
-          />
-        )
-      }
-    </Field>
+      </div>
+      <div className="flex justify-end gap-2 pt-3">
+        {changed && (
+          <Button variant="ghost" data-scan-back="" onClick={onBack}>
+            {t("review.putBack")}
+          </Button>
+        )}
+        <Button variant="outlined" data-scan-done="" onClick={onDone}>
+          {t("review.done")}
+        </Button>
+      </div>
+      <Message tone="error">{error ?? ""}</Message>
+    </li>
   );
 }

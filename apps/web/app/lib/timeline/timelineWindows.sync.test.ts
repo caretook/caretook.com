@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { timelineMedicationsQuery } from "../medications/medicationTimeline.sync";
 import { timelineLinksQuery } from "../providers/providers.sync";
-import { entryWindow, historyWindow, pastEventsWindow, upcomingWindow } from "./timeline.sync";
+import { entryWindow, historyWindow, upcomingWindow } from "./timeline.sync";
 
-// The history, upcoming and past-events windows: their conditions and
+// The history and upcoming windows: their conditions and
 // parameters, with and without the kind and author filters.
 
 const GROUP = "0b6f3c1e-5d1a-4c2e-9a77-3f1d2b8c0001";
@@ -72,23 +72,6 @@ describe("upcoming (upcomingWindow)", () => {
   });
 });
 
-describe("past events (pastEventsWindow)", () => {
-  const TAIL = "AND occurred_at <= ? ORDER BY occurred_at DESC, id DESC LIMIT ?";
-
-  it("events that have started, cancelled ones included, newest first", () => {
-    const window = pastEventsWindow(GROUP, NONE, 20, CUTOFF);
-    expect(one(window.sql)).toBe(
-      `FROM timeline_entry WHERE group_id = ? AND deleted_at IS NULL AND kind IN (?) ${TAIL}`,
-    );
-    expect(window.params).toEqual([GROUP, "event", local(CUTOFF), 21]);
-  });
-
-  it("keeps the author filter", () => {
-    const window = pastEventsWindow(GROUP, { kind: null, author: AUTHOR }, 20, CUTOFF);
-    expect(window.params).toEqual([GROUP, "event", AUTHOR, local(CUTOFF), 21]);
-  });
-});
-
 describe("the search (EntryFilters.match)", () => {
   const match = { sql: "timeline_entry.id IN (SELECT x)", params: ["walk*", GROUP] };
 
@@ -100,12 +83,10 @@ describe("the search (EntryFilters.match)", () => {
     expect(window.params).toEqual([GROUP, "note", AUTHOR, "walk*", GROUP, local(CUTOFF), 31]);
   });
 
-  it("is ANDed into upcoming and past events", () => {
+  it("is ANDed into upcoming", () => {
     const upcoming = upcomingWindow(GROUP, { ...NONE, match }, NOW);
     expect(one(upcoming.sql)).toContain("AND kind IN (?) AND (timeline_entry.id IN (SELECT x)) AND");
     expect(upcoming.params.slice(0, 4)).toEqual([GROUP, "event", "walk*", GROUP]);
-    const past = pastEventsWindow(GROUP, { ...NONE, match }, 20, CUTOFF);
-    expect(past.params).toEqual([GROUP, "event", "walk*", GROUP, local(CUTOFF), 21]);
   });
 
   it("no match is no condition", () => {

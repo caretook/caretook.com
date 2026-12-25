@@ -17,7 +17,6 @@ import {
   NOW,
   openPlanner,
   PLANNER_ROUTES,
-  PAST_URL,
   PLANNER_URL,
   TODOS_URL,
   CARDIOLOGY,
@@ -28,21 +27,18 @@ import {
   THERAPY,
   listed,
   PAST_NOTE,
-  BLOOD_DRAW,
-  HEARING,
 } from "./plannerWorld";
 import { entryMemberId } from "@caretook/data/schema";
 import type { EntryMemberRole } from "@caretook/data/schema";
 import type { Device } from "../../../../../test/device";
 import { customRole, localDate } from "@caretook/data/domain";
-import { entryMembers as words, planner } from "@caretook/data/i18n";
+import { entryMembers as words } from "@caretook/data/i18n";
 import { recordReads, PREVIEWS_SQL } from "../../../../../test/reads";
-import { textOf } from "~/lib/i18n/text";
 import { clearRecentActions } from "../../../../lib/app-shell/recentActions";
 import { applyLanguage } from "~/lib/i18n/language";
 
 describe("planner add todo", () => {
-  // The Planner's Add > Todo from Upcoming or Past (B-689): a save always lands
+  // The Planner's Add > Todo from Upcoming (B-689): a save always lands
   // on the Todos tab, showing the new todo; Cancel and Escape go back to the
   // tab it was opened from. Other openers of the sheet (a todo's page here)
   // still come back where they were after a save.
@@ -51,9 +47,7 @@ describe("planner add todo", () => {
   const sheet = () => page.getByRole("dialog", { name: "Add a todo" });
   const tabLink = (label: string) =>
     [
-      ...document.querySelectorAll<HTMLAnchorElement>(
-        'main nav[aria-label="Upcoming, past, todos or tags"] a',
-      ),
+      ...document.querySelectorAll<HTMLAnchorElement>('main nav[aria-label="Upcoming, todos or tags"] a'),
     ].find((a) => a.textContent?.trim() === label);
   const tabCurrent = (label: string) => tabLink(label)?.getAttribute("aria-current");
   const undatedTitles = () =>
@@ -73,7 +67,7 @@ describe("planner add todo", () => {
   });
 
   describe("Add > Todo from the Planner", () => {
-    test("from Upcoming, a save lands on Todos with the new todo; from Upcoming, Cancel goes back to Upcoming; from Past, Escape goes back to Past", async () => {
+    test("from Upcoming, a save lands on Todos with the new todo; Cancel and Escape go back to Upcoming", async () => {
       const device = await openPlanner({ role: "caretaker", url: PLANNER_URL });
       await openAddTodo();
       await userEvent.click(sheet().getByRole("button", { name: "Cancel" }));
@@ -81,17 +75,12 @@ describe("planner add todo", () => {
       await expect.poll(() => tabCurrent("Upcoming")).toBe("page");
       expect(document.querySelector('[role="dialog"]')).toBeNull();
 
-      await userEvent.click(await found(() => tabLink("Past")));
-      await expect.poll(() => device.location()).toBe(PAST_URL);
       await openAddTodo();
       await userEvent.keyboard("{Escape}");
-      await expect.poll(() => device.location()).toBe(PAST_URL);
-      await expect.poll(() => tabCurrent("Past")).toBe("page");
-      expect(document.querySelector('[role="dialog"]')).toBeNull();
-
-      await userEvent.click(await found(() => tabLink("Upcoming")));
       await expect.poll(() => device.location()).toBe(PLANNER_URL);
       await expect.poll(() => tabCurrent("Upcoming")).toBe("page");
+      expect(document.querySelector('[role="dialog"]')).toBeNull();
+
       await openAddTodo();
       await userEvent.fill(sheet().getByRole("textbox", { name: "Todo" }), "Order the Upcoming refill");
       await userEvent.click(sheet().getByRole("button", { name: "Add todo" }));
@@ -217,9 +206,8 @@ describe("planner custom role", () => {
 });
 
 describe("planner documents", () => {
-  // Upcoming and Past read only their own entries' documents (B-313): never
-  // the group's notes, nor the other tab's events. Their text still matches
-  // the search box.
+  // Upcoming reads only its own entries' documents (B-313): never the group's
+  // notes, nor past events. Their text still matches the search box.
 
   const SOON = fx.event({
     title: "Audiology visit",
@@ -258,132 +246,12 @@ describe("planner documents", () => {
       await search("hearing aids");
       await waitUntil(() => listed().length === 1 && listed()[0]!.id === SOON.id, "the match by its text");
     });
-
-    test("Past: only past events' documents; their text is still searched", async () => {
-      const reads = recordReads(PREVIEWS_SQL);
-      await openPlanner({ url: PAST_URL, extra });
-      await waitUntil(() => listed().some((r) => r.id === GONE_BY.id), "the Past tab");
-      expect(reads.length).toBeGreaterThanOrEqual(2);
-      for (const read of reads) {
-        expect(read.ids).toContain(GONE_BY.id);
-        for (const id of [SOON.id, PAST_NOTE_2.id, PAST_NOTE.id]) expect(read.ids).not.toContain(id);
-      }
-
-      await search("lenses");
-      await waitUntil(() => listed().length === 1 && listed()[0]!.id === GONE_BY.id, "the match by its text");
-    });
-  });
-});
-
-describe("planner past todos", () => {
-  // The Past tab's todos: done todo trees among the past events, each on the
-  // day it was completed, newest first, and Upcoming's Show (Events, Todos) in
-  // its filter sheet. Which trees and which day are lib/todos/plannerTodos.ts's
-  // unit tests; this is what's on the screen.
-
-  /** Done yesterday at 9 AM, after the 8 AM blood draw; due the week before. */
-  const PICKED_UP = todo({
-    title: "Pick up the walker",
-    dueOn: "2026-11-10",
-    doneAt: laTime(-1, 9),
-    doneBy: TEST_USER.id,
-  });
-  /** Done two days ago: a day with no event. */
-  const FAXED = todo({ title: "Fax the form", doneAt: laTime(-2, 12), doneBy: TEST_USER.id });
-  /** Open and overdue: Upcoming's, never Past's. */
-  const LATE = todo({ title: "Call the pharmacy", dueOn: "2026-11-12" });
-  const EXTRA = [PICKED_UP, FAXED, LATE];
-
-  /** The first `n` listed items, events by id and todo trees as `todo:<id>`, with their day. */
-  const items = (n: number) =>
-    [...document.querySelectorAll<HTMLElement>("main [data-upcoming-list] [data-day]")]
-      .flatMap((day) =>
-        [...day.querySelectorAll<HTMLElement>("[data-upcoming-item], [data-planner-tree]")].map((el) => [
-          day.dataset.day,
-          el.dataset.upcomingItem ??
-            `todo:${el.querySelector<HTMLElement>("[data-planner-todo]")?.dataset.plannerTodo}`,
-        ]),
-      )
-      .slice(0, n);
-  const todoRows = () => document.querySelectorAll("main [data-planner-todo]").length;
-  const eventRows = () => document.querySelectorAll("main [data-upcoming-item]").length;
-  const filterButton = () => page.getByRole("button", { name: /^Filter(, \d+ on)?$/ });
-  const sheet = () => page.getByRole("dialog", { name: "Filter past events and todos" });
-  const TABS = 'main nav[aria-label="Upcoming, past, todos or tags"]';
-  const tab = (label: string) =>
-    [...document.querySelectorAll<HTMLAnchorElement>(`${TABS} a`)].find(
-      (a) => a.textContent?.trim() === label,
-    )!;
-  /** A name that says "events" names the todos too. */
-  const notEventsOnly = (name: string | null | undefined) =>
-    !/events/i.test(name ?? "") || /todos/i.test(name ?? "");
-
-  beforeEach(() => fixClock(NOW));
-
-  describe("todos on the Past tab", () => {
-    test("a done todo shows on the day it was done among the past events, newest first; an open one doesn't; the list's heading and the filter sheet's name don't say events only; the sheet's Show: Todos hides the events, Events hides the todos", async () => {
-      const device = await openPlanner({ url: PAST_URL, extra: EXTRA });
-      await expect
-        .poll(() => items(4))
-        .toEqual([
-          ["2026-11-17", `todo:${PICKED_UP.id}`],
-          ["2026-11-17", BLOOD_DRAW.id],
-          ["2026-11-16", `todo:${FAXED.id}`],
-          ["2026-11-15", HEARING.id],
-        ]);
-      expect(document.querySelector(`[data-planner-todo="${LATE.id}"]`)).toBeNull();
-
-      await expect.poll(todoRows).toBe(2);
-      const heading = textOf(planner)("list.past");
-      const sheetName = textOf(planner)("filters.past");
-      expect([notEventsOnly(heading), notEventsOnly(sheetName)]).toEqual([true, true]);
-      await expect.element(page.getByRole("region", { name: heading, exact: true })).toBeInTheDocument();
-      await userEvent.click(filterButton());
-      await expect.element(page.getByRole("dialog", { name: sheetName })).toBeVisible();
-      await userEvent.keyboard("{Escape}");
-      await expect.element(sheet()).not.toBeInTheDocument();
-
-      await expect.poll(todoRows).toBe(2);
-      expect(eventRows()).toBeGreaterThan(0);
-
-      const choose = async (option: string) => {
-        await userEvent.click(filterButton());
-        await expect.element(sheet()).toBeVisible();
-        await userEvent.click(sheet().getByRole("button", { name: option, exact: true }));
-        await userEvent.keyboard("{Escape}");
-        await expect.element(sheet()).not.toBeInTheDocument();
-      };
-      await choose("Todos");
-      await expect.poll(() => device.location()).toBe(`${PAST_URL}?show=todos`);
-      await expect.poll(eventRows).toBe(0);
-      expect(todoRows()).toBe(2);
-
-      await choose("Events");
-      await expect.poll(() => device.location()).toBe(`${PAST_URL}?kind=event`);
-      await expect.poll(todoRows).toBe(0);
-      expect(eventRows()).toBeGreaterThan(0);
-    });
-
-    test("Show: Todos on Upcoming stays Todos on Past, and back", async () => {
-      const device = await openPlanner({ url: `${PLANNER_URL}?show=todos`, extra: EXTRA });
-      await expect.poll(() => tab("Past")?.getAttribute("href")).toBe(`${PAST_URL}?show=todos`);
-      await userEvent.click(tab("Past"));
-      await expect.poll(() => device.location()).toBe(`${PAST_URL}?show=todos`);
-      await expect.poll(todoRows).toBe(2);
-      expect(eventRows()).toBe(0);
-
-      await userEvent.click(tab("Upcoming"));
-      await expect.poll(() => device.location()).toBe(`${PLANNER_URL}?show=todos`);
-      await expect.poll(() => tab("Upcoming").getAttribute("aria-current")).toBe("page");
-      await expect.poll(todoRows).toBeGreaterThan(0);
-      expect(eventRows()).toBe(0);
-    });
   });
 });
 
 describe("planner spanish", () => {
   // The Planner in Spanish: a day heading, a repeating visit's mark, the todo tick's undo message, the
-  // empty lists under a filter, and the Past tab's end.
+  // empty list under a search.
 
   const DIALYSIS = series({ startsOn: "2026-11-16", title: "Dialysis" });
   const VISIT = fx.event({
@@ -426,11 +294,6 @@ describe("planner spanish", () => {
 
     await userEvent.fill(page.getByRole("searchbox"), "zzz");
     await expect.poll(MAIN).toContain("No hay eventos ni tareas próximos que coincidan con “zzz”.");
-  });
-
-  test("an empty Past under a search names it in Spanish", async () => {
-    await openPlanner({ url: `${PAST_URL}?q=zzz` });
-    await expect.poll(MAIN).toContain("No hay eventos pasados ni tareas hechas que coincidan con “zzz”.");
   });
 });
 

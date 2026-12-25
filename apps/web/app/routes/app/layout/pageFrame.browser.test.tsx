@@ -26,7 +26,6 @@ const PAGES: [path: string, routes: DeviceRoute[], role?: GroupRole][] = [
   ["timeline", TIMELINE_ROUTES, "easy_helper"],
   ["planner", PLANNER_ROUTES],
   ["todos", PLANNER_ROUTES],
-  ["planner/past", PLANNER_ROUTES],
   ["planner/tags", PLANNER_ROUTES],
   ["medications/schedule", MEDICATION_ROUTES],
   ["providers", PROVIDER_ROUTES],

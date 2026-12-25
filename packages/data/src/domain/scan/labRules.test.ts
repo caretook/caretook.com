@@ -7,7 +7,8 @@ import { CORPUS } from "./corpus.fixture";
 import { drugNames, matchDrug, nearDrug, nearestDrugs } from "./drugMatch";
 import { FRESH } from "./fresh.fixture";
 import { LAB_PAGES } from "./labPages.fixture";
-import { labDay, readLabReport } from "./labRules";
+import { labDay, readLabReport as readAsIs } from "./labRules";
+import { dayAside } from "./labScore";
 import { weighLabs } from "./labTarget";
 import { medicationListTarget, weighList } from "./medicationListTarget";
 import {
@@ -21,10 +22,18 @@ import {
 } from "./pages.fixture";
 import { level } from "./scanText";
 
+// Read with the day's proof set aside (`dayAside`): these pages are about what a row holds. Whether a day is
+// proved is asked of `readAsIs`.
+const readLabReport = (text: Parameters<typeof readAsIs>[0]) => dayAside(readAsIs(text));
+
 /** As the phone or the PDF reader hands a page over: turned level. */
 const rowsOf = (lines: readonly ScanLine[]) => readLabReport({ lines: level(lines), barcodes: [] });
 const asRead = (lines: readonly ScanLine[]) =>
-  rowsOf(lines).map(({ reading, doubt }) => ({ values: reading.values, doubt: doubt ?? null }));
+  rowsOf(lines).map(({ reading, doubt }) => {
+    // The number a value is in U.S. form is `labNumbers.test.ts`'s.
+    const { resultIs: _, lowIs: __, highIs: ___, ...values } = reading.values;
+    return { values, doubt: doubt ?? null };
+  });
 const asRight = ({ rows }: LabFixturePage) =>
   rows.map(({ values, doubt }) => ({ values, doubt: doubt ?? null }));
 const page = (id: string) => LAB_PAGES.find((one) => one.id === id)!;
@@ -41,15 +50,19 @@ describe("labDay", () => {
     ["03-Dec-266", null, null],
     ["December 3, 2026", null, "2026-12-03"],
     ["3 de diciembre de 2026", null, "2026-12-03"],
+    // In U.S. form, the month first, whatever the page's language.
     ["03/04/2026", false, "2026-03-04"],
-    ["03/04/2026", true, "2026-04-03"],
+    ["04/04/2026", true, "2026-04-04"],
+    // One that can't be U.S. is read by what fits; beside any such, one that reads two ways asks.
     ["25/04/2026", false, "2026-04-25"],
+    ["25/04/2026", true, "2026-04-25"],
     ["04/25/2026", true, "2026-04-25"],
-    ["03/04/2026", null, null],
+    ["03/04/2026", true, null],
+    ["13/13/2026", false, null],
     ["02/30/2026", false, null],
     ["Sodium 131", false, null],
-  ] as const)("reads %s (Spanish page: %s) as %s", (text, spanish, day) => {
-    expect(labDay(text, spanish)).toBe(day);
+  ] as const)("reads %s (a date that can't be U.S. was scanned: %s) as %s", (text, foreign, day) => {
+    expect(labDay(text, foreign ?? false)).toBe(day);
   });
 });
 
@@ -58,8 +71,34 @@ describe("readLabReport", () => {
     expect(asRead(one.lines)).toEqual(asRight(one));
   });
 
-  it("reads a Spanish page's date day first", () => {
-    expect(rowsOf(page("L08SpanishPdf").lines)[0]?.reading.values.day).toBe("2026-04-03");
+  it("reads a date month first, and asks where a date that can't be U.S. or a Spanish word for a date shows another order may be meant", () => {
+    const day = (...over: string[]) =>
+      readAsIs({
+        lines: typed(...over, "Test\tResult\tUnits", "Glucose\t101\tmg/dL"),
+        barcodes: [],
+      }).map(({ reading }) => [reading.values.day, reading.unsure.join()]);
+    expect(day("Collected: 03/04/2026")).toEqual([["2026-03-04", ""]]);
+    expect(day("Collected: 25/04/2026")).toEqual([["2026-04-25", ""]]);
+    // A birth date no U.S. date can be shows the page writes the day first: 03/04 may be April 3.
+    for (const born of ["14/03/1948", "14-03-48", "14.03.1948"])
+      expect(day(`DOB: ${born}`, "Collected: 03/04/2026"), born).toEqual([[undefined, "day"]]);
+    // A decimal with three parts is no date, and a date month first proves nothing against U.S. form.
+    expect(day("Version 14.03.2", "Printed: 03/14/2026", "Collected: 03/04/2026")).toEqual([
+      ["2026-03-04", ""],
+    ]);
+    // Under a Spanish word for a date, the report's or anyone's, a date that reads two ways asks.
+    for (const over of [
+      ["Fecha de toma: 03/04/2026"],
+      ["Fecha de nacimiento: 12/05/1950", "Collected: 03/04/2026"],
+      ["Fecha de toma", "03/04/2026"],
+      ["Recolectado el 03/04/2026"],
+    ])
+      expect(day(...over), over.join()).toEqual([[undefined, "day"]]);
+    // One that reads one way is read: a number over 12, the year first, a month's name.
+    expect(day("Fecha de toma: 25/04/2026")).toEqual([["2026-04-25", ""]]);
+    expect(day("Fecha de toma: 04/25/2026")).toEqual([["2026-04-25", ""]]);
+    expect(day("Fecha de toma: 3 de abril de 2026")).toEqual([["2026-04-03", ""]]);
+    expect(rowsOf(page("L08SpanishPdf").lines)[0]?.reading.values.day).toBeUndefined();
   });
 
   it("gives no day when a date's order can't be told or nothing names it", () => {
@@ -70,7 +109,8 @@ describe("readLabReport", () => {
     const bare = rowsOf(typed("Date: 04/05/2026", "Sodium\t131")).concat(
       rowsOf(typed("Fecha: 04/05/2026", "Test\tResult", "Sodium\t131")),
     );
-    expect(bare.map(({ reading }) => reading.values.day)).toEqual(["2026-05-04"]);
+    // A bare "Date" names no day either: whose date it is, nothing says.
+    expect(bare.map(({ reading }) => reading.values.day)).toEqual([undefined]);
   });
 
   it("reads nothing of the patient, the lab, the doctor or the page's foot", () => {
@@ -628,11 +668,19 @@ describe("a table with a date a column", () => {
     expect(read("Item\t2026-12-01\tUnits", "Glucose\t142\tmg/dL")).toEqual([]);
   });
 
-  it("reads a column's date day first on a Spanish page, and gives no day, for a look, when its order can't be told", () => {
-    expect(read("Prueba\t03/04/2026\t15/01/2026\tUnidades", "Glucosa\t101\t96\tmg/dL")).toEqual([
-      ["Glucosa", "101", "2026-04-03", null],
-      ["Glucosa", "96", "2026-01-15", null],
+  it("reads a column's date month first, and gives no day, for a look, beside a column that can't be U.S. or under a Spanish header", () => {
+    expect(read("Test\t03/04/2026\t01/15/2026\tUnits", "Glucose\t101\t96\tmg/dL")).toEqual([
+      ["Glucose", "101", "2026-03-04", null],
+      ["Glucose", "96", "2026-01-15", null],
     ]);
+    for (const [test, name, units, second] of [
+      ["Test", "Glucose", "Units", "15/01/2026"],
+      ["Prueba", "Glucosa", "Unidades", "01/15/2026"],
+    ])
+      expect(read(`${test}\t03/04/2026\t${second}\t${units}`, `${name}\t101\t96\tmg/dL`)).toEqual([
+        [name, "101", undefined, "unsure"],
+        [name, "96", "2026-01-15", null],
+      ]);
     expect(read("Test\t31/12/2026\t13/13/2026\tUnits", "Glucose\t101\t96\tmg/dL")).toEqual([
       ["Glucose", "101", "2026-12-31", null],
       ["Glucose", "96", undefined, "unsure"],
@@ -721,15 +769,15 @@ describe("lines with no header row", () => {
     ]);
   });
 
-  it("takes a heading that ends in a date for the day of the rows under it, whatever word leads it", () => {
+  it("takes no heading's date for the day of the rows under it: only a date named as the sample's proves one", () => {
     const days = (...lines: string[]) => rowsOf(typed(...lines)).map((row) => row.reading.values.day);
     const two = ["Sodium 140 mmol/L 135-145", "Potassium 4.1 mmol/L 3.5-5.1"];
-    expect(days("Results from 06/17/2026", ...two)).toEqual(["2026-06-17", "2026-06-17"]);
+    expect(days("Results from 06/17/2026", ...two)).toEqual([undefined, undefined]);
     expect(days("Lipids 06/17/2026", two[0]!, "Thyroid June 20, 2026", two[1]!)).toEqual([
-      "2026-06-17",
-      "2026-06-20",
+      undefined,
+      undefined,
     ]);
-    // A date the page names as the sample's is surer than a heading's.
+    // A date the page names as the sample's is the day.
     expect(days("Visit 06/17/2026", "Collected: 06/15/2026", ...two)).toEqual(["2026-06-15", "2026-06-15"]);
     // Never the birth date, when it was printed, or a date alone on its line.
     expect(days("Avery Samplewood, born 03/14/1948", "Printed 07/02/2026", "07/03/2026", ...two)).toEqual([
@@ -858,19 +906,19 @@ describe("a table with its dates down the side", () => {
     ]);
   });
 
-  it("takes a row of units and a row of ranges under the header, and reads a Spanish page's dates day first", () => {
+  it("takes a row of units and a row of ranges under the header, and leaves a row for a look when its date under a Spanish word reads two ways", () => {
     const rows = rowsOf(
       typed(
         "Fecha\tGlucosa\tCreatinina",
         "\tmg/dL\tmg/dL",
         "Rango\t70 - 99\t0.6 - 1.2",
         "03/04/2026\t101\t1.0",
-        "05/02/2026\t96\t0.9",
+        "2026-02-05\t96\t0.9",
       ),
     ).map(({ reading, doubt }) => [...Object.values(reading.values), doubt ?? null].join(" | "));
     expect(rows).toEqual([
-      "Glucosa | 101 | mg/dL | 70 | 99 | 2026-04-03 | ",
-      "Creatinina | 1.0 | mg/dL | 0.6 | 1.2 | 2026-04-03 | ",
+      "Glucosa | 101 | mg/dL | 70 | 99 | unsure",
+      "Creatinina | 1.0 | mg/dL | 0.6 | 1.2 | unsure",
       "Glucosa | 96 | mg/dL | 70 | 99 | 2026-02-05 | ",
       "Creatinina | 0.9 | mg/dL | 0.6 | 1.2 | 2026-02-05 | ",
     ]);
@@ -915,15 +963,16 @@ describe("a table with its dates down the side", () => {
     expect(
       read("Draw day\tSodium (mmol/L)\tPotassium (mmol/L)", "3 Dec 26\t140\t4.1", "03/04/2026\t138\t4.4"),
     ).toEqual([
-      "Sodium | 140 | mmol/L | 2026-12-03 | ",
-      "Potassium | 4.1 | mmol/L | 2026-12-03 | ",
+      // Under a heading nobody knows a date is nobody's proved day: its rows are for a look.
+      "Sodium | 140 | mmol/L |  | unsure",
+      "Potassium | 4.1 | mmol/L |  | unsure",
       "Sodium | 138 | mmol/L |  | unsure",
       "Potassium | 4.4 | mmol/L |  | unsure",
     ]);
     expect(read("Draw day\tSodium\tPotassium", "3 Dec 26\t140\t4.1")).toEqual([]);
     expect(read("Draw day\tSodium\tPotassium", "\tmmol/L\tmmol/L", "3 Dec 26\t140\t4.1")).toEqual([
-      "Sodium | 140 | mmol/L | 2026-12-03 | ",
-      "Potassium | 4.1 | mmol/L | 2026-12-03 | ",
+      "Sodium | 140 | mmol/L |  | unsure",
+      "Potassium | 4.1 | mmol/L |  | unsure",
     ]);
     expect(read("Collected\tSodium mmol/L\tHemoglobin A1c %", "03-Dec-26\t140\t6.8")).toEqual([
       "Sodium | 140 | mmol/L | 2026-12-03 | ",
@@ -1100,7 +1149,7 @@ describe("a test's history under its name", () => {
       ),
     ).toEqual([
       "C-reactive protein | 0.6 | mg/dL | less than 1.0 |  | 2026-12-01 | past",
-      "Glucosa | 101 | mg/dL | 70-99 |  | 2026-04-03 | past",
+      "Glucosa | 101 | mg/dL | 70-99 |  | 2026-03-04 | past",
       "Albumin/creatinine ratio | 12 | mg/g | <30 |  | 2026-12-01 | past",
     ]);
   });
