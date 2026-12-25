@@ -394,6 +394,9 @@ export default {
       fill: "Llena el contorno con el aparato, de frente",
       // A scale's outline is round its screen, not the whole scale.
       fillScreen: "Llena el contorno con la pantalla, de frente",
+      // The camera that stays open for one device after another.
+      far: "Pon el aparato dentro del contorno, de frente",
+      got: "Listo",
       notRead: "No se leyó",
       better: "Más cerca y de frente se lee mejor.",
       which: "¿Qué lectura?",

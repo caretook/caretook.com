@@ -3,12 +3,13 @@ import type { DisplayKind } from "@caretook/data/domain";
 import { labelWords, scan as scanText } from "@caretook/data/i18n";
 import { vital } from "@caretook/data/labels/vitals";
 import { Camera } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import type { ReactNode } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ScanDialog } from "~/components/scan/ScanDialog";
 import { Button, ChipGroup, Message } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
-import { openPhoneSettings, takePhoto } from "~/lib/native/textCapture";
+import { buzz, openPhoneSettings, takeStill } from "~/lib/native/textCapture";
 import { cutToOutline } from "~/lib/scan/displayPicture";
 import { useCapture } from "~/lib/scan/useCapture";
 
@@ -33,6 +34,13 @@ const SHAPES: Record<DisplayKind | "any", { width: number; height: number }> = {
   scale: { width: 0.8, height: 0.38 },
   any: { width: 0.62, height: 0.6 },
 };
+/**
+ * One small outline for every device, the phone held back: the device's body is in view, by which the phone's
+ * model names it, and the cut from the whole photo still holds the device large.
+ */
+const FAR = { width: 0.46, height: 0.42 };
+/** How long "Got it" stands in the band after a photo, in milliseconds: long enough to read, gone before the next. */
+const GOT_MS = 900;
 
 const CORNERS = [
   "top-0 left-0 rounded-tl-2xl border-t-[3px] border-l-[3px]",
@@ -56,7 +64,11 @@ export function DisplayCamera({
   known,
   kinds,
   missed = false,
+  far = false,
+  strip,
   onPhoto,
+  onTook,
+  onDone,
   onCancel,
 }: {
   /** The place says which device (the vitals form opened for one reading). */
@@ -64,14 +76,32 @@ export function DisplayCamera({
   /** The kinds a person may pick from: those that can be scanned here. */
   kinds: readonly DisplayKind[];
   missed?: boolean;
+  /**
+   * The camera stays open for one device after another: one small outline whatever the device, no chips (the
+   * phone's model names each from its photo), and "Got it" with a buzz as each photo is in hand.
+   */
+  far?: boolean;
+  /** Under the picture: the photos taken so far, as whoever holds them draws them. */
+  strip?: ReactNode;
   onPhoto: (picture: Blob, kind: DisplayKind | undefined) => void;
+  /** How one photo went, for a measure: the still's pixels, and the milliseconds from the tap to the photo in hand. */
+  onTook?: (took: { pixels: number; ms: number }) => void;
+  /** With it, Done stands beside Take a photo: the person has taken all they mean to. */
+  onDone?: () => void;
   onCancel: () => void;
 }) {
   const t = useText(scanText);
   const words = useWords();
   const titleId = useId();
   const [picked, setPicked] = useState<DisplayKind>();
-  const kind = known ?? picked ?? (kinds.length === 1 ? kinds[0] : undefined);
+  const kind = known ?? (far ? undefined : (picked ?? (kinds.length === 1 ? kinds[0] : undefined)));
+  /** A photo is just in hand: said in the band, briefly. */
+  const [got, setGot] = useState(0);
+  useEffect(() => {
+    if (!got) return;
+    const timer = setTimeout(() => setGot(0), GOT_MS);
+    return () => clearTimeout(timer);
+  }, [got]);
   const [taking, setTaking] = useState(false);
   /** The live camera gave no photo: said once, and the phone's own camera is the way on. */
   const [noPhoto, setNoPhoto] = useState(false);
@@ -82,7 +112,7 @@ export function DisplayCamera({
   const stopped = typeof state === "object";
   /** The phone keeps the camera from the app: its own camera screen would open on nothing. */
   const refused = stopped && (state.failed === "cameraDenied" || state.failed === "cameraRestricted");
-  const shape = SHAPES[kind ?? "any"];
+  const shape = far && !known ? FAR : SHAPES[kind ?? "any"];
   const name = (one: DisplayKind) => labelWords({ vital }, VITAL_OF[one], words);
 
   const take = async () => {
@@ -90,11 +120,18 @@ export function DisplayCamera({
     const at = outline.current?.getBoundingClientRect();
     if (!running || noPhoto || !view || !at) return own.current?.click();
     setTaking(true);
+    const tapped = performance.now();
     try {
-      const photo = await takePhoto();
-      if (!photo) return setNoPhoto(true);
+      const still = await takeStill();
+      if (!still) return setNoPhoto(true);
       const box = { x: at.x - view.x, y: at.y - view.y, width: at.width, height: at.height };
-      onPhoto(await cutToOutline(photo, view, box), kind);
+      const cut = await cutToOutline(still.picture, view, box);
+      if (far) {
+        setGot((now) => now + 1);
+        void buzz();
+      }
+      onTook?.({ pixels: still.pixels, ms: Math.round(performance.now() - tapped) });
+      onPhoto(cut, kind);
     } catch {
       setNoPhoto(true);
     } finally {
@@ -134,7 +171,17 @@ export function DisplayCamera({
               data-scan-band=""
               className={`bg-neutral/80 text-neutral-content w-full px-4 py-2 ${missed ? "text-base font-semibold" : "text-sm"}`}
             >
-              {missed ? t("display.notRead") : t(kind === "scale" ? "display.fillScreen" : "display.fill")}
+              {got
+                ? t("display.got")
+                : missed
+                  ? t("display.notRead")
+                  : t(
+                      far && !known
+                        ? "display.far"
+                        : kind === "scale"
+                          ? "display.fillScreen"
+                          : "display.fill",
+                    )}
             </p>
           )}
         </div>
@@ -143,9 +190,10 @@ export function DisplayCamera({
             {/* What reads better, in plain words, first under the picture: only after a photo that wasn't read. */}
             {missed && <p data-display-better="">{t("display.better")}</p>}
             <h2 id={titleId} className="text-lg font-semibold">
-              {known ? name(known) : kinds.length > 1 ? t("display.which") : t("display.title")}
+              {known ? name(known) : !far && kinds.length > 1 ? t("display.which") : t("display.title")}
             </h2>
-            {!known && kinds.length > 1 && (
+            {strip}
+            {!known && !far && kinds.length > 1 && (
               <ChipGroup
                 label={t("display.which")}
                 actions={kinds.map((one) => ({
@@ -192,6 +240,11 @@ export function DisplayCamera({
               }}
             />
             <Button onClick={onCancel}>{t("cancel")}</Button>
+            {onDone && (
+              <Button data-display-done="" onClick={onDone}>
+                {t("done")}
+              </Button>
+            )}
             <Button
               variant="primary"
               icon={Camera}

@@ -38,6 +38,8 @@ export const capture = {
   held: false,
   /** The still the running camera gives (a JPEG, base64), or null: it can take none. */
   photo: null as string | null,
+  /** The still's size as the phone says it: a whole photo's unless a test says smaller. */
+  photoSize: { width: 4032, height: 3024 },
   photos: 0,
   reset: () => {
     listeners.clear();
@@ -50,6 +52,7 @@ export const capture = {
       buzzes: 0,
       held: false,
       photo: null,
+      photoSize: { width: 4032, height: 3024 },
       photos: 0,
     });
     Object.assign(capture, {
@@ -107,7 +110,7 @@ const PLUGIN = {
   photo: () => {
     capture.photos++;
     return Promise.resolve(
-      capture.running && capture.photo ? { data: capture.photo, width: 0, height: 0 } : { failed: "none" },
+      capture.running && capture.photo ? { data: capture.photo, ...capture.photoSize } : { failed: "none" },
     );
   },
   openSettings: () => Promise.resolve(void capture.settingsOpened++),

@@ -24,16 +24,16 @@ export type QueuedDisplay = {
 
 export type DisplayQueue = {
   /** Takes a photo in and starts its reading; answers its id at once. */
-  add(picture: Blob, known?: DisplayKind): number;
-  items(): readonly QueuedDisplay[];
+  add: (picture: Blob, known?: DisplayKind) => number;
+  items: () => readonly QueuedDisplay[];
   /** Whether any photo is still being read. */
-  reading(): boolean;
+  reading: () => boolean;
   /** The person says which device a photo shows: named again from its answers, or read with the kind told. */
-  as(id: number, kind: DisplayKind): void;
-  remove(id: number): void;
+  as: (id: number, kind: DisplayKind) => void;
+  remove: (id: number) => void;
   /** Every photo let go. */
-  clear(): void;
-  subscribe(watcher: () => void): () => void;
+  clear: () => void;
+  subscribe: (watcher: () => void) => () => void;
 };
 
 type Reader = (picture: Blob, options?: ReadOptions) => Promise<DisplayRead>;

@@ -127,3 +127,49 @@ test("a live camera that gives no photo says so, and the next tap opens the phon
   expect(opened).toHaveBeenCalledTimes(1);
   expect(onPhoto).not.toHaveBeenCalled();
 });
+
+test("it stays open for one device after another: one small outline, no chips, Got it with a buzz, and Done", async () => {
+  onPhone();
+  const onPhoto = vi.fn<(picture: Blob, kind: DisplayKind | undefined) => void>();
+  const onTook = vi.fn<(took: { pixels: number; ms: number }) => void>();
+  const onDone = vi.fn();
+  await render(
+    <DisplayCamera
+      far
+      kinds={KINDS}
+      strip={<p data-strip="">The photos so far</p>}
+      onPhoto={onPhoto}
+      onTook={onTook}
+      onDone={onDone}
+      onCancel={() => {}}
+    />,
+  );
+  await expect.element(button("Take a photo")).toBeEnabled();
+  // No device is asked for: the phone's model names each from its photo.
+  expect(document.querySelectorAll("[aria-pressed]")).toHaveLength(0);
+  await expect.element(page.getByText("Put the device in the outline, straight on")).toBeVisible();
+  expect(document.querySelector("[data-strip]")).not.toBeNull();
+  const small = outline()!.getBoundingClientRect();
+  const buzzes = capture.buzzes;
+  await button("Take a photo").click();
+  await expect.poll(() => onPhoto.mock.calls.length).toBe(1);
+  await expect.element(page.getByText("Got it")).toBeVisible();
+  expect(capture.buzzes).toBe(buzzes + 1);
+  const [picture, kind] = onPhoto.mock.calls[0]!;
+  expect(kind).toBeUndefined();
+  // The still's size and the time from the tap are told, for the measure.
+  const [[took]] = onTook.mock.calls as [[{ pixels: number; ms: number }]];
+  expect(took.pixels).toBe(4032 * 3024);
+  // The cut is the small outline's part of the still, with a little room.
+  const cut = await sizeOf(picture);
+  expect(cut.width).toBeLessThan(STILL.width * 0.7);
+  // The camera is still there, the outline as it was, and a second photo is one more tap.
+  await button("Take a photo").click();
+  await expect.poll(() => onPhoto.mock.calls.length).toBe(2);
+  const after = outline()!.getBoundingClientRect();
+  expect(after.width).toBe(small.width);
+  // The words go back once it has been said.
+  await expect.element(page.getByText("Put the device in the outline, straight on")).toBeVisible();
+  await button("Done").click();
+  expect(onDone).toHaveBeenCalledOnce();
+});
