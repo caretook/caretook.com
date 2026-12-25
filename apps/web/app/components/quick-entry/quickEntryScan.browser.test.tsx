@@ -357,6 +357,14 @@ describe("Jot's lines", () => {
     await expect.poll(lines).toEqual(["added", "medicationList"]);
     await expect.poll(() => device.location()).toBe(LIST);
     expect(all()[0]?.textContent).toContain("1 medication added");
+    // Its Undo is on the line, as after the check's own Add: the medication goes, and the label waits again.
+    const named = async () =>
+      (await device.query("SELECT id FROM medication WHERE deleted_at IS NULL AND name = 'Lisinopril'"))
+        .length;
+    const saved = await named();
+    await userEvent.click(inLine("Undo"));
+    await expect.poll(lines).toEqual(["medicationLabel", "medicationList"]);
+    expect(await named()).toBe(saved - 1);
   });
 
   test("More details with the new medication form already open under Jot fills that form", async () => {

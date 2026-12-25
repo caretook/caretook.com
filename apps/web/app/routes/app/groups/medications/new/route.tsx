@@ -7,6 +7,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { redirect, useLocation, useNavigate } from "react-router";
 import { Sheet } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
+import { recordAction } from "~/lib/app-shell/recentActions";
+import { getSync } from "~/lib/sync";
 import { medicationDraftFrom } from "~/lib/assistant/quickEntryDraft";
 import { getGroup } from "~/lib/app-shell/group";
 import { medicationPageState } from "~/lib/medications/medicationOrigin";
@@ -19,7 +21,7 @@ import { textOf } from "~/lib/i18n/text";
 import { saveHeldTags } from "~/lib/tags/saveHeldTags";
 import { useText } from "~/lib/i18n/useText";
 import { useZoneNote } from "~/lib/profiles/useZoneNote";
-import { createMedication, recipientQuery } from "~/lib/medications/medications.sync";
+import { createMedication, recipientQuery, removeMedications } from "~/lib/medications/medications.sync";
 import { checkMedicationConditions, setMedicationConditions } from "~/lib/profiles/medicationConditions.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 import { MedicationForm } from "~/components/medications";
@@ -71,7 +73,7 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
   if (!result.ok) return { ...result, issues: issuesForSlotRows(result.issues, slotRows) };
   if (conditionIds.length) await setMedicationConditions(db, result.id, conditionIds);
   await saveHeldTags(db, group.id, "medication", [result.id], form);
-  return { ok: true, id: result.id };
+  return { ok: true, id: result.id, ...(result.entry && { entry: result.entry }) };
 }
 
 /** The sheet leaves on a save, so its own loader needn't run again. */
@@ -110,14 +112,22 @@ function NewMedicationSheet({ loaderData, params }: Route.ComponentProps) {
   }, [jotLine]);
   // The page replaces the sheet's entry; its Back link names the tab underneath, with its search.
   const opened = useCallback(
-    (id?: string) => {
+    (id?: string, entry?: string) => {
       if (!id) {
         close();
         return;
       }
       if (jotLine !== null) {
-        // Said on its line in Jot, which has the next thing to check; no page opens over that.
-        markAdded(jotLine, { id: "", label: textOf(scan)("list.added", { count: 1 }) });
+        // Said on its line in Jot, which has the next thing to check; no page opens over that. Its Undo is on
+        // that line, as after the check's own Add: the medication goes with its "started" entry.
+        const action = recordAction({
+          groupId,
+          quiet: true,
+          label: textOf(scan)("list.added", { count: 1 }),
+          undo: () =>
+            removeMedications(getSync(), groupId, { medications: [id], entries: entry ? [entry] : [] }),
+        });
+        markAdded(jotLine, action);
         close();
         return;
       }
