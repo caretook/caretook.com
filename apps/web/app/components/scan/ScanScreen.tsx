@@ -257,9 +257,11 @@ function Screen<Kind extends string>({
   const done = (
     <Button
       variant={photoLeads ? undefined : "primary"}
-      disabled={busy || !scan.canFinish}
-      // With nothing of a label read, Done is for the devices' photos that wait.
-      onClick={() => (devicesTaken && scan.kind !== "label" ? device.onCheck() : void scan.finish())}
+      disabled={busy || !(scan.canFinish || devicesTaken)}
+      // With no label in hand and no page's rows taken, Done is for the devices' photos that wait.
+      onClick={() =>
+        devicesTaken && scan.kind !== "label" && !scan.taken ? device.onCheck() : void scan.finish()
+      }
     >
       {t("done")}
     </Button>
