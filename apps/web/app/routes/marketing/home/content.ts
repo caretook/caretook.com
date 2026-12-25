@@ -18,7 +18,7 @@ export const homeContent = {
     // A shared link's card: the share image already shows the name, tagline and
     // descriptor, so these say something else.
     share: {
-      title: "Write it down once. Everyone helping can see it.",
+      title: "Log it once. Everyone helping can see it.",
       description:
         "A free, shared place for a loved one's daily notes, symptoms, vitals, medications and appointments. On any phone, even offline.",
     },
@@ -32,7 +32,7 @@ export const homeContent = {
       descriptor: "A family care journal, made by caregivers who've been there.",
       link: ["made by", "caregivers who've been there"],
     },
-    lead: "How they slept, what the doctor said, which medication changed: write it down once and everyone helping can see it. Nobody has to retell the story. Nothing gets lost in the group chat.",
+    lead: "How they slept, what the doctor said, which medication changed: log it once and everyone helping can see it. Nobody has to retell the story.",
     note: PRICE_LINE,
     primary: { label: "Ask to join", href: MARKETING_LINKS.waitlist },
     secondary: { label: layoutContent.header.demo, href: MARKETING_LINKS.demo },
