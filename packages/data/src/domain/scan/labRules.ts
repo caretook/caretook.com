@@ -3409,6 +3409,24 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     for (const row of theirs)
       if (has(row)) doubt(row, row.reading.values.low !== undefined ? "low" : "rangeText");
   }
+  // A range or a unit said on a labelled line of its own that no row took ("Reference range: 4.8 - 5.6",
+  // "Units: %" under a table) is some row's of the table over it, and nothing says whose: a row of that table
+  // with none of its own never ticks without it.
+  rows.forEach((line, k) => {
+    if (taken.has(k) || tables[k] || headed.has(k)) return;
+    const said = fold(line.text);
+    const ranged = /:/.test(said) && RANGE_LABEL.test(said) && afterRangeLabel(said) !== "";
+    const united = /^(?:units?|unidad(?:es)?)\s*:\s*\S/.test(said);
+    if (!ranged && !united) return;
+    const over = found.filter((row) => !!row.table && row.at < k && pageOf(row.at) === pageOf(k)).at(-1);
+    if (!over) return;
+    for (const row of found) {
+      if (row.table !== over.table || row.doubt === "past") continue;
+      const { low, high, rangeText, unit } = row.reading.values;
+      if (ranged && low === undefined && high === undefined && !rangeText) doubt(row, "rangeText");
+      if (united && !unit) doubt(row, "unit");
+    }
+  });
   // Rows over the only date they could take, with rows read under it too: another report may begin at that
   // date, so the rows over it are in doubt by their day.
   for (const [date, last] of late)

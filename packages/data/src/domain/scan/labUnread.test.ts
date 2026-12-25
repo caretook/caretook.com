@@ -3607,3 +3607,49 @@ describe("what a second reader set to break the ordinary-report rules found", ()
     ]);
   });
 });
+
+describe("a range or a unit on a labelled line of its own under a table", () => {
+  const read = (...lines: string[]) =>
+    readAsIs(pastedText(["Collected: 03/04/2026", ...lines].join("\n"))).map((row) => [
+      row.reading.values.name,
+      row.doubt ? row.reading.unsure.join() || "row" : "",
+    ]);
+
+  it("leaves each row of that table with none of its own for a look: nothing says whose it is", () => {
+    expect(
+      read(
+        "Test\tResult",
+        "Glucose\t95 mg/dL",
+        "Reference range: 70 - 99",
+        "Sodium\t140 mmol/L",
+        "Reference range: 135 - 145",
+      ),
+    ).toEqual([
+      ["Glucose", "rangeText"],
+      ["Sodium", "rangeText"],
+    ]);
+    expect(read("Test\tResult", "Hemoglobin A1c\t6.1", "Units: %", "Reference range: 4.8 - 5.6")).toEqual([
+      ["Hemoglobin A1c", "rangeText"],
+    ]);
+  });
+
+  it("asks nothing of a row with its own, or of a table with no such line", () => {
+    expect(
+      read(
+        "Test\tResult\tUnits\tReference Range",
+        "Glucose\t95\tmg/dL\t70-99",
+        "INR\t1.0\t\t",
+        "Reference range: 0.9 - 1.1",
+      ),
+    ).toEqual([
+      ["Glucose", ""],
+      ["INR", "rangeText"],
+    ]);
+    expect(read("Test\tResult\tUnits\tReference Range", "Glucose\t95\tmg/dL\t70-99", "INR\t1.0\t\t")).toEqual(
+      [
+        ["Glucose", ""],
+        ["INR", ""],
+      ],
+    );
+  });
+});
