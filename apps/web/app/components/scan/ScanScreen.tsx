@@ -452,11 +452,9 @@ function Screen<Kind extends string>({
             // The picture gives the fold line's row its room, so a short phone's ten fields still fit under it.
             className={`relative flex ${another ? "h-[clamp(10rem,100dvh-29.5rem-env(safe-area-inset-bottom),50dvh)]" : "h-[clamp(12.5rem,100dvh-26.5rem-env(safe-area-inset-bottom),50dvh)]"} shrink-0 items-end landscape:h-full landscape:w-1/2 ${running ? "" : "bg-neutral"}`}
           >
-            {running &&
-              !scan.asksPhoto &&
-              !scan.resting &&
-              !scan.taken &&
-              (!sorts || scan.kind === "label") && <LabelOutline />}
+            {running && !scan.asksPhoto && !scan.resting && !scan.taken && scan.kind !== "page" && (
+              <LabelOutline />
+            )}
             {running &&
               !scan.asksPhoto &&
               !scan.resting &&
@@ -735,7 +733,9 @@ const CORNERS = [
  * The bottle should be pretty small"). On the user's own scans the label's words stood about a third of the
  * picture's width where the fields came out right, and over half of it where none did. It teaches a distance and
  * cuts nothing: what stands outside it is read all the same. It stays while the scan reads, since people drift
- * close again once a guide goes. The look is the device camera's guide's: white corners, the outside dimmed.
+ * close again once a guide goes. Where a scan sorts what it sees (Jot), it is there from the first moment too
+ * (the user: "start with the \"bottle\" image as the default"), and goes only once a page is seen. The look is
+ * the device camera's guide's: white corners, the outside dimmed.
  */
 function LabelOutline() {
   return (
