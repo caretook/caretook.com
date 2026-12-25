@@ -75,7 +75,11 @@ const decoded = async (photo: Uint8Array<ArrayBuffer>, type: string) => {
     return await createImageBitmap(new Blob([photo], { type }));
   } catch {
     const jpeg = type === "image/heic" ? await phoneJpeg(photo, PHOTO_MAX_SIDE) : null;
-    return jpeg && createImageBitmap(new Blob([jpeg], { type: "image/jpeg" })).catch(() => null);
+    if (!jpeg) return null;
+    return createImageBitmap(new Blob([jpeg], { type: "image/jpeg" })).catch((error: unknown) => {
+      console.error("The phone's JPEG of a photo couldn't be read", error);
+      return null;
+    });
   }
 };
 

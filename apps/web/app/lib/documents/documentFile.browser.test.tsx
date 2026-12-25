@@ -115,6 +115,7 @@ describe("prepareFile", () => {
   });
 
   test("a HEIC the page can't decode is decoded by an Android phone, and refused when it can't either", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.stubEnv("BUILD_TARGET", "native");
     vi.stubGlobal("Capacitor", { isNativePlatform: () => true, getPlatform: () => "android" });
     try {
@@ -124,9 +125,13 @@ describe("prepareFile", () => {
       expect(toJpeg).toHaveBeenCalledExactlyOnceWith({ photo: toBase64Url(HEIC_HEADER), maxSide: 2000 });
       expect(file.mime).toBe("image/jpeg");
       expect(await sizeOf(file.bytes)).toEqual({ width: 800, height: 400 });
-      toJpeg.mockResolvedValueOnce({ failed: "unreadable" });
-      expect(await prepareFile(new Blob([HEIC_HEADER]))).toEqual({ refusal: "heicUnsupported" });
+      toJpeg.mockResolvedValueOnce({ failed: "unreadable" }).mockRejectedValueOnce(new Error("no plugin"));
+      for (const calls of [1, 2]) {
+        expect(await prepareFile(new Blob([HEIC_HEADER]))).toEqual({ refusal: "heicUnsupported" });
+        expect(warn).toHaveBeenCalledTimes(calls);
+      }
     } finally {
+      warn.mockRestore();
       vi.unstubAllEnvs();
       vi.unstubAllGlobals();
     }
