@@ -376,7 +376,8 @@ describe("Scan label", () => {
   });
 
   // The user, 2026-12-24: "We should flag when we aren't certain not show a green check."
-  test("directions read from rows cut at their start fill as read with a ? in the scan and on the form", async () => {
+  // While the camera runs they are still being read: the "?" comes when the scan stops (part 41).
+  test("directions read from rows cut at their start fill as read, still being read in the scan, with a ? in the check and on the form", async () => {
     await open();
     const lines = label("A").lines.map((line) => ({
       ...line,
@@ -385,8 +386,10 @@ describe("Scan label", () => {
     await userEvent.click(scanButton());
     await expect.poll(() => capture.running).toBe(true);
     await expect
-      .poll(() => (capture.show({ lines }), document.querySelector('[data-scan-field="doubt"]')?.textContent))
-      .toContain("read, but not sure");
+      .poll(
+        () => (capture.show({ lines }), document.querySelector('[data-scan-field="reading"]')?.textContent),
+      )
+      .toContain("still reading");
     await userEvent.click(page.getByRole("button", { name: "Done" }));
     await waitUntil(() => !document.querySelector("[data-scan-screen]"), "the scan closed");
     // The check asks of it first, at the value itself.

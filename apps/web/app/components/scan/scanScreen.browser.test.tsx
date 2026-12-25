@@ -295,7 +295,31 @@ describe("the cue to turn it on", () => {
     await expect.poll(drafts).toEqual([[{ rx: "6104427" }]]);
   });
 
-  // The person's eyes are on the bottle, so the word to stop buzzes. And it stops: a real bottle scanned on past
+  // A "?" that comes and goes while the bottle turns reads as a fault: on the user's own scans most went by
+  // themselves before the scan said to stop (part 41).
+  test("a value in doubt is still being read while the camera runs, and is asked about once the scan says to stop", async () => {
+    const DOUBTED: typeof TARGET = {
+      ...NEEDS,
+      read: (text) => {
+        const reading = TARGET.read(text);
+        return { ...reading, doubt: reading.values.rx ? ["rx"] : [] };
+      },
+    };
+    const states = () =>
+      [...document.querySelectorAll("[data-scan-field]")].map((row) => row.getAttribute("data-scan-field"));
+    await open("ios", DOUBTED);
+    await expect.poll(() => capture.running).toBe(true);
+    capture.show(NUMBER_ONLY);
+    await expect.poll(states).toEqual(["reading", "waiting"]);
+    const said = () => document.querySelector("[data-scan-field]")?.textContent;
+    expect(said()).toBe("Number: still reading6104427");
+
+    capture.show(LABEL);
+    await expect.poll(later).toBe("check");
+    await expect.poll(states).toEqual(["doubt", "read"]);
+    expect(said()).toBe("Number: read, but not sure6104427");
+  });
+
   // "enough" had another row's words joined onto a value that was right (B-3624).
   test("enough buzzes and the scan reads no more: what comes into view after changes nothing Done hands over", async () => {
     let count = "30";

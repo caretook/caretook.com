@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { DIRECTIONS_WORDS } from "./directionsWords";
 import { drugNames, matchDrug, nearDrug, nearestDrugs } from "./drugMatch";
 import { SCAN_LABELS } from "./labels.fixture";
-import { directionsInDoubt } from "./medicationRules";
+import { directionsInDoubt, mendDirections } from "./medicationRules";
 import { medicationTarget } from "./medicationTarget";
 import { keepRead } from "./provenance";
 import { cutParts, scanTokens } from "./scanText";
@@ -1743,6 +1743,37 @@ describe("medicationTarget's rules, filling first: what reads whole is not asked
     "TAKE 1 TABLET BY MOUTH ONCE DAILY FOR",
   ])("still asks about the directions %s", (directions) => {
     expect(doubted("LISINOPRIL 10 MG TABLET", directions, "QTY: 30")).toContain("directions");
+  });
+
+  // The person sees the word the label surely says, and is still asked (m451).
+  it.each([
+    ["TAKE 1 TABLFT BY MOUTH ONCE DAILY", "TAKE 1 TABLET BY MOUTH ONCE DAILY"],
+    ["TAKE 1 TABLET BY MOUTH ONCE DAlLY", "TAKE 1 TABLET BY MOUTH ONCE DAILY"],
+    ["Take 1 tablet by mouth every Mornimg", "Take 1 tablet by mouth every Morning"],
+    ["take 1 capsvle by mouth twice daily", "take 1 capsule by mouth twice daily"],
+  ])("fills the plain word a letter off in %s, and still asks", (read, mended) => {
+    const reading = filled("LISINOPRIL 10 MG TABLET", read, "QTY: 30");
+    expect(reading.values.directions).toBe(mended);
+    expect(reading.doubt).toContain("directions");
+  });
+
+  it.each([
+    // A letter more or less, or a letter no camera takes for the plain word's: maybe a word of its own.
+    "TAKE 2 TABLETZ BY MOUTH ONCE DAILY",
+    "HOLD 2 PUFFS IN THE MOUTH FOR 10 SECONDZ",
+    "TAKE 1 TABLET BY MOUTH ONCE DAILY AVOID DAIRY",
+    // A digit among its letters, a short word, a word cut by more than a letter, a whole unlisted word.
+    "TAKE 1 TABLET BY MOUTH ONCE DAILY F0R HICCUPS",
+    "TAKE 1 TABLET WITN FOOD ONCE DAILY",
+    "TAKE 1 TABLET BY MOUTH EVERY MORN",
+    "TAKE 1 TABLET BY MOUTH ONCE DAILY FOR HICCUPS",
+  ])("leaves %s as read", (read) => {
+    expect(filled("LISINOPRIL 10 MG TABLET", read, "QTY: 30").values.directions).toBe(read);
+  });
+
+  it("never fills a medicine's own name as a plain word", () => {
+    expect(mendDirections("TAKE WITH TABLFT", (word) => word === "TABLFT")).toBe("TAKE WITH TABLFT");
+    expect(mendDirections("TAKE WITH TABLFT")).toBe("TAKE WITH TABLET");
   });
 
   it("asks about directions where most words are unknown ones, or one is a plain word a letter off", () => {

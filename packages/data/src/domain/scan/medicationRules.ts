@@ -742,6 +742,33 @@ const misread = (word: string) =>
     (word.length >= 4 &&
       // A long word a letter from a short plain one is another word ("TAKEN", "take").
       PLAIN.some((plain) => plain.length >= Math.min(word.length, 5) && lettersApart(word, plain, 1) <= 1)));
+/** Pairs of letters a camera takes for each other: "TABLFT", "DAlLY", "MORNIMG", "capsvle". */
+const TAKEN_FOR = new Set("ef il it lt ij od oq oc ce cg mn hn hb uv vy ao".split(" "));
+/** Whether `plain` is `word` with one letter the camera took for another: never a real word's own ("dairy", "daily"). */
+const oneTakenFor = (word: string, plain: string) => {
+  if (word.length !== plain.length) return false;
+  const off = [...word].flatMap((letter, i) =>
+    letter === plain[i] ? [] : [[letter, plain[i]!].sort().join("")],
+  );
+  return off.length === 1 && TAKEN_FOR.has(off[0]!);
+};
+/**
+ * A long word that is exactly one plain word with a letter the camera took for another, and no medicine's name, is
+ * filled as that word ("TABLFT" as "TABLET", "DAlLY" as "DAILY"), in the case it was read in. The directions keep
+ * their mark: the word was not read, and the label's own row is beside it to compare. A word two plain ones fit, a
+ * short one, one with a letter more or less ("SECONDS") and one whole as it is stay as read.
+ */
+export const mendDirections = (text: string, isName: (word: string) => boolean = () => false) =>
+  text.replace(/\p{L}+/gu, (word) => {
+    const folded = foldSearchText(word);
+    if (folded.length < 5 || folded.length !== word.length || !strange(folded) || isName(word)) return word;
+    const fits = PLAIN.filter((plain) => oneTakenFor(folded, plain));
+    const [fit] = fits;
+    if (!fit || fits.length > 1) return word;
+    if (word === word.toLowerCase()) return fit;
+    return /^\p{Lu}\p{Ll}+$/u.test(word) ? fit[0]!.toUpperCase() + fit.slice(1) : fit.toUpperCase();
+  });
+
 /**
  * Whether directions filled as read may not be right, so they are marked for the person and not shown as sure.
  * Sure only when they read whole: from their first step, to an end that needs no more, a dose, how often or when
@@ -2042,7 +2069,8 @@ export function readLabel(
       return [
         key,
         {
-          value,
+          // A plain word a letter off is filled as the word; the doubt above was told from what was read.
+          value: key === "directions" && value && fillFirst ? mendDirections(value, isName) : value,
           ...(doubt && { doubt: true as const }),
           ...(cut && { cut: true as const }),
           ...(guess && { guess: true as const }),
