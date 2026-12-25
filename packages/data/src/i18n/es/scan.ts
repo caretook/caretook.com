@@ -14,6 +14,7 @@ export default {
     sorting: "Llenando el formulario…",
     turnMore: "Gíralo un poco más",
     enough: "Ya hay suficiente. Toca Listo.",
+    notAll: "Falta leer algo. Toca Seguir escaneando y gíralo.",
     checkDoubt: "Leyó todo lo que pudo. Toca Listo y revisa el ?",
     notReadYet: "sin leer todavía",
     isRead: "leído",

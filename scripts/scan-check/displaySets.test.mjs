@@ -102,6 +102,84 @@ test("nothing is sent unless the app made the set's folder and guards it", () =>
   for (const phone of [none, roots, open]) expect(Object.keys(phone.held).length).toBeLessThanOrEqual(1);
 });
 
+test("the sheets go over with their notes, never the truth, and the model's and the reader's answers come back", () => {
+  const dir = temp();
+  const folder = setFolder(dir, "sheets");
+  expect(folder).toBe(join(dir, "sheet-sets", "sheets"));
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, "hand-one.jpg"), Buffer.from([1]));
+  writeFileSync(join(folder, "hand-one.json"), JSON.stringify({ sheet: "timeline", columns: ["Time"] }));
+  writeFileSync(join(folder, "truth.json"), "{}");
+  writeFileSync(join(folder, "hand-one.sheet.json"), "{}");
+  const ON = "Library/Application Support/display-try/sheet-sets/sheets";
+  const phone = phoneWith({ [`${ON}/keep`]: Buffer.from([0]) });
+  expect(sendSet(phone.run, { id: "p" }, dir, "sheets")).toEqual({ pictures: 1, sent: 2, onPhone: 2 });
+  expect(Object.keys(phone.held).sort()).toEqual([`${ON}/hand-one.jpg`, `${ON}/hand-one.json`, `${ON}/keep`]);
+  phone.held[`${ON}/hand-one.sheet.json`] = Buffer.from('{"kind":"caretook-sheet-model"}');
+  phone.held[`${ON}/hand-one.text.json`] = Buffer.from("{}");
+  rmSync(join(folder, "hand-one.sheet.json"));
+  expect(fetchSet(phone.run, { id: "p" }, dir, "sheets", temp())).toEqual({ answers: 2 });
+  expect(readFileSync(join(folder, "hand-one.sheet.json"), "utf8")).toContain("caretook-sheet-model");
+});
+
+test("the live view's stills are fetched, and nothing is ever sent to their folder", () => {
+  const dir = temp();
+  const ON = "Library/Application Support/display-try/live-photos";
+  const phone = phoneWith({
+    [`${ON}/live-1700000000000.jpg`]: Buffer.from([7]),
+    [`${ON}/other.jpg`]: Buffer.from([8]),
+  });
+  expect(() => sendSet(phone.run, { id: "p" }, dir, "live")).toThrow("nothing to send");
+  expect(fetchSet(phone.run, { id: "p" }, dir, "live", temp())).toEqual({ answers: 1 });
+  expect(readFileSync(join(setFolder(dir, "live"), "live-1700000000000.jpg"))).toEqual(Buffer.from([7]));
+});
+
+test("a phone that doesn't answer is said as that, never as a folder to make", () => {
+  const dir = temp();
+  aSet(dir);
+  const silent = { run: () => ({ status: 1 }) };
+  expect(() => sendSet(silent.run, { id: "p" }, dir, "tuning")).toThrow("didn't answer");
+  // The folder's parent isn't there: its listing fails, and the folders above say why.
+  const none = phoneWith({ "Library/Application Support/other/file": Buffer.from([1]) });
+  const bare = (command, args) =>
+    args.includes("files") && args[args.indexOf("--subdirectory") + 1] === ON_PHONE
+      ? { status: 1 }
+      : none.run(command, args);
+  expect(() => sendSet(bare, { id: "p" }, dir, "tuning")).toThrow("isn't there yet");
+  expect(fetchSet(bare, { id: "p" }, dir, "tuning", temp())).toEqual({ answers: null });
+  expect(() => fetchSet(silent.run, { id: "p" }, dir, "tuning", temp())).toThrow("didn't answer");
+});
+
+test("a file that is there and can't be read stops the score, by name", () => {
+  const dir = temp();
+  const folder = aSet(dir);
+  writeFileSync(join(folder, "truth.json"), "{ not json");
+  expect(() => reportSet(dir, "tuning")).toThrow("truth.json can't be read");
+  writeFileSync(join(folder, "truth.json"), "{}");
+  writeFileSync(join(folder, `${A}.model.json`), "{ not json");
+  expect(() => reportSet(dir, "tuning")).toThrow(`${A}.model.json can't be read`);
+});
+
+test("a number given in the wrong unit is sure and wrong, and its picture is not whole", () => {
+  const groups = scoreSet(
+    [
+      photo("a", "scale", answers(["scale", "scale"], ["70.5 lb", "70.5 lb", "70.5 lb"])),
+      photo("b", "scale", answers(["scale", "scale"], ["172 lb", "172 lb", "172 lb"])),
+      photo("c", "scale", answers(["scale", "scale"], ["70.5", "70.5", "70.5"])),
+    ],
+    {
+      a: { numbers: ["70.5"], unit: "kg" },
+      b: { numbers: ["172"], unit: "kg" },
+      c: { numbers: ["70.5"], unit: "kg" },
+    },
+  );
+  expect(groups.scale).toMatchObject({
+    photo: { whole: 1, anyWrong: 1, nothing: 1 },
+    numbers: { right: 1, wrong: 1, markedRight: 0, markedWrong: 1 },
+    unit: { right: 0, wrong: 2 },
+  });
+});
+
 test("a set of made-up pages is sent as its pictures alone, and the text reader's answers come back", () => {
   const dir = temp();
   const folder = setFolder(dir, "typical-labs");

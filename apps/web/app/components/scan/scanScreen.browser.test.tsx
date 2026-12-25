@@ -284,9 +284,14 @@ describe("the cue to turn it on", () => {
     capture.show(NUMBER_ONLY);
     await expect.poll(() => ticked().length).toBe(1);
     expect(cue()).toBe("");
-    await expect.poll(later).toBe("turn");
+    // Nothing more comes: it stops and says not all is read (the user: "it also waits too long").
+    await expect.poll(later).toBe("missing");
+    await expect.poll(() => capture.held).toBe(true);
     await expect.element(button("Done")).toBeEnabled();
 
+    // Gone on with, it says to turn; the rest comes, and it is enough.
+    await button("Keep scanning").click();
+    await expect.poll(cue).toBe("turn");
     capture.show(LABEL);
     await expect.poll(later).toBe("enough");
 
@@ -294,7 +299,7 @@ describe("the cue to turn it on", () => {
     await button("Start over").click();
     await expect.poll(ticked).toEqual([]);
     capture.show(NUMBER_ONLY);
-    await expect.poll(later).toBe("turn");
+    await expect.poll(later).toBe("missing");
     await button("Done").click();
     await expect.poll(drafts).toEqual([[{ rx: "6104427" }]]);
   });
@@ -379,11 +384,35 @@ describe("the cue to turn it on", () => {
     capture.show(NUMBER_ONLY);
     await expect.poll(() => ticked().length).toBe(1);
     const before = tall();
-    await expect.poll(later).toBe("turn");
+    await expect.poll(later).toBe("missing");
+    expect(tall()).toBe(before);
+    await button("Seguir escaneando").click();
+    await expect.poll(cue).toBe("turn");
     expect(tall()).toBe(before);
     capture.show(LABEL);
     await expect.poll(later).toBe("enough");
     expect(tall()).toBe(before);
+  });
+
+  test("never stops over a reading nobody sees: until it is known for a label, it reads on", async () => {
+    // A label only by two of its fields; one alone says nothing of what it is.
+    const shy: ScreenReader<"label" | "rows"> = {
+      ...labelReader(NEEDS),
+      weigh: (text) => (Object.keys(NEEDS.read(text).values).length > 1 ? 2 : 0),
+    };
+    await open("ios", NEEDS, [shy, rowsReader]);
+    await expect.poll(() => capture.running).toBe(true);
+    capture.show(NUMBER_ONLY);
+    // Long past where a scan with something to show stops, and a few reads on.
+    for (let read = 0; read < 4; read++) {
+      ahead += 5000;
+      // eslint-disable-next-line caretook/no-fixed-sleep -- proves nothing happens: a read comes by the clock
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    expect(capture.held).toBe(false);
+    expect(ticked()).toEqual([]);
+    capture.show(LABEL);
+    await expect.poll(() => ticked().length).toBe(2);
   });
 
   test("is not for a target that needs no field", async () => {
