@@ -13,8 +13,8 @@ export type ActionResult = { ok: true } | { ok: false; error: string; issues: Fi
 export type Refusal = Extract<ActionResult, { ok: false }>;
 /**
  * An action that adds a row: a save gives its id, so the sheet can open what it made. `entry`: the timeline entry
- * written with it, when there is one, for an Undo that takes both back. `linked`: the same save put more on it (a
- * medication's conditions, its tags), which that Undo would not take back.
+ * written with it, when there is one, for an Undo that takes both back. `linked`: the same save made more (a
+ * medication's conditions, its tags, a contact or med time with it), which that Undo would not take back.
  */
 export type CreateResult = { ok: true; id: string; entry?: string; linked?: true } | Refusal;
 

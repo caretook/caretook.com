@@ -357,20 +357,35 @@ describe("Jot's lines", () => {
     await expect.poll(lines).toEqual(["added", "medicationList"]);
     await expect.poll(() => device.location()).toBe(LIST);
     expect(all()[0]?.textContent).toContain("1 medication added");
-    // Its Undo is on the line, as after the check's own Add: the medication goes, and the label waits again.
+    // The label's pharmacy was made a contact by the same save, which an Undo of the medication would leave:
+    // none is offered (B-3769).
+    expect(inLine("Undo").query()).toBeNull();
+  });
+
+  test("More details saved with nothing beside the medication has its Undo on its line", async () => {
+    const device = await open();
+    // The label without its pharmacy's rows: the save makes the medication and its entry alone.
+    await scanLabel({ ...LABEL, lines: LABEL.lines.slice(2) }, 8);
+    await userEvent.click(inLine("Check"));
+    await userEvent.click(await found(() => document.querySelector("[data-scan-more]")));
+    await userEvent.click(
+      page.elementLocator(await found(FORM)).getByRole("button", { name: "Add medication", exact: true }),
+    );
+    await expect.poll(lines).toEqual(["added"]);
+    // As after the check's own Add: the medication goes, and the label waits again.
     const named = async () =>
       (await device.query("SELECT id FROM medication WHERE deleted_at IS NULL AND name = 'Lisinopril'"))
         .length;
     const saved = await named();
     await userEvent.click(inLine("Undo"));
-    await expect.poll(lines).toEqual(["medicationLabel", "medicationList"]);
+    await expect.poll(lines).toEqual(["medicationLabel"]);
     expect(await named()).toBe(saved - 1);
   });
 
   // The Undo of an add keeps a medication something names, so it would only say it stays (wave 6, Codex).
   test("More details saved with a tag says so on its line, with no Undo", async () => {
     await open();
-    await scanLabel();
+    await scanLabel({ ...LABEL, lines: LABEL.lines.slice(2) }, 8);
     await userEvent.click(inLine("Check"));
     await userEvent.click(await found(() => document.querySelector("[data-scan-more]")));
     const form = await found(FORM);
