@@ -382,7 +382,7 @@ describe("the floor: what a row may never tick without", () => {
     expect(asks("Test | Result | Units", "Sodium | 140 | mmol/L", "Page 1 of 1")).toEqual([
       "Sodium | ticked",
     ]);
-    expect(asks("Test | Result | Units", "Sodium | 140 | mmol/L", "Thank you for choosing us")).toEqual([
+    expect(asks("Test | Result | Units", "Sodium | 140 | mmol/L", "End of report")).toEqual([
       "Sodium | ticked",
     ]);
   });
