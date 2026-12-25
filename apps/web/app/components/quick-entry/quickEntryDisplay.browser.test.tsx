@@ -40,8 +40,11 @@ vi.mock("~/lib/scan/displayRead", async (original) => ({
 }));
 
 const BOTH: readonly DisplayKind[] = ["cuff", "oximeter"];
-const cuff = (values: Record<string, number>): DisplayRead =>
-  ({ kind: "cuff", answers: ["a", "a"], named: { values, look: [] } });
+const cuff = (values: Record<string, number>): DisplayRead => ({
+  kind: "cuff",
+  answers: ["a", "a"],
+  named: { values, look: [] },
+});
 
 const open = async (kinds: readonly DisplayKind[]) => {
   phone.kinds = kinds;
