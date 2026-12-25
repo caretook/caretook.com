@@ -9,7 +9,13 @@
 //
 // --label-check makes the scan's own check (routes/dev/scan-check) as an app of
 // its own beside Caretook, to install by cable: iOS a signed Debug build,
-// Android a debug APK. Never a release.
+// Android a debug APK. Never a release. With LABEL_CHECK_UNSIGNED=1 the iOS one
+// is built with no signature (GitHub's build, .github/workflows/label-check-build.yml).
+//
+// An iOS build made here by Xcode 27 or later (the label check, a release) also
+// compiles the phone's own model reading a photo of a device's screen
+// (IMAGE_MODEL, ios/App/App/DisplayPhoto.swift): an older Xcode can't compile that
+// call, and its build is the same app without it.
 //
 // --release makes a test-track or store build after the sync: iOS archives and
 // uploads to App Store Connect (Xcode's signed-in account, automatic signing);
@@ -111,7 +117,7 @@ export const ANDROID_UPLOAD_KEY_ENV = [
  * `[command, args, cwd]`. Throws on what would make a useless upload: an
  * Android build without its upload key or google-services.json (no push).
  */
-export function releaseSteps({ platform, number, web, env, hasGoogleServices }) {
+export function releaseSteps({ platform, number, web, env, hasGoogleServices, xcode = 0 }) {
   if (platform === "ios") {
     const archive = `build/release/ios-${number}.xcarchive`;
     const project = ["-project", "ios/App/App.xcodeproj"];
@@ -119,7 +125,9 @@ export function releaseSteps({ platform, number, web, env, hasGoogleServices }) 
       [
         "xcodebuild",
         [...project, "-scheme", "App", "-configuration", "Release", "-destination", "generic/platform=iOS",
-          "-archivePath", archive, "-allowProvisioningUpdates", "archive", `CURRENT_PROJECT_VERSION=${number}`],
+          "-archivePath", archive, "-allowProvisioningUpdates", "archive",
+          ...(swiftConditions({ xcode }) ? [`APP_SWIFT_CONDITIONS=${swiftConditions({ xcode })}`] : []),
+          `CURRENT_PROJECT_VERSION=${number}`],
         web,
       ],
       [
@@ -137,21 +145,42 @@ export function releaseSteps({ platform, number, web, env, hasGoogleServices }) 
   return [["./gradlew", ["bundleRelease", `-PcaretookVersionCode=${number}`], `${web}android`]];
 }
 
+/** The first Xcode whose kit has the phone's own model reading a picture. */
+export const IMAGE_MODEL_XCODE = 27;
+
+/** Xcode's major version on this machine, as `xcodebuild -version` says it; 0 when it can't be told. */
+export function xcodeMajor(run = (command, args) => spawnSync(command, args, { encoding: "utf8" })) {
+  const result = run("xcodebuild", ["-version"]);
+  return result?.status === 0 ? Number(/^Xcode (\d+)/m.exec(result.stdout ?? "")?.[1] ?? 0) : 0;
+}
+
+/**
+ * What the app's Swift is compiled with (the project's `APP_SWIFT_CONDITIONS`): `LABEL_CHECK` only for the label
+ * check, `IMAGE_MODEL` only by Xcode's version, whichever build it is.
+ */
+export const swiftConditions = ({ labelCheck = false, xcode = 0 }) =>
+  [labelCheck && "LABEL_CHECK", xcode >= IMAGE_MODEL_XCODE && "IMAGE_MODEL"].filter(Boolean).join(" ");
+
 /** The label check's own app id, so it installs beside Caretook. */
 export const LABEL_CHECK_ID = "com.caretook.app.scancheck";
 
 /** The command that builds the label check's app after the sync, as `releaseSteps`' are. */
-export const labelCheckStep = (platform, web) =>
+export const labelCheckStep = (platform, web, { unsigned = false, xcode = 0 } = {}) =>
   platform === "ios"
     ? [
         "xcodebuild",
         ["-project", "ios/App/App.xcodeproj", "-scheme", "App", "-configuration", "Debug",
           "-destination", "generic/platform=iOS", "-derivedDataPath", "build/label-check",
-          "-allowProvisioningUpdates", "-quiet", "build", `APP_ID=${LABEL_CHECK_ID}`,
+          // GitHub's build has no certificate and makes no signature: this Mac signs what it built
+          // (.github/workflows/label-check-build.yml).
+          ...(unsigned
+            ? ["CODE_SIGNING_ALLOWED=NO", "CODE_SIGNING_REQUIRED=NO", "CODE_SIGN_IDENTITY="]
+            : ["-allowProvisioningUpdates"]),
+          "-quiet", "build", `APP_ID=${LABEL_CHECK_ID}`,
           "APP_ENTITLEMENTS=App/ScanCheck.entitlements", "APP_DISPLAY_NAME=Label check",
           // Only this build compiles what is fenced by LABEL_CHECK (ModelPicker.swift): the app's own setting, as
           // one of Xcode's on the command line would reach the packages too.
-          "APP_SWIFT_CONDITIONS=LABEL_CHECK"],
+          `APP_SWIFT_CONDITIONS=${swiftConditions({ labelCheck: true, xcode })}`],
         web,
       ]
     : ["./gradlew", ["assembleDebug", `-PcaretookLabelCheck=${LABEL_CHECK_ID}`], `${web}android`];
@@ -218,7 +247,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const studioJava = "/Applications/Android Studio.app/Contents/jbr/Contents/Home";
   const toolEnv = { ...env, JAVA_HOME: env.JAVA_HOME || studioJava };
   if (options.labelCheck) {
-    const [command, args, cwd] = labelCheckStep(options.platform, web);
+    const [command, args, cwd] = labelCheckStep(options.platform, web, {
+      unsigned: env.LABEL_CHECK_UNSIGNED === "1",
+      xcode: options.platform === "ios" ? xcodeMajor() : 0,
+    });
     run(command, args, { cwd, env: toolEnv });
   }
   if (options.release) {
@@ -231,6 +263,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         web,
         env,
         hasGoogleServices: existsSync(`${web}android/app/google-services.json`),
+        xcode: options.platform === "ios" ? xcodeMajor() : 0,
       });
     } catch (error) {
       console.error(error.message);
