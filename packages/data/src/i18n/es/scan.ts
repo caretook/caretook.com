@@ -392,10 +392,16 @@ export default {
     display: {
       title: "Escanear una lectura",
       fill: "Llena el contorno con el aparato, de frente",
+      // A scale's outline is round its screen, not the whole scale.
+      fillScreen: "Llena el contorno con la pantalla, de frente",
       notRead: "No se leyó",
       better: "Más cerca y de frente se lee mejor.",
       which: "¿Qué lectura?",
       noPhoto: "No se pudo tomar la foto. Inténtalo de nuevo.",
+      // The live camera can't run here. Only a camera that stopped leaves the phone's own camera to open.
+      denied: "Caretook no puede usar la cámara. Actívala en la configuración de tu teléfono.",
+      restricted: "Este teléfono no permite usar la cámara.",
+      stopped: "La cámara se detuvo. Tomar foto abre la cámara de tu teléfono.",
     },
     label: {
       nameRead: "Se leyó “{{text}}”. ¿Es uno de estos?",
