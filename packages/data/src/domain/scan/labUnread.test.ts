@@ -979,6 +979,107 @@ describe("a row ticks only on what is proved", () => {
       ).toEqual([]);
   });
 
+  it("a Spanish word for a date makes a two-way date ask wherever the date stands from it", () => {
+    const day = (...lines: string[]) =>
+      readAsIs({
+        lines: typed(
+          ...lines,
+          "Examen\tResultado\tUnidades\tRango de referencia",
+          "Sodio\t140\tmmol/L\t136 - 145",
+        ),
+        barcodes: [],
+      }).map((row) => [row.reading.values.day ?? null, row.reading.unsure.includes("day")]);
+    for (const over of [
+      // A row of labels over a row of values.
+      ["Paciente\tFecha de nacimiento\tFecha de toma", "Ana Robledo\t02/01/1950\t03/04/2026"],
+      ["Paciente\tFecha de toma", "Ana Robledo\t03/04/2026"],
+      // A colon in a cell of its own.
+      ["Fecha de toma\t:\t03/04/2026"],
+      ["Fecha de toma", ":", "03/04/2026"],
+      // A label cut short, and written out.
+      ["F. Extracción: 03/04/2026"],
+      ["F Extraccion 03/04/2026"],
+      ["F. de extracción: 03/04/2026"],
+    ])
+      expect(day(...over), over.join(" / ")).toEqual([[null, true]]);
+    expect(day("Fecha de toma\t:\t25/04/2026")).toEqual([["2026-04-25", false]]);
+  });
+
+  it("a date under its label is the cell that stands under it most, and an unread reported date under rows is a rival", () => {
+    const at = (text: string, left: number, right: number, top: number) => ({
+      text,
+      box: { x: left, y: top, width: right - left, height: 10 },
+    });
+    const rows = readAsIs({
+      lines: [
+        at("Patient", 0, 60, 0),
+        at("DOB", 200, 240, 0),
+        at("Collected", 300, 380, 0),
+        at("M. Quillfeather", 0, 120, 14),
+        at("01/02/1950 (76 yrs)", 200, 330, 14),
+        at("03/04/2026", 340, 420, 14),
+        at("Test", 0, 40, 40),
+        at("Result", 200, 250, 40),
+        at("Units", 300, 350, 40),
+        at("Reference range", 400, 500, 40),
+        at("Sodium", 0, 60, 54),
+        at("140", 200, 230, 54),
+        at("mmol/L", 300, 360, 54),
+        at("136 - 145", 400, 470, 54),
+      ],
+      barcodes: [],
+    });
+    expect(rows.map((row) => [row.reading.values.name, row.reading.values.day])).toEqual([
+      ["Sodium", "2026-03-04"],
+    ]);
+    const HEADS = "Prueba\tResultado\tUnidades";
+    expect(
+      readAsIs({
+        lines: typed(
+          "Fecha de toma: 25/01/2026",
+          HEADS,
+          "Sodio\t140\tmmol/L",
+          "Fecha de reporte: 03/02/2026",
+          HEADS,
+          "Glucosa\t96\tmg/dL",
+        ),
+        barcodes: [],
+      }).map((row) => [row.reading.values.name, row.reading.unsure.includes("day")]),
+    ).toEqual([
+      ["Sodio", false],
+      ["Glucosa", true],
+    ]);
+  });
+
+  it("words alone over a row may be the start of its name: the row is for a look by its name, a heading's row is not", () => {
+    const names = (...lines: string[]) =>
+      readAsIs({
+        lines: typed("Collected: 2026-03-04", "Test\tResult\tUnits\tReference range", ...lines),
+        barcodes: [],
+      }).map((row) => [row.reading.values.name, row.reading.unsure.includes("name")]);
+    const NA = "Sodium\t140\tmmol/L\t136 - 145";
+    for (const [over, under] of [
+      ["Estimated Average", "Glucose\t126\tmg/dL\t70 - 99"],
+      ["Non-HDL", "Cholesterol\t133\tmg/dL\t0 - 159"],
+      ["Urine", "Creatinine\t112\tmg/dL\t20 - 300"],
+      ["Absolute", "Neutrophils\t3.6\t10^3/uL\t1.5 - 7.8"],
+    ] as const) {
+      const name = under.split("\t")[0];
+      // Between two rows, and first under the header.
+      expect(names(NA, over, under, "Potassium\t4.1\tmmol/L\t3.5 - 5.1").slice(1), over).toEqual([
+        [name, true],
+        ["Potassium", false],
+      ]);
+      expect(names(over, under), over).toEqual([[name, true]]);
+    }
+    // A panel's heading is nobody's name.
+    for (const heading of ["Lipid Panel", "Chemistry", "Kidney function", "CHEMISTRY", "Lipids:"])
+      expect(names(NA, heading, "Glucose\t96\tmg/dL\t70 - 99"), heading).toEqual([
+        ["Sodium", false],
+        ["Glucose", false],
+      ]);
+  });
+
   it("flagged or not, a value far outside its range is for a look", () => {
     expect(
       pasted(
