@@ -2608,7 +2608,10 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     // Only a lab's table ends so: lines with no header over them are each judged by their own shape, and a
     // pasted page's menu ("Medications") is over no table. A new page starts on again.
     if (off && at > 0 && pageOf(at) !== pageOf(at - 1)) off = false;
-    if (heading && OTHER_SECTION.test(heading) && (table || across || off)) {
+    // In a table a heading stands where its names do: a word alone under another column is that cell's end
+    // (a range wrapped to "Goal" under "<100").
+    const aside = !!table && !!heading && columnAt(table.columns, row.places[0]!)?.column.kind !== "name";
+    if (heading && !aside && OTHER_SECTION.test(heading) && (table || across || off)) {
       [table, across, last, off] = [null, null, null, true];
       continue;
     }

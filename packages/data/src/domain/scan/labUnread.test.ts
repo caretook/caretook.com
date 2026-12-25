@@ -2342,3 +2342,24 @@ describe("a later page of the same report", () => {
     expect(read(two, next("ZX-20041", "Page 2 of 2")).at(-1)).toEqual(ASKS);
   });
 });
+
+describe("a word alone under a column that isn't the names' (B-3717)", () => {
+  const names = (lines: ReturnType<typeof at>[]) =>
+    readAsIs({ lines, barcodes: [] }).map((row) => row.reading.values.name);
+  const table = (word: string, x: number) => [
+    at(0, 0, "Collected: 2026-03-04"),
+    ...["Test", "Result", "Units", "Reference Range"].map((head, i) => at(i * 200, 1, head)),
+    ...["LDL Cholesterol", "131", "mg/dL", "<100"].map((cell, i) => at(i * 200, 2, cell)),
+    at(x, 3, word),
+    ...["Sodium", "140", "mmol/L", "135-145"].map((cell, i) => at(i * 200, 4, cell)),
+    ...["Potassium", "4.2", "mmol/L", "3.5-5.1"].map((cell, i) => at(i * 200, 5, cell)),
+  ];
+
+  it("is no heading that ends the results: the rows under it are still read", () => {
+    expect(names(table("Goal", 600))).toEqual(["LDL Cholesterol", "Sodium", "Potassium"]);
+  });
+
+  it("is one where the names stand", () => {
+    expect(names(table("Medications", 0))).toEqual(["LDL Cholesterol"]);
+  });
+});
