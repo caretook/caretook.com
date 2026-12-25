@@ -203,7 +203,7 @@ describe("Log", () => {
     );
   });
 
-  test("a scheduled one opens the Dose sheet on it, and closing it comes back to the page", async () => {
+  test("a scheduled one opens the Dose sheet on it, and closing it comes back to the page; a dose saved in that sheet offers Undo on the page, which takes back that dose", async () => {
     const device = await open(medicationUrl(LISINOPRIL.id));
     await userEvent.click(await found(LOG));
     await expect.element(page.getByRole("dialog", { name: "Log a dose" })).toBeVisible();
@@ -211,10 +211,7 @@ describe("Log", () => {
     await userEvent.keyboard("{Escape}");
     await expect.poll(() => device.location()).toBe(medicationUrl(LISINOPRIL.id));
     await waitUntil(onPage, "the page again");
-  });
 
-  test("a dose saved in that sheet offers Undo on the page, which takes back that dose", async () => {
-    const device = await open(medicationUrl(LISINOPRIL.id));
     const doses = async () =>
       (await device.query<DoseRow>(DOSES_SQL)).filter((d) => d.medicationId === LISINOPRIL.id).length;
     const before = await doses();
@@ -294,6 +291,17 @@ describe("deleted by someone else", () => {
     await expect.poll(device.location).toBe(LIST);
   };
 
+  /** From the list, undeleted as a sync would bring it, and its page again. */
+  const bringBack = async (device: Awaited<ReturnType<typeof open>>) => {
+    await device.sync([LISINOPRIL]);
+    await userEvent.click(
+      await found(() =>
+        document.querySelector<HTMLElement>(`main a[href="${medicationUrl(LISINOPRIL.id)}"]`),
+      ),
+    );
+    await waitUntil(() => onPage() && medPage().actions, "the page");
+  };
+
   test("between the loader's read and the first paint: the same", async () => {
     const loads = medicationPage.clientLoader;
     const device = await open(medicationUrl(LISINOPRIL.id), {
@@ -326,26 +334,22 @@ describe("deleted by someone else", () => {
     await saysDeleted(device);
   });
 
-  test("with the ⋯ menu open: it closes", async () => {
+  test("with the ⋯ menu open: it closes; the Discontinue… dialog closes the same; with the Delete dialog open it closes and focus goes to the notice's link", async () => {
     const device = await openAsWriter();
     await userEvent.click(await found(menu));
     await found(() => menuItem("Delete"));
     await device.sync([deletedByAnother]);
     await saysDeleted(device);
-  });
 
-  // Discontinue… is a form; a confirm's dialog is the next test's.
-  test("with the Discontinue… dialog open: it closes", async () => {
-    const device = await openAsWriter();
+    // Discontinue… is a form.
+    await bringBack(device);
     await pageAction(TITLE, "Discontinue…");
     await waitUntil(() => dialogButton("Cancel"), "the dialog");
     await device.sync([deletedByAnother]);
     await saysDeleted(device);
-  });
 
-  // Focus in any of the page's dialogs or its menu moves the same way: Delete's dialog stands for them.
-  test("with the Delete dialog open: it closes, and focus goes to the notice's link", async () => {
-    const device = await openAsWriter();
+    // Focus in any of the page's dialogs or its menu moves the same way: Delete's dialog stands for them.
+    await bringBack(device);
     await pageAction(TITLE, "Delete");
     await waitUntil(() => dialogButton("Cancel"), "the dialog");
     await waitUntil(() => OPEN_DIALOG()?.contains(document.activeElement), "focus in the dialog");

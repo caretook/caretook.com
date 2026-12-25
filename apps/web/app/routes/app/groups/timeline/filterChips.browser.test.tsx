@@ -184,7 +184,7 @@ describe("filter chips", () => {
       await expect.poll(chipIds).toEqual(["author", `tag:${URGENT.id}`]);
     });
 
-    test("the result line counts what the timeline lists; Clear all takes every choice off, and Undo puts them back", async () => {
+    test("the result line counts what the timeline lists; Clear all takes every choice off, and Undo puts them back; a kind icon tap replaces Kind and keeps the tag, and Undo restores both kinds", async () => {
       const query = `?kind=note&kind=symptom&tag=${URGENT.id}`;
       const device = await open(query);
       await waitUntil(() => rows().length === 2, "the two tagged entries");
@@ -199,13 +199,9 @@ describe("filter chips", () => {
       await undo();
       await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}${query}`);
       await waitUntil(() => rows().length === 2, "the filtered rows again");
-    });
 
-    test("a kind icon tap replaces Kind and keeps the tag; Undo restores both kinds", async () => {
-      const query = `?kind=note&kind=symptom&tag=${URGENT.id}`;
-      const device = await open(query);
-      await waitUntil(() => rows().length === 2, "the two tagged entries");
-
+      // A kind icon tap replaces Kind and keeps the tag.
+      clearToasts();
       await userEvent.click(await found(() => rowOf("Symptom") && iconOf(rowOf("Symptom")!)));
       await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?kind=symptom&tag=${URGENT.id}`);
       await expect.poll(() => !!rowOf("Note")).toBe(false);
