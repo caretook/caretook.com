@@ -28,10 +28,10 @@ class DisplaySets: CAPPlugin, CAPBridgedPlugin {
         id.range(of: "^[A-Za-z0-9-]{1,64}$", options: .regularExpression) != nil
     }
 
-    /// The two files of answers a picture may have beside it: the model's, the still reader's.
+    /// The files of answers a picture may have beside it: the model's, the still reader's, a sheet's.
     private static func answersName(_ call: CAPPluginCall) -> String {
         let named = call.getString("answers") ?? ""
-        return ["text", "full.text"].contains(named) ? named : "model"
+        return ["text", "full.text", "sheet"].contains(named) ? named : "model"
     }
 
     private static func pictureFile(_ folder: URL, _ id: String) -> URL? {
@@ -72,7 +72,8 @@ class DisplaySets: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    /// One picture's file as it is (`data`, base64) and the kind of device its note says (`device`).
+    /// One picture's file as it is (`data`, base64), the kind of device its note says (`device`) and the note
+    /// whole (`note`: a sheet's names its columns and may hold its question).
     @objc func picture(_ call: CAPPluginCall) {
         let name = call.getString("folder") ?? ""
         let id = call.getString("id") ?? ""
@@ -81,12 +82,15 @@ class DisplaySets: CAPPlugin, CAPBridgedPlugin {
             guard Self.isId(id), let file = Self.pictureFile(folder, id), let data = try? Data(contentsOf: file)
             else { return call.resolve(["failed": "photo"]) }
             let note = Self.json(folder.appendingPathComponent("\(id).json"))
-            call.resolve(["data": data.base64EncodedString(), "device": note?["device"] as? String ?? ""])
+            call.resolve([
+                "data": data.base64EncodedString(), "device": note?["device"] as? String ?? "",
+                "note": note ?? [:]
+            ])
         }
     }
 
-    /// Writes what the page was told of the picture `id` (`said`) beside it, as `<id>.model.json` or
-    /// `<id>.text.json` or `<id>.full.text.json`. Answers `ok` or `failed`.
+    /// Writes what the page was told of the picture `id` (`said`) beside it, as `<id>.model.json`,
+    /// `<id>.text.json`, `<id>.full.text.json` or `<id>.sheet.json`. Answers `ok` or `failed`.
     @objc func keep(_ call: CAPPluginCall) {
         let name = call.getString("folder") ?? ""
         let id = call.getString("id") ?? ""
