@@ -2332,7 +2332,9 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       // A line with no header over it is a row too, though it joins `found` only at the end.
       const row = found.find((one) => one.at === k);
       const waits = !row && loose.some((one) => one.at === k) && !otherDays(k).length;
-      if (waits || (row && !(row.doubt && otherDays(k).length))) readUnder = true;
+      // One whose day its own table gives (a date's column, a date down the side) is a row for certain, even
+      // where that date can't be read.
+      if (waits || (row && !(row.doubt && otherDays(k).length && !row.dated))) readUnder = true;
       else if (readUnder && pageOf(k) === page && otherDays(k).some((day) => day !== chosen.day))
         return { day: null, mixed: true };
     }
@@ -2365,7 +2367,13 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     if (!row.reading.unsure.includes("name"))
       row.reading = { ...row.reading, unsure: [...row.reading.unsure, "name"] };
   };
-  const found: (ScanRow<LabKey> & { at: number; last: number; table?: Table; shown?: boolean })[] = [];
+  const found: (ScanRow<LabKey> & {
+    at: number;
+    last: number;
+    table?: Table;
+    shown?: boolean;
+    dated?: true;
+  })[] = [];
   const loose: { row: Loose; at: number; last?: number }[] = [];
   // A date alone on its line, that no line over it says is a birth or a printing: a stacked block's day when
   // it stands inside the block, or over it with no surer date on the page. For a look, since nothing names it.
@@ -2512,6 +2520,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
         : (unsure || long || left.length > 0 || fields.length > 0) && { doubt: "unsure" as const }),
       ...(!more.past && !unsure && !long && !left.length && fields.length > 0 && { byField: true as const }),
       ...(from && { table: from.table, shown: from.shown || !!parted?.lab }),
+      ...(column !== undefined && { dated: true as const }),
     });
     return left.length > 0 || fields.some((key) => key !== "day");
   };
@@ -2851,7 +2860,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
   return found
     .filter((row) => !row.table || !logs.has(row.table))
     .sort((a, b) => a.at - b.at)
-    .map(({ at: _, last: __, table: ___, shown: ____, ...row }) => row);
+    .map(({ at: _, last: __, table: ___, shown: ____, dated: _____, ...row }) => row);
 }
 
 const SPANISH_LINE = /\b(?:valor|resultado|rango|referencia|fecha|paciente|laboratorio)\b/;

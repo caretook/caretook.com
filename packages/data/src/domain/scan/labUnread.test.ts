@@ -2250,4 +2250,24 @@ describe("what a page takes from the whole file (B-3736)", () => {
       expect(read(DAY_FIRST, A).at(-1)).toEqual(["Calcium", "9.4", undefined, true]);
     }
   });
+
+  it("a row whose date its own table gives still counts as read under the page's date where that date can't be read", () => {
+    const A = (between: string) => [
+      "Collected: 2026-03-04",
+      "Date\tGlucose (mmol/L)\tAlbumin (mg/dL)",
+      "05/06/2026\t101\t102",
+      between,
+      "Ferritin",
+      "310 ng/mL",
+      "Reference: 100-900",
+    ];
+    for (const between of ["Reported: 2026-01-09", "2026-01-09"]) {
+      const ferritin = read(A(between)).at(-1);
+      expect(
+        read(A(between), DAY_FIRST).find(([name]) => name === "Ferritin"),
+        between,
+      ).toEqual(ferritin);
+      expect(read(DAY_FIRST, A(between)).at(-1), between).toEqual(ferritin);
+    }
+  });
 });
