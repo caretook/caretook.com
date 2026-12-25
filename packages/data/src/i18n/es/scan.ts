@@ -293,10 +293,13 @@ export default {
       leadUndated_many: "{{count}} más no tienen fecha: elige su día.",
       leadUndated_other: "{{count}} más no tienen fecha: elige su día.",
       dayLabel: "Día de estos resultados",
+      askSameDay: "¿Se tomaron el mismo día que los resultados con fecha?",
+      askSaidDay: "Dice «{{value}}». ¿Se tomaron ese día?",
       checking: "Comprobando qué resultados ya están aquí…",
       unchecked:
         "No se pudo comprobar qué resultados ya están aquí: busca los que ya tienes antes de agregarlos.",
       askWhich: "Se leyó «{{value}}». ¿Qué número es?",
+      askDay: "Se leyó «{{value}}». ¿Qué día es?",
       twoWays: "Primero elige qué número es.",
       noDayYet: "Aún no se sabe el día de este resultado, así que no se puede agregar.",
       yes: "Sí, {{value}}",

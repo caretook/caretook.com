@@ -9,6 +9,7 @@ export {
   ScanReview,
   type ReviewField,
   type ReviewOne,
+  type ReviewQuestion,
   type ReviewSaved,
   type ReviewWords,
 } from "./ScanReview";

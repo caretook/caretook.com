@@ -24,6 +24,7 @@ import {
   wavedIn,
 } from "~/lib/scan/asideRows";
 import {
+  clear,
   asksLook,
   canTick,
   doneRow,
@@ -38,6 +39,7 @@ import {
   tickRow,
   tickRows,
   weighAgain,
+  twins,
 } from "~/lib/scan/reviewRows";
 import { NamePicks } from "./NamePicks";
 import { ReviewAside, ReviewAsk, ReviewHeld, ReviewSeen } from "./ReviewAside";
@@ -100,8 +102,11 @@ export type ReviewWords<Key extends string> = {
   note?: (row: ReviewRow<Key>) => string | null;
   /** A warning on a row as its values stand, right under its name (an allergy it matches). It blocks nothing. */
   warn?: (values: Partial<Record<Key, string>>) => string | null;
-  /** The line under the title, in place of how many were found: what these rows are and where they go. */
-  lead?: string;
+  /**
+   * The line under the title, in place of how many were found: what these rows are and where they go; by the
+   * rows as they stand, where an answer changes it (a day picked for a date that read two ways).
+   */
+  lead?: string | ((rows: readonly ReviewRow<Key>[]) => string);
   /**
    * What a value in doubt is asked (`ReviewCompact`): what was read, and with `yes` the answer that takes it as
    * it stands, or as `value` where what was read can't be kept as it is. Without `yes` it can only be set right.
@@ -152,7 +157,27 @@ export type ReviewGroups<Key extends string> = {
   count: (count: number) => string;
   /** One record's check only: a heading's "Tick all" is there from this many rows to tick. */
   tickFrom?: number;
+  /**
+   * A row whose `by` value is in doubt because what the page prints for it reads more than one way (a date,
+   * the day or the month first): asked once over the rows that print the same, never row by row. `key` names
+   * the question, `title` is what was printed, the rows' heading until it is answered; `said` the question;
+   * `picks` the answers, each the value `by` takes and the `way` of reading it is: one answer goes for every
+   * question asked `together` with it (one page's dates) that nobody answered by hand.
+   */
+  ask?: (values: Partial<Record<Key, string>>) => ReviewQuestion | null;
 };
+
+/** What a heading in doubt is asked (`ReviewGroups.ask`). */
+export type ReviewQuestion = {
+  key: string;
+  title: string;
+  said: string;
+  together?: string;
+  picks: readonly { label: string; value: string; way: string }[];
+};
+
+/** The rows under one heading whose own value is in doubt, as the page was read: `asked` where it is a question. */
+type Doubted = { key: string; asked: boolean; together?: string; ids: readonly number[] };
 
 /**
  * A day for the whole page, asked once under the review's title: `value` is the day it opens with ("YYYY-MM-DD",
@@ -163,9 +188,80 @@ export type ReviewDay<Key extends string = string> = {
   value: string | null;
   /** The field whose doubt a picked day settles in every row: a row with nothing else against it ticks then. */
   settles?: Key;
+  /**
+   * A day the page itself gives a reason to offer (the one day its dated rows have): `said` asks, and one tap
+   * on `label` picks `value`, as a heading's answers do. The field stays for any other day.
+   */
+  offer?: { said: string; label: string; value: string };
 };
 
 /** What a save answers: done, or why not, and for which of the rows it was given. */
+// Here and not in reviewRows.ts: the build puts every small module of lib/ the app's first screen can reach in
+// what each /app page loads, and only this screen takes a page's answer back.
+/**
+ * A row with nothing against it but the doubt of one field that is asked over its heading, never in the row (its
+ * day's): named, that field alone in doubt, neither in the group nor a twin.
+ */
+export const clearBut = <Key extends string>(row: ReviewRow<Key>, key: Key, rules: ReviewRules<Key>) =>
+  canTick(row, rules) &&
+  row.unsure.length > 0 &&
+  row.unsure.every((one) => one === key) &&
+  row.doubt === "unsure" &&
+  !!row.byField &&
+  !row.here &&
+  !row.twice;
+
+/** A heading's "Tick all" is there from this many rows to tick: one row is ticked by its own tick. */
+export const TICK_HEADING_FROM = 2;
+
+/**
+ * What "Tick all" does under a heading whose own value is in doubt (a date that may be another report's): as
+ * `tickAllOf`, taking the rows with nothing against them but that (`clearBut`). The tap is the person's yes to
+ * the heading.
+ */
+export function tickAllBut<Key extends string>(
+  rows: readonly ReviewRow<Key>[],
+  key: Key,
+  rules: ReviewRules<Key>,
+  from = TICK_HEADING_FROM,
+): { ids: number[]; look: number } | null {
+  const open = rows.filter((row) => !row.ticked);
+  const ids = open.filter((row) => clearBut(row, key, rules) || clear(row, rules)).map((row) => row.id);
+  return ids.length < from ? null : { ids, look: open.length - ids.length };
+}
+
+/**
+ * The rows after what was said for the whole page (`settleAll`) is taken back: the rows `ids` names lose that
+ * field's value and wait for it again, unticked; everything else of them stays (a value the person typed, a
+ * tick they took off). The others are weighed again for twins, as `settleAll` weighs them.
+ */
+export function takeBackAll<Key extends string>(
+  rows: readonly ReviewRow<Key>[],
+  ids: ReadonlySet<number>,
+  key: Key,
+  rules: ReviewRules<Key>,
+): ReviewRow<Key>[] {
+  const back = rows.map((row): ReviewRow<Key> => {
+    if (!ids.has(row.id)) return row;
+    const { [key]: _gone, ...values } = row.values;
+    const kept = values as Partial<Record<Key, string>>;
+    return {
+      ...row,
+      values: kept,
+      unsure: row.unsure.includes(key) ? row.unsure : [...row.unsure, key],
+      ...(!row.doubt && { doubt: "unsure" as const, byField: true }),
+      here: rules.isHere(kept),
+      ticked: false,
+    };
+  });
+  const twice = twins(back, rules);
+  return back.map((row, i) => {
+    if (ids.has(row.id) || twice[i]! === row.twice) return { ...row, twice: twice[i]! };
+    const now = { ...row, twice: twice[i]! };
+    return { ...now, ticked: !now.twice && !now.unticked && clear(now, rules) };
+  });
+}
+
 export type ReviewSaved = { ok: true } | { failed: string; row?: number };
 
 /**
@@ -249,6 +345,17 @@ export function ScanReview<Key extends string>({
   const [waved, setWaved] = useState<Waved | null>(() => (kept ? wavedIn(found, kept) : null));
   /** The page's day as picked: the one it opened with, until another is finished. */
   const [picked, setPicked] = useState(day?.value ?? "");
+  /** The offered day once tapped: the field shows it from then on. */
+  const [offered, setOffered] = useState(false);
+  /** The day in hand when the offer was tapped: taking the offer back gives it back. */
+  const [before, setBefore] = useState("");
+  /** How often the offer was tapped or taken back: the field is shown anew each time, never while typed in. */
+  const [turns, setTurns] = useState(0);
+  const pickDay = (next: string) => {
+    setPicked(next);
+    const key = day?.settles;
+    if (next && key) setRows((now) => settleAll(now, dayRows, key, next, rules));
+  };
   /**
    * The rows the page's day is said for: those in doubt by it as the review opened, with none read. A day the
    * page gave stays the row's, in doubt, for the person's own look: one pick never writes over it.
@@ -258,14 +365,56 @@ export function ScanReview<Key extends string>({
       new Set(
         // By the page as it was read, never by rows kept from an earlier look: those have the day said then,
         // and a day picked again must reach them too. A row's id is its place on the page.
+        // A row whose printed date is asked about (`ReviewGroups.ask`) waits for that answer, not this day.
         found.flatMap(({ reading }, id) =>
-          !!day?.settles && reading.unsure.includes(day.settles) && !reading.values[day.settles] ? [id] : [],
+          !!day?.settles &&
+          reading.unsure.includes(day.settles) &&
+          !reading.values[day.settles] &&
+          !groups?.ask?.(reading.values)
+            ? [id]
+            : [],
         ),
       ),
   );
-  /** A row whose one doubt is the day asked once over the rows: nothing in the row itself is to check. */
+  const by = one ? undefined : groups?.by;
+  /**
+   * The headings in doubt, each with its rows, by the page as it was read and in its order: a date that reads
+   * two ways (asked), or one that may be another report's. Fixed as the review opens: an answered heading
+   * stays where it is. Rows the group has already are folded away as any.
+   */
+  const [dated] = useState(() => {
+    const all = new Map<string, { key: string; asked: boolean; together?: string; ids: number[] }>();
+    if (!by || !groups) return [] as Doubted[];
+    found.forEach(({ reading }, id) => {
+      if (!reading.unsure.includes(by)) return;
+      const ask = groups.ask?.(reading.values);
+      // A row the group has already is folded away as any, but never one under a question: what it is here
+      // by may be the answer, so it stands with its heading and is weighed again with each answer.
+      if (!ask && !!words.hereMore && !!opened[id]?.here) return;
+      // With no value and no question, the page's one day is asked over all of them (`day`).
+      if (!ask && !reading.values[by]) return;
+      const key = ask ? `?${ask.key}` : groups.of(reading.values);
+      const group = all.get(key) ?? { key, asked: !!ask, together: ask?.together, ids: [] };
+      group.ids.push(id);
+      all.set(key, group);
+    });
+    return [...all.values()] as Doubted[];
+  });
+  const groupOf = (id: number) => dated.find((group) => group.ids.includes(id));
+  /**
+   * The questions answered by another's answer, not by hand: only these, and one nobody answered yet, take a
+   * later answer's way. One answered by hand, in this look or an earlier one, is never written over.
+   */
+  const [followed, setFollowed] = useState<ReadonlySet<string>>(new Set());
+  /** The row whose tick was tapped before its heading's question was answered: it says to answer first. */
+  const [nudged, setNudged] = useState<number | null>(null);
+  /** A row under a heading still asked about: it has no day to be saved on yet. */
+  const waits = (row: ReviewRow<Key>) => !!by && !!groupOf(row.id)?.asked && row.unsure.includes(by);
+  /** A row whose one doubt is asked once over the rows (the page's day, its heading's): nothing in the row itself is to check. */
   const dayOnly = (row: ReviewRow<Key>) =>
-    !!day?.settles && !!row.byField && row.unsure.length === 1 && row.unsure[0] === day.settles;
+    !!row.byField &&
+    row.unsure.length === 1 &&
+    (row.unsure[0] === day?.settles || (row.unsure[0] === by && !!groupOf(row.id)));
   const [saving, setSaving] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const out = useRef(false);
@@ -280,17 +429,28 @@ export function ScanReview<Key extends string>({
   const seen = one ? null : seenChange(found);
   const [oneByOne, setOneByOne] = useState(false);
   const askAnswer = !ask ? null : oneByOne ? "one" : askedNo(rows, ask) ? "no" : null;
-  // The foot counts one a question, beside the rows that ask for a look.
-  const toCheck = one ? 0 : unsettled(rows) + (ask?.ids.length && !askAnswer ? 1 : 0);
+  /** A row that asks nothing of itself: its heading asks for it, once. */
+  const headed = (row: ReviewRow<Key>) =>
+    !!by && !!groupOf(row.id) && row.unsure.length > 0 && row.unsure.every((key) => key === by);
+  // What is left to check, a thing each: a row with a doubt of its own, and a heading in doubt once for all
+  // the rows that only wait for it.
+  const toCheck = one
+    ? 0
+    : (ask?.ids.length && !askAnswer ? 1 : 0) +
+      rows.filter((row) => asksLook(row, rules) && !headed(row)).length +
+      dated.filter((group) =>
+        rows.some((row) => group.ids.includes(row.id) && asksLook(row, rules) && headed(row)),
+      ).length;
   // What the group had as the review opened stays folded: a row doesn't jump as it is typed in.
-  const folds = (row: ReviewRow<Key>) => !!words.hereMore && !!opened[row.id]?.here;
+  const folds = (row: ReviewRow<Key>) => !!words.hereMore && !!opened[row.id]?.here && !groupOf(row.id);
   const folded = one ? [] : rows.filter(folds);
   const allHere = rows.length > 0 && folded.length === rows.length;
   // The order of looking is fixed as the review opens: what opens ticked first, then what opens unticked,
   // those with no doubt of their own before those with one. An answered row stays where it is.
   const [order] = useState(() => {
     // One record stands alone, under no heading.
-    const shown = one ? [] : opened.filter((row) => !folds(row));
+    // Nor do the rows under a heading in doubt: they stand with it.
+    const shown = one ? [] : opened.filter((row) => !folds(row) && !groupOf(row.id));
     return lookOrder(shown, rules);
   });
   const byId = (ids: readonly number[]) => ids.flatMap((id) => rows.find((row) => row.id === id) ?? []);
@@ -298,16 +458,51 @@ export function ScanReview<Key extends string>({
   const keys = groups
     ? [...new Set(rows.filter((row) => !folds(row)).map((row) => groups.of(row.values)))]
     : [];
+  // Headings stand where the review opened with more than one: rows that take a heading's value later (the
+  // page's day, picked) count under it, and nothing jumps.
+  const [split] = useState(() => keys.length > 1);
   // What opens ticked stands as it will be saved: under its headings, the greatest key first.
   const sections =
-    groups && keys.length > 1
+    groups && split
       ? keys
           .sort()
           .reverse()
           .map((key) => ({ key, rows: sure.filter((row) => groups.of(row.values) === key) }))
           .filter((section) => section.rows.length > 0)
       : [{ key: "", rows: sure }];
-  const unticked = [...plain, ...doubted];
+  const asked = dated.flatMap((group) => byId(group.ids));
+  const unticked = [...asked, ...plain, ...doubted];
+  /**
+   * An answer to a heading's question: its rows take the value, and so does every other question of the page
+   * nobody answered by hand, read the same way (the order one date is written in is the report's).
+   */
+  const answer = (group: Doubted, pick: ReviewQuestion["picks"][number]) => {
+    if (!by || !groups?.ask || out.current) return;
+    flushSync(close);
+    setNudged(null);
+    const follows = (other: Doubted) =>
+      other !== group &&
+      other.asked &&
+      group.together !== undefined &&
+      other.together === group.together &&
+      (followed.has(other.key) ||
+        latest.current.some((row) => other.ids.includes(row.id) && row.unsure.includes(by)));
+    const led = dated.filter(follows);
+    const next = new Set(followed);
+    next.delete(group.key);
+    for (const other of led) next.add(other.key);
+    setFollowed(next);
+    setRows((now) =>
+      [group, ...led].reduce<ReviewRow<Key>[]>((rows, other) => {
+        const first = rows.find((row) => row.id === other.ids[0]);
+        const value =
+          other === group
+            ? pick.value
+            : first && groups.ask?.(first.values)?.picks.find(({ way }) => way === pick.way)?.value;
+        return value ? settleAll(rows, new Set(other.ids), by, value, rules) : rows;
+      }, now),
+    );
+  };
   /** A row away from its heading says which it is under. */
   const tagOf = (row: ReviewRow<Key>) =>
     groups && keys.length > 1 ? groups.title(groups.of(row.values)) : null;
@@ -414,7 +609,8 @@ export function ScanReview<Key extends string>({
 
   /** `look`: the row stands under "look closer", where its printed line shows without a tap. */
   const item = (row: ReviewRow<Key>, tag: string | null = null, look = false) => {
-    const error = refused?.row === row.id ? refused.message : undefined;
+    const error =
+      refused?.row === row.id ? refused.message : nudged === row.id ? t("review.pickDay") : undefined;
     if (open?.id === row.id)
       return (
         <OpenRow
@@ -454,6 +650,8 @@ export function ScanReview<Key extends string>({
         onTick={() => {
           flushSync(close);
           // A tick given or taken by hand is the person's: the aside's Undo leaves it.
+          // Under a question nobody answered yet the row has no day: the tick says to answer first.
+          if (waits(row)) return setNudged(row.id);
           setRows((now) => tickRow(now, row.id, rules));
         }}
       />
@@ -488,7 +686,9 @@ export function ScanReview<Key extends string>({
             )}
           </h2>
           <p className="text-muted text-sm" data-scan-lead="">
-            {one?.line ?? words.lead ?? t("review.found", { count: rows.length })}
+            {one?.line ??
+              (typeof words.lead === "function" ? words.lead(rows) : words.lead) ??
+              t("review.found", { count: rows.length })}
             {pages && ` ${t("firstPages", pages)}`}
           </p>
           {readAs && (
@@ -510,17 +710,48 @@ export function ScanReview<Key extends string>({
             <div data-scan-day={picked}>
               <InlineCalendars>
                 <DayField
+                  // Shown anew once the offered day is tapped: the field then holds that day.
+                  key={turns}
                   label={day.label}
                   name="scan-day"
-                  defaultValue={day.value}
+                  defaultValue={offered && day.offer ? day.offer.value : turns ? before || null : day.value}
                   required
-                  onChange={(next) => {
-                    setPicked(next);
-                    const key = day.settles;
-                    if (next && key) setRows((now) => settleAll(now, dayRows, key, next, rules));
-                  }}
+                  onChange={pickDay}
                 />
               </InlineCalendars>
+              {day.offer && (
+                <div className="space-y-1 pt-2 pb-1 text-sm" data-scan-ask-day="">
+                  <p>{day.offer.said}</p>
+                  <p className="flex flex-wrap gap-2">
+                    <Button
+                      size="sm"
+                      disabled={saving}
+                      pressed={picked === day.offer.value}
+                      data-scan-offer-day={day.offer.value}
+                      onClick={() => {
+                        // Pressed again, it takes the day back, as a chip does: its rows are as they opened.
+                        setTurns((now) => now + 1);
+                        if (picked === day.offer!.value) {
+                          setOffered(false);
+                          const key = day.settles;
+                          // The day typed or kept before the offer is the page's again; with none, none is.
+                          if (before) pickDay(before);
+                          else {
+                            setPicked("");
+                            if (key) setRows((now) => takeBackAll(now, dayRows, key, rules));
+                          }
+                          return;
+                        }
+                        setBefore(picked);
+                        setOffered(true);
+                        pickDay(day.offer!.value);
+                      }}
+                    >
+                      {day.offer.label}
+                    </Button>
+                  </p>
+                </div>
+              )}
             </div>
           )}
         </div>
@@ -568,15 +799,20 @@ export function ScanReview<Key extends string>({
           {one && <ul>{rows.map((row) => item(row))}</ul>}
           {sure.length > 0 && unticked.length > 0 && (
             <h3 className="pt-2 pb-1 font-semibold" data-scan-part="ticked">
-              {t("review.ticked", { count: sure.filter((row) => row.ticked).length })}
+              {t("review.ticked", { count: [...sure, ...unticked].filter((row) => row.ticked).length })}
             </h3>
           )}
           {sections.map((section) => (
-            <section key={section.key} data-scan-group={groups && keys.length > 1 ? section.key : undefined}>
-              {groups && keys.length > 1 && (
+            <section key={section.key} data-scan-group={groups && split ? section.key : undefined}>
+              {groups && split && (
                 <h4 className="bg-base-200 -mx-4 flex items-baseline justify-between gap-2 px-4 py-2 font-semibold">
                   {groups.title(section.key)}
-                  <span className="text-muted text-sm font-normal">{groups.count(section.rows.length)}</span>
+                  <span className="text-muted text-sm font-normal">
+                    {groups.count(
+                      rows.filter((row) => !folds(row) && row.ticked && groups.of(row.values) === section.key)
+                        .length || section.rows.length,
+                    )}
+                  </span>
                 </h4>
               )}
               <ul className="divide-base-300 divide-y">{section.rows.map((row) => item(row))}</ul>
@@ -587,7 +823,7 @@ export function ScanReview<Key extends string>({
               {/* After a No to the list's question every row may stand ticked: a part of none has no title. Where
                   the No left rows, the part splits without a row moving: what it ticked is titled as ticked, and
                   the part's own title stands lower, right over the first row still unticked (`left`). */}
-              {!(askAnswer === "no" && unticked.every((row) => row.ticked)) && (
+              {ask && !(askAnswer === "no" && unticked.every((row) => row.ticked)) && (
                 <h3
                   className={`pb-1 font-semibold ${sure.length ? "border-base-300 mt-2 border-t pt-4" : "pt-2"}`}
                   data-scan-part-title={left === undefined ? "unticked" : "ticked"}
@@ -597,6 +833,89 @@ export function ScanReview<Key extends string>({
                     : t("review.ticked", { count: unticked.filter((row) => row.ticked).length })}
                 </h3>
               )}
+              {/* With none left unticked the title goes; the rows stay where they stand. */}
+              {!ask && (unticked.some((row) => !row.ticked) || !sure.length) && (
+                <h3
+                  className={`pb-1 font-semibold ${sure.length ? "border-base-300 mt-2 border-t pt-4" : "pt-2"}`}
+                >
+                  {/* All of them ticked since (the page's day picked), with no ticked part over them: the
+                      title says what they are now. */}
+                  {unticked.some((row) => !row.ticked)
+                    ? t("review.unticked", { count: unticked.filter((row) => !row.ticked).length })
+                    : t("review.ticked", { count: unticked.length })}
+                </h3>
+              )}
+              {by &&
+                groups &&
+                dated.map((group) => {
+                  const own = byId(group.ids);
+                  const [first] = own;
+                  if (!first) return null;
+                  const waiting = own.some((row) => row.unsure.includes(by));
+                  const question = group.asked ? groups.ask?.(first.values) : null;
+                  // Asked: in doubt until answered. Else until its rows are ticked: the tick is the yes to it.
+                  const marked = group.asked
+                    ? waiting
+                    : own.some((row) => !row.ticked && row.unsure.includes(by));
+                  const alone = own.filter((row) => !clearBut(row, by, rules) && row.unsure.length > 0);
+                  return (
+                    <section
+                      key={group.key}
+                      data-scan-dated={group.asked && waiting ? "" : groups.of(first.values)}
+                      data-scan-doubted={marked ? "open" : "settled"}
+                    >
+                      <h4 className="bg-base-200 -mx-4 flex items-baseline justify-between gap-2 px-4 py-2 font-semibold">
+                        <span className="flex min-w-0 items-center gap-1">
+                          {marked && <Doubt />}
+                          {/* Until it is answered, the date as it was read: never a day nobody proved. */}
+                          {question && waiting ? question.title : groups.title(groups.of(first.values))}
+                          {marked && <span className="sr-only">{t("review.inDoubt")}</span>}
+                        </span>
+                        <span className="text-muted text-sm font-normal">{groups.count(own.length)}</span>
+                      </h4>
+                      {/* The answers stay after one is picked, the picked one pressed: a heading has no row to
+                          open, so this is where it is changed (a number's pick goes, and a tap on the value
+                          opens its row). */}
+                      {question && (
+                        <div className="space-y-1 pt-2 pb-1 text-sm" data-scan-ask-group="">
+                          <p>{question.said}</p>
+                          <p className="flex flex-wrap gap-2">
+                            {question.picks.map((pick) => (
+                              <Button
+                                key={pick.value}
+                                size="sm"
+                                disabled={saving}
+                                pressed={!waiting && first.values[by] === pick.value}
+                                data-scan-pick-group={pick.value}
+                                onClick={() => answer(group, pick)}
+                              >
+                                {pick.label}
+                              </Button>
+                            ))}
+                          </p>
+                        </div>
+                      )}
+                      <ul className="divide-base-300 divide-y">
+                        {/* A row with a doubt of its own shows its printed line, as any under "look closer". */}
+                        {own.map((row) => item(row, null, alone.includes(row)))}
+                        {!(group.asked && waiting) && (
+                          <TickAll
+                            rows={own}
+                            all={tickAllBut(own, by, rules)}
+                            disabled={saving}
+                            onTick={(ids, on) => {
+                              flushSync(close);
+                              const named = latest.current.filter((row) => ids.includes(row.id));
+                              const taken = on ? (tickAllBut(named, by, rules, 1)?.ids ?? []) : ids;
+                              setRows((now) => tickRows(now, taken, on));
+                              return taken;
+                            }}
+                          />
+                        )}
+                      </ul>
+                    </section>
+                  );
+                })}
               {plain.length > 0 && words.reason && (
                 <p className="text-muted pb-1 text-sm" data-scan-reason="">
                   {words.reason}
@@ -608,7 +927,7 @@ export function ScanReview<Key extends string>({
                     It never takes a row with a doubt of its own. */}
                 <TickAll
                   rows={plain}
-                  rules={rules}
+                  all={tickAllOf(plain, rules)}
                   disabled={saving}
                   onTick={(ids, on) => {
                     // The open row keeps its boxes first. The button was drawn before that: of the rows it
@@ -711,18 +1030,18 @@ export function ScanReview<Key extends string>({
  */
 function TickAll<Key extends string>({
   rows,
-  rules,
+  all,
   disabled,
   onTick,
 }: {
   rows: readonly ReviewRow<Key>[];
-  rules: ReviewRules<Key>;
+  /** What a tap would tick (`tickAllOf`, or a heading's `tickAllBut`); null with too few. */
+  all: { ids: number[]; look: number } | null;
   disabled: boolean;
   /** Ticks or unticks these rows, and gives back the ones it did: fewer, where a box still open changed one. */
   onTick: (ids: readonly number[], on: boolean) => readonly number[];
 }) {
   const t = useText(scanText);
-  const all = tickAllOf(rows, rules);
   const [tickedAll, setTickedAll] = useState<readonly number[] | null>(null);
   const undo = tickedAll?.every((id) => rows.find((row) => row.id === id)?.ticked) ? tickedAll : null;
   if (!undo && !all) return null;
