@@ -616,8 +616,8 @@ test("a warning on a row's name shows under it at rest and under its box while t
     .toContain("Zulu");
 });
 
-// One record's quick check (`one`): the promises of the check scan-labs kept apart (`ScanReviewOne`, gone at the
-// merge), held by the one built on the page's own rows.
+// One record's quick check (`one`): the promises of the check once kept apart (`ScanReviewOne`, gone at a merge),
+// held by the one built on the page's own rows.
 describe("the quick check of one record", () => {
   type Wide = Key | "note";
   const ONE: ReviewOne<Wide> = {

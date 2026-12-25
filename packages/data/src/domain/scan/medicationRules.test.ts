@@ -1764,6 +1764,14 @@ describe("medicationTarget's rules, filling first: what a small shop prints", ()
   const drug = "LISINOPRIL 10 MG TABLET";
   const take = "TAKE 1 TABLET BY MOUTH ONCE DAILY";
 
+  it("reads a listed name the camera broke with a hyphen as that name, its strength the medicine's", () => {
+    const reading = filled("LISINO-PRIL 10 MG", take, "QTY: 30");
+    expect(reading.values).toMatchObject({ name: "Lisinopril", strength: "10 mg" });
+    expect(reading.doubt ?? []).toEqual([]);
+    // Two names joined by a hyphen are no one name.
+    expect(filled("LISINOPRIL-HCTZ 20-12.5 MG TAB", take).values.strength).toBe("20-12.5 mg");
+  });
+
   it("takes a shop named with The, and a clinic's dispensary; never a sentence about the pharmacy", () => {
     expect(
       filled("THE BRASS EXAMPLE APOTHECARY", "6 Sample Alley, Faketown", drug, take).values.pharmacyName,
