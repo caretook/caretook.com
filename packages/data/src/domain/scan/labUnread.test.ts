@@ -716,10 +716,10 @@ describe("a row ticks only on what is proved", () => {
       ">> por encima del intervalo, << por debajo del intervalo",
     );
     expect(rows.map((row) => [row.name, row.result, row.flag ?? null, row.day ?? null])).toEqual([
-      // In U.S. form, the month first, on a Spanish page too.
-      ["Sodio", "139", null, "2026-01-12"],
-      ["Potasio", "5,9", "high", "2026-01-12"],
-      ["Calcio", "8,1", "low", "2026-01-12"],
+      // 01/12 under a Spanish word may be December 1 or January 12: no day, and never the born date's.
+      ["Sodio", "139", null, null],
+      ["Potasio", "5,9", "high", null],
+      ["Calcio", "8,1", "low", null],
     ]);
   });
 
@@ -982,7 +982,7 @@ describe("a row ticks only on what is proved", () => {
   it("flagged or not, a value far outside its range is for a look", () => {
     expect(
       pasted(
-        "Fecha de toma: 01/12/2026",
+        "Fecha de toma: 2026-12-01",
         "Prueba\tResultado\tIndicador\tUnidades\tValores de referencia",
         "Hematocrito\t354\tB\t%\t36.0 - 46.0",
         "Sodio\t139\t\tmmol/L\t135 - 145",

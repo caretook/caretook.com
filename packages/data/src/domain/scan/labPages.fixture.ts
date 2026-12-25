@@ -527,8 +527,8 @@ Valores de referencia
 <200 mg/dL
 Fuera de rango
 `),
-    rows: on(
-      "2026-05-03",
+    rows: unproved(
+      "05/03/2026 under a Spanish word: March 5 or May 3",
       v("Glucosa", "112", "mg/dL", "70 - 99", "high"),
       // A decimal comma is no U.S. number: for a look.
       { ...v("Creatinina", "0,9", "mg/dL", "0,6 - 1,2"), doubt: "unsure" as const },
@@ -608,8 +608,8 @@ Creatinina 0,9 mg/dL (0,6 - 1,2)
 Hemoglobina 11,4 g/dL (12,0 - 16,0) Bajo
 Colesterol total 185 mg/dL (<200)
 `),
-    rows: on(
-      "2026-07-09",
+    rows: unproved(
+      "07/09/2026 under a Spanish word: September 7 or July 9",
       v("Glucosa", "112", "mg/dL", "70 - 99", "high"),
       // A decimal comma is no U.S. number: for a look.
       { ...v("Creatinina", "0,9", "mg/dL", "0,6 - 1,2"), doubt: "unsure" as const },
@@ -1134,7 +1134,7 @@ Fecha\tGlucosa\tColesterol total\tTrigliceridos
         v("Colesterol total", "212", "mg/dL"),
         v("Trigliceridos", "180", "mg/dL"),
       ),
-      // Beside 14/10, a date no U.S. date can be, 03/04 may be April 3 or March 4: its rows are for a look.
+      // Under "Fecha", and beside 14/10, 03/04 may be April 3 or March 4: its rows are for a look.
       ...unproved("03/04/2026", v("Glucosa", "98", "mg/dL"), v("Trigliceridos", "165", "mg/dL")).map(
         (row) => ({
           ...row,

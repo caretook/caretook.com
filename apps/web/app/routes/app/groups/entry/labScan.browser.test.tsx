@@ -382,7 +382,7 @@ describe("Scan report, on the website", () => {
     const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
     await userEvent.click(scanButton());
     await paste(
-      "Fecha de toma: 03/12/2026\nPrueba\tResultado\tUnidades\tValores de referencia\nPlaquetas\t250.000\t/uL\t150.000 - 400.000",
+      "Fecha de toma: 3 de diciembre de 2026\nPrueba\tResultado\tUnidades\tValores de referencia\nPlaquetas\t250.000\t/uL\t150.000 - 400.000",
     );
     await expect.poll(ticks).toEqual(["unticked"]);
     const asked = await found(() => rows()[0]?.querySelector<HTMLElement>("[data-scan-ask]"));

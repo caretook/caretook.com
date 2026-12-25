@@ -78,9 +78,10 @@ const day = (year: string | number, month: number, date: string | number) =>
 /**
  * The day a printed date says (2026-12-03), read from the start of `text`; null for no date, and for one whose
  * order can't be told. A date with the year first or a named month is certain. One all in digits is read in
- * U.S. form, the month first, whatever the report's language: "01/02/2026" is January 2. One that can't be so
- * ("18/08/2026") is read by what fits; and beside any such date in what was scanned (`foreign`), a date that
- * reads two ways gives no day: it asks.
+ * U.S. form, the month first: "01/02/2026" is January 2. One that can't be so ("18/08/2026") is read by what
+ * fits. And a date that reads two ways gives no day, it asks, when what was scanned shows another order may be
+ * meant (`foreign`): a date that can't be U.S., or a date under a Spanish word ("Fecha de toma: 03/11/2026").
+ * No language is worked out for a page: it is a fact of the words that stand with a date.
  */
 export function labDay(text: string, foreign = foreignDates): string | null {
   const said = text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
@@ -103,13 +104,14 @@ export function labDay(text: string, foreign = foreignDates): string | null {
 }
 
 /**
- * Whether anything that was scanned holds a date that can't be U.S. (its first number over 12, its second a
- * month: "18/08/2026", "18.08.2026"), wherever it stands: a birth date and a printing's count. Set for the
- * length of one `readLabReport`, which never waits; this only ever takes a day away.
+ * Whether a date that reads two ways must ask: set for the length of one report's reading, which never waits.
+ * This only ever takes a day away.
  */
 let foreignDates = false;
+/** A date that can't be U.S.: its first number over 12, its second a month ("18/08/2026", "18.08.2026"). */
 const NOT_US_DATE =
   /(?<![\d.,/-])(\d{1,2})(?:([/-])(\d{1,2})\2(?:\d{4}|\d{2})|\.(\d{1,2})\.\d{4})(?![.,]?\d|[/-])/g;
+/** Whether anything that was scanned holds such a date, wherever it stands: a birth date and a printing's count. */
 const hasForeignDate = (lines: readonly { text: string }[]) =>
   lines.some(({ text }) =>
     [...text.matchAll(NOT_US_DATE)].some((date) => {
@@ -117,6 +119,23 @@ const hasForeignDate = (lines: readonly { text: string }[]) =>
       return first > 12 && second >= 1 && second <= 12;
     }),
   );
+/** A Spanish word that names a date, whosever: the sample's, the report's, a birth's, a printing's. */
+const SPANISH_DATE_WORD =
+  /(?:^|[^\p{L}])(?:fecha|f\.? ?(?:de )?(?:extr|inf|nac|toma|muestra|rec)|toma de (?:la )?muestra|recolectad[oa]|reportado|emitido|informado|validado|nacimiento|nacid[oa]|impreso|impresion|recibid[oa]|recepcion)(?!\p{L})/u;
+/**
+ * Whether a report's own words show its dates may be written the day first: a line with a date and a Spanish
+ * word for a date (or the date on the line under that word), or a Spanish table's header with a date for a
+ * column. A date with no word of its own follows these.
+ */
+const hasSpanishDate = (lines: readonly { text: string }[]) => {
+  const said = lines.map(({ text }) => foldLine(text));
+  const dated = new RegExp(`(?<![\\d.,])${DATE}`);
+  return said.some((line, at) =>
+    SPANISH_DATE_WORD.test(line)
+      ? dated.test(line) || new RegExp(`^${DATE}`).test(said[at + 1] ?? "")
+      : SPANISH_HEAD.test(line) && dated.test(line),
+  );
+};
 
 /** What names a date on a report, the surest first: when the sample was taken, when it was reported, a bare "Date". */
 const DATE_NAMES: readonly string[][] = [
@@ -1394,7 +1413,8 @@ function acrossRow(row: PageRow, table: Across): TableRead[] | null {
     return null;
   }
   table.read++;
-  const day = labDay(first);
+  // A column of dates under a Spanish word ("Fecha") may be written the day first.
+  const day = labDay(first, foreignDates || !!table.spanish);
   // Nothing but a unit, a range or a test with no unit by its nature shows such a table to be a lab's: with none it is anybody's log, and ends.
   const shown = [...table.tests.values()].some((test) => test.unit ?? test.range ?? isUnitless(test.name));
   if (!shown) return null;
@@ -1764,13 +1784,8 @@ const LOOSE_PROOF = 2;
  * reads one way.
  */
 export function readLabReport(text: ScanText): ScanRow<LabKey>[] {
-  foreignDates = hasForeignDate(text.lines);
-  let rows: ScanRow<LabKey>[];
-  try {
-    rows = byLanguage(text.lines).flatMap((lines) => readOne({ ...text, lines }));
-  } finally {
-    foreignDates = false;
-  }
+  const notUs = hasForeignDate(text.lines);
+  const rows = byLanguage(text.lines).flatMap((lines) => readOne({ ...text, lines }, notUs));
   return usNumbers(
     rows,
     text.lines.some((line) => NOT_US.test(line.text.replace(NOT_A_NUMBER, " "))),
@@ -1849,8 +1864,8 @@ function usNumbers(rows: readonly ScanRow<LabKey>[], seen = false): ScanRow<LabK
 
 /**
  * A file's pages, parted where its language changes: an English report and a Spanish one in one file are read
- * each by itself, so that neither's language says what the other's marks and words mean (a Spanish page's
- * "A" is alto). Dates and numbers are read one way over the whole file, whatever the language. A page is Spanish by
+ * each by itself, so that neither's words say what the other's marks mean (a Spanish page's "A" is alto) or
+ * how its dates may be written. A page is Spanish by
  * a Spanish table's header (else by a Spanish word that labels a value), English by any other lab table's; a
  * page that shows neither goes on with the pages before it. One language, or one page: the file whole.
  */
@@ -1918,8 +1933,10 @@ const numberBy = (printed: string, decimal: "." | ","): string | null => {
   return `${got[1]}${whole.split(other).join("")}${part ? `.${part}` : ""}`;
 };
 
-function readOne(text: ScanText): ScanRow<LabKey>[] {
+/** One report's rows. `notUs`: a date somewhere in what was scanned can't be U.S. */
+function readOne(text: ScanText, notUs: boolean): ScanRow<LabKey>[] {
   const rows = pageRows(text);
+  foreignDates = notUs || hasSpanishDate(text.lines);
   // A legend explains its own page's marks: another report in the file may mean something else by the same one.
   const pages = new Map<number, PageRow[]>();
   for (const row of rows) {
@@ -1930,6 +1947,7 @@ function readOne(text: ScanText): ScanRow<LabKey>[] {
   try {
     return readRows(rows);
   } finally {
+    foreignDates = false;
     pageLegend = undefined;
     legends = undefined;
   }
@@ -1969,8 +1987,8 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       `(?:^|[^\\p{L}])(?:received|recibid[oa]|recepcion)(?: date| on| at| el)?[ :.-]*(${DATE})`,
       "u",
     ).exec(foldLine(row.text));
-    const day = date && labDay(date[1]!);
-    return day ? [{ rank: DATE_NAMES.length, row: at, day }] : [];
+    // One that can't be read is another day for all anyone knows.
+    return date ? [{ rank: DATE_NAMES.length, row: at, day: labDay(date[1]!) ?? "?" }] : [];
   });
   /** Whether the row under a header is its table's: read on a copy, so that nothing is taken twice. */
   const isAcross = (heads: Across, under: PageRow | undefined) =>
