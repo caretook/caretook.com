@@ -2,7 +2,7 @@ import type { DisplayKind } from "@caretook/data/domain";
 
 import { labelWords, scan as scanText } from "@caretook/data/i18n";
 import { vital } from "@caretook/data/labels/vitals";
-import { Camera } from "lucide-react";
+import { Camera, Check } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import { ScanDialog } from "~/components/scan/ScanDialog";
@@ -164,8 +164,9 @@ export function DisplayCamera({
             <p
               role="status"
               data-scan-band=""
-              className={`bg-neutral/80 text-neutral-content w-full px-4 py-2 ${missed ? "text-base font-semibold" : "text-sm"}`}
+              className={`bg-neutral/80 text-neutral-content flex w-full items-center gap-2 px-4 py-2 ${got || missed ? "text-base font-semibold" : "text-sm"}`}
             >
+              {got > 0 && <Check aria-hidden="true" className="size-5 shrink-0" />}
               {got
                 ? t("display.got")
                 : missed
