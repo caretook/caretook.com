@@ -96,14 +96,25 @@ const NOT_FILLED =
   /\b(?:discard|exp|expires?|expiration|use|before|until|after|by|written|orig|original|birth|dob|refills?|desech\w*|vence\w*|caduc\w*|nacimiento|antes|hasta|escrita)\b/i;
 
 const PRESCRIBER_WORDS = ["prescriber", "prescribed", "physician", "provider", "doctor", "prescriptor"];
-const PHARMACY_WORDS = ["pharmacy", "pharmacist", "drugs", "drugstore", "apothecary", "farmacia"];
+const PHARMACY_WORDS = [
+  "pharmacy",
+  "pharmacist",
+  "drugs",
+  "drugstore",
+  "apothecary",
+  "dispensary",
+  "farmacia",
+];
 const PRESCRIBER =
   /^\W*(?:(?:prescriber|prescribed\s+by|physician|provider|doctor|prescriptor|ordered\s+by|recetado\s+por|m[eé]dico)\s*[:.-]?\s*|(?:m\.?d\.?|dra?)\s*:\s*|(?=dra?\b))(.*)$/i;
 /** In capitals: "Swallow whole. Do" names no D.O. */
 const CREDENTIAL = /,?\s*\b(?:M\.?D|D\.?O|N\.?P|[A-Z]{1,4}NP|APRN|PA-C|DDS|DMD|DPM|OD)\b\.?\s*$/;
 /** A heading before a name, whatever its word: "PRSCBR: A. PLACEHOLDER, MD". Never part of the name. */
 const HEADING = /^\W*\p{L}[\p{L}.]*\s*:\s*/u;
-const PHARMACY = /\b(?:pharmacy|drugs|drugstore|apothecary|farmacia)\b/i;
+const PHARMACY = /\b(?:pharmacy|drugs|drugstore|apothecary|dispensary|farmacia)\b/i;
+/** "The" opening a shop's own name, which ends in its word ("THE BRASS EXAMPLE APOTHECARY"): no sentence's. */
+const NAMED_THE =
+  /^\W*the\s+(?=(?:[\p{L}'’&.-]+\s+){1,4}(?:pharmacy|drugs|drugstore|apothecary|dispensary)\W*$)/iu;
 /** Words of a sentence, so the line isn't a name: "CALL YOUR PHARMACY FOR REFILLS". */
 const SENTENCE = /\b(?:your|call|ask|this|the|contact|if|su|llame|pregunte)\b/i;
 
@@ -406,12 +417,16 @@ const isDrugLine = (line: string) => {
   );
 };
 
+const CARRIES_ON = /^\W*(?:during|until|while|durante|hasta|mientras)\s+\p{L}/iu;
+const TO_THE_READER = /\b(?:call|ask|contact|your|you|llame|pregunte)\b/i;
 /** Whether directions end before this line: another field, a name, a phone, a date, or words that aren't plain. */
 export const directionsEnd = (line: string, isName: (line: string) => boolean): boolean => {
   const said = words(line);
   // A number alone is another field's, its word not read.
   if (!/\p{L}/u.test(line) || isOther(line) || PHONE.test(line) || HAS_DATE.test(line)) return true;
   if (said.some(namesPeople) || isDrugLine(line)) return true;
+  // When or how long, whatever its other words ("during a gout flare"): never a sentence to the reader.
+  if (CARRIES_ON.test(line) && !TO_THE_READER.test(line)) return isName(line);
   const plain = said.filter((word) => /^\d+$/.test(word) || DIRECTIONS_WORDS.has(word)).length;
   return plain * 2 <= said.length || isName(line);
 };
@@ -1018,10 +1033,12 @@ const fillDateIn = (lines: readonly string[], today: string) => {
   return { found, rows, answer: days.size > 1 ? { unsure: true as const } : { value: found[0] } };
 };
 
+const REFILL_COUNT = /\b\d{1,2}\s+refills?\b(?=\s+\d)|\brefills?\s*:?\s*\d{1,2}\b(?=\s+\d)/i;
 /** Fill first: with no date named as the fill date, the first that isn't named as another, and isn't to come. */
 const anyDateIn = (lines: readonly string[], today: string) => {
   for (const line of lines) {
-    if (NOT_FILLED.test(line)) continue;
+    // A count of refills right before the date names no other date ("2 refills 8-18-26").
+    if (NOT_FILLED.test(line.replace(REFILL_COUNT, ""))) continue;
     for (const match of line.matchAll(DATE)) {
       const day = printedDay(match[0]);
       if (day && day <= today) return match[0];
@@ -1053,7 +1070,7 @@ const prescriberIn = (lines: readonly string[]): Answer => only(prescribersIn(li
 
 const pharmaciesIn = (lines: readonly string[]) =>
   lines.map((line) => {
-    if (!PHARMACY.test(line) || SENTENCE.test(line)) return;
+    if (!PHARMACY.test(line) || SENTENCE.test(line.replace(NAMED_THE, ""))) return;
     const name = nameUpTo(line);
     const isName = PHARMACY.test(name) && words(name).length >= 2 && words(name).length <= 6;
     return isName && !saidTwice(name) ? name : undefined;
@@ -1083,7 +1100,10 @@ const countSigned = (line: string) =>
   (/^\W*#\s*(\d{1,3})(?=\s|$)/.exec(line) ??
     (strengthIn(line) ? /\s#\s*(\d{1,3})\s*$/.exec(line) : null))?.[1];
 /** Fill first: a prescription's number after "No." alone on its row, where no row says "Rx". */
-const NUMBERED = /^\W*no\b[.:]?\s*(\d{4,9})\s*$/i;
+// Its letters and hyphen with it ("No. FF-7042"), as a clinic's dispensary prints them.
+const NUMBERED = /^\W*no\b[.:]?\s*((?:[a-z]{1,3}-)?\d{4,9})\s*$/i;
+/** Fill first: how much of a cream, powder or liquid, alone on a row with no word ("60 g"). */
+const WEIGHT_ALONE = /^\W*(\d{1,4})\s*(?:g|gm|grams?|ml|oz)\W*$/i;
 
 /** Fill first: a prescription's number after its word misread ("R× 6104427"), and the count of a part fill ("QTY: 60/180"). */
 const RX_MISREAD = /^\W*r\S?\W*(\d{6,8})(?![\d/-])/i;
@@ -1963,6 +1983,17 @@ export function readLabel(
       wrappedPharmacies(restLines)[0]?.value ??
       longest(shopsIn(rest, matchName)),
   };
+  // A weight alone on a row is how much was given, where the strength is known to be another and the form isn't counted.
+  const given = found.strength && found.form && !/^(?:tablet|capsule)$/.test(found.form) && !found.quantity;
+  if (given)
+    found.quantity = first(
+      rest.flatMap((line) => {
+        const weight = WEIGHT_ALONE.exec(line)?.[1];
+        return weight && scanTokens(line).join(" ") !== scanTokens(found.strength ?? "").join(" ")
+          ? [weight]
+          : [];
+      }),
+    );
   return Object.fromEntries(
     (Object.keys(careful) as LabelField[]).map((key) => {
       // A name read whole wins over what was only read; what was read shows only when there is no name.

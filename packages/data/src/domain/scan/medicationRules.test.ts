@@ -1758,3 +1758,72 @@ describe("medicationTarget's rules, filling first: what reads whole is not asked
     expect(doubted("EXAMPLOZOLE HCL", "ANYTOWN 27 G", "TAKE 1 DAILY")).toContain("strength");
   });
 });
+
+describe("medicationTarget's rules, filling first: what a small shop prints", () => {
+  const filled = (...texts: string[]) => target({}, true).read({ lines: linesOf(...texts), barcodes: [] });
+  const drug = "LISINOPRIL 10 MG TABLET";
+  const take = "TAKE 1 TABLET BY MOUTH ONCE DAILY";
+
+  it("takes a shop named with The, and a clinic's dispensary; never a sentence about the pharmacy", () => {
+    expect(
+      filled("THE BRASS EXAMPLE APOTHECARY", "6 Sample Alley, Faketown", drug, take).values.pharmacyName,
+    ).toBe("THE BRASS EXAMPLE APOTHECARY");
+    expect(filled("EXAMPLE FAMILY CLINIC DISPENSARY", drug, take).values.pharmacyName).toBe(
+      "EXAMPLE FAMILY CLINIC DISPENSARY",
+    );
+    for (const row of [
+      "THE PHARMACY MAY SUBSTITUTE",
+      "ASK THE PHARMACY ABOUT REFILLS",
+      "THE DISPENSARY IS CLOSED SUNDAY",
+    ])
+      expect(filled(row, drug, take).values.pharmacyName, row).toBeUndefined();
+  });
+
+  it("takes a number with its letters after No. alone on a row, where no row says Rx", () => {
+    expect(filled("EXAMPLE CLINIC DISPENSARY", "No. FF-7042", drug, take).values.rxNumber).toBe("FF-7042");
+    expect(filled("EXAMPLE PHARMACY", "No. FF-7042", "Rx 6104427", drug, take).values.rxNumber).toBe(
+      "6104427",
+    );
+    expect(filled("EXAMPLE PHARMACY", "No. 12 Sample Lane", drug, take).values.rxNumber).toBeUndefined();
+  });
+
+  it("takes a past date after a count of refills as the fill date, never one named as another", () => {
+    expect(filled(drug, take, "#9 2 refills 8-18-26").values).toMatchObject({
+      quantity: "9",
+      refillsLeft: "2",
+      lastFilledOn: "8-18-26",
+    });
+    expect(filled(drug, take, "2 refills before 8-18-26").values.lastFilledOn).toBeUndefined();
+    expect(filled(drug, take, "Refills expire 8-18-26").values.lastFilledOn).toBeUndefined();
+  });
+
+  it("takes a weight alone on a row as how much of a cream, powder or liquid was given, never of tablets", () => {
+    const powder = filled(
+      "Rx 9426",
+      "60 g",
+      "APPLY TO THE SKIN FOLDS 2 TIMES DAILY",
+      "NYSTATIN 100,000 UNITS/G POWDER",
+    );
+    expect(powder.values).toMatchObject({ quantity: "60", strength: "100,000 units/g" });
+    expect(filled("Rx 9426", "60 g", take, drug).values.quantity).toBeUndefined();
+    // With no strength on the medicine's row, the weight may be its strength: not a quantity.
+    expect(
+      filled("Rx 9426", "4 g", "APPLY TO THE SKIN TWICE DAILY", "EXAMPLOZOLE GEL").values.quantity,
+    ).toBeUndefined();
+  });
+
+  it("carries directions on to a row that says when or how long, in words the list lacks", () => {
+    expect(
+      filled("Take 1 tablet by mouth twice daily", "during a gout flare", "Colchicine 0.6 mg tablet").values
+        .directions,
+    ).toBe("Take 1 tablet by mouth twice daily during a gout flare");
+    expect(
+      filled("Take 1 tablet by mouth twice daily", "until the rash clears", drug).values.directions,
+    ).toBe("Take 1 tablet by mouth twice daily until the rash clears");
+    // Another field's row, a person's or a warning's is no part of them.
+    expect(
+      filled("Take 1 tablet by mouth twice daily", "If you miss a dose, call your doctor", drug).values
+        .directions,
+    ).toBe("Take 1 tablet by mouth twice daily");
+  });
+});
