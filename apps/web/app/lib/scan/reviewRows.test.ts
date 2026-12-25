@@ -1,5 +1,6 @@
 import type { ScanRow } from "@caretook/data/domain";
 import type { ReviewRules } from "./reviewRows";
+import { takeBackAll, tickAllBut } from "~/components/scan/ScanReview";
 
 import { describe, expect, it } from "vitest";
 import {
@@ -9,9 +10,7 @@ import {
   lookOrder,
   reviewRows,
   settleAll,
-  takeBackAll,
   settleRow,
-  tickAllBut,
   tickAllOf,
   tickedRows,
   tickRow,
