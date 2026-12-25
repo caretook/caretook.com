@@ -22,6 +22,7 @@ on:
       - prd/scan-displays
       # On this try branch only: tonight's try is built from it (never merged).
       - try/scan-displays-devices
+      - try/scan-displays-jot
 
 permissions:
   contents: read
