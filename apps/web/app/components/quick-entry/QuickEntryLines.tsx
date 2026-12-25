@@ -5,7 +5,7 @@ import type { ListedContacts } from "~/components/providers/ContactsReview";
 import type { PassRow } from "~/lib/medications/passRows.sync";
 import type { LocalProvider, ProviderRow } from "~/lib/providers/providers.sync";
 import type { ReviewRow } from "~/lib/scan/reviewRows";
-import type { ScreenReader } from "~/lib/scan/scanFound";
+import type { ScanFound, ScreenReader } from "~/lib/scan/scanFound";
 import type { Given, ReadAs, WaitingScan } from "~/lib/scan/waitingScans";
 
 import { common, scan } from "@caretook/data/i18n";
@@ -45,6 +45,7 @@ import {
   pdfToKeep,
   readScanAs,
   refuseScan,
+  startNamed,
   startScan,
   takeAskedCheck,
   endAskedCheck,
@@ -203,12 +204,33 @@ export default function QuickEntryLines({
     }
   };
 
-  /** How many listed medicines a note's words name, where no reader took them: two or more are offered as a list. */
+  /** What a note's words name read as a list (`readMentions`), where no reader took them; null with under two. */
   const namedIn = (line: WaitingScan) => {
     const list = all.find(({ kind }) => kind === "medicationList");
-    if (line.as !== "note" || !line.found || !list || isOne(list)) return 0;
+    if (line.as !== "note" || !line.found || !list || isOne(list)) return null;
     const still = line.found.still ?? pastedStill(line.found.text);
-    return list.target.readMentions?.(still.text).length ?? 0;
+    const rows = list.target.readMentions?.(still.text) ?? [];
+    if (rows.length < 2) return null;
+    const found: ScanFound<ScanKind> = {
+      text: line.found.text,
+      still,
+      readings: [{ kind: "medicationList", rows: "many", found: rows }],
+    };
+    return { found, count: rows.length };
+  };
+  /** The line of a note's medicines, once asked for: the note's own line stays a note beside it. */
+  const namedLine = (line: WaitingScan) =>
+    lines.find((one) => one.saved && !one.removed && one.found?.text === line.found?.text && one !== line);
+  /** That line's check, opened from the note's: cancelled, the line goes and the note offers it again. */
+  const offered = useRef<number | null>(null);
+  const checkNamed = (line: WaitingScan) => {
+    const was = namedLine(line);
+    const found = namedIn(line)?.found;
+    if (was) return void check(was, null);
+    if (!found) return;
+    const id = startNamed(group.id, userId, found);
+    offered.current = id;
+    void check({ id, groupId: group.id, userId, found, as: "medicationList", saved: true }, null);
   };
 
   /** The line read another way: the same words or file, by that one reader; nothing is pasted or picked twice. */
@@ -355,12 +377,18 @@ export default function QuickEntryLines({
     keep: (rows: readonly ReviewRow<string>[], day?: string) =>
       keepRows(checking.id, checking.kind, rows, day),
     shown: (action: { id: string; label: string }) => {
+      offered.current = null;
       markAdded(checking.id, action);
       setSaid(action.label);
     },
     onSaved: next,
     onSkip: walk && walk.at + 1 < walk.ids.length ? next : undefined,
-    onCancel: leave,
+    onCancel: () => {
+      // A list of what a note names, asked for and not wanted: the note's line offers it again.
+      if (offered.current === checking.id) endScan(checking.id);
+      offered.current = null;
+      leave();
+    },
     readAs: {
       as: inCheck.as,
       ways: waysOf(inCheck),
@@ -404,8 +432,8 @@ export default function QuickEntryLines({
               onReadNote={() =>
                 startScan(group.id, userId, { text: line.found?.text ?? "" }, { saved: true })
               }
-              named={namedIn(line)}
-              onList={() => void readOver(line, "medicationList")}
+              named={namedLine(line) ? 0 : (namedIn(line)?.count ?? 0)}
+              onList={() => checkNamed(line)}
             />
           ))}
         </ul>

@@ -75,6 +75,16 @@ export function startScan(groupId: string, userId: string, given?: Given, { save
   return id;
 }
 
+/**
+ * A line of what a note's words name, beside the note's own (which stays a note to add): read already, and
+ * `saved`, since nothing of it is a note to add. Its id.
+ */
+export function startNamed(groupId: string, userId: string, found: ScanFound<ScanKind>) {
+  const id = next++;
+  set([...scans, { id, groupId, userId, found, as: found.readings[0]?.kind ?? "note", saved: true }]);
+  return id;
+}
+
 /** What it read, shown the likeliest way; a text no reader knows is a note (a saved note's, a list with nothing in it). */
 export const keepScan = (id: number, found: ScanFound<ScanKind>) =>
   change(id, ({ given, ...one }) => ({

@@ -193,11 +193,16 @@ describe("Jot's lines", () => {
     expect(
       document.querySelectorAll<HTMLInputElement>('[data-scan-row] input[type="checkbox"]:checked'),
     ).toHaveLength(0);
-    // Words that name no medicine offer nothing.
+    // Its own line stays the note, to add as one: the medicines are a line of their own while they are checked,
+    // and Cancel leaves the note as it was, the offer with it.
+    await expect.poll(lines).toEqual(["medicationList", "note"]);
     await userEvent.click(inReview("Cancel"));
-    await paste(WORDS.lines);
-    await expect.poll(lines).toEqual(["note", "medicationList"]);
+    await expect.poll(lines).toEqual(["note"]);
     await expect.element(inLine("Add note")).toBeVisible();
+    await expect.poll(() => !!all()[0]?.querySelector("[data-quick-offer]")).toBe(true);
+    // Words that name no medicine offer nothing.
+    await paste(WORDS.lines);
+    await expect.poll(lines).toEqual(["note", "note"]);
     await expect.poll(() => all()[0]?.querySelector("[data-quick-offer]")).toBeNull();
   });
 

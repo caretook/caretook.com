@@ -286,6 +286,7 @@ export default {
       named_one: "Nombra {{count}} medicamento",
       named_many: "Nombra {{count}} medicamentos",
       named_other: "Nombra {{count}} medicamentos",
+      checkNamed: "Revisarlos",
       dates_one: "{{count}} fecha",
       dates_many: "{{count}} fechas",
       dates_other: "{{count}} fechas",

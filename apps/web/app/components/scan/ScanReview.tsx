@@ -706,7 +706,8 @@ function badgesOf<Key extends string>(
   if (!tickable) badges.push({ id: "noName", tone: "warning", text: t("review.noName") });
   // Where a "?" stands on a value, it says what to check: the badge is for a doubt with no value to point at,
   // and it goes once the person ticks the row.
-  if (tickable && row.doubt === "unsure" && !pointed && !row.ticked)
+  // Nor on a row the group has already: there is nothing of it to add, and the count at the foot leaves it out.
+  if (tickable && row.doubt === "unsure" && !pointed && !row.ticked && !row.here)
     badges.push({ id: "check", tone: "warning", text: t("review.checkRow") });
   if (row.checked) badges.push({ id: "checked", tone: "neutral", text: t("review.checked") });
   return badges;

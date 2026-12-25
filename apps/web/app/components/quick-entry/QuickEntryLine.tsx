@@ -302,7 +302,7 @@ export function QuickEntryLine({
         <div className="mt-2 flex items-center justify-between gap-2" data-quick-named="">
           <p className="text-muted text-sm">{t("jot.named", { count: named })}</p>
           <Button size="sm" className="shrink-0" disabled={busy} data-quick-offer="" onClick={onList}>
-            {t("jot.kind.medicationList")}
+            {t("jot.checkNamed")}
           </Button>
         </div>
       )}

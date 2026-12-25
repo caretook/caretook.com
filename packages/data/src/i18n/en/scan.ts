@@ -282,6 +282,7 @@ export const scan = defineNamespace("scan", {
     // A note that names medicines the list knows: beside the way to read it as a list.
     named_one: "Names {{count}} medication",
     named_other: "Names {{count}} medications",
+    checkNamed: "Check them",
     dates_one: "{{count}} date",
     dates_other: "{{count}} dates",
     medications_one: "{{count}} medication",
