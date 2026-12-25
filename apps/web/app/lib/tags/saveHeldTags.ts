@@ -11,7 +11,7 @@ import { tagNewRecords } from "./tags.sync";
  * An add form's tags, put on what its action has just saved (`recordIds`: a
  * round's doses are several). Call it right after the create. It never fails
  * the save: a refusal, or a write that throws, is a toast that the record was
- * saved without its tags, or without some of them.
+ * saved without its tags, or without some of them. Gives the tags it put on.
  */
 export async function saveHeldTags(
   db: SyncDb,
@@ -27,4 +27,5 @@ export async function saveHeldTags(
     console.error("Held tags: couldn't tag the new record", error);
   }
   if (!result?.ok) toast({ message: textOf(tagText)(result?.some ? "held.someNotAdded" : "held.notAdded") });
+  return result?.tagIds ?? [];
 }

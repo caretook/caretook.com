@@ -198,6 +198,14 @@ export default {
     },
     // An Undo of a scan's add that left some of it.
     undoKept: "Algunos se cambiaron o se usaron desde entonces, así que se quedan.",
+    // After an Undo of a medication's add: a contact or med time the same save made, which stays.
+    undoStays: {
+      contact: "{{name}} sigue en Contactos.",
+      medTime: "La ronda «{{name}}» sigue.",
+      two: "{{a}} y {{b}} siguen.",
+      three: "{{a}}, {{b}} y {{c}} siguen.",
+      more: "{{a}}, {{b}} y {{count}} más siguen.",
+    },
     contacts: {
       title: "Contactos encontrados",
       add_one: "Agregar {{count}} contacto",

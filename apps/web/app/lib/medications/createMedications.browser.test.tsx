@@ -1,5 +1,6 @@
 import type { MedicationRow } from "./medications.sync";
 
+import { medicationConditionId, medicationUndoAddMetadata, recordTagId } from "@caretook/data/schema";
 import { describe, expect, test } from "vitest";
 import { openDevice } from "../../../test/device";
 import { GROUP, world } from "../../routes/app/groups/medications/medicationWorld";
@@ -127,6 +128,16 @@ describe("removeMedications", () => {
       `INSERT INTO timeline_entry (id, group_id, kind, details, created_at)
        SELECT 'dose-since', group_id, 'dose', json_object('medicationId', id), created_at FROM medication WHERE id = ?`,
     ],
+    [
+      "tagged since",
+      `INSERT INTO record_tag (id, group_id, tag_id, medication_id)
+       SELECT 'tag-since', group_id, 'a-tag', id FROM medication WHERE id = ?`,
+    ],
+    [
+      "said to be for a condition since",
+      `INSERT INTO medication_condition (id, group_id, medication_id, condition_id)
+       SELECT 'for-since', group_id, id, 'a-condition' FROM medication WHERE id = ?`,
+    ],
   ])("leaves one %s, with its started entry, and says so", async (_, fake) => {
     const { db } = await device();
     const result = await createMedications(db, GROUP, LIST);
@@ -144,6 +155,54 @@ describe("removeMedications", () => {
         .then((rows) => rows.map((one) => one.id));
     expect(await live("medication", result.medications)).toEqual([theirs]);
     expect(await live("timeline_entry", result.entries)).toEqual([result.entries[0]]);
+  });
+
+  // One medication saved from the form with a tag and a condition: the save's own links, written after it.
+  const TAG = "0b0f5c0e-6a51-4a53-9a39-3f1d6a3b7c01";
+  const CONDITION = "0b0f5c0e-6a51-4a53-9a39-3f1d6a3b7c02";
+  const savedWithLinks = async (db: Db) => {
+    const result = await createMedications(db, GROUP, LIST.slice(0, 1));
+    if (!result.ok) throw new Error(result.error);
+    const [id] = result.medications as [string];
+    await db.powersync.execute(
+      "INSERT INTO record_tag (id, group_id, tag_id, medication_id) VALUES (?, ?, ?, ?)",
+      [recordTagId(TAG, id), GROUP, TAG, id],
+    );
+    await db.powersync.execute(
+      "INSERT INTO medication_condition (id, group_id, medication_id, condition_id) VALUES (?, ?, ?, ?)",
+      [medicationConditionId(id, CONDITION), GROUP, id, CONDITION],
+    );
+    await db.powersync.execute("DELETE FROM ps_crud");
+    const links = { [id]: { tagIds: [TAG], conditionIds: [CONDITION] } };
+    return { result, id, links };
+  };
+
+  test("takes back one with its save's own tag and condition, named on its flag, and deletes no link itself", async () => {
+    const { db } = await device();
+    const { result, id, links } = await savedWithLinks(db);
+    expect(await removeMedications(db, GROUP, { ...result, links })).toEqual({ ok: true });
+    const ops = (await db.powersync.getAll<{ data: string }>("SELECT data FROM ps_crud")).map(
+      (row) => JSON.parse(row.data) as { type: string; id: string; metadata?: string },
+    );
+    // The server takes the links with the medication, or keeps both: a link deleted here would be lost from one it keeps.
+    expect(ops.map((op) => op.type).sort()).toEqual(["medication", "timeline_entry"]);
+    expect(ops.find((op) => op.type === "medication")?.metadata).toBe(medicationUndoAddMetadata(links[id]));
+    expect(ops.find((op) => op.type === "timeline_entry")?.metadata).toBe("medication:undoAdd");
+    // A second Undo (two taps, or a replay) finds nothing live and writes nothing.
+    await db.powersync.execute("DELETE FROM ps_crud");
+    expect(await removeMedications(db, GROUP, { ...result, links })).toEqual({ ok: true });
+    expect(await db.powersync.getAll("SELECT id FROM ps_crud")).toEqual([]);
+  });
+
+  test("leaves one that carries a tag beside its save's own", async () => {
+    const { db } = await device();
+    const { result, id, links } = await savedWithLinks(db);
+    await db.powersync.execute(
+      "INSERT INTO record_tag (id, group_id, tag_id, medication_id) VALUES ('tag-since', ?, 'another', ?)",
+      [GROUP, id],
+    );
+    expect((await removeMedications(db, GROUP, { ...result, links })).ok).toBe(false);
+    expect((await removeMedications(db, GROUP, result)).ok).toBe(false);
   });
 
   test("takes back one the server has stamped since, and flags each delete for the server to judge again", async () => {

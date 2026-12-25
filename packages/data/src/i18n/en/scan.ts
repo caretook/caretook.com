@@ -204,6 +204,14 @@ export const scan = defineNamespace("scan", {
   },
   // An Undo of a scan's add that left some of it.
   undoKept: "Some were changed or used since, so they stay.",
+  // After an Undo of a medication's add: a contact or med time the same save made, which stays.
+  undoStays: {
+    contact: "{{name}} stays in Contacts.",
+    medTime: "The med time “{{name}}” stays.",
+    two: "{{a}} and {{b}} stay.",
+    three: "{{a}}, {{b}} and {{c}} stay.",
+    more: "{{a}}, {{b}} and {{count}} more stay.",
+  },
   contacts: {
     title: "Contacts found",
     add_one: "Add {{count}} contact",

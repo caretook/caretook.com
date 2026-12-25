@@ -1,11 +1,11 @@
 import type { Route } from "./+types/route";
-import type { CreateResult } from "~/lib/core/api";
+import type { CreateResult, SavedBeside } from "~/lib/core/api";
 import type { RecipientRow } from "~/lib/medications/medications.sync";
 
 import { medicationPages, scan } from "@caretook/data/i18n";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { redirect, useLocation, useNavigate } from "react-router";
-import { Sheet } from "~/components/ui";
+import { Sheet, toast } from "~/components/ui";
 import { appUrls } from "~/lib/app-shell/appUrls";
 import { recordAction } from "~/lib/app-shell/recentActions";
 import { getSync } from "~/lib/sync";
@@ -18,11 +18,11 @@ import { dropScan, heldLine, heldScan } from "~/lib/scan/scanHandover";
 import { markAdded } from "~/lib/scan/waitingScans";
 import { resumeQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { textOf } from "~/lib/i18n/text";
-import { heldTagsFromForm } from "~/lib/tags/heldTags";
 import { saveHeldTags } from "~/lib/tags/saveHeldTags";
 import { useText } from "~/lib/i18n/useText";
 import { useZoneNote } from "~/lib/profiles/useZoneNote";
 import { createMedication, recipientQuery, removeMedications } from "~/lib/medications/medications.sync";
+import { undoStaysText } from "~/lib/medications/undoStays";
 import { checkMedicationConditions, setMedicationConditions } from "~/lib/profiles/medicationConditions.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 import { MedicationForm } from "~/components/medications";
@@ -72,11 +72,18 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
   if (badConditions) return badConditions;
   const result = await createMedication(db, group.id, input, added, { requireType: true });
   if (!result.ok) return { ...result, issues: issuesForSlotRows(result.issues, slotRows) };
-  if (conditionIds.length) await setMedicationConditions(db, result.id, conditionIds);
-  await saveHeldTags(db, group.id, "medication", [result.id], form);
-  // What an Undo of the medication would leave: its conditions and tags, a contact or med time made with it.
-  const linked = !!result.beside || conditionIds.length > 0 || heldTagsFromForm(form).length > 0;
-  return { ok: true, id: result.id, ...(result.entry && { entry: result.entry }), ...(linked && { linked }) };
+  // As written, not as asked: a refused condition or tag is on nothing, and is none of the add's own.
+  const linked = conditionIds.length ? await setMedicationConditions(db, result.id, conditionIds) : null;
+  const tagIds = await saveHeldTags(db, group.id, "medication", [result.id], form);
+  const beside: SavedBeside = {
+    links: { tagIds, conditionIds: linked?.ok ? [...new Set(conditionIds)] : [] },
+    // Made in the same save when the medication was (`createMedication`: all or none).
+    stays: {
+      contacts: [added.prescriber, added.pharmacy].filter((name) => name !== undefined),
+      medTimes: (added.passes ?? []).map((pass) => pass.name),
+    },
+  };
+  return { ok: true, id: result.id, ...(result.entry && { entry: result.entry }), beside };
 }
 
 /** The sheet leaves on a save, so its own loader needn't run again. */
@@ -115,26 +122,30 @@ function NewMedicationSheet({ loaderData, params }: Route.ComponentProps) {
   }, [jotLine]);
   // The page replaces the sheet's entry; its Back link names the tab underneath, with its search.
   const opened = useCallback(
-    (id?: string, entry?: string, linked?: boolean) => {
+    (id?: string, entry?: string, beside?: SavedBeside) => {
       if (!id) {
         close();
         return;
       }
       if (jotLine !== null) {
         // Said on its line in Jot, which has the next thing to check; no page opens over that. Its Undo is on
-        // that line, as after the check's own Add: the medication goes with its "started" entry. None where
-        // the save made more than those two (conditions, tags, a new contact or med time): the Undo of an add
-        // keeps a medication something names, and would leave the rest behind (B-3769).
-        const label = textOf(scan)("list.added", { count: 1 });
-        const action = linked
-          ? { id: "", label }
-          : recordAction({
-              groupId,
-              quiet: true,
-              label,
-              undo: () =>
-                removeMedications(getSync(), groupId, { medications: [id], entries: entry ? [entry] : [] }),
+        // that line, as after the check's own Add: the medication goes with its "started" entry, and with the
+        // conditions and tags this save put on it. A contact or med time the save made stays, and is said.
+        const action = recordAction({
+          groupId,
+          quiet: true,
+          label: textOf(scan)("list.added", { count: 1 }),
+          undo: async () => {
+            const undone = await removeMedications(getSync(), groupId, {
+              medications: [id],
+              entries: entry ? [entry] : [],
+              ...(beside && { links: { [id]: beside.links } }),
             });
+            const stays = undone.ok && beside ? undoStaysText(beside.stays) : null;
+            if (stays) toast({ message: stays });
+            return undone;
+          },
+        });
         markAdded(jotLine, action);
         close();
         return;

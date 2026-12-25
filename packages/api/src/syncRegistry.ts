@@ -13,6 +13,7 @@ import {
   entryTodoService,
   groupRoleService,
   isError,
+  logSkip,
   medicationConditionService,
   medicationPassService,
   medicationService,
@@ -27,7 +28,7 @@ import {
   recipientConditionService,
   seriesRoleService,
   STARTED_MOVE_METADATA,
-  MEDICATION_UNDO_ADD_METADATA,
+  undoAddOf,
   symptomTypeService,
   tagService,
   timelineEntryService,
@@ -351,7 +352,7 @@ const timelineEntryRow = softDelete({
     // A medication's "started" entry moved with its start day: the medication's update moved it here.
     if (op.metadata === STARTED_MOVE_METADATA) return applied;
     // The "started" entry of a medication whose add was undone: the medication's own delete took it here, or kept both.
-    if (op.metadata === MEDICATION_UNDO_ADD_METADATA) return applied;
+    if (undoAddOf(op.metadata)) return applied;
     if (data.deleted_at) return remove(ctx, op.id);
     const content = mapped(TIMELINE_CONTENT, data);
     // An Undo of one's own delete, any kind: the same row back, with the
@@ -440,8 +441,16 @@ const medication = softDelete({
     if (passRewrite) delete data.schedule;
     // An Undo of adding several at once leaves one changed or used since, which the device may
     // not have synced: nothing is written, and sync brings the row back there.
-    if (data.deleted_at && op.metadata === MEDICATION_UNDO_ADD_METADATA) {
-      const undone = await medicationService.undoAdd(ctx, op.id);
+    // The flag names the tags and conditions the same save put on it: the add's own, which go with it.
+    const undoAdd = data.deleted_at ? undoAddOf(op.metadata) : null;
+    if (undoAdd) {
+      // The device said it is gone; with no links read the server may keep it, so that leaves a trace.
+      if (undoAdd.unread)
+        logSkip("syncRegistry: an undo-add flag's links couldn't be read, so none is the add's own", {
+          actorId: ctx.authUser?.id,
+          recordId: op.id,
+        });
+      const undone = await medicationService.undoAdd(ctx, op.id, undoAdd);
       if (isError(undone)) return undone;
       if (undone) return applied;
     }
