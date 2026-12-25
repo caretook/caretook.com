@@ -382,8 +382,9 @@ export const scan = defineNamespace("scan", {
   // A device's screen, aimed by an outline over the camera.
   display: {
     title: "Scan a reading",
-    // The camera that stays open for one device after another.
-    far: "Hold it back to fit the outline",
+    // The one line of the camera for devices: the screen fills the outline (the user: "filling the guide with the
+    // lcd seemed to work well").
+    far: "Fill the outline with the device's screen",
     got: "Got it",
     notRead: "Not read",
     better: "Closer and straight on reads better.",

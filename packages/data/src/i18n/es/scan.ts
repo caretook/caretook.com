@@ -392,7 +392,7 @@ export default {
     display: {
       title: "Escanear una lectura",
       // The camera that stays open for one device after another.
-      far: "Aléjalo hasta que quepa en el contorno",
+      far: "Llena el contorno con la pantalla del aparato",
       got: "Listo",
       notRead: "No se leyó",
       better: "Más cerca y de frente se lee mejor.",
