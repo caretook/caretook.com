@@ -3203,6 +3203,54 @@ describe("what a second reader set to break the ordinary-report rules found", ()
     ).toContain("Hepatitis C RNA >ULOQ Not detected");
   });
 
+  it("what the reviews of these mends found", () => {
+    // A range printed "None" is a range in words: the row stays.
+    expect(
+      rows(D, H, "Bacteria\tNone\t\tNone\t/HPF", "Glucose\t95\t\t70-99\tmg/dL").map(([row]) =>
+        row!.slice(0, 4),
+      ),
+    ).toEqual(["Bact", "Gluc"]);
+    // A bound to be over in Spanish, with its accent.
+    expect(rows(D, H, "Vitamina D\tNinguno\t\tmás de 30\tng/mL", "Glucose\t95\t\t70-99\tmg/dL")).toHaveLength(
+      1,
+    );
+    // Results over their names, the first in words nobody knows: every card is out of step.
+    expect(
+      ticked(
+        D,
+        "Result: Borderline",
+        "Lyme Antibody",
+        "Result: Negative",
+        "HIV Antibody",
+        "Result: Negative",
+        "HCV Antibody",
+      ),
+    ).toEqual([]);
+    // A second range after a label under the first: nothing says which is the row's.
+    expect(
+      rows(
+        D,
+        "Test\tResult",
+        "Reference Range",
+        "Hemoglobin\t13.0 g/dL",
+        "13.5 - 17.5",
+        "Female: 12.0 - 15.5",
+      ).map(([, doubt]) => doubt !== ""),
+    ).toEqual([true]);
+    // An arrow apart from its word, after a result's own label, is a value still.
+    expect(
+      rows(
+        D,
+        "Glucose",
+        "98 mg/dL",
+        "Reference: 70 - 99 mg/dL",
+        "Hepatitis C RNA",
+        "Result: > ULOQ",
+        "Reference range: Not detected",
+      ).some(([row]) => row!.startsWith("Hepatitis C RNA")),
+    ).toBe(true);
+  });
+
   it("ranges over their rows are nobody's for sure, whatever stands between the heading and the first", () => {
     expect(
       ticked(
