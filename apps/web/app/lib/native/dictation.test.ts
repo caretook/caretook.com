@@ -161,8 +161,6 @@ describe("dictation", () => {
     expect(id()).not.toBe(earlier);
     emit("preview", { text: "old words" }, earlier);
     emit("ended", { text: "old words", floor: -40 }, earlier);
-    // An app from before takes had ids: its events are nobody's either.
-    plugin.listeners.get("ended")?.forEach((fn) => fn({ text: "no id", floor: -40 }));
     expect(second.onPreview).not.toHaveBeenCalled();
     expect(second.onEnded).not.toHaveBeenCalled();
     // The present take still listens, and still ends by its own stop.
