@@ -1805,7 +1805,9 @@ describe("medicationTarget's rules, filling first: what reads whole is not asked
     for (const word of "DOG FED DOT FIX SIT TOO".split(" "))
       expect(directionsInDoubt(`APPLY TO THE AREA TWICE DAILY FOR ${word}`), word).toBe(false);
     // Nor a whole word right after the verb.
-    expect(directionsInDoubt("TAKE SIP OF WATER WITH 1 TABLET DAILY")).toBe(false);
+    for (const text of ["TAKE SIP OF WATER WITH 1 TABLET DAILY", "TAKE SIP OF WATER DAILY", "USE TIN DAILY"])
+      expect(directionsInDoubt(text), text).toBe(false);
+    expect(directionsInDoubt("USE DOT DAILY")).toBe(false);
     expect(directionsInDoubt("APPLY TO THE LEG TWICE DAILY")).toBe(false);
     expect(directionsInDoubt("TAKE 1 TABLET BY MOUTH EVERY MORNING FOR HICCUPS")).toBe(false);
   });

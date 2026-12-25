@@ -696,7 +696,7 @@ const BEFORE_COUNT = new RegExp(`^(?:${VERBS}|and|or|then|to|y|o|luego|a)$`);
 const IS_VERB = new RegExp(`^(?:${VERBS})$`);
 /** The counting words of three letters, and whole words that stand a letter from one ("sip", "tea"). */
 const SHORT_COUNTS = [...COUNTS].filter((count) => count.length === 3);
-const NEAR_A_COUNT = new Set("sit sip sin tea tan tin ton toe too tow owe ore den des".split(" "));
+const NEAR_A_COUNT = new Set("sit sip sin tea tan tin ton toe too tow owe ore den des dot".split(" "));
 /** A three-letter word that is no plain one and stands a letter from a counting word: "TWP", "OME". */
 const nearCount = (word: string) =>
   word.length === 3 &&
