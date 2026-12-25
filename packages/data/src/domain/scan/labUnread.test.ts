@@ -3015,3 +3015,67 @@ describe("a footnote's sign at a name's end, a result in words, and lines pasted
     ]);
   });
 });
+
+describe("a page's own furniture is no row, and a header's wrapped cell still names its column", () => {
+  const rows = (text: Parameters<typeof readAsIs>[0]) =>
+    readAsIs(text).map((row) => `${row.doubt ? "? " : ""}${said({ ...row.reading.values, day: undefined })}`);
+  const placed = (columns: readonly number[], ...lines: string[]) =>
+    rows({
+      lines: lines.flatMap((line, y) =>
+        line.split("|").flatMap((cell, x) => (cell.trim() ? [at(columns[x]!, y, cell.trim())] : [])),
+      ),
+      barcodes: [],
+    });
+
+  it("a portal's title over a step of its path is no test with the path for its value", () => {
+    expect(
+      rows(
+        pastedText(
+          [
+            "Lakeside Health Portal",
+            "Results > Lipid Panel",
+            "Collection date: 3/4/2026",
+            "LDL Cholesterol",
+            "96 mg/dL",
+            "Standard range: <100 mg/dL",
+            "HDL Cholesterol",
+            "38 mg/dL L",
+            "Standard range: >40 mg/dL",
+          ].join("\n"),
+        ),
+      ),
+    ).toEqual(["LDL Cholesterol 96 mg/dL <100", "HDL Cholesterol 38 mg/dL >40 low"]);
+  });
+
+  it("two buttons side by side under a table are no row; a value in words there still is one", () => {
+    const table = ["Collected: 03/04/2026", "Test|Result|Units|Reference Range", "Sodium|140|mmol/L|135-145"];
+    expect(placed([0, 200, 300, 400], ...table, "Share|Download")).toEqual(["Sodium 140 mmol/L 135-145"]);
+    expect(placed([0, 200, 300, 400], ...table, "Organism|Proteus")).toEqual([
+      "Sodium 140 mmol/L 135-145",
+      "? Organism Proteus",
+    ]);
+  });
+
+  it("a header's last cell wrapped onto a second line names the range's column", () => {
+    const body = ["Sodium|140 mmol/L||135-145", "Potassium|5.6 mmol/L|H|3.5-5.1"];
+    expect(
+      placed(
+        [0, 200, 300, 380],
+        "Collected: 03/04/2026",
+        "Component|Value|Flag|Standard",
+        "|||Range",
+        ...body,
+      ),
+    ).toEqual(["Sodium 140 mmol/L 135-145", "Potassium 5.6 mmol/L 3.5-5.1 high"]);
+    // A word under a heading that is one already, or that ends no heading, is no part of the header.
+    expect(
+      placed(
+        [0, 200, 300, 380],
+        "Collected: 03/04/2026",
+        "Component|Value|Flag|Standard",
+        "|||Fasting",
+        ...body,
+      ),
+    ).not.toContain("Sodium 140 mmol/L 135-145");
+  });
+});

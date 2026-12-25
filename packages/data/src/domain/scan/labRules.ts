@@ -774,10 +774,14 @@ const SENTENCE = 9;
 /** Words that compare open a range said in words ("Below 100 is normal"), never a test's name. */
 const COMPARES_FIRST =
   /^(?:below|above|under|over|less than|greater than|more than|up to|at least|at most|menor|mayor|menos de|mas de|hasta)$/;
+/** A button's or a menu's word, whole: a page's own furniture, never a test's name. */
+const CHROME =
+  /^(?:share|download|print|export|email|save|close|cancel|back|next|previous page|next page|help|menu|home|sign out|log out|logout|view|view all|view details|details|more|show more|see more|compartir|descargar|imprimir|exportar|guardar|cerrar|cancelar|atras|siguiente|ayuda|inicio|salir|ver mas|ver todo)$/;
 const isTest = (name: string) => {
   const said = foldHead(name);
   return (
     !!said &&
+    !CHROME.test(said) &&
     /^[\p{L}\p{N}(]/u.test(name.trim()) &&
     // A unit is no name: "mL/min/1.73m2". "A/G" is albumin over globulin, a test on every metabolic panel.
     (!PER_VOLUME.test(name.trim().split(/\s+/)[0]!) || /^a\/g\b/i.test(name.trim())) &&
@@ -1427,6 +1431,8 @@ function blockRow(
   const takeValue = (text: string, named: boolean): boolean => {
     const said = text.trim().replace(named ? /^(?:is|was|es|fue|=)\s+/i : /^$/, "");
     if (NO_RESULT.test(said)) return false;
+    // A step of a portal's path ("Results > Lipid Panel") is no value: an arrow, then words.
+    if (/^[<>»›→]\s*\p{L}/u.test(said)) return false;
     const words = QUALITATIVE.exec(said) ?? RESULT_WORDS.exec(said);
     const number = !QUALITATIVE.test(said) && new RegExp(`^${COMPARED}(?![\\d/:])`).test(said);
     if (!number && !words && !named) return false;
@@ -2755,8 +2761,34 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       across = null;
       last = null;
       off = false;
-      // A heading for the range alone on the header's second line, where no column is the range's.
+      // A header's cell wrapped onto a second line ("Standard" over "Range"): a column nobody knew whose two
+      // lines together are a heading's words. Only where every cell of that line ends a heading so.
       const second = pageOf(at + 1) === pageOf(at) ? rows[at + 1] : undefined;
+      if (
+        second &&
+        !tables[at + 1] &&
+        !/\d/.test(second.text) &&
+        second.cells.length < table.columns.length
+      ) {
+        const columns = [...table.columns];
+        const ends = second.cells.every((cell, i) => {
+          const over = columnAt(columns, second.places[i]!);
+          const k = over && !over.across ? columns.indexOf(over.column) : -1;
+          const head = k < 0 || columns[k]!.kind ? "" : `${columns[k]!.head} ${foldHead(cell.text)}`;
+          const kind = head ? HEADS.find(([, pattern]) => pattern.test(head))?.[0] : undefined;
+          if (!kind || kind === "name" || kind === "date" || columns.some((column) => column.kind === kind))
+            return false;
+          columns[k] = { ...columns[k]!, kind, head };
+          return true;
+        });
+        if (ends) {
+          table = { ...table, columns };
+          at++;
+          headed.add(at);
+          continue;
+        }
+      }
+      // A heading for the range alone on the header's second line, where no column is the range's.
       if (
         second?.cells.length === 1 &&
         !tables[at + 1] &&
