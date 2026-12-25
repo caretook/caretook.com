@@ -73,6 +73,20 @@ const start = async (seeds: SeededDocument[], { watched = "" } = {}) => {
 const kept = async () => (await keptIds(TEST_USER.id)).sort();
 
 describe("kept files", () => {
+  test("the /app frame starts the runner by itself (B-3825)", async () => {
+    const store: DocumentStore = newDocumentStore();
+    const id = newId();
+    store.documents.push(await sealDocument(store, { id, kind: "directive", name: "DNR form" }));
+    await renderWithDevice({
+      element: <p>Fictional screen</p>,
+      role: ROLE,
+      frame: true,
+      fixtures: documentRows(store, ROLE),
+      api: documentHandlers(store, ROLE, () => Promise.resolve()),
+    });
+    await expect.poll(kept).toEqual([id]);
+  });
+
   test("a default kind is kept and opens; another kind only once it's on the keep list", async () => {
     const pdf = tinyPdf();
     const { ids } = await start([
