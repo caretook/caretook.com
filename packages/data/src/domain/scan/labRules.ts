@@ -2766,18 +2766,23 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     if (off && at > 0 && pageOf(at) !== pageOf(at - 1)) off = false;
     // In a table a heading stands where its names do: a word alone under another column is that cell's end
     // (a range wrapped to "Goal" under "<100").
-    // Only as a cell's end shows itself: it starts where a cell of the row right over it starts, on the same
-    // page. A heading set in the middle of the page ("Medications" centered over the values) lines up with none.
-    const over = at > 0 && pageOf(at - 1) === pageOf(at) && !tables[at - 1] ? rows[at - 1]! : null;
-    const wide = row.places[0]
-      ? (row.places[0].right - row.places[0].left) / Math.max(row.text.trim().length, 1)
-      : 0;
+    // Only as a cell's end shows itself: lined up with a cell of the row right over it (the last of the page
+    // before too), by where both start, where both end, or their middles: a range set right or centered
+    // wraps so. A heading set in the middle of the page ("Medications" over the values) lines up with none.
+    const over = at > 0 && !tables[at - 1] ? rows[at - 1]! : null;
+    const own = row.places[0];
+    const near = Math.max(own ? (own.right - own.left) / Math.max(row.text.trim().length, 1) : 0, 1);
     const aside =
       !!table &&
       !!heading &&
-      columnAt(table.columns, row.places[0]!)?.column.kind !== "name" &&
+      !!own &&
+      columnAt(table.columns, own)?.column.kind !== "name" &&
       !!over?.places.some(
-        (place, k) => k > 0 && Math.abs(place.left - row.places[0]!.left) <= Math.max(wide, 1),
+        (place, k) =>
+          k > 0 &&
+          (Math.abs(place.left - own.left) <= near ||
+            Math.abs(place.right - own.right) <= near ||
+            Math.abs(place.left + place.right - own.left - own.right) <= near),
       );
     if (heading && !aside && OTHER_SECTION.test(heading) && (table || across || off)) {
       [table, across, last, off] = [null, null, null, true];

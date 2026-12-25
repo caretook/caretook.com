@@ -2396,6 +2396,27 @@ describe("a word alone under a column that isn't the names' (B-3717)", () => {
   it("is one where the names stand", () => {
     expect(names(table("Medications", 0))).toEqual(["LDL Cholesterol"]);
   });
+
+  // A range set to the right of its column, or in its middle, wraps under where it ends, or under its middle.
+  it("is the cell's end too where it ends with the cell over it, or stands under its middle", () => {
+    const wide = (word: ReturnType<typeof at>, page?: number) =>
+      readAsIs({
+        lines: [
+          at(0, 0, "Collected: 2026-03-04"),
+          ...["Test", "Result", "Units", "Reference Range"].map((head, i) => at(i * 200, 1, head)),
+          ...["LDL Cholesterol", "131", "mg/dL", "<100 mg/dL"].map((cell, i) => at(i * 200, 2, cell)),
+          word,
+          ...["Sodium", "140", "mmol/L", "135-145"].map((cell, i) => at(i * 200, 4, cell)),
+        ].map((line, i) => (page === undefined ? line : { ...line, page: i < 9 ? 0 : page })),
+        barcodes: [],
+      }).map((row) => row.reading.values.name);
+    expect(wide(at(660, 3, "Goal"))).toEqual(["LDL Cholesterol", "Sodium"]);
+    expect(wide(at(630, 3, "Goal"))).toEqual(["LDL Cholesterol", "Sodium"]);
+    // Lined up with nothing, it is a heading.
+    expect(wide(at(520, 3, "Goal"))).toEqual(["LDL Cholesterol"]);
+    // Wrapped over the page's end, it is still the cell's.
+    expect(wide(at(600, 0, "Goal"), 1)).toEqual(["LDL Cholesterol", "Sodium"]);
+  });
 });
 
 describe("a range said in words on a result's own card", () => {
