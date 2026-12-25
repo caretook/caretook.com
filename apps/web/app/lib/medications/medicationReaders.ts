@@ -1,4 +1,4 @@
-import type { ListedField, ScannedMedication, ScanListTarget } from "@caretook/data/domain";
+import type { ListedField, ScanLanguage, ScannedMedication, ScanListTarget } from "@caretook/data/domain";
 import type { FieldWords, ManyReader, OneReader } from "../scan/scanFound";
 
 import {
@@ -22,7 +22,10 @@ export function medicationReaders({
   names,
   passes,
   labelWords,
+  languages,
 }: {
+  /** The languages a label is read in: the person's setting's (`scanLanguagesFor`). */
+  languages: readonly ScanLanguage[];
   names: Parameters<typeof matchDrug>[1];
   passes: Parameters<typeof medicationListTarget>[0]["passes"];
   labelWords: FieldWords;
@@ -42,7 +45,7 @@ export function medicationReaders({
   };
   const genericOf = (name: string) => genericOfDrug(name, names);
   const now = () => new Date();
-  const labelTarget = medicationTarget({ ...lists, lookUpBarcode, passes, now });
+  const labelTarget = medicationTarget({ ...lists, lookUpBarcode, passes, now, languages });
   const listTarget = medicationListTarget({ ...lists, genericOf, passes, now });
   return {
     label: {

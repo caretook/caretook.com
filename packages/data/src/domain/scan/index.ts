@@ -77,6 +77,8 @@ export {
   settledReading,
 } from "./settle";
 export type { Reading, ScanField, ScanListTarget, ScanRow, ScanTarget } from "./target";
+export type { ScanLanguage } from "./words";
+export { scanLanguagesFor } from "./words";
 export { type ScanKind, type ScanReader, whatIsIt } from "./whatIsIt";
 export { bareContactName, type ContactField, type ContactKind, placeKindOf } from "./contactRules";
 export {
