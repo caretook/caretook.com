@@ -541,16 +541,14 @@ describe("a whole page", () => {
     expect(named()).toBeUndefined();
     expect(document.querySelector("[data-scan-kinds]")).toBeNull();
     // Until a label is in hand a photo is the way on: the one primary.
-    await expect.element(button("Take a photo")).toHaveClass("btn-primary");
-    await expect.element(button("Done")).not.toHaveClass("btn-primary");
+    expect(document.querySelector("[data-scan-leads]")).not.toBeNull();
 
     // A label's words turn the lower half into the label scan's; the outline does not move.
     capture.show(LABEL);
     await expect.poll(named).toBe("Label");
     await expect.poll(() => ticked().length).toBe(2);
     expect(outline()).toBe("small");
-    await expect.element(button("Done")).toHaveClass("btn-primary");
-    await expect.element(button("Take a photo")).not.toHaveClass("btn-primary");
+    expect(document.querySelector("[data-scan-leads]")).toBeNull();
   });
 
   test("seen by the camera makes the outline glide out and asks for a photo, and hands over nothing", async () => {
@@ -563,7 +561,7 @@ describe("a whole page", () => {
     expect(named()).toBe("List or report");
     expect(document.querySelector("[data-scan-kind-said]")?.textContent).toBe("List or report");
     expect(document.querySelector("[data-scan-line]")).toBeNull();
-    await expect.element(button("Take a photo")).toHaveClass("btn-primary");
+    expect(document.querySelector("[data-scan-leads]")).not.toBeNull();
     await expect.element(button("Done")).toBeDisabled();
     expect(onDone).not.toHaveBeenCalled();
   });

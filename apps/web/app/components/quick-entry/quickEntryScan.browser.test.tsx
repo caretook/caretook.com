@@ -895,7 +895,7 @@ describe("a label or a page", () => {
     expect(document.querySelector("[data-scan-kinds]")).toBeNull();
     expect(fields()).toBe(0);
     await expect.element(inScan("Done")).toBeDisabled();
-    await expect.element(inScan("Take a photo")).toHaveClass("btn-primary");
+    expect(document.querySelector("[data-scan-leads]")).not.toBeNull();
     // Nothing wears a focus ring as it opens: the focus is on the screen itself.
     expect(document.activeElement).toBe(document.querySelector("[data-scan-screen]"));
     await expect.poll(() => (capture.show(LABEL), named())).toBe("label");
@@ -914,7 +914,7 @@ describe("a label or a page", () => {
     await expect.poll(() => (capture.show(TABLE), named())).toBe("page");
     expect(outline()).toBe("page");
     expect(fields()).toBe(0);
-    await expect.element(inScan("Take a photo")).toHaveClass("btn-primary");
+    expect(document.querySelector("[data-scan-leads]")).not.toBeNull();
     await say("label");
     expect(named()).toBe("label");
     expect(outline()).toBe("small");

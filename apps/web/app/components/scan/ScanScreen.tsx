@@ -632,6 +632,7 @@ function Screen<Kind extends string>({
                   ref={photoButton}
                   icon={Camera}
                   variant={photoLeads ? "primary" : undefined}
+                  data-scan-leads={photoLeads ? "" : undefined}
                   className={WAY}
                   disabled={busy}
                   onClick={() => photo.current?.click()}
