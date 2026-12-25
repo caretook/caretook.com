@@ -100,6 +100,27 @@ describe("reading a set with the app's own reader", () => {
   });
 });
 
+describe("the kind's third ask", () => {
+  it("is made, as the app makes it, when the first two answers differ", async () => {
+    const { plugin, kept } = phone([A]);
+    let asks = 0;
+    const asker: SetAsker = {
+      hold: () => Promise.resolve(true),
+      ask: (what) => Promise.resolve(what === "list" ? "120\n80\n72" : ["cuff", "oximeter", "cuff"][asks++]!),
+      drop: () => Promise.resolve(),
+      now: () => 0,
+    };
+    await readSet(plugin, asker, "folder", hooks);
+    const said = kept.get(A) as SetAnswers;
+    expect(said.kindRuns.map((one) => ("text" in one ? one.text : null))).toEqual([
+      "cuff",
+      "oximeter",
+      "cuff",
+    ]);
+    expect(said.listRuns).toHaveLength(3);
+  });
+});
+
 describe("reading a set of made-up pages with the still reader", () => {
   it("keeps each page's whole answer with its seconds, a failed read too, under the text mark", async () => {
     const { plugin, kept, awake, asked } = phone(["page-one", "page-two", "page-three"], 4);

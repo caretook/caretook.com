@@ -5,7 +5,6 @@ import {
   DISPLAY_TEMPERATURES,
   DISPLAY_WEIGHTS,
   type DisplayField,
-  DISPLAY_ASKS,
   displayKind,
   kindAnswersAgree,
   displayReadings,
@@ -399,5 +398,4 @@ it("the kind's answers agree when they all say the same, however written", () =>
   expect(kindAnswersAgree(["cuff", " Cuff\n"])).toBe(true);
   expect(kindAnswersAgree(["cuff", "oximeter"])).toBe(false);
   expect(kindAnswersAgree(["cuff", null])).toBe(false);
-  expect(DISPLAY_ASKS).toEqual({ kind: 2, list: 3 });
 });
