@@ -26,6 +26,25 @@ export const jot = defineNamespace("jot", {
     saveAll_one: "Save all {{count}}",
     saveAll_other: "Save all {{count}}",
   },
+  /** The box's own microphone (the iPhone app), and what it asks about a line it heard. */
+  heard: {
+    speak: "Speak to Jot",
+    stop: "Stop listening",
+    starting: "Getting ready to listen…",
+    listening: "Listening…",
+    writing: "Writing it down…",
+    didYouSay: "Did you say {{name}}?",
+    didYouSayOneOf: "Heard “{{heard}}”. Did you say one of these?",
+    yes: "Yes, {{name}}",
+    keep: "Keep “{{heard}}”",
+    notOurs: "Heard “{{heard}}”, which isn't one of this group's medicines.",
+    whichMedicine: "Which medicine?",
+    cutOff: "The end may have been cut off.",
+    loud: "It's loud here: check the words.",
+    denied: "Caretook can't use the microphone.",
+    settings: "Open Settings",
+    failed: "Couldn't listen. Try again.",
+  },
   /** What a reader's line says instead of cards. */
   reader: {
     refusal: "You can view this care group, so nothing you type here is saved.",

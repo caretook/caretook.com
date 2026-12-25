@@ -133,6 +133,8 @@ export function useScan<Kind extends string>({
   const [hasFile, setHasFile] = useState(false);
   const live = useRef(liveReading<string>(followed?.target.knowsWord));
   const file = useRef<{ text: StillText; matches: ScreenReader<Kind>[]; photo: boolean } | null>(null);
+  /** The PDF a still was read from, when one was picked. */
+  const pdf = useRef<File | null>(null);
   const ticks = useRef(0);
   const [cue, setCue] = useState<ScanCue | null>(null);
 
@@ -160,6 +162,7 @@ export function useScan<Kind extends string>({
     turn.current++;
     live.current = liveReading<string>(followed?.target.knowsWord);
     file.current = null;
+    pdf.current = null;
     held.current = null;
     setHolding(false);
     ticks.current = 0;
@@ -337,7 +340,13 @@ export function useScan<Kind extends string>({
       setPhase("sorting");
       const readings = await readingsOf({ text, photo }, matches);
       if (mine !== turn.current) return;
-      const found = { text: scanLinesText(text), readings, still: { text, photo }, ...(pages && { pages }) };
+      const found = {
+        text: scanLinesText(text),
+        readings,
+        still: { text, photo },
+        ...(pages && { pages }),
+        ...(pdf.current && { file: pdf.current }),
+      };
       if (!onAnother) return hand(found);
       // Where one scan follows another it is kept at once, and the scan stops on it: it never starts again by
       // itself, and the screen says what was read until the person says which way on.
@@ -392,6 +401,8 @@ export function useScan<Kind extends string>({
       setPhase("file");
       return setFileNote(read);
     }
+    // A picked PDF goes with what it gave, for Jot's "Keep the PDF" (B-3723): never a picture.
+    pdf.current = picked instanceof File && !read.photo ? picked : null;
     park(read.text, read.photo);
   };
 
@@ -420,7 +431,12 @@ export function useScan<Kind extends string>({
       const readings = await readingsOf({ text, photo }, matches);
       if (mine === turn.current)
         hand(
-          { text: scanLinesText(text), readings, still: { text, photo } },
+          {
+            text: scanLinesText(text),
+            readings,
+            still: { text, photo },
+            ...(pdf.current && { file: pdf.current }),
+          },
           again ? { seen: text, record: {} } : undefined,
         );
       return;

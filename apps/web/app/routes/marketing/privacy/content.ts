@@ -16,7 +16,7 @@ export const content = {
       "How Caretook collects, uses and protects your information and your family's health information, and the choices you have.",
   },
   heading: "Privacy policy",
-  lastUpdated: "2026-12-24",
+  lastUpdated: "2026-12-25",
   draft: false,
   intro: [
     "Caretook helps a family keep track of someone's care. That means you trust us with health information about a person you love. This policy explains what we collect, why, who can see it, and what you can do about it.",
@@ -77,6 +77,7 @@ export const content = {
             "Visits to our public pages: we count how many times each page is opened each day, in each language, how many of those visits came from outside our site, and the name of the website that sent them (such as google.com, never the full address). We keep only these daily totals. They use no cookies, store nothing on your device and hold nothing that says who you are, such as an IP address. We count them ourselves, with no analytics company.",
             "If you turn on notifications on a device, the address and keys its browser gives us, or the token Apple or Google gives our app on your phone, so we can send that device its reminders. We keep it until you turn them off there, you sign out on that device, or the device's push service tells us it no longer works.",
             "If you scan a label, a list or another page with our phone app, the reading happens on your phone. We keep no picture, and neither it nor the words read are sent to us: we get only what you then save. On an iPhone, Apple counts scans (how many, how long and how much text, never the words), only from people who agreed to share analytics with Apple and app makers. In the Android app the reading is done by Google's text and barcode readers. Google says they never send it the picture or the words read. They do send Google usage numbers: your phone's make and model, its Android version, our app's name and version, an identifier for that installation, and how the reader ran, such as speeds, sizes, error codes and which actions it took. On our website, if you fill in medications, contacts or lab results from a PDF, the PDF is read in your browser: we get neither the file nor its words, only what you then save.",
+            "If you speak to Jot in our iPhone app, the listening happens on your phone. We keep no sound, and neither it nor the words heard are sent to us: we get only what you then save.",
             "On your device, the app keeps a copy of your care groups' records so it works offline, and remembers small things such as your theme and recent searches. Signing out deletes the offline copy from that device, along with any changes not sent yet, after a warning. If your session ends another way while changes are waiting to be sent, the copy stays on the device for you for up to 30 days, and is cleared the next time the app opens after that. The words of a problem report you write without a connection, never a picture, also wait on your device until they are sent or you discard them, and the same rules apply to them.",
           ],
         },

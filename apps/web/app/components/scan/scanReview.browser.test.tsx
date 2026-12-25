@@ -616,8 +616,8 @@ test("a warning on a row's name shows under it at rest and under its box while t
     .toContain("Zulu");
 });
 
-// One record's quick check (`one`): the promises of the check scan-labs kept apart (`ScanReviewOne`, gone at the
-// merge), held by the one built on the page's own rows.
+// One record's quick check (`one`): the promises of the check once kept apart (`ScanReviewOne`, gone at a merge),
+// held by the one built on the page's own rows.
 describe("the quick check of one record", () => {
   type Wide = Key | "note";
   const ONE: ReviewOne<Wide> = {
@@ -664,6 +664,46 @@ describe("the quick check of one record", () => {
     await expect
       .poll(() => save.mock.calls[0]?.[0][0]?.values)
       .toEqual({ name: "Alpha", size: "tiny", note: "dry" });
+  });
+
+  test("a finger's tap on another box moves nothing under it, and the box left is still a box with its words", async () => {
+    await openOne({ name: "Alpha", size: "small", note: "dry" }, ["size"]);
+    await userEvent.click(page.getByRole("button", { name: "Edit Size, small" }));
+    await page.getByRole("textbox", { name: "Size" }).fill("tiny");
+    const box = page.getByRole("textbox", { name: "Size" }).element() as HTMLElement;
+    const aimed = page.getByRole("textbox", { name: "Note" }).element() as HTMLElement;
+    const before = aimed.getBoundingClientRect().top;
+    // A touch screen's order: the pointer goes down and up, and only then the box is left and the click comes.
+    aimed.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerType: "touch" }));
+    aimed.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerType: "touch" }));
+    box.blur();
+    // React has had its turn: nothing has moved under the finger, though the box was left.
+    await new Promise((done) => requestAnimationFrame(done));
+    expect([aimed.getBoundingClientRect().top, aimed.isConnected, box.isConnected]).toEqual([
+      before,
+      true,
+      true,
+    ]);
+    aimed.focus();
+    aimed.click();
+    await expect.element(page.getByRole("textbox", { name: "Note" })).toHaveFocus();
+    await expect.element(page.getByRole("textbox", { name: "Size" })).toHaveValue("tiny");
+    expect(aimed.getBoundingClientRect().top).toBe(before);
+  });
+
+  test("an empty box left empty stays a box, moving nothing, and adds no value of its own", async () => {
+    const { save } = await openOne({ name: "Golf", note: "dry" });
+    await userEvent.click(page.getByRole("button", { name: "Add Size" }));
+    await expect.element(page.getByRole("textbox", { name: "Size" })).toHaveFocus();
+    const top = () => page.getByRole("textbox", { name: "Note" }).element().getBoundingClientRect().top;
+    const before = top();
+    await userEvent.tab();
+    await expect.element(page.getByRole("textbox", { name: "Size" })).toHaveValue("");
+    expect(top()).toBe(before);
+    await userEvent.click(page.elementLocator(await found(saveButton)));
+    await expect
+      .poll(() => save.mock.calls[0]?.[0].map((one) => one.values))
+      .toEqual([{ name: "Golf", note: "dry" }]);
   });
 
   test("a value the label didn't give is offered by its name, and what is typed there is added with the rest", async () => {
