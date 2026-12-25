@@ -11,71 +11,80 @@ export type ExampleKind = DisplayKind | "bottle" | "list";
  * fills it and its body runs past. `body` is drawn faintest, `screen` strongest, `ink` (the digits or lines on
  * it) between.
  */
-const DRAWN: Record<ExampleKind, { body?: ReactNode; bodyOpacity?: number; screen: ReactNode; ink: string }> =
+const DRAWN: Record<
+  ExampleKind,
   {
-    cuff: {
-      body: (
-        <>
-          <path d="M-62 -104H62Q94 -104 94 -72V236M-94 236V-72Q-94 -104 -62 -104" />
-          <circle cx="-46" cy="132" r="17" />
-          <rect x="-8" y="121" width="34" height="22" rx="11" />
-          <rect x="38" y="121" width="34" height="22" rx="11" />
-        </>
-      ),
-      screen: <rect x="-62" y="-76" width="124" height="152" rx="9" />,
-      ink: "M-34 -62h18v34h-18zM-34 -45h18M-9 -62h18v34h-18zM-9 -45h18M16 -62h18v34h-18zM16 -45h18M-34 -14h18v34h-18zM-34 3h18M-9 -14h18v34h-18zM-9 3h18M16 -14h18v34h-18zM16 3h18M-9 36h14v26h-14zM-9 49h14M11 36h14v26h-14zM11 49h14",
-    },
-    oximeter: {
-      body: (
-        <>
-          <rect x="-150" y="-86" width="262" height="172" rx="44" />
-          <path d="M112 -40H260M112 40H260" />
-          <circle cx="-116" cy="0" r="7" />
-        </>
-      ),
-      screen: <rect x="-76" y="-54" width="152" height="108" rx="9" />,
-      tall: 124,
-      ink: "M-58 -34h26v56h-26zM-58 -6h26M-22 -34h26v56h-26zM-22 -6h26M14 6h13v26h-13zM14 19h13M33 6h13v26h-13zM33 19h13M14 -10v-10M24 -10v-22M34 -10v-16M44 -10v-26M54 -10v-12",
-    },
-    thermometer: {
-      body: (
-        <>
-          <path d="M-108 -64H260M-108 64H260M-108 -64Q-150 -64 -150 -14V14Q-150 64 -108 64M-150 -14H-260M-150 14H-260" />
-          <circle cx="130" cy="0" r="24" />
-        </>
-      ),
-      screen: <rect x="-76" y="-34" width="152" height="68" rx="9" />,
-      tall: 84,
-      ink: "M-50 -20h22v40h-22zM-50 0h22M-18 -20h22v40h-22zM-18 0h22M14 -20h22v40h-22zM14 0h22M9 20v.1M50 -16h8",
-    },
-    scale: {
-      body: <path d="M-200 260V-96Q-200 -136 -160 -136H160Q200 -136 200 -96V260" />,
-      screen: <rect x="-76" y="-31" width="152" height="62" rx="9" />,
-      tall: 78,
-      ink: "M-58 -18h20v36h-20zM-58 0h20M-29 -18h20v36h-20zM-29 0h20M0 -18h20v36h-20zM0 0h20M29 -18h20v36h-20zM29 0h20M24.5 18v.1M64 10h8",
-    },
-    bottle: {
-      screen: (
-        <>
-          <rect x="-36" y="-76" width="72" height="24" rx="5" />
-          <rect x="-42" y="-52" width="84" height="128" rx="10" />
-        </>
-      ),
-      ink: "M-42 -26H42M-42 48H42M-32 -12H18M-32 2H30M-32 16H8M-32 30H24",
-    },
-    list: {
-      // Dotted corners where the outline will be once a list is seen: the sheet is drawn at the size it is held.
-      body: (
-        <path
-          strokeDasharray="3 5"
-          d="M-129 -122V-128Q-129 -144 -113 -144H-107M129 -122V-128Q129 -144 113 -144H107M-129 154V160Q-129 176 -113 176H-107M129 154V160Q129 176 113 176H107"
-        />
-      ),
-      bodyOpacity: 0.75,
-      screen: <rect x="-112" y="-126" width="224" height="284" rx="4" />,
-      ink: "M-90 -98H10M-90 -64H90M-90 -40H90M-90 -16H90M-90 8H90M-90 32H90M-90 56H90M-90 80H90M-90 104H40",
-    },
-  };
+    body?: ReactNode;
+    bodyOpacity?: number;
+    screen: ReactNode;
+    ink: string;
+    /** How much of the square's height its screen needs, with a little room: all of it unless said. */
+    tall?: number;
+  }
+> = {
+  cuff: {
+    body: (
+      <>
+        <path d="M-62 -104H62Q94 -104 94 -72V236M-94 236V-72Q-94 -104 -62 -104" />
+        <circle cx="-46" cy="132" r="17" />
+        <rect x="-8" y="121" width="34" height="22" rx="11" />
+        <rect x="38" y="121" width="34" height="22" rx="11" />
+      </>
+    ),
+    screen: <rect x="-62" y="-76" width="124" height="152" rx="9" />,
+    ink: "M-34 -62h18v34h-18zM-34 -45h18M-9 -62h18v34h-18zM-9 -45h18M16 -62h18v34h-18zM16 -45h18M-34 -14h18v34h-18zM-34 3h18M-9 -14h18v34h-18zM-9 3h18M16 -14h18v34h-18zM16 3h18M-9 36h14v26h-14zM-9 49h14M11 36h14v26h-14zM11 49h14",
+  },
+  oximeter: {
+    body: (
+      <>
+        <rect x="-150" y="-86" width="262" height="172" rx="44" />
+        <path d="M112 -40H260M112 40H260" />
+        <circle cx="-116" cy="0" r="7" />
+      </>
+    ),
+    screen: <rect x="-76" y="-54" width="152" height="108" rx="9" />,
+    tall: 124,
+    ink: "M-58 -34h26v56h-26zM-58 -6h26M-22 -34h26v56h-26zM-22 -6h26M14 6h13v26h-13zM14 19h13M33 6h13v26h-13zM33 19h13M14 -10v-10M24 -10v-22M34 -10v-16M44 -10v-26M54 -10v-12",
+  },
+  thermometer: {
+    body: (
+      <>
+        <path d="M-108 -64H260M-108 64H260M-108 -64Q-150 -64 -150 -14V14Q-150 64 -108 64M-150 -14H-260M-150 14H-260" />
+        <circle cx="130" cy="0" r="24" />
+      </>
+    ),
+    screen: <rect x="-76" y="-34" width="152" height="68" rx="9" />,
+    tall: 84,
+    ink: "M-50 -20h22v40h-22zM-50 0h22M-18 -20h22v40h-22zM-18 0h22M14 -20h22v40h-22zM14 0h22M9 20v.1M50 -16h8",
+  },
+  scale: {
+    body: <path d="M-200 260V-96Q-200 -136 -160 -136H160Q200 -136 200 -96V260" />,
+    screen: <rect x="-76" y="-31" width="152" height="62" rx="9" />,
+    tall: 78,
+    ink: "M-58 -18h20v36h-20zM-58 0h20M-29 -18h20v36h-20zM-29 0h20M0 -18h20v36h-20zM0 0h20M29 -18h20v36h-20zM29 0h20M24.5 18v.1M64 10h8",
+  },
+  bottle: {
+    screen: (
+      <>
+        <rect x="-36" y="-76" width="72" height="24" rx="5" />
+        <rect x="-42" y="-52" width="84" height="128" rx="10" />
+      </>
+    ),
+    ink: "M-42 -26H42M-42 48H42M-32 -12H18M-32 2H30M-32 16H8M-32 30H24",
+  },
+  list: {
+    // Dotted corners where the outline will be once a list is seen: the sheet is drawn at the size it is held.
+    body: (
+      <path
+        strokeDasharray="3 5"
+        d="M-129 -122V-128Q-129 -144 -113 -144H-107M129 -122V-128Q129 -144 113 -144H107M-129 154V160Q-129 176 -113 176H-107M129 154V160Q129 176 113 176H107"
+      />
+    ),
+    bodyOpacity: 0.75,
+    screen: <rect x="-112" y="-126" width="224" height="284" rx="4" />,
+    ink: "M-90 -98H10M-90 -64H90M-90 -40H90M-90 -16H90M-90 8H90M-90 32H90M-90 56H90M-90 80H90M-90 104H40",
+  },
+};
 
 /** The drawings' own picture, 390 by 372 with the outline's square 168 of it, its centre 168 from the top. */
 const VIEW = { width: 390, height: 372, outline: 168, top: 168 };
