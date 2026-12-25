@@ -211,12 +211,17 @@ export async function holdCapture(held: boolean): Promise<void> {
  * Nothing on a phone, or in an app, that can't take one (an iPhone before iOS 17, Android, an older app).
  */
 export async function takePhoto(): Promise<Blob | null> {
+  return (await takeStill())?.picture ?? null;
+}
+
+/** The same still with how many pixels it holds: a page's small print needs a whole photo's worth. */
+export async function takeStill(): Promise<{ picture: Blob; pixels: number } | null> {
   if (!isNativeApp()) return null;
   try {
     const taken = await (await loadCapture()).TextCapture.photo();
     if ("failed" in taken || !taken.data) return null;
     const bytes = Uint8Array.from(atob(taken.data), (char) => char.charCodeAt(0));
-    return new Blob([bytes], { type: "image/jpeg" });
+    return { picture: new Blob([bytes], { type: "image/jpeg" }), pixels: taken.width * taken.height };
   } catch {
     return null;
   }

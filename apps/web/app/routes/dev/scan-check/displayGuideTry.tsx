@@ -1,28 +1,44 @@
 import type { DisplayKind } from "@caretook/data/domain";
-import type { DisplayRead } from "~/lib/scan/displayRead";
+import type { QueuedDisplay } from "~/lib/scan/displayQueue";
 
 import { DISPLAY_FIELDS } from "@caretook/data/domain";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { DisplayCamera } from "~/components/display-scan/DisplayCamera";
 import { Button } from "~/components/ui";
-import { readDisplay } from "~/lib/scan/displayRead";
+import { displayQueue } from "~/lib/scan/displayQueue";
 
-// A try, in the label check alone: the app's own camera for a device's screen (the outline, the photo taken
-// inside the app and cut to the outline), then the app's own read of that cut. The cut is shown, so a person
-// sees what the model was given, with what the rules made of its answers and how long it took. Nothing is
-// kept: the photo and the reading are gone when the screen is left.
+// A try, in the label check alone: the camera for devices' screens that STAYS OPEN. One small outline for every
+// device, the phone held back; each tap takes a photo inside the app, says "Got it" at once and frees the outline
+// for the next device, while the photos are read behind it, one after another, by the app's own reader (the
+// phone's model names each device). A strip shows each photo with how far it has come. Done shows them all, each
+// beside what was read, with what the try measures: the still's size, the time from the tap to the photo in
+// hand, and each reading's seconds. Nothing is kept or saved: the photos and readings go when the screen is left.
 
 const KINDS: readonly DisplayKind[] = ["cuff", "oximeter", "thermometer", "scale"];
 
-type Tried = { url: string; pixels?: string; read?: DisplayRead; seconds?: number };
+/** What the try knows of a photo beside the queue's own: for the measures. */
+type Measure = { url: string; cut?: string; still?: number; tapMs?: number; began: number; seconds?: number };
 
-const linesOf = (read: DisplayRead): string[] => {
-  if ("failed" in read) return ["Not read: no answer."];
-  if (read.kind === null) return ["The model couldn't say which device it is."];
-  const { values, look, unit } = read.named;
+/** A read photo's numbers on one line ("128 / 82 / 67"), a "?" for each the rules left to the person. */
+const short = (one: QueuedDisplay): string => {
+  if (one.state === "reading") return "…";
+  if (one.state === "missed") return "?";
+  const { values, look } = one.named;
+  return DISPLAY_FIELDS[one.kind]
+    .map((field) =>
+      values[field] === undefined ? "?" : `${values[field]}${look.includes(field) ? "?" : ""}`,
+    )
+    .join(" / ");
+};
+
+const linesOf = (one: QueuedDisplay): string[] => {
+  if (one.state === "reading") return ["Reading the numbers…"];
+  if (one.state === "missed")
+    return [one.why === "kind" ? "The model couldn't say which device it is." : "Not read: no answer."];
+  const { values, look, unit } = one.named;
   return [
-    `Read as: ${read.kind}${unit ? `, in ${unit}` : ""}`,
-    ...DISPLAY_FIELDS[read.kind].map((field) => {
+    `Read as: ${one.kind}${unit ? `, in ${unit}` : ""}`,
+    ...DISPLAY_FIELDS[one.kind].map((field) => {
       const value = values[field];
       return `${field}: ${value === undefined ? "left empty" : `${value}${look.includes(field) ? " ?" : ""}`}`;
     }),
@@ -30,60 +46,127 @@ const linesOf = (read: DisplayRead): string[] => {
 };
 
 export function DisplayGuideTry({ onBack }: { onBack: () => void }) {
-  const [tried, setTried] = useState<Tried | null>(null);
-  const [missed, setMissed] = useState(false);
-  useEffect(() => () => void (tried && URL.revokeObjectURL(tried.url)), [tried]);
+  const queue = useMemo(() => displayQueue({ kinds: KINDS }), []);
+  const items = useSyncExternalStore(queue.subscribe, queue.items, queue.items);
+  const [done, setDone] = useState(false);
+  /** Each photo's measures, by its id in the queue. */
+  const [measures, setMeasures] = useState<Record<number, Measure>>({});
+  /** The last photo's still and tap time, told by the camera just before the photo itself. */
+  const took = useRef<{ pixels: number; ms: number } | null>(null);
+  const urls = useRef<string[]>([]);
+  useEffect(() => {
+    // A reading's seconds: from the photo taken in to its answer, the wait behind earlier photos included.
+    const stop = queue.subscribe(() =>
+      setMeasures((now) => {
+        let next = now;
+        for (const one of queue.items()) {
+          const known = now[one.id];
+          if (known && known.seconds === undefined && one.state !== "reading")
+            next = {
+              ...next,
+              [one.id]: { ...known, seconds: Math.round((performance.now() - known.began) / 100) / 10 },
+            };
+        }
+        return next;
+      }),
+    );
+    const made = urls.current;
+    return () => {
+      stop();
+      // Leaving lets every photo go.
+      queue.clear();
+      for (const url of made) URL.revokeObjectURL(url);
+    };
+  }, [queue]);
 
-  if (!tried)
+  if (!done)
     return (
       <DisplayCamera
+        far
         kinds={KINDS}
-        missed={missed}
         onCancel={onBack}
-        onPhoto={(picture, kind) => {
+        onDone={items.length ? () => setDone(true) : undefined}
+        onTook={(one) => (took.current = one)}
+        onPhoto={(picture) => {
+          const id = queue.add(picture);
           const url = URL.createObjectURL(picture);
-          const started = performance.now();
-          setTried({ url });
+          urls.current.push(url);
+          const { pixels, ms } = took.current ?? {};
+          took.current = null;
+          setMeasures((now) => ({
+            ...now,
+            [id]: { url, still: pixels, tapMs: ms, began: performance.now() },
+          }));
           void createImageBitmap(picture).then((image) => {
-            setTried((now) =>
-              now && now.url === url ? { ...now, pixels: `${image.width} × ${image.height}` } : now,
-            );
+            const cut = `${image.width} × ${image.height}`;
             image.close();
-          });
-          void readDisplay(picture, { known: kind }).then((read) => {
-            const seconds = Math.round((performance.now() - started) / 100) / 10;
-            setTried((now) => (now && now.url === url ? { ...now, read, seconds } : now));
+            setMeasures((now) => (now[id] ? { ...now, [id]: { ...now[id], cut } } : now));
           });
         }}
+        strip={
+          items.length > 0 && (
+            <ul className="flex gap-2 overflow-x-auto py-1" data-guide-strip="">
+              {items.map((one) => (
+                <li key={one.id} className="w-20 shrink-0 text-center text-xs" data-guide-photo={one.state}>
+                  <img
+                    src={measures[one.id]?.url}
+                    alt=""
+                    className="bg-base-200 rounded-field h-16 w-20 object-cover"
+                  />
+                  <span className={one.state === "missed" ? "text-warning-ink font-semibold" : ""}>
+                    {short(one)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )
+        }
       />
     );
-  const { read } = tried;
-  const nothing =
-    !!read && ("failed" in read || read.kind === null || Object.keys(read.named.values).length === 0);
   return (
     <main className="bg-base-100 flex h-dvh flex-col gap-3 overflow-y-auto p-6">
-      <h1 className="text-xl font-semibold">The camera guide</h1>
-      <img src={tried.url} alt="The photo, cut to the outline" className="max-h-[45dvh] object-contain" />
-      {tried.pixels && <p className="text-muted text-sm">The cut: {tried.pixels} pixels.</p>}
-      {read ? (
-        <ul data-guide-read="">
-          {linesOf(read).map((line) => (
-            <li key={line}>{line}</li>
-          ))}
-          <li className="text-muted text-sm">{tried.seconds} s</li>
-        </ul>
-      ) : (
-        <p role="status">Reading the numbers…</p>
-      )}
+      <h1 className="text-xl font-semibold">The photos, and what was read</h1>
+      <p className="text-muted text-sm">Nothing is saved. The photos go when you leave.</p>
+      <ul className="space-y-4" data-guide-read="">
+        {items.map((one) => {
+          const measure = measures[one.id];
+          return (
+            <li key={one.id} className="flex gap-3" data-guide-photo={one.state}>
+              <img
+                src={measure?.url}
+                alt="The photo, cut to the outline"
+                className="h-32 w-28 object-contain"
+              />
+              <div className="min-w-0 text-sm">
+                {linesOf(one).map((line) => (
+                  <p key={line}>{line}</p>
+                ))}
+                <p className="text-muted">
+                  {[
+                    measure?.seconds !== undefined && `read after ${measure.seconds} s`,
+                    measure?.tapMs !== undefined && `tap to photo ${measure.tapMs} ms`,
+                    measure?.still && `still ${(measure.still / 1_000_000).toFixed(1)} MP`,
+                    measure?.cut && `cut ${measure.cut}`,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      <Button variant="primary" onClick={() => setDone(false)}>
+        More photos
+      </Button>
       <Button
-        variant="primary"
-        disabled={!read}
         onClick={() => {
-          setMissed(nothing);
-          setTried(null);
+          queue.clear();
+          setMeasures({});
+          setDone(false);
         }}
       >
-        Another photo
+        Start again
       </Button>
       <Button onClick={onBack}>Back</Button>
     </main>
