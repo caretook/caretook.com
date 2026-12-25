@@ -1086,6 +1086,11 @@ const explains = (row: PageRow) =>
   (FOOTNOTE_LINE.test(row.text.trim()) && row.text.trim().split(/\s+/).length >= 3) ||
   !!legendOf([row]) ||
   saysOrder(row.text);
+/** A name, then its range in brackets with or without the unit, then the value: the range printed first. */
+const RANGE_FIRST = new RegExp(
+  String.raw`^(.*\p{L}.*?)\s*[([]\s*((?:${NUMBER}\s*(?:-|–|—|to)\s*${NUMBER}|(?:[<>≤≥]\s?=?|less than|greater than|up to|under|over)\s?${NUMBER})(?:\s+[^()[\]\d][^()[\]]*)?)\s*[)\]]\s+(\S.*)$`,
+  "iu",
+);
 /** A line that holds a test and its value with no header over it, by its shape; null for any other line. */
 const NAME_MARK = /(?:^| )(?:\(?(?:H|HH|L|LL)\)?|High|Low|HIGH|LOW|Abnormal|ABNORMAL|\*{1,2}|[↑↓]{1,2})$/;
 function shapeRow(row: PageRow, spanish: boolean, labels: ReadonlySet<string> = NO_LABELS): Loose | null {
@@ -1108,6 +1113,9 @@ function shapeRow(row: PageRow, spanish: boolean, labels: ReadonlySet<string> = 
   if (/^(?:page|pagina|pag) \d/.test(foldHead(row.text)) || HAS_DATE.test(foldLine(row.text))) return null;
   // The cells say where the name ends; one cell is cut at the first word that is a value.
   let found = cells.length > 1 ? read(nameEnd(cells[0]!), cells.slice(1).join(" ")) : null;
+  // A range in brackets between the name and its value ("Glucose (70-99 mg/dL) 104 H") is the value's own.
+  const first = found ? null : RANGE_FIRST.exec(undotted(row.text));
+  if (first) found = read(nameEnd(first[1]!), `${first[3]} ${first[2]}`);
   if (!found) {
     const words = undotted(row.text).split(/\s+/);
     // A number that is a word of its own, or with its unit or mark against it: "25-OH" and "B12" are the name's.

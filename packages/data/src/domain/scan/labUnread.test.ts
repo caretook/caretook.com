@@ -2015,3 +2015,38 @@ describe("each date is read in its own page's order, whatever page was read last
     ]);
   });
 });
+
+describe("a range printed before its value", () => {
+  const read = (...lines: string[]) =>
+    readAsIs({ lines: typed("Date collected: 2026-04-09", ...lines), barcodes: [] }).map((row) => [
+      row.reading.values.name,
+      row.reading.values.result,
+      row.reading.values.unit,
+      row.reading.values.low ?? row.reading.values.rangeText,
+      row.reading.values.flag ?? null,
+      row.doubt ?? null,
+    ]);
+
+  it("is the value's range, its unit the value's, and the name ends before the bracket", () => {
+    expect(
+      read(
+        "Glucose (70-99 mg/dL)  104 H",
+        "Creatinine (0.70-1.30 mg/dL)  0.99",
+        "HDL cholesterol (> 40 mg/dL)  52",
+        "Ferritin [30-400] 12 ng/mL L",
+      ),
+    ).toEqual([
+      ["Glucose", "104", "mg/dL", "70", "high", null],
+      ["Creatinine", "0.99", "mg/dL", "0.70", null, null],
+      ["HDL cholesterol", "52", "mg/dL", "> 40", null, null],
+      ["Ferritin", "12", "ng/mL", "30", "low", null],
+    ]);
+  });
+
+  it("leaves a bracket that is part of the name in the name", () => {
+    expect(read("Vitamin D (25-OH) 31 ng/mL (30-100)", "Glucose (fasting) 92 mg/dL (70-99)")).toEqual([
+      ["Vitamin D (25-OH)", "31", "ng/mL", "30", null, null],
+      ["Glucose (fasting)", "92", "mg/dL", "70", null, null],
+    ]);
+  });
+});
