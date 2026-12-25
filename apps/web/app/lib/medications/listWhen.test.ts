@@ -1,0 +1,163 @@
+import {
+  genericOfDrug,
+  matchDrug,
+  medicationListTarget,
+  nearDrug,
+  nearestDrugs,
+} from "@caretook/data/domain";
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { listedNames, nameLists } from "./drugNames";
+
+// A heading that says when the medicines under it are taken ("PRN MEDICATIONS", "As needed:", "Weekly"): its
+// words are each row's, added to the directions as printed, until the next heading. Only where the line is
+// surely a heading; a bare "As needed" under directions of two lines may be their end, and holds. Read with the
+// names the app has. Every page is made up.
+
+const { names } = nameLists(
+  listedNames(readFileSync(new URL("./data/drugNames.txt", import.meta.url), "utf8")),
+);
+const lists = {
+  matchName: (text: string) => matchDrug(text, names),
+  nearestNames: (text: string) => nearestDrugs(text, names),
+  genericOf: (name: string) => genericOfDrug(name, names),
+  nearName: (text: string) => nearDrug(text, names),
+  passes: [],
+  now: () => new Date("2026-12-23T18:00:00Z"),
+};
+const targets = [
+  ["as today", medicationListTarget(lists)],
+  ["with the question", medicationListTarget({ ...lists, ask: true })],
+] as const;
+type Target = (typeof targets)[number][1];
+const read = (target: Target, page: readonly string[]) =>
+  target.readRows({ lines: page.map((text) => ({ text })), barcodes: [] });
+/** Each row in a line: its name, its directions, and "sure" or what holds it. */
+const said = (target: Target, page: readonly string[]) =>
+  read(target, page).map(({ reading, doubt }) =>
+    [reading.values.name ?? reading.values.nameRead, reading.values.directions ?? "", doubt ?? "sure"].join(
+      " | ",
+    ),
+  );
+
+describe.each(targets)("a heading that says when, read into its rows, %s", (_, target) => {
+  it("a part headed as needed, in a list of one line a medicine", () => {
+    expect(
+      said(target, [
+        "SCHEDULED MEDICATIONS",
+        "Lisinopril 10 mg tablet - Take 1 tablet by mouth daily",
+        "PRN MEDICATIONS",
+        "Lorazepam 0.5 mg tablet - Take 1 tablet by mouth every 6 hours",
+        "Ondansetron 4 mg tablet - Take 1 tablet every 8 hours",
+      ]),
+    ).toEqual([
+      "Lisinopril | Take 1 tablet by mouth daily | sure",
+      "Lorazepam | Take 1 tablet by mouth every 6 hours as needed | sure",
+      "Ondansetron | Take 1 tablet every 8 hours as needed | sure",
+    ]);
+  });
+
+  it.each(["As needed:", "AS NEEDED", "As needed medications", "PRN:", "PRN medications"])(
+    "%s between medicines of two lines",
+    (heading) => {
+      expect(
+        said(target, [
+          "Current Medications",
+          "lisinopril 10 mg tablet",
+          "Take 1 tablet by mouth daily",
+          heading,
+          "tramadol 50 mg tablet",
+          "Take 1 tablet by mouth every 6 hours",
+        ]),
+      ).toEqual([
+        "Lisinopril | Take 1 tablet by mouth daily | sure",
+        "Tramadol | Take 1 tablet by mouth every 6 hours as needed | sure",
+      ]);
+    },
+  );
+
+  it("a row that says it itself is left as printed", () => {
+    expect(
+      said(target, [
+        "Lisinopril 10 mg - 1 tablet daily",
+        "PRN MEDICATIONS",
+        "Tramadol 50 mg - 1 tablet every 6 hours as needed for pain",
+      ])[1],
+    ).toBe("Tramadol | 1 tablet every 6 hours as needed for pain | sure");
+  });
+
+  it("weekly, in a family's list of one line a medicine", () => {
+    expect(
+      said(target, [
+        "Lisinopril 10 mg - 1 tablet in the morning",
+        "Metformin 500 mg - 1 tablet at dinner",
+        "Weekly",
+        "Methotrexate 2.5 mg - 6 tablets in the morning",
+        "Alendronate 70 mg - 1 tablet in the morning",
+      ]),
+    ).toEqual([
+      "Lisinopril | 1 tablet in the morning | sure",
+      "Metformin | 1 tablet at dinner | sure",
+      "Methotrexate | 6 tablets in the morning weekly | sure",
+      "Alendronate | 1 tablet in the morning weekly | sure",
+    ]);
+  });
+
+  it("a row under Weekly that says how often itself waits, as printed", () => {
+    const [, row] = said(target, [
+      "Lisinopril 10 mg - 1 tablet in the morning",
+      "WEEKLY",
+      "Methotrexate 2.5 mg - 1 tablet daily",
+    ]);
+    expect(row).toMatch(/^Methotrexate \| 1 tablet daily \| (?!sure)/);
+  });
+
+  it("the next heading ends it", () => {
+    expect(
+      said(target, [
+        "PRN MEDICATIONS",
+        "Lorazepam 0.5 mg tablet - Take 1 tablet every 6 hours",
+        "DAILY MEDICATIONS",
+        "Lisinopril 10 mg tablet - Take 1 tablet daily",
+      ]).map((row) => row.split(" | ")[1]),
+    ).toEqual(["Take 1 tablet every 6 hours as needed", "Take 1 tablet daily"]);
+  });
+
+  it("a bare As needed under directions of two lines may be their end: the page waits, nothing added", () => {
+    const rows = said(target, [
+      "lisinopril 10 mg tablet",
+      "Take 1 tablet by mouth daily",
+      "tramadol 50 mg tablet",
+      "Take 1 tablet by mouth every 6 hours",
+      "As needed",
+      "metformin 500 mg tablet",
+      "Take 1 tablet by mouth twice daily",
+    ]);
+    expect(rows.filter((row) => row.endsWith("sure"))).toEqual([]);
+    expect(rows[2]).toMatch(/^Metformin \| Take 1 tablet by mouth twice daily \|/);
+  });
+});
+
+describe("the schedule proposed under such a heading", () => {
+  const [, target] = targets[0];
+  const drafts = (page: readonly string[]) =>
+    read(target, page).map(({ reading }) => target.toDraft(reading).schedule);
+
+  it("as needed is as needed, never every six hours", () => {
+    const [, schedule] = drafts([
+      "Lisinopril 10 mg - 1 tablet daily",
+      "PRN MEDICATIONS",
+      "Lorazepam 0.5 mg tablet - Take 1 tablet by mouth every 6 hours",
+    ]);
+    expect(schedule?.type).toBe("asNeeded");
+  });
+
+  it("weekly is never a time every day", () => {
+    const [, schedule] = drafts([
+      "Lisinopril 10 mg - 1 tablet daily",
+      "Weekly",
+      "Methotrexate 2.5 mg - 6 tablets in the morning",
+    ]);
+    expect(schedule?.type === "times" || schedule?.type === "daily").toBe(false);
+  });
+});

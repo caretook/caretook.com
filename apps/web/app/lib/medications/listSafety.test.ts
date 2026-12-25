@@ -315,11 +315,20 @@ describe("a title that names a place or a person", () => {
     "Before Surgery",
     "RETURN PHARMACY",
     "DISCARD CLINIC",
-    "Weekly medications",
-    "PRN medications",
-    "Medications to take as needed",
   ])("ticks nothing under %j", (title) => {
     expect(sure(title, ...THREE)).toEqual([]);
+  });
+
+  // A title that says when is each row's: a row ticks only with its words in the directions, and one that says
+  // how often itself under "Weekly" waits.
+  it.each([
+    ["Weekly medications", "weekly", ["Atorvastatin"]],
+    ["PRN medications", "as needed", ["Lisinopril", "Atorvastatin", "Metformin"]],
+    ["Medications to take as needed", "as needed", ["Lisinopril", "Atorvastatin", "Metformin"]],
+  ])("under %j a row ticks only with its words", (title, words, names) => {
+    const ticked = rowsOf(title, ...THREE).filter(({ doubt }) => !doubt);
+    expect(ticked.map(({ reading }) => reading.values.name)).toEqual(names);
+    for (const { reading } of ticked) expect(reading.values.directions).toContain(words);
   });
 
   it("ticks nothing under a heading that says more between the rows", () => {

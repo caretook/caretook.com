@@ -310,7 +310,9 @@ describe("a heading that says when its medicines are taken", () => {
       .filter(({ doubt }) => !doubt)
       .map(nameOf);
 
-  it.each(["As needed", "AS NEEDED", "As needed:", "PRN", "Weekly", "PRN medications"])(
+  // Written so that it is surely a heading ("AS NEEDED", "As needed:", "PRN medications"), it is read into its
+  // rows (listWhen.test.ts). Bare under directions of two lines, it may be their end.
+  it.each(["As needed", "PRN", "Weekly"])(
     "%s alone on a line between medicines of two lines holds the page, with nothing to ask",
     (heading) => {
       const page = [
@@ -330,33 +332,8 @@ describe("a heading that says when its medicines are taken", () => {
     },
   );
 
-  it.each([
-    [
-      [
-        "SCHEDULED MEDICATIONS",
-        DASHED[0]!,
-        "PRN MEDICATIONS",
-        "Lorazepam 0.5 mg tablet - Take 1 tablet every 6 hours",
-      ],
-    ],
-    [
-      [
-        "Mom's medications",
-        ...DASHED.slice(0, 2),
-        "Weekly",
-        "Methotrexate 2.5 mg - 6 tablets in the morning",
-      ],
-    ],
-    [
-      [
-        "Weekly medications",
-        "Methotrexate 2.5 mg - 6 tablets in the morning",
-        "Alendronate 70 mg - 1 tablet in the morning",
-      ],
-    ],
-    [["Medications to take as needed", ...DASHED.slice(0, 2)]],
-    [[...DASHED.slice(0, 2), "Sundays only", "Alendronate 70 mg - 1 tablet in the morning"]],
-  ])("no No ticks a row of %j", (page) => {
+  it("a day of the week over rows is no line to ask about", () => {
+    const page = [...DASHED.slice(0, 2), "Sundays only", "Alendronate 70 mg - 1 tablet in the morning"];
     expect(sure(asking, page)).toEqual([]);
     expect(question(page)).toBeNull();
     expect(byNo(page)).toEqual([]);

@@ -760,7 +760,23 @@ const HOW_WORD =
 /** "As needed", by any of its names: a medicine under it, or beside it, is taken only then. */
 const IF_NEEDED =
   /(?<![\p{L}])(?:prn|p\.r\.n\.?|(?:as|if|when) needed|as required|si es necesario|cuando sea necesario|seg[uú]n (?:sea )?necesari[oa])(?![\p{L}])/giu;
-const WHEN_ALONE = new Set("prn weekly monthly daily nightly semanal mensual diario".split(" "));
+const WHEN_ALONE = new Set(
+  "prn weekly monthly daily nightly semanal mensual diario scheduled routine regular".split(" "),
+);
+/** Words of such a heading that say nothing a row lacks: "Scheduled medications" beside "PRN medications". */
+const WHEN_PLAIN = new Set("scheduled routine regular".split(" "));
+/** A medicine's own word for how often: under "Weekly" it may say otherwise. */
+const SAYS_OFTEN =
+  /(?<![\p{L}])(?:daily|nightly|weekly|monthly|every|each|once|twice|times|x|a day|per day|bid|tid|qid|qd|qhs|diari[oa]|cada|veces|vez|semanal|mensual|al d[ií]a)(?![\p{L}])|\d\s*x(?![\p{L}])/iu;
+/** A medicine's own words for when it is needed ("if dizzy", "for pain", "max 8 a day"): they stand as printed. */
+const SAYS_WHEN =
+  /(?<![\p{L}])(?:prn|needed|required|if|when|for|as|max\p{L}*|up to|until|then|si|cuando|para|necesari[oa]|hasta|m[aá]x\p{L}*)(?![\p{L}])/iu;
+/** A word for medicines in a heading: with one, the line is no end of the directions over it. */
+const WHEN_NOUN = new Set(
+  "medication medications medicine medicines meds med pills tablets drugs medicamentos medicinas pastillas".split(
+    " ",
+  ),
+);
 const WHEN_FILLER = new Set(
   "medication medications medicine medicines meds med pills tablets drugs medicamentos medicinas pastillas only solo to take taken".split(
     " ",
@@ -1606,8 +1622,14 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
    * first over the page's first medicine. One alone under a medicine may be how that one is taken.
    */
   const timeHeads = new Set<PageRow>();
+  /**
+   * Headings that say when the medicines under them are taken ("PRN MEDICATIONS", "As needed:", "Weekly"), with
+   * the words each adds to its rows' directions. Only a line that is surely a heading: see where they are found.
+   */
+  const whenHeads = new Map<PageRow, string>();
   const alone = (row: PageRow) =>
     timeHeads.has(row) ||
+    whenHeads.has(row) ||
     tableOf(row) !== null ||
     headingOf(row) !== null ||
     pageNote(row.text) ||
@@ -2415,6 +2437,8 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
   /** `head`: the time of day a row stands under, as printed: joined to its `source` only as the rows leave. */
   type Found = ScanRow<ListedField> & {
     head?: string;
+    /** The heading that says when the row is taken ("PRN MEDICATIONS"), as printed: its words are in the directions. */
+    when?: string;
     last?: true;
     opens?: true;
     after?: true;
@@ -2924,6 +2948,38 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
         for (const row of times) timeHeads.add(row);
     }
   }
+  {
+    const capitals = (text: string) => /\p{Lu}/u.test(text) && !/\p{Ll}/u.test(text);
+    for (const page of new Set(rows.map(pageOf))) {
+      const here = rows.filter((row) => pageOf(row) === page);
+      for (const [at, row] of here.entries()) {
+        if (row.cells.length !== 1 || !/^\W*\p{Lu}/u.test(row.text) || !onlyWhen(row.text)) continue;
+        // Not `starts`: that one keeps count of the line before.
+        const opening = (other: PageRow | undefined) =>
+          !!other && other.cells.length === 1 && !!opens(other.text);
+        if (!here.slice(at + 1).some(opening)) continue;
+        const said = words(row.text.replace(IF_NEEDED, " prn "));
+        // A day of the week over rows stays unread: which day's medicines they are is for a look.
+        if (said.some((word) => WEEKDAYS.has(word.replace(/s$/, "")))) continue;
+        const over = here[at - 1];
+        // Under a medicine's directions on a line of their own, "As needed" may be their end. A heading for
+        // sure: over the page's first medicine; with a colon or a word for medicines; in capitals where the
+        // line over it is not, and more than "PRN"; or under a medicine whose own line says how it is taken.
+        const sure =
+          !here.slice(0, at).some(opening) ||
+          /:\s*$/.test(row.text) ||
+          said.some((word) => WHEN_NOUN.has(word)) ||
+          (capitals(row.text) && !!over && !capitals(over.text) && !/^\W*p\.?r\.?n\.?\W*$/i.test(row.text)) ||
+          (opening(over) && (OFTEN.test(over!.text) || /[-–—:]\s*\p{L}*\s*\d/u.test(over!.text)));
+        if (!sure) continue;
+        const adds = said
+          .filter((word) => !WHEN_FILLER.has(word) && !WHEN_PLAIN.has(word))
+          .join(" ")
+          .replace(/\bprn\b/g, "as needed");
+        whenHeads.set(row, adds);
+      }
+    }
+  }
   const entries = pageEntries(rows, starts, alone, (row) => pageNote(row.text));
   {
     // On any page after it: a page's last line may head the next page's first medicine.
@@ -2944,6 +3000,8 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
   };
   /** The time of day that heads the part of the page a row is in, as printed: shown with the row, never a value. */
   let headTime: string | null = null;
+  /** What a heading that says when adds to the rows under it, and the heading as printed. */
+  let headWhen: { adds: string; text: string } | null = null;
   /**
    * Where the page stands: under a medicine, or under a page's note that cut one off ("Page 1 of 2" between a
    * medicine and the rest of its directions). The line after such a cut may go on with the medicine over it.
@@ -3018,7 +3076,14 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
       const inPart = part === "medicines" || partPage === pageOf(one.other) ? part : null;
       if (timeHeads.has(one.other)) {
         headTime = one.other.text.trim();
-      } else if (tableOf(one.other) || headingOf(one.other) !== null) headTime = null;
+        headWhen = null;
+      } else if (whenHeads.has(one.other)) {
+        headWhen = { adds: whenHeads.get(one.other)!, text: one.other.text.trim() };
+        headTime = null;
+      } else if (tableOf(one.other) || headingOf(one.other) !== null) {
+        headTime = null;
+        headWhen = null;
+      }
       // A typed table's top line names its columns: no state said, no medicine, and a new part of the page.
       const typedTop = typedTops.get(one.other);
       if (typedTop !== undefined) {
@@ -3048,6 +3113,7 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
         one.other.cells.length === 1 &&
         headingOf(one.other) === null &&
         !columnName(one.other.text) &&
+        !whenHeads.has(one.other) &&
         tellsHow(one.other.text)
       )
         unpaired.add(pageOf(one.other));
@@ -3064,6 +3130,7 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
         /\p{L}{3}/u.test(one.other.text) &&
         words(one.other.text).length <= 8 &&
         !TIME_HEAD.test(words(one.other.text).join(" ")) &&
+        !whenHeads.has(one.other) &&
         !reachOnly(one.other.text, listed) &&
         !ofMedicine(one.other.text) &&
         foundOn.includes(pageOf(one.other)) &&
@@ -3086,6 +3153,7 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
         !STOP_HEAD.test(one.other.text) &&
         !STOPPED_MANY.test(one.other.text) &&
         !reachOnly(one.other.text, listed) &&
+        !whenHeads.has(one.other) &&
         ofMedicine(one.other.text)
       ) {
         unread.push(one.other.text);
@@ -3132,6 +3200,8 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
             (!/\p{L}{2}/u.test(said) && !/\d/.test(said)) ||
             // A time of day is harmless where it heads its rows and they wait on it; alone it says when, unread.
             timeHeads.has(one.other) ||
+            // So is a heading that says when, read into the rows under it.
+            whenHeads.has(one.other) ||
             columnName(said) ||
             reachOnly(said, listed) ||
             // A short title over the page's first medicine.
@@ -3488,6 +3558,16 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
       doubted.add("strength");
       doubted.add("directions");
     }
+    // Under a heading that says when ("PRN medications", "Weekly"), its words are the row's, unless the row says
+    // them itself. One that says how often itself under "Weekly" or a day says two things: for a look, as printed.
+    const told = values.directions ?? "";
+    const needed = headWhen?.adds === "as needed";
+    const whenAdds =
+      !headWhen || !headWhen.adds || (needed ? SAYS_WHEN.test(told) : SAYS_OFTEN.test(told))
+        ? null
+        : headWhen.adds;
+    if (headWhen?.adds && !needed && headWhen.adds !== "daily" && SAYS_OFTEN.test(told))
+      doubted.add("directions");
     const inDoubt = !stopped && (whole || holdsListed || doubted.size > 0);
     // The word the page prints where the listed name stands for another language's spelling of it: kept
     // beside the name, to be shown with it. The name is the listed one and in no doubt for it.
@@ -3496,9 +3576,15 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
           .map((token) => otherSpelled.get(token))
           .find((other) => other && foldSearchText(values.name!).startsWith(foldSearchText(other.listed)))
       : undefined;
-    const reading = spelled
+    const spelledAs = spelled
       ? { ...block.reading, values: { ...block.reading.values, nameRead: spelled.printed } }
       : block.reading;
+    const reading = whenAdds
+      ? {
+          ...spelledAs,
+          values: { ...spelledAs.values, directions: [told, whenAdds].filter(Boolean).join(" ") },
+        }
+      : spelledAs;
     afterEnd = false;
     const row: Found = {
       // Which values a row's doubt is about is said only of a row in doubt for them.
@@ -3506,6 +3592,8 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
       source,
       // The time of day a row stands under: the directions stay as printed, and it is shown with the row's line.
       ...(headTime && { head: headTime }),
+      // A heading that says when is in the row's directions, and shown with its line too.
+      ...(headWhen && { when: headWhen.text }),
       ...(opensPage && { opens: true as const }),
       ...(stopped && { doubt: "stopped" as const }),
       ...(inDoubt && { doubt: "unsure" as const }),
@@ -3753,6 +3841,7 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
         (row.reading.values[key] ?? "").toLowerCase().replace(/\s+/g, ""),
       ),
       row.head ?? "",
+      row.when ?? "",
     ].join("|");
   // Which make of the medicine a row is: its form, and every salt's or release's word on its lines ("Metformin
   // ER" is not "Metformin", a capsule not a tablet). Rows that differ here are two rows, and neither is sure.
@@ -4076,6 +4165,7 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
     rows: found.map(
       ({
         head,
+        when,
         byField,
         last: _last,
         opens: _opens,
@@ -4092,7 +4182,7 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
               // The page's own hold is no less: one tap on its aside ticks no row that waits for its time.
               doubt: row.doubt && row.doubt !== "page" ? row.doubt : ("unsure" as const),
             }
-          : { ...row, ...(byField && { byField }) },
+          : { ...row, ...(when && { source: `${when}\n${row.source}` }), ...(byField && { byField }) },
     ),
     unread,
   };
