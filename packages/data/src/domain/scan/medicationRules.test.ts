@@ -1862,6 +1862,13 @@ describe("medicationTarget's rules, filling first: what reads whole is not asked
     expect(filled("ZORBLAXIN OINTMENT USP, 2%", "NET WT 22 G").values.nameRead).toBe("ZORBLAXIN");
     // The package's contents row over the form's row is no name, the medicine's own row out of view.
     expect(filled("NET WT 30 G", "CREAM USP, 0.1%").values.nameRead).toBeUndefined();
+    // Nor a row of plain words: a warning, how to keep it, who made it.
+    for (const over of [
+      "FOR EXTERNAL USE ONLY",
+      "KEEP OUT OF REACH OF CHILDREN",
+      "STORE AT ROOM TEMPERATURE",
+    ])
+      expect(filled(over, "CREAM USP, 0.1%", "NET WT 30 G").values.nameRead, over).toBeUndefined();
     // A pharmacy's label may have a person's name over the form's row: nothing is read as the name.
     for (const rows of [
       ["SAMPLEWOOD, AVERY", "CREAM USP, 0.1%", "APPLY TO THE AFFECTED AREA TWICE DAILY"],

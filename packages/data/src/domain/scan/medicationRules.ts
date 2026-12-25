@@ -1446,7 +1446,13 @@ const namesIn = (
       if (formRow) {
         const named = packaged && above ? matchName(above) : null;
         if (named) known.push(named);
-        else if (packaged && /\p{L}{3}/u.test(above)) unknown.push(above);
+        // A row with a plain word in it says something else: a warning, how to keep it ("FOR EXTERNAL USE ONLY").
+        else if (
+          packaged &&
+          /\p{L}{3}/u.test(above) &&
+          !words(foldSearchText(above)).some((word) => DIRECTIONS_WORDS.has(word) && !formOf(word))
+        )
+          unknown.push(above);
       } else if (goesOn && nearestNames(above).length) unknown.push(`${above} ${text}`.trim());
       else if (text) unknown.push(text);
     }
