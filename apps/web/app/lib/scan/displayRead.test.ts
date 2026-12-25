@@ -213,7 +213,13 @@ describe("whether this phone can scan a device's screen", () => {
     expect(display.useDisplayMissing()).toBeNull();
   });
 
-  it.each(["off", "notReady", "build", "none"])("says nothing for %s, or where it can scan", async (why) => {
+  it("says Apple Intelligence is switched off where the phone could", async () => {
+    phone.here = false;
+    phone.why = "off";
+    expect(await missing()).toBe("off");
+  });
+
+  it.each(["notReady", "build", "none"])("says nothing for %s, or where it can scan", async (why) => {
     phone.here = false;
     phone.why = why;
     expect(await missing()).toBeNull();
