@@ -89,13 +89,16 @@ export function startNamed(groupId: string, userId: string, found: ScanFound<Sca
 
 /** What it read, shown the likeliest way; a text no reader knows is a note (a saved note's, a list with nothing in it). */
 export const keepScan = (id: number, found: ScanFound<ScanKind>) =>
-  change(id, ({ given, ...one }) => ({
-    ...one,
-    found,
-    as: found.readings[0]?.kind ?? (one.saved ? "medicationList" : "note"),
-    // Only a file that was picked, and a PDF: never a picture.
-    ...(given && "file" in given && given.file instanceof File && isPdf(found) && { pdf: given.file }),
-  }));
+  change(id, ({ given, ...one }) => {
+    // Only a file that was picked, in Jot's box or on the scan's screen, and a PDF: never a picture.
+    const file = given && "file" in given && given.file instanceof File ? given.file : found.file;
+    return {
+      ...one,
+      found,
+      as: found.readings[0]?.kind ?? (one.saved ? "medicationList" : "note"),
+      ...(file && isPdf(found) && { pdf: file }),
+    };
+  });
 /** Read from a PDF's pages: a file whose text isn't a picture's. */
 const isPdf = ({ still }: ScanFound<ScanKind>) => !!still && !still.photo;
 /** Whether the entry made of a line can keep its PDF: a note or lab results have Files; medicines and contacts don't. */
