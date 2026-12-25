@@ -406,12 +406,21 @@ export function look(
  * is not seen: the photos stay in their folder.
  */
 export function photoLeaks(cwd, argv, dir = recordingsPlace()) {
-  const names = photoNames(dir);
-  const [mode, arg] = argv;
-  if (!names.length || mode === "--message") return [];
   const folder = join(dir, DISPLAY_PHOTOS_FOLDER);
+  // The gathered sets of pictures too (displaySets.mjs): theirs to their makers, never ours to publish.
+  const sets = join(dir, "display-sets");
+  const files = [
+    ...photoNames(dir).map((name) => join(folder, name)),
+    ...(existsSync(sets)
+      ? readdirSync(sets, { recursive: true, withFileTypes: true })
+          .filter((one) => one.isFile() && /\.(jpe?g|png|webp)$/i.test(one.name))
+          .map((one) => join(one.parentPath, one.name))
+      : []),
+  ];
+  const [mode, arg] = argv;
+  if (!files.length || mode === "--message") return [];
   const kept = new Set(
-    git(cwd, ["hash-object", "--", ...names.map((name) => join(folder, name))])
+    git(cwd, ["hash-object", "--", ...files])
       .split("\n")
       .filter(Boolean),
   );

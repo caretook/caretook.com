@@ -13,6 +13,18 @@ import {
 } from "@caretook/data/domain";
 import { lookUpBarcode } from "../scan/barcode";
 
+/** `look` with its answers kept by text, up to a few thousand: then it starts over. */
+const remembered = <Answer>(look: (text: string) => Answer) => {
+  const kept = new Map<string, Answer>();
+  return (text: string): Answer => {
+    if (kept.has(text)) return kept.get(text)!;
+    if (kept.size >= 4000) kept.clear();
+    const answer = look(text);
+    kept.set(text, answer);
+    return answer;
+  };
+};
+
 /**
  * The two readers of medicines, for a scan's screen: one medicine's label, and a whole medication list. Each
  * weighs with the other in view: a text that lists two medicines is no label. `names`: the long list of
@@ -38,10 +50,12 @@ export function medicationReaders({
 } {
   // One rule for a label and a list's row: a name read a letter or two off is the one listed medicine that
   // near (`nearDrug`), else what was read is shown with the nearest names to pick.
+  // A live scan reads the same rows again five times a second, and each look goes through the whole list of
+  // names: an answer is kept by the text it was given for (these readers hold one list of names).
   const lists = {
-    matchName: (text: string) => matchDrug(text, names),
-    nearestNames: (text: string) => nearestDrugs(text, names),
-    nearName: (text: string) => nearDrug(text, names),
+    matchName: remembered((text: string) => matchDrug(text, names)),
+    nearestNames: remembered((text: string) => nearestDrugs(text, names)),
+    nearName: remembered((text: string) => nearDrug(text, names)),
   };
   const genericOf = (name: string) => genericOfDrug(name, names);
   const now = () => new Date();

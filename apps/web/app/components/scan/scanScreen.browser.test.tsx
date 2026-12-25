@@ -281,20 +281,38 @@ describe("the cue to turn it on", () => {
   test("comes while a needed field stays empty, never holds Done back, and gives way to enough", async () => {
     const { drafts } = await open("ios", NEEDS);
     await expect.poll(() => capture.running).toBe(true);
+    // The outline says how far to hold it, from the start and while it reads.
+    const outline = () => document.querySelector("[data-scan-outline]");
+    await expect.poll(outline).not.toBeNull();
     capture.show(NUMBER_ONLY);
     await expect.poll(() => ticked().length).toBe(1);
     expect(cue()).toBe("");
-    await expect.poll(later).toBe("turn");
+    expect(outline()).not.toBeNull();
+    // Nothing more comes: it says not all is read, and reads on with no tap (the user, a first bottle: "It jammed
+    // up on first scan here").
+    await expect.poll(later).toBe("missing");
+    expect(capture.held).toBe(false);
+    expect(document.querySelector("[data-scan-resting]")).toBeNull();
+    expect(document.querySelector("[data-scan-on]")).toBeNull();
     await expect.element(button("Done")).toBeEnabled();
 
+    // The picture shows no words for a while (held too close, it blurs): it says to hold it farther away.
+    capture.show({ lines: [] });
+    await expect.poll(later).toBe("far");
+    expect(capture.held).toBe(false);
+
+    // The rest comes into view: it goes in by itself, and it is enough, the picture held.
     capture.show(LABEL);
     await expect.poll(later).toBe("enough");
+    await expect.poll(() => capture.held).toBe(true);
+    // Stopped, the outline has gone: there is nothing left to aim.
+    expect(outline()).toBeNull();
 
     // A new scan may say it again.
     await button("Start over").click();
     await expect.poll(ticked).toEqual([]);
     capture.show(NUMBER_ONLY);
-    await expect.poll(later).toBe("turn");
+    await expect.poll(later).toBe("missing");
     await button("Done").click();
     await expect.poll(drafts).toEqual([[{ rx: "6104427" }]]);
   });
@@ -379,11 +397,32 @@ describe("the cue to turn it on", () => {
     capture.show(NUMBER_ONLY);
     await expect.poll(() => ticked().length).toBe(1);
     const before = tall();
-    await expect.poll(later).toBe("turn");
+    await expect.poll(later).toBe("missing");
     expect(tall()).toBe(before);
     capture.show(LABEL);
     await expect.poll(later).toBe("enough");
     expect(tall()).toBe(before);
+  });
+
+  test("never stops over a reading nobody sees: until it is known for a label, it reads on", async () => {
+    // A label only by two of its fields; one alone says nothing of what it is.
+    const shy: ScreenReader<"label" | "rows"> = {
+      ...labelReader(NEEDS),
+      weigh: (text) => (Object.keys(NEEDS.read(text).values).length > 1 ? 2 : 0),
+    };
+    await open("ios", NEEDS, [shy, rowsReader]);
+    await expect.poll(() => capture.running).toBe(true);
+    capture.show(NUMBER_ONLY);
+    // Long past where a scan with something to show stops, and a few reads on.
+    for (let read = 0; read < 4; read++) {
+      ahead += 5000;
+      // eslint-disable-next-line caretook/no-fixed-sleep -- proves nothing happens: a read comes by the clock
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    expect(capture.held).toBe(false);
+    expect(ticked()).toEqual([]);
+    capture.show(LABEL);
+    await expect.poll(() => ticked().length).toBe(2);
   });
 
   test("is not for a target that needs no field", async () => {
@@ -506,6 +545,16 @@ describe("a photo or a PDF", () => {
 
 describe("a whole page", () => {
   const card = () => document.querySelector<HTMLElement>("[data-scan-page]");
+
+  test("the label's outline is there from the first moment of a scan that sorts, and goes once a page is seen", async () => {
+    const outline = () => document.querySelector("[data-scan-outline]");
+    await open("ios", TARGET, [labelReader(), rowsReader]);
+    await expect.poll(() => capture.running).toBe(true);
+    await expect.poll(outline).not.toBeNull();
+    capture.show(PAGE);
+    await expect.poll(card).not.toBeNull();
+    expect(outline()).toBeNull();
+  });
   const inCard = (name: string) => page.elementLocator(card()!).getByRole("button", { name, exact: true });
 
   test("seen by the camera asks for a photo, and hands over no rows and no record", async () => {

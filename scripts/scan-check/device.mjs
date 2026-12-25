@@ -108,6 +108,22 @@ export function filesOnPhone(run, phone, folder) {
     .map((one) => one.name);
 }
 
+/**
+ * Whose a folder of the check app's container is and whether it is kept out of the phone's backups, as the
+ * phone's own file list says: `{owner, excluded}`; null when the folder isn't there. A folder the Mac's copy made
+ * is root's (0), and the app can neither guard it nor write in it; one the app made is the app's (501).
+ */
+export function folderOnPhone(run, phone, folder) {
+  const cut = folder.lastIndexOf("/");
+  const [parent, name] = [folder.slice(0, cut), folder.slice(cut + 1)];
+  const one = listing(run, phone, parent).find((each) => each.name === name && each.resources?.isDirectory);
+  if (!one) return null;
+  return {
+    owner: one.metadata?.ownerUid,
+    excluded: "com.apple.metadata:com_apple_backup_excludeItem" in (one.metadata?.extendedAttributes ?? {}),
+  };
+}
+
 /** Copies one file out of the check app's container. */
 export function copyFromPhone(run, phone, source, destination) {
   const args = [

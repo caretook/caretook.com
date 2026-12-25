@@ -30,8 +30,16 @@ const readLabReport = (text: Parameters<typeof readAsIs>[0]) => dayAside(readAsI
 const rowsOf = (lines: readonly ScanLine[]) => readLabReport({ lines: level(lines), barcodes: [] });
 const asRead = (lines: readonly ScanLine[]) =>
   rowsOf(lines).map(({ reading, doubt }) => {
-    // The number a value is in U.S. form is `labNumbers.test.ts`'s.
-    const { resultIs: _, lowIs: __, highIs: ___, ...values } = reading.values;
+    // The number a value is in U.S. form is `labNumbers.test.ts`'s; a date asked about as printed is
+    // `labUnread.test.ts`'s.
+    const {
+      resultIs: _,
+      lowIs: __,
+      highIs: ___,
+      dayAsked: ____,
+      dayOffer: _____,
+      ...values
+    } = reading.values;
     return { values, doubt: doubt ?? null };
   });
 const asRight = ({ rows }: LabFixturePage) =>
@@ -653,12 +661,15 @@ describe("a table with a date a column", () => {
       ["Glucose", "151", "2026-09-02", "unsure"],
       ["Sodium", "139", "2026-09-02", "unsure"],
     ]);
-    // A heading known for the names leaves them sure; one date is no such table.
-    expect(read("Measure\t2026-12-01\t2026-09-02", "Glucose\t142\t151", "Sodium\t140 mmol/L\t139")).toEqual([
+    // A heading known for the names leaves them sure, each number with its unit; one date is no such table.
+    expect(
+      read("Measure\t2026-12-01\t2026-09-02", "Glucose\t142 mg/dL\t151 mg/dL", "Sodium\t140 mmol/L\t139"),
+    ).toEqual([
       ["Glucose", "142", "2026-12-01", null],
       ["Glucose", "151", "2026-09-02", null],
-      ["Sodium", "140", "2026-12-01", null],
-      ["Sodium", "139", "2026-09-02", null],
+      // A number with no unit read is never sure, and one line's values stand or fall together.
+      ["Sodium", "140", "2026-12-01", "unsure"],
+      ["Sodium", "139", "2026-09-02", "unsure"],
     ]);
     // With no unit, range or flag on any row, a date a column is anybody's log: nothing.
     expect(read("Measure\t2026-12-01\t2026-09-02", "Glucose\t142\t151")).toEqual([]);

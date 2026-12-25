@@ -60,6 +60,24 @@ afterEach(() => {
 });
 
 describe("text capture", () => {
+  // The user, 2026-12-24: "we should assume an EN user is reading EN. For now, We are U.S focused, so we should
+  // assume an ES speaker is multilingual".
+  it("asks the reader for the setting's languages: English alone, or English and Spanish", async () => {
+    expect(capture.languagesFor("en")).toEqual(["en"]);
+    expect(capture.languagesFor(undefined)).toEqual(["en"]);
+    expect(capture.languagesFor("es")).toEqual(["en", "es"]);
+    expect(capture.languagesFor("es-MX")).toEqual(["en", "es"]);
+    for (const [setting, languages] of [
+      ["en", ["en"]],
+      ["es", ["en", "es"]],
+    ] as const) {
+      vi.stubGlobal("document", { documentElement: { lang: setting } });
+      await begin().started;
+      expect(plugin.start).toHaveBeenLastCalledWith({ window: WINDOW, fast: false, languages });
+      await capture.stopCapture();
+    }
+  });
+
   it("loads nothing on the web, and says it can't", async () => {
     vi.unstubAllGlobals();
     vi.stubEnv("BUILD_TARGET", "web");

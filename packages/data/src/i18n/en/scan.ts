@@ -12,6 +12,9 @@ export const scan = defineNamespace("scan", {
   // Said once in a live scan while a field the form most needs is still empty, and when none is.
   turnMore: "Turn it a little more",
   enough: "Enough read. Tap Done.",
+  notAll: "Not all read yet. Turn it slowly.",
+  // The picture shows no words: held too close, a phone's camera can't focus.
+  farther: "Back a little",
   // Every needed value is read and one still has a "?": turning more has not helped.
   checkDoubt: "Read all it can. Tap Done, then check the ?",
   notReadYet: "not read yet",
@@ -204,7 +207,8 @@ export const scan = defineNamespace("scan", {
     button: "Scan",
     title: "Scan a label or a list",
     sheet: "Add from a list or a label",
-    how: "A label: flat is best, or turn the bottle slowly. A list or report: take a photo.",
+    // Held close enough to read it oneself, a label blurs: back, so the whole of it shows (the outline).
+    how: "Hold it back to fit the outline. You don't need to read it.",
     nothing: "Nothing here looks like a medication.",
     loading: "Getting the medicine names…",
   },
@@ -281,9 +285,15 @@ export const scan = defineNamespace("scan", {
     leadUndated_one: "{{count}} more has no date: pick its day.",
     leadUndated_other: "{{count}} more have no date: pick their day.",
     dayLabel: "Day of these results",
+    askSameDay: "Taken the same day as the dated results?",
+    // The one date printed that doesn't say it is the day of taking ("Visit date: 04/11/2026"), quoted and
+    // offered for the results.
+    askSaidDay: "It says “{{value}}”. Taken that day?",
     checking: "Checking which results are already here…",
     unchecked: "Couldn't check which results are already here: look for ones you have before you add them.",
     askWhich: "Read as “{{value}}”. Which number is it?",
+    // A date whose day and month could be either way round, asked once over its results.
+    askDay: "Read as “{{value}}”. Which day is it?",
     twoWays: "Pick which number this is first.",
     noDayYet: "This result's day isn't known yet, so it can't be added.",
     yes: "Yes, {{value}}",

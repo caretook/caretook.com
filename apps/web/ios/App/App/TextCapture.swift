@@ -54,6 +54,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     @objc func start(_ call: CAPPluginCall) {
         let window = Self.window(of: call)
         let quality: DataScannerViewController.QualityLevel = call.getBool("fast") == true ? .fast : .accurate
+        let asked = Self.asked(by: call)
         Task { @MainActor in
             self.turn += 1
             let mine = self.turn
@@ -69,9 +70,10 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             }
             guard mine == self.turn else { return call.resolve(["failed": "stopped"]) }
 
+            let languages = Self.languages(asked, DataScannerViewController.supportedTextRecognitionLanguages)
             let scanner = DataScannerViewController(
                 recognizedDataTypes: [
-                    .text(languages: Self.languages(DataScannerViewController.supportedTextRecognitionLanguages)),
+                    .text(languages: languages),
                     .barcode(symbologies: Array(Self.barcodes.keys))
                 ],
                 qualityLevel: quality,
@@ -102,6 +104,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
             reader["level"] = quality == .fast ? "fast" : "accurate"
             reader["frame"] = ["width": scanner.view.bounds.width, "height": scanner.view.bounds.height]
             reader["scale"] = scanner.view.window?.screen.scale ?? UIScreen.main.scale
+            reader["languages"] = languages
             call.resolve(["ok": true, "reader": reader])
         }
     }
@@ -329,13 +332,14 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     /// A photo's lines, top to bottom, and its barcodes, read in memory and dropped.
     @objc func readPicture(_ call: CAPPluginCall) {
         let level = Self.level(of: call)
+        let asked = Self.asked(by: call)
         guard let data = Data(base64Encoded: call.getString("data") ?? ""),
             let photo = UIImage(data: data), let image = photo.cgImage
         else { return call.resolve(["failed": "unreadable"]) }
         let way = CGImagePropertyOrientation(photo.imageOrientation)
         DispatchQueue.global(qos: .userInitiated).async {
             do {
-                call.resolve(try Self.read(image, way, level, below: 0).answer)
+                call.resolve(try Self.read(image, way, level, asked, below: 0).answer)
             } catch {
                 call.resolve(["failed": "unreadable"])
             }
@@ -350,6 +354,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     /// A PDF's lines: its own text when it has any, else its pages drawn and read.
     @objc func readPdf(_ call: CAPPluginCall) {
         let level = Self.level(of: call)
+        let asked = Self.asked(by: call)
         guard let data = Data(base64Encoded: call.getString("data") ?? ""),
             let document = PDFDocument(data: data), !document.isLocked
         else { return call.resolve(["failed": "unreadable"]) }
@@ -361,7 +366,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
                     var one = Self.ownText(of: page, below: all.bottom)
                     if one.lines.isEmpty {
                         guard let image = Self.draw(page) else { continue }
-                        one = try Self.read(image, .up, level, below: all.bottom)
+                        one = try Self.read(image, .up, level, asked, below: all.bottom)
                     }
                     // Each page leans its own way: the page turns them level one by one.
                     one.lines = one.lines.map { $0.merging(["page": index]) { _, new in new } }
@@ -423,11 +428,12 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         _ image: CGImage,
         _ way: CGImagePropertyOrientation,
         _ level: VNRequestTextRecognitionLevel,
+        _ asked: [String],
         below top: CGFloat
     ) throws -> Page {
         let text = VNRecognizeTextRequest()
         text.recognitionLevel = level
-        text.recognitionLanguages = languages((try? text.supportedRecognitionLanguages()) ?? [])
+        text.recognitionLanguages = languages(asked, (try? text.supportedRecognitionLanguages()) ?? [])
         // A label's words are names and numbers: a "corrected" one is a wrong one.
         text.usesLanguageCorrection = false
         let codes = VNDetectBarcodesRequest()
@@ -486,10 +492,17 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         return ["system": UIDevice.current.systemVersion, "phone": model]
     }
 
-    /// English, and Spanish where the phone reads it.
-    private static func languages(_ offered: [String]) -> [String] {
-        let spanish = offered.first { $0.hasPrefix("es") }
-        return ["en-US"] + (spanish.map { [$0] } ?? [])
+    /// The languages the page asks for ("en", "es"), which it takes from the person's language setting: English
+    /// alone, or English and Spanish. Nothing here guesses a language; a call that names none reads English.
+    private static func asked(by call: CAPPluginCall) -> [String] {
+        (call.getArray("languages") as? [String]) ?? ["en"]
+    }
+
+    /// Those languages as the phone names them, in the order asked: U.S. English, and Spanish where the phone
+    /// reads it.
+    private static func languages(_ asked: [String], _ offered: [String]) -> [String] {
+        let named = asked.compactMap { want in want == "en" ? "en-US" : offered.first { $0.hasPrefix(want) } }
+        return named.isEmpty ? ["en-US"] : named
     }
 
     private static func level(of call: CAPPluginCall) -> VNRequestTextRecognitionLevel {
@@ -552,3 +565,14 @@ private extension CGImagePropertyOrientation {
         }
     }
 }
+
+#if LABEL_CHECK
+extension TextCapture {
+    /// For the label check's own build alone (LivePhoto.swift): one still from the live scanner's camera, or nil
+    /// when none runs or the iOS is before 17.
+    @MainActor func livePhoto() async -> UIImage? {
+        guard #available(iOS 17, *), let scanner else { return nil }
+        return try? await scanner.capturePhoto()
+    }
+}
+#endif

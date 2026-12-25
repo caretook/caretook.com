@@ -53,16 +53,8 @@ const SOUND_FLOOR = 5;
 
 const DOSE_SHAPE =
   /\b(gave|give|took|skipped|skip|refused|administered|tablets?|drops? of)\b|\b\d+\s*(mg|ml|milligrams?|milliliters?)\b/i;
-/** Where the first line shaped like a dose ends, its trailing spaces apart: each line is an entry of its own. */
-const doseLineEnd = (text: string) => {
-  let from = 0;
-  for (const line of text.split("\n")) {
-    if (DOSE_SHAPE.test(line)) return from + line.trimEnd().length;
-    from += line.length + 1;
-  }
-  return text.trimEnd().length;
-};
-const CANT_END = new Set(["at", "of", "the", "and", "to", "a", "an", "with", "for", "in", "on"]);
+// "point": a reading whose decimals were lost ("Her temperature is 101 point").
+const CANT_END = new Set(["at", "of", "the", "and", "to", "a", "an", "with", "for", "in", "on", "point"]);
 /** Words too common to be a medicine misheard when a run holds nothing else: "from the" is one sound off furosemide. */
 const SMALL_WORDS = new Set(
   "a an and at for from he her his i in is it of on she so that the this to was with".split(" "),
@@ -255,12 +247,13 @@ const lineDoubts = (
     .slice(0, MOST_OFFERED);
   if (
     names.length &&
-    DOSE_SHAPE.test(text) &&
+    // A sugar reading's unit ("126 mg/dL") has a dose's shape and is none.
+    DOSE_SHAPE.test(text.replace(/mg\s*\/\s*dl/gi, "")) &&
     !inLine.size &&
     !kinds.includes("dose") &&
     !kept.some((one) => one.names.length)
   )
-    doubts.push({ kind: "noMedicine", at: doseLineEnd(text), names });
+    doubts.push({ kind: "noMedicine", at: text.trimEnd().length, names });
   if (CANT_END.has(words.at(-1)!.plain)) doubts.push({ kind: "cutOff" });
   return doubts;
 };

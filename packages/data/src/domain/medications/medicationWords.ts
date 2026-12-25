@@ -91,8 +91,10 @@ export const FORM_WORDS: Record<string, MedicationForm> = {
   inhalers: "inhaler",
   drops: "drops",
   cream: "cream",
-  ointment: "cream",
   gel: "cream",
+  ointment: "ointment",
+  spray: "spray",
+  powder: "powder",
 };
 
 export type MedicationParts = {

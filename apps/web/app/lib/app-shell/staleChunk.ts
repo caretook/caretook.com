@@ -26,6 +26,11 @@ declare global {
   interface Window {
     /** How many chunks the page does without are loading. */
     optionalChunks?: number;
+    /**
+     * A part of the frame that works unseen gave up loading (`LayoutChunk`): the page reloads the next time
+     * it's shown again with nothing open or typed (lib/sync/resumeCheck.ts).
+     */
+    reloadOnReturn?: boolean;
   }
 }
 
