@@ -446,14 +446,15 @@ describe("medicationListTarget", () => {
         reading.values.directions,
         doubt ?? null,
       ]);
-    // Words no list of directions has don't blank them.
+    // Words no list of directions has don't blank them. What follows "until" ends on no word directions end
+    // on, so whether it is all of it nobody knows: filled, and for a look.
     expect(
       read(
         "Lisinopril 10 mg: 1 tablet daily until the bottle is empty",
         "Metformin 500 mg: 1 tablet at night",
       ),
     ).toEqual([
-      ["Lisinopril", "1 tablet daily until the bottle is empty", null],
+      ["Lisinopril", "1 tablet daily until the bottle is empty", "unsure"],
       ["Metformin", "1 tablet at night", null],
     ]);
     // Told in a sentence, it is filled as read and never sure: it may say the medicine was given up.

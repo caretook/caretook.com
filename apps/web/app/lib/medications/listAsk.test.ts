@@ -246,3 +246,31 @@ describe("what a No never ticks", () => {
     expect(question(page)).toBeNull();
   });
 });
+
+// "Reason: ran out", "Reason: too low", "For: nothing": what stands after such a label may say why a medicine is
+// no longer taken, in words no list closes. The line is filled as read, shown, and asked about with the rest.
+describe("a reason on a line of its own under its medicine", () => {
+  it.each([
+    ["Reason: ran out", "Reason: too low", "For: nothing"],
+    ["Reason: diabetes", "Reason: blood pressure", "For: cholesterol"],
+    ["Indication: not sure", "Indication: ask the doctor", "Indication: none"],
+    ["Use: heart failure", "Use: diabetes", "Use: cholesterol"],
+  ])("is shown and asked about (%s)", (...reasons) => {
+    const page = ["Medication List", ...DASHED.flatMap((line, at) => [line, reasons[at]!])];
+    expect(question(page)).toEqual(reasons);
+    // No row opens ticked; a "No" ticks them, each with its reason as read.
+    expect(read(asking, page).filter(({ doubt }) => !doubt)).toEqual([]);
+    expect(byNo(page)).toEqual(ALL);
+  });
+
+  it("a reason in a column of its own, or set off on the medicine's line, asks nothing", () => {
+    expect(
+      question([
+        "Medication\tDirections\tReason",
+        "Lisinopril 10 mg\t1 tablet daily\tblood pressure",
+        "Metformin 500 mg\t1 tablet twice daily\tdiabetes",
+      ]),
+    ).toBeNull();
+    expect(question(DASHED.map((line) => `${line} (for blood pressure)`))).toBeNull();
+  });
+});

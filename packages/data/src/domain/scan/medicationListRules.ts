@@ -145,6 +145,9 @@ const OTHER_PART = new RegExp(
   `^\\W*${OPENING}(?:immuni[sz]ations?|vaccin\\w+|problems?|conditions?|diagnos[ei]s|lab(?:oratory|s)?\\b|test results?|results?|vitals?|procedures?|surger\\w+|appointments?|visits?(?!\\s+(?:summary|summaries|notes?|record|report)\\b)|care team|insurance|history|vacunas?|problemas?|diagn[oó]sticos?|resultados?|citas?)\\b`,
   "i",
 );
+/** What may follow such a part's name in its heading: a heading's own words, marks and numbers, or a colon and anything. */
+const PART_TAIL =
+  /^(?:\s*:.*|(?:[^\p{L}]|(?<![\p{L}])(?:and|or|list|lists|history|summary|record|records|results?|team|info|information|section|notes?|y|de|lista|historial)(?![\p{L}]))*)$/iu;
 const UNIT_WORD = /^(?:mg|mcg|g|kg|ml|l|meq|units?|iu|u|hr|hrs?|mm|cm)$/i;
 /** Words beside a form that say what kind it is: no value's, and nothing of another row. */
 const FORM_SAID = new Set(
@@ -605,7 +608,7 @@ const ENDS_WHOLE = new Set(
     "daily day days week weeks weekly month months monthly hour hours hr hrs morning mornings evening evenings " +
     "night nights nightly bedtime noon afternoon breakfast lunch dinner supper meal meals food water needed prn " +
     "directed am pm stomach dia dias semana semanas hora horas noche manana comida comidas desayuno cena " +
-    "necesario acostarse"
+    "necesario acostarse bed ayunas"
   ).split(" "),
 );
 const ENDS_HANDLED = new RegExp(`(?:${HANDLING_CAUTION})\\W*$`, "i");
@@ -616,10 +619,27 @@ const endsWhole = (directions: string) => {
     ENDS_WHOLE.has(last) ||
     SIG.test(last) ||
     WEEKDAYS.has(last) ||
+    WEEKDAYS.has(last.replace(/s$/, "")) ||
     // "… twice daily. Do not crush": how it is handled closes the directions.
     ENDS_HANDLED.test(directions) ||
     /\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?\W*$/.test(directions)
   );
+};
+/**
+ * Directions that end whole, or on what a lost end would change nothing of: how many of what ("Bedtime 1
+ * tablet"), and what it is for or when, in a few words after "for" or "if" ("as needed for pain", "if queasy"). A
+ * reason cut short ("for seasonal") says nothing else of the medicine. Before a page's end, or over a line that
+ * is no medicine's, only `endsWhole` does: there the lost end may be read as anything ("allergies: max 1 a day").
+ */
+const endsEnough = (directions: string) => {
+  if (endsWhole(directions)) return true;
+  if (/[,;:–—-]\s*$/.test(directions)) return false;
+  const said = words(directions);
+  if (said.length >= 2 && formOf(said.at(-1)!)) return true;
+  const reason = /(?<![\p{L}])(?:for|of|if|para|si)((?:\s+[\p{L}\d'’-]+){0,2}\s+\p{L}[\p{L}'’-]*)\W*$/iu.exec(
+    directions,
+  );
+  return !!reason && !ENDS_WANTING.test(reason[1]!) && !saysState(reason[1]!) && !TELLS.test(reason[1]!);
 };
 /** A word for whose list it is. */
 const OWNER = new RegExp(
@@ -638,7 +658,13 @@ const headingOf = (row: PageRow): Part | null => {
   if (ALLERGIES.test(text)) return "allergies";
   if (STOPPED_HEADING.test(text) && MEDICINES.test(text)) return "stopped";
   if (MEDICINES.test(text) || GOES_ON_HEADING.test(text)) return "medicines";
-  return OTHER_PART.test(text) ? "other" : null;
+  // A part that lists no medicines is one only by its name: the name, more of a heading's words, a count or a
+  // day, or a label with what it says ("Allergies: none"). A line that only opens so ("results are back",
+  // "surgery on 12/27") may be a sentence's end, and what stands under it would vanish.
+  const other = OTHER_PART.exec(text);
+  // In a small letter and with no colon it may be a sentence's last word ("… daily for stomach" / "problems").
+  const titled = !/^\W*\p{Ll}/u.test(text) || text.includes(":");
+  return other && titled && PART_TAIL.test(text.slice(other[0].length)) ? "other" : null;
 };
 
 /**
@@ -1053,6 +1079,8 @@ type Block = {
   aloneOnly: boolean;
   /** What the list itself set apart as no part of how the medicine is taken. */
   ignored: readonly string[];
+  /** A reason's own lines under the medicine, as printed: shown, and asked about. */
+  reasonLines: readonly string[];
   /** The words that label what went into a value ("Indication:", "for"): no words left over. */
   excused: readonly string[];
   /** How many of its rows stand over that word. */
@@ -1641,6 +1669,11 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
       }
       return (text.slice(0, from) + out).replace(/\s{2,}/g, " ").trim();
     };
+    /**
+     * Lines of their own under the medicine that say, after their label, what it is for ("Reason: ran out"). What
+     * such a line says no list of words closes: it is filled as read, and shown for the person to say.
+     */
+    const reasonLines: string[] = [];
     /** Lines that say only how the medicine is handled: they end the directions, as read. */
     const cautions: string[] = [];
     /** Where the line before went. */
@@ -1739,8 +1772,11 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
         else if (
           takeReason(told, true, forWhat ? lone && kept.length > 0 && !saysHow(told) : true, !!forWhat) &&
           forWhat
-        )
+        ) {
           excused.push(forWhat[0]);
+          if (lone && kind !== "reason" && !REASON_PHRASES.has(foldSearchText(words(told).join(" "))))
+            reasonLines.push(line.text.trim());
+        }
         continue;
       }
       const aside = ASIDE_LABEL.exec(whole);
@@ -2277,6 +2313,7 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
       aloneOnly: statusAlone && !stoppedElse,
       ignored,
       excused,
+      reasonLines,
       // The rows over the word alone: one is a list's line, more are a card.
       aloneAfter: rows.findIndex((row) => row.cells.length === 1 && BARE_STOPPED.test(row.text)),
       unsure: unsure || left || loose || nothingBeside,
@@ -2288,7 +2325,18 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
   };
 
   /** `head`: the time of day a row stands under, as printed: joined to its `source` only as the rows leave. */
-  const found: (ScanRow<ListedField> & { head?: string; last?: true; opens?: true })[] = [];
+  type Found = ScanRow<ListedField> & {
+    head?: string;
+    last?: true;
+    opens?: true;
+    after?: true;
+    trailed?: true;
+  };
+  const found: Found[] = [];
+  /** A reason's own line under its medicine, held only to be shown and asked about: a No ticks its row too. */
+  const reasonAsked = new Set<string>();
+  /** The row the entry before gave, while the lines after it are passed. */
+  let rowOver: Found | null = null;
   /** The medicine read last stands at a page's end: its directions must end as directions do. */
   const ended = () => {
     const row = found.at(-1);
@@ -2847,6 +2895,18 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
           !/^\s*\p{Ll}/u.test(lineText) &&
           (kindHere === "medicines" || words(lineText).length <= 2)) ||
         (kindHere !== null && /^[\p{L}\s]+:\s*\S/u.test(lineText));
+      // On one page too: the first line under a medicine whose directions end on no word directions end on, and
+      // that isn't proved the page's own, may be their end ("… daily until test" / "results are back"), however
+      // it reads. It is an unread line, it opens no part of the page, and the medicine waits.
+      const unfinished = rowOver?.reading.values.directions;
+      const broke =
+        !!rowOver &&
+        "entry" in (entries[at - 1] ?? {}) &&
+        (!own || kindHere === "other") &&
+        !!unfinished &&
+        !endsWhole(unfinished);
+      // A line that is no page's note stands straight under the medicine: its directions must end whole.
+      if (rowOver && "entry" in (entries[at - 1] ?? {}) && !note) rowOver.trailed = true;
       let cut = false;
       if (stands) {
         if (note || pageOf(one.other) !== stands.page) {
@@ -2954,6 +3014,7 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
         const harmless =
           // What a page's note cut off from the medicine over it is of no harmless kind, under whatever part.
           !cut &&
+          !broke &&
           (!!table ||
             // A heading that names medicines is harmless only where it says no more than that; one of another
             // part only where it speaks of no medicine on its own line ("History: came off the atorvastatin").
@@ -3018,14 +3079,15 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
             outside.has(one.other) ||
             inPart === "other" ||
             // What a page's note cut off from the medicine over it is no remark to wave off.
-            cut
+            cut ||
+            broke
           )
             firm.add(pageOf(one.other));
           if (outside.has(one.other) || inPart === "other" || cut) barred.add(pageOf(one.other));
         }
       }
       if (asides.has(one.other)) continue;
-      const heading = table ? "medicines" : headingOf(one.other);
+      const heading = table ? "medicines" : broke ? null : headingOf(one.other);
       if (heading) {
         part = heading;
         partPage = pageOf(one.other);
@@ -3042,9 +3104,11 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
     // What stands as an entry in a part that lists no medicines ("January 5 at 10:00" under "Appointments") is
     // dropped as nobody's; past a page's end it may be the cut-off medicine's, and the watch goes on.
     if (stands && pageOf(one.entry[0]) !== stands.page) ended();
+    const rowBefore = "entry" in (entries[at - 1] ?? {}) ? rowOver : null;
+    rowOver = null;
     // The first medicine after a page's end.
     const opensPage = afterEnd;
-    if (part === "other" && stands) {
+    if ((part === "other" || part === "allergies") && stands) {
       const before = stands.page;
       if (pageOf(one.entry[0]) !== before) stands = { page: before, cut: true };
       if (stands.cut) {
@@ -3074,6 +3138,11 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
     if (part === "other") continue;
     const block = read(one.entry, header);
     const { values } = block.reading;
+    // "Reason: ran out": a reason's own line may say why it is no longer taken. Shown over the list, to be asked.
+    if (lists.ask && block.reasonLines.length) {
+      untie(on, "unread", ...block.reasonLines);
+      for (const text of block.reasonLines) reasonAsked.add(text);
+    }
     // A time of day, a day of the week or a bare number on a line of its own under a medicine may head the rows
     // that follow ("Bedtime:", "20", "Sundays"): when they are taken is unread, and the page waits.
     for (const row of one.entry.slice(1)) {
@@ -3329,7 +3398,7 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
       ? { ...block.reading, values: { ...block.reading.values, nameRead: spelled.printed } }
       : block.reading;
     afterEnd = false;
-    found.push({
+    const row: Found = {
       // Which values a row's doubt is about is said only of a row in doubt for them.
       reading: inDoubt ? named(reading, doubted) : reading,
       source,
@@ -3339,7 +3408,12 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
       ...(stopped && { doubt: "stopped" as const }),
       ...(inDoubt && { doubt: "unsure" as const }),
       ...(inDoubt && !whole && !holdsListed && { byField: true as const }),
-    });
+    };
+    // A line with no strength straight under a medicine may be the end of its directions, read as a medicine
+    // ("… daily while taking" / "naproxen twice daily", "… until you have" / "surgery on 12/27").
+    if (rowBefore && !values.strength) row.after = true;
+    rowOver = row;
+    found.push(row);
   }
   for (const page of paired) if (unpaired.has(page)) untie(page, "order");
   // A row with no directions on a page whose other rows have them lost its line somewhere; directions that end
@@ -3487,7 +3561,8 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
         line,
       ) ||
       words(line).some((word) => (/\p{L}/u.test(word) && TIME_HEAD.test(word)) || ROUTE_WORDS.has(word));
-    if (!shown.length || shown.some(part)) return null;
+    // A reason's own line is shown whatever its label opens as ("Use: heart failure").
+    if (!shown.length || shown.some((line) => !reasonAsked.has(line.trim()) && part(line))) return null;
     // A name no list has, written as a generic is with its salt ("Valaciclovir clorhidrato"), may be the generic
     // of a brand on another row: which, nobody knows, so no "No" ticks the rows beside it.
     const kinless = found.filter(
@@ -3506,7 +3581,9 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
       const whole =
         !!strength &&
         !!directions &&
-        ![...untied.values()].some((why) => why.lines.some((line) => block.includes(line.trim())));
+        ![...untied.values()].some((why) =>
+          why.lines.some((line) => !reasonAsked.has(line.trim()) && block.includes(line.trim())),
+        );
       const why: PageDoubt = { kind: "ask", lines: asked };
       if (row.doubt) {
         const { byField: _, ...rest } = row;
@@ -3598,13 +3675,15 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
     if (!directions || row.doubt === "stopped" || row.doubt === "unsure") continue;
     if (ENDS_WANTING.test(directions)) found[at] = { ...row, doubt: "unsure" };
   }
-  // So did the directions of a page's last medicine that end on no word directions end on: the next page's
-  // first line may be their end, read as a foot, a heading, a number to call or another medicine. That medicine,
-  // where it opens the next page, waits with it.
+  // So did directions that end on no word directions end on, anywhere on a page: the next line may be their end,
+  // read as a foot, a heading, a number to call or another medicine. That medicine waits with it where it opens
+  // the next page, or stands straight under it with no strength of its own.
   for (const [at, row] of found.entries()) {
     const { directions } = row.reading.values;
-    if (!row.last || !directions || endsWhole(directions)) continue;
-    for (const [i, one] of [row, found[at + 1]?.opens ? found[at + 1] : undefined].entries())
+    const next = found[at + 1];
+    const strict = row.last || row.trailed || next?.after;
+    if (!directions || (strict ? endsWhole(directions) : endsEnough(directions))) continue;
+    for (const [i, one] of [row, (row.last && next?.opens) || next?.after ? next : undefined].entries())
       if (one && one.doubt !== "stopped" && one.doubt !== "unsure")
         found[at + i] = { ...one, doubt: "unsure" };
   }
@@ -3856,16 +3935,17 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
   }
   return {
     // Under a time of day the row's own directions give no time to propose ("daily" under BEDTIME): it waits.
-    rows: found.map(({ head, byField, last: _last, opens: _opens, ...row }) =>
-      head
-        ? {
-            // Which time is meant is in none of the row's values: answering one of them settles nothing.
-            ...row,
-            source: `${head}\n${row.source}`,
-            // The page's own hold is no less: one tap on its aside ticks no row that waits for its time.
-            doubt: row.doubt && row.doubt !== "page" ? row.doubt : ("unsure" as const),
-          }
-        : { ...row, ...(byField && { byField }) },
+    rows: found.map(
+      ({ head, byField, last: _last, opens: _opens, after: _after, trailed: _trailed, ...row }) =>
+        head
+          ? {
+              // Which time is meant is in none of the row's values: answering one of them settles nothing.
+              ...row,
+              source: `${head}\n${row.source}`,
+              // The page's own hold is no less: one tap on its aside ticks no row that waits for its time.
+              doubt: row.doubt && row.doubt !== "page" ? row.doubt : ("unsure" as const),
+            }
+          : { ...row, ...(byField && { byField }) },
     ),
     unread,
   };

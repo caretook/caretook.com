@@ -1413,6 +1413,88 @@ describe("the last medicine before a page's end, whose directions don't end as d
       expect(rows.find(({ reading }) => reading.values.name === name)?.doubt).toBeTruthy();
   });
 
+  // On one page the same lines stand with nothing between them: no foot, no page's end. The medicine waits by
+  // itself (no "No" to a question ticks it), and no medicine after the line is lost under a part it never opened.
+  const asking = medicationListTarget({
+    matchName: (text: string) => matchDrug(text, names),
+    nearestNames: (text: string) => nearestDrugs(text, names),
+    genericOf: (name: string) => genericOfDrug(name, names),
+    nearName: (text: string) => nearDrug(text, names),
+    passes: [],
+    now: () => new Date("2026-12-23T18:00:00Z"),
+    ask: true,
+  });
+  const ONE_PAGE: [string, string[], string, string[]][] = [
+    ...CUTS,
+    [
+      "Prednisone",
+      ["Prednisone 10 mg tablet", "Take 1 tablet by mouth daily until test"],
+      "results are back",
+      [],
+    ],
+    [
+      "Prednisone",
+      ["Prednisone 10 mg tablet", "Take 1 tablet by mouth daily until you have"],
+      "surgery on 12/27",
+      [],
+    ],
+    [
+      "Prednisone",
+      ["Prednisone 10 mg tablet", "Take 1 tablet by mouth daily until Friday's"],
+      "appointment on 12/27",
+      [],
+    ],
+    [
+      "Prednisone",
+      ["Prednisone 10 mg tablet", "Take 1 tablet by mouth daily until we get"],
+      "lab results back",
+      [],
+    ],
+    ["Omeprazole", ["Omeprazole 20 mg capsule", "Take 1 capsule daily for stomach"], "problems", []],
+    ["Cetirizine", ["Cetirizine 10 mg tablet", "Take 1 tablet daily for seasonal"], "allergies", []],
+  ];
+  it.each(ONE_PAGE)("holds %s on one page where %j is cut from %j", (name, medicine, rest, more) => {
+    for (const top of ["Medication List", "Cedar Hollow Family Practice"])
+      for (const reader of [target, asking]) {
+        const rows = reader.readRows({
+          lines: [top, METFORMIN, ...medicine, rest, ...more, ...NEXT].map((text) => ({ text })),
+          barcodes: [],
+        });
+        const row = rows.find(({ reading }) => reading.values.name === name);
+        expect(row?.doubt).toBeTruthy();
+        // Never left to the question's "No": that ticks only rows the page holds.
+        expect(row?.doubt === "page" && row.why?.kind === "ask").toBe(false);
+      }
+  });
+
+  // What stands after the line is a row still, unless the line is a part's own name ("Allergies: Penicillin").
+  it.each(ONE_PAGE.filter(([, , rest]) => !/^allergies/i.test(rest)))(
+    "loses no medicine after it (%s, %j, %j)",
+    (_, medicine, rest, more) => {
+      const rows = rowsOf("Medication List", METFORMIN, ...medicine, rest, ...more, ...NEXT);
+      const read = rows.map(({ reading }) => reading.values.name);
+      expect(read).toContain("Lisinopril");
+      expect(read).toContain("Glipizide");
+    },
+  );
+
+  // And what it costs: under a part's own name, or with directions that end as directions do, nothing waits.
+  it.each([
+    [["Appointments", "Dr. Example 12/29"]],
+    [["Lab Results 12/20/2026", "Sodium 140"]],
+    [["Allergies: Penicillin"]],
+  ])("keeps the ticks over %j", (after) => {
+    const rows = rowsOf(
+      "Medication List",
+      METFORMIN,
+      "Lisinopril 10 mg - 1 tablet daily for blood",
+      ...after,
+    );
+    expect(rows.find(({ reading }) => reading.values.name === "Lisinopril")?.doubt).toBeTruthy();
+    const whole = rowsOf("Medication List", METFORMIN, "Lisinopril 10 mg - 1 tablet daily", ...after);
+    expect(whole.filter(({ doubt }) => doubt)).toEqual([]);
+  });
+
   it("holds it where the end is a line met before, in any letters", () => {
     for (const read of [paged, pasted]) {
       const rows = read(
