@@ -28,6 +28,7 @@ import {
 } from "~/lib/scan/reviewRows";
 import { NamePicks } from "./NamePicks";
 import { ReadAsMenu } from "./ReadAsMenu";
+import { LINE, saidIn, TAP } from "./reviewParts";
 import { ScanDialog } from "./ScanDialog";
 
 /** One of a row's fields, as the review shows it to fix. */
@@ -42,17 +43,18 @@ export type ReviewField<Key extends string> = {
   maxLength?: number;
   /** Whether a row with these values has this field at all. */
   shows?: (values: Partial<Record<Key, string>>) => boolean;
-  /** A day or a count: its box is the phone's own for one. */
+  /** A day or a count: its box is the phone's own for one. One record's check only. */
   input?: "date" | "number";
-  /** How a value is said on its line, when not as it is kept (a day, in the reader's order). */
+  /** How a value is said on its line, when not as it is kept (a day, in the reader's order). One record's only. */
   say?: (value: string) => string;
-  /** With a value, it stands under one folded line with the others like it ("Also read: …"), not among the first. */
+  /** With a value, it stands under one folded line with the others like it ("Also read: …"). One record's only. */
   folded?: boolean;
 };
 
 /**
- * One record's quick check, in place of a page's rows: no tick (the button adds the one thing), `line` under the
- * title, the row's name picks while its name is typed, and `more` as a plain way on to the record's full form.
+ * One record's quick check, in place of a page's rows: no tick (the button adds the one
+ * thing), `line` under the title, the row's name picks while its name is typed, and `more` as a plain way on to
+ * the record's full form.
  */
 export type ReviewOne<Key extends string> = {
   line: string;
@@ -131,7 +133,11 @@ export type ReviewCompact<Key extends string> = {
 export type ReviewGroups<Key extends string> = {
   of: (values: Partial<Record<Key, string>>) => string;
   title: (key: string) => string;
+  /** The field a group is of (a row's day): in doubt in a row, its mark stands on the row's own heading word. */
+  by?: Key;
   count: (count: number) => string;
+  /** One record's check only: a heading's "Tick all" is there from this many rows to tick. */
+  tickFrom?: number;
 };
 
 /**
@@ -167,9 +173,9 @@ export function ScanReview<Key extends string>({
   words,
   accept,
   pages,
-  one,
   compact,
   groups,
+  one,
   step,
   kept,
   day,
@@ -187,10 +193,10 @@ export function ScanReview<Key extends string>({
   /** A typed value as it is kept: cut to its field's limit. */
   accept?: (key: Key, value: string) => string;
   pages?: { read: number; pages: number };
-  /** The quick check of one record (`ReviewOne`): `found` is that one row. */
-  one?: ReviewOne<Key>;
   compact?: ReviewCompact<Key>;
   groups?: ReviewGroups<Key>;
+  /** The quick check of one record (`ReviewOne`): `found` is that one row. */
+  one?: ReviewOne<Key>;
   step?: { at: number; of: number };
   /** The rows as an earlier look at this page left them: it opens with these. */
   kept?: readonly ReviewRow<Key>[];
@@ -223,6 +229,21 @@ export function ScanReview<Key extends string>({
   const [refused, setRefused] = useState<{ message: string; row?: number } | null>(null);
   /** The page's day as picked: the one it opened with, until another is finished. */
   const [picked, setPicked] = useState(day?.value ?? "");
+  /**
+   * The rows the page's day is said for: those in doubt by it as the review opened, with none read. A day the
+   * page gave stays the row's, in doubt, for the person's own look: one pick never writes over it.
+   */
+  const [dayRows] = useState(
+    () =>
+      new Set(
+        opened
+          .filter((row) => !!day?.settles && row.unsure.includes(day.settles) && !row.values[day.settles])
+          .map((row) => row.id),
+      ),
+  );
+  /** A row whose one doubt is the day asked once over the rows: nothing in the row itself is to check. */
+  const dayOnly = (row: ReviewRow<Key>) =>
+    !!day?.settles && !!row.byField && row.unsure.length === 1 && row.unsure[0] === day.settles;
   const [saving, setSaving] = useState(false);
   const [leaving, setLeaving] = useState(false);
   const out = useRef(false);
@@ -391,7 +412,9 @@ export function ScanReview<Key extends string>({
         one={one}
         onPick={(near) => setRows((now) => editRow(now, row.id, rules.name, near, rules, accept))}
         tag={tag}
+        tagDoubt={!!tag && !!groups?.by && row.unsure.includes(groups.by)}
         look={look}
+        aside={dayOnly(row)}
         error={error}
         onOpen={(key) => openRow(row.id, key)}
         onSettle={(key) => setRows((now) => settleRow(now, row.id, key, rules))}
@@ -445,7 +468,7 @@ export function ScanReview<Key extends string>({
                   onChange={(next) => {
                     setPicked(next);
                     const key = day.settles;
-                    if (next && key) setRows((now) => settleAll(now, key, rules));
+                    if (next && key) setRows((now) => settleAll(now, dayRows, key, next, rules));
                   }}
                 />
               </InlineCalendars>
@@ -515,8 +538,14 @@ export function ScanReview<Key extends string>({
         </div>
         <div className="space-y-2 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
           <Message tone="error">{refused && refused.row === undefined ? refused.message : ""}</Message>
+          {/* The day comes first: said on a line of its own, where the eye goes for the button. */}
+          {day && !picked && (
+            <p className="text-muted text-end text-sm" data-scan-pick-day="">
+              {t("review.pickDay")}
+            </p>
+          )}
           <div className="flex flex-wrap items-center justify-end gap-2">
-            {toCheck > 0 && (
+            {toCheck > 0 && !(day && !picked) && (
               <Badge tone="warning" className="me-auto" data-scan-to-check={String(toCheck)}>
                 {t("review.toCheck", { count: toCheck })}
               </Badge>
@@ -551,8 +580,11 @@ export function ScanReview<Key extends string>({
             )}
             <Button
               variant="primary"
-              // A page with no day of its own is added once its day is picked.
-              disabled={(!chosen.length && !allHere) || (chosen.length > 0 && !!day && !picked)}
+              // A page with no day of its own is added once its day is picked; rows that have theirs don't wait.
+              disabled={
+                (!chosen.length && !allHere) ||
+                (!!day && !picked && chosen.some(({ id }) => !day.settles || dayRows.has(id)))
+              }
               busy={saving}
               data-scan-save=""
               onClick={() => (chosen.length ? void submit() : cancel())}
@@ -624,12 +656,6 @@ function TickAll<Key extends string>({
 const HERE_BADGE = (here: Here, t: (key: "review.here") => string, other?: string) =>
   here === "other" && other ? other : t("review.here");
 
-/** A label's column and its value's: one width down a row, so the values line up. */
-const LINE = "grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-2";
-/** A value as a line to tap: the whole line is the button. */
-const TAP =
-  "rounded-field motion-colors hover:bg-base-200 active:bg-base-300 -mx-2 flex min-h-11 w-[calc(100%+1rem)] items-start gap-2 px-2 py-2.5 text-start";
-
 /** The one row open as boxes. */
 type Open<Key extends string> = {
   id: number;
@@ -648,8 +674,12 @@ type ItemProps<Key extends string> = {
   error?: string;
   /** The heading a row stands away from (its date), said on the row. */
   tag: string | null;
+  /** That heading is the row's own value in doubt (its day): the mark stands on it, and says what to check. */
+  tagDoubt?: boolean;
   /** Under "look closer": the printed line shows at rest. A ticked row keeps it for the tap that opens it. */
   look?: boolean;
+  /** Its one doubt is asked once for the page (the day): the row carries no badge for it. */
+  aside?: boolean;
   /** A tap on a line: the row opens, the cursor in that field's box. */
   onOpen: (key: Key) => void;
   onTick: () => void;
@@ -661,12 +691,6 @@ type ItemProps<Key extends string> = {
   onPick: (name: string) => void;
   /** An answer picked for a value in doubt: it is set, as typed. */
   onEdit: (key: Key, value: string) => void;
-};
-
-/** A field's value as it is said: a choice by its label. */
-const saidIn = <Key extends string>(field: ReviewField<Key>, values: Partial<Record<Key, string>>) => {
-  const value = values[field.key] ?? "";
-  return field.options?.find((option) => option.value === value)?.label ?? field.say?.(value) ?? value;
 };
 
 /** The mark of a value read but not surely: on the value itself, never a tick's green. */
@@ -689,6 +713,8 @@ function badgesOf<Key extends string>(
   pointed: boolean,
   /** One record: that it is here already is said over its name. */
   alone: boolean,
+  /** Its one doubt is asked once for the page (the day): no badge sends the eye to the row. */
+  aside: boolean,
   words: ReviewWords<Key>,
   t: (
     key:
@@ -709,7 +735,7 @@ function badgesOf<Key extends string>(
   // Where a "?" stands on a value, it says what to check: the badge is for a doubt with no value to point at,
   // and it goes once the person ticks the row.
   // Nor on a row the group has already: there is nothing of it to add, and the count at the foot leaves it out.
-  if (tickable && row.doubt === "unsure" && !pointed && !row.ticked && !row.here)
+  if (tickable && row.doubt === "unsure" && !pointed && !row.ticked && !aside && !row.here)
     badges.push({ id: "check", tone: "warning", text: t("review.checkRow") });
   if (row.checked) badges.push({ id: "checked", tone: "neutral", text: t("review.checked") });
   return badges;
@@ -736,7 +762,9 @@ function ReviewItem<Key extends string>({
   one,
   error,
   tag,
+  tagDoubt,
   look,
+  aside,
   onOpen,
   onPick,
   onTick,
@@ -893,10 +921,14 @@ function ReviewItem<Key extends string>({
             shown.map(line)
           )}
         </div>
-        <Badges badges={badgesOf(row, tickable, shown.some(doubted), !!one, words, t)} />
+        <Badges
+          badges={badgesOf(row, tickable, shown.some(doubted) || !!tagDoubt, !!one, !!aside, words, t)}
+        />
         {tag && (
-          <p className="text-muted text-sm" data-scan-tag="">
+          <p className="text-muted flex items-center gap-1 text-sm" data-scan-tag="">
+            {tagDoubt && <Doubt />}
             {tag}
+            {tagDoubt && <span className="sr-only">{t("review.inDoubt")}</span>}
           </p>
         )}
         {note && (
@@ -930,7 +962,9 @@ function CompactItem<Key extends string>({
   compact,
   error,
   tag,
+  tagDoubt,
   look,
+  aside,
   onOpen,
   onSettle,
   onEdit,
@@ -1040,10 +1074,12 @@ function CompactItem<Key extends string>({
             data-scan-rest=""
             onClick={() => onOpen(restKey)}
           >
-            {/* The "?" stands right before what is in doubt, never before the row's day. */}
+            {/* The "?" stands right before what is in doubt: the row's day when that is, else what follows it. */}
+            {tagDoubt && <Doubt />}
             {tag && (
               <span className="shrink-0" data-scan-tag="">
                 {tag}
+                {tagDoubt && <span className="sr-only"> {t("review.inDoubt")}</span>}
                 {under ? " ·" : ""}
               </span>
             )}
@@ -1089,7 +1125,7 @@ function CompactItem<Key extends string>({
           </div>
         )}
         <div className="empty:hidden pb-2">
-          <Badges badges={badgesOf(row, tickable, !!asked, false, words, t)} />
+          <Badges badges={badgesOf(row, tickable, !!asked || !!tagDoubt, false, !!aside, words, t)} />
         </div>
         {note && (
           <p className="pb-1 text-sm" data-scan-note="">
@@ -1314,9 +1350,10 @@ function OpenRow<Key extends string>({
                   </p>
                 )}
                 {picks && <NamePicks {...picks} onPick={(near) => onDraft(key, near)} />}
+                {/* A warning on the row as its name stands in the box (an allergy it matches). */}
                 {key === rules.name && (
                   <Message tone="warning" data-scan-warning="">
-                    {words.warn?.(values)}
+                    {words.warn?.({ ...row.values, [key]: value })}
                   </Message>
                 )}
                 {under && (

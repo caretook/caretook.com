@@ -1,6 +1,6 @@
 import type { ScanRow } from "@caretook/data/domain";
 import type { ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
-import type { ReviewDay, ReviewSaved } from "./ScanReview";
+import type { ReviewDay, ReviewOne, ReviewSaved } from "./ScanReview";
 
 import { describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
@@ -57,6 +57,7 @@ const open = async (
         add: (count) => `Add ${count} things`,
         summary: ({ name, size }) => [name, size].filter(Boolean).join(", "),
         picks: () => ({ said: "Read as Foxtrott", label: "Names", names: ["Foxtrot"] }),
+        warn: ({ name }) => (name === "Zulu" ? "Zulu is on the made-up list" : null),
       }}
       accept={(key, value) => (key === "name" ? value.slice(0, 10) : value)}
       kept={kept}
@@ -523,8 +524,8 @@ describe("a day for the whole page", () => {
 
   test("a picked day settles its field in every row: one with nothing else against it ticks, the others stay", async () => {
     const inDoubt = (name: string, byField: boolean): ScanRow<Key> => ({
-      reading: { values: { name, size: "1" }, unsure: ["size"] },
-      source: `${name} 1 as printed`,
+      reading: { values: { name }, unsure: ["size"] },
+      source: `${name} as printed`,
       doubt: "unsure",
       ...(byField && { byField }),
     });
@@ -536,8 +537,137 @@ describe("a day for the whole page", () => {
     await expect.poll(ticks).toEqual(["ticked", "unticked"]);
   });
 
-  test("a review given no day asks for none", async () => {
-    await open();
-    expect(document.querySelector("[data-scan-day]")).toBeNull();
+  test("a picked day never writes over one the page gave: a row with its day read, in doubt, keeps it and waits for a look", async () => {
+    const row = (name: string, size?: string): ScanRow<Key> => ({
+      reading: { values: { name, ...(size && { size }) }, unsure: ["size"] },
+      source: `${name} as printed`,
+      doubt: "unsure",
+      byField: true,
+    });
+    await open(undefined, [row("Hotel"), row("India", "2")], false, undefined, {
+      label: "Day of these",
+      value: null,
+      settles: "size",
+    });
+    const ticks = () => rows().map((one) => one.getAttribute("data-scan-row"));
+    await expect.poll(ticks).toEqual(["unticked", "unticked"]);
+    await typeDay("scan-day", "2026-03-04");
+    await expect.poll(ticks).toEqual(["ticked", "unticked"]);
+    expect(rows()[1]?.textContent).not.toContain("2026");
+  });
+
+  test("a row whose one doubt is the day carries no badge for it, and the foot says to pick the day first, until it is picked", async () => {
+    const dayOnly: ScanRow<Key> = {
+      reading: { values: { name: "Hotel" }, unsure: ["size"] },
+      source: "Hotel as printed",
+      doubt: "unsure",
+      byField: true,
+    };
+    await open(undefined, [dayOnly], false, undefined, {
+      label: "Day of these",
+      value: null,
+      settles: "size",
+    });
+    await found(() => document.querySelector("[data-scan-pick-day]"));
+    expect(document.querySelector('[data-scan-badge="check"]')).toBeNull();
+    expect(document.querySelector("[data-scan-to-check]")).toBeNull();
+    await typeDay("scan-day", "2026-03-04");
+    await expect.poll(() => document.querySelector("[data-scan-pick-day]")).toBeNull();
+    // The rows it is said for carry it: a save sees the day in each.
+    await expect.poll(() => rows()[0]?.getAttribute("data-scan-row")).toBe("ticked");
+  });
+});
+
+test("a warning on a row's name shows under it at rest and under its box while the row is open, as the name is typed", async () => {
+  await open(undefined, [row("Zulu", "small"), row("Alpha", "small")]);
+  await expect
+    .poll(() => rows()[0]?.querySelector("[data-scan-warning]")?.textContent ?? "")
+    .toContain("Zulu");
+  expect(rows()[1]?.querySelector("[data-scan-warning]")?.textContent ?? "").toBe("");
+  // A tap on the name opens the row with the name's words selected: typing replaces them.
+  await inRow(1).getByRole("button", { name: "Edit Name, Alpha" }).click();
+  await expect.element(inRow(1).getByRole("textbox", { name: "Name" })).toHaveFocus();
+  await userEvent.keyboard("Zulu");
+  await expect
+    .poll(() => rows()[1]?.querySelector("[data-scan-warning]")?.textContent ?? "")
+    .toContain("Zulu");
+});
+
+// One record's quick check (`one`): the promises of the check scan-labs kept apart (`ScanReviewOne`, gone at the
+// merge), held by the one built on the page's own rows.
+describe("the quick check of one record", () => {
+  type Wide = Key | "note";
+  const ONE: ReviewOne<Wide> = {
+    line: "One made-up thing",
+    also: (labels) => `Also read: ${labels}`,
+    here: () => "Here already",
+    doubt: "Compare it with the made-up thing",
+  };
+  const openOne = async (values: Partial<Record<Wide, string>>, long: readonly Wide[] = []) => {
+    const save = vi.fn<(rows: readonly ReviewRow<Wide>[]) => Promise<ReviewSaved>>();
+    save.mockResolvedValue({ ok: true });
+    const screen = await render(
+      <ScanReview<Wide>
+        one={ONE}
+        found={[{ reading: { values, unsure: [] }, source: "A made-up thing as printed" }]}
+        fields={[
+          { key: "name", label: "Name" },
+          { key: "size", label: "Size", long: long.includes("size") },
+          { key: "note", label: "Note", long: long.includes("note") },
+        ]}
+        rules={{ name: "name", isHere: () => false, same: ({ name }) => name ?? "" }}
+        words={{
+          title: "What the label held",
+          add: (count) => `Add ${count} things`,
+          summary: ({ name }) => name ?? "",
+        }}
+        save={save}
+        onSaved={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+    return { save, screen };
+  };
+
+  // The check opens whole, every value a box: a tap on another box lands in it, and the one left keeps its words.
+  test("a tap on another box lands there, and the box left keeps what was typed", async () => {
+    const { save } = await openOne({ name: "Alpha", size: "small", note: "dry" }, ["size"]);
+    await userEvent.click(page.getByRole("button", { name: "Edit Size, small" }));
+    await page.getByRole("textbox", { name: "Size" }).fill("tiny");
+    await userEvent.click(page.getByRole("textbox", { name: "Note" }));
+    await expect.element(page.getByRole("textbox", { name: "Note" })).toHaveFocus();
+    await expect.element(page.getByRole("textbox", { name: "Size" })).toHaveValue("tiny");
+    await userEvent.click(page.elementLocator(await found(saveButton)));
+    await expect
+      .poll(() => save.mock.calls[0]?.[0][0]?.values)
+      .toEqual({ name: "Alpha", size: "tiny", note: "dry" });
+  });
+
+  test("a value the label didn't give is offered by its name, and what is typed there is added with the rest", async () => {
+    // Every value read: nothing to add is offered.
+    const whole = await openOne({ name: "Alpha", size: "small", note: "dry" });
+    await found(() => document.querySelector("[data-scan-row]"));
+    expect(document.querySelector("[data-scan-add]")).toBeNull();
+    await whole.screen.unmount();
+    const { save } = await openOne({ name: "Golf", note: "dry" });
+    await userEvent.click(page.getByRole("button", { name: "Add Size" }));
+    await expect.element(page.getByRole("textbox", { name: "Size" })).toHaveFocus();
+    await page.getByRole("textbox", { name: "Size" }).fill("huge");
+    await userEvent.click(page.elementLocator(await found(saveButton)));
+    await expect
+      .poll(() => save.mock.calls[0]?.[0].map((one) => one.values))
+      .toEqual([{ name: "Golf", size: "huge", note: "dry" }]);
+  });
+
+  test("words typed in a second empty box stay there: the cursor never jumps back to the first", async () => {
+    const { save } = await openOne({ name: "Alpha" });
+    await userEvent.click(page.getByRole("button", { name: "Add Size" }));
+    await userEvent.keyboard("small");
+    await userEvent.click(page.getByRole("textbox", { name: "Note" }));
+    await userEvent.keyboard("kept dry");
+    await userEvent.click(page.elementLocator(await found(saveButton)));
+    await expect
+      .poll(() => save.mock.calls[0]?.[0][0]?.values)
+      .toEqual({ name: "Alpha", size: "small", note: "kept dry" });
   });
 });

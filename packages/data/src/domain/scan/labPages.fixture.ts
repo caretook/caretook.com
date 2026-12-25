@@ -249,7 +249,7 @@ Hepatitis C antibody | Non-reactive | Non-reactive
   },
   {
     id: "L08SpanishPdf",
-    layout: "a Spanish table, the date day first",
+    layout: "a Spanish table, the date day first beside a birth date that shows it",
     lines: printed(
       [0, 260, 380, 500],
       `
@@ -265,8 +265,8 @@ Hemoglobina | 13.8 | g/dL | 12.0 - 16.0
 Ácido úrico | 7.9 | mg/dL | 2.4 - 6.0
 `,
     ),
-    rows: on(
-      "2026-04-03",
+    rows: unproved(
+      "03/04/2026 beside a birth date no U.S. date can be",
       v("Glucosa", "112", "mg/dL", "70 - 99"),
       v("Colesterol total", "185", "mg/dL", "<200"),
       v("Creatinina", "1.0", "mg/dL", "0.6 - 1.2"),
@@ -353,14 +353,19 @@ Page 2 of 2
 `,
       ).map((line) => ({ ...line, page: 1 })),
     ],
-    rows: on(
-      "2026-12-15",
-      v("WBC", "7.2", "10^3/uL", "4.0 - 11.0"),
-      v("RBC", "4.6", "10^6/uL", "4.2 - 5.4"),
-      v("Hemoglobin", "13.9", "g/dL", "12.0 - 15.5"),
-      v("Neutrophils", "61", "%", "40 - 70"),
-      v("Lymphocytes", "29", "%", "20 - 45"),
-    ),
+    rows: [
+      ...on(
+        "2026-12-15",
+        v("WBC", "7.2", "10^3/uL", "4.0 - 11.0"),
+        v("RBC", "4.6", "10^6/uL", "4.2 - 5.4"),
+        v("Hemoglobin", "13.9", "g/dL", "12.0 - 15.5"),
+      ),
+      ...unproved(
+        "no date on the second page: nothing proves it the same report",
+        v("Neutrophils", "61", "%", "40 - 70"),
+        v("Lymphocytes", "29", "%", "20 - 45"),
+      ),
+    ],
   },
   {
     id: "L12UnsureDatePasted",
@@ -527,11 +532,13 @@ Valores de referencia
 <200 mg/dL
 Fuera de rango
 `),
-    rows: on(
-      "2026-03-05",
+    rows: unproved(
+      "05/03/2026 under a Spanish word: March 5 or May 3",
       v("Glucosa", "112", "mg/dL", "70 - 99", "high"),
-      v("Creatinina", "0,9", "mg/dL", "0,6 - 1,2"),
-      v("Hemoglobina", "11,4", "g/dL", "12,0 - 16,0", "low"),
+      // A decimal comma is no U.S. number: for a look.
+      { ...v("Creatinina", "0,9", "mg/dL", "0,6 - 1,2"), doubt: "unsure" as const },
+      // A decimal comma is no U.S. number: for a look.
+      { ...v("Hemoglobina", "11,4", "g/dL", "12,0 - 16,0", "low"), doubt: "unsure" as const },
       v("Colesterol total", "231", "mg/dL", "<200", "abnormal"),
     ),
   },
@@ -606,11 +613,13 @@ Creatinina 0,9 mg/dL (0,6 - 1,2)
 Hemoglobina 11,4 g/dL (12,0 - 16,0) Bajo
 Colesterol total 185 mg/dL (<200)
 `),
-    rows: on(
-      "2026-09-07",
+    rows: unproved(
+      "07/09/2026 under a Spanish word: September 7 or July 9",
       v("Glucosa", "112", "mg/dL", "70 - 99", "high"),
-      v("Creatinina", "0,9", "mg/dL", "0,6 - 1,2"),
-      v("Hemoglobina", "11,4", "g/dL", "12,0 - 16,0", "low"),
+      // A decimal comma is no U.S. number: for a look.
+      { ...v("Creatinina", "0,9", "mg/dL", "0,6 - 1,2"), doubt: "unsure" as const },
+      // A decimal comma is no U.S. number: for a look.
+      { ...v("Hemoglobina", "11,4", "g/dL", "12,0 - 16,0", "low"), doubt: "unsure" as const },
       v("Colesterol total", "185", "mg/dL", "<200"),
     ),
   },
@@ -744,7 +753,8 @@ Phosphorus
 2.5 - 4.5 mg/dL
 `),
     rows: [
-      v("Sodium", "141", "mmol/L", "136 - 145"),
+      // Words alone right over the name (here the patient's) may be its start: for a look.
+      { ...v("Sodium", "141", "mmol/L", "136 - 145"), doubt: "unsure" as const },
       v("Potassium", "5.4", "mmol/L", "3.5 - 5.1", "high"),
       v("Urea nitrogen", "31", "mg/dL", "7 - 25", "high"),
       v("Creatinine", "1.38", "mg/dL", "0.60 - 1.20", "high"),
@@ -839,8 +849,8 @@ Range: 150 - 400 10^3/uL
 Mean cell volume: 79 fL (Low)
 80 - 100 fL
 `),
-    rows: on(
-      "2026-02-03",
+    rows: unproved(
+      "Date of service: 02/03/2026, a visit's day",
       v("Hemoglobin", "10.8", "g/dL", "12.0 - 15.5", "low"),
       v("Hematocrit", "33", "%", "36 - 46", "low"),
       v("White blood cell count", "7.4", "10^3/uL", "4.0 - 11.0"),
@@ -872,10 +882,12 @@ Sodio
 139 mmol/L
 Intervalo normal: 135 - 145 mmol/L
 `),
-    rows: on(
-      "2026-02-12",
-      v("Hemoglobina glicosilada", "6,8", "%", "4,0 - 5,6", "high"),
-      v("Potasio", "3,3", "mmol/L", "3,5 - 5,1", "low"),
+    rows: unproved(
+      "12/02/2026 beside a reported date no U.S. date can be",
+      // A decimal comma is no U.S. number: for a look.
+      { ...v("Hemoglobina glicosilada", "6,8", "%", "4,0 - 5,6", "high"), doubt: "unsure" as const },
+      // A decimal comma is no U.S. number: for a look.
+      { ...v("Potasio", "3,3", "mmol/L", "3,5 - 5,1", "low"), doubt: "unsure" as const },
       v("Trigliceridos", "142", "mg/dL", "< 150"),
       v("Sodio", "139", "mmol/L", "135 - 145"),
     ),
@@ -1128,7 +1140,13 @@ Fecha\tGlucosa\tColesterol total\tTrigliceridos
         v("Colesterol total", "212", "mg/dL"),
         v("Trigliceridos", "180", "mg/dL"),
       ),
-      ...on("2026-04-03", v("Glucosa", "98", "mg/dL"), v("Trigliceridos", "165", "mg/dL")),
+      // Under "Fecha", and beside 14/10, 03/04 may be April 3 or March 4: its rows are for a look.
+      ...unproved("03/04/2026", v("Glucosa", "98", "mg/dL"), v("Trigliceridos", "165", "mg/dL")).map(
+        (row) => ({
+          ...row,
+          doubt: "unsure" as const,
+        }),
+      ),
     ],
   },
 ];

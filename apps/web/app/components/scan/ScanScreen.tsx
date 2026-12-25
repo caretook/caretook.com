@@ -537,7 +537,7 @@ function Screen<Kind extends string>({
                 {words.title}
               </h2>
               {/* By the list it empties, once there is something to empty; the way back to the camera always. */}
-              {another && !sorts && (!live || note.kind === "read") && startOver}
+              {another && !sorts && (!live || note.kind === "read" || note.kind === "stopped") && startOver}
             </div>
             {sorts && (
               <div className="flex min-h-10 items-center justify-between gap-2">

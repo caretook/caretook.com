@@ -107,6 +107,8 @@ export default function LabReportScan({
       into={into}
       today={into.day}
       save={async (plan, left) => {
+        // When the entry was, before the report's day moved it: an Undo and a refused save put it back.
+        const before = { occurredAt: entry.occurredAt, endsAt: entry.endsAt ?? null, allDay: !!entry.allDay };
         if (plan.day)
           live.changeSchedule({
             occurredAt: new Date(dayStart(plan.day, entry.timeZone)).toISOString(),
@@ -114,15 +116,20 @@ export default function LabReportScan({
             allDay: true,
           });
         // The save's one Undo is recorded here: the field save's own would be a second line.
-        if (plan.mineAdded && !(await live.commitResults(plan.mine, { undo: false, quiet: true })))
+        if (plan.mineAdded && !(await live.commitResults(plan.mine, { undo: false, quiet: true }))) {
+          if (plan.day) live.changeSchedule(before);
           return { failed: said("review.refused") };
+        }
         // Each other date on the page is a report of its own.
         const reports = plan.others.map((report) => ({ ...report, id: crypto.randomUUID() }));
         const putBack = () =>
           updateEntry(
             getSync(),
             entry.id,
-            { details: results.length ? { results: [...results] } : null },
+            {
+              details: results.length ? { results: [...results] } : null,
+              ...(plan.day && { occurredAt: before.occurredAt, allDay: before.allDay }),
+            },
             { detach: true },
           );
         if (reports.length) {

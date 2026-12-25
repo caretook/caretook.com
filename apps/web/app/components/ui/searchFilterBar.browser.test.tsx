@@ -1,4 +1,4 @@
-import type { FilterSheetSection, ListChoiceSpec, ListExtraChip } from "./index";
+import type { FilterSheetSection, ListChoiceSpec } from "./index";
 
 import { useState } from "react";
 import { useLocation } from "react-router";
@@ -53,22 +53,11 @@ const withParam = (search: string, key: string, value: string | null) => {
   return text ? `?${text}` : "";
 };
 
-/** A list reading its choices, text and author from the URL, as each list's route does. */
+/** A list reading its choices and text from the URL, as each list's route does. */
 function FixtureList() {
   const { search } = useLocation();
   const urlQuery = new URLSearchParams(search).get("q") ?? "";
-  const author = new URLSearchParams(search).get("author");
   const [text, setText] = useState(urlQuery);
-  const extra: ListExtraChip[] = author
-    ? [
-        {
-          id: "author",
-          label: `By ${author}`,
-          remove: (s) => withParam(s, "author", null),
-          restore: (s) => withParam(s, "author", author),
-        },
-      ]
-    : [];
   return (
     <>
       <SearchFilterBar
@@ -85,7 +74,6 @@ function FixtureList() {
           state: readListChoices(search, SPECS),
           count: 3,
           noun: "medications",
-          extra,
         }}
       />
       <ToastRegion />
@@ -177,7 +165,7 @@ describe("SearchFilterBar's sheet", () => {
     await expect.poll(() => params(location)).toEqual({ type: ["drops"], q: ["eye drops"] });
   });
 
-  test("a chip's x and Clear all show Undo, and Undo puts the choice back, the text and extra chip kept", async () => {
+  test("a chip's x and Clear all show Undo, and Undo puts the choice back, the text and the list's other parameters kept", async () => {
     const { location } = await open("/?q=eye&type=pill&type=drops&status=active&author=Sam");
     await expect.element(chip("Drops")).toBeVisible();
 
@@ -193,22 +181,13 @@ describe("SearchFilterBar's sheet", () => {
     await expect
       .poll(() => params(location))
       .toEqual({ q: ["eye"], type: ["pill", "drops"], status: ["active"], author: ["Sam"] });
-
-    // A chip that isn't a section's goes through the list's own search changes.
-    await userEvent.click(chip("By Sam"));
-    await expect.poll(() => params(location).author).toBeUndefined();
-    await undo(t("kit.activeFilters.removed", { label: "By Sam" }));
-    await expect.poll(() => params(location).author).toEqual(["Sam"]);
   });
 
-  test("an extra chip alone shows the result line, naming the list's rows, with no Clear all; so does Show", async () => {
-    await open("/?author=Sam");
-    await expect.element(chip("By Sam")).toBeVisible();
-    await expect.element(filterButton()).toHaveAccessibleName(t("kit.filter"));
+  test("the result line and Show name the list's rows", async () => {
+    await open("/?type=pill");
     await expect
       .element(page.getByText(t("kit.activeFilters.result.medications", { count: 3 })))
       .toBeVisible();
-    expect(document.querySelector("[data-filter-clear-all]")).toBeNull();
 
     await openSheet();
     await expect
