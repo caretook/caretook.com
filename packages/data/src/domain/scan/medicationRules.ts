@@ -66,6 +66,8 @@ const RX_FIRST = new RegExp(`^\\W*${RX_LABEL}\\d`, "i");
 /** The heading alone on its row, and saying "number": what stands under it is its number. */
 const RX_HEAD_ALONE = /^\W*(?:rx|prescription|receta)\s*(?:number|num|no|nro|n[uú]mero|#)[\s.:#°º]*$/i;
 const PHONE = /(?<!\d)(?:\(?\d{3}\)?[\s.-]*)?\d{3}[-.\s]\d{4}(?!\d)/;
+/** A phone's number with its area code. */
+const PHONE_WHOLE = /^(?:1-)?\d{3}-\d{3}-\d{4}$/;
 const PHONE_ONLY = /^(?:1-)?(?:\d{3}-)?\d{3}-\d{4}$/;
 const REFILL_WORD = "(?:refills?|rf|repeticiones|resurtidos?|rellenos)";
 // A printed 0 is often read as the letter O: a zero when it stands alone right at the refill word ("REFILL: O",
@@ -600,6 +602,10 @@ const headOf = (text: string, isName: (line: string) => boolean, still = false) 
   return directionsEnd(judged, isName) ? "skip" : { text: head, whole: at < 0 };
 };
 
+/** What a label says between a strength and its form: "100 mg/mL ORAL SOLUTION", "0.3 % OTIC SUSPENSION". */
+const FORM_LEADS = new Set(
+  "oral otic ophthalmic nasal topical rectal vaginal powder ear eye oftalmica".split(" "),
+);
 /** The times a label prints as a grid to tick: no part of the directions when alone on a row. */
 const TIME_GRID = /^\W*(?:morning|midday|noon|evening|bedtime)\W*$/i;
 /** Another field's row in a label's short words, which are pieces of plain ones too: "REF: 2", "NO REF", "30 EA". */
@@ -651,11 +657,14 @@ const lostNumber = (text: string) => {
     const [before = "", after = ""] = [all[i - 1], all[i + 1]];
     if (SPANS.test(word)) return !counts(before) && !/^(?:los|las|few|several|many|all|todos)$/.test(before);
     if (/^(?:times|veces)$/.test(word)) return !counts(before);
-    if (COUNTED.test(word)) return i === 0 || (BEFORE_COUNT.test(before) && !(before === "a" && i > 1));
+    // "SPRAY 2 TIMES …" opens on the verb, not on what is counted.
+    if (COUNTED.test(word))
+      return (i === 0 && !counts(after)) || (BEFORE_COUNT.test(before) && !(before === "a" && i > 1));
     if (word === "every" || word === "cada") return !counts(after) && !EVERY.has(after);
     // A range lost an end: "4 TO HOURS", "EVERY TO 6", "TAKE TO 2".
     if (word !== "to" && word !== "or") return false;
-    if (counts(before) === counts(after)) return false;
+    // "FOR UP TO 14 DAYS" is whole.
+    if (counts(before) === counts(after) || (before === "up" && counts(after))) return false;
     return counts(before)
       ? SPANS.test(after) || COUNTED.test(after) || !after
       : BEFORE_COUNT.test(before) || before === "every" || SPANS.test(all[i + 2] ?? "");
@@ -666,7 +675,12 @@ const lostNumber = (text: string) => {
  * takes one ("AT BEDTIME"), never alone: a label's grid of times prints them bare.
  */
 const SAYS_WHEN =
-  /\b(?:daily|once|twice|nightly|weekly|monthly|hourly|every|each|times|needed|directed|instructed|diari\w*|cada|veces|necesari\w*|indicad\w*)\b|\b(?:at|in|the|before|after|with|until|by|al|la|el|por|antes|despues|con)\s+(?:bedtime|morning|evening|afternoon|night|noon|breakfast|lunch|dinner|supper|meals?|food|acostarse|manana|tarde|noche|desayuno|almuerzo|cena|comidas?)\b/i;
+  /\b(?:daily|once|twice|nightly|weekly|monthly|hourly|every|each|times|needed|directed|instructed|diari\w*|cada|veces|necesari\w*|indicad\w*|todos)\b|\b(?:time|vez)\s+(?:a|per|al|por)\s+(?:day|dia)\b|\b(?:at|in|the|before|after|with|until|by|al|la|el|por|antes|despues|con)\s+(?:bedtime|morning|evening|afternoon|night|noon|breakfast|lunch|dinner|supper|meals?|food|acostarse|manana|tarde|noche|desayuno|almuerzo|cena|comidas?)\b/i;
+/** For how long, or within what time: "LEAVE ON FOR 8 HOURS", "MAXIMUM 3 TABLETS IN 24 HOURS". */
+const SAYS_HOW_LONG =
+  /\b(?:for|in|after|within|to|por|durante|en)\s+(?:a\s+)?\d+\s*(?:hours?|hrs?|minutes?|days?|weeks?|horas?|minutos?|dias?|semanas?)\b/i;
+/** Directions for the skin open on what to do with it, and count nothing out. */
+const ON_SKIN = /^\W*(?:apply|rub|aplique|aplicar|frote)\b/i;
 /** A word that is no plain one: a number's letters aside, directions are plain words. */
 const strange = (word: string) =>
   /\p{L}/u.test(word) && !/^\d+(?:st|nd|rd|th|x)?$/.test(word) && !DIRECTIONS_WORDS.has(word);
@@ -692,17 +706,35 @@ const cutByLittle = (word: string) =>
 const directionsCut = (text: string) =>
   (needsMore(text) && !ENDS_IN_RANGE.test(text)) || words(text).some(cutShort);
 /**
- * Whether directions filled as read may not be right, so they are marked for the person and not shown as sure.
- * Sure only when they read whole: from their first step, to an end that needs no more, a dose, how often or when,
- * every number in its place, and no word that isn't a plain one. Anything else is in doubt, whatever the fault.
+ * A strange word that looks misread or cut, not merely unlisted: a piece of a plain word ("WICE"), one a letter off
+ * a plain word ("TABLFT", "DAlLY"), a letter or two alone, letters with a digit among them. A whole word the list
+ * doesn't hold ("MIGRAINE", "ELBOWS", "NIGHTMARES") is none: labels say what a medicine is for and where it goes
+ * in any words (B-3721).
  */
-export const directionsInDoubt = (text: string) =>
-  MID_START.test(text) ||
-  (needsMore(text) && !ENDS_IN_RANGE.test(text)) ||
-  !SAYS_DOSE.test(text) ||
-  !SAYS_WHEN.test(foldSearchText(text)) ||
-  lostNumber(text) ||
-  words(text).some(strange);
+const misread = (word: string) =>
+  strange(word) &&
+  (word.length <= 2 ||
+    /\d/.test(word) ||
+    cutShort(word) ||
+    (word.length >= 5 && PLAIN.some((plain) => plain.length >= 5 && lettersApart(word, plain, 1) <= 1)));
+/**
+ * Whether directions filled as read may not be right, so they are marked for the person and not shown as sure.
+ * Sure only when they read whole: from their first step, to an end that needs no more, a dose, how often or when
+ * (or for how long), every number in its place, no word that looks misread or cut, and most words plain ones.
+ * What goes on the skin says no dose ("APPLY TO THE RASH TWICE DAILY").
+ */
+export const directionsInDoubt = (text: string) => {
+  const all = words(text);
+  return (
+    MID_START.test(text) ||
+    (needsMore(text) && !ENDS_IN_RANGE.test(text)) ||
+    !(SAYS_DOSE.test(text) || ON_SKIN.test(text)) ||
+    !(SAYS_WHEN.test(foldSearchText(text)) || SAYS_HOW_LONG.test(text)) ||
+    lostNumber(text) ||
+    all.some(misread) ||
+    all.filter(strange).length > 0.4 * all.length
+  );
+};
 
 /**
  * Fill first: the directions as far as they can be read, whatever is in doubt. From a verb, at a row's start or
@@ -816,9 +848,10 @@ const bestDirections = (lines: readonly ScanLine[], isName: (line: string) => bo
     const end = pieces.at(-1)!;
     end.text = end.text.replace(ENDS_IN_NOT, "").trim();
     // By the rows as they stand at the end: one read twice has its better reading by now.
+    // On a still no view cut it: an unlisted word there is the label's own ("… AT ONSET OF" / "MIGRAINE").
     doubt ||= pieces.slice(1).some((piece) => {
       const [head = ""] = words(piece.text);
-      return /^\p{L}+$/u.test(head) && !DIRECTIONS_WORDS.has(head);
+      return /^\p{L}+$/u.test(head) && !DIRECTIONS_WORDS.has(head) && !(still && !misread(head));
     });
     for (const line of found) used.add(line);
     runs.push({
@@ -840,7 +873,9 @@ const bestDirections = (lines: readonly ScanLine[], isName: (line: string) => bo
   return {
     answer: {
       value: longest.text,
-      ...((longest.doubt || directionsInDoubt(longest.text)) && { doubt: true as const }),
+      ...((longest.doubt || directionsInDoubt(longest.text)) && {
+        doubt: true as const,
+      }),
       // A run's own doubt is of its rows' starts.
       ...((longest.doubt || directionsCut(longest.text)) && { cut: true as const }),
     },
@@ -1840,8 +1875,18 @@ export function readLabel(
     const off = before.length === 1 && before[0].length === 2 && after.length > 0 && !STATES.has(before[0]);
     // "LA" alone is Louisiana's as well as a release's: never sure by it.
     const release = (before.every(isNamePart) && !(before.length === 1 && before[0] === "la")) || off;
+    if (
+      release &&
+      after.every((word) => nearForm(word) || isNamePart(word)) &&
+      before.length + after.length > 0
+    )
+      return true;
+    // Or its form right after it, whatever stands before: "… MONO-MACRO 100 MG CAP", "250 mg/5 mL Oral Solution",
+    // "1 G POWDER PACKET". A town's "27 G" has no form after it (B-3721).
+    const next = after.slice(0, 3);
     return (
-      release && after.every((word) => nearForm(word) || isNamePart(word)) && before.length + after.length > 0
+      next.some((word) => !!formOf(word)) &&
+      next.every((word) => !!formOf(word) || FORM_LEADS.has(word) || isNamePart(word))
     );
   };
   const fromDrugRow = rest
@@ -1862,6 +1907,38 @@ export function readLabel(
     ...names.refused.flatMap((text) => matchName(once(text)) ?? []),
     ...leading.flatMap((one) => one ?? []),
   ]);
+  // A name taken from one read a letter or two off is the one listed medicine that near: on real bottles and
+  // made-up ones alike it was right each time (B-3721). One the edge of view cut by three letters or more
+  // ("LISINOP") is still a guess.
+  const cutName = (name: string) => {
+    const from = [
+      ...[...names.refused, ...names.unknown].map(once),
+      ...nameRows.map((line) => lead(line.text)),
+    ].find((text) => nearName?.(text) === name);
+    if (!from) return true;
+    const [read, listed] = [words(from), words(name)];
+    return !listed.some((part) =>
+      read.some(
+        (word) =>
+          word.length >= 5 && Math.abs(part.length - word.length) <= 2 && lettersApart(word, part, 2) <= 2,
+      ),
+    );
+  };
+  const placeUnder = (shop: string) =>
+    restLines.some((row, i) => {
+      if (!row.text.includes(shop)) return false;
+      const place = (line: ScanLine | undefined) =>
+        !!line && !isShop(line.text) && isPlaceRow(line.text, isName) && !strengthIn(line.text);
+      if (!row.box) return place(restLines[i + 1]);
+      const { y, height } = row.box;
+      return restLines.some(
+        (line) =>
+          !!line.box &&
+          line.box.y - y > 0.4 * Math.max(height, line.box.height) &&
+          line.box.y - y < 3 * Math.max(height, line.box.height) &&
+          place(line),
+      );
+    });
   const found: Record<LabelField, string | undefined> = {
     name: anyName,
     nameRead: anyName
@@ -1916,14 +1993,16 @@ export function readLabel(
         (key === "strength" && !!value && !fromDrugRow.includes(value)) ||
         // What is guessed is marked (B-3673): a name a letter off, a quantity the label says twice or with a
         // comma, a date no word names, and one a label in Spanish may say day first.
-        (key === "name" && !!value && !careful.name.value && !wholeNames.has(value)) ||
+        (key === "name" && !!value && !careful.name.value && !wholeNames.has(value) && cutName(value)) ||
         (key === "quantity" &&
           !!value &&
           (quantities.some((one) => one?.includes(",")) || new Set(quantities.filter(Boolean)).size > 1)) ||
         // A shop no row calls a pharmacy: a warning's row misread says "drug" after a word too.
-        (key === "pharmacyName" && !!value && !PHARMACY.test(value)) ||
+        // With its address or phone on the row under it, it is the label's shop (B-3721).
+        (key === "pharmacyName" && !!value && !PHARMACY.test(value) && !placeUnder(value)) ||
         // A prescription's number in a phone's shape, though right after its heading.
-        (key === "rxNumber" && !!value && PHONE_ONLY.test(value)) ||
+        // "660-1842" there is the prescription's (B-3721).
+        (key === "rxNumber" && !!value && PHONE_WHOLE.test(value)) ||
         // Nor one that names nobody ("OUTPATIENT PHARMACY") with no house over it: which pharmacy, it can't say.
         (key === "pharmacyName" && !!value && fillFirst && namesNoOne(value)) ||
         (key === "lastFilledOn" &&
