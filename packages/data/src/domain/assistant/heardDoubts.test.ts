@@ -1,8 +1,8 @@
-import type { QuickEntryContext } from "./quickEntry";
+import type { QuickEntryContext } from "../../db/schema/assistant/quickEntry";
 
 import { describe, expect, test } from "vitest";
 import { heardDoubts } from "./heardDoubts";
-import { parseQuickEntry } from "./quickEntry";
+import { parseQuickEntry } from "../../db/schema/assistant/quickEntry";
 
 // What a heard line is doubted for. The group and every line are made up.
 // The clock is fixed late in the evening in America/Los_Angeles, so a time

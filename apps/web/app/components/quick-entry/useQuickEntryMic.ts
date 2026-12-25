@@ -1,9 +1,9 @@
-import type { HeardDoubt } from "@caretook/data/schema";
+import type { HeardDoubt } from "@caretook/data/domain";
 import type { Heard, ListenFailure, Take } from "~/lib/native/dictation";
 import type { useQuickEntry } from "./useQuickEntry";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { heardDoubts } from "@caretook/data/schema";
+import { heardDoubts } from "@caretook/data/domain";
 import { useFlag } from "~/lib/app-shell/flags";
 import { useGroup } from "~/lib/app-shell/group";
 import { dictationHints } from "~/lib/assistant/dictationHints";

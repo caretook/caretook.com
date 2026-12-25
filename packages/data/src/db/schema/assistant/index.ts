@@ -1,6 +1,4 @@
 export * from "./assistantActions";
-export { heardDoubts } from "./heardDoubts";
-export type { HeardDoubt } from "./heardDoubts";
 // By name: the parser also exports its word tables, for the guide alone.
 export {
   asNeededGivenThen,

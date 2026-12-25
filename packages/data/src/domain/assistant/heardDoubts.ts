@@ -1,4 +1,4 @@
-import type { QuickEntryContext, QuickEntryPart } from "./quickEntry";
+import type { QuickEntryContext, QuickEntryPart } from "../../db/schema/assistant/quickEntry";
 
 // What to doubt in a line the phone heard, before it is saved: words that may
 // be one of the group's medicines misheard, a dose with no medicine, and an
