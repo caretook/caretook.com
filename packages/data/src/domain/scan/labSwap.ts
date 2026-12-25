@@ -187,7 +187,7 @@ function moved(page: LabFixturePage, reversed: boolean): Swapped {
     while (
       end < rows.length &&
       !isHeader(rows[end]!) &&
-      rows[end]!.length >= 2 &&
+      // A line of one cell (a panel's title, a name's second line) stands in the table as it is.
       rows[end]!.every((cell, at) => columnOf(cell, at) >= 0 && columnOf(cell, at) < count)
     )
       end++;
@@ -214,6 +214,7 @@ function moved(page: LabFixturePage, reversed: boolean): Swapped {
         });
     } else
       for (const row of rows.slice(r, end)) {
+        if (row.length < 2) continue;
         const cells = Array.from({ length: count }, (_, at) => row[at]?.text ?? "");
         out[row[0]!.line] = {
           ...page.lines[row[0]!.line]!,
