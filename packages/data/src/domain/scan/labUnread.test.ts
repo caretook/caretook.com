@@ -2283,3 +2283,62 @@ describe("what a page takes from the whole file (B-3736)", () => {
     expect(read(B, A1, A2).at(-1)).toEqual(["Sodium", "140", undefined, true]);
   });
 });
+
+describe("a later page of the same report", () => {
+  const read = (...pages: string[][]) =>
+    readAsIs({
+      lines: pages.flatMap((lines, page) => typed(...lines).map((line) => ({ ...line, page }))),
+      barcodes: [],
+    }).map((row) => [row.reading.values.name, row.reading.values.day, row.reading.unsure.includes("day")]);
+  const H = "Test\tResult\tUnits\tReference Range";
+  const first = (number: string, foot: string) => [
+    "Maple Example Laboratory",
+    `Accession No: ${number}`,
+    "DOB: 03/14/1948",
+    "Collected: 2026-03-04",
+    H,
+    "Sodium\t140\tmmol/L\t135-145",
+    foot,
+  ];
+  const next = (number: string, foot: string, ...more: string[]) => [
+    "Maple Example Laboratory",
+    `Accession No: ${number}`,
+    "DOB: 03/14/1948",
+    ...more,
+    H,
+    "Albumin\t4.1\tg/dL\t3.5-5.0",
+    foot,
+  ];
+  const ASKS = ["Albumin", undefined, true];
+
+  it("has the first page's day on two proofs: its page number follows, and the report's number is the same", () => {
+    expect(read(first("ZX-20041", "Page 1 of 2"), next("ZX-20041", "Page 2 of 2"))).toEqual([
+      ["Sodium", "2026-03-04", false],
+      ["Albumin", "2026-03-04", false],
+    ]);
+    expect(
+      read(first("ZX-20041", "Page 1 of 3"), next("ZX-20041", "Page 2 of 3"), [
+        "Accession No: ZX-20041",
+        H,
+        "Calcium\t9.4\tmg/dL\t8.6-10.2",
+        "Page 3 of 3",
+      ]).at(-1),
+    ).toEqual(["Calcium", "2026-03-04", false]);
+  });
+
+  it("asks its day with one proof alone, or with a date of its own", () => {
+    expect(read(first("ZX-20041", "Page 1 of 2"), next("ZX-20077", "Page 2 of 2"))[1]).toEqual(ASKS);
+    expect(read(first("ZX-20041", "Page 1 of 2"), next("ZX-20041", "Page 1 of 2"))[1]).toEqual(ASKS);
+    expect(read(first("ZX-20041", "Page 1 of 3"), next("ZX-20041", "Page 2 of 2"))[1]).toEqual(ASKS);
+    expect(read(first("ZX-20041", ""), next("ZX-20041", ""))[1]).toEqual(ASKS);
+    expect(
+      read(first("ZX-20041", "Page 1 of 2"), next("ZX-20041", "Page 2 of 2", "Reported: 2026-03-09"))[1],
+    ).toEqual(ASKS);
+  });
+
+  it("asks where the first page's own day isn't sure", () => {
+    const two = [...first("ZX-20041", "Page 1 of 2")];
+    two.splice(6, 0, "Collected: 2026-02-01", "Calcium\t9.4\tmg/dL\t8.6-10.2");
+    expect(read(two, next("ZX-20041", "Page 2 of 2")).at(-1)).toEqual(ASKS);
+  });
+});

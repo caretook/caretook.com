@@ -2216,6 +2216,11 @@ const saidByPage = (lines: ScanText["lines"]): Map<number, DateOrder> => {
 /** Whether a table's value stands under a date column whose day is in doubt: never an earlier result's. */
 const asksDay = (table: Table, one: TableRead) => !one.past && !!one.day && !!table.asksDays?.has(one.day);
 
+/** A page's number among its report's ("Page 2 of 3"), and a report's own number under any of its names. */
+const PAGE_OF = /\b(?:page|pagina|pag)\.? (\d{1,2}) (?:of|de) (\d{1,2})\b/;
+const REPORT_NUMBER =
+  /\b(?:accession|report|requisition|specimen|order|control|folio|orden|informe)(?: (?:no|number|num|id|numero))?[ .:#]+((?=[a-z0-9-]*\d)[a-z0-9-]{4,})\b/;
+
 /** One report's rows. `notUs`: a date somewhere in what was scanned can't be U.S. */
 function readOne(text: ScanText, notUs: boolean): ScanRow<LabKey>[] {
   const rows = pageRows(text);
@@ -2301,9 +2306,55 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
   };
   /** A date that rows over it took their day from, with the last such row. */
   const late = new Map<number, number>();
+  /**
+   * The page a later page goes on from, by two proofs the pages print themselves: "Page 2 of 3" right after
+   * "Page 1 of 3", and the same report's number on both. Such a page with no date of its own has the day of
+   * the page it goes on from.
+   */
+  const goesOnFrom = new Map<number, number>();
+  {
+    const pages = [...new Set(rows.map(pageOn))];
+    const said = new Map(
+      pages.map((page) => {
+        const own = rows.filter((row) => pageOn(row) === page).map((row) => foldLine(row.text));
+        const numbered = own.flatMap((line) => PAGE_OF.exec(line) ?? []);
+        const report = new Set(own.flatMap((line) => REPORT_NUMBER.exec(line)?.[1] ?? []));
+        return [
+          page,
+          {
+            n: Number(numbered[1]),
+            of: Number(numbered[2]),
+            report: report.size === 1 ? [...report][0]! : null,
+          },
+        ];
+      }),
+    );
+    pages.forEach((page, i) => {
+      const [now, before] = [said.get(page)!, i ? said.get(pages[i - 1]!)! : null];
+      if (
+        before &&
+        now.report &&
+        now.report === before.report &&
+        now.of === before.of &&
+        now.n === before.n + 1
+      )
+        goesOnFrom.set(page, goesOnFrom.get(pages[i - 1]!) ?? pages[i - 1]!);
+    });
+  }
   const dayAt = (at: number): { day: string | null; mixed?: true; asked?: string | null; unread?: true } => {
     const page = pageOf(at);
     const proved = dates.filter((date) => date.rank === 0 && pageOf(date.row) === page);
+    // A page that goes on from another and prints no date of its own (a birth's, a printing's aside) has that
+    // page's day, where that page has one day alone.
+    const first = goesOnFrom.get(page);
+    if (first !== undefined && !proved.length) {
+      const dated = rows.some(
+        (row, k) => pageOn(row) === page && otherDays(k).length > 0 && !NOT_THE_DAY.test(foldLine(row.text)),
+      );
+      const last = rows.map(pageOn).lastIndexOf(first);
+      const from = dated || last < 0 ? null : dayAt(last);
+      if (from?.day && !from.mixed) return { day: from.day };
+    }
     const over = proved.filter((date) => date.row <= at);
     const chosen = over.at(-1) ?? proved[0];
     // Two dates of taking that each read two ways are two reports all the same: each keeps its own, as it

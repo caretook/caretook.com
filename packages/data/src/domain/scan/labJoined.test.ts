@@ -10,6 +10,8 @@ import { level } from "./scanText";
 // before it or behind it, never changes a row's day, except into a day that asks, where that other page shows
 // dates may be written the day first (`mayBeDayFirst`). A page's said order, its legend and its dates are
 // worked out for the page, never left over from the row read last.
+// One thing only reaches over: a page that prints itself the next page of the same report ("Page 2 of 3" after
+// "Page 1 of 3", the same report number) and no date of its own has that report's day (labUnread.test.ts).
 
 type Page = { id: string; lines: readonly ScanLine[] };
 
