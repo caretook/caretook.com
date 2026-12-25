@@ -1614,3 +1614,49 @@ describe("a row whose words name another row's medicine", () => {
     expect(sure("Furosemide (Lasix) 40 mg - 1 tablet daily", ...THREE)).toHaveLength(4);
   });
 });
+
+describe("a heading over rows, where headings are all that holds the list", () => {
+  // What a heading says of its rows no rule knows: the person is asked, once a heading, in its own words. Until
+  // then no row under it is ticked.
+  const A = ["Lisinopril 10 mg - 1 tablet daily", "Metformin 500 mg - 1 tablet twice daily"];
+  const B = ["Sumatriptan 50 mg - 1 tablet as needed", "Naproxen 500 mg - 1 tablet twice daily"];
+  const whys = (...lines: string[]) =>
+    rowsOf(...lines).map(({ doubt, why }) => `${doubt}: ${why?.kind}: ${why?.lines.join(" | ")}`);
+
+  it.each([
+    "Cedar Hollow Hospital",
+    "MEDS FOR A MIGRAINE",
+    "Medications for Sam Sample",
+    "Dialysis Center Medications",
+    "Tried and failed",
+    "Kept in the blue box on top of the kitchen cupboard",
+  ])("gives every row under %j that heading, and ticks none", (heading) => {
+    expect(whys(heading, ...A)).toEqual([`page: heading: ${heading}`, `page: heading: ${heading}`]);
+  });
+
+  it("gives each row the heading nearest over it", () => {
+    expect(whys("Cedar Hollow Hospital", ...A, "MEDS FOR A MIGRAINE", B[1]!)).toEqual([
+      "page: heading: Cedar Hollow Hospital",
+      "page: heading: Cedar Hollow Hospital",
+      "page: heading: MEDS FOR A MIGRAINE",
+    ]);
+  });
+
+  // Where anything else holds the list, no question is asked: the lines show, and the person ticks what is right.
+  it.each([
+    [
+      "a line that says a medicine was stopped",
+      ["Cedar Hollow Hospital", ...A, "Stopped the metformin in March"],
+    ],
+    ["rows that stand over the first heading", [...A, "MEDS FOR A MIGRAINE", ...B]],
+    ["a line after the last medicine", ["Cedar Hollow Hospital", ...A, "Ask about the little white ones"]],
+    ["a line that names a listed medicine", ["Instead of warfarin", ...A]],
+    ["a line a letter off a listed name", ["Lisinipril", ...B]],
+    ["a line that says how often", ["Twice a day", ...A]],
+    ["an allergy that names a row", ["Cedar Hollow Hospital", ...A, "Allergies: lisinopril (cough)"]],
+  ])("asks nothing with %s", (_, lines) => {
+    const rows = rowsOf(...lines);
+    expect(rows.filter(({ why }) => why?.kind === "heading")).toEqual([]);
+    expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
+  });
+});

@@ -127,8 +127,8 @@ const headedBy = <Key extends string>(found: readonly ScanRow<Key>[], heading: H
 
 /**
  * What the person has said of a heading, read off its rows (so it comes back with rows kept from an earlier
- * look): null while a row still waits on it; "no" once none of its rows is ticked and each was left out; else
- * "yes". Rows all ticked by hand have answered it.
+ * look): null while a row still waits on it untouched; "no" where its rows were all left out; else "yes" (rows
+ * all ticked by hand have answered it).
  */
 export const headingAnswer = <Key extends string>(
   found: readonly ScanRow<Key>[],
@@ -137,16 +137,19 @@ export const headingAnswer = <Key extends string>(
 ): "yes" | "no" | null => {
   const waits = headedBy(found, heading);
   const mine = rows.filter((row) => heading.ids.includes(row.id));
-  if (mine.some((row) => waits.has(row.id) && row.doubt === "page" && !row.ticked)) return null;
-  if (mine.every((row) => !row.ticked && row.unticked)) return "no";
-  return mine.some((row) => waits.has(row.id)) ? "yes" : null;
+  const waiting = mine.filter((row) => waits.has(row.id));
+  if (waiting.some((row) => row.doubt === "page" && !row.ticked && !row.unticked)) return null;
+  const out = (row: ReviewRow<Key>) => !row.ticked && !!row.unticked;
+  if (!waiting.length) return mine.length > 0 && mine.every(out) ? "no" : null;
+  return waiting.every((row) => row.doubt === "page" && out(row)) ? "no" : "yes";
 };
 
 /**
  * The rows after the person answers a heading, or takes the answer back (`null`). Yes: its rows are as sure as
- * they read, and ticked where nothing else stands against them (a row's own doubt still waits; one the person
- * unticked stays so). No: its rows stay where they are, unticked and asking for no look, each still tickable
- * alone; none is said to be stopped. A tick the person gave by hand is theirs through any answer.
+ * they read, and ticked where nothing else stands against them (a row's own doubt still waits). No: its rows
+ * stay where they are, unticked and left out, each still tickable alone; none is said to be stopped, and the
+ * heading holds them still, so nothing of the app's ticks one. A tick the person gave by hand is theirs through
+ * any answer.
  */
 export function answerHeading<Key extends string>(
   found: readonly ScanRow<Key>[],
@@ -156,24 +159,19 @@ export function answerHeading<Key extends string>(
   answer: "yes" | "no" | null,
 ): ReviewRow<Key>[] {
   const waits = headedBy(found, heading);
-  const was = headingAnswer(found, rows, heading);
   // As before any answer: the rows wait on the heading again, and keep no tick but the person's own.
   const asked = rows.map((row): ReviewRow<Key> => {
-    if (!heading.ids.includes(row.id) || (row.ticked && row.own)) return row;
-    const back = { ...row, ticked: false, unticked: was === "no" ? undefined : row.unticked };
-    return waits.has(row.id) ? { ...back, doubt: "page" } : back;
+    if (!heading.ids.includes(row.id)) return row;
+    const held = waits.has(row.id) ? { ...row, doubt: "page" as const } : row;
+    return row.ticked && row.own ? held : { ...held, ticked: false, unticked: undefined };
   });
   if (answer === null) return asked;
   if (answer === "no")
     return asked.map((row) =>
-      heading.ids.includes(row.id) && !row.ticked
-        ? { ...row, doubt: waits.has(row.id) ? null : row.doubt, unticked: true }
-        : row,
+      heading.ids.includes(row.id) && !row.ticked ? { ...row, unticked: true } : row,
     );
   const cleared = asked.map((row) => (waits.has(row.id) ? { ...row, doubt: null } : row));
-  const free = cleared.filter((row) => waits.has(row.id) && !row.ticked && !row.unticked);
+  const free = cleared.filter((row) => waits.has(row.id) && !row.ticked);
   const ticked = tickAllOf(free, rules, 1)?.ids ?? [];
-  return cleared.map((row) =>
-    ticked.includes(row.id) ? { ...row, ticked: true, unticked: undefined } : row,
-  );
+  return cleared.map((row) => (ticked.includes(row.id) ? { ...row, ticked: true } : row));
 }

@@ -14,7 +14,7 @@ import { CORPUS, FRESH, HELDOUT } from "@caretook/data/scan-corpus";
 import { CONTACT_PAGES, MEDICATION_PAGES } from "@caretook/data/scan-pages";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { unwaveAside, waveAside } from "../scan/asideRows";
+import { answerHeading, headingsOf, unwaveAside, waveAside } from "../scan/asideRows";
 import {
   doneRow,
   editRow,
@@ -134,11 +134,15 @@ const reasonsOf = (row: ScanRow<string>): Set<string> => {
   // A page's aside alone is one tap's to answer; any other hold of the page's is nobody's but the person's
   // own tick, and so is the page's hold on a row that has a doubt of its own beside it.
   const wavable = row.doubt === "page" && row.why?.kind === "aside" && !row.why.order;
+  // A heading over the row is the person's to answer, once a heading: only their Yes ends its hold.
+  const headed = row.doubt === "page" && row.why?.kind === "heading";
   if (wavable) reasons.add("aside");
+  else if (headed) reasons.add("heading");
   else if (row.doubt === "page" || (row.doubt && row.why)) reasons.add("page");
   return reasons;
 };
-const said = (reason: string): Hold => (reason === "aside" ? "page" : (reason as Hold));
+const said = (reason: string): Hold =>
+  reason === "aside" || reason === "heading" ? "page" : (reason as Hold);
 
 type State = {
   rows: ReviewRow<string>[];
@@ -193,6 +197,7 @@ function play(found: Found, seed: number, acts: number) {
     const act = pick([
       "wave",
       "undo",
+      "answer",
       "edit",
       "settle",
       "settleAll",
@@ -208,6 +213,16 @@ function play(found: Found, seed: number, acts: number) {
       state.rows = after.rows;
       state.waved = after.waved;
       for (const reasons of state.reasons) reasons.delete("aside");
+    } else if (act === "answer") {
+      const headings = headingsOf(found);
+      if (!headings.length) continue;
+      const heading = pick(headings);
+      const answer = pick(["yes", "no", null] as const);
+      log.push(`answer ${heading.lines.join(" / ")}: ${answer ?? "taken back"}`);
+      state.rows = answerHeading(found, state.rows, RULES, heading, answer);
+      // No row under an unanswered or a No heading is ever ticked by the app: only Yes ends the heading's hold.
+      for (const id of heading.ids)
+        if (found[id]!.doubt === "page") state.reasons[id]![answer === "yes" ? "delete" : "add"]("heading");
     } else if (act === "undo" && state.waved) {
       log.push("undo");
       for (const id of state.waved.ids) state.reasons[id]!.add("aside");
@@ -258,7 +273,7 @@ describe("the app ticks a row only when every reason that held it has been answe
   it("reads pages with every kind of hold", () => {
     const kinds = new Set(PAGES.flatMap(({ found }) => found.flatMap((row) => [...reasonsOf(row)])));
     expect([...kinds].map((kind) => kind.replace(/:.*/, "")).sort()).toEqual(
-      expect.arrayContaining(["aside", "lines", "page", "stopped", "value"]),
+      expect.arrayContaining(["aside", "heading", "lines", "page", "stopped", "value"]),
     );
     expect(PAGES.length).toBeGreaterThan(100);
   });
@@ -267,7 +282,9 @@ describe("the app ticks a row only when every reason that held it has been answe
     "whatever a person does on %s",
     (_, found, at) => {
       // More goes of it where a tap can answer something: an aside to wave off and to bring back.
-      const runs = found.some((row) => reasonsOf(row).has("aside")) ? 200 : 12;
+      const runs = found.some((row) => reasonsOf(row).has("aside") || reasonsOf(row).has("heading"))
+        ? 200
+        : 12;
       for (let run = 0; run < runs; run++) play(found, at * 1000 + run, 30);
     },
   );

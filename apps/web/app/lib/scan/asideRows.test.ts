@@ -2,8 +2,18 @@ import type { ScanRow } from "@caretook/data/domain";
 import type { ReviewRules } from "./reviewRows";
 
 import { expect, test } from "vitest";
-import { asideLines, heldForOrder, heldLines, unwaveAside, waveAside, wavedIn } from "./asideRows";
-import { doneRow, editRow, reviewRows, tickRow } from "./reviewRows";
+import {
+  answerHeading,
+  asideLines,
+  headingAnswer,
+  headingsOf,
+  heldForOrder,
+  heldLines,
+  unwaveAside,
+  waveAside,
+  wavedIn,
+} from "./asideRows";
+import { doneRow, editRow, holdsOf, reviewRows, tickAllOf, tickRow } from "./reviewRows";
 
 type Key = "name" | "size";
 const ASIDE = { kind: "aside", lines: ["Bring this page to every visit"] } as const;
@@ -157,4 +167,69 @@ test("rows kept from an earlier look bring the waved aside and its Undo back", (
   // Left and opened again: the sheet has only the rows.
   expect(wavedIn(FOUND, rows)).toEqual(waved);
   expect(unwaveAside(rows, wavedIn(FOUND, rows)!)).toEqual(unwaveAside(rows, waved!));
+});
+
+// A heading the page prints over rows, asked about once in its own words.
+const MIGRAINE = { kind: "heading", lines: ["MEDS FOR A MIGRAINE"] } as const;
+const TRIED = { kind: "heading", lines: ["TRIED AND FAILED"] } as const;
+const HEADED = [
+  row("Alpha", { doubt: "page", why: MIGRAINE }),
+  row("Bravo", { doubt: "unsure", why: MIGRAINE }),
+  row("Charlie", { doubt: "page", why: MIGRAINE }),
+  row("Echo", { doubt: "page", why: TRIED }),
+  row("Foxtrot", { doubt: "page", why: TRIED }),
+];
+const [FIRST, SECOND] = headingsOf(HEADED) as [
+  ReturnType<typeof headingsOf>[number],
+  ReturnType<typeof headingsOf>[number],
+];
+
+test("the headings to ask about come in the page's order, each with all its rows", () => {
+  expect(headingsOf(HEADED).map(({ lines, ids }) => [lines, ids])).toEqual([
+    [["MEDS FOR A MIGRAINE"], [0, 1, 2]],
+    [["TRIED AND FAILED"], [3, 4]],
+  ]);
+  expect(headingsOf(FOUND)).toEqual([]);
+  const rows = reviewRows(HEADED, RULES);
+  expect(ticked(rows)).toEqual([false, false, false, false, false]);
+  expect(headingAnswer(HEADED, rows, FIRST)).toBeNull();
+  // Not the block for lines nothing read: the question shows them.
+  expect(heldLines(HEADED, "unread")).toEqual([]);
+});
+
+test("Yes ticks a heading's rows with nothing else against them, and no other heading's", () => {
+  const rows = answerHeading(HEADED, reviewRows(HEADED, RULES), RULES, FIRST, "yes");
+  expect(ticked(rows)).toEqual([true, false, true, false, false]);
+  expect(headingAnswer(HEADED, rows, FIRST)).toBe("yes");
+  expect(headingAnswer(HEADED, rows, SECOND)).toBeNull();
+  // A row with a doubt of its own still waits on it, and its page's hold stays with it.
+  expect(holdsOf(rows[1]!, RULES)).toEqual(["lines", "page"]);
+});
+
+test("No leaves a heading's rows unticked and held: nothing of the app's ticks one, and each is tickable alone", () => {
+  const rows = answerHeading(HEADED, reviewRows(HEADED, RULES), RULES, SECOND, "no");
+  expect(ticked(rows)).toEqual([false, false, false, false, false]);
+  expect(headingAnswer(HEADED, rows, SECOND)).toBe("no");
+  expect(tickAllOf(rows, RULES, 1)).toBeNull();
+  expect(rows.slice(3).map((one) => holdsOf(one, RULES))).toEqual([["page"], ["page"]]);
+  const one = tickRow(rows, 3, RULES);
+  expect(ticked(one)).toEqual([false, false, false, true, false]);
+});
+
+test("an answer can be changed and taken back; a tick given by hand is the person's through any answer", () => {
+  const byHand = tickRow(reviewRows(HEADED, RULES), 2, RULES);
+  const yes = answerHeading(HEADED, byHand, RULES, FIRST, "yes");
+  expect(ticked(yes)).toEqual([true, false, true, false, false]);
+  const no = answerHeading(HEADED, yes, RULES, FIRST, "no");
+  expect(ticked(no)).toEqual([false, false, true, false, false]);
+  const back = answerHeading(HEADED, no, RULES, FIRST, null);
+  expect(ticked(back)).toEqual([false, false, true, false, false]);
+  expect(back.map((one) => one.doubt)).toEqual(["page", "unsure", "page", "page", "page"]);
+  expect(headingAnswer(HEADED, back, FIRST)).toBeNull();
+});
+
+test("rows all ticked by hand have answered their heading", () => {
+  const rows = tickRow(tickRow(reviewRows(HEADED, RULES), 3, RULES), 4, RULES);
+  expect(headingAnswer(HEADED, rows, SECOND)).toBe("yes");
+  expect(headingAnswer(HEADED, rows, FIRST)).toBeNull();
 });
