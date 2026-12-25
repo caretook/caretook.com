@@ -1740,7 +1740,18 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
       );
     for (const { line, place } of linesAsRead(rows)) {
       const kind = header ? kindAt(place, header) : undefined;
-      if (header && runsInto(place, header)) unsure = true;
+      // A pharmacy's line of directions under its medicine's row, alone on its line from the name column's own
+      // edge and opening as directions do, is no cell of the columns it runs under ("TAKE 1 TABLET BY MOUTH
+      // TWICE DAILY WITH MEALS" under "Prescriber"), where no column is for directions.
+      const sigUnder =
+        !!header &&
+        header[0]!.kind === "name" &&
+        header.every((head) => head.kind !== "directions" && head.kind !== "dose") &&
+        line !== rows[0]?.cells[0] &&
+        rows.some((row) => row.cells.length === 1 && row.cells[0] === line) &&
+        place.left < header[0]!.place.right &&
+        startsDirections(line.text.trim());
+      if (header && !sigUnder && runsInto(place, header)) unsure = true;
       let whole = line.text.trim();
       // "… 1 al día. Sin resurtidos.": the pharmacy's word about the supply, as a sentence after the rest.
       const supplied = /^(.*[.;])\s+([^.;]+?)\.?\s*$/.exec(whole);

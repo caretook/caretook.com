@@ -30,6 +30,18 @@ const TARGETS = [
 type Target = (typeof TARGETS)[number][1];
 const read = (target: Target, page: readonly string[]) =>
   target.readRows({ lines: page.map((text) => ({ text })), barcodes: [] });
+/** A page whose lines carry where they stand: [text, left, top, width]. */
+type Boxed = readonly [string, number, number, number];
+const readBoxed = (target: Target, page: readonly Boxed[]) =>
+  target.readRows({
+    lines: page.map(([text, x, y, width]) => ({
+      text,
+      box: { x, y, width, height: 24 },
+      tilt: 0,
+      confidence: 1,
+    })),
+    barcodes: [],
+  });
 /** Each row as "name | strength | directions", with a "?" before it where it waits for a look. */
 const rows = (target: Target, page: readonly string[]) =>
   read(target, page).map(
@@ -81,6 +93,50 @@ describe.each(TARGETS)("with %s", (_, target) => {
       "Prescribed by Ines Example, MD but never taken",
     ])("lets no other words by: %s", (line) => {
       expect(sure([...A, line, ...B, BY])).toEqual([]);
+    });
+  });
+
+  describe("a pharmacy's profile: the directions on a line of their own under each row", () => {
+    const TOP: Boxed[] = [
+      ["Medication", 100, 200, 110],
+      ["Prescriber", 600, 200, 100],
+      ["Qty", 780, 200, 40],
+      ["Last Filled", 860, 200, 100],
+    ];
+    const FIRST: Boxed[] = [
+      ["SERTRALINE 50 MG TABLET", 100, 230, 280],
+      ["A. Sample MD", 600, 230, 130],
+      ["60", 780, 230, 30],
+      ["10/05/2026", 860, 230, 110],
+      ["TAKE 1 TABLET BY MOUTH EVERY MORNING", 100, 260, 400],
+    ];
+    /** A second row whose line of directions is long enough to run under "Prescriber". */
+    const second = (under: string, left = 100): Boxed[] => [
+      ["GLIPIZIDE 5 MG TABLET", 100, 300, 300],
+      ["A. Sample MD", 600, 300, 130],
+      ["11/09/2026", 860, 300, 110],
+      [under, left, 330, 620],
+    ];
+    const sure = (under: string, left?: number) =>
+      readBoxed(target, [...TOP, ...FIRST, ...second(under, left)])
+        .filter(({ doubt }) => !doubt)
+        .map(({ reading }) => reading.values.name);
+
+    it("reads a long line of directions as the medicine's, though it runs under the next column", () => {
+      expect(sure("TAKE 1 TABLET BY MOUTH TWICE DAILY BEFORE MEALS")).toEqual(["Sertraline", "Glipizide"]);
+    });
+
+    it.each([
+      "TAKE 1 TABLET BY MOUTH TWICE DAILY BEFORE MEALS STOPPED 11/09",
+      "TAKE 1 TABLET BY MOUTH TWICE DAILY Dr. Sample says hold",
+      "before meals for blood sugar and kidneys",
+      "TAKE 2 TABLETS NOW INSTEAD OF THE SERTRALINE",
+    ])("still holds the medicine where the line says more: %s", (under) => {
+      expect(sure(under)).not.toContain("Glipizide");
+    });
+
+    it("still holds it where the line starts past the name's column", () => {
+      expect(sure("TAKE 1 TABLET BY MOUTH TWICE DAILY BEFORE MEALS", 450)).not.toContain("Glipizide");
     });
   });
 });
