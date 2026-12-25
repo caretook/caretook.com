@@ -88,8 +88,11 @@ export type ReviewWords<Key extends string> = {
   note?: (row: ReviewRow<Key>) => string | null;
   /** A warning on a row as its values stand, right under its name (an allergy it matches). It blocks nothing. */
   warn?: (values: Partial<Record<Key, string>>) => string | null;
-  /** The line under the title, in place of how many were found: what these rows are and where they go. */
-  lead?: string;
+  /**
+   * The line under the title, in place of how many were found: what these rows are and where they go; by the
+   * rows as they stand, where an answer changes it (a day picked for a date that read two ways).
+   */
+  lead?: string | ((rows: readonly ReviewRow<Key>[]) => string);
   /**
    * What a value in doubt is asked (`ReviewCompact`): what was read, and with `yes` the answer that takes it as
    * it stands, or as `value` where what was read can't be kept as it is. Without `yes` it can only be set right.
@@ -542,7 +545,9 @@ export function ScanReview<Key extends string>({
             )}
           </h2>
           <p className="text-muted text-sm" data-scan-lead="">
-            {one?.line ?? words.lead ?? t("review.found", { count: rows.length })}
+            {one?.line ??
+              (typeof words.lead === "function" ? words.lead(rows) : words.lead) ??
+              t("review.found", { count: rows.length })}
             {pages && ` ${t("firstPages", pages)}`}
           </p>
           {readAs && (
@@ -631,6 +636,9 @@ export function ScanReview<Key extends string>({
                         </span>
                         <span className="text-muted text-sm font-normal">{groups.count(own.length)}</span>
                       </h4>
+                      {/* The answers stay after one is picked, the picked one pressed: a heading has no row to
+                          open, so this is where it is changed (a number's pick goes, and a tap on the value
+                          opens its row). */}
                       {question && (
                         <div className="space-y-1 pt-2 pb-1 text-sm" data-scan-ask-group="">
                           <p>{question.said}</p>

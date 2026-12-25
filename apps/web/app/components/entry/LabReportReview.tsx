@@ -128,6 +128,17 @@ export function LabReportReview({
             : said(days[0] ? "labs.leadEntryDay" : "labs.leadNoDay", { count, day: dayWord(entryDay) });
   const whose = apart ? `${where} ${said("labs.leadUndated", { count: undated })}` : where;
   const lead = listed.unchecked ? `${said("labs.unchecked")} ${whose}` : whose;
+  // Once every date asked about is answered, the line says where the results go, as a page that asked nothing.
+  const answered = (rows: readonly { values: Partial<Record<LabKey, string>> }[]) => {
+    const now = [...new Set(rows.flatMap(({ values }) => values.day ?? []))];
+    const [day] = now;
+    if (!fresh || !asked.size || pickDay || !day || rows.some(({ values }) => !values.day)) return lead;
+    const line =
+      now.length > 1
+        ? said("labs.leadDates", { count, dates: now.length })
+        : said(into ? "labs.leadDay" : "labs.leadNew", { count, day: dayWord(day) });
+    return listed.unchecked ? `${said("labs.unchecked")} ${line}` : line;
+  };
   // On a stored entry a page no day was proved for goes on the entry's day. A row of an undated page beside a
   // dated one stays as read there: unticked, its day in doubt, and the person's tick puts it on the entry.
   const shown = fresh || days.length ? found : labDaySaid(found, entryDay);
@@ -183,7 +194,7 @@ export function LabReportReview({
       }}
       words={{
         title: said("labs.found"),
-        lead,
+        lead: answered,
         // Earlier results a page lists are for a look, whatever their values: said once over them.
         reason: said("labs.leadPast"),
         add: (count) => said("labs.save", { count }),

@@ -634,6 +634,8 @@ describe("a heading in doubt, asked once over its rows", () => {
           title: "What the page held",
           add: (count) => `Add ${count}`,
           summary: ({ name }) => name ?? "",
+          // The line under the title follows the rows as they stand.
+          lead: (now) => `${now.filter((one) => one.unsure.includes("day")).length} wait for their day`,
         }}
         groups={{
           of: ({ day }) => day ?? "",
@@ -691,8 +693,10 @@ describe("a heading in doubt, asked once over its rows", () => {
     await userEvent.click(inRow(0).getByRole("checkbox"));
     await expect.element(inRow(0).getByText("Pick the day first")).toBeVisible();
     expect(ticks()).toEqual(["unticked", "unticked"]);
+    expect(document.querySelector("[data-scan-lead]")?.textContent).toBe("2 wait for their day");
     await pick("2026-03-04");
     await expect.poll(ticks).toEqual(["ticked", "ticked"]);
+    expect(document.querySelector("[data-scan-lead]")?.textContent).toBe("0 wait for their day");
     expect(heads()).toEqual([["On 2026-03-04", "settled"]]);
     expect(pressed()).toEqual(["2026-03-04"]);
     expect(document.querySelector("[data-scan-to-check]")).toBeNull();
