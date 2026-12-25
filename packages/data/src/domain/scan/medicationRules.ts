@@ -7,6 +7,7 @@ import { DIRECTIONS_WORDS } from "./directionsWords";
 import { isRelease, isSaltOrSpelledRelease } from "./drugMatch";
 import { lettersApart } from "./gatherLines";
 import { isInText } from "./provenance";
+import { ALL_WORDS, anyOf } from "./words";
 import { FILL_FIRST, isNumber, scanTokens } from "./scanText";
 
 // A pharmacy label's lines sorted into fields by plain rules, English and
@@ -28,26 +29,32 @@ const only = (found: readonly (string | undefined)[]): Answer => {
 // The words that name a field
 // ---------------------------------------------------------------------------
 
-const VERBS =
-  "take|use|apply|inhale|inject|give|place|instill|chew|dissolve|insert|spray|swish|drink|put|mix|sprinkle|" +
-  "swallow|rub|tome|tomar|usar|aplique|aplicar|inhalar|inyecte|ponga|coloque|mastique|disuelva|mezcle|mezclar|" +
-  "espolvoree|roc[ií]e|instile|trague|beba|frote";
-const VERB = new RegExp(
-  `^\\W*(?:(?:directions?|sig|instructions?|instrucciones|indicaciones)\\s*[:.-]\\s*)?(?:${VERBS})\\b`,
+/**
+ * The words these rules read by: every language's, joined, until the person's setting hands its own in. No rule
+ * below asks which language a word is.
+ */
+const W = ALL_WORDS;
+const any = (...lists: (readonly string[])[]) => anyOf(lists.flat());
+
+const VERBS = any(W.verbs);
+const COUNT_WORDS = any(W.counts);
+const VERB = new RegExp(`^\\W*(?:(?:${any(W.directionsHead)})\\s*[:.-]\\s*)?(?:${VERBS})\\b`, "i");
+/** A verb with its dose after other words: a camera ran two rows together, or read something before them. */
+const VERB_WITHIN = new RegExp(`\\b(?:${VERBS})\\s+(?:\\d|${COUNT_WORDS})\\b`, "i");
+/** "USE BY 12/2027", "TAKE 1 HOUR BEFORE MEALS": a verb, but no dose. */
+const NOT_A_DOSE = new RegExp(`^\\W*\\w+\\s+(?:${any(W.useBy)})\\b\\W*\\d`, "i");
+/** How much or how often: what a sticker's "TAKE WITH FOOD" lacks. */
+const SAYS_DOSE = new RegExp(
+  `\\b(?:\\d+(?:\\.\\d+)?|${COUNT_WORDS})\\b(?!\\s*(?:${any(W.clock)})\\b)|\\b(?:${any(W.often)})\\b`,
   "i",
 );
-/** A verb with its dose after other words: a camera ran two rows together, or read something before them. */
-const VERB_WITHIN = new RegExp(`\\b(?:${VERBS})\\s+(?:\\d|one|two|three|half|un|una|dos|tres|media)\\b`, "i");
-/** "USE BY 12/2027", "TAKE 1 HOUR BEFORE MEALS": a verb, but no dose. */
-const NOT_A_DOSE = /^\W*\w+\s+(?:by|before|until|antes)\b\W*\d/i;
-/** How much or how often: what a sticker's "TAKE WITH FOOD" lacks. */
-const SAYS_DOSE =
-  /\b(?:\d+(?:\.\d+)?|one|two|three|half|un|una|dos|tres|media)\b(?!\s*(?:hours?|hrs?|min|minutes?|horas?|minutos?)\b)|\b(?:daily|twice|nightly|bedtime|every|day|as needed|diari\w*|cada|al dia)\b/i;
 
-const OTHER_NAME =
-  /\b(?:generic|gen|substitute[ds]?|subst|sub|gener[ií]co|sustituye)\.?\s+(?:for|de|a)\b.*|\bcompare(?:d)?\s+to\b.*|\b(?:brand|marca)(?:\s+name)?\s*:.*/i;
-const OTHER_NAME_ENDS =
-  /\b(?:generic|gen|substitute[ds]?|subst|sub|gener[ií]co|sustituye)\.?\s+(?:for|de|a)\W*$/i;
+const GENERIC_FOR = `\\b(?:${any(W.genericWord)})\\.?\\s+(?:${any(W.genericFor)})`;
+const OTHER_NAME = new RegExp(
+  `${GENERIC_FOR}\\b.*|\\b${any(W.compareTo)}\\b.*|\\b(?:${any(W.brand)})(?:\\s+${any(W.brandName)})?\\s*:.*`,
+  "i",
+);
+const OTHER_NAME_ENDS = new RegExp(`${GENERIC_FOR}\\W*$`, "i");
 
 /** The lines without the brand after "generic for", on its own line or the next: it isn't this medicine. */
 const withoutOtherNames = (lines: readonly string[]) =>
@@ -55,59 +62,61 @@ const withoutOtherNames = (lines: readonly string[]) =>
     OTHER_NAME_ENDS.test(lines[i - 1] ?? "") ? "" : line.replace(OTHER_NAME, "").trim(),
   );
 
-const QUANTITY =
-  /\b(?:qty|quantity|qnty|disp|cantidad|cant)\b(?:\s+(?:dispensed|filled))?[\s.:#]*(\d+(?:[.,]\d+)?)?(?![\d/])/i;
-const RX_LABEL = "(?:\\brx|\\bprescription|\\breceta)\\s*(?:number|num|no|nro|n[uú]mero)?[\\s.:#°º]*";
+const QUANTITY = new RegExp(
+  `\\b(?:${any(W.quantity)})\\b(?:\\s+(?:${any(W.quantityDone)}))?[\\s.:#]*(\\d+(?:[.,]\\d+)?)?(?![\\d/])`,
+  "i",
+);
+const RX_LABEL = `(?:${anyOf(W.rx.map((word) => `\\b${word}`))})\\s*(?:${any(W.numberWord)})?[\\s.:#°º]*`;
 const RX = new RegExp(`${RX_LABEL}([a-z]?\\d[\\d-]{3,}\\d)?(?![\\d/])`, "i");
 const PHONE = /(?<!\d)(?:\(?\d{3}\)?[\s.-]*)?\d{3}[-.\s]\d{4}(?!\d)/;
 const PHONE_ONLY = /^(?:\d{3}-)?\d{3}-\d{4}$/;
-const REFILL_WORD = "(?:refills?|repeticiones|resurtidos?|rellenos)";
+const REFILL_WORD = `(?:${any(W.refill)})`;
 // A printed 0 is often read as the letter O: a zero when it stands alone right at the refill word ("REFILL: O",
 // "O REFILLS" with no word before it), beside the English word only, and after it only at the row's end or before
 // a word a count takes ("O Refills", "O BEFORE"): Spanish's "o" is a word, and a name may start with one.
 const REFILLS_AFTER = new RegExp(
-  `\\b${REFILL_WORD}\\b(?:(?!\\b(?:by|before|until|after|expires?|of|antes|hasta)\\b)[^\\d])*?(\\d{1,2}|none|zero|no\\b(?=\\W*$)|ninguna|ninguno|(?<=refills?\\W{0,3}(?:(?:left|remaining)\\W{0,3})?)o\\b(?=\\W*$|\\s+(?:refills?|left|remaining|times?|before|by|until|after)\\b))(?!\\s*of\\b)(?![\\d/-])`,
+  `\\b${REFILL_WORD}\\b(?:(?!\\b(?:${any(W.refillNot)})\\b)[^\\d])*?(\\d{1,2}|${any(W.refillNone, W.refillLetterO)})(?!\\s*${any(W.refillOf)}\\b)(?![\\d/-])`,
   "i",
 );
 const REFILLS_BEFORE = new RegExp(
-  `(?<![\\d/-])\\b(\\d{1,2}|no|zero|sin|(?<![a-z\\u00c0-\\u024f]\\W*)o(?=\\s+refills?\\b))\\s+(?:more\\s+)?${REFILL_WORD}\\b`,
+  `(?<![\\d/-])\\b(\\d{1,2}|${any(W.refillNoneBefore, W.refillLetterOBefore)})\\s+(?:${any(W.refillMore)}\\s+)?${REFILL_WORD}\\b`,
   "i",
 );
 /** The count a row says of refills, as printed. */
 const refillsSaid = (line: string) => (REFILLS_AFTER.exec(line) ?? REFILLS_BEFORE.exec(line))?.[1];
 const REFILLS_ALONE = new RegExp(`\\b${REFILL_WORD}\\b\\W*$()`, "i");
 
-const MONTHS = "jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec";
+const MONTHS = any(W.months);
 const DATE = new RegExp(
   `(?<![\\d/-])\\d{1,2}[/-]\\d{1,2}[/-](?:\\d{4}|\\d{2})(?![\\d/-])|\\b(?:${MONTHS})[a-z]*\\.?\\s+\\d{1,2},?\\s+\\d{4}\\b`,
   "gi",
 );
 const HAS_DATE = new RegExp(DATE.source, "i");
-const FILLED = /\b(?:fill(?:ed)?|dispensed|date|fecha|surtid[oa]|despachad[oa])\b/i;
-const NOT_FILLED =
-  /\b(?:discard|exp|expires?|expiration|use|before|until|after|by|written|orig|original|birth|dob|refills?|desech\w*|vence\w*|caduc\w*|nacimiento|antes|hasta|escrita)\b/i;
+const FILLED = new RegExp(`\\b(?:${any(W.filled)})\\b`, "i");
+const NOT_FILLED = new RegExp(`\\b(?:${any(W.notFilled)})\\b`, "i");
 
-const PRESCRIBER_WORDS = ["prescriber", "prescribed", "physician", "provider", "doctor", "prescriptor"];
-const PHARMACY_WORDS = ["pharmacy", "pharmacist", "drugs", "drugstore", "apothecary", "farmacia"];
-const PRESCRIBER =
-  /^\W*(?:(?:prescriber|prescribed\s+by|physician|provider|doctor|prescriptor|recetado\s+por|m[eé]dico)\s*[:.-]?\s*|(?=dra?\b))(.*)$/i;
+const PRESCRIBER_WORDS = W.prescriberWords;
+const PHARMACY_WORDS = W.pharmacyWords;
+const PRESCRIBER = new RegExp(
+  `^\\W*(?:(?:${any(W.prescriberHead)})\\s*[:.-]?\\s*|(?=(?:${any(W.doctorTitle)})\\b))(.*)$`,
+  "i",
+);
 /** In capitals: "Swallow whole. Do" names no D.O. */
 const CREDENTIAL = /,?\s*\b(?:M\.?D|D\.?O|N\.?P)\b\.?\s*$/;
-const PHARMACY = /\b(?:pharmacy|drugs|drugstore|apothecary|farmacia)\b/i;
+const PHARMACY = new RegExp(`\\b(?:${any(W.pharmacy)})\\b`, "i");
 /** Words of a sentence, so the line isn't a name: "CALL YOUR PHARMACY FOR REFILLS". */
-const SENTENCE = /\b(?:your|call|ask|this|the|contact|if|su|llame|pregunte)\b/i;
+const SENTENCE = new RegExp(`\\b(?:${any(W.sentence)})\\b`, "i");
 
 /** What else a label says: directions stop at it. */
-const OTHER_LINE =
-  /\b(?:qty|quantity|refills?|rx|prescription|filled|fill date|date|discard|exp|expires|mfg|mfr|manufacturer|lot|ndc|drs?|dra|md|np|caution|warning|may cause|do not|patient|generic for|substituted for|cantidad|receta|repeticiones|resurtidos?|fecha|m[eé]dico|paciente|precauci[oó]n|puede causar|no tome)\b/i;
+const OTHER_LINE = new RegExp(`\\b(?:${any(W.otherLine)})\\b`, "i");
 
 /**
  * A sentence that holds a dose ("DO NOT TAKE IF PULSE IS BELOW 60") is the directions' own, unlike a warning
  * ("DO NOT DRIVE"): where directions look for another field's words, its "do not" isn't one.
  */
-const HOLD = "(?:(?:do not|don'?t) (?:take|use|give)|no (?:tome|use|administre|d[eé]))";
+const HOLD = `(?:${any(W.hold)})`;
 // "DO NOT USE AFTER 12/2027" is a discard line, another field's.
-const NO_DATE = "(?!\\s+(?:after|beyond|past|despu[eé]s|\\d))";
+const NO_DATE = `(?!\\s+(?:${any(W.holdDate)}|\\d))`;
 const HOLDS = new RegExp(`\\b${HOLD}(?![\\p{L}\\p{N}])${NO_DATE}`, "giu");
 const HOLDS_FIRST = new RegExp(`^\\W*${HOLD}(?![\\p{L}\\p{N}])`, "iu");
 const unheld = (text: string) => text.replace(HOLDS, (hold) => " ".repeat(hold.length));
@@ -123,13 +132,7 @@ const namesPeople = (word: string) =>
     return word === known || (slips > 0 && lettersApart(word, known, slips) <= slips);
   });
 
-const ROW_WORDS = new Set(
-  (
-    "qty quantity qnty disp count rx prescription script refill refills date fill filled discard exp expires mfg " +
-    "mfr lot ndc dr dra caution warning generic substituted brand directions sig patient prescribed strength " +
-    "cantidad cant receta repeticiones resurtido resurtidos rellenos fecha medico paciente marca indicaciones"
-  ).split(" "),
-);
+const ROW_WORDS = new Set(W.rowWords);
 /**
  * Whether a label's rows start, or end, with the word, whole. A start: a field's word, a plain word of directions, a
  * listed medicine. An end: those, a form, a unit, a salt or release, a date with its whole year (a cut one has two
@@ -219,33 +222,16 @@ export const strengthIn = (line: string): Found | "open" | null => {
   return null;
 };
 
-const SPANISH_FORMS: Record<string, MedicationForm> = {
-  tableta: "tablet",
-  tabletas: "tablet",
-  pastilla: "tablet",
-  pastillas: "tablet",
-  comprimido: "tablet",
-  comprimidos: "tablet",
-  capsula: "capsule",
-  capsulas: "capsule",
-  jarabe: "liquid",
-  solucion: "liquid",
-  inyeccion: "injection",
-  parche: "patch",
-  parches: "patch",
-  inhalador: "inhaler",
-  gotas: "drops",
-  crema: "cream",
-  pomada: "cream",
-};
+/** A form's word the shared list has none for: each language's own. */
+const OWN_FORMS = W.forms;
 
 /** The form a printed word says ("TAB" is tablet). */
 export const formOf = (word: string): MedicationForm | undefined => {
   const folded = foldSearchText(word);
   return Object.hasOwn(FORM_WORDS, folded)
     ? FORM_WORDS[folded]
-    : Object.hasOwn(SPANISH_FORMS, folded)
-      ? SPANISH_FORMS[folded]
+    : Object.hasOwn(OWN_FORMS, folded)
+      ? OWN_FORMS[folded]
       : undefined;
 };
 /** The one form the words say; two ("LIQUID GELS") say none. */
@@ -288,13 +274,7 @@ const inColumn = (start: ScanLine, line: ScanLine) => {
 };
 
 /** Directions that end here need another word: "… DAILY FOR", "CADA", "TAKE 1". */
-const NEEDS_MORE = new Set(
-  (
-    "a an the for every each by with without and or to at in into on of as from before after until during per " +
-    "other then than except if when while but times twice once veces luego si cuando " +
-    "un una el la los las al por cada con sin y o de del en para durante hasta antes segun"
-  ).split(" "),
-);
+const NEEDS_MORE = new Set(W.needsMore);
 const needsMore = (text: string) => {
   const last = words(text).at(-1) ?? "";
   return NEEDS_MORE.has(last) || /^\d+$/.test(last);
@@ -480,10 +460,9 @@ const directionsIn = (lines: readonly ScanLine[], isName: (line: string) => bool
   return { answer: { value: torn || cut.has(longest) ? undefined : longest || undefined }, lines: used, own };
 };
 
-const DOSE_NEXT = /^(?:\d|one|two|three|half|un|una|dos|tres|media)/i;
+const DOSE_NEXT = new RegExp(`^(?:\\d|${COUNT_WORDS})`, "i");
 /** What a dose is counted in: with a number before it, a row says how much to take. */
-const DOSE_OF =
-  /^(?:tab(?:let)?s?|cap(?:sule)?s?|pills?|puffs?|drops?|sprays?|patch(?:es)?|mls?|units?|teaspoon\w*|tablespoon\w*|tabletas?|capsulas?|pastillas?|comprimidos?|gotas?)$/;
+const DOSE_OF = new RegExp(`^(?:${any(W.doseOf)})$`);
 /**
  * Where a line's directions start, or -1: at its verb, there or after other words, or at a verb the camera misread
  * by a letter or the edge of view cut ("T4KE 1", "AKE 1"), when a dose follows it.
@@ -558,27 +537,20 @@ const saysAgain = (a: string, b: string) => {
 
 const PLAIN = [...DIRECTIONS_WORDS];
 /** A number that ends a range ends the directions too: "FOR 5 - 7". */
-const ENDS_IN_RANGE = /\d\s*(?:-|to|a)\s*\d+\W*$/i;
+const ENDS_IN_RANGE = new RegExp(`\\d\\s*(?:-|${any(W.rangeJoin)})\\s*\\d+\\W*$`, "i");
 /** Directions that begin in their middle: the step before was not read. */
-const MID_START = /^\W*(?:then|and|or|luego|despues)\b/i;
+const MID_START = new RegExp(`^\\W*(?:${any(W.midStart)})\\b`, "i");
 /** Words that count: without one before them, "TIMES A DAY" lost its number. */
-const COUNTS = new Set(
-  "one two three four five six seven eight nine ten twelve few several una uno dos tres cuatro cinco seis ocho doce varias".split(
-    " ",
-  ),
-);
+const COUNTS = new Set(W.wordCounts);
 const counts = (word: string) => /^\d+$/.test(word) || COUNTS.has(word);
-const SPANS = /^(?:hours|hrs|minutes|days|weeks|months|horas|minutos|dias|semanas|meses)$/;
+const SPANS = new RegExp(`^(?:${any(W.spans)})$`);
 /** What may follow "every" with no number: "EVERY DAY", "EVERY OTHER DAY", "EVERY MORNING". */
-const EVERY = new Set(
-  "day night morning evening afternoon other week month hour bedtime meal time am pm monday tuesday wednesday thursday friday saturday sunday dia noche manana tarde semana mes hora comida".split(
-    " ",
-  ),
-);
+const EVERY = new Set(W.every);
 /** What is counted out: with no count before it after the verb or a joining word, the dose lost its number. */
-const COUNTED =
-  /^(?:tablets?|tabs?|capsules?|caps?|pills?|puffs?|drops?|sprays?|mls?|units?|teaspoons?|teaspoonfuls?|tablespoons?|tablespoonfuls?|tabletas?|capsulas?|pastillas?|gotas?|inhalaciones|unidades)$/;
-const BEFORE_COUNT = new RegExp(`^(?:${VERBS}|and|or|then|to|y|o|luego|a)$`);
+const COUNTED = new RegExp(`^(?:${any(W.counted)})$`);
+const BEFORE_COUNT = new RegExp(`^(?:${VERBS}|${any(W.joins)})$`);
+const SOME = new RegExp(`^(?:${any(W.some)})$`);
+const TIMES = new RegExp(`^(?:${any(W.timesWord)})$`);
 /**
  * A number the directions lost: "EVERY HOURS", "EVERY 4 TO HOURS", "FOR DAYS", "BY MOUTH TIMES A DAY", "TAKE TABLETS
  * BY MOUTH", "TAKE TO 2 TABLETS".
@@ -587,24 +559,27 @@ const lostNumber = (text: string) => {
   const all = words(text);
   return all.some((word, i) => {
     const [before = "", after = ""] = [all[i - 1], all[i + 1]];
-    if (SPANS.test(word)) return !counts(before) && !/^(?:los|las|few|several|many|all|todos)$/.test(before);
-    if (/^(?:times|veces)$/.test(word)) return !counts(before);
-    if (COUNTED.test(word)) return i === 0 || (BEFORE_COUNT.test(before) && !(before === "a" && i > 1));
-    if (word === "every" || word === "cada") return !counts(after) && !EVERY.has(after);
+    if (SPANS.test(word)) return !counts(before) && !SOME.test(before);
+    if (TIMES.test(word)) return !counts(before);
+    if (COUNTED.test(word))
+      return i === 0 || (BEFORE_COUNT.test(before) && !(W.bareJoin.includes(before) && i > 1));
+    if (W.everyWord.includes(word)) return !counts(after) && !EVERY.has(after);
     // A range lost an end: "4 TO HOURS", "EVERY TO 6", "TAKE TO 2".
-    if (word !== "to" && word !== "or") return false;
+    if (!W.rangeWord.includes(word)) return false;
     if (counts(before) === counts(after)) return false;
     return counts(before)
       ? SPANS.test(after) || COUNTED.test(after) || !after
-      : BEFORE_COUNT.test(before) || before === "every" || SPANS.test(all[i + 2] ?? "");
+      : BEFORE_COUNT.test(before) || W.rangeAfterEvery.includes(before) || SPANS.test(all[i + 2] ?? "");
   });
 };
 /**
  * How often, or when: directions that never say it lost the row that does. A time of day counts after the word that
  * takes one ("AT BEDTIME"), never alone: a label's grid of times prints them bare.
  */
-const SAYS_WHEN =
-  /\b(?:daily|once|twice|nightly|weekly|monthly|hourly|every|each|times|needed|directed|instructed|diari\w*|cada|veces|necesari\w*|indicad\w*)\b|\b(?:at|in|the|before|after|with|until|by|al|la|el|por|antes|despues|con)\s+(?:bedtime|morning|evening|afternoon|night|noon|breakfast|lunch|dinner|supper|meals?|food|acostarse|manana|tarde|noche|desayuno|almuerzo|cena|comidas?)\b/i;
+const SAYS_WHEN = new RegExp(
+  `\\b(?:${any(W.whenWord)})\\b|\\b(?:${any(W.whenBefore)})\\s+(?:${any(W.dayPart)})\\b`,
+  "i",
+);
 /** A word that is no plain one: a number's letters aside, directions are plain words. */
 const strange = (word: string) =>
   /\p{L}/u.test(word) && !/^\d+(?:st|nd|rd|th|x)?$/.test(word) && !DIRECTIONS_WORDS.has(word);
@@ -775,9 +750,8 @@ const bestDirections = (lines: readonly ScanLine[], isName: (line: string) => bo
 const wholeCount = (value: string | undefined) => value?.replace(/,(?=\d{3}$)/, "").replace(",", ".");
 /** A date whose first two numbers could each be the month, and differ. */
 const EITHER_WAY = /^(0?[1-9]|1[0-2])[/.-](?!\1[/.-])(0?[1-9]|1[0-2])[/.-]\d/;
-/** A word only a label in Spanish prints. */
-const SPANISH_LABEL =
-  /\b(?:fecha|surtid[oa]|tome|tomar|cantidad|receta|tabletas?|c[aá]psulas?|resurtidos?)\b/i;
+/** A word only a label in another language than English prints: its dates may put the day first. */
+const SPANISH_LABEL = new RegExp(`\\b(?:${any(W.onlyHere)})\\b`, "i");
 const beside = (lines: readonly string[], pattern: RegExp) =>
   lines.map((line, i) => {
     const match = pattern.exec(line);
@@ -846,9 +820,10 @@ const anyDateIn = (lines: readonly string[], today: string) => {
   }
 };
 
+const NAME_STOP = new RegExp(`\\d|\\b(?:${any(W.nameStop)})\\b`, "i");
 /** The front of a line up to a digit or another field's word. */
 const nameUpTo = (text: string) => {
-  const cut = /\d|\b(?:qty|quantity|refills?|rx|phone|ph|tel|date|cantidad|receta|fecha)\b/i.exec(text);
+  const cut = NAME_STOP.exec(text);
   return text
     .slice(0, cut?.index)
     .replace(/^[^\p{L}\p{N}]+|[\s:.,#(-]+$/gu, "")
