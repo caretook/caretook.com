@@ -157,11 +157,15 @@ describe("the camera", () => {
     await expect.poll(() => capture.running).toBe(true);
     capture.show(LABEL);
     await expect.poll(() => ticked().length).toBe(2);
+    expect(document.querySelector("[data-scan-band]")).not.toBeNull();
     capture.end("left");
     await expect.element(page.getByText(/^The scan stopped when you left the app/)).toBeVisible();
     expect(ticked()).toEqual([]);
+    // No camera, so no word of how to hold it over where its picture was: the line under says what happened.
+    expect(document.querySelector("[data-scan-band]")).toBeNull();
     await button("Start over").click();
     await expect.poll(() => capture.starts).toBe(2);
+    await expect.poll(() => document.querySelector("[data-scan-band]")).not.toBeNull();
   });
 
   test("a refused camera says so, with the way to the phone's settings", async () => {

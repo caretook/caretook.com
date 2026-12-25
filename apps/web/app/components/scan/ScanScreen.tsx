@@ -481,7 +481,8 @@ function Screen<Kind extends string>({
             {/* It said to stop, and has: the picture is held and dimmed, and one quiet button reads on. */}
             {scan.resting && <div data-scan-resting="" className="bg-neutral/40 absolute inset-0" />}
             {/* One thing said in one place: over the page's question, no word at the foot. */}
-            {live && !scan.asksPhoto && (
+            {/* Nor over a camera that stopped: the line under the picture says so, and how to hold it helps nobody. */}
+            {live && !scan.asksPhoto && note.kind !== "stopped" && (
               <div className="relative flex w-full flex-col items-center gap-2">
                 {scan.resting && (!scan.taken || shot) && (
                   <Button
