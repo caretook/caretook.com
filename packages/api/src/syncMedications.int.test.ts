@@ -5,13 +5,16 @@ import {
   dueDoses,
   getDb,
   medicationChangeId,
+  medicationConditionService,
   MEDICATION_UNDO_ADD_METADATA,
   medicationModel,
   medicationPassService,
   medicationService,
+  medicationUndoAddMetadata,
   noteDocumentService,
   OWN_DOSE_COPY_METADATA,
   providerService,
+  recipientConditionService,
   recordTagService,
   scheduleHistory,
   scheduleWithPasses,
@@ -21,7 +24,7 @@ import {
   toChangeTime,
 } from "@caretook/data";
 import { randomUUID } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createGroup, createUser, ok } from "../../data/test/fixtures";
 import { clientFor, outcomes, sqliteTime, upload } from "./testing";
 import { addDays, dayInZone, zonedInstant } from "@caretook/data/domain";
@@ -834,6 +837,132 @@ describe("sync.upload: an Undo of adding medications", () => {
     expect(!!ok(await medicationService.getById(owner.ctx, id))).toBe(kept);
     // Its "started" entry goes or stays with it.
     expect(!!ok(await timelineEntryService.getById(owner.ctx, started.id))).toBe(kept);
+  });
+});
+
+// "More details" saves one medication with its tags and conditions, which upload after it: the Undo names them.
+describe("sync.upload: an Undo of adding a medication with its own tags and conditions", () => {
+  const added = async () => {
+    const owner = await createUser("owner");
+    const other = await createUser("other");
+    const { group, recipient } = await createGroup(owner, [{ user: other.user, role: "caretaker" }]);
+    const own = clientFor(owner.ctx.authUser);
+    const id = randomUUID();
+    const started = changeRow(group.id, recipient.id, id, SAVED_AT, { change: "started" });
+    const made = [
+      { op: "PUT" as const, table: "medication", id, data: medicationRow(group.id, recipient.id) },
+      started,
+    ];
+    expect(await outcomes(own, made)).toEqual(["applied", "applied"]);
+    const tag = async (name: string, by = owner) => {
+      const { id: tagId } = ok(await tagService.create(by.ctx, { groupId: group.id, name, color: null }))!;
+      ok(await recordTagService.link(by.ctx, { groupId: group.id, tagId, medicationId: id }));
+      return tagId;
+    };
+    const tagId = await tag("Heart");
+    const condition = ok(
+      await recipientConditionService.create(owner.ctx, { groupId: group.id, name: "High blood pressure" }),
+    )!;
+    ok(
+      await medicationConditionService.link(owner.ctx, {
+        groupId: group.id,
+        medicationId: id,
+        conditionId: condition.id,
+      }),
+    );
+    const gone = { deleted_at: EDITED_AT, updated_at: EDITED_AT };
+    const undo = (metadata: string) => [
+      { op: "PATCH" as const, table: "medication", id, data: { ...gone, name: "" }, metadata },
+      {
+        op: "PATCH" as const,
+        table: "timeline_entry",
+        id: started.id,
+        data: gone,
+        metadata: MEDICATION_UNDO_ADD_METADATA,
+      },
+    ];
+    const links = async () => {
+      const db = getDb().$client;
+      const tags = await db.query(`SELECT id FROM record_tag WHERE medication_id = $1`, [id]);
+      const conditions = await db.query(`SELECT id FROM medication_condition WHERE medication_id = $1`, [id]);
+      return { tags: tags.rows.length, conditions: conditions.rows.length };
+    };
+    const lives = async () => ({
+      medication: !!ok(await medicationService.getById(owner.ctx, id)),
+      entry: !!ok(await timelineEntryService.getById(owner.ctx, started.id)),
+    });
+    const named = medicationUndoAddMetadata({ tagIds: [tagId], conditionIds: [condition.id] });
+    return { owner, other, own, id, tag, undo, links, lives, named };
+  };
+
+  it("takes them back with the medication and its entry, and a second Undo changes nothing", async () => {
+    const { own, undo, links, lives, named } = await added();
+    expect(await outcomes(own, undo(named))).toEqual(["applied", "applied"]);
+    expect(await lives()).toEqual({ medication: false, entry: false });
+    expect(await links()).toEqual({ tags: 0, conditions: 0 });
+    expect(await outcomes(own, undo(named))).toEqual(["applied", "applied"]);
+    expect(await lives()).toEqual({ medication: false, entry: false });
+  });
+
+  it.each(["another member's tag", "an edit"])("keeps all of it after %s since", async (since) => {
+    const { own, other, id, tag, undo, links, lives, named } = await added();
+    if (since === "an edit") {
+      const edit = { directions: "With food", updated_at: EDITED_AT };
+      expect(
+        await outcomes(clientFor(other.ctx.authUser), [{ op: "PATCH", table: "medication", id, data: edit }]),
+      ).toEqual(["applied"]);
+    } else await tag("Morning", other);
+    const before = await links();
+    expect(await outcomes(own, undo(named))).toEqual(["applied", "applied"]);
+    expect(await lives()).toEqual({ medication: true, entry: true });
+    expect(await links()).toEqual(before);
+  });
+
+  it("keeps all of it when another member took its tag off and put it back: that link is theirs now", async () => {
+    const { own, other, id, undo, links, lives, named } = await added();
+    const db = getDb().$client;
+    const { rows } = await db.query<{ id: string; tag_id: string; group_id: string }>(
+      `SELECT id, tag_id, group_id FROM record_tag WHERE medication_id = $1`,
+      [id],
+    );
+    const [link] = rows;
+    ok(await recordTagService.unlink(other.ctx, link!.id));
+    ok(
+      await recordTagService.link(other.ctx, {
+        groupId: link!.group_id,
+        tagId: link!.tag_id,
+        medicationId: id,
+      }),
+    );
+    expect(await outcomes(own, undo(named))).toEqual(["applied", "applied"]);
+    expect(await lives()).toEqual({ medication: true, entry: true });
+    expect(await links()).toEqual({ tags: 1, conditions: 1 });
+  });
+
+  it("keeps it, and logs it, when the flag's links can't be read", async () => {
+    const { own, id, undo, links, lives } = await added();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      for (const flag of [
+        `${MEDICATION_UNDO_ADD_METADATA}:{"tagIds":`,
+        `${MEDICATION_UNDO_ADD_METADATA}:{}`,
+      ]) {
+        warn.mockClear();
+        expect(await outcomes(own, undo(flag))).toEqual(["applied", "applied"]);
+        expect(warn.mock.calls.flat().some((line) => String(line).includes(`id=${id}`))).toBe(true);
+      }
+    } finally {
+      warn.mockRestore();
+    }
+    expect(await lives()).toEqual({ medication: true, entry: true });
+    expect(await links()).toEqual({ tags: 1, conditions: 1 });
+  });
+
+  it("keeps it when the flag names no links: they then count as work since the add", async () => {
+    const { own, undo, links, lives } = await added();
+    expect(await outcomes(own, undo(MEDICATION_UNDO_ADD_METADATA))).toEqual(["applied", "applied"]);
+    expect(await lives()).toEqual({ medication: true, entry: true });
+    expect(await links()).toEqual({ tags: 1, conditions: 1 });
   });
 });
 

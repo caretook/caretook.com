@@ -4,6 +4,7 @@ import type {
   DueDosesInput,
   MedicationChangeDetails,
   MedicationContent,
+  MedicationAddLinks,
   MedicationContentInput,
   MedicationSchedule,
   MedicationStatus,
@@ -32,12 +33,15 @@ import {
   medicationChange,
   medicationChangeDetailsZSchema,
   medicationChangeId,
+  medicationConditionId,
   medicationContentOf,
   medicationContentZSchema,
   medicationTitle,
   medicationFormContentZSchema,
+  medicationUndoAddMetadata,
   medicationUpdateZSchema,
   parseMedicationSchedule,
+  recordTagId,
   schedulePassIds,
   scheduleWithPasses,
   slotIdReach,
@@ -313,11 +317,8 @@ export const recipientQuery = (groupId: string): LocalQuery => ({
 // Writes
 // ---------------------------------------------------------------------------
 
-/**
- * `entry`: the "started" entry a new medication was written with, if any. `beside`: a prescriber, a pharmacy or a
- * med time was written with it, which an Undo of the medication leaves.
- */
-export type MedicationWriteResult = { ok: true; id: string; entry?: string; beside?: true } | Refusal;
+/** `entry`: the "started" entry a new medication was written with, if any. */
+export type MedicationWriteResult = { ok: true; id: string; entry?: string } | Refusal;
 
 const medicationMissing = refuse("That medication is gone. It may have been deleted.");
 const doseMissing = refuse("That entry is gone. It may have been deleted.");
@@ -674,12 +675,18 @@ export const createMedication = async (
     ok: true,
     id: rows.medication.id,
     ...(rows.entry && { entry: rows.entry.id }),
-    ...(added.any && { beside: true as const }),
   };
 };
 
-/** What `createMedications` added, for its Undo (`removeMedications`). */
-export type AddedMedications = { medications: string[]; entries: string[] };
+/**
+ * What `createMedications` added, for its Undo (`removeMedications`). `links`: by medication, the tags and
+ * conditions its own save put on it (the form's), which that Undo takes back with it.
+ */
+export type AddedMedications = {
+  medications: string[];
+  entries: string[];
+  links?: Readonly<Record<string, MedicationAddLinks>>;
+};
 /** `row`: which of the inputs was refused. */
 export type MedicationsWriteResult = ({ ok: true } & AddedMedications) | (Refusal & { row?: number });
 
@@ -719,7 +726,10 @@ export const createMedications = async (
  * in one local transaction. Only what this member added and nobody has changed or used since goes, judged by
  * the delete itself, for an edit or a dose may sync in until then; the server judges again at the upload, by
  * what this device hasn't synced (the flag on each delete). One that stays keeps its entry, and is said.
- * Nothing is kept, for this Undo has none of its own.
+ * Nothing is kept, for this Undo has none of its own. A tag or condition keeps its medication unless it is
+ * one of `added.links`, the save's own: those are named on the flag and the server takes them with the
+ * medication. This device deletes none of them: a link deleted here would upload as a plain unlink, and be
+ * lost from a medication the server keeps. A deleted medication's links show nowhere, and sync takes them.
  */
 export const removeMedications = async (
   db: SyncDb,
@@ -733,14 +743,24 @@ export const removeMedications = async (
     ([column, value]) =>
       sql`${sql.identifier(column)} = ${value && typeof value === "object" ? JSON.stringify(value) : value}`,
   );
-  const gone = sql`deleted_at = ${now}, updated_at = ${now}, updated_by = ${db.userId},
-    _metadata = ${MEDICATION_UNDO_ADD_METADATA}`;
+  const gone = sql`deleted_at = ${now}, updated_at = ${now}, updated_by = ${db.userId}`;
+  const links = Object.entries(added.links ?? {});
+  // Each medication's flag, naming its own links; the bare one where it has none.
+  const flags = JSON.stringify(
+    Object.fromEntries(links.map(([id, own]) => [id, medicationUndoAddMetadata(own)])),
+  );
+  const flag = sql`_metadata = COALESCE((SELECT f.value FROM json_each(${flags}) f WHERE f.key = medication.id),
+    ${MEDICATION_UNDO_ADD_METADATA})`;
+  const ownTags = JSON.stringify(links.flatMap(([id, own]) => own.tagIds.map((tag) => recordTagId(tag, id))));
+  const ownConditions = JSON.stringify(
+    links.flatMap(([id, own]) => own.conditionIds.map((condition) => medicationConditionId(id, condition))),
+  );
   const names = sql`json_extract(e.details, '$.medicationId') = medication.id`;
   await db.drizzle.transaction(async (tx) => {
     // `_metadata` is PowerSync's, outside the Drizzle table. A medication's row was written once, with its
     // entry: an edit moves `updated_at`, here or as the server stamps it (there it is the entry's time).
     await tx.run(
-      sql`UPDATE medication SET ${sql.join(scrubbed, sql`, `)}, ${gone}
+      sql`UPDATE medication SET ${sql.join(scrubbed, sql`, `)}, ${gone}, ${flag}
           WHERE id IN (SELECT value FROM json_each(${ids})) AND group_id = ${groupId}
             AND created_by = ${db.userId} AND deleted_at IS NULL
             AND (updated_at = created_at OR updated_at IN (SELECT e.created_at FROM timeline_entry e
@@ -749,13 +769,15 @@ export const removeMedications = async (
                   AND e.kind IN ('dose', 'medicationChange')
                   AND e.id NOT IN (SELECT value FROM json_each(${entries})))
             AND NOT EXISTS (SELECT 1 FROM note_document WHERE id = medication.id)
-            AND NOT EXISTS (SELECT 1 FROM record_tag WHERE medication_id = medication.id)
+            AND NOT EXISTS (SELECT 1 FROM record_tag WHERE medication_id = medication.id
+                  AND id NOT IN (SELECT value FROM json_each(${ownTags})))
             AND NOT EXISTS (SELECT 1 FROM recipient_document WHERE medication_id = medication.id)
-            AND NOT EXISTS (SELECT 1 FROM medication_condition WHERE medication_id = medication.id)
+            AND NOT EXISTS (SELECT 1 FROM medication_condition WHERE medication_id = medication.id
+                  AND id NOT IN (SELECT value FROM json_each(${ownConditions})))
             AND NOT EXISTS (SELECT 1 FROM todo WHERE deleted_at IS NULL AND medication_id = medication.id)`,
     );
     await tx.run(
-      sql`UPDATE timeline_entry SET ${gone}
+      sql`UPDATE timeline_entry SET ${gone}, _metadata = ${MEDICATION_UNDO_ADD_METADATA}
           WHERE id IN (SELECT value FROM json_each(${entries})) AND group_id = ${groupId}
             AND created_by = ${db.userId} AND deleted_at IS NULL
             AND json_extract(details, '$.medicationId') IN (SELECT m.id FROM medication m
