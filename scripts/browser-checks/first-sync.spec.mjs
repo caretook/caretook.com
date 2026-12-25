@@ -7,7 +7,8 @@
 //    kept, is timelineSheetUrls.browser.test.tsx's), and one that can't open is
 //    its list. Then a new care group
 //    (careGroup.create) syncs in, opens on its setup pages, and Later reaches
-//    its timeline.
+//    its timeline. A viewer's add and edit addresses, loaded as a page, are their
+//    lists too, the Passes tab included (its only sheet is the add one).
 // 3. Slow first sync (the device's proxy holds PowerSync's traffic for HOLD_MS):
 //    home shows "Syncing your care groups…" (never "not in a care group"), then
 //    goes straight to the timeline once the group arrives.
@@ -33,6 +34,7 @@
 import { readFileSync } from "node:fs";
 import {
   BASE,
+  DEV_FAMILY,
   PASSWORD,
   continueToPassword,
   expect,
@@ -134,6 +136,17 @@ async function waitForFirstRow(page) {
   return milestones(page);
 }
 
+/** A sheet's address opened as a page, by someone it doesn't open for, is the list under it, with no error. */
+async function opensItsList({ page, errors }, group, list, sheet, shows = "main h1") {
+  const address = `${list}/${sheet}`;
+  const before = errors.length;
+  await page.goto(`${group}/${address}`);
+  await page.waitForURL((url) => url.pathname === `${group}/${list}`, { timeout: 20_000 });
+  await expect(page.locator(shows).first(), address).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator("[role=dialog]"), address).toHaveCount(0);
+  expect(errors.slice(before), address).toEqual([]);
+}
+
 test("a normal sign-in, a reload, a sheet's URL and a new group", { tag: "@smoke" }, async ({ device }) => {
   const { page, errors } = await device("fast");
   const groupId = caretakerGroup();
@@ -180,7 +193,6 @@ test("a normal sign-in, a reload, a sheet's URL and a new group", { tag: "@smoke
   });
 
   await test.step("a gone record's sheet URL loaded as a page is its list, with no error", async () => {
-    const group = path.replace(/\/timeline$/, "");
     for (const [list, sheet] of [
       ["contacts", `${GONE}/edit`],
       ["todos", `${GONE}/edit`],
@@ -188,14 +200,8 @@ test("a normal sign-in, a reload, a sheet's URL and a new group", { tag: "@smoke
       ["medications/schedule", `${GONE}/edit`],
       ["medications/list", `${GONE}/edit`],
       ["profile", `insurance/${GONE}`],
-    ]) {
-      const before = errors.length;
-      await page.goto(`${group}/${list}/${sheet}`);
-      await page.waitForURL((url) => url.pathname === `${group}/${list}`, { timeout: 20_000 });
-      await expect(page.locator("main h1").first(), list).toBeVisible({ timeout: 20_000 });
-      await expect(dialog, list).toHaveCount(0);
-      expect(errors.slice(before), list).toEqual([]);
-    }
+    ])
+      await opensItsList({ page, errors }, path.replace(/\/timeline$/, ""), list, sheet);
   });
 
   // A new care group: careGroup.create on the server, then the group syncs
@@ -224,6 +230,40 @@ test("a normal sign-in, a reload, a sheet's URL and a new group", { tag: "@smoke
     );
   }
   console.log("errors:", errors);
+});
+
+test("a viewer's add or edit address opened as a page is its list", async ({ device }) => {
+  const { page, errors } = await device("viewer");
+  await signIn(page, "viewer@example.com");
+  await waitFor(page, isSynced, { timeout: 30_000 });
+  // From here the service worker serves the page, as on a device that has been here before.
+  await page.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+  /** A record of the group's: the viewer is turned away for their role, not because it's gone. */
+  const idIn = (table) => {
+    const id = psql(
+      `SELECT id FROM ${table} WHERE group_id = '${DEV_FAMILY}' AND deleted_at IS NULL LIMIT 1`,
+    );
+    expect(id, `a seeded ${table}`).not.toBe("");
+    return id;
+  };
+  const medication = idIn("medication");
+  for (const [list, sheet, shows] of [
+    ["contacts", "new"],
+    ["contacts", `${idIn("provider")}/edit`],
+    ["todos", "new"],
+    ["todos", `${idIn("todo")}/edit`],
+    ["periods", "new"],
+    ["periods", `${idIn("care_period")}/edit`],
+    ["medications/schedule", "new"],
+    ["medications/schedule", `${medication}/edit`],
+    ["medications/list", "new"],
+    ["medications/list", `${medication}/edit`],
+    // The heading is the Medications page's, over every tab: this is the tab's own.
+    ["medications/passes", "new", "[data-passes-page]"],
+    ["profile", "conditions/new"],
+  ])
+    await test.step(`${list}/${sheet}`, () =>
+      opensItsList({ page, errors }, `/app/groups/${DEV_FAMILY}`, list, sheet, shows));
 });
 
 for (const deepLink of [null, "timeline", "settings/members"]) {
