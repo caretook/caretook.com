@@ -545,6 +545,16 @@ describe("a photo or a PDF", () => {
 
 describe("a whole page", () => {
   const card = () => document.querySelector<HTMLElement>("[data-scan-page]");
+
+  test("the label's outline is there from the first moment of a scan that sorts, and goes once a page is seen", async () => {
+    const outline = () => document.querySelector("[data-scan-outline]");
+    await open("ios", TARGET, [labelReader(), rowsReader]);
+    await expect.poll(() => capture.running).toBe(true);
+    await expect.poll(outline).not.toBeNull();
+    capture.show(PAGE);
+    await expect.poll(card).not.toBeNull();
+    expect(outline()).toBeNull();
+  });
   const inCard = (name: string) => page.elementLocator(card()!).getByRole("button", { name, exact: true });
 
   test("seen by the camera asks for a photo, and hands over no rows and no record", async () => {
