@@ -273,8 +273,6 @@ const LABEL_FORMS: Record<string, MedicationForm> = {
   // A pharmacy's short words for a liquid.
   soln: "liquid",
   susp: "liquid",
-  // With "LIQUID" two forms, so none: liquid gels are capsules no word here says.
-  gels: "cream",
   pen: "injection",
   pens: "injection",
   syringe: "injection",
@@ -301,6 +299,8 @@ const formIn = (text: string) => {
   if (forms.has("inhaler")) forms.delete("other");
   // Drops are a solution, and a label may say both: "OPHTHALMIC SOLUTION (EYE DROPS)".
   if (forms.has("drops")) forms.delete("liquid");
+  // Liquid gels are capsules, no liquid.
+  if (/\bliquid\W*gels?\b/i.test(text)) forms.delete("liquid");
   return forms.size === 1 ? [...forms][0] : undefined;
 };
 
@@ -670,6 +670,7 @@ const EVERY = new Set(
 const COUNTED =
   /^(?:tablets?|tabs?|capsules?|caps?|pills?|puffs?|drops?|sprays?|mls?|units?|teaspoons?|teaspoonfuls?|tablespoons?|tablespoonfuls?|tabletas?|capsulas?|pastillas?|gotas?|inhalaciones|unidades)$/;
 const BEFORE_COUNT = new RegExp(`^(?:${VERBS}|and|or|then|to|y|o|luego|a)$`);
+const IS_VERB = new RegExp(`^(?:${VERBS})$`);
 const SHORT_COUNTS = [...COUNTS].filter((count) => count.length === 3);
 /** A three-letter word that is no plain one and stands a letter from a counting word. */
 const nearCount = (word: string) =>
@@ -687,6 +688,8 @@ const lostNumber = (text: string) => {
     // Where the count stands, a word a letter from one is the count misread ("TWP TABLETS", "OME TIME"); anywhere
     // else such a word is itself ("FOR MEN").
     if (nearCount(before) && (COUNTED.test(word) || /^(?:times?|veces|vez)$/.test(word))) return true;
+    // And right after the verb, where the dose stands with no unit said: "TAKE TWP BY MOUTH".
+    if (i === 1 && nearCount(word) && IS_VERB.test(before)) return true;
     if (SPANS.test(word)) return !counts(before) && !/^(?:los|las|few|several|many|all|todos)$/.test(before);
     if (/^(?:times|veces)$/.test(word)) return !counts(before);
     // "SPRAY 2 TIMES …" opens on the verb, not on what is counted.
@@ -1245,10 +1248,11 @@ const DESCRIBES =
 const STANDARD = /^(?:usp|nf|bp)$/;
 /**
  * A maker's package says how much it holds ("NET WT 30 g", "Net Contents 8.5 g", "2.5 mL Sterile") and what each
- * part is made of ("Each gram contains 1 mg …"): rows that give no strength and no name.
+ * gram is made of ("Each gram contains 1 mg …"): rows that give no strength and no name. What each tablet, capsule
+ * or puff contains is the strength itself.
  */
 const PACKAGE_HOLDS =
-  /\bnet\s+(?:wt|weight|contents?|vol(?:ume)?)\b|\d\s*(?:g|ml|oz)\s+sterile\b|\beach\s+(?:gram|g|ml|milliliter|tablet|capsule|actuation|spray|drop)\b.*\bcontains?\b|\bcada\s+\w+\s+contiene\b/i;
+  /\bnet\s+(?:wt|weight|contents?|vol(?:ume)?)\b|\d\s*(?:g|ml|oz)\s+sterile\b|\beach\s+(?:gram|g)\b.*\bcontains?\b|\bcada\s+gramo\s+contiene\b/i;
 
 /** What a label puts before the medicine's name. */
 const NAME_LABEL = /^\W*(?:drug|medication|medicine|med|product|medicamento)(?:\s+name)?\s*:\s*/i;

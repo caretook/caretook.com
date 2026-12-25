@@ -1796,6 +1796,9 @@ describe("medicationTarget's rules, filling first: what reads whole is not asked
     // A whole four-letter word a letter from a plain one is itself: no camera takes those letters for each other.
     for (const word of "FOOT COLD SORE CALF BONE MOOD MOLE SIZE TAPE DIET CALM FEAR".split(" "))
       expect(directionsInDoubt(`APPLY TO THE AREA TWICE DAILY FOR ${word}`), word).toBe(false);
+    // The count misread right after the verb, with no unit said.
+    for (const read of ["TAKE TWP BY MOUTH DAILY", "TAKE TWP AT BEDTIME"])
+      expect(directionsInDoubt(read), read).toBe(true);
     // A whole three-letter word is none, a letter from a counting word or not, where no count stands.
     for (const word of "DOG FED DOT FIX SIT TOO".split(" "))
       expect(directionsInDoubt(`APPLY TO THE AREA TWICE DAILY FOR ${word}`), word).toBe(false);
@@ -1853,8 +1856,17 @@ describe("medicationTarget's rules, filling first: what a small shop prints", ()
     );
     expect(filled("LISINOPRIL 100-10 MG/5 ML SOLN", "DISP: 118 ML").values.form).toBe("liquid");
     expect(filled("LISINOPRIL 250 MG/5 ML SUSP", "DISP: 100 ML").values.form).toBe("liquid");
-    // Two forms that are not one thing still say none.
-    expect(filled("LISINOPRIL 10 MG LIQUID GELS", "QTY: 30").values.form).toBeUndefined();
+    // Liquid gels are no liquid, and gels of any kind no cream: capsules, as the directions say.
+    for (const gels of ["LIQUID GELS", "LIQUI-GELS", "SOFT GELS"]) {
+      expect(filled(`LISINOPRIL 10 MG ${gels}`, "QTY: 30").values.form, gels).toBeUndefined();
+      expect(filled(`LISINOPRIL 10 MG ${gels}`, "TAKE 1 CAPSULE BY MOUTH ONCE DAILY").values.form, gels).toBe(
+        "capsule",
+      );
+    }
+  });
+
+  it("reads what each tablet contains as the strength, beside what the package holds", () => {
+    expect(filled("LISINOPRIL", "EACH TABLET CONTAINS 10 MG", "NET WT 30 G").values.strength).toBe("10 mg");
   });
 
   it("still reads a pharmacy label's strength by weight or volume", () => {
