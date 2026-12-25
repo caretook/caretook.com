@@ -179,16 +179,41 @@ test("a photo the phone can't name asks which reading on its card, and a bin tak
   await expect.poll(() => cards().length).toBe(3);
 });
 
-test("opened for one reading, the form says which device, and a reading with no device to scan has no button", async () => {
-  await open(BOTH, "new/vital?type=bloodPressure");
+test("opened for one reading, the form opens the same camera: no device is told, and any device is read", async () => {
+  // A tile's form for a temperature, on a phone that reads cuffs and oximeters: the button is there all the same.
+  await open(BOTH, "new/vital?type=temperature");
   await button("Scan a reading").click();
   await expect.element(button("Take a photo")).toBeEnabled();
+  await expect.element(page.getByText("Hold it back to fit the outline")).toBeVisible();
+  expect(document.querySelectorAll("[data-scan-screen] [aria-pressed]")).toHaveLength(0);
   await snap();
-  expect(phone.reads[0]?.options.known).toBe("cuff");
+  expect(phone.reads[0]?.options.known).toBeUndefined();
 });
 
-test("a reading no device here scans has no scan button", async () => {
-  await open(BOTH, "new/vital?type=temperature");
-  await expect.element(page.getByRole("dialog")).toBeVisible();
-  expect(button("Scan a reading").elements()).toHaveLength(0);
+test("today's add menu scans first: straight into the camera, no reading chosen, and back on the timeline after Save", async () => {
+  const device = await open(BOTH, "");
+  await button("Add to Today").click();
+  const items = () =>
+    [...document.querySelectorAll('[role="menuitem"]')].map((one) => one.textContent?.trim());
+  await expect.poll(() => items()[0]).toBe("Scan a reading");
+  await page.getByRole("menuitem", { name: "Scan a reading" }).click();
+  // No sheet between: the camera, with nothing asked.
+  await expect.element(button("Take a photo")).toBeEnabled();
+  expect(document.querySelectorAll("[data-scan-screen] [aria-pressed]")).toHaveLength(0);
+  await snap();
+  phone.reads[0]!.answer(oximeter({ spo2: 98, heartRate: 72 }));
+  await button("Done").click();
+  await button("Save").click();
+  await expect.poll(async () => (await entries(device)).length).toBe(1);
+  await expect.poll(() => document.querySelector("[data-scan-review], [data-scan-screen]")).toBeNull();
+  // The timeline is there as it was, no sheet over it.
+  await expect.element(button("Add to Today")).toBeVisible();
+  expect(page.getByRole("dialog").elements()).toHaveLength(0);
+});
+
+test("a phone that can't read devices has no scan in the add menu", async () => {
+  await open([], "");
+  await button("Add to Today").click();
+  await expect.poll(() => document.querySelectorAll('[role="menuitem"]').length).toBeGreaterThan(3);
+  expect(page.getByRole("menuitem", { name: "Scan a reading" }).elements()).toHaveLength(0);
 });

@@ -51,16 +51,15 @@ const Opener = ({ draw, open }: { draw: (open: () => void) => ReactNode; open: (
  * time; nothing is saved before Save, and no photo outlives it: they live in memory until Save, or until the
  * toast that follows Cancel has gone (its Undo opens the check again).
  *
- * `children` draws what opens it (the place's own button). `known`: the place says which device.
+ * `children` draws what opens it (the place's own button or menu item). No place says which device: every
+ * door opens the same camera, and any device among `kinds` is read.
  */
 export function DisplayScan({
-  known,
   kinds,
   save,
   onSaved,
   children,
 }: {
-  known?: DisplayKind;
   /** The kinds that can be scanned here. */
   kinds: readonly DisplayKind[];
   /** Saves every reading or none. */
@@ -263,13 +262,10 @@ export function DisplayScan({
       <Opener draw={children} open={open} />
       {view === "camera" && (
         <DisplayCamera
-          far
-          known={known}
-          kinds={kinds}
           onCancel={leave}
           onDone={live.length ? check : undefined}
           onPhoto={(picture) => {
-            const id = queue.add(picture, known);
+            const id = queue.add(picture);
             const url = URL.createObjectURL(picture);
             made.current.push(url);
             setUrls((now) => ({ ...now, [id]: url }));

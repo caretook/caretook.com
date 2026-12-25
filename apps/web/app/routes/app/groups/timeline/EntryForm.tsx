@@ -20,7 +20,6 @@ import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { DisplayScan } from "~/components/display-scan/DisplayScan";
 import { ScanButton } from "~/components/scan/ScanButton";
-import { VITAL_OF } from "~/lib/scan/displayCheck";
 import { useDisplayKinds, useDisplayMissing } from "~/lib/scan/displayRead";
 import { getSync } from "~/lib/sync";
 import { addScannedVitals } from "~/lib/timeline/addScannedVitals";
@@ -110,10 +109,8 @@ export function EntryForm({
   const scanWords = useText(scanText);
   const displayMissing = useDisplayMissing();
   const displayKinds = useDisplayKinds();
-  // Opened for one reading (a tile), the form says which device: only that one is scanned, and only if it can be.
-  const displayKnown = displayKinds.find((one) => VITAL_OF[one] === initialVitalType);
-  const scansDisplay =
-    kind === "vital" && !entry && displayKinds.length > 0 && (!initialVitalType || !!displayKnown);
+  // Whatever reading the form was opened for (a tile's, the menu's): the same camera, any device read.
+  const scansDisplay = kind === "vital" && !entry && displayKinds.length > 0;
   // Editing fills the form from the entry; a draft fills a new one the same way.
   const filled = entry ?? draft ?? undefined;
   const { id: groupId } = useGroup();
@@ -168,7 +165,6 @@ export function EntryForm({
       {/* Where the phone can: photos of the devices, checked beside their numbers, each saved as its own reading. */}
       {scansDisplay && (
         <DisplayScan
-          known={displayKnown}
           kinds={displayKinds}
           save={(readings) => addScannedVitals(getSync(), groupId, readings)}
           onSaved={onDone}

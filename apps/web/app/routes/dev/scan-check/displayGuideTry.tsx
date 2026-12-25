@@ -82,8 +82,6 @@ export function DisplayGuideTry({ onBack }: { onBack: () => void }) {
   if (!done)
     return (
       <DisplayCamera
-        far
-        kinds={KINDS}
         onCancel={onBack}
         onDone={items.length ? () => setDone(true) : undefined}
         onTook={(one) => (took.current = one)}
