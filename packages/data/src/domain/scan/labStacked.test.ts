@@ -49,21 +49,25 @@ describe("cards under a panel's heading", () => {
 
   it("the heading's first card is a row of its own: a line with a test and its value is no value of the heading", () => {
     expect(four("Bone Panel", "Iron Studies")).toEqual([
-      "Calcium | 9.1 | mg/dL | 8.6-10.3 | ticked",
-      "Phosphorus | 5.2 | mg/dL | 2.5-4.5 | ticked",
-      "Magnesium | 2.0 | mg/dL | 1.6-2.6 | ticked",
-      "Ferritin | 44 | ng/mL | >15 | ticked",
+      "Calcium | 9.1 | mg/dL | 8.6-10.3 | unsure",
+      "Phosphorus | 5.2 | mg/dL | 2.5-4.5 | unsure",
+      "Magnesium | 2.0 | mg/dL | 1.6-2.6 | unsure",
+      "Ferritin | 44 | ng/mL | >15 | unsure",
     ]);
   });
 
-  it("a heading no word shows to be a panel's may be the name's line: the line under it is its value still, for a look", () => {
+  it("a heading no word shows to be a panel's may be the name's line: the line under it is its value still", () => {
     // "Urine" over "Magnesium 2.0 mg/dL" says what was tested; so do "Goal" and "Last year" what the value is.
     for (const heading of ["Urine", "Goal", "Last year"]) {
       const read = four("Bone Panel", heading);
       expect(
-        read.filter((row) => row.endsWith("ticked")).map((row) => row.split(" | ")[0]),
+        read.map((row) => row.split(" | ")[0]),
         heading,
-      ).toEqual(["Calcium", "Phosphorus", "Ferritin"]);
+      ).toEqual(["Calcium", "Phosphorus", heading, "Ferritin"]);
+      expect(
+        read.filter((row) => row.endsWith("ticked")),
+        heading,
+      ).toEqual([]);
     }
   });
 });
@@ -79,9 +83,9 @@ describe("a value in large type beside a name and the labelled line under it", (
       ),
     );
     expect(read).toEqual([
-      "Calcium | 9.1 | mg/dL | 8.6-10.3 | ticked",
-      "Phosphorus | 3.3 | mg/dL | 2.5-4.5 | ticked",
-      "Ferritin | <8 | ng/mL | >15 | ticked",
+      "Calcium | 9.1 | mg/dL | 8.6-10.3 | unsure",
+      "Phosphorus | 3.3 | mg/dL | 2.5-4.5 | unsure",
+      "Ferritin | <8 | ng/mL | >15 | unsure",
     ]);
   });
 
@@ -400,5 +404,28 @@ describe("what a third fresh reader found", () => {
       ),
     );
     expect(read.filter((row) => row.endsWith("ticked"))).toEqual([]);
+  });
+});
+
+describe("a page read by the rules for cards", () => {
+  it("fills its rows and ticks none: every one is for a look", () => {
+    const card = (y: number, name: string, value: string, range: string) => [
+      line(52, y, 10, name),
+      line(470, y + 3, 15, value),
+      line(52, y + 14, 8.5, `Normal value: ${range}`),
+    ];
+    const read = readLabReport(
+      page(
+        line(40, 20, 9, "Collected: 03/19/2026"),
+        ...card(60, "Calcium", "9.1 mg/dL", "8.6 - 10.3 mg/dL"),
+        ...card(110, "Sodium", "141 mmol/L", "135 - 145 mmol/L"),
+        ...card(160, "Potassium", "4.1 mmol/L", "3.5 - 5.1 mmol/L"),
+      ),
+    );
+    expect(read.map(({ doubt, reading: { values } }) => [values.name, values.result, doubt])).toEqual([
+      ["Calcium", "9.1", "unsure"],
+      ["Sodium", "141", "unsure"],
+      ["Potassium", "4.1", "unsure"],
+    ]);
   });
 });

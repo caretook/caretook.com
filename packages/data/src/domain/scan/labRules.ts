@@ -138,6 +138,12 @@ let saidOrders: ReadonlyMap<number, DateOrder> | undefined;
  * camera saw them: only then is a line's distance from its neighbours exact enough to say whose it is.
  */
 let printedPlaces = false;
+/**
+ * The page in hand is read by the rules for cards (`readOne`): its rows are filled and every one is for a
+ * look. Whose a value in large type is, only where it stands says, and four readers each found a page that
+ * fooled a narrower rule: ticks there wait for real reports.
+ */
+let cardsPage = false;
 /** The order the page a row stands on says its dates are written in: every date is read with its own row's. */
 const orderOf = (row: PageRow | undefined): DateOrder => saidOrders?.get(row?.cells[0]?.page ?? 0) ?? null;
 const SAYS_DMY =
@@ -1969,6 +1975,7 @@ function isWordValue(rows: readonly PageRow[], at: number, spanish: boolean) {
     own?.unit &&
     new RegExp(`^${COMPARED}$`).test(own.result ?? "") &&
     isKnownTest(own.name ?? "") &&
+    cardsPage &&
     !!head &&
     PANEL.test(foldHead(head.text)) &&
     !(
@@ -3101,8 +3108,8 @@ function readOne(text: ScanText, notUs: boolean): ScanRow<LabKey>[] {
       .join("\n");
   const found = new Set(leant.map(cellsOf));
   // No table on such a page (a card over it would take the doubt off its rows), and no line close over a
-  // card's name at its own edge but another card's range: such a line may be the name's start, or the card's
-  // true first line with another value beside it.
+  // card's name, or over any other row of cells, at its own edge but another card's range: such a line may
+  // be the name's start, or the card's true first line with another value beside it.
   const tall = (row: PageRow) => row.places[0]!.bottom - row.places[0]!.top;
   const headsCard = (row: PageRow) => plainCards.has(row) && !RANGE_LABEL.test(fold(row.cells[0]!.text));
   const cards =
@@ -3113,7 +3120,7 @@ function readOne(text: ScanText, notUs: boolean): ScanRow<LabKey>[] {
         (plainCards.has(row) || found.has(cellsOf(row))) &&
         !tableOf(row) &&
         !(
-          headsCard(row) &&
+          (headsCard(row) || (!plainCards.has(row) && row.cells.length > 1)) &&
           over &&
           !plainCards.has(over) &&
           onePage(over, row) &&
@@ -3122,7 +3129,10 @@ function readOne(text: ScanText, notUs: boolean): ScanRow<LabKey>[] {
         )
       );
     });
-  const rows = offSiteCodes(joinHeads(cards ? tied : leant));
+  cardsPage = cards;
+  const rows = offSiteCodes(
+    joinHeads(cards ? tied.map((row): PageRow => ({ ...row, unsure: true })) : leant),
+  );
   // A placed table's header is a row of cells, each a line of its own to the scan.
   // Each page's said order, worked out once, before any date is read.
   saidOrders = saidByPage(text.lines);
