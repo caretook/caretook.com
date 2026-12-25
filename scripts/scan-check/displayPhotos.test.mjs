@@ -66,4 +66,15 @@ describe("the display try's kept photos", () => {
     // A Mac with no kept photos has nothing to compare.
     expect(photoLeaks(work, ["--range", "HEAD~1..HEAD"], temp())).toEqual([]);
   });
+
+  it("a gathered set's picture is refused as a kept photo is", () => {
+    const dir = temp();
+    mkdirSync(join(dir, "display-sets", "tuning"), { recursive: true });
+    writeFileSync(join(dir, "display-sets", "tuning", "any-name.PNG"), Buffer.from([4, 4, 4, 1]));
+    const work = repo();
+    writeFileSync(join(work, "picture.bin"), Buffer.from([4, 4, 4, 1]));
+    writeFileSync(join(work, "other.bin"), Buffer.from([4, 4, 4, 2]));
+    git(work, "add", ".");
+    expect(photoLeaks(work, ["--staged"], dir)).toEqual(["picture.bin"]);
+  });
 });

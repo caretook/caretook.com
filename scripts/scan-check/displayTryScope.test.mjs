@@ -18,6 +18,28 @@ describe("the display try", () => {
     expect(host.match(/DisplayTry/g)).toHaveLength(1);
   });
 
+  it("reads a set of pictures with the app's own reader in the label check alone, writing only its answers", () => {
+    const sets = read("apps/web/ios/App/App/DisplaySets.swift");
+    expect(sets.trimStart().startsWith("#if LABEL_CHECK\n")).toBe(true);
+    expect(sets.trimEnd().endsWith("#endif")).toBe(true);
+    expect(sets.match(/^#(if|endif)\b/gm)).toHaveLength(2);
+    const host = read("apps/web/ios/App/App/CapacitorView.swift");
+    expect(host).toMatch(
+      /#if LABEL_CHECK\n\s*bridge\?\.registerPluginInstance\(DisplaySets\(\)\)\n\s*#endif/,
+    );
+    expect(host.match(/DisplaySets/g)).toHaveLength(1);
+    expect(sets).not.toMatch(/\bprint\(|NSLog|os_log|Logger\(|URLSession|http/);
+    expect(sets).not.toMatch(/UIImageWriteToSavedPhotosAlbum|PHPhotoLibrary|UserDefaults|documentDirectory/);
+    expect(sets).not.toMatch(/localizedDescription|"\\\(error\)"/);
+    // One write, into a folder the phone has confirmed stays out of its backups; no method works without it.
+    expect(sets.match(/\.write\(/g)).toHaveLength(1);
+    expect(sets).toMatch(/\.write\(\s*to: folder\./);
+    expect(sets.match(/guard let folder = DisplayTry\.guarded\(name\) else/g)).toHaveLength(3);
+    // The screen that asks is the label check's own: no screen of the app imports it.
+    const screen = read("apps/web/app/routes/dev/scan-check/displayTryScreen.tsx");
+    expect(screen).toMatch(/from "\.\/displaySetRead"/);
+  });
+
   it("has ids of its own in the Xcode project: a shared one makes the project unreadable", () => {
     const project = read("apps/web/ios/App/App.xcodeproj/project.pbxproj");
     const defined = [...project.matchAll(/^\t\t([0-9A-F]{24}) \/\* .* \*\/ = \{/gm)].map((m) => m[1]);
