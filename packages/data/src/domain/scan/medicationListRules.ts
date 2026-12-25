@@ -2729,8 +2729,17 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
   let stands: "entry" | "cut" | null = null;
   for (const [at, one] of entries.entries()) {
     if ("other" in one) {
-      const cut = stands === "cut";
-      stands = stands && pageNote(one.other.text) ? "cut" : null;
+      // The next page's own top (its title again, its columns' names, another note) stands between the cut and
+      // the line that may go on.
+      const pageTop =
+        pageNote(one.other.text) ||
+        headingOf(one.other) !== null ||
+        !!tableOf(one.other) ||
+        typedTops.has(one.other) ||
+        columnName(one.other.text) ||
+        isPlainHeading(one.other.text.replace(LEAD, ""));
+      const cut = stands === "cut" && !pageTop;
+      stands = (stands && pageNote(one.other.text)) || (stands === "cut" && pageTop) ? "cut" : null;
       if (timeHeads.has(one.other)) {
         headTime = one.other.text.trim();
       } else if (tableOf(one.other) || headingOf(one.other) !== null) headTime = null;
@@ -3227,7 +3236,9 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
       const all =
         one.kind === "unread" &&
         !one.order &&
-        owners.size < 2 &&
+        // A list said to be someone's, beside a title nobody knows, may be two people's ("Rosa Example" over
+        // some rows, "Dad's medications" over the rest).
+        owners.size === 0 &&
         one.lines.length > 0 &&
         one.lines.every(title);
       whys.set(page, all ? { ...one, all: true } : one);

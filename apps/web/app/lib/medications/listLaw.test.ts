@@ -215,7 +215,7 @@ const ONCE: Record<string, ScanLine[]> = {
   "words after the directions": typed(M, "Lisinopril 10 mg - 1 tablet daily - not hers"),
   "another medicine's line no row took": typed(M, "Amlodipino", A),
   "a title nobody knows": typed("Zorvex Kelliwick Planner", M, L, A, "Glipizide 5 mg - 1 tablet daily"),
-  "a form's word nothing took": typed("Furosemide 40 mg vial - 1 tablet daily", A),
+  "a form's word nothing took": typed("Furosemide 40 mg blister - 1 tablet daily", A),
   "a word between a name and its strength": typed("Warfarin swapped 5 mg - 1 tablet daily", M),
   "a short line over a medicine": typed(M, "Weekend box", A),
   "a medicine with no directions among others": typed(

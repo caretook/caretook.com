@@ -2,7 +2,7 @@ import type { ScanRow } from "@caretook/data/domain";
 import type { ReviewRules } from "./reviewRows";
 
 import { expect, test } from "vitest";
-import { asideLines, heldForOrder, heldLines, unwaveAside, waveAside } from "./asideRows";
+import { asideLines, heldForOrder, heldLines, unwaveAside, waveAside, wavedIn } from "./asideRows";
 import { doneRow, editRow, reviewRows, tickRow } from "./reviewRows";
 
 type Key = "name" | "size";
@@ -148,4 +148,13 @@ test("an aside on a page whose order of directions isn't proved is nobody's to w
   const after = waveAside(mixed, reviewRows(mixed, RULES), RULES).rows;
   expect(ticked(after)).toEqual([false, true]);
   expect(after.map((one) => one.doubt)).toEqual(["page", null]);
+});
+
+test("rows kept from an earlier look bring the waved aside and its Undo back", () => {
+  const opened = reviewRows(FOUND, RULES);
+  expect(wavedIn(FOUND, opened)).toBeNull();
+  const { rows, waved } = waveAside(FOUND, opened, RULES);
+  // Left and opened again: the sheet has only the rows.
+  expect(wavedIn(FOUND, rows)).toEqual(waved);
+  expect(unwaveAside(rows, wavedIn(FOUND, rows)!)).toEqual(unwaveAside(rows, waved!));
 });

@@ -11,7 +11,7 @@ import { flushSync } from "react-dom";
 import { Badge, Button, Chevron, ConfirmDialog, Field, Message } from "~/components/ui";
 import { DayField, InlineCalendars } from "~/components/ui/date";
 import { useText } from "~/lib/i18n/useText";
-import { asideLines, heldForOrder, heldLines, unwaveAside, waveAside } from "~/lib/scan/asideRows";
+import { asideLines, heldForOrder, heldLines, unwaveAside, waveAside, wavedIn } from "~/lib/scan/asideRows";
 import {
   asksLook,
   canTick,
@@ -235,7 +235,7 @@ export function ScanReview<Key extends string>({
   const openNow = useRef(open);
   const [refused, setRefused] = useState<{ message: string; row?: number } | null>(null);
   /** The page's aside as the person waved it off, for its Undo. */
-  const [waved, setWaved] = useState<Waved | null>(null);
+  const [waved, setWaved] = useState<Waved | null>(() => (kept ? wavedIn(found, kept) : null));
   /** The page's day as picked: the one it opened with, until another is finished. */
   const [picked, setPicked] = useState(day?.value ?? "");
   /**

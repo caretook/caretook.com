@@ -50,6 +50,9 @@ export function ciEnv(
     CORPUS_TABLE: "0",
     // Off: the lab report sets print their totals only when asked (labCorpus.test.ts).
     LAB_TABLE: "0",
+    // The seeded sample: every place of every page is read only when asked, before a landing (listLaw.test.ts).
+    LIST_LAW: "0",
+    LIST_LAW_SEED: "1",
     UV_THREADPOOL_SIZE: "8",
     APP_URL: "http://localhost:5173",
     BETTER_AUTH_URL: "http://localhost:5173",

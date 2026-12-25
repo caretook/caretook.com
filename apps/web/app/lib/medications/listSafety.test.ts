@@ -628,8 +628,8 @@ describe("a hold that a later pass must not lose", () => {
   it.each([
     ["Metformin 500 mg - 1 tablet twice daily", "Amlodipino"],
     ["Metformin 500 mg - 1 tablet twice daily", "Losartan-HCTZ"],
-    ["Furosemide 40 mg vial - 1 tablet daily"],
-    ["Lisinopril 10 mg pen tablet Take 1 tablet daily"],
+    ["Furosemide 40 mg blister - 1 tablet daily"],
+    ["Lisinopril 10 mg zorb tablet Take 1 tablet daily"],
     ["Warfarin swapped 5 mg - 1 tablet daily"],
   ])("keeps a row's own doubt where an innocent line stands under it (%s)", (...lines) => {
     const first = (rows: ReturnType<typeof rowsOf>) => rows[0];
@@ -738,6 +738,41 @@ describe("a hold that a later pass must not lose", () => {
     const metformin = rows.find((row) => row.reading.values.name === "Metformin");
     expect(metformin?.doubt).toBeTruthy();
     expect(metformin?.why?.all).toBeUndefined();
+  });
+
+  it.each([
+    ["My Medication List", "for 2 weeks then call the office"],
+    ["Current Medications", "for 7 days"],
+    ["Name  Strength  Directions", "until Friday"],
+    ["Page 2 of 2", "with food"],
+  ])("holds what a page's foot cut off where the next page opens with its own top (%s, %s)", (top, rest) => {
+    const rows = target.readRows({
+      lines: [
+        ...[
+          "Metformin 500 mg - 1 tablet twice daily",
+          "Prednisone 10 mg tablet",
+          "Take 1 tablet by mouth daily",
+          "Page 1 of 2",
+        ].map((text) => ({ text, page: 0 })),
+        ...[top, rest, ...LIST.slice(2)].map((text) => ({ text, page: 1 })),
+      ],
+      barcodes: [],
+    });
+    for (const row of rows) expect(row.doubt).toBeTruthy();
+    expect(rows.filter(waitsOnAside)).toEqual([]);
+    expect(rows.filter((row) => row.why?.all)).toEqual([]);
+  });
+
+  it.each([
+    ["Rosa Example", "Dad's medications"],
+    ["Rosa's list", "Mom's medicines"],
+    ["Rosa Example", "My medications"],
+  ])("lets Tick all take no row where a named list (%s) stands beside someone's (%s)", (one, other) => {
+    expect(
+      takesAll(one, ...LIST.slice(0, 3), other, ...LIST.slice(3), "Sertraline 50 mg - 1 tablet daily").filter(
+        Boolean,
+      ),
+    ).toEqual([]);
   });
 
   it("ticks a list that only goes on over a page's foot", () => {

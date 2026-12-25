@@ -143,7 +143,9 @@ export const weighAgain = <Key extends string>(
 ): ReviewRow<Key>[] =>
   kept.map((row) => {
     const here = rules.isHere(row.values);
-    return here === row.here ? row : { ...row, here, ticked: row.ticked && !here };
+    if (here === row.here) return row;
+    // A tick it takes away is the person's own no more: one given later is the app's.
+    return { ...row, here, ticked: row.ticked && !here, ...(here && { own: undefined }) };
   });
 
 /** A row's doubts once one field's is answered: a doubt that was all in its named fields goes with the last. */

@@ -71,6 +71,24 @@ export function waveAside<Key extends string>(
 }
 
 /**
+ * What was waved off in rows kept from an earlier look at the page: the rows that waited on the aside and wait
+ * no more (only the tap ends that), so the block and its Undo come back with them. Null where none did.
+ */
+export function wavedIn<Key extends string>(
+  found: readonly ScanRow<Key>[],
+  rows: readonly ReviewRow<Key>[],
+): Waved | null {
+  const waved = rows.filter(
+    (row) => row.doubt === null && found[row.id]?.doubt === "page" && wavable(found[row.id]),
+  );
+  if (!waved.length) return null;
+  return {
+    ids: waved.map((row) => row.id),
+    lines: [...new Set(waved.flatMap((row) => found[row.id]!.why!.lines))],
+  };
+}
+
+/**
  * The rows after that tap is undone: they wait on the aside again, and none of them keeps a tick but the
  * person's `own`. The tap's ticks go, and so does one an answer earned since on the strength of the tap (a
  * value typed into a row the tap had freed). What the person typed stays.
