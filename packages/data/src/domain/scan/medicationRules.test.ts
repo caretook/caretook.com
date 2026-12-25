@@ -1744,6 +1744,19 @@ describe("medicationTarget's rules, filling first: a value read off the edge of 
     expect(off({ text: "REFILLS: 2", edge: "right" })).toEqual(["refillsLeft"]);
     expect(off({ text: "QTY: 30", edge: "both" })).toEqual(["quantity"]);
     expect(off({ text: "ANYTOWN PHARMACY NOR", edge: "right" })).toEqual(["pharmacyName"]);
+    // However the row spells the unit: the number at the cut end may be the end of a longer one.
+    for (const unit of ["mcg", "µg"])
+      expect(
+        target({}, true).read({
+          lines: [
+            { text: "LEVOTHYROXINE" },
+            { text: `5 ${unit} TABLET`, edge: "left" },
+            { text: "TAKE 1 TABLET DAILY" },
+          ],
+          barcodes: [],
+        }).edge,
+        unit,
+      ).toEqual(["strength"]);
     // The row's other end was cut: its number stands at the end that wasn't.
     expect(off({ text: "RX 7741203", edge: "left" })).toEqual([]);
   });

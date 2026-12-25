@@ -2167,10 +2167,15 @@ export function readLabel(
       [...line.matchAll(DATE)]
         .map((match) => match[0])
         .filter((day) => printedDay(day) === printedDay(value));
+    // A strength is the same however a row spells its unit ("µg" for "mcg").
+    const strengths = (line: string) => {
+      const found = strengthIn(line);
+      return found && found !== "open" && found.text === value ? [line.slice(found.at, found.end)] : [value];
+    };
     const off = offEdge(
       value,
       lines,
-      key === "lastFilledOn" && printedDay(value) ? days : undefined,
+      key === "lastFilledOn" && printedDay(value) ? days : key === "strength" ? strengths : undefined,
       (word, at) => knowsLabelWord(word, at, matchName),
     );
     return [key, off ? { ...answer, edge: true } : answer];
