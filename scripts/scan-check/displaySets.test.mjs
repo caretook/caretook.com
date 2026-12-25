@@ -259,7 +259,9 @@ test("the counts tell a whole reading from a wrong one, a marked one and an empt
       photo("f", "cuff", answers(["oximeter", "oximeter"], [good, good, good])),
       photo("g", "cuff", answers(["cuff", "other", "oximeter"], [good, good, good])),
       photo("h", "cuff", undefined),
-      photo("i", "oximeter", answers(["oximeter", "oximeter"], ["97\n64", "97\n64", "97\n64"]), false),
+      photo("i", "oximeter", answers(["oximeter", "oximeter"], ["97\n45", "97\n45", "97\n45"]), false),
+      // Two numbers that could each be the other, and a temperature: right, with a mark to look at.
+      photo("n", "oximeter", answers(["oximeter", "oximeter"], ["97\n64", "97\n64", "97\n64"]), false),
       // A temperature with no decimal is given with a mark; a weight's unit is scored where the truth has one.
       photo("j", "thermometer", answers(["thermometer", "thermometer"], ["98", "98", "98"])),
       // A screen that lies sideways in the picture is scored apart.
@@ -276,7 +278,8 @@ test("the counts tell a whole reading from a wrong one, a marked one and an empt
         ["a", "b", "c", "d", "f", "g"].map((id) => [id, { numbers: ["120", "80", "72"] }]),
       ),
       e: { numbers: ["120", "80"] },
-      i: { numbers: ["97", "64"] },
+      i: { numbers: ["97", "45"] },
+      n: { numbers: ["97", "64"] },
       j: { numbers: ["98.6"], unit: "F" },
       k: { numbers: ["70.5"], unit: "kg" },
       l: { numbers: ["104"] },
@@ -287,14 +290,14 @@ test("the counts tell a whole reading from a wrong one, a marked one and an empt
     pictures: 8,
     answered: 7,
     scored: 7,
-    photo: { whole: 3, partly: 1, anyWrong: 2, nothing: 1 },
+    photo: { whole: 3, marked: 0, partly: 1, anyWrong: 2, nothing: 1 },
     numbers: { right: 15, wrong: 2, markedRight: 0, markedWrong: 0, empty: 4 },
     kind: { right: 5, wrong: 1, none: 1 },
   });
-  expect(groups["oximeter, a picture of one"].photo.whole).toBe(1);
+  expect(groups["oximeter, a picture of one"].photo).toMatchObject({ whole: 1, marked: 1 });
   expect(groups.thermometer.numbers).toMatchObject({ right: 0, wrong: 0, markedWrong: 1 });
   expect(groups.thermometer.unit).toEqual({ right: 1, wrong: 0 });
-  expect(groups["thermometer, sideways"].photo.whole).toBe(1);
+  expect(groups["thermometer, sideways"].photo).toMatchObject({ whole: 0, marked: 1 });
   expect(groups.scale).toMatchObject({ photo: { whole: 1 }, unit: { right: 1, wrong: 0 } });
   expect(groups.glucose).toMatchObject({ answered: 1, scored: 0, kind: { right: 0, wrong: 0, none: 1 } });
 });
@@ -304,7 +307,7 @@ test("a picture whose asks, as the app makes them, take over ten seconds is coun
   const groups = scoreSet(
     [
       photo("a", "cuff", answers(["cuff", "cuff"], [good, good, good], 1.9)),
-      photo("b", "cuff", answers(["cuff", "cuff"], [good, good, good], 2.1)),
+      photo("b", "cuff", answers(["cuff", "cuff"], [good, good, good], 2.6)),
       // A third kind ask the app would not make (the first two agree) is not counted in.
       photo("c", "cuff", answers(["cuff", "cuff", "cuff"], [good, good, good], 1.9)),
     ],

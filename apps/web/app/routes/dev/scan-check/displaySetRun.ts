@@ -69,10 +69,13 @@ export type SetDone =
       stopped: boolean;
     };
 
+/** A set's list asks: one more than the app makes, so the scorer can still say what a further ask would buy. */
+const SET_LIST_ASKS = 3;
+
 /**
  * Reads every picture of `folder` still to ask, the screen kept on from the start to whatever end: the kind
- * twice (a third time when those two differ, as the app asks) and the list three times, so both are scored on
- * every picture.
+ * twice (a third time when those two differ, as the app asks) and the list `SET_LIST_ASKS` times, so both are
+ * scored on every picture.
  */
 export async function readSet(
   plugin: DisplaySetsPlugin,
@@ -115,7 +118,7 @@ export async function readSet(
         // As the app does: once more when those differ, so the scorer has the answer the app would have had.
         if (!kindAnswersAgree(kindRuns.map((one) => ("text" in one ? one.text : null))))
           kindRuns.push(await run("kind"));
-        for (let ask = 0; ask < DISPLAY_ASKS.list; ask += 1) listRuns.push(await run("list"));
+        for (let ask = 0; ask < SET_LIST_ASKS; ask += 1) listRuns.push(await run("list"));
       } finally {
         await asker.drop();
       }

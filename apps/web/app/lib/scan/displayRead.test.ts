@@ -54,15 +54,15 @@ beforeEach(async () => {
 afterEach(() => vi.clearAllMocks());
 
 describe("reading a photo of a device's screen", () => {
-  it("asks the kind twice, then the numbers three times, and names them", async () => {
+  it("asks the kind twice, then the numbers twice, and names them", async () => {
     phone.kinds = ["cuff", "Cuff\n"];
-    phone.lists = [CUFF, CUFF, CUFF];
+    phone.lists = [CUFF, CUFF];
     expect(await display.readDisplay(PHOTO)).toEqual({
       kind: "cuff",
-      answers: [CUFF, CUFF, CUFF],
+      answers: [CUFF, CUFF],
       named: { values: { systolic: 120, diastolic: 80, heartRate: 72 }, look: [] },
     });
-    expect(phone.log).toEqual(["hold JPEG", "kind", "kind", "list", "list", "list", "drop"]);
+    expect(phone.log).toEqual(["hold JPEG", "kind", "kind", "list", "list", "drop"]);
   });
 
   it("asks the kind a third time only when the first two differ", async () => {
@@ -70,7 +70,7 @@ describe("reading a photo of a device's screen", () => {
     phone.lists = ["97\n64", "97\n64", "97\n64"];
     const read = await display.readDisplay(PHOTO);
     expect(read).toMatchObject({ kind: "oximeter", named: { values: { spo2: 97, heartRate: 64 } } });
-    expect([asks("kind"), asks("list")]).toEqual([3, 3]);
+    expect([asks("kind"), asks("list")]).toEqual([3, 2]);
   });
 
   it("lists nothing when no kind settles, and leaves the kind to the person", async () => {
@@ -97,20 +97,21 @@ describe("reading a photo of a device's screen", () => {
   });
 
   it("asks no kind when the caller knows it", async () => {
-    phone.lists = ["98.6", "98.6", "98.6"];
+    phone.lists = ["98.6", "98.6"];
     expect(await display.readDisplay(PHOTO, { known: "thermometer" })).toEqual({
       kind: "thermometer",
-      answers: ["98.6", "98.6", "98.6"],
-      named: { values: { temperature: 98.6 }, look: [], unit: "F" },
+      answers: ["98.6", "98.6"],
+      // A temperature is always for the person to look at.
+      named: { values: { temperature: 98.6 }, look: ["temperature"], unit: "F" },
     });
-    expect(phone.log).toEqual(["hold JPEG", "list", "list", "list", "drop"]);
+    expect(phone.log).toEqual(["hold JPEG", "list", "list", "drop"]);
   });
 
   it("keeps the other answers when one list ask fails, and offers nothing it left in doubt", async () => {
-    phone.lists = [CUFF, null, CUFF];
+    phone.lists = [CUFF, null];
     expect(await display.readDisplay(PHOTO, { known: "cuff" })).toEqual({
       kind: "cuff",
-      answers: [CUFF, null, CUFF],
+      answers: [CUFF, null],
       named: { values: {}, look: ["systolic", "diastolic", "heartRate"] },
     });
   });
@@ -121,7 +122,7 @@ describe("reading a photo of a device's screen", () => {
     expect(await display.readDisplay(new Blob([]), { known: "cuff" })).toEqual({ failed: true });
     phone.holds = false;
     expect(await display.readDisplay(PHOTO, { known: "cuff" })).toEqual({ failed: true });
-    expect(asks("list")).toBe(3);
+    expect(asks("list")).toBe(2);
   });
 
   it("lets the picture go after a read, a failure and a throw", async () => {
@@ -136,7 +137,7 @@ describe("reading a photo of a device's screen", () => {
 
   it("reads one picture at a time: the phone holds only one", async () => {
     phone.kinds = ["cuff", "cuff"];
-    phone.lists = [CUFF, CUFF, CUFF, "97\n64", "97\n64", "97\n64"];
+    phone.lists = [CUFF, CUFF, "97\n64", "97\n64"];
     const [first, second] = await Promise.all([
       display.readDisplay(PHOTO),
       display.readDisplay(PHOTO, { known: "oximeter" }),
@@ -156,7 +157,7 @@ describe("reading a photo of a device's screen", () => {
     expect(display.namedAs(read, "oximeter")).toEqual({
       kind: "oximeter",
       answers: read.answers,
-      named: { values: { spo2: 97, heartRate: 64 }, look: [] },
+      named: { values: { spo2: 97, heartRate: 64 }, look: ["spo2", "heartRate"] },
     });
     expect(phone.log).toHaveLength(before);
   });
