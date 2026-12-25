@@ -14,9 +14,9 @@ const PLACE: Record<QuickEntrySize, { alone: string; beside: string }> = {
 };
 
 /** The textarea's right padding for this many buttons inside its border. */
-export const BUTTON_ROOM: Record<QuickEntrySize, readonly [string, string, string]> = {
-  md: ["", "pr-11", "pr-22"],
-  lg: ["", "pr-16", "pr-30"],
+export const BUTTON_ROOM: Record<QuickEntrySize, readonly [string, string, string, string]> = {
+  md: ["", "pr-11", "pr-22", "pr-33"],
+  lg: ["", "pr-16", "pr-30", "pr-44"],
 };
 
 /**

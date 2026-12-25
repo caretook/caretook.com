@@ -1,6 +1,6 @@
-# Assistant (quick entry and its actions)
+# Assistant (quick entry, actions)
 
-**Users see Jot** (`JOT`), code `quickEntry*`. **No remote AI**; English; voice dictates.
+**Users see Jot** (`JOT`), code `quickEntry*`. **No remote AI**; English; [voice](jot-microphone.md).
 
 - **Actions** (`db/schema/assistant/assistantActions.ts`, client-safe): `assistantActionZSchema`, a union of seven kinds; all but `addTodo` have `occurredAt`. `actionDocument` gives the document either writes. **Actions carry no ids or device-only data**: the server runs them too.
 - **The parser** (`schema/quickEntry.ts`, pure): `parseQuickEntry(text, context)` → `{ parts: [{ text, readings: [{ kind, label, actions, confidence, warnings }] }] }`. Context: units, meds, providers, `now`, zone, `page`.
@@ -33,7 +33,7 @@
 - **Notes are past-only.** A line with `noteAhead` ("tomorrow", "in 2 hours"; a time by a non-visit appointment word, or still to come today, past the 5-minute skew) gives `addTodo`: the line less its time words, with `dueOn` (and `dueTime`). Cards: Todo, Note (now), Event. A forced `n:` line ahead is a blocked note; a bare time ahead, only an event alternative.
 - **After save:** one note or event opens its page's empty field (`quickEntryLanding.ts`); your first note in the group stays put (`staysPut`).
 - **The draft:** the first new medication or provider (`quickEntryNewItem.ts`; writers only), else the first event with a provider and no text (`markDraft`). Save writes the other cards, then opens it (an `EventDraft` in history). See [live-notes](live-notes.md).
-- **Undo after Save** (20 s) soft-deletes the batch.
+- **Undo after Save** (20 s) soft-deletes it.
 - **Commands** (`readCommand`, `quickEntryGoTo.ts`): read whole before splitting; device only. go to / jump to / show + a day (**viewer's** zone; future blocked) or + a page (`QUICK_ENTRY_PAGES`); a whole line in `HELP_PHRASES` is the cheat sheet; `NEW_TAB_PHRASES` set `newTab`. `runCommand` opens the URL.
 - **The sheet** (`QuickEntrySheet`): the box in a `Sheet` (`openQuickEntry`; iPhone focus: `afterSheetPaints`); Save closes it ([lines](scan-pages.md) no), Undo in its toast, not a Given all's. Keys: `/` outside a field, Cmd/Ctrl+K, where the button shows, not in a layer. **Readers** (`!canLog`): only `READER_REFUSAL`.
 - **Page context** (`pageContextFor` → `context.page`): a provider's page links a note or event naming none, a visit verb their event; a medication's page makes a dose line naming none ("gave 1", "skipped") its dose. A named one wins.
