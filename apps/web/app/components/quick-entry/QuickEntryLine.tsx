@@ -53,9 +53,17 @@ export const toCheck = (line: WaitingScan): ScanMatch | null => {
   return reading && holds(reading) ? reading : null;
 };
 
-/** Shown as lab results it may not be: neither of its ways on is the main one. */
+/**
+ * Shown as lab results, or as a medicine's label, it may not be (too few results; fewer than two things only a
+ * label has, B-3669): neither of its ways on is the main one.
+ */
 const isMaybe = (line: WaitingScan, reading: ScanMatch | null) =>
-  line.as === "labResults" && reading?.rows === "many" && isMaybeLabs(reading.found);
+  (line.as === "labResults" && reading?.rows === "many" && isMaybeLabs(reading.found)) ||
+  // Only of a photo, a file or pasted words: what the camera followed live was held up to it as a label.
+  (line.as === "medicationLabel" &&
+    !!line.found?.still &&
+    reading?.rows === "one" &&
+    !!(reading.draft as ScannedMedication).maybe);
 
 /** What a line is, in two pieces: its title, and what is under it. */
 export function useLineWords() {
@@ -98,9 +106,8 @@ export function useLineWords() {
         };
       const { name, strength, nameRead } = reading.draft as ScannedMedication;
       const said = name ? medicationTitle({ name, strength }) : nameRead?.text;
-      return said
-        ? { title: said, under: t(`jot.kind.${as}`) }
-        : { title: t(`jot.kind.${as}`), under: words };
+      const kind = t(isMaybe(line, reading) ? "jot.maybeLabel" : `jot.kind.${as}`);
+      return said ? { title: said, under: kind } : { title: kind, under: words };
     },
     [t],
   );
@@ -240,6 +247,7 @@ export function QuickEntryLine({
       ref={box}
       className="rounded-box bg-base-100 border-base-300 border p-3"
       data-quick-line={line.refused ? "refused" : line.found ? line.as : "reading"}
+      data-quick-maybe={reading && isMaybe(line, reading) ? "" : undefined}
       aria-labelledby={id}
     >
       <div className="flex items-start gap-2">

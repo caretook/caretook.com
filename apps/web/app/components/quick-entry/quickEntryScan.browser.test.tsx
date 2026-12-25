@@ -150,6 +150,32 @@ afterEach(() => {
 });
 
 describe("Jot's lines", () => {
+  // flow1 (2026-12-24): a note that names a medicine was shown as a label, sure.
+  test("asks of a text that names a medicine and shows too little of a label, and is sure of one that shows more", async () => {
+    await open();
+    await paste([{ text: "Aspirin 81 mg tablet" }, { text: "Take 1 tablet daily" }]);
+    await expect.poll(lines).toEqual(["medicationLabel"]);
+    await expect.poll(() => all()[0]?.dataset.quickMaybe).toBe("");
+    await paste([
+      { text: "Aspirin 81 mg tablet" },
+      { text: "Take 1 tablet daily" },
+      { text: "QTY: 30" },
+      { text: "RX# 4420917" },
+    ]);
+    await expect.poll(lines).toEqual(["medicationLabel", "medicationLabel"]);
+    await expect.poll(() => all()[0]?.dataset.quickMaybe).toBeUndefined();
+  });
+
+  test("a photo that only may be a label is kept as its line at once, never shown as a label read for sure", async () => {
+    await open();
+    await scanPhoto([{ text: "Aspirin 81 mg tablet" }, { text: "Take 1 tablet daily" }]);
+    await found(() => document.querySelector("[data-scan-taken]"));
+    expect(document.querySelectorAll('[data-scan-field="read"]')).toHaveLength(0);
+    await userEvent.click(inScan("Done"));
+    await expect.poll(lines).toEqual(["medicationLabel"]);
+    await expect.poll(() => all()[0]?.dataset.quickMaybe).toBe("");
+  });
+
   test("a pasted list is a line and leaves the box as it was; Check saves it there, with Undo on the line", async () => {
     const device = await open();
     const aspirin = () =>

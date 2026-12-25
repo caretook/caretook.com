@@ -277,6 +277,8 @@ export const scan = defineNamespace("scan", {
     },
     // Lab results may be read in it, too few for sure.
     maybeLabs: "Maybe a lab report",
+    // A medicine is named, with too little else to say it is a label.
+    maybeLabel: "Maybe a medicine label",
     dates_one: "{{count}} date",
     dates_other: "{{count}} dates",
     medications_one: "{{count}} medication",

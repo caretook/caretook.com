@@ -28,7 +28,7 @@ const READERS: readonly ScanReader[] = [
   {
     kind: "medicationLabel",
     target: label,
-    weigh: (text) => weighLabel(label.read(text), weighList(list.readRows(text))),
+    weigh: (text) => weighLabel(label.read(text), weighList(list.readRows(text)), text),
   },
   { kind: "medicationList", target: list, weigh: (text) => weighList(list.readRows(text)) },
   { kind: "contacts", target: contacts, weigh: (text) => weighContacts(contacts.readRows(text)) },
@@ -80,6 +80,47 @@ describe("whatIsIt", () => {
     expect(kinds(typed("TYLENOL", "Acetaminophen 500 mg", "Take 2 tablets every 6 hours"))).toEqual([
       "medicationLabel",
     ]);
+  });
+
+  // flow1 (2026-12-24): a sticky note that names a medicine was shown as a sure label.
+  it("says a text may be a label, not that it is one, until it shows two things only a label has", () => {
+    const draftOf = (lines: readonly ScanLine[]) => label.toDraft(label.read(textOf(lines)), textOf(lines));
+    expect(draftOf(typed("Lisinopril 10 mg tablet", "Take 1 tablet by mouth daily")).maybe).toBe(true);
+    expect(draftOf(typed("pick up lisinopril 10 mg", "ask Dr. Lark about refills")).maybe).toBe(true);
+    // One such thing is in many a note; two are a label's.
+    expect(draftOf(typed("Lisinopril 10 mg tablet", "Take 1 tablet by mouth daily", "QTY: 30")).maybe).toBe(
+      true,
+    );
+    expect(
+      draftOf(typed("Lisinopril 10 mg tablet", "Take 1 tablet by mouth daily", "QTY: 30", "RX# 4420917"))
+        .maybe,
+    ).toBeUndefined();
+    expect(
+      draftOf(
+        typed(
+          "Patient: AVERY SAMPLEWOOD",
+          "Lisinopril 10 mg tablet",
+          "Take 1 tablet daily",
+          "Discard after 03/01/2027",
+        ),
+      ).maybe,
+    ).toBeUndefined();
+    // A label the careful rules read little of stays a question.
+    for (const one of SCAN_LABELS.filter((label) => !label.hard))
+      expect([one.id, draftOf(one.lines).maybe]).toEqual([one.id, undefined]);
+  });
+
+  it("takes a package's Drug Facts for a label, though it names two medicines", () => {
+    const box = typed(
+      "Drug Facts",
+      "Active ingredients (in each tablet)",
+      "Acetaminophen 500 mg",
+      "Aspirin 250 mg",
+      "Directions",
+      "Take 2 tablets every 6 hours",
+    );
+    expect(kinds(box)[0]).toBe("medicationLabel");
+    expect(label.toDraft(label.read(textOf(box)), textOf(box)).maybe).toBeUndefined();
   });
 
   it("settles a tie by the order given, and leaves out what weighs nothing", () => {

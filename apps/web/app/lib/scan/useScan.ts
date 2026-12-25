@@ -325,7 +325,15 @@ export function useScan<Kind extends string>({
     const pages = pagesOf(text);
     const most = matches[0];
     if (!most && !takesWords) return setFileNote({ kind: "nothing" });
-    if (!most || !isOne(most)) {
+    // Where one scan follows another, a still that only may be a label (a note that names a medicine) is kept
+    // as a page is: shown read as a label, field by field, it would look sure.
+    const text1 = most && isOne(most) && onAnother ? forOne(most, { text, photo }) : null;
+    const unsure =
+      !!most &&
+      isOne(most) &&
+      !!text1 &&
+      !!(most.target.toDraft(most.target.read(text1), text1) as { maybe?: true }).maybe;
+    if (!most || !isOne(most) || unsure) {
       setPhase("sorting");
       const readings = await readingsOf({ text, photo }, matches);
       if (mine !== turn.current) return;
@@ -334,7 +342,7 @@ export function useScan<Kind extends string>({
       // Where one scan follows another it is kept at once, and the scan stops on it: it never starts again by
       // itself, and the screen says what was read until the person says which way on.
       hand(found, { seen: text, record: {} });
-      setKind(sorts ? { is: "page", byHand: false } : null);
+      setKind(sorts && !unsure ? { is: "page", byHand: false } : null);
       setTaken(true);
       if (!followed) return;
       setResting(true);

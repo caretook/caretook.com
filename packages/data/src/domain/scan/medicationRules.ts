@@ -238,10 +238,15 @@ const SPANISH_FORMS: Record<string, MedicationForm> = {
   inhalador: "inhaler",
   gotas: "drops",
   crema: "cream",
-  pomada: "cream",
 };
 /** What a label says a form by that a person typing wouldn't: "100 UNITS/ML PEN". */
 const LABEL_FORMS: Record<string, MedicationForm> = {
+  // No form of its own in the app yet, and never a cream, a liquid or an inhaler: "other".
+  ointment: "other",
+  pomada: "other",
+  spray: "other",
+  sprays: "other",
+  powder: "other",
   pen: "injection",
   pens: "injection",
   syringe: "injection",
@@ -253,13 +258,12 @@ const LABEL_FORMS: Record<string, MedicationForm> = {
 /** The form a printed word says ("TAB" is tablet). */
 export const formOf = (word: string): MedicationForm | undefined => {
   const folded = foldSearchText(word);
+  if (Object.hasOwn(LABEL_FORMS, folded)) return LABEL_FORMS[folded];
   return Object.hasOwn(FORM_WORDS, folded)
     ? FORM_WORDS[folded]
     : Object.hasOwn(SPANISH_FORMS, folded)
       ? SPANISH_FORMS[folded]
-      : Object.hasOwn(LABEL_FORMS, folded)
-        ? LABEL_FORMS[folded]
-        : undefined;
+      : undefined;
 };
 /** The one form the words say; two ("LIQUID GELS") say none. */
 const formIn = (text: string) => {
@@ -1752,6 +1756,8 @@ export function readLabel(
         (key === "quantity" &&
           !!value &&
           (quantities.some((one) => one?.includes(",")) || new Set(quantities.filter(Boolean)).size > 1)) ||
+        // A shop no row calls a pharmacy: a warning's row misread says "drug" after a word too.
+        (key === "pharmacyName" && !!value && !PHARMACY.test(value)) ||
         (key === "lastFilledOn" &&
           !!value &&
           ((!careful.lastFilledOn.value && !namedDate) ||

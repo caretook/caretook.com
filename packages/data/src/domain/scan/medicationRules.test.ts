@@ -816,6 +816,12 @@ describe("medicationTarget's rules, filling first", () => {
     expect(fill("Drug Facts", "DRUG: LISINOPRIL", "KEEP THIS DRUG AWAY").pharmacyName).toBeUndefined();
     expect(fill("RX ONLY", "LISINOPRIL DRUG").pharmacyName).toBeUndefined();
 
+    // Such a shop is a guess, marked: a warning's row misread may say "drug" after a word too.
+    const guessed = target({}, true).read({ lines: linesOf("MAPLE EXAMPLE DRUG", "QTY: 30"), barcodes: [] });
+    expect(guessed.doubt).toContain("pharmacyName");
+    const said = target({}, true).read({ lines: linesOf("MAPLE EXAMPLE PHARMACY", "QTY: 30"), barcodes: [] });
+    expect(said.doubt ?? []).not.toContain("pharmacyName");
+
     expect(fill("LISINOPRIL 10 MG TABLET", "#30").quantity).toBe("30");
     expect(fill("Lisinopril 10 mg Tab   #45").quantity).toBe("45");
     // A shop's own number is no count.
@@ -825,6 +831,9 @@ describe("medicationTarget's rules, filling first", () => {
     expect(fill("No 7719", "RX# 4420917").rxNumber).toBe("4420917");
 
     expect(fill("INSULIN EXAMPLE 100 UNITS/ML PEN").form).toBe("injection");
+    // An ointment is no cream, and the app has no form for it, a spray or a powder yet.
+    expect(fill("MUPIROCIN 2 % OINTMENT").form).toBe("other");
+    expect(fill("FLUTICASONE 50 MCG NASAL SPRAY").form).toBe("other");
     expect(fill("ESTRADIOL 0.05 MG/24 HR PATCH")).toMatchObject({ strength: "0.05 mg/24 hr", form: "patch" });
   });
 
