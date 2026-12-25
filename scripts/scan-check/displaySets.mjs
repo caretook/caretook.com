@@ -34,6 +34,8 @@ import {
   DISPLAY_ANSWERS_KIND,
   DISPLAY_SET_NAMES,
   DISPLAY_SETS,
+  LIVE_SET,
+  LIVE_SET_NAME,
   SHEET_SET,
   SHEET_SET_NAME,
   TEXT_SET_NAMES,
@@ -62,20 +64,24 @@ const TRUTH_FILE = "truth.json";
 export const SECONDS_BAR = 10;
 
 const isSheets = (set) => set === SHEET_SET_NAME;
-/** A set with plain names and no score here: made-up pages, or the sheets. */
-const isText = (set) => TEXT_SET_NAMES.includes(set) || isSheets(set);
+const isLive = (set) => set === LIVE_SET_NAME;
+/** A set with plain names and no score here: made-up pages, the sheets, or the live view's stills. */
+const isText = (set) => TEXT_SET_NAMES.includes(set) || isSheets(set) || isLive(set);
 const known = (set) => {
   if (isSheets(set)) return SHEET_SET;
+  if (isLive(set)) return LIVE_SET;
   if (isText(set)) return TEXT_SETS[set];
   if (!DISPLAY_SET_NAMES.includes(set))
     throw new Error(
-      `no such set: one of ${[...DISPLAY_SET_NAMES, ...TEXT_SET_NAMES, SHEET_SET_NAME].join(", ")}`,
+      `no such set: one of ${[...DISPLAY_SET_NAMES, ...TEXT_SET_NAMES, SHEET_SET_NAME, LIVE_SET_NAME].join(", ")}`,
     );
   return DISPLAY_SETS[set];
 };
 /** A made-up page's picture, and the still reader's answer for one. */
 const isPageName = (name) => /^[A-Za-z0-9-]{1,64}\.(jpg|png)$/.test(name);
 const isTextName = (name) => /^[A-Za-z0-9-]{1,64}((\.full)?\.text|\.sheet)\.json$/.test(name);
+/** A still the label check took from its live view: the one picture that is fetched, since it is made there. */
+const isLiveName = (name) => /^live-[0-9]{1,15}\.jpg$/.test(name);
 /** A sheet's note: its picture's name with `.json`, never an answers file or the truth. */
 const isNoteOf = (pages) => (name) =>
   name.endsWith(".json") && pages.some((page) => page.replace(/\.(jpg|png)$/, ".json") === name);
@@ -158,7 +164,11 @@ export function fetchSet(run, phone, dir, set, temp) {
   }
   if (!listed) return { answers: null };
   let answers = 0;
-  const wanted = isText(set) ? isTextName : (one) => isPhotoName(one) && isModelName(one);
+  const wanted = isLive(set)
+    ? isLiveName
+    : isText(set)
+      ? isTextName
+      : (one) => isPhotoName(one) && isModelName(one);
   for (const name of listed.filter(wanted)) {
     const file = join(temp, name);
     copyFromPhone(run, phone, `${phoneFolder(set)}/${name}`, file);

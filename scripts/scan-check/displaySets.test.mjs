@@ -122,6 +122,18 @@ test("the sheets go over with their notes, never the truth, and the model's and 
   expect(readFileSync(join(folder, "hand-one.sheet.json"), "utf8")).toContain("caretook-sheet-model");
 });
 
+test("the live view's stills are fetched, and nothing is ever sent to their folder", () => {
+  const dir = temp();
+  const ON = "Library/Application Support/display-try/live-photos";
+  const phone = phoneWith({
+    [`${ON}/live-1700000000000.jpg`]: Buffer.from([7]),
+    [`${ON}/other.jpg`]: Buffer.from([8]),
+  });
+  expect(() => sendSet(phone.run, { id: "p" }, dir, "live")).toThrow("nothing to send");
+  expect(fetchSet(phone.run, { id: "p" }, dir, "live", temp())).toEqual({ answers: 1 });
+  expect(readFileSync(join(setFolder(dir, "live"), "live-1700000000000.jpg"))).toEqual(Buffer.from([7]));
+});
+
 test("a phone that doesn't answer is said as that, never as a folder to make", () => {
   const dir = temp();
   aSet(dir);

@@ -78,6 +78,18 @@ export const SHEET_TEXT_BUTTON = "Read the sheets as text";
 export const SHEET_ANSWERS_KIND = "caretook-sheet-model" as const;
 export const SHEET_ANSWERS_ASKS = "sheet-1" as const;
 
+/**
+ * Stills taken from the app's own live camera view in the label check (B-3803, a test of their size and
+ * sharpness): `live-<time>.jpg`, kept on the phone and fetched by the Mac, never sent to it.
+ */
+export const LIVE_SET_NAME = "live" as const;
+export const LIVE_SET = {
+  phone: "display-try/live-photos",
+  mac: "live-photos",
+  button: "Photo from the live view",
+  sent: false,
+} as const satisfies DisplaySet;
+
 /** One button reads them all, and the Mac sends and fetches them all under this one name. */
 export const TEXT_SETS_ALL = "pages" as const;
 export const TEXT_SETS_BUTTON = "Read the made-up pages as text";

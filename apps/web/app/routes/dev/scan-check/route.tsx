@@ -16,6 +16,7 @@ import {
   withoutText,
   wordsFound,
 } from "./scanCheck";
+import { LIVE_SET } from "./displaySetNames";
 import { Start } from "./start";
 
 // The scan's own check, in a check build only (scripts/build/native.mjs
@@ -40,7 +41,30 @@ const shortLine = (
   return `${name}: ${wordsFound(scores)}% of words; fields ${right} right, ${wrong} wrong, ${empty} empty`;
 };
 
+type LivePlugin = {
+  take(options: {
+    folder: string;
+    id: string;
+  }): Promise<{ ok: true; width: number; height: number; bytes: number } | { failed: string }>;
+};
+/** One still from the live view, kept on the phone: what it says is the photo's size, or why there is none. */
+async function takeLive(): Promise<string> {
+  try {
+    const { registerPlugin } = await import("@capacitor/core");
+    const said = await registerPlugin<LivePlugin>("LivePhoto").take({
+      folder: LIVE_SET.phone,
+      id: `live-${Date.now()}`,
+    });
+    return "failed" in said
+      ? `No photo from the live view (${said.failed}).`
+      : `Photo from the live view: ${said.width} × ${said.height} pixels, ${Math.round(said.bytes / 1024)} KB, kept for the Mac.`;
+  } catch {
+    return "This build can't take a photo from the live view.";
+  }
+}
+
 function Check() {
+  const [still, setStill] = useState<string | null>(null);
   const [step, setStep] = useState<Step>("ready");
   const [noticeDue, setNoticeDue] = useState(readerNoticeDue);
   const [seen, setSeen] = useState(0);
@@ -182,9 +206,14 @@ function Check() {
             </Button>
           </>
         ) : pointing ? (
-          <p role="status">
-            Keep pointing: {Math.min(seen, LABEL_COUNT)} of {LABEL_COUNT} labels.
-          </p>
+          <>
+            <p role="status">
+              Keep pointing: {Math.min(seen, LABEL_COUNT)} of {LABEL_COUNT} labels.
+            </p>
+            {/* A test of a photo taken inside the app (B-3803): its size is said, the photo kept for the Mac. */}
+            <Button onClick={() => void takeLive().then(setStill)}>{LIVE_SET.button}</Button>
+            {still && <p role="status">{still}</p>}
+          </>
         ) : step === "files" ? (
           <p role="status">You can put the phone down. Scoring…</p>
         ) : (
