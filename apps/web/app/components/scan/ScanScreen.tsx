@@ -49,6 +49,19 @@ export type ScanAnother<Kind extends string> = {
   onRetake: () => void;
 };
 
+/**
+ * The place reads devices' screens too (a cuff, an oximeter), from the picture itself and by its own reader: the
+ * seam to it. A photo nothing here places, or any photo once the person said "Device", goes to `onPhoto`.
+ */
+export type ScanDevice = {
+  onPhoto: (picture: Blob) => void;
+  /** What was taken, drawn by its owner: it stands in the lower half while `count` is over none. */
+  strip: ReactNode;
+  count: number;
+  /** Done with photos taken and nothing else in hand: their check opens. */
+  onCheck: () => void;
+};
+
 /** The words a caller gives its scan. */
 export type ScanWords = {
   title: string;
@@ -77,6 +90,8 @@ type Props<Kind extends string> = {
    * over here and starts the next with the camera still on. `waiting`: how many it holds, said on the screen.
    */
   another?: ScanAnother<Kind>;
+  /** Devices' screens are read here too, by their own reader. */
+  device?: ScanDevice;
   onDone: (found: ScanFound<Kind>) => void;
   onCancel: () => void;
 };
@@ -115,6 +130,7 @@ function Screen<Kind extends string>({
   loading,
   canCapture,
   another,
+  device,
   onDone,
   onCancel,
 }: Props<Kind> & { canCapture: boolean }) {
@@ -131,6 +147,7 @@ function Screen<Kind extends string>({
     canCapture,
     loading,
     onDone,
+    takesPicture: device?.onPhoto,
     onAnother:
       another &&
       ((found: ScanFound<string>) => {
@@ -187,11 +204,14 @@ function Screen<Kind extends string>({
   const sorts = live && scan.kind !== undefined;
   // Until a label is in hand a photo is the way on for everything else, and the one primary; then Done is.
   const photoLeads = sorts && scan.kind !== "label" && !scan.taken;
+  /** Devices' photos wait for their check. */
+  const devicesTaken = !!device && device.count > 0;
   const done = (
     <Button
       variant={photoLeads ? undefined : "primary"}
       disabled={busy || !scan.canFinish}
-      onClick={() => void scan.finish()}
+      // With nothing of a label read, Done is for the devices' photos that wait.
+      onClick={() => (devicesTaken && note.kind !== "read" ? device.onCheck() : void scan.finish())}
     >
       {t("done")}
     </Button>
@@ -248,8 +268,9 @@ function Screen<Kind extends string>({
       </Button>
       <Button
         variant={photoLeads && !has ? undefined : "primary"}
-        disabled={busy || !(has || kept.length > 0)}
-        onClick={() => (has ? void scan.finish() : another.onAll())}
+        disabled={busy || !(has || kept.length > 0 || devicesTaken)}
+        // What is in hand first; then the devices' photos, whose check comes back here; then what was kept.
+        onClick={() => (has ? void scan.finish() : devicesTaken ? device.onCheck() : another.onAll())}
       >
         {t("done")}
       </Button>
@@ -553,8 +574,9 @@ function Screen<Kind extends string>({
                     name="scan-kind"
                     labelledBy={kindId}
                     options={[
-                      { value: "label", label: t("kind.label") },
-                      { value: "page", label: t("kind.page") },
+                      ...(device ? [{ value: "device" as const, label: t("kind.device") }] : []),
+                      { value: "label" as const, label: t("kind.label") },
+                      { value: "page" as const, label: t("kind.page") },
                     ]}
                     value={scan.kind ?? null}
                     onChange={(is) => {
@@ -604,6 +626,10 @@ function Screen<Kind extends string>({
                     ? null
                     : status
                   : status}
+              {/* What was taken of devices, as their own reader draws it: until a label is what is in hand. */}
+              {devicesTaken && !scan.taken && scan.kind !== "label" && (
+                <div data-scan-devices="">{device.strip}</div>
+              )}
               {/* With no picture there is no band: what it would say is said here, over what it speaks of. */}
               {!sorts && another && scan.taken && saidHere(t("another.taken"))}
               {!sorts && between && handed && kept[0] && saidHere(kept[0].says)}
@@ -613,9 +639,10 @@ function Screen<Kind extends string>({
                   ? kept.length
                     ? keptList
                     : // One quiet line says what the camera is for: no kind is asked.
-                      note.kind !== "stopped" && (
+                      note.kind !== "stopped" &&
+                      !devicesTaken && (
                         <p className="text-muted text-sm" data-scan-for="">
-                          {t("kind.forWhat")}
+                          {t(device ? "kind.forWhatDevice" : "kind.forWhat")}
                         </p>
                       )
                   : // With no camera to tell a kind, what was scanned is listed between scans all the same.

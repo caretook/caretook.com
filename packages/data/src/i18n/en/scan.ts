@@ -58,6 +58,9 @@ export const scan = defineNamespace("scan", {
     flat: "Fill the outline, then take a photo",
     // Under the picture as it opens: what the camera is for. No kind is asked.
     forWhat: "A label, a list or report.",
+    // Where devices' screens are read too.
+    forWhatDevice: "A device, a label, a list or report.",
+    device: "Device",
     // Beside the kind's name: shows the kinds to pick from.
     change: "Change",
   },
