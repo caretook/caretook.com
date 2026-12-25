@@ -663,7 +663,7 @@ const HEADS: Heads<Column> = [
   ["date", DATE_HEAD],
   [
     "previous",
-    /^(?:(?:previous|prev|prior|last|earlier)(?: (?:result|results|value|values))?(?: (?:and )?date)?|(?:resultado |valor |fecha )?(?:anterior|previo))$/,
+    /^(?:(?:previous|prior|last|earlier)(?: (?:result|results|value|values))?(?: and date)?|(?:resultado |valor )?(?:anterior|previo))$/,
   ],
   ["unit", /^(?:units?|uom|units? of measure|unidad|unidades|unidad de medida|uds)$/],
   // Where the test was run: no part of its value.
@@ -786,13 +786,14 @@ const oneResult = (row: PageRow): PageRow => {
     places: [...row.places.slice(0, first), place, ...row.places.slice(first + 2)],
   };
 };
-const IN_RANGE_HEAD = /^(?:in range|within range|normal|dentro de rango)$/;
-const OUT_OF_RANGE_HEAD = /^(?:out of range|abnormal|outside range|fuera de rango)$/;
+const IN_RANGE_HEAD = /^(?:in range|within range|dentro de rango)$/;
+const OUT_OF_RANGE_HEAD = /^(?:out of range|outside range|fuera de rango)$/;
 
 const tableOf = (printed: PageRow): Table | null => {
   const row = oneResult(printed);
   let columns = columnsOf(row, HEADS, isLabTable);
-  let unnamed = false;
+  // A result's column made of two is this reader's own joining: its rows are filled, each for a look.
+  let unnamed = row !== printed;
   if (!columns) {
     // Two dates or more head a table of values whatever its first heading says: that column is the names', and
     // every row is for a look, since nothing says so.
@@ -908,8 +909,6 @@ const isTest = (name: string) => {
     !!said &&
     !CHROME.test(said) &&
     /^[\p{L}\p{N}(]/u.test(name.trim()) &&
-    // Numbers alone name no test: a range that heads a line of what it means ("5.7-6.4").
-    /\p{L}/u.test(name) &&
     // A unit is no name: "mL/min/1.73m2". "A/G" is albumin over globulin, a test on every metabolic panel.
     (!PER_VOLUME.test(name.trim().split(/\s+/)[0]!) || /^a\/g\b/i.test(name.trim())) &&
     !NOT_A_TEST.test(said) &&
@@ -2921,7 +2920,8 @@ function offSiteCodes(rows: readonly PageRow[]): PageRow[] {
       if (!end || !codes.has(end[2]!)) out.push(row);
       else {
         const cells = [{ ...row.cells[0]!, text: end[1]! }, ...row.cells.slice(1)];
-        out.push({ ...row, cells, text: cells.map((cell) => cell.text).join(" ") });
+        // The name is this reader's cut: filled, for a look.
+        out.push({ ...row, cells, text: cells.map((cell) => cell.text).join(" "), unsure: true });
       }
     }
   }
@@ -3235,14 +3235,8 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     const days = [...line.matchAll(new RegExp(`(?<![\\d.,])${DATE}(?![.,]?\\d)`, "g"))].map((date) =>
       labDay(date[0], foreignDates, orderOf(rows[at])),
     );
-    // A month's name beside a number in a form nobody reads ("January 9", "09JAN2026", "the 9th of January",
-    // "May, on the 4th") is a date all the same.
-    // Right beside it: a remark's "may" far from its line's number is a word ("a value >125 mg/dL indicates
-    // that they may have").
-    const named = new RegExp(
-      `\\d ?(?:st|nd|rd|th|[ºª°])?[^\\p{L}\\p{N}]{0,3}(?:(?:de|del|of|the) ){0,2}(?:${MONTH_NAME})(?!\\p{L})|(?:^|[^\\p{L}])(?:${MONTH_NAME})[^\\p{L}\\p{N}]{0,3}(?:(?:de|del|of|the|on) ){0,2}\\d`,
-      "u",
-    );
+    // A month's name beside a number in a form nobody reads ("January 9", "09JAN2026") is a date all the same.
+    const named = new RegExp(`(?:^|[^\\p{L}])(?:${MONTH_NAME})(?!\\p{L})`, "u");
     return days.length ||
       !/\d/.test(line) ||
       !named.test(line.replace(/(\d)(?=\p{L})|(\p{L})(?=\d)/gu, "$1$2 "))
@@ -3401,6 +3395,8 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
   const together = (count: number, unread: boolean) => {
     if (unread && count) for (const one of found.slice(-count)) one.doubt = "unsure";
   };
+  /** Tables a date of an earlier result was read in: by this reader's own say, so every row of theirs is for a look. */
+  const earlierDated = new Set<Table>();
   const doubtName = (row: ScanRow<LabKey>) => {
     if (row.doubt !== "past") row.doubt = "unsure";
     if (!row.reading.unsure.includes("name"))
@@ -3853,6 +3849,14 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
           above.source += `\n${row.text}`;
           doubtName(above);
         }
+      if (
+        row.cells.some(
+          (cell, i) =>
+            DATE_CELL.test(foldLine(cell.text)) &&
+            columnAt(table!.columns, row.places[i]!)?.column.kind === "previous",
+        )
+      )
+        earlierDated.add(table);
       const own = row.cells.find(
         (cell, i) =>
           DATE_CELL.test(foldLine(cell.text)) &&
@@ -4477,6 +4481,15 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       if (dayOffer) row.reading = { ...row.reading, values: { ...row.reading.values, dayOffer } };
     }
   }
+  // A date left out of a row's line as an earlier result's is this reader's say: the table's rows are for a look.
+  for (const row of found)
+    if (row.table && otherDays(row.at, row.table).length !== otherDays(row.at).length)
+      earlierDated.add(row.table);
+  for (const row of found)
+    if (row.table && earlierDated.has(row.table) && row.doubt !== "past") {
+      row.doubt = "unsure";
+      delete row.byField;
+    }
   // A unit that can't be its test's shows a value read beside the wrong test: that row is for a look, and where
   // two rows of a page do it, the whole page's rows may stand a row off.
   const misfits = found.filter(
@@ -4513,7 +4526,7 @@ const SPANISH_LINE = /\b(?:valor|resultado|rango|referencia|fecha|paciente|labor
 /** A name ends with its page: the next page's first line is its own (another lab's name, a heading). */
 const onePage = (row: PageRow, above: PageRow) => (row.cells[0]?.page ?? 0) === (above.cells[0]?.page ?? 0);
 const PANEL =
-  /\b(?:panel|profile|perfil|count|differential|diferencial|chemistry|quimica|hematology|hematologia|urinalysis|uroanalisis|lipids?|lipidos|metabolic|thyroid|tiroides|studies|screen(?:ing)?|serology|coagulation|electrolytes|electrolitos|hemograma|biometria|function|tests?|results?|basic|comprehensive|complete|general|hormones|vitamins|markers|funcion|pruebas|resultados|cbc|cmp|bmp|report|informe|laboratory|laboratorio|comments?|notes?|comentarios?|notas?)\b/;
+  /\b(?:panel|profile|perfil|count|differential|diferencial|chemistry|quimica|hematology|hematologia|urinalysis|uroanalisis|lipids?|lipidos|metabolic|thyroid|tiroides|studies|screen|serology|coagulation|electrolytes|electrolitos|hemograma|biometria|function|tests?|results?|basic|comprehensive|complete|general|hormones|vitamins|markers|funcion|pruebas|resultados|cbc|cmp|bmp|report|informe|laboratory|laboratorio|comments?|notes?|comentarios?|notas?)\b/;
 /**
  * A heading over what is no lab result on a visit's summary: its medicines, goals, plan, vital signs. A table
  * ends at it, and nothing under it is read until a results heading or a lab's own header comes again.

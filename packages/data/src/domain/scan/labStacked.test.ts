@@ -174,18 +174,14 @@ describe("an earlier result with its own date beside it", () => {
         [values.name, values.result, values.flag ?? "-", values.day, doubt ?? "ticked"].join(" | "),
     );
 
-  it("is a past result on that day, under a heading of its own or the earlier result's", () => {
+  it("under a heading nobody knows its date is left unread: the row asks, and no earlier result is made of it", () => {
     expect(
       read(
         "Test | Result | Flag | Units | Reference Interval | Previous | Prev Date",
         "Calcium | 9.1 |  | mg/dL | 8.6-10.3 | 10.9 H | 11/28/25",
         "Ferritin | 44 |  | ng/mL | 15-150 |  | ",
       ),
-    ).toEqual([
-      "Calcium | 9.1 | - | 2026-05-21 | ticked",
-      "Calcium | 10.9 | high | 2025-11-28 | past",
-      "Ferritin | 44 | - | 2026-05-21 | ticked",
-    ]);
+    ).toEqual(["Calcium | 9.1 | - | 2026-05-21 | unsure", "Ferritin | 44 | - | 2026-05-21 | ticked"]);
   });
 
   it("with no date beside it, or two, it is no row: nothing says its day", () => {
@@ -524,5 +520,96 @@ describe("what a fifth reader found on ordinary pages, against the landed rules"
       line(286, 130, 9, "41.2 % 36.0-46.0"),
     );
     expect(rows.find((one) => one.startsWith("Hematocrit"))).toBe("Hematocrit | 41.2 | 2026-03-19 | ticked");
+  });
+});
+
+describe("what the last reader found on ordinary pages, against the landed rules", () => {
+  const X = [46, 230, 300, 360, 450];
+  /** A page of placed rows: a string is a line alone, an array a row of cells at `xs`. */
+  const placed = (xs: number[], ...lines: (string | string[])[]) =>
+    readLabReport(
+      page(
+        ...lines.flatMap((one, at) =>
+          typeof one === "string"
+            ? [line(46, 20 + 16 * at, 9, one)]
+            : one.flatMap((cell, i) => (cell ? [line(xs[i]!, 20 + 16 * at, 9, cell)] : [])),
+        ),
+      ),
+    ).map(({ doubt, reading: { values } }) =>
+      [values.name, values.result, values.flag ?? "-", doubt ? "asked" : "ticked"].join(" | "),
+    );
+  const DATE = "Collected: 03/19/2026";
+  const HEAD = ["Test", "Result", "Flag", "Units", "Reference Range"];
+
+  it("a test named by a number alone is a row", () => {
+    expect(
+      placed(X, DATE, HEAD, ["14", "1.6", "", "ug/mL", ">1.3"], ["19F", "1.9", "", "ug/mL", ">1.3"]).map(
+        (one) => one.split(" | ")[0],
+      ),
+    ).toEqual(["14", "19F"]);
+  });
+
+  it("a name whose two digits come off as a laboratory's code is filled and never ticked", () => {
+    const rows = placed(
+      X,
+      DATE,
+      HEAD,
+      ["HPV 16", "Not Detected", "", "", "Not Detected"],
+      ["HPV 18", "Not Detected", "", "", "Not Detected"],
+      "16 High risk type, linked with squamous cancer",
+      "18 High risk type, linked with glandular cancer",
+    );
+    expect(rows).toHaveLength(2);
+    expect(rows.filter((one) => one.endsWith("ticked"))).toEqual([]);
+  });
+
+  it("a date under the earlier results' column leaves every row of its table for a look", () => {
+    const rows = placed(
+      X,
+      DATE,
+      ["Test", "Result", "Previous", "Units", "Reference Range"],
+      ["Glucose", "118", "92", "mg/dL", "65-99"],
+      ["Sodium", "141", "139", "mmol/L", "135-145"],
+      ["", "", "02/11/2026"],
+      ["Glucose", "101", "92", "mg/dL", "65-99"],
+    );
+    expect(rows.map((one) => one.split(" | ").slice(0, 2).join(" "))).toEqual([
+      "Glucose 118",
+      "Sodium 141",
+      "Glucose 101",
+    ]);
+    expect(rows.filter((one) => one.endsWith("ticked"))).toEqual([]);
+  });
+
+  it("'Normal' and 'Abnormal' head no halves of a result's column: the table's own Result column is read", () => {
+    expect(
+      placed(
+        [46, 200, 300, 400, 480],
+        DATE,
+        ["Test", "Result", "Normal", "Abnormal"],
+        ["Protein", "Trace", "Negative", "A"],
+        ["Color", "Yellow", "Yellow", ""],
+      ).map((one) => one.split(" | ").slice(0, 2).join(" ")),
+    ).toEqual(["Protein Trace", "Color Yellow"]);
+  });
+
+  it("a result's column in two halves, whichever way round, fills its rows and ticks none", () => {
+    for (const rows of [
+      placed(
+        [46, 180, 250, 400, 232],
+        DATE,
+        ["Test", "Out of Range", "In Range", "Reference"],
+        ["HIV", "", "", "Non-reactive", "Non-reactive"],
+      ),
+      placed(
+        [40, 150, 230, 320, 400, 470],
+        DATE,
+        ["Test", "In Range", "Out of Range", "Result", "Units", "Reference"],
+        ["Nitrite", "Negative", "", "Negative", "", "Negative"],
+      ),
+    ]) {
+      expect(rows).toHaveLength(1);
+      expect(rows.filter((one) => one.endsWith("ticked"))).toEqual([]);
+    }
   });
 });

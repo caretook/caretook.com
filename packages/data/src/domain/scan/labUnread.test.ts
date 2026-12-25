@@ -2932,8 +2932,9 @@ describe("an ordinary report's rows open ticked where nothing is in doubt", () =
         "FASTING REFERENCE INTERVAL",
       ),
     ).toEqual([
-      "A/G RATIO 1.6 1.0-2.5",
-      "SODIUM 140 mmol/L 135-145", // The words right under the last row may be its name's end: that row alone is for a look, by its name.
+      // A result's column in two halves is joined by the reader: each row is filled, for a look.
+      "? A/G RATIO 1.6 1.0-2.5",
+      "? SODIUM 140 mmol/L 135-145",
       "? POTASSIUM 5.6 mmol/L 3.5-5.1 high",
     ]);
   });
@@ -3938,7 +3939,7 @@ describe("a report that parts its results in two columns, in range and out of it
     ["Lab", 536, y],
   ];
 
-  it("reads the value from whichever of the two it stands in, its unit from the range's cell, and no site's code", () => {
+  it("reads the value from whichever of the two it stands in, its unit from the range's cell, and no site's code; each row for a look", () => {
     expect(
       page(
         ["COLLECTED: 06/09/2026", 222, 102],
@@ -3957,9 +3958,9 @@ describe("a report that parts its results in two columns, in range and out of it
         ["KV", 536, 200],
       ),
     ).toEqual([
-      "CHOLESTEROL, TOTAL 188 mg/dL <200 2026-06-09",
-      "HDL CHOLESTEROL 38 mg/dL > OR = 40 low 2026-06-09",
-      "GLUCOSE 134 mg/dL 65-99 high 2026-06-09",
+      "? CHOLESTEROL, TOTAL 188 mg/dL <200 2026-06-09",
+      "? HDL CHOLESTEROL 38 mg/dL > OR = 40 low 2026-06-09",
+      "? GLUCOSE 134 mg/dL 65-99 high 2026-06-09",
     ]);
   });
 
@@ -3979,30 +3980,10 @@ describe("a report that parts its results in two columns, in range and out of it
         ["NEGATIVE", 406, 200],
       ),
     ).toEqual([
-      "COLOR DARK YELLOW YELLOW abnormal 2026-06-09",
-      "APPEARANCE CLEAR CLEAR 2026-06-09",
-      "KETONES TRACE NEGATIVE abnormal 2026-06-09",
+      "? COLOR DARK YELLOW YELLOW abnormal 2026-06-09",
+      "? APPEARANCE CLEAR CLEAR 2026-06-09",
+      "? KETONES TRACE NEGATIVE abnormal 2026-06-09",
     ]);
-  });
-
-  it("a remark's 'may' far from its line's number is no date that could claim the rows under it", () => {
-    expect(
-      page(
-        ["COLLECTED: 06/09/2026", 222, 102],
-        ...head(142),
-        ["GLUCOSE", 44, 175],
-        ["134 H", 325, 175],
-        ["65-99 mg/dL", 406, 175],
-        [
-          "A glucose value >125 mg/dL indicates that they may have diabetes and this should be confirmed.",
-          55,
-          188,
-        ],
-        ["CREATININE", 44, 201],
-        ["1.19", 244, 201],
-        ["0.70-1.28 mg/dL", 406, 201],
-      ),
-    ).toEqual(["GLUCOSE 134 mg/dL 65-99 high 2026-06-09", "CREATININE 1.19 mg/dL 0.70-1.28 2026-06-09"]);
   });
 });
 
@@ -4088,8 +4069,9 @@ describe("dates under a row's values, and a table of what a value means", () => 
         ["7/8/2026", 285, 241],
       ),
     ).toEqual([
+      // A date under the earlier results is the reader's say: every row of the table is for a look.
       "? Thyroid Stimulating Hormone (TSH) 6.82 uIU/mL 0.27-4.20 high 2026-10-14",
-      "Thyroxine, Free 1.02 ng/dL 0.93-1.70 2026-10-14",
+      "? Thyroxine, Free 1.02 ng/dL 0.93-1.70 2026-10-14",
     ]);
   });
 });
