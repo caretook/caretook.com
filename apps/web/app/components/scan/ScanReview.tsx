@@ -11,7 +11,17 @@ import { flushSync } from "react-dom";
 import { Badge, Button, Chevron, ConfirmDialog, Field, Message } from "~/components/ui";
 import { DayField, InlineCalendars } from "~/components/ui/date";
 import { useText } from "~/lib/i18n/useText";
-import { asideLines, heldForOrder, heldLines, unwaveAside, waveAside, wavedIn } from "~/lib/scan/asideRows";
+import {
+  answerHeading,
+  asideLines,
+  headingAnswer,
+  headingsOf,
+  heldForOrder,
+  heldLines,
+  unwaveAside,
+  waveAside,
+  wavedIn,
+} from "~/lib/scan/asideRows";
 import {
   asksLook,
   canTick,
@@ -29,7 +39,7 @@ import {
   weighAgain,
 } from "~/lib/scan/reviewRows";
 import { NamePicks } from "./NamePicks";
-import { ReviewAside, ReviewHeld } from "./ReviewAside";
+import { ReviewAside, ReviewHeading, ReviewHeld } from "./ReviewAside";
 import { ReadAsMenu } from "./ReadAsMenu";
 import { LINE, saidIn, TAP } from "./reviewParts";
 import { ScanDialog } from "./ScanDialog";
@@ -264,7 +274,11 @@ export function ScanReview<Key extends string>({
     one ? now.filter((row) => canTick(row, rules)) : tickedRows(now);
   const chosen = chosenOf(rows);
   const unsettled = (all: readonly ReviewRow<Key>[]) => all.filter((row) => asksLook(row, rules)).length;
-  const toCheck = one ? 0 : unsettled(rows);
+  // A heading the page prints over rows is asked about once, before the first of its rows in the order of looking.
+  const headings = one ? [] : headingsOf(found);
+  const unanswered = headings.filter((heading) => headingAnswer(found, rows, heading) === null).length;
+  // The foot counts one a question, beside the rows that ask for a look.
+  const toCheck = one ? 0 : unsettled(rows) + unanswered;
   // What the group had as the review opened stays folded: a row doesn't jump as it is typed in.
   const folds = (row: ReviewRow<Key>) => !!words.hereMore && !!opened[row.id]?.here;
   const folded = one ? [] : rows.filter(folds);
@@ -291,6 +305,24 @@ export function ScanReview<Key extends string>({
           .filter((section) => section.rows.length > 0)
       : [{ key: "", rows: sure }];
   const unticked = [...plain, ...doubted];
+  /** The heading's question, before the first of its rows as they are listed. */
+  const asks = (row: ReviewRow<Key>) => {
+    const heading = headings.find(({ ids }) => unticked.find(({ id }) => ids.includes(id))?.id === row.id);
+    return heading ? (
+      <li key={`heading:${heading.key}`}>
+        <ReviewHeading
+          lines={heading.lines}
+          answer={headingAnswer(found, rows, heading)}
+          disabled={saving}
+          onAnswer={(answer) => {
+            // The open row keeps its boxes first.
+            flushSync(close);
+            setRows(answerHeading(found, latest.current, rules, heading, answer));
+          }}
+        />
+      </li>
+    ) : null;
+  };
   /** A row away from its heading says which it is under. */
   const tagOf = (row: ReviewRow<Key>) =>
     groups && keys.length > 1 ? groups.title(groups.of(row.values)) : null;
@@ -542,7 +574,7 @@ export function ScanReview<Key extends string>({
                 </p>
               )}
               <ul className="divide-base-300 divide-y">
-                {plain.map((row) => item(row, tagOf(row), true))}
+                {plain.flatMap((row) => [asks(row), item(row, tagOf(row), true)])}
                 {/* The last thing under the rows it takes: reaching it means having passed every one of them.
                     It never takes a row with a doubt of its own. */}
                 <TickAll
@@ -559,7 +591,7 @@ export function ScanReview<Key extends string>({
                     return taken;
                   }}
                 />
-                {doubted.map((row) => item(row, tagOf(row), true))}
+                {doubted.flatMap((row) => [asks(row), item(row, tagOf(row), true)])}
               </ul>
             </section>
           )}
