@@ -34,6 +34,7 @@ import { passesQuery, toPasses } from "~/lib/medications/passRows.sync";
 import { contactReader } from "~/lib/providers/contactReader";
 import { providersQuery, toProviders } from "~/lib/providers/providers.sync";
 import { hasText, pastedStill, readingsOf, readStill, stillFrom } from "~/lib/scan/readStill";
+import { isOne } from "~/lib/scan/scanFound";
 import { handScan } from "~/lib/scan/scanHandover";
 import {
   endScan,
@@ -200,6 +201,14 @@ export default function QuickEntryLines({
     } finally {
       setBusy(null);
     }
+  };
+
+  /** How many listed medicines a note's words name, where no reader took them: two or more are offered as a list. */
+  const namedIn = (line: WaitingScan) => {
+    const list = all.find(({ kind }) => kind === "medicationList");
+    if (line.as !== "note" || !line.found || !list || isOne(list)) return 0;
+    const still = line.found.still ?? pastedStill(line.found.text);
+    return list.target.readMentions?.(still.text).length ?? 0;
   };
 
   /** The line read another way: the same words or file, by that one reader; nothing is pasted or picked twice. */
@@ -395,6 +404,8 @@ export default function QuickEntryLines({
               onReadNote={() =>
                 startScan(group.id, userId, { text: line.found?.text ?? "" }, { saved: true })
               }
+              named={namedIn(line)}
+              onList={() => void readOver(line, "medicationList")}
             />
           ))}
         </ul>

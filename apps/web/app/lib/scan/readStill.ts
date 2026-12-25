@@ -1,7 +1,7 @@
 import type { ScanText } from "@caretook/data/domain";
 import type { FileRefusal } from "~/lib/documents/documentFile";
 import type { StillText } from "~/lib/native/textCapture";
-import type { OneReader, ScanFound, ScanMatch, ScreenReader } from "./scanFound";
+import type { ManyReader, OneReader, ScanFound, ScanMatch, ScreenReader } from "./scanFound";
 
 import { cutParts, FILL_FIRST, pastedText, scanLinesText, whatIsIt } from "@caretook/data/domain";
 import { optionalChunk } from "~/lib/app-shell/optionalChunk";
@@ -84,6 +84,12 @@ export const forOne = <Kind extends string>(
 ): ScanText =>
   photo && !FILL_FIRST ? { ...text, lines: cutParts(text.lines, reader.target.knowsWord) } : text;
 
+/** A page's rows; of a text that lists none, what it only names, each a question (asked for by hand: "Read as"). */
+const rowsOf = (target: ManyReader<string>["target"], text: ScanText) => {
+  const rows = target.readRows(text);
+  return rows.length ? rows : (target.readMentions?.(text) ?? []);
+};
+
 /** Every reading of a still, by the readers it matched; a record's fields by the phone's model where it has one. */
 export const readingsOf = <Kind extends string>(
   still: { text: ScanText; photo: boolean },
@@ -96,7 +102,7 @@ export const readingsOf = <Kind extends string>(
           kind: reader.kind,
           rows: "many",
           // A photo's rows were seen, not typed: its reader may weigh them so.
-          found: reader.target.readRows(still.photo ? { ...still.text, seen: true } : still.text),
+          found: rowsOf(reader.target, still.photo ? { ...still.text, seen: true } : still.text),
         };
       const text = forOne(reader, still);
       const sorted = await sortScan(reader.target, text, reader.target.read(text));

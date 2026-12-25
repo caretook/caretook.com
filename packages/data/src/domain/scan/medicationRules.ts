@@ -16,7 +16,7 @@ import { FILL_FIRST, isNumber, scanTokens } from "./scanText";
 /** One field's answer: a value, nothing, or `unsure` when the label gives more than one. */
 /** `doubt`: filled as read, but maybe not right: a row cut at its start, a word cut short, an end that needs more. */
 /** `cut`: the doubt is a row cut at its start or end, which turning the label cures. */
-type Answer = { value?: string; unsure?: true; doubt?: true; cut?: true };
+type Answer = { value?: string; unsure?: true; doubt?: true; cut?: true; guess?: true };
 
 /** The one value among those found; two different ones can't be told apart. */
 const only = (found: readonly (string | undefined)[]): Answer => {
@@ -1775,7 +1775,16 @@ export function readLabel(
         key === "directions" &&
         !!value &&
         (!!told.cut || unread.some((line) => words(line.text).some(cutShort)) || directionsCut(value));
-      return [key, { value, ...(doubt && { doubt: true as const }), ...(cut && { cut: true as const }) }];
+      const guess = key === "pharmacyName" && !!value && !PHARMACY.test(value);
+      return [
+        key,
+        {
+          value,
+          ...(doubt && { doubt: true as const }),
+          ...(cut && { cut: true as const }),
+          ...(guess && { guess: true as const }),
+        },
+      ];
     }),
   ) as Record<LabelField, Answer>;
 }

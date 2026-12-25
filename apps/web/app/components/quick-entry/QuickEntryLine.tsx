@@ -130,6 +130,8 @@ export function QuickEntryLine({
   onCheck,
   onAddNote,
   onReadNote,
+  named = 0,
+  onList,
 }: {
   line: WaitingScan;
   /** What it can be read as. */
@@ -143,6 +145,9 @@ export function QuickEntryLine({
   onAddNote: () => void;
   /** A note it added, read for something else in it. */
   onReadNote: () => void;
+  /** How many listed medicines a note names, when two or more: it offers them as a list, each a question. */
+  named?: number;
+  onList?: () => void;
 }) {
   const t = useText(scan);
   const c = useText(common);
@@ -292,6 +297,14 @@ export function QuickEntryLine({
           />
           <span>{t("jot.keepPdf")}</span>
         </label>
+      )}
+      {line.found && note && !line.saved && named >= 2 && (
+        <div className="mt-2 flex items-center justify-between gap-2" data-quick-named="">
+          <p className="text-muted text-sm">{t("jot.named", { count: named })}</p>
+          <Button size="sm" className="shrink-0" disabled={busy} data-quick-offer="" onClick={onList}>
+            {t("jot.kind.medicationList")}
+          </Button>
+        </div>
       )}
       {line.found && (
         <div className="mt-2 flex items-center justify-between gap-2">

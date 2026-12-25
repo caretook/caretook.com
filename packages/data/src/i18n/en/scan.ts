@@ -279,6 +279,9 @@ export const scan = defineNamespace("scan", {
     maybeLabs: "Maybe a lab report",
     // A medicine is named, with too little else to say it is a label.
     maybeLabel: "Maybe a medicine label",
+    // A note that names medicines the list knows: beside the way to read it as a list.
+    named_one: "Names {{count}} medication",
+    named_other: "Names {{count}} medications",
     dates_one: "{{count}} date",
     dates_other: "{{count}} dates",
     medications_one: "{{count}} medication",

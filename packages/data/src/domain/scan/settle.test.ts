@@ -193,6 +193,17 @@ describe("fill", () => {
       });
     });
 
+    it("never gives way to a guess, however often it is said, though it stood for one reading only", () => {
+      const guess = { ...said("SOME GARBLED DRUG ROW", true), guessed: ["directions" as const] };
+      const filled = [said("TAKE 1 TABLET DAILY"), ...Array.from({ length: 9 }, () => guess)];
+      expect(after(...filled).values.directions).toBe("TAKE 1 TABLET DAILY");
+      // With nothing standing, the guess fills, in doubt.
+      expect(after(guess)).toMatchObject({
+        values: { directions: "SOME GARBLED DRUG ROW" },
+        doubt: ["directions"],
+      });
+    });
+
     // The hard case: a second bottle coming into view must not pass as the first.
     it("gives way to another value read clean three times, with a doubt until more readings say the new one", () => {
       const first = times(10, "TAKE 1 TABLET DAILY");

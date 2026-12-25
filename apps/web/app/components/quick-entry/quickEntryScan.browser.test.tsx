@@ -181,6 +181,26 @@ describe("Jot's lines", () => {
     await expect.poll(() => all()[0]?.dataset.quickMaybe).toBeUndefined();
   });
 
+  // flow1 (2026-12-24): a message and a visit summary that named medicines were notes with no way to their list.
+  test("a note that names two or more listed medicines offers them as a list in one tap, none ticked", async () => {
+    await open();
+    await paste(OTHER_PAGES.find((one) => one.id === "VisitNote")!.lines);
+    await expect.poll(lines).toEqual(["note"]);
+    const offer = await found(() => document.querySelector<HTMLElement>("[data-quick-offer]"));
+    await userEvent.click(page.elementLocator(offer));
+    await found(review);
+    await expect.poll(() => document.querySelectorAll("[data-scan-row]").length).toBe(3);
+    expect(
+      document.querySelectorAll<HTMLInputElement>('[data-scan-row] input[type="checkbox"]:checked'),
+    ).toHaveLength(0);
+    // Words that name no medicine offer nothing.
+    await userEvent.click(inReview("Cancel"));
+    await paste(WORDS.lines);
+    await expect.poll(lines).toEqual(["note", "medicationList"]);
+    await expect.element(inLine("Add note")).toBeVisible();
+    await expect.poll(() => all()[0]?.querySelector("[data-quick-offer]")).toBeNull();
+  });
+
   test("a photo that only may be a label is kept as its line at once, never shown as a label read for sure", async () => {
     await open();
     await scanPhoto([{ text: "Aspirin 81 mg tablet" }, { text: "Take 1 tablet daily" }]);

@@ -155,7 +155,10 @@ export function fill<Key extends string>(state: Filled<Key>, reading: Reading<Ke
     const last = { value, times: field?.last?.value === value ? field.last.times + 1 : 1 };
     const saidMore = !!field && said[value]! > (said[field.value] ?? 0);
     const inARow = last.times >= FILL_CHANGES_AFTER && !(field?.sure && doubted);
-    const more = field && !shrinks && (saidMore || inARow);
+    // A guess (a shop no row calls a pharmacy) never takes the place of a value that stands with no doubt on it,
+    // however often it is said: on a real bottle a warning's row misread did, once the pharmacy's row left view.
+    const guessed = doubted && !!field && !field.doubt && !!reading.guessed?.includes(key);
+    const more = field && !shrinks && !guessed && (saidMore || inARow);
     const stands = !field || grows || more ? value : field.value;
     if (field && stands === field.value) {
       // The value stands. Said again, its doubt is this reading's, unless it has stood clean.

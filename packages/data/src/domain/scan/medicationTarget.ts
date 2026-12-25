@@ -205,14 +205,16 @@ export function medicationTarget({
       const unsure = new Set<ScannedField>();
       let doubt: ScannedField[] = [];
       let cut: ScannedField[] = [];
+      const guessed: ScannedField[] = [];
       for (const [key, answer] of Object.entries(
         readLabel(lines, { matchName, nearestNames, nearName }, today(), fillFirst),
-      ) as [LabelField, { value?: string; unsure?: true; doubt?: true; cut?: true }][])
+      ) as [LabelField, { value?: string; unsure?: true; doubt?: true; cut?: true; guess?: true }][])
         if (answer.unsure) unsure.add(key);
         else if (answer.value) {
           values[key] = answer.value;
           if (answer.doubt) doubt.push(key);
           if (answer.doubt && answer.cut) cut.push(key);
+          if (answer.doubt && answer.guess) guessed.push(key);
         }
       if (values.rxNumber) values.type = "prescription";
 
@@ -259,7 +261,14 @@ export function medicationTarget({
         }
       doubt = doubt.filter((key) => values[key] !== undefined);
       cut = cut.filter((key) => doubt.includes(key));
-      return { values, unsure: [...unsure], ...(doubt.length && { doubt }), ...(cut.length && { cut }) };
+      const guesses = guessed.filter((key) => doubt.includes(key));
+      return {
+        values,
+        unsure: [...unsure],
+        ...(doubt.length && { doubt }),
+        ...(cut.length && { cut }),
+        ...(guesses.length && { guessed: guesses }),
+      };
     },
     toDraft({ values, found, doubt }, text) {
       const { name, nameRead, directions } = values;
