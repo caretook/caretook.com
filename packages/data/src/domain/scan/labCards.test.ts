@@ -278,7 +278,7 @@ describe("in a card, a line that says nothing of the value is stepped over, neve
     expect(cards(pasted("Room", "12", "Floor", "3", "Visiting hours", "9 - 5"))).toEqual([]);
   });
 
-  it("a person's name between a known test and its value is read into nothing; under a name no list knows it is the name, for a look", () => {
+  it("a line between a known test and its value leaves the name for a look: a person's name or the test's second line, no list can say", () => {
     expect(
       cards(
         pasted(
@@ -292,7 +292,23 @@ describe("in a card, a line that says nothing of the value is stepped over, neve
           "Range: 60-120",
         ),
       ),
-    ).toEqual(["Ferritin | 12 | ng/mL | 15-150 | low | ticked", "Zinc | 80 | ug/dL | 60-120 |  | ticked"]);
+    ).toEqual([
+      "Ferritin | 12 | ng/mL | 15-150 | low | asked name",
+      "Zinc | 80 | ug/dL | 60-120 |  | ticked",
+    ]);
+    // The second line of a test's own name stands so too: never dropped unsaid.
+    for (const [first, second] of [
+      ["Creatinine", "Clearance"],
+      ["Calcium", "Ionized"],
+      ["Testosterone", "Bioavailable"],
+    ])
+      expect(cards(pasted(DAY, first!, second!, "95 mg/dL", "Range: 80 - 120"))[0], second).toMatch(
+        /asked name$/,
+      );
+    // A panel's title over its test is no name: the test under it is.
+    expect(cards(pasted(DAY, "Iron Studies", "Hepcidin", "30 ng/mL", "Range: 10 - 200"))[0]).toMatch(
+      /^Hepcidin \| 30 /,
+    );
     expect(cards(pasted(DAY, "Zonulin", "Marlo Quist", "12 ng/mL  Low", "Range: 15-150"))).toEqual([
       "Marlo Quist | 12 | ng/mL | 15-150 | low | asked name",
     ]);
@@ -371,6 +387,10 @@ describe("the floor: what a row may never tick without", () => {
         "HIV Screen | Negative | Negative",
       ),
     ).toEqual(["Glucose | unit", "INR | ticked", "pH | ticked", "Sodium | ticked", "HIV Screen | ticked"]);
+    // A ratio to creatinine has a unit of its own.
+    expect(asks("Test | Result | Reference Range", "Albumin/Creatinine Ratio | 45 | 0-30")[0]).toMatch(
+      /unit/,
+    );
   });
 
   it("a row with no range asks it where a line beside it that could hold one went unread", () => {
@@ -425,7 +445,11 @@ describe("a cell is what is in it, whatever heading it stands under", () => {
     // A range in words where the unit would stand, in a row with no unit, is the range.
     expect(
       read(placed(DAY, "Test | Result | Units | Reference Range", "Ketones | Trace | Negative")),
-    ).toEqual(["Ketones | Trace |  | Negative |  | ticked"]);
+    ).toEqual(["Ketones | Trace |  | Negative |  | asked"]);
+    // A result's word out of its place may be the result itself, in a row that stands shifted: for a look.
+    expect(
+      read(pasted(DAY, "Test | Flag | Result | Units | Reference Range", "Nitrite | Positive | Negative"))[0],
+    ).toMatch(/asked$/);
     // A lone letter under the unit's heading may be a litre or a flag: read as the flag, for a look.
     expect(
       read(pasted(DAY, "Test | Result | Units | Reference Range", "INR | 0.8 | L | 0.9 - 1.2"))[0],
@@ -444,6 +468,13 @@ describe("a cell is what is in it, whatever heading it stands under", () => {
       "Sodium | 131 | mmol/L | 135..145 | low | ticked",
       "Potassium | 4.1 | mmol/L | 3.5..5.1 |  | ticked",
     ]);
+    // A two-digit number after a unit may be an earlier result, and a substance's short name is no code.
+    expect(read(pasted(DAY, "Glucose 88 mg/dL 95 70-99", "Sodium 140 mmol/L 135-145"))[0]).not.toMatch(
+      /ticked$/,
+    );
+    expect(read(pasted(DAY, "Bicarbonate 25 mmol/L HCO3 22-29", "Sodium 140 mmol/L 135-145"))[0]).not.toMatch(
+      /ticked$/,
+    );
     // Words after a unit are no code: never sure.
     expect(
       read(pasted(DAY, "Sodium 131 L 135-145 mmol/L serum", "Potassium 4.1 3.5-5.1 mmol/L"))[0],
@@ -470,5 +501,55 @@ describe("a cell is what is in it, whatever heading it stands under", () => {
       "Leukocyte Esterase | Trace |  | Negative | abnormal | ticked",
       "Sodium | 131 | mmol/L | 135..145 | low | ticked",
     ]);
+  });
+});
+
+describe("a reference in a result's words is never a unit", () => {
+  it("'Negative/Trace' after a result in words is the range, as cells and on one line", () => {
+    const read = (text: Parameters<typeof readLabReport>[0]) =>
+      readLabReport(text).map(({ doubt, reading: { values } }) =>
+        [
+          values.name,
+          values.result,
+          values.unit ?? "",
+          values.rangeText ?? "",
+          doubt ? "asked" : "ticked",
+        ].join(" | "),
+      );
+    expect(
+      read(
+        pasted(
+          "Collected: Jan 9, 2026",
+          "Test | Result | Units | Reference Interval",
+          "Urine Protein | Negative |  | Negative/Trace",
+          "Sodium | 140 | mmol/L | 134 - 144",
+        ),
+      )[0],
+    ).toBe("Urine Protein | Negative |  | Negative/Trace | ticked");
+    expect(
+      read(
+        pasted(
+          "Collected: Jan 9, 2026",
+          "Urine Protein Negative Negative/Trace",
+          "Sodium 140 mmol/L 134 - 144",
+        ),
+      )[0],
+    ).toBe("Urine Protein | Negative |  | Negative/Trace | ticked");
+  });
+});
+
+describe("a day's bare word under other words is no sample's day", () => {
+  it("'Obtained:' under 'Consent' gives no sure day", () => {
+    const rows = readLabReport(
+      pasted("Consent", "Obtained: 01/05/2026", "Sodium 140 mmol/L 135-145", "Potassium 4.1 mmol/L 3.5-5.1"),
+    );
+    expect(rows.length).toBe(2);
+    for (const row of rows) expect(row.doubt).toBeTruthy();
+    // A sample's own word before it is the day.
+    expect(
+      readLabReport(
+        pasted("Specimen obtained: 01/05/2026", "Sodium 140 mmol/L 135-145", "Potassium 4.1 mmol/L 3.5-5.1"),
+      ).map((row) => [row.reading.values.day, row.doubt ?? "ticked"].join(" ")),
+    ).toEqual(["2026-01-05 ticked", "2026-01-05 ticked"]);
   });
 });

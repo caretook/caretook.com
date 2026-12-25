@@ -278,10 +278,13 @@ function datesIn(rows: readonly PageRow[]): Dated[] {
           const before = inLine.input.slice(0, starts).trim();
           // "Obtained", "taken" and "tomada" right after other words in their cell say what was obtained or
           // taken ("Consent obtained:", "Blood pressure taken:", "Dosis tomada:"): no day of a sample.
+          // So they do under a line of words alone, which they may end ("Consent" over "Obtained: ..."): what
+          // was obtained is nobody's to guess, and the day is asked.
+          const over = at > 0 && pageOn(rows[at - 1]) === pageOn(row) ? rows[at - 1]!.text.trim() : "";
           if (
             /^(?:obtained|taken|tomad[oa])/.test(inLine[0].replace(/^[^\p{L}]+/u, "")) &&
-            /\p{L}$/u.test(before) &&
-            !cells.some((_, k) => cells.slice(0, k).join(" ").trim() === before)
+            (/\p{L}$/u.test(before) ||
+              (!before && /^\p{L}[\p{L} ]*$/u.test(over) && over.split(" ").length <= 4))
           )
             continue;
           const raw = lower(row.text);
@@ -923,19 +926,24 @@ const nearKnown = (name: string) => {
 
 const UNITLESS_TEST =
   /\b(?:inr|international normalized ratio|ph|specific gravity|gravedad especifica|densidad|ratio|index|indice|razon|relacion|cociente)\b/;
-const isUnitless = (name: string | undefined) => !!name && UNITLESS_TEST.test(foldHead(name));
+/** A ratio to creatinine has a unit of its own (mg/g): unitless by no nature. */
+const isUnitless = (name: string | undefined) =>
+  !!name && UNITLESS_TEST.test(foldHead(name)) && !/\bcreat/.test(foldHead(name));
 
 /** A unit a lab's value has by its shape, each word of it; a pressure's too on a gas. */
 const isShapedUnit = (unit: string, gas = false) =>
   unit.split(/\s+/).every((word) => UNIT_ALONE.test(word) || (gas && /^mmhg$/i.test(word)));
 
 /** Where a value was run, as a lab prints it beside the unit: capitals with a digit or two ("TC1"), or two digits. */
-const SITE_CODE = /^(?:[A-Z]{2,4}\d{1,2}|\d{2})$/;
+const SITE_CODE = /^(?:[A-Z]{2,4}\d{1,2}|0\d)$/;
+/** What looks a site's code and is a test's or a substance's short name. */
+const NO_SITE =
+  /^(?:H?CO[23]|P?O2|PO4|CD\d+|HB\d*|HGB\d*|PT\d|T[34]|D[23]|B\d+|A1C|HBA1C|IG[AGME]\d?|PSA\d?|C[34]|CA\d+|HLA\w*)$/;
 /** A unit with a site's code after it, parted; only from what is a unit by its shape or its name. */
 function partSite(printed: string): { unit: string; site?: string } {
   const words = printed.trim().split(/\s+/);
   const rest = words.slice(0, -1).join(" ");
-  return words.length > 1 && SITE_CODE.test(words.at(-1)!) && isSureUnit(rest)
+  return words.length > 1 && SITE_CODE.test(words.at(-1)!) && !NO_SITE.test(words.at(-1)!) && isSureUnit(rest)
     ? { unit: rest, site: words.at(-1)! }
     : { unit: printed };
 }
@@ -946,7 +954,7 @@ const isRangeText = (text: string) =>
     `^(?:[<>≤≥]\\s?=?|less than|greater than|up to|under|over)\\s?${NUMBER}(?:\\s+\\S+)?$`,
     "i",
   ).test(text.trim()) ||
-  isWhole(RESULT_WORDS, text.trim());
+  isResultWords(text);
 /** A cell that holds a unit by what is in it: each word a unit's by shape or by name, a site's code after it or not. */
 const isUnitText = (text: string) => isSureUnit(partSite(text).unit) && !/^[HL]$/.test(text.trim());
 
@@ -976,7 +984,8 @@ function tableRow(
       apart.push(cell.text.trim());
     if (at?.column.kind === "previous" && isEarlier(cell.text)) earlier.push(cell.text.trim());
     // A site's code under no heading, or under one nobody knows, is where it was run too.
-    if (!at?.column.kind && /^[A-Z]{2,4}\d{1,2}$/.test(cell.text.trim())) apart.push(cell.text.trim());
+    if (!at?.column.kind && /^[A-Z]{2,4}\d{1,2}$/.test(cell.text.trim()) && !NO_SITE.test(cell.text.trim()))
+      apart.push(cell.text.trim());
     if (!at?.column.kind || at.column.kind === "previous" || at.column.kind === "apart") return;
     cells.set(at.column, [...(cells.get(at.column) ?? []), cell.text.trim()]);
     // A long name runs on under the next heading; any other cell under two may be either's.
@@ -1011,8 +1020,9 @@ function tableRow(
         const free = one.kinds.filter((kind) => !placed.get(kind));
         if (free.length === 1) {
           placed.set(free[0]!, one.text);
-          // A lone letter under a unit's heading may be a litre or a flag: for a look.
-          if (/^[HL]$/.test(one.text)) unsure = true;
+          // A lone letter under a unit's heading may be a litre or a flag, and a result's word out of its
+          // place may be the result itself where the row stands shifted: for a look.
+          if (/^[HL]$/.test(one.text) || isResultWords(one.text)) unsure = true;
         } else {
           // Nowhere of its own to go: as its heading says, for a look.
           placed.set(one.kind, [placed.get(one.kind), one.text].filter(Boolean).join(" "));
@@ -1232,8 +1242,7 @@ function tailOf(
     }
   } else if (words) {
     // Words after a value in words are its range ("Negative Negative").
-    const normal = RESULT_WORDS.exec(rest);
-    if (normal && normal[0].length === rest.length) {
+    if (rest && isResultWords(rest)) {
       values.rangeText = rest;
       rest = "";
     }
@@ -1264,12 +1273,14 @@ function tailOf(
     } else unit.push(word);
   }
   // After a value in words and its flag, a result's word is the range ("Trace Abnormal Negative"): no unit.
-  if (words && !values.rangeText && flagged && unit.length && isWhole(RESULT_WORDS, unit.join(" "))) {
+  if (words && !values.rangeText && flagged && unit.length && isResultWords(unit.join(" "))) {
     values.rangeText = unit.join(" ");
     unit.length = 0;
   }
   // A site's code after the unit is where the test was run, no part of the unit.
-  const site = unit.length > 1 ? partSite(unit.join(" ")).site : undefined;
+  // Only at the line's very end: a code between the unit and the range is something else's.
+  const ends = said.split(" ").at(-1) === unit.at(-1);
+  const site = unit.length > 1 && ends ? partSite(unit.join(" ")).site : undefined;
   if (site) unit.pop();
   const printed = unit.join(" ");
   const over =
@@ -1661,8 +1672,12 @@ function blockRow(
     if (!result && isBlockName(text, spanish)) {
       // Between a name and its value, a line that could be the name itself: only right under a test the app
       // knows, where it is none. The upper is the test, as over a history's lines.
+      // Only over a name that is a test's whole and no panel's title ("Iron Studies" over its test is none):
+      // and what the lower line is (a person's name, the test's second line: "Clearance", "Ionized") no
+      // list can prove, so the name is always for a look, with that line shown.
       if (k !== at + 1 || head || !isKnownTest(values.name ?? "") || isKnownTest(text)) return null;
-      return holdsTestWord(text) ? "name" : "nothing";
+      if (!isWhollyTest(values.name ?? "") || PANEL.test(foldHead(values.name ?? ""))) return null;
+      return "name";
     }
     if ((!result && (k !== at + 1 || head)) || blockRow(all, k, spanish, null, labels, true)) return null;
     // Under a value, only where the block has shown a lab's value already (a unit of a lab's shape, a flag, a
@@ -2241,6 +2256,9 @@ const isSureUnit = (unit: string) =>
   // A flag's letter beside the unit or in its place ("L mmol/L", "mmol/L L", "L") is no litre.
   !/^[HL](?: \S|$)|\S [HL]$/.test(unit) &&
   unit.split(/\s+/).length <= 2 &&
+  // A result's word on either side of a stroke is no unit ("Negative/Trace"), nor a long word under one.
+  !unit.split(/[/\s]+/).some((part) => isWhole(RESULT_WORDS, part)) &&
+  !/\/\p{L}{6,}$/u.test(unit) &&
   unit.split(/\s+/).every((word) => UNIT_ALONE.test(word) || UNIT_WORD.test(word));
 /** A number as printed, its decimal mark a point or a comma, or NaN: "36,0" is 36, and "1,234" may be either. */
 const plain = (said: string | undefined) => {
@@ -2269,6 +2287,12 @@ const SURE_RANGE = new RegExp(
   "i",
 );
 const isWhole = (pattern: RegExp, text: string) => pattern.exec(text)?.[0].length === text.length;
+/** A result's words, one or several parted by a stroke or an "or": "Negative", "Negative/Trace". */
+const isResultWords = (text: string) =>
+  text
+    .trim()
+    .split(/\s*\/\s*|\s+or\s+|\s+o\s+/i)
+    .every((part) => !!part && isWhole(RESULT_WORDS, part));
 /** A value as a report prints one: a number, compared or not, or a result's own words. */
 const isSureResult = (result: string) =>
   new RegExp(`^${COMPARED}$`).test(result) ||
@@ -3011,7 +3035,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
         : []),
       ...(values.rangeText &&
       !SURE_RANGE.test(values.rangeText.trim()) &&
-      !isWhole(RESULT_WORDS, values.rangeText.trim()) &&
+      !isResultWords(values.rangeText) &&
       !SEEN_WORDS.test(fold(values.rangeText).replace(/\s+/g, " "))
         ? ["rangeText" as const]
         : []),
