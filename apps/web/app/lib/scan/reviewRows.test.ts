@@ -9,7 +9,9 @@ import {
   lookOrder,
   reviewRows,
   settleAll,
+  takeBackAll,
   settleRow,
+  tickAllBut,
   tickAllOf,
   tickedRows,
   tickRow,
@@ -268,6 +270,22 @@ describe("one thing said for the whole page", () => {
     ...(named && { byField: true as const }),
   });
 
+  it("taken back, its rows wait for the value again, unticked, with all else the person did to them kept", () => {
+    const opened = reviewRows([asked("Metformin"), asked("Losartan"), asked("Warfarin", false)], RULES);
+    const ids = new Set(opened.map((one) => one.id));
+    const typed = editRow(settleAll(opened, ids, "strength", "81 mg", RULES), 1, "name", "Lisinopril", RULES);
+    const back = takeBackAll(typed, ids, "strength", RULES);
+    expect(
+      back.map((one) => [one.values.name, one.values.strength, one.ticked, one.unsure, one.doubt]),
+    ).toEqual([
+      ["Metformin", undefined, false, ["strength"], "unsure"],
+      ["Lisinopril", undefined, false, ["strength"], "unsure"],
+      ["Warfarin", undefined, false, ["strength"], "unsure"],
+    ]);
+    // Said again, they tick as they did.
+    expect(ticks(settleAll(back, ids, "strength", "81 mg", RULES))).toEqual([true, true, false]);
+  });
+
   it("gives its value to the rows it is said for, ticks those with nothing else against them, and weighs each again: in the group now, a twin now", () => {
     const opened = reviewRows(
       [asked("Metformin"), asked("Aspirin"), asked("Losartan"), asked("Losartan"), asked("Warfarin", false)],
@@ -389,5 +407,38 @@ describe("a doubt only an answer settles", () => {
     // Answered (typed, or one of its readings picked), it is a value like any other.
     const answered = editRow(done, 0, "strength", "250", rules);
     expect(answered[0]).toMatchObject({ unsure: [], doubt: null, ticked: true });
+  });
+});
+
+describe("tickAllBut", () => {
+  const dayOnly = (name: string, unsure: Key[] = ["strength"], more: Partial<ScanRow<Key>> = {}) =>
+    row(name, "10 mg", {
+      reading: { values: { name, strength: "10 mg" }, unsure },
+      doubt: "unsure",
+      byField: true,
+      ...more,
+    });
+
+  it("takes the rows with nothing against them but the heading's own doubt, from two rows on", () => {
+    const rows = reviewRows(
+      [
+        dayOnly("Lisinopril"),
+        dayOnly("Metformin"),
+        // A doubt of its own beside it, lines in doubt, here already: none is the heading's to answer.
+        dayOnly("Warfarin", ["strength", "name"]),
+        dayOnly("Atenolol", ["strength"], { byField: undefined }),
+        row("Aspirin", "81 mg", {
+          reading: { values: { name: "Aspirin", strength: "81 mg" }, unsure: ["strength"] },
+          doubt: "unsure",
+          byField: true,
+        }),
+      ],
+      RULES,
+    );
+    expect(tickAllBut(rows, "strength", RULES)).toEqual({ ids: [0, 1], look: 3 });
+    // One row is ticked by its own tick: no button for it.
+    expect(tickAllBut(rows.slice(1), "strength", RULES)).toBeNull();
+    // Ticked, they are saved with the doubt still on them: the tick was the yes.
+    expect(ticks(tickRows(rows, [0, 1], true))).toEqual([true, true, false, false, false]);
   });
 });

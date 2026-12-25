@@ -4,7 +4,7 @@ import type { ReviewField } from "~/components/scan";
 import type { ManyReader } from "~/lib/scan/scanFound";
 import type { NumberMarks, ReadMessages, ResultBlock, ResultDraft } from "./labResultsForm";
 
-import { labTarget, weighLabs } from "@caretook/data/domain";
+import { labDay, labTarget, weighLabs } from "@caretook/data/domain";
 import { LAB_FLAGS, LAB_VALUE_LIMITS, labTestKey } from "@caretook/data/schema";
 import { numberText, readResults, readTyped, resultBlock } from "./labResultsForm";
 
@@ -189,6 +189,76 @@ export const checkLabRows = (rows: readonly ScanRow[], marks: NumberMarks): Scan
     };
   });
 
+/**
+ * The two days a date asked about may be (`dayAsked`: "03/04/2026", then its page after a line break): read the
+ * month first, and the day first, with what was printed and its page. Null where it reads one way, or none.
+ */
+export const dayReadings = (
+  asked: string | undefined,
+): { us: string; dmy: string; printed: string; page: string } | null => {
+  const [printed, page = ""] = asked?.split("\n") ?? [];
+  const [us, dmy] = printed ? [labDay(printed, false, "us"), labDay(printed, false, "dmy")] : [];
+  return printed && us && dmy && us !== dmy ? { us, dmy, printed, page } : null;
+};
+
+/** Whether a row's day is still a question: its printed date reads two ways (`dayAsked`), and nobody said which. */
+export const asksDay = ({ reading }: Pick<ScanRow<LabKey>, "reading">) =>
+  reading.unsure.includes("day") && !!dayReadings(reading.values.dayAsked);
+
+/**
+ * The one day to offer the rows with no day, one tap: every dated row's, where each is sure of it (none
+ * worked out, none a past result's or an earlier column's) and no date is still asked about (`asking`). Never
+ * where an undated row is a test a dated row has too: that is a second result of it, another day's for all
+ * the page says. Or the one date the undated rows' own page prints, that nobody proved the day of taking
+ * ("Visit date:", `dayOffer`): alone, or the same as the dated rows'. Where such a page prints several dates
+ * ("none") nothing is offered, a dated page's day neither: the page has dates of its own. Where the rows'
+ * pages differ, nothing.
+ */
+export function offeredDay(found: readonly ScanRow<LabKey>[], asking: boolean): string | undefined {
+  const days = [...new Set(found.flatMap(({ reading }) => reading.values.day ?? []))];
+  const dayless = found.filter(({ reading }) => !reading.values.day && reading.unsure.includes("day"));
+  const sureDay = ({ reading, doubt }: ScanRow<LabKey>) =>
+    !!reading.values.day && !reading.unsure.includes("day") && doubt !== "past";
+  const names = new Set(found.filter(sureDay).map(({ reading }) => labTestKey(reading.values.name ?? "")));
+  const beside =
+    days.length === 1 &&
+    !asking &&
+    found.every((row) => !row.reading.values.day || sureDay(row)) &&
+    dayless.every(({ reading }) => !names.has(labTestKey(reading.values.name ?? "")))
+      ? days[0]
+      : undefined;
+  const own = new Set(dayless.map(({ reading }) => reading.values.dayOffer ?? ""));
+  const printed = own.size > 1 ? "none" : ([...own][0] ?? "");
+  if (!printed) return beside;
+  return printed !== "none" && !asking && (!days.length || beside === printed) ? printed : undefined;
+}
+
+/**
+ * The scanned rows as their days are asked about. A row that asks has no day until it is answered: the one
+ * the reader kept, read month first, is nobody's to judge "already here" by, or to save. And a question that
+ * needs no asking isn't put: a reading that falls after `latest` (the latest day it can be today, anywhere)
+ * is no day a sample was taken, so where one order alone leaves every asked date of a page in the past, the
+ * page's rows take their days in that order. No question then, but the day stays in doubt, for the person's
+ * tick: nothing opens ticked on a day worked out. A page's dates are written in one order: where neither fits
+ * all of them, or both do, each is asked.
+ */
+export const labDaysAsked = (rows: readonly ScanRow<LabKey>[], latest: string): ScanRow<LabKey>[] => {
+  const asking = rows.flatMap((row) => (asksDay(row) ? [dayReadings(row.reading.values.dayAsked)!] : []));
+  const order = (page: string) => {
+    const own = asking.filter((one) => one.page === page);
+    const fits = (["us", "dmy"] as const).filter((way) => own.every((one) => one[way] <= latest));
+    return fits.length === 1 ? fits[0]! : null;
+  };
+  return rows.map((row) => {
+    if (!asksDay(row)) return row;
+    const ways = dayReadings(row.reading.values.dayAsked)!;
+    const way = order(ways.page);
+    const { day: _, dayAsked, ...rest } = row.reading.values;
+    const values = way ? { ...rest, day: ways[way] } : { ...rest, dayAsked };
+    return { ...row, reading: { ...row.reading, values } };
+  });
+};
+
 /** A test on a day, as "already here" compares them. */
 const onDay = (name: string, day: string) => `${labTestKey(name)}\n${day}`;
 
@@ -267,9 +337,12 @@ export function planLabSave({
   const fresh = entry.isNew && !entry.results.length;
   // Nor is a row whose day nobody proved or said saved on a guess at it, where the day is the scan's to give:
   // a stored entry has its own, and a row ticked there goes on it.
-  const noDay = fresh
-    ? ticked.findIndex(({ values, unsure }) => !values.day && !!unsure?.includes("day"))
-    : -1;
+  // Nor one whose printed date is still asked about, on any entry: its day is the answer's.
+  const noDay = ticked.findIndex(
+    ({ values, unsure }) =>
+      !!unsure?.includes("day") && ((fresh && !values.day) || !!dayReadings(values.dayAsked)),
+  );
+
   if (noDay >= 0) return { failed: words.noDay, row: noDay };
   const days = [...new Set(ticked.flatMap(({ values }) => (values.day ? [values.day] : [])))].sort();
   // Rows nobody could date beside dated ones are no part of that date's report: a stored entry of another
@@ -323,3 +396,25 @@ export function planLabSave({
     others,
   };
 }
+
+/** One scan's readings, as far as joining pages looks at them. */
+type LabPages = { readings: readonly { kind: string; rows: string }[] };
+const labRowsOf = ({ readings }: LabPages) =>
+  readings.flatMap((reading) =>
+    reading.kind === "labResults" && reading.rows === "many" && "found" in reading
+      ? (reading.found as readonly Pick<ScanRow<LabKey>, "reading">[])
+      : [],
+  );
+/**
+ * Whether a page scanned after a report is more of that report ("Done, scan another"): no day on the page
+ * that the report so far doesn't have (a second page has none). Never where either asks which day a printed
+ * date is: the two may be two reports, and their questions couldn't be told apart.
+ */
+export const labReportGrows = (report: LabPages, page: LabPages) => {
+  const [before, after] = [labRowsOf(report), labRowsOf(page)];
+  const has = new Set(before.flatMap((row) => row.reading.values.day ?? []));
+  return (
+    ![...before, ...after].some(asksDay) &&
+    after.every(({ reading: { values } }) => !values.day || has.has(values.day))
+  );
+};

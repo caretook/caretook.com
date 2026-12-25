@@ -166,6 +166,38 @@ export function settleAll<Key extends string>(
 }
 
 /**
+ * The rows after what was said for the whole page (`settleAll`) is taken back: the rows `ids` names lose that
+ * field's value and wait for it again, unticked; everything else of them stays (a value the person typed, a
+ * tick they took off). The others are weighed again for twins, as `settleAll` weighs them.
+ */
+export function takeBackAll<Key extends string>(
+  rows: readonly ReviewRow<Key>[],
+  ids: ReadonlySet<number>,
+  key: Key,
+  rules: ReviewRules<Key>,
+): ReviewRow<Key>[] {
+  const back = rows.map((row): ReviewRow<Key> => {
+    if (!ids.has(row.id)) return row;
+    const { [key]: _gone, ...values } = row.values;
+    const kept = values as Partial<Record<Key, string>>;
+    return {
+      ...row,
+      values: kept,
+      unsure: row.unsure.includes(key) ? row.unsure : [...row.unsure, key],
+      ...(!row.doubt && { doubt: "unsure" as const, byField: true }),
+      here: rules.isHere(kept),
+      ticked: false,
+    };
+  });
+  const twice = twins(back, rules);
+  return back.map((row, i) => {
+    if (ids.has(row.id) || twice[i]! === row.twice) return { ...row, twice: twice[i]! };
+    const now = { ...row, twice: twice[i]! };
+    return { ...now, ticked: !now.twice && !now.unticked && clear(now, rules) };
+  });
+}
+
+/**
  * The rows after a value is typed into one. What is typed wins and settles its field; `accept` gives it as it is
  * kept (cut to its limit), or nothing. The edited row is ticked when nothing stands against it any more (a name,
  * not in the group, no twin, not stopped): an edit is the person's look at it. What it makes unfit (no name now,
@@ -267,6 +299,38 @@ export function tickAllOf<Key extends string>(
 ): { ids: number[]; look: number } | null {
   const open = rows.filter((row) => !row.ticked);
   const ids = open.filter((row) => clear(row, rules)).map((row) => row.id);
+  return ids.length < from ? null : { ids, look: open.length - ids.length };
+}
+
+/**
+ * A row with nothing against it but the doubt of one field that is asked over its heading, never in the row (its
+ * day's): named, that field alone in doubt, neither in the group nor a twin.
+ */
+export const clearBut = <Key extends string>(row: ReviewRow<Key>, key: Key, rules: ReviewRules<Key>) =>
+  named(row, rules) &&
+  row.unsure.length > 0 &&
+  row.unsure.every((one) => one === key) &&
+  row.doubt === "unsure" &&
+  !!row.byField &&
+  !row.here &&
+  !row.twice;
+
+/** A heading's "Tick all" is there from this many rows to tick: one row is ticked by its own tick. */
+export const TICK_HEADING_FROM = 2;
+
+/**
+ * What "Tick all" does under a heading whose own value is in doubt (a date that may be another report's): as
+ * `tickAllOf`, taking the rows with nothing against them but that (`clearBut`). The tap is the person's yes to
+ * the heading.
+ */
+export function tickAllBut<Key extends string>(
+  rows: readonly ReviewRow<Key>[],
+  key: Key,
+  rules: ReviewRules<Key>,
+  from = TICK_HEADING_FROM,
+): { ids: number[]; look: number } | null {
+  const open = rows.filter((row) => !row.ticked);
+  const ids = open.filter((row) => clearBut(row, key, rules) || clear(row, rules)).map((row) => row.id);
   return ids.length < from ? null : { ids, look: open.length - ids.length };
 }
 
