@@ -130,7 +130,8 @@ export const common = defineNamespace("common", {
     update: "Update iOS to use this",
     unsupported: "This phone doesn't support it",
     // The phone can, and Apple Intelligence is switched off in its settings.
-    off: "Turn on Apple Intelligence to use this",
+    // The feature's name is never broken over two rows (a no-break space).
+    off: "Turn on Apple\u00a0Intelligence to use this",
   },
   // Timeline: entries, live notes, Jot (quick entry).
   // Medications.

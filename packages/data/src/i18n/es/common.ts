@@ -134,7 +134,7 @@ export default {
     phone: {
       update: "Actualiza iOS para usar esto",
       unsupported: "Este teléfono no lo admite",
-      off: "Activa Apple Intelligence para usar esto",
+      off: "Activa Apple\u00a0Intelligence para usar esto",
     },
     // Timeline.
     // Medications.
