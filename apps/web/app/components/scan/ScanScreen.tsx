@@ -1,12 +1,14 @@
-import type { Reading, ScanCue } from "@caretook/data/domain";
+import type { DisplayKind, Reading, ScanCue } from "@caretook/data/domain";
+import type { ExampleKind } from "~/components/display-scan/ScanExamples";
 import type { FieldWords, ScanFound, ScreenReader } from "~/lib/scan/scanFound";
 import type { ScanNote } from "~/lib/scan/useScan";
 
 import { profilePages, scan as scanText } from "@caretook/data/i18n";
 import { Camera, Check, Circle, CircleQuestionMark, ClipboardPaste, FileUp, Rows3 } from "lucide-react";
 import type { ReactNode } from "react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button, Chevron, ChoiceGroup, Message } from "~/components/ui";
+import { ScanExamples } from "~/components/display-scan/ScanExamples";
 import { useText } from "~/lib/i18n/useText";
 import { openPhoneSettings, takeStill } from "~/lib/native/textCapture";
 import { FILE_ACCEPT } from "~/lib/scan/readStill";
@@ -69,6 +71,19 @@ export type ScanDevice = {
   count: number;
   /** Done with photos taken and nothing else in hand: their check opens. */
   onCheck: () => void;
+  /** The devices this phone reads: each is drawn in turn among the examples. */
+  kinds?: readonly DisplayKind[];
+};
+
+/**
+ * The example drawings' turn where the camera may be shown anything: a device every other one, a bottle and a
+ * list between them by turns (app-ux-review's order: cuff, bottle, oximeter, list, thermometer, bottle, scale,
+ * list). Only what this phone can scan.
+ */
+const examplesOf = (devices: readonly DisplayKind[], list: boolean): ExampleKind[] => {
+  const between: ExampleKind[] = list ? ["bottle", "list"] : ["bottle"];
+  if (!devices.length) return between;
+  return devices.flatMap((device, at): ExampleKind[] => [device, between[at % between.length]!]);
 };
 
 /** The words a caller gives its scan. */
@@ -177,6 +192,7 @@ function Screen<Kind extends string>({
   const take = (one: Blob) => {
     // Where there is a camera or a photo to go back to; the website's whole screen is the paste step.
     setPasting(!canCapture);
+    setExamples(false);
     void readFile(one);
   };
   const picked = (input: HTMLInputElement) => {
@@ -272,8 +288,30 @@ function Screen<Kind extends string>({
   const has =
     !scan.taken && scan.canFinish && (!live || (note.kind === "read" && (scan.kind ?? "label") === "label"));
   const kindId = useId();
-  // One line for everything, until a page is seen: only that changes what to do.
-  const how = !sorts ? words.how : t(scan.kind === "page" ? "kind.flat" : "kind.show");
+  // The example drawings: one full turn as the camera opens, gone for the sitting at the first photo or once
+  // words are in view, so nothing lies over a thing being lined up. Back at the next opening.
+  const [examples, setExamples] = useState(true);
+  const [example, setExample] = useState<ExampleKind | null>(null);
+  const drawn = useMemo(
+    () =>
+      examplesOf(
+        device?.kinds ?? [],
+        readers.some((reader) => reader.target.rows === "many"),
+      ),
+    [device?.kinds, readers],
+  );
+  const lined = lines.length > 0 || scan.kind != null || !!scan.taken || (device?.count ?? 0) > 0;
+  const showsExamples = sorts && running && examples && !lined && !scan.unplaced;
+  useEffect(() => {
+    if (lined) setExamples(false);
+  }, [lined]);
+  // One line for everything, until a page is seen: only that changes what to do. While an example shows, the
+  // line names it.
+  const how = !sorts
+    ? words.how
+    : showsExamples && example
+      ? t(`kind.example.${example === "bottle" || example === "list" ? example : "device"}`)
+      : t(scan.kind === "page" ? "kind.flat" : "kind.show");
   /** The kinds to pick from show: by "Change", or by themselves where nothing places the words in view. */
   const [changing, setChanging] = useState(false);
   const picking = sorts && (changing || scan.unplaced);
@@ -533,7 +571,17 @@ function Screen<Kind extends string>({
             className={`relative flex flex-col justify-end ${scan.kind !== undefined ? "h-[clamp(min(17rem,48dvh),100dvh-29.5rem-env(safe-area-inset-bottom),50dvh)]" : another ? "h-[clamp(10rem,100dvh-29.5rem-env(safe-area-inset-bottom),50dvh)]" : "h-[clamp(12.5rem,100dvh-26.5rem-env(safe-area-inset-bottom),50dvh)]"} shrink-0 landscape:h-full landscape:w-1/2 ${running ? "" : "bg-neutral"}`}
           >
             {running && !scan.resting && !scan.taken && (
-              <ScanOutline size={scan.kind === "page" ? "page" : "small"} />
+              <ScanOutline size={scan.kind === "page" ? "page" : "small"}>
+                {showsExamples && (
+                  <ScanExamples
+                    kinds={drawn}
+                    onShow={(kind) => {
+                      setExample(kind);
+                      if (!kind) setExamples(false);
+                    }}
+                  />
+                )}
+              </ScanOutline>
             )}
             {/* The boxes stand where the phone says the words are, and never outside the picture: clipped to it. */}
             {running && !scan.asksPhoto && !scan.resting && (
