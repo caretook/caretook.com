@@ -4,7 +4,7 @@ Jot's own microphone in the iPhone app: speak a line, the phone's dictation writ
 
 ## The listener (`lib/native/dictation.ts`, `ios/App/App/Dictation.swift`)
 
-**The one rule:** with no take in hand, the microphone is off and the session given back. Every take has the id the page gave it: each event carries it, a stop or cancel names it, and both sides drop what isn't the present take's (`test/standInCapture.ts` keeps the same rule for the box's tests).
+**The one rule:** with no take in hand, the microphone is off and the session given back. Every take has the id the page gave it: each event carries it, a stop or cancel names it, and both sides drop what isn't the present take's; a page that loads anew (after a crash, a reload) ends whatever take the phone held (`test/standInCapture.ts` keeps the same rule for the box's tests).
 
 - **Where:** iOS 26 or later with English dictation (`canListen`; false on Android, the web, an older app). The plugin is registered beside `TextCapture`; everything from Apple's newer speech classes sits behind `@available(iOS 26.0, *)`.
 - **A take:** `listen({ names, onPreview, onEnded })` gives a `Take`: `stop` answers `{ text, floor }`, `cancel` drops it. `onEnded`: the phone ended it, at 60 s with the words, or `left` (the app went to the background, a call came) with none.
