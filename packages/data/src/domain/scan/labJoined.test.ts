@@ -63,7 +63,85 @@ const cells: { id: string; rows: string[][] }[] = NOTES.flatMap((note, n) => {
     })),
   ];
 });
-const made: Page[] = cells.flatMap(({ id, rows }) => [
+/** Pages whose first or last line is one the next page's reading might reach for: a page's edge parts them. */
+const H = ["Test", "Result", "Units", "Reference Range"];
+const EDGES: { id: string; rows: string[][] }[] = [
+  {
+    id: "edge trend",
+    rows: [
+      ["Test", "2026-01-09", "Units", "Reference"],
+      ["Iron", "88", "ug/dL", "60-170"],
+    ],
+  },
+  {
+    id: "edge trends",
+    rows: [
+      ["Test", "01/09/2026", "02/10/2026", "Units"],
+      ["Ferritin", "41", "44", "ng/mL"],
+    ],
+  },
+  {
+    id: "edge no header",
+    rows: [
+      ["Collected: 2026-03-04"],
+      ["Glucose", "97", "mg/dL", "70-99"],
+      ["Creatinine", "0.9", "mg/dL", "0.7-1.3"],
+    ],
+  },
+  {
+    id: "edge no day",
+    rows: [
+      ["Phosphorus", "3.3", "mg/dL", "2.5-4.5"],
+      ["Globulin", "2.9", "g/dL", "2.0-3.5"],
+    ],
+  },
+  {
+    id: "edge block",
+    rows: [["Collected: 2026-03-05"], ["Cortisol"], ["11.2 ug/dL"], ["Reference: 6.2-19.4"]],
+  },
+  { id: "edge open block", rows: [["Collected: 2026-03-06"], ["Troponin"], ["0.01 ng/mL"]] },
+  {
+    id: "edge word",
+    rows: [["Normal"], ["Collected: 2026-01-09"], ["Fibrinogen"], ["310 mg/dL"], ["Reference: 200-400"]],
+  },
+  {
+    id: "edge range",
+    rows: [["135-145"], ["Collected: 2026-01-10"], H, ["Transferrin", "250", "mg/dL", "200-360"]],
+  },
+  {
+    id: "edge label last",
+    rows: [["Dates DD/MM/YYYY"], H, ["Thyroxine", "7.1", "ug/dL", "4.5-12.0"], ["Collected:"]],
+  },
+  { id: "edge date first", rows: [["01/09/2026"], H, ["Testosterone", "410", "ng/dL", "264-916"]] },
+  { id: "edge iso first", rows: [["2026-03-07"], ["Hematocrit"], ["41 %"], ["Reference: 36-46"]] },
+  {
+    id: "edge report last",
+    rows: [["Collected: 2026-01-11"], H, ["Hemoglobin", "13.1", "g/dL", "12.0-15.5"], ["Report date:"]],
+  },
+  {
+    id: "edge label first",
+    rows: [["Collected"], ["03/04/2026"], H, ["Platelets", "250", "10^3/uL", "150-400"]],
+  },
+  {
+    id: "edge foot",
+    rows: [["Collected: 2026-01-12"], ["Neutrophils"], ["55 %"], ["Reference: 40-70"], ["Page 1 of 2"]],
+  },
+  {
+    id: "edge two dates",
+    rows: [["Collected: 01/09/2026"], ["4 Mar 2026"], ["Lymphocytes"], ["30 %"], ["Reference: 20-40"]],
+  },
+  { id: "edge day first", rows: [["Collected: 25/03/2026"], H, ["Monocytes", "6", "%", "2-10"]] },
+  {
+    id: "edge legend",
+    rows: [
+      ["Collected: 2026-03-08"],
+      ["Eosinophils* 2 % 1-4"],
+      ["Basophils 1 % 0-2"],
+      ["* Sent to a reference laboratory"],
+    ],
+  },
+];
+const made: Page[] = [...cells, ...EDGES].flatMap(({ id, rows }) => [
   { id: `${id} pasted`, lines: typed(...rows.map((row) => row.join("\t"))) },
   { id: `${id} printed`, lines: rows.flatMap((row, y) => row.map((cell, x) => at(x * 180, y, cell))) },
 ]);

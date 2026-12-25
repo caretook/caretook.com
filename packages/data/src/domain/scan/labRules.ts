@@ -264,15 +264,17 @@ function datesIn(rows: readonly PageRow[]): Dated[] {
         }
         // In a row of names: its date is the cell under it. A table's header names a column, not the page's day.
         if (tableOf(row)) continue;
-        const below = rows[at + 1];
+        // A label and its date stand on one page: the line over or under the page's edge is no part of it.
+        const below = pageOn(rows[at + 1]) === pageOn(row) ? rows[at + 1] : undefined;
+        const above = at > 0 && pageOn(rows[at - 1]) === pageOn(row) ? rows[at - 1] : undefined;
         // Labels in a stack over their values in a stack ("DOB:" / "Collected:" / a date / a date), and a row
         // of labels over fewer values: nothing says which date is whose.
-        const over = at > 0 && rows[at - 1]!.cells.length === 1 ? foldLine(rows[at - 1]!.text) : "";
+        const over = above?.cells.length === 1 ? foldLine(above.text) : "";
         const stacked =
           cells.length === 1 &&
           !!over &&
           !/\d/.test(over) &&
-          (/:$/.test(rows[at - 1]!.text.trim()) || NOT_THE_DAY.test(over) || /\b(?:date|fecha)\b/.test(over));
+          (/:$/.test(above!.text.trim()) || NOT_THE_DAY.test(over) || /\b(?:date|fecha)\b/.test(over));
         if (stacked || (below && below.cells.length < cells.length)) continue;
         cells.forEach((cell, i) => {
           if (!below || !new RegExp(`^(?:${pattern})[ :.]*$`).test(cell)) return;
@@ -1091,6 +1093,12 @@ const RANGE_FIRST = new RegExp(
   String.raw`^(.*\p{L}.*?)\s*[([]\s*((?:${NUMBER}\s*(?:-|–|—|to)\s*${NUMBER}|(?:[<>≤≥]\s?=?|less than|greater than|up to|under|over)\s?${NUMBER})(?:\s+[^()[\]\d][^()[\]]*)?)\s*[)\]]\s+(\S.*)$`,
   "iu",
 );
+/** The page a row stands on, and where the rows of the page of row `at` end. */
+const pageOn = (row: PageRow | undefined) => row?.cells[0]?.page ?? 0;
+const pageEnd = (rows: readonly PageRow[], at: number) => {
+  const end = rows.findIndex((row, k) => k > at && pageOn(row) !== pageOn(rows[at]));
+  return end < 0 ? rows.length : end;
+};
 /** A line that holds a test and its value with no header over it, by its shape; null for any other line. */
 const NAME_MARK = /(?:^| )(?:\(?(?:H|HH|L|LL)\)?|High|Low|HIGH|LOW|Abnormal|ABNORMAL|\*{1,2}|[↑↓]{1,2})$/;
 function shapeRow(row: PageRow, spanish: boolean, labels: ReadonlySet<string> = NO_LABELS): Loose | null {
@@ -1301,12 +1309,14 @@ const isBlockName = (text: string, spanish: boolean) => {
  * are nobody's. Null when no value stands under the name, or the test has none yet.
  */
 function blockRow(
-  rows: readonly PageRow[],
+  all: readonly PageRow[],
   at: number,
   spanish: boolean,
   head: Loose | null,
   labels: ReadonlySet<string> = NO_LABELS,
 ): Loose | null {
+  // A block ends with its page: the next page's lines may be another report's.
+  const rows = all.slice(0, pageEnd(all, at));
   let first = rows[at]!.text.trim();
   if (!head) {
     // "Component: Sodium" names the test; any other label, and a line the page repeats as one, is no name.
@@ -2289,7 +2299,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
   };
   /** A date that rows over it took their day from, with the last such row. */
   const late = new Map<number, number>();
-  const dayAt = (at: number): { day: string | null; mixed?: true; asked?: string | null } => {
+  const dayAt = (at: number): { day: string | null; mixed?: true; asked?: string | null; unread?: true } => {
     const page = pageOf(at);
     const proved = dates.filter((date) => date.rank === 0 && pageOf(date.row) === page);
     const over = proved.filter((date) => date.row <= at);
@@ -2298,8 +2308,15 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     // reads month first, in doubt. With no day at all, one pick for the page would put both on one day.
     const apart = proved.some((date) => !date.day && !!date.us && date.us !== chosen?.us);
     if (chosen && !chosen.day && chosen.us && apart) return { day: chosen.us, mixed: true };
-    // `asked`: the page's one date of taking reads two ways, and is asked once for the page.
-    if (!chosen?.day) return { day: null, mixed: true, ...(chosen?.us && { asked: chosen.us }) };
+    // `unread`: the page names a date of taking that can't be read for sure. `asked`: it reads two ways, and
+    // is asked once for the page.
+    if (!chosen?.day)
+      return {
+        day: null,
+        mixed: true,
+        ...(chosen && { unread: true as const }),
+        ...(chosen?.us && { asked: chosen.us }),
+      };
     // A page that names two days of taking: either could claim a row, wherever each stands (a card's date
     // may stand under its result as well as over it).
     // The nearest stays as what the page gave, in doubt: the review shows each day over its rows, and no
@@ -2349,7 +2366,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     const date = new RegExp(`^(${DATE})(?:[ ,]+(?:at )?\\d{1,2}:\\d{2}(?: ?[ap]m)?)?$`).exec(
       foldLine(row.text),
     );
-    const over = at > 0 ? foldLine(rows[at - 1]!.text) : "";
+    const over = at > 0 && pageOf(at - 1) === pageOf(at) ? foldLine(rows[at - 1]!.text) : "";
     const day = date && !NOT_THE_DAY.test(over) ? labDay(date[1]!, foreignDates, orderOf(row)) : null;
     return day ? [{ at, day }] : [];
   });
@@ -2372,6 +2389,8 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       fields?: readonly LabKey[];
     } = {},
   ) => {
+    // The legend of the row's own page, whenever the row is made: a headerless row is made after the rest.
+    pageLegend = legends?.get(pageOf(at));
     // A unit printed in brackets after the name ("Iron (ug/dL)") is the row's unit, not the name's end. One
     // that is a medicine's or a body's shows the row to be no lab value, unless a range says it is one.
     const parted =
@@ -2409,7 +2428,8 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     // Of its own page: a date alone on another page is another report's for all anyone knows.
     const alone =
       last > at ? bare.filter((one) => one.at <= last && pageOf(one.at) === pageOf(at)).at(-1) : undefined;
-    const own = alone && (alone.at > at || !said) ? alone.day : null;
+    // Over the block it is the day only with no named date on the page: one that can't be read still asks.
+    const own = alone && (alone.at > at || (!said && !paged.unread)) ? alone.day : null;
     // A row with no day whose own line prints a date that reads two ways keeps that date, read month first,
     // in doubt: rows that print different dates never wait for one pick together.
     // One that prints the page's own asked date again waits for that one pick with the rest.
@@ -2488,6 +2508,8 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
   let across: Across | null = null;
   /** The table row last read, for a name that goes on under it. */
   let last: { at: number; row: PageRow; count: number } | null = null;
+  /** The page the table's header stands on. */
+  let tablePage = 0;
   /** The row last taken as the end of the name over it. */
   let wrapped = -1;
   /** Under a heading over what is no lab result (`OTHER_SECTION`): nothing is read. */
@@ -2500,6 +2522,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       const named = tables[at]!.columns.some(({ kind }) => kind === "previous")
         ? previousDayOf(rows.filter((_, k) => pageOf(k) === pageOf(at)))
         : null;
+      tablePage = pageOf(at);
       table = named ? { ...tables[at]!, previousDay: named } : tables[at]!;
       across = null;
       last = null;
@@ -2555,6 +2578,8 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       [table, last] = [null, null];
       continue;
     }
+    // Date columns give their days on their header's page alone: the next page's rows may be another report's.
+    if (table?.days.size && pageOf(at) !== tablePage) [table, last] = [null, null];
     if (table) {
       const from = table;
       const read = tableRow(row, from);
