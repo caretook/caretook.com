@@ -106,3 +106,71 @@ export const unwaveAside = <Key extends string>(
         }
       : row,
   );
+
+/** A heading the person is asked about in its own words, and the rows it heads (`why.kind` `heading`). */
+export type Heading = { key: string; lines: readonly string[]; ids: readonly number[] };
+
+/** The headings to ask about, in the page's order, each with its rows. */
+export const headingsOf = <Key extends string>(found: readonly ScanRow<Key>[]): Heading[] => {
+  const all = new Map<string, { lines: readonly string[]; ids: number[] }>();
+  for (const [id, row] of found.entries()) {
+    if (row.why?.kind !== "heading") continue;
+    const key = row.why.lines.join("\n");
+    all.set(key, { lines: row.why.lines, ids: [...(all.get(key)?.ids ?? []), id] });
+  }
+  return [...all].map(([key, heading]) => ({ key, ...heading }));
+};
+
+/** The rows only their heading holds as read: the ones an answer speaks for. */
+const headedBy = <Key extends string>(found: readonly ScanRow<Key>[], heading: Heading) =>
+  new Set(heading.ids.filter((id) => found[id]?.doubt === "page"));
+
+/**
+ * What the person has said of a heading, read off its rows (so it comes back with rows kept from an earlier
+ * look): null while a row still waits on it; "no" where its rows were left out; else "yes" (rows all ticked by
+ * hand have answered it).
+ */
+export const headingAnswer = <Key extends string>(
+  found: readonly ScanRow<Key>[],
+  rows: readonly ReviewRow<Key>[],
+  heading: Heading,
+): "yes" | "no" | null => {
+  const waits = headedBy(found, heading);
+  const mine = rows.filter((row) => heading.ids.includes(row.id));
+  if (mine.some((row) => row.out)) return "no";
+  const waiting = mine.filter((row) => waits.has(row.id));
+  return waiting.length > 0 && waiting.every((row) => row.doubt !== "page" || row.ticked) ? "yes" : null;
+};
+
+/**
+ * The rows after the person answers a heading, or takes the answer back (`null`). Yes: its rows are as sure as
+ * they read, and ticked where nothing else stands against them (a row's own doubt still waits, and a row the
+ * person unticked stays so). No: its rows stay where they are, unticked and left `out`, each still tickable
+ * alone; none is said to be stopped, and the heading holds them still, so nothing of the app's ticks one. A
+ * tick the person gave by hand is theirs through any answer.
+ */
+export function answerHeading<Key extends string>(
+  found: readonly ScanRow<Key>[],
+  rows: readonly ReviewRow<Key>[],
+  rules: ReviewRules<Key>,
+  heading: Heading,
+  answer: "yes" | "no" | null,
+): ReviewRow<Key>[] {
+  const waits = headedBy(found, heading);
+  // As before any answer: the rows wait on the heading again, and keep no tick but the person's own.
+  const asked = rows.map((row): ReviewRow<Key> => {
+    if (!heading.ids.includes(row.id)) return row;
+    const { out: _, ...rest } = row;
+    const held = waits.has(row.id) ? { ...rest, doubt: "page" as const } : rest;
+    return row.ticked && row.own ? held : { ...held, ticked: false };
+  });
+  if (answer === null) return asked;
+  if (answer === "no")
+    return asked.map((row) =>
+      heading.ids.includes(row.id) && !row.ticked ? { ...row, out: true as const } : row,
+    );
+  const cleared = asked.map((row) => (waits.has(row.id) ? { ...row, doubt: null } : row));
+  const free = cleared.filter((row) => waits.has(row.id) && !row.ticked && !row.unticked);
+  const ticked = tickAllOf(free, rules, 1)?.ids ?? [];
+  return cleared.map((row) => (ticked.includes(row.id) ? { ...row, ticked: true } : row));
+}

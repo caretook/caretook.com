@@ -133,6 +133,9 @@ export default {
       aside_many: "Estas líneas de la página no se leyeron:",
       aside_other: "Estas líneas de la página no se leyeron:",
       asideNone: "No cambia estos medicamentos",
+      headingAsk: "Dice «{{heading}}». ¿Aún se toman?",
+      headingYes: "Sí, márcalos",
+      headingNo: "No, déjalos fuera",
       heldState_one:
         "Esta línea puede decir que un medicamento se suspendió o cambió. Marca los que aún se toman:",
       heldState_many:

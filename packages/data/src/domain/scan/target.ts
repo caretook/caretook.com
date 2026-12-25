@@ -91,10 +91,12 @@ export type ScanRow<Key extends string = string> = {
    * one that speaks of a `state` no row took as its own (a stopped medicine), an `unread` one that no row took
    * and that is of no harmless kind, or lines of directions whose `order` among the medicines isn't proved (none
    * to show). An `aside` is unread lines none of which holds a word of stopping or changing: shown word for word,
-   * the person may say they change nothing, and its rows are then as sure as they read.
+   * the person may say they change nothing, and its rows are then as sure as they read. A `heading` is the
+   * unread line(s) that stand over this row and head it, where such headings are all that holds the page: the
+   * person is asked of each, in its own words, whether its rows are still taken.
    */
   why?: {
-    kind: "state" | "unread" | "aside" | "order";
+    kind: "state" | "unread" | "aside" | "heading" | "order";
     lines: readonly string[];
     /** The order of directions isn't proved either, on a page held for lines too. */
     order?: true;
