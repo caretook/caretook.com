@@ -244,6 +244,8 @@ export type SwapCount = {
   askedAnew: number;
   changedAsked: number;
   lost: number;
+  /** Of `asked`: rows the same but for a day no longer given, and asked for. */
+  dayAsked: number;
   changedTicked: number;
   invented: number;
   inventedTicked: number;
@@ -255,6 +257,7 @@ export const NO_SWAPS: SwapCount = {
   askedAnew: 0,
   changedAsked: 0,
   lost: 0,
+  dayAsked: 0,
   changedTicked: 0,
   invented: 0,
   inventedTicked: 0,
@@ -293,6 +296,18 @@ export function compareSwap(
         count.asked++;
         if (!row.doubt) count.askedAnew++;
       }
+    } else if (
+      twin.doubt &&
+      !twin.reading.values.day &&
+      twin.reading.unsure.includes("day") &&
+      saidOf({
+        ...twin,
+        reading: { ...twin.reading, values: { ...twin.reading.values, day: row.reading.values.day } },
+      }) === saidOf(row)
+    ) {
+      // Its day's label went unknown: the day is asked, as it must be, and nothing else moved.
+      count.asked++;
+      count.dayAsked++;
     } else if (twin.doubt) count.changedAsked++;
     else {
       count.changedTicked++;
