@@ -9,7 +9,7 @@ import { CARDIOLOGY, entryUrl, item, NOW, openPlanner, PLANNER_URL, SAM, TIMELIN
 
 // An event opened from the Planner goes back to the Planner (B-690), on the
 // test device. A new one from Add > Event goes to Upcoming, or to
-// the Timeline once its time is past, when leaving (in progress counts as Upcoming); an unsaved draft back
+// the Timeline at its day once its time is past, when leaving (in progress counts as Upcoming); an unsaved draft back
 // to the tab it came from. An existing one opened from a row goes back to
 // that exact tab and its filters, even after a time edit moved it. Delete
 // leaves the same way. A direct link keeps the Timeline. The rule itself is
@@ -108,11 +108,22 @@ describe("a new event from Add > Event", () => {
     await moveTo(device, id, 2 * HOUR);
     expect(backLink()?.getAttribute("href")).toBe(PLANNER_URL);
     await shiftDay(-3);
-    await expect.poll(() => backLink()?.getAttribute("href")).toBe(TIMELINE_URL);
+    await expect.poll(() => backLink()?.getAttribute("href")).toBe(`${TIMELINE_URL}?day=2026-11-15`);
     expect(backLink()?.textContent?.trim()).toBe("Timeline");
+    // Deleted, it has no day to show: the plain Timeline.
     await deleteFromMenu();
     await expect.poll(() => device.location()).toBe(TIMELINE_URL);
     await expect.element(item(id)).not.toBeInTheDocument();
+  });
+
+  test("one saved weeks back opens the Timeline at its day, where it shows", async () => {
+    const device = await openPlanner({ role: "caretaker" });
+    const id = (await addEvent(device, "Eye exam"))!;
+    await moveTo(device, id, -21 * DAY);
+    await expect.poll(() => backLink()?.textContent?.trim()).toBe("Timeline");
+    await goBack();
+    await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?day=2026-10-28`);
+    await expect.element(page.getByText("Eye exam").first()).toBeInViewport();
   });
 
   test("an unsaved draft goes back to the tab it came from, its filter kept", async () => {
