@@ -318,40 +318,12 @@ describe("a medicine's own words on a line of their own", () => {
   });
 });
 
-// A line is let by only when the WHOLE of it is on closed lists: nothing for its opening, a pattern or a capital.
-describe("a page's top, whole of a title's and a family's words", () => {
+// No shape proves a title, a name or whose list it is: two fresh readers each found lines let by that said more
+// ("RETURNED TO PHARMACY", "Medications for Disposal", "My Health Record" over a second person's list,
+// "Emergency medications"). So every line nothing read is asked about, but a known sentence word for word.
+describe("a line over a list that nothing read", () => {
   const LIST = ["Metformin 500 mg - 1 tablet twice daily", "Lisinopril 10 mg - 1 tablet daily"];
 
-  it.each([
-    [["After Visit Summary"]],
-    [["Discharge Medications"]],
-    [["Current Medications (2)"]],
-    [["MyChart - Current Medications"]],
-    [["Visit summary", "Printed 12/02/2026"]],
-    [["Lista de medicamentos"]],
-    [["What Papa takes"]],
-    [["mom's pills + drops"]],
-    [["Grandpa's pills"]],
-    [["Mom's medication list"]],
-    [["Nana - current list"]],
-  ])("asks nothing of %j over a list, and the list keeps its ticks", (top) => {
-    const page = [...top, ...LIST];
-    expect(question(page)).toBeNull();
-    expect(read(asking, page).filter(({ doubt }) => doubt)).toEqual([]);
-  });
-
-  it("knows a title over a table as over lines", () => {
-    const page = [
-      "Patient Profile - Current Medications",
-      "Drug name\tStr\tDirections",
-      "METFORMIN\t500 MG\tTAKE 1 TABLET TWICE DAILY",
-      "LISINOPRIL\t10 MG\tTAKE 1 TABLET DAILY",
-    ];
-    expect(question(page)).toBeNull();
-    expect(read(asking, page).filter(({ doubt }) => doubt)).toEqual([]);
-  });
-
-  // No shape proves a name, a place's or a person's: each is asked about.
   it.each([
     "EXAMPLE CORNER PHARMACY",
     "Maple Example Clinic",
@@ -360,49 +332,11 @@ describe("a page's top, whole of a title's and a family's words", () => {
     "Patient: Ines Example",
     "Medications for Harold Example",
     "Grandma Odette's medicines",
-    "Aunt Winifred - current list",
-    "Harold's medication list",
-    "Nana's medicines (typed by Lottie)",
+    "What Papa takes",
+    "My Health Record",
+    "Emergency medications",
   ])("asks about %j", (line) => {
     expect(question([line, ...LIST])).toEqual([line]);
-  });
-
-  // A word no list has, a state, a kind of medicine: a line like any other.
-  it.each([
-    "Mom's old meds",
-    "What Dad used to take",
-    "What Dad doesn't take",
-    "Grandma's hospital medicines",
-    "Dad's meds before the surgery",
-    "Mom's pills he stopped",
-    "Dad's meds - not these",
-    "Mom's and Dad's pills",
-    "Nana's eyes + pills",
-    "Heart meds for Rosalind",
-    "Mom's Medication List (Earlier Version)",
-    "auntie bev",
-    "Yesterday's Meds",
-    "Neighbor's Meds",
-    "Old medication list",
-    "Medications she gave up",
-    "Patient: stopped the first",
-    "Medications to stop",
-    "Past medications",
-    "Medication list for the dog",
-    "Returned to pharmacy",
-    "Hospital list, old",
-  ])("still holds the list for %j", (title) => {
-    expect(read(asking, [title, ...LIST]).some(({ doubt }) => doubt)).toBe(true);
-  });
-
-  // Two owners are two lists; under a medicine a title may be said of it.
-  it.each([
-    [["Mom's meds", "Dad's meds", ...LIST]],
-    [["What Papa takes", "Nana's pills", ...LIST]],
-    [["Metformin 500 mg - 1 tablet twice daily", "After Visit Summary", "Lisinopril 10 mg - 1 tablet daily"]],
-    [["Metformin 500 mg - 1 tablet twice daily", "What Papa takes", "Lisinopril 10 mg - 1 tablet daily"]],
-  ])("still holds %j", (page) => {
-    expect(read(asking, page).some(({ doubt }) => doubt)).toBe(true);
   });
 });
 
@@ -433,6 +367,8 @@ describe("a sentence printed on every list", () => {
     "Please bring this list, we restart the first on Monday",
     "Bring this sheet, the old one is wrong",
     "Thank you for choosing Example Pharmacy.",
+    "~~Keep all medicines out of reach of children.~~",
+    "🚫 Keep all medicines out of reach of children.",
   ])("still holds the list for %j", (line) => {
     expect(read(asking, [line, ...LIST]).every(({ doubt }) => doubt)).toBe(true);
   });

@@ -761,54 +761,9 @@ const EVERY_LIST = new Set(
     "mantenga los medicamentos fuera del alcance de los niños",
   ].map((sentence) => words(sentence).join(" ")),
 );
-const printedOnEvery = (text: string) => EVERY_LIST.has(words(text).join(" "));
-/** The words a page's title is made of: a closed list. A title with any other word in it is a line like any other. */
-const TITLE_WORDS = new Set(
-  (
-    "after visit summary discharge medication medications medicine medicines meds med list record profile " +
-    "patient current active prescription prescriptions refill schedule care plan health home your instructions " +
-    "reconciliation review chart sheet administration at to take going portal mychart online printout report handout " +
-    "card emergency binder my the of and lista de medicinas medicamentos perfil resumen la visita consulta alta al " +
-    "instrucciones actuales recetas mis sus"
-  ).split(" "),
-);
-const TITLE_NOUN =
-  /(?<![\p{L}])(?:medications?|medicines?|meds|summary|record|profile|list|plan|schedule|instructions|medicamentos|medicinas|resumen|perfil|lista|alta)(?![\p{L}])/iu;
-const DATE_FIELD = new RegExp(
-  `^(?:dob|date of birth|printed|discharge date|date|updated|fecha)\\s*:?\\s*${A_DATE}$`,
-  "iu",
-);
-/** Who a family calls its own: with `FAMILY_WORDS`, the words a family's title names its owner by. */
-const KIN = new Set([...FAMILY_WORDS, "aunt", "auntie", "uncle"]);
-/** The words of a family's own title, beside a title's: "Mom's pills + drops", "What Papa takes". */
-const HOME_WORDS = new Set(["pills", "drops", "what", "takes"]);
-/**
- * A line of a page's top that says nothing of a row: the WHOLE of it is on closed lists. Its pieces (set apart
- * by a dash, a bar or a wide gap) are each a title of title words and a family's words ("Discharge Medications",
- * "Mom's pills + drops", "What Papa takes") or a date under its label. Nothing is let by for how it opens, for a
- * pattern or for a capital letter: no shape proves a name, a place's or a person's ("Medications for Disposal",
- * "RETURNED TO PHARMACY", "Patient: refuses most meds"), so any such line is asked about. Hands back the
- * family words it names, each an owner; null for any other line.
- */
-const pageTop = (text: string): { people: string[] } | null => {
-  if (saysChange(text) || TELLS.test(text)) return null;
-  const people: string[] = [];
-  let named = false;
-  for (const piece of text.trim().split(/\s+[-–—|>]\s+|\s{3,}/u)) {
-    const one = piece.trim();
-    if (DATE_FIELD.test(one)) continue;
-    const said = words(one.replace(/\(\d+\)\s*$/, "").replace(/['’]s(?![\p{L}])/gu, ""));
-    const title =
-      said.length > 0 &&
-      said.length <= 6 &&
-      said.every((word) => TITLE_WORDS.has(word) || KIN.has(word) || HOME_WORDS.has(word));
-    if (!title) return null;
-    if (TITLE_NOUN.test(one) || said.some((word) => HOME_WORDS.has(word) && word !== "what")) named = true;
-    people.push(...said.filter((word) => KIN.has(word)));
-  }
-  // A title says what the page is: a family's or a portal's word alone is no title.
-  return named ? { people } : null;
-};
+/** One of them and nothing more: no mark beside its words (a strike, a sign) that `words` would drop. */
+const printedOnEvery = (text: string) =>
+  EVERY_LIST.has(words(text).join(" ")) && /^[\p{L}\s.,;:!?¿¡'’-]*$/u.test(text.normalize("NFC"));
 const DATE_RANGE = new RegExp(`${A_DATE}\\s*(?:[-–—]|to|through|thru|until|a|al|hasta)\\s*${A_DATE}`, "i");
 /** A line struck through, as text keeps it: "~~Warfarin 5 mg~~", "(crossed out)", a stroke's end read as "1 daily~". */
 const STRUCK =
@@ -3174,15 +3129,7 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
           !pageNote(said) &&
           isPlainHeading(said.replace(LEAD, ""))
         )
-          // Each owner a heading names: "Mom's and Dad's pills" is two people's list.
-          // ("My mother's medicines" is one person's.)
-          for (const [owner] of said
-            .replace(
-              new RegExp(`(?<![\\p{L}])\\p{L}+\\s+(?=(?:${FAMILY_WORDS.join("|")})(?![\\p{L}]))`, "giu"),
-              "",
-            )
-            .matchAll(new RegExp(OWNER.source, "giu")))
-            owners.set(foldSearchText(owner.replace(/['’]?s$/iu, "")), said.trim());
+          owners.set(foldSearchText(OWNER.exec(said)![0].replace(/['’]?s$/iu, "")), said.trim());
         if (!harmless) {
           untie(pageOf(one.other), "unread", said);
           // What was cut off is the end of a medicine on the page before: that page is held by it too, whatever
@@ -3723,20 +3670,10 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
       ({ reading }) => !reading.values.name && words(reading.values.nameRead ?? "").some(isSalt),
     );
     if (kinless.length) return null;
-    // A line the rules know for the page's own by its form says nothing of a row: it is not asked about, and
-    // where no other line holds the pages, nothing is asked and nothing waits on it.
-    // So is a title made of a title's words and one person's label, above the first medicine only: under a
-    // medicine a line may be said of it. A second person on the pages is a second list, and all of it is asked.
-    // (A title may stand in the first row's own text: the first medicine's line is the first that isn't held.)
-    const taken = new Set(found.flatMap((row) => row.source.split("\n").map((line) => line.trim())));
-    for (const line of shown) taken.delete(line.trim());
-    // By the page's printed rows: a table's row is several of the text's lines.
-    const top = rows.findIndex((row) => taken.has(row.text.trim()));
-    const above = new Set(rows.slice(0, Math.max(top, 0)).map((row) => row.text.trim()));
-    const tops = shown.map((line) => (above.has(line.trim()) ? pageTop(line) : null));
-    // Two owners of any sort are two lists: those a top names and those a heading does.
-    const people = new Set([...tops.flatMap((one) => one?.people ?? []), ...owners.keys()]);
-    const unknown = shown.filter((line, at) => !(tops[at] && people.size <= 1) && !printedOnEvery(line));
+    // A sentence a clinic or a pharmacy prints on every list, word for word, says nothing of a row: it is not
+    // asked about, and where no other line holds the pages, nothing is asked and nothing waits on it. No other
+    // line is let by: no shape proves a title, a name or whose list it is (two fresh readers, 2026-12-25).
+    const unknown = shown.filter((line) => !printedOnEvery(line));
     if (unknown.length) return unknown;
     untied.clear();
     return null;
