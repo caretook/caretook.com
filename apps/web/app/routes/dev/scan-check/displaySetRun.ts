@@ -168,8 +168,12 @@ export async function readSet(
  * The app's still reader over one picture's file, as a photo from the camera roll goes (made ready, then read):
  * its whole answer as the phone gave it, or null when the file couldn't be made ready or the call threw.
  */
-/** Which read of a page: cut to the app's size as the app does (`text`), or the picture as it is (`full.text`). */
-export type TextWay = "text" | "full.text";
+/**
+ * Which read of a page: cut to the app's size as the app does (`text`), the picture as it is (`full.text`), or
+ * the picture as it is by Apple's reader of documents, which answers tables as cells (`doc`).
+ */
+export type TextWay = "text" | "full.text" | "doc";
+const WAY_SAID = { text: "", "full.text": ", full size", doc: ", as a document" } as const;
 export type TextReader = { read(base64: string): Promise<Record<string, unknown> | null>; now(): number };
 export type TextAnswers = {
   kind: typeof TEXT_ANSWERS_KIND;
@@ -200,7 +204,7 @@ export async function readTextSet(
     let stopped = false;
     for (const [index, id] of first.waiting.entries()) {
       if ((stopped = hooks.left())) break;
-      hooks.say(`Page ${skipped + index + 1} of ${first.pictures}${way === "text" ? "" : ", full size"}`);
+      hooks.say(`Page ${skipped + index + 1} of ${first.pictures}${WAY_SAID[way]}`);
       const picture = await plugin.picture({ folder, id });
       if ("failed" in picture) {
         if (picture.failed !== "photo") return picture;

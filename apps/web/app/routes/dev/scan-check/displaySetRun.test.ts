@@ -183,6 +183,9 @@ describe("reading a set of made-up pages with the still reader", () => {
     expect(awake).toEqual([true, false]);
     await readTextSet(plugin, { read, now: () => clock }, "folder", hooks, "full.text");
     expect(asked.slice(3)).toEqual(["full.text", "full.text", "full.text"]);
+    // The reader of documents goes the same way, its answers under a name of their own.
+    await readTextSet(plugin, { read, now: () => clock }, "folder", hooks, "doc");
+    expect(asked.slice(6)).toEqual(["doc", "doc", "doc"]);
   });
 });
 

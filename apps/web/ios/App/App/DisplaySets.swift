@@ -10,7 +10,8 @@ import UIKit
 /// is out of its backups (DisplayTry.guarded). It never logs, and a failure answers its kind only.
 /// A set of made-up pages is read the same way by the app's still reader (TextCapture.readPicture, called by
 /// the page), its answers kept as `<name>.text.json` (the page cut to the app's size) and
-/// `<name>.full.text.json` (the picture as it is).
+/// `<name>.full.text.json` (the picture as it is); Apple's reader of documents (DocumentRead.swift) leaves
+/// `<name>.doc.json`.
 @objc(DisplaySets)
 class DisplaySets: CAPPlugin, CAPBridgedPlugin {
     let identifier = "DisplaySets"
@@ -31,7 +32,7 @@ class DisplaySets: CAPPlugin, CAPBridgedPlugin {
     /// The files of answers a picture may have beside it: the model's, the still reader's, a sheet's.
     private static func answersName(_ call: CAPPluginCall) -> String {
         let named = call.getString("answers") ?? ""
-        return ["text", "full.text", "sheet"].contains(named) ? named : "model"
+        return ["text", "full.text", "sheet", "doc"].contains(named) ? named : "model"
     }
 
     private static func pictureFile(_ folder: URL, _ id: String) -> URL? {
@@ -90,7 +91,7 @@ class DisplaySets: CAPPlugin, CAPBridgedPlugin {
     }
 
     /// Writes what the page was told of the picture `id` (`said`) beside it, as `<id>.model.json`,
-    /// `<id>.text.json`, `<id>.full.text.json` or `<id>.sheet.json`. Answers `ok` or `failed`.
+    /// `<id>.text.json`, `<id>.full.text.json`, `<id>.sheet.json` or `<id>.doc.json`. Answers `ok` or `failed`.
     @objc func keep(_ call: CAPPluginCall) {
         let name = call.getString("folder") ?? ""
         let id = call.getString("id") ?? ""

@@ -27,6 +27,7 @@
 		C47A00012F0000000000001C /* DisplayTry.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A00012F0000000000001D /* DisplayTry.swift */; };
 		C47A00012F00000000000034 /* DisplaySets.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A00012F00000000000035 /* DisplaySets.swift */; };
 		C47A00012F00000000000036 /* SheetRead.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A00012F00000000000037 /* SheetRead.swift */; };
+		C47A00012F0000000000003A /* DocumentRead.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A00012F0000000000003B /* DocumentRead.swift */; };
 		C47A00012F00000000000038 /* LivePhoto.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A00012F00000000000039 /* LivePhoto.swift */; };
 		C47A00012F0000000000001E /* DisplayArms.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A00012F0000000000001F /* DisplayArms.swift */; };
 		C47A00012F00000000000008 /* CaptureHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47A00012F00000000000009 /* CaptureHost.swift */; };
@@ -56,6 +57,7 @@
 		C47A00012F0000000000001D /* DisplayTry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplayTry.swift; sourceTree = "<group>"; };
 		C47A00012F00000000000035 /* DisplaySets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplaySets.swift; sourceTree = "<group>"; };
 		C47A00012F00000000000037 /* SheetRead.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SheetRead.swift; sourceTree = "<group>"; };
+		C47A00012F0000000000003B /* DocumentRead.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentRead.swift; sourceTree = "<group>"; };
 		C47A00012F00000000000039 /* LivePhoto.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LivePhoto.swift; sourceTree = "<group>"; };
 		C47A00012F0000000000001F /* DisplayArms.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DisplayArms.swift; sourceTree = "<group>"; };
 		C47A00012F00000000000009 /* CaptureHost.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureHost.swift; sourceTree = "<group>"; };
@@ -109,6 +111,7 @@
 				C47A00012F0000000000001D /* DisplayTry.swift */,
 				C47A00012F00000000000035 /* DisplaySets.swift */,
 				C47A00012F00000000000037 /* SheetRead.swift */,
+				C47A00012F0000000000003B /* DocumentRead.swift */,
 				C47A00012F00000000000039 /* LivePhoto.swift */,
 				C47A00012F0000000000001F /* DisplayArms.swift */,
 				504EC30E1FED79650016851F /* Assets.xcassets */,
@@ -220,6 +223,7 @@
 				C47A00012F0000000000001C /* DisplayTry.swift in Sources */,
 				C47A00012F00000000000034 /* DisplaySets.swift in Sources */,
 				C47A00012F00000000000036 /* SheetRead.swift in Sources */,
+				C47A00012F0000000000003A /* DocumentRead.swift in Sources */,
 				C47A00012F00000000000038 /* LivePhoto.swift in Sources */,
 				C47A00012F0000000000001E /* DisplayArms.swift in Sources */,
 			);

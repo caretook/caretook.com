@@ -106,6 +106,12 @@ export const LIVE_SET = {
 /** One button reads them all, and the Mac sends and fetches them all under this one name. */
 export const TEXT_SETS_ALL = "pages" as const;
 export const TEXT_SETS_BUTTON = "Read the made-up pages as text";
+/**
+ * A measure: Apple's reader of documents (iOS 26 and later) over the made-up lab pages, its tables' cells kept
+ * as `<name>.doc.json` beside the text reader's answers.
+ */
+export const DOCUMENT_BUTTON = "Read the made-up lab pages as documents";
+export const NO_DOCUMENT_READER = "This phone's iOS has no reader of documents: it came with iOS 26.";
 export type TextSetName = keyof typeof TEXT_SETS;
 export const TEXT_SET_NAMES = Object.keys(TEXT_SETS) as TextSetName[];
 /** What a file of the still reader's answer says it is, and which read made it. */

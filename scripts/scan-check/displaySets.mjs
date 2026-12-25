@@ -13,7 +13,7 @@
 //
 // The same send and fetch serve the sets of MADE-UP pages (`pages` names them all: `page-sets/` and `text-sets/` here, any
 // `<name>.jpg` or `.png`) that the label check reads with the app's still reader: `--fetch` brings each page's
-// whole answer back as `<name>.text.json` (cut to the app's size) and `<name>.full.text.json` (as the picture is). They have no score here.
+// whole answer back as `<name>.text.json` (cut to the app's size) and `<name>.full.text.json` (as the picture is), and Apple's reader of documents leaves `<name>.doc.json` (tables as cells). They have no score here.
 //
 // And the set `sheets`: photos of printed sheets filled in by hand (`sheet-sets/sheets/`, `<id>.jpg` with its note
 // `<id>.json`), read by the phone's own model (`<id>.sheet.json`) and by the still reader. No score here either.
@@ -84,7 +84,7 @@ const known = (set) => {
 };
 /** A made-up page's picture, and the still reader's answer for one. */
 const isPageName = (name) => /^[A-Za-z0-9-]{1,64}\.(jpg|png)$/.test(name);
-const isTextName = (name) => /^[A-Za-z0-9-]{1,64}((\.full)?\.text|\.sheet)\.json$/.test(name);
+const isTextName = (name) => /^[A-Za-z0-9-]{1,64}((\.full)?\.text|\.sheet|\.doc)\.json$/.test(name);
 /** A still the label check took from its live view: the one picture that is fetched, since it is made there. */
 const isLiveName = (name) => /^live-[0-9]{1,15}\.jpg$/.test(name);
 /** A sheet's note: its picture's name with `.json`, never an answers file or the truth. */
