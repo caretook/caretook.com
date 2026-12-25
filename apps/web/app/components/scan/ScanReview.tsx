@@ -136,7 +136,7 @@ export type ReviewGroups<Key extends string> = {
 
 /**
  * A day for the whole page, asked once under the review's title: `value` is the day it opens with ("YYYY-MM-DD",
- * an entry's own), or null for none yet, and then Save waits until one is picked. The day in hand reaches `save`.
+ * an entry's own, or the one an earlier look picked), or null for none yet, and then Save waits until one is picked. The day in hand reaches `save`.
  */
 export type ReviewDay<Key extends string = string> = {
   label: string;
@@ -196,8 +196,8 @@ export function ScanReview<Key extends string>({
   kept?: readonly ReviewRow<Key>[];
   /** The day the page's rows are saved on, where the page itself names none: said once, and picked there. */
   day?: ReviewDay<Key>;
-  /** Left unsaved: the rows as they stand, for the caller to hold. */
-  keep?: (rows: readonly ReviewRow<Key>[]) => void;
+  /** Left unsaved: the rows as they stand and the page's day as picked, for the caller to hold. */
+  keep?: (rows: readonly ReviewRow<Key>[], day?: string) => void;
   /** `left`: the rows in doubt that stay unticked, so what is said after can say they weren't added. */
   /** `all`: every row of the page as it stands, the unticked too, for what a save needs to know of the page. */
   /** `day`: the day picked for the page (`ReviewDay`), where one is asked for. */
@@ -324,7 +324,7 @@ export function ScanReview<Key extends string>({
     flushSync(close);
     // Kept by the caller, nothing is lost by leaving: no question.
     if (keep) {
-      keep(latest.current);
+      keep(latest.current, picked || undefined);
       return onCancel();
     }
     if (isTouched(latest.current, opened)) setLeaving(true);
@@ -333,7 +333,7 @@ export function ScanReview<Key extends string>({
   const skip = () => {
     if (out.current) return;
     flushSync(close);
-    keep?.(latest.current);
+    keep?.(latest.current, picked || undefined);
     onSkip?.();
   };
   const submit = async () => {
@@ -353,7 +353,7 @@ export function ScanReview<Key extends string>({
     setSaving(false);
     if ("ok" in saved) {
       // Held for an Undo, which brings the scan back as it was checked.
-      keep?.(latest.current);
+      keep?.(latest.current, picked || undefined);
       return onSaved(chosen.length);
     }
     setRefused({ message: saved.failed, row: saved.row === undefined ? undefined : chosen[saved.row]?.id });
@@ -427,7 +427,7 @@ export function ScanReview<Key extends string>({
               onChange={(as) => {
                 if (out.current || as === readAs.as) return;
                 flushSync(close);
-                keep?.(latest.current);
+                keep?.(latest.current, picked || undefined);
                 readAs.onChange(as);
               }}
             />
@@ -529,7 +529,7 @@ export function ScanReview<Key extends string>({
                   flushSync(close);
                   const [row] = latest.current;
                   if (!row || out.current) return;
-                  keep?.(latest.current);
+                  keep?.(latest.current, picked || undefined);
                   one.more?.onPress(row);
                 }}
               >

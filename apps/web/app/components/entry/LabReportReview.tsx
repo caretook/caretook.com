@@ -46,6 +46,7 @@ export function LabReportReview({
   listed,
   into,
   today,
+  keptDay,
   save,
   onSaved,
   onCancel,
@@ -55,6 +56,8 @@ export function LabReportReview({
   into?: LabsInto;
   /** The day results with none printed are saved under, where a new entry is made. */
   today: string;
+  /** The day an earlier look at this page picked for it (`keep`'s second): it opens with that one. */
+  keptDay?: string;
   save: (plan: Extract<LabSavePlan, { mine: unknown }>, left: number) => Promise<ReviewSaved>;
   onSaved: (count: number) => void;
   onCancel: () => void;
@@ -166,7 +169,7 @@ export function LabReportReview({
         },
         hereMore: (count) => said("labs.here", { count }),
       }}
-      day={pickDay ? { label: said("labs.dayLabel"), value: null, settles: "day" } : undefined}
+      day={pickDay ? { label: said("labs.dayLabel"), value: keptDay ?? null, settles: "day" } : undefined}
       save={async (rows, left, all, picked) => {
         const plan = planLabSave({
           ticked: rows,

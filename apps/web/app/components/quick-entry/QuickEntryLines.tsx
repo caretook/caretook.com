@@ -343,7 +343,8 @@ export default function QuickEntryLines({
   const review = inCheck && {
     key: `${checking.id}-${checking.kind}`,
     step: walk ? { at: walk.at + 1, of: walk.ids.length } : undefined,
-    keep: (rows: readonly ReviewRow<string>[]) => keepRows(checking.id, checking.kind, rows),
+    keep: (rows: readonly ReviewRow<string>[], day?: string) =>
+      keepRows(checking.id, checking.kind, rows, day),
     shown: (action: { id: string; label: string }) => {
       markAdded(checking.id, action);
       setSaid(action.label);
@@ -495,6 +496,7 @@ export default function QuickEntryLines({
           {...review}
           key={review.key}
           kept={kept()}
+          keptDay={inCheck.keptDay?.labResults}
           listed={checking.listed}
           today={checking.today}
           save={(plan, left) =>
