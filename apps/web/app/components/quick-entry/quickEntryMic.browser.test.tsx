@@ -168,6 +168,13 @@ describe("Jot's microphone", () => {
     await expect.poll(value).toBe("Gave 500 mg at 8 Lisinopril");
     await expect.poll(doubts).toEqual([]);
     await clear();
+    // A dose with no medicine is asked about though another line names one.
+    await say("Gave metformin at 8");
+    await say("Gave 10 mg at 12");
+    await expect.poll(doubts).toEqual(["noMedicine"]);
+    await userEvent.click(button("Lisinopril"));
+    await expect.poll(value).toBe("Gave metformin at 8\nGave 10 mg at 12 Lisinopril");
+    await clear();
     // With a later line in the box, the name still joins the dose's own.
     await say("Gave 500 mg at 8");
     await say("todo: buy groceries");

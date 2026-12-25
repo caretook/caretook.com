@@ -19,7 +19,11 @@ type Box = Pick<
 export type MicState = "idle" | "starting" | "listening" | "finishing";
 
 const doubtKey = (doubt: HeardDoubt) =>
-  doubt.kind === "otherMedicine" ? `${doubt.kind}:${doubt.start}:${doubt.heard}` : doubt.kind;
+  doubt.kind === "otherMedicine"
+    ? `${doubt.kind}:${doubt.start}:${doubt.heard}`
+    : doubt.kind === "noMedicine"
+      ? `${doubt.kind}:${doubt.at}`
+      : doubt.kind;
 
 /**
  * The box's own microphone: one take at a time, heard by the phone with the group's names as hints. While it
