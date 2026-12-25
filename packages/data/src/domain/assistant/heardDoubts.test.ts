@@ -152,6 +152,8 @@ describe("a dose with no medicine", () => {
 describe("a cut-off ending", () => {
   test("a line ending on a word that can't end it is marked", () => {
     expect(doubts("Gave metformin at")).toEqual([{ kind: "cutOff" }]);
+    // A reading that lost its decimals.
+    expect(doubts("Her temperature is 101 point")).toEqual([{ kind: "cutOff" }]);
   });
 
   test("a line ending on a time is not", () => {

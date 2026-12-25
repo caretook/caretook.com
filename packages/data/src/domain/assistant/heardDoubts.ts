@@ -53,7 +53,8 @@ const SOUND_FLOOR = 5;
 
 const DOSE_SHAPE =
   /\b(gave|give|took|skipped|skip|refused|administered|tablets?|drops? of)\b|\b\d+\s*(mg|ml|milligrams?|milliliters?)\b/i;
-const CANT_END = new Set(["at", "of", "the", "and", "to", "a", "an", "with", "for", "in", "on"]);
+// "point": a reading whose decimals were lost ("Her temperature is 101 point").
+const CANT_END = new Set(["at", "of", "the", "and", "to", "a", "an", "with", "for", "in", "on", "point"]);
 /** Words too common to be a medicine misheard when a run holds nothing else: "from the" is one sound off furosemide. */
 const SMALL_WORDS = new Set(
   "a an and at for from he her his i in is it of on she so that the this to was with".split(" "),

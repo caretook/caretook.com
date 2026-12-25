@@ -153,7 +153,8 @@ const NOT_YET = new Set<string>([
   "Sugars 180",
   // No label at all ("120/80" alone reads).
   "150 over 95",
-  // Numbers written as words: built only if the phone's dictation is found to write them so.
+  // Numbers written as words. The iPhone's dictation doesn't write them so: on 36 machine-spoken clips in the
+  // simulator it wrote digits every time, and "over" as a slash ("Pressure 142/90", "150/95", which read).
   ...SAID.filter(([, form, line]) => form === "words" && !/\d+ and a half/.test(line)).map(
     ([, , line]) => line,
   ),
