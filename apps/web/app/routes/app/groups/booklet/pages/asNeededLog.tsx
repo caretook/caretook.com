@@ -43,12 +43,6 @@ export const AS_NEEDED_LOG_COLUMNS = [
 /** The Helped? cell's boxes; each id is its label's key (`asNeeded.helped`). */
 export const HELPED_CHOICES = [{ id: "yes" }, { id: "a-little" }, { id: "no" }] as const;
 
-/**
- * How many key lines leave the twelve rows room on the same upright sheet. Under a longer key the whole table
- * starts on the next sheet, heads and all.
- */
-const KEY_LINES_BESIDE_ROWS = 9;
-
 /** A key line: the medication with its strength, its usual amount and its schedule in words. */
 export type AsNeededKeyLine = { id: string; title: string; amount: string | null; schedule: string };
 
@@ -115,7 +109,8 @@ function AsNeededLogSheet({ groupId, initial, now }: BookletSheetProps<AsNeededR
           <p className="text-base-content/70">{t("asNeeded.none")}</p>
         )}
       </div>
-      <div className={key.length > KEY_LINES_BESIDE_ROWS ? "print:break-inside-avoid" : undefined}>
+      {/* Never split: under a key that leaves it no room, the table starts whole on the next sheet. */}
+      <div className="print:break-inside-avoid">
         <SheetTable>
           <table className="w-full border-collapse text-left print:table-fixed" data-as-needed-table="">
             <thead className="text-base-content/70 text-xs">

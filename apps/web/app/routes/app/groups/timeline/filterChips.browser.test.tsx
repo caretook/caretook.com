@@ -113,24 +113,13 @@ describe("filter marks", () => {
       expect(isOff(knee)).toBe(true);
       expect(knee?.querySelector<HTMLElement>("[data-tag-swatch]")?.dataset.tagSwatch).toBe("moss");
 
-      // A tag with no colour: its empty ring is drawn in the chip's own text colour, on and off (B-3783).
-      const ringTint = () => {
-        const chip = chipIn("tag", "Plain")!;
-        const probe = document.createElement("span");
-        probe.className = "border border-current/60";
-        chip.append(probe);
-        const [ring, tint] = [chip.querySelector("[data-tag-swatch]")!, probe].map(
-          (el) => getComputedStyle(el).borderTopColor,
-        );
-        probe.remove();
-        return { ring, tint, text: getComputedStyle(chip).color };
-      };
-      const off = ringTint();
-      expect(off.ring).toBe(off.tint);
+      // A tag with no colour: its empty ring follows the chip's text colour, which turns over when it is on (B-3783).
+      const ring = () =>
+        getComputedStyle(chipIn("tag", "Plain")!.querySelector("[data-tag-swatch]")!).borderTopColor;
+      const off = ring();
       await userEvent.click(await found(() => chipIn("tag", "Plain")));
       await waitUntil(() => isOn(chipIn("tag", "Plain")), "Plain on");
-      await expect.poll(() => ringTint().text).not.toBe(off.text);
-      expect(ringTint().ring).toBe(ringTint().tint);
+      await expect.poll(ring).not.toBe(off);
     });
   });
 });

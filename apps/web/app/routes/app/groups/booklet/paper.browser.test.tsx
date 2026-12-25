@@ -95,12 +95,14 @@ describe("the wide sheets on paper", () => {
   // Safari repeats no column heads on a second page and cuts a row in two there (B-3855), so the log's heads and
   // its last row must share a page: the key's when it leaves room, else the next.
   test.each([
-    ["turned", 3, ""],
-    ["as Safari prints it", 9, SAFARI],
-    ["as Safari prints it", 18, SAFARI],
+    ["turned", 3, "", "1 tablet", 1],
+    ["turned", 9, "", "1 tablet", 2],
+    ["as Safari prints it", 9, SAFARI, "1 tablet", 1],
+    // Each key line wraps to two.
+    ["as Safari prints it", 13, SAFARI, "1 to 2 tablets by mouth with a full glass of water and food", 2],
   ] as const)(
     "the as-needed log, %s with %i medications, keeps its rows under their heads",
-    async (_how, count, css) => {
+    async (_how, count, css, dose, sheets) => {
       await renderWithDevice({
         route: ROUTE,
         url: `/app/groups/${TEST_GROUP.id}/booklet?pages=${logPage.id}`,
@@ -113,6 +115,7 @@ describe("the wide sheets on paper", () => {
           ...Array.from({ length: count }, (_, n) =>
             fx.medication({
               name: `Examplol ${n}`,
+              dose,
               schedule: { type: "asNeeded", maxPerDay: 4, minMinutes: 360 },
             }),
           ),
@@ -125,7 +128,7 @@ describe("the wide sheets on paper", () => {
         const pageOf = (name: string) => pages.findIndex((page) => `${logPage.id}-${name}` in page.marks);
         expect(pageOf("first"), format).toBeGreaterThanOrEqual(0);
         expect(pageOf("end"), format).toBe(pageOf("first"));
-        expect(pages, format).toHaveLength(count > 9 ? 2 : 1);
+        expect(pages, format).toHaveLength(sheets);
       }
     },
   );
