@@ -102,7 +102,7 @@ export const scan = defineNamespace("scan", {
     heldUnread_other:
       "These lines weren't read, and may be about any of these. Tick the ones that are right:",
     heldOrder:
-      "It isn't clear which directions go with which medication. Compare each with the original, then tick the ones that are right.",
+      "It isn't clear which directions go with which medication. Check each one's directions before you tick it.",
     // A row's tick, and a value as a line to tap, for a screen reader: "Add Lisinopril 10 mg", "Edit strength, 10 mg".
     tick: "Add {{name}}",
     editValue: "Edit {{label}}, {{value}}",

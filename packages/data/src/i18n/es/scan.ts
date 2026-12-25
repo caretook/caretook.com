@@ -106,7 +106,7 @@ export default {
       heldUnread_other:
         "Estas líneas no se leyeron, y pueden tratar de cualquiera de estos. Marca los que estén bien:",
       heldOrder:
-        "No queda claro qué indicaciones van con qué medicamento. Compara cada uno con el original y marca los que estén bien.",
+        "No queda claro qué indicaciones van con qué medicamento. Revisa las indicaciones de cada uno antes de marcarlo.",
       tick: "Agregar {{name}}",
       editValue: "Editar {{label}}, {{value}}",
       addDetail: "Agregar un dato",
