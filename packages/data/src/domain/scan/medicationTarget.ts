@@ -4,27 +4,13 @@ import type {
   MedicationType,
 } from "../../db/schema/medications/medication";
 import type { SchedulePass } from "./directionsSchedule";
-import type { LabelField, LabelLists } from "./medicationRules";
+import type { LabelField, LabelLists, LabelRules } from "./medicationRules";
+import type { ScanLanguage } from "./words";
 import type { ScanBarcode, ScanText } from "./scanText";
 import type { Reading, ScanField, ScanTarget } from "./target";
 
 import { scheduleFrom } from "./directionsSchedule";
-import {
-  asDirections,
-  asForm,
-  asPharmacy,
-  asRxNumber,
-  asStrength,
-  knowsLabelWord,
-  labelLines,
-  printedDay,
-  readLabel,
-  saysForm,
-  saysDirections,
-  saysPrescriber,
-  saysRefills,
-  saysStrength,
-} from "./medicationRules";
+import { labelRules } from "./medicationRules";
 import { FILL_FIRST, scanTokens } from "./scanText";
 
 export type ScannedField = LabelField | "type";
@@ -87,6 +73,7 @@ export const weighLabel = ({ values, unsure }: Reading<ScannedField>, listed: nu
 const asCount = (value: string) => (/^\d{1,4}$/.test(value) ? String(Number(value)) : null);
 
 const fieldsFor = (
+  rules: LabelRules,
   matchName: LabelLists["matchName"],
   today: () => string,
 ): readonly ScanField<ScannedField>[] => [
@@ -102,29 +89,39 @@ const fieldsFor = (
   {
     key: "strength",
     hint: "The strength with its unit, such as 20 mg",
-    accept: asStrength,
-    prove: saysStrength,
+    accept: rules.asStrength,
+    prove: rules.saysStrength,
     needed: true,
     marks: true,
   },
-  { key: "form", hint: "The form, such as tablet, capsule or cream", accept: asForm, prove: saysForm },
+  {
+    key: "form",
+    hint: "The form, such as tablet, capsule or cream",
+    accept: rules.asForm,
+    prove: rules.saysForm,
+  },
   {
     key: "directions",
     hint: "The full directions for taking or using it, word for word, and nothing after them",
-    accept: asDirections,
-    prove: saysDirections(matchName),
+    accept: rules.asDirections,
+    prove: rules.saysDirections(matchName),
     needed: true,
   },
   { key: "quantity", hint: "The quantity dispensed, the number only", accept: asCount },
-  { key: "refillsLeft", hint: "The refills left, the number only", accept: asCount, prove: saysRefills },
-  { key: "rxNumber", hint: "The prescription (Rx) number", accept: asRxNumber, tells: true },
+  {
+    key: "refillsLeft",
+    hint: "The refills left, the number only",
+    accept: asCount,
+    prove: rules.saysRefills,
+  },
+  { key: "rxNumber", hint: "The prescription (Rx) number", accept: rules.asRxNumber, tells: true },
   {
     key: "lastFilledOn",
     hint: "The date it was filled, as printed",
-    accept: (value) => ((printedDay(value) ?? "9") <= today() ? value : null),
+    accept: (value) => ((rules.printedDay(value) ?? "9") <= today() ? value : null),
   },
-  { key: "prescriberName", hint: "The name of the doctor who prescribed it", prove: saysPrescriber },
-  { key: "pharmacyName", hint: "The name of the pharmacy", accept: asPharmacy },
+  { key: "prescriberName", hint: "The name of the doctor who prescribed it", prove: rules.saysPrescriber },
+  { key: "pharmacyName", hint: "The name of the pharmacy", accept: rules.asPharmacy },
   { key: "nameRead", hint: "The medicine's name as read", quiet: true },
   { key: "type", hint: "Prescription or over the counter", quiet: true },
 ];
@@ -152,7 +149,13 @@ export function medicationTarget({
   passes,
   now,
   fillFirst = FILL_FIRST,
+  languages,
 }: LabelLists & {
+  /**
+   * The languages whose words the label is read by, from the person's language setting (`scanLanguagesFor`); every
+   * language when none is given.
+   */
+  languages?: readonly ScanLanguage[];
   /** The one product a barcode names, or null: for none, or more than one. */
   lookUpBarcode: (barcode: ScanBarcode) => ScannedProduct | null;
   /** The group's med times, for the proposed schedule. */
@@ -161,22 +164,23 @@ export function medicationTarget({
   /** What is read fills its field whatever is in doubt (`FILL_FIRST`); `false` is the careful way. */
   fillFirst?: boolean;
 }): ScanTarget<ScannedField, ScannedMedication> {
+  const rules = labelRules(languages);
   // Today where the phone is: a fill date can't be later.
   const today = () => {
     const at = now();
     return new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
   };
   return {
-    fields: fieldsFor(matchName, today),
+    fields: fieldsFor(rules, matchName, today),
     rows: "one",
-    knowsWord: (word, at, beside) => knowsLabelWord(word, at, matchName, beside),
+    knowsWord: (word, at, beside) => rules.knowsLabelWord(word, at, matchName, beside),
     read({ lines, barcodes }: ScanText): Reading<ScannedField> {
       const values: Reading<ScannedField>["values"] = {};
       const unsure = new Set<ScannedField>();
       let doubt: ScannedField[] = [];
       let cut: ScannedField[] = [];
       for (const [key, answer] of Object.entries(
-        readLabel(lines, { matchName, nearestNames, nearName }, today(), fillFirst),
+        rules.readLabel(lines, { matchName, nearestNames, nearName }, today(), fillFirst),
       ) as [LabelField, { value?: string; unsure?: true; doubt?: true; cut?: true }][])
         if (answer.unsure) unsure.add(key);
         else if (answer.value) {
@@ -234,7 +238,7 @@ export function medicationTarget({
     toDraft({ values, found, doubt }, text) {
       const { name, nameRead, directions } = values;
       const { nameRead: readFrom, ...rows } = text
-        ? labelLines(text.lines, { matchName, nearestNames, nearName }, today(), values, fillFirst)
+        ? rules.labelLines(text.lines, { matchName, nearestNames, nearName }, today(), values, fillFirst)
         : {};
       const from: Partial<Record<ScannedField, readonly string[]>> = {
         ...rows,
@@ -251,7 +255,7 @@ export function medicationTarget({
         quantity: values.quantity ?? null,
         refillsLeft: values.refillsLeft === undefined ? null : Number(values.refillsLeft),
         rxNumber: values.rxNumber ?? null,
-        lastFilledOn: values.lastFilledOn ? printedDay(values.lastFilledOn) : null,
+        lastFilledOn: values.lastFilledOn ? rules.printedDay(values.lastFilledOn) : null,
         type: (values.type as MedicationType | undefined) ?? null,
         // Not from what a model found: a part left out ("for 5 days") would change it.
         schedule:

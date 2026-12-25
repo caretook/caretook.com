@@ -85,5 +85,19 @@ export const joinWords = (lists: readonly ScanWords[]): ScanWords => {
 export const anyOf = (list: readonly string[]) => (list.length ? list.join("|") : "(?!)");
 
 export { en, es };
-/** Every language's words: what a scan reads by until the person's setting hands its own in. */
-export const ALL_WORDS = joinWords([en, es]);
+/** A language a scan has words for. */
+export type ScanLanguage = "en" | "es";
+const WORDS: Record<ScanLanguage, ScanWords> = { en, es };
+/** Every language, in the order their words are joined. */
+export const SCAN_LANGUAGES: readonly ScanLanguage[] = ["en", "es"];
+/** These languages' words as one. */
+export const wordsFor = (languages: readonly ScanLanguage[]) => joinWords(languages.map((one) => WORDS[one]));
+/** Every language's words: what a reader that takes no setting reads by. */
+export const ALL_WORDS = wordsFor(SCAN_LANGUAGES);
+/**
+ * The languages a scan reads in, by the person's language setting and nothing else: English alone for English; for
+ * Spanish, Spanish and English, since most labels, lists and reports here are in English. Never guessed from what is
+ * scanned.
+ */
+export const scanLanguagesFor = (setting: string | undefined): readonly ScanLanguage[] =>
+  setting?.toLowerCase().startsWith("es") ? ["es", "en"] : ["en"];

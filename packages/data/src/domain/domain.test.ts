@@ -372,6 +372,7 @@ const DOMAIN_EXPORTS = [
   "sameState",
   "savedDetails",
   "saysFuture",
+  "scanLanguagesFor",
   "scanLinesText",
   "scanTokens",
   "scrubEntryDetails",
