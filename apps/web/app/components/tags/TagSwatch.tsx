@@ -11,7 +11,7 @@ export function TagSwatch({ color }: { color: string | null | undefined }) {
     <span
       aria-hidden="true"
       data-tag-swatch={color ?? ""}
-      className={`size-3 shrink-0 rounded-full border ${tagColorClass(color) ?? "border-current/40"}`}
+      className={`size-3 shrink-0 rounded-full border ${tagColorClass(color) ?? "border-current/60"}`}
     />
   );
 }

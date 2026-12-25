@@ -27,15 +27,16 @@ export const AS_NEEDED_LOG_ROWS = 12;
 /**
  * The log's columns, in print order; each id is its heading's key in `bookletLogs` (`asNeeded.columns`).
  * Helped? holds its three boxes on one line: stacked, they made the rows so tall that the log ran to a second
- * page, where Safari repeats no column heads (B-3855).
+ * page, where Safari repeats no column heads (B-3855). The space between two pairs is at least three times the
+ * space between a box and its word, so nobody ticks the wrong one. Printed, Medicine and Reason share the rest.
  */
 export const AS_NEEDED_LOG_COLUMNS = [
   { id: "date", className: "w-16" },
-  { id: "time", className: "w-24" },
+  { id: "time", className: "w-22" },
   { id: "medicine", className: "" },
-  { id: "dose", className: "w-20" },
+  { id: "dose", className: "w-18" },
   { id: "reason", className: "" },
-  { id: "helped", className: "w-48" },
+  { id: "helped", className: "w-52" },
   { id: "initials", className: "w-16" },
 ] as const;
 
@@ -116,7 +117,7 @@ function AsNeededLogSheet({ groupId, initial, now }: BookletSheetProps<AsNeededR
       </div>
       <div className={key.length > KEY_LINES_BESIDE_ROWS ? "print:break-inside-avoid" : undefined}>
         <SheetTable>
-          <table className="w-full border-collapse text-left" data-as-needed-table="">
+          <table className="w-full border-collapse text-left print:table-fixed" data-as-needed-table="">
             <thead className="text-base-content/70 text-xs">
               <tr>
                 {AS_NEEDED_LOG_COLUMNS.map((column) => (
@@ -134,7 +135,7 @@ function AsNeededLogSheet({ groupId, initial, now }: BookletSheetProps<AsNeededR
                   {AS_NEEDED_LOG_COLUMNS.map((column) =>
                     column.id === "helped" ? (
                       <td key={column.id} className={`${CELL} text-xs`} data-as-needed-cell={column.id}>
-                        <span className="flex items-center gap-x-2 whitespace-nowrap">
+                        <span className="flex items-center justify-between gap-x-3 whitespace-nowrap">
                           {HELPED_CHOICES.map((choice) => (
                             <span key={choice.id} className="flex items-center gap-1">
                               <TickBox data-as-needed-box={choice.id} />

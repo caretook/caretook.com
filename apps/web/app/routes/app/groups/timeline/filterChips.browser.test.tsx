@@ -117,7 +117,7 @@ describe("filter marks", () => {
       const ringTint = () => {
         const chip = chipIn("tag", "Plain")!;
         const probe = document.createElement("span");
-        probe.className = "border border-current/40";
+        probe.className = "border border-current/60";
         chip.append(probe);
         const [ring, tint] = [chip.querySelector("[data-tag-swatch]")!, probe].map(
           (el) => getComputedStyle(el).borderTopColor,
