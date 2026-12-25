@@ -178,6 +178,7 @@ export function ScanReview<Key extends string>({
   one,
   step,
   kept,
+  held,
   day,
   keep,
   save,
@@ -200,6 +201,8 @@ export function ScanReview<Key extends string>({
   step?: { at: number; of: number };
   /** The rows as an earlier look at this page left them: it opens with these. */
   kept?: readonly ReviewRow<Key>[];
+  /** The caller holds this page's rows as another reading left them, and only while this is open: Cancel asks. */
+  held?: boolean;
   /** The day the page's rows are saved on, where the page itself names none: said once, and picked there. */
   day?: ReviewDay<Key>;
   /** Left unsaved: the rows as they stand and the page's day as picked, for the caller to hold. */
@@ -216,7 +219,8 @@ export function ScanReview<Key extends string>({
   onSaved: (count: number) => void;
   /** On to the next check, this one left as it stands. */
   onSkip?: () => void;
-  onCancel: () => void;
+  /** `worked`: the rows it leaves were ticked or typed in (told only where `keep` holds them). */
+  onCancel: (worked?: boolean) => void;
   /** The other ways to read this page, under the title: this review is left as it stands, and the caller opens that one. */
   readAs?: ReadAsChoice;
 }) {
@@ -348,10 +352,10 @@ export function ScanReview<Key extends string>({
     // Kept by the caller, nothing is lost by leaving: no question.
     if (keep) {
       keep(latest.current, picked || undefined);
-      return onCancel();
+      return onCancel(isTouched(latest.current, opened) || !!kept);
     }
     // Rows it opened with from an earlier look, held by nobody now, are the person's work too.
-    if (isTouched(latest.current, opened) || kept) setLeaving(true);
+    if (isTouched(latest.current, opened) || kept || held) setLeaving(true);
     else onCancel();
   };
   const skip = () => {
@@ -606,7 +610,7 @@ export function ScanReview<Key extends string>({
         message={t("review.leaveMessage")}
         confirmLabel={t("review.leave")}
         cancelLabel={t("review.stay")}
-        onConfirm={onCancel}
+        onConfirm={() => onCancel()}
         onClose={() => setLeaving(false)}
       />
     </ScanDialog>

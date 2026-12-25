@@ -628,6 +628,44 @@ describe("a whole list", () => {
     await expect.element(page.getByRole("button", { name: "Leave" })).toBeVisible();
   });
 
+  test("Read as another way, with rows ticked here: Cancel there asks, for they would go with it", async () => {
+    await open();
+    await userEvent.click(scanButton());
+    capture.still = { lines: [...TABLE.lines], barcodes: [], pages: 1, pagesRead: 1 };
+    await pickPhoto();
+    await expect.poll(() => reviewRows().length).toBe(3);
+    await userEvent.click(page.getByRole("checkbox", { name: /^Add Aspirin 81 mg/ }));
+    await expect.poll(() => reviewRows()[1]?.[0]).toBe("ticked");
+    const review = () => found(() => document.querySelector<HTMLElement>("[data-scan-review]"));
+    await userEvent.click(page.elementLocator(await review()).getByRole("button", { name: /^Read as/ }));
+    await userEvent.click(
+      await found(() => page.getByRole("menuitemradio", { name: "Medicine label", exact: true }).query()),
+    );
+    await expect.poll(() => reviewRows().length).toBe(1);
+    await userEvent.click(
+      page.elementLocator(await review()).getByRole("button", { name: "Cancel", exact: true }),
+    );
+    await expect.element(page.getByRole("button", { name: "Leave" })).toBeVisible();
+  });
+
+  test("Read as a label from a typed-in form, with rows ticked: the label's check opens, the form isn't filled over them", async () => {
+    await open();
+    await userEvent.fill(await found(() => field("dose")), "1 tablet");
+    await userEvent.click(scanButton());
+    capture.still = { lines: [...TABLE.lines], barcodes: [], pages: 1, pagesRead: 1 };
+    await pickPhoto();
+    await userEvent.click(
+      await found(() => page.getByRole("checkbox", { name: /^Add Aspirin 81 mg/ }).query()),
+    );
+    const review = () => found(() => document.querySelector<HTMLElement>("[data-scan-review]"));
+    await userEvent.click(page.elementLocator(await review()).getByRole("button", { name: /^Read as/ }));
+    await userEvent.click(
+      await found(() => page.getByRole("menuitemradio", { name: "Medicine label", exact: true }).query()),
+    );
+    await expect.poll(() => reviewRows().length).toBe(1);
+    expect(document.querySelector("[data-scan-review]")).not.toBeNull();
+  });
+
   test("leaves a form the person has typed in open", async () => {
     const device = await open();
     await userEvent.fill(await found(() => field("dose")), "1 tablet");

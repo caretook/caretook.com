@@ -210,6 +210,30 @@ describe("Jot's lines", () => {
     await expect.poll(() => all()[0]?.querySelector("[data-quick-offer]")).toBeNull();
   });
 
+  test("the medicines a note names, ticked and then cancelled, wait on their line as they were left", async () => {
+    await open();
+    await paste(OTHER_PAGES.find((one) => one.id === "VisitNote")!.lines);
+    await userEvent.click(
+      page.elementLocator(await found(() => document.querySelector<HTMLElement>("[data-quick-offer]"))),
+    );
+    await found(review);
+    const ticks = () =>
+      document.querySelectorAll<HTMLInputElement>('[data-scan-row] input[type="checkbox"]:checked').length;
+    await userEvent.click(
+      page.elementLocator(
+        await found(() => document.querySelector<HTMLInputElement>('[data-scan-row] input[type="checkbox"]')),
+      ),
+    );
+    await expect.poll(ticks).toBe(1);
+    // Cancel asks nothing, for nothing is lost: the line stays, its tick with it.
+    await userEvent.click(inReview("Cancel"));
+    await expect.poll(review).toBeNull();
+    await expect.poll(lines).toEqual(["medicationList", "note"]);
+    await userEvent.click(inLine("Check"));
+    await found(review);
+    await expect.poll(ticks).toBe(1);
+  });
+
   test("a photo that only may be a label is kept as its line at once, never shown as a label read for sure", async () => {
     await open();
     await scanPhoto([{ text: "Aspirin 81 mg tablet" }, { text: "Take 1 tablet daily" }]);
@@ -301,6 +325,26 @@ describe("Jot's lines", () => {
     await expect.poll(lines).toEqual(["added", "medicationList"]);
     await expect.poll(() => device.location()).toBe(LIST);
     expect(all()[0]?.textContent).toContain("1 medication added");
+  });
+
+  test("More details with the new medication form already open under Jot fills that form", async () => {
+    onPhone();
+    await renderWithDevice({
+      route: MEDICATION_ROUTES,
+      url: `${LIST}/new`,
+      frame: true,
+      role: "caretaker",
+      fixtures: [world()],
+    });
+    await found(FORM);
+    openQuickEntry();
+    await expect.element(sheet()).toBeVisible();
+    await scanLabel();
+    await expect.poll(lines).toEqual(["medicationLabel"]);
+    await userEvent.click(inLine("Check"));
+    await userEvent.click(await found(() => document.querySelector("[data-scan-more]")));
+    await expect.poll(() => field("name")?.value).toBe("Lisinopril");
+    expect(heldScan()).toBeNull();
   });
 
   test("the form left unsaved keeps the label's line", async () => {

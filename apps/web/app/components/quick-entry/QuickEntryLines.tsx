@@ -385,9 +385,10 @@ export default function QuickEntryLines({
     },
     onSaved: next,
     onSkip: walk && walk.at + 1 < walk.ids.length ? next : undefined,
-    onCancel: () => {
-      // A list of what a note names, asked for and not wanted: the note's line offers it again.
-      if (offered.current === checking.id) endScan(checking.id);
+    onCancel: (worked?: boolean) => {
+      // A list of what a note names, asked for and not wanted: the note's line offers it again. One whose
+      // rows were ticked or typed in is the person's work: its line waits as it was left.
+      if (offered.current === checking.id && !worked) endScan(checking.id);
       offered.current = null;
       leave();
     },

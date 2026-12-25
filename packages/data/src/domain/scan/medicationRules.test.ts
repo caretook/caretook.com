@@ -1011,6 +1011,10 @@ describe("medicationTarget's rules, filling first", () => {
     expect(fill("EXAMPLOL 17 G POWDER").form).toBe("other");
   });
 
+  it("never calls a spray a liquid for the word beside it", () => {
+    expect(fill("EXAMPLOL 50 MCG NASAL SPRAY SUSPENSION").form).not.toBe("liquid");
+  });
+
   it("keeps both rows of a hospital's own pharmacy, and asks of such a row with no house over it", () => {
     const at = (text: string, x: number, y: number, height = 14): ScanLine => ({
       text,

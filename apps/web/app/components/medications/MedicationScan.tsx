@@ -76,6 +76,9 @@ export default function MedicationScan({
   } | null>(null);
   const keptOf = <Row,>(found: ScanFound<MedicinesKind>, as: MedicinesKind) =>
     left?.found === found ? (left.rows[as] as readonly Row[] | undefined) : undefined;
+  /** Rows of this page are held from another reading of it: leaving this one for good would lose them. */
+  const holds = (found: ScanFound<MedicinesKind>, as: MedicinesKind) =>
+    left?.found === found && Object.keys(left.rows).some((kind) => kind !== as);
   /** The device couldn't say what the group has: the scan ends, nothing is added, and that is said. */
   const failed = (error: unknown) => {
     console.error("Couldn't read the group's medications for a scan", error);
@@ -87,8 +90,8 @@ export default function MedicationScan({
     ...(labelScan ? [readers.label] : []),
     ...(listScan ? [readers.list] : []),
   ];
-  /** Opens what was found as this reading: a label's check, or a list's. */
-  const show = async (found: ScanFound<MedicinesKind>, reading: ScanMatch<MedicinesKind>) => {
+  /** Opens what was found as this reading: a label's check, or a list's. `held`: rows of another reading of it are held. */
+  const show = async (found: ScanFound<MedicinesKind>, reading: ScanMatch<MedicinesKind>, held = false) => {
     try {
       if (reading.rows === "many") {
         // What the group has now, read before the rows are weighed against it.
@@ -97,8 +100,11 @@ export default function MedicationScan({
         return setListed({ found, listed: now });
       }
       const scanned = reading.draft as ScannedMedication;
+      // Read this way from a check whose rows are held: they aren't dropped for a reading that holds nothing
+      // (that check stays, and says so), nor for the form (this one's check opens, "More details" its way on).
+      if (held && !readAnything(scanned)) return void toast({ message: said("jot.none.medicationLabel") });
       // Nothing read, or a form with the person's own words in it: the form takes it, as it always did.
-      if (toForm || !readAnything(scanned)) return onDone(scanned);
+      if (!held && (toForm || !readAnything(scanned))) return onDone(scanned);
       // What the group has now, for "Already here".
       const { current } = await listedMedications(groupId, []);
       setListed(null);
@@ -108,23 +114,28 @@ export default function MedicationScan({
     }
   };
   /** Under a review's title, where both readings are on: the same page as a list, or as one label. */
-  const readAs = (found: ScanFound<MedicinesKind>, as: MedicinesKind) =>
-    all.length > 1
-      ? {
-          as,
-          ways: all.map(({ kind }) => ({ id: kind, label: said(`jot.as.${kind}`) })),
-          onLeave: (rows: readonly unknown[]) =>
-            setLeft((now) => ({ found, rows: { ...(now?.found === found ? now.rows : {}), [as]: rows } })),
-          onChange: (to: string) => {
-            const reader = all.find(({ kind }) => kind === to);
-            if (!reader) return;
-            void readingsOf(found.still ?? pastedStill(found.text), [reader]).then(
-              ([reading]) => reading && show(found, reading),
-              failed,
-            );
-          },
-        }
-      : undefined;
+  const readAs = (found: ScanFound<MedicinesKind>, as: MedicinesKind) => {
+    if (all.length < 2) return undefined;
+    // Told by `onLeave` just before `onChange`, in the one tap: this check's rows are held from now.
+    let leaving = false;
+    return {
+      as,
+      ways: all.map(({ kind }) => ({ id: kind, label: said(`jot.as.${kind}`) })),
+      onLeave: (rows: readonly unknown[]) => {
+        leaving = true;
+        setLeft((now) => ({ found, rows: { ...(now?.found === found ? now.rows : {}), [as]: rows } }));
+      },
+      onChange: (to: string) => {
+        const reader = all.find(({ kind }) => kind === to);
+        if (!reader) return;
+        const held = leaving || holds(found, reader.kind);
+        void readingsOf(found.still ?? pastedStill(found.text), [reader]).then(
+          ([reading]) => reading && show(found, reading, held),
+          failed,
+        );
+      },
+    };
+  };
 
   const door = useScanDoor<MedicinesKind>({
     on: !!onMany,
@@ -147,6 +158,7 @@ export default function MedicationScan({
         passes={passes}
         readAs={readAs(found, "medicationLabel")}
         kept={keptOf(found, "medicationLabel")}
+        held={holds(found, "medicationLabel")}
         onSaved={() => onScanned(1)}
         onMore={onDone}
         onCancel={onCancel}
@@ -178,6 +190,7 @@ export default function MedicationScan({
       listed={listed.listed}
       readAs={readAs(listed.found, "medicationList")}
       kept={keptOf(listed.found, "medicationList")}
+      held={holds(listed.found, "medicationList")}
       readers={readers}
       passes={passes}
       onSaved={onScanned}

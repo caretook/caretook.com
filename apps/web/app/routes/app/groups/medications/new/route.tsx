@@ -77,7 +77,16 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
 /** The sheet leaves on a save, so its own loader needn't run again. */
 export { shouldRevalidate } from "~/lib/core/revalidate";
 
-export default function NewMedicationSheet({ loaderData, params }: Route.ComponentProps) {
+export default function NewMedicationRoute(props: Route.ComponentProps) {
+  const { key } = useLocation();
+  // A label handed to a sheet that is already up (Jot's "More details" opened over this very form): coming to
+  // the page it is on mounts nothing, so the sheet starts again and takes it, as a newly opened one does.
+  const [at, setAt] = useState({ key, turn: 0 });
+  if (at.key !== key) setAt({ key, turn: at.turn + (heldScan() ? 1 : 0) });
+  return <NewMedicationSheet key={at.turn} {...props} />;
+}
+
+function NewMedicationSheet({ loaderData, params }: Route.ComponentProps) {
   const t = useText(medicationPages);
   const close = useCloseMedicationSheet();
   const navigate = useNavigate();

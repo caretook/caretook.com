@@ -277,8 +277,9 @@ export const formOf = (word: string): MedicationForm | undefined => {
 /** The one form the words say; two ("LIQUID GELS") say none. */
 const formIn = (text: string) => {
   const forms = new Set(words(text).flatMap((word) => formOf(word) ?? []));
-  // What has no form of its own gives way to one that has: "INHALATION POWDER" is an inhaler.
-  if (forms.size > 1) forms.delete("other");
+  // What has no form of its own gives way to the inhaler beside it: "INHALATION POWDER" is an inhaler. To
+  // no other: "NASAL SPRAY SUSPENSION" is no liquid.
+  if (forms.has("inhaler")) forms.delete("other");
   return forms.size === 1 ? [...forms][0] : undefined;
 };
 
