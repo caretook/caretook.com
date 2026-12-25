@@ -2228,6 +2228,12 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
   const owners = new Map<string, string>();
   /** The lines with a medicine somewhere under them: each may head it. */
   const overEntry = new Set<string>();
+  /**
+   * The lines no row took that stand over their page's first medicine and are of no graver kind, and those that
+   * stand among or under its medicines.
+   */
+  const titles = new Set<string>();
+  const amid = new Set<string>();
   /** No row of this page is sure, and why: the line that says a state, or the one no row took. */
   const untie = (page: number, kind: PageDoubt["kind"], ...lines: string[]) => {
     const now = untied.get(page);
@@ -2872,6 +2878,8 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
             cut
           )
             firm.add(pageOf(one.other));
+          else if (!foundOn.includes(pageOf(one.other))) titles.add(said.trim());
+          if (foundOn.includes(pageOf(one.other))) amid.add(said.trim());
         }
       }
       if (asides.has(one.other)) continue;
@@ -3196,8 +3204,32 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
   const firstLines = new Set(found.map((row) => row.source.split("\n")[0]!.trim()));
   // Once a page, not once a row: weighing a line asks the whole list of names (`nearName`).
   const whys = new Map<number, PageDoubt>();
+  // "Tick all" is the person's own tap, with the lines that hold the page in sight over it. It may take the rows
+  // a page holds only where every such line is a title nobody knows: one over the page's first medicine that
+  // names no medicine, says no strength, points at no row and holds no word of stopping or changing. Two
+  // people's lists, an order unproved, a line among or under the medicines: each asks which row is meant, and
+  // every row is looked at.
+  const title = (line: string) =>
+    titles.has(line) &&
+    !amid.has(line) &&
+    !saysChange(line) &&
+    !saysState(line) &&
+    !TELLS.test(line) &&
+    strengthIn(line) === null &&
+    !words(line).some(
+      (word) => (lists.matchName(word) ?? otherSpelling(word) ?? lists.nearName?.(word) ?? null) !== null,
+    );
   const whyOf = (why: PageDoubt, page: number): PageDoubt => {
-    if (!whys.has(page)) whys.set(page, weighed(why, page));
+    if (!whys.has(page)) {
+      const one = weighed(why, page);
+      const all =
+        one.kind === "unread" &&
+        !one.order &&
+        owners.size < 2 &&
+        one.lines.length > 0 &&
+        one.lines.every(title);
+      whys.set(page, all ? { ...one, all: true } : one);
+    }
     return whys.get(page)!;
   };
   const weighed = (why: PageDoubt, page: number): PageDoubt =>
@@ -3339,6 +3371,12 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
       ...(worse?.doubt && { doubt: worse.doubt }),
       ...(worse?.why ? { why: worse.why } : { ...keptWhy(first), ...keptWhy(row) }),
     };
+    // Printed in two places, the one row is a title's to hold only where each place's hold is.
+    const merged = found[twin];
+    if (merged.why?.all && [first, row].some((one) => one.why && !one.why.all)) {
+      const { all: _, ...why } = merged.why;
+      found[twin] = { ...merged, why };
+    }
     found.splice(at, 1);
   }
   // Directions that hold another medicine's name, or go on in a sentence that opens as no direction does

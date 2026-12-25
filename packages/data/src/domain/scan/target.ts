@@ -83,6 +83,11 @@ export type ScanRow<Key extends string = string> = {
     lines: readonly string[];
     /** The order of directions isn't proved either, on a page held for lines too. */
     order?: true;
+    /**
+     * All that holds the page is a title nobody knows, over its first medicine: it can be meant of no one row,
+     * so the person's own "Tick all" may take the rows it holds, the title in sight over them.
+     */
+    all?: true;
   };
 };
 

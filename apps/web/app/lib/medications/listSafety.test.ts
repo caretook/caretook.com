@@ -674,6 +674,72 @@ describe("a hold that a later pass must not lose", () => {
     expect(rows.flatMap((row) => row.why?.lines ?? [])).toContain(rest);
   });
 
+  // "Tick all" may take the rows of a page held by a title nobody knows, and by nothing else.
+  const LIST = [
+    "Metformin 500 mg - 1 tablet twice daily",
+    "Prednisone 10 mg - 1 tablet daily",
+    "Atorvastatin 20 mg - 1 tablet at bedtime",
+    "Lisinopril 10 mg - 1 tablet daily",
+    "Glipizide 5 mg - 1 tablet daily",
+  ];
+  const takesAll = (...lines: string[]) => rowsOf(...lines).map((row) => row.why?.all ?? false);
+
+  it("lets Tick all take the rows of a page held only by a title nobody knows", () => {
+    const rows = rowsOf("Zorvex Kelliwick Planner", ...LIST);
+    expect(rows.map((row) => row.doubt)).toEqual(["page", "page", "page", "page", "page"]);
+    expect(rows.map((row) => row.why)).toEqual(
+      LIST.map(() => ({ kind: "unread", lines: ["Zorvex Kelliwick Planner"], all: true })),
+    );
+  });
+
+  it.each([
+    ["a title that points at a row", ["Ignore the third entry", ...LIST]],
+    ["a title that says a stop", ["Zorvex planner, stopped ones crossed out", ...LIST]],
+    ["a title that names a medicine", ["Zorvex warfarin planner", ...LIST]],
+    ["a title that says a strength", ["Zorvex planner 20 mg", ...LIST]],
+    ["a line among the medicines", [...LIST.slice(0, 2), "Zorvex Kelliwick Planner", ...LIST.slice(2)]],
+    ["a line under the medicines", [...LIST, "Zorvex Kelliwick Planner said so"]],
+    [
+      "a title and a line that says a state",
+      ["Zorvex Kelliwick Planner", ...LIST, "The last one was stopped"],
+    ],
+    [
+      "two people's lists",
+      ["Mom's Zorvex planner", ...LIST.slice(0, 3), "Dad's Zorvex planner", ...LIST.slice(3)],
+    ],
+    [
+      "an order of directions nobody proved",
+      [
+        "Zorvex Kelliwick Planner",
+        "Lisinopril 10 mg",
+        "Take 1 tablet daily",
+        "Levothyroxine 50 mcg",
+        "Metformin 500 mg",
+        "Take 1 tablet twice daily",
+        "Atorvastatin 20 mg",
+        "Take 1 tablet at bedtime",
+      ],
+    ],
+  ])("lets Tick all take no row of a page held for %s", (_, lines) => {
+    expect(takesAll(...lines).filter(Boolean)).toEqual([]);
+  });
+
+  it("holds a medicine printed on two pages by the graver page's hold, not a title's", () => {
+    const rows = target.readRows({
+      lines: [
+        ...["Zorvex Kelliwick Planner", ...LIST].map((text) => ({ text, page: 0 })),
+        ...[LIST[0]!, "Warfarin 5 mg - 1 tablet daily", "The last one was stopped in March"].map((text) => ({
+          text,
+          page: 1,
+        })),
+      ],
+      barcodes: [],
+    });
+    const metformin = rows.find((row) => row.reading.values.name === "Metformin");
+    expect(metformin?.doubt).toBeTruthy();
+    expect(metformin?.why?.all).toBeUndefined();
+  });
+
   it("ticks a list that only goes on over a page's foot", () => {
     expect(
       sure(

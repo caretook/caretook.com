@@ -135,6 +135,41 @@ describe("Tick all", () => {
     ]);
   });
 
+  it("takes the rows of a page a title alone holds, and none with a doubt of its own or under any other hold", () => {
+    const title = { kind: "unread", lines: ["Zorvex Kelliwick Planner"], all: true } as const;
+    const held = (name: string, more: Partial<ScanRow<Key>> = {}) =>
+      row(name, "10 mg", { doubt: "page", why: title, ...more });
+    const rows = reviewRows(
+      [
+        held("Lisinopril"),
+        held("Losartan"),
+        held("Warfarin", { doubt: "stopped" }),
+        held("Metformin", { doubt: "unsure" }),
+        held("Atorvastatin"),
+        held("Sertraline", {
+          reading: { values: { name: "Sertraline" }, unsure: ["strength"] },
+          doubt: "unsure",
+        }),
+        held("Omeprazole"),
+        held("Glipizide"),
+        held("Aspirin"),
+        held("Prednisone", { why: { kind: "unread", lines: ["Prednisone was halved"] } }),
+        held("Amlodipine", { why: { kind: "state", lines: ["The last one was stopped"] } }),
+        held("Furosemide", { why: { kind: "order", lines: [] } }),
+      ],
+      RULES,
+    );
+    // The app ticks none of them: the tap is the person's.
+    expect(ticks(rows).filter(Boolean)).toEqual([]);
+    expect(tickAllOf(rows, RULES)).toEqual({ ids: [0, 1, 4, 6, 7], look: 7 });
+    // Fewer than five such rows: no button, as on any page.
+    expect(tickAllOf(rows.slice(0, 6), RULES)).toBeNull();
+    // Ticked so, they are ticked as by hand.
+    const done = tickRows(rows, [0, 1, 4, 6, 7], true);
+    expect(done[0]).toMatchObject({ ticked: true, own: true });
+    expect(tickAllOf(done, RULES)).toBeNull();
+  });
+
   it("ticks a row the person unticked, and is not there for fewer than five rows to tick", () => {
     const rows = tickRow(tickRow(blank(), 0, RULES), 0, RULES);
     expect(rows[0]).toMatchObject({ ticked: false, unticked: true });

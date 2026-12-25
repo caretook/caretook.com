@@ -85,6 +85,14 @@ const MORE: Record<string, ScanLine[]> = {
     "Warfarin 5 mg - 1 tablet daily",
     "The last one was stopped in March",
   ),
+  title: typed(
+    "Zorvex Kelliwick Planner",
+    "Lisinopril 10 mg - 1 tablet daily",
+    "Metformin 500 mg - 1 tablet twice daily",
+    "Atorvastatin 20 mg - 1 tablet at bedtime",
+    "Glipizide 5 mg - 1 tablet daily",
+    "Warfarin 5 mg - 1 tablet daily - not hers",
+  ),
   twice: typed(
     "Lisinopril 10 mg - 1 tablet daily",
     "Lisinopril 20 mg - 1 tablet daily",
@@ -245,7 +253,14 @@ function play(found: Found, seed: number, acts: number) {
       const ids = tickAllOf(state.rows, RULES, 1)?.ids ?? [];
       if (!ids.length) continue;
       log.push(`tick all ${ids.join(",")}`);
-      // It takes no row with a reason left: `check` holds it to that, for its ticks are not yet the person's.
+      // It takes a row with no reason left, or with one only: the hold of a page that a title alone holds
+      // (`why.all`), in sight over the rows. That tick is the person's; `check` holds it to the rest.
+      for (const id of ids) {
+        const left = [...state.reasons[id]!];
+        if (left.length && !(left.length === 1 && left[0] === "page" && found[id]!.why?.all))
+          throw new Error(`tick all took row ${id} with "${left.join(", ")}" left after: ${log.join("; ")}`);
+        if (left.length) state.own[id] = true;
+      }
       state.rows = tickRows(state.rows, ids, true);
       check();
       for (const id of ids) state.own[id] = true;
