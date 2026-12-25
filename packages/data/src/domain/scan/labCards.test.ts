@@ -353,3 +353,37 @@ describe("a flag said in a phrase", () => {
     ).toEqual(["Ferritin | 12 | ng/mL | low | ticked"]);
   });
 });
+
+describe("the floor: what a row may never tick without", () => {
+  const asks = (...lines: string[]) =>
+    readLabReport(pasted("Collected: Jan 9, 2026", ...lines)).map(({ doubt, reading: { values, unsure } }) =>
+      [values.name, doubt ? unsure.join() || "row" : "ticked"].join(" | "),
+    );
+
+  it("a number with no unit read asks its unit, unless its test has none by its nature", () => {
+    expect(
+      asks(
+        "Test | Result | Reference Range",
+        "Glucose | 95 | 70-99",
+        "INR | 1.1 | 0.8-1.2",
+        "pH | 7.40 | 7.35-7.45",
+        "Sodium | 140 mmol/L | 135-145",
+        "HIV Screen | Negative | Negative",
+      ),
+    ).toEqual(["Glucose | unit", "INR | ticked", "pH | ticked", "Sodium | ticked", "HIV Screen | ticked"]);
+  });
+
+  it("a row with no range asks it where a line beside it that could hold one went unread", () => {
+    // A number on a line under the row, that gave no row: here it may be the name's end too.
+    expect(asks("Test | Result | Units", "Sodium | 140 | mmol/L", "(typical for adults 135 to 145)")).toEqual(
+      ["Sodium (typical for adults 135 to 145) | name,rangeText"],
+    );
+    // A title's words, a page's number and a date's line hold no range.
+    expect(asks("Test | Result | Units", "Sodium | 140 | mmol/L", "Page 1 of 1")).toEqual([
+      "Sodium | ticked",
+    ]);
+    expect(asks("Test | Result | Units", "Sodium | 140 | mmol/L", "Thank you for choosing us")).toEqual([
+      "Sodium | ticked",
+    ]);
+  });
+});

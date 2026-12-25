@@ -1592,11 +1592,7 @@ function blockRow(
     // Under a value, only where the block has shown a lab's value already (a unit of a lab's shape, a flag, a
     // range, a label): a room's number over "Visiting hours" and "9 - 5" reaches no range.
     const shown =
-      !result ||
-      ranged ||
-      flagged ||
-      labelled ||
-      isShapedUnit((result).unit ?? values.unit ?? "-", gas);
+      !result || ranged || flagged || labelled || isShapedUnit(result.unit ?? values.unit ?? "-", gas);
     if (!shown) return null;
     return /\?$/.test(text) ? "nothing" : "words";
   };
@@ -2929,6 +2925,14 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       ...(values.unit && !isSureUnit(values.unit) && !(isGas(values.name) && /^mmhg$/i.test(values.unit))
         ? ["unit" as const]
         : []),
+      // A number with no unit read is never sure, unless its test has none by its nature (a ratio, pH): the
+      // unit may stand on the page where nobody looked.
+      ...(!values.unit &&
+      !more.past &&
+      new RegExp(`^${COMPARED}$`).test((values.result ?? "").trim()) &&
+      !isUnitless(values.name)
+        ? ["unit" as const]
+        : []),
       ...(values.rangeText &&
       !SURE_RANGE.test(values.rangeText.trim()) &&
       !isWhole(RESULT_WORDS, values.rangeText.trim()) &&
@@ -3145,11 +3149,14 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     const heads = acrossOf(row);
     if (heads && (!heads.unknown || isAcross(heads, rows[at + 1]))) {
       [across, table, last] = [heads, null, null];
+      headed.add(at);
       continue;
     }
     if (across) {
       const read = acrossRow(row, across);
       if (read) {
+        // A row of the columns' units or ranges is the header's own.
+        if (!read.length) headed.add(at);
         const before = found.length;
         const unread = read.map((one) =>
           push(at, one.values, row.text, one.unsure, at, one.day, undefined, { beside: besideOf(read, one) }),
@@ -3622,6 +3629,51 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
           (alike(other) === alike(unit) && other.toLowerCase() !== unit.toLowerCase() && count >= mine)),
     );
     if (whole) doubt(row, "unit");
+  }
+  // A row with no range is sure only where nothing beside it went unread: a line right over or under it that
+  // no row took and nobody understood (no header, no date's line, no legend, no page's number) may hold it.
+  {
+    const read = new Set([
+      ...found.flatMap((row) => Array.from({ length: row.last - row.at + 1 }, (_, k) => row.at + k)),
+      ...dates.map((date) => date.row),
+    ]);
+    const unread = (k: number, beside: number, from?: Table) => {
+      const line = rows[k];
+      // A line of the row's own table with nothing under a value's or a range's heading is read: a test
+      // with an earlier result only.
+      const own =
+        !!from &&
+        !!line &&
+        line.cells.length > 1 &&
+        line.cells.every((_, i) => {
+          const kind = columnAt(from.columns, line.places[i]!)?.column.kind;
+          return kind === "name" || kind === "previous" || kind === "apart" || kind === "unit";
+        });
+      return (
+        !!line &&
+        !own &&
+        pageOf(k) === pageOf(beside) &&
+        !read.has(k) &&
+        !tables[k] &&
+        !headed.has(k) &&
+        !explains(line) &&
+        // Only what could hold a range: a number, a range's label, a result's word alone. A title's words
+        // hold none, and a page's own number, a date's line and a person's block are understood as they are.
+        (/\d/.test(line.text) ||
+          RANGE_LABEL.test(fold(line.text)) ||
+          isWhole(RESULT_WORDS, line.text.trim())) &&
+        !HAS_DATE.test(foldLine(line.text)) &&
+        !NOT_A_TEST.test(foldHead(line.text))
+      );
+    };
+    for (const row of found)
+      if (
+        row.doubt !== "past" &&
+        row.reading.values.low === undefined &&
+        !row.reading.values.rangeText &&
+        (unread(row.at - 1, row.at, row.table) || unread(row.last + 1, row.last, row.table))
+      )
+        doubt(row, "rangeText");
   }
   // One rule for a name, whatever read the row (a table, a line by its shape, a stacked block) and whatever
   // the page's case: words alone on the line right over a row, or right under it, that no row took and no

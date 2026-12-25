@@ -3679,7 +3679,8 @@ describe("a range or a unit on a labelled line of its own under a table", () => 
           "Goal: 0.4-4.5",
         ],
       ),
-    ).toEqual(["0.2", "1.9", "5.3", "2.4"].map((value) => `low ${value}  0.4-4.5`));
+      // With no unit anywhere, each asks its unit too.
+    ).toEqual(["0.2", "1.9", "5.3", "2.4"].map((value) => `unit,low ${value}  0.4-4.5`));
   });
 
   it("a line with a date, a phone or a page after its colon is no range", () => {
