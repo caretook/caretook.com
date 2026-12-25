@@ -558,6 +558,9 @@ const plainTitle = (text: string) => {
 /** How many times in a day or a week, said outright: twice on one row is two answers. */
 const TIMES_A_DAY =
   /(?<![\p{L}])(?:once|twice|\d+\s*(?:times|x|veces)|una vez|dos veces)\s+(?:(?:a|per|each|every|al|por)\s+)?(?:day|daily|week|weekly|d[ií]a|semana)(?![\p{L}])/giu;
+/** Directions that end on a word, or a count, that something must follow. */
+const ENDS_WANTING =
+  /(?<![\p{L}])(?:until|till|for|your|next|before|after|then|and|or|the|an?|of|to|at|on|by|if|when|while|with|every|each|per|than|hasta|por|para|con|cada|antes|despu[eé]s|del?|el|la|y|o)\s*$|(?<![\p{L}])for\s+\d+\s*$/iu;
 /** A word for whose list it is. */
 const OWNER = new RegExp(
   `(?<![\\p{L}])(?:my|your|his|her|our|their|mi|mis|su|sus|${FAMILY_WORDS.join("|")})(?:['’]?s)?(?![\\p{L}])`,
@@ -2728,37 +2731,41 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
     if ("other" in one) {
       // After a medicine, a page's end (its note, or the next page's first line) may have cut the medicine from
       // the rest of its lines. From there to the next medicine only what is PROVED a page's own is let by: a
-      // note, a number to call, a rule, a table's top, its columns' names, a plain heading over medicines, a
-      // heading that says something on its own line ("Allergies: Penicillin"), and any line the pages have
-      // held before (a clinic's name on every top). A bare heading new to the pages opens another part, and the
-      // medicine's block is over. Any other line may be what was cut off.
+      // note, a number to call, a rule, a date under its label, a table's top, its columns' names, a heading
+      // alone on its line, a heading with its label and what it says ("Allergies: Penicillin"), and any line
+      // the pages have held before (a clinic's name on every top). Any other line may be what was cut off,
+      // under whatever heading it stands: a date ("… daily until" / "12/27/2026"), a line that opens as a
+      // heading does ("appointment on 12/27"), a line under "Allergies" ("for 7 days"). It costs a list whose
+      // last page holds its allergies a look; it never lets a medicine by without its end.
       const lineText = one.other.text;
       const known = foldSearchText(lineText.trim());
       const again = met.has(known);
       met.add(known);
       const note = pageNote(lineText);
       const kindHere = headingOf(one.other);
-      // A heading alone on its line, in letters only: "Allergies", "Appointments:".
-      const bare = kindHere !== null && /^[\p{L}\s]+:?\s*$/u.test(lineText);
       const own =
         note ||
         again ||
         !!tableOf(one.other) ||
         typedTops.has(one.other) ||
-        columnName(lineText) ||
+        // One column's name alone is no table's top ("… 3 times a day for 10" / "days").
+        (columnName(lineText) && words(lineText).length > 1) ||
         reachOnly(lineText, listed) ||
         !/\p{L}{2}|\d/u.test(lineText) ||
-        // A date alone, with or without its label.
-        /^\s*(?:(?:date|fecha)\s*:?\s*)?\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4}\s*$/iu.test(lineText) ||
-        (kindHere === "medicines" && bare) ||
-        (kindHere !== null && !bare);
+        /^\s*(?:date|fecha)\s*:?\s*\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4}\s*$/iu.test(lineText) ||
+        // A heading alone: one over medicines, or one or two words ("Allergies", "Past appointments:"). More
+        // words may be the end of a sentence ("surgery on Friday").
+        (kindHere !== null &&
+          /^[\p{L}\s]+:?\s*$/u.test(lineText) &&
+          // In a small letter it may be a sentence's last word ("… with your current" / "medications").
+          !/^\s*\p{Ll}/u.test(lineText) &&
+          (kindHere === "medicines" || words(lineText).length <= 2)) ||
+        (kindHere !== null && /^[\p{L}\s]+:\s*\S/u.test(lineText));
       let cut = false;
       if (stands) {
         if (note || pageOf(one.other) !== stands.page) stands = { page: stands.page, cut: true };
-        if (!own) {
-          if (bare || !stands.cut) stands = null;
-          else cut = true;
-        }
+        // A remark under the medicine on its own page ends nothing: the page's end is still to come.
+        if (!own && stands.cut) cut = true;
       }
       // A part that lists no medicines ends with its page: the next page's first line is no allergy for
       // standing after one ("Sam Example" over another person's list).
@@ -2904,6 +2911,12 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
           owners.set(foldSearchText(OWNER.exec(said)![0].replace(/['’]?s$/iu, "")), said.trim());
         if (!harmless) {
           untie(pageOf(one.other), "unread", said);
+          // What was cut off is the end of a medicine on the page before: that page is held by it too, whatever
+          // the line's own page lists.
+          if (cut && stands && stands.page !== pageOf(one.other)) {
+            untie(stands.page, "unread", said);
+            firm.add(stands.page);
+          }
           // A line that names a medicine and is no row's own speaks of that medicine: never an aside. Nor is a
           // heading over medicines that says more than that, a sentence that does, or a line that speaks of one
           // from a part that lists none.
@@ -2934,7 +2947,16 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
       else if (WARY.test(one.other.text)) doubtBelow = true;
       continue;
     }
-    stands = { page: pageOf(one.entry[one.entry.length - 1]), cut: false };
+    // What stands as an entry in a part that lists no medicines ("January 5 at 10:00" under "Appointments") is
+    // dropped as nobody's; past a page's end it may be the cut-off medicine's, and the watch goes on.
+    if (part === "other" && stands) {
+      const before = stands.page;
+      if (pageOf(one.entry[0]) !== before) stands = { page: before, cut: true };
+      if (stands.cut) {
+        untie(before, "unread", ...one.entry.map((row) => row.text));
+        firm.add(before);
+      }
+    } else stands = { page: pageOf(one.entry[one.entry.length - 1]), cut: false };
     const on = pageOf(one.entry[0]);
     const states = one.entry.filter((row) => saysState(beside(row, header)));
     if (states.length) untie(on, "state", ...states.map((row) => row.text));
@@ -3386,6 +3408,15 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
       ...(worse?.why ? { why: worse.why } : { ...keptWhy(first), ...keptWhy(row) }),
     };
     found.splice(at, 1);
+  }
+  // Directions that end wanting more ("… daily until", "until your next", "3 times a day for 10") lost their
+  // end: to a page's end, a fold, a line read as something else. Whatever the next line looked like, the row is
+  // for a look.
+  for (const [at, row] of found.entries()) {
+    const { directions } = row.reading.values;
+    // A row held already, for all of it or one value, stays as it is.
+    if (!directions || row.doubt === "stopped" || row.doubt === "unsure") continue;
+    if (ENDS_WANTING.test(directions)) found[at] = { ...row, doubt: "unsure" };
   }
   // Directions that hold another medicine's name, or go on in a sentence that opens as no direction does
   // ("… daily. Please remember that the furosemide is taken every morning"), took a line that was not theirs.

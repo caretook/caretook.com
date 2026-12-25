@@ -794,16 +794,43 @@ describe("a hold that a later pass must not lose", () => {
       ["Name  Strength  Directions"],
       ["Current Medications"],
       ["Date: 12/20/2026", "Questions? Call 555-555-0142"],
+      ["Allergies", "Penicillin"],
+      ["Appointments", "January 5 at 10:00"],
     ];
-    const RESTS = ["for 7 days", "for 2 weeks then call the office", "until Friday", "with food"];
+    const RESTS = [
+      "for 7 days",
+      "for 2 weeks then call the office",
+      "until Friday",
+      "with food",
+      "12/27/2026",
+      "appointment on 12/27",
+      "surgery on Friday",
+    ];
     const AFTER = [[], LIST.slice(3)];
-    const cases = HEADS.flatMap((head) =>
-      FEET.flatMap((foot) =>
-        TOPS.flatMap((top) =>
-          RESTS.flatMap((rest) => AFTER.map((after) => ({ head, foot, top, rest, after }))),
+    // Each foot over each top, the cut-off lines and endings taken in turn; and every cut-off line under every
+    // top, over one foot.
+    const cases = [
+      ...HEADS.flatMap((head, h) =>
+        FEET.flatMap((foot, f) =>
+          TOPS.map((top, t) => ({
+            head,
+            foot,
+            top,
+            rest: RESTS[(h + f + t) % RESTS.length]!,
+            after: AFTER[(f + t) % AFTER.length]!,
+          })),
         ),
       ),
-    );
+      ...TOPS.flatMap((top, t) =>
+        RESTS.map((rest, r) => ({
+          head: HEADS[0]!,
+          foot: FEET[1]!,
+          top,
+          rest,
+          after: AFTER[(t + r) % AFTER.length]!,
+        })),
+      ),
+    ];
     it.each(
       cases.map(
         (one) =>
@@ -816,7 +843,9 @@ describe("a hold that a later pass must not lose", () => {
             ...head,
             "Metformin 500 mg - 1 tablet twice daily",
             "Prednisone 10 mg tablet",
-            "Take 1 tablet by mouth daily",
+            /^(?:\d|appointment|surgery)/.test(rest)
+              ? "Take 1 tablet by mouth daily until"
+              : "Take 1 tablet by mouth daily",
             ...foot,
           ].map((text) => ({ text, page: 0 })),
           ...[...top, rest, ...after].map((text) => ({ text, page: 1 })),
@@ -844,6 +873,9 @@ describe("a hold that a later pass must not lose", () => {
           (top) =>
             top[0] !== "Zorvex Clinic" &&
             top[0] !== "Allergies: Penicillin" &&
+            // Lines under a heading new to the pages may be what was cut off: held, for a look.
+            top[0] !== "Allergies" &&
+            top[0] !== "Appointments" &&
             // With no foot, a date or a line of columns' names straight under a medicine is taken for its own
             // line, and held: so it was before the cut was known.
             (foot.length > 0 || (top[0] !== "Date: 12/20/2026" && top[0] !== "Name  Strength  Directions")),
@@ -885,7 +917,100 @@ describe("a hold that a later pass must not lose", () => {
       },
     );
 
-    it("ticks a list whose next page opens with its allergies", () => {
+    // Directions that end wanting more lost their end, whatever the next line was read as: a heading's word
+    // ("appointment"), a foot's ("follow-up on 1/5/2027"), a column's name ("days").
+    it.each([
+      ["Take 1 tablet by mouth daily until your next", "appointment"],
+      ["Take 1 tablet by mouth daily until your", "condition improves"],
+      ["Take 1 tablet by mouth daily until test", "results are back"],
+      ["Take 1 tablet by mouth the night before", "surgery"],
+      ["Take 1 tablet by mouth 30 minutes before", "medications"],
+      ["Take 1 tablet by mouth daily until", "follow-up on 1/5/2027"],
+      ["Take 1 tablet by mouth daily until your", "follow up with Dr. Lark"],
+      ["Take 1 tablet by mouth 3 times a day for 10", "days"],
+      ["Take 1 tablet by mouth daily until", "12/27/2026"],
+      ["Take 1 tablet by mouth daily with your current", "medications"],
+    ])("never ticks %s, cut off from %s", (directions, rest) => {
+      for (const top of [[], ["Medication List"]])
+        for (const after of [[], LIST.slice(3, 5)]) {
+          const rows = target.readRows({
+            lines: [
+              ...["Medication List", LIST[0]!, "Prednisone 10 mg tablet", directions, "Page 1 of 2"].map(
+                (text) => ({ text, page: 0 }),
+              ),
+              ...[...top, rest, ...after].map((text) => ({ text, page: 1 })),
+            ],
+            barcodes: [],
+          });
+          const prednisone = rows.find((row) => /prednisone/i.test(row.reading.values.name ?? ""));
+          const whole = prednisone?.reading.values.directions?.toLowerCase().includes(rest.toLowerCase());
+          if (!whole) expect([directions, rest, top, after, prednisone?.doubt]).not.toContain(undefined);
+          if (!whole) expect(waitsOnAside(prednisone!)).toBe(false);
+        }
+    });
+
+    // A table over two pages, each line in its box: what stands first on page 2, in the directions' column, is
+    // the end of page 1's last medicine, never the start of page 2's first.
+    it.each(["for 7 days", "for 2 weeks then call the office"])(
+      "never gives the next page's first medicine a cell cut off from the last (%s)",
+      (rest) => {
+        const at = (x: number, y: number, text: string, page: number) => ({
+          text,
+          page,
+          box: { x, y, width: text.length * 5, height: 10 },
+        });
+        const row = (y: number, page: number, ...cells: string[]) =>
+          cells.map((text, i) => at([40, 200, 280][i]!, y, text, page));
+        for (const offset of [0, 792])
+          for (const heads of [false, true]) {
+            const rows = target.readRows({
+              lines: [
+                ...row(40, 0, "Medication List"),
+                ...row(70, 0, "Medication", "Strength", "Directions"),
+                ...row(710, 0, "Metformin", "500 mg", "1 tablet twice daily"),
+                ...row(724, 0, "Prednisone", "10 mg", "Take 1 tablet by mouth daily"),
+                ...row(770, 0, "Page 1 of 2"),
+                ...(heads ? row(26 + offset, 1, "Medication", "Strength", "Directions") : []),
+                at(280, 40 + offset, rest, 1),
+                ...row(54 + offset, 1, "Lisinopril", "10 mg", "1 tablet daily"),
+                ...row(68 + offset, 1, "Glipizide", "5 mg", "1 tablet daily"),
+              ],
+              barcodes: [],
+            });
+            const of = (name: string) => rows.find((one) => one.reading.values.name?.toLowerCase() === name);
+            expect(of("lisinopril")?.reading.values.directions?.toLowerCase()).not.toContain(rest);
+            const prednisone = of("prednisone");
+            const whole = prednisone?.reading.values.directions?.toLowerCase().includes(rest);
+            if (!whole) expect([rest, offset, heads, prednisone?.doubt]).not.toContain(undefined);
+            if (!whole) expect(waitsOnAside(prednisone!)).toBe(false);
+          }
+      },
+    );
+
+    // A remark under the medicine on its own page ends no watch: the page's end is still to come.
+    it.each(["Keep this list with you", "Bring this list to every visit", "Questions? Ask your pharmacist"])(
+      "never waves off what was cut off after the remark %s",
+      (remark) => {
+        for (const rest of ["for 7 days", "until Friday", "for 2 weeks then call the office"]) {
+          const rows = target.readRows({
+            lines: [
+              ...["Medication List", ...LIST.slice(0, 1), "Prednisone 10 mg tablet"].map((text) => ({
+                text,
+                page: 0,
+              })),
+              ...["Take 1 tablet by mouth daily", remark, "Page 1 of 2"].map((text) => ({ text, page: 0 })),
+              { text: rest, page: 1 },
+            ],
+            barcodes: [],
+          });
+          const prednisone = rows.find((row) => /prednisone/i.test(row.reading.values.name ?? ""));
+          expect([remark, rest, prednisone?.doubt]).not.toContain(undefined);
+          expect(waitsOnAside(prednisone!)).toBe(false);
+        }
+      },
+    );
+
+    it("holds a list whose next page opens with its allergies, for a look at the lines under them", () => {
       const rows = target.readRows({
         lines: [
           ...["Medication List", ...LIST.slice(0, 3), "Page 1 of 2"].map((text) => ({ text, page: 0 })),
@@ -893,7 +1018,9 @@ describe("a hold that a later pass must not lose", () => {
         ],
         barcodes: [],
       });
-      expect(rows.map((row) => row.doubt)).toEqual([undefined, undefined, undefined]);
+      expect(rows.map((row) => [row.doubt, row.why?.kind, row.why?.lines])).toEqual(
+        [0, 1, 2].map(() => ["page", "unread", ["Penicillin", "Sulfa"]]),
+      );
     });
   });
 

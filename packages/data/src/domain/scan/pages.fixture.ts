@@ -408,7 +408,8 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
           form: "tablet",
           directions: "Take 1 tablet by mouth every",
         },
-        doubt: "page",
+        // Directions that end wanting more are the row's own doubt.
+        doubt: "unsure",
       },
     ],
   },

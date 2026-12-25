@@ -324,12 +324,18 @@ export function pageEntries(
     const below = !next || !cut ? between.length : cut[1]! - off + 1;
     const first = next?.places[0];
     const mine: PageRow[] = [];
+    const pageOf = (row: PageRow | undefined) => row?.cells[0]?.page ?? 0;
+    /** The entry above stands on an earlier page than this row. */
+    const turned = (row: PageRow) => entry !== null && pageOf(entry[0]) !== pageOf(row);
     let closed = false;
     between.forEach((one, i) => {
       closed ||= closes(one);
       if (alone(one)) parts.push({ other: one });
       else if (i < above && !closed) entry!.push(one);
-      else if (i >= below && first && one.place.left >= first.right - tall / 4) mine.push(one);
+      // Never across a page's end: what stands first on a page, beside its first entry, may be the end of the
+      // last page's entry ("for 7 days" under a medicine the page cut).
+      else if (i >= below && first && one.place.left >= first.right - tall / 4 && !turned(one))
+        mine.push(one);
       else parts.push({ other: one });
     });
     between = [];
