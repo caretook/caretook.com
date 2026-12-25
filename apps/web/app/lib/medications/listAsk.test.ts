@@ -1,0 +1,191 @@
+import {
+  genericOfDrug,
+  matchDrug,
+  medicationListTarget,
+  nearDrug,
+  nearestDrugs,
+} from "@caretook/data/domain";
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { listedNames, nameLists } from "./drugNames";
+
+// One question for a whole list (a try, `ListLists.ask`): the lines nothing read, word for word, and whether any
+// of them stops or changes a medicine. A "No" ticks the rows that wait on it, so it is asked only where no line
+// shown may be a part of some medicine and none says a change the rules can see themselves. Read with the names
+// the app has. Every page is made up.
+
+const { names } = nameLists(
+  listedNames(readFileSync(new URL("./data/drugNames.txt", import.meta.url), "utf8")),
+);
+const lists = {
+  matchName: (text: string) => matchDrug(text, names),
+  nearestNames: (text: string) => nearestDrugs(text, names),
+  genericOf: (name: string) => genericOfDrug(name, names),
+  nearName: (text: string) => nearDrug(text, names),
+  passes: [],
+  now: () => new Date("2026-12-23T18:00:00Z"),
+};
+const asking = medicationListTarget({ ...lists, ask: true });
+const today = medicationListTarget(lists);
+const read = (target: typeof asking, page: readonly string[]) =>
+  target.readRows({ lines: page.map((text) => ({ text })), barcodes: [] });
+const nameOf = ({ reading }: ReturnType<typeof read>[number]) =>
+  reading.values.name ?? reading.values.nameRead;
+/** The lines the question shows, or null where it isn't asked. */
+const question = (page: readonly string[]) =>
+  read(asking, page).find(({ why }) => why?.kind === "ask")?.why?.lines ?? null;
+/** The rows a "No" would tick: those that wait on the question and on nothing else. */
+const byNo = (page: readonly string[]) =>
+  read(asking, page)
+    .filter(({ doubt, why }) => doubt === "page" && why?.kind === "ask")
+    .map(nameOf);
+/** Whether the page is one whose rows all wait today, for lines nothing read. */
+const held = (page: readonly string[]) =>
+  read(today, page).some(({ why }) => why !== undefined && why.kind !== "state" && why.kind !== "order");
+
+// Three layouts of one list: a line each with a dash, numbered with a colon, and a pharmacy's two lines.
+const DASHED = [
+  "Lisinopril 10 mg - 1 tablet daily",
+  "Metformin 500 mg - 1 tablet twice daily",
+  "Atorvastatin 20 mg - 1 tablet at bedtime",
+];
+const NUMBERED = [
+  "1. Lisinopril 10 mg: take 1 tablet daily",
+  "2. Metformin 500 mg: take 1 tablet twice daily",
+  "3. Atorvastatin 20 mg: take 1 tablet at bedtime",
+];
+const TWO_LINES = [
+  "LISINOPRIL 10 MG TABLET",
+  "Take 1 tablet daily",
+  "METFORMIN 500 MG TABLET",
+  "Take 1 tablet twice daily",
+  "ATORVASTATIN 20 MG TABLET",
+  "Take 1 tablet at bedtime",
+];
+const LAYOUTS = [
+  ["a line each", DASHED],
+  ["numbered", NUMBERED],
+  ["two lines each", TWO_LINES],
+] as const;
+const ALL = ["Lisinopril", "Metformin", "Atorvastatin"];
+/** The list with these lines over it and those under it. */
+const around = (list: readonly string[], over: readonly string[], under: readonly string[] = []) => [
+  ...over,
+  ...list,
+  ...under,
+];
+
+describe.each(LAYOUTS)("one question for the list, %s", (_, list) => {
+  it("shows the lines nothing read, and a No ticks every row read whole", () => {
+    const over = ["Cedar Hollow Family Practice", "Ask Noor about the parking pass"];
+    const page = around(list, over);
+    expect(held(page)).toBe(true);
+    expect(question(page)).toEqual(over);
+    expect(byNo(page)).toEqual(ALL);
+  });
+
+  it("leaves the row a shown line stands under for a look: the line may be its own", () => {
+    const page = around(list, ["Cedar Hollow Family Practice"], ["Cousin Wendell has the spare key"]);
+    expect(question(page)).toContain("Cousin Wendell has the spare key");
+    expect(byNo(page)).toEqual(ALL.slice(0, 2));
+  });
+
+  it("changes nothing where it isn't switched on", () => {
+    const page = around(list, ["Cedar Hollow Family Practice"]);
+    expect(read(today, page).some(({ why }) => why?.kind === "ask")).toBe(false);
+  });
+
+  it.each([
+    "[ Back on the shelf ]",
+    "RETIRED FROM THE CUPBOARD",
+    "We gave these up in October.",
+    "The doctor cancelled the bottom one",
+    "Her dose was lowered at the last visit",
+  ])("isn't asked where the rules see a change themselves: %s", (line) => {
+    const page = [...list.slice(0, 2), line, ...list.slice(2)];
+    expect(question(page)).toBeNull();
+    expect(byNo(page)).toEqual([]);
+  });
+
+  it.each([
+    "nana AM/PM",
+    "uncle ray bedtime stuff and morning",
+    "grandpa daily",
+    "Give these at 9:00",
+    "20 units",
+    "all of these PO",
+  ])(
+    "isn't asked where a line may be a part of some medicine (a time, how often, a dose, a way in): %s",
+    (line) => {
+      const page = around(list, ["Cedar Hollow Family Practice", line]);
+      expect(question(page)).toBeNull();
+      expect(byNo(page)).toEqual([]);
+    },
+  );
+
+  it("is asked of an everyday line that only holds a word the routes share", () => {
+    const over = ["Cedar Hollow Family Practice", "The folder is by the phone"];
+    expect(question(around(list, over))).toEqual(over);
+  });
+
+  it("isn't asked beside a name no list has that is written as a generic with its salt", () => {
+    const page = around(
+      list,
+      ["Cedar Hollow Family Practice"],
+      ["Zorvanexina clorhidrato 500 mg - 1 tablet daily"],
+    );
+    expect(question(page)).toBeNull();
+  });
+});
+
+describe("a medicine nobody read", () => {
+  // A brand no list has, its name cut at its hyphen, beside its generic at another dose.
+  it.each([
+    ["over the list", ["Greyfield Cardiology", "K-Zorv 20 mEq - take 1 tablet daily", ...DASHED]],
+    [
+      "between two medicines",
+      ["Greyfield Cardiology", DASHED[0]!, DASHED[1]!, "K-Zorv 20 mEq - take 1 tablet daily", DASHED[2]!],
+    ],
+    [
+      "numbered among the rest",
+      ["Greyfield Cardiology", NUMBERED[0]!, "2. K-Zorv 20 mEq: take 1 tablet daily", NUMBERED[2]!],
+    ],
+  ])("is a row to look at, or holds the question back: %s", (_, page) => {
+    const rows = read(asking, page);
+    const missed = rows.find((row) => /K-Zorv|Zorv/.test(nameOf(row) ?? ""));
+    // Read as a row of its own it is never sure; unread, no "No" may tick what stands beside it.
+    if (missed) expect(missed.doubt).toBeDefined();
+    else expect(byNo(page)).toEqual([]);
+    expect(missed !== undefined || question(page) === null).toBe(true);
+  });
+});
+
+describe("what a No never ticks", () => {
+  const OVER = ["Cedar Hollow Family Practice"];
+
+  it.each([
+    ["no directions", "Metoclopramide 10 mg -"],
+    ["no directions, a mark where they stand", "Metoclopramide 10 mg x"],
+    ["no strength", "Metoclopramide - 1 tablet daily"],
+  ])("a row with %s", (_, line) => {
+    const page = [...OVER, ...DASHED, line];
+    expect(question(page)).toEqual(OVER);
+    expect(byNo(page)).toEqual(ALL);
+  });
+
+  it("a grid of days or times of day, whatever its rows read as", () => {
+    const page = [
+      ...OVER,
+      "Medication\tStrength\tMorning\tNoon\tEvening\tBedtime",
+      "Lisinopril\t10 mg\t1\t\t\t",
+      "Metformin\t500 mg\t1\t\t1\t",
+    ];
+    expect(question(page)).toBeNull();
+    expect(byNo(page)).toEqual([]);
+  });
+
+  it("a page that says a state, or one whose hold no line shows", () => {
+    const page = [...OVER, ...DASHED.slice(0, 2), "Discontinued", DASHED[2]!];
+    expect(question(page)).toBeNull();
+  });
+});

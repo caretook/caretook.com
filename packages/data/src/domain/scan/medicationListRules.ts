@@ -321,6 +321,25 @@ const TELLS =
 /** The words of `TELLS` that say something was done to a medicine, apart from those that only point at one. */
 const CHANGED =
   /(?<![\p{L}])(?:off|since|instead|in place of|replac\p{L}*|swap\p{L}*|switch\p{L}*|en lugar de|en vez de|was|were|no|not|start\p{L}*|stop\p{L}*|hold|held|chang\p{L}*|new|old|gave|given|gone|dropped|quit|skip\p{L}*|none|nothing|x{3,}|ceas\p{L}*|supersed\p{L}*|withdr[ae]w\p{L}*|terminat\p{L}*|cancel\p{L}*|retir\p{L}*|abandon\p{L}*|shel(?:f|ved)|g[ai]ven? up|any ?more|never|rather than|lower\p{L}*|rais\p{L}*|increas\p{L}*|decreas\p{L}*|reduc\p{L}*|doubl\p{L}*|halv\p{L}*|cut|used to|leave|left|termin[oó]\p{L}*|ces[oó]\p{L}*|aument\p{L}*|baj[oó]\p{L}*|subi[oó]\p{L}*|nunca|quit\p{L}*|ignor\p{L}*|disregard\p{L}*|except\p{L}*|omit\p{L}*|remov\p{L}*|delet\p{L}*|cross\p{L}*|scratch\p{L}*|forget|forgot\p{L}*|ya|desde|fue|era|nuev[oa]|viej[oa]|dej[oó]|suspend\p{L}*|cambi\p{L}*|ningun[oa]?|nada|salvo|olvid\p{L}*|tach\p{L}*|borr\p{L}*|elimin\p{L}*)(?![\p{L}])/iu;
+/**
+ * The words of `CHANGED` in which the rules see a change by themselves: without the small words that only may
+ * say one ("was", "not", "new", "since"), which a person reading the line weighs better.
+ */
+const CHANGE_SEEN = new RegExp(
+  CHANGED.source
+    .replace("(?:off|", "(?:")
+    .replace(
+      /\|(?:since|was|were|no|not|new|old|none|nothing|never|cut|leave|left|ya|desde|fue|era|nuev\[oa\]|viej\[oa\]|ningun\[oa\]\?|nada|cross\\p\{L\}\*)(?=[|)])/g,
+      "",
+    ),
+  "iu",
+);
+/** The ways in a line of a list may name by themselves ("PO", "topical"): no everyday word among them. */
+const ROUTE_WORDS = new Set(
+  "po oral orally subcutaneous subcutaneo subq sq intramuscular intravenous iv topical inhaled inhalation nasal ophthalmic otic rectal vaginal sublingual".split(
+    " ",
+  ),
+);
 /** A measured result, not a strength: "95 mg/dL", "4.1 mEq/L". */
 const MEASURED =
   /\d\s*(?:mg|g|mcg|ng|pg|meq|mmol|iu|u|units?)\s*\/\s*d?l\b|\bmmol\b|\d\s*\/\s*[uµ]l\b|\bmm\s*hg\b/i;
@@ -1071,7 +1090,14 @@ const named = (reading: Reading<ListedField>, keys: Iterable<ListedField>): Read
 export type ListedPage = { rows: ScanRow<ListedField>[]; unread: string[] };
 
 /** The lists a page's rules read by. `genericOf`: the medicine a listed name is one of, a brand's generic. */
-export type ListLists = LabelLists & { genericOf: (name: string) => string | null };
+export type ListLists = LabelLists & {
+  genericOf: (name: string) => string | null;
+  /**
+   * A try, not the app's way yet: one question a page (`ScanRow.why` `ask`) in place of the aside and the heading
+   * question.
+   */
+  ask?: true;
+};
 
 export const medicationRows = (text: ScanText, lists: ListLists, today: string): ScanRow<ListedField>[] =>
   medicationPage(text, lists, today).rows.map((row) =>
@@ -2286,7 +2312,7 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
   const untie = (page: number, kind: PageDoubt["kind"], ...lines: string[]) => {
     const now = untied.get(page);
     // A state said is the graver: it is what the page is told of.
-    const order = ["order", "aside", "heading", "unread", "state"] as const;
+    const order = ["order", "ask", "aside", "heading", "unread", "state"] as const;
     const first = !now || order.indexOf(kind) > order.indexOf(now.kind);
     // Every line that holds the page is kept, whatever kind the page ends as: each is shown over its rows.
     const all = [...(now?.lines ?? []), ...lines.map((line) => line.trim()).filter(Boolean)];
@@ -3470,9 +3496,82 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
     }
     return [...lines].every((line) => over.some((set) => set.includes(line))) ? over : null;
   })();
+  /**
+   * One question for the whole list (`lists.ask`): the lines nothing read and no row holds, word for word, and
+   * whether any of them stops or changes a medicine. Null where it can't be asked: a page held for more than
+   * unread lines, a line in which the rules themselves see a change, a line that is a part of some medicine (a
+   * dose, a time of day, a way in, how or how often it is taken: whose it is nobody knows, so no "No" may tick
+   * the rows), a medicine nobody read inside another's block, or no line left to show.
+   */
+  const asked = ((): string[] | null => {
+    if (!lists.ask) return null;
+    const held = [...untied.entries()];
+    if (!held.length) return null;
+    if (held.some(([page, why]) => why.kind !== "unread" || why.order || barred.has(page))) return null;
+    const lines = [...new Set(held.flatMap(([, why]) => why.lines))];
+    const change = (line: string) =>
+      WARY.test(line) ||
+      STATE_WORD.test(line) ||
+      STRUCK.test(line) ||
+      CROSS.test(line) ||
+      CHANGE_SEEN.test(line);
+    if (lines.some(change)) return null;
+    // A grid of days or times of day: what stands in its cells is how each row is taken, and no row reads whole.
+    const dayOrTime = (text: string) => {
+      const said = words(text).join(" ");
+      return (
+        /\p{L}/u.test(said) &&
+        (TIME_HEAD.test(said) ||
+          WEEKDAYS.has(said) ||
+          /^(?:mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun|lun|mar|mie|jue|vie|sab|dom)$/.test(said))
+      );
+    };
+    const grid = rows.find(
+      (row) =>
+        row.cells.filter((cell) => dayOrTime(cell.text)).length >= 2 ||
+        (words(row.text).length >= 3 && words(row.text).every((word) => dayOrTime(word))),
+    );
+    if (grid) return null;
+    // A medicine's own first line is its row's, and that row waits on it.
+    const own = new Set(
+      found.filter((row) => row.reading.values.strength).map((row) => row.source.split("\n")[0]!.trim()),
+    );
+    const shown = lines.filter((line) => !own.has(line.trim()));
+    const part = (line: string) =>
+      strengthIn(line) !== null ||
+      startsDirections(line) ||
+      OFTEN.test(line) ||
+      /(?<![\p{L}\d])\d{1,2}(?::\d{2})?\s*(?:[ap]\.?m\.?)(?![\p{L}])|(?<![\d/.-])[012]?\d:[0-5]\d(?![\d/.-])|(?<![\p{L}])by mouth(?![\p{L}])/iu.test(
+        line,
+      ) ||
+      words(line).some((word) => (/\p{L}/u.test(word) && TIME_HEAD.test(word)) || ROUTE_WORDS.has(word));
+    if (!shown.length || shown.some(part)) return null;
+    // A name no list has, written as a generic is with its salt ("Valaciclovir clorhidrato"), may be the generic
+    // of a brand on another row: which, nobody knows, so no "No" ticks the rows beside it.
+    const kinless = found.filter(
+      ({ reading }) => !reading.values.name && words(reading.values.nameRead ?? "").some(isSalt),
+    );
+    if (kinless.length) return null;
+    return shown;
+  })();
   // A page that speaks of state leaves none of its rows sure: there, no doubt is all in a row's own values.
   for (const [at, row] of found.entries()) {
     if (!untied.has(foundOn[at]!)) continue;
+    if (asked) {
+      // A "No" ticks only a row read whole: its strength and its directions, and no held line in its block.
+      const { strength, directions } = row.reading.values;
+      const block = row.source.split("\n").map((line) => line.trim());
+      const whole =
+        !!strength &&
+        !!directions &&
+        ![...untied.values()].some((why) => why.lines.some((line) => block.includes(line.trim())));
+      const why: PageDoubt = { kind: "ask", lines: asked };
+      if (row.doubt) {
+        const { byField: _, ...rest } = row;
+        found[at] = { ...rest, why };
+      } else found[at] = { ...row, doubt: whole ? "page" : "unsure", why };
+      continue;
+    }
     const why: PageDoubt = headings
       ? { kind: "heading", lines: headings[at]! }
       : whyOf(untied.get(foundOn[at]!)!, foundOn[at]!);
@@ -3784,6 +3883,25 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
     const lines = [...new Set(headings.flat())];
     for (const [at, row] of found.entries())
       if (row.why?.kind === "heading") found[at] = { ...row, why: { kind: "unread", lines } };
+  }
+  // A medicine nobody read (`lists.ask`): an unread line that holds a strength after a short name and stands in
+  // no row's block is a row of its own, by the words before its strength, for a look: never ticked unseen.
+  if (lists.ask && [...untied.values()].every((why) => why.kind === "unread" && !why.order)) {
+    const blocks = new Set(found.flatMap((row) => row.source.split("\n").map((line) => line.trim())));
+    for (const line of new Set([...untied.values()].flatMap((why) => why.lines))) {
+      const strength = strengthIn(line);
+      if (blocks.has(line.trim()) || strength === null || strength === "open" || CHANGED.test(line)) continue;
+      const name = line
+        .slice(0, strength.at)
+        .replace(/^[^\p{L}]+|[^\p{L}\p{N}]+$/gu, "")
+        .trim();
+      if (!/\p{L}{2}/u.test(name) || words(name).length > 4) continue;
+      found.push({
+        reading: { values: { nameRead: name, strength: strength.text }, unsure: ["name"] },
+        source: line.trim(),
+        doubt: "unsure",
+      });
+    }
   }
   return {
     // Under a time of day the row's own directions give no time to propose ("daily" under BEDTIME): it waits.

@@ -94,9 +94,11 @@ export type ScanRow<Key extends string = string> = {
    * the person may say they change nothing, and its rows are then as sure as they read. A `heading` is the
    * unread line(s) that stand over this row and head it, where such headings are all that holds the page: the
    * person is asked of each, in its own words, whether its rows are still taken.
+   * An `ask` (a try, `ListLists.ask`) is one question for the whole list: the unread lines no row holds, and
+   * whether any of them stops or changes a medicine.
    */
   why?: {
-    kind: "state" | "unread" | "aside" | "heading" | "order";
+    kind: "state" | "unread" | "aside" | "heading" | "order" | "ask";
     lines: readonly string[];
     /** The order of directions isn't proved either, on a page held for lines too. */
     order?: true;
