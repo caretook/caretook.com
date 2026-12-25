@@ -134,7 +134,7 @@ h1,h2,h3,p,figure{margin:0}h2{font-size:clamp(30px,3vw,44px);line-height:1.1;let
 const find=id=>document.getElementById(id)
 const ids=['descriptor','lead','price','join','demo','access']
 const english=ids.map(id=>find(id).textContent)
-const spanish=["Un diario de cuidado familiar, hecho por quienes ya lo han vivido.","Cómo durmió, qué dijo el médico, qué medicamento cambió: anótalo una vez y todas las personas que ayudan pueden verlo. Nadie tiene que volver a contar la historia. Nada se pierde en el chat del grupo.","Gratis para las familias, y seguirá siendo gratis.","Pide unirte","Prueba una demostración","¿Tienes un código de acceso?"]
+const spanish=["Un diario de cuidado familiar, hecho por quienes ya lo han vivido.","Cómo durmió, qué dijo el médico, qué medicamento cambió: anótalo una vez y todas las personas que ayudan pueden verlo. Nadie tiene que volver a contar la historia.","Gratis para las familias, y seguirá siendo gratis.","Pide unirte","Prueba una demostración","¿Tienes un código de acceso?"]
 const themes = ['blue-ridge.svg', 'blue-ridge.svg#dark']
 for (const key of ['theme', 'es']) {
  const group = document.querySelectorAll('[data-key="' + key + '"]')
