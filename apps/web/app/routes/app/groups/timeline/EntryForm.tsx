@@ -3,7 +3,7 @@ import type { EntryDraft } from "~/lib/assistant/quickEntryDraft";
 import type { TimelineEntry } from "~/lib/core/rpc";
 
 import { useEffect, useState } from "react";
-import { common, timelineForms } from "@caretook/data/i18n";
+import { common, scan as scanText, timelineForms } from "@caretook/data/i18n";
 import {
   isKnownReading,
   isNutritionDetails,
@@ -12,12 +12,13 @@ import {
   TIMELINE_LIMITS,
 } from "@caretook/data/schema";
 import { HeldTags } from "~/components/tags";
-import { Field, FormFooter, Message, revealField, unfinishedDay } from "~/components/ui";
+import { Field, FormFooter, Message, NotOnThisPhone, revealField, unfinishedDay } from "~/components/ui";
 import { DateTimeField } from "~/components/ui/date";
 import { useGroup } from "~/lib/app-shell/group";
 import { onDemo } from "~/lib/marketing/noindex";
 import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
+import { useDisplayMissing } from "~/lib/scan/displayRead";
 import { FeelingFields } from "./FeelingFields";
 import { issueForIn } from "./formIssues";
 import { NewEntryFiles } from "./NewEntryFiles";
@@ -101,6 +102,8 @@ export function EntryForm({
     return () => cancelAnimationFrame(frame);
   }, [result, formRef]);
   const issueFor = (...paths: string[]) => issueForIn(words, issues, ...paths);
+  const scanWords = useText(scanText);
+  const displayMissing = useDisplayMissing();
   // Editing fills the form from the entry; a draft fills a new one the same way.
   const filled = entry ?? draft ?? undefined;
   const { id: groupId } = useGroup();
@@ -148,6 +151,10 @@ export function EntryForm({
       {entry && <input type="hidden" name="id" value={entry.id} />}
       <input type="hidden" name="kind" value={kind} />
 
+      {/* Where the scan of a device's screen would be, on an iPhone that can't run it: why, over the fields to type in. */}
+      {kind === "vital" && !entry && displayMissing && (
+        <NotOnThisPhone feature={scanWords("display.title")} why={displayMissing} />
+      )}
       {kind === "vital" && (
         <VitalReadingsFields
           key={resetKey}

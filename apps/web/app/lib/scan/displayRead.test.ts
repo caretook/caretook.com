@@ -8,11 +8,12 @@ const phone = vi.hoisted(() => ({
   kinds: [] as (string | null)[],
   lists: [] as (string | null)[],
   here: true,
+  why: "phone",
   off: [] as string[],
   holds: true,
 }));
 vi.mock("~/lib/native/displayPhoto", () => ({
-  displayModelHere: () => Promise.resolve(phone.here),
+  displayModel: () => Promise.resolve(phone.here ? { model: true } : { model: false, why: phone.why }),
   holdPicture: (picture: string) => {
     phone.log.push(`hold ${picture}`);
     return Promise.resolve(phone.holds);
@@ -48,7 +49,7 @@ const asks = (what: string) => phone.log.filter((one) => one === what).length;
 let display: typeof DisplayRead;
 beforeEach(async () => {
   vi.resetModules();
-  Object.assign(phone, { log: [], kinds: [], lists: [], here: true, off: [], holds: true });
+  Object.assign(phone, { log: [], kinds: [], lists: [], here: true, why: "phone", off: [], holds: true });
   display = await import("./displayRead");
 });
 afterEach(() => vi.clearAllMocks());
@@ -191,5 +192,34 @@ describe("whether this phone can scan a device's screen", () => {
   it("has none without the model, whatever the switches", async () => {
     phone.here = false;
     expect(await settled()).toEqual([]);
+  });
+
+  const missing = async () => {
+    await settled();
+    return display.useDisplayMissing();
+  };
+
+  it("says why not only where it helps: an iOS to update, or a phone that never will", async () => {
+    phone.here = false;
+    phone.why = "system";
+    expect(display.useDisplayMissing()).toBeNull();
+    expect(await missing()).toBe("update");
+  });
+
+  it("says a phone that can't run the model isn't supported, and nothing once every switch is off", async () => {
+    phone.here = false;
+    expect(await missing()).toBe("unsupported");
+    phone.off = ["cuffScan", "oximeterScan", "thermometerScan", "scaleScan"];
+    expect(display.useDisplayMissing()).toBeNull();
+  });
+
+  it.each(["off", "notReady", "build", "none"])("says nothing for %s, or where it can scan", async (why) => {
+    phone.here = false;
+    phone.why = why;
+    expect(await missing()).toBeNull();
+  });
+
+  it("says nothing where the phone can scan", async () => {
+    expect(await missing()).toBeNull();
   });
 });
