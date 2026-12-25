@@ -194,16 +194,7 @@ const QUOTED: Record<string, readonly string[]> = {
       "entryKind.conditionChange",
     ),
     ...keys("timelineToday", "card.heading"),
-    ...keys(
-      "planner",
-      "tabs.upcoming",
-      "tabs.past",
-      "tabs.todos",
-      "tabs.tags",
-      "add.label",
-      "add.event",
-      "add.todo",
-    ),
+    ...keys("planner", "tabs.upcoming", "tabs.todos", "tabs.tags", "add.label", "add.event", "add.todo"),
     ...keys("events", "cancelled"),
   ],
   "how/contacts-medications-events.mdx": [

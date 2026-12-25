@@ -8,7 +8,7 @@ import { dayWords } from "../core/format";
 import { localeFor } from "../i18n/locale";
 import { activeLanguage, textOf } from "../i18n/text";
 
-// Upcoming's and the Past tab's sections, and the timeline's Upcoming block. Pure, so web:unit tests it.
+// Upcoming's sections, and the timeline's Upcoming block. Pure, so web:unit tests it.
 
 /** One section: its key (`day-<key>` ids), heading and items, in list order. */
 export type UpcomingSection<T> = { key: string; label: string; items: T[] };
@@ -56,35 +56,6 @@ export const upcomingSections = <T extends TimedEntry>(
   }
   const byDay = new Map<string, UpcomingSection<T>>();
   for (const item of ahead.sort(order)) {
-    const { key, zone } = listedDay(item, viewerZone);
-    const section = byDay.get(key);
-    if (section) section.items.push(item);
-    else {
-      const next = { key, label: labelOf(item.occurredAt, zone), items: [item] };
-      byDay.set(key, next);
-      sections.push(next);
-    }
-  }
-  return sections;
-};
-
-/**
- * The Past tab, in sections: past items only (one in progress, or an
- * all-day item today, is still in Upcoming), newest first as given, a
- * section per day in the viewer's zone ("Today", "Yesterday", "Monday, Nov 16").
- */
-export const pastSections = <T extends TimedEntry>(
-  items: readonly T[],
-  now: Date,
-  viewerZone: string,
-  locale?: string,
-  language = activeLanguage(),
-): UpcomingSection<T>[] => {
-  const labelOf = dayLabelIn(now, locale, language);
-  const sections: UpcomingSection<T>[] = [];
-  const byDay = new Map<string, UpcomingSection<T>>();
-  for (const item of items) {
-    if (entryTiming(item, now) !== "past") continue;
     const { key, zone } = listedDay(item, viewerZone);
     const section = byDay.get(key);
     if (section) section.items.push(item);

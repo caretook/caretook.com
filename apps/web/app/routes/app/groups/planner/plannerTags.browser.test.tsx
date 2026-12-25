@@ -24,8 +24,7 @@ import { addDays, localDate } from "@caretook/data/domain";
 // its page's ⋯ (Manage tags), and a todo or event from its Todos row's or
 // Planner card's ⋯ (Manage tags) without opening it, the chips plain; a
 // viewer who may tick it sees its chips and no tag control;
-// `?tag=` narrows the Todos tab and Upcoming's events and todos (and is
-// carried to Past as a chip), survives a reload, and a deleted tag reads as
+// `?tag=` narrows the Todos tab and Upcoming's events and todos, survives a reload, and a deleted tag reads as
 // no filter. The filter options are unit tests (`todoFilters`,
 // `upcomingFilters`, `lib/tags/tagFilter`).
 
@@ -176,7 +175,7 @@ describe("?tag= on the Todos tab", () => {
 });
 
 describe("?tag= on the Planner", () => {
-  test("narrows Upcoming's events and todos, is carried to Past as a chip, survives a reload, and a deleted tag reads as no filter", async () => {
+  test("narrows Upcoming's events and todos, survives a reload, and a deleted tag reads as no filter", async () => {
     const first = await open(PLANNER);
     await waitUntil(() => plannerRows().length === 4, "Upcoming's rows");
     await choose("Care home move");
@@ -185,11 +184,6 @@ describe("?tag= on the Planner", () => {
     // Chips on both kinds of row.
     expect(chipsIn(document.querySelector(`main [data-upcoming-item="${VISIT.id}"]`))).toBe("Care home move");
     expect(chipsIn(document.querySelector(`main [data-planner-todo="${FORMS.id}"]`))).toBe("Care home move");
-
-    await userEvent.click(page.getByRole("link", { name: "Past" }));
-    await expect.poll(() => first.location()).toBe(`${PLANNER}/past?tag=${MOVE.id}`);
-    await expect.poll(plannerRows).toEqual([PAST_VISIT.id]);
-    await expect.poll(sheetChips).toEqual(["Care home move: clear this filter"]);
 
     await first.screen.unmount();
     const device = await open(`${PLANNER}?tag=${MOVE.id}`);

@@ -5,21 +5,11 @@ import { page, userEvent } from "vitest/browser";
 import { fixClock, found, waitUntil } from "../../../../../test/found";
 import { at } from "../../../../../test/fixtures";
 import { updateEntry } from "~/lib/timeline/timeline.sync";
-import {
-  CARDIOLOGY,
-  entryUrl,
-  item,
-  NOW,
-  openPlanner,
-  PAST_URL,
-  PLANNER_URL,
-  SAM,
-  TIMELINE_URL,
-} from "./plannerWorld";
+import { CARDIOLOGY, entryUrl, item, NOW, openPlanner, PLANNER_URL, SAM, TIMELINE_URL } from "./plannerWorld";
 
 // An event opened from the Planner goes back to the Planner (B-690), on the
-// test device. A new one from Add > Event goes to Upcoming or Past by its
-// time when leaving (in progress counts as Upcoming); an unsaved draft back
+// test device. A new one from Add > Event goes to Upcoming, or to
+// the Timeline once its time is past, when leaving (in progress counts as Upcoming); an unsaved draft back
 // to the tab it came from. An existing one opened from a row goes back to
 // that exact tab and its filters, even after a time edit moved it. Delete
 // leaves the same way. A direct link keeps the Timeline. The rule itself is
@@ -102,7 +92,7 @@ const deleteFromMenu = async () => {
 
 describe("a new event from Add > Event", () => {
   test("a future one goes to Upcoming, labelled Planner", async () => {
-    const device = await openPlanner({ role: "caretaker", url: PAST_URL });
+    const device = await openPlanner({ role: "caretaker", url: `${PLANNER_URL}?kind=event` });
     const id = (await addEvent(device, "Lab results review"))!;
     await moveTo(device, id, 2 * DAY);
     expect(backLink()?.textContent?.trim()).toBe("Planner");
@@ -118,14 +108,15 @@ describe("a new event from Add > Event", () => {
     await moveTo(device, id, 2 * HOUR);
     expect(backLink()?.getAttribute("href")).toBe(PLANNER_URL);
     await shiftDay(-3);
-    await expect.poll(() => backLink()?.getAttribute("href")).toBe(PAST_URL);
+    await expect.poll(() => backLink()?.getAttribute("href")).toBe(TIMELINE_URL);
+    expect(backLink()?.textContent?.trim()).toBe("Timeline");
     await deleteFromMenu();
-    await expect.poll(() => device.location()).toBe(PAST_URL);
+    await expect.poll(() => device.location()).toBe(TIMELINE_URL);
     await expect.element(item(id)).not.toBeInTheDocument();
   });
 
   test("an unsaved draft goes back to the tab it came from, its filter kept", async () => {
-    const opener = `${PAST_URL}?author=${SAM.id}`;
+    const opener = `${PLANNER_URL}?author=${SAM.id}`;
     const device = await openPlanner({ role: "caretaker", url: opener });
     await addEvent(device, null);
     expect(device.location()).toMatch(/\/entries\/new/);
@@ -136,7 +127,7 @@ describe("a new event from Add > Event", () => {
 });
 
 describe("an existing event opened from a row", () => {
-  test("from Upcoming with a filter: Back returns there, even after a time edit moved it to Past", async () => {
+  test("from Upcoming with a filter: Back returns there, even after a time edit moved it to the past", async () => {
     const opener = `${PLANNER_URL}?kind=event`;
     const device = await openPlanner({ role: "caretaker", url: opener });
     await userEvent.click(item(CARDIOLOGY.id).getByRole("link", { name: /^Open / }));

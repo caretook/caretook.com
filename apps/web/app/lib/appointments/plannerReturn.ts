@@ -1,12 +1,14 @@
 import type { TimedEntry } from "./upcoming";
 
+import { timelineUrls } from "../timeline/urls";
 import { isUpcoming } from "./upcoming";
 import { appointmentUrls } from "./urls";
 
 // Where an event opened from the Planner goes back to (B-690). The Planner's
-// Add > Event and its rows (Upcoming and Past) put the opener in the entry
-// page's history state; the page's back link (and a delete) then return to
-// the Planner instead of the Timeline. History state survives a reload; a
+// Add > Event and its rows put the opener in the entry page's history state;
+// the page's back link (and a delete) then return to the Planner instead of
+// the Timeline (a new event saved with a past time still goes to the
+// Timeline, where past events are). History state survives a reload; a
 // direct link or bookmark has none, so it keeps the Timeline. Pure;
 // unit-tested in web:unit.
 
@@ -38,17 +40,20 @@ export const plannerReturnFrom = (state: unknown): PlannerReturn | null => {
 };
 
 /**
- * Where to go back to. A new event, once it's saved, goes to the tab its
- * time belongs on now (Past, or Upcoming: in progress and today's all-day
- * count as Upcoming, the Planner's own rule); an unsaved draft and an
- * existing event go back to the exact opener, even after a time edit.
+ * Where to go back to, and which screen that is (the link's label). A new
+ * event, once it's saved, goes where its time belongs now: Upcoming (in
+ * progress and today's all-day count, the Planner's own rule), or the
+ * Timeline once it's past; an unsaved draft and an existing event go back to
+ * the exact opener, even after a time edit.
  */
-export const plannerReturnUrl = (
+export const plannerReturnTo = (
   ret: PlannerReturn,
   { groupId, entry, stored, now }: { groupId: string; entry: TimedEntry; stored: boolean; now: Date },
-) => {
-  if (!ret.added || !stored) return ret.from;
-  return isUpcoming(entry, now) ? appointmentUrls.planner(groupId) : appointmentUrls.plannerPast(groupId);
+): { to: string; where: "planner" | "timeline" } => {
+  if (!ret.added || !stored) return { to: ret.from, where: "planner" };
+  return isUpcoming(entry, now)
+    ? { to: appointmentUrls.planner(groupId), where: "planner" }
+    : { to: timelineUrls.timeline(groupId), where: "timeline" };
 };
 
 /** Whether going back is one step back in history: the page sits right after its opener, and goes there (any opener: lib/timeline/entryOrigin.ts's too). */
