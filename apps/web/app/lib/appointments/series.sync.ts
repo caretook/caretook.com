@@ -611,7 +611,8 @@ const entryRowsById = async (db: SyncDb, ids: readonly string[]) => {
  * Whether any of these new visits holds something a person added: a note's
  * text, photo or update, a linked live to-do or entry, a tag, a live file, a
  * provider beyond the series' own, or a person or need that isn't one of the
- * series' roles (which the server puts on them).
+ * series' roles (which the server puts on them; a role row naming no one is a
+ * need, so a typed name never matches it).
  */
 const anyAddedTo = async (db: SyncDb, { series, created, roles }: NonNullable<KeptSeriesLater["made"]>) => {
   const rows = await readRows<DeviceRow<typeof timelineEntries, "id">>(db, {
@@ -633,7 +634,8 @@ const anyAddedTo = async (db: SyncDb, { series, created, roles }: NonNullable<Ke
           AND l.provider_id NOT IN (SELECT value FROM json_each(?3)))
         OR EXISTS (SELECT 1 FROM timeline_entry_member m WHERE m.entry_id = v.id
           AND NOT EXISTS (SELECT 1 FROM own_role r
-            WHERE r.role = m.role AND r.user_id IS m.user_id AND r.contact_id IS m.contact_id))
+            WHERE r.role = m.role AND COALESCE(r.user_id, r.contact_id) IS NOT NULL
+              AND r.user_id IS m.user_id AND r.contact_id IS m.contact_id))
         OR EXISTS (SELECT 1 FROM timeline_entry_need n WHERE n.entry_id = v.id
           AND n.role NOT IN (SELECT role FROM own_role))
       LIMIT 1`,

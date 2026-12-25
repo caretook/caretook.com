@@ -784,6 +784,8 @@ describe("Undo of a This and later cancel, move or edit", () => {
     await device.sync([GARDEN]);
     const additions: Fixture[] = [
       entryMember(made, "driver", { userId: device.user.id }),
+      // In the role the series needs, too: a typed name isn't the series' need.
+      entryMember(made, "driver", { name: "Wren" }),
       entryMember(made, "phoneSupport", { name: "Wren" }),
       entryNeed(made, "phoneSupport"),
       recordTag(GARDEN.id, made),
