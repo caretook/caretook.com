@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readLabReport } from "./labRules";
+import { pastedText } from "./pastedText";
 
 // A portal's printed page of cards: a panel's heading, then a card a test, its name over a labelled range and
 // its value beside the two in large type. Every page here is made up.
@@ -165,5 +166,36 @@ describe("cards set side by side", () => {
       "Calcium 9.1",
       "Phosphorus 3.3",
     ]);
+  });
+});
+
+describe("an earlier result with its own date beside it", () => {
+  const read = (...lines: string[]) =>
+    readLabReport(pastedText(["Collected: 05/21/2026", ...lines].join("\n").replaceAll(" | ", "\t"))).map(
+      ({ doubt, reading: { values } }) =>
+        [values.name, values.result, values.flag ?? "-", values.day, doubt ?? "ticked"].join(" | "),
+    );
+
+  it("is a past result on that day, under a heading of its own or the earlier result's", () => {
+    expect(
+      read(
+        "Test | Result | Flag | Units | Reference Interval | Previous | Prev Date",
+        "Calcium | 9.1 |  | mg/dL | 8.6-10.3 | 10.9 H | 11/28/25",
+        "Ferritin | 44 |  | ng/mL | 15-150 |  | ",
+      ),
+    ).toEqual([
+      "Calcium | 9.1 | - | 2026-05-21 | ticked",
+      "Calcium | 10.9 | high | 2025-11-28 | past",
+      "Ferritin | 44 | - | 2026-05-21 | ticked",
+    ]);
+  });
+
+  it("with no date beside it, or two, it is no row: nothing says its day", () => {
+    const rows = read(
+      "Test | Result | Units | Reference Interval | Previous | Prev Date",
+      "Calcium | 9.1 | mg/dL | 8.6-10.3 | 10.9 | ",
+      "Ferritin | 44 | ng/mL | 15-150 | 61 | 11/28/25 12/30/25",
+    );
+    expect(rows.map((row) => row.split(" | ").slice(0, 2).join(" "))).toEqual(["Calcium 9.1", "Ferritin 44"]);
   });
 });

@@ -657,7 +657,7 @@ const HEADS: Heads<Column> = [
   ["date", DATE_HEAD],
   [
     "previous",
-    /^(?:(?:previous|prior|last|earlier)(?: (?:result|results|value|values))?(?: and date)?|(?:resultado |valor )?(?:anterior|previo))$/,
+    /^(?:(?:previous|prev|prior|last|earlier)(?: (?:result|results|value|values))?(?: (?:and )?date)?|(?:resultado |valor |fecha )?(?:anterior|previo))$/,
   ],
   ["unit", /^(?:units?|uom|units? of measure|unidad|unidades|unidad de medida|uds)$/],
   // Where the test was run: no part of its value.
@@ -1027,9 +1027,17 @@ function tableRow(
   const cells = new Map<PageColumn<Column>, string[]>();
   const apart: string[] = [];
   const earlier: string[] = [];
+  /** Dates alone in a cell under an earlier result's heading: the day that result was taken, printed beside it. */
+  const earlierDays: string[] = [];
   let unsure = !!row.unsure || !!unnamed;
   row.cells.forEach((cell, i) => {
     const at = columnAt(columns, row.places[i]!);
+    const dateAlone = at?.column.kind === "previous" ? DATE_CELL.exec(foldLine(cell.text)) : null;
+    if (dateAlone) {
+      earlierDays.push(dateAlone[1]!);
+      apart.push(cell.text.trim());
+      return;
+    }
     // An earlier result's cell is set apart by its heading; one under a heading nobody knows is left unread.
     // Where it was run is a short code; words there are left unread.
     if (
@@ -1114,10 +1122,12 @@ function tableRow(
     said("result") && (none || !EMPTY.test(said("result"))) ? [{ printed: said("result") }] : [];
   // An earlier result is a value of its own where the page names the day of the column: a past result.
   const before = earlier.join(" ").trim();
+  // Or where its own row prints one date beside it, under the same heading or the next one's ("Previous
+  // Result and Date", "PREVIOUS | PREV DATE"): that is the day it was taken, when it reads one way.
+  const besideDay = earlierDays.length === 1 ? labDay(earlierDays[0]!, foreignDates, orderOf(row)) : null;
+  const pastDay = previousDay ?? besideDay;
   const past =
-    previousDay && before && !EMPTY.test(before)
-      ? [{ printed: before, day: previousDay, past: true as const }]
-      : [];
+    pastDay && before && !EMPTY.test(before) ? [{ printed: before, day: pastDay, past: true as const }] : [];
   const printed: { printed: string; day?: string | null; past?: true }[] = [...current, ...dated, ...past];
   return printed.flatMap((one) => {
     // A test with no result yet is no value.
