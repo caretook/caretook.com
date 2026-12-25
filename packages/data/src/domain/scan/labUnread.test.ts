@@ -2611,6 +2611,41 @@ describe("a date that reads two ways rides on its rows as printed, for the revie
     ).toEqual([["Sodio", undefined, "03/04/2026\n0"]]);
   });
 
+  it("a date that reads two ways beside one that reads one way, on the guessed day: two days of taking, each row for a look, none asked", () => {
+    const state = (...lines: string[]) =>
+      readAsIs({ lines: typed(...lines), barcodes: [] }).map((row) => [
+        row.reading.values.name,
+        !!row.doubt,
+        row.reading.values.dayAsked,
+      ]);
+    const [glucosa, sodio] = ["Glucosa\t95\tmg/dL\t70-99", "Sodio\t139\tmmol/L\t135-145"];
+    const both = [
+      ["Glucosa", true, undefined],
+      ["Sodio", true, undefined],
+    ];
+    // Each date under its rows; then the same with the dates the other way about.
+    expect(
+      state(HEADS, glucosa, "Fecha de toma: 4 mar 2026", HEADS, sodio, "Fecha de toma: 03/04/2026"),
+    ).toEqual(both);
+    expect(
+      state(HEADS, glucosa, "Fecha de toma: 03/04/2026", HEADS, sodio, "Fecha de toma: 4 mar 2026"),
+    ).toEqual(both);
+    // A dated line between two tables: the second table's rows aren't the first date's to ask about, and
+    // never take its answer.
+    const visit = readAsIs({
+      lines: typed(
+        ...["Collected: 03/04/2026", US, "Glucose\t95\tmg/dL\t70-99", "Visit on 4 Mar 2026", US],
+        "Sodium\t139\tmmol/L\t135-145",
+      ),
+      barcodes: [],
+    })[1]!.reading.values;
+    expect([visit.name, visit.dayAsked, visit.day ?? "2026-03-04"]).toEqual([
+      "Sodium",
+      undefined,
+      "2026-03-04",
+    ]);
+  });
+
   it("date columns in no time order either way: each value its column's head", () => {
     expect(
       asked(

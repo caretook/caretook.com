@@ -2480,7 +2480,13 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     const alone = (day: string) => {
       // A page that names two days of taking: either could claim a row, wherever each stands (a card's date
       // may stand under its result as well as over it).
-      if (!chosen || proved.some((date) => (date.day ?? date.us ?? null) !== day)) return false;
+      // A date that reads two ways is the same day as one that reads one way only by a guess: like is
+      // compared with like, and the two together are two days of taking.
+      if (
+        !chosen ||
+        proved.some((date) => !date.day !== !chosen.day || (date.day ?? date.us ?? null) !== day)
+      )
+        return false;
       // A date under the row is its day only while no row is read under that date (see `late`).
       if (!over.length) late.set(chosen.row, Math.max(at, late.get(chosen.row) ?? 0));
       // Any line with a date of another day (one that can't be read too) between the rows read under the
@@ -2494,7 +2500,12 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
         // One whose day its own table gives (a date's column, a date down the side) is a row for certain, even
         // where that date can't be read.
         if (waits || (row && !(row.doubt && otherDays(k).length && !row.dated))) readUnder = true;
-        else if (readUnder && pageOf(k) === page && otherDays(k).some((other) => other !== day)) return null;
+        else if (
+          readUnder &&
+          pageOf(k) === page &&
+          otherDays(k).some((other) => !chosen.day || other !== day)
+        )
+          return null;
       }
       return true;
     };
