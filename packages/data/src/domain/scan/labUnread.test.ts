@@ -930,6 +930,37 @@ describe("a row ticks only on what is proved", () => {
     ]);
   });
 
+  it("a day is never taken from a date that may be another report's, another kind's, or one of two", () => {
+    const days = (...lines: string[]) =>
+      readAsIs({ lines: typed(...lines), barcodes: [] }).map((row) => [
+        row.reading.values.name,
+        row.reading.values.day ?? null,
+        row.reading.unsure.includes("day"),
+      ]);
+    const HEADS = "Test\tResult\tUnits\tReference Range";
+    const [NA, K] = ["Sodium\t139\tmmol/L\t135 - 145", "Potassium\t4.1\tmmol/L\t3.5 - 5.1"];
+    // Rows over the only date, with rows under it too: the date may open another report.
+    expect(
+      days("Reported: 2026-01-05", HEADS, NA, "Collected: 2026-03-01", HEADS, K).map((row) => row[2]),
+    ).toEqual([true, false]);
+    // With no row under it, a date under the rows is theirs.
+    expect(days(HEADS, NA, K, "Collected: 2026-03-01").map((row) => row[2])).toEqual([false, false]);
+    // Two dates of that kind, of different days, and no row between them.
+    expect(days("Collected: 2026-01-05", "Collected: 2026-03-01", HEADS, NA).map((row) => row[2])).toEqual([
+      true,
+    ]);
+    // A baseline's date is a previous result's.
+    expect(
+      days("Baseline collected: 2025-01-05", "Reported: 2026-01-06", HEADS, NA).map((row) => row[2]),
+    ).toEqual([true]);
+    // Dates down the side under a heading that names another day give no rows of that day.
+    for (const head of ["DOB", "Birth date", "Printed", "Received", "Reported", "Previous"])
+      expect(
+        days(`${head}\tSodium (mmol/L)\tPotassium (mmol/L)`, "1950-01-05\t139\t4.1").filter((row) => !row[2]),
+        head,
+      ).toEqual([]);
+  });
+
   it("flagged or not, a value far outside its range is for a look", () => {
     expect(
       pasted(

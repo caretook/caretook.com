@@ -226,7 +226,7 @@ const REPORT_ID =
   /\b(?:accession|report|order|requisition|specimen|sample|lab|folio|orden|informe|solicitud|muestra|peticion)(?: (?:no|num|number|numero|id|n))?\.? ?([a-z0-9][a-z0-9-]{3,})\b/g;
 
 const NOT_THE_DAY =
-  /\b(?:birth|dob|born|nacimiento|nac|printed|print|impreso|impresion|page|pagina|fax|sent|enviado|received|recibido|expires|vence|ordered|solicitado|age|edad|since|desde|next|proxima|proximo|due|appointment|cita|last|previous|prior|anterior|ultima|ultimo|policy|revised|revision|version|effective|medicare|updated|issued|valid|renewal|scheduled|follow|copyright|form)\b/;
+  /\b(?:birth|dob|born|nacimiento|nac|printed|print|impreso|impresion|page|pagina|fax|sent|enviado|received|recibido|expires|vence|ordered|solicitado|age|edad|since|desde|next|proxima|proximo|due|appointment|cita|last|previous|prior|baseline|basal|anterior|ultima|ultimo|policy|revised|revision|version|effective|medicare|updated|issued|valid|renewal|scheduled|follow|copyright|form)\b/;
 
 // ---------------------------------------------------------------------------
 // Cells
@@ -1340,6 +1340,10 @@ function acrossOf(row: PageRow): Across | null {
   const order = row.cells.map((_, i) => i).sort((a, b) => row.places[a]!.left - row.places[b]!.left);
   const first = foldHead(row.cells[order[0]!]!.text);
   const named = DATE_NAMES.flat().find(({ names }) => new RegExp(`^(?:${names})$`).test(first));
+  // A column of another day's dates (born, printed, received, reported, a previous result's) is no day the
+  // values were taken on.
+  const other = DATE_NAMES[1]!.some(({ names }) => new RegExp(`^(?:${names})$`).test(first));
+  if (NOT_THE_DAY.test(first) || other) return null;
   // A heading nobody knows may name the date ("Draw day"), where the other headings show a lab's table.
   if (!named && (first.split(" ").length > 3 || !/^\p{L}/u.test(first) || !isName(first))) return null;
   const tests: Across["tests"] = new Map();
@@ -1778,8 +1782,21 @@ const LOOSE_PROOF = 2;
  * order is certain.
  */
 export function readLabReport(text: ScanText): ScanRow<LabKey>[] {
-  return usNumbers(byLanguage(text.lines).flatMap((lines) => readOne({ ...text, lines })));
+  const rows = byLanguage(text.lines).flatMap((lines) => readOne({ ...text, lines }));
+  return usNumbers(
+    rows,
+    text.lines.some((line) => NOT_US.test(line.text.replace(NOT_A_NUMBER, " "))),
+  );
 }
+
+/**
+ * A number in the scanned words that fits no U.S. form, wherever it stands (a range in words, a unit, a
+ * note, a column that is set apart, a row that is dropped): a comma before one, two, four or more digits
+ * ("4,1", "5,2x10^3", "1.234,5"), after a lone nought ("0,400") or with no digit before it (",450").
+ */
+const NOT_US = /\d,\d{1,2}(?!\d)|\d,\d{4}|(?<![\d.,])0,\d|\d\.\d{3},\d|(?:^|\s),\d/;
+/** What is no number of the page though it looks one: a chemical's places ("1,25-Dihydroxy", "1,25 (OH)2"). */
+const NOT_A_NUMBER = /\b\d{1,2},\d{1,2}(?=[- ]?\(?(?:di|oh|hydroxy|beta|alpha)|-\p{L})/giu;
 
 /**
  * The rows with their numbers weighed as U.S. numbers, over everything that was scanned at once: a point for
@@ -1792,7 +1809,7 @@ export function readLabReport(text: ScanText): ScanRow<LabKey>[] {
  * - Any other number a device's own marks could read another way rides on its row as the number it is
  *   (`resultIs`): the save uses it.
  */
-function usNumbers(rows: readonly ScanRow<LabKey>[]): ScanRow<LabKey>[] {
+function usNumbers(rows: readonly ScanRow<LabKey>[], seen = false): ScanRow<LabKey>[] {
   const NUMBERS = ["result", "low", "high"] as const;
   const marked = (said: string | undefined) => /^[<>≤≥]?\s?=?\s?-?\d[\d.,]*[.,]\d/.test(said?.trim() ?? "");
   const printed = ({ reading: { values } }: ScanRow<LabKey>) => [
@@ -1801,9 +1818,16 @@ function usNumbers(rows: readonly ScanRow<LabKey>[]): ScanRow<LabKey>[] {
     values.high,
     values.rangeText,
   ];
-  const foreign = rows.some((row) =>
-    printed(row).some((one) => !isUsNumber(one, row.reading.values.name, true)),
-  );
+  const foreign =
+    seen ||
+    rows.some((row) =>
+      printed(row).some(
+        (one) =>
+          !isUsNumber(one, row.reading.values.name, true) ||
+          // A specific gravity with a comma: read right, and proof that a comma is a decimal's here.
+          (!!one && one.includes(",") && !!onlyDecimal(row.reading.values.name, one.trim())),
+      ),
+    );
   return rows.map((row) => {
     const { values } = row.reading;
     const pointed = printed(row).some((one) =>
@@ -1991,6 +2015,8 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
    * whose order can't be told, or another date of another day stands under rows already read (another
    * report may have begun there, and nothing tells the two apart).
    */
+  /** A date that rows over it took their day from, with the last such row. */
+  const late = new Map<number, number>();
   const dayAt = (at: number): { day: string | null; mixed?: true } => {
     const page = pageOf(at);
     const before = dates.filter((date) => pageOf(date.row) < page);
@@ -2006,8 +2032,16 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     if (!own.length && !sameReport(page, near)) return { day: null, mixed: true };
     const named = own.length ? own : dates.filter((date) => pageOf(date.row) === near);
     const proved = named.filter((date) => date.rank === 0);
-    const chosen = proved.filter((date) => date.row <= at).at(-1) ?? proved[0];
+    const over = proved.filter((date) => date.row <= at);
+    const chosen = over.at(-1) ?? proved[0];
     if (!chosen?.day) return { day: null, mixed: true };
+    // Two such dates of different days with no row read between them: nothing says which is these rows'.
+    const rival = over.some(
+      (date) => date.day !== chosen.day && !found.some((row) => row.at > date.row && row.at < chosen.row),
+    );
+    if (rival) return { day: null, mixed: true };
+    // A date under the row is its day only while no row is read under that date (see `late`).
+    if (!over.length) late.set(chosen.row, Math.max(at, late.get(chosen.row) ?? 0));
     const under = named.some(
       (date) =>
         date.rank > 0 &&
@@ -2368,6 +2402,11 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     row.reading = { ...row.reading, unsure: [...row.reading.unsure, key] };
     if (!row.doubt) [row.doubt, row.byField] = ["unsure", true];
   };
+  // Rows over the only date they could take, with rows read under it too: another report may begin at that
+  // date, so the rows over it are in doubt by their day.
+  for (const [date, last] of late)
+    if (found.some((row) => row.at > date && pageOf(row.at) === pageOf(date)))
+      for (const row of found) if (row.at <= last && pageOf(row.at) === pageOf(date)) doubt(row, "day");
   // A unit cut short of one the page's other rows print whole ("x10E3/u" among "x10E3/uL"), or the same but
   // for a letter easily read wrong ("ng/mI" among "ng/mL"), is in doubt.
   const alike = (unit: string) =>

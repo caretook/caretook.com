@@ -167,6 +167,57 @@ describe("a number in U.S. form", () => {
     ).toEqual(["226,000", null, null, null, LOOK]);
   });
 
+  it("a decimal comma anywhere in the scanned words is seen: in a range's words, a unit, a note, a column set apart", () => {
+    const CALCIO = "Calcio\t2,350\tmmol/L\t2,150 - 2,550";
+    const asks = (...lines: string[]) =>
+      numbers("Fecha de toma: 9 de enero de 2026", SPANISH, ...lines).find((row) => row[0] === "2,350")?.[4];
+    for (const beside of [
+      "PSA\t1\tng/mL\thasta 4,0",
+      "PSA\t1\tng/mL\tmenor de 4,0",
+      "Leucocitos\t5,2x10^3\t/uL\t4 - 11",
+      "Potasio\t4\tmmol/L\tHombres: 3,5 - 5,1",
+      "Relacion\t1,5:1\t\t",
+      "TSH\t,450\tuIU/mL\t",
+      "Exceso de base\t+1,5\tmmol/L\t",
+      "Exceso\t\u22121,5\tmmol/L\t",
+      "Glucosa 2,5 h\t92\tmg/dL\t70 - 99",
+      "Glucosa\tpendiente\tmmol/L\t3,9 - 5,5",
+      "Comentario: valor optimo 2,4 mmol/L",
+      "Peso: 70,5 kg",
+    ])
+      expect(asks(beside, CALCIO), beside).toEqual(LOOK);
+    // A row's own range in words.
+    expect(numbers("Collected: 2026-01-09", ENGLISH, "Bilirubin\t1,250\tmg/dL\tup to 1,5")[0]?.[4]).toEqual([
+      "result",
+    ]);
+    // A previous value's column, set apart.
+    expect(
+      numbers(
+        "Collected: 2026-01-09",
+        "Test\tResult\tPrevious\tUnits\tReference Range",
+        "Calcium\t2,350\t2,4\tmmol/L\t2,150 - 2,550",
+      )[0]?.[4],
+    ).toEqual(LOOK);
+    // A specific gravity with a comma is read right, and shows the page's comma is a decimal's.
+    expect(
+      numbers(
+        "Fecha de toma: 9 de enero de 2026",
+        SPANISH,
+        "Densidad\t1,015\t\t1,005 - 1,030",
+        "Proteina\t1,250\tg/L\t1,100 - 1,500",
+      )[1]?.[4],
+    ).toEqual(LOOK);
+    // A chemical's places are no number: thousands stay sure beside them.
+    expect(
+      numbers(
+        "Collected: 2026-01-09",
+        ENGLISH,
+        "Vitamin D 1,25-Dihydroxy\t48\tpg/mL\t18 - 72",
+        "Platelets\t226,000\t/uL\t150,000 - 400,000",
+      )[1],
+    ).toEqual(["226,000", "226000", "150000", "400000", []]);
+  });
+
   it("a report with decimal commas settles nothing for another report in the same file", () => {
     const pages = [
       ...typed("Fecha de toma: 9 de enero de 2026", SPANISH, "Potasio\t4,1\tmmol/L\t3,5 - 5,1").map(
