@@ -29,10 +29,12 @@ import { ScanDialog } from "./ScanDialog";
 /** The ways in stand in one row at 360 px, with less at their sides: a second row would hide the last fields. */
 const WAY = "px-3";
 /**
- * The fewest pixels a still from the running camera may hold to stand in for the phone's own camera: a little
- * under the 12 megapixels (4032 by 3024) a photo has, from which a page's small print is read in bands.
+ * The fewest pixels a still from the running camera may hold to stand in for the phone's own camera. Measured
+ * on a phone (2026-12-25, 11 taps): the live scanner's still is 10.0 megapixels, a third of a second after the
+ * tap, where the phone's camera gives 12. A page's small print is read in bands from either. Under 9, a still is
+ * some smaller camera's, and the phone's own opens.
  */
-export const STILL_PIXELS = 11_500_000;
+export const STILL_PIXELS = 9_000_000;
 /** How long a tap waits for that still before the phone's camera opens instead: a camera that never answers. */
 export const STILL_WAIT_MS = 4000;
 

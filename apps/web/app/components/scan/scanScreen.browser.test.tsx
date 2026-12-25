@@ -665,6 +665,15 @@ describe("a whole page", () => {
     await expect.element(take()).toBeEnabled();
   });
 
+  test("the live scanner's own still, 10 megapixels on a phone, is read at once", async () => {
+    const { drafts, take } = await ready();
+    capture.photoSize = { width: 3648, height: 2736 };
+    const opened = ownCamera();
+    await take().click();
+    await expect.poll(drafts).toEqual([[2, { rx: "6104427" }]]);
+    expect(opened).not.toHaveBeenCalled();
+  });
+
   test("a still smaller than a photo, or none, opens the phone's camera, then and after", async () => {
     await open("ios", TARGET, [labelReader(), rowsReader]);
     await expect.poll(() => capture.running).toBe(true);
