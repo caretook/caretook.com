@@ -600,6 +600,34 @@ describe("a whole list", () => {
     expect((await entries()).length).toBe(before);
   });
 
+  // m405 (b): "Read as" opened the other check from the page again, and what the person had done here was gone.
+  test("Read as another way and back keeps what was ticked and typed here", async () => {
+    await open();
+    await userEvent.click(scanButton());
+    capture.still = { lines: [...TABLE.lines], barcodes: [], pages: 1, pagesRead: 1 };
+    await pickPhoto();
+    await expect.poll(() => reviewRows().length).toBe(3);
+    const readAs = async (kind: string) => {
+      const review = await found(() => document.querySelector<HTMLElement>("[data-scan-review]"));
+      await userEvent.click(page.elementLocator(review).getByRole("button", { name: /^Read as/ }));
+      await userEvent.click(
+        await found(() => page.getByRole("menuitemradio", { name: kind, exact: true }).query()),
+      );
+    };
+    await userEvent.click(page.getByRole("checkbox", { name: /^Add Aspirin 81 mg/ }));
+    await expect.poll(() => reviewRows()[1]?.[0]).toBe("ticked");
+    await readAs("Medicine label");
+    await expect.poll(() => reviewRows().length).toBe(1);
+    await readAs("Medications");
+    await expect.poll(() => reviewRows().length).toBe(3);
+    // What opens ticked stands first.
+    expect(reviewRows().map(([ticked]) => ticked)).toEqual(["ticked", "unticked", "unticked"]);
+    // Left now, there is something to lose: Cancel asks.
+    const review = await found(() => document.querySelector<HTMLElement>("[data-scan-review]"));
+    await userEvent.click(page.elementLocator(review).getByRole("button", { name: "Cancel", exact: true }));
+    await expect.element(page.getByRole("button", { name: "Leave" })).toBeVisible();
+  });
+
   test("leaves a form the person has typed in open", async () => {
     const device = await open();
     await userEvent.fill(await found(() => field("dose")), "1 tablet");

@@ -7,13 +7,23 @@ export type ReadAsChoice = {
   as: string;
   ways: readonly { id: string; label: string }[];
   onChange: (as: string) => void;
+  /**
+   * A review left this way hands over its rows as they stand, when the person has done something to them and the
+   * caller holds them no other way (`keep`): to open with again as `kept`, should this reading be picked again.
+   */
+  onLeave?: (rows: readonly unknown[]) => void;
 };
 
 /**
  * "Read as Medications ▾": the one control that says what something was taken for and reads the same words or file
  * another way, one tap to open and one to pick. On a line of Jot's and under a review's title.
  */
-export function ReadAsMenu({ as, ways, onChange, disabled }: ReadAsChoice & { disabled?: boolean }) {
+export function ReadAsMenu({
+  as,
+  ways,
+  onChange,
+  disabled,
+}: Omit<ReadAsChoice, "onLeave"> & { disabled?: boolean }) {
   const t = useText(scan);
   return (
     <Menu

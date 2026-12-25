@@ -66,6 +66,16 @@ export default function MedicationScan({
     scanned: ScannedMedication;
     current: { name: string; strength: string | null }[];
   } | null>(null);
+  /**
+   * A check left by "Read as" with the person's work in it: its rows, by the reading they are of, for the same
+   * page read that way again. Nothing else holds them here (in Jot the line does).
+   */
+  const [left, setLeft] = useState<{
+    found: ScanFound<MedicinesKind>;
+    rows: Partial<Record<MedicinesKind, readonly unknown[]>>;
+  } | null>(null);
+  const keptOf = <Row,>(found: ScanFound<MedicinesKind>, as: MedicinesKind) =>
+    left?.found === found ? (left.rows[as] as readonly Row[] | undefined) : undefined;
   /** The device couldn't say what the group has: the scan ends, nothing is added, and that is said. */
   const failed = (error: unknown) => {
     console.error("Couldn't read the group's medications for a scan", error);
@@ -103,6 +113,8 @@ export default function MedicationScan({
       ? {
           as,
           ways: all.map(({ kind }) => ({ id: kind, label: said(`jot.as.${kind}`) })),
+          onLeave: (rows: readonly unknown[]) =>
+            setLeft((now) => ({ found, rows: { ...(now?.found === found ? now.rows : {}), [as]: rows } })),
           onChange: (to: string) => {
             const reader = all.find(({ kind }) => kind === to);
             if (!reader) return;
@@ -134,6 +146,7 @@ export default function MedicationScan({
         readers={readers}
         passes={passes}
         readAs={readAs(found, "medicationLabel")}
+        kept={keptOf(found, "medicationLabel")}
         onSaved={() => onScanned(1)}
         onMore={onDone}
         onCancel={onCancel}
@@ -164,6 +177,7 @@ export default function MedicationScan({
     <MedicationListReview
       listed={listed.listed}
       readAs={readAs(listed.found, "medicationList")}
+      kept={keptOf(listed.found, "medicationList")}
       readers={readers}
       passes={passes}
       onSaved={onScanned}

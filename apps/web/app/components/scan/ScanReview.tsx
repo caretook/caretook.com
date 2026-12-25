@@ -348,7 +348,8 @@ export function ScanReview<Key extends string>({
       keep(latest.current, picked || undefined);
       return onCancel();
     }
-    if (isTouched(latest.current, opened)) setLeaving(true);
+    // Rows it opened with from an earlier look, held by nobody now, are the person's work too.
+    if (isTouched(latest.current, opened) || kept) setLeaving(true);
     else onCancel();
   };
   const skip = () => {
@@ -447,12 +448,15 @@ export function ScanReview<Key extends string>({
           </p>
           {readAs && (
             <ReadAsMenu
-              {...readAs}
+              as={readAs.as}
+              ways={readAs.ways}
               disabled={saving}
               onChange={(as) => {
                 if (out.current || as === readAs.as) return;
                 flushSync(close);
                 keep?.(latest.current, picked || undefined);
+                // With nobody keeping them, rows the person has worked on go with the choice.
+                if (!keep && (kept || isTouched(latest.current, opened))) readAs.onLeave?.(latest.current);
                 readAs.onChange(as);
               }}
             />
