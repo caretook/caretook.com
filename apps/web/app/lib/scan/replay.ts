@@ -22,7 +22,7 @@ export type ReplayVerdict = "right" | "wrong" | "empty" | "changed" | "missed" |
 
 export type FieldResult = {
   verdict: ReplayVerdict;
-  /** The replayed reading marked the field as one to check. */
+  /** The replayed reading marked the field as one to check: left unsure, or filled with a "?". */
   unsure: boolean;
   /** The first read at which the field held the value it ended with, in milliseconds from the first frame. */
   filledAt: number | null;
@@ -112,7 +112,8 @@ export function replay<Key extends string>(
         : verdictOf(recording.states?.[key], recording.reading?.values[key], value);
       const filledAt = value && last[key]?.value === value ? last[key].since : null;
       const firstAt = value ? (first[key] ?? null) : null;
-      return [key, { verdict, unsure: reading.unsure.includes(key), filledAt, firstAt }];
+      const unsure = reading.unsure.includes(key) || !!reading.doubt?.includes(key);
+      return [key, { verdict, unsure, filledAt, firstAt }];
     }),
   );
   return { reading, fields, shownFirst };
@@ -226,6 +227,8 @@ export type Counts = {
   right: number;
   wrongUnmarked: number;
   wrongMarked: number;
+  /** Right values the reading marked as ones to check: each is a look the person didn't need to take. */
+  rightMarked: number;
   empty: number;
   missed: number;
   newlyFilled: number;
@@ -247,6 +250,7 @@ export function countFields(fields: readonly FieldResult[]): Counts {
     right: count(({ verdict }) => verdict === "right"),
     wrongUnmarked: count(unmarked),
     wrongMarked: count((field) => field.verdict === "wrong" && field.unsure),
+    rightMarked: count((field) => field.verdict === "right" && field.unsure),
     empty: count(({ verdict }) => verdict === "empty"),
     missed: count(({ verdict }) => verdict === "missed"),
     newlyFilled: count(({ verdict }) => verdict === "filled"),
@@ -271,11 +275,15 @@ const CELL: Record<ReplayVerdict, string> = {
   filled: "filled",
 };
 const cell = (field: FieldResult | undefined) =>
-  !field ? "" : field.verdict === "wrong" && field.unsure ? "wrong?" : CELL[field.verdict];
+  !field
+    ? ""
+    : field.unsure && (field.verdict === "wrong" || field.verdict === "right")
+      ? `${field.verdict}?`
+      : CELL[field.verdict];
 const seconds = (ms: number | null) => (ms === null ? "-" : `${(ms / 1000).toFixed(1)}s`);
 const countsLine = (counts: Counts) =>
   `filled ${counts.filled}/${counts.fields} (${counts.fields ? Math.round((100 * counts.filled) / counts.fields) : 0}%), last at ${seconds(counts.lastFilledAt)} (a first value by ${seconds(counts.lastFirstAt)}); ` +
-  `right ${counts.right}, WRONG ${counts.wrongUnmarked}, wrong but marked ${counts.wrongMarked}, empty ${counts.empty}, ` +
+  `right ${counts.right} (marked ${counts.rightMarked}), WRONG ${counts.wrongUnmarked}, wrong but marked ${counts.wrongMarked}, empty ${counts.empty}, ` +
   `missed ${counts.missed}, filled ${counts.newlyFilled}, changed ${counts.changed}`;
 const all = (recordings: readonly Record<string, FieldResult>[]) =>
   countFields(recordings.flatMap((fields) => Object.values(fields)));

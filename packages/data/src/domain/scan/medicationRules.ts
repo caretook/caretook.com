@@ -7,7 +7,7 @@ import { DIRECTIONS_WORDS } from "./directionsWords";
 import { isRelease, isSaltOrSpelledRelease } from "./drugMatch";
 import { lettersApart } from "./gatherLines";
 import { isInText } from "./provenance";
-import { FILL_FIRST, isNumber, scanTokens } from "./scanText";
+import { edgeOf, FILL_FIRST, isNumber, scanTokens } from "./scanText";
 
 // A pharmacy label's lines sorted into fields by plain rules, English and
 // Spanish. A field that can't be told is left out, and one said two ways is
@@ -16,7 +16,8 @@ import { FILL_FIRST, isNumber, scanTokens } from "./scanText";
 /** One field's answer: a value, nothing, or `unsure` when the label gives more than one. */
 /** `doubt`: filled as read, but maybe not right: a row cut at its start, a word cut short, an end that needs more. */
 /** `cut`: the doubt is a row cut at its start or end, which turning the label cures. */
-type Answer = { value?: string; unsure?: true; doubt?: true; cut?: true; guess?: true };
+/** `edge`: the value was read off the edge of view (`offEdge`): a mark of its own, which changes nothing else. */
+type Answer = { value?: string; unsure?: true; doubt?: true; cut?: true; guess?: true; edge?: true };
 
 /** The one value among those found; two different ones can't be told apart. */
 const only = (found: readonly (string | undefined)[]): Answer => {
@@ -1393,6 +1394,41 @@ const atAnEnd = (line: string, value: string) => {
 };
 
 /**
+ * Whether a value was read off the edge of view: at least one row says its words whole, and in every row that
+ * does it starts the row where the row's left end was cut, or ends it where its right end was (`ScanLine.edge`).
+ * More of it may stand beyond: a "30" may be a "300", a shop's name the start of a longer one. Said once away from
+ * a cut end, it was read whole, and so it was when its word at that end is one `whole` knows a row to start, or
+ * end, with (a listed medicine, a unit, "pharmacy"): an edge cuts a word into no such word. `printed`: how a row
+ * prints the value, where the value isn't the row's own words (a day).
+ */
+export const offEdge = (
+  value: string,
+  lines: readonly Pick<ScanLine, "text" | "edge">[],
+  printed: (line: string) => readonly string[] = () => [value],
+  whole: (word: string, at: "start" | "end") => boolean = () => false,
+): boolean => {
+  let said = false;
+  for (const { text, edge } of lines) {
+    const row = scanTokens(text);
+    for (const form of printed(text)) {
+      const want = scanTokens(form);
+      const at = want.length
+        ? row.flatMap((_, i) => (want.every((word, k) => row[i + k] === word) ? [i] : []))
+        : [];
+      if (!at.length) continue;
+      said = true;
+      const reaches = (i: number) =>
+        (i === 0 && (edge === "left" || edge === "both") && !whole(want[0]!, "start")) ||
+        (i + want.length === row.length &&
+          (edge === "right" || edge === "both") &&
+          !whole(want.at(-1)!, "end"));
+      if (!at.every(reaches)) return false;
+    }
+  }
+  return said;
+};
+
+/**
  * Whether a part of a strength's row says a number the strength's line lacks: "LISINOPRIL 2.5" beside "LISINOPRIL
  * 25 MG". One the edge cut is no other number: a "2" that ends the part, a "5" that starts it.
  */
@@ -1514,6 +1550,14 @@ export type LabelField =
   | "prescriberName"
   | "pharmacyName";
 
+/** Two rows as one, the second going on from the first: its start is the first's, its end the second's. */
+const joinedEdge = (first: ScanLine, second: ScanLine): Pick<ScanLine, "edge"> => ({
+  edge: edgeOf(
+    first.edge === "left" || first.edge === "both",
+    second.edge === "right" || second.edge === "both",
+  ).edge,
+});
+
 /** A label's lines sorted into fields. `today`: "YYYY-MM-DD". */
 /**
  * The rows as printed before a narrow label wrapped them: a word broken with a hyphen is one word again, and a unit
@@ -1545,7 +1589,12 @@ const unwrapped = (lines: readonly ScanLine[], matchName: LabelLists["matchName"
     else if (below && !above?.part && /(?:^|\s)\d+(?:[.,]\d+)?$/.test(over) && UNIT_FIRST.test(under))
       text = `${over} ${under}`;
     if (above && text !== undefined) {
-      rows[rows.length - 1] = { ...above, text, ...((above.part || line.part) && { part: true as const }) };
+      rows[rows.length - 1] = {
+        ...above,
+        text,
+        ...((above.part || line.part) && { part: true as const }),
+        ...joinedEdge(above, line),
+      };
       continue;
     }
     // A turning bottle scatters other rows between the two: the unit's row goes to the nearest row over it, in its
@@ -1553,7 +1602,7 @@ const unwrapped = (lines: readonly ScanLine[], matchName: LabelLists["matchName"
     const at =
       UNIT_FIRST.test(under) && line.box ? rows.map((row) => endsOver(row, line)).lastIndexOf(true) : -1;
     const row = rows[at];
-    if (row) rows[at] = { ...row, text: `${row.text.trim()} ${under}` };
+    if (row) rows[at] = { ...row, text: `${row.text.trim()} ${under}`, ...joinedEdge(row, line) };
     else rows.push(line);
   }
   return rows;
@@ -2107,66 +2156,87 @@ export function readLabel(
           : [];
       }),
     );
-  return Object.fromEntries(
-    (Object.keys(careful) as LabelField[]).map((key) => {
-      // A name read whole wins over what was only read; what was read shows only when there is no name.
-      if (key === "nameRead")
-        return [
-          key,
-          {
-            value: careful.name.value || found.name ? undefined : (careful.nameRead.value ?? found.nameRead),
-          },
-        ];
-      // A prescriber's row that goes on under itself is more of the name than the row alone.
-      if (key === "prescriberName")
-        return [key, { value: wrappedPrescribers(restLines)[0]?.value ?? careful[key].value ?? found[key] }];
-      // A house's own pharmacy is both its rows, whichever reading found the second.
-      const house = key === "pharmacyName" && fillFirst ? housePharmacies(restLines)[0]?.value : undefined;
-      if (house) return [key, { value: house }];
-      // A brand noted in small print never stands over the name in the label's large print.
-      const [small, large] = [printOf(careful.name.value ?? ""), Math.max(0, ...listed.map(printOf))];
-      if (key === "name" && small > 0 && large > small)
-        return [key, { value: listed.find((name) => printOf(name) === large) }];
-      const value = careful[key].value ?? found[key];
-      // Filled as read, and marked: a wrong direction must not stand as sure.
-      const doubt =
-        (key === "directions" &&
-          !!value &&
-          (!!told.doubt || unread.length > 0 || directionsInDoubt(value))) ||
-        // A strength from a row that is neither the name's nor a medicine's own may be another number.
-        (key === "strength" && !!value && !fromDrugRow.includes(value)) ||
-        // What is guessed is marked (B-3673): a name a letter off, a quantity the label says twice or with a
-        // comma, a date no word names, and one a label in Spanish may say day first.
-        (key === "name" && !!value && !careful.name.value && !wholeNames.has(value)) ||
-        (key === "quantity" &&
-          !!value &&
-          (quantities.some((one) => one?.includes(",")) || new Set(quantities.filter(Boolean)).size > 1)) ||
-        // A shop no row calls a pharmacy: a warning's row misread says "drug" after a word too.
-        // With its address or phone on the row under it, it is the label's shop (B-3721).
-        (key === "pharmacyName" && !!value && !PHARMACY.test(value) && !placeUnder(value)) ||
-        // A prescription's number in a phone's shape, though right after its heading.
-        // "660-1842" there is the prescription's (B-3721).
-        (key === "rxNumber" && !!value && PHONE_WHOLE.test(value)) ||
-        // Nor one that names nobody ("OUTPATIENT PHARMACY") with no house over it: which pharmacy, it can't say.
-        (key === "pharmacyName" && !!value && fillFirst && namesNoOne(value)) ||
-        (key === "lastFilledOn" &&
-          !!value &&
-          ((!careful.lastFilledOn.value && !namedDate && unnamedDays.size > 1) ||
-            (EITHER_WAY.test(value) && rest.some((line) => SPANISH_LABEL.test(line)))));
-      const cut =
-        key === "directions" &&
-        !!value &&
-        (!!told.cut || unread.some((line) => words(line.text).some(cutShort)) || directionsCut(value));
-      const guess = key === "pharmacyName" && !!value && !PHARMACY.test(value);
+  // A value read off the edge of view is marked too, whatever its field: more of it may stand beyond the edge,
+  // and a turn shows it. Directions have their own rules for a cut row, and a form's word is known whole or not
+  // at all.
+  const marked = ([key, answer]: [LabelField, Answer]): [LabelField, Answer] => {
+    const { value } = answer;
+    if (!value || key === "directions" || key === "form") return [key, answer];
+    // A day is the same day however a row prints it.
+    const days = (line: string) =>
+      [...line.matchAll(DATE)]
+        .map((match) => match[0])
+        .filter((day) => printedDay(day) === printedDay(value));
+    // A strength is the same however a row spells its unit ("µg" for "mcg").
+    const strengths = (line: string) => {
+      const found = strengthIn(line);
+      return found && found !== "open" && found.text === value ? [line.slice(found.at, found.end)] : [value];
+    };
+    const off = offEdge(
+      value,
+      lines,
+      key === "lastFilledOn" && printedDay(value) ? days : key === "strength" ? strengths : undefined,
+      (word, at) => knowsLabelWord(word, at, matchName),
+    );
+    return [key, off ? { ...answer, edge: true } : answer];
+  };
+  const filled = (Object.keys(careful) as LabelField[]).map((key): [LabelField, Answer] => {
+    // A name read whole wins over what was only read; what was read shows only when there is no name.
+    if (key === "nameRead")
       return [
         key,
         {
-          value,
-          ...(doubt && { doubt: true as const }),
-          ...(cut && { cut: true as const }),
-          ...(guess && { guess: true as const }),
+          value: careful.name.value || found.name ? undefined : (careful.nameRead.value ?? found.nameRead),
         },
       ];
-    }),
-  ) as Record<LabelField, Answer>;
+    // A prescriber's row that goes on under itself is more of the name than the row alone.
+    if (key === "prescriberName")
+      return [key, { value: wrappedPrescribers(restLines)[0]?.value ?? careful[key].value ?? found[key] }];
+    // A house's own pharmacy is both its rows, whichever reading found the second.
+    const house = key === "pharmacyName" && fillFirst ? housePharmacies(restLines)[0]?.value : undefined;
+    if (house) return [key, { value: house }];
+    // A brand noted in small print never stands over the name in the label's large print.
+    const [small, large] = [printOf(careful.name.value ?? ""), Math.max(0, ...listed.map(printOf))];
+    if (key === "name" && small > 0 && large > small)
+      return [key, { value: listed.find((name) => printOf(name) === large) }];
+    const value = careful[key].value ?? found[key];
+    // Filled as read, and marked: a wrong direction must not stand as sure.
+    const doubt =
+      (key === "directions" && !!value && (!!told.doubt || unread.length > 0 || directionsInDoubt(value))) ||
+      // A strength from a row that is neither the name's nor a medicine's own may be another number.
+      (key === "strength" && !!value && !fromDrugRow.includes(value)) ||
+      // What is guessed is marked (B-3673): a name a letter off, a quantity the label says twice or with a
+      // comma, a date no word names, and one a label in Spanish may say day first.
+      (key === "name" && !!value && !careful.name.value && !wholeNames.has(value)) ||
+      (key === "quantity" &&
+        !!value &&
+        (quantities.some((one) => one?.includes(",")) || new Set(quantities.filter(Boolean)).size > 1)) ||
+      // A shop no row calls a pharmacy: a warning's row misread says "drug" after a word too.
+      // With its address or phone on the row under it, it is the label's shop (B-3721).
+      (key === "pharmacyName" && !!value && !PHARMACY.test(value) && !placeUnder(value)) ||
+      // A prescription's number in a phone's shape, though right after its heading.
+      // "660-1842" there is the prescription's (B-3721).
+      (key === "rxNumber" && !!value && PHONE_WHOLE.test(value)) ||
+      // Nor one that names nobody ("OUTPATIENT PHARMACY") with no house over it: which pharmacy, it can't say.
+      (key === "pharmacyName" && !!value && fillFirst && namesNoOne(value)) ||
+      (key === "lastFilledOn" &&
+        !!value &&
+        ((!careful.lastFilledOn.value && !namedDate && unnamedDays.size > 1) ||
+          (EITHER_WAY.test(value) && rest.some((line) => SPANISH_LABEL.test(line)))));
+    const cut =
+      key === "directions" &&
+      !!value &&
+      (!!told.cut || unread.some((line) => words(line.text).some(cutShort)) || directionsCut(value));
+    const guess = key === "pharmacyName" && !!value && !PHARMACY.test(value);
+    return [
+      key,
+      {
+        value,
+        ...(doubt && { doubt: true as const }),
+        ...(cut && { cut: true as const }),
+        ...(guess && { guess: true as const }),
+      },
+    ];
+  });
+  return Object.fromEntries(filled.map(marked)) as Record<LabelField, Answer>;
 }
