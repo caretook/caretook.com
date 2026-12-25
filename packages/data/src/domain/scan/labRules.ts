@@ -2792,7 +2792,9 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
         rows[k]!.cells.length === 1 &&
         (RANGE_ALONE.test(line) ||
           isWhole(RESULT_WORDS, line) ||
-          (RANGE_LABEL.test(line) && afterRangeLabel(line) !== ""))
+          (RANGE_LABEL.test(line) && afterRangeLabel(line) !== "") ||
+          // A range after whose it is ("Adult: 8.0 - 10.5"): a number in a line of one cell is enough.
+          /\d/.test(line))
       )
         return true;
     }
@@ -2970,7 +2972,9 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
         lone(second) ||
         // Whatever its label is made of ("Female (adult) 12.0 - 15.5", "Women 18-49: >12.0"), a line of one
         // cell with a range anywhere in it is one.
-        (second?.cells.length === 1 && RANGE_IN_LINE.test(fold(second.text)));
+        // in whatever words it is said ("Mujeres 12.0 a 15.5", "Female: at least 12.0", "Female: Negative"):
+        // a number or a label's colon in a line of one cell there is enough to ask.
+        (second?.cells.length === 1 && /\d|:/.test(second.text));
       const under =
         fit && !from.columns.some(({ kind }) => kind === "range") && lone(next) && !lone(row)
           ? next

@@ -3247,11 +3247,22 @@ describe("what a second reader set to break the ordinary-report rules found", ()
       "Women 18-49 12.0 - 15.5",
       "Female, adult = 12.0 - 15.5",
       "Female >12.0",
-    ])
-      expect(
-        ticked(D, "Test\tResult", "Reference Range", "Hemoglobin\t13.0 g/dL", "13.5 - 17.5", second),
-        second,
-      ).toEqual([]);
+      "Mujeres: 12.0 a 15.5",
+      "Mujeres menor de 15.5",
+      "Female: at least 12.0",
+      "Female: Negative",
+      "Children under 12 11.5 - 15.5",
+    ]) {
+      const read = rows(D, "Test\tResult", "Reference Range", "Hemoglobin\t13.0 g/dL", "13.5 - 17.5", second);
+      expect([read[0]![0]!.slice(0, 15), read[0]![1] !== ""], second).toEqual(["Hemoglobin 13.0", true]);
+    }
+    // A range after whose it is, over the first row: the ranges stand over their rows, nobody's for sure.
+    expect(
+      ticked(
+        ...[D, "Test\tResult", "Reference Interval", "Adult: 8.0 - 10.5", "Calcium\t9.4 mg/dL", "6.0 - 8.3"],
+        "Total Protein\t7.0 g/dL",
+      ),
+    ).toEqual([]);
     // An arrow apart from its word, after a result's own label, is a value still.
     expect(
       rows(
