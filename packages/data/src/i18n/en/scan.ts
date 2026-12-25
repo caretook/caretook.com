@@ -134,10 +134,6 @@ export const scan = defineNamespace("scan", {
     aside_one: "This line on the page wasn't read:",
     aside_other: "These lines on the page weren't read:",
     asideNone: "Doesn't change these medications",
-    // A heading the page prints over some rows, asked about once, in its own words: Yes ticks its rows.
-    headingAsk: "It says “{{heading}}”. Are these still taken?",
-    headingYes: "Yes, tick them",
-    headingNo: "No, leave them out",
     // Lines that hold the rows unticked and that no tap waves off, shown the same way: the person ticks what is right.
     heldState_one: "This line may say a medication was stopped or changed. Tick the ones still taken:",
     heldState_other: "These lines may say a medication was stopped or changed. Tick the ones still taken:",

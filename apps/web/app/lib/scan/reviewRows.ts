@@ -18,8 +18,6 @@ export type ReviewRow<Key extends string = string> = {
   doubt: "stopped" | "unsure" | "page" | "past" | null;
   /** Its `unsure` doubt is all in the fields `unsure` names: it goes with the last of them. */
   byField?: boolean;
-  /** Left out by a No to the heading over it (`answerHeading`): unticked, asking for no look, tickable alone. */
-  out?: true;
   /** Its page is held too, beside a doubt of its own (`ScanRow.why`): answering its own doubt frees it of that only. */
   under?: true;
   here: Here;
@@ -274,7 +272,6 @@ export function doneRow<Key extends string>(
 export const asksLook = <Key extends string>(row: ReviewRow<Key>, rules: ReviewRules<Key>) =>
   !row.ticked &&
   !row.unticked &&
-  !row.out &&
   !row.here &&
   !row.twice &&
   (!named(row, rules) || row.unsure.length > 0 || row.doubt === "unsure");
