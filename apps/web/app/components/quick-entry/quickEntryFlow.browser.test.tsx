@@ -161,15 +161,13 @@ describe("one sitting, from the scan to its Undo", () => {
     await expect.poll(lines).toEqual(["labResults", "added"]);
     expect((await labs()).length).toBe(before.labs);
     expect((await medicines()).length).toBe(before.medicines + 1);
-    // Checked again, its day is asked again (known, filed), and Add waits for it as before.
+    // Checked again, it is as it was added: its rows ticked, on the day that was picked (B-3685).
     await userEvent.click(inLine("Check", 0));
-    await expect.poll(ticks).toEqual(["ticked", "ticked"]);
-    expect(postedDay("scan-day") ?? "").toBe("");
-    await typeDay("scan-day", "2026-03-06");
+    await expect.poll(() => postedDay("scan-day")).toBe("2026-03-05");
+    expect(ticks()).toEqual(["ticked", "ticked"]);
     await userEvent.click(await inReview("Add 2 results"));
     await expect.poll(lines).toEqual(["added", "added"]);
-    expect(await on("2026-03-06")).toBe(1);
-    expect(await on("2026-03-05")).toBe(0);
+    expect(await on("2026-03-05")).toBe(1);
     await userEvent.click(inLine("Undo", 1));
     await expect.poll(lines).toEqual(["added", "medicationLabel"]);
     expect((await medicines()).length).toBe(before.medicines);
@@ -180,7 +178,7 @@ describe("one sitting, from the scan to its Undo", () => {
     await expect.poll(lines).toEqual(["medicationLabel"]);
   });
 
-  test("from the new medication form: two bottles wait in Jot over it; Check 2 adds both, an Undo keeps the form, and what it left waits in Jot after the form", async () => {
+  test("from the new medication form: two bottles wait in Jot over it; Check 2 adds both, an Undo keeps the form, which shows the way back to what waits", async () => {
     const device = await open({ url: `${LIST}/new` });
     const named = async (name: string) =>
       (await device.query("SELECT id FROM medication WHERE name LIKE ? AND deleted_at IS NULL", [`${name}%`]))
@@ -217,19 +215,19 @@ describe("one sitting, from the scan to its Undo", () => {
     await waitUntil(() => !!FORM() && !FORM()!.closest("[inert]"), "the form in reach again");
     expect(device.location()).toBe(`${LIST}/new`);
 
-    // The form is a sheet over the frame, so Jot's button is reached by leaving it: nothing was typed, so
-    // Cancel asks nothing, and what waits is still in Jot, to add from there.
-    await userEvent.click(
-      page.elementLocator(await found(FORM)).getByRole("button", { name: "Cancel", exact: true }),
-    );
-    await expect.poll(() => device.location()).toBe(LIST);
-    await userEvent.click(waitingJot());
+    // The form is a sheet over the frame's own Jot button, so the way to what waits is by the form's Scan
+    // button, wearing the same count (B-3686).
+    const door = await found(() => document.querySelector<HTMLElement>("[data-jot-door]"));
+    expect(door.getAttribute("aria-label")).toBe("Jot, 1 waiting");
+    await userEvent.click(door);
     await expect.poll(lines).toEqual(["medicationLabel"]);
     await userEvent.click(inLine("Check", 0));
     await userEvent.click(await inReview("Add medication"));
     await expect.poll(lines).toEqual(["added"]);
     expect(await named("Metformin")).toBe(before.metformin + 1);
+    // Nothing waits and nothing was typed: the form closes with Jot, and no count is left anywhere.
     await closeJot();
+    await expect.poll(() => device.location()).toBe(LIST);
     expect(document.querySelector("[data-jot-waiting]")).toBeNull();
   });
 });

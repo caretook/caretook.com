@@ -214,19 +214,22 @@ export function MedicationForm({
   };
   // Several were scanned from here and wait in Jot, open over this form (`useScanDoor`). Once Jot is closed with
   // none of them left waiting, a form nobody typed in has nothing left to do, and closes as after a list's scan.
-  const [inJot, setInJot] = useState<readonly number[] | null>(null);
+  const inJot = useRef<readonly number[] | null>(null);
   const jotOpen = useQuickEntryOpen();
   const jotSeen = useRef(false);
   useEffect(() => {
-    if (!inJot) return;
+    const lines = inJot.current;
+    if (!lines) return;
     if (jotOpen) return void (jotSeen.current = true);
     if (!jotSeen.current) return;
     jotSeen.current = false;
-    setInJot(null);
-    const waits = scansNow().some((one) => inJot.includes(one.id) && !one.added && !one.removed);
-    if (!waits && !holdsEdits()) onScanned?.();
+    // Some still wait: the form stays, with the way back to them by its Scan button (`JotWaiting`), and this is
+    // judged again when Jot next closes.
+    if (scansNow().some((one) => lines.includes(one.id) && !one.added && !one.removed)) return;
+    inJot.current = null;
+    if (!holdsEdits()) onScanned?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- judged as Jot closes, by what the form holds then
-  }, [inJot, jotOpen]);
+  }, [jotOpen]);
   const scanned = (read: ScannedMedication) => {
     setScanning(false);
     if (!formRef.current || !readAnything(read)) return;
@@ -642,7 +645,7 @@ export function MedicationForm({
             // Only a new medicine's form scans (the button isn't on one that exists), so one scan may follow another.
             onMany={(lines) => {
               setScanning(false);
-              setInJot(lines);
+              inJot.current = lines;
             }}
             onCancel={() => setScanning(false)}
           />

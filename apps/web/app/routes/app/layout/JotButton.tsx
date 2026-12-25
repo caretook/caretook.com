@@ -1,6 +1,6 @@
 import { frame } from "@caretook/data/i18n";
 import { memo } from "react";
-import { JotIcon } from "~/components/quick-entry/JotIcon";
+import { JotCount, JotIcon } from "~/components/quick-entry/JotIcon";
 import { JOT } from "~/components/quick-entry/quickEntryCopy";
 import { GHOST_BG } from "~/components/ui";
 import { useKeyboardOpen } from "~/lib/app-shell/keyboard";
@@ -74,15 +74,7 @@ export const JotButton = memo(function JotButton({
       } ${className}`}
     >
       <JotIcon className="pointer-events-none size-full" />
-      {waiting > 0 && (
-        <span
-          aria-hidden="true"
-          className="bg-warning text-warning-content pointer-events-none absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-xs font-bold tabular-nums"
-          data-jot-waiting=""
-        >
-          {waiting > 9 ? "9+" : waiting}
-        </span>
-      )}
+      <JotCount count={waiting} />
     </button>
   );
 });
