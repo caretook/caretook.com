@@ -761,7 +761,7 @@ export function ScanReview<Key extends string>({
           {cards?.removed && (
             <p role="status" className="flex items-center gap-3 pb-2 text-sm" data-scan-card-removed="">
               <span className="min-w-0 grow">{cards.removed.said}</span>
-              <Button size="sm" disabled={saving} onClick={cards.removed.onUndo}>
+              <Button size="sm" className="min-h-11" disabled={saving} onClick={cards.removed.onUndo}>
                 {cards.removed.undo}
               </Button>
             </p>
