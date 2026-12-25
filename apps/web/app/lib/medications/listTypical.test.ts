@@ -179,4 +179,93 @@ describe.each(TARGETS)("with %s", (_, target) => {
       expect(rows(target, page)[1]).toMatch(/^\? Joint Support Complex/);
     });
   });
+
+  describe("a discharge sheet's parts, headed in the big chart's own words", () => {
+    const SAME = "CONTINUE these medications which have NOT CHANGED";
+    const START = "START taking these medications";
+    const STOP = "STOP taking these medications";
+    const KEPT = [
+      "apixaban 5 mg tablet",
+      "Take 1 tablet by mouth 2 times daily.",
+      "furosemide 20 mg tablet",
+      "Take 1 tablet by mouth every morning.",
+    ];
+    const NEW = ["pantoprazole 40 mg tablet", "Take 1 tablet by mouth every morning before breakfast."];
+    const GONE = [
+      "naproxen 500 mg tablet",
+      "Take 1 tablet by mouth 2 times daily.",
+      "glipizide 5 mg tablet",
+      "Take 1 tablet by mouth daily.",
+    ];
+    const told = (page: readonly string[]) =>
+      read(target, page).map(({ reading, doubt }) => `${reading.values.name}: ${doubt ?? "sure"}`);
+    const STOPPED = ["Naproxen: stopped", "Glipizide: stopped"];
+
+    it("ticks the rows to go on with and the new ones, and never a stopped one", () => {
+      expect(told([SAME, ...KEPT, START, ...NEW, STOP, ...GONE])).toEqual([
+        "Apixaban: sure",
+        "Furosemide: sure",
+        "Pantoprazole: sure",
+        ...STOPPED,
+      ]);
+      expect(told([STOP, ...GONE, "CONTINUE taking these medications", ...KEPT])).toEqual([
+        ...STOPPED,
+        "Apixaban: sure",
+        "Furosemide: sure",
+      ]);
+    });
+
+    it("holds the rows of a part that says they changed", () => {
+      for (const changed of [
+        "CHANGE how you take these medications",
+        "CONTINUE these medications which have CHANGED",
+      ])
+        expect(told([SAME, ...KEPT, changed, ...NEW, STOP, ...GONE])).toEqual([
+          "Apixaban: sure",
+          "Furosemide: sure",
+          "Pantoprazole: unsure",
+          ...STOPPED,
+        ]);
+    });
+
+    const none = (page: readonly string[]) =>
+      expect(told(page).filter((row) => row.endsWith(": sure"))).toEqual([]);
+
+    it.each([
+      "STOP taking these medications today",
+      "STOP taking these medications:",
+      "STOP taking these",
+      "Stop these",
+      "STOP taking these medications (see below)",
+      "~~STOP taking these medications~~",
+    ])("holds the whole page where a heading is not one of them word for word: %s", (heading) => {
+      none([SAME, ...KEPT, heading, ...GONE]);
+    });
+
+    it("holds the whole page where a medicine stands over its first heading", () => {
+      none([...KEPT, STOP, ...GONE]);
+      none([...NEW, SAME, ...KEPT, STOP, ...GONE]);
+    });
+
+    it("holds the whole page where anything else on it speaks of state", () => {
+      none([SAME, ...KEPT, "The furosemide was stopped on Tuesday", STOP, ...GONE]);
+      none([SAME, ...KEPT, STOP, ...GONE, "Stopped medications", "aspirin 81 mg tablet"]);
+    });
+
+    it("keeps a stopped part stopped to the page's end, past a foot", () => {
+      expect(told([SAME, ...KEPT, STOP, ...GONE.slice(0, 2), "Page 1 of 2", ...GONE.slice(2)])).toEqual(
+        expect.arrayContaining(STOPPED),
+      );
+    });
+
+    it("holds the whole page where a line stands level with a heading, or the page's order is not its height's", () => {
+      const line = (text: string, i: number, left = 100): Boxed => [text, left, 200 + i * 40, 500];
+      const level = [SAME, ...KEPT, STOP, ...GONE].map((text, i) => line(text, i));
+      const sure = (page: readonly Boxed[]) => readBoxed(target, page).filter(({ doubt }) => !doubt);
+      expect(sure(level)).toHaveLength(2);
+      // The first stopped medicine's line printed level with the heading, to its right.
+      const beside = level.map((cell, i): Boxed => (i === 6 ? [cell[0], 700, 200 + 5 * 40 + 4, 300] : cell));
+      expect(sure(beside)).toEqual([]);
+    });
+  });
 });

@@ -550,6 +550,21 @@ const runsInto = (place: PagePlace, header: Header) => {
 type Part = "medicines" | "stopped" | "allergies" | "other";
 
 /**
+ * A discharge sheet's part headings, whole and word for word as the big chart prints them: what each says of the
+ * rows under it. Only these let a page that says "stop" keep its other parts' ticks.
+ */
+const SHEET_PARTS = new Map<string, "same" | "stop" | "held">([
+  ["continue these medications which have not changed", "same"],
+  ["continue taking these medications", "same"],
+  ["start taking these medications", "same"],
+  ["stop taking these medications", "stop"],
+  ["change how you take these medications", "held"],
+  ["continue these medications which have changed", "held"],
+]);
+const sheetPart = (text: string) =>
+  /^[\p{L}\s]+$/u.test(text) ? SHEET_PARTS.get(words(text).join(" ")) : undefined;
+
+/**
  * The words a heading or a title may hold and still say no more than "the medicines follow": what they are, whose,
  * which list, when it was written. One word outside them and the line may say anything of the rows under it
  * ("Medications to avoid", "Prior medications", "Meds he gave back"): unknown means unsure.
@@ -1587,8 +1602,11 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
    * first over the page's first medicine. One alone under a medicine may be how that one is taken.
    */
   const timeHeads = new Set<PageRow>();
+  /** A discharge sheet's part headings that may part its rows, each with what it says of them. */
+  const sheets = new Map<PageRow, "same" | "stop" | "held">();
   const alone = (row: PageRow) =>
     timeHeads.has(row) ||
+    sheets.has(row) ||
     tableOf(row) !== null ||
     headingOf(row) !== null ||
     pageNote(row.text) ||
@@ -2905,6 +2923,28 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
         for (const row of times) timeHeads.add(row);
     }
   }
+  // A discharge sheet's part headings count only where the page shows plainly which rows stand under which:
+  // each heading alone on its line, the line before it higher and the line after it lower, none level with it,
+  // and no medicine over the page's first one. Elsewhere they hold the page as any word of state does.
+  for (const page of new Set(rows.map(pageOf))) {
+    const here = rows.filter((row) => pageOf(row) === page);
+    const heads = here.filter((row) => row.cells.length === 1 && sheetPart(row.text) !== undefined);
+    if (!heads.length) continue;
+    const clear = heads.every((head) => {
+      const at = here.indexOf(head);
+      const half = (head.place.bottom - head.place.top) / 2;
+      return here.every(
+        (row, i) =>
+          row === head ||
+          (i < at
+            ? row.place.bottom <= head.place.top + half && row.place.top <= head.place.top
+            : row.place.top >= head.place.bottom - half),
+      );
+    });
+    const first = here.findIndex((row) => row.cells.length >= 1 && !!opens(row.cells[0]!.text));
+    if (clear && (first < 0 || here.indexOf(heads[0]!) < first))
+      for (const head of heads) sheets.set(head, sheetPart(head.text)!);
+  }
   const entries = pageEntries(rows, starts, alone, (row) => pageNote(row.text));
   {
     // On any page after it: a page's last line may head the next page's first medicine.
@@ -3023,7 +3063,9 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
         : column
           ? beside(one.other, table)
           : one.other.text;
-      if (saysState(said)) untie(pageOf(one.other), "state", one.other.text);
+      // (A discharge sheet's part heading says it of its own rows only; cut from the line over it, of anything.)
+      if (saysState(said) && !(sheets.has(one.other) && !broke))
+        untie(pageOf(one.other), "state", one.other.text);
       if (
         !table &&
         one.other.cells.length === 1 &&
@@ -3113,6 +3155,7 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
             (!/\p{L}{2}/u.test(said) && !/\d/.test(said)) ||
             // A time of day is harmless where it heads its rows and they wait on it; alone it says when, unread.
             timeHeads.has(one.other) ||
+            sheets.has(one.other) ||
             columnName(said) ||
             reachOnly(said, listed) ||
             // A short title over the page's first medicine.
@@ -3164,13 +3207,23 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
         }
       }
       if (asides.has(one.other)) continue;
-      const heading = table ? "medicines" : broke ? null : headingOf(one.other);
+      const sheet = broke ? undefined : sheets.get(one.other);
+      const heading = table
+        ? "medicines"
+        : broke
+          ? null
+          : sheet
+            ? sheet === "stop"
+              ? "stopped"
+              : "medicines"
+            : headingOf(one.other);
       if (heading) {
         part = heading;
         partPage = pageOf(one.other);
         header = table;
         stoppedBelow = false;
-        doubtBelow = false;
+        // "CHANGE how you take these medications": how each is taken now is for the person to say.
+        doubtBelow = sheet === "held";
       } else if (statusOf(one.other.text) === "stopped" || STOP_HEAD.test(one.other.text))
         stoppedBelow = true;
       // A line that is no medicine's and says stopped, held or changed in a way no rule read is said of what
