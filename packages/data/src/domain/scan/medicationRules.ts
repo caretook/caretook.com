@@ -709,10 +709,15 @@ const lostNumber = (text: string) => {
   return all.some((word, i) => {
     const [before = "", after = ""] = [all[i - 1], all[i + 1]];
     // The count misread, told by where it stands (B-3750): before what is counted ("TWP TABLETS", "1 TO TWP
-    // TABLETS", "OME TIME"), or right after a verb, the first or a later one, with no unit said ("TAKE TWP BY MOUTH"), where a whole word
-    // is itself ("TAKE SIP OF WATER"). Anywhere else such a word is the label's own ("FOR DOG BITES").
+    // TABLETS", "OME TIME"), or right after a verb, the first or a later one, with no unit said ("TAKE TWP BY
+    // MOUTH"), where a whole word is itself ("TAKE SIP OF WATER"). Anywhere else such a word is the label's own
+    // ("FOR DOG BITES").
     if (nearCount(before) && (COUNTED.test(word) || /^(?:times?|veces|vez)$/.test(word))) return true;
     if (IS_VERB.test(before) && nearCount(word) && !NEAR_A_COUNT.has(word) && after !== "of") return true;
+    // And where a range ends with no unit said ("1 TO TWP BY MOUTH"), or the hour stands ("AT TWP PM").
+    if (nearCount(word) && /^(?:am|pm)$/.test(after)) return true;
+    if (nearCount(word) && !NEAR_A_COUNT.has(word) && /^(?:to|or)$/.test(before) && counts(all[i - 2] ?? ""))
+      return true;
     if (SPANS.test(word)) return !counts(before) && !/^(?:los|las|few|several|many|all|todos)$/.test(before);
     if (/^(?:times|veces)$/.test(word)) return !counts(before);
     // "SPRAY 2 TIMES …" opens on the verb, not on what is counted.
@@ -1428,7 +1433,11 @@ const namesIn = (
         .filter((word) => !STANDARD.test(foldSearchText(word).replace(/[^a-z]/g, "")))
         .join(" ");
       const over = lines[i - 1] ?? "";
-      const above = DESCRIBES.test(over) || OTHER_LINE.test(over) ? "" : nameOn(over, matchName).text;
+      // A package's contents row over it is no name either ("NET WT 30 G").
+      const above =
+        DESCRIBES.test(over) || OTHER_LINE.test(over) || PACKAGE_HOLDS.test(over)
+          ? ""
+          : nameOn(over, matchName).text;
       const goesOn = words(text).every(isNamePart);
       // The form on a row of its own ("CREAM USP, 0.1%") names nothing itself. On a maker's package the row over
       // it is the name (B-3785); on a pharmacy's label that row may be a person's, so it is left alone.

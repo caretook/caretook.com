@@ -1811,6 +1811,10 @@ describe("medicationTarget's rules, filling first: what reads whole is not asked
     // After a later verb too: the second step's count is as lost as the first's.
     expect(directionsInDoubt("TAKE 1 TABLET DAILY THEN TAKE TWP AT BEDTIME")).toBe(true);
     expect(directionsInDoubt("TAKE 1 TABLET DAILY THEN USE TIN AT BEDTIME")).toBe(false);
+    // Where a range ends with no unit said, and where the hour stands.
+    expect(directionsInDoubt("TAKE 1 TO TWP BY MOUTH DAILY")).toBe(true);
+    expect(directionsInDoubt("TAKE 1 TABLET AT TWP PM DAILY")).toBe(true);
+    expect(directionsInDoubt("TAKE 1 TO 2 TABLETS BY MOUTH AT 8 PM DAILY")).toBe(false);
     expect(directionsInDoubt("APPLY TO THE LEG TWICE DAILY")).toBe(false);
     expect(directionsInDoubt("TAKE 1 TABLET BY MOUTH EVERY MORNING FOR HICCUPS")).toBe(false);
   });
@@ -1856,6 +1860,8 @@ describe("medicationTarget's rules, filling first: what reads whole is not asked
       });
     expect(filled("LISINOPRIL", "CREAM USP, 0.1%", "NET WT 15 G").values.name).toBe("Lisinopril");
     expect(filled("ZORBLAXIN OINTMENT USP, 2%", "NET WT 22 G").values.nameRead).toBe("ZORBLAXIN");
+    // The package's contents row over the form's row is no name, the medicine's own row out of view.
+    expect(filled("NET WT 30 G", "CREAM USP, 0.1%").values.nameRead).toBeUndefined();
     // A pharmacy's label may have a person's name over the form's row: nothing is read as the name.
     for (const rows of [
       ["SAMPLEWOOD, AVERY", "CREAM USP, 0.1%", "APPLY TO THE AFFECTED AREA TWICE DAILY"],
