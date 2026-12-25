@@ -1785,8 +1785,13 @@ describe("medicationTarget's rules, filling first: what reads whole is not asked
       "TAKE 1 TABLET WITN FOOD ONCE DAILY",
       "TAKF 1 TABLET BY MOUTH ONCE DAILY",
       "TAKE 1 TABLET BY MOUTH EVERY 8 NOUR",
+      // A counting word of three letters with one changed: the dose itself.
+      "TAKE TWP TABLETS BY MOUTH DAILY",
+      "TAKE OME TABLET BY MOUTH DAILY",
     ])
       expect(directionsInDoubt(text), text).toBe(true);
+    // A whole three-letter word is none.
+    expect(directionsInDoubt("APPLY TO THE LEG TWICE DAILY")).toBe(false);
     expect(directionsInDoubt("TAKE 1 TABLET BY MOUTH EVERY MORNING FOR HICCUPS")).toBe(false);
   });
 

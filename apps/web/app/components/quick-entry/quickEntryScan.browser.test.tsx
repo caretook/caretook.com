@@ -4,13 +4,15 @@ import { SCAN_LABELS } from "@caretook/data/scan-labels";
 import { MEDICATION_PAGES, OTHER_PAGES } from "@caretook/data/scan-pages";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { draftState } from "~/lib/assistant/quickEntryDraft";
 import { closeQuickEntry, openQuickEntry } from "~/lib/assistant/quickEntryOpen";
+import { MEDICATION_SHEET_STATE } from "~/lib/medications/medicationSheets";
 import { clearUndo } from "~/lib/medications/passUndo";
 import { heldScan } from "~/lib/scan/scanHandover";
 import { dropWaitingScans } from "~/lib/scan/waitingScans";
 import { FORM, field, LIST, MEDICATION_ROUTES, world } from "~/routes/app/groups/medications/medicationWorld";
 import { renderWithDevice } from "../../../test/device";
-import { TEST_GROUP } from "../../../test/fixtures";
+import { TEST_GROUP, TEST_USER } from "../../../test/fixtures";
 import { found, waitUntil } from "../../../test/found";
 import { pasteText } from "../../../test/pasteText";
 import { PROBE } from "../../../test/probe";
@@ -93,12 +95,12 @@ const aspirinTick = () => page.getByRole("checkbox", { name: /^Add Aspirin 81 mg
 const inReview = (name: string | RegExp) =>
   page.getByRole("button", { name, exact: typeof name === "string" });
 /** A label held before the camera until its fields are read, then Done. */
-const scanLabel = async () => {
+const scanLabel = async (label: Parameters<typeof capture.show>[0] = LABEL, fields = 9) => {
   await userEvent.click(scanButton());
   await expect.poll(() => capture.running).toBe(true);
   await expect
-    .poll(() => (capture.show(LABEL), document.querySelectorAll('[data-scan-field="read"]').length))
-    .toBe(9);
+    .poll(() => (capture.show(label), document.querySelectorAll('[data-scan-field="read"]').length))
+    .toBe(fields);
   // Jot's full screen has a Done of its own under the scan's.
   await userEvent.click(
     page
@@ -381,6 +383,45 @@ describe("Jot's lines", () => {
     );
     await expect.poll(FORM).toBeNull();
     await expect.poll(lines).toEqual(["medicationLabel"]);
+  });
+
+  // The open form may itself have come from Jot, with a typed medicine's draft in its history entry: none of that
+  // medicine fills what the label lacks (Codex, on wave 5).
+  test("More details over a form Jot opened with another medicine's draft takes nothing of that draft", async () => {
+    onPhone();
+    await renderWithDevice({
+      route: MEDICATION_ROUTES,
+      url: `${LIST}/new`,
+      state: {
+        ...MEDICATION_SHEET_STATE,
+        ...draftState({
+          kind: "medication",
+          name: "Aspirin",
+          strength: "81 mg",
+          form: null,
+          directions: null,
+        }),
+        // The draft is its writer's: the person this device signs in.
+        quickEntryDraftOwner: TEST_USER.id,
+      },
+      frame: true,
+      role: "caretaker",
+      fixtures: [world()],
+    });
+    await found(FORM);
+    await expect.poll(() => field("strength")?.value).toBe("81 mg");
+    openQuickEntry();
+    await expect.element(sheet()).toBeVisible();
+    // The label as printed, but for its strength.
+    await scanLabel(
+      { lines: LABEL.lines.map((line) => ({ ...line, text: line.text.replace(" 10 MG", "") })) },
+      8,
+    );
+    await expect.poll(lines).toEqual(["medicationLabel"]);
+    await userEvent.click(inLine("Check"));
+    await userEvent.click(await found(() => document.querySelector("[data-scan-more]")));
+    await expect.poll(() => field("name")?.value).toBe("Lisinopril");
+    expect(field("strength")?.value).toBe("");
   });
 
   test("the form left unsaved keeps the label's line", async () => {

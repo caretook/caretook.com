@@ -727,6 +727,9 @@ const WHOLE_SHORT = new Set(
     " ",
   ),
 );
+/** The counting words of three letters, and whole words that stand a letter from one ("sit", "tea"). */
+const SHORT_COUNTS = [...COUNTS].filter((count) => count.length === 3);
+const NEAR_A_COUNT = new Set("sit sip sin tea tan tin ton toe too tow owe ore den des".split(" "));
 /**
  * A strange word that looks misread or cut, not merely unlisted: a piece of a plain word ("WICE"), one a letter off
  * a plain word ("TABLFT", "DAlLY"), a letter or two alone, letters with a digit among them. A whole word the list
@@ -739,6 +742,10 @@ const misread = (word: string) =>
   (word.length <= 2 ||
     /\d/.test(word) ||
     cutShort(word) ||
+    // A dose's own word with a letter changed ("TWP TABLETS"): of three-letter words only the counting ones.
+    (word.length === 3 &&
+      !NEAR_A_COUNT.has(word) &&
+      SHORT_COUNTS.some((count) => lettersApart(word, count, 1) <= 1)) ||
     (word.length >= 4 &&
       // A long word a letter from a short plain one is another word ("TAKEN", "take").
       PLAIN.some((plain) => plain.length >= Math.min(word.length, 5) && lettersApart(word, plain, 1) <= 1)));
