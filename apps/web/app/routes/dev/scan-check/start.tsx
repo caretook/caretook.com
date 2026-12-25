@@ -1,6 +1,7 @@
 import { type ComponentType, useEffect, useState } from "react";
 import { Button } from "~/components/ui";
 import { captureAbility } from "~/lib/native/textCapture";
+import { makeSetFolders } from "./displaySetRead";
 import { DisplayTry } from "./displayTryScreen";
 import { ModelTry } from "./modelTryScreen";
 import { Record } from "./record";
@@ -19,6 +20,10 @@ export function Start({ Check }: { Check: ComponentType }) {
   useEffect(() => {
     void captureAbility().then(({ camera }) => !camera && setMode("check"));
   }, []);
+  // The picture sets' folders, made when the app opens, whatever is tapped after: the Mac sends to them before
+  // any tap, and only into a folder the app made.
+  const [unmade, setUnmade] = useState<string | null>(null);
+  useEffect(() => void makeSetFolders().then(setUnmade), []);
   useEffect(() => {
     if (mode !== "choose") return;
     let live = true;
@@ -47,6 +52,7 @@ export function Start({ Check }: { Check: ComponentType }) {
     <main className="flex h-dvh flex-col gap-4 bg-base-100 p-6 text-lg">
       <h1 className="text-xl font-semibold">Label check</h1>
       <p className="text-muted text-sm">Build {import.meta.env.VITE_SCAN_BUILD ?? "unknown"}</p>
+      {unmade && <p role="status">{unmade}</p>}
       <Button variant="primary" onClick={() => setMode("record")}>
         Record a bottle
       </Button>
