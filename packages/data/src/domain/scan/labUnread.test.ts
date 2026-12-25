@@ -2634,3 +2634,211 @@ describe("what the review of the page-by-page rules found", () => {
     // That a range printed first is still read where none follows the value: the describe of that name, above.
   });
 });
+
+// Blind set labs18's ordinary reports: rows that opened unticked with nothing in doubt, a unit lost from a
+// sentence, and ranges printed apart from their rows. Each page here is made up for its kind.
+describe("an ordinary report's rows open ticked where nothing is in doubt", () => {
+  const all = (text: Parameters<typeof readAsIs>[0]) =>
+    readLabReport(text).map(
+      (row) => `${row.doubt ? "? " : ""}${said({ ...row.reading.values, day: undefined })}`,
+    );
+  const pasted = (...lines: string[]) => all({ lines: typed(...lines), barcodes: [] });
+  /** Cells parted by "|", each at its column's place. */
+  const placed = (columns: readonly number[], ...lines: string[]) =>
+    all({
+      lines: lines.flatMap((line, y) =>
+        line.split("|").flatMap((cell, x) => (cell.trim() ? [at(columns[x]!, y, cell.trim())] : [])),
+      ),
+      barcodes: [],
+    });
+
+  it("a portal's cards under the report's status line: the status is the page's, and no part of a card", () => {
+    expect(
+      pasted(
+        "Lakeside Health Portal",
+        "Home  Messages  Test Results  Visits",
+        "Lipid Panel",
+        "Collection date: 3/4/2026",
+        "Status: Final",
+        "LDL Cholesterol",
+        "96 mg/dL",
+        "Standard range: <100 mg/dL",
+        "HDL Cholesterol",
+        "38 mg/dL L",
+        "Standard range: >40 mg/dL",
+        "Triglycerides",
+        "180 mg/dL H",
+        "Standard range: <150 mg/dL",
+      ),
+    ).toEqual([
+      "LDL Cholesterol 96 mg/dL <100",
+      "HDL Cholesterol 38 mg/dL >40 low",
+      "Triglycerides 180 mg/dL <150 high",
+    ]);
+  });
+
+  it("a label alone beside a run of cards still shows them out of step", () => {
+    expect(
+      pasted("Sodium", "140 mmol/L", "Range: 135-145", "Potassium", "4.1 mmol/L", "Range: 3.5-5.1", "Result"),
+    ).toEqual(["? Sodium 140 mmol/L 135-145", "? Potassium 4.1 mmol/L 3.5-5.1"]);
+  });
+
+  it("lines under a one-word panel's own header, and a note with a label's word under them", () => {
+    expect(
+      placed(
+        [0, 260, 400],
+        "Collected 03/04/2026 08:15",
+        "CBC|Result|Range",
+        "WBC|6.2 K/uL|4.0-11.0 K/uL",
+        "Hemoglobin|13.9 g/dL|12.0-15.5 g/dL",
+        "Hematocrit|41 %|36-46 %",
+      ),
+    ).toEqual(["WBC 6.2 K/uL 4.0-11.0", "Hemoglobin 13.9 g/dL 12.0-15.5", "Hematocrit 41 % 36-46"]);
+    expect(
+      placed(
+        [0, 200, 300, 420, 520],
+        "COLLECTED: 03/04/2026 08:15",
+        "TEST|IN RANGE|OUT OF RANGE|UNITS|REFERENCE RANGE",
+        "A/G RATIO|1.6|||1.0-2.5",
+        "SODIUM|140||mmol/L|135-145",
+        "POTASSIUM||5.6 H|mmol/L|3.5-5.1",
+        "",
+        "FASTING REFERENCE INTERVAL",
+      ),
+    ).toEqual([
+      "A/G RATIO 1.6 1.0-2.5",
+      "SODIUM 140 mmol/L 135-145", // The words right under the last row may be its name's end: that row alone is for a look, by its name.
+      "? POTASSIUM 5.6 mmol/L 3.5-5.1 high",
+    ]);
+  });
+
+  it("a card of a name over its value alone, right against a full card, is the report's by where it stands", () => {
+    const cards = [
+      "Collection date: 3/4/2026",
+      "Sodium",
+      "140 mmol/L",
+      "Standard range: 135 - 145 mmol/L",
+      "eGFR",
+      "72 mL/min/1.73m2",
+      "Potassium",
+      "4.2 mmol/L",
+      "Standard range: 3.5 - 5.1 mmol/L",
+    ];
+    expect(pasted(...cards)).toEqual([
+      "Sodium 140 mmol/L 135-145",
+      "eGFR 72 mL/min/1.73m2",
+      "Potassium 4.2 mmol/L 3.5-5.1",
+    ]);
+    // With a unit that is no lab's by its shape, or with no full card against it, it is for a look.
+    expect(pasted(...cards.slice(0, 4), "Glomerular rate", "72 mL per min", ...cards.slice(6))[1]).toMatch(
+      /^\? /,
+    );
+    expect(pasted("Collection date: 3/4/2026", "eGFR", "72 mL/min/1.73m2")).toEqual([]);
+  });
+
+  it("a grade is a value whole, with a flag's mark after it or in its own column", () => {
+    expect(
+      placed(
+        [0, 200, 300, 380, 480],
+        "Collected: 03/04/2026",
+        "Test|Result|Flag|Units|Reference Range",
+        "Protein|1+|A||Negative",
+        "Glucose|Negative|||Negative",
+        "pH|6.0|||5.0-8.0",
+      ),
+    ).toEqual(["Protein 1+ Negative abnormal", "Glucose Negative Negative", "pH 6.0 5.0-8.0"]);
+    expect(
+      placed(
+        [0, 200, 320],
+        "Collected: 03/04/2026",
+        "Test|Result|Reference Range",
+        "Protein|1+|Negative",
+        "Blood|2+ A|Negative",
+        "Ketones|Trace|Negative",
+        "Bacteria|2+ few|None",
+      ),
+    ).toEqual([
+      "Protein 1+ Negative",
+      "Blood 2+ Negative abnormal",
+      "Ketones Trace Negative",
+      "? Bacteria 2+ few",
+    ]);
+  });
+
+  it("a sentence a test keeps its unit: the range's label and its bracket are nobody's", () => {
+    expect(
+      pasted(
+        "Your Results",
+        "Basic Panel",
+        "Collected on March 4, 2026",
+        "Sodium: 140 mmol/L (Normal range: 135 - 145 mmol/L)",
+        "Potassium: 5.6 mmol/L H (Normal range: 3.5 - 5.1 mmol/L)",
+        "Glucose: 104 mg/dL (Normal range: 70 - 99 mg/dL) H",
+        "eGFR: 72 mL/min/1.73m2 (Normal range: >60 mL/min/1.73m2)",
+        "Ferritin: 61 ng/mL (Reference: 30 - 400)",
+      ),
+    ).toEqual([
+      "Sodium 140 mmol/L 135-145",
+      "Potassium 5.6 mmol/L 3.5-5.1 high",
+      "Glucose 104 mg/dL 70-99 high",
+      "eGFR 72 mL/min/1.73m2 >60",
+      "Ferritin 61 ng/mL 30-400",
+    ]);
+    // Another unit beside the range is not the value's said again: the row is for a look.
+    expect(
+      pasted(
+        "Collected on March 4, 2026",
+        "Sodium: 140 mmol/L (Normal range: 135 - 145 mEq/L)",
+        "Potassium: 4.2 mmol/L (Normal range: 3.5 - 5.1 mmol/L)",
+      )[0],
+    ).toMatch(/^\? /);
+  });
+
+  it("a range alone on the line under its row is the row's, sure where the header's second line says so", () => {
+    const rows = [
+      "Sodium|140||mmol/L",
+      "|135-145",
+      "Potassium|5.6|H|mmol/L",
+      "|3.5-5.1",
+      "Nitrite|Negative",
+      "|Negative",
+    ];
+    expect(
+      placed(
+        [0, 200, 300, 380],
+        "Collected: 03/04/2026",
+        "Test Name|Result|Flag|Units",
+        "|Reference Interval",
+        ...rows,
+      ),
+    ).toEqual([
+      "Sodium 140 mmol/L 135-145",
+      "Potassium 5.6 mmol/L 3.5-5.1 high",
+      "Nitrite Negative Negative",
+    ]);
+    // With no heading to say whose it is, the range is joined and the row is for a look by it.
+    const unsaid = readAsIs({
+      lines: ["Collected: 03/04/2026", "Test Name|Result|Flag|Units", ...rows.slice(0, 4)].flatMap(
+        (line, y) =>
+          line
+            .split("|")
+            .flatMap((cell, x) => (cell.trim() ? [at([0, 200, 300, 380][x]!, y, cell.trim())] : [])),
+      ),
+      barcodes: [],
+    });
+    expect(unsaid.map((row) => [said(row.reading.values), row.reading.unsure, row.byField])).toEqual([
+      ["Sodium 140 mmol/L 135-145 2026-03-04", ["low"], true],
+      ["Potassium 5.6 mmol/L 3.5-5.1 high 2026-03-04", ["low"], true],
+    ]);
+    // A table with a column for the range reads nothing into it from the line under a row.
+    expect(
+      placed(
+        [0, 200, 300, 380],
+        "Collected: 03/04/2026",
+        "Test|Result|Units|Reference Range",
+        "Sodium|140|mmol/L",
+        "|135-145",
+      ),
+    ).not.toContain("Sodium 140 mmol/L 135-145");
+  });
+});
