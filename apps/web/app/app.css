@@ -696,3 +696,35 @@ body:has([data-page-loading-startup="steady"]) {
     opacity: 0;
   }
 }
+
+/* The example drawings in a camera's outline (`ScanExamples`): one after another (`--at` is each one's place),
+   each fading in and out, opacity only, once round. Where less motion is asked for each stands longer. */
+[data-scan-example] {
+  opacity: 0;
+  animation: scan-example 2.4s linear calc(var(--at) * 2.4s) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-scan-example] {
+    animation: scan-example-slow 4s linear calc(var(--at) * 4s) both;
+  }
+}
+@keyframes scan-example {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  21%,
+  79% {
+    opacity: 1;
+  }
+}
+@keyframes scan-example-slow {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  12.5%,
+  87.5% {
+    opacity: 1;
+  }
+}

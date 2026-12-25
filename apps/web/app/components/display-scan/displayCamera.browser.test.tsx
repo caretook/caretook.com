@@ -127,3 +127,28 @@ test("it stays open for one device after another: one small outline whatever the
   await button("Done").click();
   expect(onDone).toHaveBeenCalledOnce();
 });
+
+test("each device this phone reads is drawn in the outline, once round, and none after the first photo", async () => {
+  onPhone();
+  const examples = () =>
+    [...document.querySelectorAll<SVGElement>("[data-display-outline] [data-scan-example]")].map(
+      (one) => one.dataset.scanExample,
+    );
+  const first = await render(
+    <DisplayCamera examples={["cuff", "oximeter"]} onPhoto={() => {}} onCancel={() => {}} />,
+  );
+  await expect.poll(examples).toEqual(["cuff", "oximeter"]);
+  await button("Take a photo").click();
+  await expect.poll(examples).toEqual([]);
+  await first.unmount();
+
+  // The next opening shows them again; left alone, they are gone when the last has had its turn.
+  await render(<DisplayCamera examples={["cuff", "oximeter"]} onPhoto={() => {}} onCancel={() => {}} />);
+  await expect.poll(examples).toEqual(["cuff", "oximeter"]);
+  const drawn = document.querySelectorAll("[data-scan-example]");
+  drawn[0]!.dispatchEvent(new AnimationEvent("animationend", { bubbles: true }));
+  expect(examples()).toHaveLength(2);
+  drawn[1]!.dispatchEvent(new AnimationEvent("animationend", { bubbles: true }));
+  await expect.poll(examples).toEqual([]);
+  expect(outline()).not.toBeNull();
+});

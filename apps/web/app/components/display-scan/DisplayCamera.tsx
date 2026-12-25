@@ -1,4 +1,5 @@
 import { scan as scanText } from "@caretook/data/i18n";
+import type { DisplayKind } from "@caretook/data/domain";
 import { Camera, Check } from "lucide-react";
 import type { ReactNode } from "react";
 import { useEffect, useId, useRef, useState } from "react";
@@ -8,6 +9,7 @@ import { useText } from "~/lib/i18n/useText";
 import { buzz, openPhoneSettings, takeStill } from "~/lib/native/textCapture";
 import { cutToOutline } from "~/lib/scan/displayPicture";
 import { useCapture } from "~/lib/scan/useCapture";
+import { ScanExamples } from "./ScanExamples";
 
 /**
  * One small outline for every device, whatever opened the camera, to fill with the device's SCREEN: measured on
@@ -32,7 +34,8 @@ const CORNERS = [
  * The camera for a device's screen, open for one device after another: the live picture with four corners to
  * hold the device in, one line that says so, and Take a photo. The photo is taken here, from the live picture,
  * and only the part the corners held (with a little room) is handed on, so the device is large in it; "Got it"
- * with a buzz says it is in hand. Which device it is, the reader tells: nothing here asks. `missed`: the last
+ * with a buzz says it is in hand. Until the first photo of an opening, a drawing of each of `examples` shows in
+ * the outline in turn, once: a device with its screen filling it. Which device it is, the reader tells: nothing here asks. `missed`: the last
  * photo wasn't read, said in the band, with one line on what reads better.
  *
  * Where the live camera stopped or gave no photo, Take a photo opens the phone's own camera and the photo is
@@ -41,6 +44,7 @@ const CORNERS = [
  */
 export function DisplayCamera({
   missed = false,
+  examples,
   strip,
   onPhoto,
   onTook,
@@ -48,6 +52,8 @@ export function DisplayCamera({
   onCancel,
 }: {
   missed?: boolean;
+  /** The devices this phone reads: each is drawn in the outline once, before the first photo. */
+  examples?: readonly DisplayKind[];
   /** Under the picture: the photos taken so far, as whoever holds them draws them. */
   strip?: ReactNode;
   onPhoto: (picture: Blob) => void;
@@ -67,6 +73,8 @@ export function DisplayCamera({
     return () => clearTimeout(timer);
   }, [got]);
   const [taking, setTaking] = useState(false);
+  /** A photo was taken since the camera opened: the example drawings are gone, so none lies over the next device. */
+  const [taken, setTaken] = useState(false);
   /** The live camera gave no photo: said once, and the phone's own camera is the way on. */
   const [noPhoto, setNoPhoto] = useState(false);
   const { windowRef, state } = useCapture({ on: true, fast: true, onText: () => {} });
@@ -82,6 +90,7 @@ export function DisplayCamera({
     const at = outline.current?.getBoundingClientRect();
     if (!running || noPhoto || !view || !at) return own.current?.click();
     setTaking(true);
+    setTaken(true);
     const tapped = performance.now();
     try {
       const still = await takeStill();
@@ -113,7 +122,7 @@ export function DisplayCamera({
                 aria-hidden="true"
                 data-display-outline=""
                 // The picture outside the outline is dimmed, so white corners show on a pale device too; inside is clear.
-                className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-2xl shadow-[0_0_0_100vmax_rgb(0_0_0/0.33)]"
+                className="@container-[size] absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-2xl shadow-[0_0_0_100vmax_rgb(0_0_0/0.33)]"
                 style={{ width: `${FAR.width * 100}%`, height: `${FAR.height * 100}%` }}
               >
                 {CORNERS.map((corner) => (
@@ -122,6 +131,7 @@ export function DisplayCamera({
                     className={`absolute size-8 border-white drop-shadow-[0_0_2px_rgb(0_0_0/0.6)] ${corner}`}
                   />
                 ))}
+                {examples && !taken && <ScanExamples kinds={examples} />}
               </div>
             )}
           </div>
@@ -176,7 +186,9 @@ export function DisplayCamera({
               onChange={(e) => {
                 const one = e.target.files?.[0];
                 e.target.value = "";
-                if (one) onPhoto(one);
+                if (!one) return;
+                setTaken(true);
+                onPhoto(one);
               }}
             />
             {/* With Done there are three: on the narrowest phone each is a little less wide, so they share the row. */}
