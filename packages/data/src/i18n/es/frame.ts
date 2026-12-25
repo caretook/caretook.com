@@ -141,6 +141,9 @@ export default {
     undoFailed: "No pudimos deshacerlo. Vuelve a intentarlo.",
     saved: "Se guardó: {{name}}",
     deletedLater: "Se eliminó: {{title}} y las visitas siguientes",
+    cancelledLater: "Se canceló: {{title}} y las visitas siguientes",
+    savedLater: "Se guardó: {{title}} y las visitas siguientes",
+    undoLaterChanged: "No se puede deshacer: estas visitas cambiaron o empezaron desde entonces.",
     nudge: {
       help: {
         providers: "¿Quieres agregar los contactos que ayudan con el cuidado de {{name}}?",

@@ -6,17 +6,22 @@ import type { Filled } from "../sync/deviceRow";
 import type { SyncDb } from "../sync/index";
 import type { DeviceRow } from "../sync/schema";
 import type { EntryRemoval, EntryRow, KeptEntry, LocalQuery } from "../timeline/timeline.sync";
+import type { UndoOutcome } from "../app-shell/recentActions";
+import type { CopiedRole } from "./seriesRoles.sync";
 
 import {
   appointmentSeriesCreateZSchema,
   entryProviderId,
   timelineEntryContentZSchema,
 } from "@caretook/data/schema";
+import { frame } from "@caretook/data/i18n";
 import { and, eq, isNull } from "drizzle-orm";
+import { sameValue } from "../app-shell/editUndo";
 import { refuse } from "../core/api";
 import { rescheduleEvent } from "./appointments.sync";
 import { appointmentSeries, noteDocuments, timelineEntries, timelineEntryProviders } from "../sync/schema";
 import { linkTimes } from "../providers/entryProviders";
+import { textOf } from "../i18n/text";
 import {
   contentColumns,
   forbidden,
@@ -33,7 +38,14 @@ import {
   writeBackEntry,
   WRITER_ROLES,
 } from "../timeline/timeline.sync";
-import { addDays, dayInZone, scrubbedColumns, SERIES_AHEAD_DAYS, seriesVisitId } from "@caretook/data/domain";
+import {
+  addDays,
+  dayInZone,
+  isPastVisit,
+  scrubbedColumns,
+  SERIES_AHEAD_DAYS,
+  seriesVisitId,
+} from "@caretook/data/domain";
 
 // Repeating appointments on the device.
 // `createSeries` writes a series and its visits in one local transaction;
@@ -291,23 +303,42 @@ const toPlanVisit = (row: VisitRow): PlanVisit | null => {
   };
 };
 
+type VisitContent = Omit<TimelineEntryContent, "kind">;
+
 /**
- * What a "This and later" delete took, kept on this device (in memory) for
- * its Undo (`restoreSeriesLater`): each deleted visit's `KeptEntry`, the
- * visits it newly detached, and the series' rule before it, or the series'
- * template when the delete removed the series (from its first visit).
+ * What a "This and later" change did, kept on this device (in memory) for
+ * its Undo (`restoreSeriesLater`): each visit it deleted, each it changed
+ * before and after, the old series' rule or, when the change deleted it
+ * (from its first visit), its template, and what the change made.
  */
 export type KeptSeriesLater = {
+  action: "delete" | "cancel" | "edit";
   seriesId: string;
   groupId: string;
-  /** The visit the delete was asked on, for the toast. */
+  /** The visit the change was asked on, as saved, for the toast. */
   title: string;
   visits: KeptEntry[];
-  detached: string[];
+  changed: { id: string; before: VisitColumns; after: ComparedContent }[];
   series:
-    | { deleted: false; rule: string }
+    | { deleted: false; rule: string; ruleAfter: string }
     | { deleted: true; title: string | null; place: string | null; providerIds: string[] };
+  /** The series an edit started, the visits it added and the roles copied to it. */
+  made: {
+    series: PlanSeries;
+    created: { id: string; content: ComparedContent }[];
+    roles: CopiedRole[];
+  } | null;
 };
+
+/** A visit's content as its columns, with who cancelled it. */
+type VisitColumns = ReturnType<typeof contentColumns> & { cancelledBy: string | null };
+
+/** A visit's content for `sameValue`: its details as an object, since the server stores their keys in its own order. */
+const compared = (content: VisitContent) => ({
+  ...contentColumns(content),
+  details: content.details ?? null,
+});
+type ComparedContent = ReturnType<typeof compared>;
 
 export type SeriesEditResult =
   | { ok: true; seriesId: string | null; visitId: string; kept?: KeptSeriesLater }
@@ -352,7 +383,7 @@ const patched = (entry: TimelineEntry, patch: Record<string, unknown>) =>
  * the new series with a copy of the old one's every-visit roles
  * (`copySeriesRoles`), the old one ended (or deleted), then the visits moved,
  * detached, deleted and added (each new one with its provider links and an
- * empty document). Past visits are never written. Writers only.
+ * empty document), and returns what its Undo needs (`kept`). Past visits are never written. Writers only.
  */
 export const applySeriesEdit = async (
   db: SyncDb,
@@ -415,7 +446,9 @@ export const applySeriesEdit = async (
   // This and later: check every write first, then one transaction.
   const entries = new Map(rows.map((r) => [r.id, toTimelineEntry(r)]));
   const next = plan.newSeries;
-  const updates: { id: string; columns: ReturnType<typeof contentColumns>; cancelled: boolean }[] = [];
+  const deletes = plan.entries.filter((w) => w.op === "delete").map((w) => w.id);
+  const updates: { id: string; columns: VisitColumns }[] = [];
+  const changedVisits: KeptSeriesLater["changed"] = [];
   const creates: { id: string; content: TimelineEntryContent }[] = [];
   for (const write of plan.entries) {
     if (write.op === "update") {
@@ -424,7 +457,19 @@ export const applySeriesEdit = async (
       const merged = patched(entry, write.patch);
       if (!merged.success) return invalid(merged.error) as SeriesEditResult;
       const { kind: _kind, ...content } = merged.data;
-      updates.push({ id: write.id, columns: contentColumns(content), cancelled: !!merged.data.cancelledAt });
+      const cancelledBy = content.cancelledAt ? (entry.cancelledAt ? entry.cancelledBy : db.userId) : null;
+      updates.push({ id: write.id, columns: { ...contentColumns(content), cancelledBy } });
+      // A visit's delete clears the links to it, and its return puts them back (`writeBackEntry`).
+      const linked = (to: string | null | undefined) => (to && !deletes.includes(to) ? to : null);
+      changedVisits.push({
+        id: write.id,
+        before: {
+          ...contentColumns(entry),
+          rescheduledTo: linked(entry.rescheduledTo),
+          cancelledBy: entry.cancelledBy,
+        },
+        after: { ...compared(content), rescheduledTo: linked(content.rescheduledTo) },
+      });
     } else if (write.op === "create" && next) {
       const content = timelineEntryContentZSchema.safeParse({
         kind: next.kind,
@@ -441,30 +486,30 @@ export const applySeriesEdit = async (
       creates.push({ id: write.id, content: content.data });
     }
   }
-  const deletes = plan.entries.filter((w) => w.op === "delete").map((w) => w.id);
-  // A delete scrubs each visit here as a single delete does, keeping what it clears for Undo.
+  // Each visit is scrubbed here as a single delete does, keeping what it clears for Undo.
   const removals: EntryRemoval[] = [];
-  if (change.action === "delete")
-    for (const id of deletes) {
-      const prepared = await prepareRemoval(db, id);
-      if (!prepared.ok) return prepared;
-      if (prepared.removal) removals.push(prepared.removal);
-    }
-  const kept: KeptSeriesLater | undefined =
-    change.action === "delete"
-      ? {
-          seriesId: series.id,
-          groupId: series.groupId,
-          title: visit.title ?? series.title ?? "",
-          visits: removals.map((r) => r.kept),
-          detached: plan.entries
-            .filter((w) => w.op === "update" && w.patch.seriesDetached === true)
-            .map((w) => w.id),
-          series: plan.deleteSeries
-            ? { deleted: true, title: series.title, place: series.place, providerIds: series.providerIds }
-            : { deleted: false, rule: series.rule },
-        }
-      : undefined;
+  for (const id of deletes) {
+    const prepared = await prepareRemoval(db, id);
+    if (!prepared.ok) return prepared;
+    if (prepared.removal) removals.push(prepared.removal);
+  }
+  const renamed = change.action === "edit" && change.title !== undefined ? change.title : visit.title;
+  const kept: KeptSeriesLater = {
+    action: change.action === "reschedule" ? "edit" : change.action,
+    seriesId: series.id,
+    groupId: series.groupId,
+    title: renamed ?? series.title ?? "",
+    visits: removals.map((r) => r.kept),
+    changed: changedVisits,
+    series: plan.seriesPatch
+      ? { deleted: false, rule: series.rule, ruleAfter: plan.seriesPatch.rule }
+      : { deleted: true, title: series.title, place: series.place, providerIds: series.providerIds },
+    made: next && {
+      series: next,
+      created: creates.map(({ id, content }) => ({ id, content: compared(content) })),
+      roles: [],
+    },
+  };
 
   // Loaded only for a split: the series' roles go with the new series.
   const copyRoles = next ? (await import("./seriesRoles.sync")).copySeriesRoles : null;
@@ -492,7 +537,8 @@ export const applySeriesEdit = async (
         ...audit,
       });
       // Before any visit's write, so the server has them when it fills the new visits.
-      await copyRoles?.(tx, series.id, next.id, audit);
+      const roles = await copyRoles?.(tx, series.id, next.id, audit);
+      if (kept.made && roles) kept.made.roles = roles;
     }
     if (plan.seriesPatch) {
       await tx
@@ -506,26 +552,13 @@ export const applySeriesEdit = async (
         .set({ ...SCRUBBED_SERIES, deletedAt: at, ...changed })
         .where(eq(appointmentSeries.id, plan.deleteSeries));
     }
-    for (const { id, columns, cancelled } of updates) {
-      const entry = entries.get(id)!;
-      const cancelledBy = cancelled ? (entry.cancelledAt ? entry.cancelledBy : db.userId) : null;
+    for (const { id, columns } of updates) {
       await tx
         .update(timelineEntries)
-        .set({ ...columns, cancelledBy, ...changed })
+        .set({ ...columns, ...changed })
         .where(eq(timelineEntries.id, id));
     }
     for (const removal of removals) await scrubEntry(tx, db.userId, removal, at);
-    for (const id of change.action === "delete" ? [] : deletes) {
-      await tx
-        .update(timelineEntries)
-        .set({ deletedAt: at, ...changed })
-        .where(eq(timelineEntries.id, id));
-      // As removeEntry: events pointing at it lose the link; its todos keep their link rows.
-      await tx
-        .update(timelineEntries)
-        .set({ rescheduledTo: null, ...changed })
-        .where(and(eq(timelineEntries.rescheduledTo, id), isNull(timelineEntries.deletedAt)));
-    }
     for (const { id, content } of creates) {
       const { kind: _kind, ...columns } = content;
       await tx.insert(timelineEntries).values({
@@ -562,50 +595,164 @@ export const applySeriesEdit = async (
       }
     }
   });
-  return { ok: true, seriesId: next?.id ?? null, visitId, ...(kept && { kept }) };
+  return { ok: true, seriesId: next?.id ?? null, visitId, kept };
+};
+
+/** These entries' rows, by id (deleted ones too). */
+const entryRowsById = async (db: SyncDb, ids: readonly string[]) => {
+  const rows = await readRows<EntryRow>(db, {
+    sql: "SELECT * FROM timeline_entry WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id",
+    params: [JSON.stringify(ids)],
+  });
+  return new Map(rows.map((r) => [r.id, r]));
 };
 
 /**
- * Undo a "This and later" delete on this device (`applySeriesEdit`'s
- * `kept`), in one local transaction, series first: the series live again
- * with its template (the server's `restoreOwn`, for the member who deleted
- * it, while it's still deleted) or its rule as it was (last write wins);
- * then each visit as a single delete's Undo brings it back (only your own
- * delete, still deleted, on a series day no live visit has taken); then
- * the visits it detached attached again, if still live and detached.
- * Writers only.
+ * Whether any of these new visits holds something a person added: a note's
+ * text, photo or update, a linked live to-do or entry, a tag, a live file, a
+ * provider beyond the series' own, or a person or need that isn't one of the
+ * series' roles (which the server puts on them).
  */
-export const restoreSeriesLater = async (db: SyncDb, kept: KeptSeriesLater): Promise<ActionResult> => {
+const anyAddedTo = async (db: SyncDb, { series, created, roles }: NonNullable<KeptSeriesLater["made"]>) => {
+  const rows = await readRows<DeviceRow<typeof timelineEntries, "id">>(db, {
+    sql: `WITH visit AS (SELECT value AS id FROM json_each(?1)),
+        own_role AS (SELECT json_extract(value, '$.role') AS role, json_extract(value, '$.userId') AS user_id,
+          json_extract(value, '$.contactId') AS contact_id FROM json_each(?2))
+      SELECT v.id FROM visit v WHERE
+        EXISTS (SELECT 1 FROM note_document d WHERE d.id = v.id
+          AND (COALESCE(d.text, '') != '' OR d.snapshot IS NOT NULL))
+        OR EXISTS (SELECT 1 FROM note_update u WHERE u.document_id = v.id)
+        OR EXISTS (SELECT 1 FROM timeline_entry_todo l JOIN todo t ON t.id = l.todo_id
+          WHERE l.entry_id = v.id AND t.deleted_at IS NULL)
+        OR EXISTS (SELECT 1 FROM timeline_entry_event l JOIN timeline_entry x
+          ON x.id = CASE WHEN l.event_id = v.id THEN l.entry_id ELSE l.event_id END
+          WHERE v.id IN (l.event_id, l.entry_id) AND x.deleted_at IS NULL)
+        OR EXISTS (SELECT 1 FROM record_tag l WHERE l.entry_id = v.id)
+        OR EXISTS (SELECT 1 FROM recipient_document f WHERE f.entry_id = v.id AND f.deleted_at IS NULL)
+        OR EXISTS (SELECT 1 FROM timeline_entry_provider l WHERE l.entry_id = v.id
+          AND l.provider_id NOT IN (SELECT value FROM json_each(?3)))
+        OR EXISTS (SELECT 1 FROM timeline_entry_member m WHERE m.entry_id = v.id
+          AND NOT EXISTS (SELECT 1 FROM own_role r
+            WHERE r.role = m.role AND r.user_id IS m.user_id AND r.contact_id IS m.contact_id))
+        OR EXISTS (SELECT 1 FROM timeline_entry_need n WHERE n.entry_id = v.id
+          AND n.role NOT IN (SELECT role FROM own_role))
+      LIMIT 1`,
+    params: [
+      JSON.stringify(created.map((c) => c.id)),
+      JSON.stringify(roles),
+      JSON.stringify(series.providerIds),
+    ],
+  });
+  return rows.length > 0;
+};
+
+/** Whether the series an edit started is as the edit left it: its content, roles and visits, nothing added to the new ones. */
+const madeUnchanged = async (db: SyncDb, kept: KeptSeriesLater) => {
+  const { made } = kept;
+  if (!made) return true;
+  const { series, created, roles } = made;
+  const [row] = await readRows<FullSeriesRow>(db, fullSeriesQuery(series.id));
+  const now = row && !row.deleted_at ? toPlanSeries(row) : null;
+  // The server moves `topped_up_through` on by itself.
+  if (!now || !sameValue({ ...now, toppedUpThrough: null }, { ...series, toppedUpThrough: null }))
+    return false;
+  const idsOf = async (sql: string) =>
+    (await readRows<DeviceRow<typeof timelineEntries, "id">>(db, { sql, params: [series.id] }))
+      .map((r) => r.id)
+      .sort();
+  const roleIds = await idsOf("SELECT id FROM appointment_series_role WHERE series_id = ? ORDER BY id");
+  if (!sameValue(roleIds, roles.map((r) => r.id).sort())) return false;
+  const visitIds = await idsOf(
+    "SELECT id FROM timeline_entry WHERE series_id = ? AND deleted_at IS NULL ORDER BY id",
+  );
+  const moved = kept.changed.filter((c) => c.after.seriesId === series.id);
+  if (!sameValue(visitIds, [...moved, ...created].map((v) => v.id).sort())) return false;
+  return !(await anyAddedTo(db, made));
+};
+
+/**
+ * Whether everything a "This and later" change or cancel wrote still reads as
+ * it left it, by content (never by when it was saved: a sync alone changes
+ * that), with no visit started, at the time it has now or the one it goes
+ * back to, and the old series' days still free for the visits that return.
+ */
+const laterUnchanged = async (db: SyncDb, kept: KeptSeriesLater, seriesRow: FullSeriesRow, now: Date) => {
+  const ownDelete = (row: { deleted_at: string | null; updated_by: string | null }) =>
+    !!row.deleted_at && row.updated_by === db.userId;
+  if (
+    kept.series.deleted
+      ? !ownDelete(seriesRow)
+      : seriesRow.deleted_at || seriesRow.rule !== kept.series.ruleAfter
+  )
+    return false;
+
+  const written = [
+    ...kept.changed.map(({ id, after }) => ({ id, content: after })),
+    ...(kept.made?.created ?? []),
+  ];
+  const rows = await entryRowsById(
+    db,
+    [...written, ...kept.visits].map((v) => v.id),
+  );
+  const started = (at: Pick<TimelineEntry, "occurredAt" | "timeZone" | "allDay">) =>
+    isPastVisit({ occurredAt: at.occurredAt, allDay: !!at.allDay }, at.timeZone, now);
+  for (const { id, content } of written) {
+    const row = rows.get(id);
+    const entry = row ? toTimelineEntry(row) : null;
+    if (!entry || entry.deletedAt || started(entry) || !sameValue(compared(entry), content)) return false;
+  }
+  if (kept.changed.some(({ before }) => started({ ...before, allDay: before.allDay === 1 }))) return false;
+  const days = kept.changed.flatMap(({ before, after }) =>
+    before.seriesId !== after.seriesId && before.seriesDay ? [before.seriesDay] : [],
+  );
+  for (const { id } of kept.visits) {
+    const row = rows.get(id);
+    const entry = row ? toTimelineEntry(row) : null;
+    if (!row || !entry || !ownDelete(row) || started(entry)) return false;
+    if (entry.seriesDay) days.push(entry.seriesDay);
+  }
+  const taken = await readRows<DeviceRow<typeof timelineEntries, "id">>(db, {
+    sql: `SELECT id FROM timeline_entry WHERE series_id = ? AND deleted_at IS NULL
+      AND series_day IN (SELECT value FROM json_each(?)) LIMIT 1`,
+    params: [kept.seriesId, JSON.stringify(days)],
+  });
+  return !taken.length && (await madeUnchanged(db, kept));
+};
+
+/**
+ * Undo a "This and later" change on this device (`applySeriesEdit`'s
+ * `kept`), in one local transaction. Writers only.
+ *
+ * A delete's brings back what it can: the series, live again with its
+ * template (the server's `restoreOwn`, for the member who deleted it, while
+ * it's still deleted) or its rule as it was (last write wins); then each
+ * visit as a single delete's Undo does (only your own delete, still deleted,
+ * on a series day no live visit has taken); then the visits it detached
+ * attached again, if still live and detached.
+ *
+ * An edit's and a cancel's is all or nothing: one visit started or changed
+ * since, or the new series changed, and it writes nothing, a `final` refusal
+ * (`laterUnchanged`). The order is what the server takes, which allows one
+ * live visit on a series day: the old series, the visits the change added
+ * deleted, the changed ones as they were, the deleted ones back, and last
+ * the new series deleted.
+ */
+export const restoreSeriesLater = async (db: SyncDb, kept: KeptSeriesLater): Promise<UndoOutcome> => {
   const group = await groupFor(db, kept.groupId);
   if (!group?.role || !WRITER_ROLES.includes(group.role)) return forbidden;
-  const [seriesRow] = await readRows<FullSeriesRow>(db, {
-    sql: "SELECT * FROM appointment_series WHERE id = ?",
-    params: [kept.seriesId],
-  });
+  const [seriesRow] = await readRows<FullSeriesRow>(db, fullSeriesQuery(kept.seriesId));
   if (!seriesRow) return missing;
-  const ids = kept.visits.map((v) => v.id);
-  const rows = ids.length
-    ? await readRows<EntryRow>(db, {
-        sql: `SELECT * FROM timeline_entry WHERE id IN (${ids.map(() => "?").join(", ")})`,
-        params: ids,
-      })
-    : [];
-  const takenDays = new Set(
-    (
-      await readRows<Filled<DeviceRow<typeof timelineEntries, "series_day">, "series_day">>(db, {
-        sql: "SELECT series_day FROM timeline_entry WHERE series_id = ? AND deleted_at IS NULL AND series_day IS NOT NULL",
-        params: [kept.seriesId],
-      })
-    ).map((r) => r.series_day),
-  );
-  const byId = new Map(rows.map((r) => [r.id, r]));
-  const visits = kept.visits.filter((v) => {
-    const row = byId.get(v.id);
-    if (!row?.deleted_at || row.updated_by !== db.userId) return false;
-    if (row.series_day && takenDays.has(row.series_day)) return false;
-    if (row.series_day) takenDays.add(row.series_day);
-    return true;
-  });
+  const deleting = kept.action === "delete";
+  if (!deleting && !(await laterUnchanged(db, kept, seriesRow, new Date())))
+    return { ok: false, error: textOf(frame)("undoLaterChanged"), final: true };
+
+  const visits = deleting ? await returningVisits(db, kept) : kept.visits;
+  const removals: EntryRemoval[] = [];
+  for (const { id } of kept.made?.created ?? []) {
+    const prepared = await prepareRemoval(db, id);
+    if (!prepared.ok) return prepared;
+    if (prepared.removal) removals.push(prepared.removal);
+  }
 
   const now = nowTimestamp();
   const changed = { updatedAt: now, updatedBy: db.userId };
@@ -628,20 +775,56 @@ export const restoreSeriesLater = async (db: SyncDb, kept: KeptSeriesLater): Pro
         .set({ rule: kept.series.rule, ...changed })
         .where(eq(appointmentSeries.id, kept.seriesId));
     }
+    for (const removal of removals) await scrubEntry(tx, db.userId, removal, now);
+    if (!deleting)
+      for (const { id, before } of kept.changed)
+        await tx
+          .update(timelineEntries)
+          .set({ ...before, ...changed })
+          .where(eq(timelineEntries.id, id));
     for (const visit of visits) await writeBackEntry(tx, db.userId, visit, now);
-    for (const id of kept.detached)
+    if (deleting)
+      for (const { id } of kept.changed)
+        await tx
+          .update(timelineEntries)
+          .set({ seriesDetached: 0, ...changed })
+          .where(
+            and(
+              eq(timelineEntries.id, id),
+              eq(timelineEntries.seriesDetached, 1),
+              isNull(timelineEntries.deletedAt),
+            ),
+          );
+    if (kept.made)
       await tx
-        .update(timelineEntries)
-        .set({ seriesDetached: 0, ...changed })
-        .where(
-          and(
-            eq(timelineEntries.id, id),
-            eq(timelineEntries.seriesDetached, 1),
-            isNull(timelineEntries.deletedAt),
-          ),
-        );
+        .update(appointmentSeries)
+        .set({ ...SCRUBBED_SERIES, deletedAt: now, ...changed })
+        .where(eq(appointmentSeries.id, kept.made.series.id));
   });
   return { ok: true };
+};
+
+/** The visits a delete's Undo brings back: your own delete, still deleted, on a series day no live visit has taken. */
+const returningVisits = async (db: SyncDb, kept: KeptSeriesLater) => {
+  const byId = await entryRowsById(
+    db,
+    kept.visits.map((v) => v.id),
+  );
+  const takenDays = new Set(
+    (
+      await readRows<Filled<DeviceRow<typeof timelineEntries, "series_day">, "series_day">>(db, {
+        sql: "SELECT series_day FROM timeline_entry WHERE series_id = ? AND deleted_at IS NULL AND series_day IS NOT NULL ORDER BY series_day, id",
+        params: [kept.seriesId],
+      })
+    ).map((r) => r.series_day),
+  );
+  return kept.visits.filter((v) => {
+    const row = byId.get(v.id);
+    if (!row?.deleted_at || row.updated_by !== db.userId) return false;
+    if (row.series_day && takenDays.has(row.series_day)) return false;
+    if (row.series_day) takenDays.add(row.series_day);
+    return true;
+  });
 };
 
 // ---------------------------------------------------------------------------

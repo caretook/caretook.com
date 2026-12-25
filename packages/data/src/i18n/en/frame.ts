@@ -136,6 +136,11 @@ export const frame = defineNamespace("frame", {
   saved: "Saved: {{name}}",
   /** A series' "This and later" delete's Undo toast. */
   deletedLater: "Deleted: {{title}} and later visits",
+  /** The same for a "This and later" cancel, and for a change of time, title, place or repeat. */
+  cancelledLater: "Cancelled: {{title}} and later visits",
+  savedLater: "Saved: {{title}} and later visits",
+  /** That Undo refused: it would overwrite someone's work since. */
+  undoLaterChanged: "Can't undo: these visits have changed or started since.",
   nudge: {
     help: {
       providers: "Add the contacts who help with {{name}}'s care?",
