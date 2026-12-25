@@ -1801,7 +1801,7 @@ describe("medicationTarget's rules, filling first: what reads whole is not asked
     // A whole four-letter word a letter from a plain one is itself: no camera takes those letters for each other.
     for (const word of "FOOT COLD SORE CALF BONE MOOD MOLE SIZE TAPE DIET CALM FEAR".split(" "))
       expect(directionsInDoubt(`APPLY TO THE AREA TWICE DAILY FOR ${word}`), word).toBe(false);
-    // A whole three-letter word is none, a letter from a counting word or not, where no count stands (B-3750).
+    // A whole three-letter word a letter from a counting word is itself (B-3750): the rule knows them by one list.
     for (const word of "DOG FED DOT FIX SIT TOO".split(" "))
       expect(directionsInDoubt(`APPLY TO THE AREA TWICE DAILY FOR ${word}`), word).toBe(false);
     // Nor a whole word right after the verb.
@@ -1827,6 +1827,7 @@ describe("medicationTarget's rules, filling first: what reads whole is not asked
       "TAKE 1 TABLET BY MOUTH DAILY WHEN FED",
       "TAKE 1 TABLET BY MOUTH DAILY WITH A FEW SIPS OF WATER",
       "TAKE 1 TABLET DAILY USE NEW PATCH WEEKLY",
+      "TOME 1 TABLETA POR BOCA CADA DIA DURANTE 1 AÑO",
     ])
       expect(directionsInDoubt(text), text).toBe(false);
     // Where a range ends with no unit said, and where the hour stands.

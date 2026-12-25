@@ -705,8 +705,8 @@ const BEFORE_COUNT = new RegExp(`^(?:${VERBS}|and|or|then|to|y|o|luego|a)$`);
 const SHORT_COUNTS = [...COUNTS].filter((count) => count.length === 3);
 const NEAR_A_COUNT = new Set(
   (
-    "ode ole ore owe tho too tow toe sit sip sin sir sis sex sax fix mix nix tea tan tin ton tee den hen men pen " +
-    "yen zen ken new dew sew pew mew yew fee fed fen fez des dot dog doc doe don los nos vos tos das uso uva"
+    "ode ole ore owe tho too sit sip sir sis sex sax fix nix tea tan tin ton tee den hen men yen zen ken new dew " +
+    "sew pew mew yew fee fed fen fez des dot dog doc doe don nos vos das uso usa uva ano"
   ).split(" "),
 );
 /** A three-letter word that is no plain one and no count, and stands a letter from a counting word: "TWP", "OME". */
