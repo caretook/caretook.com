@@ -41,6 +41,8 @@ export const LOOK_ALIKES: readonly string[] = [
 const NEAR = 0.34;
 /** The fewest letters a run needs to be compared by letters. */
 const NEAR_FLOOR = 5;
+/** The most medicines offered for a dose with none. */
+const MOST_OFFERED = 6;
 /** The fewest sounds a name needs for a run one sound off to be asked about; a shorter one must match. */
 const SOUND_FLOOR = 5;
 
@@ -200,7 +202,16 @@ export const heardDoubts = (
       names,
     }));
 
-  const names = context.medications.map((medication) => medication.name);
+  // The medicines whose strength is a number the line says come first; a few fit under a box.
+  const numbers = new Set(text.match(/\d+(?:\.\d+)?/g));
+  const fits = (strength?: string | null) =>
+    (strength?.match(/\d+(?:\.\d+)?/g) ?? []).some((n) => numbers.has(n));
+  const names = [
+    ...context.medications.filter((medication) => fits(medication.strength)),
+    ...context.medications.filter((medication) => !fits(medication.strength)),
+  ]
+    .map((medication) => medication.name)
+    .slice(0, MOST_OFFERED);
   if (
     names.length &&
     DOSE_SHAPE.test(text) &&

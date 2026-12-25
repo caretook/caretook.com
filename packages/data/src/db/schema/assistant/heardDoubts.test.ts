@@ -102,8 +102,17 @@ describe("another medicine", () => {
 
 describe("a dose with no medicine", () => {
   test("offers the group's medicines", () => {
-    expect(doubts("Gave 500 mg at 8")).toEqual([
-      { kind: "noMedicine", names: ["Metformin", "Lisinopril", "Donepezil", "Furosemide"] },
+    // The medicine whose strength was said comes first.
+    expect(doubts("Gave 10 mg at 8")).toEqual([
+      { kind: "noMedicine", names: ["Lisinopril", "Metformin", "Donepezil", "Furosemide"] },
+    ]);
+    // Six are offered at most.
+    const many = Array.from({ length: 8 }, (_, i) => ({
+      id: `${i}9999999-9999-4999-8999-999999999999`,
+      name: `Medicine${i}`,
+    }));
+    expect(doubts("Gave 2 tablets", { medications: many })).toMatchObject([
+      { kind: "noMedicine", names: many.slice(0, 6).map((one) => one.name) },
     ]);
   });
 

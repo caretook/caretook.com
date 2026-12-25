@@ -35,7 +35,7 @@ export function useQuickEntryMic(q: Box) {
   const [preview, setPreview] = useState("");
   const [heard, setHeard] = useState(false);
   const [loud, setLoud] = useState(false);
-  const [failure, setFailure] = useState<ListenFailure | null>(null);
+  const [failure, setFailure] = useState<{ kind: ListenFailure; text: string } | null>(null);
   const [kept, setKept] = useState<{ text: string; keys: ReadonlySet<string> }>({
     text: "",
     keys: new Set(),
@@ -80,7 +80,7 @@ export function useQuickEntryMic(q: Box) {
     setPreview("");
     if ("failed" in got) {
       // Left mid-take: the box is as it was, and the button says the take is over.
-      if (got.failed !== "left") setFailure(got.failed);
+      if (got.failed !== "left") setFailure({ kind: got.failed, text: box.current.text });
       return;
     }
     const before = box.current.text.trimEnd();
@@ -122,7 +122,8 @@ export function useQuickEntryMic(q: Box) {
     preview,
     doubts,
     loud: heard && loud,
-    failure,
+    // Why it couldn't listen, until the person types instead.
+    failure: failure && failure.text === q.text ? failure.kind : null,
     /** The heard words were this medicine: it takes their place in the line. */
     useName: (doubt: Extract<HeardDoubt, { kind: "otherMedicine" }>, name: string) =>
       q.setText(q.text.slice(0, doubt.start) + name + q.text.slice(doubt.end)),

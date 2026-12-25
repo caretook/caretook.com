@@ -13,6 +13,8 @@ const PLACE: Record<QuickEntrySize, readonly [string, string, string]> = {
   lg: ["top-3 right-3", "top-3 right-16", "top-3 right-29"],
 };
 
+const LISTENING = "border-primary bg-primary text-primary-content hover:bg-primary active:bg-primary";
+
 /**
  * The box's own microphone, an icon inside its border beside the scan and suggestions buttons: a tap starts
  * listening and it turns into Stop (pressed); while the phone gets ready, or writes the words down, it waits.
@@ -36,7 +38,8 @@ export function QuickEntryMicButton({
       label={listening ? t("heard.stop") : t("heard.speak")}
       icon={listening ? Square : Mic}
       size={BUTTON_SIZE[size]}
-      className={`absolute ${PLACE[size][beside]}`}
+      // Listening is the one state nobody may miss: the main colour, in light and dark.
+      className={`absolute ${PLACE[size][beside]} ${listening ? LISTENING : ""}`}
       // A toggle only while on: off, it looks as the buttons beside it do.
       pressed={listening || undefined}
       disabled={state === "starting" || state === "finishing"}

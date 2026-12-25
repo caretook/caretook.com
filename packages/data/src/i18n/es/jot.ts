@@ -31,6 +31,7 @@ export default {
       speak: "Hablar con Jot",
       stop: "Dejar de escuchar",
       starting: "Preparándose para escuchar…",
+      listening: "Escuchando…",
       writing: "Escribiéndolo…",
       didYouSay: "¿Dijiste {{name}}?",
       didYouSayOneOf: "Se oyó «{{heard}}». ¿Dijiste uno de estos?",

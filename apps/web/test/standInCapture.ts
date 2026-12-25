@@ -131,6 +131,8 @@ export const dictation = {
   names: [] as string[][],
   says: { text: "", floor: -44 },
   cancelled: 0,
+  /** A start waits on this before it answers, when set. */
+  ready: null as Promise<void> | null,
   reset: () =>
     Object.assign(dictation, {
       can: true,
@@ -138,6 +140,7 @@ export const dictation = {
       names: [],
       says: { text: "", floor: -44 },
       cancelled: 0,
+      ready: null,
     }),
   preview: (text: string) => tell("preview", { text }),
   end: (ended: { text: string; floor: number } | { why: string }) => tell("ended", ended),
@@ -146,9 +149,10 @@ const DICTATION = {
   available: () => Promise.resolve({ able: dictation.can }),
   start: ({ names }: { names: string[] }) => {
     dictation.names.push(names);
-    return dictation.refuses
-      ? Promise.reject(Object.assign(new Error(dictation.refuses), { code: dictation.refuses }))
-      : Promise.resolve();
+    const { refuses } = dictation;
+    return (dictation.ready ?? Promise.resolve()).then(() =>
+      refuses ? Promise.reject(Object.assign(new Error(refuses), { code: refuses })) : undefined,
+    );
   },
   stop: () => Promise.resolve({ ...dictation.says }),
   cancel: () => Promise.resolve(void dictation.cancelled++),

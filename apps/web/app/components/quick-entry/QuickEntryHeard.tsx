@@ -15,7 +15,13 @@ export function QuickEntryHeard({ mic, size }: { mic: QuickEntryMic; size: Quick
   const t = useText(jot);
   const { state, preview, doubts, loud, failure } = mic;
   const waiting =
-    state === "starting" ? t("heard.starting") : state === "finishing" ? t("heard.writing") : "";
+    state === "starting"
+      ? t("heard.starting")
+      : state === "finishing"
+        ? t("heard.writing")
+        : state === "listening" && !preview
+          ? t("heard.listening")
+          : "";
   if (state === "idle" && !doubts.length && !loud && !failure) return null;
   return (
     <div className={`space-y-2 ${size === "lg" ? "text-base" : "text-sm"}`} data-quick-heard="">
@@ -25,9 +31,16 @@ export function QuickEntryHeard({ mic, size }: { mic: QuickEntryMic; size: Quick
           {preview}
         </p>
       )}
-      <Message>{waiting}</Message>
+      <p className="text-muted empty:hidden" role="status">
+        {waiting}
+      </p>
       {doubts.map((doubt) => {
-        if (doubt.kind === "cutOff") return <Message key="cutOff">{t("heard.cutOff")}</Message>;
+        if (doubt.kind === "cutOff")
+          return (
+            <p key="cutOff" className="text-muted" role="status" data-quick-doubt="cutOff">
+              {t("heard.cutOff")}
+            </p>
+          );
         if (doubt.kind === "noMedicine") {
           const label = t("heard.whichMedicine");
           return (
@@ -77,7 +90,7 @@ export function QuickEntryHeard({ mic, size }: { mic: QuickEntryMic; size: Quick
       {failure === "denied" ? (
         <div className="flex flex-wrap items-center gap-2" data-quick-heard-denied="">
           <Message tone="error">{t("heard.denied")}</Message>
-          <Button size="sm" onClick={() => void openPhoneSettings()}>
+          <Button variant="outlined" size="sm" onClick={() => void openPhoneSettings()}>
             {t("heard.settings")}
           </Button>
         </div>

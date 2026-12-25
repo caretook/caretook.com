@@ -31,6 +31,7 @@ export const jot = defineNamespace("jot", {
     speak: "Speak to Jot",
     stop: "Stop listening",
     starting: "Getting ready to listen…",
+    listening: "Listening…",
     writing: "Writing it down…",
     didYouSay: "Did you say {{name}}?",
     didYouSayOneOf: "Heard “{{heard}}”. Did you say one of these?",

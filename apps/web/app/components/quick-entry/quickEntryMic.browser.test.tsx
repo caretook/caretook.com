@@ -184,6 +184,10 @@ describe("Jot's microphone", () => {
     await userEvent.click(button(words.settings));
     expect(capture.settingsOpened).toBe(1);
     phone.refuses = null;
+    // Typing instead is another way taken: the line goes.
+    await userEvent.fill(box(), "Gave");
+    await expect.poll(() => page.getByText(words.denied).query()).toBeNull();
+    await clear();
 
     // The app was left mid-take: the box is as it was.
     await userEvent.click(speak());
