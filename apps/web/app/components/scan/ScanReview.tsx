@@ -236,9 +236,11 @@ export function ScanReview<Key extends string>({
   const [dayRows] = useState(
     () =>
       new Set(
-        opened
-          .filter((row) => !!day?.settles && row.unsure.includes(day.settles) && !row.values[day.settles])
-          .map((row) => row.id),
+        // By the page as it was read, never by rows kept from an earlier look: those have the day said then,
+        // and a day picked again must reach them too. A row's id is its place on the page.
+        found.flatMap(({ reading }, id) =>
+          !!day?.settles && reading.unsure.includes(day.settles) && !reading.values[day.settles] ? [id] : [],
+        ),
       ),
   );
   /** A row whose one doubt is the day asked once over the rows: nothing in the row itself is to check. */

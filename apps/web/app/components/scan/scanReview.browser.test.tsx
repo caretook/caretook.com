@@ -5,7 +5,7 @@ import type { ReviewDay, ReviewOne, ReviewSaved } from "./ScanReview";
 import { describe, expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
-import { reviewRows, tickRows } from "~/lib/scan/reviewRows";
+import { reviewRows, settleAll, tickRows } from "~/lib/scan/reviewRows";
 import { postedDay, typeDay } from "../../../test/dayField";
 import { found } from "../../../test/found";
 import { ScanReview } from "./ScanReview";
@@ -554,6 +554,29 @@ describe("a day for the whole page", () => {
     await typeDay("scan-day", "2026-03-04");
     await expect.poll(ticks).toEqual(["ticked", "unticked"]);
     expect(rows()[1]?.textContent).not.toContain("2026");
+  });
+
+  // The whole-diff review, 2026-12-24: opened again (Cancel, or Add and Undo), the rows had their day already
+  // and were no longer "in doubt by it", so another day picked showed in the box and reached no row.
+  test("opened again with rows an earlier look gave their day, another day picked is theirs", async () => {
+    const row = (name: string): ScanRow<Key> => ({
+      reading: { values: { name }, unsure: ["size"] },
+      source: `${name} as printed`,
+      doubt: "unsure",
+      byField: true,
+    });
+    const page1 = [row("Hotel"), row("India")];
+    const kept = settleAll(reviewRows(page1, RULES), new Set([0, 1]), "size", "2026-03-04", RULES);
+    const { save } = await open(undefined, page1, false, kept, {
+      label: "Day of these",
+      value: "2026-03-04",
+      settles: "size",
+    });
+    await typeDay("scan-day", "2026-03-05");
+    await userEvent.click(page.elementLocator(await found(saveButton)));
+    await expect
+      .poll(() => save.mock.calls[0]?.[0].map((one) => one.values.size))
+      .toEqual(["2026-03-05", "2026-03-05"]);
   });
 
   test("a row whose one doubt is the day carries no badge for it, and the foot says to pick the day first, until it is picked", async () => {

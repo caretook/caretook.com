@@ -16,6 +16,7 @@ import {
   scansNow,
   startScan,
   useWaitingScans,
+  type WaitingScan,
 } from "~/lib/scan/waitingScans";
 import { lineIcon, useLineWords } from "./QuickEntryLine";
 
@@ -74,9 +75,12 @@ export function useScanDoor<Kind extends ScanKind>({
     setAway(false);
   }, [away, jotOpen]);
 
+  /** Whether a line's check was left with rows or a day to open with again. */
+  const worked = (line: WaitingScan) => line.kept !== undefined || line.keptDay !== undefined;
   const keep = (found: ScanFound<Kind>) => {
     const before = held().at(-1);
-    if (before?.found && grows?.(before.found, found)) {
+    // A line the person has looked at keeps what they did there: the page is a line of its own then.
+    if (before?.found && !worked(before) && grows?.(before.found, found)) {
       last.current = { id: before.id, before: before.found };
       return growScan(before.id, found);
     }
@@ -91,7 +95,13 @@ export function useScanDoor<Kind extends ScanKind>({
     if (found && !held().length) return onOne(found);
     if (found) keep(found);
     const lines = held();
-    const only = lines.length === 1 ? lines[0]?.found : null;
+    // A line worked on in Jot (its rows, its day, another way to read it) is opened there, as it was left.
+    const only =
+      lines.length === 1 &&
+      !worked(lines[0]!) &&
+      lines[0]!.as === (lines[0]!.found?.readings[0]?.kind ?? "note")
+        ? lines[0]!.found
+        : null;
     if (only) {
       // One scan in all (a page kept as it was read, or one that only grew): no line of Jot's.
       endScan(lines[0]!.id);

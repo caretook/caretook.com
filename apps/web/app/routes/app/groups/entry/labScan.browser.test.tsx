@@ -592,6 +592,50 @@ describe("Scan report, in the phone app", () => {
     expect(quickEntryIsOpen()).toBe(false);
   });
 
+  // The whole-diff review, 2026-12-24: a kept report looked at and worked on in Jot lost that work to the next
+  // page (the line grew and its rows were read afresh), and to Done (the one line was opened fresh here).
+  const workOnKept = async () => {
+    await userEvent.click(
+      page.elementLocator(await found(() => document.querySelector<HTMLElement>("[data-scan-kept]"))),
+    );
+    const review = await found(() => document.querySelector<HTMLElement>("[data-scan-review]"));
+    const first = await found(() =>
+      review.querySelector<HTMLInputElement>("[data-scan-row] input[type=checkbox]"),
+    );
+    const was = first.checked;
+    await userEvent.click(page.elementLocator(first));
+    await expect.poll(() => first.checked).toBe(!was);
+    await userEvent.click(page.elementLocator(review).getByRole("button", { name: "Cancel", exact: true }));
+    await found(() => document.querySelector("[data-scan-screen]"));
+  };
+  const keptRows = () => scansNow().find((one) => one.found && !one.added && !one.removed)?.kept;
+
+  test("a kept report worked on in its check keeps that work when another page comes: the page is a line of its own", async () => {
+    await openOffered();
+    await photoOf(TABLE);
+    await userEvent.click(inScan("Done, scan another"));
+    await workOnKept();
+    const before = keptRows();
+    expect(before?.labResults?.length).toBeGreaterThan(0);
+    await photoOf("L03OtherOrderPdf");
+    await userEvent.click(inScan("Done, scan another"));
+    expect(keptRows()).toEqual(before);
+    expect(waiting()).toEqual(["labResults", "labResults"]);
+  });
+
+  test("Done with one kept report that was worked on opens it in Jot as it was left, never afresh here", async () => {
+    await openOffered();
+    await photoOf(TABLE);
+    await userEvent.click(inScan("Done, scan another"));
+    await workOnKept();
+    const before = keptRows();
+    await userEvent.click(inScan("Done"));
+    await waitUntil(() => !document.querySelector("[data-scan-screen]"), "the scan to close");
+    expect(quickEntryIsOpen()).toBe(true);
+    expect(waiting()).toEqual(["labResults"]);
+    expect(keptRows()).toEqual(before);
+  });
+
   test("a report of another day is a second one: both wait in Jot, which opens over the entry", async () => {
     await openOffered();
     await photoOf(TABLE);
