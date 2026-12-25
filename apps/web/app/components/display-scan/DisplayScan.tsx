@@ -362,6 +362,7 @@ export function DisplayScan({
           onCancel={leave}
           onDone={live.length ? check : undefined}
           onPhoto={take}
+          examples={kinds}
           strip={stripOf}
         />
       )}
