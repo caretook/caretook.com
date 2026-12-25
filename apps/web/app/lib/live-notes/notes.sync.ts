@@ -29,8 +29,8 @@ export type NoteDocRow = DeviceRow<typeof noteDocuments, "id" | "snapshot" | "te
 /**
  * The live documents of the entries a list shows, with their pending updates
  * (as a JSON array of base64), for their previews. `window` is the list's
- * `FROM timeline_entry …` clause (`historyWindow`, `upcomingWindow`,
- * `pastEventsFrom`): a document's id is its entry's, so only the documents of
+ * `FROM timeline_entry …` clause (`historyWindow`, `upcomingWindow`):
+ * a document's id is its entry's, so only the documents of
  * the entries in it are read, never the whole group's (B-313).
  */
 export const windowDocumentsQuery = (groupId: string, window: LocalQuery): LocalQuery => ({

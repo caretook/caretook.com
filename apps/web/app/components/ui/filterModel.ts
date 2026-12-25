@@ -45,7 +45,7 @@ export type FilterState = {
 export const NO_FILTERS: FilterState = { chosen: {} };
 
 /** What a list's rows are called in the result line and the sheet's Show button (the timeline's: entries). */
-export type FilterNoun = "entries" | "medications" | "providers" | "todos" | "events" | "items";
+export type FilterNoun = "entries" | "medications" | "providers" | "todos" | "items";
 
 /** Per section id, the option ids that would show something (a section it doesn't name is never checked). */
 export type AvailableChoices = Readonly<Partial<Record<string, ReadonlySet<string>>>>;

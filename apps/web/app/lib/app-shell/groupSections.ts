@@ -53,7 +53,7 @@ export const GROUP_SECTIONS: readonly FrameSection[] = [
     label: frame.text.sections.planner,
     icon: CalendarCheck,
     path: (groupId) => appUrls.planner(groupId),
-    // Its Past tab, its Todos tab, and a todo's page and sheets.
+    // Its Tags tab, its Todos tab, and a todo's page and sheets.
     match: (subpath) => under(subpath, "/planner") || under(subpath, "/todos"),
   },
   {

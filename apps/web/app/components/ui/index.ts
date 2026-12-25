@@ -57,4 +57,4 @@ export { tagColorClass } from "./tagLook";
 export { readListChoices, writeListChoices } from "./filterModel";
 export type { ListChoiceSpec } from "./filterModel";
 export { SheetFilterBar } from "./SheetFilterBar";
-export type { ListExtraChip, ListFilterSheet } from "./SheetFilterBar";
+export type { ListFilterSheet } from "./SheetFilterBar";

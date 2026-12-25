@@ -15,12 +15,11 @@ import { plannerReturnState } from "~/lib/appointments/plannerReturn";
 import { tabSearch } from "./upcomingFilters";
 import { usePlannerOpener } from "./usePlannerOpener";
 
-type PlannerView = "upcoming" | "past" | "tags";
+type PlannerView = "upcoming" | "tags";
 
 /** Each tab's care booklet sheets (the Todos tab has no view). */
 const PRINT_SHEETS = {
   upcoming: ["schedule", "visit-notes"],
-  past: ["schedule", "visit-notes"],
   todos: ["todos"],
   tags: [],
 } as const satisfies Record<PlannerView | "todos", readonly string[]>;
@@ -29,11 +28,10 @@ const PRINT_SHEETS = {
  * The Planner section's header, the same on its tabs: the "Planner" heading;
  * for writers the header's `+`, a menu named "Add" (Appointment, a draft that
  * picks the time first, `?when=pick`; Todo, the add sheet, which closes back
- * to the tab it was opened from); then the tabs, Upcoming, Past, Todos and
- * Tags (`TabNav`), links that carry the filters each reads (Upcoming and Past
- * alike: what it shows, the author, who (`?who=`), the tag and the todo view,
- * `?subtasks=`, Past keeping the last two for the way back; Todos:
- * its `?who=`, the tag and the view). Tags carries none of theirs, and from Tags
+ * to the tab it was opened from); then the tabs, Upcoming, Todos and Tags
+ * (`TabNav`), links that carry the filters each reads (Upcoming: what it
+ * shows, the author, who (`?who=`), the tag and the todo view, `?subtasks=`;
+ * Todos: its `?who=`, the tag and the view). Tags carries none of theirs, and from Tags
  * the others start bare: its own filters mean nothing to them.
  *
  * `view` is the Planner list on screen (none on Todos). `bar` is the open
@@ -62,10 +60,9 @@ export function PlannerHeader({
     {
       label: t("tabs.upcoming"),
       to: appUrls.planner(groupId, tabSearch(search)),
-      // Past's path is under this one, so only the exact path counts.
+      // Tags' path is under this one, so only the exact path counts.
       match: (pathname: string) => pathname.replace(/\/+$/, "") === upcoming,
     },
-    { label: t("tabs.past"), to: appUrls.plannerPast(groupId, tabSearch(search)) },
     { label: t("tabs.todos"), to: appUrls.todos(groupId, listSearch(search)) },
     { label: t("tabs.tags"), to: appUrls.plannerTags(groupId) },
   ];
@@ -75,7 +72,7 @@ export function PlannerHeader({
       label: t("add.event"),
       icon: CalendarPlus,
       href: appUrls.newPlannerEntry(groupId, "event"),
-      // Its back link returns to the Planner: Upcoming or Past by its time once saved (B-690).
+      // Its back link returns to the Planner, or to the Timeline once it's saved with a past time (B-690).
       state: plannerReturnState(eventOpener),
     },
     {
@@ -83,7 +80,7 @@ export function PlannerHeader({
       label: t("add.todo"),
       icon: ListTodo,
       // On the Todos tab its chip is kept for the list under the sheet. From
-      // Upcoming or Past a save lands on Todos; Cancel goes back to the tab.
+      // Upcoming a save lands on Todos; Cancel goes back to the tab.
       href: appUrls.newTodo(groupId, {}, listSearch(search)),
       state: view ? PLANNER_TODO_STATE : TODO_SHEET_STATE,
     },

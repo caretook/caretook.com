@@ -3,7 +3,7 @@ import { appUrls } from "../app-shell/appUrls";
 // Where a member with an easy role (Easy helper, Easy viewer) may go inside
 // their group: the timeline (easy mode's view, and the sheets over it), their
 // notes' and events' pages (`entries/…`, new ones too), the Planner's list
-// (read-only: not its Past, Todos or Tags tabs), a todo's page and its files' (not the list or its
+// (read-only: not its Todos or Tags tabs), a todo's page and its files' (not the list or its
 // sheets), search, a lab test's values (they read the same ones on the
 // entries), Jot's two help pages, their reminders and the welcome's three. Every other group route (settings, providers,
 // medications, the profile, care periods) sends them to the timeline, but for two with a page of their own to
