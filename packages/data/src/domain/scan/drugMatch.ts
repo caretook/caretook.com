@@ -11,7 +11,7 @@ const SALTS = new Set(
     "acetate anhydrous benzoate besylate bitartrate bromide calcium carbonate chloride citrate decanoate " +
     "dihydrate dipropionate disodium fumarate furoate gluconate hbr hcl hydrobromide hydrochloride lactate " +
     "magnesium maleate medoxomil mesylate monohydrate nitrate oxalate pamoate phosphate potassium propionate " +
-    "sodium succ succinate sulfate tart tartrate tosylate trihydrate valerate xinafoate"
+    "sod sodium succ succinate sulfate tart tartrate tosylate trihydrate valerate xinafoate"
   ).split(" "),
 );
 /** Releases and the like: how the medicine comes out, part of which medicine it is. */
