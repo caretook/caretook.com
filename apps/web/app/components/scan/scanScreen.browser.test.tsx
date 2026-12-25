@@ -284,16 +284,23 @@ describe("the cue to turn it on", () => {
     capture.show(NUMBER_ONLY);
     await expect.poll(() => ticked().length).toBe(1);
     expect(cue()).toBe("");
-    // Nothing more comes: it stops and says not all is read (the user: "it also waits too long").
+    // Nothing more comes: it says not all is read, and reads on with no tap (the user, a first bottle: "It jammed
+    // up on first scan here").
     await expect.poll(later).toBe("missing");
-    await expect.poll(() => capture.held).toBe(true);
+    expect(capture.held).toBe(false);
+    expect(document.querySelector("[data-scan-resting]")).toBeNull();
+    expect(document.querySelector("[data-scan-on]")).toBeNull();
     await expect.element(button("Done")).toBeEnabled();
 
-    // Gone on with, it says to turn; the rest comes, and it is enough.
-    await button("Keep scanning").click();
-    await expect.poll(cue).toBe("turn");
+    // The picture shows no words for a while (held too close, it blurs): it says to hold it farther away.
+    capture.show({ lines: [] });
+    await expect.poll(later).toBe("far");
+    expect(capture.held).toBe(false);
+
+    // The rest comes into view: it goes in by itself, and it is enough, the picture held.
     capture.show(LABEL);
     await expect.poll(later).toBe("enough");
+    await expect.poll(() => capture.held).toBe(true);
 
     // A new scan may say it again.
     await button("Start over").click();
@@ -385,9 +392,6 @@ describe("the cue to turn it on", () => {
     await expect.poll(() => ticked().length).toBe(1);
     const before = tall();
     await expect.poll(later).toBe("missing");
-    expect(tall()).toBe(before);
-    await button("Seguir escaneando").click();
-    await expect.poll(cue).toBe("turn");
     expect(tall()).toBe(before);
     capture.show(LABEL);
     await expect.poll(later).toBe("enough");

@@ -738,8 +738,10 @@ const CUES = {
     icon: null,
     weight: "font-semibold",
   },
+  // No words in the picture for a while: said as the cue to turn is.
+  far: { words: "farther", band: "bg-neutral/80 text-neutral-content", icon: null, weight: "font-medium" },
 } as const;
-const CUE_KEYS = ["turn", "check", "enough", "missing"] as const;
+const CUE_KEYS = ["turn", "check", "enough", "missing", "far"] as const;
 
 /**
  * The band at the foot of the camera's picture, where the eye is: how to hold what is scanned, or what the scan
