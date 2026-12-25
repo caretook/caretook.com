@@ -232,7 +232,9 @@ export function useScan<Kind extends string>({
     const was = last.current;
     if (!was) return;
     was.open = false;
+    // Seen this moment, it has not gone, and is no new thing: both clocks count from here.
     if (was.wordsSince !== null) was.wordsSince = performance.now();
+    if (was.clearSince !== null) was.clearSince = performance.now();
     clean();
     setNext(true);
   };
@@ -296,10 +298,11 @@ export function useScan<Kind extends string>({
     const was = last.current;
     if (was) {
       const clock = performance.now();
+      const verdict = against(followed.target.fields, was.record, next.values);
+      // Known for the last one, it is never gone: its number alone in view is few words, and is still it.
+      if (verdict === "same") return sameAgain();
       // Next to nothing in view for a while: the last one has gone, and whatever comes is new.
       if (!was.open && was.clearSince !== null && clock - was.clearSince >= CLEAR_MS) return nextOne();
-      const verdict = against(followed.target.fields, was.record, next.values);
-      if (verdict === "same") return sameAgain();
       if (verdict === "new") return nextOne();
       if (!was.open) {
         if (was.wordsSince === null || clock - was.wordsSince < OPEN_MS) return;
@@ -308,12 +311,16 @@ export function useScan<Kind extends string>({
       }
     }
     setReading((was) => (JSON.stringify(was) === JSON.stringify(next) ? was : next));
-    const step = cueStep(followed.target.fields, next, cued.current, at, words.current.fresh);
-    words.current.fresh = false;
-    cued.current = step.cued;
-    if (step.stops) void buzz();
-    setCue(step.shows);
-    if (step.shows && step.shows !== "turn") {
+    // No word, and no stop, over a reading nobody sees: its fields show only once it is known for a label.
+    const unseen = sorts && !kind && Object.keys(next.values).length < LABEL_FIELDS;
+    const step = unseen ? null : cueStep(followed.target.fields, next, cued.current, at, words.current.fresh);
+    if (step) {
+      words.current.fresh = false;
+      cued.current = step.cued;
+      if (step.stops) void buzz();
+      setCue(step.shows);
+    }
+    if (step?.shows && step.shows !== "turn") {
       // It stops here: a longer look only gives a worse reading the chance to unsettle a good one.
       rest(true);
       pause.current = { ...pause.current, since: performance.now(), missed: null };

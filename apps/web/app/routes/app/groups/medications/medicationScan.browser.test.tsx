@@ -266,6 +266,18 @@ describe("one scan after another, where the frame offers Jot", () => {
     await found(() => document.querySelector("[data-scan-it]"));
   });
 
+  test("the last bottle's number alone in view is still the last bottle, however long: it is not read again", async () => {
+    await keepFirst();
+    // Two short rows: a lone row would look cut by the edge of view, and its number is then not taken.
+    capture.show({ lines: [{ text: "Rx# 6104427" }, { text: "QTY: 30" }] });
+    // eslint-disable-next-line caretook/no-fixed-sleep -- proves nothing happens: longer than an emptied view takes to count
+    await new Promise((resolve) => setTimeout(resolve, 2200));
+    capture.show(label("A"));
+    for (let frame = 0; frame < 30; frame++) await new Promise(requestAnimationFrame);
+    expect(read()).toBe(0);
+    expect(document.querySelector("[data-scan-it]")).not.toBeNull();
+  });
+
   test("the last bottle, still in view a moment, lends the next one nothing", async () => {
     await keepFirst();
     // Its number turned away, it is nobody's yet; then the next bottle, with no gap between.

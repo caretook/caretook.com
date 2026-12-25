@@ -394,6 +394,27 @@ describe("the cue to turn it on", () => {
     expect(tall()).toBe(before);
   });
 
+  test("never stops over a reading nobody sees: until it is known for a label, it reads on", async () => {
+    // A label only by two of its fields; one alone says nothing of what it is.
+    const shy: ScreenReader<"label" | "rows"> = {
+      ...labelReader(NEEDS),
+      weigh: (text) => (Object.keys(NEEDS.read(text).values).length > 1 ? 2 : 0),
+    };
+    await open("ios", NEEDS, [shy, rowsReader]);
+    await expect.poll(() => capture.running).toBe(true);
+    capture.show(NUMBER_ONLY);
+    // Long past where a scan with something to show stops, and a few reads on.
+    for (let read = 0; read < 4; read++) {
+      ahead += 5000;
+      // eslint-disable-next-line caretook/no-fixed-sleep -- proves nothing happens: a read comes by the clock
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+    expect(capture.held).toBe(false);
+    expect(ticked()).toEqual([]);
+    capture.show(LABEL);
+    await expect.poll(() => ticked().length).toBe(2);
+  });
+
   test("is not for a target that needs no field", async () => {
     await open();
     await expect.poll(() => capture.running).toBe(true);
