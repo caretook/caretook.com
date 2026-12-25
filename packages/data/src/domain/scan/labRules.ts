@@ -4,6 +4,7 @@ import type { ScanLine, ScanText } from "./scanText";
 import type { ScanRow } from "./target";
 
 import { LAB_TEXT_LIMITS as LAB_VALUE_LIMITS } from "./labLimits";
+import { isKnownTest } from "./labTests";
 import { printedDay } from "./medicationRules";
 import { columnAt, columnsOf, foldHead } from "./pageColumns";
 import { pageRows } from "./pageRows";
@@ -1890,16 +1891,16 @@ const HISTORY_WORD =
  * or on the next line, then lines of a date and a value. A row each, with its line's day; the range and the unit
  * are the test's, so every line's. Null when no such line stands under the name.
  */
-function historyRows(rows: readonly PageRow[], at: number, spanish: boolean, title = false): Loose[] | null {
-  const said = rows[at]!.text.trim().replace(/\s+/g, " ");
+function historyNameOf(
+  row: PageRow,
+  spanish: boolean,
+): { name: string; range: ReturnType<typeof rangeOf>; unit?: string; headed: boolean } | null {
+  const said = row.text.trim().replace(/\s+/g, " ");
   // A heading that names its test is the test's line: "Past values for Sodium".
   const headed = HISTORY_FOR.exec(fold(said));
   const first = headed ? said.slice(said.length - headed[1]!.length) : said;
   // A range alone on its line is no test's name.
   if (RANGE_ALONE.test(fold(first))) return null;
-  let name: string;
-  let range: ReturnType<typeof rangeOf> = {};
-  let unit: string | undefined;
   // The name with its range beside it: "Hemoglobin A1c (4.0 - 5.6 %)". Two numbers with no bracket are a range
   // only low end first: "CA 19-9" is a name.
   const beside = RANGE_IN_NAME.exec(fold(first));
@@ -1916,16 +1917,34 @@ function historyRows(rows: readonly PageRow[], at: number, spanish: boolean, tit
   if (isRange && RANGE_WORDS.test(before)) return null;
   // A name that ends in its unit, with no range: "Zinc ug/dL".
   const ended = isRange ? null : partUnit(first, true);
-  if (isRange && isBlockName(before, spanish)) {
-    name = before;
-    range = besideRange;
-  } else if (ended?.lab && isBlockName(ended.name, spanish)) {
-    name = nameEnd(ended.name.replace(/,$/, ""));
-    unit = ended.unit;
-  } else if (isBlockName(first, spanish)) name = nameEnd(first);
-  else return null;
-  // A line over a test's name is the page's title, not the test: the next row starts the history.
-  if (!title && !headed && rows[at + 1] && historyRows(rows, at + 1, spanish, true)) return null;
+  if (isRange && isBlockName(before, spanish)) return { name: before, range: besideRange, headed: !!headed };
+  if (ended?.lab && isBlockName(ended.name, spanish))
+    return { name: nameEnd(ended.name.replace(/,$/, "")), range: {}, unit: ended.unit, headed: !!headed };
+  return isBlockName(first, spanish) ? { name: nameEnd(first), range: {}, headed: !!headed } : null;
+}
+
+function historyRows(rows: readonly PageRow[], at: number, spanish: boolean, title = false): Loose[] | null {
+  const named = historyNameOf(rows[at]!, spanish);
+  if (!named) return null;
+  const { name, headed } = named;
+  let { range, unit } = named;
+  // Two lines that could each be the test's name, one over the other: the upper is the page's title and the
+  // lower the test ("My results" over "Ferritin"), unless only the upper is a test this app knows: then the
+  // line under it is read into nothing (a person's name under the test's). It may be the name's end all the
+  // same ("Antibody" under "Hepatitis B Surface"): shown with the row, the name for a look.
+  let passed: PageRow | null = null;
+  if (!title && !headed && rows[at + 1]) {
+    const under = historyRows(rows, at + 1, spanish, true);
+    if (under && !(isKnownTest(name) && !isKnownTest(under[0]!.values.name ?? ""))) return null;
+    if (under) passed = rows[at + 1]!;
+  }
+  // The other way round, a name no list knows under a line that could be the name too is for a look, with
+  // that line shown: nothing says which of the two the test is.
+  const above = at > 0 && pageOn(rows[at - 1]) === pageOn(rows[at]) ? rows[at - 1]! : null;
+  const rival =
+    !headed && !!above && above.cells.length === 1 && !isKnownTest(name) && !!historyNameOf(above, spanish)
+      ? above
+      : null;
   const gas = isGas(name);
   const found: Loose[] = [];
   /** A history's line as it is read: no bullet, one kind of dash, a flag said once. */
@@ -1942,7 +1961,7 @@ function historyRows(rows: readonly PageRow[], at: number, spanish: boolean, tit
     const line = lineAt(k).toLowerCase();
     return DATE_THEN_VALUE.test(line) || VALUE_THEN_DATE.test(line) || DATE_ALONE.test(line);
   };
-  let k = at + 1;
+  let k = at + 1 + (passed ? 1 : 0);
   for (; k < rows.length && k <= at + BLOCK_LINES; k++) {
     // A range in brackets on a line of its own is the range all the same.
     const line = fold(rows[k]!.text).replace(/^[([]\s*(.*?)\s*[)\]]$/, "$1");
@@ -2004,10 +2023,16 @@ function historyRows(rows: readonly PageRow[], at: number, spanish: boolean, tit
       proof: (proof || ranged) && !over,
       strong: ranged && !over,
       half: !!theirs && PER_VOLUME.test(theirs),
-      source: [rows[at]!.text, ...rows.slice(k, k + lines).map((row) => row.text)].join("\n"),
+      source: [
+        ...(rival ? [rival.text] : []),
+        rows[at]!.text,
+        ...(passed ? [passed.text] : []),
+        ...rows.slice(k, k + lines).map((row) => row.text),
+      ].join("\n"),
       rows: lines,
       day,
       startsAt: k,
+      ...((rival || passed) && { fields: ["name" as const] }),
     });
     k += lines - 1;
   }
@@ -3513,6 +3538,8 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
         !explains(one) &&
         // No number of its own (a name's "B12" is none) and no label with its value after a colon.
         !/(?:^|\s)[<>]?\d[\d.,]*(?:\s|$)|:\s*\S/.test(text) &&
+        // A line with a date in it says a day: no part of any name.
+        !HAS_DATE.test(foldLine(text)) &&
         text.split(/\s+/).length <= 5 &&
         // Capitals alone are a heading's look, unless the page prints its names so or it is one short word
         // ("LDL" over "Cholesterol").
