@@ -61,6 +61,11 @@ describe("which lines are dropped for standing on end", () => {
       expect(kept(text, Math.PI / 2), text).toBe(true);
   });
 
+  it("never a line of words up the margin, which may say how the page writes its dates", () => {
+    for (const text of ["Acc 0011114 (DD/MM/YYYY)", "Acc 0011114 Printed 25/12/2026", "1111 Example Street"])
+      expect(kept(text, Math.PI / 2), text).toBe(true);
+  });
+
   it("nor a run of strokes that only leans, or stands the other way up on a page held upside down", () => {
     expect(kept("1111", 0.79)).toBe(true);
     expect(kept("1111", -3.13, 3.13)).toBe(true);

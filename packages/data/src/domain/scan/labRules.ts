@@ -2419,8 +2419,12 @@ const STRAY_LABEL =
 /** A page's lines with no header this many of which show themselves to be lab values are a report. */
 const LOOSE_PROOF = 2;
 
-/** Whether a line holds a run of four upright strokes, as a rule read for letters does: "1111", "MEllll". */
-const strokes = (text: string) => /[1Il|]{4}/.test(text);
+/**
+ * Whether a line is one short run of marks with four upright strokes together, as a rule read for letters is:
+ * "1111", "MEllll". Never a line of several words: one printed up a page's margin may say how its dates are
+ * written, or hold its day.
+ */
+const strokes = (text: string) => /^\S{4,8}$/.test(text.trim()) && /[1Il|]{4}/.test(text);
 
 /**
  * The lines that lie as their page does. One the reader says stands on end, a quarter turn from the rest of
