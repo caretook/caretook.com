@@ -129,6 +129,8 @@ export const common = defineNamespace("common", {
   phone: {
     update: "Update iOS to use this",
     unsupported: "This phone doesn't support it",
+    // The phone can, and Apple Intelligence is switched off in its settings.
+    off: "Turn on Apple Intelligence to use this",
   },
   // Timeline: entries, live notes, Jot (quick entry).
   // Medications.

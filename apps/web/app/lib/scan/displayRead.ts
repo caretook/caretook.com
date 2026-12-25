@@ -152,13 +152,15 @@ export const useCanScanDisplay = (): boolean => useDisplayKinds().length > 0;
 
 /**
  * Why this iPhone can't scan a device's screen, where saying so helps a person: `update` (a newer iOS has the
- * model) or `unsupported` (this phone never will). Nothing where it can, where no kind is switched on, on
- * Android and the web, and where the model is only switched off or still on its way. It is asked of the phone
+ * model), `unsupported` (this phone never will) or `off` (it can, and Apple Intelligence is switched off).
+ * Nothing where it can, where no kind is switched on, on Android and the web, and where the model is still on
+ * its way. It is asked of the phone
  * each time the app opens and kept nowhere.
  */
-export function useDisplayMissing(): "update" | "unsupported" | null {
+export function useDisplayMissing(): "update" | "unsupported" | "off" | null {
   const switched = useSwitched().length > 0;
   const model = useModel();
   if (!switched || !model || model.model) return null;
+  if (model.why === "off") return "off";
   return model.why === "system" ? "update" : model.why === "phone" ? "unsupported" : null;
 }
