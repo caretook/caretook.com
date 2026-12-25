@@ -274,3 +274,30 @@ describe("a reason on a line of its own under its medicine", () => {
     expect(question(DASHED.map((line) => `${line} (for blood pressure)`))).toBeNull();
   });
 });
+
+describe("a list that gives no directions at all", () => {
+  // A pill organizer's sheet: names and strengths. Without a title its rows tick; under one, a No ticks them.
+  const ROWS = ["Carbidopa-Levodopa 25-100 mg", "Rasagiline 1 mg", "Quetiapine 25 mg", "Midodrine 5 mg"];
+
+  it("lets a No tick its rows, each with its strength", () => {
+    const page = ["WEEKLY PILL ORGANIZER - Ines Example", ...ROWS];
+    expect(question(page)).toEqual(["WEEKLY PILL ORGANIZER - Ines Example"]);
+    expect(byNo(page)).toHaveLength(4);
+  });
+
+  it("still leaves a row with no strength for a look", () => {
+    // (And the medicine it stands under waits with it: the line may be said of that one.)
+    const page = ["WEEKLY PILL ORGANIZER - Ines Example", ...ROWS, "Melatonin"];
+    expect(byNo(page)).toEqual(["Carbidopa-levodopa", "Rasagiline", "Quetiapine"]);
+  });
+
+  it("still leaves a row with no directions for a look among rows that have them", () => {
+    const page = [
+      "WEEKLY PILL ORGANIZER - Ines Example",
+      "Rasagiline 1 mg",
+      "Quetiapine 25 mg - 1 tablet at bedtime",
+      "Midodrine 5 mg - 1 tablet three times daily",
+    ];
+    expect(byNo(page)).toEqual(["Quetiapine", "Midodrine"]);
+  });
+});
