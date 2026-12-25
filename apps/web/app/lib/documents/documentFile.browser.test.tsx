@@ -9,10 +9,18 @@ import {
   PREVIEW_MAX_SIDE,
   seal,
   sniffType,
+  toBase64Url,
   unwrapFileKey,
   wrapFileKey,
   type PreparedFile,
 } from "./documentFile";
+
+const toJpeg = vi.hoisted(() => vi.fn<(asked: { photo: string; maxSide: number }) => Promise<object>>());
+// As Capacitor's proxy does, the plugin answers any property, `then` too, so resolving a promise to it hangs.
+vi.mock("@capacitor/core", () => ({
+  registerPlugin: () =>
+    new Proxy({}, { get: (_, name) => (name === "toJpeg" ? toJpeg : () => new Promise(() => undefined)) }),
+}));
 
 // The device's file module in real Chromium: its canvas and Web Crypto. Every
 // image is drawn here; the PDF is a few bytes written by hand.
@@ -104,6 +112,24 @@ describe("prepareFile", () => {
 
   test("a HEIC the browser can't decode is refused as unsupported, not as a wrong type", async () => {
     expect(await prepareFile(new Blob([HEIC_HEADER]))).toEqual({ refusal: "heicUnsupported" });
+  });
+
+  test("a HEIC the page can't decode is decoded by an Android phone, and refused when it can't either", async () => {
+    vi.stubEnv("BUILD_TARGET", "native");
+    vi.stubGlobal("Capacitor", { isNativePlatform: () => true, getPlatform: () => "android" });
+    try {
+      const jpeg = toBase64Url(await bytesOf(drawn(800, 400, "image/jpeg")));
+      toJpeg.mockResolvedValueOnce({ jpeg });
+      const file = prepared(await prepareFile(new Blob([HEIC_HEADER])));
+      expect(toJpeg).toHaveBeenCalledExactlyOnceWith({ photo: toBase64Url(HEIC_HEADER), maxSide: 2000 });
+      expect(file.mime).toBe("image/jpeg");
+      expect(await sizeOf(file.bytes)).toEqual({ width: 800, height: 400 });
+      toJpeg.mockResolvedValueOnce({ failed: "unreadable" });
+      expect(await prepareFile(new Blob([HEIC_HEADER]))).toEqual({ refusal: "heicUnsupported" });
+    } finally {
+      vi.unstubAllEnvs();
+      vi.unstubAllGlobals();
+    }
   });
 });
 
