@@ -270,6 +270,11 @@ const LABEL_FORMS: Record<string, MedicationForm> = {
   sprays: "other",
   powder: "other",
   inhalation: "inhaler",
+  // A pharmacy's short words for a liquid.
+  soln: "liquid",
+  susp: "liquid",
+  // With "LIQUID" two forms, so none: liquid gels are capsules no word here says.
+  gels: "cream",
   pen: "injection",
   pens: "injection",
   syringe: "injection",
@@ -294,6 +299,8 @@ const formIn = (text: string) => {
   // What has no form of its own gives way to the inhaler beside it: "INHALATION POWDER" is an inhaler. To
   // no other: "NASAL SPRAY SUSPENSION" is no liquid.
   if (forms.has("inhaler")) forms.delete("other");
+  // Drops are a solution, and a label may say both: "OPHTHALMIC SOLUTION (EYE DROPS)".
+  if (forms.has("drops")) forms.delete("liquid");
   return forms.size === 1 ? [...forms][0] : undefined;
 };
 
@@ -663,6 +670,12 @@ const EVERY = new Set(
 const COUNTED =
   /^(?:tablets?|tabs?|capsules?|caps?|pills?|puffs?|drops?|sprays?|mls?|units?|teaspoons?|teaspoonfuls?|tablespoons?|tablespoonfuls?|tabletas?|capsulas?|pastillas?|gotas?|inhalaciones|unidades)$/;
 const BEFORE_COUNT = new RegExp(`^(?:${VERBS}|and|or|then|to|y|o|luego|a)$`);
+const SHORT_COUNTS = [...COUNTS].filter((count) => count.length === 3);
+/** A three-letter word that is no plain one and stands a letter from a counting word. */
+const nearCount = (word: string) =>
+  word.length === 3 &&
+  !DIRECTIONS_WORDS.has(word) &&
+  SHORT_COUNTS.some((count) => lettersApart(word, count, 1) <= 1);
 /**
  * A number the directions lost: "EVERY HOURS", "EVERY 4 TO HOURS", "FOR DAYS", "BY MOUTH TIMES A DAY", "TAKE TABLETS
  * BY MOUTH", "TAKE TO 2 TABLETS".
@@ -671,6 +684,9 @@ const lostNumber = (text: string) => {
   const all = words(text);
   return all.some((word, i) => {
     const [before = "", after = ""] = [all[i - 1], all[i + 1]];
+    // Where the count stands, a word a letter from one is the count misread ("TWP TABLETS", "OME TIME"); anywhere
+    // else such a word is itself ("FOR MEN").
+    if (nearCount(before) && (COUNTED.test(word) || /^(?:times?|veces|vez)$/.test(word))) return true;
     if (SPANS.test(word)) return !counts(before) && !/^(?:los|las|few|several|many|all|todos)$/.test(before);
     if (/^(?:times|veces)$/.test(word)) return !counts(before);
     // "SPRAY 2 TIMES …" opens on the verb, not on what is counted.
@@ -727,9 +743,6 @@ const WHOLE_SHORT = new Set(
     " ",
   ),
 );
-/** The counting words of three letters, and whole words that stand a letter from one ("sit", "tea"). */
-const SHORT_COUNTS = [...COUNTS].filter((count) => count.length === 3);
-const NEAR_A_COUNT = new Set("sit sip sin tea tan tin ton toe too tow owe ore den des".split(" "));
 /**
  * A strange word that looks misread or cut, not merely unlisted: a piece of a plain word ("WICE"), one a letter off
  * a plain word ("TABLFT", "DAlLY"), a letter or two alone, letters with a digit among them. A whole word the list
@@ -742,10 +755,6 @@ const misread = (word: string) =>
   (word.length <= 2 ||
     /\d/.test(word) ||
     cutShort(word) ||
-    // A dose's own word with a letter changed ("TWP TABLETS"): of three-letter words only the counting ones.
-    (word.length === 3 &&
-      !NEAR_A_COUNT.has(word) &&
-      SHORT_COUNTS.some((count) => lettersApart(word, count, 1) <= 1)) ||
     // Of four letters: a plain word with one letter the camera took for another ("TAKF", "WITN"), or a longer one
     // that lost a letter ("DALY"). A whole word a letter from a plain one is itself ("FOOT", "food"; "COLD", "hold").
     (word.length === 4 &&
