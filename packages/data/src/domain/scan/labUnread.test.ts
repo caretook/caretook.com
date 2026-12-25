@@ -1704,3 +1704,98 @@ describe("what the review of the landed rules found: a day or a name no row may 
     }
   });
 });
+
+describe("what a blind set found: the order a report's dates are written in, and a footnote's letter", () => {
+  const opened = (...lines: string[]) =>
+    readAsIs({ lines: typed(...lines), barcodes: [] }).map((row) => [
+      row.reading.values.name,
+      row.reading.values.result,
+      row.reading.values.day,
+      row.doubt ? row.reading.unsure.join() || "row" : false,
+    ]);
+  const TREND = (...heads: string[]) => [
+    `Test\tUnits\tReference\t${heads.join("\t")}`,
+    `Albumin\tg/dL\t3.5-5.0\t${heads.map((_, i) => `4.${i}`).join("\t")}`,
+  ];
+
+  it("a report that says its dates are day first is read so, in a table's heads and beside a label", () => {
+    for (const says of ["Dates are day/month/year", "Date format: DD/MM/YYYY", "Fechas: día/mes/año"])
+      expect(opened(...TREND("10/02/2026", "08/04/2026"), says), says).toEqual([
+        ["Albumin", "4.0", "2026-02-10", false],
+        ["Albumin", "4.1", "2026-04-08", false],
+      ]);
+    expect(
+      opened(
+        "All dates DD/MM/YYYY",
+        "Collected: 03/04/2026",
+        "Test\tResult\tUnits\tReference Range",
+        "Albumin\t4.1\tg/dL\t3.5-5.0",
+      ),
+    ).toEqual([["Albumin", "4.1", "2026-04-03", false]]);
+    // One that says month first is read so, whatever else the page holds.
+    expect(
+      opened(...TREND("10/02/2026", "08/04/2026"), "Dates are MM/DD/YYYY", "Printed 25/12/2026"),
+    ).toEqual([
+      ["Albumin", "4.0", "2026-10-02", false],
+      ["Albumin", "4.1", "2026-08-04", false],
+    ]);
+  });
+
+  it("date columns that run in time order only one way round are read that way", () => {
+    // Day first: January, March, May. Month first they would run December, September, November.
+    expect(
+      opened(...TREND("12/01/2026", "09/03/2026", "11/05/2026")).map(([, , day, doubt]) => [day, doubt]),
+    ).toEqual([
+      ["2026-01-12", false],
+      ["2026-03-09", false],
+      ["2026-05-11", false],
+    ]);
+    // Month first, the newest first.
+    expect(
+      opened(...TREND("03/04/2026", "02/03/2026", "01/05/2026")).map(([, , day, doubt]) => [day, doubt]),
+    ).toEqual([
+      ["2026-03-04", false],
+      ["2026-02-03", false],
+      ["2026-01-05", false],
+    ]);
+  });
+
+  it("date columns that fit both orders, or neither, with nothing said keep each its day as read, in doubt", () => {
+    for (const heads of [
+      ["01/02/2026", "02/03/2026", "03/04/2026"],
+      ["03/04/2026", "05/06/2026"],
+      ["05/01/2026", "01/05/2026", "03/02/2026"],
+    ])
+      expect(
+        opened(...TREND(...heads)).map(([, , day, doubt]) => [!!day, doubt]),
+        heads.join(),
+      ).toEqual(heads.map(() => [true, "day"]));
+  });
+
+  it("a footnote's lone letter after a name is off the name where the page has its footnote, else the name is for a look", () => {
+    const page = (...notes: string[]) =>
+      readAsIs({
+        lines: typed(
+          "Collected: 03/14/2026",
+          "Test\tResult\tFlag\tUnits\tReference",
+          "Albumin a\t4.1\t\tg/dL\t3.5-5.0",
+          "Calcium b\t9.4\t\tmg/dL\t8.6-10.2",
+          "Sodium\t140\t\tmmol/L\t135-145",
+          "Chloride\t101\t\tmmol/L\t98-107",
+          ...notes,
+        ),
+        barcodes: [],
+      }).map((row) => [row.reading.values.name, row.reading.values.flag ?? null, row.reading.unsure.join()]);
+    expect(page("a Sent to a reference laboratory", "b Calculated value")).toEqual([
+      ["Albumin", null, ""],
+      ["Calcium", null, ""],
+      ["Sodium", null, ""],
+      ["Chloride", null, ""],
+    ]);
+    // No footnote for the letter: nothing says what it is.
+    expect(page("b Calculated value").slice(0, 2)).toEqual([
+      ["Albumin a", null, "name"],
+      ["Calcium", null, ""],
+    ]);
+  });
+});
