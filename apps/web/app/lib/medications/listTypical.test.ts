@@ -256,6 +256,61 @@ describe.each(TARGETS)("with %s", (_, target) => {
       none([...NEW, SAME, ...KEPT, STOP, ...GONE]);
     });
 
+    // A fresh reader's pages (2026-12-25): each ended a stopped part unseen, or carried directions across a heading.
+    it.each([
+      [
+        "a title in the stopped part",
+        [SAME, ...KEPT, STOP, ...GONE.slice(0, 2), "Medication List", ...GONE.slice(2)],
+      ],
+      [
+        "a title at a page's turn",
+        [SAME, ...KEPT, STOP, ...GONE.slice(0, 2), "Page 1 of 2", "Current medications", ...GONE.slice(2)],
+      ],
+      ["a title straight under the heading", [SAME, ...KEPT, STOP, "Medications", ...GONE]],
+      ["a heading that lost its first word", [SAME, ...KEPT, "taking these medications", ...GONE]],
+      ["a heading that lost its end", [SAME, ...KEPT, "CONTINUE these medications", ...GONE]],
+      [
+        "a table's top under the heading",
+        [
+          SAME,
+          ...KEPT,
+          STOP,
+          "Medication   Dose   Directions",
+          "naproxen   500 mg   Take 1 tablet by mouth 2 times daily",
+        ],
+      ],
+      [
+        "directions straight under the heading",
+        [SAME, "apixaban 5 mg tablet", STOP, "Take 1 tablet by mouth weekly.", "methotrexate 2.5 mg tablet"],
+      ],
+      [
+        "directions under the next heading",
+        [
+          START,
+          "methotrexate 2.5 mg tablet",
+          STOP,
+          "Take 2 tablets by mouth daily.",
+          "naproxen 500 mg tablet",
+        ],
+      ],
+    ])("holds the whole page for %s", (_, page) => {
+      none(page);
+    });
+
+    it("holds the whole page where a table's top stands under a heading, cell by cell", () => {
+      const part = (heading: string, top: number, name: string, strength: string): Boxed[] => [
+        [heading, 100, top, 600],
+        ["Medication", 100, top + 40, 250],
+        ["Dose", 400, top + 40, 150],
+        ["Directions", 600, top + 40, 500],
+        [name, 100, top + 80, 250],
+        [strength, 400, top + 80, 150],
+        ["Take 1 tablet by mouth 2 times daily", 600, top + 80, 500],
+      ];
+      const page = [...part(SAME, 200, "apixaban", "5 mg"), ...part(STOP, 400, "naproxen", "500 mg")];
+      expect(readBoxed(target, page).filter(({ doubt }) => !doubt)).toEqual([]);
+    });
+
     it("holds the whole page where anything else on it speaks of state", () => {
       none([SAME, ...KEPT, "The furosemide was stopped on Tuesday", STOP, ...GONE]);
       none([SAME, ...KEPT, STOP, ...GONE, "Stopped medications", "aspirin 81 mg tablet"]);

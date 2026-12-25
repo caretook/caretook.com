@@ -2493,7 +2493,7 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
     [...text.matchAll(/(?:^|[\s,;:|–—-])(?=\p{L})/gu)].some(({ index }) =>
       startsDirections(text.slice(index).replace(/^[\s,;:|–—-]+/, "")),
     );
-  let part: Part = "medicines";
+  let part = "medicines" as Part;
   let header: Header | null = null;
   /** A lone "Discontinued" may be the heading of what follows as much as the state of what it stands under. */
   let stoppedBelow = false;
@@ -2925,26 +2925,47 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
         for (const row of times) timeHeads.add(row);
     }
   }
-  // A discharge sheet's part headings count only where the page shows plainly which rows stand under which:
-  // each heading alone on its line, the line before it higher and the line after it lower, none level with it,
-  // and no medicine over the page's first one. Elsewhere they hold the page as any word of state does.
-  for (const page of new Set(rows.map(pageOf))) {
-    const here = rows.filter((row) => pageOf(row) === page);
-    const heads = here.filter((row) => row.cells.length === 1 && sheetPart(row.text) !== undefined);
-    if (!heads.length) continue;
+  // A discharge sheet's part headings count only where the page shows plainly which rows stand under which: one
+  // page; each heading alone on its line, every line before it higher and every line after it lower, a medicine
+  // straight under it (no directions of the row above, no table's top, no title); no medicine over the first
+  // one; and after the first no other heading or table top, which would end a stopped part unseen ("Medication
+  // List" at a page's turn, a heading that lost its first word). Elsewhere they hold the page as any word of
+  // state does.
+  if (new Set(rows.map(pageOf)).size === 1) {
+    const heads = rows.filter((row) => row.cells.length === 1 && sheetPart(row.text) !== undefined);
+    const opensOne = (row: PageRow | undefined) =>
+      !!row &&
+      row.cells.length === 1 &&
+      !heads.includes(row) &&
+      headingOf(row) === null &&
+      !tableOf(row) &&
+      !startsDirections(row.text.trim()) &&
+      (!!opens(row.text) || startsUnknown(clean(row.text)));
     const clear = heads.every((head) => {
-      const at = here.indexOf(head);
+      const at = rows.indexOf(head);
       const half = (head.place.bottom - head.place.top) / 2;
-      return here.every(
-        (row, i) =>
-          row === head ||
-          (i < at
-            ? row.place.bottom <= head.place.top + half && row.place.top <= head.place.top
-            : row.place.top >= head.place.bottom - half),
+      return (
+        opensOne(rows[at + 1]) &&
+        rows.every(
+          (row, i) =>
+            row === head ||
+            (i < at
+              ? row.place.bottom <= head.place.top + half && row.place.top <= head.place.top
+              : row.place.top >= head.place.bottom - half),
+        )
       );
     });
-    const first = here.findIndex((row) => row.cells.length >= 1 && !!opens(row.cells[0]!.text));
-    if (clear && (first < 0 || here.indexOf(heads[0]!) < first))
+    const first = heads.length ? rows.indexOf(heads[0]!) : -1;
+    const others = rows.some(
+      (row, i) =>
+        i > first &&
+        !heads.includes(row) &&
+        (headingOf(row) !== null || !!tableOf(row) || typedTops.has(row)),
+    );
+    const over = rows.some(
+      (row, i) => i < first && (!!opens(row.cells[0]?.text ?? "") || startsUnknown(clean(row.text))),
+    );
+    if (heads.length && clear && !others && !over)
       for (const head of heads) sheets.set(head, sheetPart(head.text)!);
   }
   const entries = pageEntries(rows, starts, alone, (row) => pageNote(row.text));
@@ -3210,7 +3231,7 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
       }
       if (asides.has(one.other)) continue;
       const sheet = broke ? undefined : sheets.get(one.other);
-      const heading = table
+      const heading: Part | null = table
         ? "medicines"
         : broke
           ? null
