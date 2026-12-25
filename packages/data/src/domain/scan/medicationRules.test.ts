@@ -1839,6 +1839,26 @@ describe("medicationTarget's rules, filling first: what reads whole is not asked
     expect(reading.values.nameRead).toBeUndefined();
   });
 
+  it("names a maker's package by the row over its form's own row, and never by the form or its standard", () => {
+    for (const rows of [
+      ["NET WT 30 G", "ZORBLAXIN ACETONIDE", "CREAM USP, 0.1%"],
+      ["Rx only", "ZORBLAXIN ACETONIDE", "CREAM USP, 0.1%"],
+    ])
+      expect(filled(...rows).values, rows.join(" / ")).toMatchObject({
+        nameRead: "ZORBLAXIN ACETONIDE",
+        strength: "0.1%",
+        form: "cream",
+      });
+    expect(filled("LISINOPRIL", "CREAM USP, 0.1%", "NET WT 15 G").values.name).toBe("Lisinopril");
+    expect(filled("ZORBLAXIN OINTMENT USP, 2%", "NET WT 22 G").values.nameRead).toBe("ZORBLAXIN");
+    // A pharmacy's label may have a person's name over the form's row: nothing is read as the name.
+    for (const rows of [
+      ["SAMPLEWOOD, AVERY", "CREAM USP, 0.1%", "APPLY TO THE AFFECTED AREA TWICE DAILY"],
+      ["SAMPLEWOOD, AVERY", "CREAM 0.1%", "APPLY TO THE AFFECTED AREA TWICE DAILY"],
+    ])
+      expect(filled(...rows).values.nameRead, rows.join(" / ")).toBeUndefined();
+  });
+
   it("reads a concentration that ends its row with 'sterile' as the strength", () => {
     expect(filled("LISINOPRIL", "5 MG/5 ML STERILE", "NET CONTENTS 100 ML").values.strength).toBe(
       "5 mg/5 mL",

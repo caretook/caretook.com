@@ -1278,6 +1278,11 @@ const DESCRIBES =
 const PACKAGE_HOLDS =
   /\bnet\s+(?:wt|weight|contents?|vol(?:ume)?)\b|^\W*\d+(?:\.\d+)?\s*(?:g|ml|oz)\s+sterile\b|\beach\s+(?:gram|g)\b.*\bcontains?\b|\bcada\s+gramo\s+contiene\b/i;
 
+/** A maker's package, not a pharmacy's label: it says what it holds, or that it needs a prescription. */
+const isPackage = (line: string) => PACKAGE_HOLDS.test(line) || /\brx\s+only\b/i.test(line);
+/** The mark of the standard a maker's package names after the form ("Cream USP"): no word of a name. */
+const STANDARD = /^(?:usp|nf|bp)$/;
+
 /** What a label puts before the medicine's name. */
 const NAME_LABEL = /^\W*(?:drug|medication|medicine|med|product|medicamento)(?:\s+name)?\s*:\s*/i;
 
@@ -1393,6 +1398,8 @@ const namesIn = (
   { matchName, nearestNames }: LabelLists,
   torn: ReadonlySet<string>,
   lacking: ReadonlySet<string>,
+  /** A maker's package (`isPackage`): no person's name is on it. */
+  packaged = false,
 ) => {
   const known: string[] = [];
   const refused: string[] = [];
@@ -1417,11 +1424,24 @@ const namesIn = (
     // Read beside a strength but not known: shown as read. The line above may be a person's name, so it needs
     // to be near a medicine's.
     if (strengthIn(line) && !OTHER_LINE.test(line) && !DESCRIBES.test(line) && !PACKAGE_HOLDS.test(line)) {
-      const { text } = nameOn(line, matchName);
+      const all = nameOn(line, matchName).text;
+      // A standard's mark is no word of a name: "EXAMPLOL CREAM USP 0.1%" names Examplol.
+      const text = all
+        .split(/\s+/)
+        .filter((word) => !STANDARD.test(foldSearchText(word).replace(/[^a-z]/g, "")))
+        .join(" ");
       const over = lines[i - 1] ?? "";
-      const above = DESCRIBES.test(over) ? "" : nameOn(over, matchName).text;
+      const above = DESCRIBES.test(over) || OTHER_LINE.test(over) ? "" : nameOn(over, matchName).text;
       const goesOn = words(text).every(isNamePart);
-      if (goesOn && nearestNames(above).length) unknown.push(`${above} ${text}`.trim());
+      // The form on a row of its own ("CREAM USP, 0.1%") names nothing itself. On a maker's package the row over
+      // it is the name (B-3785); on a pharmacy's label that row may be a person's, so it is left alone.
+      const formRow =
+        words(all).length > 0 && words(all).every((word) => STANDARD.test(word) || !!formOf(word));
+      if (formRow) {
+        const named = packaged && above ? matchName(above) : null;
+        if (named) known.push(named);
+        else if (packaged && /\p{L}{3}/u.test(above)) unknown.push(above);
+      } else if (goesOn && nearestNames(above).length) unknown.push(`${above} ${text}`.trim());
       else if (text) unknown.push(text);
     }
     i++;
@@ -1820,6 +1840,7 @@ export function readLabel(
     { matchName, nearestNames },
     torn,
     new Set(lines.filter((line) => mayLackName(line, lines)).map((line) => line.text)),
+    lines.some((line) => isPackage(line.text)),
   );
   // Unsure, not only empty: a shorter name may have ticked before the rest of it came into view.
   // Empty while a part of its row may still come.
