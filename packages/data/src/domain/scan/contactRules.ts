@@ -823,8 +823,12 @@ export function contactRows(text: Pick<ScanText, "lines">): ScanRow<ContactField
       continue;
     }
     const { listed: _, ...person } = under;
+    // A place's name alone waits only for want of anything beside it, which the person now is. A line nobody
+    // took under it ("do not call") is still nobody's: the person waits, with the line shown.
+    const { byField: _b, ...whole } = person;
+    const stray = place.source.trim().split("\n").length > 1;
     found.push({
-      ...person,
+      ...(stray ? { ...whole, doubt: whole.doubt ?? ("unsure" as const) } : person),
       listed: false,
       reading: { ...person.reading, values: { ...person.reading.values, placeName: name } },
       source: `${place.source}\n${person.source}`,

@@ -2950,6 +2950,8 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
     ) {
       above.doubt = "unsure";
       delete above.byField;
+      // The doubt is no longer only its own stray lines': no aside takes it over for a tap to clear.
+      strayLines.delete(found.length - 1);
     }
     // A short last line of the entry that says so ("Discontinued Orders") may head what follows.
     const last = one.entry.length > 1 ? one.entry.at(-1)!.text : "";
@@ -3254,6 +3256,8 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
     for (const other of new Set(foundOn)) {
       if (other === page) continue;
       untie(other, why.kind, ...why.lines);
+      // An order unproved beside the lines goes with them: no tap on an aside frees the other page's rows.
+      if (why.order) untie(other, "order");
       if (firm.has(page)) firm.add(other);
     }
   }
@@ -3450,11 +3454,11 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
     one: ScanRow<ListedField>,
     line: string,
     doubt: "stopped" | "unsure",
-  ): ScanRow<ListedField> => ({
-    ...one,
-    source: one.source.includes(line) ? one.source : `${one.source}\n${line}`,
-    doubt,
-  });
+  ): ScanRow<ListedField> => {
+    // The sentence's hold is in no value of the row: answering one settles nothing.
+    const { byField: _, ...rest } = one;
+    return { ...rest, source: rest.source.includes(line) ? rest.source : `${rest.source}\n${line}`, doubt };
+  };
   // What a sentence said: stopped marks that medicine's row; either makes a row of its own, in doubt, where
   // the page lists the medicine nowhere else.
   for (const [row, aside] of asides) {

@@ -453,6 +453,31 @@ describe("a list of more than one page or person", () => {
     expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
   });
 
+  it("holds a second page's rows for the order of directions that its first page leaves unproved, under an aside too", () => {
+    const rows = target.readRows({
+      lines: [
+        ...[
+          "She likes the garden in spring",
+          "Lisinopril 10 mg",
+          "Take 1 tablet daily",
+          "Levothyroxine 50 mcg",
+        ].map((text) => ({ text, page: 0 })),
+        ...[
+          "Metformin 500 mg",
+          "Take 1 tablet twice daily",
+          "Atorvastatin 20 mg",
+          "Take 1 tablet at bedtime",
+        ].map((text) => ({ text, page: 1 })),
+      ],
+      barcodes: [],
+    });
+    expect(rows).toHaveLength(4);
+    expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
+    // The order's hold is every page's, as the line's is: no tap on the aside frees a row from it.
+    expect(rows.some(({ why }) => why?.order || why?.kind === "order")).toBe(true);
+    expect(rows.filter(({ why }) => !(why?.order || why?.kind === "order"))).toEqual([]);
+  });
+
   it('takes a foot\'s "your" for no second list', () => {
     expect(sure("Your medications", ...KEPT, "Keep this page for your records")).toEqual(
       sure("Medications", ...KEPT, "Keep this page for your records"),
@@ -523,4 +548,35 @@ describe("which reader a text is for", () => {
   ])("is no list for one medicine's label (%s)", (...label) => {
     expect(weighList(rowsOf(...label))).toBe(0);
   });
+});
+
+describe("a hold that a later pass must not lose", () => {
+  it("keeps a row in doubt for a line that may be said of it, beside an aside it would else wait on", () => {
+    const page = (...between: string[]) =>
+      rowsOf(
+        "Atorvastatin 20 mg tablet Take 1 tablet at bedtime",
+        "Lisinopril 10 mg tablet Take 1 tablet daily",
+        ...between,
+        "Zorvex 5 mg tablet Take 1 tablet daily, taper",
+        "Metformin 500 mg tablet Take 1 tablet twice daily",
+      ).find(({ reading }) => reading.values.name === "Lisinopril");
+    expect(page()?.doubt).toBe("unsure");
+    // An innocent line between them takes nothing from that: no tap on it ticks the row.
+    expect(page("Her sister visits on the weekend with the grandkids")?.doubt).toBe("unsure");
+  });
+
+  it.each(["She never started metformin.", "He hasn't started metformin yet", "She started metformin."])(
+    "keeps a sentence's hold on its medicine's row though one of its values is answered (%s)",
+    (sentence) => {
+      const row = rowsOf(
+        "Lisinopril 10 mg tablet Take 1 tablet daily",
+        "Metformin 500 mg tablet",
+        "Atorvastatin 20 mg tablet Take 1 tablet at bedtime",
+        sentence,
+      ).find(({ reading }) => reading.values.name === "Metformin");
+      expect(row?.doubt).toMatch(/unsure|stopped/);
+      // The doubt is not all in the row's values: typing its directions settles nothing.
+      expect(row?.byField).toBeUndefined();
+    },
+  );
 });

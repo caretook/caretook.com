@@ -515,3 +515,34 @@ describe("a contact's phone is never lost in silence", () => {
       expect(rows).toMatchObject([{ phone: "(555) 555-0142", doubt: null }]);
   });
 });
+
+describe("a place's name over a person", () => {
+  const under = (...extra: string[]) =>
+    rowsOf(
+      [
+        "Dr. Ben Test",
+        "Neurology",
+        "555-010-0199",
+        "Maple Family Clinic",
+        ...extra,
+        "Dr. Ana Sample",
+        "Cardiology",
+        "Phone: 555-010-0142",
+      ].map((text, line) => at(0, line, text)),
+    ).find(({ reading }) => reading.values.name?.includes("Ana"));
+
+  it("is that person's place, with no doubt, where the name stands alone", () => {
+    expect(under()).toMatchObject({ reading: { values: { placeName: "Maple Family Clinic" } } });
+    expect(under()?.doubt).toBeUndefined();
+  });
+
+  it.each(["do not call", "closed since March", "No longer sees her"])(
+    "leaves the person for a look where a line nobody took stands under the place (%s)",
+    (line) => {
+      const row = under(line);
+      expect(row?.doubt).toBe("unsure");
+      expect(row?.byField).toBeUndefined();
+      expect(row?.source.split("\n")).toContain(line);
+    },
+  );
+});
