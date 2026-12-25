@@ -4,10 +4,14 @@ import { describe, expect, it } from "vitest";
 import {
   CHECK_AFTER_MS,
   cueFor,
+  cueStep,
   ENOUGH_AFTER_MS,
   ENOUGH_STEADY_MS,
   hasEnough,
   needsTurn,
+  NOT_CUED,
+  readOn,
+  STOP_AGAIN_AFTER_MS,
   TURN_AFTER_MS,
   turnHelps,
 } from "./enough";
@@ -96,5 +100,57 @@ describe("the cue", () => {
     // The doubt gone, it is enough; a needed field empty, it is never "check".
     expect(cueFor(FIELDS, ALL, { ...long, steadyMs: CHECK_AFTER_MS })).toBe("enough");
     expect(cueFor(FIELDS, { ...PART, doubt: ["name"] }, { ...long, steadyMs: CHECK_AFTER_MS })).toBeNull();
+  });
+});
+
+describe("a scan's cue over its readings", () => {
+  /** The cue after each reading, one every 200 ms from `from`. */
+  const over = (readings: readonly Reading<Key>[], was = NOT_CUED, from = 0) => {
+    let cued = was;
+    const shown = readings.map((one, i) => {
+      const step = cueStep(FIELDS, one, cued, from + i * 200);
+      cued = step.cued;
+      return step;
+    });
+    return { shown, cued, at: from + (readings.length - 1) * 200 };
+  };
+  const times = (n: number, one: Reading<Key>) => Array.from({ length: n }, () => one);
+  const DOUBTED: Reading<Key> = { ...ALL, doubt: ["strength"] };
+
+  it("says enough two readings after the last needed value came, once the scan is no glance", () => {
+    const steps = over([...times(ENOUGH_AFTER_MS / 200, PART), ...times(4, ALL)]).shown;
+    const first = ENOUGH_AFTER_MS / 200;
+    expect(steps.slice(first, first + 4).map(({ shows }) => shows)).toEqual([null, null, "enough", "enough"]);
+    // The buzz comes with the word, once.
+    expect(steps.slice(first, first + 4).map(({ stops }) => stops)).toEqual([false, false, true, false]);
+  });
+
+  it("gone on with, says to turn, and to stop again only over something new or after a while", () => {
+    const stopped = over(times(ENOUGH_AFTER_MS / 200 + 3, ALL));
+    expect(stopped.shown.at(-1)!.shows).toBe("enough");
+    const on = readOn(stopped.cued, ALL, stopped.at);
+    const quiet = STOP_AGAIN_AFTER_MS / 200 - 1;
+    // The same values: nothing new to stop for, until a while has gone.
+    const same = over(times(quiet + 2, ALL), on, stopped.at + 200).shown.map(({ shows }) => shows);
+    expect(same.slice(0, quiet)).toEqual(times(quiet, ALL).map(() => "turn"));
+    expect(same.at(-1)).toBe("enough");
+    // A needed value that changed, once it has stood its moment.
+    const other = reading({ name: "Examplitol", strength: "40 mg" });
+    expect(over(times(3, other), on, stopped.at + 200).shown.map(({ shows }) => shows)).toEqual([
+      "turn",
+      "turn",
+      "enough",
+    ]);
+  });
+
+  it("gone on with over a doubt, says to stop as soon as that doubt has gone", () => {
+    const stopped = over(times(CHECK_AFTER_MS / 200 + 1, DOUBTED));
+    expect(stopped.shown.at(-1)!.shows).toBe("check");
+    const on = readOn(stopped.cued, DOUBTED, stopped.at);
+    expect(over(times(2, DOUBTED), on, stopped.at + 200).shown.map(({ shows }) => shows)).toEqual([
+      "turn",
+      "turn",
+    ]);
+    expect(over([ALL], on, stopped.at + 200).shown[0]!.shows).toBe("enough");
   });
 });

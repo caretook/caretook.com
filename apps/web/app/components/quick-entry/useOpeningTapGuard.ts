@@ -31,6 +31,8 @@ export function useOpeningTapGuard(shown: boolean, field: RefObject<HTMLElement 
     const swallow = (e: Event) => {
       const panel = field.current?.closest('[data-sheet="panel"]');
       if (panel && e.target instanceof Node && panel.contains(e.target)) return;
+      // A menu of the sheet's own stands outside the panel (React Aria's portal).
+      if (e.target instanceof Element && e.target.closest('[role="menu"]')) return;
       e.stopPropagation();
     };
     for (const type of TAP_EVENTS) window.addEventListener(type, swallow, true);

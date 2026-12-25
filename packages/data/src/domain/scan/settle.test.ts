@@ -128,6 +128,21 @@ describe("fill", () => {
     ).toBe("TAKE 1 TABLET BY MOUTH DAILY");
   });
 
+  it("takes a number that the one standing begins, at once, and never goes back to its cut", () => {
+    const counts = (...values: string[]) =>
+      filledReading(
+        values.reduce<Filled<"quantity">>(
+          (state, value) => fill(state, { values: { quantity: value }, unsure: [] }),
+          {},
+        ),
+      );
+    // The edge of view cut "45" for as long as the sweep took to reach it.
+    expect(counts("4", "4", "4", "4", "4", "45")).toEqual({ values: { quantity: "45" }, unsure: [] });
+    expect(counts("45", "4", "4", "4", "4").values.quantity).toBe("45");
+    // Another number is another value, by the rule for any.
+    expect(counts("45", "45", "60").values.quantity).toBe("45");
+  });
+
   it("changes to a value three readings in a row have said, however long the first stood", () => {
     const first = Array.from({ length: 9 }, () => "TAKE 7 TABLET");
     expect(reads(...first, "TAKE 1 TABLET", "TAKE 1 TABLET").values.directions).toBe("TAKE 7 TABLET");
@@ -156,6 +171,85 @@ describe("fill", () => {
     expect(after(said("TAKE 1 TABLET DAILY"), said("TAKE 1", true))).toEqual({
       values: { directions: "TAKE 1 TABLET DAILY" },
       unsure: [],
+    });
+  });
+
+  describe("a value that stood clean", () => {
+    const said = (value: string, doubt = false) => ({
+      values: { directions: value },
+      unsure: [],
+      ...(doubt && { doubt: ["directions" as const], cut: ["directions" as const] }),
+    });
+    const after = (...readings: ReturnType<typeof said>[]) =>
+      filledReading(readings.reduce<Filled<"directions">>((state, reading) => fill(state, reading), {}));
+    const times = (n: number, value: string, doubt = false) =>
+      Array.from({ length: n }, () => said(value, doubt));
+    const CLEAN = { values: { directions: "TAKE 1 TABLET DAILY" }, unsure: [] };
+
+    // Scanning on after all was green put a "?" on values that were right (B-3624).
+    it("keeps that when a later, worse look says it again in doubt", () => {
+      expect(after(...times(3, "TAKE 1 TABLET DAILY"), ...times(4, "TAKE 1 TABLET DAILY", true))).toEqual(
+        CLEAN,
+      );
+      // Two clean readings are not yet a value that stood: the doubt is the last reading's, as before.
+      expect(after(...times(2, "TAKE 1 TABLET DAILY"), said("TAKE 1 TABLET DAILY", true)).doubt).toEqual([
+        "directions",
+      ]);
+    });
+
+    it("isn't replaced by three doubted readings of another value, only by more readings than said it", () => {
+      const stood = times(4, "TAKE 1 TABLET DAILY");
+      expect(after(...stood, ...times(3, "TAKE 7 TABLET DAILY", true))).toEqual(CLEAN);
+      expect(after(...stood, ...times(5, "TAKE 7 TABLET DAILY", true))).toEqual({
+        values: { directions: "TAKE 7 TABLET DAILY" },
+        unsure: [],
+        doubt: ["directions"],
+        cut: ["directions"],
+      });
+    });
+
+    it("never gives way to a guess, however often it is said, though it stood for one reading only", () => {
+      const guess = { ...said("SOME GARBLED DRUG ROW", true), guessed: ["directions" as const] };
+      const filled = [said("TAKE 1 TABLET DAILY"), ...Array.from({ length: 9 }, () => guess)];
+      expect(after(...filled).values.directions).toBe("TAKE 1 TABLET DAILY");
+      // With nothing standing, the guess fills, in doubt.
+      expect(after(guess)).toMatchObject({
+        values: { directions: "SOME GARBLED DRUG ROW" },
+        doubt: ["directions"],
+      });
+    });
+
+    // The hard case: a second bottle coming into view must not pass as the first.
+    it("gives way to another value read clean three times, with a doubt until more readings say the new one", () => {
+      const first = times(10, "TAKE 1 TABLET DAILY");
+      const second = (n: number) => times(n, "TAKE 2 CAPSULES AT BEDTIME");
+      expect(after(...first, ...second(2))).toEqual(CLEAN);
+      expect(after(...first, ...second(3))).toEqual({
+        values: { directions: "TAKE 2 CAPSULES AT BEDTIME" },
+        unsure: [],
+        doubt: ["directions"],
+      });
+      expect(after(...first, ...second(10)).doubt).toEqual(["directions"]);
+      expect(after(...first, ...second(11)).doubt).toBeUndefined();
+    });
+
+    // A real bottle's prescriber, read clean for seven seconds: a worse look read as more of it, and put a "?" on it.
+    it("isn't grown by a doubted reading, and loses the doubt of a rival once it is back", () => {
+      expect(after(...times(3, "TAKE 1 TABLET"), said("TAKE 1 TABLET BY MOUTH DAILY", true))).toEqual({
+        values: { directions: "TAKE 1 TABLET" },
+        unsure: [],
+      });
+      const first = times(10, "TAKE 1 TABLET DAILY");
+      expect(after(...first, ...times(3, "TAKE 2 CAPSULES AT BEDTIME"), said("TAKE 1 TABLET DAILY"))).toEqual(
+        CLEAN,
+      );
+    });
+
+    it("still grows to a reading that says the same and more, as that reading has it", () => {
+      expect(after(...times(3, "TAKE 1 TABLET"), said("TAKE 1 TABLET BY MOUTH DAILY"))).toEqual({
+        values: { directions: "TAKE 1 TABLET BY MOUTH DAILY" },
+        unsure: [],
+      });
     });
   });
 

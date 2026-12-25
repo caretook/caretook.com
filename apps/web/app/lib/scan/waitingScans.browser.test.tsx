@@ -4,7 +4,17 @@ import type { ScanFound } from "./scanFound";
 import { afterEach, expect, it } from "vitest";
 import { renderHook } from "vitest-browser-react";
 import { forgetUserData } from "~/lib/auth/forgetUserData";
-import { dropWaitingScans, endScan, endUnread, keepScan, startScan, useWaitingScans } from "./waitingScans";
+import {
+  dropWaitingScans,
+  endScan,
+  endSitting,
+  keepScan,
+  leaveForForm,
+  markAdded,
+  removeScan,
+  startScan,
+  useWaitingScans,
+} from "./waitingScans";
 
 const FOUND = { text: "EXAMPLOL 5 MG", readings: [] } as unknown as ScanFound<ScanKind>;
 
@@ -25,8 +35,8 @@ it("holds each group's scans apart, the oldest first, until each ends", async ()
   await expect
     .poll(() => ours.result.current)
     .toEqual([
-      { id: first, groupId: "ours", userId: "ana", found: null },
-      { id: second, groupId: "ours", userId: "ana", found: FOUND },
+      { id: first, groupId: "ours", userId: "ana", found: null, as: "note" },
+      { id: second, groupId: "ours", userId: "ana", found: FOUND, as: "note" },
     ]);
   expect(ids(theirs)).toEqual([other]);
   // A box that comes back is given what waited: the scans outlive whoever showed them.
@@ -48,15 +58,25 @@ it("shows nobody another person's scans, and drops them when someone else's Jot 
   expect(ids(back)).toEqual([]);
 });
 
-it("drops a scan that read nothing when its screen went", async () => {
+it("keeps what waits as Jot closes, unread pastes too, and drops what is over", async () => {
   const hook = await renderHook(() => useWaitingScans("ours", "ana"));
-  const [unread, read] = [startScan("ours", "ana"), startScan("ours", "ana")];
-  keepScan(read, FOUND);
-  await expect.poll(() => ids(hook)).toEqual([unread, read]);
-  endUnread();
-  await expect.poll(() => ids(hook)).toEqual([read]);
-  dropWaitingScans();
-  await expect.poll(() => ids(hook)).toEqual([]);
+  const [camera, pasted, read, saved, removed] = [
+    startScan("ours", "ana"),
+    startScan("ours", "ana", { text: "EXAMPLOL 5 MG" }),
+    startScan("ours", "ana"),
+    startScan("ours", "ana"),
+    startScan("ours", "ana"),
+  ];
+  for (const id of [read, saved, removed]) keepScan(id, FOUND);
+  markAdded(saved, { id: "action", label: "Examplol added" });
+  removeScan(removed, true);
+  await expect.poll(() => ids(hook)).toEqual([camera, pasted, read, saved, removed]);
+  // Off to a label's full form and back: what was added is still said.
+  leaveForForm();
+  endSitting();
+  await expect.poll(() => ids(hook)).toEqual([pasted, read, saved]);
+  endSitting();
+  await expect.poll(() => ids(hook)).toEqual([pasted, read]);
 });
 
 it("is emptied at sign-out, by the forget list: the same person back finds Jot empty", async () => {

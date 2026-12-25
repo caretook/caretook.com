@@ -480,8 +480,21 @@ const ownTexts = (held: Track["held"], fillFirst: boolean): Said[] => {
   const lasted = (word: string) => wordMs.get(word)! >= STEADY_MS;
   // As a row slides past, each of its texts lasts a moment, but its words stay longer: what lasted of a text counts,
   // its ends cut off by the edge dropped. A flicker in its middle drops it whole.
+  // A row turning past loses a letter at a time at one side, and gains them at the other when it is wider than
+  // the view: each cut of it lasts a moment, and its first letters may have shown for one frame. What the cuts
+  // that go on from a text lasted counts for it (most of the shorter one's letters are both's), so a piece never
+  // stands for the row it was cut from.
+  const goesOn = (text: string, other: string) => {
+    const [x, y] = [fold(text), fold(other)];
+    if (x === y || Math.min(x.length, y.length) < OVERLAP) return false;
+    if (x.endsWith(y) || x.startsWith(y)) return holds(text, other);
+    const joined = joinPieces(text, other, true) ?? joinPieces(other, text, true);
+    return !!joined && x.length + y.length - fold(joined).length >= 0.6 * Math.min(x.length, y.length);
+  };
+  const cuts = (text: string) => all.reduce((sum, [other, ms]) => (goesOn(text, other) ? sum + ms : sum), 0);
   const steady = all
     .map(([text, ms]): [string, number] => {
+      if (fillFirst && ms + cuts(text) >= STEADY_MS && ms < STEADY_MS) return [text, ms];
       const words = text.split(" ");
       const [from, to] = [words.findIndex(lasted), words.map(lasted).lastIndexOf(true) + 1];
       const kept = from < 0 ? [] : words.slice(from, to);
@@ -495,7 +508,10 @@ const ownTexts = (held: Track["held"], fillFirst: boolean): Said[] => {
   for (let grew = true; grew;) {
     grew = false;
     for (const [other] of steady.slice(1)) {
-      if (holds(text, other) || isCutFrom(other, text)) continue;
+      // One that says all of it and more is the row with more of it in view ("LISINOPRIL" after "ISINOPRIL"),
+      // before it is taken for a cut of it with a letter misread.
+      const fuller = fillFirst && holds(other, text) && !holds(text, other);
+      if (!fuller && (holds(text, other) || isCutFrom(other, text))) continue;
       const joined = holds(other, text) ? other : holdsLetters(text, other) ? null : joinRow(text, other);
       if (!joined) continue;
       text = joined;

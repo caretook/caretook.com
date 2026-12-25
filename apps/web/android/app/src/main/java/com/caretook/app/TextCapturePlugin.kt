@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.RectF
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import android.util.Base64
 import android.util.Log
@@ -265,7 +266,37 @@ class TextCapturePlugin : Plugin() {
     /** One short buzz, for a person whose eyes are on the bottle. It needs no permission, and heeds the phone's setting. */
     @PluginMethod
     fun buzz(call: PluginCall) = activity.runOnUiThread {
-        bridge.webView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        // The buzz of "done" where the phone has one: a hand turning a bottle misses a lighter one.
+        val kind = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            HapticFeedbackConstants.CONFIRM
+        } else {
+            HapticFeedbackConstants.LONG_PRESS
+        }
+        bridge.webView.performHapticFeedback(kind)
+        call.resolve()
+    }
+
+    /** The scan said to stop: nothing more is read, and the picture stays as it was. Not proven on a phone. */
+    @PluginMethod
+    fun hold(call: PluginCall) = activity.runOnUiThread {
+        // A frame still on the worker belongs to no turn now.
+        turn++
+        camera?.unbindAll()
+        call.resolve()
+    }
+
+    /** On with a scan that was held. */
+    @PluginMethod
+    fun resume(call: PluginCall) = activity.runOnUiThread {
+        val provider = camera
+        val view = preview
+        if (provider != null && view != null) {
+            try {
+                bind(provider, view)
+            } catch (_: Exception) {
+                ended("failed")
+            }
+        }
         call.resolve()
     }
 

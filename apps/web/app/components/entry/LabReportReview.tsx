@@ -1,0 +1,206 @@
+import type { ComponentProps } from "react";
+import type { LabKey, ScanRow } from "@caretook/data/domain";
+import type { LabFlag, LabResult } from "@caretook/data/schema";
+import type { ReviewSaved } from "~/components/scan";
+import type { ReviewRules } from "~/lib/scan/reviewRows";
+import type { LabSavePlan } from "~/lib/timeline/labScan";
+
+import { labDaySaid } from "@caretook/data/domain";
+import { common, entrySections, scan, vitalText } from "@caretook/data/i18n";
+import { LAB_FLAGS, labTestKey } from "@caretook/data/schema";
+import { useState } from "react";
+import { ScanReview } from "~/components/scan";
+import { formatDate } from "~/lib/core/format";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
+import { numberMarks } from "~/lib/timeline/labResultsForm";
+import {
+  checkLabRows,
+  isLabHere,
+  isTwoWays,
+  labReviewFields,
+  numberPicks,
+  numberReadings,
+  planLabSave,
+  unreadNumbers,
+} from "~/lib/timeline/labScan";
+
+/** A scanned report's rows, with what the group has already: each test on each day (`labsHere`). */
+export type ListedLabs = {
+  found: readonly ScanRow[];
+  pages?: { read: number; pages: number };
+  onDays: ReadonlySet<string>;
+  /** What the group has couldn't be read: the review says nothing was checked against it. */
+  unchecked?: boolean;
+};
+/** The entry the results go into: a new one, or a stored one with its own day and values. */
+export type LabsInto = { isNew: boolean; results: readonly LabResult[]; day: string };
+
+/**
+ * What a scanned lab report held, checked row by row before anything is saved: on a Lab results entry (Scan
+ * report), and from a line of Jot's, whose results make a new entry (`into` left out). A page with several dates
+ * is a report a date. A page that gave no day is never saved on one nobody chose: its day is asked once (the
+ * shared review's `day`), opening on a new entry's own day, and on none from Jot, where Add waits for it. `save`
+ * writes what the ticked rows come to; this only reads and plans.
+ */
+export function LabReportReview({
+  listed,
+  into,
+  today,
+  keptDay,
+  save,
+  onSaved,
+  onCancel,
+  ...walk
+}: {
+  listed: ListedLabs;
+  into?: LabsInto;
+  /** The day results with none printed are saved under, where a new entry is made. */
+  today: string;
+  /** The day an earlier look at this page picked for it (`keep`'s second): it opens with that one. */
+  keptDay?: string;
+  save: (plan: Extract<LabSavePlan, { mine: unknown }>, left: number) => Promise<ReviewSaved>;
+  onSaved: (count: number) => void;
+  onCancel: () => void;
+} & Pick<ComponentProps<typeof ScanReview<LabKey>>, "step" | "kept" | "keep" | "onSkip" | "readAs">) {
+  const said = useText(scan);
+  const t = useText(entrySections);
+  const kit = useText(common);
+  const flags = useText(vitalText);
+  const { locale } = useWords();
+  const [marks] = useState(() => numberMarks(locale));
+  const [found] = useState(() => checkLabRows(listed.found, marks));
+  // As the review opened: what it calls "already here" doesn't change under the person.
+  const [results] = useState(() => into?.results ?? []);
+  const isNew = into?.isNew ?? true;
+  const flagWord = (flag: LabFlag) => flags(`lab.${flag}`);
+  const { onDays } = listed;
+
+  const rules: ReviewRules<LabKey> = {
+    name: "name",
+    isHere: (values) => (isLabHere(values, results, onDays) ? "here" : false),
+    // A number that reads two ways is settled by a pick, a day nobody proved by saying it: never by a look.
+    // On a stored entry no day is asked: a look and a tick put the row on the entry's own.
+    holds: (key, values) =>
+      isTwoWays(key, values, marks) || (key === "day" && !values.day && isNew && !results.length),
+    same: ({ name, day }) => (name?.trim() ? `${labTestKey(name)}\n${day ?? ""}` : ""),
+  };
+  const count = found.length;
+  const days = [...new Set(found.flatMap(({ reading }) => reading.values.day ?? []))];
+  // No day was proved for the page (`readLabReport`): it is said once for the page. A new entry's, Jot's too, is
+  // picked in the review, and its rows tick then; a stored entry keeps its date, so there the rows go on it as
+  // they are.
+  // The same for the rows of an undated page beside a dated one, which nothing ties to it: their day is said.
+  const undated = found.filter(({ reading }) => !reading.values.day && reading.unsure.includes("day")).length;
+  const pickDay = (!days.length || undated > 0) && isNew && !results.length;
+  // Rows with no day beside dated ones: on a new entry their day is asked and they are counted apart; on a
+  // stored one they are a date of their own, the entry's by a tick.
+  const apart = pickDay && days.length > 0;
+  const dates = days.length + (undated && days.length && !pickDay ? 1 : 0);
+  const several = dates > 1;
+  const dated = apart ? count - undated : count;
+  const dayWord = (day: string) => formatDate(`${day}T00:00:00Z`, "monthDayYear", "UTC");
+  const entryDay = into?.day ?? today;
+  // Where the results go is said before anything is ticked: the day they are saved under, or an entry a date.
+  const where = found.every(({ reading }) => isLabHere(reading.values, results, onDays))
+    ? said("labs.leadHere", { count })
+    : several
+      ? said("labs.leadDates", { count: dated, dates })
+      : !days[0] && pickDay
+        ? said("labs.leadPickDay", { count })
+        : !into
+          ? said("labs.leadNew", { count: dated, day: dayWord(days[0] ?? today) })
+          : days[0] && isNew && !results.length
+            ? said("labs.leadDay", { count: dated, day: dayWord(days[0]) })
+            : said(days[0] ? "labs.leadEntryDay" : "labs.leadNoDay", { count, day: dayWord(entryDay) });
+  const whose = apart ? `${where} ${said("labs.leadUndated", { count: undated })}` : where;
+  const lead = listed.unchecked ? `${said("labs.unchecked")} ${whose}` : whose;
+  // On a stored entry a page no day was proved for goes on the entry's day. A row of an undated page beside a
+  // dated one stays as read there: unticked, its day in doubt, and the person's tick puts it on the entry.
+  const shown = pickDay || days.length ? found : labDaySaid(found, entryDay);
+  const range = ({ low, high, rangeText }: Partial<Record<LabKey, string>>) =>
+    rangeText
+      ? flags("lab.rangeWords", { range: rangeText })
+      : low && high
+        ? flags("lab.range", { low, high })
+        : low
+          ? flags("lab.rangeFrom", { low })
+          : high
+            ? flags("lab.rangeUpTo", { high })
+            : null;
+  return (
+    <ScanReview
+      {...walk}
+      found={shown}
+      pages={listed.pages}
+      rules={rules}
+      fields={labReviewFields((field) => t(`labResults.${field}`), flagWord)}
+      // A result a line, as the entry shows one: the value and its unit at the right, the range under the name.
+      compact={{
+        value: "result",
+        beside: ({ unit }) => unit ?? "",
+        mark: ({ flag }) =>
+          (LAB_FLAGS as readonly string[]).includes(flag ?? "") ? flagWord(flag as LabFlag) : "",
+        under: range,
+      }}
+      // A page with several dates is shown as it will be saved: an entry a date, the newest first.
+      groups={{
+        of: ({ day }) => day ?? "",
+        // A date that may be another report's carries the doubt's mark on each of its rows (`by`).
+        title: (day) => (day ? dayWord(day) : said("labs.noDay")),
+        by: "day",
+        count: (count) => said("labs.count", { count }),
+      }}
+      words={{
+        title: said("labs.found"),
+        lead,
+        // Earlier results a page lists are for a look, whatever their values: said once over them.
+        reason: said("labs.leadPast"),
+        add: (count) => said("labs.save", { count }),
+        summary: ({ name }) => name ?? "",
+        // A value in doubt may be right as read. A number that may be two (a mark that is a decimal's or parts
+        // thousands) is never taken on a plain yes: both are offered. A number the entry's own form would refuse
+        // can't be kept as it is: the one it can only be is offered, and with none it can only be retyped.
+        ask: (key, values) => {
+          const value = values[key];
+          if (!value) return null;
+          const picks = numberPicks(key, values, marks);
+          if (picks.length) return { said: said("labs.askWhich", { value }), picks };
+          if (!unreadNumbers(values, marks).includes(key))
+            return { said: said("labs.ask", { value }), yes: said("labs.yes", { value }) };
+          const likely = numberReadings(value, marks)[0];
+          return likely
+            ? {
+                said: said("labs.askLikely", { value, likely: likely.label }),
+                yes: said("labs.yes", { value: likely.label }),
+                value: likely.value,
+              }
+            : { said: said("labs.askRead", { value }) };
+        },
+        hereMore: (count) => said("labs.here", { count }),
+      }}
+      day={pickDay ? { label: said("labs.dayLabel"), value: keptDay ?? null, settles: "day" } : undefined}
+      save={async (rows, left, all) => {
+        const plan = planLabSave({
+          ticked: rows,
+          days: all.flatMap(({ values }) => (values.day ? [values.day] : [])),
+          // As the page was read: a look (Done) clears a row's doubt, never what the page is.
+          undated: undated > 0,
+          entry: { isNew, results, ...(into && { day: into.day }) },
+          marks,
+          words: {
+            thousands: t("labResults.thousands"),
+            notNumber: t("labResults.notNumber"),
+            generic: kit("errors.generic"),
+            tooMany: said("labs.tooMany"),
+            twoWays: said("labs.twoWays"),
+            noDay: said("labs.noDayYet"),
+          },
+        });
+        return "failed" in plan ? plan : save(plan, left);
+      }}
+      onSaved={onSaved}
+      onCancel={onCancel}
+    />
+  );
+}
