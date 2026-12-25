@@ -1,3 +1,5 @@
+import type { ReactNode } from "react";
+
 /** The outline's corners: white, as a camera's guide draws them. */
 const CORNERS = [
   "top-0 left-0 rounded-tl-[inherit] border-t-[3px] border-l-[3px]",
@@ -29,7 +31,7 @@ const SIZES: Record<OutlineSize, string> = {
  * cuts nothing: what stands outside it is read all the same. White corners, the outside dimmed. It takes the
  * room a column leaves it (the picture above the band at its foot), so the band never covers its corners.
  */
-export function ScanOutline({ size = "small" }: { size?: OutlineSize }) {
+export function ScanOutline({ size = "small", children }: { size?: OutlineSize; children?: ReactNode }) {
   return (
     <div
       aria-hidden="true"
@@ -37,7 +39,7 @@ export function ScanOutline({ size = "small" }: { size?: OutlineSize }) {
     >
       <div
         data-scan-outline={size}
-        className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 shadow-[0_0_0_100vmax_rgb(0_0_0/0.33)] motion-safe:transition-all motion-safe:duration-300 ${SIZES[size]}`}
+        className={`@container-[size] absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 shadow-[0_0_0_100vmax_rgb(0_0_0/0.33)] motion-safe:transition-all motion-safe:duration-300 ${SIZES[size]}`}
       >
         {CORNERS.map((corner) => (
           <span
@@ -45,6 +47,8 @@ export function ScanOutline({ size = "small" }: { size?: OutlineSize }) {
             className={`absolute size-8 border-white drop-shadow-[0_0_2px_rgb(0_0_0/0.6)] ${corner}`}
           />
         ))}
+        {/* What is drawn inside it (the example drawings), in the outline's own size. */}
+        {children}
       </div>
     </div>
   );

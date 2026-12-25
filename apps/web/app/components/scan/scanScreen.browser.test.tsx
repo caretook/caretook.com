@@ -818,6 +818,7 @@ describe("where devices are read too", () => {
             nothing: "Nothing here.",
           }}
           device={{
+            kinds: ["cuff", "scale"],
             onPhoto: (picture) => (taken.push(picture), setCount(taken.length)),
             strip: <p data-test-strip="">{count} taken</p>,
             count,
@@ -857,6 +858,22 @@ describe("where devices are read too", () => {
     await button("Done").click();
     expect(onCheck).toHaveBeenCalledOnce();
     expect(onDone).not.toHaveBeenCalled();
+  });
+
+  test("example drawings turn in the outline as it opens: what this phone scans, gone once words are in view", async () => {
+    await openWith();
+    const drawn = () =>
+      [...document.querySelectorAll("[data-scan-outline] [data-scan-example]")].map((one) =>
+        one.getAttribute("data-scan-example"),
+      );
+    // A device every other one, a bottle between: this place reads no list.
+    await expect.poll(drawn).toEqual(["cuff", "bottle", "scale", "bottle"]);
+    capture.show({ lines: [{ text: "SOMETHING" }] });
+    await expect.poll(drawn).toEqual([]);
+    // Gone for the sitting: an empty picture again brings none back.
+    capture.show({ lines: [] });
+    await expect.poll(() => document.querySelector("[data-scan-line]")).toBeNull();
+    expect(drawn()).toEqual([]);
   });
 
   test("a device's photo after the camera took something for a label: the label is let go, and Done opens the check", async () => {
