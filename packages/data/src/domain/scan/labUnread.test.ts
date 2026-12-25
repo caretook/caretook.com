@@ -3402,6 +3402,12 @@ describe("what a second reader set to break the ordinary-report rules found", ()
         "Glucose\t95\t\t70-99\tmg/dL",
       ).map(([row]) => row),
     ).toEqual(["Glucose 95 mg/dL 70-99"]);
+    // A bound to be over said after its number is one too.
+    for (const bound of ["30 or more", "30 or higher", "30 o más"])
+      expect(
+        rows(D, H, `Vitamin D\tNone\t\t${bound}\tng/mL`, "Glucose\t95\t\t70-99\tmg/dL"),
+        bound,
+      ).toHaveLength(1);
     expect(
       rows(
         D,
@@ -3517,6 +3523,11 @@ describe("what a second reader set to break the ordinary-report rules found", ()
     expect(
       ticked(D, "Test\tResult", "Reference Range", "Adult: Negative", "HIV Antibody\tNegative", "Positive"),
     ).toEqual([]);
+    for (const words of ["Adult: Negative/Trace", "Adult: Negative or Trace"])
+      expect(
+        ticked(D, "Test\tResult", "Reference Range", words, "Urine Protein\tNegative", "Positive"),
+        words,
+      ).toEqual([]);
     // An arrow apart from its word, after a result's own label, is a value still.
     expect(
       rows(

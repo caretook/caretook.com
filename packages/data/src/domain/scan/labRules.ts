@@ -1321,7 +1321,8 @@ const explains = (row: PageRow) =>
 /** A name that ends on a footnote's sign: a dagger, a star or a raised digit, against it or a space away. */
 const FOOT_SIGN = /^(.*[\p{L}0-9)\]])\s*((?:[†‡§*]|[⁰¹²³⁴⁵⁶⁷⁸⁹]+)(?:[,\s]?(?:[†‡§*]|[⁰¹²³⁴⁵⁶⁷⁸⁹]+)){0,2})$/u;
 /** A range that is a bound to be over: what is measured there is an amount, never "None". */
-const OVER_BOUND = /^(?:>|≥|=>|over|above|greater than|more than|at least|mayor|mas de|sobre)/i;
+const OVER_BOUND =
+  /^(?:>|≥|=>|over|above|greater than|more than|at least|mayor|mas de|sobre)|\d\s*(?:\+|(?:or|and|o|y) (?:more|higher|greater|above|over|up|mas|mayor|superior))$/i;
 /** A heading of a table that is no lab's: of medicines, vitals, shots, allergies. */
 const NOT_LAB_HEAD =
   /^(?:medications?|medicines?|drugs?|dose|dosage|strength|route|frequency|sig|directions|instructions|refills?|quantity|qty|prescriber|pharmacy|vaccines?|immunizations?|vitals?(?: signs?)?|readings?|allerg(?:y|ies|ens?)|reactions?|severity|procedures?|diagnos[ie]s|problems?|conditions?|medicamentos?|dosis|via|frecuencia|vacunas?|alergias?)$/;
@@ -3134,7 +3135,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       if (
         rows[k]!.cells.length === 1 &&
         /^[^:\d]+:\s*\S/.test(line) &&
-        isWhole(RESULT_WORDS, line.replace(/^[^:]+:\s*/, ""))
+        isResultWords(line.replace(/^[^:]+:\s*/, ""))
       )
         return true;
       if (tableRow(rows[k]!, from).some(({ values }) => !!values.name)) return false;
