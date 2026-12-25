@@ -15,9 +15,10 @@ import { ScanExamples } from "./ScanExamples";
  * One small outline for every device, whatever opened the camera, to fill with the device's SCREEN: measured on
  * the user's photos, a screen that fills most of the cut is read right, and one that is a third of it is left
  * empty however many pixels it has. No outline by kind: a person snaps a cuff, an oximeter and a thermometer one
- * after another without saying which.
+ * after another without saying which. One shape on every phone, sized from the picture's width alone: a share
+ * of its height would flatten the outline, and the cut with it, on a short phone.
  */
-const FAR = { width: 0.46, height: 0.42 };
+const FAR = { width: 0.46, tall: 0.9 };
 /** How long "Got it" stands in the band after a photo, in milliseconds: long enough to read, gone before the next. */
 const GOT_MS = 900;
 
@@ -123,7 +124,7 @@ export function DisplayCamera({
                 data-display-outline=""
                 // The picture outside the outline is dimmed, so white corners show on a pale device too; inside is clear.
                 className="@container-[size] absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rounded-2xl shadow-[0_0_0_100vmax_rgb(0_0_0/0.33)]"
-                style={{ width: `${FAR.width * 100}%`, height: `${FAR.height * 100}%` }}
+                style={{ width: `${FAR.width * 100}%`, aspectRatio: `1 / ${FAR.tall}` }}
               >
                 {CORNERS.map((corner) => (
                   <span
