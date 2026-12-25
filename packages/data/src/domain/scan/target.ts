@@ -102,6 +102,8 @@ export type ScanRow<Key extends string = string> = {
     lines: readonly string[];
     /** The order of directions isn't proved either, on a page held for lines too. */
     order?: true;
+    /** With `ListLists.ask`, on a page it doesn't ask of: the lines in which the rules see a stop or a change. */
+    changes?: readonly string[];
   };
 };
 

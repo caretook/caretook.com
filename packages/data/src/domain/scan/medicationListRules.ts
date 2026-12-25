@@ -3503,6 +3503,8 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
    * dose, a time of day, a way in, how or how often it is taken: whose it is nobody knows, so no "No" may tick
    * the rows), a medicine nobody read inside another's block, or no line left to show.
    */
+  /** The held lines in which the rules see a stop or a change themselves: the screen marks them. */
+  let tripped: string[] = [];
   const asked = ((): string[] | null => {
     if (!lists.ask) return null;
     const held = [...untied.entries()];
@@ -3515,7 +3517,8 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
       STRUCK.test(line) ||
       CROSS.test(line) ||
       CHANGE_SEEN.test(line);
-    if (lines.some(change)) return null;
+    tripped = lines.filter(change);
+    if (tripped.length) return null;
     // A grid of days or times of day: what stands in its cells is how each row is taken, and no row reads whole.
     const dayOrTime = (text: string) => {
       const said = words(text).join(" ");
@@ -3532,11 +3535,19 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
         (words(row.text).length >= 3 && words(row.text).every((word) => dayOrTime(word))),
     );
     if (grid) return null;
-    // A medicine's own first line is its row's, and that row waits on it.
+    // A held line that is a medicine's own says more than the medicine, and what it says may be of another row
+    // ("new, the one above is out"): it is no line to show as "not part of a medication", so nothing is asked.
+    // (A line under a medicine that no value took is shown, and that row waits for a look.)
     const own = new Set(
-      found.filter((row) => row.reading.values.strength).map((row) => row.source.split("\n")[0]!.trim()),
+      found.flatMap((row) =>
+        row.source
+          .split("\n")
+          .map((line) => line.trim())
+          .filter((line, at) => at === 0 || strengthIn(line) !== null),
+      ),
     );
-    const shown = lines.filter((line) => !own.has(line.trim()));
+    if (lines.some((line) => own.has(line.trim()))) return null;
+    const shown = lines;
     const part = (line: string) =>
       strengthIn(line) !== null ||
       startsDirections(line) ||
@@ -3572,9 +3583,11 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
       } else found[at] = { ...row, doubt: whole ? "page" : "unsure", why };
       continue;
     }
-    const why: PageDoubt = headings
+    const held: PageDoubt = headings
       ? { kind: "heading", lines: headings[at]! }
       : whyOf(untied.get(foundOn[at]!)!, foundOn[at]!);
+    const changes = held.kind === "state" ? held.lines : held.kind === "unread" ? tripped : [];
+    const why: PageDoubt = lists.ask && changes.length ? { ...held, changes } : held;
     if (!row.doubt) found[at] = { ...row, doubt: "page", why };
     else {
       // A row with a doubt of its own keeps it, and carries what holds its page too, so the line is shown over

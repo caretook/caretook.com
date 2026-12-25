@@ -160,6 +160,63 @@ describe("a medicine nobody read", () => {
   });
 });
 
+describe("a medicine's own line that says more than the medicine", () => {
+  // Words on one row that speak of another ("the one above is out") hold the page, and that line is the row's
+  // own: it is no line to show as "not part of a medication", so nothing is asked and no No ticks the other.
+  const OVER = "Cedar Hollow Family Practice";
+  const said = (page: readonly string[]) => [question(page), byNo(page)];
+  it.each([
+    " (new, the one above is out)",
+    ", supplants the one above",
+    ", takes over from the sugar pill above",
+    "; the one above has done its job",
+    ", she takes this and not the one above",
+  ])("a line each: %s", (tail) => {
+    const page = [OVER, DASHED[0]!, "Glipizide 5 mg - 1 tablet daily", DASHED[1]! + tail, DASHED[2]!];
+    expect(said(page)).toEqual([null, []]);
+  });
+
+  it("numbered, in Spanish, and a pharmacy's two lines", () => {
+    expect(
+      said([
+        OVER,
+        NUMBERED[0]!,
+        "2. Glipizide 5 mg: take 1 tablet daily",
+        "3. Metformin 500 mg: take 1 tablet twice daily, new, was #2",
+      ]),
+    ).toEqual([null, []]);
+    expect(
+      said([
+        OVER,
+        "Lisinopril 10 mg - 1 tableta al día",
+        "Glipizida 5 mg - 1 tableta al día",
+        "Metformina 500 mg - 1 tableta dos veces al día, sustituye a la de arriba",
+      ]),
+    ).toEqual([null, []]);
+    expect(
+      said([
+        OVER,
+        ...TWO_LINES.slice(0, 2),
+        "GLIPIZIDE 5 MG TABLET",
+        "Take 1 tablet daily",
+        "METFORMIN 500 MG TABLET (takes over from the one above)",
+        "Take 1 tablet twice daily",
+      ]),
+    ).toEqual([null, []]);
+  });
+
+  it("a table's note cell", () => {
+    const page = [
+      OVER,
+      "Medication\tDose\tDirections\tNotes",
+      "Lisinopril\t10 mg\t1 tablet daily\t",
+      "Glipizide\t5 mg\t1 tablet daily\t",
+      "Metformin\t500 mg\t1 tablet twice daily\tnew, the one above is out",
+    ];
+    expect(byNo(page)).toEqual([]);
+  });
+});
+
 describe("what a No never ticks", () => {
   const OVER = ["Cedar Hollow Family Practice"];
 
