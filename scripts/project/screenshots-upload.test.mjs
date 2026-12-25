@@ -10,7 +10,9 @@ import { SCREENSHOTS, screenshotFrame } from "../../apps/web/app/routes/marketin
 import {
   MANIFEST_FILE,
   MAX_BYTES,
+  PREVIEW_PATH,
   SCREENSHOTS_FILE,
+  checkUpload,
   formatManifest,
   manifestSource,
   mergeManifest,
@@ -18,6 +20,7 @@ import {
   pictureFile,
   pictureNames,
   pictureOf,
+  standInNames,
   uploadName,
   webpSize,
 } from "./screenshots-upload.mjs";
@@ -166,6 +169,35 @@ describe("mergeManifest", () => {
     const other = "https://other.example.com";
     const moved = four("live-now", "x").map((u) => ({ ...u, url: u.url.replace(ORIGIN, other) }));
     expect(() => mergeManifest(old, moved, other)).toThrow(/upload every picture again/);
+  });
+});
+
+describe("a preview", () => {
+  const old = mergeManifest({}, [...four("members", "aaaa1111"), ...four("vitals", "bbbb2222")], ORIGIN);
+  const preview = (name, language = "en") =>
+    four(name, "x", language).map((u) => ({ ...u, url: PREVIEW_PATH + pictureFile(u) }));
+  const previewed = mergeManifest(old, preview("easy-list"), ORIGIN);
+
+  it("merges beside uploaded pictures, which keep their host, and an upload replaces it", () => {
+    expect(previewed.members).toEqual(old.members);
+    expect(previewed["easy-list"]?.en?.dark[840]).toBe("/picture-preview/easy-list-dark-840.webp");
+    expect(manifestSource(previewed)).toContain(`SCREENSHOT_ORIGIN: string | null = "${ORIGIN}"`);
+    const uploaded = mergeManifest(previewed, four("easy-list", "cccc3333"), ORIGIN);
+    expect(manifestSource(uploaded)).not.toContain(PREVIEW_PATH);
+  });
+
+  it("left behind by an upload, in one language even, is refused by name", () => {
+    expect(() => checkUpload(previewed, four("vitals", "x"), [])).toThrow(/easy-list \(en\)/);
+    expect(() => checkUpload(previewed, four("easy-list", "x"), [])).not.toThrow();
+    const both = mergeManifest(previewed, preview("easy-list", "es"), ORIGIN);
+    expect(() => checkUpload(both, four("easy-list", "x"), [])).toThrow(/easy-list \(es\)/);
+  });
+
+  it("aside, a stand-in is never uploaded, and the entries say which are", () => {
+    expect(() => checkUpload(old, four("vitals", "x"), ["vitals", "todos"])).toThrow(/^vitals: a stand-in/);
+    expect(() => checkUpload(old, four("vitals", "x"), ["todos"])).not.toThrow();
+    const entries = Object.entries(SCREENSHOTS).filter(([, shot]) => "standIn" in shot);
+    expect(standInNames(readFileSync(SCREENSHOTS_FILE, "utf8"))).toEqual(entries.map(([name]) => name));
   });
 });
 

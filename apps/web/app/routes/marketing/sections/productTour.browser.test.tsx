@@ -366,7 +366,7 @@ test("a trackpad's move on a copy puts the track on the real view at once, not o
 // On a phone a longer text puts its picture lower; the booklet's picture is wide and short, in a flipped group.
 test("the round buttons stand clear of, and halfway up, Features' pictures, and nothing scrolls sideways", async () => {
   await openMarketing("/features", { width: 320 });
-  const [first] = content.groups;
+  const first = content.groups.find((g) => g.id === "planning");
   const helpers = content.groups.find((g) => g.sections.some((s) => s.id === "booklet"));
   if (!first || !helpers) throw new Error("no group");
   const length = (s: (typeof first.sections)[number]) => s.paragraphs.join("").length;
@@ -386,6 +386,22 @@ test("the round buttons stand clear of, and halfway up, Features' pictures, and 
   await beside(first, short?.id);
   await beside(helpers, "booklet");
 });
+
+// A near-square picture is wider than a phone's, so it leaves the buttons the least room.
+test.each(["home", "features"] as const)(
+  "the round buttons stand clear of a near-square picture on %s's look, and nothing scrolls sideways",
+  async (layout) => {
+    await page.viewport(320, 900);
+    const image = { name: "easy-list", alt: "A list" } as const;
+    const views: TourView[] = ["a", "b"].map((id) => ({ id, label: id, body: [id], image }));
+    await renderInRouter(<ProductTour id="pairs" heading="Pairs" views={views} layout={layout} />);
+    for (const width of [320, 1280]) {
+      await page.viewport(width, 900);
+      await besidePicture("pairs");
+      expect(scrollsSideways(), `at ${width}`).toBe(false);
+    }
+  },
+);
 
 test("the pressed switch's underline, the app tabs' own, slides from the switch pressed before; under reduced motion a change is there at once", async () => {
   await openMarketing("/", { width: 1280 });

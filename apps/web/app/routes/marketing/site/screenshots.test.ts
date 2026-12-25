@@ -27,24 +27,30 @@ const used: [string, ScreenshotRef][] = [
 describe("screenshots", () => {
   it("every picture a page uses is uploaded in English and Spanish, both themes at 420 and 840, on the manifest's host", () => {
     expect(SCREENSHOT_ORIGIN).toMatch(/^https:\/\//);
+    const faults = new Set<string>();
     for (const [where, ref] of used) {
+      const shot: ScreenshotEntry = SCREENSHOTS[ref.name];
+      if (shot.standIn) faults.add(`${where}: ${ref.name} is a stand-in`);
       for (const [lang, tag] of [
         ["en", ""],
         ["es", "-es"],
       ] as const) {
         const urls = SCREENSHOT_MANIFEST[ref.name]?.[lang];
-        expect(urls, `${where}: ${ref.name} ${lang}`).toBeDefined();
+        if (!urls) faults.add(`${where}: no ${ref.name} in ${lang}`);
         for (const theme of ["light", "dark"] as const) {
           for (const width of [420, 840] as const) {
-            const url = urls?.[theme][width] ?? "";
-            expect(url, `${where}: ${ref.name} ${lang} ${theme} ${width}`).toMatch(
-              new RegExp(`/${ref.name}-${theme}-${width}${tag}-[0-9a-f]{8}\\.webp$`),
-            );
+            const url = urls?.[theme][width];
+            const stored = new RegExp(`/${ref.name}-${theme}-${width}${tag}-[0-9a-f]{8}\\.webp$`);
+            if (url && !stored.test(url)) faults.add(`${where}: ${ref.name} in ${lang} isn't uploaded`);
           }
         }
       }
     }
-    for (const url of screenshotFiles()) expect(new URL(url).origin, url).toBe(SCREENSHOT_ORIGIN);
+    // A preview's path is on no host, whether or not a page uses the picture.
+    for (const url of screenshotFiles())
+      if (!url.startsWith(`${SCREENSHOT_ORIGIN}/`))
+        faults.add(`not on the host: ${url.replace(/-(light|dark)-.*/, "")}`);
+    expect([...faults]).toEqual([]);
   });
 
   it("gives each theme a srcset of both widths, and the light 420 as the plain src", () => {

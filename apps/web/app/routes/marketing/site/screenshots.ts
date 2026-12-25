@@ -15,12 +15,17 @@ import { SCREENSHOT_MANIFEST, type ScreenshotUrls } from "./screenshotManifest";
 
 export { SCREENSHOT_FRAMES, type ScreenshotFrame } from "./screenshotFrames";
 
-/** A picture's entry: what it shows, and its frame when not a phone. */
-export type ScreenshotEntry = { label: string; frame?: ScreenshotFrame };
+/**
+ * A picture's entry: what it shows, and its frame when not a phone. A
+ * `standIn` shows a screen the app doesn't have yet: the generator stamps it,
+ * the uploader refuses it, and a page using it fails screenshots.test.ts.
+ */
+export type ScreenshotEntry = { label: string; frame?: ScreenshotFrame; standIn?: true };
 
 /**
- * Every picture, by name: what it shows, and its frame (a phone unless it
- * says `desktop`). One entry a line: the uploader reads the names as text.
+ * Every picture, by name: what it shows, its frame (a phone unless it names
+ * another) and whether it's a stand-in. One entry a line: the uploader reads
+ * them as text.
  */
 export const SCREENSHOTS = {
   "timeline-rows": { label: "The timeline" },
@@ -47,6 +52,11 @@ export const SCREENSHOTS = {
   "easy-mode": { label: "The timeline in Easy mode" },
   assistants: { label: "A chat with Claude using Caretook" },
   offline: { label: "The timeline while offline" },
+  "easy-jot": { label: "A spoken line, and its entries on the timeline", frame: "pair" },
+  "easy-reading": { label: "A cuff's screen, and its numbers filled in", frame: "pair", standIn: true },
+  "easy-bottle": { label: "A bottle's label, and its details to check", frame: "pair" },
+  "easy-list": { label: "A printed list, and its medicines to tick", frame: "pair" },
+  "easy-lab": { label: "A lab report, and its rows to check", frame: "pair" },
 } as const satisfies Record<string, ScreenshotEntry>;
 
 export type ScreenshotName = keyof typeof SCREENSHOTS;

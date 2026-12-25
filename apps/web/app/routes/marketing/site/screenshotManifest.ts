@@ -131,6 +131,94 @@ export const SCREENSHOT_MANIFEST: Partial<Record<ScreenshotName, ScreenshotUrls>
       },
     },
   },
+  "easy-bottle": {
+    en: {
+      light: {
+        "420": "/picture-preview/easy-bottle-light-420.webp",
+        "840": "/picture-preview/easy-bottle-light-840.webp",
+      },
+      dark: {
+        "420": "/picture-preview/easy-bottle-dark-420.webp",
+        "840": "/picture-preview/easy-bottle-dark-840.webp",
+      },
+    },
+    es: {
+      light: {
+        "420": "/picture-preview/easy-bottle-light-420.es.webp",
+        "840": "/picture-preview/easy-bottle-light-840.es.webp",
+      },
+      dark: {
+        "420": "/picture-preview/easy-bottle-dark-420.es.webp",
+        "840": "/picture-preview/easy-bottle-dark-840.es.webp",
+      },
+    },
+  },
+  "easy-jot": {
+    en: {
+      light: {
+        "420": "/picture-preview/easy-jot-light-420.webp",
+        "840": "/picture-preview/easy-jot-light-840.webp",
+      },
+      dark: {
+        "420": "/picture-preview/easy-jot-dark-420.webp",
+        "840": "/picture-preview/easy-jot-dark-840.webp",
+      },
+    },
+    es: {
+      light: {
+        "420": "/picture-preview/easy-jot-light-420.es.webp",
+        "840": "/picture-preview/easy-jot-light-840.es.webp",
+      },
+      dark: {
+        "420": "/picture-preview/easy-jot-dark-420.es.webp",
+        "840": "/picture-preview/easy-jot-dark-840.es.webp",
+      },
+    },
+  },
+  "easy-lab": {
+    en: {
+      light: {
+        "420": "/picture-preview/easy-lab-light-420.webp",
+        "840": "/picture-preview/easy-lab-light-840.webp",
+      },
+      dark: {
+        "420": "/picture-preview/easy-lab-dark-420.webp",
+        "840": "/picture-preview/easy-lab-dark-840.webp",
+      },
+    },
+    es: {
+      light: {
+        "420": "/picture-preview/easy-lab-light-420.es.webp",
+        "840": "/picture-preview/easy-lab-light-840.es.webp",
+      },
+      dark: {
+        "420": "/picture-preview/easy-lab-dark-420.es.webp",
+        "840": "/picture-preview/easy-lab-dark-840.es.webp",
+      },
+    },
+  },
+  "easy-list": {
+    en: {
+      light: {
+        "420": "/picture-preview/easy-list-light-420.webp",
+        "840": "/picture-preview/easy-list-light-840.webp",
+      },
+      dark: {
+        "420": "/picture-preview/easy-list-dark-420.webp",
+        "840": "/picture-preview/easy-list-dark-840.webp",
+      },
+    },
+    es: {
+      light: {
+        "420": "/picture-preview/easy-list-light-420.es.webp",
+        "840": "/picture-preview/easy-list-light-840.es.webp",
+      },
+      dark: {
+        "420": "/picture-preview/easy-list-dark-420.es.webp",
+        "840": "/picture-preview/easy-list-dark-840.es.webp",
+      },
+    },
+  },
   "easy-mode": {
     en: {
       light: {
@@ -158,6 +246,28 @@ export const SCREENSHOT_MANIFEST: Partial<Record<ScreenshotName, ScreenshotUrls>
           "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/easy-mode-dark-420-es-1db16aee.webp",
         "840":
           "https://ypbxacpnnsoebiwt.public.blob.vercel-storage.com/marketing/screenshots/easy-mode-dark-840-es-a73991f5.webp",
+      },
+    },
+  },
+  "easy-reading": {
+    en: {
+      light: {
+        "420": "/picture-preview/easy-reading-light-420.webp",
+        "840": "/picture-preview/easy-reading-light-840.webp",
+      },
+      dark: {
+        "420": "/picture-preview/easy-reading-dark-420.webp",
+        "840": "/picture-preview/easy-reading-dark-840.webp",
+      },
+    },
+    es: {
+      light: {
+        "420": "/picture-preview/easy-reading-light-420.es.webp",
+        "840": "/picture-preview/easy-reading-light-840.es.webp",
+      },
+      dark: {
+        "420": "/picture-preview/easy-reading-dark-420.es.webp",
+        "840": "/picture-preview/easy-reading-dark-840.es.webp",
       },
     },
   },

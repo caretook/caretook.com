@@ -168,8 +168,8 @@ function ViewText({ view, className }: { view: TourView; className?: string }) {
 }
 
 /**
- * A phone picture is sized to the screen's height; a desktop one takes the
- * column. With `beside` (round buttons stand beside it) each frame leaves 2 rem
+ * A phone picture is sized to the screen's height, a pair by its own width; a
+ * desktop one takes the column. With `beside` (round buttons stand beside it) each frame leaves 2 rem
  * each side for them, at every width.
  */
 function ViewPicture({
@@ -184,10 +184,12 @@ function ViewPicture({
   beside: boolean;
 }) {
   if (!view.image) return null;
-  const wide = screenshotFrame(view.image.name) === "desktop";
+  const frame = screenshotFrame(view.image.name);
+  const wide = frame === "desktop";
+  const width = { desktop: "w-full", pair: PAIR_WIDTH, phone: look.picture }[frame];
   return (
     <div className={`${SAMPLE} ${beside ? "px-8" : wide ? "px-2" : "min-[901px]:px-5"}`}>
-      <Screenshot image={view.image} eager={eager} className={wide ? "w-full" : look.picture} />
+      <Screenshot image={view.image} eager={eager} className={width} />
     </div>
   );
 }
@@ -326,6 +328,8 @@ const STEPS =
   "absolute inset-x-[max(-0.75rem,calc(var(--edge)-2.75rem))] flex h-0 items-center justify-between";
 // 36 px drawn in a 44 px target. The frame gives `main`'s buttons another height, corner and shadow.
 const STEP = "size-9! min-h-0! rounded-full! shadow-md!";
+/** A pair's width: the column's, up to a size its small print still reads at. */
+const PAIR_WIDTH = "w-[min(100%,420px)] min-[901px]:w-[min(100%,440px)]";
 const PANEL =
   "relative min-w-0 flex-[0_0_100%] snap-start max-[901px]:flex max-[901px]:flex-col max-[901px]:px-px";
 const SAMPLE =
