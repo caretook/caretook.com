@@ -711,6 +711,21 @@ describe("a label or a page", () => {
     expect(document.querySelector("[data-scan-page]")).toBeNull();
   });
 
+  // m405 (a): the stopped camera said "Start over" and showed no such button where one scan follows another.
+  test("a camera that stopped has its Start over: before anything is seen, and with a bottle in hand", async () => {
+    await start();
+    capture.end("left");
+    await expect.element(page.getByText(/^The scan stopped when you left the app/)).toBeVisible();
+    await userEvent.click(inScan("Start over"));
+    await expect.poll(() => capture.starts).toBe(2);
+    await expect.poll(() => capture.running).toBe(true);
+    await expect.poll(() => (capture.show(LABEL), lit())).toBe("label");
+    capture.end("failed");
+    await expect.element(page.getByText(/^The camera stopped/)).toBeVisible();
+    await userEvent.click(inScan("Start over"));
+    await expect.poll(() => capture.starts).toBe(3);
+  });
+
   test("Page by hand shows the steps with no card and reads nothing; Start over forgets the choice", async () => {
     await start();
     await expect.poll(() => (capture.show(LABEL), read())).toBe(9);

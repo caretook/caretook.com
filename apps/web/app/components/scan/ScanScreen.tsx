@@ -556,7 +556,10 @@ function Screen<Kind extends string>({
                   value={scan.kind ?? null}
                   onChange={scan.choose}
                 />
-                {another && note.kind === "read" && scan.kind === "label" && startOver}
+                {/* A stopped camera says "Start over": the button is here whatever was in hand (m405). */}
+                {another &&
+                  (note.kind === "stopped" || (note.kind === "read" && scan.kind === "label")) &&
+                  startOver}
               </div>
             )}
             {!hasCamera && <p>{words.how}</p>}
