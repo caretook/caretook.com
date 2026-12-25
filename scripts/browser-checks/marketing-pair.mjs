@@ -18,11 +18,15 @@ export const LABEL = {
   patient: "EDITH ASHGROVE",
   medicine: "OMEPRAZOLE 20 MG CAPSULES",
   directions: "Take 1 capsule by mouth every morning",
-  count: "QTY: 30   REFILLS: 2",
+  count: "QTY: 30",
 };
 
-/** The printed list: the first is one she already takes. */
-export const LIST = ["Metformin 500 mg", "Loratadine 10 mg", "Magnesium oxide 400 mg"];
+/** The printed list, in the order the app lists them: the last is one she already takes. */
+export const LIST = [
+  "Aspirin 81 mg every morning",
+  "Atorvastatin 20 mg every evening",
+  "Calcium with vitamin D 600 mg",
+];
 
 /** The report's rows: test, value, unit, range. */
 export const LAB = {
@@ -30,7 +34,6 @@ export const LAB = {
   rows: [
     ["Glucose", "98", "mg/dL", "70-99"],
     ["Potassium", "4.2", "mmol/L", "3.5-5.1"],
-    ["Hemoglobin", "13.1", "g/dL", "12.0-15.5"],
   ],
 };
 
@@ -121,7 +124,7 @@ export function pairPage(name, { result, language, standIn = false }) {
     td { border-top: 1px solid #d1d5db; } td:nth-child(n + 2) { text-align: right; } td:nth-child(2) { font-weight: 700; }
   </style><body>
   <div class="source">${SOURCES[name]?.(language) ?? ""}</div>
-  <div class="then"><span>${name === "easy-jot" ? words.saved : words.check}</span><span aria-hidden="true">↓</span></div>
+  <div class="then"><span>${["easy-jot", "easy-list"].includes(name) ? words.saved : words.check}</span><span aria-hidden="true">↓</span></div>
   <div class="result"><img alt="" src="${result}">${standIn ? `<span class="stamp">${words.standIn}</span>` : ""}</div>
   </body></html>`;
 }

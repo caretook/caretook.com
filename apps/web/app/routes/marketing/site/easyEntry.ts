@@ -55,7 +55,7 @@ export const easyEntryWays: EasyEntryWay[] = [
     text: "In the iPhone app, take a photo of the blood pressure cuff or the pulse oximeter. The numbers fill in beside the photo, so you can check them before you save.",
     image: {
       name: "easy-reading",
-      alt: "A blood pressure cuff's screen showing 128, 76 and a pulse of 68, and under it the same three numbers filled in, ready to check.",
+      alt: "A blood pressure cuff's screen showing 128, 76 and a pulse of 68, and under it the numbers filled in, ready to check.",
     },
   },
   {
@@ -77,7 +77,7 @@ export const easyEntryWays: EasyEntryWay[] = [
     text: "Start with a printed medication list or a page of doctors’ names and numbers. Take a photo in the phone app, or paste it or open a PDF on the website, then tick what to add.",
     image: {
       name: "easy-list",
-      alt: "A printed list of three medicines, and under it the same three to add: two ticked, and one left out because it's already on Grandma Edie's list.",
+      alt: "A printed list of three medicines, and under it the same three among Grandma Edie's medications, each with its strength.",
     },
   },
   {
@@ -88,7 +88,7 @@ export const easyEntryWays: EasyEntryWay[] = [
     text: "Take a photo of a report in the phone app, or paste the results or open a PDF on the website. Each test, value, and range becomes a row to check.",
     image: {
       name: "easy-lab",
-      alt: "A printed lab report with glucose, potassium and hemoglobin, and under it a row for each, with its value and range, and the date, ready to check.",
+      alt: "A printed lab report with glucose and potassium, and under it a row for each, with its value and range, and the date, ready to check.",
     },
   },
 ];

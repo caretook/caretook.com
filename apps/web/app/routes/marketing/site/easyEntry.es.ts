@@ -33,7 +33,7 @@ export const easyEntryWaysEs: EasyEntryWay[] = [
     text: "En la app para iPhone, toma una foto del tensiómetro o del oxímetro de pulso. Los números aparecen junto a la foto, para que los revises antes de guardar.",
     image: {
       name: "easy-reading",
-      alt: "La pantalla de un tensiómetro con 128, 76 y un pulso de 68, y debajo los mismos tres números ya escritos, listos para revisar.",
+      alt: "La pantalla de un tensiómetro con 128, 76 y un pulso de 68, y debajo los números ya escritos, listos para revisar.",
     },
   },
   {
@@ -55,7 +55,7 @@ export const easyEntryWaysEs: EasyEntryWay[] = [
     text: "Empieza con una lista impresa de medicamentos o una hoja con los nombres y teléfonos de los médicos. Toma una foto en la app del teléfono, o pégala o abre un PDF en el sitio web, y marca lo que quieras agregar.",
     image: {
       name: "easy-list",
-      alt: "Una lista impresa de tres medicamentos, y debajo los mismos tres para agregar: dos marcados, y uno sin marcar porque ya está en la lista de Grandma Edie.",
+      alt: "Una lista impresa de tres medicamentos, y debajo los mismos tres entre los medicamentos de Grandma Edie, cada uno con su concentración.",
     },
   },
   {
@@ -66,7 +66,7 @@ export const easyEntryWaysEs: EasyEntryWay[] = [
     text: "Toma una foto de un informe en la app del teléfono, o pega los resultados o abre un PDF en el sitio web. Cada prueba, valor y rango se convierte en una fila para revisar.",
     image: {
       name: "easy-lab",
-      alt: "Un informe de laboratorio impreso con glucosa, potasio y hemoglobina, y debajo una fila para cada uno, con su valor y rango, y la fecha, listos para revisar.",
+      alt: "Un informe de laboratorio impreso con glucosa y potasio, y debajo una fila para cada uno, con su valor y rango, y la fecha, listos para revisar.",
     },
   },
 ];

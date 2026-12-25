@@ -55,7 +55,7 @@ export const SCREENSHOTS = {
   "easy-jot": { label: "A spoken line, and its entries on the timeline", frame: "pair" },
   "easy-reading": { label: "A cuff's screen, and its numbers filled in", frame: "pair", standIn: true },
   "easy-bottle": { label: "A bottle's label, and its details to check", frame: "pair" },
-  "easy-list": { label: "A printed list, and its medicines to tick", frame: "pair" },
+  "easy-list": { label: "A printed list, and its medicines in the group's", frame: "pair" },
   "easy-lab": { label: "A lab report, and its rows to check", frame: "pair" },
 } as const satisfies Record<string, ScreenshotEntry>;
 

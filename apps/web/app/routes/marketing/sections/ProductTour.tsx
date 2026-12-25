@@ -359,7 +359,7 @@ const FEATURES_SWITCH_TEXT = "max-[901px]:text-[0.93rem] min-[901px]:text-[0.98r
 const LOOKS = {
   home: {
     offset: "scroll-mt-16",
-    grid: "max-[901px]:py-7 min-[901px]:grid-rows-[1fr_auto_auto_auto_minmax(12rem,auto)_1fr] min-[901px]:gap-x-12 min-[901px]:py-12",
+    grid: "max-[901px]:py-5 min-[901px]:grid-rows-[1fr_auto_auto_auto_minmax(12rem,auto)_1fr] min-[901px]:gap-x-12 min-[901px]:py-12",
     heading:
       "leading-[1.12] font-[650] tracking-[-0.04em] max-[901px]:text-[clamp(1.45rem,6.5vw,1.85rem)] min-[901px]:text-[clamp(1.75rem,3vw,2.5rem)]",
     switches:
@@ -375,7 +375,7 @@ const LOOKS = {
     description:
       "max-w-[32ch] self-center text-[clamp(1.25rem,1.8vw,1.6rem)] leading-normal tracking-[-0.025em] text-pretty",
     pictures: "",
-    panel: "max-[901px]:gap-3 max-[901px]:pt-4 max-[901px]:pb-2",
+    panel: "max-[901px]:gap-3 max-[901px]:pt-4",
     panelText: "min-h-[4.2em] text-base/[1.35] text-pretty",
     picture:
       "max-[901px]:w-[min(100%,clamp(180px,calc((100svh-260px)/2),325px))] min-[901px]:w-[min(100%,max(255px,32svh),345px)]",

@@ -51,8 +51,8 @@
 // The easy- pictures are pairs (marketing-pair.mjs): what someone starts with,
 // drawn, above what Caretook makes of it, captured here from a narrower phone
 // (PAIRS). A bottle, a list and a report go in by the website's own way,
-// pasted, and the real review reads them; nothing there is saved. Jot's line
-// is saved, for the timeline to show, and its entries soft-deleted after.
+// pasted, and the real review reads them. Jot's line and the list are saved,
+// for the timeline and the medications to show, and soft-deleted after.
 //
 // For the live pictures it writes one note, a routine checkup (caretaker@
 // typing in it, for the Live now banner), and one event, a family lunch
@@ -732,47 +732,62 @@ function fan(sheets) {
 /** member@'s entries in the group that still stand. */
 const memberEntries = () =>
   idsOf(`SELECT id FROM timeline_entry WHERE ${LIVE} AND created_by = '${memberId}'`);
+const groupMedications = () => idsOf(`SELECT id FROM medication WHERE ${LIVE}`);
 /** Puts `text` in the scan's paste sheet, opened by the page's one scan button, and waits for its review. */
 async function pasted(page, text) {
   await page.locator('[data-scan-button="paste"]').click({ timeout: 45_000 });
-  const box = page.locator("[data-scan-paste]");
-  await box.waitFor({ timeout: 10_000 });
-  await box.fill(text);
+  await page.locator("[data-scan-paste]").fill(text);
   await page.locator("[data-scan-read]").click();
-  await page.locator("[data-scan-review] [data-scan-row]").first().waitFor({ timeout: 30_000 });
+  // A list or a report goes on to its review; a label's fields show on the sheet until its last button, Done.
+  const review = page.locator("[data-scan-review] [data-scan-row]").first();
+  const read = page.locator("[data-scan-sheet] li, [data-scan-sheet] dt").first();
+  await review.or(read).first().waitFor({ timeout: 30_000 });
+  if (!(await review.isVisible())) await page.locator("[data-scan-sheet] button").last().click();
+  await review.waitFor({ timeout: 30_000 });
 }
-const REVIEW = "[data-scan-review] h2";
+/** Hides everything on the page over the element, but the app's header. */
+const onlyFrom = (page, selector) =>
+  page
+    .locator(selector)
+    .first()
+    .evaluate((el) => {
+      for (let at = el; at.parentElement && at.tagName !== "MAIN"; at = at.parentElement)
+        for (let over = at.previousElementSibling; over; over = over.previousElementSibling)
+          over.style.display = "none";
+      window.scrollTo(0, 0);
+    });
+/** Waits until `count()` rows are `needed` more than before: what the app saved has reached the server. */
+async function reached(what, count, needed) {
+  for (let tries = 0; count() < needed; tries++) {
+    if (tries === 60) throw new Error(`${what} never reached the server`);
+    await sleep(500);
+  }
+}
 const addMedication = `/app/groups/${GROUP}/medications/list/new`;
 
-// Each pair's result: how the app gets there, and the element the capture starts at.
+// Each pair's result: how the app gets there, and the element the capture starts at,
+// with `above` px over it (the screen's top without one).
 const PAIRS = {
   "easy-jot": {
-    from: "main h2, main h1",
     async open(page) {
       await page.goto(timeline);
       await waitFor(page, rowsShown, { timeout: 45_000 });
-      const before = new Set(memberEntries());
+      const before = memberEntries().length;
       await page.locator("[data-tab-bar-jot]").click();
       const box = page.locator('[data-quick-entry] textarea[name="quickEntry"]');
       await box.waitFor({ timeout: 10_000 });
       await box.fill(JOT_SAID);
-      const cards = LANGUAGES[lang].jotCards ? 2 : 0;
-      if (cards)
-        await waitFor(page, (n) => document.querySelectorAll("[data-quick-card]").length === n, {
-          arg: cards,
-          timeout: 10_000,
-        });
+      const entries = LANGUAGES[lang].jotCards ? 2 : 1;
+      if (entries === 2)
+        await page.locator("[data-quick-entry] [data-quick-card]").nth(1).waitFor({ timeout: 10_000 });
       await page.locator('[data-quick-entry] button[type="submit"]').first().click();
-      for (let tries = 0; memberEntries().filter((id) => !before.has(id)).length < (cards || 1); tries++) {
-        if (tries === 60) throw new Error("easy-jot: what Jot saved never reached the server");
-        await sleep(500);
-      }
+      await reached("Jot's line", () => memberEntries().length, before + entries);
       await page.goto(timeline);
       await page.locator("main ol > li", { hasText: "mailbox" }).first().waitFor({ timeout: 30_000 });
-      // Only the timeline itself: its title, the day and the entries.
-      await page.addStyleTag({
-        content: `${TODAY}, [data-timeline-filters], [data-day-header] button, main header button, main header a { display: none !important; }`,
-      });
+      await waitFor(page, () => !document.querySelector("main [data-day-summary]"), { timeout: 30_000 });
+      // The app's header (whose timeline it is), the day and its entries.
+      await onlyFrom(page, "main [data-day-header]");
+      await page.addStyleTag({ content: "[data-day-header] button { display: none !important; }" });
     },
   },
   // No check screen for a cuff's photo yet: the vitals form with the numbers in it.
@@ -790,22 +805,36 @@ const PAIRS = {
     },
   },
   "easy-bottle": {
-    from: REVIEW,
-    open: async (page) => {
+    from: "[data-scan-review] [data-scan-row]",
+    above: 0,
+    async open(page) {
       await page.goto(addMedication);
       await pasted(page, LABEL_TEXT);
     },
   },
+  // Saved: the review's rows are too tall for more than one to show.
   "easy-list": {
-    from: REVIEW,
-    open: async (page) => {
+    from: "main li",
+    async open(page) {
       await page.goto(addMedication);
       await pasted(page, LIST.join("\n"));
+      const ticked = await page.locator('[data-scan-review] [data-scan-row="ticked"]').count();
+      if (ticked !== LIST.length - 1) throw new Error(`easy-list: ${ticked} ticked, not all but hers`);
+      const before = groupMedications().length;
+      await page.locator("[data-scan-save]").click();
+      await reached("The list", () => groupMedications().length, before + ticked);
+      await page.goto(`/app/groups/${GROUP}/medications/list`);
+      const first = page.locator("main li", { hasText: LIST[0].split(" ")[0] }).first();
+      await first.waitFor({ timeout: 30_000 });
+      await first.evaluate((el) => {
+        while (el.previousElementSibling) el.previousElementSibling.remove();
+      });
+      await onlyFrom(page, "main li");
     },
   },
   "easy-lab": {
-    from: REVIEW,
-    open: async (page) => {
+    from: "[data-scan-review] h2",
+    async open(page) {
       await page.goto(`/app/groups/${GROUP}/entries/new?kind=labResults`);
       await pasted(page, LAB_TEXT);
     },
@@ -814,7 +843,7 @@ const PAIRS = {
 
 /** A pair in both themes: the app's own screen from `from` down, under its source. */
 async function shootPair(browser, name) {
-  const { from, open } = PAIRS[name];
+  const { from, above = 10, open } = PAIRS[name];
   const phone = await openDevice(browser, name, RESULT_PHONE);
   await signIn(phone, "member@example.com", PW, { home: true });
   await open(phone);
@@ -823,9 +852,9 @@ async function shootPair(browser, name) {
     await scheme(phone, theme);
     await phone.evaluate(() => document.activeElement?.blur?.());
     await sleep(800);
-    const top = await phone.locator(from).first().boundingBox();
+    const top = from ? (await phone.locator(from).first().boundingBox()).y - above : 0;
     const png = await phone.screenshot({
-      clip: { x: 0, y: Math.max(0, top.y - 10), width: RESULT_PHONE.width, height: 300 },
+      clip: { x: 0, y: Math.max(0, top), width: RESULT_PHONE.width, height: 300 },
     });
     await scheme(pair, theme);
     await pair.setContent(
@@ -981,14 +1010,18 @@ try {
     // The pairs, each on devices of its own.
     for (const name of Object.keys(PAIRS)) {
       if (!wanted(name)) continue;
-      const before = new Set(memberEntries());
+      const before = new Set([...memberEntries(), ...groupMedications()]);
       if (name === "easy-jot") setSummaries(true);
       try {
         await shootPair(browser, name);
       } finally {
         if (name === "easy-jot") setSummaries(false);
-        for (const id of memberEntries().filter((id) => !before.has(id)))
-          psql(`UPDATE timeline_entry SET deleted_at = now() WHERE id = '${id}'`);
+        for (const [table, ids] of [
+          ["timeline_entry", memberEntries()],
+          ["medication", groupMedications()],
+        ])
+          for (const id of ids.filter((id) => !before.has(id)))
+            psql(`UPDATE ${table} SET deleted_at = now() WHERE id = '${id}'`);
       }
     }
 
