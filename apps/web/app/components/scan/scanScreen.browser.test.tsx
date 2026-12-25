@@ -556,6 +556,10 @@ describe("a whole page", () => {
     expect(outline()).toBeNull();
   });
   const inCard = (name: string) => page.elementLocator(card()!).getByRole("button", { name, exact: true });
+  const inFoot = (name: string) =>
+    page
+      .elementLocator(document.querySelector<HTMLElement>("[data-scan-ways]")!)
+      .getByRole("button", { name, exact: true });
 
   test("seen by the camera asks for a photo, and hands over no rows and no record", async () => {
     const { onDone } = await open("ios", TARGET, [labelReader(), rowsReader]);
@@ -563,7 +567,8 @@ describe("a whole page", () => {
     capture.show(PAGE);
     await expect.poll(card).not.toBeNull();
     // It is the way on: it has the focus, nothing else is said over the picture, and Done waits in its place.
-    await expect.element(inCard("Take a photo")).toHaveFocus();
+    expect(document.activeElement).toBe(card());
+    expect(inCard("Take a photo").query()).toBeNull();
     expect(document.querySelector("[data-scan-band]")).toBeNull();
     expect(document.querySelector("[data-scan-line]")).toBeNull();
     await expect.element(button("Done")).toBeDisabled();
@@ -590,10 +595,7 @@ describe("a whole page", () => {
     capture.photo = await still();
     capture.still = { ...textOf(PAGE), pages: 1, pagesRead: 1 };
     const opened = ownCamera();
-    await page
-      .elementLocator(document.querySelector("[data-scan-ways]")!)
-      .getByRole("button", { name: "Take a photo" })
-      .click();
+    await inFoot("Take a photo").click();
     // Handed over as a photo from the phone's camera is: the page's rows, with what the camera had read.
     await expect.poll(drafts).toEqual([[2, { rx: "6104427" }]]);
     expect(capture.photos).toBe(1);
@@ -608,11 +610,11 @@ describe("a whole page", () => {
     capture.photo = await still();
     capture.photoSize = { width: 1920, height: 1440 };
     const opened = ownCamera();
-    await inCard("Take a photo").click();
+    await inFoot("Take a photo").click();
     await expect.poll(() => opened.mock.calls.length).toBe(1);
     expect(capture.photos).toBe(1);
     // Asked once: the next tap goes straight to the phone's camera.
-    await inCard("Take a photo").click();
+    await inFoot("Take a photo").click();
     await expect.poll(() => opened.mock.calls.length).toBe(2);
     expect(capture.photos).toBe(1);
   });

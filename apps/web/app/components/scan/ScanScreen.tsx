@@ -553,7 +553,6 @@ function Screen<Kind extends string>({
             )}
             {scan.asksPhoto && (
               <PageCard
-                onPhoto={() => void shoot()}
                 onKeep={() => {
                   scan.keepScanning();
                   // The card goes, and the focus with it: to the button that still does what it offered.
@@ -840,21 +839,24 @@ function ScanBand({ how, cue }: { how: string; cue: ScanCue | null }) {
 
 /**
  * Over the camera's picture when it sees a whole page: a photo reads one, the moving camera doesn't. A card of
- * this screen, not a dialog: Cancel and Start over stay in reach. It takes the focus, so it is heard once.
+ * this screen, not a dialog: Cancel and Start over stay in reach. The card itself takes the focus, so it is heard
+ * once. It has no Take a photo of its own: the foot's is the one on the screen, and the primary while this is up.
  */
-function PageCard({ onPhoto, onKeep }: { onPhoto: () => void; onKeep: () => void }) {
+function PageCard({ onKeep }: { onKeep: () => void }) {
   const t = useText(scanText);
   const id = useId();
-  const go = useRef<HTMLButtonElement>(null);
-  useEffect(() => go.current?.focus(), []);
+  const card = useRef<HTMLDivElement>(null);
+  useEffect(() => card.current?.focus(), []);
   return (
     <div className="absolute inset-0 grid place-items-center overflow-y-auto p-2 pt-[max(0.5rem,env(safe-area-inset-top))]">
       <div
+        ref={card}
+        tabIndex={-1}
         role="group"
         aria-labelledby={`${id}-title`}
         aria-describedby={`${id}-line`}
         data-scan-page=""
-        className="bg-base-100 rounded-box w-full max-w-xs space-y-2 p-3 text-center shadow-xl"
+        className="bg-base-100 rounded-box w-full max-w-xs space-y-2 p-3 text-center shadow-xl outline-none"
       >
         <h3 id={`${id}-title`} className="text-base font-semibold">
           {t("page.title")}
@@ -862,9 +864,6 @@ function PageCard({ onPhoto, onKeep }: { onPhoto: () => void; onKeep: () => void
         <p id={`${id}-line`} className="text-muted text-sm">
           {t("page.line")}
         </p>
-        <Button ref={go} variant="primary" icon={Camera} className="w-full" onClick={onPhoto}>
-          {t("photo")}
-        </Button>
         <Button variant="ghost" className="w-full" onClick={onKeep}>
           {t("page.keep")}
         </Button>
