@@ -270,6 +270,11 @@ const LABEL_FORMS: Record<string, MedicationForm> = {
   sprays: "other",
   powder: "other",
   inhalation: "inhaler",
+  // A pharmacy's short words for a liquid.
+  soln: "liquid",
+  susp: "liquid",
+  // With "LIQUID" two forms, so none: liquid gels are capsules no word here says.
+  gels: "cream",
   pen: "injection",
   pens: "injection",
   syringe: "injection",
@@ -294,6 +299,8 @@ const formIn = (text: string) => {
   // What has no form of its own gives way to the inhaler beside it: "INHALATION POWDER" is an inhaler. To
   // no other: "NASAL SPRAY SUSPENSION" is no liquid.
   if (forms.has("inhaler")) forms.delete("other");
+  // Drops are a solution, and a label may say both: "OPHTHALMIC SOLUTION (EYE DROPS)".
+  if (forms.has("drops")) forms.delete("liquid");
   return forms.size === 1 ? [...forms][0] : undefined;
 };
 
@@ -663,6 +670,12 @@ const EVERY = new Set(
 const COUNTED =
   /^(?:tablets?|tabs?|capsules?|caps?|pills?|puffs?|drops?|sprays?|mls?|units?|teaspoons?|teaspoonfuls?|tablespoons?|tablespoonfuls?|tabletas?|capsulas?|pastillas?|gotas?|inhalaciones|unidades)$/;
 const BEFORE_COUNT = new RegExp(`^(?:${VERBS}|and|or|then|to|y|o|luego|a)$`);
+const SHORT_COUNTS = [...COUNTS].filter((count) => count.length === 3);
+/** A three-letter word that is no plain one and stands a letter from a counting word. */
+const nearCount = (word: string) =>
+  word.length === 3 &&
+  !DIRECTIONS_WORDS.has(word) &&
+  SHORT_COUNTS.some((count) => lettersApart(word, count, 1) <= 1);
 /**
  * A number the directions lost: "EVERY HOURS", "EVERY 4 TO HOURS", "FOR DAYS", "BY MOUTH TIMES A DAY", "TAKE TABLETS
  * BY MOUTH", "TAKE TO 2 TABLETS".
@@ -671,6 +684,9 @@ const lostNumber = (text: string) => {
   const all = words(text);
   return all.some((word, i) => {
     const [before = "", after = ""] = [all[i - 1], all[i + 1]];
+    // Where the count stands, a word a letter from one is the count misread ("TWP TABLETS", "OME TIME"); anywhere
+    // else such a word is itself ("FOR MEN").
+    if (nearCount(before) && (COUNTED.test(word) || /^(?:times?|veces|vez)$/.test(word))) return true;
     if (SPANS.test(word)) return !counts(before) && !/^(?:los|las|few|several|many|all|todos)$/.test(before);
     if (/^(?:times|veces)$/.test(word)) return !counts(before);
     // "SPRAY 2 TIMES …" opens on the verb, not on what is counted.
@@ -727,9 +743,6 @@ const WHOLE_SHORT = new Set(
     " ",
   ),
 );
-/** The counting words of three letters, and whole words that stand a letter from one ("sit", "tea"). */
-const SHORT_COUNTS = [...COUNTS].filter((count) => count.length === 3);
-const NEAR_A_COUNT = new Set("sit sip sin tea tan tin ton toe too tow owe ore den des".split(" "));
 /**
  * A strange word that looks misread or cut, not merely unlisted: a piece of a plain word ("WICE"), one a letter off
  * a plain word ("TABLFT", "DAlLY"), a letter or two alone, letters with a digit among them. A whole word the list
@@ -742,10 +755,6 @@ const misread = (word: string) =>
   (word.length <= 2 ||
     /\d/.test(word) ||
     cutShort(word) ||
-    // A dose's own word with a letter changed ("TWP TABLETS"): of three-letter words only the counting ones.
-    (word.length === 3 &&
-      !NEAR_A_COUNT.has(word) &&
-      SHORT_COUNTS.some((count) => lettersApart(word, count, 1) <= 1)) ||
     // Of four letters: a plain word with one letter the camera took for another ("TAKF", "WITN"), or a longer one
     // that lost a letter ("DALY"). A whole word a letter from a plain one is itself ("FOOT", "food"; "COLD", "hold").
     (word.length === 4 &&
@@ -1232,6 +1241,15 @@ const housePharmacies = (rows: readonly Row[]) =>
 const DESCRIBES =
   /\b\w*[np]ted\s+with\b|\b(?:imprint(?:ed)?|round|oval|oblong|shaped?|colou?r(?:ed)?|scored|side\s*[12]|white|yellow|pink|blue|green|orange|peach|tan|brown|purple|gr[ae]y|redond[oa]|blanc[oa])\b/i;
 
+/** The mark of the standard a maker's package names after the form: "Cream USP". */
+const STANDARD = /^(?:usp|nf|bp)$/;
+/**
+ * A maker's package says how much it holds ("NET WT 30 g", "Net Contents 8.5 g", "2.5 mL Sterile") and what each
+ * part is made of ("Each gram contains 1 mg …"): rows that give no strength and no name.
+ */
+const PACKAGE_HOLDS =
+  /\bnet\s+(?:wt|weight|contents?|vol(?:ume)?)\b|\d\s*(?:g|ml|oz)\s+sterile\b|\beach\s+(?:gram|g|ml|milliliter|tablet|capsule|actuation|spray|drop)\b.*\bcontains?\b|\bcada\s+\w+\s+contiene\b/i;
+
 /** What a label puts before the medicine's name. */
 const NAME_LABEL = /^\W*(?:drug|medication|medicine|med|product|medicamento)(?:\s+name)?\s*:\s*/i;
 
@@ -1370,12 +1388,19 @@ const namesIn = (
     }
     // Read beside a strength but not known: shown as read. The line above may be a person's name, so it needs
     // to be near a medicine's.
-    if (strengthIn(line) && !OTHER_LINE.test(line) && !DESCRIBES.test(line)) {
+    if (strengthIn(line) && !OTHER_LINE.test(line) && !DESCRIBES.test(line) && !PACKAGE_HOLDS.test(line)) {
       const { text } = nameOn(line, matchName);
       const over = lines[i - 1] ?? "";
       const above = DESCRIBES.test(over) ? "" : nameOn(over, matchName).text;
       const goesOn = words(text).every(isNamePart);
-      if (goesOn && nearestNames(above).length) unknown.push(`${above} ${text}`.trim());
+      // A maker's package prints the form under the name with its standard's mark ("Cream USP, 0.1%"): the name
+      // is the row over it. Only there: a pharmacy's label may have a person's name over the medicine's row.
+      const said = words(text);
+      const formRow =
+        said.some((word) => STANDARD.test(word)) &&
+        said.every((word) => STANDARD.test(word) || !!formOf(word));
+      if (formRow && above && !OTHER_LINE.test(over) && !PACKAGE_HOLDS.test(over)) unknown.push(above);
+      else if (goesOn && nearestNames(above).length) unknown.push(`${above} ${text}`.trim());
       else if (text) unknown.push(text);
     }
     i++;
@@ -1843,11 +1868,15 @@ export function readLabel(
   const rank = (line: string) =>
     isName(line) || nearName?.(lead(line)) ? 2 : isDrugLine(line) || named(line) ? 1 : 0;
   const anyStrength = [...drugs.map(({ line }) => line), ...rest.filter((line) => !OTHER_LINE.test(line))]
-    .filter((line, i, all) => all.indexOf(line) === i && !isPlaceRow(line, isName))
+    .filter(
+      (line, i, all) => all.indexOf(line) === i && !isPlaceRow(line, isName) && !PACKAGE_HOLDS.test(line),
+    )
     .sort((a, b) => rank(b) - rank(a) || heldFor(b) - heldFor(a))
     .map(strengthIn)
     .flatMap((found) => (found && found !== "open" ? [found.text] : []));
-  const nameRows = restLines.filter((line) => !OTHER_LINE.test(line.text) && !DESCRIBES.test(line.text));
+  const nameRows = restLines.filter(
+    (line) => !OTHER_LINE.test(line.text) && !DESCRIBES.test(line.text) && !PACKAGE_HOLDS.test(line.text),
+  );
   const leading = nameRows.map((line) => matchName(lead(line.text)) ?? undefined);
   // A name's row cut by the edge of view or read a letter off, the longest seen first: the name shows before its
   // row is read whole, and the whole row's name then stands.
@@ -1943,7 +1972,7 @@ export function readLabel(
     );
   };
   const fromDrugRow = rest
-    .filter((line) => !isPlaceRow(line, isName) && sureOf(line))
+    .filter((line) => !isPlaceRow(line, isName) && !PACKAGE_HOLDS.test(line) && sureOf(line))
     .map(strengthIn)
     .flatMap((found) => (found && found !== "open" ? [found.text] : []));
   const namedDate = longest(fillDates.found, fillDates.rows);

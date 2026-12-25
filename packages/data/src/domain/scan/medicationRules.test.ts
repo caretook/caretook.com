@@ -925,6 +925,18 @@ describe("medicationTarget's rules, filling first", () => {
     });
     const read = (...lines: ScanLine[]) => target({}, true).read({ lines, barcodes: [] });
 
+    it("asks about them only where the row under opens on a word read wrong (B-3751)", () => {
+      const rows = (head: string) =>
+        read(at("TAKE 1 TABLET BY MOUTH AS NEEDED FOR", 0), at(head, 20), at("EXAMPLOL 10 MG TABLET", 70));
+      // A whole word the list doesn't hold is the label's own, a letter from a counting word or not.
+      for (const head of ["MIGRAINE", "TOE PAIN", "DOG BITES"]) {
+        expect(rows(head).values.directions, head).toBe(`TAKE 1 TABLET BY MOUTH AS NEEDED FOR ${head}`);
+        expect(rows(head).doubt ?? [], head).not.toContain("directions");
+      }
+      for (const head of ["MORNIMG SICKNESS", "WICE DAILY"])
+        expect(rows(head).doubt ?? [], head).toContain("directions");
+    });
+
     it("takes the row under a row that ends in a word needing more, whatever its words", () => {
       const reason = read(
         at("TAKE 1 TABLET BY MOUTH 3 TIMES A", 0),
@@ -1784,7 +1796,9 @@ describe("medicationTarget's rules, filling first: what reads whole is not asked
     // A whole four-letter word a letter from a plain one is itself: no camera takes those letters for each other.
     for (const word of "FOOT COLD SORE CALF BONE MOOD MOLE SIZE TAPE DIET CALM FEAR".split(" "))
       expect(directionsInDoubt(`APPLY TO THE AREA TWICE DAILY FOR ${word}`), word).toBe(false);
-    // A whole three-letter word is none.
+    // A whole three-letter word is none, a letter from a counting word or not, where no count stands.
+    for (const word of "DOG FED DOT FIX SIT TOO".split(" "))
+      expect(directionsInDoubt(`APPLY TO THE AREA TWICE DAILY FOR ${word}`), word).toBe(false);
     expect(directionsInDoubt("APPLY TO THE LEG TWICE DAILY")).toBe(false);
     expect(directionsInDoubt("TAKE 1 TABLET BY MOUTH EVERY MORNING FOR HICCUPS")).toBe(false);
   });
@@ -1812,6 +1826,43 @@ describe("medicationTarget's rules, filling first: what a small shop prints", ()
   const filled = (...texts: string[]) => target({}, true).read({ lines: linesOf(...texts), barcodes: [] });
   const drug = "LISINOPRIL 10 MG TABLET";
   const take = "TAKE 1 TABLET BY MOUTH ONCE DAILY";
+
+  // A maker's package says how much it holds and what each gram is made of: neither is the strength (flow2).
+  it.each([
+    [["LISINOPRIL", "INHALATION AEROSOL", "90 MCG PER ACTUATION", "NET CONTENTS 8.5 G"], "90 mcg"],
+    [["LISINOPRIL", "OPHTHALMIC SOLUTION", "0.005%", "2.5 ML STERILE"], "0.005%"],
+    [["NET WT 30 G", "LISINOPRIL", "CREAM USP, 0.1%", "EACH GRAM CONTAINS 1 MG LISINOPRIL"], "0.1%"],
+  ])("reads the strength of a package %j, not what it holds", (rows, strength) => {
+    const reading = filled(...rows);
+    expect(reading.values).toMatchObject({ name: "Lisinopril", strength });
+    expect(reading.values.nameRead).toBeUndefined();
+  });
+
+  it("never shows what a package holds as the name read", () => {
+    // Nor the form's own row under the name, which a package marks with its standard.
+    expect(filled("NET WT 30 G", "ZORBLAXIN ACETONIDE", "CREAM USP, 0.1%").values.nameRead).toBe(
+      "ZORBLAXIN ACETONIDE",
+    );
+    // A pharmacy's label has no such mark, and may have a person's name over the medicine's row.
+    expect(filled("SAMPLEWOOD, AVERY", "CREAM 0.1%").values.nameRead ?? "").not.toMatch(/SAMPLEWOOD/);
+  });
+
+  it("reads drops a label also calls a solution as drops, and a solution cut short as a liquid", () => {
+    expect(filled("LISINOPRIL 0.5 %", "OPHTHALMIC SOLUTION (EYE DROPS)", "QTY: 5 ML").values.form).toBe(
+      "drops",
+    );
+    expect(filled("LISINOPRIL 100-10 MG/5 ML SOLN", "DISP: 118 ML").values.form).toBe("liquid");
+    expect(filled("LISINOPRIL 250 MG/5 ML SUSP", "DISP: 100 ML").values.form).toBe("liquid");
+    // Two forms that are not one thing still say none.
+    expect(filled("LISINOPRIL 10 MG LIQUID GELS", "QTY: 30").values.form).toBeUndefined();
+  });
+
+  it("still reads a pharmacy label's strength by weight or volume", () => {
+    expect(filled("LISINOPRIL 2.5 ML", take).values.strength).toBe("2.5 mL");
+    expect(filled("LISINOPRIL CREAM 30 G", "APPLY TO THE AFFECTED AREA TWICE DAILY").values.strength).toBe(
+      "30 g",
+    );
+  });
 
   it("reads a listed name the camera broke with a hyphen as that name, its strength the medicine's", () => {
     const reading = filled("LISINO-PRIL 10 MG", take, "QTY: 30");
