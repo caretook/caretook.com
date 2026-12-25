@@ -914,7 +914,8 @@ function tableRow(
   });
   // A Result column beside the dates' is this report's value, on the page's day.
   // "None" under Result is what was seen, a value; a dash or "N/A" there is no result.
-  const none = /^(?:none|ninguno)$/i.test(said("result"));
+  // Against a range that starts over nought it is no count of anything seen: no result, as a dash is.
+  const none = /^(?:none|ninguno)$/i.test(said("result")) && !(Number(range.low) > 0);
   const current =
     said("result") && (none || !EMPTY.test(said("result"))) ? [{ printed: said("result") }] : [];
   // An earlier result is a value of its own where the page names the day of the column: a past result.
@@ -1161,7 +1162,7 @@ const explains = (row: PageRow) =>
 /** A name that ends on a footnote's sign: a dagger, a star or a raised digit, against it or a space away. */
 const FOOT_SIGN = /^(.*[\p{L}0-9)\]])\s*((?:[†‡§*]|[⁰¹²³⁴⁵⁶⁷⁸⁹]+)(?:[,\s]?(?:[†‡§*]|[⁰¹²³⁴⁵⁶⁷⁸⁹]+)){0,2})$/u;
 /** A raised digit is a footnote's only after a word: after a letter or two ("C³", "CO²", "T⁴") it is the name's. */
-const RAISED_IN_NAME = /(?:^|[\s/-])\p{L}{1,3}[⁰¹²³⁴⁵⁶⁷⁸⁹]+$/u;
+const RAISED_IN_NAME = /(?:^|[\s/-])\p{L}{1,2}[⁰¹²³⁴⁵⁶⁷⁸⁹]+$/u;
 /** A name, then its range in brackets with or without the unit, then the value: the range printed first. */
 const RANGE_FIRST = new RegExp(
   String.raw`^(.*\p{L}.*?)\s*[([]\s*((?:${NUMBER}\s*(?:-|–|—|to)\s*${NUMBER}|(?:[<>≤≥]\s?=?|less than|greater than|up to|under|over)\s?${NUMBER})(?:\s+[^()[\]\d][^()[\]]*)?)\s*[)\]]\s+(\S.*)$`,
@@ -2749,6 +2750,9 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
   };
   /** Whether a row under row `at`, on its page and before any header, is the table's by a range or a unit of a lab's. */
   const goesOnUnder = (at: number, from: Table) => {
+    // A cell that is a column's heading makes the row a header, whatever stands under it.
+    if (rows[at]!.cells.some((cell) => HEADS.some(([, pattern]) => pattern.test(foldHead(cell.text)))))
+      return false;
     for (let k = at + 1; k < rows.length && pageOf(k) === pageOf(at) && !tables[k]; k++)
       if (
         tableRow(rows[k]!, from).some(
@@ -2994,7 +2998,12 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
           }
         last = below ? null : { at, row, count: found.length - before };
         if (below) at++;
-      } else if (byShape && !(last?.count && last.at === at - 1 && goesOn(row, last.row, table))) {
+      } else if (
+        byShape &&
+        // Only a bracket opens a wrapped name's end that holds a value's shape ("(CA) 125 High"): a line
+        // that opens on a small letter or a digit there is a row of its own ("eGFR 75 mL/min/1.73m2 >59").
+        !(/^[([]/.test(row.text.trim()) && last?.count && last.at === at - 1 && goesOn(row, last.row, table))
+      ) {
         [last, wrapped, shaped] = [null, at, true];
       } else if (last?.count && last.at === at - 1 && goesOn(row, last.row, table)) {
         wrapped = at;

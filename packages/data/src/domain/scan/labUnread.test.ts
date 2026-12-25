@@ -3131,6 +3131,45 @@ describe("what a second reader set to break the ordinary-report rules found", ()
     ).toEqual(["pH 6.0 5.0-8.0"]);
   });
 
+  it("a second table that is no lab's ends the lab's, though its rows hold numbers and units", () => {
+    const lab = [D, "Test\tResult\tUnits\tReference Range", "Glucose\t95\tmg/dL\t70-99"];
+    for (const other of [
+      ["Medication\tStrength\tUnits", "Insulin glargine\t100\tunits/mL\t", "Timolol eye drops\t0.5\t%\t"],
+      [
+        "Vital Sign\tReading\tUnit\tNormal Range",
+        "Pulse\t72\tbpm\t60-100",
+        "Oxygen Saturation\t98\t%\t95-100",
+      ],
+      ["Drug\tDose\tTherapeutic Range", "Vancomycin\t10 mg/mL\t10-20"],
+      ["Assay\tPrevious Value\tMeasure\tLimits", "TSH\t2.1\tuIU/mL\t0.4-4.5"],
+    ])
+      expect(ticked(...lab, ...other), other[0]).toEqual(["Glucose 95 mg/dL 70-99"]);
+  });
+
+  it("a line under a row that holds a name, a value and a range is a row of its own, for a look", () => {
+    expect(
+      rows(
+        D,
+        "Test\tResult\tReference Range",
+        "Creatinine\t1.0 mg/dL\t0.6-1.3",
+        "eGFR 75 mL/min/1.73m2 >59",
+        "pH 7.40 7.35-7.45",
+        "BUN\t14 mg/dL\t7-25",
+      ),
+    ).toEqual([
+      ["Creatinine 1.0 mg/dL 0.6-1.3", ""],
+      ["eGFR 75 mL/min/1.73m2 >59", "name"],
+      ["pH 7.40 7.35-7.45", "name"],
+      ["BUN 14 mg/dL 7-25", ""],
+    ]);
+  });
+
+  it('"None" against a range that starts over nought is no result', () => {
+    expect(
+      rows(D, H, "Vitamin D\tNone\t\t30-100\tng/mL", "RBC, Urine\tNone\t\t0-2\t/HPF").map(([row]) => row),
+    ).toEqual(["RBC, Urine None /HPF 0-2"]);
+  });
+
   it("ranges over their rows are nobody's for sure, whatever stands between the heading and the first", () => {
     expect(
       ticked(
@@ -3161,6 +3200,7 @@ describe("what a second reader set to break the ordinary-report rules found", ()
       "Complement C⁴\t30\t\t15-45\tmg/dL",
       "Vitamin B¹²\t400\t\t232-1245\tpg/mL",
       "Chloride¹\t101\t\t98-107\tmmol/L",
+      "WBC¹\t6.1\t\t4.0-11.0\tK/uL",
       "Calcium¹,²\t9.4\t\t8.6-10.2\tmg/dL",
       "Glucose*†\t150\tH\t70-99\tmg/dL",
     );
@@ -3169,6 +3209,7 @@ describe("what a second reader set to break the ordinary-report rules found", ()
       ["Complement C⁴", "name"],
       ["Vitamin B¹²", "name"],
       ["Chloride", ""],
+      ["WBC", ""],
       ["Calcium", ""],
       ["Glucose 150", ""],
     ]);
