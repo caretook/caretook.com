@@ -164,7 +164,8 @@ const foldLine = (text: string) =>
     .replace(/[^\p{L}\p{N}\-/.,]+/gu, " ")
     .trim();
 
-type Dated = { rank: number; day: string | null; row: number };
+/** `us`: the day its date says read month first, where it reads two ways and so gives no `day`. */
+type Dated = { rank: number; day: string | null; row: number; us?: string | null };
 
 /**
  * The dates the page names as the report's, each with how sure its name is and the row it stands in: a name
@@ -211,7 +212,10 @@ function datesIn(rows: readonly PageRow[]): Dated[] {
             (dated > 0 && /:\s*$/.test(raw.slice(0, dated)));
           // A month's name with a time right after it has no year: the hour is none ("4 Mar 08:15").
           const timed = new RegExp(`(?:${MONTH_NAME})\\.? \\d{1,2}:\\d{2}`).test(raw);
-          if (rank > 0 || placed) found.push({ rank, row: at, day: timed ? null : labDay(inLine[1]!) });
+          if (rank > 0 || placed) {
+            const day = timed ? null : labDay(inLine[1]!);
+            found.push({ rank, row: at, day, ...(!day && !timed && { us: labDay(inLine[1]!, false) }) });
+          }
           continue;
         }
         // In a row of names: its date is the cell under it. A table's header names a column, not the page's day.
@@ -1801,10 +1805,12 @@ function leftOver(
 ): string[] {
   let text = lower(apart.reduce((left, one) => left.replace(one, " "), source));
   const days = new Set(took.map(({ day }) => day));
+  const sure = [...days].some(Boolean);
   // A date is no part of a number: "0.60-1.20" holds none.
   text = text.replace(new RegExp(`(?<![\\d.,])${DATE}(?![.,]?\\d)${TIME}`, "g"), (printed) => {
     const said = labDay(foldLine(printed));
-    return said === null || days.has(said) ? " " : " another-date ";
+    // One that can't be read is no day anyone can call the row's own, once the row has a day.
+    return (said === null ? !sure : days.has(said)) ? " " : " another-date ";
   });
   for (const { name, rangeText, unit, result, low, high } of took) {
     for (const value of [name, rangeText]) text = without(text, value ?? "") ?? text;
@@ -2111,6 +2117,10 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     const proved = dates.filter((date) => date.rank === 0 && pageOf(date.row) === page);
     const over = proved.filter((date) => date.row <= at);
     const chosen = over.at(-1) ?? proved[0];
+    // Two dates of taking that each read two ways are two reports all the same: each keeps its own, as it
+    // reads month first, in doubt. With no day at all, one pick for the page would put both on one day.
+    const apart = proved.some((date) => !date.day && !!date.us && date.us !== chosen?.us);
+    if (chosen && !chosen.day && chosen.us && apart) return { day: chosen.us, mixed: true };
     if (!chosen?.day) return { day: null, mixed: true };
     // A page that names two days of taking: either could claim a row, wherever each stands (a card's date
     // may stand under its result as well as over it).
@@ -2124,8 +2134,10 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     let readUnder = false;
     for (let k = chosen.row + 1; k < at; k++) {
       // A line read as a row for a look may be a heading with a date ("Visit on February 10").
+      // A line with no header over it is a row too, though it joins `found` only at the end.
       const row = found.find((one) => one.at === k);
-      if (row && !(row.doubt && otherDays(k).length)) readUnder = true;
+      const waits = !row && loose.some((one) => one.at === k) && !otherDays(k).length;
+      if (waits || (row && !(row.doubt && otherDays(k).length))) readUnder = true;
       else if (readUnder && pageOf(k) === page && otherDays(k).some((day) => day !== chosen.day))
         return { day: null, mixed: true };
     }
@@ -2222,6 +2234,8 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       ...(mixed ? ["day" as const] : []),
       ...(unexplained ? ["flag" as const] : []),
       ...(/[,(/-]$/.test(title) ||
+      // A flag's mark at a name's end is the row's flag printed in the name's cell, not a test's name.
+      NAME_MARK.test(title) ||
       nearKnown(title) ||
       title.split(/\s+/).some((word) => {
         const bare = word.replace(/^[([]|[)\],]$/g, "");
