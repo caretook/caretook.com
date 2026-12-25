@@ -2,7 +2,7 @@ import type { ScanRow } from "@caretook/data/domain";
 import type { ReviewRules } from "./reviewRows";
 
 import { expect, test } from "vitest";
-import { asideLines, heldLines, unwaveAside, waveAside } from "./asideRows";
+import { asideLines, heldForOrder, heldLines, touchedSince, unwaveAside, waveAside } from "./asideRows";
 import { editRow, reviewRows, tickRow } from "./reviewRows";
 
 type Key = "name" | "size";
@@ -86,4 +86,30 @@ test("lines that hold a page for good are said once each, by their kind, and are
   expect(heldLines(held, "unread")).toEqual(["The little white ones he gave up"]);
   expect(asideLines(held, reviewRows(held, RULES))).toEqual([]);
   expect(heldLines(FOUND, "state")).toEqual([]);
+});
+
+test("a held line is said for a row that came into a doubt of its own too, and such a row waits on no tap", () => {
+  const state = { kind: "state", lines: ["Stopped in March"] } as const;
+  const own = [row("Alpha", { doubt: "unsure", why: state }), row("Bravo", { doubt: "stopped", why: state })];
+  expect(heldLines(own, "state")).toEqual(["Stopped in March"]);
+  const aside = [row("Alpha", { doubt: "unsure", why: ASIDE })];
+  expect(asideLines(aside, reviewRows(aside, RULES))).toEqual([]);
+});
+
+test("rows held because the order of directions isn't proved are known as such, with no line to show", () => {
+  expect(
+    heldForOrder([row("Alpha", { doubt: "page", why: { kind: "order", lines: [] } }), row("Bravo")]),
+  ).toBe(true);
+  expect(heldForOrder(FOUND)).toBe(false);
+});
+
+test("an Undo keeps the tick of a row the person ticked or unticked by hand since the tap", () => {
+  const { rows, waved } = waveAside(FOUND, reviewRows(FOUND, RULES), RULES);
+  // Alpha: unticked, then ticked again by hand.
+  const by = tickRow(tickRow(rows, 0, RULES), 0, RULES);
+  const kept = touchedSince(waved, [0]);
+  expect(ticked(unwaveAside(by, kept!))).toEqual([true, false, false, false, false]);
+  // Untouched, the tap's own ticks go, as before.
+  expect(ticked(unwaveAside(rows, waved!))).toEqual([false, false, false, false, false]);
+  expect(touchedSince(null, [0])).toBeNull();
 });

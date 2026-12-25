@@ -4,19 +4,28 @@ import { Button } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 
 /**
- * Lines that hold a page's rows unticked for good, once over its rows and word for word, in the aside's own
- * look: those that may say a medicine was stopped or changed, or those nothing read. No tap waves them off:
- * the person ticks the rows that are right. Nothing where there are no lines.
+ * What holds rows unticked for good, once over the rows, in the aside's own look: lines that may say a medicine
+ * was stopped or changed, or lines nothing read, word for word; or, with no line to show, that the `order` of
+ * the directions isn't proved. No tap waves it off: the person ticks the rows that are right. Nothing where
+ * there is nothing to say.
  */
-export function ReviewHeld({ kind, lines }: { kind: "state" | "unread"; lines: readonly string[] }) {
+export function ReviewHeld({
+  kind,
+  lines = [],
+}: {
+  kind: "state" | "unread" | "order";
+  lines?: readonly string[];
+}) {
   const t = useText(scanText);
-  if (!lines.length) return null;
+  if (kind !== "order" && !lines.length) return null;
   return (
     <div className="rounded-box bg-warning/20 my-2 space-y-2 p-3" data-scan-held={kind}>
       <p className="text-sm">
-        {t(kind === "state" ? "review.heldState" : "review.heldUnread", { count: lines.length })}
+        {kind === "order"
+          ? t("review.heldOrder")
+          : t(kind === "state" ? "review.heldState" : "review.heldUnread", { count: lines.length })}
       </p>
-      <Printed lines={lines} />
+      {lines.length > 0 && <Printed lines={lines} />}
     </div>
   );
 }

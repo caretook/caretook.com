@@ -130,15 +130,28 @@ function withoutSuffixes(name: string): string {
  * The name shown keeps them.
  */
 export function medicineKey(name: string, genericOf: (name: string) => string | null): string {
+  const whole = oneKey(name, genericOf);
+  // A combination is its parts, whatever their order and however joined ("Telmisartan-hydrochlorothiazide",
+  // "hydrochlorothiazide / telmisartan", "Micardis HCT"): each part's own key, in order of the alphabet.
+  const parts = whole.split(JOINED).filter(Boolean);
+  if (parts.length < 2) return whole;
+  return [...new Set(parts.map((part) => oneKey(part, genericOf)))].sort().join("-");
+}
+/** What joins a combination's parts: a hyphen or a slash, with or without spaces. */
+const JOINED = /\s*[-/]\s*/;
+/** One name's key: its list entry's first name, followed to the end of any chain of names, salts and releases cut. */
+function oneKey(name: string, genericOf: (name: string) => string | null): string {
   let now = name.trim();
-  // A brand's generic may itself carry a salt, and the name under it may be a listed one's: a few turns end it.
-  for (let turn = 0; turn < 4; turn++) {
-    const listed = genericOf(now) ?? now;
-    const cut = withoutSuffixes(listed);
-    if (cut === listed) return foldSearchText(listed);
+  // A brand's generic may itself carry a salt, and the name under it may be a listed one's ("Nascobal" is
+  // "Vitamin B12" is "Cyanocobalamin"): followed until nothing changes, never round a loop.
+  const seen = new Set<string>();
+  for (;;) {
+    const cut = withoutSuffixes(genericOf(now) ?? now);
+    const folded = foldSearchText(cut);
+    if (folded === foldSearchText(now) || seen.has(folded)) return folded;
+    seen.add(folded);
     now = cut;
   }
-  return foldSearchText(genericOf(now) ?? now);
 }
 
 /** The medicine a listed name is one of: the first name of its entry ("Coumadin" is "Warfarin"), or null. */

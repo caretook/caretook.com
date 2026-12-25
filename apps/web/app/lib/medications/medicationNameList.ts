@@ -232,3 +232,17 @@ export const MEDICATION_NAMES: readonly string[] = [
   "Warfarin (Coumadin, Jantoven)",
   "Zolpidem (Ambien)",
 ];
+
+/**
+ * The usual short names a list writes a medicine by, as entries to match with (never suggested): each is its
+ * medicine, so "HCTZ 25 mg" beside "Hydrochlorothiazide 12.5 mg" is one medicine said twice. Only letters that
+ * are no everyday word ("MOM" would make a medicine of whose list it is).
+ */
+export const MEDICATION_SHORT_NAMES: readonly string[] = [
+  "Acetaminophen (APAP)",
+  "Aspirin (ASA)",
+  "Hydrochlorothiazide (HCTZ)",
+  "Multivitamin (MVI)",
+  "Nitroglycerin (NTG)",
+  "Potassium chloride (KCl)",
+];

@@ -387,12 +387,19 @@ export function useScan<Kind extends string>({
     const mine = turn.current;
     if (file.current) {
       const { text, matches, photo } = file.current;
-      const readings = await readingsOf(text, matches, photo);
-      if (mine === turn.current) hand({ text: scanLinesText(text), readings });
-      return;
+      // A reader that fails says so, and the record read stays to try again: never left at "sorting".
+      const readings = await readingsOf(text, matches, photo).catch(() => null);
+      if (mine !== turn.current) return;
+      if (!readings) {
+        setPhase("file");
+        return setFileNote({ kind: "unreadable" });
+      }
+      return hand({ text: scanLinesText(text), readings });
     }
     const text = live.current.text();
-    const sorted = await sortScan(shown.target, text, live.current.final());
+    // The phone's model failing leaves what the rules read: that is the record as shown.
+    const read = live.current.final();
+    const sorted = await sortScan(shown.target, text, read).catch(() => read);
     if (mine !== turn.current) return;
     hand({
       text: scanLinesText(text),

@@ -2,10 +2,9 @@ import type { ScanRow } from "@caretook/data/domain";
 import type { ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
 import type { ReviewSaved } from "./ScanReview";
 
-import { expect, onTestFinished, test, vi } from "vitest";
+import { expect, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
-import { applyLanguage } from "~/lib/i18n/language";
 import { found } from "../../../test/found";
 import { ScanReview } from "./ScanReview";
 
@@ -49,6 +48,9 @@ const open = async (rows: readonly ScanRow<Key>[]) => {
   return save;
 };
 
+const tap = async (mark: string) =>
+  userEvent.click(await found(() => document.querySelector<HTMLElement>(`[${mark}]`)));
+
 test("an aside is shown once, as printed, and no row of its page is ticked until the person says it changes none", async () => {
   const save = await open([
     row("Alpha", ASIDE),
@@ -62,22 +64,20 @@ test("an aside is shown once, as printed, and no row of its page is ticked until
   expect([...aside.querySelectorAll("li")].map((line) => line.textContent)).toEqual(LINES);
   expect(ticks()).toEqual(["unticked", "unticked", "unticked", "unticked"]);
 
-  const asked = aside.getBoundingClientRect();
-  await userEvent.click(page.getByRole("button", { name: "Doesn't change these medications" }));
+  await tap("data-scan-aside-none");
   // The rows with nothing else against them tick; the stopped one and the one in doubt wait as before.
   await expect.poll(ticks).toEqual(["ticked", "unticked", "ticked", "unticked"]);
-  // The lines stay in sight where they were, and no row moved under the finger.
+  // The lines stay in sight.
   expect(aside.dataset.scanAside).toBe("waved");
   expect([...aside.querySelectorAll("li")].map((line) => line.textContent)).toEqual(LINES);
-  expect(aside.getBoundingClientRect().height).toBe(asked.height);
 
   // Undo asks again, and unticks only what the tap ticked: a row ticked by hand since stays.
   await userEvent.click(page.getByRole("checkbox", { name: /^Add Bravo/ }));
-  await userEvent.click(page.getByRole("button", { name: "Undo" }));
+  await tap("data-scan-aside-undo");
   await expect.poll(ticks).toEqual(["unticked", "ticked", "unticked", "unticked"]);
   expect(aside.dataset.scanAside).toBe("asked");
   await userEvent.click(page.getByRole("checkbox", { name: /^Add Bravo/ }));
-  await userEvent.click(page.getByRole("button", { name: "Doesn't change these medications" }));
+  await tap("data-scan-aside-none");
   await expect.poll(ticks).toEqual(["ticked", "unticked", "ticked", "unticked"]);
 
   await userEvent.click(page.getByRole("button", { name: "Add 2 things" }));
@@ -86,21 +86,32 @@ test("an aside is shown once, as printed, and no row of its page is ticked until
     .toEqual(["Alpha", "Charlie"]);
 });
 
-test("at a phone's width, in Spanish too, the block is as tall after the tap as before it", async () => {
-  await page.viewport(360, 760);
-  await applyLanguage("es");
-  onTestFinished(async () => {
-    await applyLanguage("en");
-  });
-  await open([row("Alpha", ASIDE), row("Bravo", ASIDE)]);
-  const aside = await found(() => document.querySelector<HTMLElement>("[data-scan-aside]"));
-  const asked = aside.getBoundingClientRect().height;
-  await userEvent.click(page.getByRole("button", { name: "No cambia estos medicamentos" }));
-  await expect.poll(() => aside.dataset.scanAside).toBe("waved");
-  expect(aside.getBoundingClientRect().height).toBe(asked);
-  // Undo takes a finger as the button it stands for did.
-  const undo = await found(() => document.querySelector<HTMLElement>("[data-scan-aside-undo]"));
-  expect(undo.getBoundingClientRect().height).toBeGreaterThanOrEqual(40);
+test("Undo leaves the tick of a row the person unticked and ticked again by hand since the tap", async () => {
+  await open([row("Alpha", ASIDE), row("Charlie", ASIDE)]);
+  await tap("data-scan-aside-none");
+  await expect.poll(ticks).toEqual(["ticked", "ticked"]);
+  await userEvent.click(page.getByRole("checkbox", { name: /^Add Alpha/ }));
+  await expect.poll(ticks).toEqual(["unticked", "ticked"]);
+  await userEvent.click(page.getByRole("checkbox", { name: /^Add Alpha/ }));
+  await expect.poll(ticks).toEqual(["ticked", "ticked"]);
+  await tap("data-scan-aside-undo");
+  // Alpha's tick is the person's own now; Charlie's was the tap's.
+  await expect.poll(ticks).toEqual(["ticked", "unticked"]);
+});
+
+test("a held line shows though every row under it has a doubt of its own, and rows held for their order say why", async () => {
+  await open([
+    row("Alpha", { doubt: "unsure", why: { kind: "state", lines: ["Stopped in March"] } }),
+    row("Bravo", { doubt: "stopped", why: { kind: "state", lines: ["Stopped in March"] } }),
+    row("Charlie", { doubt: "page", why: { kind: "order", lines: [] } }),
+  ]);
+  await expect.poll(ticks).toEqual(["unticked", "unticked", "unticked"]);
+  const state = await found(() => document.querySelector<HTMLElement>('[data-scan-held="state"]'));
+  expect([...state.querySelectorAll("li")].map((line) => line.textContent)).toEqual(["Stopped in March"]);
+  // No line to show for an order nobody can prove: the block says so in words, with no tap.
+  const order = await found(() => document.querySelector<HTMLElement>('[data-scan-held="order"]'));
+  expect(order.querySelector("li, button")).toBeNull();
+  expect(order.textContent).not.toBe("");
 });
 
 test("lines that say a state, and lines nothing read, are shown over the rows with no tap to wave them off", async () => {

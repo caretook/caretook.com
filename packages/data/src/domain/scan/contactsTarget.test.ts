@@ -308,3 +308,210 @@ describe("weighContacts", () => {
     (_, label) => expect(weighContacts(rowsOf(label.lines))).toBeLessThanOrEqual(2),
   );
 });
+
+describe("a contact's phone is never lost in silence", () => {
+  type Told = { name?: string; phone: string | null; doubt: string | null; source: string[] };
+  const told = (lines: readonly ScanLine[]): Told[] =>
+    rowsOf(lines).map(({ reading: { values }, doubt, source }) => ({
+      name: values.name,
+      phone: values.phone ?? null,
+      doubt: doubt ?? null,
+      source: source.split("\n"),
+    }));
+  const pasted = (...lines: string[]) => told(typed(...lines));
+  /** The same lines as a photo gives them: a tab parts two cells, an empty line is a space on the page. */
+  const boxed = (...lines: string[]) =>
+    told(lines.flatMap((line, y) => (line ? line.split("\t").map((cell, x) => at(x * 300, y, cell)) : [])));
+  const both = (...lines: string[]) => [pasted(...lines), boxed(...lines)];
+
+  /** Every number printed in these lines but a fax and the patient's own, which these made-up pages end in 012x and 019x. */
+  const printed = (lines: readonly ScanLine[]) =>
+    lines
+      .flatMap(({ text }) => text.match(/\(?\d{3}\)?[ -]\d{3}-\d{4}/g) ?? [])
+      .filter((number) => !/555-012[34]|555-019\d/.test(number));
+  const digits = (text: string) => text.replace(/\D/g, "");
+  /** The numbers no row took as its phone and no waiting row shows beside it. */
+  const lost = (lines: readonly ScanLine[]) => {
+    const rows = told(lines);
+    return printed(lines).filter(
+      (number) =>
+        !rows.some(
+          (row) =>
+            (row.phone !== null && digits(row.phone).startsWith(digits(number))) ||
+            (row.doubt !== null && row.source.some((line) => line.includes(number))),
+        ),
+    );
+  };
+
+  it.each(CONTACT_PAGES.map((page) => [page.id, page] as const))(
+    "leaves no phone of page %s without a row that took it or waits with it",
+    (_, page) => {
+      expect(printed(page.lines).length).toBeGreaterThan(0);
+      expect(lost(page.lines)).toEqual([]);
+    },
+  );
+
+  it("gives the number under a phone's label, alone on its line, to the contact above", () => {
+    for (const label of ["Phone:", "Phone", "Office", "Tel:", "Phone number:"])
+      for (const rows of both("Dr. Mira Lark, MD", "Cardiology", label, "(555) 555-0142"))
+        expect(rows).toMatchObject([{ name: "Dr. Mira Lark, MD", phone: "(555) 555-0142", doubt: null }]);
+    for (const rows of both("Dr. Mira Lark, MD\tCardiology", "Phone:\t(555) 555-0142"))
+      expect(rows).toMatchObject([{ phone: "(555) 555-0142", doubt: null }]);
+  });
+
+  it("shows the label a number stood under among the row's printed lines", () => {
+    expect(pasted("Dr. Mira Lark, MD", "Cardiology", "Phone:", "(555) 555-0142")[0]?.source).toEqual([
+      "Dr. Mira Lark, MD",
+      "Cardiology",
+      "Phone:",
+      "(555) 555-0142",
+    ]);
+  });
+
+  it("gives the patient's number under its label to nobody, over a contact or under one", () => {
+    const over = rowsOf(
+      typed(
+        "Patient: AVERY SAMPLEWOOD",
+        "Phone:",
+        "(555) 555-0123",
+        "Dr. Mira Lark, MD",
+        "Cardiology",
+        "(555) 555-0142",
+      ),
+    );
+    expect(JSON.stringify(over)).not.toMatch(/0123/);
+    expect(over).toMatchObject([{ reading: { values: { phone: "(555) 555-0142" } } }]);
+    expect(over[0]?.doubt).toBeUndefined();
+    const under = rowsOf(
+      typed(
+        "Dr. Mira Lark, MD",
+        "Cardiology",
+        "(555) 555-0142",
+        "Patient: AVERY SAMPLEWOOD",
+        "Phone:",
+        "(555) 555-0123",
+      ),
+    );
+    expect(JSON.stringify(under)).not.toMatch(/0123/);
+    expect(under).toMatchObject([{ reading: { values: { phone: "(555) 555-0142" }, unsure: [] } }]);
+    expect(under[0]?.doubt).toBeUndefined();
+  });
+
+  it("gives a number a kind of place labels to the place of that kind", () => {
+    for (const rows of both("Lark Family Pharmacy", "12 Sample Rd", "Pharmacy: (555) 555-0142"))
+      expect(rows).toMatchObject([{ name: "Lark Family Pharmacy", phone: "(555) 555-0142", doubt: null }]);
+    for (const rows of both("Lark Family Pharmacy", "12 Sample Rd", "Pharmacy:", "(555) 555-0142"))
+      expect(rows).toMatchObject([{ phone: "(555) 555-0142", doubt: null }]);
+    for (const rows of both("Lark Family Clinic", "Clinic: (555) 555-0142"))
+      expect(rows).toMatchObject([{ phone: "(555) 555-0142", doubt: null }]);
+  });
+
+  it("gives a pharmacy's number to no clinician above it, who waits with the line shown", () => {
+    for (const lines of [
+      ["Dr. Mira Lark, MD", "Cardiology", "Pharmacy: (555) 555-0142"],
+      ["Dr. Mira Lark, MD", "Cardiology", "Pharmacy:", "(555) 555-0142"],
+      ["Dr. Mira Lark, MD", "Cardiology", "Pharmacy", "(555) 555-0142"],
+      ["Dr. Mira Lark, MD\tCardiology", "Pharmacy:\t(555) 555-0142"],
+    ])
+      for (const rows of both(...lines)) {
+        expect(rows).toMatchObject([{ name: "Dr. Mira Lark, MD", phone: null, doubt: "unsure" }]);
+        expect(rows[0]?.source.join(" ")).toContain("(555) 555-0142");
+      }
+    // Their own number stays theirs, whichever comes first.
+    for (const lines of [
+      ["Dr. Mira Lark, MD", "Phone: (555) 555-0101", "Pharmacy: (555) 555-0142"],
+      ["Dr. Mira Lark, MD", "Pharmacy: (555) 555-0142", "Phone: (555) 555-0101"],
+    ])
+      for (const rows of both(...lines))
+        expect(rows).toMatchObject([{ phone: "(555) 555-0101", doubt: "unsure" }]);
+  });
+
+  it("takes a number for no place's name and no specialty, whatever its label", () => {
+    for (const label of ["Clinic", "Department", "Location"]) {
+      const [row] = rowsOf(typed("Dr. Mira Lark, MD", "Cardiology", `${label}: (555) 555-0142`));
+      expect(row?.reading.values).not.toHaveProperty("placeName");
+      expect(row?.reading.values.specialty).toBe("Cardiology");
+      expect(row?.doubt).toBe("unsure");
+    }
+  });
+
+  it("fills the phone from a number under a label it doesn't know, and the row waits", () => {
+    for (const lines of [
+      ["Dr. Mira Lark, MD", "Cardiology", "To schedule: (555) 555-0142"],
+      ["Dr. Mira Lark, MD", "Cardiology", "Contact information:", "(555) 555-0142"],
+    ])
+      for (const rows of both(...lines))
+        expect(rows).toMatchObject([{ phone: "(555) 555-0142", doubt: "unsure" }]);
+    // Their own number, further down, is the one kept.
+    expect(pasted("Dr. Mira Lark, MD", "To schedule: (555) 555-0142", "Phone: (555) 555-0101")).toMatchObject(
+      [{ phone: "(555) 555-0101", doubt: "unsure" }],
+    );
+  });
+
+  it("leaves the first contact waiting with a number that stands over it", () => {
+    for (const top of ["(555) 555-0142", "Phone: (555) 555-0142", "Main line (555) 555-0142"])
+      for (const rows of both(top, "Dr. Mira Lark, MD", "Cardiology", "", "Dev Okafor, NP", "Neurology")) {
+        expect(rows).toMatchObject([
+          { name: "Dr. Mira Lark, MD", phone: null, doubt: "unsure" },
+          { name: "Dev Okafor, NP", phone: null, doubt: null },
+        ]);
+        expect(rows[0]?.source).toContain(top);
+      }
+  });
+
+  it("leaves the contact above waiting with a number that stands apart from every contact", () => {
+    // A space over the line, on a photo: it is no wrapped line of the contact above.
+    const apart = boxed(
+      "Dr. Mira Lark, MD",
+      "Cardiology",
+      "(555) 555-0101",
+      "",
+      "",
+      "Pharmacy: (555) 555-0142",
+      "",
+      "",
+      "Dev Okafor, NP",
+      "Neurology",
+      "(555) 555-0143",
+    );
+    expect(apart).toMatchObject([
+      { name: "Dr. Mira Lark, MD", phone: "(555) 555-0101", doubt: "unsure" },
+      { name: "Dev Okafor, NP", phone: "(555) 555-0143", doubt: null },
+    ]);
+    expect(apart[0]?.source).toContain("Pharmacy: (555) 555-0142");
+    // The same number printed again at the page's foot is somebody's already: nobody waits for it.
+    expect(
+      boxed("Dr. Mira Lark, MD", "Cardiology", "(555) 555-0101", "", "", "Questions? Call (555) 555-0101."),
+    ).toMatchObject([{ phone: "(555) 555-0101", doubt: null }]);
+  });
+
+  it("fills the phone of a contact with none from a phone's line that stands apart under it, in doubt", () => {
+    for (const line of ["Phone: (555) 555-0142", "(555) 555-0142"]) {
+      const rows = rowsOf([
+        at(0, 0, "Dr. Mira Lark, MD"),
+        at(0, 1, "Cardiology"),
+        at(0, 4, line),
+        at(0, 7, "Dev Okafor, NP"),
+        at(0, 8, "Neurology"),
+        at(0, 9, "(555) 555-0143"),
+      ]);
+      expect(rows).toMatchObject([
+        { reading: { values: { phone: "(555) 555-0142" }, unsure: ["phone"] }, doubt: "unsure" },
+        { reading: { values: { phone: "(555) 555-0143" }, unsure: [] } },
+      ]);
+      expect(rows[0]?.source.split("\n")).toContain(line);
+      expect(rows[1]?.doubt).toBeUndefined();
+    }
+  });
+
+  it("keeps a second number under one contact out of nobody's sight, and a fax out of everybody's", () => {
+    for (const rows of both("Dr. Mira Lark, MD", "Cardiology", "(555) 555-0142", "(555) 555-0101")) {
+      expect(rows).toMatchObject([{ phone: "(555) 555-0142", doubt: "unsure" }]);
+      expect(rows[0]?.source).toContain("(555) 555-0101");
+    }
+    for (const rows of both("Dr. Mira Lark, MD", "Phone: (555) 555-0142", "", "", "Fax: (555) 555-0199"))
+      expect(rows).toMatchObject([{ phone: "(555) 555-0142", doubt: null }]);
+    for (const rows of both("Fax:", "(555) 555-0199", "Dr. Mira Lark, MD", "Phone: (555) 555-0142"))
+      expect(rows).toMatchObject([{ phone: "(555) 555-0142", doubt: null }]);
+  });
+});

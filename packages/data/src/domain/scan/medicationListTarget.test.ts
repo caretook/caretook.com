@@ -245,7 +245,7 @@ describe("medicationListTarget", () => {
     const doubts = (...lines: string[]) => rowsOf(typed(...lines)).map((row) => row.doubt ?? null);
     const kinds = (...lines: string[]) => rowsOf(typed(...lines)).map((row) => row.why?.kind ?? null);
     // The title is the page's, not a part that lists visits.
-    expect(doubts("Visit Summary - Sam Sample", ...ROWS)).toEqual([null, null]);
+    expect(doubts("Visit summary for Sam Sample", ...ROWS)).toEqual([null, null]);
     expect(doubts("Visits", "3/4 Dr. Ann Nobody", "Lisinopril 10 mg - 1 tablet daily")).toEqual([]);
     // How to reach someone, whatever its words, where they name, point at and change nothing.
     expect(doubts(...ROWS, "Questions? Call the discharge nurse at 555-555-0142")).toEqual([null, null]);
@@ -904,7 +904,7 @@ describe("medicationListTarget", () => {
       [
         "labels that ask",
         typed(
-          "for the weekend sitter",
+          "Mom's medicines",
           "What? Lisinopril 10 mg",
           "When? every 8 hours if queasy",
           "What? Metformin 500 mg",

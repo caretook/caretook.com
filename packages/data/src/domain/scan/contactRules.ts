@@ -222,6 +222,8 @@ const SPECIALTIES = [...SPECIALTY_WORDS, ...ROLE_WORDS, ...SPECIALTY_WORDS_ES].m
 );
 /** Every word of a specialty or a role, for telling one from a name. */
 const SPECIALTY_PARTS = new Set(SPECIALTIES.flat());
+/** Whether a folded word is one of a specialty's or a role's ("rheumatology", "cardiologia"). */
+export const isSpecialtyWord = (word: string) => SPECIALTY_PARTS.has(word);
 const SPECIALTY_LEAD = /^(?:department|dept|division|section|servicio|departamento)\s+(?:of|de)\s+/;
 
 /** A specialty or a role: a few words with a known one among them, and nothing a sentence has. */
@@ -242,7 +244,8 @@ const PRACTICE_WORD = set(
 const OTHER_PLACE_WORD = set(
   "services agency program institute foundation home living residence lodge manor",
 );
-const isPlaceWord = (word: string) =>
+/** Whether a folded word says a kind of place ("pharmacy", "clinic", "hospice"). */
+export const isPlaceWord = (word: string) =>
   PHARMACY_WORD.has(word) || LAB_WORD.has(word) || PRACTICE_WORD.has(word) || OTHER_PLACE_WORD.has(word);
 /** Words a place's name never holds: with one, the line tells of something else. */
 const NOT_A_NAME = set(
@@ -467,6 +470,17 @@ const isPlaceKind = (kind: ContactKind) => kind !== "clinician" && kind !== "per
 // ---------------------------------------------------------------------------
 
 const digitsOf = (phone: string) => phone.replace(/\D/g, "");
+/** A number whichever way it is printed, with or without the 1 before it. */
+const dialled = (phone: string) => digitsOf(phone).replace(/^1(?=\d{10})/, "");
+/** Nothing but digits as a phone number has them. */
+const DIGITS_ALONE = /^[\d\s().+x-]+$/i;
+/** The kind of place a label's words name ("Pharmacy", "Clinic"), if any. */
+const kindNamed = (label: string): Place["kind"] | null => {
+  const said = words(label);
+  if (said.some((word) => PHARMACY_WORD.has(word))) return "pharmacy";
+  if (said.some((word) => LAB_WORD.has(word))) return "lab";
+  return said.some((word) => PRACTICE_WORD.has(word)) ? "practice" : null;
+};
 
 export function contactRows(text: Pick<ScanText, "lines">): ScanRow<ContactField>[] {
   const rows = pageRows(text, (line) => (startOf(line) ? "contact" : false));
@@ -491,29 +505,47 @@ export function contactRows(text: Pick<ScanText, "lines">): ScanRow<ContactField
   // What is nobody's here: a table's top row, a heading, and the patient's lines, down to the next entry.
   const dropped = new Set<PageRow>();
   const headerFor = new Map<PageRow, Header | null>();
+  /** The patient's own rows and a fax under its word: a number there is nobody's, and nothing to show. */
+  const nobodys = new Set<PageRow>();
+  /** A number alone on its row, by the words alone on the row over it: those are its label ("Phone:", "Pharmacy"). */
+  const labelOver = new Map<PageRow, string>();
+  const nobody = (row: PageRow) => {
+    dropped.add(row);
+    nobodys.add(row);
+  };
+  const numberAlone = (row?: PageRow) =>
+    !!row && row.cells.length === 1 && DIGITS_ALONE.test(row.text) && phonesIn(row.text, true).length > 0;
   {
     let header: Header | null = null;
     let patient = false;
     /** The line before was the word "Fax" alone: a number under it is nobody's phone. */
     let underFax = false;
-    for (const row of rows) {
+    for (const [i, row] of rows.entries()) {
       const table = headerOf(row);
       const heading = !table && headingOf(row);
-      const faxed = underFax && row.cells.length === 1 && /^[\d\s().+x-]+$/i.test(row.text);
+      const faxed = underFax && row.cells.length === 1 && DIGITS_ALONE.test(row.text);
       underFax = row.cells.length === 1 && FAX_ALONE.test(row.text);
-      if (faxed) dropped.add(row);
-      else if (table || heading) {
+      // Words over a number are the number's label, and end nothing: among the patient's lines, it is theirs.
+      const labels = heading && !underFax && numberAlone(rows[i + 1]);
+      if (faxed) nobody(row);
+      else if (labels) {
+        dropped.add(row);
+        if (patient) nobodys.add(row);
+        else labelOver.set(rows[i + 1]!, row.text);
+      } else if (table || heading) {
         header = table;
         patient = false;
         dropped.add(row);
       } else if (row.cells.some((cell) => isPatient(cell.text))) {
         patient = true;
-        dropped.add(row);
-      } else if (patient && !opening(row, header)) dropped.add(row);
+        nobody(row);
+      } else if (patient && !opening(row, header)) nobody(row);
       else patient = false;
       headerFor.set(row, header);
     }
   }
+  /** A row as printed, under the label that stood over it. */
+  const printed = (row: PageRow) => (labelOver.has(row) ? `${labelOver.get(row)}\n${row.text}` : row.text);
 
   // A place's name right under a person, before any phone or address of theirs, is where they work.
   type Open = {
@@ -579,12 +611,34 @@ export function contactRows(text: Pick<ScanText, "lines">): ScanRow<ContactField
     let addressOpen = false;
     /** The line before was the word "Fax" alone. */
     let faxNext = false;
+    /** A number under a label that doesn't say whose it is: the phone only where no other is read. */
+    let stray: string | undefined;
 
     const phone = (number: string, at: number) => {
       if (closed) return;
       if (!values.phone) values.phone = number;
       else if (digitsOf(values.phone) !== digitsOf(number)) unsureOf.add("phone");
       if (reachedAt < 0) reachedAt = at;
+    };
+    /**
+     * Numbers with a label and nothing else, on one line or the label over them. A phone's label, a person's or
+     * a role's gives them to this contact, and so does the name of its own kind of place ("Pharmacy:" under a
+     * pharmacy). Another kind's are that place's, taken by nobody; any other label's fill the phone where there
+     * is none. Either way the row waits, and its lines show the number.
+     */
+    const labelled = (label: string, numbers: readonly Phone[], at: number) => {
+      const said = words(label).join(" ");
+      const named = kindNamed(label);
+      const own =
+        PHONE_LABEL.test(said) || PERSON_LABEL.test(said) || isSpecialty(label) || named === start.kind;
+      for (const found of numbers) {
+        if (found.fax || FAX_LABEL.test(said)) continue;
+        if (own) phone(found.number, at);
+        else if (!closed) {
+          unsure = true;
+          if (FILL_FIRST && !named) stray ??= found.number;
+        }
+      }
     };
     const street = (line: string, at: number) => {
       if (closed) return;
@@ -624,13 +678,19 @@ export function contactRows(text: Pick<ScanText, "lines">): ScanRow<ContactField
     };
 
     /** One line, or one part of the first line, by what it says. */
-    const take = (said: string, at: number, column?: Column) => {
+    const take = (said: string, at: number, column?: Column, over?: string) => {
       let line = said.trim();
       if (!line || column === "unread" || column === "fax") return;
+      if (over !== undefined && !column) {
+        faxNext = false;
+        addressOpen = false;
+        step++;
+        return labelled(over, phonesIn(line, true), at);
+      }
       // "Fax:" over its number: the number is nobody's phone.
       const underFax = faxNext;
       faxNext = !column && FAX_ALONE.test(line);
-      if (faxNext || (underFax && !column && /^[\d\s().+x-]+$/i.test(line))) return;
+      if (faxNext || (underFax && !column && DIGITS_ALONE.test(line))) return;
       step++;
       const wasOpen = addressOpen;
       addressOpen = false;
@@ -663,6 +723,10 @@ export function contactRows(text: Pick<ScanText, "lines">): ScanRow<ContactField
           return;
         }
         if (UNREAD_LABEL.test(label.label)) return;
+        // A number and nothing else after the label: a phone whatever the label, never a name or a specialty.
+        const numbers = PHONE_LABEL.test(label.label) ? [] : phonesIn(label.rest);
+        if (numbers.length && onlyPhoneWords(withoutPhones(label.rest, numbers)))
+          return labelled(label.printed, numbers, at);
         if (SPECIALTY_LABEL.test(label.label)) return specialty(label.rest, at);
         if (ADDRESS_LABEL.test(label.label)) {
           if (!label.rest) return;
@@ -680,7 +744,7 @@ export function contactRows(text: Pick<ScanText, "lines">): ScanRow<ContactField
         } else if (!PERSON_LABEL.test(label.label) && !isSpecialty(label.printed)) return left(line);
       }
 
-      const phones = phonesIn(line, labelledPhone || /^[\d\s().+x-]+$/i.test(line));
+      const phones = phonesIn(line, labelledPhone || DIGITS_ALONE.test(line));
       if (phones.length) {
         for (const found of phones) if (!found.fax) phone(found.number, at);
         line = withoutPhones(line, phones);
@@ -706,12 +770,20 @@ export function contactRows(text: Pick<ScanText, "lines">): ScanRow<ContactField
     for (const part of start.rest) take(part, 0);
     // Row by row, as printed: what follows a doubtful line is the lines under it, whichever column they are in.
     const down = [...entry].sort((a, b) => a.place.top - b.place.top);
-    down.forEach((row, at) =>
+    down.forEach((row, at) => {
+      /** A label with nothing after it: the cell beside it is what it labels, read as one line. */
+      let label = "";
       row.cells.forEach((line, i) => {
-        if (line !== first) take(line.text, at, header ? columnAt(row.places[i]!, header) : undefined);
-      }),
-    );
+        if (line === first) return;
+        const column = header ? columnAt(row.places[i]!, header) : undefined;
+        const said = `${label}${line.text}`;
+        label =
+          !column && !label && row.cells[i + 1] && labelOf(line.text)?.rest === "" ? `${line.text} ` : "";
+        if (!label) take(said, at, column, labelOver.get(row));
+      });
+    });
     if (address.length) values.address = address.join("\n");
+    if (stray && !values.phone) values.phone = stray;
 
     // A name with nothing beside it may be one a page only mentions.
     const bare = !values.phone && !values.address && !values.specialty && !values.placeName;
@@ -719,7 +791,7 @@ export function contactRows(text: Pick<ScanText, "lines">): ScanRow<ContactField
     return {
       // The values in doubt are named, and their row is in doubt with them.
       reading: { values, unsure: [...unsureOf] },
-      source: entry.map((row) => row.text).join("\n"),
+      source: entry.map(printed).join("\n"),
       ...((whole || unsureOf.size > 0) && { doubt: "unsure" as const }),
       ...(!whole && unsureOf.size > 0 && { byField: true as const }),
     };
@@ -728,11 +800,14 @@ export function contactRows(text: Pick<ScanText, "lines">): ScanRow<ContactField
   /** Each entry's row, in the page's order; null where the lines between two entries are nobody's. */
   const found: (ScanRow<ContactField> & { listed: boolean })[] = [];
   const order: ((typeof found)[number] | null)[] = [];
-  for (const part of pageEntries(rows, starts, (row) => dropped.has(row))) {
+  const parts = pageEntries(rows, starts, (row) => dropped.has(row));
+  for (const part of parts) {
     const header = "other" in part ? null : (headerFor.get(part.entry[0]!) ?? null);
     const row = "other" in part ? null : read(part.entry, header);
     order.push(row && { ...row, listed: !!header });
   }
+  /** Where each part's row went in `found`; -1 for a part that is no entry's. */
+  const foundAt: number[] = [];
   // A card prints the practice over its one person: a place with nothing but its name, right over a person
   // who has no place, is where they work, and one row. Over several people it heads them, and stays a row.
   const isPerson = (row?: (typeof order)[number]) =>
@@ -740,6 +815,7 @@ export function contactRows(text: Pick<ScanText, "lines">): ScanRow<ContactField
   for (let i = 0; i < order.length; i++) {
     const place = order[i];
     const under = order[i + 1];
+    foundAt[i] = place ? found.length : -1;
     if (!place) continue;
     const { name, kind, ...more } = place.reading.values;
     const heads =
@@ -763,6 +839,68 @@ export function contactRows(text: Pick<ScanText, "lines">): ScanRow<ContactField
       source: `${place.source}\n${person.source}`,
     });
     i++;
+    foundAt[i] = found.length - 1;
   }
+
+  // No phone is lost in silence. Every number printed, but a fax and the patient's own, is some row's phone, or
+  // a row waits with its line shown: the row whose lines hold it, else the nearest contact above (below, where
+  // none stands above).
+  const taken = new Set(
+    found.flatMap(({ reading: { values } }) => (values.phone ? [dialled(values.phone)] : [])),
+  );
+  /** The numbers of a row that no contact took. */
+  const untaken = (row: PageRow) => {
+    if (nobodys.has(row)) return [];
+    const header = headerFor.get(row);
+    const cells = row.cells.filter((_, i) => !header || columnAt(row.places[i]!, header) !== "fax");
+    const numbers = cells.flatMap((cell) => phonesIn(cell.text).filter((phone) => !phone.fax));
+    return numbers.map((phone) => phone.number).filter((number) => !taken.has(dialled(number)));
+  };
+  /** Leaves a row waiting, as a whole, with a line it didn't show yet. */
+  const waits = (at: number, line?: string, above = true) => {
+    const { byField: _, ...row } = found[at]!;
+    const shown = line === undefined || row.source.split("\n").includes(line);
+    const source = shown ? row.source : above ? `${row.source}\n${line}` : `${line}\n${row.source}`;
+    found[at] = { ...row, source, doubt: row.doubt ?? "unsure" };
+  };
+  parts.forEach((part, i) => {
+    if ("entry" in part) {
+      // A row in doubt shows its own lines already.
+      if (!found[foundAt[i]!]!.doubt && part.entry.some((row) => untaken(row).length > 0)) waits(foundAt[i]!);
+      return;
+    }
+    const numbers = untaken(part.other);
+    if (!numbers.length) return;
+    const above = foundAt
+      .slice(0, i)
+      .reverse()
+      .find((at) => at >= 0);
+    const at = above ?? foundAt.slice(i + 1).find((at) => at >= 0);
+    if (at === undefined) return;
+    const line = printed(part.other);
+    const row = found[at]!;
+    // A phone's line and nothing else, apart under a contact with no phone: filled, and that value in doubt.
+    const theirs =
+      FILL_FIRST &&
+      above !== undefined &&
+      numbers.length === 1 &&
+      !row.reading.values.phone &&
+      onlyPhoneWords(withoutPhones(line.replace(/[:：]/g, " "), phonesIn(line, true)));
+    if (!theirs) return waits(at, line, above !== undefined);
+    const number = numbers[0]!;
+    taken.add(dialled(number));
+    const whole = !!row.doubt && !row.byField;
+    found[at] = {
+      ...row,
+      reading: {
+        ...row.reading,
+        values: { ...row.reading.values, phone: number },
+        unsure: [...new Set<ContactField>([...row.reading.unsure, "phone"])],
+      },
+      source: `${row.source}\n${line}`,
+      doubt: row.doubt ?? "unsure",
+      ...(!whole && { byField: true as const }),
+    };
+  });
   return found.map(({ listed: _, ...row }) => row);
 }

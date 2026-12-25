@@ -4,7 +4,7 @@ import { drugNames } from "@caretook/data/domain";
 import { useSyncExternalStore } from "react";
 import { errorKind } from "~/lib/scan/barcode";
 import url from "./data/drugNames.txt?url";
-import { MEDICATION_NAMES } from "./medicationNameList";
+import { MEDICATION_NAMES, MEDICATION_SHORT_NAMES } from "./medicationNameList";
 
 // The long list of medicine names (scripts/data/buildDrugNames.mjs): a file of
 // its own, asked for once the app is idle (`DrugNameLoader`). Until it's here,
@@ -25,7 +25,8 @@ export type MedicationNameLists = {
 export function nameLists(long: readonly string[]): MedicationNameLists {
   const short = drugNames(MEDICATION_NAMES);
   const known = new Set(short.all.map((one) => one.folded));
-  const names = drugNames([...MEDICATION_NAMES, ...long]);
+  // The short names are matched with and never suggested.
+  const names = drugNames([...MEDICATION_NAMES, ...MEDICATION_SHORT_NAMES, ...long]);
   const longNames = drugNames(long);
   // A combination the short list has with its parts the other way round is that one, and no second line.
   const turned = (one: { folded: string; name: string }) =>

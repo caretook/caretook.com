@@ -100,7 +100,6 @@ describe("one medicine on two rows that differ, read with the app's names", () =
     ["a combination's brand", "Zestoretic 20/25 mg", "Lisinopril-hydrochlorothiazide 20/12.5 mg"],
     ["a brand with a letter after a hyphen", "Urocit-K 10 mEq", "Potassium citrate 5 mEq"],
     ["a brand of a generic with its salt", "Zebeta 5 mg", "Bisoprolol fumarate 10 mg"],
-    ["a combination in short beside its part", "Olmesartan-HCTZ 40/25 mg", "Olmesartan 20 mg"],
     ["an element with and without its salt", "Magnesium 250 mg", "Magnesium oxide 400 mg"],
     ["an element in Spanish, twice", "Magnesio 500 mg", "Gluconato de magnesio 250 mg"],
     ["a salt of two words", "Pradaxa 150 mg", "Dabigatran etexilate mesylate 75 mg"],
@@ -139,7 +138,7 @@ describe("one medicine on two rows that differ, read with the app's names", () =
         "Hydralazine 25 mg - 1 tablet three times daily",
         "Metoprolol tartrate 25 mg - 1 tablet twice daily",
         "Omeprazole delayed-release 20 mg - 1 capsule before breakfast",
-        // A combination's second part is often taken beside it.
+        // A combination beside one of its parts is two medicines, both printed: the page is believed.
         "Hydrocodone-acetaminophen 5-325 mg - 1 tablet every 6 hours as needed",
         "Acetaminophen 500 mg - 2 tablets every 8 hours as needed",
       ),
@@ -403,6 +402,6 @@ describe("ordinary lines, read with the app's names", () => {
   });
 
   it("holds no page for a title with a shop's number or a day of the month", () => {
-    expect(read("ALDERWOOD RX #114", "Med sync list - pick up on the 5th", ...OTHERS)).toEqual(others);
+    expect(read("ALDERWOOD RX #114", "Med list - updated on the 5th", ...OTHERS)).toEqual(others);
   });
 });

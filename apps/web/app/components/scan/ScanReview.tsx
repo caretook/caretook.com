@@ -9,7 +9,14 @@ import { flushSync } from "react-dom";
 import { Badge, Button, Chevron, ConfirmDialog, Field, Message } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
 import type { Waved } from "~/lib/scan/asideRows";
-import { asideLines, heldLines, unwaveAside, waveAside } from "~/lib/scan/asideRows";
+import {
+  asideLines,
+  heldForOrder,
+  heldLines,
+  touchedSince,
+  unwaveAside,
+  waveAside,
+} from "~/lib/scan/asideRows";
 import {
   canTick,
   editRow,
@@ -301,7 +308,11 @@ export function ScanReview<Key extends string>({
         onAdding={(keys) =>
           setAdding((now) => (keys ? { row: row.id, keys } : now?.row === row.id ? null : now))
         }
-        onTick={() => setRows((now) => tickRow(now, row.id, rules))}
+        onTick={() => {
+          // A tick given or taken by hand is the person's: the aside's Undo leaves it.
+          setWaved((now) => touchedSince(now, [row.id]));
+          setRows((now) => tickRow(now, row.id, rules));
+        }}
         onEdit={(key, value, was) =>
           setRows((now) =>
             // What a box kept as it was left gives way to a value set since (a picked name).
@@ -334,6 +345,7 @@ export function ScanReview<Key extends string>({
         <div className="min-h-0 grow overflow-y-auto px-4">
           {!one && <ReviewHeld kind="state" lines={heldLines(found, "state")} />}
           {!one && <ReviewHeld kind="unread" lines={heldLines(found, "unread")} />}
+          {!one && heldForOrder(found) && <ReviewHeld kind="order" />}
           {!one && (
             <ReviewAside
               lines={waved?.lines ?? asideLines(found, rows)}
@@ -377,6 +389,7 @@ export function ScanReview<Key extends string>({
                       flushSync(press.settle);
                       const named = latest.current.filter((row) => ids.includes(row.id));
                       const taken = on ? (tickAllOf(named, rules, 1)?.ids ?? []) : ids;
+                      setWaved((now) => touchedSince(now, taken));
                       setRows((now) => tickRows(now, taken, on));
                       return taken;
                     }}

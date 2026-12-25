@@ -18,16 +18,18 @@ export const asideLines = <Key extends string>(
 ): string[] => [...new Set(rows.flatMap((row) => (waits(found, row) ? found[row.id]!.why!.lines : [])))];
 
 /**
- * The lines that hold a page's rows unticked and that no tap waves off, as printed, each once: those that may
- * say a medicine was stopped or changed (`state`), and those nothing read (`unread`). What unticks a page is
- * always shown over its rows.
+ * The lines that hold rows unticked and that no tap waves off, as printed, each once: those that may say a
+ * medicine was stopped or changed (`state`), and those nothing read (`unread`). From every row that carries
+ * them, whatever doubt it has now: a row left in doubt of its own for another reason still stands under them.
  */
 export const heldLines = <Key extends string>(
   found: readonly ScanRow<Key>[],
   kind: "state" | "unread",
-): string[] => [
-  ...new Set(found.flatMap((row) => (row.doubt === "page" && row.why?.kind === kind ? row.why.lines : []))),
-];
+): string[] => [...new Set(found.flatMap((row) => (row.why?.kind === kind ? row.why.lines : [])))];
+
+/** Whether rows are held because nobody can tell which directions go with which of them: there is no line to show. */
+export const heldForOrder = <Key extends string>(found: readonly ScanRow<Key>[]): boolean =>
+  found.some((row) => row.why?.kind === "order");
 
 /** What one tap waved off: the rows that waited on the aside, those of them the tap ticked, and its lines. */
 export type Waved = { ids: readonly number[]; ticked: readonly number[]; lines: readonly string[] };
@@ -52,6 +54,10 @@ export function waveAside<Key extends string>(
     waved: { ids: [...waited], ticked, lines: asideLines(found, rows) },
   };
 }
+
+/** What an Undo still holds once the person ticks or unticks a row by hand: that row's tick is theirs now. */
+export const touchedSince = (waved: Waved | null, ids: readonly number[]): Waved | null =>
+  waved && { ...waved, ticked: waved.ticked.filter((id) => !ids.includes(id)) };
 
 /**
  * The rows after that tap is undone: they wait on the aside again, and only the rows the tap ticked lose their

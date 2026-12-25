@@ -69,7 +69,8 @@ export type ScanRow<Key extends string = string> = {
   /** The `unsure` doubt is all in the values `reading.unsure` names: those answered, the row is as read. */
   byField?: true;
   /**
-   * With `page`, why its page has no sure row, to say once over such rows, with the printed lines that did it:
+   * Why its page has no sure row, to say once over the rows, with the printed lines that did it (on a `page` row,
+   * and on a row with a doubt of its own whose page is held too, so the line shows even where every row waits):
    * one that speaks of a `state` no row took as its own (a stopped medicine), an `unread` one that no row took
    * and that is of no harmless kind, or lines of directions whose `order` among the medicines isn't proved (none
    * to show). An `aside` is unread lines none of which holds a word of stopping or changing: shown word for word,
