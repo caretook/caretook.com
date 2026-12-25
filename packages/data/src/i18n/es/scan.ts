@@ -354,9 +354,6 @@ export default {
     // A device's screen, aimed by an outline over the camera.
     display: {
       title: "Escanear una lectura",
-      fill: "Llena el contorno con el aparato, de frente",
-      // A scale's outline is round its screen, not the whole scale.
-      fillScreen: "Llena el contorno con la pantalla, de frente",
       // The camera that stays open for one device after another.
       far: "Aléjalo hasta que quepa en el contorno",
       got: "Listo",
