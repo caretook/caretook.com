@@ -45,6 +45,22 @@ describe("isMedicationHere", () => {
     expect(isMedicationHere({ name: "Lisinopril" }, CURRENT)).toBe("here");
     expect(isMedicationHere({ name: "Aspirin", strength: "81 mg" }, CURRENT)).toBe("here");
   });
+  it("finds a medicine kept with its brands by either name, never by another brand or release", () => {
+    const kept = [
+      { name: "Lisinopril (Zestril, Prinivil)", strength: "10 mg" },
+      { name: "Insulin (Lantus)", strength: null },
+      { name: "Metoprolol (extended release)", strength: "50 mg" },
+      { name: "Glucophage", strength: "500 mg" },
+    ];
+    const here = (name: string, strength?: string) => isMedicationHere({ name, strength }, kept);
+    expect(here("Lisinopril", "10 mg")).toBe("here");
+    expect(here("prinivil", "10 mg")).toBe("here");
+    expect(here("Lisinopril (Zestril)", "10 mg")).toBe("here");
+    expect(here("Lisinopril", "20 mg")).toBe("other");
+    expect(here("Metformin (Glucophage)", "500 mg")).toBe("here");
+    expect(here("Insulin (Humalog)")).toBe(false);
+    expect(here("Metoprolol", "50 mg")).toBe(false);
+  });
   it("finds nothing for another name, or none", () => {
     expect(isMedicationHere({ name: "Lisinopril HCTZ", strength: "10 mg" }, CURRENT)).toBe(false);
     expect(isMedicationHere({ strength: "10 mg" }, CURRENT)).toBe(false);

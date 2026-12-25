@@ -25,17 +25,42 @@ export const strengthKey = (strength: string | null | undefined) =>
     .replace(/(\d),(?=\d)/g, "$1.")
     .replace(/[\s,]+/g, "");
 
+/** Words in brackets that say how a medicine comes out, not a brand: with them it is another medicine. */
+const RELEASE =
+  /\b(?:cd|cr|dr|ec|er|ir|la|odt|sa|sr|xl|xr|xt|(?:extended|delayed|immediate|sustained|controlled|modified|slow|prolonged)[ -]release|(?:long|short|rapid|fast)[ -]acting|enteric)\b/;
+
+/** A name as "Generic (Brand, Brand)" holds it: the generic, and each brand in the brackets. */
+const nameParts = (name: string) => {
+  const whole = nameKey(name);
+  const [, generic, inside] = /^([^()]+?) ?\(([^()]+)\)$/.exec(whole) ?? [];
+  if (!generic || !inside || RELEASE.test(inside)) return { generic: whole, brands: [] };
+  const brands = inside.split(/[,;/]/).map((brand) => brand.trim());
+  return { generic, brands: brands.filter(Boolean) };
+};
+
 /**
- * Whether the group has this medicine among its current ones: `here` by the same name and strength (or where
- * one of the two says no strength, so nothing tells them apart), `other` by the same name at another strength.
+ * Whether two names are one medicine's: the same, or one of them the other's without its brands, or a brand
+ * alone. Two that each give a brand share one: "Insulin (Lantus)" isn't "Insulin (Humalog)".
+ */
+export const isSameName = (one: string | null | undefined, other: string | null | undefined) => {
+  if (!nameKey(one) || !nameKey(other)) return false;
+  if (nameKey(one) === nameKey(other)) return true;
+  const [a, b] = [nameParts(one!), nameParts(other!)];
+  if (a.brands.length && b.brands.length)
+    return a.generic === b.generic && a.brands.some((brand) => b.brands.includes(brand));
+  return a.generic === b.generic || a.brands.includes(b.generic) || b.brands.includes(a.generic);
+};
+
+/**
+ * Whether the group has this medicine among its current ones: `here` by the same name (`isSameName`) and
+ * strength (or where one of the two says no strength, so nothing tells them apart), `other` by the same name at
+ * another strength.
  */
 export function isMedicationHere(
   values: Listed,
   current: readonly { name: string; strength: string | null }[],
 ): Here {
-  const name = nameKey(values.name);
-  if (!name) return false;
-  const named = current.filter((one) => nameKey(one.name) === name);
+  const named = current.filter((one) => isSameName(one.name, values.name));
   if (!named.length) return false;
   const strength = strengthKey(values.strength);
   return !strength || named.some((one) => !one.strength || strengthKey(one.strength) === strength)

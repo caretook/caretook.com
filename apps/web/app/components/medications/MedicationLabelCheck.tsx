@@ -26,7 +26,7 @@ import {
   namePicks,
   unlinked,
 } from "~/lib/medications/labelCheck";
-import { isMedicationHere, sameMedication } from "~/lib/medications/scannedMedications";
+import { isMedicationHere, isSameName, strengthKey } from "~/lib/medications/scannedMedications";
 import { useAllergyWarning } from "~/lib/medications/useAllergyWarning";
 import { getSync } from "~/lib/sync";
 
@@ -94,9 +94,7 @@ export function MedicationLabelCheck({
             : said("check.here", {
                 // The strength is said only where the group's own entry says it too.
                 name: current.some(
-                  (one) =>
-                    sameMedication({ name: one.name, strength: one.strength ?? "" }) ===
-                    sameMedication({ name, strength }),
+                  (one) => isSameName(one.name, name) && strengthKey(one.strength) === strengthKey(strength),
                 )
                   ? medicationTitle({ name, strength })
                   : name,
