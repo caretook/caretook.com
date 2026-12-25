@@ -601,6 +601,151 @@ describe("a day for the whole page", () => {
   });
 });
 
+describe("a heading in doubt, asked once over its rows", () => {
+  type Dated = "name" | "day" | "printed";
+  const rules: ReviewRules<Dated> = {
+    name: "name",
+    isHere: () => false,
+    same: ({ name, day }) => `${name}\n${day}`,
+  };
+  /** A row whose day is in doubt: read as `day`, or not at all, off a date printed as `printed`. */
+  const dated = (name: string, day: string | null, printed?: string, also = false): ScanRow<Dated> => ({
+    reading: {
+      values: { name, ...(day && { day }), ...(printed && { printed }) },
+      unsure: also ? ["day", "name"] : ["day"],
+    },
+    source: `${name} as printed`,
+    doubt: "unsure",
+    byField: true,
+  });
+  const sure = (name: string, day: string): ScanRow<Dated> => ({
+    reading: { values: { name, day }, unsure: [] },
+    source: `${name} as printed`,
+  });
+  const show = async (found: readonly ScanRow<Dated>[]) => {
+    const save = vi.fn<(rows: readonly ReviewRow<Dated>[]) => Promise<ReviewSaved>>();
+    save.mockResolvedValue({ ok: true });
+    await render(
+      <ScanReview
+        found={found}
+        fields={[{ key: "name", label: "Name" }]}
+        rules={rules}
+        words={{
+          title: "What the page held",
+          add: (count) => `Add ${count}`,
+          summary: ({ name }) => name ?? "",
+        }}
+        groups={{
+          of: ({ day }) => day ?? "",
+          title: (day) => (day ? `On ${day}` : "No date"),
+          by: "day",
+          count: (count) => `${count} things`,
+          // A made-up date of two numbers: either may be the month.
+          ask: ({ printed }) => {
+            const [a, b] = printed?.split("/") ?? [];
+            return a && b
+              ? {
+                  key: printed!,
+                  said: `Read as ${printed}. Which day?`,
+                  picks: [
+                    { label: `month ${a}`, value: `2026-${a}-${b}`, way: "us" },
+                    { label: `month ${b}`, value: `2026-${b}-${a}`, way: "dmy" },
+                  ],
+                }
+              : null;
+          },
+        }}
+        save={save}
+        onSaved={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+    return save;
+  };
+  const heads = () =>
+    [...document.querySelectorAll("[data-scan-doubted]")].map((one) => [
+      one.querySelector("h4")?.firstElementChild?.textContent,
+      one.getAttribute("data-scan-doubted"),
+    ]);
+  const ticks = () => rows().map((one) => one.getAttribute("data-scan-row"));
+  const pick = async (value: string) =>
+    userEvent.click(
+      page.elementLocator(
+        await found(() => document.querySelector<HTMLElement>(`[data-scan-pick-group="${value}"]`)),
+      ),
+    );
+  const pressed = () =>
+    [...document.querySelectorAll('[data-scan-pick-group][aria-pressed="true"]')].map((one) =>
+      one.getAttribute("data-scan-pick-group"),
+    );
+
+  test("a date that reads two ways is asked once: no row ticks before, every row takes the answer, and it can be changed", async () => {
+    const save = await show([dated("Hotel", null, "03/04"), dated("India", null, "03/04")]);
+    await expect.poll(heads).toEqual([["03/04read, but not sure", "open"]]);
+    expect(ticks()).toEqual(["unticked", "unticked"]);
+    // One thing to check, whatever the rows; no "Tick all" for a day nobody said; no mark on a row.
+    expect(document.querySelector("[data-scan-to-check]")?.getAttribute("data-scan-to-check")).toBe("1");
+    expect(document.querySelector("[data-scan-tick-all]")).toBeNull();
+    expect(marks()).toEqual([["unticked"], ["unticked"]]);
+    // A tick before the answer ticks nothing, and says what to do first.
+    await userEvent.click(inRow(0).getByRole("checkbox"));
+    await expect.element(inRow(0).getByText("Pick the day first")).toBeVisible();
+    expect(ticks()).toEqual(["unticked", "unticked"]);
+    await pick("2026-03-04");
+    await expect.poll(ticks).toEqual(["ticked", "ticked"]);
+    expect(heads()).toEqual([["On 2026-03-04", "settled"]]);
+    expect(pressed()).toEqual(["2026-03-04"]);
+    expect(document.querySelector("[data-scan-to-check]")).toBeNull();
+    expect(rows()[0]?.textContent).not.toContain("Pick the day first");
+    // The answers stay: the other one changes every row's day.
+    await pick("2026-04-03");
+    await expect.poll(pressed).toEqual(["2026-04-03"]);
+    await userEvent.click(page.elementLocator(await found(saveButton)));
+    await expect
+      .poll(() => save.mock.calls[0]?.[0].map((one) => one.values.day))
+      .toEqual(["2026-04-03", "2026-04-03"]);
+  });
+
+  test("one answer goes for every date nobody answered by hand, read the same way; one answered by hand is kept", async () => {
+    await show([dated("Hotel", null, "03/04"), dated("India", "2026-05-06", "05/06")]);
+    await expect.poll(() => heads().length).toBe(2);
+    await pick("2026-04-03");
+    await expect.poll(pressed).toEqual(["2026-04-03", "2026-06-05"]);
+    // The second, answered by hand, stays as said when the first is changed.
+    await pick("2026-05-06");
+    await pick("2026-03-04");
+    await expect.poll(pressed).toEqual(["2026-03-04", "2026-05-06"]);
+    // And the first, answered by hand too, when the second is.
+    await pick("2026-06-05");
+    await expect.poll(pressed).toEqual(["2026-03-04", "2026-06-05"]);
+  });
+
+  test("a day that may be another report's stands over its rows with the mark, and Tick all takes the rows with nothing else against them", async () => {
+    const save = await show([
+      sure("Alpha", "2026-03-09"),
+      dated("Hotel", "2026-03-04"),
+      dated("India", "2026-03-04"),
+      dated("Juliett", "2026-03-04", undefined, true),
+    ]);
+    await expect.poll(heads).toEqual([["On 2026-03-04read, but not sure", "open"]]);
+    // Nothing is asked: there is one way to read it. The rows carry no date and no mark for it.
+    expect(document.querySelector("[data-scan-ask-group]")).toBeNull();
+    expect(document.querySelector("[data-scan-tag]")).toBeNull();
+    expect(ticks()).toEqual(["ticked", "unticked", "unticked", "unticked"]);
+    // The heading once, and the row with a doubt of its own.
+    expect(document.querySelector("[data-scan-to-check]")?.getAttribute("data-scan-to-check")).toBe("2");
+    await userEvent.click(
+      page.elementLocator(await found(() => document.querySelector('[data-scan-tick-all="on"]'))),
+    );
+    await expect.poll(ticks).toEqual(["ticked", "ticked", "ticked", "unticked"]);
+    expect(document.querySelector("[data-scan-to-check]")?.getAttribute("data-scan-to-check")).toBe("1");
+    await userEvent.click(page.elementLocator(await found(saveButton)));
+    await expect
+      .poll(() => save.mock.calls[0]?.[0].map((one) => one.values.name))
+      .toEqual(["Alpha", "Hotel", "India"]);
+  });
+});
+
 test("a warning on a row's name shows under it at rest and under its box while the row is open, as the name is typed", async () => {
   await open(undefined, [row("Zulu", "small"), row("Alpha", "small")]);
   await expect

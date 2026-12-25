@@ -4,7 +4,7 @@ import type { ReviewField } from "~/components/scan";
 import type { ManyReader } from "~/lib/scan/scanFound";
 import type { NumberMarks, ReadMessages, ResultBlock, ResultDraft } from "./labResultsForm";
 
-import { labTarget, weighLabs } from "@caretook/data/domain";
+import { labDay, labDaySaid, labTarget, weighLabs } from "@caretook/data/domain";
 import { LAB_FLAGS, LAB_VALUE_LIMITS, labTestKey } from "@caretook/data/schema";
 import { numberText, readResults, readTyped, resultBlock } from "./labResultsForm";
 
@@ -187,6 +187,34 @@ export const checkLabRows = (rows: readonly ScanRow[], marks: NumberMarks): Scan
       doubt: row.doubt ?? ("unsure" as const),
       ...(!row.doubt && { byField: true as const }),
     };
+  });
+
+/**
+ * The two days a printed date may be ("03/04/2026"): read the month first, and the day first. Null where it
+ * reads one way, or none.
+ */
+export const dayReadings = (printed: string | undefined): { us: string; dmy: string } | null => {
+  const [us, dmy] = printed ? [labDay(printed, false, "us"), labDay(printed, false, "dmy")] : [];
+  return us && dmy && us !== dmy ? { us, dmy } : null;
+};
+
+/** Whether a row's day is still a question: its printed date reads two ways (`dayAsked`), and nobody said which. */
+export const asksDay = ({ reading }: Pick<ScanRow<LabKey>, "reading">) =>
+  reading.unsure.includes("day") && !!dayReadings(reading.values.dayAsked);
+
+/**
+ * The scanned rows with every question about a day left out that needs no asking: of a date that reads two
+ * ways, a reading that falls after `today` is no day a sample was taken, so the row takes the other as its
+ * day, unasked. With both in the past, or both to come, it is asked.
+ */
+export const labDaysAsked = (rows: readonly ScanRow<LabKey>[], today: string): ScanRow<LabKey>[] =>
+  rows.map((row) => {
+    const ways = asksDay(row) ? dayReadings(row.reading.values.dayAsked) : null;
+    const past = ways ? [ways.us, ways.dmy].filter((day) => day <= today) : [];
+    if (past.length !== 1) return row;
+    const [said] = labDaySaid([row], past[0]);
+    const { dayAsked: _, ...values } = said!.reading.values;
+    return { ...said!, reading: { ...said!.reading, values } };
   });
 
 /** A test on a day, as "already here" compares them. */

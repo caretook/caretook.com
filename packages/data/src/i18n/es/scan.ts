@@ -251,6 +251,7 @@ export default {
       unchecked:
         "No se pudo comprobar qué resultados ya están aquí: busca los que ya tienes antes de agregarlos.",
       askWhich: "Se leyó «{{value}}». ¿Qué número es?",
+      askDay: "Se leyó «{{value}}». ¿Qué día es?",
       twoWays: "Primero elige qué número es.",
       noDayYet: "Aún no se sabe el día de este resultado, así que no se puede agregar.",
       yes: "Sí, {{value}}",

@@ -6,9 +6,12 @@ import { LAB_PAGES } from "@caretook/data/scan-lab-pages";
 import { describe, expect, it } from "vitest";
 import { numberMarks } from "./labResultsForm";
 import {
+  asksDay,
   checkLabRows,
+  dayReadings,
   isLabHere,
   isTwoWays,
+  labDaysAsked,
   labsOnDays,
   numberPicks,
   numberReadings,
@@ -496,5 +499,60 @@ describe("isLabHere", () => {
     expect(isLabHere({ name: "sodium", day: "2026-12-03" }, [], onDays)).toBe(true);
     expect(isLabHere({ name: "Sodium", day: "2026-12-04" }, [], onDays)).toBe(false);
     expect(isLabHere({ name: "Sodium" }, [], onDays)).toBe(false);
+  });
+});
+
+describe("a date that reads two ways", () => {
+  const asked = (dayAsked: string, day?: string) => ({
+    reading: {
+      values: { name: "Sodium", result: "139", dayAsked, ...(day && { day }) },
+      unsure: ["day" as const],
+    },
+    source: "Sodium 139",
+    doubt: "unsure" as const,
+    byField: true as const,
+  });
+
+  it("is two days only where both readings are days and differ", () => {
+    expect(dayReadings("03/04/2026")).toEqual({ us: "2026-03-04", dmy: "2026-04-03" });
+    expect(dayReadings("05.06.26")).toEqual({ us: "2026-05-06", dmy: "2026-06-05" });
+    for (const one of ["13/04/2026", "04/13/2026", "03/03/2026", "2026-03-04", "", undefined])
+      expect(dayReadings(one), String(one)).toBeNull();
+  });
+
+  it("a reading still to come is no day a sample was taken: the row takes the other, unasked", () => {
+    // Read on 20 March: April 3 hasn't come.
+    const [march] = labDaysAsked([asked("03/04/2026")], "2026-03-20");
+    expect(march).toMatchObject({ reading: { values: { day: "2026-03-04" }, unsure: [] } });
+    expect(march?.doubt).toBeUndefined();
+    expect(march?.reading.values.dayAsked).toBeUndefined();
+    // The one read month first is the one to come: the row had it, in doubt, and takes the other.
+    const [june] = labDaysAsked([asked("12/06/2026", "2026-12-06")], "2026-06-30");
+    expect(june?.reading.values.day).toBe("2026-06-12");
+  });
+
+  it("with both past, or both to come, it is asked", () => {
+    for (const today of ["2026-12-25", "2026-01-01"]) {
+      const [row] = labDaysAsked([asked("03/04/2026")], today);
+      expect(asksDay(row!), today).toBe(true);
+      expect(row?.reading.values.day).toBeUndefined();
+    }
+  });
+
+  it("a row with another doubt keeps it, and a row that asks nothing is left as it is", () => {
+    const other = {
+      ...asked("03/04/2026"),
+      reading: { ...asked("03/04/2026").reading, unsure: ["day" as const, "unit" as const] },
+    };
+    const [row] = labDaysAsked([other], "2026-03-20");
+    expect(row).toMatchObject({
+      reading: { values: { day: "2026-03-04" }, unsure: ["unit"] },
+      doubt: "unsure",
+    });
+    const plain = {
+      reading: { values: { name: "Sodium", day: "2026-03-04" }, unsure: [] },
+      source: "Sodium",
+    };
+    expect(labDaysAsked([plain], "2026-03-20")).toEqual([plain]);
   });
 });

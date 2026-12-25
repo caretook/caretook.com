@@ -1,7 +1,7 @@
 import type { ComponentProps } from "react";
 import type { LabKey, ScanRow } from "@caretook/data/domain";
 import type { LabFlag, LabResult } from "@caretook/data/schema";
-import type { ReviewSaved } from "~/components/scan";
+import type { ReviewQuestion, ReviewSaved } from "~/components/scan";
 import type { ReviewRules } from "~/lib/scan/reviewRows";
 import type { LabSavePlan } from "~/lib/timeline/labScan";
 
@@ -15,9 +15,12 @@ import { useText } from "~/lib/i18n/useText";
 import { useWords } from "~/lib/i18n/useWords";
 import { numberMarks } from "~/lib/timeline/labResultsForm";
 import {
+  asksDay,
   checkLabRows,
+  dayReadings,
   isLabHere,
   isTwoWays,
+  labDaysAsked,
   labReviewFields,
   numberPicks,
   numberReadings,
@@ -40,8 +43,10 @@ export type LabsInto = { isNew: boolean; results: readonly LabResult[]; day: str
  * What a scanned lab report held, checked row by row before anything is saved: on a Lab results entry (Scan
  * report), and from a line of Jot's, whose results make a new entry (`into` left out). A page with several dates
  * is a report a date. A page that gave no day is never saved on one nobody chose: its day is asked once (the
- * shared review's `day`), opening on a new entry's own day, and on none from Jot, where Add waits for it. `save`
- * writes what the ticked rows come to; this only reads and plans.
+ * shared review's `day`), opening on a new entry's own day, and on none from Jot, where Add waits for it. A
+ * date that reads two ways ("03/04/2026", nothing saying its order) is asked once over its own rows: which day
+ * it is, of the two, unless one of them is still to come. `save` writes what the ticked rows come to; this only
+ * reads and plans.
  */
 export function LabReportReview({
   listed,
@@ -69,7 +74,7 @@ export function LabReportReview({
   const flags = useText(vitalText);
   const { locale } = useWords();
   const [marks] = useState(() => numberMarks(locale));
-  const [found] = useState(() => checkLabRows(listed.found, marks));
+  const [found] = useState(() => labDaysAsked(checkLabRows(listed.found, marks), today));
   // As the review opened: what it calls "already here" doesn't change under the person.
   const [results] = useState(() => into?.results ?? []);
   const isNew = into?.isNew ?? true;
@@ -81,8 +86,10 @@ export function LabReportReview({
     isHere: (values) => (isLabHere(values, results, onDays) ? "here" : false),
     // A number that reads two ways is settled by a pick, a day nobody proved by saying it: never by a look.
     // On a stored entry no day is asked: a look and a tick put the row on the entry's own.
+    // Nor is a date that reads two ways: its question is answered over its rows.
     holds: (key, values) =>
-      isTwoWays(key, values, marks) || (key === "day" && !values.day && isNew && !results.length),
+      isTwoWays(key, values, marks) ||
+      (key === "day" && (!!dayReadings(values.dayAsked) || (!values.day && isNew && !results.length))),
     same: ({ name, day }) => (name?.trim() ? `${labTestKey(name)}\n${day ?? ""}` : ""),
   };
   const count = found.length;
@@ -91,12 +98,18 @@ export function LabReportReview({
   // picked in the review, and its rows tick then; a stored entry keeps its date, so there the rows go on it as
   // they are.
   // The same for the rows of an undated page beside a dated one, which nothing ties to it: their day is said.
-  const undated = found.filter(({ reading }) => !reading.values.day && reading.unsure.includes("day")).length;
-  const pickDay = (!days.length || undated > 0) && isNew && !results.length;
+  const fresh = isNew && !results.length;
+  const dayless = found.filter(({ reading }) => !reading.values.day && reading.unsure.includes("day"));
+  // A date printed that reads two ways is asked over its own rows, as a date of its own: the two days it may
+  // be are offered there, and the page's day is asked only for rows with no such date.
+  const asked = new Set(dayless.flatMap((row) => (asksDay(row) ? [row.reading.values.dayAsked] : [])));
+  const undated = dayless.filter((row) => !asksDay(row)).length;
+  const pickDay = (undated > 0 || (!days.length && !asked.size)) && fresh;
   // Rows with no day beside dated ones: on a new entry their day is asked and they are counted apart; on a
   // stored one they are a date of their own, the entry's by a tick.
   const apart = pickDay && days.length > 0;
-  const dates = days.length + (undated && days.length && !pickDay ? 1 : 0);
+  const dates =
+    days.length + (fresh || days.length ? asked.size : 0) + (undated && days.length && !pickDay ? 1 : 0);
   const several = dates > 1;
   const dated = apart ? count - undated : count;
   const dayWord = (day: string) => formatDate(`${day}T00:00:00Z`, "monthDayYear", "UTC");
@@ -106,7 +119,7 @@ export function LabReportReview({
     ? said("labs.leadHere", { count })
     : several
       ? said("labs.leadDates", { count: dated, dates })
-      : !days[0] && pickDay
+      : !days[0] && (pickDay || (fresh && asked.size > 0))
         ? said("labs.leadPickDay", { count })
         : !into
           ? said("labs.leadNew", { count: dated, day: dayWord(days[0] ?? today) })
@@ -117,7 +130,7 @@ export function LabReportReview({
   const lead = listed.unchecked ? `${said("labs.unchecked")} ${whose}` : whose;
   // On a stored entry a page no day was proved for goes on the entry's day. A row of an undated page beside a
   // dated one stays as read there: unticked, its day in doubt, and the person's tick puts it on the entry.
-  const shown = pickDay || days.length ? found : labDaySaid(found, entryDay);
+  const shown = fresh || days.length ? found : labDaySaid(found, entryDay);
   const range = ({ low, high, rangeText }: Partial<Record<LabKey, string>>) =>
     rangeText
       ? flags("lab.rangeWords", { range: rangeText })
@@ -150,6 +163,23 @@ export function LabReportReview({
         title: (day) => (day ? dayWord(day) : said("labs.noDay")),
         by: "day",
         count: (count) => said("labs.count", { count }),
+        // Which day a date that reads two ways is: the two it may be, the earlier first, each said in full.
+        ask: ({ dayAsked }): ReviewQuestion | null => {
+          const ways = dayReadings(dayAsked);
+          if (!dayAsked || !ways) return null;
+          const picks = [
+            { value: ways.us, way: "us" },
+            { value: ways.dmy, way: "dmy" },
+          ].sort((a, b) => a.value.localeCompare(b.value));
+          return {
+            key: dayAsked,
+            said: said("labs.askDay", { value: dayAsked }),
+            picks: picks.map((pick) => ({
+              ...pick,
+              label: formatDate(`${pick.value}T00:00:00Z`, "weekdayYear", "UTC"),
+            })),
+          };
+        },
       }}
       words={{
         title: said("labs.found"),
@@ -185,7 +215,7 @@ export function LabReportReview({
           ticked: rows,
           days: all.flatMap(({ values }) => (values.day ? [values.day] : [])),
           // As the page was read: a look (Done) clears a row's doubt, never what the page is.
-          undated: undated > 0,
+          undated: dayless.length > 0,
           entry: { isNew, results, ...(into && { day: into.day }) },
           marks,
           words: {

@@ -271,6 +271,38 @@ export function tickAllOf<Key extends string>(
 }
 
 /**
+ * A row with nothing against it but the doubt of one field that is asked over its heading, never in the row (its
+ * day's): named, that field alone in doubt, neither in the group nor a twin.
+ */
+export const clearBut = <Key extends string>(row: ReviewRow<Key>, key: Key, rules: ReviewRules<Key>) =>
+  named(row, rules) &&
+  row.unsure.length > 0 &&
+  row.unsure.every((one) => one === key) &&
+  row.doubt === "unsure" &&
+  !!row.byField &&
+  !row.here &&
+  !row.twice;
+
+/** A heading's "Tick all" is there from this many rows to tick: one row is ticked by its own tick. */
+export const TICK_HEADING_FROM = 2;
+
+/**
+ * What "Tick all" does under a heading whose own value is in doubt (a date that may be another report's): as
+ * `tickAllOf`, taking the rows with nothing against them but that (`clearBut`). The tap is the person's yes to
+ * the heading.
+ */
+export function tickAllBut<Key extends string>(
+  rows: readonly ReviewRow<Key>[],
+  key: Key,
+  rules: ReviewRules<Key>,
+  from = TICK_HEADING_FROM,
+): { ids: number[]; look: number } | null {
+  const open = rows.filter((row) => !row.ticked);
+  const ids = open.filter((row) => clearBut(row, key, rules) || clear(row, rules)).map((row) => row.id);
+  return ids.length < from ? null : { ids, look: open.length - ids.length };
+}
+
+/**
  * These rows ticked (even one the person unticked), or with `on` false unticked again, as by the person's own
  * hand: no edit ticks them back. No other row changes.
  */

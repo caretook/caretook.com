@@ -249,6 +249,8 @@ export const scan = defineNamespace("scan", {
     checking: "Checking which results are already here…",
     unchecked: "Couldn't check which results are already here: look for ones you have before you add them.",
     askWhich: "Read as “{{value}}”. Which number is it?",
+    // A date whose day and month could be either way round, asked once over its results.
+    askDay: "Read as “{{value}}”. Which day is it?",
     twoWays: "Pick which number this is first.",
     noDayYet: "This result's day isn't known yet, so it can't be added.",
     yes: "Yes, {{value}}",
