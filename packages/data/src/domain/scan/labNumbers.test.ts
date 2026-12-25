@@ -74,6 +74,23 @@ describe("a number in U.S. form", () => {
     ]);
   });
 
+  it("a row settles its own point, and only its own: beside a number that can only be a decimal", () => {
+    expect(
+      numbers(
+        "Collected: 2026-01-09",
+        ENGLISH,
+        "TSH\t2.140\tuIU/mL\t0.450 - 4.500",
+        "PSA\t2.140\tng/mL\t0.0 - 4.0",
+        "Platelets\t250.000\t/uL\t150.000 - 400.000",
+      ),
+    ).toEqual([
+      ["2.140", "2.140", "0.450", "4.500", []],
+      ["2.140", "2.140", null, null, []],
+      // Nothing passes between rows.
+      ["250.000", null, null, null, LOOK],
+    ]);
+  });
+
   it("a report with decimal commas settles nothing for another report in the same file", () => {
     const pages = [
       ...typed("Fecha de toma: 9 de enero de 2026", SPANISH, "Potasio\t4,1\tmmol/L\t3,5 - 5,1").map(

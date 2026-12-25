@@ -1827,13 +1827,14 @@ const onlyDecimal = (name: string | undefined, printed: string) =>
 /**
  * Whether a printed number reads one way in U.S. form: a point for decimals, commas for thousands in threes.
  * Not one that fits no such form ("4,1", "1.234,5"), nor one that may be thousands parted by a point (three
- * digits after one point, no nought before it: "250.000"). What is no number at all is not this rule's.
+ * digits after one point, no nought before it: "250.000"), unless its own row shows the point to be a
+ * decimal's (`pointed`). What is no number at all is not this rule's.
  */
-function isUsNumber(said: string | undefined, name?: string): boolean {
+function isUsNumber(said: string | undefined, name?: string, pointed = false): boolean {
   const printed = (said ?? "").trim().replace(/^[<>≤≥]\s?=?\s?/, "");
   if (!/^-?\d[\d.,]*$/.test(printed) || onlyDecimal(name, printed)) return true;
   if (/^-?\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(printed)) return true;
-  return /^-?\d+(?:\.\d+)?$/.test(printed) && !/^-?[1-9]\d{0,2}\.\d{3}$/.test(printed);
+  return /^-?\d+(?:\.\d+)?$/.test(printed) && (pointed || !/^-?[1-9]\d{0,2}\.\d{3}$/.test(printed));
 }
 
 /**
@@ -2049,7 +2050,12 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     // A value that isn't one by its shape is in doubt by name: the unit, the range in words, the result.
     // A number is read in U.S. form, a point for decimals and commas for thousands, whatever the device or
     // the page's language: one that doesn't fit it, or may be thousands parted by a point, is for a look.
-    const grouped = (said: string | undefined) => !isUsNumber(said, values.name);
+    // A row settles its own point, and only its own: beside a number that can only be a decimal ("0.450"), the
+    // row's "4.500" is one too. Nothing passes between rows.
+    const pointed = [values.result, values.low, values.high].some((one) =>
+      /^[<>≤≥]?\s?=?\s?(?:0\.\d+|\d+\.(?:\d{1,2}|\d{4,}))$/.test(one?.trim() ?? ""),
+    );
+    const grouped = (said: string | undefined) => !isUsNumber(said, values.name, pointed);
     // A name that ends on a comma or an open bracket isn't title, and one with a unit in it took too much.
     const title = (values.name ?? "").trim();
     const fields: LabKey[] = [
