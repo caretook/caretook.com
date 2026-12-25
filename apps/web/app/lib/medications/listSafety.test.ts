@@ -609,6 +609,52 @@ describe("a hold that a later pass must not lose", () => {
     },
   );
 
+  it.each(["for the dog", "while in the hospital", "for the trial week", "on the weekend"])(
+    "keeps the page held for a line that went on in the directions, though it shares a word with an innocent one (%s)",
+    (line) => {
+      const rows = rowsOf(
+        "Metformin 500 mg - 1 tablet twice daily",
+        "Lisinopril 10 mg tablet Take 1 tablet daily",
+        line,
+        INNOCENT,
+      );
+      expect(rows.filter(waitsOnAside)).toEqual([]);
+      expect(rows.flatMap((row) => row.why?.lines ?? [])).toContain(
+        "Lisinopril 10 mg tablet Take 1 tablet daily",
+      );
+    },
+  );
+
+  it.each([
+    ["Metformin 500 mg - 1 tablet twice daily", "Amlodipino"],
+    ["Metformin 500 mg - 1 tablet twice daily", "Losartan-HCTZ"],
+    ["Furosemide 40 mg vial - 1 tablet daily"],
+    ["Lisinopril 10 mg pen tablet Take 1 tablet daily"],
+    ["Warfarin swapped 5 mg - 1 tablet daily"],
+  ])("keeps a row's own doubt where an innocent line stands under it (%s)", (...lines) => {
+    const first = (rows: ReturnType<typeof rowsOf>) => rows[0];
+    expect(first(rowsOf(...lines))?.doubt).toBe("unsure");
+    // The line under it adds its own reason to the page, and takes none of the row's over.
+    expect(first(rowsOf(...lines, INNOCENT))?.doubt).toBe("unsure");
+  });
+
+  it.each(["Weekend box", "Heart", "Cold season", "For the trip", "Mornings"])(
+    "holds a short line at one page's foot that may head the next page's medicine (%s)",
+    (heading) => {
+      const rows = target.readRows({
+        lines: [
+          { text: "Metformin 500 mg - 1 tablet twice daily", page: 0 },
+          { text: heading, page: 0 },
+          { text: "Atorvastatin 20 mg - 1 tablet at bedtime", page: 1 },
+        ],
+        barcodes: [],
+      });
+      expect(rows.length).toBeGreaterThan(0);
+      expect(rows.filter(waitsOnAside)).toEqual([]);
+      for (const row of rows) expect(row.doubt).toBeTruthy();
+    },
+  );
+
   it("keeps a value in doubt on a medicine printed twice, whichever page says it first", () => {
     const first = ["Lisinopril 10 mg", "Metformin 500 mg"];
     const second = [

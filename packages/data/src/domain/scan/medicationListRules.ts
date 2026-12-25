@@ -2226,9 +2226,7 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
   /** The harmless lines that say whose list it is. */
   /** Whose each owned list is, with the line that says so: the same person twice is one. */
   const owners = new Map<string, string>();
-  /** The rows in doubt only for whole lines of theirs that no value took, with those lines. */
-  const strayLines = new Map<number, string[]>();
-  /** The lines with a medicine somewhere under them on their page: each may head it. */
+  /** The lines with a medicine somewhere under them: each may head it. */
   const overEntry = new Set<string>();
   /** No row of this page is sure, and why: the line that says a state, or the one no row took. */
   const untie = (page: number, kind: PageDoubt["kind"], ...lines: string[]) => {
@@ -2698,11 +2696,12 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
   }
   const entries = pageEntries(rows, starts, alone, (row) => pageNote(row.text));
   {
-    const under = new Set<number>();
+    // On any page after it: a page's last line may head the next page's first medicine.
+    let under = false;
     for (const row of [...rows].reverse()) {
-      if (under.has(pageOf(row)))
+      if (under)
         for (const text of [row.text, ...row.cells.map((cell) => cell.text)]) overEntry.add(text.trim());
-      if (starts(row)) under.add(pageOf(row));
+      if (starts(row)) under = true;
     }
   }
   /** Whether a medicine comes next, before any heading. */
@@ -2960,8 +2959,6 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
     ) {
       above.doubt = "unsure";
       delete above.byField;
-      // The doubt is no longer only its own stray lines': no aside takes it over for a tap to clear.
-      strayLines.delete(found.length - 1);
     }
     // A short last line of the entry that says so ("Discontinued Orders") may head what follows.
     const last = one.entry.length > 1 ? one.entry.at(-1)!.text : "";
@@ -3066,12 +3063,15 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
         // The whole line: words that went into a value may point too ("… in place of the one above").
         !TELLS.test(held[0]!.text) &&
         !saysChange(held[0]!.text);
-      // A line whose words went into a value is in no left-over word, nor is a mark: with either, every line
-      // of the entry holds the page, the medicine's own first, whatever other line of it has words left over.
-      const lines =
-        held.length && !marked && looseRows.every((row) => row !== undefined && held.includes(row))
-          ? held
-          : one.entry;
+      // A line with a word that went into a value is not all left over, nor is a mark a word: with either,
+      // every line of the entry holds the page, the medicine's own first, whatever other line of it has words
+      // left over (one word shared with such a line, "the", proves nothing of the rest).
+      // Read alone: a line the row's values take no word of is all left over. One word of it standing in
+      // another line too ("the") proves nothing of the rest.
+      const whole = (row: PageRow | undefined) =>
+        row !== undefined &&
+        leftOver(row.text, values, block.excused).length === leftOver(row.text, {}, block.excused).length;
+      const lines = held.length && !marked && looseRows.every(whole) ? held : one.entry;
       if (!own) untie(on, "unread", ...lines.map((row) => row.text));
     }
     // A row that proves nothing of a medicine (no listed name, no strength, no form) took its lines only by
@@ -3143,35 +3143,6 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
       doubted.add("directions");
     }
     const inDoubt = !stopped && (whole || holdsListed || doubted.size > 0);
-    // A row in doubt only for whole lines of its block that went into none of its values: where those lines
-    // turn out to be its page's aside, the row waits on the aside as the others do, not on a doubt of its own.
-    if (
-      inDoubt &&
-      doubted.size === 0 &&
-      over.length > 0 &&
-      (!block.unsure || block.strayOnly) &&
-      !marked &&
-      !states.length &&
-      !halved &&
-      part !== "allergies" &&
-      !(heads && block.aloneOnly) &&
-      !wasBelow &&
-      !loneTime &&
-      !WARY.test(printed)
-    ) {
-      const mine = new Set(Object.values(values).flatMap((value) => tokens(value ?? "")));
-      const held = one.entry.filter((row) => tokens(row.text).some((token) => over.includes(token)));
-      if (
-        held.length > 0 &&
-        // A line that went on in a value is inside it: no left-over word shows it, and no aside stands for it.
-        looseRows.every((row) => row !== undefined && held.includes(row)) &&
-        held.every((row) => row !== one.entry[0] && !tokens(row.text).some((token) => mine.has(token)))
-      )
-        strayLines.set(
-          found.length,
-          held.map((row) => row.text.trim()),
-        );
-    }
     // The word the page prints where the listed name stands for another language's spelling of it: kept
     // beside the name, to be shown with it. The name is the listed one and in no doubt for it.
     const spelled = values.name
@@ -3288,12 +3259,12 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
   for (const [at, row] of found.entries()) {
     if (!untied.has(foundOn[at]!)) continue;
     const why = whyOf(untied.get(foundOn[at]!)!, foundOn[at]!);
-    const stray = strayLines.get(at);
-    if (!row.doubt || (why.kind === "aside" && stray?.every((line) => why.lines.includes(line))))
-      found[at] = { ...row, doubt: "page", why };
+    if (!row.doubt) found[at] = { ...row, doubt: "page", why };
     else {
       // A row with a doubt of its own keeps it, and carries what holds its page too, so the line is shown over
-      // the rows even where every one of them already waits. An aside is only ever waited on by a `page` row.
+      // the rows even where every one of them already waits. A reason is born with its line and goes only by
+      // an answer that names it: an aside adds its own to the rows with none, and never takes a row's over
+      // (a line under a medicine that no value took is that row's to look at, whatever else it is).
       const { byField: _, ...rest } = row;
       found[at] = { ...rest, why };
     }
