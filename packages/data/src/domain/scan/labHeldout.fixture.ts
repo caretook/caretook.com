@@ -245,8 +245,9 @@ Troponin I\t0.52 HH\tng/mL\t<0.04
 Hemoglobin\t9.8 L\tg/dL\t12.0-16.0
 Influenza A Antigen\tPositive A\t\tNegative
 `),
+    // A reported date proves no day: it stays unread, and the person says it once for the page.
     rows: rows(
-      "2024-08-21",
+      undefined,
       v("Glucose", "152", "mg/dL", ["70", "99"], "high"),
       v("Sodium", "118", "mmol/L", ["135", "145"], "low"),
       v("Potassium", "3.1", "mmol/L", ["3.5", "5.1"], "low"),

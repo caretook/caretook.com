@@ -3,11 +3,11 @@ import type { LabFlag } from "@caretook/data/schema";
 import type { ReviewRules } from "~/lib/scan/reviewRows";
 import type { LiveEntry } from "./useLiveEntry";
 
-import { dayStart } from "@caretook/data/domain";
+import { dayStart, labDaySaid } from "@caretook/data/domain";
 import { common, entrySections, scan, vitalText } from "@caretook/data/i18n";
 import { isLabResultsDetails, LAB_FLAGS, labTestKey } from "@caretook/data/schema";
-import { useEffect, useState } from "react";
-import { ScanReview, ScanScreen } from "~/components/scan";
+import { useEffect, useId, useState } from "react";
+import { ScanDialog, ScanReview, ScanScreen } from "~/components/scan";
 import { recordAction } from "~/lib/app-shell/recentActions";
 import { removeEntries } from "~/lib/assistant/quickEntry.sync";
 import { formatDate } from "~/lib/core/format";
@@ -27,6 +27,7 @@ import {
   labsOnDays,
   numberPicks,
   numberReadings,
+  isTwoWays,
   planLabSave,
   unreadNumbers,
 } from "./labScan";
@@ -63,22 +64,34 @@ export default function LabReportScan({
   const [results] = useState(() => (isLabResultsDetails(entry.details) ? entry.details.results : []));
   const flagWord = (flag: LabFlag) => flags(`lab.${flag}`);
   // The group's values by test and day, as the scan opened: a report scanned twice must not double the history.
-  const [onDays, setOnDays] = useState<ReadonlySet<string>>(() => new Set());
+  // Null until they are read: the review waits for them, since its rows are ticked once, as it opens.
+  const [onDays, setOnDays] = useState<ReadonlySet<string> | null>(null);
+  /** The read failed: the review opens all the same, and says nothing was checked against what is here. */
+  const [unchecked, setUnchecked] = useState(false);
+  const waitId = useId();
   useEffect(() => {
     let live = true;
-    void loadLabHistoryRows(getSync(), groupId).then((rows) => {
-      if (!live) return;
-      setOnDays(
-        labsOnDays(
-          datedLabResults(rows)
-            .filter(({ entryId }) => entryId !== entry.id)
-            .map(({ result, occurredAt, timeZone }) => ({
-              name: result.name,
-              day: dayKeyIn(occurredAt, timeZone),
-            })),
-        ),
-      );
-    });
+    void loadLabHistoryRows(getSync(), groupId).then(
+      (rows) => {
+        if (!live) return;
+        setOnDays(
+          labsOnDays(
+            datedLabResults(rows)
+              .filter(({ entryId }) => entryId !== entry.id)
+              .map(({ result, occurredAt, timeZone }) => ({
+                name: result.name,
+                day: dayKeyIn(occurredAt, timeZone),
+              })),
+          ),
+        );
+      },
+      (error: unknown) => {
+        if (!live) return;
+        console.error("lab scan: the group's lab history wasn't read", error);
+        setUnchecked(true);
+        setOnDays(new Set());
+      },
+    );
     return () => {
       live = false;
     };
@@ -103,31 +116,55 @@ export default function LabReportScan({
       />
     );
 
+  if (!onDays)
+    return (
+      <ScanDialog titleId={waitId} modal data-lab-history-wait="" onCancel={onDone}>
+        <p id={waitId} className="p-6" role="status">
+          {said("labs.checking")}
+        </p>
+      </ScanDialog>
+    );
+
   const rules: ReviewRules<LabKey> = {
     name: "name",
     isHere: (values) => (isLabHere(values, results, onDays) ? "here" : false),
+    // A number that reads two ways is settled by a pick, a day nobody proved by saying it: never by a look.
+    // On a stored entry no day is asked: a look and a tick put the row on the entry's own.
+    holds: (key, values) =>
+      isTwoWays(key, values, marks) || (key === "day" && !values.day && live.isNew && !results.length),
     same: ({ name, day }) => (name?.trim() ? `${labTestKey(name)}\n${day ?? ""}` : ""),
   };
   const count = listed.found.length;
   const days = [...new Set(listed.found.flatMap(({ reading }) => reading.values.day ?? []))];
-  const several = days.length > 1;
-  const doubtedDays = new Set(
-    listed.found.flatMap(({ reading }) =>
-      reading.unsure.includes("day") && reading.values.day ? [reading.values.day] : [],
-    ),
-  );
+  // No day was proved for the page (`readLabReport`): it is said once for the page. A new entry's is picked in
+  // the review, and its rows tick then; a stored entry keeps its date, so there the rows go on it as they are.
+  // The same for the rows of an undated page beside a dated one, which nothing ties to it: their day is said.
+  const undated = listed.found.filter(
+    ({ reading }) => !reading.values.day && reading.unsure.includes("day"),
+  ).length;
+  const pickDay = (!days.length || undated > 0) && live.isNew && !results.length;
+  // Rows with no day beside dated ones: on a new entry their day is asked and they are counted apart; on a
+  // stored one they are a date of their own, the entry's by a tick.
+  const apart = pickDay && days.length > 0;
+  const dates = days.length + (undated && days.length && !pickDay ? 1 : 0);
+  const several = dates > 1;
+  const dated = apart ? count - undated : count;
   const dayWord = (day: string) => formatDate(`${day}T00:00:00Z`, "monthDayYear", "UTC");
   const entryDay = dayKeyIn(entry.occurredAt, entry.timeZone);
   // Where the results go is said before anything is ticked: the day they are saved under, or an entry a date.
-  const lead = listed.found.every(({ reading }) => isLabHere(reading.values, results, onDays))
+  const where = listed.found.every(({ reading }) => isLabHere(reading.values, results, onDays))
     ? said("labs.leadHere", { count })
-    : listed.found.every(({ doubt }) => doubt === "past")
-      ? said("labs.leadPast")
-      : several
-        ? said("labs.leadDates", { count, dates: days.length })
-        : days[0] && live.isNew && !results.length
-          ? said("labs.leadDay", { count, day: dayWord(days[0]) })
-          : said(days[0] ? "labs.leadEntryDay" : "labs.leadNoDay", { count, day: dayWord(entryDay) });
+    : several
+      ? said("labs.leadDates", { count: dated, dates })
+      : days[0] && live.isNew && !results.length
+        ? said("labs.leadDay", { count: dated, day: dayWord(days[0]) })
+        : days[0]
+          ? said("labs.leadEntryDay", { count, day: dayWord(entryDay) })
+          : pickDay
+            ? said("labs.leadPickDay", { count })
+            : said("labs.leadNoDay", { count, day: dayWord(entryDay) });
+  const whose = apart ? `${where} ${said("labs.leadUndated", { count: undated })}` : where;
+  const lead = unchecked ? `${said("labs.unchecked")} ${whose}` : whose;
   const range = ({ low, high, rangeText }: Partial<Record<LabKey, string>>) =>
     rangeText
       ? flags("lab.rangeWords", { range: rangeText })
@@ -140,7 +177,9 @@ export default function LabReportScan({
             : null;
   return (
     <ScanReview
-      found={listed.found}
+      // On a stored entry a page no day was proved for goes on the entry's day. A row of an undated page beside
+      // a dated one stays as read there: unticked, its day in doubt, and the person's tick puts it on the entry.
+      found={pickDay || days.length ? listed.found : labDaySaid(listed.found, entryDay)}
       pages={listed.pages}
       rules={rules}
       fields={labReviewFields((field) => t(`labResults.${field}`), flagWord)}
@@ -155,14 +194,16 @@ export default function LabReportScan({
       // A page with several dates is shown as it will be saved: an entry a date, the newest first.
       groups={{
         of: ({ day }) => day ?? "",
-        // A date that may be another report's carries the "?" its rows are unticked for.
-        title: (day) => (day ? `${dayWord(day)}${doubtedDays.has(day) ? " ?" : ""}` : said("labs.noDay")),
+        // A date that may be another report's carries the doubt's mark on each of its rows (`by`).
+        title: (day) => (day ? dayWord(day) : said("labs.noDay")),
+        by: "day",
         count: (count) => said("labs.count", { count }),
-        tickFrom: 3,
       }}
       words={{
         title: said("labs.found"),
         lead,
+        // Earlier results a page lists are for a look, whatever their values: said once over them.
+        reason: said("labs.leadPast"),
         add: (count) => said("labs.save", { count }),
         summary: ({ name }) => name ?? "",
         // A value in doubt may be right as read. A number that may be two (a mark that is a decimal's or parts
@@ -186,10 +227,13 @@ export default function LabReportScan({
         },
         hereMore: (count) => said("labs.here", { count }),
       }}
+      day={pickDay ? { label: said("labs.dayLabel"), value: null, settles: "day" } : undefined}
       save={async (rows, left, all) => {
         const plan = planLabSave({
           ticked: rows,
           days: all.flatMap(({ values }) => (values.day ? [values.day] : [])),
+          // As the page was read: a look (Done) clears a row's doubt, never what the page is.
+          undated: undated > 0,
           entry: {
             isNew: live.isNew,
             results,
@@ -202,9 +246,12 @@ export default function LabReportScan({
             generic: kit("errors.generic"),
             tooMany: said("labs.tooMany"),
             twoWays: said("labs.twoWays"),
+            noDay: said("labs.noDayYet"),
           },
         });
         if ("failed" in plan) return plan;
+        // When the entry was, before the report's day moved it: an Undo and a refused save put it back.
+        const before = { occurredAt: entry.occurredAt, endsAt: entry.endsAt ?? null, allDay: !!entry.allDay };
         if (plan.day)
           live.changeSchedule({
             occurredAt: new Date(dayStart(plan.day, entry.timeZone)).toISOString(),
@@ -212,15 +259,20 @@ export default function LabReportScan({
             allDay: true,
           });
         // The save's one Undo is recorded here: the field save's own would be a second line.
-        if (plan.mineAdded && !(await live.commitResults(plan.mine, { undo: false, quiet: true })))
+        if (plan.mineAdded && !(await live.commitResults(plan.mine, { undo: false, quiet: true }))) {
+          if (plan.day) live.changeSchedule(before);
           return { failed: said("review.refused") };
+        }
         // Each other date on the page is a report of its own.
         const reports = plan.others.map((report) => ({ ...report, id: crypto.randomUUID() }));
         const putBack = () =>
           updateEntry(
             getSync(),
             entry.id,
-            { details: results.length ? { results } : null },
+            {
+              details: results.length ? { results } : null,
+              ...(plan.day && { occurredAt: before.occurredAt, allDay: before.allDay }),
+            },
             { detach: true },
           );
         if (reports.length) {

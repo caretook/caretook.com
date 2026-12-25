@@ -1,8 +1,19 @@
+import type { LabKey } from "@caretook/data/domain";
 import type { LabResult } from "@caretook/data/schema";
 
+import { labTarget } from "@caretook/data/domain";
+import { LAB_PAGES } from "@caretook/data/scan-lab-pages";
 import { describe, expect, it } from "vitest";
 import { numberMarks } from "./labResultsForm";
-import { checkLabRows, isLabHere, labsOnDays, numberPicks, numberReadings, planLabSave } from "./labScan";
+import {
+  checkLabRows,
+  isLabHere,
+  isTwoWays,
+  labsOnDays,
+  numberPicks,
+  numberReadings,
+  planLabSave,
+} from "./labScan";
 
 // A scanned report planned into an entry's values. Every value is made up.
 
@@ -13,6 +24,7 @@ const words = {
   generic: "generic",
   tooMany: "too many",
   twoWays: "two ways",
+  noDay: "no day",
 };
 const SODIUM = {
   name: "Sodium",
@@ -49,6 +61,59 @@ describe("planLabSave", () => {
       mineAdded: 2,
       added: 2,
       day: "2026-12-03",
+      others: [],
+    });
+  });
+
+  it("a page whose day was said in the review saves as a page that named it: its rows carry the day by then", () => {
+    const said = { ...SODIUM, day: "2026-03-04" };
+    expect(plan([said], { isNew: true, results: [] })).toMatchObject({ day: "2026-03-04" });
+    expect(plan([said], { isNew: false, results: [STORED] })).not.toHaveProperty("day");
+  });
+
+  it("refuses a ticked row whose day nobody proved or said, on its row: it is never saved on a guess at the day", () => {
+    const { day: _, ...undated } = SODIUM;
+    const save = (unsure: readonly LabKey[], entry = { isNew: true, results: [] as LabResult[] }) =>
+      planLabSave({
+        ticked: [{ values: CRP }, { values: undated, unsure }],
+        days: [CRP.day],
+        entry,
+        marks,
+        words,
+      });
+    expect(save(["day"])).toEqual({ failed: "no day", row: 1 });
+    // A page with no date on a stored entry had its day said (`labDaySaid`): no doubt is left on it.
+    expect(save([])).toMatchObject({ added: 2 });
+    // A stored entry has its own day: a row ticked there with its day unproved goes on it, and no date moves.
+    const stored = save(["day"], { isNew: false, results: [STORED] });
+    expect(stored).toMatchObject({ mineAdded: 2, added: 2, others: [] });
+    expect(stored).not.toHaveProperty("day");
+  });
+
+  it("dated rows beside rows nobody could date are another date's: a stored entry of another day takes none of them", () => {
+    // An older date's column beside a Result column with no day proved: the older values open ticked.
+    const older = { ...SODIUM, day: "2026-01-05" };
+    const { day: _, ...current } = SODIUM;
+    const entry = { isNew: false, results: [STORED], day: "2026-03-09" };
+    const save = (ticked: { values: Record<string, string>; unsure?: LabKey[] }[]) =>
+      planLabSave({ ticked, days: [older.day], undated: true, entry, marks, words });
+    // Saved as it opened: January's value is a report of its own, never this entry's.
+    expect(save([{ values: older }])).toMatchObject({
+      mine: [STORED],
+      mineAdded: 0,
+      others: [{ day: "2026-01-05", results: [{ name: "Sodium", value: 131 }] }],
+    });
+    // The undated one ticked too: it is the entry's, and January's still its own.
+    expect(save([{ values: older }, { values: current, unsure: ["day"] }])).toMatchObject({
+      mineAdded: 1,
+      added: 2,
+      others: [{ day: "2026-01-05" }],
+    });
+    // With every row dated, one date still goes whole into a stored entry of another day.
+    expect(
+      planLabSave({ ticked: [{ values: older }], days: [older.day], entry, marks, words }),
+    ).toMatchObject({
+      mineAdded: 1,
       others: [],
     });
   });
@@ -106,6 +171,160 @@ describe("planLabSave", () => {
     const many = Array.from({ length: 100 }, (_, i) => ({ name: `Test ${i}`, result: "1" }));
     expect(plan(many, { isNew: true, results: [] })).toMatchObject({ added: 100 });
     expect(plan(many, { isNew: false, results: [STORED] })).toEqual({ failed: "too many" });
+  });
+});
+
+describe("a number the reader understood by the page's own marks", () => {
+  const PLATELETS = {
+    name: "Plaquetas",
+    result: "312,000",
+    resultIs: "312,000\n312000",
+    unit: "/uL",
+    low: "150,000",
+    lowIs: "150,000\n150000",
+    high: "400,000",
+    highIs: "400,000\n400000",
+    day: "2026-01-09",
+  };
+  const saved = (values: Record<string, string>, locale: string) => {
+    const got = planLabSave({
+      ticked: [{ values }],
+      days: [values.day!],
+      entry: { isNew: true, results: [] },
+      marks: numberMarks(locale),
+      words,
+    });
+    return "mine" in got ? got.mine[0] : got;
+  };
+
+  it("is saved as that number on every device, never read again by the device's own marks", () => {
+    for (const locale of ["en-US", "es-ES", "de-DE", "es-MX"])
+      expect(saved(PLATELETS, locale)).toMatchObject({ value: 312000, low: 150000, high: 400000 });
+  });
+
+  it("gives way to what the person typed over it", () => {
+    expect(saved({ ...PLATELETS, result: "250" }, "es-ES")).toMatchObject({ value: 250, low: 150000 });
+  });
+
+  it("is no number the form would refuse, and none that reads two ways", () => {
+    for (const locale of ["en-US", "es-ES"]) {
+      const marks = numberMarks(locale);
+      expect(
+        checkLabRows([{ reading: { values: PLATELETS, unsure: [] }, source: "" }], marks)[0],
+      ).not.toHaveProperty("doubt");
+      expect(numberPicks("result", PLATELETS, marks)).toEqual([]);
+    }
+  });
+
+  it("every made-up page saves the same numbers on an English and a Spanish-Spain device, for each row that opens ticked", () => {
+    for (const page of LAB_PAGES) {
+      const rows = labTarget.readRows({ lines: page.lines, barcodes: [] });
+      const numbers = (locale: string) => {
+        const marks = numberMarks(locale);
+        return checkLabRows(rows, marks)
+          .filter((row) => !row.doubt || (row.byField && row.reading.unsure.every((key) => key === "day")))
+          .map(({ reading: { values } }) => {
+            const got = planLabSave({
+              ticked: [{ values: { ...values, day: "2026-01-09" } }],
+              days: ["2026-01-09"],
+              entry: { isNew: true, results: [] },
+              marks,
+              words,
+            });
+            return "mine" in got
+              ? [values.name, got.mine[0]?.value ?? got.mine[0]?.text, got.mine[0]?.low, got.mine[0]?.high]
+              : [values.name, "refused"];
+          });
+      };
+      expect(numbers("es-ES"), page.id).toEqual(numbers("en-US"));
+    }
+  });
+});
+
+describe("a number that is not in U.S. form", () => {
+  const saved = (rows: ReturnType<typeof labTarget.readRows>, locale: string) => {
+    const marks = numberMarks(locale);
+    return checkLabRows(rows, marks).map(({ reading: { values } }) => {
+      const got = planLabSave({
+        ticked: [{ values: { ...values, day: "2026-01-09" } }],
+        days: ["2026-01-09"],
+        entry: { isNew: true, results: [] },
+        marks,
+        words,
+      });
+      return "mine" in got
+        ? [got.mine[0]?.value ?? got.mine[0]?.text, got.mine[0]?.low, got.mine[0]?.high]
+        : null;
+    });
+  };
+
+  it("is never saved a thousand times too big, as opened or after Done, on either device", () => {
+    const rows = labTarget.readRows({
+      lines: [
+        "Collected: 2026-01-09",
+        "Test\tResult\tUnits\tReference Range",
+        "TSH\t2,450\tuIU/mL\t0,400 - 4,000",
+        "TSH, repeat\t1,875\tuIU/mL\t0,350 - 4,940",
+        "Creatinine\t1,012\tmg/dL\t0,670 - 1,170",
+        "Free T4\t2,450\tng/dL\t0,4 - 4,0",
+        "Calcium\t1,150\tmmol/L\t0,8 - 1,8",
+        "Potassium\t5,200\tmmol/L\t2,4 - 5,7",
+      ].map((text) => ({ text })),
+      barcodes: [],
+    });
+    expect(rows).toHaveLength(6);
+    for (const locale of ["en-US", "es-ES"]) {
+      const marks = numberMarks(locale);
+      // As opened: no row is ticked. After Done: the value still asks, for a look settles no such doubt
+      // (`rules.holds`), and the review stops the save until one of its two readings is picked.
+      for (const row of checkLabRows(rows, marks)) {
+        expect(row.doubt, row.reading.values.name).toBe("unsure");
+        expect(isTwoWays("result", row.reading.values, marks), row.reading.values.name).toBe(true);
+      }
+    }
+  });
+
+  it("every made-up page rewritten with a comma for the point saves no different number without a pick", () => {
+    // Rows of three-digit decimals too, where a comma could pass for thousands.
+    const THREE = {
+      id: "three digits",
+      lines: [
+        "Collected: 2026-01-09",
+        "Test\tResult\tUnits\tReference Range",
+        "TSH\t2.350\tuIU/mL\t0.450 - 4.500",
+        "PSA\t1.250\tng/mL\t< 4.000",
+        "Calcium\t2.350\tmmol/L\t2.150 - 2.550",
+        "Potassium\t4.1\tmmol/L\t3.5 - 5.1",
+      ].map((text) => ({ text })),
+    };
+    let compared = 0;
+    const skipped: string[] = [];
+    // A number by itself only: a unit's own point ("mL/min/1.73m2") is no number of the page.
+    for (const page of [...LAB_PAGES, THREE]) {
+      const right = saved(labTarget.readRows({ lines: page.lines, barcodes: [] }), "en-US");
+      const lines = page.lines.map((line) => ({
+        ...line,
+        text: line.text.replace(/(?<![\w/.])(\d+)\.(\d+)(?![\w/.])/g, "$1,$2"),
+      }));
+      if (lines.every((line, at) => line.text === page.lines[at]!.text)) continue;
+      const rows = labTarget.readRows({ lines, barcodes: [] });
+      // A rewritten page that gives other rows can't be compared row by row: named, never passed over.
+      if (rows.length !== right.length) {
+        skipped.push(page.id);
+        continue;
+      }
+      for (const locale of ["en-US", "es-ES"]) {
+        saved(rows, locale).forEach((got, at) => {
+          // A value in words ("<0,01") is saved as printed: only numbers are compared.
+          const numbers = (one: readonly unknown[]) => one.map((n) => (typeof n === "number" ? n : null));
+          if (!got || !right[at]) return;
+          compared++;
+          expect(numbers(got), `${page.id} row ${at} on ${locale}`).toEqual(numbers(right[at]));
+        });
+      }
+    }
+    expect(skipped).toEqual([]);
+    expect(compared).toBeGreaterThan(100);
   });
 });
 

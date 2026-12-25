@@ -112,7 +112,11 @@ function typed(lines: readonly ScanLine[], opens: Opens): Cell[] {
       text
         ? [
             {
-              line: row.length === 1 ? { ...lines[y]!, text } : { text },
+              // A cell keeps its line's page: a row's page is asked of its first cell.
+              line:
+                row.length === 1
+                  ? { ...lines[y]!, text }
+                  : { text, ...(lines[y]!.page !== undefined && { page: lines[y]!.page }) },
               opens: opens(text),
               top: y,
               bottom: y + 0.8,
