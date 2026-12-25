@@ -41,8 +41,11 @@ import {
   weighAgain,
   twins,
 } from "~/lib/scan/reviewRows";
+import type { ReviewCards } from "./ReviewCards";
+
 import { NamePicks } from "./NamePicks";
 import { ReviewAside, ReviewAsk, ReviewHeld, ReviewSeen } from "./ReviewAside";
+import { CardItem } from "./ReviewCards";
 import { ReadAsMenu } from "./ReadAsMenu";
 import { LINE, saidIn, TAP } from "./reviewParts";
 import { ScanDialog } from "./ScanDialog";
@@ -286,6 +289,7 @@ export function ScanReview<Key extends string>({
   compact,
   groups,
   one,
+  cards,
   step,
   kept,
   held,
@@ -308,6 +312,8 @@ export function ScanReview<Key extends string>({
   groups?: ReviewGroups<Key>;
   /** The quick check of one record (`ReviewOne`): `found` is that one row. */
   one?: ReviewOne<Key>;
+  /** The rows as cards, a photo each (`ReviewCards`): no ticks, and `found` may grow and fill in while it is open. */
+  cards?: ReviewCards<Key>;
   step?: { at: number; of: number };
   /** The rows as an earlier look at this page left them: it opens with these. */
   kept?: readonly ReviewRow<Key>[];
@@ -337,6 +343,21 @@ export function ScanReview<Key extends string>({
   const t = useText(scanText);
   const [opened] = useState(() => (kept ? weighAgain(kept, rules) : reviewRows(found, rules)));
   const [rows, setRows] = useState(opened);
+  // Cards fill in while the check is open: a row that came since, or was still being read, takes what `found`
+  // holds now, unless the person has typed in it. Weighed as it is drawn, never after.
+  const [weighed, setWeighed] = useState(found);
+  if (cards && found !== weighed) {
+    setWeighed(found);
+    const fresh = reviewRows(found, rules);
+    setRows((now) =>
+      fresh.map((row) => {
+        const held = now.find((one) => one.id === row.id);
+        return held && (held.edited || cards.state(held) === "read") ? held : row;
+      }),
+    );
+  }
+  /** Cards whose box holds a value its row refuses: Save waits for them. */
+  const [blocked, setBlocked] = useState<readonly string[]>([]);
   /** The one row open as boxes: which box took the cursor, and what its boxes hold that the row doesn't yet. */
   const [open, setOpen] = useState<Open<Key> | null>(null);
   const openNow = useRef(open);
@@ -421,7 +442,16 @@ export function ScanReview<Key extends string>({
   const titleId = useId();
   // One record is chosen by being there: its button adds it, once it has its name.
   const chosenOf = (now: readonly ReviewRow<Key>[]) =>
-    one ? now.filter((row) => canTick(row, rules)) : tickedRows(now);
+    cards
+      ? now.filter((row) => !cards.gone(row))
+      : one
+        ? now.filter((row) => canTick(row, rules))
+        : tickedRows(now);
+  /** Cards are saved all together or not yet: none still read or unnamed, none short of a needed value. */
+  const cardsWait =
+    !!cards &&
+    (blocked.length > 0 ||
+      rows.some((row) => !cards.gone(row) && (cards.state(row) !== "read" || !cards.ready(row.values))));
   const chosen = chosenOf(rows);
   const unsettled = (all: readonly ReviewRow<Key>[]) => all.filter((row) => asksLook(row, rules)).length;
   // The list's one question (a try): its answer is read off the rows, but for "one by one", which changes none.
@@ -443,14 +473,14 @@ export function ScanReview<Key extends string>({
       ).length;
   // What the group had as the review opened stays folded: a row doesn't jump as it is typed in.
   const folds = (row: ReviewRow<Key>) => !!words.hereMore && !!opened[row.id]?.here && !groupOf(row.id);
-  const folded = one ? [] : rows.filter(folds);
+  const folded = one || cards ? [] : rows.filter(folds);
   const allHere = rows.length > 0 && folded.length === rows.length;
   // The order of looking is fixed as the review opens: what opens ticked first, then what opens unticked,
   // those with no doubt of their own before those with one. An answered row stays where it is.
   const [order] = useState(() => {
     // One record stands alone, under no heading.
     // Nor do the rows under a heading in doubt: they stand with it.
-    const shown = one ? [] : opened.filter((row) => !folds(row) && !groupOf(row.id));
+    const shown = one || cards ? [] : opened.filter((row) => !folds(row) && !groupOf(row.id));
     return lookOrder(shown, rules);
   });
   const byId = (ids: readonly number[]) => ids.flatMap((id) => rows.find((row) => row.id === id) ?? []);
@@ -588,7 +618,7 @@ export function ScanReview<Key extends string>({
     // A box still open keeps what it holds first, and at once.
     flushSync(close);
     const chosen = chosenOf(latest.current);
-    if (out.current || !chosen.length) return;
+    if (out.current || !chosen.length || cardsWait) return;
     out.current = true;
     setSaving(true);
     setRefused(null);
@@ -677,20 +707,26 @@ export function ScanReview<Key extends string>({
     <ScanDialog titleId={titleId} data-scan-review="" ownFocus onCancel={cancel}>
       <div className="mx-auto flex h-full max-w-2xl flex-col">
         <div className="space-y-1 px-4 pt-[max(1rem,env(safe-area-inset-top))] pb-2">
-          <h2 id={titleId} className="text-lg font-semibold">
-            {words.title}
+          <h2
+            id={titleId}
+            className={`text-lg font-semibold ${cards?.aside ? "flex items-baseline gap-2" : ""}`}
+          >
+            <span className={cards?.aside ? "grow" : undefined}>{words.title}</span>
+            {cards?.aside && <span className="text-muted text-sm font-normal">{cards.aside}</span>}
             {step && (
               <span className="text-muted ms-2 text-sm font-normal" data-scan-step="">
                 {t("review.step", step)}
               </span>
             )}
           </h2>
-          <p className="text-muted text-sm" data-scan-lead="">
-            {one?.line ??
-              (typeof words.lead === "function" ? words.lead(rows) : words.lead) ??
-              t("review.found", { count: rows.length })}
-            {pages && ` ${t("firstPages", pages)}`}
-          </p>
+          {!cards && (
+            <p className="text-muted text-sm" data-scan-lead="">
+              {one?.line ??
+                (typeof words.lead === "function" ? words.lead(rows) : words.lead) ??
+                t("review.found", { count: rows.length })}
+              {pages && ` ${t("firstPages", pages)}`}
+            </p>
+          )}
           {readAs && (
             <ReadAsMenu
               as={readAs.as}
@@ -797,6 +833,34 @@ export function ScanReview<Key extends string>({
             }}
           />
           {one && <ul>{rows.map((row) => item(row))}</ul>}
+          {cards && (
+            <ul className="space-y-3 pb-2" data-scan-cards="">
+              {rows
+                .filter((row) => !cards.gone(row))
+                .map((row) => (
+                  <CardItem
+                    key={row.id}
+                    row={row}
+                    fields={fields}
+                    words={words}
+                    cards={cards}
+                    error={refused?.row === row.id ? refused.message : undefined}
+                    disabled={saving}
+                    onEdit={(key, value) => setRows((now) => editRow(now, row.id, key, value, rules, accept))}
+                    onBlocked={(key, is) =>
+                      setBlocked((now) => {
+                        const mark = `${row.id}:${key}`;
+                        return is
+                          ? now.includes(mark)
+                            ? now
+                            : [...now, mark]
+                          : now.filter((one) => one !== mark);
+                      })
+                    }
+                  />
+                ))}
+            </ul>
+          )}
           {sure.length > 0 && unticked.length > 0 && (
             <h3 className="pt-2 pb-1 font-semibold" data-scan-part="ticked">
               {t("review.ticked", { count: [...sure, ...unticked].filter((row) => row.ticked).length })}
@@ -994,10 +1058,24 @@ export function ScanReview<Key extends string>({
                 {t("review.skip")}
               </Button>
             )}
+            {cards && (
+              <Button
+                disabled={saving}
+                data-scan-another=""
+                onClick={() => {
+                  if (out.current) return;
+                  keep?.(latest.current, picked || undefined);
+                  cards.another.onPress();
+                }}
+              >
+                {cards.another.label}
+              </Button>
+            )}
             <Button
               variant="primary"
               // A page with no day of its own is added once its day is picked; rows that have theirs don't wait.
               disabled={
+                cardsWait ||
                 (!chosen.length && !allHere) ||
                 (!!day && !picked && chosen.some(({ id }) => !day.settles || dayRows.has(id)))
               }

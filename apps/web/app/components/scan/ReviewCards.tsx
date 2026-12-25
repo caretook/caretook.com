@@ -1,0 +1,207 @@
+import type { ReviewField, ReviewWords } from "./ScanReview";
+import type { ReviewRow } from "~/lib/scan/reviewRows";
+
+import { scan as scanText } from "@caretook/data/i18n";
+import { CircleQuestionMark, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { Button, ChipGroup } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
+
+/**
+ * The check's rows drawn as cards, a photo each (`ScanReview`'s third way, beside its ticked rows and its short
+ * form): what several photos of health devices read is checked in one place. No tick: every card whose needed
+ * values stand is saved by the one Save. A card may still be read when the check opens, and takes its values as
+ * they come.
+ */
+export type ReviewCards<Key extends string> = {
+  /** How far a row has come: still being read, read, or with no kind yet (the person says which). */
+  state: (row: ReviewRow<Key>) => "reading" | "read" | "ask";
+  /** A row the person took out: it is drawn nowhere and never saved. */
+  gone: (row: ReviewRow<Key>) => boolean;
+  /** The row's photo (an object URL the caller holds) and what a screen reader hears for it. */
+  picture: (row: ReviewRow<Key>) => { url: string; alt: string } | null;
+  /** Said beside the card's name: when its photo was taken. */
+  when: (row: ReviewRow<Key>) => string;
+  /** After a value: its unit ("%", "°F"). */
+  unit?: (key: Key, row: ReviewRow<Key>) => string | undefined;
+  /** Under a value or an empty box in doubt: why, and what to do. */
+  why: (key: Key, row: ReviewRow<Key>) => string;
+  /** A typed value the row can't take: the words to say under its box. Null for one it can. */
+  refuse: (key: Key, value: string, values: Partial<Record<Key, string>>) => string | null;
+  /** Whether a row's values make something to save. */
+  ready: (values: Partial<Record<Key, string>>) => boolean;
+  /** For a row with no kind: the kinds to pick from, and what picking one does. */
+  ask: {
+    label: string;
+    choices: readonly { id: string; label: string }[];
+    onPick: (row: number, id: string) => void;
+  };
+  remove: { label: (row: ReviewRow<Key>) => string; onPress: (row: number) => void };
+  /** Beside Cancel: back for one more photo, the check left as it stands. */
+  another: { label: string; onPress: () => void };
+  /** At the title's right: the day. */
+  aside?: string;
+  reading: string;
+};
+
+/** One card: its name and time, a bin, its photo, and its values as lines to tap. */
+export function CardItem<Key extends string>({
+  row,
+  fields,
+  words,
+  cards,
+  error,
+  disabled,
+  onEdit,
+  onBlocked,
+}: {
+  row: ReviewRow<Key>;
+  fields: readonly ReviewField<Key>[];
+  words: ReviewWords<Key>;
+  cards: ReviewCards<Key>;
+  error?: string;
+  disabled: boolean;
+  onEdit: (key: Key, value: string) => void;
+  /** A box holds a value the row refuses: Save waits. */
+  onBlocked: (key: Key, blocked: boolean) => void;
+}) {
+  const t = useText(scanText);
+  const state = cards.state(row);
+  const picture = cards.picture(row);
+  const shown = fields.filter((field) => field.shows?.(row.values) ?? true);
+  /** The boxes open for typing, each with what it holds; a value the row refuses stays only here. */
+  const [typing, setTyping] = useState<Partial<Record<Key, string>>>({});
+  const [refused, setRefused] = useState<Partial<Record<Key, string>>>({});
+  const labelOf = (field: ReviewField<Key>) =>
+    typeof field.label === "string" ? field.label : field.label(row.values);
+  const type = (key: Key, value: string) => {
+    setTyping((now) => ({ ...now, [key]: value }));
+    const no = value.trim() ? cards.refuse(key, value.trim(), { ...row.values, [key]: value.trim() }) : null;
+    setRefused((now) => ({ ...now, [key]: no ?? undefined }));
+    onBlocked(key, !!no);
+    if (!no) onEdit(key, value);
+  };
+  const leave = (key: Key) => {
+    // A refused value keeps its box open, with its message: it was never the row's.
+    if (refused[key]) return;
+    setTyping(({ [key]: _closed, ...rest }) => rest as Partial<Record<Key, string>>);
+  };
+  const name = state === "read" ? words.summary(row.values) : "";
+  return (
+    <li className="bg-base-200 rounded-box space-y-2 p-3" data-scan-card={state}>
+      <div className="flex items-center gap-2">
+        <h3 className="min-w-0 grow">
+          {name && <span className="me-2 font-semibold">{name}</span>}
+          <span className="text-muted text-sm">{cards.when(row)}</span>
+        </h3>
+        <Button
+          variant="ghost"
+          size="sm"
+          icon={Trash2}
+          label={cards.remove.label(row)}
+          disabled={disabled}
+          data-scan-card-remove=""
+          onClick={() => cards.remove.onPress(row.id)}
+        />
+      </div>
+      <div className="flex items-start gap-3">
+        {picture && (
+          <img
+            src={picture.url}
+            alt={picture.alt}
+            className="rounded-field size-28 shrink-0 object-cover max-[22rem]:size-23"
+            data-scan-card-picture=""
+          />
+        )}
+        <div className="divide-base-300 min-w-0 grow divide-y">
+          {state === "reading" && (
+            <p role="status" className="text-muted flex items-center gap-2 py-2 text-sm">
+              <span aria-hidden="true" className="loading loading-spinner loading-xs" />
+              {cards.reading}
+            </p>
+          )}
+          {state === "ask" && (
+            <div className="py-1">
+              <ChipGroup
+                label={cards.ask.label}
+                actions={cards.ask.choices.map(({ id, label }) => ({
+                  id,
+                  label,
+                  onPress: () => cards.ask.onPick(row.id, id),
+                }))}
+              />
+            </div>
+          )}
+          {state === "read" &&
+            shown.map((field) => {
+              const { key } = field;
+              const value = row.values[key] ?? "";
+              const doubt = row.unsure.includes(key);
+              const open = key in typing || !value;
+              const unit = cards.unit?.(key, row);
+              const said = refused[key];
+              return (
+                <div key={key} className="py-1" data-scan-row-field={key}>
+                  <div className="flex min-h-11 items-center gap-2">
+                    <span className="text-muted min-w-0 grow text-sm wrap-anywhere">{labelOf(field)}</span>
+                    {doubt && (
+                      <CircleQuestionMark
+                        aria-hidden="true"
+                        className="text-warning size-5 shrink-0"
+                        data-scan-doubt={key}
+                      />
+                    )}
+                    {open ? (
+                      <input
+                        className="input w-24 text-end text-[1.625rem] font-semibold tabular-nums"
+                        inputMode={field.input === "number" ? "decimal" : undefined}
+                        aria-label={labelOf(field)}
+                        aria-invalid={said ? true : undefined}
+                        maxLength={field.maxLength}
+                        disabled={disabled}
+                        value={typing[key] ?? value}
+                        data-scan-box={key}
+                        onChange={(e) => type(key, e.target.value)}
+                        onBlur={() => leave(key)}
+                        onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                      />
+                    ) : (
+                      <button
+                        type="button"
+                        className="rounded-field motion-colors hover:bg-base-300 min-h-11 px-1 text-end text-[1.625rem] font-semibold tabular-nums"
+                        aria-label={`${t("review.editValue", { label: labelOf(field), value })}${
+                          doubt ? `. ${t("review.inDoubt")}` : ""
+                        }`}
+                        disabled={disabled}
+                        data-scan-value={key}
+                        onClick={() => setTyping((now) => ({ ...now, [key]: value }))}
+                      >
+                        {value}
+                      </button>
+                    )}
+                    {unit && <span className="text-muted text-sm">{unit}</span>}
+                  </div>
+                  {said ? (
+                    <p className="text-error pb-1 text-sm" role="alert" data-scan-refused={key}>
+                      {said}
+                    </p>
+                  ) : (
+                    doubt && (
+                      <p className="text-warning-ink pb-1 text-sm" data-scan-why={key}>
+                        {cards.why(key, row)}
+                      </p>
+                    )
+                  )}
+                </div>
+              );
+            })}
+        </div>
+      </div>
+      {error && (
+        <p className="text-error text-sm" role="alert">
+          {error}
+        </p>
+      )}
+    </li>
+  );
+}
