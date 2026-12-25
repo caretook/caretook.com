@@ -2978,7 +2978,8 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       let twice = false;
       for (
         let k = at + 2;
-        !twice && k < rows.length && pageOf(k) === pageOf(at) && !tables[k] && rows[k]!.cells.length === 1;
+        // Over a page's end too: the block may go on there.
+        !twice && k < rows.length && !tables[k] && rows[k]!.cells.length === 1;
         k++
       )
         twice = lone(rows[k]) || /\d|:/.test(rows[k]!.text);
@@ -3286,6 +3287,20 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       !row.reading.values.rangeText
     )
       doubt(row, "rangeText");
+  // Where the header says the ranges stand under their rows, a range is its row's for sure only while every
+  // row of the table has one and none was in doubt: a row with none shows the ranges may stand over their
+  // rows, the first with none, or that a line of two cells was a second range ("Female | 12.0 - 15.5").
+  const under = new Map<Table, (typeof found)[number][]>();
+  for (const row of found)
+    if (row.table?.rangeUnder && row.doubt !== "past")
+      under.set(row.table, [...(under.get(row.table) ?? []), row]);
+  for (const [from, theirs] of under) {
+    const has = (row: (typeof found)[number]) =>
+      row.reading.values.low !== undefined || !!row.reading.values.rangeText;
+    if (theirs.every(has) && !unsaid.has(from)) continue;
+    for (const row of theirs)
+      if (has(row)) doubt(row, row.reading.values.low !== undefined ? "low" : "rangeText");
+  }
   // Rows over the only date they could take, with rows read under it too: another report may begin at that
   // date, so the rows over it are in doubt by their day.
   for (const [date, last] of late)

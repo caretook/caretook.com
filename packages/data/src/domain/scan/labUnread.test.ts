@@ -2781,7 +2781,8 @@ describe("an ordinary report's rows open ticked where nothing is in doubt", () =
       ...["Sodium\t140 mmol/L", "135 - 145"],
     );
     expect(flagged.filter((row) => /Abnormal|Normal/.test(row) && !row.startsWith("? "))).toEqual([]);
-    expect(flagged).toContain("Sodium 140 mmol/L 135-145");
+    // Glucose is left with no range of its own, so no range in the table is sure.
+    expect(flagged).toContain("? Sodium 140 mmol/L 135-145");
     // Two ranges alone under one row: nothing says which is the row's.
     expect(
       pasted(
@@ -3297,6 +3298,27 @@ describe("what a second reader set to break the ordinary-report rules found", ()
       "Glucose\t95\tmg/dL\t70-99",
     );
     expect([read.length, read.at(-1)![0]]).toEqual([602, "Glucose 95 mg/dL 70-99"]);
+  });
+
+  it("a range under its row is sure only while every row of the table has its own", () => {
+    const head = [D, "Test\tResult", "Reference Range"];
+    // All paired: sure.
+    expect(ticked(...head, "Glucose\t95 mg/dL", "70 - 99", "Sodium\t140 mmol/L", "135 - 145")).toHaveLength(
+      2,
+    );
+    for (const page of [
+      // A second range in two cells reads as a row with no range of its own.
+      ["Glucose\t95 mg/dL", "70 - 99", "Hemoglobin\t13.0 g/dL", "13.5 - 17.5", "Female\t12.0 - 15.5"],
+      // Ranges over their rows, the first row with none: each would take the next row's.
+      ["Average Glucose\t117 mg/dL", "70 - 99", "Glucose\t95 mg/dL", "98 - 107", "Chloride\t101 mmol/L"],
+      ["Color\tYellow", "Clarity\tClear", "5.0 - 8.0", "pH\t6.0", "0.2 - 1.0", "Urobilinogen\t0.2 mg/dL"],
+    ])
+      expect(
+        rows(...head, ...page).filter(
+          ([row, doubt]) => /\d-\d|\d$/.test(row!) && / \d[\d.]*-\d[\d.]*$/.test(row!) && !doubt,
+        ),
+        page[0],
+      ).toEqual([]);
   });
 
   it("ranges over their rows are nobody's for sure, whatever stands between the heading and the first", () => {
