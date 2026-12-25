@@ -63,7 +63,7 @@ const PARTS = new RegExp(
   `^(?:${[
     "antibod(?:y|ies)|antigens?|surface|core|total|free|direct|indirect|conjugated|unconjugated|serum|plasma|urine|urinary|stool|fecal|whole|venous|arterial|capillary",
     "ratio|index|count|level|levels|fasting|random|calculated|estimated|corrected|absolute|percent|percentage|hormone|binding|capacity|saturation|screen|quantitative|qualitative|quant|qual|panel|profile|reflex|ultrasensitive|sensitive|high|sensitivity",
-    "acid|acids|cells?|binding|globulin|stimulating|reactive|specific|non|and|with|by|of|to|per|rate|time|volume|mean|average|a|b|c|d|e|k|i|ii|iii",
+    "acid|acids|cells?|binding|globulin|stimulating|reactive|specific|rate|time|volume|mean|average",
   ].join("|")})$`,
 );
 
