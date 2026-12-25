@@ -20,10 +20,14 @@ const row = (name: string, more: Partial<ScanRow<Key>> = {}): ScanRow<Key> => ({
 });
 const ASIDE = { doubt: "page", why: { kind: "aside", lines: LINES } } as const;
 const RULES: ReviewRules<Key> = { name: "name", isHere: () => false, same: ({ name }) => name ?? "" };
+/** Each row's tick, by the row's name: the review shows what is ticked first, so their order on screen moves. */
 const ticks = () =>
-  [...document.querySelectorAll("[data-scan-review] [data-scan-row]")].map((one) =>
-    one.getAttribute("data-scan-row"),
-  );
+  [...document.querySelectorAll("[data-scan-review] [data-scan-row]")]
+    .map(
+      (one) => [/[A-Z][a-z]+/.exec(one.textContent)?.[0] ?? "", one.getAttribute("data-scan-row")] as const,
+    )
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([, tick]) => tick);
 const open = async (rows: readonly ScanRow<Key>[]) => {
   const save = vi.fn<(rows: readonly ReviewRow<Key>[]) => Promise<ReviewSaved>>();
   save.mockResolvedValue({ ok: true });

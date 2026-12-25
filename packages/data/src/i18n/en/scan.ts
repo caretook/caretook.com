@@ -86,6 +86,8 @@ export const scan = defineNamespace("scan", {
     // The two sections of a review, each with its count: what was read clearly, then what has a question.
     looksRight: "Looks right? ({{n}})",
     checkThese: "Check these ({{n}})",
+    addDetail: "Add a detail",
+    pickDay: "Pick the day first",
     toCheck_one: "{{count}} to check",
     toCheck_other: "{{count}} to check",
     noName: "Needs a name",
@@ -106,10 +108,20 @@ export const scan = defineNamespace("scan", {
     // A row's tick, and a value as a line to tap, for a screen reader: "Add Lisinopril 10 mg", "Edit strength, 10 mg".
     tick: "Add {{name}}",
     editValue: "Edit {{label}}, {{value}}",
-    addDetail: "Add a detail",
+    addField: "Add {{label}}",
+    // In the place of a value the page didn't give; and an open row's way back to how it opened.
+    add: "Add",
+    putBack: "Put back",
+    // Under a box whose value was read but not surely, where the row's kind has no words of its own for it.
+    unsureValue: "Not read surely. Compare it with the page.",
+    checkRow: "Check this row",
+    checked: "Checked",
     inDoubt: "read, but not sure",
     fix: "Fix it",
     done: "Done",
+    // The review's two parts, each with how many it holds.
+    ticked: "Ticked to add ({{count}})",
+    unticked: "Not ticked: look closer ({{count}})",
     // Under the last row: it ticks every row with nothing against it, and says how many it leaves for a look.
     tickAll: "Tick all {{n}}",
     untickAll: "Untick all",
@@ -201,8 +213,18 @@ export const scan = defineNamespace("scan", {
     ask: "Read as “{{value}}”. Is that right?",
     askLikely: "Read as “{{value}}”. Is it {{likely}}?",
     askRead: "Read as “{{value}}”.",
+    leadPickDay_one:
+      "The page doesn't say clearly when the sample was taken. Pick the day this result is from.",
+    leadPickDay_other:
+      "The page doesn't say clearly when the sample was taken. Pick the day these results are from.",
+    leadUndated_one: "{{count}} more has no date: pick its day.",
+    leadUndated_other: "{{count}} more have no date: pick their day.",
+    dayLabel: "Day of these results",
+    checking: "Checking which results are already here…",
+    unchecked: "Couldn't check which results are already here: look for ones you have before you add them.",
     askWhich: "Read as “{{value}}”. Which number is it?",
     twoWays: "Pick which number this is first.",
+    noDayYet: "This result's day isn't known yet, so it can't be added.",
     yes: "Yes, {{value}}",
     here_one: "{{count}} is already here",
     here_other: "{{count}} are already here",
