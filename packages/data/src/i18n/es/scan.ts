@@ -248,7 +248,7 @@ export default {
       leadUndated_other: "{{count}} más no tienen fecha: elige su día.",
       dayLabel: "Día de estos resultados",
       askSameDay: "¿Se tomaron el mismo día que los resultados con fecha?",
-      askPageDay: "¿Se tomaron en la fecha que muestra esta página?",
+      askSaidDay: "Dice «{{value}}». ¿Se tomaron ese día?",
       checking: "Comprobando qué resultados ya están aquí…",
       unchecked:
         "No se pudo comprobar qué resultados ya están aquí: busca los que ya tienes antes de agregarlos.",

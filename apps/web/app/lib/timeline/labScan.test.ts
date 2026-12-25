@@ -635,10 +635,15 @@ describe("offeredDay", () => {
   });
 
   it("offers the one date an undated page prints, where every undated row has the same", () => {
-    const found = [row("Sodium", { dayOffer: "2026-04-11" }), row("Potassium", { dayOffer: "2026-04-11" })];
-    expect(offeredDay(found, false)).toBe("2026-04-11");
+    const found = [
+      row("Sodium", { dayOffer: "2026-04-11\nVisit date: 04/11/2026" }),
+      row("Potassium", { dayOffer: "2026-04-11\nVisit date: 04/11/2026" }),
+    ];
+    expect(offeredDay(found, false)).toEqual({ day: "2026-04-11", printed: "Visit date: 04/11/2026" });
     // Two pages with a date each: nobody's to pick.
-    expect(offeredDay([found[0]!, row("Potassium", { dayOffer: "2026-04-12" })], false)).toBeUndefined();
+    expect(
+      offeredDay([found[0]!, row("Potassium", { dayOffer: "2026-04-12\nVisit date: 04/12/2026" })], false),
+    ).toBeUndefined();
     expect(offeredDay([found[0]!, row("Potassium")], false)).toBeUndefined();
   });
 
@@ -646,14 +651,21 @@ describe("offeredDay", () => {
     const found = [row("Sodium", { day: "2026-04-11" }), row("Potassium", { dayOffer: "none" })];
     expect(offeredDay(found, false)).toBeUndefined();
     // With no date of its own on the undated page, the dated rows' day is offered, as before.
-    expect(offeredDay([found[0]!, row("Potassium")], false)).toBe("2026-04-11");
+    expect(offeredDay([found[0]!, row("Potassium")], false)).toEqual({ day: "2026-04-11" });
     // And never beside a date still asked about.
     expect(offeredDay([found[0]!, row("Potassium")], true)).toBeUndefined();
   });
 
   it("offers a page's own date beside dated rows only where it is their day too", () => {
     const dated = row("Sodium", { day: "2026-04-11" });
-    expect(offeredDay([dated, row("Potassium", { dayOffer: "2026-04-11" })], false)).toBe("2026-04-11");
-    expect(offeredDay([dated, row("Potassium", { dayOffer: "2026-04-12" })], false)).toBeUndefined();
+    expect(
+      offeredDay([dated, row("Potassium", { dayOffer: "2026-04-11\nVisit date: 04/11/2026" })], false),
+    ).toEqual({
+      day: "2026-04-11",
+      printed: "Visit date: 04/11/2026",
+    });
+    expect(
+      offeredDay([dated, row("Potassium", { dayOffer: "2026-04-12\nVisit date: 04/12/2026" })], false),
+    ).toBeUndefined();
   });
 });
