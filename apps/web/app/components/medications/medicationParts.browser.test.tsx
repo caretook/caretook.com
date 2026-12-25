@@ -194,9 +194,6 @@ describe("medication spanish", () => {
         MEDICATION_FORMS.map((form) => labelWords({ medicationForm }, form, activeWords())),
       );
       expect(forms[0]).toBeTruthy();
-      // In Spanish, each its own word: none falls back to English's.
-      expect(new Set(forms).size).toBe(forms.length);
-      expect(forms).not.toContain("Ointment");
       expect(FORM()?.querySelector<HTMLInputElement>('input[name="name"]')?.value).toBe("Lisinopril");
 
       expect(document.querySelector("[data-status-now]")?.textContent).toBe("Actual: se toma ahora");

@@ -423,6 +423,8 @@ export function useScan<Kind extends string>({
     const picture = photo ? shot.current : null;
     const toDevice = () => {
       forget();
+      // What the camera took it for before is no part of this photo: only the person's own say stays.
+      setKind((now) => (now?.byHand ? now : null));
       setStopped(null);
       setPhase(followed ? "live" : "file");
       takesPicture?.(picture!);

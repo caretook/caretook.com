@@ -709,6 +709,22 @@ describe("where devices are read too", () => {
     expect(onDone).not.toHaveBeenCalled();
   });
 
+  test("a device's photo after the camera took something for a label: the label is let go, and Done opens the check", async () => {
+    const { taken, onCheck, onDone } = await openWith();
+    capture.show(LABEL);
+    await expect
+      .poll(() => document.querySelector("[data-scan-kind]")?.getAttribute("data-scan-kind"))
+      .toBe("label");
+    capture.still = { ...textOf(), pages: 1, pagesRead: 1 };
+    pick(await photo());
+    await expect.poll(() => taken.length).toBe(1);
+    await expect.poll(() => document.querySelector("[data-scan-kind]")).toBeNull();
+    await expect.poll(strip).toBe("1 taken");
+    await button("Done").click();
+    expect(onCheck).toHaveBeenCalledOnce();
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
   test("a label's photo is still the label's; Device by hand hands every photo over unread", async () => {
     const { taken } = await openWith();
     capture.still = { ...textOf(LABEL), pages: 1, pagesRead: 1 };
