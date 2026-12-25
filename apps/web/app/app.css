@@ -432,13 +432,19 @@ body:has([data-page-loading-startup="steady"]) {
    rows that never split across pages. The /app frame's header and tab bar
    are `print:hidden`. Unlayered, so these win over daisyUI's theme tokens. */
 @media print {
+  /* Half an inch: what a home printer can hold. */
   @page {
-    margin: 12mm;
+    margin: 0.5in;
   }
-  /* The weekly bedside sheet (`[page:weekly]` on its page) prints landscape. */
+  /* The wide sheets (`[page:weekly]`: the weekly chart, the booklet's Timeline
+     and as-needed log) are laid out landscape, then turned onto an upright
+     page: a landscape page sent to upright paper lost its right columns
+     (B-3854). Safari ignores this rule and prints them the paper's own way
+     round, so their tables must fit upright paper too. */
   @page weekly {
     size: landscape;
-    margin: 10mm;
+    margin: 0.5in;
+    page-orientation: rotate-left;
   }
   :root,
   :root:not([data-theme]),
@@ -454,6 +460,10 @@ body:has([data-page-loading-startup="steady"]) {
   body {
     background: #fff;
     color: #000;
+  }
+  /* On screen the body fills the window; Safari keeps that height on paper, so a tall window printed a blank last sheet. */
+  body {
+    min-height: 0;
   }
   tr {
     break-inside: avoid;
