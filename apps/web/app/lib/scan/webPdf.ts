@@ -18,8 +18,14 @@ export type WebPdf = { text: StillText } | { failed: "picture" | "unreadable" };
 /** One run of text as pdf.js gives it, in the page's own units from its lower left. */
 type Run = { str: string; transform: number[]; width: number; height: number; hasEOL: boolean };
 
-/** Runs nearer than this, in the line's own heights, are one line's words; further apart they are cells. */
-const CELL_GAP = 0.8;
+/**
+ * Runs nearer than this are one line's words; further apart they are cells. In letters of the line's own type
+ * (a run's width over its letters): a typewriter's face sets a word space a whole letter wide, which is wider
+ * than a cell's gap would be by the line's height in a narrow face.
+ */
+const CELL_GAP = 1.5;
+/** With no letters to measure by, the gap in the line's own heights. */
+const CELL_GAP_TALL = 0.8;
 /** A gap this wide between two runs is a space the PDF didn't write down. */
 const SPACE_GAP = 0.15;
 
@@ -30,7 +36,8 @@ const SPACE_GAP = 0.15;
  */
 export function pdfLines(runs: readonly Run[], toPage: readonly number[], page: number): ScanLine[] {
   const lines: ScanLine[] = [];
-  let open: { text: string; x: number; top: number; right: number; height: number } | null = null;
+  let open: { text: string; x: number; top: number; right: number; height: number; letter: number } | null =
+    null;
   const close = () => {
     if (open?.text.trim()) {
       const { x, top, right, height } = open;
@@ -46,11 +53,16 @@ export function pdfLines(runs: readonly Run[], toPage: readonly number[], page: 
       const gap = open ? x! - open.right : 0;
       const level = open && Math.abs(top + height - (open.top + open.height)) < open.height / 2;
       // A space as wide as a cell's gap is a tab's.
-      const wide = !run.str.trim() && run.width > CELL_GAP * height;
-      if (!open || !level || gap > CELL_GAP * open.height || gap < -open.height || wide) close();
+      const letters = run.str.trim().length;
+      // A letter's width in this run; a run of spaces has none of its own.
+      const letter = letters ? run.width / run.str.length : 0;
+      const cell = (by: number) => (by ? CELL_GAP * by : CELL_GAP_TALL * height);
+      const wide = !run.str.trim() && run.width > cell(open?.letter ?? 0);
+      if (!open || !level || gap > cell(Math.max(open.letter, letter)) || gap < -open.height || wide) close();
       if (!wide) {
-        if (!open) open = { text: run.str, x: x!, top, right: x! + run.width, height };
+        if (!open) open = { text: run.str, x: x!, top, right: x! + run.width, height, letter };
         else {
+          open.letter = Math.max(open.letter, letter);
           const spaced = /\s$/.test(open.text) || /^\s/.test(run.str);
           open.text += (gap > SPACE_GAP * open.height && !spaced ? " " : "") + run.str;
           open.right = Math.max(open.right, x! + run.width);

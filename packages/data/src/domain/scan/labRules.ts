@@ -695,6 +695,8 @@ type Table = {
    * with no range's column): each row's range stands alone on the line under it.
    */
   rangeUnder?: true;
+  /** Where the heading "Out Of Range" stands, in a table that parts its results in two columns by it. */
+  outOf?: PagePlace;
 };
 
 /** A line that names the day of a table's earlier results and nothing else: the word, then its date. */
@@ -838,7 +840,17 @@ const tableOf = (printed: PageRow): Table | null => {
           }),
         )
       : null;
-  return { columns, spanish, days, ...(unnamed && { unnamed }), ...(asksDays?.size && { asksDays }) };
+  // Where the result's column is two, the part under "Out Of Range" says of a value in it what a flag would.
+  const outAt = printed.cells.findIndex((cell) => OUT_OF_RANGE_HEAD.test(foldHead(cell.text)));
+  const outOf = row !== printed && outAt >= 0 ? printed.places[outAt] : undefined;
+  return {
+    columns,
+    spanish,
+    days,
+    ...(unnamed && { unnamed }),
+    ...(asksDays?.size && { asksDays }),
+    ...(outOf && { outOf }),
+  };
 };
 
 /** What stands where a test's name would but is none: the patient's block, the lab's, a footer, a comment. */
@@ -1009,7 +1021,7 @@ const isUnitText = (text: string) => isSureUnit(partSite(text).unit) && !/^[HL]$
  */
 function tableRow(
   row: PageRow,
-  { columns, spanish, days, unnamed, previousDay }: Table,
+  { columns, spanish, days, unnamed, previousDay, outOf }: Table,
   /** The row's range as it stands alone on the line under it, in a table with no range's column. */
   under?: string,
 ): TableRead[] {
@@ -1131,8 +1143,20 @@ function tableRow(
     const result = resultOf(one.printed, spanish);
     // A flag's column beside several dates is none of theirs for certain: only a mark in the cell is taken.
     // Nor an earlier result's: the flag's column is this report's.
+    // A value under "Out Of Range" with no mark of its own is out of range by where it stands: abnormal.
+    const out =
+      !!outOf &&
+      !one.past &&
+      row.cells.some(
+        (_, i) =>
+          columnAt(columns, row.places[i]!)?.column.kind === "result" &&
+          Math.min(row.places[i]!.right, outOf.right) - Math.max(row.places[i]!.left, outOf.left) > 0 &&
+          row.places[i]!.left >= outOf.left - (outOf.right - outOf.left) / 4,
+      );
     const flag =
-      flagged && dated.length < 2 && !one.past ? labFlagOf(flagged, spanish) : (result.flag ?? "none");
+      flagged && dated.length < 2 && !one.past
+        ? labFlagOf(flagged, spanish)
+        : (result.flag ?? (out ? "abnormal" : "none"));
     // A site's code printed after the unit is where the test was run, no part of the unit.
     const sited = partSite(said("unit"));
     if (sited.site) apart.push(said("unit"));

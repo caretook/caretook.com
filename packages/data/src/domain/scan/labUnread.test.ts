@@ -3920,6 +3920,28 @@ describe("a report that parts its results in two columns, in range and out of it
     ]);
   });
 
+  it("a value under 'Out Of Range' with no mark of its own is abnormal by where it stands; one in range is not", () => {
+    expect(
+      page(
+        ["COLLECTED: 06/09/2026", 222, 102],
+        ...head(142),
+        ["COLOR", 44, 175],
+        ["DARK YELLOW", 325, 175],
+        ["YELLOW", 406, 175],
+        ["APPEARANCE", 44, 187],
+        ["CLEAR", 244, 187],
+        ["CLEAR", 406, 187],
+        ["KETONES", 44, 200],
+        ["TRACE", 325, 200],
+        ["NEGATIVE", 406, 200],
+      ),
+    ).toEqual([
+      "COLOR DARK YELLOW YELLOW abnormal 2026-06-09",
+      "APPEARANCE CLEAR CLEAR 2026-06-09",
+      "KETONES TRACE NEGATIVE abnormal 2026-06-09",
+    ]);
+  });
+
   it("a remark's 'may' far from its line's number is no date that could claim the rows under it", () => {
     expect(
       page(
