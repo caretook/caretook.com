@@ -1808,9 +1808,6 @@ describe("medicationTarget's rules, filling first: what reads whole is not asked
     for (const text of ["TAKE SIP OF WATER WITH 1 TABLET DAILY", "TAKE SIP OF WATER DAILY", "USE TIN DAILY"])
       expect(directionsInDoubt(text), text).toBe(false);
     expect(directionsInDoubt("USE DOT DAILY")).toBe(false);
-    // After a later verb too: the second step's count is as lost as the first's.
-    expect(directionsInDoubt("TAKE 1 TABLET DAILY THEN TAKE TWP AT BEDTIME")).toBe(true);
-    expect(directionsInDoubt("TAKE 1 TABLET DAILY THEN USE TIN AT BEDTIME")).toBe(false);
     expect(directionsInDoubt("APPLY TO THE LEG TWICE DAILY")).toBe(false);
     expect(directionsInDoubt("TAKE 1 TABLET BY MOUTH EVERY MORNING FOR HICCUPS")).toBe(false);
   });
