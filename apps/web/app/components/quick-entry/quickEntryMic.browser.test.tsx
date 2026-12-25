@@ -35,7 +35,7 @@ vi.mock("@powersync/capacitor", async () => ({
 const keyboardDictates = () => {
   const media = window.matchMedia.bind(window);
   vi.spyOn(window, "matchMedia").mockImplementation((query) =>
-    query === "(pointer: coarse)" ? ({ ...media(query), matches: true }) : media(query),
+    query === "(pointer: coarse)" ? { ...media(query), matches: true } : media(query),
   );
   vi.spyOn(navigator, "userAgent", "get").mockReturnValue("iPhone");
 };
