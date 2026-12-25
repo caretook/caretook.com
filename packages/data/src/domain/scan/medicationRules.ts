@@ -299,8 +299,6 @@ const formIn = (text: string) => {
   if (forms.has("inhaler")) forms.delete("other");
   // Drops are a solution, and a label may say both: "OPHTHALMIC SOLUTION (EYE DROPS)".
   if (forms.has("drops")) forms.delete("liquid");
-  // Liquid gels are capsules, no liquid.
-  if (/\bliquid\W*gels?\b/i.test(text)) forms.delete("liquid");
   return forms.size === 1 ? [...forms][0] : undefined;
 };
 
@@ -1252,7 +1250,7 @@ const STANDARD = /^(?:usp|nf|bp)$/;
  * or puff contains is the strength itself.
  */
 const PACKAGE_HOLDS =
-  /\bnet\s+(?:wt|weight|contents?|vol(?:ume)?)\b|\d\s*(?:g|ml|oz)\s+sterile\b|\beach\s+(?:gram|g)\b.*\bcontains?\b|\bcada\s+gramo\s+contiene\b/i;
+  /\bnet\s+(?:wt|weight|contents?|vol(?:ume)?)\b|^\W*\d+(?:\.\d+)?\s*(?:g|ml|oz)\s+sterile\b|\beach\s+(?:gram|g)\b.*\bcontains?\b|\bcada\s+gramo\s+contiene\b/i;
 
 /** What a label puts before the medicine's name. */
 const NAME_LABEL = /^\W*(?:drug|medication|medicine|med|product|medicamento)(?:\s+name)?\s*:\s*/i;
@@ -1397,14 +1395,17 @@ const namesIn = (
       const over = lines[i - 1] ?? "";
       const above = DESCRIBES.test(over) ? "" : nameOn(over, matchName).text;
       const goesOn = words(text).every(isNamePart);
-      // A maker's package prints the form under the name with its standard's mark ("Cream USP, 0.1%"): the name
-      // is the row over it. Only there: a pharmacy's label may have a person's name over the medicine's row.
+      // A maker's package prints the form on its own row with its standard's mark ("Cream USP, 0.1%"): no name.
+      // Nor is the row over it taken for one: a pharmacy's label may have a person's name there.
       const said = words(text);
       const formRow =
         said.some((word) => STANDARD.test(word)) &&
         said.every((word) => STANDARD.test(word) || !!formOf(word));
-      if (formRow && above && !OTHER_LINE.test(over) && !PACKAGE_HOLDS.test(over)) unknown.push(above);
-      else if (goesOn && nearestNames(above).length) unknown.push(`${above} ${text}`.trim());
+      if (formRow) {
+        i++;
+        continue;
+      }
+      if (goesOn && nearestNames(above).length) unknown.push(`${above} ${text}`.trim());
       else if (text) unknown.push(text);
     }
     i++;

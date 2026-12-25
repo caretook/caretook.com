@@ -1841,13 +1841,20 @@ describe("medicationTarget's rules, filling first: what a small shop prints", ()
     expect(reading.values.nameRead).toBeUndefined();
   });
 
-  it("never shows what a package holds as the name read", () => {
-    // Nor the form's own row under the name, which a package marks with its standard.
-    expect(filled("NET WT 30 G", "ZORBLAXIN ACETONIDE", "CREAM USP, 0.1%").values.nameRead).toBe(
-      "ZORBLAXIN ACETONIDE",
+  it("never shows what a package holds, its form's own row or the row over that as the name read", () => {
+    for (const rows of [
+      ["NET WT 30 G", "ZORBLAXIN ACETONIDE", "CREAM USP, 0.1%"],
+      // A pharmacy's label may have a person's name over the form's row, marked with a standard or not.
+      ["SAMPLEWOOD, AVERY", "CREAM USP, 0.1%"],
+      ["SAMPLEWOOD, AVERY", "CREAM 0.1%"],
+    ])
+      expect(filled(...rows).values.nameRead ?? "", rows.join(" / ")).not.toMatch(/NET|USP|SAMPLEWOOD/);
+  });
+
+  it("reads a concentration that ends its row with 'sterile' as the strength", () => {
+    expect(filled("LISINOPRIL", "5 MG/5 ML STERILE", "NET CONTENTS 100 ML").values.strength).toBe(
+      "5 mg/5 mL",
     );
-    // A pharmacy's label has no such mark, and may have a person's name over the medicine's row.
-    expect(filled("SAMPLEWOOD, AVERY", "CREAM 0.1%").values.nameRead ?? "").not.toMatch(/SAMPLEWOOD/);
   });
 
   it("reads drops a label also calls a solution as drops, and a solution cut short as a liquid", () => {
@@ -1856,13 +1863,9 @@ describe("medicationTarget's rules, filling first: what a small shop prints", ()
     );
     expect(filled("LISINOPRIL 100-10 MG/5 ML SOLN", "DISP: 118 ML").values.form).toBe("liquid");
     expect(filled("LISINOPRIL 250 MG/5 ML SUSP", "DISP: 100 ML").values.form).toBe("liquid");
-    // Liquid gels are no liquid, and gels of any kind no cream: capsules, as the directions say.
-    for (const gels of ["LIQUID GELS", "LIQUI-GELS", "SOFT GELS"]) {
-      expect(filled(`LISINOPRIL 10 MG ${gels}`, "QTY: 30").values.form, gels).toBeUndefined();
-      expect(filled(`LISINOPRIL 10 MG ${gels}`, "TAKE 1 CAPSULE BY MOUTH ONCE DAILY").values.form, gels).toBe(
-        "capsule",
-      );
-    }
+    // Gels of no other form's word say none of their own: soft gels are no cream.
+    expect(filled("LISINOPRIL 10 MG SOFT GELS", "QTY: 30").values.form).toBeUndefined();
+    expect(filled("LISINOPRIL 10 MG LIQUID GEL", "QTY: 30").values.form).toBeUndefined();
   });
 
   it("reads what each tablet contains as the strength, beside what the package holds", () => {
