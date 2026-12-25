@@ -112,7 +112,9 @@ export function QuickAddMenu({
           : items
       }
       width="md"
-      scrollable
+      // Tall enough for every row at once (eight with the scan), a row never cut where the screen has the room;
+      // on a short screen, or with Vitals opened, it scrolls.
+      scrollable={600}
     >
       <Plus className={ICON} aria-hidden="true" />
     </Menu>
