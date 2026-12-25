@@ -129,7 +129,11 @@ const SAYS_US =
  * A line that says the order of one field's date alone, and that field no day of taking ("DOB (DD/MM/YYYY):
  * 01/02/1980", "Printed dd/mm/yyyy 05/06/2026"): it says nothing of the page's other dates for sure.
  */
-const saysOwnOrder = (line: string) => NOT_THE_DAY.test(line) && new RegExp(DATE).test(line);
+const saysOwnOrder = (line: string) => {
+  const said = SAYS_DMY.exec(line) ?? SAYS_US.exec(line);
+  const before = said ? line.slice(0, said.index) : "";
+  return !!said && NOT_THE_DAY.test(before) && !/[.;]/.test(before) && new RegExp(DATE).test(line);
+};
 const orderSaid = (lines: readonly { text: string }[]) => {
   const said = lines.map(({ text }) => lower(text)).filter((line) => !saysOwnOrder(line));
   const [dmy, us] = [said.some((line) => SAYS_DMY.test(line)), said.some((line) => SAYS_US.test(line))];
@@ -610,9 +614,9 @@ type Table = {
   previousDay?: string;
 };
 
-/** A line that names the day of a table's earlier results: the word, then its date. */
+/** A line that names the day of a table's earlier results and nothing else: the word, then its date. */
 const PREVIOUS_DAY = new RegExp(
-  `(?:^|[^\\p{L}])(?:previous|prior|last|earlier|anterior(?:es)?|previos?)(?: (?:results?|values?|tests?|labs?|visit|resultados?|valores))?(?: (?:of|from|on|dated|date|collected|del?|el))*[ :.-]*(${DATE})`,
+  `^(?:previous|prior|last|earlier|anterior(?:es)?|previos?)(?: (?:results?|values?|tests?|labs?|resultados?|valores))?(?: (?:of|from|on|dated|date|collected|del?|el))*[ :.-]*(${DATE})$`,
   "u",
 );
 /**
@@ -1119,6 +1123,9 @@ const pageEnd = (rows: readonly PageRow[], at: number) => {
   const end = rows.findIndex((row, k) => k > at && pageOn(row) !== pageOn(rows[at]));
   return end < 0 ? rows.length : end;
 };
+/** What a bracket's numbers count when they are no range of results: years of age, hours, weeks. */
+const RANGE_OF_AGE =
+  /\b(?:yrs?|years?|yo|age|ages|anos|hrs?|hours?|horas|am|pm|wks?|weeks?|months?|days?|min)\b/i;
 /** A line that holds a test and its value with no header over it, by its shape; null for any other line. */
 const NAME_MARK = /(?:^| )(?:\(?(?:H|HH|L|LL)\)?|High|Low|HIGH|LOW|Abnormal|ABNORMAL|\*{1,2}|[↑↓]{1,2})$/;
 function shapeRow(row: PageRow, spanish: boolean, labels: ReadonlySet<string> = NO_LABELS): Loose | null {
@@ -1142,8 +1149,21 @@ function shapeRow(row: PageRow, spanish: boolean, labels: ReadonlySet<string> = 
   // The cells say where the name ends; one cell is cut at the first word that is a value.
   let found = cells.length > 1 ? read(nameEnd(cells[0]!), cells.slice(1).join(" ")) : null;
   // A range in brackets between the name and its value ("Glucose (70-99 mg/dL) 104 H") is the value's own.
+  // Only where nothing else could be meant: no number stands in the name before the bracket ("WBC 6.2 (4.0-11.0)
+  // 10^3/uL" has its value there), the bracket holds no age or hour ("(18-49 yrs)"), a number comes right after
+  // it ("HIV (1-2) Nonreactive" has the bracket in its name) and no second bracket follows (two tests a line).
   const first = found ? null : RANGE_FIRST.exec(undotted(row.text));
-  if (first) found = read(nameEnd(first[1]!), `${first[3]} ${first[2]}`);
+  if (
+    first &&
+    !first[1]!
+      .split(/\s+/)
+      .slice(1)
+      .some((word) => /^[<>]?\d[\d.,]*$/.test(word)) &&
+    !RANGE_OF_AGE.test(first[2]!) &&
+    /^[<>]?\d/.test(first[3]!) &&
+    !/[([]/.test(first[3]!)
+  )
+    found = read(nameEnd(first[1]!), `${first[3]} ${first[2]}`);
   if (!found) {
     const words = undotted(row.text).split(/\s+/);
     // A number that is a word of its own, or with its unit or mark against it: "25-OH" and "B12" are the name's.
@@ -2239,7 +2259,7 @@ const saidByPage = (lines: ScanText["lines"]): Map<number, DateOrder> => {
 
 /**
  * Whether a row's cells are each what their column of a table holds: a number or a result's word under a
- * result's or a date's heading, no bare number under the units', a number in the range. Asked of a row on a
+ * result's or a date's heading, no bare number under the units'. Asked of a row on a
  * later page than the header's, whose cells may stand in another order.
  */
 const fits = (row: PageRow, { columns, days }: Table) =>
@@ -2250,20 +2270,24 @@ const fits = (row: PageRow, { columns, days }: Table) =>
     if (valued)
       return (
         !RANGE_ALONE.test(fold(text)) &&
-        (!!numberAt(text) || RESULT_WORDS.test(text) || QUALITATIVE.test(text) || EMPTY.test(text))
+        (!!numberAt(text) ||
+          RESULT_WORDS.test(text) ||
+          QUALITATIVE.test(text) ||
+          NO_RESULT.test(text) ||
+          EMPTY.test(text))
       );
     if (at?.column.kind === "unit") return !/^[<>]?\d[\d.,]*$/.test(text);
-    if (at?.column.kind === "range") return /\d/.test(text) || EMPTY.test(text);
     return true;
   });
 
 /** Whether a table's value stands under a date column whose day is in doubt: never an earlier result's. */
 const asksDay = (table: Table, one: TableRead) => !one.past && !!one.day && !!table.asksDays?.has(one.day);
 
+const BIRTH = /\b(?:birth|dob|born|nacimiento|nac)\b/;
 /** A page's number among its report's ("Page 2 of 3"), and a report's own number under any of its names. */
 const PAGE_OF = /\b(?:page|pagina|pag)\.? (\d{1,2}) (?:of|de) (\d{1,2})\b/;
 const REPORT_NUMBER =
-  /\b(?:accession|report|requisition|specimen|order|control|folio|orden|informe)(?: (?:no|number|num|id|numero))?[ .:#]+((?=[a-z0-9-]*\d)[a-z0-9-]{4,})\b/;
+  /\b(?:(?:accession|requisition)(?: (?:no|number|num|id))?|(?:report|order|specimen|lab|control|folio|orden|informe) (?:no|number|num|id|numero))[ .:#]+((?=(?:[a-z-]*\d){4})[a-z0-9-]{6,})\b/;
 
 /** A line that opens on words that compare and a number: a range said in words. */
 const RANGE_WORDS_LINE = new RegExp(
@@ -2393,12 +2417,12 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
   const dayAt = (at: number): { day: string | null; mixed?: true; asked?: string | null; unread?: true } => {
     const page = pageOf(at);
     const proved = dates.filter((date) => date.rank === 0 && pageOf(date.row) === page);
-    // A page that goes on from another and prints no date of its own (a birth's, a printing's aside) has that
+    // A page that goes on from another and prints no date of its own (a birth's aside) has that
     // page's day, where that page has one day alone.
     const first = goesOnFrom.get(page);
     if (first !== undefined && !proved.length) {
       const dated = rows.some(
-        (row, k) => pageOn(row) === page && otherDays(k).length > 0 && !NOT_THE_DAY.test(foldLine(row.text)),
+        (row, k) => pageOn(row) === page && otherDays(k).length > 0 && !BIRTH.test(foldLine(row.text)),
       );
       const last = rows.map(pageOn).lastIndexOf(first);
       const from = dated || last < 0 ? null : dayAt(last);
@@ -2719,7 +2743,8 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       const from = table;
       // On a later page than the header's, the columns are another page's: a row is read by them only where
       // each of its cells is what its column holds; any other is read by its own shape.
-      const read = pageOf(at) === tablePage || fits(row, from) ? tableRow(row, from) : [];
+      const fit = pageOf(at) === tablePage || fits(row, from);
+      const read = fit ? tableRow(row, from) : [];
       if (read.length) {
         const before = found.length;
         const unread = read.map((one) =>
@@ -2774,7 +2799,14 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       } else last = null;
       // On a later page than the header's, a line the columns don't read may be a row with no header of its
       // own: it is read by its shape, never dropped unsaid.
-      if (read.length || pageOf(at) === tablePage) continue;
+      // One that fits a table with a column of earlier results and has no value of its own has none: its
+      // earlier value is never read as this report's.
+      if (
+        read.length ||
+        pageOf(at) === tablePage ||
+        (fit && from.columns.some(({ kind }) => kind === "previous"))
+      )
+        continue;
     }
     const spanish = pageSpanish ?? looseSpanish;
     const labels = labelsOn(row);
@@ -2790,7 +2822,30 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     // A title over a test's history is no test with the name under it for its value.
     if (!line && rows[at + 1] && historyRows(rows, at + 1, spanish)) continue;
     const one = blockRow(rows, at, spanish, line, labels) ?? line;
-    if (!one) continue;
+    if (!one) {
+      // A row under a table from the page before that neither fits its columns nor reads by its own shape
+      // is still read by the columns, for a look: never dropped unsaid.
+      if (table && pageOf(at) !== tablePage) {
+        const from = table;
+        const read = tableRow(row, from);
+        for (const each of read)
+          push(
+            at,
+            each.values,
+            row.text,
+            true,
+            at,
+            each.day,
+            { table: from, shown: !!each.shown },
+            {
+              beside: besideOf(read, each),
+              apart: each.apart ?? [],
+              ...(each.day && { fields: ["day" as const] }),
+            },
+          );
+      }
+      continue;
+    }
     // Under a table that goes on from the page before, a row is the report's by where it stands.
     loose.push({ row: one, at, ...(table && { under: true as const }) });
     at += one.rows - 1;

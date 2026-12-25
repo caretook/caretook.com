@@ -2423,3 +2423,149 @@ describe("a range said in words on a result's own card", () => {
     expect(rows[1]!.source).toContain("Below 100 is normal");
   });
 });
+
+describe("what a reader set to break the new rules found", () => {
+  const read = (...pages: string[][]) =>
+    readAsIs({
+      lines: pages.flatMap((lines, page) => typed(...lines).map((line) => ({ ...line, page }))),
+      barcodes: [],
+    }).map((row) => [
+      row.reading.values.name,
+      row.reading.values.result,
+      row.reading.values.day,
+      row.doubt ?? null,
+    ]);
+  const C = "Collected: 03/14/2026";
+  const DAY = "2026-03-14";
+
+  it("a value before the bracket is the value: the bracket's range is not printed first", () => {
+    expect(
+      read([
+        C,
+        "WBC 6.2 (4.0-11.0) 10^3/uL",
+        "WBC 12.2 H (4.0-11.0) 10^3/uL",
+        "Hemoglobin 13.1 (12.0-16.0) g/dL",
+        "RBC 4.5 (3.8-5.2) 10 6/uL",
+        "Cholesterol 180 (100-199) 175 mg/dL",
+      ]),
+    ).toEqual([
+      ["WBC", "6.2", DAY, null],
+      ["WBC", "12.2", DAY, null],
+      ["Hemoglobin", "13.1", DAY, null],
+      // What follows the range is nobody's: for a look, the value still the one before the bracket.
+      ["RBC", "4.5", DAY, "unsure"],
+      ["Cholesterol", "180", DAY, "unsure"],
+    ]);
+  });
+
+  it("a bracket of the name, of ages, or before a second test is no range printed first", () => {
+    const rows = read([
+      C,
+      "HPV (16-18) Negative",
+      "Testosterone (18-49 yrs) 450 ng/dL 264-916",
+      "Sodium (135-145) 140 Potassium (3.5-5.1) 4.2",
+      "Albumin 4.1 g/dL 3.5-5.0",
+    ]);
+    expect(rows).toEqual([
+      ["HPV (16-18)", "Negative", DAY, "unsure"],
+      ["Testosterone (18-49 yrs)", "450", DAY, null],
+      ["Sodium (135-145)", "140", DAY, "unsure"],
+      ["Albumin", "4.1", DAY, null],
+    ]);
+  });
+
+  it("on a later page a range in words fits its column, and no row is dropped", () => {
+    const S = "Specimen: 073-555-0101-0";
+    expect(
+      read(
+        [
+          S,
+          "Page 1 of 2",
+          C,
+          "Test\tResult\tFlag\tUnits\tReference Interval",
+          "WBC\t6.2\t\tx10E3/uL\t3.4-10.8",
+        ],
+        [
+          S,
+          "Page 2 of 2",
+          "Neutrophils\t58\t\t%\tNot Estab.",
+          "Protein\tNegative\t\tmg/dL\tNegative",
+          "LDL\t99\t\tmg/dL\tSee note",
+        ],
+      ).map(([name, result]) => [name, result]),
+    ).toEqual([
+      ["WBC", "6.2"],
+      ["Neutrophils", "58"],
+      ["Protein", "Negative"],
+      ["LDL", "99"],
+    ]);
+  });
+
+  it("on a later page an earlier result is never this report's where the row has none of its own", () => {
+    expect(
+      read(
+        [
+          "Accession: AB12345",
+          "Page 1 of 2",
+          C,
+          "Test\tResult\tPrevious\tUnits\tReference",
+          "Glucose\t104\t98\tmg/dL\t70-99",
+        ],
+        [
+          "Accession: AB12345",
+          "Page 2 of 2",
+          "Potassium\t\t4.2\tmmol/L\t3.5-5.1",
+          "TSH\tPending\t2.1\tmIU/L\t0.4-4.0",
+          "Calcium\t9.1\t9.4\tmg/dL\t8.5-10.5",
+        ],
+      ),
+    ).toEqual([
+      ["Glucose", "104", DAY, null],
+      ["Calcium", "9.1", DAY, null],
+    ]);
+  });
+
+  it("a later page has the first page's day only on a report's own number, and never with a date of its own", () => {
+    const pages = (number: string, ...more: string[]) =>
+      read(
+        [number, C, "Page 1 of 2", "Test\tResult\tUnits\tReference", "Glucose\t104\tmg/dL\t70-99"],
+        [number, ...more, "Page 2 of 2", "Test\tResult\tUnits\tReference", "Calcium\t9.1\tmg/dL\t8.5-10.5"],
+      )[1];
+    expect(pages("Accession No: ZX-20041")).toEqual(["Calcium", "9.1", DAY, null]);
+    for (const number of [
+      "Lab Report 2026",
+      "Order: 80053",
+      "Report No. LAB-200",
+      "Specimen: serum-1",
+      "To report: 555-0142",
+    ])
+      expect(pages(number), number).toEqual(["Calcium", "9.1", undefined, "unsure"]);
+    for (const dated of ["Date of Service 04/20/2026", "Specimen received 04/20/2026"])
+      expect(pages("Accession No: ZX-20041", dated), dated).toEqual(["Calcium", "9.1", undefined, "unsure"]);
+  });
+
+  it("only a line that names the earlier results' day and nothing else gives past results", () => {
+    const table = ["Test\tResult\tPrevious\tUnits\tReference", "Glucose\t104\t98\tmg/dL\t70-99"];
+    for (const line of [
+      "Smith, Prior 01/22/1960",
+      "DOB of Last 01/22/1960",
+      "Previous visit: 01/22/2026",
+      "Results differ from prior 03/14/2026",
+    ])
+      expect(read([C, line, ...table]), line).toEqual([["Glucose", "104", DAY, null]]);
+    expect(read([C, "Previous results of 01/22/2026", ...table])).toEqual([
+      ["Glucose", "104", DAY, null],
+      ["Glucose", "98", "2026-01-22", "past"],
+    ]);
+  });
+
+  it("a page's own word on its dates' order still holds beside a printing's date", () => {
+    const table = ["Collected: 03/04/2026", "Test\tResult\tUnits\tReference", "Glucose\t104\tmg/dL\t70-99"];
+    expect(read(["All dates DD/MM/YYYY. Printed 05/06/2026", ...table])).toEqual([
+      ["Glucose", "104", "2026-04-03", null],
+    ]);
+    expect(read(["DOB (DD/MM/YYYY): 01/02/1980", ...table])).toEqual([
+      ["Glucose", "104", undefined, "unsure"],
+    ]);
+  });
+});
