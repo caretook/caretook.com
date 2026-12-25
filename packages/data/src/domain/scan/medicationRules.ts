@@ -310,7 +310,7 @@ const inColumn = (start: ScanLine, line: ScanLine) => {
 const NEEDS_MORE = new Set(
   (
     "a an the for every each by with without and or to at in into on of as from before after until during per " +
-    "other then than except if when while but times twice once veces luego si cuando " +
+    "other then than except if when while but times twice once not veces luego si cuando " +
     "un una el la los las al por cada con sin y o de del en para durante hasta antes segun"
   ).split(" "),
 );
@@ -565,15 +565,29 @@ const stopsDirections = (text: string, isName: (line: string) => boolean) =>
   isDrugLine(text) ||
   isName(text);
 
+/** "Do not" as a row's last words, after other words: what not to do stands on the row under. */
+const ENDS_IN_NOT = /(?<=\p{L}.*)\b(?:do not|don'?t)\W*$/iu;
+/**
+ * What it is for, begun in words that aren't plain ones and not yet ended: "… FOR SUSPECTED". The row under says
+ * the rest, in words as little known.
+ */
+const reasonOpen = (text: string) => {
+  const reason = /\b(?:for|para)\s+((?:\p{L}+\s*){1,3})$/iu.exec(text)?.[1];
+  return !!reason && words(reason).some(strange);
+};
 /**
  * A line's words before another field's, when they are plain ones. `stop`: another field's line. `skip`: words that
  * aren't plain, which a camera reads between two rows of directions (a part of another row, small print misread).
  */
-const headOf = (text: string, isName: (line: string) => boolean) => {
-  const at = otherStarts(text);
+const headOf = (text: string, isName: (line: string) => boolean, still = false) => {
+  // "… once daily. Do not" / "crush or chew.": the row's last words begin a sentence that goes on under it. On a
+  // still only (`isStill`).
+  const clear = still ? text.replace(ENDS_IN_NOT, (not) => " ".repeat(not.length)) : text;
+  const at = otherStarts(clear);
   const head = (at < 0 ? text : text.slice(0, at)).trim();
-  if (!head || stopsDirections(head, isName)) return "stop";
-  return directionsEnd(head, isName) ? "skip" : { text: head, whole: at < 0 };
+  const judged = (at < 0 ? clear : head).trim();
+  if (!head || stopsDirections(judged, isName)) return "stop";
+  return directionsEnd(judged, isName) ? "skip" : { text: head, whole: at < 0 };
 };
 
 /** The times a label prints as a grid to tick: no part of the directions when alone on a row. */
@@ -702,7 +716,11 @@ const bestDirections = (lines: readonly ScanLine[], isName: (line: string) => bo
     if (verbAt < 0 || NOT_A_DOSE.test(start.text.slice(verbAt)) || HOLDS_FIRST.test(start.text)) return;
     // Plain words before the verb are the directions' own: "ON AN EMPTY STOMACH, TAKE 1 TABLET".
     const within = verbAt > 0 && !directionsEnd(start.text.slice(0, verbAt), isName) ? 0 : verbAt;
-    const first = headOf(start.text.slice(within), isName);
+    // A photo, a file or pasted words: every row is there, whole. What a camera follows live shows rows cut and
+    // out of place for a while, and what was once taken for more of the directions stands (`fill`): on real
+    // bottles the rules for a still took a neighbour's piece for their last row.
+    const still = start.held === undefined;
+    const first = headOf(start.text.slice(within), isName, still);
     if (typeof first === "string") return;
     const pieces = [{ line: start, text: first.text.replace(DIRECTIONS_LABEL, "") }];
     const run = () => pieces.map((piece) => piece.text).join(" ");
@@ -758,10 +776,24 @@ const bestDirections = (lines: readonly ScanLine[], isName: (line: string) => bo
       const after = rest.slice(k + 1).find((next) => inColumn(start, next) && big(next));
       const number =
         !/\p{L}/u.test(line.text) && needsMore(run()) && !!after && !directionsEnd(after.text, isName);
-      const more = number ? { text: line.text.trim(), whole: true } : headOf(line.text, isName);
+      const more = number ? { text: line.text.trim(), whole: true } : headOf(line.text, isName, still);
       // Another field's row in smaller print stands beside the directions, not under them: passed over.
       if (more === "stop" && small) continue;
       if (more === "stop") break;
+      // Directions that cannot end where they stand ("… AS NEEDED FOR", "… every", "… Do not") go on in the row
+      // under, in their print, whatever its words: what it is for is said in any. They were in doubt already,
+      // and what is no plain word keeps them so. Never a heading's row ("Pres: …"), and on a still only.
+      // Never a row with plain rows of theirs still under it: that one is another row's piece, or small print
+      // misread, scattered among them by a turn.
+      const goesOn = !!after && typeof headOf(after.text, isName) !== "string";
+      const open = NEEDS_MORE.has(words(run()).at(-1) ?? "") || reasonOpen(run());
+      if (more === "skip" && still && !small && !goesOn && open && !HEADING.test(line.text)) {
+        const other = otherStarts(line.text);
+        found.push(line);
+        pieces.push({ line, text: (other < 0 ? line.text : line.text.slice(0, other)).trim() });
+        if (other >= 0) break;
+        continue;
+      }
       // A row in their print with a word cut at an end ("WICE DAILY") is theirs, unread: they stand in doubt.
       if (more === "skip" && (!small || lower(line, last)) && words(line.text).some(cutByLittle))
         doubt = true;
@@ -770,6 +802,9 @@ const bestDirections = (lines: readonly ScanLine[], isName: (line: string) => bo
       pieces.push({ line, text: more.text });
       if (!more.whole) break;
     }
+    // A "Do not" that nothing went on from is the start of a warning, as it always was: no part of them.
+    const end = pieces.at(-1)!;
+    end.text = end.text.replace(ENDS_IN_NOT, "").trim();
     // By the rows as they stand at the end: one read twice has its better reading by now.
     doubt ||= pieces.slice(1).some((piece) => {
       const [head = ""] = words(piece.text);
@@ -816,7 +851,7 @@ const EITHER_WAY = /^(0?[1-9]|1[0-2])[/.-](?!\1[/.-])(0?[1-9]|1[0-2])[/.-]\d/;
 /** A word only a label in Spanish prints. */
 const SPANISH_LABEL =
   /\b(?:fecha|surtid[oa]|tome|tomar|cantidad|receta|tabletas?|c[aá]psulas?|resurtidos?)\b/i;
-type Row = Pick<ScanLine, "text" | "box">;
+type Row = Pick<ScanLine, "text" | "box" | "held">;
 const rowOf = (line: string | Row): Row => (typeof line === "string" ? { text: line } : line);
 /**
  * Where the value of a heading alone on its row stands: the nearest row under it that starts where it does, in
@@ -834,7 +869,23 @@ const underAt = (rows: readonly Row[], i: number) => {
     if (down <= 0.4 * print || down >= 3 * print || Math.abs(row.box.x - box.x) > 2 * print) return;
     if (down < near) [found, near] = [k, down];
   });
-  return found;
+  // A value under two rows of one line is the nearer one's. What a camera follows live (its rows say how long
+  // they were held) has each row where it stood when it was last seen whole, and a turn carries a heading that
+  // came into view late over the next column's value, its own maybe never read: there, a value two rows of the
+  // line could take is neither's. The one that took it while it stood alone over it keeps it (`fill`).
+  const value = rows[found]?.box;
+  if (!value) return found;
+  const live = rows[i]!.held !== undefined;
+  const off = Math.abs(box.x - value.x);
+  const other = rows.some((row, k) => {
+    if (k === i || k === found || !row.box) return false;
+    const print = Math.max(box.height, row.box.height);
+    if (Math.abs(row.box.y - box.y) >= 0.5 * print) return false;
+    const its = Math.abs(row.box.x - value.x);
+    // Live, "could take" is wide: the turn may have carried either row most of a column's width.
+    return live ? its <= 8 * Math.max(print, value.height) : its < off;
+  });
+  return other ? -1 : found;
 };
 /** What a value alone on its row may be, by its shape: a number of any length, a count, a count of refills. */
 const NUMBER_ALONE = /^(\d[\d-]*)$/;

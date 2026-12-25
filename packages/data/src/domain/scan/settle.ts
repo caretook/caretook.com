@@ -51,6 +51,16 @@ const growsFrom = (whole: string, part: string) => {
   return at === words.length && !beside(words.at(-1), between[0]);
 };
 
+/**
+ * A number the edge of view cut at its end: "4" of "45", "6320-01" of "6320-018847". The longer one is the number,
+ * though `growsFrom` takes no number for a part of another: this is for a field that is one number and no more.
+ */
+const beginsNumber = (whole: string, part: string) =>
+  /^\d[\d-]*$/.test(part) &&
+  /^\d[\d-]*(?:[.,]\d+)?$/.test(whole) &&
+  whole.length > part.length &&
+  whole.startsWith(part);
+
 const steady = (field: Settling): Settling => {
   if (field.unsure || !field.seen) return field;
   const { value: next } = field.seen;
@@ -132,7 +142,8 @@ const rivalled = (said: Record<string, number>, stands: string) =>
 /**
  * Fill first: a field takes the first value read and is never emptied. It changes only to a reading that says
  * the same and more (a row seen whole after a part of it), to one that more readings have said, or to one that
- * three readings in a row have: a first misreading doesn't hold on for as long as it stood.
+ * three readings in a row have: a first misreading doesn't hold on for as long as it stood. A number that the one
+ * standing begins is that number seen whole (`beginsNumber`), and its cut never takes its place again.
  *
  * A value that stood clean keeps that. A later reading that says it again in doubt (a worse or partial look at
  * the same rows) doesn't doubt it, and doubted readings of another value, three in a row or reading as more of
@@ -150,8 +161,11 @@ export function fill<Key extends string>(state: Filled<Key>, reading: Reading<Ke
     // A doubted reading takes nothing from a value that stood clean, though it reads as more of it: on a real
     // bottle a worse look, taken for more, put a "?" on a prescriber read clean for seven seconds.
     const grows =
-      field && !(field.sure && doubted) && !same(value, field.value) && growsFrom(value, field.value);
-    const shrinks = field && growsFrom(field.value, value);
+      field &&
+      !(field.sure && doubted) &&
+      !same(value, field.value) &&
+      (growsFrom(value, field.value) || beginsNumber(value, field.value));
+    const shrinks = field && (growsFrom(field.value, value) || beginsNumber(field.value, value));
     const last = { value, times: field?.last?.value === value ? field.last.times + 1 : 1 };
     const saidMore = !!field && said[value]! > (said[field.value] ?? 0);
     const inARow = last.times >= FILL_CHANGES_AFTER && !(field?.sure && doubted);

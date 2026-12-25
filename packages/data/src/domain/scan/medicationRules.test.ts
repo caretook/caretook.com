@@ -856,6 +856,122 @@ describe("medicationTarget's rules, filling first", () => {
     });
   });
 
+  it("gives a value under two headings to the one right over it, and followed live to neither", () => {
+    const at = (text: string, x: number, y: number, height = 12): ScanLine => ({
+      text,
+      box: { x, y, width: 7 * text.length, height },
+    });
+    // A heading that stands a little off the next column's value, its own value unread.
+    const read = fill(
+      at("LISINOPRIL 10 MG TABLET", 0, 0, 14),
+      at("FILLED", 160, 40, 9),
+      at("QUANTITY", 340, 40, 9),
+      at("REFILL", 322, 40, 9),
+      at("01/13/2026", 160, 56),
+      at("30", 340, 56),
+    );
+    expect(read.quantity).toBe("30");
+    expect(read.refillsLeft).toBeUndefined();
+    // Followed live, no row's place says which heading it is under: neither takes it (the one that read it while
+    // it stood alone over it has it already, and keeps it).
+    const live = fill(
+      ...[
+        at("FILLED", 160, 40, 9),
+        at("QUANTITY", 313, 40, 9),
+        at("REFILLS", 340, 40, 9),
+        at("30", 340, 56),
+      ].map((line) => ({ ...line, held: 800 })),
+    );
+    expect(live.refillsLeft).toBeUndefined();
+    expect(live.quantity).toBeUndefined();
+    expect(
+      fill(...[at("QUANTITY", 340, 40, 9), at("30", 340, 56)].map((line) => ({ ...line, held: 800 })))
+        .quantity,
+    ).toBe("30");
+  });
+
+  // labels2 (2026-12-24): directions lost their last row, or their second sentence.
+  describe("directions that go on under a row that cannot end them", () => {
+    const at = (text: string, y: number, x = 0, height = 14): ScanLine => ({
+      text,
+      box: { x, y, width: 8 * text.length, height },
+    });
+    const read = (...lines: ScanLine[]) => target({}, true).read({ lines, barcodes: [] });
+
+    it("takes the row under a row that ends in a word needing more, whatever its words, in doubt", () => {
+      const reason = read(
+        at("TAKE 1 TABLET BY MOUTH 3 TIMES A", 0),
+        at("DAY AS NEEDED FOR", 20),
+        at("WOBBLY KNEES", 40),
+        at("EXAMPLOL 10 MG TABLET", 70),
+      );
+      expect(reason.values.directions).toBe(
+        "TAKE 1 TABLET BY MOUTH 3 TIMES A DAY AS NEEDED FOR WOBBLY KNEES",
+      );
+      expect(reason.doubt).toContain("directions");
+      expect(
+        read(at("Apply 1 patch to skin every", 0), at("24 hours. Rotate sites.", 20), at("QTY: 28", 50))
+          .values.directions,
+      ).toBe("Apply 1 patch to skin every 24 hours. Rotate sites.");
+      // A reason begun in words that are no plain ones goes on too.
+      expect(
+        read(
+          at("SPRAY ONCE INTO ONE NOSTRIL FOR SUSPECTED", 0),
+          at("WOBBLE OVERLOAD. CALL 911.", 20),
+          at("QTY: 2", 50),
+        ).values.directions,
+      ).toBe("SPRAY ONCE INTO ONE NOSTRIL FOR SUSPECTED WOBBLE OVERLOAD. CALL 911.");
+    });
+
+    it("never takes another field's row, small print, or a row under directions that read whole", () => {
+      expect(
+        read(at("TAKE 1 TABLET DAILY FOR", 0), at("QTY: 30", 20), at("EXAMPLOL 10 MG TABLET", 50)).values
+          .directions,
+      ).toBe("TAKE 1 TABLET DAILY FOR");
+      expect(
+        read(at("TAKE 1 TABLET DAILY FOR", 0), at("WOBBLY KNEES ZZ", 18, 0, 8), at("QTY: 30", 50)).values
+          .directions,
+      ).toBe("TAKE 1 TABLET DAILY FOR");
+      // What a camera follows live (its rows say how long they were held) shows a neighbour's piece there for a
+      // while: left as it was.
+      const live = (text: string, y: number): ScanLine => ({ ...at(text, y), held: 800 });
+      expect(
+        read(live("TAKE 1 TABLET DAILY FOR", 0), live("WOBBLY KNEES", 20), live("QTY: 30", 50)).values
+          .directions,
+      ).toBe("TAKE 1 TABLET DAILY FOR");
+      expect(
+        read(at("TAKE 1 TABLET DAILY FOR", 0), at("Pres: Sam Madeup", 20), at("QTY: 30", 50)).values
+          .directions,
+      ).toBe("TAKE 1 TABLET DAILY FOR");
+      const whole = read(at("TAKE 1 TABLET DAILY FOR PAIN", 0), at("WOBBLY KNEES", 20), at("QTY: 30", 50));
+      expect(whole.values.directions).toBe("TAKE 1 TABLET DAILY FOR PAIN");
+      expect(whole.doubt ?? []).not.toContain("directions");
+    });
+
+    it("keeps a second sentence that a row's last words begin", () => {
+      const two = read(
+        at("Take 1 tablet by mouth once daily. Do not", 0),
+        at("crush or chew.", 20),
+        at("Examplol 50 mg tablet", 50),
+      );
+      expect(two.values.directions).toBe("Take 1 tablet by mouth once daily. Do not crush or chew.");
+      expect(two.doubt ?? []).not.toContain("directions");
+      // With nothing of theirs under it, the row's "Do not" begins a warning and is left out, as before.
+      expect(
+        read(
+          at("Take 1 tablet by mouth once daily. Do not", 0),
+          at("drive until your doctor says so.", 20),
+          at("QTY: 30", 50),
+        ).values.directions,
+      ).toBe("Take 1 tablet by mouth once daily.");
+      // A warning's own row is still no part of them.
+      expect(
+        read(at("Take 1 tablet by mouth once daily.", 0), at("Do not drive.", 20), at("QTY: 30", 50)).values
+          .directions,
+      ).toBe("Take 1 tablet by mouth once daily.");
+    });
+  });
+
   it("knows more of a label's own words (labels2)", () => {
     expect(
       fill("UNWRAP AND INSERT 1 SUPPOSITORY", "RECTALLY EVERY 6 HOURS AS NEEDED", "QTY: 12"),

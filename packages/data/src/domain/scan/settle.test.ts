@@ -128,6 +128,21 @@ describe("fill", () => {
     ).toBe("TAKE 1 TABLET BY MOUTH DAILY");
   });
 
+  it("takes a number that the one standing begins, at once, and never goes back to its cut", () => {
+    const counts = (...values: string[]) =>
+      filledReading(
+        values.reduce<Filled<"quantity">>(
+          (state, value) => fill(state, { values: { quantity: value }, unsure: [] }),
+          {},
+        ),
+      );
+    // The edge of view cut "45" for as long as the sweep took to reach it.
+    expect(counts("4", "4", "4", "4", "4", "45")).toEqual({ values: { quantity: "45" }, unsure: [] });
+    expect(counts("45", "4", "4", "4", "4").values.quantity).toBe("45");
+    // Another number is another value, by the rule for any.
+    expect(counts("45", "45", "60").values.quantity).toBe("45");
+  });
+
   it("changes to a value three readings in a row have said, however long the first stood", () => {
     const first = Array.from({ length: 9 }, () => "TAKE 7 TABLET");
     expect(reads(...first, "TAKE 1 TABLET", "TAKE 1 TABLET").values.directions).toBe("TAKE 7 TABLET");
