@@ -44,7 +44,7 @@ A label scanned into a form nobody has touched opens `MedicationLabelCheck`: the
 
 ## Lists
 
-- `lib/medications/data/drugNames.txt`: RxNorm's Prescribable Content names, a brand in brackets after its generic (how a scan knows two rows are one medicine). `DrugNameLoader` asks once the app is idle; till then the short list serves. The Name field suggests from it (`drugNames.ts`). Rebuild: `node scripts/data/buildDrugNames.mjs <RXNCONSO.RRF> <RXNREL.RRF> <date>`, monthly.
+- `lib/medications/data/drugNames.txt`: RxNorm's Prescribable Content names, a brand in brackets after its generic (how a scan knows two rows are one). `DrugNameLoader` asks once the app is idle; till then the short list serves. The Name field suggests from it (`drugNames.ts`). Rebuild: `node scripts/data/buildDrugNames.mjs <RXNCONSO.RRF> <RXNREL.RRF> <date>`, monthly.
 - `apps/web/native-data/barcodes.bin`: the FDA's NDC directory (product code to name, strength, form, type), in the apps only (`scripts/build/native.mjs`). Rebuild: `node scripts/data/buildBarcodes.mjs <product.txt> <its date>`. A combination has no strength: the directory's order isn't the label's. **Not proven on a phone:** unit tests only; no real box has been scanned.
 
 ## The phone's own check
