@@ -1034,6 +1034,16 @@ function tableRow(
     const at = columnAt(columns, row.places[i]!);
     const dateAlone = at?.column.kind === "previous" ? DATE_CELL.exec(foldLine(cell.text)) : null;
     if (dateAlone) earlierDays.push(cell.text.trim());
+    // A flag's column with an earlier result's nearer on its left than this result's may be that one's: for a look.
+    if (
+      at?.column.kind === "flag" &&
+      cell.text.trim() &&
+      columns
+        .slice(0, columns.indexOf(at.column))
+        .filter(({ kind }) => kind === "previous" || kind === "result")
+        .at(-1)?.kind === "previous"
+    )
+      unsure = true;
     // An earlier result's cell is set apart by its heading; one under a heading nobody knows is left unread.
     // Where it was run is a short code; words there are left unread.
     if (
@@ -1945,7 +1955,9 @@ function isWordValue(rows: readonly PageRow[], at: number, spanish: boolean) {
   if (HAS_DATE.test(foldLine(line)) || RANGE_LABEL.test(line) || VALUE_LABEL.test(line)) return false;
   // A line that holds a test and its value by its own shape is no value of the heading over it ("Thyroid"
   // over "TSH 0.02 mIU/L Low").
-  if (isLooseLine(rows[at]!, spanish)) return false;
+  // Only a number with its unit: "Trace 2+" and "Surface Antigen Negative" under a name may be its value.
+  const own = shapeRow(rows[at]!, spanish)?.values;
+  if (own?.unit && new RegExp(`^${COMPARED}$`).test(own.result ?? "")) return false;
   return (
     RANGE_ALONE.test(next) ||
     (RANGE_LABEL.test(next) && next.replace(RANGE_LABEL, "").trim() !== "") ||
@@ -2914,17 +2926,21 @@ function partStacked(rows: readonly PageRow[]): PageRow[] {
       over(a, b) >= 0.3 * Math.min(tall(row.places[a]!), tall(row.places[b]!));
     // What ties the lines into one row: a cell beside them, taller than they are, level with the name's line
     // and with a line under it. Everything else beside them must be level with it or with the name's line (a
-    // chip by the value), and no labelled line itself: any other row is left as it is.
+    // chip by the value), and no labelled line itself: any other row stays whole, for a look.
     const ties = beside.filter(
       (i) =>
-        level(i, stack[0]!) && stack.slice(1).some((k) => level(i, k)) && tall(row.places[i]!) > tall(first),
+        level(i, stack[0]!) &&
+        stack.slice(1).some((k) => level(i, k)) &&
+        tall(row.places[i]!) > tall(first) &&
+        (!!numberAt(fold(row.cells[i]!.text)) || RESULT_WORDS.test(fold(row.cells[i]!.text))),
     );
     if (
       !ties.length ||
       beside.some((i) => fieldOf(row.cells[i]!.text)?.rest) ||
       !beside.every((i) => ties.includes(i) || level(i, stack[0]!) || ties.some((k) => level(i, k)))
     )
-      return [row];
+      // Lines one under the other in a row nothing here can part: whose each is, is for a look.
+      return [{ ...row, unsure: true }];
     const parts = new Map<number, number[]>(stack.map((i) => [i, i === stack[0] ? [i, ...beside] : [i]]));
     return stack.map((start): PageRow => {
       const own = parts.get(start)!.sort((a, b) => row.places[a]!.left - row.places[b]!.left);
@@ -3010,8 +3026,8 @@ function partAcross(rows: readonly PageRow[]): PageRow[] {
       at = run.length > 1 && ranges(first) ? end + 1 : at + 1;
       continue;
     }
-    // A run that ends in the middle of a card, or has a card with no neighbour, may be cut wrong: for a look.
-    const even = whole.length === run.length && ranges(run.at(-1)!);
+    // Where a column's own heading, day or chip stands outside the run nothing here can tell, so every card
+    // read this way is for a look: filled, never ticked.
     edges.forEach((_, column) => {
       for (const row of run) {
         const i = columnsOf(row)!.indexOf(column);
@@ -3022,7 +3038,7 @@ function partAcross(rows: readonly PageRow[]): PageRow[] {
           places: [place],
           text: row.cells[i]!.text.trim(),
           place,
-          ...((row.unsure || !even) && { unsure: true as const }),
+          unsure: true,
         });
       }
     });

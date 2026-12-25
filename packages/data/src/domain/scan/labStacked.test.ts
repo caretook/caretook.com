@@ -110,7 +110,7 @@ describe("cards set side by side", () => {
   ];
   const HEAD = line(40, 20, 9, "Collected 2026-03-09");
 
-  it("are read a column at a time where one label stands across a row, each with what it names", () => {
+  it("are read a column at a time where a range stands across a row, each filled and for a look", () => {
     const read = rows(
       page(
         HEAD,
@@ -121,10 +121,10 @@ describe("cards set side by side", () => {
       ),
     );
     expect(read).toEqual([
-      "Calcium | 9.1 | mg/dL | 8.6-10.3 | ticked",
-      "Ferritin | 44 | ng/mL | >15 | ticked",
-      "Phosphorus | 5.2 | mg/dL | 2.5-4.5 | ticked",
-      "Magnesium | 2.0 | mg/dL | 1.6-2.6 | ticked",
+      "Calcium | 9.1 | mg/dL | 8.6-10.3 | unsure",
+      "Ferritin | 44 | ng/mL | >15 | unsure",
+      "Phosphorus | 5.2 | mg/dL | 2.5-4.5 | unsure",
+      "Magnesium | 2.0 | mg/dL | 1.6-2.6 | unsure",
     ]);
   });
 
@@ -272,5 +272,68 @@ describe("what a fresh reader set to break these rules found", () => {
         "Calcium | 9.1 | mg/dL | 10.9 |  | 8.8 | 01/15/25",
       ).filter((row) => row.endsWith("past")),
     ).toEqual([]);
+  });
+});
+
+describe("what a second fresh reader found", () => {
+  const short = (text: Parameters<typeof readLabReport>[0]) =>
+    readLabReport(text).map(({ doubt, reading: { values } }) =>
+      [values.name, values.result, values.flag ?? "-", doubt ?? "ticked"].join(" | "),
+    );
+
+  it("a chip under the left card of two is no flag of the right one: cards read by columns tick nothing", () => {
+    const read = short(
+      page(
+        line(46, 20, 9, "Collected: 03/09/2026"),
+        ...[
+          ["Calcium", "Sodium"],
+          ["11.1 mg/dL", "141 mmol/L"],
+          ["Normal range: 8.6-10.3", "Normal range: 135-145"],
+        ].flatMap(([left, right], k) => [
+          line(46, 40 + 14 * k, 10, left!),
+          line(300, 40 + 14 * k, 10, right!),
+        ]),
+        line(54, 82, 10, "High"),
+      ),
+    );
+    expect(read.filter((row) => row.endsWith("ticked"))).toEqual([]);
+  });
+
+  it("a slightly turned table of a file's own text is read in step: no row takes its neighbour's value", () => {
+    const turn = (x: number, y: number, text: string) =>
+      line(x - 0.02 * (y - 60), y + 0.02 * (x - 46), 9, text);
+    const tests = ["Sodium 141 mmol/L 135-145", "Potassium 4.1 mmol/L 3.5-5.1", "Chloride 101 mmol/L 98-107"];
+    const all = [
+      ...tests,
+      "Calcium 9.4 mg/dL 8.6-10.3",
+      "Glucose 91 mg/dL 65-99",
+      "Albumin 4.1 g/dL 3.5-5.0",
+    ];
+    const many = [...all, ...all.map((row) => `Urine ${row}`), ...all.map((row) => `Serum ${row}`)];
+    const read = short(
+      page(
+        turn(46, 30, "Collected: 03/09/2026"),
+        ...["Test", "Result", "Units", "Reference Range"].map((head, i) =>
+          turn([46, 400, 490, 560][i]!, 60, head),
+        ),
+        ...many.flatMap((row, k) => {
+          const cells = row.split(" ");
+          const [range, unit, value] = [cells.pop()!, cells.pop()!, cells.pop()!];
+          const y = 72 + 12 * k;
+          return [
+            turn(46, y, cells.join(" ")),
+            turn(420 - value.length * 4.5, y, value),
+            turn(490, y, unit),
+            turn(560, y, range),
+          ];
+        }),
+      ),
+    );
+    const values = new Map(many.map((row) => [row.split(" ").slice(0, -3).join(" "), row.split(" ").at(-3)]));
+    for (const row of read.filter((one) => one.endsWith("ticked"))) {
+      const [name, result] = row.split(" | ");
+      expect(result, row).toBe(values.get(name!));
+    }
+    expect(read.filter((row) => row.endsWith("ticked")).length).toBeGreaterThan(12);
   });
 });

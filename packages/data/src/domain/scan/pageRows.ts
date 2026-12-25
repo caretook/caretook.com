@@ -88,9 +88,12 @@ function straight(lines: readonly ScanLine[], opens: Opens, flat: boolean): Cell
   const proved =
     flat &&
     cells.some((cell) => {
-      const edge = cells.filter((other) => Math.abs(other.left - cell.left) < 0.5);
+      const edge = cells.filter((other) => Math.abs(other.left - cell.left) < 0.05);
       const tops = edge.map((other) => other.top);
-      return edge.length >= 4 && Math.max(...tops) - Math.min(...tops) >= 10 * median(cells.map(height));
+      return (
+        edge.length >= Math.max(4, cells.length / 5) &&
+        Math.max(...tops) - Math.min(...tops) >= 10 * median(cells.map(height))
+      );
     });
   for (let pass = 0; pass < 2 && !proved; pass++) {
     const slopes = cells.flatMap((cell) => {
