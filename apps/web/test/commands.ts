@@ -30,12 +30,65 @@ const media: BrowserCommand<[type: "print" | "screen" | null]> = async (ctx, typ
   });
 };
 
-export const deviceCommands = { colorScheme, printMedia, media };
+/** A printed page in points, and where each `https://print.test/<name>` link in the HTML landed on it. */
+export type PrintedPage = {
+  width: number;
+  height: number;
+  marks: Record<string, { left: number; right: number; bottom: number; top: number }>;
+};
+
+/** What `printedPages` uses of a Playwright page. */
+type PdfPage = {
+  setContent(html: string): Promise<void>;
+  pdf(o: { format: string }): Promise<Uint8Array>;
+  close(): Promise<void>;
+};
+
+const MARK_URL = "https://print.test/";
+
+/** Prints `html` to a PDF as Chromium's own print does (a CSS page size wins over `format`) and measures its pages. */
+const printedPages: BrowserCommand<[html: string, format: "Letter" | "A4"]> = async (
+  ctx,
+  html,
+  format,
+): Promise<PrintedPage[]> => {
+  if (ctx.provider.name !== "playwright") throw new Error("printedPages needs the Playwright provider");
+  const page = await (ctx as unknown as { context: { newPage(): Promise<PdfPage> } }).context.newPage();
+  try {
+    await page.setContent(html);
+    const data = new Uint8Array(await page.pdf({ format }));
+    const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
+    const task = getDocument({ data });
+    try {
+      const pdf = await task.promise;
+      const pages: PrintedPage[] = [];
+      for (let n = 1; n <= pdf.numPages; n++) {
+        const sheet = await pdf.getPage(n);
+        const { width, height } = sheet.getViewport({ scale: 1 });
+        const marks: PrintedPage["marks"] = {};
+        for (const link of (await sheet.getAnnotations()) as { url?: string; rect: number[] }[]) {
+          if (!link.url?.startsWith(MARK_URL)) continue;
+          const [left = NaN, bottom = NaN, right = NaN, top = NaN] = link.rect;
+          marks[link.url.slice(MARK_URL.length)] = { left, right, bottom, top };
+        }
+        pages.push({ width, height, marks });
+      }
+      return pages;
+    } finally {
+      await task.destroy();
+    }
+  } finally {
+    await page.close();
+  }
+};
+
+export const deviceCommands = { colorScheme, printMedia, media, printedPages };
 
 declare module "vitest/browser" {
   interface BrowserCommands {
     colorScheme: (scheme: "light" | "dark" | null) => Promise<void>;
     printMedia: (on: boolean) => Promise<void>;
     media: (type: "print" | "screen" | null) => Promise<void>;
+    printedPages: (html: string, format: "Letter" | "A4") => Promise<PrintedPage[]>;
   }
 }
