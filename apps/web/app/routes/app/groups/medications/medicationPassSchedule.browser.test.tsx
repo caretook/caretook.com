@@ -11,6 +11,7 @@ import { createPass, removePass } from "~/lib/medications/medicationPasses.sync"
 import { renderWithDevice } from "../../../../../test/device";
 import { fx, medicationPass, TEST_GROUP } from "../../../../../test/fixtures";
 import {
+  dialogButton,
   errorOf,
   EVENING,
   field,
@@ -134,37 +135,7 @@ const addByPasses = async (device: Awaited<ReturnType<typeof open>>) => {
 };
 
 describe("a schedule by passes", () => {
-  test("saves as pass slots (Morning's own amount, the dose as its placeholder) and a time with its amount; the list reads it by pass", async () => {
-    const device = await open(LIST);
-    const { id, placeholder } = await addByPasses(device);
-    expect(placeholder).toBe("25 mg");
-    // Its page says it by pass too; the list is a link away.
-    await expect
-      .poll(() => medPage().rows.schedule ?? "")
-      .toMatch(new RegExp(`^${BY_PASS.replace(/[()]/g, "\\$&")}`));
-    await userEvent.click(await found(() => document.querySelector<HTMLAnchorElement>("main a")));
-    await expect.poll(() => device.location()).toBe(LIST);
-    const [row] = await device.query<{ schedule: string }>(MEDICATION_SQL, [id]);
-    expect(sorted(row?.schedule ?? "null")).toEqual(
-      sorted(
-        JSON.stringify({
-          type: "scheduled",
-          slots: [
-            { passId: MORNING.id, amount: "50 mg" },
-            { passId: EVENING.id },
-            { time: "14:00", amount: "12.5 mg" },
-          ],
-        }),
-      ),
-    );
-    await expect
-      .poll(() =>
-        plain(document.querySelector(`main li[data-medication-id="${id}"] [data-medication-summary]`)),
-      )
-      .toBe(`25 mg · ${BY_PASS}`);
-  });
-
-  test("the page and the printed list read it by pass; Edit starts as saved, and unticking Evening and changing Morning's amount is named in the history", async () => {
+  test("the printed list reads it by pass; adding saves pass slots (Morning's own amount, the dose as its placeholder) and a time with its amount, which the list and the page read by pass; Edit starts as saved, and unticking Evening and changing Morning's amount is named in the history", async () => {
     const print = await renderWithDevice({
       route: MEDICATION_ROUTES,
       url: `${MEDS}/print`,
@@ -180,8 +151,39 @@ describe("a schedule by passes", () => {
       .toContain(BY_PASS);
     await print.screen.unmount();
 
+    const device = await open(LIST);
+    const { id: atenolol, placeholder } = await addByPasses(device);
+    expect(placeholder).toBe("25 mg");
+    // Its page says it by pass too; the list is a link away.
+    await expect
+      .poll(() => medPage().rows.schedule ?? "")
+      .toMatch(new RegExp(`^${BY_PASS.replace(/[()]/g, "\\$&")}`));
+    await userEvent.click(await found(() => document.querySelector<HTMLAnchorElement>("main a")));
+    await expect.poll(() => device.location()).toBe(LIST);
+    const [added] = await device.query<{ schedule: string }>(MEDICATION_SQL, [atenolol]);
+    expect(sorted(added?.schedule ?? "null")).toEqual(
+      sorted(
+        JSON.stringify({
+          type: "scheduled",
+          slots: [
+            { passId: MORNING.id, amount: "50 mg" },
+            { passId: EVENING.id },
+            { time: "14:00", amount: "12.5 mg" },
+          ],
+        }),
+      ),
+    );
+    await expect
+      .poll(() =>
+        plain(document.querySelector(`main li[data-medication-id="${atenolol}"] [data-medication-summary]`)),
+      )
+      .toBe(`25 mg · ${BY_PASS}`);
+
     const id = METOPROLOL.id;
-    const page = await open(medicationUrl(id));
+    await userEvent.click(
+      await found(() => document.querySelector<HTMLElement>(`main li[data-medication-id="${id}"] a`)),
+    );
+    await expect.poll(() => device.location()).toBe(medicationUrl(id));
     await expect
       .poll(() => medPage().rows.schedule ?? "")
       .toMatch(new RegExp(`^${BY_PASS.replace(/[()]/g, "\\$&")}`));
@@ -197,10 +199,10 @@ describe("a schedule by passes", () => {
     await userEvent.click(passBox(EVENING.id));
     await userEvent.fill(await found(() => passAmount(MORNING.id)), "75 mg");
     await userEvent.click(submit());
-    await expect.poll(() => !SHEET() && page.location()).toBe(medicationUrl(id));
+    await expect.poll(() => !SHEET() && device.location()).toBe(medicationUrl(id));
     await expect.poll(() => historyTexts()[0]).toBe("Removed from Evening; Morning amount 50 mg → 75 mg");
-    const [row] = await page.query<{ schedule: string }>(MEDICATION_SQL, [id]);
-    expect(sorted(row?.schedule ?? "null")).toEqual(
+    const [edited] = await device.query<{ schedule: string }>(MEDICATION_SQL, [id]);
+    expect(sorted(edited?.schedule ?? "null")).toEqual(
       sorted(
         JSON.stringify({
           type: "scheduled",
@@ -293,9 +295,9 @@ describe("an interval Med time", () => {
     comfort,
   ])?.message;
 
-  const startAdding = async () => {
+  const startAdding = async (name = "Morphine") => {
     await openAddMedication();
-    await userEvent.fill(await found(() => field("name")), "Morphine");
+    await userEvent.fill(await found(() => field("name")), name);
     await userEvent.click(await scheduleType("scheduled"));
     await userEvent.click(await found(() => passBox(COMFORT.id)));
   };
@@ -350,7 +352,7 @@ describe("an interval Med time", () => {
     );
   });
 
-  test("deleted while the form was open, it leaves the medication its own rule, its amount kept", async () => {
+  test("deleted while the form was open, it leaves the medication its own rule, its amount kept; or another time chosen instead is the schedule", async () => {
     const device = await openWith(LIST);
     await startAdding();
     await userEvent.fill(await found(() => passAmount(COMFORT.id)), "5 mg");
@@ -360,47 +362,49 @@ describe("an interval Med time", () => {
     await expect.poll(() => SHEET()).toBeNull();
     const [row] = await device.query<{ schedule: string }>(MORPHINE);
     expect(JSON.parse(row?.schedule ?? "null")).toEqual({ ...TIMING, amount: "5 mg" });
-  });
 
-  test("deleted while the form was open, another time chosen instead is the schedule", async () => {
-    const device = await openWith(LIST);
-    await startAdding();
+    // Comfort is back, and the list again, for the next one.
+    await device.sync(COMFORT);
+    await device.settle();
+    await userEvent.click(await found(() => document.querySelector<HTMLAnchorElement>("main a")));
+    await expect.poll(() => device.location()).toBe(LIST);
+    await startAdding("Oxycodone");
     expect((await removePass(device.db, COMFORT.id)).ok).toBe(true);
     await device.settle();
     await userEvent.click(await found(() => passBox(MORNING.id)));
     await userEvent.click(submit());
     await expect.poll(() => SHEET()).toBeNull();
-    const [row] = await device.query<{ schedule: string }>(MORPHINE);
-    expect(JSON.parse(row?.schedule ?? "null")).toEqual(scheduled({ passId: MORNING.id }));
+    const [next] = await device.query<{ schedule: string }>(
+      "SELECT schedule FROM medication WHERE name = 'Oxycodone'",
+    );
+    expect(JSON.parse(next?.schedule ?? "null")).toEqual(scheduled({ passId: MORNING.id }));
   });
 });
 
 describe("a clock Med time deleted while the form was open", () => {
   /** A new medication with Morning (5 mg) and Evening ticked, then Morning deleted elsewhere. */
-  const startAndDeleteMorning = async () => {
-    const device = await open(LIST);
+  const startAndDeleteMorning = async (device: Awaited<ReturnType<typeof open>>, name = "Morphine") => {
     await openAddMedication();
-    await userEvent.fill(await found(() => field("name")), "Morphine");
+    await userEvent.fill(await found(() => field("name")), name);
     await userEvent.click(await scheduleType("scheduled"));
     await userEvent.click(await found(() => passBox(MORNING.id)));
     await userEvent.fill(await found(() => passAmount(MORNING.id)), "5 mg");
     await userEvent.click(passBox(EVENING.id));
     expect((await removePass(device.db, MORNING.id)).ok).toBe(true);
     await device.settle();
-    return device;
   };
-  const save = async (device: Awaited<ReturnType<typeof open>>) => {
+  const save = async (device: Awaited<ReturnType<typeof open>>, name: string) => {
     await userEvent.click(submit());
     await expect.poll(() => SHEET()).toBeNull();
-    const [row] = await device.query<{ schedule: string }>(
-      "SELECT schedule FROM medication WHERE name = 'Morphine'",
-    );
+    const [row] = await device.query<{ schedule: string }>("SELECT schedule FROM medication WHERE name = ?", [
+      name,
+    ]);
     return sorted(row?.schedule ?? "null");
   };
   const slots = (...all: ScheduleSlot[]) => sorted(JSON.stringify({ type: "scheduled", slots: all }));
-
-  test("beside another Med time it is saved as a time of its own, its amount kept; two times of one's own at the same time keep the form open as typed; one at its time saves beside it", async () => {
-    const device = await startAndDeleteMorning();
+  test("beside another Med time it is saved as a time of its own, its amount kept; two times of one's own at the same time keep the form open as typed; one at its time saves beside it; unticked before saving, it is dropped", async () => {
+    const device = await open(LIST);
+    await startAndDeleteMorning(device);
     const add = () => found(() => FORM()?.querySelector("[data-add-time]"));
     await userEvent.click(await add());
     await expect.poll(() => times().length).toBe(1);
@@ -420,12 +424,15 @@ describe("a clock Med time deleted while the form was open", () => {
     expect(sorted(row?.schedule ?? "null")).toEqual(
       slots({ passId: EVENING.id }, { time: "08:00", amount: "5 mg" }, { time: "14:00" }),
     );
-  });
 
-  test("unticked before saving, it is dropped", async () => {
-    const device = await startAndDeleteMorning();
+    // Morning is back, and the list again, for the next one.
+    await device.sync(MORNING);
+    await device.settle();
+    await userEvent.click(await found(() => document.querySelector<HTMLAnchorElement>("main a")));
+    await expect.poll(() => device.location()).toBe(LIST);
+    await startAndDeleteMorning(device, "Oxycodone");
     await userEvent.click(await found(() => passBox(MORNING.id)));
-    expect(await save(device)).toEqual(slots({ passId: EVENING.id }));
+    expect(await save(device, "Oxycodone")).toEqual(slots({ passId: EVENING.id }));
   });
 });
 
@@ -472,7 +479,7 @@ describe("a named time", () => {
     (await device.query<{ schedule: string }>("SELECT schedule FROM medication WHERE name = 'Baclofen'"))[0]
       ?.schedule;
 
-  test("saved, the med time goes up before the medication that names it, and the next medication's form offers it to tick", async () => {
+  test("saved, the med time goes up before the medication that names it, and the next medication's form offers it to tick; Undo of an edit that named a time puts the schedule back and leaves the med time", async () => {
     const device = await open(LIST);
     const before = (await device.queued()).length;
     await startAdding();
@@ -499,6 +506,32 @@ describe("a named time", () => {
     await openAddMedication();
     await userEvent.click(await scheduleType("scheduled"));
     expect((await found(() => passBox(noon.id))).checked).toBe(false);
+
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(await found(() => dialogButton("Discard"), { message: "Discard changes?" }));
+    await expect.poll(() => !SHEET() && device.location()).toBe(LIST);
+    await userEvent.click(
+      await found(() =>
+        document.querySelector<HTMLElement>(`main li[data-medication-id="${METOPROLOL.id}"] a`),
+      ),
+    );
+    await pageAction("Metoprolol", "Edit");
+    const schedule = async () =>
+      (await device.query<{ schedule: string }>(MEDICATION_SQL, [METOPROLOL.id]))[0]?.schedule ?? "null";
+    const original = sorted(await schedule());
+    await userEvent.fill(await found(() => FORM() && nameBoxes()[0]), "Siesta");
+    await userEvent.click(submit());
+    await expect.poll(SHEET).toBeNull();
+    const siesta = (await passNamed(device, "Siesta"))!;
+    expect(sorted(await schedule()).slots).toContainEqual({ passId: siesta.id, amount: "12.5 mg" });
+
+    await userEvent.click(
+      page
+        .getByRole("alertdialog", { name: frame.text.saved.replace("{{name}}", "Metoprolol") })
+        .getByRole("button", { name: common.text.kit.undo, exact: true }),
+    );
+    await expect.poll(async () => sorted(await schedule())).toEqual(original);
+    expect(await passNamed(device, "Siesta")).toEqual(siesta);
   });
 
   test("a name the group has, and a ninth med time, are refused on Name, which takes focus; nothing is saved, the rest stays typed, and the box stays while it's cleared but not for a row added after it", async () => {
@@ -559,25 +592,5 @@ describe("a named time", () => {
         }),
       ),
     );
-  });
-
-  test("Undo of an edit that named a time puts the schedule back and leaves the med time", async () => {
-    const device = await open(`${LIST}/${METOPROLOL.id}/edit`);
-    const schedule = async () =>
-      (await device.query<{ schedule: string }>(MEDICATION_SQL, [METOPROLOL.id]))[0]?.schedule ?? "null";
-    const original = sorted(await schedule());
-    await userEvent.fill(await found(() => FORM() && nameBoxes()[0]), "Siesta");
-    await userEvent.click(submit());
-    await expect.poll(SHEET).toBeNull();
-    const siesta = (await passNamed(device, "Siesta"))!;
-    expect(sorted(await schedule()).slots).toContainEqual({ passId: siesta.id, amount: "12.5 mg" });
-
-    await userEvent.click(
-      page
-        .getByRole("alertdialog", { name: frame.text.saved.replace("{{name}}", "Metoprolol") })
-        .getByRole("button", { name: common.text.kit.undo, exact: true }),
-    );
-    await expect.poll(async () => sorted(await schedule())).toEqual(original);
-    expect(await passNamed(device, "Siesta")).toEqual(siesta);
   });
 });

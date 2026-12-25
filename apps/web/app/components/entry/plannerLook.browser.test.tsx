@@ -57,27 +57,6 @@ afterEach(() => {
 });
 
 describe("a writer's card", () => {
-  test("shows its time range, place, Call and Directions and tags, and no author avatar", async () => {
-    await openPlanner({ extra });
-    const card = itemEl(CARDIOLOGY.id);
-    // 10:30–11:15 AM in Los Angeles, shown in the viewer's zone (1:30–2:15 PM in New York).
-    expect(card?.querySelector("[data-when]")?.textContent).toBe(
-      `${shown(CARDIOLOGY.row.occurred_at)}–${shown(CARDIOLOGY.row.ends_at)}`,
-    );
-    const place = card?.querySelector("[data-place]")?.textContent;
-    expect(place).toContain("48 Harbor Way, Suite 2, Port Alder");
-    expect(place).toContain("from Dr. Ana Tran");
-    const footer = card?.querySelector("[data-row-footer]");
-    expect(
-      [...(footer?.querySelectorAll<HTMLElement>("[data-action]") ?? [])].map((a) => a.dataset.action),
-    ).toEqual(["call", "map"]);
-    expect(chips(card)).toEqual(["Care home move"]);
-    // Plain pills: tagging is the ⋯'s Manage tags (the planner tags test).
-    expect(card?.querySelector("[data-quick-tag-add], [data-tag-remove]")).toBeNull();
-    // Its corner is its people, as a todo row's is its assignee: no author.
-    expect(card?.querySelector("[data-author]")).toBeNull();
-  });
-
   test("an open role's claim ends the footer line at the card's bottom right, with or without Call and Directions", async () => {
     // Cardiology has Call and Directions; the nurse's visit has no contact.
     await openPlanner({ extra: [entryNeed(CARDIOLOGY.id, "driver"), entryNeed(NURSE.id, "driver")] });
@@ -107,8 +86,26 @@ describe("a writer's card", () => {
     }
   });
 
-  test("its ⋯ has Prepare, Cancel, Copy link and Delete, and Edit only on a series visit", async () => {
+  test("shows its time range, place, Call and Directions and tags, and no author avatar; its ⋯ has Prepare, Cancel, Copy link and Delete, and Edit only on a series visit", async () => {
     await openPlanner({ extra, role: "caretaker" });
+    const card = itemEl(CARDIOLOGY.id);
+    // 10:30–11:15 AM in Los Angeles, shown in the viewer's zone (1:30–2:15 PM in New York).
+    expect(card?.querySelector("[data-when]")?.textContent).toBe(
+      `${shown(CARDIOLOGY.row.occurred_at)}–${shown(CARDIOLOGY.row.ends_at)}`,
+    );
+    const place = card?.querySelector("[data-place]")?.textContent;
+    expect(place).toContain("48 Harbor Way, Suite 2, Port Alder");
+    expect(place).toContain("from Dr. Ana Tran");
+    const footer = card?.querySelector("[data-row-footer]");
+    expect(
+      [...(footer?.querySelectorAll<HTMLElement>("[data-action]") ?? [])].map((a) => a.dataset.action),
+    ).toEqual(["call", "map"]);
+    expect(chips(card)).toEqual(["Care home move"]);
+    // Plain pills: tagging is the ⋯'s Manage tags (the planner tags test).
+    expect(card?.querySelector("[data-quick-tag-add], [data-tag-remove]")).toBeNull();
+    // Its corner is its people, as a todo row's is its assignee: no author.
+    expect(card?.querySelector("[data-author]")).toBeNull();
+
     const plain = await openMenu(rowActions(CARDIOLOGY.id));
     expect(plain).toEqual(
       expect.arrayContaining(["Prepare for this visit", "Cancel event", "Copy link", "Delete"]),

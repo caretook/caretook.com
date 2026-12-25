@@ -13,6 +13,7 @@ import {
   tickAllOf,
   tickedRows,
   tickRow,
+  weighAgain,
   tickRows,
 } from "./reviewRows";
 
@@ -86,6 +87,25 @@ describe("reviewRows", () => {
       [false, false],
     ]);
     expect(ticks(tickRow(opened, 2, RULES))).toEqual([true, true, false]);
+  });
+
+  it("weighs rows kept from an earlier look again: one added since loses its tick, the rest stay as left", () => {
+    const [losartan, metformin] = reviewRows([row("Losartan", "50 mg"), row("Metformin", "500 mg")], RULES);
+    const left = [{ ...losartan!, ticked: false }, metformin!];
+    const since = {
+      ...RULES,
+      isHere: ({ name }: { name?: string }) => (name === "Metformin" ? "here" : false),
+    };
+    const again = weighAgain(left, since);
+    expect(again.map((one) => [one.ticked, one.here])).toEqual([
+      [false, false],
+      [false, "here"],
+    ]);
+    // Undone since: it stops saying so, and the tick stays the person's to give.
+    expect(weighAgain(again, RULES).map((one) => [one.ticked, one.here])).toEqual([
+      [false, false],
+      [false, false],
+    ]);
   });
 
   it("leaves a row the person unticked as they left it, whatever is typed into it after", () => {

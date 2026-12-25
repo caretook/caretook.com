@@ -73,7 +73,7 @@ const AS_NEEDED = /\b(?:as|if|when) needed\b/;
  * aren't plain directions.
  */
 const OTHER_TIME =
-  /\b(?:if|unless|while|when|whenever|required?|doses?|every|each|daily|days?|weeks?|weekly|months?|monthly|hours?|hrs?|hourly|minutes?|times?|once|twice|thrice|then|until|alternat\w*|other|mornings?|noon|afternoons?|evenings?|nights?|nightly|bedtime|midnight|meals?|breakfast|lunch|dinner|supper|max\w*|exceed|more than|no more|[ap]\.?m|needed|needs|awake|waking|wakes?|asleep|sleep\w*|increas\w*|decreas\w*|reduc\w*|taper\w*|directed|instructed|prn|bid|tid|qid|qd|qhs|q\d+h?|(?:mon|tues|wednes|thurs|fri|satur|sun)days?)\b|\d+x\b/;
+  /\b(?:if|unless|while|when|whenever|required?|doses?|every|each|daily|days?|weeks?|weekly|months?|monthly|hours?|hrs?|hourly|minutes?|times?|once|twice|thrice|then|until|alternat\w*|other|mornings?|noon|afternoons?|evenings?|nights?|nightly|bedtime|midnight|meals?|breakfast|lunch|dinner|supper|max\w*|exceed|more than|no more|[ap]\.?m|needed|needs|awake|waking|wakes?|asleep|sleep\w*|increas\w*|decreas\w*|reduc\w*|taper\w*|directed|instructed|prn|bid|tid|qid|qd|qhs|q\d+h?|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|weekends?|weekdays?|only|except)\b|\d+x\b/;
 
 /**
  * The plain words of directions: what to do, how much of what, by which way, with what. A schedule is proposed

@@ -17,6 +17,10 @@ export type ScanField<Key extends string = string> = {
   unsureShows?: Key;
   /** The form most needs it: a scan has enough to hand off once every such field has a value (`hasEnough`). */
   needed?: true;
+  /** Says which record it is (a prescription's number): the next scan that reads the same value is the same one. */
+  tells?: true;
+  /** Marks one record off from another (a medicine's name, its strength): a scan that reads another value is another one. */
+  marks?: true;
 };
 
 /**
@@ -36,6 +40,11 @@ export type Reading<Key extends string = string> = {
    * The rest (a garbled word, a step missing) are the person's to correct.
    */
   cut?: readonly Key[];
+  /**
+   * Those of `doubt` that are a guess (a shop no row calls a pharmacy): one never takes the place of a value that
+   * stands with no doubt on it.
+   */
+  guessed?: readonly Key[];
   /** The fields a phone's model filled, held to less than what the rules read. */
   found?: readonly Key[];
 };
@@ -51,7 +60,8 @@ export type ScanTarget<Key extends string = string, Draft = unknown> = {
   read(text: ScanText): Reading<Key>;
   /** Whether rows of this print start, or end, with the word whole: where they do, the edge of view cut nothing (`cutEnds`). */
   knowsWord?: KnowsWord;
-  toDraft(reading: Reading<Key>): Draft;
+  /** `text`: what the reading was read from, where the draft says which printed row each value came from. */
+  toDraft(reading: Reading<Key>, text?: ScanText): Draft;
 };
 
 /**
@@ -69,6 +79,13 @@ export type ScanRow<Key extends string = string> = {
   /** The `unsure` doubt is all in the values `reading.unsure` names: those answered, the row is as read. */
   byField?: true;
   /**
+   * One record's printed row(s) by value, where its `source` is never shown whole: only the row the value in
+   * hand was read from is. A value with none has no row to show.
+   */
+  from?: Partial<Record<Key, string>>;
+  /** How many entries of the page this row was made from, where more than one (a medicine printed twice). */
+  entries?: number;
+  /**
    * Why its page has no sure row, to say once over the rows, with the printed lines that did it (on a `page` row,
    * and on a row with a doubt of its own whose page is held too, so the line shows even where every row waits):
    * one that speaks of a `state` no row took as its own (a stopped medicine), an `unread` one that no row took
@@ -76,8 +93,6 @@ export type ScanRow<Key extends string = string> = {
    * to show). An `aside` is unread lines none of which holds a word of stopping or changing: shown word for word,
    * the person may say they change nothing, and its rows are then as sure as they read.
    */
-  /** How many entries of the page this row was made from, where more than one (a medicine printed twice). */
-  entries?: number;
   why?: {
     kind: "state" | "unread" | "aside" | "order";
     lines: readonly string[];
@@ -96,5 +111,10 @@ export type ScanListTarget<Key extends string = string, Draft = unknown> = {
   fields: readonly ScanField<Key>[];
   rows: "many";
   readRows(text: ScanText): readonly ScanRow<Key>[];
+  /**
+   * What a text that lists nothing still names, a row each and each a question (never ticked unseen): for a
+   * place that offers this reading of a text no reader took. None when it names too little to offer.
+   */
+  readMentions?(text: ScanText): readonly ScanRow<Key>[];
   toDraft(reading: Reading<Key>): Draft;
 };

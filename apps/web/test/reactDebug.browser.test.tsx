@@ -17,3 +17,8 @@ test("a render leaves nothing in the performance panel", async () => {
   expect(measure).not.toHaveBeenCalled();
   measure.mockRestore();
 });
+
+test("a page is never idle, so no screen readies Jot or the medicine names for a test that isn't about them", () => {
+  const ready = vi.fn();
+  expect(window.requestIdleCallback(ready)).toBe(0);
+});

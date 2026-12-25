@@ -1,3 +1,5 @@
+import type { ComponentProps } from "react";
+import type { RecentAction } from "~/lib/app-shell/recentActions";
 import type { ContactField, ContactKind, ScanRow } from "@caretook/data/domain";
 import type { ContactHere } from "~/lib/providers/scannedContacts";
 import type { ReviewRules } from "~/lib/scan/reviewRows";
@@ -36,16 +38,20 @@ export const listedContacts = (
 export function ContactsReview({
   listed,
   providers,
+  shown,
   onSaved,
   onCancel,
+  ...walk
 }: {
   listed: ListedContacts;
   /** The group's contacts: a row of the same name is here already, and a place of the same name is reused. */
   providers: readonly ContactHere[];
+  /** The screen shows the save's Undo itself (a line in Jot), so there is no toast. */
+  shown?: (action: RecentAction) => void;
   /** The ticked rows were added: how many. */
   onSaved: (count: number) => void;
   onCancel: () => void;
-}) {
+} & Pick<ComponentProps<typeof ScanReview<ContactField>>, "step" | "kept" | "keep" | "onSkip" | "readAs">) {
   const t = useText(providerParts);
   const said = useText(scan);
   const words = useWords();
@@ -59,6 +65,7 @@ export function ContactsReview({
   };
   return (
     <ScanReview
+      {...walk}
       found={listed.found}
       pages={listed.pages}
       rules={rules}
@@ -91,6 +98,7 @@ export function ContactsReview({
           groupId,
           rows.map((row) => contactDraft({ values: row.values, unsure: [] })),
           providers,
+          shown,
         );
         return saved.ok ? { ok: true } : { failed: saved.error, row: saved.row };
       }}

@@ -69,4 +69,8 @@ beforeEach(() => {
   offset = TEST_NOW - RealDate.now();
   // Overlays open and close at a tenth of their length (test/motion.ts).
   fastMotion();
+  // No page is idle: what the app readies then (Jot's sheet and its reads, on every group page, and the long
+  // list of medicine names) was a tenth of a framed test's time, and few tests are about it. One that is puts
+  // back the browser's own, read as its file loads (`quickEntryFirstOpen`).
+  window.requestIdleCallback = () => 0;
 });

@@ -48,7 +48,7 @@ export function medicationReaders({
     label: {
       kind: "medicationLabel",
       target: labelTarget,
-      weigh: (text) => weighLabel(labelTarget.read(text), weighList(listTarget.readRows(text))),
+      weigh: (text) => weighLabel(labelTarget.read(text), weighList(listTarget.readRows(text)), text),
       words: labelWords,
     },
     list: {

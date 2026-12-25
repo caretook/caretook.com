@@ -228,11 +228,10 @@ describe("the other way: a place chosen suggests who works there", () => {
   test("a place it had when opened leaves Seeing closed, with them inside", async () => {
     const held = fx.event({ title: "Knee check", occurredAt: laTime(3, 9), text: "", place: CLINIC_PLACE });
     const device = await open(held.id, held);
+    await found(() => sectionToggle("with"));
+    await device.settle();
+    expect(SEEING_OPEN()).toBe(false);
     await openSection("with");
     await found(() => suggestion("Dr. Sandra Lee"));
-    await device.screen.unmount();
-    await open(held.id, held);
-    await found(() => sectionToggle("with"));
-    expect(SEEING_OPEN()).toBe(false);
   });
 });

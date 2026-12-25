@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   barrelIcons,
+  chunkCycle,
   clientChunks,
   helperGroups,
   iconGroup,
@@ -20,6 +21,13 @@ const route = (path) => `${app(path)}?__react-router-build-client-route`;
 
 // A module graph: id → { importers, dynamicImporters }.
 const graph = (edges) => (id) => ({ importers: [], dynamicImporters: [], importedIds: [], ...edges[id] });
+
+describe("chunkCycle", () => {
+  it("names the ring, and none where chunks only share", () => {
+    expect(chunkCycle({ a: ["b", "c"], b: ["c"], c: [] })).toEqual([]);
+    expect(chunkCycle({ entry: ["a"], a: ["b"], b: ["c"], c: ["a"] })).toEqual(["a", "b", "c"]);
+  });
+});
 
 describe("routeKind", () => {
   it("counts /app, admin, dev, invite and join as the app", () => {

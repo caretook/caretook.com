@@ -1,7 +1,6 @@
 import type { ReviewField } from "./ScanReview";
 
-// What both forms of the review are built from: a page's rows (`ScanReview`) and one record's check
-// (`ScanReviewOne`).
+// What the review's rows and one record's check are built from (`ScanReview`).
 
 /** A label's column and its value's: one width down a row, so the values line up. */
 export const LINE = "grid grid-cols-[6.5rem_minmax(0,1fr)] gap-x-2";

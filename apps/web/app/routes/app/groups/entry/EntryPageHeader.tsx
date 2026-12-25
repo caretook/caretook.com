@@ -21,6 +21,10 @@ import { canRemind } from "~/lib/calendars/remindMe";
 import { canReschedule } from "~/lib/appointments/eventReschedule";
 import { asksScope } from "~/lib/appointments/seriesScope";
 import { isLiveEntryKind } from "~/lib/live-notes/liveEntry";
+import { startScan } from "~/lib/scan/waitingScans";
+import { useFlag } from "~/lib/app-shell/flags";
+import { useGroup } from "~/lib/app-shell/group";
+import { resumeQuickEntry, useQuickEntryOffered } from "~/lib/assistant/quickEntryOpen";
 import { useNow } from "~/lib/live-notes/editors.sync";
 import { useText } from "~/lib/i18n/useText";
 import { useVisitPrep } from "~/components/visitPrep";
@@ -63,6 +67,7 @@ const TICK_MS = 60_000;
  */
 export function EntryPageHeader({
   live,
+  text,
   groupId,
   heading,
   title,
@@ -72,6 +77,8 @@ export function EntryPageHeader({
   editors,
 }: {
   live: LiveEntry;
+  /** The entry's words, live. */
+  text: string;
   groupId: string;
   heading: string;
   title: TitleState;
@@ -132,6 +139,16 @@ export function EntryPageHeader({
     !entry.rescheduledTo &&
     isUpcoming(entry, new Date(now));
   const prep = useVisitPrep(groupId, canPrepare);
+  // A note's words read again for what is in them: a line of Jot's, whose readers are the device's own. The note stays.
+  const { userId } = useGroup();
+  const jotReads = useFlag("listScan");
+  const jotHere = useQuickEntryOffered();
+  const canReadAs =
+    canSetUp && stored && !deleted && entry.kind === "note" && jotReads && jotHere && !!text.trim();
+  const readAs = () => {
+    startScan(groupId, userId, { text }, { saved: true });
+    resumeQuickEntry();
+  };
 
   return (
     <>
@@ -182,6 +199,7 @@ export function EntryPageHeader({
                 label={t(`actionsLabel.${wordsKind(entry.kind)}`)}
                 onManageProviders={canManage ? providersSheet.open : undefined}
                 onManageCaretakers={canManage ? peopleSheet.open : undefined}
+                onReadAs={canReadAs ? readAs : undefined}
                 onPrepare={canPrepare ? () => prep.ask({ id: entry.id, title: entry.title }) : undefined}
                 onEdit={
                   stored && canSetUp && asksScope(entry, new Date())

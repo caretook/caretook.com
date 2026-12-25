@@ -13,9 +13,6 @@ const BUTTON_PLACE: Record<QuickEntrySize, string> = {
   lg: "top-3 right-3",
 };
 
-/** The textarea's right padding while the button sits inside its border. */
-export const SUGGEST_ROOM: Record<QuickEntrySize, string> = { md: "pr-11", lg: "pr-16" };
-
 /**
  * The Sparkles button inside the empty box's border, at its right edge
  * (top-aligned, so it stays put as the box grows). It opens the suggestions

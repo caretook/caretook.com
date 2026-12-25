@@ -92,12 +92,25 @@ export const afterSheetPaints = (focus: () => void) => {
  */
 export const openQuickEntry = () => {
   const again = open;
+  resumed = false;
   flushSync(() => setOpen(true));
   const focus = () => {
     if (open) field?.()?.focus();
   };
   if (again) focus();
   else afterSheetPaints(focus);
+};
+/** Whether the sheet is open because it came back (`resumeQuickEntry`), not by an opener. */
+let resumed = false;
+export const quickEntryResumed = () => resumed;
+/**
+ * Bring the sheet back after a page it left for (a scanned label's full form), where the frame offers it: with
+ * no keyboard, since what waits in it is looked at first.
+ */
+export const resumeQuickEntry = () => {
+  if (open || !offered) return;
+  resumed = true;
+  setOpen(true);
 };
 /** Close the quick entry sheet. */
 export const closeQuickEntry = () => setOpen(false);

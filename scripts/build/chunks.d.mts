@@ -16,4 +16,5 @@ export function iconGroup(users: string[], getModuleInfo: (id: string) => Module
 export function reaches(target: RegExp, id: string, getModuleInfo: (id: string) => ModuleInfo): boolean;
 export function helperGroups(): (id: string, getModuleInfo: (id: string) => ModuleInfo) => string | null;
 export function isEntryHelper(id: string, getModuleInfo: (id: string) => ModuleInfo): boolean;
+export function chunkCycle(chunks: Record<string, readonly string[]>): string[];
 export function clientChunks<Plugin, CodeSplitting>(): { plugins: Plugin[]; codeSplitting: CodeSplitting };

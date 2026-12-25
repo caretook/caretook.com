@@ -170,6 +170,7 @@ function EntryPage({ loaderData, params }: Route.ComponentProps) {
       <div className="space-y-4 print:hidden">
         <EntryPageHeader
           live={live}
+          text={printed.text}
           groupId={groupId}
           heading={heading}
           title={title}

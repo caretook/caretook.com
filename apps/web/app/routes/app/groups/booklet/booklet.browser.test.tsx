@@ -174,7 +174,7 @@ describe("the care booklet", () => {
     await expect.poll(device.location).toBe(`/app/groups/${TEST_GROUP.id}/timeline`);
   });
 
-  test("two unticks before the URL catches up both count", async () => {
+  test("two unticks before the URL catches up both count; Unselect all unticks every page, then reads Select all and ticks them all, and one tick turns it back", async () => {
     const device = await open();
     await expect.poll(() => ticked().front).toBe(true);
     const others = tickedOthers();
@@ -184,10 +184,8 @@ describe("the care booklet", () => {
     await expect.poll(device.location).toBe(`${URL}?pages=${others.slice(1).join(",")}`);
     await expect.poll(() => ticked().front).toBe(false);
     expect(tickedOthers()).toEqual(others.slice(1));
-  });
 
-  test("Unselect all unticks every page, then reads Select all and ticks them all; one tick turns it back", async () => {
-    const device = await open();
+    // Unselect all unticks every page, then reads Select all.
     await expect.element(unselectAll()).toBeVisible();
     const ids = Object.keys(ticked());
     await userEvent.click(unselectAll());
@@ -208,7 +206,7 @@ describe("the care booklet", () => {
     await expect.element(selectAll()).not.toBeInTheDocument();
   });
 
-  test("a tick before the button's navigation commits builds on it", async () => {
+  test("a tick before the button's navigation commits builds on it; a press right after a tick, before its navigation commits, unticks that page too", async () => {
     const device = await open({ url: `${URL}?pages=todos` });
     await expect.poll(() => ticked().todos).toBe(true);
     const ids = Object.keys(ticked());
@@ -217,12 +215,10 @@ describe("the care booklet", () => {
     pick("front")?.click();
     await expect.poll(ticked).toEqual(Object.fromEntries(ids.map((id) => [id, id === "front"])));
     expect(device.location()).toBe(`${URL}?pages=front`);
-  });
 
-  test("a press right after a tick, before its navigation commits, unticks that page too", async () => {
-    const device = await open({ url: `${URL}?pages=todos` });
-    await expect.poll(() => ticked().todos).toBe(true);
-    pick("front")?.click();
+    // A press right after a tick, before its navigation commits, unticks that page too.
+    await expect.element(unselectAll()).toBeVisible();
+    pick("todos")?.click();
     pickAll()?.click();
     await expect.poll(device.location).toBe(`${URL}?pages=`);
     await expect.poll(() => picks().every((p) => p.endsWith("-"))).toBe(true);

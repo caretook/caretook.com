@@ -181,7 +181,7 @@ describe("the kind icon", () => {
 });
 
 describe("the author filter", () => {
-  test("then a kind on top; the same author again changes nothing", async () => {
+  test('then a kind on top; the same author again changes nothing; with both filters on, an event\'s "with …" line still shows', async () => {
     const device = await openTimeline();
     await waitUntil(() => rows().length > 0);
     const vitals = vitalsLine();
@@ -199,11 +199,13 @@ describe("the author filter", () => {
     await device.settle();
     expect(device.location()).toBe(`${TIMELINE_URL}?kind=symptom&author=${SAM.id}`);
     expect(rows().length).toBe(count);
-  });
 
-  test('with both filters on, an event\'s "with …" line still shows', async () => {
-    await openTimeline({ query: `?kind=event&author=${SAM.id}` });
-    await waitUntil(() => rows().length > 0);
+    await openFilters();
+    await userEvent.click(chip("Events"));
+    await userEvent.click(chip("Symptoms"));
+    await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?kind=event&author=${SAM.id}`);
+    await closeFilters();
+    await expect.poll(rowKinds).toBe("Event: ");
     const li = rows().find((r) => r.textContent?.includes(PRIMARY_VISIT.row.title as string))!;
     expect(li.querySelectorAll("[data-with] [data-with-name]").length).toBe(2);
     expect(li.querySelector("[data-with-more]")?.textContent?.trim()).toBe("+1");

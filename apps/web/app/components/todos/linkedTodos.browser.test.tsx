@@ -75,8 +75,8 @@ afterEach(() => {
 });
 
 describe("LinkedTodos", () => {
-  test("a provider's page lists its open todos, overdue first, with ticks and Undo for a writer", async () => {
-    shortHold(TICK_HOLD_MS, LEAVE_MS);
+  test("a provider's page lists its open todos, overdue first, with ticks; a tick holds the row, done, marked to fold; unticked in the hold, it shows open again and stays (B-2427); ticked and left, it goes, and Undo brings it back", async () => {
+    const holds = holdTimers(TICK_HOLD_MS);
     const device = await open(`contacts/${LARK.id}`);
     await expect.element(region()).toBeInTheDocument();
     expect(titles()).toEqual(["Call Dr. Lark's office", "Ask about the stress test"]);
@@ -88,27 +88,6 @@ describe("LinkedTodos", () => {
       .element(region().getByRole("link", { name: "Call Dr. Lark's office" }))
       .toHaveAttribute("href", url(`todos/${linked(2, {}).id}`));
 
-    await userEvent.click(page.getByRole("checkbox", { name: "Mark “Ask about the stress test” done" }));
-    await expect.poll(titles).toEqual(["Call Dr. Lark's office"]);
-    await expect
-      .element(page.getByRole("alertdialog", { name: "Done: Ask about the stress test" }))
-      .toBeInTheDocument();
-    await userEvent.click(
-      page
-        .getByRole("alertdialog", { name: "Done: Ask about the stress test" })
-        .getByRole("button", { name: "Undo" }),
-    );
-    await expect.poll(titles).toEqual(["Call Dr. Lark's office", "Ask about the stress test"]);
-    const [row] = await device.query<{ done_at: string | null }>("SELECT done_at FROM todo WHERE id = ?", [
-      linked(1, {}).id,
-    ]);
-    expect(row?.done_at).toBeNull();
-  });
-
-  test("a tick holds the row, done, marked to fold; unticked in the hold, it shows open again and stays (B-2427)", async () => {
-    const holds = holdTimers(TICK_HOLD_MS);
-    await open(`contacts/${LARK.id}`);
-    await expect.element(region()).toBeInTheDocument();
     const rowOf = () =>
       document.querySelector(`[data-linked-todos] [data-todo="${linked(1, {}).id}"]`)?.closest("li");
 
@@ -127,6 +106,24 @@ describe("LinkedTodos", () => {
     holds.run();
     await expect.poll(() => document.querySelector("[data-todos-leaving]")).toBeNull();
     expect(titles()).toEqual(["Call Dr. Lark's office", "Ask about the stress test"]);
+
+    await userEvent.click(page.getByRole("checkbox", { name: "Mark “Ask about the stress test” done" }));
+    await expect.poll(() => holds.size()).toBe(1);
+    holds.run();
+    await expect.poll(titles).toEqual(["Call Dr. Lark's office"]);
+    await expect
+      .element(page.getByRole("alertdialog", { name: "Done: Ask about the stress test" }))
+      .toBeInTheDocument();
+    await userEvent.click(
+      page
+        .getByRole("alertdialog", { name: "Done: Ask about the stress test" })
+        .getByRole("button", { name: "Undo" }),
+    );
+    await expect.poll(titles).toEqual(["Call Dr. Lark's office", "Ask about the stress test"]);
+    const [row] = await device.query<{ done_at: string | null }>("SELECT done_at FROM todo WHERE id = ?", [
+      linked(1, {}).id,
+    ]);
+    expect(row?.done_at).toBeNull();
   });
 
   test("a writer's quick add adds a todo linked here, and a row's Add step a linked step; both list here", async () => {
