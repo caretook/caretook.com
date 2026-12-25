@@ -691,26 +691,23 @@ const EVERY = new Set(
 const COUNTED =
   /^(?:tablets?|tabs?|capsules?|caps?|pills?|puffs?|drops?|sprays?|mls?|units?|teaspoons?|teaspoonfuls?|tablespoons?|tablespoonfuls?|tabletas?|capsulas?|pastillas?|gotas?|inhalaciones|unidades)$/;
 const BEFORE_COUNT = new RegExp(`^(?:${VERBS}|and|or|then|to|y|o|luego|a)$`);
-const IS_VERB = new RegExp(`^(?:${VERBS})$`);
-/** The counting words of three letters, and whole words that stand a letter from one ("sip", "tea"). */
+/**
+ * The counting words of three letters, and every whole word that stands a letter from one ("sip", "new", "dog",
+ * "tos"): a word here is itself wherever it stands, and any other such word is a count read wrong ("TWP", "OME").
+ */
 const SHORT_COUNTS = [...COUNTS].filter((count) => count.length === 3);
-const NEAR_A_COUNT = new Set("sit sip sin tea tan tin ton toe too tow owe ore den des dot".split(" "));
-/** A three-letter word that is no plain one and stands a letter from a counting word: "TWP", "OME". */
+const NEAR_A_COUNT = new Set(
+  (
+    "ode ole ore owe tho too tow toe sit sip sin sir sis sex sax fix mix nix tea tan tin ton tee den hen men pen " +
+    "yen zen ken new dew sew pew mew yew fee fed fen fez des dot dog doc doe don los nos vos tos das uso uva"
+  ).split(" "),
+);
+/** A three-letter word that is no plain one and no count, and stands a letter from a counting word: "TWP", "OME". */
 const nearCount = (word: string) =>
   word.length === 3 &&
   !DIRECTIONS_WORDS.has(word) &&
+  !COUNTS.has(word) &&
   SHORT_COUNTS.some((count) => lettersApart(word, count, 1) <= 1);
-/**
- * Whether the word at `i` stands in what the medicine is for: after "for", with no number, verb or new step between.
- */
-const saysWhatFor = (all: readonly string[], i: number) => {
-  for (let k = i - 1; k >= 0; k--) {
-    const word = all[k]!;
-    if (/^(?:for|para|por)$/.test(word)) return true;
-    if (counts(word) || IS_VERB.test(word) || /^(?:then|luego|despues)$/.test(word)) return false;
-  }
-  return false;
-};
 /**
  * A number the directions lost: "EVERY HOURS", "EVERY 4 TO HOURS", "FOR DAYS", "BY MOUTH TIMES A DAY", "TAKE TABLETS
  * BY MOUTH", "TAKE TO 2 TABLETS".
@@ -719,13 +716,13 @@ const lostNumber = (text: string) => {
   const all = words(text);
   return all.some((word, i) => {
     const [before = "", after = ""] = [all[i - 1], all[i + 1]];
-    // The count misread ("TWP", "OME"): a three-letter word a letter from a counting word is asked about wherever
-    // a dose may stand, after the verb or not ("TAKE TWP BY MOUTH", "1 TO TWP", "THEN TWP AT BEDTIME", "UP TO
-    // TWP DAILY"); before what is counted or the hour, a whole word too ("TIN TABLETS", "AT TIN PM"). In what it
-    // is for, such a word is the label's own (B-3750: "FOR DOG BITES").
+    // The count misread ("TWP", "OME"): a three-letter word a letter from a counting word and no whole word
+    // (`NEAR_A_COUNT`) is asked about wherever it stands: after the verb, at a range's end, in a later step, a
+    // limit, a length of time. A whole word is itself ("FOR DOG BITES", "1 NEW PATCH", B-3750), but before what
+    // is counted or at the hour, where a count stands ("TIN TABLETS", "AT TIN PM").
     if (nearCount(before) && (COUNTED.test(word) || /^(?:times?|veces|vez)$/.test(word))) return true;
     if (nearCount(word) && /^(?:am|pm)$/.test(after)) return true;
-    if (nearCount(word) && !NEAR_A_COUNT.has(word) && !saysWhatFor(all, i)) return true;
+    if (nearCount(word) && !NEAR_A_COUNT.has(word)) return true;
     if (SPANS.test(word)) return !counts(before) && !/^(?:los|las|few|several|many|all|todos)$/.test(before);
     if (/^(?:times|veces)$/.test(word)) return !counts(before);
     // "SPRAY 2 TIMES …" opens on the verb, not on what is counted.

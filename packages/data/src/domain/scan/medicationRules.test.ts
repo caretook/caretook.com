@@ -1816,6 +1816,19 @@ describe("medicationTarget's rules, filling first: what reads whole is not asked
     expect(directionsInDoubt("TAKE UP TO TWP DAILY")).toBe(true);
     expect(directionsInDoubt("TAKE 1 TABLET DAILY FOR PAIN THEN TWP AT BEDTIME")).toBe(true);
     expect(directionsInDoubt("TAKE 1 TABLET DAILY FOR PAIN IN THE TOE")).toBe(false);
+    // A length of time or a count of doses after "for", and a step joined by "and".
+    expect(directionsInDoubt("TAKE 1 TABLET DAILY FOR TWP DOSES")).toBe(true);
+    expect(directionsInDoubt("TAKE 1 TABLET BY MOUTH DAILY AS NEEDED FOR PAIN AND TWP AT BEDTIME")).toBe(
+      true,
+    );
+    // A whole word a letter from a counting word is itself, wherever it stands.
+    for (const text of [
+      "APPLY 1 NEW PATCH EVERY 72 HOURS",
+      "TAKE 1 TABLET BY MOUTH DAILY WHEN FED",
+      "TAKE 1 TABLET BY MOUTH DAILY WITH A FEW SIPS OF WATER",
+      "TAKE 1 TABLET DAILY USE NEW PATCH WEEKLY",
+    ])
+      expect(directionsInDoubt(text), text).toBe(false);
     // Where a range ends with no unit said, and where the hour stands.
     expect(directionsInDoubt("TAKE 1 TO TWP BY MOUTH DAILY")).toBe(true);
     expect(directionsInDoubt("TAKE 1 TABLET AT TWP PM DAILY")).toBe(true);
