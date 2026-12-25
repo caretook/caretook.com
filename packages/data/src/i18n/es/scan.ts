@@ -52,7 +52,7 @@ export default {
       label: "Etiqueta",
       page: "Lista o informe",
       // The one line over the small outline, whatever is shown; and the line once a page is seen.
-      show: "Aléjalo para que quepa en el contorno",
+      show: "Aléjalo hasta que quepa en el contorno",
       flat: "Llena el contorno y toma la foto",
       // Under the picture as it opens: what the camera is for. No kind is asked.
       forWhat: "Una etiqueta, una lista o un informe.",
