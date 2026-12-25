@@ -1,7 +1,7 @@
 import type { DisplaySetsPlugin, SetAnswers, SetAsker, TextAnswers } from "./displaySetRun";
 
 import { describe, expect, it } from "vitest";
-import { doneLine, readSet, readTextSet } from "./displaySetRun";
+import { doneLine, makeFolders, readSet, readTextSet, unmadeLine } from "./displaySetRun";
 
 // Every answer here is made up, and a made-up string stands for a picture.
 const A = "0f8fad5b-d9cb-469f-a165-70867728950e";
@@ -154,5 +154,20 @@ describe("reading a set of made-up pages with the still reader", () => {
     expect(awake).toEqual([true, false]);
     await readTextSet(plugin, { read, now: () => clock }, "folder", hooks, "full.text");
     expect(asked.slice(3)).toEqual(["full.text", "full.text", "full.text"]);
+  });
+});
+
+describe("making the sets' folders", () => {
+  it("counts a folder the phone couldn't guard and one whose call threw", async () => {
+    const { plugin } = phone([]);
+    expect(await makeFolders(plugin, ["one", "two"])).toBe(0);
+    const answers = [
+      () => Promise.resolve({ failed: "backup" }),
+      () => Promise.reject(new Error("no plugin")),
+      () => Promise.resolve({ pictures: 0, waiting: [] }),
+    ];
+    const shaky: DisplaySetsPlugin = { ...plugin, pictures: () => answers.shift()!() };
+    expect(await makeFolders(shaky, ["one", "two", "three"])).toBe(2);
+    expect(unmadeLine(2)).toContain("2 of the picture sets' folders");
   });
 });

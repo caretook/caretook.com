@@ -1,7 +1,9 @@
 // Names the numbers the phone's own model listed off a photo of a blood pressure cuff's, pulse oximeter's,
 // thermometer's or scale's screen. The model is asked for a plain list, a number a line, three times; these rules say which number is
 // which: a word printed beside a number names it first; a memory number, a clock, a date or a row the photo cut
-// off is no reading; numbers with no word are named by the kind's screen order, each inside a human range; a row
+// off is no reading; numbers with no word are named by the kind's screen order, each inside a human range; a
+// line the model marked "?" (a number it could not read, as it is asked to) holds its place, and nothing from
+// it on is named, so no later number moves up into its name; a row
 // of single digits is cut into numbers only when exactly one cut fits; one extra beside a cuff's whole reading
 // (a user or memory number) is dropped only when exactly one reading then fits. A point the answer left out of a
 // temperature is placed where the number then lies in a fever thermometer's range, which says its unit too
@@ -68,7 +70,7 @@ type Label = Whole | DisplayUnit | "cutoff" | "memory" | "time";
  * A line's digits, its number as written (a point kept), what stands beside it, and whether a point stands
  * before one of its digits (`fraction`: a decimal number, or a point on a line of its own).
  */
-type Row = { digits: string; text: string; label: Label | null; fraction: boolean };
+type Row = { digits: string; text: string; label: Label | null; fraction: boolean; unread?: true };
 /** `unsure`: names whose value this one answer already doubts (a temperature with no decimal). */
 type Named = { values: Values; several: DisplayField[]; unit?: DisplayUnit; unsure?: DisplayField[] };
 
@@ -92,8 +94,9 @@ const decimalComma = (line: string) =>
 
 /**
  * An answer's rows: each line's digits, and what the row is by what stands beside it (a name, `memory`, `time`,
- * `cutoff`, a thermometer's or a scale's unit), or no label. A line with neither a digit nor "cut off" is left out (a "?" line too). A time or a
- * date is told before any label.
+ * `cutoff`, a thermometer's or a scale's unit), or no label. A line holding "?" is a number the model could not
+ * read: a row with no digits, `unread`, that holds its place. A line with neither a digit nor "cut off" is left
+ * out. A time or a date is told before any label.
  */
 function rowsOf(answer: string): Row[] {
   const rows: Row[] = [];
@@ -106,7 +109,8 @@ function rowsOf(answer: string): Row[] {
     const digits = text.replace(/\./g, "");
     const label = TIME.test(line) ? "time" : (LABELS.find(([, shape]) => shape.test(words))?.[0] ?? null);
     const fraction = alone || /\.\d/.test(line.replace(/[^0-9.]/g, ""));
-    if (digits || alone || label === "cutoff") rows.push({ digits, text, label, fraction });
+    if (line.includes("?")) rows.push({ digits: "", text: "", label, fraction: false, unread: true });
+    else if (digits || alone || label === "cutoff") rows.push({ digits, text, label, fraction });
   }
   return rows;
 }
@@ -160,7 +164,8 @@ export function nameAnswer(kind: DisplayKind, text: string): Named {
   // is no reading, and neither is the digit after a point on a line of its own.
   const pointed = kept.some((row) => row.fraction);
   const rows = kept.filter(
-    (row, at) => row.digits && !row.fraction && !(kept[at - 1]?.text === "." && row.digits.length === 1),
+    (row, at) =>
+      row.unread || (row.digits && !row.fraction && !(kept[at - 1]?.text === "." && row.digits.length === 1)),
   );
   const values: Values = {};
   for (const name of names) {
@@ -174,7 +179,8 @@ export function nameAnswer(kind: DisplayKind, text: string): Named {
   const free = rows.filter((row) => !names.some((name) => name === row.label && values[name] !== undefined));
   if (free.some((row) => row.digits.length > 1)) {
     // Rows as the model gave them are numbers: each stands for the next name while it is in its range; the
-    // first that isn't ends it, and the rest is left to the person. A row is never cut again.
+    // first that isn't (an unread row too) ends it, and the rest is left to the person. A row is never cut
+    // again.
     for (const [at, name] of open.entries()) {
       const value = whole(free[at]?.digits);
       if (!inside(value, name) || upsideDown(kind, { ...values, [name]: value })) break;
@@ -184,7 +190,9 @@ export function nameAnswer(kind: DisplayKind, text: string): Named {
   }
   // A digit a line: the digits are cut. All the open names when exactly one cut fits; else as many from the top
   // as fit one way alone, but never one number alone from the top (a digit dropped would shift into it unseen).
-  const digits = free.map((row) => row.digits).join("");
+  // Only the digits above an unread row: what stands under it has lost its place.
+  const unread = free.findIndex((row) => row.unread);
+  const digits = (unread < 0 ? free : free.slice(0, unread)).map((row) => row.digits).join("");
   for (let count = open.length; count > 0 && digits; count -= 1) {
     if (count < open.length && count < 2) break;
     const wanted = open.slice(0, count);
@@ -200,7 +208,7 @@ export function nameAnswer(kind: DisplayKind, text: string): Named {
     // A cuff's whole reading with one extra beside it (a user or memory number: one digit at the very end, or
     // a zero and a digit that is none after the top pressure): the extra is dropped only when exactly one reading then
     // fits. Never where a point stood: what is extra there is not known.
-    if (count === open.length && kind === "cuff" && !pointed) {
+    if (count === open.length && kind === "cuff" && !pointed && unread < 0) {
       const without = new Set([digits.slice(0, -1)]);
       for (let at = 2; at < digits.length - 1; at += 1)
         if (digits[at] === "0" && digits[at + 1] !== "0")
@@ -296,6 +304,8 @@ function nameOne(kind: keyof typeof ONE, rows: Row[]): Named {
   // A unit beside one digit of a digit-a-line answer names no number by itself.
   const named = said.length === 1 && (said[0]?.digits.length ?? 0) > 1;
   const picked = named ? said : rows.filter((row) => !whole.includes(row.label));
+  // A number the model could not read among them: which digit is missing is not known.
+  if (picked.some((row) => row.unread)) return { values: {}, several: [] };
   // Rows are joined only when they are one number a digit a line; several whole numbers with no unit to
   // pick one (a scale's weight beside another measure) name nothing.
   if (picked.length > 1 && picked.some((row) => row.digits.length > 1)) return { values: {}, several: [] };

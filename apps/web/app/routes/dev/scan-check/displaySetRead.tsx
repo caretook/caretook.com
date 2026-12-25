@@ -12,7 +12,7 @@ import {
   TEXT_SETS_BUTTON,
 } from "./displaySetNames";
 import { isNativeApp } from "~/lib/native/platform";
-import { doneLine, makeFolders, readSet, readTextSet } from "./displaySetRun";
+import { doneLine, makeFolders, readSet, readTextSet, unmadeLine } from "./displaySetRun";
 
 // A measure, in the label check alone: the app's own reader (the plugin every build has, asked as the app asks
 // it) reads each picture of a set, a button a set, and what it said is written beside the pictures for the Mac
@@ -50,16 +50,21 @@ async function readStill(base64: string) {
 const readFull = async (base64: string) =>
   (await load()).TextCapture.readPicture({ data: base64, fast: false });
 
-/** At the label check's start: every set's folder made and guarded, so the Mac can send before any tap. */
-export async function makeSetFolders() {
-  if (!isNativeApp()) return;
+/**
+ * At the label check's start: every set's folder made and guarded, so the Mac can send before any tap. Answers a
+ * line to show when a folder could not be made or guarded (the Mac's send would refuse it), else nothing.
+ */
+export async function makeSetFolders(): Promise<string | null> {
+  if (!isNativeApp()) return null;
   try {
-    await makeFolders(
+    const unmade = await makeFolders(
       (await load()).DisplaySets,
       [...Object.values(DISPLAY_SETS), ...Object.values(TEXT_SETS)].map((set) => set.phone),
     );
+    return unmade ? unmadeLine(unmade) : null;
   } catch {
     // A build without the plugin: the buttons say so.
+    return null;
   }
 }
 

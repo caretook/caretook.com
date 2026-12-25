@@ -64,7 +64,8 @@ function Check() {
     onEnded: (why) => setStep({ failed: why }),
   });
   // The picture sets' folders, made at the start so the Mac can send to them before anything is tapped.
-  useEffect(() => void makeSetFolders(), []);
+  const [unmade, setUnmade] = useState<string | null>(null);
+  useEffect(() => void makeSetFolders().then(setUnmade), []);
   useEffect(() => {
     if (state === "running") times.current.started ??= Math.round(performance.now() - times.current.start);
   }, [state]);
@@ -172,6 +173,7 @@ function Check() {
       <div className="flex grow flex-col gap-4 overflow-y-auto bg-base-100 p-6 text-lg">
         <h1 className="text-xl font-semibold">Label check</h1>
         <p className="text-muted text-sm">Build {import.meta.env.VITE_SCAN_BUILD ?? "unknown"}</p>
+        {unmade && <p role="status">{unmade}</p>}
         {failed ? (
           <p>It stopped: {failed}. Close the app, open it and try again.</p>
         ) : step === "ready" ? (

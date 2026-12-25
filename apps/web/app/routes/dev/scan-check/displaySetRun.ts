@@ -66,7 +66,8 @@ export type SetDone =
 
 /**
  * Reads every picture of `folder` still to ask, the screen kept on from the start to whatever end: the kind
- * twice and the list three times, always, so both are scored on every picture.
+ * twice (a third time when those two differ, as the app asks) and the list three times, so both are scored on
+ * every picture.
  */
 export async function readSet(
   plugin: DisplaySetsPlugin,
@@ -208,14 +209,24 @@ export async function readTextSet(
   }
 }
 
-/** Makes each folder on the phone (the plugin makes and guards a folder it is asked about), so the Mac can send. */
-export async function makeFolders(plugin: DisplaySetsPlugin, folders: string[]): Promise<void> {
+/**
+ * Makes each folder on the phone (the plugin makes and guards a folder it is asked about), so the Mac can send.
+ * Answers how many it could not make or guard: the Mac's send would refuse those.
+ */
+export async function makeFolders(plugin: DisplaySetsPlugin, folders: string[]): Promise<number> {
+  let unmade = 0;
   for (const folder of folders)
-    await plugin.pictures({ folder, kind: "", asks: "" }).then(
-      () => undefined,
-      () => undefined,
+    unmade += await plugin.pictures({ folder, kind: "", asks: "" }).then(
+      (said) => ("failed" in said ? 1 : 0),
+      () => 1,
     );
+  return unmade;
 }
+
+/** What the label check says at its start when folders could not be made or guarded. */
+export const unmadeLine = (unmade: number): string =>
+  `${unmade} of the picture sets' folders couldn't be made or kept out of the phone's backups: ` +
+  "nothing can be sent to them. Close the app and open it again.";
 
 /** What a finished read says: counts only. */
 export function doneLine(done: Exclude<SetDone, Failed>): string {

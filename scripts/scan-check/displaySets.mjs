@@ -25,7 +25,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   DISPLAY_ANSWERS_KIND,
@@ -75,6 +75,17 @@ const APP_OWNER = 501;
 const phoneFolder = (set) => `Library/Application Support/${known(set).phone}`;
 const namesIn = (folder) => (existsSync(folder) ? readdirSync(folder).filter(isPhotoName).sort() : []);
 
+/**
+ * Whether the phone has `folder`, asked from the container's top down, so that every listing is of a folder
+ * that is there: a throw here is the phone not answering, never a folder missing.
+ */
+function reached(run, phone, folder) {
+  const parts = folder.split("/");
+  for (let depth = 2; depth <= parts.length; depth += 1)
+    if (filesOnPhone(run, phone, parts.slice(0, depth).join("/")) === null) return false;
+  return true;
+}
+
 /** Copies a set's pictures and notes to the phone, the ones it lacks. Says how many went and how many it has. */
 export function sendSet(run, phone, dir, set) {
   if (!known(set).sent) throw new Error(`${set} is the phone's own photos: there is nothing to send`);
@@ -89,8 +100,10 @@ export function sendSet(run, phone, dir, set) {
   let made = null;
   try {
     made = folderOnPhone(run, phone, phoneFolder(set));
-  } catch {
-    // The phone lists nothing for a parent that isn't there either: as no folder.
+  } catch (error) {
+    // The phone lists nothing for a parent that isn't there either: no folder, when the phone says so of the
+    // folders above; a phone that doesn't answer there either is said as that, never as a missing folder.
+    if (reached(run, phone, phoneFolder(set))) throw error;
   }
   if (!made || made.owner !== APP_OWNER || !made.excluded)
     throw new Error(
@@ -143,11 +156,15 @@ export function fetchSet(run, phone, dir, set, temp) {
   return { answers };
 }
 
+/** A file's JSON; nothing when the file isn't there. One that is there and can't be read is an error, by name. */
 const json = (file) => {
+  if (!existsSync(file)) return undefined;
   try {
     return JSON.parse(readFileSync(file, "utf8"));
   } catch {
-    return undefined;
+    throw new Error(
+      `${basename(file)} can't be read as JSON: nothing scored. Mend or remove it, then score again.`,
+    );
   }
 };
 
@@ -199,7 +216,7 @@ const emptyGroup = () => ({
  * display shows: `right` (given as sure, and right), `wrong` (GIVEN AS SURE AND WRONG: a wrong number, or one
  * where the display shows none), `markedRight` and `markedWrong` (given with a mark to look at), `empty` (left
  * to the person). Per picture: `whole` (every number sure and right), `partly` (some right, none wrong),
- * `anyWrong`, `nothing`. `kind`: what the two kind asks settle against the note's device (`none`: left to the
+ * `anyWrong`, `nothing`. A number given in the wrong unit counts as wrong, beside `unit`'s own count. `kind`: what the two kind asks settle against the note's device (`none`: left to the
  * person). `slow`: pictures whose asks, as the app makes them, sum to over the bar's seconds.
  */
 export function scoreSet(photos, truth) {
@@ -224,14 +241,17 @@ export function scoreSet(photos, truth) {
     if (!shown || !Array.isArray(shown.numbers) || !fields) continue;
     group.scored += 1;
     const named = nameDisplay(photo.device, texts(listRuns));
+    // A number in the wrong unit is a wrong number: the app would save it converted by that unit.
+    const unitWrong = !!(shown.unit && named.unit && named.unit !== shown.unit);
     let [right, wrong] = [0, 0];
     fields.forEach((field, at) => {
       const is = shown.numbers[at] === undefined ? undefined : Number(shown.numbers[at]);
       const value = named.values[field];
       const marked = named.look.includes(field);
+      const same = value === is && !unitWrong;
       if (value === undefined) group.numbers.empty += is === undefined ? 0 : 1;
-      else if (marked) group.numbers[value === is ? "markedRight" : "markedWrong"] += 1;
-      else if (value === is) right += 1;
+      else if (marked) group.numbers[same ? "markedRight" : "markedWrong"] += 1;
+      else if (same) right += 1;
       else wrong += 1;
     });
     group.numbers.right += right;
