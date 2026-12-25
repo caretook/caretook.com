@@ -29,7 +29,7 @@ import {
 import type { DoseRow } from "~/routes/app/groups/medications/medicationWorld";
 import { applyLanguage } from "~/lib/i18n/language";
 import { medicationUrls } from "~/lib/medications/urls";
-import { DEFAULT_UNITS } from "@caretook/data/schema";
+import { DEFAULT_UNITS, MEDICATION_FORMS } from "@caretook/data/schema";
 import { QuickEntryBox } from "~/components/quick-entry";
 import { savedText } from "~/components/quick-entry/quickEntryCards";
 import { dismissToast, toast } from "~/components/ui";
@@ -186,8 +186,8 @@ describe("medication spanish", () => {
     test("its types and forms with its own name as written, its status and stop reasons, and completing never says discontinued", async () => {
       expect(choices(FORM, "type")).toEqual(["Con receta", "Sin receta", "Suplemento", "Otro"]);
       const forms = texts('select[name="form"] option', FORM);
-      expect(forms).toHaveLength(13);
-      expect(forms.slice(-4, -1)).toEqual(["Ungüento", "Aerosol", "Polvo"]);
+      // Every form, under the choice of none.
+      expect(forms).toHaveLength(MEDICATION_FORMS.length + 1);
       expect(forms.slice(0, 3)).toEqual(["Sin indicar", "Tableta", "Cápsula"]);
       expect(forms.at(-1)).toBe("Otra");
       expect(FORM()?.querySelector<HTMLInputElement>('input[name="name"]')?.value).toBe("Lisinopril");

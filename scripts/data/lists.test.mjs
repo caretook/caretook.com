@@ -69,6 +69,19 @@ describe("the barcode table", () => {
     ]);
   });
 
+  it("gives an ointment, a spray and a powder the app's own form, as their printed words do (B-3897)", () => {
+    const skin = (code, form, route = "TOPICAL") =>
+      row(code, { DOSAGEFORMNAME: form, ROUTENAME: route, ACTIVE_INGRED_UNIT: "mg/g" });
+    const forms = barcodeLines([
+      skin("11111-222", "OINTMENT"),
+      skin("11111-333", "CREAM"),
+      skin("11111-444", "SPRAY, METERED", "NASAL"),
+      skin("11111-555", "POWDER"),
+      skin("11111-666", "POWDER, FOR SUSPENSION", "ORAL"),
+    ]).map((line) => line.split("\t")[3]);
+    expect(forms).toEqual(["ointment", "cream", "spray", "powder", "liquid"]);
+  });
+
   it("leaves out a code that could be another product's, one it doesn't keep included", () => {
     const sunscreen = { SUBSTANCENAME: "AVOBENZONE" };
     expect(barcodeLines([row("1111-2222"), row("11112-222", { PROPRIETARYNAME: "Other" })])).toEqual([]);
