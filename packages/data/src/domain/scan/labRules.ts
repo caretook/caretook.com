@@ -289,10 +289,18 @@ function datesIn(rows: readonly PageRow[]): Dated[] {
           // So they do under a line of words alone, which they may end ("Consent" over "Obtained: ..."): what
           // was obtained is nobody's to guess, and the day is asked.
           const over = at > 0 && pageOn(rows[at - 1]) === pageOn(row) ? rows[at - 1]!.text.trim() : "";
+          // "Date" before the word is the name's own ("Consent Date Obtained:"): on its line what counts is what
+          // stands before the whole name, and a sample's own word there is the sample's ("Specimen date
+          // obtained:"). Under a line of words only the bare word may be that line's end.
+          const name = inLine[0].replace(/^[^\p{L}]+/u, "");
           if (
-            /^(?:obtained|taken|tomad[oa])/.test(inLine[0].replace(/^[^\p{L}]+/u, "")) &&
-            (/\p{L}$/u.test(before) ||
-              (!before && /^\p{L}[^\d:]*$/u.test(over) && over.split(" ").length <= 4))
+            (/^(?:date (?:and time )?)?(?:obtained|taken|tomad[oa])/.test(name) &&
+              /\p{L}$/u.test(before) &&
+              !/^(?:specimen|sample)$/.test(before)) ||
+            (/^(?:obtained|taken|tomad[oa])/.test(name) &&
+              !before &&
+              /^\p{L}[^\d:]*$/u.test(over) &&
+              over.split(" ").length <= 4)
           )
             continue;
           const raw = lower(row.text);

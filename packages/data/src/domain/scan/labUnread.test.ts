@@ -3751,4 +3751,38 @@ describe("more wordings of the day a sample was taken", () => {
         said,
       ).toBe(true);
   });
+
+  it("what was obtained or taken is no sample with the name's own 'date' before the word either, on one line or in two cells", () => {
+    const TABLE = "Test\tResult\tUnits\tReference Range\nGlucose\t95\tmg/dL\t70-99";
+    const days = (said: string) =>
+      readAsIs(pastedText(`${said}\n${TABLE}`)).map((row) => [row.reading.values.day, row.doubt ?? ""]);
+    const NAMES = [
+      ["Obtained", "Date Obtained", "Date and Time Obtained", "Obtained on", "Date Obtained on"],
+      ["Taken", "Date Taken", "Date and Time Taken", "Taken on"],
+    ].flat();
+    const WHAT = ["Consent", "Signature", "Photo", "History", "Order", "Referral", "Weight", "Questionnaire"];
+    // Every wording of the two words, after every word that is no sample's: nothing ticks.
+    for (const name of NAMES)
+      for (const what of WHAT)
+        for (const said of [`${what} ${name}: 03/14/2026`, `${what}\t${name}: 03/14/2026`])
+          expect(
+            days(said).every(([, doubt]) => !!doubt),
+            said,
+          ).toBe(true);
+    for (const said of ["Consentimiento\tTomada el: 14/03/2026", "Firma tomada el: 14/03/2026"])
+      expect(
+        days(said).every(([, doubt]) => !!doubt),
+        said,
+      ).toBe(true);
+    // The name alone, or after a sample's own word, is still the day.
+    for (const said of [
+      "Date obtained: 03/14/2026",
+      "Date Taken: 03/14/2026",
+      "Date and time obtained: 03/14/2026",
+      "Specimen date obtained: 03/14/2026",
+      "Sample date taken: 03/14/2026",
+      "Specimen obtained: 03/14/2026",
+    ])
+      expect(days(said), said).toEqual([["2026-03-14", ""]]);
+  });
 });
