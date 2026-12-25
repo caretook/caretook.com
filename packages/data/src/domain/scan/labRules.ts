@@ -111,16 +111,23 @@ export function labDay(text: string, foreign = foreignDates, order = saidOrder):
 }
 
 /**
- * The order a report says its dates are written in ("Dates are day/month/year", "DD/MM/YYYY", "MM/DD/YYYY" in
- * a heading or a note): set for the length of one report's reading. Null when it says none, or both.
+ * The order a page says its dates are written in ("Dates are day/month/year", "DD/MM/YYYY", "MM/DD/YYYY" in a
+ * heading or a note): the one of the row being read, set for the length of one read. It holds for its own
+ * page: another page of the file may be another report's. Null when the page says none, or both.
  */
 let saidOrder: "us" | "dmy" | null = null;
+/** Each page's said order, by its number. */
+let saidOrders: ReadonlyMap<number, "us" | "dmy" | null> | undefined;
+/** Takes up the said order of the page a row stands on. */
+const onPage = (row: PageRow | undefined) => {
+  saidOrder = saidOrders?.get(row?.cells[0]?.page ?? 0) ?? null;
+};
 const SAYS_DMY =
   /(?:^|[^\p{L}])(?:dd?[/.-]mm?[/.-](?:yy(?:yy)?|aa(?:aa)?)|(?:day|dia)[/ ,-]+(?:month|mes)[/ ,-]+(?:year|ano))(?!\p{L})/u;
 const SAYS_US =
   /(?:^|[^\p{L}])(?:mm?[/.-]dd?[/.-](?:yy(?:yy)?|aa(?:aa)?)|(?:month|mes)[/ ,-]+(?:day|dia)[/ ,-]+(?:year|ano))(?!\p{L})/u;
 const orderSaid = (lines: readonly { text: string }[]) => {
-  const said = lines.map(({ text }) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase());
+  const said = lines.map(({ text }) => lower(text));
   const [dmy, us] = [said.some((line) => SAYS_DMY.test(line)), said.some((line) => SAYS_US.test(line))];
   return dmy === us ? null : dmy ? "dmy" : "us";
 };
@@ -214,6 +221,7 @@ const ownUs = (source: string) => {
 function datesIn(rows: readonly PageRow[]): Dated[] {
   const found: Dated[] = [];
   rows.forEach((row, at) => {
+    onPage(row);
     const cells = row.cells.map((cell) => foldLine(cell.text));
     const line = cells.join(" ");
     DATE_NAMES.forEach((names, rank) => {
@@ -287,6 +295,7 @@ function datesIn(rows: readonly PageRow[]): Dated[] {
   // whatever word leads it: the least sure, and never a birth date or when the page was printed or sent.
   rows.forEach((row, at) => {
     if (found.some((one) => one.row === at)) return;
+    onPage(row);
     const line = foldLine(row.text);
     const heading = new RegExp(
       `^\\p{L}[\\p{L} ,.:'-]*?[ :,-](${DATE})(?:[ ,]+(?:at )?\\d{1,2}:\\d{2}(?: ?[ap]m)?)?$`,
@@ -587,19 +596,28 @@ type Table = {
   asksDays?: boolean;
 };
 
+/** A date all in digits as it reads in one order alone: null where that order can't be meant. */
+const strictDay = (head: string, order: "us" | "dmy") => {
+  const digits = /^(\d+)[-/.](\d+)[-/.]\d+$/.exec(head);
+  const month = digits ? Number(digits[order === "us" ? 1 : 2]) : 1;
+  return month > 12 ? null : labDay(head, false, order);
+};
 /**
- * The order a table's date columns are written in, where their heads read two ways and the report says none:
- * the one that puts the columns in time order (three or more, old to new or new to old) when only one does.
- * Null: nothing proves it.
+ * The order a table's date columns are written in, where their heads read two ways and the page says none:
+ * month first, as a U.S. report writes them, unless time speaks against it: three columns or more that run
+ * in no time order month first (old to new or new to old). Then day first where they run in order so, else
+ * null: nothing proves it.
  */
 function columnOrder(heads: readonly string[]): "us" | "dmy" | null {
-  const read = (order: "us" | "dmy") => heads.map((head) => labDay(head, false, order));
-  const [us, dmy] = [read("us"), read("dmy")];
-  const runs = (days: readonly (string | null)[]) =>
-    days.length >= 3 &&
-    days.every(Boolean) &&
-    (days.every((day, i) => !i || day! > days[i - 1]!) || days.every((day, i) => !i || day! < days[i - 1]!));
-  return runs(us) === runs(dmy) ? null : runs(us) ? "us" : "dmy";
+  const runs = (order: "us" | "dmy") => {
+    const days = heads.map((head) => strictDay(head, order));
+    return (
+      days.every(Boolean) &&
+      (days.every((day, i) => !i || day! > days[i - 1]!) || days.every((day, i) => !i || day! < days[i - 1]!))
+    );
+  };
+  if (heads.length < 3 || runs("us")) return "us";
+  return runs("dmy") ? "dmy" : null;
 }
 
 /** Dates a column with no heading known for the tests' names: the first column, under a word nobody knows. */
@@ -640,9 +658,11 @@ const tableOf = (row: PageRow): Table | null => {
   // they keep the day read month first, in doubt (a pick for the page would put every column on one day).
   const twoWay = dated.some(([, head]) => labDay(head, false, "us") !== labDay(head, false, "dmy"));
   const proved = twoWay && !saidOrder ? columnOrder(dated.map(([, head]) => head)) : null;
-  const order = saidOrder ?? proved;
-  // Where what was scanned shows another order may be meant, an unproved head gives no day, as any date.
-  const asksDays = twoWay && !order && !foreignDates && !spanish;
+  // Where what was scanned shows another order may be meant, month first is nobody's to assume: only what
+  // the page says or the columns' own time order proves. An unproved head gives no day there, as any date.
+  const foreign = foreignDates || spanish;
+  const order = saidOrder ?? (foreign && proved === "us" ? null : proved);
+  const asksDays = twoWay && !order && !foreign;
   const days = new Map(
     dated.map(([column, head]) => [column, order ? labDay(head, false, order) : labDay(head)]),
   );
@@ -1015,7 +1035,10 @@ const FOOTNOTED = /^(.*\p{L}{2}\S*) ([a-z])$/u;
 const FOOTNOTE_LINE = /^([a-z])[).:]?\s+(\p{Lu}.*)$/u;
 /** A line that explains the page, and so is no part of a name: a footnote, a legend, the order of its dates. */
 const explains = (row: PageRow) =>
-  FOOTNOTE_LINE.test(row.text.trim()) || !!legendOf([row]) || saysOrder(row.text);
+  // A footnote by its length: "e Antigen" under "Hepatitis B" is a name's end.
+  (FOOTNOTE_LINE.test(row.text.trim()) && row.text.trim().split(/\s+/).length >= 3) ||
+  !!legendOf([row]) ||
+  saysOrder(row.text);
 /** A line that holds a test and its value with no header over it, by its shape; null for any other line. */
 const NAME_MARK = /(?:^| )(?:\(?(?:H|HH|L|LL)\)?|High|Low|HIGH|LOW|Abnormal|ABNORMAL|\*{1,2}|[↑↓]{1,2})$/;
 function shapeRow(row: PageRow, spanish: boolean, labels: ReadonlySet<string> = NO_LABELS): Loose | null {
@@ -2106,7 +2129,11 @@ function readOne(text: ScanText, notUs: boolean): ScanRow<LabKey>[] {
   const rows = pageRows(text);
   // A placed table's header is a row of cells, each a line of its own to the scan.
   foreignDates = notUs || hasSpanishDate(text.lines) || hasSpanishDate(rows);
-  saidOrder = orderSaid(text.lines);
+  // A page that says day first shows another order may be meant on the file's other pages too: they ask.
+  const paged = new Map<number, { text: string }[]>();
+  for (const line of text.lines) paged.set(line.page ?? 0, [...(paged.get(line.page ?? 0) ?? []), line]);
+  saidOrders = new Map([...paged].map(([page, lines]) => [page, orderSaid(lines)]));
+  foreignDates ||= [...saidOrders.values()].includes("dmy");
   // A legend explains its own page's marks: another report in the file may mean something else by the same one.
   const pages = new Map<number, PageRow[]>();
   for (const row of rows) {
@@ -2119,6 +2146,7 @@ function readOne(text: ScanText, notUs: boolean): ScanRow<LabKey>[] {
   } finally {
     foreignDates = false;
     saidOrder = null;
+    saidOrders = undefined;
     pageLegend = undefined;
     legends = undefined;
   }
@@ -2144,7 +2172,7 @@ export const labDaySaid = (rows: readonly ScanRow<LabKey>[], day?: string): Scan
   });
 
 function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
-  const tables = rows.map(tableOf);
+  const tables = rows.map((row) => (onPage(row), tableOf(row)));
   const pageSpanish = tables.some((table) => table?.spanish) ? true : tables.some(Boolean) ? false : null;
   const looseSpanish = rows.some((row) => SPANISH_LINE.test(foldHead(row.text)));
   // A date's name that heads a column of dates names no day for the page.
@@ -2267,6 +2295,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       fields?: readonly LabKey[];
     } = {},
   ) => {
+    onPage(rows[at]);
     // A unit printed in brackets after the name ("Iron (ug/dL)") is the row's unit, not the name's end. One
     // that is a medicine's or a body's shows the row to be no lab value, unless a range says it is one.
     const parted =
@@ -2287,7 +2316,8 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     // A sign after a name that the legend gives another meaning ("Potassium *": sent out) is no part of it.
     const noted = new RegExp(`^(.*\\S)\\s*(${SIGN})$`).exec(bounded.name ?? "");
     // A lone small letter after a name is a footnote's mark where the page has that letter's footnote ("a
-    // Performed at a reference laboratory"): off the name, and a flag where the footnote's words say one.
+    // Performed at a reference laboratory"): off the name. Its words set no flag (they may tell of the test,
+    // not of this value); where they speak of one the row's own flag doesn't show, the flag is for a look.
     const lettered = FOOTNOTED.exec(bounded.name ?? "");
     const footnote = lettered ? footnotes.get(`${pageOf(at)} ${lettered[2]}`) : undefined;
     const footFlag = footnote === undefined ? "note" : meant(footnote);
@@ -2295,7 +2325,6 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       ...bounded,
       ...(noted && pageLegend?.get(noted[2]!) === "note" && { name: noted[1]! }),
       ...(lettered && footnote !== undefined && { name: lettered[1]! }),
-      ...(footFlag !== "note" && !bounded.flag && { flag: footFlag }),
     };
     if (unexplained) delete values.flag;
     // A block's own date line stands under its name; a date column's day is its values' own.
@@ -2322,7 +2351,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     const fields: LabKey[] = [
       ...(more.fields ?? []),
       ...(mixed ? ["day" as const] : []),
-      // A flag column's mark against what the footnote says is a flag for a look.
+      // A footnote that speaks of a flag the row doesn't show: the flag is for a look.
       ...(unexplained || (footFlag !== "note" && values.flag !== footFlag) ? ["flag" as const] : []),
       ...(/[,(/-]$/.test(title) ||
       // A flag's mark at a name's end is the row's flag printed in the name's cell, not a test's name.
@@ -2384,6 +2413,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
   for (let at = 0; at < rows.length; at++) {
     const row = rows[at]!;
     pageLegend = legends?.get(pageOf(at));
+    onPage(row);
     if (tables[at]) {
       table = tables[at]!;
       across = null;

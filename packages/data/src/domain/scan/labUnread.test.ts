@@ -1760,16 +1760,51 @@ describe("what a blind set found: the order a report's dates are written in, and
     ]);
   });
 
-  it("date columns that fit both orders, or neither, with nothing said keep each its day as read, in doubt", () => {
+  it("with nothing said, date columns are read month first, sure: two of them, or any that run in time order so", () => {
     for (const heads of [
-      ["01/02/2026", "02/03/2026", "03/04/2026"],
       ["03/04/2026", "05/06/2026"],
-      ["05/01/2026", "01/05/2026", "03/02/2026"],
+      ["01/02/2026", "02/03/2026", "03/04/2026"],
     ])
       expect(
-        opened(...TREND(...heads)).map(([, , day, doubt]) => [!!day, doubt]),
+        opened(...TREND(...heads)).map(([, , day, doubt]) => [day, doubt]),
         heads.join(),
-      ).toEqual(heads.map(() => [true, "day"]));
+      ).toEqual(heads.map((head) => [`2026-${head.slice(0, 2)}-${head.slice(3, 5)}`, false]));
+    // A head that can only be month first is no proof of day first for the others.
+    expect(
+      opened(...TREND("01/15/2026", "02/03/2026", "03/04/2026")).map(([, , day, doubt]) => [day, doubt]),
+    ).toEqual([
+      ["2026-01-15", false],
+      ["2026-02-03", false],
+      ["2026-03-04", false],
+    ]);
+  });
+
+  it("three date columns that run in time order neither way keep each its day as read, in doubt", () => {
+    expect(
+      opened(...TREND("05/01/2026", "01/05/2026", "03/02/2026")).map(([, , day, doubt]) => [day, doubt]),
+    ).toEqual([
+      ["2026-05-01", "day"],
+      ["2026-01-05", "day"],
+      ["2026-03-02", "day"],
+    ]);
+  });
+
+  it("what a page says of its dates' order holds for that page: on the file's other pages a date that reads two ways asks", () => {
+    const pages = (...texts: string[][]) =>
+      readAsIs({
+        lines: texts.flatMap((lines, page) => typed(...lines).map((line) => ({ ...line, page }))),
+        barcodes: [],
+      }).map((row) => [row.reading.values.name, row.reading.values.day, row.reading.unsure.join()]);
+    const table = (name: string) => ["Test\tResult\tUnits\tReference Range", `${name}\t4.1\tg/dL\t3.5-5.0`];
+    expect(
+      pages(
+        ["All dates DD/MM/YYYY", "Collected: 03/04/2026", ...table("Albumin")],
+        ["Collected: 05/06/2026", ...table("Globulin")],
+      ),
+    ).toEqual([
+      ["Albumin", "2026-04-03", ""],
+      ["Globulin", undefined, "day"],
+    ]);
   });
 
   it("a footnote's lone letter after a name is off the name where the page has its footnote, else the name is for a look", () => {
@@ -1792,6 +1827,25 @@ describe("what a blind set found: the order a report's dates are written in, and
       ["Sodium", null, ""],
       ["Chloride", null, ""],
     ]);
+    // A footnote's words set no flag; one that speaks of a flag the row doesn't show leaves the flag for a look.
+    expect(
+      page("a This assay may give abnormal results with biotin", "b Calculated value").slice(0, 2),
+    ).toEqual([
+      ["Albumin", null, "flag"],
+      ["Calcium", null, ""],
+    ]);
+    // Two words under a row may be the end of its name: no footnote.
+    expect(
+      readAsIs({
+        lines: typed(
+          "Collected: 03/14/2026",
+          "Test\tResult\tFlag\tUnits\tReference",
+          "Hepatitis B\tNegative\t\t\tNegative",
+          "e Antigen",
+        ),
+        barcodes: [],
+      }).map((row) => [row.reading.values.name, row.reading.unsure.join()]),
+    ).toEqual([["Hepatitis B e Antigen", "name"]]);
     // No footnote for the letter: nothing says what it is.
     expect(page("b Calculated value").slice(0, 2)).toEqual([
       ["Albumin a", null, "name"],
