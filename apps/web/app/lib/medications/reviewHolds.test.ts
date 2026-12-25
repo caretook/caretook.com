@@ -303,6 +303,16 @@ const HELD: Record<string, string[][]> = {
     ["Lisinopril 10 mg", "Take 1 tablet daily", "Levothyroxine 50 mcg"],
     ["Metformin 500 mg", "Take 1 tablet twice daily", "Atorvastatin 20 mg", "Take 1 tablet at bedtime"],
   ],
+  "a line that went on in a row's directions": [
+    [
+      "Metformin 500 mg - 1 tablet twice daily",
+      "Lisinopril 10 mg tablet Take 1 tablet daily",
+      "for one week only",
+    ],
+  ],
+  "words after a row's directions that may be said of any row": [
+    ["Metformin 500 mg - 1 tablet twice daily", "Lisinopril 10 mg - 1 tablet daily - not hers"],
+  ],
   "a sentence about a listed medicine": [
     [
       "Lisinopril 10 mg tablet Take 1 tablet daily",

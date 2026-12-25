@@ -1002,6 +1002,8 @@ type Block = {
   strayOnly: boolean;
   /** Words went into the reason that the page doesn't say are one. */
   loose: boolean;
+  /** Those words, as printed. */
+  looseText: readonly string[];
 };
 
 /** The values a label's rules read of a block. */
@@ -1480,6 +1482,8 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
     const excused: string[] = [];
     /** Words went into the reason that the page doesn't say are one: they may say anything. */
     let loose = false;
+    /** Those words, as printed: the lines that hold them hold the page with any other line of the entry's. */
+    const looseText: string[] = [];
     /** What it is taken for, as the page says beside it. */
     const reasons: string[] = [];
     /**
@@ -1505,7 +1509,10 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
       // cell that went whole into it, under a column the list names for it, is proved and in no doubt.
       // But one the page names itself and that is plain by its shape is read as printed, and costs no look.
       if (!proved && !(named && isPlainReason(value))) doubted.add("reason");
-      if (!sure) loose = true;
+      if (!sure) {
+        loose = true;
+        looseText.push(value);
+      }
       return true;
     };
     /**
@@ -1847,8 +1854,10 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
             !COUNT.test(text) &&
             !isPlain(text) &&
             !(WANTS_NEXT.test(over.text) && !TELLS.test(text))
-          )
+          ) {
             loose = true;
+            looseText.push(text);
+          }
           kept.push({ text, line });
         }
       }
@@ -2200,6 +2209,7 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
       stray: left || loose,
       strayOnly: (left || loose) && !unsure && !nothingBeside,
       loose,
+      looseText,
     };
   };
 
@@ -3035,6 +3045,8 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
       !isRelease(token) &&
       !isSalt(token) &&
       lists.matchName(token) === null;
+    /** The printed lines whose words went into a value that the page doesn't say is theirs. */
+    const looseRows = block.looseText.map((text) => one.entry.find((row) => row.text.includes(text)));
     if (!stopped && (block.loose || marked || over.some(speaks))) {
       // The printed lines that hold such a word; all of the entry's where none can be told.
       const spoken = new Set(over.filter(speaks));
@@ -3054,7 +3066,13 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
         // The whole line: words that went into a value may point too ("… in place of the one above").
         !TELLS.test(held[0]!.text) &&
         !saysChange(held[0]!.text);
-      if (!own) untie(on, "unread", ...(held.length ? held : one.entry).map((row) => row.text));
+      // A line whose words went into a value is in no left-over word, nor is a mark: with either, every line
+      // of the entry holds the page, the medicine's own first, whatever other line of it has words left over.
+      const lines =
+        held.length && !marked && looseRows.every((row) => row !== undefined && held.includes(row))
+          ? held
+          : one.entry;
+      if (!own) untie(on, "unread", ...lines.map((row) => row.text));
     }
     // A row that proves nothing of a medicine (no listed name, no strength, no form) took its lines only by
     // their shape. Where its words read as a sentence, or nothing says how it is taken, the lines may say
@@ -3143,7 +3161,12 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
     ) {
       const mine = new Set(Object.values(values).flatMap((value) => tokens(value ?? "")));
       const held = one.entry.filter((row) => tokens(row.text).some((token) => over.includes(token)));
-      if (held.every((row) => row !== one.entry[0] && !tokens(row.text).some((token) => mine.has(token))))
+      if (
+        held.length > 0 &&
+        // A line that went on in a value is inside it: no left-over word shows it, and no aside stands for it.
+        looseRows.every((row) => row !== undefined && held.includes(row)) &&
+        held.every((row) => row !== one.entry[0] && !tokens(row.text).some((token) => mine.has(token)))
+      )
         strayLines.set(
           found.length,
           held.map((row) => row.text.trim()),
@@ -3328,6 +3351,8 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
     const { doubt: _d, why: _w, byField: _b, ...rest } = first;
     found[twin] = {
       ...rest,
+      // A value either place leaves in doubt is in doubt in the one row.
+      reading: { ...first.reading, unsure: [...new Set([...first.reading.unsure, ...row.reading.unsure])] },
       source: [first.source, row.source].join("\n"),
       entries: (first.entries ?? 1) + (row.entries ?? 1),
       ...(worse?.doubt && { doubt: worse.doubt }),

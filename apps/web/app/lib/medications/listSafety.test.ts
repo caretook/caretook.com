@@ -565,6 +565,73 @@ describe("a hold that a later pass must not lose", () => {
     expect(page("Her sister visits on the weekend with the grandkids")?.doubt).toBe("unsure");
   });
 
+  const INNOCENT = "Her sister visits on the weekend with the grandkids";
+  /** Whether a row waits only on an aside, which one tap waves off. */
+  const waitsOnAside = (row: ReturnType<typeof rowsOf>[number]) =>
+    row.doubt === "page" && row.why?.kind === "aside" && !row.why.order;
+
+  it.each(["for one week only", "at noon too", "while in hospital"])(
+    "keeps a row in doubt for a line that went on in its directions, beside an aside in the same block (%s)",
+    (line) => {
+      const page = (...after: string[]) =>
+        rowsOf(
+          "Metformin 500 mg - 1 tablet twice daily",
+          "Lisinopril 10 mg tablet Take 1 tablet daily",
+          line,
+          ...after,
+        );
+      const lisinopril = (rows: ReturnType<typeof rowsOf>) =>
+        rows.find(({ reading }) => reading.values.name === "Lisinopril");
+      expect(lisinopril(page())?.doubt).toBe("unsure");
+      for (const after of [[INNOCENT], [INNOCENT, "Atorvastatin 20 mg - 1 tablet at bedtime"]]) {
+        const rows = page(...after);
+        expect(lisinopril(rows)?.doubt).toBe("unsure");
+        // The line is still one that holds the page: no tap on the innocent one frees a row.
+        expect(rows.filter(waitsOnAside)).toEqual([]);
+        expect(rows.flatMap((row) => row.why?.lines ?? [])).toContain(line);
+      }
+    },
+  );
+
+  it.each(["not hers", "belongs to Ben", "ran out in May", "trial only"])(
+    "keeps the page held for words after a row's directions, beside an aside in the same block (%s)",
+    (words) => {
+      const line = `Lisinopril 10 mg - 1 tablet daily - ${words}`;
+      const metformin = (...after: string[]) =>
+        rowsOf("Metformin 500 mg - 1 tablet twice daily", line, ...after).find(
+          ({ reading }) => reading.values.name === "Metformin",
+        );
+      expect(metformin()?.why?.lines).toContain(line);
+      const beside = metformin(INNOCENT);
+      expect(beside?.doubt).toBe("page");
+      expect(beside && waitsOnAside(beside)).toBe(false);
+      expect(beside?.why?.lines).toContain(line);
+    },
+  );
+
+  it("keeps a value in doubt on a medicine printed twice, whichever page says it first", () => {
+    const first = ["Lisinopril 10 mg", "Metformin 500 mg"];
+    const second = [
+      "Atorvastatin 20 mg - 1 tablet at bedtime",
+      "Glipizide 5 mg - 1 tablet daily",
+      "Lisinopril 10 mg",
+      INNOCENT,
+    ];
+    const read = (...pages: string[][]) =>
+      target
+        .readRows({
+          lines: pages.flatMap((lines, page) => lines.map((text) => ({ text, page }))),
+          barcodes: [],
+        })
+        .find(({ reading }) => reading.values.name === "Lisinopril");
+    // Alone, the second page's row waits for its directions.
+    expect(read(second)?.reading.unsure).toContain("directions");
+    for (const row of [read(first, second), read(second, first)]) {
+      expect(row?.entries).toBe(2);
+      expect(row?.reading.unsure).toContain("directions");
+    }
+  });
+
   it.each(["She never started metformin.", "He hasn't started metformin yet", "She started metformin."])(
     "keeps a sentence's hold on its medicine's row though one of its values is answered (%s)",
     (sentence) => {
