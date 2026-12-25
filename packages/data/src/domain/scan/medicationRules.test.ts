@@ -2042,6 +2042,8 @@ describe("the form a label's words say, each beside its neighbours", () => {
     ["POWDER", "powder", "other"],
     ["TOPICAL PWD", "powder", null],
     ["POLVO", "powder", null],
+    ["ATOMIZADOR NASAL", "spray", null],
+    ["POLVO PARA INHALACIÓN", "inhaler", null],
     ["POWDER FOR ORAL SUSPENSION", null, null],
     ["POWDER FOR SUSPENSION", null, null],
     ["CREAM", "cream", "cream"],

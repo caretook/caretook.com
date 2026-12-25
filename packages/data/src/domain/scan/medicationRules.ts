@@ -256,6 +256,8 @@ const SPANISH_FORMS: Record<string, MedicationForm> = {
   parche: "patch",
   parches: "patch",
   inhalador: "inhaler",
+  inhalacion: "inhaler",
+  atomizador: "spray",
   gotas: "drops",
   crema: "cream",
   unguento: "ointment",
