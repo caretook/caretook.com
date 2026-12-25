@@ -132,6 +132,10 @@ describe("one answer's numbers", () => {
     expect(nameAnswer("scale", "?\n172.4 lb").values).toEqual({ weight: 172.4 });
     // Beside one number read whole, an unread line is another number: the one read stands.
     expect(nameAnswer("thermometer", "98.6\n?").values).toEqual({ temperature: 98.6 });
+    // Above it, the unread line may be the number's own head: nothing is named.
+    expect(nameAnswer("scale", "?\n72.4").values).toEqual({});
+    // A unit beside an unread number is not the neighbour's.
+    expect(nameAnswer("scale", "70.5\n? lb")).toEqual({ values: { weight: 70.5 }, several: [] });
   });
 
   it("gives no bottom pressure as sure when every answer left it unread", () => {

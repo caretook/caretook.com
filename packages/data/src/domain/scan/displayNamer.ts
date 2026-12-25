@@ -299,15 +299,19 @@ const ONE = {
 function nameOne(kind: keyof typeof ONE, rows: Row[]): Named {
   const { field, units, name } = ONE[kind];
   const isUnit = (label: Label | null): label is DisplayUnit => units.some((unit) => unit === label);
-  const said = rows.filter((row) => isUnit(row.label));
+  // A unit beside a number the model could not read is that number's, never a neighbour's.
+  const said = rows.filter((row) => !row.unread && isUnit(row.label));
   const whole: readonly (Label | null)[] = ["systolic", "diastolic", "heartRate", "spo2"];
   // A unit beside one digit of a digit-a-line answer names no number by itself.
   const named = said.length === 1 && (said[0]?.digits.length ?? 0) > 1;
   const all = named ? said : rows.filter((row) => !whole.includes(row.label));
   const picked = all.filter((row) => !row.unread);
-  // An unread line among the digits of one number: which digit is missing is not known. Beside one number
-  // read whole it is another number on the screen, and takes nothing from that one.
-  if (picked.length !== all.length && picked.length > 1) return { values: {}, several: [] };
+  // An unread line among the digits of one number, or above the one number read (its head may be what was
+  // not read): nothing is named. Under one number read whole it is another number on the screen.
+  const unread = all.findIndex((row) => row.unread);
+  const last = picked.at(-1);
+  if (unread >= 0 && (picked.length > 1 || (last && unread < all.indexOf(last))))
+    return { values: {}, several: [] };
   // Rows are joined only when they are one number a digit a line; several whole numbers with no unit to
   // pick one (a scale's weight beside another measure) name nothing.
   if (picked.length > 1 && picked.some((row) => row.digits.length > 1)) return { values: {}, several: [] };
