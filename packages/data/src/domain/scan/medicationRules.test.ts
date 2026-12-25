@@ -767,6 +767,67 @@ describe("medicationTarget's rules, filling first", () => {
     expect(fill("Birch Pretend", "Drugs 555-0167").pharmacyName).toBe("Birch Pretend Drugs");
   });
 
+  it("never joins a prescriber or a pharmacy with a row that only comes next: another column's, or other print", () => {
+    const at = (text: string, x: number, y: number, height = 14): ScanLine => ({
+      text,
+      box: { x, y, width: 8 * text.length, height },
+    });
+    // Small print under another column, the patient's row under the first column, a word beside it on its own row.
+    expect(
+      fill(at("Refills: 4", 0, 100), at("Dr. Sam Pretend", 300, 100), at("KEEP COLD ALWAYS", 0, 118, 9))
+        .prescriberName,
+    ).toBe("Dr. Sam Pretend");
+    expect(
+      fill(at("Rx 4420917", 0, 100), at("Dr. E. Madeup", 300, 100), at("Mrs. Ann Example", 0, 118))
+        .prescriberName,
+    ).toBe("Dr. E. Madeup");
+    expect(
+      fill(at("Prescriber: Lee Sample, FNP", 0, 100), at("Written", 300, 100), at("QTY: 30", 0, 118))
+        .prescriberName,
+    ).toBe("Lee Sample, FNP");
+    // A strip down the side prints the pharmacy over two rows, the patient's name beside the first.
+    expect(
+      fill(at("LOWLAND", 0, 0), at("MADEUP, ANN", 160, 0), at("PHARMACY", 0, 18), at("Rx# 58-20931", 160, 18))
+        .pharmacyName,
+    ).toBe("LOWLAND PHARMACY");
+    // A row that does go on under itself still does.
+    expect(
+      fill(at("Prescriber: DR. R.", 0, 100), at("QTY: 30", 300, 100), at("PLACEHOLDER", 0, 118))
+        .prescriberName,
+    ).toBe("DR. R. PLACEHOLDER");
+  });
+
+  it("never keeps a heading's word as part of a prescriber's name", () => {
+    expect(fill("PRSCBR: A. PRETEND, MD").prescriberName).toBe("A. PRETEND, MD");
+    expect(fill("MD: C. MADEUP", "QTY: 30").prescriberName).toBe("C. MADEUP");
+    expect(fill("Kara Sample, APRN", "QTY: 30").prescriberName).toBe("Kara Sample, APRN");
+  });
+
+  it("knows the words a label says a shop, a count, a number and a form by", () => {
+    expect(fill("MAPLE EXAMPLE DRUG", "QTY: 30").pharmacyName).toBe("MAPLE EXAMPLE DRUG");
+    expect(fill("Birch Pretend Drug Co.", "QTY: 30").pharmacyName).toBe("Birch Pretend Drug Co");
+    expect(fill("SAMPLEFIELD MARKET RX", "RX 4420917")).toMatchObject({
+      pharmacyName: "SAMPLEFIELD MARKET RX",
+      rxNumber: "4420917",
+    });
+    expect(fill("Pretend Street Chemists & Gifts").pharmacyName).toBe("Pretend Street Chemists & Gifts");
+    // A shop that says it is a pharmacy is that one; a sentence, a heading or a medicine's row is none.
+    expect(fill("MAPLE EXAMPLE PHARMACY", "GENERIC DRUG CO").pharmacyName).toBe("MAPLE EXAMPLE PHARMACY");
+    expect(fill("Drug Facts", "DRUG: LISINOPRIL", "KEEP THIS DRUG AWAY").pharmacyName).toBeUndefined();
+    expect(fill("RX ONLY", "LISINOPRIL DRUG").pharmacyName).toBeUndefined();
+
+    expect(fill("LISINOPRIL 10 MG TABLET", "#30").quantity).toBe("30");
+    expect(fill("Lisinopril 10 mg Tab   #45").quantity).toBe("45");
+    // A shop's own number is no count.
+    expect(fill("MAPLE EXAMPLE PHARMACY #227", "LISINOPRIL 10 MG TABLET").quantity).toBeUndefined();
+
+    expect(fill("No. 44817", "LISINOPRIL 10 MG TABLET").rxNumber).toBe("44817");
+    expect(fill("No 7719", "RX# 4420917").rxNumber).toBe("4420917");
+
+    expect(fill("INSULIN EXAMPLE 100 UNITS/ML PEN").form).toBe("injection");
+    expect(fill("ESTRADIOL 0.05 MG/24 HR PATCH")).toMatchObject({ strength: "0.05 mg/24 hr", form: "patch" });
+  });
+
   // Wholly made up, in the layout a turning bottle gives: directions in large print over three rows, small print
   // beside and between them, rows read twice, a time grid, the prescriber under a short word, a part fill's count.
   it("reads a turned bottle's scattered rows: large directions among small print, and its short words", () => {

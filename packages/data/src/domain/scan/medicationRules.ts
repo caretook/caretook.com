@@ -90,9 +90,11 @@ const NOT_FILLED =
 const PRESCRIBER_WORDS = ["prescriber", "prescribed", "physician", "provider", "doctor", "prescriptor"];
 const PHARMACY_WORDS = ["pharmacy", "pharmacist", "drugs", "drugstore", "apothecary", "farmacia"];
 const PRESCRIBER =
-  /^\W*(?:(?:prescriber|prescribed\s+by|physician|provider|doctor|prescriptor|recetado\s+por|m[eé]dico)\s*[:.-]?\s*|(?=dra?\b))(.*)$/i;
+  /^\W*(?:(?:prescriber|prescribed\s+by|physician|provider|doctor|prescriptor|recetado\s+por|m[eé]dico)\s*[:.-]?\s*|m\.?d\.?\s*:\s*|(?=dra?\b))(.*)$/i;
 /** In capitals: "Swallow whole. Do" names no D.O. */
-const CREDENTIAL = /,?\s*\b(?:M\.?D|D\.?O|N\.?P)\b\.?\s*$/;
+const CREDENTIAL = /,?\s*\b(?:M\.?D|D\.?O|N\.?P|[AF]NP|APRN|ARNP|CRNP|DNP|CNP|PA-C|DDS|DMD|DPM)\b\.?\s*$/;
+/** A heading before a name, whatever its word: "PRSCBR: A. PLACEHOLDER, MD". Never part of the name. */
+const HEADING = /^\W*\p{L}[\p{L}.]*\s*:\s*/u;
 const PHARMACY = /\b(?:pharmacy|drugs|drugstore|apothecary|farmacia)\b/i;
 /** Words of a sentence, so the line isn't a name: "CALL YOUR PHARMACY FOR REFILLS". */
 const SENTENCE = /\b(?:your|call|ask|this|the|contact|if|su|llame|pregunte)\b/i;
@@ -178,7 +180,7 @@ const UNIT_FIRST = new RegExp(`^(?:${WHOLE_UNITS.join("|")})(?![\\p{L}\\p{N}])`,
 const AMOUNT_UNIT = `${AMOUNT}\\s*(?:${UNIT})?`;
 /** "10 mg", "5-325 MG", "250 MG/5 ML": whole, for a part of one is another strength. */
 const STRENGTH = new RegExp(
-  `(?<![\\p{L}\\p{N}.,/-])${AMOUNT_UNIT}(?:\\s*[-/]\\s*(?:${AMOUNT_UNIT}|ml|l)(?![\\p{L}\\p{N}]))*(?![\\p{L}\\p{N}])`,
+  `(?<![\\p{L}\\p{N}.,/-])${AMOUNT_UNIT}(?:\\s*[-/]\\s*(?:${AMOUNT}\\s*(?:hrs?|hours?)|${AMOUNT_UNIT}|ml|l)(?![\\p{L}\\p{N}]))*(?![\\p{L}\\p{N}])`,
   "giu",
 );
 const HAS_UNIT = new RegExp(`(?:${UNIT})`, "iu");
@@ -238,6 +240,15 @@ const SPANISH_FORMS: Record<string, MedicationForm> = {
   crema: "cream",
   pomada: "cream",
 };
+/** What a label says a form by that a person typing wouldn't: "100 UNITS/ML PEN". */
+const LABEL_FORMS: Record<string, MedicationForm> = {
+  pen: "injection",
+  pens: "injection",
+  syringe: "injection",
+  syringes: "injection",
+  vial: "injection",
+  vials: "injection",
+};
 
 /** The form a printed word says ("TAB" is tablet). */
 export const formOf = (word: string): MedicationForm | undefined => {
@@ -246,7 +257,9 @@ export const formOf = (word: string): MedicationForm | undefined => {
     ? FORM_WORDS[folded]
     : Object.hasOwn(SPANISH_FORMS, folded)
       ? SPANISH_FORMS[folded]
-      : undefined;
+      : Object.hasOwn(LABEL_FORMS, folded)
+        ? LABEL_FORMS[folded]
+        : undefined;
 };
 /** The one form the words say; two ("LIQUID GELS") say none. */
 const formIn = (text: string) => {
@@ -861,7 +874,7 @@ const saidTwice = (name: string) => words(name).some((word, i, all) => word === 
 const prescribersIn = (lines: readonly string[]) =>
   lines.map((line) => {
     const said = PRESCRIBER.exec(line)?.[1];
-    const name = nameUpTo(said ?? (CREDENTIAL.test(line) ? line : ""));
+    const name = nameUpTo(said ?? (CREDENTIAL.test(line) ? line.replace(HEADING, "") : ""));
     // A label's word misread is no part of a name.
     const isName = words(name).length >= 2 && words(name).length <= 6 && !words(name).some(namesPeople);
     return isName && !SENTENCE.test(line) && !saidTwice(name) ? name : undefined;
@@ -876,6 +889,30 @@ const pharmaciesIn = (lines: readonly string[]) =>
     return isName && !saidTwice(name) ? name : undefined;
   });
 const pharmacyIn = (lines: readonly string[]): Answer => only(pharmaciesIn(lines));
+
+/**
+ * Fill first: a shop named by a word that says other things too ("MAPLE EXAMPLE DRUG", "… MARKET RX", "… Chemists
+ * & Gifts"). Its name only after another word, on a row of a few words with no number, colon or form: never a
+ * heading ("Drug Facts", "RX ONLY"), a sentence or a medicine's row.
+ */
+const SHOP = /^[\p{L}\s.'’&-]*?\p{L}{3,}\s+(?:drug|rx|chemists?)(?![\p{L}\p{N}])[\p{L}\s.'’&-]*$/iu;
+const isShop = (line: string) =>
+  SHOP.test(line) &&
+  !SENTENCE.test(line) &&
+  words(line).length >= 2 &&
+  words(line).length <= 6 &&
+  !words(line).some((word) => formOf(word));
+const shopsIn = (lines: readonly string[], matchName: LabelLists["matchName"]) =>
+  lines.map((line) =>
+    isShop(line) && !words(line).some((word) => matchName(word) !== null)
+      ? line.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, "").trim()
+      : undefined,
+  );
+/** Fill first: a count after its sign, alone on a row or ending a medicine's ("#30"): never a shop's "#227". */
+const countSigned = (line: string) =>
+  (/^\W*#\s*(\d{1,3})\s*$/.exec(line) ?? (strengthIn(line) ? /\s#\s*(\d{1,3})\s*$/.exec(line) : null))?.[1];
+/** Fill first: a prescription's number after "No." alone on its row, where no row says "Rx". */
+const NUMBERED = /^\W*no\b\.?\s*(\d{4,9})\s*$/i;
 
 /** Fill first: a prescription's number after its word misread ("R× 6104427"), and the count of a part fill ("QTY: 60/180"). */
 const RX_MISREAD = /^\W*r\S?\W*(\d{6,8})(?![\d/-])/i;
@@ -896,25 +933,51 @@ const isNameRow = (line: string | undefined): line is string =>
   !VERB.test(line) &&
   !words(line).some((word) => formOf(word) || DIRECTIONS_WORDS.has(word));
 
+type Row = Pick<ScanLine, "text" | "box">;
+/**
+ * The row a narrow label wrapped this one onto (`way` 1), or off (-1): the nearest under it, or over it, that
+ * starts where it does, in its print. Never a row that only comes next in reading order: one beside it, another
+ * column's, small print. Rows with no place (text that was pasted) are taken in their order.
+ */
+const wrapAt = (rows: readonly Row[], i: number, way: 1 | -1) => {
+  const box = rows[i]?.box;
+  if (!box) return rows[i + way] && !rows[i + way]!.box ? i + way : -1;
+  let [found, near] = [-1, Infinity];
+  rows.forEach((row, k) => {
+    if (!row.box || k === i) return;
+    const [print, down] = [Math.max(box.height, row.box.height), way * (row.box.y - box.y)];
+    const same = Math.min(box.height, row.box.height) >= 0.8 * print;
+    if (!same || down <= 0.5 * print || down >= 2.5 * print || Math.abs(row.box.x - box.x) > 1.5 * print)
+      return;
+    if (down < near) [found, near] = [k, down];
+  });
+  return found;
+};
+
 /**
  * Fill first: a prescriber or a pharmacy a narrow label wrapped over two rows. "Prescriber: DR. R." over
  * "PLACEHOLDER", "PRESCRIBED BY:" over the name; "MAPLE EXAMPLE" over "PHARMACY", or over "DRUGS 555-0142".
+ * Each with the two rows it was read from.
  */
-const wrappedPrescriber = (lines: readonly string[]) =>
-  lines.flatMap((line, i) => {
+const wrappedPrescribers = (rows: readonly Row[]) =>
+  rows.flatMap(({ text: line }, i) => {
     const said = PRESCRIBER.exec(line)?.[1];
-    const under = lines[i + 1];
+    const at = wrapAt(rows, i, 1);
+    const under = rows[at]?.text;
     if (said === undefined || SENTENCE.test(line) || !isNameRow(under) || words(under).some(namesPeople))
       return [];
     const name = nameUpTo(`${said} ${under}`);
-    return words(name).length >= 2 && words(name).length <= 6 ? [name] : [];
-  })[0];
-const wrappedPharmacy = (lines: readonly string[]) =>
-  lines.flatMap((line, i) => {
-    const over = lines[i - 1];
+    return words(name).length >= 2 && words(name).length <= 6 ? [{ value: name, at: [i, at] }] : [];
+  });
+const wrappedPharmacies = (rows: readonly Row[]) =>
+  rows.flatMap(({ text: line }, i) => {
+    const at = wrapAt(rows, i, -1);
+    const over = rows[at]?.text;
     if (!PHARMACY.test(line) || SENTENCE.test(line) || words(nameUpTo(line)).length > 1) return [];
-    return isNameRow(over) && PHARMACY.test(nameUpTo(line)) ? [`${over.trim()} ${nameUpTo(line)}`] : [];
-  })[0];
+    return isNameRow(over) && PHARMACY.test(nameUpTo(line))
+      ? [{ value: `${over.trim()} ${nameUpTo(line)}`, at: [at, i] }]
+      : [];
+  });
 
 // ---------------------------------------------------------------------------
 // The name
@@ -1080,7 +1143,8 @@ export const asRxNumber = (value: string) =>
   /^[a-z]?\d[\d-]{3,}\d$/i.test(value) && !PHONE_ONLY.test(value) ? value : null;
 
 /** A pharmacy says it is one. */
-export const asPharmacy = (value: string) => (PHARMACY.test(value) && !SENTENCE.test(value) ? value : null);
+export const asPharmacy = (value: string) =>
+  (PHARMACY.test(value) && !SENTENCE.test(value)) || isShop(value) ? value : null;
 
 /** Whether a line that names a prescriber holds the name: a patient's own line doesn't. */
 export const saysPrescriber = (value: string, text: string) =>
@@ -1261,10 +1325,9 @@ export function labelLines(
     rest.flatMap((line, i) =>
       holds(line, value) || matchName(lead(line)) === value || nearName?.(lead(line)) === value ? [i] : [],
     );
-  const pairs = (pair: (a: string, b: string) => string | undefined, value: string) =>
-    rest.flatMap((line, i) =>
-      rest[i + 1] !== undefined && pair(line, rest[i + 1]!) === value ? [i, i + 1] : [],
-    );
+  const restRows = restAt.map((i) => lines[i]!);
+  const pairs = (found: readonly { value: string; at: readonly number[] }[], value: string) =>
+    found.find((one) => one.value === value)?.at ?? [];
   const readers: { [Key in LabelField]?: (value: string) => readonly number[] } = {
     name: named,
     nameRead: named,
@@ -1287,6 +1350,7 @@ export function labelLines(
             rest.map((line) => QUANTITY_OF.exec(line)?.[1]),
             value,
           ),
+        () => said(rest.map(countSigned), value),
       ),
     refillsLeft: (value) => {
       const inRow = rest.map((line) => {
@@ -1306,6 +1370,11 @@ export function labelLines(
             rest.map((line) => RX_MISREAD.exec(line)?.[1]),
             value,
           ),
+        () =>
+          said(
+            rest.map((line) => NUMBERED.exec(line)?.[1]),
+            value,
+          ),
       ),
     lastFilledOn: (value) => {
       const dates = fillDateIn(rest, today);
@@ -1317,7 +1386,7 @@ export function labelLines(
     },
     prescriberName: (value) =>
       first(
-        () => pairs((a, b) => wrappedPrescriber([a, b]), value),
+        () => pairs(wrappedPrescribers(restRows), value),
         () => said(prescribersIn(rest), value),
         () =>
           said(
@@ -1328,7 +1397,8 @@ export function labelLines(
     pharmacyName: (value) =>
       first(
         () => said(pharmaciesIn(rest), value),
-        () => pairs((a, b) => wrappedPharmacy([a, b]), value),
+        () => pairs(wrappedPharmacies(restRows), value),
+        () => said(shopsIn(rest, matchName), value),
       ),
   };
   const from: Partial<Record<LabelField, readonly string[]>> = {};
@@ -1635,14 +1705,21 @@ export function readLabel(
     strength: anyStrength[0],
     form: first(forms) ?? first(rest.map(formIn)) ?? formIn(directions.answer.value ?? ""),
     directions: directions.answer.value,
-    quantity: wholeCount(longest(quantities)) ?? longest(rest.map((line) => QUANTITY_OF.exec(line)?.[1])),
+    quantity:
+      wholeCount(longest(quantities)) ??
+      longest(rest.map((line) => QUANTITY_OF.exec(line)?.[1])) ??
+      longest(rest.map(countSigned)),
     refillsLeft: longest(refillsIn(rest)),
     rxNumber:
       longest(beside(rest, RX).map((value) => (value && PHONE_ONLY.test(value) ? undefined : value))) ??
-      longest(rest.map((line) => RX_MISREAD.exec(line)?.[1])),
+      longest(rest.map((line) => RX_MISREAD.exec(line)?.[1])) ??
+      longest(rest.map((line) => NUMBERED.exec(line)?.[1])),
     lastFilledOn: namedDate ?? anyDateIn(rest, today),
     prescriberName: longest(prescribersIn(rest)) ?? longest(rest.map((line) => shortPrescribers([line])[0])),
-    pharmacyName: longest(pharmaciesIn(rest)) ?? wrappedPharmacy(rest),
+    pharmacyName:
+      longest(pharmaciesIn(rest)) ??
+      wrappedPharmacies(restLines)[0]?.value ??
+      longest(shopsIn(rest, matchName)),
   };
   return Object.fromEntries(
     (Object.keys(careful) as LabelField[]).map((key) => {
@@ -1656,7 +1733,7 @@ export function readLabel(
         ];
       // A prescriber's row that goes on under itself is more of the name than the row alone.
       if (key === "prescriberName")
-        return [key, { value: wrappedPrescriber(rest) ?? careful[key].value ?? found[key] }];
+        return [key, { value: wrappedPrescribers(restLines)[0]?.value ?? careful[key].value ?? found[key] }];
       // A brand noted in small print never stands over the name in the label's large print.
       const [small, large] = [printOf(careful.name.value ?? ""), Math.max(0, ...listed.map(printOf))];
       if (key === "name" && small > 0 && large > small)
