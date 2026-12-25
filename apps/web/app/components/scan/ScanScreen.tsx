@@ -33,6 +33,8 @@ const WAY = "px-3";
  * under the 12 megapixels (4032 by 3024) a photo has, from which a page's small print is read in bands.
  */
 export const STILL_PIXELS = 11_500_000;
+/** How long a tap waits for that still before the phone's camera opens instead: a camera that never answers. */
+export const STILL_WAIT_MS = 4000;
 
 /** One thing scanned and kept where the scans go, as that place's own waiting line says it. */
 export type ScanKept = {
@@ -174,12 +176,30 @@ function Screen<Kind extends string>({
    */
   const noStill = useRef(false);
   const [shooting, setShooting] = useState(false);
+  // A second tap before the screen has drawn the first finds this at once; a still that comes after the screen
+  // was left, cancelled or started over (`turn`) is dropped unread.
+  const inShoot = useRef(false);
+  const turn = useRef(0);
+  useEffect(() => () => void turn.current++, []);
+  const liveNow = useRef(running);
+  useEffect(() => void (liveNow.current = running), [running]);
   const shoot = async () => {
-    if (shooting) return;
+    if (inShoot.current) return;
     if (!running || noStill.current) return photo.current?.click();
+    inShoot.current = true;
     setShooting(true);
-    const still = await takeStill();
+    const mine = ++turn.current;
+    let waited: ReturnType<typeof setTimeout> | undefined;
+    const still = await Promise.race([
+      takeStill(),
+      new Promise<null>((done) => (waited = setTimeout(() => done(null), STILL_WAIT_MS))),
+    ]);
+    clearTimeout(waited);
+    inShoot.current = false;
+    if (mine !== turn.current) return;
     setShooting(false);
+    // The camera went meanwhile (cancelled, stopped): nothing is read, and nothing opens over what came next.
+    if (!liveNow.current) return;
     if (!still || still.pixels < STILL_PIXELS) {
       noStill.current = true;
       return photo.current?.click();
@@ -258,7 +278,15 @@ function Screen<Kind extends string>({
     </ol>
   );
   const startOver = hasCamera && (
-    <Button disabled={note.kind === "sorting"} onClick={scan.startOver}>
+    <Button
+      disabled={note.kind === "sorting"}
+      onClick={() => {
+        // A still on its way is of what was started over from: dropped when it comes.
+        turn.current++;
+        setShooting(false);
+        scan.startOver();
+      }}
+    >
       {live ? t("startOver") : t("camera")}
     </Button>
   );
@@ -442,7 +470,7 @@ function Screen<Kind extends string>({
                 ) : (
                   <>
                     {photoInput}
-                    <Button icon={Camera} disabled={busy} onClick={() => void shoot()}>
+                    <Button icon={Camera} disabled={busy || shooting} onClick={() => void shoot()}>
                       {t("photo")}
                     </Button>
                   </>
@@ -633,8 +661,8 @@ function Screen<Kind extends string>({
                 <Button
                   ref={photoButton}
                   icon={Camera}
-                  className={`${WAY} ${sorts && scan.kind === "page" ? "border-primary border-2" : ""}`}
-                  disabled={busy}
+                  className={`${WAY} ${!scan.asksPhoto && sorts && scan.kind === "page" ? "border-primary border-2" : ""}`}
+                  disabled={busy || shooting}
                   onClick={() => void shoot()}
                 >
                   {t("photo")}
@@ -663,7 +691,12 @@ function Screen<Kind extends string>({
                 {startOver}
                 <Button onClick={onCancel}>{t("cancel")}</Button>
                 {photoFirst ? (
-                  <Button variant="primary" icon={Camera} disabled={busy} onClick={() => void shoot()}>
+                  <Button
+                    variant="primary"
+                    icon={Camera}
+                    disabled={busy || shooting}
+                    onClick={() => void shoot()}
+                  >
                     {t("photo")}
                   </Button>
                 ) : (
@@ -864,7 +897,8 @@ function PageCard({ onKeep }: { onKeep: () => void }) {
         <p id={`${id}-line`} className="text-muted text-sm">
           {t("page.line")}
         </p>
-        <Button variant="ghost" className="w-full" onClick={onKeep}>
+        {/* The card's one button, and a quiet one: the full inner width and 44 px tall, to be easy to hit. */}
+        <Button variant="ghost" className="min-h-11 w-full" onClick={onKeep}>
           {t("page.keep")}
         </Button>
       </div>

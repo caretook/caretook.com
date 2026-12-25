@@ -602,6 +602,69 @@ describe("a whole page", () => {
     expect(opened).not.toHaveBeenCalled();
   });
 
+  /** The page card up over a running camera that can give a whole photo; the foot's Take a photo. */
+  const ready = async () => {
+    const opened = await open("ios", TARGET, [labelReader(), rowsReader]);
+    await expect.poll(() => capture.running).toBe(true);
+    capture.show(PAGE);
+    await expect.poll(card).not.toBeNull();
+    capture.photo = await still();
+    capture.still = { ...textOf(PAGE), pages: 1, pagesRead: 1 };
+    const take = () =>
+      page
+        .elementLocator(document.querySelector("[data-scan-ways]")!)
+        .getByRole("button", { name: "Take a photo" });
+    return { ...opened, take };
+  };
+
+  test("Keep scanning in the page card is a full tap target: the card's inner width, 44 px tall at least", async () => {
+    await ready();
+    const keep = inCard("Keep scanning").element().getBoundingClientRect();
+    const box = card()!;
+    const style = getComputedStyle(box);
+    const inner = box.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    expect(Math.round(keep.width)).toBe(Math.round(inner));
+    expect(keep.height).toBeGreaterThanOrEqual(44);
+  });
+
+  test("while the still is on its way Take a photo waits: a second tap takes no second one", async () => {
+    let come = () => {};
+    const { drafts, take } = await ready();
+    capture.photoWait = new Promise((done) => (come = done));
+    const opened = ownCamera();
+    await take().click();
+    await expect.element(take()).toBeDisabled();
+    expect(capture.photos).toBe(1);
+    come();
+    await expect.poll(drafts).toEqual([[2, { rx: "6104427" }]]);
+    expect(capture.photos).toBe(1);
+    expect(opened).not.toHaveBeenCalled();
+  });
+
+  test("a still that comes after Start over is dropped unread", async () => {
+    let come = () => {};
+    const { drafts, take } = await ready();
+    capture.photoWait = new Promise((done) => (come = done));
+    const opened = ownCamera();
+    await take().click();
+    await button("Start over").click();
+    come();
+    await expect.poll(() => capture.photosGiven).toBe(1);
+    expect(drafts()).toEqual([]);
+    expect(opened).not.toHaveBeenCalled();
+    await expect.element(take()).toBeEnabled();
+  });
+
+  test("a camera that never answers opens the phone's camera after a wait", async () => {
+    const { take } = await ready();
+    capture.photoWait = new Promise(() => {});
+    const opened = ownCamera();
+    await take().click();
+    expect(opened).not.toHaveBeenCalled();
+    await expect.poll(() => opened.mock.calls.length).toBe(1);
+    await expect.element(take()).toBeEnabled();
+  });
+
   test("a still smaller than a photo, or none, opens the phone's camera, then and after", async () => {
     await open("ios", TARGET, [labelReader(), rowsReader]);
     await expect.poll(() => capture.running).toBe(true);
