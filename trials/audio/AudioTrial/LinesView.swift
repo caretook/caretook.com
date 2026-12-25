@@ -113,11 +113,14 @@ struct LinesView: View {
 
     /// One step of the short reading; the next one to do stands out as the screen's big button.
     private func step(_ title: String, done: Bool, next: Bool, @ViewBuilder to screen: @escaping () -> some View) -> some View {
-        NavigationLink(destination: LazyView(content: screen)) {
+        // The list's own arrow is grey and can't be tinted, so the row draws one that shows on the blue too.
+        ZStack {
+            NavigationLink(destination: LazyView(content: screen)) { EmptyView() }.opacity(0)
             HStack {
                 Text(title).font(next ? .title3.bold() : .body).frame(minHeight: next ? 56 : 0)
                 Spacer()
                 if done { Image(systemName: "checkmark").foregroundStyle(next ? .white : .green) }
+                Image(systemName: "chevron.right").font(.footnote.bold()).foregroundStyle(next ? Color.white : Color(.tertiaryLabel))
             }
         }
         .listRowBackground(next ? Color.accentColor : nil)
@@ -185,6 +188,8 @@ struct RoundView: View {
     @Environment(\.dismiss) private var dismiss
     let reader: Int
     let round: Round
+    private var lines: [ScriptLine] { store.script.lines(of: round) }
+    private func place(_ line: ScriptLine) -> Int { (lines.firstIndex(of: line) ?? 0) + 1 }
     /// A line being read over, though it's recorded.
     @State private var over: ScriptLine?
     @State private var last: ScriptLine?
@@ -193,7 +198,8 @@ struct RoundView: View {
     var body: some View {
         VStack(spacing: 24) {
             if let line = over ?? store.unread(reader, round).first {
-                Text("Reader \(reader), line \(line.line)").foregroundStyle(.secondary)
+                Text(round.isTail ? "Reader \(reader), line \(place(line)) of \(lines.count)" : "Reader \(reader), line \(line.line)")
+                    .foregroundStyle(.secondary)
                 if round.isNoisy { Text("With the TV or tap running").foregroundStyle(.secondary) }
                 Spacer()
                 Text(line.text)
@@ -286,12 +292,23 @@ struct LiveRoundView: View {
     @State private var problem: String?
 
     private func take(_ line: ScriptLine) -> Take { Take(reader: reader, round: .tail, line: line.line) }
-    private var unread: [ScriptLine] { store.script.lines(of: .tail).filter { store.row(take($0), .live) == nil } }
+    private var lines: [ScriptLine] { store.script.lines(of: .tail) }
+    private var unread: [ScriptLine] { lines.filter { store.row(take($0), .live) == nil } }
+    /// A line's place in the round, from 1.
+    private func place(_ line: ScriptLine) -> Int { (lines.firstIndex(of: line) ?? 0) + 1 }
+
+    /// The words heard so far. In the simulator, which hears nothing, `-heard <text>` stands in to be looked at.
+    private var heardSoFar: String {
+        #if targetEnvironment(simulator)
+        if let stand = UserDefaults.standard.string(forKey: "heard") { return stand }
+        #endif
+        return live.text
+    }
 
     var body: some View {
         VStack(spacing: 24) {
             if let line = over ?? unread.first {
-                Text("Reader \(reader), line \(line.line), live").foregroundStyle(.secondary)
+                Text("Reader \(reader), line \(place(line)) of \(lines.count), live").foregroundStyle(.secondary)
                 Spacer()
                 Text(line.text)
                     .font(.system(size: 38, weight: .semibold))
@@ -300,7 +317,12 @@ struct LiveRoundView: View {
                 Label(starting ? "Getting ready…" : "Listening, read it now", systemImage: "waveform")
                     .foregroundStyle(starting ? Color.secondary : Color.red)
                     .opacity(live.listening || starting ? 1 : 0)
-                Text(live.text.isEmpty ? " " : live.text).font(.title3).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Text(heardSoFar.isEmpty ? " " : heardSoFar)
+                    .font(.title3)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(3)
+                    .truncationMode(.head)
                 Spacer()
                 if let problem { Text(problem).foregroundStyle(.red) }
                 if live.listening {
@@ -322,7 +344,7 @@ struct LiveRoundView: View {
             }
         }
         .padding()
-        .navigationTitle("Ten lines, live")
+        .navigationTitle("The same ten, live")
         .navigationBarTitleDisplayMode(.inline)
         .awake(true)
         .onAppear {
