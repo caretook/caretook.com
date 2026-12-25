@@ -235,8 +235,7 @@ export const FOREIGN_KEY_USES: Record<ImportedTable, Record<string, ForeignKeyUs
   medTime: {},
 };
 
-/** The records asked about, as SQL parameters. */
-/** `own`: rows holding a foreign key that are the import's own whatever their time, so no use of the record. */
+/** The records asked about, as SQL parameters. `own`: rows holding a foreign key that are the import's own whatever their time, so no use of the record. */
 type Asked = { groupId: string; ids: SQL; times: SQL; own: SQL };
 
 /** A table's columns every row here has; `deletedAt` only where rows are soft-deleted. */
