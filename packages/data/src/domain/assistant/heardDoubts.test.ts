@@ -1,7 +1,7 @@
 import type { QuickEntryContext } from "../../db/schema/assistant/quickEntry";
 
 import { describe, expect, test } from "vitest";
-import { heardDoubts } from "./heardDoubts";
+import { heardDoubts, MOST_OFFERED } from "./heardDoubts";
 import { parseQuickEntry } from "../../db/schema/assistant/quickEntry";
 
 // What a heard line is doubted for. The group and every line are made up.
@@ -104,15 +104,17 @@ describe("a dose with no medicine", () => {
   test("offers the group's medicines", () => {
     // The medicine whose strength was said comes first.
     expect(doubts("Gave 10 mg at 8")).toEqual([
-      { kind: "noMedicine", names: ["Lisinopril", "Metformin", "Donepezil", "Furosemide"] },
+      { kind: "noMedicine", at: 15, names: ["Lisinopril", "Metformin", "Donepezil", "Furosemide"] },
     ]);
-    // Six are offered at most.
-    const many = Array.from({ length: 8 }, (_, i) => ({
+    // The name goes into the dose's own line, not a later entry's.
+    expect(doubts("Gave 500 mg at 8 \ntodo: buy groceries")).toMatchObject([{ kind: "noMedicine", at: 16 }]);
+    // A few are offered at most.
+    const many = Array.from({ length: MOST_OFFERED + 2 }, (_, i) => ({
       id: `${i}9999999-9999-4999-8999-999999999999`,
       name: `Medicine${i}`,
     }));
     expect(doubts("Gave 2 tablets", { medications: many })).toMatchObject([
-      { kind: "noMedicine", names: many.slice(0, 6).map((one) => one.name) },
+      { kind: "noMedicine", names: many.slice(0, MOST_OFFERED).map((one) => one.name) },
     ]);
   });
 

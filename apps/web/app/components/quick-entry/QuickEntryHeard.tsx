@@ -51,7 +51,7 @@ export function QuickEntryHeard({ mic, size }: { mic: QuickEntryMic; size: Quick
                 actions={doubt.names.map((name) => ({
                   id: name,
                   label: name,
-                  onPress: () => mic.addName(name),
+                  onPress: () => mic.addName(doubt, name),
                 }))}
               />
             </div>

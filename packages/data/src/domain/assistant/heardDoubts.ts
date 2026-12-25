@@ -16,7 +16,12 @@ export type HeardDoubt =
       /** The group's medicines it may have been; none for a look-alike with nothing alike in the group. */
       names: string[];
     }
-  | { kind: "noMedicine"; names: string[] }
+  | {
+      kind: "noMedicine";
+      /** Where in the text the dose's own line ends: a picked name goes in there. */
+      at: number;
+      names: string[];
+    }
   | { kind: "cutOff" };
 
 /** Public medicine names that sound like common ones: heard, and not the group's, they are asked about. */
@@ -42,12 +47,21 @@ const NEAR = 0.34;
 /** The fewest letters a run needs to be compared by letters. */
 const NEAR_FLOOR = 5;
 /** The most medicines offered for a dose with none. */
-const MOST_OFFERED = 6;
+export const MOST_OFFERED = 6;
 /** The fewest sounds a name needs for a run one sound off to be asked about; a shorter one must match. */
 const SOUND_FLOOR = 5;
 
 const DOSE_SHAPE =
   /\b(gave|give|took|skipped|skip|refused|administered|tablets?|drops? of)\b|\b\d+\s*(mg|ml|milligrams?|milliliters?)\b/i;
+/** Where the first line shaped like a dose ends, its trailing spaces apart: each line is an entry of its own. */
+const doseLineEnd = (text: string) => {
+  let from = 0;
+  for (const line of text.split("\n")) {
+    if (DOSE_SHAPE.test(line)) return from + line.trimEnd().length;
+    from += line.length + 1;
+  }
+  return text.trimEnd().length;
+};
 const CANT_END = new Set(["at", "of", "the", "and", "to", "a", "an", "with", "for", "in", "on"]);
 /** Words too common to be a medicine misheard when a run holds nothing else: "from the" is one sound off furosemide. */
 const SMALL_WORDS = new Set(
@@ -219,7 +233,7 @@ export const heardDoubts = (
     !kinds.includes("dose") &&
     !kept.some((one) => one.names.length)
   )
-    doubts.push({ kind: "noMedicine", names });
+    doubts.push({ kind: "noMedicine", at: doseLineEnd(text), names });
   if (CANT_END.has(words.at(-1)!.plain)) doubts.push({ kind: "cutOff" });
   return doubts;
 };

@@ -25,6 +25,8 @@ class Dictation: CAPPlugin, CAPBridgedPlugin {
     /// knows it is over.
     @MainActor private var turn = 0
     @MainActor private var watching: [NSObjectProtocol] = []
+    /// A take past its limit, while it is heard: a stop tapped meanwhile answers with what it gives.
+    @MainActor private var atLimit: Task<(text: String, floor: Double)?, Never>?
 
     /// Whether this phone can listen: iOS 26 or later, with dictation in English.
     @objc func available(_ call: CAPPluginCall) {
@@ -72,6 +74,10 @@ class Dictation: CAPPlugin, CAPBridgedPlugin {
     @objc func stop(_ call: CAPPluginCall) {
         guard #available(iOS 26.0, *) else { return call.reject("unsupported", "unsupported") }
         Task { @MainActor in
+            if let atLimit = self.atLimit {
+                guard let heard = await atLimit.value else { return call.reject("failed", "failed") }
+                return call.resolve(["text": heard.text, "floor": heard.floor])
+            }
             guard let take = self.held as? DictationTake else { return call.reject("failed", "failed") }
             // From here the take is this call's alone: nothing else ends it or answers for it.
             self.turn += 1
@@ -100,7 +106,12 @@ class Dictation: CAPPlugin, CAPBridgedPlugin {
         turn += 1
         unwatch()
         held = nil
-        if let heard = await take.finish(tail: 0) {
+        let hearing = Task { @MainActor in await take.finish(tail: 0) }
+        atLimit = hearing
+        let heard = await hearing.value
+        if atLimit == hearing { atLimit = nil }
+        // A stop tapped while it was heard has the same answer, and the page no longer listens for this.
+        if let heard {
             notifyListeners("ended", data: ["text": heard.text, "floor": heard.floor])
         } else {
             notifyListeners("ended", data: ["why": "failed"])
@@ -113,6 +124,7 @@ class Dictation: CAPPlugin, CAPBridgedPlugin {
         unwatch()
         if #available(iOS 26.0, *) { (held as? DictationTake)?.cancel() }
         held = nil
+        atLimit = nil
     }
 
     /// While a take listens: it ends as the app is left, or as a call or another app takes the microphone.
@@ -176,6 +188,8 @@ private final class DictationTake {
     private var previewing: Task<Void, Never>?
     private var timer: Task<Void, Never>?
     private var listening = false
+    /// The recording session is ours from before the microphone starts, so a failed start gives it back too.
+    private var sessionOpen = false
 
     private init(names: [String], locale: Locale, format: AVAudioFormat) {
         self.names = names
@@ -245,6 +259,7 @@ private final class DictationTake {
         let session = AVAudioSession.sharedInstance()
         try session.setCategory(.record, mode: .default)
         try session.setActive(true)
+        sessionOpen = true
         let microphone = engine.inputNode
         let from = microphone.outputFormat(forBus: 0)
         guard from.sampleRate > 0, from.channelCount > 0, let converter = AVAudioConverter(from: from, to: format)
@@ -337,8 +352,12 @@ private final class DictationTake {
         if listening {
             engine.inputNode.removeTap(onBus: 0)
             engine.stop()
+        }
+        // Also when the microphone never started: other apps get their sound back.
+        if sessionOpen {
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         }
+        sessionOpen = false
         listening = false
         input?.finish()
         input = nil

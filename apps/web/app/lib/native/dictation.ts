@@ -5,6 +5,7 @@
 //
 // Nothing here logs what was heard. A failure is its kind.
 
+import { errorKind } from "../scan/barcode";
 import { isNativeApp, nativePlatform } from "./platform";
 
 /** Where a refused microphone is turned on: the app's page in the phone's settings, the scanner's way there. */
@@ -130,7 +131,12 @@ export async function listen({
       async cancel() {
         if (!live()) return;
         end();
-        await Dictation.cancel().catch(() => undefined);
+        try {
+          await Dictation.cancel();
+        } catch (error) {
+          // Nothing to tell the person: the take is over on the page. The microphone may still be open.
+          console.warn("The microphone's take wasn't cancelled", errorKind(error));
+        }
       },
     };
   } catch (error) {

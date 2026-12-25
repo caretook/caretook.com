@@ -168,6 +168,13 @@ describe("Jot's microphone", () => {
     await expect.poll(value).toBe("Gave 500 mg at 8 Lisinopril");
     await expect.poll(doubts).toEqual([]);
     await clear();
+    // With a later line in the box, the name still joins the dose's own.
+    await say("Gave 500 mg at 8");
+    await say("todo: buy groceries");
+    await expect.poll(doubts).toEqual(["noMedicine"]);
+    await userEvent.click(button("Lisinopril"));
+    await expect.poll(value).toBe("Gave 500 mg at 8 Lisinopril\ntodo: buy groceries");
+    await clear();
     expect(page.getByText(words.loud).query()).toBeNull();
 
     await userEvent.fill(box(), "Took her met for men");
@@ -209,6 +216,16 @@ describe("Jot's microphone", () => {
     expect(phone.cancelled).toBe(0);
     await cleanup();
     expect(phone.cancelled).toBe(1);
+  });
+
+  test("opening the scan, which covers the box, ends a take and keeps nothing", async () => {
+    setFlagOverride("listScan", true);
+    await open();
+    await userEvent.click(speak());
+    await expect.element(stop()).toBeVisible();
+    await userEvent.click(page.getByRole("button", { name: "Scan a label, a list or a report" }));
+    await expect.poll(() => phone.cancelled).toBe(1);
+    await found(() => document.querySelector("[data-scan-screen]"));
   });
 
   test("an Easy helper, who may log and add nothing else, has the button", async () => {

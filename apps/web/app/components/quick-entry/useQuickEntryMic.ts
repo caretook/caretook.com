@@ -41,6 +41,8 @@ export function useQuickEntryMic(q: Box) {
     keys: new Set(),
   });
   const take = useRef<Take | null>(null);
+  /** Rises when a take is cancelled, so a start still waiting knows it is over. */
+  const turn = useRef(0);
   const mounted = useRef(true);
   const box = useRef(q);
   useEffect(() => {
@@ -93,11 +95,13 @@ export function useQuickEntryMic(q: Box) {
     if (state === "idle") {
       setFailure(null);
       setState("starting");
+      const mine = turn.current;
       const started = await listen({
         names: dictationHints(box.current.medications, box.current.providers),
         onPreview: (text) => mounted.current && setPreview(text),
         onEnded: land,
       });
+      if (mine !== turn.current) return void ("failed" in started || started.cancel());
       if ("failed" in started) return land(started);
       if (!mounted.current) return void started.cancel();
       take.current = started;
@@ -107,6 +111,15 @@ export function useQuickEntryMic(q: Box) {
       land(await take.current.stop());
     }
   }, [state, land]);
+
+  const cancel = useCallback(() => {
+    if (state === "idle" || state === "finishing") return;
+    turn.current++;
+    void take.current?.cancel();
+    take.current = null;
+    setState("idle");
+    setPreview("");
+  }, [state]);
 
   const all = useMemo(
     () => (heard && q.context ? heardDoubts(q.text, q.parts, q.context) : []),
@@ -127,8 +140,11 @@ export function useQuickEntryMic(q: Box) {
     /** The heard words were this medicine: it takes their place in the line. */
     useName: (doubt: Extract<HeardDoubt, { kind: "otherMedicine" }>, name: string) =>
       q.setText(q.text.slice(0, doubt.start) + name + q.text.slice(doubt.end)),
-    /** The dose was of this medicine: it joins the line's end. */
-    addName: (name: string) => q.setText(`${q.text.trimEnd()} ${name}`),
+    /** The dose was of this medicine: it joins the end of the dose's own line. */
+    addName: (doubt: Extract<HeardDoubt, { kind: "noMedicine" }>, name: string) =>
+      q.setText(`${q.text.slice(0, doubt.at)} ${name}${q.text.slice(doubt.at)}`),
+    /** Something else takes the screen (the scan): a take in hand ends, keeping nothing. */
+    cancel,
     /** The heard words are right: not asked again while the line stays as it is. */
     keep: (doubt: HeardDoubt) =>
       setKept((was) => ({

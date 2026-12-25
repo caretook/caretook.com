@@ -328,6 +328,8 @@ function QuickEntryForm({
                     camera={camera}
                     onFiles={giveFiles}
                     onScan={() => {
+                      // The scan screen covers the box: a take can't go on behind it, its Stop out of reach.
+                      mic.cancel();
                       setPartFailed(false);
                       startScan(groupId, userId);
                     }}
