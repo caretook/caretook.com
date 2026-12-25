@@ -3440,6 +3440,18 @@ describe("what a second reader set to break the ordinary-report rules found", ()
         "HCV Antibody",
       ),
     ).toEqual([]);
+    // The same with no colon after the label: the block reader takes "Result Borderline" for a value too.
+    expect(
+      ticked(
+        D,
+        "Result Borderline",
+        "Lyme Antibody",
+        "Result Negative",
+        "HIV Antibody",
+        "Result Negative",
+        "HCV Antibody",
+      ),
+    ).toEqual([]);
     // A second range after a label under the first: nothing says which is the row's.
     expect(
       rows(

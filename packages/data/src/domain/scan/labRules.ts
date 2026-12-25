@@ -3545,6 +3545,9 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
           .every(
             (word) => STRAY_LABEL.test(foldHead(word)) && !/^(?:status|estado)$/.test(foldHead(word)),
           )) ||
+      // And a value's own label with no colon before words nobody knows ("Result Borderline"): the block
+      // reader takes that for a value too, so it is one here.
+      (few && words.length > 1 && /^(?:value|results?|valor|resultados?)$/.test(foldHead(words[0]!))) ||
       (few &&
         words.some(
           (word) =>
