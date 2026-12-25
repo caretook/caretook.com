@@ -19,13 +19,24 @@ class Dictation: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "cancel", returnType: CAPPluginReturnPromise)
     ]
 
-    /// The take in hand, a `DictationTake`: only ever made where the phone can listen.
+    // One rule above all: with no take in hand, the microphone is off and the recording session given back.
+    // A take is in hand from before its microphone opens until it is closed: `held` while it listens, `ending`
+    // through a stop's tail. Every way out goes through the take's `close()`, and `drop()` closes both.
+    //
+    // Every take has the id the page gave it. Each event carries it, and a stop or a cancel names it: an
+    // earlier take's late answer is never told as the present one's, and a late call never ends another take.
+
+    /// The take that listens, a `DictationTake`: only ever made where the phone can listen.
     @MainActor private var held: AnyObject?
+    /// The take a stop or the time limit is ending: its microphone may still be open, for the tail.
+    @MainActor private var ending: AnyObject?
+    /// The id of the take in hand (`held`, else `ending`), else of the one still starting or being heard.
+    @MainActor private var takeId: String?
     /// Rises with each start and end, so a start still waiting (for the permission, for Apple's speech files)
     /// knows it is over.
     @MainActor private var turn = 0
     @MainActor private var watching: [NSObjectProtocol] = []
-    /// A take past its limit, while it is heard: a stop tapped meanwhile answers with what it gives.
+    /// A take past its limit, heard or being heard: a stop that comes for it answers with what it gives.
     @MainActor private var atLimit: Task<(text: String, floor: Double)?, Never>?
 
     /// Whether this phone can listen: iOS 26 or later, with dictation in English.
@@ -38,12 +49,15 @@ class Dictation: CAPPlugin, CAPBridgedPlugin {
     }
 
     /// Answers once sound flows from the microphone, or rejects with the kind: `denied`, `unready`, `failed`.
+    /// `take` is the id the page gives this take.
     @objc func start(_ call: CAPPluginCall) {
         guard #available(iOS 26.0, *) else { return call.reject("unsupported", "unsupported") }
         let names = (call.getArray("names") ?? []).compactMap { $0 as? String }
+        let id = call.getString("take") ?? UUID().uuidString
         Task { @MainActor in
             self.drop()
             let mine = self.turn
+            self.takeId = id
             do {
                 guard await AVAudioApplication.requestRecordPermission() else { throw DictationFailure.denied }
                 guard mine == self.turn else { throw DictationFailure.failed }
@@ -51,11 +65,11 @@ class Dictation: CAPPlugin, CAPBridgedPlugin {
                 guard mine == self.turn else { throw DictationFailure.failed }
                 take.onPreview = { [weak self] text in
                     guard let self, mine == self.turn else { return }
-                    self.notifyListeners("preview", data: ["text": text])
+                    self.notifyListeners("preview", data: ["take": id, "text": text])
                 }
                 take.onLimit = { [weak self] in
                     guard let self, mine == self.turn else { return }
-                    Task { @MainActor in await self.endAtLimit(take) }
+                    Task { @MainActor in await self.endAtLimit(take, id: id) }
                 }
                 self.held = take
                 try take.listen()
@@ -70,20 +84,29 @@ class Dictation: CAPPlugin, CAPBridgedPlugin {
     }
 
     /// Ends the take and answers what was said, with the room's noise floor; rejects `failed` when the hearing
-    /// fails or gives no words.
+    /// fails or gives no words, or when `take` isn't the present take.
     @objc func stop(_ call: CAPPluginCall) {
         guard #available(iOS 26.0, *) else { return call.reject("unsupported", "unsupported") }
+        let asked = call.getString("take")
         Task { @MainActor in
+            guard asked == nil || asked == self.takeId else { return call.reject("failed", "failed") }
             if let atLimit = self.atLimit {
                 guard let heard = await atLimit.value else { return call.reject("failed", "failed") }
                 return call.resolve(["text": heard.text, "floor": heard.floor])
             }
             guard let take = self.held as? DictationTake else { return call.reject("failed", "failed") }
-            // From here the take is this call's alone: nothing else ends it or answers for it.
+            // From here the take is this call's alone to answer for. It stays in hand, as `ending`, until its
+            // microphone is closed: a start or a cancel during the tail closes it first.
             self.turn += 1
             self.unwatch()
             self.held = nil
-            if let heard = await take.finish(tail: DictationTake.tail) {
+            self.ending = take
+            let heard = await take.finish(tail: DictationTake.tail) { [weak self] in
+                guard let self, self.ending === take else { return }
+                self.ending = nil
+                self.takeId = nil
+            }
+            if let heard {
                 call.resolve(["text": heard.text, "floor": heard.floor])
             } else {
                 call.reject("failed", "failed")
@@ -91,39 +114,53 @@ class Dictation: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    /// Ends a take with no answer; what was said is dropped.
+    /// Ends a take with no answer; what was said is dropped. With `take`, only when that is the present take.
     @objc func cancel(_ call: CAPPluginCall) {
+        let asked = call.getString("take")
         Task { @MainActor in
-            self.drop()
+            if asked == nil || asked == self.takeId { self.drop() }
             call.resolve()
         }
     }
 
     /// The take reached its time limit: it is heard as after a stop, and the page is told what it gave.
     @available(iOS 26.0, *)
-    @MainActor private func endAtLimit(_ take: DictationTake) async {
+    @MainActor private func endAtLimit(_ take: DictationTake, id: String) async {
         guard held === take else { return }
         turn += 1
         unwatch()
         held = nil
-        let hearing = Task { @MainActor in await take.finish(tail: 0) }
+        ending = take
+        let hearing = Task { @MainActor in
+            await take.finish(tail: 0) { [weak self] in
+                guard let self, self.ending === take else { return }
+                self.ending = nil
+            }
+        }
         atLimit = hearing
         let heard = await hearing.value
-        if atLimit == hearing { atLimit = nil }
-        // A stop tapped while it was heard has the same answer, and the page no longer listens for this.
+        // Cancelled, or another take begun, while it was heard: this answer is nobody's.
+        guard atLimit == hearing else { return }
+        // The answer stays, with the take's id, until the next start or cancel: a stop tapped while it was
+        // heard, or just after, has the same answer, and the page no longer listens for this.
         if let heard {
-            notifyListeners("ended", data: ["text": heard.text, "floor": heard.floor])
+            notifyListeners("ended", data: ["take": id, "text": heard.text, "floor": heard.floor])
         } else {
-            notifyListeners("ended", data: ["why": "failed"])
+            notifyListeners("ended", data: ["take": id, "why": "failed"])
         }
     }
 
-    /// Ends whatever take there is, keeping nothing.
+    /// Ends whatever take there is, keeping nothing: the microphone closes and the session is given back.
     @MainActor private func drop() {
         turn += 1
         unwatch()
-        if #available(iOS 26.0, *) { (held as? DictationTake)?.cancel() }
+        if #available(iOS 26.0, *) {
+            (held as? DictationTake)?.cancel()
+            (ending as? DictationTake)?.cancel()
+        }
         held = nil
+        ending = nil
+        takeId = nil
         atLimit = nil
     }
 
@@ -133,9 +170,9 @@ class Dictation: CAPPlugin, CAPBridgedPlugin {
         let center = NotificationCenter.default
         let left: @Sendable (Notification) -> Void = { [weak self] _ in
             Task { @MainActor in
-                guard let self, self.held != nil else { return }
+                guard let self, self.held != nil, let id = self.takeId else { return }
                 self.drop()
-                self.notifyListeners("ended", data: ["why": "left"])
+                self.notifyListeners("ended", data: ["take": id, "why": "left"])
             }
         }
         watching = [
@@ -371,10 +408,14 @@ private final class DictationTake {
 
     /// Ends the take: the microphone stays on for `tail` seconds more, then the kept sound is heard once, whole,
     /// and dropped. Nil when the hearing fails or gives no words.
-    func finish(tail: Double) async -> (text: String, floor: Double)? {
+    /// `closed` runs the moment the microphone is off, before the hearing. A take cancelled during the tail is
+    /// already closed, and gives nothing.
+    func finish(tail: Double, closed: () -> Void = {}) async -> (text: String, floor: Double)? {
         guard listening else { return nil }
         if tail > 0 { try? await Task.sleep(for: .seconds(tail)) }
+        guard listening else { return nil }
         close()
+        closed()
         let (pieces, floor) = kept.take()
         guard !pieces.isEmpty else { return nil }
         let (locale, context) = (locale, context())

@@ -32,13 +32,13 @@ export type Take = {
 };
 
 type Handle = { remove(): Promise<void> };
-type Ended = { text?: string; floor?: number; why?: string };
+type Ended = { take?: string; text?: string; floor?: number; why?: string };
 type DictationPlugin = {
   available(): Promise<{ able: boolean }>;
-  start(options: { names: string[] }): Promise<void>;
-  stop(): Promise<{ text: string; floor: number }>;
-  cancel(): Promise<void>;
-  addListener(event: "preview", fn: (said: { text: string }) => void): Promise<Handle>;
+  start(options: { take: string; names: string[] }): Promise<void>;
+  stop(options: { take: string }): Promise<{ text: string; floor: number }>;
+  cancel(options: { take: string }): Promise<void>;
+  addListener(event: "preview", fn: (said: { take?: string; text: string }) => void): Promise<Handle>;
   addListener(event: "ended", fn: (end: Ended) => void): Promise<Handle>;
 };
 
@@ -74,6 +74,12 @@ export async function canListen(): Promise<boolean> {
 
 /** Rises with each start and end, so a start still on its way knows it is over. */
 let turn = 0;
+/**
+ * Every take has an id of its own, which the phone puts on each event and takes with each stop and cancel.
+ * Both sides drop what isn't the present take's: an earlier take's late words never land in a later one's
+ * box, and never end it on the page while its microphone is still open.
+ */
+const PAGE = crypto.randomUUID();
 let listeners: Handle[] = [];
 const dropListeners = () => {
   for (const handle of listeners.splice(0)) void handle.remove();
@@ -95,6 +101,7 @@ export async function listen({
 }): Promise<Take | { failed: ListenFailure }> {
   if (!isNativeApp()) return { failed: "unsupported" };
   const mine = ++turn;
+  const take = `${PAGE}:${mine}`;
   const live = () => mine === turn;
   const end = () => {
     turn++;
@@ -103,9 +110,9 @@ export async function listen({
   try {
     const { Dictation } = await loadDictation();
     const added = await Promise.all([
-      Dictation.addListener("preview", ({ text }) => live() && onPreview(text)),
+      Dictation.addListener("preview", (said) => live() && said.take === take && onPreview(said.text)),
       Dictation.addListener("ended", (ended) => {
-        if (!live()) return;
+        if (!live() || ended.take !== take) return;
         end();
         onEnded(ended.why === "left" ? { failed: "left" } : heardOf(ended));
       }),
@@ -116,14 +123,20 @@ export async function listen({
     }
     dropListeners();
     listeners = added;
-    await Dictation.start({ names: [...names] });
-    if (!live()) return { failed: "failed" };
+    await Dictation.start({ take, names: [...names] });
+    if (!live()) {
+      // Nobody holds this take any more: its microphone closes.
+      void Dictation.cancel({ take }).catch((error: unknown) =>
+        console.warn("The microphone's take wasn't cancelled", errorKind(error)),
+      );
+      return { failed: "failed" };
+    }
     return {
       async stop() {
         if (!live()) return { failed: "failed" };
         end();
         try {
-          return heardOf(await Dictation.stop());
+          return heardOf(await Dictation.stop({ take }));
         } catch (error) {
           return { failed: failureOf(error) };
         }
@@ -132,7 +145,7 @@ export async function listen({
         if (!live()) return;
         end();
         try {
-          await Dictation.cancel();
+          await Dictation.cancel({ take });
         } catch (error) {
           // Nothing to tell the person: the take is over on the page. The microphone may still be open.
           console.warn("The microphone's take wasn't cancelled", errorKind(error));

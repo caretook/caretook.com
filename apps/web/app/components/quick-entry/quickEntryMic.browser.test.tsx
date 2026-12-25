@@ -210,12 +210,32 @@ describe("Jot's microphone", () => {
     phone.end({ text: "Gave metformin", floor: -44 });
     await expect.poll(value).toBe("Gave metformin");
     await expect.element(speak()).toBeVisible();
+    await clear();
+
+    // An earlier take's late words, come while a later one listens: they neither land nor end it.
+    await userEvent.click(speak());
+    await expect.element(stop()).toBeVisible();
+    const present = phone.open;
+    expect(present).not.toBeNull();
+    phone.end({ text: "old words", floor: -44 }, "an earlier take");
+    phone.preview("old words", "an earlier take");
+    expect(value()).toBe("");
+    expect(document.querySelector("[data-quick-heard-preview]")).toBeNull();
+    await expect.element(stop()).toBeVisible();
+    expect(phone.open).toBe(present);
+    phone.says = { text: "Gave lisinopril", floor: -44 };
+    await userEvent.click(stop());
+    await expect.poll(value).toBe("Gave lisinopril");
+    expect(phone.open).toBeNull();
+    await clear();
 
     await userEvent.click(speak());
     await expect.element(stop()).toBeVisible();
     expect(phone.cancelled).toBe(0);
+    expect(phone.open).not.toBeNull();
     await cleanup();
     expect(phone.cancelled).toBe(1);
+    expect(phone.open).toBeNull();
   });
 
   test("opening the scan, which covers the box, ends a take and keeps nothing", async () => {
@@ -225,6 +245,7 @@ describe("Jot's microphone", () => {
     await expect.element(stop()).toBeVisible();
     await userEvent.click(page.getByRole("button", { name: "Scan a label, a list or a report" }));
     await expect.poll(() => phone.cancelled).toBe(1);
+    expect(phone.open).toBeNull();
     await found(() => document.querySelector("[data-scan-screen]"));
   });
 

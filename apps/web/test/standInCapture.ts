@@ -123,6 +123,7 @@ const PLUGIN = {
  * The phone's listener (Dictation) beside the reader: what a test controls and reads. A take hears `says`;
  * `preview` and `end` are the phone's own words on the way and its ending a take by itself.
  */
+const openTake = { id: null as string | null };
 export const dictation = {
   can: true,
   /** The kind a start is rejected with, or null. */
@@ -131,9 +132,14 @@ export const dictation = {
   names: [] as string[][],
   says: { text: "", floor: -44 },
   cancelled: 0,
+  /** The take whose microphone is open, by the id the page gave it, or null: closed. */
+  get open(): string | null {
+    return openTake.id;
+  },
   /** A start waits on this before it answers, when set. */
   ready: null as Promise<void> | null,
-  reset: () =>
+  reset: () => {
+    openTake.id = null;
     Object.assign(dictation, {
       can: true,
       refuses: null,
@@ -141,21 +147,38 @@ export const dictation = {
       says: { text: "", floor: -44 },
       cancelled: 0,
       ready: null,
-    }),
-  preview: (text: string) => tell("preview", { text }),
-  end: (ended: { text: string; floor: number } | { why: string }) => tell("ended", ended),
+    });
+  },
+  /** The words so far, of the open take unless `take` names another. */
+  preview: (text: string, take?: string): void => tell("preview", { take: take ?? openTake.id, text }),
+  /** The phone ends a take by itself: the open one, whose microphone closes, unless `take` names another. */
+  end: (ended: { text: string; floor: number } | { why: string }, take?: string): void => {
+    const of = take ?? openTake.id;
+    if (of === openTake.id) openTake.id = null;
+    tell("ended", { take: of, ...ended });
+  },
 };
 const DICTATION = {
   available: () => Promise.resolve({ able: dictation.can }),
-  start: ({ names }: { names: string[] }) => {
+  start: ({ take, names }: { take: string; names: string[] }) => {
     dictation.names.push(names);
+    openTake.id = null;
     const { refuses } = dictation;
-    return (dictation.ready ?? Promise.resolve()).then(() =>
-      refuses ? Promise.reject(Object.assign(new Error(refuses), { code: refuses })) : undefined,
-    );
+    return (dictation.ready ?? Promise.resolve()).then(() => {
+      if (refuses) return Promise.reject(Object.assign(new Error(refuses), { code: refuses }));
+      openTake.id = take;
+    });
   },
-  stop: () => Promise.resolve({ ...dictation.says }),
-  cancel: () => Promise.resolve(void dictation.cancelled++),
+  // As the phone: only the open take is stopped or cancelled, by its id.
+  stop: ({ take }: { take: string }) => {
+    if (take !== openTake.id) return Promise.reject(Object.assign(new Error("failed"), { code: "failed" }));
+    openTake.id = null;
+    return Promise.resolve({ ...dictation.says });
+  },
+  cancel: ({ take }: { take: string }) => {
+    if (take === openTake.id) openTake.id = null;
+    return Promise.resolve(void dictation.cancelled++);
+  },
   addListener: PLUGIN.addListener,
 };
 

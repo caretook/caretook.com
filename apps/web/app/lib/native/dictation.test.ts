@@ -6,9 +6,9 @@ const plugin = vi.hoisted(() => ({
   loaded: 0,
   has: true,
   available: vi.fn(() => Promise.resolve({ able: true })),
-  start: vi.fn((_: { names: string[] }) => Promise.resolve()),
-  stop: vi.fn(() => Promise.resolve({ text: "Gave metformin at 8", floor: -44 })),
-  cancel: vi.fn(() => Promise.resolve()),
+  start: vi.fn((_: { take: string; names: string[] }) => Promise.resolve()),
+  stop: vi.fn((_: { take: string }) => Promise.resolve({ text: "Gave metformin at 8", floor: -44 })),
+  cancel: vi.fn((_: { take: string }) => Promise.resolve()),
   listeners: new Map<string, Set<(data: unknown) => void>>(),
 }));
 // As Capacitor's proxy does, the plugin answers any property, `then` too, so resolving a promise to it hangs.
@@ -38,7 +38,11 @@ vi.mock("@capacitor/core", () => ({
   },
 }));
 
-const emit = (event: string, data: unknown) => plugin.listeners.get(event)?.forEach((fn) => fn(data));
+/** The id the page gave its latest take. */
+const id = () => plugin.start.mock.lastCall![0].take;
+/** An event from the phone, of the latest take unless it says another. */
+const emit = (event: string, data: object, take = id()) =>
+  plugin.listeners.get(event)?.forEach((fn) => fn({ take, ...data }));
 const listening = () => [...plugin.listeners.values()].reduce((n, set) => n + set.size, 0);
 /** What the phone rejects with: a kind as the error's code. */
 const refusal = (kind: string) => Object.assign(new Error("The phone said no"), { code: kind });
@@ -93,10 +97,11 @@ describe("dictation", () => {
 
   it("gives the names, shows the words so far, and answers the take's own words on stop", async () => {
     const { onPreview, onEnded, take } = await begin();
-    expect(plugin.start).toHaveBeenCalledExactlyOnceWith({ names: NAMES });
+    expect(plugin.start).toHaveBeenCalledExactlyOnceWith({ take: id(), names: NAMES });
     emit("preview", { text: "Gave met" });
     expect(onPreview).toHaveBeenCalledExactlyOnceWith("Gave met");
     expect(await take.stop()).toEqual({ text: "Gave metformin at 8", floor: -44 });
+    expect(plugin.stop).toHaveBeenCalledExactlyOnceWith({ take: id() });
     expect(listening()).toBe(0);
     emit("preview", { text: "late" });
     emit("ended", { why: "left" });
@@ -128,7 +133,7 @@ describe("dictation", () => {
   it("a cancelled take is ended on the phone and listens to nothing", async () => {
     const { onPreview, take } = await begin();
     await take.cancel();
-    expect(plugin.cancel).toHaveBeenCalledOnce();
+    expect(plugin.cancel).toHaveBeenCalledExactlyOnceWith({ take: id() });
     expect(listening()).toBe(0);
     emit("preview", { text: "late" });
     expect(onPreview).not.toHaveBeenCalled();
@@ -146,5 +151,25 @@ describe("dictation", () => {
     emit("ended", { why: "left" });
     expect(left.onEnded).toHaveBeenCalledExactlyOnceWith({ failed: "left" });
     expect(listening()).toBe(0);
+  });
+
+  it("drops an earlier take's late events: they neither fill nor end the present take", async () => {
+    const first = await begin();
+    const earlier = id();
+    await first.take.cancel();
+    const second = await begin();
+    expect(id()).not.toBe(earlier);
+    emit("preview", { text: "old words" }, earlier);
+    emit("ended", { text: "old words", floor: -40 }, earlier);
+    // An app from before takes had ids: its events are nobody's either.
+    plugin.listeners.get("ended")?.forEach((fn) => fn({ text: "no id", floor: -40 }));
+    expect(second.onPreview).not.toHaveBeenCalled();
+    expect(second.onEnded).not.toHaveBeenCalled();
+    // The present take still listens, and still ends by its own stop.
+    expect(listening()).toBe(2);
+    emit("preview", { text: "Gave" });
+    expect(second.onPreview).toHaveBeenCalledExactlyOnceWith("Gave");
+    expect(await second.take.stop()).toEqual({ text: "Gave metformin at 8", floor: -44 });
+    expect(plugin.stop).toHaveBeenCalledExactlyOnceWith({ take: id() });
   });
 });
