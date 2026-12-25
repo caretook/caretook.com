@@ -38,6 +38,8 @@ export type DisplaySetsPlugin = {
 export type SetAsker = {
   hold(base64: string): Promise<boolean>;
   ask(what: "kind" | "list"): Promise<string | null>;
+  /** The label check's own asks with more told (B-3472): the kind with a few words a kind, the list told `device`. */
+  hint?(what: "kind" | "list", device: string): Promise<string | null>;
   drop(): Promise<void>;
   now(): number;
 };
@@ -50,6 +52,9 @@ export type SetAnswers = {
   device: string;
   kindRuns: SetRun[];
   listRuns: SetRun[];
+  /** The same picture asked with more told, `SET_HINT_ASKS` times each: today's wording against the new. */
+  kindHintRuns?: SetRun[];
+  listHintRuns?: SetRun[];
 };
 
 export type SetDone =
@@ -71,6 +76,8 @@ export type SetDone =
 
 /** A set's list asks: one more than the app makes, so the scorer can still say what a further ask would buy. */
 const SET_LIST_ASKS = 3;
+/** How often a picture is asked each question with more told. */
+export const SET_HINT_ASKS = 2;
 
 /**
  * Reads every picture of `folder` still to ask, the screen kept on from the start to whatever end: the kind
@@ -101,14 +108,16 @@ export async function readSet(
         continue;
       }
       const began = asker.now();
-      const run = async (what: "kind" | "list"): Promise<SetRun> => {
+      const run = async (what: "kind" | "list", hinted = false): Promise<SetRun> => {
         const from = asker.now();
-        const text = await asker.ask(what);
+        const text = hinted ? ((await asker.hint?.(what, picture.device)) ?? null) : await asker.ask(what);
         const seconds = asker.now() - from;
         return text === null ? { failed: true, seconds } : { text, seconds };
       };
       const kindRuns: SetRun[] = [];
       const listRuns: SetRun[] = [];
+      const kindHintRuns: SetRun[] = [];
+      const listHintRuns: SetRun[] = [];
       try {
         if (!(await asker.hold(picture.data))) {
           done.unread += 1;
@@ -119,6 +128,10 @@ export async function readSet(
         if (!kindAnswersAgree(kindRuns.map((one) => ("text" in one ? one.text : null))))
           kindRuns.push(await run("kind"));
         for (let ask = 0; ask < SET_LIST_ASKS; ask += 1) listRuns.push(await run("list"));
+        for (let ask = 0; asker.hint && ask < SET_HINT_ASKS; ask += 1)
+          kindHintRuns.push(await run("kind", true));
+        for (let ask = 0; asker.hint && ask < SET_HINT_ASKS; ask += 1)
+          listHintRuns.push(await run("list", true));
       } finally {
         await asker.drop();
       }
@@ -137,6 +150,7 @@ export async function readSet(
           device: picture.device,
           kindRuns,
           listRuns,
+          ...(asker.hint ? { kindHintRuns, listHintRuns } : {}),
         },
       });
       done.read += 1;

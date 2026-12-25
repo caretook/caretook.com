@@ -29,8 +29,14 @@ type StillPlugin = {
   readPicture(options: { data: string; fast: boolean }): Promise<Record<string, unknown>>;
 };
 /** Once, and in an object, never bare: the plugin is a proxy whose `then` never answers. */
+type HintPlugin = { ask(options: { what: string; kind: string }): Promise<Record<string, unknown>> };
 let plugin:
-  | Promise<{ DisplaySets: DisplaySetsPlugin; TextCapture: StillPlugin; SheetRead: Pick<SheetAsker, "ask"> }>
+  | Promise<{
+      DisplaySets: DisplaySetsPlugin;
+      TextCapture: StillPlugin;
+      SheetRead: Pick<SheetAsker, "ask">;
+      DisplayPhoto: HintPlugin;
+    }>
   | undefined;
 const load = () =>
   (plugin ??= import("@capacitor/core").then(({ registerPlugin }) => ({
@@ -39,7 +45,19 @@ const load = () =>
     // answer is wanted as the phone gives it, before the app levels its lines.
     TextCapture: registerPlugin<StillPlugin>("TextCapture"),
     SheetRead: registerPlugin<Pick<SheetAsker, "ask">>("SheetRead"),
+    // The app's photo plugin, by its name: only this build knows the two asks that tell more.
+    DisplayPhoto: registerPlugin<HintPlugin>("DisplayPhoto"),
   })));
+
+/** One ask with more told (B-3472), of the picture the app's reader holds: its text, or null for any failure. */
+async function askHinted(what: "kind" | "list", device: string): Promise<string | null> {
+  try {
+    const said = await (await load()).DisplayPhoto.ask({ what: `${what}Hint`, kind: device });
+    return typeof said.text === "string" ? said.text : null;
+  } catch {
+    return null;
+  }
+}
 
 const bytesOf = (base64: string) => Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
 function base64Of(bytes: Uint8Array) {
@@ -163,7 +181,7 @@ export function DisplaySetRead() {
         if (!here.model) return setSaid(NO_MODEL[here.why] ?? "The phone's own model isn't on this phone.");
         done = await readSet(
           (await load()).DisplaySets,
-          { hold: holdPicture, ask: askPicture, drop: dropPicture, now },
+          { hold: holdPicture, ask: askPicture, hint: askHinted, drop: dropPicture, now },
           folder,
           hooks,
         );

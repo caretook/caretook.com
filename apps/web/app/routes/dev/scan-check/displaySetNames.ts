@@ -118,7 +118,7 @@ export const DISPLAY_SET_NAMES = Object.keys(DISPLAY_SETS) as DisplaySetName[];
 /** What a file of the model's answers says it is. */
 export const DISPLAY_ANSWERS_KIND = "caretook-display-model" as const;
 /**
- * Which asks an answers file holds: the app's own reader's (two kind asks, three list asks). Answers under
- * another mark (an earlier try's) are asked again.
+ * Which asks an answers file holds: the app's own reader's (two kind asks, three list asks), then the same two
+ * questions with more told, twice each (B-3472). Answers under another mark (an earlier try's) are asked again.
  */
-export const DISPLAY_ANSWERS_ASKS = "display-photo-1" as const;
+export const DISPLAY_ANSWERS_ASKS = "display-photo-2" as const;
