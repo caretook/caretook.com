@@ -570,6 +570,53 @@ describe("a whole page", () => {
     expect(onDone).not.toHaveBeenCalled();
   });
 
+  /** The stand-in camera's still, as the phone hands it over. */
+  const still = async () => {
+    const bytes = new Uint8Array(await (await photo()).arrayBuffer());
+    return btoa(String.fromCharCode(...bytes));
+  };
+  /** Whether the phone's own camera was opened: the hidden input's click, which a test never follows. */
+  const ownCamera = () => {
+    const opened = vi.fn();
+    document.querySelector<HTMLInputElement>("[data-scan-photo]")!.click = opened;
+    return opened;
+  };
+
+  test("Take a photo is one tap: the running camera's still is read at once", async () => {
+    const { drafts } = await open("ios", TARGET, [labelReader(), rowsReader]);
+    await expect.poll(() => capture.running).toBe(true);
+    capture.show(PAGE);
+    await expect.poll(card).not.toBeNull();
+    capture.photo = await still();
+    capture.still = { ...textOf(PAGE), pages: 1, pagesRead: 1 };
+    const opened = ownCamera();
+    await page
+      .elementLocator(document.querySelector("[data-scan-ways]")!)
+      .getByRole("button", { name: "Take a photo" })
+      .click();
+    // Handed over as a photo from the phone's camera is: the page's rows, with what the camera had read.
+    await expect.poll(drafts).toEqual([[2, { rx: "6104427" }]]);
+    expect(capture.photos).toBe(1);
+    expect(opened).not.toHaveBeenCalled();
+  });
+
+  test("a still smaller than a photo, or none, opens the phone's camera, then and after", async () => {
+    await open("ios", TARGET, [labelReader(), rowsReader]);
+    await expect.poll(() => capture.running).toBe(true);
+    capture.show(PAGE);
+    await expect.poll(card).not.toBeNull();
+    capture.photo = await still();
+    capture.photoSize = { width: 1920, height: 1440 };
+    const opened = ownCamera();
+    await inCard("Take a photo").click();
+    await expect.poll(() => opened.mock.calls.length).toBe(1);
+    expect(capture.photos).toBe(1);
+    // Asked once: the next tap goes straight to the phone's camera.
+    await inCard("Take a photo").click();
+    await expect.poll(() => opened.mock.calls.length).toBe(2);
+    expect(capture.photos).toBe(1);
+  });
+
   test("Keep scanning goes on with what came into view meanwhile, and isn't asked again", async () => {
     let reads = 0;
     const target = {

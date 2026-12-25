@@ -18,7 +18,7 @@ import type { ReactNode } from "react";
 import { useEffect, useId, useRef, useState } from "react";
 import { Button, Chevron, ChoiceGroup, Message } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
-import { openPhoneSettings } from "~/lib/native/textCapture";
+import { openPhoneSettings, takeStill } from "~/lib/native/textCapture";
 import { FILE_ACCEPT } from "~/lib/scan/readStill";
 import { useScan } from "~/lib/scan/useScan";
 import { PasteSheet } from "./PasteSheet";
@@ -28,6 +28,11 @@ import { ScanDialog } from "./ScanDialog";
 
 /** The ways in stand in one row at 360 px, with less at their sides: a second row would hide the last fields. */
 const WAY = "px-3";
+/**
+ * The fewest pixels a still from the running camera may hold to stand in for the phone's own camera: a little
+ * under the 12 megapixels (4032 by 3024) a photo has, from which a page's small print is read in bands.
+ */
+export const STILL_PIXELS = 11_500_000;
 
 /** One thing scanned and kept where the scans go, as that place's own waiting line says it. */
 export type ScanKept = {
@@ -160,6 +165,27 @@ function Screen<Kind extends string>({
     if (!one) return;
     setShot(input === photo.current);
     take(one);
+  };
+  /**
+   * Take a photo: one tap. The running camera's own still is read at once, with no step of the phone's camera
+   * to confirm it (the user's "it slows things down"). A page's small print is read from the whole photo, so a
+   * still smaller than the phone's camera gives, or none (no camera running, an iPhone before iOS 17, Android),
+   * opens the phone's camera as before, and so does every tap after it.
+   */
+  const noStill = useRef(false);
+  const [shooting, setShooting] = useState(false);
+  const shoot = async () => {
+    if (shooting) return;
+    if (!running || noStill.current) return photo.current?.click();
+    setShooting(true);
+    const still = await takeStill();
+    setShooting(false);
+    if (!still || still.pixels < STILL_PIXELS) {
+      noStill.current = true;
+      return photo.current?.click();
+    }
+    setShot(true);
+    take(still.picture);
   };
   // With no camera to follow a label, a photo is the way on.
   const photoFirst = !hasCamera;
@@ -416,7 +442,7 @@ function Screen<Kind extends string>({
                 ) : (
                   <>
                     {photoInput}
-                    <Button icon={Camera} disabled={busy} onClick={() => photo.current?.click()}>
+                    <Button icon={Camera} disabled={busy} onClick={() => void shoot()}>
                       {t("photo")}
                     </Button>
                   </>
@@ -527,7 +553,7 @@ function Screen<Kind extends string>({
             )}
             {scan.asksPhoto && (
               <PageCard
-                onPhoto={() => photo.current?.click()}
+                onPhoto={() => void shoot()}
                 onKeep={() => {
                   scan.keepScanning();
                   // The card goes, and the focus with it: to the button that still does what it offered.
@@ -610,7 +636,7 @@ function Screen<Kind extends string>({
                   icon={Camera}
                   className={`${WAY} ${sorts && scan.kind === "page" ? "border-primary border-2" : ""}`}
                   disabled={busy}
-                  onClick={() => photo.current?.click()}
+                  onClick={() => void shoot()}
                 >
                   {t("photo")}
                 </Button>
@@ -638,12 +664,7 @@ function Screen<Kind extends string>({
                 {startOver}
                 <Button onClick={onCancel}>{t("cancel")}</Button>
                 {photoFirst ? (
-                  <Button
-                    variant="primary"
-                    icon={Camera}
-                    disabled={busy}
-                    onClick={() => photo.current?.click()}
-                  >
+                  <Button variant="primary" icon={Camera} disabled={busy} onClick={() => void shoot()}>
                     {t("photo")}
                   </Button>
                 ) : (
