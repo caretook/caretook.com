@@ -150,11 +150,14 @@ export function sendPapers(run, phone, from, ids, temp) {
   if (missing.length) throw new Error(`no such paper in ${from}: ${missing.join(", ")}`);
   if (!names.length) throw new Error(`no papers (<id>.txt) in ${from}`);
   // Only into a folder the APP made and guards: one this copy made would be root's, and the app couldn't write.
-  const made = folderOnPhone(run, phone, PHONE);
+  // Asked from the folder above down: a listing inside a folder that isn't there fails as a silent phone does.
+  const above = PHONE.slice(0, PHONE.lastIndexOf("/"));
+  const made = folderOnPhone(run, phone, above) && folderOnPhone(run, phone, PHONE);
   if (!made || made.owner !== APP_OWNER || !made.excluded)
     throw new Error(
       "nothing sent: the papers' folder on the phone isn't there, isn't the app's own or isn't kept out of the " +
-        "backups. Open Label check once (it makes and guards the folder), then send again.",
+        'backups. Open Label check and its "Try a device\'s display" once (that makes and guards the folder), ' +
+        "then send again.",
     );
   const there = new Set(filesOnPhone(run, phone, PHONE) ?? []);
   let sent = 0;
