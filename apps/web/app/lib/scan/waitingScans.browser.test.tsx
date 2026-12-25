@@ -8,10 +8,12 @@ import {
   dropWaitingScans,
   endScan,
   endSitting,
+  growScan,
   keepScan,
   leaveForForm,
   markAdded,
   removeScan,
+  scansNow,
   startScan,
   useWaitingScans,
 } from "./waitingScans";
@@ -88,4 +90,26 @@ it("is emptied at sign-out, by the forget list: the same person back finds Jot e
   await hook.unmount();
   const back = await renderHook(() => useWaitingScans("ours", "ana"));
   expect(ids(back)).toEqual([]);
+});
+
+it("grows a line by another page: rows of a kind join, and a kind only the later page reads as is kept", () => {
+  const page = (text: string, ...readings: { kind: string; rows: string; found: unknown }[]) =>
+    ({ text, readings }) as unknown as ScanFound<ScanKind>;
+  const id = startScan("ours", "ana");
+  keepScan(id, page("Sodium 140", { kind: "labResults", rows: "many", found: ["sodium"] }));
+  growScan(
+    id,
+    page(
+      "Potassium 4.1",
+      { kind: "labResults", rows: "many", found: ["potassium"] },
+      { kind: "medications", rows: "many", found: ["examplol"] },
+    ),
+  );
+  expect(scansNow().find((one) => one.id === id)?.found).toEqual({
+    text: "Sodium 140\nPotassium 4.1",
+    readings: [
+      { kind: "labResults", rows: "many", found: ["sodium", "potassium"] },
+      { kind: "medications", rows: "many", found: ["examplol"] },
+    ],
+  });
 });

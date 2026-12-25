@@ -107,6 +107,42 @@ afterEach(() => {
   dropWaitingScans();
 });
 
+/** A PDF picked on the scan's screen, which the phone's reader reads as these lines. */
+const pickPdf = async (rows: readonly { text: string }[]) => {
+  capture.still = { lines: [...rows], barcodes: [], pages: 1, pagesRead: 1 };
+  const files = new DataTransfer();
+  files.items.add(new File(["%PDF-1.4 made up"], "report.pdf", { type: "application/pdf" }));
+  const input = await found(() => document.querySelector<HTMLInputElement>("[data-scan-file]"));
+  input.files = files.files;
+  input.dispatchEvent(new Event("change", { bubbles: true }));
+};
+const keepPdf = () =>
+  document.querySelector<HTMLInputElement>("[data-quick-keep-pdf] input, input[data-quick-keep-pdf]");
+
+// On a phone Jot's box has no file button of its own: a PDF is picked on the scan's screen (B-3723).
+describe("a PDF picked on the scan's screen", () => {
+  test("offers to keep the PDF on its line, unticked, as one picked on the website does; a photo offers none", async () => {
+    await open();
+    await userEvent.click(jotButton());
+    await userEvent.click(page.getByRole("button", { name: "Scan a label, a list or a report" }));
+    await expect.poll(() => capture.running).toBe(true);
+    await pickPdf(UNDATED);
+    await found(() => document.querySelector("[data-scan-taken]"));
+    await userEvent.click(inScan("Done"));
+    await expect.poll(lines).toEqual(["labResults"]);
+    expect(capture.read).toContain("pdf");
+    expect((await found(keepPdf)).checked).toBe(false);
+
+    await userEvent.click(page.getByRole("button", { name: "Scan a label, a list or a report" }));
+    await expect.poll(() => capture.running).toBe(true);
+    await takePhoto(UNDATED);
+    await found(() => document.querySelector("[data-scan-taken]"));
+    await userEvent.click(inScan("Done"));
+    await expect.poll(() => lines().length).toBe(2);
+    expect(document.querySelectorAll("[data-quick-keep-pdf]").length).toBe(1);
+  });
+});
+
 describe("one sitting, from the scan to its Undo", () => {
   test("from Jot: a bottle, then a lab report with no date; Check 2 asks its day, takes a changed one, and each Undo puts its line back", async () => {
     const device = await open();
