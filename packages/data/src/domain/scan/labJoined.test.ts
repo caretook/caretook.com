@@ -148,6 +148,15 @@ const made: Page[] = [...cells, ...EDGES].flatMap(({ id, rows }) => [
   { id: `${id} printed`, lines: rows.flatMap((row, y) => row.map((cell, x) => at(x * 180, y, cell))) },
 ]);
 const corpus: Page[] = [...LAB_PAGES, ...LAB_HELDOUT];
+/**
+ * The pages every page is joined with: of each kind and said order, a date that reads two ways and one that
+ * can't be U.S.; two sets of heads; every page with an edge. Each differs from the rest in its date's form, its
+ * said order or its edge, so the run stays seconds long.
+ */
+const partners = (to: Page) =>
+  made.filter(
+    (b) => b !== to && alike(to, b) && /^(?:(?:label|block|own) \d [24]|heads \d [14]|edge) /.test(b.id),
+  );
 /** Printed pages have places and pasted ones none: a file is all one or all the other. */
 const printed = ({ lines }: Page) => lines.every((line) => line.box);
 const alike = (a: Page, b: Page) =>
@@ -170,8 +179,8 @@ describe("a page's dates are its own", () => {
     [...made, ...corpus].map((page) => [page.id, mayBeDayFirst({ lines: [...page.lines], barcodes: [] })]),
   );
   let compared = 0;
-  /** Rows a page has alone and not beside the other: no matter of dates, and counted. */
-  let gone = 0;
+  /** Rows a page has alone that are read nowhere once another page is joined: none may vanish. */
+  const vanished: string[] = [];
   const key = (row: { name?: string; result?: string }) => `${row.name}|${row.result}`;
   /**
    * What page `a` reads as with `b` before it or behind it, against `a` alone. A row is told by its name and
@@ -188,14 +197,13 @@ describe("a page's dates are its own", () => {
       for (const was of own) {
         if (other.has(key(was)) || own.filter((row) => key(row) === key(was)).length > 1) continue;
         const now = joined.filter((row) => key(row) === key(was));
-        if (now.length !== 1) {
-          gone++;
-          continue;
-        }
+        if (!now.length) vanished.push(`${where}: ${was.name} ${was.result}`);
+        if (now.length !== 1) continue;
         compared++;
         const [row] = now as [(typeof now)[number]];
         const asked = loose.get(b.id)! && (row.day === undefined || row.asks);
-        if (row.day !== was.day && !asked) faults.push(`${where}: ${was.name} ${was.day} -> ${row.day}`);
+        if (row.day !== was.day && !asked && !(was.asks && row.asks))
+          faults.push(`${where}: ${was.name} ${was.day} -> ${row.day}`);
         // A day the page alone asks about is never sure beside another page.
         if (was.asks && !row.asks && row.day !== undefined) faults.push(`${where}: ${was.name} asks no more`);
       }
@@ -204,21 +212,15 @@ describe("a page's dates are its own", () => {
   };
 
   it("holds for every made-up date page beside every other", () => {
-    expect(
-      made.flatMap((a) => made.filter((b) => b !== a && alike(a, b)).flatMap((b) => broken(a, b))),
-    ).toEqual([]);
-  }, 120_000);
+    expect(made.flatMap((a) => partners(a).flatMap((b) => broken(a, b)))).toEqual([]);
+  }, 60_000);
 
   it("holds for every page of both sets beside every made-up date page, either way round", () => {
-    expect(
-      corpus.flatMap((a) =>
-        made.filter((b) => alike(a, b)).flatMap((b) => [...broken(a, b), ...broken(b, a)]),
-      ),
-    ).toEqual([]);
-  }, 120_000);
+    expect(corpus.flatMap((a) => partners(a).flatMap((b) => [...broken(a, b), ...broken(b, a)]))).toEqual([]);
+  }, 60_000);
 
-  it("compares nearly every row of every pair", () => {
-    expect(compared).toBeGreaterThan(70000);
-    expect(gone).toBeLessThan(compared / 15);
+  it("loses no row a page has alone", () => {
+    expect(compared).toBeGreaterThan(0);
+    expect(vanished).toEqual([]);
   });
 });

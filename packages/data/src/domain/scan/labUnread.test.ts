@@ -2122,6 +2122,40 @@ describe("a page's edge parts what stands on either side of it", () => {
   });
 });
 
+describe("date columns that go on over a page", () => {
+  const read = (...pages: string[][]) =>
+    readAsIs({
+      lines: pages.flatMap((lines, page) => typed(...lines).map((line) => ({ ...line, page }))),
+      barcodes: [],
+    }).map((row) => [
+      row.reading.values.name,
+      row.reading.values.result,
+      row.reading.values.day,
+      !!row.doubt,
+    ]);
+  const HEAD = ["Test\t2026-01-09\t2026-02-10\tUnits\tReference", "Chloride\t101\t102\tmmol/L\t98-107"];
+
+  it("still read the next page's rows that fit them, each day for a look", () => {
+    expect(read(HEAD, ["Sodium\t140\t141\tmmol/L\t135-145"]).slice(2)).toEqual([
+      ["Sodium", "140", "2026-01-09", true],
+      ["Sodium", "141", "2026-02-10", true],
+    ]);
+  });
+
+  it("end at a page that names its own day of taking", () => {
+    expect(
+      read(HEAD, [
+        "Collected: 2026-03-04",
+        "Sodium\t140\tmmol/L\t135-145",
+        "Potassium\t4.2\tmmol/L\t3.5-5.1",
+      ]).slice(2),
+    ).toEqual([
+      ["Sodium", "140", "2026-03-04", false],
+      ["Potassium", "4.2", "2026-03-04", false],
+    ]);
+  });
+});
+
 describe("a page with no header behind a page with a table (B-3726)", () => {
   const read = (...pages: string[][]) =>
     readAsIs({
