@@ -1130,12 +1130,9 @@ describe("a letterhead over a page's first medicine", () => {
     ["Client: Mr. P. Sample"],
     ["For: Mrs. Sam Sample"],
     ["Medication report for J. Sample"],
-    ["Medications for Sam Sample"],
-    ["Profile: Sam Sample"],
-    ["Uncle Sam - medicines"],
-    ["Medication record - Sam Sample"],
-    ["Medication Reconciliation - Pat Sample - 10/30/2026"],
-    ["Grandpa Sam's meds (updated Dec 1)"],
+    ["Medication list for: Sam Sample"],
+    ["Evergreen Family Medicine Associates"],
+    ["Printed 12/02/2026 9:14 AM"],
     ["CEDAR HOLLOW PHARMACY  (555) 014-2200", "Medication Profile for: Pat Sample"],
     ["MyChart - Current Medications", "Patient: Sam Sample"],
     ["Larkspur Neurology Associates", "Patient: T. Sample", "Printed 12/02/2026", "Medication list"],
@@ -1223,6 +1220,49 @@ describe("a letterhead over a page's first medicine", () => {
     "Medications for Returned Bottles",
     "MARIGOLD EXAMPLE PHARMACY - Weekly blister pack",
     "Sunday Pharmacy",
+    // Where he had them, and not at home: a place's name passes only where it opens its part of the line.
+    "Medications at Cedar Hollow Hospital",
+    "Medications in Cedar Hollow Hospital 12/1/2026",
+    "Medications taken at Cedar Hollow Hospital",
+    // A word before "care", "drugs", "Rx" or "medicine" is no place's name.
+    "Acute Care Medications",
+    "Critical Care Medications",
+    "Intensive Care Medications",
+    "Unsafe Drugs",
+    "Dangerous Drugs",
+    "Harmful Medicine",
+    "Obsolete Rx",
+    "Duplicate Rx",
+    "TRANSFER RX",
+    "Historical Drugs",
+    // Two words written large after a title are a name only after a person's label.
+    "Medications - Adverse Reactions",
+    "Medication List - Adverse Reactions",
+    "Medications: Known Intolerances",
+    "Medications: Contra Indications",
+    "Medication List - Earlier Version",
+    "Medication List - Obsolete Version",
+    "Medication List - Historical Use",
+    "Medications - Duplicate Therapy",
+    "Medications for Emergency Use",
+    "Medications for Comfort Care",
+    // Two words written large after a title or "for" may be a name, or what the list is: no shape tells.
+    "Medications for Sam Sample",
+    "Profile: Sam Sample",
+    "Medication record - Sam Sample",
+    "Medication Reconciliation - Pat Sample - 10/30/2026",
+    "Re: Earlier Version",
+    "Patient: Comfort Care",
+    // A family's word with a name may be a medicine's ("Father John's Medicine").
+    "Uncle Sam - medicines",
+    "Grandpa Sam's meds (updated Dec 1)",
+    // An hour over the rows says when they are taken.
+    "9:00 PM meds",
+    "Meds at 9:00 PM",
+    "9:00 PM Medications",
+    "Medications to take at 8:00 PM",
+    "Medications 8:00 AM",
+    "Meds at 9:00",
   ])("ticks nothing under %j", (title) => {
     expect(sure(title, ...THREE)).toEqual([]);
   });
@@ -1236,7 +1276,31 @@ describe("a letterhead over a page's first medicine", () => {
     expect(sure("Patient: Sam Sample", "Patient: Pat Sample", ...THREE)).toEqual([]);
     expect(sure("Dad's meds", "Patient: Sam Sample", ...THREE)).toEqual([]);
     // One person named twice is one.
-    expect(sure("Patient: Sam Sample", "Medications for Sam Sample", ...THREE)).toHaveLength(3);
+    expect(sure("Patient: Sam Sample", "Medication list for: Sam Sample", ...THREE)).toHaveLength(3);
+  });
+
+  // A medicine no list has, named as a place or a person might be, is never lost as a letterhead: it is a row,
+  // or its line holds the page.
+  it.each([
+    "Bone Health at 8:00 AM",
+    "Joint Health at 8:00 AM",
+    "Prostate Health 8:00 AM",
+    "Father John's Medicine 9:00 PM",
+    "Bone Health",
+    "Eye Health",
+    "Refresh Eye Care",
+    "Father John's Medicine",
+    "Dr. Tobias Colon Cleanse",
+    "Dr. Teal's Epsom",
+  ])("loses no %j over the first medicine", (line) => {
+    const rows = rowsOf("Mom's medications", line, ...THREE);
+    // Its own row, in doubt; or a line that holds every row.
+    const own = rows.find(({ source }) => source.split("\n").includes(line));
+    if (own) expect(own.doubt).toBeTruthy();
+    else {
+      expect(rows.flatMap((row) => row.why?.lines ?? [])).toContain(line);
+      expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
+    }
   });
 
   it("takes no medicine for a letterhead: a listed name or a strength makes the line a medicine's", () => {
@@ -1420,5 +1484,54 @@ describe("the last medicine before a page's end, whose directions don't end as d
       ["Medication List", ...NEXT],
     );
     expect(rows.filter(({ doubt }) => doubt)).toEqual([]);
+  });
+});
+
+describe("a row whose words name another row's medicine", () => {
+  // "Eliquis … (replaces warfarin)" says something of the warfarin: what, no list of words closes. Both wait.
+  const said = (line: string, under?: string) =>
+    rowsOf(
+      "Lisinopril 10 mg - 1 tablet daily",
+      "Warfarin 5 mg - 1 tablet daily",
+      line,
+      ...(under ? [under] : []),
+      "Metformin 500 mg - 1 tablet twice daily",
+    );
+  it.each([
+    ["Eliquis 5 mg - 1 tablet twice daily (replaces warfarin)"],
+    ["Eliquis 5 mg - 1 tablet twice daily, replaces warfarin"],
+    ["Eliquis 5 mg - 1 tablet twice daily (replacing warfarin)"],
+    ["Eliquis 5 mg - 1 tablet twice daily (replacement for warfarin)"],
+    ["Eliquis 5 mg - 1 tablet twice daily (instead of warfarin)"],
+    ["Eliquis 5 mg - 1 tablet twice daily (in place of warfarin)"],
+    ["Eliquis 5 mg - 1 tablet twice daily (was on warfarin)"],
+    ["Eliquis 5 mg - 1 tablet twice daily - start when warfarin is done"],
+    ["Eliquis 5 mg - 1 tablet twice daily. Do not take with warfarin"],
+    ["Eliquis 5 mg - 1 tablet twice daily (replaces Coumadin)"],
+    ["Eliquis 5 mg tablet", "Take 1 tablet by mouth twice daily. This replaces warfarin."],
+    ["Eliquis 5 mg - 1 tablet twice daily", "Replaces: warfarin"],
+  ])("leaves the warfarin for a look beside %j", (...lines: string[]) => {
+    const rows = said(lines[0]!, lines[1]);
+    expect(rows.find(({ reading }) => reading.values.name === "Warfarin")?.doubt).toBeTruthy();
+    expect(
+      rows.find(({ reading }) => /Eliquis|Apixaban/i.test(reading.values.name ?? ""))?.doubt,
+    ).toBeTruthy();
+  });
+
+  it("leaves the medicine a table's directions name for a look", () => {
+    const rows = target.readRows({
+      lines: [
+        "Medication\tDose\tDirections",
+        "Lisinopril\t10 mg\t1 tablet daily",
+        "Losartan\t50 mg\t1 tablet daily (instead of lisinopril)",
+        "Metformin\t500 mg\t1 tablet twice daily",
+      ].map((text) => ({ text })),
+      barcodes: [],
+    });
+    expect(rows.find(({ reading }) => reading.values.name === "Lisinopril")?.doubt).toBeTruthy();
+  });
+
+  it("keeps the ticks of a brand beside its own generic, and of rows that name no other", () => {
+    expect(sure("Furosemide (Lasix) 40 mg - 1 tablet daily", ...THREE)).toHaveLength(4);
   });
 });

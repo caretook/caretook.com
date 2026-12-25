@@ -549,18 +549,29 @@ const titleWord = (part: string) => {
 const plainTitle = (text: string) => {
   // "5th", "2nd": a number's ending is no word.
   const parts = [...text.matchAll(/(?<![\p{L}\d])\p{L}[\p{L}'’]*/gu)].map(([part]) => part);
+  // An hour over the rows says when they are taken ("Meds at 9:00", "Meds at 9"), but after the day it was printed.
+  const hours = text.replace(/\d{1,2}[/.-]\d{1,2}(?:[/.-]\d{2,4})?,?\s+\d{1,2}:\d{2}/g, " ");
+  if (/\d{1,2}:\d{2}|\bat\s+\d/i.test(hours)) return false;
   // A number with no word may be an hour.
   return (parts.length > 0 || !/\d/.test(text)) && parts.every(titleWord);
 };
 
-/** What a place that prints a list calls itself: its own name stands before one of these. */
+/**
+ * What a place that prints a list is: its own name stands before one of these, and the word ends the name. A
+ * word that says as much of medicines as of a place ("care", "drugs", "Rx", "medicine", "health") is none:
+ * "Acute Care Medications", "Obsolete Rx" and "Bone Health" are no letterhead.
+ */
 const PLACE_WORDS = new Set(
   (
-    "pharmacy drugs drug apothecary rx clinic clinics hospital medical center centre health healthcare care " +
-    "hospice nursing rehabilitation rehab practice family internal community regional general memorial " +
-    "university associates group partners physicians department emergency mail " +
-    "delivery co inc llc senior medicine"
+    "pharmacy apothecary clinic clinics hospital hospice center centre practice associates group partners " +
+    "physicians university memorial regional portal"
   ).split(" "),
+);
+/** What may stand between a place's name and its word: "Cedar Hollow Family Medicine Associates". */
+const PLACE_KIND = new Set(
+  "family medicine medical health healthcare care internal community general nursing rehabilitation rehab skilled senior".split(
+    " ",
+  ),
 );
 /** A patient's own page on the web: it has no name before it, and says nothing of the medicines. */
 const PORTAL_WORDS = new Set("portal mychart myhealth".split(" "));
@@ -573,14 +584,9 @@ const LETTER_PLAIN = new Set(
   ),
 );
 /** A label a person's full name follows: whose list it is. */
-const PERSON_LABEL = new Set("patient client resident customer cust member name for re attn".split(" "));
-/** A title one name is enough after. A doctor's name is nobody's list. */
-const PERSON_TITLE = new Set("mr mrs ms miss mx dr".split(" "));
-/** A family's word for someone, which their first name may follow: "Aunt Winifred", "Grandpa Lou's". */
-const FAMILY_TITLE = new Set([
-  ...FAMILY_WORDS,
-  ..."aunt auntie uncle cousin grandmother grandfather gran sis sister brother".split(" "),
-]);
+const PERSON_LABEL = new Set("patient client resident customer cust member name attn".split(" "));
+/** A title one name is enough after. A doctor's is no list's owner, and opens a product's name as often. */
+const PERSON_TITLE = new Set("mr mrs ms miss mx".split(" "));
 /**
  * A word that is never taken for a name, though it is written large in a name's place: one that may say what
  * became of the medicines ("RETURN PHARMACY", "Patient: Refuses All", "Prepared for Safe Disposal"), and any
@@ -590,119 +596,106 @@ const NOT_A_NAME =
   /^(?:pre\b.*|post\b.*|non\b.*|pre-?admi\p{L}*|in-?patient|out-?patient|return\p{L}*|discard\p{L}*|dispos\p{L}*|destroy\p{L}*|void\p{L}*|recall\p{L}*|refus\p{L}*|declin\p{L}*|den(?:y|ies|ial)|unused|leftover\p{L}*|empty|trash|garbage|bin|avoid\p{L}*|allerg\p{L}*|prior|before|after|until|till|since|fail\p{L}*|deceas\p{L}*|dead|died|only|all|any|every|some|never|not|no|non|safe|take|takes|took|back|away|out|done|over|bad|wrong|expir\p{L}*|surgery|stock|sale|free|extra|spare|weekly|daily|nightly|monthly|morning|evening|night|noon|bedtime|prn|needed)$/iu;
 /** How a deed ends ("Returned", "Missing"): such a word is no name, and a "Winifred" waits with it. */
 const DEED = /(?:ed|ing)$/iu;
-/** The numbers a letterhead prints: a day, an hour, a phone, a shop's or a record's number, a web address. */
+/**
+ * The numbers a letterhead prints: a day (and the hour after it), a phone, a shop's or a record's number, a web
+ * address. An hour alone is none: over the rows it says when they are taken.
+ */
 const LETTER_NUMBERS =
-  /https?:\/\/\S+|www\.\S+|\(?\b\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}\b|\b\d{3}[-.]\d{4}\b|\b\d{1,2}[/.-]\d{1,2}(?:[/.-]\d{2,4})?\b|\b\d{1,2}:\d{2}(?:\s*[ap]\.?m\b\.?)?|#\s*\d+|\b(?:19|20)\d{2}\b|(?<=\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\p{L}*\.?\s+)\d{1,2}\b|(?<=\b(?:mrn|id|acct|account|no)\b\.?:?\s*)[\p{L}\d-]*\d[\p{L}\d-]*/giu;
+  /https?:\/\/\S+|www\.\S+|\(?\b\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}\b|\b\d{3}[-.]\d{4}\b|\b\d{1,2}[/.-]\d{1,2}(?:[/.-]\d{2,4})?\b(?:,?\s+\d{1,2}:\d{2}(?:\s*[ap]\.?m\b\.?)?)?|#\s*\d+|\b(?:19|20)\d{2}\b|(?<=\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\p{L}*\.?\s+)\d{1,2}\b|(?<=\b(?:mrn|id|acct|account|no)\b\.?:?\s*)[\p{L}\d-]*\d[\p{L}\d-]*/giu;
 /**
  * Whether a line over a page's first medicine is PROVED a letterhead: who printed the sheet, what it is called
- * and whose it is. Every word must be a title's own, a place's word, or a name standing where a name belongs:
- * up to three words written large straight before a place's word ("Cedar Hollow Hospital"; a place's word with
- * no name before it is no place: "Hospital medications" may be those he had there), a full name after
- * "Patient:" or "for", one after "Mrs." or a family's word. A name is told by its place and never by a list, so
- * any word that may say a stop, a change, a pointing or a "can't have" is none. An unknown word anywhere else
- * holds the page as before. It gives the people named as the list's owners.
+ * and whose it is. Every word must be a title's own or a name standing where a name belongs, and only there:
+ * - a place's own name: up to three words written large that OPEN their part of the line, straight before the
+ *   place's word ("Cedar Hollow Hospital", "Example Family Medicine Associates"). After "at" or "in" it is where
+ *   he had them ("Medications at Example Hospital"), and a place's word with no name is no place;
+ * - a person's full name after a label made for one ("Patient: Sam Sample"), one name after "Mrs.", and after
+ *   "for" only a name led by such a title or an initial ("for J. Sample"): any two words written large may
+ *   follow a title or "for" and say what the list is ("Adverse Reactions", "Earlier Version", "Emergency Use").
+ * A name is told by its place and never by a list, so a word that may say a stop, a change, a pointing or a
+ * "can't have" is none. An unknown word anywhere else holds the page as before: so does a family's word with a
+ * name ("Father John's Medicine" is a medicine). It gives the people named as the list's owners.
  */
 const letterhead = (line: string): { owners: string[] } | null => {
   if (saysChange(line)) return null;
   const caps = !/\p{Ll}/u.test(line);
   const owners: string[] = [];
-  const bare = line.replace(/\bafter[- ]visit summary\b/giu, "summary").replace(LETTER_NUMBERS, " | ");
-  if (/\d/.test(bare)) return null;
+  // "for:" is a label as "Patient:" is; a bare "for" may open what the list is for.
+  const bare = line
+    .replace(/\bafter[- ]visit summary\b/giu, "summary")
+    .replace(/\bfor\s*:\s*/giu, " | patient ")
+    .replace(LETTER_NUMBERS, " | ");
+  if (/\d/.test(bare) || !/\p{L}/u.test(bare)) return null;
+  const fold = (part: string) => foldSearchText(part);
+  const placed = (part: string) => PLACE_WORDS.has(fold(part)) || SPECIALTY.test(fold(part));
+  const kind = (part: string) => PLACE_KIND.has(fold(part));
+  /** Any word a rule knows: it is that word, and no name. */
+  const known = (part: string) =>
+    titleWord(part) ||
+    PORTAL_WORDS.has(fold(part)) ||
+    LETTER_PLAIN.has(fold(part)) ||
+    PERSON_LABEL.has(fold(part)) ||
+    PERSON_TITLE.has(fold(part));
   const nameAt = (part: string | undefined): part is string =>
     part !== undefined &&
     (caps || /^\p{Lu}/u.test(part)) &&
     !NOT_A_NAME.test(part) &&
     !DEED.test(part) &&
     !TELLS.test(part) &&
-    !POINTS.test(part);
-  const wordsOf = (text: string) =>
-    [...text.matchAll(/\p{L}[\p{L}'’-]*/gu)].map(([part]) => part.replace(/['’]s$/iu, ""));
+    !POINTS.test(part) &&
+    !known(part) &&
+    !placed(part) &&
+    !kind(part) &&
+    !WEEKDAYS.has(fold(part)) &&
+    !WEEKDAYS.has(fold(part).replace(/s$/, ""));
+  const initial = (part: string | undefined): part is string => part !== undefined && /^\p{Lu}$/u.test(part);
+  const named = (part: string | undefined): part is string => initial(part) || nameAt(part);
   const segments = bare
     .split(/\s+[-–—|·•]+\s+|\s*[|,;()]\s*|\s{2,}/u)
     .filter((segment) => /\p{L}/u.test(segment));
-  /** A part before this one was a title's own words and nothing else. */
-  let titled = false;
   for (const segment of segments) {
-    const parts = wordsOf(segment);
-    const fold = (part: string) => foldSearchText(part);
-    const placed = (part: string) => PLACE_WORDS.has(fold(part)) || SPECIALTY.test(fold(part));
-    /** Any word a rule knows: it is that word, and no name. */
-    const known = (part: string) =>
-      titleWord(part) ||
-      PORTAL_WORDS.has(fold(part)) ||
-      LETTER_PLAIN.has(fold(part)) ||
-      PERSON_LABEL.has(fold(part)) ||
-      PERSON_TITLE.has(fold(part)) ||
-      FAMILY_TITLE.has(fold(part));
-    const named = (part: string | undefined): part is string =>
-      part !== undefined && (/^\p{Lu}$/u.test(part) || (nameAt(part) && !known(part) && !placed(part)));
-    // A full name after a title's own words and a colon ("Profile: Sam Sample").
-    const colon = /^([^:]*):\s*([^:]+)$/u.exec(segment);
-    if (colon) {
-      const [before, after] = [wordsOf(colon[1]!), wordsOf(colon[2]!)];
-      if (
-        before.length > 0 &&
-        before.every(known) &&
-        !before.some((part) => WEEKDAYS.has(fold(part))) &&
-        after.length >= 2 &&
-        after.length <= 4 &&
-        after.every((part) => named(part)) &&
-        after.some((part) => part.length > 1)
-      ) {
-        owners.push(fold(after.join(" ")));
-        continue;
+    const parts = [...segment.matchAll(/\p{L}[\p{L}'’-]*/gu)].map(([part]) => part.replace(/['’]s$/iu, ""));
+    let at = 0;
+    // A place's own name opens its part of the line: up to three words written large, what kind of place it
+    // is, then the place's word.
+    {
+      let end = 0;
+      while (end < 3 && nameAt(parts[end])) end++;
+      let word = end;
+      while (parts[word] && kind(parts[word]!)) word++;
+      if (end > 0 && parts[word] && placed(parts[word]!)) {
+        at = word + 1;
+        while (parts[at] && placed(parts[at]!)) at++;
       }
     }
-    // A full name alone between marks, after a title ("Medication record - Sam Sample"): two or three words
-    // written as names, and only where small letters tell a name from a word.
-    if (
-      titled &&
-      !caps &&
-      parts.length >= 2 &&
-      parts.length <= 3 &&
-      parts.every(named) &&
-      parts.some((part) => part.length > 1)
-    ) {
-      owners.push(fold(parts.join(" ")));
-      continue;
-    }
-    titled ||= parts.length > 0 && parts.every(titleWord);
-    let at = 0;
     while (at < parts.length) {
       const part = parts[at]!;
       const word = fold(part);
       if (WEEKDAYS.has(word) || WEEKDAYS.has(word.replace(/s$/, ""))) return null;
       const label = PERSON_LABEL.has(word);
       const title = PERSON_TITLE.has(word);
-      const family = FAMILY_TITLE.has(word);
-      if (label || title || family) {
+      // After "for", only a name its own title or an initial opens.
+      const led = word === "for" && (initial(parts[at + 1]) || PERSON_TITLE.has(fold(parts[at + 1] ?? "")));
+      if (led && !initial(parts[at + 1])) {
+        at++;
+        continue;
+      }
+      if (label || title || led) {
         let end = at + 1;
-        while (named(parts[end]) && end - at <= 4) end++;
+        while (named(parts[end]) && end - at <= 3) end++;
         const names = parts.slice(at + 1, end);
         const full = names.filter((name) => name.length > 1).length;
-        // A label wants a full name ("Patient: Deceased" is none); a family's word takes one name at most.
         if (names.length > 0) {
-          if (full === 0 || names.length > (family ? 1 : 4) || (label && names.length < 2)) return null;
-          if (word !== "dr") owners.push(fold([...(family ? [part] : []), ...names].join(" ")));
+          // A label wants a full name: "Patient: Deceased" is none.
+          if (full === 0 || (!title && names.length < 2)) return null;
+          owners.push(fold(names.join(" ")));
           at = end;
           continue;
         }
-        if (title) return null;
-        if (!known(part)) return null;
-        at++;
-        continue;
+        // A title with no name after it is no title's word; a label alone is ("Patient profile").
+        if (title && !PERSON_TITLE.has(fold(parts[at - 1] ?? ""))) return null;
       }
-      if (known(part)) {
-        at++;
-        continue;
-      }
-      // A place's own name: up to three words written large, straight before the place's word.
-      let end = at;
-      while (end - at < 3 && nameAt(parts[end]) && !known(parts[end]!) && !placed(parts[end]!)) end++;
-      if (end === at || !parts[end] || !placed(parts[end]!)) return null;
-      at = end + 1;
-      // "Cedar Hollow Family Medicine Associates": the place's words go on.
-      while (parts[at] && placed(parts[at]!)) at++;
+      if (!known(part)) return null;
+      at++;
     }
   }
   return { owners };
@@ -3671,6 +3664,22 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
     if (!other && !strays) continue;
     const { byField: _, ...rest } = row;
     found[at] = { ...rest, doubt: "unsure", ...keptWhy(row) };
+  }
+  // A row whose printed words name another row's medicine says something of that one too ("Eliquis 5 mg twice
+  // daily (replaces warfarin)", "Losartan … instead of lisinopril"): what, no list of words closes, so the
+  // medicine named waits for a look as the row that names it does.
+  {
+    const spoken = new Set<string>();
+    for (const row of found) {
+      const mine = medicineOf(row);
+      for (const [word] of row.source.matchAll(/\p{L}{4,}/gu)) {
+        const name = lists.matchName(word);
+        const said = name ? medicineKey(name, lists.genericOf) : "";
+        if (said && said !== mine && !mine.includes(foldSearchText(name!))) spoken.add(said);
+      }
+    }
+    for (const [at, row] of found.entries())
+      if (!row.doubt && spoken.has(medicineOf(row))) found[at] = { ...row, doubt: "unsure" };
   }
   // A medicine only a sentence speaks of ("She started losartan 50 mg daily.") is a row of its own, in doubt,
   // before the rows are held against each other: a combination beside it is asked about as beside a listed row.
