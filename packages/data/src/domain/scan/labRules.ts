@@ -133,6 +133,11 @@ type DateOrder = "us" | "dmy" | null;
  * Null for a page that says none, or both.
  */
 let saidOrders: ReadonlyMap<number, DateOrder> | undefined;
+/**
+ * Whether the text in hand gives its lines where the file itself puts them (a PDF's own text), and not where a
+ * camera saw them: only then is a line's distance from its neighbours exact enough to say whose it is.
+ */
+let printedPlaces = false;
 /** The order the page a row stands on says its dates are written in: every date is read with its own row's. */
 const orderOf = (row: PageRow | undefined): DateOrder => saidOrders?.get(row?.cells[0]?.page ?? 0) ?? null;
 const SAYS_DMY =
@@ -1686,12 +1691,16 @@ function blockRow(
     if (!shown) return null;
     return /\?$/.test(text) ? "nothing" : "words";
   };
+  /** A table's header is no line of a block: its columns read the rows under it ("Results" over one names no value). */
+  const heads = (k: number) =>
+    !!rows[k] && rows[k].cells.length > 1 && !!(tableOf(rows[k]) ?? acrossOf(rows[k]));
   for (let k = at + 1; k < rows.length && k <= at + BLOCK_LINES; k++) {
+    if (heads(k)) break;
     const line = fold(rows[k]!.text);
     /** What a label names: the rest of its line, or the line under it. */
     const named = (label: RegExp) => {
       const rest = label === RANGE_LABEL ? afterRangeLabel(line) : line.replace(label, "").trim();
-      if (rest) return rest;
+      if (rest || heads(k + 1)) return rest;
       k++;
       return rows[k] ? fold(rows[k]!.text) : "";
     };
@@ -1708,6 +1717,7 @@ function blockRow(
     /** What a field names: the rest of its line, or the line under it. */
     const under = () => {
       if (field?.rest) return field.rest;
+      if (heads(k + 1)) return "";
       k++;
       return rows[k] ? fold(rows[k]!.text) : "";
     };
@@ -2677,6 +2687,7 @@ function readOne(text: ScanText, notUs: boolean): ScanRow<LabKey>[] {
   // A placed table's header is a row of cells, each a line of its own to the scan.
   // Each page's said order, worked out once, before any date is read.
   saidOrders = saidByPage(text.lines);
+  printedPlaces = !text.seen;
   foreignDates = notUs || mayBeDayFirst(text);
   // A legend explains its own page's marks: another report in the file may mean something else by the same one.
   const pages = new Map<number, PageRow[]>();
@@ -3187,6 +3198,8 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
   const unsaid = new Set<Table>();
   /** A header's second line: a heading, no part of the name under it. */
   const headed = new Set<number>();
+  /** A line taken as the end of the name over it: no start of the name under it. */
+  const ended = new Set<number>();
   /** Under a heading over what is no lab result (`OTHER_SECTION`): nothing is read. */
   let off = false;
   for (let at = 0; at < rows.length; at++) {
@@ -3430,8 +3443,13 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
         !(/^[([]/.test(row.text.trim()) && last?.count && last.at === at - 1 && goesOn(row, last.row, table))
       ) {
         [last, wrapped, shaped] = [null, at, true];
-      } else if (last?.count && last.at === at - 1 && goesOn(row, last.row, table)) {
+      } else if (
+        last?.count &&
+        last.at === at - 1 &&
+        goesOn(row, last.row, table, printedPlaces ? next : undefined)
+      ) {
         wrapped = at;
+        ended.add(at);
         // A long name wrapped under its row: the rest of it, for each value the row gave.
         for (const above of found.slice(-last.count)) {
           above.reading.values.name = `${above.reading.values.name ?? ""} ${row.text.trim()}`.trim();
@@ -3846,6 +3864,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     const lone = (k: number, over: boolean) => {
       const one = rows[k];
       if (!one || spans.has(k) || tables[k] || headed.has(k) || one.cells.length !== 1) return null;
+      if (over && ended.has(k)) return null;
       if (!onePage(one, rows[over ? row.at : row.last]!)) return null;
       const text = one.text.trim();
       const head = foldHead(text);
@@ -4010,17 +4029,37 @@ function mayStart(row: PageRow, under: PageRow, { columns }: Table) {
 const NAME_END =
   /^(?:hormone|antibody|antibodies|antigen|ratio|index|calculated|fasting|hormona|anticuerpo|anticuerpos|antigeno|indice|calculado)\b/;
 
-function goesOn(row: PageRow, above: PageRow, { columns }: Table) {
+/**
+ * Whether a line of one cell under a table's row is the end of its name. `below`: the table's next row on the
+ * page, given only for a file's own places (a photo's lines stand a little off): the line is the name's end by
+ * where it stands, whatever letter it
+ * opens on, when it sits tighter under its row than half its way to the next one (a cell's lines stand closer
+ * than a table's rows). So is one that closes the bracket its name left open ("eGFR (Estimated Glomerular"
+ * over "Filtration Rate)").
+ */
+function goesOn(row: PageRow, above: PageRow, { columns }: Table, below?: PageRow) {
   if (row.cells.length !== 1 || !onePage(row, above)) return false;
   const at = columnAt(columns, row.places[0]!);
   const text = row.text.trim();
   const tall = above.place.bottom - above.place.top || 1;
+  const gap = row.place.top - above.place.bottom;
+  const name = above.cells[0]?.text ?? "";
+  const open = (said: string) => (said.match(/\(/g)?.length ?? 0) - (said.match(/\)/g)?.length ?? 0);
+  const closes = open(name) > 0 && open(text) < 0 && open(name) + open(text) === 0;
+  const tight =
+    !!below &&
+    below.cells.length > 1 &&
+    onePage(below, row) &&
+    gap * 2 < below.place.top - row.place.bottom &&
+    /\p{L}{2}/u.test(text) &&
+    !/\d|:/.test(text) &&
+    text.split(/\s+/).length <= 5;
   return (
     at?.column.kind === "name" &&
     // Pasted, a line alone has no place across the page: it starts where the names do.
     (!at.across || row.places[0]!.left <= at.column.place.left) &&
-    row.place.top - above.place.bottom < tall &&
-    /^[\p{Ll}\p{N}([]/u.test(text) &&
+    gap < tall &&
+    (/^[\p{Ll}\p{N}([]/u.test(text) || closes || tight) &&
     !NOT_A_TEST.test(foldHead(text))
   );
 }

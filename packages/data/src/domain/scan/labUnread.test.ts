@@ -3792,3 +3792,91 @@ describe("a day's name that proves no day on dev proves none here", () => {
       expect(read(said), said).toEqual([["2026-03-14", "", "ticked"]]);
   });
 });
+
+describe("a PDF's table keeps its header and its names' second lines", () => {
+  /** Cells by place: `[text, left, top]`, 9 high, as a PDF's own text gives them. */
+  const page = (...cells: [string, number, number][]) =>
+    readAsIs({
+      lines: [["Collected: 03/04/2026", 35, 100] as const, ...cells].map(([text, x, y]) => ({
+        text,
+        box: { x, y, width: text.length * 5, height: 9 },
+      })),
+      barcodes: [],
+    }).map((row) => `${row.doubt ? "? " : ""}${said({ ...row.reading.values, day: undefined })}`);
+  const head = (y: number): [string, number, number][] => [
+    ["Component", 38, y],
+    ["Your Value", 184, y],
+    ["Standard Range", 273, y],
+    ["Units", 401, y],
+  ];
+  const row = (
+    name: string,
+    value: string,
+    range: string,
+    unit: string,
+    y: number,
+  ): [string, number, number][] => [
+    [name, 38, y],
+    [value, 184, y],
+    [range, 273, y],
+    [unit, 401, y],
+  ];
+
+  it("a heading 'Results' over the table's header takes no header for a value of the line before it", () => {
+    expect(
+      page(
+        ["Specimen", 41, 160],
+        ["Result status", 219, 160],
+        ["Blood, Venous", 41, 172],
+        ["Final", 219, 172],
+        ["Results", 35, 198],
+        ...head(218),
+        ...row("Sodium", "139", "136 - 145", "mmol/L", 234),
+        ...row("Potassium", "4.2", "3.5 - 5.1", "mmol/L", 253),
+      ),
+    ).toEqual(["Sodium 139 mmol/L 136-145", "Potassium 4.2 mmol/L 3.5-5.1"]);
+  });
+
+  it("a line tight under its row is its name's end whatever letter it opens on; the name is for a look", () => {
+    expect(
+      page(
+        ...head(184),
+        ...row("Iron, Serum", "31", "37 - 145", "ug/dL", 201),
+        ...row("Unsaturated Iron Binding", "437", "112 - 346", "ug/dL", 220),
+        ["Capacity", 38, 230],
+        ...row("Transferrin", "371", "200 - 360", "mg/dL", 249),
+        ...row("Ferritin", "8", "15 - 150", "ng/mL", 268),
+      ),
+    ).toEqual([
+      "Iron, Serum 31 ug/dL 37-145",
+      "? Unsaturated Iron Binding Capacity 437 ug/dL 112-346",
+      "Transferrin 371 mg/dL 200-360",
+      "Ferritin 8 ng/mL 15-150",
+    ]);
+  });
+
+  it("a line that closes the bracket its name left open is the name's end", () => {
+    expect(
+      page(
+        ...head(184),
+        ...row("eGFR (Estimated Glomerular", "56", ">=60", "mL/min/1.73m2", 201),
+        ["Filtration Rate)", 38, 211],
+        ...row("Glucose", "112", "70 - 99", "mg/dL", 230),
+      ),
+    ).toEqual([
+      "? eGFR (Estimated Glomerular Filtration Rate) 56 mL/min/1.73m2 >=60",
+      "Glucose 112 mg/dL 70-99",
+    ]);
+  });
+
+  it("words as far from the row over them as from the one under are no name's end by their place", () => {
+    expect(
+      page(
+        ...head(184),
+        ...row("Sodium", "139", "136 - 145", "mmol/L", 201),
+        ["Kidney Function", 38, 220],
+        ...row("Creatinine", "1.08", "0.50 - 1.10", "mg/dL", 239),
+      ).filter((line) => /Sodium/.test(line)),
+    ).toEqual(["Sodium 139 mmol/L 136-145"]);
+  });
+});
