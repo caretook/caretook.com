@@ -11,6 +11,7 @@ import type { Given, ReadAs, WaitingScan } from "~/lib/scan/waitingScans";
 import { common, scan } from "@caretook/data/i18n";
 import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
+import { DisplayScan } from "~/components/display-scan/DisplayScan";
 import { LabReportReview } from "~/components/entry/LabReportReview";
 import { MedicationLabelCheck } from "~/components/medications/MedicationLabelCheck";
 import { listedMedications, MedicationListReview } from "~/components/medications/MedicationListReview";
@@ -36,6 +37,7 @@ import { contactReaderBesideOthers } from "~/lib/providers/contactReader";
 import { providersQuery, toProviders } from "~/lib/providers/providers.sync";
 import { hasText, pastedStill, readingsOf, readStill, stillFrom } from "~/lib/scan/readStill";
 import { isOne } from "~/lib/scan/scanFound";
+import { useDisplayKinds } from "~/lib/scan/displayRead";
 import { handScan } from "~/lib/scan/scanHandover";
 import {
   endScan,
@@ -54,6 +56,7 @@ import {
 } from "~/lib/scan/waitingScans";
 import { getSync, useLiveQuery } from "~/lib/sync";
 import { addScannedLabs } from "~/lib/timeline/addScannedLabs";
+import { addScannedVitals } from "~/lib/timeline/addScannedVitals";
 import { labsHere } from "~/lib/timeline/labReports.sync";
 import { labReader } from "~/lib/timeline/labScan";
 import { readRows } from "~/lib/timeline/timeline.sync";
@@ -137,6 +140,8 @@ export default function QuickEntryLines({
     ways.filter((as) => as !== "note" || !line.saved).map((as) => ({ id: as, label: t(`jot.as.${as}`) }));
   const loading = useDrugNamesLoading();
   const canScan = useCanScan();
+  // The devices whose screens this phone reads: none, and the scanner knows no device.
+  const displayKinds = useDisplayKinds();
   const lines = [...oldestFirst].reverse();
   const camera = lines.find((one) => !one.given && !one.found && !one.refused);
   const shown = lines.filter((one) => one !== camera);
@@ -439,6 +444,75 @@ export default function QuickEntryLines({
           </Button>
         </div>
       )}
+      {/*
+        Devices' screens are read by their own reader, which outlives the scanner: photos taken there wait in its
+        strip, in the scanner while it is up and here once it has closed, until their one check saves them.
+      */}
+      <DisplayScan kinds={displayKinds} save={(readings) => addScannedVitals(getSync(), group.id, readings)}>
+        {(_open, door) => (
+          <>
+            {!camera && door.count > 0 && <div data-quick-devices="">{door.strip}</div>}
+            {/* A line's check opened from the scanner takes its place; closed, the scanner is back. */}
+            {camera && !checking && passRows !== NOT_YET && (
+              <ScanScreen
+                // One screen for the scans made one after another: the camera stays on between them.
+                key="camera"
+                readers={all}
+                takesWords
+                pastes={false}
+                words={{
+                  title: t("jot.title"),
+                  sheet: t("jot.sheet"),
+                  how: t("jot.how"),
+                  nothing: t("jot.nothing"),
+                  loading: t("medication.loading"),
+                }}
+                loading={loading}
+                device={displayKinds.length > 0 ? door : undefined}
+                another={{
+                  // Jot's own waiting lines, made compact: the same words, the same icon, one tap to the same check.
+                  kept: shown
+                    .filter((one) => one.found && !one.added && !one.removed)
+                    .map((one) => ({
+                      id: one.id,
+                      icon: lineIcon(one.as, "sm"),
+                      name: words(one).title,
+                      under: words(one).under,
+                      says: t(`another.kept.${one.as}`),
+                      onOpen: () => void check(one, null),
+                    })),
+                  onAll: () => {
+                    endScan(camera.id);
+                    onBack();
+                  },
+                  readAs: newest?.found && (
+                    <ReadAsMenu
+                      as={newest.as}
+                      ways={waysOf(newest)}
+                      disabled={busy.includes(newest.id)}
+                      onChange={(as) => void readAs(newest, as as ReadAs)}
+                    />
+                  ),
+                  onRetake: () => newest && endScan(newest.id),
+                  onDone: (found) => {
+                    // The next one's line first: the camera's screen never finds itself without one.
+                    startScan(group.id, userId);
+                    keepScan(camera.id, found);
+                  },
+                }}
+                onDone={(found) => {
+                  keepScan(camera.id, found);
+                  onBack();
+                }}
+                onCancel={() => {
+                  endScan(camera.id);
+                  onBack();
+                }}
+              />
+            )}
+          </>
+        )}
+      </DisplayScan>
       {shown.length > 0 && (
         <ul className="space-y-2" aria-label={t("jot.lines")} data-quick-lines="">
           {shown.map((line) => (
@@ -464,63 +538,6 @@ export default function QuickEntryLines({
       <p role="status" className="sr-only" data-quick-lines-said="">
         {said}
       </p>
-      {/* A line's check opened from the scanner takes its place; closed, the scanner is back. */}
-      {camera && !checking && passRows !== NOT_YET && (
-        <ScanScreen
-          // One screen for the scans made one after another: the camera stays on between them.
-          key="camera"
-          readers={all}
-          takesWords
-          pastes={false}
-          words={{
-            title: t("jot.title"),
-            sheet: t("jot.sheet"),
-            how: t("jot.how"),
-            nothing: t("jot.nothing"),
-            loading: t("medication.loading"),
-          }}
-          loading={loading}
-          another={{
-            // Jot's own waiting lines, made compact: the same words, the same icon, one tap to the same check.
-            kept: shown
-              .filter((one) => one.found && !one.added && !one.removed)
-              .map((one) => ({
-                id: one.id,
-                icon: lineIcon(one.as, "sm"),
-                name: words(one).title,
-                under: words(one).under,
-                says: t(`another.kept.${one.as}`),
-                onOpen: () => void check(one, null),
-              })),
-            onAll: () => {
-              endScan(camera.id);
-              onBack();
-            },
-            readAs: newest?.found && (
-              <ReadAsMenu
-                as={newest.as}
-                ways={waysOf(newest)}
-                disabled={busy.includes(newest.id)}
-                onChange={(as) => void readAs(newest, as as ReadAs)}
-              />
-            ),
-            onRetake: () => newest && endScan(newest.id),
-            onDone: (found) => {
-              // The next one's line first: the camera's screen never finds itself without one.
-              startScan(group.id, userId);
-              keepScan(camera.id, found);
-            },
-          }}
-          onDone={(found) => {
-            keepScan(camera.id, found);
-            onBack();
-          }}
-          onCancel={() => {
-            endScan(camera.id);
-            onBack();
-          }}
-        />
-      )}
       {asksNotice.length > 0 && (
         <ScanDialog titleId={noticeId} onCancel={() => asksNotice.forEach((one) => endScan(one.id))}>
           <ReaderNotice
