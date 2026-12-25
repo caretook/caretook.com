@@ -176,19 +176,6 @@ describe("the add sheet", () => {
     await expect.poll(device.location).toBe(START);
     expect(dialog()).toBeNull();
   });
-
-  test("a link to new/vital?type=heartRate opens the sheet with Heart rate; closing replaces it with the timeline, filters kept", async () => {
-    const device = await open();
-    await userEvent.click(page.getByRole("link", { name: "Heart rate link" }));
-    await waitUntil(() => !!dialog(), "the sheet");
-    expect(VITAL_TYPE()).toBe("heartRate");
-    await userEvent.click(sheetButton("Cancel"));
-    await waitUntil(() => !dialog(), "the sheet to close");
-    await expect.poll(device.location).toBe(`${T}${VITALS}`);
-    // Replaced, not pushed: Back is the page before it.
-    back();
-    await expect.poll(device.location).toBe(START);
-  });
 });
 
 describe("the edit sheet", () => {
@@ -203,7 +190,7 @@ describe("the edit sheet", () => {
     expect(knee()).toBeTruthy();
   };
 
-  test("a row tap and ⋯ → Edit both go to <id>/edit with the filters, filled; Escape and a save close it, filters kept, no sheet left behind", async () => {
+  test("a row tap and ⋯ → Edit both go to <id>/edit with the filters, filled; Escape and a save close it, filters kept, no sheet left behind; a link to new/vital?type=heartRate opens the sheet with Heart rate, and closing replaces it with the timeline, filters kept", async () => {
     const device = await fromStart("Symptoms");
     await toKnee();
     await userEvent.click(await found(() => knee()?.querySelector('button[aria-label^="Actions"]')));
@@ -226,6 +213,17 @@ describe("the edit sheet", () => {
     await expect.poll(device.location).toBe(`${T}${SYMPTOMS}`);
     await waitUntil(() => !!rowWith("Sore knee, left"), "the changed row");
 
+    back();
+    await expect.poll(device.location).toBe(START);
+
+    // From the start page again, a link to an add sheet.
+    await userEvent.click(page.getByRole("link", { name: "Heart rate link" }));
+    await waitUntil(() => !!dialog(), "the sheet");
+    expect(VITAL_TYPE()).toBe("heartRate");
+    await userEvent.click(sheetButton("Cancel"));
+    await waitUntil(() => !dialog(), "the sheet to close");
+    await expect.poll(device.location).toBe(`${T}${VITALS}`);
+    // Replaced, not pushed: Back is the page before it.
     back();
     await expect.poll(device.location).toBe(START);
   });

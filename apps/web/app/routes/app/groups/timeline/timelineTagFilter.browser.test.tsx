@@ -74,7 +74,7 @@ const open = (query = "", options: Parameters<typeof openTimeline>[0] = {}) =>
 const URGENT_CHIP = "Urgent: clear this filter";
 
 describe("the tag filter", () => {
-  test("?tag= shows only the live entries carrying it, with its chip; the chip clears it", async () => {
+  test("?tag= shows only the live entries carrying it, with its chip; the chip clears it; the sheet's Tag section: the group's tags A to Z, and a choice applies at once", async () => {
     const device = await open(`?tag=${URGENT.id}`);
     await expect.poll(shown).toBe("Walked to the mailbox,Sam's visit notes,Tired");
     expect(currentChips()).toBe(URGENT_CHIP);
@@ -88,18 +88,8 @@ describe("the tag filter", () => {
     await expect.poll(() => device.location()).toBe(TIMELINE_URL);
     await expect.poll(shown).toBe(ALL.join(","));
     expect(currentChips()).toBe("");
-  });
 
-  test("an id that isn't one of the group's tags is no filter", async () => {
-    await open("?tag=6d1f0b2a-3c4e-4f5a-8b9c-0d1e2f3a4b5c");
-    await expect.poll(shown).toBe(ALL.join(","));
-    expect(currentChips()).toBe("");
-    expect(filterButton().getAttribute("aria-label")).toBe("Filter");
-  });
-
-  test("the sheet's Tag section: the group's tags A to Z; a choice applies at once", async () => {
-    const device = await open();
-    await expect.poll(shown).toBe(ALL.join(","));
+    // With no filter: the sheet's Tag section.
     await openFilters();
     await unfold("tag");
     expect(tagChips().map((a) => a.textContent?.trim())).toEqual(["Knee", "Urgent"]);
@@ -109,6 +99,13 @@ describe("the tag filter", () => {
     await expect.poll(() => device.location()).toBe(`${TIMELINE_URL}?tag=${KNEE.id}`);
     await expect.poll(shown).toBe("Sam's visit notes,Sore knee");
     await expect.poll(() => tagChip("Knee")?.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  test("an id that isn't one of the group's tags is no filter", async () => {
+    await open("?tag=6d1f0b2a-3c4e-4f5a-8b9c-0d1e2f3a4b5c");
+    await expect.poll(shown).toBe(ALL.join(","));
+    expect(currentChips()).toBe("");
+    expect(filterButton().getAttribute("aria-label")).toBe("Filter");
   });
 
   test("a group with no tags has no Tag section", async () => {

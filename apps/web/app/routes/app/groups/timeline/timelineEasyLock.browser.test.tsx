@@ -350,20 +350,13 @@ describe("Remove my last entry", () => {
       return (await device.queued()).map((w) => w.id);
     };
 
-    test("before the screen redraws removes one entry, once", async () => {
-      holdPause();
+    test("before the screen redraws removes one entry, once; after the live query has moved on removes nothing, and Undo works meanwhile; by keyboard or pointer does nothing and keeps the focus; after the pause removes the one before it", async () => {
+      const endPause = holdPause();
       const { device, entries } = await openTwo();
       tap();
       tap();
       await movedOn(device, entries[0].id);
       expect(await removedIds(device)).toEqual([entries[0].id]);
-    });
-
-    test("after the live query has moved on removes nothing, and Undo works meanwhile", async () => {
-      holdPause();
-      const { device, entries } = await openTwo();
-      tap();
-      await movedOn(device, entries[0].id);
       tap();
       expect(await removedIds(device)).toEqual([entries[0].id]);
       await isPaused();
@@ -372,38 +365,32 @@ describe("Remove my last entry", () => {
       tap();
       await device.settle();
       expect(await liveNames(device)).toEqual(["Dizzy", "Tired"]);
-    });
 
-    test("by keyboard or pointer does nothing and keeps the focus", async () => {
-      const endPause = holdPause();
-      const { device, entries } = await openTwo();
+      // The pause over, the latest is removed again, this time by key.
+      await expect.poll(() => toast(entries[0].id)).toBeNull();
+      endPause();
+      await isReady();
+      /** What was queued before: the removal and its Undo. */
+      const earlier = await removedIds(device);
+      expect(earlier).toEqual([entries[0].id, entries[0].id]);
       el().focus();
       await userEvent.keyboard("{Enter}{Enter}");
       await movedOn(device, entries[0].id);
       await userEvent.keyboard("{Enter}");
-      expect(await removedIds(device)).toEqual([entries[0].id]);
+      expect(await removedIds(device)).toEqual([...earlier, entries[0].id]);
       await isPaused();
       expect(document.activeElement).toBe(el());
       // A real press, not waiting for the button: it lands on it, so the focus stays.
       await userEvent.click(button(), { force: true });
       expect(document.activeElement).toBe(el());
-      expect(await removedIds(device)).toEqual([entries[0].id]);
+      expect(await removedIds(device)).toEqual([...earlier, entries[0].id]);
       endPause();
       await isReady();
       expect(document.activeElement).toBe(el());
-    });
 
-    test("after the pause removes the one before it", async () => {
-      const endPause = holdPause();
-      const { device, entries } = await openTwo();
-      tap();
-      await movedOn(device, entries[0].id);
-      await isPaused();
-      endPause();
-      await isReady();
       tap();
       await expect.poll(() => liveNames(device)).toEqual([]);
-      expect(await removedIds(device)).toEqual(entries.map((e) => e.id));
+      expect(await removedIds(device)).toEqual([...earlier, ...entries.map((e) => e.id)]);
     });
 
     describe("with Enter held", () => {
@@ -446,31 +433,8 @@ describe("Remove my last entry", () => {
       });
     });
 
-    test("waits for a write slower than the pause", async () => {
+    test("after a refused removal works at once, and waits for a write slower than the pause", async () => {
       const endPause = holdPause();
-      const { device, entries } = await openTwo();
-      const { drizzle } = device.db;
-      const transaction = drizzle.transaction.bind(drizzle);
-      let write = () => {};
-      const gate = new Promise<void>((resolve) => (write = resolve));
-      const writes = vi.spyOn(drizzle, "transaction").mockImplementationOnce(async (run, config) => {
-        await gate;
-        return transaction(run, config);
-      });
-      tap();
-      await waitUntil(() => writes.mock.calls.length === 1, "the write");
-      endPause();
-      await device.settle();
-      await isPaused();
-      tap();
-      write();
-      await movedOn(device, entries[0].id);
-      await isReady();
-      expect(await removedIds(device)).toEqual([entries[0].id]);
-    });
-
-    test("after a refused removal works at once", async () => {
-      holdPause();
       const { device, entries } = await openTwo();
       const { powersync } = device.db;
       const getAll = powersync.getAll.bind(powersync);
@@ -488,8 +452,25 @@ describe("Remove my last entry", () => {
       expect(await removedIds(device)).toEqual([]);
       await isReady();
       expect(document.activeElement).toBe(el());
+
+      // At once: the next tap removes, its write held past the pause.
+      const { drizzle } = device.db;
+      const transaction = drizzle.transaction.bind(drizzle);
+      let write = () => {};
+      const gate = new Promise<void>((resolve) => (write = resolve));
+      const writes = vi.spyOn(drizzle, "transaction").mockImplementationOnce(async (run, config) => {
+        await gate;
+        return transaction(run, config);
+      });
       tap();
+      await waitUntil(() => writes.mock.calls.length === 1, "the write");
+      endPause();
+      await device.settle();
+      await isPaused();
+      tap();
+      write();
       await movedOn(device, entries[0].id);
+      await isReady();
       expect(await removedIds(device)).toEqual([entries[0].id]);
     });
   });

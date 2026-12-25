@@ -158,7 +158,7 @@ describe("When's date picker", () => {
     return { day: String(d.getDate()), month: String(d.getMonth() + 1), year: String(d.getFullYear()) };
   };
 
-  test("Tab reaches Pick a date; Enter opens the calendar on the shown day; arrows move; Escape closes it with focus back and the date unchanged; Enter on a day keeps the time", async () => {
+  test("Tab reaches Pick a date; Enter opens the calendar on the shown day; arrows move; Escape closes it with focus back and the date unchanged; Enter on a day keeps the time; typing a segment still works and the calendar shows the typed date; tapping a day sets it; the save is under Yesterday, and editing opens the calendar on its date", async () => {
     await openAdd();
     const s0 = segments();
     const yesterday = before(s0);
@@ -189,13 +189,8 @@ describe("When's date picker", () => {
     const s1 = segments();
     expect([s1.day, s1.month]).toEqual([yesterday.day, yesterday.month]);
     expect(sameTime(s1, s0)).toBe(true);
-  });
 
-  test("typing a segment still works and the calendar shows the typed date; tapping a day sets it; the save is under Yesterday, and editing opens the calendar on its date", async () => {
-    await openAdd();
     await userEvent.fill(await found(NAME), "Picked date");
-    const s0 = segments();
-    const yesterday = before(s0);
 
     // A typed day (the segment steps with ArrowDown, twice: not past now), then the calendar shows it.
     SHEET()!.querySelector<HTMLElement>('[data-type="day"]')!.focus();

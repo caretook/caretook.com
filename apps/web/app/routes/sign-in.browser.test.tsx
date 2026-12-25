@@ -444,24 +444,21 @@ describe("two-factor sign-in", () => {
     expect(auth.paths()).toContain("/api/auth/sign-in/email-otp");
   });
 
-  test("an emailed link's ?step=two-factor&redirectTo=… opens on the step, with the sign-in help, and lands there", async () => {
+  test("an emailed link's ?step=two-factor&redirectTo=… opens on the step, with the sign-in help; a wrong code says so and stays on the step, and the right one lands there", async () => {
     server();
     await open(accountUrls.twoFactor(TO));
     await expect.element(codeBox()).toBeVisible();
     await expectHelpLink();
-    await userEvent.fill(codeBox(), RIGHT_CODE);
-    await userEvent.click(page.getByRole("button", { name: "Sign in" }));
-    await expect.element(landed()).toHaveTextContent(TO);
-  });
-
-  test("a wrong code says so and stays on the step", async () => {
-    server();
-    await open(accountUrls.twoFactor(TO));
+    // A wrong code says so and stays on the step.
     await userEvent.fill(codeBox(), "000000");
     await userEvent.click(page.getByRole("button", { name: "Sign in" }));
     await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.twoFactorWrongCode);
     await expect.element(page.getByRole("button", { name: "Sign in" })).toBeEnabled();
     expect(landed().elements()).toHaveLength(0);
+
+    await userEvent.fill(codeBox(), RIGHT_CODE);
+    await userEvent.click(page.getByRole("button", { name: "Sign in" }));
+    await expect.element(landed()).toHaveTextContent(TO);
   });
 
   test("Use a backup code sends verifyBackupCode; a wrong one says so, the right one lands", async () => {
@@ -507,8 +504,9 @@ describe("two-factor sign-in", () => {
 
   // Better Auth locks the second step after 10 wrong codes in a row, and
   // answers even the right code with this 429 until the lock ends.
-  test("a locked second step says to wait 15 minutes, by either way, and stays on the step", async () => {
-    server({ verify: () => refused("ACCOUNT_TEMPORARILY_LOCKED", 429) });
+  test("a locked second step says to wait 15 minutes, by either way, and stays on the step; a plain rate limit on it keeps its own message", async () => {
+    let limit = "ACCOUNT_TEMPORARILY_LOCKED";
+    server({ verify: () => refused(limit, 429) });
     await open(accountUrls.twoFactor(TO));
     await userEvent.fill(codeBox(), RIGHT_CODE);
     await userEvent.click(page.getByRole("button", { name: "Sign in" }));
@@ -520,12 +518,9 @@ describe("two-factor sign-in", () => {
     await userEvent.click(page.getByRole("button", { name: "Sign in" }));
     await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.twoFactorLocked);
     expect(landed().elements()).toHaveLength(0);
-  });
 
-  test("a plain rate limit on the second step keeps its own message", async () => {
-    server({ verify: () => refused("TOO_MANY_REQUESTS", 429) });
-    await open(accountUrls.twoFactor(TO));
-    await userEvent.fill(codeBox(), RIGHT_CODE);
+    // A plain rate limit on the second step keeps its own message.
+    limit = "TOO_MANY_REQUESTS";
     await userEvent.click(page.getByRole("button", { name: "Sign in" }));
     await expect.element(page.getByRole("alert")).toHaveTextContent(authMessages.tooManyTries);
   });

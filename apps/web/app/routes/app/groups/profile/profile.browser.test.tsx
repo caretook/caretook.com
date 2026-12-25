@@ -339,7 +339,7 @@ describe("offline", () => {
 });
 
 describe("the Basics sheet", () => {
-  test("opens from Edit, starting from the saved profile, every field labelled, the preferred name described", async () => {
+  test("opens from Edit, starting from the saved profile, every field labelled, the preferred name described; an empty name is refused on its field, which takes focus, and nothing is sent; then a save sends one updateRecipient, closes the sheet, and the page shows the change", async () => {
     const device = await openProfile();
     await userEvent.click(page.getByRole("link", { name: "Edit profile" }));
     await expect.poll(device.location).toBe(sheetUrl("basics"));
@@ -362,56 +362,7 @@ describe("the Basics sheet", () => {
       ),
     ].filter((el) => !document.querySelector(`label[for="${el.id}"]`));
     expect(unlabelled).toEqual([]);
-  });
 
-  test("a caretaker clearing a basic removes its line, and closing lands on the profile", async () => {
-    const device = await openProfile({ role: "caretaker", url: sheetUrl("basics") });
-    await expect.element(field("name")).toBeInTheDocument();
-    await userEvent.fill(page.getByRole("textbox", { name: "Pronouns" }), "");
-    await userEvent.click(page.getByRole("button", { name: "Save" }));
-    await expect.poll(device.location).toBe(PROFILE_URL);
-    await expect.element(getByCss("main [data-basic=pronouns]")).not.toBeInTheDocument();
-    expect(device.calls.of("careGroup.updateRecipient")).toEqual([
-      expect.objectContaining({ pronouns: null, primaryLanguage: "English" }),
-    ]);
-  });
-
-  test("a half-typed birthday is asked about, not sent as none: the date says so, takes focus and keeps the typed part; clearing it clears the error; finishing it saves", async () => {
-    const device = await openProfile({ url: sheetUrl("basics") });
-    await expect.poll(() => postedDay("dateOfBirth")).toBe(JUNE.dateOfBirth);
-    const birthdayError = () => dayError("dateOfBirth");
-    const save = page.getByRole("button", { name: "Save" });
-    // Its month deleted.
-    await blankPart("dateOfBirth", "month");
-    await userEvent.click(save);
-    await expect.poll(() => birthdayError()).toBe(textOf(common)("kit.dayUnfinished"));
-    await expect.poll(() => document.activeElement).toBe(dayPart("dateOfBirth", "month"));
-    expect(dayPart("dateOfBirth", "year")?.dataset.placeholder).toBeUndefined();
-    await device.settle();
-    expect(device.calls.of("careGroup.updateRecipient")).toEqual([]);
-    // The rest deleted too.
-    await blankPart("dateOfBirth", "day");
-    await blankPart("dateOfBirth", "year");
-    await expect.poll(() => birthdayError()).toBeFalsy();
-
-    // Only a month typed, then the day and year.
-    (await found(() => dayPart("dateOfBirth", "month"))).focus();
-    await userEvent.keyboard("03");
-    await userEvent.click(save);
-    await expect.poll(() => birthdayError()).toBe(textOf(common)("kit.dayUnfinished"));
-    await userEvent.keyboard("021941");
-    await expect.poll(() => birthdayError()).toBeFalsy();
-    await userEvent.click(save);
-    await expect.poll(device.location).toBe(PROFILE_URL);
-    expect(device.calls.of("careGroup.updateRecipient")).toEqual([
-      expect.objectContaining({ dateOfBirth: "1941-03-02" }),
-    ]);
-  });
-
-  test("an empty name is refused on its field, which takes focus, and nothing is sent; then a save sends one updateRecipient, closes the sheet, and the page shows the change", async () => {
-    const device = await openProfile();
-    await userEvent.click(page.getByRole("link", { name: "Edit profile" }));
-    await expect.element(field("name")).toBeInTheDocument();
     await userEvent.fill(page.getByRole("textbox", { name: "Name", exact: true }), "  ");
     await userEvent.click(page.getByRole("button", { name: "Save" }));
     await expect.poll(() => errorOf(field("name").query())).toBeTruthy();
@@ -448,6 +399,41 @@ describe("the Basics sheet", () => {
         primaryLanguage: "Spanish",
         pronouns: "they/them",
       },
+    ]);
+  });
+
+  test("a caretaker's half-typed birthday is asked about, not sent as none: the date says so, takes focus and keeps the typed part; clearing it clears the error; finishing it saves, and a basic cleared with it loses its line, closing onto the profile", async () => {
+    const device = await openProfile({ role: "caretaker", url: sheetUrl("basics") });
+    await expect.poll(() => postedDay("dateOfBirth")).toBe(JUNE.dateOfBirth);
+    const birthdayError = () => dayError("dateOfBirth");
+    const save = page.getByRole("button", { name: "Save" });
+    // Its month deleted.
+    await blankPart("dateOfBirth", "month");
+    await userEvent.click(save);
+    await expect.poll(() => birthdayError()).toBe(textOf(common)("kit.dayUnfinished"));
+    await expect.poll(() => document.activeElement).toBe(dayPart("dateOfBirth", "month"));
+    expect(dayPart("dateOfBirth", "year")?.dataset.placeholder).toBeUndefined();
+    await device.settle();
+    expect(device.calls.of("careGroup.updateRecipient")).toEqual([]);
+    // The rest deleted too.
+    await blankPart("dateOfBirth", "day");
+    await blankPart("dateOfBirth", "year");
+    await expect.poll(() => birthdayError()).toBeFalsy();
+
+    // Only a month typed, then the day and year.
+    (await found(() => dayPart("dateOfBirth", "month"))).focus();
+    await userEvent.keyboard("03");
+    await userEvent.click(save);
+    await expect.poll(() => birthdayError()).toBe(textOf(common)("kit.dayUnfinished"));
+    await userEvent.keyboard("021941");
+    await expect.poll(() => birthdayError()).toBeFalsy();
+    // A basic cleared goes with it, and its line with it.
+    await userEvent.fill(page.getByRole("textbox", { name: "Pronouns" }), "");
+    await userEvent.click(save);
+    await expect.poll(device.location).toBe(PROFILE_URL);
+    await expect.element(getByCss("main [data-basic=pronouns]")).not.toBeInTheDocument();
+    expect(device.calls.of("careGroup.updateRecipient")).toEqual([
+      expect.objectContaining({ dateOfBirth: "1941-03-02", pronouns: null, primaryLanguage: "English" }),
     ]);
   });
 });

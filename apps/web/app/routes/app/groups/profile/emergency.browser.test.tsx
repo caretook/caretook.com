@@ -246,18 +246,8 @@ describe("the owner's sheet", () => {
     expect(emergencyNames()).toEqual([SAM.name, `${ME}*`, "Nora Example", RITA.name]);
   });
 
-  test("a number that syncs in while it's asked for puts its member on the list", async () => {
-    const device = await openProfile({ url: sheetUrl("emergency") });
-    await pick(RITA.name);
-    await expect.poll(phoneFor).toBe(RITA.id);
-    device.server.members.find((m) => m.userId === RITA.id)!.phone = "(555) 010-7003";
-    await device.sync(rowsFor(device.server, "owner"));
-    await expect.poll(phoneFor).toBeNull();
-    await expect.poll(draft).toEqual([...NAMES, RITA.name]);
-  });
-
-  test("a number that can't be saved says so beside the fields, with what was typed and the order kept", async () => {
-    await openProfile({
+  test("a number that can't be saved says so beside the fields, with what was typed and the order kept; a number that syncs in while it's asked for puts its member on the list", async () => {
+    const device = await openProfile({
       url: sheetUrl("emergency"),
       api: { "careGroup.updateMemberDetails": () => refusal("memberSharingService:notAllowed") },
     });
@@ -274,6 +264,14 @@ describe("the owner's sheet", () => {
     await userEvent.click(fields.getByRole("button", { name: "Cancel" }));
     await expect.poll(phoneFor).toBeNull();
     await expect.poll(() => document.activeElement?.hasAttribute("data-add-emergency")).toBe(true);
+
+    // Asked for again after Cancel, a number that syncs in while it's asked for puts its member on the list.
+    await pick(RITA.name);
+    await expect.poll(phoneFor).toBe(RITA.id);
+    device.server.members.find((m) => m.userId === RITA.id)!.phone = "(555) 010-7003";
+    await device.sync(rowsFor(device.server, "owner"));
+    await expect.poll(phoneFor).toBeNull();
+    await expect.poll(draft).toEqual([SAM.name, ME, "Nora Example", RITA.name]);
   });
 
   test("a primary contact off the list shows as the checked choice, and None clears it", async () => {
