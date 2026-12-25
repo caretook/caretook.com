@@ -74,6 +74,19 @@ export const SHEET_SET = {
   sent: true,
 } as const satisfies DisplaySet;
 export const SHEET_TEXT_BUTTON = "Read the sheets as text";
+/**
+ * And single cuts of them (B-3813): the Mac finds where the writing is (`scripts/scan-check/sheetTry`) and sends
+ * each place as its own small picture with a note (`{sheet, whole: true, ask}`); the phone only reads, the whole
+ * cut and no strips of it, into the same files as a sheet's.
+ */
+export const CUT_SET_NAME = "cuts" as const;
+export const CUT_SET = {
+  phone: "display-try/sheet-sets/cuts",
+  mac: "sheet-sets/cuts",
+  button: "Read the cuts with the phone's model",
+  sent: true,
+} as const satisfies DisplaySet;
+export const CUT_TEXT_BUTTON = "Read the cuts as text";
 /** What a file of the model's answers about a sheet says it is, and which asks made it. */
 export const SHEET_ANSWERS_KIND = "caretook-sheet-model" as const;
 export const SHEET_ANSWERS_ASKS = "sheet-1" as const;

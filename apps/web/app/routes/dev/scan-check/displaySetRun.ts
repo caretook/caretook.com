@@ -283,7 +283,6 @@ export async function readSheetSet(
     if ("failed" in first) return first;
     const skipped = first.pictures - first.waiting.length;
     const done = { read: 0, failures: 0, unread: 0, unwritten: 0, seconds: 0 };
-    const total = SHEET_ASKS * (1 + SHEET_STRIPS.length);
     let stopped = false;
     for (const [index, id] of first.waiting.entries()) {
       if ((stopped = hooks.left())) break;
@@ -298,6 +297,9 @@ export async function readSheetSet(
         done.unread += 1;
         continue;
       }
+      // A cut the Mac made is one place of a sheet already: asked whole, never in strips.
+      const whole = picture.note?.whole === true;
+      const total = SHEET_ASKS * (whole ? 1 : 1 + SHEET_STRIPS.length);
       const began = asker.now();
       let asked = 0;
       let givenUp = 0;
@@ -329,7 +331,7 @@ export async function readSheetSet(
       const strips: SheetAnswers["strips"] = [];
       // With no answer for the whole sheet for want of the model, the strips would say the same: not asked.
       const away = runs.every((one) => "failed" in one && one.failed === "unavailable");
-      for (const [at, strip] of away ? [] : SHEET_STRIPS.entries()) {
+      for (const [at, strip] of away || whole ? [] : SHEET_STRIPS.entries()) {
         const ask = stripQuestion(question, at);
         const stripRuns: SheetRun[] = [];
         for (let turn = 0; turn < SHEET_ASKS; turn += 1) stripRuns.push(await run(ask, strip));

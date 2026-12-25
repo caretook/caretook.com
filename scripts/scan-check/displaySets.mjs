@@ -17,6 +17,7 @@
 //
 // And the set `sheets`: photos of printed sheets filled in by hand (`sheet-sets/sheets/`, `<id>.jpg` with its note
 // `<id>.json`), read by the phone's own model (`<id>.sheet.json`) and by the still reader. No score here either.
+// The set `cuts` is the same of single places of a sheet, cut out on this Mac (`sheet-sets/cuts/`, scripts/scan-check/sheetTry).
 
 import {
   chmodSync,
@@ -36,6 +37,8 @@ import {
   DISPLAY_SETS,
   LIVE_SET,
   LIVE_SET_NAME,
+  CUT_SET,
+  CUT_SET_NAME,
   SHEET_SET,
   SHEET_SET_NAME,
   TEXT_SET_NAMES,
@@ -63,17 +66,19 @@ const TRUTH_FILE = "truth.json";
 /** The card's bar: the numbers show within this many seconds of the photo. */
 export const SECONDS_BAR = 10;
 
-const isSheets = (set) => set === SHEET_SET_NAME;
+/** The sheets, or the cuts the Mac made of them: pictures with a note each, answers in the same files. */
+const isSheets = (set) => set === SHEET_SET_NAME || set === CUT_SET_NAME;
 const isLive = (set) => set === LIVE_SET_NAME;
 /** A set with plain names and no score here: made-up pages, the sheets, or the live view's stills. */
 const isText = (set) => TEXT_SET_NAMES.includes(set) || isSheets(set) || isLive(set);
 const known = (set) => {
+  if (set === CUT_SET_NAME) return CUT_SET;
   if (isSheets(set)) return SHEET_SET;
   if (isLive(set)) return LIVE_SET;
   if (isText(set)) return TEXT_SETS[set];
   if (!DISPLAY_SET_NAMES.includes(set))
     throw new Error(
-      `no such set: one of ${[...DISPLAY_SET_NAMES, ...TEXT_SET_NAMES, SHEET_SET_NAME, LIVE_SET_NAME].join(", ")}`,
+      `no such set: one of ${[...DISPLAY_SET_NAMES, ...TEXT_SET_NAMES, SHEET_SET_NAME, CUT_SET_NAME, LIVE_SET_NAME].join(", ")}`,
     );
   return DISPLAY_SETS[set];
 };
