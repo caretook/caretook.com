@@ -565,3 +565,14 @@ private extension CGImagePropertyOrientation {
         }
     }
 }
+
+#if LABEL_CHECK
+extension TextCapture {
+    /// For the label check's own build alone (LivePhoto.swift): one still from the live scanner's camera, or nil
+    /// when none runs or the iOS is before 17.
+    @MainActor func livePhoto() async -> UIImage? {
+        guard #available(iOS 17, *), let scanner else { return nil }
+        return try? await scanner.capturePhoto()
+    }
+}
+#endif

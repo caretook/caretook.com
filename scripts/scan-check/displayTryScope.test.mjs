@@ -40,6 +40,39 @@ describe("the display try", () => {
     expect(screen).toMatch(/from "\.\/displaySetRead"/);
   });
 
+  it("asks the phone's model about a sheet in the label check alone, writing and sending nothing", () => {
+    const sheet = read("apps/web/ios/App/App/SheetRead.swift");
+    expect(sheet.trimStart().startsWith("#if LABEL_CHECK\n")).toBe(true);
+    expect(sheet.trimEnd().endsWith("#endif")).toBe(true);
+    const host = read("apps/web/ios/App/App/CapacitorView.swift");
+    expect(host).toMatch(/#if LABEL_CHECK\n\s*bridge\?\.registerPluginInstance\(SheetRead\(\)\)\n\s*#endif/);
+    expect(host.match(/SheetRead/g)).toHaveLength(1);
+    expect(sheet).not.toMatch(/\bprint\(|NSLog|os_log|Logger\(|URLSession|http|PrivateCloudCompute/);
+    expect(sheet).not.toMatch(
+      /\.write\(|FileManager|UserDefaults|PHPhotoLibrary|UIImageWriteToSavedPhotosAlbum/,
+    );
+    expect(sheet).not.toMatch(/localizedDescription|"\\\(error\)"/);
+    // The model's kit only where the build has it.
+    const open = sheet.replace(/#if IMAGE_MODEL[\s\S]*?#e(lse|ndif)/g, "");
+    expect(open).not.toMatch(/FoundationModels|SheetEyes\./);
+  });
+
+  it("takes a still from the live view in the label check alone, kept in a guarded folder", () => {
+    const live = read("apps/web/ios/App/App/LivePhoto.swift");
+    expect(live.trimStart().startsWith("#if LABEL_CHECK\n")).toBe(true);
+    expect(live.trimEnd().endsWith("#endif")).toBe(true);
+    expect(live.match(/^#(if|endif)\b/gm)).toHaveLength(2);
+    const host = read("apps/web/ios/App/App/CapacitorView.swift");
+    expect(host).toMatch(/#if LABEL_CHECK\n\s*bridge\?\.registerPluginInstance\(LivePhoto\(\)\)\n\s*#endif/);
+    expect(live).not.toMatch(/\bprint\(|NSLog|os_log|Logger\(|URLSession|http/);
+    expect(live).not.toMatch(/UIImageWriteToSavedPhotosAlbum|PHPhotoLibrary|UserDefaults|documentDirectory/);
+    expect(live.match(/\.write\(/g)).toHaveLength(1);
+    expect(live).toContain("guard let folder = DisplayTry.guarded(name) else");
+    // The shipped plugin hands a still out only in the label check's build.
+    const capture = read("apps/web/ios/App/App/TextCapture.swift");
+    expect(capture.replace(/#if LABEL_CHECK[\s\S]*?#endif/g, "")).not.toMatch(/capturePhoto|livePhoto/);
+  });
+
   it("has ids of its own in the Xcode project: a shared one makes the project unreadable", () => {
     const project = read("apps/web/ios/App/App.xcodeproj/project.pbxproj");
     const defined = [...project.matchAll(/^\t\t([0-9A-F]{24}) \/\* .* \*\/ = \{/gm)].map((m) => m[1]);
