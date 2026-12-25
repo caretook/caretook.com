@@ -130,6 +130,11 @@ export default {
       unexpected: "Ocurrió un error inesperado.",
       help: "Si sigue pasando, escríbenos:",
     },
+    // Where a camera or microphone feature would be, on a phone that can't run it.
+    phone: {
+      update: "Actualiza iOS para usar esto",
+      unsupported: "Este teléfono no lo admite",
+    },
     // Timeline.
     // Medications.
     // Planner side.
