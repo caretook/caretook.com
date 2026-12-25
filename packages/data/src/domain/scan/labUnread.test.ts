@@ -1877,3 +1877,61 @@ describe("what a blind set found: the order a report's dates are written in, and
     ]);
   });
 });
+
+describe("a column of earlier results", () => {
+  const read = (...lines: string[]) =>
+    readAsIs({ lines: typed(...lines), barcodes: [] }).map((row) => [
+      row.reading.values.name,
+      row.reading.values.result,
+      row.reading.values.flag ?? null,
+      row.reading.values.day,
+      row.doubt ?? null,
+    ]);
+  const TABLE = [
+    "Test\tPrevious\tCurrent\tFlag\tUnits\tReference",
+    "Albumin\t4.4\t4.1\t\tg/dL\t3.5-5.0",
+    "Calcium\t\t9.4\t\tmg/dL\t8.6-10.2",
+    "Ferritin\t12 L\t\t\tng/mL\t30-400",
+    "Sodium\t131\t147\tH\tmmol/L\t135-145",
+  ];
+
+  it("gives a past result for each value, on the day the page names for the column, never ticked", () => {
+    for (const named of [
+      "Previous results of 18 Mar 2026",
+      "Prior results from 03/18/2026",
+      "Previous: 2026-03-18",
+    ])
+      expect(read("Collected: 09/16/2026", named, ...TABLE), named).toEqual([
+        ["Albumin", "4.1", null, "2026-09-16", null],
+        ["Albumin", "4.4", null, "2026-03-18", "past"],
+        ["Calcium", "9.4", null, "2026-09-16", null],
+        ["Ferritin", "12", "low", "2026-03-18", "past"],
+        // The flag's column is this report's, never the earlier result's.
+        ["Sodium", "147", "high", "2026-09-16", null],
+        ["Sodium", "131", null, "2026-03-18", "past"],
+      ]);
+  });
+
+  it("gives none where the page names no day for it, two days, or one whose order can't be told", () => {
+    const now = [
+      ["Albumin", "4.1", null, "2026-09-16", null],
+      ["Calcium", "9.4", null, "2026-09-16", null],
+      ["Sodium", "147", "high", "2026-09-16", null],
+    ];
+    expect(read("Collected: 09/16/2026", ...TABLE)).toEqual(now);
+    expect(
+      read(
+        "Collected: 09/16/2026",
+        "Previous results of 18 Mar 2026",
+        "Prior results from 02/11/2026",
+        ...TABLE,
+      ),
+    ).toEqual(now);
+    expect(
+      read("Collected: 16/09/2026", "Previous results of 03/04/2026", ...TABLE).map(([name, result]) => [
+        name,
+        result,
+      ]),
+    ).toEqual(now.map(([name, result]) => [name, result]));
+  });
+});

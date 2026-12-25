@@ -594,7 +594,28 @@ type Table = {
   unnamed?: boolean;
   /** Its date columns read two ways and nothing says which: each keeps its day as read, in doubt. */
   asksDays?: boolean;
+  /** The day the page names for its column of earlier results ("Previous results of 18 Mar 2026"). */
+  previousDay?: string;
 };
+
+/** A line that names the day of a table's earlier results: the word, then its date. */
+const PREVIOUS_DAY = new RegExp(
+  `(?:^|[^\\p{L}])(?:previous|prior|last|earlier|anterior(?:es)?|previos?)(?: (?:results?|values?|tests?|labs?|visit|resultados?|valores))?(?: (?:of|from|on|dated|date|collected|del?|el))*[ :.-]*(${DATE})`,
+  "u",
+);
+/**
+ * The one day a page names for earlier results, in a line over or under a table that is no row of it: null
+ * with none, with two that differ, or with one whose order can't be told.
+ */
+function previousDayOf(rows: readonly PageRow[]): string | null {
+  const days = new Set(
+    rows.flatMap((row) => {
+      const named = row.cells.length <= 2 ? PREVIOUS_DAY.exec(foldLine(row.text)) : null;
+      return named ? [labDay(named[1]!)] : [];
+    }),
+  );
+  return days.size === 1 ? [...days][0]! : null;
+}
 
 /** A date all in digits as it reads in one order alone: null where that order can't be meant. */
 const strictDay = (head: string, order: "us" | "dmy") => {
@@ -757,6 +778,8 @@ type TableRead = {
   fields?: readonly LabKey[];
   /** A joined name as its pieces were printed, so that nothing of them counts as unread. */
   pieces?: string;
+  /** An earlier result, from the table's own column of them: for a look, as any history is. */
+  past?: true;
 };
 
 /** A test's name in one word, as a reader may split it ("Hemo globin"): only these are joined again. */
@@ -799,9 +822,10 @@ const isShapedUnit = (unit: string, gas = false) =>
  * holds no value (a panel's heading, a comment, the page's foot). A cell under a heading nobody knows, or under
  * "Previous result", is read into nothing.
  */
-function tableRow(row: PageRow, { columns, spanish, days, unnamed }: Table): TableRead[] {
+function tableRow(row: PageRow, { columns, spanish, days, unnamed, previousDay }: Table): TableRead[] {
   const cells = new Map<PageColumn<Column>, string[]>();
   const apart: string[] = [];
+  const earlier: string[] = [];
   let unsure = !!row.unsure || !!unnamed;
   row.cells.forEach((cell, i) => {
     const at = columnAt(columns, row.places[i]!);
@@ -812,6 +836,7 @@ function tableRow(row: PageRow, { columns, spanish, days, unnamed }: Table): Tab
       (at?.column.kind === "apart" && /^\S{1,8}$/.test(cell.text.trim()))
     )
       apart.push(cell.text.trim());
+    if (at?.column.kind === "previous" && isEarlier(cell.text)) earlier.push(cell.text.trim());
     if (!at?.column.kind || at.column.kind === "previous" || at.column.kind === "apart") return;
     cells.set(at.column, [...(cells.get(at.column) ?? []), cell.text.trim()]);
     // A long name runs on under the next heading; any other cell under two may be either's.
@@ -835,7 +860,13 @@ function tableRow(row: PageRow, { columns, spanish, days, unnamed }: Table): Tab
   });
   // A Result column beside the dates' is this report's value, on the page's day.
   const current = said("result") && !EMPTY.test(said("result")) ? [{ printed: said("result") }] : [];
-  const printed: { printed: string; day?: string | null }[] = [...current, ...dated];
+  // An earlier result is a value of its own where the page names the day of the column: a past result.
+  const before = earlier.join(" ").trim();
+  const past =
+    previousDay && before && !EMPTY.test(before)
+      ? [{ printed: before, day: previousDay, past: true as const }]
+      : [];
+  const printed: { printed: string; day?: string | null; past?: true }[] = [...current, ...dated, ...past];
   return printed.flatMap((one) => {
     // A test with no result yet is no value.
     if (NO_RESULT.test(one.printed)) return [];
@@ -858,7 +889,9 @@ function tableRow(row: PageRow, { columns, spanish, days, unnamed }: Table): Tab
       return [];
     const result = resultOf(one.printed, spanish);
     // A flag's column beside several dates is none of theirs for certain: only a mark in the cell is taken.
-    const flag = flagged && dated.length < 2 ? labFlagOf(flagged, spanish) : (result.flag ?? "none");
+    // Nor an earlier result's: the flag's column is this report's.
+    const flag =
+      flagged && dated.length < 2 && !one.past ? labFlagOf(flagged, spanish) : (result.flag ?? "none");
     const unit = said("unit") && !EMPTY.test(said("unit")) ? said("unit") : (result.unit ?? range.unit);
     const gas = isGas(name);
     // Under a date, a medicine's amount or a body's measure is no lab value: a log of doses, a watch's export.
@@ -902,7 +935,9 @@ function tableRow(row: PageRow, { columns, spanish, days, unnamed }: Table): Tab
           (!shown && !days.size),
         ...(one.day !== undefined && { day: one.day }),
         shown,
-        apart,
+        // What stands apart from this report's value; an earlier result's own row is read from that cell.
+        apart: one.past ? current.map(({ printed: now }) => now) : apart,
+        ...(one.past && { past: true as const }),
         ...(split && { fields: ["name" as const] }),
         ...(joined && { pieces: pieces.join(" ") }),
       },
@@ -2421,7 +2456,11 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     pageLegend = legends?.get(pageOf(at));
     onPage(row);
     if (tables[at]) {
-      table = tables[at]!;
+      // Its column of earlier results has a day only where its own page names one.
+      const named = tables[at]!.columns.some(({ kind }) => kind === "previous")
+        ? previousDayOf(rows.filter((_, k) => pageOf(k) === pageOf(at)))
+        : null;
+      table = named ? { ...tables[at]!, previousDay: named } : tables[at]!;
       across = null;
       last = null;
       off = false;
@@ -2493,6 +2532,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
             {
               beside: [...besideOf(read, one), ...(one.pieces ? [{ name: one.pieces }] : [])],
               apart: one.apart ?? [],
+              ...(one.past && { past: true }),
               ...((one.fields || (from.asksDays && one.day)) && {
                 fields: [...(one.fields ?? []), ...(from.asksDays && one.day ? ["day" as const] : [])],
               }),
