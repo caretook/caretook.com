@@ -2270,4 +2270,16 @@ describe("what a page takes from the whole file (B-3736)", () => {
       expect(read(DAY_FIRST, A(between)).at(-1), between).toEqual(ferritin);
     }
   });
+
+  it("a page that says day first is weighed for the whole file, whatever language the page before it is in", () => {
+    const B = ["Prueba\tResultado\tUnidades\tReferencia", "Cloruro\t101\tmmol/L\t98-107"];
+    const A1 = ["Dates are DD/MM/YYYY", "Maple Example Laboratory"];
+    const A2 = [
+      "Collected: 03/04/2026",
+      "Test\tResult\tUnits\tReference Range",
+      "Sodium\t140\tmmol/L\t135-145",
+    ];
+    expect(read(A1, A2).at(-1)).toEqual(["Sodium", "140", undefined, true]);
+    expect(read(B, A1, A2).at(-1)).toEqual(["Sodium", "140", undefined, true]);
+  });
 });

@@ -2045,7 +2045,9 @@ const LOOSE_PROOF = 2;
  * reads one way.
  */
 export function readLabReport(text: ScanText): ScanRow<LabKey>[] {
-  const notUs = hasForeignDate(text.lines);
+  // Weighed for the whole file, whatever language run a page falls in: a date that can't be U.S., and a page
+  // that says its dates are written the day first.
+  const notUs = hasForeignDate(text.lines) || [...saidByPage(text.lines).values()].includes("dmy");
   const rows = byLanguage(text.lines).flatMap((lines) => readOne({ ...text, lines }, notUs));
   return usNumbers(
     rows,
