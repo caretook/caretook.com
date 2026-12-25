@@ -818,8 +818,7 @@ const opensVerbless = (text: string): boolean => {
 const LIST_PLAIN = new Set(
   (
     "sublingual sublingually topical chest capful capfuls application applications nebulizer dizzy nauseated " +
-    "nauseous anxious constipated itchy wheezy stool stools loose bottle gummy gummies chew chews softgel " +
-    "softgels lozenge lozenges bed start w " +
+    "nauseous anxious constipated itchy wheezy stool stools loose bottle gummy gummies chew chews bed start w " +
     // Spanish that was read as plain before words were weighed here.
     "ayunas hay"
   ).split(" "),

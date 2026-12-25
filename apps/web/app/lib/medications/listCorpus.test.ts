@@ -337,6 +337,11 @@ describe("ordinary lines, read with the app's names", () => {
     expect(read(OTHERS[0]!, line, OTHERS[1]!)).toEqual([others[0], row, others[1]]);
   });
 
+  // What it comes as, in a word no label's form has, is no plain word of how it is taken.
+  it("never takes a form's word before the mark for directions as read", () => {
+    expect(read(OTHERS[0]!, "Vitamin D3 2000 IU softgel - 1 daily", OTHERS[1]!)[1]).toMatch(/unsure$/);
+  });
+
   it("takes a column's name alone on its line for a heading, a cell to a line", () => {
     expect(
       read(
