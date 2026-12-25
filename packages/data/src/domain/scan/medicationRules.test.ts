@@ -1822,6 +1822,33 @@ describe("medicationTarget's rules, filling first: what a small shop prints", ()
   const drug = "LISINOPRIL 10 MG TABLET";
   const take = "TAKE 1 TABLET BY MOUTH ONCE DAILY";
 
+  // A maker's package says how much it holds and what each gram is made of: neither is the strength (flow2).
+  it.each([
+    [["LISINOPRIL", "INHALATION AEROSOL", "90 MCG PER ACTUATION", "NET CONTENTS 8.5 G"], "90 mcg"],
+    [["LISINOPRIL", "OPHTHALMIC SOLUTION", "0.005%", "2.5 ML STERILE"], "0.005%"],
+    [["NET WT 30 G", "LISINOPRIL", "CREAM USP, 0.1%", "EACH GRAM CONTAINS 1 MG LISINOPRIL"], "0.1%"],
+  ])("reads the strength of a package %j, not what it holds", (rows, strength) => {
+    const reading = filled(...rows);
+    expect(reading.values).toMatchObject({ name: "Lisinopril", strength });
+    expect(reading.values.nameRead).toBeUndefined();
+  });
+
+  it("never shows what a package holds as the name read", () => {
+    // Nor the form's own row under the name, which a package marks with its standard.
+    expect(filled("NET WT 30 G", "ZORBLAXIN ACETONIDE", "CREAM USP, 0.1%").values.nameRead).toBe(
+      "ZORBLAXIN ACETONIDE",
+    );
+    // A pharmacy's label has no such mark, and may have a person's name over the medicine's row.
+    expect(filled("SAMPLEWOOD, AVERY", "CREAM 0.1%").values.nameRead ?? "").not.toMatch(/SAMPLEWOOD/);
+  });
+
+  it("still reads a pharmacy label's strength by weight or volume", () => {
+    expect(filled("LISINOPRIL 2.5 ML", take).values.strength).toBe("2.5 mL");
+    expect(filled("LISINOPRIL CREAM 30 G", "APPLY TO THE AFFECTED AREA TWICE DAILY").values.strength).toBe(
+      "30 g",
+    );
+  });
+
   it("reads a listed name the camera broke with a hyphen as that name, its strength the medicine's", () => {
     const reading = filled("LISINO-PRIL 10 MG", take, "QTY: 30");
     expect(reading.values).toMatchObject({ name: "Lisinopril", strength: "10 mg" });
