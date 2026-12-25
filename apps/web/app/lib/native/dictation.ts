@@ -1,0 +1,138 @@
+// Listening with the iPhone's own dictation (ios/App/App/Dictation.swift): a
+// list of names in as hints, the words said out. The sound never leaves the
+// phone's memory and is dropped once heard. It knows nothing of what is said
+// for. Screens call this, never the plugin.
+//
+// Nothing here logs what was heard. A failure is its kind.
+
+import { isNativeApp, nativePlatform } from "./platform";
+
+/** Why a take didn't start, or gave no words. */
+export type ListenFailure =
+  /** The microphone, or the phone's speech, was refused. */
+  | "denied"
+  /** The phone's speech files aren't there yet. */
+  | "unready"
+  | "failed"
+  | "unsupported";
+
+/** What a take gave: its words, and how loud the room was under the voice (dBFS; nearer 0 is louder). */
+export type Heard = { text: string; floor: number };
+
+/** A take that is listening. Each ends it; after either, nothing more is called. */
+export type Take = {
+  /** Ends the take and answers its words. */
+  stop(): Promise<Heard | { failed: ListenFailure }>;
+  /** Ends the take and drops what was said. */
+  cancel(): Promise<void>;
+};
+
+type Handle = { remove(): Promise<void> };
+type Ended = { text?: string; floor?: number; why?: string };
+type DictationPlugin = {
+  available(): Promise<{ able: boolean }>;
+  start(options: { names: string[] }): Promise<void>;
+  stop(): Promise<{ text: string; floor: number }>;
+  cancel(): Promise<void>;
+  addListener(event: "preview", fn: (said: { text: string }) => void): Promise<Handle>;
+  addListener(event: "ended", fn: (end: Ended) => void): Promise<Handle>;
+};
+
+/** Once, and in an object, never bare: the plugin is a proxy whose `then` never answers. */
+let plugin: Promise<{ Dictation: DictationPlugin }> | undefined;
+const loadDictation = () =>
+  (plugin ??= import("@capacitor/core").then(({ registerPlugin }) => ({
+    Dictation: registerPlugin<DictationPlugin>("Dictation"),
+  })));
+
+const FAILURES: readonly string[] = ["denied", "unready", "unsupported"] satisfies ListenFailure[];
+/** The kind the phone rejected with: its error's code, else its message. Anything else is `failed`. */
+const failureOf = (error: unknown): ListenFailure => {
+  const { code, message } = (error ?? {}) as { code?: unknown; message?: unknown };
+  const kind = [code, message].find((said) => typeof said === "string" && FAILURES.includes(said));
+  return (kind as ListenFailure | undefined) ?? "failed";
+};
+const heardOf = (answer: { text?: unknown; floor?: unknown }): Heard | { failed: ListenFailure } =>
+  typeof answer.text === "string" && answer.text.trim()
+    ? { text: answer.text.trim(), floor: typeof answer.floor === "number" ? answer.floor : -Infinity }
+    : { failed: "failed" };
+
+/** Can this phone listen? Only the iPhone app, where its plugin says so: not the web, Android or an older app. */
+export async function canListen(): Promise<boolean> {
+  if (nativePlatform() !== "ios") return false;
+  try {
+    return (await (await loadDictation()).Dictation.available()).able === true;
+  } catch {
+    // An app from before the listener was in it.
+    return false;
+  }
+}
+
+/** Rises with each start and end, so a start still on its way knows it is over. */
+let turn = 0;
+let listeners: Handle[] = [];
+const dropListeners = () => {
+  for (const handle of listeners.splice(0)) void handle.remove();
+};
+
+/**
+ * Start a take, the phone told `names` as words it may hear. Answers once it listens, or with why not.
+ * `onPreview`: the words so far, to show only; the take's own words come from `stop`. `onEnded`: the phone
+ * ended the take by itself: at its time limit, with what was heard, or as the app was left, with nothing.
+ */
+export async function listen({
+  names,
+  onPreview,
+  onEnded,
+}: {
+  names: readonly string[];
+  onPreview: (text: string) => void;
+  onEnded: (heard: Heard | { failed: ListenFailure | "left" }) => void;
+}): Promise<Take | { failed: ListenFailure }> {
+  if (!isNativeApp()) return { failed: "unsupported" };
+  const mine = ++turn;
+  const live = () => mine === turn;
+  const end = () => {
+    turn++;
+    dropListeners();
+  };
+  try {
+    const { Dictation } = await loadDictation();
+    const added = await Promise.all([
+      Dictation.addListener("preview", ({ text }) => live() && onPreview(text)),
+      Dictation.addListener("ended", (ended) => {
+        if (!live()) return;
+        end();
+        onEnded(ended.why === "left" ? { failed: "left" } : heardOf(ended));
+      }),
+    ]);
+    if (!live()) {
+      for (const handle of added) void handle.remove();
+      return { failed: "failed" };
+    }
+    dropListeners();
+    listeners = added;
+    await Dictation.start({ names: [...names] });
+    if (!live()) return { failed: "failed" };
+    return {
+      async stop() {
+        if (!live()) return { failed: "failed" };
+        end();
+        try {
+          return heardOf(await Dictation.stop());
+        } catch (error) {
+          return { failed: failureOf(error) };
+        }
+      },
+      async cancel() {
+        if (!live()) return;
+        end();
+        await Dictation.cancel().catch(() => undefined);
+      },
+    };
+  } catch (error) {
+    if (!live()) return { failed: "failed" };
+    end();
+    return { failed: failureOf(error) };
+  }
+}
