@@ -57,12 +57,17 @@ const TESTS: readonly (readonly [RegExp, readonly Kind[]])[] = [
 /** What a name carries beside the test: where it was taken from, or that it is the whole of it. */
 const BESIDE = /\b(?:serum|plasma|blood|total|level|suero|plasma|sangre)\b/g;
 
+const bare = (name: string) => foldHead(name).replace(BESIDE, " ").replace(/\s+/g, " ").trim();
+
+/** A test's name with nothing beside the test in it: "Sodium" and "Sodium, Serum" are one test. */
+export const unitTest = (name: string): string => bare(name);
+
 /**
  * Whether a unit can't be its test's: both are known here, and the unit is of no kind the test is given in.
  * False for any test or unit this list doesn't hold.
  */
 export function unitMisfits(name: string, unit: string): boolean {
-  const test = foldHead(name).replace(BESIDE, " ").replace(/\s+/g, " ").trim();
+  const test = bare(name);
   const kinds = TESTS.find(([pattern]) => pattern.test(test))?.[1];
   const kind = kindOf(unit);
   return !!kinds && !!kind && !kinds.includes(kind);

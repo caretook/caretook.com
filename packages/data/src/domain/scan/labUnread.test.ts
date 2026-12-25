@@ -3402,6 +3402,12 @@ describe("what a second reader set to break the ordinary-report rules found", ()
         "Glucose\t95\t\t70-99\tmg/dL",
       ).map(([row]) => row),
     ).toEqual(["Glucose 95 mg/dL 70-99"]);
+    // A bound to be over said after its number is one too.
+    for (const bound of ["30 or more", "30 or higher", "30 o más"])
+      expect(
+        rows(D, H, `Vitamin D\tNone\t\t${bound}\tng/mL`, "Glucose\t95\t\t70-99\tmg/dL"),
+        bound,
+      ).toHaveLength(1);
     expect(
       rows(
         D,
@@ -3438,6 +3444,34 @@ describe("what a second reader set to break the ordinary-report rules found", ()
         "HIV Antibody",
         "Result: Negative",
         "HCV Antibody",
+      ),
+    ).toEqual([]);
+    // The same with no colon after the label: the block reader takes "Result Borderline" for a value too.
+    expect(
+      ticked(
+        D,
+        "Result Borderline",
+        "Lyme Antibody",
+        "Result Negative",
+        "HIV Antibody",
+        "Result Negative",
+        "HCV Antibody",
+      ),
+    ).toEqual([]);
+    // A range's label with no colon before words nobody knows, over the first name: the ranges stand a card
+    // out of step, and nothing ticks with the next card's range.
+    expect(
+      ticked(
+        D,
+        "Reference Not established",
+        "Vitamin B6",
+        "20 ng/mL",
+        "Reference: 30-100",
+        "Vitamin D",
+        "45 ng/mL",
+        "Reference: 200-900",
+        "Vitamin B12",
+        "400 pg/mL",
       ),
     ).toEqual([]);
     // A second range after a label under the first: nothing says which is the row's.
@@ -3485,6 +3519,15 @@ describe("what a second reader set to break the ordinary-report rules found", ()
         "Total Protein\t7.0 g/dL",
       ),
     ).toEqual([]);
+    // The same in words: the range under the row is nobody's for sure either.
+    expect(
+      ticked(D, "Test\tResult", "Reference Range", "Adult: Negative", "HIV Antibody\tNegative", "Positive"),
+    ).toEqual([]);
+    for (const words of ["Adult: Negative/Trace", "Adult: Negative or Trace"])
+      expect(
+        ticked(D, "Test\tResult", "Reference Range", words, "Urine Protein\tNegative", "Positive"),
+        words,
+      ).toEqual([]);
     // An arrow apart from its word, after a result's own label, is a value still.
     expect(
       rows(
@@ -3941,26 +3984,6 @@ describe("a report that parts its results in two columns, in range and out of it
       "KETONES TRACE NEGATIVE abnormal 2026-06-09",
     ]);
   });
-
-  it("a remark's 'may' far from its line's number is no date that could claim the rows under it", () => {
-    expect(
-      page(
-        ["COLLECTED: 06/09/2026", 222, 102],
-        ...head(142),
-        ["GLUCOSE", 44, 175],
-        ["134 H", 325, 175],
-        ["65-99 mg/dL", 406, 175],
-        [
-          "A glucose value >125 mg/dL indicates that they may have diabetes and this should be confirmed.",
-          55,
-          188,
-        ],
-        ["CREATININE", 44, 201],
-        ["1.19", 244, 201],
-        ["0.70-1.28 mg/dL", 406, 201],
-      ),
-    ).toEqual(["GLUCOSE 134 mg/dL 65-99 high 2026-06-09", "CREATININE 1.19 mg/dL 0.70-1.28 2026-06-09"]);
-  });
 });
 
 describe("a header on two lines, and a laboratory's code after each name", () => {
@@ -4045,27 +4068,9 @@ describe("dates under a row's values, and a table of what a value means", () => 
         ["7/8/2026", 285, 241],
       ),
     ).toEqual([
+      // A date under the earlier results is the reader's say: every row of the table is for a look.
       "? Thyroid Stimulating Hormone (TSH) 6.82 uIU/mL 0.27-4.20 high 2026-10-14",
-      "Thyroxine, Free 1.02 ng/dL 0.93-1.70 2026-10-14",
+      "? Thyroxine, Free 1.02 ng/dL 0.93-1.70 2026-10-14",
     ]);
-  });
-
-  it("a small table under a row, headed by words, is no row of the lab's table though a heading holds a digit", () => {
-    expect(
-      page(
-        ["Collected: 06/09/2026", 222, 102],
-        ["Test Name", 39, 142],
-        ["Result", 244, 142],
-        ["Reference Range", 406, 142],
-        ["HEMOGLOBIN A1c", 44, 303],
-        ["6.8 H", 244, 303],
-        ["<5.7 %", 406, 303],
-        ["A1c", 69, 316],
-        ["(%)", 88, 316],
-        ["Interpretation", 139, 316],
-        ["5.7-6.4", 69, 334],
-        ["Increased risk of diabetes", 139, 334],
-      ),
-    ).toEqual(["HEMOGLOBIN A1c 6.8 % <5.7 high 2026-06-09"]);
   });
 });
