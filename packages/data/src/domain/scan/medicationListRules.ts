@@ -3314,8 +3314,22 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
     unplaced(row) ? namedBy(row.reading.values.nameRead!) : namedBy(medicineOf(row));
   const shared = new Map<number, Set<number>>();
   for (const [at, row] of found.entries()) {
-    // A combination beside one of its parts is two medicines, both printed, and both may tick (hydrocodone-
-    // acetaminophen with acetaminophen is everyday): the page is believed, only our reading is questioned.
+    // A combination beside the part printed first in its name ("Olmesartan-HCTZ", "Olmesartan") is a page that
+    // may have moved the person from the one to the other: which is taken? Neither is sure. Beside a later part
+    // both may tick (hydrocodone-acetaminophen with acetaminophen is everyday). A brand prints no parts, so any
+    // part beside it asks the same.
+    if (!unplaced(row) && medicineOf(row).includes("-")) {
+      const parts = medicineOf(row).split("-");
+      // As the page writes it: the listed name orders a brand's parts by the alphabet.
+      const printed = (row.source.split("\n")[0] ?? "").replace(LEAD, "").split(/\d/)[0]!;
+      const first = /\p{L}\s*[-/]\s*\p{L}/u.test(printed) ? key(printed.split(/[-/]/)[0]!.trim()) : null;
+      const asked = first !== null && parts.includes(first) ? [first] : parts;
+      for (const [other, one] of found.entries()) {
+        if (other === at || !asked.includes(medicineOf(one))) continue;
+        shared.set(at, (shared.get(at) ?? new Set()).add(other));
+        shared.set(other, (shared.get(other) ?? new Set()).add(at));
+      }
+    }
     if (!unplaced(row)) continue;
     const mine = new Set(wordsOf(row));
     const mineKey = medicineKey(row.reading.values.nameRead!, lists.genericOf);

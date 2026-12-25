@@ -237,7 +237,24 @@ describe("a medicine by its usual short name", () => {
     expect(sure(short, "Atorvastatin 20 mg - 1 tablet at bedtime", full)).toEqual(["Atorvastatin"]);
   });
 
-  it("a combination beside one of its parts is two medicines, and both may tick", () => {
+  // The page may have moved the person from the part to the combination: which is taken?
+  it.each([
+    [
+      "Olmesartan-HCTZ 40/25 mg tablet - 1 tablet every morning",
+      "Olmesartan 20 mg tablet - 1 tablet every morning",
+    ],
+    [
+      "Empagliflozin-linagliptin 25/5 mg - 1 tablet every morning",
+      "Empagliflozin 10 mg - 1 tablet every morning",
+    ],
+    ["Spironolactone-HCTZ 25/25 mg - 1 tablet every morning", "Spironolactone 50 mg - 1 tablet daily"],
+    ["Micardis HCT 80/25 mg - 1 tablet daily", "Telmisartan 40 mg - 1 tablet daily"],
+    ["Micardis HCT 80/25 mg - 1 tablet daily", "Hydrochlorothiazide 12.5 mg - 1 tablet daily"],
+  ])("%j beside the part printed first, or a brand beside any part, leaves neither sure", (both, part) => {
+    expect(sure(both, "Atorvastatin 20 mg - 1 tablet at bedtime", part)).toEqual(["Atorvastatin"]);
+  });
+
+  it("a combination beside a later part of its printed name is two medicines, and both may tick", () => {
     expect(
       sure(
         "Hydrocodone-acetaminophen 5-325 mg - 1 tablet every 6 hours as needed",
