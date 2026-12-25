@@ -247,6 +247,8 @@ export const scan = defineNamespace("scan", {
     leadUndated_other: "{{count}} more have no date: pick their day.",
     dayLabel: "Day of these results",
     askSameDay: "Taken the same day as the dated results?",
+    // The one date a page prints that doesn't say it is the day of taking ("Visit date"), offered for its results.
+    askPageDay: "Taken on the date this page shows?",
     checking: "Checking which results are already here…",
     unchecked: "Couldn't check which results are already here: look for ones you have before you add them.",
     askWhich: "Read as “{{value}}”. Which number is it?",
