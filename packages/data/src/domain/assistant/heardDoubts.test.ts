@@ -106,6 +106,12 @@ describe("a dose with no medicine", () => {
     expect(doubts("Gave 10 mg at 8")).toEqual([
       { kind: "noMedicine", at: 15, names: ["Lisinopril", "Metformin", "Donepezil", "Furosemide"] },
     ]);
+    // A reading said with its unit is no dose.
+    expect(doubts("Glucose is 126 mg/dL")).toEqual([]);
+    // A dose said in the same breath as a reading is still asked about.
+    expect(doubts("Gave 10 mg at 8, pulse 72")).toMatchObject([{ kind: "noMedicine" }]);
+    expect(doubts("Took 500 mg, sugar 110")).toMatchObject([{ kind: "noMedicine" }]);
+    expect(doubts("Blood pressure 120/80 gave 10 mg")).toMatchObject([{ kind: "noMedicine" }]);
     // The name goes into the dose's own line, not a later entry's.
     expect(doubts("Gave 500 mg at 8 \ntodo: buy groceries")).toMatchObject([{ kind: "noMedicine", at: 16 }]);
     // A medicine named in another line says nothing of this dose: each line is doubted by itself.
@@ -150,6 +156,8 @@ describe("a dose with no medicine", () => {
 describe("a cut-off ending", () => {
   test("a line ending on a word that can't end it is marked", () => {
     expect(doubts("Gave metformin at")).toEqual([{ kind: "cutOff" }]);
+    // A reading that lost its decimals.
+    expect(doubts("Her temperature is 101 point")).toEqual([{ kind: "cutOff" }]);
   });
 
   test("a line ending on a time is not", () => {

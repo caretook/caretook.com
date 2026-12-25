@@ -141,7 +141,10 @@ export function clearStale(dir) {
 /** Where the display try's kept photos and their notes are, inside the folder: fetched from the phone, never committed. */
 export const DISPLAY_PHOTOS_FOLDER = "display-photos";
 /** A display photo as it was read, the whole photo it was cut from, or their note. */
-export const isPhotoName = (name) => /^[0-9a-f-]{36}(\.original)?\.(jpg|json)$/.test(name);
+export const isPhotoName = (name) => /^[0-9a-f-]{36}((\.original)?\.(jpg|json)|\.model\.json)$/.test(name);
+
+/** What the phone's own model said of a kept photo (DisplayModel.swift): written again by each run there. */
+export const isModelName = (name) => name.endsWith(".model.json");
 
 /** The display photos and notes in the folder, by file name; none when there is no such folder. */
 export const photoNames = (dir) =>

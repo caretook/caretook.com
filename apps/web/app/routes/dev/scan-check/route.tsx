@@ -17,6 +17,7 @@ import {
   wordsFound,
 } from "./scanCheck";
 import { Start } from "./start";
+import { makeSetFolders } from "./displaySetRead";
 
 // The scan's own check, in a check build only (scripts/build/native.mjs
 // --label-check): point the phone at the made-up labels on a screen
@@ -62,6 +63,8 @@ function Check() {
     },
     onEnded: (why) => setStep({ failed: why }),
   });
+  // The picture sets' folders, made at the start so the Mac can send to them before anything is tapped.
+  useEffect(() => void makeSetFolders(), []);
   useEffect(() => {
     if (state === "running") times.current.started ??= Math.round(performance.now() - times.current.start);
   }, [state]);

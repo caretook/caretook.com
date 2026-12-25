@@ -50,11 +50,10 @@ const loadDictation = () =>
   })));
 
 const FAILURES: readonly string[] = ["denied", "unready", "unsupported"] satisfies ListenFailure[];
-/** The kind the phone rejected with: its error's code, else its message. Anything else is `failed`. */
+/** The kind the phone rejected with, its error's code. Anything else is `failed`. */
 const failureOf = (error: unknown): ListenFailure => {
-  const { code, message } = (error ?? {}) as { code?: unknown; message?: unknown };
-  const kind = [code, message].find((said) => typeof said === "string" && FAILURES.includes(said));
-  return (kind as ListenFailure | undefined) ?? "failed";
+  const code = (error as { code?: unknown } | null)?.code;
+  return FAILURES.includes(code as string) ? (code as ListenFailure) : "failed";
 };
 const heardOf = (answer: { text?: unknown; floor?: unknown }): Heard | { failed: ListenFailure } =>
   typeof answer.text === "string" && answer.text.trim()
@@ -66,8 +65,10 @@ export async function canListen(): Promise<boolean> {
   if (nativePlatform() !== "ios") return false;
   try {
     return (await (await loadDictation()).Dictation.available()).able === true;
-  } catch {
-    // An app from before the listener was in it.
+  } catch (error) {
+    // An app from before the listener was in it says so; anything else is a fault worth a trace.
+    if ((error as { code?: unknown } | null)?.code !== "UNIMPLEMENTED")
+      console.warn("Dictation: unasked", errorKind(error));
     return false;
   }
 }
@@ -94,12 +95,17 @@ export async function listen({
   names,
   onPreview,
   onEnded,
+  signal,
 }: {
   names: readonly string[];
   onPreview: (text: string) => void;
   onEnded: (heard: Heard | { failed: ListenFailure | "left" }) => void;
+  /** Aborted while the take is still starting, the start is given up at once and the phone told. */
+  signal?: AbortSignal;
 }): Promise<Take | { failed: ListenFailure }> {
   if (!isNativeApp()) return { failed: "unsupported" };
+  // Given up before it began: the phone is never asked, so no take is dropped and no permission prompt shown.
+  if (signal?.aborted) return { failed: "failed" };
   const mine = ++turn;
   const take = `${PAGE}:${mine}`;
   const live = () => mine === turn;
@@ -109,6 +115,11 @@ export async function listen({
   };
   try {
     const { Dictation } = await loadDictation();
+    /** Tells the phone the take is over. Nothing to tell the person: on the page it already is. */
+    const drop = () =>
+      Dictation.cancel({ take }).catch((error: unknown) =>
+        console.warn("The microphone's take wasn't cancelled", errorKind(error)),
+      );
     const added = await Promise.all([
       Dictation.addListener("preview", (said) => live() && said.take === take && onPreview(said.text)),
       Dictation.addListener("ended", (ended) => {
@@ -123,12 +134,19 @@ export async function listen({
     }
     dropListeners();
     listeners = added;
-    await Dictation.start({ take, names: [...names] });
+    // A start can wait long (the permission, the phone's speech files): whoever asked may give it up meanwhile.
+    const givenUp = new Promise<true>((resolve) => {
+      if (signal?.aborted) resolve(true);
+      signal?.addEventListener("abort", () => resolve(true));
+    });
+    const starting = Dictation.start({ take, names: [...names] });
+    if (await Promise.race([starting, givenUp])) {
+      starting.catch(() => undefined);
+      if (live()) end();
+    }
     if (!live()) {
       // Nobody holds this take any more: its microphone closes.
-      void Dictation.cancel({ take }).catch((error: unknown) =>
-        console.warn("The microphone's take wasn't cancelled", errorKind(error)),
-      );
+      void drop();
       return { failed: "failed" };
     }
     return {
@@ -144,12 +162,7 @@ export async function listen({
       async cancel() {
         if (!live()) return;
         end();
-        try {
-          await Dictation.cancel({ take });
-        } catch (error) {
-          // Nothing to tell the person: the take is over on the page. The microphone may still be open.
-          console.warn("The microphone's take wasn't cancelled", errorKind(error));
-        }
+        await drop();
       },
     };
   } catch (error) {
