@@ -82,7 +82,8 @@ const SOURCES = {
 
 /**
  * A pair's page. The result, a picture of part of the app, fills the width
- * below the source and is cut at the picture's foot, not shrunk.
+ * below the source, not shrunk, and fades out at the picture's foot: the screen
+ * goes on, and no row ends cut through its words.
  * @param {string} name
  * @param {{ result: string, language: "en" | "es", standIn?: boolean }} options `result`: an image URL.
  */
@@ -101,6 +102,7 @@ export function pairPage(name, { result, language, standIn = false }) {
     .result { position: relative; flex: 1; min-height: 0; margin: 0 14px; overflow: hidden; background: var(--app);
       border: 1px solid var(--line); border-bottom: 0; border-radius: 16px 16px 0 0; }
     .result img { display: block; width: 100%; }
+    .result::after { content: ""; position: absolute; inset: auto 0 0; height: 40px; background: linear-gradient(transparent, var(--page) 85%); }
     .stamp { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(-8deg); white-space: nowrap;
       padding: 6px 14px; border: 3px solid #b42318; border-radius: 8px; background: #fff; color: #b42318; font-size: 19px; font-weight: 700; }
     .said { display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: 16px; background: var(--app); border: 1px solid var(--line); }

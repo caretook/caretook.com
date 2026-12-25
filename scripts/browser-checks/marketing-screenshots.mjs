@@ -815,6 +815,8 @@ const PAIRS = {
   // Saved: the review's rows are too tall for more than one to show.
   "easy-list": {
     from: "main li",
+    // A little wider, so all three medicines show.
+    width: 390,
     async open(page) {
       await page.goto(addMedication);
       await pasted(page, LIST.join("\n"));
@@ -843,8 +845,8 @@ const PAIRS = {
 
 /** A pair in both themes: the app's own screen from `from` down, under its source. */
 async function shootPair(browser, name) {
-  const { from, above = 10, open } = PAIRS[name];
-  const phone = await openDevice(browser, name, RESULT_PHONE);
+  const { from, above = 10, width = RESULT_PHONE.width, open } = PAIRS[name];
+  const phone = await openDevice(browser, name, { ...RESULT_PHONE, width });
   await signIn(phone, "member@example.com", PW, { home: true });
   await open(phone);
   const pair = await openDevice(browser, name);
@@ -854,7 +856,7 @@ async function shootPair(browser, name) {
     await sleep(800);
     const top = from ? (await phone.locator(from).first().boundingBox()).y - above : 0;
     const png = await phone.screenshot({
-      clip: { x: 0, y: Math.max(0, top), width: RESULT_PHONE.width, height: 300 },
+      clip: { x: 0, y: Math.max(0, top), width, height: 300 },
     });
     await scheme(pair, theme);
     await pair.setContent(
