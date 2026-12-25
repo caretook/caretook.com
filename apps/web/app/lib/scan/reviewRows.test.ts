@@ -9,6 +9,7 @@ import {
   lookOrder,
   reviewRows,
   settleAll,
+  takeBackAll,
   settleRow,
   tickAllBut,
   tickAllOf,
@@ -267,6 +268,22 @@ describe("one thing said for the whole page", () => {
     source: name,
     doubt: "unsure",
     ...(named && { byField: true as const }),
+  });
+
+  it("taken back, its rows wait for the value again, unticked, with all else the person did to them kept", () => {
+    const opened = reviewRows([asked("Metformin"), asked("Losartan"), asked("Warfarin", false)], RULES);
+    const ids = new Set(opened.map((one) => one.id));
+    const typed = editRow(settleAll(opened, ids, "strength", "81 mg", RULES), 1, "name", "Lisinopril", RULES);
+    const back = takeBackAll(typed, ids, "strength", RULES);
+    expect(
+      back.map((one) => [one.values.name, one.values.strength, one.ticked, one.unsure, one.doubt]),
+    ).toEqual([
+      ["Metformin", undefined, false, ["strength"], "unsure"],
+      ["Lisinopril", undefined, false, ["strength"], "unsure"],
+      ["Warfarin", undefined, false, ["strength"], "unsure"],
+    ]);
+    // Said again, they tick as they did.
+    expect(ticks(settleAll(back, ids, "strength", "81 mg", RULES))).toEqual([true, true, false]);
   });
 
   it("gives its value to the rows it is said for, ticks those with nothing else against them, and weighs each again: in the group now, a twin now", () => {

@@ -26,6 +26,7 @@ import {
   tickedRows,
   tickRow,
   tickRows,
+  takeBackAll,
   weighAgain,
 } from "~/lib/scan/reviewRows";
 import { NamePicks } from "./NamePicks";
@@ -627,12 +628,8 @@ export function ScanReview<Key extends string>({
                         if (picked === day.offer!.value) {
                           setOffered(false);
                           setPicked("");
-                          setRows((now) =>
-                            weighAgain(
-                              now.map((row) => (dayRows.has(row.id) ? (opened[row.id] ?? row) : row)),
-                              rules,
-                            ),
-                          );
+                          const key = day.settles;
+                          if (key) setRows((now) => takeBackAll(now, dayRows, key, rules));
                           return;
                         }
                         setOffered(true);

@@ -113,6 +113,19 @@ export function LabReportReview({
   const asked = new Set(dayless.flatMap((row) => (asksDay(row) ? [row.reading.values.dayAsked] : [])));
   const undated = dayless.filter((row) => !asksDay(row)).length;
   const pickDay = (undated > 0 || (!days.length && !asked.size)) && fresh;
+  // The one day to offer the undated rows: every dated row's, where each is sure of it (none worked out,
+  // none a past result's or an earlier column's) and no date is still asked about. Never where an undated row
+  // is a test a dated row has too: that is a second result of it, another day's for all the page says.
+  const sureDay = ({ reading, doubt }: (typeof found)[number]) =>
+    !!reading.values.day && !reading.unsure.includes("day") && doubt !== "past";
+  const names = new Set(found.filter(sureDay).map(({ reading }) => labTestKey(reading.values.name ?? "")));
+  const offered =
+    days.length === 1 &&
+    !asked.size &&
+    found.every((row) => !row.reading.values.day || sureDay(row)) &&
+    dayless.every(({ reading }) => !names.has(labTestKey(reading.values.name ?? "")))
+      ? days[0]
+      : undefined;
   // Rows with no day beside dated ones: on a new entry their day is asked and they are counted apart; on a
   // stored one they are a date of their own, the entry's by a tick.
   const apart = pickDay && days.length > 0;
@@ -248,14 +261,13 @@ export function LabReportReview({
               settles: "day",
               // The report's one printed day, where its other rows have one and no date is still asked about:
               // the pages with none are most often more of the same report, so that day is one tap away.
-              ...(days.length === 1 &&
-                !asked.size && {
-                  offer: {
-                    said: said("labs.askSameDay"),
-                    label: formatDate(`${days[0]!}T00:00:00Z`, "weekdayYear", "UTC"),
-                    value: days[0]!,
-                  },
-                }),
+              ...(offered && {
+                offer: {
+                  said: said("labs.askSameDay"),
+                  label: formatDate(`${offered}T00:00:00Z`, "weekdayYear", "UTC"),
+                  value: offered,
+                },
+              }),
             }
           : undefined
       }

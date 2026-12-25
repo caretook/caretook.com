@@ -166,6 +166,38 @@ export function settleAll<Key extends string>(
 }
 
 /**
+ * The rows after what was said for the whole page (`settleAll`) is taken back: the rows `ids` names lose that
+ * field's value and wait for it again, unticked; everything else of them stays (a value the person typed, a
+ * tick they took off). The others are weighed again for twins, as `settleAll` weighs them.
+ */
+export function takeBackAll<Key extends string>(
+  rows: readonly ReviewRow<Key>[],
+  ids: ReadonlySet<number>,
+  key: Key,
+  rules: ReviewRules<Key>,
+): ReviewRow<Key>[] {
+  const back = rows.map((row): ReviewRow<Key> => {
+    if (!ids.has(row.id)) return row;
+    const { [key]: _gone, ...values } = row.values;
+    const kept = values as Partial<Record<Key, string>>;
+    return {
+      ...row,
+      values: kept,
+      unsure: row.unsure.includes(key) ? row.unsure : [...row.unsure, key],
+      ...(!row.doubt && { doubt: "unsure" as const, byField: true }),
+      here: rules.isHere(kept),
+      ticked: false,
+    };
+  });
+  const twice = twins(back, rules);
+  return back.map((row, i) => {
+    if (ids.has(row.id) || twice[i]! === row.twice) return { ...row, twice: twice[i]! };
+    const now = { ...row, twice: twice[i]! };
+    return { ...now, ticked: !now.twice && !now.unticked && clear(now, rules) };
+  });
+}
+
+/**
  * The rows after a value is typed into one. What is typed wins and settles its field; `accept` gives it as it is
  * kept (cut to its limit), or nothing. The edited row is ticked when nothing stands against it any more (a name,
  * not in the group, no twin, not stopped): an edit is the person's look at it. What it makes unfit (no name now,
