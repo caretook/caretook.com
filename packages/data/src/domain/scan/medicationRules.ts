@@ -502,13 +502,22 @@ const DOSE_NEXT = /^(?:\d|one|two|three|half|un|una|dos|tres|media)/i;
 const DOSE_OF =
   /^(?:tab(?:let)?s?|cap(?:sule)?s?|pills?|puffs?|drops?|sprays?|patch(?:es)?|mls?|units?|teaspoon\w*|tablespoon\w*|tabletas?|capsulas?|pastillas?|comprimidos?|gotas?)$/;
 /**
- * Where a line's directions start, or -1: at its verb, there or after other words, or at a verb the camera misread
- * by a letter or the edge of view cut ("T4KE 1", "AKE 1"), when a dose follows it.
+ * Where a line's directions start, or -1: at its verb, there or after other words, at a verb the camera misread
+ * by a letter or the edge of view cut ("T4KE 1", "AKE 1"), when a dose follows it, or at a dose with no verb.
  */
 const directionsStart = (text: string) => {
   if (VERB.test(text)) return 0;
   const [first = "", next = "", third = ""] = text.trim().split(/\s+/);
   const said = first.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+  // No verb at all, as a pharmacist writes them: how many of what, on a row that says when ("One tablet at
+  // bedtime"). A count of what the bottle holds ("30 TABLETS") says no when.
+  const dose = (word: string) => DOSE_OF.test(foldSearchText(word).replace(/[^\p{L}]/gu, ""));
+  if (
+    /^(?:\d{1,2}|one|two|three|half|una?|dos|tres|media)$/i.test(first) &&
+    dose(next) &&
+    SAYS_WHEN.test(foldSearchText(text))
+  )
+    return 0;
   // A verb the edge of view cut and the camera misread beyond telling ("AVE 1 TABLET BY"): a short word that
   // names no other field, then how many of what. Filled as read, and in doubt.
   const lost =

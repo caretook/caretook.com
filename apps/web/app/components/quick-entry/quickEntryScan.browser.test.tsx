@@ -166,6 +166,21 @@ describe("Jot's lines", () => {
     await expect.poll(() => all()[0]?.dataset.quickMaybe).toBeUndefined();
   });
 
+  test("a live scan that read a name and neither a strength nor directions only may be a label; a whole one is one", async () => {
+    await open();
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    await expect
+      .poll(() => (capture.show({ lines: [{ text: "ASPIRIN" }, { text: "QTY: 30" }] }), read()))
+      .toBeGreaterThan(0);
+    await userEvent.click(inScan("Done"));
+    await expect.poll(lines).toEqual(["medicationLabel"]);
+    await expect.poll(() => all()[0]?.dataset.quickMaybe).toBe("");
+    await scanLabel();
+    await expect.poll(lines).toEqual(["medicationLabel", "medicationLabel"]);
+    await expect.poll(() => all()[0]?.dataset.quickMaybe).toBeUndefined();
+  });
+
   test("a photo that only may be a label is kept as its line at once, never shown as a label read for sure", async () => {
     await open();
     await scanPhoto([{ text: "Aspirin 81 mg tablet" }, { text: "Take 1 tablet daily" }]);

@@ -739,6 +739,17 @@ describe("medicationTarget's rules, filling first", () => {
     expect(fill("LAKE VIEW PHARMACY", "MAKE SURE TO EAT").directions).toBeUndefined();
   });
 
+  it("starts directions with no verb at how many of what, when the row says when", () => {
+    expect(fill("LISINOPRIL 10 MG TABLET", "One tablet at bedtime for dizziness.").directions).toBe(
+      "One tablet at bedtime for dizziness.",
+    );
+    expect(fill("LISINOPRIL 10 MG TABLET", "2 capsules twice daily").directions).toBe(
+      "2 capsules twice daily",
+    );
+    // A count of what is in the bottle says no when.
+    expect(fill("LISINOPRIL 10 MG TABLET", "30 TABLETS", "ONE TABLET PER BOX").directions).toBeUndefined();
+  });
+
   it("takes the first of two numbers, and a medicine's name from a row that lost its unit", () => {
     expect(fill("RX# 4420917", "SERTRALINE 50 MG TABLET", "RX# 8812064").rxNumber).toBe("4420917");
     expect(fill("LISINOPRIL 10 M", "TABLET")).toMatchObject({ name: "Lisinopril", form: "tablet" });

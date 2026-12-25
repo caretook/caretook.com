@@ -55,15 +55,16 @@ export const toCheck = (line: WaitingScan): ScanMatch | null => {
 
 /**
  * Shown as lab results, or as a medicine's label, it may not be (too few results; fewer than two things only a
- * label has, B-3669): neither of its ways on is the main one.
+ * label has, or from the live camera a name alone, B-3669): neither of its ways on is the main one.
  */
-const isMaybe = (line: WaitingScan, reading: ScanMatch | null) =>
-  (line.as === "labResults" && reading?.rows === "many" && isMaybeLabs(reading.found)) ||
-  // Only of a photo, a file or pasted words: what the camera followed live was held up to it as a label.
-  (line.as === "medicationLabel" &&
-    !!line.found?.still &&
-    reading?.rows === "one" &&
-    !!(reading.draft as ScannedMedication).maybe);
+const isMaybe = (line: WaitingScan, reading: ScanMatch | null) => {
+  if (line.as === "labResults") return reading?.rows === "many" && isMaybeLabs(reading.found);
+  if (line.as !== "medicationLabel" || reading?.rows !== "one") return false;
+  const { maybe, name, nameRead, strength, directions } = reading.draft as ScannedMedication;
+  // A photo, a file or pasted words: by what only a label has. What the camera followed live was held up to it
+  // as a label, and so may a note be: a label when, beside a name, it read a strength or directions.
+  return line.found?.still ? !!maybe : !((name || nameRead) && (strength || directions));
+};
 
 /** What a line is, in two pieces: its title, and what is under it. */
 export function useLineWords() {

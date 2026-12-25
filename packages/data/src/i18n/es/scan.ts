@@ -282,7 +282,7 @@ export default {
         note: "Nota",
       },
       maybeLabs: "Quizá un informe de laboratorio",
-      maybeLabel: "Quizá la etiqueta de un medicamento",
+      maybeLabel: "Quizá una etiqueta de medicamento",
       dates_one: "{{count}} fecha",
       dates_many: "{{count}} fechas",
       dates_other: "{{count}} fechas",
