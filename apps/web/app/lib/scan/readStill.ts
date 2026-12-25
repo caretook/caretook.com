@@ -6,7 +6,8 @@ import type { ManyReader, OneReader, ScanFound, ScanMatch, ScreenReader } from "
 import { cutParts, FILL_FIRST, pastedText, scanLinesText, whatIsIt } from "@caretook/data/domain";
 import { optionalChunk } from "~/lib/app-shell/optionalChunk";
 import { prepareFile } from "~/lib/documents/documentFile";
-import { readPdf, readPicture } from "~/lib/native/textCapture";
+import { readPdf, readPicture, readPictureLines } from "~/lib/native/textCapture";
+import { readBands } from "./pageStrips";
 import { isOne } from "./scanFound";
 import { sortScan } from "./sortScan";
 
@@ -69,7 +70,12 @@ export const stillFrom = (picked: Blob, canCapture: boolean): Promise<Still | St
         if (read.failed === "noReader") return { kind: "noReader" };
         return { kind: read.failed === "picture" ? "picturePdf" : "unreadable" };
       }
-      const still = await (pdf ? readPdf : readPicture)(file);
+      // A page's small print is read again in bands cut from the photo as it was taken (`picked`).
+      const still = await (pdf
+        ? readPdf(file)
+        : readPicture(file, false, (first) =>
+            readBands(picked, first, async (data) => (await readPictureLines(data))?.lines ?? null),
+          ));
       return "text" in still ? { text: still.text, photo: !pdf } : { kind: "unreadable" };
     })
     .catch((): StillRefusal => ({ kind: "unreadable" }));
