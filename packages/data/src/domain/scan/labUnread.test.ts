@@ -914,8 +914,9 @@ describe("a row ticks only on what is proved", () => {
         "Chloride | 101 | mmol/L | 98 - 107",
         legend,
       ).map((row) => [row.name, row.flag ?? null, row.doubt]);
+    // No flag is saved, and nothing proves the value in range either: the row is for a look by its flag.
     expect(flags("^ sent to an outside lab")).toEqual([
-      ["Sodium", null, null],
+      ["Sodium", null, "unsure"],
       ["Chloride", null, null],
     ]);
     expect(flags("^ outside the reference range")[0]).toEqual(["Sodium", "abnormal", null]);
@@ -1063,6 +1064,8 @@ describe("a row ticks only on what is proved", () => {
     // A word for the taking inside a sentence names no day, over the rows or among them.
     expect(asks("Compared with the specimen collected 01/15/2026", HEADS, NA)).toEqual([true]);
     expect(asks("Blood pressure taken 03/01/2026", HEADS, NA)).toEqual([true]);
+    expect(asks("Your results from the sample collected 03/04/2026", HEADS, NA)).toEqual([true]);
+    expect(asks("Blood drawn 03/04/2026 at Example Site", HEADS, NA)).toEqual([true]);
     expect(
       asks("Collected: 03/04/2026", HEADS, NA, "Comment: compared with specimen collected 01/15/2026", K),
     ).toEqual([false, true]);
@@ -1077,6 +1080,16 @@ describe("a row ticks only on what is proved", () => {
       "Patient: Pat Madeup Collected: 03/04/2026",
       "Patient: Pat Madeup\tCollected 03/04/2026",
       "Specimen collected on 03/04/2026",
+      // Written as a label, a capital first and its date right after it, anywhere on its line.
+      "Specimen: Serum Collected 03/04/2026",
+      "Status: Final  Collected 03/04/2026 08:15",
+      "PAT MADEUP Female Collected 03/04/2026",
+      "PAT MADEUP FEMALE COLLECTED 03/04/2026",
+      "Results - Collected on 03/04/2026",
+      "Collection Date/Time: 03/04/2026 08:15",
+      "Collected: Wed Mar 4, 2026 8:15 AM",
+      "DOB: 03/02/1948\tCollected: 03/04/2026 08:15\tReported: 03/05/2026",
+      "DOB: 01/02/1950 Collected 03/04/2026",
     ])
       expect(asks(top, HEADS, NA), top).toEqual([false]);
     // Any date of another day under rows already read may open another report, whatever names it.
@@ -1112,6 +1125,15 @@ describe("a row ticks only on what is proved", () => {
     expect(names(NA, "Urine", "Creatinine 120 mg/dL 20-320").slice(1)).toEqual([["Creatinine", true]]);
     expect(names(NA, "Hepatitis B Surface <5 mIU/mL <10", "Antibody").slice(1)).toEqual([
       ["Hepatitis B Surface", true],
+    ]);
+    // A short word in capitals, a name with a number in it, a name that ends on a colon.
+    expect(names(NA, "LDL", "Cholesterol 131 H 0-99 mg/dL").slice(1)).toEqual([["Cholesterol", true]]);
+    expect(names(NA, "Vitamin B12 and", "Folate 14.2 >3.0 ng/mL").slice(1)).toEqual([["Folate", true]]);
+    expect(names(HEADS, "TSH", "3rd Generation\t2.35\tuIU/mL\t0.45 - 4.50").map((row) => row[1])).toEqual([
+      true,
+    ]);
+    expect(names("LDL", "Cholesterol", "131 mg/dL", "Normal range: 0 - 99 mg/dL")).toEqual([
+      ["Cholesterol", true],
     ]);
     // A stacked block.
     expect(names("Estimated Average", "Glucose", "126 mg/dL", "Normal range: 70 - 99 mg/dL")).toEqual([
@@ -1190,6 +1212,17 @@ describe("a row ticks only on what is proved", () => {
       "Requested collection date: 02/27/2026",
     ])
       expect(asks(top, HEADS, NA), top).toEqual([true]);
+    // Loose lines under a second report's heading that is itself read as a row, for a look.
+    expect(
+      asks(
+        "Collected: 03/04/2026",
+        "Sodium 140 mmol/L 136-145",
+        "Potassium 4.1 mmol/L 3.5-5.1",
+        "Visit on February 10",
+        "Glucose 101 mg/dL 70-99",
+        "Chloride 101 mmol/L 98-107",
+      ).slice(-2),
+    ).toEqual([true, true]);
     for (const between of ["Visit of January 9", "Results for January 2026", "Drawn 09JAN2026"])
       expect(asks("Collected: 03/04/2026", HEADS, NA, between, HEADS, K), between).toEqual([false, true]);
     // Labels apart over one cell that holds all their dates.
@@ -1225,6 +1258,59 @@ describe("a row ticks only on what is proved", () => {
       [undefined, "unsure"],
       [undefined, "unsure"],
     ]);
+  });
+
+  it("a sign is a flag only by the legend's own flag words: a note's word of direction, a banner and a letter's other meaning make none, and the row asks", () => {
+    const read = (mark: string, ...legend: string[]) =>
+      readAsIs({
+        lines: typed(
+          "Collected: 03/04/2026",
+          "Test\tResult\tFlag\tUnits\tReference Range",
+          `Sodium\t140\t${mark}\tmmol/L\t135-146`,
+          "Chloride\t103\t\tmmol/L\t98-110",
+          ...legend,
+        ),
+        barcodes: [],
+      }).map((row) => [row.reading.values.flag ?? null, row.reading.unsure.includes("flag")])[0];
+    // A word of direction inside a note says nothing of the value.
+    for (const note of [
+      "* See comment below",
+      "* Performed at the laboratory listed below",
+      "* Result below verified by repeat analysis",
+      "* Reference range under revision",
+      "* Under review",
+      "* Over the counter supplements may interfere",
+    ])
+      expect(read("*", note), note).toEqual([null, true]);
+    // A banner explains nothing.
+    for (const banner of [
+      "* * * End of Report * * *",
+      "* FINAL REPORT *",
+      "* Results continued on next page",
+    ])
+      expect(read("*", banner), banner).toEqual([null, true]);
+    expect(read("!", "! ! ! PRELIMINARY ! ! !")).toEqual([null, true]);
+    // A critical value is a flag, however the legend words it.
+    for (const critical of [
+      "H = High L = Low * = Critical value",
+      "* Critical value",
+      "* Denotes critical value",
+      "* Critical values called to ordering provider",
+      "* = Flagged",
+      "* = Alert",
+      "* = Critical",
+      "* indicates an abnormal result.",
+      "* Out of range",
+    ])
+      expect(read("*", critical), critical).toEqual(["abnormal", false]);
+    expect(read("!", "! = Critical value")).toEqual(["abnormal", false]);
+    expect(read("*", "* below the reference range")).toEqual(["low", false]);
+    // A letter the legend gives another meaning is no flag; with no legend for it, it is one.
+    expect(read("C", "H = High  L = Low  C = Corrected result")).toEqual([null, true]);
+    expect(read("C", "H = High  L = Low")).toEqual(["abnormal", false]);
+    expect(read("H", "H = High  L = Low  C = Corrected result")).toEqual(["high", false]);
+    // And with no legend at all a star is abnormal, as printed.
+    expect(read("*")).toEqual(["abnormal", false]);
   });
 
   it("a star whose footnote holds a number, or stands among letters' meanings, is the note it says", () => {

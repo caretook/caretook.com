@@ -135,10 +135,12 @@ const hasSpanishDate = (lines: readonly { text: string }[]) => {
   });
 };
 
+/** A day of the week before a date ("Wed Mar 4, 2026"). */
+const WEEKDAY = "(?:mon|tue|wed|thu|fri|sat|sun|lun|mar|mie|jue|vie|sab|dom)[a-z]*";
 /** What names a date on a report, the surest first: when the sample was taken, when it was reported, a bare "Date". */
 const DATE_NAMES: readonly string[][] = [
   [
-    "(?:date |date and time |specimen |sample )?(?:collected|collection|drawn|taken)(?: date| time| on| at| date time| date and time)*|date of (?:collection|test|exam|specimen)|(?:collection|specimen|sample|test|draw|exam) date(?: time)?|coll(?:d|\\.)?(?: ?(?:dt|date))?|cltd|clct",
+    "(?:date |date and time |specimen |sample )?(?:collected|collection|drawn|taken)(?: date| time| on| at| date time| date and time| date/time)*|date of (?:collection|test|exam|specimen)|(?:collection|specimen|sample|test|draw|exam) date(?:[ /](?:and )?time)?|coll(?:d|\\.)?(?: ?(?:dt|date))?|cltd|clct",
     "fecha (?:y hora )?de (?:la )?(?:toma|recoleccion|extraccion|muestra|obtencion|examen|estudio|analisis|coleccion|recogida)(?: de (?:la )?muestra)?|toma de (?:la )?muestra|recolectad[oa](?: el)?|fecha de la prueba|f\\.? ?(?:de )?(?:extr|extraccion|toma|muestra)",
   ],
   [
@@ -172,22 +174,32 @@ function datesIn(rows: readonly PageRow[]): Dated[] {
     DATE_NAMES.forEach((names, rank) => {
       for (const pattern of names) {
         // On the line: the name, then its date. A bare "date" only at a cell's start, where it is the whole name.
-        const named = new RegExp(`(?:^|[^\\p{L}])(?:${pattern})[ :.-]*(${DATE})`, "u");
+        const named = new RegExp(`(?:^|[^\\p{L}])(?:${pattern})[ :.-]*(?:${WEEKDAY},? )?(${DATE})`, "u");
         const inLine =
           rank < 2
             ? named.exec(line)
             : cells.map((cell) => new RegExp(`^(?:${pattern})[ :.-]*(${DATE})`).exec(cell)).find(Boolean);
         // "Next test date", "Last collected": the words before the name say it is another day's.
-        if (inLine && NOT_THE_DAY.test(inLine.input.slice(0, inLine.index + 1))) continue;
+        // Only the words right before it: what stands before another label's date is that label's.
+        if (inLine && NOT_THE_DAY.test(inLine.input.slice(0, inLine.index + 1).replace(/^.*\d/, "")))
+          continue;
         if (inLine) {
-          // A word for the taking inside a sentence ("compared with specimen collected 01/15/2026") names
-          // no day: only one at a label's place does, which starts its cell, follows a date or a number, or
-          // has a colon before its date.
+          // A word for the taking in small letters inside other words ("compared with specimen collected
+          // 01/15/2026") names no day. One written as a label does, wherever it stands on its line: a
+          // capital first, its date right after it ("Status: Final Collected 03/04/2026"). So does one that
+          // starts its cell, follows a date or a number, or has a colon before its date.
           const starts = inLine.index + (/^\p{L}/u.test(inLine[0]) ? 0 : 1);
           const before = inLine.input.slice(0, starts).trim();
           const raw = lower(row.text);
           const dated = raw.indexOf(inLine[1]!);
+          const cased = row.text.normalize("NFD").replace(/\p{M}/gu, "").replace(/\s+/g, " ");
+          const words = (dated > 0 ? cased.slice(0, dated) : "").replace(/[\s:.-]+$/, "").split(" ");
+          const label = [1, 2, 3, 4, 5, 6].some((count) => {
+            const last = words.slice(-count).join(" ");
+            return /^\p{Lu}/u.test(last) && new RegExp(`^(?:${pattern})$`).test(foldLine(last));
+          });
           const placed =
+            label ||
             !before ||
             /(?:\d|\b[ap]m)$/.test(before) ||
             cells.some((_, k) => cells.slice(0, k).join(" ").trim() === before) ||
@@ -277,8 +289,9 @@ export function labFlagOf(
   if (EMPTY.test(said)) return "none";
   // What the page's own legend says a mark means comes first ("H = Abnormal").
   const own = pageLegend?.get(said);
-  // A mark the legend gives another meaning ("* sent to an outside lab") is no flag.
-  if (own) return own === "note" ? "none" : own;
+  // A mark the legend gives another meaning ("* sent to an outside lab", "* see comment", a banner's star) is
+  // no flag to save, and nothing proves the value in range either: kept in its line, in doubt, never guessed.
+  if (own) return own === "note" ? "unknown" : own;
   // A mark of signs nobody explains means something, and nothing says what: kept, in doubt, never guessed.
   if (UNEXPLAINED.test(said)) return "unknown";
   if (spanish && (said === "a" || said === "b")) return said === "a" ? "high" : "low";
@@ -293,14 +306,40 @@ const UNEXPLAINED = new RegExp(`^${SIGNS}$`);
 const SIGN = String.raw`(?:[*!↑↓\^#†‡§~+]{1,2}|>>|<<)`;
 /** What a legend's words say a sign means, where they aren't a flag's own word. */
 const MEANS: readonly (readonly [Flag, RegExp])[] = [
-  ["high", /\b(?:high|above|over|alto|alta|elevado|elevada|encima|superior|mayor)\b/],
-  ["low", /\b(?:low|below|under|bajo|baja|debajo|inferior|menor)\b/],
+  // A word of direction says so only of the range ("above the interval"): "see comment below", "under
+  // review" and "over the counter" say nothing of the value.
+  [
+    "high",
+    /\b(?:above|over|higher than|encima|superior|mayor)(?: (?:the|of|del?|al?|la|el|que|normal|reference|expected))* (?:range|ranges|limits?|interval|normal|reference|rango|intervalo|limites?|referencia|valor|valores)\b/,
+  ],
+  [
+    "low",
+    /\b(?:below|under|lower than|debajo|inferior|menor)(?: (?:the|of|del?|al?|la|el|que|normal|reference|expected))* (?:range|ranges|limits?|interval|normal|reference|rango|intervalo|limites?|referencia|valor|valores)\b/,
+  ],
   // "Outside" alone says nothing of the value: "sent to an outside lab" is a note.
   [
     "abnormal",
     /\b(?:abnormal|anormal|alterado|alterada|(?:out of|outside)(?: (?:the|of|normal|reference|expected))* (?:range|ranges|limits?|interval|normal|reference)|fuera del? (?:rango|intervalo|limites?|referencia|lo normal|los valores))\b/,
   ],
 ];
+/**
+ * What a legend's words say a mark means: a flag by a flag's own words ("abnormal", "indicates a critical
+ * value", "below the range"), else `note`, whatever the words (a lab it was sent to, a comment to see, a
+ * banner, words nobody reads).
+ */
+const meant = (said: string): Flag | "note" => {
+  const words = said
+    .replace(/^(?:(?:indicates|denotes|means|marks|is|indica|significa) )?(?:(?:an?|the|un|una|el|la) )?/, "")
+    .replace(/ (?:results?|values?|flags?|resultados?|valor|valores)\b.*$/, "")
+    .trim();
+  const flag = FLAGS.find(([, pattern]) => pattern.test(words))?.[0];
+  if (flag && flag !== "none") return flag;
+  if (/^(?:critical|panic|critico|alert|flagged)\b/.test(words)) return "abnormal";
+  return MEANS.find(([, pattern]) => pattern.test(said))?.[0] ?? "note";
+};
+/** A letter a report flags a value with: one a legend gives another meaning ("C = Corrected") is no flag. */
+const FLAG_LETTER = /^(?:h|hh|l|ll|a|aa|c|ch|cl)$/;
+
 /**
  * The marks the page being read explains itself, each with what it says it means: a flag, or `note` for
  * anything else ("sent to an outside lab"). Set for the length of one read.
@@ -329,19 +368,15 @@ function legendOf(rows: readonly PageRow[]): ReadonlyMap<string, Flag | "note"> 
     let lettered = false;
     if (!/\d/.test(line))
       for (const [, mark, meaning] of line.matchAll(LEGEND)) {
-        const flag = FLAGS.find(([, pattern]) => pattern.test(meaning!.trim()))?.[0];
-        if (!flag || flag === "none") continue;
+        if (FLAGS.find(([, pattern]) => pattern.test(meaning!.trim()))?.[0] === "none") continue;
+        const flag = meant(meaning!.trim());
+        if (flag === "note" && !FLAG_LETTER.test(mark!)) continue;
         legend.set(mark!, flag);
-        lettered = true;
+        lettered ||= flag !== "note";
       }
     if (!signed && !lettered) continue;
     for (const [, mark, meaning] of line.matchAll(SIGN_LEGEND)) {
-      const words = meaning!.trim();
-      const flag = FLAGS.find(([, pattern]) => pattern.test(words))?.[0];
-      legend.set(
-        mark!,
-        flag && flag !== "none" ? flag : (MEANS.find(([, pattern]) => pattern.test(words))?.[0] ?? "note"),
-      );
+      legend.set(mark!, meant(meaning!.trim()));
     }
   }
   return legend.size ? legend : undefined;
@@ -2042,10 +2077,11 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     if (!over.length) late.set(chosen.row, Math.max(at, late.get(chosen.row) ?? 0));
     // Any line with a date of another day (one that can't be read too) between the rows read under the
     // chosen date and this row; a row's own line is its own.
-    const read = new Set(found.map((row) => row.at));
     let readUnder = false;
     for (let k = chosen.row + 1; k < at; k++) {
-      if (read.has(k)) readUnder = true;
+      // A line read as a row for a look may be a heading with a date ("Visit on February 10").
+      const row = found.find((one) => one.at === k);
+      if (row && !(row.doubt && otherDays(k).length)) readUnder = true;
       else if (readUnder && pageOf(k) === page && otherDays(k).some((day) => day !== chosen.day))
         return { day: null, mixed: true };
     }
@@ -2458,10 +2494,12 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       const next = rows[k + 1]?.text.trim();
       const words =
         /\p{L}{2}/u.test(text) &&
-        !/[\d:]/.test(text) &&
+        // No number of its own (a name's "B12" is none) and no label with its value after a colon.
+        !/(?:^|\s)[<>]?\d[\d.,]*(?:\s|$)|:\s*\S/.test(text) &&
         text.split(/\s+/).length <= 5 &&
-        // Capitals alone are a heading's look, unless the page prints its names so.
-        (/\p{Ll}/u.test(text) || !/\p{Ll}/u.test(name)) &&
+        // Capitals alone are a heading's look, unless the page prints its names so or it is one short word
+        // ("LDL" over "Cholesterol").
+        (/\p{Ll}/u.test(text) || !/\p{Ll}/u.test(name) || /^\p{Lu}{2,4}$/u.test(text)) &&
         !labels.has(head) &&
         !NOT_A_TEST.test(head) &&
         !NOT_THE_DAY.test(foldLine(text)) &&
