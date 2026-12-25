@@ -31,6 +31,7 @@ import {
   canHaveNoteDocument,
   entryEditActionZSchema,
   doseRecord,
+  DOSE_STATUSES,
   doseSlotIdFor,
   dueDoses,
   intervalSlotFor,
@@ -435,9 +436,10 @@ const passDoses = async (
  * (`doseSlotIdFor`; none for one `reachOf` says has no slot), unless a row in Postgres has it, live or deleted, or this
  * batch already used it (an earlier dose in `doses` included); then a random
  * one, so a dose logged again after an Undo is a new row. Null when another run
- * or upload logged this slot's dose after this plan read the doses (`seen`): it
- * is already given. The ids' locks are held to the end of the transaction, so
- * a simultaneous first write waits instead of hitting the key. Set-based
+ * or upload answered this slot after this plan read the doses (`seen`): given,
+ * skipped or refused, it is already answered. An id holds its answer, so the ids
+ * of every answer are locked, to the end of the transaction: a simultaneous
+ * first write of any waits, or is waited for and seen. Set-based
  * (B-1051): every lock in one statement, then one read of the rows holding the
  * ids, never a lock and a read per medication.
  */
@@ -450,10 +452,11 @@ const slotDoseIds = async (
   reachOf: (dose: Parameters<typeof doseSlotIdFor>[0]) => { noSlot?: boolean } | undefined = () => undefined,
 ): Promise<(string | null)[] | AppError> => {
   // Only an interval slot's dose has its moment: its id keys by it. An as-needed one has no slot.
-  const slotIds = doses.map((dose) =>
-    doseSlotIdFor(dose, { timeZone, passTime, byMoment: !!dose.slotAt, noSlot: reachOf(dose)?.noSlot }),
-  );
-  const wanted = [...new Set(slotIds.filter((id): id is string => !!id && !usedDoseIds.has(id)))];
+  const idFor = (dose: Parameters<typeof doseSlotIdFor>[0]) =>
+    doseSlotIdFor(dose, { timeZone, passTime, byMoment: !!dose.slotAt, noSlot: reachOf(dose)?.noSlot });
+  const slotIds = doses.map(idFor);
+  const answerIds = doses.map((dose) => DOSE_STATUSES.flatMap((status) => idFor({ ...dose, status }) ?? []));
+  const wanted = [...new Set(answerIds.filter((_, i) => slotIds[i] && !usedDoseIds.has(slotIds[i])).flat())];
   if (!wanted.length) return slotIds.map(() => crypto.randomUUID());
   const locked = await timelineEntryModel.lockIds(wanted, tx);
   if (isError(locked)) return locked;
@@ -465,11 +468,11 @@ const slotDoseIds = async (
   });
   if (isError(taken)) return taken;
   const rows = new Map(taken.data.map((row) => [row.id, row]));
-  return slotIds.map((slotId) => {
+  const isNew = (id: string) => rows.get(id)?.deletedAt === null && !seen.has(id);
+  return slotIds.map((slotId, i) => {
     if (!slotId || usedDoseIds.has(slotId)) return crypto.randomUUID();
-    const row = rows.get(slotId);
-    if (row && !row.deletedAt && !seen.has(slotId)) return null;
-    if (row) return crypto.randomUUID();
+    if (answerIds[i]!.some(isNew)) return null;
+    if (rows.has(slotId)) return crypto.randomUUID();
     usedDoseIds.add(slotId);
     return slotId;
   });
