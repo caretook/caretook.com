@@ -3,7 +3,7 @@
 // recordings folder (never committed), sent over to the label check, read there by the app's own plugin as the
 // app asks it (a button a set, apps/web/app/routes/dev/scan-check/displaySetRead.tsx), and the answers fetched
 // back and named here by the app's own rules (packages/data/src/domain/scan/displayNamer.ts). A set's folder
-// holds <id>.jpg, its note <id>.json ({device, real}) and truth.json ({"<id>": {numbers: [...], unit?}}, the
+// holds <id>.jpg, its note <id>.json ({device, real, sideways?}) and truth.json ({"<id>": {numbers: [...], unit?}}, the
 // numbers in the device's screen order). Counts only are printed, never a number read. Nothing is deleted, here
 // or on the phone.
 //
@@ -147,6 +147,7 @@ export function readSet(dir, set) {
       id,
       device: typeof note?.device === "string" ? note.device : "unknown",
       real: note?.real !== false,
+      sideways: note?.sideways === true,
       model: model?.kind === DISPLAY_ANSWERS_KIND && Array.isArray(model.listRuns) ? model : undefined,
     };
   });
@@ -177,7 +178,8 @@ const emptyGroup = () => ({
 });
 
 /**
- * The counts, per group (a kind of device; pictures of one that aren't a real device apart). Per number the
+ * The counts, per group (a kind of device; pictures of one that aren't a real device apart, and those whose
+ * note says the screen lies sideways). Per number the
  * display shows: `right` (given as sure, and right), `wrong` (GIVEN AS SURE AND WRONG: a wrong number, or one
  * where the display shows none), `markedRight` and `markedWrong` (given with a mark to look at), `empty` (left
  * to the person). Per picture: `whole` (every number sure and right), `partly` (some right, none wrong),
@@ -187,7 +189,8 @@ const emptyGroup = () => ({
 export function scoreSet(photos, truth) {
   const groups = {};
   for (const photo of photos) {
-    const group = (groups[`${photo.device}${photo.real ? "" : ", a picture of one"}`] ??= emptyGroup());
+    const name = `${photo.device}${photo.real ? "" : ", a picture of one"}${photo.sideways ? ", sideways" : ""}`;
+    const group = (groups[name] ??= emptyGroup());
     group.pictures += 1;
     if (!photo.model) continue;
     group.answered += 1;

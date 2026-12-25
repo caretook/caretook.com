@@ -145,6 +145,11 @@ test("the counts tell a whole reading from a wrong one, a marked one and an empt
       photo("i", "oximeter", answers(["oximeter", "oximeter"], ["97\n64", "97\n64", "97\n64"]), false),
       // A temperature with no decimal is given with a mark; a weight's unit is scored where the truth has one.
       photo("j", "thermometer", answers(["thermometer", "thermometer"], ["98", "98", "98"])),
+      // A screen that lies sideways in the picture is scored apart.
+      {
+        ...photo("m", "thermometer", answers(["thermometer", "thermometer"], ["36.8", "36.8", "36.8"])),
+        sideways: true,
+      },
       photo("k", "scale", answers(["scale", "scale"], ["70.5 kg", "70.5 kg", "70.5 kg"])),
       // A kind the app doesn't read: only its kind is counted.
       photo("l", "glucose", answers(["glucose meter", "glucose meter"], ["104", "104", "104"])),
@@ -158,6 +163,7 @@ test("the counts tell a whole reading from a wrong one, a marked one and an empt
       j: { numbers: ["98.6"], unit: "F" },
       k: { numbers: ["70.5"], unit: "kg" },
       l: { numbers: ["104"] },
+      m: { numbers: ["36.8"], unit: "C" },
     },
   );
   expect(groups.cuff).toMatchObject({
@@ -171,6 +177,7 @@ test("the counts tell a whole reading from a wrong one, a marked one and an empt
   expect(groups["oximeter, a picture of one"].photo.whole).toBe(1);
   expect(groups.thermometer.numbers).toMatchObject({ right: 0, wrong: 0, markedWrong: 1 });
   expect(groups.thermometer.unit).toEqual({ right: 1, wrong: 0 });
+  expect(groups["thermometer, sideways"].photo.whole).toBe(1);
   expect(groups.scale).toMatchObject({ photo: { whole: 1 }, unit: { right: 1, wrong: 0 } });
   expect(groups.glucose).toMatchObject({ answered: 1, scored: 0, kind: { right: 0, wrong: 0, none: 1 } });
 });
