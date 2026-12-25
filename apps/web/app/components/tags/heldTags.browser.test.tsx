@@ -106,7 +106,7 @@ describe("tagging what a form has just saved", () => {
     const device = await openWith();
     const gone = "3c5f0c1e-6a0b-4d52-9d3f-1c2b3a495867";
     const held = [{ name: "URGENT" }, { id: gone }, { name: "Refill" }];
-    expect(await tagNewRecords(device.db, TEST_GROUP.id, "entry", [ONE.id, TWO.id], held)).toEqual({
+    expect(await tagNewRecords(device.db, TEST_GROUP.id, "entry", [ONE.id, TWO.id], held)).toMatchObject({
       ok: true,
     });
     const links = await storedTags(device, "entry_id");

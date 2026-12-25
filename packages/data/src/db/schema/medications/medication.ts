@@ -624,6 +624,39 @@ export const STARTED_MOVE_METADATA = "medication:startedMove";
  * the upload drops the entry's.
  */
 export const MEDICATION_UNDO_ADD_METADATA = "medication:undoAdd";
+
+/** The tags and conditions one save put on the medication it added: the add's own, which its Undo takes back with it. */
+export type MedicationAddLinks = { tagIds: readonly string[]; conditionIds: readonly string[] };
+
+const addLinksZSchema = z.strictObject({
+  tagIds: z.array(z.uuid()).max(100),
+  conditionIds: z.array(z.uuid()).max(100),
+});
+
+/** The flag on the delete of a medication whose add also put `links` on it; the bare flag when it put none. */
+export const medicationUndoAddMetadata = (links?: MedicationAddLinks | null) =>
+  links && links.tagIds.length + links.conditionIds.length > 0
+    ? `${MEDICATION_UNDO_ADD_METADATA}:${JSON.stringify({ tagIds: links.tagIds, conditionIds: links.conditionIds })}`
+    : MEDICATION_UNDO_ADD_METADATA;
+
+/**
+ * Reads an upload's undo-add flag: null when `metadata` isn't one, else the
+ * links it names as the add's own (`medicationUndoAddMetadata`). The bare
+ * flag, or one that can't be read, names none: a link then counts as work
+ * since the add, and keeps the medication.
+ */
+export const undoAddOf = (metadata: string | null | undefined): MedicationAddLinks | null => {
+  const none = { tagIds: [], conditionIds: [] };
+  if (metadata === MEDICATION_UNDO_ADD_METADATA) return none;
+  const named = `${MEDICATION_UNDO_ADD_METADATA}:`;
+  if (!metadata?.startsWith(named)) return null;
+  try {
+    const parsed = addLinksZSchema.safeParse(JSON.parse(metadata.slice(named.length)));
+    return parsed.success ? parsed.data : none;
+  } catch {
+    return none;
+  }
+};
 export type MedicationChangeType = (typeof MEDICATION_CHANGES)[number];
 
 export const MEDICATION_STOP_STATUSES = [

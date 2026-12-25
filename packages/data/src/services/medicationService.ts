@@ -9,7 +9,7 @@ import type {
 } from "../db";
 import type { KeptSummary } from "../domain";
 import type { IncludeDeleted } from "../models/medication";
-import type { ChangeTimes } from "../db/schema";
+import type { ChangeTimes, MedicationAddLinks } from "../db/schema";
 import type { ServiceContext } from "./types";
 
 import { SYSTEM_USER } from "../constants";
@@ -21,11 +21,13 @@ import {
   isPrescriberType,
   medicationChange,
   medicationChangeId,
+  medicationConditionId,
   medicationContentOf,
   medicationContentZSchema,
   medicationCreateZSchema,
   medicationUpdateZSchema,
   medicationUpsertZSchema,
+  recordTagId,
   schedulePassIds,
   timelineEntryContentZSchema,
   withoutPass,
@@ -37,9 +39,11 @@ import {
   careGroupModel,
   careRecipientModel,
   connectorImportUseModel,
+  medicationConditionModel,
   medicationModel,
   medicationPassModel,
   providerModel,
+  recordTagModel,
   timelineEntryModel,
 } from "../models";
 import { startedEntryTime } from "../domain";
@@ -473,10 +477,14 @@ export const remove = (ctx: ServiceContext, id: string) =>
  * changed or anything live names one since the add; then both stay
  * (`"kept"`), for the device may not have synced that yet. The add's one
  * transaction wrote the entry at the time the medication's `updated_at`
- * still holds while nothing has changed it. Null when it is gone already or
- * the actor can't see it: `remove` says which.
+ * still holds while nothing has changed it. `links`: the tags and conditions
+ * the same save put on it, uploaded after it; they are the add's own, so they
+ * keep nothing and go with the medication here (never by the device's own
+ * deletes, which would take them off a medication this keeps). Any other tag
+ * or condition on it is work since. Null when it is gone already or the
+ * actor can't see it: `remove` says which.
  */
-export const undoAdd = (ctx: ServiceContext, id: string) =>
+export const undoAdd = (ctx: ServiceContext, id: string, links: MedicationAddLinks | null = null) =>
   withTransaction(async (tx) => {
     const seen = await medicationModel.getById(id, { ...ctx, tx });
     if (isError(seen)) return seen;
@@ -488,7 +496,14 @@ export const undoAdd = (ctx: ServiceContext, id: string) =>
     if (isError(started)) return started;
     const times = started.map((entry) => entry.createdAt);
     const entryIds = started.map((entry) => entry.id);
-    const use = await connectorImportUseModel.useOf(seen.groupId, "medication", [id], times, tx);
+    const own = {
+      tags: (links?.tagIds ?? []).map((tagId) => recordTagId(tagId, id)),
+      conditions: (links?.conditionIds ?? []).map((conditionId) => medicationConditionId(id, conditionId)),
+    };
+    const use = await connectorImportUseModel.useOf(seen.groupId, "medication", [id], times, tx, [
+      ...own.tags,
+      ...own.conditions,
+    ]);
     if (isError(use)) return use;
     // Work on the entry since (a tag, a note) keeps both.
     const entryUse = await connectorImportUseModel.useOf(seen.groupId, "note", entryIds, times, tx);
@@ -497,6 +512,19 @@ export const undoAdd = (ctx: ServiceContext, id: string) =>
       return "kept" as const;
     const removed = await remove({ ...ctx, tx }, id);
     if (isError(removed)) return removed;
+    // The actor may delete the medication, so its own links go as the system: ids derived from it, so only its.
+    for (const [model, linkIds] of [
+      [recordTagModel, own.tags],
+      [medicationConditionModel, own.conditions],
+    ] as const) {
+      if (!linkIds.length) continue;
+      const gone = await model.remove({
+        authUser: SYSTEM_USER,
+        tx,
+        filter: { id: { type: "inArray", value: linkIds } },
+      });
+      if (isError(gone) && gone.code !== "baseModel:remove:nothingRemoved") return gone;
+    }
     const entries = await removeAll(
       timelineEntryModel,
       { authUser: SYSTEM_USER, tx },
