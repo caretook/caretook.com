@@ -12,6 +12,7 @@ import {
   isLabHere,
   isTwoWays,
   labDaysAsked,
+  labReportGrows,
   labsOnDays,
   numberPicks,
   numberReadings,
@@ -584,6 +585,21 @@ describe("a date that reads two ways", () => {
       source: "Sodium",
     };
     expect(labDaysAsked([plain], "2026-03-20")).toEqual([plain]);
+  });
+
+  it("a page that asks about a date, or follows one that does, is never joined to the report as more of it", () => {
+    const scan = (...found: { reading: { values: Record<string, string>; unsure: "day"[] } }[]) => ({
+      readings: [{ kind: "labResults", rows: "many", found }],
+    });
+    const plain = (day?: string) => ({
+      reading: { values: { name: "Sodium", ...(day && { day }) }, unsure: [] },
+    });
+    const asks = asked("03/04/2026");
+    expect(labReportGrows(scan(plain("2026-03-04")), scan(plain()))).toBe(true);
+    expect(labReportGrows(scan(plain("2026-03-04")), scan(plain("2026-03-04")))).toBe(true);
+    expect(labReportGrows(scan(plain("2026-03-04")), scan(plain("2026-03-09")))).toBe(false);
+    expect(labReportGrows(scan(asks), scan(plain()))).toBe(false);
+    expect(labReportGrows(scan(plain("2026-03-04")), scan(asks))).toBe(false);
   });
 
   it("a ticked row whose date is still asked about stops the save, on a stored entry too", () => {

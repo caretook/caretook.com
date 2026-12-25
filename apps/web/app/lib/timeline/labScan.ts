@@ -368,3 +368,25 @@ export function planLabSave({
     others,
   };
 }
+
+/** One scan's readings, as far as joining pages looks at them. */
+type LabPages = { readings: readonly { kind: string; rows: string }[] };
+const labRowsOf = ({ readings }: LabPages) =>
+  readings.flatMap((reading) =>
+    reading.kind === "labResults" && reading.rows === "many" && "found" in reading
+      ? (reading.found as readonly Pick<ScanRow<LabKey>, "reading">[])
+      : [],
+  );
+/**
+ * Whether a page scanned after a report is more of that report ("Done, scan another"): no day on the page
+ * that the report so far doesn't have (a second page has none). Never where either asks which day a printed
+ * date is: the two may be two reports, and their questions couldn't be told apart.
+ */
+export const labReportGrows = (report: LabPages, page: LabPages) => {
+  const [before, after] = [labRowsOf(report), labRowsOf(page)];
+  const has = new Set(before.flatMap((row) => row.reading.values.day ?? []));
+  return (
+    ![...before, ...after].some(asksDay) &&
+    after.every(({ reading: { values } }) => !values.day || has.has(values.day))
+  );
+};
