@@ -2107,7 +2107,8 @@ function historyRows(rows: readonly PageRow[], at: number, spanish: boolean, tit
   // B Surface"), or a person whose name is a test's word: shown with the row, the name for a look.
   let passed: PageRow | null = null;
   let doubted: PageRow | null = null;
-  if (!title && !headed && rows[at + 1]) {
+  // Only on the name's own page: the next page's first line is its own test's name, never passed over.
+  if (!title && !headed && rows[at + 1] && pageOn(rows[at + 1]) === pageOn(rows[at])) {
     const under = historyRows(rows, at + 1, spanish, true);
     const theirs = under?.[0]!.values.name ?? "";
     // Both known: the one that is a test's name whole, the lower where both are; nothing proves either.
@@ -3548,6 +3549,13 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       // And a value's own label with no colon before words nobody knows ("Result Borderline"): the block
       // reader takes that for a value too, so it is one here.
       (few && words.length > 1 && /^(?:value|results?|valor|resultados?)$/.test(foldHead(words[0]!))) ||
+      // And a range's own label with no colon before words nobody knows ("Reference Not established"): the
+      // block reader takes that for a range's line too.
+      (few &&
+        words.length > 1 &&
+        /^(?:reference|ref|referencia|range|rango|normal|expected|esperado|standard|interval|intervalo)$/.test(
+          foldHead(words[0]!),
+        )) ||
       (few &&
         words.some(
           (word) =>
