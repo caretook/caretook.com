@@ -379,6 +379,15 @@ export const scan = defineNamespace("scan", {
     removed: "{{name}} removed",
     failed: "Couldn't open this just now. Check your connection and try again.",
   },
+  // A device's screen, aimed by an outline over the camera.
+  display: {
+    title: "Scan a reading",
+    fill: "Fill the outline with the device, straight on",
+    notRead: "Not read",
+    better: "Closer and straight on reads better.",
+    which: "Which reading?",
+    noPhoto: "Couldn't take the photo. Try again.",
+  },
   label: {
     nameRead: "Read as “{{text}}”. Is it one of these?",
     nameReadOnly: "Read as “{{text}}”. Type the name if that's not right.",

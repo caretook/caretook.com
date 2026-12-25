@@ -388,6 +388,15 @@ export default {
       removed: "{{name}}: se quitó",
       failed: "No se pudo abrir en este momento. Revisa tu conexión e inténtalo de nuevo.",
     },
+    // A device's screen, aimed by an outline over the camera.
+    display: {
+      title: "Escanear una lectura",
+      fill: "Llena el contorno con el aparato, de frente",
+      notRead: "No se leyó",
+      better: "Más cerca y de frente se lee mejor.",
+      which: "¿Qué lectura?",
+      noPhoto: "No se pudo tomar la foto. Inténtalo de nuevo.",
+    },
     label: {
       nameRead: "Se leyó “{{text}}”. ¿Es uno de estos?",
       nameReadOnly: "Se leyó “{{text}}”. Escribe el nombre si no es correcto.",
