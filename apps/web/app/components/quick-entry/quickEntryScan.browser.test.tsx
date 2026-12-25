@@ -357,9 +357,8 @@ describe("Jot's lines", () => {
     await expect.poll(lines).toEqual(["added", "medicationList"]);
     await expect.poll(() => device.location()).toBe(LIST);
     expect(all()[0]?.textContent).toContain("1 medication added");
-    // The label's pharmacy was made a contact by the same save, which an Undo of the medication would leave:
-    // none is offered (B-3769).
-    expect(inLine("Undo").query()).toBeNull();
+    // Its Undo is there whatever the save made beside the medication (B-3769).
+    expect(inLine("Undo").query()).not.toBeNull();
   });
 
   test("More details saved with nothing beside the medication has its Undo on its line", async () => {
@@ -382,9 +381,9 @@ describe("Jot's lines", () => {
     expect(await named()).toBe(saved - 1);
   });
 
-  // The Undo of an add keeps a medication something names, so it would only say it stays (wave 6, Codex).
-  test("More details saved with a tag says so on its line, with no Undo", async () => {
-    await open();
+  // The save's own tags and conditions go back with it (B-3769): named to the server, never deleted here.
+  test("More details saved with a tag has its Undo on its line, which takes the medication back", async () => {
+    const device = await open();
     await scanLabel({ ...LABEL, lines: LABEL.lines.slice(2) }, 8);
     await userEvent.click(inLine("Check"));
     await userEvent.click(await found(() => document.querySelector("[data-scan-more]")));
@@ -400,7 +399,41 @@ describe("Jot's lines", () => {
       page.elementLocator(form).getByRole("button", { name: "Add medication", exact: true }),
     );
     await expect.poll(lines).toEqual(["added"]);
-    expect(inLine("Undo").query()).toBeNull();
+    const tagged = async () =>
+      (
+        await device.query(
+          `SELECT m.id FROM medication m JOIN record_tag r ON r.medication_id = m.id
+           WHERE m.deleted_at IS NULL AND m.name = 'Lisinopril'`,
+        )
+      ).length;
+    expect(await tagged()).toBe(1);
+    await userEvent.click(inLine("Undo"));
+    await expect.poll(lines).toEqual(["medicationLabel"]);
+    expect(await tagged()).toBe(0);
+    // Nothing else was made, so nothing is said to stay.
+    expect(document.querySelector("[data-toast]")).toBeNull();
+  });
+
+  test("More details saved with the label's pharmacy as a new contact: its Undo says the contact stays", async () => {
+    const device = await open();
+    await scanLabel();
+    await userEvent.click(inLine("Check"));
+    await userEvent.click(await found(() => document.querySelector("[data-scan-more]")));
+    const contacts = async () =>
+      (await device.query("SELECT id FROM provider WHERE deleted_at IS NULL")).length;
+    const before = await contacts();
+    await userEvent.click(
+      page.elementLocator(await found(FORM)).getByRole("button", { name: "Add medication", exact: true }),
+    );
+    await expect.poll(lines).toEqual(["added"]);
+    const made = (await contacts()) - before;
+    expect(made).toBeGreaterThan(0);
+    await userEvent.click(inLine("Undo"));
+    await expect.poll(lines).toEqual(["medicationLabel"]);
+    // The medication went; what the save made beside it stays, and the toast names it.
+    expect(await contacts()).toBe(before + made);
+    const said = await found(() => document.querySelector("[data-toast]"));
+    expect(said.textContent).toMatch(made === 1 ? /stays in Contacts\./ : /stay\./);
   });
 
   test("More details with the new medication form already open under Jot fills that form", async () => {

@@ -13,10 +13,15 @@ export type ActionResult = { ok: true } | { ok: false; error: string; issues: Fi
 export type Refusal = Extract<ActionResult, { ok: false }>;
 /**
  * An action that adds a row: a save gives its id, so the sheet can open what it made. `entry`: the timeline entry
- * written with it, when there is one, for an Undo that takes both back. `linked`: the same save made more (a
- * medication's conditions, its tags, a contact or med time with it), which that Undo would not take back.
+ * written with it, when there is one, for an Undo that takes both back. `beside`: what the same save made more,
+ * as it was written: `links`, a medication's own tags and conditions, which that Undo takes back with it, and
+ * `stays`, the names of a contact or med time made with it, which stay and are said.
  */
-export type CreateResult = { ok: true; id: string; entry?: string; linked?: true } | Refusal;
+export type CreateResult = { ok: true; id: string; entry?: string; beside?: SavedBeside } | Refusal;
+export type SavedBeside = {
+  links: { tagIds: string[]; conditionIds: string[] };
+  stays: { contacts: string[]; medTimes: string[] };
+};
 
 /** A refusal with this message, marking the given fields (none by default). */
 export const refuse = (error: string, issues: FieldIssue[] = []): Refusal => ({ ok: false, error, issues });

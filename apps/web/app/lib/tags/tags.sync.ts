@@ -260,6 +260,7 @@ export const tagRecord = async (
  * stored tag that's gone is skipped. `canTagRecord` is asked of each record,
  * before any name is added. A refused name doesn't stop the rest: they're put
  * on, and the answer is that refusal, `some` saying whether any tag went on.
+ * `tagIds`: the tags now on the records, as written (for an Undo of the add).
  * All the links are one transaction, after the
  * records, so uploads arrive in order. No tags held: no write.
  */
@@ -269,8 +270,8 @@ export const tagNewRecords = async (
   target: TagTarget,
   recordIds: readonly string[],
   held: readonly HeldTag[],
-): Promise<{ ok: true } | (Refusal & { some?: boolean })> => {
-  if (!held.length || !recordIds.length) return { ok: true };
+): Promise<{ ok: true; tagIds: string[] } | (Refusal & { some?: boolean; tagIds?: string[] })> => {
+  if (!held.length || !recordIds.length) return { ok: true, tagIds: [] };
   const role = (await groupFor(db, groupId))?.role;
   const records = await readRows<DeviceRow<typeof timelineEntries, "id" | "created_by">>(db, {
     sql: `SELECT id, created_by FROM ${TARGET_TABLES[target]}
@@ -279,7 +280,7 @@ export const tagNewRecords = async (
   });
   if (!records.length) return recordMissing;
   if (!records.every((r) => canTagRecord(role, { target, createdBy: r.created_by }, db.userId)))
-    return forbidden;
+    return forbidden as Refusal;
 
   const tagIds = new Set<string>();
   let refused: Refusal | null = null;
@@ -311,7 +312,8 @@ export const tagNewRecords = async (
     await db.drizzle.transaction(async (tx) => {
       await tx.insert(recordTags).values(links);
     });
-  return refused ? { ...refused, some: rows.length > 0 } : { ok: true };
+  const on = live.map((tag) => tag.id);
+  return refused ? { ...refused, some: rows.length > 0, tagIds: on } : { ok: true, tagIds: on };
 };
 
 /** Take a tag off a record (the same rule; a hard delete, so it uploads as a DELETE). Untagging what isn't tagged is fine. */
