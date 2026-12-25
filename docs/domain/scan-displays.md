@@ -17,3 +17,4 @@ Part of [scan](scan.md).
 - **The known miss:** a number read wrong the same way in every ask looks sure. The photo beside the number is the guard: nothing is saved before the person has seen it there and tapped Save, and the photo lives in memory until Save or Cancel.
 - **Switches:** one a kind (`cuffScan`, `oximeterScan`, `thermometerScan`, `scaleScan`; `useDisplayKinds`), each off until about 10 of the user's own photos of that kind pass (70% whole, none sure and wrong). Without the model there is no display scan: people type.
 - **Scoring** ([recordings](scan-recordings.md)): `pnpm scan:display-sets`, in counts, on private sets.
+- **A side measure, no feature** (B-3474): Label check asks the phone's own model to summarize made-up papers (`PaperSummary.swift`, `routes/dev/scan-check/paperSummary*.ts`, `pnpm scan:paper-summaries`; [runbook](../../ops/native-apps.md)). In the label check's build alone.

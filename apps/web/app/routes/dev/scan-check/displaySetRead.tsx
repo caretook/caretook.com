@@ -18,6 +18,7 @@ import {
   TEXT_SETS_BUTTON,
 } from "./displaySetNames";
 import { isNativeApp } from "~/lib/native/platform";
+import { PAPER_FOLDER } from "./paperSummaryNames";
 import { doneLine, makeFolders, readSet, readSheetSet, readTextSet, unmadeLine } from "./displaySetRun";
 
 // A measure, in the label check alone: the app's own reader (the plugin every build has, asked as the app asks
@@ -91,12 +92,13 @@ const readFull = async (base64: string) =>
 export async function makeSetFolders(): Promise<string | null> {
   if (!isNativeApp()) return null;
   try {
-    const unmade = await makeFolders(
-      (await load()).DisplaySets,
-      [...Object.values(DISPLAY_SETS), ...Object.values(TEXT_SETS), SHEET_SET, CUT_SET].map(
+    const unmade = await makeFolders((await load()).DisplaySets, [
+      ...[...Object.values(DISPLAY_SETS), ...Object.values(TEXT_SETS), SHEET_SET, CUT_SET].map(
         (set) => set.phone,
       ),
-    );
+      // The made-up papers' folder (paperSummaryRead.tsx), made with the rest so the Mac can send at once.
+      PAPER_FOLDER,
+    ]);
     return unmade ? unmadeLine(unmade) : null;
   } catch {
     // A build without the plugin: the buttons say so.
