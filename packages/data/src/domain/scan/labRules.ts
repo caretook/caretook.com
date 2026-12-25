@@ -581,10 +581,12 @@ function resultOf(text: string, spanish: boolean): ResultRead {
   if (!number) {
     // Words: only a mark that ends them is taken off.
     const last = words.at(-1)!;
+    // A flag's word too, after a result's word whole: "Trace Abnormal". After other words it may be theirs.
     if (
       words.length > 1 &&
       MARK.test(last) &&
-      !/^(?:High|Low|Abnormal|HIGH|LOW|ABNORMAL|Alto|Bajo|ALTO|BAJO)$/.test(last)
+      (!/^(?:High|Low|Abnormal|HIGH|LOW|ABNORMAL|Alto|Bajo|ALTO|BAJO)$/.test(last) ||
+        isWhole(RESULT_WORDS, words.slice(0, -1).join(" ")))
     ) {
       const flag = labFlagOf(last, spanish);
       if (flag && flag !== "none") return { result: words.slice(0, -1).join(" "), flag };
@@ -639,7 +641,7 @@ const HEADS: Heads<Column> = [
   ],
   [
     "result",
-    /^(?:results?|value|values|your value|your result|result value|observed value|observation|current|current result|current value|resultado|resultados|valor|valor obtenido|su resultado|su valor)$/,
+    /^(?:results?|value|values|your value|your result|result value|observed value|observation|current|current result|current value|current result and flag|result and flag|resultado|resultados|valor|valor obtenido|su resultado|su valor)$/,
   ],
   [
     "flag",
@@ -648,7 +650,7 @@ const HEADS: Heads<Column> = [
   ["date", DATE_HEAD],
   [
     "previous",
-    /^(?:(?:previous|prior|last|earlier)(?: (?:result|results|value|values))?|(?:resultado |valor )?(?:anterior|previo))$/,
+    /^(?:(?:previous|prior|last|earlier)(?: (?:result|results|value|values))?(?: and date)?|(?:resultado |valor )?(?:anterior|previo))$/,
   ],
   ["unit", /^(?:units?|uom|units? of measure|unidad|unidades|unidad de medida|uds)$/],
   // Where the test was run: no part of its value.
@@ -927,6 +929,27 @@ const isUnitless = (name: string | undefined) => !!name && UNITLESS_TEST.test(fo
 const isShapedUnit = (unit: string, gas = false) =>
   unit.split(/\s+/).every((word) => UNIT_ALONE.test(word) || (gas && /^mmhg$/i.test(word)));
 
+/** Where a value was run, as a lab prints it beside the unit: capitals with a digit or two ("TC1"), or two digits. */
+const SITE_CODE = /^(?:[A-Z]{2,4}\d{1,2}|\d{2})$/;
+/** A unit with a site's code after it, parted; only from what is a unit by its shape or its name. */
+function partSite(printed: string): { unit: string; site?: string } {
+  const words = printed.trim().split(/\s+/);
+  const rest = words.slice(0, -1).join(" ");
+  return words.length > 1 && SITE_CODE.test(words.at(-1)!) && isSureUnit(rest)
+    ? { unit: rest, site: words.at(-1)! }
+    : { unit: printed };
+}
+/** A cell that holds a range by what is in it: two numbers, a bound, or a result's word. */
+const isRangeText = (text: string) =>
+  rangeOf(text).low !== undefined ||
+  new RegExp(
+    `^(?:[<>≤≥]\\s?=?|less than|greater than|up to|under|over)\\s?${NUMBER}(?:\\s+\\S+)?$`,
+    "i",
+  ).test(text.trim()) ||
+  isWhole(RESULT_WORDS, text.trim());
+/** A cell that holds a unit by what is in it: each word a unit's by shape or by name, a site's code after it or not. */
+const isUnitText = (text: string) => isSureUnit(partSite(text).unit) && !/^[HL]$/.test(text.trim());
+
 /**
  * A table's row read by its columns: one value, or one for each date column that holds one; none for a row that
  * holds no value (a panel's heading, a comment, the page's foot). A cell under a heading nobody knows, or under
@@ -952,16 +975,53 @@ function tableRow(
     )
       apart.push(cell.text.trim());
     if (at?.column.kind === "previous" && isEarlier(cell.text)) earlier.push(cell.text.trim());
+    // A site's code under no heading, or under one nobody knows, is where it was run too.
+    if (!at?.column.kind && /^[A-Z]{2,4}\d{1,2}$/.test(cell.text.trim())) apart.push(cell.text.trim());
     if (!at?.column.kind || at.column.kind === "previous" || at.column.kind === "apart") return;
     cells.set(at.column, [...(cells.get(at.column) ?? []), cell.text.trim()]);
     // A long name runs on under the next heading; any other cell under two may be either's.
     if (at.across && at.column.kind !== "name") unsure = true;
   });
-  const said = (kind: Column) =>
+  const under_ = (kind: Column) =>
     [...cells]
       .flatMap(([column, texts]) => (column.kind === kind ? texts : []))
       .join(" ")
       .trim();
+  // A cell is what is in it, whatever heading it stands under: a unit's cell never holds a range, nor a
+  // range's a unit. A row a paste gave fewer cells than the header has (an empty one dropped) stands shifted,
+  // and a report may print its columns in an order its headings don't say. So a unit, a range and a flag
+  // told by their content alone go where they belong; one that could be two things stays, for a look.
+  const placed = new Map<Column, string>();
+  {
+    const KINDS = ["flag", "unit", "range"] as const;
+    const kindsOf = (text: string): Column[] => [
+      ...(isRangeText(text) ? ["range" as const] : []),
+      ...(isUnitText(text) ? ["unit" as const] : []),
+      ...(labFlagOf(text, spanish) !== undefined ? ["flag" as const] : []),
+    ];
+    const held = KINDS.flatMap((kind) => {
+      const text = under_(kind);
+      return text && !EMPTY.test(text) ? [{ kind, text, kinds: kindsOf(text) }] : [];
+    });
+    const astray = held.filter(({ kind, kinds }) => kinds.length && !kinds.includes(kind));
+    if (astray.length) {
+      for (const one of held) if (!astray.includes(one)) placed.set(one.kind, one.text);
+      for (const kind of KINDS) if (!placed.has(kind)) placed.set(kind, "");
+      for (const one of astray) {
+        const free = one.kinds.filter((kind) => !placed.get(kind));
+        if (free.length === 1) {
+          placed.set(free[0]!, one.text);
+          // A lone letter under a unit's heading may be a litre or a flag: for a look.
+          if (/^[HL]$/.test(one.text)) unsure = true;
+        } else {
+          // Nowhere of its own to go: as its heading says, for a look.
+          placed.set(one.kind, [placed.get(one.kind), one.text].filter(Boolean).join(" "));
+          unsure = true;
+        }
+      }
+    }
+  }
+  const said = (kind: Column) => placed.get(kind) ?? under_(kind);
   // A name the reader gave in pieces: joined when that is a test's own name, else as read and for a look.
   const pieces = [...cells].flatMap(([column, texts]) => (column.kind === "name" ? texts : []));
   const joined = pieces.length > 1 && KNOWN_TEST.test(foldHead(pieces.join(""))) ? pieces.join("") : null;
@@ -1019,7 +1079,14 @@ function tableRow(
     // Nor an earlier result's: the flag's column is this report's.
     const flag =
       flagged && dated.length < 2 && !one.past ? labFlagOf(flagged, spanish) : (result.flag ?? "none");
-    const unit = said("unit") && !EMPTY.test(said("unit")) ? said("unit") : (result.unit ?? range.unit);
+    // A site's code printed after the unit is where the test was run, no part of the unit.
+    const sited = partSite(said("unit"));
+    if (sited.site) apart.push(said("unit"));
+    // So is one after the unit a range's cell ends on.
+    const ranged_ = partSite(range.unit ?? "");
+    if (ranged_.site) apart.push(range.unit!);
+    const unit =
+      sited.unit && !EMPTY.test(sited.unit) ? sited.unit : (result.unit ?? (ranged_.unit || undefined));
     const gas = isGas(name);
     // Under a date, a medicine's amount or a body's measure is no lab value: a log of doses, a watch's export.
     if (days.size && unit && unit.split(/\s+/).every((word) => notLabWord(word, gas))) return [];
@@ -1132,7 +1199,7 @@ function tailOf(
   text: string,
   spanish: boolean,
   gas = false,
-): (Values & { over: boolean; proof: boolean; mended: boolean }) | null {
+): (Values & { over: boolean; proof: boolean; mended: boolean; site?: string }) | null {
   const said = text.trim().replace(/\s+/g, " ");
   const grade = QUALITATIVE.exec(said);
   const number = grade ? null : numberAt(said);
@@ -1196,6 +1263,14 @@ function tailOf(
       if (flag !== "none") values.flag = flag;
     } else unit.push(word);
   }
+  // After a value in words and its flag, a result's word is the range ("Trace Abnormal Negative"): no unit.
+  if (words && !values.rangeText && flagged && unit.length && isWhole(RESULT_WORDS, unit.join(" "))) {
+    values.rangeText = unit.join(" ");
+    unit.length = 0;
+  }
+  // A site's code after the unit is where the test was run, no part of the unit.
+  const site = unit.length > 1 ? partSite(unit.join(" ")).site : undefined;
+  if (site) unit.pop();
   const printed = unit.join(" ");
   const over =
     !!number?.whole ||
@@ -1206,7 +1281,7 @@ function tailOf(
   // is something else.
   if (printed && unit.every((word) => notLabWord(word, gas))) return null;
   if (over && (!proof || unit.some((word) => notLabWord(word, gas)))) return null;
-  return { ...values, over, proof, mended: !!number?.mended };
+  return { ...values, over, proof, mended: !!number?.mended, ...(site && { site: `${printed} ${site}` }) };
 }
 
 /** A test's name as it ends before its value: no colon, no dots leading across to it. */
@@ -1311,7 +1386,7 @@ function shapeRow(row: PageRow, spanish: boolean, labels: ReadonlySet<string> = 
     if (cut !== undefined) found = read(nameEnd(words.slice(0, cut).join(" ")), words.slice(cut).join(" "));
   }
   if (!found) return null;
-  const { over, proof, mended, ...values } = found.tail;
+  const { over, proof, mended, site, ...values } = found.tail;
   const shaped =
     !!values.unit &&
     values.unit
@@ -1338,6 +1413,7 @@ function shapeRow(row: PageRow, spanish: boolean, labels: ReadonlySet<string> = 
     half,
     source: row.text,
     rows: 1,
+    ...(site && { apart: [site] }),
   };
 }
 
@@ -1731,7 +1807,7 @@ function blockRow(
       .map((row) => row.text)
       .join("\n"),
     rows: used + 1,
-    apart,
+    apart: [...(head?.apart ?? []), ...apart],
     ...(ended && { fields: ["name" as const] }),
   };
 }

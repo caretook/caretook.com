@@ -387,3 +387,88 @@ describe("the floor: what a row may never tick without", () => {
     ]);
   });
 });
+
+describe("a cell is what is in it, whatever heading it stands under", () => {
+  const read = (lines: ReturnType<typeof pasted>) =>
+    readLabReport(lines).map(({ doubt, reading: { values, unsure } }) =>
+      [
+        values.name,
+        values.result,
+        values.unit ?? "",
+        values.low !== undefined ? `${values.low}..${values.high}` : (values.rangeText ?? ""),
+        values.flag ?? "",
+        doubt ? unsure.join() || "asked" : "ticked",
+      ].join(" | "),
+    );
+  const DAY = "Collected: Jan 9, 2026";
+
+  it("a row a paste gave one cell fewer, its empty flag dropped, keeps its range and unit", () => {
+    expect(
+      read(
+        pasted(
+          DAY,
+          "Test | Result | Flag | Reference Range | Units",
+          "Sodium | 131 | L | 135 - 145 | mmol/L",
+          "Potassium | 4.1 | 3.5 - 5.1 | mmol/L",
+        ),
+      ),
+    ).toEqual([
+      "Sodium | 131 | mmol/L | 135..145 | low | ticked",
+      "Potassium | 4.1 | mmol/L | 3.5..5.1 |  | ticked",
+    ]);
+  });
+
+  it("a unit under the range's heading and a range under the unit's go each where it belongs", () => {
+    expect(
+      read(pasted(DAY, "Test | Result | Units | Reference Range", "Sodium | 131 | 135 - 145 | mmol/L")),
+    ).toEqual(["Sodium | 131 | mmol/L | 135..145 |  | ticked"]);
+    // A range in words where the unit would stand, in a row with no unit, is the range.
+    expect(
+      read(placed(DAY, "Test | Result | Units | Reference Range", "Ketones | Trace | Negative")),
+    ).toEqual(["Ketones | Trace |  | Negative |  | ticked"]);
+    // A lone letter under the unit's heading may be a litre or a flag: read as the flag, for a look.
+    expect(
+      read(pasted(DAY, "Test | Result | Units | Reference Range", "INR | 0.8 | L | 0.9 - 1.2"))[0],
+    ).toMatch(/^INR \| 0\.8 \| {2}\| 0\.9\.\.1\.2 \| low \| asked$/);
+  });
+
+  it("a site's code after the unit is where the test was run, no part of the unit", () => {
+    expect(
+      read(pasted(DAY, "Test | Result | Units | Reference Range", "Chloride | 101 | mmol/L 01 | 98-107")),
+    ).toEqual(["Chloride | 101 | mmol/L | 98..107 |  | ticked"]);
+    // In a cell of its own under no heading, and at the end of a line with no cells.
+    expect(
+      read(placed(DAY, "Test | Result | Reference Range", "Sodium | 140 | 135-146 mmol/L | ZZ9")),
+    ).toEqual(["Sodium | 140 | mmol/L | 135..146 |  | ticked"]);
+    expect(read(pasted(DAY, "Sodium 131 L 135-145 mmol/L ZZ9", "Potassium 4.1 3.5-5.1 mmol/L ZZ9"))).toEqual([
+      "Sodium | 131 | mmol/L | 135..145 | low | ticked",
+      "Potassium | 4.1 | mmol/L | 3.5..5.1 |  | ticked",
+    ]);
+    // Words after a unit are no code: never sure.
+    expect(
+      read(pasted(DAY, "Sodium 131 L 135-145 mmol/L serum", "Potassium 4.1 3.5-5.1 mmol/L"))[0],
+    ).not.toMatch(/ticked$/);
+  });
+
+  it("after a result in words and its flag, a result's word is the range, never the unit", () => {
+    expect(
+      read(
+        pasted(
+          DAY,
+          "Test | Current Result and Flag | Units | Reference Interval",
+          "Leukocyte Esterase | Trace Abnormal |  | Negative",
+          "Sodium | 140 | mmol/L | 134 - 144",
+        ),
+      ),
+    ).toEqual([
+      "Leukocyte Esterase | Trace |  | Negative | abnormal | ticked",
+      "Sodium | 140 | mmol/L | 134..144 |  | ticked",
+    ]);
+    expect(
+      read(pasted(DAY, "Leukocyte Esterase Trace Abnormal Negative", "Sodium 131 L 135-145 mmol/L")),
+    ).toEqual([
+      "Leukocyte Esterase | Trace |  | Negative | abnormal | ticked",
+      "Sodium | 131 | mmol/L | 135..145 | low | ticked",
+    ]);
+  });
+});
