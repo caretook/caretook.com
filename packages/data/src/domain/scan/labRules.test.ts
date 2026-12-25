@@ -4,7 +4,7 @@ import type { ScanLine } from "./scanText";
 import { describe, expect, it } from "vitest";
 import { contactsTarget, weighContacts } from "./contactsTarget";
 import { CORPUS } from "./corpus.fixture";
-import { drugNames, matchDrug, nearDrug, nearestDrugs } from "./drugMatch";
+import { drugNames, matchDrug, nearDrug, genericOfDrug, nearestDrugs } from "./drugMatch";
 import { FRESH } from "./fresh.fixture";
 import { LAB_PAGES } from "./labPages.fixture";
 import { labDay, readLabReport as readAsIs } from "./labRules";
@@ -833,6 +833,7 @@ describe("what a page is", () => {
   const list = medicationListTarget({
     matchName: (text) => matchDrug(text, names),
     nearestNames: (text) => nearestDrugs(text, names),
+    genericOf: (name) => genericOfDrug(name, names),
     nearName: (text) => nearDrug(text, names),
     passes: [],
     now: () => new Date("2026-12-23T18:00:00Z"),

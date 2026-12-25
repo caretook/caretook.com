@@ -3,11 +3,20 @@ import type { CaptureFailure, StillText } from "~/lib/native/textCapture";
 import type { StillRefusal } from "./readStill";
 import type { OneReader, ScanFound, ScreenReader } from "./scanFound";
 
-import { cueStep, NOT_CUED, readOn, scanLinesText, scanTokens, whatIsIt } from "@caretook/data/domain";
+import {
+  cueStep,
+  NOT_CUED,
+  pastedText,
+  readOn,
+  scanLinesText,
+  scanTokens,
+  whatIsIt,
+} from "@caretook/data/domain";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { buzz, holdCapture } from "~/lib/native/textCapture";
+import { errorKind } from "./barcode";
 import { liveReading, READ_EVERY_MS } from "./liveReading";
-import { forOne, hasText, pagesOf, pastedStill, readingsOf, readWebPdf, stillFrom } from "./readStill";
+import { forOne, hasText, pagesOf, readingsOf, readWebPdf, stillFrom } from "./readStill";
 import { isOne } from "./scanFound";
 import { sortScan } from "./sortScan";
 import { useCapture } from "./useCapture";
@@ -17,7 +26,12 @@ const LIVE_FAST = false;
 /** Every so many readings, the camera's text is weighed for what it is. */
 const WEIGH_EVERY = 3;
 
-type FileNote = StillRefusal | { kind: "nothing" } | { kind: "pages"; read: number; pages: number };
+type FileNote =
+  | StillRefusal
+  | { kind: "nothing" }
+  /** A paste past what is read at once: read in part, its unread end might change what the rest says. */
+  | { kind: "tooLong" }
+  | { kind: "pages"; read: number; pages: number };
 /** What the screen says: how far it is, or what went wrong. */
 export type ScanNote =
   | FileNote
@@ -442,7 +456,14 @@ export function useScan<Kind extends string>({
     const waiting = held.current;
     held.current = null;
     setHolding(false);
-    if (waiting) void readText(waiting.text, waiting.photo);
+    if (!waiting) return;
+    const mine = turn.current;
+    // A reader that fails says so: the screen never stays at "reading" for a fault in the rules.
+    void readText(waiting.text, waiting.photo).catch(() => {
+      if (mine !== turn.current) return;
+      setPhase("file");
+      setFileNote({ kind: "unreadable" });
+    });
   });
   useEffect(() => {
     // After this render is done with: what it reads then sets the screen's state.
@@ -453,7 +474,12 @@ export function useScan<Kind extends string>({
   const readPasted = (pasted: string) => {
     forget();
     setStopped(null);
-    park(pastedStill(pasted).text);
+    const { cut, ...text } = pastedText(pasted);
+    if (cut) {
+      setPhase("file");
+      return setFileNote({ kind: "tooLong" });
+    }
+    park({ ...text, pages: 1, pagesRead: 1 });
   };
 
   const readFile = async (picked: Blob) => {
@@ -494,21 +520,31 @@ export function useScan<Kind extends string>({
     const mine = turn.current;
     if (file.current) {
       const { text, matches, photo } = file.current;
-      const readings = await readingsOf({ text, photo }, matches);
-      if (mine === turn.current)
-        hand(
-          {
-            text: scanLinesText(text),
-            readings,
-            still: { text, photo },
-            ...(pdf.current && { file: pdf.current }),
-          },
-          again ? { seen: text, record: {} } : undefined,
-        );
-      return;
+      // A reader that fails says so, and the record read stays to try again: never left at "sorting".
+      const readings = await readingsOf({ text, photo }, matches).catch(() => null);
+      if (mine !== turn.current) return;
+      if (!readings) {
+        setPhase("file");
+        return setFileNote({ kind: "unreadable" });
+      }
+      return hand(
+        {
+          text: scanLinesText(text),
+          readings,
+          still: { text, photo },
+          ...(pdf.current && { file: pdf.current }),
+        },
+        again ? { seen: text, record: {} } : undefined,
+      );
     }
     const text = live.current.text();
-    const sorted = await sortScan(shown.target, text, live.current.final());
+    // The phone's model failing leaves what the rules read: that is the record as shown.
+    const read = live.current.final();
+    const sorted = await sortScan(shown.target, text, read).catch((error: unknown) => {
+      // Said, not dropped: only a fault in the rules lands here, and nothing else would tell.
+      console.warn("Scan: sorting the record failed; what the rules read stands", errorKind(error));
+      return read;
+    });
     if (mine !== turn.current) return;
     hand(
       {

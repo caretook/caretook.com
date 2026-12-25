@@ -53,6 +53,11 @@ describe("scheduleFrom", () => {
     ["Take 1 cap by mouth nightly", at("21:00")],
     ["Take 1 tablet every morning and evening", at("08:00", "20:00")],
     ["Take 1 tablet by mouth daily with or without food", at("08:00")],
+    ["Take 1 tablet daily Do not crush or chew", at("08:00")],
+    // The caution words are the list reader's own (`HANDLING_CAUTION`): whatever it appends is read past here.
+    ["Take 1 tablet daily Never crush", at("08:00")],
+    ["Take 1 tablet daily No triturar", at("08:00")],
+    ["Take 1 tablet daily Swallow whole", at("08:00")],
     ["Take 1 tablet by mouth daily with a full glass of water", at("08:00")],
     ["Take 1 tablet by mouth once daily for blood pressure", at("08:00")],
     ["Take 1 capsule by mouth twice daily with food", at("08:00", "20:00")],
@@ -152,5 +157,17 @@ describe("scheduleFrom", () => {
       type: "scheduled",
       slots: [{ passId: "bed" }],
     });
+  });
+});
+
+describe("a range of times a day", () => {
+  it.each([
+    "1 tablet 1-3 times daily",
+    "1 tablet 2 to 3 times a day",
+    "1 capsule 1-2 times a day",
+    "1 tablet one to two times daily",
+    "1 tablet 1-3x daily",
+  ])("proposes no times for %j", (directions) => {
+    expect(scheduleFrom(directions, [], new Date("2026-12-23T18:00:00Z"))).toBeNull();
   });
 });

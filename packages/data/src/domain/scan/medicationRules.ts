@@ -210,6 +210,8 @@ const LEFT_OPEN = /^\s*[-/]/;
 const strengthAsWritten = (text: string) =>
   text
     .toLowerCase()
+    // The Greek letter is the micro sign as many a page prints it.
+    .replace(/\u03bc/g, "\u00b5")
     .replace(/\s*([-/])\s*/g, "$1")
     .replace(/(\d)\s*([a-zµ]+)/g, "$1 $2")
     .replace(/[a-zµ]+/g, (unit) => UNIT_TEXT[unit] ?? unit)

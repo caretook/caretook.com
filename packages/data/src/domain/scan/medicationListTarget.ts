@@ -1,6 +1,6 @@
 import type { MedicationForm } from "../../db/schema/medications/medication";
 import type { SchedulePass } from "./directionsSchedule";
-import type { ListedField } from "./medicationListRules";
+import type { ListedField, ListLists } from "./medicationListRules";
 import type { LabelLists } from "./medicationRules";
 import type { ScannedMedication } from "./medicationTarget";
 import type { ScanField, ScanListTarget, ScanRow } from "./target";
@@ -35,13 +35,18 @@ const fieldsFor = (matchName: LabelLists["matchName"]): readonly ScanField<Liste
 
 /**
  * How much a text is a medication list: its rows that name a listed medicine and say a strength or how to take
- * it. One such row is a label, or a mention.
+ * it. One such row is a label, or a mention, unless the page says it is stopped or printed it twice.
  */
 export const weighList = (rows: readonly ScanRow<ListedField>[]) => {
-  const proven = rows.filter(
-    ({ reading: { values } }) => values.name && (values.strength || values.directions),
-  ).length;
-  return proven >= 2 ? proven : 0;
+  // A row made from two entries of the page stands for both: it listed the medicine twice, as a list does.
+  const proven = rows
+    .filter(({ reading: { values } }) => values.name && (values.strength || values.directions))
+    .reduce((sum, { entries }) => sum + (entries ?? 1), 0);
+  if (proven >= 2) return proven;
+  // One medicine the page says is stopped is a list of one: a label has no way to say stopped, and would add
+  // it as taken now.
+  const [only] = rows;
+  return rows.length === 1 && only!.doubt === "stopped" && only!.reading.values.name ? 2 : 0;
 };
 
 /**
@@ -53,9 +58,11 @@ export function medicationListTarget({
   matchName,
   nearestNames,
   nearName,
+  genericOf,
+  ask,
   passes,
   now,
-}: LabelLists & {
+}: ListLists & {
   /** The group's med times, for the proposed schedule. */
   passes: readonly SchedulePass[];
   now: () => Date;
@@ -67,7 +74,8 @@ export function medicationListTarget({
   return {
     fields: fieldsFor(matchName),
     rows: "many",
-    readRows: (text) => medicationRows(text, { matchName, nearestNames, nearName }, today()),
+    readRows: (text) =>
+      medicationRows(text, { matchName, nearestNames, nearName, genericOf, ...(ask && { ask }) }, today()),
     // A message or a visit summary: the listed medicines its sentences name, when there are two or more.
     readMentions: ({ lines }) => {
       const named = new Map<string, string>();

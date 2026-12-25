@@ -113,6 +113,7 @@ const PHARMACY_ROWS: readonly FixtureRow[] = [
       form: "tablet",
       directions: "TAKE 1 TABLET BY MOUTH DAILY",
     },
+    doubt: "page",
   },
   {
     values: {
@@ -121,6 +122,7 @@ const PHARMACY_ROWS: readonly FixtureRow[] = [
       form: "tablet",
       directions: "TAKE 1 TABLET BY MOUTH TWICE DAILY WITH MEALS",
     },
+    doubt: "page",
   },
   {
     values: {
@@ -129,6 +131,7 @@ const PHARMACY_ROWS: readonly FixtureRow[] = [
       form: "tablet",
       directions: "TAKE 1 TABLET AT BEDTIME",
     },
+    doubt: "page",
   },
   {
     values: {
@@ -137,6 +140,7 @@ const PHARMACY_ROWS: readonly FixtureRow[] = [
       form: "capsule",
       directions: "TAKE 1 CAPSULE BY MOUTH THREE TIMES DAILY",
     },
+    doubt: "page",
   },
 ];
 
@@ -164,6 +168,7 @@ const PORTAL_ROWS: readonly FixtureRow[] = [
       form: "tablet",
       directions: "Take 1 tablet (10 mg total) by mouth daily.",
     },
+    doubt: "page",
   },
   {
     values: {
@@ -172,6 +177,7 @@ const PORTAL_ROWS: readonly FixtureRow[] = [
       form: "tablet",
       directions: "Take 1 tablet by mouth twice daily with breakfast and supper.",
     },
+    doubt: "page",
     // "(GLUCOPHAGE)", between the name and its strength, is its brand.
   },
   {
@@ -181,6 +187,7 @@ const PORTAL_ROWS: readonly FixtureRow[] = [
       form: "tablet",
       directions: "Take 1 tablet by mouth at bedtime.",
     },
+    doubt: "page",
   },
   {
     values: {
@@ -189,6 +196,7 @@ const PORTAL_ROWS: readonly FixtureRow[] = [
       form: "inhaler",
       directions: "Inhale 2 puffs every 4 hours as needed for wheezing.",
     },
+    doubt: "page",
   },
 ];
 
@@ -400,7 +408,8 @@ export const MEDICATION_PAGES: readonly FixturePage[] = [
           form: "tablet",
           directions: "Take 1 tablet by mouth every",
         },
-        doubt: "page",
+        // Directions that end wanting more are the row's own doubt.
+        doubt: "unsure",
       },
     ],
   },

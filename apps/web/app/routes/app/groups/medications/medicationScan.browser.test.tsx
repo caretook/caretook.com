@@ -824,6 +824,29 @@ describe("a whole list", () => {
     ]);
   });
 
+  test("a ticked row at rest says the word the page printed for its name, and the time its directions propose", async () => {
+    await open();
+    await userEvent.click(scanButton());
+    await userEvent.click(page.getByRole("button", { name: "Paste text" }));
+    const box = await found(() => document.querySelector<HTMLTextAreaElement>("[data-scan-paste]"));
+    await pasteText("Amlodipino 10 mg - 1 tablet daily\nAtorvastatin 40 mg - 1 tablet daily", box);
+    await expect.poll(reviewRows).toEqual([["ticked"], ["ticked"]]);
+    const under = (at: number, key: string) =>
+      document
+        .querySelectorAll("[data-scan-review] [data-scan-row]")
+        [at]?.querySelector(
+          `[data-scan-row-field="${key}"] [data-scan-under], [data-scan-value="${key}"] [data-scan-under]`,
+        )?.textContent ?? null;
+    // The listed name is what is added; the page's own word stands with it, and with no name printed as listed.
+    expect(document.querySelector('[data-scan-row] [data-scan-value="name"]')?.textContent).toContain(
+      "Amlodipine",
+    );
+    expect(under(0, "name")).toContain("Amlodipino");
+    expect(under(1, "name")).toBeNull();
+    // Added without being opened, so the time it will be given at is said here.
+    expect(under(0, "directions")).toBeTruthy();
+  });
+
   test("seen by the camera is asked for as a photo, and fills nothing", async () => {
     await open();
     await userEvent.click(scanButton());

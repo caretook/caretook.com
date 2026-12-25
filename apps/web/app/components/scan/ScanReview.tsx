@@ -1,6 +1,7 @@
 import type { ReadAsChoice } from "./ReadAsMenu";
 import type { ScanRow } from "@caretook/data/domain";
 import type { ReactNode } from "react";
+import type { Waved } from "~/lib/scan/asideRows";
 import type { Here, ReviewRow, ReviewRules } from "~/lib/scan/reviewRows";
 
 import { scan as scanText } from "@caretook/data/i18n";
@@ -10,6 +11,18 @@ import { flushSync } from "react-dom";
 import { Badge, Button, Chevron, ConfirmDialog, Field, Message } from "~/components/ui";
 import { DayField, InlineCalendars } from "~/components/ui/date";
 import { useText } from "~/lib/i18n/useText";
+import {
+  answerAsk,
+  askedNo,
+  askOf,
+  asideLines,
+  seenChange,
+  heldForOrder,
+  heldLines,
+  unwaveAside,
+  waveAside,
+  wavedIn,
+} from "~/lib/scan/asideRows";
 import {
   asksLook,
   canTick,
@@ -27,6 +40,7 @@ import {
   weighAgain,
 } from "~/lib/scan/reviewRows";
 import { NamePicks } from "./NamePicks";
+import { ReviewAside, ReviewAsk, ReviewHeld, ReviewSeen } from "./ReviewAside";
 import { ReadAsMenu } from "./ReadAsMenu";
 import { LINE, saidIn, TAP } from "./reviewParts";
 import { ScanDialog } from "./ScanDialog";
@@ -231,6 +245,8 @@ export function ScanReview<Key extends string>({
   const [open, setOpen] = useState<Open<Key> | null>(null);
   const openNow = useRef(open);
   const [refused, setRefused] = useState<{ message: string; row?: number } | null>(null);
+  /** The page's aside as the person waved it off, for its Undo. */
+  const [waved, setWaved] = useState<Waved | null>(() => (kept ? wavedIn(found, kept) : null));
   /** The page's day as picked: the one it opened with, until another is finished. */
   const [picked, setPicked] = useState(day?.value ?? "");
   /**
@@ -259,7 +275,13 @@ export function ScanReview<Key extends string>({
     one ? now.filter((row) => canTick(row, rules)) : tickedRows(now);
   const chosen = chosenOf(rows);
   const unsettled = (all: readonly ReviewRow<Key>[]) => all.filter((row) => asksLook(row, rules)).length;
-  const toCheck = one ? 0 : unsettled(rows);
+  // The list's one question (a try): its answer is read off the rows, but for "one by one", which changes none.
+  const ask = one ? null : askOf(found);
+  const seen = one ? null : seenChange(found);
+  const [oneByOne, setOneByOne] = useState(false);
+  const askAnswer = !ask ? null : oneByOne ? "one" : askedNo(rows, ask) ? "no" : null;
+  // The foot counts one a question, beside the rows that ask for a look.
+  const toCheck = one ? 0 : unsettled(rows) + (ask?.ids.length && !askAnswer ? 1 : 0);
   // What the group had as the review opened stays folded: a row doesn't jump as it is typed in.
   const folds = (row: ReviewRow<Key>) => !!words.hereMore && !!opened[row.id]?.here;
   const folded = one ? [] : rows.filter(folds);
@@ -289,6 +311,9 @@ export function ScanReview<Key extends string>({
   /** A row away from its heading says which it is under. */
   const tagOf = (row: ReviewRow<Key>) =>
     groups && keys.length > 1 ? groups.title(groups.of(row.values)) : null;
+  // After a No that left rows unticked below the ones it ticked: the first of those, which the part's title moves to.
+  const left =
+    askAnswer === "no" && unticked[0]?.ticked ? unticked.find((row) => !row.ticked)?.id : undefined;
   const latest = useRef(rows);
   useLayoutEffect(() => {
     latest.current = rows;
@@ -428,11 +453,25 @@ export function ScanReview<Key extends string>({
         onEdit={(key, value) => setRows((now) => editRow(now, row.id, key, value, rules, accept))}
         onTick={() => {
           flushSync(close);
+          // A tick given or taken by hand is the person's: the aside's Undo leaves it.
           setRows((now) => tickRow(now, row.id, rules));
         }}
       />
     );
   };
+  /** A row of the unticked part, with the part's title over it where a No left it the first still unticked. */
+  const titled = (row: ReviewRow<Key>) =>
+    row.id === left
+      ? [
+          // The list's own rule stands over the title; none between it and its row.
+          <li key="left" className="mt-2 border-b-0! pt-4" data-scan-part-title="unticked">
+            <h3 className="pb-1 font-semibold">
+              {t("review.unticked", { count: unticked.filter((each) => !each.ticked).length })}
+            </h3>
+          </li>,
+          item(row, tagOf(row), true),
+        ]
+      : item(row, tagOf(row), true);
 
   return (
     // The focus opens on the check itself, which its title names: on "Read as", or on the list of rows where
@@ -486,6 +525,46 @@ export function ScanReview<Key extends string>({
           )}
         </div>
         <div className="min-h-0 grow overflow-y-auto px-4">
+          {seen ? (
+            <ReviewSeen lines={seen.lines} changes={seen.changes} />
+          ) : (
+            <>
+              <ReviewHeld kind="state" lines={heldLines(found, "state")} />
+              <ReviewHeld kind="unread" lines={heldLines(found, "unread")} />
+            </>
+          )}
+          {ask && (
+            <ReviewAsk
+              lines={ask.lines}
+              rows={ask.ids.length}
+              answer={askAnswer}
+              disabled={saving}
+              onAnswer={(answer) => {
+                // The open row keeps its boxes first.
+                flushSync(close);
+                setOneByOne(answer === "one");
+                setRows(answerAsk(latest.current, rules, ask, answer));
+              }}
+            />
+          )}
+          {heldForOrder(found) && <ReviewHeld kind="order" />}
+          <ReviewAside
+            lines={waved?.lines ?? asideLines(found, rows)}
+            waved={!!waved}
+            disabled={saving}
+            onNone={() => {
+              // The open row keeps its boxes first.
+              flushSync(close);
+              const next = waveAside(found, latest.current, rules);
+              setRows(next.rows);
+              setWaved(next.waved);
+            }}
+            onUndo={() => {
+              flushSync(close);
+              if (waved) setRows((now) => unwaveAside(now, waved));
+              setWaved(null);
+            }}
+          />
           {one && <ul>{rows.map((row) => item(row))}</ul>}
           {sure.length > 0 && unticked.length > 0 && (
             <h3 className="pt-2 pb-1 font-semibold" data-scan-part="ticked">
@@ -505,18 +584,26 @@ export function ScanReview<Key extends string>({
           ))}
           {unticked.length > 0 && (
             <section data-scan-part="unticked">
-              <h3
-                className={`pb-1 font-semibold ${sure.length ? "border-base-300 mt-2 border-t pt-4" : "pt-2"}`}
-              >
-                {t("review.unticked", { count: unticked.filter((row) => !row.ticked).length })}
-              </h3>
+              {/* After a No to the list's question every row may stand ticked: a part of none has no title. Where
+                  the No left rows, the part splits without a row moving: what it ticked is titled as ticked, and
+                  the part's own title stands lower, right over the first row still unticked (`left`). */}
+              {!(askAnswer === "no" && unticked.every((row) => row.ticked)) && (
+                <h3
+                  className={`pb-1 font-semibold ${sure.length ? "border-base-300 mt-2 border-t pt-4" : "pt-2"}`}
+                  data-scan-part-title={left === undefined ? "unticked" : "ticked"}
+                >
+                  {left === undefined
+                    ? t("review.unticked", { count: unticked.filter((row) => !row.ticked).length })
+                    : t("review.ticked", { count: unticked.filter((row) => row.ticked).length })}
+                </h3>
+              )}
               {plain.length > 0 && words.reason && (
                 <p className="text-muted pb-1 text-sm" data-scan-reason="">
                   {words.reason}
                 </p>
               )}
               <ul className="divide-base-300 divide-y">
-                {plain.map((row) => item(row, tagOf(row), true))}
+                {plain.map((row) => titled(row))}
                 {/* The last thing under the rows it takes: reaching it means having passed every one of them.
                     It never takes a row with a doubt of its own. */}
                 <TickAll
@@ -533,7 +620,7 @@ export function ScanReview<Key extends string>({
                     return taken;
                   }}
                 />
-                {doubted.map((row) => item(row, tagOf(row), true))}
+                {doubted.map((row) => titled(row))}
               </ul>
             </section>
           )}

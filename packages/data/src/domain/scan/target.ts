@@ -83,13 +83,26 @@ export type ScanRow<Key extends string = string> = {
    * hand was read from is. A value with none has no row to show.
    */
   from?: Partial<Record<Key, string>>;
+  /** How many entries of the page this row was made from, where more than one (a medicine printed twice). */
+  entries?: number;
   /**
-   * With `page`, why its page has no sure row, to say once over such rows, with the printed lines that did it:
+   * Why its page has no sure row, to say once over the rows, with the printed lines that did it (on a `page` row,
+   * and on a row with a doubt of its own whose page is held too, so the line shows even where every row waits):
    * one that speaks of a `state` no row took as its own (a stopped medicine), an `unread` one that no row took
    * and that is of no harmless kind, or lines of directions whose `order` among the medicines isn't proved (none
-   * to show).
+   * to show). An `aside` is unread lines none of which holds a word of stopping or changing: shown word for word,
+   * the person may say they change nothing, and its rows are then as sure as they read.
+   * An `ask` (a try, `ListLists.ask`) is one question for the whole list: the unread lines no row holds, and
+   * whether any of them stops or changes a medicine.
    */
-  why?: { kind: "state" | "unread" | "order"; lines: readonly string[] };
+  why?: {
+    kind: "state" | "unread" | "aside" | "order" | "ask";
+    lines: readonly string[];
+    /** The order of directions isn't proved either, on a page held for lines too. */
+    order?: true;
+    /** With `ListLists.ask`, on a page it doesn't ask of: the lines in which the rules see a stop or a change. */
+    changes?: readonly string[];
+  };
 };
 
 /** What a scan looks for on a whole page, as data: a draft for each entry, from a still or pasted text only. */

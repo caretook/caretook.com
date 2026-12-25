@@ -7,6 +7,7 @@ import { LAB_TEXT_LIMITS as LAB_VALUE_LIMITS } from "./labLimits";
 import { printedDay } from "./medicationRules";
 import { columnAt, columnsOf, foldHead } from "./pageColumns";
 import { pageRows } from "./pageRows";
+import { escaped } from "./scanText";
 
 // A lab report's text read into its values, a row each. A report is a table, so the rules go by its columns:
 // the header names them, and a cell is its column's whatever it says. Everything is kept as printed: no unit
@@ -2067,7 +2068,6 @@ function leftOver(
   }
   return left;
 }
-const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** A line of at most this many words beside a block may be a part of it that nothing took. */
 const STRAY_WORDS = 8;

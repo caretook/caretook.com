@@ -5,6 +5,7 @@ import {
   matchDrug,
   medicationListTarget,
   medicationTarget,
+  genericOfDrug,
   nearDrug,
   nearestDrugs,
   weighLabel,
@@ -33,10 +34,13 @@ export function medicationReaders({
   names,
   passes,
   labelWords,
+  ask,
 }: {
   names: Parameters<typeof matchDrug>[1];
   passes: Parameters<typeof medicationListTarget>[0]["passes"];
   labelWords: FieldWords;
+  /** The one question a list (the `listAsk` flag). */
+  ask?: boolean;
 }): {
   label: OneReader<"medicationLabel">;
   list: ManyReader<"medicationList">;
@@ -53,9 +57,16 @@ export function medicationReaders({
     nearestNames: remembered((text: string) => nearestDrugs(text, names)),
     nearName: remembered((text: string) => nearDrug(text, names)),
   };
+  const genericOf = (name: string) => genericOfDrug(name, names);
   const now = () => new Date();
   const labelTarget = medicationTarget({ ...lists, lookUpBarcode, passes, now });
-  const listTarget = medicationListTarget({ ...lists, passes, now });
+  const listTarget = medicationListTarget({
+    ...lists,
+    genericOf,
+    passes,
+    now,
+    ...(ask && { ask: true as const }),
+  });
   return {
     label: {
       kind: "medicationLabel",

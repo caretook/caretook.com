@@ -19,6 +19,7 @@ Release flags hide unready work so a release to production can go out without it
 ## The flags now
 
 - **`labelScan`, `listScan`** ([scan](scan.md), B-3512): `labelScan` (a label into the form) until directions read right on most real bottles (B-3485), and `listScan` (a list or a page of contacts, by camera, photo, PDF or pasted text, and Jot's Scan button) until a missed medicine is made visible (B-3489); each also needs the user's word. `ScanButton` shows nothing where its way is off (`scans`, `pastes`), and the scan screens are handed only the readers that are on, so a label is not read through the list's flag nor a list through the label's.
+- **`listAsk`** ([scan](scan.md)): one question for a scanned medication list (the lines nothing read, word for word, and whether any stops or changes a medication) in place of holding every row for them; a No ticks the rows read whole. Off in production until tried on real lists.
 
 - **`cuffScan`, `oximeterScan`, `thermometerScan`, `scaleScan`** ([a device's display](scan-displays.md); B-3472, B-3696): a photo of that device's screen read into a vital, on iPhones with Apple's own model. One a kind, so a kind that fails its photos doesn't hold the others; each until the user's own photos of it pass, in a release built with Xcode 27.
 
