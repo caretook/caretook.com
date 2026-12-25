@@ -87,7 +87,7 @@ const day = (year: string | number, month: number, date: string | number) =>
  * meant (`foreign`): a date that can't be U.S., or a date under a Spanish word ("Fecha de toma: 03/11/2026").
  * No language is worked out for a page: it is a fact of the words that stand with a date.
  */
-export function labDay(text: string, foreign = foreignDates): string | null {
+export function labDay(text: string, foreign = foreignDates, order: DateOrder = null): string | null {
   const said = text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
   const yearFirst = whole(YEAR_FIRST).exec(said);
   if (yearFirst) return day(yearFirst[1]!, Number(yearFirst[2]), yearFirst[3]!);
@@ -104,9 +104,46 @@ export function labDay(text: string, foreign = foreignDates): string | null {
   const year = digits[3]!.length === 2 ? 2000 + Number(digits[3]) : Number(digits[3]);
   if (first > 12 && second > 12) return null;
   if (first > 12) return day(year, second, first);
-  if (foreign && second <= 12 && first !== second) return null;
+  // What the report itself says of its dates' order comes before any guess.
+  if (order === "dmy" && second <= 12) return day(year, second, first);
+  if (!order && foreign && second <= 12 && first !== second) return null;
   return day(year, first, second);
 }
+
+/** The order dates are written in: month first, day first, or nothing said. */
+type DateOrder = "us" | "dmy" | null;
+/**
+ * The order each page says its dates are written in ("Dates are day/month/year", "DD/MM/YYYY", "MM/DD/YYYY"
+ * in a heading or a note), by the page's number: worked out once for a report, before anything is read, and
+ * never changed while it is. It holds for its own page: another page of the file may be another report's.
+ * Null for a page that says none, or both.
+ */
+let saidOrders: ReadonlyMap<number, DateOrder> | undefined;
+/** The order the page a row stands on says its dates are written in: every date is read with its own row's. */
+const orderOf = (row: PageRow | undefined): DateOrder => saidOrders?.get(row?.cells[0]?.page ?? 0) ?? null;
+const SAYS_DMY =
+  /(?:^|[^\p{L}])(?:dd?[/.-]mm?[/.-](?:yy(?:yy)?|aa(?:aa)?)|(?:day|dia)[/ ,-]+(?:month|mes)[/ ,-]+(?:year|ano))(?!\p{L})/u;
+const SAYS_US =
+  /(?:^|[^\p{L}])(?:mm?[/.-]dd?[/.-](?:yy(?:yy)?|aa(?:aa)?)|(?:month|mes)[/ ,-]+(?:day|dia)[/ ,-]+(?:year|ano))(?!\p{L})/u;
+/**
+ * A line that says the order of one field's date alone, and that field no day of taking ("DOB (DD/MM/YYYY):
+ * 01/02/1980", "Printed dd/mm/yyyy 05/06/2026"): it says nothing of the page's other dates for sure.
+ */
+const saysOwnOrder = (line: string) => {
+  const said = SAYS_DMY.exec(line) ?? SAYS_US.exec(line);
+  const before = said ? line.slice(0, said.index) : "";
+  return !!said && NOT_THE_DAY.test(before) && !/[.;]/.test(before) && new RegExp(DATE).test(line);
+};
+const orderSaid = (lines: readonly { text: string }[]) => {
+  const said = lines.map(({ text }) => lower(text)).filter((line) => !saysOwnOrder(line));
+  const [dmy, us] = [said.some((line) => SAYS_DMY.test(line)), said.some((line) => SAYS_US.test(line))];
+  return dmy === us ? null : dmy ? "dmy" : "us";
+};
+/** Such a field written the day first shows the page's other dates may be: they ask, where nothing says. */
+const saysDayFirstAside = (lines: readonly { text: string }[]) =>
+  lines.some(({ text }) => saysOwnOrder(lower(text)) && SAYS_DMY.test(lower(text)));
+/** A line that only says the order of the page's dates: no part of a test's name. */
+const saysOrder = (text: string) => orderSaid([{ text }]) !== null;
 
 /**
  * Whether a date that reads two ways must ask: set for the length of one report's reading, which never waits.
@@ -168,8 +205,8 @@ const foldLine = (text: string) =>
 type Dated = { rank: number; day: string | null; row: number; us?: string | null };
 
 /** A named date as the page prints it, wherever its name stands: its day, else what it says month first. */
-const datedAs = (rank: number, row: number, printed: string): Dated => {
-  const day = labDay(printed);
+const datedAs = (rank: number, row: number, printed: string, order: DateOrder): Dated => {
+  const day = labDay(printed, foreignDates, order);
   return { rank, row, day, ...(!day && { us: labDay(printed, false) }) };
 };
 /** A date as a row's line prints one: no part of a number ("0.60-1.20" holds none). */
@@ -178,10 +215,10 @@ const PRINTED_DATE = () => new RegExp(`(?<![\\d.,])${DATE}(?![.,]?\\d)`, "g");
  * The one day a row's own line prints in a date that reads two ways, read month first; null with none, or with
  * two that differ.
  */
-const ownUs = (source: string) => {
+const ownUs = (source: string, order: DateOrder) => {
   const days = new Set(
     [...foldLine(source).matchAll(PRINTED_DATE())].flatMap(([printed]) =>
-      labDay(printed) === null ? (labDay(printed, false) ?? []) : [],
+      labDay(printed, foreignDates, order) === null ? (labDay(printed, false) ?? []) : [],
     ),
   );
   return days.size === 1 ? [...days][0]! : null;
@@ -195,6 +232,7 @@ const ownUs = (source: string) => {
 function datesIn(rows: readonly PageRow[]): Dated[] {
   const found: Dated[] = [];
   rows.forEach((row, at) => {
+    const order = orderOf(row);
     const cells = row.cells.map((cell) => foldLine(cell.text));
     const line = cells.join(" ");
     DATE_NAMES.forEach((names, rank) => {
@@ -233,20 +271,22 @@ function datesIn(rows: readonly PageRow[]): Dated[] {
           // A month's name with a time right after it has no year: the hour is none ("4 Mar 08:15").
           const timed = new RegExp(`(?:${MONTH_NAME})\\.? \\d{1,2}:\\d{2}`).test(raw);
           if (rank > 0 || placed)
-            found.push(timed ? { rank, row: at, day: null } : datedAs(rank, at, inLine[1]!));
+            found.push(timed ? { rank, row: at, day: null } : datedAs(rank, at, inLine[1]!, order));
           continue;
         }
         // In a row of names: its date is the cell under it. A table's header names a column, not the page's day.
         if (tableOf(row)) continue;
-        const below = rows[at + 1];
+        // A label and its date stand on one page: the line over or under the page's edge is no part of it.
+        const below = pageOn(rows[at + 1]) === pageOn(row) ? rows[at + 1] : undefined;
+        const above = at > 0 && pageOn(rows[at - 1]) === pageOn(row) ? rows[at - 1] : undefined;
         // Labels in a stack over their values in a stack ("DOB:" / "Collected:" / a date / a date), and a row
         // of labels over fewer values: nothing says which date is whose.
-        const over = at > 0 && rows[at - 1]!.cells.length === 1 ? foldLine(rows[at - 1]!.text) : "";
+        const over = above?.cells.length === 1 ? foldLine(above.text) : "";
         const stacked =
           cells.length === 1 &&
           !!over &&
           !/\d/.test(over) &&
-          (/:$/.test(rows[at - 1]!.text.trim()) || NOT_THE_DAY.test(over) || /\b(?:date|fecha)\b/.test(over));
+          (/:$/.test(above!.text.trim()) || NOT_THE_DAY.test(over) || /\b(?:date|fecha)\b/.test(over));
         if (stacked || (below && below.cells.length < cells.length)) continue;
         cells.forEach((cell, i) => {
           if (!below || !new RegExp(`^(?:${pattern})[ :.]*$`).test(cell)) return;
@@ -259,7 +299,7 @@ function datesIn(rows: readonly PageRow[]): Dated[] {
           const date = under && new RegExp(`^${DATE}`).exec(foldLine(under.text));
           // A cell with two dates in it holds another label's too: nothing says which is this one's.
           const merged = under && [...foldLine(under.text).matchAll(new RegExp(DATE, "g"))].length > 1;
-          if (date && !merged) found.push(datedAs(rank, at, date[0]));
+          if (date && !merged) found.push(datedAs(rank, at, date[0], order));
         });
       }
     });
@@ -273,7 +313,8 @@ function datesIn(rows: readonly PageRow[]): Dated[] {
       `^\\p{L}[\\p{L} ,.:'-]*?[ :,-](${DATE})(?:[ ,]+(?:at )?\\d{1,2}:\\d{2}(?: ?[ap]m)?)?$`,
       "u",
     ).exec(line);
-    if (heading && !NOT_THE_DAY.test(line)) found.push(datedAs(DATE_NAMES.length, at, heading[1]!));
+    if (heading && !NOT_THE_DAY.test(line))
+      found.push(datedAs(DATE_NAMES.length, at, heading[1]!, orderOf(row)));
   });
   return found;
 }
@@ -564,7 +605,59 @@ type Table = {
   days: Map<PageColumn<Column>, string | null>;
   /** The names' column has a heading nobody knows: its rows are for a look. */
   unnamed?: boolean;
+  /**
+   * The days of its date columns that read two ways where nothing says which: each keeps its day as read, in
+   * doubt. A column whose head reads one way ("4 Mar 2026") is sure beside them.
+   */
+  asksDays?: ReadonlySet<string>;
+  /** The day the page names for its column of earlier results ("Previous results of 18 Mar 2026"). */
+  previousDay?: string;
 };
+
+/** A line that names the day of a table's earlier results and nothing else: the word, then its date. */
+const PREVIOUS_DAY = new RegExp(
+  `^(?:previous|prior|last|earlier|anterior(?:es)?|previos?)(?: (?:results?|values?|tests?|labs?|resultados?|valores))?(?: (?:of|from|on|dated|date|collected|del?|el))*[ :.-]*(${DATE})$`,
+  "u",
+);
+/**
+ * The one day a page names for earlier results, in a line over or under a table that is no row of it: null
+ * with none, with two that differ, or with one whose order can't be told.
+ */
+function previousDayOf(rows: readonly PageRow[]): string | null {
+  const days = new Set(
+    rows.flatMap((row) => {
+      const named = row.cells.length <= 2 ? PREVIOUS_DAY.exec(foldLine(row.text)) : null;
+      return named ? [labDay(named[1]!, foreignDates, orderOf(row))] : [];
+    }),
+  );
+  return days.size === 1 ? [...days][0]! : null;
+}
+
+/** A date all in digits as it reads in one order alone: null where that order can't be meant. */
+const strictDay = (head: string, order: "us" | "dmy") => {
+  // A year first or a month's name reads one way whatever the order.
+  const digits = /^(\d{1,2})[-/.](\d{1,2})[-/.]\d+$/.exec(head);
+  const month = digits ? Number(digits[order === "us" ? 1 : 2]) : 1;
+  return month > 12 ? null : labDay(head, false, order);
+};
+/**
+ * The order a table's date columns are written in, where their heads read two ways and the page says none:
+ * month first, as a U.S. report writes them, unless time speaks against it: three columns or more that run
+ * in no time order month first (old to new or new to old). Then day first where they run in order so, else
+ * nothing proves it (null). `byTime`: the columns' own time order proves it, whatever else was scanned.
+ */
+function columnOrder(heads: readonly string[]): { order: "us" | "dmy" | null; byTime: boolean } {
+  const runs = (order: "us" | "dmy") => {
+    const days = heads.map((head) => strictDay(head, order));
+    return (
+      days.every(Boolean) &&
+      (days.every((day, i) => !i || day! > days[i - 1]!) || days.every((day, i) => !i || day! < days[i - 1]!))
+    );
+  };
+  const [us, dmy] = [runs("us"), runs("dmy")];
+  if (heads.length < 3 || us) return { order: "us", byTime: heads.length >= 3 && us && !dmy };
+  return { order: dmy ? "dmy" : null, byTime: dmy };
+}
 
 /** Dates a column with no heading known for the tests' names: the first column, under a word nobody knows. */
 const isDatesTable = (kinds: readonly Column[]) =>
@@ -589,19 +682,38 @@ const tableOf = (row: PageRow): Table | null => {
   if (!columns) return null;
   // A word that is no month under a date's shape is no date: "test 1 2026" is a heading nobody knows.
   const spanish = columns.some(({ head }) => SPANISH_HEAD.test(head));
-  const days = new Map(
-    columns
-      .filter(({ kind }) => kind === "date")
-      .map((column) => [
-        column,
-        labDay(
+  const dated = columns
+    .filter(({ kind }) => kind === "date")
+    .map(
+      (column) =>
+        [
+          column,
           column.head
             .replace(/^(\d+) (\d+) (\d+)$/, "$1/$2/$3")
             .replace(/^(\d+) ([a-z]+) (\d{2})$/, "$1-$2-$3"),
-        ),
-      ]),
+        ] as const,
+    );
+  // Heads that read two ways are read as the report says, else as the columns themselves prove; with neither
+  // they keep the day read month first, in doubt (a pick for the page would put every column on one day).
+  const twoWay = dated.some(([, head]) => labDay(head, false, "us") !== labDay(head, false, "dmy"));
+  const saidOrder = orderOf(row);
+  const proved = twoWay && !saidOrder ? columnOrder(dated.map(([, head]) => head)) : null;
+  // Where what was scanned shows another order may be meant, month first is nobody's to assume: only what
+  // the page says or the columns' own time order proves. An unproved head gives no day there, as any date.
+  const foreign = foreignDates || spanish;
+  const order = saidOrder ?? (proved && (!foreign || proved.byTime) ? proved.order : null);
+  const days = new Map(
+    dated.map(([column, head]) => [column, order ? labDay(head, false, order) : labDay(head)]),
   );
-  return { columns, spanish, days, ...(unnamed && { unnamed }) };
+  const asksDays =
+    twoWay && !order && !foreign
+      ? new Set(
+          dated.flatMap(([column, head]) =>
+            labDay(head, false, "us") !== labDay(head, false, "dmy") ? (days.get(column) ?? []) : [],
+          ),
+        )
+      : null;
+  return { columns, spanish, days, ...(unnamed && { unnamed }), ...(asksDays?.size && { asksDays }) };
 };
 
 /** What stands where a test's name would but is none: the patient's block, the lab's, a footer, a comment. */
@@ -642,6 +754,9 @@ const isHistoryHeading = (text: string) => {
 /** A name this long in words is a sentence. */
 const SENTENCE = 9;
 
+/** Words that compare open a range said in words ("Below 100 is normal"), never a test's name. */
+const COMPARES_FIRST =
+  /^(?:below|above|under|over|less than|greater than|more than|up to|at least|at most|menor|mayor|menos de|mas de|hasta)$/;
 const isTest = (name: string) => {
   const said = foldHead(name);
   return (
@@ -650,6 +765,7 @@ const isTest = (name: string) => {
     // A unit is no name: "mL/min/1.73m2". "A/G" is albumin over globulin, a test on every metabolic panel.
     (!PER_VOLUME.test(name.trim().split(/\s+/)[0]!) || /^a\/g\b/i.test(name.trim())) &&
     !NOT_A_TEST.test(said) &&
+    !COMPARES_FIRST.test(said) &&
     !BODY_MEASURE.test(said) &&
     !isHistoryHeading(name) &&
     !HISTORY_PART.test(said) &&
@@ -690,6 +806,8 @@ type TableRead = {
   fields?: readonly LabKey[];
   /** A joined name as its pieces were printed, so that nothing of them counts as unread. */
   pieces?: string;
+  /** An earlier result, from the table's own column of them: for a look, as any history is. */
+  past?: true;
 };
 
 /** A test's name in one word, as a reader may split it ("Hemo globin"): only these are joined again. */
@@ -732,9 +850,10 @@ const isShapedUnit = (unit: string, gas = false) =>
  * holds no value (a panel's heading, a comment, the page's foot). A cell under a heading nobody knows, or under
  * "Previous result", is read into nothing.
  */
-function tableRow(row: PageRow, { columns, spanish, days, unnamed }: Table): TableRead[] {
+function tableRow(row: PageRow, { columns, spanish, days, unnamed, previousDay }: Table): TableRead[] {
   const cells = new Map<PageColumn<Column>, string[]>();
   const apart: string[] = [];
+  const earlier: string[] = [];
   let unsure = !!row.unsure || !!unnamed;
   row.cells.forEach((cell, i) => {
     const at = columnAt(columns, row.places[i]!);
@@ -745,6 +864,7 @@ function tableRow(row: PageRow, { columns, spanish, days, unnamed }: Table): Tab
       (at?.column.kind === "apart" && /^\S{1,8}$/.test(cell.text.trim()))
     )
       apart.push(cell.text.trim());
+    if (at?.column.kind === "previous" && isEarlier(cell.text)) earlier.push(cell.text.trim());
     if (!at?.column.kind || at.column.kind === "previous" || at.column.kind === "apart") return;
     cells.set(at.column, [...(cells.get(at.column) ?? []), cell.text.trim()]);
     // A long name runs on under the next heading; any other cell under two may be either's.
@@ -768,7 +888,13 @@ function tableRow(row: PageRow, { columns, spanish, days, unnamed }: Table): Tab
   });
   // A Result column beside the dates' is this report's value, on the page's day.
   const current = said("result") && !EMPTY.test(said("result")) ? [{ printed: said("result") }] : [];
-  const printed: { printed: string; day?: string | null }[] = [...current, ...dated];
+  // An earlier result is a value of its own where the page names the day of the column: a past result.
+  const before = earlier.join(" ").trim();
+  const past =
+    previousDay && before && !EMPTY.test(before)
+      ? [{ printed: before, day: previousDay, past: true as const }]
+      : [];
+  const printed: { printed: string; day?: string | null; past?: true }[] = [...current, ...dated, ...past];
   return printed.flatMap((one) => {
     // A test with no result yet is no value.
     if (NO_RESULT.test(one.printed)) return [];
@@ -791,7 +917,9 @@ function tableRow(row: PageRow, { columns, spanish, days, unnamed }: Table): Tab
       return [];
     const result = resultOf(one.printed, spanish);
     // A flag's column beside several dates is none of theirs for certain: only a mark in the cell is taken.
-    const flag = flagged && dated.length < 2 ? labFlagOf(flagged, spanish) : (result.flag ?? "none");
+    // Nor an earlier result's: the flag's column is this report's.
+    const flag =
+      flagged && dated.length < 2 && !one.past ? labFlagOf(flagged, spanish) : (result.flag ?? "none");
     const unit = said("unit") && !EMPTY.test(said("unit")) ? said("unit") : (result.unit ?? range.unit);
     const gas = isGas(name);
     // Under a date, a medicine's amount or a body's measure is no lab value: a log of doses, a watch's export.
@@ -835,7 +963,9 @@ function tableRow(row: PageRow, { columns, spanish, days, unnamed }: Table): Tab
           (!shown && !days.size),
         ...(one.day !== undefined && { day: one.day }),
         shown,
-        apart,
+        // What stands apart from this report's value; an earlier result's own row is read from that cell.
+        apart: one.past ? current.map(({ printed: now }) => now) : apart,
+        ...(one.past && { past: true as const }),
         ...(split && { fields: ["name" as const] }),
         ...(joined && { pieces: pieces.join(" ") }),
       },
@@ -964,6 +1094,38 @@ const NO_LABELS: ReadonlySet<string> = new Set();
 /** The most words a test's name has on a line with no header to say where it ends. */
 const NAME_WORDS = 6;
 
+/** A name with a lone small letter after it: a footnote's mark ("Creatinine a"). */
+const FOOTNOTED = /^(.*\p{L}{2}\S*) ([a-z])$/u;
+/** A footnote's line: its lone small letter, then its words, a capital first ("a Performed at ..."). */
+const FOOTNOTE_LINE = /^([a-z])[).:]?\s+(\p{Lu}.*)$/u;
+/**
+ * A footnote by its words, where no mark parts its letter from them: a sentence has small words in it
+ * ("a Performed at a reference laboratory"). "e Antigen Qualitative" under "Hepatitis B" is a name's end.
+ */
+const FOOTNOTE_WORDS =
+  /^[a-z][).:]\s|\s(?:at|by|in|of|to|the|a|an|see|sent|from|for|is|was|are|not|may|with|en|de|por|ver|del|la|el)\s/;
+/** A line that explains the page, and so is no part of a name: a footnote, a legend, the order of its dates. */
+const explains = (row: PageRow) =>
+  // A footnote by its length: "e Antigen" under "Hepatitis B" is a name's end.
+  (FOOTNOTE_LINE.test(row.text.trim()) &&
+    row.text.trim().split(/\s+/).length >= 3 &&
+    FOOTNOTE_WORDS.test(`${row.text.trim()} `)) ||
+  !!legendOf([row]) ||
+  saysOrder(row.text);
+/** A name, then its range in brackets with or without the unit, then the value: the range printed first. */
+const RANGE_FIRST = new RegExp(
+  String.raw`^(.*\p{L}.*?)\s*[([]\s*((?:${NUMBER}\s*(?:-|–|—|to)\s*${NUMBER}|(?:[<>≤≥]\s?=?|less than|greater than|up to|under|over)\s?${NUMBER})(?:\s+[^()[\]\d][^()[\]]*)?)\s*[)\]]\s+(\S.*)$`,
+  "iu",
+);
+/** The page a row stands on, and where the rows of the page of row `at` end. */
+const pageOn = (row: PageRow | undefined) => row?.cells[0]?.page ?? 0;
+const pageEnd = (rows: readonly PageRow[], at: number) => {
+  const end = rows.findIndex((row, k) => k > at && pageOn(row) !== pageOn(rows[at]));
+  return end < 0 ? rows.length : end;
+};
+/** What a bracket's numbers count when they are no range of results: years of age, hours, weeks. */
+const RANGE_OF_AGE =
+  /\b(?:yrs?|years?|yo|age|ages|anos|hrs?|hours?|horas|am|pm|wks?|weeks?|months?|days?|min)\b/i;
 /** A line that holds a test and its value with no header over it, by its shape; null for any other line. */
 const NAME_MARK = /(?:^| )(?:\(?(?:H|HH|L|LL)\)?|High|Low|HIGH|LOW|Abnormal|ABNORMAL|\*{1,2}|[↑↓]{1,2})$/;
 function shapeRow(row: PageRow, spanish: boolean, labels: ReadonlySet<string> = NO_LABELS): Loose | null {
@@ -986,6 +1148,24 @@ function shapeRow(row: PageRow, spanish: boolean, labels: ReadonlySet<string> = 
   if (/^(?:page|pagina|pag) \d/.test(foldHead(row.text)) || HAS_DATE.test(foldLine(row.text))) return null;
   // The cells say where the name ends; one cell is cut at the first word that is a value.
   let found = cells.length > 1 ? read(nameEnd(cells[0]!), cells.slice(1).join(" ")) : null;
+  // A range in brackets between the name and its value ("Glucose (70-99 mg/dL) 104 H") is the value's own.
+  // Only where nothing else could be meant: no number stands in the name before the bracket ("WBC 6.2 (4.0-11.0)
+  // 10^3/uL" has its value there), the bracket holds no age or hour ("(18-49 yrs)"), a number comes right after
+  // it ("HIV (1-2) Nonreactive" has the bracket in its name), no second bracket follows (two tests a line) and
+  // no range stands after the value already ("HIV (1-2) 0.04 S/CO <1.0": the bracket is the name's).
+  const first = found ? null : RANGE_FIRST.exec(undotted(row.text));
+  if (
+    first &&
+    !first[1]!
+      .split(/\s+/)
+      .slice(1)
+      .some((word) => /^[<>]?\d[\d.,]*$/.test(word)) &&
+    !RANGE_OF_AGE.test(first[2]!) &&
+    /^[<>]?\d/.test(first[3]!) &&
+    !/[([]/.test(first[3]!) &&
+    !/\s(?:[<>≤≥]\s?=?\s?\d|\d[\d.,]*\s*(?:-|–|—|to)\s*\d)/.test(first[3]!)
+  )
+    found = read(nameEnd(first[1]!), `${first[3]} ${first[2]}`);
   if (!found) {
     const words = undotted(row.text).split(/\s+/);
     // A number that is a word of its own, or with its unit or mark against it: "25-OH" and "B12" are the name's.
@@ -1171,12 +1351,14 @@ const isBlockName = (text: string, spanish: boolean) => {
  * are nobody's. Null when no value stands under the name, or the test has none yet.
  */
 function blockRow(
-  rows: readonly PageRow[],
+  all: readonly PageRow[],
   at: number,
   spanish: boolean,
   head: Loose | null,
   labels: ReadonlySet<string> = NO_LABELS,
 ): Loose | null {
+  // A block ends with its page: the next page's lines may be another report's.
+  const rows = all.slice(0, pageEnd(all, at));
   let first = rows[at]!.text.trim();
   if (!head) {
     // "Component: Sodium" names the test; any other label, and a line the page repeats as one, is no name.
@@ -1524,7 +1706,7 @@ function acrossRow(row: PageRow, table: Across): TableRead[] | null {
   table.read++;
   // A column of dates under a Spanish word ("Fecha") may be written the day first, and one under a heading
   // nobody knows ("Draw day", "Día") is nobody's proved day.
-  const day = table.unknown ? null : labDay(first, foreignDates || !!table.spanish);
+  const day = table.unknown ? null : labDay(first, foreignDates || !!table.spanish, orderOf(row));
   // Nothing but a unit, a range or a test with no unit by its nature shows such a table to be a lab's: with none it is anybody's log, and ends.
   const shown = [...table.tests.values()].some((test) => test.unit ?? test.range ?? isUnitless(test.name));
   if (!shown) return null;
@@ -1700,7 +1882,7 @@ function historyRows(rows: readonly PageRow[], at: number, spanish: boolean, tit
     if (!date || !read) break;
     const lines = alone ? (mark ? 3 : 2) : 1;
     const { over, proof, mended: _, ...values } = read;
-    const day = labDay(date);
+    const day = labDay(date, foreignDates, orderOf(rows[k]));
     const own = values.low !== undefined || !!values.rangeText;
     const theirs = values.unit ?? unit ?? range.unit;
     found.push({
@@ -1819,16 +2001,21 @@ function leftOver(
   apart: readonly string[],
   spanish: boolean,
   labels: ReadonlySet<string>,
+  /** The day the row was given from its own line's two-way date (`ownUs`). */
+  given: string | null,
+  /** The order the row's page says its dates are written in. */
+  order: DateOrder,
 ): string[] {
   let text = lower(apart.reduce((left, one) => left.replace(one, " "), source));
   const days = new Set(took.map(({ day }) => day));
   const sure = [...days].some(Boolean);
   // A date is no part of a number: "0.60-1.20" holds none.
   text = text.replace(new RegExp(`(?<![\\d.,])${DATE}(?![.,]?\\d)${TIME}`, "g"), (printed) => {
-    const said = labDay(foldLine(printed));
+    const said = labDay(foldLine(printed), foreignDates, order);
     // One that can't be read is no day anyone can call the row's own, once the row has a day.
     // Unless it is the day the row was given from it (`ownUs`).
-    const mine = said === null ? !sure || days.has(labDay(foldLine(printed), false) ?? "") : days.has(said);
+    const mine =
+      said === null ? !sure || (!!given && labDay(foldLine(printed), false) === given) : days.has(said);
     return mine ? " " : " another-date ";
   });
   for (const { name, rangeText, unit, result, low, high } of took) {
@@ -1900,7 +2087,12 @@ const LOOSE_PROOF = 2;
  * reads one way.
  */
 export function readLabReport(text: ScanText): ScanRow<LabKey>[] {
-  const notUs = hasForeignDate(text.lines);
+  // Weighed for the whole file, whatever language run a page falls in: a date that can't be U.S., and a page
+  // that says its dates are written the day first.
+  const notUs =
+    hasForeignDate(text.lines) ||
+    saysDayFirstAside(text.lines) ||
+    [...saidByPage(text.lines).values()].includes("dmy");
   const rows = byLanguage(text.lines).flatMap((lines) => readOne({ ...text, lines }, notUs));
   return usNumbers(
     rows,
@@ -2049,11 +2241,68 @@ const numberBy = (printed: string, decimal: "." | ","): string | null => {
   return `${got[1]}${whole.split(other).join("")}${part ? `.${part}` : ""}`;
 };
 
+/**
+ * Whether what was scanned shows its dates may be written the day first: a date that can't be U.S., a Spanish
+ * word for a date, or a page that says so. Then a date that reads two ways asks, wherever nothing says its
+ * order; a page that says its own order is still read so.
+ */
+export const mayBeDayFirst = (text: ScanText) =>
+  hasForeignDate(text.lines) ||
+  saysDayFirstAside(text.lines) ||
+  hasSpanishDate(text.lines) ||
+  hasSpanishDate(pageRows(text)) ||
+  [...saidByPage(text.lines).values()].includes("dmy");
+/** The order each page says its dates are written in, by the page's number. */
+const saidByPage = (lines: ScanText["lines"]): Map<number, DateOrder> => {
+  const pages = new Map<number, { text: string }[]>();
+  for (const line of lines) pages.set(line.page ?? 0, [...(pages.get(line.page ?? 0) ?? []), line]);
+  return new Map([...pages].map(([page, own]) => [page, orderSaid(own)]));
+};
+
+/**
+ * Whether a row's cells are each what their column of a table holds: a number or a result's word under a
+ * result's or a date's heading, no bare number under the units'. Asked of a row on a
+ * later page than the header's, whose cells may stand in another order.
+ */
+const fits = (row: PageRow, { columns, days }: Table) =>
+  row.cells.every((cell, i) => {
+    const at = columnAt(columns, row.places[i]!);
+    const text = cell.text.trim();
+    const valued = at?.column.kind === "result" || (!!at && days.has(at.column));
+    if (valued)
+      return (
+        !RANGE_ALONE.test(fold(text)) &&
+        (!!numberAt(text) ||
+          RESULT_WORDS.test(text) ||
+          QUALITATIVE.test(text) ||
+          NO_RESULT.test(text) ||
+          EMPTY.test(text))
+      );
+    if (at?.column.kind === "unit") return !/^[<>]?\d[\d.,]*$/.test(text);
+    return true;
+  });
+
+/** Whether a table's value stands under a date column whose day is in doubt: never an earlier result's. */
+const asksDay = (table: Table, one: TableRead) => !one.past && !!one.day && !!table.asksDays?.has(one.day);
+
+const BIRTH = /\b(?:birth|dob|born|nacimiento|nac)\b/;
+/** A page's number among its report's ("Page 2 of 3"), and a report's own number under any of its names. */
+const PAGE_OF = /\b(?:page|pagina|pag)\.? (\d{1,2}) (?:of|de) (\d{1,2})\b/;
+const REPORT_NUMBER =
+  /\b(?:(?:accession|requisition)(?: (?:no|number|num|id))?|(?:report|order|specimen|lab|control|folio|orden|informe) (?:no|number|num|id|numero))[ .:#]+((?=(?:[a-z-]*\d){4})[a-z0-9-]{6,})\b/;
+
+/** A line that opens on words that compare and a number: a range said in words. */
+const RANGE_WORDS_LINE = new RegExp(
+  `^(?:below|above|under|over|less than|greater than|more than|up to|at least|at most|menor (?:de|que|a)|mayor (?:de|que|a)|menos de|mas de|hasta) ${NUMBER}`,
+);
+
 /** One report's rows. `notUs`: a date somewhere in what was scanned can't be U.S. */
 function readOne(text: ScanText, notUs: boolean): ScanRow<LabKey>[] {
   const rows = pageRows(text);
   // A placed table's header is a row of cells, each a line of its own to the scan.
-  foreignDates = notUs || hasSpanishDate(text.lines) || hasSpanishDate(rows);
+  // Each page's said order, worked out once, before any date is read.
+  saidOrders = saidByPage(text.lines);
+  foreignDates = notUs || mayBeDayFirst(text);
   // A legend explains its own page's marks: another report in the file may mean something else by the same one.
   const pages = new Map<number, PageRow[]>();
   for (const row of rows) {
@@ -2065,6 +2314,7 @@ function readOne(text: ScanText, notUs: boolean): ScanRow<LabKey>[] {
     return readRows(rows);
   } finally {
     foreignDates = false;
+    saidOrders = undefined;
     pageLegend = undefined;
     legends = undefined;
   }
@@ -2119,7 +2369,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
   const otherDays = (at: number) => {
     const line = foldLine(rows[at]!.text);
     const days = [...line.matchAll(new RegExp(`(?<![\\d.,])${DATE}(?![.,]?\\d)`, "g"))].map((date) =>
-      labDay(date[0]),
+      labDay(date[0], foreignDates, orderOf(rows[at])),
     );
     // A month's name beside a number in a form nobody reads ("January 9", "09JAN2026") is a date all the same.
     const named = new RegExp(`(?:^|[^\\p{L}])(?:${MONTH_NAME})(?!\\p{L})`, "u");
@@ -2131,16 +2381,72 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
   };
   /** A date that rows over it took their day from, with the last such row. */
   const late = new Map<number, number>();
-  const dayAt = (at: number): { day: string | null; mixed?: true } => {
+  /**
+   * The page a later page goes on from, by two proofs the pages print themselves: "Page 2 of 3" right after
+   * "Page 1 of 3", and the same report's number on both. Such a page with no date of its own has the day of
+   * the page it goes on from.
+   */
+  const goesOnFrom = new Map<number, number>();
+  {
+    const pages = [...new Set(rows.map(pageOn))];
+    const said = new Map(
+      pages.map((page) => {
+        const own = rows.filter((row) => pageOn(row) === page).map((row) => foldLine(row.text));
+        const numbered = own.flatMap((line) => PAGE_OF.exec(line) ?? []);
+        const report = new Set(own.flatMap((line) => REPORT_NUMBER.exec(line)?.[1] ?? []));
+        return [
+          page,
+          {
+            n: Number(numbered[1]),
+            of: Number(numbered[2]),
+            report: report.size === 1 ? [...report][0]! : null,
+          },
+        ];
+      }),
+    );
+    pages.forEach((page, i) => {
+      const [now, before] = [said.get(page)!, i ? said.get(pages[i - 1]!)! : null];
+      if (
+        before &&
+        now.report &&
+        now.report === before.report &&
+        now.of === before.of &&
+        now.n === before.n + 1
+      )
+        // The page right before it, never the report's first: a page between them may name another day, and
+        // then that day is this page's too (`dayAt` asks each page in turn).
+        goesOnFrom.set(page, pages[i - 1]!);
+    });
+  }
+  const dayAt = (at: number): { day: string | null; mixed?: true; asked?: string | null; unread?: true } => {
     const page = pageOf(at);
     const proved = dates.filter((date) => date.rank === 0 && pageOf(date.row) === page);
+    // A page that goes on from another and prints no date of its own (a birth's aside) has that
+    // page's day, where that page has one day alone.
+    const first = goesOnFrom.get(page);
+    if (first !== undefined && !proved.length) {
+      const dated = rows.some(
+        (row, k) => pageOn(row) === page && otherDays(k).length > 0 && !BIRTH.test(foldLine(row.text)),
+      );
+      const last = rows.map(pageOn).lastIndexOf(first);
+      const from = dated || last < 0 ? null : dayAt(last);
+      if (from?.day && !from.mixed) return { day: from.day };
+    }
     const over = proved.filter((date) => date.row <= at);
     const chosen = over.at(-1) ?? proved[0];
     // Two dates of taking that each read two ways are two reports all the same: each keeps its own, as it
     // reads month first, in doubt. With no day at all, one pick for the page would put both on one day.
     const apart = proved.some((date) => !date.day && !!date.us && date.us !== chosen?.us);
     if (chosen && !chosen.day && chosen.us && apart) return { day: chosen.us, mixed: true };
-    if (!chosen?.day) return { day: null, mixed: true };
+    // `unread`: the page names a date of taking that can't be read for sure. `asked`: it reads two ways, and
+    // is asked once for the page.
+    if (!chosen?.day)
+      return {
+        day: null,
+        mixed: true,
+        ...(chosen && { unread: true as const }),
+        ...(chosen?.us && { asked: chosen.us }),
+      };
     // A page that names two days of taking: either could claim a row, wherever each stands (a card's date
     // may stand under its result as well as over it).
     // The nearest stays as what the page gave, in doubt: the review shows each day over its rows, and no
@@ -2156,13 +2462,29 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       // A line with no header over it is a row too, though it joins `found` only at the end.
       const row = found.find((one) => one.at === k);
       const waits = !row && loose.some((one) => one.at === k) && !otherDays(k).length;
-      if (waits || (row && !(row.doubt && otherDays(k).length))) readUnder = true;
+      // One whose day its own table gives (a date's column, a date down the side) is a row for certain, even
+      // where that date can't be read.
+      if (waits || (row && !(row.doubt && otherDays(k).length && !row.dated))) readUnder = true;
       else if (readUnder && pageOf(k) === page && otherDays(k).some((day) => day !== chosen.day))
         return { day: null, mixed: true };
     }
     return { day: chosen.day };
   };
-  const labels = labelsOf(rows);
+  // The labels each page repeats, for its own rows: another page's blocks may be another report's.
+  const pageLabels = new Map(
+    [...new Set(rows.map(pageOn))].map((page) => [
+      page,
+      labelsOf(rows.filter((row) => pageOn(row) === page)),
+    ]),
+  );
+  const labelsOn = (row: PageRow | undefined) => pageLabels.get(pageOn(row)) ?? NO_LABELS;
+  /** Each page's footnotes, by page and letter: a line of one cell, a lone small letter, then its words. */
+  const footnotes = new Map(
+    rows.flatMap((row, at) => {
+      const note = row.cells.length === 1 ? FOOTNOTE_LINE.exec(row.text.trim()) : null;
+      return note ? [[`${pageOf(at)} ${note[1]}`, lower(note[2]!)] as const] : [];
+    }),
+  );
   /** The values of the other rows a line gave, each with its day. */
   const besideOf = (read: readonly TableRead[], own: TableRead) =>
     read.filter((one) => one !== own).map((one) => ({ ...one.values, ...(one.day && { day: one.day }) }));
@@ -2175,17 +2497,23 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     if (!row.reading.unsure.includes("name"))
       row.reading = { ...row.reading, unsure: [...row.reading.unsure, "name"] };
   };
-  const found: (ScanRow<LabKey> & { at: number; last: number; table?: Table; shown?: boolean })[] = [];
-  const loose: { row: Loose; at: number; last?: number }[] = [];
+  const found: (ScanRow<LabKey> & {
+    at: number;
+    last: number;
+    table?: Table;
+    shown?: boolean;
+    dated?: true;
+  })[] = [];
+  const loose: { row: Loose; at: number; last?: number; under?: true }[] = [];
   // A date alone on its line, that no line over it says is a birth or a printing: a stacked block's day when
   // it stands inside the block, or over it with no surer date on the page. For a look, since nothing names it.
   const bare = rows.flatMap((row, at) => {
     const date = new RegExp(`^(${DATE})(?:[ ,]+(?:at )?\\d{1,2}:\\d{2}(?: ?[ap]m)?)?$`).exec(
       foldLine(row.text),
     );
-    const over = at > 0 ? foldLine(rows[at - 1]!.text) : "";
-    const day = date && !NOT_THE_DAY.test(over) ? labDay(date[1]!) : null;
-    return day ? [{ at, day }] : [];
+    const over = at > 0 && pageOf(at - 1) === pageOf(at) ? foldLine(rows[at - 1]!.text) : "";
+    // One that can't be read for sure still stands there, with no day: no earlier date takes its place.
+    return date && !NOT_THE_DAY.test(over) ? [{ at, day: labDay(date[1]!, foreignDates, orderOf(row)) }] : [];
   });
   const push = (
     at: number,
@@ -2206,6 +2534,8 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       fields?: readonly LabKey[];
     } = {},
   ) => {
+    // The legend of the row's own page, whenever the row is made: a headerless row is made after the rest.
+    pageLegend = legends?.get(pageOf(at));
     // A unit printed in brackets after the name ("Iron (ug/dL)") is the row's unit, not the name's end. One
     // that is a medicine's or a body's shows the row to be no lab value, unless a range says it is one.
     const parted =
@@ -2225,22 +2555,38 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     const unexplained = bounded.flag === "unknown";
     // A sign after a name that the legend gives another meaning ("Potassium *": sent out) is no part of it.
     const noted = new RegExp(`^(.*\\S)\\s*(${SIGN})$`).exec(bounded.name ?? "");
+    // A lone small letter after a name is a footnote's mark where the page has that letter's footnote ("a
+    // Performed at a reference laboratory"): off the name. Its words set no flag (they may tell of the test,
+    // not of this value); where they speak of one the row's own flag doesn't show, the flag is for a look.
+    const lettered = FOOTNOTED.exec(bounded.name ?? "");
+    const footnote = lettered ? footnotes.get(`${pageOf(at)} ${lettered[2]}`) : undefined;
+    const footFlag = footnote === undefined ? "note" : meant(footnote);
     const values: Values = {
       ...bounded,
       ...(noted && pageLegend?.get(noted[2]!) === "note" && { name: noted[1]! }),
+      ...(lettered && footnote !== undefined && { name: lettered[1]! }),
     };
     if (unexplained) delete values.flag;
     // A block's own date line stands under its name; a date column's day is its values' own.
     const paged = column === undefined ? dayAt(last) : { day: column };
     const said = paged.day;
-    const alone = last > at ? bare.filter((one) => one.at <= last).at(-1) : undefined;
-    const own = alone && (alone.at > at || !said) ? alone.day : null;
+    // Of its own page: a date alone on another page is another report's for all anyone knows.
+    const alone =
+      last > at ? bare.filter((one) => one.at <= last && pageOf(one.at) === pageOf(at)).at(-1) : undefined;
+    // Over the block it is the day only with no named date on the page: one that can't be read still asks.
+    const mine = !!alone && (alone.at > at || (!said && !paged.unread));
+    const own = mine ? alone.day : null;
+    /** The block's own date can't be read for sure: its day is asked. */
+    const unreadOwn = mine && !own;
     // A row with no day whose own line prints a date that reads two ways keeps that date, read month first,
     // in doubt: rows that print different dates never wait for one pick together.
-    const printedDay = !own && !said && column === undefined ? ownUs(source) : null;
-    const day = own ?? said ?? printedDay;
+    // One that prints the page's own asked date again waits for that one pick with the rest.
+    const printedOwn =
+      !own && !said && !unreadOwn && column === undefined ? ownUs(source, orderOf(rows[at])) : null;
+    const printedDay = printedOwn && printedOwn !== paged.asked ? printedOwn : null;
+    const day = unreadOwn ? null : (own ?? said ?? printedDay);
     // A day that may be another report's is in doubt by name: the review marks its date.
-    const mixed = (!own && !!paged.mixed) || !!printedDay;
+    const mixed = (!own && !!paged.mixed) || !!printedDay || unreadOwn;
     // The day's doubt is named (`fields`), so that saying the day settles it and nothing else of the row.
     unsure ||= !!own;
     const long =
@@ -2254,10 +2600,13 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     const fields: LabKey[] = [
       ...(more.fields ?? []),
       ...(mixed ? ["day" as const] : []),
-      ...(unexplained ? ["flag" as const] : []),
+      // A footnote that speaks of a flag the row doesn't show: the flag is for a look.
+      ...(unexplained || (footFlag !== "note" && values.flag !== footFlag) ? ["flag" as const] : []),
       ...(/[,(/-]$/.test(title) ||
       // A flag's mark at a name's end is the row's flag printed in the name's cell, not a test's name.
       NAME_MARK.test(title) ||
+      // Nor is a lone small letter there, a footnote's mark nothing on the page explains.
+      FOOTNOTED.test(title) ||
       nearKnown(title) ||
       title.split(/\s+/).some((word) => {
         const bare = word.replace(/^[([]|[)\],]$/g, "");
@@ -2284,21 +2633,30 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       : leftOver(
           source,
           [dated, ...(more.beside ?? [])],
-          more.apart ?? [],
+          [...(more.apart ?? []), ...(lettered && footnote !== undefined ? [lettered[0]] : [])],
           pageSpanish ?? looseSpanish,
           // A stacked page's own labels stand in its blocks, never in a table's cells.
-          from ? NO_LABELS : labels,
+          from ? NO_LABELS : labelsOn(rows[at]),
+          printedDay,
+          orderOf(rows[at]),
         );
+    // The line under a row with no range that says one in words ("Below 100 is normal; 100 to 125 is ...") is
+    // the row's own: its range is in doubt by name, for nobody read it.
+    const under = pageOf(last + 1) === pageOf(at) ? rows[last + 1] : undefined;
+    const worded =
+      !!under && values.low === undefined && !values.rangeText && RANGE_WORDS_LINE.test(foldLine(under.text));
+    if (worded) fields.push("rangeText");
     found.push({
       at,
       last,
       reading: { values: dated, unsure: fields },
-      source,
+      source: worded ? `${source}\n${under.text}` : source,
       ...(more.past
         ? { doubt: "past" as const }
         : (unsure || long || left.length > 0 || fields.length > 0) && { doubt: "unsure" as const }),
       ...(!more.past && !unsure && !long && !left.length && fields.length > 0 && { byField: true as const }),
       ...(from && { table: from.table, shown: from.shown || !!parted?.lab }),
+      ...(column !== undefined && { dated: true as const }),
     });
     return left.length > 0 || fields.some((key) => key !== "day");
   };
@@ -2306,6 +2664,8 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
   let across: Across | null = null;
   /** The table row last read, for a name that goes on under it. */
   let last: { at: number; row: PageRow; count: number } | null = null;
+  /** The page the table's header stands on. */
+  let tablePage = 0;
   /** The row last taken as the end of the name over it. */
   let wrapped = -1;
   /** Under a heading over what is no lab result (`OTHER_SECTION`): nothing is read. */
@@ -2314,7 +2674,12 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     const row = rows[at]!;
     pageLegend = legends?.get(pageOf(at));
     if (tables[at]) {
-      table = tables[at]!;
+      // Its column of earlier results has a day only where its own page names one.
+      const named = tables[at]!.columns.some(({ kind }) => kind === "previous")
+        ? previousDayOf(rows.filter((_, k) => pageOf(k) === pageOf(at)))
+        : null;
+      tablePage = pageOf(at);
+      table = named ? { ...tables[at]!, previousDay: named } : tables[at]!;
       across = null;
       last = null;
       off = false;
@@ -2326,7 +2691,22 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     // Only a lab's table ends so: lines with no header over them are each judged by their own shape, and a
     // pasted page's menu ("Medications") is over no table. A new page starts on again.
     if (off && at > 0 && pageOf(at) !== pageOf(at - 1)) off = false;
-    if (heading && OTHER_SECTION.test(heading) && (table || across || off)) {
+    // In a table a heading stands where its names do: a word alone under another column is that cell's end
+    // (a range wrapped to "Goal" under "<100").
+    // Only as a cell's end shows itself: it starts where a cell of the row right over it starts, on the same
+    // page. A heading set in the middle of the page ("Medications" centered over the values) lines up with none.
+    const over = at > 0 && pageOf(at - 1) === pageOf(at) && !tables[at - 1] ? rows[at - 1]! : null;
+    const wide = row.places[0]
+      ? (row.places[0].right - row.places[0].left) / Math.max(row.text.trim().length, 1)
+      : 0;
+    const aside =
+      !!table &&
+      !!heading &&
+      columnAt(table.columns, row.places[0]!)?.column.kind !== "name" &&
+      !!over?.places.some(
+        (place, k) => k > 0 && Math.abs(place.left - row.places[0]!.left) <= Math.max(wide, 1),
+      );
+    if (heading && !aside && OTHER_SECTION.test(heading) && (table || across || off)) {
       [table, across, last, off] = [null, null, null, true];
       continue;
     }
@@ -2369,9 +2749,18 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       [table, last] = [null, null];
       continue;
     }
+    // Date columns give their days for sure on their header's page alone: the next page's rows may be another
+    // report's. A page that names its own day of taking is one: the table ends. On any other, the rows that
+    // fit the columns are still read by them, each day for a look.
+    const away = !!table?.days.size && pageOf(at) !== tablePage;
+    if (away && dates.some((date) => date.rank === 0 && pageOf(date.row) === pageOf(at)))
+      [table, last] = [null, null];
     if (table) {
       const from = table;
-      const read = tableRow(row, from);
+      // On a later page than the header's, the columns are another page's: a row is read by them only where
+      // each of its cells is what its column holds; any other is read by its own shape.
+      const fit = pageOf(at) === tablePage || fits(row, from);
+      const read = fit ? tableRow(row, from) : [];
       if (read.length) {
         const before = found.length;
         const unread = read.map((one) =>
@@ -2386,7 +2775,13 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
             {
               beside: [...besideOf(read, one), ...(one.pieces ? [{ name: one.pieces }] : [])],
               apart: one.apart ?? [],
-              ...(one.fields && { fields: one.fields }),
+              ...(one.past && { past: true }),
+              ...((one.fields || asksDay(from, one) || (away && !!one.day)) && {
+                fields: [
+                  ...(one.fields ?? []),
+                  ...(asksDay(from, one) || (away && !!one.day) ? ["day" as const] : []),
+                ],
+              }),
             },
           ),
         );
@@ -2418,9 +2813,19 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
         }
         last = null;
       } else last = null;
-      continue;
+      // On a later page than the header's, a line the columns don't read may be a row with no header of its
+      // own: it is read by its shape, never dropped unsaid.
+      // One that fits a table with a column of earlier results and has no value of its own has none: its
+      // earlier value is never read as this report's.
+      if (
+        read.length ||
+        pageOf(at) === tablePage ||
+        (fit && from.columns.some(({ kind }) => kind === "previous"))
+      )
+        continue;
     }
     const spanish = pageSpanish ?? looseSpanish;
+    const labels = labelsOn(row);
     const history = labels.has(foldHead(row.text)) ? null : historyRows(rows, at, spanish);
     if (history) {
       // Each line is a row where its date stands; the name's row and the range's are all of theirs.
@@ -2433,8 +2838,32 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     // A title over a test's history is no test with the name under it for its value.
     if (!line && rows[at + 1] && historyRows(rows, at + 1, spanish)) continue;
     const one = blockRow(rows, at, spanish, line, labels) ?? line;
-    if (!one) continue;
-    loose.push({ row: one, at });
+    if (!one) {
+      // A row under a table from the page before that neither fits its columns nor reads by its own shape
+      // is still read by the columns, for a look: never dropped unsaid.
+      if (table && pageOf(at) !== tablePage) {
+        const from = table;
+        const read = tableRow(row, from);
+        for (const each of read)
+          push(
+            at,
+            each.values,
+            row.text,
+            true,
+            at,
+            each.day,
+            { table: from, shown: !!each.shown },
+            {
+              beside: besideOf(read, each),
+              apart: each.apart ?? [],
+              ...(each.day && { fields: ["day" as const] }),
+            },
+          );
+      }
+      continue;
+    }
+    // Under a table that goes on from the page before, a row is the report's by where it stands.
+    loose.push({ row: one, at, ...(table && { under: true as const }) });
     at += one.rows - 1;
   }
   // Lines with no header are a report's only when enough of them show it, or one is a block with its own
@@ -2518,9 +2947,9 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     };
   }
   if (shown || tabled)
-    loose.forEach(({ row, at }, i) => {
+    loose.forEach(({ row, at, under }, i) => {
       const listed = row.day !== undefined;
-      if (!shown && !listed) return;
+      if (!shown && !listed && !under) return;
       const beside = [loose[i - 1], loose[i + 1]].some((near) => near?.row.proof);
       const plain = !row.proof && !row.values.unit;
       // A history's line is its test's value by where it stands, whatever it shows.
@@ -2589,13 +3018,15 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       const next = rows[k + 1]?.text.trim();
       const words =
         /\p{L}{2}/u.test(text) &&
+        // A footnote, a legend's line and a line that says the order of the dates explain; they name nothing.
+        !explains(one) &&
         // No number of its own (a name's "B12" is none) and no label with its value after a colon.
         !/(?:^|\s)[<>]?\d[\d.,]*(?:\s|$)|:\s*\S/.test(text) &&
         text.split(/\s+/).length <= 5 &&
         // Capitals alone are a heading's look, unless the page prints its names so or it is one short word
         // ("LDL" over "Cholesterol").
         (/\p{Ll}/u.test(text) || !/\p{Ll}/u.test(name) || /^\p{Lu}{2,4}$/u.test(text)) &&
-        !labels.has(head) &&
+        !labelsOn(one).has(head) &&
         !NOT_A_TEST.test(head) &&
         !OTHER_SECTION.test(foldHead(text.replace(/[:\s]+$/, ""))) &&
         !NOT_THE_DAY.test(foldLine(text)) &&
@@ -2621,7 +3052,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
   return found
     .filter((row) => !row.table || !logs.has(row.table))
     .sort((a, b) => a.at - b.at)
-    .map(({ at: _, last: __, table: ___, shown: ____, ...row }) => row);
+    .map(({ at: _, last: __, table: ___, shown: ____, dated: _____, ...row }) => row);
 }
 
 const SPANISH_LINE = /\b(?:valor|resultado|rango|referencia|fecha|paciente|laboratorio)\b/;
@@ -2645,7 +3076,7 @@ const RESULTS_SECTION =
   /\b(?:results?|resultados?|labs?|laboratory|laboratorio|panel|profile|perfil|chemistry|quimica|hematology|hematologia|urinalysis|uroanalisis|cbc|cmp|bmp)\b/;
 /** Whether a row under a table's row may be the end of its name though it starts anew: no heading by its look. */
 function mayGoOn(row: PageRow, above: PageRow, { columns }: Table) {
-  if (row.cells.length !== 1 || !onePage(row, above)) return false;
+  if (row.cells.length !== 1 || !onePage(row, above) || explains(row)) return false;
   const at = columnAt(columns, row.places[0]!);
   const text = row.text.trim();
   const tall = above.place.bottom - above.place.top || 1;
@@ -2665,7 +3096,7 @@ function mayGoOn(row: PageRow, above: PageRow, { columns }: Table) {
 
 /** Whether words alone over a table's row may be the start of its name: in the name's column, no heading by their look. */
 function mayStart(row: PageRow, under: PageRow, { columns }: Table) {
-  if (row.cells.length !== 1 || !onePage(under, row)) return false;
+  if (row.cells.length !== 1 || !onePage(under, row) || explains(row)) return false;
   const at = columnAt(columns, row.places[0]!);
   const text = row.text.trim();
   const tall = row.place.bottom - row.place.top || 1;

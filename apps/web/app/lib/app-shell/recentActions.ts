@@ -28,8 +28,12 @@ export type UndoResult = { ok: true } | { ok: false; error: string };
 /** What a failed undo leaves to try again (its default: the whole action). */
 export type UndoRetry<D = unknown> = { label?: string; data?: D; undo: () => Promise<UndoResult> };
 
-/** An undo's result; a failure may say what's left to retry (a joined action's still-done todos). */
-export type UndoOutcome<D = unknown> = UndoResult | { ok: false; error: string; retry?: UndoRetry<D> };
+/**
+ * An undo's result; a failure may say what's left to retry (a joined action's still-done todos), or be
+ * `final`: trying again at once gives the same answer (someone changed the record since).
+ */
+export type UndoOutcome<D = unknown> =
+  UndoResult | { ok: false; error: string; retry?: UndoRetry<D> } | { ok: false; error: string; final: true };
 
 export type RecentAction<D = unknown> = {
   /** One id per entry, kept while actions join it. */
@@ -190,7 +194,8 @@ export function recordAction<D = unknown>(input: RecordInput<D>): RecentAction<D
 
 /**
  * Undo an entry: once (it's dropped first, its toast closed). A failure says
- * so in a new toast that offers Undo again, for what the undo says is left.
+ * so in a new toast that offers Undo again, for what the undo says is left; a
+ * `final` one offers none, and the entry stays listed as it was.
  * Null when there's no such entry (already undone, expired or cleared).
  */
 export const undoAction = (id: string) => runUndo(id, true);
@@ -227,6 +232,8 @@ export function amendAction<D>(id: string, fields: Pick<RecordInput<D>, "label" 
 async function runUndo(id: string, closeToast: boolean): Promise<UndoResult | null> {
   const entry = entries.find((e) => e.action.id === id);
   if (!entry) return null;
+  const older = entries.slice(entries.indexOf(entry) + 1);
+  const cleared = clears;
   commit(entries.filter((e) => e !== entry));
   if (closeToast && entry.toastId) deps.dismissToast(entry.toastId);
   let outcome: UndoOutcome;
@@ -237,6 +244,17 @@ async function runUndo(id: string, closeToast: boolean): Promise<UndoResult | nu
     outcome = { ok: false, error: textOf(frame)("undoFailed") };
   }
   if (outcome.ok) return outcome;
+  if ("final" in outcome) {
+    // Back in its place, unless the store was cleared meanwhile (a sign-out).
+    if (clears === cleared) {
+      const at = entries.findIndex((e) => older.includes(e));
+      const kept: Entry = { ...entry, joinKey: null, toastId: null };
+      const place = at < 0 ? entries.length : at;
+      commit(pruned([...entries.slice(0, place), kept, ...entries.slice(place)], deps.now()));
+    }
+    deps.toast({ message: outcome.error });
+    return { ok: false, error: outcome.error };
+  }
   const retry = "retry" in outcome ? outcome.retry : undefined;
   const again: Entry = {
     action: {
