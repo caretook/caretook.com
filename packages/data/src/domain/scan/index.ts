@@ -39,13 +39,12 @@ export {
 } from "./medicationTarget";
 export { type PageRow, pageRows } from "./pageRows";
 export { PASTED_MAX, pastedText } from "./pastedText";
-export { directionsInDoubt, offEdge, printedDay } from "./medicationRules";
+export { directionsInDoubt, printedDay } from "./medicationRules";
 export { fieldsToAsk, keepRead } from "./provenance";
 export {
   type CutEnds,
   cutEnds,
   cutParts,
-  edgeOf,
   FILL_FIRST,
   type KnowsWord,
   level,

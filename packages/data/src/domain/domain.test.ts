@@ -443,6 +443,7 @@ const DOMAIN_EXPORTS = [
   "weighLabs",
   "weighList",
   "whatIsIt",
+  "withEdges",
   "withIds",
   "wordStem",
   "wrapFileKey",
