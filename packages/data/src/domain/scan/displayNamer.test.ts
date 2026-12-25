@@ -75,10 +75,42 @@ describe("one answer's numbers", () => {
       several: [],
     });
     expect(nameAnswer("oximeter", "9\n7\n6\n4").values).toEqual({ spo2: 97, heartRate: 64 });
-    // A stray digit after the pulse: the pressures stand, the pulse is the person's.
-    expect(nameAnswer("cuff", "1\n2\n0\n8\n0\n7\n2\n1").values).toEqual({ systolic: 120, diastolic: 80 });
     // A digit short: nothing stands.
     expect(nameAnswer("cuff", "1\n2\n8\n0\n7\n2").values).toEqual({});
+  });
+
+  it("drops one extra beside a cuff's whole reading, only when exactly one reading then fits", () => {
+    const whole = { systolic: 120, diastolic: 80, heartRate: 72 };
+    // One digit after the pulse, at the very end.
+    expect(nameAnswer("cuff", "1\n2\n0\n8\n0\n7\n2\n1").values).toEqual(whole);
+    // A zero and a digit between the bottom pressure and the pulse.
+    expect(nameAnswer("cuff", "1\n2\n0\n8\n0\n0\n3\n7\n2").values).toEqual(whole);
+    // A reading that fits as it stands is never cut down.
+    expect(nameAnswer("cuff", "1\n2\n0\n8\n0\n1\n0\n5").values).toEqual({ ...whole, heartRate: 105 });
+    // Two extras, or an extra that leaves two readings fitting: the pulse stays the person's.
+    expect(nameAnswer("cuff", "1\n2\n0\n8\n0\n7\n2\n1\n4").values).toEqual({ systolic: 120, diastolic: 80 });
+    expect(nameAnswer("cuff", "1\n2\n0\n8\n0\n1\n0\n5\n5")).toEqual({
+      values: {},
+      several: ["systolic", "diastolic", "heartRate"],
+    });
+    // No pulse on the screen, and a zero-led number after the pressures: the pulse is rightly empty.
+    expect(nameAnswer("cuff", "1\n2\n0\n8\n0\n0\n1\n2").values).toEqual({ systolic: 120, diastolic: 80 });
+    // An oximeter's extra is not guessed at.
+    expect(nameAnswer("oximeter", "9\n7\n6\n4\n1").values).toEqual({});
+  });
+
+  it("takes no decimal number for a cuff's or an oximeter's reading", () => {
+    expect(nameAnswer("oximeter", "97\n4.5\n64").values).toEqual({ spo2: 97, heartRate: 64 });
+    expect(nameAnswer("oximeter", "97\n.5\n64").values).toEqual({ spo2: 97, heartRate: 64 });
+    expect(nameAnswer("oximeter", "9\n7\n.\n5\n6\n4").values).toEqual({ spo2: 97, heartRate: 64 });
+    // A point after a number is no decimal.
+    expect(nameAnswer("oximeter", "97.\n64.").values).toEqual({ spo2: 97, heartRate: 64 });
+    // A digit before the point too: what is extra is not known, and nothing is cut away.
+    expect(nameAnswer("oximeter", "9\n7\n4\n.\n5\n6\n4").values).toEqual({});
+    expect(nameAnswer("cuff", "1\n2\n0\n8\n0\n.\n5\n7\n2\n1").values).toEqual({
+      systolic: 120,
+      diastolic: 80,
+    });
   });
 
   it("drops a line holding a question mark, and the rows after it move up", () => {

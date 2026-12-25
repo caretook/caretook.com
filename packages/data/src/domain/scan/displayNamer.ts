@@ -2,7 +2,8 @@
 // thermometer's or scale's screen. The model is asked for a plain list, a number a line, three times; these rules say which number is
 // which: a word printed beside a number names it first; a memory number, a clock, a date or a row the photo cut
 // off is no reading; numbers with no word are named by the kind's screen order, each inside a human range; a row
-// of single digits is cut into numbers only when exactly one cut fits. A point the answer left out of a
+// of single digits is cut into numbers only when exactly one cut fits; one extra beside a cuff's whole reading
+// (a user or memory number) is dropped only when exactly one reading then fits. A point the answer left out of a
 // temperature is placed where the number then lies in a fever thermometer's range, which says its unit too
 // ("973" is 97.3); a temperature with no digit after its point ("102") may have dropped one, so it is given
 // but never as sure. A weight has one digit after its point unless the answer wrote more ("2507" is 250.7); a
@@ -63,8 +64,11 @@ type Values = Partial<Record<DisplayField, number>>;
 /** The numbers with no point: a cuff's and an oximeter's. */
 type Whole = "systolic" | "diastolic" | "heartRate" | "spo2";
 type Label = Whole | DisplayUnit | "cutoff" | "memory" | "time";
-/** A line's digits, its number as written (a point kept) and what stands beside it. */
-type Row = { digits: string; text: string; label: Label | null };
+/**
+ * A line's digits, its number as written (a point kept), what stands beside it, and whether a point stands
+ * before one of its digits (`fraction`: a decimal number, or a point on a line of its own).
+ */
+type Row = { digits: string; text: string; label: Label | null; fraction: boolean };
 /** `unsure`: names whose value this one answer already doubts (a temperature with no decimal). */
 type Named = { values: Values; several: DisplayField[]; unit?: DisplayUnit; unsure?: DisplayField[] };
 
@@ -101,7 +105,8 @@ function rowsOf(answer: string): Row[] {
     const text = alone ? "." : line.replace(/[^0-9.]/g, "").replace(/^\.+|\.+$/g, "");
     const digits = text.replace(/\./g, "");
     const label = TIME.test(line) ? "time" : (LABELS.find(([, shape]) => shape.test(words))?.[0] ?? null);
-    if (digits || alone || label === "cutoff") rows.push({ digits, text, label });
+    const fraction = alone || /\.\d/.test(line.replace(/[^0-9.]/g, ""));
+    if (digits || alone || label === "cutoff") rows.push({ digits, text, label, fraction });
   }
   return rows;
 }
@@ -152,7 +157,12 @@ export function nameAnswer(kind: DisplayKind, text: string): Named {
   if (kind === "thermometer" || kind === "scale") return nameOne(kind, kept);
   const names: readonly Whole[] =
     kind === "cuff" ? ["systolic", "diastolic", "heartRate"] : ["spo2", "heartRate"];
-  const rows = kept.filter((row) => row.digits);
+  // A cuff and an oximeter show whole numbers: a decimal number beside them (an oximeter's small second figure)
+  // is no reading, and neither is the digit after a point on a line of its own.
+  const pointed = kept.some((row) => row.fraction);
+  const rows = kept.filter(
+    (row, at) => row.digits && !row.fraction && !(kept[at - 1]?.text === "." && row.digits.length === 1),
+  );
   const values: Values = {};
   for (const name of names) {
     const labelled = rows.filter((row) => row.label === name);
@@ -188,6 +198,23 @@ export function nameAnswer(kind: DisplayKind, text: string): Named {
       return { values, several: [] };
     }
     if (ways.size > 1) return { values, several: wanted };
+    // A cuff's whole reading with one extra beside it (a user or memory number: one digit at the very end, or
+    // a zero and a digit that is none after the top pressure): the extra is dropped only when exactly one reading then
+    // fits. Never where a point stood: what is extra there is not known.
+    if (count === open.length && kind === "cuff" && !pointed) {
+      const without = new Set([digits.slice(0, -1)]);
+      for (let at = 2; at < digits.length - 1; at += 1)
+        if (digits[at] === "0" && digits[at + 1] !== "0")
+          without.add(digits.slice(0, at) + digits.slice(at + 2));
+      for (const rest of without)
+        for (const parts of fits(kind, wanted, rest, values)) ways.set(parts.join(), parts);
+      const [only] = ways.values();
+      if (ways.size === 1 && only) {
+        wanted.forEach((name, at) => (values[name] = only[at]));
+        return { values, several: [] };
+      }
+      if (ways.size > 1) return { values, several: wanted };
+    }
   }
   return { values, several: [] };
 }
