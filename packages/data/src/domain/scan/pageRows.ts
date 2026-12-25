@@ -103,6 +103,22 @@ function straight(lines: readonly ScanLine[], opens: Opens): Cell[] {
   return cells;
 }
 
+/**
+ * Each page straightened by its own lean: two pages of one file are two photographs, each held its own way,
+ * and one lean for both would shear the one by the other's.
+ */
+function straightPages(lines: readonly ScanLine[], opens: Opens): Cell[] {
+  const pages = new Map<number, number[]>();
+  lines.forEach((line, i) => pages.set(line.page ?? 0, [...(pages.get(line.page ?? 0) ?? []), i]));
+  const cells: Cell[] = [];
+  for (const at of pages.values())
+    straight(
+      at.map((i) => lines[i]!),
+      opens,
+    ).forEach((cell, k) => (cells[at[k]!] = cell));
+  return cells;
+}
+
 /** Lines with no places, as typed or pasted: a row each, a tab between cells, a line without tabs the row's width. */
 function typed(lines: readonly ScanLine[], opens: Opens): Cell[] {
   const rows = lines.map((line) => line.text.split("\t").map((cell) => cell.trim()));
@@ -267,7 +283,7 @@ function rowsOf(cells: readonly Cell[]): PageRow[] {
 export function pageRows(text: Pick<ScanText, "lines">, opens: Opens = () => false): PageRow[] {
   const lines = text.lines.filter((line) => line.text.trim());
   if (!lines.length) return [];
-  return rowsOf(lines.every((line) => line.box) ? straight(lines, opens) : typed(lines, opens));
+  return rowsOf(lines.every((line) => line.box) ? straightPages(lines, opens) : typed(lines, opens));
 }
 
 // ---------------------------------------------------------------------------
