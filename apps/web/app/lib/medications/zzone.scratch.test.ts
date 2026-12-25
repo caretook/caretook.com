@@ -18,12 +18,12 @@ const lists = {
   nearName: (text: string) => nearDrug(text, names),
   genericOf: (name: string) => genericOfDrug(name, names),
 };
-const target = medicationListTarget({ ...lists, passes: [], now: () => new Date("2026-12-23T18:00:00Z") });
+const target = medicationListTarget({ ...lists, ...(process.env.ASK === "1" && { ask: true as const }), passes: [], now: () => new Date("2026-12-23T18:00:00Z") });
 const rules = { name: "name", isHere: () => false, same: sameMedication } as any;
 const said = (t?: string) => scanTokens(t ?? "").join(" ");
 const tight = (t?: string) => said(t).replace(/\s+/g, "");
 const either = (t: string) => { const o = t.split("||"); return o.length > 1 ? [...o, o.join(" "), [...o].reverse().join(" ")] : o; };
-const REACH = { U: ["unread", "aside", "heading"], S: ["unread", "aside", "heading", "state"] } as const;
+const REACH = process.env.ASK === "1" ? ({ U: ["ask"], S: ["ask"] } as const) : ({ U: ["unread", "aside", "heading"], S: ["unread", "aside", "heading", "state"] } as const);
 /** The rows as a "No, tick them" leaves them: the lines of these kinds hold nobody any more. */
 const answered = (read: readonly any[], kinds: readonly string[]) =>
   read.map((f) => {
