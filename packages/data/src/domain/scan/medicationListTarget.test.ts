@@ -249,8 +249,10 @@ describe("medicationListTarget", () => {
     expect(doubts("Visits", "3/4 Dr. Ann Nobody", "Lisinopril 10 mg - 1 tablet daily")).toEqual([]);
     // How to reach someone, whatever its words, where they name, point at and change nothing.
     expect(doubts(...ROWS, "Questions? Call the discharge nurse at 555-555-0142")).toEqual([null, null]);
-    // A place's name over the list is a word nobody knows: the page waits.
-    expect(doubts("Corner Pharmacy (555) 555-0142", ...ROWS)).toEqual(["page", "page"]);
+    // A place's own name before its word, with its number, is the page's letterhead; a word nobody knows with
+    // no place after it still holds the page.
+    expect(doubts("Corner Pharmacy (555) 555-0142", ...ROWS)).toEqual([null, null]);
+    expect(doubts("Corner Leftovers (555) 555-0142", ...ROWS)).toEqual(["page", "page"]);
     expect(doubts(...ROWS, "Call 555-555-0142 before the next dose of warfarin")).not.toContain(null);
     expect(doubts(...ROWS, "Dr. Nobody 555-555-0142 said to stop the top one")).not.toContain(null);
     expect(doubts(...ROWS, "Questions about your medicines? Call us at 555-555-0142")).toEqual([null, null]);

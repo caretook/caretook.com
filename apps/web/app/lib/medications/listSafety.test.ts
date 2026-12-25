@@ -1112,3 +1112,136 @@ describe("a hold that a later pass must not lose", () => {
     },
   );
 });
+
+describe("a letterhead over a page's first medicine", () => {
+  // Who printed the sheet, what it is called and whose it is: proved by a place's word after its own name, a
+  // full name after its label, a day, a phone. Each alone, and the usual stack of them.
+  const LETTERHEADS = [
+    ["BRIARWOOD PHARMACY"],
+    ["Cedar Hollow Hospital - Discharge Medications"],
+    ["Visit summary - Juniper Ridge Oncology"],
+    ["Copperfield Lane Pharmacy - Patient Profile"],
+    ["Example Health Portal | Printed 12/20/2026"],
+    ["Tanglewood Family Practice Printed 12/15/2026"],
+    ["Maple Court Clinic - After Visit Summary  555-0156"],
+    ["Patient: Sam Sample"],
+    ["PATIENT: SAM SAMPLE"],
+    ["Patient: Pat Sample DOB 02/03/1948"],
+    ["Client: Mr. P. Sample"],
+    ["For: Mrs. Sam Sample"],
+    ["Medication report for J. Sample"],
+    ["Medications for Sam Sample"],
+    ["Profile: Sam Sample"],
+    ["Uncle Sam - medicines"],
+    ["Medication record - Sam Sample"],
+    ["Medication Reconciliation - Pat Sample - 10/30/2026"],
+    ["Grandpa Sam's meds (updated Dec 1)"],
+    ["CEDAR HOLLOW PHARMACY  (555) 014-2200", "Medication Profile for: Pat Sample"],
+    ["MyChart - Current Medications", "Patient: Sam Sample"],
+    ["Larkspur Neurology Associates", "Patient: T. Sample", "Printed 12/02/2026", "Medication list"],
+  ];
+  it.each(LETTERHEADS)("keeps the ticks under %j", (...head) => {
+    const rows = rowsOf(...head, ...THREE);
+    // It opens no row of its own, whatever numbers it holds.
+    expect(rows.map(({ reading }) => reading.values.name)).toEqual([
+      "Lisinopril",
+      "Atorvastatin",
+      "Metformin",
+    ]);
+    expect(rows.filter(({ doubt }) => doubt)).toEqual([]);
+  });
+
+  // A stop line hidden among a letterhead's lines holds the page: the third of five, where such a rule goes wrong,
+  // and first and last.
+  it.each(["Stopped 12/1", "Do not give", "All on hold per Dr. Lee", "Returned to pharmacy", "Old list"])(
+    "ticks nothing where %j stands among a letterhead's lines",
+    { timeout: 60_000 },
+    (stop) => {
+      const stacks = [
+        ["BRIARWOOD PHARMACY", "Patient: Sam Sample", "Printed 12/02/2026", "Medication list"],
+        [
+          "Cedar Hollow Hospital - Discharge Medications",
+          "Medications for Sam Sample",
+          "Page 1",
+          "Example Clinic",
+        ],
+        [
+          "MyChart - Current Medications",
+          "Profile: Sam Sample",
+          "Tanglewood Family Practice",
+          "Uncle Sam - medicines",
+        ],
+      ];
+      for (const full of stacks)
+        for (const at of [0, 2, 4]) {
+          const lines = [...full.slice(0, at), stop, ...full.slice(at)];
+          expect(sure(...lines, ...THREE), lines.join(" / ")).toEqual([]);
+        }
+    },
+  );
+
+  // A name is told by its place alone, so a word that may say what became of the medicines is never one, and
+  // a word in no name's place holds as any unknown word does.
+  it.each([
+    "RETURN PHARMACY",
+    "Returned Pharmacy",
+    "DISCARD CLINIC",
+    "Pharmacy Returns",
+    "Surgery Center Medications",
+    "Emergency Only Medications",
+    "Spare Medications",
+    "Hospice Comfort Medications",
+    "Do Not Resuscitate - Example Hospice",
+    "Patient: Deceased",
+    "Patient: Refuses All",
+    "PATIENT: REFUSES ALL",
+    "Patient: Refused All",
+    "Patient: Stopped Everything",
+    "Patient: Discharged Home",
+    "Patient: Passed Away",
+    "Patient: Take None",
+    "Patient: Allergic Sulfa",
+    "Patient: Sam Sample Deceased",
+    "Patient: Missing Doses",
+    "Profile: Finished Course",
+    "Client: Hold Everything",
+    "For: Discarded Pile",
+    "Mom Quit",
+    "Dad Refuses",
+    "Dr. Lee Cancelled",
+    "Medications: Old Bottles",
+    "Medications: Morning Only",
+    "Medications - Safe Disposal",
+    "Medication List - Do Not Give",
+    "Medication List - Not Taking",
+    "Medication List - Stop Taking",
+    "Medication List - Throw Away",
+    "Medication List - Morning Only",
+    "Medication List - Hospital Stay",
+    "MEDICATION LIST - SAFE HARBOR",
+    "Sam Sample - Medication list",
+    "Medications for Returned Bottles",
+    "MARIGOLD EXAMPLE PHARMACY - Weekly blister pack",
+    "Sunday Pharmacy",
+  ])("ticks nothing under %j", (title) => {
+    expect(sure(title, ...THREE)).toEqual([]);
+  });
+
+  it("holds a name's line between medicines, where it may head what follows", () => {
+    expect(sure(...KEPT, "Patient: Pat Sample", ...GONE)).toEqual([]);
+    expect(sure(...KEPT, "BRIARWOOD PHARMACY", ...GONE)).toEqual([]);
+  });
+
+  it("holds a list that names two people, and one named beside a family's word for someone", () => {
+    expect(sure("Patient: Sam Sample", "Patient: Pat Sample", ...THREE)).toEqual([]);
+    expect(sure("Dad's meds", "Patient: Sam Sample", ...THREE)).toEqual([]);
+    // One person named twice is one.
+    expect(sure("Patient: Sam Sample", "Medications for Sam Sample", ...THREE)).toHaveLength(3);
+  });
+
+  it("takes no medicine for a letterhead: a listed name or a strength makes the line a medicine's", () => {
+    expect(sure("Aspirin Clinic 555-0156", ...THREE)).not.toHaveLength(3);
+    const rows = rowsOf("Example Health 500 mg", ...THREE);
+    expect(rows).toHaveLength(4);
+  });
+});

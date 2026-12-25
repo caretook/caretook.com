@@ -539,20 +539,173 @@ const isPlainHeading = (text: string): boolean => {
   const set = text.split(/\s+[-–—|·]\s+/).filter((part) => part.trim());
   return set.length > 1 ? set.every(plainTitle) : plainTitle(text);
 };
+/** Whether a word is a title's own: what the medicines are, whose, which list, a month, a family's word. */
+const titleWord = (part: string) => {
+  const word = foldSearchText(part.replace(/['’]s$/iu, ""));
+  // A day of the week over rows says how often ("Sunday meds"): never plain.
+  if (WEEKDAYS.has(word) || WEEKDAYS.has(word.replace(/s$/, ""))) return false;
+  return HEADING_PLAIN.has(word) || CALENDAR.has(word) || CALENDAR.has(word.replace(/s$/, ""));
+};
 const plainTitle = (text: string) => {
   // "5th", "2nd": a number's ending is no word.
-  const wordsIn = (line: string) =>
-    [...line.matchAll(/(?<![\p{L}\d])\p{L}[\p{L}'’]*/gu)].map(([part]) => part);
-  const fold = (part: string) => foldSearchText(part.replace(/['’]s$/iu, ""));
-  const known = (part: string) => {
-    const word = fold(part);
-    // A day of the week over rows says how often ("Sunday meds"): never plain.
-    if (WEEKDAYS.has(word) || WEEKDAYS.has(word.replace(/s$/, ""))) return false;
-    return HEADING_PLAIN.has(word) || CALENDAR.has(word) || CALENDAR.has(word.replace(/s$/, ""));
-  };
-  const parts = wordsIn(text);
+  const parts = [...text.matchAll(/(?<![\p{L}\d])\p{L}[\p{L}'’]*/gu)].map(([part]) => part);
   // A number with no word may be an hour.
-  return (parts.length > 0 || !/\d/.test(text)) && parts.every(known);
+  return (parts.length > 0 || !/\d/.test(text)) && parts.every(titleWord);
+};
+
+/** What a place that prints a list calls itself: its own name stands before one of these. */
+const PLACE_WORDS = new Set(
+  (
+    "pharmacy drugs drug apothecary rx clinic clinics hospital medical center centre health healthcare care " +
+    "hospice nursing rehabilitation rehab practice family internal community regional general memorial " +
+    "university associates group partners physicians department emergency mail " +
+    "delivery co inc llc senior medicine"
+  ).split(" "),
+);
+/** A patient's own page on the web: it has no name before it, and says nothing of the medicines. */
+const PORTAL_WORDS = new Set("portal mychart myhealth".split(" "));
+/** A kind of medicine a clinic practises, by its ending: "Neurology", "Geriatrics", "Orthopedics". */
+const SPECIALTY = /(?:ology|iatry|iatrics|pedics)$/;
+/** More that a letterhead prints beside its names: what the sheet is, and the labels of its numbers. */
+const LETTER_PLAIN = new Set(
+  "instructions report printout online information copy continued phone ph tel fax mrn dob id no number acct account".split(
+    " ",
+  ),
+);
+/** A label a person's full name follows: whose list it is. */
+const PERSON_LABEL = new Set("patient client resident customer cust member name for re attn".split(" "));
+/** A title one name is enough after. A doctor's name is nobody's list. */
+const PERSON_TITLE = new Set("mr mrs ms miss mx dr".split(" "));
+/** A family's word for someone, which their first name may follow: "Aunt Winifred", "Grandpa Lou's". */
+const FAMILY_TITLE = new Set([
+  ...FAMILY_WORDS,
+  ..."aunt auntie uncle cousin grandmother grandfather gran sis sister brother".split(" "),
+]);
+/**
+ * A word that is never taken for a name, though it is written large in a name's place: one that may say what
+ * became of the medicines ("RETURN PHARMACY", "Patient: Refuses All", "Prepared for Safe Disposal"), and any
+ * word that ends as a deed does ("Returned", "Missing"). It holds a "Fleming" for a look too: a fair price.
+ */
+const NOT_A_NAME =
+  /^(?:pre\b.*|post\b.*|non\b.*|pre-?admi\p{L}*|in-?patient|out-?patient|return\p{L}*|discard\p{L}*|dispos\p{L}*|destroy\p{L}*|void\p{L}*|recall\p{L}*|refus\p{L}*|declin\p{L}*|den(?:y|ies|ial)|unused|leftover\p{L}*|empty|trash|garbage|bin|avoid\p{L}*|allerg\p{L}*|prior|before|after|until|till|since|fail\p{L}*|deceas\p{L}*|dead|died|only|all|any|every|some|never|not|no|non|safe|take|takes|took|back|away|out|done|over|bad|wrong|expir\p{L}*|surgery|stock|sale|free|extra|spare|weekly|daily|nightly|monthly|morning|evening|night|noon|bedtime|prn|needed)$/iu;
+/** How a deed ends ("Returned", "Missing"): such a word is no name, and a "Winifred" waits with it. */
+const DEED = /(?:ed|ing)$/iu;
+/** The numbers a letterhead prints: a day, an hour, a phone, a shop's or a record's number, a web address. */
+const LETTER_NUMBERS =
+  /https?:\/\/\S+|www\.\S+|\(?\b\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}\b|\b\d{3}[-.]\d{4}\b|\b\d{1,2}[/.-]\d{1,2}(?:[/.-]\d{2,4})?\b|\b\d{1,2}:\d{2}(?:\s*[ap]\.?m\b\.?)?|#\s*\d+|\b(?:19|20)\d{2}\b|(?<=\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\p{L}*\.?\s+)\d{1,2}\b|(?<=\b(?:mrn|id|acct|account|no)\b\.?:?\s*)[\p{L}\d-]*\d[\p{L}\d-]*/giu;
+/**
+ * Whether a line over a page's first medicine is PROVED a letterhead: who printed the sheet, what it is called
+ * and whose it is. Every word must be a title's own, a place's word, or a name standing where a name belongs:
+ * up to three words written large straight before a place's word ("Cedar Hollow Hospital"; a place's word with
+ * no name before it is no place: "Hospital medications" may be those he had there), a full name after
+ * "Patient:" or "for", one after "Mrs." or a family's word. A name is told by its place and never by a list, so
+ * any word that may say a stop, a change, a pointing or a "can't have" is none. An unknown word anywhere else
+ * holds the page as before. It gives the people named as the list's owners.
+ */
+const letterhead = (line: string): { owners: string[] } | null => {
+  if (saysChange(line)) return null;
+  const caps = !/\p{Ll}/u.test(line);
+  const owners: string[] = [];
+  const bare = line.replace(/\bafter[- ]visit summary\b/giu, "summary").replace(LETTER_NUMBERS, " | ");
+  if (/\d/.test(bare)) return null;
+  const nameAt = (part: string | undefined): part is string =>
+    part !== undefined &&
+    (caps || /^\p{Lu}/u.test(part)) &&
+    !NOT_A_NAME.test(part) &&
+    !DEED.test(part) &&
+    !TELLS.test(part) &&
+    !POINTS.test(part);
+  const wordsOf = (text: string) =>
+    [...text.matchAll(/\p{L}[\p{L}'’-]*/gu)].map(([part]) => part.replace(/['’]s$/iu, ""));
+  const segments = bare
+    .split(/\s+[-–—|·•]+\s+|\s*[|,;()]\s*|\s{2,}/u)
+    .filter((segment) => /\p{L}/u.test(segment));
+  /** A part before this one was a title's own words and nothing else. */
+  let titled = false;
+  for (const segment of segments) {
+    const parts = wordsOf(segment);
+    const fold = (part: string) => foldSearchText(part);
+    const placed = (part: string) => PLACE_WORDS.has(fold(part)) || SPECIALTY.test(fold(part));
+    /** Any word a rule knows: it is that word, and no name. */
+    const known = (part: string) =>
+      titleWord(part) ||
+      PORTAL_WORDS.has(fold(part)) ||
+      LETTER_PLAIN.has(fold(part)) ||
+      PERSON_LABEL.has(fold(part)) ||
+      PERSON_TITLE.has(fold(part)) ||
+      FAMILY_TITLE.has(fold(part));
+    const named = (part: string | undefined): part is string =>
+      part !== undefined && (/^\p{Lu}$/u.test(part) || (nameAt(part) && !known(part) && !placed(part)));
+    // A full name after a title's own words and a colon ("Profile: Sam Sample").
+    const colon = /^([^:]*):\s*([^:]+)$/u.exec(segment);
+    if (colon) {
+      const [before, after] = [wordsOf(colon[1]!), wordsOf(colon[2]!)];
+      if (
+        before.length > 0 &&
+        before.every(known) &&
+        !before.some((part) => WEEKDAYS.has(fold(part))) &&
+        after.length >= 2 &&
+        after.length <= 4 &&
+        after.every((part) => named(part)) &&
+        after.some((part) => part.length > 1)
+      ) {
+        owners.push(fold(after.join(" ")));
+        continue;
+      }
+    }
+    // A full name alone between marks, after a title ("Medication record - Sam Sample"): two or three words
+    // written as names, and only where small letters tell a name from a word.
+    if (
+      titled &&
+      !caps &&
+      parts.length >= 2 &&
+      parts.length <= 3 &&
+      parts.every(named) &&
+      parts.some((part) => part.length > 1)
+    ) {
+      owners.push(fold(parts.join(" ")));
+      continue;
+    }
+    titled ||= parts.length > 0 && parts.every(titleWord);
+    let at = 0;
+    while (at < parts.length) {
+      const part = parts[at]!;
+      const word = fold(part);
+      if (WEEKDAYS.has(word) || WEEKDAYS.has(word.replace(/s$/, ""))) return null;
+      const label = PERSON_LABEL.has(word);
+      const title = PERSON_TITLE.has(word);
+      const family = FAMILY_TITLE.has(word);
+      if (label || title || family) {
+        let end = at + 1;
+        while (named(parts[end]) && end - at <= 4) end++;
+        const names = parts.slice(at + 1, end);
+        const full = names.filter((name) => name.length > 1).length;
+        // A label wants a full name ("Patient: Deceased" is none); a family's word takes one name at most.
+        if (names.length > 0) {
+          if (full === 0 || names.length > (family ? 1 : 4) || (label && names.length < 2)) return null;
+          if (word !== "dr") owners.push(fold([...(family ? [part] : []), ...names].join(" ")));
+          at = end;
+          continue;
+        }
+        if (title) return null;
+        if (!known(part)) return null;
+        at++;
+        continue;
+      }
+      if (known(part)) {
+        at++;
+        continue;
+      }
+      // A place's own name: up to three words written large, straight before the place's word.
+      let end = at;
+      while (end - at < 3 && nameAt(parts[end]) && !known(parts[end]!) && !placed(parts[end]!)) end++;
+      if (end === at || !parts[end] || !placed(parts[end]!)) return null;
+      at = end + 1;
+      // "Cedar Hollow Family Medicine Associates": the place's words go on.
+      while (parts[at] && placed(parts[at]!)) at++;
+    }
+  }
+  return { owners };
 };
 
 /** How many times in a day or a week, said outright: twice on one row is two answers. */
@@ -1424,10 +1577,18 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
       REACH.test(row.text) &&
       strengthIn(row.text) === null &&
       !words(row.text).some((word) => listed(word) || formOf(word));
-    const started = begins && !goesOn && !pageNote(row.text) && !reaches(row) && !labelled && !reached;
+    // Nor does a line proved a letterhead ("Example Family Practice Printed 12/15/2026").
+    const headed = !begun && row.cells.length === 1 && letterheaded(row.text);
+    const started =
+      begins && !goesOn && !pageNote(row.text) && !reaches(row) && !labelled && !reached && !headed;
     begun ||= started;
     return started;
   };
+  /** A line proved a letterhead that names no medicine and says no strength or form. */
+  const letterheaded = (said: string) =>
+    strengthIn(said) === null &&
+    !words(said).some((word) => listed(word) || formOf(word)) &&
+    letterhead(said) !== null;
   /** How to reach someone ("Nurse line (555) 555-0142"): no medicine, and no line of the one over it. */
   const reaches = (row: PageRow) =>
     row.cells.length === 1 &&
@@ -2231,6 +2392,8 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
   /** The harmless lines that say whose list it is. */
   /** Whose each owned list is, with the line that says so: the same person twice is one. */
   const owners = new Map<string, string>();
+  /** The people a letterhead names as the list's, each with the line that names them. */
+  const headedFor = new Map<string, string>();
   /** The lines with a medicine somewhere under them: each may head it. */
   const overEntry = new Set<string>();
   /** No row of this page is sure, and why: the line that says a state, or the one no row took. */
@@ -2840,6 +3003,8 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
         !STOP_HEAD.test(one.other.text) &&
         !STOPPED_MANY.test(one.other.text) &&
         !reachOnly(one.other.text, listed) &&
+        // A letterhead's day or number over the page's first medicine is no strength.
+        !(!foundOn.includes(pageOf(one.other)) && letterheaded(one.other.text)) &&
         ofMedicine(one.other.text)
       ) {
         unread.push(one.other.text);
@@ -2861,6 +3026,7 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
           saysChange(said) ||
           POINTS.test(said);
         if (inPart === "allergies" || kind === "allergies") allergic.push({ page: pageOf(one.other), said });
+        let headed: ReturnType<typeof letterhead> = null;
         const harmless =
           // What a page's note cut off from the medicine over it is of no harmless kind, under whatever part.
           !cut &&
@@ -2897,8 +3063,10 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
                 said.replace(/#\s*\d{3,}/g, " ").replace(/\bon the \d{1,2}(?:st|nd|rd|th)\b/gi, " "),
               ) &&
               !words(said).some(listed) &&
-              // And every word of it is a title's own: "Throw away" over a list says what no rule reads.
-              isPlainHeading(said.replace(LEAD, ""))));
+              // And every word of it is a title's own: "Throw away" over a list says what no rule reads. Or
+              // it is proved a letterhead: who printed the sheet and whose it is.
+              (isPlainHeading(said.replace(LEAD, "")) || (headed = letterhead(said)) !== null)));
+        for (const owner of harmless ? (headed?.owners ?? []) : []) headedFor.set(owner, said.trim());
         // A heading or a title only: a page's foot says "your" of no list ("Keep this for your records").
         if (
           harmless &&
@@ -3322,6 +3490,12 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
   }
   // Two lists on one page, each headed as someone's ("Mom's meds", "Dad's meds"): whose is each row? All wait.
   if (owners.size > 1) for (const page of new Set(foundOn)) untie(page, "unread", ...owners.values());
+  // So do two people named over it ("Patient: Sam Sample", "Patient: Pat Sample"), or one named beside a list
+  // headed as a family calls someone ("Dad's meds").
+  const called = [...owners].filter(([owner]) => FAMILY_WORDS.includes(owner)).map(([, said]) => said);
+  if (headedFor.size > 1 || (headedFor.size > 0 && called.length > 0))
+    for (const page of new Set(foundOn))
+      untie(page, "unread", ...new Set([...headedFor.values(), ...called]));
   // What holds one page of a PDF holds them all: a line at a page's top may be the last page's end ("Throw away"
   // over the second page's rows), and a note alone on a page speaks of the rows there are.
   for (const [page, why] of [...untied]) {

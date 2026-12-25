@@ -168,7 +168,6 @@ const PORTAL_ROWS: readonly FixtureRow[] = [
       form: "tablet",
       directions: "Take 1 tablet (10 mg total) by mouth daily.",
     },
-    doubt: "page",
   },
   {
     values: {
@@ -177,7 +176,6 @@ const PORTAL_ROWS: readonly FixtureRow[] = [
       form: "tablet",
       directions: "Take 1 tablet by mouth twice daily with breakfast and supper.",
     },
-    doubt: "page",
     // "(GLUCOPHAGE)", between the name and its strength, is its brand.
   },
   {
@@ -187,7 +185,6 @@ const PORTAL_ROWS: readonly FixtureRow[] = [
       form: "tablet",
       directions: "Take 1 tablet by mouth at bedtime.",
     },
-    doubt: "page",
   },
   {
     values: {
@@ -196,7 +193,6 @@ const PORTAL_ROWS: readonly FixtureRow[] = [
       form: "inhaler",
       directions: "Inhale 2 puffs every 4 hours as needed for wheezing.",
     },
-    doubt: "page",
   },
 ];
 
