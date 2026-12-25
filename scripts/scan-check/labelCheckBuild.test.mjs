@@ -16,7 +16,9 @@ test("GitHub's build of the label check runs on the free runner, for one branch 
   // Never for a pull request: a stranger's branch would run it.
   expect(workflow).not.toMatch(/pull_request/);
   expect(workflow).toMatch(/workflow_dispatch:/);
-  expect(workflow).toMatch(/push:\n {4}branches:\n {6}- prd\/scan-displays\n/);
+  expect(workflow).toMatch(
+    /push:\n {4}branches:\n {6}- prd\/scan-displays\n {6}- try\/scan-displays-devices\n/,
+  );
   expect(workflow).not.toMatch(/secrets\./);
   expect(workflow).toMatch(/permissions:\n {2}contents: read\n/);
 });

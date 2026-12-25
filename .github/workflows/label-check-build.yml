@@ -20,6 +20,8 @@ on:
   push:
     branches:
       - prd/scan-displays
+      # On this try branch only: tonight's try is built from it (never merged).
+      - try/scan-displays-devices
 
 permissions:
   contents: read
