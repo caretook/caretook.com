@@ -1,0 +1,132 @@
+import type { ScannedMedication } from "@caretook/data/domain";
+import type { PickableProvider } from "../providers/providerPicker";
+import type { RefillCurrent } from "./refillUpdate";
+
+import { expect, it } from "vitest";
+import { refillUpdate } from "./refillUpdate";
+
+// All made up.
+const LABEL: ScannedMedication = {
+  name: "Lisinopril",
+  nameRead: null,
+  strength: "10 mg",
+  form: "tablet",
+  directions: "Take 1 tablet by mouth daily",
+  quantity: null,
+  refillsLeft: null,
+  rxNumber: null,
+  lastFilledOn: null,
+  type: "prescription",
+  schedule: null,
+  prescriberName: null,
+  pharmacyName: null,
+};
+
+const HERE: RefillCurrent = {
+  id: "med-1",
+  name: "Lisinopril",
+  strength: "10 MG",
+  refillsLeft: 3,
+  lastFilledOn: "2026-10-02",
+  rxNumber: "7000001",
+  quantity: "30",
+  pharmacyId: "elm",
+};
+
+const pharmacy = (id: string, name: string): PickableProvider => ({
+  id,
+  name,
+  type: "pharmacy",
+  specialty: null,
+  placeIds: [],
+  status: "current",
+  isPrimary: false,
+  deletedAt: null,
+});
+const CONTACTS = [pharmacy("elm", "Elm Street Pharmacy"), pharmacy("oak", "Oak Example Pharmacy")];
+
+it("answers the one match with what the label says anew, and nothing else", () => {
+  const label = {
+    ...LABEL,
+    refillsLeft: 2,
+    lastFilledOn: "2026-11-03",
+    rxNumber: "7000001",
+    directions: "x",
+  };
+  expect(refillUpdate(label, [HERE], CONTACTS)).toEqual({
+    id: "med-1",
+    name: "Lisinopril",
+    changes: [
+      { field: "refillsLeft", from: "3", to: "2" },
+      { field: "lastFilledOn", from: "2026-10-02", to: "2026-11-03" },
+    ],
+    patch: { refillsLeft: 2, lastFilledOn: "2026-11-03" },
+    before: { refillsLeft: 3, lastFilledOn: "2026-10-02" },
+  });
+});
+
+it("answers no change for the same values, however they are spaced, and for what the label lacks", () => {
+  const same = {
+    ...LABEL,
+    refillsLeft: 3,
+    lastFilledOn: "2026-10-02",
+    rxNumber: " 7000001 ",
+    quantity: "30",
+  };
+  expect(refillUpdate(same, [HERE], CONTACTS)).toMatchObject({ id: "med-1", changes: [], patch: {} });
+  expect(refillUpdate(LABEL, [HERE], CONTACTS)).toMatchObject({ changes: [], patch: {} });
+});
+
+it("counts no refills left as a value, and fills what the medication had none of", () => {
+  const bare = { ...HERE, refillsLeft: null, rxNumber: null, quantity: null };
+  const label = { ...LABEL, refillsLeft: 0, rxNumber: "7000002", quantity: "90 tablets" };
+  expect(refillUpdate(label, [bare], CONTACTS)).toMatchObject({
+    changes: [
+      { field: "refillsLeft", from: null, to: "0" },
+      { field: "rxNumber", from: null, to: "7000002" },
+      { field: "quantity", from: null, to: "90 tablets" },
+    ],
+    patch: { refillsLeft: 0, rxNumber: "7000002", quantity: "90 tablets" },
+    before: { refillsLeft: null, rxNumber: null, quantity: null },
+  });
+});
+
+it("matches where one side says no strength, and by a brand's name", () => {
+  expect(refillUpdate({ ...LABEL, strength: null }, [HERE], CONTACTS)?.id).toBe("med-1");
+  expect(refillUpdate(LABEL, [{ ...HERE, strength: null }], CONTACTS)?.id).toBe("med-1");
+  expect(refillUpdate(LABEL, [{ ...HERE, name: "Lisinopril (Examplol)" }], CONTACTS)?.name).toBe(
+    "Lisinopril (Examplol)",
+  );
+});
+
+it("answers null for no match, two matches, another strength or a stopped medication", () => {
+  expect(refillUpdate(LABEL, [], CONTACTS)).toBeNull();
+  expect(refillUpdate(LABEL, [{ ...HERE, name: "Metformin" }], CONTACTS)).toBeNull();
+  expect(refillUpdate(LABEL, [HERE, { ...HERE, id: "med-2" }], CONTACTS)).toBeNull();
+  expect(refillUpdate(LABEL, [{ ...HERE, strength: "20 mg" }], CONTACTS)).toBeNull();
+  expect(refillUpdate(LABEL, [{ ...HERE, status: "discontinued" }], CONTACTS)).toBeNull();
+  expect(refillUpdate({ ...LABEL, name: "" }, [HERE], CONTACTS)).toBeNull();
+  // The stopped one is no second match.
+  expect(refillUpdate(LABEL, [HERE, { ...HERE, id: "med-2", status: "completed" }], CONTACTS)?.id).toBe(
+    "med-1",
+  );
+});
+
+it("changes the pharmacy only to the one contact of that name", () => {
+  expect(refillUpdate({ ...LABEL, pharmacyName: "Oak Example Pharmacy" }, [HERE], CONTACTS)).toMatchObject({
+    changes: [{ field: "pharmacy", from: "Elm Street Pharmacy", to: "Oak Example Pharmacy" }],
+    patch: { pharmacyId: "oak" },
+    before: { pharmacyId: "elm" },
+  });
+  expect(refillUpdate({ ...LABEL, pharmacyName: "Elm Street Pharmacy" }, [HERE], CONTACTS)?.changes).toEqual(
+    [],
+  );
+  // No contact of that name, and two of it: left out.
+  expect(
+    refillUpdate({ ...LABEL, pharmacyName: "Maple Example Pharmacy" }, [HERE], CONTACTS)?.changes,
+  ).toEqual([]);
+  const twins = [...CONTACTS, pharmacy("oak-2", "Oak Example Pharmacy")];
+  expect(refillUpdate({ ...LABEL, pharmacyName: "Oak Example Pharmacy" }, [HERE], twins)?.changes).toEqual(
+    [],
+  );
+});
