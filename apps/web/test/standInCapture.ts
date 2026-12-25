@@ -36,6 +36,9 @@ export const capture = {
   buzzes: 0,
   /** The camera's picture is held still, reading nothing. */
   held: false,
+  /** The still the running camera gives (a JPEG, base64), or null: it can take none. */
+  photo: null as string | null,
+  photos: 0,
   reset: () => {
     listeners.clear();
     Object.assign(capture, {
@@ -46,6 +49,8 @@ export const capture = {
       settingsOpened: 0,
       buzzes: 0,
       held: false,
+      photo: null,
+      photos: 0,
     });
     Object.assign(capture, {
       windows: [],
@@ -99,6 +104,12 @@ const PLUGIN = {
   stop: () => Promise.resolve(void (capture.running = false)),
   hold: () => Promise.resolve(void (capture.held = true)),
   resume: () => Promise.resolve(void (capture.held = false)),
+  photo: () => {
+    capture.photos++;
+    return Promise.resolve(
+      capture.running && capture.photo ? { data: capture.photo, width: 0, height: 0 } : { failed: "none" },
+    );
+  },
   openSettings: () => Promise.resolve(void capture.settingsOpened++),
   buzz: () => Promise.resolve(void capture.buzzes++),
   readPicture: () => {

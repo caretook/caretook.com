@@ -1,0 +1,191 @@
+import type { DisplayKind } from "@caretook/data/domain";
+
+import { labelWords, scan as scanText } from "@caretook/data/i18n";
+import { vital } from "@caretook/data/labels/vitals";
+import { Camera } from "lucide-react";
+import { useId, useRef, useState } from "react";
+import { ScanDialog } from "~/components/scan/ScanDialog";
+import { ScanStatus } from "~/components/scan/ScanScreen";
+import { Button, ChipGroup } from "~/components/ui";
+import { useText } from "~/lib/i18n/useText";
+import { useWords } from "~/lib/i18n/useWords";
+import { takePhoto } from "~/lib/native/textCapture";
+import { cutToOutline } from "~/lib/scan/displayPicture";
+import { useCapture } from "~/lib/scan/useCapture";
+
+/** Each kind of device by the vital it reads: the names a person knows from the vitals form. */
+const VITAL_OF = {
+  cuff: "bloodPressure",
+  oximeter: "spo2",
+  thermometer: "temperature",
+  scale: "weight",
+} as const satisfies Record<DisplayKind, keyof typeof vital>;
+
+/**
+ * The outline's shape for each kind of device, in parts of the camera's picture: round the device's face, so
+ * its screen comes to about half the picture. A thermometer's is round its screen and a little of its body: the
+ * tip passes out between the corners. With no kind known, a plain one.
+ */
+const SHAPES: Record<DisplayKind | "any", { width: number; height: number }> = {
+  cuff: { width: 0.62, height: 0.9 },
+  oximeter: { width: 0.8, height: 0.56 },
+  thermometer: { width: 0.84, height: 0.38 },
+  scale: { width: 0.8, height: 0.5 },
+  any: { width: 0.62, height: 0.6 },
+};
+
+const CORNERS = [
+  "top-0 left-0 rounded-tl-2xl border-t-[3px] border-l-[3px]",
+  "top-0 right-0 rounded-tr-2xl border-t-[3px] border-r-[3px]",
+  "bottom-0 left-0 rounded-bl-2xl border-b-[3px] border-l-[3px]",
+  "right-0 bottom-0 rounded-br-2xl border-r-[3px] border-b-[3px]",
+];
+
+/**
+ * The camera for a device's screen: the live picture with four corners to fill with the device, one line that
+ * says so, and Take a photo. The photo is taken here, from the live picture, and only the part the corners held
+ * (with a little room) is handed on, so the device is large in it. With no kind from the place that opened it,
+ * one tap on a chip says which reading it is and the corners take that device's shape; untapped, the reader is
+ * left to tell. `missed`: the last photo wasn't read, said in the band, with one line on what reads better.
+ *
+ * Where the live camera can't run (refused, or it stopped), Take a photo opens the phone's own camera and the
+ * photo is handed on whole. Nothing here is kept: the photo lives in memory with whoever is handed it.
+ */
+export function DisplayCamera({
+  known,
+  kinds,
+  missed = false,
+  onPhoto,
+  onCancel,
+}: {
+  /** The place says which device (the vitals form opened for one reading). */
+  known?: DisplayKind;
+  /** The kinds a person may pick from: those that can be scanned here. */
+  kinds: readonly DisplayKind[];
+  missed?: boolean;
+  onPhoto: (picture: Blob, kind: DisplayKind | undefined) => void;
+  onCancel: () => void;
+}) {
+  const t = useText(scanText);
+  const words = useWords();
+  const titleId = useId();
+  const [picked, setPicked] = useState<DisplayKind>();
+  const kind = known ?? picked ?? (kinds.length === 1 ? kinds[0] : undefined);
+  const [taking, setTaking] = useState(false);
+  /** The live camera gave no photo: said once, and the phone's own camera is the way on. */
+  const [noPhoto, setNoPhoto] = useState(false);
+  const { windowRef, state } = useCapture({ on: true, fast: true, onText: () => {} });
+  const outline = useRef<HTMLDivElement>(null);
+  const own = useRef<HTMLInputElement>(null);
+  const running = state === "running";
+  const stopped = typeof state === "object";
+  const shape = SHAPES[kind ?? "any"];
+  const name = (one: DisplayKind) => labelWords({ vital }, VITAL_OF[one], words);
+
+  const take = async () => {
+    const view = windowRef.current?.getBoundingClientRect();
+    const at = outline.current?.getBoundingClientRect();
+    if (!running || noPhoto || !view || !at) return own.current?.click();
+    setTaking(true);
+    try {
+      const photo = await takePhoto();
+      if (!photo) return setNoPhoto(true);
+      const box = { x: at.x - view.x, y: at.y - view.y, width: at.width, height: at.height };
+      onPhoto(await cutToOutline(photo, view, box), kind);
+    } catch {
+      setNoPhoto(true);
+    } finally {
+      setTaking(false);
+    }
+  };
+
+  return (
+    <ScanDialog titleId={titleId} behind ownFocus data-scan-screen="display" onCancel={onCancel}>
+      <div className="flex h-full flex-col landscape:flex-row">
+        <div
+          ref={windowRef}
+          className={`relative flex h-[clamp(12.5rem,100dvh-20rem-env(safe-area-inset-bottom),55dvh)] shrink-0 flex-col landscape:h-full landscape:w-1/2 ${running ? "" : "bg-neutral"}`}
+        >
+          <div className="relative min-h-0 grow">
+            {running && (
+              <div
+                ref={outline}
+                aria-hidden="true"
+                data-display-outline={kind ?? ""}
+                className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 motion-safe:transition-[width,height] motion-safe:duration-200"
+                style={{ width: `${shape.width * 100}%`, height: `${shape.height * 100}%` }}
+              >
+                {CORNERS.map((corner) => (
+                  <span
+                    key={corner}
+                    className={`absolute size-8 border-white drop-shadow-[0_0_2px_rgb(0_0_0/0.6)] ${corner}`}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+          {!stopped && (
+            <p
+              role="status"
+              data-scan-band=""
+              className="bg-neutral/80 text-neutral-content w-full px-4 py-2 text-sm"
+            >
+              {missed ? t("display.notRead") : t("display.fill")}
+            </p>
+          )}
+        </div>
+        <div className="bg-base-100 flex min-h-0 grow flex-col">
+          <div className="min-h-0 grow space-y-2 overflow-y-auto px-4 pt-2">
+            {/* What reads better, in plain words, first under the picture: only after a photo that wasn't read. */}
+            {missed && <p data-display-better="">{t("display.better")}</p>}
+            <h2 id={titleId} className="text-lg font-semibold">
+              {known ? name(known) : kinds.length > 1 ? t("display.which") : t("display.title")}
+            </h2>
+            {!known && kinds.length > 1 && (
+              <ChipGroup
+                label={t("display.which")}
+                actions={kinds.map((one) => ({
+                  id: one,
+                  label: name(one),
+                  pressed: picked === one,
+                  onPress: () => setPicked(one),
+                }))}
+              />
+            )}
+            {stopped && (
+              <ScanStatus note={{ kind: "stopped", why: state.failed }} words={NO_WORDS} pasted={false} />
+            )}
+            {noPhoto && <p role="status">{t("display.noPhoto")}</p>}
+          </div>
+          <div className="flex items-center justify-end gap-2 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))]">
+            {/* The phone's own camera: the way on where the live one can't run. Its photo is handed on whole. */}
+            <input
+              ref={own}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              hidden
+              data-display-own=""
+              onChange={(e) => {
+                const one = e.target.files?.[0];
+                e.target.value = "";
+                if (one) onPhoto(one, kind);
+              }}
+            />
+            <Button onClick={onCancel}>{t("cancel")}</Button>
+            <Button
+              variant="primary"
+              icon={Camera}
+              disabled={taking || state === "starting"}
+              onClick={() => void take()}
+            >
+              {t("photo")}
+            </Button>
+          </div>
+        </div>
+      </div>
+    </ScanDialog>
+  );
+}
+
+const NO_WORDS = { nothing: "" };

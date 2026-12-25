@@ -70,6 +70,7 @@ type TextCapturePlugin = {
   stop(): Promise<void>;
   hold(): Promise<void>;
   resume(): Promise<void>;
+  photo(): Promise<{ data: string; width: number; height: number } | Failed>;
   readPicture(options: { data: string; fast: boolean; languages: ReadLanguage[] }): Promise<Seen | Failed>;
   readPdf(options: {
     data: string;
@@ -202,6 +203,22 @@ export async function holdCapture(held: boolean): Promise<void> {
     await (held ? TextCapture.hold() : TextCapture.resume());
   } catch (error) {
     console.warn("The camera's picture wasn't held", errorKind(error));
+  }
+}
+
+/**
+ * One still from the running camera, as a JPEG: what the page draws over the live view aims it. In memory only.
+ * Nothing on a phone, or in an app, that can't take one (an iPhone before iOS 17, Android, an older app).
+ */
+export async function takePhoto(): Promise<Blob | null> {
+  if (!isNativeApp()) return null;
+  try {
+    const taken = await (await loadCapture()).TextCapture.photo();
+    if ("failed" in taken || !taken.data) return null;
+    const bytes = Uint8Array.from(atob(taken.data), (char) => char.charCodeAt(0));
+    return new Blob([bytes], { type: "image/jpeg" });
+  } catch {
+    return null;
   }
 }
 
