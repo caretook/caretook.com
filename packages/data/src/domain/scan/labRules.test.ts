@@ -963,15 +963,16 @@ describe("a table with its dates down the side", () => {
     expect(
       read("Draw day\tSodium (mmol/L)\tPotassium (mmol/L)", "3 Dec 26\t140\t4.1", "03/04/2026\t138\t4.4"),
     ).toEqual([
-      "Sodium | 140 | mmol/L | 2026-12-03 | ",
-      "Potassium | 4.1 | mmol/L | 2026-12-03 | ",
-      "Sodium | 138 | mmol/L | 2026-03-04 | ",
-      "Potassium | 4.4 | mmol/L | 2026-03-04 | ",
+      // Under a heading nobody knows a date is nobody's proved day: its rows are for a look.
+      "Sodium | 140 | mmol/L |  | unsure",
+      "Potassium | 4.1 | mmol/L |  | unsure",
+      "Sodium | 138 | mmol/L |  | unsure",
+      "Potassium | 4.4 | mmol/L |  | unsure",
     ]);
     expect(read("Draw day\tSodium\tPotassium", "3 Dec 26\t140\t4.1")).toEqual([]);
     expect(read("Draw day\tSodium\tPotassium", "\tmmol/L\tmmol/L", "3 Dec 26\t140\t4.1")).toEqual([
-      "Sodium | 140 | mmol/L | 2026-12-03 | ",
-      "Potassium | 4.1 | mmol/L | 2026-12-03 | ",
+      "Sodium | 140 | mmol/L |  | unsure",
+      "Potassium | 4.1 | mmol/L |  | unsure",
     ]);
     expect(read("Collected\tSodium mmol/L\tHemoglobin A1c %", "03-Dec-26\t140\t6.8")).toEqual([
       "Sodium | 140 | mmol/L | 2026-12-03 | ",

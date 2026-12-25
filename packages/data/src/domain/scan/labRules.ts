@@ -138,7 +138,7 @@ const hasSpanishDate = (lines: readonly { text: string }[]) => {
 /** What names a date on a report, the surest first: when the sample was taken, when it was reported, a bare "Date". */
 const DATE_NAMES: readonly string[][] = [
   [
-    "(?:date |date and time |specimen |sample )?(?:collected|collection|drawn|taken)(?: date| time| on| at| date time| date and time)*|date of (?:collection|service|test|exam|specimen)|(?:collection|specimen|sample|test|service|draw|exam) date(?: time)?|coll(?:d|\\.)?(?: ?(?:dt|date))?|cltd|clct",
+    "(?:date |date and time |specimen |sample )?(?:collected|collection|drawn|taken)(?: date| time| on| at| date time| date and time)*|date of (?:collection|test|exam|specimen)|(?:collection|specimen|sample|test|draw|exam) date(?: time)?|coll(?:d|\\.)?(?: ?(?:dt|date))?|cltd|clct",
     "fecha (?:y hora )?de (?:la )?(?:toma|recoleccion|extraccion|muestra|obtencion|examen|estudio|analisis|coleccion|recogida)(?: de (?:la )?muestra)?|toma de (?:la )?muestra|recolectad[oa](?: el)?|fecha de la prueba|f\\.? ?(?:de )?(?:extr|extraccion|toma|muestra)",
   ],
   [
@@ -180,7 +180,19 @@ function datesIn(rows: readonly PageRow[]): Dated[] {
         // "Next test date", "Last collected": the words before the name say it is another day's.
         if (inLine && NOT_THE_DAY.test(inLine.input.slice(0, inLine.index + 1))) continue;
         if (inLine) {
-          found.push({ rank, row: at, day: labDay(inLine[1]!) });
+          // A word for the taking inside a sentence ("compared with specimen collected 01/15/2026") names
+          // no day: only one at a label's place does, which starts its cell, follows a date or a number, or
+          // has a colon before its date.
+          const starts = inLine.index + (/^\p{L}/u.test(inLine[0]) ? 0 : 1);
+          const before = inLine.input.slice(0, starts).trim();
+          const raw = lower(row.text);
+          const dated = raw.indexOf(inLine[1]!);
+          const placed =
+            !before ||
+            /(?:\d|\b[ap]m)$/.test(before) ||
+            cells.some((_, k) => cells.slice(0, k).join(" ").trim() === before) ||
+            (dated > 0 && /:\s*$/.test(raw.slice(0, dated)));
+          if (rank > 0 || placed) found.push({ rank, row: at, day: labDay(inLine[1]!) });
           continue;
         }
         // In a row of names: its date is the cell under it. A table's header names a column, not the page's day.
@@ -214,10 +226,6 @@ function datesIn(rows: readonly PageRow[]): Dated[] {
   });
   return found;
 }
-
-/** A report's own number after its label ("Accession: A-1234", "Orden 5567"): the same on each of its pages. */
-const REPORT_ID =
-  /\b(?:accession|report|order|requisition|specimen|sample|lab|folio|orden|informe|solicitud|muestra|peticion)(?: (?:no|num|number|numero|id|n))?\.? ?([a-z0-9][a-z0-9-]{3,})\b/g;
 
 const NOT_THE_DAY =
   /\b(?:birth|dob|born|nacimiento|nac|printed|print|impreso|impresion|page|pagina|fax|sent|enviado|received|recibido|expires|vence|ordered|solicitado|age|edad|since|desde|next|proxima|proximo|due|appointment|cita|last|previous|prior|baseline|basal|anterior|ultima|ultimo|policy|revised|revision|version|effective|medicare|updated|issued|valid|renewal|scheduled|follow|copyright|form)\b/;
@@ -1412,8 +1420,9 @@ function acrossRow(row: PageRow, table: Across): TableRead[] | null {
     return null;
   }
   table.read++;
-  // A column of dates under a Spanish word ("Fecha") may be written the day first.
-  const day = labDay(first, foreignDates || !!table.spanish);
+  // A column of dates under a Spanish word ("Fecha") may be written the day first, and one under a heading
+  // nobody knows ("Draw day", "Día") is nobody's proved day.
+  const day = table.unknown ? null : labDay(first, foreignDates || !!table.spanish);
   // Nothing but a unit, a range or a test with no unit by its nature shows such a table to be a lab's: with none it is anybody's log, and ends.
   const shown = [...table.tests.values()].some((test) => test.unit ?? test.range ?? isUnitless(test.name));
   if (!shown) return null;
@@ -1979,15 +1988,6 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
   // A day is proved only by a label for when the sample was taken, beside its date: a reported date, a bare
   // "Date" and a heading's date are somebody's guess at it, and a guess ticks no row.
   const dates = datesIn(rows).filter((date) => !acrossOf(rows[date.row]!));
-  // When a sample was received is no day its values were taken on, but a second report in the file may be
-  // dated by nothing else: under rows already read, such a date of another day is a rival (see `dayAt`).
-  const received: Dated[] = rows.flatMap((row, at) => {
-    const date = new RegExp(
-      `(?:^|[^\\p{L}])(?:received|recibid[oa]|recepcion)(?: date| on| at| el)?[ :.-]*(${DATE})`,
-      "u",
-    ).exec(foldLine(row.text));
-    return date ? [{ rank: DATE_NAMES.length, row: at, day: labDay(date[1]!) }] : [];
-  });
   /** Whether the row under a header is its table's: read on a copy, so that nothing is taken twice. */
   const isAcross = (heads: Across, under: PageRow | undefined) =>
     !!under &&
@@ -1999,52 +1999,23 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     (new RegExp(`^${DATE}`).test(foldLine(under.text)) ||
       under.cells.some((cell) => isShapedUnit(cell.text.trim() || "-")));
   const pageOf = (at: number) => rows[at]?.cells[0]?.page ?? 0;
-  /** What ties a page to its report: its place in a count of pages ("Page 2 of 3"), and the report's numbers. */
-  const tiesOf = (page: number) => {
-    const ties = { at: 0, of: 0, ids: new Set<string>() };
-    rows.forEach((row, at) => {
-      if (pageOf(at) !== page) return;
-      const line = foldLine(row.text);
-      const counted = /\b(?:page|pagina|pag|hoja)\.? ?(\d{1,3}) (?:of|de|\/) ?(\d{1,3})\b/.exec(line);
-      if (counted) [ties.at, ties.of] = [Number(counted[1]), Number(counted[2])];
-      for (const [, id] of line.matchAll(REPORT_ID)) if (/\d/.test(id!)) ties.ids.add(id!);
-    });
-    return ties;
-  };
-  /** Whether two pages are one report's: both in one count of pages, or both with the same report number. */
-  const sameReport = (page: number, other: number) => {
-    if (page === other) return true;
-    const [mine, theirs] = [tiesOf(page), tiesOf(other)];
-    if ([...mine.ids].some((id) => theirs.ids.has(id))) return true;
-    // Another number where each page has one says another report, whatever the pages' count.
-    if (mine.ids.size && theirs.ids.size) return false;
-    return mine.of > 1 && mine.of === theirs.of && mine.at !== theirs.at;
-  };
   /**
-   * A row's day: a date holds for its own page and its own report, and only a date named as when the sample
-   * was taken proves one. Of those its page names, the nearest at or over the row (else the first); a page
-   * that names no date goes on from the nearest page that names any. `mixed`: no day is proved, so the row is
-   * for a look by its day and the person says the day once for the page: the page names no such date, or one
-   * whose order can't be told, or another date of another day stands under rows already read (another
-   * report may have begun there, and nothing tells the two apart).
+   * A row's day, by one rule: a day is sure only for rows on the page that names it itself, by a word for when
+   * the sample was taken at a label's place, when no other day could claim them. Of the dates its page so
+   * names, the nearest at or over the row (else the first). `mixed`: no day is proved, so the row is for a look
+   * by its day and the person says the day once: the page names no such date (a page after the dated one too:
+   * nothing proves it the same report), or one that reads two ways, or another date of another day stands
+   * under rows already read, whatever names it and wherever it stands (a second report may begin there).
    */
+  const otherDays = (at: number) =>
+    [...foldLine(rows[at]!.text).matchAll(new RegExp(`(?<![\\d.,])${DATE}`, "g"))].map((date) =>
+      labDay(date[0]),
+    );
   /** A date that rows over it took their day from, with the last such row. */
   const late = new Map<number, number>();
   const dayAt = (at: number): { day: string | null; mixed?: true } => {
     const page = pageOf(at);
-    const before = dates.filter((date) => pageOf(date.row) < page);
-    const own = dates.filter((date) => pageOf(date.row) === page);
-    // The nearest by where it stands: the dates come by kind, not in the page's order.
-    const pagesOf = (some: readonly Dated[]) => some.map((date) => pageOf(date.row));
-    const near = own.length
-      ? page
-      : before.length
-        ? Math.max(...pagesOf(before))
-        : Math.min(...pagesOf(dates));
-    // A page with no date of its own goes on from another only when it proves it is the same report.
-    if (!own.length && !sameReport(page, near)) return { day: null, mixed: true };
-    const named = own.length ? own : dates.filter((date) => pageOf(date.row) === near);
-    const proved = named.filter((date) => date.rank === 0);
+    const proved = dates.filter((date) => date.rank === 0 && pageOf(date.row) === page);
     const over = proved.filter((date) => date.row <= at);
     const chosen = over.at(-1) ?? proved[0];
     if (!chosen?.day) return { day: null, mixed: true };
@@ -2055,17 +2026,16 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     if (rival) return { day: null, mixed: true };
     // A date under the row is its day only while no row is read under that date (see `late`).
     if (!over.length) late.set(chosen.row, Math.max(at, late.get(chosen.row) ?? 0));
-    const rivals = [...named, ...received.filter((date) => pageOf(date.row) === pageOf(chosen.row))];
-    const under = rivals.some(
-      (date) =>
-        date.rank > 0 &&
-        // One that can't be read is another day for all anyone knows.
-        date.day !== chosen.day &&
-        date.row > chosen.row &&
-        date.row <= at &&
-        found.some((row) => row.at > chosen.row && row.at < date.row),
-    );
-    return under ? { day: null, mixed: true } : { day: chosen.day };
+    // Any line with a date of another day (one that can't be read too) between the rows read under the
+    // chosen date and this row; a row's own line is its own.
+    const read = new Set(found.map((row) => row.at));
+    let readUnder = false;
+    for (let k = chosen.row + 1; k < at; k++) {
+      if (read.has(k)) readUnder = true;
+      else if (readUnder && pageOf(k) === page && otherDays(k).some((day) => day !== chosen.day))
+        return { day: null, mixed: true };
+    }
+    return { day: chosen.day };
   };
   const labels = labelsOf(rows);
   /** The values of the other rows a line gave, each with its day. */
@@ -2503,11 +2473,15 @@ function mayStart(row: PageRow, under: PageRow, { columns }: Table) {
     /\p{Ll}/u.test(text) &&
     !/:/.test(text) &&
     !HAS_DATE.test(foldLine(text)) &&
-    !PANEL.test(foldHead(text)) &&
+    // A heading by its look starts a name only where the row's own begins as a name's end ("Hormone").
+    (!PANEL.test(foldHead(text)) || NAME_END.test(foldHead(under.cells[0]?.text ?? ""))) &&
     !NOT_A_TEST.test(foldHead(text)) &&
     !isHistoryHeading(text)
   );
 }
+/** A word a test's name ends on, that begins none: under a heading it may be the rest of that heading's name. */
+const NAME_END =
+  /^(?:hormone|antibody|antibodies|antigen|ratio|index|calculated|fasting|hormona|anticuerpo|anticuerpos|antigeno|indice|calculado)\b/;
 
 function goesOn(row: PageRow, above: PageRow, { columns }: Table) {
   if (row.cells.length !== 1 || !onePage(row, above)) return false;

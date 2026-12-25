@@ -353,14 +353,19 @@ Page 2 of 2
 `,
       ).map((line) => ({ ...line, page: 1 })),
     ],
-    rows: on(
-      "2026-12-15",
-      v("WBC", "7.2", "10^3/uL", "4.0 - 11.0"),
-      v("RBC", "4.6", "10^6/uL", "4.2 - 5.4"),
-      v("Hemoglobin", "13.9", "g/dL", "12.0 - 15.5"),
-      v("Neutrophils", "61", "%", "40 - 70"),
-      v("Lymphocytes", "29", "%", "20 - 45"),
-    ),
+    rows: [
+      ...on(
+        "2026-12-15",
+        v("WBC", "7.2", "10^3/uL", "4.0 - 11.0"),
+        v("RBC", "4.6", "10^6/uL", "4.2 - 5.4"),
+        v("Hemoglobin", "13.9", "g/dL", "12.0 - 15.5"),
+      ),
+      ...unproved(
+        "no date on the second page: nothing proves it the same report",
+        v("Neutrophils", "61", "%", "40 - 70"),
+        v("Lymphocytes", "29", "%", "20 - 45"),
+      ),
+    ],
   },
   {
     id: "L12UnsureDatePasted",
@@ -843,8 +848,8 @@ Range: 150 - 400 10^3/uL
 Mean cell volume: 79 fL (Low)
 80 - 100 fL
 `),
-    rows: on(
-      "2026-02-03",
+    rows: unproved(
+      "Date of service: 02/03/2026, a visit's day",
       v("Hemoglobin", "10.8", "g/dL", "12.0 - 15.5", "low"),
       v("Hematocrit", "33", "%", "36 - 46", "low"),
       v("White blood cell count", "7.4", "10^3/uL", "4.0 - 11.0"),

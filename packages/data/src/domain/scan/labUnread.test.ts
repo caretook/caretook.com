@@ -118,7 +118,9 @@ describe("a row is sure only when nothing on its lines went unread", () => {
         "Test\tResult\tUnits\tReference Range",
         "Potassium\t4.1\tmmol/L\t3.5-5.1",
       ),
-    ).toEqual(["Sodium 140 mmol/L 135-145 2026-12-01", "Potassium 4.1 mmol/L 3.5-5.1 2026-12-01"]);
+      // Never the next collection's day; but under rows already read, a date of another day may open
+      // another report, whatever names it: the rows under it ask.
+    ).toEqual(["Sodium 140 mmol/L 135-145 2026-12-01", "Potassium 4.1 mmol/L 3.5-5.1"]);
   });
 
   it("beside a date that can't be U.S., a date that reads two ways is nobody's guess: its row asks", () => {
@@ -379,7 +381,7 @@ describe("a row is sure only when nothing on its lines went unread", () => {
     ]);
   });
 
-  it("a page with no date goes on from the nearest dated page before it, whatever kind of date that page has (B-3630)", () => {
+  it("a page with no collected date of its own takes no other page's day: its rows ask (B-3630)", () => {
     const head = "Test | Result | Units | Reference Range";
     const rows = readLabReport({
       lines: level([
@@ -393,7 +395,8 @@ describe("a row is sure only when nothing on its lines went unread", () => {
       // A heading's date proves no day.
       ["Cholesterol", undefined],
       ["Sodium", "2026-12-02"],
-      ["Chloride", "2026-12-02"],
+      // Nothing proves the third page the same report's.
+      ["Chloride", undefined],
     ]);
   });
 
@@ -774,7 +777,7 @@ describe("a row ticks only on what is proved", () => {
       ]);
   });
 
-  it("two reports in one file: a page's own collected date is its rows' day, and a page with none takes the page before's only when it proves it is the same report", () => {
+  it("two reports in one file: a page's own collected date is its rows' day, and a page with none takes no other page's, whatever ties them", () => {
     const table = (name: string) => [TABLE, `${name} | 139 | mmol/L | 135 - 145`];
     const days = (...pages: string[][]) =>
       read(level(pages.flatMap((lines, at) => sheet(at, ...lines)))).map((row) => [
@@ -794,7 +797,8 @@ describe("a row ticks only on what is proved", () => {
       ["Sodium", "2026-03-25", null],
       ["Potassium", null, "unsure"],
     ]);
-    // "Page 2 of 2" after "Page 1 of 2", or the same report number: the same report goes on.
+    // "Page 2 of 2" after "Page 1 of 2", or the same report number, proves no day either: a second report
+    // may count its pages the same, and a footer's number may be anybody's.
     expect(
       days(
         ["Collected: 25/03/2026", ...table("Sodium"), "Page 1 of 2"],
@@ -802,7 +806,7 @@ describe("a row ticks only on what is proved", () => {
       ),
     ).toEqual([
       ["Sodium", "2026-03-25", null],
-      ["Potassium", "2026-03-25", null],
+      ["Potassium", null, "unsure"],
     ]);
     expect(
       days(
@@ -811,7 +815,7 @@ describe("a row ticks only on what is proved", () => {
       ),
     ).toEqual([
       ["Sodium", "2026-03-25", null],
-      ["Potassium", "2026-03-25", null],
+      ["Potassium", null, "unsure"],
     ]);
     // Another report's number: not the same report.
     expect(
@@ -1049,6 +1053,54 @@ describe("a row ticks only on what is proved", () => {
       ["Sodio", false],
       ["Glucosa", true],
     ]);
+  });
+
+  it("one rule for a day: a collected word at a label's place, on the row's own page, with no other date under rows already read", () => {
+    const HEADS = "Test\tResult\tUnits\tReference Range";
+    const [NA, K] = ["Sodium\t139\tmmol/L\t135 - 145", "Potassium\t4.1\tmmol/L\t3.5 - 5.1"];
+    const asks = (...lines: string[]) =>
+      readAsIs({ lines: typed(...lines), barcodes: [] }).map((row) => row.reading.unsure.includes("day"));
+    // A word for the taking inside a sentence names no day, over the rows or among them.
+    expect(asks("Compared with the specimen collected 01/15/2026", HEADS, NA)).toEqual([true]);
+    expect(asks("Blood pressure taken 03/01/2026", HEADS, NA)).toEqual([true]);
+    expect(
+      asks("Collected: 03/04/2026", HEADS, NA, "Comment: compared with specimen collected 01/15/2026", K),
+    ).toEqual([false, true]);
+    // A visit's day is not the sample's.
+    expect(asks("Date of service: 03/10/2026", HEADS, NA)).toEqual([true]);
+    // At a label's place: first on its line, after another label's date or time, in a cell of its own, or
+    // with a colon before its date.
+    for (const top of [
+      "Collected 03/04/2026",
+      "Collected: 03/04/2026 08:15 AM Received: 03/04/2026",
+      "Record 20417 Collected 03/04/2026",
+      "Patient: Pat Madeup Collected: 03/04/2026",
+      "Patient: Pat Madeup\tCollected 03/04/2026",
+      "Specimen collected on 03/04/2026",
+    ])
+      expect(asks(top, HEADS, NA), top).toEqual([false]);
+    // Any date of another day under rows already read may open another report, whatever names it.
+    for (const between of ["Ordered: 01/15/2026", "01/15/2026", "Visit on 01/15/2026 with Dr. Madeup"])
+      expect(asks("Collected: 03/04/2026", HEADS, NA, between, HEADS, K), between).toEqual([false, true]);
+    // The same day again, and a date in the page's head over every row, claim nothing.
+    expect(asks("Collected: 03/04/2026", HEADS, NA, "Reported: 03/04/2026", HEADS, K)).toEqual([
+      false,
+      false,
+    ]);
+    expect(
+      asks("Ordered: 01/15/2026", "Collected: 03/04/2026", "Reported: 03/05/2026", HEADS, NA, K),
+    ).toEqual([false, false]);
+  });
+
+  it("a heading's word over a row whose name begins as a name's end puts the name in doubt", () => {
+    const names = (...lines: string[]) =>
+      readAsIs({
+        lines: typed("Collected: 2026-03-04", "Test\tResult\tUnits\tReference range", ...lines),
+        barcodes: [],
+      }).map((row) => [row.reading.values.name, row.reading.unsure.includes("name")]);
+    expect(names("Thyroid Stimulating", "Hormone\t2.51\tuIU/mL\t0.45 - 4.50")).toEqual([["Hormone", true]]);
+    expect(names("Albumin/Creatinine", "Ratio\t12\tmg/g\t0 - 30")).toEqual([["Ratio", true]]);
+    expect(names("Thyroid", "TSH\t2.51\tuIU/mL\t0.45 - 4.50")).toEqual([["TSH", false]]);
   });
 
   it("words alone over a row may be the start of its name: the row is for a look by its name, a heading's row is not", () => {
