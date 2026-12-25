@@ -56,6 +56,9 @@ export default {
       flat: "Llena el contorno y toma la foto",
       // Under the picture as it opens: what the camera is for. No kind is asked.
       forWhat: "Una etiqueta, una lista o un informe.",
+      // Where devices' screens are read too.
+      forWhatDevice: "Un aparato, una etiqueta, una lista o un informe.",
+      device: "Aparato",
       // Beside the kind's name: shows the kinds to pick from.
       change: "Cambiar",
     },

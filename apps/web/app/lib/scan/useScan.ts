@@ -53,8 +53,13 @@ const CLEAR_MS = 1500;
 const OPEN_MS = 2000;
 /** This many of a label's fields read say it is a label. */
 const LABEL_FIELDS = 2;
-/** What the camera may be shown: a label it follows, or a page a photo reads. */
-export type ScanKind = "label" | "page";
+/**
+ * What the camera may be shown: a label it follows, a page a photo reads, or a device's screen, whose photo is
+ * another reader's (`takesPicture`) and is named only by the person's own say.
+ */
+export type ScanKind = "label" | "page" | "device";
+/** A photo nobody's reader takes, with fewer words than this, is a device's: its screen shows a few, or none. */
+const DEVICE_WORDS = 12;
 /** Fewer words than this in view say nothing of what it is. */
 const FEW_WORDS = 4;
 /**
@@ -113,6 +118,9 @@ const NOTHING: Words = { values: {}, unsure: [] };
  * readers read with (the long list of medicine names) is still on its way: a still waits for it, unread.
  * `onAnother`: the place takes one scan after another: `finish(true)` hands a scan over there and starts the next
  * with the camera still on, and a page read from a still waits for that choice (`taken`).
+ * `takesPicture`: the place reads devices' screens too, from the picture itself: a photo with next to no words
+ * that no reader takes, or any photo once the person said it is a device, is handed there as it came (whole:
+ * the phone's own camera shows no outline to cut by), and the camera runs on.
  */
 export function useScan<Kind extends string>({
   readers,
@@ -122,6 +130,7 @@ export function useScan<Kind extends string>({
   loading = false,
   onDone,
   onAnother,
+  takesPicture,
 }: {
   readers: readonly ScreenReader<Kind>[];
   ready: boolean;
@@ -130,6 +139,7 @@ export function useScan<Kind extends string>({
   loading?: boolean;
   onDone: (found: ScanFound<Kind>) => void;
   onAnother?: (found: ScanFound<Kind>) => void;
+  takesPicture?: (picture: Blob) => void;
 }) {
   const followed = (canCapture && readers.find(isOne)) || null;
   const [phase, setPhase] = useState<Phase>(followed ? "live" : "file");
@@ -148,7 +158,7 @@ export function useScan<Kind extends string>({
    * Where the camera may see a label or a page: which it is. Nobody knows at first, and no field shows until
    * one is known. The scan says by itself; a person's own say (`byHand`) holds until Start over or the next scan.
    */
-  const sorts = !!followed && readers.some((reader) => !isOne(reader));
+  const sorts = !!followed && (readers.some((reader) => !isOne(reader)) || !!takesPicture);
   const [kind, setKind] = useState<{ is: ScanKind; byHand: boolean } | null>(null);
   /** Since when words are in view with no kind known, by the scan's clock; and whether that is too long. */
   const wordsFrom = useRef<number | null>(null);
@@ -184,6 +194,8 @@ export function useScan<Kind extends string>({
   const file = useRef<{ text: StillText; matches: ScreenReader<Kind>[]; photo: boolean } | null>(null);
   /** The PDF a still was read from, when one was picked. */
   const pdf = useRef<File | null>(null);
+  /** The photo a still was read from, for whoever reads the picture itself. */
+  const shot = useRef<Blob | null>(null);
   const ticks = useRef(0);
   const [cue, setCue] = useState<ScanCue | null>(null);
 
@@ -212,6 +224,7 @@ export function useScan<Kind extends string>({
     live.current = liveReading<string>(followed?.target.knowsWord);
     file.current = null;
     pdf.current = null;
+    shot.current = null;
     held.current = null;
     setHolding(false);
     ticks.current = 0;
@@ -303,8 +316,8 @@ export function useScan<Kind extends string>({
   const tick = useEffectEvent(() => {
     // Nor while a scan is handed over: a word to stop then would hold the camera the next scan needs.
     if (!followed || phase !== "live" || page === "asked" || atRest.current) return;
-    // A page by the person's own say: the camera reads nothing of it, a photo does.
-    if (sorts && kind?.is === "page" && kind.byHand) return;
+    // A page or a device by the person's own say: the camera reads nothing of it, a photo does.
+    if (sorts && kind?.byHand && kind.is !== "label") return;
     const at = now();
     const next = live.current.read(followed.target, at);
     // After "Done, scan another": the last thing scanned, by a value that says which record it is, is never read
@@ -419,10 +432,20 @@ export function useScan<Kind extends string>({
   const readText = async (text: StillText, photo = false) => {
     const mine = turn.current;
     setPhase("file");
-    if (!hasText({ text, photo })) return setFileNote({ kind: "noWords" });
+    // A photo nothing places is a device's, where the place reads those: it goes there, and the camera runs on.
+    const picture = photo ? shot.current : null;
+    const toDevice = () => {
+      forget();
+      setStopped(null);
+      setPhase(followed ? "live" : "file");
+      takesPicture?.(picture!);
+    };
+    const mayBeDevice = !!picture && !!takesPicture;
+    if (!hasText({ text, photo })) return mayBeDevice ? toDevice() : setFileNote({ kind: "noWords" });
     const matches = whatIsIt(text, readers);
     const pages = pagesOf(text);
     const most = matches[0];
+    if (!most && mayBeDevice && wordsOf(text).length < DEVICE_WORDS) return toDevice();
     if (!most && !takesWords) return setFileNote({ kind: "nothing" });
     // Where one scan follows another, a still that only may be a label (a note that names a medicine) is kept
     // as a page is: shown read as a label, field by field, it would look sure.
@@ -498,6 +521,9 @@ export function useScan<Kind extends string>({
   };
 
   const readFile = async (picked: Blob) => {
+    // A device by the person's own say: its picture is not read for words at all.
+    if (kind?.is === "device" && takesPicture && picked.type.startsWith("image/"))
+      return takesPicture(picked);
     forget();
     setStopped(null);
     setPhase("readingFile");
@@ -511,6 +537,7 @@ export function useScan<Kind extends string>({
     }
     // A picked PDF goes with what it gave, for Jot's "Keep the PDF" (B-3723): never a picture.
     pdf.current = picked instanceof File && !read.photo ? picked : null;
+    shot.current = read.photo ? picked : null;
     park(read.text, read.photo);
   };
 

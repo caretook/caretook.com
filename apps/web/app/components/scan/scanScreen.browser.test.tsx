@@ -2,6 +2,7 @@ import type { ScanListTarget, ScanTarget } from "@caretook/data/domain";
 import type { ScanFound, ScreenReader } from "~/lib/scan/scanFound";
 
 import { SCAN_LABELS } from "@caretook/data/scan-labels";
+import { useState } from "react";
 import { beforeEach, describe, expect, onTestFinished, test, vi } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-react";
@@ -790,6 +791,90 @@ describe("a whole page", () => {
     await expect.poll(alert).toContain("Only photos");
     await button("Use the camera").click();
     await expect.poll(() => capture.running).toBe(true);
+  });
+});
+
+// The seam to the reader of devices' screens (prd-scan-displays'), which reads the picture itself.
+describe("where devices are read too", () => {
+  const openWith = async () => {
+    onPhone("ios");
+    const taken: Blob[] = [];
+    const onCheck = vi.fn();
+    const onDone = vi.fn();
+    const Place = () => {
+      const [count, setCount] = useState(0);
+      return (
+        <ScanScreen
+          readers={[labelReader()]}
+          words={{
+            title: "Scan it",
+            sheet: "Add it from text",
+            how: "Hold it still.",
+            nothing: "Nothing here.",
+          }}
+          device={{
+            onPhoto: (picture) => (taken.push(picture), setCount(taken.length)),
+            strip: <p data-test-strip="">{count} taken</p>,
+            count,
+            onCheck,
+          }}
+          onDone={onDone}
+          onCancel={() => {}}
+        />
+      );
+    };
+    await render(<Place />);
+    await expect.poll(() => capture.running).toBe(true);
+    return { taken, onCheck, onDone };
+  };
+  const strip = () => document.querySelector("[data-test-strip]")?.textContent;
+
+  test("a photo with no words goes to the devices' reader, the camera runs on, and Done opens their check", async () => {
+    const { taken, onCheck, onDone } = await openWith();
+    // A label's camera alone sorts too once devices are read: no field shows before something says what it is.
+    expect(document.querySelector("[data-scan-for]")?.textContent).toContain("device");
+    expect(ticked()).toEqual([]);
+    capture.still = { ...textOf(), pages: 1, pagesRead: 1 };
+    pick(await photo());
+    await expect.poll(() => taken.length).toBe(1);
+    await expect.poll(strip).toBe("1 taken");
+    expect(alert()).toBeUndefined();
+    // The camera, which gave way to the photo, is on again by itself.
+    await expect.poll(() => capture.running).toBe(true);
+    // A device's own few words place nothing either.
+    capture.still = {
+      ...textOf({ lines: [{ text: "SYS 128" }, { text: "DIA 82" }] }),
+      pages: 1,
+      pagesRead: 1,
+    };
+    pick(await photo());
+    await expect.poll(strip).toBe("2 taken");
+    await button("Done").click();
+    expect(onCheck).toHaveBeenCalledOnce();
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  test("a label's photo is still the label's; Device by hand hands every photo over unread", async () => {
+    const { taken } = await openWith();
+    capture.still = { ...textOf(LABEL), pages: 1, pagesRead: 1 };
+    pick(await photo());
+    await expect.poll(() => ticked().length).toBe(2);
+    expect(taken.length).toBe(0);
+    await button("Use the camera").click();
+    await expect.poll(() => capture.running).toBe(true);
+    capture.show(LABEL);
+    await expect
+      .poll(() => document.querySelector("[data-scan-kind]")?.getAttribute("data-scan-kind"))
+      .toBe("label");
+    await button("Change").click();
+    document.querySelector<HTMLInputElement>('input[name="scan-kind"][value="device"]')!.click();
+    await expect
+      .poll(() => document.querySelector("[data-scan-kind]")?.getAttribute("data-scan-kind"))
+      .toBe("device");
+    // The same label's photo, now a device's by the person's say: not read for words at all.
+    pick(await photo());
+    await expect.poll(() => taken.length).toBe(1);
+    expect(ticked()).toEqual([]);
   });
 });
 
