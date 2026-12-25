@@ -41,8 +41,24 @@ export type ScannedReading = { readings: VitalReading[]; at: number };
 
 const RULES: ReviewRules<CheckKey> = { name: "kind", isHere: () => false, same: () => "" };
 
+/** The way in for a place with a camera of its own: see `DisplayScan`. */
+export type DisplayDoor = {
+  onPhoto: (picture: Blob) => void;
+  strip: ReactNode;
+  count: number;
+  onCheck: () => void;
+};
+
 /** What opens the scan, drawn by the place it stands in. */
-const Opener = ({ draw, open }: { draw: (open: () => void) => ReactNode; open: () => void }) => draw(open);
+const Opener = ({
+  draw,
+  open,
+  door,
+}: {
+  draw: (open: () => void, door: DisplayDoor) => ReactNode;
+  open: () => void;
+  door: DisplayDoor;
+}) => draw(open, door);
 
 /**
  * The scan of health devices' screens, whole: the camera that stays open (a tap a device, each "got" at once and
@@ -53,6 +69,11 @@ const Opener = ({ draw, open }: { draw: (open: () => void) => ReactNode; open: (
  *
  * `children` draws what opens it (the place's own button or menu item). No place says which device: every
  * door opens the same camera, and any device among `kinds` is read.
+ *
+ * A place with a camera of its own (Jot's scanner) takes `door` instead of opening this one: its photos of
+ * devices come in by `door.onPhoto`, it shows `door.strip` while `door.count` is over none, and `door.onCheck`
+ * opens the same check over it. There, Take another and Cancel go back to that camera with the photos kept
+ * (no toast: one would lie under the scanner), and Save empties the strip.
  */
 export function DisplayScan({
   kinds,
@@ -65,7 +86,7 @@ export function DisplayScan({
   /** Saves every reading or none. */
   save: (readings: readonly ScannedReading[]) => Promise<ReviewSaved>;
   onSaved?: (count: number) => void;
-  children: (open: () => void) => ReactNode;
+  children: (open: () => void, door: DisplayDoor) => ReactNode;
 }) {
   const t = useText(scanText);
   const kit = useText(common);
@@ -74,6 +95,8 @@ export function DisplayScan({
   const queue = useMemo(() => displayQueue({ kinds }), [kinds]);
   const items = useSyncExternalStore(queue.subscribe, queue.items, queue.items);
   const [view, setView] = useState<"camera" | "check" | null>(null);
+  /** The check was opened from a place's own camera (`door`): it goes back there, not to this camera. */
+  const [hosted, setHosted] = useState(false);
   /** Each photo's picture to draw, by its id; and the photos the person took out. */
   const [urls, setUrls] = useState<Readonly<Record<number, string>>>({});
   const [gone, setGone] = useState<readonly number[]>([]);
@@ -116,7 +139,14 @@ export function DisplayScan({
   const open = () => {
     // Photos an earlier Cancel left are gone once a new scan starts.
     if (dropped.current) forget();
+    setHosted(false);
     setView("camera");
+  };
+  const take = (picture: Blob) => {
+    const id = queue.add(picture);
+    const url = URL.createObjectURL(picture);
+    made.current.push(url);
+    setUrls((now) => ({ ...now, [id]: url }));
   };
   const check = () => {
     setRemoved(null);
@@ -126,6 +156,8 @@ export function DisplayScan({
   /** Cancel leaves at once, asking nothing: the photos wait behind a toast whose Undo opens the check again. */
   const leave = () => {
     setView(null);
+    // Over a place's own camera the photos stay in its strip: nothing is dropped, so nothing is to undo.
+    if (hosted) return;
     if (!live.length) return forget();
     const mine = { undone: false };
     dropped.current = mine;
@@ -244,7 +276,7 @@ export function DisplayScan({
               setRemoved(null);
             },
           },
-    another: { label: t("display.another"), onPress: () => setView("camera") },
+    another: { label: t("display.another"), onPress: () => setView(hosted ? null : "camera") },
     aside: kit("time.today"),
     reading: t("display.readingNumbers"),
   };
@@ -257,79 +289,80 @@ export function DisplayScan({
         ? t("display.manyReading", { count: live.length, reading })
         : t("display.manyRead", { count: live.length });
 
+  const stripOf = live.length > 0 && (
+    // The whole strip is one way on to the check, as Done is.
+    <button
+      type="button"
+      className="block w-full text-start"
+      aria-label={`${count}. ${t("display.open")}`}
+      data-display-strip=""
+      onClick={check}
+    >
+      <span className="text-muted flex items-center gap-1.5 text-xs">
+        {reading > 0 && <span aria-hidden="true" className="loading loading-spinner loading-xs" />}
+        {count}
+      </span>
+      <span ref={strip} className="flex gap-2 overflow-x-auto py-1">
+        {live.map((one) => {
+          const short = shortOf(one);
+          return (
+            <span
+              key={one.id}
+              className="block w-19 shrink-0 text-center text-xs"
+              data-display-photo={one.state}
+            >
+              <span className="relative block">
+                <img src={urls[one.id]} alt="" className="bg-base-200 rounded-field size-19 object-cover" />
+                {one.state === "reading" && (
+                  <span className="rounded-field absolute inset-0 grid place-items-center bg-black/40">
+                    <span aria-hidden="true" className="loading loading-spinner loading-sm text-white" />
+                  </span>
+                )}
+              </span>
+              {one.state === "reading" ? (
+                <span className="text-muted">{t("display.mark")}</span>
+              ) : (
+                // A number in doubt carries the mark before it; with no number, the mark alone.
+                <span className="flex items-center justify-center gap-1">
+                  {(!short || (one.state === "read" && one.named.look.length > 0)) && (
+                    <CircleQuestionMark
+                      aria-hidden="true"
+                      className="text-warning-ink size-4 shrink-0"
+                      data-display-doubt=""
+                    />
+                  )}
+                  {short && <span className="font-semibold tabular-nums">{short}</span>}
+                </span>
+              )}
+            </span>
+          );
+        })}
+      </span>
+    </button>
+  );
+  const door: DisplayDoor = {
+    onPhoto: (picture) => {
+      // Photos an earlier Cancel left are gone once a new one comes.
+      if (dropped.current) forget();
+      take(picture);
+    },
+    strip: stripOf,
+    count: live.length,
+    onCheck: () => {
+      setHosted(true);
+      check();
+    },
+  };
+
   return (
     <>
-      <Opener draw={children} open={open} />
+      <Opener draw={children} open={open} door={door} />
       {view === "camera" && (
         <DisplayCamera
           onCancel={leave}
           onDone={live.length ? check : undefined}
-          onPhoto={(picture) => {
-            const id = queue.add(picture);
-            const url = URL.createObjectURL(picture);
-            made.current.push(url);
-            setUrls((now) => ({ ...now, [id]: url }));
-          }}
-          strip={
-            live.length > 0 && (
-              // The whole strip is one way on to the check, as Done is.
-              <button
-                type="button"
-                className="block w-full text-start"
-                aria-label={`${count}. ${t("display.open")}`}
-                data-display-strip=""
-                onClick={check}
-              >
-                <span className="text-muted flex items-center gap-1.5 text-xs">
-                  {reading > 0 && <span aria-hidden="true" className="loading loading-spinner loading-xs" />}
-                  {count}
-                </span>
-                <span ref={strip} className="flex gap-2 overflow-x-auto py-1">
-                  {live.map((one) => {
-                    const short = shortOf(one);
-                    return (
-                      <span
-                        key={one.id}
-                        className="block w-19 shrink-0 text-center text-xs"
-                        data-display-photo={one.state}
-                      >
-                        <span className="relative block">
-                          <img
-                            src={urls[one.id]}
-                            alt=""
-                            className="bg-base-200 rounded-field size-19 object-cover"
-                          />
-                          {one.state === "reading" && (
-                            <span className="rounded-field absolute inset-0 grid place-items-center bg-black/40">
-                              <span
-                                aria-hidden="true"
-                                className="loading loading-spinner loading-sm text-white"
-                              />
-                            </span>
-                          )}
-                        </span>
-                        {one.state === "reading" ? (
-                          <span className="text-muted">{t("display.mark")}</span>
-                        ) : (
-                          // A number in doubt carries the mark before it; with no number, the mark alone.
-                          <span className="flex items-center justify-center gap-1">
-                            {(!short || (one.state === "read" && one.named.look.length > 0)) && (
-                              <CircleQuestionMark
-                                aria-hidden="true"
-                                className="text-warning-ink size-4 shrink-0"
-                                data-display-doubt=""
-                              />
-                            )}
-                            {short && <span className="font-semibold tabular-nums">{short}</span>}
-                          </span>
-                        )}
-                      </span>
-                    );
-                  })}
-                </span>
-              </button>
-            )
-          }
+          onPhoto={take}
+          strip={stripOf}
         />
       )}
       {view === "check" && (
