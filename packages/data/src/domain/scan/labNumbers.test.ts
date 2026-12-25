@@ -2,8 +2,10 @@ import { describe, expect, it } from "vitest";
 import { readLabReport } from "./labRules";
 import { typed } from "./pages.fixture";
 
-// A printed number is saved as the page's own decimal mark says it, never as the device's would read it: the
-// reader hands the number over beside the printed words. Every value is made up.
+// A printed number is read in U.S. form, a point for decimals and commas for thousands, whatever the device,
+// the setting or the page's language; the reader hands the number over beside the printed words, and the save
+// uses it. What fits no such form, or may be thousands parted by a point, is for the person. No page's own
+// mark is proved, so no report settles another's number. Every value is made up.
 
 const numbers = (...lines: string[]) =>
   readLabReport({ lines: typed(...lines), barcodes: [] }).map(({ reading: { values, unsure } }) => [
@@ -15,77 +17,107 @@ const numbers = (...lines: string[]) =>
   ]);
 const SPANISH = "Prueba\tResultado\tUnidades\tValores de referencia";
 const ENGLISH = "Test\tResult\tUnits\tReference Range";
+const LOOK = ["high", "low", "result"];
 
-describe("a number a device could read another way", () => {
-  it("is handed over as the page's own decimal mark says it: a point page's comma parts thousands", () => {
-    expect(
-      numbers(
-        "Fecha de toma: 9 de enero de 2026",
-        SPANISH,
-        "Plaquetas\t312,000\t/uL\t150,000 - 400,000",
-        "Leucocitos\t8,900\t/uL\t4,500 - 11,000",
-        "Potasio\t4.1\tmmol/L\t3.5 - 5.1",
-      ),
-    ).toEqual([
+describe("a number in U.S. form", () => {
+  it("is handed over as the number it is: a comma parts thousands, on a page in any language", () => {
+    const READ = [
       ["312,000", "312000", "150000", "400000", []],
       ["8,900", "8900", "4500", "11000", []],
+      ["1,234.5", "1234.5", null, null, []],
       // A number every device reads the same needs none.
       ["4.1", null, null, null, []],
-    ]);
-  });
-
-  it("a comma page's point parts thousands, and a number with both marks is read", () => {
+    ];
+    const rows = [
+      "\t312,000\t/uL\t150,000 - 400,000",
+      "\t8,900\t/uL\t4,500 - 11,000",
+      "\t1,234.5\tng/mL\t30 - 400",
+      "\t4.1\tmmol/L\t3.5 - 5.1",
+    ];
+    const named = (...names: string[]) => rows.map((row, i) => `${names[i]}${row}`);
     expect(
       numbers(
         "Collected: 2026-01-09",
         ENGLISH,
-        "Platelets\t132.000\t/uL\t150.000 - 400.000",
+        ...named("Platelets", "White cells", "Ferritin", "Potassium"),
+      ),
+    ).toEqual(READ);
+    expect(
+      numbers(
+        "Fecha de toma: 9 de enero de 2026",
+        SPANISH,
+        ...named("Plaquetas", "Leucocitos", "Ferritina", "Potasio"),
+      ),
+    ).toEqual(READ);
+  });
+
+  it("what fits no U.S. form is for a look, and nothing else on the page settles it", () => {
+    expect(
+      numbers(
+        "Collected: 2026-01-09",
+        ENGLISH,
+        "Platelets\t232.000\t/uL\t150.000 - 400.000",
         "Ferritin\t1.234,5\tng/mL\t30 - 400",
         "Potassium\t4,1\tmmol/L\t3,5 - 5,1",
-      ).map(([result, is, low, high]) => [result, is, low, high]),
+        "Red cells\t4.250.000\t/uL\t",
+        // A nought before the point, or other than three digits after it: a decimal, read by every device.
+        "Troponin\t0.012\tng/mL\t0.000 - 0.040",
+        "Sodium\t139.25\tmmol/L\t135 - 145",
+      ),
     ).toEqual([
-      ["132.000", "132000", "150000", "400000"],
-      ["1.234,5", "1234.5", null, null],
-      ["4,1", null, null, null],
+      ["232.000", null, null, null, LOOK],
+      ["1.234,5", null, null, null, ["result"]],
+      ["4,1", null, null, null, LOOK],
+      ["4.250.000", null, null, null, ["result"]],
+      ["0.012", "0.012", "0.000", "0.040", []],
+      ["139.25", null, null, null, []],
     ]);
   });
 
-  it("the proof may stand in a bound, or in two groups of thousands", () => {
+  it("a report with decimal commas settles nothing for another report in the same file", () => {
+    const pages = [
+      ...typed("Fecha de toma: 9 de enero de 2026", SPANISH, "Potasio\t4,1\tmmol/L\t3,5 - 5,1").map(
+        (line) => ({
+          ...line,
+          page: 0,
+        }),
+      ),
+      ...typed(
+        "Fecha de toma: 2 de marzo de 2026",
+        SPANISH,
+        "Plaquetas\t250.000\t/uL\t150.000 - 400.000",
+      ).map((line) => ({ ...line, page: 1 })),
+    ];
     expect(
-      numbers(
-        "Collected: 2026-01-09",
-        ENGLISH,
-        "Platelets\t132.000\t/uL\t150.000 - 400.000",
-        "Urea\t40\tmg/dL\t16,5 - 48,5",
-      )[0],
-    ).toEqual(["132.000", "132000", "150000", "400000", []]);
-    expect(
-      numbers(
-        "Collected: 2026-01-09",
-        ENGLISH,
-        "Platelets\t312,000\t/uL\t150,000 - 400,000",
-        "Red cells\t4,250,000\t/uL\t",
-      )[0],
-    ).toEqual(["312,000", "312000", "150000", "400000", []]);
+      readLabReport({ lines: pages, barcodes: [] }).map(({ reading }) => [
+        reading.values.result,
+        reading.values.resultIs ?? null,
+        reading.unsure.includes("result"),
+      ]),
+    ).toEqual([
+      ["4,1", null, true],
+      ["250.000", null, true],
+    ]);
   });
 
-  it("a page that proves neither mark, or both: a number that reads two ways is for a look, whatever its language", () => {
-    const LOOK = ["312,000", null, null, null, ["high", "low", "result"]];
+  it("a test whose value can only be a decimal settles its own mark: specific gravity", () => {
     expect(
       numbers(
-        "Fecha de toma: 9 de enero de 2026",
-        SPANISH,
-        "Plaquetas\t312,000\t/uL\t150,000 - 400,000",
-        "Sodio\t140\tmmol/L\t135 - 145",
-      )[0],
-    ).toEqual(LOOK);
+        "Collected: 2026-01-09",
+        ENGLISH,
+        "Color\tYellow\t\tYellow",
+        "Specific gravity\t1.020\t\t1.005 - 1.030",
+      ),
+    ).toEqual([
+      ["Yellow", null, null, null, []],
+      ["1.020", "1.020", "1.005", "1.030", []],
+    ]);
+    expect(numbers("Fecha de toma: 9 de enero de 2026", SPANISH, "Densidad\t1,015\t\t1,005 - 1,030")).toEqual(
+      [["1,015", "1.015", "1.005", "1.030", []]],
+    );
+    // Only inside what the test can be: anything else of that name is for a look.
     expect(
-      numbers(
-        "Fecha de toma: 9 de enero de 2026",
-        SPANISH,
-        "Plaquetas\t312,000\t/uL\t150,000 - 400,000",
-        "Potasio\t4.1\tmmol/L\t3,5 - 5,1",
-      )[0],
-    ).toEqual(LOOK);
+      numbers("Collected: 2026-01-09", ENGLISH, "Specific gravity\t1.320\t\t1.005 - 1.030")[0]?.[4],
+    ).toContain("result");
   });
 });

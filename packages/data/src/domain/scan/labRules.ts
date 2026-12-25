@@ -1812,6 +1812,31 @@ function byLanguage(lines: ScanText["lines"]): ScanText["lines"][] {
 }
 
 /**
+ * Tests whose value can only be a decimal, each with the shape it has: a urine's specific gravity runs from
+ * 1.000 to 1.050, never a thousand and some. A closed list.
+ */
+const ONLY_DECIMAL: readonly (readonly [RegExp, RegExp])[] = [
+  [
+    /\b(?:specific gravity|gravedad especifica|densidad(?: urinaria| especifica)?|sp gr)\b/,
+    /^(1)[.,](0(?:[0-4]\d|50))$/,
+  ],
+];
+const onlyDecimal = (name: string | undefined, printed: string) =>
+  ONLY_DECIMAL.find(([test]) => test.test(foldHead(name ?? "")))?.[1].exec(printed.trim()) ?? null;
+
+/**
+ * Whether a printed number reads one way in U.S. form: a point for decimals, commas for thousands in threes.
+ * Not one that fits no such form ("4,1", "1.234,5"), nor one that may be thousands parted by a point (three
+ * digits after one point, no nought before it: "250.000"). What is no number at all is not this rule's.
+ */
+function isUsNumber(said: string | undefined, name?: string): boolean {
+  const printed = (said ?? "").trim().replace(/^[<>≤≥]\s?=?\s?/, "");
+  if (!/^-?\d[\d.,]*$/.test(printed) || onlyDecimal(name, printed)) return true;
+  if (/^-?\d{1,3}(?:,\d{3})+(?:\.\d+)?$/.test(printed)) return true;
+  return /^-?\d+(?:\.\d+)?$/.test(printed) && !/^-?[1-9]\d{0,2}\.\d{3}$/.test(printed);
+}
+
+/**
  * A printed number as the page's own decimal mark says it, in plain digits with a point: the other mark parts
  * thousands, in groups of three. Null for what is no such number.
  */
@@ -2022,14 +2047,9 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       (values.unit?.length ?? 0) > LAB_VALUE_LIMITS.unit ||
       (values.rangeText?.length ?? 0) > LAB_VALUE_LIMITS.rangeText;
     // A value that isn't one by its shape is in doubt by name: the unit, the range in words, the result.
-    // On a Spanish page "250.000" is 250 thousand, where the app's own marks would read 250: for a look.
-    // And on any other page "1,234" is 1234, where an app set to a decimal comma would read 1.234.
-    const grouped = (said: string | undefined) =>
-      !!said &&
-      (/^[<>≤≥]?\s?\d{1,3}(?:\.\d{3}){2,}$/.test(said) ||
-        ((pageSpanish ?? looseSpanish)
-          ? /^[<>≤≥]?\s?[1-9]\d{0,2}\.\d{3}$/.test(said)
-          : /^[<>≤≥]?\s?[1-9]\d{0,2},\d{3}$/.test(said)));
+    // A number is read in U.S. form, a point for decimals and commas for thousands, whatever the device or
+    // the page's language: one that doesn't fit it, or may be thousands parted by a point, is for a look.
+    const grouped = (said: string | undefined) => !isUsNumber(said, values.name);
     // A name that ends on a comma or an open bracket isn't title, and one with a unit in it took too much.
     const title = (values.name ?? "").trim();
     const fields: LabKey[] = [
@@ -2318,54 +2338,19 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     );
     if (whole) doubt(row, "unit");
   }
-  // A decimal comma on a page of points, or a point on a page of commas, is a mark read wrong or a number of
-  // another kind: in doubt. A page's own way is what most of its numbers show, three to one or better.
-  const marked = (said: string | undefined, mark: string) =>
-    new RegExp(`^[<>≤≥]?\\s?\\d+\\${mark}\\d{1,2}$`).test(said?.trim() ?? "");
-  const NUMBERS = ["result", "low", "high"] as const;
-  const count = (mark: string) =>
-    found.reduce(
-      (sum, { reading }) => sum + NUMBERS.filter((key) => marked(reading.values[key], mark)).length,
-      0,
-    );
-  const [points, commas] = [count("."), count(",")];
-  const odd = points >= 3 * commas && commas ? "," : commas >= 3 * points && points ? "." : null;
-  if (odd)
-    for (const row of found)
-      for (const key of NUMBERS) if (marked(row.reading.values[key], odd)) doubt(row, key);
-  // The page's own decimal mark, proved only by a number that can't be read the other way: one or two digits
-  // after the mark ("1,2", "7.25"), a nought before it ("0.125"), or the other mark parting two groups of thousands ("1.250.000"), in a
-  // value or a bound. Numbers that prove opposite marks prove none.
-  const proofs = [".", ","].map((mark) => {
-    const [own, other] = [`\\${mark}`, mark === "." ? "," : "\\."];
-    const proof = new RegExp(
-      `^[<>≤≥]?\\s?(?:\\d+${own}\\d{1,2}|0${own}\\d+|\\d{1,3}(?:${other}\\d{3}){2,}(?:${own}\\d+)?|\\d{1,3}(?:${other}\\d{3})+${own}\\d+)$`,
-    );
-    return found.some(({ reading }) => NUMBERS.some((key) => proof.test(reading.values[key]?.trim() ?? "")));
-  });
-  const decimal = proofs[0] && !proofs[1] ? "." : proofs[1] && !proofs[0] ? "," : null;
-  /** A number a device's own marks could read another way: several marks, or one with three digits after it. */
-  const TWO_WAYS = /^-?(?:\d[\d.,]*[.,][\d.,]*[.,]\d+|\d+[.,]\d{3})$/;
-  /** One mark, and it may be a decimal's or part thousands: "312,000", "1.234". */
-  const EITHER = /^[1-9]\d{0,2}[.,]\d{3}$/;
+  // A number a device's own marks could read another way is handed over as the number it is in U.S. form,
+  // beside its printed words: the save uses it, on every device the same.
   for (const row of found)
-    for (const key of NUMBERS) {
+    for (const key of ["result", "low", "high"] as const) {
       const printed = row.reading.values[key]?.trim() ?? "";
-      if (!TWO_WAYS.test(printed)) continue;
-      if (!decimal) {
-        // Nothing on the page says which: for a look, whatever the page's language.
-        if (EITHER.test(printed)) doubt(row, key);
+      if (
+        row.reading.unsure.includes(key) ||
+        !/^-?(?:\d[\d.,]*[.,][\d.,]*[.,]\d+|\d+[.,]\d{3})$/.test(printed)
+      )
         continue;
-      }
-      const number = numberBy(printed, decimal);
+      const own = onlyDecimal(row.reading.values.name, printed);
+      const number = own ? `${own[1]}.${own[2]}` : numberBy(printed, ".");
       if (!number) continue;
-      // Parted by the mark that is no decimal's here, it is thousands for sure: no doubt of that kind is left.
-      if (EITHER.test(printed) && !printed.includes(decimal) && row.reading.unsure.includes(key)) {
-        const unsure = row.reading.unsure.filter((one) => one !== key);
-        row.reading = { ...row.reading, unsure };
-        if (row.byField && !unsure.length) [row.doubt, row.byField] = [undefined, undefined];
-      }
-      if (row.reading.unsure.includes(key)) continue;
       row.reading = {
         ...row.reading,
         values: { ...row.reading.values, [`${key}Is`]: `${row.reading.values[key]}\n${number}` },

@@ -29,7 +29,11 @@ const readLabReport = (text: Parameters<typeof readAsIs>[0]) => dayAside(readAsI
 /** As the phone or the PDF reader hands a page over: turned level. */
 const rowsOf = (lines: readonly ScanLine[]) => readLabReport({ lines: level(lines), barcodes: [] });
 const asRead = (lines: readonly ScanLine[]) =>
-  rowsOf(lines).map(({ reading, doubt }) => ({ values: reading.values, doubt: doubt ?? null }));
+  rowsOf(lines).map(({ reading, doubt }) => {
+    // The number a value is in U.S. form is `labNumbers.test.ts`'s.
+    const { resultIs: _, lowIs: __, highIs: ___, ...values } = reading.values;
+    return { values, doubt: doubt ?? null };
+  });
 const asRight = ({ rows }: LabFixturePage) =>
   rows.map(({ values, doubt }) => ({ values, doubt: doubt ?? null }));
 const page = (id: string) => LAB_PAGES.find((one) => one.id === id)!;

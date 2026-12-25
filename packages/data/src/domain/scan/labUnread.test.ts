@@ -612,13 +612,29 @@ describe("a row is sure only when nothing on its lines went unread", () => {
     ]);
   });
 
-  it("a page's 1,234 that isn't Spanish is for a look: an app set to a decimal comma would read 1.234", () => {
+  it("a number is read in U.S. form: 1,234 is thousands, and what fits no such form is for a look", () => {
     const rows = readLabReport({
       lines: typed("Test\tResult\tUnits\tReference Range", "Platelets\t1,234\t/uL\t1,000 - 4,000"),
       barcodes: [],
     });
     expect(rows.map((row) => [row.doubt, row.byField, row.reading.unsure])).toEqual([
-      ["unsure", true, ["low", "high", "result"]],
+      [undefined, undefined, []],
+    ]);
+    const other = readLabReport({
+      lines: typed(
+        "Test\tResult\tUnits\tReference Range",
+        "Platelets\t250.000\t/uL\t150.000 - 400.000",
+        "Potassium\t4,1\tmmol/L\t3,5 - 5,1",
+        "Ferritin\t1.234,5\tng/mL\t30 - 400",
+        "Sodium\t139.2\tmmol/L\t135.0 - 145.0",
+      ),
+      barcodes: [],
+    });
+    expect(other.map((row) => [row.doubt ?? null, row.reading.unsure])).toEqual([
+      ["unsure", ["low", "high", "result"]],
+      ["unsure", ["low", "high", "result"]],
+      ["unsure", ["result"]],
+      [null, []],
     ]);
   });
 
@@ -713,7 +729,8 @@ describe("a row ticks only on what is proved", () => {
       ),
     ).toEqual([
       ["Sodio", null, "unsure", ["day"]],
-      ["Potasio", null, "unsure", ["day"]],
+      // A decimal comma is no U.S. number: for a look as well.
+      ["Potasio", null, "unsure", ["day", "low", "high", "result"]],
     ]);
   });
 
@@ -896,7 +913,7 @@ describe("a row ticks only on what is proved", () => {
     expect(flags("^ fuera del rango de referencia")[0]).toEqual(["Sodium", "abnormal", null]);
   });
 
-  it("a comma on a page of points is for a look, and a point on a page of commas", () => {
+  it("a decimal comma is for a look, whatever the page's other numbers use or its language", () => {
     expect(
       pasted(
         "Collected: 12/01/2026",
@@ -915,24 +932,24 @@ describe("a row ticks only on what is proved", () => {
         "Fecha de toma: 01/12/2026",
         "Prueba\tResultado\tUnidades\tValores de referencia",
         "Sodio\t139,2\tmmol/L\t135,0 - 145,0",
-        "Creatinina\t1.08\tmg/dL\t0,60 - 1,20",
-        "Calcio\t9,4\tmg/dL\t8,6 - 10,2",
+        "Creatinina\t1.08\tmg/dL\t0.60 - 1.20",
+        "Cloro\t101\tmmol/L\t98 - 107",
       ).map((row) => [row.name, row.doubt, row.unsure]),
     ).toEqual([
-      ["Sodio", null, []],
-      ["Creatinina", "unsure", ["result"]],
-      ["Calcio", null, []],
+      ["Sodio", "unsure", ["low", "high", "result"]],
+      ["Creatinina", null, []],
+      ["Cloro", null, []],
     ]);
   });
 
-  it("flagged or not, a value far outside its range is for a look, a comma range's too", () => {
+  it("flagged or not, a value far outside its range is for a look", () => {
     expect(
       pasted(
         "Fecha de toma: 01/12/2026",
         "Prueba\tResultado\tIndicador\tUnidades\tValores de referencia",
-        "Hematocrito\t354\tB\t%\t36,0 - 46,0",
+        "Hematocrito\t354\tB\t%\t36.0 - 46.0",
         "Sodio\t139\t\tmmol/L\t135 - 145",
-        "Potasio\t5,9\tA\tmmol/L\t3,5 - 5,1",
+        "Potasio\t5.9\tA\tmmol/L\t3.5 - 5.1",
       ).map((row) => [row.name, row.doubt, row.unsure]),
     ).toEqual([
       ["Hematocrito", "unsure", ["result"]],

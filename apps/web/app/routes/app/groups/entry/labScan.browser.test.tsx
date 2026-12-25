@@ -361,7 +361,7 @@ describe("Scan report, on the website", () => {
   test("a number the form would refuse comes unticked, and ticked as it is stops the save on its row", async () => {
     const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
     await userEvent.click(scanButton());
-    await paste("Collected: 12/03/2026\nTest\tResult\tUnits\nPlatelets\t1,200\t10^3/uL\nSodium\t139\tmmol/L");
+    await paste("Collected: 12/03/2026\nTest\tResult\tUnits\nPlatelets\t1.200\t10^3/uL\nSodium\t139\tmmol/L");
     // What opens ticked stands first; the row to look closer at is under it.
     await expect.poll(ticks).toEqual(["ticked", "unticked"]);
     const unsure = await found(() => rows()[1]);
@@ -429,7 +429,7 @@ describe("Scan report, on the website", () => {
   test("a row in doubt left unticked is counted at the foot, and what is said after saving says it wasn't added, once", async () => {
     const device = await renderWithDevice({ route: ROUTE, url: NEW, role: "caretaker", fixtures: [] });
     await userEvent.click(scanButton());
-    await paste("Collected: 12/03/2026\nTest\tResult\tUnits\nPlatelets\t1,200\t10^3/uL\nSodium\t139\tmmol/L");
+    await paste("Collected: 12/03/2026\nTest\tResult\tUnits\nPlatelets\t1.200\t10^3/uL\nSodium\t139\tmmol/L");
     await expect.poll(ticks).toEqual(["ticked", "unticked"]);
     expect(document.querySelector("[data-scan-to-check]")?.getAttribute("data-scan-to-check")).toBe("1");
     await userEvent.click(save(1));

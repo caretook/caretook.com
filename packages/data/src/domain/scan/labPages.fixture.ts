@@ -195,8 +195,7 @@ Ferritin | >100 | | ng/mL | 20 - 250
       v("Glucose, urine", "Negative", "", "Negative"),
       v("Protein, urine", "Trace", "", "Negative", "abnormal"),
       v("Nitrite", "Positive", "", "Negative", "abnormal"),
-      // No number on the page proves its decimal mark: "1.020" may be 1.02 or 1,020, for the person to pick.
-      { ...v("Specific gravity", "1.020", "", "1.005 - 1.030"), doubt: "unsure" as const },
+      v("Specific gravity", "1.020", "", "1.005 - 1.030"),
       v("C-reactive protein", "<5", "mg/L", "<10"),
       v("Ferritin", ">100", "ng/mL", "20 - 250"),
     ),
@@ -531,8 +530,10 @@ Fuera de rango
     rows: on(
       "2026-03-05",
       v("Glucosa", "112", "mg/dL", "70 - 99", "high"),
-      v("Creatinina", "0,9", "mg/dL", "0,6 - 1,2"),
-      v("Hemoglobina", "11,4", "g/dL", "12,0 - 16,0", "low"),
+      // A decimal comma is no U.S. number: for a look.
+      { ...v("Creatinina", "0,9", "mg/dL", "0,6 - 1,2"), doubt: "unsure" as const },
+      // A decimal comma is no U.S. number: for a look.
+      { ...v("Hemoglobina", "11,4", "g/dL", "12,0 - 16,0", "low"), doubt: "unsure" as const },
       v("Colesterol total", "231", "mg/dL", "<200", "abnormal"),
     ),
   },
@@ -610,8 +611,10 @@ Colesterol total 185 mg/dL (<200)
     rows: on(
       "2026-09-07",
       v("Glucosa", "112", "mg/dL", "70 - 99", "high"),
-      v("Creatinina", "0,9", "mg/dL", "0,6 - 1,2"),
-      v("Hemoglobina", "11,4", "g/dL", "12,0 - 16,0", "low"),
+      // A decimal comma is no U.S. number: for a look.
+      { ...v("Creatinina", "0,9", "mg/dL", "0,6 - 1,2"), doubt: "unsure" as const },
+      // A decimal comma is no U.S. number: for a look.
+      { ...v("Hemoglobina", "11,4", "g/dL", "12,0 - 16,0", "low"), doubt: "unsure" as const },
       v("Colesterol total", "185", "mg/dL", "<200"),
     ),
   },
@@ -875,8 +878,10 @@ Intervalo normal: 135 - 145 mmol/L
 `),
     rows: on(
       "2026-02-12",
-      v("Hemoglobina glicosilada", "6,8", "%", "4,0 - 5,6", "high"),
-      v("Potasio", "3,3", "mmol/L", "3,5 - 5,1", "low"),
+      // A decimal comma is no U.S. number: for a look.
+      { ...v("Hemoglobina glicosilada", "6,8", "%", "4,0 - 5,6", "high"), doubt: "unsure" as const },
+      // A decimal comma is no U.S. number: for a look.
+      { ...v("Potasio", "3,3", "mmol/L", "3,5 - 5,1", "low"), doubt: "unsure" as const },
       v("Trigliceridos", "142", "mg/dL", "< 150"),
       v("Sodio", "139", "mmol/L", "135 - 145"),
     ),
