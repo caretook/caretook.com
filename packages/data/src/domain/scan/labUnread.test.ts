@@ -3256,6 +3256,16 @@ describe("what a second reader set to break the ordinary-report rules found", ()
       const read = rows(D, "Test\tResult", "Reference Range", "Hemoglobin\t13.0 g/dL", "13.5 - 17.5", second);
       expect([read[0]![0]!.slice(0, 15), read[0]![1] !== ""], second).toEqual(["Hemoglobin 13.0", true]);
     }
+    // The second range may stand further down the row's own block, under a line of words.
+    const further = rows(
+      ...[D, "Test\tResult", "Reference Range", "Hemoglobin\t13.0 g/dL", "13.5 - 17.5", "Adult males"],
+      ...["Female 12.0 - 15.5", "Sodium\t140 mmol/L", "135 - 145"],
+    );
+    expect(further.map(([row, doubt]) => [row!.split(" ")[0], doubt !== ""])[0]).toEqual([
+      "Hemoglobin",
+      true,
+    ]);
+    expect(further[1]![0]).toBe("Sodium 140 mmol/L 135-145");
     // A range after whose it is, over the first row: the ranges stand over their rows, nobody's for sure.
     expect(
       ticked(
@@ -3275,6 +3285,18 @@ describe("what a second reader set to break the ordinary-report rules found", ()
         "Reference range: Not detected",
       ).some(([row]) => row!.startsWith("Hepatitis C RNA")),
     ).toBe(true);
+  });
+
+  it("a long run of rows of words in a table is read once: every row is there, the last one too", () => {
+    const run = Array.from({ length: 600 }, () => "Organism\tProteus\tSpecies");
+    const read = rows(
+      D,
+      "Test\tResult\tUnits\tReference Range",
+      "Sodium\t140\tmmol/L\t135-145",
+      ...run,
+      "Glucose\t95\tmg/dL\t70-99",
+    );
+    expect([read.length, read.at(-1)![0]]).toEqual([602, "Glucose 95 mg/dL 70-99"]);
   });
 
   it("ranges over their rows are nobody's for sure, whatever stands between the heading and the first", () => {

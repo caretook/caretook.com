@@ -2764,6 +2764,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     return left.length > 0 || fields.some((key) => key !== "day");
   };
   /** Whether a row under row `at`, on its page and before any header, is the table's by a range or a unit of a lab's. */
+  let onward: { table: Table; from: number; end: number; hit: number } | undefined;
   const goesOnUnder = (at: number, from: Table) => {
     // A cell that is a column's heading makes the row a header, whatever stands under it.
     // So does a heading of a table that is no lab's (medicines, vitals): its rows hold numbers and units too.
@@ -2774,14 +2775,19 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       })
     )
       return false;
-    for (let k = at + 1; k < rows.length && pageOf(k) === pageOf(at) && !tables[k]; k++)
+    // One walk down serves every row over its find: a long run of rows of words is read once, not once each.
+    if (onward && onward.table === from && at >= onward.from && at < onward.end) return onward.hit > at;
+    let k = at + 1;
+    let hit = -1;
+    for (; hit < 0 && k < rows.length && pageOf(k) === pageOf(at) && !tables[k]; k++)
       if (
         tableRow(rows[k]!, from).some(
           ({ values }) => new RegExp(`^${COMPARED}$`).test(values.result ?? "") && values.low !== undefined,
         )
       )
-        return true;
-    return false;
+        hit = k;
+    onward = { table: from, from: at, end: hit < 0 ? k : hit, hit };
+    return hit > at;
   };
   /** Whether a range stands alone, in numbers or words or after a label, before the first row from `at` on. */
   const rangeOver = (at: number, from: Table) => {
@@ -2967,14 +2973,15 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
             labFlagOf(one.text, from.spanish) === undefined));
       // A second range alone under the first (one for men, one for women): nothing says which is the row's.
       // So with a second one after a label, with a colon or none ("Female: 12.0 - 15.5", "Female 12.0 - 15.5").
-      const second = pageOf(at + 2) === pageOf(at) && !tables[at + 2] ? rows[at + 2] : undefined;
-      const twice =
-        lone(second) ||
-        // Whatever its label is made of ("Female (adult) 12.0 - 15.5", "Women 18-49: >12.0"), a line of one
-        // cell with a range anywhere in it is one.
-        // in whatever words it is said ("Mujeres 12.0 a 15.5", "Female: at least 12.0", "Female: Negative"):
-        // a number or a label's colon in a line of one cell there is enough to ask.
-        (second?.cells.length === 1 && /\d|:/.test(second.text));
+      // Proved from the row outward: its block is the lines of one cell under it, down to the next row of
+      // the table, and a second line there with a number or a label's colon may be a range too.
+      let twice = false;
+      for (
+        let k = at + 2;
+        !twice && k < rows.length && pageOf(k) === pageOf(at) && !tables[k] && rows[k]!.cells.length === 1;
+        k++
+      )
+        twice = lone(rows[k]) || /\d|:/.test(rows[k]!.text);
       const under =
         fit && !from.columns.some(({ kind }) => kind === "range") && lone(next) && !lone(row)
           ? next
