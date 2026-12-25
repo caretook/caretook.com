@@ -25,7 +25,7 @@ export const contentEs = {
   },
 
   groups: [
-    // The words are in `site/easyEntry.es.ts`, which Home's tour shows too.
+    // The words are in `site/easyEntry.es.ts`; Home's Jot section shares the heading.
     {
       id: "easy-entry",
       heading: easyEntryEs.heading,

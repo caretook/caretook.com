@@ -179,7 +179,6 @@ test("on a phone the old section links land at the tour, and the story and the p
   expect(lead?.left).toBe(descriptor?.left);
   expect(lead?.top ?? 0).toBeGreaterThan(descriptor?.bottom ?? Infinity);
 
-  expect(document.querySelectorAll("[data-track]"), "one tour").toHaveLength(1);
   const tour = document.getElementById(homeContent.tour.id);
   for (const id of ["what-it-helps-with", "how-it-works"]) {
     const target = document.getElementById(id);
@@ -214,18 +213,41 @@ test("on a phone the old section links land at the tour, and the story and the p
   expect(scrollsSideways(), "no horizontal scroll").toBe(false);
 });
 
+// Jot's section follows the tour: its words stand right of the video from 901 px and above it below, and their link goes past Features' first group.
+test.each([
+  ["/", homeContent, "/features#the-day"],
+  ["/es", homeContentEs, "/es/features#the-day"],
+] as const)(
+  "at %s Jot's words lead into its video, and link on to Features",
+  async (url, words, features) => {
+    await openMarketing(url, { width: 320 });
+    const section = await found(() => document.getElementById(words.jot.id));
+    const [text, video] = [
+      section.querySelector("h2")?.parentElement,
+      section.querySelector("[data-video-place]"),
+    ];
+    expect([...section.querySelectorAll("a")].map(hrefOf)).toEqual([features]);
+    const tour = document.getElementById(words.tour.id);
+    expect(box(section)?.top ?? 0, "after the tour").toBeGreaterThanOrEqual(box(tour)?.bottom ?? Infinity);
+    for (const width of [320, 901, 1280]) {
+      await page.viewport(width, 900);
+      const [a, b] = [box(text), box(video)];
+      if (width < 901) expect(b?.top ?? 0, `below at ${width}`).toBeGreaterThanOrEqual(a?.bottom ?? Infinity);
+      else expect(a?.left ?? 0, `beside at ${width}`).toBeGreaterThanOrEqual(b?.right ?? Infinity);
+      expect(scrollsSideways(), `no sideways scroll at ${width}`).toBe(false);
+    }
+  },
+);
+
 // Five switches, and Spanish's names are long: none is cut off, scrolled away or run into the next.
 test.each([
   ["/", homeContent],
   ["/es", homeContentEs],
 ] as const)(
-  "at %s the tour's switches all fit on one row, on phones and beside the pictures, and its link goes past the first group of Features",
+  "at %s the tour's switches all fit on one row, on phones and beside the pictures",
   async (url, words) => {
     await openMarketing(url, { width: 320 });
     const row = await found(() => document.querySelector(`#${words.tour.id} [aria-pressed]`)?.parentElement);
-    // Under the tour, the link past what it showed: Features at its second group, in the page's language.
-    const more = [...document.querySelectorAll(`#${words.tour.id} a`)].map(hrefOf);
-    expect(more).toEqual([`${url === "/" ? "" : url}/features#the-day`]);
     expect([...row.children].map((el) => el.textContent)).toEqual(words.tour.views.map((v) => v.label));
     for (const width of [320, 390, 901, 1280]) {
       await page.viewport(width, 900);

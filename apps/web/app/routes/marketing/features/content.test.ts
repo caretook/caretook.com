@@ -52,19 +52,18 @@ describe("features content", () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it("opens with Home's ways in: the same pictures in the same order, in both languages, and Jot only there", () => {
-    for (const [features, home] of [
-      [content, homeContent],
-      [contentEs, homeContentEs],
-    ] as const) {
-      const [first, ...rest] = features.groups;
-      expect(first?.sections.map((s) => s.image)).toEqual(home.tour.views.map((v) => v.image));
+  it("opens with the ways in, Jot's first: the same pictures in both languages, and Jot only there", () => {
+    const pictures = ({ groups }: Pick<typeof content, "groups">) =>
+      groups[0]?.sections.map((s) => s.image?.name);
+    expect(pictures(contentEs)).toEqual(pictures(content));
+    for (const { groups } of [content, contentEs]) {
+      const [first, ...rest] = groups;
       expect(first?.sections[0]?.id).toBe("quick-entry");
       expect(rest.flatMap((g) => g.sections.map((s) => s.id))).not.toContain("quick-entry");
     }
   });
 
-  // Every part of the app the phone's bottom bar opens is still on the page, now that Home doesn't tour them.
+  // Every part of the app the phone's bottom bar opens is on the page.
   it("has the bottom bar's parts", () => {
     const ids = featureSections.map((s) => s.id);
     expect(ids).toEqual(expect.arrayContaining(GROUP_SECTIONS.map((s) => s.id)));

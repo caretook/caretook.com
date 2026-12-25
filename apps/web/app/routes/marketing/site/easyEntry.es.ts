@@ -17,7 +17,6 @@ export const easyEntryWaysEs: EasyEntryWay[] = [
     id: "jot",
     sectionId: "quick-entry",
     label: "Anótalo",
-    line: "Dilo como lo escribirías en un mensaje. Jot lo guarda como una nota.",
     heading: "Anótalo con Jot, como lo dirías",
     text: "Escribe una línea, o díctala con tu teléfono, y todo va en un mismo cuadro. Jot lo guarda como una nota en español.",
     image: {
@@ -28,7 +27,6 @@ export const easyEntryWaysEs: EasyEntryWay[] = [
   {
     id: "reading",
     label: "Una lectura",
-    line: "Toma una foto del tensiómetro o del oxímetro de pulso en la app para iPhone. Caretook lee los números para que los revises.",
     heading: "Los números del tensiómetro, sin copiarlos",
     text: "En la app para iPhone, toma una foto del tensiómetro o del oxímetro de pulso. Los números aparecen junto a la foto, para que los revises antes de guardar.",
     image: {
@@ -39,7 +37,6 @@ export const easyEntryWaysEs: EasyEntryWay[] = [
   {
     id: "pill-bottle",
     label: "Frasco",
-    line: "Apunta la cámara a la etiqueta en la app del teléfono. Caretook completa los datos que puede leer.",
     heading: "El frasco completa su propio formulario",
     text: "En la app del teléfono, apunta la cámara a la etiqueta. El nombre, la concentración, las indicaciones y la farmacia se completan para que los compares con el frasco.",
     image: {
@@ -50,7 +47,6 @@ export const easyEntryWaysEs: EasyEntryWay[] = [
   {
     id: "list",
     label: "Lista",
-    line: "Fotografía una lista de medicamentos o del equipo de cuidado en la app del teléfono, o pégala o abre un PDF en el sitio web.",
     heading: "Una lista completa de una vez",
     text: "Empieza con una lista impresa de medicamentos o una hoja con los nombres y teléfonos de los médicos. Toma una foto en la app del teléfono, o pégala o abre un PDF en el sitio web, y marca lo que quieras agregar.",
     image: {
@@ -61,7 +57,6 @@ export const easyEntryWaysEs: EasyEntryWay[] = [
   {
     id: "lab-report",
     label: "Laboratorio",
-    line: "Fotografía un informe en la app del teléfono, o pega los resultados o abre un PDF en el sitio web.",
     heading: "Resultados de laboratorio sin volver a escribirlos",
     text: "Toma una foto de un informe en la app del teléfono, o pega los resultados o abre un PDF en el sitio web. Cada prueba, valor y rango se convierte en una fila para revisar.",
     image: {

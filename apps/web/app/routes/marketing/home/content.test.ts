@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { BRAND } from "../../../components/brand/name";
+import { GROUP_SECTIONS } from "../../../lib/app-shell/groupSections";
 import { MARKETING_LINKS } from "../site/pages";
 import { homeContent } from "./content";
 import { homeContentEs } from "./content.es";
@@ -49,7 +50,13 @@ describe("homeContent", () => {
     expect(MARKETING_LINKS.waitlist).toBe(`/#${homeContent.waitlist.id}`);
   });
 
-  const sections = [homeContent.tour, homeContent.promise, homeContent.price, homeContent.waitlist];
+  const sections = [
+    homeContent.tour,
+    homeContent.jot,
+    homeContent.promise,
+    homeContent.price,
+    homeContent.waitlist,
+  ];
 
   it("gives every section a unique id and a heading", () => {
     const ids = sections.map((s) => s.id);
@@ -60,7 +67,7 @@ describe("homeContent", () => {
     }
   });
 
-  it("tours the same views in both languages, each with words and its own picture", () => {
+  it("looks inside the app at the same views in both languages, each with words and its own picture", () => {
     const views = homeContent.tour.views.map((v) => ({ id: v.id, picture: v.image.name }));
     expect(new Set(views.map((v) => v.picture)).size).toBe(views.length);
     expect(homeContentEs.tour.views.map((v) => ({ id: v.id, picture: v.image.name }))).toEqual(views);
@@ -69,14 +76,12 @@ describe("homeContent", () => {
     }
   });
 
-  it("leads with five ways in, Jot's first", () => {
-    expect(homeContent.tour.views.map((v) => v.id)).toEqual([
-      "jot",
-      "reading",
-      "pill-bottle",
-      "list",
-      "lab-report",
-    ]);
+  it("tours the phone's bottom bar: its items in its order, Jot in the middle, under its names", () => {
+    const bar = GROUP_SECTIONS.map(({ id, label }) => ({ id, label }));
+    const middle = Math.ceil(bar.length / 2);
+    const jot = { id: "jot", label: "Jot" };
+    const items = [...bar.slice(0, middle), jot, ...bar.slice(middle)];
+    expect(homeContent.tour.views.map(({ id, label }) => ({ id, label }))).toEqual(items);
   });
 
   it("says what Caretook is for, mentioning medication, and nothing as coming", () => {

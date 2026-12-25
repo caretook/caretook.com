@@ -1,6 +1,7 @@
 import type { Language } from "@caretook/data/language";
 import type { Route } from "./+types/route";
 
+import { CirclePlay } from "lucide-react";
 import { Link } from "react-router";
 import { SERIF } from "../sections/look";
 import { ProductTour } from "../sections/ProductTour";
@@ -54,6 +55,36 @@ export default function Home() {
   return import.meta.env.DEMO_BUILD ? <DemoStart /> : <HomePage />;
 }
 
+/** Jot's words after its video, or above it up to 900 px: a marked place in the video's shape (4:5) until there is one. */
+function JotVideo({ words, to }: { words: typeof homeContent.jot; to: string }) {
+  return (
+    <section id={words.id} aria-labelledby={`${words.id}-heading`} className="scroll-mt-16 bg-(--wash)">
+      <div className={`${PAIR} px-4 py-9 sm:px-6 min-[901px]:py-14 lg:px-8`}>
+        <div>
+          <h2 id={`${words.id}-heading`} className={HEADING}>
+            {words.heading}
+          </h2>
+          {words.body.map((text) => (
+            <p key={text} className="mt-4 text-[1.06rem]/[1.5] text-pretty min-[901px]:text-[1.26rem]/[1.5]">
+              {text}
+            </p>
+          ))}
+          <Link to={to} className={`${MORE} mt-2`}>
+            {words.more} →
+          </Link>
+        </div>
+        <div
+          data-video-place
+          className="mx-auto grid aspect-4/5 w-full max-w-[440px] place-content-center justify-items-center gap-3 rounded-[2rem] border-2 border-dashed border-(--line) bg-base-100 p-6 text-center max-[901px]:mt-6 min-[901px]:order-first"
+        >
+          <CirclePlay aria-hidden className="size-16 text-primary-ink" strokeWidth={1.25} />
+          <p className="font-semibold">{words.video}</p>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function HomePage() {
   const language = useSiteLanguage();
   const words = CONTENT[language];
@@ -67,12 +98,11 @@ function HomePage() {
         <ProductTour
           id={words.tour.id}
           heading={words.tour.heading}
-          intro={words.tour.intro}
           views={words.tour.views}
           layout="home"
           footer={
             <Link
-              to={`${pagePath("features", language)}#the-day`}
+              to={pagePath("features", language)}
               className="inline-flex min-h-11 items-center text-base font-semibold text-primary-ink hover:underline min-[901px]:-mt-2"
             >
               {words.tour.all} →
@@ -80,6 +110,7 @@ function HomePage() {
           }
         />
       </div>
+      <JotVideo words={words.jot} to={`${pagePath("features", language)}#the-day`} />
       <section
         id={words.promise.id}
         aria-labelledby={`${words.promise.id}-heading`}

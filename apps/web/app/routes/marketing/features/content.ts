@@ -33,7 +33,7 @@ export const content = {
   } satisfies PageIntroContent,
 
   groups: [
-    // The words are in `site/easyEntry.ts`, which Home's tour shows too.
+    // The words are in `site/easyEntry.ts`; Home's Jot section shares the heading.
     {
       id: "easy-entry",
       heading: easyEntry.heading,

@@ -88,12 +88,11 @@ export type TourView = {
   alsoAt?: string[];
 };
 
-/** Home's product tour. */
+/** Home's look inside the app. */
 export type TourContent = {
   id: string;
   heading: string;
-  intro: string;
-  /** The link to the rest of the Features page. */
+  /** The link to the Features page. */
   all: string;
   views: TourView[];
 };
