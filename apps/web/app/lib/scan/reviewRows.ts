@@ -15,7 +15,7 @@ export type ReviewRow<Key extends string = string> = {
   source: string;
   /** One record's printed row(s) by value (`ScanRow.from`). */
   from?: Partial<Record<Key, string>>;
-  doubt: "stopped" | "unsure" | "page" | "past" | null;
+  doubt: "stopped" | "unsure" | "page" | "past" | "missed" | null;
   /** Its `unsure` doubt is all in the fields `unsure` names: it goes with the last of them. */
   byField?: boolean;
   here: Here;
