@@ -36,7 +36,21 @@ export type CaptureReader = {
   level?: "fast" | "accurate";
   frame?: { width: number; height: number };
   scale?: number;
+  /** The languages the reader was asked to read, as the phone names them ("en-US"). */
+  languages?: string[];
 };
+
+/** A language the phone's reader can be asked for. */
+export type ReadLanguage = "en" | "es";
+/**
+ * The languages a scan reads in, by the person's language setting and nothing else: English alone for English;
+ * for Spanish, English and Spanish (most labels, lists and reports here are in English). Never guessed from
+ * what is scanned.
+ */
+export const languagesFor = (setting: string | undefined): ReadLanguage[] =>
+  setting?.toLowerCase().startsWith("es") ? ["en", "es"] : ["en"];
+/** `languagesFor` the language on screen (`<html lang>`, which in the app is the setting's). */
+const asked = () => languagesFor(globalThis.document?.documentElement.lang);
 
 /** What a phone's model is asked for. */
 export type SortField = { key: string; hint: string };
@@ -47,15 +61,20 @@ type Seen = { lines: ScanLine[]; barcodes: ScanBarcode[] };
 type Handle = { remove(): Promise<void> };
 type TextCapturePlugin = {
   available(): Promise<{ camera: boolean; model: boolean } & CaptureReader>;
-  start(options: { window: ScanBox; fast: boolean }): Promise<{ ok: true; reader?: CaptureReader } | Failed>;
+  start(options: {
+    window: ScanBox;
+    fast: boolean;
+    languages: ReadLanguage[];
+  }): Promise<{ ok: true; reader?: CaptureReader } | Failed>;
   place(options: { window: ScanBox }): Promise<void>;
   stop(): Promise<void>;
   hold(): Promise<void>;
   resume(): Promise<void>;
-  readPicture(options: { data: string; fast: boolean }): Promise<Seen | Failed>;
+  readPicture(options: { data: string; fast: boolean; languages: ReadLanguage[] }): Promise<Seen | Failed>;
   readPdf(options: {
     data: string;
     fast: boolean;
+    languages: ReadLanguage[];
   }): Promise<(Seen & { pages: number; pagesRead: number }) | Failed>;
   openSettings(): Promise<void>;
   buzz(): Promise<void>;
@@ -144,7 +163,7 @@ export async function startCapture({
     }
     dropListeners();
     listeners = added;
-    const answer = await TextCapture.start({ window, fast });
+    const answer = await TextCapture.start({ window, fast, languages: asked() });
     if (!live()) return { failed: "stopped" };
     if ("ok" in answer) return { ok: true, ...(answer.reader && { reader: answer.reader }) };
     turn++;
@@ -213,7 +232,7 @@ export async function readPicture(file: Blob, fast = false): Promise<ReadStill> 
   if (!isNativeApp()) return { failed: true };
   try {
     const { TextCapture } = await loadCapture();
-    const read = await TextCapture.readPicture({ data: await base64Of(file), fast });
+    const read = await TextCapture.readPicture({ data: await base64Of(file), fast, languages: asked() });
     return "failed" in read
       ? { failed: true }
       : { text: { ...read, lines: level(read.lines), pages: 1, pagesRead: 1 } };
@@ -227,7 +246,7 @@ export async function readPdf(file: Blob, fast = false): Promise<ReadStill> {
   if (!isNativeApp()) return { failed: true };
   try {
     const { TextCapture } = await loadCapture();
-    const read = await TextCapture.readPdf({ data: await base64Of(file), fast });
+    const read = await TextCapture.readPdf({ data: await base64Of(file), fast, languages: asked() });
     return "failed" in read ? { failed: true } : { text: { ...read, lines: level(read.lines) } };
   } catch {
     return { failed: true };
