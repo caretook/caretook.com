@@ -245,6 +245,7 @@ const DOMAIN_EXPORTS = [
   "hasContactDetails",
   "hasEnough",
   "hasFilesSheet",
+  "heardDoubts",
   "heldDetails",
   "highlightRanges",
   "holderIdOf",

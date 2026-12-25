@@ -533,7 +533,18 @@ function numberAt(said: string): { value: string; rest: string; mended?: true; w
  */
 function resultOf(text: string, spanish: boolean): ResultRead {
   const said = text.trim().replace(/\s+/g, " ");
-  const number = numberAt(said);
+  // A grade or a titer is a value whole ("2+", "1:160"), with at most a flag's mark after it.
+  const grade = QUALITATIVE.exec(said);
+  const graded =
+    grade &&
+    said
+      .slice(grade[0].length)
+      .split(" ")
+      .filter(Boolean)
+      .every((word) => MARK.test(word))
+      ? { value: grade[0], rest: said.slice(grade[0].length).trim() }
+      : null;
+  const number: ReturnType<typeof numberAt> = graded ?? numberAt(said);
   const words = (number ? number.rest : said).split(" ").filter(Boolean);
   const read: ResultRead = { result: number ? number.value : said };
   if (number?.mended) read.mended = true;
@@ -619,6 +630,7 @@ const HEADS: Heads<Column> = [
 const SPANISH_HEAD =
   /\b(?:prueba|pruebas|examen|examenes|analisis|estudio|parametro|determinacion|analito|componente|nombre|descripcion|resultado|resultados|valor|valores|unidad|unidades|uds|referencia|rango|intervalo|bandera|indicador|alerta)\b/;
 
+const RANGE_HEAD = HEADS.find(([kind]) => kind === "range")![1];
 /** A table of values has the test's name and its value, under "Result" or under a date a column. */
 const isLabTable = (kinds: readonly Column[]) =>
   kinds.includes("name") && (kinds.includes("result") || kinds.includes("date"));
@@ -637,6 +649,11 @@ type Table = {
   asksDays?: ReadonlyMap<string, string>;
   /** The day the page names for its column of earlier results ("Previous results of 18 Mar 2026"). */
   previousDay?: string;
+  /**
+   * The header's own second line names the range ("Reference Interval" alone under the headings, in a table
+   * with no range's column): each row's range stands alone on the line under it.
+   */
+  rangeUnder?: true;
 };
 
 /** A line that names the day of a table's earlier results and nothing else: the word, then its date. */
@@ -748,7 +765,7 @@ const tableOf = (row: PageRow): Table | null => {
 
 /** What stands where a test's name would but is none: the patient's block, the lab's, a footer, a comment. */
 const NOT_A_TEST =
-  /^(?:page|pagina|pag) \d|\b(?:patient|paciente|dob|date of birth|fecha de nacimiento|born|address|direccion|domicilio|phone|telefono|tel|fax|physician|doctor|dr|dra|medico|provider|ordering|ordered by|solicitante|collected|received|reported|printed|impreso|specimen|accession|director|clia|mrn|account|report status|laboratory|laboratorio|comments?|notes?|notas?|comentarios?|observaciones|interpretation|disclaimer|signature|firma|end of report|fin del informe|continued|continua|www|http|https)\b/;
+  /^(?:page|pagina|pag) \d|\b(?:patient|paciente|dob|date of birth|fecha de nacimiento|born|address|direccion|domicilio|phone|telefono|tel|fax|physician|doctor|dr|dra|medico|provider|ordering|ordered by|solicitante|collected|collection (?:time|date)|draw (?:time|date)|time (?:drawn|collected)|(?:time of )?last dose(?: time)?|hora de (?:toma|recoleccion)|received|reported|printed|impreso|specimen|accession|director|clia|mrn|account|report status|laboratory|laboratorio|comments?|notes?|notas?|comentarios?|observaciones|interpretation|disclaimer|signature|firma|end of report|fin del informe|continued|continua|www|http|https)\b/;
 /**
  * What a body or a device on it measures, with no sample taken: a vital sign, a scale's or a watch's number.
  * These stand on visit summaries, scale exports and pressure logs in a lab value's shape (a name, a number,
@@ -787,10 +804,14 @@ const SENTENCE = 9;
 /** Words that compare open a range said in words ("Below 100 is normal"), never a test's name. */
 const COMPARES_FIRST =
   /^(?:below|above|under|over|less than|greater than|more than|up to|at least|at most|menor|mayor|menos de|mas de|hasta)$/;
+/** A button's or a menu's word, whole: a page's own furniture, never a test's name. */
+const CHROME =
+  /^(?:share|download|print|export|email|save|close|cancel|back|next|previous page|next page|help|menu|home|sign out|log out|logout|view|view all|view details|details|more|show more|see more|compartir|descargar|imprimir|exportar|guardar|cerrar|cancelar|atras|siguiente|ayuda|inicio|salir|ver mas|ver todo)$/;
 const isTest = (name: string) => {
   const said = foldHead(name);
   return (
     !!said &&
+    !CHROME.test(said) &&
     /^[\p{L}\p{N}(]/u.test(name.trim()) &&
     // A unit is no name: "mL/min/1.73m2". "A/G" is albumin over globulin, a test on every metabolic panel.
     (!PER_VOLUME.test(name.trim().split(/\s+/)[0]!) || /^a\/g\b/i.test(name.trim())) &&
@@ -880,7 +901,12 @@ const isShapedUnit = (unit: string, gas = false) =>
  * holds no value (a panel's heading, a comment, the page's foot). A cell under a heading nobody knows, or under
  * "Previous result", is read into nothing.
  */
-function tableRow(row: PageRow, { columns, spanish, days, unnamed, previousDay }: Table): TableRead[] {
+function tableRow(
+  row: PageRow,
+  { columns, spanish, days, unnamed, previousDay }: Table,
+  /** The row's range as it stands alone on the line under it, in a table with no range's column. */
+  under?: string,
+): TableRead[] {
   const cells = new Map<PageColumn<Column>, string[]>();
   const apart: string[] = [];
   const earlier: string[] = [];
@@ -910,14 +936,26 @@ function tableRow(row: PageRow, { columns, spanish, days, unnamed, previousDay }
   const joined = pieces.length > 1 && KNOWN_TEST.test(foldHead(pieces.join(""))) ? pieces.join("") : null;
   const split = pieces.length > 1 && !joined;
   const name = joined ?? said("name");
-  const range = rangeOf(said("range"));
+  const range = rangeOf(said("range") || (under ?? ""));
   const flagged = said("flag");
   const dated = [...days].flatMap(([column, day]) => {
     const printed = (cells.get(column) ?? []).join(" ").trim();
     return printed && !EMPTY.test(printed) ? [{ printed, day }] : [];
   });
   // A Result column beside the dates' is this report's value, on the page's day.
-  const current = said("result") && !EMPTY.test(said("result")) ? [{ printed: said("result") }] : [];
+  // "None" under Result is what was seen, a value; a dash or "N/A" there is no result.
+  // Against a range that starts over nought it is no count of anything seen: no result, as a dash is.
+  // So it is against a bound to be over (">30"), and with no range at all.
+  const none =
+    /^(?:none|ninguno)$/i.test(said("result")) &&
+    (range.low !== undefined
+      ? // A decimal comma is a point there ("3,9-5,5").
+        !(Number(range.low.replace(",", ".")) > 0)
+      : // A range printed "None" is one in words, though alone it reads as nothing said.
+        /^(?:none|ninguno)\b/i.test((said("range") || (under ?? "")).trim()) ||
+        (!!range.rangeText && !OVER_BOUND.test(fold(range.rangeText))));
+  const current =
+    said("result") && (none || !EMPTY.test(said("result"))) ? [{ printed: said("result") }] : [];
   // An earlier result is a value of its own where the page names the day of the column: a past result.
   const before = earlier.join(" ").trim();
   const past =
@@ -1082,6 +1120,18 @@ function tailOf(
     else values.rangeText = range[3]!.trim();
     after = rest.slice(range.index + range[0].length).trim();
     rest = rest.slice(0, range.index).trim();
+    // Words that only name the range, in a bracket that closes after it or in none ("(Normal range: 135 -
+    // 145 mmol/L)", "Ref: 70-99"): the label's, and the bracket's end is nobody's.
+    const labelled = RANGE_NAMED.exec(` ${rest}`);
+    // "High normal 3.5 - 5.1" says where in the range the value stands: no flag and a label, so left unread.
+    const graded =
+      !!labelled &&
+      /^\s*(?:normal|normales)\b/i.test(labelled[0]) &&
+      /(?:^|\s)(?:high|low|alto|alta|bajo|baja)$/i.test(` ${rest}`.slice(0, labelled.index));
+    if (labelled && !graded) {
+      rest = ` ${rest}`.slice(0, labelled.index).trim();
+      if (/[([]/.test(labelled[0])) after = after.replace(/^([^()[\]]*)[)\]]/, "$1 ").trim();
+    }
   } else if (words) {
     // Words after a value in words are its range ("Negative Negative").
     const normal = RESULT_WORDS.exec(rest);
@@ -1092,7 +1142,12 @@ function tailOf(
   }
   const unit: string[] = [];
   let flagged = false;
-  for (const word of [...rest.split(" "), ...after.split(" ")].filter(Boolean)) {
+  const before = rest.split(" ").filter(Boolean);
+  // A unit said again beside the range is the same unit, said once.
+  // The same unit in other capitals ("mg/dl" beside "mg/dL") is the same unit.
+  const saidBefore = new Set(before.filter((word) => !MARK.test(word)).map((word) => word.toLowerCase()));
+  const afterWords = after.split(" ").filter((word) => word && !saidBefore.has(word.toLowerCase()));
+  for (const word of [...before, ...afterWords]) {
     // A flag's mark, or its word in brackets in any case: "(high)".
     const marked =
       MARK.test(word) ||
@@ -1142,6 +1197,15 @@ const explains = (row: PageRow) =>
     FOOTNOTE_WORDS.test(`${row.text.trim()} `)) ||
   !!legendOf([row]) ||
   saysOrder(row.text);
+/** A name that ends on a footnote's sign: a dagger, a star or a raised digit, against it or a space away. */
+const FOOT_SIGN = /^(.*[\p{L}0-9)\]])\s*((?:[†‡§*]|[⁰¹²³⁴⁵⁶⁷⁸⁹]+)(?:[,\s]?(?:[†‡§*]|[⁰¹²³⁴⁵⁶⁷⁸⁹]+)){0,2})$/u;
+/** A range that is a bound to be over: what is measured there is an amount, never "None". */
+const OVER_BOUND = /^(?:>|≥|=>|over|above|greater than|more than|at least|mayor|mas de|sobre)/i;
+/** A heading of a table that is no lab's: of medicines, vitals, shots, allergies. */
+const NOT_LAB_HEAD =
+  /^(?:medications?|medicines?|drugs?|dose|dosage|strength|route|frequency|sig|directions|instructions|refills?|quantity|qty|prescriber|pharmacy|vaccines?|immunizations?|vitals?(?: signs?)?|readings?|allerg(?:y|ies|ens?)|reactions?|severity|procedures?|diagnos[ie]s|problems?|conditions?|medicamentos?|dosis|via|frecuencia|vacunas?|alergias?)$/;
+/** A raised digit is a footnote's only after a word: after a letter or two ("C³", "CO²", "T⁴") it is the name's. */
+const RAISED_IN_NAME = /(?:^|[\s/-])\p{L}{1,2}[⁰¹²³⁴⁵⁶⁷⁸⁹]+$/u;
 /** A name, then its range in brackets with or without the unit, then the value: the range printed first. */
 const RANGE_FIRST = new RegExp(
   String.raw`^(.*\p{L}.*?)\s*[([]\s*((?:${NUMBER}\s*(?:-|–|—|to)\s*${NUMBER}|(?:[<>≤≥]\s?=?|less than|greater than|up to|under|over)\s?${NUMBER})(?:\s+[^()[\]\d][^()[\]]*)?)\s*[)\]]\s+(\S.*)$`,
@@ -1413,9 +1477,13 @@ function blockRow(
       ...(range.unit && !values.unit && { unit: range.unit }),
     });
   };
-  const takeValue = (text: string, named: boolean): boolean => {
+  const takeValue = (text: string, named: boolean, marked = named): boolean => {
     const said = text.trim().replace(named ? /^(?:is|was|es|fue|=)\s+/i : /^$/, "");
     if (NO_RESULT.test(said)) return false;
+    // A step of a portal's path ("Results > Lipid Panel") is no value: an arrow, then words.
+    // Glued to its word, ">" compares (">ULOQ"): a value still.
+    // After a result's own label and its colon it is a value all the same ("Result: > ULOQ").
+    if (!marked && /^(?:[»›→]\s*|>\s+)\p{L}{2}/u.test(said)) return false;
     const words = QUALITATIVE.exec(said) ?? RESULT_WORDS.exec(said);
     const number = !QUALITATIVE.test(said) && new RegExp(`^${COMPARED}(?![\\d/:])`).test(said);
     if (!number && !words && !named) return false;
@@ -1493,7 +1561,7 @@ function blockRow(
     } else if (VALUE_LABEL.test(line) && !result) {
       labelled = true;
       const said = named(VALUE_LABEL);
-      if (!said || !takeValue(said, true)) return null;
+      if (!said || !takeValue(said, true, line.includes(":"))) return null;
     } else if (FLAG_LABEL.test(line) && !values.flag) {
       const said = labFlagOf(named(FLAG_LABEL), spanish);
       if (said !== undefined) flagged = true;
@@ -2003,7 +2071,16 @@ const SURE_RANGE = new RegExp(
 const isWhole = (pattern: RegExp, text: string) => pattern.exec(text)?.[0].length === text.length;
 /** A value as a report prints one: a number, compared or not, or a result's own words. */
 const isSureResult = (result: string) =>
-  new RegExp(`^${COMPARED}$`).test(result) || isWhole(RESULT_WORDS, result) || isWhole(QUALITATIVE, result);
+  new RegExp(`^${COMPARED}$`).test(result) ||
+  isWhole(RESULT_WORDS, result) ||
+  isWhole(QUALITATIVE, result) ||
+  SEEN_WORDS.test(fold(result).replace(/\s+/g, " "));
+/**
+ * What a sample looks like or holds, in a report's own words: a colour, how clear it is, how much was seen.
+ * A value whole where a row gave it as its result; no line is cut at one of these (`RESULT_WORDS` does that).
+ */
+const SEEN_WORDS =
+  /^(?:none|ninguno|(?:(?:pale|light|dark|deep|bright|slightly|mildly|moderately|very|amarillo|ligeramente|levemente) )?(?:yellow|straw|amber|colou?rless|orange|red|brown|pink|green|clear|cloudy|hazy|turbid|amarillo|ambar|paja|incoloro|rojo|naranja|marron|claro|transparente|turbio|limpido)|few|rare|occasional|scant|moderate|many|numerous|small|large|none seen|escasos?|escasas?|moderados?|moderadas?|abundantes?|no se observan?)$/i;
 
 const lower = (text: string) =>
   text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ");
@@ -2049,7 +2126,9 @@ function leftOver(
     return mine ? " " : " another-date ";
   });
   for (const { name, rangeText, unit, result, low, high } of took) {
-    for (const value of [name, rangeText]) text = without(text, value ?? "") ?? text;
+    // A result in words that holds its range's word ("Pale Yellow" beside "Yellow") goes first, whole.
+    const first = result && rangeText && !/\d/.test(result) && lower(result).includes(lower(rangeText));
+    for (const value of [name, first ? result : "", rangeText]) text = without(text, value ?? "") ?? text;
     if (low !== undefined && high !== undefined) {
       const both = new RegExp(
         `(?<![\\d.])${escaped(lower(low))}\\s*(?:-|–|—|to|a|hasta)\\s*${escaped(lower(high))}(?!\\d)`,
@@ -2615,6 +2694,21 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     const unexplained = bounded.flag === "unknown";
     // A sign after a name that the legend gives another meaning ("Potassium *": sent out) is no part of it.
     const noted = new RegExp(`^(.*\\S)\\s*(${SIGN})$`).exec(bounded.name ?? "");
+    // A footnote's sign at a name's end (a dagger, a star, a raised digit) is no part of the name: off it.
+    // What it means is the page's to say: a flag the row doesn't show, by the page's legend, leaves the flag
+    // for a look; so does a star nothing explains on a row with no flag, for a star may mark a value.
+    const raised = RAISED_IN_NAME.test(bounded.name ?? "");
+    const signed = raised ? null : FOOT_SIGN.exec(bounded.name ?? "");
+    const signMeans = signed ? pageLegend?.get(signed[2]!) : undefined;
+    // With no legend read for it, a sign may still be the page's mark for a value out of range ("Values
+    // marked † are outside the reference range"): on a value outside its own range with no flag, it asks.
+    const [value, bottom, top] = [plain(bounded.result), plain(bounded.low), plain(bounded.high)];
+    const outside = value < bottom || value > top;
+    const signFlag =
+      !!signed &&
+      (signMeans === undefined
+        ? !bounded.flag && (/\*/.test(signed[2]!) || outside)
+        : signMeans !== "note" && bounded.flag !== signMeans);
     // A lone small letter after a name is a footnote's mark where the page has that letter's footnote ("a
     // Performed at a reference laboratory"): off the name. Its words set no flag (they may tell of the test,
     // not of this value); where they speak of one the row's own flag doesn't show, the flag is for a look.
@@ -2624,6 +2718,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     const values: Values = {
       ...bounded,
       ...(noted && pageLegend?.get(noted[2]!) === "note" && { name: noted[1]! }),
+      ...(signed && { name: signed[1]! }),
       ...(lettered && footnote !== undefined && { name: lettered[1]! }),
     };
     if (unexplained) delete values.flag;
@@ -2673,12 +2768,15 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       ...(more.fields ?? []),
       ...(mixed ? ["day" as const] : []),
       // A footnote that speaks of a flag the row doesn't show: the flag is for a look.
-      ...(unexplained || (footFlag !== "note" && values.flag !== footFlag) ? ["flag" as const] : []),
+      ...(unexplained || signFlag || (footFlag !== "note" && values.flag !== footFlag)
+        ? ["flag" as const]
+        : []),
       ...(/[,(/-]$/.test(title) ||
       // A flag's mark at a name's end is the row's flag printed in the name's cell, not a test's name.
       NAME_MARK.test(title) ||
       // Nor is a lone small letter there, a footnote's mark nothing on the page explains.
       FOOTNOTED.test(title) ||
+      raised ||
       nearKnown(title) ||
       title.split(/\s+/).some((word) => {
         const bare = word.replace(/^[([]|[)\],]$/g, "");
@@ -2694,7 +2792,8 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
         : []),
       ...(values.rangeText &&
       !SURE_RANGE.test(values.rangeText.trim()) &&
-      !isWhole(RESULT_WORDS, values.rangeText.trim())
+      !isWhole(RESULT_WORDS, values.rangeText.trim()) &&
+      !SEEN_WORDS.test(fold(values.rangeText).replace(/\s+/g, " "))
         ? ["rangeText" as const]
         : []),
     ];
@@ -2705,7 +2804,11 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       : leftOver(
           source,
           [dated, ...(more.beside ?? [])],
-          [...(more.apart ?? []), ...(lettered && footnote !== undefined ? [lettered[0]] : [])],
+          [
+            ...(more.apart ?? []),
+            ...(lettered && footnote !== undefined ? [lettered[0]] : []),
+            ...(signed ? [signed[2]!] : []),
+          ],
           pageSpanish ?? looseSpanish,
           // A stacked page's own labels stand in its blocks, never in a table's cells.
           from ? NO_LABELS : labelsOn(rows[at]),
@@ -2747,6 +2850,49 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       pageLegend = outer;
     }
   };
+  /** Whether a row under row `at`, on its page and before any header, is the table's by a range or a unit of a lab's. */
+  let onward: { table: Table; from: number; end: number; hit: number } | undefined;
+  const goesOnUnder = (at: number, from: Table) => {
+    // A cell that is a column's heading makes the row a header, whatever stands under it.
+    // So does a heading of a table that is no lab's (medicines, vitals): its rows hold numbers and units too.
+    if (
+      rows[at]!.cells.some((cell) => {
+        const head = foldHead(cell.text);
+        return NOT_LAB_HEAD.test(head) || HEADS.some(([, pattern]) => pattern.test(head));
+      })
+    )
+      return false;
+    // One walk down serves every row over its find: a long run of rows of words is read once, not once each.
+    if (onward && onward.table === from && at >= onward.from && at < onward.end) return onward.hit > at;
+    let k = at + 1;
+    let hit = -1;
+    for (; hit < 0 && k < rows.length && pageOf(k) === pageOf(at) && !tables[k]; k++)
+      if (
+        tableRow(rows[k]!, from).some(
+          ({ values }) => new RegExp(`^${COMPARED}$`).test(values.result ?? "") && values.low !== undefined,
+        )
+      )
+        hit = k;
+    onward = { table: from, from: at, end: hit < 0 ? k : hit, hit };
+    return hit > at;
+  };
+  /** Whether a range stands alone, in numbers or words or after a label, before the first row from `at` on. */
+  const rangeOver = (at: number, from: Table) => {
+    for (let k = at; k < rows.length && pageOf(k) === pageOf(at) && !tables[k]; k++) {
+      if (tableRow(rows[k]!, from).some(({ values }) => !!values.name)) return false;
+      const line = fold(rows[k]!.text);
+      if (
+        rows[k]!.cells.length === 1 &&
+        (RANGE_ALONE.test(line) ||
+          isWhole(RESULT_WORDS, line) ||
+          (RANGE_LABEL.test(line) && afterRangeLabel(line) !== "") ||
+          // A range after whose it is ("Adult: 8.0 - 10.5"): a number in a line of one cell is enough.
+          /\d/.test(line))
+      )
+        return true;
+    }
+    return false;
+  };
   let table: Table | null = null;
   let across: Across | null = null;
   /** The table row last read, for a name that goes on under it. */
@@ -2755,11 +2901,17 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
   let tablePage = 0;
   /** The row last taken as the end of the name over it. */
   let wrapped = -1;
+  /** Tables where a range under a row was joined with no heading to say whose it is. */
+  const unsaid = new Set<Table>();
+  /** A header's second line: a heading, no part of the name under it. */
+  const headed = new Set<number>();
   /** Under a heading over what is no lab result (`OTHER_SECTION`): nothing is read. */
   let off = false;
   for (let at = 0; at < rows.length; at++) {
     const row = rows[at]!;
     pageLegend = legends?.get(pageOf(at));
+    /** A line under a table read by its own shape: nothing but its shape says it is a result. */
+    let shaped = false;
     if (tables[at]) {
       // Its column of earlier results has a day only where its own page names one.
       const named = tables[at]!.columns.some(({ kind }) => kind === "previous")
@@ -2770,6 +2922,46 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       across = null;
       last = null;
       off = false;
+      // A header's cell wrapped onto a second line ("Standard" over "Range"): a column nobody knew whose two
+      // lines together are a heading's words. Only where every cell of that line ends a heading so.
+      const second = pageOf(at + 1) === pageOf(at) ? rows[at + 1] : undefined;
+      if (
+        second &&
+        !tables[at + 1] &&
+        !/\d/.test(second.text) &&
+        second.cells.length < table.columns.length
+      ) {
+        const columns = [...table.columns];
+        const ends = second.cells.every((cell, i) => {
+          const over = columnAt(columns, second.places[i]!);
+          const k = over && !over.across ? columns.indexOf(over.column) : -1;
+          const head = k < 0 || columns[k]!.kind ? "" : `${columns[k]!.head} ${foldHead(cell.text)}`;
+          const kind = head ? HEADS.find(([, pattern]) => pattern.test(head))?.[0] : undefined;
+          if (!kind || kind === "name" || kind === "date" || columns.some((column) => column.kind === kind))
+            return false;
+          columns[k] = { ...columns[k]!, kind, head };
+          return true;
+        });
+        if (ends) {
+          table = { ...table, columns };
+          at++;
+          headed.add(at);
+          continue;
+        }
+      }
+      // A heading for the range alone on the header's second line, where no column is the range's.
+      if (
+        second?.cells.length === 1 &&
+        !tables[at + 1] &&
+        !table.columns.some(({ kind }) => kind === "range") &&
+        RANGE_HEAD.test(foldHead(second.text)) &&
+        // A range before any row shows the ranges stand over their rows: unsaid.
+        !rangeOver(at + 2, table)
+      ) {
+        table = { ...table, rangeUnder: true };
+        at++;
+        headed.add(at);
+      }
       continue;
     }
     // A visit summary's other sections are no results: off at their heading, on again at a results heading.
@@ -2835,8 +3027,17 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       !/\d/.test(row.text) &&
       row.cells.every((cell) => {
         const said = cell.text.trim();
-        return said.split(/\s+/).length <= 3 && !isWhole(RESULT_WORDS, said) && labFlagOf(said) === undefined;
-      })
+        return (
+          said.split(/\s+/).length <= 3 &&
+          !isWhole(RESULT_WORDS, said) &&
+          // What a sample looks like or holds is a value too ("Few", "None seen"), and no heading.
+          !SEEN_WORDS.test(fold(said)) &&
+          !EMPTY.test(said) &&
+          labFlagOf(said) === undefined
+        );
+      }) &&
+      // And no row under it still shows the lab's table going on: then it is a row of words itself.
+      !goesOnUnder(at, table)
     ) {
       [table, last] = [null, null];
       continue;
@@ -2852,16 +3053,65 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       // On a later page than the header's, the columns are another page's: a row is read by them only where
       // each of its cells is what its column holds; any other is read by its own shape.
       const fit = pageOf(at) === tablePage || fits(row, from);
-      const read = fit ? tableRow(row, from) : [];
+      // A range alone on the line under its row, in a table with no column for it: the row's own. It is sure
+      // where the header's second line says so; with nothing to say whose it is, it is for a look by name.
+      const next = pageOf(at + 1) === pageOf(at) && !tables[at + 1] ? rows[at + 1] : undefined;
+      const lone = (one: PageRow | undefined) =>
+        one?.cells.length === 1 &&
+        (RANGE_ALONE.test(fold(one.text)) ||
+          // A result's word is a range where the heading says ranges stand so; a flag's word never is one.
+          (!!from.rangeUnder &&
+            isWhole(RESULT_WORDS, one.text.trim()) &&
+            labFlagOf(one.text, from.spanish) === undefined));
+      // A second range alone under the first (one for men, one for women): nothing says which is the row's.
+      // So with a second one after a label, with a colon or none ("Female: 12.0 - 15.5", "Female 12.0 - 15.5").
+      // Proved from the row outward: its block is the lines of one cell under it, down to the next row of
+      // the table, and a second line there with a number or a label's colon may be a range too.
+      let twice = false;
+      for (let k = at + 2; !twice && k < rows.length; k++) {
+        // Over a page's end too: the block may go on there, under the table's header printed again.
+        if (tables[k]) {
+          if (pageOf(k) === pageOf(at)) break;
+          const first =
+            rows[headed.has(k + 1) || RANGE_HEAD.test(foldHead(rows[k + 1]?.text ?? "")) ? k + 2 : k + 1];
+          twice = !!first && first.cells.length === 1 && (lone(first) || /\d|:/.test(first.text));
+          break;
+        }
+        // A line of more cells that gives the table no row is no row's end: a page's foot ("Patient: … |
+        // Page 2 of 2"), or a second range after whose it is ("> 50 years | 0 - 30").
+        if (rows[k]!.cells.length > 1 && tableRow(rows[k]!, from).length) break;
+        twice = lone(rows[k]) || /\d|:/.test(rows[k]!.text);
+      }
+      const under =
+        fit && !from.columns.some(({ kind }) => kind === "range") && lone(next) && !lone(row)
+          ? next
+          : undefined;
+      const ranged = under ? tableRow(row, from, under.text) : [];
+      const below = ranged.length && ranged.every(({ past }) => !past) ? under : undefined;
+      const read = below ? ranged : fit ? tableRow(row, from) : [];
+      // A line of one cell that the columns read nothing from and that shows a lab's value by its own shape
+      // (a range or a flag on it) is a row all the same: lines pasted with no tabs under a tabbed table.
+      const whole =
+        !read.length && row.cells.length === 1
+          ? shapeRow(row, pageSpanish ?? looseSpanish, labelsOn(row))
+          : null;
+      const byShape = !!whole?.proof;
       if (read.length) {
         const before = found.length;
-        const unread = read.map((one) =>
-          push(
+        const unread = read.map((one) => {
+          const guessed =
+            below && (!from.rangeUnder || twice)
+              ? [one.values.low !== undefined ? ("low" as const) : ("rangeText" as const)]
+              : [];
+          const days = asksDay(from, one) || (away && !!one.day) ? ["day" as const] : [];
+          if (guessed.length) unsaid.add(from);
+          const fields = [...(one.fields ?? []), ...days, ...guessed];
+          return push(
             at,
             one.values,
-            row.text,
+            below ? `${row.text}\n${below.text}` : row.text,
             one.unsure,
-            at,
+            below ? at + 1 : at,
             one.day,
             { table: from, shown: !!one.shown },
             {
@@ -2872,25 +3122,29 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
               ...(asksDay(from, one) &&
                 !away &&
                 !!from.asksDays!.get(one.day!) && { askedAs: from.asksDays!.get(one.day!)! }),
-              ...((one.fields || asksDay(from, one) || (away && !!one.day)) && {
-                fields: [
-                  ...(one.fields ?? []),
-                  ...(asksDay(from, one) || (away && !!one.day) ? ["day" as const] : []),
-                ],
-              }),
+              ...(fields.length > 0 && { fields }),
             },
-          ),
-        );
+          );
+        });
         together(found.length - before, unread.some(Boolean));
         // Words alone over a row, that no heading's look sets apart, may be the start of its name ("Urine"
         // over "Creatinine", "Estimated Average" over "Glucose"): the name is for a look, with those words.
-        const over = at > 0 && wrapped !== at - 1 && !tables[at - 1] ? rows[at - 1]! : null;
+        const over =
+          at > 0 && wrapped !== at - 1 && !tables[at - 1] && !headed.has(at - 1) ? rows[at - 1]! : null;
         if (over && mayStart(over, row, from) && !tableRow(over, from).length)
           for (const under of found.slice(before)) {
             under.source = `${over.text}\n${under.source}`;
             doubtName(under);
           }
-        last = { at, row, count: found.length - before };
+        last = below ? null : { at, row, count: found.length - before };
+        if (below) at++;
+      } else if (
+        byShape &&
+        // Only a bracket opens a wrapped name's end that holds a value's shape ("(CA) 125 High"): a line
+        // that opens on a small letter or a digit there is a row of its own ("eGFR 75 mL/min/1.73m2 >59").
+        !(/^[([]/.test(row.text.trim()) && last?.count && last.at === at - 1 && goesOn(row, last.row, table))
+      ) {
+        [last, wrapped, shaped] = [null, at, true];
       } else if (last?.count && last.at === at - 1 && goesOn(row, last.row, table)) {
         wrapped = at;
         // A long name wrapped under its row: the rest of it, for each value the row gave.
@@ -2915,8 +3169,8 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       // earlier value is never read as this report's.
       if (
         read.length ||
-        pageOf(at) === tablePage ||
-        (fit && from.columns.some(({ kind }) => kind === "previous"))
+        (!shaped &&
+          (pageOf(at) === tablePage || (fit && from.columns.some(({ kind }) => kind === "previous"))))
       )
         continue;
     }
@@ -2959,7 +3213,12 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       continue;
     }
     // Under a table that goes on from the page before, a row is the report's by where it stands.
-    loose.push({ row: one, at, ...(table && { under: true as const }) });
+    // One read by its shape under a table on the table's own page may be a note in a result's shape (a goal,
+    // an earlier value, a cut-off with its flag): for a look, and it says so by its name.
+    const mine: Loose = shaped
+      ? { ...one, unsure: true, fields: [...(one.fields ?? []).filter((key) => key !== "name"), "name"] }
+      : one;
+    loose.push({ row: mine, at, ...(table && { under: true as const }) });
     at += one.rows - 1;
   }
   // No row is in hand now: no page's legend holds until one is read again (`push`, `byLegend`).
@@ -2979,6 +3238,20 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     ...found.map((row) => row.at),
     ...loose.flatMap(({ row, at }) => Array.from({ length: row.rows }, (_, i) => at + i)),
   ]);
+  /** Words that open on a label's and hold nothing else, or a value in words, a flag or a unit after them. */
+  const labelled = (words: readonly string[]) => {
+    const first = words.findIndex((word) => !STRAY_LABEL.test(foldHead(word)));
+    if (first < 0) return true;
+    const rest = words.slice(first).join(" ");
+    return (
+      first > 0 &&
+      (isWhole(RESULT_WORDS, rest) ||
+        isWhole(QUALITATIVE, rest) ||
+        SEEN_WORDS.test(rest) ||
+        UNIT_ALONE.test(rest) ||
+        labFlagOf(rest, pageSpanish ?? looseSpanish) !== undefined)
+    );
+  };
   const stray = (at: number) => {
     const row = rows[at];
     if (!row || taken.has(at) || tables[at]) return false;
@@ -3001,7 +3274,25 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       // A range in the line, never a phone number's end.
       (!!range && ![range[1], range[2]].some((end) => /^0\d/.test(end ?? ""))) ||
       words.some((word) => UNIT_ALONE.test(word)) ||
-      (few && words.slice(0, 2).some((word) => STRAY_LABEL.test(foldHead(word)))) ||
+      // A flag in words alone on its line ("Out of range", "Within range").
+      (few && labFlagOf(line, pageSpanish ?? looseSpanish) !== undefined) ||
+      // A label alone ("Result", "Normal range"), or before a value, a flag or a unit ("Reference: Yellow",
+      // "Result: Not detected"). A report's status ("Status: Final") and a note that only has a label's word
+      // in it ("Fasting reference interval") are the page's own, and no part of a block.
+      (few && labelled(words)) ||
+      // A range's label with its colon and anything after it ("Reference: Not established") is a range's line.
+      (few && /^[^:]+:\s*\S/.test(line) && RANGE_LABEL.test(line) && afterRangeLabel(line) !== "") ||
+      // So is a value's label with its colon and words nobody knows after it ("Result: Borderline"); a
+      // report's status is not.
+      (few &&
+        /^[^:]+:\s*\S/.test(line) &&
+        line
+          .split(":")[0]!
+          .trim()
+          .split(/\s+/)
+          .every(
+            (word) => STRAY_LABEL.test(foldHead(word)) && !/^(?:status|estado)$/.test(foldHead(word)),
+          )) ||
       (few &&
         words.some(
           (word) =>
@@ -3055,10 +3346,30 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       const plain = !row.proof && !row.values.unit;
       // A history's line is its test's value by where it stands, whatever it shows.
       if (plain && !beside && !listed) return;
+      // A card of a name over its value alone, with no range's line, right against a full card of the same
+      // run, its unit a lab's by its shape: nothing but where it stands shows the words over the value to be
+      // a test's name ("Goal", "Last visit" stand so too), so the row is for a look, and says so by its name.
+      const [prev, after] = [loose[i - 1], loose[i + 1]];
+      const full = (near: (typeof loose)[number] | undefined, joins: boolean) =>
+        !!near && joins && near.row.proof && near.row.rows > 2 && near.row.day === undefined;
+      const carded =
+        !row.proof &&
+        !listed &&
+        row.rows === 2 &&
+        !!row.values.unit &&
+        isShapedUnit(row.values.unit, isGas(row.values.name)) &&
+        // A card with its range said in words under it says why already.
+        !RANGE_WORDS_LINE.test(foldLine(rows[at + row.rows]?.text ?? "")) &&
+        (full(prev, !!prev && prev.at + prev.row.rows === at) || full(after, after?.at === at + row.rows));
       push(at, row.values, row.source, row.unsure || !row.proof, at + row.rows - 1, row.day, undefined, {
         apart: row.apart ?? [],
         past: listed,
-        ...(row.fields && { fields: row.fields }),
+        ...((row.fields || carded) && {
+          fields: [
+            ...(row.fields ?? []),
+            ...(carded && !row.fields?.includes("name") ? ["name" as const] : []),
+          ],
+        }),
       });
     });
   // A table with a date a column is a lab's only when one of its rows shows it: a unit of a lab's shape, a
@@ -3073,6 +3384,31 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     row.reading = { ...row.reading, unsure: [...row.reading.unsure, key] };
     if (!row.doubt) [row.doubt, row.byField] = ["unsure", true];
   };
+  // In a table whose ranges stand apart with nothing to say whose each is, a row left with none may have
+  // lost its own to the row over it: its range is for a look.
+  for (const row of found)
+    if (
+      row.table &&
+      unsaid.has(row.table) &&
+      row.doubt !== "past" &&
+      row.reading.values.low === undefined &&
+      !row.reading.values.rangeText
+    )
+      doubt(row, "rangeText");
+  // Where the header says the ranges stand under their rows, a range is its row's for sure only while every
+  // row of the table has one and none was in doubt: a row with none shows the ranges may stand over their
+  // rows, the first with none, or that a line of two cells was a second range ("Female | 12.0 - 15.5").
+  const under = new Map<Table, (typeof found)[number][]>();
+  for (const row of found)
+    if (row.table?.rangeUnder && row.doubt !== "past")
+      under.set(row.table, [...(under.get(row.table) ?? []), row]);
+  for (const [from, theirs] of under) {
+    const has = (row: (typeof found)[number]) =>
+      row.reading.values.low !== undefined || !!row.reading.values.rangeText;
+    if (theirs.every(has) && !unsaid.has(from)) continue;
+    for (const row of theirs)
+      if (has(row)) doubt(row, row.reading.values.low !== undefined ? "low" : "rangeText");
+  }
   // Rows over the only date they could take, with rows read under it too: another report may begin at that
   // date, so the rows over it are in doubt by their day.
   for (const [date, last] of late)
@@ -3120,7 +3456,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     const name = row.reading.values.name ?? "";
     const lone = (k: number, over: boolean) => {
       const one = rows[k];
-      if (!one || spans.has(k) || tables[k] || one.cells.length !== 1) return null;
+      if (!one || spans.has(k) || tables[k] || headed.has(k) || one.cells.length !== 1) return null;
       if (!onePage(one, rows[over ? row.at : row.last]!)) return null;
       const text = one.text.trim();
       const head = foldHead(text);

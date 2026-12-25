@@ -8,7 +8,14 @@ import * as Y from "yjs";
 import { noteUpdates } from "../sync/schema";
 import { toLocalTimestamp } from "../timeline/timeline.sync";
 import { noteRichText } from "./noteRichText";
-import { buildNoteDoc, encodeNoteDoc, fromBase64, noteText, toBase64 } from "@caretook/data/domain";
+import {
+  buildNoteDoc,
+  encodeNoteDoc,
+  fromBase64,
+  noteHasContent,
+  noteText,
+  toBase64,
+} from "@caretook/data/domain";
 
 export { readNoteStart, type NoteDocParts } from "./noteStart.sync";
 
@@ -105,7 +112,7 @@ export const previewRichText = (row: NoteDocRow): NoteBlock[] | null => {
 
 /**
  * A document's whole state (its snapshot and pending updates) as one Yjs
- * update (base64), or null when it has none or can't be read: what a
+ * update (base64), or null when it's empty or can't be read: what a
  * delete keeps so its Undo can put the text back (`restoreEntry`).
  */
 export const documentState = async (db: SyncDb, id: string) => {
@@ -113,7 +120,8 @@ export const documentState = async (db: SyncDb, id: string) => {
   if (!row) return null;
   try {
     const doc = buildNoteDoc(row.snapshot, pendingUpdates(row));
-    const state = encodeNoteDoc(doc);
+    // An empty one stays none: written back, it would make the record look as if it had notes.
+    const state = noteHasContent(doc) ? encodeNoteDoc(doc) : null;
     doc.destroy();
     return state;
   } catch {

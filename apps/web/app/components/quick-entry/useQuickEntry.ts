@@ -1,4 +1,10 @@
-import type { BatchDose, QuickEntryReading, UnitChoices, DuePass } from "@caretook/data/schema";
+import type {
+  BatchDose,
+  QuickEntryContext,
+  QuickEntryReading,
+  UnitChoices,
+  DuePass,
+} from "@caretook/data/schema";
 import type { QuickEntryCard, SymptomChoice } from "./quickEntryCards";
 import type { RefObject } from "react";
 import type { Location, NavigateOptions } from "react-router";
@@ -122,29 +128,28 @@ export function useQuickEntry({
   // The provider's or medication's page the box is on (none on the timeline): what a line naming none is about.
   const params = useParams();
   const page = useMemo(() => pageContextFor(params), [params]);
-  const parts = useMemo(() => {
+  // The reading and what it was read against, kept together for whoever asks more of the same line.
+  const { parts, context } = useMemo(() => {
     const now = new Date();
-    if (plain) return partsForRole(plainParts(text, now), group.canWrite);
+    if (plain) return { parts: partsForRole(plainParts(text, now), group.canWrite), context: null };
     // A typed time's med time counts what Save writes then, so its card refuses what Save would.
     const openAt = (passId: string, at: Date) => {
       const pass = passes.find((p) => p.id === passId);
       return pass && dueAt ? passOpenAt(pass, at, dueAt, now) : undefined;
     };
-    return partsForRole(
-      parseQuickEntry(text, {
-        now,
-        timeZone,
-        units,
-        medications,
-        providers,
-        passes,
-        openAt,
-        members,
-        symptoms,
-        page,
-      }).parts,
-      group.canWrite,
-    );
+    const context: QuickEntryContext = {
+      now,
+      timeZone,
+      units,
+      medications,
+      providers,
+      passes,
+      openAt,
+      members,
+      symptoms,
+      page,
+    };
+    return { parts: partsForRole(parseQuickEntry(text, context).parts, group.canWrite), context };
   }, [
     plain,
     text,
@@ -511,6 +516,8 @@ export function useQuickEntry({
     plain,
     text,
     setText,
+    parts,
+    context,
     cards,
     command,
     preview,

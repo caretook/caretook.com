@@ -39,6 +39,10 @@ export const FLAGS = {
       "Scan, paste or open a whole medication list or care team page, and Jot's Scan button (off until a missed row shows)",
     production: false,
   },
+  jotMic: {
+    description: "Jot's own microphone in the iPhone app (off until a try on a phone passes)",
+    production: false,
+  },
 } satisfies Record<string, FlagSpec>;
 export type FlagName = keyof typeof FLAGS;
 
