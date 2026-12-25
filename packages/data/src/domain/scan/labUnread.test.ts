@@ -1092,6 +1092,157 @@ describe("a row ticks only on what is proved", () => {
     ).toEqual([false, false]);
   });
 
+  it("one rule for a name: words alone right over a row or under it put its name in doubt, in a table, in loose lines and in a block, in capitals too", () => {
+    const names = (...lines: string[]) =>
+      readAsIs({ lines: typed("Collected: 03/14/2026", ...lines), barcodes: [] }).map((row) => [
+        row.reading.values.name,
+        row.reading.unsure.includes("name"),
+      ]);
+    const HEADS = "Test\tResult\tUnits\tReference Range";
+    // A page in capitals.
+    expect(names(HEADS, "ESTIMATED AVERAGE", "GLUCOSE\t126\tmg/dL\t70 - 99")).toEqual([["GLUCOSE", true]]);
+    expect(names(HEADS, "URINE", "CREATININE\t120\tmg/dL\t20 - 320")).toEqual([["CREATININE", true]]);
+    expect(names(HEADS, "HEPATITIS B SURFACE\t<5\tmIU/mL\t<10", "ANTIBODY")).toEqual([
+      ["HEPATITIS B SURFACE", true],
+    ]);
+    expect(names(HEADS, "ALBUMIN\t12\tmg/L\t0 - 30", "URINE")).toEqual([["ALBUMIN", true]]);
+    // No header anybody knows.
+    const NA = "Sodium 140 mmol/L 136-145";
+    expect(names(NA, "Estimated Average", "Glucose 126 mg/dL 70-99").slice(1)).toEqual([["Glucose", true]]);
+    expect(names(NA, "Urine", "Creatinine 120 mg/dL 20-320").slice(1)).toEqual([["Creatinine", true]]);
+    expect(names(NA, "Hepatitis B Surface <5 mIU/mL <10", "Antibody").slice(1)).toEqual([
+      ["Hepatitis B Surface", true],
+    ]);
+    // A stacked block.
+    expect(names("Estimated Average", "Glucose", "126 mg/dL", "Normal range: 70 - 99 mg/dL")).toEqual([
+      ["Glucose", true],
+    ]);
+    // A heading in capitals on a page that prints its names in small letters, and a heading by its words,
+    // are nobody's name; nor is a row between two rows touched.
+    expect(
+      names(HEADS, "CHEMISTRY", "Sodium\t140\tmmol/L\t136 - 145", "Potassium\t4.1\tmmol/L\t3.5 - 5.1"),
+    ).toEqual([
+      ["Sodium", false],
+      ["Potassium", false],
+    ]);
+    expect(names("Lipid Panel", "Cholesterol 180 mg/dL 125-200", "Triglycerides 140 mg/dL 0-149")).toEqual([
+      ["Cholesterol", false],
+      ["Triglycerides", false],
+    ]);
+  });
+
+  it("a page that names two days of taking proves neither, wherever each stands", () => {
+    const days = (...lines: string[]) =>
+      readAsIs({ lines: typed(...lines), barcodes: [] }).map((row) => [
+        row.reading.values.name,
+        row.reading.values.day ?? null,
+        row.reading.unsure.includes("day"),
+      ]);
+    const card = (name: string, value: string, range: string, date: string) => [
+      name,
+      value,
+      `Normal range: ${range}`,
+      date,
+    ];
+    // Each card's date under its result.
+    for (const label of ["Collected:", "Collected on"])
+      expect(
+        days(
+          ...card("Sodium", "140 mmol/L", "136 - 145 mmol/L", `${label} 03/04/2026`),
+          ...card("Glucose", "101 mg/dL", "70 - 99 mg/dL", `${label} 01/09/2026`),
+          ...card("TSH", "2.11 uIU/mL", "0.45 - 4.50 uIU/mL", `${label} 11/20/2025`),
+        ).map(([name, , asks]) => [name, asks]),
+        label,
+      ).toEqual([
+        ["Sodium", true],
+        ["Glucose", true],
+        ["TSH", true],
+      ]);
+    // Loose lines, each with its date under it.
+    expect(
+      days(
+        "Sodium 140 mmol/L 136-145",
+        "Collected: 03/04/2026",
+        "Glucose 101 mg/dL 70-99",
+        "Collected: 01/09/2026",
+      ).map((row) => row[2]),
+    ).toEqual([true, true]);
+    // The same day twice is one day.
+    expect(
+      days(
+        "Collected: 03/04/2026",
+        "Sodium 140 mmol/L 136-145",
+        "Collected: 03/04/2026",
+        "Glucose 101 mg/dL 70-99",
+      ).map((row) => row[1]),
+    ).toEqual(["2026-03-04", "2026-03-04"]);
+  });
+
+  it("a collection still to come is no day, a date nobody reads under rows is a rival, and a cell of two dates is nobody's", () => {
+    const HEADS = "Test\tResult\tUnits\tReference Range";
+    const [NA, K] = ["Sodium\t139\tmmol/L\t135 - 145", "Potassium\t4.1\tmmol/L\t3.5 - 5.1"];
+    const asks = (...lines: string[]) =>
+      readAsIs({ lines: typed(...lines), barcodes: [] }).map((row) => row.reading.unsure.includes("day"));
+    for (const top of [
+      "To be collected: 04/01/2026",
+      "Expected collection date: 04/01/2026",
+      "Repeat collection: 06/01/2026",
+      "Requested collection date: 02/27/2026",
+    ])
+      expect(asks(top, HEADS, NA), top).toEqual([true]);
+    for (const between of ["Visit of January 9", "Results for January 2026", "Drawn 09JAN2026"])
+      expect(asks("Collected: 03/04/2026", HEADS, NA, between, HEADS, K), between).toEqual([false, true]);
+    // Labels apart over one cell that holds all their dates.
+    expect(asks("DOB\tCollected\tReported", "03/02/1948  03/04/2026 08:15  03/05/2026", HEADS, NA)).toEqual([
+      true,
+    ]);
+  });
+
+  it("Spanish date words in short, a Spanish header's date columns in cells of their own, and an F that is no fecha", () => {
+    const HEADS = "Test\tResult\tUnits\tReference Range";
+    const NA = "Sodium\t139\tmmol/L\t135 - 145";
+    const asks = (...lines: string[]) =>
+      readAsIs({ lines: typed(...lines), barcodes: [] }).map((row) => row.reading.unsure.includes("day"));
+    for (const word of [
+      "Fec. Nac.: 02/01/1950",
+      "Emisión: 05/04/2026",
+      "Validación 05/04/2026",
+      "Ingreso: 02/04/2026",
+    ])
+      expect(asks(word, "Collected: 03/04/2026", HEADS, NA), word).toEqual([true]);
+    expect(asks("Sex: F  Received: 03/05/2026", "Collected: 03/04/2026", HEADS, NA)).toEqual([false]);
+    const cell = (text: string, x: number, y: number) => ({ text, box: { x, y, width: 70, height: 10 } });
+    const placed = readAsIs({
+      lines: [
+        ...["Prueba", "03/04/2026", "05/01/2026", "Unidades", "Referencia"].map((text, i) =>
+          cell(text, i * 100, 0),
+        ),
+        ...["Glucosa", "101", "96", "mg/dL", "70 - 99"].map((text, i) => cell(text, i * 100, 14)),
+      ],
+      barcodes: [],
+    });
+    expect(placed.map((row) => [row.reading.values.day, row.doubt])).toEqual([
+      [undefined, "unsure"],
+      [undefined, "unsure"],
+    ]);
+  });
+
+  it("a star whose footnote holds a number, or stands among letters' meanings, is the note it says", () => {
+    const flags = (...legend: string[]) =>
+      readAsIs({
+        lines: typed(
+          "Collected: 03/04/2026",
+          "Test\tResult\tFlag\tUnits\tReference Range",
+          "Vitamin D\t32\t*\tng/mL\t30 - 100",
+          ...legend,
+        ),
+        barcodes: [],
+      }).map((row) => row.reading.values.flag);
+    expect(flags("* Performed at Example Reference Lab, 12 Sample Road")).toEqual([undefined]);
+    expect(flags("H = High  L = Low  * = Performed at reference lab")).toEqual([undefined]);
+    expect(flags("* = Abnormal")).toEqual(["abnormal"]);
+  });
+
   it("a heading's word over a row whose name begins as a name's end puts the name in doubt", () => {
     const names = (...lines: string[]) =>
       readAsIs({

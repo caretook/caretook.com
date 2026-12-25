@@ -121,7 +121,7 @@ const hasForeignDate = (lines: readonly { text: string }[]) =>
   );
 /** A Spanish word that names a date, whosever: the sample's, the report's, a birth's, a printing's. */
 const SPANISH_DATE_WORD =
-  /(?:^|[^\p{L}])(?:fecha|f\.? ?(?:de )?(?:extr|inf|nac|toma|muestra|rec)\p{L}*|toma de (?:la )?muestra|recolectad[oa]|reportado|emitido|informado|validado|nacimiento|nacid[oa]|impreso|impresion|recibid[oa]|recepcion)(?!\p{L})/u;
+  /(?:^|[^\p{L}])(?:fecha|fec|f\.? ?(?:de )?(?:extr|inf|nac|toma|muestra)\p{L}*|emision|validacion|ingreso|toma de (?:la )?muestra|recolectad[oa]|reportado|emitido|informado|validado|nacimiento|nacid[oa]|impreso|impresion|recibid[oa]|recepcion)(?!\p{L})/u;
 /**
  * Whether a report's own words show its dates may be written the day first: a Spanish word for a date
  * anywhere in it, wherever its date stands (beside it, under it, a cell or a colon away), or a Spanish table's
@@ -207,7 +207,9 @@ function datesIn(rows: readonly PageRow[]): Dated[] {
           const most = below.cells.reduce((best, _, k) => (shared(k) > shared(best) ? k : best), 0);
           const under = shared(most) > 0 ? below.cells[most] : undefined;
           const date = under && new RegExp(`^${DATE}`).exec(foldLine(under.text));
-          if (date) found.push({ rank, row: at, day: labDay(date[0]) });
+          // A cell with two dates in it holds another label's too: nothing says which is this one's.
+          const merged = under && [...foldLine(under.text).matchAll(new RegExp(DATE, "g"))].length > 1;
+          if (date && !merged) found.push({ rank, row: at, day: labDay(date[0]) });
         });
       }
     });
@@ -228,7 +230,7 @@ function datesIn(rows: readonly PageRow[]): Dated[] {
 }
 
 const NOT_THE_DAY =
-  /\b(?:birth|dob|born|nacimiento|nac|printed|print|impreso|impresion|page|pagina|fax|sent|enviado|received|recibido|expires|vence|ordered|solicitado|age|edad|since|desde|next|proxima|proximo|due|appointment|cita|last|previous|prior|baseline|basal|anterior|ultima|ultimo|policy|revised|revision|version|effective|medicare|updated|issued|valid|renewal|scheduled|follow|copyright|form)\b/;
+  /\b(?:birth|dob|born|nacimiento|nac|printed|print|impreso|impresion|page|pagina|fax|sent|enviado|received|recibido|expires|vence|ordered|solicitado|age|edad|since|desde|next|proxima|proximo|due|appointment|cita|last|previous|prior|baseline|basal|anterior|ultima|ultimo|policy|revised|revision|version|effective|medicare|updated|issued|valid|renewal|scheduled|follow|copyright|form|expected|repeat|requested|planned|future|pending|to be)\b/;
 
 // ---------------------------------------------------------------------------
 // Cells
@@ -320,13 +322,19 @@ function legendOf(rows: readonly PageRow[]): ReadonlyMap<string, Flag | "note"> 
   const legend = new Map<string, Flag | "note">();
   for (const row of rows) {
     const line = row.text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ");
-    if (/\d/.test(line)) continue;
-    for (const [, mark, meaning] of line.matchAll(LEGEND)) {
-      const flag = FLAGS.find(([, pattern]) => pattern.test(meaning!.trim()))?.[0];
-      if (flag && flag !== "none") legend.set(mark!, flag);
-    }
-    // A sign's legend starts its line with the sign: a row with a sign in a cell explains nothing.
-    if (!new RegExp(`^\\s*${SIGN}[\\s=:]`).test(line)) continue;
+    // A sign's legend starts its line with the sign, whatever follows (an address has numbers): a row with a
+    // sign in a cell explains nothing. A sign among letters' meanings ("H = High * = sent out") is explained too.
+    const signed = new RegExp(`^\\s*${SIGN}[\\s=:]`).test(line);
+    if (/\d/.test(line) && !signed) continue;
+    let lettered = false;
+    if (!/\d/.test(line))
+      for (const [, mark, meaning] of line.matchAll(LEGEND)) {
+        const flag = FLAGS.find(([, pattern]) => pattern.test(meaning!.trim()))?.[0];
+        if (!flag || flag === "none") continue;
+        legend.set(mark!, flag);
+        lettered = true;
+      }
+    if (!signed && !lettered) continue;
     for (const [, mark, meaning] of line.matchAll(SIGN_LEGEND)) {
       const words = meaning!.trim();
       const flag = FLAGS.find(([, pattern]) => pattern.test(words))?.[0];
@@ -1944,7 +1952,8 @@ const numberBy = (printed: string, decimal: "." | ","): string | null => {
 /** One report's rows. `notUs`: a date somewhere in what was scanned can't be U.S. */
 function readOne(text: ScanText, notUs: boolean): ScanRow<LabKey>[] {
   const rows = pageRows(text);
-  foreignDates = notUs || hasSpanishDate(text.lines);
+  // A placed table's header is a row of cells, each a line of its own to the scan.
+  foreignDates = notUs || hasSpanishDate(text.lines) || hasSpanishDate(rows);
   // A legend explains its own page's marks: another report in the file may mean something else by the same one.
   const pages = new Map<number, PageRow[]>();
   for (const row of rows) {
@@ -2007,10 +2016,17 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
    * nothing proves it the same report), or one that reads two ways, or another date of another day stands
    * under rows already read, whatever names it and wherever it stands (a second report may begin there).
    */
-  const otherDays = (at: number) =>
-    [...foldLine(rows[at]!.text).matchAll(new RegExp(`(?<![\\d.,])${DATE}`, "g"))].map((date) =>
-      labDay(date[0]),
-    );
+  const otherDays = (at: number) => {
+    const line = foldLine(rows[at]!.text);
+    const days = [...line.matchAll(new RegExp(`(?<![\\d.,])${DATE}`, "g"))].map((date) => labDay(date[0]));
+    // A month's name beside a number in a form nobody reads ("January 9", "09JAN2026") is a date all the same.
+    const named = new RegExp(`(?:^|[^\\p{L}])(?:${MONTH_NAME})(?!\\p{L})`, "u");
+    return days.length ||
+      !/\d/.test(line) ||
+      !named.test(line.replace(/(\d)(?=\p{L})|(\p{L})(?=\d)/gu, "$1$2 "))
+      ? days
+      : [null];
+  };
   /** A date that rows over it took their day from, with the last such row. */
   const late = new Map<number, number>();
   const dayAt = (at: number): { day: string | null; mixed?: true } => {
@@ -2019,11 +2035,9 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     const over = proved.filter((date) => date.row <= at);
     const chosen = over.at(-1) ?? proved[0];
     if (!chosen?.day) return { day: null, mixed: true };
-    // Two such dates of different days with no row read between them: nothing says which is these rows'.
-    const rival = over.some(
-      (date) => date.day !== chosen.day && !found.some((row) => row.at > date.row && row.at < chosen.row),
-    );
-    if (rival) return { day: null, mixed: true };
+    // A page that names two days of taking: either could claim a row, wherever each stands (a card's date
+    // may stand under its result as well as over it).
+    if (proved.some((date) => date.day !== chosen.day)) return { day: null, mixed: true };
     // A date under the row is its day only while no row is read under that date (see `late`).
     if (!over.length) late.set(chosen.row, Math.max(at, late.get(chosen.row) ?? 0));
     // Any line with a date of another day (one that can't be read too) between the rows read under the
@@ -2050,7 +2064,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     if (!row.reading.unsure.includes("name"))
       row.reading = { ...row.reading, unsure: [...row.reading.unsure, "name"] };
   };
-  const found: (ScanRow<LabKey> & { at: number; table?: Table; shown?: boolean })[] = [];
+  const found: (ScanRow<LabKey> & { at: number; last: number; table?: Table; shown?: boolean })[] = [];
   const loose: { row: Loose; at: number; last?: number }[] = [];
   // A date alone on its line, that no line over it says is a birth or a printing: a stacked block's day when
   // it stands inside the block, or over it with no surer date on the page. For a look, since nothing names it.
@@ -2161,6 +2175,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
         );
     found.push({
       at,
+      last,
       reading: { values: dated, unsure: fields },
       source,
       ...(more.past
@@ -2424,10 +2439,55 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     );
     if (whole) doubt(row, "unit");
   }
+  // One rule for a name, whatever read the row (a table, a line by its shape, a stacked block) and whatever
+  // the page's case: words alone on the line right over a row, or right under it, that no row took and no
+  // heading's look sets apart, may be the start or the end of its name ("Urine" over "Creatinine",
+  // "ANTIBODY" under "HEPATITIS B SURFACE"). The row is for a look by its name, with those words in its line.
+  const spans = new Set(
+    found.flatMap((row) => Array.from({ length: row.last - row.at + 1 }, (_, k) => row.at + k)),
+  );
+  for (const row of found) {
+    if (row.doubt === "past") continue;
+    const name = row.reading.values.name ?? "";
+    const lone = (k: number, over: boolean) => {
+      const one = rows[k];
+      if (!one || spans.has(k) || tables[k] || one.cells.length !== 1) return null;
+      if (!onePage(one, rows[over ? row.at : row.last]!)) return null;
+      const text = one.text.trim();
+      const head = foldHead(text);
+      const next = rows[k + 1]?.text.trim();
+      const words =
+        /\p{L}{2}/u.test(text) &&
+        !/[\d:]/.test(text) &&
+        text.split(/\s+/).length <= 5 &&
+        // Capitals alone are a heading's look, unless the page prints its names so.
+        (/\p{Ll}/u.test(text) || !/\p{Ll}/u.test(name)) &&
+        !labels.has(head) &&
+        !NOT_A_TEST.test(head) &&
+        !NOT_THE_DAY.test(foldLine(text)) &&
+        !isHistoryHeading(text) &&
+        !HISTORY_FOR.test(fold(text)) &&
+        !NO_RESULT.test(text) &&
+        // Words that go on from the line before (a small letter first) are the end of the name over them.
+        (!over || !/^\p{Ll}/u.test(text) || !/\p{Ll}/u.test(name)) &&
+        // Under a row, words that head what follows them are its own: a test not back yet, a history, a date.
+        (over ||
+          !next ||
+          !(NO_RESULT.test(next) || isHistoryHeading(next) || HAS_DATE.test(foldLine(next)))) &&
+        // A heading by its words starts a name only where the row's own begins as a name's end ("Hormone").
+        (!PANEL.test(head) || (over && NAME_END.test(foldHead(name))));
+      return words ? text : null;
+    };
+    const [over, under] = [lone(row.at - 1, true), lone(row.last + 1, false)];
+    if (over === null && under === null) continue;
+    if (over !== null && !row.source.includes(over)) row.source = `${over}\n${row.source}`;
+    if (under !== null && !row.source.includes(under)) row.source += `\n${under}`;
+    doubtName(row);
+  }
   return found
     .filter((row) => !row.table || !logs.has(row.table))
     .sort((a, b) => a.at - b.at)
-    .map(({ at: _, table: __, shown: ___, ...row }) => row);
+    .map(({ at: _, last: __, table: ___, shown: ____, ...row }) => row);
 }
 
 const SPANISH_LINE = /\b(?:valor|resultado|rango|referencia|fecha|paciente|laboratorio)\b/;
@@ -2439,7 +2499,7 @@ const SPANISH_LINE = /\b(?:valor|resultado|rango|referencia|fecha|paciente|labor
 /** A name ends with its page: the next page's first line is its own (another lab's name, a heading). */
 const onePage = (row: PageRow, above: PageRow) => (row.cells[0]?.page ?? 0) === (above.cells[0]?.page ?? 0);
 const PANEL =
-  /\b(?:panel|profile|perfil|count|differential|diferencial|chemistry|quimica|hematology|hematologia|urinalysis|uroanalisis|lipids?|lipidos|metabolic|thyroid|tiroides|studies|screen|serology|coagulation|electrolytes|electrolitos|hemograma|biometria|function|tests?|results?|basic|comprehensive|complete|general|hormones|vitamins|markers|funcion|pruebas|resultados)\b/;
+  /\b(?:panel|profile|perfil|count|differential|diferencial|chemistry|quimica|hematology|hematologia|urinalysis|uroanalisis|lipids?|lipidos|metabolic|thyroid|tiroides|studies|screen|serology|coagulation|electrolytes|electrolitos|hemograma|biometria|function|tests?|results?|basic|comprehensive|complete|general|hormones|vitamins|markers|funcion|pruebas|resultados|cbc|cmp|bmp|report|informe|laboratory|laboratorio|comments?|notes?|comentarios?|notas?)\b/;
 /** Whether a row under a table's row may be the end of its name though it starts anew: no heading by its look. */
 function mayGoOn(row: PageRow, above: PageRow, { columns }: Table) {
   if (row.cells.length !== 1 || !onePage(row, above)) return false;

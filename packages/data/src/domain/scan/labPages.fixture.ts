@@ -753,7 +753,8 @@ Phosphorus
 2.5 - 4.5 mg/dL
 `),
     rows: [
-      v("Sodium", "141", "mmol/L", "136 - 145"),
+      // Words alone right over the name (here the patient's) may be its start: for a look.
+      { ...v("Sodium", "141", "mmol/L", "136 - 145"), doubt: "unsure" as const },
       v("Potassium", "5.4", "mmol/L", "3.5 - 5.1", "high"),
       v("Urea nitrogen", "31", "mg/dL", "7 - 25", "high"),
       v("Creatinine", "1.38", "mg/dL", "0.60 - 1.20", "high"),
