@@ -3210,6 +3210,8 @@ describe("what a second reader set to break the ordinary-report rules found", ()
         row!.slice(0, 4),
       ),
     ).toEqual(["Bact", "Gluc"]);
+    // A range from over nought with decimal commas.
+    expect(rows(D, H, "Glucosa\tNinguno\t\t3,9-5,5\tmmol/L", "Glucose\t95\t\t70-99\tmg/dL")).toHaveLength(1);
     // A bound to be over in Spanish, with its accent.
     expect(rows(D, H, "Vitamina D\tNinguno\t\tmás de 30\tng/mL", "Glucose\t95\t\t70-99\tmg/dL")).toHaveLength(
       1,
@@ -3237,7 +3239,15 @@ describe("what a second reader set to break the ordinary-report rules found", ()
         "Female: 12.0 - 15.5",
       ).map(([, doubt]) => doubt !== ""),
     ).toEqual([true]);
-    for (const second of ["Female 12.0 - 15.5", "Adult female 12.0 - 15.5"])
+    for (const second of [
+      "Female 12.0 - 15.5",
+      "Adult female 12.0 - 15.5",
+      "(Female) 12.0 - 15.5",
+      "Female 18+ 12.0 - 15.5",
+      "Women 18-49 12.0 - 15.5",
+      "Female, adult = 12.0 - 15.5",
+      "Female >12.0",
+    ])
       expect(
         ticked(D, "Test\tResult", "Reference Range", "Hemoglobin\t13.0 g/dL", "13.5 - 17.5", second),
         second,

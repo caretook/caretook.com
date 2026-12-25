@@ -919,7 +919,8 @@ function tableRow(
   const none =
     /^(?:none|ninguno)$/i.test(said("result")) &&
     (range.low !== undefined
-      ? !(Number(range.low) > 0)
+      ? // A decimal comma is a point there ("3,9-5,5").
+        !(Number(range.low.replace(",", ".")) > 0)
       : // A range printed "None" is one in words, though alone it reads as nothing said.
         /^(?:none|ninguno)\b/i.test((said("range") || (under ?? "")).trim()) ||
         (!!range.rangeText && !OVER_BOUND.test(fold(range.rangeText))));
@@ -2967,8 +2968,9 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       const second = pageOf(at + 2) === pageOf(at) && !tables[at + 2] ? rows[at + 2] : undefined;
       const twice =
         lone(second) ||
-        (second?.cells.length === 1 &&
-          RANGE_ALONE.test(fold(second.text).replace(/^(?:[\p{L}.'/-]+\s+){0,3}[\p{L}.'/-]+\s*:?\s*/u, "")));
+        // Whatever its label is made of ("Female (adult) 12.0 - 15.5", "Women 18-49: >12.0"), a line of one
+        // cell with a range anywhere in it is one.
+        (second?.cells.length === 1 && RANGE_IN_LINE.test(fold(second.text)));
       const under =
         fit && !from.columns.some(({ kind }) => kind === "range") && lone(next) && !lone(row)
           ? next
