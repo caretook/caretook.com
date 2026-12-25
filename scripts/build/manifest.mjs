@@ -9,6 +9,7 @@
 //
 // Groups: `entry` (the client entry), `root` (entry + the root route) and `app`
 // (root + the /app layout and its ancestors): what a first visit to /app loads.
+// `group` adds the group layout: Jot's and the scan's helpers, which `app` doesn't hold (B-3825).
 // Then the public pages (B-966): `home` (/) and `sign-in`, each with its
 // ancestors, and `public`: what any public page loads (every route
 // chunks.mjs's routeKind doesn't count as the app's, with its ancestors).
@@ -87,6 +88,8 @@ export function buildListing({ routeManifest, chunkModules, textImporters = {}, 
     entry: entryChunks,
     root: load("root"),
     app: load(appRoute),
+    // What every page of a care group loads: the /app layout, then the group's.
+    group: load("group"),
     home: routes["routes/marketing/home/route"] ? load("routes/marketing/home/route") : [],
     "sign-in": routes["routes/sign-in"] ? load("routes/sign-in") : [],
     public: unique(publicRoutes.flatMap(load)),

@@ -178,7 +178,7 @@ describe("clientChunks (B-966)", () => {
     const order = clientChunks()
       .codeSplitting.groups.toSorted((a, b) => b.priority - a.priority)
       .map((g) => g.debugName ?? g.name);
-    expect(order).toEqual(["react", "icons-public", "icons-marketing", "icons", "icons-pages", "labels", "labels-pages", "entry-helpers", "app-helpers", "landing-helpers"]);
+    expect(order).toEqual(["react", "icons-public", "icons-marketing", "icons", "icons-pages", "labels", "labels-pages", "entry-helpers", "app-helpers", "group-helpers", "landing-helpers"]);
   });
 
   it("leaves everything else to the automatic split", () => {
@@ -225,6 +225,18 @@ describe("helper groups (B-965)", () => {
     [`${timeline.split("?")[0]}?route-chunk=clientLoader`]: { importers: [], importedIds: [sheet] },
   });
 
+  it("puts a helper only the group layout reaches in `group-helpers`, off /app's own pages (B-3825)", () => {
+    const groupLayout = route("routes/app/groups/layout/route.tsx");
+    const jot = app("components/quick-entry/nodesIn.tsx");
+    const both = app("lib/app-shell/setupWindow.ts");
+    const shapes = graph({
+      [jot]: { importers: [groupLayout, timeline] },
+      [both]: { importers: [groupLayout, appLayout] },
+    });
+    expect(helperGroups()(jot, shapes)).toBe("group-helpers");
+    expect(helperGroups()(both, shapes)).toBe("app-helpers");
+  });
+
   it("puts the shell's helpers in `app-helpers` and the landing's in `landing-helpers`", () => {
     const helperOf = helperGroups();
     expect(helperOf(sections, get)).toBe("app-helpers");
@@ -267,16 +279,16 @@ describe("helper groups (B-965)", () => {
     }
     // Their neighbours still join.
     const kept = app("lib/i18n/useFormat.ts");
-    expect(helperGroups()(kept, graph({ [kept]: { importers: [groupLayout] } }))).toBe("app-helpers");
+    expect(helperGroups()(kept, graph({ [kept]: { importers: [groupLayout] } }))).toBe("group-helpers");
   });
 
   it("skips the groups' dependencies, and sets the entry signatures that needs", () => {
     const { plugins, codeSplitting } = clientChunks();
-    const helpers = codeSplitting.groups.filter((g) => /^(app|landing)-helpers$/.test(g.debugName));
-    expect(helpers.map((g) => g.includeDependenciesRecursively)).toEqual([false, false]);
+    const helpers = codeSplitting.groups.filter((g) => /^(app|group|landing)-helpers$/.test(g.debugName));
+    expect(helpers.map((g) => g.includeDependenciesRecursively)).toEqual([false, false, false]);
     const ctx = { getModuleInfo: get };
-    expect(helpers.map((g) => g.name(sections, ctx))).toEqual(["app-helpers", null]);
-    expect(helpers.map((g) => g.name(series, ctx))).toEqual([null, null]);
+    expect(helpers.map((g) => g.name(sections, ctx))).toEqual(["app-helpers", null, null]);
+    expect(helpers.map((g) => g.name(series, ctx))).toEqual([null, null, null]);
     const signatures = plugins.find((p) => p.name === "caretook:entry-signatures");
     expect(signatures.options({ input: "x", preserveEntrySignatures: "exports-only" })).toEqual({
       input: "x",

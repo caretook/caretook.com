@@ -80,3 +80,18 @@ export {
 export { labDay, labDaySaid, type LabKey, readLabReport } from "./labRules";
 export { labTarget, type ScannedLabValue, weighLabs } from "./labTarget";
 export { columnAt, columnsOf, type Heads, type PageColumn } from "./pageColumns";
+export {
+  DISPLAY_FIELDS,
+  DISPLAY_RANGES,
+  DISPLAY_TEMPERATURES,
+  DISPLAY_WEIGHTS,
+  type DisplayField,
+  type DisplayKind,
+  type DisplayUnit,
+  DISPLAY_ASKS,
+  displayKind,
+  kindAnswersAgree,
+  displayReadings,
+  nameAnswer,
+  nameDisplay,
+} from "./displayNamer";

@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useSubmit } from "react-router";
 import { waitingReportCount } from "~/lib/app-shell/waitingReports";
 import { localCopyFate } from "~/lib/auth/localCopyRules";
-import { useWaitingCount } from "~/lib/documents/uploadOutbox";
+import { useWaitingCount } from "~/lib/documents/waitingFiles";
 import { useSyncState, useSyncStateReader } from "~/lib/sync";
 import { SignOutDialog } from "./SignOutDialog";
 

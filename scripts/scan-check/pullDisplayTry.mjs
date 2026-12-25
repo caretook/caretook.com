@@ -18,6 +18,7 @@ import {
 import { connectedPhone, copyFromPhone, filesOnPhone, runQuiet } from "./device.mjs";
 import {
   DISPLAY_PHOTOS_FOLDER,
+  isModelName,
   isPhotoName,
   keepPhoto,
   photoNames,
@@ -65,13 +66,13 @@ export function fetchPhotos(run, phone, dir, temp) {
   const here = new Set(photoNames(dir));
   let fetched = 0;
   for (const name of there) {
-    if (here.has(name)) continue;
+    if (here.has(name) && !isModelName(name)) continue;
     const file = join(temp, name);
     copyFromPhone(run, phone, `${PHONE_PHOTOS}/${name}`, file);
     keepPhoto(dir, name, file);
     fetched += 1;
   }
-  return { onPhone: there.filter((name) => name.endsWith(".json")).length, fetched };
+  return { onPhone: there.filter((name) => name.endsWith(".json") && !isModelName(name)).length, fetched };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

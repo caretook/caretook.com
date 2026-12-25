@@ -20,10 +20,11 @@
 // `pnpm build:budget` checks the shape (budget.json's `together` and `keepOut`).
 //
 // B-965: the app's small helpers (lib/, components/, packages/*/src) that the
-// first /app load reaches share two chunks: `app-helpers` (what the /app and
-// group layouts reach, loaded on every /app page) and `landing-helpers` (what
-// only the timeline or /app's home reaches), so that load fetches two files
-// for them, not one each. A group normally takes its modules' dependencies
+// first /app load reaches share three chunks: `app-helpers` (what the /app
+// layout reaches, loaded on every /app page), `group-helpers` (what the group
+// layout does besides: Jot's and the scan's, off /app's home and the account's
+// settings, B-3825) and `landing-helpers` (what only the timeline or /app's
+// home reaches), so that load fetches three files for them, not one each. A group normally takes its modules' dependencies
 // with it, which would drag rrule and yjs into the /app shell, so these groups
 // don't (`includeDependenciesRecursively: false`, which needs entry signatures
 // `allow-extension` rather than React Router's `exports-only`: the plugin
@@ -78,13 +79,18 @@ const REACT = /node_modules[\\/](react|react-dom|scheduler)[\\/]/;
 const ENTRY = /[\\/]apps[\\/]web[\\/]app[\\/]entry\.client\.tsx(\?|$)/;
 /** What the entry and the root route load, before any route. */
 const STARTUP = /[\\/]apps[\\/]web[\\/]app[\\/](root|entry\.client)\.tsx(\?|$)/;
-/** The /app and group layouts: every /app page loads them. */
-const SHELL = /[\\/]routes[\\/]app[\\/](layout|groups[\\/]layout)[\\/]route\.tsx(\?|$)/;
+/** The /app layout: every /app page loads it. */
+const SHELL = /[\\/]routes[\\/]app[\\/]layout[\\/]route\.tsx(\?|$)/;
+/** The group layout: every page of a group loads it. */
+const GROUP_SHELL = /[\\/]routes[\\/]app[\\/]groups[\\/]layout[\\/]route\.tsx(\?|$)/;
 /** The first /app load: the shell, then the timeline or /app's home. */
 const LANDING = /[\\/]routes[\\/]app[\\/](layout|groups[\\/]layout|groups[\\/]timeline|home)[\\/]route\.tsx(\?|$)/;
 
 /** The first /app load with the frame's lazy parts (routes/app/layout/), which load as it does. */
 const LANDING_ICONS = new RegExp(`${LANDING.source}|[\\\\/]routes[\\\\/]app[\\\\/]layout[\\\\/]`);
+
+/** The helper groups, by what reaches them first: the /app layout, the group layout, the timeline or /app's home. */
+const HELPERS = ["app-helpers", "group-helpers", "landing-helpers"];
 
 /** An area's label maps (not the index, which brings them all). */
 const LABELS = /[\\/]packages[\\/]data[\\/]src[\\/]i18n[\\/]en[\\/]labels[\\/](?!index\.)(\w+)\.ts$/;
@@ -109,7 +115,7 @@ export function reaches(target, id, getModuleInfo) {
 }
 
 /**
- * The helper group a module joins ("app-helpers", "landing-helpers"), else null:
+ * The helper group a module joins (`HELPERS`), else null:
  * our own non-route code (not text) that only the app reaches, that the first /app load
  * reaches, and whose imports are each loaded at startup or a helper too.
  */
@@ -139,7 +145,11 @@ export function helperGroups() {
     assumed = outer || (yes && assumed && deciding.size > 0);
     return yes;
   };
-  return (id, get) => (helper(id, get) ? (reaches(SHELL, id, get) ? "app-helpers" : "landing-helpers") : null);
+  return (id, get) => {
+    if (!helper(id, get)) return null;
+    if (reaches(SHELL, id, get)) return "app-helpers";
+    return reaches(GROUP_SHELL, id, get) ? "group-helpers" : "landing-helpers";
+  };
 }
 
 /**
@@ -347,7 +357,7 @@ export function clientChunks() {
         includeDependenciesRecursively: false,
         priority: -1,
       },
-      ...["app-helpers", "landing-helpers"].map((name) => ({
+      ...HELPERS.map((name) => ({
         name: (id, ctx) => (helperOf(id, (m) => ctx.getModuleInfo(m)) === name ? name : null),
         debugName: name,
         includeDependenciesRecursively: false,
