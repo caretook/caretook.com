@@ -337,3 +337,69 @@ describe("what a second fresh reader found", () => {
     expect(read.filter((row) => row.endsWith("ticked")).length).toBeGreaterThan(12);
   });
 });
+
+describe("what a third fresh reader found", () => {
+  const short = (text: Parameters<typeof readLabReport>[0]) =>
+    readLabReport(text).map(({ doubt, reading: { values } }) =>
+      [values.name, values.result, doubt ?? "ticked"].join(" | "),
+    );
+  const DAY = line(40, 20, 9, "Collected: 03/19/2026");
+
+  it("a turned table under a straight letter is read as before: no row takes its neighbour's value", () => {
+    const letter = [
+      "Harbor Clinic",
+      "Alder Way",
+      "Fox Harbor",
+      "Patient copy",
+      "Dear Ada Finch,",
+      "Your results are below.",
+    ];
+    const tests: [string, string, string][] = [
+      ["ALT", "19 U/L", "7-56"],
+      ["Ferritin", "44 ng/mL", "15-150"],
+      ["Magnesium", "2.0 mg/dL", "1.6-2.6"],
+      ["Chloride", "101 mmol/L", "98-107"],
+      ["Sodium", "141 mmol/L", "135-145"],
+      ["Albumin", "4.2 g/dL", "3.5-5.0"],
+      ["Calcium", "9.4 mg/dL", "8.6-10.3"],
+    ];
+    const turn = (x: number, y: number, text: string) =>
+      line(x - 0.0305 * (y - 204), y + 0.0305 * (x - 46), 9, text);
+    const read = short(
+      page(
+        DAY,
+        ...letter.map((text, k) => line(40, 40 + 12 * k, 9, text)),
+        line(46, 204, 9, "Test"),
+        line(255.3, 204, 9, "Result"),
+        line(403, 204, 9, "Reference Range"),
+        ...tests.flatMap(([name, value, range], k) => {
+          const y = 219.3 + 15.3 * k;
+          return [turn(46, y, name), turn(255.3, y, value), turn(403, y, range)];
+        }),
+      ),
+    );
+    const values = new Map(tests.map(([name, value]) => [name, value.split(" ")[0]]));
+    const ticked = read.filter((row) => row.endsWith("ticked"));
+    for (const row of ticked) expect(row.split(" | ")[1], row).toBe(values.get(row.split(" | ")[0]!));
+    expect(ticked.length).toBeGreaterThanOrEqual(6);
+  });
+
+  it("cards with a second labelled line or a stray word by the value are no plain cards: read as before", () => {
+    const card = (y: number, name: string, value: string, range: string) => [
+      line(52, y, 9, name),
+      line(200, y + 5, 11.7, value),
+      line(110, y + 7, 8, "View"),
+      line(52, y + 14, 9, "Note: fasting"),
+      line(52, y + 28, 9, `Reference range: ${range}`),
+    ];
+    const read = short(
+      page(
+        DAY,
+        ...card(40, "Sodium", "141 mmol/L", "135-145 mmol/L"),
+        ...card(102, "Calcium", "9.1 mg/dL", "8.6-10.3 mg/dL"),
+        ...card(164, "Potassium", "4.1 mmol/L", "3.5-5.1 mmol/L"),
+      ),
+    );
+    expect(read.filter((row) => row.endsWith("ticked"))).toEqual([]);
+  });
+});

@@ -1955,9 +1955,11 @@ function isWordValue(rows: readonly PageRow[], at: number, spanish: boolean) {
   if (HAS_DATE.test(foldLine(line)) || RANGE_LABEL.test(line) || VALUE_LABEL.test(line)) return false;
   // A line that holds a test and its value by its own shape is no value of the heading over it ("Thyroid"
   // over "TSH 0.02 mIU/L Low").
-  // Only a number with its unit: "Trace 2+" and "Surface Antigen Negative" under a name may be its value.
+  // Only a number with its unit after a name known as a test's: "Trace 2+" and "Surface Antigen Negative"
+  // under a name may be its value, and "Capacity 310 ug/dL" under "Iron Binding Test" the end of its name.
   const own = shapeRow(rows[at]!, spanish)?.values;
-  if (own?.unit && new RegExp(`^${COMPARED}$`).test(own.result ?? "")) return false;
+  if (own?.unit && new RegExp(`^${COMPARED}$`).test(own.result ?? "") && isKnownTest(own.name ?? ""))
+    return false;
   return (
     RANGE_ALONE.test(next) ||
     (RANGE_LABEL.test(next) && next.replace(RANGE_LABEL, "").trim() !== "") ||
@@ -2903,6 +2905,9 @@ function offSiteCodes(rows: readonly PageRow[]): PageRow[] {
  * lower ones are each a label with what it names, and a taller cell beside them ties them, every line is a
  * row of its own again, and what stands beside them is the card's own, on the name's row.
  */
+/** The rows `partStacked` made of a plain card: sure as they are. */
+const plainCards = new WeakSet<PageRow>();
+
 function partStacked(rows: readonly PageRow[]): PageRow[] {
   const tall = (place: PagePlace) => place.bottom - place.top;
   return rows.flatMap((row) => {
@@ -2932,7 +2937,9 @@ function partStacked(rows: readonly PageRow[]): PageRow[] {
         level(i, stack[0]!) &&
         stack.slice(1).some((k) => level(i, k)) &&
         tall(row.places[i]!) > tall(first) &&
-        (!!numberAt(fold(row.cells[i]!.text)) || RESULT_WORDS.test(fold(row.cells[i]!.text))),
+        // A value as a report prints one: a number with its unit, no change's sign before it, or words.
+        (new RegExp(`^${COMPARED}\\s*\\S`).test(row.cells[i]!.text.trim()) ||
+          isWhole(RESULT_WORDS, fold(row.cells[i]!.text))),
     );
     if (
       !ties.length ||
@@ -2942,11 +2949,19 @@ function partStacked(rows: readonly PageRow[]): PageRow[] {
       // Lines one under the other in a row nothing here can part: whose each is, is for a look.
       return [{ ...row, unsure: true }];
     const parts = new Map<number, number[]>(stack.map((i) => [i, i === stack[0] ? [i, ...beside] : [i]]));
+    // Sure only as the plain card: one value, one line under the name and that a range's, and nothing else
+    // beside but a flag's word. A second labelled line ("Critical: <6.0", "Last: 10.9") or a stray word by
+    // the value ("Average") may be anything: parted still, and for a look.
+    const plain =
+      ties.length === 1 &&
+      stack.length === 2 &&
+      RANGE_LABEL.test(fold(row.cells[stack[1]!]!.text)) &&
+      beside.every((i) => ties.includes(i) || labFlagOf(row.cells[i]!.text, false) !== undefined);
     return stack.map((start): PageRow => {
       const own = parts.get(start)!.sort((a, b) => row.places[a]!.left - row.places[b]!.left);
       const places = own.map((i) => row.places[i]!);
       const cells = own.map((i) => row.cells[i]!);
-      return {
+      const part: PageRow = {
         cells,
         places,
         text: cells.map((cell) => cell.text.trim()).join(" "),
@@ -2956,8 +2971,10 @@ function partStacked(rows: readonly PageRow[]): PageRow[] {
           left: Math.min(...places.map((place) => place.left)),
           right: Math.max(...places.map((place) => place.right)),
         },
-        ...(row.unsure && { unsure: true as const }),
+        ...((row.unsure || !plain) && { unsure: true as const }),
       };
+      if (plain && !row.unsure) plainCards.add(part);
+      return part;
     });
   });
 }
@@ -3048,9 +3065,24 @@ function partAcross(rows: readonly PageRow[]): PageRow[] {
 }
 
 function readOne(text: ScanText, notUs: boolean): ScanRow<LabKey>[] {
-  // A file's own text, which no reader gave a lean: it stands as printed where its own edge proves it.
+  // The page's rows as every reader finds them. A file's own text, which no reader gave a lean, is read as
+  // it stands only where that shows cards a tall value ties (their value's size passes for a lean): any
+  // other page, a turned table under a straight letter too, is read as before.
+  const leant = partAcross(pageRows(text));
   const printed = !text.seen && text.lines.every((line) => line.tilt === undefined);
-  const rows = offSiteCodes(joinHeads(partStacked(partAcross(pageRows(text, undefined, printed)))));
+  const flat = printed ? partAcross(pageRows(text, undefined, true)) : leant;
+  const tied = partStacked(flat);
+  // Read as it stands only where that parts plain cards and leaves every other row as every reader finds
+  // it: a page the two readings part differently anywhere else is read as before.
+  const cellsOf = (row: PageRow) =>
+    row.cells
+      .map((cell) => cell.text.trim())
+      .sort()
+      .join("\n");
+  const found = new Set(leant.map(cellsOf));
+  const cards =
+    tied.length > flat.length && tied.every((row) => plainCards.has(row) || found.has(cellsOf(row)));
+  const rows = offSiteCodes(joinHeads(cards ? tied : leant));
   // A placed table's header is a row of cells, each a line of its own to the scan.
   // Each page's said order, worked out once, before any date is read.
   saidOrders = saidByPage(text.lines);
@@ -3790,21 +3822,25 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       // So with a second one after a label, with a colon or none ("Female: 12.0 - 15.5", "Female 12.0 - 15.5").
       // Proved from the row outward: its block is the lines of one cell under it, down to the next row of
       // the table, and a second line there with a number or a label's colon may be a range too.
-      let twice = false;
-      for (let k = at + 2; !twice && k < rows.length; k++) {
-        // Over a page's end too: the block may go on there, under the table's header printed again.
-        if (tables[k]) {
-          if (pageOf(k) === pageOf(at)) break;
-          const first =
-            rows[headed.has(k + 1) || RANGE_HEAD.test(foldHead(rows[k + 1]?.text ?? "")) ? k + 2 : k + 1];
-          twice = !!first && first.cells.length === 1 && (lone(first) || /\d|:/.test(first.text));
-          break;
+      // Looked for only where a range under the row is taken: no other row asks it (B-3880).
+      const isTwice = () => {
+        let twice = false;
+        for (let k = at + 2; !twice && k < rows.length; k++) {
+          // Over a page's end too: the block may go on there, under the table's header printed again.
+          if (tables[k]) {
+            if (pageOf(k) === pageOf(at)) break;
+            const first =
+              rows[headed.has(k + 1) || RANGE_HEAD.test(foldHead(rows[k + 1]?.text ?? "")) ? k + 2 : k + 1];
+            twice = !!first && first.cells.length === 1 && (lone(first) || /\d|:/.test(first.text));
+            break;
+          }
+          // A line of more cells that gives the table no row is no row's end: a page's foot ("Patient: … |
+          // Page 2 of 2"), or a second range after whose it is ("> 50 years | 0 - 30").
+          if (rows[k]!.cells.length > 1 && tableRow(rows[k]!, from).length) break;
+          twice = lone(rows[k]) || /\d|:/.test(rows[k]!.text);
         }
-        // A line of more cells that gives the table no row is no row's end: a page's foot ("Patient: … |
-        // Page 2 of 2"), or a second range after whose it is ("> 50 years | 0 - 30").
-        if (rows[k]!.cells.length > 1 && tableRow(rows[k]!, from).length) break;
-        twice = lone(rows[k]) || /\d|:/.test(rows[k]!.text);
-      }
+        return twice;
+      };
       const under =
         fit && !from.columns.some(({ kind }) => kind === "range") && lone(next) && !lone(row)
           ? next
@@ -3823,7 +3859,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
         const before = found.length;
         const unread = read.map((one) => {
           const guessed =
-            below && (!from.rangeUnder || twice)
+            below && (!from.rangeUnder || isTwice())
               ? [one.values.low !== undefined ? ("low" as const) : ("rangeText" as const)]
               : [];
           const days = asksDay(from, one) || (away && !!one.day) ? ["day" as const] : [];
