@@ -108,8 +108,7 @@ test("a device's photo on Jot's scanner waits in the strip, is checked over the 
   await userEvent.click(inScan("Done"));
   await page.getByRole("button", { name: /^Save/ }).click();
   await expect.poll(async () => (await vitals(device)).length).toBe(1);
-  const [{ readings }] = await vitals(device);
-  expect(readings).toContain("121");
+  expect((await vitals(device))[0]?.readings).toContain("121");
   await expect.poll(() => taken("[data-scan-devices]")).toBe(0);
 });
 
