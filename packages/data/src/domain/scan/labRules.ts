@@ -1280,7 +1280,15 @@ function blockRow(
     ) {
       // A bar's leftover number says again the value or an end of its range; any other number is nobody's,
       // and ends the block.
-    } else break;
+    } else if (result && !/[\p{L}\d]/u.test(line)) {
+      // A bar drawn in signs between the value and its range is nobody's.
+      continue;
+    } else {
+      // A range the block never reached, a line or two under what ended it: the row is for a look.
+      if (result && !ranged && [1, 2].some((n) => rows[k + n] && RANGE_LABEL.test(fold(rows[k + n]!.text))))
+        doubt = true;
+      break;
+    }
     used = k - at;
   }
   const read = result;

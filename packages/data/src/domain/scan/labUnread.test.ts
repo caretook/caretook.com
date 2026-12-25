@@ -1260,6 +1260,33 @@ describe("a row ticks only on what is proved", () => {
     ]);
   });
 
+  it("a card's range under a drawn bar is still its range, and one the card can't reach puts the row for a look", () => {
+    const card = (...bar: string[]) =>
+      readAsIs({
+        lines: typed(
+          "Collected: 03/04/2026",
+          "Glucose",
+          "101 mg/dL",
+          "High",
+          ...bar,
+          "Normal range: 70 - 99 mg/dL",
+          "Sodium",
+          "140 mmol/L",
+          "Normal range: 136 - 145 mmol/L",
+        ),
+        barcodes: [],
+      }).map((row) => [row.reading.values.name, row.reading.values.low ?? null, !row.doubt]);
+    expect(card()).toEqual([
+      ["Glucose", "70", true],
+      ["Sodium", "136", true],
+    ]);
+    for (const bar of ["|----●------|", "▁▁▁▁▂▂▂▁▁", "[====|====]", "●"])
+      expect(card(bar)[0], bar).toEqual(["Glucose", "70", true]);
+    // A bar with words or numbers of its own ends the card: the range under it is nobody's, so the row asks.
+    for (const bar of ["Below ●────────── Above", "60 ———●——— 110", "|----o------|"])
+      expect(card(bar)[0], bar).toEqual(["Glucose", null, false]);
+  });
+
   it("a sign is a flag only by the legend's own flag words: a note's word of direction, a banner and a letter's other meaning make none, and the row asks", () => {
     const read = (mark: string, ...legend: string[]) =>
       readAsIs({
