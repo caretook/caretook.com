@@ -246,6 +246,7 @@ export const scan = defineNamespace("scan", {
     leadUndated_one: "{{count}} more has no date: pick its day.",
     leadUndated_other: "{{count}} more have no date: pick their day.",
     dayLabel: "Day of these results",
+    askSameDay: "Taken the same day as the dated results?",
     checking: "Checking which results are already here…",
     unchecked: "Couldn't check which results are already here: look for ones you have before you add them.",
     askWhich: "Read as “{{value}}”. Which number is it?",

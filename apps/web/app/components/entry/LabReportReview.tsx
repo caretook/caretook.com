@@ -239,7 +239,25 @@ export function LabReportReview({
         },
         hereMore: (count) => said("labs.here", { count }),
       }}
-      day={pickDay ? { label: said("labs.dayLabel"), value: keptDay ?? null, settles: "day" } : undefined}
+      day={
+        pickDay
+          ? {
+              label: said("labs.dayLabel"),
+              value: keptDay ?? null,
+              settles: "day",
+              // The report's one printed day, where its other rows have one and no date is still asked about:
+              // the pages with none are most often more of the same report, so that day is one tap away.
+              ...(days.length === 1 &&
+                !asked.size && {
+                  offer: {
+                    said: said("labs.askSameDay"),
+                    label: formatDate(`${days[0]!}T00:00:00Z`, "weekdayYear", "UTC"),
+                    value: days[0]!,
+                  },
+                }),
+            }
+          : undefined
+      }
       save={async (rows, left, all) => {
         const plan = planLabSave({
           ticked: rows,

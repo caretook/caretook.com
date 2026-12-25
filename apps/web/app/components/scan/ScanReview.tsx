@@ -174,6 +174,11 @@ export type ReviewDay<Key extends string = string> = {
   value: string | null;
   /** The field whose doubt a picked day settles in every row: a row with nothing else against it ticks then. */
   settles?: Key;
+  /**
+   * A day the page itself gives a reason to offer (the one day its dated rows have): `said` asks, and one tap
+   * on `label` picks `value`, as a heading's answers do. The field stays for any other day.
+   */
+  offer?: { said: string; label: string; value: string };
 };
 
 /** What a save answers: done, or why not, and for which of the rows it was given. */
@@ -258,6 +263,13 @@ export function ScanReview<Key extends string>({
   const [refused, setRefused] = useState<{ message: string; row?: number } | null>(null);
   /** The page's day as picked: the one it opened with, until another is finished. */
   const [picked, setPicked] = useState(day?.value ?? "");
+  /** The offered day once tapped: the field shows it from then on. */
+  const [offered, setOffered] = useState(false);
+  const pickDay = (next: string) => {
+    setPicked(next);
+    const key = day?.settles;
+    if (next && key) setRows((now) => settleAll(now, dayRows, key, next, rules));
+  };
   /**
    * The rows the page's day is said for: those in doubt by it as the review opened, with none read. A day the
    * page gave stays the row's, in doubt, for the person's own look: one pick never writes over it.
@@ -586,17 +598,34 @@ export function ScanReview<Key extends string>({
             <div data-scan-day={picked}>
               <InlineCalendars>
                 <DayField
+                  // Shown anew once the offered day is tapped: the field then holds that day.
+                  key={offered ? "offered" : "typed"}
                   label={day.label}
                   name="scan-day"
-                  defaultValue={day.value}
+                  defaultValue={offered && day.offer ? day.offer.value : day.value}
                   required
-                  onChange={(next) => {
-                    setPicked(next);
-                    const key = day.settles;
-                    if (next && key) setRows((now) => settleAll(now, dayRows, key, next, rules));
-                  }}
+                  onChange={pickDay}
                 />
               </InlineCalendars>
+              {day.offer && (
+                <div className="space-y-1 pt-2 pb-1 text-sm" data-scan-ask-day="">
+                  <p>{day.offer.said}</p>
+                  <p className="flex flex-wrap gap-2">
+                    <Button
+                      size="sm"
+                      disabled={saving}
+                      pressed={picked === day.offer.value}
+                      data-scan-pick-day={day.offer.value}
+                      onClick={() => {
+                        setOffered(true);
+                        pickDay(day.offer!.value);
+                      }}
+                    >
+                      {day.offer.label}
+                    </Button>
+                  </p>
+                </div>
+              )}
             </div>
           )}
         </div>

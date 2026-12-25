@@ -537,6 +537,26 @@ describe("a day for the whole page", () => {
     await expect.poll(ticks).toEqual(["ticked", "unticked"]);
   });
 
+  test("a day the page offers is picked by one tap: every row that waits for the day takes it, and the field holds it", async () => {
+    const waits = (name: string): ScanRow<Key> => ({
+      reading: { values: { name }, unsure: ["size"] },
+      source: `${name} as printed`,
+      doubt: "unsure",
+      byField: true,
+    });
+    await open(undefined, [waits("Hotel"), waits("India")], false, undefined, {
+      label: "Day of these",
+      value: null,
+      settles: "size",
+      offer: { said: "The same day as the rest?", label: "March 4", value: "2026-03-04" },
+    });
+    const ticks = () => rows().map((one) => one.getAttribute("data-scan-row"));
+    await expect.poll(ticks).toEqual(["unticked", "unticked"]);
+    document.querySelector<HTMLElement>("[data-scan-pick-day]")!.click();
+    await expect.poll(ticks).toEqual(["ticked", "ticked"]);
+    await expect.poll(() => postedDay("scan-day")).toBe("2026-03-04");
+  });
+
   test("a picked day never writes over one the page gave: a row with its day read, in doubt, keeps it and waits for a look", async () => {
     const row = (name: string, size?: string): ScanRow<Key> => ({
       reading: { values: { name, ...(size && { size }) }, unsure: ["size"] },
