@@ -2,8 +2,8 @@ import type { ScanRow } from "@caretook/data/domain";
 import type { ReviewRules } from "./reviewRows";
 
 import { expect, test } from "vitest";
-import { asideLines, heldForOrder, heldLines, touchedSince, unwaveAside, waveAside } from "./asideRows";
-import { editRow, reviewRows, tickRow } from "./reviewRows";
+import { asideLines, heldForOrder, heldLines, unwaveAside, waveAside } from "./asideRows";
+import { doneRow, editRow, reviewRows, tickRow } from "./reviewRows";
 
 type Key = "name" | "size";
 const ASIDE = { kind: "aside", lines: ["Bring this page to every visit"] } as const;
@@ -115,11 +115,20 @@ test("an Undo keeps the tick of a row the person ticked or unticked by hand sinc
   const { rows, waved } = waveAside(FOUND, reviewRows(FOUND, RULES), RULES);
   // Alpha: unticked, then ticked again by hand.
   const by = tickRow(tickRow(rows, 0, RULES), 0, RULES);
-  const kept = touchedSince(waved, [0]);
-  expect(ticked(unwaveAside(by, kept!))).toEqual([true, false, false, false, false]);
+  expect(ticked(unwaveAside(by, waved!))).toEqual([true, false, false, false, false]);
   // Untouched, the tap's own ticks go, as before.
   expect(ticked(unwaveAside(rows, waved!))).toEqual([false, false, false, false, false]);
-  expect(touchedSince(null, [0])).toBeNull();
+  // A tick an answer earned since, on the strength of the tap, goes with the tap: it was never the person's.
+  const freed = [
+    row("Alpha", { doubt: "page", why: ASIDE, reading: { values: { name: "Alpha" }, unsure: ["size"] } }),
+  ];
+  const after = waveAside(freed, reviewRows(freed, RULES), RULES);
+  const answered = editRow(after.rows, 0, "size", "small", RULES);
+  expect(ticked(answered)).toEqual([true]);
+  expect(unwaveAside(answered, after.waved!)).toMatchObject([{ ticked: false, doubt: "page" }]);
+  // Done is the person's own look at the row: its tick stays.
+  const looked = doneRow(after.rows, 0, RULES);
+  expect(unwaveAside(looked, after.waved!)).toMatchObject([{ ticked: true, doubt: "page" }]);
 });
 
 test("an aside on a page whose order of directions isn't proved is nobody's to wave off: the order still holds", () => {

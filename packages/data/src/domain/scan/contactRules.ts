@@ -581,7 +581,10 @@ export function contactRows(text: Pick<ScanText, "lines">): ScanRow<ContactField
     return false;
   };
 
-  const read = (entry: readonly PageRow[], header: Header | null): ScanRow<ContactField> | null => {
+  const read = (
+    entry: readonly PageRow[],
+    header: Header | null,
+  ): (ScanRow<ContactField> & { alone: boolean }) | null => {
     const top = entry[0]!;
     const first = lettered(top)!;
     const start = opening(top, header)!;
@@ -785,11 +788,13 @@ export function contactRows(text: Pick<ScanText, "lines">): ScanRow<ContactField
       source: entry.map(printed).join("\n"),
       ...((whole || unsureOf.size > 0) && { doubt: "unsure" as const }),
       ...(!whole && unsureOf.size > 0 && { byField: true as const }),
+      // In doubt only for want of anything beside its name: nothing of its lines went unread.
+      alone: bare && !unsure && unsureOf.size === 0,
     };
   };
 
   /** Each entry's row, in the page's order; null where the lines between two entries are nobody's. */
-  const found: (ScanRow<ContactField> & { listed: boolean })[] = [];
+  const found: (ScanRow<ContactField> & { listed: boolean; alone: boolean })[] = [];
   const order: ((typeof found)[number] | null)[] = [];
   const parts = pageEntries(rows, starts, (row) => dropped.has(row));
   for (const part of parts) {
@@ -824,9 +829,9 @@ export function contactRows(text: Pick<ScanText, "lines">): ScanRow<ContactField
     }
     const { listed: _, ...person } = under;
     // A place's name alone waits only for want of anything beside it, which the person now is. A line nobody
-    // took under it ("do not call") is still nobody's: the person waits, with the line shown.
+    // took under or beside it ("do not call") is still nobody's: the person waits, with the line shown.
     const { byField: _b, ...whole } = person;
-    const stray = place.source.trim().split("\n").length > 1;
+    const stray = !!place.doubt && !place.alone;
     found.push({
       ...(stray ? { ...whole, doubt: whole.doubt ?? ("unsure" as const) } : person),
       listed: false,
@@ -860,8 +865,12 @@ export function contactRows(text: Pick<ScanText, "lines">): ScanRow<ContactField
   };
   parts.forEach((part, i) => {
     if ("entry" in part) {
-      // A row in doubt shows its own lines already.
-      if (!found[foundAt[i]!]!.doubt && part.entry.some((row) => untaken(row).length > 0)) waits(foundAt[i]!);
+      // A row in doubt as a whole shows its own lines already; one in doubt for a value is held as a whole too.
+      const row = found[foundAt[i]!]!;
+      // (A second number where the phone is the value in doubt is that value's own.)
+      const named = !!row.byField && row.reading.unsure.includes("phone");
+      if ((!row.doubt || (row.byField && !named)) && part.entry.some((one) => untaken(one).length > 0))
+        waits(foundAt[i]!);
       return;
     }
     const numbers = untaken(part.other);
@@ -897,5 +906,5 @@ export function contactRows(text: Pick<ScanText, "lines">): ScanRow<ContactField
       ...(!whole && { byField: true as const }),
     };
   });
-  return found.map(({ listed: _, ...row }) => row);
+  return found.map(({ listed: _, alone: _a, ...row }) => row);
 }

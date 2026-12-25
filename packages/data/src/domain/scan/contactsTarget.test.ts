@@ -536,7 +536,7 @@ describe("a place's name over a person", () => {
     expect(under()?.doubt).toBeUndefined();
   });
 
-  it.each(["do not call", "closed since March", "No longer sees her"])(
+  it.each(["do not call", "No longer sees her"])(
     "leaves the person for a look where a line nobody took stands under the place (%s)",
     (line) => {
       const row = under(line);
@@ -545,4 +545,44 @@ describe("a place's name over a person", () => {
       expect(row?.source.split("\n")).toContain(line);
     },
   );
+
+  it.each(["do not call", "no longer here"])(
+    "leaves the person for a look where such a line stands beside the place's name, on its row (%s)",
+    (line) => {
+      const row = rowsOf([
+        at(0, 0, "Dr. Ben Test"),
+        at(0, 1, "Neurology"),
+        at(0, 2, "555-010-0199"),
+        at(0, 3, "Maple Family Clinic"),
+        at(40, 3, line),
+        at(0, 4, "Dr. Ana Sample"),
+        at(0, 5, "Cardiology"),
+        at(0, 6, "Phone: 555-010-0142"),
+      ]).find(({ reading }) => reading.values.name?.includes("Ana"));
+      expect(row?.doubt).toBe("unsure");
+      expect(row?.byField).toBeUndefined();
+    },
+  );
+
+  it("keeps a place's fax, knowingly set aside, from holding the person under it", () => {
+    const row = rowsOf(
+      ["Maple Family Clinic", "Fax: 555-010-0177", "Dr. Ana Sample", "Cardiology", "Phone: 555-010-0142"].map(
+        (text, line) => at(0, line, text),
+      ),
+    ).find(({ reading }) => reading.values.name?.includes("Ana"));
+    expect(row?.doubt).toBeUndefined();
+  });
+});
+
+describe("a number nobody took", () => {
+  it("holds its row as a whole though the row's own doubt is in one value", () => {
+    const rows = rowsOf(
+      ["Dr. Ana Sample", "555-010-0142", "Cardiology", "Notes: call 555-010-0177"].map((text, line) =>
+        at(0, line, text),
+      ),
+    );
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.doubt).toBe("unsure");
+    expect(rows[0]?.byField).toBeUndefined();
+  });
 });

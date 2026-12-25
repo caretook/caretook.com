@@ -1,7 +1,7 @@
 import type { ScanRow } from "@caretook/data/domain";
 import type { ReviewRow, ReviewRules } from "./reviewRows";
 
-import { tickAllOf, tickRows } from "./reviewRows";
+import { tickAllOf } from "./reviewRows";
 
 // A page's aside: lines no row took, none of which says a medicine was stopped or changed (`ScanRow.why`). The
 // review shows them once, word for word, and the person may say they change nothing. Until then no row of the
@@ -43,8 +43,8 @@ export const heldLines = <Key extends string>(
 export const heldForOrder = <Key extends string>(found: readonly ScanRow<Key>[]): boolean =>
   found.some((row) => row.why?.kind === "order" || row.why?.order);
 
-/** What one tap waved off: the rows that waited on the aside, those of them the tap ticked, and its lines. */
-export type Waved = { ids: readonly number[]; ticked: readonly number[]; lines: readonly string[] };
+/** What one tap waved off: the rows that waited on the aside, and its lines. */
+export type Waved = { ids: readonly number[]; lines: readonly string[] };
 
 /**
  * The rows after the person says the aside changes none of them: each is as sure as it read, and ticked where
@@ -62,18 +62,18 @@ export function waveAside<Key extends string>(
   const free = cleared.filter((row) => waited.has(row.id) && !row.unticked);
   const ticked = tickAllOf(free, rules, 1)?.ids ?? [];
   return {
-    rows: tickRows(cleared, ticked, true),
-    waved: { ids: [...waited], ticked, lines: asideLines(found, rows) },
+    // The tap's ticks are the app's, for what the tap answered: an Undo takes them back.
+    rows: cleared.map((row) =>
+      ticked.includes(row.id) ? { ...row, ticked: true, unticked: undefined } : row,
+    ),
+    waved: { ids: [...waited], lines: asideLines(found, rows) },
   };
 }
 
-/** What an Undo still holds once the person ticks or unticks a row by hand: that row's tick is theirs now. */
-export const touchedSince = (waved: Waved | null, ids: readonly number[]): Waved | null =>
-  waved && { ...waved, ticked: waved.ticked.filter((id) => !ids.includes(id)) };
-
 /**
- * The rows after that tap is undone: they wait on the aside again, and only the rows the tap ticked lose their
- * tick. What the person did since (an edit, a tick of their own on another row) stays.
+ * The rows after that tap is undone: they wait on the aside again, and none of them keeps a tick but the
+ * person's `own`. The tap's ticks go, and so does one an answer earned since on the strength of the tap (a
+ * value typed into a row the tap had freed). What the person typed stays.
  */
 export const unwaveAside = <Key extends string>(
   rows: readonly ReviewRow<Key>[],
@@ -84,7 +84,7 @@ export const unwaveAside = <Key extends string>(
       ? {
           ...row,
           doubt: row.doubt ?? "page",
-          ticked: waved.ticked.includes(row.id) ? false : row.ticked,
+          ticked: row.ticked && !!row.own,
         }
       : row,
   );

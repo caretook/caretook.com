@@ -3339,7 +3339,8 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
   // ("… daily. Please remember that the furosemide is taken every morning"), took a line that was not theirs.
   for (const [at, row] of found.entries()) {
     const { directions } = row.reading.values;
-    if (!directions || row.doubt === "stopped" || row.doubt === "unsure") continue;
+    // A row whose doubt is all in one of its values is weighed too: this doubt is in none of them.
+    if (!directions || row.doubt === "stopped" || (row.doubt === "unsure" && !row.byField)) continue;
     const mine = medicineOf(row);
     const other = (directions.match(/\p{L}{4,}/gu) ?? []).some((word) => {
       // Another language's spelling only of a long word that is no direction's own ("after" is no "Aftera").
@@ -3359,6 +3360,22 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
     if (!other && !strays) continue;
     const { byField: _, ...rest } = row;
     found[at] = { ...rest, doubt: "unsure", ...keptWhy(row) };
+  }
+  // A medicine only a sentence speaks of ("She started losartan 50 mg daily.") is a row of its own, in doubt,
+  // before the rows are held against each other: a combination beside it is asked about as beside a listed row.
+  for (const [row, aside] of asides) {
+    if (!aside) continue;
+    const { name, stopped, strength, directions } = aside;
+    if (found.some(({ reading }) => !!reading.values.name && key(reading.values.name) === key(name)))
+      continue;
+    found.push({
+      reading: {
+        values: { name, ...(strength && { strength }), ...(directions && { directions }) },
+        unsure: [],
+      },
+      source: row.text,
+      doubt: stopped ? "stopped" : "unsure",
+    });
   }
   const places = new Map<string, number[]>();
   for (const [at, row] of found.entries()) {
@@ -3459,23 +3476,13 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
     const { byField: _, ...rest } = one;
     return { ...rest, source: rest.source.includes(line) ? rest.source : `${rest.source}\n${line}`, doubt };
   };
-  // What a sentence said: stopped marks that medicine's row; either makes a row of its own, in doubt, where
-  // the page lists the medicine nowhere else.
+  // What a sentence said: stopped marks that medicine's rows, the one the sentence itself made among them.
   for (const [row, aside] of asides) {
     if (!aside) continue;
-    const { name, stopped, strength, directions } = aside;
+    const { name, stopped } = aside;
     const same = found.filter(
       ({ reading }) => !!reading.values.name && key(reading.values.name) === key(name),
     );
-    if (!same.length)
-      found.push({
-        reading: {
-          values: { name, ...(strength && { strength }), ...(directions && { directions }) },
-          unsure: [],
-        },
-        source: row.text,
-        doubt: stopped ? "stopped" : "unsure",
-      });
     for (const one of same) {
       const { byField: _, ...rest } = one;
       // Whatever else it says of the medicine ("takes the calcitriol with his supper, not first thing"), the
@@ -3492,15 +3499,16 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
       found[found.indexOf(one)] = said(one, row.text, one.doubt === "stopped" ? "stopped" : "unsure");
   return {
     // Under a time of day the row's own directions give no time to propose ("daily" under BEDTIME): it waits.
-    rows: found.map(({ head, ...row }) =>
+    rows: found.map(({ head, byField, ...row }) =>
       head
         ? {
+            // Which time is meant is in none of the row's values: answering one of them settles nothing.
             ...row,
             source: `${head}\n${row.source}`,
             // The page's own hold is no less: one tap on its aside ticks no row that waits for its time.
             doubt: row.doubt && row.doubt !== "page" ? row.doubt : ("unsure" as const),
           }
-        : row,
+        : { ...row, ...(byField && { byField }) },
     ),
     unread,
   };

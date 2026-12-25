@@ -10,14 +10,7 @@ import { flushSync } from "react-dom";
 import { Badge, Button, ConfirmDialog, Field, Message } from "~/components/ui";
 import { DayField, InlineCalendars } from "~/components/ui/date";
 import { useText } from "~/lib/i18n/useText";
-import {
-  asideLines,
-  heldForOrder,
-  heldLines,
-  touchedSince,
-  unwaveAside,
-  waveAside,
-} from "~/lib/scan/asideRows";
+import { asideLines, heldForOrder, heldLines, unwaveAside, waveAside } from "~/lib/scan/asideRows";
 import {
   asksLook,
   canTick,
@@ -424,7 +417,6 @@ function PageReview<Key extends string>({
         onTick={() => {
           flushSync(close);
           // A tick given or taken by hand is the person's: the aside's Undo leaves it.
-          setWaved((now) => touchedSince(now, [row.id]));
           setRows((now) => tickRow(now, row.id, rules));
         }}
       />
@@ -528,7 +520,6 @@ function PageReview<Key extends string>({
                     flushSync(close);
                     const named = latest.current.filter((row) => ids.includes(row.id));
                     const taken = on ? (tickAllOf(named, rules, 1)?.ids ?? []) : ids;
-                    setWaved((now) => touchedSince(now, taken));
                     setRows((now) => tickRows(now, taken, on));
                     return taken;
                   }}

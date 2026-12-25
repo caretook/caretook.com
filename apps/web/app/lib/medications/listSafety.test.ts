@@ -579,4 +579,43 @@ describe("a hold that a later pass must not lose", () => {
       expect(row?.byField).toBeUndefined();
     },
   );
+
+  it.each([
+    "She started losartan 50 mg daily.",
+    "She is taking losartan 50 mg daily.",
+    "She takes losartan 50 mg in the morning",
+  ])("holds a combination beside its first part where only a sentence names the part (%s)", (sentence) => {
+    const rows = rowsOf(
+      "Losartan-HCTZ 50-12.5 mg tablet Take 1 tablet daily",
+      "Metformin 500 mg tablet Take 1 tablet twice daily",
+      sentence,
+    );
+    const combined = rows.find(({ reading }) => /hydrochlorothiazide/i.test(reading.values.name ?? ""));
+    expect(combined?.doubt).toBe("unsure");
+    expect(combined?.byField).toBeUndefined();
+  });
+
+  it.each(["Metformin 500 mg - 1 tablet daily (sugar)", "Metfornin 500 mg - 1 tablet daily"])(
+    "keeps a time of day's hold on a row whose own doubt is in one value (%s)",
+    (line) => {
+      const rows = rowsOf("BREAKFAST", "Lisinopril 10 mg - 1 tablet daily", "BEDTIME", line);
+      expect(rows).toHaveLength(2);
+      for (const row of rows) {
+        expect(row.doubt).toBe("unsure");
+        expect(row.byField).toBeUndefined();
+      }
+    },
+  );
+
+  it.each([
+    "Lisinopril 10 mg tablet Take 1 tablet daily (pressure). Please remember the furosemide is taken every morning",
+    "Lisinoprl 10 mg tablet Take 1 tablet daily with furosemide",
+  ])(
+    "keeps the hold of directions that speak of another medicine on a row with a value in doubt (%s)",
+    (line) => {
+      const row = rowsOf("Atorvastatin 20 mg tablet Take 1 tablet at bedtime", line).at(-1);
+      expect(row?.doubt).toBe("unsure");
+      expect(row?.byField).toBeUndefined();
+    },
+  );
 });
