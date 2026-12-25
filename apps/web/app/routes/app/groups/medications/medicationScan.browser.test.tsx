@@ -836,7 +836,7 @@ describe("a whole list", () => {
     ]);
   });
 
-  test("seen by the camera is asked for as a photo, and fills nothing", async () => {
+  test("seen by the camera is named a list or report, for a photo, and fills nothing", async () => {
     await open();
     await userEvent.click(scanButton());
     await expect.poll(() => capture.running).toBe(true);
@@ -844,10 +844,10 @@ describe("a whole list", () => {
       .poll(
         () => (
           capture.show({ lines: PORTAL.lines }),
-          document.querySelector("[data-scan-page]")?.textContent
+          document.querySelector('[data-scan-kind="page"]')?.textContent
         ),
       )
-      .toContain("list or report");
+      .toBe("List or report");
     await expect.element(page.getByRole("button", { name: "Done" })).toBeDisabled();
   });
 });

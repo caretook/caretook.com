@@ -175,6 +175,7 @@ export default function MedicationScan({
           title: said("medication.title"),
           sheet: said("medication.sheet"),
           how: said("medication.how"),
+          howStill: said("medication.howStill"),
           nothing: said("medication.nothing"),
           loading: said("medication.loading"),
         }}
