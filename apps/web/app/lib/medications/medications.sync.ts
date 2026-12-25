@@ -14,7 +14,7 @@ import type { KeptSummary } from "@caretook/data/domain";
 import type { ActionResult, Refusal } from "../core/api";
 import type { SyncDb } from "../sync/index";
 import type { Filled } from "../sync/deviceRow";
-import type { careRecipients, DeviceRow } from "../sync/schema";
+import type { careRecipients, DeviceRow, medicationConditions, recordTags } from "../sync/schema";
 import type { EntryRow, LocalQuery } from "../timeline/timeline.sync";
 import type { NewPassRow, PassRow } from "./passRows.sync";
 
@@ -671,7 +671,25 @@ export const createMedication = async (
 };
 
 /** What `createMedications` added, for its Undo (`removeMedications`). */
-export type AddedMedications = { medications: string[]; entries: string[] };
+export type AddedMedications = { medications: string[]; entries: string[]; links?: AddedLinks };
+/**
+ * The rows the same save put on a new medication (its form's conditions and tags), by id: they go with it, where
+ * any other is somebody's use of it since.
+ */
+export type AddedLinks = { conditions: string[]; tags: string[] };
+
+/** What a save has just linked to its new medication: read at once, so all of it is that save's. */
+export const medicationLinks = async (db: SyncDb, medicationId: string): Promise<AddedLinks> => {
+  const conditions = await db.powersync.getAll<DeviceRow<typeof medicationConditions, "id">>(
+    "SELECT id FROM medication_condition WHERE medication_id = ? ORDER BY id",
+    [medicationId],
+  );
+  const tags = await db.powersync.getAll<DeviceRow<typeof recordTags, "id">>(
+    "SELECT id FROM record_tag WHERE medication_id = ? ORDER BY id",
+    [medicationId],
+  );
+  return { conditions: conditions.map((row) => row.id), tags: tags.map((row) => row.id) };
+};
 /** `row`: which of the inputs was refused. */
 export type MedicationsWriteResult = ({ ok: true } & AddedMedications) | (Refusal & { row?: number });
 
@@ -728,12 +746,11 @@ export const removeMedications = async (
   const gone = sql`deleted_at = ${now}, updated_at = ${now}, updated_by = ${db.userId},
     _metadata = ${MEDICATION_UNDO_ADD_METADATA}`;
   const names = sql`json_extract(e.details, '$.medicationId') = medication.id`;
-  await db.drizzle.transaction(async (tx) => {
-    // `_metadata` is PowerSync's, outside the Drizzle table. A medication's row was written once, with its
-    // entry: an edit moves `updated_at`, here or as the server stamps it (there it is the entry's time).
-    await tx.run(
-      sql`UPDATE medication SET ${sql.join(scrubbed, sql`, `)}, ${gone}
-          WHERE id IN (SELECT value FROM json_each(${ids})) AND group_id = ${groupId}
+  const [tagLinks, conditionLinks] = [
+    JSON.stringify(added.links?.tags ?? []),
+    JSON.stringify(added.links?.conditions ?? []),
+  ];
+  const going = sql`id IN (SELECT value FROM json_each(${ids})) AND group_id = ${groupId}
             AND created_by = ${db.userId} AND deleted_at IS NULL
             AND (updated_at = created_at OR updated_at IN (SELECT e.created_at FROM timeline_entry e
                   WHERE e.id IN (SELECT value FROM json_each(${entries})) AND ${names}))
@@ -741,11 +758,28 @@ export const removeMedications = async (
                   AND e.kind IN ('dose', 'medicationChange')
                   AND e.id NOT IN (SELECT value FROM json_each(${entries})))
             AND NOT EXISTS (SELECT 1 FROM note_document WHERE id = medication.id)
-            AND NOT EXISTS (SELECT 1 FROM record_tag WHERE medication_id = medication.id)
+            AND NOT EXISTS (SELECT 1 FROM record_tag WHERE medication_id = medication.id
+                  AND id NOT IN (SELECT value FROM json_each(${tagLinks})))
             AND NOT EXISTS (SELECT 1 FROM recipient_document WHERE medication_id = medication.id)
-            AND NOT EXISTS (SELECT 1 FROM medication_condition WHERE medication_id = medication.id)
-            AND NOT EXISTS (SELECT 1 FROM todo WHERE deleted_at IS NULL AND medication_id = medication.id)`,
-    );
+            AND NOT EXISTS (SELECT 1 FROM medication_condition WHERE medication_id = medication.id
+                  AND id NOT IN (SELECT value FROM json_each(${conditionLinks})))
+            AND NOT EXISTS (SELECT 1 FROM todo WHERE deleted_at IS NULL AND medication_id = medication.id)`;
+  await db.drizzle.transaction(async (tx) => {
+    // The save's own links go first, only from a medication that goes: the server, which judges the delete by
+    // what names the medication then, gets these writes in this order.
+    if (added.links) {
+      const leaving = sql`medication_id IN (SELECT id FROM medication WHERE ${going})`;
+      await tx.run(
+        sql`DELETE FROM record_tag WHERE id IN (SELECT value FROM json_each(${tagLinks})) AND ${leaving}`,
+      );
+      await tx.run(
+        sql`DELETE FROM medication_condition
+            WHERE id IN (SELECT value FROM json_each(${conditionLinks})) AND ${leaving}`,
+      );
+    }
+    // `_metadata` is PowerSync's, outside the Drizzle table. A medication's row was written once, with its
+    // entry: an edit moves `updated_at`, here or as the server stamps it (there it is the entry's time).
+    await tx.run(sql`UPDATE medication SET ${sql.join(scrubbed, sql`, `)}, ${gone} WHERE ${going}`);
     await tx.run(
       sql`UPDATE timeline_entry SET ${gone}
           WHERE id IN (SELECT value FROM json_each(${entries})) AND group_id = ${groupId}

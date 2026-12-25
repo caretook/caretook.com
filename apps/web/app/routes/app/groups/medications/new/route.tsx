@@ -21,7 +21,12 @@ import { textOf } from "~/lib/i18n/text";
 import { saveHeldTags } from "~/lib/tags/saveHeldTags";
 import { useText } from "~/lib/i18n/useText";
 import { useZoneNote } from "~/lib/profiles/useZoneNote";
-import { createMedication, recipientQuery, removeMedications } from "~/lib/medications/medications.sync";
+import {
+  createMedication,
+  medicationLinks,
+  recipientQuery,
+  removeMedications,
+} from "~/lib/medications/medications.sync";
 import { checkMedicationConditions, setMedicationConditions } from "~/lib/profiles/medicationConditions.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 import { MedicationForm } from "~/components/medications";
@@ -119,13 +124,19 @@ function NewMedicationSheet({ loaderData, params }: Route.ComponentProps) {
       }
       if (jotLine !== null) {
         // Said on its line in Jot, which has the next thing to check; no page opens over that. Its Undo is on
-        // that line, as after the check's own Add: the medication goes with its "started" entry.
+        // that line, as after the check's own Add: the medication goes with its "started" entry, and with the
+        // conditions and tags this form put on it (read now: any that comes later is somebody's use of it).
+        const links = medicationLinks(getSync(), id);
         const action = recordAction({
           groupId,
           quiet: true,
           label: textOf(scan)("list.added", { count: 1 }),
-          undo: () =>
-            removeMedications(getSync(), groupId, { medications: [id], entries: entry ? [entry] : [] }),
+          undo: async () =>
+            removeMedications(getSync(), groupId, {
+              medications: [id],
+              entries: entry ? [entry] : [],
+              links: await links,
+            }),
         });
         markAdded(jotLine, action);
         close();

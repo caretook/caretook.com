@@ -81,6 +81,14 @@ describe("medicationTarget's rules", () => {
     });
   });
 
+  it("shows the row as the camera read it beside directions a plain word was filled in", () => {
+    const rows = linesOf("LISINOPRIL 10 MG TABLET", "TAKE 1 TABLFT BY MOUTH ONCE DAILY", "QTY: 30");
+    const text = { lines: rows, barcodes: [] };
+    const draft = target({}, true).toDraft(target({}, true).read(text), text);
+    expect(draft.directions).toBe("TAKE 1 TABLET BY MOUTH ONCE DAILY");
+    expect(draft.from?.directions).toEqual(["TAKE 1 TABLFT BY MOUTH ONCE DAILY"]);
+  });
+
   it.each(SCAN_LABELS.map((label) => [label.id, label] as const))(
     "shows no row of label %s that fed no value, and each shown row is the label's own",
     (_, label) => {
