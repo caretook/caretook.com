@@ -467,9 +467,10 @@ describe("what a fifth reader found on ordinary pages, against the landed rules"
       read(
         ...head(50),
         ...row(64, "Sodium 01", "141", "mmol/L", "135-145"),
-        ...row(78, "17 Hydroxyprogesterone LCMS 01", "44", "ng/dL", "<200"),
+        ...row(78, "17 Hydroxyprogesterone LCMS 02", "44", "ng/dL", "<200"),
         ...row(92, "Calcium 01", "9.4", "mg/dL", "8.6-10.3"),
         line(46, 130, 9, "01 NGTN Northgate Tennyson, 5 Cedar Commons"),
+        line(46, 142, 9, "02 WLRF Willow Reference, 9 Larch Yard"),
       ).map((one) => one.split(" | ")[0]),
     ).toEqual(["Sodium", "17 Hydroxyprogesterone LCMS", "Calcium"]);
   });
@@ -579,6 +580,36 @@ describe("what the last reader found on ordinary pages, against the landed rules
       "Glucose 101",
     ]);
     expect(rows.filter((one) => one.endsWith("ticked"))).toEqual([]);
+  });
+
+  it("a header that names its names' column over dates heads a table of its own, under a table of results", () => {
+    const rows = placed(
+      [46, 230, 330, 430],
+      DATE,
+      ["Test", "Result", "Previous", "Units"],
+      ["Glucose", "101", "92", "mg/dL"],
+      ["Test", "2026-10-14", "2026-08-14"],
+      ["Sodium", "141 mmol/L", "139 mmol/L"],
+    );
+    expect(rows.map((one) => one.split(" | ").slice(0, 2).join(" "))).toEqual([
+      "Glucose 101",
+      "Sodium 141",
+      "Sodium 139",
+    ]);
+  });
+
+  it("one code alone proves no laboratory's list: names that all end on the same two digits keep them", () => {
+    expect(
+      placed(
+        X,
+        DATE,
+        HEAD,
+        ["Vitamin B 12", "450", "", "pg/mL", "232-1245"],
+        ["Holo Vitamin B 12", "88", "", "pmol/L", "35-140"],
+        "",
+        "12 Harbor Row, Moss Bay Clinic, Alder",
+      ).map((one) => one.split(" | ")[0]),
+    ).toEqual(["Vitamin B 12", "Holo Vitamin B 12"]);
   });
 
   it("'Normal' and 'Abnormal' head no halves of a result's column: the table's own Result column is read", () => {

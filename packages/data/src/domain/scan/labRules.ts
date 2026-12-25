@@ -647,11 +647,11 @@ type Column = "name" | "result" | "flag" | "unit" | "range" | "date" | "previous
 const DATE_HEAD =
   /^(?:\d{1,2} \d{1,2} (?:\d{4}|\d{2})|\d{4} \d{1,2} \d{1,2}|\d{1,2} (?:de )?[a-z]{3,10}(?: de)? \d{4}|\d{1,2} [a-z]{3,10} \d{2}|[a-z]{3,10} \d{1,2} \d{4})$/;
 
+/** A heading of the names' column, folded. */
+const NAME_HEAD =
+  /^(?:tests?|test names?|name|analytes?|components?|description|exam|examination|procedure|lab tests?|test description|investigation|parameter|determination|measurement|measure|marker|biomarker|marcador|prueba|pruebas|examen|examenes|analisis|estudio|parametro|determinacion|analito|componente|nombre|descripcion|nombre de la prueba|nombre del examen)$/;
 const HEADS: Heads<Column> = [
-  [
-    "name",
-    /^(?:tests?|test names?|name|analytes?|components?|description|exam|examination|procedure|lab tests?|test description|investigation|parameter|determination|measurement|measure|marker|biomarker|marcador|prueba|pruebas|examen|examenes|analisis|estudio|parametro|determinacion|analito|componente|nombre|descripcion|nombre de la prueba|nombre del examen)$/,
-  ],
+  ["name", NAME_HEAD],
   [
     "result",
     /^(?:results?|value|values|your value|your result|result value|observed value|observation|current|current result|current value|current result and flag|result and flag|resultado|resultados|valor|valor obtenido|su resultado|su valor)$/,
@@ -2904,16 +2904,9 @@ function offSiteCodes(rows: readonly PageRow[]): PageRow[] {
   for (const page of new Set(rows.map(pageOn))) {
     const own = rows.filter((row) => pageOn(row) === page);
     const coded = own.filter((row) => row.cells.length > 1 && ends(row) && !listed(row));
-    // Two codes in use in the file, or every row with a value carrying the one: where a row has none ("Sodium | 141"
-    // beside "Vitamin B 12 | 450"), the two digits are the names' own, and the foot's line an address.
-    const valued = own.filter(
-      (row) => row.cells.length > 1 && /\p{L}/u.test(row.cells[0]!.text) && !tableOf(row) && !listed(row),
-    );
-    const proved =
-      coded.length >= 2 &&
-      coded.every((row) => codes.has(ends(row)![2]!)) &&
-      (inUse.size >= 2 ||
-        valued.filter((row) => row.cells.slice(1).some((cell) => /\d/.test(cell.text))).every(ends));
+    // Two codes in use in the file: with one alone ("Vitamin B 12", "Holo Vitamin B 12" over a street's
+    // "12 Harbor Row, …"), the two digits are the names' own, and the foot's line an address.
+    const proved = coded.length >= 2 && coded.every((row) => codes.has(ends(row)![2]!)) && inUse.size >= 2;
     for (const row of own) {
       const end = proved && !listed(row) ? ends(row) : null;
       if (proved && listed(row)) continue;
@@ -4593,7 +4586,13 @@ function daysUnder(row: PageRow, { columns }: Table) {
     if (date) dates++;
     return date ? kind === "result" || kind === "previous" : kind === "name" && !/\d/.test(cell.text);
   });
-  return dates > 0 && row.cells.length <= 3 && kinds.every(Boolean) && row.cells.length - dates <= 1;
+  // Words that head a names' column ("Test" before the dates) open a table of dates of their own.
+  const heads = row.cells.some(
+    (cell) => !DATE_CELL.test(foldLine(cell.text)) && NAME_HEAD.test(foldHead(cell.text)),
+  );
+  return (
+    dates > 0 && !heads && row.cells.length <= 3 && kinds.every(Boolean) && row.cells.length - dates <= 1
+  );
 }
 
 /**

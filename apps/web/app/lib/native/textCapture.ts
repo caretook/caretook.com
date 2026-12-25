@@ -250,7 +250,11 @@ export async function readPicture(
 ): Promise<ReadStill> {
   const read = await readPictureLines(await base64Of(file).catch(() => ""), fast);
   if (!read) return { failed: true };
-  const lines = (await again?.(read.lines).catch(() => null)) ?? read.lines;
+  const lines =
+    (await again?.(read.lines).catch((error: unknown) => {
+      console.warn("A photo's second reading failed", errorKind(error));
+      return null;
+    })) ?? read.lines;
   return { text: { ...read, lines: level(lines), pages: 1, pagesRead: 1 } };
 }
 

@@ -1,7 +1,8 @@
 import type { ScanLine, ScanStrip } from "@caretook/data/domain";
 
 import { joinStrips } from "@caretook/data/domain";
-import { JPEG_DATA_URL, PHOTO_MAX_SIDE } from "~/lib/documents/documentFile";
+import { fitWithin, jpegBase64, PHOTO_MAX_SIDE } from "~/lib/documents/documentFile";
+import { errorKind } from "./barcode";
 
 // A page's small print read again, larger. The phone's reader is handed a photo at most 2,000 px on its longer
 // side, and on a full page that leaves a lab report's values a few pixels high: it gives no value at all for
@@ -42,35 +43,20 @@ export const bandsOf = (height: number): { top: number; height: number }[] => {
 export type Band = { data: string; top: number; height: number };
 
 /**
- * The photo's two bands, each drawn `STRIP_WIDTH` wide from the photo as taken; none where the photo is no
- * wider than what the reader had already (nothing more to see). `top` and `height` are in the bands' own scale.
+ * The picture's two bands, each drawn `STRIP_WIDTH` wide from the photo as taken; none where the photo is no
+ * wider than what the reader had already (`readWidth`: nothing more to see). `top` and `height` are in the
+ * bands' own scale.
  */
-export async function cutBands(photo: Blob): Promise<Cut> {
-  const image = await createImageBitmap(photo);
-  try {
-    const read = Math.min(1, PHOTO_MAX_SIDE / Math.max(image.width, image.height));
-    const longer = Math.max(image.width, image.height) * read;
-    const width = Math.min(STRIP_WIDTH, image.width);
-    if (width <= image.width * read * 1.15) return { bands: [], longer };
-    const scale = width / image.width;
-    const bands = bandsOf(image.height).map(({ top, height }) => {
-      const canvas = document.createElement("canvas");
-      canvas.width = width;
-      canvas.height = Math.round(height * scale);
-      const context = canvas.getContext("2d");
-      if (!context) throw new Error("No 2D canvas");
-      context.fillStyle = "#fff";
-      context.fillRect(0, 0, canvas.width, canvas.height);
-      context.drawImage(image, 0, top, image.width, height, 0, 0, canvas.width, canvas.height);
-      const url = canvas.toDataURL("image/jpeg", 0.9);
-      if (!url.startsWith(JPEG_DATA_URL)) throw new Error("Could not encode the image");
-      return { data: url.slice(JPEG_DATA_URL.length), top: top * scale, height: canvas.height };
-    });
-    return { bands, longer };
-  } finally {
-    image.close();
-  }
-}
+export const cutBands = (image: ImageBitmap, readWidth: number): Band[] => {
+  const width = Math.min(STRIP_WIDTH, image.width);
+  if (width <= readWidth * 1.15) return [];
+  const scale = width / image.width;
+  return bandsOf(image.height).map(({ top, height }) => {
+    const tall = Math.round(height * scale);
+    const data = jpegBase64(image, { width, height: tall }, { top, tall: height, quality: 0.9 });
+    return { data, top: top * scale, height: tall };
+  });
+};
 
 /** What a photo was cut into: its bands, and the longer side of the picture the first reading read. */
 export type Cut = { bands: readonly Band[]; longer: number };
@@ -97,9 +83,30 @@ export async function joinBands(
   return joined.length >= first.length ? joined : null;
 }
 
-/** `joinBands` of a photo as it was taken. */
+/**
+ * `joinBands` of a photo as it was taken. Nothing is drawn for a photo whose first reading shows no small
+ * print (a label). A photo that can't be cut says so in the log, and its first reading stands.
+ */
 export const readBands = async (
   photo: Blob,
   first: readonly ScanLine[],
   read: (data: string) => Promise<readonly ScanLine[] | null>,
-) => joinBands(await cutBands(photo).catch(() => null), first, read);
+) => {
+  let cut: Cut;
+  try {
+    const image = await createImageBitmap(photo);
+    try {
+      // The first reading read the photo as `prepareFile` redrew it.
+      const fit = fitWithin(image.width, image.height, PHOTO_MAX_SIDE);
+      const longer = Math.max(fit.width, fit.height);
+      if (!isSmallPrint(first, longer)) return null;
+      cut = { bands: cutBands(image, fit.width), longer };
+    } finally {
+      image.close();
+    }
+  } catch (error) {
+    console.warn("A page's small print wasn't cut into bands", errorKind(error));
+    return null;
+  }
+  return joinBands(cut, first, read);
+};

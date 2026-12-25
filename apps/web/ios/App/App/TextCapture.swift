@@ -420,8 +420,9 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     }
 
     /// Letters further apart than this, in the height of a letter's own box, are two cells. The website's
-    /// reader parts a PDF's line at 0.8 of its type's size (`CELL_GAP`, webPdf.ts); a letter's box here stands
-    /// about a fifth taller than the type, so this is the same gap, and both give the readers one shape.
+    /// reader (webPdf.ts) parts a line at 1.5 of its own letters' width (`CELL_GAP`), or at 0.8 of its type's
+    /// size where it can't tell a letter's width (`CELL_GAP_TALL`); a letter's box here stands about a fifth
+    /// taller than the type, so this is near that second gap.
     private static let cellGap: CGFloat = 0.65
 
     /// A line's cells, each with its place on the page: its words, parted at every wide gap.
