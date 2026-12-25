@@ -809,32 +809,12 @@ describe("appointments", () => {
     await waitUntil(() => !CHIP_DIALOG(), "the panel to close");
   });
 
-  test("Escape closes the calendar first, then the panel, opening Ends' calendar closing Starts'; minutes step by 15 from a saved 9:10; end time: an hour after the start by default; before the start is an error Done refuses; saved as a range", async () => {
+  test("minutes step by 15 from a saved 9:10; end time: an hour after the start by default; before the start is an error Done refuses; saved as a range", async () => {
     const start = ahead();
     start.setMinutes(10);
     const appt = fx.event({ title: "Cardiology", occurredAt: at(start), text: "" });
     const device = await open(entryPath(appt.id), { fixtures: [base(), appt] });
-    await userEvent.click(await found(TIME_CHIP));
-    await userEvent.click(await found(() => button("Add an end time")));
-    await waitUntil(() => picks().length === 2, "Starts and Ends");
-
-    const [startsPick, endsPick] = [await found(() => picks()[0]), await found(() => picks()[1])];
-    await userEvent.click(startsPick);
-    await waitUntil(() => grids().length === 1, "Starts' calendar");
-    const starts = await found(GRID);
-    expect(startsPick.closest(".fieldset")?.contains(starts)).toBe(true);
-    await userEvent.click(endsPick);
-    await waitUntil(() => grids().length === 1 && GRID() !== starts, "Ends' calendar alone");
-    expect(endsPick.closest(".fieldset")?.contains(GRID())).toBe(true);
-
-    await userEvent.keyboard("{Escape}");
-    await waitUntil(() => grids().length === 0, "the calendar to close");
-    expect(CHIP_DIALOG()).toBeTruthy();
-    // Focus is back on Ends' button, still in the panel.
-    expect(document.activeElement).toBe(endsPick);
-    await userEvent.keyboard("{Escape}");
-    await waitUntil(() => !CHIP_DIALOG(), "the panel to close");
-
+    await waitUntil(() => !!TIME_CHIP());
     await userEvent.click(await found(TIME_CHIP));
     await waitUntil(() => seg("minute")?.textContent === "10", "the saved minute");
     (await found(() => seg("minute"))).focus();
@@ -865,6 +845,31 @@ describe("appointments", () => {
       .toBe(ahead().getTime() + 2 * 3_600_000);
     // The header re-renders from the live query after the write lands.
     await waitUntil(() => /–/.test(HEADER_TIME()?.textContent ?? ""), "the range in the header");
+  });
+
+  test("Escape closes the calendar first, then the panel; opening Ends' calendar closes Starts'", async () => {
+    const appt = fx.event({ title: "Cardiology", occurredAt: at(ahead()), text: "" });
+    await open(entryPath(appt.id), { fixtures: [base(), appt] });
+    await userEvent.click(await found(TIME_CHIP));
+    await userEvent.click(await found(() => button("Add an end time")));
+    await waitUntil(() => picks().length === 2, "Starts and Ends");
+
+    const [startsPick, endsPick] = [await found(() => picks()[0]), await found(() => picks()[1])];
+    await userEvent.click(startsPick);
+    await waitUntil(() => grids().length === 1, "Starts' calendar");
+    const starts = await found(GRID);
+    expect(startsPick.closest(".fieldset")?.contains(starts)).toBe(true);
+    await userEvent.click(endsPick);
+    await waitUntil(() => grids().length === 1 && GRID() !== starts, "Ends' calendar alone");
+    expect(endsPick.closest(".fieldset")?.contains(GRID())).toBe(true);
+
+    await userEvent.keyboard("{Escape}");
+    await waitUntil(() => grids().length === 0, "the calendar to close");
+    expect(CHIP_DIALOG()).toBeTruthy();
+    // Focus is back on Ends' button, still in the panel.
+    expect(document.activeElement).toBe(endsPick);
+    await userEvent.keyboard("{Escape}");
+    await waitUntil(() => !CHIP_DIALOG(), "the panel to close");
   });
 
   test("place: empty with no provider; a linked provider's address greyed, 'from …', with a map; a viewer sees it with no field; a typed place replaces it", async () => {
