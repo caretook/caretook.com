@@ -10,6 +10,7 @@ import {
   QUICK_ENTRY_DRAFT,
   todoDraftFor,
   todoDraftFrom,
+  withoutDraft,
 } from "./quickEntryDraft";
 
 /** Whose copy the page has open. */
@@ -193,4 +194,17 @@ describe("a draft left in history", () => {
       expect(from({ [QUICK_ENTRY_DRAFT]: draft })).toBeNull();
     });
   }
+});
+
+describe("a state without its draft", () => {
+  test("keeps what else the state says, and is no draft to any sheet", () => {
+    const state = {
+      sheet: "list",
+      ...draftState({ kind: "medication", name: "Aspirin", strength: "81 mg", form: null, directions: null }),
+    };
+    expect(medicationDraftFrom(state)?.name).toBe("Aspirin");
+    expect(withoutDraft(state)).toEqual({ sheet: "list" });
+    expect(medicationDraftFrom(withoutDraft(state))).toBeNull();
+    expect(withoutDraft(null)).toBeNull();
+  });
 });

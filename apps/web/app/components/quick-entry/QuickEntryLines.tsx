@@ -24,6 +24,7 @@ import { useGroup } from "~/lib/app-shell/group";
 import { recordAction } from "~/lib/app-shell/recentActions";
 import { noteWords, plainParts } from "~/lib/assistant/jotMode";
 import { removeEntries, runActions } from "~/lib/assistant/quickEntry.sync";
+import { withoutDraft } from "~/lib/assistant/quickEntryDraft";
 import { closeQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { localTimeZone } from "~/lib/core/format";
 import { keepPdf, pdfSaid } from "~/lib/documents/keepPdf";
@@ -378,11 +379,12 @@ export default function QuickEntryLines({
     const form = appUrls.newMedication(group.id, "list");
     // Over that very form, already open: its entry is taken, not a second one pushed, or leaving the form would
     // come back to it (B-3729).
-    // It keeps that entry's own state, which says how the form was come to and so how it is left.
+    // It keeps that entry's own state, which says how the form was come to and so how it is left, but for a draft
+    // Jot handed that form before: another medicine's values must not fill what this label lacks.
     const over = form.split("?")[0] === location.pathname;
     await navigate(
       form,
-      over ? { state: location.state as unknown, replace: true } : { state: MEDICATION_SHEET_STATE },
+      over ? { state: withoutDraft(location.state), replace: true } : { state: MEDICATION_SHEET_STATE },
     );
   };
 
