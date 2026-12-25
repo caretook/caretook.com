@@ -742,6 +742,9 @@ const isHistoryHeading = (text: string) => {
 /** A name this long in words is a sentence. */
 const SENTENCE = 9;
 
+/** Words that compare open a range said in words ("Below 100 is normal"), never a test's name. */
+const COMPARES_FIRST =
+  /^(?:below|above|under|over|less than|greater than|more than|up to|at least|at most|menor|mayor|menos de|mas de|hasta)$/;
 const isTest = (name: string) => {
   const said = foldHead(name);
   return (
@@ -750,6 +753,7 @@ const isTest = (name: string) => {
     // A unit is no name: "mL/min/1.73m2". "A/G" is albumin over globulin, a test on every metabolic panel.
     (!PER_VOLUME.test(name.trim().split(/\s+/)[0]!) || /^a\/g\b/i.test(name.trim())) &&
     !NOT_A_TEST.test(said) &&
+    !COMPARES_FIRST.test(said) &&
     !BODY_MEASURE.test(said) &&
     !isHistoryHeading(name) &&
     !HISTORY_PART.test(said) &&
@@ -2221,6 +2225,11 @@ const PAGE_OF = /\b(?:page|pagina|pag)\.? (\d{1,2}) (?:of|de) (\d{1,2})\b/;
 const REPORT_NUMBER =
   /\b(?:accession|report|requisition|specimen|order|control|folio|orden|informe)(?: (?:no|number|num|id|numero))?[ .:#]+((?=[a-z0-9-]*\d)[a-z0-9-]{4,})\b/;
 
+/** A line that opens on words that compare and a number: a range said in words. */
+const RANGE_WORDS_LINE = new RegExp(
+  `^(?:below|above|under|over|less than|greater than|more than|up to|at least|at most|menor (?:de|que|a)|mayor (?:de|que|a)|menos de|mas de|hasta) ${NUMBER}`,
+);
+
 /** One report's rows. `notUs`: a date somewhere in what was scanned can't be U.S. */
 function readOne(text: ScanText, notUs: boolean): ScanRow<LabKey>[] {
   const rows = pageRows(text);
@@ -2563,11 +2572,17 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
           printedDay,
           orderOf(rows[at]),
         );
+    // The line under a row with no range that says one in words ("Below 100 is normal; 100 to 125 is ...") is
+    // the row's own: its range is in doubt by name, for nobody read it.
+    const under = pageOf(last + 1) === pageOf(at) ? rows[last + 1] : undefined;
+    const worded =
+      !!under && values.low === undefined && !values.rangeText && RANGE_WORDS_LINE.test(foldLine(under.text));
+    if (worded) fields.push("rangeText");
     found.push({
       at,
       last,
       reading: { values: dated, unsure: fields },
-      source,
+      source: worded ? `${source}\n${under.text}` : source,
       ...(more.past
         ? { doubt: "past" as const }
         : (unsure || long || left.length > 0 || fields.length > 0) && { doubt: "unsure" as const }),

@@ -2363,3 +2363,29 @@ describe("a word alone under a column that isn't the names' (B-3717)", () => {
     expect(names(table("Medications", 0))).toEqual(["LDL Cholesterol"]);
   });
 });
+
+describe("a range said in words on a result's own card", () => {
+  it("is no test of its own, and puts the card's range in doubt by name", () => {
+    const rows = readAsIs({
+      lines: typed(
+        "Collected: 2026-03-04",
+        "Sodium",
+        "140 mmol/L",
+        "Normal range: 135 - 145 mmol/L",
+        "Glucose",
+        "104 mg/dL",
+        "Below 100 is normal; 100 to 125 is prediabetes",
+        "Calcium",
+        "9.4 mg/dL",
+        "Reference: 8.6-10.2",
+      ),
+      barcodes: [],
+    });
+    expect(rows.map((row) => [row.reading.values.name, row.reading.unsure, !!row.doubt])).toEqual([
+      ["Sodium", [], false],
+      ["Glucose", ["rangeText"], true],
+      ["Calcium", [], false],
+    ]);
+    expect(rows[1]!.source).toContain("Below 100 is normal");
+  });
+});
