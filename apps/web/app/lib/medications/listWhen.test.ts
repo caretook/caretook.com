@@ -91,7 +91,7 @@ describe.each(targets)("a heading that says when, read into its rows, %s", (_, t
       said(target, [
         "Lisinopril 10 mg - 1 tablet in the morning",
         "Metformin 500 mg - 1 tablet at dinner",
-        "Weekly",
+        "Weekly:",
         "Methotrexate 2.5 mg - 6 tablets in the morning",
         "Alendronate 70 mg - 1 tablet in the morning",
       ]),
@@ -138,10 +138,97 @@ describe.each(targets)("a heading that says when, read into its rows, %s", (_, t
   });
 });
 
+describe.each(targets)("what a heading that says when must not do, %s", (_, target) => {
+  const sure = (page: readonly string[]) => said(target, page).filter((row) => row.endsWith("| sure"));
+
+  it("a row that gives its reason is as needed all the same", () => {
+    expect(
+      said(target, [
+        "Lisinopril 10 mg - 1 tablet daily",
+        "PRN MEDICATIONS",
+        "Acetaminophen 500 mg - 2 tablets every 6 hours for pain or fever",
+        "Trazodone 50 mg - 1 tablet at bedtime for insomnia",
+      ]).slice(1),
+    ).toEqual([
+      "Acetaminophen | 2 tablets every 6 hours for pain or fever as needed | sure",
+      "Trazodone | 1 tablet at bedtime for insomnia as needed | sure",
+    ]);
+  });
+
+  it("a row whose own words bound the dose waits, as printed", () => {
+    expect(
+      said(target, [
+        "Lisinopril 10 mg - 1 tablet daily",
+        "AS NEEDED MEDICATIONS",
+        "Loperamide 2 mg capsule - 2 capsules after first loose stool, then 1 after each, max 8 a day",
+      ])[1],
+    ).toMatch(
+      /^Loperamide \| 2 capsules after first loose stool, then 1 after each, max 8 a day \| (?!sure)/,
+    );
+  });
+
+  it("over a table's top, the table's rows wait", () => {
+    const page = [
+      "SCHEDULED MEDICATIONS",
+      "Medication\tDose\tDirections",
+      "Lisinopril\t10 mg\tTake 1 tablet daily",
+      "PRN MEDICATIONS",
+      "Medication\tDose\tDirections",
+      "Tramadol\t50 mg\tTake 1 tablet every 6 hours",
+      "Allergies",
+      "Codeine",
+    ];
+    expect(sure(page).filter((row) => row.startsWith("Tramadol"))).toEqual([]);
+  });
+
+  it("a part that runs onto the next page under the page's title again: its rows wait", () => {
+    const page = [
+      "Medication List",
+      "Lisinopril 10 mg - Take 1 tablet daily",
+      "PRN MEDICATIONS",
+      "Tramadol 50 mg - Take 1 tablet every 6 hours",
+      "Page 1 of 2",
+      "Medication List",
+      "Ondansetron 4 mg - Take 1 tablet every 8 hours",
+      "Page 2 of 2",
+    ];
+    expect(sure(page).filter((row) => row.startsWith("Ondansetron"))).toEqual([]);
+  });
+
+  it.each(["Take weekly", "Weekly", "Take as needed", "As needed"])(
+    "%s under a medicine of one line may be that medicine's: nothing is added, and the list waits",
+    (line) => {
+      const page = [
+        "Lisinopril 10 mg - 1 tablet daily",
+        "Alendronate 70 mg - 1 tablet in the morning",
+        line,
+        "Metformin 500 mg - 1 tablet at dinner",
+      ];
+      expect(sure(page)).toEqual([]);
+      expect(said(target, page).at(-1)).toMatch(/^Metformin \| 1 tablet at dinner \|/);
+    },
+  );
+
+  it("Daily medications adds nothing", () => {
+    expect(said(target, ["Daily medications:", "Lisinopril 10 mg - 1 tablet in the morning"])[0]).toMatch(
+      /^Lisinopril \| 1 tablet in the morning \|/,
+    );
+  });
+});
+
 describe("the schedule proposed under such a heading", () => {
   const [, target] = targets[0];
   const drafts = (page: readonly string[]) =>
     read(target, page).map(({ reading }) => target.toDraft(reading).schedule);
+
+  it("a reason after a fixed interval is still as needed", () => {
+    const [, schedule] = drafts([
+      "Lisinopril 10 mg - 1 tablet daily",
+      "PRN MEDICATIONS",
+      "Acetaminophen 500 mg - 2 tablets every 6 hours for pain or fever",
+    ]);
+    expect(schedule?.type === "interval" || schedule?.type === "scheduled").toBe(false);
+  });
 
   it("as needed is as needed, never every six hours", () => {
     const [, schedule] = drafts([
@@ -155,7 +242,7 @@ describe("the schedule proposed under such a heading", () => {
   it("weekly is never a time every day", () => {
     const [, schedule] = drafts([
       "Lisinopril 10 mg - 1 tablet daily",
-      "Weekly",
+      "WEEKLY",
       "Methotrexate 2.5 mg - 6 tablets in the morning",
     ]);
     expect(schedule?.type === "times" || schedule?.type === "daily").toBe(false);

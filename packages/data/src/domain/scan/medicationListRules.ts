@@ -764,13 +764,14 @@ const WHEN_ALONE = new Set(
   "prn weekly monthly daily nightly semanal mensual diario scheduled routine regular".split(" "),
 );
 /** Words of such a heading that say nothing a row lacks: "Scheduled medications" beside "PRN medications". */
-const WHEN_PLAIN = new Set("scheduled routine regular".split(" "));
+const WHEN_PLAIN = new Set("scheduled routine regular daily diario".split(" "));
 /** A medicine's own word for how often: under "Weekly" it may say otherwise. */
 const SAYS_OFTEN =
   /(?<![\p{L}])(?:daily|nightly|weekly|monthly|every|each|once|twice|times|x|a day|per day|bid|tid|qid|qd|qhs|diari[oa]|cada|veces|vez|semanal|mensual|al d[ií]a)(?![\p{L}])|\d\s*x(?![\p{L}])/iu;
 /** A medicine's own words for when it is needed ("if dizzy", "for pain", "max 8 a day"): they stand as printed. */
-const SAYS_WHEN =
-  /(?<![\p{L}])(?:prn|needed|required|if|when|for|as|max\p{L}*|up to|until|then|si|cuando|para|necesari[oa]|hasta|m[aá]x\p{L}*)(?![\p{L}])/iu;
+const SAYS_WHEN = /(?<![\p{L}])(?:prn|needed|required|if|when|si|cuando|necesari[oa])(?![\p{L}])/iu;
+/** Words that bound a dose in the row's own way ("max 8 a day", "then 1 after each"): "as needed" is not added blind. */
+const SAYS_BOUND = /(?<![\p{L}])(?:max\p{L}*|up to|until|then|hasta|m[aá]x\p{L}*|luego)(?![\p{L}])/iu;
 /** A word for medicines in a heading: with one, the line is no end of the directions over it. */
 const WHEN_NOUN = new Set(
   "medication medications medicine medicines meds med pills tablets drugs medicamentos medicinas pastillas".split(
@@ -2957,20 +2958,26 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
         // Not `starts`: that one keeps count of the line before.
         const opening = (other: PageRow | undefined) =>
           !!other && other.cells.length === 1 && !!opens(other.text);
-        if (!here.slice(at + 1).some(opening)) continue;
+        // Straight over a medicine's own line: over a table's top, or the last line of a part, it is unread.
+        if (!opening(here[at + 1])) continue;
         const said = words(row.text.replace(IF_NEEDED, " prn "));
+        // "Take weekly", "Take as needed": said of the medicine over it, unless it names medicines.
+        if (
+          /^\W*(?:take|tomar?|use|usar?)(?![\p{L}])/iu.test(row.text) &&
+          !said.some((word) => WHEN_NOUN.has(word))
+        )
+          continue;
         // A day of the week over rows stays unread: which day's medicines they are is for a look.
         if (said.some((word) => WEEKDAYS.has(word.replace(/s$/, "")))) continue;
         const over = here[at - 1];
-        // Under a medicine's directions on a line of their own, "As needed" may be their end. A heading for
-        // sure: over the page's first medicine; with a colon or a word for medicines; in capitals where the
-        // line over it is not, and more than "PRN"; or under a medicine whose own line says how it is taken.
+        // Under a medicine, "As needed" or "Weekly" may be said of that one. A heading for sure: over the
+        // page's first medicine; with a colon or a word for medicines; in capitals where the line over it is
+        // not, and more than "PRN".
         const sure =
           !here.slice(0, at).some(opening) ||
           /:\s*$/.test(row.text) ||
           said.some((word) => WHEN_NOUN.has(word)) ||
-          (capitals(row.text) && !!over && !capitals(over.text) && !/^\W*p\.?r\.?n\.?\W*$/i.test(row.text)) ||
-          (opening(over) && (OFTEN.test(over!.text) || /[-–—:]\s*\p{L}*\s*\d/u.test(over!.text)));
+          (capitals(row.text) && !!over && !capitals(over.text) && !/^\W*p\.?r\.?n\.?\W*$/i.test(row.text));
         if (!sure) continue;
         const adds = said
           .filter((word) => !WHEN_FILLER.has(word) && !WHEN_PLAIN.has(word))
@@ -3081,6 +3088,17 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
         headWhen = { adds: whenHeads.get(one.other)!, text: one.other.text.trim() };
         headTime = null;
       } else if (tableOf(one.other) || headingOf(one.other) !== null) {
+        // A page's title again, or a table's top, under "PRN MEDICATIONS": whether the medicines after it are
+        // still as needed, the page doesn't say. They wait, the heading shown.
+        if (
+          headWhen?.adds &&
+          (tableOf(one.other) || headingOf(one.other) === "medicines") &&
+          entryFollows(at)
+        ) {
+          untie(pageOf(one.other), "unread", headWhen.text);
+          firm.add(pageOf(one.other));
+          barred.add(pageOf(one.other));
+        }
         headTime = null;
         headWhen = null;
       }
@@ -3562,12 +3580,14 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
     // them itself. One that says how often itself under "Weekly" or a day says two things: for a look, as printed.
     const told = values.directions ?? "";
     const needed = headWhen?.adds === "as needed";
+    const bound = needed && !SAYS_WHEN.test(told) && SAYS_BOUND.test(told);
     const whenAdds =
-      !headWhen || !headWhen.adds || (needed ? SAYS_WHEN.test(told) : SAYS_OFTEN.test(told))
+      !headWhen || !headWhen.adds || bound || (needed ? SAYS_WHEN.test(told) : SAYS_OFTEN.test(told))
         ? null
         : headWhen.adds;
-    if (headWhen?.adds && !needed && headWhen.adds !== "daily" && SAYS_OFTEN.test(told))
-      doubted.add("directions");
+    // As printed and for a look: a row that says how often itself under "Weekly", and one under "as needed"
+    // whose own words bound the dose without saying when.
+    if (bound || (headWhen?.adds && !needed && SAYS_OFTEN.test(told))) doubted.add("directions");
     const inDoubt = !stopped && (whole || holdsListed || doubted.size > 0);
     // The word the page prints where the listed name stands for another language's spelling of it: kept
     // beside the name, to be shown with it. The name is the listed one and in no doubt for it.
