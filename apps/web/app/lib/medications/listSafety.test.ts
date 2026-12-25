@@ -1113,45 +1113,55 @@ describe("a hold that a later pass must not lose", () => {
   );
 });
 
-describe("a letterhead over a page's first medicine", () => {
-  // Who printed the sheet, what it is called and whose it is: proved by a place's word after its own name, a
-  // full name after its label, a day, a phone. Each alone, and the usual stack of them.
-  const LETTERHEADS = [
-    ["BRIARWOOD PHARMACY"],
-    ["Cedar Hollow Hospital - Discharge Medications"],
-    ["Visit summary - Juniper Ridge Oncology"],
-    ["Copperfield Lane Pharmacy - Patient Profile"],
-    ["Example Health Portal | Printed 12/20/2026"],
-    ["Tanglewood Family Practice Printed 12/15/2026"],
-    ["Maple Court Clinic - After Visit Summary  555-0156"],
-    ["Patient: Sam Sample"],
-    ["PATIENT: SAM SAMPLE"],
-    ["Patient: Pat Sample DOB 02/03/1948"],
-    ["Client: Mr. P. Sample"],
-    ["For: Mrs. Sam Sample"],
-    ["Medication report for J. Sample"],
-    ["Medication list for: Sam Sample"],
-    ["Evergreen Family Medicine Associates"],
-    ["Printed 12/02/2026 9:14 AM"],
-    ["CEDAR HOLLOW PHARMACY  (555) 014-2200", "Medication Profile for: Pat Sample"],
-    ["MyChart - Current Medications", "Patient: Sam Sample"],
-    ["Larkspur Neurology Associates", "Patient: T. Sample", "Printed 12/02/2026", "Medication list"],
-  ];
-  it.each(LETTERHEADS)("keeps the ticks under %j", (...head) => {
-    const rows = rowsOf(...head, ...THREE);
-    // It opens no row of its own, whatever numbers it holds.
-    expect(rows.map(({ reading }) => reading.values.name)).toEqual([
-      "Lisinopril",
-      "Atorvastatin",
-      "Metformin",
-    ]);
-    expect(rows.filter(({ doubt }) => doubt)).toEqual([]);
+describe("a line over a page's first medicine that names a place or a person", () => {
+  // No shape proves a name: "Cedar Hollow Hospital" over the rows may be who printed the sheet, or where he had
+  // them; "Patient: Sam Sample" is shaped as "Patient: Cannot Tolerate" is. Each holds the page for a look.
+  it.each([
+    "BRIARWOOD PHARMACY",
+    "Cedar Hollow Hospital - Discharge Medications",
+    "Visit summary - Juniper Ridge Oncology",
+    "Copperfield Lane Pharmacy - Patient Profile",
+    "Example Health Portal | Printed 12/20/2026",
+    "Tanglewood Family Practice Printed 12/15/2026",
+    "Patient: Sam Sample",
+    "PATIENT: SAM SAMPLE",
+    "Patient: Pat Sample DOB 02/03/1948",
+    "Client: Mr. P. Sample",
+    "For: Mrs. Sam Sample",
+    "Medication report for J. Sample",
+    "Medication list for: Sam Sample",
+    "Evergreen Family Medicine Associates",
+    "CEDAR HOLLOW PHARMACY  (555) 014-2200",
+    "Medication Profile for: Pat Sample",
+    "Larkspur Neurology Associates",
+    "Patient: T. Sample",
+    "PATIENT CANNOT TOLERATE",
+    "MEDICATIONS PATIENT CANNOT TOLERATE",
+    "Medications Patient Cannot Have",
+    "Medications for: Emergency Use",
+    "Medications for: Sick Days",
+    "Meds for: Lunch Time",
+    "MEDS FOR A MIGRAINE",
+    "MEDICATIONS FOR A FLARE",
+    "Dialysis Center Medications",
+    "Medications - Dialysis Center",
+    "Infusion Center Medications",
+    "Outside Hospital Medications",
+    "Historical Pharmacy List",
+    "Mercy Hospital Medications",
+    "Preop Clinic Medications",
+    "Breakfast Group",
+    "Name: Earlier Version",
+    "Resident Comfort Kit",
+    "Resident Emergency Kit",
+  ])("ticks nothing under the line %j", (line) => {
+    expect(sure(line, ...THREE)).toEqual([]);
   });
 
   // A stop line hidden among a letterhead's lines holds the page: the third of five, where such a rule goes wrong,
   // and first and last.
   it.each(["Stopped 12/1", "Do not give", "All on hold per Dr. Lee", "Returned to pharmacy", "Old list"])(
-    "ticks nothing where %j stands among a letterhead's lines",
+    "ticks nothing where %j stands among such lines",
     { timeout: 60_000 },
     (stop) => {
       const stacks = [
@@ -1263,6 +1273,15 @@ describe("a letterhead over a page's first medicine", () => {
     "Medications to take at 8:00 PM",
     "Medications 8:00 AM",
     "Meds at 9:00",
+    "Meds at 9",
+    "Meds @ 9",
+    "Meds for 9",
+    "Medications at 2000",
+    "Medications to take at 2000",
+    "2100 Medications",
+    "0800 Meds",
+    "Meds @ 2100",
+    "Meds for 12/26 8:00 AM",
   ])("ticks nothing under %j", (title) => {
     expect(sure(title, ...THREE)).toEqual([]);
   });
@@ -1270,13 +1289,6 @@ describe("a letterhead over a page's first medicine", () => {
   it("holds a name's line between medicines, where it may head what follows", () => {
     expect(sure(...KEPT, "Patient: Pat Sample", ...GONE)).toEqual([]);
     expect(sure(...KEPT, "BRIARWOOD PHARMACY", ...GONE)).toEqual([]);
-  });
-
-  it("holds a list that names two people, and one named beside a family's word for someone", () => {
-    expect(sure("Patient: Sam Sample", "Patient: Pat Sample", ...THREE)).toEqual([]);
-    expect(sure("Dad's meds", "Patient: Sam Sample", ...THREE)).toEqual([]);
-    // One person named twice is one.
-    expect(sure("Patient: Sam Sample", "Medication list for: Sam Sample", ...THREE)).toHaveLength(3);
   });
 
   // A medicine no list has, named as a place or a person might be, is never lost as a letterhead: it is a row,
@@ -1510,6 +1522,9 @@ describe("a row whose words name another row's medicine", () => {
     ["Eliquis 5 mg - 1 tablet twice daily (replaces Coumadin)"],
     ["Eliquis 5 mg tablet", "Take 1 tablet by mouth twice daily. This replaces warfarin."],
     ["Eliquis 5 mg - 1 tablet twice daily", "Replaces: warfarin"],
+    // A letter off, as a family types it.
+    ["Eliquis 5 mg - 1 tablet twice daily (replaces warfrin)"],
+    ["Eliquis 5 mg - 1 tablet twice daily (replaces warfarn)"],
   ])("leaves the warfarin for a look beside %j", (...lines: string[]) => {
     const rows = said(lines[0]!, lines[1]);
     expect(rows.find(({ reading }) => reading.values.name === "Warfarin")?.doubt).toBeTruthy();
@@ -1529,6 +1544,70 @@ describe("a row whose words name another row's medicine", () => {
       barcodes: [],
     });
     expect(rows.find(({ reading }) => reading.values.name === "Lisinopril")?.doubt).toBeTruthy();
+  });
+
+  // By a short name, by a name of two words, by its first word alone, by the generic of the brand listed.
+  it.each([
+    ["Aspirin 81 mg - 1 tablet daily", "Clopidogrel 75 mg - 1 tablet daily (replaces ASA)"],
+    ["ASA 81 mg - 1 tablet daily", "Clopidogrel 75 mg - 1 tablet daily (replaces ASA)"],
+    ["Clopidogrel 75 mg - 1 tablet daily (replaces ASA)", "Aspirin 81 mg - 1 tablet daily"],
+    [
+      "Potassium chloride 20 mEq - 1 tablet daily",
+      "Spironolactone 25 mg - 1 tablet daily (replaces potassium chloride)",
+    ],
+    [
+      "Potassium chloride 20 mEq - 1 tablet daily",
+      "Spironolactone 25 mg - 1 tablet daily (replaces potassium)",
+    ],
+    [
+      "Isosorbide mononitrate 30 mg - 1 tablet daily",
+      "Ranolazine 500 mg - 1 tablet twice daily (replaces isosorbide mononitrate)",
+    ],
+    [
+      "Magnesium oxide 400 mg - 1 tablet daily",
+      "Magnesium glycinate 200 mg - 1 capsule daily (replaces magnesium oxide)",
+    ],
+    [
+      "Lantus 100 units/mL - 20 units at bedtime",
+      "Tresiba 100 units/mL - 18 units daily (replaces insulin glargine)",
+    ],
+    ["Folic acid 1 mg - 1 tablet daily", "Eliquis 5 mg - 1 tablet twice daily (replaces folic acid)"],
+    ["Fish oil 1000 mg - 1 capsule daily", "Eliquis 5 mg - 1 tablet twice daily (replaces fish oil)"],
+    ["Vitamin D3 1000 units - 1 tablet daily", "Eliquis 5 mg - 1 tablet twice daily (replaces vitamin D3)"],
+    ["Vitamin B12 1000 mcg - 1 tablet daily", "Eliquis 5 mg - 1 tablet twice daily (replaces B12)"],
+    [
+      "Ferrous sulfate 325 mg - 1 tablet daily",
+      "Eliquis 5 mg - 1 tablet twice daily (replaces ferrous sulfate)",
+    ],
+    ["Lisinopril 10 mg - 1 tablet daily", "Losartan 50 mg - 1 tablet daily (replaces lisinipril)"],
+  ])("leaves the first medicine of %j and %j for a look", (...lines) => {
+    const rows = rowsOf("Metformin 500 mg - 1 tablet twice daily", ...lines);
+    const first = lines.find((line) => !line.includes("replaces"))!;
+    expect(rows.find(({ source }) => source.split("\n").includes(first))?.doubt).toBeTruthy();
+    expect(rows[0]?.doubt).toBeFalsy();
+  });
+
+  it("leaves both for a look where a table's directions name a medicine by its short name", () => {
+    const rows = target.readRows({
+      lines: [
+        "Medication\tDose\tDirections",
+        "Aspirin\t81 mg\t1 tablet daily",
+        "Clopidogrel\t75 mg\t1 tablet daily (instead of ASA)",
+      ].map((text) => ({ text })),
+      barcodes: [],
+    });
+    expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
+  });
+
+  it("keeps the ticks of two medicines that share a word of their names", () => {
+    expect(
+      sure(
+        "Vitamin D3 1000 units - 1 tablet daily",
+        "Vitamin B12 1000 mcg - 1 tablet daily",
+        "Magnesium oxide 400 mg - 1 tablet daily",
+        "Magnesium glycinate 200 mg - 1 capsule at bedtime",
+      ),
+    ).toHaveLength(4);
   });
 
   it("keeps the ticks of a brand beside its own generic, and of rows that name no other", () => {

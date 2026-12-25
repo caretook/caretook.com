@@ -306,8 +306,17 @@ describe("a page with a line or a word no row took", () => {
       expect(whyOf(...ROWS, told)[0]).toBe(`aside: ${told}`);
     // A remark under the last medicine is one, short as it is.
     expect(whyOf(...ROWS, "Love you, Mum")[0]).toBe("aside: Love you, Mum");
-    expect(whyOf(...ROWS, "Please leave the Lisinopril out from here on")).toEqual([
-      "unread: Please leave the Lisinopril out from here on",
+    // The line names a row's medicine: that row waits with a doubt of its own, and still shows the line.
+    expect(
+      target
+        .readRows({
+          lines: level(typed(...ROWS, "Please leave the Lisinopril out from here on")),
+          barcodes: [],
+        })
+        .map(({ doubt, why }) => `${doubt}: ${why?.kind}: ${why?.lines.join(" | ")}`),
+    ).toEqual([
+      "unsure: unread: Please leave the Lisinopril out from here on",
+      "unsure: unread: Please leave the Lisinopril out from here on",
     ]);
     // A state said is what the page is told of, and every line that held it is kept to show.
     expect(
