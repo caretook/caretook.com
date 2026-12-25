@@ -12,6 +12,7 @@ export default {
       reschedule: "Reprogramar",
       cancel: "Cancelar evento",
       uncancel: "Deshacer la cancelación",
+      readAs: "Leer como…",
       prepare: "Preparar esta visita",
       remind: "Recordarme",
       print: "Imprimir",

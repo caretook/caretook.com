@@ -17,6 +17,8 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "start", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "place", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "stop", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "hold", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "resume", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openSettings", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "buzz", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "readPicture", returnType: CAPPluginReturnPromise),
@@ -30,9 +32,10 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
 
     /// Rises with each start and stop, so a start still waiting for the permission knows it is over.
     @MainActor private var turn = 0
-    @MainActor private var waitingSend: DispatchWorkItem?
-    @MainActor private var lastSent = Date.distantPast
+    @MainActor private lazy var gate = SendGate(every: 0.1) { [weak self] in self?.send() }
     @MainActor private var current: [RecognizedItem] = []
+    /// The scanner on show, to hold still and to let run again.
+    @MainActor private weak var scanner: DataScannerViewController?
     /// Each item's printed rows, kept while it says the same.
     @MainActor private var rowsRead: [UUID: (said: String, rows: [Row]?)] = [:]
 
@@ -79,6 +82,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
                 isHighlightingEnabled: false
             )
             scanner.delegate = self
+            self.scanner = scanner
             host.show(scanner)
             do {
                 try scanner.startScanning()
@@ -121,7 +125,36 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     /// One short buzz, for a person whose eyes are on the bottle.
     @objc func buzz(_ call: CAPPluginCall) {
         Task { @MainActor in
-            UIImpactFeedbackGenerator(style: .medium).impactOccurred()
+            // The double tap of "done": a single light one was missed in a hand that is turning a bottle.
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            call.resolve()
+        }
+    }
+
+    /// The scan said to stop: the scanner reads no more, and its picture stands still. Not proven on a phone.
+    @objc func hold(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            self.gate.drop()
+            self.scanner?.stopScanning()
+            call.resolve()
+        }
+    }
+
+    /// On with a scan that was held.
+    @objc func resume(_ call: CAPPluginCall) {
+        Task { @MainActor in
+            // A scanner that won't start again reads nothing: the page is told, as Android's is, and never waits
+            // on a picture that stands still (B-3672).
+            // What was in view before the hold is no part of what comes: it starts as a scan does, and says at
+            // once that nothing is in view yet, so the page is never left waiting on a change.
+            self.forget()
+            do {
+                try self.scanner?.startScanning()
+                self.send()
+            } catch {
+                self.host?.removeScanner()
+                self.ended("failed")
+            }
             call.resolve()
         }
     }
@@ -143,8 +176,7 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     }
 
     @MainActor private func forget() {
-        waitingSend?.cancel()
-        waitingSend = nil
+        gate.drop()
         current = []
         rowsRead = [:]
     }
@@ -152,18 +184,10 @@ class TextCapture: CAPPlugin, CAPBridgedPlugin {
     /// Everything in view, at most ten times a second, the last change always sent.
     @MainActor private func changed(_ items: [RecognizedItem]) {
         current = items
-        guard waitingSend == nil else { return }
-        let wait = max(0, 0.1 - Date().timeIntervalSince(lastSent))
-        let send = DispatchWorkItem { [weak self] in
-            MainActor.assumeIsolated { self?.send() }
-        }
-        waitingSend = send
-        DispatchQueue.main.asyncAfter(deadline: .now() + wait, execute: send)
+        gate.changed()
     }
 
     @MainActor private func send() {
-        waitingSend = nil
-        lastSent = Date()
         guard let scanner = host?.scanner, let page = host?.web.webView else { return }
         var lines: [[String: Any]] = []
         var barcodes: [[String: Any]] = []

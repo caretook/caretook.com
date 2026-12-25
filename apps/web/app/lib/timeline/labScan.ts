@@ -19,6 +19,10 @@ export const labReader: ManyReader<"labResults"> = {
   weigh: (text) => weighLabs(labTarget.readRows(text)),
 };
 
+/** A page that may not be a lab report at all: fewer than two of its rows read as a result with nothing in doubt. */
+export const isMaybeLabs = (rows: readonly ScanRow[]) =>
+  rows.filter(({ doubt }) => !doubt || doubt === "past").length < 2;
+
 type Values = Partial<Record<LabKey, string>>;
 
 /** The fields a row opens to in the review, named as the by-hand sheet names them. */

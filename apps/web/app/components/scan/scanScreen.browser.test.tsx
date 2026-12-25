@@ -263,7 +263,16 @@ describe("the cue to turn it on", () => {
   };
   const cue = () => document.querySelector("[data-scan-cue]")?.getAttribute("data-scan-cue");
   const NUMBER_ONLY = { lines: LABEL.lines.filter((line) => !line.text.startsWith("QTY")) };
-  const SLOW = { timeout: 6000 };
+  // A stand-in clock: the cue waits seconds of the scanner's own time (`performance.now`), which each look at
+  // it here moves on by one, so no test waits them out.
+  let ahead = 0;
+  beforeEach(() => {
+    ahead = 0;
+    const real = performance.now.bind(performance);
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => real() + ahead);
+    onTestFinished(() => clock.mockRestore());
+  });
+  const later = () => ((ahead += 1000), cue());
 
   test("comes while a needed field stays empty, never holds Done back, and gives way to enough", async () => {
     const { drafts } = await open("ios", NEEDS);
@@ -271,37 +280,65 @@ describe("the cue to turn it on", () => {
     capture.show(NUMBER_ONLY);
     await expect.poll(() => ticked().length).toBe(1);
     expect(cue()).toBe("");
-    await expect.poll(cue, SLOW).toBe("turn");
+    await expect.poll(later).toBe("turn");
     await expect.element(button("Done")).toBeEnabled();
 
     capture.show(LABEL);
-    await expect.poll(cue, SLOW).toBe("enough");
+    await expect.poll(later).toBe("enough");
 
     // A new scan may say it again.
     await button("Start over").click();
     await expect.poll(ticked).toEqual([]);
     capture.show(NUMBER_ONLY);
-    await expect.poll(cue, SLOW).toBe("turn");
+    await expect.poll(later).toBe("turn");
     await button("Done").click();
     await expect.poll(drafts).toEqual([[{ rx: "6104427" }]]);
   });
 
-  // The person's eyes are on the bottle: each word to stop turning buzzes, and once.
-  test("enough buzzes, and goes back to turn when a needed value comes in doubt", async () => {
-    let doubt: string[] = [];
-    await open("ios", {
+  // The person's eyes are on the bottle, so the word to stop buzzes. And it stops: a real bottle scanned on past
+  // "enough" had another row's words joined onto a value that was right (B-3624).
+  test("enough buzzes and the scan reads no more: what comes into view after changes nothing Done hands over", async () => {
+    let count = "30";
+    const { drafts } = await open("ios", {
       ...NEEDS,
-      read: () => ({ values: { rx: "6104427", count: "30" }, unsure: [], doubt }) as never,
+      read: () => ({ values: { rx: "6104427", count }, unsure: [] }),
     });
     await expect.poll(() => capture.running).toBe(true);
     capture.show(LABEL);
-    await expect.poll(cue, SLOW).toBe("enough");
+    await expect.poll(later).toBe("enough");
     expect(capture.buzzes).toBe(1);
-    doubt = ["rx"];
-    await expect.poll(cue).toBe("turn");
-    doubt = [];
-    await expect.poll(cue, SLOW).toBe("enough");
+    await expect.poll(() => capture.held).toBe(true);
+    // The picture is held and dimmed, with no box drawn on it.
+    expect(document.querySelector("[data-scan-resting]")).not.toBeNull();
+    expect(document.querySelector("[data-scan-line]")).toBeNull();
+
+    count = "30 NO REFILLS";
+    capture.show(LABEL);
+    await button("Done").click();
+    await expect.poll(drafts).toEqual([[{ rx: "6104427", count: "30" }]]);
+  });
+
+  test("Keep scanning reads on from what it has, says to turn, and stops again over a new value", async () => {
+    let count = "30";
+    await open("ios", { ...NEEDS, read: () => ({ values: { rx: "6104427", count }, unsure: [] }) });
+    await expect.poll(() => capture.running).toBe(true);
+    capture.show(LABEL);
+    await expect.poll(later).toBe("enough");
+
+    await button("Keep scanning").click();
+    await expect.poll(() => capture.held).toBe(false);
+    expect(document.querySelector("[data-scan-resting]")).toBeNull();
+    expect(cue()).toBe("turn");
+    // What it had read stays.
+    expect(ticked()).toHaveLength(2);
+    // The same values again are nothing to stop for at once.
+    capture.show(LABEL);
+    expect(cue()).toBe("turn");
+
+    count = "90";
+    await expect.poll(later).toBe("enough");
     expect(capture.buzzes).toBe(2);
+    await expect.poll(() => capture.held).toBe(true);
   });
 
   // The band stands in the camera's picture: a cue that made it taller or shorter would jump under the eye.
@@ -317,10 +354,10 @@ describe("the cue to turn it on", () => {
     capture.show(NUMBER_ONLY);
     await expect.poll(() => ticked().length).toBe(1);
     const before = tall();
-    await expect.poll(cue, SLOW).toBe("turn");
+    await expect.poll(later).toBe("turn");
     expect(tall()).toBe(before);
     capture.show(LABEL);
-    await expect.poll(cue, SLOW).toBe("enough");
+    await expect.poll(later).toBe("enough");
     expect(tall()).toBe(before);
   });
 
@@ -378,7 +415,9 @@ describe("a photo or a PDF", () => {
     const words = await open("ios", TARGET, [labelReader(), rowsReader], true);
     capture.still = { ...textOf({ lines: [{ text: "Just some words" }] }), pages: 1, pagesRead: 1 };
     pick(await photo());
-    await expect.poll(() => words.onDone.mock.calls).toEqual([[{ text: "Just some words", readings: [] }]]);
+    await expect
+      .poll(() => words.onDone.mock.calls)
+      .toMatchObject([[{ text: "Just some words", readings: [] }]]);
   });
 });
 

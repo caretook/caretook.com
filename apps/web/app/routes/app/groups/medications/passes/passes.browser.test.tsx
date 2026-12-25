@@ -138,6 +138,10 @@ const stored = async (device: { query: <T>(sql: string, p?: unknown[]) => Promis
 /** "Noon" at 12:00, as synced: adding one through the sheet is "adds a pass"'s. */
 const NOON = medicationPass({ name: "Noon", time: "12:00", sortOrder: 2 });
 
+const startsAt = zonedInstant("2027-06-09", "14:00", TEST_TIME_ZONE).toISOString();
+const every4From14 = { type: "interval" as const, everyMinutes: 240, from: "given" as const, startsAt };
+const kit = { type: "asNeeded" as const, maxPerDay: 4, minMinutes: 240 };
+
 describe("the tab", () => {
   test("lists the group's passes by time, then name, whatever their sort orders say, each with its medications, under its one line; the description says what med times are and, on a device elsewhere, whose time, by the recipient's place (B-2498); a retime from another device shows without a reload; the menu has no Move up or Move down; a saved 08:10 pass keeps its time through a rename", async () => {
     const late = medicationPass({ name: "Late", time: "22:00", sortOrder: 0 });
@@ -298,7 +302,7 @@ describe("the add-pass sheet's URL", () => {
 });
 
 describe("a writer", () => {
-  test("adds a pass, in its place by time, and the sheet closes back to the tab; a taken name (any case) is refused on its field", async () => {
+  test('adds a pass, in its place by time, and the sheet closes back to the tab; a taken name (any case) is refused on its field. One every 4 hours from when given, its first dose at 14:00, reads so on the tab, empty hours being said on their field with focus and adding nothing; "Comfort kit" as needed, up to 4 a day, 4 hours apart, reads so on its row', async () => {
     const device = await open();
     await addPass();
     await expect.poll(() => device.location()).toBe(NEW_PASS);
@@ -320,6 +324,45 @@ describe("a writer", () => {
     expect(noon).toEqual([{ time: "12:00", deleted_at: null }]);
     // Saved once: one row, one upload.
     expect((await device.queued()).filter((w) => w.type === "medication_pass")).toHaveLength(1);
+
+    await addPass();
+    await choose("interval");
+    await userEvent.fill(input("name"), "Comfort");
+    await submit();
+    await expect.poll(() => input(FIELD.everyHours).getAttribute("aria-invalid")).toBe("true");
+    const hoursHint = input(FIELD.everyHours).getAttribute("aria-describedby")?.split(" ").pop() ?? "";
+    expect(document.getElementById(hoursHint)?.textContent).toBeTruthy();
+    await expect.poll(() => document.activeElement).toBe(input(FIELD.everyHours));
+    expect(FORM()?.querySelector("[role=alert]")).toBeNull();
+    expect(await passRows(device, "Comfort")).toEqual([]);
+
+    await userEvent.fill(input(FIELD.everyHours), "4");
+    await userEvent.click(await found(() => radio(FIELD.intervalFrom, "given")));
+    await typeNextDose("2027-06-09T14:00");
+    await submit();
+    await expect
+      .poll(() => row("Comfort")?.querySelector("[data-pass-timing]")?.textContent)
+      .toBe(passTimingText(every4From14));
+    await expect.poll(() => !FORM() && device.location()).toBe(PASSES);
+    const [comfort] = await passRows(device, "Comfort");
+    expect(comfort?.time).toBe("14:00");
+    expect(JSON.parse(comfort?.timing ?? "null")).toEqual(every4From14);
+
+    await addPass();
+    await choose("asNeeded");
+    expect(input("time").closest("[hidden]")).toBeTruthy();
+    expect(input(FIELD.everyHours).closest("[hidden]")).toBeTruthy();
+    await userEvent.fill(input("name"), "Comfort kit");
+    await userEvent.fill(input(FIELD.maxPerDay), "4");
+    await userEvent.fill(input(FIELD.minHours), "4");
+    await submit();
+    await expect
+      .poll(() => row("Comfort kit")?.querySelector("[data-pass-timing]")?.textContent)
+      .toBe(passTimingText(kit));
+    await expect.poll(() => !FORM() && device.location()).toBe(PASSES);
+    const [kitRow] = await passRows(device, "Comfort kit");
+    expect(JSON.parse(kitRow?.timing ?? "null")).toEqual(kit);
+    expect(kitRow?.time).toMatch(/^\d\d:00$/);
   });
 
   test("a retime moves its medications with it and writes one passMoved entry naming them; the list stays by time", async () => {
@@ -472,53 +515,7 @@ const entries = (device: Awaited<ReturnType<typeof open>>) =>
     "SELECT id, details FROM timeline_entry WHERE kind = 'medicationChange'",
   );
 
-const kit = { type: "asNeeded" as const, maxPerDay: 4, minMinutes: 240 };
-
 describe("every few hours", () => {
-  const startsAt = zonedInstant("2027-06-09", "14:00", TEST_TIME_ZONE).toISOString();
-  const every4 = { type: "interval" as const, everyMinutes: 240, from: "given" as const, startsAt };
-
-  test('adds one every 4 hours from when given, its first dose at 14:00, and the tab reads so; with the hours left empty, the field says so and takes focus, and nothing is added; a writer then makes "Comfort kit" as needed, up to 4 a day, 4 hours apart, and its row reads so', async () => {
-    const device = await open({ url: NEW_PASS });
-    await choose("interval");
-    await userEvent.fill(input("name"), "Comfort");
-    await submit();
-    await expect.poll(() => input(FIELD.everyHours).getAttribute("aria-invalid")).toBe("true");
-    const describedBy = input(FIELD.everyHours).getAttribute("aria-describedby")?.split(" ").pop() ?? "";
-    expect(document.getElementById(describedBy)?.textContent).toBeTruthy();
-    await expect.poll(() => document.activeElement).toBe(input(FIELD.everyHours));
-    expect(FORM()?.querySelector("[role=alert]")).toBeNull();
-    expect(await passRows(device, "Comfort")).toEqual([]);
-
-    await userEvent.fill(input(FIELD.everyHours), "4");
-    await userEvent.click(await found(() => radio(FIELD.intervalFrom, "given")));
-    await typeNextDose("2027-06-09T14:00");
-    await submit();
-    await expect
-      .poll(() => row("Comfort")?.querySelector("[data-pass-timing]")?.textContent)
-      .toBe(passTimingText(every4));
-    await expect.poll(() => !FORM() && device.location()).toBe(PASSES);
-    const [comfort] = await passRows(device, "Comfort");
-    expect(comfort?.time).toBe("14:00");
-    expect(JSON.parse(comfort?.timing ?? "null")).toEqual(every4);
-
-    await addPass();
-    await choose("asNeeded");
-    expect(input("time").closest("[hidden]")).toBeTruthy();
-    expect(input(FIELD.everyHours).closest("[hidden]")).toBeTruthy();
-    await userEvent.fill(input("name"), "Comfort kit");
-    await userEvent.fill(input(FIELD.maxPerDay), "4");
-    await userEvent.fill(input(FIELD.minHours), "4");
-    await submit();
-    await expect
-      .poll(() => row("Comfort kit")?.querySelector("[data-pass-timing]")?.textContent)
-      .toBe(passTimingText(kit));
-    await expect.poll(() => !FORM() && device.location()).toBe(PASSES);
-    const [kitRow] = await passRows(device, "Comfort kit");
-    expect(JSON.parse(kitRow?.timing ?? "null")).toEqual(kit);
-    expect(kitRow?.time).toMatch(/^\d\d:00$/);
-  });
-
   test("opened directly by a writer, it shows over the tab, marks its name and time (B-801), starts at the current hour in the recipient's zone, not the device's, and Cancel replaces it with the tab; switching keeps what was typed in each, and At a time adds at the time alone", async () => {
     const device = await open({ url: NEW_PASS, extra: [fx.recipient({ timeZone: "Asia/Tokyo" })] });
     await expect.poll(FORM).toBeTruthy();
@@ -927,9 +924,29 @@ describe("editing when a pass is given", () => {
     await expect.poll(() => OPEN_DIALOG()?.textContent).toContain("Discard changes?");
   });
 
-  test("Next dose at follows the hours and the anchor until a segment is changed, then keeps it, focus staying in the segment", async () => {
+  test("a clock one to every 4 hours starts 4 hours after its last due time; Next dose at follows the hours and the anchor until a segment is changed, then keeps it, focus staying in the segment", async () => {
     const NINE = medicationPass({ name: "Nine", time: clockAt(-60), sortOrder: 3 });
     const device = await openWith(NINE, timed(NINE.id, "Rb"));
+    await edit("Nine");
+    expect(chosen()).toBe("clock");
+    await choose("interval");
+    await userEvent.fill(input(FIELD.everyHours), "4");
+    await expect.poll(nextDose).toBe(shownAt(180));
+    await submit();
+    await expect.poll(FORM).toBeNull();
+    expect(await storedTiming(device, "Nine")).toEqual({
+      time: clockAt(-60),
+      timing: {
+        type: "interval",
+        everyMinutes: 240,
+        from: "due",
+        startsAt: new Date(clockMoment(180)).toISOString(),
+      },
+    });
+    expect(await entries(device)).toHaveLength(1);
+
+    await device.sync(NINE);
+    await device.settle();
     await edit("Nine");
     await choose("interval");
     await userEvent.fill(input(FIELD.everyHours), "4");
@@ -954,25 +971,6 @@ describe("editing when a pass is given", () => {
     expect((await storedTiming(device, "Nine")).timing).toMatchObject({
       startsAt: new Date(clockMoment(121)).toISOString(),
     });
-  });
-
-  test("back to At a time asks for a time: none is refused on its field, and one saves", async () => {
-    const device = await openComfort();
-    await edit("Comfort");
-    await choose("clock");
-    expect(input("time").value).toBe("");
-    await submit();
-    const hour = () => input("time").closest("[data-time-select]")?.querySelector("select");
-    await expect.poll(() => hour()?.getAttribute("aria-invalid")).toBe("true");
-    await expect.poll(() => document.activeElement).toBe(hour());
-    expect(await storedTiming(device, "Comfort")).toEqual({ time: clockAt(-360), timing: every4 });
-    expect(await entries(device)).toEqual([]);
-
-    await pickTime(() => input("time"), "12:15");
-    await submit();
-    await expect.poll(FORM).toBeNull();
-    expect(await storedTiming(device, "Comfort")).toEqual({ time: "12:15", timing: null });
-    expect(await entries(device)).toHaveLength(1);
   });
 
   test("adding with Next dose at's hour cleared is refused under Every few hours, the field saying so and taking focus on it; as needed, where it's hidden, saves", async () => {
@@ -1057,29 +1055,6 @@ describe("editing when a pass is given", () => {
     await expect.poll(nextDose).toBe(shownAt(5 - threeDays + 180));
   });
 
-  test("a clock one to every 4 hours starts 4 hours after its last due time", async () => {
-    const NINE = medicationPass({ name: "Nine", time: clockAt(-60), sortOrder: 3 });
-    const IN_NINE = timed(NINE.id, "Rb");
-    const device = await openWith(NINE, IN_NINE);
-    await edit("Nine");
-    expect(chosen()).toBe("clock");
-    await choose("interval");
-    await userEvent.fill(input(FIELD.everyHours), "4");
-    await expect.poll(nextDose).toBe(shownAt(180));
-    await submit();
-    await expect.poll(FORM).toBeNull();
-    expect(await storedTiming(device, "Nine")).toEqual({
-      time: clockAt(-60),
-      timing: {
-        type: "interval",
-        everyMinutes: 240,
-        from: "due",
-        startsAt: new Date(clockMoment(180)).toISOString(),
-      },
-    });
-    expect(await entries(device)).toHaveLength(1);
-  });
-
   test("a form opened on a clock one that another device has made an interval saves its time as At a time; with a medication that has another slot, the refusal names it (to every few hours, then to as needed) and takes focus, and nothing changes", async () => {
     const device = await openWith();
     await edit("Morning");
@@ -1132,33 +1107,49 @@ describe("editing when a pass is given", () => {
     expect(await device.queued()).toEqual(queuedBefore);
   });
 
-  describe("as needed", () => {
-    test("every 4 hours to as needed is one save and one entry; the edit then opens on As needed, and saved untouched writes nothing", async () => {
-      const device = await openComfort();
-      await edit("Comfort");
-      await choose("asNeeded");
-      await userEvent.fill(input(FIELD.maxPerDay), "4");
-      await userEvent.fill(input(FIELD.minHours), "4");
-      await submit();
-      await expect.poll(FORM).toBeNull();
-      expect(await storedTiming(device, "Comfort")).toEqual({ time: clockAt(-360), timing: kit });
-      await expect
-        .poll(() => row("Comfort")?.querySelector("[data-pass-timing]")?.textContent)
-        .toBe(passTimingText(kit));
-      expect(await entries(device)).toHaveLength(1);
+  test("back to At a time asks for a time: none is refused on its field, and one saves; every 4 hours to as needed is one save and one entry, and the edit then opens on As needed and saved untouched writes nothing", async () => {
+    const device = await openComfort();
+    await edit("Comfort");
+    await choose("clock");
+    expect(input("time").value).toBe("");
+    await submit();
+    const hour = () => input("time").closest("[data-time-select]")?.querySelector("select");
+    await expect.poll(() => hour()?.getAttribute("aria-invalid")).toBe("true");
+    await expect.poll(() => document.activeElement).toBe(hour());
+    expect(await storedTiming(device, "Comfort")).toEqual({ time: clockAt(-360), timing: every4 });
+    expect(await entries(device)).toEqual([]);
 
-      await edit("Comfort");
-      expect(chosen()).toBe("asNeeded");
-      expect(input(FIELD.maxPerDay).closest("[hidden]")).toBeNull();
-      expect(input(FIELD.maxPerDay).value).toBe("4");
-      expect(input(FIELD.minHours).value).toBe("4");
-      const queued = await device.queued();
-      await submit();
-      await expect.poll(FORM).toBeNull();
-      expect(await storedTiming(device, "Comfort")).toEqual({ time: clockAt(-360), timing: kit });
-      expect(await entries(device)).toHaveLength(1);
-      expect(await device.queued()).toEqual(queued);
-    });
+    await pickTime(() => input("time"), "12:15");
+    await submit();
+    await expect.poll(FORM).toBeNull();
+    expect(await storedTiming(device, "Comfort")).toEqual({ time: "12:15", timing: null });
+    expect(await entries(device)).toHaveLength(1);
+
+    await device.sync(COMFORT);
+    await device.settle();
+    await edit("Comfort");
+    await choose("asNeeded");
+    await userEvent.fill(input(FIELD.maxPerDay), "4");
+    await userEvent.fill(input(FIELD.minHours), "4");
+    await submit();
+    await expect.poll(FORM).toBeNull();
+    expect(await storedTiming(device, "Comfort")).toEqual({ time: clockAt(-360), timing: kit });
+    await expect
+      .poll(() => row("Comfort")?.querySelector("[data-pass-timing]")?.textContent)
+      .toBe(passTimingText(kit));
+    expect(await entries(device)).toHaveLength(2);
+
+    await edit("Comfort");
+    expect(chosen()).toBe("asNeeded");
+    expect(input(FIELD.maxPerDay).closest("[hidden]")).toBeNull();
+    expect(input(FIELD.maxPerDay).value).toBe("4");
+    expect(input(FIELD.minHours).value).toBe("4");
+    const queued = await device.queued();
+    await submit();
+    await expect.poll(FORM).toBeNull();
+    expect(await storedTiming(device, "Comfort")).toEqual({ time: clockAt(-360), timing: kit });
+    expect(await entries(device)).toHaveLength(2);
+    expect(await device.queued()).toEqual(queued);
   });
 
   describe("a sheet opened before another device's change", () => {
@@ -1185,49 +1176,15 @@ describe("editing when a pass is given", () => {
     // A rename keeping a newer clock time, or an interval's newer hours, anchor or start: "the
     // recipient's zone changing under the sheet…" below (a rename after newer hours), and
     // passActions.test.ts's changedForm (a rename sends the name alone, never the timing).
-    test("a rename keeps a clock one made an interval", async () => {
+
+    test("a rename keeps a clock one made an interval; a retime keeps a newer name, and writes one entry", async () => {
       const device = await atNine();
       await edit("Nine");
       await elsewhere(device, NINE, { timing: JSON.stringify(every3) });
       await fillForm({ name: "Ninish" });
       await keeps(device, "Ninish", { time: clockAt(-60), timing: every3 });
-    });
 
-    test("a rename keeps a newer timing's text this build can't read", async () => {
-      const device = await openEvery4();
-      await edit("Comfort");
-      const timing = JSON.stringify({ type: "lunar", phase: "full" });
-      await elsewhere(device, COMFORT, { timing });
-      await fillForm({ name: "Ease" });
-      await expect.poll(FORM).toBeNull();
-      expect((await passRows(device, "Ease"))[0]?.timing).toBe(timing);
-      expect(await entries(device)).toEqual([]);
-    });
-
-    test("an interval's hours and next dose changed and put back are unchanged", async () => {
-      const device = await openEvery4();
-      await edit("Comfort");
-      await elsewhere(device, COMFORT, { timing: JSON.stringify(every3) });
-      await userEvent.fill(input(FIELD.everyHours), "6");
-      await userEvent.fill(input(FIELD.everyHours), "4");
-      await typeNextDose(shownAt(200));
-      await typeNextDose(shownAt(130));
-      await fillForm({ name: "Ease" });
-      await keeps(device, "Ease", { time: clockAt(-360), timing: every3 });
-    });
-
-    test("the recipient's zone changing under the sheet doesn't count as a change", async () => {
-      const device = await openEvery4();
-      await edit("Comfort");
-      await elsewhere(device, COMFORT, { timing: JSON.stringify(every3) });
-      await device.sync(fx.recipient({ timeZone: "Asia/Tokyo" }));
-      await device.settle();
-      await fillForm({ name: "Ease" });
-      await keeps(device, "Ease", { time: clockAt(-360), timing: every3 });
-    });
-
-    test("a retime keeps a newer name, and writes one entry", async () => {
-      const device = await atNine();
+      await elsewhere(device, NINE, {});
       await edit("Nine");
       await elsewhere(device, NINE, { name: "Ninish" });
       await fillForm({ time: "09:45" });
@@ -1236,7 +1193,36 @@ describe("editing when a pass is given", () => {
       expect(await entries(device)).toHaveLength(1);
     });
 
-    test("changed hours save as chosen here, the whole timing", async () => {
+    test("a rename keeps a newer timing's text this build can't read; an interval's hours and next dose changed and put back are unchanged; the recipient's zone changing under the sheet doesn't count as a change", async () => {
+      const device = await openEvery4();
+      await edit("Comfort");
+      const timing = JSON.stringify({ type: "lunar", phase: "full" });
+      await elsewhere(device, COMFORT, { timing });
+      await fillForm({ name: "Ease" });
+      await expect.poll(FORM).toBeNull();
+      expect((await passRows(device, "Ease"))[0]?.timing).toBe(timing);
+      expect(await entries(device)).toEqual([]);
+
+      await elsewhere(device, COMFORT, {});
+      await edit("Comfort");
+      await elsewhere(device, COMFORT, { timing: JSON.stringify(every3) });
+      await userEvent.fill(input(FIELD.everyHours), "6");
+      await userEvent.fill(input(FIELD.everyHours), "4");
+      await typeNextDose(shownAt(200));
+      await typeNextDose(shownAt(130));
+      await fillForm({ name: "Ease" });
+      await keeps(device, "Ease", { time: clockAt(-360), timing: every3 });
+
+      await elsewhere(device, COMFORT, {});
+      await edit("Comfort");
+      await elsewhere(device, COMFORT, { timing: JSON.stringify(every3) });
+      await device.sync(fx.recipient({ timeZone: "Asia/Tokyo" }));
+      await device.settle();
+      await fillForm({ name: "Ease" });
+      await keeps(device, "Ease", { time: clockAt(-360), timing: every3 });
+    });
+
+    test("changed hours save as chosen here, the whole timing; an interval's time, shown empty, saves as picked, the stored one too", async () => {
       const device = await openEvery4();
       await edit("Comfort");
       await elsewhere(device, COMFORT, { timing: JSON.stringify({ ...every3, from: "due" }) });
@@ -1246,17 +1232,15 @@ describe("editing when a pass is given", () => {
       const timing = { ...every4, everyMinutes: 360, startsAt: iso(-110 + 360) };
       expect(await storedTiming(device, "Comfort")).toEqual({ time: clockAt(-360), timing });
       expect(await entries(device)).toHaveLength(1);
-    });
 
-    test("an interval's time, shown empty, saves as picked, the stored one too", async () => {
-      const device = await openEvery4();
+      await elsewhere(device, COMFORT, {});
       await edit("Comfort");
       await elsewhere(device, COMFORT, { timing: JSON.stringify(every3) });
       await choose("clock");
       await fillForm({ time: clockAt(-360) });
       await expect.poll(FORM).toBeNull();
       expect(await storedTiming(device, "Comfort")).toEqual({ time: clockAt(-360), timing: null });
-      expect(await entries(device)).toHaveLength(1);
+      expect(await entries(device)).toHaveLength(2);
     });
   });
 

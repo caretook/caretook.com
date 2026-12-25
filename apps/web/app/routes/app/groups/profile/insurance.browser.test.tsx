@@ -66,14 +66,6 @@ const open = (options: Parameters<typeof openProfile>[0] = {}) =>
 afterEach(() => clearRecentActions());
 
 describe("a plan's sheet", () => {
-  test("a plan's row looks pressed while held: its link's stretched part fills", async () => {
-    await open();
-    const link = await found(() => document.querySelector("main li[data-plan] a:has([data-plan-title])"));
-    link.scrollIntoView({ block: "center" });
-    const { rest, held } = await heldLook(link, link, "::before");
-    expect(held.backgroundColor).not.toBe(rest.backgroundColor);
-  });
-
   test("Add opens an empty plan; without a member ID it's refused there; made Primary it moves the old one, and Undo puts the list back, keeping a plan added elsewhere", async () => {
     const device = await open();
     await userEvent.click(page.getByRole("link", { name: "Add a plan" }));
@@ -98,8 +90,12 @@ describe("a plan's sheet", () => {
     await expect.poll(() => kept(device)).toEqual([...START, LATE_ROW]);
   });
 
-  test("a plan's row opens it; made Primary it swaps with the one that was, keeping a plan added while the sheet was open; Undo swaps them back", async () => {
+  test("a plan's row looks pressed while held, its link's stretched part filling, and opens it; made Primary it swaps with the one that was, keeping a plan added while the sheet was open; Undo swaps them back; Remove after changing a field closes the sheet without asking to discard the change", async () => {
     const device = await open();
+    const link = await found(() => document.querySelector("main li[data-plan] a:has([data-plan-title])"));
+    link.scrollIntoView({ block: "center" });
+    const { rest, held } = await heldLook(link, link, "::before");
+    expect(held.backgroundColor).not.toBe(rest.backgroundColor);
     await userEvent.click(page.getByRole("link", { name: /Example Mutual Health/ }).first());
     await expect.poll(device.location).toBe(planUrl(MUTUAL.id));
     await expect.element(field("memberId")).toHaveValue("EMH-100200-01");
@@ -113,6 +109,15 @@ describe("a plan's sheet", () => {
     await undo();
     await expect.poll(() => kept(device)).toEqual([...START, LATE_ROW]);
     expect(device.server.details.insurance.find((p) => p.id === MUTUAL.id)).toEqual(MUTUAL);
+
+    // Remove after changing a field closes the sheet without asking to discard the change.
+    await userEvent.click(page.getByRole("link", { name: /Example Mutual Health/ }).first());
+    await expect.poll(device.location).toBe(planUrl(MUTUAL.id));
+    await userEvent.fill(field("planName"), "Plan N");
+    await remove();
+    await closed(device);
+    expect(document.querySelector("dialog[open]")).toBeNull();
+    expect(kept(device)).toEqual(["primary 1EG4-TE5-MK99", LATE_ROW]);
   });
 
   test("a save that changes nothing offers no Undo; Remove takes the plan off at once; Undo brings it back, at the next free rank when its own was taken", async () => {
@@ -131,15 +136,6 @@ describe("a plan's sheet", () => {
     await elsewhere(device, (plans) => plans.map((p) => ({ ...p, rank: "primary" })));
     await undo();
     await expect.poll(band).toEqual(["primary EMH-100200-01", "secondary 1EG4-TE5-MK99"]);
-  });
-
-  test("Remove after changing a field closes the sheet without asking to discard the change", async () => {
-    const device = await open({ url: planUrl(MUTUAL.id) });
-    await userEvent.fill(field("planName"), "Plan N");
-    await remove();
-    await closed(device);
-    expect(document.querySelector("dialog[open]")).toBeNull();
-    expect(kept(device)).toEqual(["primary 1EG4-TE5-MK99"]);
   });
 
   test("an Undo that can't be done says why: six plans by then, or the plan gone; with six plans Add is off and says why", async () => {

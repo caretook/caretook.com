@@ -143,6 +143,7 @@ export function Menu({
   // Each open gets a new panel. Reopened during its fade-out, React Aria would take the fading panel back
   // as it is: its menu, already mounted, takes no focus, and the page outside it goes inert with focus
   // still on the trigger (lost to the body, so Escape can't close it). A new key drops the fading panel.
+  const [dialog, setDialog] = useState<Element>();
   const [opens, setOpens] = useState(0);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const entries = useMemo(() => normalizeMenu(items), [items]);
@@ -169,6 +170,7 @@ export function Menu({
         onOpenChange={(isOpen) => {
           if (pressed) setOpen(isOpen);
           if (isOpen) {
+            setDialog(triggerRef.current?.closest("dialog") ?? undefined);
             setExpanded(new Set());
             setOpens((n) => n + 1);
           } else setFirstFocus(undefined);
@@ -195,6 +197,8 @@ export function Menu({
         </Button>
         <Popover
           key={opens}
+          // In a native modal dialog all outside it is under it and inert: the menu opens inside.
+          UNSTABLE_portalContainer={dialog}
           placement={placement}
           // A prop, not a class: React Aria sets the max-height inline (less when there's less room).
           maxHeight={scrollable ? SCROLL_MAX_HEIGHT : undefined}

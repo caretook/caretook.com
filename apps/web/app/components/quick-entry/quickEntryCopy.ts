@@ -9,7 +9,7 @@ export const JOT = "Jot";
 // examples are what the English parser reads.
 
 /** The still prompt in the empty box. */
-export const QUICK_ENTRY_PLACEHOLDER = "Jot down what happened…";
+export const QUICK_ENTRY_PLACEHOLDER = "Type or paste…";
 
 /** The names the examples use when the group has none of its own (fictional). */
 export const EXAMPLE_PROVIDER = "Dr Lee";

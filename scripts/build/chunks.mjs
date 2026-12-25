@@ -231,6 +231,30 @@ export function iconGroup(users, getModuleInfo) {
   return users.some((u) => reaches(LANDING_ICONS, u, getModuleInfo)) ? "icons" : "icons-pages";
 }
 
+/**
+ * The chunks that import each other in a ring, `[]` when none: one of them runs before what it needs is there, and
+ * the page stays blank (the iPhone app, 2026-12-24), though every test of the source passes.
+ * `chunks`: file name → the files it imports at load (not lazily).
+ */
+export function chunkCycle(chunks) {
+  const done = new Set();
+  const walk = (file, path) => {
+    if (path.includes(file)) return path.slice(path.indexOf(file));
+    if (done.has(file)) return null;
+    for (const next of chunks[file] ?? []) {
+      const ring = walk(next, [...path, file]);
+      if (ring) return ring;
+    }
+    done.add(file);
+    return null;
+  };
+  for (const file of Object.keys(chunks)) {
+    const ring = walk(file, []);
+    if (ring) return ring;
+  }
+  return [];
+}
+
 /** The plugins that record lucide imports and set the entry signatures, and the `codeSplitting` option they feed, for both client builds. */
 export function clientChunks() {
   const imports = new Map(); // module id → the names it imports from lucide-react
@@ -262,6 +286,22 @@ export function clientChunks() {
     apply: "build",
     applyToEnvironment: (environment) => environment.name === "client",
     options: (options) => ({ ...options, preserveEntrySignatures: "allow-extension" }),
+  };
+
+  // Refused at the build, where it is seen, not on a phone.
+  /** @type {import("vite").Plugin} */
+  const noCycles = {
+    name: "caretook:no-chunk-cycles",
+    apply: "build",
+    applyToEnvironment: (environment) => environment.name === "client",
+    generateBundle(_options, bundle) {
+      const chunks = Object.values(bundle).filter((one) => one.type === "chunk");
+      const ring = chunkCycle(Object.fromEntries(chunks.map((one) => [one.fileName, one.imports])));
+      if (ring.length)
+        this.error(
+          `these chunks import each other, so the app may not start: ${ring.join(" → ")}. A helper that reads a catalog is the likeliest cause (scripts/build/chunks.mjs)`,
+        );
+    },
   };
 
   // Each icon's group, once. lucide-react's own code goes with the public icons.
@@ -315,5 +355,5 @@ export function clientChunks() {
       })),
     ],
   };
-  return { plugins: [plugin, entrySignatures], codeSplitting };
+  return { plugins: [plugin, entrySignatures, noCycles], codeSplitting };
 }

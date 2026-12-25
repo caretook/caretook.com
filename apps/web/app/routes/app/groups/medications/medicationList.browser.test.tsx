@@ -174,7 +174,7 @@ describe("the list", () => {
     await expect.poll(() => listNames(CURRENT)).toEqual(["Lisinopril 10 mg"]);
   });
 
-  test("the sheet opens as a card with Status, Type and Tag and no All; Current and Over the counter narrow the list, count 2, both chips; a chip's x keeps the other", async () => {
+  test("the sheet opens as a card with Status, Type and Tag and no All; Current and Over the counter narrow the list, count 2, both chips; a chip's x keeps the other; an old link with one status and one type lists as before, unknown values dropped", async () => {
     const device = await open({ fixtures: tagged() });
     await expect.poll(() => listNames(CURRENT)).toEqual(SEEDED_CURRENT);
     await openFilters();
@@ -221,7 +221,8 @@ describe("the list", () => {
     await expect.poll(() => listNames(CURRENT)).toEqual(SEEDED_CURRENT);
     await link.screen.unmount();
 
-    const again = await open({ url: `${LIST}?status=current&type=otc` });
+    // An old link with one status and one type lists as before; unknown values drop.
+    const again = await open({ url: `${LIST}?status=current&type=otc&type=bogus&status=all` });
     await expect.poll(() => listNames(CURRENT)).toEqual(["Acetaminophen 500 mg"]);
     expect(chips()).toEqual(["Current", "Over the counter"]);
     await userEvent.click(page.getByRole("button", { name: "Over the counter: clear this filter" }));
@@ -294,12 +295,6 @@ describe("the list", () => {
     await expect.poll(() => offered("Type")).toEqual([MEDICATION_TYPE_LABELS.prescription]);
     expect(offered("Tag")).toEqual(["Heart"]);
   });
-
-  test("an old link with one status and one type lists as before; unknown values drop", async () => {
-    await open({ url: `${LIST}?status=current&type=otc&type=bogus&status=all` });
-    await expect.poll(() => listNames(CURRENT)).toEqual(["Acetaminophen 500 mg"]);
-    expect(chips()).toEqual(["Current", "Over the counter"]);
-  });
 });
 
 describe("Log on a scheduled medication", () => {
@@ -310,7 +305,7 @@ describe("Log on a scheduled medication", () => {
   const lisinoprilDoses = async (device: { query: <T>(sql: string) => Promise<T[]> }) =>
     (await device.query<{ medicationId: string }>(DOSES_SQL)).filter((d) => d.medicationId === LISINOPRIL.id);
 
-  test("opened from a bookmark, it closes onto the list, search kept; the Dose sheet opens on it over the list (search kept); Cancel and Escape close back onto the list", async () => {
+  test("opened from a bookmark, it closes onto the list, search kept; the Dose sheet opens on it over the list (search kept); Cancel and Escape close back onto the list; saving a dose from it logs the dose and returns there", async () => {
     const device = await open({ url: appUrls.medicationListDose(GROUP, LISINOPRIL.id, "?q=lis") });
     await expect.element(SHEET()).toBeVisible();
     await userEvent.keyboard("{Escape}");
@@ -328,17 +323,14 @@ describe("Log on a scheduled medication", () => {
       await expect.poll(() => !SHEET_OPEN() && device.location()).toBe(`${LIST}?q=lis`);
       expect(listNames(CURRENT)).toEqual(["Lisinopril 10 mg"]);
     }
-  });
 
-  test("saving a dose from it logs the dose and returns to the list", async () => {
-    const device = await open();
     const before = (await lisinoprilDoses(device)).length;
     await userEvent.click(await found(lisinoprilLog));
     await expect.element(SHEET()).toBeVisible();
     await userEvent.click(SHEET().getByRole("button", { name: "Log dose" }));
     await expect.poll(async () => (await lisinoprilDoses(device)).length).toBe(before + 1);
-    await expect.poll(() => !SHEET_OPEN() && device.location()).toBe(LIST);
-    await expect.poll(() => listNames(CURRENT)).toEqual(SEEDED_CURRENT);
+    await expect.poll(() => !SHEET_OPEN() && device.location()).toBe(`${LIST}?q=lis`);
+    await expect.poll(() => listNames(CURRENT)).toEqual(["Lisinopril 10 mg"]);
   });
 
   test("a viewer opening it gets the list, with no Add medication and a header that is just its title, as a writer's is", async () => {

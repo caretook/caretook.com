@@ -50,7 +50,7 @@ const lineOf = (i = 0) => summaryButton(i)?.querySelector(".truncate")?.textCont
 describe("the day summary", () => {
   beforeEach(() => showDaySummaries());
 
-  test("sits in each day's sticky header under the date, is read as text with the arrow in words, and shows in cards", async () => {
+  test("sits in each day's sticky header under the date, is read as text with the arrow in words, and shows in cards; expands and collapses by tap and by keyboard; updates live: another device's entry, then a removal", async () => {
     const device = await openTimeline({ fixtures });
     await waitUntil(() => summaries().length === 2, "two summaries");
     const today = await found(() => summaries()[0]);
@@ -70,11 +70,8 @@ describe("the day summary", () => {
 
     await setView("Full");
     expect(lineOf(0)).toBe(TODAY_TEXT);
-  });
+    await setView("Condensed");
 
-  test("expands and collapses by tap and by keyboard", async () => {
-    await openTimeline({ fixtures });
-    await waitUntil(() => summaries().length === 2);
     const button = summaryButton()!;
     const details = document.getElementById(button.getAttribute("aria-controls")!)!;
     expect(button.getAttribute("aria-expanded")).toBe("false");
@@ -98,11 +95,8 @@ describe("the day summary", () => {
     await expect.poll(() => shown(details)).toBe(true);
     await userEvent.keyboard(" ");
     await expect.poll(() => shown(details)).toBe(false);
-  });
 
-  test("updates live: another device's entry, then a removal", async () => {
-    const device = await openTimeline({ fixtures });
-    await waitUntil(() => lineOf(0) === TODAY_TEXT);
+    expect(lineOf(0)).toBe(TODAY_TEXT);
     const fall = fx.event({ occurredAt: minutesAgo(5), title: "Walk in the garden", createdBy: SAM.id });
     await device.sync([fall]);
     await waitUntil(() => lineOf(0).includes("Fell in bathroom · Walk in the garden"), "the new event");
