@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { DIRECTIONS_WORDS } from "./directionsWords";
 import { drugNames, matchDrug, nearDrug, nearestDrugs } from "./drugMatch";
 import { SCAN_LABELS } from "./labels.fixture";
-import { directionsInDoubt, mendDirections } from "./medicationRules";
+import { directionsInDoubt } from "./medicationRules";
 import { medicationTarget } from "./medicationTarget";
 import { keepRead } from "./provenance";
 import { cutParts, scanTokens } from "./scanText";
@@ -81,12 +81,15 @@ describe("medicationTarget's rules", () => {
     });
   });
 
-  it("shows the row as the camera read it beside directions a plain word was filled in", () => {
-    const rows = linesOf("LISINOPRIL 10 MG TABLET", "TAKE 1 TABLFT BY MOUTH ONCE DAILY", "QTY: 30");
-    const text = { lines: rows, barcodes: [] };
-    const draft = target({}, true).toDraft(target({}, true).read(text), text);
-    expect(draft.directions).toBe("TAKE 1 TABLET BY MOUTH ONCE DAILY");
-    expect(draft.from?.directions).toEqual(["TAKE 1 TABLFT BY MOUTH ONCE DAILY"]);
+  // A word a letter off a plain one is shown as the camera read it, never changed: "WHITE" is no "WHILE" (Codex).
+  it("fills directions as read, a word a letter off a plain one too, asked about with its row", () => {
+    for (const read of ["TAKE 1 TABLFT BY MOUTH ONCE DAILY", "APPLY TO WHITE PATCHES TWICE DAILY"]) {
+      const text = { lines: linesOf("LISINOPRIL 10 MG TABLET", read, "QTY: 30"), barcodes: [] };
+      const draft = target({}, true).toDraft(target({}, true).read(text), text);
+      expect(draft.directions).toBe(read);
+      expect(draft.from?.directions).toEqual([read]);
+    }
+    expect(directionsInDoubt("TAKE 1 TABLFT BY MOUTH ONCE DAILY")).toBe(true);
   });
 
   it.each(SCAN_LABELS.map((label) => [label.id, label] as const))(
@@ -1753,35 +1756,15 @@ describe("medicationTarget's rules, filling first: what reads whole is not asked
     expect(doubted("LISINOPRIL 10 MG TABLET", directions, "QTY: 30")).toContain("directions");
   });
 
-  // The person sees the word the label surely says, and is still asked (m451).
+  // A word a letter off a plain one is asked about and never changed: a right word may stand a letter from one.
   it.each([
-    ["TAKE 1 TABLFT BY MOUTH ONCE DAILY", "TAKE 1 TABLET BY MOUTH ONCE DAILY"],
-    ["TAKE 1 TABLET BY MOUTH ONCE DAlLY", "TAKE 1 TABLET BY MOUTH ONCE DAILY"],
-    ["Take 1 tablet by mouth every Mornimg", "Take 1 tablet by mouth every Morning"],
-    ["take 1 capsvle by mouth twice daily", "take 1 capsule by mouth twice daily"],
-  ])("fills the plain word a letter off in %s, and still asks", (read, mended) => {
+    "TAKE 1 TABLFT BY MOUTH ONCE DAILY",
+    "TAKE 1 TABLET BY MOUTH ONCE DAlLY",
+    "take 1 capsvle by mouth twice daily",
+  ])("leaves %s as read, and asks", (read) => {
     const reading = filled("LISINOPRIL 10 MG TABLET", read, "QTY: 30");
-    expect(reading.values.directions).toBe(mended);
+    expect(reading.values.directions).toBe(read);
     expect(reading.doubt).toContain("directions");
-  });
-
-  it.each([
-    // A letter more or less, or a letter no camera takes for the plain word's: maybe a word of its own.
-    "TAKE 2 TABLETZ BY MOUTH ONCE DAILY",
-    "HOLD 2 PUFFS IN THE MOUTH FOR 10 SECONDZ",
-    "TAKE 1 TABLET BY MOUTH ONCE DAILY AVOID DAIRY",
-    // A digit among its letters, a short word, a word cut by more than a letter, a whole unlisted word.
-    "TAKE 1 TABLET BY MOUTH ONCE DAILY F0R HICCUPS",
-    "TAKE 1 TABLET WITN FOOD ONCE DAILY",
-    "TAKE 1 TABLET BY MOUTH EVERY MORN",
-    "TAKE 1 TABLET BY MOUTH ONCE DAILY FOR HICCUPS",
-  ])("leaves %s as read", (read) => {
-    expect(filled("LISINOPRIL 10 MG TABLET", read, "QTY: 30").values.directions).toBe(read);
-  });
-
-  it("never fills a medicine's own name as a plain word", () => {
-    expect(mendDirections("TAKE WITH TABLFT", (word) => word === "TABLFT")).toBe("TAKE WITH TABLFT");
-    expect(mendDirections("TAKE WITH TABLFT")).toBe("TAKE WITH TABLET");
   });
 
   it("asks about directions where most words are unknown ones, or one is a plain word a letter off", () => {

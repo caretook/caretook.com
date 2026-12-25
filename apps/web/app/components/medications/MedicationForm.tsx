@@ -143,8 +143,8 @@ export function MedicationForm({
   /** Adding: a label scanned elsewhere (Jot), which the form starts filled from, marked as any scan's. */
   handed?: ScannedMedication | null;
   /** After a save; adding one passes the new medication's id. The form itself never navigates. */
-  /** `entry`: the "started" entry a new medication was saved with. */
-  onDone: (id?: string, entry?: string) => void;
+  /** `entry`: the "started" entry a new medication was saved with. `linked`: with conditions or tags too. */
+  onDone: (id?: string, entry?: string, linked?: boolean) => void;
   /** Adding: a scanned list's medications were saved, and the form holds nothing of the person's to keep. */
   onScanned?: () => void;
   /** Without it there's no Cancel (the setup pages' form stays on its page). */
@@ -279,7 +279,7 @@ export function MedicationForm({
     if (fetcher.state !== "idle" || !fetcher.data || handled.current === fetcher.data) return;
     handled.current = fetcher.data;
     if (fetcher.data.ok) {
-      if ("id" in fetcher.data) onDone(fetcher.data.id, fetcher.data.entry);
+      if ("id" in fetcher.data) onDone(fetcher.data.id, fetcher.data.entry, fetcher.data.linked);
       else onDone();
       return;
     }

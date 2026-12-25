@@ -367,6 +367,27 @@ describe("Jot's lines", () => {
     expect(await named()).toBe(saved - 1);
   });
 
+  // The Undo of an add keeps a medication something names, so it would only say it stays (wave 6, Codex).
+  test("More details saved with a tag says so on its line, with no Undo", async () => {
+    await open();
+    await scanLabel();
+    await userEvent.click(inLine("Check"));
+    await userEvent.click(await found(() => document.querySelector("[data-scan-more]")));
+    const form = await found(FORM);
+    // As the form's tag picker posts it, ahead of the form's own (empty) field.
+    const held = Object.assign(document.createElement("input"), {
+      type: "hidden",
+      name: "heldTags",
+      value: JSON.stringify([{ name: "Made-up tag" }]),
+    });
+    form.prepend(held);
+    await userEvent.click(
+      page.elementLocator(form).getByRole("button", { name: "Add medication", exact: true }),
+    );
+    await expect.poll(lines).toEqual(["added"]);
+    expect(inLine("Undo").query()).toBeNull();
+  });
+
   test("More details with the new medication form already open under Jot fills that form", async () => {
     onPhone();
     await renderWithDevice({
