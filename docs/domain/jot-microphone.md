@@ -26,3 +26,20 @@ Jot's own microphone in the iPhone app: speak a line, the phone's dictation writ
   - `cutOff`: the line ends on a word that can't end it (at, of, the, in, on…).
 - **Loud** (`lib/assistant/heardLoud.ts`): a floor above `LOUD_FLOOR_DB` (-30, a first guess: quiet rooms measured -45 to -43, a TV or tap -43 to -31 at no cost in names) adds "check the words".
 - **Set at the phone try, each a judgment** (a few takes can't tell 9 in 10 from 8 in 10): `LOUD_FLOOR_DB`, the tail, the flag.
+
+## What the phone try must show
+
+Nothing here has run on a real microphone: the Swift is read and compiled, the box tested against a stand-in phone. With `jotMic` on, on an iPhone (the orange dot is the phone's own; it may linger a second):
+
+1. **Start:** tap the microphone. The phone asks for it (first time); Stop in the main colour, "Listening…", the dot on; the words so far show under the box, never in it.
+2. **Stop:** the line lands in the box with its card, nothing saved until Save; the dot goes.
+3. **Cancel, then start at once:** close the box mid-take, open it, tap again. The first words land nowhere; only the second take's line does.
+4. **Another app over it:** the dot goes at once; back in the app the box is as before the take, with no error line.
+5. **Scan while listening** (flag `listScan`): the scan opens, the dot goes, nothing said is in the box after.
+6. **Reload mid-take** (or force-quit and reopen): the dot goes (B-3765).
+
+A fail is the dot on with no Stop showing, or words that weren't the present take's. Also to read off the try:
+
+- **Permission:** a fresh install's first take shows whether the microphone prompt alone is enough. If it fails as "couldn't listen", the listener must ask for speech too (B-3756).
+- **9 in 10** medicine names right in a quiet room, the card's goal; then `LOUD_FLOOR_DB` and the tail from real takes.
+- **Watch, no rule yet:** the cut-off mark (11 of 672 right made-up lines ended on "in"/"on"); a wrong medicine first among the six when a heard number isn't a strength; an English region other than the US; a headset or car microphone.
