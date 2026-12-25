@@ -142,6 +142,26 @@ describe("a lab report in Jot", () => {
     },
   );
 
+  // B-3685: the rows came back ticked and the day empty, so Add waited for a day already given.
+  test("a day picked for a report with none is still picked after Cancel, and Add takes it", async () => {
+    const { entries } = await open();
+    await paste(TABLE);
+    await expect.poll(lines).toEqual(["labResults"]);
+    await userEvent.click(inLine("Check"));
+    await typeDay("scan-day", "2026-03-04");
+    await expect.poll(ticks).toEqual(["ticked", "ticked"]);
+    await userEvent.click(await inReview("Cancel"));
+    await waitUntil(() => !review(), "back in Jot");
+    await userEvent.click(inLine("Check"));
+    await expect.poll(() => postedDay("scan-day")).toBe("2026-03-04");
+    expect(ticks()).toEqual(["ticked", "ticked"]);
+    await userEvent.click(await inReview("Add 2 results"));
+    await expect.poll(lines).toEqual(["added"]);
+    expect(
+      (await entries("labResults")).filter(({ occurred_at }) => occurred_at.startsWith("2026-03-04")),
+    ).toHaveLength(1);
+  });
+
   test("a page of several dates is an entry a date, and one Undo takes them all", async () => {
     const { entries } = await open();
     const before = (await entries("labResults")).length;

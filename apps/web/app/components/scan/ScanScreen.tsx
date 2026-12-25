@@ -607,8 +607,9 @@ function Screen<Kind extends string>({
               <Button icon={FileUp} className={WAY} disabled={busy} onClick={() => file.current?.click()}>
                 {t("file")}
               </Button>
-              {/* Words where there is room for them: beside the camera's two buttons, its icon alone. */}
-              {!pastes ? null : hasCamera ? (
+              {/* Words where there is room for them: beside a photo's and a file's buttons, its icon alone, so the
+                  three stay on one row and the control is the same in every scanner that has all three. */}
+              {!pastes ? null : !photoFirst || another ? (
                 <Button
                   icon={ClipboardPaste}
                   label={t("paste.open")}

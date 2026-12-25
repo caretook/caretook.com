@@ -41,6 +41,8 @@ export type WaitingScan = {
   as: ReadAs;
   /** The rows each kind's check was left with, edits and all. */
   kept?: Partial<Record<ScanKind, KeptRows>>;
+  /** The day each kind's check had picked for a page that names none. */
+  keptDay?: Partial<Record<ScanKind, string>>;
   /** It was saved: that action, with its Undo. */
   added?: Pick<RecentAction, "id" | "label">;
   /** The person took it away: its Undo shows in its place for a while. */
@@ -107,7 +109,9 @@ const joined = (was: ScanFound<ScanKind>, more: ScanFound<ScanKind>): ScanFound<
 };
 /** Another page of what a line holds (a report's second page): the line grows, and stays one. */
 export const growScan = (id: number, more: ScanFound<ScanKind>) =>
-  change(id, (one) => (one.found ? { ...one, found: joined(one.found, more), kept: undefined } : one));
+  change(id, (one) =>
+    one.found ? { ...one, found: joined(one.found, more), kept: undefined, keptDay: undefined } : one,
+  );
 
 /** Every line as it stands now, for a handler that can't wait for a render. */
 export const scansNow = () => scans;
@@ -132,9 +136,13 @@ export const readScanAs = (id: number, as: ReadAs, reading?: ScanMatch<ScanKind>
   return scans.find((one) => one.id === id);
 };
 
-/** A check was left: its rows as they stand, for the next look. */
-export const keepRows = (id: number, kind: ScanKind, rows: KeptRows) =>
-  change(id, (one) => ({ ...one, kept: { ...one.kept, [kind]: rows } }));
+/** A check was left: its rows as they stand, and the day picked for its page, for the next look. */
+export const keepRows = (id: number, kind: ScanKind, rows: KeptRows, day?: string) =>
+  change(id, ({ keptDay: { [kind]: _, ...days } = {}, ...one }) => ({
+    ...one,
+    kept: { ...one.kept, [kind]: rows },
+    keptDay: { ...days, ...(day && { [kind]: day }) },
+  }));
 
 /** It was saved, by this action; null: that was undone, and it waits again as it was checked. */
 export const markAdded = (id: number, action: Pick<RecentAction, "id" | "label"> | null) =>
