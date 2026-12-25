@@ -265,15 +265,8 @@ describe("a medicine by its usual short name", () => {
 });
 
 describe("a title that names a place or a person", () => {
-  // A place's name, a person after a label and an address, each the whole line, say nothing of a row.
-  it.each([
-    "MAPLE EXAMPLE PHARMACY",
-    "Example Rheumatology",
-    "Patient: R. Okonjo",
-    "Printed for Jordan Testerly",
-    "12 Sample Lane, Faketown",
-    "moms meds",
-  ])("keeps the ticks under %j", (title) => {
+  // Whose it is in a family's word says nothing of a row.
+  it.each(["moms meds", "Dad's medications", "Medication list"])("keeps the ticks under %j", (title) => {
     expect(sure(title, ...THREE)).toHaveLength(3);
   });
 
@@ -314,6 +307,16 @@ describe("a title that names a place or a person", () => {
     "Discard Meds 12 Example St",
     "Mom's meds for Disposal",
     "Lista de medicamentos para Devolver",
+    "Prepared for Disposal",
+    "Printed for Disposal",
+    "Patient: Refuses all",
+    "Patient: Deceased",
+    "Before Surgery",
+    "RETURN PHARMACY",
+    "DISCARD CLINIC",
+    "Weekly medications",
+    "PRN medications",
+    "Medications to take as needed",
   ])("ticks nothing under %j", (title) => {
     expect(sure(title, ...THREE)).toEqual([]);
   });
@@ -344,6 +347,13 @@ describe("a row whose own words say it isn't taken so, or no longer", () => {
     "Tylenol #3 300-30 mg - 1 tablet every 6 hours as needed",
     "Metformin 500 mg #2 tablets twice daily",
     "Prednisone 10 mg #4 daily",
+    "Warfarin 5 mg - 0 tablets at bedtime",
+    "Atorvastatina 20 mg - 0 tabletas",
+    "Warfarin 5 mg - 1 tablet daily 1/2 tablet daily",
+    "Warfarin 5 mg - 1 tablet daily, 2.5 mg",
+    "Atorvastatin 20 mg - 1 tablet at bedtime - 40 mg",
+    "Atorvastatin 20 mg - 1 tablet at bedtime 2 tablets",
+    "Simvastatin 20 mg - take 1 tablet once daily Twice daily",
   ])("%j is no sure row", (line) => {
     const rows = rowsOf("Lisinopril 10 mg - 1 tablet daily", line, "Metformin 850 mg - 1 tablet twice daily");
     expect(rows.find(({ source }) => source.includes(line))?.doubt).toBeTruthy();
@@ -353,6 +363,8 @@ describe("a row whose own words say it isn't taken so, or no longer", () => {
     ["Allergies: NKDA", "Warfarin now 2.5 mg"],
     ["Allergies: Warfarin (rash)"],
     ["Allergic to warfarin"],
+    ["Alergias: warfarina"],
+    ["Allergies: Warfarine"],
   ])("a line under allergies that speaks of a row leaves it unticked: %j", (...under) => {
     expect(sure(THREE[0]!, "Warfarin 5 mg - 1 tablet daily", THREE[2]!, ...under)).not.toContain("Warfarin");
   });
@@ -369,6 +381,10 @@ describe("a medicine under two times of day", () => {
     ["Morning Medications", "Bedtime Medications"],
     ["MORNING", "BEDTIME"],
     ["Morning (8 am)", "Night (9 pm)"],
+    ["08:00", "20:00"],
+    ["0800", "2100"],
+    ["Day", "Night"],
+    ["A.M.", "P.M."],
   ])("under %j and %j is never one ticked row", (first, second) => {
     const rows = rowsOf(
       first,
@@ -421,5 +437,22 @@ describe("every line that holds a list can be shown", () => {
     const rows = rowsOf("Lisinopril 10 mg", "Metformin 500 mg", ASIDE);
     expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
     expect(shown(rows)).toContain(ASIDE);
+  });
+});
+
+describe("a list of more than one page or person", () => {
+  it("holds the rows under a title at the top of a PDF's second page", () => {
+    const rows = target.readRows({
+      lines: [
+        ...["Current medications", ...KEPT].map((text) => ({ text, page: 0 })),
+        ...["Throw away", ...GONE].map((text) => ({ text, page: 1 })),
+      ],
+      barcodes: [],
+    });
+    expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
+  });
+
+  it("ticks nothing where two people's lists stand on one page", () => {
+    expect(sure("Mom's meds", ...KEPT, "Dad's meds", KEPT[0]!, "Warfarin 5 mg - 1 tablet daily")).toEqual([]);
   });
 });

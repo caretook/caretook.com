@@ -5,7 +5,6 @@ import type { Reading, ScanRow } from "./target";
 
 import { foldSearchText } from "../search/search";
 import { DIRECTIONS_WORDS, HANDLING_CAUTION } from "./directionsWords";
-import { isPlaceWord, isSpecialtyWord } from "./contactRules";
 import { DEVICES, isRelease, isSaltOrSpelledRelease, medicineKey } from "./drugMatch";
 import {
   asDirections,
@@ -428,7 +427,7 @@ const HEADS: readonly [Kind, RegExp][] = [
 
 /** A time of day at a column's top: under it stands how much is taken then. */
 const TIME_HEAD =
-  /^(?:\d{1,2}(?: \d{2})? ?(?:am|pm)|am|pm|bed|morning|noon|midday|afternoon|evening|night|bedtime|breakfast|lunch|dinner|supper|manana|mediodia|tarde|noche)$/;
+  /^(?:\d{1,2}(?: \d{2})? ?(?:am|pm|a m|p m)|[012]?\d \d{2}|[012]\d{3}|am|pm|a m|p m|day|daytime|nighttime|bed|morning|noon|midday|afternoon|evening|night|bedtime|breakfast|lunch|dinner|supper|manana|mediodia|tarde|noche)$/;
 type Header = readonly { place: PagePlace; kind: Kind; time?: string; over?: string }[];
 /** How much and nothing more, as a grid's cell says it: "1", "½", "two". */
 const BARE_COUNT = /^\W*(?:\d+(?:[.,/]\d+)?|½|one|two|three|half|una?|dos|media)\W*$/iu;
@@ -511,10 +510,10 @@ const HEADING_PLAIN = new Set(
     "medication medications medicine medicines meds med prescription prescriptions prescribed drug drugs rx pill pills " +
     "tablets vitamins supplements otc list lists listing sheet schedule chart record records summary profile " +
     "reconciliation regimen plan a an the of for and to at in on as by with my your his her their our this these " +
-    "current currently active home daily regular routine scheduled outpatient taking takes take continue keep new " +
+    "current currently active home outpatient taking takes take continue keep new " +
     "start starting following all name names patient date dated updated printed today now " +
-    "weekly week taken dob born birth nacimiento spring summer fall autumn winter page printed discharge visit " +
-    "needed prn portal prepared jan feb mar apr jun jul aug sep sept oct nov dec " +
+    "taken dob born birth nacimiento spring summer fall autumn winter page printed discharge visit " +
+    "portal prepared jan feb mar apr jun jul aug sep sept oct nov dec " +
     "medicamento medicamentos medicina medicinas receta recetas pastillas lista hoja registro resumen de del la el " +
     "los las y para en mi mis su sus actual actuales activo activos diario diarios casa tomando toma nombre " +
     "paciente fecha actualizado actualizada hoy"
@@ -522,9 +521,8 @@ const HEADING_PLAIN = new Set(
 );
 /**
  * Whether every word of a heading or title is one of those, a number, a day or month, or a family word for whose
- * it is ("Dad's", "moms"). Three shapes more, each the whole line and none with a word of change: a place's name
- * ending in its kind ("MAPLE EXAMPLE PHARMACY"), a person after a label ("Patient: R. Okonjo", "Printed for Jo
- * Sample"), and an address that opens with its number. Any other word, and the line may say anything.
+ * it is ("Dad's", "moms"). Any other word, a name's too, and the line may say anything ("Prepared for Disposal",
+ * "RETURN PHARMACY", "Before Surgery"): no shape of a name is told from a word of change.
  */
 const isPlainHeading = (text: string): boolean => {
   // Parts set off by a mark are each judged alone ("Corner Pharmacy - 12 Main St - 555-555-0142").
@@ -540,35 +538,15 @@ const plainTitle = (text: string) => {
     const word = fold(part);
     return HEADING_PLAIN.has(word) || CALENDAR.has(word) || CALENDAR.has(word.replace(/s$/, ""));
   };
-  const parts = wordsIn(text);
-  if (parts.every(known)) return true;
-  if (saysChange(text) || WARY.test(text) || TELLS.test(text)) return false;
-  const kind = (part: string) => !known(part) && (isPlaceWord(fold(part)) || isSpecialtyWord(fold(part)));
-  const name = (part: string) => /^\p{Lu}/u.test(part) && !known(part) && !kind(part);
-  // A place, and nothing else on the line.
-  if (
-    parts.length >= 2 &&
-    kind(parts.at(-1)!) &&
-    parts.some(name) &&
-    parts.every((part) => name(part) || kind(part))
-  )
-    return true;
-  // An address.
-  if (/^\W*\d+\s/.test(text) && parts.some((part) => STREET.has(part.toLowerCase())))
-    return parts.every((part) => name(part) || STREET.has(part.toLowerCase()));
-  // Whose it is, after a label; what follows the name is plain ("DOB: 03/14/1948").
-  const label =
-    /^\W*(?:(?:patient|resident|client|member|paciente|residente)\s*:|(?:printed|prepared)\s+for:?)\s*/i.exec(
-      text,
-    );
-  if (label) {
-    const rest = wordsIn(text.slice(label[0].length));
-    const named = rest.findIndex((part, i) => i >= 3 || !name(part));
-    const after = named < 0 ? [] : rest.slice(named);
-    return (named < 0 || named > 0) && after.every(known);
-  }
-  return false;
+  return wordsIn(text).every(known);
 };
+
+/** How many times in a day or a week, said outright: twice on one row is two answers. */
+const TIMES_A_DAY =
+  /(?<![\p{L}])(?:once|twice|\d+\s*(?:times|x|veces)|una vez|dos veces)\s+(?:(?:a|per|each|every|al|por)\s+)?(?:day|daily|week|weekly|d[ií]a|semana)(?![\p{L}])/giu;
+/** A word for whose list it is. */
+const OWNER =
+  /(?<![\p{L}])(?:mum|mom|mama|mami|mother|dad|papa|papi|father|grandma|grandpa|granny|nana|abuela|abuelo)(?:['’]?s)?(?![\p{L}])/iu;
 
 /** What a short line says the rows under it are, or null when it's no heading. */
 const headingOf = (row: PageRow): Part | null => {
@@ -2221,6 +2199,8 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
   const firm = new Set<number>();
   /** The lines under allergies, each with its page: one that names a row's medicine speaks of that row. */
   const allergic: { page: number; said: string }[] = [];
+  /** The harmless lines that say whose list it is. */
+  const owners = new Set<string>();
   /** The rows in doubt only for whole lines of theirs that no value took, with those lines. */
   const strayLines = new Map<number, string[]>();
   /** The lines with a medicine somewhere under them on their page: each may head it. */
@@ -2833,6 +2813,7 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
             !words(said).some(listed) &&
             // And every word of it is a title's own: "Throw away" over a list says what no rule reads.
             isPlainHeading(said.replace(LEAD, "")));
+        if (harmless && OWNER.test(said)) owners.add(said.trim());
         if (!harmless) {
           untie(pageOf(one.other), "unread", said);
           // A line that names a medicine and is no row's own speaks of that medicine: never an aside. Nor is a
@@ -3079,6 +3060,29 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
     if (/(?<=\s)#\s?\d(?![\d.,/])/.test(source)) doubted.add("name");
     // Two strengths one after the other ("40 mg 20 mg"): one of them was struck, or the dose changed. A dose in
     // another unit is no second strength ("100 units/mL - 10 units").
+    // None taken ("0 tablets"), two counts ("1 tablet daily 1/2 tablet daily"), two times how often, or the
+    // strength's unit again later on ("1 tablet at bedtime - 40 mg"): a dose struck or changed.
+    const unit = /([\p{L}µ%/]+)\s*$/u.exec(values.strength ?? "")?.[1]?.toLowerCase();
+    if (
+      /(?<![\d.,/:])0(?![\d.,/:])/.test(how) ||
+      (
+        how.match(
+          /(?<![\p{L}])(?:tab(?:let)?s?|cap(?:sule)?s?|pills?|tabletas?|c[aá]psulas?|pastillas?|comprimidos?)(?![\p{L}])/giu,
+        ) ?? []
+      ).length > 1 ||
+      (how.match(TIMES_A_DAY) ?? []).length > 1 ||
+      // "(10 mg total)" says the strength again and is no second one.
+      (unit !== undefined &&
+        [
+          ...how.matchAll(
+            new RegExp(
+              `(\\d[\\d.,]*)\\s*${unit.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")}(?![\\p{L}/])`,
+              "giu",
+            ),
+          ),
+        ].some(([, amount]) => amount !== /\d[\d.,]*/.exec(values.strength ?? "")?.[0]))
+    )
+      doubted.add("directions");
     const unitOf = (text: string) => /^\s*\d[\d.,/]*\s*([\p{L}µ%/]+)/u.exec(text)?.[1]?.toLowerCase();
     if (values.strength && unitOf(how) !== undefined && unitOf(how) === unitOf(values.strength)) {
       doubted.add("strength");
@@ -3198,8 +3202,9 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
       : why;
   // "Allergies: Lisinopril (cough)" beside a Lisinopril row: is it taken? The page's rows wait, the line shown.
   for (const { page, said } of allergic) {
+    // By a listed name, or one another language spells or a letter off ("Alergias: warfarina", "Lisinipril").
     const named = words(said)
-      .map((word) => lists.matchName(word))
+      .map((word) => lists.matchName(word) ?? otherSpelling(word) ?? lists.nearName?.(word) ?? null)
       .filter((name) => name !== null)
       .map((name) => key(name));
     if (!found.some(({ reading }) => reading.values.name && named.includes(key(reading.values.name))))
@@ -3207,11 +3212,13 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
     untie(page, "unread", said);
     firm.add(page);
   }
-  // A page with no row of its own (a PDF's second page that holds only a note) speaks of the rows there are:
-  // what holds it holds every page with rows.
+  // Two lists on one page, each headed as someone's ("Mom's meds", "Dad's meds"): whose is each row? All wait.
+  if (owners.size > 1) for (const page of new Set(foundOn)) untie(page, "unread", ...owners);
+  // What holds one page of a PDF holds them all: a line at a page's top may be the last page's end ("Throw away"
+  // over the second page's rows), and a note alone on a page speaks of the rows there are.
   for (const [page, why] of [...untied]) {
-    if (foundOn.includes(page)) continue;
     for (const other of new Set(foundOn)) {
+      if (other === page) continue;
       untie(other, why.kind, ...why.lines);
       if (firm.has(page)) firm.add(other);
     }

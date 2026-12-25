@@ -222,8 +222,6 @@ const SPECIALTIES = [...SPECIALTY_WORDS, ...ROLE_WORDS, ...SPECIALTY_WORDS_ES].m
 );
 /** Every word of a specialty or a role, for telling one from a name. */
 const SPECIALTY_PARTS = new Set(SPECIALTIES.flat());
-/** Whether a folded word is one of a specialty's or a role's ("rheumatology", "cardiologia"). */
-export const isSpecialtyWord = (word: string) => SPECIALTY_PARTS.has(word);
 const SPECIALTY_LEAD = /^(?:department|dept|division|section|servicio|departamento)\s+(?:of|de)\s+/;
 
 /** A specialty or a role: a few words with a known one among them, and nothing a sentence has. */
@@ -244,8 +242,7 @@ const PRACTICE_WORD = set(
 const OTHER_PLACE_WORD = set(
   "services agency program institute foundation home living residence lodge manor",
 );
-/** Whether a folded word says a kind of place ("pharmacy", "clinic", "hospice"). */
-export const isPlaceWord = (word: string) =>
+const isPlaceWord = (word: string) =>
   PHARMACY_WORD.has(word) || LAB_WORD.has(word) || PRACTICE_WORD.has(word) || OTHER_PLACE_WORD.has(word);
 /** Words a place's name never holds: with one, the line tells of something else. */
 const NOT_A_NAME = set(
