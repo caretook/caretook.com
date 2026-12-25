@@ -505,6 +505,26 @@ const FLAG_WORD =
 /** The most words a unit is. */
 const UNIT_WORDS = 3;
 
+/**
+ * A flag said in two or three words among what stands after a value, in brackets or not ("Out of range",
+ * "(Below range)"): the flag, and the words without it. Null with none. One word is a mark's own business.
+ */
+function flagPhrase(
+  words: readonly string[],
+  spanish: boolean,
+): { flag: NonNullable<ReturnType<typeof labFlagOf>>; rest: string[] } | null {
+  for (const count of [3, 2])
+    for (let at = 0; at + count <= words.length; at++) {
+      const said = words.slice(at, at + count);
+      // Words only, with at most a bracket round them all: no unit's stroke, no number.
+      if (!/^\(?\p{L}+$/u.test(said[0]!) || !said.slice(1).every((word) => /^\p{L}+\)?$/u.test(word)))
+        continue;
+      const flag = labFlagOf(said.join(" "), spanish);
+      if (flag) return { flag, rest: [...words.slice(0, at), ...words.slice(at + count)] };
+    }
+  return null;
+}
+
 type ResultRead = { result: string; flag?: string; unit?: string; over?: true; mended?: true };
 
 /** A unit printed against its number with no space: "140mg/dL", "12%". */
@@ -572,8 +592,10 @@ function resultOf(text: string, spanish: boolean): ResultRead {
     return read;
   }
   const unit: string[] = [];
-  for (const word of words) {
-    const flag = !read.flag && MARK.test(word) ? labFlagOf(word, spanish) : undefined;
+  const phrase = flagPhrase(words, spanish);
+  if (phrase && phrase.flag !== "none") read.flag = phrase.flag;
+  for (const word of phrase ? phrase.rest : words) {
+    const flag = !read.flag && !phrase && MARK.test(word) ? labFlagOf(word, spanish) : undefined;
     if (flag && flag !== "none") read.flag = flag;
     else unit.push(word);
   }
@@ -1156,7 +1178,13 @@ function tailOf(
   // The same unit in other capitals ("mg/dl" beside "mg/dL") is the same unit.
   const saidBefore = new Set(before.filter((word) => !MARK.test(word)).map((word) => word.toLowerCase()));
   const afterWords = after.split(" ").filter((word) => word && !saidBefore.has(word.toLowerCase()));
-  for (const word of [...before, ...afterWords]) {
+  // A flag in a phrase: "Out of range", "(Below range)".
+  const phrase = flagPhrase([...before, ...afterWords], spanish);
+  if (phrase) {
+    flagged = true;
+    if (phrase.flag !== "none") values.flag = phrase.flag;
+  }
+  for (const word of phrase ? phrase.rest : [...before, ...afterWords]) {
     // A flag's mark, or its word in brackets in any case: "(high)".
     const marked =
       MARK.test(word) ||
@@ -1352,6 +1380,10 @@ const HAS_DATE = new RegExp(
   String.raw`(?:^|[^\p{L}\p{N}.,])(?:\d{4}([-/.])\d{1,2}\1\d{1,2}|\d{1,2}([-/.])\d{1,2}\2(?:\d{4}|\d{2})|${DAY_MONTH}|${MONTH_DAY}|${DAY_MONTH_SHORT}|${DAY_MONTH_SPACED})(?![\d/.-]*\d)`,
   "u",
 );
+/** The most lines of a block that say nothing of its value and are stepped over. */
+const STEPPED = 2;
+/** A bar drawn in signs, with a letter for where the value stands on it: "|--o--|=====|----|". */
+const BAR = /^(?=(?:.*[-=|_.·•○●◦▬─━<>[\]~+#▲▼◆■□▮▯░▒▓█]){3})(?:[^\p{L}\d]|(?<!\p{L})[oOxXvV](?!\p{L}))+$/u;
 /** The most lines a stacked test has under its name, and how far under it its value may stand. */
 const BLOCK_LINES = 8;
 const VALUE_WITHIN = 3;
@@ -1459,6 +1491,8 @@ function blockRow(
   spanish: boolean,
   head: Loose | null,
   labels: ReadonlySet<string> = NO_LABELS,
+  /** Asked only whether a block starts here: nothing is stepped over. */
+  probe = false,
 ): Loose | null {
   // A block ends with its page: the next page's lines may be another report's.
   const rows = all.slice(0, pageEnd(all, at));
@@ -1474,6 +1508,8 @@ function blockRow(
   const values: Values = head ? { ...head.values } : { name: nameEnd(first) };
   let result: ResultRead | null = head ? { result: head.values.result! } : null;
   let [labelled, flagged, used, over, doubt] = [false, !!head?.values.flag, 0, false, false];
+  /** Lines stepped over, and whether one of them may be the name's end. */
+  let [stepped, ended] = [0, false];
   const apart: string[] = [];
   let ranged = values.low !== undefined || !!values.rangeText;
   const gas = isGas(values.name);
@@ -1521,6 +1557,48 @@ function blockRow(
       !RANGE_ALONE.test(next) &&
       (!!numberAt(next) || RESULT_WORDS.test(next) || QUALITATIVE.test(next))
     );
+  };
+  /**
+   * What a line that fits nothing of a block says, where it may be stepped over: `nothing` (a question, a
+   * person's name under a known test's), `name` (it may be the name's end), `words` (a remark nobody read:
+   * the row is for a look). Null where it is a wall: a number in it, a label with what it names, a line that
+   * starts a row or a block of its own, a test not back yet.
+   */
+  const says = (k: number): "nothing" | "name" | "words" | null => {
+    const row = rows[k]!;
+    const text = row.text.trim();
+    const next = rows[k + 1] ? fold(rows[k + 1]!.text) : "";
+    if (
+      !/\p{L}{2}/u.test(text) ||
+      /\d|:\s*\S|:$/.test(text) ||
+      text.split(/\s+/).length > STRAY_WORDS ||
+      NO_RESULT.test(text) ||
+      NO_RESULT.test(next) ||
+      OTHER_SECTION.test(foldHead(text)) ||
+      NOT_A_TEST.test(foldHead(text)) ||
+      tableOf(row) ||
+      acrossOf(row) ||
+      isLooseLine(row, spanish) ||
+      historyRows(all, k, spanish)
+    )
+      return null;
+    if (!result && isBlockName(text, spanish)) {
+      // Between a name and its value, a line that could be the name itself: only right under a test the app
+      // knows, where it is none. The upper is the test, as over a history's lines.
+      if (k !== at + 1 || head || !isKnownTest(values.name ?? "") || isKnownTest(text)) return null;
+      return holdsTestWord(text) ? "name" : "nothing";
+    }
+    if ((!result && (k !== at + 1 || head)) || blockRow(all, k, spanish, null, labels, true)) return null;
+    // Under a value, only where the block has shown a lab's value already (a unit of a lab's shape, a flag, a
+    // range, a label): a room's number over "Visiting hours" and "9 - 5" reaches no range.
+    const shown =
+      !result ||
+      ranged ||
+      flagged ||
+      labelled ||
+      isShapedUnit((result).unit ?? values.unit ?? "-", gas);
+    if (!shown) return null;
+    return /\?$/.test(text) ? "nothing" : "words";
   };
   for (let k = at + 1; k < rows.length && k <= at + BLOCK_LINES; k++) {
     const line = fold(rows[k]!.text);
@@ -1620,8 +1698,16 @@ function blockRow(
     ) {
       // A bar's leftover number says again the value or an end of its range; any other number is nobody's,
       // and ends the block.
-    } else if (result && !/[\p{L}\d]/u.test(line)) {
-      // A bar drawn in signs between the value and its range is nobody's.
+    } else if (result && (!/[\p{L}\d]/u.test(line) || BAR.test(line))) {
+      // A bar drawn in signs between the value and its range is nobody's, its marker too.
+      if (/\p{L}/u.test(line)) apart.push(rows[k]!.text);
+      continue;
+    } else if (!probe && stepped < STEPPED && says(k) !== null) {
+      // A line that says nothing of the value is stepped over, never a wall.
+      const said = says(k)!;
+      stepped++;
+      if (said === "nothing") apart.push(rows[k]!.text);
+      if (said === "name") ended = true;
       continue;
     } else {
       // A range the block never reached, a line or two under what ended it: the row is for a look.
@@ -1650,6 +1736,7 @@ function blockRow(
       .join("\n"),
     rows: used + 1,
     apart,
+    ...(ended && { fields: ["name" as const] }),
   };
 }
 
@@ -3480,6 +3567,8 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     if (!ranged && !united) return;
     const over = found.filter((row) => row.at < k && pageOf(row.at) === pageOf(k)).at(-1);
     if (!over) return;
+    // Under a test not back yet ("Zinc" / "Pending"), the line is that test's: nobody's here.
+    if (rows.slice(over.last + 1, k).some((between) => NO_RESULT.test(fold(between.text)))) return;
     // Its table's rows; with no table (dates across, cards), every row over the line on its page.
     const theirs = found.filter(
       (row) =>

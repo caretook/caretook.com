@@ -1281,11 +1281,12 @@ describe("a row ticks only on what is proved", () => {
       ["Glucose", "70", true],
       ["Sodium", "136", true],
     ]);
-    for (const bar of ["|----●------|", "▁▁▁▁▂▂▂▁▁", "[====|====]", "●"])
+    // A letter alone on a bar marks where the value stands: the bar's own.
+    for (const bar of ["|----●------|", "▁▁▁▁▂▂▂▁▁", "[====|====]", "●", "|----o------|"])
       expect(card(bar)[0], bar).toEqual(["Glucose", "70", true]);
     // A bar with words or numbers of its own ends the card: the range under it is the one test's over it, for
     // a look.
-    for (const bar of ["Below ●────────── Above", "60 ———●——— 110", "|----o------|"])
+    for (const bar of ["Below ●────────── Above", "60 ———●——— 110"])
       expect(card(bar)[0], bar).toEqual(["Glucose", "70", false]);
   });
 

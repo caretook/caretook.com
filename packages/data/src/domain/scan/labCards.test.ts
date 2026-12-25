@@ -179,3 +179,177 @@ describe("each result with its own day on the line under it", () => {
     ).toEqual(["Ferritin | 2026-01-09 | ticked", "Vitamin B12 | 2026-01-09 | ticked"]);
   });
 });
+
+describe("in a card, a line that says nothing of the value is stepped over, never a wall", () => {
+  /** Each row: name, value, unit, range, flag, and "ticked" or what is in doubt. */
+  const cards = (text: Parameters<typeof readLabReport>[0]) =>
+    readLabReport(text).map(({ doubt, reading: { values, unsure } }) =>
+      [
+        values.name,
+        values.result,
+        values.unit,
+        values.low !== undefined ? `${values.low}-${values.high}` : values.rangeText,
+        values.flag ?? "",
+        doubt ? ["asked", ...unsure].join(" ") : "ticked",
+      ].join(" | "),
+    );
+  const DAY = "Collected: Jan 9, 2026";
+
+  it("a drawn bar with a letter for its marker, a link's question: the range under them is the card's, sure", () => {
+    expect(
+      cards(
+        placed(
+          DAY,
+          "Ferritin",
+          "12 ng/mL | Low",
+          "|--o--|=====|----|",
+          "Normal range: 15 - 150 ng/mL",
+          "Vitamin B12",
+          "410 pg/mL",
+          "|----|==x==|----|",
+          "Normal range: 200 - 900 pg/mL",
+        ),
+      ),
+    ).toEqual([
+      "Ferritin | 12 | ng/mL | 15-150 | low | ticked",
+      "Vitamin B12 | 410 | pg/mL | 200-900 |  | ticked",
+    ]);
+    expect(
+      cards(
+        placed(
+          DAY,
+          "Ferritin",
+          "12 ng/mL (Low)",
+          "What is this test?",
+          "Reference Range: 15 - 150 ng/mL",
+          "Vitamin B12",
+          "410 pg/mL",
+          "What is this test?",
+          "Reference Range: 200 - 900 pg/mL",
+        ),
+      ),
+    ).toEqual([
+      "Ferritin | 12 | ng/mL | 15-150 | low | ticked",
+      "Vitamin B12 | 410 | pg/mL | 200-900 |  | ticked",
+    ]);
+    // The bar, then the flag's word alone, then the range's label alone over its range.
+    expect(
+      cards(pasted(DAY, "Ferritin", "12 ng/mL", "|--o--|=====|", "Low", "Standard range", "15 - 150 ng/mL")),
+    ).toEqual(["Ferritin | 12 | ng/mL | 15-150 | low | ticked"]);
+  });
+
+  it("a remark nobody read is stepped over too, and leaves the row for a look", () => {
+    for (const remark of ["Trending down", "Lower than your last result"])
+      expect(
+        cards(
+          pasted(
+            DAY,
+            "Ferritin",
+            "12 ng/mL",
+            remark,
+            "Range: 15 - 150 ng/mL",
+            "Zinc",
+            "80 ug/dL",
+            "Range: 60-120",
+          ),
+        ),
+        remark,
+      ).toEqual(["Ferritin | 12 | ng/mL | 15-150 |  | asked", "Zinc | 80 | ug/dL | 60-120 |  | ticked"]);
+  });
+
+  it("a wall still: the next card's name, a test not back yet, a number, and a value that shows no lab's unit", () => {
+    // The next test, not back yet: its range is never the card's over it.
+    expect(
+      cards(
+        pasted(
+          DAY,
+          "Ferritin",
+          "12 ng/mL",
+          "Zinc",
+          "Pending",
+          "Range: 60-120",
+          "Vitamin B12",
+          "410 pg/mL",
+          "Range: 200-900",
+        ),
+      )[0],
+    ).toBe("Ferritin | 12 | ng/mL |  |  | asked");
+    // A room's number over words and hours is no card.
+    expect(cards(pasted("Room", "12", "Floor", "3", "Visiting hours", "9 - 5"))).toEqual([]);
+  });
+
+  it("a person's name between a known test and its value is read into nothing; under a name no list knows it is the name, for a look", () => {
+    expect(
+      cards(
+        pasted(
+          DAY,
+          "Ferritin",
+          "Marlo Quist",
+          "12 ng/mL  Low",
+          "Range: 15-150",
+          "Zinc",
+          "80 ug/dL",
+          "Range: 60-120",
+        ),
+      ),
+    ).toEqual(["Ferritin | 12 | ng/mL | 15-150 | low | ticked", "Zinc | 80 | ug/dL | 60-120 |  | ticked"]);
+    expect(cards(pasted(DAY, "Zonulin", "Marlo Quist", "12 ng/mL  Low", "Range: 15-150"))).toEqual([
+      "Marlo Quist | 12 | ng/mL | 15-150 | low | asked name",
+    ]);
+    // The name's end stands so: shown, for a look.
+    expect(cards(pasted(DAY, "Hepatitis B Surface", "Antibody", "4 mIU/mL", "Range: <10"))).toEqual([
+      "Hepatitis B Surface | 4 | mIU/mL | <10 |  | asked name",
+    ]);
+  });
+});
+
+describe("a flag said in a phrase", () => {
+  const flags = (text: Parameters<typeof readLabReport>[0]) =>
+    readLabReport(text).map(({ doubt, reading: { values } }) =>
+      [values.name, values.result, values.unit, values.flag ?? "", doubt ? "asked" : "ticked"].join(" | "),
+    );
+
+  it("beside the value on its line, in a bracket in a sentence, and in a result's cell", () => {
+    expect(
+      flags(
+        placed(
+          "Collected: January 9, 2026",
+          "Ferritin | 12 ng/mL | Out of range",
+          "Normal range: 15 - 150",
+          "Vitamin B12 | 410 pg/mL | In range",
+          "Normal range: 200 - 900",
+        ),
+      ),
+    ).toEqual(["Ferritin | 12 | ng/mL | abnormal | ticked", "Vitamin B12 | 410 | pg/mL |  | ticked"]);
+    expect(
+      flags(
+        pasted(
+          "Collected: Jan 9, 2026",
+          "ALT: 30 U/L (Normal) Range: 7-56",
+          "AST: 71 U/L (Out of range) Range: 10-40",
+          "ALP: 150 U/L (High) Range: 44-147",
+        ),
+      ),
+    ).toEqual([
+      "ALT | 30 | U/L |  | ticked",
+      "AST | 71 | U/L | abnormal | ticked",
+      "ALP | 150 | U/L | high | ticked",
+    ]);
+    expect(
+      flags(
+        pasted(
+          "Collected: Jan 9, 2026",
+          "Test | Result | Reference",
+          "Ferritin | 12 ng/mL Below range | 15-150",
+          "Glucose | 104 mg/dL Above range | 70-99",
+        ),
+      ),
+    ).toEqual(["Ferritin | 12 | ng/mL | low | ticked", "Glucose | 104 | mg/dL | high | ticked"]);
+    // A card's value with the phrase beside it.
+    expect(
+      flags(
+        placed("Sample date: May 3, 2026", "Ferritin", "12 ng/mL | Below range", "Range: 15 - 150 ng/mL"),
+      ),
+    ).toEqual(["Ferritin | 12 | ng/mL | low | ticked"]);
+  });
+});
