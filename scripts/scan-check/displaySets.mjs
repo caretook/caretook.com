@@ -14,6 +14,9 @@
 // The same send and fetch serve the sets of MADE-UP pages (`pages` names them all: `page-sets/` and `text-sets/` here, any
 // `<name>.jpg` or `.png`) that the label check reads with the app's still reader: `--fetch` brings each page's
 // whole answer back as `<name>.text.json` (cut to the app's size) and `<name>.full.text.json` (as the picture is). They have no score here.
+//
+// And the set `sheets`: photos of printed sheets filled in by hand (`sheet-sets/sheets/`, `<id>.jpg` with its note
+// `<id>.json`), read by the phone's own model (`<id>.sheet.json`) and by the still reader. No score here either.
 
 import {
   chmodSync,
@@ -31,6 +34,8 @@ import {
   DISPLAY_ANSWERS_KIND,
   DISPLAY_SET_NAMES,
   DISPLAY_SETS,
+  SHEET_SET,
+  SHEET_SET_NAME,
   TEXT_SET_NAMES,
   TEXT_SETS,
   TEXT_SETS_ALL,
@@ -56,16 +61,24 @@ const TRUTH_FILE = "truth.json";
 /** The card's bar: the numbers show within this many seconds of the photo. */
 export const SECONDS_BAR = 10;
 
-const isText = (set) => TEXT_SET_NAMES.includes(set);
+const isSheets = (set) => set === SHEET_SET_NAME;
+/** A set with plain names and no score here: made-up pages, or the sheets. */
+const isText = (set) => TEXT_SET_NAMES.includes(set) || isSheets(set);
 const known = (set) => {
+  if (isSheets(set)) return SHEET_SET;
   if (isText(set)) return TEXT_SETS[set];
   if (!DISPLAY_SET_NAMES.includes(set))
-    throw new Error(`no such set: one of ${[...DISPLAY_SET_NAMES, ...TEXT_SET_NAMES].join(", ")}`);
+    throw new Error(
+      `no such set: one of ${[...DISPLAY_SET_NAMES, ...TEXT_SET_NAMES, SHEET_SET_NAME].join(", ")}`,
+    );
   return DISPLAY_SETS[set];
 };
 /** A made-up page's picture, and the still reader's answer for one. */
 const isPageName = (name) => /^[A-Za-z0-9-]{1,64}\.(jpg|png)$/.test(name);
-const isTextName = (name) => /^[A-Za-z0-9-]{1,64}(\.full)?\.text\.json$/.test(name);
+const isTextName = (name) => /^[A-Za-z0-9-]{1,64}((\.full)?\.text|\.sheet)\.json$/.test(name);
+/** A sheet's note: its picture's name with `.json`, never an answers file or the truth. */
+const isNoteOf = (pages) => (name) =>
+  name.endsWith(".json") && pages.some((page) => page.replace(/\.(jpg|png)$/, ".json") === name);
 
 /** A set's folder here; only a set the label check has a button for. */
 export const setFolder = (dir, set) => join(dir, known(set).mac);
@@ -92,8 +105,10 @@ export function sendSet(run, phone, dir, set) {
   const folder = setFolder(dir, set);
   const mine = namesIn(folder).filter((name) => !isModelName(name) && !name.endsWith(".original.jpg"));
   const ids = mine.filter((name) => name.endsWith(".jpg")).map((name) => name.slice(0, 36));
+  const here = isText(set) && existsSync(folder) ? readdirSync(folder).sort() : [];
+  const pages = here.filter(isPageName);
   const whole = isText(set)
-    ? (existsSync(folder) ? readdirSync(folder) : []).filter(isPageName).sort()
+    ? [...pages, ...(isSheets(set) ? here.filter(isNoteOf(pages)) : [])]
     : mine.filter((name) => ids.includes(name.slice(0, 36)) && mine.includes(`${name.slice(0, 36)}.json`));
   // Only into a folder the APP made and guards: a folder this copy made would be root's on the phone, and the
   // app could neither keep it out of the backups nor write its answers there.
@@ -125,7 +140,7 @@ export function sendSet(run, phone, dir, set) {
   // By the phone's own list, never by a tap: what the folder holds now.
   const now = filesOnPhone(run, phone, phoneFolder(set)) ?? [];
   return {
-    pictures: isText(set) ? whole.length : whole.length / 2,
+    pictures: isText(set) ? pages.length : whole.length / 2,
     sent,
     onPhone: whole.filter((name) => now.includes(name)).length,
   };
@@ -134,7 +149,13 @@ export function sendSet(run, phone, dir, set) {
 /** Fetches the phone's answers for a set, each time again. Says how many came. */
 export function fetchSet(run, phone, dir, set, temp) {
   const folder = setFolder(dir, set);
-  const listed = filesOnPhone(run, phone, phoneFolder(set));
+  let listed = null;
+  try {
+    listed = filesOnPhone(run, phone, phoneFolder(set));
+  } catch (error) {
+    // As in the send: a folder whose parent isn't there either is no folder; a silent phone is said as that.
+    if (reached(run, phone, phoneFolder(set))) throw error;
+  }
   if (!listed) return { answers: null };
   let answers = 0;
   const wanted = isText(set) ? isTextName : (one) => isPhotoName(one) && isModelName(one);
@@ -332,7 +353,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     } else if (mode === "--send") {
       const { pictures, sent, onPhone } = sendSet(runQuiet, connectedPhone(runQuiet), dir, set);
       console.log(
-        `${set}: ${pictures} pictures here, ${sent} files sent, ${onPhone} of ${isText(set) ? pictures : pictures * 2} files on the phone by its own list`,
+        `${set}: ${pictures} pictures here, ${sent} files sent, ${onPhone} of ${isText(set) && !isSheets(set) ? pictures : pictures * 2} files on the phone by its own list`,
       );
     } else if (mode === "--fetch") {
       const phone = connectedPhone(runQuiet);

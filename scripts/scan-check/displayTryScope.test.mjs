@@ -40,6 +40,23 @@ describe("the display try", () => {
     expect(screen).toMatch(/from "\.\/displaySetRead"/);
   });
 
+  it("asks the phone's model about a sheet in the label check alone, writing and sending nothing", () => {
+    const sheet = read("apps/web/ios/App/App/SheetRead.swift");
+    expect(sheet.trimStart().startsWith("#if LABEL_CHECK\n")).toBe(true);
+    expect(sheet.trimEnd().endsWith("#endif")).toBe(true);
+    const host = read("apps/web/ios/App/App/CapacitorView.swift");
+    expect(host).toMatch(/#if LABEL_CHECK\n\s*bridge\?\.registerPluginInstance\(SheetRead\(\)\)\n\s*#endif/);
+    expect(host.match(/SheetRead/g)).toHaveLength(1);
+    expect(sheet).not.toMatch(/\bprint\(|NSLog|os_log|Logger\(|URLSession|http|PrivateCloudCompute/);
+    expect(sheet).not.toMatch(
+      /\.write\(|FileManager|UserDefaults|PHPhotoLibrary|UIImageWriteToSavedPhotosAlbum/,
+    );
+    expect(sheet).not.toMatch(/localizedDescription|"\\\(error\)"/);
+    // The model's kit only where the build has it.
+    const open = sheet.replace(/#if IMAGE_MODEL[\s\S]*?#e(lse|ndif)/g, "");
+    expect(open).not.toMatch(/FoundationModels|SheetEyes\./);
+  });
+
   it("has ids of its own in the Xcode project: a shared one makes the project unreadable", () => {
     const project = read("apps/web/ios/App/App.xcodeproj/project.pbxproj");
     const defined = [...project.matchAll(/^\t\t([0-9A-F]{24}) \/\* .* \*\/ = \{/gm)].map((m) => m[1]);

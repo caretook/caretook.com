@@ -29,6 +29,9 @@ class CaretookViewController: CAPBridgeViewController {
         #if LABEL_CHECK
         bridge?.registerPluginInstance(DisplaySets())
         #endif
+        #if LABEL_CHECK
+        bridge?.registerPluginInstance(SheetRead())
+        #endif
         webView?.allowsBackForwardNavigationGestures = true
     }
 }

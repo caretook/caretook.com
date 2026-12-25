@@ -61,6 +61,23 @@ export const TEXT_SETS = {
     sent: true,
   },
 } as const satisfies Record<string, DisplaySet>;
+/**
+ * The printed sheets filled in by hand (B-3813, a test only): `<id>.jpg` with a note `<id>.json`
+ * (`{sheet, columns, ask?}`), read whole and in strips by the phone's own model (`<id>.sheet.json`) and by the
+ * still reader (`<id>.text.json`, `<id>.full.text.json`). Private as every set: never committed.
+ */
+export const SHEET_SET_NAME = "sheets" as const;
+export const SHEET_SET = {
+  phone: "display-try/sheet-sets/sheets",
+  mac: "sheet-sets/sheets",
+  button: "Read the sheets with the phone's model",
+  sent: true,
+} as const satisfies DisplaySet;
+export const SHEET_TEXT_BUTTON = "Read the sheets as text";
+/** What a file of the model's answers about a sheet says it is, and which asks made it. */
+export const SHEET_ANSWERS_KIND = "caretook-sheet-model" as const;
+export const SHEET_ANSWERS_ASKS = "sheet-1" as const;
+
 /** One button reads them all, and the Mac sends and fetches them all under this one name. */
 export const TEXT_SETS_ALL = "pages" as const;
 export const TEXT_SETS_BUTTON = "Read the made-up pages as text";

@@ -102,6 +102,26 @@ test("nothing is sent unless the app made the set's folder and guards it", () =>
   for (const phone of [none, roots, open]) expect(Object.keys(phone.held).length).toBeLessThanOrEqual(1);
 });
 
+test("the sheets go over with their notes, never the truth, and the model's and the reader's answers come back", () => {
+  const dir = temp();
+  const folder = setFolder(dir, "sheets");
+  expect(folder).toBe(join(dir, "sheet-sets", "sheets"));
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, "hand-one.jpg"), Buffer.from([1]));
+  writeFileSync(join(folder, "hand-one.json"), JSON.stringify({ sheet: "timeline", columns: ["Time"] }));
+  writeFileSync(join(folder, "truth.json"), "{}");
+  writeFileSync(join(folder, "hand-one.sheet.json"), "{}");
+  const ON = "Library/Application Support/display-try/sheet-sets/sheets";
+  const phone = phoneWith({ [`${ON}/keep`]: Buffer.from([0]) });
+  expect(sendSet(phone.run, { id: "p" }, dir, "sheets")).toEqual({ pictures: 1, sent: 2, onPhone: 2 });
+  expect(Object.keys(phone.held).sort()).toEqual([`${ON}/hand-one.jpg`, `${ON}/hand-one.json`, `${ON}/keep`]);
+  phone.held[`${ON}/hand-one.sheet.json`] = Buffer.from('{"kind":"caretook-sheet-model"}');
+  phone.held[`${ON}/hand-one.text.json`] = Buffer.from("{}");
+  rmSync(join(folder, "hand-one.sheet.json"));
+  expect(fetchSet(phone.run, { id: "p" }, dir, "sheets", temp())).toEqual({ answers: 2 });
+  expect(readFileSync(join(folder, "hand-one.sheet.json"), "utf8")).toContain("caretook-sheet-model");
+});
+
 test("a phone that doesn't answer is said as that, never as a folder to make", () => {
   const dir = temp();
   aSet(dir);
@@ -114,6 +134,8 @@ test("a phone that doesn't answer is said as that, never as a folder to make", (
       ? { status: 1 }
       : none.run(command, args);
   expect(() => sendSet(bare, { id: "p" }, dir, "tuning")).toThrow("isn't there yet");
+  expect(fetchSet(bare, { id: "p" }, dir, "tuning", temp())).toEqual({ answers: null });
+  expect(() => fetchSet(silent.run, { id: "p" }, dir, "tuning", temp())).toThrow("didn't answer");
 });
 
 test("a file that is there and can't be read stops the score, by name", () => {

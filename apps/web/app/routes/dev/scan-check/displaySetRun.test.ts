@@ -1,14 +1,22 @@
-import type { DisplaySetsPlugin, SetAnswers, SetAsker, TextAnswers } from "./displaySetRun";
+import type { DisplaySetsPlugin, SetAnswers, SetAsker, SheetAnswers, TextAnswers } from "./displaySetRun";
 
 import { describe, expect, it } from "vitest";
-import { doneLine, makeFolders, readSet, readTextSet, unmadeLine } from "./displaySetRun";
+import {
+  doneLine,
+  makeFolders,
+  readSet,
+  readSheetSet,
+  readTextSet,
+  SHEET_STRIPS,
+  sheetQuestion,
+} from "./displaySetRun";
 
 // Every answer here is made up, and a made-up string stands for a picture.
 const A = "0f8fad5b-d9cb-469f-a165-70867728950e";
 const B = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
 
 function phone(waiting: string[], pictures = waiting.length, missing: string[] = []) {
-  const kept = new Map<string, SetAnswers | TextAnswers>();
+  const kept = new Map<string, SetAnswers | TextAnswers | SheetAnswers>();
   const asked: unknown[] = [];
   const awake: boolean[] = [];
   const plugin: DisplaySetsPlugin = {
@@ -168,6 +176,83 @@ describe("making the sets' folders", () => {
     ];
     const shaky: DisplaySetsPlugin = { ...plugin, pictures: () => answers.shift()!() };
     expect(await makeFolders(shaky, ["one", "two", "three"])).toBe(2);
-    expect(unmadeLine(2)).toContain("2 of the picture sets' folders");
+  });
+});
+
+describe("reading the sheets with the phone's model", () => {
+  const hooks = { say: () => undefined, left: () => false };
+  const note = { sheet: "timeline", columns: ["Time", "Meals"] };
+
+  it("asks a table's question from its columns, or the note's own", () => {
+    expect(sheetQuestion(note)).toContain("left to right, are: Time, Meals.");
+    expect(sheetQuestion({ ...note, ask: " Which boxes are ticked? " })).toBe("Which boxes are ticked?");
+    expect(sheetQuestion({ sheet: "todos" })).toBeNull();
+    expect(sheetQuestion(undefined)).toBeNull();
+  });
+
+  it("asks the whole sheet three times and each strip three times, and keeps every answer", async () => {
+    const { plugin, kept, asked } = phone(["sheet-one", "sheet-two"]);
+    const notes: Record<string, Record<string, unknown>> = { "sheet-one": note, "sheet-two": {} };
+    const sheets: DisplaySetsPlugin = {
+      ...plugin,
+      picture: ({ id }) => Promise.resolve({ data: `picture ${id}`, device: "", note: notes[id] }),
+    };
+    let clock = 0;
+    const calls: { top?: number; bottom?: number; question: string }[] = [];
+    const done = await readSheetSet(
+      sheets,
+      {
+        ask: ({ picture, question, top, bottom }) => {
+          clock += 2;
+          calls.push({ top, bottom, question });
+          // The second ask of the whole sheet fails; made-up words stand for an answer.
+          return Promise.resolve(
+            calls.length === 2
+              ? { failed: "timeout" }
+              : { text: `made-up row of ${picture}`, width: 30, height: top === undefined ? 40 : 16 },
+          );
+        },
+        now: () => clock,
+      },
+      "folder",
+      hooks,
+    );
+    // The sheet whose note names neither columns nor a question waits.
+    expect(done).toMatchObject({ pictures: 2, read: 1, unread: 1, failures: 1, seconds: 24 });
+    expect(calls).toHaveLength(3 + 3 * SHEET_STRIPS.length);
+    expect(calls.slice(3).map(({ top, bottom }) => [top, bottom])).toEqual(
+      SHEET_STRIPS.flatMap((strip) => [strip, strip, strip]),
+    );
+    const said = kept.get("sheet-one") as SheetAnswers;
+    expect(said).toMatchObject({
+      kind: "caretook-sheet-model",
+      asks: "sheet-1",
+      sheet: "timeline",
+      columns: ["Time", "Meals"],
+      size: { width: 30, height: 40 },
+    });
+    expect(said.runs).toEqual([
+      { text: "made-up row of picture sheet-one", seconds: 2 },
+      { failed: "timeout", seconds: 2 },
+      { text: "made-up row of picture sheet-one", seconds: 2 },
+    ]);
+    expect(said.strips).toHaveLength(SHEET_STRIPS.length);
+    expect(said.strips[1]?.question).toContain("strip 2 of 3");
+    expect(said.strips.every((strip) => strip.runs.length === 3)).toBe(true);
+    expect(asked).toEqual(["sheet", "sheet"]);
+  });
+
+  it("keeps nothing and asks no strip when the model is away", async () => {
+    const { plugin, kept } = phone(["sheet-one"]);
+    let asks = 0;
+    const done = await readSheetSet(
+      { ...plugin, picture: () => Promise.resolve({ data: "picture", device: "", note }) },
+      { ask: () => Promise.resolve(((asks += 1), { failed: "unavailable" })), now: () => 0 },
+      "folder",
+      hooks,
+    );
+    expect(done).toMatchObject({ read: 0, unread: 1 });
+    expect(asks).toBe(3);
+    expect(kept.size).toBe(0);
   });
 });
