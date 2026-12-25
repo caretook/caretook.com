@@ -4,6 +4,7 @@ import {
   DISPLAY_FIELDS,
   DISPLAY_RANGES,
   DISPLAY_TEMPERATURES,
+  DISPLAY_WEIGHTS,
   type DisplayField,
   displayKind,
   displayReadings,
@@ -132,7 +133,7 @@ describe("the kind", () => {
     expect(displayKind(["cuff", "oximeter", "cuff"])).toBeNull();
     expect(displayKind(["cuff"])).toBeNull();
     expect(displayKind(["cuff", null])).toBeNull();
-    expect(displayKind(["scale", "scale"])).toBeNull();
+    expect(displayKind(["glucose meter", "glucose meter"])).toBeNull();
     expect(displayKind(["other", "other"])).toBeNull();
     expect(displayKind(["can't tell", "can't tell"])).toBeNull();
     expect(displayKind([])).toBeNull();
@@ -249,6 +250,75 @@ describe("a thermometer", () => {
     expect(warm?.type === "temperature" && warm.value).toBeCloseTo(37, 5);
     expect(passes([warm])).toBe(true);
     expect(displayReadings("thermometer", {})).toEqual([]);
+    expect(displayReadings("thermometer", { temperature: 36.8 })).toEqual([]);
+  });
+});
+
+describe("a scale", () => {
+  it("names a weight with its point as written, and its unit only as read beside it", () => {
+    expect(nameAnswer("scale", "70.5 kg")).toEqual({ values: { weight: 70.5 }, several: [], unit: "kg" });
+    expect(nameAnswer("scale", "154.25 lb")).toEqual({ values: { weight: 154.25 }, several: [], unit: "lb" });
+    expect(nameAnswer("scale", "70,5 kg").values).toEqual({ weight: 70.5 });
+    expect(nameAnswer("scale", "1\n0\n4\n.\n2").values).toEqual({ weight: 104.2 });
+    // No unit read: none is guessed from the size.
+    expect(nameAnswer("scale", "154.2")).toEqual({ values: { weight: 154.2 }, several: [] });
+  });
+
+  it("gives digits too many for a whole weight one digit after the point", () => {
+    expect(nameAnswer("scale", "2507")).toEqual({ values: { weight: 250.7 }, several: [] });
+    expect(nameAnswer("scale", "1\n5\n4\n2 lb")).toEqual({
+      values: { weight: 154.2 },
+      several: [],
+      unit: "lb",
+    });
+  });
+
+  it("gives a whole number with no point with a mark to look at", () => {
+    expect(nameAnswer("scale", "172")).toEqual({ values: { weight: 172 }, several: [], unsure: ["weight"] });
+    expect(nameDisplay("scale", ["172 lb", "172 lb", "172 lb"])).toEqual({
+      values: { weight: 172 },
+      look: ["weight"],
+      unit: "lb",
+    });
+  });
+
+  it("never takes another measure for the weight, and leaves what fits no weight empty", () => {
+    // A scale that shows its measures in turn: the row its unit names is the weight.
+    expect(nameAnswer("scale", "23.1 %\n70.5 kg\n54.0 %").values).toEqual({ weight: 70.5 });
+    expect(nameAnswer("scale", "23.1 %").values).toEqual({});
+    // Two numbers and no unit: no telling which is the weight.
+    expect(nameAnswer("scale", "70.5\n23.1").values).toEqual({});
+    expect(nameAnswer("scale", "0.0").values).toEqual({});
+    expect(nameAnswer("scale", "70.555").values).toEqual({});
+    expect(nameAnswer("scale", "?").values).toEqual({});
+  });
+
+  it("is sure only when the three answers agree, and of the unit only when all read it", () => {
+    expect(nameDisplay("scale", ["70.5 kg", "70.5 kg", "70.5 kg"])).toEqual({
+      values: { weight: 70.5 },
+      look: [],
+      unit: "kg",
+    });
+    expect(nameDisplay("scale", ["70.5 kg", "70.5", "70.5 kg"])).toEqual({
+      values: { weight: 70.5 },
+      look: [],
+    });
+    expect(nameDisplay("scale", ["70.5 kg", "70.5 lb", "70.5 kg"])).toEqual({
+      values: { weight: 70.5 },
+      look: [],
+    });
+    expect(nameDisplay("scale", ["70.5", "70.6", "70.5"])).toEqual({ values: {}, look: ["weight"] });
+  });
+
+  it("is a kind two answers name, and saves its weight in kilograms, never without its unit", () => {
+    expect(displayKind(["scale", "scale"])).toBe("scale");
+    const passes = (readings: unknown) => vitalDetailsZSchema.safeParse({ readings }).success;
+    expect(displayReadings("scale", { weight: 70.5 }, "kg")).toEqual([{ type: "weight", value: 70.5 }]);
+    const [heavy] = displayReadings("scale", { weight: 200 }, "lb");
+    expect(heavy?.type === "weight" && heavy.value).toBeCloseTo(90.718474, 5);
+    expect(passes([heavy])).toBe(true);
+    expect(displayReadings("scale", { weight: 70.5 })).toEqual([]);
+    expect(displayReadings("scale", { weight: 70.5 }, "F")).toEqual([]);
   });
 });
 
@@ -275,5 +345,9 @@ it("keeps every naming range inside the form's hard limits", () => {
     expect(celsius[unit](low)).toBeGreaterThanOrEqual(warm.min);
     expect(celsius[unit](high)).toBeLessThanOrEqual(warm.max);
   }
-  expect(Object.keys(DISPLAY_FIELDS)).toEqual(["cuff", "oximeter", "thermometer"]);
+  // A weight's limits are in kilograms; the range is for pounds too, so its top is judged in pounds.
+  const heavy = VITALS.weight.fields[0]!;
+  expect(DISPLAY_WEIGHTS[0]).toBeGreaterThanOrEqual(heavy.min);
+  expect(DISPLAY_WEIGHTS[1] * 0.45359237).toBeLessThanOrEqual(heavy.max);
+  expect(Object.keys(DISPLAY_FIELDS)).toEqual(["cuff", "oximeter", "thermometer", "scale"]);
 });

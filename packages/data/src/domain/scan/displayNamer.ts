@@ -1,14 +1,16 @@
-// Names the numbers the phone's own model listed off a photo of a blood pressure cuff's, pulse oximeter's or
-// thermometer's screen. The model is asked for a plain list, a number a line, three times; these rules say which number is
+// Names the numbers the phone's own model listed off a photo of a blood pressure cuff's, pulse oximeter's,
+// thermometer's or scale's screen. The model is asked for a plain list, a number a line, three times; these rules say which number is
 // which: a word printed beside a number names it first; a memory number, a clock, a date or a row the photo cut
 // off is no reading; numbers with no word are named by the kind's screen order, each inside a human range; a row
 // of single digits is cut into numbers only when exactly one cut fits. A point the answer left out of a
 // temperature is placed where the number then lies in a fever thermometer's range, which says its unit too
 // ("973" is 97.3); a temperature with no digit after its point ("102") may have dropped one, so it is given
-// but never as sure.
+// but never as sure. A weight has one digit after its point unless the answer wrote more ("2507" is 250.7); a
+// whole weight with no point ("172") is given, never as sure; its unit is the one read beside it, never guessed
+// from its size.
 //
 // The asks together: a number is given as sure only when every answer names it the same. One case is given
-// with a mark to look at it: a temperature every answer names the same with no decimal. Anything else is left
+// with a mark to look at it: a temperature or a weight every answer names the same with no decimal. Anything else is left
 // empty for the person, never guessed. Nothing named here is saved unseen: each number is shown beside its
 // photo first.
 //
@@ -20,24 +22,25 @@
 import type { VitalReading } from "../../db/schema/timeline/vitals";
 
 /** The kinds of device whose screen a photo scan reads. */
-export type DisplayKind = "cuff" | "oximeter" | "thermometer";
+export type DisplayKind = "cuff" | "oximeter" | "thermometer" | "scale";
 /** A number such a screen shows. */
-export type DisplayField = "systolic" | "diastolic" | "heartRate" | "spo2" | "temperature";
-/** The unit a thermometer's number is in, as its screen shows it. */
-export type DisplayUnit = "C" | "F";
+export type DisplayField = "systolic" | "diastolic" | "heartRate" | "spo2" | "temperature" | "weight";
+/** The unit a thermometer's or a scale's number is in, as its screen shows it. */
+export type DisplayUnit = "C" | "F" | "lb" | "kg";
 
 /** Each kind's numbers, in screen order. */
 export const DISPLAY_FIELDS: Record<DisplayKind, readonly DisplayField[]> = {
   cuff: ["systolic", "diastolic", "heartRate"],
   oximeter: ["spo2", "heartRate"],
   thermometer: ["temperature"],
+  scale: ["weight"],
 };
 
 /**
  * The range a number must lie in to be named, lowest and highest. Narrower than the vitals form's hard limits on
  * purpose: they are for cutting and naming only, never for refusing what a person types.
  */
-export const DISPLAY_RANGES: Record<Exclude<DisplayField, "temperature">, readonly [number, number]> = {
+export const DISPLAY_RANGES: Record<Whole, readonly [number, number]> = {
   systolic: [70, 250],
   diastolic: [40, 150],
   heartRate: [30, 220],
@@ -48,13 +51,17 @@ export const DISPLAY_RANGES: Record<Exclude<DisplayField, "temperature">, readon
  * The range a temperature must lie in, per unit. The two share no number, so a temperature's place in one says
  * its unit.
  */
-export const DISPLAY_TEMPERATURES: Record<DisplayUnit, readonly [number, number]> = {
+export const DISPLAY_TEMPERATURES: Record<"C" | "F", readonly [number, number]> = {
   F: [95, 108],
   C: [35, 42],
 };
 
+/** The range a weight must lie in, in pounds or kilograms alike: its size never says its unit. */
+export const DISPLAY_WEIGHTS: readonly [number, number] = [2, 700];
+
 type Values = Partial<Record<DisplayField, number>>;
-type Whole = Exclude<DisplayField, "temperature">;
+/** The numbers with no point: a cuff's and an oximeter's. */
+type Whole = "systolic" | "diastolic" | "heartRate" | "spo2";
 type Label = Whole | DisplayUnit | "cutoff" | "memory" | "time";
 /** A line's digits, its number as written (a point kept) and what stands beside it. */
 type Row = { digits: string; text: string; label: Label | null };
@@ -71,6 +78,8 @@ const LABELS: readonly (readonly [Label, RegExp])[] = [
   ["heartRate", /pul|bpm|\/\s*min|heart|(^|[^a-z])(hr|pr)([^a-z]|$)/i],
   ["F", /(°|º|deg[a-z]*)\s*f|(^|[^a-z])f([^a-z]|$)/i],
   ["C", /(°|º|deg[a-z]*)\s*c|(^|[^a-z])c([^a-z]|$)/i],
+  ["lb", /(^|[^a-z])lbs?([^a-z]|$)/i],
+  ["kg", /(^|[^a-z])kg([^a-z]|$)/i],
 ];
 
 /** A comma between two digits, once in a line, is a decimal point; a comma between numbers is not. */
@@ -79,7 +88,7 @@ const decimalComma = (line: string) =>
 
 /**
  * An answer's rows: each line's digits, and what the row is by what stands beside it (a name, `memory`, `time`,
- * `cutoff`, a thermometer's unit), or no label. A line with neither a digit nor "cut off" is left out (a "?" line too). A time or a
+ * `cutoff`, a thermometer's or a scale's unit), or no label. A line with neither a digit nor "cut off" is left out (a "?" line too). A time or a
  * date is told before any label.
  */
 function rowsOf(answer: string): Row[] {
@@ -140,7 +149,7 @@ export function nameAnswer(kind: DisplayKind, text: string): Named {
   const kept = rowsOf(text).filter(
     (row) => row.label !== "memory" && row.label !== "time" && row.label !== "cutoff",
   );
-  if (kind === "thermometer") return nameTemperature(kept);
+  if (kind === "thermometer" || kind === "scale") return nameOne(kind, kept);
   const names: readonly Whole[] =
     kind === "cuff" ? ["systolic", "diastolic", "heartRate"] : ["spo2", "heartRate"];
   const rows = kept.filter((row) => row.digits);
@@ -184,7 +193,7 @@ export function nameAnswer(kind: DisplayKind, text: string): Named {
 }
 
 /** The unit whose range a temperature lies in. */
-const unitOf = (value: number): DisplayUnit | undefined =>
+const unitOf = (value: number): "C" | "F" | undefined =>
   (["F", "C"] as const).find(
     (unit) => value >= DISPLAY_TEMPERATURES[unit][0] && value <= DISPLAY_TEMPERATURES[unit][1],
   );
@@ -193,8 +202,8 @@ const unitOf = (value: number): DisplayUnit | undefined =>
 function temperatures(
   digits: string,
   decimals: readonly number[],
-): { value: number; text: string; unit: DisplayUnit }[] {
-  const found: { value: number; text: string; unit: DisplayUnit }[] = [];
+): { value: number; text: string; unit: "C" | "F" }[] {
+  const found: { value: number; text: string; unit: "C" | "F" }[] = [];
   for (const unit of ["F", "C"] as const)
     for (const after of decimals) {
       if (after >= digits.length) continue;
@@ -208,39 +217,82 @@ function temperatures(
   return found;
 }
 
+type One = { value: number; unit?: DisplayUnit; unsure?: boolean };
+
 /**
- * A thermometer's one number: the row its unit names, else every row together (a model that gives a digit a
- * line gives one number). The point is placed where exactly one place fits a range. A number that only fits
- * with no digit after its point may have dropped one: it is given as `unsure`. A unit read beside the number
- * that its range does not agree with leaves it to the person.
+ * A temperature from a row's number as written. The point is placed where exactly one place fits a range, which
+ * says the unit too. A number that only fits with no digit after its point may have dropped one: `unsure`. A
+ * unit read beside the number that its range does not agree with leaves it to the person.
  */
-function nameTemperature(rows: Row[]): Named {
-  const said = rows.filter((row) => row.label === "F" || row.label === "C");
-  const whole: readonly (Label | null)[] = ["systolic", "diastolic", "heartRate", "spo2"];
-  const picked = said.length === 1 ? said : rows.filter((row) => !whole.includes(row.label));
-  const text = picked
-    .map((row) => row.text)
-    .join("")
-    .replace(/^\.+|\.+$/g, "");
-  const label = said.length === 1 ? said[0]?.label : undefined;
+function temperatureOf(text: string, label: DisplayUnit | undefined): One | "several" | null {
   const digits = text.replace(/\./g, "");
   const agrees = (cut: { unit: DisplayUnit }) => !label || cut.unit === label;
   const cuts = temperatures(digits, [1, 2]).filter(agrees);
   const written = cuts.filter((cut) => cut.text === text);
   const one = cuts.length === 1 ? cuts[0] : written.length === 1 ? written[0] : undefined;
-  if (one) return { values: { temperature: one.value }, several: [], unit: one.unit };
-  if (cuts.length > 1) return { values: {}, several: ["temperature"] };
+  if (one) return { value: one.value, unit: one.unit };
+  if (cuts.length > 1) return "several";
   const [bare, ...more] = temperatures(digits, [0]).filter(agrees);
-  if (!bare || more.length) return { values: {}, several: [] };
-  return { values: { temperature: bare.value }, several: [], unit: bare.unit, unsure: ["temperature"] };
+  return bare && !more.length ? { value: bare.value, unit: bare.unit, unsure: true } : null;
+}
+
+/**
+ * A weight from a row's number as written: with its point where the answer wrote one (one or two digits after
+ * it). With no point, a whole number in the range may have lost a digit or its point: `unsure`; digits too many
+ * for a whole weight have one digit after the point. The unit is the one read beside it, or none.
+ */
+function weightOf(text: string, label: DisplayUnit | undefined): One | null {
+  const unit = label === "lb" || label === "kg" ? label : undefined;
+  const inside = (value: number) => value >= DISPLAY_WEIGHTS[0] && value <= DISPLAY_WEIGHTS[1];
+  if (!/^[1-9]\d*(\.\d{1,2})?$/.test(text)) return null;
+  if (text.includes(".")) return inside(Number(text)) ? { value: Number(text), unit } : null;
+  if (inside(Number(text))) return { value: Number(text), unit, unsure: true };
+  const pointed = Number(`${text.slice(0, -1)}.${text.slice(-1)}`);
+  return inside(pointed) ? { value: pointed, unit } : null;
+}
+
+/** A kind with one number: its field, the units that may stand beside it, and its rule. */
+const ONE = {
+  thermometer: { field: "temperature", units: ["F", "C"], name: temperatureOf },
+  scale: { field: "weight", units: ["lb", "kg"], name: weightOf },
+} as const;
+
+/**
+ * A one-number kind's number: the row its unit names, else every row together (a model that gives a digit a
+ * line gives one number). A row named as another kind's number (a percentage beside a scale's body fat) is
+ * never it.
+ */
+function nameOne(kind: keyof typeof ONE, rows: Row[]): Named {
+  const { field, units, name } = ONE[kind];
+  const isUnit = (label: Label | null): label is DisplayUnit => units.some((unit) => unit === label);
+  const said = rows.filter((row) => isUnit(row.label));
+  const whole: readonly (Label | null)[] = ["systolic", "diastolic", "heartRate", "spo2"];
+  // A unit beside one digit of a digit-a-line answer names no number by itself.
+  const named = said.length === 1 && (said[0]?.digits.length ?? 0) > 1;
+  const picked = named ? said : rows.filter((row) => !whole.includes(row.label));
+  const text = picked
+    .map((row) => row.text)
+    .join("")
+    .replace(/^\.+|\.+$/g, "");
+  const beside = said.length === 1 ? said[0]?.label : undefined;
+  const one = name(text, beside && isUnit(beside) ? beside : undefined);
+  if (one === "several") return { values: {}, several: [field] };
+  if (!one) return { values: {}, several: [] };
+  return {
+    values: { [field]: one.value },
+    several: [],
+    ...(one.unit ? { unit: one.unit } : {}),
+    ...(one.unsure ? { unsure: [field] } : {}),
+  };
 }
 
 /**
  * What the asks together come to. `answers` holds each ask's text, `null` for an ask that failed (it named
  * nothing). `values` holds a field only when every answer names it and all are equal; `look` lists the fields
- * for the person to look at: every field with no value, and a value an answer itself doubts (a temperature with
- * no decimal), the one case where a field in `look` holds a value. With no answer at all, every field is in
- * `look`. A temperature comes with its `unit`, as the screen shows it.
+ * for the person to look at: every field with no value, and a value an answer itself doubts (a temperature or a
+ * weight with no decimal), the one case where a field in `look` holds a value. With no answer at all, every
+ * field is in `look`. A temperature comes with its `unit`; a weight with the one every answer read beside it,
+ * or none (the person picks).
  */
 export function nameDisplay(
   kind: DisplayKind,
@@ -255,11 +307,20 @@ export function nameDisplay(
     if (agreed) values[name] = first;
     if (!agreed || named.some((one) => one?.unsure?.includes(name))) look.push(name);
   }
-  const unit = values.temperature === undefined ? undefined : unitOf(values.temperature);
+  const read = named[0]?.unit;
+  const unit =
+    values.temperature !== undefined
+      ? unitOf(values.temperature)
+      : values.weight !== undefined && named.every((one) => one?.unit === read)
+        ? read
+        : undefined;
   return unit ? { values, look, unit } : { values, look };
 }
 
-const KINDS: readonly DisplayKind[] = ["cuff", "oximeter", "thermometer"];
+/** A pound in kilograms, exactly. */
+const KG_PER_LB = 0.45359237;
+
+const KINDS: readonly DisplayKind[] = ["cuff", "oximeter", "thermometer", "scale"];
 
 /**
  * Which kind the model's kind answers say: a kind at least two answers name, as long as no answer names another
@@ -275,16 +336,21 @@ export function displayKind(answers: readonly (string | null)[]): DisplayKind | 
 /**
  * The vital readings a checked set of values makes: a cuff gives blood pressure (both pressures needed) and,
  * with a pulse, heart rate; an oximeter gives oxygen and, with a pulse, heart rate; a thermometer gives its
- * temperature, stored in Celsius as every temperature is (`unit` says what `values` holds it in; Celsius when
- * unsaid). Nothing when the kind's first reading is not whole. The form's own limits judge them after; none is
+ * temperature and a scale its weight, stored in Celsius and kilograms as every one is: `unit` says what
+ * `values` holds it in, and without one of the kind's own there is no reading (a weight's unit is never
+ * guessed). Nothing when the kind's first reading is not whole. The form's own limits judge them after; none is
  * judged here.
  */
-export function displayReadings(kind: DisplayKind, values: Values, unit: DisplayUnit = "C"): VitalReading[] {
-  const { systolic, diastolic, heartRate, spo2, temperature } = values;
-  if (kind === "thermometer")
-    return temperature === undefined
-      ? []
-      : [{ type: "temperature", value: unit === "F" ? ((temperature - 32) * 5) / 9 : temperature }];
+export function displayReadings(kind: DisplayKind, values: Values, unit?: DisplayUnit): VitalReading[] {
+  const { systolic, diastolic, heartRate, spo2, temperature, weight } = values;
+  if (kind === "thermometer") {
+    if (temperature === undefined || (unit !== "C" && unit !== "F")) return [];
+    return [{ type: "temperature", value: unit === "F" ? ((temperature - 32) * 5) / 9 : temperature }];
+  }
+  if (kind === "scale") {
+    if (weight === undefined || (unit !== "lb" && unit !== "kg")) return [];
+    return [{ type: "weight", value: unit === "lb" ? weight * KG_PER_LB : weight }];
+  }
   const first: VitalReading | null =
     kind === "cuff"
       ? systolic !== undefined && diastolic !== undefined

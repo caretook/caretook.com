@@ -84,6 +84,7 @@ export {
   DISPLAY_FIELDS,
   DISPLAY_RANGES,
   DISPLAY_TEMPERATURES,
+  DISPLAY_WEIGHTS,
   type DisplayField,
   type DisplayKind,
   type DisplayUnit,

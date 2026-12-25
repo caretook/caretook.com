@@ -2,11 +2,13 @@ import type { DisplayField, DisplayKind, DisplayUnit } from "@caretook/data/doma
 
 import { displayKind, nameDisplay } from "@caretook/data/domain";
 import { useSyncExternalStore } from "react";
+import type { FlagName } from "~/lib/app-shell/flags";
+
 import { useFlag } from "~/lib/app-shell/flags";
 import { askPicture, displayModelHere, dropPicture, holdPicture } from "~/lib/native/displayPhoto";
 import { uprightJpeg } from "./displayPicture";
 
-// A photo of a blood pressure cuff's, pulse oximeter's or thermometer's screen, read by the phone's own model:
+// A photo of a blood pressure cuff's, pulse oximeter's, thermometer's or scale's screen, read by the phone's own model:
 // which kind it is (asked twice, a third time when the two differ), then its numbers (listed three times), named
 // by the rules (displayNamer.ts in the data package), which offer a number only when all three lists agree.
 // The picture is held by the phone only for the asks, and let go in every ending. Nothing here is kept, sent or
@@ -32,10 +34,12 @@ export type DisplayRead =
   | { kind: null; answers: [] }
   | { failed: true };
 
+export type ReadOptions = { known?: DisplayKind; kinds?: readonly DisplayKind[] };
+
 /** The phone holds one picture: reads take their turn. */
 let turn: Promise<unknown> = Promise.resolve();
 
-async function read(picture: Blob, known: DisplayKind | undefined): Promise<DisplayRead> {
+async function read(picture: Blob, { known, kinds }: ReadOptions): Promise<DisplayRead> {
   let base64: string;
   try {
     base64 = await uprightJpeg(picture);
@@ -46,11 +50,11 @@ async function read(picture: Blob, known: DisplayKind | undefined): Promise<Disp
     if (!(await holdPicture(base64))) return { failed: true };
     let kind = known ?? null;
     if (!kind) {
-      const kinds = [await askPicture("kind"), await askPicture("kind")];
-      if (kinds[0]?.trim().toLowerCase() !== kinds[1]?.trim().toLowerCase())
-        kinds.push(await askPicture("kind"));
-      kind = displayKind(kinds);
-      if (!kind) return { kind: null, answers: [] };
+      const said = [await askPicture("kind"), await askPicture("kind")];
+      if (said[0]?.trim().toLowerCase() !== said[1]?.trim().toLowerCase())
+        said.push(await askPicture("kind"));
+      kind = displayKind(said);
+      if (!kind || (kinds && !kinds.includes(kind))) return { kind: null, answers: [] };
     }
     const answers: (string | null)[] = [];
     for (let ask = 0; ask < LIST_ASKS; ask += 1) answers.push(await askPicture("list"));
@@ -65,10 +69,11 @@ async function read(picture: Blob, known: DisplayKind | undefined): Promise<Disp
 
 /**
  * Reads a photo of a device's screen. With no `known` kind the model is asked which it is; with one (the form
- * says, or the person did) only the numbers are asked. It never throws.
+ * says, or the person did) only the numbers are asked. A kind the model names that is not among `kinds` (the
+ * ones switched on here) is as none. It never throws.
  */
-export function readDisplay(picture: Blob, known?: DisplayKind): Promise<DisplayRead> {
-  const mine = turn.then(() => read(picture, known));
+export function readDisplay(picture: Blob, options: ReadOptions = {}): Promise<DisplayRead> {
+  const mine = turn.then(() => read(picture, options));
   turn = mine;
   return mine;
 }
@@ -97,16 +102,41 @@ const watchModel = (watcher: () => void) => {
   return () => void watchers.delete(watcher);
 };
 
+/** Each kind's own switch. */
+const SWITCHES = {
+  cuff: "cuffScan",
+  oximeter: "oximeterScan",
+  thermometer: "thermometerScan",
+  scale: "scaleScan",
+} as const satisfies Record<DisplayKind, FlagName>;
+const NO_KINDS: readonly DisplayKind[] = [];
+/** One list per set of kinds, so a screen that reads it is not drawn again for nothing. */
+const lists = new Map<string, readonly DisplayKind[]>();
+
 /**
- * Can this phone scan a device's screen? Only with the switch on and the phone's own model here; false until the
- * phone has answered, and on every other phone and the web, where the reading is typed as ever.
+ * The kinds of device whose screen this phone can scan: those whose switch is on, and only with the phone's own
+ * model here. None until the phone has answered, and on every other phone and the web, where a reading is typed
+ * as ever.
  */
-export function useCanScanDisplay(): boolean {
-  const flag = useFlag("displayScan");
+export function useDisplayKinds(): readonly DisplayKind[] {
+  const on: Record<DisplayKind, boolean> = {
+    cuff: useFlag(SWITCHES.cuff),
+    oximeter: useFlag(SWITCHES.oximeter),
+    thermometer: useFlag(SWITCHES.thermometer),
+    scale: useFlag(SWITCHES.scale),
+  };
   const model = useSyncExternalStore(
     watchModel,
     () => here === true,
     () => false,
   );
-  return flag && model;
+  if (!model) return NO_KINDS;
+  const kinds = (Object.keys(SWITCHES) as DisplayKind[]).filter((kind) => on[kind]);
+  const key = kinds.join();
+  const list = lists.get(key) ?? kinds;
+  lists.set(key, list);
+  return list;
 }
+
+/** Can this phone scan any device's screen? */
+export const useCanScanDisplay = (): boolean => useDisplayKinds().length > 0;
