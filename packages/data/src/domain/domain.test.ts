@@ -282,6 +282,7 @@ const DOMAIN_EXPORTS = [
   "isTooFarAhead",
   "isUnassigned",
   "isYjsUpdate",
+  "joinStrips",
   "keepRead",
   "keptSchedulesMetadata",
   "keptSchedulesZSchema",
