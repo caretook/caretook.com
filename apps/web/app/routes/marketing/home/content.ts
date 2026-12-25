@@ -2,6 +2,7 @@ import { BRAND } from "../../../components/brand/name";
 
 import { layoutContent } from "../layout/content";
 import type { HeroContent, PageMeta, TourContent, WaitlistDialogContent } from "../sections/types";
+import { easyEntry, easyEntryViews, easyEntryWays } from "../site/easyEntry";
 import { MARKETING_LINKS } from "../site/pages";
 import { HOME_PRICE_PROMISE, PRICE_HEADLINE, PRICE_LINE } from "../site/price";
 
@@ -38,60 +39,13 @@ export const homeContent = {
     tertiary: { label: "Have an access code?", href: MARKETING_LINKS.join },
   } satisfies HeroContent,
 
+  // The words are in `site/easyEntry.ts`, which the Features page shows too.
   tour: {
     id: "see-it",
-    heading: "A look inside Caretook",
-    all: "Explore all features",
-    // The phone's bottom bar: its items, in its order (content.test.ts holds them to it).
-    views: [
-      {
-        id: "timeline",
-        label: "Timeline",
-        body: ["See how every day went, from the morning’s blood pressure reading to the last appointment."],
-        image: {
-          name: "timeline-rows",
-          alt: "Grandma Edie's timeline: a line for today with one overdue todo, her latest blood pressure and one event, then today's entries.",
-        },
-      },
-      {
-        id: "planner",
-        label: "Planner",
-        body: ["Keep appointments and tasks in one place, so everyone knows who's doing what."],
-        image: {
-          name: "planner",
-          alt: "The Planner's upcoming list, todos and events together: groceries to pick up, physical therapy and dinner at Aunt June's today, then a call to the pharmacy and a cardiology follow-up tomorrow, each with who's on it.",
-        },
-      },
-      {
-        id: "jot",
-        label: "Jot",
-        body: ["Say it like you'd text it. Jot files each part where it belongs, once you've checked it."],
-        image: {
-          name: "quick-entry",
-          alt: "Jot with one typed line, read as two entries to save: a note about walking to the mailbox with the walker and a blood pressure reading of 128/76.",
-        },
-      },
-      {
-        id: "medications",
-        label: "Medications",
-        body: ["Know what they take and why, what's due next, and who gave the last dose."],
-        image: {
-          name: "medications",
-          alt: "Grandma Edie's medication schedule for today: the Morning round done, with who gave it, the Evening round next with a Given all button, an eye drop at bedtime, and acetaminophen as needed.",
-        },
-      },
-      {
-        id: "providers",
-        label: "Contacts",
-        body: [
-          "Every doctor, pharmacy, and helper in one list, with a button to call, directions, and your notes.",
-        ],
-        image: {
-          name: "providers",
-          alt: "Grandma Edie's contacts: her pharmacy, her doctors, her home and the people who help, from A to Z, most with a call button.",
-        },
-      },
-    ],
+    heading: easyEntry.heading,
+    intro: easyEntry.lead,
+    all: easyEntry.more,
+    views: easyEntryViews(easyEntryWays),
   } satisfies TourContent,
 
   // Beside the promise: the founders' opening lines (`about/story.ts`) and the link to the rest of it.

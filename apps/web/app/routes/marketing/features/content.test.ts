@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { JOT } from "~/components/quick-entry/quickEntryCopy";
 
+import { GROUP_SECTIONS } from "~/lib/app-shell/groupSections";
+
 import { MARKETING_LINKS, waitlistPath } from "../site/pages";
 import { content as faq } from "../faq/content";
 import { contentEs as faqEs } from "../faq/content.es";
@@ -48,6 +50,24 @@ describe("features content", () => {
       ...("alsoAt" in block ? (block.alsoAt ?? []) : []),
     ]);
     expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("opens with Home's ways in: the same pictures in the same order, in both languages, and Jot only there", () => {
+    for (const [features, home] of [
+      [content, homeContent],
+      [contentEs, homeContentEs],
+    ] as const) {
+      const [first, ...rest] = features.groups;
+      expect(first?.sections.map((s) => s.image)).toEqual(home.tour.views.map((v) => v.image));
+      expect(first?.sections[0]?.id).toBe("quick-entry");
+      expect(rest.flatMap((g) => g.sections.map((s) => s.id))).not.toContain("quick-entry");
+    }
+  });
+
+  // Every part of the app the phone's bottom bar opens is still on the page, now that Home doesn't tour them.
+  it("has the bottom bar's parts", () => {
+    const ids = featureSections.map((s) => s.id);
+    expect(ids).toEqual(expect.arrayContaining(GROUP_SECTIONS.map((s) => s.id)));
   });
 
   // The app calls quick entry Jot, so the marketing pages do too.

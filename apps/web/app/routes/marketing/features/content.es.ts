@@ -2,6 +2,8 @@ import { layoutContentEs } from "../layout/content.es";
 import type { Translated } from "../sections/types";
 import type { FeaturesContent } from "./content";
 
+import { easyEntrySections } from "../site/easyEntry";
+import { easyEntryEs, easyEntryWaysEs } from "../site/easyEntry.es";
 import { waitlistPath, MARKETING_LINKS } from "../site/pages";
 import { PRICE_LINE_ES } from "../site/price";
 
@@ -23,6 +25,14 @@ export const contentEs = {
   },
 
   groups: [
+    // The words are in `site/easyEntry.es.ts`, which Home's tour shows too.
+    {
+      id: "easy-entry",
+      heading: easyEntryEs.heading,
+      navLabel: easyEntryEs.navLabel,
+      intro: easyEntryEs.lead,
+      sections: easyEntrySections(easyEntryWaysEs),
+    },
     {
       id: "the-day",
       heading: "El día a día",
@@ -39,19 +49,6 @@ export const contentEs = {
           image: {
             name: "timeline-rows",
             alt: "La cronología de Grandma Edie en un teléfono: una línea de hoy con una tarea vencida, su última presión arterial y un evento, y después los registros de hoy: un plan para el día, acetaminofén administrado, rigidez en la rodilla, los medicamentos de la mañana y el desayuno.",
-          },
-        },
-        {
-          id: "quick-entry",
-          label: "Jot",
-          // Differs from the English on purpose: outside English, Jot saves one plain note (`jotMode`).
-          heading: "Anótalo con Jot, como lo dirías",
-          paragraphs: [
-            "Escribe una línea, o díctala con tu teléfono, y todo va en un mismo cuadro. Jot lo guarda como una nota en español.",
-          ],
-          image: {
-            name: "quick-entry",
-            alt: "Jot abierto en un teléfono con una línea escrita sobre caminar hasta el buzón con el andador y una presión arterial de 128/76, lista para guardarse como una nota.",
           },
         },
         {

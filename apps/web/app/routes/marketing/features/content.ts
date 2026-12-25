@@ -6,14 +6,15 @@ import type {
   ShowcaseContent,
   ShowcaseGroupContent,
 } from "../sections/types";
+import { easyEntry, easyEntrySections, easyEntryWays } from "../site/easyEntry";
 import { MARKETING_LINKS } from "../site/pages";
 import { PRICE_LINE } from "../site/price";
 
 /**
  * Features page copy. The words are the user's (2026-12-13, B-2060; the
  * Medications tour and the booklet 2026-12-14; an event is an "appointment"
- * here, 2026-12-17): copy them letter for letter, never reword. Change them here; the layout is in the
- * section components and `route.tsx`. Screenshots are named
+ * here, 2026-12-17): copy them letter for letter, never reword. Not yet theirs: the first group's, drafts
+ * in `site/easyEntry.ts`. Change them here; the layout is in the section components and `route.tsx`. Screenshots are named
  * from `site/screenshots.ts`, with alt text saying what each one shows.
  *
  * Every block says only what the app does today, written from its area doc
@@ -32,6 +33,14 @@ export const content = {
   } satisfies PageIntroContent,
 
   groups: [
+    // The words are in `site/easyEntry.ts`, which Home's tour shows too.
+    {
+      id: "easy-entry",
+      heading: easyEntry.heading,
+      navLabel: easyEntry.navLabel,
+      intro: easyEntry.lead,
+      sections: easyEntrySections(easyEntryWays),
+    },
     {
       id: "the-day",
       heading: "Day to day",
@@ -47,18 +56,6 @@ export const content = {
           image: {
             name: "timeline-rows",
             alt: "Grandma Edie's timeline on a phone: a line for today with one overdue todo, her latest blood pressure and one event, then today's entries: a plan for the day, acetaminophen given, a stiff knee, the morning medicines and breakfast.",
-          },
-        },
-        {
-          id: "quick-entry",
-          label: "Jot",
-          heading: "Jot it down the way you’d say it",
-          paragraphs: [
-            "Type a line, or use your phone’s dictation, and it all goes in one box. Jot sorts the vital reading, the symptom, and the note into the right records for you to check.",
-          ],
-          image: {
-            name: "quick-entry",
-            alt: "Jot open on a phone with one typed line, read as two entries to save: a note about walking to the mailbox with the walker and a blood pressure reading of 128/76.",
           },
         },
         {

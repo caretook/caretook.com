@@ -3,6 +3,8 @@ import { BRAND } from "../../../components/brand/name";
 import { layoutContentEs } from "../layout/content.es";
 import type { Translated } from "../sections/types";
 import type { HomeContent } from "./content";
+import { easyEntryViews } from "../site/easyEntry";
+import { easyEntryEs, easyEntryWaysEs } from "../site/easyEntry.es";
 import { MARKETING_LINKS, waitlistPath } from "../site/pages";
 import { HOME_PRICE_PROMISE_ES, PRICE_HEADLINE_ES, PRICE_LINE_ES } from "../site/price";
 
@@ -36,59 +38,13 @@ export const homeContentEs = {
     tertiary: { label: "¿Tienes un código de acceso?", href: MARKETING_LINKS.join },
   },
 
+  // The words are in `site/easyEntry.es.ts`, which the Features page shows too.
   tour: {
     id: "see-it",
-    heading: "Conoce Caretook",
-    all: "Ver todas las funciones",
-    views: [
-      {
-        id: "timeline",
-        label: "Cronología",
-        body: ["Mira cómo fue cada día, desde la presión de la mañana hasta la última cita."],
-        image: {
-          name: "timeline-rows",
-          alt: "La cronología de Grandma Edie: una línea de hoy con una tarea vencida, su última presión arterial y un evento, y después los registros de hoy.",
-        },
-      },
-      {
-        id: "planner",
-        label: "Planificador",
-        body: ["Organiza citas y tareas en un solo lugar, para que todos sepan quién hace qué."],
-        image: {
-          name: "planner",
-          alt: "La lista de próximos del Planificador, con tareas y eventos juntos: recoger víveres, fisioterapia y una cena en casa de la tía June hoy, y mañana una llamada a la farmacia y un control de cardiología, cada uno con quién se encarga.",
-        },
-      },
-      {
-        id: "jot",
-        label: "Jot",
-        body: ["Dilo como lo escribirías en un mensaje. Jot lo guarda como una nota."],
-        image: {
-          name: "quick-entry",
-          alt: "Jot con una línea escrita sobre caminar hasta el buzón con el andador y una presión arterial de 128/76, lista para guardarse como una nota.",
-        },
-      },
-      {
-        id: "medications",
-        label: "Medicamentos",
-        body: ["Ten claro qué toma y por qué, qué dosis sigue y quién dio la última."],
-        image: {
-          name: "medications",
-          alt: "El horario de medicamentos de hoy de Grandma Edie: la ronda de la mañana ya dada, con quién la dio, la de la noche a continuación con un botón de Todo dado, unas gotas para los ojos a la hora de dormir y acetaminofén según necesidad.",
-        },
-      },
-      {
-        id: "providers",
-        label: "Contactos",
-        body: [
-          "Médicos, farmacias y ayudantes en una sola lista, con un botón para llamar, cómo llegar y tus notas.",
-        ],
-        image: {
-          name: "providers",
-          alt: "Los contactos de Grandma Edie: su farmacia, sus médicos, su casa y las personas que ayudan, de la A a la Z, casi todos con un botón para llamar.",
-        },
-      },
-    ],
+    heading: easyEntryEs.heading,
+    intro: easyEntryEs.lead,
+    all: easyEntryEs.more,
+    views: easyEntryViews(easyEntryWaysEs),
   },
 
   story: { link: "Nuestra historia" },

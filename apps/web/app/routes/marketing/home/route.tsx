@@ -67,11 +67,12 @@ function HomePage() {
         <ProductTour
           id={words.tour.id}
           heading={words.tour.heading}
+          intro={words.tour.intro}
           views={words.tour.views}
           layout="home"
           footer={
             <Link
-              to={pagePath("features", language)}
+              to={`${pagePath("features", language)}#the-day`}
               className="inline-flex min-h-11 items-center text-base font-semibold text-primary-ink hover:underline min-[901px]:-mt-2"
             >
               {words.tour.all} →

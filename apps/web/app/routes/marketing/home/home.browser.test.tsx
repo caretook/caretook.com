@@ -179,6 +179,7 @@ test("on a phone the old section links land at the tour, and the story and the p
   expect(lead?.left).toBe(descriptor?.left);
   expect(lead?.top ?? 0).toBeGreaterThan(descriptor?.bottom ?? Infinity);
 
+  expect(document.querySelectorAll("[data-track]"), "one tour").toHaveLength(1);
   const tour = document.getElementById(homeContent.tour.id);
   for (const id of ["what-it-helps-with", "how-it-works"]) {
     const target = document.getElementById(id);
@@ -218,10 +219,13 @@ test.each([
   ["/", homeContent],
   ["/es", homeContentEs],
 ] as const)(
-  "at %s the tour's switches all fit on one row, on phones and beside the pictures",
+  "at %s the tour's switches all fit on one row, on phones and beside the pictures, and its link goes past the first group of Features",
   async (url, words) => {
     await openMarketing(url, { width: 320 });
     const row = await found(() => document.querySelector(`#${words.tour.id} [aria-pressed]`)?.parentElement);
+    // Under the tour, the link past what it showed: Features at its second group, in the page's language.
+    const more = [...document.querySelectorAll(`#${words.tour.id} a`)].map(hrefOf);
+    expect(more).toEqual([`${url === "/" ? "" : url}/features#the-day`]);
     expect([...row.children].map((el) => el.textContent)).toEqual(words.tour.views.map((v) => v.label));
     for (const width of [320, 390, 901, 1280]) {
       await page.viewport(width, 900);

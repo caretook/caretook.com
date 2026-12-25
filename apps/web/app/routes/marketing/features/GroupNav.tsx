@@ -10,7 +10,13 @@ import { useRowInSight } from "../sections/useTrack";
  * scroll, however the page got there. Hash `Link`s, not `<a href="#…">`
  * (marketing.md: a native hash jump confuses `ScrollRestoration`).
  */
-export function GroupNav({ groups, label }: { groups: { id: string; heading: string }[]; label: string }) {
+export function GroupNav({
+  groups,
+  label,
+}: {
+  groups: { id: string; heading: string; navLabel?: string }[];
+  label: string;
+}) {
   const current = useGroupInView(groups);
   const row = useRowInSight<HTMLUListElement>(current);
   return (
@@ -29,7 +35,7 @@ export function GroupNav({ groups, label }: { groups: { id: string; heading: str
               aria-current={i === current ? "location" : undefined}
               className="block border-b-[3px] border-transparent py-4 text-base font-[550] whitespace-nowrap hover:border-current hover:text-primary-ink focus-visible:-outline-offset-2 aria-[current]:border-current aria-[current]:text-primary-ink"
             >
-              {group.heading}
+              {group.navLabel ?? group.heading}
             </Link>
           </li>
         ))}

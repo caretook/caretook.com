@@ -3,6 +3,7 @@ import { expect, test } from "vitest";
 import { found } from "../../../../test/found";
 import { layoutContentEs } from "../layout/content.es";
 import { goTo, openMarketing, scrollsSideways } from "../marketingWorld";
+import type { ShowcaseGroupContent } from "../sections/types";
 import { content, featureSections } from "./content";
 import { contentEs } from "./content.es";
 
@@ -12,6 +13,7 @@ import { contentEs } from "./content.es";
 
 const groupOf = (section: string) =>
   content.groups.find((g) => g.sections.some((s) => s.id === section))?.id ?? "";
+const barName = (group?: ShowcaseGroupContent) => group?.navLabel ?? group?.heading;
 const top = (el: Element) => el.getBoundingClientRect().top;
 
 test("at 1280: a link to each group, every id once and inside its group, headings in order, and all the text", async () => {
@@ -31,7 +33,8 @@ test("at 1280: a link to each group, every id once and inside its group, heading
     const block = document.getElementById(id);
     expect(block?.tagName, `block #${id}`).toBe("SECTION");
     expect(block?.querySelectorAll("h2"), `one h2 in #${id}`).toHaveLength(1);
-    expect(links[i]?.textContent).toBe(block?.querySelector("h2")?.textContent);
+    expect(block?.querySelector("h2")?.textContent).toBe(content.groups[i]?.heading);
+    expect(links[i]?.textContent, "the bar's short name, else the heading").toBe(barName(content.groups[i]));
     expect(block?.querySelectorAll("ul, ol"), `no list in #${id}`).toHaveLength(0);
   }
 
@@ -59,10 +62,10 @@ test("at 1280: a link to each group, every id once and inside its group, heading
   // The link of the group being read is marked, down the page and back up.
   const current = () =>
     links.filter((a) => a.getAttribute("aria-current") === "location").map((a) => a.textContent);
-  expect(current()).toEqual([content.groups[0]?.heading]);
-  for (const { id, heading } of [...content.groups].reverse()) {
-    document.getElementById(id)?.scrollIntoView();
-    await expect.poll(current).toEqual([heading]);
+  expect(current()).toEqual([barName(content.groups[0])]);
+  for (const group of [...content.groups].reverse()) {
+    document.getElementById(group.id)?.scrollIntoView();
+    await expect.poll(current).toEqual([barName(group)]);
   }
 });
 
@@ -85,6 +88,10 @@ test("at 420 an old link opens its view, below what sticks to the top", async ()
       .poll(() => Math.abs(top(group) - sticky.getBoundingClientRect().bottom), { message: id })
       .toBeLessThan(4);
   };
+  await goTo("/features#quick-entry");
+  await lands("quick-entry", "quick-entry");
+  await goTo("/features#the-day");
+  await lands("the-day", "timeline");
   await goTo("/features#calendars");
   await lands("calendars", "planner");
   await goTo("/features#medications");

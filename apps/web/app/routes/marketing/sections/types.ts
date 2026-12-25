@@ -68,6 +68,8 @@ export type ShowcaseContent = {
 export type ShowcaseGroupContent = {
   id: string;
   heading: string;
+  /** The page's bar's words for it, where the heading is too long. */
+  navLabel?: string;
   intro?: string;
   sections: ShowcaseContent[];
 };
@@ -86,11 +88,12 @@ export type TourView = {
   alsoAt?: string[];
 };
 
-/** Home's look inside the app. */
+/** Home's product tour. */
 export type TourContent = {
   id: string;
   heading: string;
-  /** The link to the Features page. */
+  intro: string;
+  /** The link to the rest of the Features page. */
   all: string;
   views: TourView[];
 };
