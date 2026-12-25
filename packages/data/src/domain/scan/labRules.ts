@@ -3129,8 +3129,15 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
   /** Whether a range stands alone, in numbers or words or after a label, before the first row from `at` on. */
   const rangeOver = (at: number, from: Table) => {
     for (let k = at; k < rows.length && pageOf(k) === pageOf(at) && !tables[k]; k++) {
-      if (tableRow(rows[k]!, from).some(({ values }) => !!values.name)) return false;
       const line = fold(rows[k]!.text);
+      // A range in words after whose it is ("Adult: Negative"): no row of a test, though it reads like one.
+      if (
+        rows[k]!.cells.length === 1 &&
+        /^[^:\d]+:\s*\S/.test(line) &&
+        isWhole(RESULT_WORDS, line.replace(/^[^:]+:\s*/, ""))
+      )
+        return true;
+      if (tableRow(rows[k]!, from).some(({ values }) => !!values.name)) return false;
       if (
         rows[k]!.cells.length === 1 &&
         (RANGE_ALONE.test(line) ||

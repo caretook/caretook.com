@@ -3513,6 +3513,10 @@ describe("what a second reader set to break the ordinary-report rules found", ()
         "Total Protein\t7.0 g/dL",
       ),
     ).toEqual([]);
+    // The same in words: the range under the row is nobody's for sure either.
+    expect(
+      ticked(D, "Test\tResult", "Reference Range", "Adult: Negative", "HIV Antibody\tNegative", "Positive"),
+    ).toEqual([]);
     // An arrow apart from its word, after a result's own label, is a value still.
     expect(
       rows(
