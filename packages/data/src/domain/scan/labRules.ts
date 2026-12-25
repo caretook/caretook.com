@@ -275,6 +275,14 @@ function datesIn(rows: readonly PageRow[]): Dated[] {
           // starts its cell, follows a date or a number, or has a colon before its date.
           const starts = inLine.index + (/^\p{L}/u.test(inLine[0]) ? 0 : 1);
           const before = inLine.input.slice(0, starts).trim();
+          // "Obtained", "taken" and "tomada" right after other words in their cell say what was obtained or
+          // taken ("Consent obtained:", "Blood pressure taken:", "Dosis tomada:"): no day of a sample.
+          if (
+            /^(?:obtained|taken|tomad[oa])/.test(inLine[0].replace(/^[^\p{L}]+/u, "")) &&
+            /\p{L}$/u.test(before) &&
+            !cells.some((_, k) => cells.slice(0, k).join(" ").trim() === before)
+          )
+            continue;
           const raw = lower(row.text);
           const dated = raw.indexOf(inLine[1]!);
           const cased = row.text.normalize("NFD").replace(/\p{M}/gu, "").replace(/\s+/g, " ");

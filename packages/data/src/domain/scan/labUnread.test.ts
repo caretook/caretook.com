@@ -3721,6 +3721,7 @@ describe("more wordings of the day a sample was taken", () => {
       "Date Obtained 03/14/2026 08:15 AM",
       "Collect Date: 03/14/2026",
       "Tomada el: 14/03/2026",
+      "Sample taken: 03/14/2026",
     ])
       expect(
         readAsIs(pastedText(`${said}\nTest\tResult\tUnits\tReference Range\nGlucose\t95\tmg/dL\t70-99`)).map(
@@ -3731,7 +3732,16 @@ describe("more wordings of the day a sample was taken", () => {
   });
 
   it("when it was ordered, seen or resulted is no day of taking", () => {
-    for (const said of ["Order Date: 03/14/2026", "Visit Date: 03/14/2026", "Date of Service: 03/14/2026"])
+    for (const said of [
+      "Order Date: 03/14/2026",
+      "Visit Date: 03/14/2026",
+      "Date of Service: 03/14/2026",
+      // What was obtained or taken is no sample.
+      "Consent obtained: 03/14/2026",
+      "Results obtained: 03/14/2026",
+      "Blood pressure taken: 03/14/2026",
+      "Dosis tomada: 14/03/2026",
+    ])
       expect(
         readAsIs(
           pastedText(`${said}\nTest\tResult\tUnits\tReference Range\nGlucose\t95\tmg/dL\t70-99`),
