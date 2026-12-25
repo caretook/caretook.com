@@ -73,7 +73,16 @@ class Dictation: CAPPlugin, CAPBridgedPlugin {
             do {
                 guard await AVAudioApplication.requestRecordPermission() else { throw DictationFailure.denied }
                 guard mine == self.turn else { throw DictationFailure.failed }
-                let take = try await DictationTake.ready(names: names)
+                // Apple's speech files may have to be fetched, and a fetch can hang: past the limit the person
+                // is told it isn't ready, and the fetch goes on for the next tap.
+                let take: DictationTake
+                do {
+                    take = try await limited(DictationTake.readyPatience, stops: false) {
+                        try await DictationTake.ready(names: names)
+                    }
+                } catch {
+                    throw DictationFailure.unready
+                }
                 guard mine == self.turn else { throw DictationFailure.failed }
                 take.onPreview = { [weak self] text in
                     guard let self, mine == self.turn else { return }
@@ -221,6 +230,8 @@ private final class DictationTake {
     static let tail = 0.6
     /// The longest a take runs, in seconds.
     static let limit = 60.0
+    /// The longest a start waits for the phone's speech files, in seconds.
+    static let readyPatience = 15.0
     /// The longest the hearing after a stop may take, in seconds.
     static let patience = 20.0
 
@@ -539,8 +550,11 @@ private final class Words: @unchecked Sendable {
     var text: String { lock.withLock { finished + unfinished.map(\.text).joined() } }
 }
 
-/// Runs work with a limit in seconds; past it, it throws at once and the work is told to stop.
-private func limited<T: Sendable>(_ seconds: Double, _ work: @escaping @Sendable () async throws -> T) async throws -> T {
+/// Runs work with a limit in seconds; past it, it throws at once and the work is told to stop (or, with
+/// `stops` false, left to end by itself, its answer dropped).
+private func limited<T: Sendable>(
+    _ seconds: Double, stops: Bool = true, _ work: @escaping @Sendable () async throws -> T
+) async throws -> T {
     let answer = FirstAnswer<T>()
     return try await withCheckedThrowingContinuation { continuation in
         answer.wait(continuation)
@@ -550,7 +564,7 @@ private func limited<T: Sendable>(_ seconds: Double, _ work: @escaping @Sendable
         Task {
             try? await Task.sleep(for: .seconds(seconds))
             answer.give(.failure(DictationFailure.failed))
-            task.cancel()
+            if stops { task.cancel() }
         }
     }
 }

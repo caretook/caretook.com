@@ -249,6 +249,30 @@ describe("Jot's microphone", () => {
     expect(phone.open).toBeNull();
   });
 
+  test("a start still waiting on the phone: closing the box gives it up there, and no microphone opens", async () => {
+    await open();
+    let ready = () => {};
+    const waits = new Promise<void>((resolve) => (ready = resolve));
+    phone.ready = waits;
+    await userEvent.click(speak());
+    await expect.element(page.getByText(words.starting)).toBeVisible();
+    await cleanup();
+    await expect.poll(() => phone.cancelled).toBe(1);
+    // The phone's start, which waited on the same promise first, has answered by the time this does.
+    ready();
+    await waits;
+    await Promise.resolve();
+    expect(phone.open).toBeNull();
+  });
+
+  test("speech files that aren't on the phone yet: it says to try again in a minute", async () => {
+    await open();
+    phone.refuses = "unready";
+    await userEvent.click(speak());
+    await expect.element(page.getByText(words.unready)).toBeVisible();
+    await expect.element(speak()).toBeEnabled();
+  });
+
   test("opening the scan, which covers the box, ends a take and keeps nothing", async () => {
     setFlagOverride("listScan", true);
     await open();
