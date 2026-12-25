@@ -102,6 +102,31 @@ test("nothing is sent unless the app made the set's folder and guards it", () =>
   for (const phone of [none, roots, open]) expect(Object.keys(phone.held).length).toBeLessThanOrEqual(1);
 });
 
+test("a set of made-up pages is sent as its pictures alone, and the text reader's answers come back", () => {
+  const dir = temp();
+  const folder = setFolder(dir, "typical-labs");
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, "L01Table.png"), Buffer.from([1]));
+  writeFileSync(join(folder, "page-two.jpg"), Buffer.from([2]));
+  writeFileSync(join(folder, "notes.txt"), "not a page");
+  writeFileSync(join(folder, "L01Table.text.json"), "{}");
+  const on = "Library/Application Support/display-try/text-sets/typical-labs";
+  const phone = phoneWith({ [`${on}/L01Table.png`]: Buffer.from([1]) });
+  expect(sendSet(phone.run, { id: "p" }, dir, "typical-labs")).toEqual({
+    pictures: 2,
+    sent: 1,
+    onPhone: 2,
+  });
+  expect(Object.keys(phone.held).sort()).toEqual([`${on}/L01Table.png`, `${on}/page-two.jpg`]);
+  phone.held[`${on}/page-two.text.json`] = Buffer.from(JSON.stringify({ kind: "caretook-still-text" }));
+  phone.held[`${on}/page-two.full.text.json`] = Buffer.from("{}");
+  phone.held[`${on}/page-two.model.json`] = Buffer.from("{}");
+  expect(fetchSet(phone.run, { id: "p" }, dir, "typical-labs", temp())).toEqual({ answers: 2 });
+  expect(JSON.parse(readFileSync(join(folder, "page-two.text.json"), "utf8")).kind).toBe(
+    "caretook-still-text",
+  );
+});
+
 test("the answers are fetched beside the pictures and read with them", () => {
   const dir = temp();
   aSet(dir);

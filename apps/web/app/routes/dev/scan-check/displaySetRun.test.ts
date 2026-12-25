@@ -1,23 +1,25 @@
-import type { DisplaySetsPlugin, SetAnswers, SetAsker } from "./displaySetRun";
+import type { DisplaySetsPlugin, SetAnswers, SetAsker, TextAnswers } from "./displaySetRun";
 
 import { describe, expect, it } from "vitest";
-import { doneLine, readSet } from "./displaySetRun";
+import { doneLine, readSet, readTextSet } from "./displaySetRun";
 
 // Every answer here is made up, and a made-up string stands for a picture.
 const A = "0f8fad5b-d9cb-469f-a165-70867728950e";
 const B = "7c9e6679-7425-40de-944b-e07fc1f90ae7";
 
 function phone(waiting: string[], pictures = waiting.length, missing: string[] = []) {
-  const kept = new Map<string, SetAnswers>();
+  const kept = new Map<string, SetAnswers | TextAnswers>();
+  const asked: unknown[] = [];
   const awake: boolean[] = [];
   const plugin: DisplaySetsPlugin = {
-    pictures: () => Promise.resolve({ pictures, waiting }),
+    pictures: (options) => Promise.resolve((asked.push(options.answers), { pictures, waiting })),
     picture: ({ id }) =>
       Promise.resolve(missing.includes(id) ? { failed: "photo" } : { data: `picture ${id}`, device: "cuff" }),
-    keep: ({ id, answers }) => Promise.resolve({ ok: true as const, set: kept.set(id, answers) }),
+    keep: ({ id, said, answers }) =>
+      Promise.resolve((asked.push(answers), { ok: true as const, set: kept.set(id, said) })),
     awake: ({ on }) => Promise.resolve(void awake.push(on)),
   };
-  return { plugin, kept, awake };
+  return { plugin, kept, awake, asked };
 }
 
 /** A reader whose asks take a second each; `silent` names pictures it says nothing of. */
@@ -95,5 +97,41 @@ describe("reading a set with the app's own reader", () => {
     expect(await readSet(unguarded, reader().asker, "display-try/photos", hooks)).toEqual({
       failed: "backup",
     });
+  });
+});
+
+describe("reading a set of made-up pages with the still reader", () => {
+  it("keeps each page's whole answer with its seconds, a failed read too, under the text mark", async () => {
+    const { plugin, kept, awake, asked } = phone(["page-one", "page-two", "page-three"], 4);
+    let clock = 0;
+    const read = (data: string) => {
+      clock += 2;
+      if (data.endsWith("page-three")) return Promise.reject(new Error("gone"));
+      if (data.endsWith("page-two")) return Promise.resolve({ failed: "unreadable" });
+      return Promise.resolve({ lines: [{ text: "Made-up line", tilt: 0.1, confidence: 0.9 }], barcodes: [] });
+    };
+    const done = await readTextSet(plugin, { read, now: () => clock }, "folder", hooks);
+    expect(done).toEqual({
+      pictures: 4,
+      skipped: 1,
+      read: 2,
+      failures: 1,
+      unread: 1,
+      unwritten: 0,
+      seconds: 4,
+      stopped: false,
+    });
+    expect(kept.get("page-one")).toEqual({
+      kind: "caretook-still-text",
+      asks: "read-picture-1",
+      seconds: 2,
+      read: { lines: [{ text: "Made-up line", tilt: 0.1, confidence: 0.9 }], barcodes: [] },
+    });
+    expect(kept.get("page-two")).toMatchObject({ read: { failed: "unreadable" } });
+    expect(kept.has("page-three")).toBe(false);
+    expect(asked).toEqual(["text", "text", "text"]);
+    expect(awake).toEqual([true, false]);
+    await readTextSet(plugin, { read, now: () => clock }, "folder", hooks, "full.text");
+    expect(asked.slice(3)).toEqual(["full.text", "full.text", "full.text"]);
   });
 });

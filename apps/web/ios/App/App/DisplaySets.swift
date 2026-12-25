@@ -8,6 +8,9 @@ import UIKit
 /// app's own reader (DisplayPhoto.swift) and gives the answers back to be written beside the picture, for the Mac
 /// to fetch and score (scripts/scan-check/displaySets.mjs). Everything stays in a folder the phone has confirmed
 /// is out of its backups (DisplayTry.guarded). It never logs, and a failure answers its kind only.
+/// A set of made-up pages is read the same way by the app's still reader (TextCapture.readPicture, called by
+/// the page), its answers kept as `<name>.text.json` (the page cut to the app's size) and
+/// `<name>.full.text.json` (the picture as it is).
 @objc(DisplaySets)
 class DisplaySets: CAPPlugin, CAPBridgedPlugin {
     let identifier = "DisplaySets"
@@ -22,7 +25,18 @@ class DisplaySets: CAPPlugin, CAPBridgedPlugin {
     private let work = DispatchQueue(label: "display-sets", qos: .userInitiated)
 
     private static func isId(_ id: String) -> Bool {
-        id.range(of: "^[0-9a-f-]{36}$", options: .regularExpression) != nil
+        id.range(of: "^[A-Za-z0-9-]{1,64}$", options: .regularExpression) != nil
+    }
+
+    /// The two files of answers a picture may have beside it: the model's, the still reader's.
+    private static func answersName(_ call: CAPPluginCall) -> String {
+        let named = call.getString("answers") ?? ""
+        return ["text", "full.text"].contains(named) ? named : "model"
+    }
+
+    private static func pictureFile(_ folder: URL, _ id: String) -> URL? {
+        ["jpg", "png"].map { folder.appendingPathComponent("\(id).\($0)") }
+            .first { FileManager.default.fileExists(atPath: $0.path) }
     }
 
     private static func json(_ file: URL) -> [String: Any]? {
@@ -37,17 +51,21 @@ class DisplaySets: CAPPlugin, CAPBridgedPlugin {
         let name = call.getString("folder") ?? ""
         let asks = call.getString("asks") ?? ""
         let kind = call.getString("kind") ?? ""
+        let answers = Self.answersName(call)
         work.async {
             guard let folder = DisplayTry.guarded(name) else { return call.resolve(["failed": "backup"]) }
             let names = ((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []).sorted()
             var all: [String] = []
             var waiting: [String] = []
-            for name in names where name.hasSuffix(".jpg") && !name.hasSuffix(".original.jpg") {
+            for name in names
+            where (name.hasSuffix(".jpg") || name.hasSuffix(".png")) && !name.hasSuffix(".original.jpg") {
                 let id = String(name.dropLast(4))
-                guard Self.isId(id), Self.json(folder.appendingPathComponent("\(id).json")) != nil
+                // A display picture has a note saying its device; a made-up page needs none.
+                guard Self.isId(id),
+                    answers != "model" || Self.json(folder.appendingPathComponent("\(id).json")) != nil
                 else { continue }
                 all.append(id)
-                let said = Self.json(folder.appendingPathComponent("\(id).model.json"))
+                let said = Self.json(folder.appendingPathComponent("\(id).\(answers).json"))
                 if said?["kind"] as? String != kind || said?["asks"] as? String != asks { waiting.append(id) }
             }
             call.resolve(["pictures": all.count, "waiting": waiting])
@@ -60,25 +78,27 @@ class DisplaySets: CAPPlugin, CAPBridgedPlugin {
         let id = call.getString("id") ?? ""
         work.async {
             guard let folder = DisplayTry.guarded(name) else { return call.resolve(["failed": "backup"]) }
-            guard Self.isId(id), let data = try? Data(contentsOf: folder.appendingPathComponent("\(id).jpg"))
+            guard Self.isId(id), let file = Self.pictureFile(folder, id), let data = try? Data(contentsOf: file)
             else { return call.resolve(["failed": "photo"]) }
             let note = Self.json(folder.appendingPathComponent("\(id).json"))
             call.resolve(["data": data.base64EncodedString(), "device": note?["device"] as? String ?? ""])
         }
     }
 
-    /// Writes the page's `answers` for the picture `id` beside it, as `<id>.model.json`. Answers `ok` or `failed`.
+    /// Writes what the page was told of the picture `id` (`said`) beside it, as `<id>.model.json` or
+    /// `<id>.text.json` or `<id>.full.text.json`. Answers `ok` or `failed`.
     @objc func keep(_ call: CAPPluginCall) {
         let name = call.getString("folder") ?? ""
         let id = call.getString("id") ?? ""
-        let answers = call.getObject("answers") ?? [:]
+        let said = call.getObject("said") ?? [:]
+        let answers = Self.answersName(call)
         work.async {
             guard let folder = DisplayTry.guarded(name) else { return call.resolve(["failed": "backup"]) }
-            guard Self.isId(id), let data = try? JSONSerialization.data(withJSONObject: answers)
+            guard Self.isId(id), let data = try? JSONSerialization.data(withJSONObject: said)
             else { return call.resolve(["failed": "name"]) }
             do {
                 try data.write(
-                    to: folder.appendingPathComponent("\(id).model.json"),
+                    to: folder.appendingPathComponent("\(id).\(answers).json"),
                     options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
                 call.resolve(["ok": true])
             } catch {

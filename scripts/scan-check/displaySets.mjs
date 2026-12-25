@@ -10,6 +10,10 @@
 //   pnpm scan:display-sets --send <set>    (copies what the phone lacks)
 //   pnpm scan:display-sets --fetch <set>   (the answers, always again)
 //   pnpm scan:display-sets --score <set>   (counts only)
+//
+// The same send and fetch serve the sets of MADE-UP pages (`pages` names them all: `page-sets/` and `text-sets/` here, any
+// `<name>.jpg` or `.png`) that the label check reads with the app's still reader: `--fetch` brings each page's
+// whole answer back as `<name>.text.json` (cut to the app's size) and `<name>.full.text.json` (as the picture is). They have no score here.
 
 import {
   chmodSync,
@@ -29,6 +33,9 @@ import {
   DISPLAY_SETS,
   SET_KIND_ASKS,
   SET_LIST_ASKS,
+  TEXT_SET_NAMES,
+  TEXT_SETS,
+  TEXT_SETS_ALL,
 } from "../../apps/web/app/routes/dev/scan-check/displaySetNames.ts";
 import {
   DISPLAY_FIELDS,
@@ -49,11 +56,16 @@ const TRUTH_FILE = "truth.json";
 /** The card's bar: the numbers show within this many seconds of the photo. */
 export const SECONDS_BAR = 10;
 
+const isText = (set) => TEXT_SET_NAMES.includes(set);
 const known = (set) => {
+  if (isText(set)) return TEXT_SETS[set];
   if (!DISPLAY_SET_NAMES.includes(set))
-    throw new Error(`no such set: one of ${DISPLAY_SET_NAMES.join(", ")}`);
+    throw new Error(`no such set: one of ${[...DISPLAY_SET_NAMES, ...TEXT_SET_NAMES].join(", ")}`);
   return DISPLAY_SETS[set];
 };
+/** A made-up page's picture, and the still reader's answer for one. */
+const isPageName = (name) => /^[A-Za-z0-9-]{1,64}\.(jpg|png)$/.test(name);
+const isTextName = (name) => /^[A-Za-z0-9-]{1,64}(\.full)?\.text\.json$/.test(name);
 
 /** A set's folder here; only a set the label check has a button for. */
 export const setFolder = (dir, set) => join(dir, known(set).mac);
@@ -69,9 +81,9 @@ export function sendSet(run, phone, dir, set) {
   const folder = setFolder(dir, set);
   const mine = namesIn(folder).filter((name) => !isModelName(name) && !name.endsWith(".original.jpg"));
   const ids = mine.filter((name) => name.endsWith(".jpg")).map((name) => name.slice(0, 36));
-  const whole = mine.filter(
-    (name) => ids.includes(name.slice(0, 36)) && mine.includes(`${name.slice(0, 36)}.json`),
-  );
+  const whole = isText(set)
+    ? (existsSync(folder) ? readdirSync(folder) : []).filter(isPageName).sort()
+    : mine.filter((name) => ids.includes(name.slice(0, 36)) && mine.includes(`${name.slice(0, 36)}.json`));
   // Only into a folder the APP made and guards: a folder this copy made would be root's on the phone, and the
   // app could neither keep it out of the backups nor write its answers there.
   let made = null;
@@ -99,7 +111,11 @@ export function sendSet(run, phone, dir, set) {
   }
   // By the phone's own list, never by a tap: what the folder holds now.
   const now = filesOnPhone(run, phone, phoneFolder(set)) ?? [];
-  return { pictures: whole.length / 2, sent, onPhone: whole.filter((name) => now.includes(name)).length };
+  return {
+    pictures: isText(set) ? whole.length : whole.length / 2,
+    sent,
+    onPhone: whole.filter((name) => now.includes(name)).length,
+  };
 }
 
 /** Fetches the phone's answers for a set, each time again. Says how many came. */
@@ -108,7 +124,8 @@ export function fetchSet(run, phone, dir, set, temp) {
   const listed = filesOnPhone(run, phone, phoneFolder(set));
   if (!listed) return { answers: null };
   let answers = 0;
-  for (const name of listed.filter((one) => isPhotoName(one) && isModelName(one))) {
+  const wanted = isText(set) ? isTextName : (one) => isPhotoName(one) && isModelName(one);
+  for (const name of listed.filter(wanted)) {
     const file = join(temp, name);
     copyFromPhone(run, phone, `${phoneFolder(set)}/${name}`, file);
     mkdirSync(folder, { recursive: true, mode: 0o700 });
@@ -266,11 +283,37 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [mode, set] = process.argv.slice(2);
   try {
     const dir = recordingsDir();
-    if (mode === "--score") console.log(reportSet(dir, set));
-    else if (mode === "--send") {
+    if (set === TEXT_SETS_ALL && mode !== "--score") {
+      const phone = connectedPhone(runQuiet);
+      for (const one of TEXT_SET_NAMES) {
+        try {
+          if (mode === "--send") {
+            const { pictures, sent, onPhone } = sendSet(runQuiet, phone, dir, one);
+            console.log(
+              `${one}: ${pictures} pages here, ${sent} sent, ${onPhone} on the phone by its own list`,
+            );
+          } else if (mode === "--fetch") {
+            await withTempDir(dir, (temp) => {
+              const { answers } = fetchSet(runQuiet, phone, dir, one, temp);
+              console.log(
+                answers === null
+                  ? `${one}: no such folder on the phone yet`
+                  : `${one}: ${answers} answers fetched`,
+              );
+            });
+          } else throw new Error("usage: --send <set> | --fetch <set> | --score <set>");
+        } catch (error) {
+          console.error(error.message);
+          process.exitCode = 1;
+        }
+      }
+    } else if (mode === "--score") {
+      if (isText(set)) throw new Error(`${set} is a set of pages: its answers are fetched, not scored here`);
+      console.log(reportSet(dir, set));
+    } else if (mode === "--send") {
       const { pictures, sent, onPhone } = sendSet(runQuiet, connectedPhone(runQuiet), dir, set);
       console.log(
-        `${set}: ${pictures} pictures here, ${sent} files sent, ${onPhone} of ${pictures * 2} files on the phone by its own list`,
+        `${set}: ${pictures} pictures here, ${sent} files sent, ${onPhone} of ${isText(set) ? pictures : pictures * 2} files on the phone by its own list`,
       );
     } else if (mode === "--fetch") {
       const phone = connectedPhone(runQuiet);

@@ -1,4 +1,11 @@
-import { DISPLAY_ANSWERS_ASKS, DISPLAY_ANSWERS_KIND, SET_KIND_ASKS, SET_LIST_ASKS } from "./displaySetNames";
+import {
+  DISPLAY_ANSWERS_ASKS,
+  DISPLAY_ANSWERS_KIND,
+  SET_KIND_ASKS,
+  SET_LIST_ASKS,
+  TEXT_ANSWERS_ASKS,
+  TEXT_ANSWERS_KIND,
+} from "./displaySetNames";
 
 // The read of a set of display pictures by the app's own reader, a picture at a time: the label check's plugin
 // hands each picture's file over (ios/App/App/DisplaySets.swift), the app's own plugin holds it and is asked
@@ -11,9 +18,15 @@ export type DisplaySetsPlugin = {
     folder: string;
     kind: string;
     asks: string;
+    answers?: TextWay;
   }): Promise<{ pictures: number; waiting: string[] } | Failed>;
   picture(options: { folder: string; id: string }): Promise<{ data: string; device: string } | Failed>;
-  keep(options: { folder: string; id: string; answers: SetAnswers }): Promise<{ ok: true } | Failed>;
+  keep(options: {
+    folder: string;
+    id: string;
+    said: SetAnswers | TextAnswers;
+    answers?: TextWay;
+  }): Promise<{ ok: true } | Failed>;
   awake(options: { on: boolean }): Promise<void>;
 };
 
@@ -107,7 +120,7 @@ export async function readSet(
       const kept = await plugin.keep({
         folder,
         id,
-        answers: {
+        said: {
           kind: DISPLAY_ANSWERS_KIND,
           asks: DISPLAY_ANSWERS_ASKS,
           device: picture.device,
@@ -124,6 +137,82 @@ export async function readSet(
   } finally {
     await plugin.awake({ on: false }).catch(() => undefined);
   }
+}
+
+/**
+ * The app's still reader over one picture's file, as a photo from the camera roll goes (made ready, then read):
+ * its whole answer as the phone gave it, or null when the file couldn't be made ready or the call threw.
+ */
+/** Which read of a page: cut to the app's size as the app does (`text`), or the picture as it is (`full.text`). */
+export type TextWay = "text" | "full.text";
+export type TextReader = { read(base64: string): Promise<Record<string, unknown> | null>; now(): number };
+export type TextAnswers = {
+  kind: typeof TEXT_ANSWERS_KIND;
+  asks: typeof TEXT_ANSWERS_ASKS;
+  seconds: number;
+  /** The reader's answer, whole: its lines (text, box, tilt, confidence) and barcodes, or its `failed`. */
+  read: Record<string, unknown>;
+};
+
+/**
+ * Reads every page of `folder` still to read with the still reader, the screen kept on, and keeps each answer
+ * under `way`'s name.
+ */
+export async function readTextSet(
+  plugin: DisplaySetsPlugin,
+  reader: TextReader,
+  folder: string,
+  hooks: { say(line: string): void; left(): boolean },
+  way: TextWay = "text",
+): Promise<SetDone> {
+  await plugin.awake({ on: true }).catch(() => undefined);
+  try {
+    const mark = { folder, kind: TEXT_ANSWERS_KIND, asks: TEXT_ANSWERS_ASKS, answers: way } as const;
+    const first = await plugin.pictures(mark);
+    if ("failed" in first) return first;
+    const skipped = first.pictures - first.waiting.length;
+    const done = { read: 0, failures: 0, unread: 0, unwritten: 0, seconds: 0 };
+    let stopped = false;
+    for (const [index, id] of first.waiting.entries()) {
+      if ((stopped = hooks.left())) break;
+      hooks.say(`Page ${skipped + index + 1} of ${first.pictures}${way === "text" ? "" : ", full size"}`);
+      const picture = await plugin.picture({ folder, id });
+      if ("failed" in picture) {
+        if (picture.failed !== "photo") return picture;
+        done.unread += 1;
+        continue;
+      }
+      const began = reader.now();
+      const read = await reader.read(picture.data).catch(() => null);
+      const seconds = reader.now() - began;
+      if (!read) {
+        done.unread += 1;
+        continue;
+      }
+      const kept = await plugin.keep({
+        folder,
+        id,
+        said: { kind: TEXT_ANSWERS_KIND, asks: TEXT_ANSWERS_ASKS, seconds, read },
+        answers: way,
+      });
+      done.read += 1;
+      done.failures += "failed" in read ? 1 : 0;
+      done.unwritten += "ok" in kept ? 0 : 1;
+      done.seconds += seconds;
+    }
+    return { pictures: first.pictures, skipped, ...done, stopped };
+  } finally {
+    await plugin.awake({ on: false }).catch(() => undefined);
+  }
+}
+
+/** Makes each folder on the phone (the plugin makes and guards a folder it is asked about), so the Mac can send. */
+export async function makeFolders(plugin: DisplaySetsPlugin, folders: string[]): Promise<void> {
+  for (const folder of folders)
+    await plugin.pictures({ folder, kind: "", asks: "" }).then(
+      () => undefined,
+      () => undefined,
+    );
 }
 
 /** What a finished read says: counts only. */

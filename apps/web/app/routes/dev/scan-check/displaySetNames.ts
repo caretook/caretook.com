@@ -31,6 +31,45 @@ export const DISPLAY_SETS = {
   own: { phone: "display-try/photos", mac: "display-photos", button: "Read my kept photos", sent: false },
 } as const satisfies Record<string, DisplaySet>;
 
+/**
+ * Sets of made-up pages (drawn lab reports, labels, lists; never a real one), read by the app's still reader
+ * the way a photo from the camera roll is. Their pictures are `<name>.jpg` or `<name>.png`, a plain name.
+ */
+export const TEXT_SETS = {
+  "typical-labs": {
+    phone: "display-try/text-sets/typical-labs",
+    mac: "page-sets/typical1-labs",
+    button: "",
+    sent: true,
+  },
+  "typical-meds": {
+    phone: "display-try/text-sets/typical-meds",
+    mac: "page-sets/typical1-meds",
+    button: "",
+    sent: true,
+  },
+  "typical-labels": {
+    phone: "display-try/text-sets/typical-labels",
+    mac: "page-sets/typical1-labels",
+    button: "",
+    sent: true,
+  },
+  "lab-photos-large": {
+    phone: "display-try/text-sets/lab-photos-large",
+    mac: "text-sets/lab-photos/large",
+    button: "",
+    sent: true,
+  },
+} as const satisfies Record<string, DisplaySet>;
+/** One button reads them all, and the Mac sends and fetches them all under this one name. */
+export const TEXT_SETS_ALL = "pages" as const;
+export const TEXT_SETS_BUTTON = "Read the made-up pages as text";
+export type TextSetName = keyof typeof TEXT_SETS;
+export const TEXT_SET_NAMES = Object.keys(TEXT_SETS) as TextSetName[];
+/** What a file of the still reader's answer says it is, and which read made it. */
+export const TEXT_ANSWERS_KIND = "caretook-still-text" as const;
+export const TEXT_ANSWERS_ASKS = "read-picture-1" as const;
+
 export type DisplaySetName = keyof typeof DISPLAY_SETS;
 export const DISPLAY_SET_NAMES = Object.keys(DISPLAY_SETS) as DisplaySetName[];
 

@@ -1,21 +1,67 @@
-import type { DisplaySetsPlugin } from "./displaySetRun";
+import type { DisplaySetsPlugin, SetDone } from "./displaySetRun";
 
 import { useEffect, useRef, useState } from "react";
 import { Button } from "~/components/ui";
+import { prepareFile } from "~/lib/documents/documentFile";
 import { askPicture, displayModel, dropPicture, holdPicture } from "~/lib/native/displayPhoto";
-import { DISPLAY_SET_NAMES, DISPLAY_SETS } from "./displaySetNames";
-import { doneLine, readSet } from "./displaySetRun";
+import {
+  DISPLAY_SET_NAMES,
+  DISPLAY_SETS,
+  TEXT_SET_NAMES,
+  TEXT_SETS,
+  TEXT_SETS_BUTTON,
+} from "./displaySetNames";
+import { isNativeApp } from "~/lib/native/platform";
+import { doneLine, makeFolders, readSet, readTextSet } from "./displaySetRun";
 
 // A measure, in the label check alone: the app's own reader (the plugin every build has, asked as the app asks
 // it) reads each picture of a set, a button a set, and what it said is written beside the pictures for the Mac
 // to fetch and score (`pnpm scan:display-sets`). This page learns counts only, and shows no number read.
 
+// A set of made-up pages is read by the app's still reader instead, as a photo from the camera roll goes: the
+// file made ready the app's way (`prepareFile`), then the reader's accurate read, its whole answer kept.
+
+type StillPlugin = {
+  readPicture(options: { data: string; fast: boolean }): Promise<Record<string, unknown>>;
+};
 /** Once, and in an object, never bare: the plugin is a proxy whose `then` never answers. */
-let plugin: Promise<{ DisplaySets: DisplaySetsPlugin }> | undefined;
+let plugin: Promise<{ DisplaySets: DisplaySetsPlugin; TextCapture: StillPlugin }> | undefined;
 const load = () =>
   (plugin ??= import("@capacitor/core").then(({ registerPlugin }) => ({
     DisplaySets: registerPlugin<DisplaySetsPlugin>("DisplaySets"),
+    // The app's own reader's plugin, by its name (lib/native/textCapture.ts keeps its own handle to it): the
+    // answer is wanted as the phone gives it, before the app levels its lines.
+    TextCapture: registerPlugin<StillPlugin>("TextCapture"),
   })));
+
+const bytesOf = (base64: string) => Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
+function base64Of(bytes: Uint8Array) {
+  let text = "";
+  for (let at = 0; at < bytes.length; at += 0x8000)
+    text += String.fromCharCode(...bytes.subarray(at, at + 0x8000));
+  return btoa(text);
+}
+async function readStill(base64: string) {
+  const prepared = await prepareFile(new Blob([bytesOf(base64)]));
+  if ("refusal" in prepared) return { failed: prepared.refusal };
+  return (await load()).TextCapture.readPicture({ data: base64Of(prepared.bytes), fast: false });
+}
+/** The same read of the picture's file as it is, not cut to the app's size: what the cut costs. */
+const readFull = async (base64: string) =>
+  (await load()).TextCapture.readPicture({ data: base64, fast: false });
+
+/** At the label check's start: every set's folder made and guarded, so the Mac can send before any tap. */
+export async function makeSetFolders() {
+  if (!isNativeApp()) return;
+  try {
+    await makeFolders(
+      (await load()).DisplaySets,
+      [...Object.values(DISPLAY_SETS), ...Object.values(TEXT_SETS)].map((set) => set.phone),
+    );
+  } catch {
+    // A build without the plugin: the buttons say so.
+  }
+}
 
 const FAILED: Record<string, string> = {
   backup: "Stopped: the phone couldn't confirm the pictures' folder stays out of its backups.",
@@ -26,6 +72,18 @@ const NO_MODEL: Record<string, string> = {
   off: "Apple Intelligence is switched off on this phone.",
   notReady: "The phone's own model is still being fetched. Try again in a while.",
 };
+
+type Counts = Exclude<SetDone, { failed: string }>;
+const addDone = (a: Counts, b: Counts): Counts => ({
+  pictures: a.pictures + b.pictures,
+  skipped: a.skipped + b.skipped,
+  read: a.read + b.read,
+  failures: a.failures + b.failures,
+  unread: a.unread + b.unread,
+  unwritten: a.unwritten + b.unwritten,
+  seconds: a.seconds + b.seconds,
+  stopped: b.stopped,
+});
 
 export function DisplaySetRead() {
   const [said, setSaid] = useState<string | null>(null);
@@ -41,20 +99,47 @@ export function DisplaySetRead() {
     };
   }, []);
 
-  async function read(folder: string) {
+  async function read(folder: string | null) {
     if (reading.current) return;
     reading.current = true;
     setBusy(true);
     setSaid("Reading… the screen stays on by itself.");
     try {
-      const here = await displayModel();
-      if (!here.model) return setSaid(NO_MODEL[here.why] ?? "The phone's own model isn't on this phone.");
-      const done = await readSet(
-        (await load()).DisplaySets,
-        { hold: holdPicture, ask: askPicture, drop: dropPicture, now: () => performance.now() / 1000 },
-        folder,
-        { say: setSaid, left: () => left.current },
-      );
+      const now = () => performance.now() / 1000;
+      const hooks = { say: setSaid, left: () => left.current };
+      let done: SetDone | undefined;
+      if (folder === null) {
+        // Every set of pages, one after another, their counts added up.
+        const turns = TEXT_SET_NAMES.flatMap((set) => [
+          { set, way: "text" as const, read: readStill },
+          { set, way: "full.text" as const, read: readFull },
+        ]);
+        for (const { set, way, read } of turns) {
+          const one = await readTextSet(
+            (await load()).DisplaySets,
+            { read, now },
+            TEXT_SETS[set].phone,
+            hooks,
+            way,
+          );
+          if ("failed" in one) {
+            done = one;
+            break;
+          }
+          done = !done || "failed" in done ? one : addDone(done, one);
+          if (one.stopped) break;
+        }
+        done ??= { failed: "none" };
+      } else {
+        const here = await displayModel();
+        if (!here.model) return setSaid(NO_MODEL[here.why] ?? "The phone's own model isn't on this phone.");
+        done = await readSet(
+          (await load()).DisplaySets,
+          { hold: holdPicture, ask: askPicture, drop: dropPicture, now },
+          folder,
+          hooks,
+        );
+      }
       setSaid("failed" in done ? (FAILED[done.failed] ?? `Stopped (${done.failed}).`) : doneLine(done));
     } catch {
       setSaid("This build can't read a set.");
@@ -73,6 +158,12 @@ export function DisplaySetRead() {
             {DISPLAY_SETS[set].button}
           </Button>
         ))}
+      </div>
+      <h2 className="text-sm font-semibold">Read made-up pages with the app's text reader</h2>
+      <div className="flex flex-wrap gap-2">
+        <Button disabled={busy} onClick={() => void read(null)}>
+          {TEXT_SETS_BUTTON}
+        </Button>
       </div>
       {said && <p role="status">{said}</p>}
     </section>
