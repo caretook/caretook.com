@@ -74,7 +74,8 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
   if (!result.ok) return { ...result, issues: issuesForSlotRows(result.issues, slotRows) };
   if (conditionIds.length) await setMedicationConditions(db, result.id, conditionIds);
   await saveHeldTags(db, group.id, "medication", [result.id], form);
-  const linked = conditionIds.length > 0 || heldTagsFromForm(form).length > 0;
+  // What an Undo of the medication would leave: its conditions and tags, a contact or med time made with it.
+  const linked = !!result.beside || conditionIds.length > 0 || heldTagsFromForm(form).length > 0;
   return { ok: true, id: result.id, ...(result.entry && { entry: result.entry }), ...(linked && { linked }) };
 }
 
@@ -122,8 +123,8 @@ function NewMedicationSheet({ loaderData, params }: Route.ComponentProps) {
       if (jotLine !== null) {
         // Said on its line in Jot, which has the next thing to check; no page opens over that. Its Undo is on
         // that line, as after the check's own Add: the medication goes with its "started" entry. None where
-        // the form put conditions or tags on it too: the Undo of an add keeps a medication something names,
-        // so it would only say it stays.
+        // the save made more than those two (conditions, tags, a new contact or med time): the Undo of an add
+        // keeps a medication something names, and would leave the rest behind (B-3769).
         const label = textOf(scan)("list.added", { count: 1 });
         const action = linked
           ? { id: "", label }
