@@ -11,7 +11,9 @@ const SALTS = new Set(
     "acetate anhydrous benzoate besylate bitartrate bromide calcium carbonate chloride citrate decanoate " +
     "dihydrate dipropionate disodium fumarate furoate gluconate hbr hcl hydrobromide hydrochloride lactate " +
     "magnesium maleate medoxomil mesylate monohydrate nitrate oxalate pamoate phosphate potassium propionate " +
-    "sodium succ succinate sulfate tart tartrate tosylate trihydrate valerate xinafoate"
+    "sodium succ succinate sulfate tart tartrate tosylate trihydrate valerate xinafoate " +
+    // Of two words ("Dabigatran etexilate mesylate"), and "Clopidogrel bisulfate".
+    "etexilate bisulfate hyclate"
   ).split(" "),
 );
 /** Releases and the like: how the medicine comes out, part of which medicine it is. */
@@ -56,6 +58,75 @@ export function drugNames(entries: readonly string[]): DrugNames {
   }
   for (const names of byFirst.values()) names.sort((a, b) => b.words.length - a.words.length);
   return { byFirst, all, generic: genericOf };
+}
+
+/** A salt's or a release's word as Spanish writes it, and "LP" (liberación prolongada). */
+const MORE_SUFFIXES = new Set(
+  (
+    "sodico sodica potasico potasica calcico calcica clorhidrato succinato tartrato besilato maleato sulfato " +
+    "fosfato citrato acetato lp " +
+    // Rarer salts and esters, to "is it one medicine" only: a label's cut word is never taken for one of them.
+    "axetil cilexetil mofetil disoproxil hemifumarate dimesylate tromethamine meglumine pivoxil proxetil"
+  ).split(" "),
+);
+/** How it is released, written out: a release's words to "is it one medicine", in English and Spanish. */
+const SPELLED_RELEASES = new Set(
+  (
+    "extended release,delayed release,immediate release,sustained release,modified release,controlled release," +
+    "prolonged release,slow release,timed release,long acting,short acting,enteric coated," +
+    "de liberacion prolongada,de liberacion retardada,de liberacion extendida,de liberacion controlada," +
+    "de liberacion sostenida,de liberacion lenta,de liberacion inmediata,liberacion prolongada," +
+    "liberacion retardada,liberacion extendida,de accion prolongada,con cubierta enterica"
+  ).split(","),
+);
+const lettersOf = (word: string) => foldSearchText(word).replace(/[^\p{L}\p{N}]/gu, "");
+const isReleaseWord = (word: string) => RELEASES.has(lettersOf(word)) || lettersOf(word) === "lp";
+const isSaltWord = (word: string) => SALTS.has(lettersOf(word)) || MORE_SUFFIXES.has(lettersOf(word));
+/** A name without the words at its end that say which salt it is or how it is released. */
+function withoutSuffixes(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  // A medicine that is itself a salt or an element keeps its salt's words, and loses only its release's.
+  const salts = parts.length > 0 && !isSaltWord(parts[0]!);
+  let end = parts.length;
+  for (let cut = true; cut && end > 1;) {
+    cut = false;
+    if (isReleaseWord(parts[end - 1]!) || (salts && isSaltWord(parts[end - 1]!))) {
+      end--;
+      cut = true;
+      continue;
+    }
+    // "extended release", "delayed-release", "de liberación prolongada": written out.
+    for (const count of [4, 3, 2, 1]) {
+      if (end - count < 1) continue;
+      const said = foldSearchText(parts.slice(end - count, end).join(" "))
+        .replace(/[^\p{L}\p{N}]+/gu, " ")
+        .trim();
+      if (!SPELLED_RELEASES.has(said)) continue;
+      end -= count;
+      cut = true;
+      break;
+    }
+  }
+  return parts.slice(0, end).join(" ");
+}
+/**
+ * A name as "is it one medicine" compares it: the first name of its list entry (a brand's generic), without
+ * the words after its first that say which salt it is or how it is released ("Sertraline HCl", "Diltiazem ER",
+ * "Alendronate sodium", "Omeprazole delayed-release"; "Lopressor" is "Metoprolol tartrate" is "metoprolol").
+ * A medicine that is itself a salt or an element ("Potassium chloride", "Calcium carbonate", "Sodium
+ * bicarbonate") keeps its salt, and a combination written as one word ("lisinopril-HCTZ") is never its part.
+ * The name shown keeps them.
+ */
+export function medicineKey(name: string, genericOf: (name: string) => string | null): string {
+  let now = name.trim();
+  // A brand's generic may itself carry a salt, and the name under it may be a listed one's: a few turns end it.
+  for (let turn = 0; turn < 4; turn++) {
+    const listed = genericOf(now) ?? now;
+    const cut = withoutSuffixes(listed);
+    if (cut === listed) return foldSearchText(listed);
+    now = cut;
+  }
+  return foldSearchText(genericOf(now) ?? now);
 }
 
 /** The medicine a listed name is one of: the first name of its entry ("Coumadin" is "Warfarin"), or null. */

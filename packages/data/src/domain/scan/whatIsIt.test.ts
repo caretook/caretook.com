@@ -3,7 +3,7 @@ import type { ScanReader } from "./whatIsIt";
 
 import { describe, expect, it } from "vitest";
 import { contactsTarget, weighContacts } from "./contactsTarget";
-import { drugNames, matchDrug, nearestDrugs } from "./drugMatch";
+import { drugNames, matchDrug, genericOfDrug, nearestDrugs } from "./drugMatch";
 import { LAB_HELDOUT } from "./labHeldout.fixture";
 import { LAB_PAGES } from "./labPages.fixture";
 import { SCAN_LABELS } from "./labels.fixture";
@@ -18,6 +18,7 @@ const NAMES = drugNames(PAGE_DRUGS);
 const lists = {
   matchName: (text: string) => matchDrug(text, NAMES),
   nearestNames: (text: string) => nearestDrugs(text, NAMES),
+  genericOf: (name: string) => genericOfDrug(name, NAMES),
   passes: [],
   now: () => new Date("2026-12-23T18:00:00Z"),
 };

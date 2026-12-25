@@ -23,6 +23,7 @@ export {
   drugNames,
   genericOfDrug,
   matchDrug,
+  medicineKey,
   nearDrug,
   nearestDrugs,
   readsNoName,

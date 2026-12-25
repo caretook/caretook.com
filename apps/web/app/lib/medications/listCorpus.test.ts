@@ -1,6 +1,12 @@
 import type { PageScore } from "@caretook/data/scan-corpus";
 
-import { matchDrug, nearDrug, nearestDrugs } from "@caretook/data/domain";
+import {
+  matchDrug,
+  medicationListTarget,
+  nearDrug,
+  genericOfDrug,
+  nearestDrugs,
+} from "@caretook/data/domain";
 import { CORPUS, FRESH, HELDOUT, scorePages, scoreTable } from "@caretook/data/scan-corpus";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -16,6 +22,7 @@ const { names } = nameLists(
 const lists = {
   matchName: (text: string) => matchDrug(text, names),
   nearestNames: (text: string) => nearestDrugs(text, names),
+  genericOf: (name: string) => genericOfDrug(name, names),
   nearName: (text: string) => nearDrug(text, names),
 };
 const scores: PageScore[] = [
@@ -68,5 +75,172 @@ describe("the medication list corpus, read with the app's names", () => {
       scores.filter((score) => score.right < score.of).map((score) => [score.id, score.right]),
     );
     expect(SHORT).toEqual(short);
+  });
+});
+
+// One medicine on two rows that say different things is never two ticks: what one place says may be meant of
+// the other. The pair may be a brand and its generic, a salt or a release written out, a spelling the list
+// can't place, or a part of a combination.
+describe("one medicine on two rows that differ, read with the app's names", () => {
+  const target = medicationListTarget({ ...lists, passes: [], now: () => new Date("2026-12-23T18:00:00Z") });
+  const sureOn = (...lines: string[]) =>
+    target
+      .readRows({ lines: lines.map((text) => ({ text })), barcodes: [] })
+      .filter(({ doubt }) => !doubt)
+      .map(({ reading }) => reading.values.name ?? reading.values.nameRead);
+
+  it.each([
+    ["a brand whose generic the list writes with its salt", "Metoprolol tartrate 25 mg", "Lopressor 50 mg"],
+    ["a release written out", "Omeprazole delayed-release 20 mg", "Prilosec 40 mg"],
+    ["a release written out in two words", "Omeprazole delayed release 20 mg", "Prilosec 40 mg"],
+    ["a release no name holds", "Diltiazem long-acting 120 mg", "Cardizem 240 mg"],
+    ["a coating", "Aspirin enteric-coated 81 mg", "Aspirin 325 mg"],
+    ["a salt in Spanish", "Enalapril maleato 10 mg", "Vasotec 20 mg"],
+    ["an iron brand", "Slow Fe 45 mg", "Ferrous sulfate 325 mg"],
+    ["a combination's brand", "Zestoretic 20/25 mg", "Lisinopril-hydrochlorothiazide 20/12.5 mg"],
+    ["a brand with a letter after a hyphen", "Urocit-K 10 mEq", "Potassium citrate 5 mEq"],
+    ["a brand of a generic with its salt", "Zebeta 5 mg", "Bisoprolol fumarate 10 mg"],
+    ["a combination in short beside its part", "Olmesartan-HCTZ 40/25 mg", "Olmesartan 20 mg"],
+    ["an element with and without its salt", "Magnesium 250 mg", "Magnesium oxide 400 mg"],
+    ["an element in Spanish, twice", "Magnesio 500 mg", "Gluconato de magnesio 250 mg"],
+    ["a salt of two words", "Pradaxa 150 mg", "Dabigatran etexilate mesylate 75 mg"],
+    ["a rarer salt", "Plavix 75 mg", "Clopidogrel bisulfate 300 mg"],
+    ["a combination in short beside its brand", "Avalide 150/12.5 mg", "Irbesartan/HCTZ 300/12.5 mg"],
+  ])("leaves neither sure: %s", (_, one, other) => {
+    expect(
+      sureOn(
+        `${one} - 1 tablet daily`,
+        "Atorvastatin 20 mg - 1 tablet at bedtime",
+        `${other} - 1 tablet twice daily`,
+        "Allopurinol 100 mg - 1 tablet daily",
+      ),
+    ).toEqual(["Atorvastatin", "Allopurinol"]);
+  });
+
+  it("leaves neither sure where the release is written out in Spanish", () => {
+    expect(
+      sureOn(
+        "Metformina de liberación prolongada 500 mg - 1 tableta con la cena",
+        "Glucophage 1000 mg - 1 tableta con la cena",
+      ),
+    ).toEqual([]);
+  });
+
+  it("keeps the ticks of medicines that only look alike, and of a name the list can't place by itself", () => {
+    expect(
+      sureOn(
+        "Tramadol 50 mg - 1 tablet every 6 hours as needed",
+        "Trazodone 50 mg - 1 tablet at bedtime",
+        "Hydroxyzine 25 mg - 1 tablet at bedtime",
+        "Hydralazine 25 mg - 1 tablet three times daily",
+        "Metoprolol tartrate 25 mg - 1 tablet twice daily",
+        "Omeprazole delayed-release 20 mg - 1 capsule before breakfast",
+        // A combination's second part is often taken beside it.
+        "Hydrocodone-acetaminophen 5-325 mg - 1 tablet every 6 hours as needed",
+        "Acetaminophen 500 mg - 2 tablets every 8 hours as needed",
+      ),
+    ).toEqual([
+      "Tramadol",
+      "Trazodone",
+      "Hydroxyzine",
+      "Hydralazine",
+      "Metoprolol tartrate",
+      "Omeprazole delayed-release",
+      "Hydrocodone-acetaminophen",
+      "Acetaminophen",
+    ]);
+  });
+});
+
+// Ordinary lines of an English list: one that loses its directions held its whole page unticked.
+describe("ordinary lines, read with the app's names", () => {
+  const target = medicationListTarget({ ...lists, passes: [], now: () => new Date("2026-12-23T18:00:00Z") });
+  const read = (...lines: string[]) =>
+    target
+      .readRows({ lines: lines.map((text) => ({ text })), barcodes: [] })
+      .map(({ reading: { values }, doubt }) =>
+        [values.name ?? `(${values.nameRead})`, values.strength, values.directions, doubt ?? "sure"].join(
+          " | ",
+        ),
+      );
+  const OTHERS = ["Aspirin 81 mg 1 tablet daily", "Metformin 500 mg 1 tablet twice daily"];
+  const others = [
+    "Aspirin | 81 mg | 1 tablet daily | sure",
+    "Metformin | 500 mg | 1 tablet twice daily | sure",
+  ];
+
+  it.each([
+    [
+      "where it goes and what for, with no mark",
+      "Nitroglycerin 0.4 mg 1 tablet under the tongue as needed for chest pain",
+      "Nitroglycerin | 0.4 mg | 1 tablet under the tongue as needed for chest pain | sure",
+    ],
+    [
+      "a strength by the day",
+      "Rivastigmine 4.6 mg/24 hr 1 patch daily",
+      "Rivastigmine | 4.6 mg/24 hr | 1 patch daily | sure",
+    ],
+    [
+      "a strength by the hour, after a mark",
+      "Fentanyl 25 mcg/hr - 1 patch every 3 days",
+      "Fentanyl | 25 mcg/hr | 1 patch every 3 days | sure",
+    ],
+    [
+      "a strength by the puff",
+      "Albuterol 90 mcg/actuation - 2 puffs every 4 hours as needed",
+      "Albuterol | 90 mcg/actuation | 2 puffs every 4 hours as needed | sure",
+    ],
+    [
+      "a name with no strength, then a verb",
+      "MULTIVITAMIN TAKE 1 TABLET DAILY",
+      "Multivitamin |  | TAKE 1 TABLET DAILY | sure",
+    ],
+    [
+      "a combination written in short",
+      "Lisinopril-HCTZ 20-12.5 mg - 1 tablet daily",
+      "Lisinopril-hydrochlorothiazide | 20-12.5 mg | 1 tablet daily | sure",
+    ],
+  ])("reads %s, and its page keeps its ticks", (_, line, row) => {
+    expect(read(OTHERS[0]!, line, OTHERS[1]!)).toEqual([others[0], row, others[1]]);
+  });
+
+  it("reads how much of a liquid under its strength, a cell each on a line", () => {
+    expect(
+      read(
+        "Nystatin",
+        "100,000 units/mL",
+        "5 mL swish and swallow four times daily",
+        "Aspirin",
+        "81 mg",
+        "1 tablet daily",
+      ),
+    ).toEqual([
+      "Nystatin | 100,000 units/mL | 5 mL swish and swallow four times daily | sure",
+      "Aspirin | 81 mg | 1 tablet daily | sure",
+    ]);
+  });
+
+  // Words on a medicine's own line that no rule reads are said of it: its row waits, its page doesn't.
+  it("leaves a row whose own line holds words nobody knows to wait alone", () => {
+    const rows = read(OTHERS[0]!, "Lisinopril 10 mg 1 tablet for the kidneys per Dr Lark", OTHERS[1]!);
+    expect(rows.filter((row) => row.endsWith("sure") && !row.endsWith("unsure"))).toEqual(others);
+    expect(rows[1]).toMatch(/^Lisinopril .* unsure$/);
+  });
+
+  it.each([
+    ["point at another row", "Lisinopril 10 mg 1 tablet daily in place of the one above"],
+    ["name another medicine", "Lisinopril 10 mg 1 tablet when the furosemide runs out"],
+    ["tell of a change", "Lisinopril 10 mg 2 tablets gave her a rash last week"],
+    ["say it is no longer taken", "Lisinopril 10 mg 1 tablet daily not anymore"],
+  ])("leaves no row of the page sure where those words %s", (_, line) => {
+    expect(read(OTHERS[0]!, line, OTHERS[1]!).filter((row) => /\| sure$/.test(row))).toEqual([]);
+  });
+
+  it.each([
+    ["with no mark", "Lisinopril 10 mg once daily not anymore"],
+    ["after a mark", "Lisinopril 10 mg - 1 tablet daily not anymore"],
+    ["after a mark, of something that happened", "Lisinopril 10 mg - 2 tablets gave her a rash last week"],
+  ])("never takes directions that go on in words no rule knows as read: %s", (_, line) => {
+    expect(read(OTHERS[0]!, line, OTHERS[1]!)[1]).toMatch(/unsure$/);
   });
 });

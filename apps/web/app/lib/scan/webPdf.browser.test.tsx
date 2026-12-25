@@ -1,6 +1,13 @@
 import type { FixturePage } from "@caretook/data/scan-pages";
 
-import { drugNames, matchDrug, medicationListTarget, nearestDrugs, scanTokens } from "@caretook/data/domain";
+import {
+  drugNames,
+  matchDrug,
+  medicationListTarget,
+  genericOfDrug,
+  nearestDrugs,
+  scanTokens,
+} from "@caretook/data/domain";
 import { MEDICATION_PAGES, PAGE_DRUGS } from "@caretook/data/scan-pages";
 import { expect, test } from "vitest";
 import { madeUpPdf } from "../../../test/madeUpPdf";
@@ -14,6 +21,7 @@ const NAMES = drugNames(PAGE_DRUGS);
 const target = medicationListTarget({
   matchName: (text) => matchDrug(text, NAMES),
   nearestNames: (text) => nearestDrugs(text, NAMES),
+  genericOf: (name) => genericOfDrug(name, NAMES),
   passes: [],
   now: () => new Date("2026-12-23T18:00:00Z"),
 });

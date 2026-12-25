@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { CORPUS } from "./corpus.fixture";
 import { scorePages } from "./corpusScore";
-import { drugNames, matchDrug, nearDrug, nearestDrugs } from "./drugMatch";
+import { drugNames, matchDrug, nearDrug, genericOfDrug, nearestDrugs } from "./drugMatch";
 import { FRESH } from "./fresh.fixture";
 import { HELDOUT } from "./heldout.fixture";
 import { medicationPage } from "./medicationListRules";
@@ -13,6 +13,7 @@ const NAMES = drugNames(PAGE_DRUGS);
 const lists = {
   matchName: (text: string) => matchDrug(text, NAMES),
   nearestNames: (text: string) => nearestDrugs(text, NAMES),
+  genericOf: (name: string) => genericOfDrug(name, NAMES),
   nearName: (text: string) => nearDrug(text, NAMES),
 };
 const target = medicationListTarget({ ...lists, passes: [], now: () => new Date("2026-12-23T18:00:00Z") });

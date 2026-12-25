@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { CORPUS } from "./corpus.fixture";
 import { scorePages, scoreTable } from "./corpusScore";
-import { drugNames, matchDrug, nearDrug, nearestDrugs } from "./drugMatch";
+import { drugNames, matchDrug, nearDrug, genericOfDrug, nearestDrugs } from "./drugMatch";
 import { PAGE_DRUGS } from "./pages.fixture";
 
 const NAMES = drugNames(PAGE_DRUGS);
 const scores = scorePages(CORPUS, {
   matchName: (text) => matchDrug(text, NAMES),
   nearestNames: (text) => nearestDrugs(text, NAMES),
+  genericOf: (name) => genericOfDrug(name, NAMES),
   nearName: (text) => nearDrug(text, NAMES),
 });
 
