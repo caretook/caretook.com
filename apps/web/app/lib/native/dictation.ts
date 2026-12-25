@@ -66,8 +66,10 @@ export async function canListen(): Promise<boolean> {
   if (nativePlatform() !== "ios") return false;
   try {
     return (await (await loadDictation()).Dictation.available()).able === true;
-  } catch {
-    // An app from before the listener was in it.
+  } catch (error) {
+    // An app from before the listener was in it says so; anything else is a fault worth a trace.
+    if ((error as { code?: unknown } | null)?.code !== "UNIMPLEMENTED")
+      console.warn("The microphone couldn't be asked about", errorKind(error));
     return false;
   }
 }
@@ -94,10 +96,13 @@ export async function listen({
   names,
   onPreview,
   onEnded,
+  signal,
 }: {
   names: readonly string[];
   onPreview: (text: string) => void;
   onEnded: (heard: Heard | { failed: ListenFailure | "left" }) => void;
+  /** Aborted while the take is still starting, the start is given up at once and the phone told. */
+  signal?: AbortSignal;
 }): Promise<Take | { failed: ListenFailure }> {
   if (!isNativeApp()) return { failed: "unsupported" };
   const mine = ++turn;
@@ -123,7 +128,16 @@ export async function listen({
     }
     dropListeners();
     listeners = added;
-    await Dictation.start({ take, names: [...names] });
+    // A start can wait long (the permission, the phone's speech files): whoever asked may give it up meanwhile.
+    const givenUp = new Promise<"givenUp">((resolve) => {
+      if (signal?.aborted) resolve("givenUp");
+      else signal?.addEventListener("abort", () => resolve("givenUp"), { once: true });
+    });
+    const starting = Dictation.start({ take, names: [...names] });
+    if ((await Promise.race([starting, givenUp])) === "givenUp") {
+      starting.catch(() => undefined);
+      if (live()) end();
+    }
     if (!live()) {
       // Nobody holds this take any more: its microphone closes.
       void Dictation.cancel({ take }).catch((error: unknown) =>

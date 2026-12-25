@@ -5,19 +5,7 @@ import { FileUp, ScanText } from "lucide-react";
 import { useRef } from "react";
 import { IconButton } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
-
-const BUTTON_SIZE = { md: "sm", lg: "md" } as const;
-/** Where they sit inside the box's border: at the right edge, or left of the suggestions button when that shows. */
-const PLACE: Record<QuickEntrySize, { alone: string; beside: string }> = {
-  md: { alone: "top-1.5 right-1.5", beside: "top-1.5 right-12" },
-  lg: { alone: "top-3 right-3", beside: "top-3 right-16" },
-};
-
-/** The textarea's right padding for this many buttons inside its border. */
-export const BUTTON_ROOM: Record<QuickEntrySize, readonly [string, string, string, string]> = {
-  md: ["", "pr-11", "pr-22", "pr-33"],
-  lg: ["", "pr-16", "pr-30", "pr-44"],
-};
+import { BUTTON_PLACE, BUTTON_SIZE } from "./quickEntryButtons";
 
 /**
  * The way into Jot beside typing and pasting, one icon inside the box's border: on a phone that scans, the scan,
@@ -45,7 +33,7 @@ export function QuickEntryScanButtons({
   const t = useText(jot);
   const input = useRef<HTMLInputElement>(null);
   return (
-    <span className={`absolute flex gap-1 ${PLACE[size][beside ? "beside" : "alone"]}`}>
+    <span className={`absolute flex gap-1 ${BUTTON_PLACE[size][beside ? 1 : 0]}`}>
       {accept && (
         <>
           <input
