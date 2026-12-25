@@ -56,16 +56,15 @@ describe("cards under a panel's heading", () => {
     ]);
   });
 
-  it("a heading no word shows to be one may be a name's line, whatever its look: its neighbours' names are for a look", () => {
-    // "Urine" over "Creatinine" says what was tested: left of the names and in larger type, it is shown still.
-    const read = four("Bone Panel", "Urine");
-    expect(read.map((row) => row.split(" | ").at(-1))).toEqual([
-      "ticked",
-      "unsure name",
-      "unsure name",
-      "ticked",
-    ]);
-    expect(read.map((row) => row.split(" | ")[1])).toEqual(["9.1", "5.2", "2.0", "44"]);
+  it("a heading no word shows to be a panel's may be the name's line: the line under it is its value still, for a look", () => {
+    // "Urine" over "Magnesium 2.0 mg/dL" says what was tested; so do "Goal" and "Last year" what the value is.
+    for (const heading of ["Urine", "Goal", "Last year"]) {
+      const read = four("Bone Panel", heading);
+      expect(
+        read.filter((row) => row.endsWith("ticked")).map((row) => row.split(" | ")[0]),
+        heading,
+      ).toEqual(["Calcium", "Phosphorus", "Ferritin"]);
+    }
   });
 });
 

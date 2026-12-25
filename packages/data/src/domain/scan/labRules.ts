@@ -1958,7 +1958,26 @@ function isWordValue(rows: readonly PageRow[], at: number, spanish: boolean) {
   // Only a number with its unit after a name known as a test's: "Trace 2+" and "Surface Antigen Negative"
   // under a name may be its value, and "Capacity 310 ug/dL" under "Iron Binding Test" the end of its name.
   const own = shapeRow(rows[at]!, spanish)?.values;
-  if (own?.unit && new RegExp(`^${COMPARED}$`).test(own.result ?? "") && isKnownTest(own.name ?? ""))
+  // And only under a panel's heading with no range or flag alone over it: "Goal" or "Last year" over a
+  // test is no panel, and a range over the heading shows ranges standing over their tests, out of step.
+  const [head, over] = [rows[at - 1], rows[at - 2]];
+  // (A card's own range over the next panel's heading has its card's value over it.)
+  const before = rows[at - 3]?.text ?? "";
+  const cardOver = /\d/.test(before) && !HAS_DATE.test(foldLine(before));
+  const loose = over && over.cells.length === 1 && !cardOver ? fold(over.text) : "";
+  if (
+    own?.unit &&
+    new RegExp(`^${COMPARED}$`).test(own.result ?? "") &&
+    isKnownTest(own.name ?? "") &&
+    !!head &&
+    PANEL.test(foldHead(head.text)) &&
+    !(
+      loose &&
+      (RANGE_ALONE.test(loose) ||
+        (RANGE_LABEL.test(loose) && afterRangeLabel(loose) !== "") ||
+        labFlagOf(loose, spanish) !== undefined)
+    )
+  )
     return false;
   return (
     RANGE_ALONE.test(next) ||
@@ -2955,6 +2974,7 @@ function partStacked(rows: readonly PageRow[]): PageRow[] {
     const plain =
       ties.length === 1 &&
       stack.length === 2 &&
+      !fieldOf(row.cells[stack[0]!]!.text)?.rest &&
       RANGE_LABEL.test(fold(row.cells[stack[1]!]!.text)) &&
       beside.every((i) => ties.includes(i) || labFlagOf(row.cells[i]!.text, false) !== undefined);
     return stack.map((start): PageRow => {
@@ -3080,8 +3100,28 @@ function readOne(text: ScanText, notUs: boolean): ScanRow<LabKey>[] {
       .sort()
       .join("\n");
   const found = new Set(leant.map(cellsOf));
+  // No table on such a page (a card over it would take the doubt off its rows), and no line close over a
+  // card's name at its own edge but another card's range: such a line may be the name's start, or the card's
+  // true first line with another value beside it.
+  const tall = (row: PageRow) => row.places[0]!.bottom - row.places[0]!.top;
+  const headsCard = (row: PageRow) => plainCards.has(row) && !RANGE_LABEL.test(fold(row.cells[0]!.text));
   const cards =
-    tied.length > flat.length && tied.every((row) => plainCards.has(row) || found.has(cellsOf(row)));
+    tied.length > flat.length &&
+    tied.every((row, i) => {
+      const over = tied[i - 1];
+      return (
+        (plainCards.has(row) || found.has(cellsOf(row))) &&
+        !tableOf(row) &&
+        !(
+          headsCard(row) &&
+          over &&
+          !plainCards.has(over) &&
+          onePage(over, row) &&
+          Math.abs(over.places[0]!.left - row.places[0]!.left) < tall(row) / 2 &&
+          row.places[0]!.top - over.places[0]!.bottom < 1.5 * tall(row)
+        )
+      );
+    });
   const rows = offSiteCodes(joinHeads(cards ? tied : leant));
   // A placed table's header is a row of cells, each a line of its own to the scan.
   // Each page's said order, worked out once, before any date is read.
@@ -4447,7 +4487,7 @@ const SPANISH_LINE = /\b(?:valor|resultado|rango|referencia|fecha|paciente|labor
 /** A name ends with its page: the next page's first line is its own (another lab's name, a heading). */
 const onePage = (row: PageRow, above: PageRow) => (row.cells[0]?.page ?? 0) === (above.cells[0]?.page ?? 0);
 const PANEL =
-  /\b(?:panel|profile|perfil|count|differential|diferencial|chemistry|quimica|hematology|hematologia|urinalysis|uroanalisis|lipids?|lipidos|metabolic|thyroid|tiroides|studies|screen|serology|coagulation|electrolytes|electrolitos|hemograma|biometria|function|tests?|results?|basic|comprehensive|complete|general|hormones|vitamins|markers|funcion|pruebas|resultados|cbc|cmp|bmp|report|informe|laboratory|laboratorio|comments?|notes?|comentarios?|notas?)\b/;
+  /\b(?:panel|profile|perfil|count|differential|diferencial|chemistry|quimica|hematology|hematologia|urinalysis|uroanalisis|lipids?|lipidos|metabolic|thyroid|tiroides|studies|screen(?:ing)?|serology|coagulation|electrolytes|electrolitos|hemograma|biometria|function|tests?|results?|basic|comprehensive|complete|general|hormones|vitamins|markers|funcion|pruebas|resultados|cbc|cmp|bmp|report|informe|laboratory|laboratorio|comments?|notes?|comentarios?|notas?)\b/;
 /**
  * A heading over what is no lab result on a visit's summary: its medicines, goals, plan, vital signs. A table
  * ends at it, and nothing under it is read until a results heading or a lab's own header comes again.
