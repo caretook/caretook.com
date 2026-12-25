@@ -119,13 +119,11 @@ export function ReviewHeading({
   onAnswer: (answer: "yes" | "no" | null) => void;
 }) {
   const t = useText(scanText);
+  // The kit's toggle, as the number pick's chips are: outlined, filled once pressed.
   const chip = (mine: "yes" | "no", label: string) => (
     <Button
-      variant="ghost"
       size="sm"
-      shape="pill"
-      className={answer === mine ? "bg-primary text-primary-content" : "bg-primary/10 text-primary-ink"}
-      aria-pressed={answer === mine}
+      pressed={answer === mine}
       disabled={disabled}
       data-scan-heading-answer={mine}
       onClick={() => onAnswer(answer === mine ? null : mine)}
@@ -134,7 +132,7 @@ export function ReviewHeading({
     </Button>
   );
   return (
-    <div className="space-y-2 py-3" data-scan-heading={answer ?? "asked"}>
+    <div className="space-y-2 pt-3 pb-1" data-scan-heading={answer ?? "asked"}>
       <p className="text-sm wrap-anywhere">{t("review.headingAsk", { heading: lines.join(" / ") })}</p>
       <div className="flex flex-wrap gap-2">
         {chip("yes", t("review.headingYes"))}

@@ -305,24 +305,9 @@ export function ScanReview<Key extends string>({
           .filter((section) => section.rows.length > 0)
       : [{ key: "", rows: sure }];
   const unticked = [...plain, ...doubted];
-  /** The heading's question, before the first of its rows as they are listed. */
-  const asks = (row: ReviewRow<Key>) => {
-    const heading = headings.find(({ ids }) => unticked.find(({ id }) => ids.includes(id))?.id === row.id);
-    return heading ? (
-      <li key={`heading:${heading.key}`}>
-        <ReviewHeading
-          lines={heading.lines}
-          answer={headingAnswer(found, rows, heading)}
-          disabled={saving}
-          onAnswer={(answer) => {
-            // The open row keeps its boxes first.
-            flushSync(close);
-            setRows(answerHeading(found, latest.current, rules, heading, answer));
-          }}
-        />
-      </li>
-    ) : null;
-  };
+  // A page with heading questions has no parts: each question heads its rows where they stand on the page,
+  // ticked or not, a row with a doubt of its own too (lower down it would read as under another heading).
+  const asked = headings.length > 0;
   /** A row away from its heading says which it is under. */
   const tagOf = (row: ReviewRow<Key>) =>
     groups && keys.length > 1 ? groups.title(groups.of(row.values)) : null;
@@ -459,6 +444,12 @@ export function ScanReview<Key extends string>({
         tagDoubt={!!tag && !!groups?.by && row.unsure.includes(groups.by)}
         look={look}
         aside={dayOnly(row)}
+        out={
+          !row.ticked &&
+          headings.some(
+            (heading) => heading.ids.includes(row.id) && headingAnswer(found, rows, heading) === "no",
+          )
+        }
         error={error}
         onOpen={(key) => openRow(row.id, key)}
         onSettle={(key) => setRows((now) => settleRow(now, row.id, key, rules))}
@@ -545,12 +536,32 @@ export function ScanReview<Key extends string>({
             }}
           />
           {one && <ul>{rows.map((row) => item(row))}</ul>}
-          {sure.length > 0 && unticked.length > 0 && (
+          {asked &&
+            headings.map((heading) => (
+              <section key={heading.key} data-scan-headed="">
+                <ReviewHeading
+                  lines={heading.lines}
+                  answer={headingAnswer(found, rows, heading)}
+                  disabled={saving}
+                  onAnswer={(answer) => {
+                    // The open row keeps its boxes first.
+                    flushSync(close);
+                    setRows(answerHeading(found, latest.current, rules, heading, answer));
+                  }}
+                />
+                <ul className="divide-base-300 divide-y">
+                  {byId(heading.ids)
+                    .filter((row) => !folds(row))
+                    .map((row) => item(row, tagOf(row), !row.ticked))}
+                </ul>
+              </section>
+            ))}
+          {!asked && sure.length > 0 && unticked.length > 0 && (
             <h3 className="pt-2 pb-1 font-semibold" data-scan-part="ticked">
               {t("review.ticked", { count: sure.filter((row) => row.ticked).length })}
             </h3>
           )}
-          {sections.map((section) => (
+          {(asked ? [] : sections).map((section) => (
             <section key={section.key} data-scan-group={groups && keys.length > 1 ? section.key : undefined}>
               {groups && keys.length > 1 && (
                 <h4 className="bg-base-200 -mx-4 flex items-baseline justify-between gap-2 px-4 py-2 font-semibold">
@@ -561,7 +572,7 @@ export function ScanReview<Key extends string>({
               <ul className="divide-base-300 divide-y">{section.rows.map((row) => item(row))}</ul>
             </section>
           ))}
-          {unticked.length > 0 && (
+          {!asked && unticked.length > 0 && (
             <section data-scan-part="unticked">
               <h3
                 className={`pb-1 font-semibold ${sure.length ? "border-base-300 mt-2 border-t pt-4" : "pt-2"}`}
@@ -574,7 +585,7 @@ export function ScanReview<Key extends string>({
                 </p>
               )}
               <ul className="divide-base-300 divide-y">
-                {plain.flatMap((row) => [asks(row), item(row, tagOf(row), true)])}
+                {plain.map((row) => item(row, tagOf(row), true))}
                 {/* The last thing under the rows it takes: reaching it means having passed every one of them.
                     It never takes a row with a doubt of its own. */}
                 <TickAll
@@ -591,7 +602,7 @@ export function ScanReview<Key extends string>({
                     return taken;
                   }}
                 />
-                {doubted.flatMap((row) => [asks(row), item(row, tagOf(row), true)])}
+                {doubted.map((row) => item(row, tagOf(row), true))}
               </ul>
             </section>
           )}
@@ -748,6 +759,8 @@ type ItemProps<Key extends string> = {
   look?: boolean;
   /** Its one doubt is asked once for the page (the day): the row carries no badge for it. */
   aside?: boolean;
+  /** Left out by a No to its heading: muted, and still tickable alone. */
+  out?: boolean;
   /** A tap on a line: the row opens, the cursor in that field's box. */
   onOpen: (key: Key) => void;
   onTick: () => void;
@@ -833,6 +846,7 @@ function ReviewItem<Key extends string>({
   tagDoubt,
   look,
   aside,
+  out,
   onOpen,
   onPick,
   onTick,
@@ -937,7 +951,11 @@ function ReviewItem<Key extends string>({
     );
   };
   return (
-    <li className="flex items-start gap-2 py-3" data-scan-row={row.ticked ? "ticked" : "unticked"}>
+    <li
+      className={`flex items-start gap-2 py-3 ${out ? "opacity-60" : ""}`}
+      data-scan-row={row.ticked ? "ticked" : "unticked"}
+      data-scan-out={out || undefined}
+    >
       {/* The tick is its own target, apart from the values: a tap on a name opens the row and ticks nothing. */}
       {!one && (
         <label className="-ms-2.5 -mt-0.5 grid size-11 shrink-0 place-items-center">
@@ -1033,6 +1051,7 @@ function CompactItem<Key extends string>({
   tagDoubt,
   look,
   aside,
+  out,
   onOpen,
   onSettle,
   onEdit,
@@ -1065,8 +1084,9 @@ function CompactItem<Key extends string>({
       : t("review.addField", { label: labelOf(field) });
   return (
     <li
-      className="flex items-start gap-1 py-1"
+      className={`flex items-start gap-1 py-1 ${out ? "opacity-60" : ""}`}
       data-scan-row={row.ticked ? "ticked" : "unticked"}
+      data-scan-out={out || undefined}
       data-scan-form="compact"
     >
       <label className="-ms-2.5 grid size-11 shrink-0 place-items-center">
