@@ -3164,7 +3164,7 @@ describe("what a second reader set to break the ordinary-report rules found", ()
       "Calcium¹,²\t9.4\t\t8.6-10.2\tmg/dL",
       "Glucose*†\t150\tH\t70-99\tmg/dL",
     );
-    expect(names.map(([row, doubt]) => [row.split(" ").slice(0, -3).join(" "), doubt])).toEqual([
+    expect(names.map(([row, doubt]) => [row!.split(" ").slice(0, -3).join(" "), doubt])).toEqual([
       ["Complement C³", "name"],
       ["Complement C⁴", "name"],
       ["Vitamin B¹²", "name"],
