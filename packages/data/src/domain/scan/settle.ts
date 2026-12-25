@@ -158,7 +158,10 @@ export function fill<Key extends string>(state: Filled<Key>, reading: Reading<Ke
   const next = { ...state };
   for (const [key, value] of Object.entries(reading.values) as [Key, string][]) {
     const field = next[key];
-    const doubted = !!reading.doubt?.includes(key);
+    // A value off the edge of view and in no other doubt weighs as one read clean: the edge is marked beside.
+    const offEdge = !!reading.edge?.includes(key);
+    const doubted = !offEdge && !!reading.doubt?.includes(key);
+    const cutNow = !offEdge && !!reading.cut?.includes(key);
     const said = { ...field?.said, [value]: (field?.said[value] ?? 0) + 1 };
     // A doubted reading takes nothing from a value that stood clean, though it reads as more of it: on a real
     // bottle a worse look, taken for more, put a "?" on a prescriber read clean for seven seconds.
@@ -183,8 +186,9 @@ export function fill<Key extends string>(state: Filled<Key>, reading: Reading<Ke
       const sure = field.sure || clean >= FILL_STANDS_AFTER;
       const rival = !!field.rival && rivalled(said, stands);
       const doubt = rival || (sure ? false : says ? doubted : !!field.doubt);
-      const cut = doubt && !rival && (says ? !!reading.cut?.includes(key) : !!field.cut);
-      const edge = says ? !!reading.edge?.includes(key) : !!field.edge;
+      const cut = doubt && !rival && (says ? cutNow : !!field.cut);
+      // A worse look at it (a doubt of its own) says nothing of the edge: the mark stays as it was.
+      const edge = says && !doubted ? offEdge : !!field.edge;
       next[key] = {
         value: stands,
         said,
@@ -203,7 +207,7 @@ export function fill<Key extends string>(state: Filled<Key>, reading: Reading<Ke
     // "enough" over a name that was right.
     const rival = !!field && (field.rival || (!!field.sure && !grows && !saidMore)) && rivalled(said, stands);
     const doubt = rival || doubted;
-    const cut = doubted && !!reading.cut?.includes(key);
+    const cut = doubted && cutNow;
     next[key] = {
       value: stands,
       said,
@@ -212,7 +216,7 @@ export function fill<Key extends string>(state: Filled<Key>, reading: Reading<Ke
       ...(cut && { cut }),
       ...(!doubted && { clean: 1 }),
       ...(rival && { rival }),
-      ...(reading.edge?.includes(key) && { edge: true }),
+      ...(offEdge && { edge: true }),
     };
   }
   return next;

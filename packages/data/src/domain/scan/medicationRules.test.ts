@@ -1772,7 +1772,7 @@ describe("medicationTarget's rules, filling first: a value read off the edge of 
     });
   });
 
-  it("empties nothing, and the draft asks about it like any doubt", () => {
+  it("empties nothing, and is in doubt as a cut row is, on the reading and its draft", () => {
     const text = {
       lines: [
         { text: drug },
@@ -1783,8 +1783,19 @@ describe("medicationTarget's rules, filling first: a value read off the edge of 
     };
     const reading = target({}, true).read(text);
     expect(reading.values.rxNumber).toBe("7741203");
-    expect(reading.doubt ?? []).not.toContain("rxNumber");
+    expect(reading).toMatchObject({ doubt: ["rxNumber"], cut: ["rxNumber"], edge: ["rxNumber"] });
     expect(target({}, true).toDraft(reading, text).doubt).toEqual(["rxNumber"]);
+  });
+
+  it("marks a name no list has that starts a row cut at its left, and never twice one in doubt already", () => {
+    const read = (...lines: ScanLine[]) => target({}, true).read({ lines, barcodes: [] });
+    const unlisted = read({ text: "XAMPLOL 10 MG TABLET", edge: "left" }, { text: "TAKE 1 TABLET DAILY" });
+    expect(unlisted.values.nameRead).toBe("XAMPLOL");
+    expect(unlisted).toMatchObject({ doubt: ["nameRead"], cut: ["nameRead"], edge: ["nameRead"] });
+    // A name a letter off is in doubt by its own rule: the edge adds nothing, and names nothing as its alone.
+    const near = read({ text: "ISINOPRIL 10 MG TABLET", edge: "left" }, { text: "TAKE 1 TABLET DAILY" });
+    expect(near.doubt).toEqual(["name"]);
+    expect(near.edge).toBeUndefined();
   });
 });
 

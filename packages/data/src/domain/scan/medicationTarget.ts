@@ -238,7 +238,12 @@ export function medicationTarget({
           if (answer.doubt) doubt.push(key);
           if (answer.doubt && answer.cut) cut.push(key);
           if (answer.doubt && answer.guess) guessed.push(key);
-          if (answer.edge) edge.push(key);
+          // Off the edge and in no other doubt: asked about, as a row cut there, and named as the edge's alone.
+          if (answer.edge && !answer.doubt) {
+            doubt.push(key);
+            cut.push(key);
+            edge.push(key);
+          }
         }
       if (values.rxNumber) values.type = "prescription";
 
@@ -287,7 +292,7 @@ export function medicationTarget({
       doubt = doubt.filter((key) => values[key] !== undefined);
       cut = cut.filter((key) => doubt.includes(key));
       const guesses = guessed.filter((key) => doubt.includes(key));
-      edge = edge.filter((key) => values[key] !== undefined);
+      edge = edge.filter((key) => doubt.includes(key));
       return {
         values,
         unsure: [...unsure],
@@ -297,9 +302,7 @@ export function medicationTarget({
         ...(edge.length && { edge }),
       };
     },
-    toDraft({ values, found, doubt: own, edge }, text) {
-      // A value read off the edge of view is one to check, like any other in doubt.
-      const doubt = [...new Set([...(own ?? []), ...(edge ?? [])])];
+    toDraft({ values, found, doubt }, text) {
       const { name, nameRead, directions } = values;
       const { nameRead: readFrom, ...rows } = text
         ? labelLines(text.lines, { matchName, nearestNames, nearName }, today(), values, fillFirst)
@@ -326,7 +329,7 @@ export function medicationTarget({
           directions && !found?.includes("directions") ? scheduleFrom(directions, passes, now()) : null,
         prescriberName: nameCase(values.prescriberName),
         pharmacyName: nameCase(values.pharmacyName),
-        ...(doubt.some((key) => values[key] !== undefined) && {
+        ...(doubt?.some((key) => values[key] !== undefined) && {
           doubt: doubt.filter((key) => values[key] !== undefined),
         }),
         ...(Object.keys(from).length > 0 && { from }),

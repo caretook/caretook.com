@@ -210,7 +210,8 @@ describe("fill", () => {
     const said = (value: string, edge = false) => ({
       values: { rxNumber: value },
       unsure: [],
-      ...(edge && { edge: ["rxNumber" as const] }),
+      // As a target says it: in doubt, of a cut row, and the edge's alone.
+      ...(edge && { doubt: ["rxNumber" as const], cut: ["rxNumber" as const], edge: ["rxNumber" as const] }),
     });
     const after = (...readings: ReturnType<typeof said>[]) =>
       filledReading(readings.reduce<Filled<"rxNumber">>((state, reading) => fill(state, reading), {}));
@@ -220,10 +221,13 @@ describe("fill", () => {
       expect(after(said("1234567", true), said("1234567")).doubt).toBeUndefined();
     });
 
-    it("weighs like any other reading: the mark never decides which value stands", () => {
-      const marked = [said("1234567"), said("7654321", true), said("7654321", true), said("7654321", true)];
-      const plain = marked.map(({ values }) => ({ values, unsure: [] }));
-      expect(after(...marked).values).toEqual(after(...plain).values);
+    it("stands clean for the weighing: three such readings make it sure, and a worse look takes neither that nor the mark", () => {
+      const worse = { values: { rxNumber: "1234567" }, unsure: [], doubt: ["rxNumber" as const] };
+      const state = [said("1234567", true), said("1234567", true), said("1234567", true), worse].reduce<
+        Filled<"rxNumber">
+      >((filled, reading) => fill(filled, reading), {});
+      expect(state.rxNumber).toMatchObject({ sure: true, edge: true });
+      expect(filledReading(state)).toMatchObject({ doubt: ["rxNumber"], cut: ["rxNumber"] });
     });
   });
 
