@@ -1,4 +1,4 @@
-import type { LabKey } from "@caretook/data/domain";
+import type { LabKey, ScanRow } from "@caretook/data/domain";
 import type { LabResult } from "@caretook/data/schema";
 
 import { labTarget } from "@caretook/data/domain";
@@ -6,12 +6,17 @@ import { LAB_PAGES } from "@caretook/data/scan-lab-pages";
 import { describe, expect, it } from "vitest";
 import { numberMarks } from "./labResultsForm";
 import {
+  asksDay,
   checkLabRows,
+  dayReadings,
   isLabHere,
   isTwoWays,
+  labDaysAsked,
+  labReportGrows,
   labsOnDays,
   numberPicks,
   numberReadings,
+  offeredDay,
   planLabSave,
 } from "./labScan";
 
@@ -496,5 +501,194 @@ describe("isLabHere", () => {
     expect(isLabHere({ name: "sodium", day: "2026-12-03" }, [], onDays)).toBe(true);
     expect(isLabHere({ name: "Sodium", day: "2026-12-04" }, [], onDays)).toBe(false);
     expect(isLabHere({ name: "Sodium" }, [], onDays)).toBe(false);
+  });
+});
+
+describe("a date that reads two ways", () => {
+  const asked = (printed: string, day?: string, page = 0, name = "Sodium") => ({
+    reading: {
+      values: { name, result: "139", dayAsked: `${printed}\n${page}`, ...(day && { day }) },
+      unsure: ["day" as const],
+    },
+    source: `${name} 139`,
+    doubt: "unsure" as const,
+    byField: true as const,
+  });
+  const days = (rows: ReturnType<typeof labDaysAsked>) =>
+    rows.map((row) => [row.reading.values.day, asksDay(row), row.doubt ?? null]);
+
+  it("is two days only where both readings are days and differ", () => {
+    expect(dayReadings("03/04/2026\n2")).toEqual({
+      us: "2026-03-04",
+      dmy: "2026-04-03",
+      printed: "03/04/2026",
+      page: "2",
+    });
+    expect(dayReadings("05.06.26\n0")).toMatchObject({ us: "2026-05-06", dmy: "2026-06-05" });
+    for (const one of ["13/04/2026\n0", "04/13/2026\n0", "03/03/2026\n0", "2026-03-04\n0", "", undefined])
+      expect(dayReadings(one), String(one)).toBeNull();
+  });
+
+  it("no day still to come is a sample's: a row's day after the latest day is taken off and asked, and none is offered", () => {
+    const sure = (values: Record<string, string>, unsure: "day"[] = []) => ({
+      reading: { values: { name: "Sodium", result: "139", ...values }, unsure },
+      source: "Sodium 139",
+      ...(unsure.length && { doubt: "unsure" as const, byField: true as const }),
+    });
+    const [late, today, offered, kept] = labDaysAsked(
+      [
+        sure({ day: "2027-06-14" }),
+        sure({ day: "2026-12-25" }),
+        sure({ dayOffer: "2027-06-14\nNext visit 06/14/2027" }, ["day"]),
+        sure({ dayOffer: "2026-10-02\nDate of Service: 10/02/2026" }, ["day"]),
+      ],
+      "2026-12-25",
+    );
+    expect(late).toMatchObject({ reading: { values: { name: "Sodium" }, unsure: ["day"] }, doubt: "unsure" });
+    expect(late!.reading.values.day).toBeUndefined();
+    expect(today).toMatchObject({ reading: { values: { day: "2026-12-25" }, unsure: [] } });
+    expect(today!.doubt).toBeUndefined();
+    expect(offered!.reading.values.dayOffer).toBeUndefined();
+    expect(kept!.reading.values.dayOffer).toBe("2026-10-02\nDate of Service: 10/02/2026");
+  });
+
+  it("a row that asks has no day until it is answered: the one read month first is nobody's to judge by", () => {
+    expect(days(labDaysAsked([asked("03/04/2026", "2026-03-04")], "2026-12-25"))).toEqual([
+      [undefined, true, "unsure"],
+    ]);
+  });
+
+  it("where one order alone leaves a page's asked dates in the past, they are read so: unasked, the day still in doubt", () => {
+    // Read on 20 March: April 3 hasn't come. Nothing opens ticked on a day worked out.
+    expect(days(labDaysAsked([asked("03/04/2026")], "2026-03-20"))).toEqual([
+      ["2026-03-04", false, "unsure"],
+    ]);
+    // The one read month first is the one to come: the row takes the other.
+    expect(days(labDaysAsked([asked("12/06/2026", "2026-12-06")], "2026-06-30"))).toEqual([
+      ["2026-06-12", false, "unsure"],
+    ]);
+    // With both past, or both to come, it is asked.
+    for (const latest of ["2026-12-25", "2026-01-01"])
+      expect(days(labDaysAsked([asked("03/04/2026")], latest)), latest).toEqual([
+        [undefined, true, "unsure"],
+      ]);
+  });
+
+  // The reader set to break it: each date settled alone, two columns of one table landed on one day.
+  it("a page's dates are written in one order: where neither order fits them all, every one is asked", () => {
+    const columns = [
+      asked("05/01/2026", "2026-05-01"),
+      asked("01/05/2026", "2026-01-05"),
+      asked("03/02/2026"),
+    ];
+    expect(days(labDaysAsked(columns, "2026-04-01"))).toEqual([
+      [undefined, true, "unsure"],
+      [undefined, true, "unsure"],
+      [undefined, true, "unsure"],
+    ]);
+    // One order fits all three: read so.
+    expect(
+      labDaysAsked([asked("05/01/2026"), asked("06/01/2026"), asked("07/01/2026")], "2026-04-01").map(
+        (row) => row.reading.values.day,
+      ),
+    ).toEqual(["2026-01-05", "2026-01-06", "2026-01-07"]);
+    // Another page is another report for all anyone knows: its dates don't hold this page's back.
+    expect(
+      days(
+        labDaysAsked([asked("03/04/2026", undefined, 0), asked("01/02/2026", undefined, 1)], "2026-03-20"),
+      ),
+    ).toEqual([
+      ["2026-03-04", false, "unsure"],
+      [undefined, true, "unsure"],
+    ]);
+  });
+
+  it("a row that asks nothing is left as it is", () => {
+    const plain = {
+      reading: { values: { name: "Sodium", day: "2026-03-04" }, unsure: [] },
+      source: "Sodium",
+    };
+    expect(labDaysAsked([plain], "2026-03-20")).toEqual([plain]);
+  });
+
+  it("a page that asks about a date, or follows one that does, is never joined to the report as more of it", () => {
+    const scan = (...found: { reading: { values: Record<string, string>; unsure: "day"[] } }[]) => ({
+      readings: [{ kind: "labResults", rows: "many", found }],
+    });
+    const plain = (day?: string) => ({
+      reading: { values: { name: "Sodium", ...(day && { day }) }, unsure: [] },
+    });
+    const asks = asked("03/04/2026");
+    expect(labReportGrows(scan(plain("2026-03-04")), scan(plain()))).toBe(true);
+    expect(labReportGrows(scan(plain("2026-03-04")), scan(plain("2026-03-04")))).toBe(true);
+    expect(labReportGrows(scan(plain("2026-03-04")), scan(plain("2026-03-09")))).toBe(false);
+    expect(labReportGrows(scan(asks), scan(plain()))).toBe(false);
+    expect(labReportGrows(scan(plain("2026-03-04")), scan(asks))).toBe(false);
+  });
+
+  it("a ticked row whose date is still asked about stops the save, on a stored entry too", () => {
+    const stored = { isNew: false, results: [STORED], day: "2026-03-09" };
+    const row = {
+      values: { name: "Sodium", result: "139", dayAsked: "03/04/2026\n0" },
+      unsure: ["day" as const],
+    };
+    expect(planLabSave({ ticked: [row], days: [], entry: stored, marks, words })).toEqual({
+      failed: "no day",
+      row: 0,
+    });
+    // Answered, it is saved.
+    const answered = { values: { ...row.values, day: "2026-03-04" }, unsure: [] };
+    expect(
+      planLabSave({ ticked: [answered], days: ["2026-03-04"], entry: stored, marks, words }),
+    ).toMatchObject({
+      added: 1,
+    });
+  });
+});
+
+describe("offeredDay", () => {
+  const row = (
+    name: string,
+    values: Partial<Record<LabKey, string>> = {},
+    doubt?: "unsure" | "past",
+  ): ScanRow<LabKey> => ({
+    reading: { values: { name, result: "1", ...values }, unsure: values.day ? [] : ["day"] },
+    source: name,
+    ...(doubt && { doubt }),
+  });
+
+  it("offers the one date an undated page prints, where every undated row has the same", () => {
+    const found = [
+      row("Sodium", { dayOffer: "2026-04-11\nVisit date: 04/11/2026" }),
+      row("Potassium", { dayOffer: "2026-04-11\nVisit date: 04/11/2026" }),
+    ];
+    expect(offeredDay(found, false)).toEqual({ day: "2026-04-11", printed: "Visit date: 04/11/2026" });
+    // Two pages with a date each: nobody's to pick.
+    expect(
+      offeredDay([found[0]!, row("Potassium", { dayOffer: "2026-04-12\nVisit date: 04/12/2026" })], false),
+    ).toBeUndefined();
+    expect(offeredDay([found[0]!, row("Potassium")], false)).toBeUndefined();
+  });
+
+  it("offers nothing where the undated rows' page prints several dates, a dated page's day neither", () => {
+    const found = [row("Sodium", { day: "2026-04-11" }), row("Potassium", { dayOffer: "none" })];
+    expect(offeredDay(found, false)).toBeUndefined();
+    // With no date of its own on the undated page, the dated rows' day is offered, as before.
+    expect(offeredDay([found[0]!, row("Potassium")], false)).toEqual({ day: "2026-04-11" });
+    // And never beside a date still asked about.
+    expect(offeredDay([found[0]!, row("Potassium")], true)).toBeUndefined();
+  });
+
+  it("offers a page's own date beside dated rows only where it is their day too", () => {
+    const dated = row("Sodium", { day: "2026-04-11" });
+    expect(
+      offeredDay([dated, row("Potassium", { dayOffer: "2026-04-11\nVisit date: 04/11/2026" })], false),
+    ).toEqual({
+      day: "2026-04-11",
+      printed: "Visit date: 04/11/2026",
+    });
+    expect(
+      offeredDay([dated, row("Potassium", { dayOffer: "2026-04-12\nVisit date: 04/12/2026" })], false),
+    ).toBeUndefined();
   });
 });
