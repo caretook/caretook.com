@@ -455,6 +455,11 @@ function Screen<Kind extends string>({
             {running &&
               !scan.asksPhoto &&
               !scan.resting &&
+              !scan.taken &&
+              (!sorts || scan.kind === "label") && <LabelOutline />}
+            {running &&
+              !scan.asksPhoto &&
+              !scan.resting &&
               lines.map(
                 ({ box: at, id }, i) =>
                   at && (
@@ -716,6 +721,40 @@ const STOPPED = {
   failed: "failed",
 } as const;
 
+/** The corners of the camera's outline, as the device camera's guide draws them. */
+const CORNERS = [
+  "top-0 left-0 rounded-tl-2xl border-t-[3px] border-l-[3px]",
+  "top-0 right-0 rounded-tr-2xl border-t-[3px] border-r-[3px]",
+  "bottom-0 left-0 rounded-bl-2xl border-b-[3px] border-l-[3px]",
+  "right-0 bottom-0 rounded-br-2xl border-r-[3px] border-b-[3px]",
+];
+
+/**
+ * Where to hold a label in the live picture: a small outline, so that filling it means holding the bottle back,
+ * where the phone's camera can focus and the whole label shows (the user: "our outline should make that clear.
+ * The bottle should be pretty small"). On the user's own scans the label's words stood about a third of the
+ * picture's width where the fields came out right, and over half of it where none did. It teaches a distance and
+ * cuts nothing: what stands outside it is read all the same. It stays while the scan reads, since people drift
+ * close again once a guide goes. The look is the device camera's guide's: white corners, the outside dimmed.
+ */
+function LabelOutline() {
+  return (
+    <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+      <div
+        data-scan-outline=""
+        className="absolute top-[42%] left-1/2 h-1/2 w-2/5 -translate-x-1/2 -translate-y-1/2 rounded-2xl shadow-[0_0_0_100vmax_rgb(0_0_0/0.33)]"
+      >
+        {CORNERS.map((corner) => (
+          <span
+            key={corner}
+            className={`absolute size-8 border-white drop-shadow-[0_0_2px_rgb(0_0_0/0.6)] ${corner}`}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 /** The band's faces for a cue: only to stop turning has a colour and an icon. */
 const CUES = {
   turn: { words: "turnMore", band: "bg-neutral/80 text-neutral-content", icon: null, weight: "font-medium" },
@@ -739,7 +778,7 @@ const CUES = {
     weight: "font-semibold",
   },
   // No words in the picture for a while: said as the cue to turn is.
-  far: { words: "farther", band: "bg-neutral/80 text-neutral-content", icon: null, weight: "font-medium" },
+  far: { words: "farther", band: "bg-neutral/80 text-neutral-content", icon: null, weight: "font-semibold" },
 } as const;
 const CUE_KEYS = ["turn", "check", "enough", "missing", "far"] as const;
 
