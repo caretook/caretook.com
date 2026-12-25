@@ -131,7 +131,7 @@ describe("cards set side by side", () => {
     ]);
   });
 
-  it("a card with no neighbour on the last line of them is still its column's", () => {
+  it("a card with no neighbour under a run of them is read by itself", () => {
     const read = rows(
       page(
         HEAD,
@@ -140,10 +140,11 @@ describe("cards set side by side", () => {
         ...tile(46, 136, "Magnesium", "2.0", "Normal range: 1.6 - 2.6 mg/dL"),
       ),
     );
+    // The run of two ends on its row of ranges: the card under it is read by itself.
     expect(read.map((row) => row.split(" | ").slice(0, 2).join(" "))).toEqual([
       "Calcium 9.1",
-      "Magnesium 2.0",
       "Phosphorus 3.3",
+      "Magnesium 2.0",
     ]);
   });
 
@@ -427,5 +428,101 @@ describe("a page read by the rules for cards", () => {
       ["Sodium", "141", "unsure"],
       ["Potassium", "4.1", "unsure"],
     ]);
+  });
+});
+
+describe("what a fifth reader found on ordinary pages, against the landed rules", () => {
+  const X = [46, 190, 270, 350];
+  const DAY = line(40, 20, 9, "Collected: 03/19/2026");
+  const row = (y: number, ...cells: string[]) => cells.map((text, i) => line(X[i]!, y, 9, text));
+  const head = (y: number) => row(y, "Test", "Result", "Units", "Reference Range");
+  const read = (...lines: ReturnType<typeof line>[]) =>
+    readLabReport(page(DAY, ...lines)).map(({ doubt, reading: { values } }) =>
+      [values.name, values.result, values.day ?? "no day", doubt ?? "ticked"].join(" | "),
+    );
+
+  it("a street's number at a page's foot is no laboratory's code: the names keep their own digits", () => {
+    expect(
+      read(
+        ...head(50),
+        ...row(64, "Vitamin B 12", "450", "pg/mL", "232-1245"),
+        ...row(78, "Holo Vitamin B 12", "88", "pmol/L", "35-140"),
+        ...row(92, "Sodium", "141", "mmol/L", "135-145"),
+        line(46, 120, 9, "12 Harbor Row, Moss Bay Clinic, Alder"),
+      )
+        .slice(0, 2)
+        .map((one) => one.split(" | ")[0]),
+    ).toEqual(["Vitamin B 12", "Holo Vitamin B 12"]);
+  });
+
+  it("nor is a sentence that opens on a number, and a row that opens on two digits is no list's line", () => {
+    const hpv = readLabReport(
+      page(
+        DAY,
+        ...["Test", "Result", "Reference Range"].map((text, i) => line(X[i]!, 50, 9, text)),
+        ...["HPV 16", "Not Detected", "Not Detected"].map((text, i) => line(X[i]!, 64, 9, text)),
+        ...["HPV 18", "Not Detected", "Not Detected"].map((text, i) => line(X[i]!, 78, 9, text)),
+        line(46, 110, 9, "16 and 18 are the high risk types"),
+        line(46, 122, 9, "18 is found with adenocarcinoma more often"),
+      ),
+    ).map((one) => one.reading.values.name);
+    expect(hpv.slice(0, 2)).toEqual(["HPV 16", "HPV 18"]);
+    expect(
+      read(
+        ...head(50),
+        ...row(64, "Sodium 01", "141", "mmol/L", "135-145"),
+        ...row(78, "17 Hydroxyprogesterone LCMS 01", "44", "ng/dL", "<200"),
+        ...row(92, "Calcium 01", "9.4", "mg/dL", "8.6-10.3"),
+        line(46, 130, 9, "01 NGTN Northgate Tennyson, 5 Cedar Commons"),
+      ).map((one) => one.split(" | ")[0]),
+    ).toEqual(["Sodium", "17 Hydroxyprogesterone LCMS", "Calcium"]);
+  });
+
+  it("a day said in words between two tables leaves the rows under it with no day of the page's", () => {
+    for (const said of [
+      "Results of the 9th of January",
+      "Drawn January the 9th",
+      "Results from May, on the 4th",
+    ]) {
+      const rows = read(
+        ...head(50),
+        ...row(64, "Sodium", "141", "mmol/L", "135-145"),
+        ...row(78, "Potassium", "4.1", "mmol/L", "3.5-5.1"),
+        line(46, 110, 9, said),
+        ...head(130),
+        ...row(144, "Calcium", "9.4", "mg/dL", "8.6-10.3"),
+        ...row(158, "Glucose", "91", "mg/dL", "65-99"),
+      );
+      expect(
+        rows.slice(2).filter((one) => one.endsWith("ticked")),
+        said,
+      ).toEqual([]);
+    }
+  });
+
+  it("a panel's heading close under a row is no end of that row's name", () => {
+    expect(
+      read(
+        ...head(50),
+        ...row(66, "Sodium", "141", "mmol/L", "135-145"),
+        ...row(82, "Glucose", "118", "mg/dL", "65-99"),
+        line(46, 93, 9, "Thyroid"),
+        ...row(112, "Calcium", "9.4", "mg/dL", "8.6-10.3"),
+        ...row(128, "Albumin", "4.2", "g/dL", "3.5-5.0"),
+      )[1],
+    ).toBe("Glucose | 118 | 2026-03-19 | ticked");
+  });
+
+  it("a row of two cells under a run of three cards is a row of its own", () => {
+    const three = (y: number, ...cells: string[]) =>
+      cells.map((text, i) => line([46, 286, 526][i]!, y, 9, text));
+    const rows = read(
+      ...three(50, "Sodium", "Leptin", "Hemoglobin"),
+      ...three(64, "141 mmol/L", "7.7 ng/mL", "13.9 g/dL"),
+      ...three(78, "Reference range: 135-145", "Reference range: 0.5-12.7", "Reference range: 12.0-16.0"),
+      line(46, 130, 9, "Hematocrit"),
+      line(286, 130, 9, "41.2 % 36.0-46.0"),
+    );
+    expect(rows.find((one) => one.startsWith("Hematocrit"))).toBe("Hematocrit | 41.2 | 2026-03-19 | ticked");
   });
 });

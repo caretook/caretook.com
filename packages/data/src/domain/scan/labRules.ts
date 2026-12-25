@@ -1697,30 +1697,12 @@ function blockRow(
   let [labelled, flagged, used, over, doubt] = [false, !!head?.values.flag, 0, false, false];
   /** Lines stepped over, and whether one of them may be the name's end. */
   let [stepped, ended] = [0, false];
-  /** The unit came off a bound's end in the range's line: a unit on a line of its own after it wins, for a look. */
-  let boundUnit = false;
   const apart: string[] = [];
   let ranged = values.low !== undefined || !!values.rangeText;
   const gas = isGas(values.name);
   const takeRange = (text: string) => {
     const range = rangeOf(text);
     if (range.low === undefined && !range.rangeText) return;
-    // A bound with a lab's unit after it, by the unit's shape ("<3.0 mg/L", ">=60 mL/min/1.73m²"): the
-    // bound is the range, and the unit the value's when it has none of its own.
-    // Only for a value read already with no unit: beside another unit the range stays whole, as printed.
-    const bound = new RegExp(`^([<>≤≥]\\s?=?\\s?${NUMBER})\\s+(\\S+)$`).exec(range.rangeText ?? "");
-    if (
-      bound &&
-      result &&
-      !result.unit &&
-      !values.unit &&
-      (UNIT_ALONE.test(bound[2]!) || PER_VOLUME.test(bound[2]!)) &&
-      /[/%]/.test(bound[2]!)
-    ) {
-      range.rangeText = bound[1]!;
-      range.unit = bound[2]!;
-      boundUnit = true;
-    }
     ranged = true;
     Object.assign(values, range.low !== undefined ? { low: range.low, high: range.high } : {}, {
       ...(range.rangeText && { rangeText: range.rangeText }),
@@ -1894,11 +1876,9 @@ function blockRow(
     } else if (
       result &&
       !result.unit &&
-      (!values.unit || boundUnit) &&
+      !values.unit &&
       (UNIT_ALONE.test(line) || (gas && /^mmhg$/i.test(line)))
     ) {
-      if (boundUnit && values.unit !== rows[k]!.text.trim()) doubt = true;
-      boundUnit = false;
       values.unit = rows[k]!.text.trim();
     } else if (HAS_DATE.test(foldLine(rows[k]!.text)) && !isLooseLine(rows[k]!, spanish)) {
       // A date inside a block is nobody's.
@@ -2899,7 +2879,13 @@ function offSiteCodes(rows: readonly PageRow[]): PageRow[] {
   const listed = (row: PageRow) => {
     const said = /^(\d{2})\s+(\S.*)$/.exec(row.text.trim());
     // Words, and many of them: a laboratory's name and where it stands. No row of numbers.
-    return said && (said[2]!.match(/\p{L}{2,}/gu)?.length ?? 0) >= 4 && !/\d\s*-\s*\d/.test(said[2]!)
+    // One line, or the code in a cell of its own, with the comma of a name before its address: no row of
+    // the table ("17 Hydroxyprogesterone LCMS 01 | 44"), no sentence ("16 and 18 are the high risk types").
+    return said &&
+      (row.cells.length === 1 || /^\d{2}$/.test(row.cells[0]!.text.trim())) &&
+      /,/.test(said[2]!) &&
+      (said[2]!.match(/\p{L}{2,}/gu)?.length ?? 0) >= 4 &&
+      !/\d\s*-\s*\d/.test(said[2]!)
       ? said[1]!
       : null;
   };
@@ -2908,11 +2894,27 @@ function offSiteCodes(rows: readonly PageRow[]): PageRow[] {
   // The list may stand on the report's last page only: its codes hold for every page of the file.
   const codes = new Set(rows.flatMap((row) => listed(row) ?? []));
   if (!codes.size) return [...rows];
+  // The listed codes the file's names carry, on any page.
+  const inUse = new Set(
+    rows.flatMap((row) => {
+      const end = row.cells.length > 1 && !listed(row) ? ends(row) : null;
+      return end && codes.has(end[2]!) ? [end[2]!] : [];
+    }),
+  );
   const out: PageRow[] = [];
   for (const page of new Set(rows.map(pageOn))) {
     const own = rows.filter((row) => pageOn(row) === page);
     const coded = own.filter((row) => row.cells.length > 1 && ends(row) && !listed(row));
-    const proved = coded.length >= 2 && coded.every((row) => codes.has(ends(row)![2]!));
+    // Two codes in use in the file, or every row with a value carrying the one: where a row has none ("Sodium | 141"
+    // beside "Vitamin B 12 | 450"), the two digits are the names' own, and the foot's line an address.
+    const valued = own.filter(
+      (row) => row.cells.length > 1 && /\p{L}/u.test(row.cells[0]!.text) && !tableOf(row) && !listed(row),
+    );
+    const proved =
+      coded.length >= 2 &&
+      coded.every((row) => codes.has(ends(row)![2]!)) &&
+      (inUse.size >= 2 ||
+        valued.filter((row) => row.cells.slice(1).some((cell) => /\d/.test(cell.text))).every(ends));
     for (const row of own) {
       const end = proved && !listed(row) ? ends(row) : null;
       if (proved && listed(row)) continue;
@@ -3049,6 +3051,9 @@ function partAcross(rows: readonly PageRow[]): PageRow[] {
     let end = at;
     if (edges.length >= 2 && tall(first.place) > 0 && columnsOf(first))
       while (rows[end + 1] && onePage(rows[end + 1]!, first) && columnsOf(rows[end + 1]!)) end++;
+    // The run ends on its last row of ranges: what stands under that is no card's line by anything here
+    // ("Hematocrit | 41.2 % 36.0-46.0" under three cards is a row of its own).
+    while (end > at && !(rows[end]!.cells.length === edges.length && ranges(rows[end]!))) end--;
     const run = rows.slice(at, end + 1);
     const whole = run.filter((row) => row.cells.length === edges.length);
     const lines = whole.filter((row) => !ranges(row));
@@ -3058,6 +3063,8 @@ function partAcross(rows: readonly PageRow[]): PageRow[] {
     const cards =
       run.length > 1 &&
       !ranges(first) &&
+      // Every row a cell for each card: a row of fewer is one card's alone, and whose is not said.
+      whole.length === run.length &&
       whole.some(ranges) &&
       lines.every((row) => {
         const values = row.cells.filter((cell) => isValue(cell.text)).length;
@@ -3228,11 +3235,12 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     const days = [...line.matchAll(new RegExp(`(?<![\\d.,])${DATE}(?![.,]?\\d)`, "g"))].map((date) =>
       labDay(date[0], foreignDates, orderOf(rows[at])),
     );
-    // A month's name beside a number in a form nobody reads ("January 9", "09JAN2026") is a date all the same.
+    // A month's name beside a number in a form nobody reads ("January 9", "09JAN2026", "the 9th of January",
+    // "May, on the 4th") is a date all the same.
     // Right beside it: a remark's "may" far from its line's number is a word ("a value >125 mg/dL indicates
     // that they may have").
     const named = new RegExp(
-      `\\d[^\\p{L}\\p{N}]{0,3}(?:de |of )?(?:${MONTH_NAME})(?!\\p{L})|(?:^|[^\\p{L}])(?:${MONTH_NAME})[^\\p{L}\\p{N}]{0,3}(?:de |del |of )?\\d`,
+      `\\d ?(?:st|nd|rd|th|[ºª°])?[^\\p{L}\\p{N}]{0,3}(?:(?:de|del|of|the) ){0,2}(?:${MONTH_NAME})(?!\\p{L})|(?:^|[^\\p{L}])(?:${MONTH_NAME})[^\\p{L}\\p{N}]{0,3}(?:(?:de|del|of|the|on) ){0,2}\\d`,
       "u",
     );
     return days.length ||
@@ -3812,8 +3820,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     if (
       table &&
       row.cells.length >= 3 &&
-      // A digit inside a word is a name's ("A1c", "B12"): only a cell that opens on a number holds one.
-      !row.cells.some((cell) => /^[<>≤≥=\s]*\d/.test(cell.text.trim())) &&
+      !row.cells.some((cell) => /\d/.test(cell.text)) &&
       row.cells.every((cell) => {
         const said = cell.text.trim();
         return (
@@ -4600,6 +4607,8 @@ function goesOn(row: PageRow, above: PageRow, { columns }: Table, below?: PageRo
     gap * 2 < below.place.top - row.place.bottom &&
     /\p{L}{2}/u.test(text) &&
     !/\d|:/.test(text) &&
+    // A panel's heading close under a row heads the rows after it ("Thyroid", "Lipid Panel").
+    !PANEL.test(foldHead(text)) &&
     text.split(/\s+/).length <= 5;
   return (
     at?.column.kind === "name" &&

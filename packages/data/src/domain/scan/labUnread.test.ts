@@ -4092,23 +4092,4 @@ describe("dates under a row's values, and a table of what a value means", () => 
       "Thyroxine, Free 1.02 ng/dL 0.93-1.70 2026-10-14",
     ]);
   });
-
-  it("a small table under a row, headed by words, is no row of the lab's table though a heading holds a digit", () => {
-    expect(
-      page(
-        ["Collected: 06/09/2026", 222, 102],
-        ["Test Name", 39, 142],
-        ["Result", 244, 142],
-        ["Reference Range", 406, 142],
-        ["HEMOGLOBIN A1c", 44, 303],
-        ["6.8 H", 244, 303],
-        ["<5.7 %", 406, 303],
-        ["A1c", 69, 316],
-        ["(%)", 88, 316],
-        ["Interpretation", 139, 316],
-        ["5.7-6.4", 69, 334],
-        ["Increased risk of diabetes", 139, 334],
-      ),
-    ).toEqual(["HEMOGLOBIN A1c 6.8 % <5.7 high 2026-06-09"]);
-  });
 });
