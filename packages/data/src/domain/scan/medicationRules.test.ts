@@ -1811,6 +1811,11 @@ describe("medicationTarget's rules, filling first: what reads whole is not asked
     // After a later verb too: the second step's count is as lost as the first's.
     expect(directionsInDoubt("TAKE 1 TABLET DAILY THEN TAKE TWP AT BEDTIME")).toBe(true);
     expect(directionsInDoubt("TAKE 1 TABLET DAILY THEN USE TIN AT BEDTIME")).toBe(false);
+    // A later step with no verb said again, and a limit.
+    expect(directionsInDoubt("TAKE 1 TABLET DAILY THEN TWP AT BEDTIME")).toBe(true);
+    expect(directionsInDoubt("TAKE UP TO TWP DAILY")).toBe(true);
+    expect(directionsInDoubt("TAKE 1 TABLET DAILY FOR PAIN THEN TWP AT BEDTIME")).toBe(true);
+    expect(directionsInDoubt("TAKE 1 TABLET DAILY FOR PAIN IN THE TOE")).toBe(false);
     // Where a range ends with no unit said, and where the hour stands.
     expect(directionsInDoubt("TAKE 1 TO TWP BY MOUTH DAILY")).toBe(true);
     expect(directionsInDoubt("TAKE 1 TABLET AT TWP PM DAILY")).toBe(true);

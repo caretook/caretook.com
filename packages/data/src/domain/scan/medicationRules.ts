@@ -701,6 +701,17 @@ const nearCount = (word: string) =>
   !DIRECTIONS_WORDS.has(word) &&
   SHORT_COUNTS.some((count) => lettersApart(word, count, 1) <= 1);
 /**
+ * Whether the word at `i` stands in what the medicine is for: after "for", with no number, verb or new step between.
+ */
+const saysWhatFor = (all: readonly string[], i: number) => {
+  for (let k = i - 1; k >= 0; k--) {
+    const word = all[k]!;
+    if (/^(?:for|para|por)$/.test(word)) return true;
+    if (counts(word) || IS_VERB.test(word) || /^(?:then|luego|despues)$/.test(word)) return false;
+  }
+  return false;
+};
+/**
  * A number the directions lost: "EVERY HOURS", "EVERY 4 TO HOURS", "FOR DAYS", "BY MOUTH TIMES A DAY", "TAKE TABLETS
  * BY MOUTH", "TAKE TO 2 TABLETS".
  */
@@ -708,16 +719,13 @@ const lostNumber = (text: string) => {
   const all = words(text);
   return all.some((word, i) => {
     const [before = "", after = ""] = [all[i - 1], all[i + 1]];
-    // The count misread, told by where it stands (B-3750): before what is counted ("TWP TABLETS", "1 TO TWP
-    // TABLETS", "OME TIME"), or right after a verb, the first or a later one, with no unit said ("TAKE TWP BY
-    // MOUTH"), where a whole word is itself ("TAKE SIP OF WATER"). Anywhere else such a word is the label's own
-    // ("FOR DOG BITES").
+    // The count misread ("TWP", "OME"): a three-letter word a letter from a counting word is asked about wherever
+    // a dose may stand, after the verb or not ("TAKE TWP BY MOUTH", "1 TO TWP", "THEN TWP AT BEDTIME", "UP TO
+    // TWP DAILY"); before what is counted or the hour, a whole word too ("TIN TABLETS", "AT TIN PM"). In what it
+    // is for, such a word is the label's own (B-3750: "FOR DOG BITES").
     if (nearCount(before) && (COUNTED.test(word) || /^(?:times?|veces|vez)$/.test(word))) return true;
-    if (IS_VERB.test(before) && nearCount(word) && !NEAR_A_COUNT.has(word) && after !== "of") return true;
-    // And where a range ends with no unit said ("1 TO TWP BY MOUTH"), or the hour stands ("AT TWP PM").
     if (nearCount(word) && /^(?:am|pm)$/.test(after)) return true;
-    if (nearCount(word) && !NEAR_A_COUNT.has(word) && /^(?:to|or)$/.test(before) && counts(all[i - 2] ?? ""))
-      return true;
+    if (nearCount(word) && !NEAR_A_COUNT.has(word) && !saysWhatFor(all, i)) return true;
     if (SPANS.test(word)) return !counts(before) && !/^(?:los|las|few|several|many|all|todos)$/.test(before);
     if (/^(?:times|veces)$/.test(word)) return !counts(before);
     // "SPRAY 2 TIMES …" opens on the verb, not on what is counted.
