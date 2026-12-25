@@ -39,6 +39,7 @@ type Row = {
 };
 type Lines = {
   taughtMedicines: string[];
+  taughtOthers: string[];
   controls: string[];
   lookAlikes: string[];
   lines: { line: number; text: string; medicines: string[] }[];
@@ -213,12 +214,34 @@ const DOSE_SHAPE =
   /\b(gave|give|took|skipped|skip|refused|administered|tablets?|drops? of)\b|\b\d+\s*(mg|ml|milligrams?|milliliters?)\b/i;
 const CANT_END = new Set(["at", "of", "the", "and", "to", "a", "an", "with", "for", "in", "on"]);
 
-/** Why a heard line would be shown as unsure; empty when no rule doubts it. English only. */
-const unsure = (row: Row) => {
+const ALWAYS_CAPITAL = new Set(
+  "i mom dad dr doctor am pm monday tuesday wednesday thursday friday saturday sunday january february march april may june july august september october november december".split(
+    " ",
+  ),
+);
+/** Words dictation capitalized mid-line that are no group medicine, provider, weekday, month or AM/PM: its guesses at names. */
+const strangeCapitals = (heard: string, known: readonly string[]) => {
+  const allowed = new Set([...known.flatMap(plainWords), ...ALWAYS_CAPITAL]);
+  return heard
+    .trim()
+    .split(/\s+/)
+    .filter((token, at, tokens) => {
+      const word = plainWords(token).join("");
+      // A line's first word, and one after a sentence's end, is capitalized anyway.
+      const starts = at === 0 || /[.?!]$/.test(tokens[at - 1] ?? "");
+      return !starts && /^\p{Lu}\p{Ll}/u.test(token) && !allowed.has(word);
+    });
+};
+
+const RULES = ["i", "ii", "iii", "iv"] as const;
+type Doubt = { rule: (typeof RULES)[number]; why: string };
+
+/** Why a heard line would be shown as unsure, by rule; empty when no rule doubts it. English only. */
+const unsure = (row: Row): Doubt[] => {
   const heard = row.heard ?? "";
-  const { taughtMedicines, controls, lookAlikes } = linesOf(row);
+  const { taughtMedicines, taughtOthers, controls, lookAlikes } = linesOf(row);
   const words = plainWords(heard);
-  const why: string[] = [];
+  const why: Doubt[] = [];
   let doses: boolean;
   try {
     // A dose of a group medicine, or a whole round given ("evening meds"), is read without doubt.
@@ -229,13 +252,16 @@ const unsure = (row: Row) => {
     doses = false;
   }
   const medicine = taughtMedicines.some((name) => timesIn(name, words) > 0);
-  if (DOSE_SHAPE.test(heard) && !medicine && !doses) why.push("a dose with no medicine of the group");
+  if ((DOSE_SHAPE.test(heard) && !medicine && !doses) || !words.length)
+    why.push({ rule: "i", why: words.length ? "a dose with no medicine of the group" : "nothing heard" });
   const other = [...controls, ...lookAlikes].find((name) => timesIn(name, words) > 0);
   const near = nearMedicine(heard, taughtMedicines);
-  if (other) why.push(`another medicine (${other})`);
-  else if (near) why.push(`close to a medicine (${near})`);
-  if (CANT_END.has(words.at(-1) ?? "")) why.push("ends on a word that can't end a line");
-  if (!words.length) why.push("nothing heard");
+  if (other) why.push({ rule: "ii", why: `another medicine (${other})` });
+  else if (near) why.push({ rule: "ii", why: `close to a medicine (${near})` });
+  if (CANT_END.has(words.at(-1) ?? ""))
+    why.push({ rule: "iii", why: "ends on a word that can't end a line" });
+  const capitals = strangeCapitals(heard, [...taughtMedicines, ...taughtOthers]);
+  if (capitals.length) why.push({ rule: "iv", why: `a capital on no known name (${capitals.join(", ")})` });
   return why;
 };
 
@@ -344,23 +370,37 @@ for (const round of ROUNDS) {
 console.log(
   "\nUnsure by rule (English): a line is wrong when a name is missing, another medicine is heard or its last word is lost",
 );
+console.log(
+  "Rules: (i) a dose's shape and no medicine of the group; (ii) a look-alike, or words close to a group medicine; " +
+    "(iii) ends on a word that can't end a line; (iv) a capital mid-line on no known name. " +
+    "A right alarm is a line heard right that says a medicine not the group's (the controls): Jot should ask there.",
+);
 const share2 = (some: readonly Row[], of: readonly Row[]) => `${some.length}/${of.length}`;
 const doubted = rows.filter((row) => row.round !== "spanish" && row.heard !== undefined);
+const saysControl = (row: Row) => row.count.controlsSaid.length > 0;
 console.table(
   ROUNDS.flatMap((round) =>
     WAYS.flatMap((way) => {
       const some = doubted.filter((row) => row.round === round && row.way === way);
       if (!some.length) return [];
-      const [wrong, right] = [some.filter(isWrong), some.filter((row) => !isWrong(row))];
-      const differs = right.filter((row) => !readsAlike(row.heard ?? "", typedLine(row)));
-      const flagged = (few: readonly Row[]) => few.filter((row) => unsure(row).length);
+      const wrong = some.filter(isWrong);
+      const right = some.filter((row) => !isWrong(row) && !saysControl(row));
+      const newMedicine = some.filter((row) => !isWrong(row) && saysControl(row));
+      const flagged = (few: readonly Row[], rule?: Doubt["rule"]) =>
+        few.filter((row) => unsure(row).some((doubt) => !rule || doubt.rule === rule));
       return [
         {
           round,
           way,
-          "wrong lines flagged": share2(flagged(wrong), wrong),
-          "right lines flagged": share2(flagged(right), right),
-          "right, Jot reads differently, flagged": share2(flagged(differs), differs),
+          "wrong lines caught": share2(flagged(wrong), wrong),
+          "false alarms": share2(flagged(right), right),
+          "right alarms": share2(flagged(newMedicine), newMedicine),
+          ...Object.fromEntries(
+            RULES.map((rule) => [
+              `(${rule}) caught, false`,
+              `${flagged(wrong, rule).length}, ${flagged(right, rule).length}`,
+            ]),
+          ),
         },
       ];
     }),
@@ -369,8 +409,9 @@ console.table(
 for (const row of doubted) {
   const why = unsure(row);
   if (!why.length && !isWrong(row)) continue;
+  const kind = isWrong(row) ? "wrong" : saysControl(row) ? "right, a medicine not the group's" : "right";
   console.log(
-    `${isWrong(row) ? "wrong" : "right"}, ${why.length ? `flagged (${why.join("; ")})` : "NOT flagged"}: ` +
+    `${kind}, ${why.length ? `flagged (${why.map((doubt) => `${doubt.rule}: ${doubt.why}`).join("; ")})` : "NOT flagged"}: ` +
       `${row.round} ${row.way}, reader ${row.reader}, line ${row.line}: "${row.heard ?? ""}"`,
   );
 }
