@@ -200,6 +200,8 @@ describe.each(TARGETS)("with %s", (_, target) => {
     const told = (page: readonly string[]) =>
       read(target, page).map(({ reading, doubt }) => `${reading.values.name}: ${doubt ?? "sure"}`);
     const STOPPED = ["Naproxen: stopped", "Glipizide: stopped"];
+    const none = (page: readonly string[]) =>
+      expect(told(page).filter((row) => row.endsWith(": sure"))).toEqual([]);
 
     it("ticks the rows to go on with and the new ones, and never a stopped one", () => {
       expect(told([SAME, ...KEPT, START, ...NEW, STOP, ...GONE])).toEqual([
@@ -215,6 +217,16 @@ describe.each(TARGETS)("with %s", (_, target) => {
       ]);
     });
 
+    it("lets a stopped part name its medicines only", () => {
+      expect(told([SAME, ...KEPT, STOP, "naproxen 500 mg tablet", "glipizide 5 mg tablet"])).toEqual([
+        "Apixaban: sure",
+        "Furosemide: sure",
+        ...STOPPED,
+      ]);
+      // In any other part a medicine with no line of directions still leaves the page's order in doubt.
+      none([SAME, KEPT[0]!, KEPT[2]!, KEPT[3]!, STOP, ...GONE]);
+    });
+
     it("holds the rows of a part that says they changed", () => {
       for (const changed of [
         "CHANGE how you take these medications",
@@ -227,9 +239,6 @@ describe.each(TARGETS)("with %s", (_, target) => {
           ...STOPPED,
         ]);
     });
-
-    const none = (page: readonly string[]) =>
-      expect(told(page).filter((row) => row.endsWith(": sure"))).toEqual([]);
 
     it.each([
       "STOP taking these medications today",

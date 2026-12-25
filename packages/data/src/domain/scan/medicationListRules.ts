@@ -2499,6 +2499,8 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
   let stoppedBelow = false;
   /** A line over these rows said something of them that no rule read: none of them is sure. */
   let doubtBelow = false;
+  /** Whether the part in hand is a discharge sheet's stopped one. */
+  let sheetStop = false;
   /** The entry before was a name and nothing else: maybe the first half of the next one's. */
   let halfAbove = false;
   // "Lisinopril 10 mg tablet, Metformin 500 mg tablet": two medicines on one line are two lines. A combination
@@ -3224,6 +3226,7 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
         stoppedBelow = false;
         // "CHANGE how you take these medications": how each is taken now is for the person to say.
         doubtBelow = sheet === "held";
+        sheetStop = sheet === "stop";
       } else if (statusOf(one.other.text) === "stopped" || STOP_HEAD.test(one.other.text))
         stoppedBelow = true;
       // A line that is no medicine's and says stopped, held or changed in a way no rule read is said of what
@@ -3303,8 +3306,11 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
       continue;
     }
     if (!header && one.entry.every((row) => row.cells.length === 1)) {
-      if (!values.directions) unpaired.add(on);
-      else if (one.entry.length > 1 && !tellsHow(one.entry[0]!.text)) paired.add(on);
+      // A discharge sheet's stopped part names its medicines only: its heading parts them from the lines of
+      // the rows above, and none of them is ticked.
+      if (!values.directions) {
+        if (!(sheetStop && part === "stopped")) unpaired.add(on);
+      } else if (one.entry.length > 1 && !tellsHow(one.entry[0]!.text)) paired.add(on);
     }
     if (block.status === "active") stoppedBelow = false;
     // A stop word alone on its line is the state of the entry it stands under: a card's, or a list's line where
