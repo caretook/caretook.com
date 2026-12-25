@@ -1144,6 +1144,8 @@ const explains = (row: PageRow) =>
     FOOTNOTE_WORDS.test(`${row.text.trim()} `)) ||
   !!legendOf([row]) ||
   saysOrder(row.text);
+/** A name that ends on a footnote's sign: a dagger, a star or a raised digit, against it or a space away. */
+const FOOT_SIGN = /^(.*[\p{L}\p{N})\]])\s*([†‡§]{1,2}|\*{1,2}|[⁰¹²³⁴⁵⁶⁷⁸⁹]{1,2})$/u;
 /** A name, then its range in brackets with or without the unit, then the value: the range printed first. */
 const RANGE_FIRST = new RegExp(
   String.raw`^(.*\p{L}.*?)\s*[([]\s*((?:${NUMBER}\s*(?:-|–|—|to)\s*${NUMBER}|(?:[<>≤≥]\s?=?|less than|greater than|up to|under|over)\s?${NUMBER})(?:\s+[^()[\]\d][^()[\]]*)?)\s*[)\]]\s+(\S.*)$`,
@@ -2012,7 +2014,16 @@ const SURE_RANGE = new RegExp(
 const isWhole = (pattern: RegExp, text: string) => pattern.exec(text)?.[0].length === text.length;
 /** A value as a report prints one: a number, compared or not, or a result's own words. */
 const isSureResult = (result: string) =>
-  new RegExp(`^${COMPARED}$`).test(result) || isWhole(RESULT_WORDS, result) || isWhole(QUALITATIVE, result);
+  new RegExp(`^${COMPARED}$`).test(result) ||
+  isWhole(RESULT_WORDS, result) ||
+  isWhole(QUALITATIVE, result) ||
+  SEEN_WORDS.test(fold(result).replace(/\s+/g, " "));
+/**
+ * What a sample looks like or holds, in a report's own words: a colour, how clear it is, how much was seen.
+ * A value whole where a row gave it as its result; no line is cut at one of these (`RESULT_WORDS` does that).
+ */
+const SEEN_WORDS =
+  /^(?:(?:(?:pale|light|dark|deep|bright|slightly|mildly|moderately|very|amarillo|ligeramente|levemente) )?(?:yellow|straw|amber|colou?rless|orange|red|brown|pink|green|clear|cloudy|hazy|turbid|amarillo|ambar|paja|incoloro|rojo|naranja|marron|claro|transparente|turbio|limpido)|few|rare|occasional|scant|moderate|many|numerous|small|large|none seen|escasos?|escasas?|moderados?|moderadas?|abundantes?|no se observan?)$/i;
 
 const lower = (text: string) =>
   text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ");
@@ -2058,7 +2069,9 @@ function leftOver(
     return mine ? " " : " another-date ";
   });
   for (const { name, rangeText, unit, result, low, high } of took) {
-    for (const value of [name, rangeText]) text = without(text, value ?? "") ?? text;
+    // A result in words that holds its range's word ("Pale Yellow" beside "Yellow") goes first, whole.
+    const first = result && rangeText && !/\d/.test(result) && lower(result).includes(lower(rangeText));
+    for (const value of [name, first ? result : "", rangeText]) text = without(text, value ?? "") ?? text;
     if (low !== undefined && high !== undefined) {
       const both = new RegExp(
         `(?<![\\d.])${escaped(lower(low))}\\s*(?:-|–|—|to|a|hasta)\\s*${escaped(lower(high))}(?!\\d)`,
@@ -2594,6 +2607,16 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     const unexplained = bounded.flag === "unknown";
     // A sign after a name that the legend gives another meaning ("Potassium *": sent out) is no part of it.
     const noted = new RegExp(`^(.*\\S)\\s*(${SIGN})$`).exec(bounded.name ?? "");
+    // A footnote's sign at a name's end (a dagger, a star, a raised digit) is no part of the name: off it.
+    // What it means is the page's to say: a flag the row doesn't show, by the page's legend, leaves the flag
+    // for a look; so does a star nothing explains on a row with no flag, for a star may mark a value.
+    const signed = FOOT_SIGN.exec(bounded.name ?? "");
+    const signMeans = signed ? pageLegend?.get(signed[2]!) : undefined;
+    const signFlag =
+      !!signed &&
+      (signMeans === undefined
+        ? /^\*/.test(signed[2]!) && !bounded.flag
+        : signMeans !== "note" && bounded.flag !== signMeans);
     // A lone small letter after a name is a footnote's mark where the page has that letter's footnote ("a
     // Performed at a reference laboratory"): off the name. Its words set no flag (they may tell of the test,
     // not of this value); where they speak of one the row's own flag doesn't show, the flag is for a look.
@@ -2603,6 +2626,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     const values: Values = {
       ...bounded,
       ...(noted && pageLegend?.get(noted[2]!) === "note" && { name: noted[1]! }),
+      ...(signed && { name: signed[1]! }),
       ...(lettered && footnote !== undefined && { name: lettered[1]! }),
     };
     if (unexplained) delete values.flag;
@@ -2640,7 +2664,9 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       ...(more.fields ?? []),
       ...(mixed ? ["day" as const] : []),
       // A footnote that speaks of a flag the row doesn't show: the flag is for a look.
-      ...(unexplained || (footFlag !== "note" && values.flag !== footFlag) ? ["flag" as const] : []),
+      ...(unexplained || signFlag || (footFlag !== "note" && values.flag !== footFlag)
+        ? ["flag" as const]
+        : []),
       ...(/[,(/-]$/.test(title) ||
       // A flag's mark at a name's end is the row's flag printed in the name's cell, not a test's name.
       NAME_MARK.test(title) ||
@@ -2661,7 +2687,8 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
         : []),
       ...(values.rangeText &&
       !SURE_RANGE.test(values.rangeText.trim()) &&
-      !isWhole(RESULT_WORDS, values.rangeText.trim())
+      !isWhole(RESULT_WORDS, values.rangeText.trim()) &&
+      !SEEN_WORDS.test(fold(values.rangeText).replace(/\s+/g, " "))
         ? ["rangeText" as const]
         : []),
     ];
@@ -2672,7 +2699,11 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       : leftOver(
           source,
           [dated, ...(more.beside ?? [])],
-          [...(more.apart ?? []), ...(lettered && footnote !== undefined ? [lettered[0]] : [])],
+          [
+            ...(more.apart ?? []),
+            ...(lettered && footnote !== undefined ? [lettered[0]] : []),
+            ...(signed ? [signed[2]!] : []),
+          ],
           pageSpanish ?? looseSpanish,
           // A stacked page's own labels stand in its blocks, never in a table's cells.
           from ? NO_LABELS : labelsOn(rows[at]),
@@ -2796,7 +2827,14 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       !/\d/.test(row.text) &&
       row.cells.every((cell) => {
         const said = cell.text.trim();
-        return said.split(/\s+/).length <= 3 && !isWhole(RESULT_WORDS, said) && labFlagOf(said) === undefined;
+        return (
+          said.split(/\s+/).length <= 3 &&
+          !isWhole(RESULT_WORDS, said) &&
+          // What a sample looks like or holds is a value too ("Few", "None seen"), and no heading.
+          !SEEN_WORDS.test(fold(said)) &&
+          !EMPTY.test(said) &&
+          labFlagOf(said) === undefined
+        );
       })
     ) {
       [table, last] = [null, null];
@@ -2826,6 +2864,13 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       const ranged = under ? tableRow(row, from, under.text) : [];
       const below = ranged.length && ranged.every(({ past }) => !past) ? under : undefined;
       const read = below ? ranged : fit ? tableRow(row, from) : [];
+      // A line of one cell that the columns read nothing from and that shows a lab's value by its own shape
+      // (a range or a flag on it) is a row all the same: lines pasted with no tabs under a tabbed table.
+      const whole =
+        !read.length && row.cells.length === 1
+          ? shapeRow(row, pageSpanish ?? looseSpanish, labelsOn(row))
+          : null;
+      const byShape = !!whole?.proof;
       if (read.length) {
         const before = found.length;
         const unread = read.map((one) => {
@@ -2863,7 +2908,8 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
           }
         last = below ? null : { at, row, count: found.length - before };
         if (below) at++;
-      } else if (last?.count && last.at === at - 1 && goesOn(row, last.row, table)) {
+      } else if (byShape) last = null;
+      else if (last?.count && last.at === at - 1 && goesOn(row, last.row, table)) {
         wrapped = at;
         // A long name wrapped under its row: the rest of it, for each value the row gave.
         for (const above of found.slice(-last.count)) {
@@ -2887,8 +2933,8 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       // earlier value is never read as this report's.
       if (
         read.length ||
-        pageOf(at) === tablePage ||
-        (fit && from.columns.some(({ kind }) => kind === "previous"))
+        (!byShape &&
+          (pageOf(at) === tablePage || (fit && from.columns.some(({ kind }) => kind === "previous"))))
       )
         continue;
     }

@@ -3,6 +3,7 @@ import { at, LAB_PAGES } from "./labPages.fixture";
 import { labDaySaid, readLabReport as readAsIs } from "./labRules";
 import { dayAside } from "./labScore";
 import { typed } from "./pages.fixture";
+import { pastedText } from "./pastedText";
 import { level } from "./scanText";
 
 // Read with the day's proof set aside (`dayAside`): these pages are about what a row holds. Whether a day is
@@ -1688,7 +1689,7 @@ describe("what the review of the landed rules found: a day or a name no row may 
   });
 
   it("a flag's mark after the name in a table's name cell leaves the name for a look", () => {
-    for (const marked of ["Glucose *", "Glucose H", "Glucose HIGH"]) {
+    for (const marked of ["Glucose H", "Glucose HIGH"]) {
       const rows = opened(
         "Collected: 03/04/2026",
         "Test\tResult\tUnits\tReference Range",
@@ -2117,8 +2118,22 @@ describe("a page's edge parts what stands on either side of it", () => {
   it("a row with no header is read by its own page's legend, whichever page was read last", () => {
     const A = ["Collected: 2026-03-04", "Potassium* 4.2 mmol/L 3.5-5.1", "* Sent to a reference laboratory"];
     const B = ["Collected: 2026-01-09", "Albumin* 4.1 g/dL 3.5-5.0", "Calcium 9.4 mg/dL 8.6-10.2"];
-    expect(read(A, B).map(([name]) => name)).toEqual(["Potassium", "Albumin*", "Calcium"]);
-    expect(read(B, A).map(([name]) => name)).toEqual(["Albumin*", "Calcium", "Potassium"]);
+    // The star is off the name on both pages; only where no legend says it is a note is the flag for a look.
+    const starred = (...pages: string[][]) =>
+      readAsIs({
+        lines: pages.flatMap((lines, page) => typed(...lines).map((line) => ({ ...line, page }))),
+        barcodes: [],
+      }).map((row) => [row.reading.values.name, row.reading.unsure.includes("flag")]);
+    expect(starred(A, B)).toEqual([
+      ["Potassium", false],
+      ["Albumin", true],
+      ["Calcium", false],
+    ]);
+    expect(starred(B, A)).toEqual([
+      ["Albumin", true],
+      ["Calcium", false],
+      ["Potassium", false],
+    ]);
   });
 });
 
@@ -2840,5 +2855,106 @@ describe("an ordinary report's rows open ticked where nothing is in doubt", () =
         "|135-145",
       ),
     ).not.toContain("Sodium 140 mmol/L 135-145");
+  });
+});
+
+describe("a footnote's sign at a name's end, a result in words, and lines pasted under a table", () => {
+  const rows = (...lines: string[]) =>
+    readAsIs({ lines: typed(...lines), barcodes: [] }).map((row) => [
+      said({ ...row.reading.values, day: undefined }),
+      row.doubt ? row.reading.unsure.join() || "row" : "",
+    ]);
+  const H = "Test\tResult\tUnits\tReference Range";
+
+  it("a dagger, a star and a raised digit are off the name; what the sign means is never guessed", () => {
+    expect(
+      rows(
+        "Collected: 03/04/2026",
+        H,
+        "Sodium†\t140\tmmol/L\t135-145",
+        "Chloride¹\t101\tmmol/L\t98-107",
+        "Calcium ‡\t9.4\tmg/dL\t8.6-10.2",
+        "Potassium*\t4.2\tmmol/L\t3.5-5.1",
+        "Glucose *\t104\tmg/dL\t70-99",
+        "† Performed at a reference laboratory",
+      ),
+    ).toEqual([
+      ["Sodium 140 mmol/L 135-145", ""],
+      ["Chloride 101 mmol/L 98-107", ""],
+      ["Calcium 9.4 mg/dL 8.6-10.2", ""],
+      // A star nothing explains may mark the value: the flag is for a look.
+      ["Potassium 4.2 mmol/L 3.5-5.1", "flag"],
+      ["Glucose 104 mg/dL 70-99", "flag"],
+    ]);
+    // A star the page says is a note is off the name and nothing more; one it says is a flag leaves the flag
+    // for a look, where the row shows none.
+    const starred = (legend: string, flag = "") =>
+      rows(
+        "Collected: 03/04/2026",
+        "Test\tResult\tFlag\tUnits",
+        `Potassium*\t5.6\t${flag}\tmmol/L`,
+        legend,
+      )[0];
+    expect(starred("* Sent to a reference laboratory")).toEqual(["Potassium 5.6 mmol/L", ""]);
+    expect(starred("* = Abnormal")).toEqual(["Potassium 5.6 mmol/L", "flag"]);
+    expect(starred("", "H")).toEqual(["Potassium 5.6 mmol/L high", ""]);
+    // A digit that is the name's own stays: nothing raised says it is a footnote's.
+    expect(rows("Collected: 03/04/2026", H, "Vitamin B12\t410\tpg/mL\t200-900")[0]).toEqual([
+      "Vitamin B12 410 pg/mL 200-900",
+      "",
+    ]);
+  });
+
+  it("what a sample looks like is a value whole in a table's result cell; other words are for a look", () => {
+    expect(
+      rows(
+        "Collected: 03/04/2026",
+        "Test\tResult\tReference Range",
+        "Color\tPale Yellow\tYellow",
+        "Clarity\tSlightly Cloudy\tClear",
+        "Bacteria\tFew\tNone seen",
+        "Mucus\tPresent\tAbsent",
+        "Crystals\tCalcium oxalate\tNone seen",
+      ),
+    ).toEqual([
+      ["Color Pale Yellow Yellow", ""],
+      ["Clarity Slightly Cloudy Clear", ""],
+      ["Bacteria Few None seen", ""],
+      ["Mucus Present Absent", ""],
+      ["Crystals Calcium oxalate None seen", "result"],
+    ]);
+    // No line is cut at such a word: "Red Blood Cells" is a name.
+    expect(
+      rows(
+        "Collected: 03/04/2026",
+        "Nucleated Red Blood Cells 0 /100 WBC 0-1",
+        "Albumin 4.1 g/dL 3.5-5.0",
+      )[0]![0],
+    ).toMatch(/^Nucleated Red Blood Cells 0 /);
+  });
+
+  it("lines pasted with no tabs under a tabbed table are rows by their own shape, not the end of a name", () => {
+    expect(
+      readAsIs(
+        pastedText(
+          [
+            "Collected: 03/04/2026",
+            "Page 1 of 2",
+            H,
+            "Ferritin\t61\tng/mL\t30-400",
+            "Transferrin\t250\tmg/dL\t200-360",
+            "Page 2 of 2",
+            "Haptoglobin 120 mg/dL (30-200)",
+            "Ceruloplasmin 28 mg/dL (20-35)",
+            "Fasting sample",
+          ].join("\n"),
+        ),
+      ).map((row) => [said({ ...row.reading.values, day: undefined }), !!row.doubt]),
+    ).toEqual([
+      ["Ferritin 61 ng/mL 30-400", false],
+      ["Transferrin 250 mg/dL 200-360", false],
+      ["Haptoglobin 120 mg/dL 30-200", false],
+      ["Ceruloplasmin 28 mg/dL 20-35", true],
+    ]);
   });
 });
