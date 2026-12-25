@@ -43,6 +43,11 @@ export const FLAGS = {
     description: "Jot's own microphone in the iPhone app (off until a try on a phone passes)",
     production: false,
   },
+  displayScan: {
+    description:
+      "Scan a photo of a blood pressure cuff's, pulse oximeter's or thermometer's screen into a vital (iPhones with Apple's own model; off until the user's own photos pass)",
+    production: false,
+  },
 } satisfies Record<string, FlagSpec>;
 export type FlagName = keyof typeof FLAGS;
 
