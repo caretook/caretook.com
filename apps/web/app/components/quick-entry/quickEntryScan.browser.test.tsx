@@ -210,6 +210,36 @@ describe("Jot's lines", () => {
     await expect.poll(() => all()[0]?.querySelector("[data-quick-offer]")).toBeNull();
   });
 
+  test("a line whose note is still being written stays at work while another line's starts, and takes no second press", async () => {
+    const device = await open();
+    const notes = async () =>
+      (await device.query("SELECT id FROM timeline_entry WHERE kind = 'note' AND deleted_at IS NULL", []))
+        .length;
+    const before = await notes();
+    await paste(WORDS.lines);
+    await paste([{ text: "A second made-up thought" }, { text: "on two rows of its own" }]);
+    await expect.poll(lines).toEqual(["note", "note"]);
+    // Both notes' writes are held: two lines at work at once (B-3728).
+    const { drizzle } = device.db;
+    const real = drizzle.transaction.bind(drizzle);
+    let release = () => {};
+    const held = new Promise<void>((done) => (release = done));
+    vi.spyOn(drizzle, "transaction").mockImplementation(async (run, config) => {
+      await held;
+      return real(run, config);
+    });
+    const add = (at: number) => inLine("Add note", at).element() as HTMLButtonElement;
+    const [first, second] = [add(0), add(1)];
+    first.click();
+    await expect.poll(() => first.disabled).toBe(true);
+    second.click();
+    await expect.poll(() => second.disabled).toBe(true);
+    // The first is still at work: its button hasn't come back for a second press.
+    expect(first.disabled).toBe(true);
+    release();
+    await expect.poll(notes).toBe(before + 2);
+  });
+
   test("the medicines a note names, ticked and then cancelled, wait on their line as they were left", async () => {
     await open();
     await paste(OTHER_PAGES.find((one) => one.id === "VisitNote")!.lines);
@@ -345,6 +375,12 @@ describe("Jot's lines", () => {
     await userEvent.click(await found(() => document.querySelector("[data-scan-more]")));
     await expect.poll(() => field("name")?.value).toBe("Lisinopril");
     expect(heldScan()).toBeNull();
+    // The form took the place of the one that was open, in history too: Cancel leaves it, to Jot (B-3729).
+    await userEvent.click(
+      page.elementLocator(await found(FORM)).getByRole("button", { name: "Cancel", exact: true }),
+    );
+    await expect.poll(FORM).toBeNull();
+    await expect.poll(lines).toEqual(["medicationLabel"]);
   });
 
   test("the form left unsaved keeps the label's line", async () => {

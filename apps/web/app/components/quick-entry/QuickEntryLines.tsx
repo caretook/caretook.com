@@ -10,7 +10,7 @@ import type { Given, ReadAs, WaitingScan } from "~/lib/scan/waitingScans";
 
 import { common, scan } from "@caretook/data/i18n";
 import { useEffect, useEffectEvent, useId, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { LabReportReview } from "~/components/entry/LabReportReview";
 import { MedicationLabelCheck } from "~/components/medications/MedicationLabelCheck";
 import { listedMedications, MedicationListReview } from "~/components/medications/MedicationListReview";
@@ -103,6 +103,7 @@ export default function QuickEntryLines({
   const group = useGroup();
   const { userId } = group;
   const navigate = useNavigate();
+  const location = useLocation();
   const headingId = useId();
   const noticeId = useId();
   const words = useLineWords();
@@ -143,8 +144,9 @@ export default function QuickEntryLines({
 
   const [checking, setChecking] = useState<Checking | null>(null);
   const [walk, setWalk] = useState<Walk | null>(null);
-  /** The line at work, and one that couldn't be: said on it. */
-  const [busy, setBusy] = useState<number | null>(null);
+  /** The lines at work, each till its own work ends (B-3728), and one that couldn't be: said on it. */
+  const [busy, setBusy] = useState<readonly number[]>([]);
+  const [atWork] = useState(() => new Set<number>());
   const [failed, setFailed] = useState<{ id: number; why: string } | null>(null);
   /** Said for a screen reader as it happens: what a paste was read as, and what was added. */
   const [said, setSaid] = useState("");
@@ -189,7 +191,10 @@ export default function QuickEntryLines({
   }, [oldestFirst, words]);
 
   const work = async (id: number, what: () => Promise<string | void>) => {
-    setBusy(id);
+    // A line still at work takes no second press: its save would be written twice.
+    if (atWork.has(id)) return false;
+    atWork.add(id);
+    setBusy([...atWork]);
     setFailed(null);
     try {
       const why = await what();
@@ -200,7 +205,8 @@ export default function QuickEntryLines({
       setFailed({ id, why: c("errors.generic") });
       return false;
     } finally {
-      setBusy(null);
+      atWork.delete(id);
+      setBusy([...atWork]);
     }
   };
 
@@ -369,7 +375,15 @@ export default function QuickEntryLines({
     endAskedCheck()?.gone();
     leaveForForm();
     closeQuickEntry();
-    await navigate(appUrls.newMedication(group.id, "list"), { state: MEDICATION_SHEET_STATE });
+    const form = appUrls.newMedication(group.id, "list");
+    // Over that very form, already open: its entry is taken, not a second one pushed, or leaving the form would
+    // come back to it (B-3729).
+    // It keeps that entry's own state, which says how the form was come to and so how it is left.
+    const over = form.split("?")[0] === location.pathname;
+    await navigate(
+      form,
+      over ? { state: location.state as unknown, replace: true } : { state: MEDICATION_SHEET_STATE },
+    );
   };
 
   const inCheck = checking && lines.find((one) => one.id === checking.id);
@@ -415,7 +429,7 @@ export default function QuickEntryLines({
           </p>
           <Button
             variant="primary"
-            busy={busy !== null}
+            busy={busy.length > 0}
             data-quick-check-all=""
             onClick={() => void check(checkable[0]!, { ids: checkable.map((one) => one.id), at: 0 })}
           >
@@ -430,7 +444,7 @@ export default function QuickEntryLines({
               key={line.id}
               line={line}
               ways={waysOf(line)}
-              busy={busy === line.id}
+              busy={busy.includes(line.id)}
               primary={checkable.length < 2}
               failed={failed?.id === line.id ? failed.why : undefined}
               onReadAs={(as) => void readAs(line, as)}
@@ -484,7 +498,7 @@ export default function QuickEntryLines({
               <ReadAsMenu
                 as={newest.as}
                 ways={waysOf(newest)}
-                disabled={busy === newest.id}
+                disabled={busy.includes(newest.id)}
                 onChange={(as) => void readAs(newest, as as ReadAs)}
               />
             ),

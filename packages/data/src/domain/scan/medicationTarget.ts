@@ -174,6 +174,20 @@ const nameCase = (text: string | undefined) =>
           .replace(/\b(?:Md|Do|Np)\b/g, (letters) => letters.toUpperCase());
 
 /** A medicine's label as a scan's target, one medication a scan. */
+/**
+ * Fill first: a listed name the camera broke with a hyphen ("LISINO-PRIL", on a bottle's curve) is that name. Never
+ * two names joined by one, nor a part that is a name itself.
+ */
+const unbroken = (lines: ScanText["lines"], matchName: LabelLists["matchName"]): ScanText["lines"] =>
+  lines.map((line) => {
+    const text = line.text.replace(
+      /(?<![\p{L}-])(\p{L}{3,})-(\p{L}{2,})(?![\p{L}-])/gu,
+      (all, a: string, b: string) =>
+        matchName(a + b) !== null && matchName(a) === null && matchName(b) === null ? a + b : all,
+    );
+    return text === line.text ? line : { ...line, text };
+  });
+
 export function medicationTarget({
   matchName,
   nearestNames,
@@ -207,7 +221,12 @@ export function medicationTarget({
       let cut: ScannedField[] = [];
       const guessed: ScannedField[] = [];
       for (const [key, answer] of Object.entries(
-        readLabel(lines, { matchName, nearestNames, nearName }, today(), fillFirst),
+        readLabel(
+          fillFirst ? unbroken(lines, matchName) : lines,
+          { matchName, nearestNames, nearName },
+          today(),
+          fillFirst,
+        ),
       ) as [LabelField, { value?: string; unsure?: true; doubt?: true; cut?: true; guess?: true }][])
         if (answer.unsure) unsure.add(key);
         else if (answer.value) {
