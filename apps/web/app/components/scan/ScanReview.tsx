@@ -311,6 +311,9 @@ export function ScanReview<Key extends string>({
   /** A row away from its heading says which it is under. */
   const tagOf = (row: ReviewRow<Key>) =>
     groups && keys.length > 1 ? groups.title(groups.of(row.values)) : null;
+  // After a No that left rows unticked below the ones it ticked: the first of those, which the part's title moves to.
+  const left =
+    askAnswer === "no" && unticked[0]?.ticked ? unticked.find((row) => !row.ticked)?.id : undefined;
   const latest = useRef(rows);
   useLayoutEffect(() => {
     latest.current = rows;
@@ -456,6 +459,19 @@ export function ScanReview<Key extends string>({
       />
     );
   };
+  /** A row of the unticked part, with the part's title over it where a No left it the first still unticked. */
+  const titled = (row: ReviewRow<Key>) =>
+    row.id === left
+      ? [
+          // The list's own rule stands over the title; none between it and its row.
+          <li key="left" className="mt-2 border-b-0! pt-4" data-scan-part-title="unticked">
+            <h3 className="pb-1 font-semibold">
+              {t("review.unticked", { count: unticked.filter((each) => !each.ticked).length })}
+            </h3>
+          </li>,
+          item(row, tagOf(row), true),
+        ]
+      : item(row, tagOf(row), true);
 
   return (
     // The focus opens on the check itself, which its title names: on "Read as", or on the list of rows where
@@ -568,12 +584,17 @@ export function ScanReview<Key extends string>({
           ))}
           {unticked.length > 0 && (
             <section data-scan-part="unticked">
-              {/* After a No to the list's question every row may stand ticked: a part of none has no title. */}
+              {/* After a No to the list's question every row may stand ticked: a part of none has no title. Where
+                  the No left rows, the part splits without a row moving: what it ticked is titled as ticked, and
+                  the part's own title stands lower, right over the first row still unticked (`left`). */}
               {!(askAnswer === "no" && unticked.every((row) => row.ticked)) && (
                 <h3
                   className={`pb-1 font-semibold ${sure.length ? "border-base-300 mt-2 border-t pt-4" : "pt-2"}`}
+                  data-scan-part-title={left === undefined ? "unticked" : "ticked"}
                 >
-                  {t("review.unticked", { count: unticked.filter((row) => !row.ticked).length })}
+                  {left === undefined
+                    ? t("review.unticked", { count: unticked.filter((row) => !row.ticked).length })
+                    : t("review.ticked", { count: unticked.filter((row) => row.ticked).length })}
                 </h3>
               )}
               {plain.length > 0 && words.reason && (
@@ -582,7 +603,7 @@ export function ScanReview<Key extends string>({
                 </p>
               )}
               <ul className="divide-base-300 divide-y">
-                {plain.map((row) => item(row, tagOf(row), true))}
+                {plain.map((row) => titled(row))}
                 {/* The last thing under the rows it takes: reaching it means having passed every one of them.
                     It never takes a row with a doubt of its own. */}
                 <TickAll
@@ -599,7 +620,7 @@ export function ScanReview<Key extends string>({
                     return taken;
                   }}
                 />
-                {doubted.map((row) => item(row, tagOf(row), true))}
+                {doubted.map((row) => titled(row))}
               </ul>
             </section>
           )}

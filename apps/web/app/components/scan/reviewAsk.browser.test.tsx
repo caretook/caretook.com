@@ -93,6 +93,29 @@ test("the lines are shown word for word and a No ticks the rows that waited on t
     .toEqual(["Alpha", "Charlie"]);
 });
 
+test("a No that leaves a row unticked titles what it ticked, and the part's own title stands over the row left", async () => {
+  await open([
+    row("Alpha", ASK),
+    row("Bravo", ASK),
+    row("Charlie", { doubt: "unsure", why: { kind: "ask", lines: LINES } }),
+  ]);
+  await found(() => document.querySelector<HTMLElement>("[data-scan-list-ask]"));
+  const titles = () =>
+    [...document.querySelectorAll<HTMLElement>("[data-scan-part-title]")].map(
+      (one) => one.dataset.scanPartTitle,
+    );
+  expect(titles()).toEqual(["unticked"]);
+  await tap('data-scan-list-answer="no"');
+  await expect.poll(titles).toEqual(["ticked", "unticked"]);
+  // The lower title is straight over the row still unticked, and no row moved.
+  const lower = document.querySelector<HTMLElement>('li[data-scan-part-title="unticked"]')!;
+  expect(lower.nextElementSibling?.getAttribute("data-scan-row")).toBe("unticked");
+  expect(ticks()).toEqual(["ticked", "ticked", "unticked"]);
+  // Taken back, one title over all again.
+  await tap('data-scan-list-answer="no"');
+  await expect.poll(titles).toEqual(["unticked"]);
+});
+
 test("one by one ticks nothing, and a tick given by hand stays through a change of mind", async () => {
   await open([row("Alpha", ASK), row("Bravo", ASK)]);
   await found(() => document.querySelector<HTMLElement>("[data-scan-list-ask]"));
