@@ -263,7 +263,16 @@ describe("the cue to turn it on", () => {
   };
   const cue = () => document.querySelector("[data-scan-cue]")?.getAttribute("data-scan-cue");
   const NUMBER_ONLY = { lines: LABEL.lines.filter((line) => !line.text.startsWith("QTY")) };
-  const SLOW = { timeout: 6000 };
+  // A stand-in clock: the cue waits seconds of the scanner's own time (`performance.now`), which each look at
+  // it here moves on by one, so no test waits them out.
+  let ahead = 0;
+  beforeEach(() => {
+    ahead = 0;
+    const real = performance.now.bind(performance);
+    const clock = vi.spyOn(performance, "now").mockImplementation(() => real() + ahead);
+    onTestFinished(() => clock.mockRestore());
+  });
+  const later = () => ((ahead += 1000), cue());
 
   test("comes while a needed field stays empty, never holds Done back, and gives way to enough", async () => {
     const { drafts } = await open("ios", NEEDS);
@@ -271,17 +280,17 @@ describe("the cue to turn it on", () => {
     capture.show(NUMBER_ONLY);
     await expect.poll(() => ticked().length).toBe(1);
     expect(cue()).toBe("");
-    await expect.poll(cue, SLOW).toBe("turn");
+    await expect.poll(later).toBe("turn");
     await expect.element(button("Done")).toBeEnabled();
 
     capture.show(LABEL);
-    await expect.poll(cue, SLOW).toBe("enough");
+    await expect.poll(later).toBe("enough");
 
     // A new scan may say it again.
     await button("Start over").click();
     await expect.poll(ticked).toEqual([]);
     capture.show(NUMBER_ONLY);
-    await expect.poll(cue, SLOW).toBe("turn");
+    await expect.poll(later).toBe("turn");
     await button("Done").click();
     await expect.poll(drafts).toEqual([[{ rx: "6104427" }]]);
   });
@@ -296,7 +305,7 @@ describe("the cue to turn it on", () => {
     });
     await expect.poll(() => capture.running).toBe(true);
     capture.show(LABEL);
-    await expect.poll(cue, SLOW).toBe("enough");
+    await expect.poll(later).toBe("enough");
     expect(capture.buzzes).toBe(1);
     await expect.poll(() => capture.held).toBe(true);
     // The picture is held and dimmed, with no box drawn on it.
@@ -314,7 +323,7 @@ describe("the cue to turn it on", () => {
     await open("ios", { ...NEEDS, read: () => ({ values: { rx: "6104427", count }, unsure: [] }) });
     await expect.poll(() => capture.running).toBe(true);
     capture.show(LABEL);
-    await expect.poll(cue, SLOW).toBe("enough");
+    await expect.poll(later).toBe("enough");
 
     await button("Keep scanning").click();
     await expect.poll(() => capture.held).toBe(false);
@@ -327,7 +336,7 @@ describe("the cue to turn it on", () => {
     expect(cue()).toBe("turn");
 
     count = "90";
-    await expect.poll(cue, SLOW).toBe("enough");
+    await expect.poll(later).toBe("enough");
     expect(capture.buzzes).toBe(2);
     await expect.poll(() => capture.held).toBe(true);
   });
@@ -345,10 +354,10 @@ describe("the cue to turn it on", () => {
     capture.show(NUMBER_ONLY);
     await expect.poll(() => ticked().length).toBe(1);
     const before = tall();
-    await expect.poll(cue, SLOW).toBe("turn");
+    await expect.poll(later).toBe("turn");
     expect(tall()).toBe(before);
     capture.show(LABEL);
-    await expect.poll(cue, SLOW).toBe("enough");
+    await expect.poll(later).toBe("enough");
     expect(tall()).toBe(before);
   });
 
