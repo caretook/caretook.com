@@ -1790,6 +1790,9 @@ describe("medicationTarget's rules, filling first: what reads whole is not asked
       "TAKE OME TABLET BY MOUTH DAILY",
     ])
       expect(directionsInDoubt(text), text).toBe(true);
+    // A whole four-letter word a letter from a plain one is itself: no camera takes those letters for each other.
+    for (const word of "FOOT COLD SORE CALF BONE MOOD MOLE SIZE TAPE DIET CALM FEAR".split(" "))
+      expect(directionsInDoubt(`APPLY TO THE AREA TWICE DAILY FOR ${word}`), word).toBe(false);
     // A whole three-letter word is none.
     expect(directionsInDoubt("APPLY TO THE LEG TWICE DAILY")).toBe(false);
     expect(directionsInDoubt("TAKE 1 TABLET BY MOUTH EVERY MORNING FOR HICCUPS")).toBe(false);

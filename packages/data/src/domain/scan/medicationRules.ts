@@ -746,9 +746,15 @@ const misread = (word: string) =>
     (word.length === 3 &&
       !NEAR_A_COUNT.has(word) &&
       SHORT_COUNTS.some((count) => lettersApart(word, count, 1) <= 1)) ||
-    (word.length >= 4 &&
+    // Of four letters: a plain word with one letter the camera took for another ("TAKF", "WITN"), or a longer one
+    // that lost a letter ("DALY"). A whole word a letter from a plain one is itself ("FOOT", "food"; "COLD", "hold").
+    (word.length === 4 &&
+      PLAIN.some(
+        (plain) => oneTakenFor(word, plain) || (plain.length === 5 && lettersApart(word, plain, 1) <= 1),
+      )) ||
+    (word.length >= 5 &&
       // A long word a letter from a short plain one is another word ("TAKEN", "take").
-      PLAIN.some((plain) => plain.length >= Math.min(word.length, 5) && lettersApart(word, plain, 1) <= 1)));
+      PLAIN.some((plain) => plain.length >= 5 && lettersApart(word, plain, 1) <= 1)));
 /** Pairs of letters a camera takes for each other: "TABLFT", "DAlLY", "MORNIMG", "capsvle". */
 const TAKEN_FOR = new Set("ef il it lt ij od oq oc ce cg mn hn hb uv vy ao".split(" "));
 /** Whether `plain` is `word` with one letter the camera took for another: never a real word's own ("dairy", "daily"). */
