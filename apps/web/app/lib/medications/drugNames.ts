@@ -17,12 +17,21 @@ export type MedicationNameLists = {
   names: DrugNames;
 };
 
-/** Both lists as one, the short list's entries (with their brands) first. */
+/**
+ * Both lists as one, the short list's entries (with their brands) first. The long list's entries hold their
+ * brands too ("Desvenlafaxine (Khedezla, Pristiq)"): to match with, each brand is its generic's, so a scan tells
+ * that two rows are one medicine. To suggest, each of its names is a line of its own, as before.
+ */
 export function nameLists(long: readonly string[]): MedicationNameLists {
-  const known = new Set(drugNames(MEDICATION_NAMES).all.map((one) => one.folded));
-  const more = drugNames(long).all.flatMap((one) => (known.has(one.folded) ? [] : [one.name]));
-  const suggested = [...MEDICATION_NAMES, ...more];
-  return { suggested, names: drugNames(suggested) };
+  const short = drugNames(MEDICATION_NAMES);
+  const known = new Set(short.all.map((one) => one.folded));
+  const names = drugNames([...MEDICATION_NAMES, ...long]);
+  const longNames = drugNames(long);
+  // A combination the short list has with its parts the other way round is that one, and no second line.
+  const turned = (one: { folded: string; name: string }) =>
+    longNames.generic.get(one.folded) === one.name && names.generic.get(one.folded) !== one.name;
+  const more = longNames.all.flatMap((one) => (known.has(one.folded) || turned(one) ? [] : [one.name]));
+  return { suggested: [...MEDICATION_NAMES, ...more], names };
 }
 
 /** The file's names: a line each, under a line that says where they're from. */

@@ -48,9 +48,15 @@ export function drugNames(entries: readonly string[]): DrugNames {
   const all: { folded: string; name: string }[] = [];
   const seen = new Set<string>();
   const genericOf = new Map<string, string>();
+  /** A combination by its parts in order of the alphabet, as the first entry that has it writes it. */
+  const combined = new Map<string, string>();
   for (const entry of entries) {
-    const [generic = "", brands] = entry.split(/\s*[()]/);
-    for (const name of [generic, ...(brands?.split(/,\s*/) ?? [])]) {
+    const [first = "", brands] = entry.split(/\s*[()]/);
+    // "Acetaminophen-hydrocodone" after "Hydrocodone-acetaminophen": one medicine, under the name it had first.
+    const key = first.includes("-") ? foldSearchText(first).split("-").sort().join("-") : "";
+    const generic = key ? (combined.get(key) ?? first) : first;
+    if (key && !combined.has(key)) combined.set(key, first);
+    for (const name of [first, ...(brands?.split(/,\s*/) ?? [])]) {
       const parts = words(name);
       const folded = parts.join(" ");
       if (!folded || seen.has(folded)) continue;

@@ -106,6 +106,10 @@ describe("one medicine on two rows that differ, read with the app's names", () =
     ["a salt of two words", "Pradaxa 150 mg", "Dabigatran etexilate mesylate 75 mg"],
     ["a rarer salt", "Plavix 75 mg", "Clopidogrel bisulfate 300 mg"],
     ["a combination in short beside its brand", "Avalide 150/12.5 mg", "Irbesartan/HCTZ 300/12.5 mg"],
+    // Brands only the long list has, each with its generic from RxNorm.
+    ["a brand outside the short list", "Pristiq 100 mg", "Desvenlafaxine succinate ER 50 mg"],
+    ["another, its generic with a salt", "Bystolic 5 mg", "Nebivolol hydrochloride 10 mg"],
+    ["another, with its release", "Detrol LA 4 mg", "Tolterodine tartrate ER 2 mg"],
   ])("leaves neither sure: %s", (_, one, other) => {
     expect(
       sureOn(
