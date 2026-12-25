@@ -1520,7 +1520,7 @@ const QUALITATIVE =
 const fold = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").trim();
 /** A unit as it stands alone on a line under its value: by its shape, so that no test's name is taken for one. */
 const UNIT_ALONE =
-  /^(?:%|[\p{L}µ%\d^.]*[/^][\p{L}µ%\d^./]*|(?:x ?)?10(?:\^|e|\*)\d\S*|m?iu|fl|pg|ng|meq|mmol|sec|seconds|segundos|ratio|index|cells|thou|million)$/iu;
+  /^(?:%|[\p{L}µ%\d^.]*[/^][\p{L}µ%\d^./²³]*|(?:x ?)?10(?:\^|e|\*)\d\S*|m?iu|fl|pg|ng|meq|mmol|sec|seconds|segundos|ratio|index|cells|thou|million)$/iu;
 /** A range on a line of its own: two numbers, or a number after "<" or ">", then at most its unit. */
 const RANGE_ALONE = new RegExp(
   String.raw`^[([]?\s*(?:${NUMBER}\s*(?:-|–|—|to|a|hasta)\s*${NUMBER}|(?:[<>≤≥]\s?=?|less than|greater than|up to|under|over|menor (?:de|que|a)|mayor (?:de|que|a))\s?${NUMBER})(?:\s+\S+){0,2}\s*[)\]]?$`,
@@ -1670,6 +1670,13 @@ function blockRow(
   const takeRange = (text: string) => {
     const range = rangeOf(text);
     if (range.low === undefined && !range.rangeText) return;
+    // A bound with a lab's unit after it, by the unit's shape ("<3.0 mg/L", ">=60 mL/min/1.73m²"): the
+    // bound is the range, and the unit the value's when it has none of its own.
+    const bound = new RegExp(`^([<>≤≥]\\s?=?\\s?${NUMBER})\\s+(\\S+)$`).exec(range.rangeText ?? "");
+    if (bound && (UNIT_ALONE.test(bound[2]!) || PER_VOLUME.test(bound[2]!)) && /[/%]/.test(bound[2]!)) {
+      range.rangeText = bound[1]!;
+      range.unit = bound[2]!;
+    }
     ranged = true;
     Object.assign(values, range.low !== undefined ? { low: range.low, high: range.high } : {}, {
       ...(range.rangeText && { rangeText: range.rangeText }),
@@ -2905,8 +2912,64 @@ function partStacked(rows: readonly PageRow[]): PageRow[] {
   });
 }
 
+/**
+ * Cards set side by side: rows whose cells start at the same few edges all the way down, one of them a row
+ * of the same label in every cell, each with what it names ("Normal range: 65 - 99 mg/dL" beside "Normal
+ * range: 6 - 20 mg/dL"). A table's row holds a cell of each kind; one label said across a row is a line of
+ * each card. Such a run is read a column at a time, each as a page of its own cards would be: the left
+ * column's lines downward, then the next one's.
+ */
+function partAcross(rows: readonly PageRow[]): PageRow[] {
+  const out: PageRow[] = [];
+  const tall = (place: PagePlace) => place.bottom - place.top;
+  const labelOf = (row: PageRow) => {
+    const fields = row.cells.map((cell) => fieldOf(cell.text));
+    const label = fields[0]?.rest ? fields[0].label : null;
+    return label && fields.every((field) => field?.rest && field.label === label) ? label : null;
+  };
+  for (let at = 0; at < rows.length;) {
+    const first = rows[at]!;
+    const edges = first.places.map((place) => place.left);
+    const near = tall(first.places[0] ?? first.place) / 2;
+    /** Which column each cell of a row stands in: null when one starts at no edge, or runs into the next. */
+    const columnsOf = (row: PageRow) => {
+      const found = row.places.map((place) => edges.findIndex((edge) => Math.abs(edge - place.left) < near));
+      const fits = found.every(
+        (k, i) => k >= 0 && (edges[k + 1] === undefined || row.places[i]!.right < edges[k + 1]! - near),
+      );
+      return fits && new Set(found).size === found.length ? found : null;
+    };
+    let end = at;
+    if (edges.length >= 2 && tall(first.place) > 0 && columnsOf(first))
+      while (rows[end + 1] && onePage(rows[end + 1]!, first) && columnsOf(rows[end + 1]!)) end++;
+    const run = rows.slice(at, end + 1);
+    const said = run.findIndex((row) => row.cells.length === edges.length && labelOf(row));
+    if (said < 1) {
+      out.push(first);
+      at++;
+      continue;
+    }
+    edges.forEach((_, column) => {
+      for (const row of run) {
+        const i = columnsOf(row)!.indexOf(column);
+        if (i < 0) continue;
+        const place = row.places[i]!;
+        out.push({
+          cells: [row.cells[i]!],
+          places: [place],
+          text: row.cells[i]!.text.trim(),
+          place,
+          ...(row.unsure && { unsure: true as const }),
+        });
+      }
+    });
+    at = end + 1;
+  }
+  return out;
+}
+
 function readOne(text: ScanText, notUs: boolean): ScanRow<LabKey>[] {
-  const rows = offSiteCodes(joinHeads(partStacked(pageRows(text, undefined, !text.seen))));
+  const rows = offSiteCodes(joinHeads(partStacked(partAcross(pageRows(text, undefined, !text.seen)))));
   // A placed table's header is a row of cells, each a line of its own to the scan.
   // Each page's said order, worked out once, before any date is read.
   saidOrders = saidByPage(text.lines);

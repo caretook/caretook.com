@@ -105,3 +105,65 @@ describe("a value in large type beside a name and the labelled line under it", (
     expect(read[0]).toContain("61 | U/L | 40-120");
   });
 });
+
+describe("cards set side by side", () => {
+  /** A card down from `y` at the edge `x`: the name, the value in large type under it, the range's line. */
+  const tile = (x: number, y: number, name: string, value: string, range: string) => [
+    line(x, y, 10, name),
+    line(x, y + 16, 19, value),
+    line(x, y + 42, 8, range),
+  ];
+  const HEAD = line(40, 20, 9, "Collected 2026-03-09");
+
+  it("are read a column at a time where one label stands across a row, each with what it names", () => {
+    const read = rows(
+      page(
+        HEAD,
+        ...tile(46, 60, "Calcium", "9.1", "Normal range: 8.6 - 10.3 mg/dL"),
+        ...tile(320, 60, "Phosphorus", "5.2 High", "Normal range: 2.5 - 4.5 mg/dL"),
+        ...tile(46, 136, "Ferritin", "44", "Normal range: >15 ng/mL"),
+        ...tile(320, 136, "Magnesium", "2.0", "Normal range: 1.6 - 2.6 mg/dL"),
+      ),
+    );
+    expect(read).toEqual([
+      "Calcium | 9.1 | mg/dL | 8.6-10.3 | ticked",
+      "Ferritin | 44 | ng/mL | >15 | ticked",
+      "Phosphorus | 5.2 | mg/dL | 2.5-4.5 | ticked",
+      "Magnesium | 2.0 | mg/dL | 1.6-2.6 | ticked",
+    ]);
+  });
+
+  it("a card with no neighbour on the last line of them is still its column's", () => {
+    const read = rows(
+      page(
+        HEAD,
+        ...tile(46, 60, "Calcium", "9.1", "Normal range: 8.6 - 10.3 mg/dL"),
+        ...tile(320, 60, "Phosphorus", "3.3", "Normal range: 2.5 - 4.5 mg/dL"),
+        ...tile(46, 136, "Magnesium", "2.0", "Normal range: 1.6 - 2.6 mg/dL"),
+      ),
+    );
+    expect(read.map((row) => row.split(" | ").slice(0, 2).join(" "))).toEqual([
+      "Calcium 9.1",
+      "Magnesium 2.0",
+      "Phosphorus 3.3",
+    ]);
+  });
+
+  it("a table of two columns is no pair of cards: no label stands across a row of it", () => {
+    const read = rows(
+      page(
+        HEAD,
+        line(46, 60, 10, "Calcium"),
+        line(320, 60, 10, "9.1 mg/dL"),
+        line(46, 76, 10, "Phosphorus"),
+        line(320, 76, 10, "3.3 mg/dL"),
+        line(46, 92, 10, "Fasting: yes"),
+        line(320, 92, 10, "Drawn by: lab staff"),
+      ),
+    );
+    expect(read.map((row) => row.split(" | ").slice(0, 2).join(" "))).toEqual([
+      "Calcium 9.1",
+      "Phosphorus 3.3",
+    ]);
+  });
+});
