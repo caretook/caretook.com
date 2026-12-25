@@ -274,3 +274,46 @@ describe("a reason on a line of its own under its medicine", () => {
     expect(question(DASHED.map((line) => `${line} (for blood pressure)`))).toBeNull();
   });
 });
+
+describe("a medicine's own words on a line of their own", () => {
+  const REST = ["Losartan 50 mg tablet", "Take 1 tablet daily"];
+
+  // A name's salt or release, wrapped under it: part of the name, never a line to ask about.
+  it.each([
+    [["Metformin", "Hydrochloride", "500 mg tablet", "Take 1 tablet daily"]],
+    [["Metoprolol", "Succinate ER", "25 mg tablet", "Take 1 tablet every morning"]],
+    [["Diltiazem", "Hydrochloride ER", "120 mg capsule", "Take 1 capsule daily"]],
+  ])("asks nothing of %j, and both readers tick it", (medicine) => {
+    for (const top of ["Medication List", "My medicines", "Medicines"])
+      for (const target of [asking, today]) {
+        const rows = read(target, [top, ...medicine, ...REST]);
+        expect(rows).toHaveLength(2);
+        expect(rows.filter(({ doubt }) => doubt)).toEqual([]);
+      }
+  });
+
+  // A word the line broke off, its end alone on the next line: one word of the directions.
+  it.each([
+    ["Take 1 tablet by mouth every morn", "ing", "Take 1 tablet by mouth every morning"],
+    ["Take 1 tablet by mouth daily with breakf", "ast", "Take 1 tablet by mouth daily with breakfast"],
+    ["Take 1 tablet at bedt", "ime", "Take 1 tablet at bedtime"],
+  ])("joins %j and %j, and asks nothing", (over, end, directions) => {
+    for (const target of [asking, today]) {
+      const rows = read(target, ["Medication List", "Amlodipine 5 mg tablet", over, end, ...REST]);
+      expect(rows[0]?.reading.values.directions).toBe(directions);
+      expect(rows.filter(({ doubt }) => doubt)).toEqual([]);
+    }
+  });
+
+  // Small letters that end no word directions know are a line like any other.
+  it.each(["not", "off", "hers"])("still holds the list for %j under a medicine", (end) => {
+    const rows = read(asking, [
+      "Medication List",
+      "Amlodipine 5 mg tablet",
+      "Take 1 tablet daily",
+      end,
+      ...REST,
+    ]);
+    expect(rows.some(({ doubt }) => doubt)).toBe(true);
+  });
+});

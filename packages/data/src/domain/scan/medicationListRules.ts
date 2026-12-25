@@ -661,6 +661,12 @@ const endsEnough = (directions: string) => {
  */
 const CHANGE_OPENS =
   /^\W*(?:alternat\p{L}*|doubl\p{L}*|resum\p{L}*|restart\p{L}*|extra|skip\p{L}*|taper\p{L}*|hold|increas\p{L}*|decreas\p{L}*|reduc\p{L}*|rais\p{L}*|lower\p{L}*|stop\p{L}*|start\p{L}*|chang\p{L}*|switch\p{L}*|add|then|plus|also|half|except|only|unless|until|altern[ae]\p{L}*|dobl\p{L}*|reanud\p{L}*|omit\p{L}*|salt[ae]\p{L}*|aument\p{L}*|suspend\p{L}*|luego|despu[eé]s|m[aá]s|mitad|excepto|salvo|s[oó]lo)(?![\p{L}])/iu;
+/** A few small letters alone on a line that end the word the line over them broke off, as directions know it. */
+const wrapsWord = (over: string, text: string) => {
+  const end = /^\s*(\p{Ll}{1,4})\s*$/u.exec(text)?.[1];
+  const whole = `${words(over).at(-1) ?? ""}${end ?? ""}`;
+  return !!end && (DIRECTIONS_WORDS.has(whole) || ENDS_WHOLE.has(whole));
+};
 /** A word for whose list it is. */
 const OWNER = new RegExp(
   `(?<![\\p{L}])(?:my|your|his|her|our|their|mi|mis|su|sus|${FAMILY_WORDS.join("|")})(?:['’]?s)?(?![\\p{L}])`,
@@ -3168,16 +3174,18 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
     // The same heading read as a line of the medicine over it: no way of taking, no value, and a medicine next.
     const headings =
       "entry" in (entries[at + 1] ?? {})
-        ? one.entry
-            .slice(1)
-            .filter(
-              (row) =>
-                row.cells.length === 1 &&
-                /\p{L}{3}/u.test(row.text) &&
-                !/:\s*\S/.test(row.text) &&
-                !HOW_WORD.test(row.text) &&
-                !ofMedicine(row.text),
-            )
+        ? one.entry.slice(1).filter(
+            (row, before) =>
+              row.cells.length === 1 &&
+              /\p{L}{3}/u.test(row.text) &&
+              // A name's salt or release on a line of its own ("Hydrochloride", "Succinate ER"), and the end
+              // of a word the line over it broke off ("… every morn" / "ing"), are the medicine's own.
+              !words(row.text).every((word) => isSalt(word) || isRelease(word)) &&
+              !wrapsWord(one.entry[before]!.text, row.text) &&
+              !/:\s*\S/.test(row.text) &&
+              !HOW_WORD.test(row.text) &&
+              !ofMedicine(row.text),
+          )
         : [];
     if (headings.length) untie(on, "unread", ...headings.map((row) => row.text));
     if (part === "other") continue;
@@ -3442,6 +3450,13 @@ export function medicationPage(text: ScanText, given: ListLists, today: string):
     const reading = spelled
       ? { ...block.reading, values: { ...block.reading.values, nameRead: spelled.printed } }
       : block.reading;
+    // A word the line broke off, with its end on the next line, is one word in the directions.
+    for (const [before, row] of one.entry.slice(1).entries()) {
+      const over = words(one.entry[before]!.text).at(-1);
+      if (!over || !values.directions || !wrapsWord(one.entry[before]!.text, row.text)) continue;
+      const broken = new RegExp(`(?<![\\p{L}])(${over})\\s+(${row.text.trim()})(?![\\p{L}])`, "iu");
+      values.directions = values.directions.replace(broken, "$1$2");
+    }
     afterEnd = false;
     const row: Found = {
       // Which values a row's doubt is about is said only of a row in doubt for them.
