@@ -1,7 +1,7 @@
 import type { CutEnds, ScanBox, ScanLine } from "./scanText";
 
 import { DIRECTIONS_WORDS } from "./directionsWords";
-import { FILL_FIRST, isNumber, isUnit, scanTokens } from "./scanText";
+import { edgeOf, FILL_FIRST, isNumber, isUnit, scanTokens } from "./scanText";
 
 // Joins what a live reader sees over time into one label's lines, for a bottle
 // being turned and a sheet held still alike: each item keeps the text it showed
@@ -590,7 +590,9 @@ export function gatheredLines(state: Gathered, fillFirst: boolean = FILL_FIRST):
     const sure = mine.said.slice(mine.left ? 0 : 1, mine.right ? undefined : -1).join(" ");
     return !fold(sure) || holds(row.text, sure);
   };
-  lines = lines.filter((piece) => !lines.some((row) => row !== piece && isCutPieceOf(piece, row)));
+  // Filling first, every piece stays as it is read: the cut ends only mark (`edge`).
+  if (!fillFirst)
+    lines = lines.filter((piece) => !lines.some((row) => row !== piece && isCutPieceOf(piece, row)));
   // Two texts of one row that were never in view at once: parts of it, or two readings, that didn't join.
   const parts = new Set(
     lines.filter((line) => lines.some((o) => o !== line && sameRow(o, line) && !seenTogether(o, line))),
@@ -617,7 +619,7 @@ export function gatheredLines(state: Gathered, fillFirst: boolean = FILL_FIRST):
           height: line.height,
         },
         ...(!fillFirst && parts.has(line) && { part: true as const }),
-        ...(fillFirst && { held: line.held }),
+        ...(fillFirst && { held: line.held, ...edgeOf(!ends(line).left, !ends(line).right) }),
       })),
   );
 }

@@ -3,7 +3,7 @@ import type { FileRefusal } from "~/lib/documents/documentFile";
 import type { StillText } from "~/lib/native/textCapture";
 import type { ManyReader, OneReader, ScanFound, ScanMatch, ScreenReader } from "./scanFound";
 
-import { cutParts, FILL_FIRST, pastedText, scanLinesText, whatIsIt } from "@caretook/data/domain";
+import { cutParts, FILL_FIRST, pastedText, scanLinesText, whatIsIt, withEdges } from "@caretook/data/domain";
 import { optionalChunk } from "~/lib/app-shell/optionalChunk";
 import { prepareFile } from "~/lib/documents/documentFile";
 import { readPdf, readPicture } from "~/lib/native/textCapture";
@@ -76,13 +76,14 @@ export const stillFrom = (picked: Blob, canCapture: boolean): Promise<Still | St
 
 /**
  * What a reader of one record gets of a still. A photo of a bottle shows a side of its label: rows cut there
- * are parts. A page's rows, a PDF's and pasted ones are whole, and so is everything when filling first.
+ * are parts, or, when filling first, whole rows that say which end was cut (`edge`). A page's rows, a PDF's and
+ * pasted ones are whole.
  */
 export const forOne = <Kind extends string>(
   reader: OneReader<Kind>,
   { text, photo }: { text: ScanText; photo: boolean },
 ): ScanText =>
-  photo && !FILL_FIRST ? { ...text, lines: cutParts(text.lines, reader.target.knowsWord) } : text;
+  photo ? { ...text, lines: (FILL_FIRST ? withEdges : cutParts)(text.lines, reader.target.knowsWord) } : text;
 
 /** A page's rows; of a text that lists none, what it only names, each a question (asked for by hand: "Read as"). */
 const rowsOf = (target: ManyReader<string>["target"], text: ScanText) => {

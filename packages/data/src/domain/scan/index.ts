@@ -64,6 +64,7 @@ export {
   scanLinesText,
   type ScanText,
   scanTokens,
+  withEdges,
 } from "./scanText";
 export {
   fill,

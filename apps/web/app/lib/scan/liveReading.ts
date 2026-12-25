@@ -65,7 +65,8 @@ export function liveReading<Key extends string>(
       const placed = level(seen.lines).flatMap((line) => (line.box ? [{ ...line, box: line.box }] : []));
       // Rows are followed here, not by the reader: Android's follows nothing, and one item of an iPhone's can be
       // the whole label, then its other side.
-      numbered = withIds(numbered, (fillFirst ? placed : cutEnds(placed, knowsWord)).flatMap(rowsApart));
+      // The cut ends are told when filling first too: there they hold nothing back, and only mark a row's `edge`.
+      numbered = withIds(numbered, cutEnds(placed, knowsWord).flatMap(rowsApart));
       gathered = gatherLines(gathered, numbered.lines, at);
       for (const code of seen.barcodes) barcodes.set(`${code.kind} ${code.value}`, code);
     },
