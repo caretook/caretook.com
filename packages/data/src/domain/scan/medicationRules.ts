@@ -256,19 +256,24 @@ const SPANISH_FORMS: Record<string, MedicationForm> = {
   parche: "patch",
   parches: "patch",
   inhalador: "inhaler",
+  inhalacion: "inhaler",
+  atomizador: "spray",
   gotas: "drops",
   crema: "cream",
+  unguento: "ointment",
+  pomada: "ointment",
+  polvo: "powder",
 };
 /** What a label says a form by that a person typing wouldn't: "100 UNITS/ML PEN". */
 const LABEL_FORMS: Record<string, MedicationForm> = {
-  // No form of its own in the app yet, and never a cream, a liquid or an inhaler: "other".
-  ointment: "other",
-  pomada: "other",
+  // No form of its own in the app, and never a cream or a liquid: "other".
   suppository: "other",
   suppositories: "other",
-  spray: "other",
-  sprays: "other",
-  powder: "other",
+  // A pharmacy's short words for an ointment and a powder.
+  sprays: "spray",
+  oint: "ointment",
+  pwd: "powder",
+  pwdr: "powder",
   inhalation: "inhaler",
   // A pharmacy's short words for a liquid.
   soln: "liquid",
@@ -304,7 +309,7 @@ const FILLED_CAPSULE =
  */
 const givenBy = (word: string) => {
   const form = formOf(word);
-  return form === "drops" || form === "injection" || form === "inhaler" || /^sprays?$/.test(word);
+  return form === "drops" || form === "injection" || form === "inhaler" || form === "spray";
 };
 /** By mouth: a liquid stays one beside the syringe it is measured with. */
 const BY_MOUTH = /^(?:oral|orally|mouth|boca)$/;
@@ -314,14 +319,15 @@ const BY_MOUTH = /^(?:oral|orally|mouth|boca)$/;
  * - a capsule named by its filling is a capsule (`FILLED_CAPSULE`); "GEL" alone is a cream, "GELS" alone none;
  * - a liquid's word gives way to how it is given (`givenBy`): drops, an injection, an inhaler, a spray; not
  *   where the row says by mouth, and never to a tablet, a capsule, a powder or a cream;
- * - what has no form of its own gives way to the inhaler beside it: "INHALATION POWDER" is an inhaler.
+ * - a powder or a spray breathed in is an inhaler: "INHALATION POWDER", "INHALATION SPRAY".
  */
 const formIn = (text: string) => {
   const said = words(foldSearchText(text).replace(FILLED_CAPSULE, " capsule "));
   const forms = new Set(said.flatMap((word) => formOf(word) ?? []));
   if (forms.has("liquid") && said.some(givenBy) && !said.some((word) => BY_MOUTH.test(word)))
     forms.delete("liquid");
-  if (forms.has("inhaler")) forms.delete("other");
+  if (forms.has("inhaler"))
+    for (const carried of ["powder", "spray", "other"] as const) forms.delete(carried);
   return forms.size === 1 ? [...forms][0] : undefined;
 };
 

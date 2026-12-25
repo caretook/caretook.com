@@ -2168,6 +2168,9 @@ describe("new medications and providers (B-762)", () => {
     ["new med amoxicillin 250mg/5ml liquid", { name: "Amoxicillin", strength: "250 mg/5mL", form: "liquid" }],
     ["started metformin 500 mg", { name: "Metformin", strength: "500 mg", form: null }],
     ["new medication eye drops", { name: "Eye", form: "drops" }],
+    ["new med mupirocin 2% ointment", { name: "Mupirocin", strength: "2%", form: "ointment" }],
+    ["new med fluticasone nasal spray", { name: "Fluticasone nasal", form: "spray" }],
+    ["new med nystatin powder", { name: "Nystatin", form: "powder" }],
     ["new med", { name: "", strength: null, form: null, directions: null }],
   ])("%s", (line, draft) => {
     const r = newItem(line);

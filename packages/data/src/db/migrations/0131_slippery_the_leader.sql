@@ -1,0 +1,2 @@
+ALTER TABLE "medication" DROP CONSTRAINT "medication_form_check";--> statement-breakpoint
+ALTER TABLE "medication" ADD CONSTRAINT "medication_form_check" CHECK ("medication"."form" IN ('tablet', 'capsule', 'liquid', 'injection', 'patch', 'inhaler', 'drops', 'cream', 'ointment', 'spray', 'powder', 'other'));
