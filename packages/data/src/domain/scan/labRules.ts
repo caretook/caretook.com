@@ -792,8 +792,7 @@ const OUT_OF_RANGE_HEAD = /^(?:out of range|outside range|fuera de rango)$/;
 const tableOf = (printed: PageRow): Table | null => {
   const row = oneResult(printed);
   let columns = columnsOf(row, HEADS, isLabTable);
-  // A result's column made of two is this reader's own joining: its rows are filled, each for a look.
-  let unnamed = row !== printed;
+  let unnamed = false;
   if (!columns) {
     // Two dates or more head a table of values whatever its first heading says: that column is the names', and
     // every row is for a look, since nothing says so.
@@ -808,6 +807,16 @@ const tableOf = (printed: PageRow): Table | null => {
     }
   }
   if (!columns) return null;
+  // A result's column made of two, "In Range" then "Out Of Range", is how a common lab prints: read as one.
+  // The odd ones are this reader's guess, filled and for a look: the two the other way round, or beside a
+  // result's column of the table's own.
+  if (row !== printed) {
+    const heads = printed.cells.map((cell) => foldHead(cell.text));
+    const usual = heads.some(
+      (head, i) => IN_RANGE_HEAD.test(head) && OUT_OF_RANGE_HEAD.test(heads[i + 1] ?? ""),
+    );
+    if (!usual || columns.filter(({ kind }) => kind === "result").length > 1) unnamed = true;
+  }
   // A word that is no month under a date's shape is no date: "test 1 2026" is a heading nobody knows.
   const spanish = columns.some(({ head }) => SPANISH_HEAD.test(head));
   const dated = columns
