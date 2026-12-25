@@ -1895,6 +1895,29 @@ describe("medicationTarget's rules, filling first: what reads whole is not asked
       expect(filled(...rows).values.nameRead, rows.join(" / ")).toBeUndefined();
   });
 
+  it("reads the small misses of usual labels (B-3794)", () => {
+    const rest = ["TAKE 1 TABLET BY MOUTH DAILY", "QTY: 30", "RX# 1234567"];
+    // A patch's strength by the day; a salt's short word before the release's letters, which are no doctor's.
+    expect(filled("LISINOPRIL 0.05 MG/DAY PATCH", ...rest).values.strength).toBe("0.05 mg/day");
+    expect(filled("LISINOPRIL SOD DR 40MG TAB", ...rest).values).toMatchObject({
+      name: "Lisinopril sod DR",
+      strength: "40 mg",
+    });
+    // A heading the reader doesn't know before a doctor's title; a sentence with one names nobody.
+    expect(filled("LISINOPRIL 10 MG TABLET", "PRSCBR: DR. INES SAMPLE", ...rest).values.prescriberName).toBe(
+      "DR. INES SAMPLE",
+    );
+    expect(
+      filled("LISINOPRIL 10 MG TABLET", "NOTE: DR SAMPLE APPROVED THIS REFILL", ...rest).values
+        .prescriberName,
+    ).toBeUndefined();
+    // A mail pharmacy's name, which says no "pharmacy"; the word elsewhere names no shop.
+    for (const shop of ["PRETEND SCRIPTS BY MAIL", "PRETEND SCRIPTS"])
+      expect(filled(shop, "LISINOPRIL 10 MG TABLET", ...rest).values.pharmacyName, shop).toBe(shop);
+    for (const row of ["SCRIPTS FILLED: 3", "TRANSFER YOUR SCRIPTS", "ASK ABOUT TRANSFERRING SCRIPTS"])
+      expect(filled(row, "LISINOPRIL 10 MG TABLET", ...rest).values.pharmacyName, row).toBeUndefined();
+  });
+
   it("reads a concentration that ends its row with 'sterile' as the strength", () => {
     expect(filled("LISINOPRIL", "5 MG/5 ML STERILE", "NET CONTENTS 100 ML").values.strength).toBe(
       "5 mg/5 mL",

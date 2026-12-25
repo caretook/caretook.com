@@ -113,7 +113,8 @@ const CREDENTIAL = /,?\s*\b(?:M\.?D|D\.?O|N\.?P|[A-Z]{1,4}NP|APRN|PA-C|DDS|DMD|D
 const HEADING = /^\W*\p{L}[\p{L}.]*\s*:\s*/u;
 /** A shop's own word, from the one list (`PHARMACY_WORDS`): never the person behind its counter. */
 const SHOP_WORD = PHARMACY_WORDS.filter((word) => word !== "pharmacist").join("|");
-const PHARMACY = new RegExp(`\\b(?:${SHOP_WORD})\\b`, "i");
+// A mail pharmacy's name says no such word: "… SCRIPTS BY MAIL", "… SCRIPTS" ending its row after its own name.
+const PHARMACY = new RegExp(`\\b(?:${SHOP_WORD})\\b|\\p{L}\\s+scripts(?:\\s+by\\s+mail)?\\W*$`, "iu");
 /** "The" opening a shop's own name, which ends in its word ("THE BRASS EXAMPLE APOTHECARY"): no sentence's. */
 const NAMED_THE = new RegExp(`^\\W*the\\s+(?=(?:[\\p{L}'’&.-]+\\s+){1,4}(?:${SHOP_WORD})\\W*$)`, "iu");
 /** Words of a sentence, so the line isn't a name: "CALL YOUR PHARMACY FOR REFILLS". */
@@ -200,7 +201,7 @@ const UNIT_FIRST = new RegExp(`^(?:${WHOLE_UNITS.join("|")})(?![\\p{L}\\p{N}])`,
 const AMOUNT_UNIT = `${AMOUNT}\\s*(?:${UNIT})?`;
 /** "10 mg", "5-325 MG", "250 MG/5 ML": whole, for a part of one is another strength. */
 const STRENGTH = new RegExp(
-  `(?<![\\p{L}\\p{N}.,/-])${AMOUNT_UNIT}(?:\\s*[-/]\\s*(?:${AMOUNT}\\s*(?:hrs?|hours?)|${AMOUNT_UNIT}|ml|l|g|hrs?|hour)(?![\\p{L}\\p{N}]))*(?![\\p{L}\\p{N}])`,
+  `(?<![\\p{L}\\p{N}.,/-])${AMOUNT_UNIT}(?:\\s*[-/]\\s*(?:${AMOUNT}\\s*(?:hrs?|hours?)|${AMOUNT_UNIT}|ml|l|g|hrs?|hour|day)(?![\\p{L}\\p{N}]))*(?![\\p{L}\\p{N}])`,
   "giu",
 );
 const HAS_UNIT = new RegExp(`(?:${UNIT})`, "iu");
@@ -1140,7 +1141,8 @@ const saidTwice = (name: string) => words(name).some((word, i, all) => word === 
 
 const prescribersIn = (lines: readonly string[]) =>
   lines.map((line) => {
-    const said = PRESCRIBER.exec(line)?.[1];
+    // A heading the reader doesn't know still stands before a doctor's title: "PRSCBR: DR. A. PLACEHOLDER".
+    const said = (PRESCRIBER.exec(line) ?? PRESCRIBER.exec(line.replace(HEADING, "")))?.[1];
     const name = nameUpTo(said ?? (CREDENTIAL.test(line) ? line.replace(HEADING, "") : ""));
     // A label's word misread is no part of a name.
     const isName = words(name).length >= 2 && words(name).length <= 6 && !words(name).some(namesPeople);

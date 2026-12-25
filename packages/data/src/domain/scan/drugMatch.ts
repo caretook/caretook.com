@@ -11,7 +11,7 @@ const SALTS = new Set(
     "acetate anhydrous benzoate besylate bitartrate bromide calcium carbonate chloride citrate decanoate " +
     "dihydrate dipropionate disodium fumarate furoate gluconate hbr hcl hydrobromide hydrochloride lactate " +
     "magnesium maleate medoxomil mesylate monohydrate nitrate oxalate pamoate phosphate potassium propionate " +
-    "sodium succ succinate sulfate tart tartrate tosylate trihydrate valerate xinafoate " +
+    "sod sodium succ succinate sulfate tart tartrate tosylate trihydrate valerate xinafoate " +
     // Of two words ("Dabigatran etexilate mesylate"), and "Clopidogrel bisulfate".
     "etexilate bisulfate hyclate cl"
   ).split(" "),
