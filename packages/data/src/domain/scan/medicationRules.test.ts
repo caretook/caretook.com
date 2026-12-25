@@ -81,6 +81,17 @@ describe("medicationTarget's rules", () => {
     });
   });
 
+  // A word a letter off a plain one is shown as the camera read it, never changed: "WHITE" is no "WHILE" (Codex).
+  it("fills directions as read, a word a letter off a plain one too, asked about with its row", () => {
+    for (const read of ["TAKE 1 TABLFT BY MOUTH ONCE DAILY", "APPLY TO WHITE PATCHES TWICE DAILY"]) {
+      const text = { lines: linesOf("LISINOPRIL 10 MG TABLET", read, "QTY: 30"), barcodes: [] };
+      const draft = target({}, true).toDraft(target({}, true).read(text), text);
+      expect(draft.directions).toBe(read);
+      expect(draft.from?.directions).toEqual([read]);
+    }
+    expect(directionsInDoubt("TAKE 1 TABLFT BY MOUTH ONCE DAILY")).toBe(true);
+  });
+
   it.each(SCAN_LABELS.map((label) => [label.id, label] as const))(
     "shows no row of label %s that fed no value, and each shown row is the label's own",
     (_, label) => {
@@ -1745,6 +1756,17 @@ describe("medicationTarget's rules, filling first: what reads whole is not asked
     expect(doubted("LISINOPRIL 10 MG TABLET", directions, "QTY: 30")).toContain("directions");
   });
 
+  // A word a letter off a plain one is asked about and never changed: a right word may stand a letter from one.
+  it.each([
+    "TAKE 1 TABLFT BY MOUTH ONCE DAILY",
+    "TAKE 1 TABLET BY MOUTH ONCE DAlLY",
+    "take 1 capsvle by mouth twice daily",
+  ])("leaves %s as read, and asks", (read) => {
+    const reading = filled("LISINOPRIL 10 MG TABLET", read, "QTY: 30");
+    expect(reading.values.directions).toBe(read);
+    expect(reading.doubt).toContain("directions");
+  });
+
   it("asks about directions where most words are unknown ones, or one is a plain word a letter off", () => {
     expect(directionsInDoubt("TAKE 1 ZORBLAT QUIBBLE FLARN WUGGET DAILY")).toBe(true);
     expect(directionsInDoubt("TAKE 1 TABLET BY MOUTH EVERY MORNIMG")).toBe(true);
@@ -1759,6 +1781,9 @@ describe("medicationTarget's rules, filling first: what reads whole is not asked
       "TAKE OME TABLET BY MOUTH DAILY",
     ])
       expect(directionsInDoubt(text), text).toBe(true);
+    // A whole four-letter word a letter from a plain one is itself: no camera takes those letters for each other.
+    for (const word of "FOOT COLD SORE CALF BONE MOOD MOLE SIZE TAPE DIET CALM FEAR".split(" "))
+      expect(directionsInDoubt(`APPLY TO THE AREA TWICE DAILY FOR ${word}`), word).toBe(false);
     // A whole three-letter word is none.
     expect(directionsInDoubt("APPLY TO THE LEG TWICE DAILY")).toBe(false);
     expect(directionsInDoubt("TAKE 1 TABLET BY MOUTH EVERY MORNING FOR HICCUPS")).toBe(false);

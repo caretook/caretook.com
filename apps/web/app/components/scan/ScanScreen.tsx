@@ -163,6 +163,10 @@ function Screen<Kind extends string>({
   };
   // With no camera to follow a label, a photo is the way on.
   const photoFirst = !hasCamera;
+  // While the camera still reads and hasn't said to stop, a value in doubt is only not settled yet: the "?" means
+  // "we looked, and aren't sure", so it comes once the looking is over (the user's "a little too careful").
+  const settling =
+    live && running && !(note.kind === "read" && (note.cue === "check" || note.cue === "enough"));
   const read = shown && (
     <ul className="grid grid-cols-2 gap-x-4 gap-y-1" data-scan-fields="">
       {fields.map(({ key, unsureShows }) => (
@@ -171,6 +175,7 @@ function Screen<Kind extends string>({
           label={shown.words.label(key)}
           value={valueOf(reading, key, shown.words as FieldWords)}
           doubt={reading.doubt?.includes(key)}
+          settling={settling}
           unsure={unsureShows && reading.values[unsureShows]}
         />
       ))}
@@ -664,28 +669,36 @@ function ScanFieldRow({
   value,
   unsure,
   doubt,
+  settling,
 }: {
   label: string;
   value?: string;
   unsure?: string;
   doubt?: boolean;
+  /** The camera still reads: a value in doubt may yet settle, and is shown quietly, with no "?". */
+  settling?: boolean;
 }) {
   const t = useText(scanText);
   const ticked = value !== undefined;
-  const asked = ticked && !!doubt;
-  const Icon = asked ? CircleQuestionMark : ticked ? Check : Circle;
+  const asked = ticked && !!doubt && !settling;
+  const reading = ticked && !!doubt && !!settling;
+  const Icon = asked ? CircleQuestionMark : ticked && !reading ? Check : Circle;
   return (
     <li
       className="flex min-w-0 gap-2 text-sm"
-      data-scan-field={asked ? "doubt" : ticked ? "read" : "waiting"}
+      data-scan-field={asked ? "doubt" : reading ? "reading" : ticked ? "read" : "waiting"}
     >
       <Icon
         aria-hidden="true"
-        className={`mt-0.5 size-4 shrink-0 ${asked ? "text-warning" : ticked ? "text-success" : "text-muted"}`}
+        // Still being read: the waiting circle, dashed (no icon of its own in the app's bundle).
+        strokeDasharray={reading ? "3.5 3.5" : undefined}
+        className={`mt-0.5 size-4 shrink-0 ${asked ? "text-warning" : reading ? "text-muted" : ticked ? "text-success" : "text-muted"}`}
       />
       <span className="min-w-0">
         <span className={ticked ? "font-medium" : "text-muted"}>{label}</span>
-        <span className="sr-only">: {t(asked ? "inDoubt" : ticked ? "isRead" : "notReadYet")}</span>
+        <span className="sr-only">
+          : {t(asked ? "inDoubt" : reading ? "stillReading" : ticked ? "isRead" : "notReadYet")}
+        </span>
         {(value ?? unsure) && (
           <span className={`block truncate ${ticked ? "" : "text-muted italic"}`}>{value ?? unsure}</span>
         )}

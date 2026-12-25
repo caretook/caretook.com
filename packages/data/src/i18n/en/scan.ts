@@ -17,6 +17,7 @@ export const scan = defineNamespace("scan", {
   notReadYet: "not read yet",
   isRead: "read",
   inDoubt: "read, but not sure",
+  stillReading: "still reading",
   done: "Done",
   // Where one scan follows another (Jot): beside Done, over the camera once the last one is handed on, and
   // how many wait.

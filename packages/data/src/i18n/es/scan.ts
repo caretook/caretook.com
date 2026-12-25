@@ -18,6 +18,7 @@ export default {
     notReadYet: "sin leer todavía",
     isRead: "leído",
     inDoubt: "leído, pero con dudas",
+    stillReading: "aún leyendo",
     done: "Listo",
     another: {
       done: "Listo, otro más",
