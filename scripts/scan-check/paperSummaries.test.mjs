@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { labelCheckStep } from "../build/native.mjs";
-import { PAPER_ASKS, paperLine } from "./paperSummaries.mjs";
+import { PAPER_ASKS, asksToSend, paperLine } from "./paperSummaries.mjs";
 
 const root = new URL("../../", import.meta.url);
 const read = (path) => readFileSync(new URL(path, root), "utf8");
@@ -64,6 +64,20 @@ describe("the phone's own model's summaries of made-up papers", () => {
       if (ask.name !== "medications" && ask.name !== "conditions")
         expect(ask.instruction).toContain("Never make up a date");
     }
+  });
+
+  it("sends the whole set three times over, in turn, under names the phone's page takes", () => {
+    const names = asksToSend().asks.map((ask) => ask.name);
+    expect(names.slice(0, 5)).toEqual([
+      "summary-a",
+      "medications-a",
+      "conditions-a",
+      "events-a",
+      "summary-b",
+    ]);
+    expect(names).toHaveLength(12);
+    expect(new Set(names).size).toBe(12);
+    for (const name of names) expect(name).toMatch(/^[a-z-]{1,32}$/);
   });
 
   it("reports counts, seconds and a refusal's kind, never a word the model said", () => {

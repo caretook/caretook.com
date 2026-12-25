@@ -120,6 +120,22 @@ export const PAPER_ASKS = {
   ],
 };
 
+/** How often the whole set of questions is asked of each paper: whoever judges takes the worst of them. */
+export const PAPER_TIMES = 3;
+
+/**
+ * The questions as the phone gets them: the whole set `times` over, in turn (every question once, then every
+ * question again), each round's names ending in its letter (`summary-a`, `summary-b`), so a paper's file keeps
+ * each round's answers apart.
+ */
+export function asksToSend(asks = PAPER_ASKS, times = PAPER_TIMES) {
+  const rounds = Array.from({ length: times }, (_, at) => String.fromCharCode(97 + at));
+  return {
+    ...asks,
+    asks: rounds.flatMap((round) => asks.asks.map((ask) => ({ ...ask, name: `${ask.name}-${round}` }))),
+  };
+}
+
 const isPaperName = (name) => /^[A-Za-z0-9-]{1,64}\.txt$/.test(name);
 const isAnswersName = (name) => /^[A-Za-z0-9-]{1,64}\.summary\.json$/.test(name);
 const PHONE = `Library/Application Support/${PAPER_FOLDER}`;
@@ -149,7 +165,7 @@ export function sendPapers(run, phone, from, ids, temp) {
   }
   // The questions go every time: they are what changes.
   const asks = join(temp, PAPER_ASKS_FILE);
-  writeFileSync(asks, JSON.stringify(PAPER_ASKS), { mode: 0o600 });
+  writeFileSync(asks, JSON.stringify(asksToSend()), { mode: 0o600 });
   copyToPhone(run, phone, asks, `${PHONE}/${PAPER_ASKS_FILE}`);
   const now = filesOnPhone(run, phone, PHONE) ?? [];
   return {
@@ -230,7 +246,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
         const { papers, sent, onPhone, asks } = sendPapers(runQuiet, phone, from, ids, temp);
         console.log(
           `${papers} papers here, ${sent} sent, ${onPhone} on the phone by its own list; ` +
-            `the questions (${PAPER_ASKS.mark}) ${asks ? "are there" : "did NOT arrive"}`,
+            `the questions (${PAPER_ASKS.mark}, the set ${PAPER_TIMES} times over) ${asks ? "are there" : "did NOT arrive"}`,
         );
       });
     } else if (mode === "--fetch") {
