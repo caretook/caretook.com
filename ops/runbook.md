@@ -375,6 +375,8 @@ The public site's app pictures live on one public Vercel Blob store, shared by s
    BLOB_READ_WRITE_TOKEN="$(sed -n 's/^BLOB_STAGING_PUBLIC_READ_WRITE_TOKEN=//p' "$(git rev-parse --path-format=absolute --git-common-dir)/../apps/web/.env" | tr -d '"')" node scripts/project/screenshots-upload.mjs [--only name,…]
    ```
 
+   To see new pictures in the real pages before any upload, add `--preview` (no token, nothing sent): it copies them to `apps/web/public/picture-preview/`, which git ignores, and points the manifest there. `screenshots.test.ts` fails until an upload replaces every preview; an upload that would leave one, or that includes a stand-in, is refused.
+
    The generator writes WebP files to a `caretook-screenshots` folder in the OS temp folder; the uploader reads them (or `--dir`: an agent's capture lands in its own session temp folder, so its upload ask gives the command with `--dir <that folder>`), refuses any over 150 KB, uploads each under a name with a hash of its bytes, and rewrites the manifest (the pictures not uploaded stay as they were). Commit the manifest: a new picture reaches staging and production only through the normal promotion.
 
 4. **Sample files** (the made-up documents and pictures the seed attaches to "All the bells and whistles"; none enters the repo): `node scripts/project/sample-files.mjs` draws six into `caretook-sample-files` in the OS temp folder, then `node scripts/project/screenshots-upload.mjs --samples <that folder>` (the user runs it) uploads each as `samples/<name>-<hash>.<ext>` and rewrites `packages/data/src/db/seeds/sampleFiles.ts`. Commit that manifest.
