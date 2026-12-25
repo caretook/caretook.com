@@ -48,7 +48,7 @@
 	</array>
 	<!-- A file field that takes pictures offers the camera, and iOS ends an app that opens it without this. -->
 	<key>NSCameraUsageDescription</key>
-	<string>Caretook uses the camera for photos you add to your care group or a problem report, and to read medicine labels, lists and other pages you scan. A scan's picture isn't kept or sent.</string>
+	<string>Caretook uses the camera for photos you add to your care group or a problem report, and to read medicine labels, lists, other pages and a health device's screen you scan. A scan's picture isn't kept or sent.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Caretook listens when you tap the microphone in Jot, to write down what you say. The sound isn't kept or sent.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
