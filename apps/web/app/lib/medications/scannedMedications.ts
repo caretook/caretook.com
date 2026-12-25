@@ -29,13 +29,16 @@ export const strengthKey = (strength: string | null | undefined) =>
 const RELEASE =
   /\b(?:cd|cr|dr|ec|er|ir|la|odt|sa|sr|xl|xr|xt|(?:extended|delayed|immediate|sustained|controlled|modified|slow|prolonged)[ -]release|(?:long|short|rapid|fast)[ -]acting|enteric)\b/;
 
-/** A name as "Generic (Brand, Brand)" holds it: the generic, and each brand in the brackets. */
+/**
+ * A name as "Generic (Brand, Brand)" holds it: the generic, and each brand in the brackets. With a release there
+ * the generic alone isn't it, so its `generic` is the whole name; the brand as written ("Wellbutrin XL") still is.
+ */
 const nameParts = (name: string) => {
   const whole = nameKey(name);
   const [, generic, inside] = /^([^()]+?) ?\(([^()]+)\)$/.exec(whole) ?? [];
-  if (!generic || !inside || RELEASE.test(inside)) return { generic: whole, brands: [] };
+  if (!generic || !inside) return { generic: whole, brands: [] };
   const brands = inside.split(/[,;/]/).map((brand) => brand.trim());
-  return { generic, brands: brands.filter(Boolean) };
+  return { generic: RELEASE.test(inside) ? whole : generic, brands: brands.filter(Boolean) };
 };
 
 /**
