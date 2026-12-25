@@ -21,10 +21,15 @@ test("the frame asks for the long list of medicine names once the page is idle",
     url: appUrls.timeline(TEST_GROUP.id),
     frame: true,
   });
-  // The loader is a chunk of its own; Jot's sheet waits for the same moment.
-  await expect.poll(() => waiting.length).toBeGreaterThanOrEqual(2);
+  await expect.poll(() => waiting.length).toBeGreaterThan(0);
   expect(names()).toBe(MEDICATION_NAMES.length);
 
-  for (const run of waiting) run({ didTimeout: false, timeRemaining: () => 50 });
-  await expect.poll(names).toBeGreaterThan(MEDICATION_NAMES.length);
+  // Idle from here on: the loader is a chunk of its own, so its ask may come after Jot's.
+  const idle = () => waiting.splice(0).forEach((run) => run({ didTimeout: false, timeRemaining: () => 50 }));
+  await expect
+    .poll(() => {
+      idle();
+      return names();
+    })
+    .toBeGreaterThan(MEDICATION_NAMES.length);
 });
