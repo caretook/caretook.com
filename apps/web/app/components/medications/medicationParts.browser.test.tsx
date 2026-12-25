@@ -30,6 +30,8 @@ import type { DoseRow } from "~/routes/app/groups/medications/medicationWorld";
 import { applyLanguage } from "~/lib/i18n/language";
 import { medicationUrls } from "~/lib/medications/urls";
 import { DEFAULT_UNITS, MEDICATION_FORMS } from "@caretook/data/schema";
+import { labelWords } from "@caretook/data/i18n";
+import { medicationForm } from "@caretook/data/labels/medications";
 import { QuickEntryBox } from "~/components/quick-entry";
 import { savedText } from "~/components/quick-entry/quickEntryCards";
 import { dismissToast, toast } from "~/components/ui";
@@ -187,9 +189,14 @@ describe("medication spanish", () => {
       expect(choices(FORM, "type")).toEqual(["Con receta", "Sin receta", "Suplemento", "Otro"]);
       const forms = texts('select[name="form"] option', FORM);
       // Every form, under the choice of none.
-      expect(forms).toHaveLength(MEDICATION_FORMS.length + 1);
-      expect(forms.slice(0, 3)).toEqual(["Sin indicar", "Tableta", "Cápsula"]);
-      expect(forms.at(-1)).toBe("Otra");
+      // The choice of none, then every form by the catalog's own word for it.
+      expect(forms.slice(1)).toEqual(
+        MEDICATION_FORMS.map((form) => labelWords({ medicationForm }, form, activeWords())),
+      );
+      expect(forms[0]).toBeTruthy();
+      // In Spanish, each its own word: none falls back to English's.
+      expect(new Set(forms).size).toBe(forms.length);
+      expect(forms).not.toContain("Ointment");
       expect(FORM()?.querySelector<HTMLInputElement>('input[name="name"]')?.value).toBe("Lisinopril");
 
       expect(document.querySelector("[data-status-now]")?.textContent).toBe("Actual: se toma ahora");

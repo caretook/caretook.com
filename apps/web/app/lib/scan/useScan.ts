@@ -302,8 +302,9 @@ export function useScan<Kind extends string>({
   const tick = useEffectEvent(() => {
     // Nor while a scan is handed over: a word to stop then would hold the camera the next scan needs.
     if (!followed || phase !== "live" || page === "asked" || atRest.current) return;
-    // A page or a device by the person's own say: the camera reads nothing of it, a photo does.
-    if (sorts && kind?.byHand && kind.is !== "label") return;
+    // A page or a device by the person's own say: the camera reads nothing of it, a photo does, and no box
+    // stands over words nobody reads.
+    if (sorts && kind?.byHand && kind.is !== "label") return setLines((now) => (now.length ? [] : now));
     const at = now();
     const next = live.current.read(followed.target, at);
     // After "Done, scan another": the last thing scanned, by a value that says which record it is, is never read
@@ -496,8 +497,11 @@ export function useScan<Kind extends string>({
 
   const readFile = async (picked: Blob) => {
     // A device by the person's own say: its picture is not read for words at all.
-    if (kind?.is === "device" && takesPicture && picked.type.startsWith("image/"))
+    if (kind?.is === "device" && takesPicture && picked.type.startsWith("image/")) {
+      // The phone's own camera may have ended the live one meanwhile (Android pauses the app): on again.
+      setStopped(null);
       return takesPicture(picked);
+    }
     forget();
     setStopped(null);
     setPhase("readingFile");

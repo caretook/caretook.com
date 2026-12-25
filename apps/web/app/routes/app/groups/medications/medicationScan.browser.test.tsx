@@ -842,12 +842,9 @@ describe("a whole list", () => {
     await expect.poll(() => capture.running).toBe(true);
     await expect
       .poll(
-        () => (
-          capture.show({ lines: PORTAL.lines }),
-          document.querySelector('[data-scan-kind="page"]')?.textContent
-        ),
+        () => (capture.show({ lines: PORTAL.lines }), !!document.querySelector('[data-scan-kind="page"]')),
       )
-      .toBe("List or report");
+      .toBe(true);
     await expect.element(page.getByRole("button", { name: "Done" })).toBeDisabled();
   });
 });

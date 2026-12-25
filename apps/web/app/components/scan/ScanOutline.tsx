@@ -6,18 +6,14 @@ const CORNERS = [
   "right-0 bottom-0 rounded-br-[inherit] border-r-[3px] border-b-[3px]",
 ];
 
-/**
- * The outline's two sizes, as parts of the camera's picture: `width` of its width, `height` of its height
- * (`small` is a square on its width, so it has none). Whoever cuts a picture by the outline reads them here.
- */
-export const OUTLINES = {
-  small: { width: 0.43 },
-  page: { width: 0.66, height: 0.95 },
-} as const;
-export type OutlineSize = keyof typeof OUTLINES;
+export type OutlineSize = "small" | "page";
 
+/**
+ * The outline's two sizes, held here once. Whoever cuts a picture by the outline measures the one drawn
+ * (`data-scan-outline`): its size follows the room the picture has, so no number stands in for it.
+ */
 const SIZES: Record<OutlineSize, string> = {
-  // In the picture's own units, both ways, so the corners can glide from one to the other. Never taller than a
+  // In the room's own units, both ways, so the corners can glide from one to the other. Never taller than a
   // short phone's picture has room for over its band.
   small: "h-[43cqw] max-h-[80cqh] w-[43cqw] rounded-2xl",
   page: "h-[95cqh] max-h-[95cqh] w-[66cqw] rounded-lg",
