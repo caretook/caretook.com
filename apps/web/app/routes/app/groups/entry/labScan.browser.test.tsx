@@ -240,12 +240,18 @@ describe("Scan report, on the website", () => {
     await expect.poll(ticks).toEqual(["unticked", "unticked", "unticked", "unticked"]);
     expect(document.querySelector("[data-scan-pick-day]")).toBeNull();
     expect(document.querySelector("[data-scan-lead]")?.textContent).toContain("2 dates");
-    // The doubt's mark stands on each row's day, which says what to check: no badge repeats it.
+    // The doubt's mark stands once, on each day's heading over its rows, which says what to check: no row and
+    // no badge repeats it.
+    const dated = [...document.querySelectorAll("[data-scan-dated]")];
+    expect(dated.map((day) => [day.getAttribute("data-scan-dated"), !!day.querySelector("h4 svg")])).toEqual([
+      ["2026-03-04", true],
+      ["2026-02-01", true],
+    ]);
     expect(rows().map((row) => !!row.querySelector("[data-scan-rest] svg"))).toEqual([
-      true,
-      true,
-      true,
-      true,
+      false,
+      false,
+      false,
+      false,
     ]);
     expect(document.querySelector('[data-scan-badge="check"]')).toBeNull();
     for (const row of rows()) await userEvent.click(page.elementLocator(row).getByRole("checkbox"));

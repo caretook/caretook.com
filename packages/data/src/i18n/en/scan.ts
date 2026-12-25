@@ -256,9 +256,15 @@ export const scan = defineNamespace("scan", {
     leadUndated_one: "{{count}} more has no date: pick its day.",
     leadUndated_other: "{{count}} more have no date: pick their day.",
     dayLabel: "Day of these results",
+    askSameDay: "Taken the same day as the dated results?",
+    // The one date printed that doesn't say it is the day of taking ("Visit date: 04/11/2026"), quoted and
+    // offered for the results.
+    askSaidDay: "It says “{{value}}”. Taken that day?",
     checking: "Checking which results are already here…",
     unchecked: "Couldn't check which results are already here: look for ones you have before you add them.",
     askWhich: "Read as “{{value}}”. Which number is it?",
+    // A date whose day and month could be either way round, asked once over its results.
+    askDay: "Read as “{{value}}”. Which day is it?",
     twoWays: "Pick which number this is first.",
     noDayYet: "This result's day isn't known yet, so it can't be added.",
     yes: "Yes, {{value}}",

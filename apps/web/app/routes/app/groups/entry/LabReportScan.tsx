@@ -1,6 +1,4 @@
 import type { LabsInto, ListedLabs } from "~/components/entry/LabReportReview";
-import type { ScanKind } from "@caretook/data/domain";
-import type { ScanFound } from "~/lib/scan/scanFound";
 import type { LiveEntry } from "./useLiveEntry";
 
 import { dayStart } from "@caretook/data/domain";
@@ -15,7 +13,7 @@ import { removeEntries } from "~/lib/assistant/quickEntry.sync";
 import { useText } from "~/lib/i18n/useText";
 import { getSync } from "~/lib/sync";
 import { addLabReports, labsAddedText, labsHere } from "~/lib/timeline/labReports.sync";
-import { labReader } from "~/lib/timeline/labScan";
+import { labReader, labReportGrows } from "~/lib/timeline/labScan";
 import { updateEntry } from "~/lib/timeline/timeline.sync";
 import { dayKeyIn } from "~/lib/timeline/timelineDays";
 
@@ -54,10 +52,7 @@ export default function LabReportScan({
   const waitId = useId();
   const door = useScanDoor<"labResults">({
     // More of the same report: no day on the page that the report so far doesn't have (a second page has none).
-    grows: (report, page) => {
-      const has = new Set(daysOf(report));
-      return daysOf(page).every((day) => has.has(day));
-    },
+    grows: labReportGrows,
     onOne: ({ readings, pages }) => {
       const first = readings[0];
       if (first?.rows !== "many") return onDone();
@@ -163,11 +158,3 @@ export default function LabReportScan({
     />
   );
 }
-
-/** The days a scan's lab rows carry. */
-const daysOf = (found: ScanFound<ScanKind>) =>
-  found.readings.flatMap((reading) =>
-    reading.kind === "labResults" && reading.rows === "many"
-      ? reading.found.flatMap((row) => row.reading.values.day ?? [])
-      : [],
-  );
