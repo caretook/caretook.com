@@ -152,6 +152,13 @@ describe("dictation", () => {
     expect(await starting).toEqual({ failed: "failed" });
     expect(plugin.cancel).toHaveBeenCalledExactlyOnceWith({ take: id() });
     expect(listening()).toBe(0);
+    // Given up before it began, the phone is never asked.
+    expect(
+      await dictation.listen({ names: NAMES, onPreview, onEnded: vi.fn(), signal: giveUp.signal }),
+    ).toEqual({
+      failed: "failed",
+    });
+    expect(plugin.start).toHaveBeenCalledTimes(1);
     // The phone's late answer changes nothing.
     ready();
     emit("preview", { text: "late" });

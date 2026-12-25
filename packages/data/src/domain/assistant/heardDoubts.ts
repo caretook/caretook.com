@@ -247,11 +247,10 @@ const lineDoubts = (
     .slice(0, MOST_OFFERED);
   if (
     names.length &&
-    DOSE_SHAPE.test(text) &&
+    // A sugar reading's unit ("126 mg/dL") has a dose's shape and is none.
+    DOSE_SHAPE.test(text.replace(/mg\s*\/\s*dl/gi, "")) &&
     !inLine.size &&
     !kinds.includes("dose") &&
-    // A reading with its unit ("126 mg/dL") has a dose's shape and is none.
-    !kinds.includes("vital") &&
     !kept.some((one) => one.names.length)
   )
     doubts.push({ kind: "noMedicine", at: text.trimEnd().length, names });

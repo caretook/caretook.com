@@ -5,7 +5,7 @@ import { jot } from "@caretook/data/i18n";
 import { Mic, Square } from "lucide-react";
 import { IconButton } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
-import { BUTTON_PLACE, BUTTON_SIZE } from "./quickEntryButtons";
+import { BUTTON_PLACE, BUTTON_SIZE } from "./QuickEntryScanButton";
 
 /**
  * The box's own microphone, an icon inside its border beside the scan and suggestions buttons: a tap starts

@@ -5,7 +5,7 @@ import { jot } from "@caretook/data/i18n";
 import { Sparkles } from "lucide-react";
 import { ICON_LG, Popover } from "~/components/ui";
 import { useText } from "~/lib/i18n/useText";
-import { BUTTON_PLACE, BUTTON_SIZE } from "./quickEntryButtons";
+import { BUTTON_PLACE, BUTTON_SIZE } from "./QuickEntryScanButton";
 import { QuickEntrySuggestions } from "./QuickEntrySuggestions";
 
 /**
