@@ -2727,28 +2727,85 @@ describe("an ordinary report's rows open ticked where nothing is in doubt", () =
     ]);
   });
 
-  it("a card of a name over its value alone, right against a full card, is the report's by where it stands", () => {
-    const cards = [
-      "Collection date: 3/4/2026",
-      "Sodium",
-      "140 mmol/L",
-      "Standard range: 135 - 145 mmol/L",
-      "eGFR",
-      "72 mL/min/1.73m2",
-      "Potassium",
-      "4.2 mmol/L",
-      "Standard range: 3.5 - 5.1 mmol/L",
-    ];
-    expect(pasted(...cards)).toEqual([
-      "Sodium 140 mmol/L 135-145",
-      "eGFR 72 mL/min/1.73m2",
-      "Potassium 4.2 mmol/L 3.5-5.1",
-    ]);
-    // With a unit that is no lab's by its shape, or with no full card against it, it is for a look.
-    expect(pasted(...cards.slice(0, 4), "Glomerular rate", "72 mL per min", ...cards.slice(6))[1]).toMatch(
-      /^\? /,
-    );
+  it("a card of a name over its value alone, right against a full card, is for a look and says so by its name", () => {
+    const cards = (name: string) =>
+      readAsIs({
+        lines: typed(
+          "Collection date: 3/4/2026",
+          "Sodium",
+          "140 mmol/L",
+          "Standard range: 135 - 145 mmol/L",
+          name,
+          "72 mL/min/1.73m2",
+          "Potassium",
+          "4.2 mmol/L",
+          "Standard range: 3.5 - 5.1 mmol/L",
+        ),
+        barcodes: [],
+      }).map((row) => [row.reading.values.name, row.doubt ? row.reading.unsure.join() || "row" : ""]);
+    // Nothing but where it stands shows the words over the value to be a test's name: a goal stands so too.
+    for (const name of ["eGFR", "Goal", "Last visit", "Average"])
+      expect(cards(name), name).toEqual([
+        ["Sodium", ""],
+        [name, "name"],
+        ["Potassium", ""],
+      ]);
     expect(pasted("Collection date: 3/4/2026", "eGFR", "72 mL/min/1.73m2")).toEqual([]);
+  });
+
+  it("what a reader set to break these rules found", () => {
+    const D = "Collected: 03/04/2026";
+    // A flag in words over each card shows the cards out of step: none is sure.
+    expect(
+      pasted(
+        ...[D, "Out of range", "Glucose", "104 mg/dL", "70 - 99 mg/dL", "In range", "Sodium", "140 mmol/L"],
+        ...["135 - 145 mmol/L", "Out of range", "Potassium", "5.6 mmol/L", "3.5 - 5.1 mmol/L"],
+      ).filter((row) => !row.startsWith("? ")),
+    ).toEqual([]);
+    // So does a label with a value in words: each card would take the next one's.
+    expect(
+      pasted(
+        ...[D, "Result: Detected", "Influenza A", "Result: Not detected", "Influenza B"],
+        ...["Result: Not detected", "RSV"],
+      ).filter((row) => !row.startsWith("? ")),
+    ).toEqual([]);
+    expect(
+      pasted(
+        ...[D, "Reference: Yellow", "Urine Color", "Yellow", "Reference: Clear", "Urine Appearance", "Clear"],
+        ...["Reference: Negative", "Urine Protein", "Trace"],
+      ).filter((row) => !row.startsWith("? ")),
+    ).toEqual([]);
+    // A flag's word under a row is no range, whatever the header's second line says.
+    const flagged = pasted(
+      ...[D, "Test\tResult", "Reference Range", "Glucose\t104 mg/dL", "Abnormal", "70 - 99"],
+      ...["Sodium\t140 mmol/L", "135 - 145"],
+    );
+    expect(flagged.filter((row) => /Abnormal|Normal/.test(row) && !row.startsWith("? "))).toEqual([]);
+    expect(flagged).toContain("Sodium 140 mmol/L 135-145");
+    // Two ranges alone under one row: nothing says which is the row's.
+    expect(
+      pasted(
+        ...[D, "Test\tResult", "Reference Range", "Hemoglobin\t13.0 g/dL", "13.5 - 17.5", "12.0 - 15.5"],
+        ...["Sodium\t140 mmol/L", "135 - 145"],
+      ),
+    ).toEqual(expect.arrayContaining(["? Hemoglobin 13.0 g/dL 13.5-17.5", "Sodium 140 mmol/L 135-145"]));
+    // Ranges printed over their rows, under such a heading: the heading says nothing, and each is for a look.
+    expect(
+      pasted(
+        ...[D, "Test\tResult", "Reference Interval", "8.0 - 10.5", "Calcium\t9.4 mg/dL", "6.0 - 8.3"],
+        ...["Total Protein\t7.0 g/dL", "3.5 - 5.0", "Albumin\t4.1 g/dL"],
+      ).filter((row) => /\d-\d/.test(row) && !row.startsWith("? ")),
+    ).toEqual([]);
+    // "High normal" says where in its range a value stands: no flag.
+    for (const line of [
+      "Potassium: 5.0 mmol/L High normal 3.5 - 5.1",
+      "Potassium 5.0 mmol/L High Normal Range 3.5 - 5.1",
+    ])
+      expect(pasted(D, line, "Sodium: 140 mmol/L (Normal range: 135 - 145 mmol/L)")[0], line).toMatch(/^\? /);
+    // A unit said again in other capitals is the same unit.
+    expect(
+      pasted(D, "Glucose: 104 mg/dl (Normal range: 70 - 99 mg/dL)", "Sodium 140 mmol/L (135-145)")[0],
+    ).toBe("Glucose 104 mg/dl 70-99");
   });
 
   it("a grade is a value whole, with a flag's mark after it or in its own column", () => {
