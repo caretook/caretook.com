@@ -459,6 +459,12 @@ describe("a list of more than one page or person", () => {
     );
   });
 
+  it("takes the same person's two headings for one list's", () => {
+    expect(sure("Your medications", KEPT[0]!, "Your current medications", KEPT[1]!)).toEqual(
+      sure("Medications", KEPT[0]!, "Current medications", KEPT[1]!),
+    );
+  });
+
   it("ticks nothing where one list is mine and the other is someone's", () => {
     expect(sure("My meds", ...KEPT, "Mom's meds", KEPT[0]!, "Warfarin 5 mg - 1 tablet daily")).toEqual([]);
   });
@@ -509,7 +515,12 @@ describe("which reader a text is for", () => {
     expect(weighList(rows)).toBeGreaterThanOrEqual(2);
   });
 
-  it("is no list for one medicine printed once", () => {
-    expect(weighList(rowsOf("Metformin 500 mg tablet", "Take 1 tablet twice daily"))).toBe(0);
+  it.each([
+    ["Metformin 500 mg tablet", "Take 1 tablet twice daily"],
+    // A label says its medicine's name again in its directions or a warning.
+    ["Warfarin 5 mg tablet", "Take 1 tablet of warfarin daily"],
+    ["Lisinopril 10 mg tablet", "Take 1 tablet daily", "LISINOPRIL MAY CAUSE DIZZINESS"],
+  ])("is no list for one medicine's label (%s)", (...label) => {
+    expect(weighList(rowsOf(...label))).toBe(0);
   });
 });

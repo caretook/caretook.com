@@ -1410,7 +1410,7 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
     // A line under a directions label is no medicine, whatever its shape ("Directions  2 puffs every morning").
     const labelled = row.cells.length === 1 && DIRECTIONS_LABEL.test(row.text);
     // Over the first medicine, a line with a phone number or an address that names no medicine and says no
-    // strength or form opens none ("Medications - March 2026"): it is the page's head.
+    // strength or form opens none ("Corner Pharmacy - 12 Main St - 555-555-0142"): it is the page's head.
     const reached =
       !begun &&
       row.cells.length === 1 &&
@@ -2214,7 +2214,8 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
   /** The lines under allergies, each with its page: one that names a row's medicine speaks of that row. */
   const allergic: { page: number; said: string }[] = [];
   /** The harmless lines that say whose list it is. */
-  const owners = new Set<string>();
+  /** Whose each owned list is, with the line that says so: the same person twice is one. */
+  const owners = new Map<string, string>();
   /** The rows in doubt only for whole lines of theirs that no value took, with those lines. */
   const strayLines = new Map<number, string[]>();
   /** The lines with a medicine somewhere under them on their page: each may head it. */
@@ -2841,7 +2842,7 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
           !pageNote(said) &&
           isPlainHeading(said.replace(LEAD, ""))
         )
-          owners.add(said.trim());
+          owners.set(foldSearchText(OWNER.exec(said)![0].replace(/['’]?s$/iu, "")), said.trim());
         if (!harmless) {
           untie(pageOf(one.other), "unread", said);
           // A line that names a medicine and is no row's own speaks of that medicine: never an aside. Nor is a
@@ -3253,7 +3254,7 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
     firm.add(page);
   }
   // Two lists on one page, each headed as someone's ("Mom's meds", "Dad's meds"): whose is each row? All wait.
-  if (owners.size > 1) for (const page of new Set(foundOn)) untie(page, "unread", ...owners);
+  if (owners.size > 1) for (const page of new Set(foundOn)) untie(page, "unread", ...owners.values());
   // What holds one page of a PDF holds them all: a line at a page's top may be the last page's end ("Throw away"
   // over the second page's rows), and a note alone on a page speaks of the rows there are.
   for (const [page, why] of [...untied]) {
@@ -3331,6 +3332,7 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
     found[twin] = {
       ...rest,
       source: [first.source, row.source].join("\n"),
+      entries: (first.entries ?? 1) + (row.entries ?? 1),
       ...(worse?.doubt && { doubt: worse.doubt }),
       ...(worse?.why ? { why: worse.why } : { ...keptWhy(first), ...keptWhy(row) }),
     };

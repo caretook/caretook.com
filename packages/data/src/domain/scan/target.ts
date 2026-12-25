@@ -76,6 +76,8 @@ export type ScanRow<Key extends string = string> = {
    * to show). An `aside` is unread lines none of which holds a word of stopping or changing: shown word for word,
    * the person may say they change nothing, and its rows are then as sure as they read.
    */
+  /** How many entries of the page this row was made from, where more than one (a medicine printed twice). */
+  entries?: number;
   why?: {
     kind: "state" | "unread" | "aside" | "order";
     lines: readonly string[];
