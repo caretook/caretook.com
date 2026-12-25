@@ -915,7 +915,12 @@ function tableRow(
   // A Result column beside the dates' is this report's value, on the page's day.
   // "None" under Result is what was seen, a value; a dash or "N/A" there is no result.
   // Against a range that starts over nought it is no count of anything seen: no result, as a dash is.
-  const none = /^(?:none|ninguno)$/i.test(said("result")) && !(Number(range.low) > 0);
+  // So it is against a bound to be over (">30"), and with no range at all.
+  const none =
+    /^(?:none|ninguno)$/i.test(said("result")) &&
+    (range.low !== undefined
+      ? !(Number(range.low) > 0)
+      : !!range.rangeText && !OVER_BOUND.test(range.rangeText.trim()));
   const current =
     said("result") && (none || !EMPTY.test(said("result"))) ? [{ printed: said("result") }] : [];
   // An earlier result is a value of its own where the page names the day of the column: a past result.
@@ -1162,6 +1167,11 @@ const explains = (row: PageRow) =>
 /** A name that ends on a footnote's sign: a dagger, a star or a raised digit, against it or a space away. */
 const FOOT_SIGN = /^(.*[\p{L}0-9)\]])\s*((?:[†‡§*]|[⁰¹²³⁴⁵⁶⁷⁸⁹]+)(?:[,\s]?(?:[†‡§*]|[⁰¹²³⁴⁵⁶⁷⁸⁹]+)){0,2})$/u;
 /** A raised digit is a footnote's only after a word: after a letter or two ("C³", "CO²", "T⁴") it is the name's. */
+/** A range that is a bound to be over: what is measured there is an amount, never "None". */
+const OVER_BOUND = /^(?:>|≥|=>|over|above|greater than|more than|at least|mayor|mas de|sobre)/i;
+/** A heading of a table that is no lab's: of medicines, vitals, shots, allergies. */
+const NOT_LAB_HEAD =
+  /^(?:medications?|medicines?|drugs?|dose|dosage|strength|route|frequency|sig|directions|instructions|refills?|quantity|qty|prescriber|pharmacy|vaccines?|immunizations?|vitals?(?: signs?)?|readings?|allerg(?:y|ies|ens?)|reactions?|severity|procedures?|diagnos[ie]s|problems?|conditions?|medicamentos?|dosis|via|frecuencia|vacunas?|alergias?)$/;
 const RAISED_IN_NAME = /(?:^|[\s/-])\p{L}{1,2}[⁰¹²³⁴⁵⁶⁷⁸⁹]+$/u;
 /** A name, then its range in brackets with or without the unit, then the value: the range printed first. */
 const RANGE_FIRST = new RegExp(
@@ -1438,7 +1448,8 @@ function blockRow(
     const said = text.trim().replace(named ? /^(?:is|was|es|fue|=)\s+/i : /^$/, "");
     if (NO_RESULT.test(said)) return false;
     // A step of a portal's path ("Results > Lipid Panel") is no value: an arrow, then words.
-    if (/^[>»›→]\s*\p{L}{2}/u.test(said)) return false;
+    // Glued to its word, ">" compares (">ULOQ"): a value still.
+    if (/^(?:[»›→]\s*|>\s+)\p{L}{2}/u.test(said)) return false;
     const words = QUALITATIVE.exec(said) ?? RESULT_WORDS.exec(said);
     const number = !QUALITATIVE.test(said) && new RegExp(`^${COMPARED}(?![\\d/:])`).test(said);
     if (!number && !words && !named) return false;
@@ -2751,14 +2762,18 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
   /** Whether a row under row `at`, on its page and before any header, is the table's by a range or a unit of a lab's. */
   const goesOnUnder = (at: number, from: Table) => {
     // A cell that is a column's heading makes the row a header, whatever stands under it.
-    if (rows[at]!.cells.some((cell) => HEADS.some(([, pattern]) => pattern.test(foldHead(cell.text)))))
+    // So does a heading of a table that is no lab's (medicines, vitals): its rows hold numbers and units too.
+    if (
+      rows[at]!.cells.some((cell) => {
+        const head = foldHead(cell.text);
+        return NOT_LAB_HEAD.test(head) || HEADS.some(([, pattern]) => pattern.test(head));
+      })
+    )
       return false;
     for (let k = at + 1; k < rows.length && pageOf(k) === pageOf(at) && !tables[k]; k++)
       if (
         tableRow(rows[k]!, from).some(
-          ({ values }) =>
-            new RegExp(`^${COMPARED}$`).test(values.result ?? "") &&
-            (values.low !== undefined || (!!values.unit && isShapedUnit(values.unit, isGas(values.name)))),
+          ({ values }) => new RegExp(`^${COMPARED}$`).test(values.result ?? "") && values.low !== undefined,
         )
       )
         return true;
@@ -3138,6 +3153,8 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       // "Result: Not detected"). A report's status ("Status: Final") and a note that only has a label's word
       // in it ("Fasting reference interval") are the page's own, and no part of a block.
       (few && labelled(words)) ||
+      // A range's label with its colon and anything after it ("Reference: Not established") is a range's line.
+      (few && /^[^:]+:\s*\S/.test(line) && RANGE_LABEL.test(line) && afterRangeLabel(line) !== "") ||
       (few &&
         words.some(
           (word) =>

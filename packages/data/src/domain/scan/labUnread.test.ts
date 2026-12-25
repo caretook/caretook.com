@@ -3141,6 +3141,7 @@ describe("what a second reader set to break the ordinary-report rules found", ()
         "Oxygen Saturation\t98\t%\t95-100",
       ],
       ["Drug\tDose\tTherapeutic Range", "Vancomycin\t10 mg/mL\t10-20"],
+      ["Medication\tStrength\tRoute", "Insulin\t100\tunits/mL\t", "Metformin\t500\tmg\t10-20"],
       ["Assay\tPrevious Value\tMeasure\tLimits", "TSH\t2.1\tuIU/mL\t0.4-4.5"],
     ])
       expect(ticked(...lab, ...other), other[0]).toEqual(["Glucose 95 mg/dL 70-99"]);
@@ -3168,6 +3169,38 @@ describe("what a second reader set to break the ordinary-report rules found", ()
     expect(
       rows(D, H, "Vitamin D\tNone\t\t30-100\tng/mL", "RBC, Urine\tNone\t\t0-2\t/HPF").map(([row]) => row),
     ).toEqual(["RBC, Urine None /HPF 0-2"]);
+  });
+
+  it("a range's label over a card with words nobody knows still shows the cards out of step", () => {
+    expect(
+      ticked(
+        ...[D, "Reference: Not established", "Vitamin B6", "20 ng/mL", "Reference: 30-100", "Vitamin D"],
+        ...["45 ng/mL", "Reference: 200-900", "Vitamin B12", "400 pg/mL"],
+      ),
+    ).toEqual([]);
+  });
+
+  it('"None" against a bound to be over, or no range, is no result; ">ULOQ" under a label is a row', () => {
+    expect(
+      rows(
+        D,
+        H,
+        "Vitamin D\tNone\t\t>30\tng/mL",
+        "Ferritin\tNone\t\t\tng/mL",
+        "Glucose\t95\t\t70-99\tmg/dL",
+      ).map(([row]) => row),
+    ).toEqual(["Glucose 95 mg/dL 70-99"]);
+    expect(
+      rows(
+        D,
+        "Glucose",
+        "98 mg/dL",
+        "Reference: 70 - 99 mg/dL",
+        "Hepatitis C RNA",
+        "Result: >ULOQ",
+        "Reference range: Not detected",
+      ).map(([row]) => row),
+    ).toContain("Hepatitis C RNA >ULOQ Not detected");
   });
 
   it("ranges over their rows are nobody's for sure, whatever stands between the heading and the first", () => {
