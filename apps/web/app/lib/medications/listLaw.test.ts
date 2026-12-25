@@ -262,6 +262,14 @@ const ONCE: Record<string, ScanLine[]> = {
     "naproxen twice daily",
     A,
   ),
+  "directions cut off on a condition, before a medicine's whole line": typed(
+    M,
+    "Omeprazole 20 mg capsule",
+    "Take 1 capsule by mouth daily if taking",
+    "Naproxen 500 mg twice daily",
+    A,
+  ),
+  "directions cut off on a limit": typed(M, "Glipizide 5 mg - 1 tablet daily for at least", A),
   "one medicine at two strengths": typed(
     "Lisinopril 10 mg - 1 tablet daily",
     "Lisinopril 20 mg - 1 tablet daily",

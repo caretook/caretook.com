@@ -1487,12 +1487,87 @@ describe("the last medicine before a page's end, whose directions don't end as d
     const rows = rowsOf(
       "Medication List",
       METFORMIN,
-      "Lisinopril 10 mg - 1 tablet daily for blood",
+      "Lisinopril 10 mg - 1 tablet daily while taking",
       ...after,
     );
     expect(rows.find(({ reading }) => reading.values.name === "Lisinopril")?.doubt).toBeTruthy();
     const whole = rowsOf("Medication List", METFORMIN, "Lisinopril 10 mg - 1 tablet daily", ...after);
     expect(whole.filter(({ doubt }) => doubt)).toEqual([]);
+  });
+
+  // A condition or a limit cut short says something of the medicine that a reason cut short doesn't.
+  const WANTS = [
+    "if taking",
+    "while taking",
+    "if blood pressure",
+    "if systolic",
+    "if fever over",
+    "for pain unless",
+    "for pain but",
+    "for up",
+    "for at least",
+    "for only",
+    "for 3 more",
+    "si la presión",
+    "para dolor pero",
+  ];
+  it.each(WANTS)("holds a medicine whose directions stop at %j, and the one straight under it", (end) => {
+    for (const top of ["Medication List", "Cedar Hollow Family Practice"])
+      for (const reader of [target, asking])
+        for (const medicine of [
+          ["Omeprazole 20 mg capsule", `Take 1 capsule by mouth daily ${end}`],
+          [`Omeprazole 20 mg - 1 capsule daily ${end}`],
+          ["Name: Omeprazole 20 mg capsule", `Sig: 1 capsule daily ${end}`],
+        ]) {
+          const under = medicine[0]!.startsWith("Name:")
+            ? ["Name: Naproxen 500 mg", "Sig: twice daily"]
+            : ["Naproxen 500 mg twice daily"];
+          const read = (...lines: string[]) =>
+            reader.readRows({ lines: lines.map((text) => ({ text })), barcodes: [] });
+          const held = (rows: ReturnType<typeof read>, name: string) => {
+            const row = rows.find(({ reading }) => reading.values.name === name);
+            return !!row?.doubt && !(row.doubt === "page" && row.why?.kind === "ask");
+          };
+          const rows = read(top, METFORMIN, ...medicine, ...under, ...NEXT);
+          expect(held(rows, "Omeprazole"), `${top} ${medicine[0]}`).toBe(true);
+          if (under.length === 1) expect(held(rows, "Naproxen"), `${top} ${medicine[0]}`).toBe(true);
+          // As the page's last line too.
+          expect(held(read(top, METFORMIN, ...medicine), "Omeprazole"), `${top} last`).toBe(true);
+        }
+  });
+
+  // And what it costs: directions that end as whole ones do keep their tick, whatever the page goes on with.
+  it.each([
+    "Take 1 tablet by mouth",
+    "Take 1 tablet orally",
+    "1 drop in each eye",
+    "Inject 10 units under the skin",
+    "Apply to affected area",
+    "Dissolve 1 tablet under the tongue",
+    "1 spray in each nostril",
+    "1 tableta por vía oral",
+    "1 tableta por la boca",
+    "Take 1 tablet daily for diabetes",
+    "1 tablet every 6 hours as needed for pain",
+    "1 tablet at bedtime for sleep",
+  ])("keeps the tick of %j, whatever follows", (directions) => {
+    for (const after of [
+      [],
+      NEXT,
+      ["Questions? Call 555-555-0142"],
+      ["555-555-0142"],
+      ["Allergies: Penicillin"],
+    ])
+      for (const medicine of [
+        ["Losartan 50 mg tablet", directions],
+        [`Losartan 50 mg - ${directions}`],
+        ["Name: Losartan 50 mg tablet", `Sig: ${directions}`],
+      ]) {
+        const rows = rowsOf("Medication List", METFORMIN, ...medicine, ...after);
+        const row = rows.find(({ reading }) => reading.values.name === "Losartan");
+        expect(row?.reading.values.directions, `${medicine[0]} ${after[0]}`).toBeTruthy();
+        expect(row?.doubt ?? null, `${medicine[0]} | ${after[0]}`).toBeNull();
+      }
   });
 
   it("holds it where the end is a line met before, in any letters", () => {

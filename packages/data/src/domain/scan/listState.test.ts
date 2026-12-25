@@ -137,8 +137,15 @@ describe("a page that speaks of state", () => {
 
   it("keeps a caution that names no state from unticking the page", () => {
     expect(
-      sureOn(NAME, `${DIRECTIONS}. Do not take with potassium supplements unless told to`, ...REST),
-    ).toContain("Metformin");
+      // The medicine straight under it waits with it ("unless told to" may go on); the page keeps its ticks.
+      sureOn(
+        NAME,
+        `${DIRECTIONS}. Do not take with potassium supplements unless told to`,
+        ...REST,
+        "Atorvastatin 20 mg tablet",
+        "Take 1 tablet at bedtime",
+      ),
+    ).toContain("Atorvastatin");
   });
 });
 

@@ -808,7 +808,8 @@ describe("medicationListTarget", () => {
     // Directions that break off are the directions' doubt.
     expect(of("Lisinopril 10 mg tablet", "Take 1 tablet daily with water and", ...after.slice(1))).toEqual([
       "Lisinopril unsure directions by field",
-      "Metformin",
+      // The medicine straight under directions that break off may be their end: it waits too.
+      "Metformin unsure",
     ]);
     // A word no value took is no value's doubt, and the page then leaves no row sure.
     expect(of("Lisinopril 10 mg tablet", "Take 1 tablet daily", "hypertension", ...after.slice(1))).toEqual([
@@ -942,7 +943,8 @@ describe("medicationListTarget", () => {
           "What? Metformin 500 mg",
           "When? at night",
         ),
-        ["Lisinopril | 10 mg | every 8 hours if queasy | sure", "Metformin | 500 mg | at night | sure"],
+        // A condition at the end ("if …") may go on: it waits, and so does the medicine straight under it.
+        ["Lisinopril | 10 mg | every 8 hours if queasy | unsure", "Metformin | 500 mg | at night | unsure"],
       ],
       [
         "the time as a table's first column",

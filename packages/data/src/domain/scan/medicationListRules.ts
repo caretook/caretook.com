@@ -608,9 +608,13 @@ const ENDS_WHOLE = new Set(
     "daily day days week weeks weekly month months monthly hour hours hr hrs morning mornings evening evenings " +
     "night nights nightly bedtime noon afternoon breakfast lunch dinner supper meal meals food water needed prn " +
     "directed am pm stomach dia dias semana semanas hora horas noche manana comida comidas desayuno cena " +
-    "necesario acostarse bed ayunas"
+    "necesario acostarse bed ayunas mouth orally skin area areas tongue nostril nostrils use " +
+    "boca oral piel lengua"
   ).split(" "),
 );
+/** Where drops go, where the words before say it is where ("in each eye"; never "3 days after eye"). */
+const ENDS_PLACED =
+  /(?<![\p{L}])(?:in|into|each|both|left|right|affected|en|cada|ambos)\s+(?:(?:the|each|both|left|right|affected|el|los|cada)\s+)?(?:eyes?|ears?|ojos?|o[ií]dos?)\W*$/iu;
 const ENDS_HANDLED = new RegExp(`(?:${HANDLING_CAUTION})\\W*$`, "i");
 const endsWhole = (directions: string) => {
   const last = words(directions).at(-1) ?? "";
@@ -620,6 +624,7 @@ const endsWhole = (directions: string) => {
     SIG.test(last) ||
     WEEKDAYS.has(last) ||
     WEEKDAYS.has(last.replace(/s$/, "")) ||
+    ENDS_PLACED.test(directions) ||
     // "… twice daily. Do not crush": how it is handled closes the directions.
     ENDS_HANDLED.test(directions) ||
     /\d{1,2}[/-]\d{1,2}(?:[/-]\d{2,4})?\W*$/.test(directions)
@@ -627,19 +632,28 @@ const endsWhole = (directions: string) => {
 };
 /**
  * Directions that end whole, or on what a lost end would change nothing of: how many of what ("Bedtime 1
- * tablet"), and what it is for or when, in a few words after "for" or "if" ("as needed for pain", "if queasy"). A
- * reason cut short ("for seasonal") says nothing else of the medicine. Before a page's end, or over a line that
- * is no medicine's, only `endsWhole` does: there the lost end may be read as anything ("allergies: max 1 a day").
+ * tablet"), and what it is for, in a few words after "for" ("as needed for pain"). A reason cut short ("for
+ * seasonal") says nothing else of the medicine; a condition ("if taking", "for pain unless") or a limit ("for at
+ * least", "for 3 more") cut short does. Before a page's end, or over a line that may go on from it, only
+ * `endsWhole` does: there the lost end may be read as anything ("allergies: max 1 a day").
  */
+const REASON_WANTS =
+  /(?<![\p{L}])(?:unless|but|except|least|most|up|over|under|only|more|less|taking|using|pero|salvo|menos|solo|sólo|m[aá]s|tomando)(?![\p{L}])/iu;
 const endsEnough = (directions: string) => {
   if (endsWhole(directions)) return true;
   if (/[,;:–—-]\s*$/.test(directions)) return false;
   const said = words(directions);
   if (said.length >= 2 && formOf(said.at(-1)!)) return true;
-  const reason = /(?<![\p{L}])(?:for|of|if|para|si)((?:\s+[\p{L}\d'’-]+){0,2}\s+\p{L}[\p{L}'’-]*)\W*$/iu.exec(
+  const reason = /(?<![\p{L}])(?:for|of|para)((?:\s+[\p{L}\d'’-]+){0,2}\s+\p{L}[\p{L}'’-]*)\W*$/iu.exec(
     directions,
   );
-  return !!reason && !ENDS_WANTING.test(reason[1]!) && !saysState(reason[1]!) && !TELLS.test(reason[1]!);
+  return (
+    !!reason &&
+    !ENDS_WANTING.test(reason[1]!) &&
+    !REASON_WANTS.test(reason[1]!) &&
+    !saysState(reason[1]!) &&
+    !TELLS.test(reason[1]!)
+  );
 };
 /** A word for whose list it is. */
 const OWNER = new RegExp(
@@ -2331,6 +2345,7 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
     opens?: true;
     after?: true;
     trailed?: true;
+    under?: true;
   };
   const found: Found[] = [];
   /** A reason's own line under its medicine, held only to be shown and asked about: a No ticks its row too. */
@@ -2905,8 +2920,13 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
         (!own || kindHere === "other") &&
         !!unfinished &&
         !endsWhole(unfinished);
-      // A line that is no page's note stands straight under the medicine: its directions must end whole.
-      if (rowOver && "entry" in (entries[at - 1] ?? {}) && !note) rowOver.trailed = true;
+      // A line that is no page's note stands straight under the medicine and may go on from it: its directions
+      // must end whole. A line that opens with a capital its page need not have given it ("Allergies:
+      // Penicillin", "Questions? Call …"), or holds a number to call, starts anew.
+      const anew =
+        /\d{3}[-.\s]\d{4}(?!\d)/.test(lineText) ||
+        (/^\W*\p{Lu}/u.test(lineText) && (/\p{Ll}/u.test(lineText) || /\p{Ll}/u.test(unfinished ?? "")));
+      if (rowOver && "entry" in (entries[at - 1] ?? {}) && !note && !anew) rowOver.trailed = true;
       let cut = false;
       if (stands) {
         if (note || pageOf(one.other) !== stands.page) {
@@ -3411,6 +3431,7 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
     };
     // A line with no strength straight under a medicine may be the end of its directions, read as a medicine
     // ("… daily while taking" / "naproxen twice daily", "… until you have" / "surgery on 12/27").
+    if (rowBefore) row.under = true;
     if (rowBefore && !values.strength) row.after = true;
     rowOver = row;
     found.push(row);
@@ -3677,13 +3698,22 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
   }
   // So did directions that end on no word directions end on, anywhere on a page: the next line may be their end,
   // read as a foot, a heading, a number to call or another medicine. That medicine waits with it where it opens
-  // the next page, or stands straight under it with no strength of its own.
+  // the next page, or stands straight under directions that stop on a word that wants more ("if taking").
   for (const [at, row] of found.entries()) {
     const { directions } = row.reading.values;
     const next = found[at + 1];
     const strict = row.last || row.trailed || next?.after;
     if (!directions || (strict ? endsWhole(directions) : endsEnough(directions))) continue;
-    for (const [i, one] of [row, (row.last && next?.opens) || next?.after ? next : undefined].entries())
+    const wants =
+      ENDS_WANTING.test(directions) ||
+      /[,;:–—-]\s*$/.test(directions) ||
+      REASON_WANTS.test(words(directions).at(-1) ?? "") ||
+      // A condition opened in the last few words, and not closed as directions close.
+      /(?<![\p{L}])(?:if|while|unless|until|when|si|hasta|mientras|cuando)(?:\s+\S+){1,3}\s*$/iu.test(
+        directions,
+      );
+    const too = (row.last && next?.opens) || next?.after || (next?.under && wants);
+    for (const [i, one] of [row, too ? next : undefined].entries())
       if (one && one.doubt !== "stopped" && one.doubt !== "unsure")
         found[at + i] = { ...one, doubt: "unsure" };
   }
@@ -3936,7 +3966,16 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
   return {
     // Under a time of day the row's own directions give no time to propose ("daily" under BEDTIME): it waits.
     rows: found.map(
-      ({ head, byField, last: _last, opens: _opens, after: _after, trailed: _trailed, ...row }) =>
+      ({
+        head,
+        byField,
+        last: _last,
+        opens: _opens,
+        after: _after,
+        trailed: _trailed,
+        under: _under,
+        ...row
+      }) =>
         head
           ? {
               // Which time is meant is in none of the row's values: answering one of them settles nothing.
