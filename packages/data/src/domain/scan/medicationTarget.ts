@@ -220,6 +220,7 @@ export function medicationTarget({
       let doubt: ScannedField[] = [];
       let cut: ScannedField[] = [];
       const guessed: ScannedField[] = [];
+      let edge: ScannedField[] = [];
       for (const [key, answer] of Object.entries(
         readLabel(
           fillFirst ? unbroken(lines, matchName) : lines,
@@ -227,13 +228,17 @@ export function medicationTarget({
           today(),
           fillFirst,
         ),
-      ) as [LabelField, { value?: string; unsure?: true; doubt?: true; cut?: true; guess?: true }][])
+      ) as [
+        LabelField,
+        { value?: string; unsure?: true; doubt?: true; cut?: true; guess?: true; edge?: true },
+      ][])
         if (answer.unsure) unsure.add(key);
         else if (answer.value) {
           values[key] = answer.value;
           if (answer.doubt) doubt.push(key);
           if (answer.doubt && answer.cut) cut.push(key);
           if (answer.doubt && answer.guess) guessed.push(key);
+          if (answer.edge) edge.push(key);
         }
       if (values.rxNumber) values.type = "prescription";
 
@@ -272,6 +277,7 @@ export function medicationTarget({
         unsure.delete("nameRead");
         // A barcode's value is sure, whatever the words' was.
         doubt = doubt.filter((key) => !product[key as "strength"]);
+        edge = edge.filter((key) => !product[key as "strength"]);
       } else if (products.size > 1)
         // Two boxes in view: the words are of both as well.
         for (const key of ["name", "strength", "form"] as const) {
@@ -281,15 +287,19 @@ export function medicationTarget({
       doubt = doubt.filter((key) => values[key] !== undefined);
       cut = cut.filter((key) => doubt.includes(key));
       const guesses = guessed.filter((key) => doubt.includes(key));
+      edge = edge.filter((key) => values[key] !== undefined);
       return {
         values,
         unsure: [...unsure],
         ...(doubt.length && { doubt }),
         ...(cut.length && { cut }),
         ...(guesses.length && { guessed: guesses }),
+        ...(edge.length && { edge }),
       };
     },
-    toDraft({ values, found, doubt }, text) {
+    toDraft({ values, found, doubt: own, edge }, text) {
+      // A value read off the edge of view is one to check, like any other in doubt.
+      const doubt = [...new Set([...(own ?? []), ...(edge ?? [])])];
       const { name, nameRead, directions } = values;
       const { nameRead: readFrom, ...rows } = text
         ? labelLines(text.lines, { matchName, nearestNames, nearName }, today(), values, fillFirst)
@@ -316,7 +326,7 @@ export function medicationTarget({
           directions && !found?.includes("directions") ? scheduleFrom(directions, passes, now()) : null,
         prescriberName: nameCase(values.prescriberName),
         pharmacyName: nameCase(values.pharmacyName),
-        ...(doubt?.some((key) => values[key] !== undefined) && {
+        ...(doubt.some((key) => values[key] !== undefined) && {
           doubt: doubt.filter((key) => values[key] !== undefined),
         }),
         ...(Object.keys(from).length > 0 && { from }),

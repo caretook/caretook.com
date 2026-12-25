@@ -280,3 +280,39 @@ describe("a replay past the word to stop", () => {
     expect(replayBand(worse, TWO).dropped).toEqual([]);
   });
 });
+
+describe("a value read off the edge of view", () => {
+  /** A scan whose prescription number ends the one row that reaches the edge of view, each time it was seen. */
+  const cutScan = (): ScanRecording => {
+    const keeper = recorder({ day: "2026-12-23", fields: FIELDS });
+    const live = liveReading<string>(target.knowsWord);
+    const view: ScanText = {
+      lines: (
+        [
+          ["LISINOPRIL 10 MG TABLET", 200],
+          ["TAKE 1 TABLET DAILY", 180],
+          ["RX 7741203", 300],
+        ] as const
+      ).map(([text, width], i) => ({ id: `r${i}`, text, box: { x: 10, y: 30 * i, width, height: 20 } })),
+      barcodes: [],
+    };
+    let clock = 5000;
+    live.see(view, keeper.see(view, clock));
+    for (let i = 0; i < 6; i++) live.read(target, keeper.readAt((clock += READ_EVERY_MS))!);
+    return keeper.finish(live.final(), []);
+  };
+
+  it("is marked, and counted apart as right or wrong by what the person said of it", () => {
+    const recording = cutScan();
+    const says = (state: FieldState) =>
+      replay({ ...recording, states: { ...recording.states, rxNumber: state } }, target).fields;
+    expect(says("right").rxNumber).toMatchObject({ verdict: "right", unsure: true });
+    expect(says("right").name).toMatchObject({ verdict: "right", unsure: false });
+    expect(countFields(Object.values(says("right")))).toMatchObject({ rightMarked: 1, wrongMarked: 0 });
+    expect(countFields(Object.values(says("wrong")))).toMatchObject({
+      rightMarked: 0,
+      wrongMarked: 1,
+      wrongUnmarked: 0,
+    });
+  });
+});
