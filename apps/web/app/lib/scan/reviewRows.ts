@@ -133,8 +133,14 @@ export function settleAll<Key extends string>(
   });
   const twice = twins(said, rules);
   return said.map((row, i) => {
-    // A row it isn't said for stays as it is, but for one that is a twin now: a row over it took its day.
-    if (!ids.has(row.id)) return twice[i]! && !row.twice ? { ...row, twice: true, ticked: false } : row;
+    // A row it isn't said for stays as it is, but for its twin mark, which is worked out afresh over every
+    // row each time: a twin now loses its tick, and one that is a twin no more is weighed again as it opened
+    // (the person's own untick stands).
+    if (!ids.has(row.id)) {
+      if (twice[i]! === row.twice) return row;
+      const now = { ...row, twice: twice[i]! };
+      return { ...now, ticked: !now.twice && !now.unticked && clear(now, rules) };
+    }
     const now = { ...row, twice: twice[i]! };
     return {
       ...now,

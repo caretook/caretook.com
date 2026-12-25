@@ -314,6 +314,39 @@ describe("a value said for some rows", () => {
   });
 });
 
+describe("a twin's mark", () => {
+  it("is worked out afresh each time a value is said: it clears when the value changes again, and the row ticks again", () => {
+    const opened = reviewRows(
+      [
+        {
+          reading: { values: { name: "Losartan" }, unsure: ["strength"] },
+          source: "Losartan",
+          doubt: "unsure",
+          byField: true,
+        },
+        row("Losartan", "81 mg"),
+      ],
+      RULES,
+    );
+    const said = settleAll(opened, new Set([0]), "strength", "81 mg", RULES);
+    expect(said.map((one) => [one.ticked, one.twice])).toEqual([
+      [true, false],
+      [false, true],
+    ]);
+    const again = settleAll(said, new Set([0]), "strength", "50 mg", RULES);
+    expect(again.map((one) => [one.ticked, one.twice])).toEqual([
+      [true, false],
+      [true, false],
+    ]);
+    // A row the person unticked themselves stays unticked when it stops being a twin.
+    const off = said.map((one) => (one.id === 1 ? { ...one, unticked: true } : one));
+    expect(settleAll(off, new Set([0]), "strength", "50 mg", RULES).map((one) => one.ticked)).toEqual([
+      true,
+      false,
+    ]);
+  });
+});
+
 describe("a doubt only an answer settles", () => {
   it("outlives Done: the row keeps it and stays unticked until the value is answered", () => {
     const rules: ReviewRules<Key> = {

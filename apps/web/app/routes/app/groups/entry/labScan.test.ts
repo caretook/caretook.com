@@ -285,20 +285,46 @@ describe("a number that is not in U.S. form", () => {
   });
 
   it("every made-up page rewritten with a comma for the point saves no different number without a pick", () => {
-    for (const page of LAB_PAGES) {
+    // Rows of three-digit decimals too, where a comma could pass for thousands.
+    const THREE = {
+      id: "three digits",
+      lines: [
+        "Collected: 2026-01-09",
+        "Test\tResult\tUnits\tReference Range",
+        "TSH\t2.350\tuIU/mL\t0.450 - 4.500",
+        "PSA\t1.250\tng/mL\t< 4.000",
+        "Calcium\t2.350\tmmol/L\t2.150 - 2.550",
+        "Potassium\t4.1\tmmol/L\t3.5 - 5.1",
+      ].map((text) => ({ text })),
+    };
+    let compared = 0;
+    const skipped: string[] = [];
+    // A number by itself only: a unit's own point ("mL/min/1.73m2") is no number of the page.
+    for (const page of [...LAB_PAGES, THREE]) {
       const right = saved(labTarget.readRows({ lines: page.lines, barcodes: [] }), "en-US");
-      const lines = page.lines.map((line) => ({ ...line, text: line.text.replace(/(\d)\.(?=\d)/g, "$1,") }));
+      const lines = page.lines.map((line) => ({
+        ...line,
+        text: line.text.replace(/(?<![\w/.])(\d+)\.(\d+)(?![\w/.])/g, "$1,$2"),
+      }));
+      if (lines.every((line, at) => line.text === page.lines[at]!.text)) continue;
       const rows = labTarget.readRows({ lines, barcodes: [] });
-      if (rows.length !== right.length) continue;
+      // A rewritten page that gives other rows can't be compared row by row: named, never passed over.
+      if (rows.length !== right.length) {
+        skipped.push(page.id);
+        continue;
+      }
       for (const locale of ["en-US", "es-ES"]) {
         saved(rows, locale).forEach((got, at) => {
           // A value in words ("<0,01") is saved as printed: only numbers are compared.
           const numbers = (one: readonly unknown[]) => one.map((n) => (typeof n === "number" ? n : null));
-          if (got && right[at])
-            expect(numbers(got), `${page.id} row ${at} on ${locale}`).toEqual(numbers(right[at]));
+          if (!got || !right[at]) return;
+          compared++;
+          expect(numbers(got), `${page.id} row ${at} on ${locale}`).toEqual(numbers(right[at]));
         });
       }
     }
+    expect(skipped).toEqual([]);
+    expect(compared).toBeGreaterThan(100);
   });
 });
 

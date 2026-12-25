@@ -60,7 +60,7 @@ describe("a number in U.S. form", () => {
         "Ferritin\t1.234,5\tng/mL\t30 - 400",
         "Potassium\t4,1\tmmol/L\t3,5 - 5,1",
         "Red cells\t4.250.000\t/uL\t",
-        // A nought before the point, or other than three digits after it: a decimal, read by every device.
+        // Beside those, even a plain decimal asks: every number with a mark in it.
         "Troponin\t0.012\tng/mL\t0.000 - 0.040",
         "Sodium\t139.25\tmmol/L\t135 - 145",
       ),
@@ -69,6 +69,19 @@ describe("a number in U.S. form", () => {
       ["1.234,5", null, null, null, ["result"]],
       ["4,1", null, null, null, LOOK],
       ["4.250.000", null, null, null, ["result"]],
+      ["0.012", null, null, null, LOOK],
+      ["139.25", null, null, null, ["result"]],
+    ]);
+    // On a page that is U.S. whole: a nought before the point, or other than three digits after it, is a
+    // decimal read by every device.
+    expect(
+      numbers(
+        "Collected: 2026-01-09",
+        ENGLISH,
+        "Troponin\t0.012\tng/mL\t0.000 - 0.040",
+        "Sodium\t139.25\tmmol/L\t135 - 145",
+      ),
+    ).toEqual([
       ["0.012", "0.012", "0.000", "0.040", []],
       ["139.25", null, null, null, []],
     ]);
@@ -124,6 +137,34 @@ describe("a number in U.S. form", () => {
       ["7,400", "7400", "4500", "11000", []],
       ["226,000", "226000", "150000", "400000", []],
     ]);
+  });
+
+  it("a number anywhere that fits no U.S. form puts every number with a mark in it in doubt, in every row", () => {
+    // Beside a decimal comma, a row of three-digit groups only is no row of thousands.
+    expect(
+      numbers(
+        "Fecha de toma: 9 de enero de 2026",
+        SPANISH,
+        "Potasio\t4,1\tmmol/L\t3,5 - 5,1",
+        "Calcio\t2,350\tmmol/L\t2,150 - 2,550",
+        "PSA\t1,250\tng/mL\t< 4,000",
+        "Sodio\t139\tmmol/L\t135 - 145",
+      ),
+    ).toEqual([
+      ["4,1", null, null, null, LOOK],
+      ["2,350", null, null, null, LOOK],
+      ["1,250", null, null, null, ["result"]],
+      ["139", null, null, null, []],
+    ]);
+    // A bound alone gives it away too.
+    expect(
+      numbers(
+        "Collected: 2026-01-09",
+        ENGLISH,
+        "PSA\t1.2\tng/mL\t< 4,0",
+        "Platelets\t226,000\t/uL\t150,000 - 400,000",
+      )[1],
+    ).toEqual(["226,000", null, null, null, LOOK]);
   });
 
   it("a report with decimal commas settles nothing for another report in the same file", () => {

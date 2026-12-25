@@ -1778,7 +1778,61 @@ const LOOSE_PROOF = 2;
  * order is certain.
  */
 export function readLabReport(text: ScanText): ScanRow<LabKey>[] {
-  return byLanguage(text.lines).flatMap((lines) => readOne({ ...text, lines }));
+  return usNumbers(byLanguage(text.lines).flatMap((lines) => readOne({ ...text, lines })));
+}
+
+/**
+ * The rows with their numbers weighed as U.S. numbers, over everything that was scanned at once: a point for
+ * decimals, commas for thousands, whatever the device, the setting or the language. This rule only ever
+ * raises doubt, so nothing of one report can make another's number sure.
+ * - A number anywhere that fits no U.S. form ("4,1", "1.234,5", "0,400") puts every number with a mark in
+ *   it in doubt, in every row: beside a decimal comma, "2,350" is no thousands.
+ * - A number that may be thousands parted by a point ("250.000") puts its own row's marked numbers in doubt,
+ *   unless a number of that row can only be a decimal ("0.450 - 4.500").
+ * - Any other number a device's own marks could read another way rides on its row as the number it is
+ *   (`resultIs`): the save uses it.
+ */
+function usNumbers(rows: readonly ScanRow<LabKey>[]): ScanRow<LabKey>[] {
+  const NUMBERS = ["result", "low", "high"] as const;
+  const marked = (said: string | undefined) => /^[<>≤≥]?\s?=?\s?-?\d[\d.,]*[.,]\d/.test(said?.trim() ?? "");
+  const printed = ({ reading: { values } }: ScanRow<LabKey>) => [
+    values.result,
+    values.low,
+    values.high,
+    values.rangeText,
+  ];
+  const foreign = rows.some((row) =>
+    printed(row).some((one) => !isUsNumber(one, row.reading.values.name, true)),
+  );
+  return rows.map((row) => {
+    const { values } = row.reading;
+    const pointed = printed(row).some((one) =>
+      /^[<>≤≥]?\s?=?\s?(?:0\.\d+|\d+\.(?:\d{1,2}|\d{4,}))$/.test(one?.trim() ?? ""),
+    );
+    const asks = foreign || printed(row).some((one) => !isUsNumber(one, values.name, pointed));
+    const doubted = asks
+      ? NUMBERS.filter(
+          (key) =>
+            marked(values[key]) &&
+            !onlyDecimal(values.name, values[key]!) &&
+            !row.reading.unsure.includes(key),
+        )
+      : [];
+    const unsure = [...row.reading.unsure, ...doubted];
+    const known: Partial<Record<LabKey, string>> = {};
+    for (const key of NUMBERS) {
+      const said = values[key]?.trim() ?? "";
+      if (unsure.includes(key) || !/^-?(?:\d[\d.,]*[.,][\d.,]*[.,]\d+|\d+[.,]\d{3})$/.test(said)) continue;
+      const own = onlyDecimal(values.name, said);
+      const number = own ? `${own[1]}.${own[2]}` : numberBy(said, ".");
+      if (number) known[`${key}Is`] = `${values[key]}\n${number}`;
+    }
+    return {
+      ...row,
+      reading: { values: { ...values, ...known }, unsure },
+      ...(doubted.length && !row.doubt && { doubt: "unsure" as const, byField: true as const }),
+    };
+  });
 }
 
 /**
@@ -2049,20 +2103,6 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       (values.unit?.length ?? 0) > LAB_VALUE_LIMITS.unit ||
       (values.rangeText?.length ?? 0) > LAB_VALUE_LIMITS.rangeText;
     // A value that isn't one by its shape is in doubt by name: the unit, the range in words, the result.
-    // A number is read in U.S. form, a point for decimals and commas for thousands, whatever the device or
-    // the page's language: one that doesn't fit it, or may be thousands parted by a point, is for a look.
-    // A row settles its own point, and only its own: beside a number that can only be a decimal ("0.450"), the
-    // row's "4.500" is one too. Nothing passes between rows.
-    const pointed = [values.result, values.low, values.high].some((one) =>
-      /^[<>≤≥]?\s?=?\s?(?:0\.\d+|\d+\.(?:\d{1,2}|\d{4,}))$/.test(one?.trim() ?? ""),
-    );
-    // And a row is in U.S. form whole, or it asks: beside a number that is not ("0,400"), none of its numbers
-    // with a mark in it is sure ("2,450" there is no thousands).
-    const whole = [values.result, values.low, values.high].every((one) =>
-      isUsNumber(one, values.name, pointed),
-    );
-    const grouped = (said: string | undefined) =>
-      !whole && /^[<>≤≥]?\s?=?\s?-?\d[\d.,]*[.,]\d/.test(said ?? "");
     // A name that ends on a comma or an open bracket isn't title, and one with a unit in it took too much.
     const title = (values.name ?? "").trim();
     const fields: LabKey[] = [
@@ -2077,8 +2117,7 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       })
         ? ["name" as const]
         : []),
-      ...(["low", "high"] as const).filter((bound) => grouped(values[bound])),
-      ...((values.result && !isSureResult(values.result.trim())) || grouped(values.result) || farOut(values)
+      ...((values.result && !isSureResult(values.result.trim())) || farOut(values)
         ? ["result" as const]
         : []),
       ...(values.unit && !isSureUnit(values.unit) && !(isGas(values.name) && /^mmhg$/i.test(values.unit))
@@ -2351,24 +2390,6 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     );
     if (whole) doubt(row, "unit");
   }
-  // A number a device's own marks could read another way is handed over as the number it is in U.S. form,
-  // beside its printed words: the save uses it, on every device the same.
-  for (const row of found)
-    for (const key of ["result", "low", "high"] as const) {
-      const printed = row.reading.values[key]?.trim() ?? "";
-      if (
-        row.reading.unsure.includes(key) ||
-        !/^-?(?:\d[\d.,]*[.,][\d.,]*[.,]\d+|\d+[.,]\d{3})$/.test(printed)
-      )
-        continue;
-      const own = onlyDecimal(row.reading.values.name, printed);
-      const number = own ? `${own[1]}.${own[2]}` : numberBy(printed, ".");
-      if (!number) continue;
-      row.reading = {
-        ...row.reading,
-        values: { ...row.reading.values, [`${key}Is`]: `${row.reading.values[key]}\n${number}` },
-      };
-    }
   return found
     .filter((row) => !row.table || !logs.has(row.table))
     .sort((a, b) => a.at - b.at)

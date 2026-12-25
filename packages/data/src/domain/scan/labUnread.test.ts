@@ -630,11 +630,12 @@ describe("a row is sure only when nothing on its lines went unread", () => {
       ),
       barcodes: [],
     });
-    expect(other.map((row) => [row.doubt ?? null, row.reading.unsure])).toEqual([
-      ["unsure", ["low", "high", "result"]],
-      ["unsure", ["low", "high", "result"]],
+    // And beside a number that fits no U.S. form, every number with a mark in it asks.
+    expect(other.map((row) => [row.doubt ?? null, [...row.reading.unsure].sort()])).toEqual([
+      ["unsure", ["high", "low", "result"]],
+      ["unsure", ["high", "low", "result"]],
       ["unsure", ["result"]],
-      [null, []],
+      ["unsure", ["high", "low", "result"]],
     ]);
   });
 
@@ -730,7 +731,7 @@ describe("a row ticks only on what is proved", () => {
     ).toEqual([
       ["Sodio", null, "unsure", ["day"]],
       // A decimal comma is no U.S. number: for a look as well.
-      ["Potasio", null, "unsure", ["day", "low", "high", "result"]],
+      ["Potasio", null, "unsure", ["day", "result", "low", "high"]],
     ]);
   });
 
@@ -913,33 +914,19 @@ describe("a row ticks only on what is proved", () => {
     expect(flags("^ fuera del rango de referencia")[0]).toEqual(["Sodium", "abnormal", null]);
   });
 
-  it("a decimal comma is for a look, whatever the page's other numbers use or its language", () => {
+  it("a decimal comma is for a look, and with it every number of the page that has a mark in it", () => {
     expect(
       pasted(
         "Collected: 12/01/2026",
         HEAD,
         "Sodium\t139.2\t\tmmol/L\t135.0 - 145.0",
         "Creatinine\t1,08\t\tmg/dL\t0.60 - 1.20",
-        "Calcium\t9.4\t\tmg/dL\t8.6 - 10.2",
-      ).map((row) => [row.name, row.doubt, row.unsure]),
+        "Chloride\t101\t\tmmol/L\t98 - 107",
+      ).map((row) => [row.name, row.doubt, [...row.unsure].sort()]),
     ).toEqual([
-      ["Sodium", null, []],
-      // A row is U.S. whole, or all its marked numbers ask.
-      ["Creatinine", "unsure", ["low", "high", "result"]],
-      ["Calcium", null, []],
-    ]);
-    expect(
-      pasted(
-        "Fecha de toma: 01/12/2026",
-        "Prueba\tResultado\tUnidades\tValores de referencia",
-        "Sodio\t139,2\tmmol/L\t135,0 - 145,0",
-        "Creatinina\t1.08\tmg/dL\t0.60 - 1.20",
-        "Cloro\t101\tmmol/L\t98 - 107",
-      ).map((row) => [row.name, row.doubt, row.unsure]),
-    ).toEqual([
-      ["Sodio", "unsure", ["low", "high", "result"]],
-      ["Creatinina", null, []],
-      ["Cloro", null, []],
+      ["Sodium", "unsure", ["high", "low", "result"]],
+      ["Creatinine", "unsure", ["high", "low", "result"]],
+      ["Chloride", null, []],
     ]);
   });
 
