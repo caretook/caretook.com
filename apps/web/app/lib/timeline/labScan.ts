@@ -4,7 +4,7 @@ import type { ReviewField } from "~/components/scan";
 import type { ManyReader } from "~/lib/scan/scanFound";
 import type { NumberMarks, ReadMessages, ResultBlock, ResultDraft } from "./labResultsForm";
 
-import { labDay, labDaySaid, labTarget, weighLabs } from "@caretook/data/domain";
+import { labDay, labTarget, weighLabs } from "@caretook/data/domain";
 import { LAB_FLAGS, LAB_VALUE_LIMITS, labTestKey } from "@caretook/data/schema";
 import { numberText, readResults, readTyped, resultBlock } from "./labResultsForm";
 
@@ -210,8 +210,9 @@ export const asksDay = ({ reading }: Pick<ScanRow<LabKey>, "reading">) =>
  * the reader kept, read month first, is nobody's to judge "already here" by, or to save. And a question that
  * needs no asking isn't put: a reading that falls after `latest` (the latest day it can be today, anywhere)
  * is no day a sample was taken, so where one order alone leaves every asked date of a page in the past, the
- * page's rows take their days in that order, unasked. A page's dates are written in one order: where neither
- * fits all of them, or both do, each is asked.
+ * page's rows take their days in that order. No question then, but the day stays in doubt, for the person's
+ * tick: nothing opens ticked on a day worked out. A page's dates are written in one order: where neither fits
+ * all of them, or both do, each is asked.
  */
 export const labDaysAsked = (rows: readonly ScanRow<LabKey>[], latest: string): ScanRow<LabKey>[] => {
   const asking = rows.flatMap((row) => (asksDay(row) ? [dayReadings(row.reading.values.dayAsked)!] : []));
@@ -225,9 +226,8 @@ export const labDaysAsked = (rows: readonly ScanRow<LabKey>[], latest: string): 
     const ways = dayReadings(row.reading.values.dayAsked)!;
     const way = order(ways.page);
     const { day: _, dayAsked, ...rest } = row.reading.values;
-    if (!way) return { ...row, reading: { ...row.reading, values: { ...rest, dayAsked } } };
-    const [said] = labDaySaid([{ ...row, reading: { ...row.reading, values: rest } }], ways[way]);
-    return said!;
+    const values = way ? { ...rest, day: ways[way] } : { ...rest, dayAsked };
+    return { ...row, reading: { ...row.reading, values } };
   });
 };
 

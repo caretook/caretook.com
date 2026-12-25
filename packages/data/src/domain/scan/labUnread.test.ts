@@ -2652,6 +2652,23 @@ describe("a date that reads two ways rides on its rows as printed, for the revie
         none("Printed 25/12/2025", `${US}\t${head}`, "Sodium\t139\tmmol/L\t135 - 145\t03/04/2026"),
         head,
       ).toEqual([undefined]);
+    // A row that prints two dates of its own, neither the page's: the page's answer says nothing of them.
+    expect(
+      none(
+        "Printed: 25/01/2026",
+        "Collected: 03/04/2026",
+        `${US}\tCollected\tReported`,
+        "Sodium\t139\tmmol/L\t135 - 145\t05/06/2026\t07/06/2026",
+      ),
+    ).toEqual([undefined]);
+    // A date column whose day is another column's as read month first: an answer would move both.
+    expect(
+      none(
+        "Test\t05/01/2026\t01/05/2026\t2026-05-01\tUnits\tReference Range",
+        "Albumin\t4.0\t4.1\t-\tg/dL\t3.5-5.0",
+        "Sodium\t-\t-\t139\tmmol/L\t135-145",
+      ).filter((one, at) => at !== 1),
+    ).toEqual([undefined, undefined]);
     // Date columns on a later page than their header's.
     expect(
       readAsIs({

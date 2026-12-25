@@ -239,6 +239,11 @@ const ownUs = (source: string, order: DateOrder) => {
   const [one] = [...days];
   return days.size === 1 && one ? { day: one[0], printed: one[1] } : null;
 };
+/** Every day a row's own line prints in a date that reads two ways, each read month first. */
+const ownTwoWay = (source: string, order: DateOrder) =>
+  [...foldLine(source).matchAll(PRINTED_DATE())].flatMap(([printed]) =>
+    labDay(printed, foreignDates, order) === null ? (labDay(printed, false) ?? []) : [],
+  );
 
 /**
  * The dates the page names as the report's, each with how sure its name is and the row it stands in: a name
@@ -730,9 +735,11 @@ const tableOf = (row: PageRow): Table | null => {
       ? new Map(
           dated.flatMap(([column, head]) => {
             const day = days.get(column);
-            return day && labDay(head, false, "us") !== labDay(head, false, "dmy")
-              ? [[day, digitsOf(head) ?? head] as const]
-              : [];
+            if (!day || labDay(head, false, "us") === labDay(head, false, "dmy")) return [];
+            // Where another column's day is the same (one that reads one way, or this date turned round),
+            // nothing is asked by the head: the answer would move that column's rows too. In doubt as it is.
+            const shared = dated.some(([other]) => other !== column && days.get(other) === day);
+            return [[day, shared ? "" : (digitsOf(head) ?? head)] as const];
           }),
         )
       : null;
@@ -2626,8 +2633,15 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
     // The date in doubt as it is printed, where the doubt is which way it reads: the review asks by it.
     // Never a row's own date in some column (a printing's, a birth's): an answer to its order would prove no
     // day of taking. It stays as read month first, in doubt.
+    // Nor where its line prints another such date than the page's: the page's answer says nothing of it.
+    const others =
+      column === undefined && ownTwoWay(source, orderOf(rows[at])).some((one) => one !== paged.asked);
     const askedAs =
-      unreadOwn || printedDay ? undefined : !own && column === undefined ? paged.askedAs : more.askedAs;
+      unreadOwn || printedDay || others
+        ? undefined
+        : !own && column === undefined
+          ? paged.askedAs
+          : more.askedAs;
     const day = unreadOwn ? null : (own ?? said ?? printedDay);
     // A day that may be another report's is in doubt by name: the review marks its date.
     const mixed = (!own && !!paged.mixed) || !!printedDay || unreadOwn;
@@ -2836,7 +2850,9 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
               apart: one.apart ?? [],
               ...(one.past && { past: true }),
               // On the header's own page: on a later one the columns are another page's, a doubt of its own.
-              ...(asksDay(from, one) && !away && { askedAs: from.asksDays!.get(one.day!)! }),
+              ...(asksDay(from, one) &&
+                !away &&
+                !!from.asksDays!.get(one.day!) && { askedAs: from.asksDays!.get(one.day!)! }),
               ...((one.fields || asksDay(from, one) || (away && !!one.day)) && {
                 fields: [
                   ...(one.fields ?? []),

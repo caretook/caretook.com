@@ -533,14 +533,14 @@ describe("a date that reads two ways", () => {
     ]);
   });
 
-  it("where one order alone leaves a page's asked dates in the past, they are read so, unasked", () => {
-    // Read on 20 March: April 3 hasn't come.
-    const [march] = labDaysAsked([asked("03/04/2026")], "2026-03-20");
-    expect(march).toMatchObject({ reading: { values: { day: "2026-03-04" }, unsure: [] } });
-    expect(march?.doubt).toBeUndefined();
+  it("where one order alone leaves a page's asked dates in the past, they are read so: unasked, the day still in doubt", () => {
+    // Read on 20 March: April 3 hasn't come. Nothing opens ticked on a day worked out.
+    expect(days(labDaysAsked([asked("03/04/2026")], "2026-03-20"))).toEqual([
+      ["2026-03-04", false, "unsure"],
+    ]);
     // The one read month first is the one to come: the row takes the other.
     expect(days(labDaysAsked([asked("12/06/2026", "2026-12-06")], "2026-06-30"))).toEqual([
-      ["2026-06-12", false, null],
+      ["2026-06-12", false, "unsure"],
     ]);
     // With both past, or both to come, it is asked.
     for (const latest of ["2026-12-25", "2026-01-01"])
@@ -573,19 +573,12 @@ describe("a date that reads two ways", () => {
         labDaysAsked([asked("03/04/2026", undefined, 0), asked("01/02/2026", undefined, 1)], "2026-03-20"),
       ),
     ).toEqual([
-      ["2026-03-04", false, null],
+      ["2026-03-04", false, "unsure"],
       [undefined, true, "unsure"],
     ]);
   });
 
-  it("a row with another doubt keeps it, and a row that asks nothing is left as it is", () => {
-    const one = asked("03/04/2026");
-    const other = { ...one, reading: { ...one.reading, unsure: ["day" as const, "unit" as const] } };
-    const [row] = labDaysAsked([other], "2026-03-20");
-    expect(row).toMatchObject({
-      reading: { values: { day: "2026-03-04" }, unsure: ["unit"] },
-      doubt: "unsure",
-    });
+  it("a row that asks nothing is left as it is", () => {
     const plain = {
       reading: { values: { name: "Sodium", day: "2026-03-04" }, unsure: [] },
       source: "Sodium",

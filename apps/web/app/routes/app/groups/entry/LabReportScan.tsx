@@ -1,5 +1,5 @@
 import type { LabsInto, ListedLabs } from "~/components/entry/LabReportReview";
-import type { ScanKind } from "@caretook/data/domain";
+import type { LabKey, ScanKind, ScanRow } from "@caretook/data/domain";
 import type { ScanFound } from "~/lib/scan/scanFound";
 import type { LiveEntry } from "./useLiveEntry";
 
@@ -15,7 +15,7 @@ import { removeEntries } from "~/lib/assistant/quickEntry.sync";
 import { useText } from "~/lib/i18n/useText";
 import { getSync } from "~/lib/sync";
 import { addLabReports, labsAddedText, labsHere } from "~/lib/timeline/labReports.sync";
-import { labReader } from "~/lib/timeline/labScan";
+import { asksDay, labReader } from "~/lib/timeline/labScan";
 import { updateEntry } from "~/lib/timeline/timeline.sync";
 import { dayKeyIn } from "~/lib/timeline/timelineDays";
 
@@ -56,7 +56,9 @@ export default function LabReportScan({
     // More of the same report: no day on the page that the report so far doesn't have (a second page has none).
     grows: (report, page) => {
       const has = new Set(daysOf(report));
-      return daysOf(page).every((day) => has.has(day));
+      // Never where either asks which day a printed date is: the two may be two reports, and their questions
+      // couldn't be told apart.
+      return !asksOf(report) && !asksOf(page) && daysOf(page).every((day) => has.has(day));
     },
     onOne: ({ readings, pages }) => {
       const first = readings[0];
@@ -164,6 +166,14 @@ export default function LabReportScan({
   );
 }
 
+/** Whether any lab row of a scan asks which day its printed date is. */
+const asksOf = (found: ScanFound<ScanKind>) =>
+  found.readings.some(
+    (reading) =>
+      reading.kind === "labResults" &&
+      reading.rows === "many" &&
+      reading.found.some((row) => asksDay(row as ScanRow<LabKey>)),
+  );
 /** The days a scan's lab rows carry. */
 const daysOf = (found: ScanFound<ScanKind>) =>
   found.readings.flatMap((reading) =>

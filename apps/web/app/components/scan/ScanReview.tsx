@@ -288,8 +288,11 @@ export function ScanReview<Key extends string>({
     const all = new Map<string, { key: string; asked: boolean; together?: string; ids: number[] }>();
     if (!by || !groups) return [] as Doubted[];
     found.forEach(({ reading }, id) => {
-      if (!reading.unsure.includes(by) || (!!words.hereMore && !!opened[id]?.here)) return;
+      if (!reading.unsure.includes(by)) return;
       const ask = groups.ask?.(reading.values);
+      // A row the group has already is folded away as any, but never one under a question: what it is here
+      // by may be the answer, so it stands with its heading and is weighed again with each answer.
+      if (!ask && !!words.hereMore && !!opened[id]?.here) return;
       // With no value and no question, the page's one day is asked over all of them (`day`).
       if (!ask && !reading.values[by]) return;
       const key = ask ? `?${ask.key}` : groups.of(reading.values);
@@ -335,7 +338,7 @@ export function ScanReview<Key extends string>({
         rows.some((row) => group.ids.includes(row.id) && asksLook(row, rules) && headed(row)),
       ).length;
   // What the group had as the review opened stays folded: a row doesn't jump as it is typed in.
-  const folds = (row: ReviewRow<Key>) => !!words.hereMore && !!opened[row.id]?.here;
+  const folds = (row: ReviewRow<Key>) => !!words.hereMore && !!opened[row.id]?.here && !groupOf(row.id);
   const folded = one ? [] : rows.filter(folds);
   const allHere = rows.length > 0 && folded.length === rows.length;
   // The order of looking is fixed as the review opens: what opens ticked first, then what opens unticked,

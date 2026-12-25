@@ -117,7 +117,9 @@ export function LabReportReview({
   // stored one they are a date of their own, the entry's by a tick.
   const apart = pickDay && days.length > 0;
   // On a stored entry one date alone goes on the entry's day whatever it is: nothing is asked.
-  const onEntry = !fresh && !days.length && asked.size <= 1;
+  // (One date as printed: each page that prints it has its own question, where there is one.)
+  const onEntry =
+    !fresh && !days.length && new Set([...asked].map((one) => dayReadings(one)?.printed)).size <= 1;
   const dates = days.length + (onEntry ? 0 : asked.size) + (undated && days.length && !pickDay ? 1 : 0);
   const several = dates > 1;
   const dated = apart ? count - undated : count;
@@ -243,7 +245,8 @@ export function LabReportReview({
           ticked: rows,
           days: all.flatMap(({ values }) => (values.day ? [values.day] : [])),
           // As the page was read: a look (Done) clears a row's doubt, never what the page is.
-          undated: dayless.length > 0,
+          // Or still waits for its date's answer; an answered date is a date like any other.
+          undated: undated > 0 || all.some(({ values, unsure }) => !values.day && unsure.includes("day")),
           entry: { isNew, results, ...(into && { day: into.day }) },
           marks,
           words: {
