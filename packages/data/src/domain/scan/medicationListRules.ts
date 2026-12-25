@@ -457,8 +457,10 @@ const headerOf = (row: PageRow): Header | null => {
   // without it: the medicine's column, or two that are read, and most of its cells known.
   const known = header.filter(({ kind }) => kind);
   const read = known.filter(({ kind }) => kind !== "unread" && kind !== "unknown" && kind !== "reason");
+  // A top that names only whether it is taken and what isn't read ("Active | Refills") is a screen's tabs.
+  const tells = read.some(({ kind }) => kind !== "status" && kind !== "stopped");
   const isHeader =
-    read.length > 0 &&
+    tells &&
     (known.length === header.length ||
       (known.length * 2 >= header.length && (read.length > 1 || read[0]!.kind === "name")));
   // Beside a column for when it was stopped, a reason may be why it was: its words may say anything.

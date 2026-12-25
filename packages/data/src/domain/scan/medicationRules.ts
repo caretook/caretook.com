@@ -91,7 +91,13 @@ const rulesOf = (W: ScanWords) => {
     "i",
   );
   const RX_LABEL = `(?:${anyOf(W.rx.map((word) => `\\b${word}`))})\\s*(?:${any(W.numberWord)})?[\\s.:#°º]*`;
-  const RX = new RegExp(`${RX_LABEL}([a-z]?\\d[\\d-]{2,}\\d)?(?![\\d/])`, "i");
+  // Letters and a hyphen before it are its own ("OP-7735102"), as a pharmacy inside a hospital prints them.
+  const RX_NUMBER = "(?:[a-z]{1,3}-)?[a-z]?\\d[\\d-]{2,}\\d";
+  const RX = new RegExp(`${RX_LABEL}(${RX_NUMBER})?(?![\\d/])`, "i");
+  /** The heading starts its row: what stands right after it is its number, though in a phone's shape. */
+  const RX_FIRST = new RegExp(`^\\W*${RX_LABEL}\\d`, "i");
+  /** The heading alone on its row, and saying "number": what stands under it is its number. */
+  const RX_HEAD_ALONE = new RegExp(`^\\W*(?:${any(W.rx)})\\s*(?:${any(W.numberWord)}|#)[\\s.:#°º]*$`, "i");
   const PHONE = /(?<!\d)(?:\(?\d{3}\)?[\s.-]*)?\d{3}[-.\s]\d{4}(?!\d)/;
   const PHONE_ONLY = /^(?:1-)?(?:\d{3}-)?\d{3}-\d{4}$/;
   const REFILL_WORD = `(?:${any(W.refill)})`;
@@ -267,6 +273,7 @@ const rulesOf = (W: ScanWords) => {
     spray: "other",
     sprays: "other",
     powder: "other",
+    inhalation: "inhaler",
     pen: "injection",
     pens: "injection",
     syringe: "injection",
@@ -288,6 +295,8 @@ const rulesOf = (W: ScanWords) => {
   /** The one form the words say; two ("LIQUID GELS") say none. */
   const formIn = (text: string) => {
     const forms = new Set(words(text).flatMap((word) => formOf(word) ?? []));
+    // What has no form of its own gives way to one that has: "INHALATION POWDER" is an inhaler.
+    if (forms.size > 1) forms.delete("other");
     return forms.size === 1 ? [...forms][0] : undefined;
   };
 
@@ -903,7 +912,7 @@ const rulesOf = (W: ScanWords) => {
   const COUNT_ALONE =
     /^(\d{1,5}(?:[.,]\d+)?)(?:\s*(?:ml|g|gm|oz|ea|each|tabs?|caps?|tablets?|capsules?|units?))?$/i;
   const REFILLS_SHAPE = /^(\d{1,2})$/;
-  const RX_ALONE = /^([a-z]?\d[\d-]{2,}\d)$/i;
+  const RX_ALONE = new RegExp(`^(${RX_NUMBER})$`, "i");
   /** A count is no number of six digits or more: that is a prescription's. */
   const countShaped = (value: string | undefined) =>
     value && /^\d{1,5}(?:[.,]\d+)?$/.test(value) ? value : undefined;
@@ -924,6 +933,20 @@ const rulesOf = (W: ScanWords) => {
   };
   const beside = (lines: readonly (string | Row)[], pattern: RegExp, fits?: RegExp) =>
     besideRows(lines, pattern, fits).map((found) => found?.value);
+  /**
+   * Each prescription's number beside its heading or under it. One in a phone's shape ("660-1842") only right after
+   * a heading that starts its row, or under one alone on its row that says "number": after "… RX" it is a shop's
+   * phone, and under a shop's name too.
+   * Fill first only, and in doubt there.
+   */
+  const rxNumbers = (lines: readonly (string | Row)[]) => {
+    const rows = lines.map(rowOf);
+    return besideRows(rows, RX, RX_ALONE).map((found) =>
+      found && (found.at.length === 1 ? RX_FIRST : RX_HEAD_ALONE).test(rows[found.at[0]!]!.text)
+        ? found.value
+        : rxShaped(found?.value),
+    );
+  };
 
   const refillsIn = (lines: readonly (string | Row)[]) => {
     const said = lines.map(rowOf).map(({ text: line }) => {
@@ -1102,6 +1125,28 @@ const rulesOf = (W: ScanWords) => {
         : [];
     });
 
+  /** A pharmacy's row that names nobody: which pharmacy it is stands over it, or nowhere. */
+  const NO_ONES =
+    /^(?:the|outpatient|inpatient|discharge|retail|community|employee|specialty|pharmacy|services?)$/;
+  const namesNoOne = (name: string) => words(name).every((word) => NO_ONES.test(word));
+  /** A house that keeps a pharmacy of its own. */
+  const HOUSE =
+    /\b(?:hospitals?|medical|cent(?:er|re)|clinics?|health|healthcare|system|university|infirmary|hospice)\b/i;
+  /**
+   * Fill first: a house's own pharmacy, printed over two rows ("… MEDICAL CENTER" over "OUTPATIENT PHARMACY"): both
+   * rows are its name when the row over it (`wrapAt`) is a house's and nothing else.
+   */
+  const housePharmacies = (rows: readonly Row[]) =>
+    rows.flatMap(({ text: line }, i) => {
+      const name = nameUpTo(line);
+      if (!PHARMACY.test(name) || SENTENCE.test(line) || !namesNoOne(name)) return [];
+      const at = wrapAt(rows, i, -1);
+      const over = rows[at]?.text.trim();
+      return over && HOUSE.test(over) && /^[\p{L}\s.,'’&-]+$/u.test(over) && words(over).length <= 6
+        ? [{ value: `${over} ${name}`, at: [at, i] }]
+        : [];
+    });
+
   // ---------------------------------------------------------------------------
   // The name
   // ---------------------------------------------------------------------------
@@ -1263,7 +1308,7 @@ const rulesOf = (W: ScanWords) => {
 
   /** A prescription's number, not a phone's. */
   const asRxNumber = (value: string) =>
-    /^[a-z]?\d[\d-]{3,}\d$/i.test(value) && !PHONE_ONLY.test(value) ? value : null;
+    /^(?:[a-z]{1,3}-)?[a-z]?\d[\d-]{3,}\d$/i.test(value) && !PHONE_ONLY.test(value) ? value : null;
 
   /** A pharmacy says it is one. */
   const asPharmacy = (value: string) =>
@@ -1499,6 +1544,7 @@ const rulesOf = (W: ScanWords) => {
         ),
       pharmacyName: (value) =>
         first(
+          () => pairs(housePharmacies(restRows), value),
           () => said(pharmaciesIn(rest), value),
           () => pairs(wrappedPharmacies(restRows), value),
           () => said(shopsIn(rest, matchName), value),
@@ -1825,7 +1871,7 @@ const rulesOf = (W: ScanWords) => {
         longest(rest.map(countSigned)),
       refillsLeft: longest(refillsIn(restLines)),
       rxNumber:
-        longest(beside(restLines, RX, RX_ALONE).map(rxShaped)) ??
+        longest(rxNumbers(restLines)) ??
         longest(rest.map((line) => RX_MISREAD.exec(line)?.[1])) ??
         longest(rest.map((line) => NUMBERED.exec(line)?.[1])),
       lastFilledOn: namedDate ?? anyDateIn(rest, today),
@@ -1853,6 +1899,9 @@ const rulesOf = (W: ScanWords) => {
             key,
             { value: wrappedPrescribers(restLines)[0]?.value ?? careful[key].value ?? found[key] },
           ];
+        // A house's own pharmacy is both its rows, whichever reading found the second.
+        const house = key === "pharmacyName" && fillFirst ? housePharmacies(restLines)[0]?.value : undefined;
+        if (house) return [key, { value: house }];
         // A brand noted in small print never stands over the name in the label's large print.
         const [small, large] = [printOf(careful.name.value ?? ""), Math.max(0, ...listed.map(printOf))];
         if (key === "name" && small > 0 && large > small)
@@ -1873,6 +1922,10 @@ const rulesOf = (W: ScanWords) => {
             (quantities.some((one) => one?.includes(",")) || new Set(quantities.filter(Boolean)).size > 1)) ||
           // A shop no row calls a pharmacy: a warning's row misread says "drug" after a word too.
           (key === "pharmacyName" && !!value && !PHARMACY.test(value)) ||
+          // A prescription's number in a phone's shape, though right after its heading.
+          (key === "rxNumber" && !!value && PHONE_ONLY.test(value)) ||
+          // Nor one that names nobody ("OUTPATIENT PHARMACY") with no house over it: which pharmacy, it can't say.
+          (key === "pharmacyName" && !!value && fillFirst && namesNoOne(value)) ||
           (key === "lastFilledOn" &&
             !!value &&
             ((!careful.lastFilledOn.value && !namedDate && unnamedDays.size > 1) ||

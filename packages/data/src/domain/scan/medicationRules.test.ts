@@ -979,6 +979,72 @@ describe("medicationTarget's rules, filling first", () => {
     });
   });
 
+  // labels3 (2026-12-24): the three kinds small enough for the morning's try.
+  it("reads a prescription's number with letters before it, or short with a hyphen, only beside its heading", () => {
+    const drug = "LISINOPRIL 10 MG TABLET";
+    expect(fill("Rx: QP-7735102", drug).rxNumber).toBe("QP-7735102");
+    expect(fill("PRESCRIPTION NUMBER: NB-204-9917", drug).rxNumber).toBe("NB-204-9917");
+    expect(fill("RX# LS-55180", drug).rxNumber).toBe("LS-55180");
+    // A number in a phone's shape is the prescription's right after the heading that starts its row, in doubt.
+    expect(fill("Rx: 660-1842", drug).rxNumber).toBe("660-1842");
+    expect(target({}, true).read({ lines: linesOf("Rx: 660-1842", drug), barcodes: [] }).doubt).toContain(
+      "rxNumber",
+    );
+    // Under the heading alone on its row, when it says "number"; never under a shop's name.
+    const under = (head: string, x = 400) =>
+      target({}, true).read({
+        lines: [
+          { text: "PATIENT NAME", box: { x: 0, y: 0, width: 100, height: 9 } },
+          { text: head, box: { x, y: 0, width: 130, height: 9 } },
+          { text: "Madeup, Ann", box: { x: 0, y: 16, width: 110, height: 14 } },
+          { text: "660-1842", box: { x, y: 16, width: 80, height: 14 } },
+          { text: drug, box: { x: 0, y: 60, width: 230, height: 14 } },
+        ],
+        barcodes: [],
+      });
+    expect(under("PRESCRIPTION NO.").values.rxNumber).toBe("660-1842");
+    expect(under("PRESCRIPTION NO.").doubt).toContain("rxNumber");
+    expect(under("PRETEND MARKET RX").values.rxNumber).toBeUndefined();
+    expect(under("PHONE").values.rxNumber).toBeUndefined();
+    // Never a shop's phone after its name, nor such a number with no heading, nor a refill line's words.
+    expect(fill("PRETEND RX 555-0117", drug).rxNumber).toBeUndefined();
+    expect(fill("QP-7735102", drug).rxNumber).toBeUndefined();
+    expect(fill("660-1842", drug).rxNumber).toBeUndefined();
+    expect(fill("RX NO REFILLS", drug).rxNumber).toBeUndefined();
+  });
+
+  it("reads a powder that is inhaled as an inhaler", () => {
+    expect(fill("EXAMPLOL 62.5-25 MCG INHALATION POWDER").form).toBe("inhaler");
+    expect(fill("EXAMPLOL 17 G POWDER").form).toBe("other");
+  });
+
+  it("keeps both rows of a hospital's own pharmacy, and asks of such a row with no house over it", () => {
+    const at = (text: string, x: number, y: number, height = 14): ScanLine => ({
+      text,
+      box: { x, y, width: 8 * text.length, height },
+    });
+    const read = (...lines: ScanLine[]) => target({}, true).read({ lines, barcodes: [] });
+    const house = read(
+      at("ST. PRETEND MEDICAL CENTER", 0, 0),
+      at("MRN 00482-117", 400, 0, 9),
+      at("OUTPATIENT PHARMACY", 0, 18),
+      at("LISINOPRIL 10 MG TABLET", 0, 60),
+    );
+    expect(house.values.pharmacyName).toBe("ST. PRETEND MEDICAL CENTER OUTPATIENT PHARMACY");
+    expect(house.doubt ?? []).not.toContain("pharmacyName");
+    // A person's row over it is no part of it, and the row alone names no pharmacy: it asks.
+    const alone = read(
+      at("MADEUP, ANN", 0, 0),
+      at("OUTPATIENT PHARMACY", 0, 18),
+      at("LISINOPRIL 10 MG TABLET", 0, 60),
+    );
+    expect(alone.values.pharmacyName).toBe("OUTPATIENT PHARMACY");
+    expect(alone.doubt).toContain("pharmacyName");
+    // A pharmacy with a name of its own is as sure as ever.
+    const named = read(at("MAPLE EXAMPLE PHARMACY", 0, 0), at("LISINOPRIL 10 MG TABLET", 0, 60));
+    expect(named.doubt ?? []).not.toContain("pharmacyName");
+  });
+
   it("knows more of a label's own words (labels2)", () => {
     expect(
       fill("UNWRAP AND INSERT 1 SUPPOSITORY", "RECTALLY EVERY 6 HOURS AS NEEDED", "QTY: 12"),
