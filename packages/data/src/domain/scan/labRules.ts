@@ -2419,13 +2419,41 @@ const STRAY_LABEL =
 /** A page's lines with no header this many of which show themselves to be lab values are a report. */
 const LOOSE_PROOF = 2;
 
+/** Whether a line holds a run of four upright strokes, as a rule read for letters does: "1111", "MEllll". */
+const strokes = (text: string) => /[1Il|]{4}/.test(text);
+
+/**
+ * The lines that lie as their page does. One the reader says stands on end, a quarter turn from the rest of
+ * its page, and a run of strokes, is no part of any row: a photo's rule or a table's edge read as a run of
+ * letters. Left in, it would stand across the rows it runs past and tie them together.
+ */
+export function lying(lines: ScanText["lines"]): ScanText["lines"] {
+  const leans = new Map<number, number[]>();
+  for (const { tilt, page = 0 } of lines)
+    if (tilt !== undefined) leans.set(page, [...(leans.get(page) ?? []), tilt]);
+  const lean = new Map(
+    [...leans].map(([page, all]) => [page, all.sort((a, b) => a - b)[Math.floor(all.length / 2)]!] as const),
+  );
+  // Only a run of strokes: a value or a word a reader gives a wrong lean is still the page's own.
+  const kept = lines.filter(
+    ({ tilt, page = 0, text }) =>
+      tilt === undefined ||
+      (leans.get(page)?.length ?? 0) < 3 ||
+      // Within a sixth of a turn of upright, either way up: a lean is an angle, and comes round.
+      Math.abs(Math.cos(tilt - lean.get(page)!)) > 0.5 ||
+      !strokes(text),
+  );
+  return kept.length === lines.length ? lines : kept;
+}
+
 /**
  * A lab report's values, a row each, in the page's order: every line that holds a value beside a test's name,
  * with the printed line it came from. A row whose cells don't line up, that has no name, or that holds words no
  * column takes is `unsure`, never left out. Each row carries the report's day when the page names one that
  * reads one way.
  */
-export function readLabReport(text: ScanText): ScanRow<LabKey>[] {
+export function readLabReport(scanned: ScanText): ScanRow<LabKey>[] {
+  const text = { ...scanned, lines: lying(scanned.lines) };
   // Weighed for the whole file, whatever language run a page falls in: a date that can't be U.S., and a page
   // that says its dates are written the day first.
   const notUs =
