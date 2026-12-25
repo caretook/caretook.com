@@ -461,6 +461,10 @@ body:has([data-page-loading-startup="steady"]) {
     background: #fff;
     color: #000;
   }
+  /* On screen the body fills the window; Safari keeps that height on paper, so a tall window printed a blank last sheet. */
+  body {
+    min-height: 0;
+  }
   tr {
     break-inside: avoid;
   }

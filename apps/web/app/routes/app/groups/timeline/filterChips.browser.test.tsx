@@ -34,6 +34,7 @@ describe("filter marks", () => {
   const IVO = fx.user({ id: IVO_ID, name: "Ivo Marsh" });
   const URGENT = tag("Urgent", { color: "coral" });
   const KNEE = tag("Knee", { color: "moss" });
+  const PLAIN = tag("Plain");
   const WALK = fx.note({ occurredAt: hoursAgo(1), createdBy: ROSA_ID, text: "Rosa's walk note" });
   const LUNCH = fx.note({ occurredAt: hoursAgo(2), createdBy: IVO_ID, text: "Ivo's lunch note" });
   const FIXTURES = [
@@ -43,10 +44,12 @@ describe("filter marks", () => {
     fx.member({ userId: IVO_ID }),
     URGENT,
     KNEE,
+    PLAIN,
     WALK,
     LUNCH,
     recordTag(URGENT.id, WALK.id),
     recordTag(KNEE.id, WALK.id),
+    recordTag(PLAIN.id, WALK.id),
   ];
 
   /** A section's chip in the sheet, by its section id and label. */
@@ -109,6 +112,14 @@ describe("filter marks", () => {
       const knee = chipIn("tag", "Knee");
       expect(isOff(knee)).toBe(true);
       expect(knee?.querySelector<HTMLElement>("[data-tag-swatch]")?.dataset.tagSwatch).toBe("moss");
+
+      // A tag with no colour: its empty ring follows the chip's text colour, which turns over when it is on (B-3783).
+      const ring = () =>
+        getComputedStyle(chipIn("tag", "Plain")!.querySelector("[data-tag-swatch]")!).borderTopColor;
+      const off = ring();
+      await userEvent.click(await found(() => chipIn("tag", "Plain")));
+      await waitUntil(() => isOn(chipIn("tag", "Plain")), "Plain on");
+      await expect.poll(ring).not.toBe(off);
     });
   });
 });

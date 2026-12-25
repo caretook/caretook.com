@@ -186,7 +186,8 @@ describe("medication spanish", () => {
     test("its types and forms with its own name as written, its status and stop reasons, and completing never says discontinued", async () => {
       expect(choices(FORM, "type")).toEqual(["Con receta", "Sin receta", "Suplemento", "Otro"]);
       const forms = texts('select[name="form"] option', FORM);
-      expect(forms).toHaveLength(10);
+      expect(forms).toHaveLength(13);
+      expect(forms.slice(-4, -1)).toEqual(["Ungüento", "Aerosol", "Polvo"]);
       expect(forms.slice(0, 3)).toEqual(["Sin indicar", "Tableta", "Cápsula"]);
       expect(forms.at(-1)).toBe("Otra");
       expect(FORM()?.querySelector<HTMLInputElement>('input[name="name"]')?.value).toBe("Lisinopril");

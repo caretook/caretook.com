@@ -7,6 +7,9 @@ export const medicationForm = {
   inhaler: "Inhaler",
   drops: "Drops",
   cream: "Cream",
+  ointment: "Ointment",
+  spray: "Spray",
+  powder: "Powder",
   other: "Other",
 } as const;
 
