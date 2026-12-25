@@ -383,7 +383,7 @@ const LOOKS = {
   features: {
     offset: "max-[901px]:scroll-mt-[65px] min-[901px]:scroll-mt-32",
     grid: "max-[901px]:py-8 min-[901px]:grid-rows-[1fr_auto_auto_auto_auto_1fr] min-[901px]:gap-x-[clamp(2rem,5vw,5rem)] min-[901px]:py-12",
-    heading: "text-[clamp(2rem,3.3vw,2.9rem)] leading-[1.1] font-[650] tracking-[-0.045em]",
+    heading: "text-[clamp(2rem,3.3vw,2.9rem)] leading-[1.1] font-[650] tracking-[-0.045em] text-balance",
     switches:
       "gap-4 max-[901px]:mt-3 max-[901px]:overflow-x-auto max-[901px]:[scrollbar-width:none] min-[901px]:mt-[1.3rem] min-[901px]:flex-wrap",
     switch: "max-[901px]:tracking-[-0.025em] min-[901px]:px-[0.1rem]",
