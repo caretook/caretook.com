@@ -167,6 +167,128 @@ describe("one scan after another, where the frame offers Jot", () => {
     await jotGone();
     expect(field("name")?.value).toBe("Made-up medicine");
   });
+
+  // The user, on the phone, 2026-12-25, from this door: "it jammed up after 5 readings and wouldn't scan
+  // anymore" (B-3834).
+  /** Label A's bottle with these changes: another medicine or number, rows turned out of view. */
+  const bottle = ({ drug, rx, without = [] }: { drug?: string; rx?: string; without?: string[] }) => ({
+    lines: label("A")
+      .lines.map((line) =>
+        drug && line.text.startsWith("LISINOPRIL")
+          ? { ...line, text: drug }
+          : rx && line.text.startsWith("Rx#")
+            ? { ...line, text: `Rx# ${rx}` }
+            : line,
+      )
+      .filter((line) => !without.some((start) => line.text.startsWith(start))),
+  });
+  const fieldSays = (name: string) =>
+    [...document.querySelectorAll("[data-scan-field]")].find((one) => one.textContent.startsWith(name))
+      ?.textContent ?? "";
+  /** Label A's bottle scanned from the form and kept, the camera on for the next. */
+  const keepFirst = async () => {
+    offered();
+    await open();
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    await expect.poll(() => (capture.show(label("A")), read())).toBe(9);
+    await userEvent.click(inScan("Done, scan another"));
+    await expect.poll(() => document.querySelectorAll("[data-scan-kept]").length).toBe(1);
+  };
+
+  test("a scan that says to stop while it is being handed over leaves the camera running for the next", async () => {
+    offered();
+    await open();
+    // The phone's answer to the hand-over's one question comes when the test says.
+    let answer = () => {};
+    capture.sort = () => new Promise((resolve) => (answer = () => resolve({ failed: "unavailable" })));
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    await expect.poll(() => (capture.show(label("A")), read())).toBe(9);
+    await userEvent.click(inScan("Done, scan another"));
+    // Long enough for a scan still reading to say it has enough.
+    // eslint-disable-next-line caretook/no-fixed-sleep -- proves nothing happens: the scan's own clock is time itself
+    await new Promise((resolve) => setTimeout(resolve, 3500));
+    answer();
+    await expect.poll(() => document.querySelectorAll("[data-scan-kept]").length).toBe(1);
+    expect(capture.held).toBe(false);
+    await expect
+      .poll(() => (capture.show(bottle({ drug: "METFORMIN 500 MG TABLET", rx: "6104555" })), read()))
+      .toBe(9);
+  });
+
+  test("ten bottles in a row are ten scans", async () => {
+    offered();
+    await open();
+    await userEvent.click(scanButton());
+    await expect.poll(() => capture.running).toBe(true);
+    for (let nth = 1; nth <= 10; nth++) {
+      const next = bottle({
+        drug: nth % 2 ? "LISINOPRIL 10 MG TABLET" : "METFORMIN 500 MG TABLET",
+        rx: `61044${10 + nth}`,
+      });
+      await expect.poll(() => (capture.show(next), read())).toBe(9);
+      expect(fieldSays("Rx number")).toContain(`61044${10 + nth}`);
+      await userEvent.click(inScan("Done, scan another"));
+      await expect.poll(() => waiting().length).toBe(nth);
+      expect(capture.held).toBe(false);
+    }
+  });
+
+  test("a view emptied between two bottles lets the next one in, though the camera says so once", async () => {
+    await keepFirst();
+    capture.show();
+    // Gone: the way on for a bottle taken for the last one is no longer offered.
+    await found(() => document.querySelector("[data-scan-it]"));
+    await waitUntil(() => !document.querySelector("[data-scan-it]"), "the last bottle to count as gone");
+    // The same medicine and strength, its number turned away: nothing on it says it is another bottle.
+    capture.show(bottle({ rx: "6104555", without: ["Rx#"] }));
+    await expect.poll(read).toBeGreaterThan(3);
+  });
+
+  test("the next bottle of the same medicine and strength is read after a moment, its number not in view yet", async () => {
+    await keepFirst();
+    capture.show(bottle({ rx: "6104555", without: ["Rx#"] }));
+    await expect.poll(read).toBeGreaterThan(3);
+    expect(document.querySelector("[data-scan-it]")).toBeNull();
+    await expect
+      .poll(() => (capture.show(bottle({ rx: "6104555" })), fieldSays("Rx number")))
+      .toContain("6104555");
+    expect(fieldSays("Name")).toContain("Lisinopril");
+  });
+
+  test("the last bottle read again after that moment is wiped once its number says so, and the screen says it is kept", async () => {
+    await keepFirst();
+    capture.show(bottle({ without: ["Rx#"] }));
+    await expect.poll(read).toBeGreaterThan(3);
+    capture.show(label("A"));
+    await expect.poll(read).toBe(0);
+    await found(() => document.querySelector("[data-scan-it]"));
+  });
+
+  test("the last bottle, still in view a moment, lends the next one nothing", async () => {
+    await keepFirst();
+    // Its number turned away, it is nobody's yet; then the next bottle, with no gap between.
+    capture.show(bottle({ without: ["Rx#"] }));
+    // eslint-disable-next-line caretook/no-fixed-sleep -- nothing shows while it is nobody's: a few reads go by
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    const next = {
+      lines: [
+        { text: "MAPLE EXAMPLE PHARMACY" },
+        { text: "Rx# 6104555" },
+        { text: "METFORMIN 500 MG TABLET" },
+        { text: "QTY: 60" },
+      ],
+    };
+    await expect.poll(() => (capture.show(next), fieldSays("Name"))).toContain("Metformin");
+    await expect.poll(() => fieldSays("Rx number")).toContain("6104555");
+    // Nothing of the last one's: its directions and its strength were never this bottle's.
+    expect(fieldSays("Directions")).not.toContain("TAKE");
+    expect(fieldSays("Strength")).toContain("500 mg");
+    expect(document.querySelectorAll('[data-scan-field="doubt"], [data-scan-field="reading"]').length).toBe(
+      0,
+    );
+  });
 });
 
 describe("Scan label", () => {
