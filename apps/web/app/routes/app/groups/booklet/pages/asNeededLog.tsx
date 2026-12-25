@@ -24,19 +24,29 @@ import { MarksLine, SheetTable, TickBox } from "../WriteIn";
 /** How many blank rows the log prints. */
 export const AS_NEEDED_LOG_ROWS = 12;
 
-/** The log's columns, in print order; each id is its heading's key in `bookletLogs` (`asNeeded.columns`). */
+/**
+ * The log's columns, in print order; each id is its heading's key in `bookletLogs` (`asNeeded.columns`).
+ * Helped? holds its three boxes on one line: stacked, they made the rows so tall that the log ran to a second
+ * page, where Safari repeats no column heads (B-3855).
+ */
 export const AS_NEEDED_LOG_COLUMNS = [
-  { id: "date", className: "w-20" },
+  { id: "date", className: "w-16" },
   { id: "time", className: "w-24" },
   { id: "medicine", className: "" },
-  { id: "dose", className: "w-24" },
+  { id: "dose", className: "w-20" },
   { id: "reason", className: "" },
-  { id: "helped", className: "w-32" },
+  { id: "helped", className: "w-48" },
   { id: "initials", className: "w-16" },
 ] as const;
 
 /** The Helped? cell's boxes; each id is its label's key (`asNeeded.helped`). */
 export const HELPED_CHOICES = [{ id: "yes" }, { id: "a-little" }, { id: "no" }] as const;
+
+/**
+ * How many key lines leave the twelve rows room on the same upright sheet. Under a longer key the whole table
+ * starts on the next sheet, heads and all.
+ */
+const KEY_LINES_BESIDE_ROWS = 9;
 
 /** A key line: the medication with its strength, its usual amount and its schedule in words. */
 export type AsNeededKeyLine = { id: string; title: string; amount: string | null; schedule: string };
@@ -104,45 +114,47 @@ function AsNeededLogSheet({ groupId, initial, now }: BookletSheetProps<AsNeededR
           <p className="text-base-content/70">{t("asNeeded.none")}</p>
         )}
       </div>
-      <SheetTable>
-        <table className="w-full border-collapse text-left" data-as-needed-table="">
-          <thead className="text-base-content/70 text-xs">
-            <tr>
-              {AS_NEEDED_LOG_COLUMNS.map((column) => (
-                <th key={column.id} className={`${CELL} ${column.className}`}>
-                  {column.id === "date" || column.id === "initials"
-                    ? shared(`writeIn.${column.id}`)
-                    : t(`asNeeded.columns.${column.id}`)}
-                </th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {Array.from({ length: AS_NEEDED_LOG_ROWS }, (_, n) => (
-              <tr key={n} className="h-10" data-as-needed-row="">
-                {AS_NEEDED_LOG_COLUMNS.map((column) =>
-                  column.id === "helped" ? (
-                    <td key={column.id} className={`${CELL} text-xs`} data-as-needed-cell={column.id}>
-                      <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        {HELPED_CHOICES.map((choice) => (
-                          <span key={choice.id} className="flex items-center gap-1">
-                            <TickBox data-as-needed-box={choice.id} />
-                            <span data-as-needed-box-label={choice.id}>
-                              {t(`asNeeded.helped.${choice.id}`)}
-                            </span>
-                          </span>
-                        ))}
-                      </span>
-                    </td>
-                  ) : (
-                    <td key={column.id} className={CELL} data-as-needed-cell={column.id} />
-                  ),
-                )}
+      <div className={key.length > KEY_LINES_BESIDE_ROWS ? "print:break-inside-avoid" : undefined}>
+        <SheetTable>
+          <table className="w-full border-collapse text-left" data-as-needed-table="">
+            <thead className="text-base-content/70 text-xs">
+              <tr>
+                {AS_NEEDED_LOG_COLUMNS.map((column) => (
+                  <th key={column.id} className={`${CELL} ${column.className}`}>
+                    {column.id === "date" || column.id === "initials"
+                      ? shared(`writeIn.${column.id}`)
+                      : t(`asNeeded.columns.${column.id}`)}
+                  </th>
+                ))}
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </SheetTable>
+            </thead>
+            <tbody>
+              {Array.from({ length: AS_NEEDED_LOG_ROWS }, (_, n) => (
+                <tr key={n} className="h-10" data-as-needed-row="">
+                  {AS_NEEDED_LOG_COLUMNS.map((column) =>
+                    column.id === "helped" ? (
+                      <td key={column.id} className={`${CELL} text-xs`} data-as-needed-cell={column.id}>
+                        <span className="flex items-center gap-x-2 whitespace-nowrap">
+                          {HELPED_CHOICES.map((choice) => (
+                            <span key={choice.id} className="flex items-center gap-1">
+                              <TickBox data-as-needed-box={choice.id} />
+                              <span data-as-needed-box-label={choice.id}>
+                                {t(`asNeeded.helped.${choice.id}`)}
+                              </span>
+                            </span>
+                          ))}
+                        </span>
+                      </td>
+                    ) : (
+                      <td key={column.id} className={CELL} data-as-needed-cell={column.id} />
+                    ),
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </SheetTable>
+      </div>
     </article>
   );
 }
