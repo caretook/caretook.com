@@ -5,13 +5,7 @@ import { openDevice } from "../../../test/device";
 import { GROUP, world } from "../../routes/app/groups/medications/medicationWorld";
 import { entriesQuery, readRows } from "../timeline/timeline.sync";
 import { medicationList } from "./medicationList";
-import {
-  createMedications,
-  medicationLinks,
-  medicationsQuery,
-  removeMedications,
-  toMedications,
-} from "./medications.sync";
+import { createMedications, medicationsQuery, removeMedications, toMedications } from "./medications.sync";
 import { listedMedicationInput } from "./scannedMedications";
 
 // A scanned list's write on the test device: every medication or none, in one
@@ -150,45 +144,6 @@ describe("removeMedications", () => {
         .then((rows) => rows.map((one) => one.id));
     expect(await live("medication", result.medications)).toEqual([theirs]);
     expect(await live("timeline_entry", result.entries)).toEqual([result.entries[0]]);
-  });
-
-  test("takes back one with the condition and the tag its own save put on it, and keeps one tagged since", async () => {
-    const { db } = await device();
-    const result = await createMedications(db, GROUP, LIST);
-    if (!result.ok) throw new Error(result.error);
-    const [saved, since] = result.medications;
-    const link = (table: string, id: string, column: string, medication: string | undefined) =>
-      db.powersync.execute(`INSERT INTO ${table} (id, medication_id, ${column}) VALUES (?, ?, 'made-up')`, [
-        id,
-        medication,
-      ]);
-    await link("medication_condition", "condition-link", "condition_id", saved);
-    await link("record_tag", "tag-link", "tag_id", saved);
-    const links = await medicationLinks(db, saved!);
-    expect(links).toEqual({ conditions: ["condition-link"], tags: ["tag-link"] });
-    await link("record_tag", "tag-since", "tag_id", since);
-
-    expect((await removeMedications(db, GROUP, { ...result, links })).ok).toBe(false);
-    const live = await db.powersync.getAll<{ id: string }>(
-      "SELECT id FROM medication WHERE deleted_at IS NULL AND id IN (SELECT value FROM json_each(?))",
-      [JSON.stringify(result.medications)],
-    );
-    expect(live.map((one) => one.id)).toEqual([since]);
-    // Its own links went with it, before it; the other's stays.
-    const left = async (table: string) =>
-      (
-        await db.powersync.getAll<{ id: string }>(
-          `SELECT id FROM ${table} WHERE id LIKE '%-link' OR id = 'tag-since'`,
-        )
-      ).map((row) => row.id);
-    expect(await left("medication_condition")).toEqual([]);
-    expect(await left("record_tag")).toEqual(["tag-since"]);
-    const order = (await db.powersync.getAll<{ data: string }>("SELECT data FROM ps_crud ORDER BY id")).map(
-      (row) => JSON.parse(row.data) as { op: string; type: string; id: string },
-    );
-    const at = (id: string | undefined) => order.map((op) => op.id).lastIndexOf(id ?? "");
-    expect(at("tag-link")).toBeLessThan(at(saved));
-    expect(at("condition-link")).toBeLessThan(at(saved));
   });
 
   test("takes back one the server has stamped since, and flags each delete for the server to judge again", async () => {

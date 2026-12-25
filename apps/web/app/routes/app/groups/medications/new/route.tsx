@@ -18,15 +18,11 @@ import { dropScan, heldLine, heldScan } from "~/lib/scan/scanHandover";
 import { markAdded } from "~/lib/scan/waitingScans";
 import { resumeQuickEntry } from "~/lib/assistant/quickEntryOpen";
 import { textOf } from "~/lib/i18n/text";
+import { heldTagsFromForm } from "~/lib/tags/heldTags";
 import { saveHeldTags } from "~/lib/tags/saveHeldTags";
 import { useText } from "~/lib/i18n/useText";
 import { useZoneNote } from "~/lib/profiles/useZoneNote";
-import {
-  createMedication,
-  medicationLinks,
-  recipientQuery,
-  removeMedications,
-} from "~/lib/medications/medications.sync";
+import { createMedication, recipientQuery, removeMedications } from "~/lib/medications/medications.sync";
 import { checkMedicationConditions, setMedicationConditions } from "~/lib/profiles/medicationConditions.sync";
 import { readRows } from "~/lib/timeline/timeline.sync";
 import { MedicationForm } from "~/components/medications";
@@ -78,7 +74,8 @@ export async function clientAction({ request, context }: Route.ClientActionArgs)
   if (!result.ok) return { ...result, issues: issuesForSlotRows(result.issues, slotRows) };
   if (conditionIds.length) await setMedicationConditions(db, result.id, conditionIds);
   await saveHeldTags(db, group.id, "medication", [result.id], form);
-  return { ok: true, id: result.id, ...(result.entry && { entry: result.entry }) };
+  const linked = conditionIds.length > 0 || heldTagsFromForm(form).length > 0;
+  return { ok: true, id: result.id, ...(result.entry && { entry: result.entry }), ...(linked && { linked }) };
 }
 
 /** The sheet leaves on a save, so its own loader needn't run again. */
@@ -117,27 +114,26 @@ function NewMedicationSheet({ loaderData, params }: Route.ComponentProps) {
   }, [jotLine]);
   // The page replaces the sheet's entry; its Back link names the tab underneath, with its search.
   const opened = useCallback(
-    (id?: string, entry?: string) => {
+    (id?: string, entry?: string, linked?: boolean) => {
       if (!id) {
         close();
         return;
       }
       if (jotLine !== null) {
         // Said on its line in Jot, which has the next thing to check; no page opens over that. Its Undo is on
-        // that line, as after the check's own Add: the medication goes with its "started" entry, and with the
-        // conditions and tags this form put on it (read now: any that comes later is somebody's use of it).
-        const links = medicationLinks(getSync(), id);
-        const action = recordAction({
-          groupId,
-          quiet: true,
-          label: textOf(scan)("list.added", { count: 1 }),
-          undo: async () =>
-            removeMedications(getSync(), groupId, {
-              medications: [id],
-              entries: entry ? [entry] : [],
-              links: await links,
-            }),
-        });
+        // that line, as after the check's own Add: the medication goes with its "started" entry. None where
+        // the form put conditions or tags on it too: the Undo of an add keeps a medication something names,
+        // so it would only say it stays.
+        const label = textOf(scan)("list.added", { count: 1 });
+        const action = linked
+          ? { id: "", label }
+          : recordAction({
+              groupId,
+              quiet: true,
+              label,
+              undo: () =>
+                removeMedications(getSync(), groupId, { medications: [id], entries: entry ? [entry] : [] }),
+            });
         markAdded(jotLine, action);
         close();
         return;

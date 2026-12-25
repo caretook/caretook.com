@@ -7,7 +7,6 @@ import {
   Camera,
   Check,
   Circle,
-  CircleDashed,
   CircleQuestionMark,
   ClipboardPaste,
   FileText,
@@ -684,7 +683,7 @@ function ScanFieldRow({
   const ticked = value !== undefined;
   const asked = ticked && !!doubt && !settling;
   const reading = ticked && !!doubt && !!settling;
-  const Icon = asked ? CircleQuestionMark : reading ? CircleDashed : ticked ? Check : Circle;
+  const Icon = asked ? CircleQuestionMark : ticked && !reading ? Check : Circle;
   return (
     <li
       className="flex min-w-0 gap-2 text-sm"
@@ -692,6 +691,8 @@ function ScanFieldRow({
     >
       <Icon
         aria-hidden="true"
+        // Still being read: the waiting circle, dashed (no icon of its own in the app's bundle).
+        strokeDasharray={reading ? "3.5 3.5" : undefined}
         className={`mt-0.5 size-4 shrink-0 ${asked ? "text-warning" : reading ? "text-muted" : ticked ? "text-success" : "text-muted"}`}
       />
       <span className="min-w-0">

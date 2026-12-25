@@ -18,6 +18,7 @@ class CaretookViewController: CAPBridgeViewController {
         super.capacitorDidLoad()
         bridge?.registerPluginInstance(PasskeySession())
         bridge?.registerPluginInstance(textCapture)
+        bridge?.registerPluginInstance(Dictation())
         #if LABEL_CHECK
         bridge?.registerPluginInstance(ModelPicker())
         #endif

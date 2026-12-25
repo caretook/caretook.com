@@ -775,23 +775,6 @@ const oneTakenFor = (word: string, plain: string) => {
   return off.length === 1 && TAKEN_FOR.has(off[0]!);
 };
 /**
- * A long word that is exactly one plain word with a letter the camera took for another, and no medicine's name, is
- * filled as that word ("TABLFT" as "TABLET", "DAlLY" as "DAILY"), in the case it was read in. The directions keep
- * their mark: the word was not read, and the label's own row is beside it to compare. A word two plain ones fit, a
- * short one, one with a letter more or less ("SECONDS") and one whole as it is stay as read.
- */
-export const mendDirections = (text: string, isName: (word: string) => boolean = () => false) =>
-  text.replace(/\p{L}+/gu, (word) => {
-    const folded = foldSearchText(word);
-    if (folded.length < 5 || folded.length !== word.length || !strange(folded) || isName(word)) return word;
-    const fits = PLAIN.filter((plain) => oneTakenFor(folded, plain));
-    const [fit] = fits;
-    if (!fit || fits.length > 1) return word;
-    if (word === word.toLowerCase()) return fit;
-    return /^\p{Lu}\p{Ll}+$/u.test(word) ? fit[0]!.toUpperCase() + fit.slice(1) : fit.toUpperCase();
-  });
-
-/**
  * Whether directions filled as read may not be right, so they are marked for the person and not shown as sure.
  * Sure only when they read whole: from their first step, to an end that needs no more, a dose, how often or when
  * (or for how long), every number in its place, no word that looks misread or cut, and most words plain ones.
@@ -1694,10 +1677,7 @@ export function labelLines(
     if (!value) continue;
     if (key === "directions") {
       const rows = lines.flatMap((line, i) => (directions.lines.has(line) ? [printed[i]!] : []));
-      // A plain word filled in a letter off is still these rows' reading: shown as the camera read them.
-      const read = directions.answer.value;
-      const theirs = read === value || (fillFirst && !!read && mendDirections(read, isName) === value);
-      if (theirs && rows.length) from[key] = rows;
+      if (directions.answer.value === value && rows.length) from[key] = rows;
       continue;
     }
     const at = [...(readers[key]?.(value) ?? [])].sort((a, b) => a - b);
@@ -2114,8 +2094,7 @@ export function readLabel(
       return [
         key,
         {
-          // A plain word a letter off is filled as the word; the doubt above was told from what was read.
-          value: key === "directions" && value && fillFirst ? mendDirections(value, isName) : value,
+          value,
           ...(doubt && { doubt: true as const }),
           ...(cut && { cut: true as const }),
           ...(guess && { guess: true as const }),
