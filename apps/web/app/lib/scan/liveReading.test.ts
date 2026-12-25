@@ -242,3 +242,42 @@ describe("a misread number", () => {
       });
   });
 });
+
+describe("filling first, a row at the edge of view", () => {
+  const filling = medicationTarget({
+    matchName: (text) => matchDrug(text, NAMES),
+    nearestNames: (text) => nearestDrugs(text, NAMES),
+    lookUpBarcode: () => null,
+    passes: [],
+    now: () => new Date("2026-12-23T18:00:00Z"),
+  });
+  /** Rows held still, each from the left margin and as wide as said. */
+  const held = (...rows: [text: string, width: number][]) => {
+    const reading = liveReading(filling.knowsWord);
+    const lines = rows.map(([text, width], i) => ({ text, box: { x: 10, y: 30 * i, width, height: 20 } }));
+    reading.see({ lines, barcodes: [] }, 0);
+    for (let i = 1; i <= 6; i++) reading.read(filling, i * READ_EVERY_MS);
+    return reading.final();
+  };
+
+  it("fills a number that ends the row reaching the edge, and marks it for a turn", () => {
+    const { values, doubt, cut } = held(
+      ["LISINOPRIL 10 MG TABLET", 200],
+      ["TAKE 1 TABLET DAILY", 180],
+      ["RX 7741203", 300],
+    );
+    expect(values).toMatchObject({ name: "Lisinopril", strength: "10 mg", rxNumber: "7741203" });
+    expect(doubt).toEqual(["rxNumber"]);
+    expect(cut).toEqual(["rxNumber"]);
+  });
+
+  it("marks nothing of a row that ends short of the edge", () => {
+    const { values, doubt } = held(
+      ["LISINOPRIL 10 MG TABLET", 300],
+      ["TAKE 1 TABLET DAILY", 180],
+      ["RX 7741203", 120],
+    );
+    expect(values.rxNumber).toBe("7741203");
+    expect(doubt).toBeUndefined();
+  });
+});

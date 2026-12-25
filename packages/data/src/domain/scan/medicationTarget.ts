@@ -220,6 +220,7 @@ export function medicationTarget({
       let doubt: ScannedField[] = [];
       let cut: ScannedField[] = [];
       const guessed: ScannedField[] = [];
+      let edge: ScannedField[] = [];
       for (const [key, answer] of Object.entries(
         readLabel(
           fillFirst ? unbroken(lines, matchName) : lines,
@@ -227,13 +228,22 @@ export function medicationTarget({
           today(),
           fillFirst,
         ),
-      ) as [LabelField, { value?: string; unsure?: true; doubt?: true; cut?: true; guess?: true }][])
+      ) as [
+        LabelField,
+        { value?: string; unsure?: true; doubt?: true; cut?: true; guess?: true; edge?: true },
+      ][])
         if (answer.unsure) unsure.add(key);
         else if (answer.value) {
           values[key] = answer.value;
           if (answer.doubt) doubt.push(key);
           if (answer.doubt && answer.cut) cut.push(key);
           if (answer.doubt && answer.guess) guessed.push(key);
+          // Off the edge and in no other doubt: asked about, as a row cut there, and named as the edge's alone.
+          if (answer.edge && !answer.doubt) {
+            doubt.push(key);
+            cut.push(key);
+            edge.push(key);
+          }
         }
       if (values.rxNumber) values.type = "prescription";
 
@@ -272,6 +282,7 @@ export function medicationTarget({
         unsure.delete("nameRead");
         // A barcode's value is sure, whatever the words' was.
         doubt = doubt.filter((key) => !product[key as "strength"]);
+        edge = edge.filter((key) => !product[key as "strength"]);
       } else if (products.size > 1)
         // Two boxes in view: the words are of both as well.
         for (const key of ["name", "strength", "form"] as const) {
@@ -281,12 +292,14 @@ export function medicationTarget({
       doubt = doubt.filter((key) => values[key] !== undefined);
       cut = cut.filter((key) => doubt.includes(key));
       const guesses = guessed.filter((key) => doubt.includes(key));
+      edge = edge.filter((key) => doubt.includes(key));
       return {
         values,
         unsure: [...unsure],
         ...(doubt.length && { doubt }),
         ...(cut.length && { cut }),
         ...(guesses.length && { guessed: guesses }),
+        ...(edge.length && { edge }),
       };
     },
     toDraft({ values, found, doubt }, text) {
