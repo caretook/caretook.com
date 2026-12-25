@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { DIRECTIONS_WORDS } from "./directionsWords";
 import { drugNames, matchDrug, nearDrug, nearestDrugs } from "./drugMatch";
 import { SCAN_LABELS } from "./labels.fixture";
-import { directionsInDoubt } from "./medicationRules";
+import { asForm, directionsInDoubt } from "./medicationRules";
 import { medicationTarget } from "./medicationTarget";
 import { keepRead } from "./provenance";
 import { cutParts, scanTokens } from "./scanText";
@@ -925,6 +925,18 @@ describe("medicationTarget's rules, filling first", () => {
     });
     const read = (...lines: ScanLine[]) => target({}, true).read({ lines, barcodes: [] });
 
+    it("asks about them only where the row under opens on a word read wrong (B-3751)", () => {
+      const rows = (head: string) =>
+        read(at("TAKE 1 TABLET BY MOUTH AS NEEDED FOR", 0), at(head, 20), at("EXAMPLOL 10 MG TABLET", 70));
+      // A whole word the list doesn't hold is the label's own, a letter from a counting word or not.
+      for (const head of ["MIGRAINE", "TOE PAIN", "DOG BITES"]) {
+        expect(rows(head).values.directions, head).toBe(`TAKE 1 TABLET BY MOUTH AS NEEDED FOR ${head}`);
+        expect(rows(head).doubt ?? [], head).not.toContain("directions");
+      }
+      for (const head of ["MORNIMG SICKNESS", "WICE DAILY"])
+        expect(rows(head).doubt ?? [], head).toContain("directions");
+    });
+
     it("takes the row under a row that ends in a word needing more, whatever its words", () => {
       const reason = read(
         at("TAKE 1 TABLET BY MOUTH 3 TIMES A", 0),
@@ -1779,12 +1791,23 @@ describe("medicationTarget's rules, filling first: what reads whole is not asked
       // A counting word of three letters with one changed: the dose itself.
       "TAKE TWP TABLETS BY MOUTH DAILY",
       "TAKE OME TABLET BY MOUTH DAILY",
+      // The same in a range, before "time", and right after the verb with no unit said.
+      "TAKE 1 TO TWP TABLETS BY MOUTH DAILY",
+      "TAKE 1 TABLET BY MOUTH OME TIME A DAY",
+      "TAKE TWP BY MOUTH DAILY",
+      "TAKE TWP AT BEDTIME",
     ])
       expect(directionsInDoubt(text), text).toBe(true);
     // A whole four-letter word a letter from a plain one is itself: no camera takes those letters for each other.
     for (const word of "FOOT COLD SORE CALF BONE MOOD MOLE SIZE TAPE DIET CALM FEAR".split(" "))
       expect(directionsInDoubt(`APPLY TO THE AREA TWICE DAILY FOR ${word}`), word).toBe(false);
-    // A whole three-letter word is none.
+    // A whole three-letter word is none, a letter from a counting word or not, where no count stands (B-3750).
+    for (const word of "DOG FED DOT FIX SIT TOO".split(" "))
+      expect(directionsInDoubt(`APPLY TO THE AREA TWICE DAILY FOR ${word}`), word).toBe(false);
+    // Nor a whole word right after the verb.
+    for (const text of ["TAKE SIP OF WATER WITH 1 TABLET DAILY", "TAKE SIP OF WATER DAILY", "USE TIN DAILY"])
+      expect(directionsInDoubt(text), text).toBe(false);
+    expect(directionsInDoubt("USE DOT DAILY")).toBe(false);
     expect(directionsInDoubt("APPLY TO THE LEG TWICE DAILY")).toBe(false);
     expect(directionsInDoubt("TAKE 1 TABLET BY MOUTH EVERY MORNING FOR HICCUPS")).toBe(false);
   });
@@ -1816,6 +1839,26 @@ describe("medicationTarget's rules, filling first: what reads whole is not asked
     const reading = filled(...rows);
     expect(reading.values).toMatchObject({ name: "Lisinopril", strength });
     expect(reading.values.nameRead).toBeUndefined();
+  });
+
+  it("names a maker's package by the row over its form's own row, and never by the form or its standard", () => {
+    for (const rows of [
+      ["NET WT 30 G", "ZORBLAXIN ACETONIDE", "CREAM USP, 0.1%"],
+      ["Rx only", "ZORBLAXIN ACETONIDE", "CREAM USP, 0.1%"],
+    ])
+      expect(filled(...rows).values, rows.join(" / ")).toMatchObject({
+        nameRead: "ZORBLAXIN ACETONIDE",
+        strength: "0.1%",
+        form: "cream",
+      });
+    expect(filled("LISINOPRIL", "CREAM USP, 0.1%", "NET WT 15 G").values.name).toBe("Lisinopril");
+    expect(filled("ZORBLAXIN OINTMENT USP, 2%", "NET WT 22 G").values.nameRead).toBe("ZORBLAXIN");
+    // A pharmacy's label may have a person's name over the form's row: nothing is read as the name.
+    for (const rows of [
+      ["SAMPLEWOOD, AVERY", "CREAM USP, 0.1%", "APPLY TO THE AFFECTED AREA TWICE DAILY"],
+      ["SAMPLEWOOD, AVERY", "CREAM 0.1%", "APPLY TO THE AFFECTED AREA TWICE DAILY"],
+    ])
+      expect(filled(...rows).values.nameRead, rows.join(" / ")).toBeUndefined();
   });
 
   it("reads a concentration that ends its row with 'sterile' as the strength", () => {
@@ -1910,5 +1953,113 @@ describe("medicationTarget's rules, filling first: what a small shop prints", ()
       filled("Take 1 tablet by mouth twice daily", "If you miss a dose, call your doctor", drug).values
         .directions,
     ).toBe("Take 1 tablet by mouth twice daily");
+  });
+});
+
+// B-3785's one table: what each form word says beside its neighbours. The last column is what the rules said before
+// the table (word by word, two forms saying none), kept beside each answer to show what it changed.
+describe("the form a label's words say, each beside its neighbours", () => {
+  it.each<[string, string | null, string | null]>([
+    ["GEL", "cream", "cream"],
+    ["TOPICAL GEL", "cream", "cream"],
+    ["GELS", null, null],
+    ["LIQUID GELS", "capsule", "liquid"],
+    ["LIQUID GEL", "capsule", null],
+    ["LIQUI-GELS", "capsule", null],
+    ["LIQUIGELS", "capsule", null],
+    ["SOFT GELS", "capsule", null],
+    ["SOFT GEL", "capsule", "cream"],
+    ["SOFTGELS", "capsule", null],
+    ["SOFTGEL", "capsule", null],
+    ["GEL CAPS", "capsule", null],
+    ["GELCAPS", "capsule", null],
+    ["SOFT GEL CAPSULES", "capsule", null],
+    ["LIQUID FILLED CAPSULES", "capsule", null],
+    ["LIQUID CAPSULES", "capsule", null],
+    ["SOFT CAPSULES", "capsule", "capsule"],
+    ["CAPSULE", "capsule", "capsule"],
+    ["CAPS", "capsule", "capsule"],
+    ["TABLET", "tablet", "tablet"],
+    ["CHEWABLE TABLET", "tablet", "tablet"],
+    ["TABLET FOR ORAL SUSPENSION", null, null],
+    ["ORAL SOLUTION", "liquid", "liquid"],
+    ["ORAL SUSPENSION", "liquid", "liquid"],
+    ["SOLN", "liquid", null],
+    ["SUSP", "liquid", null],
+    ["ORAL SOLN", "liquid", null],
+    ["SYRUP", "liquid", "liquid"],
+    ["LIQUID", "liquid", "liquid"],
+    ["SOLUTION", "liquid", "liquid"],
+    ["OPHTHALMIC SOLUTION", "liquid", "liquid"],
+    ["OPHTHALMIC SOLUTION (EYE DROPS)", "drops", null],
+    ["EYE DROPS", "drops", "drops"],
+    ["OPHTHALMIC SUSP DROPS", "drops", "drops"],
+    ["OTIC SUSPENSION DROPS", "drops", null],
+    ["DROPS", "drops", "drops"],
+    ["SOLUTION FOR INJECTION", "injection", null],
+    ["INJECTION SOLUTION", "injection", null],
+    ["INJ SOLN", "injection", null],
+    ["INJ", "injection", null],
+    ["NEB SOLN", "liquid", null],
+    ["SOLN PEN", "injection", "injection"],
+    ["SOLUTION PEN-INJECTOR", "injection", null],
+    ["PEN", "injection", "injection"],
+    ["PENS", "injection", "injection"],
+    ["SUSP SYRINGE", "injection", "injection"],
+    ["VIAL", "injection", "injection"],
+    ["ORAL SOLUTION SYRINGE", null, null],
+    ["ORAL SOLN USE ORAL SYRINGE", null, "injection"],
+    ["INHALATION POWDER", "inhaler", "inhaler"],
+    ["INHALATION SOLUTION", "inhaler", null],
+    ["INHALATION SOLN", "inhaler", "inhaler"],
+    ["INHALATION SUSPENSION", "inhaler", null],
+    ["INHALATION AEROSOL", "inhaler", "inhaler"],
+    ["INHALATION SPRAY", "inhaler", "inhaler"],
+    ["INHALER", "inhaler", "inhaler"],
+    ["INHALATION CAPSULES", null, null],
+    ["NASAL SPRAY", "other", "other"],
+    ["NASAL SPRAY SUSPENSION", "other", null],
+    ["NASAL SOLN SPRAY", "other", "other"],
+    ["SPRAY", "other", "other"],
+    ["POWDER", "other", "other"],
+    ["POWDER FOR ORAL SUSPENSION", null, null],
+    ["POWDER FOR SUSPENSION", null, null],
+    ["CREAM", "cream", "cream"],
+    ["TOPICAL CREAM", "cream", "cream"],
+    ["OINTMENT", "other", "other"],
+    ["CREAM OINTMENT", null, null],
+    ["SUPPOSITORY", "other", "other"],
+    ["PATCH", "patch", "patch"],
+    ["PATCHES", "patch", "patch"],
+    ["TOPICAL SOLUTION", "liquid", "liquid"],
+    ["TOPICAL SOLN", "liquid", null],
+    ["GEL PATCH", null, null],
+    ["CAPSULAS", "capsule", "capsule"],
+    ["SOLUCION ORAL", "liquid", "liquid"],
+    ["GOTAS", "drops", "drops"],
+    ["SOLUCION GOTAS", "drops", null],
+    ["TABLETAS", "tablet", "tablet"],
+    ["JARABE", "liquid", "liquid"],
+    ["INYECCION SOLUCION", "injection", null],
+  ])("%s says %s", (said, form) => {
+    expect(asForm(said)).toBe(form);
+  });
+
+  it("reads the form with the medicine's row, its name and strength as before", () => {
+    const filled = (...texts: string[]) => target({}, true).read({ lines: linesOf(...texts), barcodes: [] });
+    for (const [row, form] of [
+      ["LISINOPRIL 10 MG SOFT GELS", "capsule"],
+      ["LISINOPRIL 10 MG LIQUID GELS", "capsule"],
+      ["LISINOPRIL 100-10 MG/5 ML SOLN", "liquid"],
+      ["LISINOPRIL 250 MG/5 ML SUSP", "liquid"],
+    ] as const) {
+      const reading = filled(row, "TAKE 1 BY MOUTH ONCE DAILY", "QTY: 30");
+      expect(reading.values, row).toMatchObject({ name: "Lisinopril", form });
+      expect(reading.values.strength, row).toBeDefined();
+      expect(reading.doubt ?? [], row).not.toContain("name");
+    }
+    expect(filled("LISINOPRIL 0.5 %", "OPHTHALMIC SOLUTION (EYE DROPS)", "QTY: 5 ML").values.form).toBe(
+      "drops",
+    );
   });
 });
