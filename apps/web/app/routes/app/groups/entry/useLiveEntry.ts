@@ -25,6 +25,7 @@ import { getSync, useLiveQuery } from "~/lib/sync";
 import { cancelEvent, uncancelEvent } from "~/lib/appointments/appointments.sync";
 import { draftTiming } from "~/lib/appointments/repeatChoice";
 import { applySeriesEdit, createSeries } from "~/lib/appointments/series.sync";
+import { recordSeriesLater } from "~/lib/appointments/seriesLaterUndo";
 import { asksScopeOnEdit, openedForOnlyThisVisit } from "~/lib/appointments/seriesScope";
 import {
   backIsHistoryStep,
@@ -600,7 +601,8 @@ export function useLiveEntry(data: EntryPageData, groupId: string, text = ""): L
   /**
    * Write a stored entry's change: at once (detaching a series visit), or after the scope is chosen.
    * Written to this entry alone, it offers Undo (`recordEdit`), joined with its other field saves
-   * while the toast is up; a This and later change, and an entry made on this page, offer none.
+   * while the toast is up; an entry made on this page offers none. A This and later change has its
+   * own (`recordSeriesLater`).
    * Resolves to whether this entry's own write was saved (never, for any other answer to the scope).
    */
   const scoped = (
@@ -637,12 +639,12 @@ export function useLiveEntry(data: EntryPageData, groupId: string, text = ""): L
       pending.only();
       return;
     }
-    void applySeriesEdit(getSync(), { visitId: draft.id, scope: "later", change: pending.change }).then(
-      (res) => {
-        setSaveError(res.ok ? null : res.error);
-        if (!res.ok) setEditRevision((r) => r + 1);
-      },
-    );
+    const db = getSync();
+    void applySeriesEdit(db, { visitId: draft.id, scope: "later", change: pending.change }).then((res) => {
+      setSaveError(res.ok ? null : res.error);
+      if (!res.ok) return setEditRevision((r) => r + 1);
+      if (res.kept) recordSeriesLater(db, res.kept);
+    });
   };
 
   // An untitled note's title follows its text (`copiedTitle`): `copied` is the title the text last gave
