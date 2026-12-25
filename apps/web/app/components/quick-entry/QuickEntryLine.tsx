@@ -12,6 +12,7 @@ import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore }
 import { ReadAsMenu, ScanStatus } from "~/components/scan";
 import { Button, IconButton, IconChip, Message } from "~/components/ui";
 import {
+  RECENT_UNDO_TOAST_MS,
   recentActions,
   recentActionsSnapshot,
   subscribeRecentActions,
@@ -26,9 +27,6 @@ import { readAnything } from "~/lib/medications/scanFill";
 import { canKeepPdf, endScan, markAdded, removeScan, tickPdf } from "~/lib/scan/waitingScans";
 import { isMaybeLabs } from "~/lib/timeline/labScan";
 import { KIND_META } from "~/lib/timeline/entryDisplay";
-
-/** How long a removed line can be brought back, as the other Undos. */
-const UNDO_MS = 20_000;
 
 const ICONS: Record<ReadAs, { icon: LucideIcon; accent?: "teal" | "indigo" }> = {
   medicationLabel: { icon: PillBottle, accent: "teal" },
@@ -176,7 +174,8 @@ export function QuickEntryLine({
   const [held, setHeld] = useState(false);
   useEffect(() => {
     if (state !== "removed" || held) return;
-    const timer = setTimeout(() => endScan(line.id), UNDO_MS);
+    // A removed line can be brought back as long as any other Undo.
+    const timer = setTimeout(() => endScan(line.id), RECENT_UNDO_TOAST_MS);
     return () => clearTimeout(timer);
   }, [state, held, line.id]);
 

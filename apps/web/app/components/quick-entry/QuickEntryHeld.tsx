@@ -30,10 +30,10 @@ export function QuickEntryHeld({
   useEffect(() => {
     if (part) return;
     let live = true;
-    void optionalChunk(() => import("./QuickEntryLines")).then(
+    void optionalChunk(() => import("./heldChunk").then((chunk) => chunk.lines())).then(
       (lines) => {
-        loaded = lines.default;
-        if (live) setPart(() => lines.default);
+        loaded = lines;
+        if (live) setPart(() => lines);
       },
       () => live && failed(),
     );
