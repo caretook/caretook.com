@@ -49,6 +49,20 @@ describe("one test's history under two lines that could each be its name", () =>
     ).toEqual(["TSH | 5.2 | past", "TSH | 3.9 | past"]);
   });
 
+  it("a known test's name at a page's end passes over no name on the next page", () => {
+    const first = pasted("Sodium");
+    const second = pasted("Tacrolimus", "Reference range: 5-15 ng/mL", "03/14/2026 8.2");
+    const two = {
+      barcodes: [],
+      lines: [
+        ...first.lines.map((line) => ({ ...line, page: 0 })),
+        ...second.lines.map((line) => ({ ...line, page: 1 })),
+      ],
+    };
+    expect(rows(two)).toEqual(["Tacrolimus | 8.2 | past"]);
+    expect(sources(two)[0]).toContain("Tacrolimus");
+  });
+
   it("a line under the test that holds a word of a test's name may be the name's end: shown, the name for a look", () => {
     const ended = pasted("Hepatitis B Surface", "Antibody", "Expected: <10 mIU/mL", "Jan 9, 2026 — 4 mIU/mL");
     expect(rows(ended)).toEqual(["Hepatitis B Surface | 4 | past name"]);
