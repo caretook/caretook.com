@@ -167,44 +167,47 @@ export function CardItem<Key extends string>({
                 );
               return (
                 <div key={key} className="py-1" data-scan-row-field={key}>
-                  <div className="flex min-h-11 items-center gap-2">
-                    <span className="text-muted min-w-0 grow text-sm wrap-anywhere">{labelOf(field)}</span>
-                    {doubt && (
-                      <CircleQuestionMark
-                        aria-hidden="true"
-                        className="text-warning size-5 shrink-0"
-                        data-scan-doubt={key}
-                      />
-                    )}
-                    {open ? (
-                      <input
-                        className="input w-24 text-end text-[1.625rem] font-semibold tabular-nums"
-                        inputMode={field.input === "number" ? "decimal" : undefined}
-                        aria-label={labelOf(field)}
-                        aria-invalid={said ? true : undefined}
-                        maxLength={field.maxLength}
-                        disabled={disabled}
-                        value={typing[key] ?? value}
-                        data-scan-box={key}
-                        onChange={(e) => type(key, e.target.value)}
-                        onBlur={() => leave(key)}
-                        onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
-                      />
-                    ) : (
-                      <button
-                        type="button"
-                        className="rounded-field motion-colors hover:bg-base-300 min-h-11 px-1 text-end text-[1.625rem] font-semibold tabular-nums"
-                        aria-label={`${t("review.editValue", { label: labelOf(field), value })}${
-                          doubt ? `. ${t("review.inDoubt")}` : ""
-                        }`}
-                        disabled={disabled}
-                        data-scan-value={key}
-                        onClick={() => setTyping((now) => ({ ...now, [key]: value }))}
-                      >
-                        {value}
-                      </button>
-                    )}
-                    {unit && <span className="text-muted text-sm">{unit}</span>}
+                  {/* A long name beside an open box on a narrow phone: the box goes under it, at the right. */}
+                  <div className="flex min-h-11 flex-wrap items-center justify-end gap-x-2">
+                    <span className="text-muted min-w-20 grow basis-0 text-sm">{labelOf(field)}</span>
+                    <span className="flex items-center gap-2">
+                      {doubt && (
+                        <CircleQuestionMark
+                          aria-hidden="true"
+                          className="text-warning size-5 shrink-0"
+                          data-scan-doubt={key}
+                        />
+                      )}
+                      {open ? (
+                        <input
+                          className="input w-24 text-end text-[1.625rem] font-semibold tabular-nums"
+                          inputMode={field.input === "number" ? "decimal" : undefined}
+                          aria-label={labelOf(field)}
+                          aria-invalid={said ? true : undefined}
+                          maxLength={field.maxLength}
+                          disabled={disabled}
+                          value={typing[key] ?? value}
+                          data-scan-box={key}
+                          onChange={(e) => type(key, e.target.value)}
+                          onBlur={() => leave(key)}
+                          onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                        />
+                      ) : (
+                        <button
+                          type="button"
+                          className="rounded-field motion-colors hover:bg-base-300 min-h-11 px-1 text-end text-[1.625rem] font-semibold tabular-nums"
+                          aria-label={`${t("review.editValue", { label: labelOf(field), value })}${
+                            doubt ? `. ${t("review.inDoubt")}` : ""
+                          }`}
+                          disabled={disabled}
+                          data-scan-value={key}
+                          onClick={() => setTyping((now) => ({ ...now, [key]: value }))}
+                        >
+                          {value}
+                        </button>
+                      )}
+                      {unit && <span className="text-muted text-sm">{unit}</span>}
+                    </span>
                   </div>
                   {said ? (
                     <p className="text-error pb-1 text-sm" role="alert" data-scan-refused={key}>
