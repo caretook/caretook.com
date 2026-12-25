@@ -5,6 +5,7 @@ import type { ScanRow } from "./target";
 
 import { LAB_TEXT_LIMITS as LAB_VALUE_LIMITS } from "./labLimits";
 import { holdsTestWord, isKnownTest, isWhollyTest } from "./labTests";
+import { unitMisfits } from "./labUnits";
 import { printedDay } from "./medicationRules";
 import { columnAt, columnsOf, foldHead } from "./pageColumns";
 import { pageRows } from "./pageRows";
@@ -3920,6 +3921,15 @@ function readRows(rows: readonly PageRow[]): ScanRow<LabKey>[] {
       if (dayOffer) row.reading = { ...row.reading, values: { ...row.reading.values, dayOffer } };
     }
   }
+  // A unit that can't be its test's shows a value read beside the wrong test: that row is for a look, and where
+  // two rows of a page do it, the whole page's rows may stand a row off.
+  const misfits = found.filter(
+    ({ reading: { values } }) => !!values.name && !!values.unit && unitMisfits(values.name, values.unit),
+  );
+  for (const row of misfits) if (row.doubt !== "past") doubt(row, "unit");
+  for (const page of new Set(misfits.map((row) => pageOf(row.at))))
+    if (misfits.filter((row) => pageOf(row.at) === page).length >= 2)
+      for (const row of found) if (pageOf(row.at) === page && !row.doubt) row.doubt = "unsure";
   return found
     .filter((row) => !row.table || !logs.has(row.table))
     .sort((a, b) => a.at - b.at)
