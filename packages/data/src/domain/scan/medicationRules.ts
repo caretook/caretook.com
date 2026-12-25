@@ -319,11 +319,7 @@ const BY_MOUTH = /^(?:oral|orally|mouth|boca)$/;
 const formIn = (text: string) => {
   const said = words(foldSearchText(text).replace(FILLED_CAPSULE, " capsule "));
   const forms = new Set(said.flatMap((word) => formOf(word) ?? []));
-  if (
-    forms.has("liquid") &&
-    said.some(givenBy) &&
-    !said.some((word) => BY_MOUTH.test(word))
-  )
+  if (forms.has("liquid") && said.some(givenBy) && !said.some((word) => BY_MOUTH.test(word)))
     forms.delete("liquid");
   if (forms.has("inhaler")) forms.delete("other");
   return forms.size === 1 ? [...forms][0] : undefined;
