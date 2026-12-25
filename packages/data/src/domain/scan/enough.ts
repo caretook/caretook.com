@@ -4,10 +4,22 @@ import type { Reading, ScanField } from "./target";
 export const TURN_AFTER_MS = 3000;
 
 /**
- * What a live scan says of how far it is: turn it a little more; there is enough; or `check`, it has read all
- * it can and a "?" is left for the person (stop turning: more of it has not helped).
+ * What a live scan says of how far it is: turn it a little more; there is enough; `check`, it has read all
+ * it can and a "?" is left for the person (stop turning: more of it has not helped); or `missing`, it has stopped
+ * with a needed field still empty, since nothing more was coming.
  */
-export type ScanCue = "turn" | "enough" | "check";
+export type ScanCue = "turn" | "enough" | "check" | "missing";
+
+/**
+ * From this long after the first field is read a scan stops once nothing new has come for `QUIET_MS`: on real
+ * bottles little got better after it (the user: "we don't seem to get much better data after 3 seconds, but it
+ * can take 2 or 3 times that to show the \"we've read all we can").
+ */
+export const STOP_AFTER_MS = 3000;
+/** Nothing new: no value or doubt changed, and no word came that the scan hadn't seen. */
+export const QUIET_MS = 1000;
+/** A scan still getting something new (a bottle being turned) stops by itself all the same after this long. */
+export const STOP_AT_MOST_MS = 8000;
 
 /**
  * Whether every field the form most needs has a value the reading doesn't doubt. A target that marks none
@@ -105,6 +117,9 @@ export type Cued = {
   ended: boolean;
   /** What it said at the last read: a buzz comes with each new word to stop. */
   said: ScanCue | null;
+  /** Everything read, as it last was, and when it last changed or a word not seen before came. */
+  all: string;
+  newSince: number;
   /**
    * The person went on scanning after a word to stop (`readOn`): when, and the needed values and doubts there
    * were then. It says to stop again only over something new, or after a while.
@@ -119,19 +134,27 @@ export const NOT_CUED: Cued = {
   cutSince: null,
   ended: false,
   said: null,
+  all: "",
+  newSince: 0,
 };
 
 /**
  * A live scan's cue after the reading at `at` (milliseconds on the scan's own clock): what it remembers now,
  * the word to show (`shows`), and whether that word is a new one to stop at (`stops`: the buzz).
+ * `fresh`: words the scan hadn't seen came since the last reading (the bottle is being turned).
+ *
+ * It stops (`enough`, `check` or `missing`, by what it has) from `STOP_AFTER_MS` once nothing new came for
+ * `QUIET_MS`, and at `STOP_AT_MOST_MS` whatever comes; gone on with by the person, both count from there.
  */
 export function cueStep<Key extends string>(
   fields: readonly ScanField<Key>[],
   reading: Reading<Key>,
   was: Cued,
   at: number,
+  fresh = false,
 ): { cued: Cued; shows: ScanCue | null; stops: boolean } {
   const needed = JSON.stringify(fields.map(({ key, needed }) => needed && reading.values[key]));
+  const all = JSON.stringify([reading.values, reading.doubt ?? []]);
   const cued: Cued = {
     firstRead:
       was.firstRead ??
@@ -142,14 +165,31 @@ export function cueStep<Key extends string>(
     cutSince: needsTurn(fields, reading) ? (was.cutSince ?? at) : null,
     ended: was.ended,
     said: null,
+    all,
+    newSince: all === was.all && !fresh ? was.newSince : at,
     ...(was.readOn && { readOn: was.readOn }),
   };
-  const asked = cueFor(fields, reading, {
+  const today = cueFor(fields, reading, {
     sinceFirstReadMs: cued.firstRead === null ? null : at - cued.firstRead,
     shownTurn: cued.turn !== null,
     steadyMs: at - cued.neededSince,
     cutMs: cued.cutSince === null ? 0 : at - cued.cutSince,
   });
+  const from = cued.readOn?.at ?? cued.firstRead;
+  const over =
+    fields.some((field) => field.needed) &&
+    cued.firstRead !== null &&
+    from !== null &&
+    (at - from >= STOP_AT_MOST_MS || (at - from >= STOP_AFTER_MS && at - cued.newSince >= QUIET_MS));
+  const filled = fields.every(({ key, needed }) => !needed || reading.values[key] !== undefined);
+  const asked: ScanCue | null =
+    !over || today === "enough" || today === "check"
+      ? today
+      : hasEnough(fields, reading)
+        ? "enough"
+        : filled
+          ? "check"
+          : "missing";
   // Gone on with by the person: the same word over the same values would stop the scan the moment it went on.
   const on = cued.readOn;
   const nothingNew =

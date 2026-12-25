@@ -284,9 +284,14 @@ describe("the cue to turn it on", () => {
     capture.show(NUMBER_ONLY);
     await expect.poll(() => ticked().length).toBe(1);
     expect(cue()).toBe("");
-    await expect.poll(later).toBe("turn");
+    // Nothing more comes: it stops and says not all is read (the user: "it also waits too long").
+    await expect.poll(later).toBe("missing");
+    await expect.poll(() => capture.held).toBe(true);
     await expect.element(button("Done")).toBeEnabled();
 
+    // Gone on with, it says to turn; the rest comes, and it is enough.
+    await button("Keep scanning").click();
+    await expect.poll(cue).toBe("turn");
     capture.show(LABEL);
     await expect.poll(later).toBe("enough");
 
@@ -294,7 +299,7 @@ describe("the cue to turn it on", () => {
     await button("Start over").click();
     await expect.poll(ticked).toEqual([]);
     capture.show(NUMBER_ONLY);
-    await expect.poll(later).toBe("turn");
+    await expect.poll(later).toBe("missing");
     await button("Done").click();
     await expect.poll(drafts).toEqual([[{ rx: "6104427" }]]);
   });
@@ -379,7 +384,10 @@ describe("the cue to turn it on", () => {
     capture.show(NUMBER_ONLY);
     await expect.poll(() => ticked().length).toBe(1);
     const before = tall();
-    await expect.poll(later).toBe("turn");
+    await expect.poll(later).toBe("missing");
+    expect(tall()).toBe(before);
+    await button("Seguir escaneando").click();
+    await expect.poll(cue).toBe("turn");
     expect(tall()).toBe(before);
     capture.show(LABEL);
     await expect.poll(later).toBe("enough");
