@@ -177,7 +177,6 @@ describe("a page with a line or a word no row took", () => {
     ["a page number", [...ROWS, "Page 1 of 2"]],
     ["a phone number", [...ROWS, "Pharmacy 555-555-0142"]],
     ["an address", [...ROWS, "100 Example St", "Springfield, EX 00000"]],
-    ["a time of day that heads its rows", ["Morning", ...ROWS]],
     [
       "a form's word or a number that went into no value",
       [ROWS[0]!, ROWS[1]!, "Metformin 500 mg oral tablet", ROWS[3]!],

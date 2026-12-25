@@ -536,17 +536,26 @@ const plainTitle = (text: string) => {
   const fold = (part: string) => foldSearchText(part.replace(/['’]s$/iu, ""));
   const known = (part: string) => {
     const word = fold(part);
+    // A day of the week over rows says how often ("Sunday meds"): never plain.
+    if (WEEKDAYS.has(word) || WEEKDAYS.has(word.replace(/s$/, ""))) return false;
     return HEADING_PLAIN.has(word) || CALENDAR.has(word) || CALENDAR.has(word.replace(/s$/, ""));
   };
-  return wordsIn(text).every(known);
+  const parts = wordsIn(text);
+  // A number with no word may be an hour.
+  return (parts.length > 0 || !/\d/.test(text)) && parts.every(known);
 };
 
 /** How many times in a day or a week, said outright: twice on one row is two answers. */
 const TIMES_A_DAY =
   /(?<![\p{L}])(?:once|twice|\d+\s*(?:times|x|veces)|una vez|dos veces)\s+(?:(?:a|per|each|every|al|por)\s+)?(?:day|daily|week|weekly|d[ií]a|semana)(?![\p{L}])/giu;
+const WEEKDAYS = new Set(
+  "monday tuesday wednesday thursday friday saturday sunday lunes martes miercoles jueves viernes sabado domingo".split(
+    " ",
+  ),
+);
 /** A word for whose list it is. */
 const OWNER =
-  /(?<![\p{L}])(?:mum|mom|mama|mami|mother|dad|papa|papi|father|grandma|grandpa|granny|nana|abuela|abuelo)(?:['’]?s)?(?![\p{L}])/iu;
+  /(?<![\p{L}])(?:my|your|his|her|our|their|mi|mis|su|sus|mum|mom|mama|mami|mother|dad|papa|papi|father|grandma|grandpa|granny|nana|abuela|abuelo)(?:['’]?s)?(?![\p{L}])/iu;
 
 /** What a short line says the rows under it are, or null when it's no heading. */
 const headingOf = (row: PageRow): Part | null => {
@@ -2787,8 +2796,11 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
         if (part === "allergies" || kind === "allergies") allergic.push({ page: pageOf(one.other), said });
         const harmless =
           !!table ||
-          // A heading that names medicines is harmless only where it says no more than that.
-          (kind !== null && (kind !== "medicines" || isPlainHeading(said.replace(LEAD, "")))) ||
+          // A heading that names medicines is harmless only where it says no more than that; one of another
+          // part only where it speaks of no medicine on its own line ("History: came off the atorvastatin").
+          (kind === "medicines" && isPlainHeading(said.replace(LEAD, ""))) ||
+          (kind === "allergies" && !saysChange(said) && !POINTS.test(said)) ||
+          (kind !== null && kind !== "medicines" && kind !== "allergies" && !speaks) ||
           pageNote(said) ||
           (asides.has(one.other) && !loud.has(one.other)) ||
           ((outside.has(one.other) || part === "other") &&
@@ -2797,8 +2809,10 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
             !speaks) ||
           // What someone is allergic to is no row's, unless it says a change or a strength ("Warfarin now 2.5 mg").
           (part === "allergies" && !saysChange(said) && !POINTS.test(said) && strengthIn(said) === null) ||
-          !/\p{L}{2}/u.test(said) ||
-          TIME_HEAD.test(words(said).join(" ")) ||
+          // A rule or a mark; a number alone may be an hour ("9a", "20").
+          (!/\p{L}{2}/u.test(said) && !/\d/.test(said)) ||
+          // A time of day is harmless where it heads its rows and they wait on it; alone it says when, unread.
+          timeHeads.has(one.other) ||
           columnName(said) ||
           reachOnly(said, listed) ||
           // A short title over the page's first medicine.
@@ -2813,7 +2827,7 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
             !words(said).some(listed) &&
             // And every word of it is a title's own: "Throw away" over a list says what no rule reads.
             isPlainHeading(said.replace(LEAD, "")));
-        if (harmless && OWNER.test(said)) owners.add(said.trim());
+        if (harmless && kind !== "allergies" && kind !== "other" && OWNER.test(said)) owners.add(said.trim());
         if (!harmless) {
           untie(pageOf(one.other), "unread", said);
           // A line that names a medicine and is no row's own speaks of that medicine: never an aside. Nor is a
@@ -2864,6 +2878,18 @@ export function medicationPage(text: ScanText, lists: ListLists, today: string):
     if (part === "other") continue;
     const block = read(one.entry, header);
     const { values } = block.reading;
+    // A time of day, a day of the week or a bare number on a line of its own under a medicine may head the rows
+    // that follow ("Bedtime:", "20", "Sundays"): when they are taken is unread, and the page waits.
+    for (const row of one.entry.slice(1)) {
+      const alone = words(row.text).join(" ");
+      if (
+        row.cells.length === 1 &&
+        (TIME_HEAD.test(alone) || /^\d{1,4}\p{L}?$/u.test(alone) || WEEKDAYS.has(alone.replace(/s$/, "")))
+      ) {
+        untie(on, "unread", row.text);
+        firm.add(on);
+      }
+    }
     // A status column ties each state to its row only where every cell of it was read.
     if (header?.some(({ kind }) => kind === "status") && (!block.statusRead || block.statusUnread))
       untie(on, "state", one.entry.map((row) => row.text).join(" "));

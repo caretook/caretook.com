@@ -452,7 +452,44 @@ describe("a list of more than one page or person", () => {
     expect(rows.filter(({ doubt }) => !doubt)).toEqual([]);
   });
 
+  it("ticks nothing where one list is mine and the other is someone's", () => {
+    expect(sure("My meds", ...KEPT, "Mom's meds", KEPT[0]!, "Warfarin 5 mg - 1 tablet daily")).toEqual([]);
+  });
+
   it("ticks nothing where two people's lists stand on one page", () => {
     expect(sure("Mom's meds", ...KEPT, "Dad's meds", KEPT[0]!, "Warfarin 5 mg - 1 tablet daily")).toEqual([]);
   });
+});
+
+describe("a note that opens as a part of the page and says a change on its own line", () => {
+  it.each([
+    "History: came off the atorvastatin in June",
+    "Procedure 12/5: skip warfarin",
+    "Labs 11/3: kidneys worse, no more metformin",
+    "Appointment 12/3 Dr. Sato: no more atorvastatin",
+    "History: came off the cholesterol pill in June",
+    "Resultados: bajar la warfarina a la mitad",
+  ])("%j keeps no tick", (note) => {
+    expect(sure(...THREE, "Warfarin 5 mg - 1 tablet daily", note)).toEqual([]);
+  });
+});
+
+describe("a time or a day over rows that nothing else heads", () => {
+  it("a time of day alone at the top leaves its rows for a look", () => {
+    expect(sure("Morning", ...THREE)).toEqual([]);
+  });
+
+  it.each(["Bedtime:", "PM", "Evening", "9p", "20", "Sunday meds", "Medicamentos del lunes", "Mondays"])(
+    "%j alone leaves the rows under it for a look",
+    (head) => {
+      const under = [
+        "Simvastatin 20 mg - take 1 tablet once daily",
+        "Alendronate 70 mg - 1 tablet in the morning",
+      ];
+      const rows = rowsOf("Medications", ...KEPT, head, ...under);
+      expect(
+        rows.filter(({ doubt, source }) => !doubt && under.some((line) => source.includes(line))),
+      ).toEqual([]);
+    },
+  );
 });
