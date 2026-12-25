@@ -1232,6 +1232,14 @@ const housePharmacies = (rows: readonly Row[]) =>
 const DESCRIBES =
   /\b\w*[np]ted\s+with\b|\b(?:imprint(?:ed)?|round|oval|oblong|shaped?|colou?r(?:ed)?|scored|side\s*[12]|white|yellow|pink|blue|green|orange|peach|tan|brown|purple|gr[ae]y|redond[oa]|blanc[oa])\b/i;
 
+/**
+ * A maker's package says how much it holds ("NET WT 30 g", "Net Contents 8.5 g", "2.5 mL Sterile") and what each
+ * gram is made of ("Each gram contains 1 mg …"): rows that give no strength and no name. What each tablet, capsule
+ * or puff contains is the strength itself.
+ */
+const PACKAGE_HOLDS =
+  /\bnet\s+(?:wt|weight|contents?|vol(?:ume)?)\b|^\W*\d+(?:\.\d+)?\s*(?:g|ml|oz)\s+sterile\b|\beach\s+(?:gram|g)\b.*\bcontains?\b|\bcada\s+gramo\s+contiene\b/i;
+
 /** What a label puts before the medicine's name. */
 const NAME_LABEL = /^\W*(?:drug|medication|medicine|med|product|medicamento)(?:\s+name)?\s*:\s*/i;
 
@@ -1370,7 +1378,7 @@ const namesIn = (
     }
     // Read beside a strength but not known: shown as read. The line above may be a person's name, so it needs
     // to be near a medicine's.
-    if (strengthIn(line) && !OTHER_LINE.test(line) && !DESCRIBES.test(line)) {
+    if (strengthIn(line) && !OTHER_LINE.test(line) && !DESCRIBES.test(line) && !PACKAGE_HOLDS.test(line)) {
       const { text } = nameOn(line, matchName);
       const over = lines[i - 1] ?? "";
       const above = DESCRIBES.test(over) ? "" : nameOn(over, matchName).text;
@@ -1843,11 +1851,15 @@ export function readLabel(
   const rank = (line: string) =>
     isName(line) || nearName?.(lead(line)) ? 2 : isDrugLine(line) || named(line) ? 1 : 0;
   const anyStrength = [...drugs.map(({ line }) => line), ...rest.filter((line) => !OTHER_LINE.test(line))]
-    .filter((line, i, all) => all.indexOf(line) === i && !isPlaceRow(line, isName))
+    .filter(
+      (line, i, all) => all.indexOf(line) === i && !isPlaceRow(line, isName) && !PACKAGE_HOLDS.test(line),
+    )
     .sort((a, b) => rank(b) - rank(a) || heldFor(b) - heldFor(a))
     .map(strengthIn)
     .flatMap((found) => (found && found !== "open" ? [found.text] : []));
-  const nameRows = restLines.filter((line) => !OTHER_LINE.test(line.text) && !DESCRIBES.test(line.text));
+  const nameRows = restLines.filter(
+    (line) => !OTHER_LINE.test(line.text) && !DESCRIBES.test(line.text) && !PACKAGE_HOLDS.test(line.text),
+  );
   const leading = nameRows.map((line) => matchName(lead(line.text)) ?? undefined);
   // A name's row cut by the edge of view or read a letter off, the longest seen first: the name shows before its
   // row is read whole, and the whole row's name then stands.
@@ -1943,7 +1955,7 @@ export function readLabel(
     );
   };
   const fromDrugRow = rest
-    .filter((line) => !isPlaceRow(line, isName) && sureOf(line))
+    .filter((line) => !isPlaceRow(line, isName) && !PACKAGE_HOLDS.test(line) && sureOf(line))
     .map(strengthIn)
     .flatMap((found) => (found && found !== "open" ? [found.text] : []));
   const namedDate = longest(fillDates.found, fillDates.rows);

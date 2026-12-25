@@ -1806,6 +1806,34 @@ describe("medicationTarget's rules, filling first: what reads whole is not asked
     // Never a number with no form after it on a row that isn't the medicine's.
     expect(doubted("EXAMPLOZOLE HCL", "ANYTOWN 27 G", "TAKE 1 DAILY")).toContain("strength");
   });
+
+  // A maker's package says how much it holds and what each gram is made of: neither is the strength (flow2).
+  it.each([
+    [["LISINOPRIL", "INHALATION AEROSOL", "90 MCG PER ACTUATION", "NET CONTENTS 8.5 G"], "90 mcg"],
+    [["LISINOPRIL", "OPHTHALMIC SOLUTION", "0.005%", "2.5 ML STERILE"], "0.005%"],
+    [["NET WT 30 G", "LISINOPRIL", "CREAM USP, 0.1%", "EACH GRAM CONTAINS 1 MG LISINOPRIL"], "0.1%"],
+  ])("reads the strength of a package %j, not what it holds", (rows, strength) => {
+    const reading = filled(...rows);
+    expect(reading.values).toMatchObject({ name: "Lisinopril", strength });
+    expect(reading.values.nameRead).toBeUndefined();
+  });
+
+  it("reads a concentration that ends its row with 'sterile' as the strength", () => {
+    expect(filled("LISINOPRIL", "5 MG/5 ML STERILE", "NET CONTENTS 100 ML").values.strength).toBe(
+      "5 mg/5 mL",
+    );
+  });
+
+  it("reads what each tablet contains as the strength, beside what the package holds", () => {
+    expect(filled("LISINOPRIL", "EACH TABLET CONTAINS 10 MG", "NET WT 30 G").values.strength).toBe("10 mg");
+  });
+
+  it("still reads a pharmacy label's strength by weight or volume", () => {
+    expect(filled("LISINOPRIL 2.5 ML", "TAKE 1 TABLET BY MOUTH ONCE DAILY").values.strength).toBe("2.5 mL");
+    expect(filled("LISINOPRIL CREAM 30 G", "APPLY TO THE AFFECTED AREA TWICE DAILY").values.strength).toBe(
+      "30 g",
+    );
+  });
 });
 
 describe("medicationTarget's rules, filling first: what a small shop prints", () => {
