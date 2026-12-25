@@ -1,5 +1,5 @@
 import type { MedicationType, NewMedicationDraft } from "@caretook/data/schema";
-import type { ActionResult, CreateResult, FieldIssue } from "~/lib/core/api";
+import type { ActionResult, CreateResult, FieldIssue, SavedBeside } from "~/lib/core/api";
 import type { LocalPass } from "~/lib/medications/medicationPasses.sync";
 import type { IntervalAnchors } from "~/lib/medications/medicationFormData";
 import type { LocalMedication, MedicationNameRow } from "~/lib/medications/medications.sync";
@@ -143,7 +143,8 @@ export function MedicationForm({
   /** Adding: a label scanned elsewhere (Jot), which the form starts filled from, marked as any scan's. */
   handed?: ScannedMedication | null;
   /** After a save; adding one passes the new medication's id. The form itself never navigates. */
-  onDone: (id?: string) => void;
+  /** `entry`: the "started" entry a new medication was saved with. `beside`: what the save made beside the two. */
+  onDone: (id?: string, entry?: string, beside?: SavedBeside) => void;
   /** Adding: a scanned list's medications were saved, and the form holds nothing of the person's to keep. */
   onScanned?: () => void;
   /** Without it there's no Cancel (the setup pages' form stays on its page). */
@@ -278,7 +279,8 @@ export function MedicationForm({
     if (fetcher.state !== "idle" || !fetcher.data || handled.current === fetcher.data) return;
     handled.current = fetcher.data;
     if (fetcher.data.ok) {
-      onDone("id" in fetcher.data ? fetcher.data.id : undefined);
+      if ("id" in fetcher.data) onDone(fetcher.data.id, fetcher.data.entry, fetcher.data.beside);
+      else onDone();
       return;
     }
     const form = formRef.current;

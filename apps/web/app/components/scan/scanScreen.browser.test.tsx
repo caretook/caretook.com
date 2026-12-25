@@ -157,11 +157,15 @@ describe("the camera", () => {
     await expect.poll(() => capture.running).toBe(true);
     capture.show(LABEL);
     await expect.poll(() => ticked().length).toBe(2);
+    expect(document.querySelector("[data-scan-band]")).not.toBeNull();
     capture.end("left");
     await expect.element(page.getByText(/^The scan stopped when you left the app/)).toBeVisible();
     expect(ticked()).toEqual([]);
+    // No camera, so no word of how to hold it over where its picture was: the line under says what happened.
+    expect(document.querySelector("[data-scan-band]")).toBeNull();
     await button("Start over").click();
     await expect.poll(() => capture.starts).toBe(2);
+    await expect.poll(() => document.querySelector("[data-scan-band]")).not.toBeNull();
   });
 
   test("a refused camera says so, with the way to the phone's settings", async () => {
@@ -295,7 +299,28 @@ describe("the cue to turn it on", () => {
     await expect.poll(drafts).toEqual([[{ rx: "6104427" }]]);
   });
 
-  // The person's eyes are on the bottle, so the word to stop buzzes. And it stops: a real bottle scanned on past
+  // A "?" that comes and goes while the bottle turns reads as a fault: on the user's own scans most went by
+  // themselves before the scan said to stop (part 41).
+  test("a value in doubt is still being read while the camera runs, and is asked about once the scan says to stop", async () => {
+    const DOUBTED: typeof TARGET = {
+      ...NEEDS,
+      read: (text) => {
+        const reading = TARGET.read(text);
+        return { ...reading, doubt: reading.values.rx ? ["rx"] : [] };
+      },
+    };
+    const states = () =>
+      [...document.querySelectorAll("[data-scan-field]")].map((row) => row.getAttribute("data-scan-field"));
+    await open("ios", DOUBTED);
+    await expect.poll(() => capture.running).toBe(true);
+    capture.show(NUMBER_ONLY);
+    await expect.poll(states).toEqual(["reading", "waiting"]);
+
+    capture.show(LABEL);
+    await expect.poll(later).toBe("check");
+    await expect.poll(states).toEqual(["doubt", "read"]);
+  });
+
   // "enough" had another row's words joined onto a value that was right (B-3624).
   test("enough buzzes and the scan reads no more: what comes into view after changes nothing Done hands over", async () => {
     let count = "30";
@@ -390,6 +415,21 @@ describe("a photo or a PDF", () => {
     expect(capture.running).toBe(false);
     await button("Done").click();
     await expect.poll(drafts).toEqual([[{ rx: "6104427", count: "30" }]]);
+  });
+
+  // No camera is reading on: what a photo's reading doubts is asked about at once (part 41).
+  test("asks at once about a value its reading doubts", async () => {
+    await open("ios", {
+      ...TARGET,
+      read: (text) => ({ ...TARGET.read(text), doubt: TARGET.read(text).values.rx ? ["rx"] : [] }),
+    });
+    capture.still = { ...textOf(LABEL), pages: 1, pagesRead: 1 };
+    pick(await photo());
+    await expect
+      .poll(() =>
+        [...document.querySelectorAll("[data-scan-field]")].map((row) => row.getAttribute("data-scan-field")),
+      )
+      .toEqual(["doubt", "read"]);
   });
 
   test("a file of a whole page is handed over as rows at once, its other readings with it", async () => {

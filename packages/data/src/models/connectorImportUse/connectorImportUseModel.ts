@@ -235,8 +235,8 @@ export const FOREIGN_KEY_USES: Record<ImportedTable, Record<string, ForeignKeyUs
   medTime: {},
 };
 
-/** The records asked about, as SQL parameters. */
-type Asked = { groupId: string; ids: SQL; times: SQL };
+/** The records asked about, as SQL parameters. `own`: rows holding a foreign key that are the import's own whatever their time, so no use of the record. */
+type Asked = { groupId: string; ids: SQL; times: SQL; own: SQL };
 
 /** A table's columns every row here has; `deletedAt` only where rows are soft-deleted. */
 const commonColumns = (table: PgTable) =>
@@ -253,7 +253,7 @@ const isLive = (table: PgTable) => {
 };
 
 /** The rows one foreign key finds on the records: each record's id, whether a row changes it and whether it needs it. */
-const rowsOf = (use: ForeignKeyUse, { groupId, ids, times }: Asked): SQL | null => {
+const rowsOf = (use: ForeignKeyUse, { groupId, ids, times, own }: Asked): SQL | null => {
   if (use.as === "ignored") return null;
   if (use.as === "document") {
     // Never by the document's own `updated_at`: compaction moves it.
@@ -274,7 +274,8 @@ const rowsOf = (use: ForeignKeyUse, { groupId, ids, times }: Asked): SQL | null 
         WHERE ${commonColumns(otherEnd.table).id} = ${otherEnd.column} AND ${isLive(otherEnd.table)})`
     : sql`true`;
   return sql`SELECT ${column} AS id, ${changed} AS changed, ${needed} AS needed FROM ${column.table}
-    WHERE ${row.groupId} = ${groupId} AND ${column} = ANY(${ids}) AND ${isLive(column.table)} AND ${otherLive}`;
+    WHERE ${row.groupId} = ${groupId} AND ${column} = ANY(${ids}) AND ${row.id} <> ALL(${own})
+      AND ${isLive(column.table)} AND ${otherLive}`;
 };
 
 /** The live rows that need the records where no foreign key alone says so: named inside JSON, or only in some state. */
@@ -328,7 +329,9 @@ const scheduledPasses = async (groupId: string, ids: readonly string[], tx: Tx) 
  * the records until `tx` ends. A new row with a foreign key to one waits for
  * the lock; a dose or a schedule, which names its record inside its JSON, does
  * not. A live record counts as naming one even when it is itself to be deleted:
- * delete what names a record before asking about it.
+ * delete what names a record before asking about it. `ownRows`: ids of link
+ * rows written after the import's calls that are still its own (a save's tags
+ * and conditions, which a device uploads after the record): no use.
  */
 export const useOf = async (
   groupId: string,
@@ -336,6 +339,7 @@ export const useOf = async (
   recordIds: readonly string[],
   importTimes: readonly string[],
   tx: Tx,
+  ownRows: readonly string[] = [],
 ): Promise<Map<string, ConnectorImportUse> | AppError> => {
   if (!recordIds.length) return new Map();
 
@@ -360,7 +364,12 @@ export const useOf = async (
   const needed = new Set<string>();
 
   // After the locks, in its own statement: it sees what committed while they were waited for.
-  const asked: Asked = { groupId, ids: sql`${sql.param(ids)}::uuid[]`, times };
+  const asked: Asked = {
+    groupId,
+    ids: sql`${sql.param(ids)}::uuid[]`,
+    times,
+    own: sql`${sql.param([...ownRows])}::uuid[]`,
+  };
   const found = [
     ...Object.values(FOREIGN_KEY_USES[tableName]).map((use) => rowsOf(use, asked)),
     JSON_NAMES[tableName]?.(asked),

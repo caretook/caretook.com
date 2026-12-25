@@ -32,13 +32,13 @@ export type Take = {
 };
 
 type Handle = { remove(): Promise<void> };
-type Ended = { take?: string; text?: string; floor?: number; why?: string };
+type Ended = { take: string; text?: string; floor?: number; why?: string };
 type DictationPlugin = {
   available(): Promise<{ able: boolean }>;
   start(options: { take: string; names: string[] }): Promise<void>;
   stop(options: { take: string }): Promise<{ text: string; floor: number }>;
   cancel(options: { take: string }): Promise<void>;
-  addListener(event: "preview", fn: (said: { take?: string; text: string }) => void): Promise<Handle>;
+  addListener(event: "preview", fn: (said: { take: string; text: string }) => void): Promise<Handle>;
   addListener(event: "ended", fn: (end: Ended) => void): Promise<Handle>;
 };
 

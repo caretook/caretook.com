@@ -81,6 +81,17 @@ describe("medicationTarget's rules", () => {
     });
   });
 
+  // A word a letter off a plain one is shown as the camera read it, never changed: "WHITE" is no "WHILE" (Codex).
+  it("fills directions as read, a word a letter off a plain one too, asked about with its row", () => {
+    for (const read of ["TAKE 1 TABLFT BY MOUTH ONCE DAILY", "APPLY TO WHITE PATCHES TWICE DAILY"]) {
+      const text = { lines: linesOf("LISINOPRIL 10 MG TABLET", read, "QTY: 30"), barcodes: [] };
+      const draft = target({}, true).toDraft(target({}, true).read(text), text);
+      expect(draft.directions).toBe(read);
+      expect(draft.from?.directions).toEqual([read]);
+    }
+    expect(directionsInDoubt("TAKE 1 TABLFT BY MOUTH ONCE DAILY")).toBe(true);
+  });
+
   it.each(SCAN_LABELS.map((label) => [label.id, label] as const))(
     "shows no row of label %s that fed no value, and each shown row is the label's own",
     (_, label) => {
@@ -1745,6 +1756,17 @@ describe("medicationTarget's rules, filling first: what reads whole is not asked
     expect(doubted("LISINOPRIL 10 MG TABLET", directions, "QTY: 30")).toContain("directions");
   });
 
+  // A word a letter off a plain one is asked about and never changed: a right word may stand a letter from one.
+  it.each([
+    "TAKE 1 TABLFT BY MOUTH ONCE DAILY",
+    "TAKE 1 TABLET BY MOUTH ONCE DAlLY",
+    "take 1 capsvle by mouth twice daily",
+  ])("leaves %s as read, and asks", (read) => {
+    const reading = filled("LISINOPRIL 10 MG TABLET", read, "QTY: 30");
+    expect(reading.values.directions).toBe(read);
+    expect(reading.doubt).toContain("directions");
+  });
+
   it("asks about directions where most words are unknown ones, or one is a plain word a letter off", () => {
     expect(directionsInDoubt("TAKE 1 ZORBLAT QUIBBLE FLARN WUGGET DAILY")).toBe(true);
     expect(directionsInDoubt("TAKE 1 TABLET BY MOUTH EVERY MORNIMG")).toBe(true);
@@ -1759,6 +1781,9 @@ describe("medicationTarget's rules, filling first: what reads whole is not asked
       "TAKE OME TABLET BY MOUTH DAILY",
     ])
       expect(directionsInDoubt(text), text).toBe(true);
+    // A whole four-letter word a letter from a plain one is itself: no camera takes those letters for each other.
+    for (const word of "FOOT COLD SORE CALF BONE MOOD MOLE SIZE TAPE DIET CALM FEAR".split(" "))
+      expect(directionsInDoubt(`APPLY TO THE AREA TWICE DAILY FOR ${word}`), word).toBe(false);
     // A whole three-letter word is none.
     expect(directionsInDoubt("APPLY TO THE LEG TWICE DAILY")).toBe(false);
     expect(directionsInDoubt("TAKE 1 TABLET BY MOUTH EVERY MORNING FOR HICCUPS")).toBe(false);
@@ -1780,6 +1805,34 @@ describe("medicationTarget's rules, filling first: what reads whole is not asked
     expect(under.doubt ?? []).not.toContain("strength");
     // Never a number with no form after it on a row that isn't the medicine's.
     expect(doubted("EXAMPLOZOLE HCL", "ANYTOWN 27 G", "TAKE 1 DAILY")).toContain("strength");
+  });
+
+  // A maker's package says how much it holds and what each gram is made of: neither is the strength (flow2).
+  it.each([
+    [["LISINOPRIL", "INHALATION AEROSOL", "90 MCG PER ACTUATION", "NET CONTENTS 8.5 G"], "90 mcg"],
+    [["LISINOPRIL", "OPHTHALMIC SOLUTION", "0.005%", "2.5 ML STERILE"], "0.005%"],
+    [["NET WT 30 G", "LISINOPRIL", "CREAM USP, 0.1%", "EACH GRAM CONTAINS 1 MG LISINOPRIL"], "0.1%"],
+  ])("reads the strength of a package %j, not what it holds", (rows, strength) => {
+    const reading = filled(...rows);
+    expect(reading.values).toMatchObject({ name: "Lisinopril", strength });
+    expect(reading.values.nameRead).toBeUndefined();
+  });
+
+  it("reads a concentration that ends its row with 'sterile' as the strength", () => {
+    expect(filled("LISINOPRIL", "5 MG/5 ML STERILE", "NET CONTENTS 100 ML").values.strength).toBe(
+      "5 mg/5 mL",
+    );
+  });
+
+  it("reads what each tablet contains as the strength, beside what the package holds", () => {
+    expect(filled("LISINOPRIL", "EACH TABLET CONTAINS 10 MG", "NET WT 30 G").values.strength).toBe("10 mg");
+  });
+
+  it("still reads a pharmacy label's strength by weight or volume", () => {
+    expect(filled("LISINOPRIL 2.5 ML", "TAKE 1 TABLET BY MOUTH ONCE DAILY").values.strength).toBe("2.5 mL");
+    expect(filled("LISINOPRIL CREAM 30 G", "APPLY TO THE AFFECTED AREA TWICE DAILY").values.strength).toBe(
+      "30 g",
+    );
   });
 });
 

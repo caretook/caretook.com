@@ -120,10 +120,37 @@ const soundsOf = (letters: string) => {
 type Found = { start: number; end: number; names: string[]; off: number; words: number };
 
 /**
- * The doubts about a heard line. `parts` is the parser's reading of the same text with the same context.
- * Call it only for text that came from the microphone.
+ * The doubts about heard text. `read` is the parser's reading of a line with the same context. Call it only
+ * for text that came from the microphone: `from` is where the heard words begin, and no line before it is
+ * doubted.
+ *
+ * Each line is an entry of its own, read and doubted by itself: a medicine named in one line says nothing of
+ * a dose in another. Any heard line may be cut off, each take ending one; it is said once.
  */
 export const heardDoubts = (
+  text: string,
+  read: (line: string) => readonly QuickEntryPart[],
+  context: QuickEntryContext,
+  from = 0,
+): HeardDoubt[] => {
+  const doubts: HeardDoubt[] = [];
+  let cutOff = false;
+  let at = 0;
+  for (const line of text.split("\n")) {
+    const start = at;
+    at += line.length + 1;
+    if (start < from || !line.trim()) continue;
+    for (const doubt of lineDoubts(line, read(line), context)) {
+      if (doubt.kind === "cutOff") cutOff = true;
+      else if (doubt.kind === "noMedicine") doubts.push({ ...doubt, at: doubt.at + start });
+      else doubts.push({ ...doubt, start: doubt.start + start, end: doubt.end + start });
+    }
+  }
+  if (cutOff) doubts.push({ kind: "cutOff" });
+  return doubts;
+};
+
+const lineDoubts = (
   text: string,
   parts: readonly QuickEntryPart[],
   context: QuickEntryContext,
