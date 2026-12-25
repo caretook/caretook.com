@@ -32,6 +32,11 @@ const NO_PAUSE = { since: 0, stood: 0, missed: null };
 
 /** With next to nothing in view for this long, the last thing scanned has gone: what comes next is new. */
 const CLEAR_MS = 1500;
+/**
+ * With words in view for this long and nothing that says they are the last thing scanned, they are read: a scan
+ * never waits without end on a value that tells (a second bottle of one medicine, its number turned away).
+ */
+const OPEN_MS = 2000;
 /** This many of a label's fields read say it is a label. */
 const LABEL_FIELDS = 2;
 /** What the camera may be shown: a label it follows, or a page a photo reads. */
@@ -47,7 +52,15 @@ const codeOf = ({ kind, value }: ScanText["barcodes"][number]) => `${kind} ${val
  * that say which record it was. It is judged by those, never by words in common: two bottles of one pharmacy
  * share most of theirs.
  */
-type Last = { barcodes: Set<string>; record: Words["values"]; clearSince: number | null };
+type Last = {
+  barcodes: Set<string>;
+  record: Words["values"];
+  /** Since when next to nothing is in view, and since when words are: by the clock, not the scan's own. */
+  clearSince: number | null;
+  wordsSince: number | null;
+  /** Nothing told in time, so what is in view shows: it is still wiped if it turns out to be the last one. */
+  open: boolean;
+};
 const alike = (a: string | undefined, b: string | undefined) =>
   a?.trim().toLowerCase() === b?.trim().toLowerCase();
 /**
@@ -128,6 +141,29 @@ export function useScan<Kind extends string>({
    * nothing seen later changes it. The clock stands as for the page's question; "Keep scanning" reads on.
    */
   const [resting, setResting] = useState(false);
+  /**
+   * Whether the phone's camera is held, as it is now: a tick, or a hand-over that began before the scan said to
+   * stop, runs between renders, and one that went by `resting` left the camera held with nothing to free it
+   * (B-3834: "it jammed up after 5 readings and wouldn't scan anymore").
+   */
+  const atRest = useRef(false);
+  const rest = (on: boolean) => {
+    if (atRest.current !== on) void holdCapture(on);
+    atRest.current = on;
+    setResting(on);
+  };
+  /** What the camera last said is in view: it says only what changed. */
+  const view = useRef<ScanText | null>(null);
+  /** The words this scan has seen, and whether one it hadn't came since the last reading: it is being turned. */
+  const words = useRef<{ seen: Set<string>; fresh: boolean }>({ seen: new Set(), fresh: false });
+  const see = (text: ScanText) => {
+    for (const word of wordsOf(text)) {
+      if (words.current.seen.has(word)) continue;
+      words.current.seen.add(word);
+      words.current.fresh = true;
+    }
+    live.current.see(text, now());
+  };
   const now = () => performance.now() - pause.current.stood;
   /** A file's record shows, for Done to hand over. */
   const [hasFile, setHasFile] = useState(false);
@@ -161,6 +197,7 @@ export function useScan<Kind extends string>({
   const forget = () => {
     turn.current++;
     live.current = liveReading<string>(followed?.target.knowsWord);
+    words.current = { seen: new Set(), fresh: false };
     file.current = null;
     pdf.current = null;
     held.current = null;
@@ -172,30 +209,43 @@ export function useScan<Kind extends string>({
     setLines([]);
     setFileNote(null);
     setPage(null);
-    if (resting) void holdCapture(false);
-    setResting(false);
+    rest(false);
+    view.current = null;
     pause.current = NO_PAUSE;
     setHasFile(false);
     setTaken(false);
     setShown(followed);
   };
 
-  /** The same thing as the last scan is in view: nothing of it is read, and what comes next starts clean. */
-  const sameAgain = () => {
-    const was = last.current;
-    if (!was) return;
-    was.clearSince = null;
+  /** A reading from nothing but what is in view now: what was gathered before is no part of it. */
+  const clean = () => {
     live.current = liveReading<string>(followed?.target.knowsWord);
     ticks.current = 0;
     cued.current = NOT_CUED;
     setCue(null);
     setReading(NOTHING);
+    words.current = { seen: new Set(), fresh: false };
+    if (view.current) see(view.current);
+  };
+  /** The same thing as the last scan is in view: nothing of it is read, and what comes next starts clean. */
+  const sameAgain = () => {
+    const was = last.current;
+    if (!was) return;
+    was.open = false;
+    // Seen this moment, it has not gone, and is no new thing: both clocks count from here.
+    if (was.wordsSince !== null) was.wordsSince = performance.now();
+    if (was.clearSince !== null) was.clearSince = performance.now();
+    clean();
     setNext(true);
   };
-  /** Whatever is in view from here on is the next one. */
+  /**
+   * Whatever is in view from here on is the next one. What was gathered while nobody knew whose it was is not
+   * read into it: the last bottle, still in view a moment, would lend the next one its directions.
+   */
   const nextOne = () => {
     last.current = null;
     setNext(false);
+    clean();
   };
 
   const { windowRef, state } = useCapture({
@@ -204,24 +254,28 @@ export function useScan<Kind extends string>({
     fast: LIVE_FAST,
     onText: (seen) => {
       // Between two scans nothing in view is either's.
-      if (resting || phase !== "live") return;
+      if (atRest.current || phase !== "live") return;
       const was = last.current;
+      // The last one's barcode is never the next one's.
+      const text = was
+        ? { ...seen, barcodes: seen.barcodes.filter((code) => !was.barcodes.has(codeOf(code))) }
+        : seen;
+      view.current = text;
       if (was) {
-        // Next to nothing in view for a while: the last one has gone, and whatever comes is new. So is anything
-        // with a barcode that one didn't have.
+        // Since when there is next to nothing in view, or words: the tick judges both by the clock, since an
+        // emptied view is said once and never again.
         const at = performance.now();
-        if (wordsOf(seen).length < FEW_WORDS) was.clearSince ??= at;
-        else was.clearSince = null;
-        const gone = was.clearSince !== null && at - was.clearSince >= CLEAR_MS;
-        if (gone || seen.barcodes.some((code) => !was.barcodes.has(codeOf(code)))) nextOne();
+        const few = wordsOf(seen).length < FEW_WORDS;
+        was.clearSince = few ? (was.clearSince ?? at) : null;
+        was.wordsSince = few ? null : (was.wordsSince ?? at);
+        // Anything with a barcode the last one didn't have is new.
+        if (text.barcodes.length) {
+          nextOne();
+          return setLines(text.lines);
+        }
       }
-      // Its barcode is never the next one's.
-      const text =
-        last.current && was
-          ? { ...seen, barcodes: seen.barcodes.filter((code) => !was.barcodes.has(codeOf(code))) }
-          : seen;
       if (page === "asked") return void (pause.current = { ...pause.current, missed: text });
-      live.current.see(text, now());
+      see(text);
       setLines(text.lines);
     },
     onEnded: (why) => {
@@ -232,30 +286,44 @@ export function useScan<Kind extends string>({
   const failed = stopped ?? (typeof state === "object" ? state.failed : null);
 
   const tick = useEffectEvent(() => {
-    if (!followed || page === "asked" || resting) return;
+    // Nor while a scan is handed over: a word to stop then would hold the camera the next scan needs.
+    if (!followed || phase !== "live" || page === "asked" || atRest.current) return;
     // A page by the person's own say: the camera reads nothing of it, a photo does.
     if (sorts && kind?.is === "page" && kind.byHand) return;
     const at = now();
     const next = live.current.read(followed.target, at);
     // After "Done, scan another": the last thing scanned, by a value that says which record it is, is never read
-    // again; what reads as another starts here; and until something tells, nothing shows.
+    // again; what reads as another starts clean, from the next tick; and until something tells, nothing shows,
+    // for a moment only (`OPEN_MS`).
     const was = last.current;
     if (was) {
+      const clock = performance.now();
       const verdict = against(followed.target.fields, was.record, next.values);
+      // Known for the last one, it is never gone: its number alone in view is few words, and is still it.
       if (verdict === "same") return sameAgain();
-      if (verdict !== "new") return;
-      nextOne();
+      // Next to nothing in view for a while: the last one has gone, and whatever comes is new.
+      if (!was.open && was.clearSince !== null && clock - was.clearSince >= CLEAR_MS) return nextOne();
+      if (verdict === "new") return nextOne();
+      if (!was.open) {
+        if (was.wordsSince === null || clock - was.wordsSince < OPEN_MS) return;
+        was.open = true;
+        setNext(false);
+      }
     }
     setReading((was) => (JSON.stringify(was) === JSON.stringify(next) ? was : next));
-    const step = cueStep(followed.target.fields, next, cued.current, at);
-    cued.current = step.cued;
-    if (step.stops) void buzz();
-    setCue(step.shows);
-    if (step.shows === "enough" || step.shows === "check") {
+    // No word, and no stop, over a reading nobody sees: its fields show only once it is known for a label.
+    const unseen = sorts && !kind && Object.keys(next.values).length < LABEL_FIELDS;
+    const step = unseen ? null : cueStep(followed.target.fields, next, cued.current, at, words.current.fresh);
+    if (step) {
+      words.current.fresh = false;
+      cued.current = step.cued;
+      if (step.stops) void buzz();
+      setCue(step.shows);
+    }
+    if (step?.shows && step.shows !== "turn") {
       // It stops here: a longer look only gives a worse reading the chance to unsettle a good one.
-      setResting(true);
+      rest(true);
       pause.current = { ...pause.current, since: performance.now(), missed: null };
-      void holdCapture(true);
       return;
     }
     // Two of its fields read: a label, surely enough to show them. It never goes dark again by itself.
@@ -308,7 +376,13 @@ export function useScan<Kind extends string>({
       (field) => (field.tells || field.marks) && again.record[field.key],
     );
     last.current = tellable
-      ? { barcodes: new Set(again.seen.barcodes.map(codeOf)), record: again.record, clearSince: null }
+      ? {
+          barcodes: new Set(again.seen.barcodes.map(codeOf)),
+          record: again.record,
+          clearSince: null,
+          wordsSince: null,
+          open: false,
+        }
       : null;
     setStopped(null);
     setPhase(followed ? "live" : "file");
@@ -354,9 +428,9 @@ export function useScan<Kind extends string>({
       setKind(sorts && !unsure ? { is: "page", byHand: false } : null);
       setTaken(true);
       if (!followed) return;
-      setResting(true);
+      rest(true);
       pause.current = { ...pause.current, since: performance.now(), missed: null };
-      return void holdCapture(true);
+      return;
     }
     file.current = { text, matches, photo };
     setHasFile(true);
@@ -410,8 +484,7 @@ export function useScan<Kind extends string>({
   const onward = (is: ScanKind | null) => {
     setTaken(false);
     setKind(is && sorts ? { is, byHand: true } : null);
-    if (resting) void holdCapture(false);
-    setResting(false);
+    rest(false);
     pause.current = NO_PAUSE;
   };
 
@@ -501,7 +574,7 @@ export function useScan<Kind extends string>({
       setPage("kept");
       if (sorts) setKind({ is: "label", byHand: true });
       if (!missed) return;
-      live.current.see(missed, now());
+      see(missed);
       setLines(missed.lines);
     },
     /** The scan said to stop and reads no more, its picture held. */
@@ -512,8 +585,7 @@ export function useScan<Kind extends string>({
       pause.current = { since: 0, stood: stood + performance.now() - since, missed: null };
       cued.current = readOn(cued.current, reading, now());
       setCue("turn");
-      setResting(false);
-      void holdCapture(false);
+      rest(false);
     },
     note,
     readFile,

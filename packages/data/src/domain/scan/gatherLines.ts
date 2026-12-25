@@ -135,7 +135,17 @@ export function gatherLines(state: Gathered, lines: readonly SeenLine[], at: num
   return { tracks, now: Object.fromEntries(lines.map((l) => [l.id, l.text])), at, drift };
 }
 
-const fold = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+// A live scan folds the same rows again at every look: each text's answer is kept, up to some thousands.
+const folds = new Map<string, string>();
+const fold = (text: string) => {
+  let folded = folds.get(text);
+  if (folded === undefined) {
+    if (folds.size >= 20000) folds.clear();
+    folded = text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+    folds.set(text, folded);
+  }
+  return folded;
+};
 
 /** `text` from its `from`th letter or digit on, its own spacing and marks kept. */
 const afterLetters = (text: string, from: number) => {

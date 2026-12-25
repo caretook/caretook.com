@@ -165,8 +165,7 @@ function Screen<Kind extends string>({
   const photoFirst = !hasCamera;
   // While the camera still reads and hasn't said to stop, a value in doubt is only not settled yet: the "?" means
   // "we looked, and aren't sure", so it comes once the looking is over (the user's "a little too careful").
-  const settling =
-    live && running && !(note.kind === "read" && (note.cue === "check" || note.cue === "enough"));
+  const settling = live && running && !(note.kind === "read" && !!note.cue && note.cue !== "turn");
   const read = shown && (
     <ul className="grid grid-cols-2 gap-x-4 gap-y-1" data-scan-fields="">
       {fields.map(({ key, unsureShows }) => (
@@ -732,8 +731,15 @@ const CUES = {
     icon: Check,
     weight: "font-semibold",
   },
+  // Stopped with something still to read: nothing is doubted, so no "?" and no amber (app-ux-review, m531).
+  missing: {
+    words: "notAll",
+    band: "bg-neutral/80 text-neutral-content",
+    icon: null,
+    weight: "font-semibold",
+  },
 } as const;
-const CUE_KEYS = ["turn", "check", "enough"] as const;
+const CUE_KEYS = ["turn", "check", "enough", "missing"] as const;
 
 /**
  * The band at the foot of the camera's picture, where the eye is: how to hold what is scanned, or what the scan

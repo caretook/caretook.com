@@ -10,8 +10,11 @@ import {
   hasEnough,
   needsTurn,
   NOT_CUED,
+  QUIET_MS,
   readOn,
+  STOP_AFTER_MS,
   STOP_AGAIN_AFTER_MS,
+  STOP_AT_MOST_MS,
   TURN_AFTER_MS,
   turnHelps,
 } from "./enough";
@@ -152,5 +155,58 @@ describe("a scan's cue over its readings", () => {
       "turn",
     ]);
     expect(over([ALL], on, stopped.at + 200).shown[0]!.shows).toBe("enough");
+  });
+
+  // The user, 2026-12-25: "we don't seem to get much better data after 3 seconds, but it can take 2 or 3 times
+  // that to show the \"we've read all we can".
+  /** The first word to stop: which, and how long after the first read. `fresh`: new words come until then (ms). */
+  const stopOf = (one: Reading<Key>, freshUntil = 0, then: Reading<Key> = one) => {
+    let cued = NOT_CUED;
+    for (let at = 0; at <= 20_000; at += 200) {
+      const step = cueStep(FIELDS, at < freshUntil ? one : then, cued, at, at > 0 && at < freshUntil);
+      cued = step.cued;
+      if (step.shows && step.shows !== "turn") return { says: step.shows, at, buzz: step.stops };
+    }
+    return null;
+  };
+
+  it("stops from 3 s once nothing new came for a second, by what it has: a doubt to check, or a needed field missing", () => {
+    expect(stopOf(DOUBTED)).toEqual({ says: "check", at: STOP_AFTER_MS, buzz: true });
+    expect(stopOf(PART)).toEqual({ says: "missing", at: STOP_AFTER_MS, buzz: true });
+  });
+
+  it("goes on while words it hadn't seen still come or a value changes, and stops a second after the last", () => {
+    expect(stopOf(PART, 5000)).toEqual({ says: "missing", at: 4800 + QUIET_MS, buzz: true });
+    // A value that came late counts as new too.
+    expect(stopOf(PART, 4000, DOUBTED)).toEqual({ says: "check", at: 4000 + QUIET_MS, buzz: true });
+  });
+
+  it("stops at 8 s whatever still comes", () => {
+    expect(stopOf(PART, 20_000)).toEqual({ says: "missing", at: STOP_AT_MOST_MS, buzz: true });
+  });
+
+  it("gone on with after a stop with a field missing, counts from there", () => {
+    const stopped = over(times(STOP_AFTER_MS / 200 + 1, PART));
+    expect(stopped.shown.at(-1)!.shows).toBe("missing");
+    const on = readOn(stopped.cued, PART, stopped.at);
+    // The missing value comes: enough, once it has stood its moment, with no wait for another three seconds.
+    expect(over(times(3, ALL), on, stopped.at + 200).shown.map(({ shows }) => shows)).toEqual([
+      "turn",
+      "turn",
+      "enough",
+    ]);
+    // Nothing comes: it says so again only after a while.
+    const same = over(times(STOP_AGAIN_AFTER_MS / 200 + 1, PART), on, stopped.at + 200).shown;
+    expect(same.slice(0, -2).every(({ shows }) => shows === "turn")).toBe(true);
+    expect(same.at(-1)!.shows).toBe("missing");
+  });
+
+  it("never stops a target that needs no field", () => {
+    let cued = NOT_CUED;
+    for (let at = 0; at <= 10_000; at += 200) {
+      const step = cueStep(NONE_NEEDED, PART, cued, at);
+      cued = step.cued;
+      expect(step.shows).toBeNull();
+    }
   });
 });
