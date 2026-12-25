@@ -1,5 +1,5 @@
 // Names the numbers the phone's own model listed off a photo of a blood pressure cuff's, pulse oximeter's,
-// thermometer's or scale's screen. The model is asked for a plain list, a number a line, three times; these rules say which number is
+// thermometer's or scale's screen. The model is asked for a plain list, a number a line, twice (a third ask caught no more on photos never seen before, and cost two seconds); these rules say which number is
 // which: a word printed beside a number names it first; a memory number, a clock, a date or a row the photo cut
 // off is no reading; numbers with no word are named by the kind's screen order, each inside a human range; a
 // line the model marked "?" (a number it could not read, as it is asked to) holds its place, and nothing from
@@ -7,13 +7,14 @@
 // of single digits is cut into numbers only when exactly one cut fits; one extra beside a cuff's whole reading
 // (a user or memory number) is dropped only when exactly one reading then fits. A point the answer left out of a
 // temperature is placed where the number then lies in a fever thermometer's range, which says its unit too
-// ("973" is 97.3); a temperature with no digit after its point ("102") may have dropped one, so it is given
-// but never as sure. A weight has one digit after its point unless the answer wrote more ("2507" is 250.7); a
+// ("973" is 97.3); a temperature with no digit after its point ("102") may have dropped one. A weight has one digit after its point unless the answer wrote more ("2507" is 250.7); a
 // whole weight with no point ("172") is given, never as sure; its unit is the one read beside it, never guessed
 // from its size.
 //
-// The asks together: a number is given as sure only when every answer names it the same. One case is given
-// with a mark to look at it: a temperature or a weight every answer names the same with no decimal. Anything else is left
+// The asks together: a number is given as sure only when every answer names it the same. Some are given with
+// a mark to look at them: every temperature (the model repeats a mistake in each ask, a digit said twice among
+// them, which is dropped), a weight every answer names the same with no decimal, and an oximeter's two numbers
+// where each could be the other and no printed word tells them apart. Anything else is left
 // empty for the person, never guessed. Nothing named here is saved unseen: each number is shown beside its
 // photo first.
 //
@@ -81,7 +82,7 @@ const LABELS: readonly (readonly [Label, RegExp])[] = [
   ["systolic", /sys/i],
   ["diastolic", /dia/i],
   ["spo2", /sp\s*[o0]\s*2|%|[o0]2/i],
-  ["heartRate", /pul|bpm|\/\s*min|heart|(^|[^a-z])(hr|pr)([^a-z]|$)/i],
+  ["heartRate", /pul|bpm|\/\s*min|heart|[♥❤♡]|(^|[^a-z])(hr|pr)([^a-z]|$)/i],
   ["F", /(°|º|deg[a-z]*)\s*f|(^|[^a-z])f([^a-z]|$)/i],
   ["C", /(°|º|deg[a-z]*)\s*c|(^|[^a-z])c([^a-z]|$)/i],
   ["lb", /(^|[^a-z])lbs?([^a-z]|$)/i],
@@ -159,6 +160,24 @@ export function nameAnswer(kind: DisplayKind, text: string): Named {
     (row) => row.label !== "memory" && row.label !== "time" && row.label !== "cutoff",
   );
   if (kind === "thermometer" || kind === "scale") return nameOne(kind, kept);
+  const named = nameWhole(kind, kept);
+  // An oximeter's two numbers with no printed word or heart sign beside either, where each could be the other:
+  // which is which rests on their order alone, so both are for the person to look at.
+  const { spo2, heartRate } = named.values;
+  const told = kept.some((row) => row.label === "spo2" || row.label === "heartRate");
+  if (kind === "oximeter" && !told && [spo2, heartRate].every((value) => either(value)))
+    return { ...named, unsure: ["spo2", "heartRate"] };
+  return named;
+}
+
+/** Whether a number could be an oximeter's oxygen or its pulse alike. */
+const either = (value: number | undefined) =>
+  value !== undefined && value >= OXIMETER_EITHER[0] && value <= 100;
+/** From here up to 100 a pulse and an oxygen level look the same. */
+const OXIMETER_EITHER = [50, 100] as const;
+
+/** A cuff's or an oximeter's numbers from an answer's rows. */
+function nameWhole(kind: "cuff" | "oximeter", kept: Row[]): Named {
   const names = DISPLAY_FIELDS[kind] as readonly Whole[];
   // A cuff and an oximeter show whole numbers: a decimal number beside them (an oximeter's small second figure)
   // is no reading, and neither is the digit after a point on a line of its own.
@@ -254,20 +273,27 @@ function temperatures(
 type One = { value: number; unit?: DisplayUnit; unsure?: boolean };
 
 /**
- * A temperature from a row's number as written. The point is placed where exactly one place fits a range, which
- * says the unit too. A number that only fits with no digit after its point may have dropped one: `unsure`. A
- * unit read beside the number that its range does not agree with leaves it to the person.
+ * A temperature from a row's number as written, never as sure (`unsure`): the model repeats a mistake in every
+ * ask, so the asks agreeing proves nothing here, and the person looks at each one. The point is placed one digit
+ * from the end, where the number then lies in a range, which says the unit too; a number that only fits with no
+ * digit after its point may have dropped one. A number with one digit too many, where one digit stands twice
+ * in a row (the model saying a digit twice), loses that double when only one number comes of it; any other such
+ * number is left to the person. A unit read beside the number that its range does not agree with leaves it too.
  */
-function temperatureOf(text: string, label: DisplayUnit | undefined): One | "several" | null {
+function temperatureOf(text: string, label: DisplayUnit | undefined): One | null {
   const digits = text.replace(/\./g, "");
   const agrees = (cut: { unit: DisplayUnit }) => !label || cut.unit === label;
-  const cuts = temperatures(digits, [1, 2]).filter(agrees);
-  const written = cuts.filter((cut) => cut.text === text);
-  const one = cuts.length === 1 ? cuts[0] : written.length === 1 ? written[0] : undefined;
-  if (one) return { value: one.value, unit: one.unit };
-  if (cuts.length > 1) return "several";
+  const pointed = (from: string) => temperatures(from, [1]).filter(agrees);
+  const [one, ...others] = pointed(digits);
+  if (one) return others.length ? null : { value: one.value, unit: one.unit, unsure: true };
+  // No digit after the point, but only as the answer wrote it: "982" is never 982.
   const [bare, ...more] = temperatures(digits, [0]).filter(agrees);
-  return bare && !more.length ? { value: bare.value, unit: bare.unit, unsure: true } : null;
+  if (bare && !more.length) return { value: bare.value, unit: bare.unit, unsure: true };
+  const without = new Set<string>();
+  for (let at = 1; at < digits.length; at += 1)
+    if (digits[at] === digits[at - 1]) without.add(digits.slice(0, at) + digits.slice(at + 1));
+  const [mended, ...rest] = [...without].flatMap(pointed);
+  return mended && !rest.length ? { value: mended.value, unit: mended.unit, unsure: true } : null;
 }
 
 /**
@@ -321,7 +347,6 @@ function nameOne(kind: keyof typeof ONE, rows: Row[]): Named {
     .replace(/^\.+|\.+$/g, "");
   const beside = said.length === 1 ? said[0]?.label : undefined;
   const one = name(text, beside && isUnit(beside) ? beside : undefined);
-  if (one === "several") return { values: {}, several: [field] };
   if (!one) return { values: {}, several: [] };
   return {
     values: { [field]: one.value },
@@ -368,10 +393,10 @@ const KG_PER_LB = 0.45359237;
 const KINDS = Object.keys(DISPLAY_FIELDS) as DisplayKind[];
 
 /**
- * How often a photo is asked each question: the kind twice (once more when those differ), the list three
- * times. In one place for the app's reader and for the scorer of its sets, so the counts describe the app.
+ * How often a photo is asked each question: the kind twice (once more when those differ), the list twice.
+ * In one place for the app's reader and for the scorer of its sets, so the counts describe the app.
  */
-export const DISPLAY_ASKS = { kind: 2, list: 3 } as const;
+export const DISPLAY_ASKS = { kind: 2, list: 2 } as const;
 
 /** Whether the kind's answers all say the same, so no further ask is made. */
 export const kindAnswersAgree = (answers: readonly (string | null)[]): boolean =>

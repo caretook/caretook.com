@@ -238,7 +238,7 @@ const emptyGroup = () => ({
   pictures: 0,
   answered: 0,
   scored: 0,
-  photo: { whole: 0, partly: 0, anyWrong: 0, nothing: 0 },
+  photo: { whole: 0, marked: 0, partly: 0, anyWrong: 0, nothing: 0 },
   numbers: { right: 0, wrong: 0, markedRight: 0, markedWrong: 0, empty: 0 },
   unit: { right: 0, wrong: 0 },
   kind: { right: 0, wrong: 0, none: 0 },
@@ -251,7 +251,8 @@ const emptyGroup = () => ({
  * note says the screen lies sideways). Per number the
  * display shows: `right` (given as sure, and right), `wrong` (GIVEN AS SURE AND WRONG: a wrong number, or one
  * where the display shows none), `markedRight` and `markedWrong` (given with a mark to look at), `empty` (left
- * to the person). Per picture: `whole` (every number sure and right), `partly` (some right, none wrong),
+ * to the person). Per picture: `whole` (every number sure and right), `marked` (every number right, some or
+ * all with a mark to look at), `partly` (some right, none wrong),
  * `anyWrong`, `nothing`. A number given in the wrong unit counts as wrong, beside `unit`'s own count. `kind`: what the two kind asks settle against the note's device (`none`: left to the
  * person). `slow`: pictures whose asks, as the app makes them, sum to over the bar's seconds.
  */
@@ -279,21 +280,32 @@ export function scoreSet(photos, truth) {
     const named = nameDisplay(photo.device, texts(listRuns));
     // A number in the wrong unit is a wrong number: the app would save it converted by that unit.
     const unitWrong = !!(shown.unit && named.unit && named.unit !== shown.unit);
-    let [right, wrong] = [0, 0];
+    let [right, wrong, markedRight] = [0, 0, 0];
     fields.forEach((field, at) => {
       const is = shown.numbers[at] === undefined ? undefined : Number(shown.numbers[at]);
       const value = named.values[field];
       const marked = named.look.includes(field);
       const same = value === is && !unitWrong;
       if (value === undefined) group.numbers.empty += is === undefined ? 0 : 1;
-      else if (marked) group.numbers[same ? "markedRight" : "markedWrong"] += 1;
-      else if (same) right += 1;
+      else if (marked) {
+        group.numbers[same ? "markedRight" : "markedWrong"] += 1;
+        markedRight += same ? 1 : 0;
+      } else if (same) right += 1;
       else wrong += 1;
     });
     group.numbers.right += right;
     group.numbers.wrong += wrong;
     const all = shown.numbers.length;
-    group.photo[wrong ? "anyWrong" : right === all && all > 0 ? "whole" : right ? "partly" : "nothing"] += 1;
+    const kind = wrong
+      ? "anyWrong"
+      : right === all && all > 0
+        ? "whole"
+        : right + markedRight === all && all > 0
+          ? "marked"
+          : right
+            ? "partly"
+            : "nothing";
+    group.photo[kind] += 1;
     if (shown.unit && named.unit) group.unit[named.unit === shown.unit ? "right" : "wrong"] += 1;
   }
   return groups;
@@ -317,7 +329,8 @@ export function reportSet(dir, set) {
     const time = middle(group.seconds);
     lines.push(
       `  ${name}: ${group.pictures} pictures, ${group.answered} answered, ${group.scored} scored. ` +
-        `Whole and right ${group.photo.whole} of ${group.scored}, partly right and none wrong ${group.photo.partly}, ` +
+        `Whole and right ${group.photo.whole} of ${group.scored}, all right with a mark to look at ${group.photo.marked}, ` +
+        `partly right and none wrong ${group.photo.partly}, ` +
         `ANY SURE AND WRONG ${group.photo.anyWrong}, nothing ${group.photo.nothing}. ` +
         `Numbers: sure and right ${group.numbers.right}, SURE AND WRONG ${group.numbers.wrong}, ` +
         `marked to look at and right ${group.numbers.markedRight}, marked and wrong ${group.numbers.markedWrong}, ` +
