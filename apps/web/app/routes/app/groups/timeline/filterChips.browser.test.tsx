@@ -34,6 +34,7 @@ describe("filter marks", () => {
   const IVO = fx.user({ id: IVO_ID, name: "Ivo Marsh" });
   const URGENT = tag("Urgent", { color: "coral" });
   const KNEE = tag("Knee", { color: "moss" });
+  const PLAIN = tag("Plain");
   const WALK = fx.note({ occurredAt: hoursAgo(1), createdBy: ROSA_ID, text: "Rosa's walk note" });
   const LUNCH = fx.note({ occurredAt: hoursAgo(2), createdBy: IVO_ID, text: "Ivo's lunch note" });
   const FIXTURES = [
@@ -43,10 +44,12 @@ describe("filter marks", () => {
     fx.member({ userId: IVO_ID }),
     URGENT,
     KNEE,
+    PLAIN,
     WALK,
     LUNCH,
     recordTag(URGENT.id, WALK.id),
     recordTag(KNEE.id, WALK.id),
+    recordTag(PLAIN.id, WALK.id),
   ];
 
   /** A section's chip in the sheet, by its section id and label. */
@@ -109,6 +112,25 @@ describe("filter marks", () => {
       const knee = chipIn("tag", "Knee");
       expect(isOff(knee)).toBe(true);
       expect(knee?.querySelector<HTMLElement>("[data-tag-swatch]")?.dataset.tagSwatch).toBe("moss");
+
+      // A tag with no colour: its empty ring is drawn in the chip's own text colour, on and off (B-3783).
+      const ringTint = () => {
+        const chip = chipIn("tag", "Plain")!;
+        const probe = document.createElement("span");
+        probe.className = "border border-current/40";
+        chip.append(probe);
+        const [ring, tint] = [chip.querySelector("[data-tag-swatch]")!, probe].map(
+          (el) => getComputedStyle(el).borderTopColor,
+        );
+        probe.remove();
+        return { ring, tint, text: getComputedStyle(chip).color };
+      };
+      const off = ringTint();
+      expect(off.ring).toBe(off.tint);
+      await userEvent.click(await found(() => chipIn("tag", "Plain")));
+      await waitUntil(() => isOn(chipIn("tag", "Plain")), "Plain on");
+      await expect.poll(() => ringTint().text).not.toBe(off.text);
+      expect(ringTint().ring).toBe(ringTint().tint);
     });
   });
 });
