@@ -52,6 +52,7 @@ describe("isMedicationHere", () => {
       { name: "Metoprolol (extended release)", strength: "50 mg" },
       { name: "Glucophage", strength: "500 mg" },
       { name: "Bupropion (Wellbutrin XL)", strength: "150 mg" },
+      { name: "Diltiazem (Cardizem, extended-release tablets)", strength: "120 mg" },
     ];
     const here = (name: string, strength?: string) => isMedicationHere({ name, strength }, kept);
     expect(here("Lisinopril", "10 mg")).toBe("here");
@@ -63,6 +64,9 @@ describe("isMedicationHere", () => {
     expect(here("Metoprolol", "50 mg")).toBe(false);
     expect(here("Wellbutrin XL", "150 mg")).toBe("here");
     expect(here("Bupropion", "150 mg")).toBe(false);
+    expect(here("Wellbutrin", "150 mg")).toBe(false);
+    expect(here("Cardizem", "120 mg")).toBe(false);
+    expect(here("Diltiazem", "120 mg")).toBe(false);
   });
   it("finds nothing for another name, or none", () => {
     expect(isMedicationHere({ name: "Lisinopril HCTZ", strength: "10 mg" }, CURRENT)).toBe(false);

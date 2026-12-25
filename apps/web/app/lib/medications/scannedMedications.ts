@@ -29,15 +29,22 @@ export const strengthKey = (strength: string | null | undefined) =>
 const RELEASE =
   /\b(?:cd|cr|dr|ec|er|ir|la|odt|sa|sr|xl|xr|xt|(?:extended|delayed|immediate|sustained|controlled|modified|slow|prolonged)[ -]release|(?:long|short|rapid|fast)[ -]acting|enteric)\b/;
 
+/** What may stand beside a release that is said by itself ("extended release tablets", "24 hour ER"). */
+const BESIDE_RELEASE = /\b(?:tablets?|capsules?|caplets?|coated|hours?|hr|form|formula)\b|[^\p{L}]/gu;
+const isReleaseAlone = (part: string) =>
+  RELEASE.test(part) && !part.replace(new RegExp(RELEASE, "g"), "").replace(BESIDE_RELEASE, "");
+
 /**
- * A name as "Generic (Brand, Brand)" holds it: the generic, and each brand in the brackets. With a release there
- * the generic alone isn't it, so its `generic` is the whole name; the brand as written ("Wellbutrin XL") still is.
+ * A name as "Generic (Brand, Brand)" holds it: the generic, and each brand in the brackets. A release said there
+ * by itself is the whole medicine's: only the whole name is it. One in a brand's name ("Wellbutrin XL") is that
+ * brand's: the brand as written is it, the generic alone isn't.
  */
 const nameParts = (name: string) => {
   const whole = nameKey(name);
   const [, generic, inside] = /^([^()]+?) ?\(([^()]+)\)$/.exec(whole) ?? [];
   if (!generic || !inside) return { generic: whole, brands: [] };
   const brands = inside.split(/[,;/]/).map((brand) => brand.trim());
+  if (brands.some(isReleaseAlone)) return { generic: whole, brands: [] };
   return { generic: RELEASE.test(inside) ? whole : generic, brands: brands.filter(Boolean) };
 };
 
