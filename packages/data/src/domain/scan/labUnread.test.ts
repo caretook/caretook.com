@@ -1603,3 +1603,104 @@ describe("a row ticks only on what is proved", () => {
     ]);
   });
 });
+
+describe("what the review of the landed rules found: a day or a name no row may tick on", () => {
+  /** Each row as it opens: its name, its day, whether it is in doubt, and the fields named. */
+  const opened = (...lines: string[]) =>
+    readAsIs({ lines: typed(...lines), barcodes: [] }).map((row) => [
+      row.reading.values.name,
+      row.reading.values.day,
+      !!row.doubt,
+      row.reading.unsure.join(),
+    ]);
+
+  it("a row's own date that reads two ways, under a heading nobody knows, is another day's for all anyone knows", () => {
+    const rows = opened(
+      "Collected: 18/08/2026",
+      "Test\tResult\tUnits\tReference Range\tDate",
+      "Sodium\t139\tmmol/L\t135 - 145\t18/08/2026",
+      "Hemoglobin\t13.5\tg/dL\t12.0 - 16.0\t03/04/2026",
+    );
+    expect(rows.map(([name, , doubt]) => [name, doubt])).toEqual([
+      ["Sodium", false],
+      ["Hemoglobin", true],
+    ]);
+  });
+
+  it("another day's date under lines read with no header is a rival for the table under it", () => {
+    const rows = opened(
+      "Collected: 03/04/2026",
+      "Glucose 92 mg/dL 70-99",
+      "Potassium 4.1 mmol/L 3.5-5.1",
+      "Reported: 02/10/2026",
+      "Test\tResult\tUnits\tReference Range",
+      "Sodium\t139\tmmol/L\t135 - 145",
+    );
+    expect(rows.find(([name]) => name === "Sodium")).toEqual(["Sodium", undefined, true, "day"]);
+  });
+
+  it("two dates of taking that each read two ways stay each over its rows, in doubt: one pick fills neither", () => {
+    const rows = opened(
+      "Fecha de toma: 03/04/2026",
+      "Prueba\tResultado\tUnidades\tValores de referencia",
+      "Sodio\t139\tmmol/L\t135 - 145",
+      "Fecha de toma: 05/06/2026",
+      "Prueba\tResultado\tUnidades\tValores de referencia",
+      "Glucosa\t92\tmg/dL\t70 - 99",
+    );
+    // Each keeps its own printed date as it reads month first, marked: the two reports never share a day.
+    expect(rows).toEqual([
+      ["Sodio", "2026-03-04", true, "day"],
+      ["Glucosa", "2026-05-06", true, "day"],
+    ]);
+    // The same with each label over its date (words alone under a row leave its name for a look too).
+    expect(
+      opened(
+        "Fecha de toma",
+        "03/04/2026",
+        "Prueba\tResultado\tUnidades\tValores de referencia",
+        "Sodio\t139\tmmol/L\t135 - 145",
+        "Fecha de toma",
+        "05/06/2026",
+        "Prueba\tResultado\tUnidades\tValores de referencia",
+        "Glucosa\t92\tmg/dL\t70 - 99",
+      ).map(([name, day, doubt]) => [name, day, doubt]),
+    ).toEqual([
+      ["Sodio", "2026-03-04", true],
+      ["Glucosa", "2026-05-06", true],
+    ]);
+    // And with each row's own date in a column, on a page that proves no day.
+    expect(
+      opened(
+        "Fecha de informe: 03/04/2026",
+        "Prueba\tResultado\tUnidades\tValores de referencia\tFecha",
+        "Sodio\t139\tmmol/L\t135 - 145\t03/04/2026",
+        "Glucosa\t92\tmg/dL\t70 - 99\t05/06/2026",
+      ),
+    ).toEqual([
+      ["Sodio", "2026-03-04", true, "day"],
+      ["Glucosa", "2026-05-06", true, "day"],
+    ]);
+    // One such date alone is asked once for the page, as before.
+    expect(
+      opened(...["Fecha de toma: 03/04/2026", "Prueba\tResultado\tUnidades", "Sodio\t139\tmmol/L"]),
+    ).toEqual([["Sodio", undefined, true, "day"]]);
+  });
+
+  it("a flag's mark after the name in a table's name cell leaves the name for a look", () => {
+    for (const marked of ["Glucose *", "Glucose H", "Glucose HIGH"]) {
+      const rows = opened(
+        "Collected: 03/04/2026",
+        "Test\tResult\tUnits\tReference Range",
+        `${marked}\t112\tmg/dL\t70 - 99`,
+        "Sodium\t139\tmmol/L\t135 - 145",
+        "Chloride\t101\tmmol/L\t98 - 107",
+        "* = Abnormal",
+      );
+      expect(rows.slice(0, 2), marked).toEqual([
+        [marked, "2026-03-04", true, "name"],
+        ["Sodium", "2026-03-04", false, ""],
+      ]);
+    }
+  });
+});

@@ -298,6 +298,8 @@ describe("a number that is not in U.S. form", () => {
       ].map((text) => ({ text })),
     };
     let compared = 0;
+    let three = 0;
+    const refused: string[] = [];
     const skipped: string[] = [];
     // A number by itself only: a unit's own point ("mL/min/1.73m2") is no number of the page.
     for (const page of [...LAB_PAGES, THREE]) {
@@ -317,14 +319,23 @@ describe("a number that is not in U.S. form", () => {
         saved(rows, locale).forEach((got, at) => {
           // A value in words ("<0,01") is saved as printed: only numbers are compared.
           const numbers = (one: readonly unknown[]) => one.map((n) => (typeof n === "number" ? n : null));
-          if (!got || !right[at]) return;
+          const where = `${page.id} row ${at} on ${locale}`;
+          // A row the page's own point form can't save saves nothing with a comma either.
+          if (!right[at]) return expect(got, where).toBeNull();
+          // A comma row the save refuses until a reading is picked saves no number at all.
+          if (!got) return void refused.push(where);
           compared++;
-          expect(numbers(got), `${page.id} row ${at} on ${locale}`).toEqual(numbers(right[at]));
+          if (page === THREE) three++;
+          expect(numbers(got), where).toEqual(numbers(right[at]));
         });
       }
     }
     expect(skipped).toEqual([]);
     expect(compared).toBeGreaterThan(100);
+    // Every row passed over is named. Of all the pages only the three-digit one has any: where a comma could
+    // pass for thousands (an English device) its three such rows are refused, and every other row is compared.
+    expect(refused).toEqual([0, 1, 2].map((at) => `three digits row ${at} on en-US`));
+    expect(three).toBe(5);
   });
 });
 
