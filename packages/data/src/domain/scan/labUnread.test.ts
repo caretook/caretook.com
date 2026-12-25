@@ -1921,3 +1921,74 @@ describe("each date is read in its own page's order, whatever page was read last
     ]);
   });
 });
+
+describe("a page's edge parts what stands on either side of it", () => {
+  const read = (...pages: string[][]) =>
+    readAsIs({
+      lines: pages.flatMap((lines, page) => typed(...lines).map((line) => ({ ...line, page }))),
+      barcodes: [],
+    }).map((row) => [row.reading.values.name, row.reading.values.day, row.reading.unsure.includes("day")]);
+  const H = "Test\tResult\tUnits\tReference Range";
+
+  it("date columns give their days on their header's page alone", () => {
+    expect(
+      read(
+        ["Test\t2026-01-09\tUnits\tReference", "Chloride\t101\tmmol/L\t98-107"],
+        ["Collected: 2026-03-04", "Sodium\t140\tmmol/L\t135-145", "Potassium\t4.2\tmmol/L\t3.5-5.1"],
+      ),
+    ).toEqual([
+      ["Chloride", "2026-01-09", false],
+      ["Sodium", "2026-03-04", false],
+      ["Potassium", "2026-03-04", false],
+    ]);
+  });
+
+  it("a stacked block ends with its page, and takes no day from the next", () => {
+    expect(
+      read(
+        ["Collected: 2026-03-04", "Sodium", "140 mmol/L", "Reference: 135-145"],
+        ["Normal", "Collected: 2026-01-09", "Albumin", "4.1 g/dL", "Reference: 3.5-5.0"],
+      ),
+    ).toEqual([
+      ["Sodium", "2026-03-04", false],
+      ["Albumin", "2026-01-09", false],
+    ]);
+  });
+
+  it("a label at a page's foot names no date at the next page's head, nor does a line there change a label under it", () => {
+    expect(
+      read(
+        ["Dates DD/MM/YYYY", H, "Sodium\t140\tmmol/L\t135-145", "Collected:"],
+        ["01/09/2026", H, "Chloride\t101\tmmol/L\t98-107"],
+      )[0],
+    ).toEqual(["Sodium", undefined, true]);
+    expect(
+      read(
+        ["Collected: 2026-01-09", H, "Chloride\t101\tmmol/L\t98-107", "Report date:"],
+        ["Collected", "03/04/2026", H, "Sodium\t140\tmmol/L\t135-145"],
+      )[1],
+    ).toEqual(["Sodium", "2026-03-04", false]);
+    expect(
+      read(
+        ["Collected: 2026-01-09", "Albumin", "4.1 g/dL", "Reference: 3.5-5.0", "Page 1 of 2"],
+        ["2026-03-04", "Calcium", "9.4 mg/dL", "Reference: 8.6-10.2"],
+      )[1],
+    ).toEqual(["Calcium", "2026-03-04", false]);
+  });
+
+  it("a date alone over a block is no day where the page's named date can't be read: the day is asked", () => {
+    expect(
+      read(
+        ["Collected: 01/09/2026", "4 Mar 2026", "Albumin", "4.1 g/dL", "Reference: 3.5-5.0"],
+        ["Collected: 25/03/2026", H, "Chloride\t101\tmmol/L\t98-107"],
+      )[0],
+    ).toEqual(["Albumin", undefined, true]);
+  });
+
+  it("a row with no header is read by its own page's legend, whichever page was read last", () => {
+    const A = ["Collected: 2026-03-04", "Potassium* 4.2 mmol/L 3.5-5.1", "* Sent to a reference laboratory"];
+    const B = ["Collected: 2026-01-09", "Albumin* 4.1 g/dL 3.5-5.0", "Calcium 9.4 mg/dL 8.6-10.2"];
+    expect(read(A, B).map(([name]) => name)).toEqual(["Potassium", "Albumin*", "Calcium"]);
+    expect(read(B, A).map(([name]) => name)).toEqual(["Albumin*", "Calcium", "Potassium"]);
+  });
+});
